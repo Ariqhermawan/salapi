@@ -574,7 +574,7 @@ export default function CampaignScreen({ id, initialCreate = false, initialRepor
         {!isLocalPreview && <details className={styles.terms}><summary>View the D4 Testnet contract</summary><a className={styles.address} href={`https://stellar.expert/explorer/testnet/contract/${state.contractId}`} target="_blank" rel="noreferrer">{state.contractId}</a></details>}
       </>}
       {localDone && <SuccessMotion key={localDone} title={copy.title}>{localDone}</SuccessMotion>}
-      {done && <SuccessMotion title="Testnet transaction confirmed"><a href={done.link} target="_blank" rel="noreferrer">View transaction</a>{done.id && <Link href={`/campaigns?id=${done.id}`}>Open created campaign #{done.id}</Link>}</SuccessMotion>}
+      {done && !done.donation && <SuccessMotion title="Testnet transaction confirmed"><a href={done.link} target="_blank" rel="noreferrer">View transaction</a>{done.id && <Link href={`/campaigns?id=${done.id}`}>Open created campaign #{done.id}</Link>}</SuccessMotion>}
       {error && <p className={styles.error} role="alert">{error}</p>}
       {!standaloneCreate && <p className={styles.muted}>If timely approval is incomplete, each donor can claim their full recorded donation after review closes. These campaigns have their own rules, separate from Disaster Vault.</p>}
       <footer className={styles.footer}><PoweredByStellar /><small>Public proof on Stellar Testnet.</small></footer>

@@ -332,9 +332,11 @@ function campaignCard(campaign: Campaign, preview: boolean, locale: Locale = "en
       if (name === "@/lib/i18n/revamp-circles") return circlesCopy;
       if (name === "@/lib/i18n/circles-content") return contentCopy;
       if (name === "@/lib/ui/testnet-donor") return { campaignDonorBadge };
+      if (name === "@/lib/ui/useCirclesSignupIdentity") return { useCirclesSignupIdentity: () => ({ identity: { status: "guest" }, refresh: () => {}, captureOwnerRevision: () => 0, isCurrentOwner: () => true }) };
       if (name === "@/lib/ui/useGoBack") return { useGoBack: () => forbidden("action") };
       if (["@/components/AvailableWalletBalance", "@/components/CampaignDonationBadge"].includes(name)) return { __esModule: true, default: () => null };
       if (name === "@/app/campaign-actions") return new Proxy({}, { get: () => forbidden("action") });
+      if (name === "@/app/campaign-donor-actions") return { campaignDonorRecord: forbidden("action") };
       if (name === "@/lib/ui/useUnresolvedSubmission") return { useUnresolvedSubmission: forbidden("action") };
       if (name === "@/lib/campaign-preview-storage") return { saveCampaignPreview: forbidden("storage") };
       if (name === "@/components/ui/SubmissionStatusPanel" || name === "@/components/ui/SuccessMotion") return { default: "Stub" };
