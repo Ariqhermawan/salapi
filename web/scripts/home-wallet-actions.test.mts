@@ -51,6 +51,11 @@ function render(locale: Locale, liveData?: LiveData) {
       if (name === "@/lib/i18n/revamp-campaign-discovery") return { campaignDiscoveryCopy: () => (phrase: string) => phrase };
       if (name === "@/components/MarketValue") return { default: () => React.createElement("div") };
       if (name === "@/components/HomeDonationTicker") return { default: () => React.createElement("div") };
+      if (name === "@/components/ui/FallbackImage") return { default: (props: Record<string, unknown>) => {
+        const { fallback, src, alt, width, height, fill, priority, sizes, unoptimized, ...imageProps } = props;
+        void fallback; void fill; void priority; void sizes; void unoptimized;
+        return React.createElement("img", { src, alt, width, height, ...imageProps });
+      } };
       if (name === "./PrototypeHomeScreen.module.css") return { default: new Proxy({}, { get: (_target, key) => String(key) }) };
       throw new Error(`Unexpected Home dependency: ${name}`);
     },

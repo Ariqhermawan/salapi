@@ -65,6 +65,11 @@ function render(liveData?: HomeLiveData) {
           "data-loading": String(props.loading),
         }, "Recent campaign activity");
       } };
+      if (name === "@/components/ui/FallbackImage") return { default: (props: Record<string, unknown>) => {
+        const { fallback, src, alt, width, height, fill, priority, sizes, unoptimized, ...imageProps } = props;
+        void fallback; void fill; void priority; void sizes; void unoptimized;
+        return React.createElement("img", { src, alt, width, height, ...imageProps });
+      } };
       if (name === "./PrototypeHomeScreen.module.css") return { default: new Proxy({}, { get: (_target, key) => String(key) }) };
       throw new Error(`Unexpected Home dependency: ${name}`);
     },
