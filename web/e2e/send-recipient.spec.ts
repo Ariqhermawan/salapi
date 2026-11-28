@@ -24,6 +24,7 @@ async function fixture(page: Page, options: {
   canonical?: string;
   changed?: boolean;
   usdPrice?: number | null;
+  staleQuote?: boolean;
   mockSuccess?: boolean;
 } = {}) {
   let releaseLookup!: () => void, releasePhoto!: () => void;
@@ -44,8 +45,9 @@ async function fixture(page: Page, options: {
       if (usdPrice === null) {
         return route.fulfill({ json: { status: "unavailable", source: "CoinGecko", reason: "provider-unavailable" } });
       }
-      const updatedAt = Math.floor(Date.now() / 1000);
-      return route.fulfill({ json: { status: "fresh", source: "CoinGecko", fetchedAt: updatedAt, assets: {
+      const fetchedAt = Math.floor(Date.now() / 1000);
+      const updatedAt = fetchedAt - (options.staleQuote ? 180 : 0);
+      return route.fulfill({ json: { status: options.staleQuote ? "stale" : "fresh", source: "CoinGecko", fetchedAt, assets: {
         xlm: { prices: { usd: usdPrice, php: usdPrice * 58, idr: usdPrice * 16000, vnd: usdPrice * 25500 }, updatedAt },
         usdc: { prices: { usd: 1, php: 58, idr: 16000, vnd: 25500 }, updatedAt },
       } } });
@@ -142,8 +144,7 @@ test("an unavailable market rate prevents USD review without a demo fallback", a
   await f.main.getByLabel("Recipient @username", { exact: true }).fill("imam");
   await expect.poll(() => f.quoteRequests).toEqual([null]);
   await expect(f.main.getByRole("button", { name: "Review transfer", exact: true })).toBeDisabled();
-  await expect(f.main).toContainText("A fresh CoinGecko quote is unavailable. Refresh before reviewing a USD amount.");
-  await expect(f.main).toContainText("Or switch to XLM and enter an exact amount.");
+  await expect(f.main).toContainText("A fresh CoinGecko quote is unavailable.");
   await expect(f.main.getByRole("button", { name: "Enter XLM", exact: true })).toBeEnabled();
   await expect(f.main.getByRole("article", { name: "Transfer review details" })).toHaveCount(0);
   await expect(f.main).not.toContainText("446.1538462");
@@ -151,12 +152,13 @@ test("an unavailable market rate prevents USD review without a demo fallback", a
   expect(f.submitted).toEqual([]);
 });
 
-for (const [width, height] of [[390, 844], [511, 1000]] as const) {
+for (const [width, height] of [[320, 568], [390, 844], [511, 1000]] as const) {
   test(`Send form follows the mobile reference at ${width}px without weakening transfer gates`, async ({ page }, testInfo: TestInfo) => {
     await page.setViewportSize({ width, height });
-    const f = await fixture(page);
+    const f = await fixture(page, { staleQuote: true });
     const main = f.main;
     const form = main.getByRole("region", { name: "Transfer details" });
+    await main.getByLabel("Amount · USD", { exact: true }).fill("20");
     await main.getByLabel("Amount · USD", { exact: true }).blur();
 
     await expect(main.locator(".sl-appbar-title")).toHaveText("Send money");
@@ -164,10 +166,11 @@ for (const [width, height] of [[390, 844], [511, 1000]] as const) {
     await expect(main.getByRole("heading", { name: "Send by name." })).toBeVisible();
     await expect(main.locator('section[aria-labelledby="send-heading"] img')).toBeVisible();
     await expect(form.getByLabel("Recipient @username", { exact: true })).toBeVisible();
-    await expect(form.getByLabel("Amount · USD", { exact: true })).toHaveValue("5");
-    await expect(form.locator('[class*="liveAmountValue"]')).toContainText("$");
+    await expect(form.getByLabel("Amount · USD", { exact: true })).toHaveValue("20");
+    await expect(form.locator('[class*="amountCurrency"]')).toHaveCount(0);
     await expect(form.getByRole("button", { name: "Enter XLM", exact: true })).toBeEnabled();
-    await expect(form).toContainText("CoinGecko");
+    await expect(form.getByRole("status")).toContainText("The CoinGecko quote is stale.");
+    await expect(form.getByRole("button", { name: "Refresh quote", exact: true })).toBeEnabled();
     await expect(main.getByRole("button", { name: "Review transfer", exact: true })).toBeDisabled();
 
     const layout = await main.evaluate(element => ({
@@ -175,12 +178,19 @@ for (const [width, height] of [[390, 844], [511, 1000]] as const) {
       scrollWidth: element.scrollWidth,
       fontFamily: getComputedStyle(element.querySelector('[class*="liveAmountValue"] input')!).fontFamily,
       amountFontSize: getComputedStyle(element.querySelector('[class*="liveAmountValue"] input')!).fontSize,
+      amountAlignment: getComputedStyle(element.querySelector('[class*="liveAmountValue"]')!).justifyContent,
       recipientBorderTop: getComputedStyle(element.querySelector('[class*="recipientField"]')!).borderTopWidth,
+      amountDetailsBottom: element.querySelector("#send-unit")!.getBoundingClientRect().bottom,
     }));
     expect(layout.scrollWidth).toBeLessThanOrEqual(layout.clientWidth + 1);
     expect(layout.fontFamily.toLowerCase()).toContain("outfit");
-    expect(Number.parseFloat(layout.amountFontSize)).toBeGreaterThanOrEqual(38);
-    expect(layout.recipientBorderTop).toBe("0px");
+    expect(Number.parseFloat(layout.amountFontSize)).toBeGreaterThanOrEqual(30);
+    expect(layout.amountAlignment).toBe("flex-start");
+    expect(layout.recipientBorderTop).toBe("1px");
+    const review = await main.getByRole("button", { name: "Review transfer", exact: true }).boundingBox();
+    expect(review).not.toBeNull();
+    expect(layout.amountDetailsBottom).toBeLessThanOrEqual(review!.y);
+    expect(review!.y + review!.height).toBeLessThanOrEqual(height);
     await page.screenshot({ path: testInfo.outputPath(`send-form-${width}.png`) });
     expect(f.calls.writes).toBe(0);
   });

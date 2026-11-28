@@ -449,7 +449,6 @@ export default function SendScreen({ initialTo }: { initialTo?: string }) {
               }}>{nativeInput ? m("Enter {currency}", { currency: CURRENCY[currency].code }) : m("Enter XLM")}</button>}
             </div>
             <div className={styles.liveAmountValue}>
-              {!nativeInput ? <span className={styles.amountCurrency} aria-hidden="true">{CURRENCY[currency].symbol}</span> : null}
               <input className={styles.amountInput} id="send-amount" aria-describedby="send-unit" value={amount} maxLength={64} onChange={(e) => editAmount(e.target.value)} inputMode="decimal" placeholder={nativeInput ? "0" : "0.00"} style={{ width: `${Math.max(1.5, (amount.length || 4) + 0.5)}ch` }} />
             </div>
             <div id="send-unit">
@@ -458,15 +457,14 @@ export default function SendScreen({ initialTo }: { initialTo?: string }) {
                 {draftUsdEstimate ? <p className={styles.nativeUnit}>≈ {draftUsdEstimate} · {m("USD estimate")} · CoinGecko</p> : null}
                 {!freshQuote ? <div className={styles.quoteRecovery} role="status">
                   <p>{priceLoading ? m("Loading the CoinGecko quote…") : quote.status === "stale"
-                    ? m("The CoinGecko quote is stale. Refresh it before reviewing a USD amount.")
-                    : m("A fresh CoinGecko quote is unavailable. Refresh before reviewing a USD amount.")}</p>
+                    ? m("The CoinGecko quote is stale.")
+                    : m("A fresh CoinGecko quote is unavailable.")}</p>
                   {!priceLoading ? <button className={styles.refreshQuote} type="button" aria-describedby="send-unit" disabled={priceLoading} onClick={() => void refresh(true)}>{m("Refresh quote")}</button> : null}
-                  {!priceLoading ? <small>{m("Or switch to XLM and enter an exact amount. Switching units clears this USD amount.")}</small> : null}
                 </div> : null}
               </> : !nativeInput && <p className={styles.nativeUnit}>{m("Testnet XLM · illustrative rate")}</p>}
               {invalidNative && <p className={styles.inlineError} role="alert">{m("Enter XLM with up to 7 decimal places.")}</p>}
             </div>
-            <AvailableWalletBalance amountStroops={units} detailsOpen />
+            <AvailableWalletBalance amountStroops={units} />
             <div className={styles.presets} aria-label={m("Quick amounts")}>
               {(nativeInput ? QUICK_XLM : QUICK[currency]).map(q => <button className={styles.preset} key={q} type="button" aria-pressed={amount === q} onClick={() => editAmount(q)}>{nativeInput ? `${q} XLM` : formatLocalAmount(Number(q), currency)}</button>)}
             </div>
@@ -476,9 +474,8 @@ export default function SendScreen({ initialTo }: { initialTo?: string }) {
             </div>}
           </section>}
           {!isLocalPreview && !withinAmountLimit ? <p role="alert" className={styles.inlineError}>{m("The amount exceeds the supported safety limit.")}</p> : null}
-          {!isLocalPreview ? <><div className={styles.actions}><Btn kind="primary" disabled={pending || !valid} loading={pending} trailing={Ico.chev({ c: "#fff" })} onClick={reviewTransfer}>{m("Review transfer")}</Btn></div>
-          <p className={styles.notice}>{m("Send valueless Testnet XLM. Review the amount and username before confirming.")} {!nativeInput && !usesMarketInput ? m("Testnet forms use fixed demo conversion, not the CoinGecko market estimate. Review the exact XLM before confirming.") : null}</p></>
-          : <div className={styles.prototypeCta}><Btn kind="primary" disabled={pending || !valid} loading={pending} trailing={Ico.chev({ c: "#fff" })} onClick={reviewTransfer}>{m("Review transfer")}</Btn></div>}
+          <div className={styles.prototypeCta}><Btn kind="primary" disabled={pending || !valid} loading={pending} trailing={Ico.chev({ c: "#fff" })} onClick={reviewTransfer}>{m("Review transfer")}</Btn></div>
+          {!isLocalPreview ? <p className={styles.notice}>{m("Send valueless Testnet XLM. Review the amount and username before confirming.")} {!nativeInput && !usesMarketInput ? m("Testnet forms use fixed demo conversion, not the CoinGecko market estimate. Review the exact XLM before confirming.") : null}</p> : null}
           {reviewOpen && recipient ? (
             <dialog ref={reviewDialog} className={styles.reviewDialog} aria-labelledby={reviewTitle}
               onCancel={event => { event.preventDefault(); if (!pending && !submitting.current) discardRecipient(); }}
