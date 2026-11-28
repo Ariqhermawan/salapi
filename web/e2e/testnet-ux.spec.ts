@@ -202,7 +202,7 @@ for (const code of ["not_configured", "unmapped"] as const) for (const width of 
   await page.setViewportSize({ width, height: width === 1280 ? 800 : 844 });
   await page.goto("/circles/tino-relief", { waitUntil: "domcontentloaded" });
   await expect(page.getByTestId("circle-testnet-summary")).toContainText(code === "unmapped"
-    ? "This fictional cause has no reviewed Testnet campaign yet."
+    ? "This fictional cause has no reviewed Testnet cause linked yet."
     : "Testnet donations are not configured for this cause yet.");
   await page.getByRole("tab", { name: "Public proof", exact: true }).click();
   const panel = page.getByRole("tabpanel", { name: "Public proof", exact: true });
