@@ -272,7 +272,9 @@ test("admin fetch stays on fixed Supabase origin with bounded timeout/no redirec
 });
 test("setup recipe is explicit, client writes restrictive, metadata denied, no proof or custody schema mutation", () => {
   const sql = readFileSync(new URL("../supabase/campaign_media.sql", import.meta.url), "utf8");
+  const migration = readFileSync(new URL("../supabase/migrations/20261129100000_campaign_media.sql", import.meta.url), "utf8");
   assert.match(sql, /SETUP RECIPE ONLY/); assert.match(sql, /enable row level security/); assert.match(sql, /revoke all on public\.campaign_media from public, anon, authenticated/);
+  assert.equal(sql.replace(/^--.*\n/gm, "").trim(), migration.replace(/^--.*\n/gm, "").trim(), "tracked migration must stay aligned with the reviewed setup recipe");
   assert.equal((sql.match(/as restrictive/g) ?? []).length, 5); assert.match(sql, /public_acknowledged boolean not null check/); assert.match(sql, /file_size_limit/);
   assert.match(sql, /campaign_media_published_by_idx/); assert.match(sql, /grant select, insert, update on public\.campaign_media to service_role/);
   assert.doesNotMatch(sql, /alter table public\.wallets|secret_cipher|security definer|delete from storage\.objects/i);

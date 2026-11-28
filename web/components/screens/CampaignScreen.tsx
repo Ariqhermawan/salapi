@@ -194,7 +194,7 @@ function CreateCampaign({ run, busy, onPreviewCreate, initialCreate = false, sta
   </details>;
 }
 
-function CampaignCard({ c, circleId, viewer, now, run, busy, detail, onPreviewUpdate }: { c: Campaign; circleId?: string; viewer: string | null; now: bigint; run: Run; busy: boolean; detail: boolean; onPreviewUpdate: (campaign: Campaign) => boolean }) {
+function CampaignCard({ c, circleId, viewer, now, run, busy, detail, onPreviewUpdate, onOpenDonation }: { c: Campaign; circleId?: string; viewer: string | null; now: bigint; run: Run; busy: boolean; detail: boolean; onPreviewUpdate: (campaign: Campaign) => boolean; onOpenDonation: (campaign: Campaign, amount: string) => void }) {
   const { locale } = useT();
   const displayTitle = circleId ? circleDisplayTitle(circleId, locale) ?? c.title : c.title;
   const donorCopy = circlesCopy(locale);
@@ -217,6 +217,7 @@ function CampaignCard({ c, circleId, viewer, now, run, busy, detail, onPreviewUp
   const currentStep = c.state === "Released" ? 3 : c.proofHash ? 2 : fundingOpen ? 0 : 1;
   const role = viewer === c.config.creator ? "Creator" : viewer && c.config.approvers.includes(viewer) ? "Approver" : "Supporter";
   function donate() {
+    if (detail) { onOpenDonation(c, amount); return; }
     try {
       setError(""); const stroops = campaignAmount({ amount, currency: "en" });
       run(`Donate ${amount.trim()} USD (${formatStroops(stroops)} Testnet XLM) to campaign #${c.id}. Funds remain escrowed pending proof review. USD is an illustrative display amount, not a fiat payment.`,
@@ -224,12 +225,14 @@ function CampaignCard({ c, circleId, viewer, now, run, busy, detail, onPreviewUp
         () => { const saved = onPreviewUpdate({ ...c, total: String(BigInt(c.total) + stroops), escrow: String(BigInt(c.escrow) + stroops), contribution: { amount: String(BigInt(c.contribution.amount) + stroops), refunded: false } }); if (saved) setAmount(""); return saved; });
     } catch (e) { setError(e instanceof Error ? e.message : "Invalid amount"); }
   }
-  return <section className={`${styles.card} ${media ? styles.photoCard : ""}`} aria-label={`Campaign #${c.id}`}>
+  return <section className={`${styles.card} ${media ? styles.photoCard : ""} ${detail ? styles.detailCampaignCard : ""}`} aria-label={`Campaign #${c.id}`}>
     {media && !detail ? <header className={styles.campaignPhoto}>
       <Image src={media.coverSrc} fill sizes="(max-width: 500px) 100vw, 460px" alt="" />
       <div><span>{photoCopy("Illustrative campaign photo")}</span><Link href={`/campaigns?id=${c.id}`}><h2>{displayTitle}</h2></Link></div>
     </header> : null}
-    <div className={`${styles.stack} ${media ? styles.photoCardBody : ""}`}>
+    {detail && <D4CampaignGallery key={c.id} campaignId={c.id} creatorWallet={c.config.creator} viewer={viewer}
+      localPreview={isLocalPreview} examplePhotos={media?.gallery} hero />}
+    <div className={`${styles.stack} ${detail ? styles.detailCampaignBody : media ? styles.photoCardBody : ""}`}>
     <CampaignDonationBadge support={viewer && !isLocalPreview && BigInt(c.contribution.amount) > 0n ? { amount: c.contribution.amount, status: c.contribution.refunded ? "refunded" : "donated" } : undefined} />
     {media ? <Link className={styles.organizerProfile} href={media.organizerHref} aria-label={`${photoCopy("View example organizer profile")}: ${media.organizerName}`}>
       <Image src={media.organizerPhotoSrc} width={44} height={44} alt={photoCopy("Illustrative profile photo, not a verified identity")} />
@@ -242,12 +245,15 @@ function CampaignCard({ c, circleId, viewer, now, run, busy, detail, onPreviewUp
       <strong>{lifecycle.label}</strong>
       {lifecycle.detail && <small>{lifecycle.detail}</small>}
     </div>
-    {detail && <D4CampaignGallery key={c.id} campaignId={c.id} creatorWallet={c.config.creator} viewer={viewer}
-      localPreview={isLocalPreview} examplePhotos={media?.gallery} />}
     <div className={styles.metrics}>
       <div><small>Total donated · USD estimate</small><strong>≈ {formatIllustrativeUsd(c.total)} <span>{formatStroops(c.total)} Testnet XLM</span></strong></div>
       <div><small>Remaining escrow · USD estimate</small><strong>≈ {formatIllustrativeUsd(c.escrow)} <span>{formatStroops(c.escrow)} Testnet XLM</span></strong></div>
     </div>
+    {detail && <div className={styles.detailActions}>
+      {!viewer ? <Link className={styles.detailDonate} href={`/signin?next=${encodeURIComponent(`/campaigns?id=${c.id}`)}`}>Sign in to donate</Link>
+        : fundingOpen ? <button id={`campaign-donate-${c.id}`} className={styles.detailDonate} type="button" disabled={busy} onClick={() => onOpenDonation(c, amount)}>Donate</button>
+          : <button className={styles.detailDonate} type="button" disabled>{lifecycle.label}</button>}
+    </div>}
     {detail ? <nav className={styles.campaignTabs} aria-label="Campaign details">
       <a href="#campaign-story">Story</a><a href="#campaign-activity">Activity</a><a href="#campaign-proof">Proof</a>
       <a href="#campaign-reviews">Reviews</a>
@@ -257,7 +263,7 @@ function CampaignCard({ c, circleId, viewer, now, run, busy, detail, onPreviewUp
       <Link href={`/cause/${c.id}/feedback`}>Send feedback</Link>
       <Link href={`/cause/${c.id}/report`}>Report this cause</Link>
     </nav> : null}
-    {viewer && fundingOpen && <div className={styles.donationForm}>
+    {viewer && fundingOpen && !detail && <div className={styles.donationForm} id={`campaign-donate-${c.id}`}>
       {detail && <AvailableWalletBalance />}
       <div className={styles.formGrid}><Field label="Donation amount (USD)"><input id={`campaign-donation-amount-${c.id}`} className={`${styles.input} ${styles.amountInput}`} placeholder="0.00" inputMode="decimal" maxLength={64} value={amount} onChange={e => setAmount(e.target.value)} disabled={busy} /></Field></div>
       <div className={styles.presets}>{["2", "5", "10", "20"].map(value => <button key={value} type="button" disabled={busy} aria-pressed={amount === value} onClick={() => setAmount(value)}>${value}</button>)}</div>
@@ -325,6 +331,57 @@ function CampaignCard({ c, circleId, viewer, now, run, busy, detail, onPreviewUp
   </div></section>;
 }
 
+function CampaignDonationAmountStage({ campaign, amount, setAmount, busy, error, onBack, onContinue }: {
+  campaign: Campaign; amount: string; setAmount: (value: string) => void; busy: boolean; error: string;
+  onBack: () => void; onContinue: () => void;
+}) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  let stroops: bigint | null = null;
+  try { if (amount.trim()) stroops = campaignAmount({ amount, currency: "en" }); } catch { /* Continue reports invalid amounts. */ }
+  const split = stroops === null ? null : campaignSplit(stroops, BigInt(campaign.config.creator_cut_bps));
+  const beneficiaryBps = 10_000 - campaign.config.creator_cut_bps;
+  useEffect(() => {
+    const main = document.getElementById("app-content");
+    if (main) main.scrollTop = 0;
+    inputRef.current?.focus({ preventScroll: true });
+  }, []);
+  return <section className={styles.donationStage} data-testid="d4-donation-amount" aria-label="Donation amount">
+    <header className={styles.donationStageHeader}>
+      <button type="button" aria-label="Back" onClick={onBack} disabled={busy}>{Ico.back({ size: 20 })}</button>
+      <div><span>{isLocalPreview ? "Local preview" : "Stellar Testnet"}</span><h1>Test a donation</h1></div>
+      <span className={styles.donationStep}>1 · Amount</span>
+    </header>
+    <p className={styles.donationBoundary}>{isLocalPreview
+      ? "Local preview only. No wallet is called and no tokens move."
+      : "Valueless Testnet XLM · USD is an estimate, not a fiat payment."}</p>
+    <article className={styles.donationReviewCard}>
+      <span className={styles.donationEyebrow}>Campaign #{campaign.id}</span>
+      <h2>{campaign.title}</h2>
+      <p className={styles.donationHint}>Funds remain in D4 escrow until two of the three configured wallets approve the same proof.</p>
+    </article>
+    <article className={styles.donationReviewCard}>
+      <label className={styles.donationAmountLabel} htmlFor="campaign-donation-stage-amount">Amount · USD</label>
+      <div className={styles.donationAmountInput}><span>$</span><input ref={inputRef} id="campaign-donation-stage-amount" inputMode="decimal" autoComplete="off" maxLength={64}
+        placeholder="0.00" value={amount} onChange={event => setAmount(event.target.value)} disabled={busy} aria-describedby="campaign-donation-conversion" /></div>
+      <p className={styles.donationSubTotal} id="campaign-donation-conversion">{stroops !== null ? `≈ ${formatStroops(stroops)} Testnet XLM · USD estimate only` : "Only valueless Testnet XLM moves; no fiat payment or USDC transfer."}</p>
+      <div className={styles.donationPresets}>{["2", "5", "10", "20"].map(value => <button key={value} type="button" disabled={busy} aria-pressed={amount === value} onClick={() => setAmount(value)}>${value}</button>)}</div>
+    </article>
+    <AvailableWalletBalance amountStroops={stroops} />
+    <article className={styles.donationReviewCard}>
+      <h2>On release</h2>
+      <div className={styles.donationShares}>
+        <div><span>Beneficiary</span><strong>{split ? `≈ ${formatIllustrativeUsd(split.beneficiary)}` : "—"}</strong><small>{split ? `${formatStroops(split.beneficiary)} XLM · ${beneficiaryBps / 100}%` : `${beneficiaryBps / 100}% of the contribution`}</small></div>
+        <div><span>Creator</span><strong>{split ? `≈ ${formatIllustrativeUsd(split.creator)}` : "—"}</strong><small>{split ? `${formatStroops(split.creator)} XLM · ${campaign.config.creator_cut_bps / 100}%` : `${campaign.config.creator_cut_bps / 100}% of the contribution`}</small></div>
+      </div>
+      <p className={styles.donationHint}>The creator share is fixed in the campaign terms. Disaster Vault funding is separate and is not deducted from this contribution.</p>
+    </article>
+    {error && <p className={styles.error} role="alert">{error}</p>}
+    <div className={styles.donationReviewActions} data-testid="d4-donation-amount-actions">
+      <Btn disabled={busy || !amount.trim()} loading={busy} onClick={onContinue}>Continue to review</Btn>
+    </div>
+  </section>;
+}
+
 export function CampaignEvidence() {
   const [events, setEvents] = useState<Awaited<ReturnType<typeof campaignEvents>> | null>(isLocalPreview ? { ok: true, events: [] } : null);
   useEffect(() => { if (isLocalPreview) return; void campaignEvents().then(setEvents).catch(() => setEvents({ ok: false, error: "Recent events unavailable" })); }, []);
@@ -363,6 +420,8 @@ export default function CampaignScreen({ id, initialCreate = false, initialRepor
   const busy = submittingBusy || submission.locked;
   const [error, setError] = useState("");
   const [done, setDone] = useState<{ link?: string; hash?: string; id?: string; donation?: DonationReceipt } | null>(null);
+  const [donationAmountCampaignId, setDonationAmountCampaignId] = useState<string | null>(null);
+  const [donationAmount, setDonationAmount] = useState("");
   const [showDonorProfile, setShowDonorProfile] = useState(false);
   const [donorRecordStatus, setDonorRecordStatus] = useState<"idle" | "saving" | "saved" | "unavailable">("idle");
   const [donorRecordError, setDonorRecordError] = useState("");
@@ -399,7 +458,7 @@ export default function CampaignScreen({ id, initialCreate = false, initialRepor
     setError("");
     if (current.intentId && current.actionKind) void cancelCampaignConfirmation(current.intentId, current.actionKind);
     const donationCampaignId = current.request.kind === "donate" ? current.request.campaignId : null;
-    if (donationCampaignId) window.setTimeout(() => document.getElementById(`campaign-donation-amount-${donationCampaignId}`)?.focus({ preventScroll: true }), 0);
+    if (donationCampaignId) window.setTimeout(() => document.getElementById("campaign-donation-stage-amount")?.focus({ preventScroll: true }), 0);
   }, [busy, confirm]);
   useEffect(() => {
     if (!confirm) return;
@@ -542,20 +601,37 @@ export default function CampaignScreen({ id, initialCreate = false, initialRepor
     return true;
   };
   const updatePreview = (campaign: Campaign) => savePreview(previewCampaigns.map(c => c.id === campaign.id ? campaign : c));
+  const donationAmountCampaign = state?.ok && donationAmountCampaignId
+    ? state.campaigns.find(campaign => campaign.id === donationAmountCampaignId) ?? null : null;
+  function continueDonationReview() {
+    if (!donationAmountCampaign) return;
+    try {
+      const stroops = campaignAmount({ amount: donationAmount, currency: "en" });
+      setError("");
+      run(`Donate ${donationAmount.trim()} USD (${formatStroops(stroops)} Testnet XLM) to campaign #${donationAmountCampaign.id}. Funds remain escrowed pending proof review. USD is an illustrative display amount, not a fiat payment.`,
+        { kind: "donate", campaignId: donationAmountCampaign.id, amountStroops: stroops.toString() }, intentId => campaignDonate(intentId), false,
+        () => {
+          const saved = updatePreview({ ...donationAmountCampaign, total: String(BigInt(donationAmountCampaign.total) + stroops), escrow: String(BigInt(donationAmountCampaign.escrow) + stroops), contribution: { amount: String(BigInt(donationAmountCampaign.contribution.amount) + stroops), refunded: false } });
+          if (saved) setDonationAmount("");
+          return saved;
+        });
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "Enter a valid donation amount"); }
+  }
   const visibleCampaigns = state?.ok ? state.campaigns.filter(c => filter === "All" || filter === "My campaigns" && c.config.creator === state.viewer || filter === "Funding" && c.state === "Funding" && BigInt(state.now) < BigInt(c.config.funding_deadline) || filter === "In review" && (c.state === "PendingProof" || c.state === "Funding" && BigInt(state.now) >= BigInt(c.config.funding_deadline)) || filter === "Completed" && (c.state === "Released" || c.state === "Closed")) : [];
   const donationReview = confirm?.request.kind === "donate" ? confirm.donation ?? null : null;
   const donationReviewSplit = donationReview
     ? campaignSplit(BigInt(donationReview.amountStroops), BigInt(donationReview.creatorCutBps)) : null;
   const beneficiaryShareBps = donationReview ? 10_000 - donationReview.creatorCutBps : 0;
-  const showDonationStage = !!donationReview || !!done?.donation;
+  const showDonationStage = (!!donationAmountCampaign && !donationReview && !done?.donation) || !!donationReview || !!done?.donation;
   return <div className={styles.screen} style={{ fontFamily: T.fontSans }}>
     <div className={showDonationStage ? styles.donationBackgroundHidden : undefined} aria-hidden={showDonationStage || undefined}>
     <SubmissionStatusPanel guard={submission} onRefresh={refresh} />
-    <header className={styles.appBar}><button type="button" onClick={goBack} aria-label={accountCopy(locale).back}>{Ico.back({ size: 20 })}</button><strong>{standaloneCreate ? "Create cause" : "Donation campaigns"}</strong><span>Testnet</span></header>
-    <div className={styles.body}>
-      {!standaloneCreate && <header className={`${styles.hero} ${id ? styles.detailHero : ""}`}><div><span className={styles.eyebrow}>Crowdfunding · Testnet</span><h1>Give with clarity.</h1><p>{id ? "Funds stay in escrow until proof receives two wallet approvals." : "Choose a cause. See the terms before you give. Funds stay in escrow until proof receives two wallet approvals."}</p></div><Image className={styles.doodle} width={112} height={112} src="/illustrations/giving.png" alt="Two people sharing a heart" /></header>}
-      <p className={styles.previewNote}>{isLocalPreview ? "Example data · Local preview · No real donations" : "Valueless Testnet XLM · Managed Salapi wallets"}</p>
-      {!standaloneCreate && <div className={styles.toolbar}><Link href="/transparency">{Ico.link({ size: 15 })} Public proof</Link>{id && <Link href="/campaigns?mode=testnet">All campaigns</Link>}<button className={styles.textButton} onClick={() => void refresh()} disabled={busy}>{Ico.refresh({ size: 15 })} Refresh</button></div>}
+    <header className={`${styles.appBar} ${id ? styles.detailAppBar : ""}`}><button type="button" onClick={goBack} aria-label={accountCopy(locale).back}>{Ico.back({ size: 20 })}</button><strong>{standaloneCreate ? "Create cause" : id ? "Campaign details" : "Donation campaigns"}</strong><span>{isLocalPreview ? "Local preview" : "Testnet"}</span></header>
+    <div className={`${styles.body} ${id ? styles.detailPageBody : ""}`}>
+      {!standaloneCreate && !id && <header className={styles.hero}><div><span className={styles.eyebrow}>Crowdfunding · Testnet</span><h1>Give with clarity.</h1><p>Choose a cause. See the terms before you give. Funds stay in escrow until proof receives two wallet approvals.</p></div><Image className={styles.doodle} width={112} height={112} src="/illustrations/giving.png" alt="Two people sharing a heart" /></header>}
+      {id ? <p className={styles.detailDisclosure}>{isLocalPreview ? "Example data · Local preview · No real donations" : "Stellar Testnet · valueless XLM, no fiat payment"}</p>
+        : <p className={styles.previewNote}>{isLocalPreview ? "Example data · Local preview · No real donations" : "Valueless Testnet XLM · Managed Salapi wallets"}</p>}
+      {!standaloneCreate && !id && <div className={styles.toolbar}><Link href="/transparency">{Ico.link({ size: 15 })} Public proof</Link><button className={styles.textButton} onClick={() => void refresh()} disabled={busy}>{Ico.refresh({ size: 15 })} Refresh</button></div>}
       {!state && <div aria-label="Loading campaigns" className={styles.skeleton} />}
       {state && !state.ok && <div className={styles.error} role="alert"><strong>Campaigns could not load.</strong><p>{state.error}</p><button className={styles.textButton} onClick={() => void refresh()}>Try again</button></div>}
       {state?.ok && <>
@@ -564,10 +640,10 @@ export default function CampaignScreen({ id, initialCreate = false, initialRepor
             ? <CreateCampaign run={run} busy={busy || !!confirm} initialCreate standalone onPreviewCreate={campaign => savePreview([campaign,...previewCampaigns])} />
             : <div className={styles.notice}><p>Sign in to create a cause with fixed Testnet terms and three independent reviewers.</p><Link className={styles.textButton} href={`/signin?next=${encodeURIComponent("/create")}`}>Sign in →</Link></div>
           : state.viewer ? (!id || initialCreate) && <CreateCampaign run={run} busy={busy || !!confirm} initialCreate={initialCreate} onPreviewCreate={campaign => savePreview([campaign,...previewCampaigns])} />
-            : <div className={styles.notice}><p>Explore campaign terms and proof publicly. Sign in to give or manage a campaign.</p><Link className={styles.textButton} href={`/signin?next=${encodeURIComponent(initialCreate ? "/create" : `/campaigns${id ? `?id=${id}` : "?mode=testnet"}`)}`}>Sign in →</Link></div>}
+          : id ? null : <div className={styles.notice}><p>Explore campaign terms and proof publicly. Sign in to give or manage a campaign.</p><Link className={styles.textButton} href={`/signin?next=${encodeURIComponent(initialCreate ? "/create" : "/campaigns?mode=testnet")}`}>Sign in →</Link></div>}
         {!standaloneCreate && !id && <nav aria-label="Filter campaigns" className={styles.filters}>{["All", "Funding", "In review", "My campaigns", "Completed"].map(label => <button key={label} aria-pressed={filter === label} className={`${styles.filter} ${filter === label ? styles.filterActive : ""}`} onClick={() => setFilter(label)}>{label}</button>)}</nav>}
         {!standaloneCreate && visibleCampaigns.length === 0 && <div className={styles.empty}><h2>{id ? "Campaign not found" : "No campaigns in this view"}</h2><p className={styles.muted}>{id ? "Return to all campaigns to choose another cause." : "Choose another filter, or start a cause with clear terms."}</p></div>}
-        {!standaloneCreate && visibleCampaigns.map(c => <CampaignCard key={c.id} c={c} circleId={"circleLinks" in state ? state.circleLinks?.[c.id] : undefined} now={BigInt(state.now)} viewer={state.viewer} busy={busy || !!confirm} run={run} detail={!!id} onPreviewUpdate={updatePreview} />)}
+        {!standaloneCreate && visibleCampaigns.map(c => <CampaignCard key={c.id} c={c} circleId={"circleLinks" in state ? state.circleLinks?.[c.id] : undefined} now={BigInt(state.now)} viewer={state.viewer} busy={busy || !!confirm} run={run} detail={!!id} onPreviewUpdate={updatePreview} onOpenDonation={(campaign, initialAmount) => { setDonationAmountCampaignId(campaign.id); setDonationAmount(initialAmount); setError(""); }} />)}
         {!standaloneCreate && id && !initialCreate && state.viewer && <Link className={styles.startLink} href="/create">{Ico.plus({ size: 18 })}<span>Start a campaign</span>{Ico.chev({ size: 17 })}</Link>}
         {!standaloneCreate && !id && <div style={{ display: "flex", gap: 12 }}>{before !== "0" && <button onClick={() => setBefore("0")}>Newest campaigns</button>}
           {state.campaigns.length === 10 && <button onClick={() => setBefore(state.campaigns.at(-1)!.id)}>Older campaigns</button>}</div>}
@@ -589,10 +665,14 @@ export default function CampaignScreen({ id, initialCreate = false, initialRepor
       </div></Card>
     </div>}
     </div>
+    {donationAmountCampaign && !donationReview && !done?.donation ? <CampaignDonationAmountStage campaign={donationAmountCampaign} amount={donationAmount}
+      setAmount={value => { setDonationAmount(value); setError(""); }} busy={busy || !!confirm} error={error}
+      onBack={() => { setDonationAmountCampaignId(null); setError(""); window.setTimeout(() => document.getElementById(`campaign-donate-${donationAmountCampaign.id}`)?.focus({ preventScroll: true }), 0); }}
+      onContinue={continueDonationReview} /> : null}
     {donationReview && donationReviewSplit && confirm ? <section className={styles.donationStage} data-testid="d4-donation-review" aria-label="Review Testnet donation">
       <header className={styles.donationStageHeader}>
         <button type="button" aria-label="Back" onClick={cancelConfirm} disabled={busy}>{Ico.back({ size: 20 })}</button>
-        <div><span>Stellar Testnet</span><h1 ref={donationHeadingRef} tabIndex={-1}>Test a donation</h1></div>
+        <div><span>Stellar Testnet</span><h1 ref={donationHeadingRef} tabIndex={-1}>Review before sending</h1></div>
         <span className={styles.donationStep}>2 · Review</span>
       </header>
       <p className={styles.donationBoundary}>Valueless Testnet XLM · No fiat payment or USDC transfer.</p>

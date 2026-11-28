@@ -133,14 +133,35 @@ function screen(mode: Mode) {
     card = (child.type as (props: unknown) => Element)(child.props);
   }
   render();
+  function amountStage() {
+    const child = nodes(root).find(node => typeof node.type === "function" && node.type.name === "CampaignDonationAmountStage")!;
+    assert.ok(child);
+    states = []; cursor = 0;
+    return (child.type as (props: unknown) => Element)(child.props);
+  }
+  function openAmount() {
+    const child = nodes(root).find(node => typeof node.type === "function" && node.type.name === "CampaignCard")!;
+    const open = child.props.onOpenDonation as (campaign: unknown, amount: string) => void;
+    open(PREVIEW_CAMPAIGNS[0], "5");
+    render();
+    const stage = amountStage();
+    assert.match(text(stage), /Beneficiary/); assert.match(text(stage), /Creator/);
+    const continueButton = nodes(stage).find(node => node.type === "Btn" && text(node) === "Continue to review")!;
+    assert.ok(continueButton);
+    (continueButton.props.onClick as () => void)();
+    render();
+  }
   function reviewDonation() {
-    const input = nodes(card).find(node => node.type === "input" && node.props.inputMode === "decimal")!;
-    (input.props.onChange as (event: unknown) => void)({ target: { value: "5" } }); render();
-    const review = nodes(card).find(node => node.type === "Btn" && text(node) === "Donate · Review amount")!;
-    (review.props.onClick as () => void)(); render();
+    openAmount();
+  }
+  function changeAmount() {
+    const stage = nodes(root).find(node => node.props["data-testid"] === "d4-donation-review")!;
+    const button = nodes(stage).find(node => node.type === "Btn" && text(node) === "Change amount")!;
+    (button.props.onClick as () => void)(); render();
   }
   return {
-    store, review: reviewDonation,
+    store, review: reviewDonation, changeAmount,
+    get amountValue() { return (nodes(root).find(node => typeof node.type === "function" && node.type.name === "CampaignDonationAmountStage")?.props.amount as string | undefined); },
     async donate() {
       reviewDonation();
       const confirm = nodes(root).find(node => node.type === "Btn" && text(node) === "Confirm local example")!;
@@ -178,7 +199,7 @@ test("actual donation review is a full screen stage and changing amount cannot s
   const ui = screen("normal"); ui.review();
   const stage = nodes(ui.root).find(node => node.props["data-testid"] === "d4-donation-review")!; assert.ok(stage);
   assert.equal(nodes(ui.root).some(node => node.props.role === "dialog"), false);
-  assert.match(text(stage), /Test a donation/); assert.match(text(stage), /On release/);
+  assert.match(text(stage), /Review before sending/); assert.match(text(stage), /On release/);
   assert.match(text(stage), /Separate from Disaster Vault/);
   assert.ok(nodes(stage).some(node => node.props["data-testid"] === "d4-donation-review-actions"));
   const source = readFileSync(new URL("../components/screens/CampaignScreen.tsx", import.meta.url), "utf8");
@@ -186,6 +207,7 @@ test("actual donation review is a full screen stage and changing amount cannot s
   assert.match(source, /previousFocus\?\.focus\(\{ preventScroll: true }\)/);
   const change = nodes(stage).find(node => node.type === "Btn" && text(node) === "Change amount")!; assert.ok(change);
   (change.props.onClick as () => void)();
+  ui.review();
   assert.equal(ui.store.writes, 0);
   assert.equal(ui.store.memory.get(CAMPAIGN_PREVIEW_KEY), JSON.stringify(PREVIEW_CAMPAIGNS));
 });
@@ -274,9 +296,12 @@ test("actual campaign donation failure keeps amount/escrow/input and has no succ
     const ui = screen(mode); await ui.donate();
     assert.match(text(ui.root), /Could not verify browser storage/);
     assert.equal(nodes(ui.root).some(node => node.type === "SuccessMotion"), false);
-    assert.equal(nodes(ui.card).find(node => node.type === "input" && node.props.inputMode === "decimal")?.props.value, "5");
+    ui.changeAmount();
+    assert.ok(nodes(ui.root).some(node => typeof node.type === "function" && node.type.name === "CampaignDonationAmountStage"));
+    assert.equal(ui.amountValue, "5");
     assert.equal(ui.store.memory.get(CAMPAIGN_PREVIEW_KEY), JSON.stringify(PREVIEW_CAMPAIGNS));
     assert.match(text(ui.card), /740/);
+    assert.equal(nodes(ui.card).some(node => node.type === "input" && node.props.id === "campaign-donation-amount-101"), false);
   }
 });
 test("actual campaign donation announces success only after verified storage and reload sees the new amount", async () => {
@@ -292,5 +317,5 @@ test("actual campaign donation announces success only after verified storage and
   const donated = campaignAmount({ amount: "5", currency: "en" });
   assert.equal(saved[0].total, String(7400000000n + donated)); assert.equal(saved[0].escrow, String(7400000000n + donated));
   assert.equal(saved[0].contribution.amount, String(donated));
-  assert.equal(nodes(ui.card).find(node => node.type === "input" && node.props.inputMode === "decimal")?.props.value, "");
+  assert.equal(nodes(ui.root).some(node => typeof node.type === "function" && node.type.name === "CampaignDonationAmountStage"), false);
 });

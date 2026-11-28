@@ -6,6 +6,7 @@ import { requireWalletState } from "@/lib/wallet-state";
 import { readPublicCampaigns } from "@/lib/ui/public-read";
 import { circleDisplayTitle } from "@/lib/i18n/circles-content";
 import type { Campaign } from "@/lib/campaign";
+import { readHomeCampaignPages } from "@/lib/home-campaigns";
 import { isLocalPreview } from "@/lib/local-preview";
 import { useAccountPhoto } from "@/components/useAccountPhoto";
 import PrototypeHomeScreen, { type PrototypeHomeLiveData } from "@/components/screens/PrototypeHomeScreen";
@@ -63,11 +64,11 @@ function LiveHome() {
     const request = ++campaignRequest.current;
     setCampaignsLoading(true);
     try {
-      const state = await readPublicCampaigns("0");
+      const state = await readHomeCampaignPages(readPublicCampaigns);
       if (request !== campaignRequest.current) return;
-      setCampaigns(state.ok ? withCauseTitles(state.campaigns, state.circleLinks) : []);
-      setCampaignNow(state.ok ? state.now : "0");
-      setCampaignsError(!state.ok);
+      setCampaigns(withCauseTitles(state.campaigns, state.circleLinks));
+      setCampaignNow(state.now);
+      setCampaignsError(false);
     } catch {
       if (request === campaignRequest.current) { setCampaigns([]); setCampaignNow("0"); setCampaignsError(true); }
     } finally {

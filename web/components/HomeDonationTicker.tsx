@@ -6,6 +6,9 @@ import type { CampaignDonorEntry } from "@/lib/campaign-donor";
 import { readPublicCampaignDonors } from "@/lib/ui/public-read";
 import { activityStroopsToXlm } from "@/lib/wallet-activity";
 import type { Campaign } from "@/lib/campaign";
+import { useT } from "@/components/I18nProvider";
+import { homeCopy } from "@/lib/i18n/revamp-home";
+import { homeDonationFeedReadStatus, homeDonationFeedStatus } from "@/lib/home-donation-feed";
 import styles from "./HomeDonationTicker.module.css";
 
 type CampaignRow = Omit<Campaign, "contribution">;
@@ -29,36 +32,47 @@ function fromConfirmedDonation(item: CampaignDonorEntry, campaign: CampaignRow):
   };
 }
 
-export default function HomeDonationTicker({ campaigns, loading, localPreview = false }: { campaigns: CampaignRow[]; loading: boolean; localPreview: boolean }) {
-  const [items, setItems] = useState<TickerItem[]>(() => localPreview
+export default function HomeDonationTicker({ campaigns, loading, unavailable = false, localPreview = false }: { campaigns: CampaignRow[]; loading: boolean; unavailable?: boolean; localPreview: boolean }) {
+  const { locale } = useT();
+  const [feed, setFeed] = useState<{ key: string; items: TickerItem[]; status: "empty" | "unavailable" } | null>(null);
+  const feedKey = campaigns.slice(0, 8).map(campaign => campaign.id).join(",");
+  const previewItems = localPreview
     ? LOCAL_EXAMPLES.flatMap(example => {
       const campaign = campaigns.find(row => row.id === example.campaignId);
       return campaign ? [{ ...example, key: `${example.campaignId}:${example.donor}`, title: campaign.title }] : [];
     })
-    : []);
+    : [];
+  const currentFeed = feed?.key === feedKey ? feed : null;
+  const items = localPreview ? previewItems : currentFeed?.items ?? [];
+  const feedState = homeDonationFeedStatus({ loading, unavailable, campaignCount: campaigns.length,
+    feedReady: currentFeed !== null, feedUnavailable: currentFeed?.status === "unavailable", localPreview });
 
   useEffect(() => {
-    if (localPreview || loading || campaigns.length === 0) return;
+    if (localPreview || loading || unavailable || campaigns.length === 0) return;
     let active = true;
     const current = campaigns.slice(0, 8);
     void Promise.allSettled(current.map(campaign => readPublicCampaignDonors(campaign.id))).then(results => {
       if (!active) return;
+      const successfulReads = results.filter(result => result.status === "fulfilled" && result.value.ok).length;
       const donations = results.flatMap((result, index) => {
         if (result.status !== "fulfilled" || !result.value.ok || result.value.campaignId !== current[index].id) return [];
         return result.value.entries.map(entry => fromConfirmedDonation(entry, current[index]));
       });
       donations.sort((a, b) => b.createdAt - a.createdAt);
-      setItems(donations.slice(0, 12));
+      setFeed({ key: feedKey, items: donations.slice(0, 12), status: homeDonationFeedReadStatus(successfulReads, current.length) });
     });
     return () => { active = false; };
-  }, [campaigns, loading, localPreview]);
+  }, [campaigns, feedKey, loading, unavailable, localPreview]);
 
-  if (items.length === 0) return null;
   const track = [...items, ...items];
   return <section className={styles.ticker} aria-label={localPreview ? "Sample donation activity" : "Recent confirmed donations"}>
     <span className={styles.live}>{localPreview ? "SAMPLE" : "LIVE"}</span>
     <div className={styles.viewport}>
-      <div className={styles.track} aria-live="off">
+      {items.length === 0 ? <span className={styles.empty} role="status">
+        {feedState === "loading" ? homeCopy(locale, "Loading recent donations…")
+          : feedState === "unavailable" ? homeCopy(locale, "Recent donations unavailable")
+            : homeCopy(locale, "No recent confirmed donations")}
+      </span> : <div className={styles.track} aria-live="off">
         {track.map((item, index) => <Link
           key={`${item.key}:${index}`}
           className={styles.item}
@@ -68,7 +82,7 @@ export default function HomeDonationTicker({ campaigns, loading, localPreview = 
         >
           <strong>{item.donor}</strong><span>gave</span><strong>{item.amount}</strong><span>to</span><span>{item.title}</span>
         </Link>)}
-      </div>
+      </div>}
     </div>
   </section>;
 }

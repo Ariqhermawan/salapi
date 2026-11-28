@@ -13,18 +13,25 @@ test("D3 every contribution phase uses the single-navigation-reserve layout", ()
 
 test("D3 explains the shared fund with a small safe illustration and live contract rules", () => {
   assert.match(screen, /<h1>Disaster Vault<\/h1>/);
-  assert.match(screen, /Shared pool, not your personal balance/);
+  assert.match(controls, /Contributions gather in one shared Testnet fund, separate from personal wallets/);
   assert.match(screen, /<h1>Contribute<\/h1>/);
   assert.match(screen, /aria-label="Contribution destination"/);
-  assert.match(screen, /disaster-safe\.webp/);
-  assert.ok(statSync(new URL("../public/illustrations/disaster-safe.webp", import.meta.url)).size < 40_000);
+  assert.match(controls, /disaster-vault-empty\.webp/);
+  assert.ok(statSync(new URL("../public/illustrations/disaster-vault-empty.webp", import.meta.url)).size < 250_000);
   assert.match(controls, /<ol className=\{styles\.vaultSteps\}>/);
   assert.match(controls, /pool\.config\.timelock_ledgers/);
-  assert.equal((controls.match(/pool\.config\.cap_bps \/ 100/g) ?? []).length, 2);
+  assert.equal((controls.match(/pool\.config\.cap_bps \/ 100/g) ?? []).length, 3);
   assert.match(controls, /Two of the three different signer wallets/);
   assert.match(controls, /Two approvals can pause or resume payouts/);
   assert.match(controls, /Approving a request\s+does not reserve it/);
   assert.match(controls, /do not mean independent key custody/);
+});
+
+test("D3 success receipt requires a verified Testnet hash and refreshes the pool before showing its balance", () => {
+  assert.match(screen, /result\.ok && \/\^\[a-f0-9\]\{64\}\$\/i\.test\(result\.hash\)/);
+  assert.match(screen, /await refresh\(\);\s*setDone\(\{ link: result\.link, hash: result\.hash, amountLabel: label \}\);\s*setPhase\("done"\)/);
+  assert.match(screen, /<code className=\{styles\.receiptHash\}>\{done\.hash\}<\/code>/);
+  assert.match(screen, /done\.amountLabel/);
 });
 
 test("D3 groups the vault and activity view while keeping signer actions and proof intact", () => {
@@ -35,10 +42,12 @@ test("D3 groups the vault and activity view while keeping signer actions and pro
   assert.match(controls, /aria-label="Payout requests"/);
   assert.match(controls, /useSearchParams/);
   assert.match(controls, /params\.set\("tab", "activity"\)/);
-  assert.match(controls, /aria-label="Activity filter"/);
+  assert.match(controls, /aria-label="Filter activity"/);
   assert.match(controls, /event\.kind === "payout"/);
   assert.match(controls, /Two of the three different signer wallets must approve it/);
   assert.match(controls, /wait \{pool\.config\.timelock_ledgers\}/);
-  assert.match(controls, /Recent D3 transactions/);
+  assert.match(controls, /<h2 id="vault-activity-heading">Activity<\/h2>/);
+  assert.match(controls, /<strong>NGO payouts<\/strong>/);
+  assert.match(controls, /<h3>Contributions<\/h3>/);
   assert.match(controls, /D3 report, controls and acceptance evidence/);
 });
