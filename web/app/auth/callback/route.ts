@@ -28,7 +28,8 @@ export async function GET(request: Request) {
   }
   const adminHost = isAdminHost(hostHeaderName(request.headers.get("host")));
   const rawNext = authRedirectPath(storedNext ?? searchParams.get("next"));
-  const next = adminHost ? rawNext : safeAppFallback(rawNext);
+  const returnsToLandingRoot = !adminHost && (storedNext === "/" || (!storedNext && searchParams.get("next") === "/"));
+  const next = adminHost ? rawNext : returnsToLandingRoot ? "/" : safeAppFallback(rawNext);
 
   function redirect(path: string) {
     const response = NextResponse.redirect(`${origin}${path}`);
@@ -55,7 +56,7 @@ export async function GET(request: Request) {
     // The admin host needs only the session. Wallet setup, and its /wallet/setup
     // recovery page, belong to the app host (that page is a 404 on admin.*).
     if (adminHost) return redirect(next);
-    const destination = await prepareSignupSource(next).catch(() => null) ?? signupReturnPath(next);
+    const destination = await prepareSignupSource(next).catch(() => null) ?? (returnsToLandingRoot ? "/" : signupReturnPath(next));
     // The session is valid even if wallet setup is temporarily unavailable.
     // Keep its cookies and original destination; never silently use demo keys.
     try {
