@@ -20,6 +20,7 @@ import SuccessFeedback from "@/components/SuccessFeedback";
 import { MarketPricesProvider } from "@/components/MarketPricesProvider";
 import UsernameOnboarding from "@/components/UsernameOnboarding";
 import PrototypeRoomFill from "@/components/PrototypeRoomFill";
+import ResponsiveFrameTheme from "@/components/ResponsiveFrameTheme";
 
 const outfit = Outfit({ variable: "--font-geist-sans", preload: false });
 const geistMono = Geist_Mono({
@@ -96,6 +97,7 @@ export default async function RootLayout({
             <div className="sl-preview-device-slot">
               <div className="sl-preview-device">
                 <div className="sl-app-frame sl-app-frame-preview relative mx-auto flex h-svh w-full max-w-[390px] flex-col overflow-hidden">
+                  <ResponsiveFrameTheme />
                   <div className="sl-prototype-statusbar" aria-hidden="true"><StatusBarTime /><StatusBarIcons /></div>
                   <div className="sl-preview-status-spacer" />
                   {!isLocalPreview && <InstallBanner />}

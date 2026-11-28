@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { homeCampaign, mockHomeCampaigns } from "./helpers/home-campaigns";
 
 const donationEntry = /^(Preview a pledge|Donate Testnet XLM)$/;
 type DonationMode = "preview" | "testnet";
@@ -28,20 +29,21 @@ async function donationScreen(page: import("@playwright/test").Page, expected: D
   }
 }
 
-test("Home renders the prototype wallet and featured causes, with a distinct Testnet browse link", async ({ page }) => {
+test("Home renders wallet actions and live Testnet campaigns with a distinct browse link", async ({ page }) => {
+  await mockHomeCampaigns(page, [homeCampaign("20", "Newest Testnet campaign")]);
   await page.goto("/", { waitUntil: "domcontentloaded", timeout: 45000 });
   const home = page.locator('[data-testid="home-dashboard"], [data-testid="prototype-home"]');
   await expect(home).toHaveCount(1);
   const actions = home.getByRole("navigation", { name: "Wallet actions", exact: true });
   for (const label of ["Top up", "Withdraw", "Send", "Receive"]) await expect(actions.getByRole("link", { name: label, exact: true })).toBeVisible();
   const causes = home.locator('section[aria-labelledby="prototype-home-causes"]');
-  const cards = causes.locator('a[href^="/cause/"]');
-  await expect(cards).toHaveCount(8);
-  await expect(causes.getByRole("link", { name: "See all", exact: true })).toHaveAttribute("href", "/causes");
-  const cover = cards.first().locator("img").first();
-  await expect.poll(() => cover.evaluate(image => (image as HTMLImageElement).complete && (image as HTMLImageElement).naturalWidth > 0)).toBe(true);
+  const cards = causes.getByTestId("home-live-campaign-card");
+  await expect(cards).toHaveCount(1);
+  await expect(cards.first()).toHaveAttribute("href", "/campaigns?id=20");
+  await expect(cards.first()).toContainText("Newest Testnet campaign");
+  await expect(causes.getByRole("link", { name: "See all", exact: true })).toHaveAttribute("href", "/campaigns?mode=testnet");
   await cards.first().click();
-  await expect(page).toHaveURL(/\/cause\/bantayan$/);
+  await expect(page).toHaveURL(/\/campaigns\?id=20$/);
 });
 
 test("Circles donation entry clearly separates the no-payment preview from gated Testnet donations", async ({ page }, testInfo) => {

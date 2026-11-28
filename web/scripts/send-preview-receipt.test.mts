@@ -197,6 +197,8 @@ test("local receipt aliases and Activity resume use browser-demo records, not tr
   const activity = readFileSync(new URL("../components/screens/ActivityScreen.tsx", import.meta.url), "utf8");
   assert.match(alias, /isLocalPreview && id\.startsWith\("local-send-"\)[\s\S]*isPreviewTransferId\(id\)[\s\S]*redirect\(`\/activity\/\$\{encodeURIComponent\(id\)\}`\)/);
   assert.match(detail, /Local receipt ID/);
+  assert.match(detail, /activityStroopsToXlm\(transfer\.amountStroops\)/);
+  assert.match(detail, /Display-currency estimate/);
   assert.match(detail, /formatLocal\(transfer\.pesos, currency\)/);
   assert.equal(formatLocal(290, "en"), "$5.00");
   assert.equal(formatLocal(290, "tl"), "₱290.00");

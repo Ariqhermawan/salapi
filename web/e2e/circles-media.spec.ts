@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { homeCampaign, mockHomeCampaigns } from "./helpers/home-campaigns";
 
 // Candidate UI coverage. Guest contexts only; all mutation HTTP methods are
 // intercepted. No auth session, signup, transfer, campaign or database write.
@@ -108,15 +109,26 @@ test("organizer identities show a fictional individual portrait or NGO logo with
   }
 });
 
-test("Home shows its current featured cause photos rather than the retired Circles carousel", async ({ page }) => {
+test("Home shows only open Testnet campaigns and labels missing campaign photos honestly", async ({ page }) => {
+  const now = Math.floor(Date.now() / 1000);
+  await mockHomeCampaigns(page, [
+    homeCampaign("7", "Older open campaign", now),
+    homeCampaign("9", "Newest open campaign", now),
+    homeCampaign("10", "Closed campaign", now, "Released"),
+    homeCampaign("11", "Expired campaign", now - 172_800),
+  ]);
   await page.goto("/", { waitUntil: "domcontentloaded", timeout: 45000 });
   const home = page.locator('[data-testid="home-dashboard"], [data-testid="prototype-home"]');
   await expect(home).toHaveCount(1);
   const causes = home.locator('section[aria-labelledby="prototype-home-causes"]');
-  const cards = causes.locator('a[href^="/cause/"]');
-  await expect(cards).toHaveCount(8);
-  await expect.poll(() => cards.first().locator("img").first().evaluate(image => (image as HTMLImageElement).complete && (image as HTMLImageElement).naturalWidth > 0)).toBe(true);
-  await expect(cards.first()).toHaveAttribute("href", "/cause/bantayan");
-  await expect(causes.getByRole("link", { name: "See all", exact: true })).toHaveAttribute("href", "/causes");
+  const cards = causes.getByTestId("home-live-campaign-card");
+  await expect(cards).toHaveCount(2);
+  await expect(cards.nth(0)).toHaveAttribute("href", "/campaigns?id=9");
+  await expect(cards.nth(0)).toContainText("Newest open campaign");
+  await expect(cards.nth(1)).toHaveAttribute("href", "/campaigns?id=7");
+  await expect(causes).not.toContainText("Closed campaign");
+  await expect(causes).not.toContainText("Expired campaign");
+  await expect(causes).toContainText("No campaign photo shared");
+  await expect(causes.getByRole("link", { name: "See all", exact: true })).toHaveAttribute("href", "/campaigns?mode=testnet");
   await noHorizontalOverflow(page);
 });

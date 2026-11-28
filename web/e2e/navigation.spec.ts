@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { LOCALE_COOKIE } from "../lib/i18n/config";
+import { homeCampaign, mockHomeCampaigns } from "./helpers/home-campaigns";
 
 const homeSelector = '[data-testid="home-dashboard"], [data-testid="prototype-home"]';
 
@@ -23,14 +24,15 @@ async function back(page: Page) {
 test.beforeEach(async ({ page, context, baseURL }) => {
   await context.addCookies([{ name: LOCALE_COOKIE, value: "en", url: new URL(baseURL ?? "http://localhost:4747").origin }]);
   await page.emulateMedia({ reducedMotion: "reduce" });
+  await mockHomeCampaigns(page, [homeCampaign("20", "Navigation QA campaign")]);
 });
 
 test("Home cause detail Back returns to the actual Home entry", async ({ page }) => {
-  const route = "/?entry=prototype-home-back";
-  await home(page, route);
-  const firstCause = page.locator(`${homeSelector} section[aria-labelledby="prototype-home-causes"] a[href^="/cause/"]`).first();
-  await firstCause.click();
-  await expect(page).toHaveURL(/\/cause\/[^/]+$/);
+  await home(page);
+  const route = page.url();
+  const firstCause = page.locator(`${homeSelector} section[aria-labelledby="prototype-home-causes"] [data-testid="home-live-campaign-card"]`).first();
+  await firstCause.getByText("Navigation QA campaign", { exact: true }).click();
+  await expect(page).toHaveURL(/\/campaigns\?id=20$/);
   await expect(page.getByRole("button", { name: "Back", exact: true })).toBeVisible();
   await back(page);
   await expect(page).toHaveURL(new URL(route, page.url()).href);
@@ -40,9 +42,9 @@ test("Home cause detail Back returns to the actual Home entry", async ({ page })
 test("Home See all opens Causes and the separate campaign catalogs remain available", async ({ page }) => {
   await home(page);
   await page.locator(`${homeSelector} section[aria-labelledby="prototype-home-causes"]`).getByRole("link", { name: "See all", exact: true }).click();
-  await expect(page).toHaveURL(/\/causes$/);
+  await expect(page).toHaveURL(/\/campaigns\?mode=testnet$/);
   await expect(page.getByRole("heading", { name: "Causes", exact: true })).toBeVisible();
-  await expect(page.getByRole("searchbox", { name: /Search (?:campaigns|causes)/ })).toBeVisible();
+  await expect(page.getByRole("searchbox", { name: "Search campaigns", exact: true })).toBeVisible();
 
   await page.goto("/campaigns?mode=testnet");
   await expect(page.getByRole("link", { name: "Testnet campaigns", exact: true })).toHaveAttribute("aria-current", "page");

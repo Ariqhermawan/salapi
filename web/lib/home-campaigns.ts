@@ -20,9 +20,10 @@ export function selectHomeCampaigns(
   if (now === null || !Number.isSafeInteger(limit) || limit < 1 || limit > 10) return [];
   return campaigns.filter(campaign => {
     const id = unsignedInteger(campaign.id);
+    const total = unsignedInteger(campaign.total);
     const deadline = unsignedInteger(campaign.config?.funding_deadline);
     const escrow = unsignedInteger(campaign.escrow);
-    return id !== null && id > 0n && deadline !== null && deadline > now
+    return id !== null && id > 0n && total !== null && deadline !== null && deadline > now
       && escrow !== null && campaign.state === "Funding";
   }).sort((left, right) => {
     const a = BigInt(left.id), b = BigInt(right.id);
