@@ -174,7 +174,7 @@ export default function PrototypeHomeScreen({ liveData }: { liveData?: Prototype
       <Action href={walletHref("/receive")} label={copy("Receive")}><QrCode size={20} aria-hidden="true" /></Action>
     </nav>
 
-    {liveData ? <HomeDonationTicker campaigns={liveData.campaigns} loading={liveData.campaignsLoading} localPreview={false} /> :
+    {liveData ? <HomeDonationTicker campaigns={liveData.campaigns} loading={liveData.campaignsLoading} unavailable={liveData.campaignsError} localPreview={false} /> :
       <section className={styles.ticker} aria-label="Sample donation activity">
         <span className={styles.live}><i />SAMPLE</span>
         <div className={styles.tickerWindow}>
@@ -197,7 +197,7 @@ export default function PrototypeHomeScreen({ liveData }: { liveData?: Prototype
       </div>
       {liveData ? liveData.campaignsLoading ? <div className={styles.campaignState} role="status">{copy("Loading Testnet campaigns…")}</div>
         : liveData.campaignsError ? <div className={styles.campaignState} role="status"><span>{copy("Campaigns could not be loaded. Please try again.")}</span><button type="button" onClick={liveData.onRetryCampaigns}>{copy("Retry")}</button></div>
-        : openTestnetCampaigns.length ? <div className={styles.causeRow} aria-label={copy("Open Testnet campaigns")} data-testid="home-live-campaigns">
+        : openTestnetCampaigns.length ? <div className={`${styles.causeRow} ${styles.liveCauseRow}`} aria-label={copy("Open Testnet campaigns")} data-testid="home-live-campaigns">
           {openTestnetCampaigns.map(campaign => <Link key={campaign.id} href={`/campaigns?id=${encodeURIComponent(campaign.id)}`} className={`${styles.causeCard} ${styles.liveCampaignCard}`} data-testid="home-live-campaign-card" aria-label={`${copy("View campaign")}: ${campaign.title}`}>
             <span className={`${styles.cover} ${styles.liveCampaignCover}`}>
               <span className={styles.liveCampaignTag}>{copy("TESTNET")}</span>

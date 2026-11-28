@@ -83,6 +83,16 @@ async function fixture(page: Page, options: { viewer?: string; now?: string; una
   });
   await page.goto(entry); return { writes, preparations };
 }
+async function openDonationAmount(page: Page, amount?: string) {
+  await page.getByRole("button", { name: "Donate", exact: true }).click();
+  const input = page.getByLabel("Amount · USD", { exact: true });
+  await expect(input).toBeVisible();
+  if (amount !== undefined) await input.fill(amount);
+  return input;
+}
+async function continueDonationReview(page: Page) {
+  await page.getByRole("button", { name: "Continue to review", exact: true }).click();
+}
 test.describe("D4 isolated local UI and HTTP authorization", () => {
   test.beforeEach(({ baseURL }) => test.skip(!["localhost", "127.0.0.1", "[::1]"].includes(new URL(baseURL!).hostname),
     "Fixture interception and local action IDs never target a live deployment"));
@@ -117,7 +127,7 @@ test.describe("D4 isolated local UI and HTTP authorization", () => {
     const detailStatus = page.getByTestId("campaign-lifecycle-status");
     await expect(detailStatus).toContainText("Open for contributions");
     await expect(detailStatus).toContainText("Funding closes");
-    await expect(page.getByRole("button", { name: "Donate · Review amount", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Donate", exact: true })).toBeVisible();
   });
 
   test("released campaigns read closed with funds released and cannot accept donations", async ({ page }) => {
@@ -136,8 +146,8 @@ test.describe("D4 isolated local UI and HTTP authorization", () => {
 
   test("public read-only view exposes terms but no write controls", async ({ page }) => {
     await fixture(page);
-    await expect(page.getByText(/Explore campaign terms and proof publicly/)).toBeVisible();
-    await expect(page.getByRole("button", { name: /Donate · Review amount|Approve proof|Release funds|Claim full refund/ })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "Sign in to donate", exact: true })).toHaveAttribute("href", "/signin?next=%2Fcampaigns%3Fid%3D1");
+    await expect(page.getByRole("button", { name: /Donate|Approve proof|Release funds|Claim full refund/ })).toHaveCount(0);
     await page.getByText("Locked terms and recipients", { exact: true }).click();
     await expect(page.getByText("Approver 1: Not approved")).toBeVisible();
     await expect(page.locator('a[href="/signin?next=%2Fcampaigns%3Fid%3D1"]')).toBeVisible();
@@ -150,11 +160,11 @@ test.describe("D4 isolated local UI and HTTP authorization", () => {
   test("D4 review and receipt show only a confirmed transaction and verified donor state", async ({ page }, testInfo) => {
     await page.setViewportSize({ width: 390, height: 844 });
     const { writes, preparations } = await fixture(page, { viewer: wallets[2] });
-    await page.getByLabel("Donation amount (USD)", { exact: true }).fill("6.50");
-    await page.getByRole("button", { name: "Donate · Review amount", exact: true }).click();
+    await openDonationAmount(page, "6.50");
+    await continueDonationReview(page);
     const review = page.getByTestId("d4-donation-review");
     await expect(review).toBeVisible();
-    await expect(review.getByRole("heading", { name: "Test a donation" })).toBeFocused();
+    await expect(review.getByRole("heading", { name: "Review before sending" })).toBeFocused();
     await expect.poll(() => page.locator("#app-content").evaluate(element => element.scrollTop)).toBe(0);
     await expect(review).toContainText("UI fixture campaign");
     await expect(review).toContainText("≈ $6.50");
@@ -168,10 +178,10 @@ test.describe("D4 isolated local UI and HTTP authorization", () => {
     await expect(review.getByRole("button", { name: "Confirm Testnet donation", exact: true })).toBeEnabled();
     expect(writes).toHaveLength(0);
     await review.getByRole("button", { name: "Change amount", exact: true }).click();
-    await expect(page.getByLabel("Donation amount (USD)", { exact: true })).toBeFocused();
-    await expect(page.getByLabel("Donation amount (USD)", { exact: true })).toHaveValue("6.50");
+    await expect(page.getByLabel("Amount · USD", { exact: true })).toBeFocused();
+    await expect(page.getByLabel("Amount · USD", { exact: true })).toHaveValue("6.50");
     expect(writes).toHaveLength(0);
-    await page.getByRole("button", { name: "Donate · Review amount", exact: true }).click();
+    await continueDonationReview(page);
     await page.getByTestId("d4-donation-review").getByRole("button", { name: "Confirm Testnet donation", exact: true }).click();
     const receipt = page.getByTestId("d4-donation-receipt");
     await expect(receipt).toBeVisible();
@@ -197,11 +207,12 @@ test.describe("D4 isolated local UI and HTTP authorization", () => {
   });
   test("D4 donation never shows a confirmed receipt without a valid transaction hash", async ({ page }) => {
     await fixture(page, { viewer: wallets[2], donationHash: "local-fixture-without-a-stellar-hash" });
-    await page.getByLabel("Donation amount (USD)", { exact: true }).fill("5");
-    await page.getByRole("button", { name: "Donate · Review amount", exact: true }).click();
+    await openDonationAmount(page, "5");
+    await continueDonationReview(page);
     await page.getByTestId("d4-donation-review").getByRole("button", { name: "Confirm Testnet donation", exact: true }).click();
     await expect(page.getByTestId("d4-donation-receipt")).toHaveCount(0);
-    await expect(page.locator('p[role="alert"]').filter({ hasText: "did not include a verifiable Stellar Testnet transaction hash" })).toBeVisible();
+    await expect(page.getByTestId("d4-donation-amount").getByRole("alert")
+      .filter({ hasText: "did not include a verifiable Stellar Testnet transaction hash" })).toBeVisible();
     await expect(page.getByText("Testnet donation confirmed", { exact: true })).toHaveCount(0);
   });
   test("local Preview donation uses a local receipt ID and never claims an on-chain transfer", async ({ page }) => {
@@ -221,8 +232,8 @@ test.describe("D4 isolated local UI and HTTP authorization", () => {
     });
     await page.goto("/campaigns?id=local-qa-donation");
     await expect(page.getByRole("heading", { name: "Local preview donation fixture" })).toBeVisible();
-    await page.getByLabel("Donation amount (USD)", { exact: true }).fill("5");
-    await page.getByRole("button", { name: "Donate · Review amount", exact: true }).click();
+    await openDonationAmount(page, "5");
+    await continueDonationReview(page);
     await page.getByTestId("d4-donation-review").getByRole("button", { name: "Confirm local example", exact: true }).click();
     const receipt = page.getByTestId("d4-donation-receipt");
     await expect(receipt).toBeVisible();
@@ -240,8 +251,8 @@ test.describe("D4 isolated local UI and HTTP authorization", () => {
     test(`D4 full-screen review fits the mobile frame at ${width}px`, async ({ page }, testInfo) => {
       await page.setViewportSize({ width, height });
       const { writes } = await fixture(page, { viewer: wallets[2] });
-      await page.getByLabel("Donation amount (USD)", { exact: true }).fill("20");
-      await page.getByRole("button", { name: "Donate · Review amount", exact: true }).click();
+      await openDonationAmount(page, "20");
+      await continueDonationReview(page);
       const stage = page.getByTestId("d4-donation-review");
       await expect(stage).toBeVisible();
       await expect.poll(() => page.locator("#app-content").evaluate(element => element.scrollTop)).toBe(0);
@@ -274,9 +285,9 @@ test.describe("D4 isolated local UI and HTTP authorization", () => {
         await page.getByRole("button", { name: "Continue", exact: true }).click();
         for (let i = 0; i < 3; i++) await page.getByLabel(`${i === 0 ? "4. " : ""}Approver ${i + 1} public wallet`, { exact: true }).fill(wallets[i]);
       } else {
-        await page.getByLabel("Donation amount (USD)", { exact: true }).fill("6.50");
+        await openDonationAmount(page, "6.50");
       }
-      const review = page.getByRole("button", { name: variant.create ? "Review campaign terms" : "Donate · Review amount", exact: true });
+      const review = page.getByRole("button", { name: variant.create ? "Review campaign terms" : "Continue to review", exact: true });
       await review.scrollIntoViewIfNeeded();
       // Re-enter and pause the wrapper fade so opening during motion is tested,
       // not only after its animation has completed.
@@ -371,13 +382,14 @@ test.describe("D4 isolated local UI and HTTP authorization", () => {
   });
   test("campaign navigation clears drafts and prior page state", async ({ page }) => {
     await fixture(page, { viewer: wallets[0] });
-    await page.getByLabel("Donation amount (USD)", { exact: true }).fill("6.50");
-    await page.getByRole("link", { name: "All campaigns", exact: true }).click();
+    await openDonationAmount(page, "6.50");
+    await page.getByRole("button", { name: "Back", exact: true }).click();
+    await page.getByRole("button", { name: "Back", exact: true }).click();
     await expect(page).toHaveURL(/\/campaigns\?mode=testnet$/);
-    await page.getByRole("link", { name: "Testnet campaigns", exact: true }).click();
     await page.getByRole("link", { name: /UI fixture campaign/ }).click();
     await expect(page).toHaveURL(/\/campaigns\?id=1$/);
-    await expect(page.getByLabel("Donation amount (USD)", { exact: true })).toHaveValue("");
+    const input = await openDonationAmount(page);
+    await expect(input).toHaveValue("");
   });
   test("only configured reviewer sees proof approval and duplicate is disabled", async ({ page }) => {
     await fixture(page, { viewer: wallets[0], now: "1150", campaign: { ...campaign, state: "PendingProof", proofHash: "a".repeat(64), approvals: [wallets[0]] } });

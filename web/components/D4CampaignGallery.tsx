@@ -10,7 +10,7 @@ import { useD4CampaignMedia } from "./useD4CampaignMedia";
 import styles from "./D4CampaignGallery.module.css";
 
 type ExamplePhoto = { src: string; alt?: string; caption?: string };
-type Props = { campaignId: string; creatorWallet: string; viewer: string | null; localPreview: boolean; examplePhotos?: readonly ExamplePhoto[] };
+type Props = { campaignId: string; creatorWallet: string; viewer: string | null; localPreview: boolean; examplePhotos?: readonly ExamplePhoto[]; hero?: boolean };
 type Selection = { scope: string; files: File[]; urls: string[] };
 
 export default function D4CampaignGallery(props: Props) {
@@ -79,7 +79,7 @@ export default function D4CampaignGallery(props: Props) {
     if (input.current) input.current.value = "";
   }
 
-  return <section className={styles.root} aria-label={copy.region}>
+  return <section className={`${styles.root} ${props.hero ? styles.heroRoot : ""}`} aria-label={copy.region}>
     <div className={styles.heading}><h3>{copy.title}</h3><span className={styles.label}>{props.localPreview && photos.length ? copy.demoLabel : copy.publicLabel}</span></div>
     {selectedPhoto ? <>
       <div className={styles.hero} tabIndex={0} role="group" aria-label={`${copy.photo} ${displayedIndex + 1} / ${photos.length}`}

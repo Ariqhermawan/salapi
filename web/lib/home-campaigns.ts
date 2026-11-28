@@ -5,6 +5,31 @@ export const HOME_CAMPAIGN_LIMIT = 3;
 export const HOME_CAMPAIGN_PAGE_SIZE = 10;
 export const HOME_CAMPAIGN_MAX_PAGES = 4;
 
+export type HomeCampaignPage = { ok: true; now: string; campaigns: Omit<Campaign, "contribution">[]; circleLinks?: Record<string, string> }
+  | { ok: false; error: string };
+
+/** Read enough newest pages to find up to three eligible campaigns without hiding older open campaigns. */
+export async function readHomeCampaignPages(readPage: (before: string) => Promise<HomeCampaignPage>) {
+  const campaigns = new Map<string, Omit<Campaign, "contribution">>();
+  const circleLinks: Record<string, string> = {};
+  let now = "0";
+  let before = "0";
+  for (let pageIndex = 0; pageIndex < HOME_CAMPAIGN_MAX_PAGES; pageIndex++) {
+    const page = await readPage(before);
+    if (!page.ok) throw new Error(page.error);
+    now = page.now;
+    for (const campaign of page.campaigns) campaigns.set(campaign.id, campaign);
+    Object.assign(circleLinks, page.circleLinks ?? {});
+    const all = [...campaigns.values()];
+    if (selectHomeCampaigns(all, now).length >= HOME_CAMPAIGN_LIMIT || page.campaigns.length < HOME_CAMPAIGN_PAGE_SIZE) break;
+    const next = page.campaigns.at(-1)?.id;
+    if (!next || !/^[1-9]\d{0,19}$/.test(next) || (before !== "0" && BigInt(next) >= BigInt(before)))
+      throw new Error("Campaign page cursor did not advance");
+    before = next;
+  }
+  return { campaigns: [...campaigns.values()], now, circleLinks };
+}
+
 function unsignedInteger(value: unknown): bigint | null {
   if (typeof value !== "string" || !/^(?:0|[1-9]\d{0,38})$/.test(value)) return null;
   try { return BigInt(value); } catch { return null; }

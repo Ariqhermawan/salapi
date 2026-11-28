@@ -17,8 +17,6 @@ import type { Locale } from "@/lib/i18n/config";
 import styles from "./VaultsRevamp.module.css";
 import { useUnresolvedSubmission } from "@/lib/ui/useUnresolvedSubmission";
 import SubmissionStatusPanel from "@/components/ui/SubmissionStatusPanel";
-import AvailableWalletBalance from "@/components/AvailableWalletBalance";
-import { localToStroops } from "@/lib/money";
 
 const EXPLORER = "https://stellar.expert/explorer/testnet";
 const PREVIEW = process.env.NEXT_PUBLIC_LOCAL_PREVIEW === "1";
@@ -144,7 +142,7 @@ export default function TransparencyScreen({ initialPhase = "view" }: { initialP
   const [phase, setPhase] = useState<"view" | "amount" | "processing" | "done">(initialPhase);
   const [controlsOpen, setControlsOpen] = useState(false);
   const [amount, setAmount] = useState("");
-  const [done, setDone] = useState<{ link?: string } | null>(null);
+  const [done, setDone] = useState<{ link: string; hash: string; amountLabel: string } | null>(null);
   const [err, setErr] = useState("");
   const [transitionPending, start] = useTransition();
   const pending = transitionPending || submission.locked;
@@ -185,12 +183,18 @@ export default function TransparencyScreen({ initialPhase = "view" }: { initialP
       setErr("");
       try {
         const result = await submission.run(() => disasterContribute({ amount, currency }));
-        if (!result) { setPhase("amount"); return; }
-        if (result.ok) {
-          setDone({ link: result.link });
+        if (!result) { await refresh(); setPhase("amount"); return; }
+        if (result.ok && /^[a-f0-9]{64}$/i.test(result.hash)
+          && result.link === `https://stellar.expert/explorer/testnet/tx/${result.hash}`) {
+          // Read the post-confirmation contract balance before showing the receipt.
+          await refresh();
+          setDone({ link: result.link, hash: result.hash, amountLabel: label });
           setPhase("done");
+          return;
         } else {
-          setErr(result.error);
+          setErr(result.ok
+            ? "The contribution response could not be verified. Refresh the pool and check activity before trying again."
+            : result.error);
           setPhase("amount");
         }
       } catch {
@@ -265,7 +269,7 @@ export default function TransparencyScreen({ initialPhase = "view" }: { initialP
           <span className={styles.eyebrow}>Transaction confirmed</span>
           <h1>Contribution received.</h1>
           <p>
-            {label} at an indicative Testnet conversion rate. These are
+            {done.amountLabel} at an indicative Testnet conversion rate. These are
             valueless Testnet tokens.
           </p>
         </section>
@@ -286,6 +290,7 @@ export default function TransparencyScreen({ initialPhase = "view" }: { initialP
               <div>
                 <strong>View your transaction receipt</strong>
                 <span>Verify it on Stellar Expert</span>
+                <code className={styles.receiptHash}>{done.hash}</code>
               </div>
               {Ico.link({ size: 17, c: T.action })}
             </a>
@@ -377,7 +382,6 @@ export default function TransparencyScreen({ initialPhase = "view" }: { initialP
             Display currencies use an indicative conversion. The transaction
             sends valueless Stellar Testnet XLM, not real money.
           </p>
-          <AvailableWalletBalance amountStroops={localToStroops(amount, currency)} />
           <div className={styles.contributionDestination} role="group" aria-label="Contribution destination">
             <span>To</span>
             <strong>Disaster Vault</strong>
