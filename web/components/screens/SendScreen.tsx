@@ -449,7 +449,7 @@ export default function SendScreen({ initialTo }: { initialTo?: string }) {
               }}>{nativeInput ? m("Enter {currency}", { currency: CURRENCY[currency].code }) : m("Enter XLM")}</button>}
             </div>
             <div className={styles.liveAmountValue}>
-              <input className={styles.amountInput} id="send-amount" aria-describedby="send-unit" value={amount} maxLength={64} onChange={(e) => editAmount(e.target.value)} inputMode="decimal" placeholder={nativeInput ? "0" : "0.00"} style={{ width: `${Math.max(1.5, (amount.length || 4) + 0.5)}ch` }} />
+              <input className={styles.amountInput} id="send-amount" aria-describedby="send-unit" value={amount} maxLength={64} onChange={(e) => editAmount(e.target.value)} inputMode="decimal" placeholder={nativeInput ? "0" : "0.00"} />
             </div>
             <div id="send-unit">
               {units !== null && units > 0n && withinAmountLimit ? <p className={styles.draftAmount}>{exactXlm(units.toString())} <small>Testnet XLM</small></p> : null}
@@ -474,7 +474,7 @@ export default function SendScreen({ initialTo }: { initialTo?: string }) {
             </div>}
           </section>}
           {!isLocalPreview && !withinAmountLimit ? <p role="alert" className={styles.inlineError}>{m("The amount exceeds the supported safety limit.")}</p> : null}
-          <div className={styles.prototypeCta}><Btn kind="primary" disabled={pending || !valid} loading={pending} trailing={Ico.chev({ c: "#fff" })} onClick={reviewTransfer}>{m("Review transfer")}</Btn></div>
+          <div className={isLocalPreview ? styles.prototypeCta : styles.reviewCta}><Btn kind="primary" disabled={pending || !valid} loading={pending} trailing={Ico.chev({ c: "#fff" })} onClick={reviewTransfer}>{m("Review transfer")}</Btn></div>
           {!isLocalPreview ? <p className={styles.notice}>{m("Send valueless Testnet XLM. Review the amount and username before confirming.")} {!nativeInput && !usesMarketInput ? m("Testnet forms use fixed demo conversion, not the CoinGecko market estimate. Review the exact XLM before confirming.") : null}</p> : null}
           {reviewOpen && recipient ? (
             <dialog ref={reviewDialog} className={styles.reviewDialog} aria-labelledby={reviewTitle}

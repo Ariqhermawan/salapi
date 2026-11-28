@@ -32,7 +32,7 @@ for (const width of [320, 390, 1280]) {
     await page.screenshot({ path: testInfo.outputPath(`guest-${width}.png`) });
     await main.getByRole("link", { name: "Sign in", exact: true }).click();
     await expect(page).toHaveURL(/\/signin\?next=%2Freceive$/);
-    await expect(page.locator("#app-content").getByText("Welcome to Salapi.", { exact: true })).toBeVisible();
+    await expect(page.locator("#app-content").getByRole("heading", { name: "Sign in", exact: true })).toBeVisible();
     expect(errors).toEqual([]);
   });
 }
