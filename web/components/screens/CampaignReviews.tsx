@@ -19,19 +19,19 @@ export default function CampaignReviews({ campaignId, title }: { campaignId: str
   const [pending, start] = useTransition();
 
   const c = locale === "id" ? {
-    title: "Ulasan donor", rate: "Nilai campaign ini", empty: "Belum ada ulasan donor.",
+    title: "Ulasan donor", rate: "Nilai galang dana ini", empty: "Belum ada ulasan donor.",
     login: "Masuk untuk memberi rating.", donor: "Hanya wallet yang punya kontribusi terkonfirmasi yang dapat memberi rating.",
-    proof: "Kamu bisa memberi rating setelah penyelenggara mengirim bukti.", opening: "Bagaimana campaign ini berjalan?",
+    proof: "Kamu bisa memberi rating setelah penyelenggara mengirim bukti.", opening: "Bagaimana galang dana ini berjalan?",
     share: "Ceritakan pengalamanmu (opsional)", send: "Kirim rating", close: "Nanti saja", star: "bintang",
     saved: "Rating kamu tersimpan.", note: "Rating adalah masukan donor. Rating tidak menyetujui bukti atau mencairkan dana.",
-    author: "Donor Salapi", already: "Rating kamu", unavailable: "Rating campaign belum tersedia.",
+    author: "Donor Salapi", already: "Rating kamu", unavailable: "Rating galang dana belum tersedia.",
   } : {
     title: "Donor reviews", rate: "Rate this cause", empty: "No donor reviews yet.",
     login: "Sign in to leave a rating.", donor: "Only wallets with a confirmed contribution can rate this cause.",
     proof: "You can rate after the organizer submits proof.", opening: "How did this cause do?",
     share: "Tell other donors more (optional)", send: "Send rating", close: "Not now", star: "stars",
     saved: "Your rating was saved.", note: "Ratings are donor feedback. They do not approve proof or release funds.",
-    author: "Salapi donor", already: "Your rating", unavailable: "Campaign ratings are unavailable.",
+    author: "Salapi donor", already: "Your rating", unavailable: "Cause ratings are unavailable.",
   };
 
   async function refresh() {
@@ -45,7 +45,7 @@ export default function CampaignReviews({ campaignId, title }: { campaignId: str
   useEffect(() => {
     let active = true;
     void campaignRatingState(campaignId).then(value => { if (active) setState(value); }).catch(() => {
-      if (active) setState({ ok: false, error: "Campaign ratings could not be loaded." });
+      if (active) setState({ ok: false, error: "Cause ratings could not be loaded." });
     });
     return () => { active = false; };
   }, [campaignId]);

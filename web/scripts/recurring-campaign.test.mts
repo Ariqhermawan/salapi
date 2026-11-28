@@ -230,7 +230,7 @@ test("D5 rules and public Testnet contract are discoverable from the app", () =>
   assert.match(screen, /type="file" accept="image\/\*,.pdf"/);
   assert.match(screen, /contract\/\$\{view\.contractId\}/);
   assert.ok(transparency.includes(contract));
-  assert.match(transparency, /Recurring campaign rules, D5/);
+  assert.match(transparency, /Recurring cause rules · D5/);
   assert.match(transparency, /two approvals from its three configured reviewer wallets/);
   assert.match(transparency, /This local preview does not query or update D5/);
   assert.match(docs, /recurringCampaignId/);

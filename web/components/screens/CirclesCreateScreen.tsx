@@ -401,9 +401,9 @@ export default function CirclesCreateScreen() {
       </header>
       <Link href="/campaigns?mode=testnet" className={styles.liveLink}>
         <div>
-          <strong>{isLocalPreview ? c("Explore a D4 example campaign instead") : c("Create a current Testnet campaign instead")}</strong>
+          <strong>{isLocalPreview ? c("Explore a D4 example cause instead") : c("Create a current Testnet cause instead")}</strong>
           <span>
-            {isLocalPreview ? c("Try fixed recipients and proof review with simulated escrow. No transactions or real funds.") : c("D4 campaigns use real Testnet escrow, fixed recipients and proof approval.")}
+            {isLocalPreview ? c("Try fixed recipients and proof review with simulated escrow. No transactions or real funds.") : c("D4 causes use real Testnet escrow, fixed recipients and proof approval.")}
           </span>
         </div>
         {Ico.chev({ size: 18, c: T.action })}
@@ -507,7 +507,7 @@ export default function CirclesCreateScreen() {
                     ))}
                   </select>
                 </label>
-                <div className={styles.notice}>{c("There is no running deadline for this draft. The live D4 campaign creation form separately records funding and proof deadlines on-chain.")}</div>
+                <div className={styles.notice}>{c("There is no running deadline for this draft. The live D4 cause creation form separately records funding and proof deadlines on-chain.")}</div>
               </div>
             )}
             {step === 2 && (
@@ -574,7 +574,7 @@ export default function CirclesCreateScreen() {
                     type="checkbox"
                     checked={draftAck}
                     onChange={(event) => setDraftAck(event.target.checked)}
-                  />{identity.status === "verified" && !isLocalPreview ? c("Save this private draft to your account. It remains unpublished and will replace your previous private Circles draft.") : c("Save this concept on this device only. It is not a live campaign and will replace the last Circles browser draft.")}</label>
+                  />{identity.status === "verified" && !isLocalPreview ? c("Save this private draft to your account. It remains unpublished and will replace your previous private Circles draft.") : c("Save this concept on this device only. It is not a live cause and will replace the last Circles browser draft.")}</label>
               </>
             )}
             {error && (
@@ -615,7 +615,7 @@ export default function CirclesCreateScreen() {
           <p
             className={styles.hint}
             style={{ marginTop: 16, textAlign: "center" }}
-          >{c("Your draft stays private in your account or on this device. It is not published, reviewed or connected to a Testnet campaign.")}</p>
+          >{c("Your draft stays private in your account or on this device. It is not published, reviewed or connected to a Testnet cause.")}</p>
         </>
       ) : (
         <>
@@ -658,7 +658,7 @@ export default function CirclesCreateScreen() {
             <h2>{c("Hear when Circles is ready.")}</h2>
             <p>{c("Separate from your browser draft. This does not publish the cause, perform verification, or move money.")}</p>
             {waitlisted ? <div className={styles.notice} role="status" style={{ marginTop: 14 }}>
-              {isLocalPreview ? c("Local organizer signup example complete. No email was submitted or saved.") : c("Your organizer launch subscription is saved. Your draft is not published, and no campaign, donor badge or payment was created.")}
+              {isLocalPreview ? c("Local organizer signup example complete. No email was submitted or saved.") : c("Your organizer launch subscription is saved. Your draft is not published, and no cause, donor badge or payment was created.")}
             </div> : <form className={styles.form} style={{ marginTop: 16 }} onSubmit={event => { event.preventDefault(); submitWaitlist(); }}>
               <CirclesSignupEmail identity={identity} email={email} onChange={setEmail} refresh={refreshIdentity} pending={waitlistPending} id="circle-organizer-launch-email" />
               <label className={styles.checks}><input type="checkbox" checked={waitlistAck} disabled={waitlistPending} onChange={event => setWaitlistAck(event.target.checked)} />
@@ -671,7 +671,7 @@ export default function CirclesCreateScreen() {
             </form>}
           </section>
           <Link href="/campaigns?mode=testnet" className={styles.primaryLink}>
-            {isLocalPreview ? c("Go to D4 example campaigns") : c("Go to live Testnet campaigns")}
+            {isLocalPreview ? c("Go to D4 example causes") : c("Go to live Testnet causes")}
           </Link>
         </>
       )}

@@ -137,7 +137,7 @@ test("recurring campaign receipts pass validation and show their recurring detai
   const ui = setup({ state: { ok: true, notifications: [], unreadCount: 0, delivery: "in_app" }, activityState: { ...activity, items: [recurring] } });
   await ui.settle();
   assert.match(ui.text, /Your 2\.5 XLM donation was confirmed/);
-  assert.match(ui.text, /Recurring campaign #9/);
+  assert.match(ui.text, /Recurring cause #9/);
   assert.ok(nodes(ui.tree).some(node => node.type === "a" && node.props.href === `/tx/${"a".repeat(64)}`));
   assert.ok(nodes(ui.tree).some(node => node.type === "a" && node.props.href === "/activity"));
   ui.unmount();

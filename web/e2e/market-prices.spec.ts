@@ -167,7 +167,7 @@ test.describe("CoinGecko wallet estimates, isolated browser QA", () => {
       expect(geometry.mainContent).toBeLessThanOrEqual(geometry.mainWidth + 1);
       expect(geometry.documentWidth).toBeLessThanOrEqual(geometry.viewportWidth + 1);
       const causes = page.locator('section[aria-labelledby="prototype-home-causes"]');
-      await expect(causes.getByRole("status")).toContainText("No open Testnet campaigns right now.");
+      await expect(causes.getByRole("status")).toContainText("No open Testnet causes right now.");
       await expect(causes.getByRole("link", { name: "See all", exact: true }).first()).toHaveAttribute("href", "/campaigns?mode=testnet");
       expect(fixture.calls.forbidden).toEqual([]);
       expect(fixture.errors).toEqual([]);

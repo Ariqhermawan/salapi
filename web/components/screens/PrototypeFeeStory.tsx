@@ -9,11 +9,11 @@ const art = (name: string) => `/prototype-fee-story/story-${name}.png`;
 
 const ORGANIZER_STORY: FeeStorySlide[] = [
   { title: "Helping is real work", body: "Shopping, packing, riding, delivering, posting proof. Running a cause takes your time, your energy and your money.", art: art("work") },
-  { title: "How a D4 contribution is used", body: "The full contribution enters that campaign's own escrow. Its creator share (0–10%) and beneficiary are fixed before funding opens.", art: art("split") },
+  { title: "How a D4 contribution is used", body: "The full contribution enters that cause's own escrow. Its creator share (0–10%) and beneficiary are fixed before funding opens.", art: art("split") },
   { title: "Your share is fixed up front", body: "The creator share is released only after two of the three configured wallets approve the submitted proof before the deadline. Donor ratings are not part of D4.", art: art("share") },
   { title: "Or make it 0%", body: "If your costs are covered, or you'd like to give your time as a gift, set it to 0%. Both choices are welcome.", art: art("gift") },
-  { title: "No platform fee in D4", body: "The D4 campaign contract does not deduct a Salapi platform fee from campaign contributions.", art: art("salapi") },
-  { title: "Disaster Vault is separate", body: "The Vault uses its own D3 contract and safety rules. A D4 campaign contribution does not automatically add to it; people can contribute to the Vault separately.", art: art("vault") },
+  { title: "No platform fee in D4", body: "The D4 contract does not deduct a Salapi platform fee from cause contributions.", art: art("salapi") },
+  { title: "Disaster Vault is separate", body: "The Vault uses its own D3 contract and safety rules. A D4 cause contribution does not automatically add to it; people can contribute to the Vault separately.", art: art("vault") },
   { title: "One helper inspires the next", body: "When helping pays fairly, more people can make it their work, and more families get help.", art: art("helpers") },
 ];
 
@@ -26,11 +26,11 @@ export const donorFeeStory = (amountCents: number, creatorShareBps: number): Fee
   const percent = (creatorShareBps / 100).toLocaleString("en-US", { maximumFractionDigits: 2 });
   return [
     { art: art("work"), title: "Helping takes real work", body: "The organizer shops, travels, delivers the help and posts proof, often over many days." },
-    { art: art("share"), title: "The creator share is set first", body: "Each D4 campaign fixes its creator share from 0–10% before funding opens. The share cannot be raised later." },
-    { art: art("split"), title: `Where your ${usd(amountCents)} goes`, body: `${usd(amountCents)} is held in this campaign's D4 escrow. These example terms set a ${percent}% creator share (${usd(creatorShare)}). If proof is approved, ${usd(beneficiaryShare)} goes to the fixed beneficiary and ${usd(creatorShare)} to the creator.` },
-    { art: art("salapi"), title: "No platform fee in D4", body: "The D4 campaign contract does not deduct a Salapi platform fee. This preview does not add one either." },
-    { art: art("vault"), title: "Disaster Vault is separate", body: "D3 has a separate shared pool and approval process. D4 campaign donations do not automatically fund it; a Vault contribution is a separate action." },
-    { art: art("two-steps"), title: "Two of three wallets approve proof", body: "After funding closes, the organizer submits proof. Two of the three wallets fixed at campaign creation must approve the same proof before the deadline. This is not a donor rating." },
+    { art: art("share"), title: "The creator share is set first", body: "Each D4 cause fixes its creator share from 0–10% before funding opens. The share cannot be raised later." },
+    { art: art("split"), title: `Where your ${usd(amountCents)} goes`, body: `${usd(amountCents)} is held in this cause's D4 escrow. These example terms set a ${percent}% creator share (${usd(creatorShare)}). If proof is approved, ${usd(beneficiaryShare)} goes to the fixed beneficiary and ${usd(creatorShare)} to the creator.` },
+    { art: art("salapi"), title: "No platform fee in D4", body: "The D4 contract does not deduct a Salapi platform fee. This preview does not add one either." },
+    { art: art("vault"), title: "Disaster Vault is separate", body: "D3 has a separate shared pool and approval process. D4 cause donations do not automatically fund it; a Vault contribution is a separate action." },
+    { art: art("two-steps"), title: "Two of three wallets approve proof", body: "After funding closes, the organizer submits proof. Two of the three wallets fixed at cause creation must approve the same proof before the deadline. This is not a donor rating." },
     { art: art("refund"), title: "You can claim a refund", body: "If two timely approvals are not recorded, each donor can claim their full contribution after the review deadline. Refunds are not automatic and network fees are not returned." },
     { art: art("helpers"), title: "Fair pay keeps helpers going", body: "For many organizers, helping is their daily work. A small, visible share lets them support their own families while they help others, and inspires more people to start." },
   ];

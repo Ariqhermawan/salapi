@@ -64,8 +64,8 @@ export default function SupportedCirclesScreen() {
       {loading ? <p className={styles.loading} role="status">Loading local demos for this browser tab...</p> : causes.length === 0 ? <section className={styles.empty}>
         <span className={styles.emptyIcon}>{Ico.vault({ size: 29, c: T.action })}</span>
         <h2>{isLocalPreview ? "No local support demo saved yet." : "Local support history is preview-only."}</h2>
-        <p>{isLocalPreview ? "Explore a fictional cause, review its amount and confirm a local demo. A saved demo will appear here. Browser storage may be unavailable." : "This screen does not claim a personal donation history. Explore the separate Testnet campaigns instead."}</p>
-        <Link className={styles.primaryLink} href={isLocalPreview ? "/circles" : "/campaigns?mode=testnet"}>{isLocalPreview ? "Explore example causes" : "Explore Testnet campaigns"}{Ico.chev({ size: 17, c: "#fff" })}</Link>
+        <p>{isLocalPreview ? "Explore a fictional cause, review its amount and confirm a local demo. A saved demo will appear here. Browser storage may be unavailable." : "This screen does not claim a personal donation history. Explore the separate Testnet causes instead."}</p>
+        <Link className={styles.primaryLink} href={isLocalPreview ? "/circles" : "/campaigns?mode=testnet"}>{isLocalPreview ? "Explore example causes" : "Explore Testnet causes"}{Ico.chev({ size: 17, c: "#fff" })}</Link>
       </section> : <section className={styles.list} aria-label="Locally supported example causes">
         {causes.map(({ circle, records, latest, unread }) => {
           const display = circleDisplayContent(circle, locale);
@@ -73,7 +73,7 @@ export default function SupportedCirclesScreen() {
           const latestUpdate = [...(display.updates ?? [])].sort((a, b) => Date.parse(b.date) - Date.parse(a.date))[0];
           return <article className={styles.causeCard} key={circle.id}>
             <div className={styles.causeTop}>
-              <div className={styles.imageWrap}><Image className={cover === "/illustrations/giving.png" ? styles.doodle : styles.photo} src={cover} width={88} height={80} alt={display.imageAlt ?? c("AI-generated fictional campaign illustration")} /><span>AI image</span></div>
+              <div className={styles.imageWrap}><Image className={cover === "/illustrations/giving.png" ? styles.doodle : styles.photo} src={cover} width={88} height={80} alt={display.imageAlt ?? c("AI-generated fictional cause illustration")} /><span>AI image</span></div>
               <div><span className={styles.causeLabel}>Example cause · {circle.status === "completed" ? "Completed example" : "Active example"}</span><h2><Link href={`/circles/${circle.id}`}>{display.title}</Link></h2><span className={styles.organizer}>{circle.organizer} · {circle.organizerLocation}</span></div>
             </div>
             <div className={styles.supportLine}><div><span>Latest local demo</span><strong>{supportAmount(latest)}</strong></div><div><span>{records.length} local {records.length === 1 ? "demo" : "demos"}</span><time dateTime={latest.confirmedAt}>{formattedDate(latest.confirmedAt)}</time></div></div>

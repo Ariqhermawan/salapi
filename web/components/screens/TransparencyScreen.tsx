@@ -467,15 +467,15 @@ export default function TransparencyScreen({ initialPhase = "view" }: { initialP
         </section>
       </details>
       <details className={styles.evidenceAppendix}>
-        <summary>Separate donation campaign evidence, D4</summary>
+        <summary>Cause escrow evidence · D4</summary>
         <p className={styles.amountNote}>
-          Campaigns use their own escrow and proof approvals. They do not use
+          Causes use their own escrow and proof approvals. They do not use
           the D3 pool rules for the 20-ledger wait or spending cap.
         </p>
         <CampaignEvidence />
       </details>
       <details className={styles.evidenceAppendix}>
-        <summary>Recurring campaign rules, D5</summary>
+        <summary>Recurring cause rules · D5</summary>
         <p className={styles.amountNote}>
           Testnet XLM contributions fill scheduled stage targets in order. Each
           fully funded stage can be released after its due date when public
@@ -493,7 +493,7 @@ export default function TransparencyScreen({ initialPhase = "view" }: { initialP
             {Ico.link({ size: 13, c: T.action })}
           </a>
           <Link className={styles.eventLink} href="/campaigns?mode=recurring">
-            Explore recurring campaigns {Ico.link({ size: 13, c: T.action })}
+            Explore recurring causes {Ico.link({ size: 13, c: T.action })}
           </Link>
           <Link className={styles.eventLink} href="/docs">
             Read the documented D5 rules {Ico.link({ size: 13, c: T.action })}
@@ -602,7 +602,7 @@ export default function TransparencyScreen({ initialPhase = "view" }: { initialP
         />
       )}
       <details className={styles.evidenceAppendix}>
-        <summary>Recurring campaign rules, D5</summary>
+        <summary>Recurring cause rules · D5</summary>
         <p className={styles.amountNote}>
           This local preview does not query or update D5. On Testnet, XLM
           contributions fill scheduled stage targets in order. Each fully
@@ -617,7 +617,7 @@ export default function TransparencyScreen({ initialPhase = "view" }: { initialP
           {Ico.link({ size: 13, c: T.action })}
         </a>
         <Link className={styles.eventLink} href="/campaigns?mode=recurring">
-          Preview recurring campaign flow {Ico.link({ size: 13, c: T.action })}
+          Preview recurring cause flow {Ico.link({ size: 13, c: T.action })}
         </Link>
       </details>
       <footer className={styles.footer}>

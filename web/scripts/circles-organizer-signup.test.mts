@@ -180,10 +180,10 @@ test("organizer draft bridge labels example escrow only in local preview", () =>
     const screen = setup({ preview });
     const bridge = nodes(screen.tree).find(node => node.type === "Link" && node.props.href === "/campaigns?mode=testnet");
     assert.ok(bridge);
-    if (preview) { assert.match(text(bridge), /D4 example campaign.*simulated escrow.*No transactions/); assert.doesNotMatch(text(bridge), /real Testnet escrow/); }
-    else assert.match(text(bridge), /current Testnet campaign.*real Testnet escrow/);
+    if (preview) { assert.match(text(bridge), /D4 example cause.*simulated escrow.*No transactions/); assert.doesNotMatch(text(bridge), /real Testnet escrow/); }
+    else assert.match(text(bridge), /current Testnet cause.*real Testnet escrow/);
     screen.save();
-    assert.ok(nodes(screen.tree).some(node => node.type === "Link" && text(node).includes(preview ? "Go to D4 example campaigns" : "Go to live Testnet campaigns")));
+    assert.ok(nodes(screen.tree).some(node => node.type === "Link" && text(node).includes(preview ? "Go to D4 example causes" : "Go to live Testnet causes")));
   }
 });
 
@@ -250,8 +250,8 @@ test("organizer manage bridge describes simulated escrow in preview and preserve
     const tree = component.default({ circle: { id: "example", title: "Example cause", pesoRaised: 100, allowance: { percentage: 0 } } });
     const bridge = nodes(tree).find(node => node.type === "Link" && node.props.href === "/campaigns?mode=testnet");
     assert.ok(bridge);
-    if (preview) { assert.match(text(bridge), /Explore D4 example campaigns.*simulated escrow.*No transactions/); assert.doesNotMatch(text(bridge), /live Testnet|actual D4 escrow/); }
-    else assert.match(text(bridge), /Manage live Testnet campaigns.*actual D4 escrow/);
+    if (preview) { assert.match(text(bridge), /Explore D4 example causes.*simulated escrow.*No transactions/); assert.doesNotMatch(text(bridge), /live Testnet|actual D4 escrow/); }
+    else assert.match(text(bridge), /Manage live Testnet causes.*actual D4 escrow/);
   }
 });
 
@@ -445,7 +445,7 @@ test("verified Google organizers subscribe with their server-checked account and
   assert.equal(screen.payloads.length, 1);
   assert.deepEqual(JSON.parse(JSON.stringify(screen.payloads[0])), { expectedOwnerId: ownerId, circleId: "draft:our-barangay-library", locale: "en", pesoPledge: 580, anonymous: false, notifyOk: true, marketingOk: false });
   assert.match(text(screen.tree), /organizer launch subscription is saved/);
-  assert.match(text(screen.tree), /no campaign, donor badge or payment was created/);
+  assert.match(text(screen.tree), /no cause, donor badge or payment was created/);
   assert.equal(screen.memory.size, 1);
 });
 

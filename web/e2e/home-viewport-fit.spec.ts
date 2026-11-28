@@ -63,7 +63,7 @@ for (const viewport of viewports) {
     await expect(cards).toHaveCount(1);
     await expect(cards.first()).toHaveAttribute("href", "/campaigns?id=20");
     await expect(cards.first()).toContainText("QA Testnet campaign");
-    await expect(cards.first()).toContainText("No campaign photo shared");
+    await expect(cards.first()).toContainText("No cause photo shared");
     await expect(causes.getByRole("link", { name: "See all", exact: true })).toHaveAttribute("href", "/campaigns?mode=testnet");
     const controls = navigation.getByRole("button");
     await expect(controls).toHaveCount(5);

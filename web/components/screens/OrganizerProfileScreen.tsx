@@ -43,7 +43,7 @@ export default function OrganizerProfileScreen({ handle, address }: { handle: st
       setCursor(last ?? "0");
       setComplete(result.campaigns.length < 10 || !last || last === before);
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Organizer campaigns could not be loaded.");
+      setError(reason instanceof Error ? reason.message : "Organizer causes could not be loaded.");
     } finally { setLoading(false); }
   }, [address]);
 
@@ -62,18 +62,18 @@ export default function OrganizerProfileScreen({ handle, address }: { handle: st
       <div className={styles.avatar} aria-hidden="true">@</div>
       <div className={styles.identityCopy}>
         <h2>@{handle}</h2>
-        <p>{address ? "Campaign creator on Stellar Testnet" : "No public Testnet wallet is linked to this username."}</p>
+        <p>{address ? "Cause creator on Stellar Testnet" : "No public Testnet wallet is linked to this username."}</p>
       </div>
       {address ? <a href={`https://stellar.expert/explorer/testnet/account/${address}`} target="_blank" rel="noopener noreferrer" aria-label="View organizer wallet on Stellar Expert">{Ico.link({ size: 17 })}</a> : null}
     </section>
 
     <section className={styles.section} aria-labelledby="organizer-current-title">
       <div className={styles.sectionHeader}><h2 id="organizer-current-title">Current causes</h2><span>{open.length}</span></div>
-      {loading && <p className={styles.message} role="status">Loading organizer campaigns…</p>}
-      {!loading && open.length === 0 && !error && <p className={styles.message}>{address ? "No active causes were found in the campaigns loaded so far." : "There are no campaigns linked to a verified wallet for this profile yet."}</p>}
+      {loading && <p className={styles.message} role="status">Loading organizer causes…</p>}
+      {!loading && open.length === 0 && !error && <p className={styles.message}>{address ? "No active causes were found in the causes loaded so far." : "There are no causes linked to a verified wallet for this profile yet."}</p>}
       <ul className={styles.campaigns}>{open.map(c => <li key={c.id}>
         <Link href={`/campaigns?id=${encodeURIComponent(c.id)}`}>
-          <span className={styles.campaignTop}><span>Campaign #{c.id}</span><span>{d4CampaignStatusFilterLabel(d4CampaignStatus(c, BigInt(now || "0")), locale)}</span></span>
+          <span className={styles.campaignTop}><span>Cause #{c.id}</span><span>{d4CampaignStatusFilterLabel(d4CampaignStatus(c, BigInt(now || "0")), locale)}</span></span>
           <strong>{c.title}</strong>
           <span className={styles.raised}>≈ {formatIllustrativeUsd(c.total)} · {formatStroops(c.total)} XLM</span>
         </Link>
@@ -81,18 +81,18 @@ export default function OrganizerProfileScreen({ handle, address }: { handle: st
     </section>
 
     <section className={styles.section} aria-labelledby="organizer-history-title">
-      <div className={styles.sectionHeader}><h2 id="organizer-history-title">Campaign history</h2><span>{ended.length}</span></div>
-      {ended.length === 0 && !loading && !error && <p className={styles.message}>{address ? "No completed campaigns were found in the campaigns loaded so far." : "Public campaign history will appear here when a wallet is linked."}</p>}
+      <div className={styles.sectionHeader}><h2 id="organizer-history-title">Cause history</h2><span>{ended.length}</span></div>
+      {ended.length === 0 && !loading && !error && <p className={styles.message}>{address ? "No completed causes were found in the causes loaded so far." : "Public cause history will appear here when a wallet is linked."}</p>}
       <ul className={styles.campaigns}>{ended.map(c => <li key={c.id}>
         <Link href={`/campaigns?id=${encodeURIComponent(c.id)}`}>
-          <span className={styles.campaignTop}><span>Campaign #{c.id}</span><span>{d4CampaignStatusFilterLabel(d4CampaignStatus(c, BigInt(now || "0")), locale)}</span></span>
+          <span className={styles.campaignTop}><span>Cause #{c.id}</span><span>{d4CampaignStatusFilterLabel(d4CampaignStatus(c, BigInt(now || "0")), locale)}</span></span>
           <strong>{c.title}</strong>
           <span className={styles.raised}>≈ {formatIllustrativeUsd(c.total)} · {formatStroops(c.total)} XLM</span>
         </Link>
       </li>)}</ul>
       {error && <p className={styles.error} role="alert">{error}</p>}
-      {!complete && !loading && <button className={styles.loadMore} type="button" onClick={() => void load(cursor)}>Load older campaigns</button>}
+      {!complete && !loading && <button className={styles.loadMore} type="button" onClick={() => void load(cursor)}>Load older causes</button>}
     </section>
-    <p className={styles.note}>Only public campaign terms and contract totals are shown here. The profile does not contain ratings, identity verification, or delivery claims.</p>
+    <p className={styles.note}>Only public cause terms and contract totals are shown here. The profile does not contain ratings, identity verification, or delivery claims.</p>
   </main>;
 }

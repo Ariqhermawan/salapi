@@ -36,13 +36,13 @@ export default function CircleGallery({ circle }: { circle: Circle }) {
   }
 
   return <div className={styles.gallery} role="region" aria-roledescription={c("Photo gallery")}
-    aria-label={c("Fictional campaign photo gallery")} aria-busy={!ready}
+    aria-label={c("Fictional cause photo gallery")} aria-busy={!ready}
     tabIndex={ready && photos.length > 1 ? 0 : undefined} onKeyDown={onKeyDown}>
     <figure className={styles.figure}>
       <div className={styles.photo}>
-        {available ? <Image key={active.src} src={active.src} alt={active.alt || c("AI-generated fictional campaign illustration")}
+        {available ? <Image key={active.src} src={active.src} alt={active.alt || c("AI-generated fictional cause illustration")}
           fill sizes="(max-width: 500px) 100vw, 500px" priority={index === 0} onError={() => imageError(active.src)} />
-          : <div className={styles.unavailable}><span>{c("Photo unavailable")}</span><small>{c("This example does not provide a verified campaign photo.")}</small></div>}
+          : <div className={styles.unavailable}><span>{c("Photo unavailable")}</span><small>{c("This example does not provide a verified cause photo.")}</small></div>}
         <span className={styles.category}>{circlesCategory(locale, circle.category)}</span>
         <span className={styles.ai}>{c("AI illustration")}</span>
         {photos.length > 1 && <>
@@ -52,10 +52,10 @@ export default function CircleGallery({ circle }: { circle: Circle }) {
       </div>
       <figcaption className={styles.caption} aria-live="polite" aria-atomic="true">
         {active && <strong>{c("Photo {index} of {count}", { index: index + 1, count: photos.length })}</strong>}
-        <span>{active?.caption || c("AI-generated concept scene. Not proof of a real campaign or delivery.")}</span>
+        <span>{active?.caption || c("AI-generated concept scene. Not proof of a real cause or delivery.")}</span>
       </figcaption>
     </figure>
-    {photos.length > 1 && <div className={styles.thumbnails} aria-label={c("Choose a campaign photo")}>
+    {photos.length > 1 && <div className={styles.thumbnails} aria-label={c("Choose a cause photo")}>
       {photos.map((photo, position) => <button key={photo.src} type="button" className={styles.thumbnail}
         aria-label={c("Show photo {index} of {count}", { index: position + 1, count: photos.length })}
         aria-pressed={position === index} disabled={!ready} onClick={() => { if (ready) setSelected(position); }}>

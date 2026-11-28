@@ -13,7 +13,7 @@ import { circleDonationAmount, circleDonationTerms, parseCircleDonation, type Ci
 export async function donateCircleTestnet(input: unknown): Promise<CircleDonationResult> {
   if (isLocalPreview) return { ok: false, error: "Local preview cannot submit a Testnet donation." };
   const v = parseCircleDonation(input);
-  if (!v) return { ok: false, error: "Review a valid native XLM amount and campaign first." };
+  if (!v) return { ok: false, error: "Review a valid native XLM amount and cause first." };
   let submissionStarted = false;
   try {
     const identity = await resolveCirclesSignupIdentity();
@@ -21,7 +21,7 @@ export async function donateCircleTestnet(input: unknown): Promise<CircleDonatio
       return { ok: false, error: "Your account changed or could not be verified. No donation was submitted." };
     const mapping = await readCircleTestnetCampaign(v.circleId);
     if (!mapping.ok || !mapping.donationOpen || circleDonationTerms(mapping) !== v.termsKey)
-      return { ok: false, error: "Campaign terms are unavailable, changed or closed. Review again. No donation was submitted." };
+      return { ok: false, error: "Cause terms are unavailable, changed or closed. Review again. No donation was submitted." };
     const { data: wallet, error } = await createSupabaseAdmin().from("wallets").select("public_key")
       .eq("user_id", v.expectedOwnerId).maybeSingle();
     if (error || typeof wallet?.public_key !== "string")
@@ -42,5 +42,5 @@ export async function donateCircleTestnet(input: unknown): Promise<CircleDonatio
     return { ok: false, error: campaignError(result.error) };
   } catch { return submissionStarted
     ? { ok: false, pending: true, error: "Submission status is unknown. Inspect Activity without sending again." }
-    : { ok: false, error: "The campaign or verified wallet is unavailable. No new donation was submitted." }; }
+    : { ok: false, error: "The cause or verified wallet is unavailable. No new donation was submitted." }; }
 }

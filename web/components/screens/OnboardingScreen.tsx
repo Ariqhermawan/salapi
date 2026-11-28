@@ -7,12 +7,12 @@ import type { Locale } from "@/lib/i18n/config";
 
 const SLIDES: Record<Locale, { tag: string; title: string; body: string }[]> = {
   en: [
-    { tag: "GIVE WITH CLARITY", title: "A cause you care about.\nTerms you can see.", body: "Explore donation campaigns. Check the beneficiary, creator share and review deadline before contributing valueless Testnet XLM." },
+    { tag: "GIVE WITH CLARITY", title: "A cause you care about.\nTerms you can see.", body: "Explore causes. Check the beneficiary, creator share and review deadline before contributing valueless Testnet XLM." },
     { tag: "SAVE TOGETHER", title: "Your circle.\nClear rules.", body: "Arisan Rooms collect the full required deposit upfront. Check every member, schedule and payout rule before joining." },
     { tag: "SEND BY NAME", title: "An @username.\nA public receipt.", body: "Review the recipient and amount, then send Testnet XLM. Currency values are illustrative. Real deposits and withdrawals are not connected." },
   ],
   id: [
-    { tag: "DONASI DENGAN JELAS", title: "Tujuan yang kamu peduli.\nSyarat yang terlihat.", body: "Jelajahi campaign donasi. Periksa penerima, bagian pembuat dan batas waktu review sebelum menyetor XLM Testnet tanpa nilai uang." },
+    { tag: "DONASI DENGAN JELAS", title: "Tujuan yang kamu peduli.\nSyarat yang terlihat.", body: "Jelajahi galang dana. Periksa penerima, bagian pembuat dan batas waktu review sebelum menyetor XLM Testnet tanpa nilai uang." },
     { tag: "MENABUNG BERSAMA", title: "Lingkaranmu.\nAturan yang jelas.", body: "Arisan Rooms meminta seluruh setoran di muka. Periksa anggota, jadwal dan aturan pencairan sebelum bergabung." },
     { tag: "KIRIM LEWAT NAMA", title: "Satu @username.\nBukti publik.", body: "Periksa penerima dan nominal sebelum mengirim XLM Testnet. Nilai mata uang hanya ilustrasi. Setoran dan penarikan uang nyata belum terhubung." },
   ],

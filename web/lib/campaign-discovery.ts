@@ -64,7 +64,7 @@ export function d4CampaignStatusPresentation(
     const label = copy(message.key);
     return { tone: message.tone, label, accessibleLabel: label };
   }
-  const label = status === "My campaigns" ? copy("My campaigns") : status;
+  const label = status === "My campaigns" ? copy("My causes") : status;
   return { tone: "closed", label, accessibleLabel: label };
 }
 
@@ -72,7 +72,7 @@ export function d4CampaignStatusFilterLabel(status: string, locale: Locale): str
   const copy = campaignDiscoveryCopy(locale);
   switch (status) {
     case "All": return copy("All");
-    case "My campaigns": return copy("My campaigns");
+    case "My campaigns": return copy("My causes");
     case "Funding": return copy("Open for contributions");
     case "Awaiting proof": return copy("Closed to contributions · awaiting proof");
     case "In review": return copy("Closed to contributions · proof in review");

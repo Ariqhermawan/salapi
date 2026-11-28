@@ -133,8 +133,8 @@ export default function PrototypeCauseDetailScreen({ id, initialTab = "Story", i
     ...(cause.releasedCents ? [{ title: "Funds released", when: proofStamp(proofDay, "19:10"), text: `${money(cause.releasedCents)} released to ${cause.organizer}.`, photos: [] as string[] }] : []),
   ] : [];
   const statusCopy = stageCount > 0
-    ? "Illustrative recurring schedule. No payout stages are connected to an active D4 campaign."
-    : cause.status === "Awaiting proof" ? "The organizer has not submitted proof yet." : cause.status === "In review" ? "Donors are reviewing the submitted proof." : "The campaign funds have been released.";
+    ? "Illustrative recurring schedule. No payout stages are connected to an active D4 cause."
+    : cause.status === "Awaiting proof" ? "The organizer has not submitted proof yet." : cause.status === "In review" ? "Donors are reviewing the submitted proof." : "The cause funds have been released.";
   const stageDate = (value: string) => new Date(`${value}T12:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short", ...(Number(value.slice(0, 4)) !== new Date().getFullYear() ? { year: "numeric" } : {}) });
   const tabs: ("Story" | "Activity" | "Proof" | "Reviews")[] = ["Story", "Activity", "Proof", ...(finished ? ["Reviews" as const] : [])];
   const savedIds = () => {
@@ -184,7 +184,7 @@ export default function PrototypeCauseDetailScreen({ id, initialTab = "Story", i
 
       <h1 className={styles.title}>{cause.title}</h1>
 
-      {isExample && <aside className={styles.exampleNotice} role="note" aria-label="Example campaign disclosure" data-testid="cause-example-disclosure">
+      {isExample && <aside className={styles.exampleNotice} role="note" aria-label="Example cause disclosure" data-testid="cause-example-disclosure">
         <strong>Example cause</strong>
         <span>{isLocalPreview
           ? "Amounts, donor activity, organizer details, and photos are illustrative. Preview actions stay in this browser; no funds move."

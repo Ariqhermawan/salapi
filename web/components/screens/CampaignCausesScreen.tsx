@@ -109,10 +109,10 @@ function CauseCard({ campaign, circleId, now, category, featured, saved, onSave,
       <span className={styles.cardBody}>
         {featured ? <>
           <span className={styles.causeTitle}>{title}</span>
-          <span className={styles.causeSub}>{category || "Stellar Testnet campaign"}</span>
+          <span className={styles.causeSub}>{category || "Stellar Testnet cause"}</span>
         </> : <>
           <span className={styles.causeTitleSmall}>{title}</span>
-          <span className={styles.causeSub}>{category || "Stellar Testnet campaign"}</span>
+          <span className={styles.causeSub}>{category || "Stellar Testnet cause"}</span>
         </>}
         <CampaignStatusSummary campaign={campaign} now={now} />
         <span className={styles.amountRow}>
@@ -213,7 +213,7 @@ function LiveCampaignCausesScreen({ initialSavedOnly = false }: { initialSavedOn
         writeNavigationViewState(TESTNET_CAMPAIGNS_VIEW, { pages: page + 1 });
       }
       setNextCursor(cursor);
-    } catch { setState({ ok: false, error: copy("Campaigns could not load. Refresh to retry.") }); }
+    } catch { setState({ ok: false, error: copy("Causes could not load. Refresh to retry.") }); }
     finally { setLoading(false); }
   }, []);
 
@@ -366,7 +366,7 @@ function LiveCampaignCausesScreen({ initialSavedOnly = false }: { initialSavedOn
       statusOptionRefs.current[nextIndex]?.focus();
     }
   };
-  const searchLabel = copy("Search campaigns");
+  const searchLabel = copy("Search causes");
   const searchPlaceholder = copy("Search causes");
   const cardCampaign = (campaign: Campaign) => <CauseCard key={campaign.id} campaign={campaign} circleId={circleLinks?.[campaign.id]}
     now={now} category={categoryFor(campaign, circleLinks) ? circlesCategory(locale, categoryFor(campaign, circleLinks) as CircleCategory) : ""}
@@ -380,7 +380,7 @@ function LiveCampaignCausesScreen({ initialSavedOnly = false }: { initialSavedOn
       <h1>{savedOnly ? copy("Saved causes") : mineOnly ? copy("Your causes") : copy("Causes")}</h1>
     </header>
 
-    {!savedOnly && !mineOnly && <section className={styles.search} aria-label={copy("Campaign search")}>
+    {!savedOnly && !mineOnly && <section className={styles.search} aria-label={copy("Cause search")}>
       <MagnifyingGlass size={18} aria-hidden="true" />
       <input type="search" aria-label={searchLabel} placeholder={searchPlaceholder} autoComplete="off" value={query}
         onChange={event => updateParams({ q: event.target.value || null })} />
@@ -388,7 +388,7 @@ function LiveCampaignCausesScreen({ initialSavedOnly = false }: { initialSavedOn
     </section>}
 
     {!savedOnly && !mineOnly && state?.ok && <div className={styles.filters}>
-      <div className={styles.chips} role="group" aria-label={copy("Campaign filters")}>
+      <div className={styles.chips} role="group" aria-label={copy("Cause filters")}>
         {statusOptions.length > 1 && <button ref={statusTriggerRef} type="button" className={styles.statusPicker}
           aria-label={`${copy("Status")}: ${statusLabel(validStatus)}`} aria-haspopup="menu" aria-expanded={statusMenuOpen}
           aria-controls="campaign-status-menu" onClick={() => setStatusMenuOpen(open => !open)}>
@@ -436,24 +436,24 @@ function LiveCampaignCausesScreen({ initialSavedOnly = false }: { initialSavedOn
               onClick={() => updateParams({ view: layout === "list" ? null : "list" })}><ListBullets size={18} aria-hidden="true" /></button>
           </div>
         </div>}
-        <div className={styles.grid} data-layout={savedOnly ? "list" : layout} aria-label={copy("Campaign results")}>
+        <div className={styles.grid} data-layout={savedOnly ? "list" : layout} aria-label={copy("Cause results")}>
           {rest.map(cardCampaign)}
         </div>
       </>}
       {visible.length === 0 && (!savedOnly || savedStatus !== "loading") && (!mineOnly || !!state.viewer) && <div className={styles.empty} role="status">
         {savedOnly && <Image src="/illustrations/empty-causes.png" alt="" width={96} height={96} />}
         <h2>{savedOnly ? copy("No saved causes") : mineOnly ? copy("No causes yet") : query ? `${copy("No results for")} “${query.trim()}”` : copy("No causes match")}</h2>
-        <p>{savedOnly ? copy("Tap the bookmark on a cause to keep it here.") : mineOnly ? "Create a campaign with fixed recipients, deadlines, and reviewers." : copy("Try all causes, another category, or load older causes.")}</p>
+        <p>{savedOnly ? copy("Tap the bookmark on a cause to keep it here.") : mineOnly ? "Create a cause with fixed recipients, deadlines, and reviewers." : copy("Try all causes, another category, or load older causes.")}</p>
         {savedOnly
           ? <Link href="/campaigns?mode=testnet" className={styles.browse}>{copy("Browse causes")}</Link>
           : mineOnly ? <Link href="/create" className={styles.browse}>{copy("Create a cause")}</Link>
             : (query || validCategory !== ALL || validStatus !== ALL) && <button type="button" onClick={() => updateParams({ q: null, c: null, s: null, saved: null })}>{copy("Clear filters")}</button>}
       </div>}
       {nextCursor !== "0" && <button type="button" className={styles.loadOlder} disabled={olderLoading} onClick={() => void loadOlder()}>
-        {olderLoading ? copy("Loading older campaigns") : copy("Load older campaigns")}
+        {olderLoading ? copy("Loading older causes") : copy("Load older causes")}
       </button>}
-      {olderError && <p className={styles.saveError} role="alert">{copy("Older campaigns could not load. Try again.")}</p>}
-      {!isLocalPreview && <p className={styles.disclosure}>{copy("Campaign terms and balances are read from the Stellar Testnet D4 contract. Category labels are Salapi discovery metadata; they are not contract fields.")}</p>}
+      {olderError && <p className={styles.saveError} role="alert">{copy("Older causes could not load. Try again.")}</p>}
+      {!isLocalPreview && <p className={styles.disclosure}>{copy("Cause terms and balances are read from the Stellar Testnet D4 contract. Category labels are Salapi discovery metadata; they are not contract fields.")}</p>}
     </>}
   </div>;
 }

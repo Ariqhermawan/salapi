@@ -351,7 +351,7 @@ const COVER_CAPTION: AuthoredText = [
   "Ảnh bìa ý tưởng AI. Mục tiêu hư cấu, không phải bằng chứng tư liệu.",
 ];
 const RELATED_CAPTION: AuthoredText = [
-  "Related AI concept scene. Not a photo of this campaign or proof of delivery.",
+  "Related AI concept scene. Not a photo of this cause or proof of delivery.",
   "Kaugnay na tagpong konsepto ng AI. Hindi larawan ng kampanyang ito o patunay ng paghahatid.",
   "Adegan konsep AI terkait. Bukan foto kampanye ini atau bukti penyaluran.",
   "Cảnh ý tưởng AI liên quan. Không phải ảnh của chiến dịch này hay bằng chứng bàn giao.",
@@ -363,7 +363,7 @@ const CUSTOM_GALLERY = new Map<string, { alt: AuthoredText; caption: AuthoredTex
   }],
   ["/circles/generated/tino-relief-materials.png", {
     alt: ["AI-generated adult volunteers checking nets, timber and tools at a fictional Cebu shoreline workspace, not verified evidence", "Larawang nilikha ng AI ng mga boluntaryong nasa hustong gulang na sumusuri sa lambat, kahoy at kagamitan sa kathang-isip na lugar ng paggawa sa baybayin ng Cebu, hindi na-verify na ebidensya", "Gambar AI relawan dewasa memeriksa jaring, kayu, dan perkakas di ruang kerja pesisir Cebu fiktif, bukan bukti terverifikasi", "Ảnh do AI tạo về tình nguyện viên trưởng thành kiểm tra lưới, gỗ và dụng cụ tại khu làm việc ven biển Cebu hư cấu, không phải bằng chứng đã xác minh"],
-    caption: ["AI concept: repair materials and preparation. Not an actual campaign photo or receipt.", "Konsepto ng AI: mga materyales sa pagkukumpuni at paghahanda. Hindi aktuwal na larawan ng kampanya o resibo.", "Konsep AI: bahan perbaikan dan persiapan. Bukan foto kampanye aktual atau tanda terima.", "Ý tưởng AI: vật liệu sửa chữa và chuẩn bị. Không phải ảnh chiến dịch thực tế hay biên nhận."],
+    caption: ["AI concept: repair materials and preparation. Not an actual cause photo or receipt.", "Konsepto ng AI: mga materyales sa pagkukumpuni at paghahanda. Hindi aktuwal na larawan ng kampanya o resibo.", "Konsep AI: bahan perbaikan dan persiapan. Bukan foto kampanye aktual atau tanda terima.", "Ý tưởng AI: vật liệu sửa chữa và chuẩn bị. Không phải ảnh chiến dịch thực tế hay biên nhận."],
   }],
   ["/circles/generated/tino-relief-shore.png", {
     alt: ["AI-generated volunteers testing a wooden boat near a fictional Cebu shore, not verified evidence", "Larawang nilikha ng AI ng mga boluntaryong sumusubok ng bangkang kahoy malapit sa kathang-isip na baybayin ng Cebu, hindi na-verify na ebidensya", "Gambar AI relawan menguji perahu kayu di dekat pesisir Cebu fiktif, bukan bukti terverifikasi", "Ảnh do AI tạo về tình nguyện viên thử thuyền gỗ gần bờ biển Cebu hư cấu, không phải bằng chứng đã xác minh"],
@@ -375,7 +375,7 @@ const CUSTOM_GALLERY = new Map<string, { alt: AuthoredText; caption: AuthoredTex
   }],
   ["/circles/generated/nek-ijah-monthly-health.png", {
     alt: ["AI-generated community health worker checking an elderly woman with a stethoscope during a home visit, not verified evidence", "Larawang nilikha ng AI ng isang health worker sa komunidad na sumusuri sa isang nakatatandang babae gamit ang stethoscope habang bumibisita sa bahay, hindi na-verify na ebidensya", "Gambar AI kader kesehatan memeriksa seorang nenek dengan stetoskop saat kunjungan rumah, bukan bukti terverifikasi", "Ảnh do AI tạo về một nhân viên y tế cộng đồng dùng ống nghe khám cho một cụ bà trong buổi thăm nhà, không phải bằng chứng đã xác minh"],
-    caption: ["AI concept: a health check-up at home. Not an actual campaign photo or receipt.", "Konsepto ng AI: check-up sa kalusugan sa bahay. Hindi aktuwal na larawan ng kampanya o resibo.", "Konsep AI: pemeriksaan kesehatan di rumah. Bukan foto kampanye aktual atau tanda terima.", "Ý tưởng AI: khám sức khỏe tại nhà. Không phải ảnh chiến dịch thực tế hay biên nhận."],
+    caption: ["AI concept: a health check-up at home. Not an actual cause photo or receipt.", "Konsepto ng AI: check-up sa kalusugan sa bahay. Hindi aktuwal na larawan ng kampanya o resibo.", "Konsep AI: pemeriksaan kesehatan di rumah. Bukan foto kampanye aktual atau tanda terima.", "Ý tưởng AI: khám sức khỏe tại nhà. Không phải ảnh chiến dịch thực tế hay biên nhận."],
   }],
   ["/circles/generated/nek-ijah-monthly-repair.png", {
     alt: ["AI-generated volunteers replacing roof tiles and repainting the wall of an elderly woman's home, not verified evidence", "Larawang nilikha ng AI ng mga boluntaryong nagpapalit ng tisa sa bubong at muling nagpipintura ng pader ng bahay ng isang nakatatandang babae, hindi na-verify na ebidensya", "Gambar AI relawan mengganti genteng dan mengecat ulang dinding rumah seorang nenek, bukan bukti terverifikasi", "Ảnh do AI tạo về các tình nguyện viên thay ngói và sơn lại tường nhà của một cụ bà, không phải bằng chứng đã xác minh"],
@@ -387,7 +387,7 @@ const CUSTOM_GALLERY = new Map<string, { alt: AuthoredText; caption: AuthoredTex
   }],
   ["/circles/generated/road-rescue-monthly-vet.png", {
     alt: ["AI-generated veterinarian wrapping a splint on a street cat's leg while a volunteer steadies it, not verified evidence", "Larawang nilikha ng AI ng isang beterinaryong naglalagay ng splint sa binti ng pusang kalye habang inaalalayan ito ng isang boluntaryo, hindi na-verify na ebidensya", "Gambar AI dokter hewan memasang bidai di kaki kucing jalanan sementara relawan menenangkannya, bukan bukti terverifikasi", "Ảnh do AI tạo về bác sĩ thú y nẹp chân cho một chú mèo đường phố trong khi tình nguyện viên giữ nó, không phải bằng chứng đã xác minh"],
-    caption: ["AI concept: vet treatment after a rescue. Not an actual campaign photo or receipt.", "Konsepto ng AI: gamutan ng beterinaryo matapos ang pagsagip. Hindi aktuwal na larawan ng kampanya o resibo.", "Konsep AI: perawatan dokter hewan setelah penyelamatan. Bukan foto kampanye aktual atau tanda terima.", "Ý tưởng AI: điều trị thú y sau khi cứu hộ. Không phải ảnh chiến dịch thực tế hay biên nhận."],
+    caption: ["AI concept: vet treatment after a rescue. Not an actual cause photo or receipt.", "Konsepto ng AI: gamutan ng beterinaryo matapos ang pagsagip. Hindi aktuwal na larawan ng kampanya o resibo.", "Konsep AI: perawatan dokter hewan setelah penyelamatan. Bukan foto kampanye aktual atau tanda terima.", "Ý tưởng AI: điều trị thú y sau khi cứu hộ. Không phải ảnh chiến dịch thực tế hay biên nhận."],
   }],
   ["/circles/generated/road-rescue-monthly-recovery.png", {
     alt: ["AI-generated rescued dog with a leg cast resting in a shelter yard as a volunteer offers food, not verified evidence", "Larawang nilikha ng AI ng nasagip na asong may cast sa binti na nagpapahinga sa bakuran ng silungan habang inaabutan ng pagkain ng isang boluntaryo, hindi na-verify na ebidensya", "Gambar AI anjing yang diselamatkan dengan gips di kaki beristirahat di halaman penampungan sementara relawan memberinya makan, bukan bukti terverifikasi", "Ảnh do AI tạo về một chú chó được cứu bó bột ở chân đang nghỉ trong sân trạm cứu hộ khi tình nguyện viên đưa thức ăn, không phải bằng chứng đã xác minh"],

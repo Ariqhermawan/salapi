@@ -22,6 +22,19 @@ test("home copy covers four languages and keeps currency separate from language"
   assert.match(screen, /homeCopy\(locale, phrase\)/);
   assert.doesNotMatch(screen, /homeCopy\(currency/);
 });
+
+test("cause labels match the prototype's wording across all home locales", () => {
+  assert.equal(homeCopy("en", "Cause"), "Cause");
+  assert.equal(homeCopy("en", "Causes"), "Causes");
+  assert.equal(homeCopy("tl", "Cause"), "Fundraiser");
+  assert.equal(homeCopy("id", "Cause"), "Galang dana");
+  assert.equal(homeCopy("vi", "Cause"), "Mục đích");
+  for (const locale of LOCALES) {
+    for (const phrase of ["View cause", "Start a cause", "Open Testnet causes"]) {
+      assert.doesNotMatch(homeCopy(locale, phrase), /campaign/i, `${locale}: ${phrase}`);
+    }
+  }
+});
 test("Smart Savings uses the Testnet contract for signed-in wallets and keeps preview funds local", () => {
   const home = readFileSync(new URL("../app/page.tsx", import.meta.url), "utf8");
   const vaults = readFileSync(new URL("../components/screens/VaultsScreen.tsx", import.meta.url), "utf8");

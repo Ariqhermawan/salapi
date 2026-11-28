@@ -210,17 +210,17 @@ for (const code of ["not_configured", "unmapped"] as const) for (const width of 
   await expect(panel.getByText("Not verified", { exact: true })).toBeVisible();
   const pipeline = panel.getByRole("list", { name: "Evidence and approval pipeline", exact: true });
   if (code === "unmapped") {
-    await expect(panel.getByText("No on-chain campaign linked", { exact: true })).toBeVisible();
+  await expect(panel.getByText("No on-chain cause linked", { exact: true })).toBeVisible();
     await expect(pipeline.locator("li")).toHaveCount(4);
   } else {
     await expect(panel.getByText("On-chain linkage is not verified right now. Check the Testnet status above; no proof or balance is assumed.", { exact: true })).toBeVisible();
-    await expect(panel.getByText("No on-chain campaign linked", { exact: true })).toHaveCount(0);
+  await expect(panel.getByText("No on-chain cause linked", { exact: true })).toHaveCount(0);
     await expect(pipeline).toHaveCount(0);
     await expect(panel.getByText("No evidence hash or confirmed transaction exists. A launch signup is not an on-chain receipt.", { exact: true })).toHaveCount(0);
   }
   await expect(panel.locator("figure")).toHaveCount(3);
   await expect(panel.getByText("AI illustration · not proof", { exact: true })).toHaveCount(3);
-  await expect(panel.getByRole("link", { name: /^D4 donation campaigns/ })).toHaveAttribute("href", "/campaigns?mode=testnet");
+  await expect(panel.getByRole("link", { name: /^D4 donation causes/ })).toHaveAttribute("href", "/campaigns?mode=testnet");
   await expect(panel.getByRole("link", { name: /^D3 Disaster Vault public proof/ })).toHaveAttribute("href", "/transparency");
   const mock = panel.locator("details").first();
   await expect(mock).not.toHaveAttribute("open");
