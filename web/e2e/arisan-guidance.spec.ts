@@ -88,7 +88,7 @@ for (const viewport of [{ width: 320, height: 740 }, { width: 390, height: 844 }
           await expect(history.locator("ol > li")).toHaveCount(5);
           await expect(complete.getByRole("link", { name: copy.newCycle, exact: true })).toHaveAttribute("href", "/arisan/new");
           await expect(complete.getByRole("link", { name: copy.allRooms, exact: true })).toHaveAttribute("href", "/arisan");
-          await expect(complete.getByRole("link", { name: copy.home, exact: true })).toHaveAttribute("href", "/");
+          await expect(complete.getByRole("link", { name: copy.home, exact: true })).toHaveAttribute("href", "/app");
           await complete.scrollIntoViewIfNeeded();
           await page.screenshot({ path: testInfo.outputPath(`done-${locale}-${viewport.width}.png`) });
         }

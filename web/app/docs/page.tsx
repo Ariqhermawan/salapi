@@ -98,7 +98,7 @@ export default function PublicDocsPage() {
         fontFamily: "var(--font-geist-sans)",
       }}
     >
-      <div className={styles.toolbar} style={{ marginBottom: 20 }}><Link href="/">← Back to Salapi</Link><span className={styles.badge}>Public · No login</span></div>
+      <div className={styles.toolbar} style={{ marginBottom: 20 }}><Link href="/app">← Back to Salapi</Link><span className={styles.badge}>Public · No login</span></div>
       <header className={styles.hero}>
         <div>
         <div style={{ color: "#1d4ed8", fontSize: 11, fontWeight: 750, letterSpacing: "0.12em", textTransform: "uppercase" }}>
@@ -215,7 +215,7 @@ export default function PublicDocsPage() {
             Expert link to verify the underlying network activity.
           </p>
           <ul style={{ margin: "10px 0 0", paddingLeft: 18, color: "#5b6472", fontSize: 13.5, lineHeight: 1.75 }}>
-            <li><Link href="/" style={externalLinkStyle}>Open the application</Link></li>
+            <li><Link href="/app" style={externalLinkStyle}>Open the application</Link></li>
             <li><Link href="/transparency" style={externalLinkStyle}>Open transparency</Link></li>
             <li><ExternalLink href="https://github.com/Ariqhermawan/salapi/pull/3">Week 1 Deliverable 1 pull request</ExternalLink></li>
             <li><ExternalLink href="https://github.com/Ariqhermawan/salapi/blob/main/docs/instawards/week-1-d1.md">Week 1 D1 report</ExternalLink></li>
@@ -259,7 +259,7 @@ export default function PublicDocsPage() {
       <footer style={{ marginTop: 18, paddingBottom: 8, color: "#7a8494", fontSize: 11.5, lineHeight: 1.5 }}>
         <ExternalLink href="https://github.com/Ariqhermawan/salapi">Source code on GitHub</ExternalLink>
         <span aria-hidden> · </span>
-        <Link href="/" style={{ color: "#7a8494" }}>Back to Salapi</Link>
+        <Link href="/app" style={{ color: "#7a8494" }}>Back to Salapi</Link>
         <span aria-hidden> · </span><Link href="/privacy">Privacy notice</Link><span aria-hidden> · </span><Link href="/terms">Testnet terms</Link>
         <div style={{ marginTop: 20 }}><PoweredByStellarV2 size={12} /></div>
       </footer>

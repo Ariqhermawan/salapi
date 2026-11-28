@@ -6,7 +6,7 @@ export default function manifest(): MetadataRoute.Manifest {
     short_name: "Salapi",
     description:
       "Community money on Stellar Testnet. Give with proof, save together, and send by username. No real money.",
-    start_url: "/",
+    start_url: "/app",
     display: "standalone",
     orientation: "portrait",
     background_color: "#0b1020",

@@ -140,7 +140,7 @@ export default function UsernameOnboarding() {
       } catch { setError("failed"); return; }
       setState("ready");
       const next = searchParams?.get("next");
-      router.replace(next && /^\/[a-z0-9/_-]*$/.test(next) ? next : "/");
+      router.replace(next && /^\/[a-z0-9/_-]*$/.test(next) ? next : "/app");
       return;
     }
     const expected = owner.current;
@@ -192,7 +192,7 @@ export default function UsernameOnboarding() {
     const previewTyping = /^[a-z0-9_]{0,2}$/.test(value);
     const previewAlreadyClaimed = !!previewName && previewName === claimedPreviewUsername;
     return createPortal(<section className={styles.prototypeGate} aria-label={c.title}>
-      <AppBar leading={<IconButton ariaLabel="Back" onClick={() => router.replace("/")}>{Ico.back({})}</IconButton>} title="Choose a username" />
+      <AppBar leading={<IconButton ariaLabel="Back" onClick={() => router.replace("/app")}>{Ico.back({})}</IconButton>} title="Choose a username" />
       <div className={styles.prototypeBody}>
         <p>{searchParams?.get("next") === "/receive" ? "You need a username to receive money. People send to it by name." : "People send you money by this name."} <span id="preview-username-notice">You can&apos;t change your username after you claim it.</span></p>
         <div className={styles.prototypeCard}>

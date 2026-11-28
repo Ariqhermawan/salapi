@@ -158,7 +158,7 @@ test.describe("wallet setup recovery, isolated localhost UI", () => {
     const stub = await setupFixture(page);
     for (const next of ["https://evil.invalid", "//evil.invalid", "/%5Cevil.invalid", "/wallet/setup#again", "/wallet/setup/", "/x/../wallet/setup?next=/send", "/%77allet/setup"]) {
       const main = await openSetup(page, next);
-      await expect(main.getByRole("link", { name: copy("signin"), exact: true })).toHaveAttribute("href", "/signin?next=%2F");
+      await expect(main.getByRole("link", { name: copy("signin"), exact: true })).toHaveAttribute("href", "/signin?next=%2Fapp");
       expect(stub.calls.setup).toBe(0); expect(stub.calls.forbidden).toEqual([]);
     }
     expect(stub.appErrors).toEqual([]);

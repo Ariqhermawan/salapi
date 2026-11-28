@@ -356,7 +356,8 @@ test("final cleanup cancels queued notifications and StrictMode restart publishe
 });
 
 test("fallback URL normalization rejects external/open-redirect/scheme/control paths", () => {
-  for (const value of ["https://evil.example", "//evil.example", "javascript:alert(1)", "/\\evil.example", "/%5Cevil.example", "/%2F%2Fevil.example", "/%252F%252Fevil.example", "/x\nfoo", "/%0Aevil", "/auth/callback?code=token", "/tx/private", "/bad%ZZ", "/%2e%2e//evil.example"]) assert.equal(safeAppFallback(value), "/", value);
+  for (const value of ["https://evil.example", "//evil.example", "javascript:alert(1)", "/\\evil.example", "/%5Cevil.example", "/%2F%2Fevil.example", "/%252F%252Fevil.example", "/x\nfoo", "/%0Aevil", "/auth/callback?code=token", "/tx/private", "/bad%ZZ", "/%2e%2e//evil.example"]) assert.equal(safeAppFallback(value), "/app", value);
+  assert.equal(safeAppFallback("/"), "/app");
   assert.equal(safeAppFallback("/vaults"), "/vaults");
   assert.equal(safeAppFallback("/circles/cebu?tab=story#proof"), "/circles/cebu?tab=story#proof");
 });
@@ -373,7 +374,7 @@ test("useGoBack calls true Back only for trusted history; direct fallback uses r
   } });
   const goBack = (exports.useGoBack as (path?: string) => () => void)("/vaults"); goBack(); trusted = true; goBack();
   assert.deepEqual(calls, ["replace:/vaults", "back"]);
-  trusted = false; (exports.useGoBack as (path: string) => () => void)("//evil.example")(); assert.equal(calls.at(-1), "replace:/");
+  trusted = false; (exports.useGoBack as (path: string) => () => void)("//evil.example")(); assert.equal(calls.at(-1), "replace:/app");
 });
 
 test("async rapid header Back claims only one traversal and stops at the in-app boundary", () => {
@@ -396,7 +397,8 @@ test("async rapid header Back claims only one traversal and stops at the in-app 
   assert.equal(context.win.location.pathname, "/");
   click();
   assert.equal(traversals.length, 0, "root has no trusted predecessor, cannot leave app");
-  assert.deepEqual(replacements, ["/"]);
+  assert.deepEqual(replacements, ["/app"]);
+  assert.equal(context.win.location.pathname, "/app");
   assert.equal(context.win.location.origin, ORIGIN);
   navigate(context, tracker, "/vaults"); click(); assert.equal(traversals.length, 1, "new transition clears the earlier claim");
   stop();

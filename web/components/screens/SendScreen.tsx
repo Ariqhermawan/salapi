@@ -365,7 +365,7 @@ export default function SendScreen({ initialTo }: { initialTo?: string }) {
             {isLocalPreview && done.localReceiptId ? <Btn kind="ghost" size="md" onClick={() => router.push(`/send/success/${encodeURIComponent(done.localReceiptId!)}`)}>{m("View local receipt")}</Btn> : null}
             {isLocalPreview && done.localReceiptSaved ? <Btn kind="ghost" size="md" onClick={() => router.push("/activity")}>{m("View local Activity")}</Btn> : null}
             {!isLocalPreview ? <Btn kind="ghost" size="md" onClick={() => router.push("/activity")}>{m("View Activity")}</Btn> : null}
-            <Btn kind="ghost" size="md" onClick={() => router.push("/")}>{m("Back to Home")}</Btn>
+            <Btn kind="ghost" size="md" onClick={() => router.push("/app")}>{m("Back to Home")}</Btn>
           </div>
         </> : unresolved ? <>
           <article className={styles.ticket} aria-label={m("Unresolved Testnet submission")}>

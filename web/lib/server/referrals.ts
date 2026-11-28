@@ -24,14 +24,14 @@ async function account() {
 
 export async function referralInviteRedirect(raw: string): Promise<string> {
   const code = referralCode(raw);
-  if (!code || !configured()) return "/";
+  if (!code || !configured()) return "/app";
   try {
-    if (await account()) return "/";
+    if (await account()) return "/app";
     const { data, error } = await createSupabaseAdmin().from("referral_codes").select("code").eq("code", code)
       .abortSignal(AbortSignal.timeout(4000)).maybeSingle();
-    return !error && data ? `/signin?next=${encodeURIComponent(`/r/${code}`)}` : "/";
+    return !error && data ? `/signin?next=${encodeURIComponent(`/r/${code}`)}` : "/app";
   } catch {
-    return "/";
+    return "/app";
   }
 }
 

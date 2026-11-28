@@ -23,7 +23,7 @@ function serverDismissalSnapshot() { return true; }
 // The primary bottom-nav tabs (Home, Vault, Activity) are deliberately
 // single-screen, no-scroll layouts, so the install promo would push their
 // content off-screen. The banner still appears on every other route.
-const HIDDEN_ROUTES = ["/", "/vaults", "/activity"];
+const HIDDEN_ROUTES = ["/", "/app", "/vaults", "/activity"];
 
 export default function InstallBanner() {
   const pathname = usePathname();

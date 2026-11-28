@@ -124,7 +124,7 @@ export default function PrototypeWithdrawScreen({ initialCurrency }: { initialCu
         <div className={styles.row}><span>You&apos;ll receive</span><strong>${Math.max(0, amount - fee).toFixed(2)}</strong></div>
       </section>
       <div className={styles.actions}>
-        <div className={styles.cta}><Btn onClick={() => router.push("/")}>Home</Btn></div>
+        <div className={styles.cta}><Btn onClick={() => router.push("/app")}>Home</Btn></div>
         <Btn kind="ghost" onClick={() => { setDone(false); setReview(false); setAmountText(""); setNumber(""); setHolder(""); setBank(""); }}>Try another withdrawal</Btn>
       </div>
     </> : <>

@@ -707,7 +707,7 @@ for (const locale of ["en", "id", "tl", "vi"] as const) test(`confirmed receipt 
   h.donations[0].response.resolve(confirmed()); await flush();
   h.metadata[0].response.resolve(saved()); await settle(h);
   const actions = h.all().find(node => node.props["data-testid"] === "donation-receipt-actions"); assert.ok(actions);
-  const entries = h.nodes(actions), home = entries.find(node => node.props.href === "/"); assert.ok(home, "Home must be an explicit link alongside the campaign action");
+  const entries = h.nodes(actions), home = entries.find(node => node.props.href === "/app"); assert.ok(home, "Home must be an explicit app link alongside the campaign action");
   const homeHtml = renderToStaticMarkup(home);
   assert.ok(homeHtml.includes(h.text("Go to Home")));
   assert.equal(entries.filter(node => node.type === "button" && node.props.children === h.text("Back to campaign")).length, 1);

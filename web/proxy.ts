@@ -75,9 +75,13 @@ export async function proxy(request: NextRequest) {
   const adminRoute = adminHostRoute(hostHeaderName(request.headers.get("host")), request.nextUrl.pathname);
   if (adminRoute === "not-found")
     return new NextResponse("Not Found", { status: 404, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" } });
-  // The static landing page keeps its own CSP and needs no session refresh. It
-  // passes through the proxy only so the admin host can refuse it above.
-  if (/^\/landing(?:\/|$)/.test(request.nextUrl.pathname)) return NextResponse.next();
+  // Static landing documents keep the CSP configured in next.config.ts and do
+  // not need an auth refresh. Production serves the landing at "/" on the app
+  // host, while the admin host keeps its own root route.
+  const isProductionLandingRoot = process.env.VERCEL_ENV === "production"
+    && request.nextUrl.pathname === "/"
+    && adminRoute !== "admin";
+  if (/^\/landing(?:\/|$)/.test(request.nextUrl.pathname) || isProductionLandingRoot) return NextResponse.next();
 
   const wantsCsp = shouldSetCsp(request.nextUrl.pathname);
   const nonce = wantsCsp

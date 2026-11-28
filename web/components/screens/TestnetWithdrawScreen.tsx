@@ -170,7 +170,7 @@ export default function TestnetWithdrawScreen({ initialCurrency, localPreview = 
           {"link" in receipt && receipt.link ? <a href={receipt.link} target="_blank" rel="noreferrer">View transaction on Stellar Expert</a> : null}
         </section>
         <div className={styles.actions}>
-          <div className={styles.cta}><Btn onClick={() => router.push("/")}>Home</Btn></div>
+          <div className={styles.cta}><Btn onClick={() => router.push("/app")}>Home</Btn></div>
           {!('pending' in receipt && receipt.pending) ? <Btn kind="ghost" onClick={tryAgain}>Make another withdrawal</Btn> : null}
         </div>
       </> : <>

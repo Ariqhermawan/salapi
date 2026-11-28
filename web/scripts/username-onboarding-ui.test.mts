@@ -205,6 +205,6 @@ test("wallet and sign-in recovery preserve the original deep-link query", async 
   assert.ok(html.includes("/wallet/setup?next=")); assert.ok(html.includes("/signin?next="));
 });
 test("local demonstration cannot hit Auth or registry mutations", async () => {
-  const h = setup("en", true); h.render(); h.input("local_name"); await h.submit(); assert.deepEqual(h.calls.replacements, ["/"]);
+  const h = setup("en", true); h.render(); h.input("local_name"); await h.submit(); assert.deepEqual(h.calls.replacements, ["/app"]);
   assert.equal(h.calls.subscriptions, 0); assert.equal(h.reads.length, 0); assert.equal(h.writes.length, 0);
 });

@@ -113,7 +113,7 @@ for (const [title, options, path] of [
 });
 for (const next of ["https://evil.invalid", "//evil.invalid", "/\\evil.invalid", "/%5Cevil.invalid", "/%2F%2Fevil.invalid", "/%252F%252Fevil.invalid", "/%0Aevil", "/auth/callback?code=private", "/tx/private", "/bad%ZZ"]) {
   test(`OAuth callback rejects unsafe/private destination${JSON.stringify(next)}`, async () => {
-    const h = callbackHarness(); const response = await h.get(`/auth/callback?next=${encodeURIComponent(next)}`); assert.equal(response.headers.get("location"), "https://salapi.app/");
+    const h = callbackHarness(); const response = await h.get(`/auth/callback?next=${encodeURIComponent(next)}`); assert.equal(response.headers.get("location"), "https://salapi.app/app");
   });
 }
 
@@ -180,7 +180,7 @@ test("actual wallet setup page awaits URL parameters only, no auth/provision/fun
     throw new Error(`Unexpected GET setup dependency ${name}; wallet preparation belongs to explicit retry only`);
   } });
   assert.equal(exports.metadata.title, "Wallet setup · Salapi");
-  for (const [value, expected] of [["/send", "/send"], ["/campaigns?create=1", "/campaigns?create=1"], [undefined, "/"], [["/send", "/campaigns"], "/"]] as const) {
+  for (const [value, expected] of [["/send", "/send"], ["/campaigns?create=1", "/campaigns?create=1"], [undefined, "/app"], [["/send", "/campaigns"], "/app"]] as const) {
     const page = await exports.default({ searchParams: Promise.resolve({ next: Array.isArray(value) ? [...value] : value as string | undefined }) });
     assert.equal(page.props.nextPath, expected);
   }
@@ -206,9 +206,9 @@ for (const next of ["/send", "/campaigns?create=1", "/circles/tino-relief?tab=up
   (button(h, "continue").props.onClick as () => void)(); assert.deepEqual(h.calls.replaces, [next]);
 });
 for (const next of ["https://evil.invalid", "//evil.invalid", "/\\evil.invalid", "/%5Cevil.invalid", "/%2F%2Fevil.invalid", "/%252F%252Fevil.invalid", "/wallet/setup", "/wallet/setup?next=/send", "/wallet/setup#again", "/wallet/setup/", "/x/../wallet/setup?next=/send", "/%77allet/setup"]) test(`setup rejects unsafe or self-target${JSON.stringify(next)}`, async () => {
-  const h = screenHarness({ nextPath: next }); const link = nodes(h.render()).find(node => typeof node.props.href === "string")!; assert.equal(link.props.href, "/signin?next=%2F");
+  const h = screenHarness({ nextPath: next }); const link = nodes(h.render()).find(node => typeof node.props.href === "string")!; assert.equal(link.props.href, "/signin?next=%2Fapp");
   const save = (button(h, "retry").props.onClick as () => Promise<void>)(); h.calls.initializations[0].resolve({ ok: true, address }); await save;
-  (button(h, "continue").props.onClick as () => void)(); assert.deepEqual(h.calls.replaces, ["/"]);
+  (button(h, "continue").props.onClick as () => void)(); assert.deepEqual(h.calls.replaces, ["/app"]);
 });
 test("preview retry only forwards to source questions and never initializes a wallet", async () => {
   const h = screenHarness({ preview: true });

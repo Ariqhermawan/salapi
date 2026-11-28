@@ -35,7 +35,7 @@ export default function OnboardingScreen() {
   const slide = SLIDES[locale][index];
   const last = index === 2;
   return <div style={{ fontFamily: T.fontSans, color: T.ink, minHeight: "100%", display: "flex", flexDirection: "column", padding: "16px 20px 28px" }}>
-    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}><Wordmark size={22} /><button type="button" onClick={() => router.push("/")} style={{ border: 0, background: "none", color: T.slate, fontWeight: 700, padding: 10 }}>{t("onboarding.skip")}</button></div>
+    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}><Wordmark size={22} /><button type="button" onClick={() => router.push("/app")} style={{ border: 0, background: "none", color: T.slate, fontWeight: 700, padding: 10 }}>{t("onboarding.skip")}</button></div>
     <div style={{ flex: 1, padding: "30px 12px 22px", textAlign: "center" }}>
       <div style={{ background: "#F2EFE7", borderRadius: 32, padding: 24, marginBottom: 26 }}>
         {/* eslint-disable-next-line @next/next/no-img-element */}

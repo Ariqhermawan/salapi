@@ -20,7 +20,7 @@ export function referralCodeFromNext(path: string): string | null {
 
 export function signupReturnPath(raw: string): string {
   const url = safeAppFallback(raw);
-  return /^\/(?:you\/heard|signin|r|wallet\/setup)(?:[/?#]|$)/.test(url) ? "/" : url;
+  return /^\/(?:you\/heard|signin|r|wallet\/setup)(?:[/?#]|$)/.test(url) ? "/app" : url;
 }
 
 /** Only accept attribution near account creation and its initial sign-in. */

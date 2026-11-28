@@ -13,6 +13,7 @@ import * as market from "../lib/market-prices.ts";
 import * as recipientReview from "../lib/recipient-review.ts";
 import { CURRENCY, formatLocal, formatLocalAmount, pesoFromLocal } from "../lib/ui/currency.ts";
 import { authRedirectPath } from "../lib/authRedirect.ts";
+import { safeAppFallback } from "../lib/ui/app-navigation.ts";
 import { signupReturnPath } from "../lib/referral.ts";
 import { PREVIEW_WALLET, PREVIEW_RECIPIENT } from "../lib/local-preview.ts";
 import { requireWalletState } from "../lib/wallet-state.ts";
@@ -61,7 +62,7 @@ function mount(name: typeof names[number], locale: Locale, options: { preview?: 
   const localPreview = { isLocalPreview: preview, PREVIEW_WALLET, PREVIEW_RECIPIENT, localPreviewUsername: () => PREVIEW_WALLET.handle, previewUsdcBalanceCents: () => 241_226 };
   let id = 0;
   const base = { window: {
-      location: { origin: "http://localhost:3000", assign: (value: string) => calls.navigations.push(value) },
+      location: { origin: "http://localhost:3000", hostname: "localhost", assign: (value: string) => calls.navigations.push(value) },
       localStorage: storage, sessionStorage: storage,
       crypto: { randomUUID: () => `00000000-0000-0000-0000-${String(++id).padStart(12, "0")}` },
       addEventListener() {}, removeEventListener() {},
@@ -140,6 +141,7 @@ function mount(name: typeof names[number], locale: Locale, options: { preview?: 
       if (dependency === "@/lib/local-preview-paluwagan") return local.paluwagan;
       if (dependency === "@/lib/savings") return { loadGoals() { throw Error("Legacy goal store forbidden"); } };
       if (dependency === "@/lib/authRedirect") return { authRedirectPath };
+      if (dependency === "@/lib/ui/app-navigation") return { safeAppFallback };
       if (dependency === "@/lib/admin-host") return adminHost;
       if (dependency === "@/lib/supabase/env") return { supabaseConfigured: () => true };
       if (dependency === "@/app/wallet-setup-actions") return { initializeWallet() { calls.serverWrites++; throw Error("Write forbidden"); } };
@@ -292,6 +294,6 @@ for (const locale of LOCALES) {
 
 test("guest entry rejects external next targets and does not enable phone authentication", async () => {
   const ui = mount("SignInScreen", "id", { preview: false, next: "//evil.example" }); await ui.flush(); ui.click(copy.moneyText("id", "Explore as guest")); await ui.flush();
-  assert.deepEqual(ui.calls.navigations, ["/"]); assert.equal(ui.calls.auth, 0); assert.equal(ui.calls.cookies, 0);
+  assert.deepEqual(ui.calls.navigations, ["/app"]); assert.equal(ui.calls.auth, 0); assert.equal(ui.calls.cookies, 0);
   assert.equal(ui.find(copy.moneyText("id", "Phone sign-in · coming soon")).props.disabled, true);
 });
