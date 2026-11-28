@@ -18,6 +18,6 @@ test.describe("sign-in safety", () => {
       maxRedirects: 0,
     });
     expect(response.status()).toBe(307);
-    expect(response.headers().location).toBe(`${baseURL}/`);
+    expect(response.headers().location).toBe(`${baseURL}/app`);
   });
 });
