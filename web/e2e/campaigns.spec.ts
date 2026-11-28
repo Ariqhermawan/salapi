@@ -247,23 +247,51 @@ test.describe("D4 isolated local UI and HTTP authorization", () => {
     await expect(receipt).toContainText("did not create an on-chain transaction or public donor activity");
     expect(actionWrites).toEqual([]);
   });
-  for (const [width, height] of [[390, 844], [511, 1000]] as const) {
+  for (const [width, height] of [[320, 568], [390, 844], [511, 1000]] as const) {
     test(`D4 full-screen review fits the mobile frame at ${width}px`, async ({ page }, testInfo) => {
       await page.setViewportSize({ width, height });
       const { writes } = await fixture(page, { viewer: wallets[2] });
       await openDonationAmount(page, "20");
       await continueDonationReview(page);
       const stage = page.getByTestId("d4-donation-review");
-      await expect(stage).toBeVisible();
-      await expect.poll(() => page.locator("#app-content").evaluate(element => element.scrollTop)).toBe(0);
+      const main = page.locator("#app-content");
+      const card = stage.getByTestId("d4-donation-review-card");
+      const actions = stage.getByTestId("d4-donation-review-actions");
+      const confirm = actions.getByRole("button", { name: "Confirm Testnet donation", exact: true });
+      const change = actions.getByRole("button", { name: "Change amount", exact: true });
+      await expect(card.getByRole("heading", { name: "Review before sending" })).toBeInViewport();
+      await expect(card).toContainText("UI fixture campaign");
+      await expect(card).toContainText("178.4615385 Testnet XLM");
+      await expect(card).toContainText("Beneficiary share");
+      await expect(card).toContainText("Creator share");
+      await expect(card).toContainText("169.5384616 XLM · 95%");
+      await expect(card).toContainText("8.9230769 XLM · 5%");
+      await expect(card).toContainText("Maximum network fee: 0.00001 Testnet XLM");
+      await expect(card).toContainText("Public donor display");
+      await expect(card).toContainText("Valueless Testnet XLM only");
+      await expect.poll(() => main.evaluate(element => element.scrollTop)).toBe(0);
       const geometry = await stage.evaluate(element => ({ width: element.clientWidth, scrollWidth: element.scrollWidth }));
       expect(geometry.scrollWidth).toBeLessThanOrEqual(geometry.width + 1);
+      await expect(confirm).toBeInViewport({ ratio: 1 });
+      await expect(change).toBeInViewport({ ratio: 1 });
+      const [barBox, confirmBox, changeBox] = await Promise.all([
+        actions.boundingBox(), confirm.boundingBox(), change.boundingBox(),
+      ]);
+      expect(confirmBox!.x + confirmBox!.width).toBeLessThan(changeBox!.x);
+      expect(Math.abs(confirmBox!.y + confirmBox!.height / 2 - changeBox!.y - changeBox!.height / 2)).toBeLessThan(2);
+      expect(barBox!.y + barBox!.height).toBeCloseTo(height, 0);
       await page.screenshot({ path: testInfo.outputPath(`d4-review-top-${width}.png`) });
-      await stage.getByRole("button", { name: "Confirm Testnet donation", exact: true }).scrollIntoViewIfNeeded();
-      await expect(stage.getByRole("button", { name: "Confirm Testnet donation", exact: true })).toBeVisible();
-      await expect(stage.getByRole("button", { name: "Change amount", exact: true })).toBeVisible();
+
+      await main.evaluate(element => element.scrollTo({ top: element.scrollHeight, behavior: "instant" }));
+      if (width === 320) await expect.poll(() => main.evaluate(element => element.scrollTop)).toBeGreaterThan(0);
+      const terms = card.getByText(/refund rules apply/);
+      await expect(terms).toBeInViewport({ ratio: 1 });
+      const termsBox = (await terms.boundingBox())!;
+      expect(termsBox.y + termsBox.height).toBeLessThan(barBox!.y);
+      expect((await actions.boundingBox())!.y).toBeCloseTo(barBox!.y, 0);
+      await change.click();
+      await expect(page.getByLabel("Amount · USD", { exact: true })).toHaveValue("20");
       expect(writes).toHaveLength(0);
-      await page.screenshot({ path: testInfo.outputPath(`d4-review-${width}.png`) });
     });
   }
   for (const variant of [
