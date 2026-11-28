@@ -1,7 +1,7 @@
 import { test, expect } from "@playwright/test";
 import { collectCspViolations } from "./helpers";
 
-// Every launch-critical route must render the app shell and produce NO CSP
+// Every launch-critical route must render its expected page and produce NO CSP
 // violations (proves the Content-Security-Policy doesn't break a real asset).
 const ROUTES = [
   "/",
@@ -33,7 +33,12 @@ for (const route of ROUTES) {
     const csp = collectCspViolations(page);
     const resp = await page.goto(route, { waitUntil: "domcontentloaded", timeout: 45000 });
     expect(resp?.status(), `HTTP status for ${route}`).toBeLessThan(400);
-    if (route === "/docs") {
+    if (route === "/" && await page.locator("iframe.live-app").count()) {
+      await expect(page.getByRole("heading", { name: /Money for everyone\..*Technology, invisible\./ })).toBeVisible({ timeout: 12000 });
+      await expect(page.locator("iframe.live-app")).toBeVisible({ timeout: 12000 });
+      await expect(page.locator("iframe.live-app")).toHaveAttribute("src", "/app");
+      await expect(page.frameLocator("iframe.live-app").locator("#app-content")).toBeVisible({ timeout: 12000 });
+    } else if (route === "/docs") {
       await expect(page.getByRole("heading", { name: /Rules you can read\.\s*Proof you can check\./ })).toBeVisible({ timeout: 12000 });
       await expect(page.getByText("Public evidence")).toBeVisible({ timeout: 12000 });
     } else if (route === "/privacy" || route === "/terms") {
