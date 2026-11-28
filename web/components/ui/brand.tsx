@@ -4,6 +4,7 @@
 // MakerLockup is Title Case "Salapi by Catatu" per the product owner.
 
 import { T } from "@/lib/ui/tokens";
+import FallbackImage from "@/components/ui/FallbackImage";
 
 export const GRAD = "linear-gradient(160deg, #2563EB 0%, #1D4ED8 55%, #0B1220 100%)";
 
@@ -153,12 +154,13 @@ export function PoweredByStellarV2({ c = T.slate }: { c?: string; size?: number 
           the 4.5 bar, and visually still reads as secondary next to the
           Stellar wordmark. */}
       <span style={{ fontWeight: 400 }}>Powered by</span>
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img
+      <FallbackImage
         src={onDark ? "/stellar-white.png" : "/stellar.png"}
         alt="Stellar"
+        width={64}
         height={h}
-        style={{ height: h, width: "auto", display: "block", flex: "0 0 auto" }}
+        unoptimized
+        fallback={<span role="img" aria-label="Stellar" style={{ fontWeight: 600 }}>Stellar</span>}
       />
     </span>
   );
