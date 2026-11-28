@@ -16,7 +16,7 @@ const UPDATES = "campaign_updates";
 const OUTBOX = "campaign_update_outbox";
 const MAPPING_COLUMNS = "network,contract_id,circle_slug,campaign_id,campaign_title,creator_wallet,beneficiary_wallet,token_id,approver_wallets,creator_cut_bps,funding_deadline,review_deadline,purpose,archived_at";
 const PUBLIC_COLUMNS = "id,campaign_id,title,body,published_at";
-const UNAVAILABLE = "Campaign email updates are unavailable. No email was sent.";
+const UNAVAILABLE = "Cause email updates are unavailable. No email was sent.";
 type Owner = { ownerId: string; email: string | null; wallet: string | null };
 type Scope = { network: "testnet"; contractId: string; campaignId: string; creatorWallet: string };
 type Failure = { ok: false; error: string };
@@ -56,7 +56,7 @@ function providerConfig(): { key: string; from: string } | null {
 }
 
 async function owner(options: { requireEmail?: boolean; requireWallet?: boolean } = {}): Promise<Owner> {
-  if (isLocalPreview || !supabaseConfigured()) throw new Error("Sign in with your verified account to use campaign updates.");
+  if (isLocalPreview || !supabaseConfigured()) throw new Error("Sign in with your verified account to use cause updates.");
   const request = await createSupabaseServer();
   const { data, error } = await bounded(request.auth.getUser());
   const user = data?.user;
@@ -65,12 +65,12 @@ async function owner(options: { requireEmail?: boolean; requireWallet?: boolean 
   // Never authorize using user_metadata, user-provided email or a shared demo wallet.
   const email = campaignUpdateEmail(user.email);
   const confirmed = typeof user.email_confirmed_at === "string" && Number.isFinite(Date.parse(user.email_confirmed_at));
-  if (options.requireEmail !== false && (!email || !confirmed)) throw new Error("Verify your account email before subscribing to campaign updates.");
+  if (options.requireEmail !== false && (!email || !confirmed)) throw new Error("Verify your account email before subscribing to cause updates.");
   let wallet: string | null = null;
   if (options.requireWallet !== false) {
     const row = await admin().from("wallets").select("public_key").eq("user_id", user.id).maybeSingle();
     if (row.error || typeof row.data?.public_key !== "string" || !StrKey.isValidEd25519PublicKey(row.data.public_key))
-      throw new Error("Prepare your personal Testnet wallet before using campaign updates.");
+      throw new Error("Prepare your personal Testnet wallet before using cause updates.");
     wallet = row.data.public_key;
   }
   return { ownerId: user.id, email: confirmed ? email : null, wallet };
@@ -90,12 +90,12 @@ async function scope(input: unknown, db: SupabaseClient): Promise<Scope> {
     .eq("contract_id", contract).eq("campaign_id", id).is("archived_at", null).maybeSingle();
   if (stored.error) throw new Error(UNAVAILABLE);
   const mapping = validatedCircleTestnetMapping(stored.data, contract, CONTRACTS.tokenXlmSac);
-  if (!mapping || mapping.campaignId !== id) throw new Error("This campaign has no approved active Circles QA mapping.");
+  if (!mapping || mapping.campaignId !== id) throw new Error("This cause has no approved active Circles QA mapping.");
   const [version, token, raw] = await bounded(Promise.all([
     readContract(contract, "version"), readContract(contract, "token"), readContract(contract, "campaign", [sc.u64(BigInt(id))]),
   ]));
   if (version !== 4 || token !== CONTRACTS.tokenXlmSac || !validatedCircleTestnetCampaign(raw, mapping, CONTRACTS.tokenXlmSac))
-    throw new Error("The QA mapping no longer matches the current Testnet campaign. No email was sent.");
+    throw new Error("The QA mapping no longer matches the current Testnet cause. No email was sent.");
   return { network: "testnet", contractId: contract, campaignId: id, creatorWallet: mapping.creatorWallet };
 }
 
@@ -108,10 +108,10 @@ function rpcScope(value: Scope) {
 function safeError(error: unknown): Failure {
   // Only known local validation text is useful. DB/provider messages can contain PII.
   const message = error instanceof Error ? error.message : "";
-  const allowed = [UNAVAILABLE, "Invalid campaign ID.", "Your signed-in account changed. Review your account and try again.",
-    "This campaign has no approved active Circles QA mapping.", "The QA mapping no longer matches the current Testnet campaign. No email was sent.",
-    "Your signed-in account could not be verified. No email was sent.", "Sign in with your verified account to use campaign updates.",
-    "Verify your account email before subscribing to campaign updates.", "Prepare your personal Testnet wallet before using campaign updates."];
+  const allowed = [UNAVAILABLE, "Invalid cause ID.", "Your signed-in account changed. Review your account and try again.",
+    "This cause has no approved active Circles QA mapping.", "The QA mapping no longer matches the current Testnet cause. No email was sent.",
+    "Your signed-in account could not be verified. No email was sent.", "Sign in with your verified account to use cause updates.",
+    "Verify your account email before subscribing to cause updates.", "Prepare your personal Testnet wallet before using cause updates."];
   return { ok: false, error: allowed.includes(message) ? message : UNAVAILABLE };
 }
 
@@ -134,7 +134,7 @@ export async function setCampaignUpdateSubscription(input: CampaignUpdateSubscri
   if (!input || typeof input !== "object" || typeof input.subscribed !== "boolean" ||
     typeof input.expectedOwnerId !== "string" || !CAMPAIGN_UPDATE_UUID.test(input.expectedOwnerId))
     return { ok: false, error: "Invalid subscription request." };
-  if (input.subscribed && input.notifyOk !== true) return { ok: false, error: "Choose the optional campaign email updates checkbox first." };
+  if (input.subscribed && input.notifyOk !== true) return { ok: false, error: "Choose the optional cause email updates checkbox first." };
   try {
     const id = campaignUpdateId(input.campaignId);
     const who = await owner({ requireEmail: input.subscribed, requireWallet: input.subscribed });
@@ -142,7 +142,7 @@ export async function setCampaignUpdateSubscription(input: CampaignUpdateSubscri
     const db = admin();
     if (!input.subscribed) {
       // Revocation does not depend on a live RPC, current mapping or usable wallet.
-      // A user must still be able to stop emails when a campaign has been archived.
+      // A user must still be able to stop emails when a cause has been archived.
       const contract = donationCampaignId();
       if (!contract) return { ok: false, error: UNAVAILABLE };
       const result = await db.rpc("campaign_updates_unsubscribe", {
@@ -166,7 +166,7 @@ export async function readPublicCampaignUpdates(input: string): Promise<{ ok: tr
     const db = admin();
     const target = await scope(input, db);
     const result = await db.from(UPDATES).select(PUBLIC_COLUMNS).match(matchScope(target)).order("published_at", { ascending: false }).limit(20);
-    if (result.error || !Array.isArray(result.data)) return { ok: false, error: "Campaign updates are unavailable." };
+    if (result.error || !Array.isArray(result.data)) return { ok: false, error: "Cause updates are unavailable." };
     const updates = result.data.map(row => {
       if (!CAMPAIGN_UPDATE_UUID.test(row.id) || row.campaign_id !== target.campaignId ||
         !Number.isFinite(Date.parse(row.published_at))) throw new Error(UNAVAILABLE);
@@ -175,7 +175,7 @@ export async function readPublicCampaignUpdates(input: string): Promise<{ ok: tr
         label: "QA Testnet organizer update" as const, verifiedProof: false as const };
     });
     return { ok: true, updates };
-  } catch { return { ok: false, error: "Campaign updates are unavailable." }; }
+  } catch { return { ok: false, error: "Cause updates are unavailable." }; }
 }
 
 export async function publishCampaignUpdate(input: PublishCampaignUpdateInput): Promise<{ ok: true; updateId: string; published: true; emailStatus: "queued"; providerConfigured: boolean } | Failure> {
@@ -190,7 +190,7 @@ export async function publishCampaignUpdate(input: PublishCampaignUpdateInput): 
     assertExpectedOwner(who, input.expectedOwnerId);
     const db = admin();
     const target = await scope(input.campaignId, db);
-    if (target.creatorWallet !== who.wallet) return { ok: false, error: "Only the verified campaign creator can publish organizer updates." };
+    if (target.creatorWallet !== who.wallet) return { ok: false, error: "Only the verified cause creator can publish organizer updates." };
     const saved = await db.rpc("campaign_updates_publish", { ...rpcScope(target), p_update: input.idempotencyKey.toLowerCase(),
       p_user: who.ownerId, p_creator: who.wallet, p_title: title, p_body: body,
       p_email_text: campaignUpdateEmailText(target.campaignId, title, body),
@@ -258,7 +258,7 @@ export async function dispatchCampaignUpdateEmails(input: { campaignId: string; 
     assertExpectedOwner(who, input.expectedOwnerId);
     const db = admin();
     const target = await scope(input.campaignId, db);
-    if (target.creatorWallet !== who.wallet) return { ok: false, error: "Only the verified campaign creator can dispatch organizer updates." };
+    if (target.creatorWallet !== who.wallet) return { ok: false, error: "Only the verified cause creator can dispatch organizer updates." };
     const config = providerConfig();
     if (!config) return { ok: false, unavailable: true, error: "Email delivery is not configured. The public update remains available; no email was sent." };
     const update = await db.from(UPDATES).select("id,creator_wallet,published_by").match({ ...matchScope(target), id: input.updateId.toLowerCase() }).maybeSingle();

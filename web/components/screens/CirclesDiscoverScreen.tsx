@@ -64,7 +64,7 @@ export default function CirclesDiscoverScreen({ campaignEntry = false }: { campa
       <div className={styles.top}>
         <button type="button" onClick={goBack} className={styles.back}>
           {Ico.back({ size: 17, c: T.action })}{c("Back")}</button>
-        {campaignEntry ? <strong>{discovery("Donation campaigns")}</strong> : null}
+        {campaignEntry ? <strong>{discovery("Cause discovery")}</strong> : null}
         <span className={styles.badge}>{c("Circles prototype")}</span>
       </div>
       <header className={styles.hero}>
@@ -78,11 +78,11 @@ export default function CirclesDiscoverScreen({ campaignEntry = false }: { campa
       {!campaignEntry && <Link href="/campaigns?mode=testnet" className={styles.liveLink}>
         <span className={styles.bridgeIcon}>{Ico.vault({ size: 27, c: "#a8c8ff" })}</span>
         <div>
-          <strong>{c("Open donation campaigns")}</strong>
+          <strong>{c("Open donation causes")}</strong>
           <span>
             {isLocalPreview
               ? c("Explore escrow and proof review with local sample data. No transactions.")
-              : c("Explore Testnet campaign escrow, proof review and two wallet approvals.")}
+              : c("Explore Testnet cause escrow, proof review and two wallet approvals.")}
           </span>
         </div>
         {Ico.chev({ size: 19, c: "#a8c8ff" })}
@@ -114,8 +114,8 @@ export default function CirclesDiscoverScreen({ campaignEntry = false }: { campa
                 height={220}
                 className={circle.coverImage || photos[circle.category] ? styles.photoCover : styles.illustratedCover}
                 alt={
-                  circle.coverImage ? display.imageAlt ?? c("AI-generated fictional campaign illustration") : photos[circle.category]
-                    ? c("AI-generated fictional campaign illustration")
+                  circle.coverImage ? display.imageAlt ?? c("AI-generated fictional cause illustration") : photos[circle.category]
+                    ? c("AI-generated fictional cause illustration")
                     : c("Two people sharing a blue heart")
                 }
               />

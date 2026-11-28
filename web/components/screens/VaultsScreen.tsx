@@ -34,32 +34,32 @@ type VaultTab = "arisan" | "crowdfund";
 const VAULT_TAB_KEY = "salapi.vaults.tab.v1";
 const PREVIEW = process.env.NEXT_PUBLIC_LOCAL_PREVIEW === "1";
 const vaultContentCopy = {
-  en: { tabs: "Vault categories", arisan: "Arisan", crowdfund: "Crowdfund", roomTitle: "Arisan rooms", campaignTitle: "Crowdfunding", roomSub: "Rooms linked to your active wallet. Demo wallets use shared data.", campaignSub: "Campaigns you organize, review or support. Testnet tokens only.", roomLoading: "Loading arisan rooms", campaignLoading: "Loading crowdfunding campaigns", roomError: "Your rooms could not be loaded.", campaignError: "Your campaigns could not be loaded.", refresh: "Refresh", retry: "Try again", create: "Create a room", join: "Join a room", explore: "Explore causes", start: "Start a campaign", emptyRoom: "Your next room starts here.", emptyRoomSub: "Create a room with people you know, or join with an invite.", emptyCampaign: "No campaigns linked to this wallet yet.", emptyCampaignSub: "Explore a cause or start a Testnet campaign.", more: "More ways to give", moreSub: "Campaign discovery and shared community pools" },
-  tl: { tabs: "Mga kategorya ng vault", arisan: "Arisan", crowdfund: "Crowdfund", roomTitle: "Mga room ng Arisan", campaignTitle: "Crowdfunding", roomSub: "Mga room na naka-link sa aktibong wallet mo. Shared data ang gamit ng demo wallets.", campaignSub: "Mga kampanyang inorganisa, nire-review o sinusuportahan mo. Testnet tokens lamang.", roomLoading: "Nilo-load ang mga room ng Arisan", campaignLoading: "Nilo-load ang mga crowdfunding campaign", roomError: "Hindi ma-load ang mga room mo.", campaignError: "Hindi ma-load ang mga kampanya mo.", refresh: "I-refresh", retry: "Subukan muli", create: "Gumawa ng room", join: "Sumali sa room", explore: "Tuklasin ang mga layunin", start: "Magsimula ng kampanya", emptyRoom: "Dito magsisimula ang susunod mong room.", emptyRoomSub: "Gumawa ng room kasama ang mga kakilala mo, o sumali gamit ang imbitasyon.", emptyCampaign: "Wala pang kampanyang naka-link sa wallet na ito.", emptyCampaignSub: "Tuklasin ang isang layunin o magsimula ng Testnet campaign.", more: "Iba pang paraan ng pagbibigay", moreSub: "Mga kampanya at shared community pool" },
-  id: { tabs: "Kategori vault", arisan: "Arisan", crowdfund: "Crowdfund", roomTitle: "Room Arisan", campaignTitle: "Crowdfunding", roomSub: "Room yang terhubung ke wallet aktifmu. Wallet demo memakai data bersama.", campaignSub: "Campaign yang kamu kelola, tinjau, atau dukung. Hanya token Testnet.", roomLoading: "Memuat room Arisan", campaignLoading: "Memuat campaign crowdfunding", roomError: "Room kamu belum dapat dimuat.", campaignError: "Campaign kamu belum dapat dimuat.", refresh: "Muat ulang", retry: "Coba lagi", create: "Buat room", join: "Gabung room", explore: "Jelajahi campaign", start: "Buat campaign", emptyRoom: "Mulai room berikutnya di sini.", emptyRoomSub: "Buat room bersama orang yang kamu kenal, atau gabung melalui undangan.", emptyCampaign: "Belum ada campaign yang terhubung ke wallet ini.", emptyCampaignSub: "Jelajahi sebuah campaign atau buat campaign Testnet.", more: "Pilihan crowdfunding lainnya", moreSub: "Jelajahi campaign dan pool komunitas" },
-  vi: { tabs: "Danh mục kho quỹ", arisan: "Arisan", crowdfund: "Crowdfund", roomTitle: "Phòng Arisan", campaignTitle: "Gây quỹ cộng đồng", roomSub: "Phòng liên kết với ví đang dùng. Ví demo dùng dữ liệu chung.", campaignSub: "Chiến dịch bạn tổ chức, xem xét hoặc hỗ trợ. Chỉ token Testnet.", roomLoading: "Đang tải phòng Arisan", campaignLoading: "Đang tải chiến dịch gây quỹ", roomError: "Không thể tải phòng của bạn.", campaignError: "Không thể tải chiến dịch của bạn.", refresh: "Tải lại", retry: "Thử lại", create: "Tạo phòng", join: "Tham gia phòng", explore: "Khám phá chiến dịch", start: "Tạo chiến dịch", emptyRoom: "Phòng tiếp theo bắt đầu tại đây.", emptyRoomSub: "Tạo phòng với người quen hoặc tham gia bằng lời mời.", emptyCampaign: "Chưa có chiến dịch liên kết với ví này.", emptyCampaignSub: "Khám phá một chiến dịch hoặc tạo chiến dịch Testnet.", more: "Các cách đóng góp khác", moreSub: "Khám phá chiến dịch và quỹ cộng đồng" },
+  en: { tabs: "Vault categories", arisan: "Arisan", crowdfund: "Crowdfund", roomTitle: "Arisan rooms", campaignTitle: "Causes", roomSub: "Rooms linked to your active wallet. Demo wallets use shared data.", campaignSub: "Causes you organize, review or support. Testnet tokens only.", roomLoading: "Loading arisan rooms", campaignLoading: "Loading causes", roomError: "Your rooms could not be loaded.", campaignError: "Your causes could not be loaded.", refresh: "Refresh", retry: "Try again", create: "Create a room", join: "Join a room", explore: "Explore causes", start: "Start a cause", emptyRoom: "Your next room starts here.", emptyRoomSub: "Create a room with people you know, or join with an invite.", emptyCampaign: "No causes linked to this wallet yet.", emptyCampaignSub: "Explore a cause or start a Testnet cause.", more: "More ways to give", moreSub: "Cause discovery and shared community pools" },
+  tl: { tabs: "Mga kategorya ng vault", arisan: "Arisan", crowdfund: "Crowdfund", roomTitle: "Mga room ng Arisan", campaignTitle: "Mga fundraiser", roomSub: "Mga room na naka-link sa aktibong wallet mo. Shared data ang gamit ng demo wallets.", campaignSub: "Mga fundraiser na inorganisa, nire-review o sinusuportahan mo. Testnet tokens lamang.", roomLoading: "Nilo-load ang mga room ng Arisan", campaignLoading: "Nilo-load ang mga fundraiser", roomError: "Hindi ma-load ang mga room mo.", campaignError: "Hindi ma-load ang mga fundraiser mo.", refresh: "I-refresh", retry: "Subukan muli", create: "Gumawa ng room", join: "Sumali sa room", explore: "Tuklasin ang mga fundraiser", start: "Magsimula ng fundraiser", emptyRoom: "Dito magsisimula ang susunod mong room.", emptyRoomSub: "Gumawa ng room kasama ang mga kakilala mo, o sumali gamit ang imbitasyon.", emptyCampaign: "Wala pang fundraiser na naka-link sa wallet na ito.", emptyCampaignSub: "Tuklasin ang isang fundraiser o magsimula ng Testnet fundraiser.", more: "Iba pang paraan ng pagbibigay", moreSub: "Mga fundraiser at shared community pool" },
+  id: { tabs: "Kategori vault", arisan: "Arisan", crowdfund: "Crowdfund", roomTitle: "Room Arisan", campaignTitle: "Galang dana", roomSub: "Room yang terhubung ke wallet aktifmu. Wallet demo memakai data bersama.", campaignSub: "Galang dana yang kamu kelola, tinjau, atau dukung. Hanya token Testnet.", roomLoading: "Memuat room Arisan", campaignLoading: "Memuat galang dana", roomError: "Room kamu belum dapat dimuat.", campaignError: "Galang dana kamu belum dapat dimuat.", refresh: "Muat ulang", retry: "Coba lagi", create: "Buat room", join: "Gabung room", explore: "Jelajahi galang dana", start: "Mulai galang dana", emptyRoom: "Mulai room berikutnya di sini.", emptyRoomSub: "Buat room bersama orang yang kamu kenal, atau gabung melalui undangan.", emptyCampaign: "Belum ada galang dana yang terhubung ke wallet ini.", emptyCampaignSub: "Jelajahi galang dana atau mulai galang dana di Testnet.", more: "Pilihan donasi lainnya", moreSub: "Jelajahi galang dana dan pool komunitas" },
+  vi: { tabs: "Danh mục kho quỹ", arisan: "Arisan", crowdfund: "Crowdfund", roomTitle: "Phòng Arisan", campaignTitle: "Các mục đích gây quỹ", roomSub: "Phòng liên kết với ví đang dùng. Ví demo dùng dữ liệu chung.", campaignSub: "Các mục đích gây quỹ bạn tổ chức, xem xét hoặc hỗ trợ. Chỉ token Testnet.", roomLoading: "Đang tải phòng Arisan", campaignLoading: "Đang tải các mục đích gây quỹ", roomError: "Không thể tải phòng của bạn.", campaignError: "Không thể tải mục đích gây quỹ.", refresh: "Tải lại", retry: "Thử lại", create: "Tạo phòng", join: "Tham gia phòng", explore: "Khám phá mục đích gây quỹ", start: "Bắt đầu gây quỹ", emptyRoom: "Phòng tiếp theo bắt đầu tại đây.", emptyRoomSub: "Tạo phòng với người quen hoặc tham gia bằng lời mời.", emptyCampaign: "Chưa có mục đích gây quỹ nào liên kết với ví này.", emptyCampaignSub: "Khám phá một mục đích gây quỹ hoặc bắt đầu gây quỹ trên Testnet.", more: "Các cách đóng góp khác", moreSub: "Khám phá các mục đích gây quỹ và quỹ cộng đồng" },
 };
 const campaignCardCopy: Record<Locale, {
   campaign: string; organizer: string; beneficiary: string; approver: string; donor: string;
   exampleOrganizer: string; organizerWallet: string; photo: string; portrait: string;
   viewProfile: string; noPhoto: string; inEscrow: string; review: string; viewCampaign: string;
 }> = {
-  en: { campaign: "Donation campaign", organizer: "Organizer", beneficiary: "Beneficiary", approver: "Approver", donor: "Donor", exampleOrganizer: "Fictional organizer example", organizerWallet: "Organizer wallet", photo: "Illustrative campaign photo", portrait: "Illustrative profile photo, not a verified identity", viewProfile: "View example organizer profile", noPhoto: "Campaign photo not provided", inEscrow: "Testnet XLM in escrow", review: "Proof review", viewCampaign: "View campaign" },
-  tl: { campaign: "Kampanya ng donasyon", organizer: "Organizer", beneficiary: "Benepisyaryo", approver: "Tagapag-apruba", donor: "Donor", exampleOrganizer: "Halimbawang kathang-isip na organizer", organizerWallet: "Wallet ng organizer", photo: "Larawang ilustrasyon ng kampanya", portrait: "Ilustrasyong larawan sa profile, hindi beripikadong pagkakakilanlan", viewProfile: "Tingnan ang halimbawang profile ng organizer", noPhoto: "Walang ibinigay na larawan ng kampanya", inEscrow: "Testnet XLM sa escrow", review: "Pagsusuri ng patunay", viewCampaign: "Tingnan ang kampanya" },
-  id: { campaign: "Campaign donasi", organizer: "Penyelenggara", beneficiary: "Penerima manfaat", approver: "Pemberi persetujuan", donor: "Donatur", exampleOrganizer: "Contoh penyelenggara fiktif", organizerWallet: "Wallet penyelenggara", photo: "Foto campaign ilustrasi", portrait: "Foto profil ilustrasi, bukan identitas terverifikasi", viewProfile: "Lihat profil penyelenggara contoh", noPhoto: "Foto campaign belum tersedia", inEscrow: "Testnet XLM dalam escrow", review: "Tinjauan bukti", viewCampaign: "Lihat campaign" },
-  vi: { campaign: "Chiến dịch quyên góp", organizer: "Nhà tổ chức", beneficiary: "Người thụ hưởng", approver: "Người phê duyệt", donor: "Người quyên góp", exampleOrganizer: "Nhà tổ chức hư cấu mẫu", organizerWallet: "Ví nhà tổ chức", photo: "Ảnh minh họa chiến dịch", portrait: "Ảnh hồ sơ minh họa, không phải danh tính đã xác minh", viewProfile: "Xem hồ sơ nhà tổ chức mẫu", noPhoto: "Chưa cung cấp ảnh chiến dịch", inEscrow: "Testnet XLM trong ký quỹ", review: "Xem xét bằng chứng", viewCampaign: "Xem chiến dịch" },
+  en: { campaign: "Cause", organizer: "Organizer", beneficiary: "Beneficiary", approver: "Approver", donor: "Donor", exampleOrganizer: "Fictional organizer example", organizerWallet: "Organizer wallet", photo: "Illustrative cause photo", portrait: "Illustrative profile photo, not a verified identity", viewProfile: "View example organizer profile", noPhoto: "Cause photo not provided", inEscrow: "Testnet XLM in escrow", review: "Proof review", viewCampaign: "View cause" },
+  tl: { campaign: "Fundraiser", organizer: "Organizer", beneficiary: "Benepisyaryo", approver: "Tagapag-apruba", donor: "Donor", exampleOrganizer: "Halimbawang kathang-isip na organizer", organizerWallet: "Wallet ng organizer", photo: "Larawang ilustrasyon ng fundraiser", portrait: "Ilustrasyong larawan sa profile, hindi beripikadong pagkakakilanlan", viewProfile: "Tingnan ang halimbawang profile ng organizer", noPhoto: "Walang ibinigay na larawan ng fundraiser", inEscrow: "Testnet XLM sa escrow", review: "Pagsusuri ng patunay", viewCampaign: "Tingnan ang fundraiser" },
+  id: { campaign: "Galang dana", organizer: "Penyelenggara", beneficiary: "Penerima manfaat", approver: "Pemberi persetujuan", donor: "Donatur", exampleOrganizer: "Contoh penyelenggara fiktif", organizerWallet: "Wallet penyelenggara", photo: "Foto ilustrasi galang dana", portrait: "Foto profil ilustrasi, bukan identitas terverifikasi", viewProfile: "Lihat profil penyelenggara contoh", noPhoto: "Foto galang dana belum tersedia", inEscrow: "Testnet XLM dalam escrow", review: "Tinjauan bukti", viewCampaign: "Lihat galang dana" },
+  vi: { campaign: "Mục đích", organizer: "Nhà tổ chức", beneficiary: "Người thụ hưởng", approver: "Người phê duyệt", donor: "Người quyên góp", exampleOrganizer: "Nhà tổ chức hư cấu mẫu", organizerWallet: "Ví nhà tổ chức", photo: "Ảnh minh họa mục đích gây quỹ", portrait: "Ảnh hồ sơ minh họa, không phải danh tính đã xác minh", viewProfile: "Xem hồ sơ nhà tổ chức mẫu", noPhoto: "Chưa cung cấp ảnh mục đích gây quỹ", inEscrow: "Testnet XLM trong ký quỹ", review: "Xem xét bằng chứng", viewCampaign: "Xem mục đích" },
 };
 const catalogCoverCopy: Record<Locale, string> = {
   en: "AI illustration · fictional cause",
   tl: "Ilustrasyong AI · kathang-isip na layunin",
-  id: "Ilustrasi AI · campaign fiktif",
-  vi: "Minh họa AI · chiến dịch hư cấu",
+  id: "Ilustrasi AI · galang dana fiktif",
+  vi: "Minh họa AI · mục đích gây quỹ hư cấu",
 };
 const campaignHistoryCopy = {
-  en: { partial: "Older campaigns are still being checked. This count is not the final total.", failed: "Older campaigns could not be loaded. Your verified entries are still shown. Try again.", more: "Load older campaigns", loading: "Checking older campaigns…" },
-  tl: { partial: "Sinusuri pa ang mga mas lumang kampanya. Hindi pa ito ang kabuuang bilang.", failed: "Hindi ma-load ang mas lumang kampanya. Nananatili ang mga beripikadong entry. Subukan muli.", more: "I-load ang mas lumang kampanya", loading: "Sinusuri ang mas lumang kampanya…" },
-  id: { partial: "Campaign lama belum selesai diperiksa. Jumlah ini belum merupakan total akhir.", failed: "Campaign lama belum dapat dimuat. Data terverifikasi tetap ditampilkan. Coba lagi.", more: "Muat campaign lama", loading: "Memeriksa campaign lama…" },
-  vi: { partial: "Các chiến dịch cũ vẫn đang được kiểm tra. Đây chưa phải tổng số cuối cùng.", failed: "Không thể tải chiến dịch cũ. Các mục đã xác minh vẫn hiển thị. Hãy thử lại.", more: "Tải chiến dịch cũ", loading: "Đang kiểm tra chiến dịch cũ…" },
+  en: { partial: "Older causes are still being checked. This count is not the final total.", failed: "Older causes could not be loaded. Your verified entries are still shown. Try again.", more: "Load older causes", loading: "Checking older causes…" },
+  tl: { partial: "Sinusuri pa ang mga mas lumang fundraiser. Hindi pa ito ang kabuuang bilang.", failed: "Hindi ma-load ang mas lumang fundraiser. Nananatili ang mga beripikadong entry. Subukan muli.", more: "I-load ang mas lumang fundraiser", loading: "Sinusuri ang mas lumang fundraiser…" },
+  id: { partial: "Galang dana lama masih diperiksa. Jumlah ini belum merupakan total akhir.", failed: "Galang dana lama belum dapat dimuat. Data terverifikasi tetap ditampilkan. Coba lagi.", more: "Muat galang dana lama", loading: "Memeriksa galang dana lama…" },
+  vi: { partial: "Các mục đích gây quỹ cũ vẫn đang được kiểm tra. Đây chưa phải tổng số cuối cùng.", failed: "Không thể tải các mục đích gây quỹ cũ. Các mục đã xác minh vẫn hiển thị. Hãy thử lại.", more: "Tải các mục đích gây quỹ cũ", loading: "Đang kiểm tra các mục đích gây quỹ cũ…" },
 };
 const previewRooms: Rooms = {
   ready: true,
@@ -143,7 +143,7 @@ const choices = [
   {
     href: "/campaigns",
     art: "giving",
-    name: "Donation campaigns",
+    name: "Donation causes",
     copy: "Proof and two approvals before payout.",
     action: "Explore causes",
   },
@@ -268,7 +268,7 @@ export default function VaultsScreen() {
       if (request !== requestRevision.current) return;
       if (overview.campaigns.ok && owner.current !== undefined && overview.campaigns.ownerId !== owner.current) {
         setRooms({ ready: false, error: "We couldn't load your rooms." });
-        setCampaigns({ ok: false, error: "We couldn't load your campaigns." });
+        setCampaigns({ ok: false, error: "We couldn't load your causes." });
         setLegacyCircle(null);
         return;
       }
@@ -279,7 +279,7 @@ export default function VaultsScreen() {
     } catch {
       if (request !== requestRevision.current) return;
       setRooms({ ready: false, error: "We couldn't load your rooms." });
-      setCampaigns({ ok: false, error: "We couldn't load your campaigns." });
+      setCampaigns({ ok: false, error: "We couldn't load your causes." });
       setPool({ ok: false, error: "The community pool is temporarily unavailable." });
       setLegacyCircle(null);
     } finally {
@@ -302,7 +302,7 @@ export default function VaultsScreen() {
       if (owner.current !== undefined && owner.current !== previous.ownerId) return;
       if (!next.ok) { setHistoryFailed(true); return; }
       if (next.ownerId !== previous.ownerId || next.viewer !== previous.viewer || next.contractId !== previous.contractId) {
-        setCampaigns({ ok: false, error: "We couldn't load your campaigns." });
+        setCampaigns({ ok: false, error: "We couldn't load your causes." });
         return;
       }
       const unique = new Map(previous.campaigns.map(campaign => [campaign.id, campaign]));
@@ -351,7 +351,7 @@ export default function VaultsScreen() {
         ++requestRevision.current;
         setLoading(false);
         setRooms({ ready: false, error: "We couldn't load your rooms." });
-        setCampaigns({ ok: false, error: "We couldn't load your campaigns." });
+        setCampaigns({ ok: false, error: "We couldn't load your causes." });
       });
     }
     return () => { active = false; invalidateReads(); unsubscribe(); };
@@ -638,8 +638,8 @@ export default function VaultsScreen() {
           })}
         </div>
         {mine.length > 0 && (
-          <p className={styles.fundNote}>
-            Campaign escrow is separate from your available wallet balance.
+            <p className={styles.fundNote}>
+            Cause escrow is separate from your available wallet balance.
           </p>
         )}
         {!PREVIEW && historyIncomplete && <div className={styles.inlineNotice} role="status" aria-live="polite">

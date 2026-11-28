@@ -195,14 +195,14 @@ export default function PrototypeHomeScreen({ liveData }: { liveData?: Prototype
         {liveData ? <span className={styles.exampleLabel} data-testid="home-testnet-label">{copy("TESTNET")}</span> : null}
         <Link href={liveData ? "/campaigns?mode=testnet" : "/causes"}>{copy("See all")}</Link>
       </div>
-      {liveData ? liveData.campaignsLoading ? <div className={styles.campaignState} role="status">{copy("Loading Testnet campaigns…")}</div>
-        : liveData.campaignsError ? <div className={styles.campaignState} role="status"><span>{copy("Campaigns could not be loaded. Please try again.")}</span><button type="button" onClick={liveData.onRetryCampaigns}>{copy("Retry")}</button></div>
-        : openTestnetCampaigns.length ? <div className={`${styles.causeRow} ${styles.liveCauseRow}`} aria-label={copy("Open Testnet campaigns")} data-testid="home-live-campaigns">
-          {openTestnetCampaigns.map(campaign => <Link key={campaign.id} href={`/campaigns?id=${encodeURIComponent(campaign.id)}`} className={`${styles.causeCard} ${styles.liveCampaignCard}`} data-testid="home-live-campaign-card" aria-label={`${copy("View campaign")}: ${campaign.title}`}>
+      {liveData ? liveData.campaignsLoading ? <div className={styles.campaignState} role="status">{copy("Loading Testnet causes…")}</div>
+        : liveData.campaignsError ? <div className={styles.campaignState} role="status"><span>{copy("Causes could not be loaded. Please try again.")}</span><button type="button" onClick={liveData.onRetryCampaigns}>{copy("Retry")}</button></div>
+        : openTestnetCampaigns.length ? <div className={`${styles.causeRow} ${styles.liveCauseRow}`} aria-label={copy("Open Testnet causes")} data-testid="home-live-campaigns">
+          {openTestnetCampaigns.map(campaign => <Link key={campaign.id} href={`/campaigns?id=${encodeURIComponent(campaign.id)}`} className={`${styles.causeCard} ${styles.liveCampaignCard}`} data-testid="home-live-campaign-card" aria-label={`${copy("View cause")}: ${campaign.title}`}>
             <span className={`${styles.cover} ${styles.liveCampaignCover}`}>
               <span className={styles.liveCampaignTag}>{copy("TESTNET")}</span>
               <span className={styles.liveCampaignArtwork} aria-hidden="true">♡</span>
-              <span className={styles.liveCampaignNoPhoto}>{copy("No campaign photo shared")}</span>
+              <span className={styles.liveCampaignNoPhoto}>{copy("No cause photo shared")}</span>
             </span>
             <span className={styles.cardBody}>
               <strong>{campaign.title}</strong>
@@ -210,7 +210,7 @@ export default function PrototypeHomeScreen({ liveData }: { liveData?: Prototype
               <small className={styles.liveCampaignStatus}>{campaignCopy("Open for contributions")}</small>
             </span>
           </Link>)}
-        </div> : <div className={styles.campaignState} role="status"><span>{copy("No open Testnet campaigns right now.")}</span><Link href="/campaigns?mode=testnet">{copy("See all")}</Link></div>
+        </div> : <div className={styles.campaignState} role="status"><span>{copy("No open Testnet causes right now.")}</span><Link href="/campaigns?mode=testnet">{copy("See all")}</Link></div>
         : causesLayout === "b" ? <div className={styles.causeLayoutB} aria-label="Featured cause and more causes">
         {causes.slice(0, 3).map((cause, index) => index === 0 ? <Link key={cause.id} href={`/cause/${cause.id}`} className={styles.featuredCause}>
           <span className={styles.featuredPhoto}>{cause.image ? <Image src={cause.image} alt="" fill sizes="150px" /> : <span className={styles.coverFallback}>♡</span>}{index === 0 && <span className={styles.ribbon}>FEATURED</span>}</span>

@@ -36,7 +36,7 @@ function CauseCard({ cause, history = false }: { cause: Circle; history?: boolea
   return <Link href={`/circles/${cause.id}`} className={`${styles.causeCard} ${history ? styles.historyCard : styles.activeCard}`}
     aria-label={`View ${history ? "completed " : ""}example cause: ${display.title}`}>
     <div className={styles.cover}>
-      <Image src={source} alt={display.imageAlt ?? c("AI-generated fictional campaign illustration")} fill
+      <Image src={source} alt={display.imageAlt ?? c("AI-generated fictional cause illustration")} fill
         sizes="(max-width: 370px) 90px, 116px" onError={() => setFailed(true)}
         className={source === "/illustrations/giving.png" ? styles.doodleCover : undefined} />
       <span className={styles.aiLabel}>{cause.coverImage ? "AI illustration" : "Example cover"}</span>

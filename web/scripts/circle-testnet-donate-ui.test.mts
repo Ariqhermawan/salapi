@@ -635,7 +635,7 @@ test("missing or closed mapping cannot offer amount/review/send controls", () =>
     code: "not_configured", donationOpen: false, mapping: null, campaign: null, now: null };
   for (const mapping of [failure, { ...readyMapping(), donationOpen: false, status: "expired" as const }, null]) {
     const h = setup({ mapping }); const html = h.html(); assert.doesNotMatch(html, /circle-testnet-amount|Review Testnet donation|Confirm Testnet donation/);
-    h.click("Check campaign availability"); assert.equal(h.calls.mappingRefresh, 1); assert.equal(h.donations.length, 0); assert.equal(h.metadata.length, 0);
+    h.click("Check cause availability"); assert.equal(h.calls.mappingRefresh, 1); assert.equal(h.donations.length, 0); assert.equal(h.metadata.length, 0);
   }
 });
 test("Back exits review without sending; outer Back follows campaign fallback", () => {
@@ -647,7 +647,7 @@ test("amount form precedes collapsed technical details and optional controls", (
   const h = setup(); const html = h.html();
   assert.ok(html.indexOf('id="circle-testnet-amount"') < html.indexOf('data-fixture="mapping-summary"'));
   assert.match(html, /<details class="options"><summary>Privacy and comment \(optional\)/);
-  assert.match(html, /<details class="options"><summary>Campaign details/);
+  assert.match(html, /<details class="options"><summary>Cause details/);
   assert.match(html, /1 · Amount/);
   assert.doesNotMatch(html, /data-fixture="donor-feed"|data-fixture="updates-subscription"/);
 });
@@ -710,9 +710,9 @@ for (const locale of ["en", "id", "tl", "vi"] as const) test(`confirmed receipt 
   const entries = h.nodes(actions), home = entries.find(node => node.props.href === "/app"); assert.ok(home, "Home must be an explicit app link alongside the campaign action");
   const homeHtml = renderToStaticMarkup(home);
   assert.ok(homeHtml.includes(h.text("Go to Home")));
-  assert.equal(entries.filter(node => node.type === "button" && node.props.children === h.text("Back to campaign")).length, 1);
+  assert.equal(entries.filter(node => node.type === "button" && node.props.children === h.text("Back to cause")).length, 1);
   assert.doesNotMatch(h.html(), /donation-amount-actions|donation-review-actions/);
-  h.click("Back to campaign"); assert.equal(h.calls.backs, 1);
+  h.click("Back to cause"); assert.equal(h.calls.backs, 1);
   assert.equal(h.donations.length, 1); assert.equal(h.metadata.length, 1);
 });
 
@@ -723,7 +723,7 @@ test("confirmed receipt displays the exact reviewed XLM amount without another t
   assert.ok(h.html().includes(`${formatStroops(circleUsdDonationAmount("50.1234567")!)} Testnet XLM sent`));
   assert.match(h.html(), /3 · Receipt/);
   h.metadata[0].response.resolve(saved()); await settle(h);
-  h.click("Back to campaign"); assert.equal(h.calls.backs, 1, "Receipt return must pop, not push a duplicate campaign entry");
+  h.click("Back to cause"); assert.equal(h.calls.backs, 1, "Receipt return must pop, not push a duplicate cause entry");
   assert.equal(h.donations.length, 1);
 });
 test("all used native donation strings have explicit translation output in four locales", () => {

@@ -108,7 +108,7 @@ export default function PublicDocsPage() {
           Rules you can read.<br />Proof you can check.
         </h1>
         <p style={{ margin: "10px 0 0", color: "#5b6472", fontSize: 14, lineHeight: 1.55 }}>
-          A guide to donation campaigns, shared money pools and public receipts.
+          A guide to fundraising causes, shared money pools and public receipts.
           Check the terms, then inspect the Testnet evidence.
         </p>
         <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 14 }}>
@@ -131,12 +131,12 @@ export default function PublicDocsPage() {
         <section id="rules" className={styles.card}>
           <span className={styles.eyebrow}>Different pools, different rules</span><h2 style={{ fontSize: 23, letterSpacing: "-.035em", fontWeight: 750, margin: "9px 0 20px" }}>Choose the right flow.</h2>
           <div className={styles.stack}>
-            <div><h3>Donation campaigns · D4</h3><p className={styles.muted}>Each campaign has its own escrow, locked recipients, a 0 to 10% creator share, three approvers, and funding/review deadlines. After funding closes, two wallets approve the same proof before the deadline. After quorum, anyone can release to the fixed recipients. If timely approval is incomplete, each donor claims their own full contribution back.</p><Link href="/campaigns?mode=testnet" className={styles.textButton}>Explore campaigns →</Link></div>
-            <div className={styles.terms}><h3>Recurring campaigns · D5</h3><p className={styles.muted}>Contributions fill scheduled payout stages in order. A fully funded stage can be released after its due date only after public proof receives approval from two of its three configured reviewer wallets. After final review, donors can reclaim allocations to stages that have not released; released stages stay paid. The fixed 0 to 10% creator share is paid from each released stage and is not a platform fee.</p><Link href="/campaigns?mode=recurring" className={styles.textButton}>Explore recurring campaigns →</Link></div>
-            <div className={styles.terms}><h3>Disaster Vault · D3</h3><p className={styles.muted}>A separate shared relief pool with three fixed signer wallets. D4 campaign donations do not automatically send a percentage into D3; contributions are separate Testnet transactions. Payouts need two approvals, then wait 20 ledgers. Execution rechecks a rolling 24-hour limit of 20% of the current balance. Pause and unpause need quorum. Contributions remain open while paused.</p><Link href="/transparency" className={styles.textButton}>View Disaster Vault and public proof →</Link></div>
+            <div><h3>Causes · D4</h3><p className={styles.muted}>Each cause has its own escrow, locked recipients, a 0 to 10% creator share, three approvers, and funding/review deadlines. After funding closes, two wallets approve the same proof before the deadline. After quorum, anyone can release to the fixed recipients. If timely approval is incomplete, each donor claims their own full contribution back.</p><Link href="/campaigns?mode=testnet" className={styles.textButton}>Explore causes →</Link></div>
+            <div className={styles.terms}><h3>Recurring causes · D5</h3><p className={styles.muted}>Contributions fill scheduled payout stages in order. A fully funded stage can be released after its due date only after public proof receives approval from two of its three configured reviewer wallets. After final review, donors can reclaim allocations to stages that have not released; released stages stay paid. The fixed 0 to 10% creator share is paid from each released stage and is not a platform fee.</p><Link href="/campaigns?mode=recurring" className={styles.textButton}>Explore recurring causes →</Link></div>
+            <div className={styles.terms}><h3>Disaster Vault · D3</h3><p className={styles.muted}>A separate shared relief pool with three fixed signer wallets. D4 cause donations do not automatically send a percentage into D3; contributions are separate Testnet transactions. Payouts need two approvals, then wait 20 ledgers. Execution rechecks a rolling 24-hour limit of 20% of the current balance. Pause and unpause need quorum. Contributions remain open while paused.</p><Link href="/transparency" className={styles.textButton}>View Disaster Vault and public proof →</Link></div>
             <div className={styles.terms}><h3>Arisan Rooms</h3><p className={styles.muted}>Members fund N × their share upfront for N rounds. The draw uses participant commitments and reveals, then a finalization call pays the selected eligible member. A host still starts a full room. This is a rotating pool, with no interest or yield.</p><Link href="/arisan" className={styles.textButton}>View Arisan Rooms →</Link></div>
           </div>
-          <p className={styles.notice} style={{ marginTop: 18 }}>D4 donation campaigns do not use D3&apos;s 20-ledger wait or spending cap. Wallet approvals and public receipts do not prove real-world delivery.</p>
+          <p className={styles.notice} style={{ marginTop: 18 }}>D4 causes do not use D3&apos;s 20-ledger wait or spending cap. Wallet approvals and public receipts do not prove real-world delivery.</p>
         </section>
         <section id="overview" style={cardStyle}>
           <h2 style={{ margin: 0, fontSize: 18 }}>What Salapi solves</h2>
@@ -223,13 +223,13 @@ export default function PublicDocsPage() {
             <li><ExternalLink href="https://github.com/Ariqhermawan/salapi/blob/main/docs/instawards/week-2-d2.md">Week 2 D2 commit-reveal report</ExternalLink></li>
             <li><ExternalLink href={`https://github.com/Ariqhermawan/salapi/blob/${sourceRef}/docs/instawards/week-3-d3.md`}>D3 controls, acceptance tests, and deployment status</ExternalLink></li>
             <li><ExternalLink href="https://github.com/Ariqhermawan/salapi/pull/10">D3 implementation PR #10</ExternalLink></li>
-            <li><Link href="/campaigns?mode=testnet" style={externalLinkStyle}>D4 donation campaigns</Link></li>
+            <li><Link href="/campaigns?mode=testnet" style={externalLinkStyle}>D4 causes</Link></li>
             <li><ExternalLink href={`https://github.com/Ariqhermawan/salapi/blob/${sourceRef}/docs/instawards/week-4-d4.md`}>D4 release/refund evidence and security self-review</ExternalLink></li>
             <li><ExternalLink href="https://github.com/Ariqhermawan/salapi/pull/11">D4 implementation PR #11</ExternalLink></li>
             <li><ExternalLink href="https://github.com/Ariqhermawan/salapi/pull/13">D4 browser acceptance archive PR #13</ExternalLink></li>
-            <li><Link href="/campaigns?mode=recurring" style={externalLinkStyle}>D5 recurring campaigns</Link></li>
+            <li><Link href="/campaigns?mode=recurring" style={externalLinkStyle}>D5 recurring causes</Link></li>
             <li><ExternalLink href={`https://github.com/Ariqhermawan/salapi/blob/${sourceRef}/docs/operations/deployments.md`}>D5 contract and deployment evidence</ExternalLink></li>
-            <li><ExternalLink href="https://stellar.expert/explorer/testnet/tx/443a9e58e88d2758c7f74a017505c53a759c80e84692a4503037ed0011497a87">Archived campaign #5 payout: 0.05 + 0.95 Testnet XLM</ExternalLink></li>
+            <li><ExternalLink href="https://stellar.expert/explorer/testnet/tx/443a9e58e88d2758c7f74a017505c53a759c80e84692a4503037ed0011497a87">Archived D4 cause #5 payout: 0.05 + 0.95 Testnet XLM</ExternalLink></li>
             <li><ExternalLink href="https://stellar.expert/explorer/testnet/tx/f83d24369795458db27a033e921ce84c261840ca29019baaa151dcb1518e50cb">D2 normal round: three reveals</ExternalLink></li>
             <li><ExternalLink href="https://stellar.expert/explorer/testnet/tx/1fc95b8cbd2c5a3f54e5b44f0dad88aac55df5af30e5e1c7a0e9fb6ab5a7d0bc">D2 timeout round: one non-revealer</ExternalLink></li>
             <li><ExternalLink href="https://stellar.expert/explorer/testnet/tx/89734260b9a5c1bb099ed65f26a0f815059aea5d6b6fb8aa27f3c7c5c9a256b0">D2 no-reveal liveness fallback</ExternalLink></li>
@@ -242,7 +242,7 @@ export default function PublicDocsPage() {
             <li>Stellar Testnet only. No real donations, fiat payments or mainnet funds.</li>
             <li>The milestone reports above archive D1 integer amount handling and D2 participant commit-reveal acceptance. Historical acceptance does not verify every current session.</li>
             <li>D3 implements fixed 2-of-3 approvals, a 20-ledger payout timelock, a rolling 24-hour cap, and quorum-controlled pause/unpause. Live cutover and evidence status are tracked in the D3 report.</li>
-            <li>D4 escrows each campaign separately, fixes its three approvers and creator share at creation, requires two approvals of the same proof, and supports full donor-claimed refunds if review expires incomplete. The Testnet asset is fixed at deployment. D4 has no D3 spending cap or 20-ledger wait.</li>
+            <li>D4 escrows each cause separately, fixes its three approvers and creator share at creation, requires two approvals of the same proof, and supports full donor-claimed refunds if review expires incomplete. The Testnet asset is fixed at deployment. D4 has no D3 spending cap or 20-ledger wait.</li>
             <li>D5 uses the separate recurring-campaign v5 contract on Testnet XLM. Contributions fill stage targets in order; each fully funded stage requires its own proof and two of three configured reviewer approvals before release. After final review, donors can refund only their allocations to stages that have not released.</li>
             <li>Independent audit, independent signer custody, and fiat anchor integration remain outside this Testnet implementation.</li>
             <li>Current wallets are managed by Salapi. Three distinct signer wallets do not establish three independent organizations or independent key custody.</li>

@@ -397,11 +397,11 @@ test("a saved later-page standalone selection waits for its card without hiding 
   const ui = mount({ preview: false, savedCatalogView: { category: "all", index: 38 }, campaignReader: async before => before === "0"
     ? { ok: true, now: String(PREVIEW_TIME), campaigns: campaigns.slice(0, 10), circleLinks: {} } : later.promise });
   await ui.flush(); assert.equal(ui.cards.length, 27); assert.equal(ui.d4Cards.length, 10); assert.equal(ui.scrolls.length, 0);
-  assert.ok(text(ui.catalog).includes(catalogCopy.homeCatalogCopy("en", "Checking other Testnet campaigns")));
+  assert.ok(text(ui.catalog).includes(catalogCopy.homeCatalogCopy("en", "Checking other Testnet causes")));
   later.resolve({ ok: true, now: String(PREVIEW_TIME), campaigns: campaigns.slice(10), circleLinks: {} }); await ui.flush();
   assert.equal(ui.d4Cards.length, 12); assert.equal(ui.scrolls.at(-1)?.left, 38 * 264); assert.equal(ui.scrolls.at(-1)?.behavior, "instant");
   assert.match(text(ui.catalog), /39 \/ 39/); assert.equal(ui.calls.viewStateWrites, 0);
-  assert.equal(text(ui.catalog).includes(catalogCopy.homeCatalogCopy("en", "Checking other Testnet campaigns")), false);
+  assert.equal(text(ui.catalog).includes(catalogCopy.homeCatalogCopy("en", "Checking other Testnet causes")), false);
 });
 
 test("Home fixture selection keeps all 27 active examples and all nine categories without altering seeds", () => {
@@ -493,14 +493,14 @@ for (const preview of [true, false]) for (const locale of LOCALES) test(`${local
     assert.equal(card.props["data-example-cause"], circle.id);
     assert.equal(image.props.src, circle.coverImage);
     assert.ok(existsSync(new URL(`../public${circle.coverImage}`, import.meta.url)));
-    assert.equal(image.props.alt, contentCopy.circleDisplayContent(circle, locale).imageAlt ?? c("AI-generated fictional campaign illustration"));
+    assert.equal(image.props.alt, contentCopy.circleDisplayContent(circle, locale).imageAlt ?? c("AI-generated fictional cause illustration"));
     assert.equal(image.props.loading, index === 0 ? "eager" : "lazy");
     assert.ok(nodes(card).some(node => node.props.href === `/circles/${circle.id}`));
     assert.ok(nodes(card).filter(node => node.props.href).every(node => node.props.href === `/circles/${circle.id}`), "All card targets must open the same campaign, not an organizer or another donation flow");
-    assert.ok(nodes(card).some(node => node.props.href === `/circles/${circle.id}` && text(node).trim() === c("View campaign")));
+    assert.ok(nodes(card).some(node => node.props.href === `/circles/${circle.id}` && text(node).trim() === c("View cause")));
     const cardLinks = nodes(card).filter(node => node.type === "Link");
     assert.equal(cardLinks.filter(node => node.props.prefetch === true).length, index === 0 ? 1 : 0, "Only the active card CTA may prefetch its route");
-    assert.ok(cardLinks.filter(node => text(node).trim() !== c("View campaign")).every(node => node.props.prefetch === false));
+    assert.ok(cardLinks.filter(node => text(node).trim() !== c("View cause")).every(node => node.props.prefetch === false));
     assert.ok(text(card).includes(contentCopy.circleDisplayContent(circle, locale).title)); assert.ok(text(card).includes(circle.organizer));
     assert.ok(text(card).includes(c("Example cause")));
     const trust = nodes(card).find(node => node.props["data-testid"] === "organizer-trust-summary"); assert.ok(trust);
@@ -521,7 +521,7 @@ for (const preview of [true, false]) for (const locale of LOCALES) test(`${local
   assert.equal(nodes(ui.catalog).find(node => node.props.id === "home-cause-category")?.props["aria-disabled"], false);
   const start = nodes(ui.catalog).find(node => hasClass(node, "startCampaign")); assert.ok(start);
   assert.equal(start.props.href, "/create");
-  assert.ok(text(start).includes(catalogCopy.homeCatalogCopy(locale, "Start a campaign")));
+  assert.ok(text(start).includes(catalogCopy.homeCatalogCopy(locale, "Start a cause")));
   assert.equal(ui.calls.wallet, preview ? 0 : 1); assert.equal(ui.calls.handle, preview ? 0 : 1);
   assert.deepEqual(ui.calls.campaigns, preview ? [] : ["0", "809"]);
   assert.equal(ui.calls.network, 0); assert.equal(ui.calls.writes, 0);
@@ -605,7 +605,7 @@ test("example catalog is manual-only, wraps correctly and pages instantly for ev
   const ui = mount({ reducedMotion: false }); await ui.flush(); assert.equal(ui.intervals.size, 0);
   ui.click(catalogCopy.homeCatalogCopy("en", "Next example cause")); await ui.flush(); assert.equal(ui.scrolls.at(-1)?.behavior, "instant"); assert.ok(text(ui.tree).includes("02 / 27"));
   ui.changeReducedMotion(true); await ui.flush(); ui.click(catalogCopy.homeCatalogCopy("en", "Next example cause")); assert.equal(ui.scrolls.at(-1)?.behavior, "instant");
-  assert.equal(nodes(ui.catalog).some(node => node.props["aria-label"] === homeCopy("en", "Pause campaign carousel")), false);
+  assert.equal(nodes(ui.catalog).some(node => node.props["aria-label"] === homeCopy("en", "Pause causes carousel")), false);
 });
 
 test("unavailable preview storage does not substitute D4 data or trigger real readers", async () => {
@@ -639,7 +639,7 @@ test("flag0 Home appends paginated standalone D4 after stories in one catalog wi
 
 test("flag0 D4 discovery failure remains visible and retryable within the same available story catalog", async () => {
   const ui = mount({ preview: false, failCampaigns: true }); await ui.flush(); assert.equal(ui.d4Cards.length, 0); assert.equal(ui.cards.length, 27);
-  assert.ok(text(ui.tree).includes(homeCopy("en", "Campaigns could not be loaded. Please try again.")));
+  assert.ok(text(ui.tree).includes(homeCopy("en", "Causes could not be loaded. Please try again.")));
   const retry = nodes(ui.tree).find(node => node.type === "button" && text(node) === "Try again")!;
   ui.campaignFailure = false; (retry.props.onClick as () => void)(); await ui.flush(); assert.equal(ui.d4Cards.length, 12); assert.equal(ui.cards.length, 27);
   assert.equal(ui.calls.network, 0); assert.equal(ui.calls.writes, 0);
@@ -704,7 +704,7 @@ test("failed later discovery page preserves verified first-page cards and offers
   await ui.flush(); assert.equal(ui.d4Cards.length, 10);
   later.resolve({ ok: false, error: "Isolated later-page failure" });
   await ui.flush(); assert.equal(ui.d4Cards.length, 10);
-  assert.ok(text(ui.tree).includes("Campaigns could not be loaded. Please try again."));
+  assert.ok(text(ui.tree).includes("Causes could not be loaded. Please try again."));
   assert.ok(nodes(ui.tree).some(node => node.type === "button" && text(node) === "Try again"));
 });
 
@@ -792,7 +792,7 @@ test("closed D4 campaigns remain honest read-only cards, never fictional pledge 
   const ui = mount({ preview: false, liveCampaigns: [campaign] }); await ui.flush();
   assert.equal(ui.cards.length, 27); assert.equal(ui.d4Cards.length, 1);
   const link = nodes(ui.d4Cards[0]).find(node => node.type === "Link" && hasClass(node, "pledge"))!;
-  assert.equal(link.props.href, "/campaigns?id=904"); assert.equal(text(link), homeCopy("en", "View campaign"));
+  assert.equal(link.props.href, "/campaigns?id=904"); assert.equal(text(link), homeCopy("en", "View cause"));
   assert.ok(text(ui.d4Cards[0]).includes("#904 · Closed"));
   assert.ok(nodes(ui.d4Cards[0]).filter(node => node.type === "Link").every(node => node.props.href === "/campaigns?id=904" && node.props.prefetch === false));
 });
@@ -820,8 +820,8 @@ test("secondary campaign destinations remain in a closed native disclosure in al
     assert.ok(nodes(header).includes(disclosure), "Secondary campaign tools must stay in the compact header disclosure");
     const summary = nodes(disclosure).find(node => node.type === "summary")!;
     const label = nodes(summary).find(node => hasClass(node, "srOnly")); assert.ok(label);
-    assert.equal(text(label), catalogCopy.homeCatalogCopy(locale, "Campaign tools"));
-    assert.equal(summary.props.title, catalogCopy.homeCatalogCopy(locale, "Campaign tools"));
+    assert.equal(text(label), catalogCopy.homeCatalogCopy(locale, "Cause tools"));
+    assert.equal(summary.props.title, catalogCopy.homeCatalogCopy(locale, "Cause tools"));
     assert.ok(nodes(summary).some(node => node.props["aria-hidden"] === "true" && text(node) === "···"), "The compact menu decoration must not enter its accessible name");
     assert.deepEqual(nodes(disclosure).filter(node => node.type === "Link").map(node => node.props.href), ["/circles/create", "/campaigns?mode=testnet", "/create"]);
     ui.cleanup();

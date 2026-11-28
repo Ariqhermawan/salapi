@@ -82,5 +82,5 @@ test("a cover-only legacy draft restores honestly and saves three photos without
   const draft = await save(page);
   expect(draft.cover).toBe(legacy.cover); expect(draft.gallery).toHaveLength(3);
   expect(new Set(draft.gallery.map((photo: { src: string }) => photo.src)).size).toBe(3);
-  expect(draft.gallery[0].caption).toContain("not a verified campaign photo");
+  expect(draft.gallery[0].caption).toContain("not a verified cause photo");
 });

@@ -239,8 +239,8 @@ export function CirclesPreviewDonateScreen({ circle }: { circle: Circle }) {
       </section>
       {!isLocalPreview && <aside className={styles.chainBoundary} aria-label={c("Donation availability")}>
         <strong>{c("This concept cannot accept Testnet donations yet.")}</strong>
-        <p>{c("Preview the split or choose optional email updates. For actual XLM contributions, open the separate D4 campaign list and review that campaign's locked terms.")}</p>
-        <Link href="/campaigns?mode=testnet">{c("Explore D4 Testnet campaigns")}{Ico.chev({ size: 15, c: T.action })}</Link>
+        <p>{c("Preview the split or choose optional email updates. For actual XLM contributions, open the separate D4 cause list and review that cause's locked terms.")}</p>
+        <Link href="/campaigns?mode=testnet">{c("Explore D4 Testnet causes")}{Ico.chev({ size: 15, c: T.action })}</Link>
       </aside>}
       {phase === "amount" && (
         <>
@@ -362,7 +362,7 @@ export function CirclesPreviewDonateScreen({ circle }: { circle: Circle }) {
               <CirclesSignupEmail identity={identity} email={email} onChange={setEmail} refresh={refreshIdentity} pending={pending} id="circle-launch-email" />
               <label className={`${styles.checks} ${styles.notifyConsent}`}>
                 <input id="circle-launch-notify" type="checkbox" checked={notifyOk} onChange={event => setNotifyOk(event.target.checked)} disabled={pending} />
-                <span>{c("I want email updates about this campaign concept and the Circles launch. Optional, not a donation.")}</span>
+                <span>{c("I want email updates about this cause concept and the Circles launch. Optional, not a donation.")}</span>
               </label>
               <label className={styles.checks}>
                 <input
@@ -424,8 +424,8 @@ export function CirclesPreviewDonateScreen({ circle }: { circle: Circle }) {
       )}
       <Link href="/campaigns?mode=testnet" className={styles.campaignLink}>
         <div>
-          <strong>{c("Explore D4 Testnet campaigns")}</strong>
-          <span>{isLocalPreview ? c("A separate local campaign preview. No transaction is submitted.") : c("Testnet campaign escrow and proof review. This Circles prototype does not transfer funds.")}</span>
+          <strong>{c("Explore D4 Testnet causes")}</strong>
+          <span>{isLocalPreview ? c("A separate local cause preview. No transaction is submitted.") : c("Testnet cause escrow and proof review. This Circles prototype does not transfer funds.")}</span>
         </div>
         {Ico.chev({ size: 18, c: T.action })}
       </Link>

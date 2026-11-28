@@ -62,9 +62,9 @@ function ExampleImage({ circle, src, className, priority = false }: {
   const display = circleDisplayContent(circle, locale);
   const fallback = photos[circle.category] ?? "/illustrations/giving.png";
   const source = failed ? fallback : src ?? circle.coverImage ?? fallback;
-  const alt = failed ? c("AI-generated fictional campaign illustration")
-    : src ? display.gallery?.find(photo => photo.src === src)?.alt ?? c("AI-generated fictional campaign illustration")
-      : display.imageAlt ?? c("AI-generated fictional campaign illustration");
+  const alt = failed ? c("AI-generated fictional cause illustration")
+    : src ? display.gallery?.find(photo => photo.src === src)?.alt ?? c("AI-generated fictional cause illustration")
+      : display.imageAlt ?? c("AI-generated fictional cause illustration");
   return <Image src={source} alt={alt} fill
     sizes="(max-width: 500px) 100vw, 500px" priority={priority}
     className={`${className ?? ""} ${source === "/illustrations/giving.png" ? styles.doodleCover : ""}`}
@@ -219,14 +219,14 @@ export default function CircleDetailScreen({ circle, initialTab = "story" }: {
           <span aria-hidden="true">{completed ? Ico.user({ size: 20, c: "#fff" }) : Ico.plus({ size: 20, c: "#fff" })}</span>
           {completed ? c("View organizer") : c(!isLocalPreview ? "Donate Testnet XLM" : "Preview a pledge")}
         </Link>
-        <p className={styles.actionNotice}>{completed ? c("Completed only in the fictional example. No pledge is available.") : isLocalPreview ? c("No payment. Confirm a browser-only donation demo.") : c("Fictional cause. Test-token donations require a linked, open Testnet campaign.")}
+        <p className={styles.actionNotice}>{completed ? c("Completed only in the fictional example. No pledge is available.") : isLocalPreview ? c("No payment. Confirm a browser-only donation demo.") : c("Fictional cause. Test-token donations require a linked, open Testnet cause.")}
           {isLocalPreview && !completed && <span>{c("Saved only after your explicit local confirmation.")}</span>}
         </p>
       </div>
       {qa.result?.ok && <CampaignDonorActivity campaignId={qa.result.mapping.campaignId} />}
       {knownUnlinked && <Link href="/campaigns?mode=testnet" className={styles.campaignLink}>
         <span className={styles.linkIcon} aria-hidden="true">{Ico.link({ size: 20, c: T.action })}</span>
-        <div><strong>{isLocalPreview ? c("Explore D4 example campaigns") : c("Explore Testnet campaigns")}</strong>
+        <div><strong>{isLocalPreview ? c("Explore D4 example causes") : c("Explore Testnet causes")}</strong>
           <span>{isLocalPreview ? c("Try the separate funding flow in local example mode.") : c("Separate D4 escrow and proof-approval flow on Stellar Testnet.")}</span></div>
         <span aria-hidden="true">{Ico.chev({ size: 18, c: T.slate })}</span>
       </Link>}
@@ -261,10 +261,10 @@ export default function CircleDetailScreen({ circle, initialTab = "story" }: {
       <div className={styles.proofHeading}><div><span className={styles.eyebrow}>{c("Public proof")}</span><h2>{c("Trace the evidence, step by step")}</h2></div>
         <span className={styles.proofStatus}>{c("Not verified")}</span></div>
       {qa.result?.ok ? <p>{c("The linked Testnet contract status is shown separately above. The example documents and photos below remain fictional, not delivery proof.")}</p> : !knownUnlinked ? <p role="status">{c("On-chain linkage is not verified right now. Check the Testnet status above; no proof or balance is assumed.")}</p> : <><p>{c("This fictional cause has no on-chain receipt. Its planning, spending and delivery notes are synthetic examples.")}</p>
-      <div className={styles.proofBoundary}><strong>{c("No on-chain campaign linked")}</strong>
-        <p>{c("A real D4 campaign ID, locked recipients and confirmed transactions must be linked before this cause can accept Testnet donations or award a donor badge.")}</p></div>
+      <div className={styles.proofBoundary}><strong>{c("No on-chain cause linked")}</strong>
+        <p>{c("A real D4 cause ID, locked recipients and confirmed transactions must be linked before this cause can accept Testnet donations or award a donor badge.")}</p></div>
       <ol className={styles.proofPipeline} aria-label={c("Evidence and approval pipeline")}>
-        <li><span className={styles.proofNumber} aria-hidden="true">1</span><div><h3>{c("Campaign photos")}</h3><p>{c("Available as AI illustrations only. Not organizer uploads or delivery evidence.")}</p><span>{c("Example only")}</span></div></li>
+        <li><span className={styles.proofNumber} aria-hidden="true">1</span><div><h3>{c("Cause photos")}</h3><p>{c("Available as AI illustrations only. Not organizer uploads or delivery evidence.")}</p><span>{c("Example only")}</span></div></li>
         <li><span className={styles.proofNumber} aria-hidden="true">2</span><div><h3>{c("Receipts and delivery documents")}</h3><p>{c("No actual receipt or beneficiary confirmation has been submitted for this concept.")}</p><span>{c("Not submitted")}</span></div></li>
         <li><span className={styles.proofNumber} aria-hidden="true">3</span><div><h3>{c("Public proof URL and hash")}</h3><p>{c("No evidence hash or confirmed transaction exists. A launch signup is not an on-chain receipt.")}</p><span>{c("Not anchored on-chain")}</span></div></li>
         <li><span className={styles.proofNumber} aria-hidden="true">4</span><div><h3>{c("Wallet approvals and release")}</h3><p>{c("No approval request or payout exists for this concept. D4 separately requires its configured wallets to approve submitted proof before release.")}</p><span>{c("Not requested")}</span></div></li>
@@ -282,10 +282,10 @@ export default function CircleDetailScreen({ circle, initialTab = "story" }: {
       </details>)}</div>
       {updates.length === 0 && <p className={styles.localNotice}>{c("No sample document notes are available for this cause.")}</p>}
       <h3 className={styles.separateHeading}>{c("Separate Testnet evidence flows")}</h3>
-      <p>{c("D4 donation campaigns and the D3 Disaster Vault are different products. Their records are not proof for this example cause.")}</p>
+      <p>{c("D4 donation causes and the D3 Disaster Vault are different products. Their records are not proof for this example cause.")}</p>
       {isLocalPreview && <p className={styles.localNotice}>{c("Local example mode: these destinations show simulated records, not network evidence.")}</p>}
       <Link href="/campaigns?mode=testnet" className={styles.proofLink}><span className={styles.proofIcon} aria-hidden="true">{Ico.vault({ size: 22, c: T.action })}</span>
-        <div><strong>{c("D4 donation campaigns")}</strong><span>{c("Per-campaign escrow and proof approvals.")}</span></div><span aria-hidden="true">{Ico.chev({ size: 16, c: T.slate })}</span></Link>
+        <div><strong>{c("D4 donation causes")}</strong><span>{c("Per-cause escrow and proof approvals.")}</span></div><span aria-hidden="true">{Ico.chev({ size: 16, c: T.slate })}</span></Link>
       <Link href="/transparency" className={styles.proofLink}><span className={styles.proofIcon} aria-hidden="true">{Ico.shield({ size: 22, c: T.action })}</span>
         <div><strong>{c("D3 Disaster Vault public proof")}</strong><span>{c("Shared-pool approvals and payout controls.")}</span></div><span aria-hidden="true">{Ico.chev({ size: 16, c: T.slate })}</span></Link>
     </section>}
@@ -294,10 +294,10 @@ export default function CircleDetailScreen({ circle, initialTab = "story" }: {
       <div><strong>{c("Proposed organizer allowance")}</strong><span>{c("{percent}% in this concept. Not an enforced contract.", { percent: allowance })}</span></div><span className={styles.expandIcon} aria-hidden="true">{Ico.chev({ size: 17, c: T.ink })}</span></summary>
       <div className={styles.allowanceBody}><p>{c("Illustrative split from {amount}:", { amount: split.fmtSample })}</p><dl className={styles.split}>
         <div><dt>{c("Beneficiary")}</dt><dd>{split.fmtBeneficiary}</dd></div><div><dt>{c("Operations ({percent}%)", { percent: allowance })}</dt><dd>{split.fmtAllowance}</dd></div></dl>
-        <p className={styles.hint}>{c("Proposed Circles allocation only. No payment or allocation contract, and no platform fee is established. D4 campaigns separately lock a creator share of 0 to 10% at creation.")}</p></div>
+        <p className={styles.hint}>{c("Proposed Circles allocation only. No payment or allocation contract, and no platform fee is established. D4 causes separately lock a creator share of 0 to 10% at creation.")}</p></div>
     </details>}
     {tab !== "story" && organizerLink(true)}
     <Link href={`/circles/${circle.id}/manage`} className={styles.organizerLink}>{c("Explore organizer tools")}<span aria-hidden="true">{Ico.chev({ size: 15, c: T.action })}</span></Link>
-    <footer className={styles.footer}><PoweredByStellar /><span>{c(knownUnlinked ? "Circles prototype · No real donations." : "Fictional cause. Test-token donations require a linked, open Testnet campaign.")}</span></footer>
+    <footer className={styles.footer}><PoweredByStellar /><span>{c(knownUnlinked ? "Circles prototype · No real donations." : "Fictional cause. Test-token donations require a linked, open Testnet cause.")}</span></footer>
   </div>;
 }

@@ -82,8 +82,8 @@ export default function PrototypeDonationScreen({ id, step, amount: initialAmoun
     <section className={`${styles.empty} ${styles.exampleOnly}`} data-testid="example-donation-blocked">
       <span className={styles.exampleBadge}>EXAMPLE · NO TRANSACTION</span>
       <h2>This sample can’t accept donations</h2>
-      <p>This campaign and its figures are illustrative. No funds will be sent. Browse the Testnet directory to see campaigns with an on-chain donation flow.</p>
-      <Link href="/campaigns?mode=testnet">Browse Testnet campaigns</Link>
+      <p>This cause and its figures are illustrative. No funds will be sent. Browse the Testnet directory to see causes with an on-chain donation flow.</p>
+      <Link href="/campaigns?mode=testnet">Browse Testnet causes</Link>
     </section>
   </div>;
   if (cause.status === "Paused" || cause.status !== "Funding" || cause.raised >= cause.target) return <div className={styles.screen}>
@@ -146,7 +146,7 @@ export default function PrototypeDonationScreen({ id, step, amount: initialAmoun
         <section className={styles.breakdown}><div className={styles.row}><span className={styles.rowIcon}><Wallet size={20} /></span><span className={styles.rowMain}><strong>Preview balance</strong><small>{money(balanceCents)} in this browser preview</small></span></div></section>
         <h2 className={styles.groupLabel}>If proof is approved</h2>
         <section className={styles.breakdown}>
-          <div className={styles.row}><span className={styles.person}>{cause.avatar ? <Image src={cause.avatar} width={40} height={40} alt="" /> : cause.organizer.slice(1, 2).toUpperCase()}</span><span className={styles.rowMain}><span className={styles.rowName}><strong>{cause.organizer}</strong>{cause.verified ? <span className={styles.verified}>Verified</span> : null}</span><small>Creator share · fixed in campaign terms</small></span><strong className={styles.value}>{money(split.creator)}<small>{(cause.organizerFeeBps / 100).toLocaleString("en-US", { maximumFractionDigits: 2 })}%</small></strong><button type="button" aria-label="What is the creator share?" aria-haspopup="dialog" onClick={event => openStory("organizer", event.currentTarget)}><Info size={18} /></button></div>
+          <div className={styles.row}><span className={styles.person}>{cause.avatar ? <Image src={cause.avatar} width={40} height={40} alt="" /> : cause.organizer.slice(1, 2).toUpperCase()}</span><span className={styles.rowMain}><span className={styles.rowName}><strong>{cause.organizer}</strong>{cause.verified ? <span className={styles.verified}>Verified</span> : null}</span><small>Creator share · fixed in cause terms</small></span><strong className={styles.value}>{money(split.creator)}<small>{(cause.organizerFeeBps / 100).toLocaleString("en-US", { maximumFractionDigits: 2 })}%</small></strong><button type="button" aria-label="What is the creator share?" aria-haspopup="dialog" onClick={event => openStory("organizer", event.currentTarget)}><Info size={18} /></button></div>
         </section>
         <section className={styles.breakdown}>
           <div className={styles.row}><span className={`${styles.rowIcon} ${styles.vaultIcon}`}><Image src="/prototype-ui/tile-vault.png" width={28} height={28} alt="" /></span><span className={styles.rowMain}><strong>Disaster Vault</strong><small>Separate contribution · not automatic</small></span><strong className={styles.value}>Separate<small>not included</small></strong><button type="button" aria-label="What is the Disaster Vault?" aria-haspopup="dialog" onClick={event => openVaultInfo(event.currentTarget)}><Info size={18} /></button></div>
@@ -175,13 +175,13 @@ export default function PrototypeDonationScreen({ id, step, amount: initialAmoun
     </div>, layer) : null}
 
     {portalHost && (help || story || vaultInfo) && createPortal(<div className={styles.sheetBackdrop} role="presentation" onClick={closeOverlays}>
-      {story && <section className={styles.storySheet} role="dialog" aria-modal="true" aria-label="D4 campaign contribution" onClick={event => event.stopPropagation()}>
-        <div className={styles.sheetHandle} /><PrototypeFeeStory key={story} slides={donorSlides} start={donorStoryStart[story]} ariaLabel="D4 campaign contribution" onDone={closeOverlays} />
+      {story && <section className={styles.storySheet} role="dialog" aria-modal="true" aria-label="D4 cause contribution" onClick={event => event.stopPropagation()}>
+        <div className={styles.sheetHandle} /><PrototypeFeeStory key={story} slides={donorSlides} start={donorStoryStart[story]} ariaLabel="D4 cause contribution" onDone={closeOverlays} />
       </section>}
       {vaultInfo && <section className={styles.helpSheet} role="dialog" aria-modal="true" aria-label="Disaster Vault" onClick={event => event.stopPropagation()}>
         <div className={styles.sheetHandle} /><figure className={styles.vaultStory}><img src="/prototype-fee-story/illo-vault.png" alt="" /><figcaption>A shared pool with its own rules.</figcaption></figure>
-        <p>The Disaster Vault is a separate D3 contract. This D4 campaign contribution does not add to it automatically. Anyone can make a separate contribution from the Vault page; that action has its own review and confirmation.</p>
-        <div className={styles.vaultRows}><div><span>From this campaign</span><strong>Not included</strong></div><div><span>Funding rule</span><strong>Separate D3 action</strong></div><div><span>Network</span><strong>Stellar Testnet</strong></div></div>
+        <p>The Disaster Vault is a separate D3 contract. This D4 cause donation does not add to it automatically. Anyone can make a separate contribution from the Vault page; that action has its own review and confirmation.</p>
+        <div className={styles.vaultRows}><div><span>From this cause</span><strong>Not included</strong></div><div><span>Funding rule</span><strong>Separate D3 action</strong></div><div><span>Network</span><strong>Stellar Testnet</strong></div></div>
         <button type="button" className={styles.primaryButton} onClick={closeOverlays}>Got it</button><Link href="/vault" className={styles.vaultLink}>See the vault</Link>
       </section>}
       {help && <section className={styles.helpSheet} role="dialog" aria-modal="true" aria-label="Local preview not saved" onClick={event => event.stopPropagation()}><h2>Local preview not saved</h2><p>{help}</p><button type="button" className={styles.primaryButton} onClick={closeOverlays}>Got it</button></section>}

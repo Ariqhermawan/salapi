@@ -248,7 +248,7 @@ const rows = {
   managedWallet: ["Managed Stellar Testnet wallet", "Pinamamahalaang Stellar Testnet wallet", "Wallet Stellar Testnet terkelola", "Ví Stellar Testnet được quản lý"],
   accountDetails: ["Account details", "Detalye ng account", "Detail akun", "Thông tin tài khoản"],
   fundraising: ["Fundraising", "Pangangalap ng pondo", "Penggalangan dana", "Gây quỹ"],
-  yourCauses: ["Your causes", "Mga campaign mo", "Campaign kamu", "Chiến dịch của bạn"],
+  yourCauses: ["Your causes", "Mga fundraiser mo", "Galang dana kamu", "Mục đích gây quỹ của bạn"],
   noneYet: ["None yet", "Wala pa", "Belum ada", "Chưa có"],
   darkMode: ["Dark mode", "Dark mode", "Mode gelap", "Chế độ tối"],
   on: ["On", "Naka-on", "Aktif", "Đang bật"],

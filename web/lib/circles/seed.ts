@@ -42,7 +42,7 @@ const CUSTOM_GALLERIES: Record<string, readonly CircleGalleryPhoto[]> = {
       caption: COVER_CAPTION },
     { src: "/circles/generated/tino-relief-materials.png",
       alt: "AI-generated adult volunteers checking nets, timber and tools at a fictional Cebu shoreline workspace, not verified evidence",
-      caption: "AI concept: repair materials and preparation. Not an actual campaign photo or receipt." },
+      caption: "AI concept: repair materials and preparation. Not an actual cause photo or receipt." },
     { src: "/circles/generated/tino-relief-shore.png",
       alt: "AI-generated volunteers testing a wooden boat near a fictional Cebu shore, not verified evidence",
       caption: "AI concept: intended coastal livelihood support. Not verified delivery evidence." },
@@ -53,7 +53,7 @@ const CUSTOM_GALLERIES: Record<string, readonly CircleGalleryPhoto[]> = {
       caption: COVER_CAPTION },
     { src: "/circles/generated/nek-ijah-monthly-health.png",
       alt: "AI-generated community health worker checking an elderly woman with a stethoscope during a home visit, not verified evidence",
-      caption: "AI concept: a health check-up at home. Not an actual campaign photo or receipt." },
+      caption: "AI concept: a health check-up at home. Not an actual cause photo or receipt." },
     { src: "/circles/generated/nek-ijah-monthly-repair.png",
       alt: "AI-generated volunteers replacing roof tiles and repainting the wall of an elderly woman's home, not verified evidence",
       caption: "AI concept: intended home repairs. Not verified delivery evidence." },
@@ -64,7 +64,7 @@ const CUSTOM_GALLERIES: Record<string, readonly CircleGalleryPhoto[]> = {
       caption: COVER_CAPTION },
     { src: "/circles/generated/road-rescue-monthly-vet.png",
       alt: "AI-generated veterinarian wrapping a splint on a street cat's leg while a volunteer steadies it, not verified evidence",
-      caption: "AI concept: vet treatment after a rescue. Not an actual campaign photo or receipt." },
+      caption: "AI concept: vet treatment after a rescue. Not an actual cause photo or receipt." },
     { src: "/circles/generated/road-rescue-monthly-recovery.png",
       alt: "AI-generated rescued dog with a leg cast resting in a shelter yard as a volunteer offers food, not verified evidence",
       caption: "AI concept: intended recovery care. Not verified delivery evidence." },
@@ -83,7 +83,7 @@ function galleryFor(spec: CauseSpec): CircleGalleryPhoto[] {
     alt: "Generated illustrative scene of " + scene.scene + "; fictional demo, not verified evidence",
     caption: index === 0
       ? COVER_CAPTION
-      : "Related AI concept scene. Not a photo of this campaign or proof of delivery.",
+      : "Related AI concept scene. Not a photo of this cause or proof of delivery.",
   }));
 }
 

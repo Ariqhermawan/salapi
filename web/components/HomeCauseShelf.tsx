@@ -51,13 +51,13 @@ export default function HomeCauseShelf({
     </div> : error ? <div className={styles.notice} role="status">
       <span>{homeCopy(locale, error)}</span>
       <button type="button" onClick={onRetry}>{homeCopy(locale, "Try again")}</button>
-    </div> : rows.length ? <div className={styles.row} aria-label={homeCopy(locale, "Campaign carousel")}>
+    </div> : rows.length ? <div className={styles.row} aria-label={homeCopy(locale, "Causes carousel")}>
       {rows.map((campaign, index) => <CauseCard key={campaign.id} campaign={campaign} featured={index === 0}
         localPreview={localPreview} />)}
     </div> : <div className={styles.empty}>
       <ImageSquare size={36} aria-hidden="true" />
       <strong>{homeCopy(locale, "No causes yet")}</strong>
-      <Link href="/create">{homeCopy(locale, "Start a campaign")} <ArrowRight size={16} aria-hidden="true" /></Link>
+      <Link href="/create">{homeCopy(locale, "Start a cause")} <ArrowRight size={16} aria-hidden="true" /></Link>
     </div>}
   </section>;
 }
@@ -73,7 +73,7 @@ function CauseCard({ campaign, featured, localPreview }: {
   const total = formatIllustrativeUsd(campaign.total);
   const xlm = formatStroops(campaign.total);
   return <Link href={`/campaigns?id=${encodeURIComponent(campaign.id)}`} className={styles.card}
-    aria-label={`${campaign.title}, campaign ${campaign.id}, ${total}, ${xlm} XLM`} data-featured={featured || undefined}>
+    aria-label={`${campaign.title}, cause ${campaign.id}, ${total}, ${xlm} XLM`} data-featured={featured || undefined}>
     <span className={styles.cover}>
       {media ? <Image src={media.coverSrc} alt="" fill sizes="156px" /> : <ImageSquare size={24} aria-hidden="true" />}
       <span className={styles.tags}><span>{homeCopy(locale, "Cause")}</span>{featured && <span className={styles.status}>{status}</span>}</span>

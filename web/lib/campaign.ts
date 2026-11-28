@@ -16,9 +16,9 @@ export function campaignStruct(fields: Record<string, xdr.ScVal | xdr.ScVal[]>):
 }
 
 export function campaignId(input: unknown, zero = false): bigint {
-  if (typeof input !== "string" || !/^\d{1,20}$/.test(input)) throw new Error("Invalid campaign ID");
+  if (typeof input !== "string" || !/^\d{1,20}$/.test(input)) throw new Error("Invalid cause ID");
   const n = BigInt(input);
-  if (n < (zero ? 0n : 1n) || n > (1n << 64n) - 1n) throw new Error("Invalid campaign ID");
+  if (n < (zero ? 0n : 1n) || n > (1n << 64n) - 1n) throw new Error("Invalid cause ID");
   return n;
 }
 export function accountAddress(input: unknown): string {
@@ -38,7 +38,7 @@ export function publicProofUrl(input: unknown): string {
   return url.href;
 }
 export function parseCampaignConfig(input: unknown, now: bigint) {
-  if (!input || typeof input !== "object") throw new Error("Invalid campaign configuration");
+  if (!input || typeof input !== "object") throw new Error("Invalid cause configuration");
   const v = input as Record<string, unknown>;
   const title = typeof v.title === "string" ? v.title.trim() : "";
   if (!title || new TextEncoder().encode(title).length > 120) throw new Error("Title must be 1–120 UTF-8 bytes");
@@ -53,17 +53,17 @@ export function parseCampaignConfig(input: unknown, now: bigint) {
 }
 
 export const CAMPAIGN_ERRORS: Record<string, string> = {
-  "1": "Campaign not found or archived; refresh before retrying.",
+  "1": "Cause not found or archived; refresh before retrying.",
   "2": "Exactly three distinct approvers are required.",
-  "3": "Invalid funding/review deadlines.", "4": "Invalid campaign configuration.",
+  "3": "Invalid funding/review deadlines.", "4": "Invalid cause configuration.",
   "5": "Enter a positive donation amount.", "6": "The funding deadline has passed.",
-  "7": "This campaign cannot perform that action in its current state.",
+  "7": "This cause cannot perform that action in its current state.",
   "8": "The required deadline has not passed yet.", "9": "The review deadline has passed.",
   "10": "Proof has already been submitted and cannot be replaced.",
   "11": "Approval must reference the exact submitted proof hash.",
-  "12": "This wallet is not a configured campaign approver.",
+  "12": "This wallet is not a configured cause reviewer.",
   "13": "This wallet has already approved the proof.", "14": "Two different approvers must approve first.",
-  "15": "Refund is unavailable because timely approval is complete, or the campaign is not empty.",
+  "15": "Refund is unavailable because timely approval is complete, or the cause is not empty.",
   "16": "This wallet has no unclaimed donation to refund.", "17": "Amount exceeds supported limits.",
 };
 export function campaignError(error: unknown) {
@@ -71,5 +71,5 @@ export function campaignError(error: unknown) {
   const code = message.match(/Error\(Contract, #(\d+)\)/)?.[1];
   return code && CAMPAIGN_ERRORS[code] ? CAMPAIGN_ERRORS[code]
     : message.length < 200 && !message.includes("HostError") ? message
-    : "Transaction could not be confirmed. Refresh campaign state and check your transaction before retrying.";
+    : "Transaction could not be confirmed. Refresh cause state and check your transaction before retrying.";
 }

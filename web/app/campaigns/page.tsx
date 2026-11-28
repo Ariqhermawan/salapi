@@ -6,7 +6,7 @@ import CampaignDiscoveryNav from "@/components/CampaignDiscoveryNav";
 import { campaignDiscoveryView } from "@/lib/campaign-discovery";
 import { isLocalPreview } from "@/lib/local-preview";
 
-export const metadata = { title: "Donation campaigns · Salapi", description: "Browse fictional Circles examples by category, or explore separate Testnet campaign escrow, proof review, and donor refunds." };
+export const metadata = { title: "Causes · Salapi", description: "Browse fictional Circles causes by category, or explore separate Testnet causes with escrow, proof review, and donor refunds." };
 
 export default async function CampaignsPage({ searchParams }: { searchParams: Promise<{ id?: string; create?: string; mode?: string; report?: string; fixture?: string }> }) {
   const { id, create, mode, report, fixture } = await searchParams;

@@ -14,7 +14,7 @@ type Element = { type: string; props: Record<string, unknown> };
 const sources = ["rooms", "campaigns", "pool", "legacyCircle"] as const;
 const unavailable: Overview = {
   rooms: { ready: false, error: "We couldn't load your rooms." },
-  campaigns: { ok: false, error: "We couldn't load your campaigns." },
+  campaigns: { ok: false, error: "We couldn't load your causes." },
   pool: { ok: false, error: "The community pool is temporarily unavailable." },
   legacyCircle: null,
 };
@@ -213,7 +213,7 @@ test("actual Vaults UI requests one overview and preserves campaign cards beside
   const ui = screenSetup(async () => overview);
   const loading = ui.render();
   assert.ok(nodes(loading).some(node => node.props.role === "status" && node.props["aria-label"] === "Loading arisan rooms"));
-  assert.ok(nodes(loading).some(node => node.props.role === "status" && node.props["aria-label"] === "Loading crowdfunding campaigns"));
+  assert.ok(nodes(loading).some(node => node.props.role === "status" && node.props["aria-label"] === "Loading causes"));
   ui.mount(); await flush();
   assert.equal(ui.calls, 1); assert.equal(ui.states[0], overview.rooms); assert.equal(ui.states[1], overview.campaigns);
   assert.equal(ui.states[2], overview.pool); assert.equal(ui.states[3], null); assert.equal(ui.states[4], false);
@@ -233,7 +233,7 @@ test("actual Vaults UI keeps room data visible when only campaigns and pool fail
   };
   const ui = screenSetup(async () => overview); ui.render(); ui.mount(); await flush();
   const tree = ui.render();
-  assert.equal(ui.calls, 1); assert.match(text(tree), /Your campaigns could not be loaded/);
+  assert.equal(ui.calls, 1); assert.match(text(tree), /Your causes could not be loaded/);
   assert.match(text(tree), /Isolated room 7/);
   assert.ok(nodes(tree).some(node => node.type === "Link" && node.props.href === "/arisan/7"));
   assert.ok(nodes(tree).some(node => node.props.className === "communityStatus" && text(node) === "Unavailable"));
@@ -328,7 +328,7 @@ test("each successful empty category gets its own empty state even when the othe
   ui.render(); ui.mount(); await flush();
   const tree = ui.render();
   assert.match(text(panel(tree, "arisan")), /Your next room starts here/);
-  assert.doesNotMatch(text(panel(tree, "crowdfund")), /No campaigns linked/);
+  assert.doesNotMatch(text(panel(tree, "crowdfund")), /No causes linked/);
 });
 
 test("tab restoration accepts only known names, and denied preference storage cannot block switching", async () => {
@@ -361,7 +361,7 @@ function historyResult(campaigns = [PREVIEW_CAMPAIGNS[0]], complete = true, next
   return { ...campaignResult(), campaigns, complete, nextCursor };
 }
 function olderButton(tree: Element) {
-  const button = nodes(panel(tree, "crowdfund")).find(node => node.type === "button" && text(node) === "Load older campaigns");
+  const button = nodes(panel(tree, "crowdfund")).find(node => node.type === "button" && text(node) === "Load older causes");
   assert.ok(button); return button;
 }
 function campaignIds(tree: Element) {
@@ -376,7 +376,7 @@ test("completed personal crowdfunding history shows all three cards and an exact
   const tree = ui.render();
   assert.deepEqual(campaignIds(tree), PREVIEW_CAMPAIGNS.map(campaign => campaign.id));
   assert.equal(text(tab(tree, "crowdfund")), "Crowdfund3");
-  assert.doesNotMatch(text(panel(tree, "crowdfund")), /Older campaigns are still being checked|Browse older campaigns/);
+  assert.doesNotMatch(text(panel(tree, "crowdfund")), /Older causes are still being checked|Browse older causes/);
   assert.equal(ui.olderCalls.length, 0); assert.equal(ui.calls, 1);
 });
 
@@ -386,8 +386,8 @@ test("partial personal history uses 1+ or 0+, never a false final count or false
     ui.render(); ui.mount(); await flush();
     const tree = ui.render();
     assert.equal(text(tab(tree, "crowdfund")), `Crowdfund${campaigns.length}+`);
-    assert.match(text(panel(tree, "crowdfund")), /Older campaigns are still being checked\. This count is not the final total\./);
-    assert.doesNotMatch(text(panel(tree, "crowdfund")), /No campaigns linked to this wallet yet/);
+    assert.match(text(panel(tree, "crowdfund")), /Older causes are still being checked\. This count is not the final total\./);
+    assert.doesNotMatch(text(panel(tree, "crowdfund")), /No causes linked to this wallet yet/);
     assert.equal(olderButton(tree).props.disabled, false);
   }
 });
@@ -402,7 +402,7 @@ test("loading older history passes the previous cursor and owner, deduplicates c
   const tree = ui.render();
   assert.deepEqual(campaignIds(tree), ["103", "102", "101"]);
   assert.equal(text(tab(tree, "crowdfund")), "Crowdfund3");
-  assert.equal(nodes(tree).some(node => node.type === "button" && text(node) === "Load older campaigns"), false);
+  assert.equal(nodes(tree).some(node => node.type === "button" && text(node) === "Load older causes"), false);
   assert.equal(ui.calls, 1, "Loading more must not reread rooms and pool");
 });
 
@@ -416,7 +416,7 @@ test("a failed older action retains verified entries and partial count, with an 
     click(olderButton(ui.render())); await flush();
     const partial = ui.render();
     assert.deepEqual(campaignIds(partial), ["101"]); assert.equal(text(tab(partial, "crowdfund")), "Crowdfund1+");
-    assert.match(text(panel(partial, "crowdfund")), /Older campaigns could not be loaded\. Your verified entries are still shown\. Try again\./);
+    assert.match(text(panel(partial, "crowdfund")), /Older causes could not be loaded\. Your verified entries are still shown\. Try again\./);
     assert.equal(olderButton(partial).props.disabled, false);
     failed = false; click(olderButton(partial)); await flush();
     assert.equal(text(tab(ui.render(), "crowdfund")), "Crowdfund3"); assert.equal(ui.olderCalls.length, 2);
@@ -429,7 +429,7 @@ test("repeated older clicks in the same render dispatch only one read and keep t
   ui.render(); ui.mount(); await flush();
   const button = olderButton(ui.render()); click(button); click(button);
   assert.equal(ui.olderCalls.length, 1);
-  const loading = nodes(ui.render()).find(node => node.type === "button" && text(node) === "Checking older campaigns…")!;
+  const loading = nodes(ui.render()).find(node => node.type === "button" && text(node) === "Checking older causes…")!;
   assert.ok(loading); assert.equal(loading.props.disabled, true);
   gate.resolve(historyResult(PREVIEW_CAMPAIGNS)); await flush();
   assert.equal(text(tab(ui.render(), "crowdfund")), "Crowdfund3");
@@ -468,7 +468,7 @@ test("pagination identity mismatch cannot merge another wallet or deployment's p
       older: async () => ({ ...historyResult(PREVIEW_CAMPAIGNS), ...changed }),
     });
     ui.render(); ui.mount(); await flush(); click(olderButton(ui.render())); await flush();
-    const tree = ui.render(); assert.match(text(panel(tree, "crowdfund")), /Your campaigns could not be loaded/);
+    const tree = ui.render(); assert.match(text(panel(tree, "crowdfund")), /Your causes could not be loaded/);
     assert.deepEqual(campaignIds(tree), []);
   }
 });
@@ -478,8 +478,8 @@ test("an overview for a different owner fails closed, never rendering an unverif
   ui.render(); ui.mount(); await flush();
   ui.auth("INITIAL_SESSION", "00000000-0000-4000-8000-000000000002"); await flush();
   const crowdfunding = panel(ui.render(), "crowdfund");
-  assert.match(text(crowdfunding), /Your campaigns could not be loaded/);
-  assert.doesNotMatch(text(crowdfunding), /No campaigns linked to this wallet yet/);
+  assert.match(text(crowdfunding), /Your causes could not be loaded/);
+  assert.doesNotMatch(text(crowdfunding), /No causes linked to this wallet yet/);
   assert.equal(nodes(crowdfunding).some(node => node.props.role === "alert"), true);
 });
 

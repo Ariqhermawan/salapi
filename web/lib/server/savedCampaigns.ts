@@ -18,10 +18,10 @@ export async function readSavedCampaigns(expectedOwnerId: unknown): Promise<{ ok
     const { data, error } = await createSupabaseAdmin().from(TABLE).select("campaign_id")
       .eq("user_id", who.userId).order("created_at", { ascending: false }).limit(500);
     if (error || !Array.isArray(data) || data.some(row => !campaignId(row.campaign_id)))
-      return { ok: false, error: "Saved campaigns could not be loaded from your account." };
+      return { ok: false, error: "Saved causes could not be loaded from your account." };
     return { ok: true, campaignIds: data.map(row => row.campaign_id as string) };
   } catch {
-    return { ok: false, error: "Saved campaigns could not be loaded from your account." };
+    return { ok: false, error: "Saved causes could not be loaded from your account." };
   }
 }
 
@@ -29,15 +29,15 @@ export async function setSavedCampaign(campaignIdInput: unknown, save: unknown, 
   const who = await verifiedAccountOwner(expectedOwnerId);
   if (!who.ok) return { ok: false, error: who.error };
   const id = campaignId(campaignIdInput);
-  if (!id || typeof save !== "boolean") return { ok: false, error: "The saved campaign could not be verified." };
+  if (!id || typeof save !== "boolean") return { ok: false, error: "The saved cause could not be verified." };
   try {
     const admin = createSupabaseAdmin();
     const result = save
       ? await admin.from(TABLE).upsert({ user_id: who.userId, campaign_id: id }, { onConflict: "user_id,campaign_id", ignoreDuplicates: true })
       : await admin.from(TABLE).delete().eq("user_id", who.userId).eq("campaign_id", id);
-    if (result.error) return { ok: false, error: "Saved campaigns could not be updated in your account." };
+    if (result.error) return { ok: false, error: "Saved causes could not be updated in your account." };
     return { ok: true, saved: save };
   } catch {
-    return { ok: false, error: "Saved campaigns could not be updated in your account." };
+    return { ok: false, error: "Saved causes could not be updated in your account." };
   }
 }

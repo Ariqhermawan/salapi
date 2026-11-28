@@ -37,7 +37,7 @@ export const CAMPAIGN_EMAIL_RETRY_WINDOW_MS = 23 * 60 * 60 * 1000;
 
 export function campaignUpdateId(input: unknown): string {
   if (typeof input !== "string" || !/^[1-9][0-9]{0,19}$/.test(input) || BigInt(input) > 18446744073709551615n)
-    throw new Error("Invalid campaign ID.");
+    throw new Error("Invalid cause ID.");
   return input;
 }
 export function campaignUpdateText(input: unknown, max: number): string {
@@ -52,11 +52,11 @@ export function campaignUpdateEmail(input: unknown): string | null {
   return input.trim().toLowerCase();
 }
 export function campaignUpdateEmailText(campaignId: string, title: string, body: string): string {
-  return ["QA Testnet campaign update", "This campaign is a QA exercise, not a donation to a real person or NGO.",
+  return ["QA Testnet cause update", "This cause is a QA exercise, not a donation to a real person or NGO.",
     "This organizer-published update is not independently verified proof.", "", title, "", body, "",
-    `Campaign: https://salapi.app/campaigns?id=${campaignUpdateId(campaignId)}`,
-    "You opted into this campaign's organizer updates using your verified account email.",
-    "To stop updates, sign in and turn off email updates on that campaign. No payment is required."].join("\n");
+    `Cause: https://salapi.app/cause/${campaignUpdateId(campaignId)}`,
+    "You opted into this cause's organizer updates using your verified account email.",
+    "To stop updates, sign in and turn off email updates on that cause. No payment is required."].join("\n");
 }
 export function campaignEmailIdempotencyKey(outboxId: string): string {
   if (!CAMPAIGN_UPDATE_UUID.test(outboxId)) throw new Error("Invalid outbox ID.");

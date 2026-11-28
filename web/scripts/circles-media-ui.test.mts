@@ -190,7 +190,7 @@ test("gallery and donor state labels are localized in all four supported languag
   for (const locale of LOCALES) {
     const c = copy.circlesCopy(locale);
     const gallery = mount("../components/CircleGallery.tsx", { circle: sceneCircle }, locale);
-    assert.equal(gallery.tree.props["aria-label"], c("Fictional campaign photo gallery"));
+    assert.equal(gallery.tree.props["aria-label"], c("Fictional cause photo gallery"));
     gallery.click(c("Next photo")); assert.ok(text(gallery.tree).includes(c("Photo {index} of {count}", { index: 2, count: 3 })));
     const feed = mount("../components/CircleDonorExamples.tsx", { circle: { ...base, donorExamples: [] } }, locale);
     assert.ok(text(feed.tree).includes(c("Example donor activity")));

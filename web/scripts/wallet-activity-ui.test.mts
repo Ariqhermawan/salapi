@@ -472,7 +472,7 @@ test("confirmed receipt shows matched participant handle/photo plus both public 
   h.unmount();
 });
 
-test("personal history names campaign donations, arisan winnings and disaster contributions without fake user profiles", async () => {
+test("personal history names cause donations, arisan winnings and disaster contributions without fake user profiles", async () => {
   const fixtures = (["campaign-donation", "arisan-win", "disaster-contribution"] as const).map((type, index) => ({ ...item(String(index + 11)),
     direction: type === "arisan-win" ? "received" as const : "sent" as const,
     context: { type, referenceId: type === "disaster-contribution" ? null : "7", contractId: "C" + "A".repeat(55), title: type === "campaign-donation" ? "Dialysis - 12 sessions" : null } }));
@@ -481,8 +481,8 @@ test("personal history names campaign donations, arisan winnings and disaster co
   assert.match(text(h.tree), /Dialysis - 12 sessions/); assert.match(text(h.tree), /Shared disaster relief pool/);
   openReceipt(h.tree, fixtures[0].id); h.render();
   assert.ok(nodes(h.tree).some(node => node.type === "Link" && node.props.href === "/campaigns?id=7"));
-  assert.match(text(nodes(h.tree).find(node => node.type === "dialog")), /Campaign donation.*Dialysis - 12 sessions/);
-  h.emitAuth("owner-b"); await h.flush(); assert.doesNotMatch(text(h.tree), /Dialysis - 12 sessions|Campaign donation|Arisan winnings/);
+  assert.match(text(nodes(h.tree).find(node => node.type === "dialog")), /Cause donation.*Dialysis - 12 sessions/);
+  h.emitAuth("owner-b"); await h.flush(); assert.doesNotMatch(text(h.tree), /Dialysis - 12 sessions|Cause donation|Arisan winnings/);
   h.unmount();
 });
 

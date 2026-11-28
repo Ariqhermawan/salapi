@@ -895,7 +895,7 @@ export default function DisasterControls({
               </li>
             </ul>
             <p className={styles.amountNote}>
-              D3 rules apply to this shared Disaster Vault. Donation campaigns
+              D3 rules apply to this shared Disaster Vault. Cause donations
               use separate D4 escrow and proof rules.
             </p>
           </details>

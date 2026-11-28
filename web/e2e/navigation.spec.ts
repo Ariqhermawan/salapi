@@ -44,10 +44,10 @@ test("Home See all opens Causes and the separate campaign catalogs remain availa
   await page.locator(`${homeSelector} section[aria-labelledby="prototype-home-causes"]`).getByRole("link", { name: "See all", exact: true }).click();
   await expect(page).toHaveURL(/\/campaigns\?mode=testnet$/);
   await expect(page.getByRole("heading", { name: "Causes", exact: true })).toBeVisible();
-  await expect(page.getByRole("searchbox", { name: "Search campaigns", exact: true })).toBeVisible();
+  await expect(page.getByRole("searchbox", { name: "Search causes", exact: true })).toBeVisible();
 
   await page.goto("/campaigns?mode=testnet");
-  await expect(page.getByRole("link", { name: "Testnet campaigns", exact: true })).toHaveAttribute("aria-current", "page");
+  await expect(page.getByRole("link", { name: "Testnet causes", exact: true })).toHaveAttribute("aria-current", "page");
   await page.getByRole("link", { name: "Browse examples", exact: true }).click();
   await expect(page).toHaveURL(/\/campaigns\?mode=examples$/);
   await expect(page.getByRole("heading", { name: "A cause can bring us closer.", exact: true })).toBeVisible();
@@ -62,7 +62,7 @@ test("Main tabs navigate to Home, Arisan, Cause creation, Activity and You", asy
   await expect(createRoom).toBeVisible();
   await page.getByRole("navigation", { name: "Main navigation", exact: true }).getByRole("button", { name: "Cause", exact: true }).click();
   await expect(page).toHaveURL(/\/create$/);
-  await expect(page.getByText("Create cause", { exact: true })).toBeVisible();
+  await expect(page.getByText("Create a cause", { exact: true })).toBeVisible();
   await home(page);
   await page.getByRole("navigation", { name: "Main navigation", exact: true }).getByRole("button", { name: "Activity", exact: true }).click();
   await expect(page).toHaveURL(/\/activity$/);

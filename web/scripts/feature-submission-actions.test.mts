@@ -118,6 +118,7 @@ test("actual CampaignScreen anonymous list/create links preserve only local next
       if (name === "@/components/ui/kit") return { T: {}, Ico: new Proxy({}, { get: () => () => null }), Btn: "Btn", Card: "Card", PoweredByStellar: "PoweredByStellar" };
       if (name === "@/lib/ui/useUnresolvedSubmission") return { useUnresolvedSubmission: () => ({ locked: false }) };
       if (name === "@/components/I18nProvider") return { useT: () => ({ locale: "en" }) };
+      if (name === "@/lib/i18n/revamp-campaign-discovery") return { campaignDiscoveryCopy: () => (key: string) => key };
       if (name === "@/lib/ui/useCirclesSignupIdentity") return { useCirclesSignupIdentity: () => ({
         identity: { status: "guest" }, refresh: () => {}, captureOwnerRevision: () => 0, isCurrentOwner: () => true,
       }) };

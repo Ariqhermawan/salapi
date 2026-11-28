@@ -46,26 +46,26 @@ const previewCopy: Record<Locale, { failed: string; unavailable: string; saved: 
   en: {
     failed: "Could not verify browser storage. This demo change was not confirmed. Your inputs are unchanged. No transaction was sent.",
     unavailable: "Browser storage is unavailable. This demo change was not confirmed. No transaction was sent.",
-    saved: "Local preview saved for this browser session. Example data only, no transaction was sent.",
-    title: "Local campaign demo complete",
+    saved: "Local cause preview saved for this browser session. Example data only, no transaction was sent.",
+    title: "Local cause demo complete",
   },
   id: {
     failed: "Penyimpanan browser tidak dapat dipastikan. Perubahan simulasi belum terkonfirmasi. Input kamu tetap utuh. Tidak ada transaksi yang dikirim.",
     unavailable: "Penyimpanan browser tidak tersedia. Perubahan simulasi belum terkonfirmasi. Tidak ada transaksi yang dikirim.",
-    saved: "Pratinjau lokal tersimpan untuk sesi browser ini. Hanya data contoh, tidak ada transaksi yang dikirim.",
-    title: "Simulasi campaign lokal selesai",
+    saved: "Pratinjau galang dana lokal tersimpan untuk sesi browser ini. Hanya data contoh, tidak ada transaksi yang dikirim.",
+    title: "Simulasi galang dana lokal selesai",
   },
   tl: {
     failed: "Hindi matiyak ang browser storage. Hindi nakumpirma ang pagbabago sa demo. Hindi nabago ang mga input mo. Walang transaksyong ipinadala.",
     unavailable: "Hindi magamit ang browser storage. Hindi nakumpirma ang pagbabago sa demo. Walang transaksyong ipinadala.",
-    saved: "Na-save ang lokal na preview para sa browser session na ito. Halimbawa lamang, walang transaksyong ipinadala.",
-    title: "Tapos ang lokal na campaign demo",
+    saved: "Na-save ang lokal na fundraiser preview para sa browser session na ito. Halimbawa lamang, walang transaksyong ipinadala.",
+    title: "Tapos ang lokal na fundraiser demo",
   },
   vi: {
     failed: "Không thể xác nhận bộ nhớ trình duyệt. Thay đổi mô phỏng chưa được xác nhận. Dữ liệu nhập vẫn giữ nguyên. Không gửi giao dịch nào.",
     unavailable: "Không thể dùng bộ nhớ trình duyệt. Thay đổi mô phỏng chưa được xác nhận. Không gửi giao dịch nào.",
-    saved: "Đã lưu bản xem trước cục bộ cho phiên trình duyệt này. Chỉ là dữ liệu mẫu, không gửi giao dịch nào.",
-    title: "Hoàn tất mô phỏng chiến dịch cục bộ",
+    saved: "Đã lưu bản xem trước mục đích gây quỹ cho phiên trình duyệt này. Chỉ là dữ liệu mẫu, không gửi giao dịch nào.",
+    title: "Hoàn tất mô phỏng mục đích gây quỹ cục bộ",
   },
 };
 
@@ -117,11 +117,11 @@ function CreateCampaign({ run, busy, onPreviewCreate, initialCreate = false, sta
   function validate(target: number) {
     try {
       setError("");
-      if (target >= 1 && !values.title.trim()) throw new Error("Enter a campaign name.");
+      if (target >= 1 && !values.title.trim()) throw new Error(h("Enter a cause name."));
       if (target >= 2) {
         try { creatorCutBps(values.creatorCut); }
         catch (e) {
-          const message = e instanceof Error ? e.message : "Invalid campaign";
+          const message = e instanceof Error ? e.message : "Invalid cause";
           if (message === "Creator share must be 0–10%, with at most 2 decimal places" || message === "Creator share cannot exceed 10%") throw new Error(h(message));
           throw e;
         }
@@ -138,7 +138,7 @@ function CreateCampaign({ run, busy, onPreviewCreate, initialCreate = false, sta
         if (new Set([values.a.trim(), values.b.trim(), values.c.trim()]).size !== 3) throw new Error("Choose three different approver wallets.");
       }
       return true;
-    } catch (e) { setError(e instanceof Error ? e.message : "Invalid campaign"); return false; }
+    } catch (e) { setError(e instanceof Error ? e.message : "Invalid cause"); return false; }
   }
   function submit() {
     if (!validate(4)) return;
@@ -154,14 +154,14 @@ function CreateCampaign({ run, busy, onPreviewCreate, initialCreate = false, sta
             setValues({ title: "", beneficiary: "", creatorCut: "5", funding: "", review: "", a: "", b: "", c: "" });
             return true;
           });
-    } catch (e) { setError(e instanceof Error ? e.message : "Invalid campaign"); }
+    } catch (e) { setError(e instanceof Error ? e.message : "Invalid cause"); }
   }
-  const stepNames = ["Campaign basics", "Beneficiary", "Funding dates", "Reviewers"] as const;
+  const stepNames = ["Cause basics", "Beneficiary", "Funding dates", "Reviewers"] as const;
   const headings = ["Name your cause", "Set beneficiary and creator share", "Set funding and review dates", "Choose three distinct reviewers"] as const;
   function advance() { if (validate(step)) setStep(current => current + 1); }
-  return <details className={`${styles.card} ${styles.creation}`} open={initialCreate || undefined}><summary className={styles.createSummary} hidden={standalone}><div><strong>{h("Start a campaign")}</strong><span>{h("Bring your cause to the community.")}</span></div>{Ico.plus({ c: T.action, size: 20 })}</summary>
+  return <details className={`${styles.card} ${styles.creation}`} open={initialCreate || undefined}><summary className={styles.createSummary} hidden={standalone}><div><strong>{h("Start a cause")}</strong><span>{h("Bring your cause to the community.")}</span></div>{Ico.plus({ c: T.action, size: 20 })}</summary>
     <div className={styles.formSection}>
-      <ol className={styles.createProgress} aria-label={h("Campaign setup progress")}>
+      <ol className={styles.createProgress} aria-label={h("Cause setup progress")}>
         {stepNames.map((name, index) => <li key={name} aria-current={step === index + 1 ? "step" : undefined}>{h(name)}</li>)}
       </ol>
       <section className={styles.createStep} aria-labelledby="campaign-create-step-title">
@@ -186,10 +186,10 @@ function CreateCampaign({ run, busy, onPreviewCreate, initialCreate = false, sta
         {error && <p className={styles.error} role="alert">{error}</p>}
         <div className={styles.createStepActions} data-first={step === 1 || undefined}>
           {step > 1 ? <Btn kind="secondary" disabled={busy} onClick={() => { setError(""); setStep(current => current - 1); }}>{h("Back")}</Btn> : null}
-          <Btn disabled={busy} onClick={step < 4 ? advance : submit}>{step < 4 ? h("Continue") : h("Review campaign terms")}</Btn>
+          <Btn disabled={busy} onClick={step < 4 ? advance : submit}>{step < 4 ? h("Continue") : h("Review cause terms")}</Btn>
         </div>
       </section>
-      <p className={styles.muted}>{h("After creation, add a public gallery of organizer photos from the campaign page. These photos are not delivery proof.")}</p>
+      <p className={styles.muted}>{h("After creation, add a public gallery of organizer photos from the cause page. These photos are not delivery proof.")}</p>
     </div>
   </details>;
 }
@@ -220,15 +220,15 @@ function CampaignCard({ c, circleId, viewer, now, run, busy, detail, onPreviewUp
     if (detail) { onOpenDonation(c, amount); return; }
     try {
       setError(""); const stroops = campaignAmount({ amount, currency: "en" });
-      run(`Donate ${amount.trim()} USD (${formatStroops(stroops)} Testnet XLM) to campaign #${c.id}. Funds remain escrowed pending proof review. USD is an illustrative display amount, not a fiat payment.`,
+      run(`Donate ${amount.trim()} USD (${formatStroops(stroops)} Testnet XLM) to cause #${c.id}. Funds remain escrowed pending proof review. USD is an illustrative display amount, not a fiat payment.`,
         { kind: "donate", campaignId: c.id, amountStroops: stroops.toString() }, intentId => campaignDonate(intentId), false,
         () => { const saved = onPreviewUpdate({ ...c, total: String(BigInt(c.total) + stroops), escrow: String(BigInt(c.escrow) + stroops), contribution: { amount: String(BigInt(c.contribution.amount) + stroops), refunded: false } }); if (saved) setAmount(""); return saved; });
     } catch (e) { setError(e instanceof Error ? e.message : "Invalid amount"); }
   }
-  return <section className={`${styles.card} ${media ? styles.photoCard : ""} ${detail ? styles.detailCampaignCard : ""}`} aria-label={`Campaign #${c.id}`}>
+  return <section className={`${styles.card} ${media ? styles.photoCard : ""} ${detail ? styles.detailCampaignCard : ""}`} aria-label={`Cause #${c.id}`}>
     {media && !detail ? <header className={styles.campaignPhoto}>
       <Image src={media.coverSrc} fill sizes="(max-width: 500px) 100vw, 460px" alt="" />
-      <div><span>{photoCopy("Illustrative campaign photo")}</span><Link href={`/campaigns?id=${c.id}`}><h2>{displayTitle}</h2></Link></div>
+      <div><span>{photoCopy("Illustrative cause photo")}</span><Link href={`/campaigns?id=${c.id}`}><h2>{displayTitle}</h2></Link></div>
     </header> : null}
     {detail && <D4CampaignGallery key={c.id} campaignId={c.id} creatorWallet={c.config.creator} viewer={viewer}
       localPreview={isLocalPreview} examplePhotos={media?.gallery} hero />}
@@ -239,7 +239,7 @@ function CampaignCard({ c, circleId, viewer, now, run, busy, detail, onPreviewUp
       <span><small>{photoCopy("Fictional organizer example")}</small><strong>{media.organizerName}</strong></span>{Ico.chev({size:16,c:T.action})}
     </Link> : null}
     {detail && !isLocalPreview ? <div className={styles.organizerProfile}><OrganizerProfileLink address={c.config.creator} /></div> : null}
-    <div><div className={styles.row}><span className={styles.eyebrow}>Campaign #{c.id.length > 8 ? "Local draft" : c.id}</span></div>{(!media || detail) && <Link href={`/campaigns?id=${c.id}`}><h2>{displayTitle}</h2></Link>}
+    <div><div className={styles.row}><span className={styles.eyebrow}>Cause #{c.id.length > 8 ? "Local draft" : c.id}</span></div>{(!media || detail) && <Link href={`/campaigns?id=${c.id}`}><h2>{displayTitle}</h2></Link>}
       {viewer && <p className={styles.muted}>{role}</p>}</div>
     <div className={styles.lifecycleStatus} data-tone={lifecycle.tone} data-testid="campaign-lifecycle-status" aria-label={lifecycle.accessibleLabel}>
       <strong>{lifecycle.label}</strong>
@@ -254,12 +254,12 @@ function CampaignCard({ c, circleId, viewer, now, run, busy, detail, onPreviewUp
         : fundingOpen ? <button id={`campaign-donate-${c.id}`} className={styles.detailDonate} type="button" disabled={busy} onClick={() => onOpenDonation(c, amount)}>Donate</button>
           : <button className={styles.detailDonate} type="button" disabled>{lifecycle.label}</button>}
     </div>}
-    {detail ? <nav className={styles.campaignTabs} aria-label="Campaign details">
+    {detail ? <nav className={styles.campaignTabs} aria-label="Cause details">
       <a href="#campaign-story">Story</a><a href="#campaign-activity">Activity</a><a href="#campaign-proof">Proof</a>
       <a href="#campaign-reviews">Reviews</a>
     </nav> : null}
     {detail ? <span id="campaign-story" className={styles.anchor} /> : null}
-    {detail ? <nav className={styles.campaignFeedbackLinks} aria-label="Campaign feedback">
+    {detail ? <nav className={styles.campaignFeedbackLinks} aria-label="Cause feedback">
       <Link href={`/cause/${c.id}/feedback`}>Send feedback</Link>
       <Link href={`/cause/${c.id}/report`}>Report this cause</Link>
     </nav> : null}
@@ -273,7 +273,7 @@ function CampaignCard({ c, circleId, viewer, now, run, busy, detail, onPreviewUp
       {error && <p className={styles.error} role="alert">{error}</p>}
     </div>}
     <div className={styles.steps}>{["Fund", "Submit proof", "2 approvals", "Release"].map((label, i) => <div key={label} className={`${styles.step} ${i <= currentStep ? styles.stepCurrent : ""}`}>{i + 1}. {label}</div>)}</div>
-    {!detail && <Link href={`/campaigns?id=${c.id}`} className={styles.textButton}>View campaign and terms →</Link>}
+    {!detail && <Link href={`/campaigns?id=${c.id}`} className={styles.textButton}>View cause and terms →</Link>}
     <p className={styles.muted}>On release: ≈ {formatIllustrativeUsd(split.beneficiary)} to beneficiary ({formatStroops(split.beneficiary)} XLM), ≈ {formatIllustrativeUsd(split.creator)} to creator ({formatStroops(split.creator)} XLM, {c.config.creator_cut_bps / 100}%).</p>
     <details className={styles.terms}><summary>Locked terms and recipients</summary><div style={{ ...group, marginTop: 8 }}>
       <div>Creator<br /><AddressLink address={c.config.creator} /></div>
@@ -302,23 +302,23 @@ function CampaignCard({ c, circleId, viewer, now, run, busy, detail, onPreviewUp
         setHash(Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, "0")).join(""));
       }} /></Field>
       <small>The file stays on this device. Publish it separately and supply its public HTTPS link. Do not include private information.</small>
-      <Btn disabled={busy} onClick={() => { if (!safeProof(url) || !/^[a-fA-F0-9]{64}$/.test(hash) || /^0+$/.test(hash)) { setError("Enter a public HTTPS proof link and a non-zero SHA-256 hash."); return; } run(`Submit proof ${hash} for campaign #${c.id}. It cannot be replaced.`,
+      <Btn disabled={busy} onClick={() => { if (!safeProof(url) || !/^[a-fA-F0-9]{64}$/.test(hash) || /^0+$/.test(hash)) { setError("Enter a public HTTPS proof link and a non-zero SHA-256 hash."); return; } run(`Submit proof ${hash} for cause #${c.id}. It cannot be replaced.`,
         { kind: "submit_proof", campaignId: c.id, hash, url }, intentId => campaignSubmitProof(intentId), false,
         () => onPreviewUpdate({ ...c, state: "PendingProof", proofHash: hash.toLowerCase(), proofUrl: url })); }}>Review proof submission</Btn>
     </div>}
     {viewer && c.config.approvers.includes(viewer) && c.state === "PendingProof" && reviewOpen && <Btn disabled={busy || c.approvals.includes(viewer)}
-      onClick={() => run(`Approve the submitted proof ${c.proofHash} for campaign #${c.id}. Confirm you have reviewed the document.`,
+      onClick={() => run(`Approve the submitted proof ${c.proofHash} for cause #${c.id}. Confirm you have reviewed the document.`,
         { kind: "approve", campaignId: c.id }, intentId => campaignApprove(intentId), false,
         () => onPreviewUpdate({ ...c, approvals: [...c.approvals, viewer] }))}>Approve proof</Btn>}
-    {viewer && c.state === "PendingProof" && quorum && <Btn disabled={busy} onClick={() => run(`Release campaign #${c.id}: ≈ ${formatIllustrativeUsd(split.creator)} (${formatStroops(split.creator)} XLM) to creator and ≈ ${formatIllustrativeUsd(split.beneficiary)} (${formatStroops(split.beneficiary)} XLM) to beneficiary. This completes the campaign.`,
+    {viewer && c.state === "PendingProof" && quorum && <Btn disabled={busy} onClick={() => run(`Release cause #${c.id}: ≈ ${formatIllustrativeUsd(split.creator)} (${formatStroops(split.creator)} XLM) to creator and ≈ ${formatIllustrativeUsd(split.beneficiary)} (${formatStroops(split.beneficiary)} XLM) to beneficiary. This completes the cause.`,
       { kind: "release", campaignId: c.id }, intentId => campaignRelease(intentId), false,
       () => onPreviewUpdate({ ...c, state: "Released", escrow: "0" }))}>Release funds</Btn>}
-    {viewer && refundOpen && BigInt(c.contribution.amount) > 0n && !c.contribution.refunded && <Btn disabled={busy} onClick={() => run(`Return your full ≈ ${formatIllustrativeUsd(c.contribution.amount)} (${formatStroops(c.contribution.amount)} XLM) donation from campaign #${c.id} to your original wallet. The original XLM amount, not a fixed USD value, is refunded.`,
+    {viewer && refundOpen && BigInt(c.contribution.amount) > 0n && !c.contribution.refunded && <Btn disabled={busy} onClick={() => run(`Return your full ≈ ${formatIllustrativeUsd(c.contribution.amount)} (${formatStroops(c.contribution.amount)} XLM) donation from cause #${c.id} to your original wallet. The original XLM amount, not a fixed USD value, is refunded.`,
       { kind: "refund", campaignId: c.id }, intentId => campaignRefund(intentId), false,
       () => onPreviewUpdate({ ...c, escrow: String(BigInt(c.escrow) - BigInt(c.contribution.amount)), contribution: { ...c.contribution, refunded: true } }))}>Claim full refund</Btn>}
-    {viewer && refundOpen && c.total === "0" && <Btn kind="secondary" disabled={busy} onClick={() => run(`Close empty campaign #${c.id}.`,
+    {viewer && refundOpen && c.total === "0" && <Btn kind="secondary" disabled={busy} onClick={() => run(`Close empty cause #${c.id}.`,
       { kind: "close_empty", campaignId: c.id }, intentId => campaignCloseEmpty(intentId), false,
-      () => onPreviewUpdate({ ...c, state: "Closed" }))}>Close empty campaign</Btn>}
+      () => onPreviewUpdate({ ...c, state: "Closed" }))}>Close empty cause</Btn>}
     {error && !(viewer && fundingOpen) && <p className={styles.error} role="alert">{error}</p>}
     {detail && <div id="campaign-activity" className={styles.campaignActivity}>
       {!isLocalPreview && c.title.startsWith("QA Circles: ") && <>
@@ -355,7 +355,7 @@ function CampaignDonationAmountStage({ campaign, amount, setAmount, busy, error,
       ? "Local preview only. No wallet is called and no tokens move."
       : "Valueless Testnet XLM · USD is an estimate, not a fiat payment."}</p>
     <article className={styles.donationReviewCard}>
-      <span className={styles.donationEyebrow}>Campaign #{campaign.id}</span>
+      <span className={styles.donationEyebrow}>Cause #{campaign.id}</span>
       <h2>{campaign.title}</h2>
       <p className={styles.donationHint}>Funds remain in D4 escrow until two of the three configured wallets approve the same proof.</p>
     </article>
@@ -373,7 +373,7 @@ function CampaignDonationAmountStage({ campaign, amount, setAmount, busy, error,
         <div><span>Beneficiary</span><strong>{split ? `≈ ${formatIllustrativeUsd(split.beneficiary)}` : "—"}</strong><small>{split ? `${formatStroops(split.beneficiary)} XLM · ${beneficiaryBps / 100}%` : `${beneficiaryBps / 100}% of the contribution`}</small></div>
         <div><span>Creator</span><strong>{split ? `≈ ${formatIllustrativeUsd(split.creator)}` : "—"}</strong><small>{split ? `${formatStroops(split.creator)} XLM · ${campaign.config.creator_cut_bps / 100}%` : `${campaign.config.creator_cut_bps / 100}% of the contribution`}</small></div>
       </div>
-      <p className={styles.donationHint}>The creator share is fixed in the campaign terms. Disaster Vault funding is separate and is not deducted from this contribution.</p>
+      <p className={styles.donationHint}>The creator share is fixed in the cause terms. Disaster Vault funding is separate and is not deducted from this contribution.</p>
     </article>
     {error && <p className={styles.error} role="alert">{error}</p>}
     <div className={styles.donationReviewActions} data-testid="d4-donation-amount-actions">
@@ -385,14 +385,14 @@ function CampaignDonationAmountStage({ campaign, amount, setAmount, busy, error,
 export function CampaignEvidence() {
   const [events, setEvents] = useState<Awaited<ReturnType<typeof campaignEvents>> | null>(isLocalPreview ? { ok: true, events: [] } : null);
   useEffect(() => { if (isLocalPreview) return; void campaignEvents().then(setEvents).catch(() => setEvents({ ok: false, error: "Recent events unavailable" })); }, []);
-  return <section aria-label="Donation campaign transparency" style={{ padding: 16 }}><Card>
-    <h2 style={{ fontWeight: 700 }}>Donation campaign transactions</h2><Link href="/campaigns?mode=testnet">Open Testnet campaigns</Link>
+  return <section aria-label="Cause donation transparency" style={{ padding: 16 }}><Card>
+    <h2 style={{ fontWeight: 700 }}>Cause donation transactions</h2><Link href="/campaigns?mode=testnet">Open Testnet causes</Link>
     <p style={{ fontSize: 12 }}>Recent successful on-chain events (bounded live feed).</p>
-    {!events && <p>Loading campaign events…</p>}
+    {!events && <p>Loading cause events…</p>}
     {events && !events.ok && <p>{events.error}</p>}
-    {events?.ok && events.events.length === 0 && <p>No campaign events in the recent window.</p>}
+    {events?.ok && events.events.length === 0 && <p>No cause events in the recent window.</p>}
     {events?.ok && events.events.map(e => <div key={e.id} style={{ padding: "8px 0", borderBottom: `1px solid ${T.hairline}` }}>
-      <a href={e.link} target="_blank" rel="noreferrer">Campaign #{e.campaignId} · {e.action}</a><div style={wordBreak}>{e.hash}</div>
+      <a href={e.link} target="_blank" rel="noreferrer">Cause #{e.campaignId} · {e.action}</a><div style={wordBreak}>{e.hash}</div>
     </div>)}
     <h3 style={{ marginTop: 20 }}>Archived D4 acceptance</h3>
     <p style={{ fontSize: 12 }}>Real Testnet transactions submitted by the SDK acceptance runner. These are separate from the live feed and are not browser-test claims.</p>
@@ -401,7 +401,7 @@ export function CampaignEvidence() {
       <a href={`https://stellar.expert/explorer/testnet/tx/${e.hash}`} target="_blank" rel="noreferrer">{e.label}</a><div style={wordBreak}>{e.hash}</div>
     </div>)}
     <h3 style={{ marginTop: 20 }}>Production browser acceptance</h3>
-    <p style={{ fontSize: 12 }}>Campaign #5 was created, funded, proof-submitted, approved by two different signed-in wallets, and released through salapi.app. Campaigns #3/#4 are archived refund tests.</p>
+    <p style={{ fontSize: 12 }}>Cause #5 was created, funded, proof-submitted, approved by two different signed-in wallets, and released through salapi.app. Causes #3/#4 are archived refund tests.</p>
     {campaignEvidence.browserTransactions.map(e => <div key={e.hash} style={{ padding: "8px 0", borderBottom: `1px solid ${T.hairline}` }}>
       <a href={`https://stellar.expert/explorer/testnet/tx/${e.hash}`} target="_blank" rel="noreferrer">{e.label}</a><div style={wordBreak}>{e.hash}</div>
     </div>)}
@@ -487,7 +487,7 @@ export default function CampaignScreen({ id, initialCreate = false, initialRepor
   const refresh = useCallback(async () => {
     if (isLocalPreview) { setPreviewTime(Math.floor(Date.now()/1000)); return; }
     try { setState(await campaignState(id, before)); }
-    catch { setState({ ok: false, error: "Could not read campaign state. Refresh to retry." }); }
+    catch { setState({ ok: false, error: "Could not read cause state. Refresh to retry." }); }
   }, [id, before]);
   useEffect(() => { if (isLocalPreview) return; const initialLoad = setTimeout(() => void refresh(), 0); const interval = setInterval(() => { void refresh(); }, 15000); return () => { clearTimeout(initialLoad); clearInterval(interval); }; }, [refresh]);
   const run: Run = (label, request, action, created, preview) => {
@@ -516,7 +516,7 @@ export default function CampaignScreen({ id, initialCreate = false, initialRepor
       if (!result.ok) { setError(result.error); return; }
       setConfirm({ label: result.summary, action, intentId: result.intentId, actionKind: result.action, request, donation,
         feeStroops: result.feeStroops, created, preview });
-    }).catch(() => setError("Campaign confirmation could not be prepared. No transaction was submitted."))
+    }).catch(() => setError("Cause confirmation could not be prepared. No transaction was submitted."))
       .finally(() => setBusy(false));
   };
   async function execute() {
@@ -543,13 +543,13 @@ export default function CampaignScreen({ id, initialCreate = false, initialRepor
     }
     setBusy(true); setError("");
     try {
-      if (!confirm.intentId) throw new Error("Review the campaign action again before confirming.");
+      if (!confirm.intentId) throw new Error("Review the cause action again before confirming.");
       const result = await submission.run(() => confirm.action(confirm.intentId!));
       if (!result) { setConfirm(null); return; }
       if (!result.ok) { setError(result.error); setConfirm(null); }
       else if (confirm.request.kind === "donate" && !/^[a-f0-9]{64}$/i.test(result.hash)) {
         setConfirm(null);
-        setError("The donation response did not include a verifiable Stellar Testnet transaction hash. Check campaign and wallet activity before retrying.");
+        setError("The donation response did not include a verifiable Stellar Testnet transaction hash. Check cause and wallet activity before retrying.");
         await refresh();
       }
       else {
@@ -560,7 +560,7 @@ export default function CampaignScreen({ id, initialCreate = false, initialRepor
         setConfirm(null); await refresh();
         if (donation) await saveDonorMetadata(donation);
       }
-    } catch { setConfirm(null); setError("Confirmation interrupted. Refresh and check campaign state before retrying."); }
+    } catch { setConfirm(null); setError("Confirmation interrupted. Refresh and check cause state before retrying."); }
     finally { setBusy(false); }
   }
   async function saveDonorMetadata(donation: Extract<DonationReceipt, { mode: "testnet" }>) {
@@ -608,7 +608,7 @@ export default function CampaignScreen({ id, initialCreate = false, initialRepor
     try {
       const stroops = campaignAmount({ amount: donationAmount, currency: "en" });
       setError("");
-      run(`Donate ${donationAmount.trim()} USD (${formatStroops(stroops)} Testnet XLM) to campaign #${donationAmountCampaign.id}. Funds remain escrowed pending proof review. USD is an illustrative display amount, not a fiat payment.`,
+      run(`Donate ${donationAmount.trim()} USD (${formatStroops(stroops)} Testnet XLM) to cause #${donationAmountCampaign.id}. Funds remain escrowed pending proof review. USD is an illustrative display amount, not a fiat payment.`,
         { kind: "donate", campaignId: donationAmountCampaign.id, amountStroops: stroops.toString() }, intentId => campaignDonate(intentId), false,
         () => {
           const saved = updatePreview({ ...donationAmountCampaign, total: String(BigInt(donationAmountCampaign.total) + stroops), escrow: String(BigInt(donationAmountCampaign.escrow) + stroops), contribution: { amount: String(BigInt(donationAmountCampaign.contribution.amount) + stroops), refunded: false } });
@@ -626,37 +626,37 @@ export default function CampaignScreen({ id, initialCreate = false, initialRepor
   return <div className={styles.screen} style={{ fontFamily: T.fontSans }}>
     <div className={showDonationStage ? styles.donationBackgroundHidden : undefined} aria-hidden={showDonationStage || undefined}>
     <SubmissionStatusPanel guard={submission} onRefresh={refresh} />
-    <header className={`${styles.appBar} ${id ? styles.detailAppBar : ""}`}><button type="button" onClick={goBack} aria-label={accountCopy(locale).back}>{Ico.back({ size: 20 })}</button><strong>{standaloneCreate ? "Create cause" : id ? "Campaign details" : "Donation campaigns"}</strong><span>{isLocalPreview ? "Local preview" : "Testnet"}</span></header>
+    <header className={`${styles.appBar} ${id ? styles.detailAppBar : ""}`}><button type="button" onClick={goBack} aria-label={accountCopy(locale).back}>{Ico.back({ size: 20 })}</button><strong>{standaloneCreate ? "Create cause" : id ? "Cause details" : "Causes"}</strong><span>{isLocalPreview ? "Local preview" : "Testnet"}</span></header>
     <div className={`${styles.body} ${id ? styles.detailPageBody : ""}`}>
       {!standaloneCreate && !id && <header className={styles.hero}><div><span className={styles.eyebrow}>Crowdfunding · Testnet</span><h1>Give with clarity.</h1><p>Choose a cause. See the terms before you give. Funds stay in escrow until proof receives two wallet approvals.</p></div><Image className={styles.doodle} width={112} height={112} src="/illustrations/giving.png" alt="Two people sharing a heart" /></header>}
       {id ? <p className={styles.detailDisclosure}>{isLocalPreview ? "Example data · Local preview · No real donations" : "Stellar Testnet · valueless XLM, no fiat payment"}</p>
         : <p className={styles.previewNote}>{isLocalPreview ? "Example data · Local preview · No real donations" : "Valueless Testnet XLM · Managed Salapi wallets"}</p>}
       {!standaloneCreate && !id && <div className={styles.toolbar}><Link href="/transparency">{Ico.link({ size: 15 })} Public proof</Link><button className={styles.textButton} onClick={() => void refresh()} disabled={busy}>{Ico.refresh({ size: 15 })} Refresh</button></div>}
-      {!state && <div aria-label="Loading campaigns" className={styles.skeleton} />}
-      {state && !state.ok && <div className={styles.error} role="alert"><strong>Campaigns could not load.</strong><p>{state.error}</p><button className={styles.textButton} onClick={() => void refresh()}>Try again</button></div>}
+      {!state && <div aria-label="Loading causes" className={styles.skeleton} />}
+      {state && !state.ok && <div className={styles.error} role="alert"><strong>Causes could not load.</strong><p>{state.error}</p><button className={styles.textButton} onClick={() => void refresh()}>Try again</button></div>}
       {state?.ok && <>
         {standaloneCreate
           ? state.viewer
             ? <CreateCampaign run={run} busy={busy || !!confirm} initialCreate standalone onPreviewCreate={campaign => savePreview([campaign,...previewCampaigns])} />
             : <div className={styles.notice}><p>Sign in to create a cause with fixed Testnet terms and three independent reviewers.</p><Link className={styles.textButton} href={`/signin?next=${encodeURIComponent("/create")}`}>Sign in →</Link></div>
           : state.viewer ? (!id || initialCreate) && <CreateCampaign run={run} busy={busy || !!confirm} initialCreate={initialCreate} onPreviewCreate={campaign => savePreview([campaign,...previewCampaigns])} />
-          : id ? null : <div className={styles.notice}><p>Explore campaign terms and proof publicly. Sign in to give or manage a campaign.</p><Link className={styles.textButton} href={`/signin?next=${encodeURIComponent(initialCreate ? "/create" : "/campaigns?mode=testnet")}`}>Sign in →</Link></div>}
-        {!standaloneCreate && !id && <nav aria-label="Filter campaigns" className={styles.filters}>{["All", "Funding", "In review", "My campaigns", "Completed"].map(label => <button key={label} aria-pressed={filter === label} className={`${styles.filter} ${filter === label ? styles.filterActive : ""}`} onClick={() => setFilter(label)}>{label}</button>)}</nav>}
-        {!standaloneCreate && visibleCampaigns.length === 0 && <div className={styles.empty}><h2>{id ? "Campaign not found" : "No campaigns in this view"}</h2><p className={styles.muted}>{id ? "Return to all campaigns to choose another cause." : "Choose another filter, or start a cause with clear terms."}</p></div>}
+          : id ? null : <div className={styles.notice}><p>Explore cause terms and proof publicly. Sign in to donate or manage a cause.</p><Link className={styles.textButton} href={`/signin?next=${encodeURIComponent(initialCreate ? "/create" : "/campaigns?mode=testnet")}`}>Sign in →</Link></div>}
+        {!standaloneCreate && !id && <nav aria-label="Filter causes" className={styles.filters}>{["All", "Funding", "In review", "My causes", "Completed"].map(label => <button key={label} aria-pressed={filter === label} className={`${styles.filter} ${filter === label ? styles.filterActive : ""}`} onClick={() => setFilter(label)}>{label}</button>)}</nav>}
+        {!standaloneCreate && visibleCampaigns.length === 0 && <div className={styles.empty}><h2>{id ? "Cause not found" : "No causes in this view"}</h2><p className={styles.muted}>{id ? "Return to all causes to choose another cause." : "Choose another filter, or start a cause with clear terms."}</p></div>}
         {!standaloneCreate && visibleCampaigns.map(c => <CampaignCard key={c.id} c={c} circleId={"circleLinks" in state ? state.circleLinks?.[c.id] : undefined} now={BigInt(state.now)} viewer={state.viewer} busy={busy || !!confirm} run={run} detail={!!id} onPreviewUpdate={updatePreview} onOpenDonation={(campaign, initialAmount) => { setDonationAmountCampaignId(campaign.id); setDonationAmount(initialAmount); setError(""); }} />)}
-        {!standaloneCreate && id && !initialCreate && state.viewer && <Link className={styles.startLink} href="/create">{Ico.plus({ size: 18 })}<span>Start a campaign</span>{Ico.chev({ size: 17 })}</Link>}
-        {!standaloneCreate && !id && <div style={{ display: "flex", gap: 12 }}>{before !== "0" && <button onClick={() => setBefore("0")}>Newest campaigns</button>}
-          {state.campaigns.length === 10 && <button onClick={() => setBefore(state.campaigns.at(-1)!.id)}>Older campaigns</button>}</div>}
+        {!standaloneCreate && id && !initialCreate && state.viewer && <Link className={styles.startLink} href="/create">{Ico.plus({ size: 18 })}<span>Start a cause</span>{Ico.chev({ size: 17 })}</Link>}
+        {!standaloneCreate && !id && <div style={{ display: "flex", gap: 12 }}>{before !== "0" && <button onClick={() => setBefore("0")}>Newest causes</button>}
+          {state.campaigns.length === 10 && <button onClick={() => setBefore(state.campaigns.at(-1)!.id)}>Older causes</button>}</div>}
         {!isLocalPreview && <details className={styles.terms}><summary>View the D4 Testnet contract</summary><a className={styles.address} href={`https://stellar.expert/explorer/testnet/contract/${state.contractId}`} target="_blank" rel="noreferrer">{state.contractId}</a></details>}
       </>}
       {localDone && <SuccessMotion key={localDone} title={copy.title}>{localDone}</SuccessMotion>}
-      {done && !done.donation && <SuccessMotion title="Testnet transaction confirmed"><a href={done.link} target="_blank" rel="noreferrer">View transaction</a>{done.id && <Link href={`/campaigns?id=${done.id}`}>Open created campaign #{done.id}</Link>}</SuccessMotion>}
+      {done && !done.donation && <SuccessMotion title="Testnet transaction confirmed"><a href={done.link} target="_blank" rel="noreferrer">View transaction</a>{done.id && <Link href={`/campaigns?id=${done.id}`}>Open created cause #{done.id}</Link>}</SuccessMotion>}
       {error && <p className={styles.error} role="alert">{error}</p>}
-      {!standaloneCreate && <p className={styles.muted}>If timely approval is incomplete, each donor can claim their full recorded donation after review closes. These campaigns have their own rules, separate from Disaster Vault.</p>}
+      {!standaloneCreate && <p className={styles.muted}>If timely approval is incomplete, each donor can claim their full recorded donation after review closes. These causes have their own rules, separate from Disaster Vault.</p>}
       <footer className={styles.footer}><PoweredByStellar /><small>Public proof on Stellar Testnet.</small></footer>
     </div>
     {initialReport && id ? <CampaignReportSheet campaignId={id} /> : null}
-    {confirm && !donationReview && <div ref={dialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label="Confirm campaign transaction" style={{ position: "fixed", inset: 0, zIndex: 100, background: "rgba(11,18,32,.55)", display: "flex", alignItems: "center", justifyContent: "center", padding: 20, boxSizing: "border-box", overflowY: "auto" }}>
+    {confirm && !donationReview && <div ref={dialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label="Confirm cause transaction" style={{ position: "fixed", inset: 0, zIndex: 100, background: "rgba(11,18,32,.55)", display: "flex", alignItems: "center", justifyContent: "center", padding: 20, boxSizing: "border-box", overflowY: "auto" }}>
       <Card style={{ maxWidth: 420, width: "100%", minHeight: 0, maxHeight: "100%", boxSizing: "border-box", overflowY: "auto", overscrollBehavior: "contain" }}><div style={group}><span className={styles.eyebrow}>{isLocalPreview ? "Local preview" : "Testnet transaction"}</span><h2 style={{ fontSize: 24, fontWeight: 750, letterSpacing: "-.04em" }}>Review before confirming</h2><p className={styles.muted} style={{ overflowWrap: "anywhere" }}>{confirm.label}</p>
         {confirm.feeStroops && <p className={styles.muted}>Maximum network fee: {formatStroops(confirm.feeStroops)} Testnet XLM</p>}
         {!isLocalPreview && <p className={styles.muted}>This review expires in 2 minutes. Prepare it again if it expires.</p>}
@@ -677,7 +677,7 @@ export default function CampaignScreen({ id, initialCreate = false, initialRepor
       </header>
       <p className={styles.donationBoundary}>Valueless Testnet XLM · No fiat payment or USDC transfer.</p>
       <article className={styles.donationReviewCard}>
-        <span className={styles.donationEyebrow}>Campaign #{donationReview.campaignId}</span>
+        <span className={styles.donationEyebrow}>Cause #{donationReview.campaignId}</span>
         <h2>{donationReview.title}</h2>
         <strong className={styles.donationTotal}>≈ {formatIllustrativeUsd(BigInt(donationReview.amountStroops))}</strong>
         <p className={styles.donationSubTotal}>{formatStroops(donationReview.amountStroops)} Testnet XLM · USD estimate only</p>
@@ -703,7 +703,7 @@ export default function CampaignScreen({ id, initialCreate = false, initialRepor
       </article>
       <article className={styles.donationReviewCard}>
         <h2>Separate from Disaster Vault</h2>
-        <p className={styles.donationHint}>This D4 campaign donation does not add funds to the Disaster Vault or charge a Salapi platform fee. The campaign’s creator share is included above and is paid only if the contract releases funds.</p>
+        <p className={styles.donationHint}>This D4 cause donation does not add funds to the Disaster Vault or charge a Salapi platform fee. The cause’s creator share is included above and is paid only if the contract releases funds.</p>
       </article>
       {confirm.feeStroops ? <p className={styles.donationFee}>Maximum network fee: {formatStroops(confirm.feeStroops)} Testnet XLM. This prepared review expires in two minutes; the verified receipt shows the transaction.</p> : null}
       {error && <p className={styles.error} role="alert">{error}</p>}
@@ -714,7 +714,7 @@ export default function CampaignScreen({ id, initialCreate = false, initialRepor
     </section> : null}
     {done?.donation ? <section className={styles.donationStage} data-testid="d4-donation-receipt" aria-label="Donation receipt">
       <header className={styles.donationStageHeader}>
-        <button type="button" aria-label={done.donation.mode === "local" ? "Back to example campaign" : "Back to campaign"} onClick={goBack}>{Ico.back({ size: 20 })}</button>
+        <button type="button" aria-label={done.donation.mode === "local" ? "Back to example cause" : "Back to cause"} onClick={goBack}>{Ico.back({ size: 20 })}</button>
         <div><span>{done.donation.mode === "local" ? "Local simulation" : "Stellar Testnet"}</span><h1 ref={donationHeadingRef} tabIndex={-1}>Test a donation</h1></div>
         <span className={styles.donationStep}>3 · Receipt</span>
       </header>
@@ -727,7 +727,7 @@ export default function CampaignScreen({ id, initialCreate = false, initialRepor
           : "Confirmed Testnet donor. This is not a fiat donation or proof of real-world delivery."}</p>
       </SuccessMotion>
       <article className={styles.donationReviewCard}>
-        <span className={styles.donationEyebrow}>Campaign #{done.donation.campaignId}</span>
+        <span className={styles.donationEyebrow}>Cause #{done.donation.campaignId}</span>
         <h2>{done.donation.title}</h2>
         <strong className={styles.donationTotal}>≈ {formatIllustrativeUsd(BigInt(done.donation.amountStroops))}</strong>
         <p className={styles.donationSubTotal}>{formatStroops(done.donation.amountStroops)} {done.donation.mode === "local" ? "illustrative XLM · not sent" : "Testnet XLM sent"}</p>
@@ -755,11 +755,11 @@ export default function CampaignScreen({ id, initialCreate = false, initialRepor
       </article>}
       <div className={styles.donationReceiptActions} data-testid="d4-donation-receipt-actions">
         <Link className={styles.primary} href="/">Go to Home</Link>
-        <Link className={styles.secondary} href={`/campaigns?id=${encodeURIComponent(done.donation.campaignId)}`}>{done.donation.mode === "local" ? "Back to example campaign" : "Back to campaign"}</Link>
+        <Link className={styles.secondary} href={`/campaigns?id=${encodeURIComponent(done.donation.campaignId)}`}>{done.donation.mode === "local" ? "Back to example cause" : "Back to cause"}</Link>
       </div>
       <details className={styles.donationDetails}>
-        <summary>Campaign details</summary>
-        <dl><div><dt>Campaign</dt><dd>#{done.donation.campaignId} · {done.donation.title}</dd></div>
+        <summary>Cause details</summary>
+        <dl><div><dt>Cause</dt><dd>#{done.donation.campaignId} · {done.donation.title}</dd></div>
           <div><dt>Beneficiary</dt><dd className={styles.address}>{done.donation.beneficiaryWallet}</dd></div>
           <div><dt>Creator share</dt><dd>{done.donation.creatorCutBps / 100}% · paid only on release</dd></div>
           <div><dt>Disaster Vault</dt><dd>Separate D3 action · not included</dd></div>

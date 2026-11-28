@@ -169,7 +169,7 @@ for (const width of [375, 1280]) test(`compact Activity and open receipt survive
   await expect(dialog.locator("[data-activity-receipt-amount]")).toHaveText("−1 XLM");
   await expect(dialog.locator('[data-activity-receipt-estimate="fresh"]')).toHaveText("≈ 0.20 USDC · Market estimate");
   await expect(dialog.locator(`img[src="${coverPath}"]`)).toBeVisible();
-  await expect(dialog.getByRole("link", { name: "View campaign", exact: true })).toHaveAttribute("href", "/circles/tino-relief");
+  await expect(dialog.getByRole("link", { name: "View cause", exact: true })).toHaveAttribute("href", "/circles/tino-relief");
   await page.screenshot({ path: testInfo.outputPath(`donation-receipt-${width}.png`) });
   await close.click();
   await expect(dialog).toBeHidden();

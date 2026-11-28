@@ -16,7 +16,7 @@ const MAX_PAGES = 4;
 const READ_DEADLINE_MS = 12_000;
 const MAX_U64 = (1n << 64n) - 1n;
 const MAX_I128 = 1n << 127n;
-const UNAVAILABLE = "Your campaign history could not be verified. Please retry.";
+const UNAVAILABLE = "Your cause history could not be verified. Please retry.";
 class InvalidHistory extends Error {}
 
 type RawCampaign = {
@@ -66,10 +66,10 @@ function campaignRecord(value: unknown, contractId: string): Omit<Campaign, "con
 /** Personal history, not the newest discovery window. Bounded and resumable,
  * without provisioning, signing, wallet selectors or a shared personal cache. */
 export async function readVaultCampaignHistory(before: unknown = "0", expectedOwnerId?: unknown): Promise<VaultCampaignHistory> {
-  if (isLocalPreview) return { ok: false, error: "Local preview does not read live campaign history." };
+  if (isLocalPreview) return { ok: false, error: "Local preview does not read live cause history." };
   if (typeof before !== "string" || !/^(?:0|[1-9]\d{0,19})$/.test(before) || BigInt(before) > MAX_U64
     || expectedOwnerId !== undefined && (typeof expectedOwnerId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(expectedOwnerId)))
-    return { ok: false, error: "Invalid campaign history cursor or account." };
+    return { ok: false, error: "Invalid cause history cursor or account." };
   const deadline = Date.now() + READ_DEADLINE_MS;
   async function bounded<T>(operation: () => Promise<T>): Promise<T> {
     const remaining = deadline - Date.now();
@@ -87,7 +87,7 @@ export async function readVaultCampaignHistory(before: unknown = "0", expectedOw
     const owner = await bounded(() => readAccountWallet());
     if (!owner.ok || typeof owner.ownerId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(owner.ownerId)
       || !address(owner.address) || expectedOwnerId !== undefined && expectedOwnerId !== owner.ownerId)
-      return { ok: false, error: "Sign in with the same account to load your campaign history." };
+      return { ok: false, error: "Sign in with the same account to load your cause history." };
     const contractId = donationCampaignId();
     if (!contractId || !StrKey.isValidContract(contractId)) return { ok: false, error: UNAVAILABLE };
     // Optional display metadata overlaps the existing read wave and shares its

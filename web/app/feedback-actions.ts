@@ -59,14 +59,14 @@ export async function submitFeedback(input: {
     return { ok: false as const, error: "Check the form and try again. Nothing was saved." };
   const campaignId = input.campaignId;
   if (input.kind === "app_feedback" ? campaignId !== undefined : typeof campaignId !== "string" || !CAMPAIGN_ID.test(campaignId))
-    return { ok: false as const, error: "This campaign link is invalid. Nothing was saved." };
+    return { ok: false as const, error: "This cause link is invalid. Nothing was saved." };
   const evidencePaths = input.evidencePaths ?? [];
   if (!Array.isArray(evidencePaths) || input.kind === "campaign_report" && (evidencePaths.length < 1 || evidencePaths.length > 5)
     || input.kind !== "campaign_report" && evidencePaths.length !== 0)
     return { ok: false as const, error: "Add at least one valid photo to this report. Nothing was saved." };
   if (input.kind !== "app_feedback") {
     const target = await publicCampaignForFeedback(campaignId);
-    if (!target.ok) return { ok: false as const, error: "This campaign could not be verified on Stellar Testnet. Nothing was saved." };
+    if (!target.ok) return { ok: false as const, error: "This cause could not be verified on Stellar Testnet. Nothing was saved." };
   }
   const ownerId = await verifiedOwner();
   if (!ownerId) return { ok: false as const, error: "Sign in to send feedback. Nothing was saved." };
@@ -106,7 +106,7 @@ export async function createReportUploadTickets(expectedOwnerId: string, campaig
   const ownerId = await verifiedOwner();
   if (!ownerId || ownerId !== expectedOwnerId) return { ok: false as const, error: "Sign in again before uploading report photos." };
   const target = await publicCampaignForFeedback(campaignId);
-  if (!target.ok) return { ok: false as const, error: "This campaign could not be verified on Stellar Testnet." };
+  if (!target.ok) return { ok: false as const, error: "This cause could not be verified on Stellar Testnet." };
   const admin = createSupabaseAdmin();
   const tickets: Array<{ path: string; token: string }> = [];
   try {
@@ -149,20 +149,20 @@ function validRatingRow(value: unknown): value is CampaignRatingRow {
 /** Public ratings omit account IDs and wallet addresses. */
 export async function campaignRatingState(inputId: unknown) {
   if (typeof inputId !== "string" || !/^[1-9][0-9]{0,19}$/.test(inputId))
-    return { ok: false as const, error: "This campaign link is invalid." };
+    return { ok: false as const, error: "This cause link is invalid." };
   if (isLocalPreview || !supabaseAdminConfigured())
-    return { ok: false as const, error: "Campaign ratings are unavailable in this preview." };
+    return { ok: false as const, error: "Cause ratings are unavailable in this preview." };
   try {
     const state = await campaignState(inputId);
-    if (!state.ok) return { ok: false as const, error: "Campaign details could not be verified on Stellar Testnet." };
+    if (!state.ok) return { ok: false as const, error: "Cause details could not be verified on Stellar Testnet." };
     const campaign = state.campaigns[0];
-    if (!campaign || campaign.id !== inputId) return { ok: false as const, error: "This campaign could not be found." };
+    if (!campaign || campaign.id !== inputId) return { ok: false as const, error: "This cause could not be found." };
     const ownerId = await verifiedOwner();
     const admin = createSupabaseAdmin();
     const feed = await admin.from("campaign_ratings").select("rating,comment,created_at")
       .eq("campaign_id", inputId).order("created_at", { ascending: false }).limit(20);
     if (feed.error || !Array.isArray(feed.data) || !feed.data.every(validRatingRow))
-      return { ok: false as const, error: "Campaign ratings could not be loaded." };
+      return { ok: false as const, error: "Cause ratings could not be loaded." };
     let ownRating: CampaignRatingRow | null = null;
     if (ownerId) {
       const own = await admin.from("campaign_ratings").select("rating,comment,created_at")
@@ -178,7 +178,7 @@ export async function campaignRatingState(inputId: unknown) {
     return { ok: true as const, campaign: { id: campaign.id, title: campaign.title, state: campaign.state, proofAvailable },
       viewer: { signedIn: ownerId !== null, hasDonated: donation, canRate: donation && proofAvailable, rating: ownRating?.rating ?? null,
         comment: ownRating?.comment ?? "" }, ratings, totalRatings: ratings.length, average };
-  } catch { return { ok: false as const, error: "Campaign ratings could not be loaded." }; }
+  } catch { return { ok: false as const, error: "Cause ratings could not be loaded." }; }
 }
 
 export async function submitCampaignRating(input: { expectedOwnerId: string; campaignId: string; rating: number; comment: string }) {
@@ -192,7 +192,7 @@ export async function submitCampaignRating(input: { expectedOwnerId: string; cam
   if (ownerId !== input.expectedOwnerId) return { ok: false as const, error: "Your account changed. Refresh and try again." };
   try {
     const state = await campaignState(input.campaignId);
-    if (!state.ok) return { ok: false as const, error: "Campaign details could not be verified on Stellar Testnet." };
+    if (!state.ok) return { ok: false as const, error: "Cause details could not be verified on Stellar Testnet." };
     const campaign = state.campaigns[0];
     const wallet = await currentWalletPublicKey();
     if (!campaign || campaign.id !== input.campaignId || !wallet || state.viewer !== wallet

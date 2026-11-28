@@ -11,7 +11,7 @@ export async function chooseHomeCauseCategory(catalog: Locator, category: HomeCa
   if (await disclosure.getAttribute("open") === null) await summary.click();
   const choices = catalog.getByRole("group", { name: circlesCopy(locale)("Example cause categories"), exact: true });
   await choices.getByRole("button", { name: category === "all" ? circlesCopy(locale)("All examples") : circlesCategory(locale, category), exact: true }).click();
-  await expect(summary).toContainText(category === "all" ? homeCatalogCopy(locale, "All campaigns") : circlesCategory(locale, category));
+  await expect(summary).toContainText(category === "all" ? homeCatalogCopy(locale, "All causes") : circlesCategory(locale, category));
   await expect(disclosure).not.toHaveAttribute("open", "");
 }
 

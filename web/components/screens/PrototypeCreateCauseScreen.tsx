@@ -457,7 +457,7 @@ export default function PrototypeCreateCauseScreen() {
         <div className={styles.feeBox}><strong>{recurring ? "Illustrative split · not D4 terms" : "If the goal is reached"}</strong><div><span>Donors give</span><b>{money(rawGoal)}</b></div><div><span>{recurring ? "Example organizer fee" : "Your organizer fee"} · {fee}%</span><b>{money(organizerFee)}</b></div><div><span>{recurring ? "Example platform and Vault amount" : "Salapi 1% and Disaster Vault 1%"}</span><b>{money(platformAndVault)}</b></div><div className={styles.total}><span>{recurring ? "Illustrative amount to the cause" : "The cause receives"}</span><b>{money(receives)}</b></div></div>
         <p className={styles.hint}>You set the fee, from 0 to 5%. It comes out of each donation and donors see it before they give.</p>
         {recurring && <p className={styles.recurringNotice} role="note">{RECURRING_CAMPAIGN_FEE_PREVIEW_NOTICE}</p>}
-        <p className={styles.soft}>{recurring ? "The schedule stays in this browser preview; no Testnet or production payout is created." : "Active D4 campaigns use one proof reviewed by two of three configured wallets, then a single release."}</p>
+        <p className={styles.soft}>{recurring ? "The schedule stays in this browser preview; no Testnet or production payout is created." : "Active D4 causes use one proof reviewed by two of three configured wallets, then a single release."}</p>
       </section>}
 
       {step === 5 && <>

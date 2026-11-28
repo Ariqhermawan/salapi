@@ -64,12 +64,12 @@ test("Campaign discovery keeps fictional Circles examples separate from Testnet 
   await expect(page.getByRole("heading", { name: "A cause can bring us closer.", exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: "Explore this concept", exact: true })).toHaveCount(29);
   await expect(page.getByRole("group", { name: "Example cause categories", exact: true }).getByRole("button")).toHaveCount(10);
-  await page.getByRole("link", { name: "Testnet campaigns", exact: true }).click();
+  await page.getByRole("link", { name: "Testnet causes", exact: true }).click();
   await expect(page).toHaveURL(/\/campaigns\?mode=testnet$/);
-  await expect(page.getByRole("link", { name: "Testnet campaigns", exact: true })).toHaveAttribute("aria-current", "page");
+  await expect(page.getByRole("link", { name: "Testnet causes", exact: true })).toHaveAttribute("aria-current", "page");
   await expect(page.getByRole("heading", { name: "Causes", exact: true })).toBeVisible();
-  await expect(page.getByRole("searchbox", { name: "Search campaigns", exact: true })).toBeVisible();
-  await expect(page.getByText(/Campaign terms and balances are read from the Stellar Testnet D4 contract/)).toBeVisible();
+  await expect(page.getByRole("searchbox", { name: "Search causes", exact: true })).toBeVisible();
+  await expect(page.getByText(/Cause terms and balances are read from the Stellar Testnet D4 contract/)).toBeVisible();
 });
 
 test("Arisan room list exposes create and join actions even before rooms are deployed", async ({ page }) => {

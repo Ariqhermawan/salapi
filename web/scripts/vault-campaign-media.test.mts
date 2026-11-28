@@ -146,7 +146,7 @@ test("every canonical local D4 fixture has three distinct, existing, explicitly 
     assert.equal(result.gallery[0].src, result.coverSrc);
     for (const photo of result.gallery) {
       assert.match(photo.alt, /AI.*not verified campaign evidence/);
-      assert.match(photo.caption, /not documentary evidence|Not a photo of this campaign/);
+      assert.match(photo.caption, /not documentary evidence|Not a photo of this cause/);
       const bytes = readFileSync(new URL(`../public${photo.src}`, import.meta.url));
       assert.equal(bytes.subarray(0, 8).toString("hex"), "89504e470d0a1a0a");
     }
@@ -189,6 +189,21 @@ test("server-verified catalog associations localize Vault titles but preserve or
   assert.equal(JSON.stringify([campaign, custom]), before);
 });
 
+test("Vault cause labels follow the prototype terms in all four locales", () => {
+  const expected = {
+    en: { empty: "No causes linked to this wallet yet.", action: "View cause" },
+    tl: { empty: "Wala pang fundraiser na naka-link sa wallet na ito.", action: "Tingnan ang fundraiser" },
+    id: { empty: "Belum ada galang dana yang terhubung ke wallet ini.", action: "Lihat galang dana" },
+    vi: { empty: "Chưa có mục đích gây quỹ nào liên kết với ví này.", action: "Xem mục đích" },
+  } as const;
+  for (const locale of ["en", "tl", "id", "vi"] as const) {
+    const emptyUi = screen({ campaigns: [], locale });
+    assert.ok(text(emptyUi.tree).includes(expected[locale].empty));
+    const card = screen({ locale }).cards[0];
+    assert.ok(nodes(card).some(node => node.type === "Link" && text(node).includes(expected[locale].action)));
+  }
+});
+
 test("verified live catalog cards recover the exact cover but retain actual creator wallet and ledger data", () => {
   const slugs = ["cats-recovery", "cebu-community-water", "barangay-library", "arisan-banjir-jakarta", "ate-mei-dialysis", "tino-relief"];
   const campaigns = slugs.map((slug, index) => ({ ...PREVIEW_CAMPAIGNS[0], id: String(24 - index), title: `QA Circles: ${slug}`, escrow: String(5010000000 - index) }));
@@ -208,7 +223,7 @@ test("verified live catalog cards recover the exact cover but retain actual crea
       assert.equal(nodes(card).some(node => String(node.props.href ?? "").startsWith("/circles/")), false);
       assert.ok(text(card).includes(formatStroops(campaigns[index].escrow)));
       assert.ok(nodes(card).some(node => node.type === "Link" && node.props.href === `/campaigns?id=${campaigns[index].id}`));
-      const labels = { en: "AI illustration · fictional cause", tl: "Ilustrasyong AI · kathang-isip na layunin", id: "Ilustrasi AI · campaign fiktif", vi: "Minh họa AI · chiến dịch hư cấu" };
+      const labels = { en: "AI illustration · fictional cause", tl: "Ilustrasyong AI · kathang-isip na layunin", id: "Ilustrasi AI · galang dana fiktif", vi: "Minh họa AI · mục đích gây quỹ hư cấu" };
       assert.ok(text(header).includes(labels[locale]));
       assert.doesNotMatch(text(card), /Paws & Home Care|Maria S\.|Fictional organizer example/);
     }
@@ -223,7 +238,7 @@ test("unmapped, mismatched, unknown and completed associations do not invent liv
   for (const circleLinks of invalidLinks) {
     const ui = screen({ preview: false, campaigns: [campaign], circleLinks });
     assert.equal(nodes(ui.cards[0]).some(node => node.type === "Image"), false);
-    assert.match(text(ui.cards[0]), /Campaign photo not provided/);
+      assert.match(text(ui.cards[0]), /Cause photo not provided/);
     assert.ok(nodes(ui.cards[0]).some(node => node.type === "a" && node.props.href === `https://stellar.expert/explorer/testnet/account/${campaign.config.creator}`));
     assert.deepEqual(ui.calls, { actions: 0, network: 0, storage: 0 });
   }
@@ -271,7 +286,7 @@ test("media presentation preserves campaign escrow, proof status, campaign actio
       const card = ui.cards.find(card => card.props["aria-labelledby"] === `vault-campaign-${campaign.id}`)!;
       assert.ok(text(card).includes(campaign.title));
       assert.ok(text(card).includes(`${formatStroops(campaign.escrow)} Testnet XLM in escrow`));
-      assert.ok(nodes(card).some(node => node.type === "Link" && node.props.href === `/campaigns?id=${campaign.id}` && text(node).includes("View campaign")));
+      assert.ok(nodes(card).some(node => node.type === "Link" && node.props.href === `/campaigns?id=${campaign.id}` && text(node).includes("View cause")));
       if (campaign.state === "PendingProof") { assert.match(text(card), /Proof review/); assert.match(text(card), /1 of 2 required approvals/); }
       else assert.ok(text(card).includes(campaign.state));
       assert.equal(String(card.props.className).includes("personalVault"), false, "Photo campaigns must not inherit arisan's grid layout");

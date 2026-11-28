@@ -19,16 +19,16 @@ const COPY: Record<Locale, {
 }> = {
   en: {
     title: "How Salapi works", language: "Language",
-    titles: ["How do donation campaigns work?", "How does the Disaster Vault work?", "How does Arisan work?", "How does Smart Savings work?", "How do public receipts work?"],
-    vault: ["The Disaster Vault is a separate shared D3 pool. D4 campaign donations do not automatically send 1% to it; contributing requires a separate Testnet transaction.", "Payout requests need two of three fixed signers, wait 20 ledgers, and must pass a rolling spending cap of 20% of the current balance over 24 hours. The contract does not choose NGOs."],
-    receipts: "Campaign payouts or refunds, Disaster Vault deposits and payouts, and Arisan draws can leave public Stellar records. A receipt shows what happened on-chain; it does not prove aid reached people or verify an organization.",
+    titles: ["How do causes work?", "How does the Disaster Vault work?", "How does Arisan work?", "How does Smart Savings work?", "How do public receipts work?"],
+    vault: ["The Disaster Vault is a separate shared D3 pool. D4 cause donations do not automatically send 1% to it; contributing requires a separate Testnet transaction.", "Payout requests need two of three fixed signers, wait 20 ledgers, and must pass a rolling spending cap of 20% of the current balance over 24 hours. The contract does not choose NGOs."],
+    receipts: "Cause payouts or refunds, Disaster Vault deposits and payouts, and Arisan draws can leave public Stellar records. A receipt shows what happened on-chain; it does not prove aid reached people or verify an organization.",
     links: ["Read donation guide", "Open Disaster Vault", "Read Arisan guide", "Read Smart Savings guide", "View public activity"],
   },
   id: {
     title: "Cara kerja Salapi", language: "Bahasa",
-    titles: ["Bagaimana campaign donasi bekerja?", "Bagaimana Disaster Vault bekerja?", "Bagaimana Arisan bekerja?", "Bagaimana Smart Savings bekerja?", "Bagaimana bukti transaksi publik bekerja?"],
-    vault: ["Disaster Vault adalah pool bersama D3 yang terpisah. Donasi campaign D4 tidak otomatis mengirim 1% ke sana; kontribusi memerlukan transaksi Testnet terpisah.", "Permintaan payout memerlukan persetujuan dua dari tiga signer tetap, menunggu 20 ledger, dan mematuhi batas pengeluaran bergulir sebesar 20% dari saldo saat ini selama 24 jam. Kontrak tidak memilih NGO."],
-    receipts: "Payout atau refund campaign, setoran dan payout Disaster Vault, serta undian Arisan dapat meninggalkan catatan publik di Stellar. Resi menunjukkan aktivitas on-chain, bukan bukti bantuan sudah sampai atau organisasi telah terverifikasi.",
+    titles: ["Bagaimana cara kerja galang dana?", "Bagaimana Disaster Vault bekerja?", "Bagaimana Arisan bekerja?", "Bagaimana Smart Savings bekerja?", "Bagaimana bukti transaksi publik bekerja?"],
+    vault: ["Disaster Vault adalah pool bersama D3 yang terpisah. Donasi galang dana D4 tidak otomatis mengirim 1% ke sana; kontribusi memerlukan transaksi Testnet terpisah.", "Permintaan payout memerlukan persetujuan dua dari tiga signer tetap, menunggu 20 ledger, dan mematuhi batas pengeluaran bergulir sebesar 20% dari saldo saat ini selama 24 jam. Kontrak tidak memilih NGO."],
+    receipts: "Pencairan atau pengembalian galang dana, setoran dan pencairan Disaster Vault, serta undian Arisan dapat meninggalkan catatan publik di Stellar. Resi menunjukkan aktivitas on-chain, bukan bukti bantuan sudah sampai atau organisasi telah terverifikasi.",
     links: ["Baca panduan donasi", "Buka Disaster Vault", "Baca panduan Arisan", "Baca panduan Smart Savings", "Lihat aktivitas publik"],
   },
   tl: {

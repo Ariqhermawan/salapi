@@ -28,7 +28,7 @@ async function fixture(page: Page, empty = false, unavailable = false) {
       updatedAt: null, ownerId: null, canManage: false, permissionCode: "unauthenticated",
     };
     else if (name === "publicUsernameForWallet") value = { ok: false, error: "This creator has no public username." };
-    else if (name === "campaignRatingState") value = { ok: false, error: "Campaign ratings are unavailable in this preview." };
+    else if (name === "campaignRatingState") value = { ok: false, error: "Cause ratings are unavailable in this preview." };
     else {
       forbidden.push(name ?? request.url());
       return route.fulfill({ status: 403, body: "Read-only candidate QA: mutation blocked" });
@@ -48,7 +48,7 @@ test.describe("D4 organizer gallery, isolated read-only candidate UI", () => {
     page.on("pageerror", error => errors.push(error.message));
     const forbidden = await fixture(page);
     await expect(page.getByRole("heading", { name: campaign.title })).toBeVisible();
-    const gallery = page.getByRole("region", { name: "Campaign photo gallery", exact: true });
+    const gallery = page.getByRole("region", { name: "Cause photo gallery", exact: true });
     await expect(gallery).toBeVisible();
     await expect(gallery).toContainText("Organizer photos");
     await expect(gallery).not.toContainText("AI illustration");
@@ -59,7 +59,7 @@ test.describe("D4 organizer gallery, isolated read-only candidate UI", () => {
       await gallery.getByRole("button", { name: "Next photo", exact: true }).click();
     }
     await expect(gallery.locator('div[role="group"] img')).toHaveAttribute("src", /tino-relief\.png/);
-    await expect(page.getByRole("button", { name: "Publish campaign photos", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Publish cause photos", exact: true })).toHaveCount(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
     expect(errors).toEqual([]); expect(forbidden).toEqual([]);
   });
@@ -67,10 +67,10 @@ test.describe("D4 organizer gallery, isolated read-only candidate UI", () => {
   test("no photos and unavailable storage retain honest, nonblank placeholders", async ({ page }) => {
     for (const unavailable of [false, true]) {
       const forbidden = await fixture(page, true, unavailable);
-      const gallery = page.getByRole("region", { name: "Campaign photo gallery", exact: true });
-      await expect(gallery).toContainText("This campaign has no organizer photos yet.");
+      const gallery = page.getByRole("region", { name: "Cause photo gallery", exact: true });
+      await expect(gallery).toContainText("This cause has no organizer photos yet.");
       await expect(gallery.getByRole("button", { name: "Next photo", exact: true })).toHaveCount(0);
-      await expect(page.getByRole("button", { name: "Publish campaign photos", exact: true })).toHaveCount(0);
+      await expect(page.getByRole("button", { name: "Publish cause photos", exact: true })).toHaveCount(0);
       expect(forbidden).toEqual([]);
       await page.unrouteAll({ behavior: "wait" });
     }

@@ -36,16 +36,16 @@ export default function CircleManageScreen({ circle }: { circle: Circle }) {
       </header>
       <Link href="/campaigns?mode=testnet" className={styles.liveLink}>
         <div>
-          <strong>{isLocalPreview ? c("Explore D4 example campaigns") : c("Manage live Testnet campaigns")}</strong>
+          <strong>{isLocalPreview ? c("Explore D4 example causes") : c("Manage live Testnet causes")}</strong>
           <span>
-            {isLocalPreview ? c("Explore simulated escrow and proof review. No transactions.") : c("Create campaigns, submit proof and review actual D4 escrow.")}
+            {isLocalPreview ? c("Explore simulated escrow and proof review. No transactions.") : c("Create causes, submit proof and review actual D4 escrow.")}
           </span>
         </div>
         {Ico.chev({ size: 17, c: T.action })}
       </Link>
       <div className={styles.notice}>{c("This organizer view is a future concept. No real allowance, custody, reputation score or dispute window is shown here.")}</div>
       <section className={styles.warmCard}>
-        <span className={styles.eyebrow}>{c("Example campaign summary")}</span>
+        <span className={styles.eyebrow}>{c("Example cause summary")}</span>
         <h2>{display.title}</h2>
         <div className={styles.metrics}>
           <div>
@@ -61,7 +61,7 @@ export default function CircleManageScreen({ circle }: { circle: Circle }) {
       </section>
       <section className={styles.card}>
         <h3>{c("Proof of delivery")}</h3>
-        <p>{c("The concept would collect evidence from organizers. In live D4 campaigns, the creator submits a public proof URL and hash, then two configured wallets approve that proof.")}</p>
+        <p>{c("The concept would collect evidence from organizers. In live D4 causes, the creator submits a public proof URL and hash, then two configured wallets approve that proof.")}</p>
         <div className={styles.action}>
           <Btn
             kind="quiet"
