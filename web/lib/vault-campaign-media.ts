@@ -26,7 +26,7 @@ const EXAMPLE_MEDIA: Record<string, VaultCampaignMedia> = {
     coverSrc: "/circles/generated/ate-mei-dialysis.png",
     gallery: ["ate-mei-dialysis", "bohol-clinic-day", "quezon-medical-rides"].map(id => ({
       src: `/circles/generated/${id}.png`, alt: "Related AI medical support concept, not verified campaign evidence",
-      caption: "Related AI concept scene. Not a photo of this campaign or proof of delivery.",
+      caption: "Related AI concept scene. Not a photo of this cause or proof of delivery.",
     })),
     organizerName: "Mei's family",
     organizerPhotoSrc: "/circles/face-2.png",
@@ -36,7 +36,7 @@ const EXAMPLE_MEDIA: Record<string, VaultCampaignMedia> = {
     coverSrc: "/circles/generated/barangay-library.png",
     gallery: ["barangay-library", "bohol-reading-shelves", "quezon-learning-corner"].map(id => ({
       src: `/circles/generated/${id}.png`, alt: "Related AI education concept, not verified campaign evidence",
-      caption: "Related AI concept scene. Not a photo of this campaign or proof of delivery.",
+      caption: "Related AI concept scene. Not a photo of this cause or proof of delivery.",
     })),
     organizerName: "Teachers' Circle, Tubigon",
     organizerPhotoSrc: "/circles/organizers/teachers-tubigon.svg",

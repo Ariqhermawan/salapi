@@ -119,13 +119,13 @@ export default function HomeCirclesCatalog({ campaigns = [], circleLinks = {}, l
         <h2 id="home-circles-title">{homeCopy(locale, "Causes")}</h2>
       </div>
       <Link href="/campaigns?mode=examples" prefetch={false} className={styles.seeAll} aria-label={copy("Browse all example causes")}>{homeCopy(locale, "See all")}<ArrowRight size={16} aria-hidden="true" /></Link>
-      <Link href="/create" prefetch={false} className={styles.startCampaign}>{Ico.plus({ size: 17 })}<span>{copy("Start a campaign")}</span></Link>
+      <Link href="/create" prefetch={false} className={styles.startCampaign}>{Ico.plus({ size: 17 })}<span>{copy("Start a cause")}</span></Link>
       <details className={styles.campaignTools}>
-        <summary title={copy("Campaign tools")}><span className={styles.srOnly}>{copy("Campaign tools")}</span><span aria-hidden="true">···</span></summary>
-        <nav className={styles.otherActions} aria-label={copy("Campaign tools")}>
+        <summary title={copy("Cause tools")}><span className={styles.srOnly}>{copy("Cause tools")}</span><span aria-hidden="true">···</span></summary>
+        <nav className={styles.otherActions} aria-label={copy("Cause tools")}>
           <Link href="/circles/create" prefetch={false} className={styles.explore}>{c("Sketch your own cause")}{Ico.chev({ size: 15 })}</Link>
-          <Link href="/campaigns?mode=testnet" prefetch={false}>{copy("D4 Testnet campaigns")}{Ico.chev({ size: 12 })}</Link>
-          <Link href="/create" prefetch={false}>{copy("Start a campaign")}</Link>
+          <Link href="/campaigns?mode=testnet" prefetch={false}>{copy("D4 Testnet causes")}{Ico.chev({ size: 12 })}</Link>
+          <Link href="/create" prefetch={false}>{copy("Start a cause")}</Link>
         </nav>
       </details>
     </header>
@@ -134,7 +134,7 @@ export default function HomeCirclesCatalog({ campaigns = [], circleLinks = {}, l
       <details className={styles.categoryPicker} ref={categoryPicker}>
         <summary id="home-cause-category" aria-label={copy("Category")} aria-disabled={!ready} onClick={event => { if (!ready) event.preventDefault(); }}>
           <span className={styles.categoryArt}><CauseCategoryDoodle category={category} /></span>
-          <span>{category === "all" ? copy("All campaigns") : circlesCategory(locale, category)}</span>
+          <span>{category === "all" ? copy("All causes") : circlesCategory(locale, category)}</span>
           {Ico.chev({ size: 16 })}
         </summary>
         <fieldset className={styles.categoryChoices} disabled={!ready}>
@@ -162,7 +162,7 @@ export default function HomeCirclesCatalog({ campaigns = [], circleLinks = {}, l
         return <article key={circle.id} className={styles.card} data-testid="home-crowdfunding-card" data-example-cause={circle.id} data-active-card={position === index}>
           <div className={styles.hero} data-testid="home-campaign-hero">
             <Link href={`/circles/${circle.id}`} prefetch={false} className={styles.photo} data-testid="home-campaign-cover" aria-label={copy("View example cause: {title}", { title: display.title })}>
-              <Image src={circle.coverImage ?? "/illustrations/giving.png"} alt={display.imageAlt ?? c("AI-generated fictional campaign illustration")} width={600} height={340} sizes="156px" loading={position === 0 ? "eager" : "lazy"} />
+              <Image src={circle.coverImage ?? "/illustrations/giving.png"} alt={display.imageAlt ?? c("AI-generated fictional cause illustration")} width={600} height={340} sizes="156px" loading={position === 0 ? "eager" : "lazy"} />
             </Link>
             <div className={styles.cardMeta}>
               <span className={styles.example}>{c("Example cause")}</span>
@@ -180,7 +180,7 @@ export default function HomeCirclesCatalog({ campaigns = [], circleLinks = {}, l
               <div className={styles.identity}><strong>{circle.organizer}</strong><small>{circle.organizerLocation}{" "}{c("· Example organizer")}</small><OrganizerTrustSummary exampleOrganizer={organizer} /></div>
             </div>
             <HomeCircleFundingProgress circle={circle} active={ready && position === index} />
-            <Link href={`/circles/${circle.id}`} prefetch={ready && position === index} className={styles.pledge}>{c("View campaign")}<ArrowRight size={19} aria-hidden="true" /></Link>
+            <Link href={`/circles/${circle.id}`} prefetch={ready && position === index} className={styles.pledge}>{c("View cause")}<ArrowRight size={19} aria-hidden="true" /></Link>
           </div>
         </article>;
       })}
@@ -190,7 +190,7 @@ export default function HomeCirclesCatalog({ campaigns = [], circleLinks = {}, l
             <Image src="/illustrations/giving.png" alt="" width={600} height={340} sizes="156px" loading="lazy" />
           </Link>
           <div className={styles.cardMeta}>
-            <span className={styles.category}>{copy("D4 Testnet campaigns")}</span>
+            <span className={styles.category}>{copy("D4 Testnet causes")}</span>
           </div>
           <span className={styles.donationMark}><CampaignDonationBadge support={support.value?.contributions[campaign.id]} /></span>
           <div className={styles.heroCaption}>
@@ -202,14 +202,14 @@ export default function HomeCirclesCatalog({ campaigns = [], circleLinks = {}, l
           <OrganizerTrustSummary />
           <p className={styles.testnetNote}>{homeCopy(locale, "test XLM · no real money")}</p>
           <ConfirmedFundingProgress totalStroops={campaign.total} />
-          <Link href={`/campaigns?id=${campaign.id}`} prefetch={false} className={styles.pledge}>{c("View campaign")}<ArrowRight size={19} aria-hidden="true" /></Link>
+          <Link href={`/campaigns?id=${campaign.id}`} prefetch={false} className={styles.pledge}>{c("View cause")}<ArrowRight size={19} aria-hidden="true" /></Link>
         </div>
       </article>)}
     </div>
     </div>
     {/* Background discovery must not push the primary carousel controls below
         the persistent navigation when it is slow or needs a retry. */}
-    {!isLocalPreview && loading ? <p className={styles.discoveryStatus} role="status">{copy("Checking other Testnet campaigns")}</p> : null}
+    {!isLocalPreview && loading ? <p className={styles.discoveryStatus} role="status">{copy("Checking other Testnet causes")}</p> : null}
     {!isLocalPreview && error ? <div className={styles.discoveryStatus} role="alert"><span>{homeCopy(locale, error)}</span>{onRetry ? <button type="button" onClick={onRetry}>{homeCopy(locale, "Try again")}</button> : null}</div> : null}
   </section>;
 }

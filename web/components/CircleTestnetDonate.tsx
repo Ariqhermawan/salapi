@@ -173,7 +173,7 @@ export default function CircleTestnetDonate({ circle }: { circle: Circle }) {
       {recorded ? <p role="status">{text("Your donor record is saved.")}</p> : <button type="button" className={styles.secondary} disabled={busy || !metadataRetry || identity.status !== "verified" || identity.ownerId !== receipt.ownerId} onClick={retryMetadata}>{text("Verify and retry donor record only")}</button>}
       <div className={styles.receiptActions} data-testid="donation-receipt-actions">
         <Link className={styles.primary} href="/app">{text("Go to Home")}</Link>
-        <button type="button" className={styles.secondary} onClick={goBack} disabled={busy}>{text("Back to campaign")}</button>
+        <button type="button" className={styles.secondary} onClick={goBack} disabled={busy}>{text("Back to cause")}</button>
       </div>
     </section> : review ? <section className={`${styles.card} ${styles.reviewCard}`} aria-label={text("Review Testnet donation")}>
       <h1 ref={focusReviewHeading} tabIndex={-1}>{text("Review before sending")}</h1>
@@ -188,11 +188,11 @@ export default function CircleTestnetDonate({ circle }: { circle: Circle }) {
       <dl className={styles.reviewPrivacy}><div><dt>{text("Public display")}</dt><dd>{review.anonymous ? text("Anonymous") : review.publicProfileOk ? text("Wallet, @username and permitted photo") : text("Wallet only")}</dd></div></dl>
       <p className={styles.reviewBoundary}>{text("Test tokens go to a Testnet demo wallet. Fictional cause, no real money.")}</p>
       <details className={styles.options}><summary>{text("Transaction details")}</summary><div className={styles.optionFields}>
-      <dl><div><dt>{text("Campaign")}</dt><dd>#{review.terms.mapping.campaignId}</dd></div>
+      <dl><div><dt>{text("Cause")}</dt><dd>#{review.terms.mapping.campaignId}</dd></div>
         <div><dt>{text("Beneficiary wallet")}</dt><dd className={styles.address}>{review.terms.mapping.beneficiaryWallet}</dd></div>
       </dl>
       <p>{text("Testnet demo wallets receive test tokens, not the pictured organizer or NGO. Testnet XLM has no monetary value. This D4 contract does not send USDC.")}</p>
-      <p>{text("Native Testnet XLM moves into this campaign's escrow. Your wallet also pays the Stellar network fee in XLM; the actual fee is on the receipt.")}</p>
+      <p>{text("Native Testnet XLM moves into this cause's escrow. Your wallet also pays the Stellar network fee in XLM; the actual fee is on the receipt.")}</p>
       <p>{text("Two configured reviewers must approve the exact proof before release. No timely approval means the contract's refund rules apply. No real-world delivery is guaranteed.")}</p>
       {review.comment && <blockquote>{review.comment}</blockquote>}
       </div></details>
@@ -233,9 +233,9 @@ export default function CircleTestnetDonate({ circle }: { circle: Circle }) {
         setError(""); setReview({ terms: mapping.result, amount, amountStroops: native, ownerId: identity.ownerId, ownerRevision: captureOwnerRevision(), comment: campaignDonorComment(comment)!, anonymous, publicProfileOk: !anonymous && publicProfileOk });
       }}>{text("Review Testnet donation")}</button>
       </div>
-    </section> : !mapping.loading ? <button type="button" className={styles.secondary} disabled={busy} onClick={() => void mapping.refresh()}>{text("Check campaign availability")}</button> : null}
+    </section> : !mapping.loading ? <button type="button" className={styles.secondary} disabled={busy} onClick={() => void mapping.refresh()}>{text("Check cause availability")}</button> : null}
     {error && <p className={styles.error} role="alert">{error}</p>}
-    <details className={styles.options} open={!available && !receipt && !review}><summary>{text("Campaign details")}</summary>
+    <details className={styles.options} open={!available && !receipt && !review}><summary>{text("Cause details")}</summary>
       <div className={styles.optionFields}><h2>{display.title}</h2><strong>{text("Fictional cause, real Testnet transaction")}</strong>
         <p>{text("Testnet demo wallets receive test tokens, not the pictured organizer or NGO. Testnet XLM has no monetary value. This D4 contract does not send USDC.")}</p></div>
       <CircleTestnetSummary circleId={circle.id} result={mapping.result} loading={mapping.loading} onRefresh={mapping.refresh} hideDonate hideDetailsLink />

@@ -6,7 +6,7 @@ const wallets = [
   "GAVWJIZ45MHV2KWBHNBBB7YHU5CPTIDD3YONC4ZNP7IGE6Z3C777OV4H",
   "GAXPCCZD3AKYIRCI5CCX2TRIMVGQ45XEUEZPF5RBUZHYFRRZGN64ZNO3",
 ];
-const campaign = { id: "1", title: "UI fixture campaign", state: "Funding", total: "1000000001", escrow: "1000000001",
+const campaign = { id: "1", title: "UI fixture cause", state: "Funding", total: "1000000001", escrow: "1000000001",
   config: { creator: wallets[0], beneficiary: wallets[1], token: "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
     creator_cut_bps: 500, funding_deadline: "1100", review_deadline: "1200", approvers: wallets },
   proofHash: null as string | null, proofUrl: "", approvals: [] as string[], contribution: { amount: "300000000", refunded: false } };
@@ -44,7 +44,7 @@ async function fixture(page: Page, options: { viewer?: string; now?: string; una
         now: options.now ?? "1000", campaigns: [options.campaign ?? campaign] };
     else if (name === "campaignRatingState") value = {
       ok: true,
-      campaign: { id: "1", title: "UI fixture campaign", state: "Funding", proofAvailable: false },
+      campaign: { id: "1", title: "UI fixture cause", state: "Funding", proofAvailable: false },
       viewer: { signedIn: Boolean(options.viewer), hasDonated: Boolean(options.viewer), canRate: false, rating: null, comment: "" },
       ratings: [], totalRatings: 0, average: 0,
     };
@@ -63,12 +63,12 @@ async function fixture(page: Page, options: { viewer?: string; now?: string; una
       const summary = request?.kind === "create"
         ? `Create “${request.input?.title}” on Stellar Testnet. Beneficiary: ${request.input?.beneficiary}. Creator share: ${request.input?.creatorCut}%. Funding deadline: ${request.input?.fundingDeadline}; review deadline: ${request.input?.reviewDeadline}. Approvers: ${request.input?.approvers?.join(", ")}. These terms cannot be changed.`
         : request?.kind === "donate"
-          ? `Donate ${xlm(request.amountStroops ?? "0")} Testnet XLM to “${current.title}”, campaign #${request.campaignId}. Funds remain in escrow pending proof review.`
+          ? `Donate ${xlm(request.amountStroops ?? "0")} Testnet XLM to “${current.title}”, cause #${request.campaignId}. Funds remain in escrow pending proof review.`
           : request?.kind === "refund"
-            ? `Return your full donation of ${xlm(current.contribution.amount)} Testnet XLM from “${current.title}”, campaign #${request.campaignId}, to your wallet.`
+            ? `Return your full donation of ${xlm(current.contribution.amount)} Testnet XLM from “${current.title}”, cause #${request.campaignId}, to your wallet.`
             : request?.kind === "submit_proof"
-              ? `Submit proof ${request.hash} and ${request.url} for “${current.title}”, campaign #${request.campaignId}. It cannot be replaced.`
-              : `Review the exact ${request?.kind} action for “${current.title}”, campaign #${request?.campaignId}.`;
+              ? `Submit proof ${request.hash} and ${request.url} for “${current.title}”, cause #${request.campaignId}. It cannot be replaced.`
+              : `Review the exact ${request?.kind} action for “${current.title}”, cause #${request?.campaignId}.`;
       value = { ok: true, intentId: "11111111-1111-4111-8111-111111111111", action,
         summary,
         feeStroops: "100", expiresAt: "2099-01-01T00:00:00.000Z" };
@@ -105,7 +105,7 @@ test.describe("D4 isolated local UI and HTTP authorization", () => {
       await route.fulfill({ contentType: "text/x-component", body: `0:{"a":"$@1","f":"","i":false}\n1:${JSON.stringify(value)}\n` });
     });
     await page.goto("/causes");
-    const filters = page.getByRole("group", { name: "Campaign filters", exact: true });
+    const filters = page.getByRole("group", { name: "Cause filters", exact: true });
     await expect(filters.locator('button[aria-pressed]')).toHaveCount(10);
     await expect(filters.getByRole("button", { name: /^Status:/ })).toBeVisible();
     for (const label of ["Disaster relief", "Medical", "Education", "Community", "Family", "Creator support", "Care & meals", "Volunteer action", "Animal care"]) {
@@ -122,7 +122,7 @@ test.describe("D4 isolated local UI and HTTP authorization", () => {
     await expect(cardStatus).toContainText("Open for contributions");
     await expect(cardStatus).toContainText("Funding closes");
     await expect(cardStatus).toContainText("UTC");
-    await page.getByRole("link", { name: /UI fixture campaign/ }).click();
+    await page.getByRole("link", { name: /UI fixture cause/ }).click();
     await expect(page).toHaveURL(/\/campaigns\?id=1$/);
     const detailStatus = page.getByTestId("campaign-lifecycle-status");
     await expect(detailStatus).toContainText("Open for contributions");
@@ -166,7 +166,7 @@ test.describe("D4 isolated local UI and HTTP authorization", () => {
     await expect(review).toBeVisible();
     await expect(review.getByRole("heading", { name: "Review before sending" })).toBeFocused();
     await expect.poll(() => page.locator("#app-content").evaluate(element => element.scrollTop)).toBe(0);
-    await expect(review).toContainText("UI fixture campaign");
+    await expect(review).toContainText("UI fixture cause");
     await expect(review).toContainText("≈ $6.50");
     await expect(review).toContainText("58 Testnet XLM");
     await expect(review).toContainText("Beneficiary");
@@ -193,11 +193,11 @@ test.describe("D4 isolated local UI and HTTP authorization", () => {
     await expect(receipt.getByRole("link", { name: "View verified Stellar receipt" })).toHaveAttribute("href", `https://stellar.expert/explorer/testnet/tx/${fixtureHash}`);
     await expect(receipt.getByText(fixtureHash, { exact: true })).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath("d4-receipt-390.png") });
-    await receipt.getByText("Campaign details", { exact: true }).click();
+    await receipt.getByText("Cause details", { exact: true }).click();
     await expect(receipt.getByText(fixtureHash, { exact: true })).toBeVisible();
     await expect(receipt).toContainText("Donor activity");
     await expect(receipt.getByRole("link", { name: "Go to Home", exact: true })).toHaveAttribute("href", "/");
-    await expect(receipt.getByRole("link", { name: "Back to campaign", exact: true })).toHaveAttribute("href", "/campaigns?id=1");
+    await expect(receipt.getByRole("link", { name: "Back to cause", exact: true })).toHaveAttribute("href", "/campaigns?id=1");
     await expect(receipt).toContainText("donor activity record is not saved");
     await expect(receipt).not.toContainText("Donor record saved");
     expect(preparations).toHaveLength(2);
@@ -287,7 +287,7 @@ test.describe("D4 isolated local UI and HTTP authorization", () => {
       } else {
         await openDonationAmount(page, "6.50");
       }
-      const review = page.getByRole("button", { name: variant.create ? "Review campaign terms" : "Continue to review", exact: true });
+      const review = page.getByRole("button", { name: variant.create ? "Review cause terms" : "Continue to review", exact: true });
       await review.scrollIntoViewIfNeeded();
       // Re-enter and pause the wrapper fade so opening during motion is tested,
       // not only after its animation has completed.
@@ -299,7 +299,7 @@ test.describe("D4 isolated local UI and HTTP authorization", () => {
         if (animation) { animation.currentTime = 80; animation.pause(); }
       });
       await review.click();
-      const dialog = page.getByRole("dialog", { name: "Confirm campaign transaction", exact: true });
+      const dialog = page.getByRole("dialog", { name: "Confirm cause transaction", exact: true });
       await expect(dialog).toBeVisible();
       await expect(dialog).toBeFocused();
       const geometry = await dialog.evaluate(node => {
@@ -344,21 +344,21 @@ test.describe("D4 isolated local UI and HTTP authorization", () => {
     await page.getByLabel("Review closes", { exact: true }).fill("2030-01-02T12:00");
     await page.getByRole("button", { name: "Continue", exact: true }).click();
     for (let i = 0; i < 3; i++) await page.getByLabel(`${i === 0 ? "4. " : ""}Approver ${i + 1} public wallet`, { exact: true }).fill(wallets[i]);
-    await page.getByRole("button", { name: "Review campaign terms", exact: true }).click();
+    await page.getByRole("button", { name: "Review cause terms", exact: true }).click();
     await expect(page.getByRole("dialog")).toContainText("cannot be changed"); expect(writes).toHaveLength(0);
     expect(preparations).toHaveLength(1);
     expect(preparations[0]).toMatchObject({ kind: "create", input: { title: "Test release", creatorCut: "5.25", beneficiary: wallets[1], approvers: wallets } });
     await page.getByRole("button", { name: "Confirm transaction", exact: true }).click();
-    await expect(page.getByRole("link", { name: "Open created campaign #2" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Open created cause #2" })).toBeVisible();
     expect(writes).toEqual([{ name: "campaignCreate", args: ["11111111-1111-4111-8111-111111111111"] }]);
   });
   test("campaign wizard validates each step and keeps terms when going back", async ({ page }) => {
     const { writes, preparations } = await fixture(page, { viewer: wallets[0] }, "/campaigns?create=1");
     await page.getByRole("button", { name: "Continue", exact: true }).click();
-    await expect(page.getByText("Enter a campaign name.", { exact: true })).toBeVisible();
+    await expect(page.getByText("Enter a cause name.", { exact: true })).toBeVisible();
     expect(writes).toHaveLength(0); expect(preparations).toHaveLength(0);
 
-    await page.getByLabel("1. Name your cause", { exact: true }).fill("Wizard campaign");
+    await page.getByLabel("1. Name your cause", { exact: true }).fill("Wizard cause");
     await page.getByRole("button", { name: "Continue", exact: true }).click();
     await page.getByLabel("Beneficiary public wallet", { exact: true }).fill(wallets[1]);
     await page.getByLabel("Creator share, 0 to 10%", { exact: true }).fill("11");
@@ -376,7 +376,7 @@ test.describe("D4 isolated local UI and HTTP authorization", () => {
     await expect(page.getByLabel("Review closes", { exact: true })).toHaveValue("2030-01-02T12:00");
     await page.getByRole("button", { name: "Continue", exact: true }).click();
     await expect(page.getByLabel("4. Approver 1 public wallet", { exact: true })).toBeVisible();
-    await page.getByRole("button", { name: "Review campaign terms", exact: true }).click();
+    await page.getByRole("button", { name: "Review cause terms", exact: true }).click();
     await expect(page.getByText(/Enter complete Stellar public wallet addresses/)).toBeVisible();
     expect(writes).toHaveLength(0); expect(preparations).toHaveLength(0);
   });
@@ -386,7 +386,7 @@ test.describe("D4 isolated local UI and HTTP authorization", () => {
     await page.getByRole("button", { name: "Back", exact: true }).click();
     await page.getByRole("button", { name: "Back", exact: true }).click();
     await expect(page).toHaveURL(/\/campaigns\?mode=testnet$/);
-    await page.getByRole("link", { name: /UI fixture campaign/ }).click();
+    await page.getByRole("link", { name: /UI fixture cause/ }).click();
     await expect(page).toHaveURL(/\/campaigns\?id=1$/);
     const input = await openDonationAmount(page);
     await expect(input).toHaveValue("");
@@ -420,9 +420,9 @@ test.describe("D4 isolated local UI and HTTP authorization", () => {
     });
   }
 });
-test("D4 is reachable from Circles without using preview campaign data", async ({ page }) => {
+test("D4 is reachable from Circles without using preview cause data", async ({ page }) => {
   await page.goto("/circles");
-  await expect(page.getByRole("link", { name: /^Open donation campaigns/ })).toHaveAttribute("href", "/campaigns?mode=testnet");
+  await expect(page.getByRole("link", { name: /^Open donation causes/ })).toHaveAttribute("href", "/campaigns?mode=testnet");
 });
 test("D4 live deployment identity and real on-chain reads (opt-in, no mocks)", async ({ page }) => {
   const expected = process.env.D4_E2E_CONTRACT;

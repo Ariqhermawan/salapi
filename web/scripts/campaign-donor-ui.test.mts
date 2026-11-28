@@ -176,7 +176,7 @@ test("anonymous component presentation discards even contradictory response iden
   assert.doesNotMatch(html, /hidden-photo|class="address"|class="details"/);
 });
 test("empty app log explains incomplete history instead of claiming no donations", async () => {
-  const h = setup(); await ready(h, response([])); const html = h.html(); assert.match(html, /No confirmed app donor records yet/); assert.match(html, /does not mean the campaign received no funds/);
+  const h = setup(); await ready(h, response([])); const html = h.html(); assert.match(html, /No confirmed app donor records yet/); assert.match(html, /does not mean the cause received no funds/);
 });
 test("schema/setup error is not rendered as empty ledger and retry uses same campaign", async () => {
   const h = setup(); await ready(h, { ok: false, campaignId: "1", code: "not_configured" }); assert.match(h.html(), /Donor log setup is pending/);

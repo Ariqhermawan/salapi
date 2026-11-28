@@ -14,7 +14,7 @@ type VaultOverview = {
 function unavailableVaults(): VaultOverview {
   return {
     rooms: { ready: false, error: "We couldn't load your rooms." },
-    campaigns: { ok: false, error: "We couldn't load your campaigns." },
+    campaigns: { ok: false, error: "We couldn't load your causes." },
     pool: { ok: false, error: "The community pool is temporarily unavailable." },
     legacyCircle: null,
   };

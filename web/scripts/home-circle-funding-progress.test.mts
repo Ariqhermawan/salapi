@@ -182,7 +182,7 @@ test("loading, wrong campaign and unavailable linkage never display old or fixtu
     assert.match(html, /role="status"/); assert.doesNotMatch(html, /100 XLM|74%|0 XLM|data-funding-kind="example"|<progress/);
   }
   const inactive = fixture({ result: ready() }); const html = inactive.render(false);
-  assert.match(html, /View campaign for funding/); assert.doesNotMatch(html, /100 XLM|74%/);
+  assert.match(html, /View cause funding/); assert.doesNotMatch(html, /100 XLM|74%/);
   assert.deepEqual(inactive.calls.readers, []);
   const unmapped = fixture({ result: failure("unmapped") }).render();
   assert.match(unmapped, /data-funding-kind="example"/); assert.match(unmapped, /Example progress/); assert.match(unmapped, /74%/);

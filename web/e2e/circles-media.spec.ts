@@ -29,7 +29,7 @@ test("a cold gallery waits for real React handlers and the first permitted Next 
   });
   try {
     await page.goto("/circles/tino-relief", { waitUntil: "domcontentloaded", timeout: 45000 });
-    const gallery = page.getByRole("region", { name: "Fictional campaign photo gallery", exact: true });
+    const gallery = page.getByRole("region", { name: "Fictional cause photo gallery", exact: true });
     const next = gallery.getByRole("button", { name: "Next photo", exact: true });
     const caption = gallery.locator("figcaption");
     await expect(gallery).toBeVisible();
@@ -56,7 +56,7 @@ async function noHorizontalOverflow(page: Page) {
 for (const width of [320, 390, 1280]) test(`gallery and fictional donor feed are usable at ${width}px`, async ({ page }) => {
   await page.setViewportSize({ width, height: width === 1280 ? 800 : 844 });
   await page.goto("/circles/tino-relief", { waitUntil: "domcontentloaded", timeout: 45000 });
-  const gallery = page.getByRole("region", { name: "Fictional campaign photo gallery", exact: true });
+  const gallery = page.getByRole("region", { name: "Fictional cause photo gallery", exact: true });
   await expect(gallery).toBeVisible({ timeout: 20000 });
   await expect(gallery.getByRole("button", { name: /^Show photo/ })).toHaveCount(3);
   const caption = gallery.locator("figcaption");
@@ -66,7 +66,7 @@ for (const width of [320, 390, 1280]) test(`gallery and fictional donor feed are
   const targetSize = width < 1024 ? 44 : 36; // Desktop app frame is visually scaled inside the page.
   expect(bounds?.width).toBeGreaterThanOrEqual(targetSize); expect(bounds?.height).toBeGreaterThanOrEqual(targetSize);
   await next.click(); await expect(caption).toContainText("Photo 2 of 3");
-  await expect(caption).toContainText(/Not an actual campaign photo|Not a photo of this campaign/);
+  await expect(caption).toContainText(/Not an actual cause photo|Not a photo of this cause/);
   await gallery.getByRole("button", { name: "Previous photo", exact: true }).click();
   await expect(caption).toContainText("Photo 1 of 3");
   await gallery.getByRole("button", { name: "Show photo 3 of 3", exact: true }).click();
@@ -109,7 +109,7 @@ test("organizer identities show a fictional individual portrait or NGO logo with
   }
 });
 
-test("Home shows only open Testnet campaigns and labels missing campaign photos honestly", async ({ page }) => {
+test("Home shows only open Testnet causes and labels missing cause photos honestly", async ({ page }) => {
   const now = Math.floor(Date.now() / 1000);
   await mockHomeCampaigns(page, [
     homeCampaign("7", "Older open campaign", now),
@@ -128,7 +128,7 @@ test("Home shows only open Testnet campaigns and labels missing campaign photos 
   await expect(cards.nth(1)).toHaveAttribute("href", "/campaigns?id=7");
   await expect(causes).not.toContainText("Closed campaign");
   await expect(causes).not.toContainText("Expired campaign");
-  await expect(causes).toContainText("No campaign photo shared");
+  await expect(causes).toContainText("No cause photo shared");
   await expect(causes.getByRole("link", { name: "See all", exact: true })).toHaveAttribute("href", "/campaigns?mode=testnet");
   await noHorizontalOverflow(page);
 });

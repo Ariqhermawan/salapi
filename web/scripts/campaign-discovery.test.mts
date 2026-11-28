@@ -104,6 +104,20 @@ test("D4 lifecycle copy describes existing contract states in all four locales a
   }
 });
 
+test("cause discovery uses cause wording while keeping D4 contract copy explicit", () => {
+  const expected = {
+    en: ["Causes", "Testnet causes", "Recurring causes", "Search causes"],
+    tl: ["Mga fundraiser", "Mga fundraiser sa Testnet", "Mga paulit-ulit na fundraiser", "Maghanap ng fundraiser"],
+    id: ["Galang dana", "Galang dana Testnet", "Galang dana berulang", "Cari galang dana"],
+    vi: ["Các mục đích", "Các mục đích Testnet", "Các mục đích định kỳ", "Tìm mục đích"],
+  } as const;
+  for (const locale of LOCALES) {
+    const c = discoveryCopy.campaignDiscoveryCopy(locale);
+    assert.deepEqual([c("Causes"), c("Testnet causes"), c("Recurring causes"), c("Search causes")], expected[locale]);
+    assert.ok(c("Cause terms and balances are read from the Stellar Testnet D4 contract. Category labels are Salapi discovery metadata; they are not contract fields.").includes("D4"));
+  }
+});
+
 test("D4 lifecycle filters keep their existing state values and still isolate open and released campaigns", () => {
   const open = statusFixture();
   const released = statusFixture({ id: "3", state: "Released", escrow: "0" });
@@ -187,12 +201,12 @@ test("actual mode navigation has explicit links, one current page, and truthful 
     const tree = exports.default({ view }), c = discoveryCopy.campaignDiscoveryCopy(locale);
     const links = nodes(tree).filter(node => node.type === "Link");
     assert.deepEqual(links.map(node => node.props.href), ["/campaigns?mode=examples", "/campaigns?mode=testnet", "/campaigns?mode=recurring"]);
-    assert.ok(text(tree).includes(c("Recurring campaigns")));
+    assert.ok(text(tree).includes(c("Recurring causes")));
     assert.match(readFileSync(new URL("../components/CampaignDiscoveryNav.module.css", import.meta.url), "utf8"), /grid-template-columns:\s*repeat\(3,\s*minmax\(0,\s*1fr\)\)/);
     assert.equal(links.filter(node => node.props["aria-current"] === "page").length, 1);
     assert.equal(links.find(node => node.props["aria-current"] === "page")?.props.href, `/campaigns?mode=${view}`);
     assert.ok(text(tree).includes(c(view === "examples" ? "Categories, organizer profiles and updates. Fictional examples, no payments." : "Separate D4 escrow in valueless Testnet XLM. Circles example totals are not contract balances.")));
-    assert.equal(nodes(tree).find(node => node.type === "nav")?.props["aria-label"], c("Donation discovery"));
+    assert.equal(nodes(tree).find(node => node.type === "nav")?.props["aria-label"], c("Cause discovery"));
   }
 });
 
@@ -288,8 +302,8 @@ test("catalog entry and explicit flag0 examples retain truthful labels and separ
     assert.match(text(screen.tree), /No live donations or on-chain receipts/);
     const standalone = catalog(preview, false);
     standalone.back(); assert.deepEqual(standalone.backCalls, ["/vaults"]);
-    assert.ok(nodes(standalone.tree).some(node => node.type === "Link" && node.props.href === "/campaigns?mode=testnet" && text(node).includes("Open donation campaigns")));
-    assert.ok(text(standalone.tree).includes(preview ? "local sample data. No transactions." : "Testnet campaign escrow, proof review and two wallet approvals."));
+    assert.ok(nodes(standalone.tree).some(node => node.type === "Link" && node.props.href === "/campaigns?mode=testnet" && text(node).includes("Open donation causes")));
+    assert.ok(text(standalone.tree).includes(preview ? "local sample data. No transactions." : "Testnet cause escrow, proof review and two wallet approvals."));
     assert.deepEqual(standalone.calls, { network: 0, action: 0, storage: 0 });
     assert.deepEqual(screen.calls, { network: 0, action: 0, storage: 0 });
   }
@@ -378,7 +392,7 @@ test("actual D4 media is restricted to canonical preview identity and never appl
     const screen = campaignCard(campaign, preview);
     assert.equal(nodes(screen.tree).filter(node => node.type === "Image").length, preview ? 1 : 0);
     assert.equal(nodes(screen.tree).some(node => String(node.props.href ?? "").startsWith("/circles/")), preview);
-    if (preview) assert.match(text(screen.tree), /Illustrative campaign photo|Fictional organizer example/);
+    if (preview) assert.match(text(screen.tree), /Illustrative cause photo|Fictional organizer example/);
     assert.deepEqual(screen.calls, { network: 0, action: 0, storage: 0 });
   }
   const original = fixtures[0];

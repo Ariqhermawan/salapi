@@ -54,7 +54,7 @@ function dictionary(locale: Locale, key: string, vars?: Record<string, string | 
 }
 
 // Executes real component functions and local helpers, not browser/SDK APIs.
-function mount(name: typeof names[number], locale: Locale, options: { preview?: boolean; currency?: Locale; next?: string | null; framed?: boolean; hash?: string; denied?: boolean; walletState?: () => Promise<{ ok: false; error: string }>; myHandle?: () => Promise<string | null>; recentRecipients?: string[]; receiveAccount?: () => Promise<AccountDetailsResult> } = {}) {
+function mount(name: typeof names[number], locale: Locale, options: { preview?: boolean; supabase?: boolean; currency?: Locale; next?: string | null; framed?: boolean; hash?: string; denied?: boolean; walletState?: () => Promise<{ ok: false; error: string }>; myHandle?: () => Promise<string | null>; recentRecipients?: string[]; receiveAccount?: () => Promise<AccountDetailsResult> } = {}) {
   const preview = options.preview ?? true;
   const memory = new Map<string, string>();
   const storage = { getItem(key: string) { if (options.denied) throw Error("Isolated denied storage"); return memory.get(key) ?? null; }, setItem(key: string, value: string) { if (options.denied) throw Error("Isolated denied storage"); memory.set(key, value); }, removeItem(key: string) { memory.delete(key); } };
@@ -147,7 +147,7 @@ function mount(name: typeof names[number], locale: Locale, options: { preview?: 
       if (dependency === "@/lib/authRedirect") return { authRedirectPath };
       if (dependency === "@/lib/ui/app-navigation") return { safeAppFallback };
       if (dependency === "@/lib/admin-host") return adminHost;
-      if (dependency === "@/lib/supabase/env") return { supabaseConfigured: () => true };
+      if (dependency === "@/lib/supabase/env") return { supabaseConfigured: () => options.supabase ?? true };
       if (dependency === "@/app/wallet-setup-actions") return { initializeWallet() { calls.serverWrites++; throw Error("Write forbidden"); } };
       if (dependency === "@/app/referral-actions") return { async applySignInReferral() { return null; } };
       if (dependency === "@/lib/referral") return { signupReturnPath };
@@ -293,16 +293,16 @@ for (const locale of LOCALES) {
     const ui = mount("SignInScreen", locale, { next: "/send?to=receiver" }); await ui.flush(); ui.find(m("Enter local preview"));
     ui.click(m("Enter local preview")); await ui.flush(); assert.deepEqual(ui.calls.navigations, ["/send?to=receiver"]); assert.equal(ui.calls.auth, 0); assert.equal(ui.calls.cookies, 0);
   });
-  test(`${locale}: configured flag-0 guest entry preserves safe next without OAuth or session changes`, async () => {
-    const ui = mount("SignInScreen", locale, { preview: false, next: "/campaigns?create=1" }); await ui.flush(); ui.find(m("Cancel"));
-    ui.click(m("Cancel")); await ui.flush(); assert.deepEqual(ui.calls.navigations, ["/campaigns?create=1"]); assert.equal(ui.calls.auth, 0); assert.equal(ui.calls.cookies, 0);
+  test(`${locale}: disabled auth setup demo entry preserves safe next without OAuth or session changes`, async () => {
+    const ui = mount("SignInScreen", locale, { preview: false, supabase: false, next: "/campaigns?create=1" }); await ui.flush(); ui.find(m("Explore demo"));
+    ui.click(m("Explore demo")); await ui.flush(); assert.deepEqual(ui.calls.navigations, ["/campaigns?create=1"]); assert.equal(ui.calls.auth, 0); assert.equal(ui.calls.cookies, 0);
   });
 }
 
-test("guest entry rejects external next targets without exposing unsupported phone sign-in", async () => {
-  const ui = mount("SignInScreen", "id", { preview: false, next: "//evil.example" }); await ui.flush(); ui.click(copy.moneyText("id", "Cancel")); await ui.flush();
+test("disabled auth setup demo entry rejects external next targets and does not enable phone authentication", async () => {
+  const ui = mount("SignInScreen", "id", { preview: false, supabase: false, next: "//evil.example" }); await ui.flush(); ui.click(copy.moneyText("id", "Explore demo")); await ui.flush();
   assert.deepEqual(ui.calls.navigations, ["/app"]); assert.equal(ui.calls.auth, 0); assert.equal(ui.calls.cookies, 0);
-  assert.equal(nodes(ui.tree).some(node => text(node.props.children).includes("Phone sign-in · coming soon")), false);
+  assert.equal(text(ui.tree).includes(copy.moneyText("id", "Phone sign-in · coming soon")), false);
 });
 
 test("Google sign-in from the landing phone frame navigates the top window and returns to the landing root", async () => {

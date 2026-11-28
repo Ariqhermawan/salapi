@@ -11,7 +11,7 @@ export type RecurringPreviewSetup = {
 };
 
 export const RECURRING_CAMPAIGN_PREVIEW_NOTICE =
-  "Local preview only. Active D4 campaigns support one proof, approval by two of three configured wallets, and one release. D4 does not support payout stages.";
+  "Local preview only. Active D4 causes support one proof, approval by two of three configured wallets, and one release. D4 does not support payout stages.";
 
 export const RECURRING_CAMPAIGN_FEE_PREVIEW_NOTICE =
   "Fee examples on this prototype are not active D4 contract terms.";

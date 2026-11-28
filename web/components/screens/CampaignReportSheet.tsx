@@ -109,7 +109,7 @@ export default function CampaignReportSheet({ campaignId }: { campaignId: string
         <button type="button" onClick={close}>Done</button>
       </div> : <>
         <h2 id="cause-report-title">Report this cause</h2>
-        <p className={styles.causeName}>{title || `Campaign #${campaignId}`}</p>
+        <p className={styles.causeName}>{title || `Cause #${campaignId}`}</p>
         <p className={styles.intro}>All fields are required. Add at least one photo.</p>
         {identity.loading ? <p role="status" className={styles.notice}>Checking your account…</p> : identity.unavailable ? <p role="alert" className={styles.notice}>Reports are unavailable right now. Nothing was saved.</p>
           : !identity.ownerId ? <div className={styles.guest}><p>Sign in to report this cause.</p><Link href="/signin">Sign in →</Link></div> : null}

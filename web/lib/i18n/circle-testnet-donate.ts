@@ -6,7 +6,7 @@ const messages = {
   "2 · Review": { id: "2 · Tinjau", tl: "2 · Suriin", vi: "2 · Kiểm tra" },
   "3 · Receipt": { id: "3 · Bukti transaksi", tl: "3 · Resibo", vi: "3 · Biên nhận" },
   "Privacy and comment (optional)": { id: "Privasi dan komentar (opsional)", tl: "Privacy at komento (opsyonal)", vi: "Quyền riêng tư và bình luận (tùy chọn)" },
-  "Campaign details": { id: "Detail campaign", tl: "Mga detalye ng campaign", vi: "Chi tiết chiến dịch" },
+  "Cause details": { id: "Detail galang dana", tl: "Mga detalye ng fundraiser", vi: "Chi tiết mục đích" },
   "After reload, a recovered donor record defaults to anonymous with no comment or profile permission. Existing saved records are not changed. Recovery never resends funds.": {
     id: "Setelah reload, catatan donor yang dipulihkan otomatis anonim tanpa komentar atau izin profil. Catatan yang sudah tersimpan tidak diubah. Pemulihan tidak mengirim ulang dana.",
     tl: "Pagkatapos mag-reload, anonymous ang recovered donor record, walang komento o pahintulot sa profile. Hindi binabago ang naka-save na record. Hindi muling ipinapadala ang pondo.",
@@ -29,7 +29,7 @@ const messages = {
   "View Testnet receipt": { id: "Lihat bukti Testnet", tl: "Tingnan ang Testnet receipt", vi: "Xem biên nhận Testnet" },
   "Your donor record is saved.": { id: "Catatan donor Anda tersimpan.", tl: "Naka-save ang donor record mo.", vi: "Đã lưu bản ghi nhà tài trợ của bạn." },
   "Verify and retry donor record only": { id: "Verifikasi dan ulangi catatan donor saja", tl: "I-verify at ulitin lamang ang donor record", vi: "Xác minh và chỉ thử lại bản ghi nhà tài trợ" },
-  "Back to campaign": { id: "Kembali ke campaign", tl: "Bumalik sa campaign", vi: "Quay lại chiến dịch" },
+  "Back to cause": { id: "Kembali ke galang dana", tl: "Bumalik sa fundraiser", vi: "Quay lại mục đích" },
   "Go to Home": { id: "Ke beranda", tl: "Pumunta sa Home", vi: "Về trang chủ" },
   "Review Testnet donation": { id: "Tinjau donasi Testnet", tl: "Suriin ang Testnet donation", vi: "Xem lại quyên góp Testnet" },
   "Review before sending": { id: "Tinjau sebelum mengirim", tl: "Suriin bago ipadala", vi: "Xem lại trước khi gửi" },
@@ -42,11 +42,11 @@ const messages = {
     id: "Token uji masuk ke wallet demo Testnet. Tujuan fiktif, bukan uang nyata.",
     tl: "Sa Testnet demo wallet mapupunta ang test tokens. Kathang-isip ang layunin, hindi totoong pera.",
     vi: "Token thử nghiệm chuyển vào ví demo Testnet. Mục tiêu hư cấu, không phải tiền thật." },
-  "Native Testnet XLM moves into this campaign's escrow. Your wallet also pays the Stellar network fee in XLM; the actual fee is on the receipt.": {
-    id: "XLM Testnet masuk ke escrow campaign ini. Wallet Anda juga membayar biaya jaringan Stellar dalam XLM; biaya aktual ada di bukti transaksi.",
-    tl: "Papasok ang native Testnet XLM sa escrow ng campaign na ito. Magbabayad din ang wallet mo ng Stellar network fee sa XLM; nasa receipt ang aktuwal na fee.",
-    vi: "Testnet XLM gốc chuyển vào escrow của chiến dịch này. Ví của bạn cũng trả phí mạng Stellar bằng XLM; phí thực tế có trên biên nhận." },
-  "Campaign": { id: "Campaign", tl: "Campaign", vi: "Chiến dịch" },
+  "Native Testnet XLM moves into this cause's escrow. Your wallet also pays the Stellar network fee in XLM; the actual fee is on the receipt.": {
+    id: "XLM Testnet masuk ke escrow galang dana ini. Wallet Anda juga membayar biaya jaringan Stellar dalam XLM; biaya aktual ada di bukti transaksi.",
+    tl: "Papasok ang native Testnet XLM sa escrow ng fundraiser na ito. Magbabayad din ang wallet mo ng Stellar network fee sa XLM; nasa receipt ang aktuwal na fee.",
+    vi: "Testnet XLM gốc chuyển vào escrow của mục đích này. Ví của bạn cũng trả phí mạng Stellar bằng XLM; phí thực tế có trên biên nhận." },
+  "Cause": { id: "Galang dana", tl: "Fundraiser", vi: "Mục đích" },
   "Beneficiary wallet": { id: "Wallet penerima", tl: "Beneficiary wallet", vi: "Ví người nhận" },
   "Creator share": { id: "Bagian pembuat", tl: "Bahagi ng creator", vi: "Phần của người tạo" },
   "Public display": { id: "Tampilan publik", tl: "Pampublikong pagpapakita", vi: "Hiển thị công khai" },
@@ -99,7 +99,7 @@ const messages = {
     id: "Maksimal 500 byte UTF-8. Jangan sertakan informasi pribadi; komentar anonim tetap publik.",
     tl: "Hanggang 500 UTF-8 bytes. Huwag ilagay ang pribadong impormasyon; pampubliko pa rin ang anonymous comments.",
     vi: "Tối đa 500 byte UTF-8. Không thêm thông tin riêng tư; bình luận ẩn danh vẫn công khai." },
-  "Check campaign availability": { id: "Periksa ketersediaan campaign", tl: "Suriin ang availability ng campaign", vi: "Kiểm tra tình trạng chiến dịch" },
+  "Check cause availability": { id: "Periksa ketersediaan galang dana", tl: "Suriin ang availability ng fundraiser", vi: "Kiểm tra tình trạng mục đích" },
   "The donor record is not saved yet. Check the receipt, then retry metadata only. Do not send again.": {
     id: "Catatan donor belum tersimpan. Periksa bukti, lalu ulangi metadata saja. Jangan kirim lagi.",
     tl: "Hindi pa naka-save ang donor record. Suriin ang receipt, saka ulitin lamang ang metadata. Huwag magpadala muli.",

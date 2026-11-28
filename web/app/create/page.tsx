@@ -5,13 +5,13 @@ import PrototypeCreateCauseScreen from "@/components/screens/PrototypeCreateCaus
 import RecurringCampaignScreen from "@/components/screens/RecurringCampaignScreen";
 import { isLocalPreview } from "@/lib/local-preview";
 
-export const metadata = { title: "Create a cause · Salapi", description: "Create a campaign on Stellar Testnet with fixed recipients, deadlines, and three reviewers." };
+export const metadata = { title: "Create a cause · Salapi", description: "Create a cause on Stellar Testnet with fixed recipients, deadlines, and three reviewers." };
 
 export default async function CreateCausePage({ searchParams }: { searchParams: Promise<{ kind?: string }> }) {
   const { kind } = await searchParams;
   if (isLocalPreview) return <Suspense fallback={null}><PrototypeCreateCauseScreen /></Suspense>;
   if (kind === "recurring") return <RecurringCampaignScreen standaloneCreate />;
-  return <><nav aria-label="Campaign type" style={{ display: "flex", justifyContent: "center", gap: 16, padding: 12 }}>
-      <Link href="/create">One-time campaign</Link><Link href="/create?kind=recurring">Recurring stages</Link>
+  return <><nav aria-label="Cause type" style={{ display: "flex", justifyContent: "center", gap: 16, padding: 12 }}>
+      <Link href="/create">One-time cause</Link><Link href="/create?kind=recurring">Recurring cause</Link>
     </nav><CampaignScreen id="" initialCreate standaloneCreate /></>;
 }

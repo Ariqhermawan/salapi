@@ -39,13 +39,13 @@ export const metadata: Metadata = {
     siteName: "Salapi",
     title: "Salapi, crypto-invisible fintech for the Philippines and Indonesia",
     description:
-      "Community money on Stellar Testnet. Proof-gated campaigns, Arisan, and payments by username.",
+      "Community money on Stellar Testnet. Proof-gated causes, Arisan, and payments by username.",
   },
   twitter: {
     card: "summary_large_image",
     title: "Salapi, crypto-invisible fintech",
     description:
-      "Community money on Stellar Testnet. Proof-gated campaigns, Arisan, and payments by username.",
+      "Community money on Stellar Testnet. Proof-gated causes, Arisan, and payments by username.",
   },
 };
 

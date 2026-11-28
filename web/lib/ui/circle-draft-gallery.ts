@@ -100,7 +100,7 @@ function legacyPhoto(src: string): DraftGalleryPhoto | null {
   return {
     src,
     alt: "Restored legacy example cover. Not a verified photo of this draft.",
-    caption: "Legacy example cover, not a verified campaign photo or delivery proof.",
+    caption: "Legacy example cover, not a verified cause photo or delivery proof.",
   };
 }
 

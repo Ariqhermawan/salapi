@@ -75,7 +75,7 @@ test("all 29 concept proof flows expose photos, missing documents, missing hash 
     screen.click("Public proof");
     const pipeline = nodes(screen.tree).find(node => node.type === "ol" && node.props["aria-label"] === "Evidence and approval pipeline");
     assert.ok(pipeline, circle.id); assert.equal(nodes(pipeline).filter(node => node.type === "li").length, 4);
-    assert.match(text(screen.tree), /No on-chain campaign linked/);
+    assert.match(text(screen.tree), /No on-chain cause linked/);
     for (const status of ["Example only", "Not submitted", "Not anchored on-chain", "Not requested"]) assert.ok(text(pipeline).includes(status), `${circle.id}: ${status}`);
     const context = nodes(screen.tree).find(node => node.props["aria-labelledby"] === "circle-proof-photos-title");
     assert.ok(context); assert.deepEqual(nodes(context).filter(node => node.type === "Image").map(node => node.props.src), Array.from(circle.gallery!, photo => photo.src));
@@ -444,7 +444,7 @@ test("four-locale donor review and optional signup retain exact amounts, validat
     assert.ok(text(screen.tree).includes(currency.formatLocalAmount(10, "en"))); screen.click(c("Change amount"));
     screen.click(c("Optional launch signup")); screen.input("circle-launch-email", "qa@example.invalid"); await screen.submit();
     assert.ok(!text(screen.tree).includes(c("Example signup complete. Nothing was sent.")));
-    screen.check(c("I want email updates about this campaign concept and the Circles launch. Optional, not a donation.")); await screen.submit();
+    screen.check(c("I want email updates about this cause concept and the Circles launch. Optional, not a donation.")); await screen.submit();
     assert.ok(text(screen.tree).includes(c("Example signup complete. Nothing was sent.")));
     assert.deepEqual(screen.calls, { storage: 0, network: 0, action: 0 });
   }
@@ -459,7 +459,7 @@ test("four-locale creator wizard prepares the complete draft with explicit save 
     screen.input("circle-draft-goal", "10.00"); screen.click(c("Continue"));
     assert.ok(text(screen.tree).includes(c("Make the concept yours."))); screen.click(c("Continue"));
     assert.ok(text(screen.tree).includes(c("Review your private draft")));
-    screen.check(c("Save this concept on this device only. It is not a live campaign and will replace the last Circles browser draft."));
+    screen.check(c("Save this concept on this device only. It is not a live cause and will replace the last Circles browser draft."));
     screen.click(c("Save complete browser draft"));
     assert.ok(text(screen.tree).includes(c("Complete draft saved in this browser.")));
     assert.equal(screen.calls.storage, 1); assert.equal(screen.calls.action, 0);
