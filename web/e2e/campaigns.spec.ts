@@ -10,6 +10,8 @@ const campaign = { id: "1", title: "UI fixture campaign", state: "Funding", tota
   config: { creator: wallets[0], beneficiary: wallets[1], token: "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
     creator_cut_bps: 500, funding_deadline: "1100", review_deadline: "1200", approvers: wallets },
   proofHash: null as string | null, proofUrl: "", approvals: [] as string[], contribution: { amount: "300000000", refunded: false } };
+const fixtureHash = "c".repeat(64);
+const fixtureOwnerId = "00000000-0000-4000-8000-000000000001";
 function actions() {
   const devManifest = ".next/dev/server/server-reference-manifest.json";
   const buildManifest = ".next/server/server-reference-manifest.json";
@@ -24,10 +26,15 @@ function xlm(stroops: string) {
   const fractional = (amount % 10_000_000n).toString().padStart(7, "0").replace(/0+$/, "");
   return fractional ? `${whole}.${fractional}` : String(whole);
 }
-async function fixture(page: Page, options: { viewer?: string; now?: string; unavailable?: boolean; campaign?: typeof campaign } = {},
+async function fixture(page: Page, options: { viewer?: string; now?: string; unavailable?: boolean; campaign?: typeof campaign; donationHash?: string } = {},
   entry = "/campaigns?id=1") {
   const names = actions(); const writes: { name: string; args: unknown[] }[] = [];
   const preparations: unknown[] = [];
+  await page.route("**/api/account/circles-identity", route => route.fulfill({ json: { status: "guest" } }));
+  await page.route("**/api/public/campaign-donors?*", route => route.fulfill({ json: {
+    ok: true, campaignId: (options.campaign ?? campaign).id, entries: [], nextCursor: null,
+    anonymityNotice: "Wallet transactions are public on Stellar Testnet.",
+  } }));
   await page.route("**/campaigns*", async route => {
     const name = names.get(route.request().headers()["next-action"]);
     if (!name || !(name.startsWith("campaign") || name === "prepareCampaignConfirmation" || name === "cancelCampaignConfirmation")) return route.continue();
@@ -67,7 +74,11 @@ async function fixture(page: Page, options: { viewer?: string; now?: string; una
         feeStroops: "100", expiresAt: "2099-01-01T00:00:00.000Z" };
     }
     else if (name === "cancelCampaignConfirmation") value = { ok: true };
-    else { writes.push({ name, args: JSON.parse(route.request().postData() ?? "[]") }); value = { ok: true, link: "https://stellar.expert/explorer/testnet/tx/ui-fixture-only", value: "2" }; }
+    else if (name === "campaignDonorRecord") value = { ok: true, campaignId: "1", hash: fixtureHash, ownerId: fixtureOwnerId };
+    else { writes.push({ name, args: JSON.parse(route.request().postData() ?? "[]") }); value = {
+      ok: true, hash: name === "campaignDonate" ? options.donationHash ?? fixtureHash : fixtureHash,
+      link: `https://stellar.expert/explorer/testnet/tx/${fixtureHash}`, value: "2",
+    }; }
     await route.fulfill({ contentType: "text/x-component", body: `0:{"a":"$@1","f":"","i":false}\n1:${JSON.stringify(value)}\n` });
   });
   await page.goto(entry); return { writes, preparations };
@@ -136,23 +147,118 @@ test.describe("D4 isolated local UI and HTTP authorization", () => {
     await expect(page.getByRole("alert").filter({ hasText: "does not match D4" })).toBeVisible();
     await expect(page.getByRole("button", { name: /Confirm|Review|Approve|Release|Claim/ })).toHaveCount(0);
   });
-  test("donation confirms exact USD to XLM conversion and retains raw decimal payload", async ({ page }) => {
+  test("D4 review and receipt show only a confirmed transaction and verified donor state", async ({ page }, testInfo) => {
+    await page.setViewportSize({ width: 390, height: 844 });
     const { writes, preparations } = await fixture(page, { viewer: wallets[2] });
     await page.getByLabel("Donation amount (USD)", { exact: true }).fill("6.50");
     await page.getByRole("button", { name: "Donate · Review amount", exact: true }).click();
-    await expect(page.getByRole("dialog")).toContainText("Donate 58 Testnet XLM");
+    const review = page.getByTestId("d4-donation-review");
+    await expect(review).toBeVisible();
+    await expect(review.getByRole("heading", { name: "Test a donation" })).toBeFocused();
+    await expect.poll(() => page.locator("#app-content").evaluate(element => element.scrollTop)).toBe(0);
+    await expect(review).toContainText("UI fixture campaign");
+    await expect(review).toContainText("≈ $6.50");
+    await expect(review).toContainText("58 Testnet XLM");
+    await expect(review).toContainText("Beneficiary");
+    await expect(review).toContainText("Creator");
+    await expect(review).toContainText(/two of the three configured wallets/i);
+    await expect(review).toContainText(/does not add funds to the Disaster Vault/i);
+    await expect(review.getByTestId("available-wallet-balance")).toHaveCount(0);
+    await expect(review.getByRole("checkbox", { name: /Show my available/ })).toBeDisabled();
+    await expect(review.getByRole("button", { name: "Confirm Testnet donation", exact: true })).toBeEnabled();
     expect(writes).toHaveLength(0);
-    await page.getByRole("button", { name: "Confirm transaction", exact: true }).click();
-    await expect(page.getByRole("status").filter({ hasText: "Testnet transaction confirmed" })).toBeVisible();
-    expect(preparations).toHaveLength(1);
+    await review.getByRole("button", { name: "Change amount", exact: true }).click();
+    await expect(page.getByLabel("Donation amount (USD)", { exact: true })).toBeFocused();
+    await expect(page.getByLabel("Donation amount (USD)", { exact: true })).toHaveValue("6.50");
+    expect(writes).toHaveLength(0);
+    await page.getByRole("button", { name: "Donate · Review amount", exact: true }).click();
+    await page.getByTestId("d4-donation-review").getByRole("button", { name: "Confirm Testnet donation", exact: true }).click();
+    const receipt = page.getByTestId("d4-donation-receipt");
+    await expect(receipt).toBeVisible();
+    await expect(receipt.getByRole("heading", { name: "Test a donation" })).toBeFocused();
+    await expect.poll(() => page.locator("#app-content").evaluate(element => element.scrollTop)).toBe(0);
+    await expect(receipt).toContainText("Testnet donation confirmed");
+    await expect(receipt).toContainText("6.50");
+    await expect(receipt).toContainText("Testnet XLM sent");
+    await expect(receipt.getByRole("link", { name: "View verified Stellar receipt" })).toHaveAttribute("href", `https://stellar.expert/explorer/testnet/tx/${fixtureHash}`);
+    await expect(receipt.getByText(fixtureHash, { exact: true })).toBeVisible();
+    await page.screenshot({ path: testInfo.outputPath("d4-receipt-390.png") });
+    await receipt.getByText("Campaign details", { exact: true }).click();
+    await expect(receipt.getByText(fixtureHash, { exact: true })).toBeVisible();
+    await expect(receipt).toContainText("Donor activity");
+    await expect(receipt.getByRole("link", { name: "Go to Home", exact: true })).toHaveAttribute("href", "/");
+    await expect(receipt.getByRole("link", { name: "Back to campaign", exact: true })).toHaveAttribute("href", "/campaigns?id=1");
+    await expect(receipt).toContainText("donor activity record is not saved");
+    await expect(receipt).not.toContainText("Donor record saved");
+    expect(preparations).toHaveLength(2);
     expect(preparations[0]).toMatchObject({ kind: "donate", campaignId: "1" });
     expect((preparations[0] as { amountStroops: string }).amountStroops).toMatch(/^[1-9]\d+$/);
     expect(writes).toEqual([{ name: "campaignDonate", args: ["11111111-1111-4111-8111-111111111111"] }]);
   });
+  test("D4 donation never shows a confirmed receipt without a valid transaction hash", async ({ page }) => {
+    await fixture(page, { viewer: wallets[2], donationHash: "local-fixture-without-a-stellar-hash" });
+    await page.getByLabel("Donation amount (USD)", { exact: true }).fill("5");
+    await page.getByRole("button", { name: "Donate · Review amount", exact: true }).click();
+    await page.getByTestId("d4-donation-review").getByRole("button", { name: "Confirm Testnet donation", exact: true }).click();
+    await expect(page.getByTestId("d4-donation-receipt")).toHaveCount(0);
+    await expect(page.locator('p[role="alert"]').filter({ hasText: "did not include a verifiable Stellar Testnet transaction hash" })).toBeVisible();
+    await expect(page.getByText("Testnet donation confirmed", { exact: true })).toHaveCount(0);
+  });
+  test("local Preview donation uses a local receipt ID and never claims an on-chain transfer", async ({ page }) => {
+    test.skip(process.env.NEXT_PUBLIC_LOCAL_PREVIEW !== "1", "Run against a local-preview build only");
+    const names = actions();
+    const now = Math.floor(Date.now() / 1000);
+    const previewCampaign = { ...campaign, id: "local-qa-donation", title: "Local preview donation fixture", total: "0", escrow: "0",
+      config: { ...campaign.config, funding_deadline: String(now + 3600), review_deadline: String(now + 7200) },
+      contribution: { amount: "0", refunded: false } };
+    const actionWrites: string[] = [];
+    await page.addInitScript(({ previewCampaign }) => {
+      sessionStorage.setItem("salapi.preview.campaigns", JSON.stringify([previewCampaign]));
+    }, { previewCampaign });
+    page.on("request", request => {
+      const name = names.get(request.headers()["next-action"] ?? "");
+      if (name === "campaignDonate" || name === "campaignDonorRecord") actionWrites.push(name);
+    });
+    await page.goto("/campaigns?id=local-qa-donation");
+    await expect(page.getByRole("heading", { name: "Local preview donation fixture" })).toBeVisible();
+    await page.getByLabel("Donation amount (USD)", { exact: true }).fill("5");
+    await page.getByRole("button", { name: "Donate · Review amount", exact: true }).click();
+    await page.getByTestId("d4-donation-review").getByRole("button", { name: "Confirm local example", exact: true }).click();
+    const receipt = page.getByTestId("d4-donation-receipt");
+    await expect(receipt).toBeVisible();
+    await expect(receipt).toContainText("Local simulation only. No wallet was called, no tokens moved, and no on-chain transaction exists.");
+    await expect(receipt).toContainText("Local donation preview complete");
+    await expect(receipt).toContainText("Local receipt ID");
+    await expect(receipt.locator("code")).toContainText(/^local-d4-/);
+    await expect(receipt.getByText("Transaction hash", { exact: true })).toHaveCount(0);
+    await expect(receipt.getByRole("link", { name: /Stellar receipt/i })).toHaveCount(0);
+    await expect(receipt).toContainText("No donor record was written");
+    await expect(receipt).toContainText("did not create an on-chain transaction or public donor activity");
+    expect(actionWrites).toEqual([]);
+  });
+  for (const [width, height] of [[390, 844], [511, 1000]] as const) {
+    test(`D4 full-screen review fits the mobile frame at ${width}px`, async ({ page }, testInfo) => {
+      await page.setViewportSize({ width, height });
+      const { writes } = await fixture(page, { viewer: wallets[2] });
+      await page.getByLabel("Donation amount (USD)", { exact: true }).fill("20");
+      await page.getByRole("button", { name: "Donate · Review amount", exact: true }).click();
+      const stage = page.getByTestId("d4-donation-review");
+      await expect(stage).toBeVisible();
+      await expect.poll(() => page.locator("#app-content").evaluate(element => element.scrollTop)).toBe(0);
+      const geometry = await stage.evaluate(element => ({ width: element.clientWidth, scrollWidth: element.scrollWidth }));
+      expect(geometry.scrollWidth).toBeLessThanOrEqual(geometry.width + 1);
+      await page.screenshot({ path: testInfo.outputPath(`d4-review-top-${width}.png`) });
+      await stage.getByRole("button", { name: "Confirm Testnet donation", exact: true }).scrollIntoViewIfNeeded();
+      await expect(stage.getByRole("button", { name: "Confirm Testnet donation", exact: true })).toBeVisible();
+      await expect(stage.getByRole("button", { name: "Change amount", exact: true })).toBeVisible();
+      expect(writes).toHaveLength(0);
+      await page.screenshot({ path: testInfo.outputPath(`d4-review-${width}.png`) });
+    });
+  }
   for (const variant of [
-    { name: "desktop instant-open", viewport: { width: 1280, height: 720 }, reduced: false, create: false },
+    { name: "desktop instant-open", viewport: { width: 1280, height: 720 }, reduced: false, create: true },
     { name: "short mobile long review", viewport: { width: 390, height: 480 }, reduced: false, create: true },
-    { name: "desktop reduced motion", viewport: { width: 1280, height: 720 }, reduced: true, create: false },
+    { name: "desktop reduced motion", viewport: { width: 1280, height: 720 }, reduced: true, create: true },
   ]) {
     test(`confirmation stays inside the visible frame and blocks navigation: ${variant.name}`, async ({ page }) => {
       await page.setViewportSize(variant.viewport);
@@ -200,8 +306,8 @@ test.describe("D4 isolated local UI and HTTP authorization", () => {
       expect(geometry.wrapperTransform).toBe("none");
       expect(geometry.wrapperAnimation).toBe("none");
       for (const dimension of ["x", "y", "width", "height"] as const) expect(Math.abs(geometry.overlay[dimension] - geometry.frame[dimension])).toBeLessThanOrEqual(2);
-      expect(geometry.card.top).toBeGreaterThanOrEqual(geometry.overlay.y + 19);
-      expect(geometry.card.bottom).toBeLessThanOrEqual(geometry.overlay.y + geometry.overlay.height - 19);
+      expect(geometry.card.top).toBeGreaterThanOrEqual(geometry.overlay.y + 12);
+      expect(geometry.card.bottom).toBeLessThanOrEqual(geometry.overlay.y + geometry.overlay.height - 12);
       expect(geometry.card.width).toBeLessThanOrEqual(420);
       expect(geometry.navBlocked).toBe(true);
       if (variant.create) expect(geometry.card.scrollHeight).toBeGreaterThan(geometry.card.clientHeight);

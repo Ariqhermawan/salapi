@@ -127,13 +127,19 @@ function balanceUi(options: { locale?: Locale; status?: "ready" | "loading" | "u
   const status = options.status ?? "ready", balance = options.balance === undefined
     ? balanceModule.availableBalanceFromHorizon(account(), ledger, address)! : options.balance;
   let refreshes = 0;
-  const component = load<{ default: React.FC<{ amountStroops?: bigint | null; compact?: boolean }> }>("../components/AvailableWalletBalance.tsx", {
+  const component = load<{ default: React.FC<{ amountStroops?: bigint | null; compact?: boolean; detailsOpen?: boolean }> }>("../components/AvailableWalletBalance.tsx", {
     "react/jsx-runtime": jsx, "@/components/I18nProvider": { useT: () => ({ locale: options.locale ?? "en" }) },
     "@/lib/ui/useOwnedAccountRead": { useOwnedAccountRead: () => ({ status, value: balance ? { ok: true, ownerId, balance } : null, refresh: () => { refreshes++; } }) },
     "@/lib/format-stroops": { formatStroops }, "@/lib/local-preview": { isLocalPreview: false }, "./AvailableWalletBalance.module.css": { default: {} },
   }).default;
-  return { component, refreshes: () => refreshes, html: (compact = false, amountStroops: bigint | null = null) => renderToStaticMarkup(React.createElement(component, { compact, amountStroops })) };
+  return { component, refreshes: () => refreshes, html: (compact = false, amountStroops: bigint | null = null, detailsOpen = false) => renderToStaticMarkup(React.createElement(component, { compact, amountStroops, detailsOpen })) };
 }
+
+test("expanded wallet balance keeps the real network reserve visible for payment review", () => {
+  const html = balanceUi().html(false, null, true);
+  assert.match(html, /<details open="">/);
+  assert.match(html, /Network reserve: 1 XLM/);
+});
 
 for (const [locale, longNote, compactNote] of [
   ["en", "Testnet XLM, after reserve and liabilities. Leave room for network fees.", "After reserve and liabilities. Network fees extra."],

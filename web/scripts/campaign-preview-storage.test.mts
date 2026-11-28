@@ -103,6 +103,8 @@ function screen(mode: Mode) {
     if (name === "@/components/ui/kit") return { T: {}, Ico: new Proxy({}, { get: () => () => null }), Btn: "Btn", Card: "Card", PoweredByStellar: "PoweredByStellar" };
     if (name === "@/components/ui/SuccessMotion") return { default: "SuccessMotion" };
     if (name === "@/lib/ui/useUnresolvedSubmission") return { useUnresolvedSubmission: () => ({ locked: false, run: forbidden }) };
+    if (name === "@/lib/ui/useCirclesSignupIdentity") return { useCirclesSignupIdentity: () => ({ identity: { status: "guest" }, refresh: () => {}, captureOwnerRevision: () => 0, isCurrentOwner: () => true }) };
+    if (name === "@/app/campaign-donor-actions") return { campaignDonorRecord: forbidden };
     if (name === "@/components/I18nProvider") return { useT: () => ({ locale: "en" }) };
     if (name === "@/lib/i18n/revamp-account") return accountCopy;
     if (name === "@/lib/i18n/revamp-circles") return circlesCopy;
@@ -120,7 +122,9 @@ function screen(mode: Mode) {
     if (name === "@/lib/i18n/revamp-campaign-discovery") return discoveryCopy;
     if (name.endsWith(".module.css")) return { default: {} };
     return {};
-  }, fetch: forbidden });
+  }, crypto: { randomUUID: () => "00000000-0000-4000-8000-000000000001" },
+  HTMLElement: class HTMLElement {}, window: { setTimeout(callback: () => void) { callback(); return 1; } },
+  document: { activeElement: null, getElementById: () => null }, fetch: forbidden });
   let root: Element, card: Element;
   function render() {
     states = rootStates; cursor = 0; root = component.default({ id: "101" });
@@ -140,7 +144,7 @@ function screen(mode: Mode) {
     async donate() {
       reviewDonation();
       const confirm = nodes(root).find(node => node.type === "Btn" && text(node) === "Confirm local example")!;
-      assert.ok(confirm); (confirm.props.onClick as () => void)();
+      assert.ok(confirm, text(root)); (confirm.props.onClick as () => void)();
       await Promise.resolve(); render();
     },
     get root() { return root; }, get card() { return card; },
@@ -170,23 +174,18 @@ test("visible app frame explicitly contains fixed dialogs without a transformed 
   assert.doesNotMatch(route, /contain\s*:|transform\s*:/);
 });
 
-test("actual campaign review remains frame-fixed with a bounded scrollable card and cancel cannot submit", () => {
+test("actual donation review is a full screen stage and changing amount cannot submit", () => {
   const ui = screen("normal"); ui.review();
-  const dialog = nodes(ui.root).find(node => node.props.role === "dialog")!; assert.ok(dialog);
-  const overlay = dialog.props.style as Record<string, unknown>;
-  assert.equal(dialog.props["aria-modal"], "true"); assert.equal(dialog.props.tabIndex, -1);
-  assert.equal(overlay.position, "fixed"); assert.equal(overlay.inset, 0); assert.equal(overlay.zIndex, 100);
-  assert.equal(overlay.display, "flex"); assert.equal(overlay.alignItems, "center"); assert.equal(overlay.justifyContent, "center");
-  assert.equal(overlay.boxSizing, "border-box"); assert.equal(overlay.overflowY, "auto");
-  const card = nodes(dialog).find(node => node.type === "Card")!; assert.ok(card);
-  const style = card.props.style as Record<string, unknown>;
-  assert.equal(style.minHeight, 0); assert.equal(style.maxHeight, "100%"); assert.equal(style.overflowY, "auto");
-  assert.equal(style.overscrollBehavior, "contain"); assert.equal(style.boxSizing, "border-box");
+  const stage = nodes(ui.root).find(node => node.props["data-testid"] === "d4-donation-review")!; assert.ok(stage);
+  assert.equal(nodes(ui.root).some(node => node.props.role === "dialog"), false);
+  assert.match(text(stage), /Test a donation/); assert.match(text(stage), /On release/);
+  assert.match(text(stage), /Separate from Disaster Vault/);
+  assert.ok(nodes(stage).some(node => node.props["data-testid"] === "d4-donation-review-actions"));
   const source = readFileSync(new URL("../components/screens/CampaignScreen.tsx", import.meta.url), "utf8");
-  assert.match(source, /dialog\?\.focus\(\{ preventScroll: true }\)/);
+  assert.match(source, /donationHeadingRef\.current\?\.focus\(\{ preventScroll: true }\)/);
   assert.match(source, /previousFocus\?\.focus\(\{ preventScroll: true }\)/);
-  const cancel = nodes(dialog).find(node => node.type === "Btn" && text(node) === "Cancel")!; assert.ok(cancel);
-  (cancel.props.onClick as () => void)();
+  const change = nodes(stage).find(node => node.type === "Btn" && text(node) === "Change amount")!; assert.ok(change);
+  (change.props.onClick as () => void)();
   assert.equal(ui.store.writes, 0);
   assert.equal(ui.store.memory.get(CAMPAIGN_PREVIEW_KEY), JSON.stringify(PREVIEW_CAMPAIGNS));
 });
@@ -232,10 +231,15 @@ test("actual opening handler captures its opener before a disabled commit and Es
     cancelConfirm() { context.exports.cancel(); },
     document: {
       get activeElement() { events.push(`active:${active.name}`); return active; },
+      getElementById() { return null; },
       addEventListener(name: string, listener: (event: unknown) => void) { listeners.set(name, listener); },
       removeEventListener(name: string) { listeners.delete(name); },
     },
-    setDone() {}, setLocalDone() {}, setError() {},
+    window: { setTimeout(callback: () => void) { callback(); return 1; } },
+    state: { ok: true, campaigns: [{ ...PREVIEW_CAMPAIGNS[0], id: "1" }], circleLinks: {} },
+    identity: { status: "guest" }, captureOwnerRevision: () => 0, isCurrentOwner: () => true,
+    locale: "en", showDonorProfile: false,
+    setDone() {}, setLocalDone() {}, setDonorRecordStatus() {}, setDonorRecordError() {}, setError() {},
     setConfirm(value: unknown) {
       context.confirm = value;
       opener.disabled = value !== null;
@@ -277,8 +281,13 @@ test("actual campaign donation failure keeps amount/escrow/input and has no succ
 });
 test("actual campaign donation announces success only after verified storage and reload sees the new amount", async () => {
   const ui = screen("normal"); await ui.donate();
-  assert.ok(nodes(ui.root).some(node => node.type === "SuccessMotion"));
-  assert.match(text(ui.root), /Local preview saved for this browser session/);
+  const success = nodes(ui.root).find(node => node.type === "SuccessMotion");
+  assert.equal(success?.props.title, "Local donation preview complete");
+  assert.equal(nodes(ui.root).some(node => node.type === "SuccessMotion" && node.props.title === "Testnet transaction confirmed"), false);
+  assert.match(text(ui.root), /No wallet was called, no tokens moved, and no on-chain transaction exists/);
+  assert.match(text(ui.root), /Local receipt ID/);
+  assert.match(text(ui.root), /local-d4-/);
+  assert.doesNotMatch(text(ui.root), /Testnet donation confirmed|Transaction hash|View verified Stellar receipt|Donor record saved/);
   const saved = JSON.parse(ui.store.getItem(CAMPAIGN_PREVIEW_KEY)!);
   const donated = campaignAmount({ amount: "5", currency: "en" });
   assert.equal(saved[0].total, String(7400000000n + donated)); assert.equal(saved[0].escrow, String(7400000000n + donated));
