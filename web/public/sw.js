@@ -1,6 +1,6 @@
 // Minimal, conservative service worker — enables PWA install + an offline
 // fallback without interfering with Next.js RSC/navigation.
-const CACHE = "salapi-v3";
+const CACHE = "salapi-v4";
 const ASSETS = ["/icon.svg", "/icon-maskable.svg", "/manifest.webmanifest"];
 
 self.addEventListener("install", (e) => {
@@ -66,10 +66,13 @@ self.addEventListener("fetch", (event) => {
       fetch(request).catch(
         () =>
           new Response(
-            "<!doctype html><meta charset=utf-8><title>Salapi — offline</title>" +
-              "<body style='font-family:system-ui;padding:2rem;text-align:center'>" +
-              "<h1>You're offline</h1><p>Reconnect to use Salapi.</p>",
-            { headers: { "Content-Type": "text/html" } }
+            "<!doctype html><html lang='en'><meta charset=utf-8><title>Salapi — offline</title>" +
+              "<meta name=viewport content='width=device-width,initial-scale=1,viewport-fit=cover'>" +
+              "<style>*{box-sizing:border-box}body{display:grid;min-height:100svh;margin:0;padding:24px;place-items:center;background:#f7f7f7;color:#171717;font:16px/1.5 system-ui,sans-serif}" +
+              "main{width:min(100%,28rem);padding:32px;border:1px solid #ebebeb;border-radius:24px;background:white;text-align:center}" +
+              "h1{margin:0 0 8px;font-size:24px;line-height:1.25}p{margin:0 0 20px;color:#5c5c5c}a{display:inline-flex;min-height:44px;align-items:center;justify-content:center;padding:0 20px;border-radius:999px;background:#335cff;color:white;font-weight:600;text-decoration:none}</style>" +
+              "<body><main><h1>You're offline</h1><p>Reconnect to use Salapi.</p><a href='/app'>Try again</a></main>",
+            { headers: { "Content-Type": "text/html; charset=utf-8" } }
           )
       )
     );

@@ -253,11 +253,17 @@ test("linked official CoinGecko logo and required short attribution remain visib
     assert.equal(nodes(attribution).some(node => node.props.className === "feedLabel" || node.props.className === "providerRow"), false, "Generic widgets retain their original single-row attribution structure");
     const link = nodes(attribution).find(node => node.type === "a")!;
     assert.equal(link.props.href, "https://www.coingecko.com");
-    assert.equal(text(link), "", "Generic attribution keeps only the official logo inside its link");
+    assert.equal(text(link), "CoinGecko", "Generic attribution includes a text fallback behind the official logo");
     assert.equal(nodes(attribution).filter(node => node.type === "a").length, 1);
     const logo = nodes(link).find(node => node.type === "img")!;
     assert.equal(logo.props.src, color === "currentColor" ? "/brands/coingecko-white.svg" : "/brands/coingecko.svg");
     assert.equal(logo.props.height, 16); assert.equal(logo.props.alt, "CoinGecko");
+    const fallback = nodes(link).find(node => node.props.className === "providerFallback")!;
+    assert.equal(fallback.props["aria-hidden"], "true");
+    const failedImage = { hidden: false };
+    const onImageError = logo.props.onError as (event: { currentTarget: { hidden: boolean } }) => void;
+    onImageError({ currentTarget: failedImage });
+    assert.equal(failedImage.hidden, true, "A failed provider asset leaves its readable text attribution visible");
     assert.equal(nodes(nodes(h.tree).find(node => node.type === "details")).includes(attribution), false);
   }
 });
@@ -298,7 +304,7 @@ test("Home dashboard keeps price details, stale status, exact XLM and visible at
     assert.equal(text(feedLabel), "USD price data");
     const providerRow = nodes(attribution).find(node => node.props.className === "providerRow")!;
     assert.ok(providerRow);
-    assert.equal(text(providerRow), "Powered by");
+    assert.equal(text(providerRow), "Powered byCoinGecko");
     assert.equal(nodes(providerRow).includes(feedLabel), false, "USD price data stays outside the Powered by/logo row");
     assert.ok(nodes(attribution).indexOf(feedLabel) < nodes(attribution).indexOf(providerRow));
     const providerLink = nodes(attribution).find(node => node.type === "a")!;
