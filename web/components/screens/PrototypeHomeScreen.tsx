@@ -167,7 +167,7 @@ export default function PrototypeHomeScreen({ liveData }: { liveData?: Prototype
       </>}
     </section>
 
-    <nav className={styles.actions} aria-label={copy("Wallet actions")}>
+    <nav className={styles.actions} data-locale={locale} aria-label={copy("Wallet actions")}>
       <Action href={walletHref("/topup")} label={copy("Top up")}><ArrowDown size={20} aria-hidden="true" /></Action>
       <Action href={walletHref("/withdraw")} label={copy("Withdraw")}><ArrowUp size={20} aria-hidden="true" /></Action>
       <Action href={walletHref("/send")} label={copy("Send")}><PaperPlaneTilt size={20} aria-hidden="true" /></Action>
@@ -232,7 +232,7 @@ export default function PrototypeHomeScreen({ liveData }: { liveData?: Prototype
       </div>}
     </section>
 
-    <section className={styles.tiles} aria-label="More from Salapi">
+    <section className={styles.tiles} aria-label="More from Salapi" data-testid="home-shortcuts">
       <Link href="/vaults" className={styles.tile}>
         <Image src="/illustrations/tile-arisan.png" alt="" width={44} height={32} />
         <strong>{copy("Arisan")}</strong>

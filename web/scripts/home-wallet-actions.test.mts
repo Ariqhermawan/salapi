@@ -76,8 +76,9 @@ const emptyLiveData = (guest = false): LiveData => ({
 test("prototype Home exposes four native wallet links in preview and live modes across all locales", () => {
   for (const locale of LOCALES) for (const liveData of [undefined, emptyLiveData()]) {
     const html = render(locale, liveData);
-    const rail = html.match(/<nav class="actions" aria-label="([^"]+)"/);
-    assert.equal(rail?.[1], homeCopy(locale, "Wallet actions"));
+    const rail = html.match(/<nav class="actions" data-locale="([^"]+)" aria-label="([^"]+)"/);
+    assert.equal(rail?.[1], locale);
+    assert.equal(rail?.[2], homeCopy(locale, "Wallet actions"));
     const links = actionLinks(html);
     assert.deepEqual(links.map(link => link.label), actions.map(action => homeCopy(locale, action.label)));
     assert.deepEqual(links.map(link => link.href), actions.map(action => action.href));
