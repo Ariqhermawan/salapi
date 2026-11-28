@@ -260,7 +260,7 @@ test.describe("D4 isolated local UI and HTTP authorization", () => {
       const confirm = actions.getByRole("button", { name: "Confirm Testnet donation", exact: true });
       const change = actions.getByRole("button", { name: "Change amount", exact: true });
       await expect(card.getByRole("heading", { name: "Review before sending" })).toBeInViewport();
-      await expect(card).toContainText("UI fixture campaign");
+      await expect(card).toContainText("UI fixture cause");
       await expect(card).toContainText("178.4615385 Testnet XLM");
       await expect(card).toContainText("Beneficiary share");
       await expect(card).toContainText("Creator share");
