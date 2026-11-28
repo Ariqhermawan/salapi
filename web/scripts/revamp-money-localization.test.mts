@@ -54,19 +54,23 @@ function dictionary(locale: Locale, key: string, vars?: Record<string, string | 
 }
 
 // Executes real component functions and local helpers, not browser/SDK APIs.
-function mount(name: typeof names[number], locale: Locale, options: { preview?: boolean; currency?: Locale; next?: string; hash?: string; denied?: boolean; walletState?: () => Promise<{ ok: false; error: string }>; myHandle?: () => Promise<string | null>; recentRecipients?: string[]; receiveAccount?: () => Promise<AccountDetailsResult> } = {}) {
+function mount(name: typeof names[number], locale: Locale, options: { preview?: boolean; currency?: Locale; next?: string | null; framed?: boolean; hash?: string; denied?: boolean; walletState?: () => Promise<{ ok: false; error: string }>; myHandle?: () => Promise<string | null>; recentRecipients?: string[]; receiveAccount?: () => Promise<AccountDetailsResult> } = {}) {
   const preview = options.preview ?? true;
   const memory = new Map<string, string>();
   const storage = { getItem(key: string) { if (options.denied) throw Error("Isolated denied storage"); return memory.get(key) ?? null; }, setItem(key: string, value: string) { if (options.denied) throw Error("Isolated denied storage"); memory.set(key, value); }, removeItem(key: string) { memory.delete(key); } };
-  const calls = { auth: 0, serverWrites: 0, lookups: 0, walletReads: 0, handleReads: 0, receiveReads: 0, navigations: [] as string[], clipboard: [] as string[], cookies: 0 };
+  const calls = { auth: 0, serverWrites: 0, lookups: 0, walletReads: 0, handleReads: 0, receiveReads: 0, navigations: [] as string[], topNavigations: [] as string[], clipboard: [] as string[], cookies: 0, cookieValues: [] as string[], oauthOptions: [] as Record<string, unknown>[] };
   const localPreview = { isLocalPreview: preview, PREVIEW_WALLET, PREVIEW_RECIPIENT, localPreviewUsername: () => PREVIEW_WALLET.handle, previewUsdcBalanceCents: () => 241_226 };
   let id = 0;
-  const base = { window: {
+  const topWindow = { location: { assign: (value: string) => calls.topNavigations.push(value) } };
+  const currentWindow: Record<string, unknown> = {
       location: { origin: "http://localhost:3000", hostname: "localhost", assign: (value: string) => calls.navigations.push(value) },
       localStorage: storage, sessionStorage: storage,
       crypto: { randomUUID: () => `00000000-0000-0000-0000-${String(++id).padStart(12, "0")}` },
       addEventListener() {}, removeEventListener() {},
-    }, sessionStorage: storage,
+    };
+  currentWindow.self = currentWindow;
+  currentWindow.top = options.framed ? topWindow : currentWindow;
+  const base = { window: currentWindow, sessionStorage: storage,
     crypto: { randomUUID: () => `00000000-0000-0000-0000-${String(++id).padStart(12, "0")}` },
     fetch() { throw Error("Network forbidden in localization tests"); } };
   const local: Record<string, Record<string, unknown>> = {};
@@ -88,7 +92,7 @@ function mount(name: typeof names[number], locale: Locale, options: { preview?: 
   const jsx = (type: unknown, props: Record<string, unknown>) => typeof type === "function" ? type(props) : ({ type, props });
   const icons = new Proxy({}, { get: () => () => null });
   const kit = new Proxy({ T: {}, Ico: icons }, { get(target, key: string) { return key in target ? target[key as keyof typeof target] : key; } });
-  const document = { visibilityState: "visible", addEventListener() {}, removeEventListener() {}, get cookie() { return ""; }, set cookie(_value: string) { calls.cookies++; }, getElementById: () => ({ focus() {} }) };
+  const document = { visibilityState: "visible", addEventListener() {}, removeEventListener() {}, get cookie() { return ""; }, set cookie(value: string) { calls.cookies++; calls.cookieValues.push(value); }, getElementById: () => ({ focus() {} }) };
   const component = {} as { default(props?: object): Element };
   runInNewContext(screens[name], { ...base, exports: component, console, Promise, Intl, document, queueMicrotask,
     navigator: { clipboard: { async writeText(value: string) { calls.clipboard.push(value); } } },
@@ -120,7 +124,7 @@ function mount(name: typeof names[number], locale: Locale, options: { preview?: 
       if (dependency === "@/components/useAccountPhoto") return { useAccountPhoto: () => ({ profile: null }) };
       if (dependency === "@/lib/recipient-review") return recipientReview;
       if (dependency === "@/components/MarketPricesProvider") return { useMarketPrices: () => ({ prices: { status: "unavailable", source: "CoinGecko", reason: "preview" } }) };
-      if (dependency === "next/navigation") return { useRouter: () => ({ push: (value: string) => calls.navigations.push(value) }), useSearchParams: () => ({ get: (key: string) => key === "next" ? options.next ?? "/vaults" : null }) };
+      if (dependency === "next/navigation") return { useRouter: () => ({ push: (value: string) => calls.navigations.push(value) }), useSearchParams: () => ({ get: (key: string) => key === "next" ? options.next === undefined ? "/vaults" : options.next : null }) };
       if (dependency === "next/image" || dependency === "next/link") return { default: dependency };
       if (dependency === "qrcode.react") return { QRCodeCanvas: "QRCodeCanvas", QRCodeSVG: "QRCodeSVG" };
       if (dependency === "@/components/ui/kit") return kit;
@@ -149,6 +153,10 @@ function mount(name: typeof names[number], locale: Locale, options: { preview?: 
       if (dependency === "@/lib/referral") return { signupReturnPath };
       if (dependency === "@/lib/supabase/client") return { createSupabaseBrowser() {
         calls.auth++;
+        if (name === "SignInScreen") return { auth: { async signInWithOAuth(input: { options: Record<string, unknown> }) {
+          calls.oauthOptions.push(input.options);
+          return { data: { url: "https://gtfgmlfjvahslxhxomac.supabase.co/auth/v1/authorize?provider=google" }, error: null };
+        } } };
         if (name === "ReceiveScreen" && !preview) return { auth: {
           async getUser() { return { data: { user: { id: "00000000-0000-4000-8000-000000000001" } }, error: null }; },
           onAuthStateChange() { return { data: { subscription: { unsubscribe() {} } } }; },
@@ -286,13 +294,23 @@ for (const locale of LOCALES) {
     ui.click(m("Enter local preview")); await ui.flush(); assert.deepEqual(ui.calls.navigations, ["/send?to=receiver"]); assert.equal(ui.calls.auth, 0); assert.equal(ui.calls.cookies, 0);
   });
   test(`${locale}: configured flag-0 guest entry preserves safe next without OAuth or session changes`, async () => {
-    const ui = mount("SignInScreen", locale, { preview: false, next: "/campaigns?create=1" }); await ui.flush(); ui.find(m("Explore as guest"));
-    ui.click(m("Explore as guest")); await ui.flush(); assert.deepEqual(ui.calls.navigations, ["/campaigns?create=1"]); assert.equal(ui.calls.auth, 0); assert.equal(ui.calls.cookies, 0);
+    const ui = mount("SignInScreen", locale, { preview: false, next: "/campaigns?create=1" }); await ui.flush(); ui.find(m("Cancel"));
+    ui.click(m("Cancel")); await ui.flush(); assert.deepEqual(ui.calls.navigations, ["/campaigns?create=1"]); assert.equal(ui.calls.auth, 0); assert.equal(ui.calls.cookies, 0);
   });
 }
 
-test("guest entry rejects external next targets and does not enable phone authentication", async () => {
-  const ui = mount("SignInScreen", "id", { preview: false, next: "//evil.example" }); await ui.flush(); ui.click(copy.moneyText("id", "Explore as guest")); await ui.flush();
+test("guest entry rejects external next targets without exposing unsupported phone sign-in", async () => {
+  const ui = mount("SignInScreen", "id", { preview: false, next: "//evil.example" }); await ui.flush(); ui.click(copy.moneyText("id", "Cancel")); await ui.flush();
   assert.deepEqual(ui.calls.navigations, ["/app"]); assert.equal(ui.calls.auth, 0); assert.equal(ui.calls.cookies, 0);
-  assert.equal(ui.find(copy.moneyText("id", "Phone sign-in · coming soon")).props.disabled, true);
+  assert.equal(nodes(ui.tree).some(node => text(node.props.children).includes("Phone sign-in · coming soon")), false);
+});
+
+test("Google sign-in from the landing phone frame navigates the top window and returns to the landing root", async () => {
+  const ui = mount("SignInScreen", "en", { preview: false, next: null, framed: true }); await ui.flush();
+  ui.click("Continue with Google"); await ui.flush();
+  assert.equal(ui.calls.cookies, 1);
+  assert.match(ui.calls.cookieValues[0], /^salapi_auth_next=%2F;/);
+  assert.equal(ui.calls.oauthOptions[0].skipBrowserRedirect, true);
+  assert.deepEqual(ui.calls.topNavigations, ["https://gtfgmlfjvahslxhxomac.supabase.co/auth/v1/authorize?provider=google"]);
+  assert.deepEqual(ui.calls.navigations, []);
 });

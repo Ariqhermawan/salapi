@@ -112,6 +112,13 @@ test("stored OAuth destination wins over callback query, and malformed cookie fa
   assert.equal(response.headers.get("location"), "https://salapi.app/wallet/setup?next=%2Fcampaigns%3Fcreate%3D1");
   const fallback = callbackHarness(); assert.equal((await fallback.get("/auth/callback?next=%2Fsend", "salapi_auth_next=%broken")).headers.get("location"), "https://salapi.app/send");
 });
+test("OAuth from the landing phone frame returns to the public root after wallet setup", async () => {
+  const h = callbackHarness();
+  const response = await h.get("/auth/callback?code=fixture-code", "salapi_auth_next=%2F");
+  assert.equal(response.headers.get("location"), "https://salapi.app/");
+  assert.equal(h.calls.prepare, 1);
+  assert.deepEqual(h.calls.deleted, ["salapi_auth_next"]);
+});
 for (const [title, options, path] of [
   ["ordinary GET without OAuth code", {}, "/auth/callback?next=%2Fsend"],
   ["local preview OAuth callback", { preview: true }, "/auth/callback?code=fixture&next=%2Fsend"],

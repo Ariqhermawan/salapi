@@ -31,4 +31,10 @@ test.describe("sign-in safety", () => {
     expect(response.status()).toBe(307);
     expect(response.headers().location).toBe(`${baseURL}/app`);
   });
+
+  test("callback preserves an explicit public-root destination", async ({ request, baseURL }) => {
+    const response = await request.get("/auth/callback?next=%2F", { maxRedirects: 0 });
+    expect(response.status()).toBe(307);
+    expect(response.headers().location).toBe(`${baseURL}/`);
+  });
 });
