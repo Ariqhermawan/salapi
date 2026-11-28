@@ -202,6 +202,7 @@ export default function PrototypeHomeScreen({ liveData }: { liveData?: Prototype
             <span className={`${styles.cover} ${styles.liveCampaignCover}`}>
               <span className={styles.liveCampaignTag}>{copy("TESTNET")}</span>
               <span className={styles.liveCampaignArtwork} aria-hidden="true">♡</span>
+              <span className={styles.liveCampaignNoPhoto}>{copy("No campaign photo shared")}</span>
             </span>
             <span className={styles.cardBody}>
               <strong>{campaign.title}</strong>

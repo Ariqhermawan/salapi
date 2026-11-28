@@ -56,6 +56,7 @@
 .liveCampaignCover { background:radial-gradient(70% 80% at 50% 20%,#dce6ff 0%,#eef2fb 62%,#e3e9f5 100%); }
 .liveCampaignArtwork { position:absolute; inset:0; display:grid; place-items:center; color:#7188c5; font-size:34px; }
 .liveCampaignArtwork::before { position:absolute; width:68px; height:68px; border:1px solid #7188c533; border-radius:50%; content:""; }
+.liveCampaignNoPhoto { position:absolute; z-index:1; right:7px; bottom:7px; left:7px; width:fit-content; max-width:calc(100% - 14px); margin:auto; overflow:hidden; padding:3px 7px; border-radius:999px; background:#ffffffdf; color:#53627f; font-size:8px; line-height:10px; text-align:center; text-overflow:ellipsis; white-space:nowrap; }
 .liveCampaignTag { position:absolute; z-index:1; top:8px; left:8px; padding:2px 8px; border-radius:999px; background:#335cff; color:#fff; font-size:9px; font-weight:650; line-height:17px; }
 .liveCampaignCard .cardBody { min-height:84px; padding:8px 10px; }
 .liveCampaignCard .cardBody > strong { min-height:36px; font-size:14px; line-height:18px; }
