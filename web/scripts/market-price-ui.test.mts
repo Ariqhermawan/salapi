@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import { parse, type Declaration, type Rule } from "postcss";
 import ts from "typescript";
-import { validateMarketPrices, formatMarketValue, QUOTE_REFRESH_MS } from "../lib/market-prices.ts";
+import { validateMarketPrices, formatMarketValue, marketCurrency, QUOTE_REFRESH_MS } from "../lib/market-prices.ts";
 import type { MarketPriceResult } from "../lib/market-prices.ts";
 
 type Element = { type: unknown; props: Record<string, unknown> };
@@ -143,7 +143,7 @@ function widget(options: { prices?: MarketPriceResult; locale?: "en" | "tl" | "i
       if (name === "react/jsx-runtime") return { jsx, jsxs: jsx, Fragment: "Fragment" };
       if (name === "@/components/I18nProvider") return { useT: () => ({ locale: options.locale ?? "en", currency: options.currency ?? "en" }) };
       if (name === "@/components/MarketPricesProvider") return { useMarketPrices: () => ({ prices: options.prices ?? unavailable, loading: options.loading ?? false, refresh: () => { refreshed++; return Promise.resolve(); } }) };
-      if (name === "@/lib/market-prices") return { formatMarketValue, validateMarketPrices };
+      if (name === "@/lib/market-prices") return { formatMarketValue, marketCurrency, validateMarketPrices };
       if (name === "./MarketValue.module.css") return { default: new Proxy({}, { get: (_target, key) => String(key) }) };
       throw Error(`Unexpected dependency ${name}`);
     },
@@ -273,7 +273,7 @@ test("Home dashboard keeps price details, stale status, exact XLM and visible at
     if (rule.selectors.includes(".providerRow") && declaration("display") === "flex" && declaration("align-items") === "center") providerRowCentered = true;
     if (rule.selectors.includes(".attribution a") && /^(?:inline-)?flex$/.test(declaration("display") ?? "") && declaration("flex-direction") === "column" && declaration("align-items") === "flex-end" && declaration("justify-content") === "center" && Number.parseFloat(declaration("min-height") ?? "0") >= 44) compactTouchLink = true;
   });
-  assert.equal(feedLabelOnItsOwnLine, true, "USD price data is placed above Powered by instead of one crowded caption");
+  assert.equal(feedLabelOnItsOwnLine, true, "Market price data is placed above Powered by instead of one crowded caption");
   assert.equal(providerRowCentered, true, "Powered by and the official logo share a vertically aligned provider row");
   assert.equal(compactTouchLink, true, "Both tightly spaced attribution rows share one centered 44px touch target instead of expanding the Powered by row alone");
   for (const locale of ["en", "tl", "id", "vi"] as const) for (const status of ["fresh", "stale", "unavailable", "expired"] as const) {
@@ -289,27 +289,27 @@ test("Home dashboard keeps price details, stale status, exact XLM and visible at
     assert.equal(summary.props["aria-label"], nodes(widget({ locale }).tree).find(node => node.type === "summary")!.props["aria-label"]);
     assert.equal(nodes(details).some(node => node.type === "time"), status === "fresh" || status === "stale");
     const attribution = nodes(h.tree).find(node => node.props["data-price-attribution"] === "coingecko")!;
-    assert.match(text(attribution), /USD price data/);
+    assert.match(text(attribution), /Market price data/);
     assert.match(text(attribution), /Powered by/);
     assert.doesNotMatch(text(attribution), /live/i, "Attribution describes the provider, not a freshness promise when prices are stale or missing");
-    assert.equal(attribution.props["aria-label"], "USD price data powered by CoinGecko", "The official wordmark has an explicit accessible USD provider attribution");
+    assert.equal(attribution.props["aria-label"], "Market price data powered by CoinGecko", "The official wordmark has an explicit accessible provider attribution");
     const feedLabel = nodes(attribution).find(node => node.props.className === "feedLabel")!;
     assert.ok(feedLabel);
-    assert.equal(text(feedLabel), "USD price data");
+    assert.equal(text(feedLabel), "Market price data");
     const providerRow = nodes(attribution).find(node => node.props.className === "providerRow")!;
     assert.ok(providerRow);
     assert.equal(text(providerRow), "Powered by");
-    assert.equal(nodes(providerRow).includes(feedLabel), false, "USD price data stays outside the Powered by/logo row");
+    assert.equal(nodes(providerRow).includes(feedLabel), false, "Market price data stays outside the Powered by/logo row");
     assert.ok(nodes(attribution).indexOf(feedLabel) < nodes(attribution).indexOf(providerRow));
     const providerLink = nodes(attribution).find(node => node.type === "a")!;
     assert.equal(nodes(attribution).filter(node => node.type === "a").length, 1, "The two attribution rows share one provider link");
-    assert.equal(nodes(providerLink).includes(feedLabel), true, "USD price data is inside the full attribution touch target");
+    assert.equal(nodes(providerLink).includes(feedLabel), true, "Market price data is inside the full attribution touch target");
     assert.equal(nodes(providerLink).includes(providerRow), true, "Powered by and the official wordmark are inside the same touch target");
     assert.equal(nodes(providerRow).some(node => node.type === "a"), false, "No nested link adds a 44px minimum height to only the Powered by row");
     const linkContent = providerLink.props.children as Element | unknown[];
     const linkChildren = Array.isArray(linkContent) ? linkContent : linkContent.type === "Fragment" ? linkContent.props.children as unknown[] : [linkContent];
     assert.ok(linkChildren.includes(feedLabel) && linkChildren.includes(providerRow), "The two rows are direct siblings inside the link");
-    assert.ok(linkChildren.indexOf(feedLabel) < linkChildren.indexOf(providerRow), "USD price data remains the upper row");
+    assert.ok(linkChildren.indexOf(feedLabel) < linkChildren.indexOf(providerRow), "Market price data remains the upper row");
     assert.equal(providerLink.props.target, "_blank");
     assert.equal(providerLink.props.rel, "noopener noreferrer");
     assert.equal(nodes(providerRow).find(node => node.type === "img")?.props.alt, "CoinGecko");
@@ -321,9 +321,10 @@ test("Home dashboard keeps price details, stale status, exact XLM and visible at
   }
 });
 
-test("selected Home dashboard makes USD the primary amount with exact XLM and localized price status below", () => {
+test("Home dashboard estimates the selected currency independently of language with exact XLM", () => {
   const nativeStroops = "54502084464";
   const liveLabels = { en: "Live estimate", tl: "Live na tantiya", id: "Estimasi live", vi: "Ước tính trực tiếp" };
+  const estimateLabels = { en: "Approximate market value", tl: "Tinatayang halaga sa merkado", id: "Estimasi nilai pasar", vi: "Ước tính giá trị thị trường" };
   for (const locale of ["en", "tl", "id", "vi"] as const) for (const currency of ["en", "tl", "id", "vi"] as const) {
     const prices = quote(Date.now());
     const h = widget({ prices, locale, currency, nativeStroops, dashboard: true });
@@ -333,8 +334,13 @@ test("selected Home dashboard makes USD the primary amount with exact XLM and lo
     const priceStatus = elements.find(node => node.props["data-price-status"] !== undefined)!;
     assert.ok(native && estimate && priceStatus);
     assert.equal(text(native), "5450.2084464 XLM", "Changing currency never changes the exact seven-decimal token balance");
-    assert.ok(elements.indexOf(estimate) < elements.indexOf(native), "The selected USD balance comes before the exact secondary XLM quantity");
-    assert.equal(text(estimate), `≈ ${formatMarketValue(nativeStroops, prices, "en")} USD`, "The primary dollar amount ends with an explicit USD denomination");
+    const code = marketCurrency(currency).toUpperCase();
+    const formatted = formatMarketValue(nativeStroops, prices, currency);
+    assert.ok(elements.indexOf(estimate) < elements.indexOf(native), "The selected currency estimate comes before the exact secondary XLM quantity");
+    assert.equal(text(estimate), `≈ ${formatted} ${code}`, "The primary estimate uses the selected market quote and an explicit currency code");
+    assert.equal(estimate.props.role, "status");
+    assert.equal(estimate.props["aria-live"], "polite");
+    assert.equal(estimate.props["aria-label"], `${estimateLabels[locale]}: ${formatted} ${code}`, "The accessible estimate names its approximation, localized amount and currency code");
     assert.equal(text(priceStatus), liveLabels[locale], "The separate price explanation follows app language");
     assert.ok(elements.indexOf(estimate) < elements.indexOf(priceStatus));
     assert.equal(nodes(estimate).includes(priceStatus), false, "Price status does not stack extra words into the large USD figure");
@@ -343,7 +349,6 @@ test("selected Home dashboard makes USD the primary amount with exact XLM and lo
     assert.equal(nodes(secondary).includes(native), true);
     assert.equal(nodes(secondary).includes(priceStatus), true);
     assert.equal(nodes(secondary).includes(estimate), false);
-    assert.doesNotMatch(text(estimate), /₱|Rp |₫/, "Only the Home estimate is locked to USD");
     assert.equal(h.tree.props["data-market-value"], "fresh");
     const details = elements.find(node => node.type === "details")!;
     assert.equal(nodes(details).includes(native), false);
@@ -459,25 +464,27 @@ test("Home stale fiat reference is labelled before expanding details, with the n
   }
 });
 
-test("dashboard rechecks the quote timestamp before displaying USD live, stale or unavailable status", () => {
+test("dashboard rechecks the quote timestamp before displaying live, stale or unavailable status", () => {
   const nativeStroops = "54502084464";
   const unavailableLabels = { en: "Market price unavailable", tl: "Hindi available ang presyo", id: "Harga pasar tidak tersedia", vi: "Không có giá thị trường" };
   for (const locale of ["en", "tl", "id", "vi"] as const) {
-    const fresh = widget({ prices: quote(Date.now()), nativeStroops, locale, currency: "id", dashboard: true });
+    const freshPrices = quote(Date.now());
+    const fresh = widget({ prices: freshPrices, nativeStroops, locale, currency: "id", dashboard: true });
     const freshLabel = text(nodes(fresh.tree).find(node => node.props["data-price-status"] !== undefined));
     assert.ok(freshLabel);
-    assert.match(text(nodes(fresh.tree).find(node => node.props["data-market-estimate"] !== undefined)), /^≈ \$[\d,.]+ USD$/);
-    const stale = widget({ prices: quote(Date.now() - 121_000), nativeStroops, locale, currency: "vi", dashboard: true });
+    assert.equal(text(nodes(fresh.tree).find(node => node.props["data-market-estimate"] !== undefined)), `≈ ${formatMarketValue(nativeStroops, freshPrices, "id")} IDR`);
+    const stalePrices = quote(Date.now() - 121_000);
+    const stale = widget({ prices: stalePrices, nativeStroops, locale, currency: "vi", dashboard: true });
     const staleEstimate = text(nodes(stale.tree).find(node => node.props["data-market-estimate"] !== undefined));
     assert.equal(stale.tree.props["data-market-value"], "stale", "A cached provider status of fresh cannot override age above120s");
     const staleLabel = text(nodes(stale.tree).find(node => node.props["data-price-status"] !== undefined));
     assert.ok(staleLabel);
     assert.notEqual(staleLabel, freshLabel, "Live is revoked when the timestamp becomes stale");
-    assert.match(staleEstimate, /^≈ \$[\d,.]+ USD$/);
+    assert.equal(staleEstimate, `≈ ${formatMarketValue(nativeStroops, stalePrices, "vi")} VND`);
     const expired = widget({ prices: quote(Date.now() - 301_000), nativeStroops, locale, currency: "tl", dashboard: true });
     const expiredEstimate = text(nodes(expired.tree).find(node => node.props["data-market-estimate"] !== undefined));
     assert.equal(expired.tree.props["data-market-value"], "unavailable");
-    assert.equal(expiredEstimate, `USD · ${unavailableLabels[locale]}`);
+    assert.equal(expiredEstimate, `PHP · ${unavailableLabels[locale]}`);
     assert.equal(nodes(expired.tree).some(node => node.props["data-price-status"] !== undefined), false);
     assert.doesNotMatch(expiredEstimate, /≈|\$/);
     assert.equal(nodes(expired.tree).some(node => node.type === "time"), false, "Expired quotes do not retain a misleading update timestamp");
@@ -485,29 +492,29 @@ test("dashboard rechecks the quote timestamp before displaying USD live, stale o
   }
 });
 
-test("USD live estimate never appears for unavailable, malformed or future quotes", () => {
+test("selected currency estimate never appears for unavailable, malformed or future quotes", () => {
   const invalidPrice = quote(Date.now());
   if (invalidPrice.status !== "unavailable") invalidPrice.assets.xlm.prices.usd = Number.NaN;
   for (const prices of [unavailable, invalidPrice, quote(Date.now() + 61_000), { status: "unavailable", source: "CoinGecko", reason: "preview" } as MarketPriceResult]) {
-    const h = widget({ prices, nativeStroops: "54502084464", dashboard: true });
+    const h = widget({ prices, nativeStroops: "54502084464", currency: "vi", dashboard: true });
     const estimate = text(nodes(h.tree).find(node => node.props["data-market-estimate"] !== undefined));
-    assert.equal(estimate, "USD · Market price unavailable");
+    assert.equal(estimate, "VND · Market price unavailable");
     assert.equal(h.tree.props["data-market-value"], "unavailable");
     assert.equal(nodes(h.tree).some(node => node.props["data-price-status"] !== undefined), false);
     assert.doesNotMatch(estimate, /Live|≈|\$/);
     assert.equal(text(nodes(h.tree).find(node => node.props["data-native-balance"] !== undefined)), "5450.2084464 XLM");
     assert.equal(nodes(h.tree).some(node => node.type === "time"), false);
     const attribution = nodes(h.tree).find(node => node.props["data-price-attribution"] === "coingecko")!;
-    assert.match(text(attribution), /USD price data/);
+    assert.match(text(attribution), /Market price data/);
     assert.match(text(attribution), /Powered by/);
     assert.doesNotMatch(text(attribution), /live/i);
-    assert.equal(attribution.props["aria-label"], "USD price data powered by CoinGecko");
+    assert.equal(attribution.props["aria-label"], "Market price data powered by CoinGecko");
     assert.equal(nodes(attribution).find(node => node.type === "a")?.props.href, "https://www.coingecko.com");
     assert.equal(nodes(attribution).find(node => node.type === "img")?.props.alt, "CoinGecko");
   }
 });
 
-test("fresh price data alone cannot claim a USD live wallet value while wallet quantity is missing, loading or failed", () => {
+test("fresh price data cannot claim a market value while wallet quantity is missing, loading or failed", () => {
   const failure = jsx("button", { type: "button", children: "Retry wallet balance" });
   for (const options of [
     {}, { nativeStroops: "-1" }, { nativeStroops: "1.5" },
@@ -564,7 +571,7 @@ test("compact dashboard keeps a separate price controls column and readable bala
   assert.ok(rules(".secondary").some(rule => declaration(rule, "display") === "contents"), "Secondary content shares the dashboard grid without a separate sizing wrapper");
   const tokenContext = rules(".tokenContext")[0];
   assert.equal(declaration(tokenContext, "display"), "contents", "The exact balance and Testnet caption participate in the secondary grid without duplicating content");
-  assert.equal(declaration(native, "grid-row"), "2", "The exact XLM balance remains directly below the USD estimate");
+  assert.equal(declaration(native, "grid-row"), "2", "The exact XLM balance remains directly below the market estimate");
   const caption = rules(".caption")[0];
   assert.ok(lowerBound(declaration(caption, "font-size")) >= 12, "The Testnet warning remains readable in the compact wallet");
   assert.equal(declaration(caption, "grid-row"), "3", "The Testnet warning has a visible status row");
