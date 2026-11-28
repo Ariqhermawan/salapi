@@ -133,7 +133,7 @@
 .donationHint { margin:10px 0 0; color:#526581; font-size:11px; line-height:1.6; text-wrap:pretty; }
 .donationConsent { display:flex; align-items:flex-start; gap:10px; color:#101d35; font-size:12px; font-weight:600; line-height:1.5; }
 .donationConsent input { width:20px; height:20px; flex:0 0 20px; margin:0; accent-color:#3155dc; }
-.donationFee { margin:0; color:#607394; font-size:11px; line-height:1.55; text-wrap:pretty; }
+.donationFee { margin:0; color:#526581; font-size:12px; line-height:1.55; text-wrap:pretty; }
 .donationReviewActions,.donationReceiptActions { position:sticky; bottom:calc(80px + env(safe-area-inset-bottom,0px)); z-index:19; display:grid; gap:8px; margin:0 -16px; padding:13px 16px 8px; border-top:1px solid #e4e9f1; background:#f7f7f7; box-shadow:0 -8px 20px #101d350d; }
 .donationReviewActions>button,.donationReceiptActions>a { display:flex; width:100%; min-height:52px; align-items:center; justify-content:center; box-sizing:border-box; border-radius:999px; }
 .donationSaved { margin:0; padding:11px 12px; border-radius:12px; background:#e9f7ef; color:#216448; font-size:12px; font-weight:650; line-height:1.5; }
@@ -154,3 +154,52 @@
 .donationReceiptActions>a { padding:8px 10px; font-size:12px; text-align:center; text-decoration:none; }
 .donationReceiptActions>a.secondary { border:1px solid #dce5f2; background:#fff; color:#36527e; }
 @media(max-width:380px) { .donationStage { padding-inline:14px; } .donationStageHeader { grid-template-columns:40px minmax(0,1fr) auto; gap:7px; } .donationStageHeader>button { width:40px; height:40px; } .donationStageHeader h1 { font-size:18px; } .donationStep { padding-inline:7px; font-size:10px; } .donationReviewCard { padding:14px; } .donationTotal { font-size:36px; } .donationShares { gap:6px; } .donationShares>div { padding:9px; } .donationShares strong { font-size:15px; } }
+
+:global(.sl-main):has(.donationReviewStage) {
+  container-type:size;
+  padding-bottom:0;
+  scroll-padding-bottom:calc(82px + env(safe-area-inset-bottom,0px));
+}
+.screen:has(.donationReviewStage) { padding-bottom:0; }
+.donationReviewStage {
+  --review-gutter:18px;
+  display:flex;
+  flex-direction:column;
+  min-height:100cqh;
+  padding:10px var(--review-gutter) 0;
+}
+.donationReviewHeader { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+.donationReviewHeader button { min-width:44px; min-height:44px; color:#3155dc; text-align:left; }
+.donationReviewHeader span { padding:8px 12px; border-radius:99px; background:#eaf0ff; color:#3155dc; font-size:12px; }
+.donationReviewSummary { display:grid; gap:12px; padding:18px; border-radius:24px; }
+.donationReviewSummary h1 { margin:0; font-size:24px; font-weight:650; line-height:1.2; letter-spacing:-.03em; }
+.donationReviewSummary h2 { margin:0; }
+.donationReviewTitle { margin:0; color:#526581; font-size:13px; line-height:1.4; overflow-wrap:anywhere; }
+.donationReviewAmount { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:8px; }
+.donationReviewAmount .donationTotal { margin-top:0; font-size:32px; }
+.donationReviewAmount .donationSubTotal { margin-top:3px; font-size:12px; overflow-wrap:anywhere; }
+.donationReviewAmount>span { color:#3155dc; font-size:12px; font-weight:700; white-space:nowrap; }
+.donationReviewSummary .donationReleaseLabel { margin-bottom:5px; font-size:12px; }
+.donationReviewSummary .donationShares { padding:12px; border-radius:12px; background:#f2f5fa; }
+.donationReviewSummary .donationShares>div { padding:0; background:transparent; }
+.donationReviewPrivacy { min-width:0; }
+.donationReviewPrivacySummary { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); align-items:baseline; gap:8px; margin-bottom:8px; }
+.donationReviewPrivacySummary h2 { color:#526581; font-size:13px; font-weight:500; }
+.donationReviewPrivacySummary strong { font-size:13px; line-height:1.35; text-align:right; }
+.donationReviewSummary .donationHint { margin:6px 0 0; }
+.donationReviewBoundary { margin:0; color:#765123; font-size:12px; line-height:1.5; }
+.donationReviewStage .donationReviewActions {
+  bottom:0;
+  grid-template-columns:minmax(0,1fr) 78px;
+  align-items:center;
+  margin:auto calc(-1 * var(--review-gutter)) 0;
+  padding:10px var(--review-gutter) max(12px,env(safe-area-inset-bottom,0px));
+  background:#f3f7fc;
+  line-height:1.35;
+}
+
+@media(max-width:350px) {
+  .donationReviewStage { --review-gutter:12px; gap:10px; }
+  .donationReviewSummary { gap:10px; padding:14px; }
+  .donationReviewSummary h1 { font-size:22px; }
+}
