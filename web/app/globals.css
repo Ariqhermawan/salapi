@@ -302,6 +302,14 @@ html[data-local-preview="true"] .sl-state-enter { position:relative; z-index:1; 
 }
 .sl-preview-status-spacer { flex:none; height:0; }
 .sl-prototype-statusbar,.sl-preview-island,.sl-preview-device-button,.sl-preview-home-indicator { display:none; }
+/* A landing iframe is visually scaled to the prototype's 390 × 844 handset,
+   even though its CSS viewport stays below the normal desktop-frame breakpoint. */
+html[data-landing-embed="true"] .sl-prototype-statusbar { position:absolute; inset:0 0 auto; z-index:8; display:flex; height:54px; align-items:center; justify-content:space-between; padding:8px 34px 0 57px; color:var(--sl-ink); pointer-events:none; }
+html[data-landing-embed="true"] .sl-prototype-statusbar svg { flex:none; }
+html[data-landing-embed="true"] .sl-preview-status-spacer { flex:none; height:56px; }
+html[data-landing-embed="true"] .sl-preview-island { position:absolute; top:25px; left:50%; z-index:9; display:block; width:124px; height:36px; translate:-50% 0; border-radius:18px; background:#000; pointer-events:none; }
+html[data-landing-embed="true"] .sl-preview-home-indicator { position:absolute; bottom:8px; left:50%; z-index:9; display:block; width:134px; height:5px; translate:-50% 0; border-radius:99px; background:var(--sl-ink); opacity:.55; pointer-events:none; }
+html[data-landing-embed="true"] .sl-app-frame-preview .sl-tabbar { bottom:22px; }
 html[data-local-preview="true"] .sl-app-frame-preview::before {
   content:""; position:absolute; z-index:0; inset:0 0 auto; height:320px; pointer-events:none; background:#335cff;
   -webkit-mask:url('/illustrations/home-card-pattern.png') center / 100% 100% no-repeat,linear-gradient(180deg,#000 20%,transparent);
