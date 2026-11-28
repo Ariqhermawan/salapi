@@ -71,7 +71,7 @@ test("Main tabs navigate to Home, Arisan, Cause creation, Activity and You", asy
   await expect(page).toHaveURL(/\/you$/);
   await expect(page.getByRole("heading", { name: "You", exact: true })).toBeVisible();
   await page.getByRole("navigation", { name: "Main navigation", exact: true }).getByRole("button", { name: "Home", exact: true }).click();
-  await expect(page).toHaveURL(/\/$/);
+  await expect(page).toHaveURL(/\/app$/);
   await expect(page.locator(homeSelector)).toHaveCount(1);
 });
 

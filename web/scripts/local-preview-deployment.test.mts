@@ -6,7 +6,7 @@ import ts from "typescript";
 
 type Config = {
   headers(): Promise<{ source: string; headers: { key: string; value: string }[] }[]>;
-  rewrites(): Promise<{ source: string; destination: string }[]>;
+  rewrites(): Promise<{ beforeFiles: { source: string; destination: string }[]; afterFiles: unknown[]; fallback: unknown[] }>;
 };
 
 // Exercise the real Next config, not a copied guard. No build, provider, network,
@@ -47,7 +47,7 @@ for (const vercelEnv of [undefined, "preview", "development"] as const) {
   });
 }
 
-test("Allowed preview config keeps the current security headers and landing rewrite", async () => {
+test("Preview keeps the app at root and preserves landing security headers and route", async () => {
   const config = loadConfig({ NODE_ENV: "production", NEXT_PUBLIC_LOCAL_PREVIEW: "1" });
   const headers = await config.headers();
   const universal = headers.find(route => route.source === "/:path*");
@@ -59,5 +59,29 @@ test("Allowed preview config keeps the current security headers and landing rewr
   const landingCsp = landing.headers.find(header => header.key === "Content-Security-Policy")?.value ?? "";
   assert.match(landingCsp, /frame-ancestors 'none'/);
   assert.match(landingCsp, /frame-src 'self'/);
-  assert.equal(JSON.stringify(await config.rewrites()), JSON.stringify([{ source: "/landing", destination: "/landing/index.html" }]));
+  assert.equal(headers.some(route => route.source === "/"), false, "preview root keeps its live app CSP");
+  assert.equal(JSON.stringify(await config.rewrites()), JSON.stringify({
+    beforeFiles: [{ source: "/landing", destination: "/landing/index.html" }], afterFiles: [], fallback: [],
+  }));
+});
+
+test("Production root serves the landing with its static CSP while the app alias stays available", async () => {
+  const config = loadConfig({ NODE_ENV: "production", VERCEL_ENV: "production" });
+  const headers = await config.headers();
+  const root = headers.find(route => route.source === "/");
+  assert.ok(root);
+  assert.match(root.headers.find(header => header.key === "Content-Security-Policy")?.value ?? "", /frame-ancestors 'none'/);
+  const rewrites = await config.rewrites();
+  assert.deepEqual(JSON.parse(JSON.stringify(rewrites.beforeFiles)), [
+    { source: "/", destination: "/landing/index.html" },
+    { source: "/landing", destination: "/landing/index.html" },
+  ]);
+  assert.equal(JSON.stringify(await config.rewrites()), JSON.stringify({
+    beforeFiles: [
+      { source: "/", destination: "/landing/index.html" },
+      { source: "/landing", destination: "/landing/index.html" },
+    ], afterFiles: [], fallback: [],
+  }));
+  assert.match(readFileSync(new URL("../public/landing/index.html", import.meta.url), "utf8"), /src="\/app" title="Interactive Salapi app preview"/);
+  assert.match(readFileSync(new URL("../app/app/page.tsx", import.meta.url), "utf8"), /export \{ default \} from "\.\.\/page"/);
 });

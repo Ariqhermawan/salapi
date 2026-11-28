@@ -52,7 +52,7 @@ export default function BottomNav() {
   }
 
   const items: Tab[] = [
-    { id: "/", label: t("nav.home"), icon: ({ size, active } = {}) => <House size={size} weight={active ? "fill" : "regular"} /> },
+    { id: "/app", label: t("nav.home"), icon: ({ size, active } = {}) => <House size={size} weight={active ? "fill" : "regular"} /> },
     { id: "/vaults", label: "Arisan", icon: ({ size, active } = {}) => <Users size={size} weight={active ? "fill" : "regular"} /> },
     { id: "/create", label: homeCopy(locale, "Cause"), icon: Ico.plus, fab: true },
     { id: "/activity", label: t("nav.activity"), icon: ({ size, active } = {}) => <Pulse size={size} weight={active ? "bold" : "regular"} /> },
@@ -63,10 +63,10 @@ export default function BottomNav() {
   // belongs to no tab (e.g. /topup, /withdraw, /receive, /transparency,
   // /paluwagan, /savings), highlight NOTHING rather than falsely lighting Home.
   const active =
-    path === "/"
-      ? "/"
-      : path === "/causes" ? "/"
-      : path === "/vault" ? "/"
+    path === "/" || path === "/app"
+      ? "/app"
+      : path === "/causes" ? "/app"
+      : path === "/vault" ? "/app"
       : path === "/create" ? "/create"
       : path === "/campaigns" ? "/create"
       : /^\/(vaults|arisan|paluwagan|savings)(\/|$)/.test(path)
@@ -76,7 +76,7 @@ export default function BottomNav() {
       : path.startsWith("/manage") ? "/you"
       : path === "/settings" || path.startsWith("/settings/") ? "/you"
       : path === "/you" || path.startsWith("/you/") ? "/you"
-        : items.find((i) => i.id !== "/" && path.startsWith(i.id))?.id ?? "";
+        : items.find((i) => i.id !== "/app" && path.startsWith(i.id))?.id ?? "";
 
   function prefetch(id: string) {
     // Warm only a tab the user is about to open, not every tab on every mount.
@@ -103,7 +103,8 @@ export default function BottomNav() {
       onNav={(id) => {
         // A tab's base URL must still clear query/hash state on its section.
         // Read browser location only in the click handler, not during SSR.
-        if (id !== path || window.location.search || window.location.hash) router.push(id);
+        const currentTabPath = path === "/" ? "/app" : path;
+        if (id !== currentTabPath || window.location.search || window.location.hash) router.push(id);
       }}
     />
   );

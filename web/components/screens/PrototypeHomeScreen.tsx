@@ -115,7 +115,7 @@ export default function PrototypeHomeScreen({ liveData }: { liveData?: Prototype
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [currencyOpen, pricesOpen]);
 
-  const updateReady = pathname === "/" && search.get("update") === "ready";
+  const updateReady = (pathname === "/" || pathname === "/app") && search.get("update") === "ready";
   const balanceUsd = USD(balanceCents);
   const balanceXlm = ((balanceCents / 100) * XLM_PER_USD).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const toggleHidden = () => setHidden(current => {
@@ -249,8 +249,8 @@ export default function PrototypeHomeScreen({ liveData }: { liveData?: Prototype
 
     {updateReady ? <div className={styles.update} role="status">
       <span aria-hidden="true">↓</span><strong>Update ready</strong>
-      <button type="button" onClick={() => window.location.assign("/")}>Update</button>
-      <button type="button" aria-label="Dismiss update notice" onClick={() => window.history.replaceState(null, "", "/")}>×</button>
+      <button type="button" onClick={() => window.location.assign("/app")}>Update</button>
+      <button type="button" aria-label="Dismiss update notice" onClick={() => window.history.replaceState(null, "", "/app")}>×</button>
     </div> : null}
 
     {!liveData && currencyOpen ? <BottomSheet title="Show balance in" onClose={() => setCurrencyOpen(false)}>

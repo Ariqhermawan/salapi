@@ -10,6 +10,7 @@ import { SalapiMark } from "@/components/ui/brand";
 import { useT } from "@/components/I18nProvider";
 import { moneyCopy, moneyMessage } from "@/lib/i18n/revamp-money";
 import { authRedirectPath } from "@/lib/authRedirect";
+import { safeAppFallback } from "@/lib/ui/app-navigation";
 import { isAdminHost } from "@/lib/admin-host";
 import { isLocalPreview } from "@/lib/local-preview";
 import { initializeWallet } from "@/app/wallet-setup-actions";
@@ -44,7 +45,9 @@ export default function SignInScreen() {
   const submitting = useRef(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const configured = !isLocalPreview && supabaseConfigured();
-  const next = authRedirectPath(searchParams?.get("next") ?? null);
+  const rawNext = authRedirectPath(searchParams?.get("next") ?? null);
+  const adminHost = typeof window !== "undefined" && isAdminHost(window.location.hostname);
+  const next = adminHost ? rawNext : safeAppFallback(rawNext);
 
   // If auth/callback bounced us here with ?error=oauth (exchangeCodeForSession
   // failed) surface that, so the user knows why they're back on this screen
@@ -141,7 +144,7 @@ export default function SignInScreen() {
       {authError ? <div role="alert" style={{ marginTop:12, color:"#b42318", fontSize:12, textAlign:"center" }}>{moneyMessage(locale, authError)}</div> : null}
       <div className={styles.actions}>
         <Btn kind="primary" disabled={working} loading={working} onClick={google} style={{ fontWeight: 500, letterSpacing: "-0.011em" }}>{m("Enter local preview")}</Btn>
-        <Btn kind="quiet" disabled={working} onClick={() => router.replace("/")} style={{ fontWeight: 500, letterSpacing: "-0.011em" }}>Cancel</Btn>
+        <Btn kind="quiet" disabled={working} onClick={() => router.replace(isAdminHost(window.location.hostname) ? "/" : "/app")} style={{ fontWeight: 500, letterSpacing: "-0.011em" }}>Cancel</Btn>
       </div>
       <p className={styles.smallPrint}>Explore Salapi on Stellar. Read the <a href="/terms">terms</a> and <a href="/privacy">privacy</a> information before using an account.</p>
     </main>

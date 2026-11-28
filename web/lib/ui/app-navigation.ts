@@ -18,13 +18,14 @@ function safePathname(pathname: string): boolean {
 
 /** Relative, same-origin destinations only, including after URL normalization. */
 export function safeAppFallback(value: string): string {
-  if (typeof value !== "string" || value.length > 1000 || !/^\/(?!\/)[^\\\u0000-\u0020]*$/.test(value)) return "/";
+  if (typeof value !== "string" || value.length > 1000 || !/^\/(?!\/)[^\\\u0000-\u0020]*$/.test(value)) return "/app";
   try {
     const decoded = decodeURIComponent(value);
-    if (!/^\/(?!\/)[^\\\u0000-\u0020]*$/.test(decoded) || /%(?:2f|5c|0[0-9a-f]|1[0-9a-f]|20)/i.test(decoded)) return "/";
+    if (!/^\/(?!\/)[^\\\u0000-\u0020]*$/.test(decoded) || /%(?:2f|5c|0[0-9a-f]|1[0-9a-f]|20)/i.test(decoded)) return "/app";
     const url = new URL(value, "https://salapi.invalid");
-    return url.origin === "https://salapi.invalid" && safePathname(url.pathname) ? url.pathname + url.search + url.hash : "/";
-  } catch { return "/"; }
+    if (url.origin !== "https://salapi.invalid" || !safePathname(url.pathname)) return "/app";
+    return (url.pathname === "/" ? "/app" : url.pathname) + url.search + url.hash;
+  } catch { return "/app"; }
 }
 
 function viewSnapshot(viewKey: string, value: unknown): string {

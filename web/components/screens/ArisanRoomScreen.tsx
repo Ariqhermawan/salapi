@@ -528,7 +528,7 @@ export default function ArisanRoomScreen({ roomId, previewScenario }: { roomId: 
         {st.status === "Active" && st.round <= st.memberTarget && st.drawPhase === "Finalizable" ? <Btn kind="primary" onClick={doFinalize} disabled={!st.canFinalize || pending || !!roulette || fallback && fallbackConsent !== fallbackKey} loading={pending && !roulette}>{fallback ? roomCopy.fallbackCta : st.eligibleCount === 1 ? roomCopy.finalPayout : completedEntries === 1 ? roomCopy.completePayout : roomCopy.drawWinner} · {formatLocal(st.potPesos,currency)}</Btn> : null}
         {st.status === "Done" ? <div className={styles.complete}><strong>{t("arisan.room.doneTitle")}</strong><p>{isLocalPreview ? "Every example member has received one payout. This local preview sent no transactions." : t("arisan.room.doneBody")}</p><p>{roomCopy.newCycleHelp}</p><nav className={styles.completedActions} aria-label={roomCopy.nextStep}>
           {latestWinner ? <button type="button" onClick={openHistory}>{roomCopy.viewHistory}</button> : null}
-          <Link href="/arisan/new">{roomCopy.newCycle}</Link><Link href="/arisan">{roomCopy.allRooms}</Link><Link href="/">{roomCopy.home}</Link>
+          <Link href="/arisan/new">{roomCopy.newCycle}</Link><Link href="/arisan">{roomCopy.allRooms}</Link><Link href="/app">{roomCopy.home}</Link>
         </nav></div> : null}
         {st.status === "Dissolved" ? <div className={styles.closed}><strong>{t("arisan.room.dissolvedTitle")}</strong><p>{isLocalPreview ? "This local example is closed. No real refunds or transactions were sent." : t("arisan.room.dissolvedBody")}</p></div> : null}
       </section>

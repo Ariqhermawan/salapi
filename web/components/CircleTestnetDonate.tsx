@@ -172,7 +172,7 @@ export default function CircleTestnetDonate({ circle }: { circle: Circle }) {
       <a className={styles.address} href={`https://stellar.expert/explorer/testnet/tx/${receipt.hash}`} target="_blank" rel="noopener noreferrer">{text("View Testnet receipt")}: {receipt.hash}</a>
       {recorded ? <p role="status">{text("Your donor record is saved.")}</p> : <button type="button" className={styles.secondary} disabled={busy || !metadataRetry || identity.status !== "verified" || identity.ownerId !== receipt.ownerId} onClick={retryMetadata}>{text("Verify and retry donor record only")}</button>}
       <div className={styles.receiptActions} data-testid="donation-receipt-actions">
-        <Link className={styles.primary} href="/">{text("Go to Home")}</Link>
+        <Link className={styles.primary} href="/app">{text("Go to Home")}</Link>
         <button type="button" className={styles.secondary} onClick={goBack} disabled={busy}>{text("Back to campaign")}</button>
       </div>
     </section> : review ? <section className={`${styles.card} ${styles.reviewCard}`} aria-label={text("Review Testnet donation")}>

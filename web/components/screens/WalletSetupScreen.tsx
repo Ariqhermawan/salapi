@@ -19,7 +19,7 @@ export default function WalletSetupScreen({ nextPath }: { nextPath: string }) {
   const router = useRouter();
   const copy = (key: Parameters<typeof walletSetupCopy>[1]) => walletSetupCopy(locale, key);
   const destination = safeAppFallback(authRedirectPath(nextPath));
-  const next = decodeURIComponent(destination.split(/[?#]/)[0]).replace(/\/+$/, "") === "/wallet/setup" ? "/" : destination;
+  const next = decodeURIComponent(destination.split(/[?#]/)[0]).replace(/\/+$/, "") === "/wallet/setup" ? "/app" : destination;
   const inFlight = useRef(false);
   const [status, setStatus] = useState<"idle" | "waiting" | "failed" | "ready">("idle");
   const [address, setAddress] = useState("");

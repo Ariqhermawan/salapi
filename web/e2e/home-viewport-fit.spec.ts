@@ -104,7 +104,7 @@ test("landing handset shows the live Salapi app and accepts navigation", async (
   await page.goto("/landing", { waitUntil: "domcontentloaded", timeout: 45000 });
   const app = page.frameLocator("iframe.live-app");
   await expect(app.getByRole("heading", { name: "Welcome to Salapi" })).toBeVisible({ timeout: 20000 });
-  const appFrame = page.frames().find(frame => new URL(frame.url()).pathname === "/");
+  const appFrame = page.frames().find(frame => new URL(frame.url()).pathname === "/app");
   expect(appFrame).toBeDefined();
   await app.getByRole("link", { name: "Your account", exact: true }).click();
   await expect.poll(() => appFrame!.url()).toContain("/you");

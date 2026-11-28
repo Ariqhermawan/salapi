@@ -16,7 +16,7 @@ if (
 // script-src can use a fresh nonce instead of 'unsafe-inline'. This file keeps
 // two things:
 //   1. the non-CSP security headers, applied to every route, and
-//   2. a static CSP for the /landing marketing page only.
+//   2. a static CSP for the /landing marketing page and production root.
 //
 // /landing is a static file in public/ with a separate policy. Next cannot
 // stamp a per-request nonce into that file. App documents use the stricter
@@ -53,7 +53,13 @@ const securityHeaders = [
 const nextConfig: NextConfig = {
   devIndicators: false,
   async rewrites() {
-    return [{ source: "/landing", destination: "/landing/index.html" }];
+    const beforeFiles = [
+      ...(process.env.VERCEL_ENV === "production"
+        ? [{ source: "/", destination: "/landing/index.html" }]
+        : []),
+      { source: "/landing", destination: "/landing/index.html" },
+    ];
+    return { beforeFiles, afterFiles: [], fallback: [] };
   },
   async headers() {
     return [
@@ -69,6 +75,9 @@ const nextConfig: NextConfig = {
         source: "/landing/:path*",
         headers: [{ key: "Content-Security-Policy", value: landingCsp }],
       },
+      ...(process.env.VERCEL_ENV === "production"
+        ? [{ source: "/", headers: [{ key: "Content-Security-Policy", value: landingCsp }] }]
+        : []),
     ];
   },
 };
