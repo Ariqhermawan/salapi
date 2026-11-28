@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { test, expect, type Page } from "@playwright/test";
+import { mockHomeCampaigns } from "./helpers/home-campaigns";
 
 const fixtureWallet = {
   address: "GAKZLTZFGSSM372XUKW2ZIJ5GSHVVIW5BYZIKIXRW2BW4MM6TUI5536Y",
@@ -154,6 +155,7 @@ test.describe("CoinGecko wallet estimates, isolated browser QA", () => {
     test(`wallet and cause layout has no horizontal overflow at ${viewport.width}x${viewport.height}`, async ({ page }) => {
       await page.setViewportSize(viewport);
       const fixture = await setup(page, () => quote(Date.now()));
+      await mockHomeCampaigns(page, []);
       const market = await openHome(page);
       const geometry = await page.evaluate(() => {
         const frame = document.querySelector<HTMLElement>(".sl-app-frame")!;
@@ -165,8 +167,8 @@ test.describe("CoinGecko wallet estimates, isolated browser QA", () => {
       expect(geometry.mainContent).toBeLessThanOrEqual(geometry.mainWidth + 1);
       expect(geometry.documentWidth).toBeLessThanOrEqual(geometry.viewportWidth + 1);
       const causes = page.locator('section[aria-labelledby="prototype-home-causes"]');
-      await expect(causes.locator('a[href^="/cause/"]')).toHaveCount(8);
-      await expect(causes.getByRole("link", { name: "See all", exact: true })).toHaveAttribute("href", "/causes");
+      await expect(causes.getByRole("status")).toContainText("No open Testnet campaigns right now.");
+      await expect(causes.getByRole("link", { name: "See all", exact: true }).first()).toHaveAttribute("href", "/campaigns?mode=testnet");
       expect(fixture.calls.forbidden).toEqual([]);
       expect(fixture.errors).toEqual([]);
       await expect(market.locator("[data-native-balance]")).toBeVisible();
