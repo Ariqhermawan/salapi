@@ -298,7 +298,7 @@ test("catalog entry and explicit flag0 examples retain truthful labels and separ
 function campaignCard(campaign: Campaign, preview: boolean, locale: Locale = "en", viewer?: string | null) {
   const local = previewModule(preview), media = {} as { vaultCampaignMedia: unknown };
   runInNewContext(compile("../lib/vault-campaign-media.ts"), { exports: media, require(name: string) { assert.equal(name, "./local-preview"); return local; } });
-  let cursor = 0; const states: unknown[] = [], reviews: { label: string; action: unknown; preview: unknown }[] = [];
+  let cursor = 0; const states: unknown[] = [], donationOpens: { campaign: Campaign; amount: string }[] = [];
   const calls = { network: 0, action: 0, storage: 0 };
   const forbidden = (kind: keyof typeof calls) => () => { calls[kind]++; throw Error(`Forbidden ${kind}`); };
   const exports = {} as { cardForTest(props: unknown): Element };
@@ -346,26 +346,30 @@ function campaignCard(campaign: Campaign, preview: boolean, locale: Locale = "en
     },
   });
   const render = () => { cursor = 0; return exports.cardForTest({ c: campaign, now: BigInt(local.PREVIEW_TIME), viewer: viewer === undefined ? local.PREVIEW_WALLET.address : viewer, busy: false, detail: true,
-    run(label: string, action: unknown, _created: unknown, previewAction: unknown) { reviews.push({ label, action, preview: previewAction }); }, onPreviewUpdate: forbidden("storage") }); };
+    run() {}, onOpenDonation(c: Campaign, amount: string) { donationOpens.push({ campaign: c, amount }); }, onPreviewUpdate: forbidden("storage") }); };
   let tree = render();
-  return { calls, reviews, get tree() { return tree; }, amount(value: string) {
-    const input = nodes(tree).find(node => node.type === "input" && node.props.inputMode === "decimal")!; assert.ok(input);
-    (input.props.onChange as (event: unknown) => void)({ target: { value } }); tree = render();
-  }, review() { const button = nodes(tree).find(node => node.type === "Btn" && text(node) === "Donate · Review amount")!; assert.ok(button); (button.props.onClick as () => void)(); tree = render(); } };
+  return { calls, donationOpens, get tree() { return tree; }, openDonation() {
+    const button = nodes(tree).find(node => node.type === "button" && node.props.id === `campaign-donate-${campaign.id}`); assert.ok(button);
+    (button.props.onClick as () => void)(); tree = render();
+  } };
 }
 
-test("D4 donation uses USD input and preserves exact XLM review precision", () => {
+test("D4 detail opens the separate donation amount stage without changing campaign data", () => {
   const campaign = previewModule(true).PREVIEW_CAMPAIGNS[0];
   for (const preview of [false, true]) {
     const screen = campaignCard(campaign, preview);
-    assert.equal(nodes(screen.tree).find(node => node.type === "select"), undefined);
-    assert.match(text(screen.tree), /Donation amount \(USD\)/);
-    screen.amount("6.50"); screen.review();
-    assert.equal(nodes(screen.tree).find(node => node.type === "input" && node.props.inputMode === "decimal")?.props.value, "6.50");
-    assert.equal(screen.reviews.length, 1);
-    assert.match(screen.reviews[0].label, /^Donate 6\.50 USD \(58 Testnet XLM\) to campaign #/);
+    assert.equal(nodes(screen.tree).some(node => node.type === "input" && node.props.inputMode === "decimal"), false);
+    screen.openDonation();
+    assert.deepEqual(screen.donationOpens, [{ campaign, amount: "" }]);
     assert.deepEqual(screen.calls, { network: 0, action: 0, storage: 0 });
   }
+});
+
+test("guest D4 detail sends sign-in back to the same campaign", () => {
+  const campaign = previewModule(true).PREVIEW_CAMPAIGNS[0];
+  const screen = campaignCard(campaign, false, "en", null);
+  assert.ok(nodes(screen.tree).some(node => node.type === "Link"
+    && node.props.href === `/signin?next=${encodeURIComponent(`/campaigns?id=${campaign.id}`)}`));
 });
 
 test("actual D4 media is restricted to canonical preview identity and never applied to flag0/rebound IDs", () => {
@@ -397,9 +401,8 @@ test("D4 photo presentation preserves exact escrow/splits/recipients/proof contr
     for (const address of [campaign.config.creator, campaign.config.beneficiary, ...campaign.config.approvers]) assert.ok(text(screen.tree).includes(address));
     assert.ok(nodes(screen.tree).some(node => node.type === "Link" && node.props.href === `/campaigns?id=${campaign.id}`));
     if (campaign.state === "Funding") {
-      screen.amount("6.5000001"); screen.review();
-      assert.equal(screen.reviews.length, 1); assert.match(screen.reviews[0].label, /^Donate 6\.5000001 USD \(/);
-      assert.equal(nodes(screen.tree).find(node => node.type === "input" && node.props.inputMode === "decimal")?.props.value, "6.5000001");
+      screen.openDonation();
+      assert.equal(screen.donationOpens[0]?.campaign.id, campaign.id);
     } else {
       assert.equal(nodes(screen.tree).some(node => node.type === "Btn" && text(node) === "Approve proof"), true);
       assert.equal(nodes(screen.tree).some(node => node.type === "Btn" && text(node) === "Release funds"), false);
@@ -469,8 +472,8 @@ test("confirmed donor labels are four-locale and a pending action does not subst
     }
   }
   const awaitingRead = campaignCard({ ...base, contribution: { amount: "0", refunded: false } }, false);
-  awaitingRead.amount("5"); awaitingRead.review();
-  assert.equal(awaitingRead.reviews.length, 1);
+  awaitingRead.openDonation();
+  assert.equal(awaitingRead.donationOpens.length, 1);
   assert.equal(nodes(awaitingRead.tree).some(node => node.props["data-testid"] === "campaign-donor-badge"), false);
   const source = readFileSync(new URL("../app/campaign-actions.ts", import.meta.url), "utf8");
   assert.match(source, /readContract\(contractId, "contribution", \[sc\.u64\(c\.id\), sc\.addr\(viewer\)\]\)/);
