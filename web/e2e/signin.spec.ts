@@ -8,9 +8,20 @@ test.describe("sign-in safety", () => {
 
   test("does not pretend email sign-in succeeded when Supabase is absent", async ({ page }) => {
     await page.goto("/signin?next=%2Ftransparency");
+    const main = page.locator("#app-content");
+    await expect(main.getByRole("heading", { name: "Sign in", exact: true })).toBeVisible();
+    await expect(main.locator('img[src*="doodle-people.png"]')).toBeVisible();
+    await expect(main.getByRole("button", { name: "Cancel", exact: true })).toBeVisible();
     const email = page.getByRole("button", { name: "Use email instead", exact: true });
     await expect(email).toBeDisabled();
-    await expect(page.locator("#app-content").getByText(/Sandbox sign-in seam/)).toBeVisible();
+    await expect(main.getByText(/Sandbox sign-in seam/)).toBeVisible();
+  });
+
+  test("explains a Google callback failure without exposing provider details", async ({ page }) => {
+    await page.goto("/signin?error=oauth&next=%2Fsend&error_description=private-provider-detail");
+    const alert = page.locator("#app-content").getByRole("alert");
+    await expect(alert).toHaveText("Google sign-in did not complete. Please try again.");
+    await expect(page.locator("body")).not.toContainText("private-provider-detail");
   });
 
   test("callback falls back to home for an external next URL", async ({ request, baseURL }) => {

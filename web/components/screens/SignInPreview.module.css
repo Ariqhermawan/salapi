@@ -1,11 +1,187 @@
-.screen { box-sizing:border-box; display:flex; min-height:100%; flex-direction:column; padding:0 16px 22px; color:var(--sl-ink); font-family:var(--font-geist-sans),system-ui,sans-serif; }
-.brand { display:flex; min-height:48px; align-items:center; padding-top:0; }
-.middle { display:flex; flex:1 1 auto; flex-direction:column; align-items:center; justify-content:center; padding:18px 0 48px; }
-.doodle { display:block; width:min(240px,100%); height:auto; margin:0 auto 12px; object-fit:contain; }
-.middle h1 { margin:0; font-size:36px; font-weight:500; letter-spacing:-.01em; line-height:44px; text-align:center; }
-.middle > p { max-width:100%; margin:6px 0 0; color:#737985; font-size:16px; line-height:24px; text-align:center; }
-.actions { display:grid; width:100%; gap:14px; margin-top:16px; }
-.actions :global(.sl-btn) { width:100%; min-height:52px; border-radius:999px; font-size:16px; }
-.smallPrint { max-width:100%; margin:16px 0 0; color:#737985; font-size:14px; line-height:20px; text-align:center; }
-.smallPrint a { color:#3155dc; text-decoration:underline; text-underline-offset:2px; }
-.footer { display:flex; justify-content:center; padding-top:20px; transform:translateY(-40px); }
+.screen {
+  box-sizing: border-box;
+  display: flex;
+  min-height: 100%;
+  flex-direction: column;
+  padding: 0 18px 18px;
+  color: var(--sl-ink);
+  font-family: var(--font-geist-sans), system-ui, sans-serif;
+}
+
+.brand {
+  display: flex;
+  min-height: 48px;
+  flex: 0 0 auto;
+  align-items: center;
+}
+
+.middle {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 12px 0 24px;
+}
+
+.doodle {
+  display: block;
+  width: min(230px, 100%);
+  height: auto;
+  max-height: 230px;
+  margin: 0 auto 12px;
+  object-fit: contain;
+}
+
+.middle h1 {
+  margin: 0;
+  font-size: 30px;
+  font-weight: 600;
+  letter-spacing: -.025em;
+  line-height: 36px;
+  text-align: center;
+}
+
+.middle > p {
+  max-width: 320px;
+  margin: 6px 0 0;
+  color: #646b78;
+  font-size: 14px;
+  line-height: 21px;
+  text-align: center;
+}
+
+.alert {
+  width: min(320px, 100%);
+  box-sizing: border-box;
+  margin-top: 12px;
+  padding: 10px 12px;
+  border: 1px solid #fecaca;
+  border-radius: 12px;
+  background: #fef2f2;
+  color: #b42318;
+  font-size: 13px;
+  line-height: 1.4;
+  text-align: center;
+}
+
+.actions {
+  display: grid;
+  width: min(100%, 320px);
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.actions :global(.sl-btn) {
+  width: 100%;
+  min-height: 48px;
+  border-radius: 999px;
+  font-size: 14px;
+}
+
+.emailToggle {
+  min-height: 36px;
+  margin-top: 7px;
+  padding: 4px 8px;
+  border: 0;
+  background: transparent;
+  color: #3155dc;
+  font: inherit;
+  font-size: 13px;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.emailToggle:disabled {
+  color: #7a8190;
+  cursor: not-allowed;
+}
+
+.emailForm {
+  display: grid;
+  width: min(100%, 320px);
+  gap: 10px;
+  margin-top: 4px;
+}
+
+.emailHelp {
+  color: #646b78;
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.emailForm label {
+  display: grid;
+  gap: 5px;
+  font-size: 13px;
+}
+
+.emailForm input {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 12px;
+  border: 1px solid var(--sl-glass-line, #dfe2e8);
+  border-radius: 10px;
+  background: #fff;
+  color: var(--sl-ink);
+  font: inherit;
+  font-size: 16px;
+}
+
+.emailForm > button {
+  min-height: 48px;
+  padding: 12px;
+  border: 0;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #2547d0, #4d82ff);
+  color: #fff;
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.emailForm > button:disabled {
+  cursor: wait;
+  opacity: .55;
+}
+
+.footer {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 0 max(8px, env(safe-area-inset-bottom, 0px));
+  text-align: center;
+}
+
+.smallPrint {
+  max-width: 340px;
+  margin: 0 0 16px;
+  color: #646b78;
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.smallPrint a {
+  color: #3155dc;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.sandboxNote {
+  max-width: 340px;
+  margin: -8px 0 12px;
+  color: #646b78;
+  font-size: 11px;
+  line-height: 16px;
+}
+
+@media (max-height: 700px) {
+  .middle { padding-top: 0; padding-bottom: 10px; }
+  .doodle { width: min(190px, 55vw); max-height: 190px; margin-bottom: 8px; }
+  .middle h1 { font-size: 28px; line-height: 34px; }
+  .footer { padding-top: 4px; }
+  .smallPrint { margin-bottom: 10px; }
+}

@@ -312,6 +312,7 @@ export const REVAMP_MONEY_COPY = {
   "Explore as guest": ["Tumingin bilang bisita", "Jelajahi sebagai tamu", "Khám phá với tư cách khách"],
   "Phone sign-in · coming soon": ["Phone sign-in · paparating", "Login telepon · segera hadir", "Đăng nhập điện thoại · sắp có"],
   "Couldn't start Google sign-in.": ["Hindi masimulan ang Google sign-in.", "Login Google tidak dapat dimulai.", "Không bắt đầu được đăng nhập Google."],
+  "Explore Salapi on Stellar. Read the": ["Subukan ang Salapi sa Stellar. Basahin ang", "Jelajahi Salapi di Stellar. Baca", "Khám phá Salapi trên Stellar. Đọc"],
   "Explore Salapi on Stellar Testnet. Read the": ["Subukan ang Salapi sa Stellar Testnet. Basahin ang", "Jelajahi Salapi di Stellar Testnet. Baca", "Khám phá Salapi trên Stellar Testnet. Đọc"],
   "Testnet terms": ["Testnet terms", "ketentuan Testnet", "điều khoản Testnet"],
   "and": ["at", "dan", "và"],

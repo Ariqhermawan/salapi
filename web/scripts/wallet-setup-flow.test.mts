@@ -95,6 +95,14 @@ test("Auth exchange error goes to sign-in with original destination, never calls
   const h = callbackHarness({ exchangeError: true }); const response = await h.get("/auth/callback?code=rejected&next=%2Fcampaigns%3Fcreate%3D1");
   assert.equal(response.headers.get("location"), "https://salapi.app/signin?error=oauth&next=%2Fcampaigns%3Fcreate%3D1"); assert.equal(h.calls.prepare, 0); assert.equal(h.cookieJar.has("access-session"), false);
 });
+test("provider rejection without a code returns a generic sign-in error and preserves the safe destination", async () => {
+  const h = callbackHarness();
+  const response = await h.get("/auth/callback?error=access_denied&error_description=private-provider-detail&next=%2Fsend");
+  assert.equal(response.headers.get("location"), "https://salapi.app/signin?error=oauth&next=%2Fsend");
+  assert.deepEqual(h.calls.exchange, []); assert.equal(h.calls.prepare, 0);
+  assert.deepEqual(h.calls.deleted, ["salapi_auth_next"]);
+  assert.ok(!response.headers.get("location")!.includes("private-provider-detail"));
+});
 for (const failure of [{ exchangeThrows: true }, { serverThrows: true }]) test(`thrown Auth failure is retryable without losing next${JSON.stringify(failure)}`, async () => {
   const h = callbackHarness(failure); const response = await h.get("/auth/callback?code=fixture&next=%2Fsend");
   assert.equal(response.headers.get("location"), "https://salapi.app/signin?error=oauth&next=%2Fsend"); assert.equal(h.calls.prepare, 0);

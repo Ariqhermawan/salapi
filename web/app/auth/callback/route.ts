@@ -36,6 +36,13 @@ export async function GET(request: Request) {
     return response;
   }
 
+  // Supabase sends provider errors (including a user's cancellation) without
+  // a code. Return a safe, actionable sign-in state instead of silently
+  // redirecting away and making the failed login look like a no-op.
+  if (searchParams.has("error")) {
+    return redirect(`/signin?error=oauth&next=${encodeURIComponent(next)}`);
+  }
+
   if (!isLocalPreview && code && supabaseConfigured()) {
     try {
       const supabase = await createSupabaseServer();
