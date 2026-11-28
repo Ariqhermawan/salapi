@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ArrowLeft, Check, Copy, ShareNetwork, ArrowSquareOut } from "@phosphor-icons/react";
 import { useT } from "@/components/I18nProvider";
 import { formatLocal } from "@/lib/ui/currency";
+import { activityStroopsToXlm } from "@/lib/wallet-activity";
 import { listPreviewTransfers, type PreviewTransfer } from "@/lib/local-preview-history";
 import styles from "./PrototypeActivityDetailScreen.module.css";
 
@@ -47,9 +48,9 @@ export default function PrototypeActivityDetailScreen({ id }: { id: string }) {
   const receiptId = sampleHash(id);
   const copyValue = transfer ? transfer.id : receiptId;
   const title = transfer ? "Transfer" : receipt?.title ?? "Activity";
-  const amount = transfer ? `−${formatLocal(transfer.pesos, currency)}` : receipt?.amount ?? "";
+  const amount = transfer ? `−${activityStroopsToXlm(transfer.amountStroops)} Testnet XLM` : receipt?.amount ?? "";
   const person = transfer ? `@${transfer.recipientHandle}` : receipt?.person ?? "";
-  const rows = transfer ? [["To", `@${transfer.recipientHandle}`], ["Status", "Local demo · no tokens moved"], ["Native amount", `${Number(transfer.amountStroops) / 10_000_000} Testnet XLM`], ["Recipient wallet", transfer.recipientAddress]] as [string,string][] : receipt?.rows ?? [];
+  const rows = transfer ? [["To", `@${transfer.recipientHandle}`], ["Status", "Local demo · no tokens moved"], ["Native amount", `${activityStroopsToXlm(transfer.amountStroops)} Testnet XLM`], ["Display-currency estimate", `≈ ${formatLocal(transfer.pesos, currency)} · illustrative`], ["Recipient wallet", transfer.recipientAddress]] as [string,string][] : receipt?.rows ?? [];
 
   if (localReceipt && localReceiptState !== "found") {
     return <div className={styles.screen}>

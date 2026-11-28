@@ -32,6 +32,8 @@ function LiveHome() {
   const [walletError, setWalletError] = useState("");
   const [campaigns, setCampaigns] = useState<Omit<Campaign, "contribution">[]>([]);
   const [campaignsLoading, setCampaignsLoading] = useState(true);
+  const [campaignsError, setCampaignsError] = useState(false);
+  const [campaignNow, setCampaignNow] = useState("0");
   const walletRequest = useRef(0);
   const campaignRequest = useRef(0);
 
@@ -64,8 +66,10 @@ function LiveHome() {
       const state = await readPublicCampaigns("0");
       if (request !== campaignRequest.current) return;
       setCampaigns(state.ok ? withCauseTitles(state.campaigns, state.circleLinks) : []);
+      setCampaignNow(state.ok ? state.now : "0");
+      setCampaignsError(!state.ok);
     } catch {
-      if (request === campaignRequest.current) setCampaigns([]);
+      if (request === campaignRequest.current) { setCampaigns([]); setCampaignNow("0"); setCampaignsError(true); }
     } finally {
       if (request === campaignRequest.current) setCampaignsLoading(false);
     }
@@ -88,6 +92,9 @@ function LiveHome() {
     walletError,
     campaigns,
     campaignsLoading,
+    campaignsError,
+    campaignNow,
     onRetryWallet: () => { void loadWallet(); },
+    onRetryCampaigns: () => { void loadCampaigns(); },
   }} />;
 }

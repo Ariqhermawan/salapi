@@ -289,6 +289,17 @@ html[data-local-preview="true"] .sl-appbar-trailing{margin-left:auto}
 .sl-app-frame:has([data-testid="prototype-home"])::before { content:none; }
 .sl-shell-preview { background:var(--sl-canvas); }
 .sl-app-frame-preview { background:var(--sl-canvas); color:var(--sl-ink); }
+html[data-local-preview="true"] .sl-main { position:relative; }
+html[data-local-preview="true"] .sl-state-enter { position:relative; z-index:1; }
+.sl-main:has([data-testid="prototype-home"]),
+.sl-main:has([data-testid="home-dashboard"]) { container:prototype-home-viewport / size; padding-bottom:calc(env(safe-area-inset-bottom,0px) + 90px); }
+@media (max-height:760px) {
+  .sl-main:has([data-testid="prototype-home"]),
+  .sl-main:has([data-testid="home-dashboard"]) {
+    flex:0 0 calc(100svh - 76px - env(safe-area-inset-bottom,0px));
+    height:calc(100svh - 76px - env(safe-area-inset-bottom,0px));
+  }
+}
 .sl-preview-status-spacer { flex:none; height:0; }
 .sl-prototype-statusbar,.sl-preview-island,.sl-preview-device-button,.sl-preview-home-indicator { display:none; }
 html[data-local-preview="true"] .sl-app-frame-preview::before {

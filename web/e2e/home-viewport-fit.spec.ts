@@ -70,12 +70,53 @@ for (const viewport of viewports) {
 test("short Home keeps the cause cards and More from Salapi tiles in separate rows", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 568 });
   await page.goto("/", { waitUntil: "domcontentloaded", timeout: 45000 });
+  await expect(homeLocator(page)).toBeVisible();
+  await expect.poll(() => page.locator("#app-content").evaluate(element => element.scrollHeight - element.clientHeight)).toBeGreaterThan(0);
   const geometry = await page.evaluate(() => {
+    const main = document.querySelector<HTMLElement>("#app-content")!;
     const causes = document.querySelector<HTMLElement>('section[aria-labelledby="prototype-home-causes"]')!;
     const tiles = document.querySelector<HTMLElement>('section[aria-label="More from Salapi"]')!;
-    return { causeBottom: causes.getBoundingClientRect().bottom, tileTop: tiles.getBoundingClientRect().top };
+    const nav = document.querySelector<HTMLElement>('[aria-label="Main navigation"]')!;
+    return {
+      causeBottom: causes.getBoundingClientRect().bottom,
+      tileTop: tiles.getBoundingClientRect().top,
+      mainBottom: main.getBoundingClientRect().bottom,
+      navTop: nav.getBoundingClientRect().top,
+    };
   });
   expect(geometry.tileTop).toBeGreaterThanOrEqual(geometry.causeBottom);
+  expect(geometry.mainBottom).toBeLessThanOrEqual(geometry.navTop + 1);
+  const main = page.locator("#app-content");
+  await main.evaluate(element => { element.scrollTop = element.scrollHeight; });
+  await expect.poll(() => main.evaluate(element => element.scrollTop)).toBeGreaterThan(0);
+  const tilesBottom = await page.locator('section[aria-label="More from Salapi"]').evaluate(element => element.getBoundingClientRect().bottom);
+  const navTop = await page.locator('[aria-label="Main navigation"]').evaluate(element => element.getBoundingClientRect().top);
+  expect(tilesBottom).toBeLessThanOrEqual(navTop);
+});
+
+test("landing handset shows the live Salapi app and accepts navigation", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto("/landing", { waitUntil: "domcontentloaded", timeout: 45000 });
+  const app = page.frameLocator("iframe.live-app");
+  await expect(app.getByRole("heading", { name: "Welcome to Salapi" })).toBeVisible({ timeout: 20000 });
+  const appFrame = page.frames().find(frame => new URL(frame.url()).pathname === "/");
+  expect(appFrame).toBeDefined();
+  await app.getByRole("link", { name: "Your account", exact: true }).click();
+  await expect.poll(() => appFrame!.url()).toContain("/you");
+});
+
+test.describe("desktop app theme", () => {
+  test.use({ isMobile: false, hasTouch: false, viewport: { width: 1440, height: 900 } });
+
+  test("keeps the desktop app frame dark while the handset UI remains light", async ({ page }) => {
+    await page.goto("/", { waitUntil: "domcontentloaded", timeout: 45000 });
+    const frame = page.locator(".sl-app-frame-preview");
+    await expect(frame).toHaveAttribute("data-theme", "dark", { timeout: 15000 });
+    expect(await frame.evaluate(element => getComputedStyle(element).backgroundColor)).toBe("rgb(23, 23, 23)");
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(frame).toHaveAttribute("data-theme", "light");
+    expect(await frame.evaluate(element => getComputedStyle(element).backgroundColor)).toBe("rgb(247, 247, 247)");
+  });
 });
 
 test("Home stays in light mode when the saved cookie and system preference request dark", async ({ page }) => {
