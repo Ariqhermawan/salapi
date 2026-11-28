@@ -24,6 +24,7 @@ test("shared Stellar attribution uses the same small scale despite legacy size p
     exports, require(name: string) {
       if (name === "react/jsx-runtime") return { jsx, jsxs: jsx };
       if (name === "@/lib/ui/tokens") return { T: { slate: "#5B6472", fontSans: "sans-serif" } };
+      if (name === "@/components/ui/FallbackImage") return { __esModule: true, default: "FallbackImage" };
       throw Error(`Unexpected brand dependency: ${name}`);
     },
   });
@@ -33,11 +34,10 @@ test("shared Stellar attribution uses the same small scale despite legacy size p
     assert.equal(tree.props["data-brand-attribution"], "stellar");
     assert.equal(style.fontSize, 11); assert.equal(style.lineHeight, "16px");
     assert.equal(style.padding, "2px 8px"); assert.equal(style.gap, 6);
-    const logo = nodes(tree).find(element => element.type === "img")!;
-    assert.equal(logo.props.height, 16); assert.equal(logo.props.alt, "Stellar");
+    const logo = nodes(tree).find(element => element.type === "FallbackImage")!;
+    assert.equal(logo.props.width, 64); assert.equal(logo.props.height, 16); assert.equal(logo.props.alt, "Stellar");
     assert.equal(logo.props.src, c === undefined ? "/stellar.png" : "/stellar-white.png");
-    assert.equal((logo.props.style as { height: number; width: string }).height, 16);
-    assert.equal((logo.props.style as { height: number; width: string }).width, "auto");
+    assert.equal(nodes(logo.props.fallback).find(element => element.props["aria-label"] === "Stellar")?.type, "span");
   }
 });
 

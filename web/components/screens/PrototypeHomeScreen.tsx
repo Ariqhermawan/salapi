@@ -1,6 +1,5 @@
 "use client";
 
-import Image from "next/image";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -10,7 +9,10 @@ import {
   ArrowsClockwise,
   Bell,
   CaretDown,
+  ChatsCircle,
+  HandCoins,
   Info,
+  PiggyBank,
   PaperPlaneTilt,
   QrCode,
   Question,
@@ -23,6 +25,7 @@ import { useT } from "@/components/I18nProvider";
 import { homeCopy } from "@/lib/i18n/revamp-home";
 import MarketValue from "@/components/MarketValue";
 import HomeDonationTicker from "@/components/HomeDonationTicker";
+import FallbackImage from "@/components/ui/FallbackImage";
 import type { Campaign } from "@/lib/campaign";
 import { formatHomeXlm, selectHomeCampaigns } from "@/lib/home-campaigns";
 import { campaignDiscoveryCopy } from "@/lib/i18n/revamp-campaign-discovery";
@@ -130,7 +133,7 @@ export default function PrototypeHomeScreen({ liveData }: { liveData?: Prototype
   return <div className={styles.home} data-testid={liveData ? "home-dashboard" : "prototype-home"}>
     <header className={styles.greeting}>
       <Link href="/you" className={styles.mark} aria-label={copy("Your account")}>
-        <Image src="/salapi-mark-prototype.svg" alt="Salapi" width={28} height={28} priority />
+        <FallbackImage src="/salapi-mark-prototype.svg" alt="Salapi" width={28} height={28} priority fallback={<span className={styles.markFallback} aria-hidden="true">S</span>} />
       </Link>
       <h1 ref={greetingRef}>{copy("Welcome to Salapi")}{liveData?.handle ? `, @${liveData.handle}` : ""}</h1>
       <Link href="/learn" className={styles.round} aria-label={copy("Help")}><Question size={24} aria-hidden="true" /></Link>
@@ -142,7 +145,7 @@ export default function PrototypeHomeScreen({ liveData }: { liveData?: Prototype
     <section className={styles.balance} aria-label={liveData ? "Your Testnet wallet" : "Total balance"}>
       <div className={styles.balanceHeader}>
         <span>{liveData?.guest ? copy("Wallet") : copy("Total balance")} <span className={styles.testnet}>Testnet</span></span>
-        <Image src="/stellar-white.png" alt="Powered by Stellar" width={68} height={17} />
+        <FallbackImage src="/stellar-white.png" alt="Powered by Stellar" width={68} height={17} fallback={<span className={styles.stellarFallback} role="img" aria-label="Powered by Stellar">STELLAR</span>} />
       </div>
       {liveData ? liveData.guest ? <div className={styles.liveGuest}>
         <strong>{copy("Guest account")}</strong><Link href="/signin">{copy("Sign in to see your balance")}</Link>
@@ -213,17 +216,17 @@ export default function PrototypeHomeScreen({ liveData }: { liveData?: Prototype
         </div> : <div className={styles.campaignState} role="status"><span>{copy("No open Testnet causes right now.")}</span><Link href="/campaigns?mode=testnet">{copy("See all")}</Link></div>
         : causesLayout === "b" ? <div className={styles.causeLayoutB} aria-label="Featured cause and more causes">
         {causes.slice(0, 3).map((cause, index) => index === 0 ? <Link key={cause.id} href={`/cause/${cause.id}`} className={styles.featuredCause}>
-          <span className={styles.featuredPhoto}>{cause.image ? <Image src={cause.image} alt="" fill sizes="150px" /> : <span className={styles.coverFallback}>♡</span>}{index === 0 && <span className={styles.ribbon}>FEATURED</span>}</span>
+          <span className={styles.featuredPhoto}>{cause.image ? <FallbackImage src={cause.image} alt="" fill sizes="150px" fallback={<span className={styles.coverFallback} aria-hidden="true">♡</span>} /> : <span className={styles.coverFallback} aria-hidden="true">♡</span>}{index === 0 && <span className={styles.ribbon}>FEATURED</span>}</span>
           <span className={styles.featuredBody}><strong>{cause.title}</strong><span className={styles.featuredProgress}><i style={{ width: `${Math.min(100, Math.round(cause.raised / cause.target * 100))}%` }} /></span><span className={styles.featuredMoney}>≈ {USD(cause.raised)} USDC</span><small>raised of {USD(cause.target)}</small></span>
         </Link> : null)}
         <div className={styles.featuredList}>{causes.slice(1, 3).map(cause => <Link key={cause.id} href={`/cause/${cause.id}`} className={styles.featuredRow}>
-          {cause.image ? <Image src={cause.image} alt="" width={32} height={32} /> : <span className={styles.rowFallback}>♡</span>}
+          {cause.image ? <FallbackImage src={cause.image} alt="" width={32} height={32} fallback={<span className={styles.rowFallback} aria-hidden="true">♡</span>} /> : <span className={styles.rowFallback} aria-hidden="true">♡</span>}
           <span><strong>{cause.title}</strong><i><b style={{ width: `${Math.min(100, Math.round(cause.raised / cause.target * 100))}%` }} /></i></span>
           <small>{Math.round(cause.raised / cause.target * 100)}%</small>
         </Link>)}</div>
       </div> : causesLayout === "c" ? <div className={styles.causeLayoutC} aria-label="Causes grid">
         {causes.slice(0, 4).map((cause, index) => <Link key={cause.id} href={`/cause/${cause.id}`} className={styles.causeTile} data-featured={index === 0 || undefined}>
-          {cause.image ? <Image src={cause.image} alt="" fill sizes="156px" /> : <span className={styles.coverFallback}>♡</span>}
+          {cause.image ? <FallbackImage src={cause.image} alt="" fill sizes="156px" fallback={<span className={styles.coverFallback} aria-hidden="true">♡</span>} /> : <span className={styles.coverFallback} aria-hidden="true">♡</span>}
           <span className={styles.causeTileShade} />{index === 0 ? <span className={styles.ribbon}>FEATURED</span> : null}
           <span className={styles.causeTileCopy}><strong>{cause.title}</strong><span><i><b style={{ width: `${Math.min(100, Math.round(cause.raised / cause.target * 100))}%` }} /></i><small>{Math.round(cause.raised / cause.target * 100)}%</small></span></span>
         </Link>)}
@@ -234,15 +237,15 @@ export default function PrototypeHomeScreen({ liveData }: { liveData?: Prototype
 
     <section className={styles.tiles} aria-label="More from Salapi" data-testid="home-shortcuts">
       <Link href="/vaults" className={styles.tile}>
-        <Image src="/illustrations/tile-arisan.png" alt="" width={44} height={32} />
+        <FallbackImage src="/illustrations/tile-arisan.png" alt="" width={44} height={32} fallback={<span className={styles.shortcutImageFallback} aria-hidden="true"><HandCoins size={28} weight="regular" /></span>} />
         <strong>{copy("Arisan")}</strong>
       </Link>
       <Link href="/vault?tab=activity" className={styles.tile}>
-        <span className={styles.vaultPig} aria-hidden="true"><img src="/prototype-ui/disaster-vault-funded.webp" alt="" /></span>
+        <span className={styles.vaultPig} aria-hidden="true"><FallbackImage className={styles.vaultPigImage} src="/prototype-ui/disaster-vault-funded.webp" alt="" width={84} height={56} fallback={<PiggyBank className={styles.vaultPigFallback} size={28} weight="regular" />} /></span>
         <strong>{copy("Disaster Vault")}</strong><span>{liveData ? copy("View vault") : "$1,284.20"}</span>
       </Link>
       <button type="button" className={styles.tile} data-coming-soon data-testid={liveData ? "social-feed-coming-soon" : undefined} disabled={Boolean(liveData)} onClick={showComingSoon}>
-        <Image src="/illustrations/tile-feed.png" alt="" width={44} height={32} />
+        <FallbackImage src="/illustrations/tile-feed.png" alt="" width={44} height={32} fallback={<span className={styles.shortcutImageFallback} aria-hidden="true"><ChatsCircle size={28} weight="regular" /></span>} />
         <strong>{copy("Social feed")}</strong><span>{copy("Coming soon")}</span>
       </button>
     </section>
@@ -288,7 +291,7 @@ function CauseCard({ cause, featured }: { cause: PrototypeCause; featured: boole
   const target = USD(cause.target);
   return <Link href={`/cause/${cause.id}`} className={styles.causeCard} aria-label={`${category} ${featured ? "Featured " : ""}${cause.title} ${progress}% of goal, ${raised} USDC raised of ${target}`} data-featured={featured || undefined}>
     <span className={styles.cover}>
-      {cause.image ? <Image src={cause.image} alt="" fill sizes="156px" /> : <span className={styles.coverFallback} aria-hidden="true">♡</span>}
+      {cause.image ? <FallbackImage src={cause.image} alt="" fill sizes="156px" fallback={<span className={styles.coverFallback} aria-hidden="true">♡</span>} /> : <span className={styles.coverFallback} aria-hidden="true">♡</span>}
       <span className={styles.category}>{category}</span>
       {cause.alsoIn?.length ? <span className={styles.extra}>+{cause.alsoIn.length}</span> : null}
       {featured ? <span className={styles.ribbon}>FEATURED</span> : null}

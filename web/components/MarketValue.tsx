@@ -2,6 +2,7 @@
 
 import { useT } from "@/components/I18nProvider";
 import { useMarketPrices } from "@/components/MarketPricesProvider";
+import FallbackImage from "@/components/ui/FallbackImage";
 import { formatMarketValue, validateMarketPrices } from "@/lib/market-prices";
 import type { Locale } from "@/lib/i18n/config";
 import type { ReactNode } from "react";
@@ -43,8 +44,9 @@ export default function MarketValue({ nativeStroops, size = 32, color = "current
   const onDark = /255\s*,\s*255\s*,\s*255|#fff/i.test(color);
   // Official unmodified Brand Kit lockup, not an attribution sample.
   const providerImage = (
-    // eslint-disable-next-line @next/next/no-img-element
-    <img src={onDark ? "/brands/coingecko.svg" : "/brands/coingecko-white.svg"} width={73} height={16} alt="CoinGecko" style={{ display: "block", width: "auto", height: 16 }} />
+    <span className={styles.providerLogo}>
+      <FallbackImage src={onDark ? "/brands/coingecko.svg" : "/brands/coingecko-white.svg"} width={73} height={16} alt="CoinGecko" unoptimized fallback={<span className={styles.providerFallback} aria-hidden="true">CoinGecko</span>} />
+    </span>
   );
   const providerLogo = <a href="https://www.coingecko.com" target="_blank" rel="noopener noreferrer" aria-label="CoinGecko" style={dashboard ? undefined : { display: "inline-flex", alignItems: "center", minHeight: 24 }}>
     {dashboard ? <><span className={styles.feedLabel}>USD price data</span><span className={styles.providerRow}><span>Powered by</span>{providerImage}</span></> : providerImage}

@@ -17,7 +17,9 @@ const quote = (now: number, xlm = .2): MarketPriceResult => ({ status: "fresh", 
 function text(value: unknown): string {
   if (typeof value === "string" || typeof value === "number") return String(value);
   if (Array.isArray(value)) return value.map(text).join("");
-  return value && typeof value === "object" && "props" in value ? text((value as Element).props.children) : "";
+  if (!value || typeof value !== "object" || !("props" in value)) return "";
+  const element = value as Element;
+  return text(element.props.children) || (element.type === "FallbackImage" ? text(element.props.fallback) : "");
 }
 function nodes(value: unknown): Element[] {
   if (Array.isArray(value)) return value.flatMap(nodes);
@@ -143,6 +145,7 @@ function widget(options: { prices?: MarketPriceResult; locale?: "en" | "tl" | "i
       if (name === "react/jsx-runtime") return { jsx, jsxs: jsx, Fragment: "Fragment" };
       if (name === "@/components/I18nProvider") return { useT: () => ({ locale: options.locale ?? "en", currency: options.currency ?? "en" }) };
       if (name === "@/components/MarketPricesProvider") return { useMarketPrices: () => ({ prices: options.prices ?? unavailable, loading: options.loading ?? false, refresh: () => { refreshed++; return Promise.resolve(); } }) };
+      if (name === "@/components/ui/FallbackImage") return { __esModule: true, default: "FallbackImage" };
       if (name === "@/lib/market-prices") return { formatMarketValue, validateMarketPrices };
       if (name === "./MarketValue.module.css") return { default: new Proxy({}, { get: (_target, key) => String(key) }) };
       throw Error(`Unexpected dependency ${name}`);
@@ -160,7 +163,7 @@ test("market widget values exact native XLM with current prices and preserves US
   assert.match(h.text, /Data powered by/);
   const attribution = nodes(h.tree).find(node => node.type === "a")!;
   assert.equal(attribution.props.href, "https://www.coingecko.com"); assert.equal(attribution.props.rel, "noopener noreferrer"); assert.equal(attribution.props.target, "_blank");
-  assert.equal(nodes(attribution).find(node => node.type === "img")?.props.alt, "CoinGecko");
+  assert.equal(nodes(attribution).find(node => node.type === "FallbackImage")?.props.alt, "CoinGecko");
   assert.equal(nodes(nodes(h.tree).find(node => node.type === "details")!).includes(attribution), false, "Attribution remains outside collapsed details");
   const button = nodes(h.tree).find(node => node.type === "button")!;
   (button.props.onClick as () => void)(); assert.equal(h.refreshCount(), 1);
@@ -253,11 +256,12 @@ test("linked official CoinGecko logo and required short attribution remain visib
     assert.equal(nodes(attribution).some(node => node.props.className === "feedLabel" || node.props.className === "providerRow"), false, "Generic widgets retain their original single-row attribution structure");
     const link = nodes(attribution).find(node => node.type === "a")!;
     assert.equal(link.props.href, "https://www.coingecko.com");
-    assert.equal(text(link), "", "Generic attribution keeps only the official logo inside its link");
+    assert.equal(text(link), "CoinGecko", "Generic attribution includes a text fallback behind the official logo");
     assert.equal(nodes(attribution).filter(node => node.type === "a").length, 1);
-    const logo = nodes(link).find(node => node.type === "img")!;
+    const logo = nodes(link).find(node => node.type === "FallbackImage")!;
     assert.equal(logo.props.src, color === "currentColor" ? "/brands/coingecko-white.svg" : "/brands/coingecko.svg");
-    assert.equal(logo.props.height, 16); assert.equal(logo.props.alt, "CoinGecko");
+    assert.equal(logo.props.width, 73); assert.equal(logo.props.height, 16); assert.equal(logo.props.alt, "CoinGecko");
+    assert.equal(text(logo.props.fallback), "CoinGecko", "A failed provider image leaves its readable text attribution visible");
     assert.equal(nodes(nodes(h.tree).find(node => node.type === "details")).includes(attribution), false);
   }
 });
@@ -298,7 +302,7 @@ test("Home dashboard keeps price details, stale status, exact XLM and visible at
     assert.equal(text(feedLabel), "USD price data");
     const providerRow = nodes(attribution).find(node => node.props.className === "providerRow")!;
     assert.ok(providerRow);
-    assert.equal(text(providerRow), "Powered by");
+    assert.equal(text(providerRow), "Powered byCoinGecko");
     assert.equal(nodes(providerRow).includes(feedLabel), false, "USD price data stays outside the Powered by/logo row");
     assert.ok(nodes(attribution).indexOf(feedLabel) < nodes(attribution).indexOf(providerRow));
     const providerLink = nodes(attribution).find(node => node.type === "a")!;
@@ -312,10 +316,10 @@ test("Home dashboard keeps price details, stale status, exact XLM and visible at
     assert.ok(linkChildren.indexOf(feedLabel) < linkChildren.indexOf(providerRow), "USD price data remains the upper row");
     assert.equal(providerLink.props.target, "_blank");
     assert.equal(providerLink.props.rel, "noopener noreferrer");
-    assert.equal(nodes(providerRow).find(node => node.type === "img")?.props.alt, "CoinGecko");
+    assert.equal(nodes(providerRow).find(node => node.type === "FallbackImage")?.props.alt, "CoinGecko");
     assert.equal(nodes(details).includes(attribution), false);
     assert.equal(nodes(attribution).find(node => node.type === "a")!.props.href, "https://www.coingecko.com");
-    assert.equal(nodes(attribution).find(node => node.type === "img")?.props.alt, "CoinGecko");
+    assert.equal(nodes(attribution).find(node => node.type === "FallbackImage")?.props.alt, "CoinGecko");
     const refresh = nodes(details).find(node => node.type === "button")!;
     (refresh.props.onClick as () => void)(); assert.equal(h.refreshCount(), 1);
   }
@@ -503,7 +507,7 @@ test("USD live estimate never appears for unavailable, malformed or future quote
     assert.doesNotMatch(text(attribution), /live/i);
     assert.equal(attribution.props["aria-label"], "USD price data powered by CoinGecko");
     assert.equal(nodes(attribution).find(node => node.type === "a")?.props.href, "https://www.coingecko.com");
-    assert.equal(nodes(attribution).find(node => node.type === "img")?.props.alt, "CoinGecko");
+    assert.equal(nodes(attribution).find(node => node.type === "FallbackImage")?.props.alt, "CoinGecko");
   }
 });
 

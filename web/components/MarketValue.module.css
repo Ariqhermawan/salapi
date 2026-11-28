@@ -36,6 +36,8 @@
 .attribution { grid-column: 2; grid-row: 1; align-self: start; justify-self: end; min-width: 0; max-width: 100%; font-size: 11px; line-height: 1.2; font-weight: 400; letter-spacing: normal; }
 .feedLabel { display: block; color: #e4ebff; }
 .providerRow { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 2px 4px; min-width: 0; }
+.providerLogo { position: relative; display: inline-flex; width: 73px; height: 16px; flex: 0 0 auto; align-items: center; }
+.providerFallback { display: grid; width: 73px; height: 16px; place-items: center; font-size: 12px; font-weight: 700; letter-spacing: -.03em; white-space: nowrap; }
 .attribution a { display: inline-flex; flex-direction: column; align-items: flex-end; justify-content: center; gap: 2px; min-height: 44px; max-width: 100%; }
 .attribution img { height: 12px !important; }
 .details { grid-column: 2; grid-row: 2 / 5; align-self: end; min-width: 0; font-size: 12px; line-height: 1.4; letter-spacing: normal; font-weight: 400; }
