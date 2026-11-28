@@ -1,6 +1,5 @@
 .screen {
   color: var(--sl-ink);
-  font-family: var(--font-geist-sans), system-ui, sans-serif;
   padding-bottom: 16px;
   container-type: inline-size;
 }
@@ -14,10 +13,10 @@
 .screen .prototypeRecipient .usernameInput input::placeholder { color:#9297a1; }
 .recentLabel { display:block; margin-top:16px; color:#777c85; font-size:12px; font-weight:650; line-height:18px; letter-spacing:.04em; }
 .recentList { display:grid; margin-top:4px; }
-.recentList button { display:flex; min-width:0; min-height:60px; align-items:center; gap:12px; padding:10px 0; border:0; border-bottom:1px solid #eceef2; background:transparent; color:#171717; font:500 16px/24px var(--font-geist-sans),system-ui,sans-serif; text-align:left; }
+.recentList button { display:flex; min-width:0; min-height:60px; align-items:center; gap:12px; padding:10px 0; border:0; border-bottom:1px solid #eceef2; background:transparent; color:#171717; font:inherit; font-size:16px; font-weight:500; line-height:24px; text-align:left; }
 .recentList button:last-child { border-bottom:0; }
 .recentList button:active { opacity:.65; }
-.prototypeInitials { display:inline-flex; width:40px; height:40px; flex:0 0 40px; align-items:center; justify-content:center; border-radius:50%; background:#ebebeb; color:#171717; font:500 16px/24px var(--font-geist-sans),system-ui,sans-serif; }
+.prototypeInitials { display:inline-flex; width:40px; height:40px; flex:0 0 40px; align-items:center; justify-content:center; border-radius:50%; background:#ebebeb; color:#171717; font:inherit; font-size:16px; font-weight:500; line-height:24px; }
 .screen .prototypeAmount { display:flex; flex-direction:column; gap:0; padding:22px 20px 18px; }
 .screen .prototypeAmount .amountHeader { justify-content:center; }
 .screen .prototypeAmount .fieldLabel { color:#666c75; font-size:16px; font-weight:500; line-height:24px; }
@@ -31,7 +30,7 @@
 .prototypeCta { position:fixed; z-index:35; right:0; bottom:10px; left:0; width:auto; padding:12px 16px max(18px,env(safe-area-inset-bottom)); background:linear-gradient(180deg,#f7f7f700 0%,#f7f7f7 20%); }
 .screen :global(.sl-appbar) { padding-left:20px !important; }
 .screen :global(.sl-appbar-row) { gap:12px !important; }
-.screen :global(.sl-appbar-title) { font-size:22px !important; font-weight:500 !important; line-height:28px; letter-spacing:normal !important; }
+.screen :global(.sl-appbar-title) { font-size:18px !important; font-weight:600 !important; line-height:24px; letter-spacing:normal !important; }
 .prototypeCta > button { width:100%; min-height:52px; border-radius:999px; }
 .amountHeader { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .unitSwitch { min-height: 44px; padding-inline: 12px; border-radius: 24px; background: var(--sl-tint); color: var(--sl-primary); font-size: 13px; font-weight: 500; }
@@ -87,9 +86,9 @@
 .fieldLabel {
   display: block;
   color: var(--sl-sub);
-  font-size: 12px;
-  font-weight: 600;
-  line-height: 1.4;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
 }
 
 .amountInput {
@@ -113,6 +112,12 @@
 }
 
 .amountInput::placeholder { color: #94a0b3; opacity: 1; }
+
+.liveAmountValue { display:flex; min-width:0; min-height:64px; align-items:baseline; justify-content:center; gap:8px; margin:8px 0; }
+.amountCurrency { flex:0 0 auto; color:#9297a1; font-size:34px; font-weight:500; line-height:1; }
+.liveAmountValue .amountInput { flex:0 1 auto; width:auto; max-width:calc(100% - 48px); min-height:64px; margin:0; padding:0; color:var(--sl-ink); font-size:clamp(38px,12cqw,48px); font-weight:600; line-height:1.1; text-align:left; letter-spacing:-.035em; }
+.liveAmountValue .amountInput::placeholder { color:#9297a1; opacity:1; }
+.liveAmountValue .amountInput:placeholder-shown { color:#9297a1; }
 
 .draftAmount { margin: 2px 0 0; color: var(--sl-ink); font-size: clamp(27px, 7vw, 36px); font-weight: 780; font-variant-numeric: tabular-nums; letter-spacing: -.04em; line-height: 1.15; overflow-wrap: anywhere; }
 .draftAmount > small, .receiptAmount > small, .summaryAmount > small { font-size: 12px; font-weight: 650; letter-spacing: 0; white-space: nowrap; }
@@ -154,7 +159,7 @@
 .preset:hover { background: #eaf1ff; }
 .preset:active { transform: translateY(1px); }
 
-.recipientField { margin-top: 14px; padding-top: 14px; border-top: 1px solid #e7ecf4; }
+.recipientField { margin-top: 0; padding-top: 0; border-top: 0; }
 .recipientHelp { margin: 7px 0 0; color: #586985; font-size: 11px; line-height: 1.5; }
 
 .usernameInput {
@@ -330,9 +335,11 @@
   .doodle { width: 78px; }
   .composer, .ticket { padding: 15px; border-radius: 22px; }
   .amountInput { font-size: 27px; min-height: 46px; }
+  .liveAmountValue .amountInput { min-height:58px; font-size:clamp(36px,12cqw,42px); }
+  .amountCurrency { font-size:31px; }
   .presets { gap: 5px; }
   .preset { font-size: 10px; letter-spacing: -.04em; }
-  .recipientField { margin-top: 12px; padding-top: 12px; }
+  .recipientField { margin-top: 0; padding-top: 0; }
   .receiptAmount { font-size: 34px; }
   .details { margin-top: 14px; }
   .reviewScroll { padding: 12px 14px 18px; }

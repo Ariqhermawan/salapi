@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Page, type TestInfo } from "@playwright/test";
 import { QUOTE_FRESH_AGE_MS } from "../lib/market-prices";
 
 // Actual /send rendering, isolated HTTP fixtures. All Server Actions are
@@ -150,6 +150,41 @@ test("an unavailable market rate prevents USD review without a demo fallback", a
   expect(f.calls.lookups).toBe(0);
   expect(f.submitted).toEqual([]);
 });
+
+for (const [width, height] of [[390, 844], [511, 1000]] as const) {
+  test(`Send form follows the mobile reference at ${width}px without weakening transfer gates`, async ({ page }, testInfo: TestInfo) => {
+    await page.setViewportSize({ width, height });
+    const f = await fixture(page);
+    const main = f.main;
+    const form = main.getByRole("region", { name: "Transfer details" });
+    await main.getByLabel("Amount · USD", { exact: true }).blur();
+
+    await expect(main.locator(".sl-appbar-title")).toHaveText("Send money");
+    await expect(main.getByRole("button", { name: "Receive" })).toBeVisible();
+    await expect(main.getByRole("heading", { name: "Send by name." })).toBeVisible();
+    await expect(main.locator('section[aria-labelledby="send-heading"] img')).toBeVisible();
+    await expect(form.getByLabel("Recipient @username", { exact: true })).toBeVisible();
+    await expect(form.getByLabel("Amount · USD", { exact: true })).toHaveValue("5");
+    await expect(form.locator('[class*="liveAmountValue"]')).toContainText("$");
+    await expect(form.getByRole("button", { name: "Enter XLM", exact: true })).toBeEnabled();
+    await expect(form).toContainText("CoinGecko");
+    await expect(main.getByRole("button", { name: "Review transfer", exact: true })).toBeDisabled();
+
+    const layout = await main.evaluate(element => ({
+      clientWidth: element.clientWidth,
+      scrollWidth: element.scrollWidth,
+      fontFamily: getComputedStyle(element.querySelector('[class*="liveAmountValue"] input')!).fontFamily,
+      amountFontSize: getComputedStyle(element.querySelector('[class*="liveAmountValue"] input')!).fontSize,
+      recipientBorderTop: getComputedStyle(element.querySelector('[class*="recipientField"]')!).borderTopWidth,
+    }));
+    expect(layout.scrollWidth).toBeLessThanOrEqual(layout.clientWidth + 1);
+    expect(layout.fontFamily.toLowerCase()).toContain("outfit");
+    expect(Number.parseFloat(layout.amountFontSize)).toBeGreaterThanOrEqual(38);
+    expect(layout.recipientBorderTop).toBe("0px");
+    await page.screenshot({ path: testInfo.outputPath(`send-form-${width}.png`) });
+    expect(f.calls.writes).toBe(0);
+  });
+}
 
 for (const width of [390, 1280]) test(`review shows a permitted account photo and exact destination at ${width}px without waiting for photos`, async ({ page }, testInfo) => {
   await page.setViewportSize({ width, height: 844 });

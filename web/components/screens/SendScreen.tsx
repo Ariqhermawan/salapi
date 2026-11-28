@@ -448,7 +448,10 @@ export default function SendScreen({ initialTo }: { initialTo?: string }) {
                 setNativeInput(!nativeInput);
               }}>{nativeInput ? m("Enter {currency}", { currency: CURRENCY[currency].code }) : m("Enter XLM")}</button>}
             </div>
-            <input className={styles.amountInput} id="send-amount" aria-describedby="send-unit" value={amount} maxLength={64} onChange={(e) => editAmount(e.target.value)} inputMode="decimal" placeholder="0.00" />
+            <div className={styles.liveAmountValue}>
+              {!nativeInput ? <span className={styles.amountCurrency} aria-hidden="true">{CURRENCY[currency].symbol}</span> : null}
+              <input className={styles.amountInput} id="send-amount" aria-describedby="send-unit" value={amount} maxLength={64} onChange={(e) => editAmount(e.target.value)} inputMode="decimal" placeholder={nativeInput ? "0" : "0.00"} style={{ width: `${Math.max(1.5, (amount.length || 4) + 0.5)}ch` }} />
+            </div>
             <div id="send-unit">
               {units !== null && units > 0n && withinAmountLimit ? <p className={styles.draftAmount}>{exactXlm(units.toString())} <small>Testnet XLM</small></p> : null}
               {usesMarketInput ? <>
@@ -463,7 +466,7 @@ export default function SendScreen({ initialTo }: { initialTo?: string }) {
               </> : !nativeInput && <p className={styles.nativeUnit}>{m("Testnet XLM · illustrative rate")}</p>}
               {invalidNative && <p className={styles.inlineError} role="alert">{m("Enter XLM with up to 7 decimal places.")}</p>}
             </div>
-            <AvailableWalletBalance amountStroops={units} />
+            <AvailableWalletBalance amountStroops={units} detailsOpen />
             <div className={styles.presets} aria-label={m("Quick amounts")}>
               {(nativeInput ? QUICK_XLM : QUICK[currency]).map(q => <button className={styles.preset} key={q} type="button" aria-pressed={amount === q} onClick={() => editAmount(q)}>{nativeInput ? `${q} XLM` : formatLocalAmount(Number(q), currency)}</button>)}
             </div>
