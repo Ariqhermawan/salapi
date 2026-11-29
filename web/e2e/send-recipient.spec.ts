@@ -37,6 +37,7 @@ async function fixture(page: Page, options: {
   let preparedAmount = "";
   const names = actionNames();
   let usdPrice = options.usdPrice === undefined ? 0.125 : options.usdPrice;
+  let staleQuote = options.staleQuote ?? false;
   await page.route("**/*", async route => {
     const request = route.request();
     const url = new URL(request.url());
@@ -46,8 +47,8 @@ async function fixture(page: Page, options: {
         return route.fulfill({ json: { status: "unavailable", source: "CoinGecko", reason: "provider-unavailable" } });
       }
       const fetchedAt = Math.floor(Date.now() / 1000);
-      const updatedAt = fetchedAt - (options.staleQuote ? 180 : 0);
-      return route.fulfill({ json: { status: options.staleQuote ? "stale" : "fresh", source: "CoinGecko", fetchedAt, assets: {
+      const updatedAt = fetchedAt - (staleQuote ? 180 : 0);
+      return route.fulfill({ json: { status: "fresh", source: "CoinGecko", fetchedAt, assets: {
         xlm: { prices: { usd: usdPrice, php: usdPrice * 58, idr: usdPrice * 16000, vnd: usdPrice * 25500 }, updatedAt },
         usdc: { prices: { usd: 1, php: 58, idr: 16000, vnd: 25500 }, updatedAt },
       } } });
@@ -91,7 +92,8 @@ async function fixture(page: Page, options: {
   await page.evaluate(() => document.fonts.ready); // assert layout after font metrics settle, not fallback-only
   await main.getByLabel("Amount · USD", { exact: true }).fill("5");
   return { main, calls, quoteRequests, submitted, preparations, releaseLookup, releasePhoto,
-    setUsdPrice: (price: number) => { usdPrice = price; } };
+    setUsdPrice: (price: number) => { usdPrice = price; },
+    setStaleQuote: (stale: boolean) => { staleQuote = stale; } };
 }
 
 test("a refreshed USD quote keeps reviewed XLM and its receipt exact", async ({ page }) => {
@@ -158,40 +160,63 @@ for (const [width, height] of [[320, 568], [390, 844], [511, 1000]] as const) {
     const f = await fixture(page, { staleQuote: true });
     const main = f.main;
     const form = main.getByRole("region", { name: "Transfer details" });
-    await main.getByLabel("Amount · USD", { exact: true }).fill("20");
-    await main.getByLabel("Amount · USD", { exact: true }).blur();
+    const amount = form.getByLabel("Amount · USD", { exact: true });
+    const review = main.getByRole("button", { name: "Review transfer", exact: true });
+    const refresh = form.getByRole("button", { name: "Refresh quote", exact: true });
+    const firstPreset = form.getByRole("button", { name: "$2", exact: true });
+    await form.getByLabel("Recipient @username", { exact: true }).fill("imam");
+    await amount.fill("20");
+    await amount.blur();
 
     await expect(main.locator(".sl-appbar-title")).toHaveText("Send money");
     await expect(main.getByRole("button", { name: "Receive" })).toBeVisible();
     await expect(main.getByRole("heading", { name: "Send by name." })).toBeVisible();
     await expect(main.locator('section[aria-labelledby="send-heading"] img')).toBeVisible();
     await expect(form.getByLabel("Recipient @username", { exact: true })).toBeVisible();
-    await expect(form.getByLabel("Amount · USD", { exact: true })).toHaveValue("20");
-    await expect(form.locator('[class*="amountCurrency"]')).toHaveCount(0);
+    await expect(amount).toHaveValue("20");
+    await expect(form.locator('[class*="liveAmountValue"]')).not.toContainText("$");
     await expect(form.getByRole("button", { name: "Enter XLM", exact: true })).toBeEnabled();
     await expect(form.getByRole("status")).toContainText("The CoinGecko quote is stale.");
-    await expect(form.getByRole("button", { name: "Refresh quote", exact: true })).toBeEnabled();
-    await expect(main.getByRole("button", { name: "Review transfer", exact: true })).toBeDisabled();
+    await expect(refresh).toBeEnabled();
+    await expect(review).toBeDisabled();
 
-    const layout = await main.evaluate(element => ({
-      clientWidth: element.clientWidth,
-      scrollWidth: element.scrollWidth,
-      fontFamily: getComputedStyle(element.querySelector('[class*="liveAmountValue"] input')!).fontFamily,
-      amountFontSize: getComputedStyle(element.querySelector('[class*="liveAmountValue"] input')!).fontSize,
-      amountAlignment: getComputedStyle(element.querySelector('[class*="liveAmountValue"]')!).justifyContent,
-      recipientBorderTop: getComputedStyle(element.querySelector('[class*="recipientField"]')!).borderTopWidth,
-      amountDetailsBottom: element.querySelector("#send-unit")!.getBoundingClientRect().bottom,
-    }));
+    const layout = await amount.evaluate(input => {
+      const main = input.closest("main")!;
+      const style = getComputedStyle(input);
+      return {
+        clientWidth: main.clientWidth,
+        scrollWidth: main.scrollWidth,
+        fontFamily: style.fontFamily,
+        amountFontSize: style.fontSize,
+        amountAlignment: style.textAlign,
+        amountWidth: input.clientWidth,
+        amountRowWidth: input.parentElement!.clientWidth,
+        recipientBorderTop: getComputedStyle(main.querySelector('[class*="recipientField"]')!).borderTopWidth,
+        amountDetailsBottom: main.querySelector("#send-unit")!.getBoundingClientRect().bottom,
+      };
+    });
     expect(layout.scrollWidth).toBeLessThanOrEqual(layout.clientWidth + 1);
     expect(layout.fontFamily.toLowerCase()).toContain("outfit");
     expect(Number.parseFloat(layout.amountFontSize)).toBeGreaterThanOrEqual(30);
-    expect(layout.amountAlignment).toBe("flex-start");
+    expect(layout.amountAlignment).toBe("left");
+    expect(layout.amountWidth).toBe(layout.amountRowWidth);
     expect(layout.recipientBorderTop).toBe("1px");
-    const review = await main.getByRole("button", { name: "Review transfer", exact: true }).boundingBox();
-    expect(review).not.toBeNull();
-    expect(layout.amountDetailsBottom).toBeLessThanOrEqual(review!.y);
-    expect(review!.y + review!.height).toBeLessThanOrEqual(height);
+    const staleReview = await review.boundingBox();
+    expect(layout.amountDetailsBottom).toBeLessThanOrEqual(staleReview!.y);
+    const presetBounds = await firstPreset.boundingBox();
+    expect(presetBounds!.y + presetBounds!.height).toBeLessThanOrEqual(staleReview!.y);
+    expect(staleReview!.y + staleReview!.height).toBeLessThanOrEqual(height);
     await page.screenshot({ path: testInfo.outputPath(`send-form-${width}.png`) });
+
+    f.setStaleQuote(false);
+    const refreshed = page.waitForRequest(request => new URL(request.url()).searchParams.get("refresh") === "1");
+    await refresh.click();
+    await refreshed;
+    await expect(amount).toHaveValue("20");
+    await expect(form).toContainText("160.0000000 Testnet XLM");
+    await expect(review).toBeEnabled();
+    const freshReview = await review.boundingBox();
+    expect(freshReview!.y + freshReview!.height).toBeLessThanOrEqual(height);
     expect(f.calls.writes).toBe(0);
   });
 }
