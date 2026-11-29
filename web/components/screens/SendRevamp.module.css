@@ -35,6 +35,9 @@
   .screen:has(.reviewCta) .reviewCta { bottom:70px; padding:0 16px; background:transparent; }
   .screen:has(.reviewCta) .notice { position:fixed; z-index:34; right:16px; bottom:10px; left:16px; margin:0; padding:7px 10px; font-size:10px; line-height:1.4; }
 }
+@container (max-width: 600px) {
+  .screen:has(.reviewCta) .footer { display:none; }
+}
 .screen :global(.sl-appbar) { padding-left:20px !important; }
 .screen :global(.sl-appbar-row) { gap:12px !important; }
 .screen :global(.sl-appbar-title) { font-size:18px !important; font-weight:600 !important; line-height:24px; letter-spacing:normal !important; }

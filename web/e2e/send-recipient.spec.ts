@@ -211,6 +211,7 @@ for (const [width, height] of [[320, 568], [390, 844], [511, 1000]] as const) {
       expect(disclosure).not.toBeNull();
       expect(disclosure!.y).toBeGreaterThanOrEqual(staleReview!.y + staleReview!.height);
       expect(disclosure!.y + disclosure!.height).toBeLessThanOrEqual(height);
+      await expect(main.getByText("Powered by Stellar", { exact: true })).toBeHidden();
     }
     await page.screenshot({ path: testInfo.outputPath(`send-form-${width}.png`) });
 
