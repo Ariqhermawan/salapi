@@ -649,9 +649,9 @@ function sendSetup(options: { storage?: Map<string, string>; unavailable?: boole
 
 test("unknown Send persists only a hash, blocks retained confirm handlers, and survives remount", async () => {
   const screen = sendSetup(); screen.amount("100"); await screen.click("Review transfer");
-  const confirm = screen.button("Confirm Testnet transfer")!.props.onClick as () => void;
+  const confirm = screen.button("Send")!.props.onClick as () => void;
   await screen.invoke(confirm); assert.equal(screen.calls.transfers, 1); assert.equal(screen.storage.get(unresolvedKey), hash);
-  assert.equal(screen.button("Confirm Testnet transfer"), undefined); assert.equal(screen.button("Edit transfer"), undefined);
+  assert.equal(screen.button("Send"), undefined);
   await screen.invoke(confirm); assert.equal(screen.calls.transfers, 1);
   const restored = sendSetup({ storage: screen.storage }); assert.ok(restored.button("Check submitted transaction"));
   assert.equal(restored.button("Review transfer"), undefined); assert.equal(restored.calls.transfers, 0);
@@ -676,16 +676,16 @@ test("confirmed failure clears the lock and unlocks amount entry instead of show
   assert.equal(nodes(screen.tree).some(n => n.type === "SuccessMotion"), false); assert.equal(screen.calls.transfers, 0);
 });
 test("lost action response leaves a session marker with no fabricated hash or retry control", async () => {
-  const screen = sendSetup({ transfer: "throw" }); screen.amount("100"); await screen.click("Review transfer"); await screen.click("Confirm Testnet transfer");
-  assert.equal(screen.storage.get(unresolvedKey), "unknown"); assert.equal(screen.button("Confirm Testnet transfer"), undefined); assert.equal(screen.button("Check submitted transaction"), undefined);
+  const screen = sendSetup({ transfer: "throw" }); screen.amount("100"); await screen.click("Review transfer"); await screen.click("Send");
+  assert.equal(screen.storage.get(unresolvedKey), "unknown"); assert.equal(screen.button("Send"), undefined); assert.equal(screen.button("Check submitted transaction"), undefined);
   const restored = sendSetup({ storage: screen.storage }); assert.equal(restored.button("Review transfer"), undefined); assert.equal(restored.calls.transfers, 0);
 });
 test("Send fails before submission when session retention is unavailable", async () => {
-  const screen = sendSetup({ unavailable: true }); screen.amount("100"); await screen.click("Review transfer"); await screen.click("Confirm Testnet transfer");
+  const screen = sendSetup({ unavailable: true }); screen.amount("100"); await screen.click("Review transfer"); await screen.click("Send");
   assert.equal(screen.calls.transfers, 0); assert.match(text(screen.tree), /Sending is blocked/);
 });
 test("definitive Send failures clear the marker and remain retryable without saved-success claims", async () => {
-  const screen = sendSetup({ transfer: { ok: false, error: "Definitive rejection" } }); screen.amount("100"); await screen.click("Review transfer"); await screen.click("Confirm Testnet transfer");
+  const screen = sendSetup({ transfer: { ok: false, error: "Definitive rejection" } }); screen.amount("100"); await screen.click("Review transfer"); await screen.click("Send");
   assert.equal(screen.storage.has(unresolvedKey), false); assert.ok(screen.button("Review transfer")); assert.equal(nodes(screen.tree).some(n => n.type === "SuccessMotion"), false);
 });
 test("local preview ignores real unresolved markers and performs no status lookup or marker write", async () => {
@@ -697,13 +697,13 @@ test("an in-flight transfer animates waiting, blocks a duplicate, and shows succ
   let confirm!: (result: Result) => void;
   const response = new Promise<Result>(resolve => { confirm = resolve; });
   const screen = sendSetup({ transfer: response }); screen.amount("100"); await screen.click("Review transfer");
-  const submit = screen.button("Confirm Testnet transfer")!.props.onClick as () => void;
+  const submit = screen.button("Send")!.props.onClick as () => void;
   screen.begin(submit);
   const wait = nodes(screen.tree).find(n => n.props.role === "status" && /Sending/.test(text(n)));
   assert.ok(wait); assert.match(text(wait), /Keep this page open/);
   assert.equal(nodes(screen.tree).some(n => n.type === "SuccessMotion"), false);
   assert.equal(screen.storage.get(unresolvedKey), "unknown");
-  assert.equal(screen.button("Confirm Testnet transfer"), undefined);
+  assert.equal(screen.button("Send"), undefined);
   screen.begin(submit); assert.equal(screen.calls.transfers, 1);
   confirm({ ok: true, link: `https://stellar.expert/explorer/testnet/tx/${hash}`, to: "recipient-public", amountStroops: "153846154" } as Result);
   await screen.settle();
@@ -721,12 +721,12 @@ test("a pending result or lost response stops waiting without ever showing a suc
     const response = new Promise<Result>(resolve => { complete = resolve; });
     const screen = sendSetup({ transfer: outcome === "throw" ? outcome : response });
     screen.amount("100"); await screen.click("Review transfer");
-    const submit = screen.button("Confirm Testnet transfer")!.props.onClick as () => void;
+    const submit = screen.button("Send")!.props.onClick as () => void;
     screen.begin(submit);
     if (outcome !== "throw") complete(outcome);
     await screen.settle();
     assert.equal(nodes(screen.tree).some(n => n.type === "TransferMotion" || n.type === "SuccessMotion"), false);
-    assert.equal(screen.button("Confirm Testnet transfer"), undefined);
+    assert.equal(screen.button("Send"), undefined);
     assert.equal(screen.storage.get(unresolvedKey), outcome === "throw" ? "unknown" : hash);
     screen.begin(submit); assert.equal(screen.calls.transfers, 1);
   }

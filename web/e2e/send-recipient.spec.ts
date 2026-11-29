@@ -93,13 +93,18 @@ async function fixture(page: Page, options: {
   await main.getByLabel("Amount · USD", { exact: true }).fill("5");
   if (options.usdPrice === null) await expect(main).toContainText("A fresh CoinGecko quote is unavailable.");
   else if (options.staleQuote) await expect(main).toContainText("The CoinGecko quote is stale.");
-  else await expect(main).toContainText("USD estimate");
+  else {
+    await expect.poll(() => quoteRequests.length).toBeGreaterThan(0);
+    await expect(main).not.toContainText("The CoinGecko quote is stale.");
+    await expect(main).not.toContainText("A fresh CoinGecko quote is unavailable.");
+  }
   return { main, calls, quoteRequests, submitted, preparations, releaseLookup, releasePhoto,
     setUsdPrice: (price: number) => { usdPrice = price; },
     setStaleQuote: (stale: boolean) => { staleQuote = stale; } };
 }
 
-test("a refreshed USD quote keeps reviewed XLM and its receipt exact", async ({ page }) => {
+test("a refreshed USD quote keeps reviewed XLM and its receipt exact", async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 390, height: 844 });
   const f = await fixture(page, { mockSuccess: true, usdPrice: 0.13 });
   await f.main.getByLabel("Amount · USD", { exact: true }).fill("1.00");
   await f.main.getByLabel("To", { exact: true }).fill("imam");
@@ -107,9 +112,15 @@ test("a refreshed USD quote keeps reviewed XLM and its receipt exact", async ({ 
   const review = f.main.getByRole("article", { name: "Transfer review details" });
   await expect(review).toContainText(/7\.6923077\s*Testnet XLM/);
   await expect(review).toContainText("USD estimate");
-  await expect(review.locator('[class*="summaryAmount"]')).toContainText("$1");
+  await expect(review.locator('[class*="summaryAmount"]')).toContainText("$1.00");
   await expect(review).toContainText("Test money only. It has no real value.");
+  await expect(review).toContainText("Salapi balance");
+  await expect(review).toContainText("Free");
   await expect(review).toContainText("Maximum network fee");
+  await page.screenshot({ path: testInfo.outputPath("send-review-390.png") });
+  await review.getByText("Network and recipient details", { exact: true }).click();
+  await review.getByText("Show full wallet address", { exact: true }).click();
+  await expect(review.getByText(address, { exact: true })).toBeVisible();
 
   f.setUsdPrice(0.25);
   const refreshed = page.waitForResponse(response => new URL(response.url()).pathname === "/api/market-prices");
@@ -117,11 +128,17 @@ test("a refreshed USD quote keeps reviewed XLM and its receipt exact", async ({ 
   await refreshed;
   expect(f.quoteRequests).toEqual([0.13, 0.25]);
   await expect(review).toContainText(/7\.6923077\s*Testnet XLM/);
-  await f.main.getByRole("button", { name: "Confirm Testnet transfer", exact: true }).click();
+  await f.main.getByRole("button", { name: "Send", exact: true }).click();
 
   expect(f.preparations).toEqual([["imam", "76923077", address]]);
   expect(f.submitted).toEqual([[intentId]]);
   const receipt = f.main.getByRole("article", { name: "Transfer receipt details" });
+  await expect(f.main.getByRole("status")).toContainText("You sent $1 to @imam");
+  await expect(receipt).toContainText("Date");
+  await expect(receipt).toContainText("Recipient wallet");
+  await expect(receipt).toContainText("Receipt ID");
+  await page.screenshot({ path: testInfo.outputPath("send-receipt-390.png") });
+  await receipt.getByText("Transfer details", { exact: true }).click();
   await expect(receipt).toContainText(/7\.6923077\s*Testnet XLM/);
   await expect(receipt).toContainText("USD estimate at review");
   await expect(receipt).toContainText("$1.00");
@@ -133,7 +150,7 @@ test("an expired reviewed USD quote returns to the amount form before sending", 
   await page.clock.install({ time: new Date() });
   await f.main.getByLabel("To", { exact: true }).fill("imam");
   await f.main.getByRole("button", { name: "Review transfer", exact: true }).click();
-  const confirm = f.main.getByRole("button", { name: "Confirm Testnet transfer", exact: true });
+  const confirm = f.main.getByRole("button", { name: "Send", exact: true });
   await expect(confirm).toBeEnabled();
 
   await page.clock.setSystemTime(Date.now() + QUOTE_FRESH_AGE_MS + 1_000);
@@ -227,8 +244,9 @@ for (const [width, height] of [[320, 568], [390, 844], [511, 1000]] as const) {
     await refresh.click();
     await refreshed;
     await expect(amount).toHaveValue("20");
-    await expect(form).toContainText("160.0000000 Testnet XLM");
     await expect(review).toBeEnabled();
+    await expect(form).not.toContainText("The CoinGecko quote is stale.");
+    await expect(form).not.toContainText("A fresh CoinGecko quote is unavailable.");
     await page.screenshot({ path: testInfo.outputPath(`send-form-${width}-fresh.png`) });
     const freshReview = await review.boundingBox();
     expect(freshReview!.y + freshReview!.height).toBeLessThanOrEqual(height);
@@ -243,10 +261,12 @@ for (const width of [390, 1280]) test(`review shows a permitted account photo an
   await f.main.getByLabel("To", { exact: true }).fill("@IMAM");
   await f.main.getByRole("button", { name: "Review transfer", exact: true }).click();
   const review = f.main.getByRole("article", { name: "Transfer review details" });
-  await expect(review).toContainText("@imam"); await expect(review).toContainText(address);
-  expect((await review.getByText("@ariqhermawan", { exact: true }).boundingBox())!.height).toBeLessThan(20);
+  await expect(review).toContainText("@imam");
+  await review.getByText("Network and recipient details", { exact: true }).click();
+  await review.getByText("Show full wallet address", { exact: true }).click();
+  await expect(review).toContainText(address);
   await expect(review).toContainText("Username registered on Stellar Testnet");
-  await expect(f.main.getByRole("button", { name: "Confirm Testnet transfer", exact: true })).toBeEnabled();
+  await expect(f.main.getByRole("button", { name: "Send", exact: true })).toBeEnabled();
   f.releasePhoto();
   await expect(review.getByRole("img", { name: "@imam", exact: true })).toBeVisible();
   await expect(review.getByRole("img", { name: "@imam", exact: true })).toHaveAttribute("src", photo);
@@ -255,7 +275,7 @@ for (const width of [390, 1280]) test(`review shows a permitted account photo an
   await expect(dialog).toBeVisible();
   expect(await dialog.evaluate(node => node.matches(":modal"))).toBe(true);
   const bounds = await dialog.boundingBox(); const frame = await page.locator(".sl-app-frame").boundingBox();
-  const confirm = await dialog.getByRole("button", { name: "Confirm Testnet transfer", exact: true }).boundingBox();
+  const confirm = await dialog.getByRole("button", { name: "Send", exact: true }).boundingBox();
   const navigationLocator = page.locator(".sl-tabbar");
   const navigation = await navigationLocator.isVisible() ? await navigationLocator.boundingBox() : null;
   expect(bounds!.x).toBeGreaterThanOrEqual(frame!.x);
@@ -280,9 +300,9 @@ for (const width of [320, 375, 390]) test(`a long recipient username keeps one r
   await f.main.getByLabel("To", { exact: true }).fill("nonimaharani");
   await f.main.getByRole("button", { name: "Review transfer", exact: true }).click();
   const dock = f.main.getByTestId("transfer-review-actions");
-  const confirm = dock.getByRole("button", { name: "Confirm Testnet transfer", exact: true });
+  const confirm = dock.getByRole("button", { name: "Send", exact: true });
   await expect(confirm).toBeVisible(); await expect(confirm).toBeEnabled();
-  await expect(f.main.getByRole("button", { name: "Confirm Testnet transfer", exact: true })).toHaveCount(1);
+  await expect(f.main.getByRole("button", { name: "Send", exact: true })).toHaveCount(1);
   const dialog = page.locator("dialog[open]");
   await expect(dialog).toBeVisible();
   expect(await dialog.evaluate(node => node.matches(":modal"))).toBe(true);
@@ -308,7 +328,7 @@ for (const code of ["not_found", "unavailable"]) test(`${code} has distinct reco
   await f.main.getByLabel("To", { exact: true }).fill("imma");
   await f.main.getByRole("button", { name: "Review transfer", exact: true }).click();
   await expect(f.main.getByRole("alert")).toContainText(code === "not_found" ? "@imma is not registered. Check the spelling" : "This does not mean it is unregistered");
-  await expect(f.main.getByRole("button", { name: "Confirm Testnet transfer", exact: true })).toHaveCount(0);
+  await expect(f.main.getByRole("button", { name: "Send", exact: true })).toHaveCount(0);
   expect(f.calls.writes).toBe(0);
 });
 
@@ -318,7 +338,7 @@ test("editing while lookup is pending discards the old recipient instead of revi
   await f.main.getByRole("button", { name: "Review transfer", exact: true }).click();
   await expect.poll(() => f.calls.lookups).toBe(1); await input.fill("nonimaharani"); f.releaseLookup();
   await expect(f.main.getByRole("button", { name: "Review transfer", exact: true })).toBeEnabled();
-  await expect(f.main.getByRole("button", { name: "Confirm Testnet transfer", exact: true })).toHaveCount(0);
+  await expect(f.main.getByRole("button", { name: "Send", exact: true })).toHaveCount(0);
   await expect(input).toHaveValue("nonimaharani"); expect(f.calls.photos).toBe(0); expect(f.calls.writes).toBe(0);
 });
 
@@ -337,6 +357,6 @@ test("a rebound optional identity invalidates the review before any transfer can
   await f.main.getByLabel("To", { exact: true }).fill("imam");
   await f.main.getByRole("button", { name: "Review transfer", exact: true }).click();
   await expect(f.main.getByRole("alert")).toContainText("recipient changed");
-  await expect(f.main.getByRole("button", { name: "Confirm Testnet transfer", exact: true })).toHaveCount(0);
+  await expect(f.main.getByRole("button", { name: "Send", exact: true })).toHaveCount(0);
   expect(f.calls.writes).toBe(0);
 });

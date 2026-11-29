@@ -40,10 +40,13 @@
 .prototypeAvailable { margin:0; color:#626873; font-size:14px; line-height:20px; text-align:center; }
 .screen .prototypeAmount .presets { margin-top:16px; }
 .screen .prototypeAmount .preset { min-height:36px; height:36px; padding:0; border-radius:8px; background:#eeeffa; color:#3155dc; font-size:14px; font-weight:500; line-height:20px; }
-.screen .prototypeAmount :global([data-testid="available-wallet-balance"]) { margin:6px 0 0; padding:0; border:0; border-radius:0; background:transparent; color:#626873; font-size:12px; text-align:center; }
-.screen .prototypeAmount :global([data-testid="available-wallet-balance"]) > div { justify-content:center; gap:2px 6px; }
-.screen .prototypeAmount :global([data-testid="available-wallet-balance"]) strong { margin-left:0; font-size:14px; }
+.screen .prototypeAmount :global([data-testid="available-wallet-balance"]) { margin:6px 0 0; padding:0; border:0; border-radius:0; background:transparent; color:#626873; font-size:11px; }
+.screen .prototypeAmount :global([data-testid="available-wallet-balance"]) > div { justify-content:space-between; gap:2px 6px; }
+.screen .prototypeAmount :global([data-testid="available-wallet-balance"]) strong { margin-left:auto; font-size:11px; }
 .screen .prototypeAmount :global([data-testid="available-wallet-balance"]) button { min-width:28px; min-height:28px; margin:0; }
+.screen .prototypeAmount :global([data-testid="available-wallet-balance"]) .sendFormBalance { position:relative; flex-direction:column; align-items:center; justify-content:center; gap:0; padding:0 24px; text-align:center; }
+.screen .prototypeAmount :global([data-testid="available-wallet-balance"]) .sendFormBalance strong { margin:0; font-size:11px; font-weight:500; }
+.screen .prototypeAmount :global([data-testid="available-wallet-balance"]) .sendFormBalance button { position:absolute; top:0; right:0; }
 .screen .prototypeAmount :global([data-testid="available-wallet-balance"]) p { margin-top:2px; font-size:9px; line-height:1.35; }
 .screen .prototypeAmount :global([data-testid="available-wallet-balance"]) details { margin-top:2px; font-size:10px; line-height:1.4; }
 .screen:has(.prototypeCta) { padding-bottom:calc(112px + env(safe-area-inset-bottom,0px)); }
@@ -159,7 +162,7 @@
 .draftAmount { margin: 4px 0 0; color: var(--sl-sub); font-size: 15px; font-weight: 650; font-variant-numeric: tabular-nums; letter-spacing: 0; line-height: 1.45; overflow-wrap: anywhere; }
 .draftAmount > small, .receiptAmount > small, .summaryAmount > small { font-size: 12px; font-weight: 650; letter-spacing: 0; white-space: nowrap; }
 .refreshQuote { border: 0; padding: 0; background: transparent; color: var(--sl-primary); font: inherit; font-weight: 700; cursor: pointer; text-decoration: underline; }
-.quoteRecovery { display:flex; flex-wrap:wrap; align-items:baseline; gap:2px 4px; margin:2px 0 10px; color:var(--sl-sub); font-size:11px; line-height:16px; }
+.quoteRecovery { display:flex; flex-wrap:wrap; align-items:baseline; gap:2px 4px; margin:4px 0 0; color:var(--sl-sub); font-size:11px; line-height:16px; }
 .quoteRecovery p { margin:0; color:inherit; font:inherit; }
 .quoteRecovery button { flex:0 0 auto; }
 
@@ -313,8 +316,7 @@
 .sheetClose:disabled { cursor: wait; opacity: .55; }
 .reviewScroll { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 16px 18px 22px; }
 .reviewDock { flex: 0 0 auto; padding: 9px 18px calc(12px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid var(--sl-line); background: var(--sl-surface); box-shadow: 0 -6px 18px #12213a08; }
-.reviewDock .actions { display: grid; grid-template-columns: minmax(0, 1fr) 80px; gap: 8px; margin-top: 6px; }
-.reviewDock .actions > :last-child { min-width: 0; padding: 5px; font-size: 12px !important; line-height: 1.35; }
+.reviewDock .actions { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin-top: 6px; }
 
 .reviewTicket { min-width: 0; }
 
@@ -335,6 +337,10 @@
 .reviewPartyCard > div:last-child { min-width: 0; }
 .reviewPartyCard strong { display: block; overflow-wrap: anywhere; color: var(--sl-ink); font-size: 13px; font-weight: 680; line-height: 1.45; }
 .reviewPartyCard small { display: block; overflow-wrap: anywhere; color: var(--sl-sub); font-size: 10px; line-height: 1.45; }
+.reviewPartyCard :global([data-testid="available-wallet-balance"]) { margin:0; padding:0; border:0; border-radius:0; background:transparent; color:var(--sl-sub); font-size:10px; }
+.reviewPartyCard :global([data-testid="available-wallet-balance"]) > div { gap:4px; }
+.reviewPartyCard :global([data-testid="available-wallet-balance"]) .reviewBalance { min-width:0; }
+.reviewPartyCard :global([data-testid="available-wallet-balance"]) button { min-width:28px; min-height:28px; margin:0; font-size:18px; }
 .reviewEvidence { padding-top: 14px; }
 .reviewEvidence dl { margin: 0; }
 .reviewEvidence dt { color: #586985; font-size: 11px; font-weight: 500; line-height: 1.5; }
@@ -344,10 +350,27 @@
 .reviewNetwork dd > span { width: 6px; height: 6px; border-radius: 50%; background: #527ab5; flex-shrink: 0; }
 .reviewFee { display:flex; align-items:baseline; justify-content:space-between; gap:12px; padding:8px 0; border-bottom:1px solid var(--sl-line); }
 .reviewFee dd { font-size:12px; font-weight:650; font-variant-numeric:tabular-nums; text-align:right; }
+.reviewFee dd > span { display:block; }
 .reviewWallet { display: grid; gap: 5px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--sl-line); }
 .reviewWallet dd { overflow-wrap: anywhere; font-family: var(--font-geist-mono), ui-monospace, monospace; font-size: 10px; line-height: 1.65; word-break: break-all; }
+.reviewWallet details summary { cursor:pointer; font-family:inherit; }
+.reviewWallet details > span { display:block; margin-top:4px; overflow-wrap:anywhere; word-break:break-all; }
+.reviewFee dd small { display:block; color:var(--sl-sub); font-size:10px; font-weight:500; white-space:normal; }
 .reviewEvidence p { margin: 11px 0 0; color: #586985; font-size: 11px; line-height: 1.5; text-wrap: pretty; }
 .reviewEvidence .verifiedRecipient { display: flex; align-items: center; gap: 6px; margin: 0 0 4px; color: #367965; font-weight: 650; }
+.reviewEvidenceList { margin:14px 0 0; }
+.reviewDisclosure { margin-top:14px; border-top:1px solid var(--sl-line); padding-top:10px; color:var(--sl-sub); font-size:11px; line-height:1.5; }
+.reviewDisclosure > summary { cursor:pointer; font-weight:650; }
+.reviewDisclosure .reviewEvidence { padding-top:10px; }
+.receiptRows { display:grid; gap:0; margin:0; padding:0; border:0; }
+.receiptRows > div { display:grid; grid-template-columns:auto minmax(0,1fr); align-items:baseline; gap:14px; padding:11px 0; border-bottom:1px solid #eef1f6; }
+.receiptRows dt { color:#586985; font-size:12px; line-height:1.5; }
+.receiptRows dd { min-width:0; margin:0; overflow-wrap:anywhere; color:#0c1730; font-size:13px; font-weight:650; line-height:1.5; text-align:right; }
+.receiptRows .addressRow { grid-template-columns:1fr; gap:4px; }
+.receiptRows .address { color:#7082a0; font-family:var(--font-geist-mono),ui-monospace,monospace; font-size:10px; font-weight:400; text-align:left; }
+.receiptDetails { margin-top:12px; border-top:1px solid var(--sl-line); padding-top:10px; color:var(--sl-sub); font-size:11px; line-height:1.5; }
+.receiptDetails > summary { cursor:pointer; font-weight:650; }
+.receiptDetails .details { margin-top:5px; }
 .photoNote { margin-top: 9px; color: #586985; font-size: 10px; line-height: 1.5; }
 .photoNote summary { min-height: 24px; cursor: pointer; }
 .photoNote p { margin: 4px 0 0; font-size: 10px; }
@@ -379,7 +402,7 @@
   .preset { font-size: 10px; letter-spacing: -.04em; }
   .recipientField { margin-top: 10px; padding-top: 10px; }
   .liveAmountValue { margin:2px 0; }
-  .quoteRecovery { margin-bottom:6px; }
+  .quoteRecovery { margin-top:3px; }
   .receiptAmount { font-size: 34px; }
   .details { margin-top: 14px; }
   .reviewScroll { padding: 12px 14px 18px; }

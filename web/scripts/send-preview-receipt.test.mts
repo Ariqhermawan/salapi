@@ -253,7 +253,7 @@ test("real mode confirms through the server action without local receipt writes"
   const screen = setup({ preview: false });
   screen.amount("100");
   await screen.click("Review transfer");
-  await screen.click("Confirm Testnet transfer");
+  await screen.click("Send");
   assert.deepEqual(screen.calls, { writes: 0, records: 0, lookups: 1, transfers: 1, routes: [] });
   assert.equal(screen.storage.size, 0);
   assert.equal(hasButton(screen.tree, "View local Activity"), false);
