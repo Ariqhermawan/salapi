@@ -173,7 +173,7 @@ test("actual server page dispatches without action calls and preserves direct D4
         continue;
       }
       const nav = nodes(tree).find(node => node.type === "CampaignDiscoveryNav");
-      assert.equal(nav?.props.view, expected === "examples" && !direct ? "examples" : undefined);
+      assert.equal(nav?.props.view, !direct ? expected : undefined);
       if (expected === "examples") {
         assert.equal(nodes(tree).find(node => node.type === "CirclesDiscoverScreen")?.props.campaignEntry, true);
         assert.equal(nodes(tree).some(node => node.type === "CampaignScreen"), false);
