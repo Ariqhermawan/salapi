@@ -667,7 +667,7 @@ test("status checks never transfer and unknown or unavailable results keep Send 
 test("confirmed success removes the lock and shows generic receipt without trusting stored amount or recipient", async () => {
   const screen = sendSetup({ storage: new Map([[unresolvedKey, hash]]), status: { ok: true, hash, link: `https://stellar.expert/explorer/testnet/tx/${hash}` } as Result });
   await screen.click("Check submitted transaction"); assert.equal(screen.storage.has(unresolvedKey), false); assert.equal(screen.calls.transfers, 0);
-  assert.ok(screen.button("Send again")); assert.match(text(screen.tree), /No new transfer was submitted by this check/);
+  assert.ok(screen.button("Share")); assert.ok(screen.button("Done")); assert.match(text(screen.tree), /No new transfer was submitted by this check/);
   assert.doesNotMatch(text(screen.tree), /To@jamamam/);
 });
 test("confirmed failure clears the lock and unlocks amount entry instead of showing success", async () => {
@@ -699,8 +699,8 @@ test("an in-flight transfer animates waiting, blocks a duplicate, and shows succ
   const screen = sendSetup({ transfer: response }); screen.amount("100"); await screen.click("Review transfer");
   const submit = screen.button("Confirm Testnet transfer")!.props.onClick as () => void;
   screen.begin(submit);
-  const wait = nodes(screen.tree).find(n => n.type === "TransferMotion");
-  assert.ok(wait); assert.equal(wait.props.title, "Waiting for network confirmation");
+  const wait = nodes(screen.tree).find(n => n.props.role === "status" && /Sending/.test(text(n)));
+  assert.ok(wait); assert.match(text(wait), /Keep this page open/);
   assert.equal(nodes(screen.tree).some(n => n.type === "SuccessMotion"), false);
   assert.equal(screen.storage.get(unresolvedKey), "unknown");
   assert.equal(screen.button("Confirm Testnet transfer"), undefined);
@@ -712,7 +712,7 @@ test("an in-flight transfer animates waiting, blocks a duplicate, and shows succ
   assert.ok(success); assert.equal(success.props.variant, "transfer");
   assert.equal(screen.storage.has(unresolvedKey), false);
   assert.match(text(screen.tree), /15\.3846154\s*Testnet XLM/);
-  assert.ok(screen.button("View Activity")); assert.equal(screen.calls.transfers, 1);
+  assert.ok(screen.button("Share")); assert.ok(screen.button("Done")); assert.equal(screen.calls.transfers, 1);
 });
 
 test("a pending result or lost response stops waiting without ever showing a successful animation", async () => {
@@ -744,16 +744,21 @@ test("status reconciliation animates a read-only check, not a new transfer", asy
   complete({ ok: true, link: `https://stellar.expert/explorer/testnet/tx/${hash}` } as Result);
   await screen.settle();
   assert.equal(nodes(screen.tree).some(n => n.type === "SuccessMotion"), true);
-  assert.ok(screen.button("View Activity")); assert.equal(screen.calls.transfers, 0);
+  assert.ok(screen.button("Share")); assert.ok(screen.button("Done")); assert.equal(screen.calls.transfers, 0);
 });
 
 test("transfer motion remains semantic and honors reduced motion without hiding confirmation", () => {
+  const sendSource = readFileSync(new URL("../components/screens/SendScreen.tsx", import.meta.url), "utf8");
+  const sendCss = readFileSync(new URL("../components/screens/SendRevamp.module.css", import.meta.url), "utf8");
   const pendingSource = readFileSync(new URL("../components/ui/TransferMotion.tsx", import.meta.url), "utf8");
   const pendingCss = readFileSync(new URL("../components/ui/TransferMotion.module.css", import.meta.url), "utf8");
   const successSource = readFileSync(new URL("../components/ui/SuccessMotion.tsx", import.meta.url), "utf8");
   const successCss = readFileSync(new URL("../components/ui/SuccessMotion.module.css", import.meta.url), "utf8");
   assert.match(pendingSource, /role="status" aria-live="polite"/);
   assert.match(pendingCss, /prefers-reduced-motion:reduce/); assert.match(successCss, /prefers-reduced-motion:reduce/);
+  assert.match(sendSource, /role="status" aria-live="polite" aria-atomic="true"/);
+  assert.match(sendSource, /sending\.gif/); assert.match(sendSource, /sending-still\.png/);
+  assert.match(sendCss, /prefers-reduced-motion/);
   assert.match(successSource, /role="status"/); assert.match(successCss, /stroke-dashoffset:0/);
   assert.doesNotMatch(pendingSource + successSource, /setTimeout|setInterval/);
   assert.match(successSource, /span className={styles.markWrap}/);

@@ -105,7 +105,12 @@ function setup(options: { preview?: boolean; storageUnavailable?: boolean } = {}
       if (name === "@/lib/money") return money;
       if (name === "@/lib/market-prices") return market;
       if (name === "@/components/MarketPricesProvider") return {
-        useMarketPrices: () => ({ prices: { status: "unavailable", source: "CoinGecko", reason: "preview" } }),
+        useMarketPrices: () => ({ prices: preview
+          ? { status: "unavailable", source: "CoinGecko", reason: "preview" }
+          : { status: "fresh", source: "CoinGecko", fetchedAt: Math.floor(Date.now() / 1000), assets: {
+            xlm: { prices: { usd: 0.13, php: 7.25, idr: 2000, vnd: 3187.5 }, updatedAt: Math.floor(Date.now() / 1000) },
+            usdc: { prices: { usd: 1, php: 58, idr: 16000, vnd: 25500 }, updatedAt: Math.floor(Date.now() / 1000) },
+          } } }),
       };
       if (name === "@/lib/local-preview") return localPreview;
       if (name === "./SendRevamp.module.css") return { default: {} };

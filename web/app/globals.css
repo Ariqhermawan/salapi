@@ -277,7 +277,8 @@ html[data-local-preview="true"] .sl-appbar-trailing{margin-left:auto}
    or the desktop marketing viewport. Container queries alone do not do this. */
 .sl-app-frame { position:relative; isolation:isolate; background:var(--sl-canvas); color:var(--sl-ink); box-shadow:0 28px 80px -30px rgba(0,7,20,.65); container-type:inline-size; contain:layout; }
 .sl-main { position:relative; scrollbar-width: thin; scrollbar-color: #ccd7e8 transparent; scroll-behavior: smooth; background:var(--sl-canvas); }
-.sl-app-frame:has(> .sl-preview-banner)::before {
+.sl-app-frame:has(> .sl-preview-banner)::before,
+.sl-app-frame:has([data-send-screen="true"])::before {
   content:""; position:absolute; z-index:0; inset:0 0 auto; height:320px; pointer-events:none;
   background:#335cff;
   -webkit-mask:url('/illustrations/home-card-pattern.png') center / 100% 100% no-repeat,linear-gradient(180deg,#000 20%,transparent);
@@ -285,7 +286,8 @@ html[data-local-preview="true"] .sl-appbar-trailing{margin-left:auto}
   mask:url('/illustrations/home-card-pattern.png') center / 100% 100% no-repeat,linear-gradient(180deg,#000 20%,transparent);
   mask-composite:intersect;
 }
-.sl-app-frame:has(> .sl-preview-banner) > .sl-main { background:transparent; }
+.sl-app-frame:has(> .sl-preview-banner) > .sl-main,
+.sl-app-frame:has([data-send-screen="true"]) > .sl-main { background:transparent; }
 .sl-app-frame:has([data-testid="prototype-home"])::before { content:none; }
 .sl-shell-preview { background:var(--sl-canvas); }
 .sl-app-frame-preview { background:var(--sl-canvas); color:var(--sl-ink); }
@@ -293,6 +295,7 @@ html[data-local-preview="true"] .sl-main { position:relative; }
 html[data-local-preview="true"] .sl-state-enter { position:relative; z-index:1; }
 .sl-main:has([data-testid="prototype-home"]),
 .sl-main:has([data-testid="home-dashboard"]) { container:prototype-home-viewport / size; padding-bottom:calc(env(safe-area-inset-bottom,0px) + 90px); }
+.sl-main:has([data-send-screen="true"]) > .sl-state-enter { position:relative; z-index:1; }
 @media (max-height:760px) {
   .sl-main:has([data-testid="prototype-home"]),
   .sl-main:has([data-testid="home-dashboard"]) {
