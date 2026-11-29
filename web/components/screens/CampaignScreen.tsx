@@ -237,16 +237,19 @@ function CampaignCard({ c, circleId, viewer, now, run, busy, detail, onPreviewUp
   }
   async function shareCause() {
     const url = typeof window === "undefined" ? "" : window.location.href;
-    try {
-      if (navigator.share) {
+    if (navigator.share) {
+      try {
         await navigator.share({ title: displayTitle, text: `See the cause details for ${displayTitle} on Salapi.`, url });
         setShareNotice("Share sheet opened.");
-      } else {
-        await navigator.clipboard.writeText(url);
-        setShareNotice("Cause link copied.");
+        return;
+      } catch (cause) {
+        if (cause instanceof DOMException && cause.name === "AbortError") return;
       }
-    } catch (cause) {
-      if (cause instanceof DOMException && cause.name === "AbortError") return;
+    }
+    try {
+      await navigator.clipboard.writeText(url);
+      setShareNotice("Cause link copied.");
+    } catch {
       setShareNotice("Could not share the cause link. Copy the page address to share it.");
     }
   }
@@ -283,23 +286,34 @@ function CampaignCard({ c, circleId, viewer, now, run, busy, detail, onPreviewUp
       <UserCircle size={38} weight="light" aria-hidden="true" />
       <span><small>Organizer</small><strong>Public wallet</strong><AddressLink address={c.config.creator} /><OrganizerProfileLink address={c.config.creator} /></span>
     </div> : null}
-    <div className={styles.lifecycleStatus} data-tone={lifecycle.tone} data-testid="campaign-lifecycle-status" aria-label={lifecycle.accessibleLabel}>
-      <strong>{lifecycle.label}</strong>
-      {lifecycle.detail && <small>{lifecycle.detail}</small>}
-    </div>
-    <div className={styles.metrics}>
-      <div><small>Total donated · USD estimate</small><strong>≈ {formatIllustrativeUsd(c.total)} <span>{formatStroops(c.total)} Testnet XLM</span></strong></div>
-      <div><small>Remaining escrow · USD estimate</small><strong>≈ {formatIllustrativeUsd(c.escrow)} <span>{formatStroops(c.escrow)} Testnet XLM</span></strong></div>
-    </div>
-    {detail && <div className={styles.detailGoalNote}><strong>Funding goal</strong><span>Not recorded in this D4 Testnet cause.</span><small>Amounts above come from the contract. USD figures are estimates only.</small></div>}
-    {detail && <div className={styles.detailActions} role="group" aria-label="Cause actions">
+    {detail ? <div className={styles.detailFundingSummary} data-testid="campaign-detail-funding-summary" role="group" aria-label="Cause funding summary">
+      <div className={styles.detailFundingAmounts}>
+        <div><small>Total donated · USD estimate</small><strong>≈ {formatIllustrativeUsd(c.total)} <span>{formatStroops(c.total)} Testnet XLM</span></strong></div>
+        <div><small>Funding goal</small><strong>Not recorded</strong></div>
+      </div>
+      <div className={styles.detailFundingStatus} data-tone={lifecycle.tone} data-testid="campaign-lifecycle-status" aria-label={lifecycle.accessibleLabel}>
+        <strong>{lifecycle.label}</strong>
+        {lifecycle.detail && <small>{lifecycle.detail}</small>}
+      </div>
+      <small className={styles.detailFundingNote}>{isLocalPreview ? "Example amounts only · no transaction was sent." : "Amounts come from the D4 Testnet contract; USD figures are estimates only."}</small>
+    </div> : <>
+      <div className={styles.lifecycleStatus} data-tone={lifecycle.tone} data-testid="campaign-lifecycle-status" aria-label={lifecycle.accessibleLabel}>
+        <strong>{lifecycle.label}</strong>
+        {lifecycle.detail && <small>{lifecycle.detail}</small>}
+      </div>
+      <div className={styles.metrics}>
+        <div><small>Total donated · USD estimate</small><strong>≈ {formatIllustrativeUsd(c.total)} <span>{formatStroops(c.total)} Testnet XLM</span></strong></div>
+        <div><small>Remaining escrow · USD estimate</small><strong>≈ {formatIllustrativeUsd(c.escrow)} <span>{formatStroops(c.escrow)} Testnet XLM</span></strong></div>
+      </div>
+    </>}
+    {detail && <div className={styles.detailActions} data-closed={!fundingOpen ? true : undefined} role="group" aria-label="Cause actions">
       <button className={styles.detailSave} type="button" aria-label={saved ? "Remove from saved causes" : "Save this cause"} aria-pressed={saved} disabled={saveBusy} onClick={onSave}>
-        <BookmarkSimple size={18} weight={saved ? "fill" : "regular"} aria-hidden="true" /><span>{saved ? "Saved" : "Save"}</span>
+        <BookmarkSimple size={20} weight={saved ? "fill" : "regular"} aria-hidden="true" />
       </button>
       <button className={styles.detailShare} type="button" onClick={() => void shareCause()}><ShareNetwork size={17} aria-hidden="true" /><span>Share</span></button>
-      {!viewer ? <Link className={styles.detailDonate} href={`/signin?next=${encodeURIComponent(`/campaigns?id=${c.id}`)}`}>Sign in to donate</Link>
-        : fundingOpen ? <button id={`campaign-donate-${c.id}`} className={styles.detailDonate} type="button" disabled={busy} onClick={() => onOpenDonation(c, amount)}>Donate</button>
-          : <button className={styles.detailDonate} type="button" disabled>{lifecycle.label}</button>}
+      {fundingOpen && (!viewer
+        ? <Link className={styles.detailDonate} href={`/signin?next=${encodeURIComponent(`/campaigns?id=${c.id}`)}`}><span>Sign in to donate</span>{Ico.chev({ size: 16 })}</Link>
+        : <button id={`campaign-donate-${c.id}`} className={styles.detailDonate} type="button" disabled={busy} onClick={() => onOpenDonation(c, amount)}><span>Donate</span>{Ico.chev({ size: 16 })}</button>)}
     </div>}
     {detail && <>
       {(shareNotice || saveMessage) && <p className={styles.detailActionNotice} role="status">{shareNotice || saveMessage}</p>}
@@ -344,7 +358,12 @@ function CampaignCard({ c, circleId, viewer, now, run, busy, detail, onPreviewUp
       hidden={detail ? detailTab !== "Proof" : undefined}
       id={detail ? `cause-${c.id}-panel-proof` : undefined} aria-labelledby={detail ? `cause-${c.id}-tab-proof` : undefined}>
     {detail && <><h2 className={styles.proofHeading}>Public proof and fixed terms</h2>
-      <p className={styles.proofIntro}>If two configured wallets do not approve the same proof before review closes, each donor may claim a refund under the contract rules.</p></>}
+      <p className={styles.proofIntro}>If two configured wallets do not approve the same proof before review closes, each donor may claim a refund under the contract rules.</p>
+      <div className={styles.detailEscrow} data-testid="campaign-detail-escrow">
+        <small>Remaining escrow · USD estimate</small>
+        <strong>≈ {formatIllustrativeUsd(c.escrow)} <span>{formatStroops(c.escrow)} Testnet XLM</span></strong>
+      </div>
+    </>}
     <div className={styles.steps}>{["Fund", "Submit proof", "2 approvals", "Release"].map((label, i) => <div key={label} className={`${styles.step} ${i <= currentStep ? styles.stepCurrent : ""}`}>{i + 1}. {label}</div>)}</div>
     {!detail && <Link href={`/campaigns?id=${c.id}`} className={styles.textButton}>View cause and terms →</Link>}
     <p className={styles.muted}>On release: ≈ {formatIllustrativeUsd(split.beneficiary)} to beneficiary ({formatStroops(split.beneficiary)} XLM), ≈ {formatIllustrativeUsd(split.creator)} to creator ({formatStroops(split.creator)} XLM, {c.config.creator_cut_bps / 100}%).</p>
