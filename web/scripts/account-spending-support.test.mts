@@ -131,23 +131,25 @@ test("actual balance component shows exact XLM, reserve and over-limit warning, 
   assert.match(html, /Saldo tersedia/); assert.match(html, /99.1234567/); assert.match(html, /Cadangan jaringan/); assert.match(html, /melebihi XLM/); assert.doesNotMatch(html, /USD|\$/);
 });
 
-function balanceUi(options: { locale?: Locale; status?: "ready" | "loading" | "unavailable" | "guest"; balance?: AvailableBalance | null; marketPrices?: MarketPriceResult; showUsdEstimate?: boolean } = {}) {
+function balanceUi(options: { locale?: Locale; status?: "ready" | "loading" | "unavailable" | "guest"; balance?: AvailableBalance | null; marketPrices?: MarketPriceResult; showUsdEstimate?: boolean; sendForm?: boolean } = {}) {
   const status = options.status ?? "ready", balance = options.balance === undefined
     ? balanceModule.availableBalanceFromHorizon(account(), ledger, address)! : options.balance;
   let refreshes = 0;
-  const component = load<{ default: React.FC<{ amountStroops?: bigint | null; compact?: boolean; detailsOpen?: boolean; marketPrices?: MarketPriceResult; showUsdEstimate?: boolean }> }>("../components/AvailableWalletBalance.tsx", {
+  const component = load<{ default: React.FC<{ amountStroops?: bigint | null; compact?: boolean; detailsOpen?: boolean; marketPrices?: MarketPriceResult; showUsdEstimate?: boolean; sendForm?: boolean }> }>("../components/AvailableWalletBalance.tsx", {
     "react/jsx-runtime": jsx, "@/components/I18nProvider": { useT: () => ({ locale: options.locale ?? "en" }) },
     "@/lib/ui/useOwnedAccountRead": { useOwnedAccountRead: () => ({ status, value: balance ? { ok: true, ownerId, balance } : null, refresh: () => { refreshes++; } }) },
     "@/lib/format-stroops": { formatStroops }, "@/lib/market-prices": { formatMarketValue, validateMarketPrices }, "@/lib/local-preview": { isLocalPreview: false }, "./AvailableWalletBalance.module.css": { default: {} },
   }).default;
-  return { component, refreshes: () => refreshes, html: (compact = false, amountStroops: bigint | null = null, detailsOpen = false) => renderToStaticMarkup(React.createElement(component, { compact, amountStroops, detailsOpen, marketPrices: options.marketPrices, showUsdEstimate: options.showUsdEstimate })) };
+  return { component, refreshes: () => refreshes, html: (compact = false, amountStroops: bigint | null = null, detailsOpen = false) => renderToStaticMarkup(React.createElement(component, { compact, amountStroops, detailsOpen, marketPrices: options.marketPrices, showUsdEstimate: options.showUsdEstimate, sendForm: options.sendForm })) };
 }
 
 test("Send balance follows the USD prototype only while the validated XLM quote is fresh", () => {
-  const fresh = balanceUi({ marketPrices: marketQuote(.2), showUsdEstimate: true }).html();
-  assert.match(fresh, /Available \$19\.82/); assert.match(fresh, /99\.1234567/); assert.match(fresh, /Network reserve/);
-  const stale = balanceUi({ marketPrices: marketQuote(.2, "stale"), showUsdEstimate: true }).html();
-  assert.match(stale, /Available balance/); assert.match(stale, /99\.1234567/); assert.match(stale, /Network reserve/);
+  const fresh = balanceUi({ marketPrices: marketQuote(.2), showUsdEstimate: true, sendForm: true }).html();
+  assert.match(fresh, /Available \$19\.82/); assert.match(fresh, /99\.1234567/); assert.match(fresh, /Network reserve: 1 XLM/);
+  assert.match(fresh, /Testnet XLM, after reserve and liabilities\. Leave room for network fees\./);
+  const stale = balanceUi({ marketPrices: marketQuote(.2, "stale"), showUsdEstimate: true, sendForm: true }).html();
+  assert.match(stale, /Available balance/); assert.match(stale, /99\.1234567/); assert.match(stale, /Network reserve: 1 XLM/);
+  assert.match(stale, /Testnet XLM, after reserve and liabilities\. Leave room for network fees\./);
   assert.doesNotMatch(stale, /Available \$19\.82/);
 });
 
