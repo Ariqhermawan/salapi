@@ -274,7 +274,8 @@ function CampaignCard({ c, circleId, viewer, now, run, busy, detail, onPreviewUp
     </Link> : null}
     <div className={detail ? styles.detailHeading : undefined}>
       {detail && category && <span className={styles.detailCategory}>{category[0].toUpperCase() + category.slice(1)}</span>}
-      <div className={styles.row}><span className={styles.eyebrow}>Cause #{c.id.length > 8 ? "Local draft" : c.id}</span></div>
+      {detail ? <span className={styles.visuallyHidden}>Cause #{c.id.length > 8 ? "Local draft" : c.id}</span>
+        : <div className={styles.row}><span className={styles.eyebrow}>Cause #{c.id.length > 8 ? "Local draft" : c.id}</span></div>}
       {(!media || detail) && (detail ? <h1>{displayTitle}</h1> : <Link href={`/campaigns?id=${c.id}`}><h2>{displayTitle}</h2></Link>)}
       {viewer && !detail && <p className={styles.muted}>{role}</p>}
     </div>
