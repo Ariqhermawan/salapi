@@ -24,6 +24,35 @@ test.describe("sign-in safety", () => {
     await expect(page.locator("body")).not.toContainText("private-provider-detail");
   });
 
+  test("keeps the sign-in screen complete on compact phones and desktop", async ({ page }) => {
+    const main = page.locator("#app-content");
+    const screen = main.locator(":scope > div > div").first();
+    const viewports = [
+      { width: 390, height: 844 },
+      { width: 320, height: 568 },
+      { width: 1280, height: 800 },
+    ];
+
+    for (const viewport of viewports) {
+      await page.setViewportSize(viewport);
+      await page.goto("/signin?next=%2Fapp");
+      await page.locator("html").evaluate(element => element.setAttribute("data-theme", "dark"));
+      await expect(main.getByRole("heading", { name: "Sign in", exact: true })).toBeVisible();
+      await expect(main.getByRole("button", { name: "Cancel", exact: true })).toBeVisible();
+      await expect(main.getByRole("link", { name: "Testnet terms" })).toBeVisible();
+      await expect(main.getByRole("link", { name: "privacy information" })).toBeVisible();
+      await expect(main.getByRole("img", { name: "Stellar" })).toBeInViewport();
+      await expect(screen).toHaveCSS("background-color", "rgb(247, 247, 247)");
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width);
+    }
+
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Tab");
+    const google = main.getByRole("button", { name: /Continue with Google|Explore demo/ });
+    await expect(google).toBeFocused();
+    await expect(google).toHaveCSS("outline-style", "solid");
+  });
+
   test("callback falls back to home for an external next URL", async ({ request, baseURL }) => {
     const response = await request.get("/auth/callback?next=%2F%2Fevil.example", {
       maxRedirects: 0,
