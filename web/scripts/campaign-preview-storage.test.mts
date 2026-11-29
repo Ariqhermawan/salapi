@@ -6,6 +6,7 @@ import ts from "typescript";
 import { saveCampaignPreview, CAMPAIGN_PREVIEW_KEY } from "../lib/campaign-preview-storage.ts";
 import { PREVIEW_CAMPAIGNS, PREVIEW_TIME, PREVIEW_WALLET } from "../lib/local-preview.ts";
 import { campaignAmount, campaignSplit } from "../lib/campaign-money.ts";
+import type { Campaign } from "../lib/campaign.ts";
 import { d4CampaignStatusPresentation } from "../lib/campaign-discovery.ts";
 import { formatIllustrativeUsd } from "../lib/money.ts";
 import { formatStroops } from "../lib/format-stroops.ts";
@@ -79,7 +80,9 @@ function text(value: unknown): string {
   if (Array.isArray(value)) return value.map(text).join("");
   return value && typeof value === "object" && "props" in value ? text((value as Element).props.children) : "";
 }
-function screen(mode: Mode, mockedTestnet = false) {
+function screen(mode: Mode, mockedTestnet = false, stateOverride?: {
+  ok: true; contractId: string; now: string; viewer: string; campaigns: Campaign[]; circleLinks?: Record<string, string>;
+}) {
   const code = ts.transpileModule(readFileSync(new URL("../components/screens/CampaignScreen.tsx", import.meta.url), "utf8"), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX },
   }).outputText;
@@ -87,9 +90,10 @@ function screen(mode: Mode, mockedTestnet = false) {
   const store = storage(mode, JSON.stringify(PREVIEW_CAMPAIGNS));
   const ownerId = "00000000-0000-4000-8000-000000000001";
   const hash = "a".repeat(64);
-  const campaignState = { ok: true, contractId: "Testnet fixture", now: String(PREVIEW_TIME), viewer: PREVIEW_WALLET.address, campaigns: PREVIEW_CAMPAIGNS };
+  const campaignState = stateOverride ?? { ok: true as const, contractId: "Testnet fixture", now: String(PREVIEW_TIME), viewer: PREVIEW_WALLET.address, campaigns: PREVIEW_CAMPAIGNS };
+  const isTestnet = mockedTestnet || !!stateOverride;
   // Seed the loaded campaign state in the Testnet fixture, where effects are stubbed.
-  const rootStates: unknown[] = mockedTestnet ? [campaignState] : [], cardStates: unknown[] = [];
+  const rootStates: unknown[] = isTestnet ? [campaignState] : [], cardStates: unknown[] = [];
   const donorRecords: { anonymous: boolean; publicProfileOk: boolean }[] = [];
   let states = rootStates, cursor = 0;
   const forbidden = () => { throw Error("No network or server actions permitted in campaign UI tests"); };
@@ -108,19 +112,19 @@ function screen(mode: Mode, mockedTestnet = false) {
     if (name === "@/components/ui/kit") return { T: {}, Ico: new Proxy({}, { get: () => () => null }), Btn: "Btn", Card: "Card", PoweredByStellar: "PoweredByStellar" };
     if (name === "@/components/ui/SuccessMotion") return { default: "SuccessMotion" };
     if (name === "@/lib/ui/useUnresolvedSubmission") return { useUnresolvedSubmission: () => ({
-      locked: false, run: mockedTestnet ? (action: () => Promise<unknown>) => action() : forbidden,
+      locked: false, run: isTestnet ? (action: () => Promise<unknown>) => action() : forbidden,
     }) };
     if (name === "@/lib/ui/useCirclesSignupIdentity") return { useCirclesSignupIdentity: () => ({
-      identity: mockedTestnet ? { status: "verified", ownerId } : { status: "guest" },
+      identity: isTestnet ? { status: "verified", ownerId } : { status: "guest" },
       refresh: () => {}, captureOwnerRevision: () => 0, isCurrentOwner: () => true,
     }) };
-    if (name === "@/app/campaign-actions" && mockedTestnet) return {
+    if (name === "@/app/campaign-actions" && isTestnet) return {
       campaignState: async () => campaignState,
       prepareCampaignConfirmation: async () => ({ ok: true, intentId: "fixture-intent", action: "campaign_donate" }),
       cancelCampaignConfirmation: async () => ({ ok: true }),
       campaignDonate: async () => ({ ok: true, hash }),
     };
-    if (name === "@/app/campaign-donor-actions") return { campaignDonorRecord: mockedTestnet
+    if (name === "@/app/campaign-donor-actions") return { campaignDonorRecord: isTestnet
       ? async (campaignId: string, { anonymous, publicProfileOk }: (typeof donorRecords)[number]) => {
         donorRecords.push({ anonymous, publicProfileOk });
         return { ok: true, campaignId, hash, ownerId };
@@ -129,10 +133,11 @@ function screen(mode: Mode, mockedTestnet = false) {
     if (name === "@/lib/i18n/revamp-account") return accountCopy;
     if (name === "@/lib/i18n/revamp-circles") return circlesCopy;
     if (name === "@/lib/i18n/circles-content") return contentCopy;
+    if (name === "@/lib/circles/seed") return { SEED_CIRCLES: [{ id: "road-rescue-monthly", category: "animals" }] };
     if (name === "@/lib/ui/testnet-donor") return { campaignDonorBadge };
     if (name === "@/lib/ui/useGoBack") return { useGoBack: () => () => { throw Error("Navigation forbidden in isolated campaign storage tests"); } };
     if (["@/components/AvailableWalletBalance", "@/components/CampaignDonationBadge"].includes(name)) return { __esModule: true, default: () => null };
-    if (name === "@/lib/local-preview") return { isLocalPreview: !mockedTestnet, PREVIEW_WALLET, PREVIEW_CAMPAIGNS };
+    if (name === "@/lib/local-preview") return { isLocalPreview: !isTestnet, PREVIEW_WALLET, PREVIEW_CAMPAIGNS };
     if (name === "@/lib/campaign-preview-storage") return { saveCampaignPreview };
     if (name === "@/lib/campaign-money") return { campaignAmount, campaignSplit };
     if (name === "@/lib/money") return { formatIllustrativeUsd };
@@ -147,7 +152,7 @@ function screen(mode: Mode, mockedTestnet = false) {
   document: { activeElement: null, getElementById: () => null }, fetch: forbidden });
   let root: Element, card: Element;
   function render() {
-    states = rootStates; cursor = 0; root = component.default({ id: "101" });
+    states = rootStates; cursor = 0; root = component.default({ id: campaignState.campaigns[0]?.id ?? "101" });
     const child = nodes(root).find(node => typeof node.type === "function" && node.type.name === "CampaignCard")!;
     assert.ok(child); states = cardStates; cursor = 0;
     card = (child.type as (props: unknown) => Element)(child.props);
@@ -159,18 +164,23 @@ function screen(mode: Mode, mockedTestnet = false) {
     states = []; cursor = 0;
     return (child.type as (props: unknown) => Element)(child.props);
   }
-  function openAmount() {
+  function startAmount(campaign = campaignState.campaigns[0], amount = "5") {
     const child = nodes(root).find(node => typeof node.type === "function" && node.type.name === "CampaignCard")!;
     const open = child.props.onOpenDonation as (campaign: unknown, amount: string) => void;
-    open(PREVIEW_CAMPAIGNS[0], "5");
+    open(campaign, amount);
     render();
+    return amountStage();
   }
-  function continueReview() {
-    const stage = amountStage();
-    assert.match(text(stage), /Beneficiary/); assert.match(text(stage), /Creator/);
+  function continueAmount(stage: Element) {
+    assert.match(text(stage), /Beneficiary on release/); assert.match(text(stage), /Testnet XLM/);
     const continueButton = nodes(stage).find(node => node.type === "Btn" && text(node) === "Continue to review")!;
     assert.ok(continueButton);
     (continueButton.props.onClick as () => void)();
+  }
+  function openAmount() { startAmount(); }
+  function continueReview() {
+    const stage = amountStage();
+    continueAmount(stage);
     render();
   }
   function reviewDonation() {
@@ -183,7 +193,7 @@ function screen(mode: Mode, mockedTestnet = false) {
     (button.props.onClick as () => void)(); render();
   }
   return {
-    store, review: reviewDonation, continueReview, changeAmount, donorRecords,
+    store, review: reviewDonation, continueReview, changeAmount, donorRecords, startAmount, continueAmount,
     setDonorDisplay(checked: boolean) {
       const checkbox = nodes(root).find(node => node.type === "input" && node.props.type === "checkbox")!;
       assert.equal(checkbox.props.disabled, false);
@@ -245,6 +255,30 @@ test("actual donation review is a full screen stage and changing amount cannot s
   ui.review();
   assert.equal(ui.store.writes, 0);
   assert.equal(ui.store.memory.get(CAMPAIGN_PREVIEW_KEY), JSON.stringify(PREVIEW_CAMPAIGNS));
+});
+
+test("mapped Circle title, D4 id and beneficiary stay consistent from Amount through Review", async () => {
+  const campaign: Campaign = { ...PREVIEW_CAMPAIGNS[0], id: "37", title: "QA Circles: road-rescue-monthly" };
+  const beneficiary = campaign.config.beneficiary;
+  const ui = screen("normal", true, { ok: true, contractId: "Testnet fixture", now: String(PREVIEW_TIME),
+    viewer: PREVIEW_WALLET.address, campaigns: [campaign], circleLinks: { "37": "road-rescue-monthly" } });
+  const amount = ui.startAmount(campaign, "5");
+  assert.equal(amount.props["data-campaign-id"], "37");
+  assert.equal(amount.props["data-beneficiary-wallet"], beneficiary);
+  assert.match(text(amount), /Save street dogs and cats hit by traffic in Yogyakarta/);
+  assert.doesNotMatch(text(amount), /QA Circles:|Verified|Funding goal/);
+  assert.ok(text(amount).includes(beneficiary));
+
+  ui.continueAmount(amount);
+  await ui.settle();
+  const review = nodes(ui.root).find(node => node.props["data-testid"] === "d4-donation-review")!;
+  assert.ok(review);
+  assert.equal(review.props["data-campaign-id"], "37");
+  assert.equal(review.props["data-beneficiary-wallet"], beneficiary);
+  assert.match(text(review), /Cause #37/);
+  assert.match(text(review), /Save street dogs and cats hit by traffic in Yogyakarta/);
+  assert.doesNotMatch(text(review), /QA Circles:/);
+  assert.ok(text(review).includes(beneficiary));
 });
 
 test("D4 uses the verified donor's current checkbox choice, including opt-out after changing amount", async () => {
@@ -315,6 +349,9 @@ test("actual opening handler captures its opener before a disabled commit and Es
     state: { ok: true, campaigns: [{ ...PREVIEW_CAMPAIGNS[0], id: "1" }], circleLinks: {} },
     identity: { status: "guest" }, captureOwnerRevision: () => 0, isCurrentOwner: () => true,
     locale: "en", showDonorProfile: false,
+    campaignDisplayTitle(campaign: Campaign, circleId: string | undefined, locale: "en") {
+      return circleId ? contentCopy.circleDisplayTitle(circleId, locale) ?? campaign.title : campaign.title;
+    },
     setDone() {}, setLocalDone() {}, setDonorRecordStatus() {}, setDonorRecordError() {}, setError() {},
     setConfirm(value: unknown) {
       context.confirm = value;
@@ -366,6 +403,8 @@ test("actual campaign donation announces success only after verified storage and
   assert.match(text(ui.root), /No wallet was called, no tokens moved, and no on-chain transaction exists/);
   assert.match(text(ui.root), /Local receipt ID/);
   assert.match(text(ui.root), /local-d4-/);
+  assert.match(text(ui.root), /Disaster Vault contribution: \$0 from this D4 donation/);
+  assert.match(text(ui.root), /Share cause/); assert.match(text(ui.root), /Done/);
   assert.doesNotMatch(text(ui.root), /Testnet donation confirmed|Transaction hash|View verified Stellar receipt|Donor record saved/);
   const saved = JSON.parse(ui.store.getItem(CAMPAIGN_PREVIEW_KEY)!);
   const donated = campaignAmount({ amount: "5", currency: "en" });
