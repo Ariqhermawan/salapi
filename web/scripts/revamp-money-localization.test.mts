@@ -203,14 +203,15 @@ test("owned Send accessibility and example username labels cannot regress to fix
 test("Send shows real recent handles scoped to the signed-in account and fills only the username", async () => {
   const ui = mount("SendScreen", "en", { preview: false, currency: "en", myHandle: async () => "owner_01", recentRecipients: ["maria_s", "jamal_r"] });
   await ui.flush();
+  ui.change("send-recipient", "");
   assert.ok(nodes(ui.tree).some(node => node.props["aria-label"] === "Recent recipients" && node.props.role === "group"));
-  assert.ok(text(ui.tree).includes("Saved on this device"));
+  assert.ok(text(ui.tree).includes("RECENT"));
   ui.click("@maria_s");
   assert.equal(nodes(ui.tree).find(node => node.props.id === "send-recipient")?.props.value, "maria_s");
   assert.equal(ui.calls.serverWrites, 0);
 });
 
-test("Send accepts exact XLM without a market quote and clears the amount when units change", async () => {
+test("Send follows the USD prototype and keeps an unavailable quote from opening Review", async () => {
   const ui = mount("SendScreen", "en", { preview: false, currency: "en", myHandle: async () => null });
   const reviewButton = () => nodes(ui.tree).find(node => node.type === "Btn" && text(node.props.children) === "Review transfer")!;
   await ui.flush();
@@ -218,16 +219,19 @@ test("Send accepts exact XLM without a market quote and clears the amount when u
   assert.equal(reviewButton().props.disabled, true);
   ui.find("A fresh CoinGecko quote is unavailable.");
   ui.find("Refresh quote");
-  ui.click("Enter XLM");
-  assert.equal(nodes(ui.tree).find(node => node.props.id === "send-amount")?.props.value, "");
-  ui.change("send-amount", "0.00000019");
-  ui.find("Enter XLM with up to 7 decimal places.");
-  assert.equal(reviewButton().props.disabled, true);
-  ui.change("send-amount", "0.0000001");
-  assert.match(text(ui.tree), /0\.0000001\s*Testnet XLM/);
-  assert.equal(reviewButton().props.disabled, false);
-  ui.click("Enter USD");
-  assert.equal(nodes(ui.tree).find(node => node.props.id === "send-amount")?.props.value, "");
+  assert.equal(nodes(ui.tree).some(node => text(node).includes("Enter XLM")), false);
+  assert.equal(ui.calls.serverWrites, 0);
+});
+
+test("production Send keeps the prototype USD contract despite another display-currency preference", async () => {
+  const ui = mount("SendScreen", "id", { preview: false, currency: "id", myHandle: async () => "owner_01" });
+  await ui.flush();
+  assert.ok(text(ui.tree).includes(`${copy.moneyCopy("id")("Amount ·")} USD`));
+  assert.ok(text(ui.tree).includes("$2$5$10$20"));
+  assert.equal(text(ui.tree).includes("IDR"), false);
+  ui.change("send-amount", "5");
+  ui.find(copy.moneyCopy("id")("A fresh CoinGecko quote is unavailable."));
+  assert.equal(nodes(ui.tree).find(node => node.type === "Btn" && text(node.props.children) === copy.moneyCopy("id")("Review transfer"))?.props.disabled, true);
   assert.equal(ui.calls.serverWrites, 0);
 });
 
@@ -235,7 +239,8 @@ for (const locale of LOCALES) {
   const m = copy.moneyCopy(locale);
   test(`${locale}: Send review/confirmation localizes independently of PHP display and never transfers`, async () => {
     const ui = mount("SendScreen", locale); await ui.flush(); ui.find(dictionary(locale, "send.title"));
-    for (const label of [m("Back"), m("Receive")]) assert.ok(nodes(ui.tree).some(item => item.props.ariaLabel === label));
+    assert.ok(nodes(ui.tree).some(item => item.props.ariaLabel === m("Back")));
+    assert.equal(nodes(ui.tree).some(item => item.props.ariaLabel === m("Receive")), false);
     for (const label of [m("Transfer details"), m("Quick amounts")]) assert.ok(nodes(ui.tree).some(item => item.props["aria-label"] === label));
     assert.ok(nodes(ui.tree).some(item => item.props.id === "send-recipient" && item.props.placeholder === m("e.g. jamamam")));
     ui.change("send-amount", "100.25"); ui.click(m("Review transfer")); await ui.flush();

@@ -10,7 +10,7 @@ import { useAccountPhoto } from "@/components/useAccountPhoto";
 import { recipientUsername, RECIPIENT_USERNAME_PATTERN } from "@/lib/recipient-review";
 import { useGoBack } from "@/lib/ui/useGoBack";
 import { CURRENCY, formatLocalAmount, pesoFromLocal } from "@/lib/ui/currency";
-import { localToStroops, marketUsdToStroops, nativeBalanceToStroops, pesosToStroopsExact, STROOPS_PER_XLM, type MoneyInput } from "@/lib/money";
+import { localToStroops, marketUsdToStroops, pesosToStroopsExact, STROOPS_PER_XLM, type MoneyInput } from "@/lib/money";
 import { useMarketPrices } from "@/components/MarketPricesProvider";
 import { formatMarketValue, validateMarketPrices, type AvailableMarketPrices } from "@/lib/market-prices";
 import { isLocalPreview, localPreviewUsername, PREVIEW_WALLET, previewUsdcBalanceCents } from "@/lib/local-preview";
@@ -23,7 +23,6 @@ import TransferMotion from "@/components/ui/TransferMotion";
 import AvailableWalletBalance from "@/components/AvailableWalletBalance";
 
 const QUICK: Record<Locale, string[]> = { en: ["2", "5", "10", "20"], tl: ["100", "500", "1000", "2000"], id: ["20000", "50000", "100000", "200000"], vi: ["50000", "100000", "200000", "500000"] };
-const QUICK_XLM = ["0.1", "0.5", "1", "5"];
 const MAX_TRANSFER_STROOPS = pesosToStroopsExact("1000000000")!;
 const UNRESOLVED_SEND_KEY = "salapi:testnet:unresolved-send:v1";
 type UnresolvedSend = { hash: string | null };
@@ -47,6 +46,9 @@ function storedUnresolvedSend(): UnresolvedSend | null {
 export default function SendScreen({ initialTo }: { initialTo?: string }) {
   const { t, currency, locale } = useT();
   const m = moneyCopy(locale);
+  // Send46 is a USD-first flow; production always quotes this USD input to the
+  // exact Testnet XLM amount. Local-only simulations retain their locale demo.
+  const sendCurrency: Locale = isLocalPreview ? currency : "en";
   const { prices, loading: priceLoading, refresh } = useMarketPrices();
   const router = useRouter();
   const goBack = useGoBack("/");
@@ -56,7 +58,6 @@ export default function SendScreen({ initialTo }: { initialTo?: string }) {
   const [claim, setClaim] = useState("");
   const [to, setTo] = useState(initialTo ?? "");
   const [amount, setAmount] = useState("");
-  const [nativeInput, setNativeInput] = useState(false);
   const [recipient, setRecipient] = useState<ReviewedTransfer | null>(null);
   const accountPhoto = useAccountPhoto();
   const [identity, setIdentity] = useState<{ username: string; address: string; handle: string | null; photoUrl: string | null } | null>(null);
@@ -74,19 +75,16 @@ export default function SendScreen({ initialTo }: { initialTo?: string }) {
   const closeReview = useRef<HTMLButtonElement>(null);
   const reviewTitle = useId();
   const reviewOpen = !!recipient && !done && !unresolved && !transferPhase;
+  const showingForm = !done && !unresolved && !transferPhase;
   const clean = recipientUsername(to);
-  const usesMarketInput = !nativeInput && !isLocalPreview && currency === "en";
+  const usesMarketInput = !isLocalPreview;
   const quote = validateMarketPrices(prices);
   const freshQuote = quote.status === "fresh" ? quote : null;
-  const nativeAmount = nativeInput && /^\d+(?:\.\d{1,7})?$/.test(amount) ? nativeBalanceToStroops(amount) : null;
-  const invalidNative = nativeInput && amount !== "" && nativeAmount === null;
-  const units = nativeInput
-    ? nativeAmount
-    : usesMarketInput
-      ? freshQuote && marketUsdToStroops(amount, freshQuote.assets.xlm.prices.usd)
-      : localToStroops(amount, currency);
-  const displayPesos = pesoFromLocal(Number(amount), currency);
-  const withinAmountLimit = (nativeInput || usesMarketInput || (Number.isFinite(displayPesos) && displayPesos <= 1_000_000_000))
+  const units = usesMarketInput
+    ? freshQuote && marketUsdToStroops(amount, freshQuote.assets.xlm.prices.usd)
+    : localToStroops(amount, sendCurrency);
+  const displayPesos = pesoFromLocal(Number(amount), sendCurrency);
+  const withinAmountLimit = (usesMarketInput || (Number.isFinite(displayPesos) && displayPesos <= 1_000_000_000))
     && (units === null || units <= MAX_TRANSFER_STROOPS);
   const draftUsdEstimate = !isLocalPreview && freshQuote && units !== null && units > 0n
     ? formatMarketValue(units.toString(), freshQuote, "en") : null;
@@ -224,7 +222,7 @@ export default function SendScreen({ initialTo }: { initialTo?: string }) {
       return;
     }
     const marketQuote = usesMarketInput && checkedQuote.status === "fresh" ? checkedQuote : null;
-    const input = nativeInput ? null : { amount, currency };
+    const input = { amount, currency: sendCurrency };
     const amountStroops = units.toString();
     const usdEstimate = draftUsdEstimate;
     const request = ++lookupVersion.current;
@@ -326,9 +324,9 @@ export default function SendScreen({ initialTo }: { initialTo?: string }) {
 
   return (
     <div className={styles.screen}>
-      <AppBar leading={transferPhase ? undefined : <IconButton ariaLabel={m("Back")} onClick={goBack}>{Ico.back({})}</IconButton>} title={transferPhase ? m("Waiting for network confirmation") : done ? m("Transfer receipt") : unresolved ? m("Check submitted transaction") : t("send.title")} trailing={transferPhase ? undefined : <IconButton ariaLabel={m("Receive")} onClick={() => router.push("/receive")}>{Ico.qr({})}</IconButton>} />
+      <AppBar leading={transferPhase ? undefined : <IconButton ariaLabel={m("Back")} onClick={goBack}>{Ico.back({})}</IconButton>} title={transferPhase ? m("Waiting for network confirmation") : done ? m("Transfer receipt") : unresolved ? m("Check submitted transaction") : t("send.title")} trailing={transferPhase || showingForm ? undefined : <IconButton ariaLabel={m("Receive")} onClick={() => router.push("/receive")}>{Ico.qr({})}</IconButton>} />
       <div className={styles.content}>
-        {!isLocalPreview ? <section className={styles.intro} aria-labelledby="send-heading">
+        {!isLocalPreview && !showingForm ? <section className={styles.intro} aria-labelledby="send-heading">
           <div>
             <span className={styles.eyebrow}>{isLocalPreview ? m("LOCAL PREVIEW") : m("STELLAR TESTNET")}</span>
             <h1 id="send-heading">{transferPhase ? (transferPhase === "check" ? m("Checking the original transaction…") : isLocalPreview ? m("LOCAL PREVIEW") : m("Sending Testnet XLM…")) : done ? (isLocalPreview ? m("Demo complete.") : done.statusOnly ? m("Transaction confirmed.") : m("Sent with a receipt.")) : unresolved ? m("Confirmation pending.") : m("Send by name.")}</h1>
@@ -337,6 +335,7 @@ export default function SendScreen({ initialTo }: { initialTo?: string }) {
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img className={styles.doodle} src="/illustrations/send.png" alt="" width={102} height={102} />
         </section> : null}
+        {showingForm && !isLocalPreview ? <h1 className={styles.srOnly}>{t("send.title")}</h1> : null}
         {transferPhase ? <TransferMotion title={transferPhase === "check" ? m("Checking the original transaction…") : isLocalPreview ? m("LOCAL PREVIEW") : m("Waiting for network confirmation")} description={transferPhase === "check" ? m("This is a read-only check. No new transfer is being submitted.") : isLocalPreview ? m("No tokens moved. This is a local demonstration.") : m("Keep this page open. Do not send again while this transfer is being checked.")} /> : done ? <>
           <SuccessMotion variant="transfer" title={isLocalPreview ? m("Local transfer demo complete") : m("Testnet transfer confirmed")}><p>{isLocalPreview ? m("No tokens moved. This is a local demonstration.") : m("Verify the transaction details using the receipt below.")}</p></SuccessMotion>
           <article className={`${styles.ticket} ${styles.receipt}`} aria-label={m("Transfer receipt details")}>
@@ -392,7 +391,7 @@ export default function SendScreen({ initialTo }: { initialTo?: string }) {
               </div>
               <span className={styles.recentLabel}>RECENT</span>
               <div className={styles.recentList}>
-                {[["maria_s", "/prototype-causes/avatar-maria.png"], ["jamamam", ""], ["meis_family", "/prototype-causes/avatar-mei.png"]].map(([username, photo]) => <button key={username} type="button" onClick={() => { setTo(username); setLookupError(""); }}>
+                {[["maria_s", "/prototype-causes/avatar-maria.png"], ["jamamam", ""], ["meis_family", "/prototype-causes/avatar-mei.png"]].map(([username, photo]) => <button key={username} type="button" aria-label={`@${username}`} onClick={() => { setTo(username); setLookupError(""); }}>
                   {photo ? <AccountAvatar name={username} photoUrl={photo} size={40} alt="" /> : <span className={styles.prototypeInitials} aria-hidden="true">JA</span>}
                   <span>@{username}</span>
                 </button>)}
@@ -402,80 +401,75 @@ export default function SendScreen({ initialTo }: { initialTo?: string }) {
               {self ? <p role="alert" className={styles.inlineError}>{m("Choose a different recipient. You cannot send to yourself.")}</p> : null}
             </section>
             <section className={`${styles.composer} ${styles.prototypeAmount}`} aria-label="Amount">
-              <div className={styles.amountHeader}><label className={styles.fieldLabel} htmlFor="send-amount">{m("Amount ·")} {CURRENCY[currency].code}</label></div>
+              <div className={styles.amountHeader}><label className={styles.fieldLabel} htmlFor="send-amount">{m("Amount ·")} {CURRENCY[sendCurrency].code}</label></div>
               <div className={styles.prototypeAmountValue}>
-                <span aria-hidden="true">{CURRENCY[currency].symbol}</span>
+                <span aria-hidden="true">{CURRENCY[sendCurrency].symbol}</span>
                 <input className={styles.amountInput} id="send-amount" aria-describedby="send-unit" value={amount} maxLength={64} onChange={(e) => editAmount(e.target.value)} inputMode="decimal" placeholder="0" style={{ width: `${Math.max(1, amount.length)}ch` }} />
               </div>
               <p className={styles.prototypeAvailable}>Available ${(previewBalanceCents / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>
               <div className={styles.presets} aria-label={m("Quick amounts")}>
                 {QUICK[currency].map(q => <button className={styles.preset} key={q} type="button" aria-pressed={amount === q} onClick={() => editAmount(q)}>{formatLocalAmount(Number(q), currency)}</button>)}
               </div>
-              {invalidNative || !withinAmountLimit ? <p role="alert" className={styles.inlineError}>{invalidNative ? m("Enter XLM with up to 7 decimal places.") : m("The amount exceeds the supported safety limit.")}</p> : null}
+              {!withinAmountLimit ? <p role="alert" className={styles.inlineError}>{m("The amount exceeds the supported safety limit.")}</p> : null}
             </section>
-          </section> : <section className={styles.composer} aria-label={m("Transfer details")}>
-            <div className={styles.recipientField}>
-              <label className={styles.fieldLabel} htmlFor="send-recipient">{m("Recipient @username")}</label>
+          </section> : <section className={styles.prototypeComposer} aria-label={m("Transfer details")}>
+            <section className={`${styles.composer} ${styles.prototypeRecipient}`}>
+              <label className={styles.fieldLabel} htmlFor="send-recipient">{m("To")}</label>
               <div className={styles.usernameInput}>
                 <span aria-hidden="true">@</span>
                 <input id="send-recipient" value={to} maxLength={33} aria-describedby="send-recipient-help" aria-invalid={!!clean && !validUsername || !!lookupError}
                   onChange={e => { lookupVersion.current++; setTo(e.target.value); setLookupError(""); }}
-                  placeholder={m("e.g. jamamam")} autoCapitalize="none" autoComplete="off" spellCheck={false} />
+                  placeholder={m("username")} autoCapitalize="none" autoComplete="off" spellCheck={false} />
               </div>
-              <p id="send-recipient-help" className={styles.recipientHelp}>{m("Use 3–32 letters, numbers or underscores. We check the exact username when you review.")}</p>
-              {recentRecipients.length > 0 ? <>
-                <span className={styles.recentLabel}>{m("Recent recipients")} · {m("Saved on this device")}</span>
-                <div className={styles.recentList} role="group" aria-label={m("Recent recipients")}>
-                  {recentRecipients.map(username => <button key={username} type="button" aria-label={`@${username}`} onClick={() => {
-                    lookupVersion.current++;
-                    setTo(username);
-                    setLookupError("");
-                    setErr("");
-                  }}>
-                    <AccountAvatar name={username} photoUrl={null} size={40} alt="" />
-                    <span>@{username}</span>
-                  </button>)}
-                </div>
-              </> : null}
+              <span id="send-recipient-help" className={styles.srOnly}>{m("Use 3–32 letters, numbers or underscores. We check the exact username when you review.")}</span>
               {clean && !validUsername ? <p role="alert" className={styles.inlineError}>{m("Enter a username with 3–32 letters, numbers or underscores.")}</p> : null}
               {lookupError ? <p role="alert" className={styles.inlineError}>{lookupError}</p> : null}
               {self ? <p role="alert" className={styles.inlineError}>{m("Choose a different recipient. You cannot send to yourself.")}</p> : null}
-            </div>
-            <div className={styles.amountHeader}>
-              <label className={styles.fieldLabel} htmlFor="send-amount">{m("Amount ·")} {nativeInput ? "XLM" : CURRENCY[currency].code}</label>
-              {!isLocalPreview && <button type="button" className={styles.unitSwitch} aria-describedby={usesMarketInput ? "send-unit" : undefined} disabled={pending} onClick={() => {
-                editAmount("");
-                setNativeInput(!nativeInput);
-              }}>{nativeInput ? m("Enter {currency}", { currency: CURRENCY[currency].code }) : m("Enter XLM")}</button>}
-            </div>
-            <div className={styles.liveAmountValue}>
-              <input className={styles.amountInput} id="send-amount" aria-describedby="send-unit" value={amount} maxLength={64} onChange={(e) => editAmount(e.target.value)} inputMode="decimal" placeholder={nativeInput ? "0" : "0.00"} />
-            </div>
-            <div id="send-unit">
-              {units !== null && units > 0n && withinAmountLimit ? <p className={styles.draftAmount}>{exactXlm(units.toString())} <small>Testnet XLM</small></p> : null}
-              {usesMarketInput ? <>
-                {draftUsdEstimate ? <p className={styles.nativeUnit}>≈ {draftUsdEstimate} · {m("USD estimate")} · CoinGecko</p> : null}
-                {!freshQuote ? <div className={styles.quoteRecovery} role="status">
-                  <p>{priceLoading ? m("Loading the CoinGecko quote…") : quote.status === "stale"
-                    ? m("The CoinGecko quote is stale.")
-                    : m("A fresh CoinGecko quote is unavailable.")}</p>
-                  {!priceLoading ? <button className={styles.refreshQuote} type="button" aria-describedby="send-unit" disabled={priceLoading} onClick={() => void refresh(true)}>{m("Refresh quote")}</button> : null}
-                </div> : null}
-              </> : !nativeInput && <p className={styles.nativeUnit}>{m("Testnet XLM · illustrative rate")}</p>}
-              {invalidNative && <p className={styles.inlineError} role="alert">{m("Enter XLM with up to 7 decimal places.")}</p>}
-            </div>
-            <AvailableWalletBalance amountStroops={units} />
-            <div className={styles.presets} aria-label={m("Quick amounts")}>
-              {(nativeInput ? QUICK_XLM : QUICK[currency]).map(q => <button className={styles.preset} key={q} type="button" aria-pressed={amount === q} onClick={() => editAmount(q)}>{nativeInput ? `${q} XLM` : formatLocalAmount(Number(q), currency)}</button>)}
-            </div>
-            {mine ? <p className={styles.sender}><span>{m("Your username")}</span><strong>@{mine}</strong></p> : <div className={styles.claim}>
-              <label className={styles.fieldLabel} htmlFor="send-claim">{m("Your username")}</label>
-              <div><input className={styles.claimInput} id="send-claim" aria-label={m("Choose your username")} value={claim} onChange={e => setClaim(e.target.value.replace(/[^a-zA-Z0-9_]/g, "").slice(0,32))} placeholder={m("your_username")} /><Btn kind="secondary" size="md" full={false} disabled={pending || claim.length < 3} onClick={doClaim}>{m("Claim")}</Btn></div>
-            </div>}
+              {!clean ? <span className={styles.recentLabel}>RECENT</span> : null}
+              {recentRecipients.some(username => !clean || username.includes(clean)) ? <div className={styles.recentList} role="group" aria-label={m("Recent recipients")}>
+                {recentRecipients.filter(username => !clean || username.includes(clean)).map(username => <button key={username} type="button" aria-label={`@${username}`} aria-pressed={to.toLowerCase() === username.toLowerCase()} onClick={() => {
+                  lookupVersion.current++;
+                  setTo(username);
+                  setLookupError("");
+                  setErr("");
+                }}>
+                  <AccountAvatar name={username} photoUrl={null} size={40} alt="" />
+                  <span>@{username}</span>
+                </button>)}
+              </div> : !clean ? <p className={styles.recentEmpty}>{m("No one yet. People you send to show up here.")}</p> : null}
+              {!mine ? <div className={styles.claim}>
+                <label className={styles.fieldLabel} htmlFor="send-claim">{m("Your username")}</label>
+                <div><input className={styles.claimInput} id="send-claim" aria-label={m("Choose your username")} value={claim} onChange={e => setClaim(e.target.value.replace(/[^a-zA-Z0-9_]/g, "").slice(0,32))} placeholder={m("your_username")} /><Btn kind="secondary" size="md" full={false} disabled={pending || claim.length < 3} onClick={doClaim}>{m("Claim")}</Btn></div>
+              </div> : null}
+            </section>
+            <section className={`${styles.composer} ${styles.prototypeAmount}`} aria-label={m("Amount ·")}>
+              <div className={styles.amountHeader}><label className={styles.fieldLabel} htmlFor="send-amount">{m("Amount ·")} {CURRENCY[sendCurrency].code}</label></div>
+              <div className={styles.prototypeAmountValue}>
+                <span aria-hidden="true">{CURRENCY[sendCurrency].symbol}</span>
+                <input className={styles.amountInput} id="send-amount" aria-describedby="send-unit" value={amount} maxLength={64} onChange={e => editAmount(e.target.value)} inputMode="decimal" placeholder="0" style={{ width: `${Math.max(1, amount.length)}ch` }} />
+              </div>
+              <div id="send-unit">
+                {units !== null && units > 0n && withinAmountLimit ? <p className={styles.draftAmount}>{exactXlm(units.toString())} <small>Testnet XLM</small></p> : null}
+                {usesMarketInput ? <>
+                  {draftUsdEstimate ? <p className={styles.nativeUnit}>≈ {draftUsdEstimate} · {m("USD estimate")} · CoinGecko</p> : null}
+                  {!freshQuote ? <div className={styles.quoteRecovery} role="status">
+                    <p>{priceLoading ? m("Loading the CoinGecko quote…") : quote.status === "stale"
+                      ? m("The CoinGecko quote is stale.")
+                      : m("A fresh CoinGecko quote is unavailable.")}</p>
+                    {!priceLoading ? <button className={styles.refreshQuote} type="button" aria-describedby="send-unit" disabled={priceLoading} onClick={() => void refresh(true)}>{m("Refresh quote")}</button> : null}
+                  </div> : null}
+                </> : <p className={styles.nativeUnit}>{m("Testnet XLM · illustrative rate")}</p>}
+              </div>
+              <AvailableWalletBalance amountStroops={units} marketPrices={prices} showUsdEstimate={usesMarketInput} />
+              <div className={styles.presets} aria-label={m("Quick amounts")}>
+                {QUICK[sendCurrency].map(q => <button className={styles.preset} key={q} type="button" aria-pressed={amount === q} onClick={() => editAmount(q)}>{formatLocalAmount(Number(q), sendCurrency)}</button>)}
+              </div>
+              {!withinAmountLimit ? <p role="alert" className={styles.inlineError}>{m("The amount exceeds the supported safety limit.")}</p> : null}
+            </section>
           </section>}
           {!isLocalPreview && !withinAmountLimit ? <p role="alert" className={styles.inlineError}>{m("The amount exceeds the supported safety limit.")}</p> : null}
-          <div className={isLocalPreview ? styles.prototypeCta : styles.reviewCta}><Btn kind="primary" disabled={pending || !valid} loading={pending} trailing={Ico.chev({ c: "#fff" })} onClick={reviewTransfer}>{m("Review transfer")}</Btn></div>
-          {!isLocalPreview ? <p className={styles.notice}>{m("Send valueless Testnet XLM. Review the amount and username before confirming.")} {!nativeInput && !usesMarketInput ? m("Testnet forms use fixed demo conversion, not the CoinGecko market estimate. Review the exact XLM before confirming.") : null}</p> : null}
+          <div className={styles.prototypeCta}><Btn kind="primary" disabled={pending || !valid} loading={pending} trailing={Ico.chev({ c: "#fff" })} onClick={reviewTransfer}>{m("Review transfer")}</Btn></div>
+          {!isLocalPreview ? <p className={styles.notice}>{m("Send valueless Testnet XLM. Review the amount and username before confirming.")} {!usesMarketInput ? m("Testnet forms use fixed demo conversion, not the CoinGecko market estimate. Review the exact XLM before confirming.") : null}</p> : null}
           {reviewOpen && recipient ? (
             <dialog ref={reviewDialog} className={styles.reviewDialog} aria-labelledby={reviewTitle}
               onCancel={event => { event.preventDefault(); if (!pending && !submitting.current) discardRecipient(); }}
@@ -523,7 +517,7 @@ export default function SendScreen({ initialTo }: { initialTo?: string }) {
               {!isLocalPreview ? <details className={styles.photoNote}><summary>{m("About profile photos")}</summary><p>{photoLoading ? m("Loading the permitted account photo…") : m("Photos appear only when available and permitted by their owner. Otherwise, initials are shown. A photo is not proof of identity.")}</p></details> : null}
             </div>
             </article>
-                  {!nativeInput && !usesMarketInput ? <p className={styles.notice}>{m("Testnet forms use fixed demo conversion, not the CoinGecko market estimate. Review the exact XLM before confirming.")}</p> : null}
+                  {!usesMarketInput ? <p className={styles.notice}>{m("Testnet forms use fixed demo conversion, not the CoinGecko market estimate. Review the exact XLM before confirming.")}</p> : null}
                   {err ? <p role="alert" className={styles.error}>{moneyMessage(locale, err)}</p> : null}
                 </div>
           <div className={styles.reviewDock} data-testid="transfer-review-actions">
