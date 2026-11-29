@@ -206,6 +206,12 @@ for (const [width, height] of [[320, 568], [390, 844], [511, 1000]] as const) {
     const presetBounds = await firstPreset.boundingBox();
     expect(presetBounds!.y + presetBounds!.height).toBeLessThanOrEqual(staleReview!.y);
     expect(staleReview!.y + staleReview!.height).toBeLessThanOrEqual(height);
+    if (width === 390) {
+      const disclosure = await main.getByText(/Send valueless Testnet XLM/).boundingBox();
+      expect(disclosure).not.toBeNull();
+      expect(disclosure!.y).toBeGreaterThanOrEqual(staleReview!.y + staleReview!.height);
+      expect(disclosure!.y + disclosure!.height).toBeLessThanOrEqual(height);
+    }
     await page.screenshot({ path: testInfo.outputPath(`send-form-${width}.png`) });
 
     f.setStaleQuote(false);
