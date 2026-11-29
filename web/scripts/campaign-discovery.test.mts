@@ -390,6 +390,15 @@ test("D4 detail opens the separate donation amount stage without changing campai
 
 test("D4 detail has working in-place Story, Activity, and Proof tabs plus selected-cause Save action", () => {
   const campaign = previewModule(true).PREVIEW_CAMPAIGNS[0], screen = campaignCard(campaign, false);
+  const detailNodes = nodes(screen.tree);
+  const fundingSummaryIndex = detailNodes.findIndex(node => node.props["data-testid"] === "campaign-detail-funding-summary");
+  const actionsIndex = detailNodes.findIndex(node => node.props["aria-label"] === "Cause actions");
+  const tabsIndex = detailNodes.findIndex(node => node.props.role === "tablist");
+  const fundingSummary = detailNodes[fundingSummaryIndex];
+  assert.ok(fundingSummaryIndex >= 0 && fundingSummaryIndex < actionsIndex && actionsIndex < tabsIndex, "funding summary stays between organizer and tabs");
+  assert.match(text(fundingSummary), /Total donated/);
+  assert.match(text(fundingSummary), /Funding goal/);
+  assert.match(text(fundingSummary), /Not recorded/);
   const tabs = nodes(screen.tree).filter(node => node.props.role === "tab");
   assert.deepEqual(tabs.map(tab => text(tab)), ["Story", "Activity", "Proof"]);
   assert.match(text(screen.tree), /No story has been shared for this cause/);
@@ -398,6 +407,9 @@ test("D4 detail has working in-place Story, Activity, and Proof tabs plus select
   screen.selectTab("Proof");
   assert.match(text(screen.tree), /Public proof and fixed terms/);
   assert.match(text(screen.tree), /Locked terms and recipients/);
+  const escrow = nodes(screen.tree).find(node => node.props["data-testid"] === "campaign-detail-escrow");
+  assert.ok(escrow && !escrow.props.hidden, "remaining escrow stays available in Proof");
+  assert.match(text(escrow), /Remaining escrow/);
   screen.save(); assert.equal(screen.saveCalls.length, 1);
   assert.deepEqual(screen.calls, { network: 0, action: 0, storage: 0 });
 });

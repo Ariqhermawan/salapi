@@ -58,10 +58,22 @@
 .detailHeading { display:grid; gap:5px; }
 .detailHeading h1 { margin:2px 0 4px; color:#14213a; font-size:clamp(23px,6vw,28px); font-weight:750; letter-spacing:-.045em; line-height:1.16; overflow-wrap:anywhere; }
 .detailCategory { justify-self:start; padding:6px 10px; border-radius:999px; background:#eaf1ff; color:#3155b7; font-size:10px; font-weight:700; }
-.detailGoalNote { display:grid; gap:4px; padding:12px; border:1px solid #e3e9f2; border-radius:14px; background:#fff; }
-.detailGoalNote strong { color:#233652; font-size:11px; }
-.detailGoalNote span { color:#22324c; font-size:13px; font-weight:650; }
-.detailGoalNote small { color:#687991; font-size:10px; line-height:1.45; }
+.detailFundingSummary { display:grid; gap:10px; padding:13px; border:1px solid #dfe6ef; border-radius:17px; background:#fff; box-shadow:0 5px 16px -16px #254778; }
+.detailFundingAmounts { display:grid; grid-template-columns:minmax(0,1.25fr) minmax(82px,.75fr); align-items:start; gap:10px; }
+.detailFundingAmounts>div { min-width:0; }
+.detailFundingAmounts small,.detailEscrow small { display:block; color:#607394; font-size:10px; line-height:1.4; }
+.detailFundingAmounts strong,.detailEscrow strong { display:block; margin-top:5px; color:#17263e; font-size:clamp(15px,5cqw,20px); line-height:1.12; letter-spacing:-.035em; overflow-wrap:anywhere; font-variant-numeric:tabular-nums; }
+.detailFundingAmounts strong span,.detailEscrow strong span { display:block; margin-top:3px; color:#607394; font-size:10px; font-weight:500; letter-spacing:0; line-height:1.35; }
+.detailFundingAmounts>div+div strong { font-size:13px; line-height:1.35; letter-spacing:-.015em; }
+.detailFundingStatus { display:flex; flex-wrap:wrap; align-items:center; gap:3px 8px; padding-top:9px; border-top:1px solid #e8edf4; color:#172033; }
+.detailFundingStatus[data-tone="open"] { color:#12346a; }
+.detailFundingStatus[data-tone="refund"],.detailFundingStatus[data-tone="ready"] { color:#795217; }
+.detailFundingStatus[data-tone="released"],.detailFundingStatus[data-tone="approved"] { color:#164b2d; }
+.detailFundingStatus strong { font-size:11px; font-weight:750; line-height:1.4; }
+.detailFundingStatus small { color:#526581; font-size:10px; line-height:1.4; }
+.detailFundingNote { color:#687991; font-size:9px; line-height:1.4; }
+.detailEscrow { padding:12px; border:1px solid #e0e7f1; border-radius:14px; background:#fff; }
+.detailEscrow strong { font-size:16px; }
 .anchor { display:block; scroll-margin-top:70px; }
 .campaignActivity { display:grid; gap:12px; scroll-margin-top:70px; }
 .detailTabPanel { display:grid; gap:12px; min-width:0; padding-bottom:10px; }
@@ -87,12 +99,14 @@
 .metrics strong span { display:block; color:#607394; font-size:10px; letter-spacing:0; margin-top:3px; font-weight:500; }
 .donationForm { display:grid; gap:10px; border-top:1px solid #e7edf6; padding-top:12px; }
 .donationForm[id] { scroll-margin-top:64px; }
-.detailActions { position:fixed; left:50%; bottom:max(8px,env(safe-area-inset-bottom,0px)); z-index:20; display:grid; grid-template-columns:50px 68px minmax(0,1fr); gap:8px; width:min(100vw,560px); box-sizing:border-box; margin:0; padding:11px 16px 12px; border-top:1px solid #e4e9f1; background:#f7f7f7ed; box-shadow:0 -8px 20px #101d350d; backdrop-filter:blur(14px); transform:translateX(-50%); }
-.detailSave,.detailShare { display:flex; min-width:0; min-height:52px; flex-direction:column; align-items:center; justify-content:center; gap:3px; padding:3px; border:1px solid #dfe6f0; border-radius:14px; background:#fff; color:#36527e; font:650 10px/1.2 var(--font-geist-sans),system-ui,sans-serif; cursor:pointer; }
+.detailActions { position:fixed; left:50%; bottom:calc(12px + env(safe-area-inset-bottom,0px)); z-index:20; display:grid; grid-template-columns:52px minmax(0,1fr) 2fr; gap:6px; width:min(calc(100vw - 32px),528px); height:64px; box-sizing:border-box; margin:0; padding:5px; border:1px solid #dce5f0; border-radius:32px; background:#f7f7f7ed; box-shadow:inset 0 1px 0 #fff9,inset 0 -2px 6px #0e121b17,0 6px 22px #14213a20; backdrop-filter:blur(20px) saturate(1.4); transform:translateX(-50%); }
+.detailActions[data-closed="true"] { grid-template-columns:52px minmax(0,1fr); }
+.detailSave,.detailShare { display:flex; min-width:0; min-height:52px; align-items:center; justify-content:center; gap:7px; padding:0 12px; border:1px solid #dfe6f0; border-radius:999px; background:#fff; color:#36527e; font:650 12px/1.2 var(--font-geist-sans),system-ui,sans-serif; cursor:pointer; }
+.detailSave { width:52px; padding:0; border-radius:50%; }
 .detailSave[aria-pressed="true"] { border-color:#c2d1fb; background:#edf3ff; color:#3155b7; }
 .detailSave:disabled { opacity:.5; cursor:not-allowed; }
 .detailShare:hover,.detailSave:hover { border-color:#b9c9e8; }
-.detailDonate { display:flex; width:100%; min-width:0; min-height:52px; align-items:center; justify-content:center; box-sizing:border-box; border:0; border-radius:999px; background:linear-gradient(180deg,#294cdd,#4d7cff); color:#fff; font:650 14px/20px var(--font-geist-sans),system-ui,sans-serif; text-decoration:none; }
+.detailDonate { display:flex; width:100%; min-width:0; min-height:52px; align-items:center; justify-content:center; gap:7px; box-sizing:border-box; border:0; border-radius:999px; background:linear-gradient(180deg,#294cdd,#4d7cff); color:#fff; font:650 14px/20px var(--font-geist-sans),system-ui,sans-serif; text-decoration:none; }
 .detailDonate:disabled { border:1px solid #e0e7f1; background:#eef2f8; color:#667895; }
 .detailActionNotice { margin:0; padding:8px 10px; border-radius:10px; background:#eef4ff; color:#35517b; font-size:10px; line-height:1.4; }
 .donationForm small { color:#607394; font-size:10px; line-height:1.45; }
@@ -121,7 +135,7 @@
 .filters button { min-height:44px; }
 .footer { display:grid; justify-items:center; gap:7px; border-top:1px solid #dce5f2; padding-top:16px; margin-top:4px; }
 .footer small { color:#8593aa; font-size:10px; }
-@media (max-width:380px) { .body { padding-inline:14px; } .hero { padding:14px; grid-template-columns:minmax(0,1fr) 60px; gap:8px; } .hero h1 { font-size:26px; } .doodle { width:60px; height:70px; } .card { padding:14px; } .detailCampaignCard { padding:0; } .toolbar a,.toolbar button { font-size:10px; padding:6px 4px; } .presets button { font-size:10px; } .detailActions { padding-inline:12px; gap:6px; grid-template-columns:48px 64px minmax(0,1fr); } .detailDonate { font-size:12px; } .detailSave,.detailShare { font-size:9px; } .detailHeading h1 { font-size:23px; } }
+@media (max-width:380px) { .body { padding-inline:14px; } .hero { padding:14px; grid-template-columns:minmax(0,1fr) 60px; gap:8px; } .hero h1 { font-size:26px; } .doodle { width:60px; height:70px; } .card { padding:14px; } .detailCampaignCard { padding:0; } .toolbar a,.toolbar button { font-size:10px; padding:6px 4px; } .presets button { font-size:10px; } .detailFundingSummary { gap:8px; padding:11px; } .detailFundingAmounts { grid-template-columns:minmax(0,1.2fr) minmax(74px,.8fr); gap:7px; } .detailFundingAmounts strong { font-size:15px; } .detailActions { width:min(calc(100vw - 32px),528px); gap:6px; grid-template-columns:52px minmax(0,1fr) 2fr; } .detailActions[data-closed="true"] { grid-template-columns:52px minmax(0,1fr); } .detailDonate { font-size:12px; } .detailSave,.detailShare { font-size:11px; } .detailHeading h1 { font-size:23px; } }
 .donorRecord { padding: 13px; border-radius: 12px; background: #f2f6fc; }
 .donorRecord p { margin: 7px 0 0; font-size: 12px; line-height: 1.6; font-variant-numeric: tabular-nums; }
 .donorRecord small { display: block; margin-top: 6px; color: #63728a; font-size: 10px; line-height: 1.6; }
