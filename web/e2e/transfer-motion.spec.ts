@@ -1,8 +1,98 @@
-import { test, expect, type Page } from "@playwright/test";
+import { readFileSync } from "node:fs";
+import { test, expect, type Page, type TestInfo } from "@playwright/test";
 
 // Rendered motion checks use intercepted action responses. They never submit a
 // transfer, authenticate a real account, or claim a fixture is on-chain proof.
 const hash = "b".repeat(64);
+const recipientAddress = "GCGZVDFYMFKJFPDKMJDNZXU7ZFIPSOZ22367XHIQ32VOH56ELN5ISZND";
+const senderAddress = "GAKZLTZFGSSM372XUKW2ZIJ5GSHVVIW5BYZIKIXRW2BW4MM6TUI5536Y";
+const intentId = "22222222-2222-4222-8222-222222222222";
+const successHash = "c".repeat(64);
+
+function actionNames() {
+  const manifestPath = process.env.E2E_SERVER_ACTION_MANIFEST ?? ".next/server/server-reference-manifest.json";
+  const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
+  return new Map(Object.entries(manifest.node as Record<string, { exportedName: string }>).map(([id, value]) => [id, value.exportedName]));
+}
+
+test("Send confirm stays in accessible animated pending state until the mocked server confirms", async ({ page }, testInfo: TestInfo) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  const actions = actionNames();
+  const calls = { confirm: 0, unexpected: [] as string[] };
+  let releaseConfirm!: () => void;
+  const confirmGate = new Promise<void>(resolve => { releaseConfirm = resolve; });
+  await page.route("**/*", async route => {
+    const request = route.request();
+    const url = new URL(request.url());
+    if (url.pathname === "/api/market-prices") {
+      const fetchedAt = Math.floor(Date.now() / 1000);
+      return route.fulfill({ json: { status: "fresh", source: "CoinGecko", fetchedAt, assets: {
+        xlm: { prices: { usd: 0.125, php: 7.25, idr: 2000, vnd: 3187.5 }, updatedAt: fetchedAt },
+        usdc: { prices: { usd: 1, php: 58, idr: 16000, vnd: 25500 }, updatedAt: fetchedAt },
+      } } });
+    }
+    if (url.pathname === "/api/transfers/recipient-identity") {
+      return route.fulfill({ json: { ok: true, username: "imam", address: recipientAddress, handle: "imam", photoUrl: null } });
+    }
+    if (request.method() !== "POST" || !request.headers()["next-action"]) return route.continue();
+
+    const name = actions.get(request.headers()["next-action"]);
+    const args = JSON.parse(request.postData() ?? "[]") as unknown[];
+    let result: unknown = null;
+    if (name === "myHandle") result = "ariqhermawan";
+    else if (name === "lookupRecipient") result = { ok: true, username: "imam", address: recipientAddress };
+    else if (name === "prepareUsernameSend") result = {
+      ok: true, intentId, sender: senderAddress, username: "imam", recipient: recipientAddress,
+      amountStroops: args[1], feeStroops: "100", expiresAt: "2099-01-01T00:00:00.000Z",
+    };
+    else if (name === "confirmUsernameSend") {
+      calls.confirm++;
+      await confirmGate;
+      result = { ok: true, to: recipientAddress, hash: successHash,
+        link: `https://stellar.expert/explorer/testnet/tx/${successHash}`, amountStroops: "400000000" };
+    } else if (name === "cancelUsernameSend") result = { ok: true };
+    else calls.unexpected.push(name ?? "unknown");
+
+    return route.fulfill({ status: 200, contentType: "text/x-component; charset=utf-8",
+      body: `0:{"a":"$@1","f":"","b":"send-motion-fixture"}\n1:${JSON.stringify(result)}\n` });
+  });
+
+  try {
+    await page.goto("/send", { waitUntil: "domcontentloaded" });
+    const main = page.locator("#app-content");
+    await expect(main.getByLabel("Amount · USD", { exact: true })).toBeVisible();
+    await main.getByLabel("Amount · USD", { exact: true }).fill("5");
+    await main.getByLabel("To", { exact: true }).fill("imam");
+    await main.getByRole("button", { name: "Review transfer", exact: true }).click();
+    await expect(main.getByRole("article", { name: "Transfer review details" })).toBeVisible();
+    await main.getByRole("button", { name: "Confirm Testnet transfer", exact: true }).click();
+
+    const waiting = main.locator('[role="status"][aria-live="polite"]');
+    await expect.poll(() => calls.confirm).toBe(1);
+    await expect(waiting).toContainText("Waiting for network confirmation");
+    await expect(waiting).toHaveAttribute("aria-live", "polite");
+    await expect(waiting).toContainText("Keep this page open. Do not submit again while your transfer is being confirmed.");
+    await expect(main.getByText("Testnet transfer confirmed", { exact: true })).toHaveCount(0);
+    await expect(main.getByRole("button", { name: "Confirm Testnet transfer", exact: true })).toHaveCount(0);
+    expect(await waiting.evaluate(node => [...node.querySelectorAll("span, i")]
+      .some(element => getComputedStyle(element).animationName !== "none"))).toBe(true);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    expect(await waiting.evaluate(node => [...node.querySelectorAll("span, i")]
+      .every(element => getComputedStyle(element).animationName === "none"))).toBe(true);
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    expect(await waiting.evaluate(node => [...node.querySelectorAll("span, i")]
+      .some(element => getComputedStyle(element).animationName !== "none"))).toBe(true);
+    expect(calls.unexpected).toEqual([]);
+    await page.screenshot({ path: testInfo.outputPath("send-confirm-pending.png"), fullPage: true });
+
+    releaseConfirm();
+    await expect(main.getByRole("status")).toContainText("Testnet transfer confirmed");
+    await expect(main.getByRole("article", { name: "Transfer receipt details" })).toContainText("40.0000000");
+    expect(calls.confirm).toBe(1);
+  } finally {
+    releaseConfirm();
+  }
+});
 
 async function stubStatus(page: Page, result: object) {
   let release!: () => void;
