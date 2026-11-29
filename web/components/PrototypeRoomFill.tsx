@@ -44,7 +44,7 @@ function paintedSpans(route: HTMLElement, fill: HTMLElement): [number, number][]
 /** Mirrors the prototype's room-filling artwork in any unused 130px+ area. */
 export default function PrototypeRoomFill() {
   const pathname = usePathname();
-  const enabled = isLocalPreview || pathname === "/send";
+  const enabled = isLocalPreview;
   const ref = useRef<HTMLSpanElement>(null);
 
   useLayoutEffect(() => {

@@ -171,10 +171,44 @@ test("an unavailable market rate prevents USD review without a demo fallback", a
   await expect.poll(() => f.quoteRequests).toEqual([null]);
   await expect(f.main.getByRole("button", { name: "Review transfer", exact: true })).toBeDisabled();
   await expect(f.main).toContainText("A fresh CoinGecko quote is unavailable.");
-  await expect(f.main.getByRole("button", { name: "Enter XLM", exact: true })).toHaveCount(0);
+  await expect(f.main.getByRole("button", { name: "Enter XLM", exact: true })).toBeVisible();
   await expect(f.main.getByRole("article", { name: "Transfer review details" })).toHaveCount(0);
   await expect(f.main).not.toContainText("446.1538462");
   expect(f.calls.lookups).toBe(0);
+  expect(f.submitted).toEqual([]);
+});
+
+test("direct XLM input keeps seven-place precision and still requires a fresh quote", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const f = await fixture(page);
+  const main = f.main;
+  await main.getByRole("button", { name: "Enter XLM", exact: true }).click();
+  const amount = main.getByLabel("Amount · XLM", { exact: true });
+  await amount.fill("0.12345678");
+  await main.getByLabel("To", { exact: true }).fill("imam");
+  await expect(main.getByRole("alert")).toContainText("up to 7 decimal places");
+  const reviewButton = main.getByRole("button", { name: "Review transfer", exact: true });
+  await expect(reviewButton).toBeDisabled();
+  expect(f.calls.lookups).toBe(0);
+
+  await amount.fill("0.1234567");
+  await expect(reviewButton).toBeEnabled();
+  f.setStaleQuote(true);
+  const stale = page.waitForResponse(response => new URL(response.url()).pathname === "/api/market-prices");
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await stale;
+  await expect(main).toContainText("The CoinGecko quote is stale.");
+  await expect(reviewButton).toBeDisabled();
+
+  f.setStaleQuote(false);
+  const refreshed = page.waitForRequest(request => new URL(request.url()).searchParams.get("refresh") === "1");
+  await main.getByRole("button", { name: "Refresh quote", exact: true }).click();
+  await refreshed;
+  await expect(reviewButton).toBeEnabled();
+  await reviewButton.click();
+  const review = main.getByRole("article", { name: "Transfer review details" });
+  await expect(review.locator('[class*="summaryAmount"]')).toHaveText("0.1234567 XLM");
+  await expect(review).toContainText("Maximum network fee");
   expect(f.submitted).toEqual([]);
 });
 
@@ -195,12 +229,15 @@ for (const [width, height] of [[320, 568], [390, 844], [511, 1000]] as const) {
     await amount.blur();
 
     await expect(main.locator(".sl-appbar-title")).toHaveText("Send money");
-    await expect(main.getByRole("button", { name: "Receive" })).toHaveCount(0);
+    await expect(main.getByRole("button", { name: "Receive" })).toHaveCount(1);
+    await expect(main.getByRole("heading", { name: "Send by name.", exact: true })).toBeVisible();
     await expect(main.getByRole("heading", { name: "Send money", exact: true })).toBeVisible();
-    await expect(main.locator('img[src*="doodle-people.png"]')).toHaveCount(0);
+    await expect(main.locator('img[src="/illustrations/send.png"]')).toBeVisible();
     await expect(form.getByLabel("To", { exact: true })).toBeVisible();
+    await expect(form.getByText("Use 3–32 letters, numbers or underscores. We check the exact username when you review.")).toBeVisible();
     await expect(amount).toHaveValue("20");
-    await expect(form.locator('[class*="prototypeAmountValue"]')).toContainText("$");
+    await expect(amount).toHaveCSS("text-align", "left");
+    await expect(form.getByRole("button", { name: "Enter XLM", exact: true })).toBeVisible();
     await expect(form.getByText("RECENT", { exact: true })).toHaveCount(0);
     await expect(form.getByRole("status")).toContainText("The CoinGecko quote is stale.");
     await expect(refresh).toBeEnabled();
@@ -215,14 +252,15 @@ for (const [width, height] of [[320, 568], [390, 844], [511, 1000]] as const) {
         fontFamily: style.fontFamily,
         amountFontSize: style.fontSize,
         amountAlignment: style.textAlign,
-        amountRowJustify: getComputedStyle(input.parentElement!).justifyContent,
+        amountWidth: input.getBoundingClientRect().width,
+        amountRowWidth: input.parentElement!.getBoundingClientRect().width,
       };
     });
     expect(layout.scrollWidth).toBeLessThanOrEqual(layout.clientWidth + 1);
     expect(layout.fontFamily.toLowerCase()).toContain("outfit");
     expect(Number.parseFloat(layout.amountFontSize)).toBeGreaterThanOrEqual(30);
     expect(layout.amountAlignment).toBe("left");
-    expect(layout.amountRowJustify).toBe("center");
+    expect(layout.amountWidth).toBeGreaterThanOrEqual(layout.amountRowWidth - 1);
     const staleReview = await review.boundingBox();
     expect(staleReview!.y + staleReview!.height).toBeLessThanOrEqual(height);
     await firstPreset.scrollIntoViewIfNeeded();
@@ -231,8 +269,9 @@ for (const [width, height] of [[320, 568], [390, 844], [511, 1000]] as const) {
     if (width === 390) {
       await expect(form).toContainText("The CoinGecko quote is stale.");
       await expect(main.getByText("Powered by Stellar", { exact: true })).toBeHidden();
-      expect(await page.locator(".sl-app-frame").evaluate(frame => getComputedStyle(frame, "::before").maskImage)).toContain("home-card-pattern");
-      await expect(main.locator('img[src="/prototype-ui/doodle-coins.png"]')).toBeVisible();
+      expect(await page.locator(".sl-app-frame").evaluate(frame => getComputedStyle(frame, "::before").content)).toBe("none");
+      await expect(main.locator('img[src="/illustrations/send.png"]')).toBeVisible();
+      await expect(main.locator('img[src="/prototype-ui/doodle-coins.png"]')).toHaveCount(0);
     }
     await page.screenshot({ path: testInfo.outputPath(`send-form-${width}.png`) });
 

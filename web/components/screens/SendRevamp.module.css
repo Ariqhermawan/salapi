@@ -58,10 +58,15 @@
   .screen:has(.reviewCta) .notice { position:fixed; z-index:34; right:16px; bottom:10px; left:16px; margin:0; padding:7px 10px; font-size:10px; line-height:1.4; }
 }
 @container (max-width: 600px) {
-  .screen:has(.prototypeComposer) .footer { display:none; }
+  .screen:has(.prototypeComposer, .liveComposer) .footer { display:none; }
+  .screen:has(.liveComposer) { padding-bottom:calc(132px + env(safe-area-inset-bottom,0px)); }
+  .screen:has(.liveComposer) .prototypeCta { right:14px; bottom:50px; left:14px; padding:0; border:0; background:var(--sl-canvas); box-shadow:none; }
+  .screen:has(.liveComposer) .notice { position:fixed; z-index:34; right:14px; bottom:4px; left:14px; margin:0; padding:6px 9px; border-radius:12px; font-size:9px; line-height:1.35; }
 }
 @container (max-width: 370px) {
   .screen:has(.prototypeCta) .notice { margin-top:2px; padding:7px 10px; font-size:9px; line-height:1.35; }
+  .screen:has(.liveComposer) .prototypeCta { right:12px; left:12px; bottom:40px; }
+  .screen:has(.liveComposer) .notice { right:12px; left:12px; bottom:3px; padding:5px 8px; font-size:8.5px; }
 }
 .screen:has(.prototypeComposer) :global(.sl-appbar-row) { justify-content:flex-start !important; gap:8px !important; }
 .screen:has(.prototypeComposer) :global(.sl-appbar-title) { margin-left:4px; }
@@ -123,6 +128,38 @@
   background: var(--sl-surface);
   box-shadow: 0 10px 26px -20px rgba(24, 55, 105, .22);
 }
+
+.liveComposer { display:grid; gap:0; margin:0 2px 14px; padding:24px 16px 16px; border-radius:24px; }
+.liveComposer::before { position:absolute; top:20px; right:16px; left:16px; height:1px; background:var(--sl-line); content:""; }
+.liveRecipient { padding-top:22px; }
+.liveRecipientLabel { color:var(--sl-ink); font-size:12px; font-weight:650; line-height:18px; }
+.liveComposer .usernameInput { margin-top:6px; border-color:#dce5f2; border-radius:13px; background:var(--sl-surface); }
+.liveComposer .usernameInput > span { color:#8292ad; font-size:18px; font-weight:700; }
+.liveComposer .usernameInput input { min-height:42px; font-size:15px; font-weight:650; }
+.liveComposer .recipientHelp { margin-top:7px; font-size:10px; line-height:1.45; }
+.liveComposer .recentLabel { margin-top:11px; font-size:10px; line-height:15px; }
+.liveComposer .recentList { margin-top:2px; }
+.liveComposer .recentList button { min-height:48px; font-size:13px; }
+.liveComposer .recentList button .prototypeInitials { width:34px; height:34px; flex-basis:34px; font-size:13px; }
+.liveAmount { min-width:0; margin-top:15px; }
+.liveAmount .fieldLabel { color:var(--sl-sub); font-size:12px; font-weight:650; line-height:18px; }
+.liveAmount .unitSwitch { min-height:38px; padding-inline:12px; background:#eef3ff; color:#3155dc; font-size:12px; font-weight:600; }
+.liveComposer .liveAmountValue { margin:4px 0 3px; }
+.liveComposer .liveAmountValue .amountInput { width:100%; min-height:42px; font-size:32px; font-weight:750; text-align:left; letter-spacing:-.04em; }
+.quoteRecovery { margin:3px 0 7px; font-size:10px; line-height:1.45; }
+.liveComposer :global([data-testid="available-wallet-balance"]) { margin:7px 0 8px; padding:10px 11px; border:1px solid #d7e6fb; border-radius:14px; background:#edf5ff; color:#294464; font-size:10px; }
+.liveComposer :global([data-testid="available-wallet-balance"]) > div { gap:2px 7px; }
+.liveComposer :global([data-testid="available-wallet-balance"]) > div[data-balance-mode="send"] { flex-wrap:nowrap; }
+.liveComposer :global([data-testid="available-wallet-balance"]) strong { font-size:14px; }
+.liveComposer :global([data-testid="available-wallet-balance"]) strong small { font-size:10px; }
+.liveComposer :global([data-testid="available-wallet-balance"]) button { min-width:30px; min-height:30px; margin:0; font-size:19px; }
+.liveComposer :global([data-testid="available-wallet-balance"]) p { margin-top:5px; font-size:9px; line-height:1.4; }
+.liveComposer :global([data-testid="available-wallet-balance"]) details { margin-top:4px; font-size:9px; line-height:1.4; }
+.liveComposer :global([data-testid="available-wallet-balance"]) details > span { margin-top:3px; }
+.liveComposer .presets { gap:6px; margin-top:8px; }
+.liveComposer .preset { min-height:38px; padding:5px 3px; border-radius:11px; font-size:12px; }
+.liveComposer .sender { margin-top:11px; font-size:10px; }
+.liveComposer .claim { margin-top:12px; }
 
 .fieldLabel {
   display: block;

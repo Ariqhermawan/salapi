@@ -38,7 +38,7 @@ export default function AvailableWalletBalance({ amountStroops, compact = false,
           : balance ? <strong>{formatStroops(balance.availableStroops)} <small>XLM</small></strong>
             : <span role="status">{state.status === "loading" ? c.loading : c.unavailable}</span>}
       {!hideRefresh ? <button type="button" onClick={state.refresh} disabled={state.status === "loading"} aria-label={c.retry}>↻</button> : null}</div>
-    {balance ? <>{!sendForm ? <p>{compact ? c.compactNote : c.note}</p> : null}{amountStroops != null && amountStroops > BigInt(balance.availableStroops) ? <p className={styles.error} role="alert">{c.over}</p> : null}
-      {!compact && <details open={detailsOpen}><summary>{sendForm ? c.details : `${c.reserve}: ${formatStroops(balance.reserveStroops)} XLM`}</summary><span>{c.note} {c.reserve}: {formatStroops(balance.reserveStroops)} XLM · {formatStroops(balance.availableStroops)} XLM available · {formatStroops(balance.nativeStroops)} XLM total · {formatStroops(balance.liabilitiesStroops)} XLM liabilities</span></details>}</> : null}
+    {balance ? <>{sendForm || !compact ? <p>{c.note}</p> : <p>{c.compactNote}</p>}{amountStroops != null && amountStroops > BigInt(balance.availableStroops) ? <p className={styles.error} role="alert">{c.over}</p> : null}
+      {!compact && <details open={detailsOpen}><summary>{c.reserve}: {formatStroops(balance.reserveStroops)} XLM</summary><span>{sendForm ? `${c.available}: ${formatStroops(balance.availableStroops)} XLM · ${formatStroops(balance.nativeStroops)} XLM total · ${formatStroops(balance.liabilitiesStroops)} XLM liabilities` : `${c.note} ${c.reserve}: ${formatStroops(balance.reserveStroops)} XLM · ${formatStroops(balance.availableStroops)} XLM available · ${formatStroops(balance.nativeStroops)} XLM total · ${formatStroops(balance.liabilitiesStroops)} XLM liabilities`}</span></details>}</> : null}
   </aside>;
 }
