@@ -3,6 +3,7 @@ import { useT } from "@/components/I18nProvider";
 import { useOwnedAccountRead } from "@/lib/ui/useOwnedAccountRead";
 import type { AvailableBalance } from "@/lib/available-balance";
 import { formatStroops } from "@/lib/format-stroops";
+import { formatMarketValue, validateMarketPrices, type MarketPriceResult } from "@/lib/market-prices";
 import { isLocalPreview } from "@/lib/local-preview";
 import styles from "./AvailableWalletBalance.module.css";
 const COPY = {
@@ -17,14 +18,17 @@ function valid(value: unknown): value is Response {
   const v = value as Response;
   return v.ok === true && typeof v.ownerId === "string" && !!v.balance && [v.balance.availableStroops, v.balance.nativeStroops, v.balance.reserveStroops, v.balance.liabilitiesStroops].every(x => typeof x === "string" && /^\d{1,20}$/.test(x));
 }
-export default function AvailableWalletBalance({ amountStroops, compact = false, detailsOpen = false }: { amountStroops?: bigint | null; compact?: boolean; detailsOpen?: boolean }) {
+export default function AvailableWalletBalance({ amountStroops, compact = false, detailsOpen = false, marketPrices, showUsdEstimate = false }: { amountStroops?: bigint | null; compact?: boolean; detailsOpen?: boolean; marketPrices?: MarketPriceResult; showUsdEstimate?: boolean }) {
   const { locale } = useT(), c = COPY[locale];
   const state = useOwnedAccountRead("/api/account/spending", valid);
   if (isLocalPreview) return <p className={styles.demo}>{c.demo}</p>;
   if (state.status === "guest") return null;
   const balance = state.value?.balance;
+  const checkedPrices = marketPrices ? validateMarketPrices(marketPrices) : null;
+  const usdEstimate = showUsdEstimate && balance && checkedPrices?.status === "fresh"
+    ? formatMarketValue(balance.availableStroops, checkedPrices, "en") : null;
   return <aside className={styles.balance} data-testid="available-wallet-balance" aria-label={c.title}>
-    <div><span>{c.title}</span>{balance ? <strong>{formatStroops(balance.availableStroops)} <small>XLM</small></strong>
+    <div><span>{usdEstimate ? `Available ${usdEstimate}` : c.title}</span>{balance ? <strong>{formatStroops(balance.availableStroops)} <small>XLM</small></strong>
       : <span role="status">{state.status === "loading" ? c.loading : c.unavailable}</span>}
       <button type="button" onClick={state.refresh} disabled={state.status === "loading"} aria-label={c.retry}>↻</button></div>
     {balance ? <><p>{compact ? c.compactNote : c.note}</p>{amountStroops != null && amountStroops > BigInt(balance.availableStroops) ? <p className={styles.error} role="alert">{c.over}</p> : null}

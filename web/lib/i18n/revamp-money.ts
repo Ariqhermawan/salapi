@@ -132,6 +132,8 @@ export const REVAMP_MONEY_COPY = {
   "Recipient @username": ["@username ng tatanggap", "@username penerima", "@username người nhận"],
   "Recent recipients": ["Mga kamakailang tatanggap", "Penerima terbaru", "Người nhận gần đây"],
   "Saved on this device": ["Naka-save sa device na ito", "Tersimpan di perangkat ini", "Đã lưu trên thiết bị này"],
+  "username": ["username", "username", "tên người dùng"],
+  "No one yet. People you send to show up here.": ["Wala pa. Lalabas dito ang mga taong pinadalhan mo.", "Belum ada. Orang yang kamu kirimi akan muncul di sini.", "Chưa có ai. Người bạn đã gửi tiền sẽ hiện ở đây."],
   "Choose a different recipient. You cannot send to yourself.": ["Pumili ng ibang tatanggap. Hindi puwedeng magpadala sa sarili.", "Pilih penerima lain. Kamu tidak dapat mengirim ke diri sendiri.", "Chọn người nhận khác. Bạn không thể gửi cho chính mình."],
   "Your username": ["Iyong username", "Username kamu", "Tên người dùng của bạn"],
   "Choose your username": ["Piliin ang iyong username", "Pilih username kamu", "Chọn tên người dùng"],

@@ -10,12 +10,20 @@ import { StrKey } from "@stellar/stellar-sdk";
 import { AuthSessionMissingError, isAuthSessionMissingError } from "@supabase/supabase-js";
 import * as money from "../lib/money.ts";
 import { formatStroops } from "../lib/format-stroops.ts";
+import { formatMarketValue, validateMarketPrices, type MarketPriceResult } from "../lib/market-prices.ts";
 import * as support from "../lib/campaign-support.ts";
 import type { AvailableBalance } from "../lib/available-balance.ts";
 import type { Locale } from "../lib/i18n/config.ts";
 
 const ownerId = "00000000-0000-4000-8000-000000000001";
 const address = StrKey.encodeEd25519PublicKey(Buffer.alloc(32, 7));
+function marketQuote(price: number, status: "fresh" | "stale" = "fresh"): MarketPriceResult {
+  const timestamp = Math.floor(Date.now() / 1000);
+  return { status, source: "CoinGecko", fetchedAt: timestamp, assets: {
+    xlm: { prices: { usd: price, php: price * 58, idr: price * 16000, vnd: price * 25500 }, updatedAt: timestamp },
+    usdc: { prices: { usd: 1, php: 58, idr: 16000, vnd: 25500 }, updatedAt: timestamp },
+  } };
+}
 function load<T>(path: string, dependencies: Record<string, unknown>, extra: Record<string, unknown> = {}) {
   const exports = {} as T;
   const code = ts.transpileModule(readFileSync(new URL(path, import.meta.url), "utf8"), {
@@ -117,23 +125,31 @@ test("actual balance component shows exact XLM, reserve and over-limit warning, 
   const component = load<{ default: React.FC<{ amountStroops: bigint }> }>("../components/AvailableWalletBalance.tsx", {
     "react/jsx-runtime": jsx, "@/components/I18nProvider": { useT: () => ({ locale: "id" }) },
     "@/lib/ui/useOwnedAccountRead": { useOwnedAccountRead: () => ({ status: "ready", value: { ok: true, ownerId, balance } }) },
-    "@/lib/format-stroops": { formatStroops }, "@/lib/local-preview": { isLocalPreview: false }, "./AvailableWalletBalance.module.css": { default: {} },
+    "@/lib/format-stroops": { formatStroops }, "@/lib/market-prices": { formatMarketValue, validateMarketPrices }, "@/lib/local-preview": { isLocalPreview: false }, "./AvailableWalletBalance.module.css": { default: {} },
   }).default;
   const html = renderToStaticMarkup(React.createElement(component, { amountStroops: 1_000_000_000n }));
   assert.match(html, /Saldo tersedia/); assert.match(html, /99.1234567/); assert.match(html, /Cadangan jaringan/); assert.match(html, /melebihi XLM/); assert.doesNotMatch(html, /USD|\$/);
 });
 
-function balanceUi(options: { locale?: Locale; status?: "ready" | "loading" | "unavailable" | "guest"; balance?: AvailableBalance | null } = {}) {
+function balanceUi(options: { locale?: Locale; status?: "ready" | "loading" | "unavailable" | "guest"; balance?: AvailableBalance | null; marketPrices?: MarketPriceResult; showUsdEstimate?: boolean } = {}) {
   const status = options.status ?? "ready", balance = options.balance === undefined
     ? balanceModule.availableBalanceFromHorizon(account(), ledger, address)! : options.balance;
   let refreshes = 0;
-  const component = load<{ default: React.FC<{ amountStroops?: bigint | null; compact?: boolean; detailsOpen?: boolean }> }>("../components/AvailableWalletBalance.tsx", {
+  const component = load<{ default: React.FC<{ amountStroops?: bigint | null; compact?: boolean; detailsOpen?: boolean; marketPrices?: MarketPriceResult; showUsdEstimate?: boolean }> }>("../components/AvailableWalletBalance.tsx", {
     "react/jsx-runtime": jsx, "@/components/I18nProvider": { useT: () => ({ locale: options.locale ?? "en" }) },
     "@/lib/ui/useOwnedAccountRead": { useOwnedAccountRead: () => ({ status, value: balance ? { ok: true, ownerId, balance } : null, refresh: () => { refreshes++; } }) },
-    "@/lib/format-stroops": { formatStroops }, "@/lib/local-preview": { isLocalPreview: false }, "./AvailableWalletBalance.module.css": { default: {} },
+    "@/lib/format-stroops": { formatStroops }, "@/lib/market-prices": { formatMarketValue, validateMarketPrices }, "@/lib/local-preview": { isLocalPreview: false }, "./AvailableWalletBalance.module.css": { default: {} },
   }).default;
-  return { component, refreshes: () => refreshes, html: (compact = false, amountStroops: bigint | null = null, detailsOpen = false) => renderToStaticMarkup(React.createElement(component, { compact, amountStroops, detailsOpen })) };
+  return { component, refreshes: () => refreshes, html: (compact = false, amountStroops: bigint | null = null, detailsOpen = false) => renderToStaticMarkup(React.createElement(component, { compact, amountStroops, detailsOpen, marketPrices: options.marketPrices, showUsdEstimate: options.showUsdEstimate })) };
 }
+
+test("Send balance follows the USD prototype only while the validated XLM quote is fresh", () => {
+  const fresh = balanceUi({ marketPrices: marketQuote(.2), showUsdEstimate: true }).html();
+  assert.match(fresh, /Available \$19\.82/); assert.match(fresh, /99\.1234567/); assert.match(fresh, /Network reserve/);
+  const stale = balanceUi({ marketPrices: marketQuote(.2, "stale"), showUsdEstimate: true }).html();
+  assert.match(stale, /Available balance/); assert.match(stale, /99\.1234567/); assert.match(stale, /Network reserve/);
+  assert.doesNotMatch(stale, /Available \$19\.82/);
+});
 
 test("expanded wallet balance keeps the real network reserve visible for payment review", () => {
   const html = balanceUi().html(false, null, true);

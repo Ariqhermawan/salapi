@@ -544,6 +544,11 @@ function text(value: unknown): string {
 }
 function sendSetup(options: { storage?: Map<string, string>; unavailable?: boolean; transfer?: Result | "throw" | Promise<Result>; status?: Result | "throw" | Promise<Result>; preview?: boolean } = {}) {
   const storage = options.storage ?? new Map<string, string>(); const preview = options.preview ?? false;
+  const quoteAt = Math.floor(Date.now() / 1000);
+  const freshQuote = { status: "fresh", source: "CoinGecko", fetchedAt: quoteAt, assets: {
+    xlm: { prices: { usd: 0.125, php: 7.25, idr: 2000, vnd: 3187.5 }, updatedAt: quoteAt },
+    usdc: { prices: { usd: 1, php: 58, idr: 16000, vnd: 25500 }, updatedAt: quoteAt },
+  } };
   const calls = { transfers: 0, statuses: 0, writes: 0, localRecords: 0 }; const state: unknown[] = []; const effects: (() => void)[] = []; const transitions: Promise<unknown>[] = []; let cursor = 0;
   const jsx = (type: string, props: Record<string, unknown>) => ({ type, props });
   const component = moduleFrom<{ default(props: { initialTo: string }): Element }>(sendCode, {
@@ -557,10 +562,7 @@ function sendSetup(options: { storage?: Map<string, string>; unavailable?: boole
     },
     "next/navigation": { useRouter: () => ({ push() {} }) },
     "@/components/I18nProvider": { useT: () => ({ currency: "tl", t: (v: string) => v }) },
-    "@/components/MarketPricesProvider": { useMarketPrices: () => ({
-      prices: { status: "unavailable", source: "CoinGecko", reason: "provider-unavailable" },
-      loading: false, refresh: async () => {},
-    }) },
+    "@/components/MarketPricesProvider": { useMarketPrices: () => ({ prices: freshQuote, loading: false, refresh: async () => {} }) },
     "@/lib/market-prices": marketPrices,
     "@/lib/i18n/revamp-money": revampMoney,
     "@/lib/recipient-review": recipientReview,
