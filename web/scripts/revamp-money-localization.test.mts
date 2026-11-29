@@ -12,6 +12,7 @@ import * as money from "../lib/money.ts";
 import * as market from "../lib/market-prices.ts";
 import * as recipientReview from "../lib/recipient-review.ts";
 import { CURRENCY, formatLocal, formatLocalAmount, pesoFromLocal } from "../lib/ui/currency.ts";
+import * as stroops from "../lib/format-stroops.ts";
 import { authRedirectPath } from "../lib/authRedirect.ts";
 import { safeAppFallback } from "../lib/ui/app-navigation.ts";
 import { signupReturnPath } from "../lib/referral.ts";
@@ -136,6 +137,7 @@ function mount(name: typeof names[number], locale: Locale, options: { preview?: 
       if (dependency === "@/components/AvailableWalletBalance") return { __esModule: true, default: () => null };
       if (dependency === "@/lib/ui/useUnresolvedSubmission") return { useUnresolvedSubmission: () => ({ locked: false, state: { kind: "clear" }, run() { throw Error("Real submission forbidden"); } }) };
       if (dependency === "@/lib/ui/currency") return { CURRENCY, formatLocal, formatLocalAmount, pesoFromLocal };
+      if (dependency === "@/lib/format-stroops") return stroops;
       if (dependency === "@/lib/wallet-state") return { requireWalletState };
       if (dependency === "@/lib/money") return money;
       if (dependency === "@/lib/market-prices") return market;
@@ -211,7 +213,7 @@ test("Send shows real recent handles scoped to the signed-in account and fills o
   assert.equal(ui.calls.serverWrites, 0);
 });
 
-test("Send follows the USD prototype and keeps an unavailable quote from opening Review", async () => {
+test("USD-first Send offers direct XLM entry and keeps an unavailable quote from opening Review", async () => {
   const ui = mount("SendScreen", "en", { preview: false, currency: "en", myHandle: async () => null });
   const reviewButton = () => nodes(ui.tree).find(node => node.type === "Btn" && text(node.props.children) === "Review transfer")!;
   await ui.flush();
@@ -219,7 +221,7 @@ test("Send follows the USD prototype and keeps an unavailable quote from opening
   assert.equal(reviewButton().props.disabled, true);
   ui.find("A fresh CoinGecko quote is unavailable.");
   ui.find("Refresh quote");
-  assert.equal(nodes(ui.tree).some(node => text(node).includes("Enter XLM")), false);
+  assert.equal(nodes(ui.tree).some(node => text(node).includes("Enter XLM")), true);
   assert.equal(ui.calls.serverWrites, 0);
 });
 
@@ -240,7 +242,7 @@ for (const locale of LOCALES) {
   test(`${locale}: Send review/confirmation localizes independently of PHP display and never transfers`, async () => {
     const ui = mount("SendScreen", locale); await ui.flush(); ui.find(dictionary(locale, "send.title"));
     assert.ok(nodes(ui.tree).some(item => item.props.ariaLabel === m("Back")));
-    assert.equal(nodes(ui.tree).some(item => item.props.ariaLabel === m("Receive")), false);
+    assert.equal(nodes(ui.tree).some(item => item.props.ariaLabel === m("Receive")), true);
     for (const label of [m("Transfer details"), m("Quick amounts")]) assert.ok(nodes(ui.tree).some(item => item.props["aria-label"] === label));
     assert.ok(nodes(ui.tree).some(item => item.props.id === "send-recipient" && item.props.placeholder === m("e.g. jamamam")));
     ui.change("send-amount", "100.25"); ui.click(m("Review transfer")); await ui.flush();
