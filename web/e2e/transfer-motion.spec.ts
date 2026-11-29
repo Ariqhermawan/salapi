@@ -58,14 +58,18 @@ test("Send confirm stays in accessible animated pending state until the mocked s
   });
 
   try {
+    const freshQuote = page.waitForResponse(response => new URL(response.url()).pathname === "/api/market-prices");
     await page.goto("/send", { waitUntil: "domcontentloaded" });
     const main = page.locator("#app-content");
+    await freshQuote;
     await expect(main.getByLabel("Amount · USD", { exact: true })).toBeVisible();
     await main.getByLabel("Amount · USD", { exact: true }).fill("5");
     await main.getByLabel("To", { exact: true }).fill("imam");
-    await main.getByRole("button", { name: "Review transfer", exact: true }).click();
+    const reviewAmount = main.getByRole("button", { name: "Review transfer", exact: true });
+    await expect(reviewAmount).toBeEnabled();
+    await reviewAmount.click();
     await expect(main.getByRole("article", { name: "Transfer review details" })).toBeVisible();
-    await main.getByRole("button", { name: "Confirm Testnet transfer", exact: true }).click();
+    await main.getByRole("button", { name: "Send", exact: true }).click();
 
     const waiting = main.locator('[role="status"][aria-live="polite"]');
     await expect.poll(() => calls.confirm).toBe(1);
@@ -75,7 +79,7 @@ test("Send confirm stays in accessible animated pending state until the mocked s
     await expect(waiting.locator("picture:visible img")).toHaveCount(1);
     expect(await waiting.locator("picture:visible img").evaluate(image => (image as HTMLImageElement).currentSrc)).toMatch(/sending(?:-dark)?\.gif$/);
     await expect(main.getByText("Testnet transfer confirmed", { exact: true })).toHaveCount(0);
-    await expect(main.getByRole("button", { name: "Confirm Testnet transfer", exact: true })).toHaveCount(0);
+    await expect(main.getByRole("button", { name: "Send", exact: true })).toHaveCount(0);
     expect(await waiting.locator("picture:visible img").evaluate(image => (image as HTMLImageElement).currentSrc)).toMatch(/sending(?:-dark)?\.gif$/);
     await page.emulateMedia({ reducedMotion: "reduce" });
     await expect.poll(() => waiting.locator("picture:visible img").evaluate(image => (image as HTMLImageElement).currentSrc)).toMatch(/sending-still(?:-dark)?\.png$/);
@@ -85,8 +89,10 @@ test("Send confirm stays in accessible animated pending state until the mocked s
     await page.screenshot({ path: testInfo.outputPath("send-confirm-pending.png"), fullPage: true });
 
     releaseConfirm();
-    await expect(main.getByRole("status")).toContainText("Testnet transfer confirmed");
-    await expect(main.getByRole("article", { name: "Transfer receipt details" })).toContainText("40.0000000");
+    await expect(main.getByRole("status")).toContainText("You sent $5 to @imam");
+    const receipt = main.getByRole("article", { name: "Transfer receipt details" });
+    await receipt.getByText("Transfer details", { exact: true }).click();
+    await expect(receipt).toContainText("40.0000000");
     expect(calls.confirm).toBe(1);
   } finally {
     releaseConfirm();
@@ -147,7 +153,7 @@ test("reduced motion retains status text, and an unknown outcome never shows suc
   stub.release();
   await expect(main.getByRole("alert")).toContainText("Fixture outcome remains unknown");
   await expect(main.getByText("Testnet transfer confirmed", { exact: true })).toHaveCount(0);
-  await expect(main.getByRole("button", { name: "Confirm Testnet transfer", exact: true })).toHaveCount(0);
+  await expect(main.getByRole("button", { name: "Send", exact: true })).toHaveCount(0);
   expect(await page.evaluate(() => sessionStorage.getItem("salapi:testnet:unresolved-send:v1"))).toBe(hash);
   expect(stub.calls.status).toBe(1);
 });

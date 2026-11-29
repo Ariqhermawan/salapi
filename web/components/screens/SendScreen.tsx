@@ -34,6 +34,18 @@ function exactXlm(stroops: string) {
   return `${units / STROOPS_PER_XLM}.${String(units % STROOPS_PER_XLM).padStart(7, "0")}`;
 }
 
+function shortAddress(address: string) {
+  return address.length > 14 ? `${address.slice(0, 6)}…${address.slice(-6)}` : address;
+}
+
+function reviewAmount(input: MoneyInput | null, stroops: string) {
+  if (!input) return exactXlm(stroops);
+  if (input.currency !== "en") return formatLocalAmount(Number(input.amount), input.currency);
+  const [whole = "0", fraction = ""] = input.amount.split(".");
+  const groupedWhole = BigInt(whole || "0").toLocaleString("en-US");
+  return `$${groupedWhole}.${fraction.padEnd(2, "0")}`;
+}
+
 function storedUnresolvedSend(): UnresolvedSend | null {
   if (isLocalPreview || typeof window === "undefined") return null;
   try {
@@ -67,7 +79,7 @@ export default function SendScreen({ initialTo }: { initialTo?: string }) {
   const [pending, start] = useTransition();
   const [transferPhase, setTransferPhase] = useState<"send" | "check" | null>(null);
   const submitting = useRef(false);
-  const [done, setDone] = useState<{ link?: string; address?: string; hash?: string; statusOnly?: boolean; localReceiptSaved?: boolean; localReceiptId?: string; displayAmount?: string; amount?: ReviewedAmount } | null>(null);
+  const [done, setDone] = useState<{ link?: string; address?: string; hash?: string; feeStroops?: string | null; confirmedAt?: number; statusOnly?: boolean; localReceiptSaved?: boolean; localReceiptId?: string; displayAmount?: string; amount?: ReviewedAmount } | null>(null);
   const [err, setErr] = useState("");
   const [shareStatus, setShareStatus] = useState("");
   const [unresolved, setUnresolved] = useState<UnresolvedSend | null>(null);
@@ -291,7 +303,8 @@ export default function SendScreen({ initialTo }: { initialTo?: string }) {
           clearUnresolved();
           rememberRecentSendRecipient(mine, recipient.username);
           if (mine) setRecentRecipients(current => [recipient.username, ...current.filter(handle => handle !== recipient.username)].slice(0, 5));
-          setDone({ link: r.link, address: r.to,
+          setDone({ link: r.link, address: r.to, hash: r.hash,
+            feeStroops: recipient.feeStroops, confirmedAt: Date.now(),
             displayAmount: recipient.input ? formatLocalAmount(Number(recipient.input.amount), recipient.input.currency) : recipient.usdEstimate ?? exactXlm(r.amountStroops),
             amount: { amountStroops: r.amountStroops, usdEstimate: recipient.usdEstimate } });
         } else if (r.pending) {
@@ -317,7 +330,7 @@ export default function SendScreen({ initialTo }: { initialTo?: string }) {
         const result = await checkSubmittedTransfer(hash);
         if (result.ok) {
           clearUnresolved();
-          setDone({ link: result.link, hash, statusOnly: true });
+          setDone({ link: result.link, hash, confirmedAt: Date.now(), statusOnly: true });
           setErr("");
         } else if (result.pending) setErr(result.error);
         else { clearUnresolved(); setRecipient(null); setErr(result.error); }
@@ -378,28 +391,32 @@ export default function SendScreen({ initialTo }: { initialTo?: string }) {
           </section>
         </> : transferPhase === "check" ? <TransferMotion title={m("Checking the original transaction…")} description={m("This is a read-only check. No new transfer is being submitted.")} /> : done ? <>
           <SuccessMotion variant="transfer" title={isLocalPreview ? m("Local transfer demo complete") : successHeading}>
-            <p>{isLocalPreview ? m("No tokens moved. This is a local demonstration.") : done.statusOnly ? m("Stellar Testnet reports that the saved transaction succeeded.") : m("Stellar Testnet transfer confirmed. Verify the receipt below.")}</p>
+            {isLocalPreview ? <p>{m("No tokens moved. This is a local demonstration.")}</p> : done.statusOnly ? <p>{m("Stellar Testnet reports that the saved transaction succeeded.")}</p> : null}
           </SuccessMotion>
           <article className={`${styles.ticket} ${styles.receipt}`} aria-label={m("Transfer receipt details")}>
             {done.statusOnly ? <>
               <p>{m("Stellar Testnet reports that the saved transaction succeeded. Check its public receipt for the sender, recipient and amount. No new transfer was submitted by this check.")}</p>
               <dl className={styles.details}><div className={styles.addressRow}><dt>{m("Transaction hash")}</dt><dd className={styles.address}>{done.hash}</dd></div></dl>
             </> : <>
-            <div className={styles.recipientSummary}>
-              <AccountAvatar name={recipientHandle} photoUrl={shownIdentity?.photoUrl ?? null} size={42} alt={`@${recipientHandle}`} />
-              <div><span>{m("To")}</span><strong>@{recipientHandle}</strong></div>
-              <span className={styles.receiptMark} aria-hidden="true">{Ico.check({ c: T.moneyIn, size: 24 })}</span>
-            </div>
-            {done.amount ? <>
-              <div className={styles.receiptAmount}>{exactXlm(done.amount.amountStroops)} <small>Testnet XLM</small></div>
-              {done.amount.usdEstimate ? <p className={styles.nativeUnit}>≈ {done.amount.usdEstimate} · {m("USD estimate at review")} · CoinGecko</p> : null}
-            </> : null}
-            <dl className={styles.details}>
-              <div><dt>{m("Network")}</dt><dd>Stellar Testnet</dd></div>
-              {done.address ? <div className={styles.addressRow}><dt>{m("Recipient wallet")}</dt><dd className={styles.address}>{done.address}</dd></div> : null}
-            </dl>
+              <dl className={styles.receiptRows}>
+                <div><dt>{m("From")}</dt><dd>{m("Your wallet")}</dd></div>
+                <div><dt>{m("To")}</dt><dd>@{recipientHandle}</dd></div>
+                <div><dt>{m("Date")}</dt><dd>{done.confirmedAt ? new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(done.confirmedAt) : m("Just now")}</dd></div>
+                {done.address ? <div className={styles.addressRow}><dt>{m("Recipient wallet")}</dt><dd className={styles.address}><details><summary>{shortAddress(done.address)}</summary><span>{done.address}</span></details></dd></div> : null}
+                {done.hash || done.localReceiptId ? <div className={styles.addressRow}><dt>{m("Receipt ID")}</dt><dd className={styles.address}><details><summary>{shortAddress(done.hash ?? done.localReceiptId!)}</summary><span>{done.hash ?? done.localReceiptId}</span></details></dd></div> : null}
+              </dl>
+              {done.amount || done.link ? <details className={styles.receiptDetails}>
+                <summary>{m("Transfer details")}</summary>
+                <dl className={styles.details}>
+                  {done.amount ? <div><dt>{m("Amount")}</dt><dd>{exactXlm(done.amount.amountStroops)} Testnet XLM</dd></div> : null}
+                  {done.amount?.usdEstimate ? <div><dt>{m("USD estimate at review")}</dt><dd>{done.amount.usdEstimate} · CoinGecko</dd></div> : null}
+                  {!isLocalPreview ? <div><dt>{m("Network")}</dt><dd>Stellar Testnet</dd></div> : null}
+                  {done.feeStroops ? <div><dt>{m("Maximum network fee")}</dt><dd>{exactXlm(done.feeStroops)} XLM</dd></div> : null}
+                </dl>
+                {done.link ? <a className={styles.explorerLink} href={done.link} target="_blank" rel="noopener noreferrer">{m("View transaction on Stellar ↗")}</a> : null}
+              </details> : null}
             </>}
-            {done.link ? <a className={styles.explorerLink} href={done.link} target="_blank" rel="noopener noreferrer">{m("View transaction on Stellar ↗")}</a> : null}
+            {done.statusOnly && done.link ? <a className={styles.explorerLink} href={done.link} target="_blank" rel="noopener noreferrer">{m("View transaction on Stellar ↗")}</a> : null}
           </article>
           {isLocalPreview ? <div className={styles.actions}>
             <Btn kind="primary" onClick={() => { setDone(null); setRecipient(null); setAmount(""); setTo(""); setErr(""); }}>{m("Send again")}</Btn>
@@ -493,18 +510,15 @@ export default function SendScreen({ initialTo }: { initialTo?: string }) {
                 <input className={styles.amountInput} id="send-amount" aria-describedby="send-unit" value={amount} maxLength={64} onChange={e => editAmount(e.target.value)} inputMode="decimal" placeholder="0" style={{ width: `${Math.max(1, amount.length)}ch` }} />
               </div>
               <div id="send-unit">
-                {units !== null && units > 0n && withinAmountLimit ? <p className={styles.draftAmount}>{exactXlm(units.toString())} <small>Testnet XLM</small></p> : null}
-                {usesMarketInput ? <>
-                  {draftUsdEstimate ? <p className={styles.nativeUnit}>≈ {draftUsdEstimate} · {m("USD estimate")} · CoinGecko</p> : null}
-                  {!freshQuote ? <div className={styles.quoteRecovery} role="status">
-                    <p>{priceLoading ? m("Loading the CoinGecko quote…") : quote.status === "stale"
-                      ? m("The CoinGecko quote is stale.")
-                      : m("A fresh CoinGecko quote is unavailable.")}</p>
-                    {!priceLoading ? <button className={styles.refreshQuote} type="button" aria-describedby="send-unit" disabled={priceLoading} onClick={() => void refresh(true)}>{m("Refresh quote")}</button> : null}
-                  </div> : null}
-                </> : <p className={styles.nativeUnit}>{m("Testnet XLM · illustrative rate")}</p>}
+                {!usesMarketInput ? <p className={styles.nativeUnit}>{m("Testnet XLM · illustrative rate")}</p> : null}
               </div>
-              <AvailableWalletBalance amountStroops={units} marketPrices={prices} showUsdEstimate={usesMarketInput} />
+              <AvailableWalletBalance amountStroops={units} marketPrices={prices} sendForm showUsdEstimate={usesMarketInput} />
+              {usesMarketInput && !freshQuote ? <div className={styles.quoteRecovery} role="status">
+                <p>{priceLoading ? m("Loading the CoinGecko quote…") : quote.status === "stale"
+                  ? m("The CoinGecko quote is stale.")
+                  : m("A fresh CoinGecko quote is unavailable.")}</p>
+                {!priceLoading ? <button className={styles.refreshQuote} type="button" aria-describedby="send-unit" disabled={priceLoading} onClick={() => void refresh(true)}>{m("Refresh quote")}</button> : null}
+              </div> : null}
               <div className={styles.presets} aria-label={m("Quick amounts")}>
                 {QUICK[sendCurrency].map(q => <button className={styles.preset} key={q} type="button" aria-pressed={amount === q} onClick={() => editAmount(q)}>{formatLocalAmount(Number(q), sendCurrency)}</button>)}
               </div>
@@ -526,49 +540,53 @@ export default function SendScreen({ initialTo }: { initialTo?: string }) {
                 <div className={styles.sheetHandle} aria-hidden="true" />
                 <header className={styles.sheetHeader}>
                   <h2 id={reviewTitle}>{m("Review transfer")}</h2>
-                  <button ref={closeReview} className={styles.sheetClose} disabled={pending} type="button" onClick={discardRecipient} aria-label={m("Back")}>×</button>
+                  <button ref={closeReview} className={styles.sheetClose} disabled={pending} type="button" onClick={discardRecipient} aria-label={m("Close")}>×</button>
                 </header>
                 <div className={styles.reviewScroll}>
             <article className={styles.reviewTicket} aria-label={m("Transfer review details")}>
             <p className={styles.reviewTestnet}><span className={styles.summaryTag}>Testnet</span>{m("Test money only. It has no real value.")}</p>
             <div className={styles.reviewSummary}>
-              <strong className={styles.summaryAmount}>{recipient.input ? formatLocalAmount(Number(recipient.input.amount), recipient.input.currency) : exactXlm(recipient.amountStroops)}</strong>
-              <p className={styles.summaryNative}><span>{exactXlm(recipient.amountStroops)} <small>Testnet XLM</small></span>
-                {recipient.usdEstimate ? <span>≈ {recipient.usdEstimate} · {m("USD estimate at review")} · CoinGecko</span> : recipient.input ? <span>{m("Demo input")}</span> : null}
-              </p>
+              <strong className={styles.summaryAmount}>{reviewAmount(recipient.input, recipient.amountStroops)}</strong>
+              <p className={styles.summaryNative}>{exactXlm(recipient.amountStroops)} Testnet XLM · {m("USD estimate at review")}</p>
             </div>
             <p className={styles.reviewSectionLabel}>{m("From")}</p>
             <div className={styles.reviewPartyCard}>
               <AccountAvatar name={mine ?? "?"} photoUrl={accountPhoto.profile?.photoUrl ?? null} size={40} alt={mine ? `@${mine}` : m("Your account")} />
-              <div><strong>{mine ? `@${mine}` : m("Your account")}</strong></div>
+              <div><strong>{m("Salapi balance")}</strong>
+                <AvailableWalletBalance amountStroops={BigInt(recipient.amountStroops)} compact marketPrices={prices} showUsdEstimate review />
+              </div>
             </div>
             <p className={styles.reviewSectionLabel}>{m("To")}</p>
             <div className={styles.reviewPartyCard}>
               <AccountAvatar name={recipientHandle} photoUrl={shownIdentity?.photoUrl ?? null} size={40} alt={`@${recipientHandle}`} />
               <div><strong>@{recipientHandle}</strong>
                 {recipientHandle !== recipient.username ? <small>{m("Via alias @{username}", { username: recipient.username })}</small> : null}
+                <small>{shortAddress(recipient.address)}</small>
               </div>
             </div>
-            <div className={styles.reviewEvidence}>
-              <p className={styles.verifiedRecipient}>{Ico.check({ c: T.moneyIn, size: 14 })}{isLocalPreview ? m("Example recipient") : m("Username registered on Stellar Testnet")}</p>
+            <dl className={styles.reviewEvidenceList}>
+              {recipient.feeStroops ? <div className={styles.reviewFee}><dt>{m("Fee")}</dt><dd><span>{m("Free")}</span><small>{exactXlm(recipient.feeStroops)} XLM · {m("Maximum network fee")}</small></dd></div> : null}
+            </dl>
+            <details className={styles.reviewDisclosure}>
+              <summary>{m("Network and recipient details")}</summary>
+              <div className={styles.reviewEvidence}>
+                <p className={styles.verifiedRecipient}>{Ico.check({ c: T.moneyIn, size: 14 })}{isLocalPreview ? m("Example recipient") : m("Username registered on Stellar Testnet")}</p>
               <dl>
                 <div className={styles.reviewNetwork}><dt>{m("Network")}</dt><dd><span aria-hidden="true" />Stellar Testnet</dd></div>
-                <div className={styles.reviewWallet}><dt>{m("Recipient wallet")}</dt><dd>{recipient.address}</dd></div>
-                {recipient.feeStroops ? <div className={styles.reviewFee}><dt>{m("Maximum network fee")}</dt><dd>{exactXlm(recipient.feeStroops)} XLM</dd></div> : null}
+                <div className={styles.reviewWallet}><dt>{m("Recipient wallet")}</dt><dd><details><summary>{m("Show full wallet address")}</summary><span>{recipient.address}</span></details></dd></div>
               </dl>
               <p>{isLocalPreview ? m("This recipient is an example. Confirming shows a local receipt only.") : m("A registered username could still be the wrong person. Match this username and wallet with your recipient before confirming.")}</p>
               {!isLocalPreview ? <small>{m("This review expires in 2 minutes. If it expires, review the transfer again.")}</small> : null}
               {!isLocalPreview ? <details className={styles.photoNote}><summary>{m("About profile photos")}</summary><p>{photoLoading ? m("Loading the permitted account photo…") : m("Photos appear only when available and permitted by their owner. Otherwise, initials are shown. A photo is not proof of identity.")}</p></details> : null}
-            </div>
+              </div>
+            </details>
             </article>
                   {!usesMarketInput ? <p className={styles.notice}>{m("Testnet forms use fixed demo conversion, not the CoinGecko market estimate. Review the exact XLM before confirming.")}</p> : null}
                   {err ? <p role="alert" className={styles.error}>{moneyMessage(locale, err)}</p> : null}
                 </div>
           <div className={styles.reviewDock} data-testid="transfer-review-actions">
-            <AvailableWalletBalance amountStroops={BigInt(recipient.amountStroops)} compact />
             <div className={styles.actions}>
-              <Btn kind="primary" disabled={pending} loading={pending} onClick={doSend}>{isLocalPreview ? m("Confirm local demo") : m("Confirm Testnet transfer")}</Btn>
-              <Btn kind="ghost" size="md" disabled={pending} onClick={discardRecipient}>{m("Edit transfer")}</Btn>
+              <Btn kind="primary" disabled={pending} loading={pending} onClick={doSend}>{isLocalPreview ? m("Confirm local demo") : m("Send")}</Btn>
             </div>
           </div>
               </div>

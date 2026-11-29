@@ -7,10 +7,10 @@ import { formatMarketValue, validateMarketPrices, type MarketPriceResult } from 
 import { isLocalPreview } from "@/lib/local-preview";
 import styles from "./AvailableWalletBalance.module.css";
 const COPY = {
-  en: { title: "Available balance", loading: "Checking your wallet…", unavailable: "Balance unavailable", retry: "Refresh balance", note: "Testnet XLM, after reserve and liabilities. Leave room for network fees.", compactNote: "After reserve and liabilities. Network fees extra.", reserve: "Network reserve", over: "This amount exceeds your available XLM.", demo: "Local demo, no live wallet balance." },
-  id: { title: "Saldo tersedia", loading: "Memeriksa wallet kamu…", unavailable: "Saldo belum tersedia", retry: "Muat ulang saldo", note: "XLM Testnet, setelah cadangan dan kewajiban. Sisakan saldo untuk biaya jaringan.", compactNote: "Setelah cadangan dan kewajiban. Biaya jaringan terpisah.", reserve: "Cadangan jaringan", over: "Nominal ini melebihi XLM yang tersedia.", demo: "Simulasi lokal, bukan saldo wallet live." },
-  tl: { title: "Available na balanse", loading: "Sinusuri ang wallet mo…", unavailable: "Hindi available ang balanse", retry: "I-refresh ang balanse", note: "Testnet XLM, matapos ang reserve at liabilities. Magtira para sa network fees.", compactNote: "Matapos ang reserve at liabilities. Hiwalay ang network fees.", reserve: "Network reserve", over: "Higit ang halaga sa available mong XLM.", demo: "Lokal na demo, hindi live wallet balance." },
-  vi: { title: "Số dư khả dụng", loading: "Đang kiểm tra ví…", unavailable: "Chưa có số dư", retry: "Tải lại số dư", note: "XLM Testnet sau dự trữ và nghĩa vụ. Giữ lại tiền cho phí mạng.", compactNote: "Sau dự trữ và nghĩa vụ. Phí mạng tính riêng.", reserve: "Dự trữ mạng", over: "Số tiền vượt quá XLM khả dụng.", demo: "Mô phỏng cục bộ, không phải số dư ví thật." },
+  en: { title: "Available balance", available: "Available", estimated: "Estimated amount", loading: "Checking your wallet…", unavailable: "Balance unavailable", retry: "Refresh balance", note: "Testnet XLM, after reserve and liabilities. Leave room for network fees.", compactNote: "After reserve and liabilities. Network fees extra.", reserve: "Network reserve", over: "This amount exceeds your available XLM.", demo: "Local demo, no live wallet balance." },
+  id: { title: "Saldo tersedia", available: "Tersedia", estimated: "Perkiraan nominal", loading: "Memeriksa wallet kamu…", unavailable: "Saldo belum tersedia", retry: "Muat ulang saldo", note: "XLM Testnet, setelah cadangan dan kewajiban. Sisakan saldo untuk biaya jaringan.", compactNote: "Setelah cadangan dan kewajiban. Biaya jaringan terpisah.", reserve: "Cadangan jaringan", over: "Nominal ini melebihi XLM yang tersedia.", demo: "Simulasi lokal, bukan saldo wallet live." },
+  tl: { title: "Available na balanse", available: "Available", estimated: "Tinatayang halaga", loading: "Sinusuri ang wallet mo…", unavailable: "Hindi available ang balanse", retry: "I-refresh ang balanse", note: "Testnet XLM, matapos ang reserve at liabilities. Magtira para sa network fees.", compactNote: "Matapos ang reserve at liabilities. Hiwalay ang network fees.", reserve: "Network reserve", over: "Higit ang halaga sa available mong XLM.", demo: "Lokal na demo, hindi live wallet balance." },
+  vi: { title: "Số dư khả dụng", available: "Khả dụng", estimated: "Số tiền ước tính", loading: "Đang kiểm tra ví…", unavailable: "Chưa có số dư", retry: "Tải lại số dư", note: "XLM Testnet sau dự trữ và nghĩa vụ. Giữ lại tiền cho phí mạng.", compactNote: "Sau dự trữ và nghĩa vụ. Phí mạng tính riêng.", reserve: "Dự trữ mạng", over: "Số tiền vượt quá XLM khả dụng.", demo: "Mô phỏng cục bộ, không phải số dư ví thật." },
 };
 type Response = { ok: true; ownerId: string; balance: AvailableBalance };
 function valid(value: unknown): value is Response {
@@ -18,20 +18,27 @@ function valid(value: unknown): value is Response {
   const v = value as Response;
   return v.ok === true && typeof v.ownerId === "string" && !!v.balance && [v.balance.availableStroops, v.balance.nativeStroops, v.balance.reserveStroops, v.balance.liabilitiesStroops].every(x => typeof x === "string" && /^\d{1,20}$/.test(x));
 }
-export default function AvailableWalletBalance({ amountStroops, compact = false, detailsOpen = false, marketPrices, showUsdEstimate = false }: { amountStroops?: bigint | null; compact?: boolean; detailsOpen?: boolean; marketPrices?: MarketPriceResult; showUsdEstimate?: boolean }) {
+export default function AvailableWalletBalance({ amountStroops, compact = false, detailsOpen = false, marketPrices, sendForm = false, showUsdEstimate = false, review = false, showAmountEstimate = true }: { amountStroops?: bigint | null; compact?: boolean; detailsOpen?: boolean; marketPrices?: MarketPriceResult; sendForm?: boolean; showUsdEstimate?: boolean; review?: boolean; showAmountEstimate?: boolean }) {
   const { locale } = useT(), c = COPY[locale];
   const state = useOwnedAccountRead("/api/account/spending", valid);
   if (isLocalPreview) return <p className={styles.demo}>{c.demo}</p>;
-  if (state.status === "guest") return null;
   const balance = state.value?.balance;
   const checkedPrices = marketPrices ? validateMarketPrices(marketPrices) : null;
   const usdEstimate = showUsdEstimate && balance && checkedPrices?.status === "fresh"
     ? formatMarketValue(balance.availableStroops, checkedPrices, "en") : null;
+  const amountEstimate = sendForm && showAmountEstimate && checkedPrices?.status === "fresh" && amountStroops != null && amountStroops > 0n
+    ? `${formatStroops(amountStroops)} XLM` : null;
+  if (state.status === "guest") return null;
+  const usdBalanceLabel = usdEstimate ? `${c.available} ${usdEstimate}` : c.title;
   return <aside className={styles.balance} data-testid="available-wallet-balance" aria-label={c.title}>
-    <div><span>{usdEstimate ? `Available ${usdEstimate}` : c.title}</span>{balance ? <strong>{formatStroops(balance.availableStroops)} <small>XLM</small></strong>
-      : <span role="status">{state.status === "loading" ? c.loading : c.unavailable}</span>}
+    <div className={sendForm ? styles.sendFormBalance : review ? styles.reviewBalance : undefined}>
+      <span>{usdBalanceLabel}</span>
+      {sendForm && usdEstimate && amountEstimate ? <strong aria-label={`${c.estimated}: ${amountEstimate}`}>≈ {amountEstimate}</strong>
+        : (sendForm || review) && usdEstimate ? null
+          : balance ? <strong>{formatStroops(balance.availableStroops)} <small>XLM</small></strong>
+            : <span role="status">{state.status === "loading" ? c.loading : c.unavailable}</span>}
       <button type="button" onClick={state.refresh} disabled={state.status === "loading"} aria-label={c.retry}>↻</button></div>
-    {balance ? <><p>{compact ? c.compactNote : c.note}</p>{amountStroops != null && amountStroops > BigInt(balance.availableStroops) ? <p className={styles.error} role="alert">{c.over}</p> : null}
-      {!compact && <details open={detailsOpen}><summary>{c.reserve}: {formatStroops(balance.reserveStroops)} XLM</summary><span>{formatStroops(balance.nativeStroops)} XLM total · {formatStroops(balance.liabilitiesStroops)} XLM liabilities</span></details>}</> : null}
+    {balance ? <>{!sendForm ? <p>{compact ? c.compactNote : c.note}</p> : null}{amountStroops != null && amountStroops > BigInt(balance.availableStroops) ? <p className={styles.error} role="alert">{c.over}</p> : null}
+      {!compact && <details open={detailsOpen}><summary>{c.reserve}: {formatStroops(balance.reserveStroops)} XLM</summary><span>{c.note} {formatStroops(balance.availableStroops)} XLM available · {formatStroops(balance.nativeStroops)} XLM total · {formatStroops(balance.liabilitiesStroops)} XLM liabilities</span></details>}</> : null}
   </aside>;
 }
