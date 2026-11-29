@@ -91,12 +91,14 @@ function CauseCard({ campaign, circleId, now, category, featured, saved, onSave,
   // immutable on-chain QA title ("QA Circles: <slug>").
   const circle = circleId ? SEED_CIRCLES.find(item => item.id === circleId) : undefined;
   const title = circle ? circleDisplayTitle(circle.id, locale) ?? campaign.title : campaign.title;
-  const href = circle ? `/circles/${encodeURIComponent(circle.id)}` : `/campaigns?id=${encodeURIComponent(campaign.id)}`;
+  // D4-linked causes should open their own live escrow details. The Circles
+  // route is a separate fictional example and must not replace this campaign.
+  const href = `/campaigns?id=${encodeURIComponent(campaign.id)}`;
   const categoryId = category.toLowerCase().replace(/[^a-z]+/g, "-");
   const raised = formatIllustrativeUsd(campaign.total);
   const amount = formatStroops(campaign.total);
   const media = vaultCampaignMedia(campaign, localPreview);
-  const coverSrc = media?.coverSrc ?? circle?.coverImage;
+  const coverSrc = media?.coverSrc;
   return <span className={styles.cardWrap} data-featured={featured || undefined} data-short={featured || undefined}>
     <Link href={href} className={`${styles.causeCard} ${featured ? styles.featuredCard : styles.smallCard}`} data-featured={featured || undefined}>
       <span className={styles.cover}>

@@ -44,11 +44,32 @@
 .campaignFeedbackLinks { display:flex; flex-wrap:wrap; gap:12px; padding:2px 0; }
 .campaignFeedbackLinks a { color:#476184; font-size:11px; font-weight:600; text-decoration:none; }
 .campaignFeedbackLinks a:hover { color:#2563eb; text-decoration:underline; }
-.campaignTabs { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:4px; padding:4px; border-radius:12px; background:#f0f2f5; }
-.campaignTabs a { display:grid; place-items:center; min-height:36px; border-radius:9px; color:#607394; font-size:10px; font-weight:600; text-decoration:none; }
-.campaignTabs a:hover,.campaignTabs a:focus-visible { background:#fff; color:#2563eb; }
+.campaignTabs { position:sticky; top:56px; z-index:8; display:grid; grid-template-columns:repeat(auto-fit,minmax(56px,1fr)); gap:4px; padding:4px; border:1px solid #e2e8f2; border-radius:13px; background:#f0f2f5ed; backdrop-filter:blur(12px); }
+.campaignTabs button { display:grid; place-items:center; min-width:0; min-height:40px; padding:4px; border:0; border-radius:9px; background:transparent; color:#607394; font:600 11px/1.3 var(--font-geist-sans),system-ui,sans-serif; cursor:pointer; }
+.campaignTabs button[aria-selected="true"] { background:#fff; color:#2451d4; box-shadow:0 1px 4px #19345a18; }
+.campaignTabs button:hover,.campaignTabs button:focus-visible { background:#fff; color:#2563eb; }
+.detailOrganizer { display:flex; align-items:center; gap:10px; min-width:0; padding:12px; border:1px solid #e5eaf2; border-radius:15px; background:#fff; color:#334155; }
+.detailOrganizer>svg { flex:0 0 auto; color:#71819a; }
+.detailOrganizer>span { display:grid; gap:3px; min-width:0; }
+.detailOrganizer small { color:#64748b; font-size:10px; }
+.detailOrganizer strong { color:#15233c; font-size:13px; }
+.detailOrganizer a { max-width:100%; color:#355bd4; font-size:10px; overflow-wrap:anywhere; }
+.detailHeading { display:grid; gap:5px; }
+.detailHeading h1 { margin:2px 0 4px; color:#14213a; font-size:clamp(23px,6vw,28px); font-weight:750; letter-spacing:-.045em; line-height:1.16; overflow-wrap:anywhere; }
+.detailCategory { justify-self:start; padding:6px 10px; border-radius:999px; background:#eaf1ff; color:#3155b7; font-size:10px; font-weight:700; }
+.detailGoalNote { display:grid; gap:4px; padding:12px; border:1px solid #e3e9f2; border-radius:14px; background:#fff; }
+.detailGoalNote strong { color:#233652; font-size:11px; }
+.detailGoalNote span { color:#22324c; font-size:13px; font-weight:650; }
+.detailGoalNote small { color:#687991; font-size:10px; line-height:1.45; }
 .anchor { display:block; scroll-margin-top:70px; }
 .campaignActivity { display:grid; gap:12px; scroll-margin-top:70px; }
+.detailTabPanel { display:grid; gap:12px; min-width:0; padding-bottom:10px; }
+.detailTabPanel[hidden] { display:none; }
+.storyCard { padding:16px; border:1px solid #e0e7f1; border-radius:17px; background:#fff; }
+.storyCard h2,.proofHeading { margin:0 0 8px; color:#17263e; font-size:16px; font-weight:700; line-height:1.3; }
+.storyCard p { margin:0; color:#243650; font-size:13px; line-height:1.55; }
+.storyCard small { display:block; margin-top:10px; color:#667890; font-size:10px; line-height:1.5; }
+.proofIntro { margin:0; color:#62738b; font-size:11px; line-height:1.5; }
 .organizerProfile { display: flex; align-items: center; gap: 10px; padding-bottom: 12px; border-bottom: 1px solid #e7edf6; color: #101d35; }
 .organizerProfile img { width: 44px; height: 44px; border-radius: 50%; object-fit: cover; flex-shrink: 0; border: 2px solid #fff; box-shadow: 0 0 0 1px #dce5f2; }
 .organizerProfile > span { display: grid; gap: 3px; min-width: 0; flex: 1; }
@@ -65,9 +86,14 @@
 .metrics strong span { display:block; color:#607394; font-size:10px; letter-spacing:0; margin-top:3px; font-weight:500; }
 .donationForm { display:grid; gap:10px; border-top:1px solid #e7edf6; padding-top:12px; }
 .donationForm[id] { scroll-margin-top:64px; }
-.detailActions { position:sticky; bottom:calc(74px + env(safe-area-inset-bottom,0px)); z-index:10; display:grid; margin:0; padding:11px 16px max(12px,env(safe-area-inset-bottom,0px)); border-top:1px solid #e4e9f1; background:#f7f7f7ed; box-shadow:0 -8px 20px #101d350d; backdrop-filter:blur(14px); }
-.detailDonate { display:flex; width:100%; min-height:52px; align-items:center; justify-content:center; box-sizing:border-box; border:0; border-radius:999px; background:linear-gradient(180deg,#294cdd,#4d7cff); color:#fff; font:650 15px/20px var(--font-geist-sans),system-ui,sans-serif; text-decoration:none; }
+.detailActions { position:sticky; bottom:calc(74px + env(safe-area-inset-bottom,0px)); z-index:10; display:grid; grid-template-columns:50px 68px minmax(0,1fr); gap:8px; margin:0 -18px; padding:11px 16px max(12px,env(safe-area-inset-bottom,0px)); border-top:1px solid #e4e9f1; background:#f7f7f7ed; box-shadow:0 -8px 20px #101d350d; backdrop-filter:blur(14px); }
+.detailSave,.detailShare { display:flex; min-width:0; min-height:52px; flex-direction:column; align-items:center; justify-content:center; gap:3px; padding:3px; border:1px solid #dfe6f0; border-radius:14px; background:#fff; color:#36527e; font:650 10px/1.2 var(--font-geist-sans),system-ui,sans-serif; cursor:pointer; }
+.detailSave[aria-pressed="true"] { border-color:#c2d1fb; background:#edf3ff; color:#3155b7; }
+.detailSave:disabled { opacity:.5; cursor:not-allowed; }
+.detailShare:hover,.detailSave:hover { border-color:#b9c9e8; }
+.detailDonate { display:flex; width:100%; min-width:0; min-height:52px; align-items:center; justify-content:center; box-sizing:border-box; border:0; border-radius:999px; background:linear-gradient(180deg,#294cdd,#4d7cff); color:#fff; font:650 14px/20px var(--font-geist-sans),system-ui,sans-serif; text-decoration:none; }
 .detailDonate:disabled { border:1px solid #e0e7f1; background:#eef2f8; color:#667895; }
+.detailActionNotice { margin:0; padding:8px 10px; border-radius:10px; background:#eef4ff; color:#35517b; font-size:10px; line-height:1.4; }
 .donationForm small { color:#607394; font-size:10px; line-height:1.45; }
 .formGrid { display:grid; grid-template-columns:minmax(0,1fr); gap:10px; }
 .field { display:grid; gap:6px; min-width:0; font-size:11px; font-weight:600; color:#607394; }
@@ -94,7 +120,7 @@
 .filters button { min-height:44px; }
 .footer { display:grid; justify-items:center; gap:7px; border-top:1px solid #dce5f2; padding-top:16px; margin-top:4px; }
 .footer small { color:#8593aa; font-size:10px; }
-@media (max-width:380px) { .body { padding-inline:14px; } .hero { padding:14px; grid-template-columns:minmax(0,1fr) 60px; gap:8px; } .hero h1 { font-size:26px; } .doodle { width:60px; height:70px; } .card { padding:14px; } .toolbar a,.toolbar button { font-size:10px; padding:6px 4px; } .presets button { font-size:10px; } }
+@media (max-width:380px) { .body { padding-inline:14px; } .hero { padding:14px; grid-template-columns:minmax(0,1fr) 60px; gap:8px; } .hero h1 { font-size:26px; } .doodle { width:60px; height:70px; } .card { padding:14px; } .detailCampaignCard { padding:0; } .toolbar a,.toolbar button { font-size:10px; padding:6px 4px; } .presets button { font-size:10px; } .detailActions { margin-inline:-14px; padding-inline:12px; gap:6px; grid-template-columns:48px 64px minmax(0,1fr); } .detailDonate { font-size:12px; } .detailSave,.detailShare { font-size:9px; } .detailHeading h1 { font-size:23px; } }
 .donorRecord { padding: 13px; border-radius: 12px; background: #f2f6fc; }
 .donorRecord p { margin: 7px 0 0; font-size: 12px; line-height: 1.6; font-variant-numeric: tabular-nums; }
 .donorRecord small { display: block; margin-top: 6px; color: #63728a; font-size: 10px; line-height: 1.6; }

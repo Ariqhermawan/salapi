@@ -172,7 +172,8 @@ test("actual server page dispatches without action calls and preserves direct D4
         assert.equal(nodes(tree).some(node => node.type === "CampaignScreen"), false);
         continue;
       }
-      assert.equal(nodes(tree).find(node => node.type === "CampaignDiscoveryNav")?.props.view, direct ? undefined : expected);
+      const nav = nodes(tree).find(node => node.type === "CampaignDiscoveryNav");
+      assert.equal(nav?.props.view, expected === "examples" && !direct ? "examples" : undefined);
       if (expected === "examples") {
         assert.equal(nodes(tree).find(node => node.type === "CirclesDiscoverScreen")?.props.campaignEntry, true);
         assert.equal(nodes(tree).some(node => node.type === "CampaignScreen"), false);
@@ -312,7 +313,7 @@ test("catalog entry and explicit flag0 examples retain truthful labels and separ
 function campaignCard(campaign: Campaign, preview: boolean, locale: Locale = "en", viewer?: string | null) {
   const local = previewModule(preview), media = {} as { vaultCampaignMedia: unknown };
   runInNewContext(compile("../lib/vault-campaign-media.ts"), { exports: media, require(name: string) { assert.equal(name, "./local-preview"); return local; } });
-  let cursor = 0; const states: unknown[] = [], donationOpens: { campaign: Campaign; amount: string }[] = [];
+  let cursor = 0; const states: unknown[] = [], donationOpens: { campaign: Campaign; amount: string }[] = [], saveCalls: number[] = [];
   const calls = { network: 0, action: 0, storage: 0 };
   const forbidden = (kind: keyof typeof calls) => () => { calls[kind]++; throw Error(`Forbidden ${kind}`); };
   const exports = {} as { cardForTest(props: unknown): Element };
@@ -323,7 +324,7 @@ function campaignCard(campaign: Campaign, preview: boolean, locale: Locale = "en
       if (name === "react") return { useState(initial: unknown) { const i = cursor++; if (!(i in states)) states[i] = initial; return [states[i], (value: unknown) => { states[i] = value; }]; }, useRef: () => ({ current: null }), useEffect() {}, useCallback: (fn: unknown) => fn };
       if (name === "next/link") return { default: "Link" };
       if (name === "next/image") return { default: "Image" };
-      if (name === "@phosphor-icons/react/dist/csr/Heart") return { Heart: "Heart" };
+      if (name === "@phosphor-icons/react") return { BookmarkSimple: "BookmarkSimple", Heart: "Heart", ShareNetwork: "ShareNetwork", UserCircle: "UserCircle" };
       if (name === "@/components/D4CampaignGallery") return { default: "D4CampaignGallery" };
       // Independently tested ledger/subscription/organizer panels are isolated
       // boundaries here. Discovery still forbids all action/network/storage use.
@@ -345,12 +346,14 @@ function campaignCard(campaign: Campaign, preview: boolean, locale: Locale = "en
       if (name === "@/lib/i18n/revamp-account") return accountCopy;
       if (name === "@/lib/i18n/revamp-circles") return circlesCopy;
       if (name === "@/lib/i18n/circles-content") return contentCopy;
+      if (name === "@/lib/circles/seed") return seed;
       if (name === "@/lib/ui/testnet-donor") return { campaignDonorBadge };
       if (name === "@/lib/ui/useCirclesSignupIdentity") return { useCirclesSignupIdentity: () => ({ identity: { status: "guest" }, refresh: () => {}, captureOwnerRevision: () => 0, isCurrentOwner: () => true }) };
       if (name === "@/lib/ui/useGoBack") return { useGoBack: () => forbidden("action") };
       if (["@/components/AvailableWalletBalance", "@/components/CampaignDonationBadge"].includes(name)) return { __esModule: true, default: () => null };
       if (name === "@/app/campaign-actions") return new Proxy({}, { get: () => forbidden("action") });
       if (name === "@/app/campaign-donor-actions") return { campaignDonorRecord: forbidden("action") };
+      if (name === "@/app/campaign-saved-actions") return { readAccountSavedCampaigns: forbidden("action"), setAccountSavedCampaign: forbidden("action") };
       if (name === "@/lib/ui/useUnresolvedSubmission") return { useUnresolvedSubmission: forbidden("action") };
       if (name === "@/lib/campaign-preview-storage") return { saveCampaignPreview: forbidden("storage") };
       if (name === "@/components/ui/SubmissionStatusPanel" || name === "@/components/ui/SuccessMotion") return { default: "Stub" };
@@ -360,9 +363,15 @@ function campaignCard(campaign: Campaign, preview: boolean, locale: Locale = "en
     },
   });
   const render = () => { cursor = 0; return exports.cardForTest({ c: campaign, now: BigInt(local.PREVIEW_TIME), viewer: viewer === undefined ? local.PREVIEW_WALLET.address : viewer, busy: false, detail: true,
-    run() {}, onOpenDonation(c: Campaign, amount: string) { donationOpens.push({ campaign: c, amount }); }, onPreviewUpdate: forbidden("storage") }); };
+    run() {}, saved: false, saveBusy: false, saveMessage: "", onSave() { saveCalls.push(Date.now()); }, onOpenDonation(c: Campaign, amount: string) { donationOpens.push({ campaign: c, amount }); }, onPreviewUpdate: forbidden("storage") }); };
   let tree = render();
-  return { calls, donationOpens, get tree() { return tree; }, openDonation() {
+  return { calls, donationOpens, saveCalls, get tree() { return tree; }, selectTab(tab: string) {
+    const button = nodes(tree).find(node => node.type === "button" && node.props.role === "tab" && text(node) === tab); assert.ok(button);
+    (button.props.onClick as () => void)(); tree = render();
+  }, save() {
+    const button = nodes(tree).find(node => node.type === "button" && node.props["aria-label"] === "Save this cause"); assert.ok(button);
+    (button.props.onClick as () => void)(); tree = render();
+  }, openDonation() {
     const button = nodes(tree).find(node => node.type === "button" && node.props.id === `campaign-donate-${campaign.id}`); assert.ok(button);
     (button.props.onClick as () => void)(); tree = render();
   } };
@@ -379,6 +388,20 @@ test("D4 detail opens the separate donation amount stage without changing campai
   }
 });
 
+test("D4 detail has working in-place Story, Activity, and Proof tabs plus selected-cause Save action", () => {
+  const campaign = previewModule(true).PREVIEW_CAMPAIGNS[0], screen = campaignCard(campaign, false);
+  const tabs = nodes(screen.tree).filter(node => node.props.role === "tab");
+  assert.deepEqual(tabs.map(tab => text(tab)), ["Story", "Activity", "Proof"]);
+  assert.match(text(screen.tree), /No story has been shared for this cause/);
+  screen.selectTab("Activity");
+  assert.ok(nodes(screen.tree).some(node => node.props.role === "tabpanel" && nodes(node).some(child => child.type === "CampaignReviews")));
+  screen.selectTab("Proof");
+  assert.match(text(screen.tree), /Public proof and fixed terms/);
+  assert.match(text(screen.tree), /Locked terms and recipients/);
+  screen.save(); assert.equal(screen.saveCalls.length, 1);
+  assert.deepEqual(screen.calls, { network: 0, action: 0, storage: 0 });
+});
+
 test("guest D4 detail sends sign-in back to the same campaign", () => {
   const campaign = previewModule(true).PREVIEW_CAMPAIGNS[0];
   const screen = campaignCard(campaign, false, "en", null);
@@ -390,9 +413,9 @@ test("actual D4 media is restricted to canonical preview identity and never appl
   const fixtures = previewModule(true).PREVIEW_CAMPAIGNS;
   for (const campaign of fixtures) for (const preview of [true, false]) {
     const screen = campaignCard(campaign, preview);
-    assert.equal(nodes(screen.tree).filter(node => node.type === "Image").length, preview ? 1 : 0);
-    assert.equal(nodes(screen.tree).some(node => String(node.props.href ?? "").startsWith("/circles/")), preview);
-    if (preview) assert.match(text(screen.tree), /Illustrative cause photo|Fictional organizer example/);
+    assert.equal(nodes(screen.tree).filter(node => node.type === "Image").length, 0, "D4 detail never invents organizer/profile photos");
+    assert.equal(nodes(screen.tree).some(node => String(node.props.href ?? "").startsWith("/circles/")), false);
+    if (preview) assert.equal((nodes(screen.tree).find(node => node.type === "D4CampaignGallery")?.props.examplePhotos as unknown[]).length, 3);
     assert.deepEqual(screen.calls, { network: 0, action: 0, storage: 0 });
   }
   const original = fixtures[0];
@@ -400,7 +423,7 @@ test("actual D4 media is restricted to canonical preview identity and never appl
     const screen = campaignCard(campaign, true);
     assert.equal(nodes(screen.tree).filter(node => node.type === "Image").length, 0);
     assert.equal(nodes(screen.tree).some(node => String(node.props.href ?? "").startsWith("/circles/")), false);
-    assert.ok(nodes(screen.tree).some(node => node.type === "Link" && node.props.href === `/campaigns?id=${campaign.id}`));
+    assert.match(text(screen.tree), new RegExp(`Cause #${campaign.id}`));
   }
 });
 
@@ -408,12 +431,12 @@ test("D4 photo presentation preserves exact escrow/splits/recipients/proof contr
   const fixtures = previewModule(true).PREVIEW_CAMPAIGNS, before = JSON.stringify(fixtures);
   for (const campaign of fixtures) for (const preview of [true, false]) {
     const screen = campaignCard(campaign, preview), split = money.campaignSplit(BigInt(campaign.total), BigInt(campaign.config.creator_cut_bps));
+    screen.selectTab("Proof");
     assert.ok(text(screen.tree).includes(`${formatStroops(campaign.total)} Testnet XLM`));
     assert.ok(text(screen.tree).includes(`${formatStroops(campaign.escrow)} Testnet XLM`));
     assert.ok(text(screen.tree).includes(`On release: ≈ ${formatIllustrativeUsd(split.beneficiary)} to beneficiary (${formatStroops(split.beneficiary)} XLM), ≈ ${formatIllustrativeUsd(split.creator)} to creator (${formatStroops(split.creator)} XLM, ${campaign.config.creator_cut_bps / 100}%).`));
     assert.equal(split.beneficiary + split.creator, BigInt(campaign.total));
     for (const address of [campaign.config.creator, campaign.config.beneficiary, ...campaign.config.approvers]) assert.ok(text(screen.tree).includes(address));
-    assert.ok(nodes(screen.tree).some(node => node.type === "Link" && node.props.href === `/campaigns?id=${campaign.id}`));
     if (campaign.state === "Funding") {
       screen.openDonation();
       assert.equal(screen.donationOpens[0]?.campaign.id, campaign.id);
@@ -427,15 +450,14 @@ test("D4 photo presentation preserves exact escrow/splits/recipients/proof contr
   assert.equal(JSON.stringify(fixtures), before);
 });
 
-test("D4 illustrative labels are four-locale while fixture identity and money stay unchanged", () => {
+test("D4 details keep illustrative organizer profiles out while example galleries stay labelled", () => {
   const campaign = previewModule(true).PREVIEW_CAMPAIGNS[0];
-  for (const locale of LOCALES) {
-    const screen = campaignCard(campaign, true, locale), c = discoveryCopy.campaignDiscoveryCopy(locale);
-    assert.ok(text(screen.tree).includes(c("Fictional organizer example")));
-    assert.ok(text(screen.tree).includes("Maria S."));
-    assert.equal(nodes(screen.tree).find(node => node.type === "Image" && node.props.width === 44)?.props.alt, c("Illustrative profile photo, not a verified identity"));
-    assert.ok(text(screen.tree).includes(formatStroops(campaign.escrow)));
-  }
+  const screen = campaignCard(campaign, true);
+  const gallery = nodes(screen.tree).find(node => node.type === "D4CampaignGallery");
+  assert.ok(gallery);
+  assert.equal((gallery.props.examplePhotos as unknown[]).length, 3);
+  assert.doesNotMatch(text(screen.tree), /Fictional organizer example|Maria S\.|Illustrative profile photo/);
+  assert.ok(text(screen.tree).includes(formatStroops(campaign.escrow)));
 });
 
 test("D4 details bind organizer galleries to campaign identity without rebinding fictional media to live campaigns", () => {
@@ -462,6 +484,7 @@ test("only a positive unrefunded contract-read contribution for the current view
   for (const preview of [true, false]) for (const amount of ["0", "1", "50000000"]) for (const refunded of [true, false]) for (const viewer of [null, base.config.creator]) {
     const campaign = { ...base, contribution: { amount, refunded } };
     const screen = campaignCard(campaign, preview, "en", viewer);
+    screen.selectTab("Proof");
     const badge = nodes(screen.tree).find(node => node.props["data-testid"] === "campaign-donor-badge");
     const eligible = viewer !== null && BigInt(amount) > 0n && !refunded;
     assert.equal(Boolean(badge), eligible);
@@ -481,11 +504,13 @@ test("confirmed donor labels are four-locale and a pending action does not subst
     const c = circlesCopy.circlesCopy(locale);
     for (const preview of [true, false]) {
       const screen = campaignCard({ ...base, contribution: { amount: "1", refunded: false } }, preview, locale);
+      screen.selectTab("Proof");
       const badge = nodes(screen.tree).find(node => node.props["data-testid"] === "campaign-donor-badge");
       assert.equal(text(badge), c(preview ? "Example donor" : "Testnet donor"));
     }
   }
   const awaitingRead = campaignCard({ ...base, contribution: { amount: "0", refunded: false } }, false);
+  awaitingRead.selectTab("Proof");
   awaitingRead.openDonation();
   assert.equal(awaitingRead.donationOpens.length, 1);
   assert.equal(nodes(awaitingRead.tree).some(node => node.props["data-testid"] === "campaign-donor-badge"), false);
