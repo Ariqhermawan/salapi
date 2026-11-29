@@ -67,8 +67,9 @@ export default function SendScreen({ initialTo }: { initialTo?: string }) {
   const [pending, start] = useTransition();
   const [transferPhase, setTransferPhase] = useState<"send" | "check" | null>(null);
   const submitting = useRef(false);
-  const [done, setDone] = useState<{ link?: string; address?: string; hash?: string; statusOnly?: boolean; localReceiptSaved?: boolean; localReceiptId?: string; amount?: ReviewedAmount } | null>(null);
+  const [done, setDone] = useState<{ link?: string; address?: string; hash?: string; statusOnly?: boolean; localReceiptSaved?: boolean; localReceiptId?: string; displayAmount?: string; amount?: ReviewedAmount } | null>(null);
   const [err, setErr] = useState("");
+  const [shareStatus, setShareStatus] = useState("");
   const [unresolved, setUnresolved] = useState<UnresolvedSend | null>(null);
   const unresolvedRef = useRef<UnresolvedSend | null>(null);
   const reviewDialog = useRef<HTMLDialogElement>(null);
@@ -279,7 +280,8 @@ export default function SendScreen({ initialTo }: { initialTo?: string }) {
         if (isLocalPreview && recipient.input) {
           const receipt = recordPreviewTransfer({ recipientHandle: recipient.username, recipientAddress: recipient.address,
             pesos: pesoFromLocal(Number(recipient.input.amount), recipient.input.currency), amountStroops: recipient.amountStroops });
-          setDone({ address: recipient.address, localReceiptSaved: receipt !== null, localReceiptId: receipt?.id, amount: recipient });
+          setDone({ address: recipient.address, localReceiptSaved: receipt !== null, localReceiptId: receipt?.id,
+            displayAmount: formatLocalAmount(Number(recipient.input.amount), recipient.input.currency), amount: recipient });
           if (!receipt) setErr(m("This demo did not move tokens. Browser storage could not save its receipt, so it will not appear in Activity."));
           return;
         }
@@ -289,7 +291,9 @@ export default function SendScreen({ initialTo }: { initialTo?: string }) {
           clearUnresolved();
           rememberRecentSendRecipient(mine, recipient.username);
           if (mine) setRecentRecipients(current => [recipient.username, ...current.filter(handle => handle !== recipient.username)].slice(0, 5));
-          setDone({ link: r.link, address: r.to, amount: { amountStroops: r.amountStroops, usdEstimate: recipient.usdEstimate } });
+          setDone({ link: r.link, address: r.to,
+            displayAmount: recipient.input ? formatLocalAmount(Number(recipient.input.amount), recipient.input.currency) : recipient.usdEstimate ?? exactXlm(r.amountStroops),
+            amount: { amountStroops: r.amountStroops, usdEstimate: recipient.usdEstimate } });
         } else if (r.pending) {
           // If updating storage fails, the existing 'unknown' marker remains.
           if (!retainUnresolved({ hash: r.hash })) {
@@ -322,22 +326,60 @@ export default function SendScreen({ initialTo }: { initialTo?: string }) {
     });
   }
 
+  async function shareReceipt() {
+    if (!done) return;
+    const url = done.link ?? (done.hash ? `https://stellar.expert/explorer/testnet/tx/${done.hash}` : null);
+    if (!url) { setShareStatus(m("The receipt link is unavailable.")); return; }
+    try {
+      if (navigator.share) await navigator.share({ title: m("Salapi Testnet receipt"), url });
+      else { await navigator.clipboard.writeText(url); setShareStatus(m("Receipt link copied.")); }
+    } catch (error) {
+      if (error instanceof DOMException && error.name === "AbortError") return;
+      setShareStatus(m("The receipt link could not be shared here."));
+    }
+  }
+
+  const pendingAmount = recipient?.input
+    ? formatLocalAmount(Number(recipient.input.amount), recipient.input.currency)
+    : formatLocalAmount(Number(amount), sendCurrency);
+  const successHeading = done && !done.statusOnly && done.displayAmount
+    ? m("You sent {amount} to @{username}", { amount: done.displayAmount, username: recipientHandle })
+    : m("Testnet transfer confirmed");
+
   return (
-    <div className={styles.screen}>
-      <AppBar leading={transferPhase ? undefined : <IconButton ariaLabel={m("Back")} onClick={goBack}>{Ico.back({})}</IconButton>} title={transferPhase ? m("Waiting for network confirmation") : done ? m("Transfer receipt") : unresolved ? m("Check submitted transaction") : t("send.title")} trailing={transferPhase || showingForm ? undefined : <IconButton ariaLabel={m("Receive")} onClick={() => router.push("/receive")}>{Ico.qr({})}</IconButton>} />
-      <div className={styles.content}>
-        {!isLocalPreview && !showingForm ? <section className={styles.intro} aria-labelledby="send-heading">
+    <div className={styles.screen} data-send-screen="true" data-send-pending={transferPhase === "send" ? "true" : undefined}>
+      {transferPhase !== "send" && !done ? <AppBar leading={transferPhase ? undefined : <IconButton ariaLabel={m("Back")} onClick={goBack}>{Ico.back({})}</IconButton>} title={transferPhase ? m("Checking the original transaction…") : unresolved ? m("Check submitted transaction") : t("send.title")} trailing={transferPhase || showingForm ? undefined : <IconButton ariaLabel={m("Receive")} onClick={() => router.push("/receive")}>{Ico.qr({})}</IconButton>} /> : null}
+      <div className={`${styles.content} ${transferPhase === "send" ? styles.pendingContent : ""}`}>
+        {!isLocalPreview && !showingForm && transferPhase !== "send" && !done ? <section className={styles.intro} aria-labelledby="send-heading">
           <div>
             <span className={styles.eyebrow}>{isLocalPreview ? m("LOCAL PREVIEW") : m("STELLAR TESTNET")}</span>
-            <h1 id="send-heading">{transferPhase ? (transferPhase === "check" ? m("Checking the original transaction…") : isLocalPreview ? m("LOCAL PREVIEW") : m("Sending Testnet XLM…")) : done ? (isLocalPreview ? m("Demo complete.") : done.statusOnly ? m("Transaction confirmed.") : m("Sent with a receipt.")) : unresolved ? m("Confirmation pending.") : m("Send by name.")}</h1>
-            <p>{transferPhase ? (transferPhase === "check" ? m("This is a read-only check. No new transfer is being submitted.") : isLocalPreview ? m("No tokens moved. This is a local demonstration.") : m("Keep this page open. Do not submit again while your transfer is being confirmed.")) : done ? (isLocalPreview ? m("This local demonstration did not move any tokens.") : m("Open the transaction receipt to verify its details.")) : unresolved ? m("Check the original transaction. A new transfer is blocked while its outcome is unknown.") : m("A familiar @username. A clear amount. A public receipt.")}</p>
+            <h1 id="send-heading">{transferPhase ? m("Checking the original transaction…") : unresolved ? m("Confirmation pending.") : m("Send by name.")}</h1>
+            <p>{transferPhase ? m("This is a read-only check. No new transfer is being submitted.") : unresolved ? m("Check the original transaction. A new transfer is blocked while its outcome is unknown.") : m("A familiar @username. A clear amount. A public receipt.")}</p>
           </div>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img className={styles.doodle} src="/illustrations/send.png" alt="" width={102} height={102} />
         </section> : null}
         {showingForm && !isLocalPreview ? <h1 className={styles.srOnly}>{t("send.title")}</h1> : null}
-        {transferPhase ? <TransferMotion title={transferPhase === "check" ? m("Checking the original transaction…") : isLocalPreview ? m("LOCAL PREVIEW") : m("Waiting for network confirmation")} description={transferPhase === "check" ? m("This is a read-only check. No new transfer is being submitted.") : isLocalPreview ? m("No tokens moved. This is a local demonstration.") : m("Keep this page open. Do not submit again while your transfer is being confirmed.")} /> : done ? <>
-          <SuccessMotion variant="transfer" title={isLocalPreview ? m("Local transfer demo complete") : m("Testnet transfer confirmed")}><p>{isLocalPreview ? m("No tokens moved. This is a local demonstration.") : m("Verify the transaction details using the receipt below.")}</p></SuccessMotion>
+        {transferPhase === "send" ? <>
+          <div className={styles.sendingTop}><PoweredByStellar /></div>
+          <section className={styles.sendingState} role="status" aria-live="polite" aria-atomic="true">
+            <picture className={`${styles.sendingArt} ${styles.sendingArtLight}`} aria-hidden="true">
+              <source srcSet="/prototype-ui/sending-still.png" media="(prefers-reduced-motion: reduce)" />
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src="/prototype-ui/sending.gif" alt="" width={144} height={144} />
+            </picture>
+            <picture className={`${styles.sendingArt} ${styles.sendingArtDark}`} aria-hidden="true">
+              <source srcSet="/prototype-ui/sending-still-dark.png" media="(prefers-reduced-motion: reduce)" />
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src="/prototype-ui/sending-dark.gif" alt="" width={144} height={144} />
+            </picture>
+            <h1>{m("Sending {amount} to @{username}", { amount: pendingAmount, username: recipient?.username ?? clean })}</h1>
+            <p>{m("Keep this page open.")}</p>
+          </section>
+        </> : transferPhase === "check" ? <TransferMotion title={m("Checking the original transaction…")} description={m("This is a read-only check. No new transfer is being submitted.")} /> : done ? <>
+          <SuccessMotion variant="transfer" title={isLocalPreview ? m("Local transfer demo complete") : successHeading}>
+            <p>{isLocalPreview ? m("No tokens moved. This is a local demonstration.") : done.statusOnly ? m("Stellar Testnet reports that the saved transaction succeeded.") : m("Stellar Testnet transfer confirmed. Verify the receipt below.")}</p>
+          </SuccessMotion>
           <article className={`${styles.ticket} ${styles.receipt}`} aria-label={m("Transfer receipt details")}>
             {done.statusOnly ? <>
               <p>{m("Stellar Testnet reports that the saved transaction succeeded. Check its public receipt for the sender, recipient and amount. No new transfer was submitted by this check.")}</p>
@@ -359,13 +401,15 @@ export default function SendScreen({ initialTo }: { initialTo?: string }) {
             </>}
             {done.link ? <a className={styles.explorerLink} href={done.link} target="_blank" rel="noopener noreferrer">{m("View transaction on Stellar ↗")}</a> : null}
           </article>
-          <div className={styles.actions}>
+          {isLocalPreview ? <div className={styles.actions}>
             <Btn kind="primary" onClick={() => { setDone(null); setRecipient(null); setAmount(""); setTo(""); setErr(""); }}>{m("Send again")}</Btn>
-            {isLocalPreview && done.localReceiptId ? <Btn kind="ghost" size="md" onClick={() => router.push(`/send/success/${encodeURIComponent(done.localReceiptId!)}`)}>{m("View local receipt")}</Btn> : null}
-            {isLocalPreview && done.localReceiptSaved ? <Btn kind="ghost" size="md" onClick={() => router.push("/activity")}>{m("View local Activity")}</Btn> : null}
-            {!isLocalPreview ? <Btn kind="ghost" size="md" onClick={() => router.push("/activity")}>{m("View Activity")}</Btn> : null}
-            <Btn kind="ghost" size="md" onClick={() => router.push("/app")}>{m("Back to Home")}</Btn>
-          </div>
+            {done.localReceiptId ? <Btn kind="ghost" size="md" onClick={() => router.push(`/send/success/${encodeURIComponent(done.localReceiptId!)}`)}>{m("View local receipt")}</Btn> : null}
+            {done.localReceiptSaved ? <Btn kind="ghost" size="md" onClick={() => router.push("/activity")}>{m("View local Activity")}</Btn> : null}
+          </div> : <div className={`${styles.actions} ${styles.receiptActions}`}>
+            <Btn kind="secondary" onClick={shareReceipt}>{m("Share")}</Btn>
+            <Btn kind="primary" onClick={goBack}>{m("Done")}</Btn>
+          </div>}
+          {shareStatus ? <p className={styles.shareStatus} role="status">{shareStatus}</p> : null}
         </> : unresolved ? <>
           <article className={styles.ticket} aria-label={m("Unresolved Testnet submission")}>
             <p role="status">{unresolved.hash ? m("This signed transaction may already have been accepted. Check only this hash; do not send it again.") : m("This browser did not receive a transaction hash. Do not send again until the original attempt has been verified in your wallet history.")}</p>
@@ -486,12 +530,12 @@ export default function SendScreen({ initialTo }: { initialTo?: string }) {
                 </header>
                 <div className={styles.reviewScroll}>
             <article className={styles.reviewTicket} aria-label={m("Transfer review details")}>
+            <p className={styles.reviewTestnet}><span className={styles.summaryTag}>Testnet</span>{m("Test money only. It has no real value.")}</p>
             <div className={styles.reviewSummary}>
-              <div className={styles.summaryHeading}><span>{m("Token amount")}</span><span className={styles.summaryTag}>Testnet</span></div>
-              <strong className={styles.summaryAmount}>{exactXlm(recipient.amountStroops)} <small>Testnet XLM</small></strong>
-              {recipient.usdEstimate
-                ? <p className={styles.summaryNative}>≈ {recipient.usdEstimate} · {m("USD estimate")} · CoinGecko</p>
-                : recipient.input && <p className={styles.summaryNative}>{formatLocalAmount(Number(recipient.input.amount), recipient.input.currency)} · {m("Demo input")}</p>}
+              <strong className={styles.summaryAmount}>{recipient.input ? formatLocalAmount(Number(recipient.input.amount), recipient.input.currency) : exactXlm(recipient.amountStroops)}</strong>
+              <p className={styles.summaryNative}><span>{exactXlm(recipient.amountStroops)} <small>Testnet XLM</small></span>
+                {recipient.usdEstimate ? <span>≈ {recipient.usdEstimate} · {m("USD estimate at review")} · CoinGecko</span> : recipient.input ? <span>{m("Demo input")}</span> : null}
+              </p>
             </div>
             <p className={styles.reviewSectionLabel}>{m("From")}</p>
             <div className={styles.reviewPartyCard}>
@@ -510,7 +554,7 @@ export default function SendScreen({ initialTo }: { initialTo?: string }) {
               <dl>
                 <div className={styles.reviewNetwork}><dt>{m("Network")}</dt><dd><span aria-hidden="true" />Stellar Testnet</dd></div>
                 <div className={styles.reviewWallet}><dt>{m("Recipient wallet")}</dt><dd>{recipient.address}</dd></div>
-                {recipient.feeStroops ? <div><dt>{m("Maximum network fee")}</dt><dd>{exactXlm(recipient.feeStroops)} XLM</dd></div> : null}
+                {recipient.feeStroops ? <div className={styles.reviewFee}><dt>{m("Maximum network fee")}</dt><dd>{exactXlm(recipient.feeStroops)} XLM</dd></div> : null}
               </dl>
               <p>{isLocalPreview ? m("This recipient is an example. Confirming shows a local receipt only.") : m("A registered username could still be the wrong person. Match this username and wallet with your recipient before confirming.")}</p>
               {!isLocalPreview ? <small>{m("This review expires in 2 minutes. If it expires, review the transfer again.")}</small> : null}
@@ -532,7 +576,7 @@ export default function SendScreen({ initialTo }: { initialTo?: string }) {
           ) : null}
         </>}
         {err && !reviewOpen ? <p role="alert" className={styles.error}>{moneyMessage(locale, err)}</p> : null}
-        {!isLocalPreview ? <footer className={styles.footer}><PoweredByStellar /></footer> : null}
+        {!isLocalPreview && transferPhase !== "send" && !done ? <footer className={styles.footer}><PoweredByStellar /></footer> : null}
       </div>
     </div>
   );

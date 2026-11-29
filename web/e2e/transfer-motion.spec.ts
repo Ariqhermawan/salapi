@@ -69,19 +69,18 @@ test("Send confirm stays in accessible animated pending state until the mocked s
 
     const waiting = main.locator('[role="status"][aria-live="polite"]');
     await expect.poll(() => calls.confirm).toBe(1);
-    await expect(waiting).toContainText("Waiting for network confirmation");
+    await expect(waiting).toContainText("Sending $5 to @imam");
     await expect(waiting).toHaveAttribute("aria-live", "polite");
-    await expect(waiting).toContainText("Keep this page open. Do not submit again while your transfer is being confirmed.");
+    await expect(waiting).toContainText("Keep this page open.");
+    await expect(waiting.locator("picture:visible img")).toHaveCount(1);
+    expect(await waiting.locator("picture:visible img").evaluate(image => (image as HTMLImageElement).currentSrc)).toMatch(/sending(?:-dark)?\.gif$/);
     await expect(main.getByText("Testnet transfer confirmed", { exact: true })).toHaveCount(0);
     await expect(main.getByRole("button", { name: "Confirm Testnet transfer", exact: true })).toHaveCount(0);
-    expect(await waiting.evaluate(node => [...node.querySelectorAll("span, i")]
-      .some(element => getComputedStyle(element).animationName !== "none"))).toBe(true);
+    expect(await waiting.locator("picture:visible img").evaluate(image => (image as HTMLImageElement).currentSrc)).toMatch(/sending(?:-dark)?\.gif$/);
     await page.emulateMedia({ reducedMotion: "reduce" });
-    expect(await waiting.evaluate(node => [...node.querySelectorAll("span, i")]
-      .every(element => getComputedStyle(element).animationName === "none"))).toBe(true);
+    await expect.poll(() => waiting.locator("picture:visible img").evaluate(image => (image as HTMLImageElement).currentSrc)).toMatch(/sending-still(?:-dark)?\.png$/);
     await page.emulateMedia({ reducedMotion: "no-preference" });
-    expect(await waiting.evaluate(node => [...node.querySelectorAll("span, i")]
-      .some(element => getComputedStyle(element).animationName !== "none"))).toBe(true);
+    await expect.poll(() => waiting.locator("picture:visible img").evaluate(image => (image as HTMLImageElement).currentSrc)).toMatch(/sending(?:-dark)?\.gif$/);
     expect(calls.unexpected).toEqual([]);
     await page.screenshot({ path: testInfo.outputPath("send-confirm-pending.png"), fullPage: true });
 
@@ -130,7 +129,7 @@ test("read-only reconciliation shows animated waiting then confirmed success wit
   expect(await wait.evaluate(node => [...node.querySelectorAll("span")].some(element => getComputedStyle(element).animationName !== "none"))).toBe(true);
   stub.release();
   await expect(main.getByRole("status")).toContainText("Testnet transfer confirmed");
-  await expect(main.getByRole("button", { name: "View Activity", exact: true })).toBeVisible();
+  await expect(main.getByRole("button", { name: "Done", exact: true })).toBeVisible();
   expect(stub.calls.status).toBe(1);
   expect(await page.evaluate(() => sessionStorage.getItem("salapi:testnet:unresolved-send:v1"))).toBeNull();
   expect(errors).toEqual([]);

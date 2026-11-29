@@ -2,6 +2,7 @@
 
 import { usePathname } from "next/navigation";
 import { useLayoutEffect, useRef } from "react";
+import { isLocalPreview } from "@/lib/local-preview";
 import styles from "./PrototypeRoomFill.module.css";
 
 type DoodleKind = "people" | "coins" | "vault";
@@ -43,9 +44,11 @@ function paintedSpans(route: HTMLElement, fill: HTMLElement): [number, number][]
 /** Mirrors the prototype's room-filling artwork in any unused 130px+ area. */
 export default function PrototypeRoomFill() {
   const pathname = usePathname();
+  const enabled = isLocalPreview || pathname === "/send";
   const ref = useRef<HTMLSpanElement>(null);
 
   useLayoutEffect(() => {
+    if (!enabled) return;
     const fill = ref.current;
     const screen = fill?.closest<HTMLElement>(".sl-main");
     const frame = fill?.closest<HTMLElement>(".sl-app-frame");
@@ -57,6 +60,7 @@ export default function PrototypeRoomFill() {
       raf = 0;
       fill.hidden = true;
       if (screen.scrollHeight > screen.clientHeight + 1) return;
+      if (route.querySelector('[data-send-pending="true"]')) return;
       if (route.querySelector('[class*="roomDoodle"], [class*="shortDoodle"], [class*="successDoodle"]')
         || pathname === "/learn"
         || pathname === "/vaults/join"
@@ -69,8 +73,8 @@ export default function PrototypeRoomFill() {
       const pinned = [...frame.querySelectorAll<HTMLElement>("#phone-layer > *, .sl-tabbar")]
         .map(el => el.getBoundingClientRect().top)
         .filter(y => y > box.top);
-      const indicator = frame.querySelector<HTMLElement>(".sl-preview-home-indicator")?.getBoundingClientRect().top;
-      const edge = pinned.length ? Math.min(...pinned) : indicator ?? box.bottom;
+      const indicator = frame.querySelector<HTMLElement>(".sl-preview-home-indicator")?.getBoundingClientRect();
+      const edge = pinned.length ? Math.min(...pinned) : indicator && indicator.height > 0 ? indicator.top : box.bottom;
       const bottom = edge - 12 * scale;
       let end = box.top;
       let gap: [number, number] = [box.top, box.top];
@@ -111,8 +115,9 @@ export default function PrototypeRoomFill() {
       resize.disconnect();
       mutation.disconnect();
     };
-  }, [pathname]);
+  }, [enabled, pathname]);
 
+  if (!enabled) return null;
   const doodle = ART[kind(pathname)];
   return <span ref={ref} className={styles.fill} aria-hidden="true" hidden>
     <img className={styles.light} src={doodle.light} alt="" />

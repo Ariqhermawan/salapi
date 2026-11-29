@@ -107,6 +107,9 @@ test("a refreshed USD quote keeps reviewed XLM and its receipt exact", async ({ 
   const review = f.main.getByRole("article", { name: "Transfer review details" });
   await expect(review).toContainText(/7\.6923077\s*Testnet XLM/);
   await expect(review).toContainText("USD estimate");
+  await expect(review.locator('[class*="summaryAmount"]')).toContainText("$1");
+  await expect(review).toContainText("Test money only. It has no real value.");
+  await expect(review).toContainText("Maximum network fee");
 
   f.setUsdPrice(0.25);
   const refreshed = page.waitForResponse(response => new URL(response.url()).pathname === "/api/market-prices");
@@ -214,6 +217,8 @@ for (const [width, height] of [[320, 568], [390, 844], [511, 1000]] as const) {
     if (width === 390) {
       expect(await main.getByText(/Send valueless Testnet XLM/).count()).toBe(1);
       await expect(main.getByText("Powered by Stellar", { exact: true })).toBeHidden();
+      expect(await page.locator(".sl-app-frame").evaluate(frame => getComputedStyle(frame, "::before").maskImage)).toContain("home-card-pattern");
+      await expect(main.locator('img[src="/prototype-ui/doodle-coins.png"]')).toBeVisible();
     }
     await page.screenshot({ path: testInfo.outputPath(`send-form-${width}.png`) });
 

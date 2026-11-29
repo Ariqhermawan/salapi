@@ -5,6 +5,18 @@
 }
 
 .content { padding: 0 16px; }
+.screen[data-send-screen="true"] :global(.sl-appbar) { background: transparent !important; }
+.screen:has(.sendingState) { display:flex; min-height:100%; flex-direction:column; padding-bottom:0; }
+.pendingContent { display:flex; flex:1; flex-direction:column; }
+.sendingTop { flex:0 0 auto; padding-top:4px; text-align:center; }
+.sendingTop > div { margin-top:0 !important; }
+.sendingState { display:flex; flex:1; min-height:0; flex-direction:column; align-items:center; justify-content:center; padding:8px 8px 72px; text-align:center; }
+.sendingState h1 { margin:0; color:var(--sl-ink); font-size:19px; font-weight:650; line-height:1.4; overflow-wrap:anywhere; }
+.sendingState p { margin:4px 0 0; color:var(--sl-sub); font-size:14px; line-height:1.5; }
+.sendingArt { display:block; width:144px; height:144px; margin:0 auto 14px; }
+.sendingArt img { display:block; width:100%; height:100%; object-fit:contain; }
+.sendingArtDark, :global([data-theme="dark"]) .sendingArtLight { display:none; }
+:global([data-theme="dark"]) .sendingArtDark { display:block; }
 .srOnly { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; border:0; }
 .prototypeComposer { display:grid; gap:10px; padding-top:8px; }
 .screen .prototypeRecipient,.screen .prototypeAmount { padding:20px; border:1px solid #e5e7eb; border-radius:20px; background:#fff; box-shadow:0 2px 5px #1118270d,0 5px 10px -8px #11182722; }
@@ -258,6 +270,8 @@
 .recipientSummary span { display: block; color: #586985; font-size: 11px; line-height: 1.45; }
 .recipientSummary strong { display: block; overflow-wrap: anywhere; color: #0c1730; font-size: 20px; line-height: 1.4; font-weight: 740; letter-spacing: -.025em; }
 .recipientSummary .receiptMark { display: flex; align-items: center; justify-content: center; width: 34px; height: 34px; margin-left: auto; border-radius: 50%; background: #e6f6ef; flex-shrink: 0; }
+.receiptActions { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+.shareStatus { margin:8px 0 0; color:var(--sl-sub); font-size:12px; line-height:1.5; text-align:center; }
 
 .details { display: grid; gap: 0; margin: 17px 0 0; padding-top: 4px; border-top: 1px dashed #dfe6f0; }
 .details > div { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: baseline; gap: 14px; padding: 11px 0; border-bottom: 1px solid #eef1f6; }
@@ -306,16 +320,15 @@
 
 .reviewSummary {
   min-width: 0;
-  padding: 16px;
-  border: 1px solid var(--sl-line);
-  border-radius: 18px;
-  background: var(--sl-tint);
+  padding: 0 0 4px;
+  text-align:center;
 }
 
+.reviewTestnet { display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:8px; margin:0 0 12px; color:var(--sl-sub); font-size:12px; line-height:1.45; text-align:center; }
 .summaryHeading { display: flex; align-items: center; justify-content: space-between; gap: 12px; color: var(--sl-sub); font-size: 11px; line-height: 1.5; }
 .summaryTag { padding: 3px 8px; border: 1px solid var(--sl-line); border-radius: 999px; background: var(--sl-surface); color: var(--sl-sub); font-size: 10px; font-weight: 650; line-height: 1.35; letter-spacing: .015em; }
 .summaryAmount { display: block; margin-top: 8px; overflow-wrap: anywhere; color: var(--sl-ink); font-size: clamp(32px, 10cqw, 44px); font-weight: 770; font-variant-numeric: tabular-nums; line-height: 1.13; letter-spacing: -.045em; }
-.summaryNative { display: flex; flex-wrap: wrap; gap: 3px 8px; margin: 7px 0 0; overflow-wrap: anywhere; color: var(--sl-sub); font-size: 12px; font-variant-numeric: tabular-nums; line-height: 1.55; }
+.summaryNative { display:grid; justify-items:center; gap:2px; margin:6px 0 0; overflow-wrap:anywhere; color:var(--sl-sub); font-size:12px; font-variant-numeric:tabular-nums; line-height:1.5; }
 
 .reviewSectionLabel { margin: 16px 0 7px; color: var(--sl-sub); font-size: 12px; font-weight: 650; line-height: 1.4; }
 .reviewPartyCard { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 11px 12px; border: 1px solid var(--sl-line); border-radius: 15px; background: var(--sl-surface); }
@@ -329,6 +342,8 @@
 .reviewNetwork { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 7px 0 12px; border-bottom: 1px solid var(--sl-line); }
 .reviewNetwork dd { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; line-height: 1.5; }
 .reviewNetwork dd > span { width: 6px; height: 6px; border-radius: 50%; background: #527ab5; flex-shrink: 0; }
+.reviewFee { display:flex; align-items:baseline; justify-content:space-between; gap:12px; padding:8px 0; border-bottom:1px solid var(--sl-line); }
+.reviewFee dd { font-size:12px; font-weight:650; font-variant-numeric:tabular-nums; text-align:right; }
 .reviewWallet { display: grid; gap: 5px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--sl-line); }
 .reviewWallet dd { overflow-wrap: anywhere; font-family: var(--font-geist-mono), ui-monospace, monospace; font-size: 10px; line-height: 1.65; word-break: break-all; }
 .reviewEvidence p { margin: 11px 0 0; color: #586985; font-size: 11px; line-height: 1.5; text-wrap: pretty; }
