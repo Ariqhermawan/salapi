@@ -39,3 +39,12 @@
 .error{color:#a3401c}.success{color:#08745a}
 .root button:focus-visible,.hero:focus-visible,.choose input:focus-visible,.consent input:focus-visible{outline:3px solid #2563eb;outline-offset:3px}
 @media(prefers-reduced-motion:no-preference){.thumbnail,.publish{transition:background-color .16s ease,border-color .16s ease,opacity .16s ease}}
+@media(max-width:380px){
+  .heroRoot .heading{gap:6px;padding:8px 12px 6px;flex-wrap:nowrap}
+  .heroRoot .heading h3{font-size:12px}
+  .heroRoot .label{min-width:0;padding:4px 5px;font-size:8px;line-height:1.25;text-align:right}
+  .heroRoot .empty{min-height:120px;padding:10px;font-size:12px}
+  .heroRoot .hint{margin:6px 12px;font-size:11px;line-height:1.35}
+  .heroRoot .notice{gap:6px;margin:0 12px 8px;padding:7px 8px;font-size:11px;line-height:1.35}
+  .heroRoot .retry{min-width:36px;min-height:36px;padding:0 4px;font-size:11px}
+}
