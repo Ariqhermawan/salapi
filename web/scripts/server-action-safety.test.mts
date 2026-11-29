@@ -5,6 +5,7 @@ import { runInNewContext } from "node:vm";
 import ts from "typescript";
 import * as revampMoney from "../lib/i18n/revamp-money.ts";
 import * as money from "../lib/money.ts";
+import { formatStroops } from "../lib/format-stroops.ts";
 import * as marketPrices from "../lib/market-prices.ts";
 import * as recipientReview from "../lib/recipient-review.ts";
 import * as feePolicy from "../lib/arisan-funding-fees.ts";
@@ -620,6 +621,7 @@ function sendSetup(options: { storage?: Map<string, string>; unavailable?: boole
     "@/components/ui/SuccessMotion": { default: "SuccessMotion" }, "./SendRevamp.module.css": { default: {} },
     "@/components/ui/TransferMotion": { default: "TransferMotion" },
     "@/lib/ui/useGoBack": { useGoBack: () => () => {} }, "@/lib/ui/currency": { CURRENCY, formatLocalAmount, pesoFromLocal }, "@/lib/money": money,
+    "@/lib/format-stroops": { formatStroops },
     "@/lib/local-preview": { isLocalPreview: preview, PREVIEW_WALLET: { handle: "ariqhermawan", address: "preview-public" }, localPreviewUsername: () => "ariqhermawan", previewUsdcBalanceCents: () => 241_226 },
     "@/lib/local-preview-history": { recordPreviewTransfer: () => { calls.localRecords++; return {}; } },
     "@/lib/ui/recent-send-recipients": { listRecentSendRecipients: () => [], rememberRecentSendRecipient() {} },

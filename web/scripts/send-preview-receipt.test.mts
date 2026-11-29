@@ -5,6 +5,7 @@ import { runInNewContext } from "node:vm";
 import ts from "typescript";
 import * as revampMoney from "../lib/i18n/revamp-money.ts";
 import * as money from "../lib/money.ts";
+import { formatStroops } from "../lib/format-stroops.ts";
 import * as market from "../lib/market-prices.ts";
 import { CURRENCY, formatLocal, formatLocalAmount, pesoFromLocal } from "../lib/ui/currency.ts";
 import * as recipientReview from "../lib/recipient-review.ts";
@@ -103,6 +104,7 @@ function setup(options: { preview?: boolean; storageUnavailable?: boolean } = {}
       if (name === "@/components/AvailableWalletBalance") return { __esModule: true, default: () => null };
       if (name === "@/lib/ui/currency") return { CURRENCY, formatLocalAmount, pesoFromLocal };
       if (name === "@/lib/money") return money;
+      if (name === "@/lib/format-stroops") return { formatStroops };
       if (name === "@/lib/market-prices") return market;
       if (name === "@/components/MarketPricesProvider") return {
         useMarketPrices: () => ({ prices: preview

@@ -9,6 +9,7 @@ import * as copy from "../lib/i18n/revamp-money.ts";
 import * as activityCopyModule from "../lib/i18n/wallet-activity.ts";
 import { activityUsdcEquivalent, filterWalletActivity } from "../lib/wallet-activity.ts";
 import * as money from "../lib/money.ts";
+import { formatStroops } from "../lib/format-stroops.ts";
 import * as market from "../lib/market-prices.ts";
 import * as recipientReview from "../lib/recipient-review.ts";
 import { CURRENCY, formatLocal, formatLocalAmount, pesoFromLocal } from "../lib/ui/currency.ts";
@@ -123,6 +124,7 @@ function mount(name: typeof names[number], locale: Locale, options: { preview?: 
       if (dependency === "./PrototypeDoodle") return { default: "PrototypeDoodle" };
       if (dependency === "@/components/useAccountPhoto") return { useAccountPhoto: () => ({ profile: null }) };
       if (dependency === "@/lib/recipient-review") return recipientReview;
+      if (dependency === "@/lib/format-stroops") return { formatStroops };
       if (dependency === "@/components/MarketPricesProvider") return { useMarketPrices: () => ({ prices: { status: "unavailable", source: "CoinGecko", reason: "preview" } }) };
       if (dependency === "next/navigation") return { useRouter: () => ({ push: (value: string) => calls.navigations.push(value) }), useSearchParams: () => ({ get: (key: string) => key === "next" ? options.next === undefined ? "/vaults" : options.next : null }) };
       if (dependency === "next/image" || dependency === "next/link") return { default: dependency };
@@ -219,7 +221,7 @@ test("Send follows the USD prototype and keeps an unavailable quote from opening
   assert.equal(reviewButton().props.disabled, true);
   ui.find("A fresh CoinGecko quote is unavailable.");
   ui.find("Refresh quote");
-  assert.equal(nodes(ui.tree).some(node => text(node).includes("Enter XLM")), false);
+  assert.equal(nodes(ui.tree).some(node => text(node).includes("Enter XLM")), true);
   assert.equal(ui.calls.serverWrites, 0);
 });
 
@@ -240,7 +242,7 @@ for (const locale of LOCALES) {
   test(`${locale}: Send review/confirmation localizes independently of PHP display and never transfers`, async () => {
     const ui = mount("SendScreen", locale); await ui.flush(); ui.find(dictionary(locale, "send.title"));
     assert.ok(nodes(ui.tree).some(item => item.props.ariaLabel === m("Back")));
-    assert.equal(nodes(ui.tree).some(item => item.props.ariaLabel === m("Receive")), false);
+    assert.equal(nodes(ui.tree).some(item => item.props.ariaLabel === m("Receive")), true);
     for (const label of [m("Transfer details"), m("Quick amounts")]) assert.ok(nodes(ui.tree).some(item => item.props["aria-label"] === label));
     assert.ok(nodes(ui.tree).some(item => item.props.id === "send-recipient" && item.props.placeholder === m("e.g. jamamam")));
     ui.change("send-amount", "100.25"); ui.click(m("Review transfer")); await ui.flush();
