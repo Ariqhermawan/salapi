@@ -31,9 +31,11 @@ import type { ArisanReviewedInvitation } from "@/lib/arisan-invitation";
 import { disasterContribute as contributeToDisaster, disasterState as readDisasterState } from "./disaster-actions";
 import { isLocalPreview, PREVIEW_RECIPIENT, PREVIEW_WALLET } from "@/lib/local-preview";
 import { arisanRoomPage } from "@/lib/arisan-list";
+import { validArisanMapsUrl } from "@/lib/arisan-gatherings";
 import { recipientReviewError, recipientUsername, RECIPIENT_USERNAME_PATTERN, recipientLookupFailure } from "@/lib/recipient-review";
 import { xlmDepositDetails } from "@/lib/server/xlmDeposit";
 import { currentWalletActivity } from "@/lib/server/walletActivity";
+import { readAccountSpending } from "@/lib/server/accountSpending";
 import type { WalletActivityResult } from "@/lib/wallet-activity";
 import {
   cancelConfirmationIntent,
@@ -629,12 +631,11 @@ export type ArisanCadence = "Weekly" | "Biweekly" | "Monthly";
 export type ArisanStatus = "Open" | "Active" | "Done" | "Dissolved";
 export type ArisanDrawPhase = "Commit" | "Reveal" | "Finalizable";
 
-// Build-Award preview: cadences run in SECONDS (60/120/300) so a full N=3
-// cycle can be observed in a hackathon demo. Production: 7/14/30 days.
+// Prototype-compatible full-deposit rooms use real 7/14/30-day intervals.
 const ARISAN_CADENCE_SECS: Record<ArisanCadence, number> = {
-  Weekly: 60,
-  Biweekly: 120,
-  Monthly: 300,
+  Weekly: 7 * 86400,
+  Biweekly: 14 * 86400,
+  Monthly: 30 * 86400,
 };
 
 function arisanFriendsList() {
@@ -921,37 +922,78 @@ export async function arisanCreate(input: {
   memberTarget: number;
   share: MoneyInput;
   cadence: ArisanCadence;
+  firstKocok: number;
+  joinDeadline: number;
+  timeZone: string;
+  editable: boolean;
+  placeKind: "remote" | "place";
+  mapsUrl: string;
 }) {
   if (isLocalPreview) return { ok: false as const, error: "Local preview cannot submit transactions." };
   const id = arisanRoomsId();
   if (!id) return { ok: false as const, error: "Contract not configured" };
   if (!input || typeof input !== "object")
     return { ok: false as const, error: "Invalid request" };
-  const name = (input.name ?? "").toString().trim().slice(0, 40) || "Arisan";
-  const memberTarget = Math.floor(Number(input.memberTarget));
+  const name = typeof input.name === "string" ? input.name.trim() : "";
+  const memberTarget = Number(input.memberTarget);
   const shareStroops = amountStroops(input.share);
-  const cadence: ArisanCadence =
-    input.cadence === "Biweekly"
-      ? "Biweekly"
-      : input.cadence === "Monthly"
-        ? "Monthly"
-        : "Weekly";
-  if (!(memberTarget >= 3 && memberTarget <= 20))
-    return { ok: false as const, error: "Members must be 3–20" };
+  if (!Number.isInteger(memberTarget) || memberTarget < 4 || memberTarget > 20)
+    return { ok: false as const, error: "Members must be 4–20" };
+  if (name.length < 2 || name.length > 40 || Buffer.byteLength(name, "utf8") > 40)
+    return { ok: false as const, error: "Enter a room name with 2–40 characters." };
+  if (input.cadence !== "Weekly" && input.cadence !== "Biweekly" && input.cadence !== "Monthly")
+    return { ok: false as const, error: "Choose a valid draw interval." };
+  const cadence: ArisanCadence = input.cadence;
   if (shareStroops == null)
     return { ok: false as const, error: "Enter a valid share amount" };
+  const minShareStroops = 89_230_769n;
+  const maxShareStroops = 89_230_769_231n;
+  if (shareStroops < minShareStroops || shareStroops > maxShareStroops)
+    return { ok: false as const, error: "A share must be between $1 and $1,000." };
+  if (typeof input.timeZone !== "string" || !["UTC", "Asia/Manila", "Asia/Jakarta", "Asia/Ho_Chi_Minh"].includes(input.timeZone)
+    || typeof input.editable !== "boolean" || (input.placeKind !== "remote" && input.placeKind !== "place")
+    || typeof input.mapsUrl !== "string" || input.mapsUrl.length > 1200
+    || input.placeKind === "place" && (!input.mapsUrl.trim() || !validArisanMapsUrl(input.mapsUrl.trim()))
+    || input.placeKind === "remote" && input.mapsUrl !== "")
+    return { ok: false as const, error: "Review the timezone and meeting location." };
+
+  const now = Math.floor(Date.now() / 1000);
+  const firstKocok = Number(input.firstKocok);
+  const joinDeadline = Number(input.joinDeadline);
+  if (!Number.isSafeInteger(firstKocok) || !Number.isSafeInteger(joinDeadline)
+    || joinDeadline <= now || firstKocok <= joinDeadline || firstKocok - now > 365 * 86400)
+    return { ok: false as const, error: "Choose a future join deadline and a first draw within one year." };
+
+  // Never sign prototype-specific terms against an older fast-demo contract.
+  // The capability and cadence checks make a misconfigured deployment fail closed.
+  try {
+    const version = Number(await readContract(id, "prototype_rooms_version"));
+    const info = await readContract(id, "installment_contract_info") as Record<string, unknown> | null;
+    if (version !== 1 || !info
+      || info.token !== CONTRACTS.tokenXlmSac
+      || Number(info.cadence_weekly) !== 7 * 86400
+      || Number(info.cadence_biweekly) !== 14 * 86400
+      || Number(info.cadence_monthly) !== 30 * 86400)
+      return { ok: false as const, error: "The room contract does not support the current prototype schedule yet." };
+  } catch {
+    return { ok: false as const, error: "The room contract does not support prototype terms yet." };
+  }
+
+  let availableStroops: bigint;
+  try {
+    const spending = await readAccountSpending();
+    if (!spending.ok || !/^\d{1,20}$/.test(spending.balance.availableStroops))
+      return { ok: false as const, error: "Your available Testnet XLM balance could not be confirmed. No room was created." };
+    availableStroops = BigInt(spending.balance.availableStroops);
+  } catch {
+    return { ok: false as const, error: "Your available Testnet XLM balance could not be confirmed. No room was created." };
+  }
+  if (availableStroops < shareStroops * BigInt(memberTarget))
+    return { ok: false as const, error: "Your available Testnet XLM balance is below the full room deposit. No room was created." };
 
   const resolvedSigner = await arisanSavedSigner();
   if (!resolvedSigner.ok) return resolvedSigner;
   const s = resolvedSigner.signer;
-
-  // Contract requires first_kocok ≥ now + JOIN_WINDOW and
-  // join_deadline < first_kocok. Demo friend joins are two sequential
-  // testnet transactions, so leave enough margin for ledger confirmation.
-  // (Production: JOIN_WINDOW = 3 days, with first_kocok days out.)
-  const now = Math.floor(Date.now() / 1000);
-  const firstKocok = now + 180;
-  const joinDeadline = now + 120;
 
   // Client-supplied invite code (CSPRNG-derived). The contract checks
   // uniqueness on insert; we pre-flight a few candidates so a 1-in-10^9
@@ -969,7 +1011,7 @@ export async function arisanCreate(input: {
     code = genArisanCode();
   }
 
-  const r = await invokeAs(s.secret, id, "create_room", [
+  const r = await invokeAs(s.secret, id, "create_prototype_room", [
     sc.addr(s.publicKey),
     sc.sym(code),
     sc.str(name),
@@ -978,14 +1020,92 @@ export async function arisanCreate(input: {
     sc.unitVariant(cadence),
     sc.u64(firstKocok),
     sc.u64(joinDeadline),
+    sc.str(input.timeZone),
+    sc.bool(input.editable),
   ]);
   if (!r.ok) return arisanTransactionFailure(r);
+  const roomId = Number(r.value);
+  if (!validArisanRoomId(roomId)) return { ok: false as const, pending: true as const, hash: r.hash, link: txLink(r.hash), error: "The room transaction is confirmed, but its room number could not be verified. Check your rooms before retrying." };
+  let locationSaved = false;
+  try {
+    const { saveArisanGathering } = await import("@/lib/server/arisanGatherings");
+    const saved = await saveArisanGathering({
+      kind: "upfront", roomId,
+      mode: input.placeKind === "place" ? "in_person" : "online",
+      venueName: "", address: "", mapsUrl: input.placeKind === "place" ? input.mapsUrl.trim() : "",
+      onlineUrl: "", startsAt: null, timeZone: null,
+      expectedRevision: 0, mutationId: globalThis.crypto.randomUUID(),
+    });
+    locationSaved = saved.ok;
+  } catch {
+    // The on-chain room is already confirmed. Do not report creation as failed
+    // or invite a second deposit; the room page can show the incomplete setup.
+  }
   return {
     ok: true as const,
-    id: Number(r.value),
+    id: roomId,
     code,
     link: txLink(r.hash),
+    locationSaved,
   };
+}
+
+export async function arisanUpdateRoomSchedule(input: {
+  roomId: number;
+  cadence: ArisanCadence;
+  firstKocok: number;
+  joinDeadline: number;
+  timeZone: string;
+}) {
+  if (isLocalPreview) return { ok: false as const, error: "Local preview cannot submit room transactions." };
+  const id = arisanRoomsId();
+  if (!id) return { ok: false as const, error: "Contract not configured" };
+  if (!input || typeof input !== "object" || !validArisanRoomId(input.roomId)
+    || input.cadence !== "Weekly" && input.cadence !== "Biweekly" && input.cadence !== "Monthly"
+    || typeof input.timeZone !== "string" || !["UTC", "Asia/Manila", "Asia/Jakarta", "Asia/Ho_Chi_Minh"].includes(input.timeZone))
+    return { ok: false as const, error: "Review the schedule details." };
+  const now = Math.floor(Date.now() / 1000);
+  const firstKocok = Number(input.firstKocok), joinDeadline = Number(input.joinDeadline);
+  if (!Number.isSafeInteger(firstKocok) || !Number.isSafeInteger(joinDeadline)
+    || joinDeadline <= now || firstKocok <= joinDeadline || firstKocok - now > 365 * 86400)
+    return { ok: false as const, error: "Choose a future join deadline and a first draw within one year." };
+  let owner: { ok: true; publicKey: string } | { ok: false; error: string };
+  try { owner = await authenticatedArisanWallet(); }
+  catch { return { ok: false as const, error: "Your saved wallet could not be verified." }; }
+  if (!owner.ok) return owner;
+  let room: Awaited<ReturnType<typeof readArisanRoom>>;
+  let settings: Record<string, unknown>;
+  try {
+    room = await readArisanRoom(id, input.roomId);
+    const raw = await readContract(id, "prototype_room_settings", [sc.u32(input.roomId)]);
+    if (!raw || typeof raw !== "object") return { ok: false as const, error: "This room does not have an editable prototype schedule." };
+    settings = raw as Record<string, unknown>;
+  } catch {
+    return { ok: false as const, error: "This room does not have an editable prototype schedule." };
+  }
+  if (room.host !== owner.publicKey) return { ok: false as const, error: "Only the authenticated room host can change this schedule." };
+  if (room.status !== "Open") return { ok: false as const, error: "The room has started; its schedule is now fixed." };
+  if (settings.version !== 1 || settings.editable !== true)
+    return { ok: false as const, error: "This room's schedule is fixed." };
+  const resolvedSigner = await arisanSavedSigner(owner.publicKey);
+  if (!resolvedSigner.ok) return resolvedSigner;
+  const result = await invokeAs(resolvedSigner.signer.secret, id, "update_room_schedule", [
+    sc.u32(input.roomId), sc.addr(owner.publicKey), sc.unitVariant(input.cadence),
+    sc.u64(firstKocok), sc.u64(joinDeadline), sc.str(input.timeZone),
+  ]);
+  if (!result.ok) return arisanTransactionFailure(result);
+  let notificationSaved = false, notifiedMembers = 0;
+  try {
+    const notified = await import("@/lib/server/arisanGatherings").then(({ notifyArisanScheduleUpdate }) => notifyArisanScheduleUpdate({
+      roomId: input.roomId, host: owner.publicKey, cadence: input.cadence, firstKocok, joinDeadline, timeZone: input.timeZone,
+    }));
+    notificationSaved = notified.ok;
+    if (notified.ok) notifiedMembers = notified.notifiedMembers;
+  } catch {
+    // The schedule transaction is final. A failed inbox write is reported
+    // separately so the host does not repeat the contract update.
+  }
+  return { ok: true as const, link: txLink(result.hash), notificationSaved, notifiedMembers };
 }
 
 export async function arisanResolveCode(rawCode: string) {
@@ -1404,6 +1524,19 @@ export async function arisanRoomState(roomId: number) {
     const members =
       ((await readContract(id, "get_members", [sc.u32(rid)])) as string[]) ||
       [];
+    let prototypeSettings: { timeZone: string; editable: boolean } | null = null;
+    try {
+      const raw = await readContract(id, "prototype_room_settings", [sc.u32(rid)]);
+      if (raw && typeof raw === "object") {
+        const value = raw as Record<string, unknown>;
+        const zones = ["UTC", "Asia/Manila", "Asia/Jakarta", "Asia/Ho_Chi_Minh"];
+        if (value.version === 1 && typeof value.time_zone === "string" && zones.includes(value.time_zone) && typeof value.editable === "boolean") {
+          prototypeSettings = { timeZone: value.time_zone, editable: value.editable };
+        }
+      }
+    } catch {
+      // Rooms from older deployments predate prototype schedule settings.
+    }
 
     let drawPhase: ArisanDrawPhase | null = null;
     let commitAt = room.firstKocok;
@@ -1530,6 +1663,8 @@ export async function arisanRoomState(roomId: number) {
       drawPhase,
       firstKocok: room.firstKocok,
       joinDeadline: room.joinDeadline,
+      timeZone: prototypeSettings?.timeZone ?? null,
+      scheduleEditable: prototypeSettings?.editable ?? false,
       commitAt,
       revealAt,
       nextActionAt,

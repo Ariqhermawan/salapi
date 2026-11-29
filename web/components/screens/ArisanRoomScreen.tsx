@@ -17,6 +17,7 @@ import {
   arisanFriendsReveal,
   arisanFriendsJoin,
   arisanPostpone,
+  arisanUpdateRoomSchedule,
 } from "@/app/actions";
 import { useT } from "@/components/I18nProvider";
 import {
@@ -36,6 +37,7 @@ import styles from "./ArisanRoomRevamp.module.css";
 import { accountCopy } from "@/lib/i18n/revamp-account";
 import { choosePreviewArisanWinner, readPreviewArisanRoom, savePreviewArisanRoom, type PreviewArisanChange } from "./arisan-preview";
 import { pesosToStroopsExact } from "@/lib/money";
+import { formatArisanScheduleTime, parseArisanZonedDateTime } from "@/lib/arisan-schedule";
 import { arisanDrawRecovery, arisanRoomCopy, arisanViewerIdentity, arisanViewerRole } from "@/lib/arisan-room-guidance";
 import { arisanMemberName, type ArisanMemberIdentity as MemberIdentity } from "@/lib/arisan-member-identity";
 import { useArisanMemberIdentities } from "@/lib/ui/useArisanMemberIdentities";
@@ -48,6 +50,7 @@ type State = Awaited<ReturnType<typeof arisanRoomState>>;
 type FinalizeResult = Awaited<ReturnType<typeof arisanFinalize>>;
 type ReadyRoom = Extract<State, { ready: true }>;
 type PreviewAction = "join" | "start" | "cancel" | "leave" | "commit" | "friendsCommit" | "reveal" | "friendsReveal" | "postpone";
+type ScheduleDraft = { firstDate: string; firstTime: string; deadlineDate: string; deadlineTime: string; cadence: "Weekly" | "Biweekly" | "Monthly"; timeZone: string };
 type PreviewScenario = "countdown" | "draw-member" | "draw-master" | "master-away";
 const PREVIEW_SCENARIO_LABEL: Record<PreviewScenario, string> = {
   countdown: "Full room · Countdown",
@@ -76,7 +79,7 @@ function loadLocalRoom(roomId: number, scenario?: PreviewScenario): ReadyRoom {
   const isHost = !active && !joined && !left;
   const names = created ? ["Ariqhermawan"] : active ? ["Ariqhermawan", "Farrel", "Maya", "Rina", "Bayu"] : ["Ariqhermawan", "Farrel"];
   const seats = names.map((label,i) => ({ addr: i === 0 ? PREVIEW_WALLET : `LOCAL_MEMBER_${i}`, label, fundedStroops: (shareStroops * BigInt(target)).toString(), won: active && i === 1, committed: active && i === 2, revealed: false, isYou: i === 0 })).filter(seat => !left || !seat.isYou);
-  const room: ReadyRoom = { ready: true, id: roomId, viewer: PREVIEW_WALLET, viewerIdentity: "unverified", name: created && draft ? draft.name : active ? "Kapitbahay Circle" : "Family Circle", code: left ? null : created ? "NEW234" : active ? "DRW789" : "FAM234", host: joined || left || active ? "LOCAL_MEMBER_1" : PREVIEW_WALLET, hostLabel: joined || left || active ? "Farrel" : "Ariqhermawan", cadence: created && draft ? draft.cadence : active ? "Biweekly" : "Weekly", cadenceSecs: 604800, memberTarget: target, memberCount: seats.length, sharePesos: share, shareStroops: shareStroops.toString(), depositStroops: (shareStroops * BigInt(target)).toString(), sharePeso: String(share), potPesos: share*target, potPeso: String(share*target), status: cancelled ? "Dissolved" : active ? "Active" : "Open", round: active ? 2 : 0, drawPhase: active ? "Commit" : null, firstKocok: time+86400, joinDeadline: time+43200, commitAt: time+3600, revealAt: time+7200, nextActionAt: time+3600, commitCount: active ? 1 : 0, revealCount: 0, eligibleCount: active ? 3 : target, seats, winners: active ? [{ round: 1, addr: "LOCAL_MEMBER_1", label: "Farrel", ts: time-604800 }] : [], isMember: !left, isHost, canUseDemoFriends: isHost, readyToStart: !cancelled && !active && !joined && !left && seats.length === target, canCommit: active, canReveal: false, canFinalize: false };
+  const room: ReadyRoom = { ready: true, id: roomId, viewer: PREVIEW_WALLET, viewerIdentity: "unverified", name: created && draft ? draft.name : active ? "Kapitbahay Circle" : "Family Circle", code: left ? null : created ? "NEW234" : active ? "DRW789" : "FAM234", host: joined || left || active ? "LOCAL_MEMBER_1" : PREVIEW_WALLET, hostLabel: joined || left || active ? "Farrel" : "Ariqhermawan", cadence: created && draft ? draft.cadence : active ? "Biweekly" : "Weekly", cadenceSecs: 604800, memberTarget: target, memberCount: seats.length, sharePesos: share, shareStroops: shareStroops.toString(), depositStroops: (shareStroops * BigInt(target)).toString(), sharePeso: String(share), potPesos: share*target, potPeso: String(share*target), status: cancelled ? "Dissolved" : active ? "Active" : "Open", round: active ? 2 : 0, drawPhase: active ? "Commit" : null, firstKocok: time+86400, joinDeadline: time+43200, timeZone: null, scheduleEditable: false, commitAt: time+3600, revealAt: time+7200, nextActionAt: time+3600, commitCount: active ? 1 : 0, revealCount: 0, eligibleCount: active ? 3 : target, seats, winners: active ? [{ round: 1, addr: "LOCAL_MEMBER_1", label: "Farrel", ts: time-604800 }] : [], isMember: !left, isHost, canUseDemoFriends: isHost, readyToStart: !cancelled && !active && !joined && !left && seats.length === target, canCommit: active, canReveal: false, canFinalize: false };
   if (!scenario) return room;
   if (scenario === "countdown") {
     const seats = [...room.seats];
@@ -101,6 +104,17 @@ const RING = ["#FDE6D9", "#DCEAF8", "#E8E3FA", "#DDF1E5", "#FBEAE0", "#E1ECF6"];
 
 function pad2(n: number) {
   return String(n).padStart(2, "0");
+}
+
+function scheduleDraftFromRoom(room: ReadyRoom): ScheduleDraft {
+  const timeZone = room.timeZone ?? "UTC";
+  const fields = (seconds: number) => {
+    const parts = new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(new Date(seconds * 1000));
+    const get = (type: Intl.DateTimeFormatPartTypes) => parts.find(part => part.type === type)?.value ?? "";
+    return { date: `${get("year")}-${get("month")}-${get("day")}`, time: `${get("hour")}:${get("minute")}` };
+  };
+  const first = fields(room.firstKocok), deadline = fields(room.joinDeadline);
+  return { firstDate: first.date, firstTime: first.time, deadlineDate: deadline.date, deadlineTime: deadline.time, cadence: room.cadence, timeZone };
 }
 
 function fmtCountdown(secs: number): string {
@@ -250,7 +264,7 @@ function Roulette({
 // ─────────────────────────────────────────────────────────────
 // Main screen — polymorphic per RoomStatus.
 // ─────────────────────────────────────────────────────────────
-export default function ArisanRoomScreen({ roomId, previewScenario }: { roomId: number; previewScenario?: PreviewScenario }) {
+export default function ArisanRoomScreen({ roomId, previewScenario, locationSetupPending = false }: { roomId: number; previewScenario?: PreviewScenario; locationSetupPending?: boolean }) {
   const submission = useUnresolvedSubmission("arisan:rooms");
   const { t, currency, locale } = useT();
   const roomCopy = arisanRoomCopy(locale);
@@ -268,6 +282,10 @@ export default function ArisanRoomScreen({ roomId, previewScenario }: { roomId: 
   } | null>(null);
   const [copied, setCopied] = useState(false);
   const [fallbackConsent, setFallbackConsent] = useState<string | null>(null);
+  const [editingSchedule, setEditingSchedule] = useState(false);
+  const [scheduleDraft, setScheduleDraft] = useState<ScheduleDraft>({ firstDate: "", firstTime: "", deadlineDate: "", deadlineTime: "", cadence: "Weekly", timeZone: "UTC" });
+  const [scheduleError, setScheduleError] = useState("");
+  const scheduleDialog = useRef<HTMLDialogElement>(null);
   const history = useRef<HTMLDetailsElement>(null);
   const identities = useArisanMemberIdentities("upfront", roomId, st?.ready ? st.seats.map(seat => seat.addr) : [], st?.ready ? st.viewer : null);
   const memberName = (address: string, previewLabel?: string) => arisanMemberName(address, identities.get(address), isLocalPreview ? previewLabel : undefined);
@@ -276,6 +294,12 @@ export default function ArisanRoomScreen({ roomId, previewScenario }: { roomId: 
     latestRoom.current = st?.ready ? st : null;
     return () => { latestRoom.current = null; };
   }, [st]);
+
+  useEffect(() => {
+    const dialog = scheduleDialog.current;
+    if (editingSchedule && dialog && !dialog.open) dialog.showModal();
+    return () => { if (dialog?.open) dialog.close(); };
+  }, [editingSchedule]);
 
   async function readLatestRoom(): Promise<State | null> {
     if (isLocalPreview) return null;
@@ -290,6 +314,43 @@ export default function ArisanRoomScreen({ roomId, previewScenario }: { roomId: 
   }
   async function refresh() {
     await readLatestRoom();
+  }
+
+  function openScheduleEditor(room: ReadyRoom) {
+    if (!room.isHost || room.status !== "Open" || !room.scheduleEditable) return;
+    setScheduleDraft(scheduleDraftFromRoom(room));
+    setScheduleError("");
+    setEditingSchedule(true);
+  }
+
+  function saveSchedule() {
+    if (!st?.ready || pending || !st.isHost || st.status !== "Open" || !st.scheduleEditable) return;
+    const firstKocok = parseArisanZonedDateTime(scheduleDraft.firstDate, scheduleDraft.firstTime, scheduleDraft.timeZone);
+    const joinDeadline = parseArisanZonedDateTime(scheduleDraft.deadlineDate, scheduleDraft.deadlineTime, scheduleDraft.timeZone);
+    if (firstKocok === null || joinDeadline === null || joinDeadline <= now || firstKocok <= joinDeadline || firstKocok - now > 365 * 86400) {
+      setScheduleError("Choose a future join deadline and a first draw within one year.");
+      return;
+    }
+    setScheduleError("");
+    start(async () => {
+      try {
+        const result = await submission.run(() => arisanUpdateRoomSchedule({ roomId, cadence: scheduleDraft.cadence, firstKocok, joinDeadline, timeZone: scheduleDraft.timeZone }));
+        if (!result) return;
+        if (!result.ok) {
+          setScheduleError(result.error || "The schedule could not be saved. Refresh the room before retrying.");
+          return;
+        }
+        setEditingSchedule(false);
+        setMsg({
+          tone: result.notificationSaved ? "ok" : "err",
+          text: result.notificationSaved ? "Schedule changed. Members were told." : "Schedule saved, but member notifications could not be confirmed. Do not save again; contact members directly.",
+          link: result.link,
+        });
+        await refresh();
+      } catch {
+        setScheduleError("The schedule update was interrupted. Refresh the room before retrying.");
+      }
+    });
   }
   useEffect(() => {
     const initialLoad = setTimeout(() => { if (isLocalPreview) setSt(loadLocalRoom(roomId, previewScenario)); else void refresh(); }, 0);
@@ -462,7 +523,12 @@ export default function ArisanRoomScreen({ roomId, previewScenario }: { roomId: 
   const latestWinner = st.winners[st.winners.length - 1];
   const hasDemoControls = st.canUseDemoFriends === true && (st.status === "Open" && st.memberCount < st.memberTarget && !joinWindowClosed
     || st.status === "Active" && st.round <= st.memberTarget && (st.drawPhase === "Commit" || st.drawPhase === "Reveal"));
-  const scheduleLabel = st.cadenceSecs > 0 && st.cadenceSecs < 86400 ? `${st.cadenceSecs} seconds between rounds` : t("arisan.cadence." + st.cadence);
+  const cadenceDays = st.cadenceSecs >= 86400 ? st.cadenceSecs / 86400 : null;
+  const scheduleLabel = cadenceDays ? `${t("arisan.cadence." + st.cadence)} · every ${cadenceDays} days` : `${st.cadenceSecs} seconds between rounds`;
+  const editFirstKocok = parseArisanZonedDateTime(scheduleDraft.firstDate, scheduleDraft.firstTime, scheduleDraft.timeZone);
+  const editJoinDeadline = parseArisanZonedDateTime(scheduleDraft.deadlineDate, scheduleDraft.deadlineTime, scheduleDraft.timeZone);
+  const editScheduleValid = editFirstKocok !== null && editJoinDeadline !== null && editJoinDeadline > now
+    && editFirstKocok > editJoinDeadline && editFirstKocok - now <= 365 * 86400;
   const canPostpone = st.status === "Active" && st.round <= st.memberTarget && st.isHost && st.drawPhase === "Commit" && st.commitCount === 0;
   const fallback = !isLocalPreview && st.status === "Active" && st.drawPhase === "Finalizable" && st.revealCount === 0 && st.eligibleCount > 1;
   const fallbackKey = `${st.id}:${st.round}:${st.revealAt}:${st.viewer}:${st.viewerIdentity}`;
@@ -490,6 +556,7 @@ export default function ArisanRoomScreen({ roomId, previewScenario }: { roomId: 
       setRoulette(null); refresh();
     }} /> : null}
     <AppBar leading={<IconButton ariaLabel={accountCopy(locale).back} onClick={goBack}>{Ico.back({})}</IconButton>} title={st.name} trailing={<ArisanInboxLink locale={locale} />} />
+    {locationSetupPending ? <div className={styles.error} role="alert">Room created, but the meeting location could not be saved. Do not create it again; add the location in <a href="#arisan-gathering">the room details</a>.</div> : null}
     {isLocalPreview && previewScenario ? <div className={styles.previewNotice} role="note">Sample state · {PREVIEW_SCENARIO_LABEL[previewScenario]}. No Testnet transaction is sent from this example.</div> : null}
     <div className={styles.content}>
       <section className={styles.summary} aria-label="Room overview">
@@ -562,9 +629,46 @@ export default function ArisanRoomScreen({ roomId, previewScenario }: { roomId: 
         <p>{isLocalPreview ? "These controls update example participants only. No network transaction is sent." : "Demo participants are separate Testnet accounts. These controls send Testnet transactions."}</p>
       </div></details> : null}
 
-      <details className={styles.rules}><summary>How this room works<span>Read terms</span></summary><div><p><strong>Upfront funding:</strong> {st.memberTarget} × {formatXlm(st.shareStroops)} Testnet XLM = {formatXlm(st.depositStroops)} Testnet XLM per member before the first draw. Share per round and upfront deposit are different amounts.</p><p>Illustrative display only: share {formatLocal(st.sharePesos,currency)}; upfront deposit {formatLocal(st.sharePesos*st.memberTarget,currency)}.</p><p><strong>Schedule:</strong> {st.cadenceSecs} seconds between rounds. {isLocalPreview ? "Local example timing." : "Testnet demo timing."}</p><p>Payout order comes from the commit and reveal process after the host starts the room. Only members who have not received a payout are eligible for a later draw.</p><p>{isLocalPreview ? roomCopy.localRandomNote : roomCopy.protocolNote} Testnet XLM has no real monetary value.</p></div></details>
-      {!isLocalPreview && st.contractId && /^C[A-Z2-7]{55}$/.test(st.contractId) ? <ArisanGatheringPanel key={`upfront:${st.contractId}:${st.id}`} kind="upfront" contractId={st.contractId} roomId={st.id} watchVersion={`${st.status}:${st.round}:${st.drawPhase}:${st.memberCount}:${st.commitCount}:${st.revealCount}`} /> : null}
+      <details className={styles.rules}>
+        <summary>How this room works<span>Read terms</span></summary>
+        <div>
+          <p><strong>Upfront funding:</strong> {st.memberTarget} × {formatXlm(st.shareStroops)} Testnet XLM = {formatXlm(st.depositStroops)} Testnet XLM per member before the first draw. Share per round and upfront deposit are different amounts.</p>
+          <p>Illustrative display only: share {formatLocal(st.sharePesos,currency)}; upfront deposit {formatLocal(st.sharePesos*st.memberTarget,currency)}.</p>
+          <p><strong>First draw:</strong> {st.timeZone ? formatArisanScheduleTime(st.firstKocok, st.timeZone, timeLocale) : dateTime(st.firstKocok)}. <strong>Join deadline:</strong> {st.timeZone ? formatArisanScheduleTime(st.joinDeadline, st.timeZone, timeLocale) : dateTime(st.joinDeadline)}.</p>
+          <p><strong>Later rounds:</strong> {scheduleLabel}. {st.timeZone ? `Timezone: ${st.timeZone}.` : isLocalPreview ? "Local example timing." : "This older room uses its original Testnet cadence."}</p>
+          <p><strong>Schedule:</strong> {st.scheduleEditable ? "The host may edit dates until the room starts." : "Dates are fixed once the room is created."}</p>
+          {st.scheduleEditable && st.status === "Open" ? st.isHost
+            ? <button type="button" className={styles.scheduleEditButton} onClick={() => openScheduleEditor(st)}>Edit schedule · Until the room starts</button>
+            : <p>The room opener can change the schedule until the room starts.</p>
+            : null}
+          <p>Payout order comes from the commit and reveal process after the host starts the room. Only members who have not received a payout are eligible for a later draw.</p>
+          <p>{isLocalPreview ? roomCopy.localRandomNote : roomCopy.protocolNote} Testnet XLM has no real monetary value.</p>
+        </div>
+      </details>
+      {!isLocalPreview && st.contractId && /^C[A-Z2-7]{55}$/.test(st.contractId) ? <div id="arisan-gathering"><ArisanGatheringPanel key={`upfront:${st.contractId}:${st.id}`} kind="upfront" contractId={st.contractId} roomId={st.id} watchVersion={`${st.status}:${st.round}:${st.drawPhase}:${st.memberCount}:${st.commitCount}:${st.revealCount}`} /></div> : null}
       <footer className={styles.footer}><PoweredByStellar /><span>{isLocalPreview ? "Example data · no transactions" : "Stellar Testnet · no real money"}</span></footer>
     </div>
+    <dialog ref={scheduleDialog} className={styles.scheduleDialog} aria-labelledby="arisan-schedule-title" onCancel={event => { event.preventDefault(); setEditingSchedule(false); }} onClick={event => { if (event.target === event.currentTarget) setEditingSchedule(false); }}>
+      <div className={styles.scheduleSheet}>
+        <span className={styles.scheduleHandle} aria-hidden="true" />
+        <header><h2 id="arisan-schedule-title">Edit schedule</h2><button type="button" aria-label="Close" onClick={() => setEditingSchedule(false)}>×</button></header>
+        <div className={styles.scheduleDateGrid}>
+          <label>First draw date<input type="date" value={scheduleDraft.firstDate} onChange={event => setScheduleDraft(current => ({ ...current, firstDate: event.target.value }))} /></label>
+          <label>Draw time<input type="time" value={scheduleDraft.firstTime} onChange={event => setScheduleDraft(current => ({ ...current, firstTime: event.target.value }))} /></label>
+        </div>
+        <fieldset className={styles.scheduleCadences}><legend>How often</legend>{(["Weekly", "Biweekly", "Monthly"] as const).map((cadence, index) => <button key={cadence} type="button" aria-pressed={scheduleDraft.cadence === cadence} onClick={() => setScheduleDraft(current => ({ ...current, cadence }))}>{["Weekly", "Every 2 weeks", "Monthly"][index]}</button>)}</fieldset>
+        <div className={styles.scheduleDateGrid}>
+          <label>Join deadline<input type="date" value={scheduleDraft.deadlineDate} onChange={event => setScheduleDraft(current => ({ ...current, deadlineDate: event.target.value }))} /></label>
+          <label>Deadline time<input type="time" value={scheduleDraft.deadlineTime} onChange={event => setScheduleDraft(current => ({ ...current, deadlineTime: event.target.value }))} /></label>
+        </div>
+        <label className={styles.scheduleZone}>Agreed timezone<select value={scheduleDraft.timeZone} onChange={event => setScheduleDraft(current => ({ ...current, timeZone: event.target.value }))}>{["UTC", "Asia/Manila", "Asia/Jakarta", "Asia/Ho_Chi_Minh"].map(zone => <option key={zone}>{zone}</option>)}</select></label>
+        <p className={styles.scheduleEditHint}>Members are told when you change the schedule.</p>
+        {scheduleError ? <p className={styles.scheduleError} role="alert">{scheduleError}</p> : null}
+        <div className={styles.scheduleDialogActions}>
+          <Btn disabled={pending || !editScheduleValid} loading={pending} onClick={saveSchedule}>Save schedule</Btn>
+          <Btn kind="secondary" disabled={pending} onClick={() => setEditingSchedule(false)}>Keep as it is</Btn>
+        </div>
+      </div>
+    </dialog>
   </div>;
 }

@@ -178,6 +178,34 @@ export async function saveArisanGathering(input: unknown): Promise<ArisanGatheri
     return { ok: true, gathering: saved.data.gathering as ArisanGathering, notifiedMembers: Number(saved.data.notifiedMembers), delivery: "in_app" };
   } catch { return unavailable(); }
 }
+/** Notify other verified members after a confirmed on-chain draw schedule edit. */
+export async function notifyArisanScheduleUpdate(input: {
+  roomId: number; host: string; cadence: "Weekly" | "Biweekly" | "Monthly";
+  firstKocok: number; joinDeadline: number; timeZone: string;
+}): Promise<{ ok: true; notifiedMembers: number } | ArisanGatheringFailure> {
+  if (!input || !Number.isSafeInteger(input.roomId) || input.roomId < 1 || input.roomId > 0xffff_ffff
+    || !StrKey.isValidEd25519PublicKey(input.host) || !["Weekly", "Biweekly", "Monthly"].includes(input.cadence)
+    || !Number.isSafeInteger(input.firstKocok) || !Number.isSafeInteger(input.joinDeadline)
+    || typeof input.timeZone !== "string" || !["UTC", "Asia/Manila", "Asia/Jakarta", "Asia/Ho_Chi_Minh"].includes(input.timeZone)) return invalid("Invalid schedule update.");
+  try {
+    const room = await readArisanNotificationRoom({ kind: "upfront", roomId: input.roomId });
+    if (room.host !== input.host || room.status !== "Open") return forbidden();
+    const recipients = room.members.filter(member => member !== room.host);
+    if (!recipients.length) return { ok: true, notifiedMembers: 0 };
+    const event = {
+      key: `schedule:${input.roomId}:${input.firstKocok}:${input.joinDeadline}:${input.cadence}:${input.timeZone}`,
+      type: "meeting_updated",
+      title: "Room schedule updated",
+      body: `${room.name}: the host changed the first draw, join deadline or interval. New first draw: ${new Date(input.firstKocok * 1000).toISOString()} (${input.timeZone}); join deadline: ${new Date(input.joinDeadline * 1000).toISOString()} (${input.timeZone}); later rounds: ${input.cadence}. Open the room to review the current terms.`,
+    };
+    const result = await bounded(Promise.resolve(createSupabaseAdmin().rpc("arisan_room_watch_sync", {
+      p_contract: room.contractId, p_kind: "upfront", p_room: input.roomId,
+      p_members: recipients, p_snapshot: { name: room.name }, p_events: [event],
+    })));
+    if (result.error || !Number.isSafeInteger(result.data) || Number(result.data) < 0) return unavailable();
+    return { ok: true, notifiedMembers: Number(result.data) };
+  } catch { return unavailable(); }
+}
 export async function rsvpArisanGathering(input: unknown): Promise<{ ok: true; response: "yes" | "no" | "maybe" } | ArisanGatheringFailure> {
   const scope = arisanGatheringScope(input);
   if (!scope || !record(input) || Object.keys(input).sort().join(",") !== "kind,response,revision,roomId" || !["yes", "no", "maybe"].includes(String(input.response)) || !Number.isSafeInteger(input.revision) || Number(input.revision) < 1) return invalid("Invalid RSVP.");

@@ -86,6 +86,25 @@
 .tools summary > span,.rules summary > span { color: #2563eb; font-size: 9px; font-weight: 650; }
 .tools[open] summary,.rules[open] summary { padding-bottom: 10px; border-bottom: 1px solid #dae3ef; }
 .tools p,.rules p { color: #60708a; font-size: 11px; line-height: 1.6; margin: 10px 0 0; }
+.scheduleEditButton { display:flex; align-items:center; justify-content:center; width:100%; min-height:44px; margin-top:11px; padding:9px 12px; border:1px solid #c9d8ef; border-radius:12px; background:#fff; color:#164cbc; font:650 12px var(--font-geist-sans),system-ui,sans-serif; cursor:pointer; }
+.scheduleDialog { position:fixed; inset:auto 0 0; width:min(100%,500px); max-width:none; max-height:88dvh; margin:0 auto; padding:0; border:0; overflow:visible; background:transparent; color:#14243b; }
+.scheduleDialog::backdrop { background:#0009; }
+.scheduleSheet { display:grid; gap:12px; max-height:88dvh; box-sizing:border-box; overflow-y:auto; padding:10px 18px calc(20px + env(safe-area-inset-bottom)); border-radius:26px 26px 0 0; background:#fff; box-shadow:0 -12px 32px #0003; }
+.scheduleHandle { width:36px; height:4px; margin:0 auto 3px; border-radius:4px; background:#cbd5e1; }
+.scheduleSheet > header { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.scheduleSheet h2 { margin:0; color:#14243b; font-size:18px; font-weight:700; }
+.scheduleSheet > header button { width:40px; height:40px; border:0; border-radius:50%; background:#edf2f9; color:#455d7c; font-size:24px; line-height:1; cursor:pointer; }
+.scheduleDateGrid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+.scheduleDateGrid label,.scheduleZone { display:grid; gap:6px; min-width:0; color:#455d7c; font-size:11px; font-weight:650; }
+.scheduleDateGrid input,.scheduleZone select { width:100%; min-width:0; min-height:44px; box-sizing:border-box; padding:8px 10px; border:1px solid #d8e1ec; border-radius:11px; background:#fff; color:#14243b; font:500 12px var(--font-geist-sans),system-ui,sans-serif; }
+.scheduleCadences { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:7px; margin:0; padding:0; border:0; }
+.scheduleCadences legend { margin-bottom:7px; color:#455d7c; font-size:11px; font-weight:650; }
+.scheduleCadences button { min-height:42px; padding:7px 4px; border:1px solid #d8e1ec; border-radius:11px; background:#fff; color:#455d7c; font:600 11px var(--font-geist-sans),system-ui,sans-serif; cursor:pointer; }
+.scheduleCadences button[aria-pressed="true"] { border-color:#2563eb; background:#eef4ff; color:#164cbc; }
+.scheduleEditHint,.scheduleError { margin:0; font-size:11px; line-height:1.5; }
+.scheduleEditHint { color:#61708a; }
+.scheduleError { color:#a14239; }
+.scheduleDialogActions { display:grid; gap:8px; }
 .toolButtons { display: grid; gap: 9px; padding-top: 12px; }
 .toolButtons button { font-size: 12px !important; padding-inline: 12px !important; }
 .error,.success,.complete,.closed { display: grid; gap: 5px; padding: 12px 14px; border-radius: 15px; font-size: 11px; line-height: 1.55; }

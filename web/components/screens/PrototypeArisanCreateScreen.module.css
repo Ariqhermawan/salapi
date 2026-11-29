@@ -83,6 +83,7 @@
 .presets > button[aria-pressed="true"] { border-color: #7288e8; background: #eef1ff; }
 .xlmHint { margin: 12px 0 0; color: #727984; font-size: 12px; line-height: 16px; font-variant-numeric: tabular-nums; }
 .errorHint { margin: 8px 0 0; color: #b42318; font-size: 12px; line-height: 16px; }
+.topUpLink { margin-left: 3px; padding: 0; border: 0; background: transparent; color: #3155dc; font: inherit; text-decoration: underline; cursor: pointer; }
 
 .lockCard { display: flex; align-items: flex-start; gap: 12px; margin-top: 12px; padding: 16px; border-radius: 20px; background: #edf0ff; color: #171717; }
 .lockCard > svg { flex: none; margin-top: 2px; color: #3155dc; }

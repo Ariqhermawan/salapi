@@ -79,6 +79,10 @@ const SECONDS_PER_DAY: u64 = 24 * 60 * 60;
 const MIN_INTERVAL_DAYS: u32 = 1;
 const MAX_INTERVAL_DAYS: u32 = 365;
 const MAX_SCHEDULED_SHARE: i128 = 10_000_000_000_000_000;
+const MAX_PROTOTYPE_DRAW_AHEAD: u64 = 365 * SECONDS_PER_DAY;
+// The prototype's fixed illustrative conversion is $1 = 89,230,769 stroops.
+const MIN_PROTOTYPE_SHARE_STROOPS: i128 = 89_230_769;
+const MAX_PROTOTYPE_SHARE_STROOPS: i128 = 89_230_769_231;
 // Scheduled rooms must leave a real commitment window between daily draws.
 // Keep the original reveal window for existing legacy/installment rooms.
 #[cfg(not(feature = "production-cadences"))]
@@ -172,6 +176,17 @@ pub struct InstallmentContractInfo {
     pub max_funding_window: u64,
 }
 
+/// User-visible creation preferences for the prototype room flow. The
+/// location itself stays off-chain because it can reveal a private meeting
+/// place; the draw timezone and edit permission are safe room metadata.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PrototypeRoomSettings {
+    pub version: u32,
+    pub time_zone: String,
+    pub editable: bool,
+}
+
 /// Isolated metadata, deliberately not a change to the deployed Room layout.
 #[contracttype]
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -217,6 +232,8 @@ pub enum DataKey {
     RoomPool(u32),
     RoomSchedule(u32),
     ScheduledOnly,
+    // Keep new persistent keys at the end so older enum discriminants remain stable.
+    PrototypeRoomSettings(u32),
 }
 
 #[contracterror]
@@ -255,6 +272,12 @@ impl ArisanRooms {
     }
 
     pub fn scheduled_version(_env: Env) -> u32 {
+        1
+    }
+
+    /// Capability probe for rooms created with the prototype's full-deposit
+    /// terms, real schedule, timezone and edit preference.
+    pub fn prototype_rooms_version(_env: Env) -> u32 {
         1
     }
 
@@ -327,6 +350,15 @@ impl ArisanRooms {
         is_scheduled_only(&env)
     }
 
+    /// Settings getter for rooms created through the prototype-compatible
+    /// full-deposit entry point. Older rooms return NotFound.
+    pub fn prototype_room_settings(env: Env, room_id: u32) -> Result<PrototypeRoomSettings, Error> {
+        env.storage()
+            .persistent()
+            .get(&DataKey::PrototypeRoomSettings(room_id))
+            .ok_or(Error::NotFound)
+    }
+
     /// Create a room and lock the host's full cycle commitment (N × share).
     ///
     /// The CALLER supplies the 6-char invite `code` (generated client-side
@@ -344,78 +376,105 @@ impl ArisanRooms {
         first_kocok: u64,
         join_deadline: u64,
     ) -> Result<u32, Error> {
-        if is_scheduled_only(&env) {
-            return Err(Error::WrongStatus);
-        }
-        host.require_auth();
-        let now = env.ledger().timestamp();
-        if member_target < MIN_MEMBERS
-            || member_target > MAX_MEMBERS
-            || share <= 0
-            || first_kocok < now + JOIN_WINDOW
-            || join_deadline >= first_kocok
-        {
-            return Err(Error::InvalidParams);
-        }
-        // Collision check — invite codes must be unique across all rooms.
-        if env
-            .storage()
-            .persistent()
-            .has(&DataKey::RoomByCode(code.clone()))
-        {
-            return Err(Error::InvalidParams);
-        }
-
-        let token: Address = env
-            .storage()
-            .instance()
-            .get(&DataKey::Token)
-            .ok_or(Error::NotInitialized)?;
-
-        let prev: u32 = env
-            .storage()
-            .instance()
-            .get(&DataKey::RoomCount)
-            .unwrap_or(0);
-        let room_id = prev + 1;
-
-        // Lock host's full commitment.
-        let total = share * (member_target as i128);
-        token::Client::new(&env, &token).transfer(&host, &env.current_contract_address(), &total);
-
-        let room = Room {
-            host: host.clone(),
+        create_room_inner(
+            &env,
+            host,
+            code,
             name,
-            code: code.clone(),
             member_target,
             share,
             cadence,
             first_kocok,
             join_deadline,
-            status: RoomStatus::Open,
-            // Host is auto-seated, so the live count starts at 1.
-            member_count: 1,
-            round: 0,
-        };
+            None,
+        )
+    }
+
+    /// Prototype-compatible full-deposit creation. Unlike create_room's
+    /// historical test/demo bounds, this validates the actual selected
+    /// first-draw and join times and enforces 4–20 members.
+    pub fn create_prototype_room(
+        env: Env,
+        host: Address,
+        code: Symbol,
+        name: String,
+        member_target: u32,
+        share: i128,
+        cadence: Cadence,
+        first_kocok: u64,
+        join_deadline: u64,
+        time_zone: String,
+        editable: bool,
+    ) -> Result<u32, Error> {
+        create_room_inner(
+            &env,
+            host,
+            code,
+            name,
+            member_target,
+            share,
+            cadence,
+            first_kocok,
+            join_deadline,
+            Some(PrototypeRoomSettings {
+                version: 1,
+                time_zone,
+                editable,
+            }),
+        )
+    }
+
+    /// Change the agreed draw interval and dates while the room is still
+    /// Open. This is gated by the host's prototype setting and cannot alter
+    /// an active roster or any locked amount.
+    pub fn update_room_schedule(
+        env: Env,
+        room_id: u32,
+        host: Address,
+        cadence: Cadence,
+        first_kocok: u64,
+        join_deadline: u64,
+        time_zone: String,
+    ) -> Result<(), Error> {
+        host.require_auth();
+        let mut room: Room = env
+            .storage()
+            .persistent()
+            .get(&DataKey::Room(room_id))
+            .ok_or(Error::NotFound)?;
+        if room.host != host {
+            return Err(Error::NotHost);
+        }
+        if room.status != RoomStatus::Open {
+            return Err(Error::WrongStatus);
+        }
+        let mut settings: PrototypeRoomSettings = env
+            .storage()
+            .persistent()
+            .get(&DataKey::PrototypeRoomSettings(room_id))
+            .ok_or(Error::WrongStatus)?;
+        if !settings.editable {
+            return Err(Error::WrongStatus);
+        }
+        let now = env.ledger().timestamp();
+        if !valid_prototype_schedule(&env, now, first_kocok, join_deadline, &time_zone) {
+            return Err(Error::InvalidParams);
+        }
+        room.cadence = cadence;
+        room.first_kocok = first_kocok;
+        room.join_deadline = join_deadline;
+        settings.time_zone = time_zone;
         env.storage()
             .persistent()
             .set(&DataKey::Room(room_id), &room);
         env.storage()
             .persistent()
-            .set(&DataKey::RoomByCode(code.clone()), &room_id);
-        let mut members: Vec<Address> = Vec::new(&env);
-        members.push_back(host.clone());
-        env.storage()
-            .persistent()
-            .set(&DataKey::Members(room_id), &members);
-        env.storage()
-            .persistent()
-            .set(&DataKey::Locked(room_id, host.clone()), &total);
-        env.storage().instance().set(&DataKey::RoomCount, &room_id);
-
-        env.events()
-            .publish((symbol_short!("create"), host), room_id);
-        Ok(room_id)
+            .set(&DataKey::PrototypeRoomSettings(room_id), &settings);
+        env.events().publish(
+            (symbol_short!("schedule"), host),
+            (room_id, first_kocok, join_deadline),
+        );
+        Ok(())
     }
 
     /// Reserve the host's seat without charging tokens. Each member may fund
@@ -1356,6 +1415,117 @@ impl ArisanRooms {
             .get(&DataKey::RoomCount)
             .unwrap_or(0)
     }
+}
+
+fn create_room_inner(
+    env: &Env,
+    host: Address,
+    code: Symbol,
+    name: String,
+    member_target: u32,
+    share: i128,
+    cadence: Cadence,
+    first_kocok: u64,
+    join_deadline: u64,
+    prototype: Option<PrototypeRoomSettings>,
+) -> Result<u32, Error> {
+    if is_scheduled_only(env) {
+        return Err(Error::WrongStatus);
+    }
+    host.require_auth();
+    let now = env.ledger().timestamp();
+    let prototype_valid = prototype.as_ref().map_or(true, |settings| {
+        member_target >= 4
+            && name.len() >= 2
+            && name.len() <= 40
+            && share >= MIN_PROTOTYPE_SHARE_STROOPS
+            && share <= MAX_PROTOTYPE_SHARE_STROOPS
+            && valid_prototype_schedule(env, now, first_kocok, join_deadline, &settings.time_zone)
+    });
+    let legacy_valid = prototype.is_some()
+        || member_target >= MIN_MEMBERS
+            && first_kocok >= now + JOIN_WINDOW
+            && join_deadline < first_kocok;
+    if member_target > MAX_MEMBERS || share <= 0 || !prototype_valid || !legacy_valid {
+        return Err(Error::InvalidParams);
+    }
+    if env
+        .storage()
+        .persistent()
+        .has(&DataKey::RoomByCode(code.clone()))
+    {
+        return Err(Error::InvalidParams);
+    }
+    let token: Address = env
+        .storage()
+        .instance()
+        .get(&DataKey::Token)
+        .ok_or(Error::NotInitialized)?;
+    let prev: u32 = env
+        .storage()
+        .instance()
+        .get(&DataKey::RoomCount)
+        .unwrap_or(0);
+    let room_id = prev.checked_add(1).ok_or(Error::InvalidParams)?;
+    let total = share
+        .checked_mul(member_target as i128)
+        .ok_or(Error::InvalidParams)?;
+    token::Client::new(env, &token).transfer(&host, &env.current_contract_address(), &total);
+    let room = Room {
+        host: host.clone(),
+        name,
+        code: code.clone(),
+        member_target,
+        share,
+        cadence,
+        first_kocok,
+        join_deadline,
+        status: RoomStatus::Open,
+        member_count: 1,
+        round: 0,
+    };
+    env.storage()
+        .persistent()
+        .set(&DataKey::Room(room_id), &room);
+    env.storage()
+        .persistent()
+        .set(&DataKey::RoomByCode(code), &room_id);
+    let mut members: Vec<Address> = Vec::new(env);
+    members.push_back(host.clone());
+    env.storage()
+        .persistent()
+        .set(&DataKey::Members(room_id), &members);
+    env.storage()
+        .persistent()
+        .set(&DataKey::Locked(room_id, host.clone()), &total);
+    if let Some(settings) = prototype {
+        env.storage()
+            .persistent()
+            .set(&DataKey::PrototypeRoomSettings(room_id), &settings);
+    }
+    env.storage().instance().set(&DataKey::RoomCount, &room_id);
+    env.events()
+        .publish((symbol_short!("create"), host), room_id);
+    Ok(room_id)
+}
+
+fn valid_prototype_schedule(
+    env: &Env,
+    now: u64,
+    first_kocok: u64,
+    join_deadline: u64,
+    time_zone: &String,
+) -> bool {
+    join_deadline > now
+        && first_kocok > join_deadline
+        && first_kocok - now <= MAX_PROTOTYPE_DRAW_AHEAD
+        && valid_prototype_time_zone(env, time_zone)
+}
+
+fn valid_prototype_time_zone(env: &Env, time_zone: &String) -> bool {
+    ["UTC", "Asia/Manila", "Asia/Jakarta", "Asia/Ho_Chi_Minh"]
+        .iter()
+        .any(|zone| *time_zone == String::from_str(env, zone))
 }
 
 fn is_scheduled_only(env: &Env) -> bool {

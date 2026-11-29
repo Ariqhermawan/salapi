@@ -13,7 +13,7 @@ import { AuthSessionMissingError, isAuthSessionMissingError } from "@supabase/su
 import { arisanRoomPage } from "../lib/arisan-list.ts";
 import { Keypair, StrKey } from "@stellar/stellar-sdk";
 
-type Result = { ok: boolean; error?: string; hash?: string; pending?: boolean; value?: unknown; amountStroops?: string; recipient?: string; feeStroops?: string; link?: string };
+type Result = { ok: boolean; error?: string; hash?: string; pending?: boolean; value?: unknown; amountStroops?: string; recipient?: string; feeStroops?: string; link?: string; notificationSaved?: boolean };
 type Signer = { publicKey: string; secret: string; demo: boolean };
 type Row = { public_key: string; secret_cipher?: string };
 type Read = { data: Row | null; error?: object | null };
@@ -323,10 +323,11 @@ test("prepared signing rechecks Testnet, exact call arguments, expiry and review
   }
 });
 
-function actionsSetup(options: { result?: Result; preview?: boolean; reveal?: boolean; viewer?: string | null; viewerResolver?: () => Promise<string | null>; members?: string[]; roomByCode?: number; recipient?: string; signerPublicKey?: string } = {}) {
+function actionsSetup(options: { result?: Result; preview?: boolean; reveal?: boolean; viewer?: string | null; viewerResolver?: () => Promise<string | null>; members?: string[]; roomByCode?: number; recipient?: string; signerPublicKey?: string; availableStroops?: string; prototypeToken?: string } = {}) {
   const calls = { signers: 0, sends: 0, status: 0, transferArgs: null as unknown[] | null,
     intentCreates: 0, intentConsumes: 0, prepared: 0, preparedSubmissions: 0,
-    preparedXdr: null as string | null, preparedArgs: null as unknown[] | null, submittedArgs: null as unknown[] | null };
+    preparedXdr: null as string | null, preparedArgs: null as unknown[] | null, submittedArgs: null as unknown[] | null,
+    invocations: [] as { contract: string; method: string; args: unknown[] }[], spendingReads: 0 };
   const confirmationId = "11111111-1111-4111-8111-111111111111";
   const ownerId = "00000000-0000-4000-8000-000000000001";
   const confirmationWallet = { ownerId, address: arisanSender };
@@ -338,9 +339,12 @@ function actionsSetup(options: { result?: Result; preview?: boolean; reveal?: bo
     "@/lib/server/stellar": { CONTRACTS: { usernameRegistry: "registry", tokenXlmSac: "token" },
       FRIENDS: ["one", "two"].map(name => ({ label: name, pub: () => `friend-${name}`, secret: () => `isolated-${name}` })),
       paluwaganId: () => "isolated-paluwagan", smartSavingsId: () => "isolated-savings", arisanRoomsId: () => "isolated-arisan",
-      sc: Object.fromEntries(["str", "addr", "i128", "u32", "u64", "sym", "unitVariant", "bytes"].map(name => [name, (v: unknown) => v])),
+      sc: Object.fromEntries(["str", "addr", "i128", "u32", "u64", "sym", "unitVariant", "bytes", "bool"].map(name => [name, (v: unknown) => v])),
       readContract: async (_id: string, method: string) => {
         if (method === "resolve") return currentRecipient;
+        if (method === "prototype_rooms_version") return 1;
+        if (method === "installment_contract_info") return { token: options.prototypeToken ?? "token", cadence_weekly: 604800, cadence_biweekly: 1209600, cadence_monthly: 2592000 };
+        if (method === "prototype_room_settings") return { version: 1, time_zone: "UTC", editable: true };
         if (method === "get_room") return { host: arisanSender, name: "Isolated room", code: "234567", member_target: 3, share: 10000000n, cadence: "Weekly", first_kocok: Math.floor(Date.now() / 1000) + 720, join_deadline: Math.floor(Date.now() / 1000) + 600, status: "Open", member_count: 1, round: 0 };
         if (method === "get_members") return options.members ?? ["sender-public", arisanSender, "friend-one", "friend-two"];
         if (method === "members") return options.members ?? [arisanSender, "friend-one", "friend-two"];
@@ -354,6 +358,7 @@ function actionsSetup(options: { result?: Result; preview?: boolean; reveal?: bo
       txLink: (v: string) => `https://stellar.expert/explorer/testnet/tx/${v}`,
       invokeAs: async (_secret: string, contract: string, method: string, args: unknown[]) => {
         calls.sends++;
+        calls.invocations.push({ contract, method, args });
         if (contract === "token" && method === "transfer") calls.transferArgs = args;
         return options.result ?? { ok: false, pending: true, hash, error: "Isolated unknown" };
       },
@@ -389,14 +394,16 @@ function actionsSetup(options: { result?: Result; preview?: boolean; reveal?: bo
       },
       cancelConfirmationIntent: async () => true,
     },
-    "@/lib/money": money, "./disaster-actions": {}, "@/lib/supabase/env": {}, "@/lib/supabase/admin": {},
+    "@/lib/server/accountSpending": { readAccountSpending: async () => { calls.spendingReads++; return { ok: true, ownerId, balance: { availableStroops: options.availableStroops ?? "999999999999999999" } }; } },
+    "@/lib/server/arisanGatherings": { saveArisanGathering: async () => ({ ok: true }), notifyArisanScheduleUpdate: async () => ({ ok: true, notifiedMembers: 2 }) },
+    "@/lib/money": money, "@/lib/arisan-gatherings": { validArisanMapsUrl: () => true }, "./disaster-actions": {}, "@/lib/supabase/env": {}, "@/lib/supabase/admin": {},
     "@/lib/local-preview": { isLocalPreview: options.preview ?? false }, "@/lib/arisan-list": { arisanRoomPage },
     "@/lib/recipient-review": { ...recipientReview, recipientReviewError: (resolved: string, expected?: string) => expected !== undefined && resolved !== expected ? "Recipient changed" : null },
     "@/lib/server/arisanCommitment": { deriveArisanSecret: () => new Uint8Array(32), createArisanCommitment: () => new Uint8Array(32) },
     "@/lib/server/xlmDeposit": {},
     "@/lib/server/walletActivity": { currentWalletActivity: async () => { throw Error("Unexpected activity access in isolated submission tests"); } },
   };
-  const api = moduleFrom<Record<string, (...args: unknown[]) => Promise<Result>>>(actionsCode, dependencies, { crypto: { getRandomValues: (value: Uint8Array) => value.fill(2) } });
+  const api = moduleFrom<Record<string, (...args: unknown[]) => Promise<Result>>>(actionsCode, dependencies, { crypto: { getRandomValues: (value: Uint8Array) => value.fill(2), randomUUID: () => "11111111-1111-4111-8111-111111111111" } });
   return { api, calls, setRecipient: (value: string) => { currentRecipient = value; } };
 }
 test("Send review prepares one exact transaction without signing and rejects recipient rebinding", async () => {
@@ -439,13 +446,54 @@ test("Savings, Paluwagan and Arisan wrappers preserve pending hashes without ann
   for (const [method, args] of [
     ["smartSavingsDeposit", [{ amount: "100", currency: "tl" }, arisanSender]], ["smartSavingsOpen", [{ amount: "100", currency: "tl" }, arisanSender]],
     ["smartSavingsWithdraw", [arisanSender]], ["paluwaganPayMine", []], ["paluwaganCollect", []],
-    ["arisanCreate", [{ name: "Isolated", memberTarget: 3, share: { amount: "100", currency: "tl" }, cadence: "Weekly" }]],
+    ["arisanCreate", [{ name: "Isolated", memberTarget: 4, share: { amount: "100", currency: "en" }, cadence: "Weekly", firstKocok: Math.floor(Date.now() / 1000) + 5 * 86400, joinDeadline: Math.floor(Date.now() / 1000) + 3 * 86400, timeZone: "UTC", editable: true, placeKind: "remote", mapsUrl: "" }]],
     ["arisanJoin", [reviewedArisan]], ["arisanLeave", [1]], ["arisanStart", [1]], ["arisanCancel", [1]], ["arisanCommit", [1]], ["arisanReveal", [1]], ["arisanFinalize", [1]], ["arisanPostpone", [1, 60]],
     ["registerUsername", ["jamamam"]], ["renameUsername", ["jamamam"]],
   ] as [string, unknown[]][]) {
     const { api, calls } = actionsSetup(method === "arisanJoin" ? { roomByCode: 1 } : {}); const result = await api[method](...args);
     assert.equal(result.ok, false, method); assert.equal(result.pending, true, method); assert.equal(result.hash, hash, method); assert.equal(calls.sends, 1, method);
   }
+});
+test("Arisan creation sends the reviewed prototype terms to its dedicated contract entry point", async () => {
+  const { api, calls } = actionsSetup({ result: { ok: true, hash, value: 1 } });
+  const now = Math.floor(Date.now() / 1000);
+  const result = await api.arisanCreate({ name: "Family circle", memberTarget: 4, share: { amount: "100", currency: "en" }, cadence: "Biweekly", firstKocok: now + 5 * 86400, joinDeadline: now + 3 * 86400, timeZone: "Asia/Jakarta", editable: true, placeKind: "remote", mapsUrl: "" });
+  assert.equal(result.ok, true);
+  assert.equal(calls.invocations.length, 1);
+  const invocation = calls.invocations[0];
+  assert.equal(invocation.method, "create_prototype_room");
+  assert.equal(invocation.args[0], arisanSender);
+  assert.equal(invocation.args[2], "Family circle");
+  assert.equal(invocation.args[3], 4);
+  assert.equal(invocation.args[5], "Biweekly");
+  assert.equal(invocation.args[6], now + 5 * 86400);
+  assert.equal(invocation.args[7], now + 3 * 86400);
+  assert.equal(invocation.args[8], "Asia/Jakarta");
+  assert.equal(invocation.args[9], true);
+
+  const invalid = actionsSetup();
+  const rejected = await invalid.api.arisanCreate({ name: "Family circle", memberTarget: 4, share: { amount: "100", currency: "en" }, cadence: "Weekly", firstKocok: now + 5 * 86400, joinDeadline: now + 3 * 86400, timeZone: "Pacific/Auckland", editable: true, placeKind: "remote", mapsUrl: "" });
+  assert.equal(rejected.ok, false); assert.equal(invalid.calls.signers, 0); assert.equal(invalid.calls.sends, 0);
+
+  const wrongToken = actionsSetup({ prototypeToken: "different-token" });
+  const wrongTokenResult = await wrongToken.api.arisanCreate({ name: "Family circle", memberTarget: 4, share: { amount: "100", currency: "en" }, cadence: "Weekly", firstKocok: now + 5 * 86400, joinDeadline: now + 3 * 86400, timeZone: "UTC", editable: true, placeKind: "remote", mapsUrl: "" });
+  assert.equal(wrongTokenResult.ok, false); assert.match(wrongTokenResult.error ?? "", /does not support the current prototype schedule/);
+  assert.equal(wrongToken.calls.signers, 0); assert.equal(wrongToken.calls.sends, 0);
+
+  const lowBalance = actionsSetup({ availableStroops: "1" });
+  const notAffordable = await lowBalance.api.arisanCreate({ name: "Family circle", memberTarget: 4, share: { amount: "100", currency: "en" }, cadence: "Weekly", firstKocok: now + 5 * 86400, joinDeadline: now + 3 * 86400, timeZone: "UTC", editable: true, placeKind: "remote", mapsUrl: "" });
+  assert.equal(notAffordable.ok, false); assert.match(notAffordable.error ?? "", /below the full room deposit/);
+  assert.equal(lowBalance.calls.signers, 0); assert.equal(lowBalance.calls.sends, 0);
+});
+test("Arisan schedule update is owner-gated, prototype-enabled and notifies only after chain confirmation", async () => {
+  const { api, calls } = actionsSetup({ result: { ok: true, hash } });
+  const now = Math.floor(Date.now() / 1000);
+  const result = await api.arisanUpdateRoomSchedule({ roomId: 1, cadence: "Monthly", firstKocok: now + 7 * 86400, joinDeadline: now + 5 * 86400, timeZone: "UTC" });
+  assert.equal(result.ok, true);
+  assert.equal(result.notificationSaved, true);
+  assert.equal(calls.invocations.length, 1);
+  assert.equal(calls.invocations[0].method, "update_room_schedule");
+  assert.deepEqual(Array.from(calls.invocations[0].args), [1, arisanSender, "Monthly", now + 7 * 86400, now + 5 * 86400, "UTC"]);
 });
 test("Arisan list retains matching readonly identity and never obtains a signer to discover rooms", async () => {
   for (const [viewer, expected] of [[arisanSender, 1], [null, 0]] as const) {
