@@ -9,6 +9,7 @@ import * as marketPrices from "../lib/market-prices.ts";
 import * as recipientReview from "../lib/recipient-review.ts";
 import * as feePolicy from "../lib/arisan-funding-fees.ts";
 import { CURRENCY, formatLocalAmount, pesoFromLocal } from "../lib/ui/currency.ts";
+import * as stroops from "../lib/format-stroops.ts";
 import { AuthSessionMissingError, isAuthSessionMissingError } from "@supabase/supabase-js";
 import { arisanRoomPage } from "../lib/arisan-list.ts";
 import { Keypair, StrKey } from "@stellar/stellar-sdk";
@@ -619,7 +620,7 @@ function sendSetup(options: { storage?: Map<string, string>; unavailable?: boole
     "@/components/ui/kit": { ...Object.fromEntries(["AppBar", "IconButton", "Btn", "Avatar", "PoweredByStellar"].map(v => [v, v])), T: {}, Ico: new Proxy({}, { get: () => () => null }) },
     "@/components/ui/SuccessMotion": { default: "SuccessMotion" }, "./SendRevamp.module.css": { default: {} },
     "@/components/ui/TransferMotion": { default: "TransferMotion" },
-    "@/lib/ui/useGoBack": { useGoBack: () => () => {} }, "@/lib/ui/currency": { CURRENCY, formatLocalAmount, pesoFromLocal }, "@/lib/money": money,
+    "@/lib/ui/useGoBack": { useGoBack: () => () => {} }, "@/lib/ui/currency": { CURRENCY, formatLocalAmount, pesoFromLocal }, "@/lib/money": money, "@/lib/format-stroops": stroops,
     "@/lib/local-preview": { isLocalPreview: preview, PREVIEW_WALLET: { handle: "ariqhermawan", address: "preview-public" }, localPreviewUsername: () => "ariqhermawan", previewUsdcBalanceCents: () => 241_226 },
     "@/lib/local-preview-history": { recordPreviewTransfer: () => { calls.localRecords++; return {}; } },
     "@/lib/ui/recent-send-recipients": { listRecentSendRecipients: () => [], rememberRecentSendRecipient() {} },
