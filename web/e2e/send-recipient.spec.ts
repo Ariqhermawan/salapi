@@ -110,15 +110,16 @@ test("a refreshed USD quote keeps reviewed XLM and its receipt exact", async ({ 
   await f.main.getByLabel("To", { exact: true }).fill("imam");
   await f.main.getByRole("button", { name: "Review transfer", exact: true }).click();
   const review = f.main.getByRole("article", { name: "Transfer review details" });
-  await expect(review).toContainText(/7\.6923077\s*Testnet XLM/);
-  await expect(review).toContainText("USD estimate");
+  await expect(review.locator('[class*="summaryNative"]')).toHaveCount(0);
   await expect(review.locator('[class*="summaryAmount"]')).toContainText("$1.00");
   await expect(review).toContainText("Test money only. It has no real value.");
   await expect(review).toContainText("Salapi balance");
   await expect(review).toContainText("Free");
-  await expect(review).toContainText("Maximum network fee");
+  await expect(review.getByText("Maximum network fee", { exact: true })).toBeHidden();
   await page.screenshot({ path: testInfo.outputPath("send-review-390.png") });
-  await review.getByText("Network and recipient details", { exact: true }).click();
+  await review.getByText("Transfer details", { exact: true }).click();
+  await expect(review).toContainText(/7\.6923077\s*Testnet XLM/);
+  await expect(review).toContainText("Maximum network fee");
   await review.getByText("Show full wallet address", { exact: true }).click();
   await expect(review.getByText(address, { exact: true })).toBeVisible();
 
@@ -227,12 +228,8 @@ for (const [width, height] of [[320, 568], [390, 844], [511, 1000]] as const) {
     await firstPreset.scrollIntoViewIfNeeded();
     await expect(firstPreset).toBeInViewport();
     await expect(review).toBeInViewport();
-    await main.evaluate(element => element.scrollTo({ top: 0, behavior: "instant" }));
-    const disclosure = await main.getByText(/Send valueless Testnet XLM/).boundingBox();
-    expect(disclosure).not.toBeNull();
-    expect(disclosure!.y + disclosure!.height).toBeLessThan(staleReview!.y);
     if (width === 390) {
-      expect(await main.getByText(/Send valueless Testnet XLM/).count()).toBe(1);
+      await expect(form).toContainText("The CoinGecko quote is stale.");
       await expect(main.getByText("Powered by Stellar", { exact: true })).toBeHidden();
       expect(await page.locator(".sl-app-frame").evaluate(frame => getComputedStyle(frame, "::before").maskImage)).toContain("home-card-pattern");
       await expect(main.locator('img[src="/prototype-ui/doodle-coins.png"]')).toBeVisible();
@@ -262,7 +259,7 @@ for (const width of [390, 1280]) test(`review shows a permitted account photo an
   await f.main.getByRole("button", { name: "Review transfer", exact: true }).click();
   const review = f.main.getByRole("article", { name: "Transfer review details" });
   await expect(review).toContainText("@imam");
-  await review.getByText("Network and recipient details", { exact: true }).click();
+  await review.getByText("Transfer details", { exact: true }).click();
   await review.getByText("Show full wallet address", { exact: true }).click();
   await expect(review).toContainText(address);
   await expect(review).toContainText("Username registered on Stellar Testnet");

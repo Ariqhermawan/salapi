@@ -6,7 +6,6 @@ import { useT } from "@/components/I18nProvider";
 import { moneyCopy, moneyMessage } from "@/lib/i18n/revamp-money";
 import { T, Ico, AppBar, IconButton, Btn, PoweredByStellar } from "@/components/ui/kit";
 import AccountAvatar from "@/components/AccountAvatar";
-import { useAccountPhoto } from "@/components/useAccountPhoto";
 import { recipientUsername, RECIPIENT_USERNAME_PATTERN } from "@/lib/recipient-review";
 import { useGoBack } from "@/lib/ui/useGoBack";
 import { CURRENCY, formatLocalAmount, pesoFromLocal } from "@/lib/ui/currency";
@@ -71,7 +70,6 @@ export default function SendScreen({ initialTo }: { initialTo?: string }) {
   const [to, setTo] = useState(initialTo ?? "");
   const [amount, setAmount] = useState("");
   const [recipient, setRecipient] = useState<ReviewedTransfer | null>(null);
-  const accountPhoto = useAccountPhoto();
   const [identity, setIdentity] = useState<{ username: string; address: string; handle: string | null; photoUrl: string | null } | null>(null);
   const [photoLoading, setPhotoLoading] = useState(false);
   const [lookupError, setLookupError] = useState("");
@@ -527,7 +525,6 @@ export default function SendScreen({ initialTo }: { initialTo?: string }) {
           </section>}
           {!isLocalPreview && !withinAmountLimit ? <p role="alert" className={styles.inlineError}>{m("The amount exceeds the supported safety limit.")}</p> : null}
           <div className={styles.prototypeCta}><Btn kind="primary" disabled={pending || !valid} loading={pending} trailing={Ico.chev({ c: "#fff" })} onClick={reviewTransfer}>{m("Review transfer")}</Btn></div>
-          {!isLocalPreview ? <p className={styles.notice}>{m("Send valueless Testnet XLM. Review the amount and username before confirming.")} {!usesMarketInput ? m("Testnet forms use fixed demo conversion, not the CoinGecko market estimate. Review the exact XLM before confirming.") : null}</p> : null}
           {reviewOpen && recipient ? (
             <dialog ref={reviewDialog} className={styles.reviewDialog} aria-labelledby={reviewTitle}
               onCancel={event => { event.preventDefault(); if (!pending && !submitting.current) discardRecipient(); }}
@@ -537,23 +534,25 @@ export default function SendScreen({ initialTo }: { initialTo?: string }) {
                 if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) discardRecipient();
               }}>
               <div className={styles.sheet}>
-                <div className={styles.sheetHandle} aria-hidden="true" />
+                <button ref={closeReview} className={styles.sheetHandleButton} disabled={pending} type="button" onClick={discardRecipient} aria-label={m("Close")}>
+                  <span className={styles.sheetHandle} aria-hidden="true" />
+                </button>
                 <header className={styles.sheetHeader}>
                   <h2 id={reviewTitle}>{m("Review transfer")}</h2>
-                  <button ref={closeReview} className={styles.sheetClose} disabled={pending} type="button" onClick={discardRecipient} aria-label={m("Close")}>×</button>
                 </header>
                 <div className={styles.reviewScroll}>
             <article className={styles.reviewTicket} aria-label={m("Transfer review details")}>
             <p className={styles.reviewTestnet}><span className={styles.summaryTag}>Testnet</span>{m("Test money only. It has no real value.")}</p>
             <div className={styles.reviewSummary}>
               <strong className={styles.summaryAmount}>{reviewAmount(recipient.input, recipient.amountStroops)}</strong>
-              <p className={styles.summaryNative}>{exactXlm(recipient.amountStroops)} Testnet XLM · {m("USD estimate at review")}</p>
             </div>
             <p className={styles.reviewSectionLabel}>{m("From")}</p>
             <div className={styles.reviewPartyCard}>
-              <AccountAvatar name={mine ?? "?"} photoUrl={accountPhoto.profile?.photoUrl ?? null} size={40} alt={mine ? `@${mine}` : m("Your account")} />
+              <span className={styles.reviewWalletIcon} aria-hidden="true">
+                <svg viewBox="0 0 40 40" fill="none"><path d="M9 13.5c0-1.7 1.3-3 3-3h16.5c1.4 0 2.5 1.1 2.5 2.5v17H12a3 3 0 0 1-3-3v-13.5Z" stroke="currentColor" strokeWidth="1.8"/><path d="M9.5 15h20a2.5 2.5 0 0 1 2.5 2.5V22H23a3 3 0 0 1 0-6h8M24 19h.01" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/></svg>
+              </span>
               <div><strong>{m("Salapi balance")}</strong>
-                <AvailableWalletBalance amountStroops={BigInt(recipient.amountStroops)} compact marketPrices={prices} showUsdEstimate review />
+                <AvailableWalletBalance amountStroops={BigInt(recipient.amountStroops)} compact marketPrices={prices} showUsdEstimate review hideRefresh />
               </div>
             </div>
             <p className={styles.reviewSectionLabel}>{m("To")}</p>
@@ -565,13 +564,15 @@ export default function SendScreen({ initialTo }: { initialTo?: string }) {
               </div>
             </div>
             <dl className={styles.reviewEvidenceList}>
-              {recipient.feeStroops ? <div className={styles.reviewFee}><dt>{m("Fee")}</dt><dd><span>{m("Free")}</span><small>{exactXlm(recipient.feeStroops)} XLM · {m("Maximum network fee")}</small></dd></div> : null}
+              {recipient.feeStroops ? <div className={styles.reviewFee}><dt>{m("Fee")}</dt><dd><span>{m("Free")}</span></dd></div> : null}
             </dl>
             <details className={styles.reviewDisclosure}>
-              <summary>{m("Network and recipient details")}</summary>
+              <summary>{m("Transfer details")}</summary>
               <div className={styles.reviewEvidence}>
                 <p className={styles.verifiedRecipient}>{Ico.check({ c: T.moneyIn, size: 14 })}{isLocalPreview ? m("Example recipient") : m("Username registered on Stellar Testnet")}</p>
               <dl>
+                <div className={styles.reviewDetailRow}><dt>{m("Amount")}</dt><dd>{exactXlm(recipient.amountStroops)} Testnet XLM</dd></div>
+                {recipient.feeStroops ? <div className={styles.reviewDetailRow}><dt>{m("Maximum network fee")}</dt><dd>{exactXlm(recipient.feeStroops)} XLM</dd></div> : null}
                 <div className={styles.reviewNetwork}><dt>{m("Network")}</dt><dd><span aria-hidden="true" />Stellar Testnet</dd></div>
                 <div className={styles.reviewWallet}><dt>{m("Recipient wallet")}</dt><dd><details><summary>{m("Show full wallet address")}</summary><span>{recipient.address}</span></details></dd></div>
               </dl>
