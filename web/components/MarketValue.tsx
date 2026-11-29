@@ -2,7 +2,7 @@
 
 import { useT } from "@/components/I18nProvider";
 import { useMarketPrices } from "@/components/MarketPricesProvider";
-import { formatMarketValue, validateMarketPrices } from "@/lib/market-prices";
+import { formatMarketValue, marketCurrency, validateMarketPrices } from "@/lib/market-prices";
 import type { Locale } from "@/lib/i18n/config";
 import type { ReactNode } from "react";
 import styles from "./MarketValue.module.css";
@@ -15,6 +15,7 @@ const COPY = {
 } satisfies Record<Locale, Record<string, string>>;
 const TIME_LOCALES: Record<Locale, string> = { en: "en-US", tl: "fil-PH", id: "id-ID", vi: "vi-VN" };
 const DETAIL_LABEL: Record<Locale, string> = { en: "Price details", tl: "Detalye ng presyo", id: "Detail harga", vi: "Chi tiết giá" };
+const APPROXIMATE_VALUE: Record<Locale, string> = { en: "Approximate market value", tl: "Tinatayang halaga sa merkado", id: "Estimasi nilai pasar", vi: "Ước tính giá trị thị trường" };
 const BALANCE_LOADING: Record<Locale, string> = { en: "Loading wallet balance", tl: "Kinukuha ang balanse ng wallet", id: "Memuat saldo wallet", vi: "Đang tải số dư ví" };
 const LIVE_ESTIMATE: Record<Locale, string> = { en: "Live estimate", tl: "Live na tantiya", id: "Estimasi live", vi: "Ước tính trực tiếp" };
 
@@ -34,8 +35,8 @@ export default function MarketValue({ nativeStroops, size = 32, color = "current
   const quantity = nativeAmount(nativeStroops);
   const hasWalletBalance = !balanceLoading && !dashboardBalanceError && quantity !== null;
   const checkedPrices = validateMarketPrices(prices);
-  // Home shows a USD market reference; other surfaces keep the user's currency.
-  const value = nativeStroops ? formatMarketValue(nativeStroops, checkedPrices, dashboard ? "en" : currency) : null;
+  const currencyCode = marketCurrency(currency).toUpperCase();
+  const value = nativeStroops ? formatMarketValue(nativeStroops, checkedPrices, currency) : null;
   const quote = checkedPrices.status === "unavailable" ? null : checkedPrices;
   const updated = quote ? Math.min(quote.assets.xlm.updatedAt, quote.assets.usdc.updatedAt) * 1000 : null;
   const timestamp = updated === null ? null : new Intl.DateTimeFormat(TIME_LOCALES[locale], { hour: "2-digit", minute: "2-digit", second: "2-digit" }).format(updated);
@@ -47,18 +48,18 @@ export default function MarketValue({ nativeStroops, size = 32, color = "current
     <img src={onDark ? "/brands/coingecko.svg" : "/brands/coingecko-white.svg"} width={73} height={16} alt="CoinGecko" style={{ display: "block", width: "auto", height: 16 }} />
   );
   const providerLogo = <a href="https://www.coingecko.com" target="_blank" rel="noopener noreferrer" aria-label="CoinGecko" style={dashboard ? undefined : { display: "inline-flex", alignItems: "center", minHeight: 24 }}>
-    {dashboard ? <><span className={styles.feedLabel}>USD price data</span><span className={styles.providerRow}><span>Powered by</span>{providerImage}</span></> : providerImage}
+    {dashboard ? <><span className={styles.feedLabel}>Market price data</span><span className={styles.providerRow}><span>Powered by</span>{providerImage}</span></> : providerImage}
   </a>;
   const native = showNative && quantity !== null && <div data-native-balance={nativeStroops} data-long-balance={dashboard && quantity.length > 16 || undefined} aria-label={`${quantity} ${c.balance}`} className={dashboard ? styles.native : undefined} style={dashboard ? undefined : { fontWeight: 500, fontSize: compact ? 14 : 16, lineHeight: 1.3, marginTop: compact ? 4 : 6, fontVariantNumeric: "tabular-nums", overflowWrap: "anywhere", letterSpacing: "normal" }}>{quantity} <span style={dashboard ? undefined : { fontSize: compact ? 11 : 12, opacity: .88 }}>XLM</span></div>;
   return <div data-market-value={value === null ? "unavailable" : checkedPrices.status} data-market-layout={dashboard ? "dashboard" : undefined} className={dashboard ? styles.dashboard : undefined} style={{ color, minWidth: 0, width: "100%", whiteSpace: "normal", ...(dashboard ? { fontSize: Math.max(20, size - 4) } : {}) }}>
     {dashboard && (dashboardBalanceError ? <div className={styles.balanceState} role="status">{dashboardBalanceError}</div> : balanceLoading ? <div className={styles.balanceState} role="status" aria-label={BALANCE_LOADING[locale]}><span className={`sl-skel ${styles.skeleton}`} aria-hidden="true" /></div> : quantity === null ? <div className={styles.balanceState} role="status">{c.noBalance}</div> : null)}
-    <div data-market-estimate aria-live="polite" role="status" className={dashboard ? styles.estimate : undefined} style={dashboard ? undefined : { fontWeight: 800, letterSpacing: "-.04em", lineHeight: 1.1, fontSize: value === null ? compact ? 12 : 16 : compact ? Math.max(20, size - 4) : size, fontVariantNumeric: "tabular-nums", overflowWrap: "anywhere" }}>
-      {dashboard && (balanceLoading || dashboardBalanceError || quantity === null) ? null : value === null ? !quantity ? c.noBalance : <>{dashboard ? "USD · " : ""}{loading ? c.loading : c.unavailable}</> : dashboard ? <strong>≈ {value} <span className={styles.currencyUnit}>USD</span></strong> : `≈ ${value}`}
+    <div data-market-estimate aria-live="polite" role="status" aria-label={dashboard && hasWalletBalance && value !== null ? `${APPROXIMATE_VALUE[locale]}: ${value} ${currencyCode}` : undefined} className={dashboard ? styles.estimate : undefined} style={dashboard ? undefined : { fontWeight: 800, letterSpacing: "-.04em", lineHeight: 1.1, fontSize: value === null ? compact ? 12 : 16 : compact ? Math.max(20, size - 4) : size, fontVariantNumeric: "tabular-nums", overflowWrap: "anywhere" }}>
+      {dashboard && (balanceLoading || dashboardBalanceError || quantity === null) ? null : value === null ? !quantity ? c.noBalance : <>{dashboard ? `${currencyCode} · ` : ""}{loading ? c.loading : c.unavailable}</> : dashboard ? <strong>≈ {value} <span className={styles.currencyUnit}>{currencyCode}</span></strong> : `≈ ${value}`}
     </div>
     {dashboard && <div className={styles.secondary}><div data-wallet-context className={styles.tokenContext}>{hasWalletBalance && native}<span data-wallet-testnet className={styles.caption}>{dashboardCaption ?? c.testnet}</span></div>{hasWalletBalance && value !== null && <span data-price-status={checkedPrices.status} className={styles.quoteStatus}>{checkedPrices.status === "stale" ? c.stale : LIVE_ESTIMATE[locale]}</span>}</div>}
     {!dashboard && native}
     {dashboard && dashboardActions && <div className={styles.actions}>{dashboardActions}</div>}
-    <div data-price-attribution="coingecko" aria-label={dashboard ? "USD price data powered by CoinGecko" : undefined} className={dashboard ? styles.attribution : undefined} style={dashboard ? undefined : { display: "flex", flexWrap: "wrap", justifyContent: compact ? "center" : "flex-start", alignItems: "center", gap: 5, fontSize: 10, lineHeight: "16px", marginTop: 5, letterSpacing: "normal", fontWeight: 400 }}>
+    <div data-price-attribution="coingecko" aria-label={dashboard ? "Market price data powered by CoinGecko" : undefined} className={dashboard ? styles.attribution : undefined} style={dashboard ? undefined : { display: "flex", flexWrap: "wrap", justifyContent: compact ? "center" : "flex-start", alignItems: "center", gap: 5, fontSize: 10, lineHeight: "16px", marginTop: 5, letterSpacing: "normal", fontWeight: 400 }}>
       {dashboard ? providerLogo : <><span>Data powered by</span>{providerLogo}</>}
     </div>
     <details className={dashboard ? styles.details : undefined} style={dashboard ? undefined : { marginTop: compact ? 0 : 8, fontSize: compact ? 9 : 12, lineHeight: 1.45, letterSpacing: "normal", fontWeight: 400, textAlign: compact ? "center" : "left" }}>

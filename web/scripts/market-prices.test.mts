@@ -126,7 +126,8 @@ test("missing, zero, malformed, negative and future market prices never become a
 test("native stroops valuation is display-only, respects true zero and rejects invalid signed/decimal amounts", () => {
   assert.equal(formatMarketValue("1000000000", quote(), "en"), "$20.00");
   assert.equal(formatMarketValue("1000000000", quote(), "tl"), "₱1,100.00");
-  assert.equal(formatMarketValue("1000000000", quote(), "id"), "Rp 320.000");
+  assert.equal(formatMarketValue("1000000000", quote(), "id"), "Rp 320.000");
+  assert.equal(formatMarketValue("1000000000", quote(), "vi"), "520.000 ₫");
   assert.equal(formatMarketValue("0", quote(), "en"), "$0.00");
   for (const input of ["-1", "01", "1.1", "1e7", "", "9223372036854775808", "9".repeat(200)]) {
     assert.equal(formatMarketValue(input, quote(), "en"), null);

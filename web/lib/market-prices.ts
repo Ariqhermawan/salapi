@@ -94,11 +94,11 @@ export function marketGoalProgress(nativeStroops: string, result: MarketPriceRes
   return { usdc, percentage };
 }
 
-const DISPLAY: Record<Locale, { symbol: string; intl: string; decimals: number }> = {
-  en: { symbol: "$", intl: "en-US", decimals: 2 },
-  tl: { symbol: "₱", intl: "en-PH", decimals: 2 },
-  id: { symbol: "Rp ", intl: "id-ID", decimals: 0 },
-  vi: { symbol: "₫", intl: "vi-VN", decimals: 0 },
+const DISPLAY: Record<Locale, { intl: string; decimals: number }> = {
+  en: { intl: "en-US", decimals: 2 },
+  tl: { intl: "en-PH", decimals: 2 },
+  id: { intl: "id-ID", decimals: 0 },
+  vi: { intl: "vi-VN", decimals: 0 },
 };
 
 /** Approximate fiat formatting only. Preserve raw stroops for every transfer. */
@@ -112,7 +112,8 @@ export function formatMarketValue(nativeStroops: string, result: MarketPriceResu
   const value = xlm * checked.assets.xlm.prices[marketCurrency(currency)];
   if (!Number.isFinite(value)) return null;
   const display = DISPLAY[currency];
-  return display.symbol + value.toLocaleString(display.intl, {
+  return new Intl.NumberFormat(display.intl, {
+    style: "currency", currency: marketCurrency(currency).toUpperCase(),
     minimumFractionDigits: display.decimals, maximumFractionDigits: display.decimals,
-  });
+  }).format(value);
 }

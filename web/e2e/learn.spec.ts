@@ -31,7 +31,7 @@ test("Learn keeps the prototype accordion and opens the current donation guide i
   await language.selectOption("en");
   await expect.poll(() => page.locator("html").getAttribute("lang")).toBe("en");
   await page.locator("details").nth(1).locator("summary").click();
-  await expect(page.getByText(/cause donations do not automatically send 1%/i)).toBeVisible();
+  await expect(page.getByText(/D4 cause donations do not automatically send 1%/i)).toBeVisible();
 });
 
 test("unknown Learn topics return 404, and guest Terms state the active D3 rules", async ({ page }) => {

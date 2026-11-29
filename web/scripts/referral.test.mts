@@ -26,6 +26,7 @@ test("only a recent account with a sign-in near account creation can be attribut
 
 test("signup source preserves the original in-app destination and rejects selection states", () => {
   assert.equal(signupReturnPath("/send?to=ariq"), "/send?to=ariq");
+  assert.equal(signupReturnPath("/"), "/");
   for (const path of ["/you/heard?next=/send", "/r/A1B2C3D4", "/wallet/setup", "//example.test", "/signin", "/auth/callback"]) {
     assert.equal(signupReturnPath(path), "/app", path);
   }

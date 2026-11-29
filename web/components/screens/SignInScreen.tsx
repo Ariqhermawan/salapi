@@ -26,15 +26,19 @@ export default function SignInScreen() {
   const { t, locale } = useT();
   const m = moneyCopy(locale);
   const searchParams = useSearchParams();
+  const requestedNext = searchParams?.get("next") ?? null;
   const [pending, start] = useTransition();
   const [busy, setBusy] = useState(false);
   const [emailMode, setEmailMode] = useState(false);
   const submitting = useRef(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const configured = !isLocalPreview && supabaseConfigured();
-  const rawNext = authRedirectPath(searchParams?.get("next") ?? null);
+  const rawNext = authRedirectPath(requestedNext);
   const adminHost = typeof window !== "undefined" && isAdminHost(window.location.hostname);
-  const next = adminHost ? rawNext : safeAppFallback(rawNext);
+  // The public root is a marketing page with the live app embedded in its
+  // phone frame. Preserve an explicit root destination for OAuth instead of
+  // rewriting it to the standalone /app route.
+  const next = adminHost ? rawNext : requestedNext === "/" ? "/" : safeAppFallback(rawNext);
 
   // If auth/callback bounced us here with ?error=oauth, surface that so the
   // user knows why they're back on this screen
@@ -53,17 +57,23 @@ export default function SignInScreen() {
     setBusy(true);
     setSubmitError(null);
     try {
+      const embeddedInLanding = window.self !== window.top;
+      const oauthNext = embeddedInLanding && !requestedNext && !adminHost ? "/" : next;
       // Keep the requested in-app destination in a short-lived first-party
       // cookie. The callback URL stays exact (and therefore remains on the
       // Supabase allow-list) while the path survives the external OAuth hop.
       // User-click OAuth handoff cookie; not a render-time global mutation.
       // eslint-disable-next-line react-hooks/immutability
-      document.cookie = `salapi_auth_next=${encodeURIComponent(next)}; Path=/; Max-Age=600; SameSite=Lax`;
+      document.cookie = `salapi_auth_next=${encodeURIComponent(oauthNext)}; Path=/; Max-Age=600; SameSite=Lax`;
       const supabase = createSupabaseBrowser();
-      const { error } = await supabase.auth.signInWithOAuth({
+      const { data, error } = await supabase.auth.signInWithOAuth({
         provider: "google",
         options: {
           redirectTo: `${window.location.origin}/auth/callback`,
+          // The public landing page hosts the app in a same-origin phone
+          // frame. Return the provider URL and navigate the top window so the
+          // OAuth flow is not trapped by the landing page's frame-src policy.
+          skipBrowserRedirect: true,
           // The admin host always asks which Google account to use, so a
           // browser's default account never lands silently on "not an admin".
           ...(isAdminHost(window.location.hostname) ? { queryParams: { prompt: "select_account" } } : {}),
@@ -73,6 +83,13 @@ export default function SignInScreen() {
         submitting.current = false;
         setBusy(false);
         setSubmitError(error.message || m("Couldn't start Google sign-in."));
+      } else if (data.url) {
+        const target = window.top ?? window;
+        target.location.assign(data.url);
+      } else {
+        submitting.current = false;
+        setBusy(false);
+        setSubmitError(m("Couldn't start Google sign-in."));
       }
       // success → browser is redirecting to Google
     } catch (e) {
