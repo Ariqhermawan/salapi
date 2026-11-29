@@ -40,7 +40,7 @@ export const REVAMP_MONEY_COPY = {
   "Activity source": ["Pinagmulan ng aktibidad", "Sumber aktivitas", "Nguồn hoạt động"],
   "Sending Testnet XLM…": ["Nagpapadala ng Testnet XLM…", "Mengirim Testnet XLM…", "Đang gửi Testnet XLM…"],
   "Waiting for network confirmation": ["Hinihintay ang kumpirmasyon ng network", "Menunggu konfirmasi jaringan", "Đang chờ xác nhận mạng"],
-  "Keep this page open. Do not send again while this transfer is being checked.": ["Panatilihing bukas ang pahina. Huwag magpadala muli habang sinusuri ang transfer.", "Biarkan halaman ini terbuka. Jangan kirim ulang selama transfer sedang diperiksa.", "Giữ trang này mở. Không gửi lại khi giao dịch đang được kiểm tra."],
+  "Keep this page open. Do not submit again while your transfer is being confirmed.": ["Panatilihing bukas ang pahina. Huwag muling isumite habang kinukumpirma ang transfer mo.", "Biarkan halaman ini terbuka. Jangan kirim ulang selama transfer sedang dikonfirmasi.", "Giữ trang này mở. Đừng gửi lại khi giao dịch đang được xác nhận."],
   "Checking the original transaction…": ["Sinusuri ang unang transaksyon…", "Memeriksa transaksi awal…", "Đang kiểm tra giao dịch ban đầu…"],
   "This is a read-only check. No new transfer is being submitted.": ["Read-only ang pagsusuring ito. Walang bagong transfer na ipinapadala.", "Ini pemeriksaan hanya-baca. Tidak ada transfer baru yang dikirim.", "Đây là kiểm tra chỉ đọc. Không gửi giao dịch mới."],
   "Your Testnet transfers": ["Iyong mga Testnet transfer", "Transfer Testnet kamu", "Giao dịch Testnet của bạn"],
