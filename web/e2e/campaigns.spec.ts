@@ -141,6 +141,7 @@ test.describe("D4 isolated local UI and HTTP authorization", () => {
     await fixture(page, { viewer: wallets[2], now: "1200" }, "/campaigns?id=1");
     await expect(page.getByTestId("campaign-lifecycle-status")).toHaveText("Closed · refund available");
     await expect(page.getByRole("button", { name: "Donate · Review amount", exact: true })).toHaveCount(0);
+    await page.getByRole("tab", { name: "Proof", exact: true }).click();
     await expect(page.getByRole("button", { name: "Claim full refund", exact: true })).toBeVisible();
   });
 
@@ -148,6 +149,7 @@ test.describe("D4 isolated local UI and HTTP authorization", () => {
     await fixture(page);
     await expect(page.getByRole("link", { name: "Sign in to donate", exact: true })).toHaveAttribute("href", "/signin?next=%2Fcampaigns%3Fid%3D1");
     await expect(page.getByRole("button", { name: /Donate|Approve proof|Release funds|Claim full refund/ })).toHaveCount(0);
+    await page.getByRole("tab", { name: "Proof", exact: true }).click();
     await page.getByText("Locked terms and recipients", { exact: true }).click();
     await expect(page.getByText("Approver 1: Not approved")).toBeVisible();
     await expect(page.locator('a[href="/signin?next=%2Fcampaigns%3Fid%3D1"]')).toBeVisible();
@@ -421,17 +423,20 @@ test.describe("D4 isolated local UI and HTTP authorization", () => {
   });
   test("only configured reviewer sees proof approval and duplicate is disabled", async ({ page }) => {
     await fixture(page, { viewer: wallets[0], now: "1150", campaign: { ...campaign, state: "PendingProof", proofHash: "a".repeat(64), approvals: [wallets[0]] } });
+    await page.getByRole("tab", { name: "Proof", exact: true }).click();
     await expect(page.getByRole("button", { name: "Approve proof" })).toBeDisabled();
     await expect(page.getByRole("button", { name: "Release funds" })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Donate · Review amount", exact: true })).toHaveCount(0);
   });
   test("timely quorum stays releasable after deadline, without refund", async ({ page }) => {
     await fixture(page, { viewer: wallets[0], now: "1200", campaign: { ...campaign, state: "PendingProof", proofHash: "a".repeat(64), approvals: wallets.slice(0, 2) } });
+    await page.getByRole("tab", { name: "Proof", exact: true }).click();
     await expect(page.getByRole("button", { name: "Release funds" })).toBeEnabled();
     await expect(page.getByRole("button", { name: "Claim full refund" })).toHaveCount(0);
   });
   test("expired incomplete review allows only the original donor refund", async ({ page }) => {
     const { writes, preparations } = await fixture(page, { viewer: wallets[0], now: "1200" });
+    await page.getByRole("tab", { name: "Proof", exact: true }).click();
     await page.getByRole("button", { name: "Claim full refund" }).click();
     await expect(page.getByRole("dialog")).toContainText("30 Testnet XLM");
     await page.getByRole("button", { name: "Confirm transaction", exact: true }).click();
