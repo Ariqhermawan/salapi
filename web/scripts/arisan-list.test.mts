@@ -84,9 +84,11 @@ function actionSetup(options: { count?: number; memberIds?: number[]; failId?: n
     "./disaster-actions": {}, "@/lib/supabase/env": {}, "@/lib/supabase/admin": {}, "@/lib/recipient-review": {}, "@/lib/server/arisanCommitment": {}, "@/lib/server/xlmDeposit": {},
     "@/lib/server/walletActivity": { currentWalletActivity: async () => { throw Error("Unexpected activity access in isolated discovery tests"); } },
     "@/lib/server/confirmationIntent": {},
+    "@/lib/server/accountSpending": { readAccountSpending: async () => { throw new Error("Unexpected spending read in room discovery"); } },
     "@stellar/stellar-sdk": new Proxy({}, { get() { throw Error("Discovery must not validate signing input"); } }),
     "@/lib/server/arisanAuthorization": { authenticatedArisanWallet: async () => options.authenticated === false
       ? { ok: false, error: "No verified account" } : { ok: true, publicKey: me } },
+    "@/lib/arisan-gatherings": { validArisanMapsUrl: () => { throw new Error("Unexpected Maps validation in room discovery"); } },
   });
   return { api, calls };
 }

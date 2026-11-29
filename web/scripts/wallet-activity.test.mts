@@ -246,6 +246,8 @@ test("exported Server Action accepts only the cursor and delegates to the curren
     "./disaster-actions": forbidden, "@/lib/supabase/env": forbidden, "@/lib/supabase/admin": forbidden,
     "@/lib/local-preview": { isLocalPreview: false }, "@/lib/arisan-list": forbidden, "@/lib/recipient-review": forbidden,
     "@/lib/server/xlmDeposit": forbidden, "@/lib/server/arisanCommitment": forbidden, "@/lib/server/confirmationIntent": forbidden,
+    "@/lib/arisan-gatherings": { validArisanMapsUrl: () => { throw Error("Unexpected Maps validation in wallet history action"); } },
+    "@/lib/server/accountSpending": { readAccountSpending: async () => { throw Error("Unexpected spending read in wallet history action"); } },
     "@stellar/stellar-sdk": { StrKey }, "@/lib/server/arisanAuthorization": forbidden,
   });
   assert.equal(await api.walletActivity(undefined, other), result); assert.equal(await api.walletActivity("99", other), result);
@@ -261,6 +263,8 @@ test("direct unauthenticated exported Server Action reaches actual authorization
       "./disaster-actions": forbidden, "@/lib/supabase/env": forbidden, "@/lib/supabase/admin": forbidden,
       "@/lib/local-preview": { isLocalPreview: false }, "@/lib/arisan-list": forbidden, "@/lib/recipient-review": forbidden,
       "@/lib/server/xlmDeposit": forbidden, "@/lib/server/arisanCommitment": forbidden, "@/lib/server/confirmationIntent": forbidden,
+      "@/lib/arisan-gatherings": { validArisanMapsUrl: () => { throw Error("Unexpected Maps validation in wallet history action"); } },
+      "@/lib/server/accountSpending": { readAccountSpending: async () => { throw Error("Unexpected spending read in wallet history action"); } },
       "@stellar/stellar-sdk": { StrKey }, "@/lib/server/arisanAuthorization": forbidden,
     });
     const result = await api.walletActivity("99"); assert.equal(result.ok, false);
@@ -277,6 +281,8 @@ test("cookie-switch race binds returned history to server-verified owner B, neve
     "./disaster-actions": forbidden, "@/lib/supabase/env": forbidden, "@/lib/supabase/admin": forbidden,
     "@/lib/local-preview": { isLocalPreview: false }, "@/lib/arisan-list": forbidden, "@/lib/recipient-review": forbidden,
     "@/lib/server/xlmDeposit": forbidden, "@/lib/server/arisanCommitment": forbidden, "@/lib/server/confirmationIntent": forbidden,
+    "@/lib/arisan-gatherings": { validArisanMapsUrl: () => { throw Error("Unexpected Maps validation in wallet history action"); } },
+    "@/lib/server/accountSpending": { readAccountSpending: async () => { throw Error("Unexpected spending read in wallet history action"); } },
     "@stellar/stellar-sdk": { StrKey }, "@/lib/server/arisanAuthorization": forbidden,
   });
   const result = await api.walletActivity(null, "authenticated-a");

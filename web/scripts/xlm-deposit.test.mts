@@ -77,9 +77,11 @@ function actionSetup(options: { preview?: boolean; value?: unknown; failure?: bo
     "@/lib/server/walletActivity": { currentWalletActivity: async () => { throw Error("Unexpected activity access in isolated deposit tests"); } },
     "@stellar/stellar-sdk": { StrKey }, "@/lib/server/arisanAuthorization": denied,
     "@/lib/local-preview": { isLocalPreview: options.preview ?? false, PREVIEW_WALLET },
+    "@/lib/arisan-gatherings": { validArisanMapsUrl: () => { throw Error("Unexpected Maps validation in deposit action"); } },
     "@/lib/arisan-list": {}, "./disaster-actions": denied, "@/lib/supabase/env": denied,
     "@/lib/supabase/admin": denied, "@/lib/recipient-review": {}, "@/lib/server/arisanCommitment": denied,
     "@/lib/server/confirmationIntent": denied,
+    "@/lib/server/accountSpending": denied,
   }, { fetch: forbidden("network"), localStorage: denied, sessionStorage: denied });
   return { api, calls };
 }
