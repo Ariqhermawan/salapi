@@ -38,6 +38,7 @@ export const CONTRACTS = {
   recurringCampaign: "CDI6V4XTDDDAVW5GLJE6JOZ4AZO3TWCUJ54ZWYOTQFUNX4HXIJVPKK24",
   usernameRegistry: "CDDINUQXTF6SHZN2ZJ36IT7P4YOJ3OZN3H6LTYHVCQ35YYO7YTAWM4G3",
   scheduledArisan: "CC6FH4DNOCXAZM5Z6BTZ7G6IJKPLACXUZRW4I5QCZEHRNRYRNLYYEMAL",
+  arisanRoomsPrototype: "CAMVA5XVOO4ZXYHI7JDOV3G6YEHBVWN4XJPQBQJDQE2PC4V3NQWNCSTM",
   tokenXlmSac: "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
 } as const;
 
@@ -426,7 +427,8 @@ export function smartSavingsId(): string | null {
   return id && StrKey.isValidContract(id) ? id : null;
 }
 export function arisanRoomsId(): string | null {
-  return process.env.ARISAN_ROOMS_CONTRACT ?? null;
+  const id = (process.env.ARISAN_ROOMS_PROTOTYPE_CONTRACT ?? CONTRACTS.arisanRoomsPrototype).trim();
+  return StrKey.isValidContract(id) ? id : null;
 }
 
 // One server-side source for actions, public state, and the documentation page.

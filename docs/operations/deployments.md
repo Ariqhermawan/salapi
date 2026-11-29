@@ -29,6 +29,32 @@ the cutoff passed. The host cancelled it in the browser. The Testnet contract
 reported `Dissolved` and a pool of 0 XLM.
 [Refund receipt](https://stellar.expert/explorer/testnet/tx/005a9616fd92b59dd0cac86f682afb5baca67114145328bf336d6c1c17bf5275).
 
+## Prototype-compatible full-deposit Arisan — Testnet deployment on 2026-11-29
+
+The immutable replacement adds the prototype's full-deposit creation terms,
+selected first-draw/join dates, timezone, and host-controlled schedule edits.
+It uses the production cadences (7, 14, and 30 days), 4–20 members, and a
+$1–$1,000 share range. Creating a room locks the host's full `member count ×
+share` amount in Testnet XLM until cancellation or the room lifecycle pays it
+out. Contract deployment itself created no rooms and made no member deposits.
+
+| Contract | Contract ID | WASM hash |
+|---|---|---|
+| arisan-rooms prototype v1 | [`CAMVA5XVOO4ZXYHI7JDOV3G6YEHBVWN4XJPQBQJDQE2PC4V3NQWNCSTM`](https://stellar.expert/explorer/testnet/contract/CAMVA5XVOO4ZXYHI7JDOV3G6YEHBVWN4XJPQBQJDQE2PC4V3NQWNCSTM) | `374ef8d2356bfc019e21917f5fc8d32c1582b359617f55c860be49094c054c91` |
+
+The contract was initialized with the native XLM SAC
+`CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC`. Read-only
+verification returned `prototype_rooms_version() = 1` and cadence constants
+of 604,800 / 1,209,600 / 2,592,000 seconds. The application pins this
+deployment in `lib/server/stellar.ts`; `ARISAN_ROOMS_PROTOTYPE_CONTRACT` is an
+optional override. The previous demo contract and its Testnet rooms remain on
+chain but are not migrated into this new contract.
+
+Repeat the single-contract deployment with
+`STELLAR_SOURCE=<testnet-source-alias> bash scripts/deploy-arisan-prototype-testnet.sh`.
+The script always deploys to Testnet, initializes the token, prints the public
+contract ID/hash, and verifies the prototype capability and cadence constants.
+
 ## D4 donation campaigns
 
 Verified deployment: `CC6D7P35SVCNZLOKTHKDNH4S2ZELYHBP5UO3IWADFORKEF7BCSBY37FU`.

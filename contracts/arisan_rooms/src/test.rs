@@ -381,6 +381,238 @@ fn prefund_full_cycle_zero_residual() {
 }
 
 #[test]
+fn prototype_room_creation_matches_full_deposit_terms_and_preserves_schedule_settings() {
+    let env = fresh_env();
+    let admin = Address::generate(&env);
+    let host = Address::generate(&env);
+    let (token_id, token_admin, token) = setup(&env, &admin);
+    token_admin.mint(&host, &2_000_000_000_000);
+    let contract_id = env.register(ArisanRooms, ());
+    let client = ArisanRoomsClient::new(&env, &contract_id);
+    client.initialize(&token_id);
+    assert_eq!(client.prototype_rooms_version(), 1);
+    let now = env.ledger().timestamp();
+    let first = now + 5 * DAY;
+    let deadline = now + 3 * DAY;
+    let room_id = client.create_prototype_room(
+        &host,
+        &Symbol::new(&env, "PROT01"),
+        &SorobanString::from_str(&env, "Family Circle"),
+        &4,
+        &MIN_PROTOTYPE_SHARE_STROOPS,
+        &Cadence::Weekly,
+        &first,
+        &deadline,
+        &SorobanString::from_str(&env, "Asia/Manila"),
+        &true,
+    );
+    let room = client.get_room(&room_id);
+    let settings = client.prototype_room_settings(&room_id);
+    assert_eq!(room.member_target, 4);
+    assert_eq!(room.first_kocok, first);
+    assert_eq!(room.join_deadline, deadline);
+    assert_eq!(room.status, RoomStatus::Open);
+    assert_eq!(room.member_count, 1);
+    assert_eq!(room.cadence, Cadence::Weekly);
+    assert_eq!(settings.version, 1);
+    assert_eq!(
+        settings.time_zone,
+        SorobanString::from_str(&env, "Asia/Manila")
+    );
+    assert!(settings.editable);
+    assert_eq!(
+        client.locked_of(&room_id, &host),
+        MIN_PROTOTYPE_SHARE_STROOPS * 4
+    );
+    assert_eq!(token.balance(&contract_id), MIN_PROTOTYPE_SHARE_STROOPS * 4);
+
+    let max_room = client.create_prototype_room(
+        &host,
+        &Symbol::new(&env, "PROT03"),
+        &SorobanString::from_str(&env, "Maximum share"),
+        &4,
+        &MAX_PROTOTYPE_SHARE_STROOPS,
+        &Cadence::Monthly,
+        &(first + DAY),
+        &(deadline + DAY),
+        &SorobanString::from_str(&env, "UTC"),
+        &false,
+    );
+    assert_eq!(
+        client.locked_of(&max_room, &host),
+        MAX_PROTOTYPE_SHARE_STROOPS * 4
+    );
+}
+
+#[test]
+fn prototype_creation_rejects_terms_outside_the_prototype_without_charging() {
+    let env = fresh_env();
+    let admin = Address::generate(&env);
+    let host = Address::generate(&env);
+    let (token_id, token_admin, token) = setup(&env, &admin);
+    token_admin.mint(&host, &2_000_000_000_000);
+    let contract_id = env.register(ArisanRooms, ());
+    let client = ArisanRoomsClient::new(&env, &contract_id);
+    client.initialize(&token_id);
+    let now = env.ledger().timestamp();
+    let good_first = now + 5 * DAY;
+    let good_deadline = now + 3 * DAY;
+    let call = |members: u32, share: i128, first: u64, deadline: u64, zone: &str| {
+        client.try_create_prototype_room(
+            &host,
+            &Symbol::new(&env, "PROT02"),
+            &SorobanString::from_str(&env, "Valid room"),
+            &members,
+            &share,
+            &Cadence::Weekly,
+            &first,
+            &deadline,
+            &SorobanString::from_str(&env, zone),
+            &true,
+        )
+    };
+    for (members, share, first, deadline, zone) in [
+        (
+            3,
+            MIN_PROTOTYPE_SHARE_STROOPS,
+            good_first,
+            good_deadline,
+            "UTC",
+        ),
+        (
+            4,
+            MIN_PROTOTYPE_SHARE_STROOPS - 1,
+            good_first,
+            good_deadline,
+            "UTC",
+        ),
+        (
+            4,
+            MAX_PROTOTYPE_SHARE_STROOPS + 1,
+            good_first,
+            good_deadline,
+            "UTC",
+        ),
+        (
+            4,
+            MIN_PROTOTYPE_SHARE_STROOPS,
+            good_first,
+            good_first,
+            "UTC",
+        ),
+        (4, MIN_PROTOTYPE_SHARE_STROOPS, good_first, now, "UTC"),
+        (
+            4,
+            MIN_PROTOTYPE_SHARE_STROOPS,
+            good_first,
+            good_deadline,
+            "Mars/Olympus",
+        ),
+    ] {
+        assert_eq!(
+            call(members, share, first, deadline, zone),
+            Err(Ok(Error::InvalidParams))
+        );
+        assert_eq!(client.room_count(), 0);
+        assert_eq!(token.balance(&host), 2_000_000_000_000);
+        assert_eq!(token.balance(&contract_id), 0);
+    }
+}
+
+#[test]
+fn prototype_schedule_can_change_only_when_enabled_and_before_start() {
+    let env = fresh_env();
+    let admin = Address::generate(&env);
+    let host = Address::generate(&env);
+    let members = [
+        Address::generate(&env),
+        Address::generate(&env),
+        Address::generate(&env),
+    ];
+    let (token_id, token_admin, _) = setup(&env, &admin);
+    token_admin.mint(&host, &2_000_000_000_000);
+    for member in members.iter() {
+        token_admin.mint(&member, &2_000_000_000_000);
+    }
+    let contract_id = env.register(ArisanRooms, ());
+    let client = ArisanRoomsClient::new(&env, &contract_id);
+    client.initialize(&token_id);
+    let now = env.ledger().timestamp();
+    let first = now + 5 * DAY;
+    let deadline = now + 3 * DAY;
+    let room_id = client.create_prototype_room(
+        &host,
+        &Symbol::new(&env, "EDIT01"),
+        &SorobanString::from_str(&env, "Editable circle"),
+        &4,
+        &MIN_PROTOTYPE_SHARE_STROOPS,
+        &Cadence::Weekly,
+        &first,
+        &deadline,
+        &SorobanString::from_str(&env, "UTC"),
+        &true,
+    );
+    let revised_first = now + 8 * DAY;
+    let revised_deadline = now + 6 * DAY;
+    client.update_room_schedule(
+        &room_id,
+        &host,
+        &Cadence::Biweekly,
+        &revised_first,
+        &revised_deadline,
+        &SorobanString::from_str(&env, "Asia/Jakarta"),
+    );
+    let updated = client.get_room(&room_id);
+    assert_eq!(updated.first_kocok, revised_first);
+    assert_eq!(updated.join_deadline, revised_deadline);
+    assert_eq!(updated.cadence, Cadence::Biweekly);
+    assert_eq!(
+        client.prototype_room_settings(&room_id).time_zone,
+        SorobanString::from_str(&env, "Asia/Jakarta")
+    );
+
+    for member in members.iter() {
+        client.join_room(&room_id, &updated.code, member);
+    }
+    client.start_room(&room_id, &host);
+    assert_eq!(
+        client.try_update_room_schedule(
+            &room_id,
+            &host,
+            &Cadence::Monthly,
+            &(now + 10 * DAY),
+            &(now + 9 * DAY),
+            &SorobanString::from_str(&env, "UTC"),
+        ),
+        Err(Ok(Error::WrongStatus))
+    );
+
+    let fixed_id = client.create_prototype_room(
+        &host,
+        &Symbol::new(&env, "FIXD01"),
+        &SorobanString::from_str(&env, "Fixed circle"),
+        &4,
+        &MIN_PROTOTYPE_SHARE_STROOPS,
+        &Cadence::Weekly,
+        &(now + 5 * DAY),
+        &(now + 3 * DAY),
+        &SorobanString::from_str(&env, "UTC"),
+        &false,
+    );
+    assert_eq!(
+        client.try_update_room_schedule(
+            &fixed_id,
+            &host,
+            &Cadence::Biweekly,
+            &(now + 8 * DAY),
+            &(now + 6 * DAY),
+            &SorobanString::from_str(&env, "UTC"),
+        ),
+        Err(Ok(Error::WrongStatus))
+    );
+}
+
+#[test]
 fn host_can_cancel_open_room_and_refund_all() {
     let env = fresh_env();
     let admin = Address::generate(&env);

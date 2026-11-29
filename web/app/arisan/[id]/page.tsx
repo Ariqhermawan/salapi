@@ -5,10 +5,12 @@ export const metadata = { title: "Arisan Room · Salapi" };
 // Next 16: route segment params arrive as a Promise; await before use.
 export default async function ArisanRoomPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ location?: string | string[] }>;
 }) {
-  const { id } = await params;
+  const [{ id }, query] = await Promise.all([params, searchParams]);
   const roomId = Number(id);
-  return <ArisanRoomScreen roomId={Number.isFinite(roomId) ? roomId : 0} />;
+  return <ArisanRoomScreen roomId={Number.isFinite(roomId) ? roomId : 0} locationSetupPending={query.location === "needs-setup"} />;
 }

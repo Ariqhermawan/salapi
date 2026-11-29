@@ -5,6 +5,7 @@ import { runInNewContext } from "node:vm";
 import ts from "typescript";
 import { Keypair, StrKey } from "@stellar/stellar-sdk";
 import { isAuthSessionMissingError } from "@supabase/supabase-js";
+import * as arisanGatherings from "../lib/arisan-gatherings.ts";
 import * as money from "../lib/money.ts";
 
 const ownerId = "11111111-1111-4111-8111-111111111111";
@@ -64,8 +65,9 @@ function setup(replies: Reply[]) {
       invokeAs: async () => { calls.invokes++; return { ok: false, pending: true, hash: "a".repeat(64), error: "Pending" }; },
       txLink: (hash: string) => `https://isolated.invalid/${hash}`,
     },
-    "@/lib/money": money, "./disaster-actions": {}, "@/lib/local-preview": { isLocalPreview: false },
+    "@/lib/money": money, "@/lib/arisan-gatherings": arisanGatherings, "./disaster-actions": {}, "@/lib/local-preview": { isLocalPreview: false },
     "@/lib/arisan-list": {}, "@/lib/recipient-review": {}, "@/lib/server/xlmDeposit": {},
+    "@/lib/server/accountSpending": { readAccountSpending: async () => ({ ok: false, balance: { availableStroops: "0" } }) },
     "@/lib/server/walletActivity": {}, "@/lib/server/arisanCommitment": {}, "@/lib/server/confirmationIntent": {},
   });
   return { calls, wallet, actions };

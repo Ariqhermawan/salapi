@@ -9,6 +9,7 @@ import ts from "typescript";
 import { DICTS } from "../lib/i18n/dictionaries.ts";
 import { arisanDrawRecovery, arisanRoomCopy, arisanViewerIdentity, arisanViewerRole } from "../lib/arisan-room-guidance.ts";
 import { PREVIEW_WALLET } from "../lib/local-preview.ts";
+import * as arisanSchedule from "../lib/arisan-schedule.ts";
 import * as memberIdentity from "../lib/arisan-member-identity.ts";
 
 const now = 1_800_000_000;
@@ -67,6 +68,7 @@ function setup() {
       if (name === "@/components/ui/kit") return { T: {}, Ico: new Proxy({}, { get: () => () => null }), AppBar: ({ leading, title }: { leading: React.ReactNode; title: string }) => React.createElement("header", null, leading, title), IconButton: Button, Btn: Button, Chip: Container, Avatar: () => null, PoweredByStellar: () => null };
       if (name === "@/lib/ui/useGoBack") return { useGoBack: () => () => {} };
       if (name === "@/lib/arisan-member-identity") return memberIdentity;
+      if (name === "@/lib/arisan-schedule") return arisanSchedule;
       if (name === "@/lib/ui/useArisanMemberIdentities") return { useArisanMemberIdentities: () => new Map() };
       if (name === "@/components/ArisanMemberIdentity") return { ArisanMemberAvatar: () => null,
         ArisanMemberIdentity: (props: { address: string; previewLabel?: string; children?: React.ReactNode }) => React.createElement("div", null, memberIdentity.arisanMemberName(props.address, undefined, props.previewLabel), props.children) };

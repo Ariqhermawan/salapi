@@ -19,14 +19,28 @@ test("Arisan Learn explains upfront, installment and scheduled room rules", () =
   assert.match(LEARN.vi.circle.p1, /Room trả trước/);
 });
 
-test("upfront room creation exposes the implemented installment and scheduled flows", () => {
+test("upfront room creation matches prototype terms and stores its selected schedule", () => {
   const source = readFileSync(new URL("../components/screens/ArisanCreateScreen.tsx", import.meta.url), "utf8");
-  assert.match(source, /href="\/arisan\/funding"/);
-  assert.match(source, /href="\/arisan\/scheduled"/);
-  assert.match(source, /Join without a deposit/);
-  assert.match(source, /Everyone still funds the full cycle before Start/);
   const route = readFileSync(new URL("../app/arisan/upfront/page.tsx", import.meta.url), "utf8");
   assert.match(route, /ArisanCreateScreen/);
+  const newRoute = readFileSync(new URL("../app/arisan/new/page.tsx", import.meta.url), "utf8");
+  assert.match(newRoute, /ArisanCreateScreen/);
+  assert.match(source, /Step \$\{step\} \/ 3/);
+  assert.match(source, /share <= 1000/);
+  assert.match(source, /INTERVAL_DAYS = \[7, 14, 30\]/);
+  assert.match(source, /memberTarget: members/);
+  assert.match(source, /firstKocok,/);
+  assert.match(source, /joinDeadline,/);
+  assert.match(source, /timeZone,/);
+  assert.match(source, /editable,/);
+  assert.match(source, /placeKind,/);
+  assert.match(source, /mapsUrl:/);
+  const action = readFileSync(new URL("../app/actions.ts", import.meta.url), "utf8");
+  assert.match(action, /create_prototype_room/);
+  assert.match(action, /prototype_rooms_version/);
+  const contract = readFileSync(new URL("../../contracts/arisan_rooms/src/lib.rs", import.meta.url), "utf8");
+  assert.match(contract, /pub fn create_prototype_room/);
+  assert.match(contract, /pub fn update_room_schedule/);
   const funding = readFileSync(new URL("../components/screens/ArisanFundingScreen.tsx", import.meta.url), "utf8");
   assert.match(funding, /href="\/arisan\/upfront"/);
   assert.match(funding, /href="\/arisan\/funding"/);

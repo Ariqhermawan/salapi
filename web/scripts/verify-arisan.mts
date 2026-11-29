@@ -146,9 +146,15 @@ async function legacyMain() {
   console.log("\n[1/7] create and prefund a three-member room");
   const created = await A.arisanCreate({
     name: "Verify · Arisan Rooms",
-    memberTarget: 3,
-    share: { amount: "6.50", currency: "tl" },
+    memberTarget: 4,
+    share: { amount: "6.50", currency: "en" },
     cadence: "Weekly",
+    firstKocok: Math.floor(Date.now() / 1000) + 5 * 86400,
+    joinDeadline: Math.floor(Date.now() / 1000) + 3 * 86400,
+    timeZone: "UTC",
+    editable: true,
+    placeKind: "remote",
+    mapsUrl: "",
   });
   if (!created.ok) throw new Error(`create failed: ${created.error}`);
   const roomId = created.id;

@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
+import { TextEncoder } from "node:util";
 import ts from "typescript";
 import { CURRENCY, formatLocal, formatLocalAmount, pesoFromLocal } from "../lib/ui/currency.ts";
 import { PREVIEW_WALLET } from "../lib/local-preview.ts";
@@ -10,6 +11,7 @@ import { formatStroops } from "../lib/format-stroops.ts";
 import * as accountCopy from "../lib/i18n/revamp-account.ts";
 import * as arisanRoomGuidance from "../lib/arisan-room-guidance.ts";
 import * as memberIdentity from "../lib/arisan-member-identity.ts";
+import * as arisanSchedule from "../lib/arisan-schedule.ts";
 
 type Element = { type: string; props: Record<string, unknown> };
 type Api = { readPreviewArisanRoom(id: number, checked?: boolean): unknown; savePreviewArisanRoom(room: unknown): boolean; clearPreviewArisanRoom(id: number): boolean; commitPreviewArisanSession(changes: { key: string; value: string | null }[]): boolean; previewArisanRoomKey(id: number): string };
@@ -50,11 +52,13 @@ function setup(screen: typeof screens[number], options: { roomId?: number; mode?
     useEffect(effect: () => void | (() => void), deps: readonly unknown[]) { const index = cursor++; const previous = effects.get(index); if (!previous || previous.deps.length !== deps.length || deps.some((value, i) => !Object.is(value, previous.deps[i]))) scheduled.push({ index, effect, deps }); }, useMemo: (fn: () => unknown) => fn(),
     useTransition: () => [false, (fn: () => Promise<unknown>) => transitions.push(fn())],
   };
-  runInNewContext(codes[screen], { module: component, exports: component.exports, sessionStorage: storage, window: {}, fetch: forbidden("network"),
+  runInNewContext(codes[screen], { module: component, exports: component.exports, sessionStorage: storage, window: {}, document: { getElementById: () => ({}) }, TextEncoder, fetch: forbidden("network"),
     setTimeout: (fn: () => void) => { timers.push(fn); return 1; }, clearTimeout: () => {}, setInterval: (fn: () => void) => { intervals.push(fn); return intervals.length; }, clearInterval: () => {},
     require(name: string) {
       if (name === "react/jsx-runtime") return { jsx, jsxs: jsx, Fragment: "Fragment" };
       if (name === "react") return react;
+      if (name === "react-dom") return { createPortal: (children: unknown) => children };
+      if (name === "@phosphor-icons/react") return Object.fromEntries(["ArrowLeft", "ArrowRight", "CalendarBlank", "Clock", "Info", "LockSimple", "Minus", "Plus"].map(icon => [icon, icon]));
       if (name === "next/navigation") return { useRouter: () => ({ replace: (path: string) => calls.navigation.push(path), push: (path: string) => calls.navigation.push(path) }) };
       if (name === "next/image") return { default: "Image" };
       if (name === "next/link") return { default: "a" };
@@ -68,10 +72,14 @@ function setup(screen: typeof screens[number], options: { roomId?: number; mode?
       if (name === "@/components/ui/SuccessMotion") return { default: (props: Record<string, unknown>) => jsx("SuccessMotion", { ...props, children: [props.title, props.children] }) };
       if (name === "@/lib/ui/success-feedback") return { announceSuccessMotion: () => { calls.success++; } };
       if (name === "@/lib/ui/useGoBack") return { useGoBack: () => () => {} };
+      if (name === "@/lib/ui/useOwnedAccountRead") return { useOwnedAccountRead: () => ({ status: "guest", value: null, refresh: () => {} }) };
       if (name === "@/lib/ui/useUnresolvedSubmission") return { useUnresolvedSubmission: () => ({ locked: false, state: { kind: "clear" }, notice: "", run: preview ? forbidden("action") : (action: () => Promise<unknown>) => action() }) };
       if (name === "@/components/ui/SubmissionStatusPanel") return { default: () => null };
       if (name === "@/lib/local-preview") return { isLocalPreview: preview, PREVIEW_WALLET };
       if (name === "@/lib/money") return { moneyInputToStroops, pesosToStroopsExact };
+      if (name === "@/lib/arisan-schedule") return arisanSchedule;
+      if (name === "@/lib/arisan-gatherings") return { validArisanMapsUrl: (value: string) => value.startsWith("https://maps.google.com") };
+      if (name === "@/lib/format-stroops") return { formatStroops };
       if (name === "@/lib/ui/currency") return { CURRENCY, formatLocal, formatLocalAmount, pesoFromLocal };
       if (name === "./arisan-preview") return helper.exports;
       if (name === "./ArisanGatheringPanel") return { default: "GatheringPanel" };
@@ -87,7 +95,7 @@ function setup(screen: typeof screens[number], options: { roomId?: number; mode?
   const find = (predicate: (node: Element) => boolean) => { const node = nodes(tree).find(predicate); assert.ok(node, `Missing control in ${screen}: ${text(tree)}`); return node; };
   return { data, calls, api: helper.exports, get tree() { return tree; }, mode(next: typeof mode) { mode = next; }, fail(key?: string) { failKey = key; },
     settle, async refreshRoom(next: Record<string, unknown>) { serverRoom = next; intervals.at(-1)!(); await Promise.resolve(); await settle(); },
-    change(label: string, value: string) { const node = find(node => node.type === "input" && node.props["aria-label"] === label); (node.props.onChange as (event: unknown) => void)({ target: { value } }); tree = render(); },
+    change(label: string, value: string) { const node = find(node => node.type === "input" && (node.props["aria-label"] === label || node.props.id === label)); (node.props.onChange as (event: unknown) => void)({ target: { value } }); tree = render(); },
     code(value: string) { const node = find(node => node.type === "input"); (node.props.onChange as (event: unknown) => void)({ target: { value } }); tree = render(); },
     async click(label: string) { const node = find(node => ["Btn", "button"].includes(node.type) && text(node) === label); (node.props.onClick as () => void)(); await settle(); },
   };
@@ -97,7 +105,7 @@ function errorOnly(ui: ReturnType<typeof setup>) { assert.ok(nodes(ui.tree).some
 
 for (const mode of ["get", "set", "drop"] as const) {
   test(`create ${mode}: real review/confirm refuses navigation and displays storage error`, async () => {
-    const ui = setup("ArisanCreateScreen", { mode }); ui.change("arisan.create.nameLabel", "Storage rehearsal"); ui.change("arisan.create.shareLabel", "10"); await ui.click("Review room terms"); await ui.click("Create local example room"); errorOnly(ui);
+    const ui = setup("ArisanCreateScreen", { mode }); ui.change("arisan-room-name", "Storage rehearsal"); ui.change("arisan-room-share", "10"); await ui.click("Continue"); await ui.click("Review room terms"); await ui.click("Create room"); errorOnly(ui);
   });
   test(`join ${mode}: real invitation/review refuses saved-success and navigation`, async () => {
     const ui = setup("ArisanJoinScreen", { mode }); ui.code("FAM234"); await ui.click("Review invitation"); await ui.click("Join local example"); errorOnly(ui);
@@ -108,13 +116,13 @@ for (const mode of ["get", "set", "drop"] as const) {
 }
 
 test("successful local create and join are saved/read-back before navigation, never server submitted", async () => {
-  const create = setup("ArisanCreateScreen"); create.change("arisan.create.nameLabel", "Checked room"); create.change("arisan.create.shareLabel", "10"); await create.click("Review room terms"); await create.click("Create local example room"); assert.deepEqual(create.calls.navigation, ["/arisan/9001"]); assert.equal(JSON.parse(create.data.get("salapi.preview.arisan-draft")!).name, "Checked room"); noExternal(create);
+  const create = setup("ArisanCreateScreen"); create.change("arisan-room-name", "Checked room"); create.change("arisan-room-share", "10"); await create.click("Continue"); await create.click("Review room terms"); await create.click("Create room"); assert.deepEqual(create.calls.navigation, ["/arisan/9001"]); assert.equal(JSON.parse(create.data.get("salapi.preview.arisan-draft")!).name, "Checked room"); noExternal(create);
   const join = setup("ArisanJoinScreen"); join.code("FAM234"); await join.click("Review invitation"); await join.click("Join local example"); assert.deepEqual(join.calls.navigation, ["/arisan/1"]); assert.equal(join.data.get("salapi.preview.arisan-joined"), "1"); assert.equal(join.calls.success, 1); noExternal(join);
 });
 
 test("failed new draft preserves exact old room, cancelled marker and draft", async () => {
   const data = new Map([["salapi.preview.arisan-room.9001", "prior-room-raw"], ["salapi.preview.arisan-cancelled.9001", "1"], ["salapi.preview.arisan-draft", "prior-draft-raw"], ["unrelated", "keep"]]); const before = [...data];
-  const ui = setup("ArisanCreateScreen", { data, failKey: "salapi.preview.arisan-draft" }); ui.change("arisan.create.shareLabel", "10"); await ui.click("Review room terms"); await ui.click("Create local example room"); assert.deepEqual([...data], before); errorOnly(ui);
+  const ui = setup("ArisanCreateScreen", { data, failKey: "salapi.preview.arisan-draft" }); ui.change("arisan-room-name", "Previous room"); ui.change("arisan-room-share", "10"); await ui.click("Continue"); await ui.click("Review room terms"); await ui.click("Create room"); assert.deepEqual([...data], before); errorOnly(ui);
 });
 
 test("a partial transaction failure restores already written values and untouched keys", () => {
@@ -145,9 +153,9 @@ test("checked reads and snapshot save/clear explicitly report failures while ini
 
 test("oversized digit-only shares and sub-stroop values cannot create a local room even by invoking a disabled control", async () => {
   for (const amount of ["1" + "0".repeat(308), "9999999999999999999999999999999999999999999999999999999999999999", "1000000000000", "0.00000001"]) {
-    const ui = setup("ArisanCreateScreen"); ui.change("arisan.create.shareLabel", amount);
-    const review = nodes(ui.tree).find(node => node.type === "Btn" && text(node) === "Review room terms"); assert.equal(review?.props.disabled, true);
-    await ui.click("Review room terms"); await ui.click("Create local example room"); assert.equal(ui.calls.navigation.length, 0); assert.equal(ui.data.size, 0); noExternal(ui);
+    const ui = setup("ArisanCreateScreen"); ui.change("arisan-room-name", "Valid room"); ui.change("arisan-room-share", amount);
+    const review = nodes(ui.tree).find(node => node.type === "Btn" && text(node) === "Continue"); assert.equal(review?.props.disabled, true);
+    await ui.click("Continue"); assert.equal(ui.calls.navigation.length, 0); assert.equal(ui.data.size, 0); noExternal(ui);
   }
 });
 

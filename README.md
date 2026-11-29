@@ -118,9 +118,10 @@ npm install
 npm run dev       # http://localhost:3000
 ```
 
-Create `web/.env.local` with the Testnet contract IDs (`PALUWAGAN_CONTRACT`,
-`SMARTSAVINGS_CONTRACT`, `ARISAN_ROOMS_CONTRACT`, `DISASTER_CONTRACT`) and server secrets
-(`SALAPI_DEMO_SECRET`, `WALLET_ENC_KEY`, and the Supabase values). Set
+Create `web/.env.local` with any Testnet contract overrides (`PALUWAGAN_CONTRACT`,
+`SMARTSAVINGS_CONTRACT`, `ARISAN_ROOMS_PROTOTYPE_CONTRACT`, `DISASTER_CONTRACT`) and server secrets
+(`SALAPI_DEMO_SECRET`, `WALLET_ENC_KEY`, and the Supabase values). Arisan uses its pinned
+prototype-compatible Testnet deployment by default. Set
 `NEXT_PUBLIC_SITE_URL` when deploying under a different origin. Never commit a
 secret file.
 
