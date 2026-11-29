@@ -10,12 +10,13 @@ import OrganizerProfileLink from "@/components/OrganizerProfileLink";
 
 import Link from "next/link";
 import Image from "next/image";
-import { Heart } from "@phosphor-icons/react/dist/csr/Heart";
+import { BookmarkSimple, Heart, ShareNetwork, UserCircle } from "@phosphor-icons/react";
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { Btn, Card, Ico, PoweredByStellar, T } from "@/components/ui/kit";
 import { campaignApprove, campaignCloseEmpty, campaignCreate, campaignDonate, campaignEvents, campaignRefund,
   campaignRelease, campaignState, campaignSubmitProof, prepareCampaignConfirmation, cancelCampaignConfirmation } from "@/app/campaign-actions";
 import { campaignDonorRecord } from "@/app/campaign-donor-actions";
+import { readAccountSavedCampaigns, setAccountSavedCampaign } from "@/app/campaign-saved-actions";
 import { campaignAmount, campaignSplit, creatorCutBps } from "@/lib/campaign-money";
 import { formatIllustrativeUsd } from "@/lib/money";
 import { formatStroops } from "@/lib/format-stroops";
@@ -37,6 +38,7 @@ import { useGoBack } from "@/lib/ui/useGoBack";
 import { campaignDonorBadge } from "@/lib/ui/testnet-donor";
 import { circlesCopy } from "@/lib/i18n/revamp-circles";
 import { circleDisplayTitle } from "@/lib/i18n/circles-content";
+import { SEED_CIRCLES } from "@/lib/circles/seed";
 import AvailableWalletBalance from "@/components/AvailableWalletBalance";
 import CampaignDonationBadge from "@/components/CampaignDonationBadge";
 import { useCirclesSignupIdentity } from "@/lib/ui/useCirclesSignupIdentity";
@@ -98,6 +100,8 @@ type DonationReceipt = DonationSnapshot & (
   | { mode: "local"; receiptId: string }
 );
 type Run = (label: string, request: CampaignConfirmationRequest, action: (intentId: string) => Promise<Result>, created?: boolean, preview?: () => boolean) => void;
+type CauseDetailTab = "Story" | "Activity" | "Proof" | "Reviews";
+const SAVED_CAMPAIGNS_KEY = "salapi.d4.saved-campaigns.v1";
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return <label className={styles.field}>{label}{children}</label>;
@@ -194,7 +198,7 @@ function CreateCampaign({ run, busy, onPreviewCreate, initialCreate = false, sta
   </details>;
 }
 
-function CampaignCard({ c, circleId, viewer, now, run, busy, detail, onPreviewUpdate, onOpenDonation }: { c: Campaign; circleId?: string; viewer: string | null; now: bigint; run: Run; busy: boolean; detail: boolean; onPreviewUpdate: (campaign: Campaign) => boolean; onOpenDonation: (campaign: Campaign, amount: string) => void }) {
+function CampaignCard({ c, circleId, viewer, now, run, busy, detail, onPreviewUpdate, onOpenDonation, saved, saveBusy, saveMessage, onSave }: { c: Campaign; circleId?: string; viewer: string | null; now: bigint; run: Run; busy: boolean; detail: boolean; onPreviewUpdate: (campaign: Campaign) => boolean; onOpenDonation: (campaign: Campaign, amount: string) => void; saved: boolean; saveBusy: boolean; saveMessage: string; onSave: () => void }) {
   const { locale } = useT();
   const displayTitle = circleId ? circleDisplayTitle(circleId, locale) ?? c.title : c.title;
   const donorCopy = circlesCopy(locale);
@@ -205,6 +209,9 @@ function CampaignCard({ c, circleId, viewer, now, run, busy, detail, onPreviewUp
   const [hash, setHash] = useState("");
   const [url, setUrl] = useState("");
   const [error, setError] = useState("");
+  const [detailTab, setDetailTab] = useState<CauseDetailTab>("Story");
+  const [shareNotice, setShareNotice] = useState("");
+  const detailTabRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const active = c.state === "Funding" || c.state === "PendingProof" || c.state === "Refundable";
   const fundingOpen = c.state === "Funding" && now < BigInt(c.config.funding_deadline);
   const reviewOpen = now >= BigInt(c.config.funding_deadline) && now < BigInt(c.config.review_deadline);
@@ -214,6 +221,9 @@ function CampaignCard({ c, circleId, viewer, now, run, busy, detail, onPreviewUp
   let donationStroops: bigint | null = null;
   try { if (amount.trim()) donationStroops = campaignAmount({ amount, currency: "en" }); } catch { /* The review button reports invalid input. */ }
   const lifecycle = d4CampaignStatusPresentation(c, now, locale);
+  const terminal = c.state === "Released" || c.state === "Closed";
+  const detailTabs: CauseDetailTab[] = terminal ? ["Story", "Activity", "Proof", "Reviews"] : ["Story", "Activity", "Proof"];
+  const category = circleId ? SEED_CIRCLES.find(circle => circle.id === circleId)?.category : undefined;
   const currentStep = c.state === "Released" ? 3 : c.proofHash ? 2 : fundingOpen ? 0 : 1;
   const role = viewer === c.config.creator ? "Creator" : viewer && c.config.approvers.includes(viewer) ? "Approver" : "Supporter";
   function donate() {
@@ -225,6 +235,30 @@ function CampaignCard({ c, circleId, viewer, now, run, busy, detail, onPreviewUp
         () => { const saved = onPreviewUpdate({ ...c, total: String(BigInt(c.total) + stroops), escrow: String(BigInt(c.escrow) + stroops), contribution: { amount: String(BigInt(c.contribution.amount) + stroops), refunded: false } }); if (saved) setAmount(""); return saved; });
     } catch (e) { setError(e instanceof Error ? e.message : "Invalid amount"); }
   }
+  async function shareCause() {
+    const url = typeof window === "undefined" ? "" : window.location.href;
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: displayTitle, text: `See the cause details for ${displayTitle} on Salapi.`, url });
+        setShareNotice("Share sheet opened.");
+      } else {
+        await navigator.clipboard.writeText(url);
+        setShareNotice("Cause link copied.");
+      }
+    } catch (cause) {
+      if (cause instanceof DOMException && cause.name === "AbortError") return;
+      setShareNotice("Could not share the cause link. Copy the page address to share it.");
+    }
+  }
+  function handleTabKeyDown(event: React.KeyboardEvent<HTMLButtonElement>, index: number) {
+    const target = event.key === "ArrowRight" ? (index + 1) % detailTabs.length
+      : event.key === "ArrowLeft" ? (index - 1 + detailTabs.length) % detailTabs.length
+        : event.key === "Home" ? 0 : event.key === "End" ? detailTabs.length - 1 : -1;
+    if (target < 0) return;
+    event.preventDefault();
+    setDetailTab(detailTabs[target]);
+    detailTabRefs.current[target]?.focus();
+  }
   return <section className={`${styles.card} ${media ? styles.photoCard : ""} ${detail ? styles.detailCampaignCard : ""}`} aria-label={`Cause #${c.id}`}>
     {media && !detail ? <header className={styles.campaignPhoto}>
       <Image src={media.coverSrc} fill sizes="(max-width: 500px) 100vw, 460px" alt="" />
@@ -234,13 +268,20 @@ function CampaignCard({ c, circleId, viewer, now, run, busy, detail, onPreviewUp
       localPreview={isLocalPreview} examplePhotos={media?.gallery} hero />}
     <div className={`${styles.stack} ${detail ? styles.detailCampaignBody : media ? styles.photoCardBody : ""}`}>
     <CampaignDonationBadge support={viewer && !isLocalPreview && BigInt(c.contribution.amount) > 0n ? { amount: c.contribution.amount, status: c.contribution.refunded ? "refunded" : "donated" } : undefined} />
-    {media ? <Link className={styles.organizerProfile} href={media.organizerHref} aria-label={`${photoCopy("View example organizer profile")}: ${media.organizerName}`}>
+    {media && !detail ? <Link className={styles.organizerProfile} href={media.organizerHref} aria-label={`${photoCopy("View example organizer profile")}: ${media.organizerName}`}>
       <Image src={media.organizerPhotoSrc} width={44} height={44} alt={photoCopy("Illustrative profile photo, not a verified identity")} />
       <span><small>{photoCopy("Fictional organizer example")}</small><strong>{media.organizerName}</strong></span>{Ico.chev({size:16,c:T.action})}
     </Link> : null}
-    {detail && !isLocalPreview ? <div className={styles.organizerProfile}><OrganizerProfileLink address={c.config.creator} /></div> : null}
-    <div><div className={styles.row}><span className={styles.eyebrow}>Cause #{c.id.length > 8 ? "Local draft" : c.id}</span></div>{(!media || detail) && <Link href={`/campaigns?id=${c.id}`}><h2>{displayTitle}</h2></Link>}
-      {viewer && <p className={styles.muted}>{role}</p>}</div>
+    <div className={detail ? styles.detailHeading : undefined}>
+      {detail && category && <span className={styles.detailCategory}>{category[0].toUpperCase() + category.slice(1)}</span>}
+      <div className={styles.row}><span className={styles.eyebrow}>Cause #{c.id.length > 8 ? "Local draft" : c.id}</span></div>
+      {(!media || detail) && (detail ? <h1>{displayTitle}</h1> : <Link href={`/campaigns?id=${c.id}`}><h2>{displayTitle}</h2></Link>)}
+      {viewer && !detail && <p className={styles.muted}>{role}</p>}
+    </div>
+    {detail && !isLocalPreview ? <div className={styles.detailOrganizer}>
+      <UserCircle size={38} weight="light" aria-hidden="true" />
+      <span><small>Organizer</small><strong>Public wallet</strong><AddressLink address={c.config.creator} /><OrganizerProfileLink address={c.config.creator} /></span>
+    </div> : null}
     <div className={styles.lifecycleStatus} data-tone={lifecycle.tone} data-testid="campaign-lifecycle-status" aria-label={lifecycle.accessibleLabel}>
       <strong>{lifecycle.label}</strong>
       {lifecycle.detail && <small>{lifecycle.detail}</small>}
@@ -249,20 +290,28 @@ function CampaignCard({ c, circleId, viewer, now, run, busy, detail, onPreviewUp
       <div><small>Total donated · USD estimate</small><strong>≈ {formatIllustrativeUsd(c.total)} <span>{formatStroops(c.total)} Testnet XLM</span></strong></div>
       <div><small>Remaining escrow · USD estimate</small><strong>≈ {formatIllustrativeUsd(c.escrow)} <span>{formatStroops(c.escrow)} Testnet XLM</span></strong></div>
     </div>
-    {detail && <div className={styles.detailActions}>
+    {detail && <div className={styles.detailGoalNote}><strong>Funding goal</strong><span>Not recorded in this D4 Testnet cause.</span><small>Amounts above come from the contract. USD figures are estimates only.</small></div>}
+    {detail && <div className={styles.detailActions} role="group" aria-label="Cause actions">
+      <button className={styles.detailSave} type="button" aria-label={saved ? "Remove from saved causes" : "Save this cause"} aria-pressed={saved} disabled={saveBusy} onClick={onSave}>
+        <BookmarkSimple size={18} weight={saved ? "fill" : "regular"} aria-hidden="true" /><span>{saved ? "Saved" : "Save"}</span>
+      </button>
+      <button className={styles.detailShare} type="button" onClick={() => void shareCause()}><ShareNetwork size={17} aria-hidden="true" /><span>Share</span></button>
       {!viewer ? <Link className={styles.detailDonate} href={`/signin?next=${encodeURIComponent(`/campaigns?id=${c.id}`)}`}>Sign in to donate</Link>
         : fundingOpen ? <button id={`campaign-donate-${c.id}`} className={styles.detailDonate} type="button" disabled={busy} onClick={() => onOpenDonation(c, amount)}>Donate</button>
           : <button className={styles.detailDonate} type="button" disabled>{lifecycle.label}</button>}
     </div>}
-    {detail ? <nav className={styles.campaignTabs} aria-label="Cause details">
-      <a href="#campaign-story">Story</a><a href="#campaign-activity">Activity</a><a href="#campaign-proof">Proof</a>
-      <a href="#campaign-reviews">Reviews</a>
-    </nav> : null}
-    {detail ? <span id="campaign-story" className={styles.anchor} /> : null}
-    {detail ? <nav className={styles.campaignFeedbackLinks} aria-label="Cause feedback">
-      <Link href={`/cause/${c.id}/feedback`}>Send feedback</Link>
-      <Link href={`/cause/${c.id}/report`}>Report this cause</Link>
-    </nav> : null}
+    {detail && <>
+      {(shareNotice || saveMessage) && <p className={styles.detailActionNotice} role="status">{shareNotice || saveMessage}</p>}
+      <div className={styles.campaignTabs} role="tablist" aria-label="Cause details">
+        {detailTabs.map((tab, index) => <button key={tab} ref={node => { detailTabRefs.current[index] = node; }} type="button" role="tab"
+          id={`cause-${c.id}-tab-${tab.toLowerCase()}`} tabIndex={detailTab === tab ? 0 : -1} aria-selected={detailTab === tab}
+          aria-controls={`cause-${c.id}-panel-${tab.toLowerCase()}`} onClick={() => setDetailTab(tab)} onKeyDown={event => handleTabKeyDown(event, index)}>{tab}</button>)}
+      </div>
+      <section className={styles.detailTabPanel} role="tabpanel" id={`cause-${c.id}-panel-story`} aria-labelledby={`cause-${c.id}-tab-story`} hidden={detailTab !== "Story"}>
+        <article className={styles.storyCard}><h2>Cause story</h2><p>No story has been shared for this cause.</p>
+          <small>The D4 contract records contributions, escrow, fixed terms and proof. It does not store a cause story.</small></article>
+      </section>
+    </>}
     {viewer && fundingOpen && !detail && <div className={styles.donationForm} id={`campaign-donate-${c.id}`}>
       {detail && <AvailableWalletBalance />}
       <div className={styles.formGrid}><Field label="Donation amount (USD)"><input id={`campaign-donation-amount-${c.id}`} className={`${styles.input} ${styles.amountInput}`} placeholder="0.00" inputMode="decimal" maxLength={64} value={amount} onChange={e => setAmount(e.target.value)} disabled={busy} /></Field></div>
@@ -272,6 +321,29 @@ function CampaignCard({ c, circleId, viewer, now, run, busy, detail, onPreviewUp
       <Btn disabled={busy || !amount.trim()} onClick={donate} leading={<Heart size={18} weight="fill" aria-hidden="true" />}>Donate · Review amount</Btn>
       {error && <p className={styles.error} role="alert">{error}</p>}
     </div>}
+    {detail && <div className={styles.detailTabPanel} role="tabpanel" id={`cause-${c.id}-panel-activity`} aria-labelledby={`cause-${c.id}-tab-activity`} hidden={detailTab !== "Activity"}>
+      {detailTab === "Activity" && <>
+        <div id="campaign-activity" className={styles.campaignActivity}>
+          {!isLocalPreview && c.title.startsWith("QA Circles: ") && <>
+            <CampaignDonorActivity campaignId={c.id} refreshKey={`${c.total}:${c.escrow}`} />
+            <CampaignUpdateSubscription campaignId={c.id} />
+            <CampaignOrganizerUpdates campaignId={c.id} />
+          </>}
+          {!terminal && <CampaignReviews campaignId={c.id} title={displayTitle} />}
+        </div>
+        <nav className={styles.campaignFeedbackLinks} aria-label="Cause feedback">
+          <Link href={`/cause/${c.id}/feedback`}>Send feedback</Link><Link href={`/cause/${c.id}/report`}>Report this cause</Link>
+        </nav>
+      </>}
+    </div>}
+    {detail && terminal && <div className={styles.detailTabPanel} role="tabpanel" id={`cause-${c.id}-panel-reviews`} aria-labelledby={`cause-${c.id}-tab-reviews`} hidden={detailTab !== "Reviews"}>
+      {detailTab === "Reviews" && <CampaignReviews campaignId={c.id} title={displayTitle} />}
+    </div>}
+    <div className={detail ? styles.detailTabPanel : styles.stack} role={detail ? "tabpanel" : undefined}
+      hidden={detail ? detailTab !== "Proof" : undefined}
+      id={detail ? `cause-${c.id}-panel-proof` : undefined} aria-labelledby={detail ? `cause-${c.id}-tab-proof` : undefined}>
+    {detail && <><h2 className={styles.proofHeading}>Public proof and fixed terms</h2>
+      <p className={styles.proofIntro}>If two configured wallets do not approve the same proof before review closes, each donor may claim a refund under the contract rules.</p></>}
     <div className={styles.steps}>{["Fund", "Submit proof", "2 approvals", "Release"].map((label, i) => <div key={label} className={`${styles.step} ${i <= currentStep ? styles.stepCurrent : ""}`}>{i + 1}. {label}</div>)}</div>
     {!detail && <Link href={`/campaigns?id=${c.id}`} className={styles.textButton}>View cause and terms →</Link>}
     <p className={styles.muted}>On release: ≈ {formatIllustrativeUsd(split.beneficiary)} to beneficiary ({formatStroops(split.beneficiary)} XLM), ≈ {formatIllustrativeUsd(split.creator)} to creator ({formatStroops(split.creator)} XLM, {c.config.creator_cut_bps / 100}%).</p>
@@ -320,14 +392,10 @@ function CampaignCard({ c, circleId, viewer, now, run, busy, detail, onPreviewUp
       { kind: "close_empty", campaignId: c.id }, intentId => campaignCloseEmpty(intentId), false,
       () => onPreviewUpdate({ ...c, state: "Closed" }))}>Close empty cause</Btn>}
     {error && !(viewer && fundingOpen) && <p className={styles.error} role="alert">{error}</p>}
-    {detail && <div id="campaign-activity" className={styles.campaignActivity}>
-      {!isLocalPreview && c.title.startsWith("QA Circles: ") && <>
-        <CampaignDonorActivity campaignId={c.id} refreshKey={`${c.total}:${c.escrow}`} />
-        <CampaignUpdateSubscription campaignId={c.id} />
-        <CampaignOrganizerUpdates campaignId={c.id} />
-      </>}
-      <CampaignReviews campaignId={c.id} title={displayTitle} />
-    </div>}
+    {detail && <nav className={styles.campaignFeedbackLinks} aria-label="Cause feedback">
+      <Link href={`/cause/${c.id}/feedback`}>Send feedback</Link><Link href={`/cause/${c.id}/report`}>Report this cause</Link>
+    </nav>}
+    </div>
   </div></section>;
 }
 
@@ -446,6 +514,72 @@ export default function CampaignScreen({ id, initialCreate = false, initialRepor
   const { identity, refresh: refreshIdentity, captureOwnerRevision, isCurrentOwner } = useCirclesSignupIdentity(() => {
     setConfirm(null); setDone(null); setShowDonorProfile(false); setDonorRecordStatus("idle"); setDonorRecordError("");
   });
+  const [savedCampaignIds, setSavedCampaignIds] = useState<string[]>([]);
+  const [savedReady, setSavedReady] = useState(false);
+  const [savedMutation, setSavedMutation] = useState<string | null>(null);
+  const [saveMessage, setSaveMessage] = useState("");
+  useEffect(() => {
+    let active = true;
+    const current = identity;
+    const key = current.status === "verified" ? `${SAVED_CAMPAIGNS_KEY}:${current.ownerId}` : SAVED_CAMPAIGNS_KEY;
+    const readDevice = () => {
+      const value: unknown = JSON.parse(localStorage.getItem(key) || "[]");
+      return Array.isArray(value) && value.every(item => typeof item === "string" && /^[1-9]\d{0,19}$/.test(item)) ? value as string[] : [];
+    };
+    queueMicrotask(() => { if (active) setSaveMessage(""); });
+    if (current.status === "loading" || current.status === "unavailable") {
+      queueMicrotask(() => { if (active) { setSavedCampaignIds([]); setSavedReady(false); } });
+      return () => { active = false; };
+    }
+    if (current.status !== "verified") {
+      let deviceCopy: string[] = [];
+      try { deviceCopy = readDevice(); } catch { /* Empty device state remains usable. */ }
+      queueMicrotask(() => { if (active) { setSavedCampaignIds(deviceCopy); setSavedReady(true); } });
+      return () => { active = false; };
+    }
+    let deviceCopy: string[] = [];
+    try { deviceCopy = readDevice(); } catch { /* Account storage remains authoritative. */ }
+    queueMicrotask(() => { if (active) { setSavedCampaignIds(deviceCopy); setSavedReady(false); } });
+    const ownerRevision = captureOwnerRevision();
+    void readAccountSavedCampaigns(current.ownerId).then(result => {
+      if (!active || !isCurrentOwner(ownerRevision)) return;
+      if (!result.ok) { setSavedCampaignIds(deviceCopy); setSavedReady(true); return; }
+      setSavedCampaignIds(result.campaignIds); setSavedReady(true);
+      try { localStorage.setItem(key, JSON.stringify(result.campaignIds)); } catch { /* The account copy remains authoritative. */ }
+    }).catch(() => {
+      if (active && isCurrentOwner(ownerRevision)) { setSavedCampaignIds(deviceCopy); setSavedReady(true); }
+    });
+    return () => { active = false; };
+  }, [identity, captureOwnerRevision, isCurrentOwner]);
+  function toggleSavedCause(campaignId: string) {
+    if (savedMutation) return;
+    const current = identity;
+    if (current.status !== "verified" && current.status !== "guest" && current.status !== "unverified") return;
+    const next = savedCampaignIds.includes(campaignId)
+      ? savedCampaignIds.filter(item => item !== campaignId) : [campaignId, ...savedCampaignIds];
+    const shouldSave = next.includes(campaignId);
+    const key = current.status === "verified" ? `${SAVED_CAMPAIGNS_KEY}:${current.ownerId}` : SAVED_CAMPAIGNS_KEY;
+    if (current.status !== "verified") {
+      try {
+        localStorage.setItem(key, JSON.stringify(next));
+        setSavedCampaignIds(next); setSavedReady(true); setSaveMessage(shouldSave ? "Cause saved on this device." : "Cause removed from saved.");
+      } catch { setSaveMessage("Saved causes could not be updated in this browser."); }
+      return;
+    }
+    setSavedMutation(campaignId); setSaveMessage("");
+    const ownerRevision = captureOwnerRevision();
+    try { localStorage.setItem(key, JSON.stringify(next)); } catch { /* The account action remains authoritative. */ }
+    void setAccountSavedCampaign(campaignId, shouldSave, current.ownerId).then(result => {
+      if (!isCurrentOwner(ownerRevision)) return;
+      if (!result.ok) { setSavedCampaignIds(next); setSavedReady(true); setSaveMessage("Could not confirm this saved cause. Try again."); return; }
+      setSavedCampaignIds(next); setSavedReady(true);
+      setSaveMessage(shouldSave ? "Cause saved to your account." : "Cause removed from saved.");
+      try { localStorage.setItem(key, JSON.stringify(next)); } catch { /* The account copy remains authoritative. */ }
+    }).catch(() => {
+      if (!isCurrentOwner(ownerRevision)) return;
+      setSavedCampaignIds(next); setSavedReady(true); setSaveMessage("Could not confirm this saved cause. Try again.");
+    }).finally(() => setSavedMutation(null));
+  }
   const publicProfileOk = identity.status === "verified" && showDonorProfile;
   const dialogRef = useRef<HTMLDivElement>(null);
   const openerRef = useRef<HTMLElement | null>(null);
@@ -644,10 +778,9 @@ export default function CampaignScreen({ id, initialCreate = false, initialRepor
           : id ? null : <div className={styles.notice}><p>Explore cause terms and proof publicly. Sign in to donate or manage a cause.</p><Link className={styles.textButton} href={`/signin?next=${encodeURIComponent(initialCreate ? "/create" : "/campaigns?mode=testnet")}`}>Sign in →</Link></div>}
         {!standaloneCreate && !id && <nav aria-label="Filter causes" className={styles.filters}>{["All", "Funding", "In review", "My causes", "Completed"].map(label => <button key={label} aria-pressed={filter === label} className={`${styles.filter} ${filter === label ? styles.filterActive : ""}`} onClick={() => setFilter(label)}>{label}</button>)}</nav>}
         {!standaloneCreate && visibleCampaigns.length === 0 && <div className={styles.empty}><h2>{id ? "Cause not found" : "No causes in this view"}</h2><p className={styles.muted}>{id ? "Return to all causes to choose another cause." : "Choose another filter, or start a cause with clear terms."}</p></div>}
-        {!standaloneCreate && visibleCampaigns.map(c => <CampaignCard key={c.id} c={c} circleId={"circleLinks" in state ? state.circleLinks?.[c.id] : undefined} now={BigInt(state.now)} viewer={state.viewer} busy={busy || !!confirm} run={run} detail={!!id} onPreviewUpdate={updatePreview} onOpenDonation={(campaign, initialAmount) => {
+        {!standaloneCreate && visibleCampaigns.map(c => <CampaignCard key={c.id} c={c} circleId={"circleLinks" in state ? state.circleLinks?.[c.id] : undefined} now={BigInt(state.now)} viewer={state.viewer} busy={busy || !!confirm} run={run} detail={!!id} onPreviewUpdate={updatePreview} saved={savedCampaignIds.includes(c.id)} saveBusy={!savedReady || identity.status === "loading" || identity.status === "unavailable" || savedMutation === c.id} saveMessage={saveMessage} onSave={() => toggleSavedCause(c.id)} onOpenDonation={(campaign, initialAmount) => {
           setDonationAmountCampaignId(campaign.id); setDonationAmount(initialAmount); setShowDonorProfile(false); setError("");
         }} />)}
-        {!standaloneCreate && id && !initialCreate && state.viewer && <Link className={styles.startLink} href="/create">{Ico.plus({ size: 18 })}<span>Start a cause</span>{Ico.chev({ size: 17 })}</Link>}
         {!standaloneCreate && !id && <div style={{ display: "flex", gap: 12 }}>{before !== "0" && <button onClick={() => setBefore("0")}>Newest causes</button>}
           {state.campaigns.length === 10 && <button onClick={() => setBefore(state.campaigns.at(-1)!.id)}>Older causes</button>}</div>}
         {!isLocalPreview && <details className={styles.terms}><summary>View the D4 Testnet contract</summary><a className={styles.address} href={`https://stellar.expert/explorer/testnet/contract/${state.contractId}`} target="_blank" rel="noreferrer">{state.contractId}</a></details>}
@@ -655,7 +788,7 @@ export default function CampaignScreen({ id, initialCreate = false, initialRepor
       {localDone && <SuccessMotion key={localDone} title={copy.title}>{localDone}</SuccessMotion>}
       {done && !done.donation && <SuccessMotion title="Testnet transaction confirmed"><a href={done.link} target="_blank" rel="noreferrer">View transaction</a>{done.id && <Link href={`/campaigns?id=${done.id}`}>Open created cause #{done.id}</Link>}</SuccessMotion>}
       {error && <p className={styles.error} role="alert">{error}</p>}
-      {!standaloneCreate && <p className={styles.muted}>If timely approval is incomplete, each donor can claim their full recorded donation after review closes. These causes have their own rules, separate from Disaster Vault.</p>}
+      {!standaloneCreate && !id && <p className={styles.muted}>If timely approval is incomplete, each donor can claim their full recorded donation after review closes. These causes have their own rules, separate from Disaster Vault.</p>}
       <footer className={styles.footer}><PoweredByStellar /><small>Public proof on Stellar Testnet.</small></footer>
     </div>
     {initialReport && id ? <CampaignReportSheet campaignId={id} /> : null}
