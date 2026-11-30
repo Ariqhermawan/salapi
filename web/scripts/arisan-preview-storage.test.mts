@@ -92,7 +92,7 @@ function setup(screen: typeof screens[number], options: { roomId?: number; mode?
   const render = () => { cursor = 0; const next = component.exports.default({ roomId: options.roomId ?? 1, previewScenario: options.previewScenario }); while (scheduled.length) { const { index, effect, deps } = scheduled.shift()!; effects.get(index)?.cleanup?.(); effects.set(index, { deps, cleanup: effect() || undefined }); } return next; };
   let tree = render(); while (timers.length) timers.shift()!(); tree = render();
   const settle = async () => { while (transitions.length) await Promise.all(transitions.splice(0)); for (let turn = 0; turn < 12; turn++) await Promise.resolve(); tree = render(); };
-  const find = (predicate: (node: Element) => boolean) => { const node = nodes(tree).find(predicate); assert.ok(node, `Missing control in ${screen}: ${text(tree)}`); return node; };
+  const find = (predicate: (node: Element) => boolean) => { const matches = nodes(tree).filter(predicate); assert.ok(matches.length, `Missing control in ${screen}: ${text(tree)}`); return matches.find(node => !node.props.disabled) ?? matches[0]; };
   return { data, calls, api: helper.exports, get tree() { return tree; }, mode(next: typeof mode) { mode = next; }, fail(key?: string) { failKey = key; },
     settle, async refreshRoom(next: Record<string, unknown>) { serverRoom = next; intervals.at(-1)!(); await Promise.resolve(); await settle(); },
     change(label: string, value: string) { const node = find(node => node.type === "input" && (node.props["aria-label"] === label || node.props.id === label)); (node.props.onChange as (event: unknown) => void)({ target: { value } }); tree = render(); },
@@ -108,7 +108,7 @@ for (const mode of ["get", "set", "drop"] as const) {
     const ui = setup("ArisanCreateScreen", { mode }); ui.change("arisan-room-name", "Storage rehearsal"); ui.change("arisan-room-share", "10"); await ui.click("Continue"); await ui.click("Review room terms"); await ui.click("Create room"); errorOnly(ui);
   });
   test(`join ${mode}: real invitation/review refuses saved-success and navigation`, async () => {
-    const ui = setup("ArisanJoinScreen", { mode }); ui.code("FAM234"); await ui.click("Review invitation"); await ui.click("Join local example"); errorOnly(ui);
+    const ui = setup("ArisanJoinScreen", { mode }); ui.code("FAM234"); await ui.click("Continue"); await ui.click("Continue"); await ui.click("Join local example"); errorOnly(ui);
   });
   test(`room ${mode}: initial restore is tolerant, mutation is checked and has no success motion`, async () => {
     const ui = setup("ArisanRoomScreen", { mode, previewScenario: "countdown" }); assert.ok(nodes(ui.tree).some(node => node.type === "AppBar" && node.props.title === "Family Circle")); await ui.click("arisan.room.startCta"); errorOnly(ui); assert.match(text(ui.tree), /Everyone is funded/);
@@ -117,7 +117,7 @@ for (const mode of ["get", "set", "drop"] as const) {
 
 test("successful local create and join are saved/read-back before navigation, never server submitted", async () => {
   const create = setup("ArisanCreateScreen"); create.change("arisan-room-name", "Checked room"); create.change("arisan-room-share", "10"); await create.click("Continue"); await create.click("Review room terms"); await create.click("Create room"); assert.deepEqual(create.calls.navigation, ["/arisan/9001"]); assert.equal(JSON.parse(create.data.get("salapi.preview.arisan-draft")!).name, "Checked room"); noExternal(create);
-  const join = setup("ArisanJoinScreen"); join.code("FAM234"); await join.click("Review invitation"); await join.click("Join local example"); assert.deepEqual(join.calls.navigation, ["/arisan/1"]); assert.equal(join.data.get("salapi.preview.arisan-joined"), "1"); assert.equal(join.calls.success, 1); noExternal(join);
+  const join = setup("ArisanJoinScreen"); join.code("FAM234"); await join.click("Continue"); await join.click("Continue"); await join.click("Join local example"); assert.deepEqual(join.calls.navigation, ["/arisan/1"]); assert.equal(join.data.get("salapi.preview.arisan-joined"), "1"); assert.equal(join.calls.success, 1); noExternal(join);
 });
 
 test("failed new draft preserves exact old room, cancelled marker and draft", async () => {
@@ -143,7 +143,7 @@ test("actual room leave and join partial failures preserve the exact prior snaps
   const data = new Map([["salapi.preview.arisan-room.1", JSON.stringify(snapshot)], ["salapi.preview.arisan-joined", "1"]]); const before = new Map(data);
   const leave = setup("ArisanRoomScreen", { data, failKey: "salapi.preview.arisan-left" }); await leave.click("arisan.room.leaveCta"); assert.deepEqual(data, before); errorOnly(leave);
   snapshot.room.seats = snapshot.room.seats.filter((seat: { isYou: boolean }) => !seat.isYou).slice(0, 2); snapshot.room.memberCount = 2; snapshot.room.isMember = false; snapshot.room.code = null;
-  const joining = new Map([["salapi.preview.arisan-room.1", JSON.stringify(snapshot)], ["salapi.preview.arisan-left", "1"]]); const joinBefore = new Map(joining); const join = setup("ArisanJoinScreen", { data: joining, failKey: "salapi.preview.arisan-joined" }); join.code("FAM234"); await join.click("Review invitation"); await join.click("Join local example"); assert.deepEqual(joining, joinBefore); errorOnly(join);
+  const joining = new Map([["salapi.preview.arisan-room.1", JSON.stringify(snapshot)], ["salapi.preview.arisan-left", "1"]]); const joinBefore = new Map(joining); const join = setup("ArisanJoinScreen", { data: joining, failKey: "salapi.preview.arisan-joined" }); join.code("FAM234"); await join.click("Continue"); await join.click("Continue"); await join.click("Join local example"); assert.deepEqual(joining, joinBefore); errorOnly(join);
 });
 
 test("checked reads and snapshot save/clear explicitly report failures while initial restore stays tolerant", () => {

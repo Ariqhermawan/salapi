@@ -74,6 +74,30 @@
 .review dl { display: grid; grid-template-columns: 1fr auto; gap: 12px; font-size: 13px; }
 .review dt { color: #61708a; }
 .review dd { margin: 0; font-weight: 650; text-align: right; }
+.confirmIntro { display: grid; gap: 6px; margin: 4px 2px 0; }
+.confirmIntro > span { color: #2563eb; font-size: 12px; font-weight: 700; }
+.confirmIntro h1 { margin: 0; color: #101d35; font-size: clamp(25px,6vw,32px); font-weight: 750; letter-spacing: -.04em; line-height: 1.15; }
+.confirmIntro p { margin: 0; color: #61708a; font-size: 13px; line-height: 1.55; }
+.lockCard { display: flex; align-items: flex-start; gap: 12px; padding: 16px; border-radius: 20px; background: #edf2ff; }
+.lockIcon { display: grid; flex: none; width: 32px; height: 32px; place-items: center; border-radius: 50%; background: #dfe8ff; }
+.lockCard > div { min-width: 0; }
+.lockAmount { display: grid; gap: 3px; margin: 4px 0 0; font-variant-numeric: tabular-nums; }
+.lockAmount strong { color: #18324f; font-size: 18px; line-height: 1.35; overflow-wrap: anywhere; }
+.lockAmount span { color: #61708a; font-size: 11px; line-height: 1.45; }
+.lockCopy { margin: 8px 0 0; color: #566278; font-size: 12px; line-height: 1.55; }
+.confirmRows { display: grid; margin: 0; padding: 5px 16px; border: 1px solid #e0e7f1; border-radius: 19px; background: #fff; }
+.confirmRows > div { display: flex; justify-content: space-between; gap: 14px; padding: 11px 0; border-bottom: 1px solid #e8edf5; font-size: 12px; line-height: 1.5; }
+.confirmRows > div:last-child { border-bottom: 0; }
+.confirmRows dt { color: #61708a; }
+.confirmRows dd { max-width: 64%; margin: 0; color: #18324f; font-weight: 650; text-align: right; overflow-wrap: anywhere; }
+.confirmHint { margin: 0 2px; color: #61708a; font-size: 11px; line-height: 1.6; }
+.confirmActions { display: grid; grid-template-columns: .8fr 1.2fr; gap: 8px; }
+.reviewBackdrop { position: fixed; z-index: 90; inset: 0; display: flex; align-items: flex-end; justify-content: center; padding-top: 10vh; background: #08101d70; }
+.reviewSheet { display: grid; gap: 12px; width: min(100%,500px); max-height: 90dvh; overflow: auto; padding: 18px 20px max(22px,env(safe-area-inset-bottom,0px)); border: 1px solid #e0e7f1; border-radius: 24px 24px 0 0; background: #fff; box-shadow: 0 -8px 28px #07152d30; }
+.reviewSheet > header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.reviewSheet > header h2 { margin: 0; color: #101d35; font-size: 18px; font-weight: 700; }
+.reviewSheet > header button { display: grid; width: 40px; height: 40px; place-items: center; border: 0; border-radius: 50%; color: #455d7c; background: #edf2f9; font-size: 24px; cursor: pointer; }
+.reviewActions { display: grid; gap: 8px; }
 .roomStatus { padding: 18px 20px; margin: 14px 16px 0; background: #f2efe7; border-radius: 21px; }
 .roomStatus h2 { font-weight: 750; font-size: 19px; letter-spacing: -.03em; margin: 4px 0 8px; }
 .roomStatus p { color: #61708a; font-size: 12px; line-height: 1.65; margin: 0; }

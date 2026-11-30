@@ -55,6 +55,37 @@
 .nextStep h2 { margin: 0; font-size: 18px; font-weight: 750; line-height: 1.3; letter-spacing: -.025em; }
 .nextStep p { margin: 0; color: #455d7c; font-size: 12px; line-height: 1.5; }
 .nextStep > small { font-size: 10px; line-height: 1.5; color: #61708a; }
+.clockStage { display: grid; gap: 8px; padding: 14px; border: 1px solid #dce6f5; border-radius: 18px; background: #f7f9fd; }
+.stageEyebrow { margin: 0; color: #385a89; font-size: 10px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+.clockStage h2 { margin: -3px 0 0; color: #14243b; font-size: 17px; font-weight: 750; letter-spacing: -.02em; }
+.clockStage > p:last-child { margin: 0; color: #61708a; font-size: 11px; line-height: 1.55; }
+.clock { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 7px; }
+.clock > span { display: grid; justify-items: center; gap: 3px; padding: 9px 4px; border-radius: 11px; background: #fff; }
+.clock b { color: #18324f; font-size: clamp(18px,5vw,24px); line-height: 1.1; font-variant-numeric: tabular-nums; }
+.clock i { color: #71809a; font-size: 9px; font-style: normal; }
+.entryProgress { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 2px; }
+.entryProgress i { width: 11px; height: 11px; border: 1px solid #adc0dc; border-radius: 50%; background: #fff; }
+.entryProgress i[data-complete="true"] { border-color: #2563eb; background: #2563eb; box-shadow: inset 0 0 0 2px #fff; }
+.waitingSeat { display: grid; flex: none; width: 30px; height: 30px; place-items: center; border: 1px dashed #bfccdc; border-radius: 50%; color: #738198; background: #f5f7fa; font-size: 10px; font-weight: 650; }
+.waitingSeatLabels > strong,.waitingSeatLabels > small { display: block; }
+.waitingSeatLabels > strong { color: #61708a; font-size: 11px; font-weight: 650; }
+.waitingSeatLabels > small { margin-top: 2px; color: #8793a6; font-size: 10px; }
+.yourDeposit { display: grid; gap: 4px; padding: 13px; border: 1px solid #dce6f5; border-radius: 16px; background: #f7f9fd; }
+.yourDeposit > span,.yourDeposit > small { color: #61708a; font-size: 10px; }
+.yourDeposit > strong { color: #18324f; font-size: 14px; font-variant-numeric: tabular-nums; }
+.roomTabs { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border-radius: 13px; background: #edf2f9; }
+.roomTabs button { min-height: 40px; border: 0; border-radius: 10px; color: #61708a; background: transparent; font: 650 11px var(--font-geist-sans),system-ui,sans-serif; cursor: pointer; }
+.roomTabs button[aria-selected="true"] { color: #18324f; background: #fff; box-shadow: 0 1px 3px #10244816; }
+.roomRows { display: grid; gap: 0; margin: 0; padding: 4px 13px; border: 1px solid #e0e7f1; border-radius: 16px; background: #fff; }
+.roomRows > div { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid #e8edf5; font-size: 11px; line-height: 1.5; }
+.roomRows > div:last-child { border-bottom: 0; }
+.roomRows dt { color: #61708a; }
+.roomRows dd { max-width: 67%; margin: 0; color: #18324f; font-weight: 650; text-align: right; overflow-wrap: anywhere; }
+.scheduleTabAction { justify-content: center !important; }
+.scheduleTabAction button { width: 100%; min-height: 42px; border: 1px solid #c9d8ef; border-radius: 11px; color: #164cbc; background: #f8faff; font: 650 11px var(--font-geist-sans),system-ui,sans-serif; cursor: pointer; }
+.scheduleTabAction > span { color: #61708a; }
+.emptyHistory { margin: 0; padding: 18px 13px; border: 1px solid #e0e7f1; border-radius: 16px; color: #61708a; background: #fff; font-size: 11px; line-height: 1.5; }
+.drawStageEyebrow { color: #385a89; font-size: 10px; line-height: 1.4; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
 .schedule { display: grid; gap: 4px; margin: 4px 0; }
 .schedule > div { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1.3fr); gap: 12px; padding: 5px 8px; border-radius: 8px; font-size: 11px; line-height: 1.45; }
 .schedule > div[data-current=true] { color: #164cbc; background: #fff; font-weight: 650; }

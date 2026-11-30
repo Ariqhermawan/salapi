@@ -281,6 +281,7 @@ export default function ArisanRoomScreen({ roomId, previewScenario, locationSetu
     winnerLabel: string;
   } | null>(null);
   const [copied, setCopied] = useState(false);
+  const [roomTab, setRoomTab] = useState<"schedule" | "history">("schedule");
   const [fallbackConsent, setFallbackConsent] = useState<string | null>(null);
   const [editingSchedule, setEditingSchedule] = useState(false);
   const [scheduleDraft, setScheduleDraft] = useState<ScheduleDraft>({ firstDate: "", firstTime: "", deadlineDate: "", deadlineTime: "", cadence: "Weekly", timeZone: "UTC" });
@@ -499,17 +500,24 @@ export default function ArisanRoomScreen({ roomId, previewScenario, locationSetu
   const countdownAt = st.status === "Open" ? awaitingMembers ? st.joinDeadline : st.firstKocok : st.nextActionAt;
   const countdown = Math.max(0, countdownAt - now);
   const countdownLabel = st.status === "Open"
-    ? staleOpen ? "Start window closed" : awaitingMembers ? "Join deadline in" : "Start deadline in"
+    ? staleOpen ? "Start window closed" : awaitingMembers ? "Join deadline in" : "First draw in"
     : st.status === "Done" || st.status === "Dissolved" ? "Room closed"
     : st.drawPhase === "Commit" ? t("arisan.draw.commitClosesIn")
     : st.drawPhase === "Reveal" ? t("arisan.draw.revealClosesIn") : t("arisan.draw.readyToFinalize");
   const countdownValue = st.status === "Done" || st.status === "Dissolved" || staleOpen ? "-"
     : st.drawPhase === "Finalizable" ? "Ready" : fmtCountdown(countdown);
+  const clockSeconds = Math.max(0, countdown);
+  const firstDrawClock: [string, string][] = [
+    [String(Math.floor(clockSeconds / 86400)).padStart(2, "0"), "days"],
+    [String(Math.floor(clockSeconds % 86400 / 3600)).padStart(2, "0"), "hours"],
+    [String(Math.floor(clockSeconds % 3600 / 60)).padStart(2, "0"), "min"],
+    [String(clockSeconds % 60).padStart(2, "0"), "sec"],
+  ];
   const role = arisanViewerRole(st, isLocalPreview, locale);
   const viewerIdentity = arisanViewerIdentity(st);
   const identityNotice = isLocalPreview ? roomCopy.localNotice : viewerIdentity === "demo" ? roomCopy.demoNotice : viewerIdentity !== "personal" ? roomCopy.unverifiedNotice : null;
   const statusTitle = staleOpen ? "This room missed its start window."
-    : st.status === "Open" ? seatsFull ? st.isHost ? "Everyone is funded. Ready to start." : "Everyone is funded. Waiting for the host."
+    : st.status === "Open" ? seatsFull ? st.readyToStart ? st.isHost ? "Everyone is funded. Ready to start." : "Everyone is funded. Waiting for the host." : "The circle is full."
       : joinWindowClosed ? "Funding closed before the circle filled." : "Waiting for the circle to fill."
     : st.status === "Active" ? "Round " + st.round + " of " + st.memberTarget
     : st.status === "Done" ? "The circle is complete." : "This room has closed.";
@@ -541,11 +549,19 @@ export default function ArisanRoomScreen({ roomId, previewScenario, locationSetu
     : st.drawPhase === "Reveal" ? !viewerSeat?.committed ? roomCopy.missedEntry : viewerSeat.revealed ? roomCopy.entryComplete : roomCopy.revealHelp : "";
   const timeLocale = { en: "en-US", id: "id-ID", tl: "fil-PH", vi: "vi-VN" }[locale];
   const dateTime = (seconds: number) => new Date(seconds * 1000).toLocaleString(timeLocale, { dateStyle: "medium", timeStyle: "medium" });
+  const progressTotal = st.drawPhase === "Reveal" ? st.commitCount : st.eligibleCount;
+  const progressDone = st.drawPhase === "Commit" ? st.commitCount : st.revealCount;
+  const progressLabel = st.drawPhase === "Commit" ? `${st.commitCount} of ${st.eligibleCount} eligible members entered`
+    : st.drawPhase === "Reveal" ? `${st.revealCount} of ${st.commitCount} entries completed`
+    : `${st.revealCount} of ${st.eligibleCount} eligible members completed an entry`;
   function openHistory() {
-    if (!history.current) return;
-    history.current.open = true;
-    history.current.querySelector("summary")?.focus();
-    history.current.scrollIntoView({ block: "start", behavior: "instant" });
+    setRoomTab("history");
+    setTimeout(() => {
+      if (!history.current) return;
+      history.current.open = true;
+      history.current.querySelector("summary")?.focus();
+      history.current.scrollIntoView({ block: "start", behavior: "instant" });
+    }, 0);
   }
 
   return <div className={styles.screen}>
@@ -561,7 +577,7 @@ export default function ArisanRoomScreen({ roomId, previewScenario, locationSetu
     <div className={styles.content}>
       <section className={styles.summary} aria-label="Room overview">
         <div className={styles.badges}>
-          <Chip kind={st.status === "Open" ? "action" : st.status === "Active" ? "success" : st.status === "Done" ? "neutral" : "warn"}>{t("arisan.status." + st.status)}</Chip>
+          <Chip kind={st.status === "Open" ? "action" : st.status === "Active" ? "success" : st.status === "Done" ? "neutral" : "warn"}>{st.status === "Open" && seatsFull ? "Full" : t("arisan.status." + st.status)}</Chip>
           <Chip kind="neutral">{scheduleLabel}</Chip><Chip kind="neutral">{isLocalPreview ? roomCopy.localBadge : roomCopy.testnetBadge}</Chip>
         </div>
         <div className={styles.hero}><div><span className={styles.role}>{role}</span><h1>{statusTitle}</h1><p>{statusCopy}</p>{identityNotice ? <p>{identityNotice}</p> : null}</div><Image className={styles.doodle} src="/illustrations/arisan.png" width={112} height={108} alt="Friends contributing to a shared arisan pool" /></div>
@@ -577,8 +593,22 @@ export default function ArisanRoomScreen({ roomId, previewScenario, locationSetu
         </div>
       </section>
 
+      {st.status === "Open" && seatsFull && !staleOpen ? <section className={styles.clockStage} data-testid="arisan-first-draw-clock">
+        <p className={styles.stageEyebrow}>Every member has joined</p><h2>First draw in</h2>
+        <div className={styles.clock} role="timer" aria-label={`First draw in ${firstDrawClock.map(([value, unit]) => `${Number(value)} ${unit}`).join(" ")}`}>
+          {firstDrawClock.map(([value, unit]) => <span key={unit}><b>{value}</b><i>{unit}</i></span>)}
+        </div>
+        <p>{st.timeZone ? formatArisanScheduleTime(st.firstKocok, st.timeZone, timeLocale) : dateTime(st.firstKocok)}. The room can start at the scheduled time. Members then enter and reveal before the contract draws.</p>
+      </section> : null}
+
       {st.status === "Active" ? <section className={styles.nextStep} data-testid="arisan-next-step" aria-labelledby="arisan-next-title">
-        <span>{roomCopy.nextStep}</span><h2 id="arisan-next-title">{st.drawPhase ? phaseLabels[st.drawPhase] : t("common.loading")}</h2><p>{stepHelp}</p>
+        <span>{roomCopy.nextStep}</span><small className={styles.drawStageEyebrow}>{`Draw day · Round ${Math.min(st.round,st.memberTarget)} of ${st.memberTarget}`}</small><h2 id="arisan-next-title">{st.drawPhase ? phaseLabels[st.drawPhase] : t("common.loading")}</h2><p>{stepHelp}</p>
+        <div className={styles.entryProgress} aria-label={progressLabel}>{Array.from({ length: Math.min(20, Math.max(progressTotal, 1)) }, (_, index) => <i key={index} data-complete={index < progressDone || undefined} />)}</div><small>{progressLabel}</small>
+        <section className={styles.primaryAction} aria-label="Your next action">
+          {st.round <= st.memberTarget && st.drawPhase === "Commit" ? <Btn kind="primary" onClick={() => run(() => arisanCommit(st.id),t("arisan.draw.committedOk"),"commit")} disabled={viewerAlreadyPaid || !st.isMember || !st.canCommit || pending} loading={pending && !roulette}>{viewerAlreadyPaid ? roomCopy.paidStatus : !st.isMember ? roomCopy.guestDraw : st.canCommit ? roomCopy.enterDraw : roomCopy.entrySaved}</Btn> : null}
+          {st.round <= st.memberTarget && st.drawPhase === "Reveal" ? <Btn kind="primary" onClick={() => run(() => arisanReveal(st.id),t("arisan.draw.revealedOk"),"reveal")} disabled={viewerAlreadyPaid || !st.isMember || !viewerSeat?.committed || !st.canReveal || pending} loading={pending && !roulette}>{viewerAlreadyPaid ? roomCopy.paidStatus : !st.isMember ? roomCopy.guestDraw : !viewerSeat?.committed ? roomCopy.missedEntry : st.canReveal ? roomCopy.completeEntry : roomCopy.entryComplete}</Btn> : null}
+          {st.round <= st.memberTarget && st.drawPhase === "Finalizable" ? <Btn kind="primary" onClick={doFinalize} disabled={!st.canFinalize || pending || !!roulette || fallback && fallbackConsent !== fallbackKey} loading={pending && !roulette}>{fallback ? roomCopy.fallbackCta : st.eligibleCount === 1 ? roomCopy.finalPayout : completedEntries === 1 ? roomCopy.completePayout : roomCopy.drawWinner} · {formatLocal(st.potPesos,currency)}</Btn> : null}
+        </section>
         {isLocalPreview ? <p>{roomCopy.previewTiming}</p> : <><dl className={styles.schedule}>
           <div data-current={st.drawPhase === "Commit"}><dt>{roomCopy.entryDeadline}</dt><dd><time dateTime={new Date(st.commitAt * 1000).toISOString()}>{dateTime(st.commitAt)}</time></dd></div>
           <div data-current={st.drawPhase === "Reveal"}><dt>{roomCopy.revealDeadline}</dt><dd><time dateTime={new Date(st.revealAt * 1000).toISOString()}>{dateTime(st.revealAt)}</time></dd></div>
@@ -588,17 +618,14 @@ export default function ArisanRoomScreen({ roomId, previewScenario, locationSetu
 
       {fallback ? <section className={styles.fallbackWarning} role="alert" data-testid="arisan-fallback-warning"><strong>{roomCopy.fallbackTitle}</strong><p>{roomCopy.fallbackHelp}</p>{st.canFinalize ? <label><input type="checkbox" checked={fallbackConsent === fallbackKey} onChange={event => setFallbackConsent(event.target.checked ? fallbackKey : null)} />{roomCopy.fallbackAck}</label> : null}</section> : null}
 
-      <section className={styles.primaryAction} aria-label="Your next action">
+      {st.status !== "Active" ? <section className={styles.primaryAction} aria-label="Your next action">
         {st.status === "Open" && st.readyToStart && !staleOpen ? <Btn kind="primary" leading={Ico.send({ size:18,c:"#fff" })} onClick={() => run(() => arisanStart(st.id),t("arisan.room.startedOk"),"start")} disabled={pending} loading={pending && !roulette}>{t("arisan.room.startCta")}</Btn> : null}
-        {st.status === "Active" && st.round <= st.memberTarget && st.drawPhase === "Commit" ? <Btn kind="primary" onClick={() => run(() => arisanCommit(st.id),t("arisan.draw.committedOk"),"commit")} disabled={viewerAlreadyPaid || !st.isMember || !st.canCommit || pending} loading={pending && !roulette}>{viewerAlreadyPaid ? roomCopy.paidStatus : !st.isMember ? roomCopy.guestDraw : st.canCommit ? roomCopy.enterDraw : roomCopy.entrySaved}</Btn> : null}
-        {st.status === "Active" && st.round <= st.memberTarget && st.drawPhase === "Reveal" ? <Btn kind="primary" onClick={() => run(() => arisanReveal(st.id),t("arisan.draw.revealedOk"),"reveal")} disabled={viewerAlreadyPaid || !st.isMember || !viewerSeat?.committed || !st.canReveal || pending} loading={pending && !roulette}>{viewerAlreadyPaid ? roomCopy.paidStatus : !st.isMember ? roomCopy.guestDraw : !viewerSeat?.committed ? roomCopy.missedEntry : st.canReveal ? roomCopy.completeEntry : roomCopy.entryComplete}</Btn> : null}
-        {st.status === "Active" && st.round <= st.memberTarget && st.drawPhase === "Finalizable" ? <Btn kind="primary" onClick={doFinalize} disabled={!st.canFinalize || pending || !!roulette || fallback && fallbackConsent !== fallbackKey} loading={pending && !roulette}>{fallback ? roomCopy.fallbackCta : st.eligibleCount === 1 ? roomCopy.finalPayout : completedEntries === 1 ? roomCopy.completePayout : roomCopy.drawWinner} · {formatLocal(st.potPesos,currency)}</Btn> : null}
         {st.status === "Done" ? <div className={styles.complete}><strong>{t("arisan.room.doneTitle")}</strong><p>{isLocalPreview ? "Every example member has received one payout. This local preview sent no transactions." : t("arisan.room.doneBody")}</p><p>{roomCopy.newCycleHelp}</p><nav className={styles.completedActions} aria-label={roomCopy.nextStep}>
           {latestWinner ? <button type="button" onClick={openHistory}>{roomCopy.viewHistory}</button> : null}
           <Link href="/arisan/new">{roomCopy.newCycle}</Link><Link href="/arisan">{roomCopy.allRooms}</Link><Link href="/app">{roomCopy.home}</Link>
         </nav></div> : null}
         {st.status === "Dissolved" ? <div className={styles.closed}><strong>{t("arisan.room.dissolvedTitle")}</strong><p>{isLocalPreview ? "This local example is closed. No real refunds or transactions were sent." : t("arisan.room.dissolvedBody")}</p></div> : null}
-      </section>
+      </section> : null}
 
       {msg ? msg.tone === "ok" ? <SuccessMotion key={msg.text} title={msg.text}>{msg.link ? <a href={msg.link} target="_blank" rel="noreferrer">{t("paluwagan.viewOnStellar")}</a> : null}</SuccessMotion> : <div className={styles.error} role="alert">{msg.text}</div> : null}
 
@@ -612,11 +639,23 @@ export default function ArisanRoomScreen({ roomId, previewScenario, locationSetu
             : seat.revealed ? <Chip kind="success" size="sm" leading={Ico.check({ size:11,c:T.moneyIn })}>{roomCopy.readyStatus}</Chip>
             : seat.committed ? <Chip kind="action" size="sm">{roomCopy.enteredStatus}</Chip>
             : <Chip kind="neutral" size="sm">{roomCopy.waitingStatus}</Chip>}
-        </div>)}</div>
+        </div>)}{Array.from({ length: Math.max(0, st.memberTarget - st.memberCount) }, (_, index) => <div className={styles.memberRow} data-testid="arisan-member-seat-waiting" key={`waiting-seat-${index}`}><div className={styles.memberPerson}><span className={styles.waitingSeat} aria-hidden="true">{st.memberCount + index + 1}</span><div className={styles.waitingSeatLabels}><strong>Seat {st.memberCount + index + 1}</strong><small>No one has joined yet</small></div></div><Chip kind="neutral" size="sm">Waiting</Chip></div>)}</div>
         <p className={styles.depositNote}>{st.status === "Dissolved" ? roomCopy.refundedDepositNote : roomCopy.depositHistory}</p>
       </section>
 
-      {latestWinner ? <details className={styles.history} ref={history}><summary><div><span>{isLocalPreview ? "Latest example payout" : "Latest payout"} · Round {latestWinner.round}</span><ArisanMemberIdentity address={latestWinner.addr} identity={identities.get(latestWinner.addr)} previewLabel={isLocalPreview ? latestWinner.label : undefined} /></div><div className={styles.historyAmount}><strong>{formatLocal(st.potPesos,currency)}</strong><span>{st.winners.length} payout{st.winners.length === 1 ? "" : "s"} · View history</span></div></summary><ol>{st.winners.map(winner => <li key={winner.round}><span className={styles.roundNumber}>{pad2(winner.round)}</span><ArisanMemberIdentity address={winner.addr} identity={identities.get(winner.addr)} previewLabel={isLocalPreview ? winner.label : undefined} /><span>{formatLocal(st.sharePesos*st.memberTarget,currency)}</span></li>)}</ol></details> : null}
+      {viewerSeat ? <section className={styles.yourDeposit} aria-label="Your deposit"><span>Your deposit</span><strong>{formatXlm(st.depositStroops)} Testnet XLM</strong><small>{roomCopy.illustrative}: {formatLocal(st.sharePesos * st.memberTarget,currency)}</small></section> : null}
+
+      <div className={styles.roomTabs} role="tablist" aria-label="Room details">
+        <button type="button" role="tab" aria-selected={roomTab === "schedule"} onClick={() => setRoomTab("schedule")}>Schedule</button>
+        <button type="button" role="tab" aria-selected={roomTab === "history"} onClick={() => setRoomTab("history")}>History</button>
+      </div>
+      {roomTab === "schedule" ? <dl className={styles.roomRows} aria-label="Room schedule">
+        <div><dt>First draw</dt><dd>{st.timeZone ? formatArisanScheduleTime(st.firstKocok, st.timeZone, timeLocale) : dateTime(st.firstKocok)}</dd></div>
+        <div><dt>How often</dt><dd>{scheduleLabel}</dd></div>
+        <div><dt>Join deadline</dt><dd>{st.timeZone ? formatArisanScheduleTime(st.joinDeadline, st.timeZone, timeLocale) : dateTime(st.joinDeadline)}</dd></div>
+        {st.timeZone ? <div><dt>Timezone</dt><dd>{st.timeZone}</dd></div> : null}
+        {st.scheduleEditable && st.status === "Open" ? <div className={styles.scheduleTabAction}>{st.isHost ? <button type="button" onClick={() => openScheduleEditor(st)}>Edit schedule · Until the room starts</button> : <span>The room opener can change the schedule until it starts.</span>}</div> : null}
+      </dl> : latestWinner ? <details className={styles.history} ref={history} open><summary><div><span>{isLocalPreview ? "Latest example payout" : "Latest payout"} · Round {latestWinner.round}</span><ArisanMemberIdentity address={latestWinner.addr} identity={identities.get(latestWinner.addr)} previewLabel={isLocalPreview ? latestWinner.label : undefined} /></div><div className={styles.historyAmount}><strong>{formatLocal(st.potPesos,currency)}</strong><span>{st.winners.length} payout{st.winners.length === 1 ? "" : "s"} · View history</span></div></summary><ol>{st.winners.map(winner => <li key={winner.round}><span className={styles.roundNumber}>{pad2(winner.round)}</span><ArisanMemberIdentity address={winner.addr} identity={identities.get(winner.addr)} previewLabel={isLocalPreview ? winner.label : undefined} /><span>{formatLocal(st.sharePesos*st.memberTarget,currency)}</span></li>)}</ol></details> : <p className={styles.emptyHistory}>No draws have happened yet.</p>}
 
       {st.status === "Open" && st.isHost ? <Btn kind="ghost" className={styles.secondaryExit} onClick={() => run(() => arisanCancel(st.id),t("arisan.room.cancelledOk"),"cancel")} disabled={pending} trailing={Ico.chev({ size:16,c:T.danger })}>{t("arisan.room.cancelCta")}</Btn>
         : st.status === "Open" && st.isMember ? <Btn kind="ghost" className={styles.secondaryExit} onClick={() => run(() => arisanLeave(st.id),t("arisan.room.leftOk"),"leave")} disabled={pending} trailing={Ico.chev({ size:16,c:T.danger })}>{t("arisan.room.leaveCta")}</Btn> : null}

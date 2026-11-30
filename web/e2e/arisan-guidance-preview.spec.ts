@@ -33,6 +33,14 @@ test("actual local preview completes entry steps and samples a non-first eligibl
   });
   await page.goto("/arisan/1", { waitUntil: "domcontentloaded" });
   await expect(page.getByText("Example data · no transactions", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Start the arisan", exact: true })).toHaveCount(0);
+  await expect(page.getByTestId("arisan-member-seat-waiting")).toHaveCount(2);
+  const localTools = page.locator("details").filter({ hasText: "Local example controls" });
+  await localTools.locator("summary").click();
+  await localTools.getByRole("button", { name: "Simulate friends joining", exact: true }).click();
+  await expect(page.getByRole("region", { name: "Room overview", exact: true })).toContainText("4/4 members");
+  await expect(page.getByTestId("arisan-member-seat-waiting")).toHaveCount(0);
+  await expect(page.getByTestId("arisan-first-draw-clock")).toBeVisible();
   await page.getByRole("button", { name: "Start the arisan", exact: true }).click();
   await expect(page.getByTestId("arisan-next-step")).toContainText("Local simulation");
   await expect(page.getByTestId("arisan-next-step").locator("time")).toHaveCount(0);
@@ -54,7 +62,7 @@ test("actual local preview completes entry steps and samples a non-first eligibl
   expect(saved.seats.filter((seat: { won: boolean }) => seat.won)).toHaveLength(1);
   await expect(page.getByText(/not an on-chain draw and moves no funds/).first()).toBeVisible();
   await page.reload();
-  await expect(page.getByRole("region", { name: "Room overview", exact: true })).toContainText("Round 2 of 5");
+  await expect(page.getByRole("region", { name: "Room overview", exact: true })).toContainText("Round 2 of 4");
   await page.screenshot({ path: testInfo.outputPath("local-preview-sampled-Farrel.png") });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
   expect(writes).toEqual([]);
