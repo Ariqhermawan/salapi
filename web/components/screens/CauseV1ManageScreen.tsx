@@ -1,0 +1,301 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { ArrowRight, HandHeart, Megaphone, PencilSimple, ShieldCheck, SlidersHorizontal } from "@phosphor-icons/react";
+import { AppBar, Btn, Ico, IconButton, PoweredByStellar } from "@/components/ui/kit";
+import { useGoBack } from "@/lib/ui/useGoBack";
+import { causeV1ProgressPercent, causeV1StatusLabel } from "@/lib/cause-v1-detail";
+import type { CauseV1Campaign } from "@/lib/cause-campaign-v1";
+import {
+  causeV1CheckManageAction, causeV1ConfirmManageAction, causeV1PendingManageAction,
+  causeV1PrepareManageAction, causeV1ReadOwnedCause, causeV1ReadOwnedCauses,
+} from "@/app/cause-v1-actions";
+import styles from "./PrototypeManageScreen.module.css";
+
+type Mode = "list" | "hub" | "section";
+type ManageAction = "pause" | "unlist" | "end";
+type ManageCause = { campaign: CauseV1Campaign; metadata: unknown };
+
+function xlm(stroops: string) {
+  const value = BigInt(stroops);
+  const whole = value / 10_000_000n;
+  const cents = (value % 10_000_000n) / 100_000n;
+  return `${whole.toLocaleString("en-US")}.${String(cents).padStart(2, "0")}`;
+}
+
+function metadataText(metadata: unknown, key: string, fallback: string) {
+  if (metadata && typeof metadata === "object" && !Array.isArray(metadata)) {
+    const value = (metadata as Record<string, unknown>)[key];
+    if (typeof value === "string" && value.trim()) return value;
+  }
+  return fallback;
+}
+
+function labelFor(campaign: CauseV1Campaign) {
+  if (campaign.state !== "Funding") return causeV1StatusLabel(campaign);
+  return campaign.paused ? "Paused" : "Live";
+}
+
+function ManageCard({ campaign, onShare, onBack, shareLabel }: { campaign: CauseV1Campaign; onShare: () => void; onBack: () => void; shareLabel: string }) {
+  const router = useRouter();
+  const alias = `v1-${campaign.id}`;
+  const percent = causeV1ProgressPercent(campaign.netTotal, campaign.goal);
+  const rows = [
+    { title: "Edit cause", sub: "Review the title, story and fixed cause terms.", detail: "Published details are read-only", icon: PencilSimple, path: "edit" },
+    { title: "Updates", sub: "Post news for your donors", icon: Megaphone, path: "updates" },
+    { title: "Donations", sub: "See who gave and how much", icon: HandHeart, path: "donations" },
+    { title: "Payout", sub: "Proof, review and release", icon: ShieldCheck, path: "payout" },
+    { title: "Settings", sub: "Turn donations off or end the cause", icon: SlidersHorizontal, path: "settings" },
+  ];
+  return <div className={styles.screen}>
+    <AppBar leading={<IconButton ariaLabel="Back" onClick={onBack}>{Ico.back({})}</IconButton>} title="Manage cause" />
+    <section className={styles.card}>
+      <h1>{campaign.title}</h1><p className={styles.live}>{labelFor(campaign)}</p>
+      <div className={styles.goalLine}><strong>Goal</strong><strong>{xlm(campaign.goal)} XLM</strong></div>
+      <div className={styles.progress}><span style={{ width: `${percent}%` }} /></div>
+      <p className={styles.progressLabel}>{percent.toFixed(2)}% of goal · {xlm(campaign.netTotal)} XLM raised</p>
+    </section>
+    <div className={styles.share}><Btn onClick={onShare}>{shareLabel}</Btn></div>
+    <section className={styles.rows} aria-label="Cause management">
+      {rows.map(({ title, sub, detail, icon: Icon, path }) => <button key={path} type="button" onClick={() => router.push(`/manage/${alias}/${path}`)}>
+        <span className={styles.rowIcon}><Icon size={19} weight="regular" /></span>
+        <span className={styles.rowCopy}><strong>{title}</strong><small>{sub}</small>{detail && <small>{detail}</small>}</span>
+        <ArrowRight size={18} className={styles.arrow} />
+      </button>)}
+    </section>
+    <div className={styles.powered}><PoweredByStellar /></div>
+  </div>;
+}
+
+export default function CauseV1ManageScreen({ mode = "list", id = "", section = "" }: { mode?: Mode; id?: string; section?: string }) {
+  const router = useRouter();
+  const listMode = mode === "list";
+  const back = useGoBack(listMode ? "/you" : mode === "hub" ? "/manage" : `/manage/v1-${id}`);
+  const [list, setList] = useState<{ causes: CauseV1Campaign[]; nextBefore: string | null } | null>(null);
+  const [cause, setCause] = useState<ManageCause | null>(null);
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [before, setBefore] = useState("0");
+  const [busyAction, setBusyAction] = useState<ManageAction | null>(null);
+  const [confirmEnd, setConfirmEnd] = useState(false);
+  const [pendingHash, setPendingHash] = useState("");
+  const [pendingLink, setPendingLink] = useState("");
+  const [pendingError, setPendingError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [refreshKey, setRefreshKey] = useState(0);
+  const refresh = useCallback(() => setRefreshKey(value => value + 1), []);
+
+  useEffect(() => {
+    if (!listMode) return;
+    let active = true;
+    void causeV1ReadOwnedCauses(before).then(result => {
+      if (!active) return;
+      if (!result.ok) { setError(result.error); setList(null); }
+      else {
+        setError("");
+        setList(current => ({ causes: before === "0" ? result.causes : [...(current?.causes ?? []), ...result.causes], nextBefore: result.nextBefore }));
+      }
+      setLoading(false);
+    }).catch(() => { if (active) { setError("Cause history is unavailable. Refresh and try again."); setList(null); setLoading(false); } });
+    return () => { active = false; };
+  }, [before, listMode, refreshKey]);
+
+  useEffect(() => {
+    if (listMode) return;
+    let active = true;
+    void Promise.all([causeV1ReadOwnedCause(id), causeV1PendingManageAction(id)]).then(([result, pending]) => {
+      if (!active) return;
+      if (!result.ok) { setError(result.error); setLoading(false); return; }
+      setCause({ campaign: result.campaign, metadata: result.metadata });
+      if (pending.ok && pending.pending) { setPendingHash(pending.pending.transactionHash); setPendingLink(pending.link ?? ""); }
+      else if (!pending.ok) setPendingError(pending.error);
+      else setPendingError("");
+      setLoading(false);
+    }).catch(() => { if (active) { setError("Cause data is unavailable. Refresh and try again."); setCause(null); setLoading(false); } });
+    return () => { active = false; };
+  }, [id, listMode, refreshKey]);
+
+  useEffect(() => {
+    if (!pendingHash) return;
+    let active = true;
+    let timer: ReturnType<typeof setTimeout>;
+    const check = async () => {
+      const result = await causeV1CheckManageAction(pendingHash).catch(() => null);
+      if (!active) return;
+      if (!result) {
+        setPendingError("Transaction status is temporarily unavailable. Do not submit again.");
+        timer = setTimeout(check, 5000);
+        return;
+      }
+      if (result.ok) {
+        setPendingHash(""); setPendingLink(""); setPendingError(""); refresh();
+        return;
+      }
+      if ("failed" in result && result.failed) {
+        setPendingHash(""); setPendingLink(""); setPendingError(""); setError(result.error); refresh();
+        return;
+      }
+      if ("link" in result && result.link) setPendingLink(result.link);
+      setPendingError(result.error);
+      timer = setTimeout(check, 5000);
+    };
+    void check();
+    return () => { active = false; clearTimeout(timer); };
+  }, [pendingHash, refresh]);
+
+  const share = async () => {
+    const url = `${window.location.origin}/cause/v1-${id}`;
+    try {
+      if (navigator.share) await navigator.share({ title: cause?.campaign.title, url });
+      else await navigator.clipboard.writeText(url);
+    } catch { /* The share sheet may be dismissed. */ }
+  };
+
+  const perform = async (action: ManageAction, value: boolean | null) => {
+    if (!cause || busyAction || pendingHash) return;
+    setBusyAction(action); setError(""); setPendingError("");
+    try {
+      const prepared = await causeV1PrepareManageAction(id, action, value);
+      if (!prepared.ok) { setError(prepared.error); return; }
+      const submitted = await causeV1ConfirmManageAction(prepared.intentId, action);
+      if (submitted.ok) {
+        setNotice(action === "pause" ? value ? "Donations are off" : "Donations are on"
+          : action === "unlist" ? value ? "Hidden from search" : "Showing in search" : "Cause ended");
+        refresh(); return;
+      }
+      if ("pending" in submitted && submitted.pending) { setPendingHash(submitted.hash); setPendingLink(submitted.link); setPendingError(submitted.error); return; }
+      if ("hash" in submitted && submitted.hash) { setPendingHash(submitted.hash); setPendingLink(submitted.link ?? ""); setPendingError(submitted.error); return; }
+      const unresolved = await causeV1PendingManageAction(id);
+      if (unresolved.ok && unresolved.pending) {
+        setPendingHash(unresolved.pending.transactionHash); setPendingLink(unresolved.link ?? ""); setPendingError(submitted.error); return;
+      }
+      if (!unresolved.ok) setPendingError(unresolved.error);
+      setError(submitted.error);
+    } catch {
+      const unresolved = await causeV1PendingManageAction(id).catch(() => null);
+      if (unresolved?.ok && unresolved.pending) {
+        setPendingHash(unresolved.pending.transactionHash); setPendingLink(unresolved.link ?? "");
+        setPendingError("The confirmation response was interrupted. Checking the saved transaction.");
+      } else setError("The cause setting could not be confirmed. Check settings before trying again.");
+    }
+    finally { setBusyAction(null); setConfirmEnd(false); }
+  };
+
+  if (loading) return <div className={styles.screen}><AppBar leading={<IconButton ariaLabel="Back" onClick={back}>{Ico.back({})}</IconButton>} title={listMode ? "Your causes" : "Manage cause"} /><p className={styles.reason} role="status">Loading your Cause v1 data…</p></div>;
+
+  if (listMode) return <div className={styles.screen}>
+    <AppBar leading={<IconButton ariaLabel="Back" onClick={back}>{Ico.back({})}</IconButton>} title="Your causes" />
+    {error ? <section className={styles.empty} role="alert"><HandHeart size={28} /><h1>Couldn’t load your causes</h1><p>{error}</p><Btn size="md" full={false} onClick={refresh}>Try again</Btn></section>
+      : list?.causes.length ? <section className={styles.createdList} aria-label="Your causes">
+        {list.causes.map(campaign => <button key={campaign.id} type="button" onClick={() => router.push(`/manage/v1-${campaign.id}`)}>
+          <span className={styles.causeIcon}><HandHeart size={20} /></span>
+          <span><strong>{campaign.title}</strong><small>{xlm(campaign.netTotal)} XLM raised</small></span>
+          <em>{labelFor(campaign)}</em><ArrowRight size={18} />
+        </button>)}
+        {list.nextBefore && <Btn kind="secondary" onClick={() => setBefore(list.nextBefore!)}>Load older causes</Btn>}
+        <Btn kind="secondary" onClick={() => router.push("/create")}>Create cause</Btn>
+      </section> : <section className={styles.empty}>
+        <HandHeart size={36} color="#3155dc" />
+        <h1>No causes yet</h1><p>Start one and manage it here.</p>
+        <Btn size="md" full={false} onClick={() => router.push("/create")}>Create cause</Btn>
+        {list?.nextBefore && <button type="button" className={styles.reason} onClick={() => setBefore(list.nextBefore!)}>Load older causes</button>}
+      </section>}
+    <div className={styles.powered}><PoweredByStellar /></div>
+  </div>;
+
+  if (!cause) return <div className={styles.screen}><AppBar leading={<IconButton ariaLabel="Back" onClick={back}>{Ico.back({})}</IconButton>} title="Manage cause" /><section className={styles.empty} role="alert"><h1>Cause unavailable</h1><p>{error || "This account cannot manage this cause."}</p><Btn size="md" full={false} onClick={() => router.push("/manage")}>Your causes</Btn></section></div>;
+
+  if (mode === "hub") return <ManageCard campaign={cause.campaign} onShare={() => void share()} onBack={back} shareLabel="Share" />;
+
+  const { campaign } = cause;
+  const alias = `v1-${id}`;
+  const sectionTitle: Record<string, string> = { edit: "Edit cause", settings: "Edit cause", updates: "Updates", "updates/new": "Post an update", donations: "Donations", payout: "Payout", proof: "Upload proof", release: "Claim benefit" };
+  const tabs = <div className={styles.segmented}>
+    <button type="button" aria-current={section === "settings" ? undefined : "page"} onClick={() => router.replace(`/manage/${alias}/edit`)}>Details</button>
+    <button type="button" aria-current={section === "settings" ? "page" : undefined} onClick={() => router.replace(`/manage/${alias}/settings`)}>Settings</button>
+  </div>;
+
+  return <div className={styles.screen}>
+    <AppBar leading={<IconButton ariaLabel="Back" onClick={back}>{Ico.back({})}</IconButton>} title={sectionTitle[section] ?? "Manage cause"} />
+    {section === "edit" ? <>
+      <section className={styles.card}>
+        {tabs}<h1>What donors see</h1>
+        <div className={styles.endedRows}>
+          <ReadonlyRow label="Cause title" value={campaign.title} />
+          <ReadonlyRow label="The story" value={metadataText(cause.metadata, "story", campaign.summary)} />
+          <ReadonlyRow label="Cover" value={`${campaign.photoCount} photos`} />
+        </div>
+        <p className={styles.reason}>Published details are read-only for Cause v1. Editing the public metadata and media is not connected yet.</p>
+        <Btn disabled>Save changes</Btn>
+      </section>
+      <section className={styles.card}><h2>Terms</h2><div className={styles.endedRows}>
+        <ReadonlyRow label="Target" value={`${xlm(campaign.goal)} XLM`} />
+        <ReadonlyRow label="Payout" value={campaign.config.recurring ? `${campaign.stages.length} stages` : "One payout"} />
+        <ReadonlyRow label="Receives" value={metadataText(cause.metadata && typeof cause.metadata === "object"
+          ? (cause.metadata as Record<string, unknown>).beneficiary : null, "name", campaign.config.beneficiary)} />
+        <ReadonlyRow label="Organizer fee" value={`${(campaign.config.organizerFeeBps / 100).toFixed(campaign.config.organizerFeeBps % 100 ? 1 : 0)}%`} />
+        <ReadonlyRow label="Release" value="By the on-chain payout stages" />
+      </div></section>
+    </> : null}
+
+    {section === "settings" ? <>
+      <section className={styles.card}>{tabs}
+        <button type="button" className={styles.settingRow} role="switch" aria-checked={!campaign.paused} disabled={!!busyAction || !!pendingHash || campaign.state !== "Funding"} onClick={() => void perform("pause", !campaign.paused)}>
+          <span><strong>Accept donations</strong><small>Donors can give to this cause.</small></span><span className={styles.toggle} data-on={!campaign.paused} />
+        </button>
+        <button type="button" className={styles.settingRow} role="switch" aria-checked={!campaign.unlisted} disabled={!!busyAction || !!pendingHash || campaign.state === "Released" || campaign.state === "Closed"} onClick={() => void perform("unlist", !campaign.unlisted)}>
+          <span><strong>Appear in search</strong><small>The cause appears in lists and search.</small></span><span className={styles.toggle} data-on={!campaign.unlisted} />
+        </button>
+        {error && <p className={styles.reason} role="alert">{error}</p>}
+        {notice && <p className={styles.reason} role="status">{notice}</p>}
+        {!pendingHash && pendingError && <p className={styles.reason} role="alert">{pendingError} <button type="button" onClick={() => { setPendingError(""); refresh(); }}>Retry status</button></p>}
+        {pendingHash && <p className={styles.reason} role="status">{pendingError || "Cause setting is being confirmed."} Do not submit again. {pendingLink && <a href={pendingLink} target="_blank" rel="noreferrer">Check transaction</a>}</p>}
+      </section>
+      <h2 className={styles.sectionHeading}>End this cause</h2>
+      <p className={styles.reason}>{campaign.state === "Funding" ? "Ending stops all donations for good. To pause, turn off Accept donations." : "This cause is no longer taking donations. Existing funds remain subject to the payout steps."}</p>
+      {campaign.state === "Funding" && <Btn kind="danger" disabled={!!busyAction || !!pendingHash} onClick={() => setConfirmEnd(true)}>End this cause</Btn>}
+      {confirmEnd && <div className={styles.proofBackdrop} role="presentation" onClick={event => { if (event.target === event.currentTarget) setConfirmEnd(false); }}>
+        <section className={styles.proofSheet} role="dialog" aria-modal="true" aria-labelledby="end-cause-title">
+          <header><h2 id="end-cause-title">End this cause?</h2></header>
+          <p>Donors can no longer give, and the cause can’t be reopened. The page and its receipts stay public.{BigInt(campaign.escrow) > 0n ? ` ${xlm(campaign.escrow)} XLM in escrow still follows the payout steps.` : ""}</p>
+          <button className={styles.proofClose} type="button" disabled={!!busyAction} onClick={() => void perform("end", null)}>End cause</button>
+          <button className={styles.secondaryAction} type="button" onClick={() => setConfirmEnd(false)}>Keep it live</button>
+        </section>
+      </div>}
+    </> : null}
+
+    {section === "updates" ? <>
+      <div className={styles.updatesIntro}><p>Updates show on your cause page and reach your donors as a notification.</p><Btn size="md" leading={<ArrowRight size={17} />} onClick={() => router.push(`/manage/${alias}/updates/new`)}>New update</Btn></div>
+      <section className={styles.card}><h2>Updates aren’t available yet</h2><p>Cause v1 update history and publishing are not connected to the organizer tools. No updates can be read or published from this screen.</p><Btn disabled>New update</Btn></section>
+    </> : null}
+    {section === "updates/new" ? <section className={styles.updateFormCard}>
+      <label htmlFor="update-title">Title</label><input id="update-title" maxLength={60} disabled />
+      <label htmlFor="update-story">Your update</label><textarea id="update-story" maxLength={500} disabled />
+      <div className={styles.uploadLabel}>Photos and videos · 0 of 5</div>
+      <p className={styles.formHint}>Organizer updates and media publishing are not connected to Cause v1.</p>
+      <div className={styles.updateFormActions}><Btn disabled>Post update</Btn></div>
+    </section> : null}
+    {section === "donations" ? <>
+      <div className={styles.donationStats}><article><span>Raised</span><strong>{xlm(campaign.netTotal)} XLM</strong></article><article><span>In escrow</span><strong>{xlm(campaign.escrow)} XLM</strong></article></div>
+      <section className={styles.card}><h2>Donation activity</h2><p>Individual donor receipts are not available in the Cause v1 organizer view yet.</p></section>
+    </> : null}
+    {section === "payout" ? <>
+      <section className={styles.card}><h2>{campaign.title}</h2><p>Raised {xlm(campaign.netTotal)} XLM · {xlm(campaign.escrow)} XLM in escrow</p>
+        <ol className={styles.steps}>{campaign.stages.map((stage, index) => <li key={index}>
+          <span className={styles.stepNumber}>{index + 1}</span><span className={styles.stepInfo}><strong>{stage.title}</strong><small>{xlm(stage.funded)} XLM funded · {stage.ratingsCount} donor ratings</small></span>
+          <em>{stage.released ? "Done" : stage.proofHash ? stage.approved ? "Approved" : "In review" : "Waiting"}</em>
+        </li>)}</ol>
+        <p className={styles.reason}>Cause v1 proof upload and benefit claim controls are not connected in the organizer view.</p>
+        <Btn kind="secondary" onClick={() => router.push(`/cause/${alias}?tab=proof`)}>View cause proof</Btn>
+        <Btn kind="secondary" disabled>Upload proof</Btn><Btn kind="secondary" disabled>Claim your benefit</Btn>
+      </section>
+    </> : null}
+    {!["edit", "settings", "updates", "updates/new", "donations", "payout"].includes(section) && <section className={styles.empty} role="alert"><h1>Manage section unavailable</h1><Btn size="md" full={false} onClick={() => router.push(`/manage/${alias}`)}>Manage cause</Btn></section>}
+    <div className={styles.powered}><PoweredByStellar /></div>
+  </div>;
+}
+
+function ReadonlyRow({ label, value }: { label: string; value: string }) {
+  return <div className={styles.endedRow}><span>{label}</span><strong>{value}</strong></div>;
+}

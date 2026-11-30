@@ -51,8 +51,9 @@ const pageResult = (items: WalletActivityItem[] = [], nextCursor: string | null 
 
 // These tests execute the actual component, effect/refresh handlers, and JSX.
 // Auth and actions are isolated fixtures, never live authenticated E2E proof.
-function mount(options: { preview?: boolean; configured?: boolean; locale?: "en" | "id" | "tl" | "vi"; prices?: MarketPriceResult } = {}) {
+function mount(options: { preview?: boolean; configured?: boolean; locale?: "en" | "id" | "tl" | "vi"; prices?: MarketPriceResult; search?: string } = {}) {
   const preview = options.preview ?? false;
+  let currentSearch = options.search ?? "";
   const slots: unknown[] = [];
   const effects: { index: number; callback: Effect; dependencies: unknown[] | undefined }[] = [];
   const cleanups = new Map<number, () => void>();
@@ -61,6 +62,7 @@ function mount(options: { preview?: boolean; configured?: boolean; locale?: "en"
   const historyRequests: { cursor: string | null; deferred: ReturnType<typeof deferred<WalletActivityResult>> }[] = [];
   const watchers: { address: string; changed: () => Promise<void>; closed: boolean }[] = [];
   const previewTransfers: { id: string; createdAt: string; senderAddress: string; recipientHandle: string; recipientAddress: string; pesos: number; amountStroops: string }[] = [];
+  const routeReplacements: string[] = [];
   const windowListeners = new Map<string, Set<() => void>>();
   const documentListeners = new Map<string, Set<() => void>>();
   const listen = (target: Map<string, Set<() => void>>, event: string, listener: () => void) => {
@@ -78,7 +80,7 @@ function mount(options: { preview?: boolean; configured?: boolean; locale?: "en"
   const exports = {} as { default(): Element };
   const icons = new Proxy({}, { get: () => () => null });
   const forbidden = () => { throw Error("Unexpected mutation or network boundary"); };
-  runInNewContext(compiled, { exports, Intl, Promise, AbortController, AbortSignal, queueMicrotask, document,
+  runInNewContext(compiled, { exports, Intl, Promise, AbortController, AbortSignal, URLSearchParams, queueMicrotask, document,
     window: { addEventListener: (event: string, listener: () => void) => listen(windowListeners, event, listener), removeEventListener: (event: string, listener: () => void) => unlisten(windowListeners, event, listener) },
     setTimeout(callback: () => void) { const id = ++timerId; timers.set(id, callback); return id; }, clearTimeout(id: number) { timers.delete(id); },
     require: function fixtureRequire(dependency: string) {
@@ -106,6 +108,11 @@ function mount(options: { preview?: boolean; configured?: boolean; locale?: "en"
       };
       if (dependency === "next/link") return { default: "Link" };
       if (dependency === "next/image") return { default: "Image" };
+      if (dependency === "next/navigation") return {
+        useSearchParams: () => new URLSearchParams(currentSearch),
+        useRouter: () => ({ replace(url: string) { routeReplacements.push(url); currentSearch = url.includes("?") ? url.slice(url.indexOf("?")) : ""; } }),
+      };
+      if (dependency === "@remixicon/react") return new Proxy({}, { get: (_, name) => name });
       if (dependency === "./ActivityReceiptSheet") {
         if (!sheetExports.default) runInNewContext(compiledSheet, { exports: sheetExports, require: fixtureRequire, Intl });
         return sheetExports;
@@ -167,7 +174,7 @@ function mount(options: { preview?: boolean; configured?: boolean; locale?: "en"
   function emitAuth(id: string | null) { assert.ok(authListener); authListener(id ? "SIGNED_IN" : "SIGNED_OUT", id ? { user: { id } } : null); render(); }
   function unmount() { for (const cleanup of cleanups.values()) cleanup(); cleanups.clear(); }
   render(); runEffects();
-  return { get tree() { return tree; }, get mutations() { return mutations; }, get subscriptions() { return subscriptions; }, authRequests, historyRequests, watchers, previewTransfers, render, flush, click, emitAuth, emitWindow: (event: string) => emit(windowListeners, event), emitDocument: (event: string) => emit(documentListeners, event), unmount };
+  return { get tree() { return tree; }, get mutations() { return mutations; }, get subscriptions() { return subscriptions; }, authRequests, historyRequests, watchers, previewTransfers, routeReplacements, render, flush, click, emitAuth, emitWindow: (event: string) => emit(windowListeners, event), emitDocument: (event: string) => emit(documentListeners, event), unmount };
 }
 function state(tree: Element) { return nodes(tree).find((node) => node.props["data-personal-history-state"])?.props["data-personal-history-state"]; }
 
@@ -185,7 +192,20 @@ test("a signed-out viewer sees sign-in without any personal-history lookup", asy
   await h.flush();
   assert.equal(state(h.tree), "signed-out");
   assert.ok(nodes(h.tree).some((node) => node.props.href === "/signin?next=%2Factivity"));
+  assert.equal(nodes(h.tree).filter(node => "aria-pressed" in node.props).length, 0);
   assert.equal(h.historyRequests.length, 0);
+  h.unmount();
+});
+test("Activity tabs read and replace the route query without creating a tab history entry", () => {
+  const h = mount({ search: "?tab=proof" });
+  const selectedTab = () => nodes(h.tree).find(node => node.props.role === "tab" && node.props["aria-selected"] === true);
+  assert.equal(text(selectedTab()), "Public proof");
+  h.click("My activity");
+  assert.equal(h.routeReplacements.at(-1), "/activity");
+  assert.equal(text(selectedTab()), "My activity");
+  h.click("Public proof");
+  assert.equal(h.routeReplacements.at(-1), "/activity?tab=proof");
+  assert.equal(text(selectedTab()), "Public proof");
   h.unmount();
 });
 test("network auth failure is not silently treated as an empty account", async () => {
@@ -290,6 +310,7 @@ test("empty confirmed history and unavailable history are distinct, with retry",
   h.historyRequests[1].deferred.resolve(pageResult()); await h.flush();
   assert.equal(state(h.tree), "empty");
   assert.match(text(h.tree), new RegExp(activityCopy("en")("empty")));
+  assert.equal(nodes(h.tree).filter(node => "aria-pressed" in node.props).length, 0);
   h.unmount();
 });
 test("pagination requests are single-flight and duplicate operation rows are deduplicated", async () => {
@@ -530,15 +551,16 @@ test("verified campaign purpose follows language without changing receipts or re
   h.unmount();
 });
 
-test("the secondary USDC estimate updates while the primary XLM amount stays exact", async () => {
+test("the Activity card keeps exact XLM visible and places its estimate in the receipt details", async () => {
   const options = { prices: marketQuote() }, h = mount(options); h.emitAuth("owner-a"); await h.flush();
   h.historyRequests[0].deferred.resolve(pageResult([item()])); await h.flush();
-  assert.match(text(h.tree), /\+446\.1538462Testnet XLM≈ 89\.23 USDC · Market estimate/);
+  assert.match(text(h.tree), /\+446\.1538462Testnet XLM/);
+  assert.doesNotMatch(text(h.tree), /≈ 89\.23 USDC/);
   assert.ok(nodes(h.tree).some(node => node.props.href === "https://www.coingecko.com" && text(node) === "CoinGecko" && node.props.rel === "noopener noreferrer"));
   assert.match(text(h.tree), /not a historical receipt value or token conversion/);
   if (options.prices.status === "unavailable") throw Error("Fixture");
   options.prices.assets.usdc.prices.usd = .5; h.render();
-  assert.match(text(h.tree), /\+446\.1538462Testnet XLM≈ 178\.46 USDC · Market estimate/);
+  assert.doesNotMatch(text(h.tree), /≈ 178\.46 USDC/);
   openReceipt(h.tree, "101:sac-0"); h.render();
   const details = nodes(h.tree).find(node => node.props.id === "activity-receipt-101:sac-0");
   assert.match(text(details), /\+446\.1538462 XLM≈ 178\.46 USDC · Market estimatePrice updated/);
@@ -548,14 +570,17 @@ test("the secondary USDC estimate updates while the primary XLM amount stays exa
 test("stale estimate is timestamped, expired/missing estimate is unavailable, never a fake zero", async () => {
   for (const prices of [marketQuote(150), marketQuote(0, "stale"), marketQuote(301), { status: "unavailable", source: "CoinGecko", reason: "provider-unavailable" } as const]) {
     const h = mount({ prices }); h.emitAuth("owner-a"); await h.flush(); h.historyRequests[0].deferred.resolve(pageResult([item()])); await h.flush();
-    const row = nodes(h.tree).find(node => node.props["data-activity-equivalent"]);
+    assert.equal(nodes(h.tree).filter(node => node.props["data-activity-equivalent"]).length, 0);
+    openReceipt(h.tree, "101:sac-0"); h.render();
+    const row = nodes(h.tree).find(node => node.props["data-activity-receipt-estimate"]);
     assert.ok(row);
+    const quoteTime = nodes(h.tree).find(node => node.props.className === "quoteTime");
     if (prices.status === "stale" || (prices.status !== "unavailable" && prices.assets.xlm.updatedAt > Math.floor(Date.now() / 1000) - 300)) {
-      assert.equal(row.props["data-activity-equivalent"], "stale"); assert.match(text(row), /Older price/);
+      assert.equal(row.props["data-activity-receipt-estimate"], "stale"); assert.match(text(quoteTime), /Older price/);
     } else {
-      assert.equal(row.props["data-activity-equivalent"], "unavailable");
-      assert.match(text(h.tree), /\+446\.1538462Testnet XLMUSDC equivalent unavailable/);
-      assert.doesNotMatch(text(h.tree), /≈ \+?0/);
+      assert.equal(row.props["data-activity-receipt-estimate"], "unavailable");
+      assert.match(text(row), /USDC equivalent unavailable/);
+      assert.doesNotMatch(text(row), /≈ \+?0/);
     }
     h.unmount();
   }
@@ -580,9 +605,10 @@ test("account switch clears receipt identities and late old-owner photos cannot 
 test("identity and equivalent labels are localized across en/tl/id/vi without changing actual asset", async () => {
   for (const locale of ["en", "tl", "id", "vi"] as const) {
     const h = mount({ locale, prices: marketQuote() }); h.emitAuth("owner-a"); await h.flush(); h.historyRequests[0].deferred.resolve(pageResult([item()])); await h.flush();
-    assert.ok(text(h.tree).includes(activityCopy(locale)("marketEstimate")));
+    assert.doesNotMatch(text(h.tree), /≈ 89\.23 USDC/);
     assert.ok(text(h.tree).includes(activityCopy(locale)("identityScope")));
-    assert.ok(text(h.tree).includes("Testnet XLM")); assert.ok(text(h.tree).includes("USDC")); h.unmount();
+    assert.ok(text(h.tree).includes("Testnet XLM")); assert.ok(text(h.tree).includes("USDC"));
+    openReceipt(h.tree, "101:sac-0"); h.render(); assert.ok(text(h.tree).includes(activityCopy(locale)("marketEstimate"))); h.unmount();
   }
 });
 
@@ -605,15 +631,17 @@ test("optional identity enrichment applies a twelve-entry budget without alterin
   assert.doesNotMatch(text(h.tree), /over_budget/); h.unmount();
 });
 
-test("compact receipts preserve every native digit, keep the estimate separate and visibly advertise details", async () => {
+test("source-shaped cards preserve native digits, show the date and open full receipt details", async () => {
   const h = mount({ prices: marketQuote() }); h.emitAuth("owner-a"); await h.flush();
   h.historyRequests[0].deferred.resolve(pageResult([item("long", "received", "66923076924"), item("fifty", "sent", "500000000"), item("tiny", "sent", "1")])); await h.flush();
   const amounts = nodes(h.tree).filter(node => "data-activity-native-amount" in node.props);
-  assert.deepEqual(amounts.map(text), ["+6692.3076924", "−50", "−0.0000001"]);
+  assert.deepEqual(amounts.map(text), ["+6692.3076924Testnet XLM", "−50Testnet XLM", "−0.0000001Testnet XLM"]);
   assert.ok(amounts.every(node => node.type === "strong" && !text(node).includes("USDC")));
   assert.equal(nodes(h.tree).filter(node => node.props.className === "receiptToggle" && text(node).includes("Transaction details")).length, 3);
   const button = nodes(h.tree).find(node => node.props["data-activity-receipt-trigger"] === "fifty")!;
-  assert.match(text(button), /−50Testnet XLM≈ 10\.00 USDC · Market estimate/);
+  assert.ok(nodes(button).some(node => node.props.className === "activityChevron"));
+  assert.match(text(button), /Oct 6/);
+  assert.doesNotMatch(text(button), /≈ 10\.00 USDC/);
   openReceipt(h.tree, "fifty"); h.render();
   assert.equal(nodes(h.tree).find(node => node.type === "dialog")?.props.id, "activity-receipt-fifty");
   assert.match(text(nodes(h.tree).find(node => node.type === "dialog")), /−50 XLM.*500000000/);
@@ -629,7 +657,7 @@ test("price and photo disclosure starts collapsed while Testnet risk and stale-p
   assert.ok(details); assert.notEqual(details.props.open, true);
   assert.match(text(details), /About prices, photos and receipts.*not a historical receipt value or token conversion/);
   assert.match(text(h.tree), /Testnet tokens have no monetary value/);
-  assert.match(text(nodes(h.tree).find(node => node.props["data-activity-equivalent"])), /Older price/);
+  assert.equal(nodes(h.tree).filter(node => node.props["data-activity-equivalent"]).length, 0);
   openReceipt(h.tree, "101:sac-0"); h.render();
   assert.match(text(nodes(h.tree).find(node => node.props.id === "activity-receipt-101:sac-0")), /Older price.*Network fee/);
   h.unmount();
@@ -657,7 +685,7 @@ test("a new incoming transfer is prepended automatically without clearing rows, 
   assert.match(text(h.tree), /446\.1538462/);
   assert.equal(nodes(h.tree).find(node => node.type === "dialog")?.props.id, "activity-receipt-90:payment");
   h.historyRequests[2].deferred.resolve(pageResult([item("110:payment", "received", "70000000"), item()], "100")); await h.flush();
-  assert.deepEqual(nodes(h.tree).filter(node => "data-activity-native-amount" in node.props).map(text), ["+7", "+446.1538462", "+446.1538462"]);
+  assert.deepEqual(nodes(h.tree).filter(node => "data-activity-native-amount" in node.props).map(text), ["+7Testnet XLM", "+446.1538462Testnet XLM", "+446.1538462Testnet XLM"]);
   assert.equal(nodes(h.tree).filter(node => node.props["data-activity-receipt-trigger"] === "101:sac-0").length, 1);
   h.click("Load earlier transfers"); await h.flush(); assert.equal(h.historyRequests[3].cursor, "90"); h.unmount();
 });

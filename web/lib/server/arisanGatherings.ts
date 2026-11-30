@@ -129,7 +129,7 @@ function gathering(row: RecordValue): ArisanGathering {
   if (!record(row.details)) throw Error("Invalid meeting row");
   return { ...row.details, id: row.id, contractId: row.contract_id, kind: row.room_kind, roomId: Number(row.room_id), revision: row.revision, updatedAt: row.updated_at } as ArisanGathering;
 }
-async function owner(): Promise<{ ok: true; publicKey: string } | ArisanGatheringFailure> {
+async function owner(): Promise<{ ok: true; ownerId: string; publicKey: string } | ArisanGatheringFailure> {
   if (isLocalPreview || !supabaseAdminConfigured()) return unavailable();
   const result = await authenticatedArisanWallet();
   return result.ok ? result : { ok: false, code: "unauthorized", error: "Sign in with your saved Testnet wallet to use room coordination." };
@@ -225,7 +225,7 @@ export async function readArisanGatheringInbox(): Promise<ArisanGatheringInboxRe
     const db = createSupabaseAdmin(), [rows, count] = await Promise.all([db.from(INBOX).select(inboxColumns).eq("wallet", who.publicKey).order("created_at", { ascending: false }).limit(50),
       db.from(INBOX).select("id", { count: "exact", head: true }).eq("wallet", who.publicKey).is("read_at", null)]);
     if (rows.error || count.error || count.count === null) return unavailable();
-    return { ok: true, notifications: (rows.data ?? []).map(notification), unreadCount: count.count, delivery: "in_app" };
+    return { ok: true, ownerId: who.ownerId, notifications: (rows.data ?? []).map(notification), unreadCount: count.count, delivery: "in_app" };
   } catch { return unavailable(); }
 }
 export async function markArisanGatheringNotificationsRead(input: unknown): Promise<{ ok: true; marked: number } | ArisanGatheringFailure> {

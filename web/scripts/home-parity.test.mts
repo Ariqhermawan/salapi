@@ -40,7 +40,8 @@ test("Smart Savings uses the Testnet contract for signed-in wallets and keeps pr
   const vaults = readFileSync(new URL("../components/screens/VaultsScreen.tsx", import.meta.url), "utf8");
   assert.doesNotMatch(home, /href="\/savings"/);
   const homeScreen = readFileSync(new URL("../components/screens/PrototypeHomeScreen.tsx", import.meta.url), "utf8");
-  assert.match(homeScreen, /data-testid=\{liveData \? "social-feed-coming-soon" : undefined\}[^>]*disabled=\{Boolean\(liveData\)\}/);
+  assert.match(homeScreen, /data-testid=\{liveData \? "social-feed-coming-soon" : undefined\} aria-disabled="true" onClick=\{showComingSoon\}/);
+  assert.doesNotMatch(homeScreen, /data-coming-soon[^\n]*\sdisabled=/);
   assert.match(vaults, /<Link href="\/savings"/);
   assert.doesNotMatch(vaults, /aria-disabled="true" data-testid="vault-savings-coming-soon"/);
   const route = readFileSync(new URL("../app/savings/page.tsx", import.meta.url), "utf8");
@@ -73,7 +74,7 @@ test("Home actions and cause tiles retain the prototype's mobile layout", () => 
   assert.ok(declarations(".tile", "min-height").some(value => Number.parseFloat(value) >= 44));
   assert.doesNotMatch(css, /transform:\s*scale\(\s*0\./);
   assert.ok(home.includes('href="/vaults"'));
-  assert.ok(home.includes('href="/vault?tab=activity"'));
+  assert.ok(home.includes('href="/vault"'));
   assert.match(vaultRoute, /return <TransparencyScreen \/>/);
   assert.match(vaultScreen, /searchParams\.get\("tab"\) === "activity"/);
   assert.match(vaultScreen, /aria-selected=\{activityView === \(tab === "activity"\)\}/);

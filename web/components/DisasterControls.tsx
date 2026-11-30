@@ -31,17 +31,10 @@ type Review =
   | { method: "approve" | "execute"; id: string; summary: string };
 type Tab = "vault" | "activity";
 type ActivityFilter = "all" | "in" | "out";
-const PREVIEW = process.env.NEXT_PUBLIC_LOCAL_PREVIEW === "1";
 const REPORT =
   "https://github.com/Ariqhermawan/salapi/blob/98a4a701b3fbd6d71a55c346c06d76c0001bc37e/docs/instawards/week-3-d3.md";
 const ARCHIVED_PAYOUT =
   "https://stellar.expert/explorer/testnet/tx/4559f41883fdc0a0e4fefa7e5bb16c19c26683768cbffaaf10edf9019d7eb0ac";
-const PREVIEW_EVENT_COPY: Record<string, { title: string; detail: string }> = {
-  "sample-contribution-1": { title: "@maria_s", detail: "Direct contribution to the Disaster Vault" },
-  "sample-contribution-2": { title: "@jamamam", detail: "Direct contribution to the Disaster Vault" },
-  "sample-contribution-3": { title: "@jamal_r", detail: "Direct contribution to the Disaster Vault" },
-  "sample-payout-1": { title: "Typhoon relief, Cebu", detail: "NGO · To Tulong Cebu Relief" },
-};
 const VAULT_NOTES = [45, 50, 42, 52, 47, 40, 49, 44, 53, 46, 41, 51, 43, 48, 52, 45];
 
 function shortAddress(address: string | null) {
@@ -98,43 +91,6 @@ export default function DisasterControls({
   }
   const refresh = useCallback(async () => {
     if (!contractId) return;
-    if (PREVIEW) {
-      setList({
-        ok: true,
-        viewer: null,
-        proposals: [
-          {
-            id: "2",
-            proposer: "",
-            kind: "Disburse",
-            recipient: pool?.ok ? pool.config.signers[2] : "",
-            amount: "8923077",
-            approvals: pool?.ok ? pool.config.signers.slice(0, 2) : [],
-            readyLedger: 20,
-            executed: true,
-            epoch: "1",
-          },
-          {
-            id: "1",
-            proposer: "",
-            kind: "Unpause",
-            recipient: null,
-            amount: null,
-            approvals: pool?.ok ? pool.config.signers.slice(0, 2) : [],
-            readyLedger: 0,
-            executed: true,
-            epoch: "1",
-          },
-        ],
-      });
-      setFeed({ ok: true, events: [
-        { id: "sample-contribution-1", ledger: 19, hash: "", link: "", action: "Contribution", kind: "contribution", counterparty: null, amount: "30000000", time: "" },
-        { id: "sample-contribution-2", ledger: 20, hash: "", link: "", action: "Contribution", kind: "contribution", counterparty: null, amount: "30000000", time: "" },
-        { id: "sample-contribution-3", ledger: 21, hash: "", link: "", action: "Contribution", kind: "contribution", counterparty: null, amount: "25307692", time: "" },
-        { id: "sample-payout-1", ledger: 21, hash: "", link: "", action: "Payout", kind: "payout", counterparty: null, amount: "5000000", time: "" },
-      ] });
-      return;
-    }
     try {
       const results = await Promise.allSettled([
         disasterProposals(before),
@@ -163,10 +119,9 @@ export default function DisasterControls({
         error: "Connection lost. Refresh before taking any signer action.",
       });
     }
-  }, [contractId, before, pool]);
+  }, [contractId, before]);
   useEffect(() => {
     const initialLoad = setTimeout(() => void refresh(), 0);
-    if (PREVIEW) return () => clearTimeout(initialLoad);
     const interval = setInterval(() => {
       void refresh();
       void onRefresh();
@@ -178,7 +133,7 @@ export default function DisasterControls({
   }, [refresh, onRefresh]);
 
   async function confirm() {
-    if (!review || busy || PREVIEW) return;
+    if (!review || busy) return;
     setBusy(true);
     setError("");
     setReceipt(null);
@@ -229,7 +184,7 @@ export default function DisasterControls({
               <p className={styles.vaultMarketValue}>—</p>
               <p className={styles.vaultNativeValue}>Testnet balance unavailable</p>
               <p className={styles.activityContributionMeta}>Waiting for verified pool activity</p>
-              <button type="button" className={styles.activityContribute} disabled={!onContribute} onClick={onContribute}>Contribute</button>
+              <button type="button" className={styles.activityContribute} disabled={!pool?.ok || !onContribute} onClick={onContribute}>Contribute</button>
             </div>
           </section>
           <div className={styles.vaultActivityHeading}><h2 id="vault-activity-heading">Activity</h2></div>
@@ -286,8 +241,7 @@ export default function DisasterControls({
       </section>
     );
   const viewer = list?.ok ? list.viewer : null;
-  const member =
-    !PREVIEW && viewer !== null && pool.config.signers.includes(viewer);
+  const member = viewer !== null && pool.config.signers.includes(viewer);
   const state = pool.status;
   const funded = state.balance !== "0";
   const vaultPoster = funded ? "/illustrations/disaster-vault-funded.webp" : "/illustrations/disaster-vault-empty.webp";
@@ -393,7 +347,7 @@ export default function DisasterControls({
             {member
               ? "Your wallet is a configured signer. Create and review payout requests below."
               : "Public view. Everyone can review the pool; signer actions are limited to the three configured wallets."}
-            {!viewer && !PREVIEW && (
+            {!viewer && (
               <Link href="/signin?next=%2Fvault">
                 Sign in for signer access
               </Link>
@@ -785,7 +739,7 @@ export default function DisasterControls({
               </p>
               <p className={styles.vaultNativeValue}>≈ {formatStroops(state.balance)} XLM</p>
               <p className={styles.activityContributionMeta}>
-                {feed?.ok ? `From ${contributionEvents.length}${PREVIEW ? "" : " recent"} contributions` : "Contribution history unavailable"}
+                {feed?.ok ? `From ${contributionEvents.length} recent contributions` : "Contribution history unavailable"}
               </p>
               <button type="button" className={styles.activityContribute} disabled={!onContribute} onClick={onContribute}>Contribute</button>
             </div>
@@ -813,11 +767,10 @@ export default function DisasterControls({
                     {payoutEvents.length > 0 && <b>{payoutEvents.length}</b>}
                   </header>
                   {payoutEvents.length === 0 ? <p className={styles.activityEmpty}>No payouts yet</p> : payoutEvents.map(event => {
-                    const sampleCopy = PREVIEW ? PREVIEW_EVENT_COPY[event.id] : undefined;
                     const recipient = shortAddress(event.counterparty);
-                    const detail = sampleCopy?.detail ?? (recipient ? `To ${recipient}` : `Ledger ${event.ledger}`);
+                    const detail = recipient ? `To ${recipient}` : `Ledger ${event.ledger}`;
                     const amount = event.amount === null ? `${event.hash.slice(0, 9)}…` : `−${formatStroops(event.amount)} XLM`;
-                    const content = <><span><strong>{sampleCopy?.title ?? "Payout"}</strong><small>{detail}</small></span><b>{amount}</b></>;
+                    const content = <><span><strong>Payout</strong><small>{detail}</small></span><b>{amount}</b></>;
                     return event.link
                       ? <a key={event.id} className={styles.vaultActivityRow} href={event.link} target="_blank" rel="noopener noreferrer" aria-label={`Payout. ${detail}. ${amount}.`}>{content}</a>
                       : <div key={event.id} className={styles.vaultActivityRow} aria-label={`Payout. ${detail}. ${amount}.`}>{content}</div>;
@@ -827,13 +780,12 @@ export default function DisasterControls({
               {(activityFilter === "all" || activityFilter === "in") && (
                 <>
                   <div className={styles.vaultContributionHeading}>
-                    <h3>Contributions</h3><span>{PREVIEW ? "Sample data · direct deposits" : "Separate Testnet deposits"}</span>
+                    <h3>Contributions</h3><span>Separate Testnet deposits</span>
                   </div>
                   <section className={styles.vaultContributions} aria-label="Contributions">
                     {contributionEvents.length === 0 ? <p className={styles.activityEmpty}>No contributions yet</p> : contributionEvents.map(event => {
-                      const sampleCopy = PREVIEW ? PREVIEW_EVENT_COPY[event.id] : undefined;
-                      const donor = sampleCopy?.title ?? shortAddress(event.counterparty) ?? `Ledger ${event.ledger}`;
-                      const detail = sampleCopy?.detail ?? "Contributed to the Disaster Vault";
+                      const donor = shortAddress(event.counterparty) ?? `Ledger ${event.ledger}`;
+                      const detail = "Contributed to the Disaster Vault";
                       const amount = event.amount === null ? `${event.hash.slice(0, 9)}…` : `+${formatStroops(event.amount)} XLM`;
                       const content = <><span><strong>{donor}</strong><small>{detail}</small></span><b>{amount}</b></>;
                       return event.link

@@ -36,6 +36,7 @@ export const STELLAR_BASE_FEE_STROOPS = BASE_FEE;
 export const CONTRACTS = {
   donationCampaign: "CC6D7P35SVCNZLOKTHKDNH4S2ZELYHBP5UO3IWADFORKEF7BCSBY37FU",
   recurringCampaign: "CDI6V4XTDDDAVW5GLJE6JOZ4AZO3TWCUJ54ZWYOTQFUNX4HXIJVPKK24",
+  causeCampaignV1: "CBXKHSDDOZPMPXSKVQ6IYWGZFJK44PGOY6MEGAL7Y7NQTZHSMC7CC2WD",
   usernameRegistry: "CDDINUQXTF6SHZN2ZJ36IT7P4YOJ3OZN3H6LTYHVCQ35YYO7YTAWM4G3",
   scheduledArisan: "CC6FH4DNOCXAZM5Z6BTZ7G6IJKPLACXUZRW4I5QCZEHRNRYRNLYYEMAL",
   arisanRoomsPrototype: "CAMVA5XVOO4ZXYHI7JDOV3G6YEHBVWN4XJPQBQJDQE2PC4V3NQWNCSTM",
@@ -155,6 +156,20 @@ function parsedPreparedContractCall(
     || args.some((value, index) => value !== expected.args[index].toXDR("base64")))
     throw new Error("The prepared transaction does not match the reviewed action.");
   return transaction;
+}
+
+/** Compute the final signed hash so a sensitive operation can persist its recovery key before submission. */
+export function preparedContractCallHashAs(
+  secret: string,
+  transactionXdr: string,
+  expected: PreparedContractCallExpectation,
+): string {
+  if (isLocalPreview) throw new Error("Local preview cannot sign Testnet transactions.");
+  const keypair = Keypair.fromSecret(secret);
+  if (keypair.publicKey() !== expected.source) throw new Error("The signed-in wallet changed. Review the action again.");
+  const transaction = parsedPreparedContractCall(transactionXdr, expected);
+  transaction.sign(keypair);
+  return transaction.hash().toString("hex");
 }
 
 /** Build the exact unsigned contract transaction that the user will review. */
@@ -448,6 +463,11 @@ export function donationCampaignId(): string | null {
 export function recurringCampaignId(): string | null {
   const id = (process.env.RECURRING_CAMPAIGN_CONTRACT ?? CONTRACTS.recurringCampaign).trim();
   return StrKey.isValidContract(id) && id !== donationCampaignId() ? id : null;
+}
+// Separate v1 contract: its immutable fee policy and lifecycle do not match D4/D5.
+export function causeCampaignV1Id(): string | null {
+  const id = (process.env.CAUSE_CAMPAIGN_V1_CONTRACT ?? CONTRACTS.causeCampaignV1).trim();
+  return StrKey.isValidContract(id) ? id : null;
 }
 export const FRIENDS = [
   {

@@ -99,6 +99,10 @@
 .vaultRows span { color: var(--sl-sub); }
 .vaultRows strong { color: var(--sl-ink); font-size: 12px; font-weight: 600; }
 .vaultLink { color: var(--sl-primary); font-size: 12px; font-weight: 600; text-align: center; text-decoration: none; }
+.v1Link, .txLink { color: var(--sl-primary); font-size: 12px; font-weight: 600; text-align: center; }
+.success > svg[data-pending] { color: var(--sl-primary); }
+.success > svg[data-failed] { color: var(--sl-danger); }
+.txLink { margin-top: 4px; text-decoration: underline; text-underline-offset: 2px; }
 
 @media (min-width: 640px) { .actionBar { bottom: 22px; } }
 @media (max-width: 380px) { .screen { padding-inline: 12px; } .header { margin-inline: -12px; padding-inline: 12px; } .amountInput input { font-size: 52px; } .row { gap: 7px; padding-inline: 8px; } }

@@ -5,9 +5,9 @@ import { test, expect, type Page } from "@playwright/test";
 // bypass production authentication and are NOT on-chain acceptance evidence.
 type ActionInfo = { exportedName: string };
 function actionNames() {
-  const path = existsSync(".next/server/server-reference-manifest.json")
-    ? ".next/server/server-reference-manifest.json"
-    : ".next/dev/server/server-reference-manifest.json";
+  const path = existsSync(".next/dev/server/server-reference-manifest.json")
+    ? ".next/dev/server/server-reference-manifest.json"
+    : ".next/server/server-reference-manifest.json";
   const manifest = JSON.parse(readFileSync(path, "utf8"));
   return new Map(Object.entries(manifest.node as Record<string, ActionInfo>)
     .map(([id, info]) => [id, info.exportedName]));
@@ -20,7 +20,7 @@ const signers = [
 const contractId = "CDC3HBAQY53THCXWIVROPSGM745WELMZ3Z4Y2ATKEBFSFRCETG4SY35D";
 const recipient = "GA2WEDD3KE6MNXNMP4EZFUDFX727WPH57OSO4YX6LYVEKKS4VLKZXIBQ";
 const state = {
-  ok: true, contractId, active: false, pesos: 0, pesoLabel: "₱0",
+  ok: true, contractId, active: true, pesos: 0, pesoLabel: "₱0",
   config: { signers, cap_bps: 2000, timelock_ledgers: 20 },
   status: { balance: "0", cap: "0", allowance: "0", spent_24h: "0",
     paused: true, epoch: "0", ledger: 100, next_id: "1" },
@@ -196,8 +196,8 @@ test.describe("D3 local UI and HTTP authorization", () => {
         headers: { "Next-Action": id!, "Content-Type": "text/plain;charset=UTF-8", Origin: baseURL! },
         data: JSON.stringify(name === "disasterPropose" ? [{ kind: "Pause" }] : ["1"]),
       });
-      expect(response.ok()).toBeTruthy();
       const body = await response.text();
+      expect(response.ok(), `Expected a serialized denial, got HTTP ${response.status()}: ${body.slice(0, 300)}`).toBeTruthy();
       expect(body).toContain('"ok":false');
       expect(body).toContain("Sign in to prepare your personal Testnet wallet.");
       expect(body).not.toContain('"ok":true');

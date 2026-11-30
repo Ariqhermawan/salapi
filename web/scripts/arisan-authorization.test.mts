@@ -62,7 +62,7 @@ function setup(options: Options = {}) {
     reads: [] as { method: string; args: unknown[] }[],
     sends: [] as { secret: string; contract: string; method: string; args: unknown[] }[],
   };
-  const authorization = load<{ authenticatedArisanWallet(): Promise<{ ok: boolean; publicKey?: string; error?: string }> }>(authorizationCode, {
+  const authorization = load<{ authenticatedArisanWallet(): Promise<{ ok: boolean; ownerId?: string; publicKey?: string; error?: string }> }>(authorizationCode, {
     "server-only": {}, "@stellar/stellar-sdk": { StrKey },
     "@/lib/local-preview": { isLocalPreview: options.preview ?? false },
     "@/lib/supabase/env": { supabaseConfigured: () => options.configured ?? true, supabaseAdminConfigured: () => options.adminConfigured ?? true },
@@ -161,7 +161,8 @@ test("strict Arisan authorization exposes only canonical public identity and que
   const { authorization, calls } = setup();
   const result = await authorization.authenticatedArisanWallet();
   assert.equal(result.ok, true); assert.equal(result.publicKey, caller);
-  assert.deepEqual(Object.keys(result).sort(), ["ok", "publicKey"]);
+  assert.equal(result.ownerId, ownerId);
+  assert.deepEqual(Object.keys(result).sort(), ["ok", "ownerId", "publicKey"]);
   assert.deepEqual(calls.columns, ["public_key"]); assert.deepEqual(calls.owners, [ownerId]);
   assert.equal(calls.signers, 0); assert.equal(calls.guestSigners, 0);
   assert.doesNotMatch(JSON.stringify(result), /private@example|private-photo|secret_cipher|user_id|ISOLATED_PRIVATE/);

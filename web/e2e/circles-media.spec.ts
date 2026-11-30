@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-import { homeCampaign, mockHomeCampaigns } from "./helpers/home-campaigns";
+import { HOME_CATALOG_NOW, homeCause, mockHomeCauses } from "./helpers/home-campaigns";
 
 // Candidate UI coverage. Guest contexts only; all mutation HTTP methods are
 // intercepted. No auth session, signup, transfer, campaign or database write.
@@ -109,26 +109,27 @@ test("organizer identities show a fictional individual portrait or NGO logo with
   }
 });
 
-test("Home shows only open Testnet causes and labels missing cause photos honestly", async ({ page }) => {
-  const now = Math.floor(Date.now() / 1000);
-  await mockHomeCampaigns(page, [
-    homeCampaign("7", "Older open campaign", now),
-    homeCampaign("9", "Newest open campaign", now),
-    homeCampaign("10", "Closed campaign", now, "Released"),
-    homeCampaign("11", "Expired campaign", now - 172_800),
+test("Home ranks open verified causes and uses category art only when the cover is absent", async ({ page }) => {
+  const cover = "/prototype-causes/cause-tino.jpg";
+  await mockHomeCauses(page, [
+    homeCause("7", "Older open cause", { coverSrc: cover, recentDonorCount: 5 }),
+    homeCause("9", "Newest open cause"),
+    homeCause("10", "Fully funded cause", { netTotal: "100000000" }),
+    homeCause("11", "Expired cause", { fundingDeadline: String(HOME_CATALOG_NOW) }),
   ]);
   await page.goto("/", { waitUntil: "domcontentloaded", timeout: 45000 });
   const home = page.locator('[data-testid="home-dashboard"], [data-testid="prototype-home"]');
   await expect(home).toHaveCount(1);
   const causes = home.locator('section[aria-labelledby="prototype-home-causes"]');
-  const cards = causes.getByTestId("home-live-campaign-card");
+  const cards = causes.getByTestId("home-cause-pick");
   await expect(cards).toHaveCount(2);
-  await expect(cards.nth(0)).toHaveAttribute("href", "/campaigns?id=9");
-  await expect(cards.nth(0)).toContainText("Newest open campaign");
-  await expect(cards.nth(1)).toHaveAttribute("href", "/campaigns?id=7");
-  await expect(causes).not.toContainText("Closed campaign");
-  await expect(causes).not.toContainText("Expired campaign");
-  await expect(causes).toContainText("No cause photo shared");
-  await expect(causes.getByRole("link", { name: "See all", exact: true })).toHaveAttribute("href", "/campaigns?mode=testnet");
+  await expect(cards.nth(0)).toHaveAttribute("href", "/cause-v1/7");
+  await expect(cards.nth(0).locator("img")).toHaveAttribute("src", cover);
+  await expect(cards.nth(1)).toHaveAttribute("href", "/cause-v1/9");
+  await expect(cards.nth(1)).toHaveAttribute("data-photo", "none");
+  await expect(cards.nth(1).locator("img")).toHaveAttribute("src", "/prototype-causes/cat-medical.png");
+  await expect(causes).not.toContainText("Fully funded cause");
+  await expect(causes).not.toContainText("Expired cause");
+  await expect(causes.getByRole("link", { name: "See all", exact: true })).toHaveAttribute("href", "/causes");
   await noHorizontalOverflow(page);
 });

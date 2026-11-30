@@ -2,11 +2,9 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { myHandle, walletState } from "@/app/actions";
+import { disasterState } from "@/app/disaster-actions";
 import { requireWalletState } from "@/lib/wallet-state";
-import { readPublicCampaigns } from "@/lib/ui/public-read";
-import { circleDisplayTitle } from "@/lib/i18n/circles-content";
-import type { Campaign } from "@/lib/campaign";
-import { readHomeCampaignPages } from "@/lib/home-campaigns";
+import { readPublicHomeCauses, type HomeCauseCatalog } from "@/lib/home-campaigns";
 import { isLocalPreview } from "@/lib/local-preview";
 import { useAccountPhoto } from "@/components/useAccountPhoto";
 import PrototypeHomeScreen, { type PrototypeHomeLiveData } from "@/components/screens/PrototypeHomeScreen";
@@ -16,27 +14,20 @@ export default function Home() {
   return <LiveHome />;
 }
 
-// Verified catalog links show the cause title instead of the on-chain "QA Circles: <slug>" title.
-function withCauseTitles(campaigns: Omit<Campaign, "contribution">[], links: Record<string, string> | undefined) {
-  return campaigns.map(campaign => {
-    const slug = links?.[campaign.id];
-    const title = slug ? circleDisplayTitle(slug, "en") : undefined;
-    return title ? { ...campaign, title } : campaign;
-  });
-}
-
 function LiveHome() {
   const photo = useAccountPhoto();
   const guest = photo.code === "unauthenticated";
   const [wallet, setWallet] = useState<PrototypeHomeLiveData["wallet"]>(null);
   const [handle, setHandle] = useState<string | null>(null);
   const [walletError, setWalletError] = useState("");
-  const [campaigns, setCampaigns] = useState<Omit<Campaign, "contribution">[]>([]);
-  const [campaignsLoading, setCampaignsLoading] = useState(true);
-  const [campaignsError, setCampaignsError] = useState(false);
-  const [campaignNow, setCampaignNow] = useState("0");
+  const [vaultBalanceStroops, setVaultBalanceStroops] = useState<string | null>(null);
+  const [vaultLoading, setVaultLoading] = useState(true);
+  const [catalog, setCatalog] = useState<HomeCauseCatalog & { status: "loading" | "ready" | "unavailable" }>({
+    status: "loading", causes: [], now: "0",
+  });
   const walletRequest = useRef(0);
-  const campaignRequest = useRef(0);
+  const vaultRequest = useRef(0);
+  const catalogRequest = useRef<AbortController | null>(null);
 
   const loadWallet = useCallback(async () => {
     const request = ++walletRequest.current;
@@ -60,30 +51,41 @@ function LiveHome() {
     await Promise.all([balance(), identity()]);
   }, []);
 
-  const loadCampaigns = useCallback(async () => {
-    const request = ++campaignRequest.current;
-    setCampaignsLoading(true);
+  const loadCatalog = useCallback(async () => {
+    catalogRequest.current?.abort();
+    const request = new AbortController();
+    catalogRequest.current = request;
+    setCatalog({ status: "loading", causes: [], now: "0" });
     try {
-      const state = await readHomeCampaignPages(readPublicCampaigns);
-      if (request !== campaignRequest.current) return;
-      setCampaigns(withCauseTitles(state.campaigns, state.circleLinks));
-      setCampaignNow(state.now);
-      setCampaignsError(false);
+      const result = await readPublicHomeCauses(request.signal);
+      if (!request.signal.aborted) setCatalog({ status: "ready", ...result });
     } catch {
-      if (request === campaignRequest.current) { setCampaigns([]); setCampaignNow("0"); setCampaignsError(true); }
+      if (!request.signal.aborted) setCatalog({ status: "unavailable", causes: [], now: "0" });
+    }
+  }, []);
+
+  const loadVault = useCallback(async () => {
+    const request = ++vaultRequest.current;
+    setVaultLoading(true);
+    try {
+      const state = await disasterState();
+      if (request === vaultRequest.current) setVaultBalanceStroops(state.ok ? state.status.balance : null);
+    } catch {
+      if (request === vaultRequest.current) setVaultBalanceStroops(null);
     } finally {
-      if (request === campaignRequest.current) setCampaignsLoading(false);
+      if (request === vaultRequest.current) setVaultLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    const task = setTimeout(() => { void loadWallet(); void loadCampaigns(); }, 0);
+    const task = setTimeout(() => { void loadWallet(); void loadCatalog(); void loadVault(); }, 0);
     return () => {
       clearTimeout(task);
       walletRequest.current++;
-      campaignRequest.current++;
+      vaultRequest.current++;
+      catalogRequest.current?.abort();
     };
-  }, [loadWallet, loadCampaigns]);
+  }, [loadWallet, loadCatalog, loadVault]);
 
   return <PrototypeHomeScreen liveData={{
     guest,
@@ -91,11 +93,10 @@ function LiveHome() {
     wallet,
     walletLoading: wallet === null && !walletError,
     walletError,
-    campaigns,
-    campaignsLoading,
-    campaignsError,
-    campaignNow,
+    vaultBalanceStroops,
+    vaultLoading,
+    catalog,
     onRetryWallet: () => { void loadWallet(); },
-    onRetryCampaigns: () => { void loadCampaigns(); },
+    onRetryCatalog: () => { void loadCatalog(); },
   }} />;
 }

@@ -60,7 +60,7 @@ function server(options: Options = {}) {
       if (name === "@/lib/local-preview") return { isLocalPreview: options.preview ?? false };
       if (name === "@/lib/supabase/admin") return { createSupabaseAdmin: () => db };
       if (name === "@/lib/supabase/env") return { supabaseAdminConfigured: () => options.configured ?? true };
-      if (name === "./arisanAuthorization") return { async authenticatedArisanWallet() { calls.auth++; return options.auth === false ? { ok: false } : { ok: true, publicKey: options.viewer ?? host }; } };
+      if (name === "./arisanAuthorization") return { async authenticatedArisanWallet() { calls.auth++; return options.auth === false ? { ok: false } : { ok: true, ownerId: "11111111-1111-4111-8111-111111111111", publicKey: options.viewer ?? host }; } };
       if (name === "./stellar") return { arisanRoomsId: () => contracts.upfront, RPC_URL: "https://soroban-testnet.stellar.org", sc: { u32: (v: number) => sdk.nativeToScVal(v, { type: "u32" }) } };
       if (name === "@/lib/arisan-gatherings") return { ...domain, validateArisanGatheringSave: (value: unknown) => domain.validateArisanGatheringSave(value, now) };
       throw Error(`Unexpected social dependency: ${name}`);
@@ -172,6 +172,7 @@ test("database save conflicts and errors never claim a persisted notification", 
 });
 test("global inbox and mark-read always filter the verified owner's wallet", async () => {
   const h = server(); const result = await h.readArisanGatheringInbox(); assert.equal(result.ok, true);
+  if (result.ok) assert.equal(result.ownerId, "11111111-1111-4111-8111-111111111111");
   assert.equal(h.calls.db.filter(c => c.method === "eq" && c.args[0] === "wallet").length, 2);
   assert.ok(h.calls.db.filter(c => c.method === "eq" && c.args[0] === "wallet").every(c => c.args[1] === host));
   assert.equal((await h.markArisanGatheringNotificationsRead({ ids: [uid] })).ok, true);

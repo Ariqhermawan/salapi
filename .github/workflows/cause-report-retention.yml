@@ -1,0 +1,34 @@
+name: Cause report evidence retention
+
+on:
+  schedule:
+    - cron: '20 18 * * *' # 01:20 WIB each day
+  workflow_dispatch:
+
+permissions: {}
+concurrency:
+  group: cause-report-evidence-retention
+  cancel-in-progress: false
+
+jobs:
+  purge:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Purge evidence past its retention window
+        env:
+          CRON_SECRET: ${{ secrets.ARISAN_CRON_SECRET }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          CRON_SECRET=$(printf '%s' "$CRON_SECRET" | tr -d '\r\n')
+          test "$(printf '%s' "$CRON_SECRET" | wc -c)" -ge 32
+          while true; do
+            response=$(curl --fail --silent --show-error --max-time 55 \
+              -H "Authorization: Bearer $CRON_SECRET" \
+              https://salapi.app/api/cron/cause-report-retention)
+            printf '%s\n' "$response"
+            printf '%s' "$response" | jq -e '.ok == true and .failed == 0' >/dev/null
+            more=$(printf '%s' "$response" | jq -r '.more')
+            if [ "$more" != "true" ]; then break; fi
+          done

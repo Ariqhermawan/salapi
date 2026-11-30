@@ -169,6 +169,11 @@
 .reportSheet header button { display:grid; width:36px; height:36px; place-items:center; border:0; border-radius:50%; background:var(--sl-surface-alt); color:var(--sl-ink); }
 .reportSheet > p { margin:0; color:var(--sl-sub); font-size:12px; line-height:18px; }
 .reportSheet .reportSubject { color:var(--sl-ink); font-size:14px; font-weight:600; }
+.reportSheet .amountInput { width:100%; min-height:52px; padding:10px 12px; border:1px solid var(--sl-line); border-radius:12px; background:var(--sl-surface-alt); color:var(--sl-ink); font-size:22px; font-variant-numeric:tabular-nums; }
+.reportSheet .amountEstimate { color:var(--sl-sub); font-size:11px; line-height:16px; }
+.reportSheet .receiptSummary { display:grid; gap:6px; padding:10px 12px; border-radius:12px; background:var(--sl-surface-alt); font-size:12px; }
+.reportSheet .receiptSummary > span { display:flex; justify-content:space-between; gap:12px; }
+.reportSheet .receiptSummary b { text-align:right; }
 .reportLabel { display:block; margin:3px 0 -4px; color:var(--sl-ink); font-size:12px; font-weight:550; }
 .reportLabel > span { color:#cf3c46; }
 .reasons { display:grid; gap:7px; }

@@ -1,0 +1,231 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { runInNewContext } from "node:vm";
+import { createHash, randomUUID } from "node:crypto";
+import sharp from "sharp";
+import ts from "typescript";
+
+type TestApiResult = { ok: boolean; error?: string; beneficiaryProofCount?: number;
+  beneficiaryProofs?: Array<{ url: string; [key: string]: unknown }>; [key: string]: unknown };
+type TestApi = Record<string, (...args: unknown[]) => Promise<TestApiResult>>;
+
+const owner = "00000000-0000-4000-8000-000000000001";
+const draftId = "00000000-0000-4000-8000-000000000002";
+const wallet = "GDWYDMY2WDL4MCKMYQ6CWZJP526K6YHLRK3EG6IF2IJTX3EHZU3RRB72";
+const contract = "CBXKHSDDOZPMPXSKVQ6IYWGZFJK44PGOY6MEGAL7Y7NQTZHSMC7CC2WD";
+const origin = "https://fixture.supabase.co";
+const publicBucketName = "cause-campaign-v1-media";
+const privateBucketName = "cause-campaign-v1-beneficiary-proof";
+const source = readFileSync(new URL("../lib/server/causeV1Drafts.ts", import.meta.url), "utf8");
+const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS,
+  target: ts.ScriptTarget.ES2022, esModuleInterop: true } }).outputText;
+const actionSource = readFileSync(new URL("../app/cause-v1-actions.ts", import.meta.url), "utf8");
+const compiledActions = ts.transpileModule(actionSource, { compilerOptions: { module: ts.ModuleKind.CommonJS,
+  target: ts.ScriptTarget.ES2022, esModuleInterop: true } }).outputText;
+
+function harness() {
+  const objects = new Map<string, Map<string, { bytes: Buffer; type: string }>>([
+    [publicBucketName, new Map()], [privateBucketName, new Map()],
+  ]);
+  const calls = { uploads: [] as Array<{ bucket: string; path: string }>, removes: [] as Array<{ bucket: string; paths: string[] }> };
+  const row: Record<string, unknown> = {
+    draft_id: draftId, owner_id: owner, contract_id: contract, creator_wallet: wallet, beneficiary_wallet: null,
+    campaign_id: null, status: "draft", form_data: {}, public_media: [], beneficiary_proofs: [], metadata_json: null,
+    metadata_hash: null, transaction_hash: null, public_acknowledged: true,
+  };
+  const admin = {
+    from(table: string) {
+      assert.equal(table, "cause_campaign_v1_drafts");
+      let updates: Record<string, unknown> | null = null;
+      const filters: Record<string, unknown> = {};
+      const query = {
+        select() { return query; },
+        eq(key: string, value: unknown) { filters[key] = value; return query; },
+        update(value: Record<string, unknown>) { updates = value; return query; },
+        async maybeSingle() {
+          const match = Object.entries(filters).every(([key, value]) => row[key] === value);
+          if (updates && match) Object.assign(row, updates);
+          return { data: match ? { ...row } : null, error: null };
+        },
+      };
+      return query;
+    },
+    storage: {
+      from(bucket: string) {
+        assert.ok(objects.has(bucket));
+        const files = objects.get(bucket)!;
+        return {
+          async download(path: string) {
+            const item = files.get(path);
+            return item ? { data: new Blob([new Uint8Array(item.bytes)], { type: item.type }), error: null }
+              : { data: null, error: { message: "Object not found" } };
+          },
+          async upload(path: string, value: Uint8Array, options: { contentType: string; upsert: boolean }) {
+            calls.uploads.push({ bucket, path });
+            if (!options.upsert && files.has(path)) return { data: null, error: { message: "Already exists" } };
+            files.set(path, { bytes: Buffer.from(value), type: options.contentType });
+            return { data: { path }, error: null };
+          },
+          async remove(paths: string[]) {
+            calls.removes.push({ bucket, paths: Array.from(paths) });
+            for (const path of paths) files.delete(path);
+            return { data: paths, error: null };
+          },
+          async createSignedUrl(path: string) {
+            return files.has(path) ? { data: { signedUrl: `${origin}/signed/${encodeURIComponent(path)}` }, error: null }
+              : { data: null, error: { message: "Object not found" } };
+          },
+        };
+      },
+    },
+  };
+  const exports = {} as TestApi;
+  runInNewContext(compiled, { exports, Buffer, Blob, URL, TextEncoder, AbortSignal, Date,
+    require(name: string) {
+      if (name === "server-only") return {};
+      if (name === "node:crypto") return { createHash, randomUUID };
+      if (name === "sharp") return sharp;
+      if (name === "@/lib/supabase/admin") return { createSupabaseAdmin: () => admin };
+      if (name === "@/lib/supabase/env") return { SUPABASE_URL: origin, supabaseAdminConfigured: () => true };
+      if (name === "@/lib/server/confirmationIntent") return { getConfirmationWallet: async () => ({ ownerId: owner, address: wallet }) };
+      if (name === "@/lib/server/stellar") return { causeCampaignV1Id: () => contract };
+      throw new Error(`Unexpected dependency ${name}`);
+    },
+  });
+  return { api: exports, row, objects, calls };
+}
+
+async function image(color: string) {
+  return sharp({ create: { width: 24, height: 24, channels: 3, background: color } }).png().toBuffer();
+}
+
+function stagePath(kind: "public" | "proof", index: number, type: string) {
+  const extension = type === "image/png" ? "png" : "jpg";
+  return `drafts/${owner}/${draftId}/${String(index + 1).padStart(8, "0")}-0000-4000-8000-00000000000${index + 1}.${extension}`;
+}
+
+async function finalized(h: ReturnType<typeof harness>) {
+  const publicImages = await Promise.all(["#f00", "#0f0", "#00f"].map(image));
+  const proofImage = await image("#fc0");
+  const publicPlans = publicImages.map((bytes, index) => ({ path: stagePath("public", index, "image/png"),
+    type: "image/png", size: bytes.length, kind: "image" }));
+  const proofPlan = { path: stagePath("proof", 0, "image/png"), type: "image/png", size: proofImage.length, kind: "proof" };
+  publicPlans.forEach((plan, index) => h.objects.get(publicBucketName)!.set(plan.path, { bytes: publicImages[index], type: plan.type }));
+  h.objects.get(privateBucketName)!.set(proofPlan.path, { bytes: proofImage, type: proofPlan.type });
+  h.row.public_media = publicPlans;
+  h.row.beneficiary_proofs = [proofPlan];
+  const result = await h.api.finalizeCauseV1Media(owner, draftId, 1);
+  assert.equal(result.ok, true, result.error);
+  return result;
+}
+
+test("beneficiary proof stays private through media finalization and metadata is not public before confirmation", async () => {
+  const h = harness();
+  await finalized(h);
+  assert.equal(h.row.status, "media_uploaded");
+  const proof = (h.row.beneficiary_proofs as Array<Record<string, unknown>>)[0];
+  assert.equal(typeof proof.privatePath, "string");
+  assert.equal(typeof proof.url, "string");
+  const publicPath = String(proof.path);
+  assert.equal(h.objects.get(publicBucketName)!.has(publicPath), false);
+  assert.equal(h.objects.get(privateBucketName)!.has(String(proof.privatePath)), true);
+  const saved = await h.api.readOwnedCauseV1Draft(owner, draftId);
+  assert.equal(saved.ok, true, "the owner's draft remains recoverable");
+  assert.equal(saved.beneficiaryProofCount, 1);
+  assert.ok(saved.beneficiaryProofs);
+  assert.match(saved.beneficiaryProofs[0].url, /\/signed\//, "the owner sees a short lived private preview URL");
+  assert.equal((await h.api.readPublishedCauseV1Metadata(draftId)).ok, false);
+});
+
+test("confirmed proof publication verifies its immutable URL, retries safely, and exposes metadata only afterward", async () => {
+  const h = harness();
+  await finalized(h);
+  const proof = (h.row.beneficiary_proofs as Array<Record<string, unknown>>)[0];
+  const metadataJson = JSON.stringify({ beneficiaryProofs: [{ url: proof.url, mimeType: proof.mimeType,
+    sizeBytes: proof.sizeBytes, sha256: proof.sha256 }] });
+  const metadataHash = createHash("sha256").update(metadataJson).digest("hex");
+  const transactionHash = "a".repeat(64);
+  Object.assign(h.row, { metadata_json: metadataJson, metadata_hash: metadataHash,
+    transaction_hash: transactionHash, status: "failed" });
+
+  assert.equal((await h.api.publishCauseV1BeneficiaryProofs(owner, draftId, metadataHash, transactionHash, "1")).ok, false);
+  assert.equal(h.objects.get(publicBucketName)!.has(String(proof.path)), false, "a failed launch keeps proof private");
+  assert.equal((await h.api.readOwnedCauseV1Draft(owner, draftId)).ok, true, "a failed launch keeps the owner's draft");
+  h.row.status = "submitted";
+  assert.equal((await h.api.publishCauseV1BeneficiaryProofs(owner, draftId, metadataHash, "b".repeat(64), "1")).ok, false);
+  assert.equal(h.calls.uploads.filter(call => call.bucket === publicBucketName && call.path === proof.path).length, 0);
+  assert.equal((await h.api.readPublishedCauseV1Metadata(draftId)).ok, false);
+  assert.equal((await h.api.publishCauseV1BeneficiaryProofs(owner, draftId, metadataHash, transactionHash, "1")).ok, true);
+  const published = h.objects.get(publicBucketName)!.get(String(proof.path));
+  assert.ok(published, "the intended public proof URL now resolves");
+  assert.equal(createHash("sha256").update(published.bytes).digest("hex"), proof.sha256);
+  const uploadCount = h.calls.uploads.filter(call => call.bucket === publicBucketName && call.path === proof.path).length;
+  assert.equal(uploadCount, 1);
+  assert.equal((await h.api.readPublishedCauseV1Metadata(draftId)).ok, false, "metadata remains hidden until the publication row is committed");
+
+  assert.equal((await h.api.markCauseV1Published(owner, draftId, metadataHash, transactionHash, "1")).ok, true);
+  assert.equal((await h.api.readPublishedCauseV1Metadata(draftId)).ok, true);
+  assert.equal((await h.api.publishCauseV1BeneficiaryProofs(owner, draftId, metadataHash, transactionHash, "1")).ok, true);
+  assert.equal((await h.api.markCauseV1Published(owner, draftId, metadataHash, transactionHash, "1")).ok, true);
+  assert.equal(h.calls.uploads.filter(call => call.bucket === publicBucketName && call.path === proof.path).length, 1,
+    "retry verifies the existing immutable object without uploading it again");
+});
+
+function actionHarness(status: { ok: boolean; pending?: boolean; value?: bigint; hash?: string; error?: string }) {
+  const calls: string[] = [];
+  const transactionHash = "a".repeat(64);
+  const campaign = { id: "1", config: { creator: wallet, beneficiary: wallet },
+    metadataUri: `https://fixture.salapi.app/api/public/cause-campaign-v1/metadata/${draftId}`,
+    metadataHash: "b".repeat(64) };
+  const draft = { ok: true, ownerId: owner, draftId, contractId: contract, creatorWallet: wallet,
+    metadataHash: campaign.metadataHash, beneficiaryWallet: wallet, transactionHash };
+  const exports = {} as TestApi;
+  runInNewContext(compiledActions, { exports, Buffer, URL, TextEncoder, process: { env: { NEXT_PUBLIC_SITE_URL: "https://fixture.salapi.app" } },
+    require(name: string) {
+      if (name === "node:crypto") return { createHash };
+      if (name === "@stellar/stellar-sdk") return { StrKey: {}, xdr: {} };
+      if (name === "@/lib/cause-campaign-v1") return { causeV1Struct() {}, parseCauseV1Campaign: () => campaign };
+      if (name === "@/lib/server/marketPrices") return { getMarketPrices: async () => ({}) };
+      if (name === "@/lib/money") return { marketUsdToStroops() { return null; } };
+      if (name === "@/lib/cause-v1-money") return { causeV1DonationSplit() { return {}; } };
+      if (name === "@/lib/username-onboarding") return { USERNAME_PATTERN: /^[a-z0-9_]+$/ };
+      if (name === "@/lib/server/accountWallet") return { readAccountWallet: async () => ({ ok: true }) };
+      if (name === "@/lib/server/confirmationIntent") return { getConfirmationWallet: async () => ({}), consumeConfirmationIntent: async () => ({}),
+        createConfirmationIntent: async () => ({}), cancelConfirmationIntent: async () => false };
+      if (name === "@/lib/server/userWallet") return { getAuthenticatedSigner: async () => ({}) };
+      if (name === "@/lib/server/stellar") return { causeCampaignV1Id: () => contract, CONTRACTS: { tokenXlmSac: "token" },
+        readContract: async (_contract: string, method: string) => { assert.equal(method, "campaign"); calls.push("campaign-record"); return campaign; },
+        sc: { u64: (value: bigint) => value }, prepareContractCallAs() {}, preparedContractCallHashAs() {},
+        submitPreparedContractCallAs() {}, submittedTransactionStatus: async () => { calls.push("transaction-status"); return status; },
+        txLink: () => "https://fixture.stellar.expert/tx" };
+      if (name === "@/lib/server/causeV1Drafts") return {
+        markCauseV1Failed: async () => { calls.push("mark-failed"); return true; },
+        markCauseV1Published: async () => { calls.push("mark-published"); return { ok: true }; },
+        markCauseV1Submitted: async () => ({ ok: true }), readCauseV1PublishDraft: async () => ({}),
+        readOwnedCauseV1Draft: async () => ({}), readSubmittedCauseV1Draft: async () => { calls.push("read-draft"); return draft; },
+        saveCauseV1Draft() {}, savePreparedCauseV1Metadata() {}, createCauseV1UploadTickets() {}, finalizeCauseV1Media() {},
+        publishCauseV1BeneficiaryProofs: async () => { calls.push("publish-proofs"); return { ok: true }; },
+      };
+      if (name === "@/lib/server/causeV1Operations") return { readCauseV1Operation() {}, saveCauseV1Operation() {}, setCauseV1OperationStatus() {} };
+      if (name === "@/lib/server/causeCampaignV1") return { publicCauseV1PublishedDetail: async () => null };
+      throw new Error(`Unexpected dependency ${name}`);
+    },
+  });
+  return { api: exports, calls, transactionHash };
+}
+
+test("reconciliation publishes proof only after the confirmed transaction and matching chain record", async () => {
+  const confirmed = actionHarness({ ok: true, value: 1n, hash: "a".repeat(64) });
+  assert.equal((await confirmed.api.causeV1ReconcilePublish(owner, draftId)).ok, true);
+  assert.deepEqual(confirmed.calls, ["read-draft", "transaction-status", "campaign-record", "publish-proofs", "mark-published"]);
+
+  for (const status of [
+    { ok: false, pending: true, hash: "a".repeat(64), error: "pending" },
+    { ok: false, pending: false, hash: "a".repeat(64), error: "failed" },
+  ]) {
+    const unconfirmed = actionHarness(status);
+    await unconfirmed.api.causeV1ReconcilePublish(owner, draftId);
+    assert.ok(!unconfirmed.calls.includes("publish-proofs"), "pending or failed creates do not publish proof");
+  }
+});

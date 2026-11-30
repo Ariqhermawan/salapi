@@ -1,14 +1,30 @@
-import { redirect } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { isLocalPreview } from "@/lib/local-preview";
 import { resolveCampaignRouteId } from "@/lib/prototype-campaign-route";
 import { PROTOTYPE_CAUSES } from "@/lib/prototype-causes";
+import { causeV1DetailTab, type CauseV1DetailQuery } from "@/lib/cause-v1-route";
+import { publicCauseV1PublishedDetail } from "@/lib/server/causeCampaignV1";
+import { getMarketPrices } from "@/lib/server/marketPrices";
+import CauseV1DetailScreen from "@/components/screens/CauseV1DetailScreen";
 import PrototypeCauseDetailScreen from "@/components/screens/PrototypeCauseDetailScreen";
 
-export default async function CauseAliasPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ tab?: string }> }) {
+export default async function CauseAliasPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<CauseV1DetailQuery> }) {
   const { id } = await params;
-  const { tab } = await searchParams;
+  const { tab, donate, rate, report } = await searchParams;
   if (PROTOTYPE_CAUSES.some(cause => cause.id === id) || isLocalPreview && /^local-[0-9a-z-]+$/.test(id))
     return <PrototypeCauseDetailScreen id={id} initialTab={tab === "proof" ? "Proof" : "Story"} />;
+  if (id.startsWith("v1-")) {
+    const result = await publicCauseV1PublishedDetail(id.slice(3));
+    if (!result.ok) notFound();
+    const initialTab = causeV1DetailTab(tab);
+    const market = await getMarketPrices();
+    const initialDonate = donate === "1";
+    const initialRate = rate === "1";
+    const initialReport = report === "1";
+    return <CauseV1DetailScreen key={`${id}:${initialTab}:${initialDonate}:${initialRate}:${initialReport}`} campaign={result.campaign} metadata={result.metadata}
+      initialTab={initialTab} initialDonate={initialDonate} initialRate={initialRate} initialReport={initialReport}
+      xlmPriceUsd={market.status === "unavailable" ? null : market.assets.xlm.prices.usd} />;
+  }
   const campaignId = resolveCampaignRouteId(id, isLocalPreview);
   if (campaignId) redirect(`/campaigns?id=${encodeURIComponent(campaignId)}`);
   redirect("/campaigns?mode=testnet");

@@ -97,7 +97,7 @@ export function renderShell(viewer: AdminViewer, base: "" | "/", main: SafeHtml)
   return html`<div class="shell">
   <aside class="side">
     <a class="brand" href="${base}#overview"><img src="/icon.svg" alt="" width="30" height="30"><span>Salapi <b>Admin</b></span><em>Testnet</em></a>
-    <nav aria-label="Menu admin"><p class="group">Pantau</p><a href="${base}#overview">Ringkasan</a><a href="${base}#users">Pengguna</a></nav>
+    <nav aria-label="Menu admin"><p class="group">Pantau</p><a href="${base}#overview">Ringkasan</a><a href="${base}#users">Pengguna</a><a href="/?section=cause-reports">Cause reports</a></nav>
     <div class="side-foot"><span>Admin</span><strong class="viewer">${viewer.viewerEmail ?? "Tanpa email"}</strong><code title="${viewer.viewerId}">${viewer.viewerId.slice(0, 8)}</code><a href="${viewer.appUrl}" target="_blank" rel="noopener noreferrer">Buka Salapi ↗</a></div>
   </aside>
   <main>${main}</main>
@@ -372,6 +372,15 @@ td{padding:12px;border-bottom:1px solid var(--line);vertical-align:top}tbody tr:
 .empty{padding:28px;text-align:center;color:var(--ink3);border:1px dashed var(--line);border-radius:12px}
 .note{margin:14px 0 0;font-size:12px;color:var(--ink3);max-width:110ch}.note b{color:var(--ink2);font-weight:600}
 .foot{font-size:12px;color:var(--ink3);text-align:center}
+.notice{margin:0;padding:12px 14px;border:1px solid rgba(52,211,153,.25);border-radius:12px;background:rgba(52,211,153,.08);color:var(--green)}
+.notice.warn{border-color:rgba(245,180,84,.3);background:rgba(245,180,84,.08);color:var(--amber)}
+.report-tabs{margin-bottom:16px}.report-table{min-width:760px}.report-status{white-space:nowrap}
+.report-status.received{color:var(--blue);background:rgba(37,99,235,.15)}.report-status.under_review{color:var(--amber);background:rgba(245,180,84,.12)}
+.report-status.resolved,.report-status.no_action{color:var(--green);background:rgba(52,211,153,.12)}
+.report-detail h3{margin:20px 0 8px;font-size:14px}.report-facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:0;padding:16px;border-radius:12px;background:var(--bg)}
+.report-facts div{min-width:0}.report-facts dt{color:var(--ink3);font-size:12px}.report-facts dd{margin:4px 0 0;overflow-wrap:anywhere}.report-details{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--ink2)}
+.report-photos{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:10px}.report-photos a{display:block;overflow:hidden;border:1px solid var(--line);border-radius:12px;background:var(--bg)}.report-photos img{display:block;width:100%;height:220px;object-fit:contain}
+.report-actions{margin-top:22px;padding-top:16px;border-top:1px solid var(--line)}.report-actions h3{margin-top:0}.report-actions p{margin:0 0 12px}.report-buttons{display:flex;gap:8px;flex-wrap:wrap}.report-buttons form{margin:0}
 .gate{min-height:100vh;display:grid;place-content:center;grid-template-columns:min(440px,100%);padding:16px;background:radial-gradient(60% 50% at 50% 0%,rgba(37,99,235,.18),transparent)}
 .gate-card{display:grid;gap:12px;justify-items:start;background:var(--panel);border:1px solid var(--line);border-radius:20px;padding:28px}
 .gate-card h1{font-size:24px}.gate-actions{display:flex;flex-wrap:wrap;gap:8px}.gate-card p{margin:0;color:var(--ink2)}.gate-card .muted{color:var(--ink3);font-size:13px}.gate-card .button{margin-top:8px}
@@ -413,6 +422,7 @@ td{padding:12px;border-bottom:1px solid var(--line);vertical-align:top}tbody tr:
 @media (max-width:760px){.acq-grid{grid-template-columns:1fr}.acq-hero strong{font-size:52px}.fold summary{flex-wrap:wrap}.fold-kpis{justify-content:flex-start;order:3;width:100%}}
 @media (max-width:520px){.acq-chart{gap:10px}.mcol{flex-basis:84px}.mbars{gap:4px}.mbars i{width:22px}.day-bars{gap:2px}.day{gap:1px}}
 @media (max-width:520px){.fsteps{grid-template-columns:1fr}.fstep::after{display:none}}
+@media (max-width:520px){.report-facts{grid-template-columns:1fr}.report-photos{grid-template-columns:1fr 1fr}.report-photos img{height:160px}}
 @media (max-width:1100px){.ribbon{grid-template-columns:1fr 1fr}.stat:nth-child(3){border-left:0}.stat:nth-child(n+3){border-top:1px solid var(--line)}}
 @media (max-width:860px){.shell{grid-template-columns:1fr}.side{position:static;height:auto;flex-direction:row;align-items:center;flex-wrap:wrap;gap:12px;padding:14px 16px;border-right:0;border-bottom:1px solid var(--line)}
 .brand em{margin-left:8px}.side nav{flex-direction:row;margin-left:auto}.group,.side-foot{display:none}main{padding:20px 16px 40px}.head h1{font-size:24px}}

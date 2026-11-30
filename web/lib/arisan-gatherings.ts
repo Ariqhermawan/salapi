@@ -33,7 +33,7 @@ export type ArisanGatheringResult = {
   rsvps: ArisanGatheringRsvp[]; notifications: ArisanGatheringNotification[]; unreadCount: number; delivery: "in_app";
 } | ArisanGatheringFailure;
 export type ArisanGatheringSaveResult = { ok: true; gathering: ArisanGathering; notifiedMembers: number; delivery: "in_app" } | ArisanGatheringFailure;
-export type ArisanGatheringInboxResult = { ok: true; notifications: ArisanGatheringNotification[]; unreadCount: number; delivery: "in_app" } | ArisanGatheringFailure;
+export type ArisanGatheringInboxResult = { ok: true; ownerId: string; notifications: ArisanGatheringNotification[]; unreadCount: number; delivery: "in_app" } | ArisanGatheringFailure;
 
 export const ARISAN_GATHERING_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const RECORD = (value: unknown): value is Record<string, unknown> => !!value && typeof value === "object" && !Array.isArray(value);

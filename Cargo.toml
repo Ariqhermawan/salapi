@@ -10,6 +10,7 @@ members = [
     "contracts/donation-campaign",
     "contracts/recurring-campaign",
     "contracts/cause-campaign",
+    "contracts/cause-campaign-v2",
 ]
 
 [workspace.package]

@@ -100,7 +100,7 @@ jobs:
       - name: Bound QA campaigns, confirmed donors and email-update guards
         run: npm run test:campaign-qa
 
-      - name: Local payment and verification provider simulation guards
+      - name: Payment provider and Sumsub backend tests
         run: npm run test:providers
 
       - name: Revamp parity, four-language UI, storage failures and submission guards

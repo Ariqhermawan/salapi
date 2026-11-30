@@ -24,8 +24,9 @@ import { SUPABASE_URL, SUPABASE_ANON, supabaseConfigured } from "@/lib/supabase/
 import { isLocalPreview } from "@/lib/local-preview";
 import { adminHostRoute, hostHeaderName } from "@/lib/admin-host";
 
-function buildCsp(nonce: string): string {
+function buildCsp(nonce: string, pathname = ""): string {
   const isDev = process.env.NODE_ENV === "development";
+  const isKycRoute = pathname === "/you/kyc-tier";
   // Permit only the configured storage origin, not every Supabase tenant.
   // URL parsing keeps credentials/paths/query text out of the CSP source list.
   let storageOrigin = "";
@@ -44,7 +45,7 @@ function buildCsp(nonce: string): string {
     "object-src 'none'",
     // Allow the live app handset on our same-origin landing page only.
     "frame-ancestors 'self'",
-    "frame-src 'none'",
+    isKycRoute ? "frame-src https://api.sumsub.com" : "frame-src 'none'",
     "form-action 'self'",
     // 'strict-dynamic' lets the nonce'd Next bootstrap load the app bundles;
     // 'self' is the fallback for browsers without strict-dynamic. 'unsafe-eval'
@@ -54,7 +55,7 @@ function buildCsp(nonce: string): string {
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
     `img-src 'self' data: blob: https://googleusercontent.com https://*.googleusercontent.com${storageOrigin ? " " + storageOrigin : ""}`,
     "font-src 'self' https://fonts.gstatic.com",
-    `connect-src 'self' https://*.supabase.co wss://*.supabase.co https://*.stellar.org https://stellar.expert${localApiOrigin ? " " + localApiOrigin : ""}`,
+    `connect-src 'self' https://*.supabase.co wss://*.supabase.co https://*.stellar.org https://stellar.expert${isKycRoute ? " https://api.sumsub.com" : ""}${localApiOrigin ? " " + localApiOrigin : ""}`,
     "worker-src 'self' blob:",
     "manifest-src 'self'",
   ].join("; ");
@@ -87,7 +88,7 @@ export async function proxy(request: NextRequest) {
   const nonce = wantsCsp
     ? Buffer.from(crypto.randomUUID()).toString("base64")
     : "";
-  const csp = wantsCsp ? buildCsp(nonce) : "";
+  const csp = wantsCsp ? buildCsp(nonce, request.nextUrl.pathname) : "";
 
   // Headers forwarded to the renderer. Carry the nonce + CSP so Next can stamp
   // the nonce onto its <script> tags during SSR.
@@ -98,7 +99,12 @@ export async function proxy(request: NextRequest) {
   }
 
   const withCsp = (res: NextResponse) => {
-    if (wantsCsp) res.headers.set("Content-Security-Policy", csp);
+    if (wantsCsp) {
+      res.headers.set("Content-Security-Policy", csp);
+      res.headers.set("Permissions-Policy", request.nextUrl.pathname === "/you/kyc-tier"
+        ? 'camera=(self "https://api.sumsub.com"), microphone=(self "https://api.sumsub.com"), geolocation=()'
+        : "camera=(), microphone=(), geolocation=()");
+    }
     return res;
   };
   const forward = () => {

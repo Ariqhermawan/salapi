@@ -51,3 +51,12 @@ test("D3 groups the vault and activity view while keeping signer actions and pro
   assert.match(controls, /<h3>Contributions<\/h3>/);
   assert.match(controls, /D3 report, controls and acceptance evidence/);
 });
+
+test("Disaster Vault never presents preview balances, events, NGO assignments, or writes as live", () => {
+  for (const source of [screen, controls]) {
+    assert.doesNotMatch(source, /previewPool|PREVIEW_DISASTER|PREVIEW_EVENT_COPY|sample-contribution|sample-payout|Preview contribution/);
+  }
+  assert.match(screen, /planned disaster allocation is 20% of the pool, split equally between two NGOs/);
+  assert.match(screen, /does not verify NGO assignments or equal splits/);
+  assert.match(controls, /disabled=\{!pool\?\.ok \|\| !onContribute\}/);
+});

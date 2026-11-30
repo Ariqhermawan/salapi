@@ -102,3 +102,4 @@ out/*.png
 /nav-test.js
 /circles-nav-test.js
 /extract-tokens.js
+web/supabase/.temp/

@@ -1,4 +1,5 @@
 "use client";
+import { useEffect } from "react";
 import { useT } from "@/components/I18nProvider";
 import { useOwnedAccountRead } from "@/lib/ui/useOwnedAccountRead";
 import type { AvailableBalance } from "@/lib/available-balance";
@@ -18,9 +19,10 @@ function valid(value: unknown): value is Response {
   const v = value as Response;
   return v.ok === true && typeof v.ownerId === "string" && !!v.balance && [v.balance.availableStroops, v.balance.nativeStroops, v.balance.reserveStroops, v.balance.liabilitiesStroops].every(x => typeof x === "string" && /^\d{1,20}$/.test(x));
 }
-export default function AvailableWalletBalance({ amountStroops, compact = false, detailsOpen = false, marketPrices, sendForm = false, showUsdEstimate = false, review = false, showAmountEstimate = true, hideRefresh = false }: { amountStroops?: bigint | null; compact?: boolean; detailsOpen?: boolean; marketPrices?: MarketPriceResult; sendForm?: boolean; showUsdEstimate?: boolean; review?: boolean; showAmountEstimate?: boolean; hideRefresh?: boolean }) {
+export default function AvailableWalletBalance({ amountStroops, compact = false, detailsOpen = false, marketPrices, sendForm = false, showUsdEstimate = false, review = false, showAmountEstimate = true, hideRefresh = false, onBalance }: { amountStroops?: bigint | null; compact?: boolean; detailsOpen?: boolean; marketPrices?: MarketPriceResult; sendForm?: boolean; showUsdEstimate?: boolean; review?: boolean; showAmountEstimate?: boolean; hideRefresh?: boolean; onBalance?: (balance: AvailableBalance | null) => void }) {
   const { locale } = useT(), c = COPY[locale];
   const state = useOwnedAccountRead("/api/account/spending", valid);
+  useEffect(() => { onBalance?.(state.value?.balance ?? null); }, [onBalance, state.value?.balance]);
   if (isLocalPreview) return <p className={styles.demo}>{c.demo}</p>;
   const balance = state.value?.balance;
   const checkedPrices = marketPrices ? validateMarketPrices(marketPrices) : null;

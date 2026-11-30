@@ -21,7 +21,6 @@ import { xlmToStroopsExact } from "../lib/money.ts";
 import { demoAmountMinor, nextDemoPaymentStatus } from "../lib/provider-demo.ts";
 import * as paymentChannels from "../lib/payment-channels.ts";
 import { paymentChannelText } from "../lib/i18n/payment-channels.ts";
-import { createSumsubDemoState, canPrepareSumsubDemo, canExploreSumsubDemo, canChooseSumsubDemoResult, transitionSumsubDemo, SUMSUB_CHECKLIST, SUMSUB_SAMPLE_DOCUMENTS } from "../lib/verification/sumsub-demo.ts";
 import { requireWalletState } from "../lib/wallet-state.ts";
 
 const files = ["PaymentProviderDemo", "TopUpScreen", "WithdrawScreen", "KycTierScreen", "SettingsScreen", "LanguagePickerScreen", "CurrencyPickerScreen"] as const;
@@ -55,7 +54,8 @@ function render(name: ScreenName, locale: Locale, preview = true, props: Record<
       if (dependency === "@supabase/supabase-js") return { isAuthSessionMissingError };
       if (dependency === "next/link") return { default: box };
       if (dependency === "next/image") return { default: (props: Record<string, unknown>) => React.createElement("span", null, props.alt as string) };
-      if (dependency === "next/navigation") return { useRouter: () => ({ push: forbidden, replace: forbidden }) };
+      if (dependency === "next/navigation") return { useRouter: () => ({ push: forbidden, replace: forbidden }), useSearchParams: () => ({ get: () => null }) };
+      if (dependency === "@sumsub/websdk-react") return { default: () => null };
       if (dependency.startsWith("@phosphor-icons/react/dist/csr/")) return { [dependency.split("/").at(-1)!]: () => null };
       if (dependency === "@phosphor-icons/react/dist/csr/Moon") return { Moon: () => null };
       if (dependency === "@phosphor-icons/react/dist/csr/Sun") return { Sun: () => null };
@@ -82,11 +82,11 @@ function render(name: ScreenName, locale: Locale, preview = true, props: Record<
       if (dependency === "./PaymentProviderDemo") return { default: () => React.createElement("span", null, accountCopy(locale).providersDisconnected) };
       if (dependency === "./PaymentChannelOptions") return { default: () => React.createElement("span", null, paymentChannelText(locale, "notMoney")) };
       if (dependency === "@/lib/local-preview") return { isLocalPreview: preview, PREVIEW_WALLET, PREVIEW_RECIPIENT };
+      if (dependency === "@/lib/cause-v1-route") return { causeV1DraftReturnPath: () => null };
       if (dependency === "@/lib/money") return { xlmToStroopsExact };
       if (dependency === "@/lib/provider-demo") return { demoAmountMinor, nextDemoPaymentStatus };
       if (dependency === "@/lib/payment-channels") return paymentChannels;
       if (dependency === "@/lib/i18n/payment-channels") return { paymentChannelText };
-      if (dependency === "@/lib/verification/sumsub-demo") return { createSumsubDemoState, canPrepareSumsubDemo, canExploreSumsubDemo, canChooseSumsubDemoResult, transitionSumsubDemo, SUMSUB_CHECKLIST, SUMSUB_SAMPLE_DOCUMENTS };
       if (dependency === "@/lib/circles/allowance") return { KYC_TIER_CEILING };
       if (dependency === "@/components/ui/OperationalAllowanceExplainer") return { Stage2Pill: () => null, WhyExistsLink: box };
       if (dependency === "@/components/ui/OrganizerVerification") return { default: () => null };
@@ -187,12 +187,12 @@ for (const locale of LOCALES) {
     assert.equal(html.includes("Reading your signed-in Testnet wallet."), false); assert.doesNotMatch(html, /Wallet balance: /);
     assert.ok(html.includes("Testnet wallet balance unavailable")); assert.match(html, /disabled=""/); assert.equal(reads, 1);
   });
-  test(`${locale}: actual KYC surface localizes checklist and preserves no-verification/proposed-tier warnings`, () => {
+  test(`${locale}: actual KYC surface localizes live checklist and sandbox warnings`, () => {
     const kyc = render("KycTierScreen", locale);
-    for (const key of ["notConnected", "sumsubWarning", "identityDocumentBody", "selfieBody", "sumsubNoUpload", "webhookWarning", "memoryOnly", "noIdentityFooter"] as const) assert.ok(kyc.includes(c[key]), key);
-    const guarded = render("KycTierScreen", locale, false);
-    assert.ok(guarded.includes(c.simulationGuard));
-    assert.match(guarded, /disabled=""/);
+    for (const key of ["sumsubSandbox", "identityDocumentBody", "selfieBody", "kycCheckingStatus"] as const) assert.ok(kyc.includes(c[key]), key);
+    assert.ok(kyc.includes(accountText(locale, "previewChecks", { kind: c.individual })));
+    assert.match(kyc, /data-kyc-screen="true"/);
+    assert.doesNotMatch(kyc, /Sample photo|sample selfie|Choose an example result|Submit sample for review/);
   });
 }
 
@@ -205,7 +205,9 @@ test("owned rendered screens contain no untranslated user-facing JSX prose", () 
         const prose = node.text.trim();
         if (prose) assert.ok(allowed.test(prose), `${name} untranslated JSX: ${prose}`);
       }
-      if (ts.isJsxAttribute(node) && ["aria-label", "ariaLabel", "alt", "title"].includes(node.name.getText(ast)) && node.initializer && ts.isStringLiteral(node.initializer)) assert.fail(`${name} untranslated attribute: ${node.getText(ast)}`);
+      if (ts.isJsxAttribute(node) && ["aria-label", "ariaLabel", "alt", "title"].includes(node.name.getText(ast)) && node.initializer && ts.isStringLiteral(node.initializer)) {
+        if (!(node.name.getText(ast) === "alt" && node.initializer.text === "")) assert.fail(`${name} untranslated attribute: ${node.getText(ast)}`);
+      }
       ts.forEachChild(node, visit);
     }
     visit(ast);

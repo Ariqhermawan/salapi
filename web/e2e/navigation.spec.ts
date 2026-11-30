@@ -1,6 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { LOCALE_COOKIE } from "../lib/i18n/config";
-import { homeCampaign, mockHomeCampaigns } from "./helpers/home-campaigns";
+import { homeCause, mockHomeCauses } from "./helpers/home-campaigns";
 
 const homeSelector = '[data-testid="home-dashboard"], [data-testid="prototype-home"]';
 
@@ -24,25 +24,31 @@ async function back(page: Page) {
 test.beforeEach(async ({ page, context, baseURL }) => {
   await context.addCookies([{ name: LOCALE_COOKIE, value: "en", url: new URL(baseURL ?? "http://localhost:4747").origin }]);
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await mockHomeCampaigns(page, [homeCampaign("20", "Navigation QA campaign")]);
+  await mockHomeCauses(page, [
+    homeCause("20", "Navigation QA cause"),
+    homeCause("19", "Community QA cause", { category: "Community", recentDonorCount: 1 }),
+  ]);
 });
 
-test("Home cause detail Back returns to the actual Home entry", async ({ page }) => {
-  await home(page);
+test("Home Back restores the category and query on the actual Home entry", async ({ page }) => {
+  await home(page, "/app?entry=home-cause");
+  await page.getByRole("button", { name: "Search categories" }).click();
+  await page.getByRole("radio", { name: "Medical" }).click();
+  await expect(page).toHaveURL(/\/app\?entry=home-cause&cat=Medical$/);
   const route = page.url();
-  const firstCause = page.locator(`${homeSelector} section[aria-labelledby="prototype-home-causes"] [data-testid="home-live-campaign-card"]`).first();
-  await firstCause.getByText("Navigation QA campaign", { exact: true }).click();
-  await expect(page).toHaveURL(/\/campaigns\?id=20$/);
-  await expect(page.getByRole("button", { name: "Back", exact: true })).toBeVisible();
+  await expect(page.getByTestId("home-cause-pick")).toHaveAttribute("href", "/cause-v1/20");
+  await page.getByRole("link", { name: "See all", exact: true }).click();
+  await expect(page).toHaveURL(/\/causes\?c=Medical$/);
   await back(page);
   await expect(page).toHaveURL(new URL(route, page.url()).href);
   await expect(page.locator(homeSelector)).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "Category: Medical. Change" })).toBeVisible();
 });
 
 test("Home See all opens Causes and the separate campaign catalogs remain available", async ({ page }) => {
   await home(page);
   await page.locator(`${homeSelector} section[aria-labelledby="prototype-home-causes"]`).getByRole("link", { name: "See all", exact: true }).click();
-  await expect(page).toHaveURL(/\/campaigns\?mode=testnet$/);
+  await expect(page).toHaveURL(/\/causes$/);
   await expect(page.getByRole("heading", { name: "Causes", exact: true })).toBeVisible();
   await expect(page.getByRole("searchbox", { name: "Search causes", exact: true })).toBeVisible();
 

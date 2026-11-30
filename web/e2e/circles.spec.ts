@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { homeCampaign, mockHomeCampaigns } from "./helpers/home-campaigns";
+import { homeCause, mockHomeCauses } from "./helpers/home-campaigns";
 
 const donationEntry = /^(Preview a pledge|Donate Testnet XLM)$/;
 type DonationMode = "preview" | "testnet";
@@ -29,19 +29,19 @@ async function donationScreen(page: import("@playwright/test").Page, expected: D
   }
 }
 
-test("Home renders wallet actions and live Testnet campaigns with a distinct browse link", async ({ page }) => {
-  await mockHomeCampaigns(page, [homeCampaign("20", "Newest Testnet campaign")]);
+test("Home renders wallet actions and verified Testnet causes with a distinct browse link", async ({ page }) => {
+  await mockHomeCauses(page, [homeCause("20", "Newest Testnet cause")]);
   await page.goto("/", { waitUntil: "domcontentloaded", timeout: 45000 });
   const home = page.locator('[data-testid="home-dashboard"], [data-testid="prototype-home"]');
   await expect(home).toHaveCount(1);
   const actions = home.getByRole("navigation", { name: "Wallet actions", exact: true });
   for (const label of ["Top up", "Withdraw", "Send", "Receive"]) await expect(actions.getByRole("link", { name: label, exact: true })).toBeVisible();
   const causes = home.locator('section[aria-labelledby="prototype-home-causes"]');
-  const cards = causes.getByTestId("home-live-campaign-card");
+  const cards = causes.getByTestId("home-cause-pick");
   await expect(cards).toHaveCount(1);
-  await expect(cards.first()).toHaveAttribute("href", "/campaigns?id=20");
-  await expect(cards.first()).toContainText("Newest Testnet campaign");
-  await expect(causes.getByRole("link", { name: "See all", exact: true })).toHaveAttribute("href", "/campaigns?mode=testnet");
+  await expect(cards.first()).toHaveAttribute("href", "/cause-v1/20");
+  await expect(cards.first()).toContainText("Newest Testnet cause");
+  await expect(causes.getByRole("link", { name: "See all", exact: true })).toHaveAttribute("href", "/causes");
   await cards.first().click();
   await expect(page).toHaveURL(/\/campaigns\?id=20$/);
 });

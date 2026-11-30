@@ -6,7 +6,7 @@ import { createSupabaseServer } from "@/lib/supabase/server";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-type Authorization = { ok: true; publicKey: string } | { ok: false; error: string };
+type Authorization = { ok: true; ownerId: string; publicKey: string } | { ok: false; error: string };
 
 /** A request's verified, nonanonymous owner and saved public wallet only.
  * No demo fallback, custody decryption, provisioning, funding or profile data. */
@@ -41,7 +41,7 @@ export async function authenticatedArisanWallet(): Promise<Authorization> {
       .select("public_key").eq("user_id", userId).maybeSingle();
     if (error || typeof data?.public_key !== "string" || !StrKey.isValidEd25519PublicKey(data.public_key))
       return { ok: false, error: "Your saved wallet is unavailable. Prepare your Testnet wallet first." };
-    return { ok: true, publicKey: data.public_key };
+    return { ok: true, ownerId: userId, publicKey: data.public_key };
   } catch {
     return { ok: false, error: "Your saved wallet is unavailable. Prepare your Testnet wallet first." };
   }

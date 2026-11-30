@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { Keypair } from "@stellar/stellar-sdk";
-import { describeDisasterEvent, disasterError, disasterProposalId, formatStroops, parseDisasterAction, requireDisasterMembership } from "../lib/disaster.ts";
+import { describeDisasterEvent, disasterError, disasterProposalId, formatStroops, parseDisasterAction, requireDisasterMembership, splitStroopsEqually } from "../lib/disaster.ts";
 
 const [a, b, c, outsider] = Array.from({ length: 4 }, () => Keypair.random().publicKey());
 const signers = [a, b, c];
@@ -12,6 +12,12 @@ test("D3 proposal retains exact PHP-to-stroop conversion", () => {
   assert.equal(formatStroops(action[2]!), "1");
   assert.equal(formatStroops("10000001"), "1.0000001");
   assert.equal(formatStroops("0"), "0");
+});
+
+test("D3 equal NGO shares split only verified stroop integers", () => {
+  assert.deepEqual(splitStroopsEqually("16061538"), [8_030_769n, 8_030_769n]);
+  assert.deepEqual(splitStroopsEqually("5"), [2n, 3n]);
+  for (const value of ["-1", "1.5", 1, null]) assert.equal(splitStroopsEqually(value), null);
 });
 
 test("D3 activity classifies only contributions and executed disbursements as money events", () => {

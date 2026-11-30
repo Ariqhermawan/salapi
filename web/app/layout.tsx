@@ -1,6 +1,5 @@
 import type { Metadata, Viewport } from "next";
 import { connection } from "next/server";
-import { Outfit, Geist_Mono } from "next/font/google";
 import "@fontsource-variable/outfit";
 import "./globals.css";
 import BottomNav from "@/components/BottomNav";
@@ -21,12 +20,6 @@ import { MarketPricesProvider } from "@/components/MarketPricesProvider";
 import UsernameOnboarding from "@/components/UsernameOnboarding";
 import PrototypeRoomFill from "@/components/PrototypeRoomFill";
 import ResponsiveFrameTheme from "@/components/ResponsiveFrameTheme";
-
-const outfit = Outfit({ variable: "--font-geist-sans", preload: false });
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  preload: false,
-});
 
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? "https://salapi.app"),
@@ -84,7 +77,7 @@ export default async function RootLayout({
       lang="en"
       data-theme="light"
       data-local-preview={isLocalPreview ? "true" : undefined}
-      className={`${outfit.variable} ${geistMono.variable} h-full antialiased`}
+      className="h-full antialiased"
     >
       <body className="min-h-dvh">
         <a className="sl-skip" href="#app-content">Skip to content</a>

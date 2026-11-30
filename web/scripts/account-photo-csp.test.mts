@@ -41,6 +41,21 @@ test("avatar CSP permits only Google image domains and the configured storage or
   assert.match(csp, /frame-ancestors 'self'/);
 });
 
+test("Sumsub camera and iframe access is limited to the KYC route and provider origin", async () => {
+  const proxy = loadProxy("https://project-id.supabase.co");
+  const home = await proxy(request("/settings"));
+  assert.equal(home.headers.get("Permissions-Policy"), "camera=(), microphone=(), geolocation=()");
+  assert.match(home.headers.get("Content-Security-Policy")!, /frame-src 'none'/);
+  assert.doesNotMatch(home.headers.get("Content-Security-Policy")!, /api\.sumsub\.com/);
+
+  const kyc = await proxy(request("/you/kyc-tier"));
+  assert.equal(kyc.headers.get("Permissions-Policy"), 'camera=(self "https://api.sumsub.com"), microphone=(self "https://api.sumsub.com"), geolocation=()');
+  const csp = kyc.headers.get("Content-Security-Policy")!;
+  assert.match(csp, /frame-src https:\/\/api\.sumsub\.com/);
+  assert.match(csp, /connect-src .*https:\/\/api\.sumsub\.com/);
+  assert.equal(kyc.request.headers.get("Content-Security-Policy"), csp);
+});
+
 for (const url of ["", "not a URL", "http://project.supabase.co", "http://127.0.0.1:55421", "data:text/html,test", "https://user:pass@project.supabase.co"]) {
   test("avatar CSP excludes invalid or insecure storage configuration " + JSON.stringify(url), async () => {
     const response = await loadProxy(url)(request());
