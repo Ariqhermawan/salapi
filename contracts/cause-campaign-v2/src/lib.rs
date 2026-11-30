@@ -1,7 +1,8 @@
 #![no_std]
 
 //! Salapi Cause v4.2: one-time and staged causes, gross refunds, net goals,
-//! immutable payout terms, three-donor approval, and attested payouts.
+//! immutable payout terms, three-donor approval, and attested payouts, with
+//! explicit Testnet waiver releases.
 //! Published content is anchored by a SHA-256 digest; private documents never
 //! belong in this contract.
 use soroban_sdk::{
@@ -449,6 +450,80 @@ fn effective_state(env: &Env, campaign: &Campaign) -> Result<State, Error> {
 
 fn valid_text(value: &String, min: u32, max: u32) -> bool {
     value.len() >= min && value.len() <= max
+}
+
+fn release_stage(
+    env: &Env,
+    id: u64,
+    mut campaign: Campaign,
+    stage_index: u32,
+    mut stage: Stage,
+) -> Result<(), Error> {
+    let amount = stage.gross_funded;
+    campaign.escrow = campaign
+        .escrow
+        .checked_sub(amount)
+        .filter(|value| *value >= 0)
+        .ok_or(Error::Arithmetic)?;
+    stage.released = true;
+    campaign.stages.set(stage_index, stage.clone());
+    campaign.current_stage = campaign
+        .current_stage
+        .checked_add(1)
+        .ok_or(Error::Arithmetic)?;
+    campaign.last_release_at = Some(env.ledger().timestamp());
+    campaign.proof_hash = None;
+    campaign.proof_uri = String::from_str(env, "");
+    campaign.review_deadline = 0;
+    campaign.ratings_count = 0;
+    campaign.ratings_sum = 0;
+    campaign.state = if campaign.escrow == 0 || campaign.current_stage >= campaign.stages.len() {
+        State::Released
+    } else {
+        State::Scheduled
+    };
+    save(env, &campaign);
+    let token = token::Client::new(env, &campaign.config.token);
+    let vault: Address = env
+        .storage()
+        .instance()
+        .get(&DataKey::Vault)
+        .ok_or(Error::Missing)?;
+    let salapi: Address = env
+        .storage()
+        .instance()
+        .get(&DataKey::Salapi)
+        .ok_or(Error::Missing)?;
+    if stage.vault_fee > 0 {
+        token.transfer(&env.current_contract_address(), &vault, &stage.vault_fee);
+    }
+    if stage.salapi_fee > 0 {
+        token.transfer(&env.current_contract_address(), &salapi, &stage.salapi_fee);
+    }
+    if stage.organizer_fee > 0 {
+        token.transfer(
+            &env.current_contract_address(),
+            &campaign.config.creator,
+            &stage.organizer_fee,
+        );
+    }
+    if stage.funded > 0 {
+        token.transfer(
+            &env.current_contract_address(),
+            &campaign.config.beneficiary,
+            &stage.funded,
+        );
+    }
+    env.events().publish(
+        (symbol_short!("released"), id, stage_index),
+        (
+            stage.funded,
+            stage.vault_fee,
+            stage.salapi_fee,
+            stage.organizer_fee,
+        ),
+    );
+    Ok(())
 }
 
 #[contract]
@@ -1073,14 +1148,14 @@ impl CauseCampaignV2 {
         attestation: PayoutAttestation,
         signature: BytesN<64>,
     ) -> Result<(), Error> {
-        let mut campaign = load(&env, id)?;
+        let campaign = load(&env, id)?;
         campaign.config.creator.require_auth();
         let state = effective_state(&env, &campaign)?;
         if state != State::Approved && state != State::TestnetWaived {
             return Err(Error::BelowThreshold);
         }
         let stage_index = campaign.current_stage;
-        let mut stage = campaign
+        let stage = campaign
             .stages
             .get(stage_index)
             .ok_or(Error::InvalidStages)?;
@@ -1123,72 +1198,59 @@ impl CauseCampaignV2 {
         env.storage()
             .persistent()
             .extend_ttl(&nonce_key, TTL_THRESHOLD, TTL_EXTEND);
-        let amount = stage.gross_funded;
-        campaign.escrow = campaign
-            .escrow
-            .checked_sub(amount)
-            .filter(|value| *value >= 0)
+        release_stage(&env, id, campaign, stage_index, stage)
+    }
+
+    /// Testnet-only organizer release that records a wallet-specific waiver
+    /// and pays the approved stage without requiring an attestor signature.
+    pub fn release_testnet(env: Env, id: u64) -> Result<(), Error> {
+        let testnet_id = BytesN::from_array(&env, &TESTNET_NETWORK_ID);
+        if env.ledger().network_id() != testnet_id {
+            return Err(Error::InvalidAttestation);
+        }
+        let campaign = load(&env, id)?;
+        campaign.config.creator.require_auth();
+        if campaign.refund_started || campaign.proof_hash.is_none() {
+            return Err(Error::BelowThreshold);
+        }
+        let stage_index = campaign.current_stage;
+        let stage = campaign
+            .stages
+            .get(stage_index)
+            .ok_or(Error::InvalidStages)?;
+        let approved_at = stage.approved_at.ok_or(Error::BelowThreshold)?;
+        let release_deadline = approved_at
+            .checked_add(KYC_RELEASE_WINDOW_SECONDS)
             .ok_or(Error::Arithmetic)?;
-        stage.released = true;
-        campaign.stages.set(stage_index, stage.clone());
-        campaign.current_stage = campaign
-            .current_stage
-            .checked_add(1)
-            .ok_or(Error::Arithmetic)?;
-        campaign.last_release_at = Some(env.ledger().timestamp());
-        campaign.proof_hash = None;
-        campaign.proof_uri = String::from_str(&env, "");
-        campaign.review_deadline = 0;
-        campaign.ratings_count = 0;
-        campaign.ratings_sum = 0;
-        campaign.state = if campaign.escrow == 0 || campaign.current_stage >= campaign.stages.len()
+        if !stage.approved
+            || stage.ratings_count < RATINGS_REQUIRED
+            || campaign.ratings_count < RATINGS_REQUIRED
+            || env.ledger().timestamp() > release_deadline
         {
-            State::Released
-        } else {
-            State::Scheduled
-        };
-        save(&env, &campaign);
-        let token = token::Client::new(&env, &campaign.config.token);
-        let vault: Address = env
+            return Err(Error::BelowThreshold);
+        }
+        if stage.released || stage.gross_funded <= 0 {
+            return Err(Error::InvalidState);
+        }
+
+        let payout_wallet = campaign.config.beneficiary.clone();
+        let waiver_key = DataKey::TestnetKycWaived(id, stage_index, payout_wallet.clone());
+        let now = env.ledger().timestamp();
+        let waived_at: u64 = env
             .storage()
-            .instance()
-            .get(&DataKey::Vault)
-            .ok_or(Error::Missing)?;
-        let salapi: Address = env
-            .storage()
-            .instance()
-            .get(&DataKey::Salapi)
-            .ok_or(Error::Missing)?;
-        if stage.vault_fee > 0 {
-            token.transfer(&env.current_contract_address(), &vault, &stage.vault_fee);
-        }
-        if stage.salapi_fee > 0 {
-            token.transfer(&env.current_contract_address(), &salapi, &stage.salapi_fee);
-        }
-        if stage.organizer_fee > 0 {
-            token.transfer(
-                &env.current_contract_address(),
-                &campaign.config.creator,
-                &stage.organizer_fee,
-            );
-        }
-        if stage.funded > 0 {
-            token.transfer(
-                &env.current_contract_address(),
-                &campaign.config.beneficiary,
-                &stage.funded,
-            );
-        }
+            .persistent()
+            .get(&waiver_key)
+            .map_or(now, |current: u64| current.min(now));
+        env.storage().persistent().set(&waiver_key, &waived_at);
+        env.storage()
+            .persistent()
+            .extend_ttl(&waiver_key, TTL_THRESHOLD, TTL_EXTEND);
         env.events().publish(
-            (symbol_short!("released"), id, stage_index),
-            (
-                stage.funded,
-                stage.vault_fee,
-                stage.salapi_fee,
-                stage.organizer_fee,
-            ),
+            (symbol_short!("testwaive"), id, stage_index),
+            (payout_wallet, waived_at),
         );
-        Ok(())
+
+        release_stage(&env, id, campaign, stage_index, stage)
     }
 
     pub fn refund(env: Env, id: u64, donor: Address) -> Result<(), Error> {

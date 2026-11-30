@@ -12,7 +12,7 @@ import { causeV1DonationSplit } from "@/lib/cause-v1-money";
 import { readAccountSpending } from "@/lib/server/accountSpending";
 import { getAuthenticatedSigner } from "@/lib/server/userWallet";
 import { readApprovedSumsubPassForWallet } from "@/lib/server/sumsub";
-import { attestCauseV2KycPass, attestCauseV2TestnetKycWaiver, causeV2TestnetKycWaiverEnabled,
+import { attestCauseV2KycPass, causeV2TestnetKycWaiverEnabled,
   readCauseV2Campaign, verifiedCauseV2Deployment } from "@/lib/server/causeCampaignV2";
 import { causeCampaignV2Id, readContract, sc, prepareContractCallAs,
   preparedContractCallHashAs, submitPreparedContractCallAs, submittedTransactionStatus, txLink } from "@/lib/server/stellar";
@@ -128,11 +128,6 @@ async function payoutKycMode(campaign: CauseV2Campaign, stageIndex: number, waiv
     recordSumsubPass: async pass => {
       const marked = await attestCauseV2KycPass(pass);
       if (!marked.ok) throw new Error(marked.error);
-    },
-    recordTestnetWaiver: async () => {
-      const waived = await attestCauseV2TestnetKycWaiver({ campaignId: campaign.id, stageIndex,
-        walletAddress: campaign.config.beneficiary });
-      if (!waived.ok) throw new Error(waived.error);
     },
   });
 }
@@ -336,7 +331,7 @@ export async function causeV2PrepareRating(campaignIdValue: unknown, starsValue:
     if (!Number.isInteger(starsValue) || Number(starsValue) < 1 || Number(starsValue) > 5) throw new Error("Choose a rating from 1 to 5.");
     const wallet = await getConfirmationWallet();
     const { contractId, campaign, stageIndex } = await ratingEligibility(campaignIdValue, wallet.address);
-    const args = [sc.u64(BigInt(campaign.id)), sc.addr(wallet.address), sc.u32(Number(starsValue)), xdr.ScVal.scvVec([])];
+    const args = [sc.u64(BigInt(campaign.id)), sc.addr(wallet.address), sc.u32(Number(starsValue)), xdr.ScVal.scvVoid()];
     const prepared = await prepareContractCallAs(wallet.address, contractId, "rate", args);
     const intent = await createConfirmationIntent({ action: "cause_v2_rate",
       payload: { kind: "cause_v2_rate", contractId, campaignId: campaign.id, stageIndex, donor: wallet.address,
@@ -357,7 +352,7 @@ export async function causeV2ConfirmRating(intentId: string) {
     const { contractId, campaign, stageIndex } = await ratingEligibility(p.campaignId, signer.publicKey);
     if (stageIndex !== p.stageIndex || !sameSnapshot(p.snapshot, campaign, stageIndex))
       throw new Error("Payout stage changed. Refresh and review your rating again.");
-    const args = [sc.u64(BigInt(campaign.id)), sc.addr(signer.publicKey), sc.u32(Number(p.stars)), xdr.ScVal.scvVec([])];
+    const args = [sc.u64(BigInt(campaign.id)), sc.addr(signer.publicKey), sc.u32(Number(p.stars)), xdr.ScVal.scvVoid()];
     const expected = { source: signer.publicKey, contractId, method: "rate", args, feeStroops: intent.feeStroops };
     const hash = preparedContractCallHashAs(signer.secret, intent.transactionXdr, expected);
     await saveOperation({ ownerId: intent.ownerId, walletAddress: signer.publicKey, contractId, campaignId: campaign.id,
@@ -519,19 +514,31 @@ export async function causeV2PrepareRelease(campaignIdValue: unknown, waiverOptI
     if (claimCampaign.currentStage !== index || !claimStage || claimStage.grossFunded !== stage.grossFunded
       || (claimCampaign.state !== "Approved" && claimCampaign.state !== "TestnetWaived"))
       throw new Error("Payout stage changed while its KYC evidence was being recorded. Review the claim again.");
-    const pinned = await readContract(contractId, "payout_attestation_key");
-    const { key } = checkedKycSecret(contractId, pinned);
-    const now = await readContract(contractId, "clock");
-    if (typeof now !== "bigint" || now <= 0n) throw new Error("The Testnet clock is unavailable.");
-    const claim = makePayoutAttestation({ contractId, campaignId: claimCampaign.id, stageIndex: index,
-      wallet: claimCampaign.config.beneficiary, now, key });
-    const args = [sc.u64(BigInt(campaign.id)), claim.attestation, sc.bytes(claim.signature)];
-    const prepared = await prepareContractCallAs(wallet.address, contractId, "release", args);
+    let method: "release" | "release_testnet";
+    let args: ReturnType<typeof sc.u64>[];
+    let attestation: Record<string, unknown> | null = null;
+    let signerCheck: string | null = null;
+    if (kycMode === "testnet_waiver") {
+      method = "release_testnet";
+      args = [sc.u64(BigInt(campaign.id))];
+    } else {
+      const pinned = await readContract(contractId, "payout_attestation_key");
+      const { key } = checkedKycSecret(contractId, pinned);
+      const now = await readContract(contractId, "clock");
+      if (typeof now !== "bigint" || now <= 0n) throw new Error("The Testnet clock is unavailable.");
+      const claim = makePayoutAttestation({ contractId, campaignId: claimCampaign.id, stageIndex: index,
+        wallet: claimCampaign.config.beneficiary, now, key });
+      method = "release";
+      args = [sc.u64(BigInt(campaign.id)), claim.attestation, sc.bytes(claim.signature)];
+      attestation = claim.payload;
+      signerCheck = createHash("sha256").update(key.rawPublicKey()).digest("hex");
+    }
+    const prepared = await prepareContractCallAs(wallet.address, contractId, method, args);
     const intent = await createConfirmationIntent({ action: "cause_v2_release",
       payload: { kind: "cause_v2_release", contractId, campaignId: campaign.id, stageIndex: index,
-        creator: wallet.address, amountStroops: stage.grossFunded, attestation: claim.payload, kycMode,
+        creator: wallet.address, amountStroops: stage.grossFunded, attestation, kycMode,
         testnetWaiverOptIn: kycMode === "testnet_waiver",
-        snapshot: stateSnapshot(claimCampaign, index), signerCheck: createHash("sha256").update(key.rawPublicKey()).digest("hex") },
+        snapshot: stateSnapshot(claimCampaign, index), signerCheck },
       transactionXdr: prepared.transactionXdr, feeStroops: prepared.feeStroops, expectedWallet: wallet });
     return { ok: true as const, intentId: intent.id, campaignId: campaign.id, stageIndex: index,
       stageTitle: stage.title, amountStroops: stage.grossFunded, beneficiary: campaign.config.beneficiary,
@@ -555,28 +562,28 @@ export async function causeV2ConfirmRelease(intentId: string) {
     if ((campaign.state !== "Approved" && campaign.state !== "TestnetWaived") || !sameSnapshot(p.snapshot, campaign, stageIndex)
       || campaign.currentStage !== stageIndex || campaign.stages[stageIndex]?.grossFunded !== p.amountStroops)
       throw new Error("Payout stage changed. Refresh and review your claim again.");
-    if (p.kycMode === "sumsub") {
+    const expected = await (async () => {
+      if (p.kycMode === "testnet_waiver") {
+        if (!causeV2TestnetKycWaiverEnabled()) throw new Error("The Testnet-only KYC waiver is disabled.");
+        return { source: signer.publicKey, contractId, method: "release_testnet",
+          args: [sc.u64(BigInt(campaign.id))], feeStroops: intent.feeStroops };
+      }
       await payoutKycMode(campaign, stageIndex, false);
-    } else {
-      if (!causeV2TestnetKycWaiverEnabled()) throw new Error("The Testnet-only KYC waiver is disabled.");
-      const waived = await attestCauseV2TestnetKycWaiver({ campaignId: campaign.id, stageIndex,
-        walletAddress: campaign.config.beneficiary });
-      if (!waived.ok) throw new Error(waived.error);
-    }
-    const pinned = await readContract(contractId, "payout_attestation_key");
-    const { key } = checkedKycSecret(contractId, pinned);
-    const now = await readContract(contractId, "clock");
-    if (typeof now !== "bigint") throw new Error("The Testnet clock is unavailable.");
-    if (!record(p.attestation) || p.attestation.contractId !== contractId
-      || p.attestation.campaignId !== campaign.id || p.attestation.stageIndex !== stageIndex
-      || p.attestation.payoutWallet !== campaign.config.beneficiary
-      || BigInt(String(p.attestation.issuedAt)) > now || now - BigInt(String(p.attestation.issuedAt)) > 300n
-      || BigInt(String(p.attestation.expiresAt)) <= now
-      || createHash("sha256").update(key.rawPublicKey()).digest("hex") !== p.signerCheck)
-      throw new Error("The payout attestation expired. Review the claim again.");
-    const { attestation, signature } = parsePayoutAttestation(p.attestation, pinned);
-    const args = [sc.u64(BigInt(campaign.id)), attestation, sc.bytes(signature)];
-    const expected = { source: signer.publicKey, contractId, method: "release", args, feeStroops: intent.feeStroops };
+      const pinned = await readContract(contractId, "payout_attestation_key");
+      const { key } = checkedKycSecret(contractId, pinned);
+      const now = await readContract(contractId, "clock");
+      if (typeof now !== "bigint") throw new Error("The Testnet clock is unavailable.");
+      if (!record(p.attestation) || p.attestation.contractId !== contractId
+        || p.attestation.campaignId !== campaign.id || p.attestation.stageIndex !== stageIndex
+        || p.attestation.payoutWallet !== campaign.config.beneficiary
+        || BigInt(String(p.attestation.issuedAt)) > now || now - BigInt(String(p.attestation.issuedAt)) > 300n
+        || BigInt(String(p.attestation.expiresAt)) <= now
+        || createHash("sha256").update(key.rawPublicKey()).digest("hex") !== p.signerCheck)
+        throw new Error("The payout attestation expired. Review the claim again.");
+      const { attestation, signature } = parsePayoutAttestation(p.attestation, pinned);
+      return { source: signer.publicKey, contractId, method: "release",
+        args: [sc.u64(BigInt(campaign.id)), attestation, sc.bytes(signature)], feeStroops: intent.feeStroops };
+    })();
     const hash = preparedContractCallHashAs(signer.secret, intent.transactionXdr, expected);
     await saveOperation({ ownerId: intent.ownerId, walletAddress: signer.publicKey, contractId, campaignId: campaign.id,
       action: "release", transactionHash: hash, transactionXdr: intent.transactionXdr, feeStroops: intent.feeStroops,
@@ -589,8 +596,14 @@ export async function causeV2ConfirmRelease(intentId: string) {
     const after = await readCauseV2Campaign(campaign.id);
     if (!after.campaign.stages[stageIndex]?.released || after.campaign.currentStage <= stageIndex)
       throw new Error("Claim confirmed; ledger state is still syncing.");
+    if (p.kycMode === "testnet_waiver") {
+      const waiver = await readContract(contractId, "testnet_kyc_waived", [
+        sc.u64(BigInt(campaign.id)), sc.u32(stageIndex), sc.addr(campaign.config.beneficiary),
+      ]);
+      if (typeof waiver !== "bigint") throw new Error("Claim confirmed; Testnet waiver state is still syncing.");
+    }
     const receipt = { campaignId: campaign.id, stageIndex, amountStroops: p.amountStroops, beneficiary: campaign.config.beneficiary,
-      action: "release", transactionHash: result.hash, transactionLink: txLink(result.hash) };
+      action: "release", kycMode: p.kycMode, transactionHash: result.hash, transactionLink: txLink(result.hash) };
     await updateOperation(intent.ownerId, signer.publicKey, contractId, hash, "confirmed", receipt);
     return { ok: true as const, ...receipt, hash: result.hash, link: txLink(result.hash) };
   } catch (error) { return fail(error); }
@@ -707,7 +720,14 @@ export async function causeV2CheckOperation(transactionHashValue: unknown) {
     } else if (data.action === "release") {
       const stageIndex = Number(payload.stageIndex);
       if (!campaign.stages[stageIndex]?.released || campaign.currentStage <= stageIndex) throw new Error("Claim transaction is still syncing.");
-      receipt = { campaignId, stageIndex, amountStroops: payload.amountStroops, action: "release", transactionHash: status.hash, transactionLink: txLink(status.hash) };
+      if (payload.kycMode === "testnet_waiver") {
+        const waiver = await readContract(contractId, "testnet_kyc_waived", [
+          sc.u64(BigInt(campaignId)), sc.u32(stageIndex), sc.addr(campaign.config.beneficiary),
+        ]);
+        if (typeof waiver !== "bigint") throw new Error("Testnet waiver is still syncing.");
+      }
+      receipt = { campaignId, stageIndex, amountStroops: payload.amountStroops, action: "release",
+        kycMode: payload.kycMode, transactionHash: status.hash, transactionLink: txLink(status.hash) };
     } else if (data.action === "refund") {
       const contribution = await readContract(contractId, "contribution", [sc.u64(BigInt(campaignId)), sc.addr(wallet.address)]);
       if (!record(contribution) || contribution.refunded !== true) throw new Error("Refund transaction is still syncing.");
