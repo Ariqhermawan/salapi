@@ -35,6 +35,7 @@ for (const viewport of [{ width: 320, height: 740 }, { width: 390, height: 844 }
         if (phase !== "Open") { fixture.setPhase(phase); await page.clock.fastForward(5100); }
         const rows = page.getByTestId("arisan-member-row");
         await expect(rows).toHaveCount(5);
+        await expect(page.getByRole("tab", { name: "Schedule", exact: true })).toHaveAttribute("aria-selected", "true");
         for (let index = 0; index < 4; index++) {
           const deposit = rows.nth(index).getByTestId("arisan-member-deposit");
           await expect(deposit).toHaveAttribute("data-stroops", "500000000");
@@ -52,6 +53,8 @@ for (const viewport of [{ width: 320, height: 740 }, { width: 390, height: 844 }
           const guide = page.getByTestId("arisan-next-step");
           await expect(guide).toBeVisible();
           await expect(guide).toContainText(copy.nextStep);
+          await expect(guide).toContainText("Draw day · Round 2 of 5");
+          await expect(guide.locator("[data-complete='true']")).toHaveCount(phase === "Finalizable" ? 4 : 0);
           await expect(guide).toContainText(phase === "Commit" ? copy.enterHelp : phase === "Reveal" ? copy.revealHelp : copy.drawHelp);
           await expect(guide).toContainText(copy.localTime);
           await expect(guide).toContainText(copy.entryDeadline);
@@ -79,11 +82,11 @@ for (const viewport of [{ width: 320, height: 740 }, { width: 390, height: 844 }
           const complete = page.getByRole("region", { name: "Your next action", exact: true });
           await expect(complete).toContainText(copy.newCycleHelp);
           const history = page.locator("details").filter({ has: page.locator("ol") });
-          await expect(history).toHaveCount(1);
-          await expect(history).not.toHaveAttribute("open", "");
+          await expect(history).toHaveCount(0);
           const openHistory = complete.getByRole("button", { name: copy.viewHistory, exact: true });
           await expect(openHistory).toBeEnabled();
           await openHistory.click();
+          await expect(history).toHaveCount(1);
           await expect(history).toHaveAttribute("open", "");
           await expect(history.locator("ol > li")).toHaveCount(5);
           await expect(complete.getByRole("link", { name: copy.newCycle, exact: true })).toHaveAttribute("href", "/arisan/new");

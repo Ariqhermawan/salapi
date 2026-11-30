@@ -17,13 +17,14 @@ import { commitPreviewArisanSession, readPreviewArisanRoom, savePreviewArisanRoo
 import { PREVIEW_WALLET } from "@/lib/local-preview";
 import type { ArisanReviewedInvitation } from "@/lib/arisan-invitation";
 import { pesosToStroopsExact } from "@/lib/money";
+import { formatArisanScheduleTime } from "@/lib/arisan-schedule";
 
 // Invite codes are 6 chars from {digits 2–9, A–Z minus O/I}.
 const INVITE_CODE = /^[A-HJ-NP-Z2-9]{6}$/;
 const subscribeHydration = () => () => {};
 const clientHydrationSnapshot = () => true;
 const serverHydrationSnapshot = () => false;
-type JoinRoom = { id: number; name: string; memberTarget: number; memberCount: number; sharePesos: number; cadence: string; cadenceSecs?: number; status: string; isMember: boolean; joinDeadline: number; shareStroops?: string; depositStroops?: string; viewer?: string | null };
+type JoinRoom = { id: number; name: string; memberTarget: number; memberCount: number; sharePesos: number; cadence: string; cadenceSecs?: number; status: string; isMember: boolean; joinDeadline: number; firstKocok?: number; timeZone?: string | null; shareStroops?: string; depositStroops?: string; viewer?: string | null };
 type ReviewedInvite = Readonly<{ room: Readonly<JoinRoom>; invitation: Readonly<ArisanReviewedInvitation> }>;
 function formatXlm(stroops: string) {
   const value = BigInt(stroops);
@@ -32,13 +33,14 @@ function formatXlm(stroops: string) {
 
 export default function ArisanJoinScreen() {
   const submission = useUnresolvedSubmission("arisan:rooms");
-  const { t, currency } = useT();
+  const { t, currency, locale } = useT();
   const router = useRouter();
   const goBack = useGoBack("/arisan");
   const hydrated = useSyncExternalStore(subscribeHydration, clientHydrationSnapshot, serverHydrationSnapshot);
   const [code, setCode] = useState("");
   const [, start] = useTransition();
   const [activeOperation, setActiveOperation] = useState<"review" | "join" | null>(null);
+  const [confirming, setConfirming] = useState(false);
   const operation = useRef<"review" | "join" | null>(null);
   const reviewRequest = useRef(0);
   const mounted = useRef(true);
@@ -69,11 +71,13 @@ export default function ArisanJoinScreen() {
     reviewedRef.current = null;
     setActiveOperation(null);
     setReviewed(null);
+    setConfirming(false);
     setError(null);
   }
 
   function back() {
     if (!mounted.current || operation.current === "join" || submission.locked) return;
+    if (confirming) { setConfirming(false); setError(null); return; }
     const wasReviewed = reviewedRef.current !== null;
     resetReview();
     if (!wasReviewed) goBack();
@@ -134,6 +138,12 @@ export default function ArisanJoinScreen() {
       }
     });
   }
+  function continueToConfirm() {
+    if (!mounted.current || pending || !reviewed || reviewedRef.current !== reviewed) return;
+    if (reviewed.room.isMember) return;
+    setError(null);
+    setConfirming(true);
+  }
   function review() {
     if (!mounted.current || operation.current || submission.locked || !canSubmit) return;
     const requestedCode = code;
@@ -168,7 +178,8 @@ export default function ArisanJoinScreen() {
           if (requestedCode !== "FAM234") { setError("This local example uses invite code FAM234."); return; }
           const saved = readPreviewArisanRoom(1);
           if (saved) { accept(saved); return; }
-          accept({ id: 1, name: "Family arisan", memberTarget: 5, memberCount: 4, sharePesos: 250, cadence: "Weekly", cadenceSecs: 604800, status: "Open", isMember: false, joinDeadline: Math.floor(Date.now()/1000)+86400 }); return;
+          const now = Math.floor(Date.now()/1000);
+          accept({ id: 1, name: "Family Circle", memberTarget: 4, memberCount: 2, sharePesos: 145, cadence: "Weekly", cadenceSecs: 604800, status: "Open", isMember: false, joinDeadline: now+86400, firstKocok: now+172800, timeZone: "UTC" }); return;
         }
         const resolved = await arisanResolveCode(requestedCode);
         if (!isCurrent()) return;
@@ -190,11 +201,27 @@ export default function ArisanJoinScreen() {
         leading={
           <button type="button" aria-label="Back to arisan rooms" onClick={back} disabled={activeOperation === "join" || submission.locked} style={{ width: 44, height: 44, borderRadius: 22, border: "none", background: "rgba(11,18,32,.04)", color: T.ink, display: "inline-flex", alignItems: "center", justifyContent: "center" }}>{Ico.back({})}</button>
         }
-        title={t("arisan.join.title")}
+        title={confirming ? "Confirm" : t("arisan.join.title")}
       />
 
-      <header className={styles.formIntro}><div><span className={styles.eyebrow}>{room ? "Review your invitation" : "Join a circle · Testnet"}</span><h1>{room ? "Know the terms first." : "Your circle is waiting."}</h1><p>{isLocalPreview ? "Use FAM234 to try the local join flow. Example data only." : "Enter an invite code from someone you know. Review the deposit before joining."}</p></div><Image width={112} height={112} src="/illustrations/arisan.png" className={styles.doodle} alt="A small community sharing a money pool" /></header>
-      {room && reviewed ? <div className={styles.body}><section className={styles.review}><h2>{room.name}</h2><dl><dt>Members</dt><dd>{room.memberCount}/{room.memberTarget}</dd><dt>Schedule</dt><dd>{room.cadenceSecs ? `${room.cadenceSecs} seconds between rounds (${isLocalPreview ? "local example" : "Testnet"})` : t("arisan.cadence." + room.cadence)}</dd><dt>Share per round</dt><dd>{formatXlm(reviewed.invitation.shareStroops)} Testnet XLM</dd><dt>Your upfront deposit</dt><dd>{formatXlm(reviewed.invitation.depositStroops)} Testnet XLM</dd><dt>Status</dt><dd>{room.status}</dd></dl><p className={styles.muted}>Illustrative display only: share {formatLocal(room.sharePesos,currency)}; upfront deposit {formatLocal(room.memberTarget*room.sharePesos,currency)}.</p><p className={styles.muted}>Deposit = {room.memberTarget} × your share. It funds all rounds before the first draw. Live rooms move valueless Testnet XLM; display currency is illustrative.</p></section>{error && <p role="alert" className={styles.error}>{error}</p>}{room.isMember ? <Btn onClick={() => router.push(`/arisan/${room.id}`)}>View your room</Btn> : <Btn onClick={submit} disabled={pending || room.status !== "Open" || room.memberCount >= room.memberTarget || room.joinDeadline <= reviewClock} loading={pending}>{isLocalPreview ? "Join local example" : "Confirm deposit and join"}</Btn>}<Btn kind="secondary" onClick={resetReview} disabled={pending}>Use another invite</Btn></div> : <>
+      {confirming && room && reviewed ? <div className={styles.body}>
+        <header className={styles.confirmIntro}><span>Joining {room.name}</span><h1>Lock your deposit.</h1><p>This is the last step. Your deposit leaves your wallet when you confirm.</p></header>
+        <section className={styles.lockCard} aria-label="Deposit to lock">
+          <span className={styles.lockIcon} aria-hidden="true">{Ico.lock({ size: 19, c: T.action })}</span>
+          <div><p className={styles.eyebrow}>You will lock</p><p className={styles.lockAmount}><strong>{formatXlm(reviewed.invitation.depositStroops)} Testnet XLM</strong><span>({room.memberTarget} × {formatXlm(reviewed.invitation.shareStroops)} XLM)</span></p><p className={styles.lockCopy}>This covers your share across all {room.memberTarget} rounds. No additional deposit is due each round.</p></div>
+        </section>
+        <dl className={styles.confirmRows}>
+          <div><dt>Room</dt><dd>{room.name}</dd></div>
+          <div><dt>Members</dt><dd>{room.memberCount} of {room.memberTarget} joined</dd></div>
+          <div><dt>First draw</dt><dd>{room.firstKocok && room.timeZone ? formatArisanScheduleTime(room.firstKocok, room.timeZone, ({ en: "en-US", id: "id-ID", tl: "fil-PH", vi: "vi-VN" } as const)[locale]) : room.firstKocok ? new Date(room.firstKocok * 1000).toLocaleString() : "See the room schedule"}</dd></div>
+          <div><dt>If the room is cancelled</dt><dd>Your deposit is returned before the room starts.</dd></div>
+        </dl>
+        <p className={styles.confirmHint}>The contract runs each draw after the entry and reveal windows close. If no member reveals, the contract uses a predictable fallback rather than a fresh random draw. Testnet XLM has no monetary value.</p>
+        {error && <p role="alert" className={styles.error}>{error}</p>}
+        <div className={styles.confirmActions}><Btn kind="secondary" onClick={back} disabled={pending}>Back</Btn><Btn onClick={submit} disabled={pending || room.status !== "Open" || room.memberCount >= room.memberTarget || room.joinDeadline <= reviewClock} loading={pending}>{isLocalPreview ? "Join local example" : "Confirm and join"}</Btn></div>
+        <p className={styles.muted}>Illustrative display only: share {formatLocal(room.sharePesos,currency)}; upfront deposit {formatLocal(room.memberTarget*room.sharePesos,currency)}.</p>
+      </div> : <>
+      <header className={styles.formIntro}><div><span className={styles.eyebrow}>Join a circle · Testnet</span><h1>Your circle is waiting.</h1><p>{isLocalPreview ? "Use FAM234 to try the local join flow. Example data only." : "Enter an invite code from someone you know. Review the deposit before joining."}</p></div><Image width={112} height={112} src="/illustrations/arisan.png" className={styles.doodle} alt="A small community sharing a money pool" /></header>
       <div style={{ padding: "24px 16px 0" }}>
         <Card p={24} style={{ background: "#F2EFE7" }}>
           <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: "0.12em", textTransform: "uppercase", color: T.slate }}>
@@ -206,7 +233,7 @@ export default function ArisanJoinScreen() {
             spellCheck={false}
             placeholder="FAM234"
             aria-label={t("arisan.join.codeLabel")}
-            disabled={!hydrated || pending}
+            disabled={!hydrated || pending || !!reviewed}
             onChange={(e) => { if (!mounted.current || operation.current || submission.locked) return; reviewRequest.current++; reviewedRef.current = null; setReviewed(null); setCode(clean(e.target.value)); setError(null); }}
             style={{
               width: "100%",
@@ -240,16 +267,34 @@ export default function ArisanJoinScreen() {
         <Btn
           kind="primary"
           onClick={review}
-          disabled={!hydrated || !canSubmit || pending}
+          disabled={!hydrated || !canSubmit || pending || !!reviewed}
           loading={pending}
         >
-          Review invitation
+          Continue
         </Btn>
       </div>
 
       <div style={{ padding: "16px 24px 0", fontSize: 12, color: T.slate, lineHeight: 1.5, textAlign: "center" }}>
         {isLocalPreview ? "No funds are locked in this local demonstration." : t("arisan.join.footer")}
       </div>
+      {room && reviewed ? <div className={styles.reviewBackdrop} role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) resetReview(); }}>
+        <section className={styles.reviewSheet} role="dialog" aria-modal="true" aria-label="Review invitation">
+          <header><h2>Review invitation</h2><button type="button" aria-label="Close invitation review" onClick={resetReview}>×</button></header>
+          <dl className={styles.confirmRows}>
+            <div><dt>Room</dt><dd>{room.name}</dd></div>
+            <div><dt>Members</dt><dd>{room.memberCount} of {room.memberTarget} joined</dd></div>
+            <div><dt>Share per round</dt><dd>{formatXlm(reviewed.invitation.shareStroops)} Testnet XLM</dd></div>
+            <div><dt>First draw</dt><dd>{room.firstKocok && room.timeZone ? formatArisanScheduleTime(room.firstKocok, room.timeZone, ({ en: "en-US", id: "id-ID", tl: "fil-PH", vi: "vi-VN" } as const)[locale]) : room.firstKocok ? new Date(room.firstKocok * 1000).toLocaleString() : "See the room schedule"}</dd></div>
+            <div><dt>How often</dt><dd>{room.cadenceSecs ? `${room.cadenceSecs} seconds between rounds (${isLocalPreview ? "local example" : "Testnet"})` : t("arisan.cadence." + room.cadence)}</dd></div>
+            <div><dt>Join deadline</dt><dd>{room.joinDeadline ? new Date(room.joinDeadline * 1000).toLocaleString() : "See the room schedule"}</dd></div>
+            <div><dt>Your deposit</dt><dd>{formatXlm(reviewed.invitation.depositStroops)} Testnet XLM</dd></div>
+          </dl>
+          <p className={styles.confirmHint}>Illustrative display only: share {formatLocal(room.sharePesos,currency)}; upfront deposit {formatLocal(room.memberTarget*room.sharePesos,currency)}.</p>
+          <p className={styles.confirmHint}>Joining locks the full deposit. It is returned if the room is cancelled before it starts. Testnet XLM has no monetary value.</p>
+          <div className={styles.reviewActions}>{room.isMember ? <Btn onClick={() => router.push(`/arisan/${room.id}`)}>View your room</Btn> : <Btn onClick={continueToConfirm} disabled={pending || room.status !== "Open" || room.memberCount >= room.memberTarget || room.joinDeadline <= reviewClock}>Continue</Btn>}<Btn kind="secondary" onClick={resetReview} disabled={pending}>Use another invite</Btn></div>
+          {error && <p role="alert" className={styles.error}>{error}</p>}
+        </section>
+      </div> : null}
       </>}
     </div>
   );
