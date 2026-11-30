@@ -97,7 +97,16 @@ test("legacy NGO directory alias opens the Disaster Vault NGO directory", async 
   const directory = page.getByRole("region", { name: "All NGOs" });
   await expect(directory).toBeVisible();
   await expect(directory).toBeInViewport();
-  await expect(page.getByRole("group", { name: "NGO category" })).toBeVisible();
+  await expect(directory.getByRole("group", { name: "NGO category" })).toBeVisible();
+  await expect(directory.getByText("No verified NGO profiles are available yet. The Disaster Vault organization registry is not connected.", { exact: true })).toBeVisible();
+  await expect(directory.getByText("0", { exact: true })).toBeVisible();
+  await expect(directory.getByText("Tulong Cebu Relief", { exact: true })).toHaveCount(0);
+  await expect(page.getByText("On-chain approvals and guardian controls", { exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: /Review original D3 balance, history and guardian controls/ })).toBeVisible();
+  await directory.getByRole("button", { name: "Relief", exact: true }).click();
+  await expect(page).toHaveURL(/\/vault\?cat=relief$/);
+  await expect(directory.getByRole("button", { name: "Relief", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(directory.getByText("No verified NGO profiles are available yet.", { exact: false })).toBeVisible();
 });
 
 test("Arisan create flow returns to its room list", async ({ page }) => {

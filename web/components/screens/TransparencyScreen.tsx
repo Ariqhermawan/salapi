@@ -12,6 +12,7 @@ import { formatStroops } from "@/lib/format-stroops";
 import { splitStroopsEqually } from "@/lib/disaster";
 import DisasterControls from "@/components/DisasterControls";
 import DisasterPartnersV4 from "@/components/DisasterPartnersV4";
+import DisasterNgoDirectory from "@/components/screens/DisasterNgoDirectory";
 import { CampaignEvidence } from "@/components/screens/CampaignScreen";
 import type { Locale } from "@/lib/i18n/config";
 import styles from "./VaultsRevamp.module.css";
@@ -164,6 +165,7 @@ export default function TransparencyScreen({ initialPhase = "view" }: { initialP
     const params = new URLSearchParams(searchParams.toString());
     params.delete("tab");
     params.delete("filter");
+    params.delete("cat");
     if (tab === "activity") params.set("tab", "activity");
     const query = params.toString();
     router.replace(`/vault${query ? `?${query}` : ""}`, { scroll: false });
@@ -496,6 +498,7 @@ export default function TransparencyScreen({ initialPhase = "view" }: { initialP
             </div>
             <p>Contributions stay open while payouts are paused. The rolling cap is checked once against the pool balance before either transfer; both transfers execute in one contract transaction.</p>
           </section>
+          <DisasterNgoDirectory />
           <section className={styles.payoutDisclosure} aria-labelledby="legacy-d3-title">
             <h2 id="legacy-d3-title">Original D3 pool</h2>
             <p>The original D3 balance, recent contribution history, and any unsettled proposals remain on their original contract. No funds or obligations move to v4.</p>

@@ -7,12 +7,12 @@ import { ArrowRight, UsersThree } from "@phosphor-icons/react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   DISASTER_NGO_CATEGORIES,
-  DISASTER_NGOS,
   disasterNgoCategoryFromLink,
-  disasterNgosIn,
   type DisasterNgoCategoryId,
 } from "@/lib/disaster-ngos";
 import styles from "./VaultsRevamp.module.css";
+
+type VerifiedNgo = { id: string; name: string; place: string; category: DisasterNgoCategoryId };
 
 export default function DisasterNgoDirectory() {
   const params = useSearchParams();
@@ -22,7 +22,9 @@ export default function DisasterNgoDirectory() {
   const rawCategory = params.get("cat");
   const scrolledToLinkedCategory = useRef(false);
   const category = disasterNgoCategoryFromLink(rawCategory);
-  const ngos = disasterNgosIn(category);
+  // shortcut: no verified NGO registry is connected; use registry-backed entries when one exists.
+  const verifiedNgos: VerifiedNgo[] = [];
+  const ngos = category ? verifiedNgos.filter((ngo) => ngo.category === category) : verifiedNgos;
 
   useEffect(() => {
     if (rawCategory === null || scrolledToLinkedCategory.current) return;
@@ -55,10 +57,8 @@ export default function DisasterNgoDirectory() {
           <strong>All NGOs</strong>
           <small>Who the vault pays out through</small>
         </span>
-        <span className={styles.vaultNgoCount}>{category ? `${ngos.length} of ${DISASTER_NGOS.length}` : DISASTER_NGOS.length}</span>
+        <span className={styles.vaultNgoCount}>{category ? `${ngos.length} of ${verifiedNgos.length}` : verifiedNgos.length}</span>
       </header>
-
-      <p className={styles.vaultNgoNote}>Illustrative Testnet profiles only. These are not real or verified organizations; no real-world aid is represented.</p>
 
       <div className={styles.vaultNgoCategories} role="group" aria-label="NGO category">
         <button type="button" aria-pressed={category === null} onClick={() => selectCategory(null)}>All</button>
@@ -71,19 +71,21 @@ export default function DisasterNgoDirectory() {
       </div>
 
       <div className={styles.vaultNgoList}>
-        {ngos.map((ngo) => {
-          const ngoCategory = DISASTER_NGO_CATEGORIES.find((item) => item.id === ngo.category)!;
-          return (
-            <Link key={ngo.id} href={`/ngo/${ngo.id}`} className={styles.vaultNgoRow}>
-              <span className={styles.vaultNgoIcon} aria-hidden="true"><Image src={ngoCategory.art} alt="" width={34} height={34} /></span>
-              <span className={styles.vaultNgoCopy}>
-                <strong>{ngo.name}</strong>
-                <small>{ngoCategory.name} · {ngo.place}</small>
-              </span>
-              <ArrowRight size={18} aria-hidden="true" />
-            </Link>
-          );
-        })}
+        {ngos.length === 0
+          ? <p role="status" className={styles.vaultNgoEmpty}>No verified NGO profiles are available yet. The Disaster Vault organization registry is not connected.</p>
+          : ngos.map((ngo) => {
+            const ngoCategory = DISASTER_NGO_CATEGORIES.find((item) => item.id === ngo.category)!;
+            return (
+              <Link key={ngo.id} href={`/ngo/${ngo.id}`} className={styles.vaultNgoRow}>
+                <span className={styles.vaultNgoIcon} aria-hidden="true"><Image src={ngoCategory.art} alt="" width={34} height={34} /></span>
+                <span className={styles.vaultNgoCopy}>
+                  <strong>{ngo.name}</strong>
+                  <small>{ngoCategory.name} · {ngo.place}</small>
+                </span>
+                <ArrowRight size={18} aria-hidden="true" />
+              </Link>
+            );
+          })}
       </div>
     </section>
   );

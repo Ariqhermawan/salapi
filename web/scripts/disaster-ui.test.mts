@@ -74,7 +74,6 @@ test("Disaster Vault never presents preview balances, events, NGO assignments, o
   assert.match(screen, /Once two assigned partner wallets accept/);
   assert.match(screen, /locks the destinations and amounts into one proposal/);
   assert.match(screen, /odd stroop to second wallet/);
-  assert.doesNotMatch(screen, /DisasterNgoDirectory/);
   assert.match(controls, /disabled=\{!pool\?\.ok \|\| !onContribute\}/);
 });
 
@@ -84,4 +83,13 @@ test("guardian partner setup keeps a stable disclosure and wallet input IDs", ()
   assert.match(partners, /<summary id="disaster-partner-staging-toggle">/);
   assert.match(partners, /id="disaster-partner-first"/);
   assert.match(partners, /id="disaster-partner-second"/);
+});
+
+test("the Vault route keeps the source NGO directory with no unverified catalog entries", () => {
+  const directory = readFileSync(new URL("../components/screens/DisasterNgoDirectory.tsx", import.meta.url), "utf8");
+  const screen = readFileSync(new URL("../components/screens/TransparencyScreen.tsx", import.meta.url), "utf8");
+  assert.match(screen, /<DisasterNgoDirectory \/>/);
+  assert.match(screen, /params\.delete\("cat"\)/);
+  assert.match(directory, /No verified NGO profiles are available yet/);
+  assert.doesNotMatch(directory, /DISASTER_NGOS|disasterNgosIn/);
 });
