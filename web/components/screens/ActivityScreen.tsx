@@ -3,9 +3,11 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
 import Image from "next/image";
 import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
+import { RiArrowDownLine, RiArrowLeftDownLine, RiArrowUpLine, RiHandHeartLine, RiSendPlaneLine } from "@remixicon/react";
 import { readWalletActivity } from "@/lib/ui/wallet-activity-read";
 import { watchWalletActivity } from "@/lib/ui/watchWalletActivity";
-import { activityStroopsToXlm, activityUsdcEquivalent, filterWalletActivity, type WalletActivityFilter, type WalletActivityIdentity, type WalletActivityItem } from "@/lib/wallet-activity";
+import { activityStroopsToXlm, activityUsdcEquivalent, filterWalletActivity, walletActivityDetailHref, type WalletActivityFilter, type WalletActivityIdentity, type WalletActivityItem } from "@/lib/wallet-activity";
 import AccountAvatar from "@/components/AccountAvatar";
 import { useMarketPrices } from "@/components/MarketPricesProvider";
 import { createSupabaseBrowser } from "@/lib/supabase/client";
@@ -13,7 +15,7 @@ import { supabaseConfigured } from "@/lib/supabase/env";
 import { Ico, T } from "@/components/ui/kit";
 import { useT } from "@/components/I18nProvider";
 import { moneyCopy, moneyMessage } from "@/lib/i18n/revamp-money";
-import { activityCopy, activityDayLabel, activityEstimateLabel } from "@/lib/i18n/wallet-activity";
+import { activityCopy, activityDayLabel } from "@/lib/i18n/wallet-activity";
 import { circleDisplayTitle } from "@/lib/i18n/circles-content";
 import { vaultCircleCover } from "@/lib/vault-campaign-cover";
 import { formatLocal } from "@/lib/ui/currency";
@@ -143,7 +145,9 @@ export default function ActivityScreen() {
   const m = moneyCopy(locale);
   const h = activityCopy(locale);
   const { prices } = useMarketPrices();
-  const [tab, setTab] = useState<Tab>("personal");
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const tab: Tab = searchParams.get("tab") === "proof" ? "proof" : "personal";
   const [owner, setOwner] = useState<string | null | undefined>(isLocalPreview ? null : undefined);
   const [authError, setAuthError] = useState(false);
   const [authAttempt, setAuthAttempt] = useState(0);
@@ -358,8 +362,16 @@ export default function ActivityScreen() {
     else if (event.key === "End") next = 1;
     else return;
     event.preventDefault();
-    setTab(tabs[next].id);
+    selectTab(tabs[next].id);
     document.getElementById(`activity-tab-${tabs[next].id}`)?.focus();
+  }
+  function selectTab(nextTab: Tab) {
+    const params = new URLSearchParams(searchParams.toString());
+    if (nextTab === "proof") params.set("tab", "proof");
+    else params.delete("tab");
+    const query = params.toString();
+    router.replace(`/activity${query ? `?${query}` : ""}`, { scroll: false });
+    setExpanded(null);
   }
   return (
     <div className={styles.screen}>
@@ -377,7 +389,7 @@ export default function ActivityScreen() {
             aria-selected={tab === item.id}
             aria-controls={`activity-panel-${item.id}`}
             tabIndex={tab === item.id ? 0 : -1}
-            onClick={() => setTab(item.id)}
+            onClick={() => selectTab(item.id)}
             onKeyDown={(event) => navigateTabs(event, index)}
           >
             {moneyMessage(locale, item.label)}
@@ -393,10 +405,10 @@ export default function ActivityScreen() {
           aria-labelledby="activity-tab-personal"
           className={styles.creamPanel}
         >
-          <div className={styles.activityFilters} role="group" aria-label={h("activityFilters")}>
+          {!isLocalPreview && personal.items.length > 0 ? <div className={styles.activityFilters} role="group" aria-label={h("activityFilters")}>
             {personalFilters.map(item => <button key={item.id} type="button" aria-pressed={filter === item.id}
               onClick={() => { setFilter(item.id); setExpanded(null); }}>{h(item.label)}</button>)}
-          </div>
+          </div> : null}
           {!isLocalPreview ? (
             <div data-personal-history-state={authError ? "auth-error" : loading ? "loading" : !owner ? "signed-out" : personal.status === "error" ? "error" : !address ? "no-wallet" : personal.items.length ? "ready" : "empty"}>
               {loading ? (
@@ -468,7 +480,7 @@ export default function ActivityScreen() {
                     <div className={styles.activityDayGroups}>
                       {activityGroups.map(group => <section className={styles.activityDayGroup} aria-label={group.label} data-activity-day={group.key} key={group.key}>
                         <h3 className={styles.activityDayTitle}>{group.label}</h3>
-                        <ol className={`${styles.timeline} ${styles.personalTimeline}`} aria-label={`${m("Confirmed wallet transfers")} · ${group.label}`}>
+                        <ol className={`${styles.timeline} ${styles.personalTimeline} ${styles.activityCards}`} aria-label={`${m("Confirmed wallet transfers")} · ${group.label}`}>
                       {group.items.map((receipt) => {
                         const received = receipt.direction === "received";
                         const context = receipt.context;
@@ -487,47 +499,50 @@ export default function ActivityScreen() {
                         const equivalent = activityUsdcEquivalent(receipt.amountStroops, receipt.asset, prices);
                         const amountSign = received ? "+" : "−";
                         const selected = expanded === receipt.id;
-                        return (
-                          <li key={receipt.id} className={styles.timelineItem} data-activity-purpose={context?.type ?? "transfer"}>
+                        const ActivityIcon = context?.type === "campaign-donation" || context?.type === "disaster-contribution"
+                          ? RiHandHeartLine : context?.type === "wallet-withdrawal" ? RiArrowUpLine
+                            : receipt.kind === "account-created" ? RiArrowDownLine
+                              : received ? RiArrowLeftDownLine : RiSendPlaneLine;
+                          const kindLabel = context ? h(context.type) : h(received ? "received" : "sent", { asset: receipt.asset.code });
+                          const identityLabel = context ? purposeName : counterparty ? h(received ? "from" : "to", { name: counterpartName }) : m("On-chain wallet activity");
+                          const detailHref = walletActivityDetailHref(receipt);
+                          const cardProps = {
+                            className: `${styles.receiptButton} ${styles.transferButton} ${styles.activityCard}`,
+                            "aria-label": `${kindLabel}. ${identityLabel}. ${amountSign}${activityStroopsToXlm(receipt.amountStroops)} ${receipt.asset.code}. ${h("viewDetails")}`,
+                            "data-activity-receipt-trigger": receipt.id,
+                            "data-cover": campaignCover ? "" : undefined,
+                            style: campaignCover ? { backgroundImage: `linear-gradient(90deg, color-mix(in srgb, var(--sl-surface) 92%, transparent), color-mix(in srgb, var(--sl-surface) 78%, transparent)), url("${campaignCover}")` } : undefined,
+                          };
+                          const card = <>
+                                <span className={`${styles.activityIcon} ${received ? styles.activityIncomingIcon : ""}`} aria-hidden="true">
+                                  <ActivityIcon size={20} aria-hidden="true" />
+                                </span>
+                                <span className={styles.activityTop}>
+                                  <strong className={styles.activityKind}>{kindLabel}</strong>
+                                  <span className={styles.activityWho}>
+                                    {context ? <span className={styles.activityPurposeIcon} aria-hidden="true">{campaignCover ? <Image className={styles.activityPurposeCover} src={campaignCover} alt="" width={24} height={24} /> : Ico.vault({ size: 14, c: T.action })}</span>
+                                      : counterparty ? <AccountAvatar name={counterpartName.replace(/^@/, "")} photoUrl={counterpartIdentity?.photoUrl ?? null} size={24} alt={h("photo", { name: counterpartName })} /> : null}
+                                    <span className={styles.activityWhoText}>{identityLabel}</span>
+                                  </span>
+                                </span>
+                                <span className={styles.activityBottom}>
+                                  <strong className={`${styles.activityAmount} ${received ? styles.activityReceivedAmount : ""}`} data-activity-native-amount>
+                                    {amountSign}{activityStroopsToXlm(receipt.amountStroops)}<small>Testnet {receipt.asset.code}</small>
+                                  </strong>
+                                  <span className={styles.activityEnd}>
+                                    <time className={styles.activityWhen} dateTime={receipt.createdAt}>{receiptDate(receipt.createdAt, false, locale)}</time>
+                                    <span className={styles.activityChevron}>{Ico.chev({ size: 18, c: T.slate })}</span>
+                                  </span>
+                                  <span className={styles.receiptToggle}>{h("viewDetails")}</span>
+                                </span>
+                          </>;
+                          return (
+                          <li key={receipt.id} className={styles.activityCardItem} data-activity-purpose={context?.type ?? "transfer"}>
                             <div className={styles.receiptBody}>
-                              <button type="button" className={`${styles.receiptButton} ${styles.transferButton}`} aria-haspopup="dialog" aria-controls={selected ? `activity-receipt-${receipt.id}` : undefined} data-activity-receipt-trigger={receipt.id}
-                                onClick={(event) => {
-                                  event.currentTarget.focus({ preventScroll: true });
-                                  setExpanded(receipt.id);
-                                }}>
-                                <div className={styles.transferHeading}>
-                                  <strong>{context ? h(context.type) : h(received ? "received" : "sent", { asset: receipt.asset.code })}</strong>
-                                  <time dateTime={receipt.createdAt}>{receiptDate(receipt.createdAt, false, locale)}</time>
-                                </div>
-                                <div className={styles.transferIdentity}>
-                                  {context || counterparty ? <span className={styles.counterparty}>
-                                    {context ? <span className={styles.purposeIcon} aria-hidden="true">{campaignCover
-                                      ? <Image className={styles.purposeCover} src={campaignCover} alt="" width={32} height={32} />
-                                      : Ico.vault({ size: 20, c: T.action })}</span>
-                                      : <AccountAvatar name={counterpartName.replace(/^@/, "")} photoUrl={counterpartIdentity?.photoUrl ?? null} size={32} alt={h("photo", { name: counterpartName })} />}
-                                    <span>
-                                      <strong>{context ? purposeName : h(received ? "from" : "to", { name: counterpartName })}</strong>
-                                      {!context && !counterpartIdentity?.handle && counterparty ? <span>{counterparty}</span> : null}
-                                    </span>
-                                  </span> : <span>{m("On-chain wallet activity")}</span>}
-                                </div>
-                                <div className={`${styles.receiptAmount} ${received ? styles.incomingAmount : ""}`}>
-                                  <div className={styles.nativeLine}>
-                                    <strong data-activity-native-amount>{amountSign}{activityStroopsToXlm(receipt.amountStroops)}</strong>
-                                    <small>{receipt.asset.network === "testnet" ? `Testnet ${receipt.asset.code}` : receipt.asset.code}</small>
-                                  </div>
-                                  {equivalent ? (
-                                    <div className={styles.equivalent} data-activity-equivalent={equivalent.status}>
-                                      <span>≈ {activityEstimateLabel(equivalent.amount, locale)} USDC · {h("marketEstimate")}</span>
-                                      {equivalent.status === "stale" ? <span className={styles.staleQuote}>{h("quoteStaleShort")}</span> : null}
-                                    </div>
-                                  ) : receipt.asset.code === "XLM" ? <span className={styles.equivalent} data-activity-equivalent="unavailable">
-                                    {h("quoteUnavailable")}
-                                  </span> : null}
-                                </div>
-                                <span className={styles.receiptToggle}>{h("viewDetails")} {Ico.chev({ size: 12, c: T.action })}</span>
-                              </button>
-                              {selected ? <ActivityReceiptSheet receipt={receipt} address={address} identities={identitiesByAddress}
+                              {detailHref ? <Link href={detailHref} prefetch={false} {...cardProps}>{card}</Link> :
+                                <button type="button" {...cardProps} aria-haspopup="dialog" aria-controls={selected ? `activity-receipt-${receipt.id}` : undefined} aria-expanded={selected}
+                                  onClick={event => { event.currentTarget.focus({ preventScroll: true }); setExpanded(receipt.id); }}>{card}</button>}
+                              {!detailHref && selected ? <ActivityReceiptSheet receipt={receipt} address={address} identities={identitiesByAddress}
                                 locale={locale} equivalent={equivalent} purposeName={context ? purposeName : undefined} campaignCover={campaignCover}
                                 onClose={() => setExpanded(null)} /> : null}
                             </div>
