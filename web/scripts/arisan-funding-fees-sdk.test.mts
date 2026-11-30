@@ -108,6 +108,9 @@ function setup(prepared: SDK.Transaction, options: { preview?: boolean; encoding
     } },
     "@/lib/arisan-funding-fees": policy,
     "@/lib/money": { pesosToStroopsExact() { throw Error("Unexpected money conversion"); } },
+    // Stellar now imports the Disaster Vault contract resolver at module load;
+    // this offline invocation harness never exercises that feature.
+    "@/lib/disaster-v4-contract": { disasterV4ContractId() { return null; } },
     "@/lib/local-preview": { isLocalPreview: options.preview ?? false },
     "@/lib/server/walletReadiness": { getTestnetNativeBalance() { throw Error("Unexpected wallet/network read"); } },
   };
