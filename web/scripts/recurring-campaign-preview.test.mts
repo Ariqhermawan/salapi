@@ -201,7 +201,7 @@ test("recurring fixture saves and reloads only in local preview storage", () => 
   assert.equal(disabledStorage.writes, 0);
 });
 
-test("recurring fixtures stay local and the live create route opens the staged Cause v1 wizard", () => {
+test("recurring fixtures stay local and the live create route opens the staged Cause v2 wizard", () => {
   assert.match(RECURRING_CAMPAIGN_PREVIEW_NOTICE, /one proof/);
   assert.match(RECURRING_CAMPAIGN_PREVIEW_NOTICE, /two of three configured wallets/);
   assert.match(RECURRING_CAMPAIGN_PREVIEW_NOTICE, /D4 does not support payout stages/);
@@ -220,7 +220,10 @@ test("recurring fixtures stay local and the live create route opens the staged C
 
   const createRoute = readFileSync(new URL("../app/create/page.tsx", import.meta.url), "utf8");
   const localPreviewRoute = createRoute.indexOf("if (isLocalPreview) return <Suspense fallback={null}><PrototypeCreateCauseScreen />");
-  const recurringTestnetRoute = createRoute.indexOf('<PrototypeCreateCauseScreen live initialRecurring={kind === "recurring"} />');
+  const recurringTestnetRoute = createRoute.indexOf("const version = versionValue === \"v1\" ? 1 : 2;");
   assert.ok(localPreviewRoute >= 0 && localPreviewRoute < recurringTestnetRoute, "local fixture states must be dispatched before the live Testnet wizard");
-  assert.match(createScreen, /causeV1PreparePublish\(ownerId, draftId\)/);
+  assert.match(createRoute, /version=\{version\}/);
+  assert.match(createRoute, /version === 1 \? causeCampaignV1Id\(\) : causeCampaignV2Id\(\)/);
+  assert.match(createScreen, /preparePublish: version === 2 \? causeV2PreparePublish/);
+  assert.match(createScreen, /: \(ownerId: unknown, draftId: unknown\) => causeV1PreparePublish/);
 });
