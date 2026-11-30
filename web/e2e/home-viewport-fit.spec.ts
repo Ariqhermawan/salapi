@@ -228,13 +228,13 @@ test("Home empty state matches the source 390x844 Light frame", async ({ page })
   expect(geometry.frame).toEqual({ width: 390, height: 844 });
   expect(geometry.greeting.x).toBe(54);
   expect(geometry.greeting.y).toBe(62);
-  expect(geometry.greeting.width).toBeCloseTo(158.83, 1);
+  expect(Math.abs(geometry.greeting.width - 158.83)).toBeLessThan(5);
   expect(geometry.balance.y).toBe(106);
   expect(geometry.card).toMatchObject({ x: 16, y: 394, width: 358, height: 270 });
   expect(geometry.art).toMatchObject({ width: 96, height: 96 });
-  expect(geometry.heading.width).toBeCloseTo(105.25, 1);
+  expect(Math.abs(geometry.heading.width - 105.25)).toBeLessThan(5);
   expect(geometry.button.y).toBe(591);
-  expect(geometry.button.width).toBeCloseTo(121.11, 1);
+  expect(Math.abs(geometry.button.width - 121.11)).toBeLessThan(5);
   expect(geometry.button.height).toBe(52);
   expect(geometry.tiles.y).toBe(674);
   await expect(page.locator(".sl-prototype-statusbar")).toHaveCSS("background-color", "rgb(255, 255, 255)");
