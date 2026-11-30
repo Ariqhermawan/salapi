@@ -1,9 +1,49 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { parseCauseV2Campaign, parseCauseV2OwnedCampaignPage } from "../lib/cause-campaign-v2.ts";
 import { selectCauseV2PayoutKycMode } from "../lib/cause-v2-kyc-mode.ts";
 
 const source = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
+const ownerWallet = "GBNLHGO5OMUC32EQYVU5NQBS5MHTO63VJWZU7UJV4G2R3ZSSLMC47SAT";
+const otherWallet = "GAKZLTZFGSSM372XUKW2ZIJ5GSHVVIW5BYZIKIXRW2BW4MM6TUI5536Y";
+
+function v2Campaign(id: number, creator: string, metadataUri = "https://salapi.app/api/public/cause-campaign-v2/metadata/test") {
+  return {
+    id: BigInt(id), config: { creator, beneficiary: otherWallet,
+      token: "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+      organizer_fee_bps: 0, funding_deadline: 1_900_000_000n, recurring: false },
+    title: "Community meals", category: "Community",
+    summary: "Meals for neighbors who need support during a difficult month.", metadata_uri: metadataUri,
+    metadata_hash: new Uint8Array(32).fill(1), photo_count: 3, created_at: 1_800_000_000n,
+    state: ["Funding"], total: 0n, net_total: 0n, donor_count: 0, goal: 1_000n, escrow: 0n,
+    stages: [{ amount: 1_000n, due_date: 0n, title: "One-time payout", funded: 0n, gross_funded: 0n,
+      vault_fee: 0n, salapi_fee: 0n, organizer_fee: 0n, proof_hash: null, proof_uri: "",
+      review_deadline: 0n, ratings_count: 0, ratings_sum: 0, approved: false, released: false, approved_at: null }],
+    current_stage: 0, funding_closed_at: null, last_release_at: null, review_deadline: 0n,
+    proof_hash: null, proof_uri: "", ratings_count: 0, ratings_sum: 0, paused: false, unlisted: false,
+    refund_started: false,
+  };
+}
+
+test("Cause v2 owner history skips malformed legacy rows owned by another wallet", () => {
+  const owned = v2Campaign(4, ownerWallet);
+  const legacy = v2Campaign(3, otherWallet, "legacy://old-test-campaign");
+  assert.throws(() => parseCauseV2Campaign(legacy), /metadata URI/);
+  const page = parseCauseV2OwnedCampaignPage([owned, legacy], ownerWallet, "0");
+  assert.deepEqual(page.causes.map(cause => cause.id), ["4"]);
+  assert.equal(page.nextBefore, null);
+});
+
+test("Cause v2 owner history keeps the on-chain cursor and rejects invalid ordering", () => {
+  const rows = Array.from({ length: 20 }, (_, index) => v2Campaign(20 - index,
+    index === 0 ? ownerWallet : otherWallet, index === 0 ? undefined : "legacy://old-test-campaign"));
+  const page = parseCauseV2OwnedCampaignPage(rows, ownerWallet, "21");
+  assert.deepEqual(page.causes.map(cause => cause.id), ["20"]);
+  assert.equal(page.nextBefore, "1");
+  assert.throws(() => parseCauseV2OwnedCampaignPage([v2Campaign(2, ownerWallet), v2Campaign(3, otherWallet)], ownerWallet, "0"),
+    /history could not be verified/);
+});
 
 test("explicit Testnet waiver is prepared without Sumsub or an attestor write", async () => {
   let sumsubReads = 0;
