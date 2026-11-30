@@ -8,7 +8,7 @@ import { createSupabaseAdmin } from "@/lib/supabase/admin";
 import { readActivityIdentities } from "./walletActivityIdentity";
 import { attachActivityContexts, readActivityContextTitles } from "./walletActivityContext";
 import { attachConfirmedWalletWithdrawals } from "./walletActivityWithdrawal";
-import { isWalletActivityCursor, normalizeWalletActivity, normalizeWalletActivityFee, WALLET_ACTIVITY_PAGE_SIZE, type WalletActivityItem, type WalletActivityPageResult, type WalletActivityResult } from "../wallet-activity";
+import { isWalletActivityCursor, normalizeWalletActivity, normalizeWalletActivityFee, parseWalletActivityDetailId, WALLET_ACTIVITY_PAGE_SIZE, type WalletActivityItem, type WalletActivityPageResult, type WalletActivityResult } from "../wallet-activity";
 
 const HORIZON_ACTIVITY = "https://horizon-testnet.stellar.org";
 // Joined receipts contain XDR, so keep a bounded larger page envelope.
@@ -92,12 +92,29 @@ export async function readWalletActivityPage(address: string, cursor: string | n
   } catch { return unavailable(address); }
 }
 
+/** Resolve a confirmed movement by operation ID and match it to the signed-in wallet. */
+async function readWalletActivityDetail(address: string, detail: NonNullable<ReturnType<typeof parseWalletActivityDetailId>>): Promise<WalletActivityPageResult> {
+  const empty: WalletActivityPageResult = { ok: true, address, items: [], nextCursor: null };
+  try {
+    const url = new URL(`/operations/${detail.operationId}`, HORIZON_ACTIVITY);
+    url.searchParams.set("join", "transactions");
+    const response = await fetch(url, { method: "GET", cache: "no-store", redirect: "error", signal: AbortSignal.timeout(8_000), headers: { Accept: "application/json" } });
+    if (response.status === 404) return empty;
+    if (!response.ok) return unavailable(address);
+    const record = await limitedJson(response, 512_000) as Record<string, unknown>;
+    if (!record || record.id !== detail.operationId || record.transaction_hash !== detail.hash) return empty;
+    const matches = normalizeWalletActivity([record], address).filter(item => item.id === detail.itemId);
+    const items = attachActivityContexts(await attachOuterFees(matches, [record], address), [record], address);
+    return { ...empty, items };
+  } catch { return unavailable(address); }
+}
+
 /**
  * Resolve only this request's verified user and saved public wallet. Deliberately
  * do not reuse currentWalletPublicKey's error-to-null behavior: an auth/DB outage
  * must not masquerade as a successfully loaded empty transaction list.
  */
-export async function currentWalletActivity(cursor: unknown = null): Promise<WalletActivityResult> {
+export async function currentWalletActivity(cursor: unknown = null, detail?: NonNullable<ReturnType<typeof parseWalletActivityDetailId>>): Promise<WalletActivityResult> {
   if (isLocalPreview) return { ok: false, ownerId: null, address: null, code: "local-preview", error: "Local preview cannot load actual wallet history." };
   if (cursor !== null && cursor !== undefined && !isWalletActivityCursor(cursor)) return { ok: false, ownerId: null, address: null, code: "invalid-cursor", error: "Invalid history page. Refresh your activity." };
   if (!supabaseConfigured()) return unauthenticated();
@@ -120,7 +137,7 @@ export async function currentWalletActivity(cursor: unknown = null): Promise<Wal
     if (error) return sessionUnavailable(userId);
     if (data === null) return { ok: true, ownerId: userId, address: null, items: [], nextCursor: null };
     if (typeof data?.public_key !== "string" || !StrKey.isValidEd25519PublicKey(data.public_key)) return { ok: false, ownerId: userId, address: null, code: "invalid-wallet", error: "Your saved wallet address is invalid." };
-    const page = await readWalletActivityPage(data.public_key, cursor as string | null ?? null);
+    const page = detail ? await readWalletActivityDetail(data.public_key, detail) : await readWalletActivityPage(data.public_key, cursor as string | null ?? null);
     if (!page.ok) return { ...page, ownerId: userId };
     const annotated = await attachConfirmedWalletWithdrawals(userId, page.address, page.items);
     const [identities, items] = await Promise.all([

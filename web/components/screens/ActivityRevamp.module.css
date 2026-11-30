@@ -777,6 +777,30 @@
 .activityFilters { margin: 0 -16px 12px; padding-inline: 16px; }
 .activityFilters button { border-radius: 8px; background: var(--sl-surface-alt); }
 .activityFilters button[aria-pressed="true"] { background: var(--sl-surface); color: var(--sl-primary); }
+.activityCards { display: flex; flex-direction: column; gap: 12px; margin: 0; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; list-style: none; }
+.activityCardItem { display: block; padding: 0; border: 0; background: transparent; }
+.activityCard {
+  display: grid !important; grid-template-columns: 40px minmax(0, 1fr) !important; grid-template-rows: auto auto !important;
+  align-items: center; gap: 8px 12px; width: 100%; padding: 16px !important; border: 1px solid var(--sl-line) !important;
+  border-radius: 20px !important; background-color: var(--sl-surface); box-shadow: var(--sl-card-shadow); color: var(--sl-ink);
+}
+.activityCard[data-cover] { background-position: center; background-size: cover; }
+.activityIcon { grid-column: 1; grid-row: 1 / span 2; align-self: start; display: grid; width: 40px; height: 40px; place-items: center; border-radius: 50%; background: var(--sl-surface-alt); color: var(--sl-sub); }
+.activityIncomingIcon { background: var(--sl-success-tint); color: var(--sl-success); }
+.activityTop { grid-column: 2; grid-row: 1; display: flex; align-items: baseline; gap: 6px; min-width: 0; }
+.activityCard .activityKind { flex: none; color: var(--sl-ink); font-size: 14px; font-weight: 600; line-height: 20px; }
+.activityCard .activityWho { display: flex; align-items: center; gap: 8px; min-width: 0; color: var(--sl-sub); font-size: 12px; line-height: 18px; }
+.activityWhoText { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.activityPurposeIcon { display: grid; flex: none; width: 24px; height: 24px; place-items: center; border-radius: 6px; background: var(--sl-tint); color: var(--sl-primary); }
+.activityPurposeCover { display: block; width: 24px; height: 24px; border-radius: 6px; object-fit: cover; }
+.activityBottom { grid-column: 2; grid-row: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-width: 0; }
+.activityCard .activityAmount { min-width: 0; color: var(--sl-ink); font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 24px; white-space: nowrap; }
+.activityCard .activityAmount small { font-size: 11px; font-weight: 550; }
+.activityCard .activityReceivedAmount { color: #15664f; }
+.activityEnd { display: flex; align-items: center; gap: 4px; margin-left: auto; }
+.activityWhen { color: var(--sl-sub); font-size: 11px; line-height: 16px; white-space: nowrap; }
+.activityChevron { display: grid; flex: none; place-items: center; color: var(--sl-sub); }
+.activityCard .receiptToggle, .srOnly { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; clip-path: inset(50%); }
 .emptyState { min-height: 360px; justify-content: center; padding: 24px 16px; }
 .emptyArt { display: block; width: 96px; height: 96px; margin: 0 auto 8px; object-fit: contain; }
 .emptyState h2 { max-width: 320px; color: var(--sl-ink); font-size: 18px; font-weight: 550; letter-spacing: -.01em; }

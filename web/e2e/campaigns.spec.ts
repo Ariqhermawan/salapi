@@ -198,9 +198,9 @@ test.describe("D4 isolated local UI and HTTP authorization", () => {
     await receipt.getByText("Cause details", { exact: true }).click();
     await expect(receipt.getByText(fixtureHash, { exact: true })).toBeVisible();
     await expect(receipt).toContainText("Donor activity");
-    await expect(receipt.getByRole("link", { name: "Go to Home", exact: true })).toHaveAttribute("href", "/");
-    await expect(receipt.getByRole("link", { name: "Back to cause", exact: true })).toHaveAttribute("href", "/campaigns?id=1");
-    await expect(receipt).toContainText("donor activity record is not saved");
+    await expect(receipt.getByRole("link", { name: "Done", exact: true })).toHaveAttribute("href", "/campaigns?id=1");
+    await expect(receipt.getByRole("button", { name: "Back to cause", exact: true })).toBeVisible();
+    await expect(receipt).toContainText(/donor activity record is not saved/i);
     await expect(receipt).not.toContainText("Donor record saved");
     expect(preparations).toHaveLength(2);
     expect(preparations[0]).toMatchObject({ kind: "donate", campaignId: "1" });
