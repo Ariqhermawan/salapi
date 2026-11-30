@@ -40,9 +40,13 @@ type Proposal = { id: string; kind: string; amount: string | null; recipient: st
 type EventFixture = { id: string; ledger: number; hash: string; link: string; action: string;
   kind: "contribution" | "payout" | "other"; counterparty: string | null; amount: string | null; time: string;
   recipients?: { wallet: string; amount: string }[] };
+type FeaturedFixture = { ok: true; featured: { id: string; title: string; summary: string; story: string; location: string;
+  coverSrc: string; media: Array<{ url: string; cover: boolean }>; goal: string; raised: string; createdAt: string; state: string } | null }
+  | { ok: false; error: string };
 
 async function fixture(page: Page, options: { viewer?: string; unavailable?: boolean; proposals?: Proposal[];
-  funded?: boolean; allowance?: string; events?: EventFixture[]; assignment?: { first: string; second: string; first_accepted: boolean; second_accepted: boolean } | null } = {}, path = "/vault") {
+  funded?: boolean; allowance?: string; events?: EventFixture[]; featured?: FeaturedFixture;
+  assignment?: { first: string; second: string; first_accepted: boolean; second_accepted: boolean } | null } = {}, path = "/vault") {
   const names = actionNames();
   const writes: { name: string; args: unknown[] }[] = [];
   await page.addInitScript(() => localStorage.setItem("salapi_currency", "tl"));
@@ -54,6 +58,7 @@ async function fixture(page: Page, options: { viewer?: string; unavailable?: boo
     if (name === "disasterV4State") value = options.unavailable
       ? { ok: false, error: "Configured contract does not match the Disaster Vault v4 Testnet controls" }
       : options.funded ? { ...state, status: { ...state.status, balance: "80307692", cap: "16061538", allowance: options.allowance ?? "16061538" } } : state;
+    else if (name === "disasterV4FeaturedResponse") value = options.featured ?? { ok: true, featured: null };
     else if (name === "disasterV4Proposals") value = { ok: true, viewer: options.viewer ?? null, proposals: options.proposals ?? [] };
     else if (name === "disasterV4Events") value = { ok: true, events: options.events ?? [] };
     else if (name === "disasterV4PartnerAssignment") value = { ok: true, assignment: options.assignment ?? null, viewer: options.viewer ?? null, released: false };
@@ -67,6 +72,32 @@ async function fixture(page: Page, options: { viewer?: string; unavailable?: boo
   await page.goto(path);
   return writes;
 }
+
+test.describe("verified disaster response card", () => {
+  test.beforeEach(({ baseURL }) => {
+    test.skip(!["localhost", "127.0.0.1", "[::1]"].includes(new URL(baseURL!).hostname),
+      "Local build action IDs and fixture interception must not target a remote deployment");
+  });
+
+  test("renders the active campaign and partner assignment without creating preview facts", async ({ page }) => {
+    const writes = await fixture(page, {
+      funded: true,
+      featured: { ok: true, featured: {
+        id: "42", title: "Cebu flood shelters", summary: "Verified campaign summary", story: "Verified campaign story",
+        location: "Cebu, PH", coverSrc: "/prototype-causes/campaign-bantayan.jpg",
+        media: [{ url: "/prototype-causes/campaign-bantayan.jpg", cover: true }],
+        goal: "100000000", raised: "25000000", createdAt: "1796066755", state: "Funding",
+      } },
+      assignment: { first: recipient, second: secondRecipient, first_accepted: true, second_accepted: false },
+    });
+    await expect(page.getByRole("heading", { name: "Cebu flood shelters", exact: true })).toBeVisible();
+    await expect(page.getByText("Cebu, PH", { exact: true })).toBeVisible();
+    await expect(page.getByText("2.5 XLM raised of 10 XLM", { exact: true })).toBeVisible();
+    await expect(page.getByRole("link", { name: /View cause details/ })).toHaveAttribute("href", "/cause/v2-42");
+    await expect(page.getByRole("region", { name: "Assigned disaster response partners" }).getByText("Accepted")).toBeVisible();
+    expect(writes).toHaveLength(0);
+  });
+});
 
 test.describe("v4 local UI and HTTP authorization", () => {
   test.beforeEach(({ baseURL }) => {
