@@ -60,6 +60,7 @@ function setup(replies: Reply[]) {
   const actions = load<{ arisanLeave(id: number): Promise<{ ok: boolean; pending?: boolean; hash?: string }> }>(actionCode, {
     "@stellar/stellar-sdk": { StrKey },
     "@/lib/server/userWallet": wallet, "@/lib/server/arisanAuthorization": authorization,
+    "@/lib/server/walletUsernameCache": { cacheVerifiedWalletUsername: async () => {} },
     "@/lib/server/stellar": { arisanRoomsId: () => "isolated-room",
       sc: { u32: (value: unknown) => value, addr: (value: unknown) => value },
       invokeAs: async () => { calls.invokes++; return { ok: false, pending: true, hash: "a".repeat(64), error: "Pending" }; },

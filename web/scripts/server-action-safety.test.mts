@@ -328,7 +328,8 @@ function actionsSetup(options: { result?: Result; preview?: boolean; reveal?: bo
   const calls = { signers: 0, sends: 0, status: 0, transferArgs: null as unknown[] | null,
     intentCreates: 0, intentConsumes: 0, prepared: 0, preparedSubmissions: 0,
     preparedXdr: null as string | null, preparedArgs: null as unknown[] | null, submittedArgs: null as unknown[] | null,
-    invocations: [] as { contract: string; method: string; args: unknown[] }[], spendingReads: 0 };
+    invocations: [] as { contract: string; method: string; args: unknown[] }[], spendingReads: 0,
+    usernameCache: [] as unknown[][] };
   const confirmationId = "11111111-1111-4111-8111-111111111111";
   const ownerId = "00000000-0000-4000-8000-000000000001";
   const confirmationWallet = { ownerId, address: arisanSender };
@@ -381,6 +382,7 @@ function actionsSetup(options: { result?: Result; preview?: boolean; reveal?: bo
       getAuthenticatedSigner: async (expectedOwnerId?: string) => { if (expectedOwnerId !== undefined) assert.equal(expectedOwnerId, ownerId); calls.signers++; return { publicKey: options.signerPublicKey ?? arisanSender, secret: "isolated-authenticated-secret", demo: false }; },
       currentArisanPublicKey: options.viewerResolver ?? (async () => options.viewer === undefined ? "sender-public" : options.viewer),
     },
+    "@/lib/server/walletUsernameCache": { cacheVerifiedWalletUsername: async (...args: unknown[]) => { calls.usernameCache.push(args); } },
     "@/lib/server/confirmationIntent": {
       getConfirmationWallet: async () => confirmationWallet,
       createConfirmationIntent: async (input: Record<string, unknown>) => {
@@ -408,6 +410,12 @@ function actionsSetup(options: { result?: Result; preview?: boolean; reveal?: bo
   const api = moduleFrom<Record<string, (...args: unknown[]) => Promise<Result>>>(actionsCode, dependencies, { crypto: { getRandomValues: (value: Uint8Array) => value.fill(2), randomUUID: () => "11111111-1111-4111-8111-111111111111" } });
   return { api, calls, setRecipient: (value: string) => { currentRecipient = value; } };
 }
+test("confirmed username claims and renames refresh the suggestion cache", async () => {
+  const { api, calls } = actionsSetup({ result: { ok: true, hash } });
+  await api.registerUsername("jamal_r");
+  await api.renameUsername("jamal_s");
+  assert.deepEqual(calls.usernameCache, [["sender-public", "jamal_r"], ["sender-public", "jamal_s"]]);
+});
 test("Send review prepares one exact transaction without signing and rejects recipient rebinding", async () => {
   const recipient = Keypair.fromRawEd25519Seed(Buffer.alloc(32, 36)).publicKey();
   const { api, calls } = actionsSetup({ recipient });

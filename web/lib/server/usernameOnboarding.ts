@@ -7,6 +7,7 @@ import { supabaseConfigured, supabaseAdminConfigured } from "@/lib/supabase/env"
 import { isLocalPreview } from "@/lib/local-preview";
 import { CONTRACTS, readContract, invokeAs, sc } from "@/lib/server/stellar";
 import { getAuthenticatedSigner } from "@/lib/server/userWallet";
+import { cacheVerifiedWalletUsername } from "@/lib/server/walletUsernameCache";
 import { OWNER_PATTERN, USERNAME_PATTERN, normalizedUsername, type UsernameStatus, type UsernameSaveResult } from "@/lib/username-onboarding";
 
 /** Read only. Never create/fund a wallet, decrypt keys, or trust user metadata. */
@@ -47,7 +48,10 @@ export async function saveOnboardingUsername(expectedOwner: unknown, input: unkn
   const name = normalizedUsername(input);
   if (!name) return { ok: false, code: "invalid" };
   const before = await readUsernameStatus(expectedOwner);
-  if (before.status === "ready") return { ok: true, ownerId: before.ownerId, handle: before.handle };
+  if (before.status === "ready") {
+    await cacheVerifiedWalletUsername(before.address, before.handle);
+    return { ok: true, ownerId: before.ownerId, handle: before.handle };
+  }
   if (before.status !== "required") return { ok: false, code: before.status === "wallet_missing" ? "wallet_missing" : before.status === "account_changed" ? "account_changed" : "unavailable" };
   let signer: Awaited<ReturnType<typeof getAuthenticatedSigner>>;
   try { signer = await getAuthenticatedSigner(); }
@@ -63,7 +67,10 @@ export async function saveOnboardingUsername(expectedOwner: unknown, input: unkn
     // Success or a concurrent AlreadyRegistered: confirm the canonical name,
     // never accept the submitted string as completion evidence.
     const after = await readUsernameStatus(expectedOwner);
-    if (after.status === "ready") return { ok: true, ownerId: after.ownerId, handle: after.handle };
+    if (after.status === "ready") {
+      await cacheVerifiedWalletUsername(after.address, after.handle);
+      return { ok: true, ownerId: after.ownerId, handle: after.handle };
+    }
     return { ok: false, code: "pending", ...(result.ok ? { hash: result.hash } : {}) };
   } catch { return { ok: false, code: "pending" }; }
 }

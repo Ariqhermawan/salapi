@@ -536,7 +536,7 @@ export default function SendScreen({ initialTo }: { initialTo?: string }) {
               </div> : !clean ? <p className={styles.recentEmpty}>{m("No one yet. People you send to show up here.")}</p> : null}
               {!isLocalPreview && canSuggest && currentSuggestionState?.status === "loading" ? <p className={styles.recentEmpty} aria-live="polite">{m("Loading username suggestions…")}</p> : null}
               {!isLocalPreview && canSuggest && currentSuggestionState?.status === "unavailable" ? <p className={styles.recentEmpty} aria-live="polite">{m("Suggestions are unavailable. Exact username entry still works at review.")}</p> : null}
-              {!isLocalPreview && canSuggest && currentSuggestionState?.status === "ready" && currentSuggestionState.items.length === 0 ? <p className={styles.recentEmpty} aria-live="polite">{m("No matches in today’s snapshot. Exact username entry is still checked at review.")}</p> : null}
+              {!isLocalPreview && canSuggest && currentSuggestionState?.status === "ready" && currentSuggestionState.items.length === 0 ? <p className={styles.recentEmpty} aria-live="polite">{m("No suggestions found. Exact username entry is still checked at review.")}</p> : null}
               {!isLocalPreview && canSuggest && currentSuggestionState?.status === "ready" && currentSuggestionState.items.length > 0 ? <div className={styles.recentList} role="listbox" aria-label="Username suggestions">
                 {currentSuggestionState.items.map(item => <button key={item.username} type="button" role="option" aria-label={`@${item.username}`} aria-selected={clean === item.username} onClick={() => {
                   lookupVersion.current++;

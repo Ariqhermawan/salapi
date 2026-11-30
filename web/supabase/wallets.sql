@@ -7,6 +7,8 @@ create table if not exists public.wallets (
   user_id       uuid primary key references auth.users (id) on delete cascade,
   public_key    text not null,
   secret_cipher text not null,
+  -- Cached only for username suggestions; the Testnet registry is authoritative.
+  username      text check (username is null or username ~ '^[a-z0-9_]{3,32}$'),
   created_at    timestamptz not null default now()
 );
 

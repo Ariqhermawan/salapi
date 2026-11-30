@@ -85,6 +85,7 @@ function actionSetup(options: { count?: number; memberIds?: number[]; failId?: n
     "@/lib/server/walletActivity": { currentWalletActivity: async () => { throw Error("Unexpected activity access in isolated discovery tests"); } },
     "@/lib/server/confirmationIntent": {},
     "@/lib/server/accountSpending": { readAccountSpending: async () => { throw new Error("Unexpected spending read in room discovery"); } },
+    "@/lib/server/walletUsernameCache": { cacheVerifiedWalletUsername: async () => {} },
     "@stellar/stellar-sdk": new Proxy({}, { get() { throw Error("Discovery must not validate signing input"); } }),
     "@/lib/server/arisanAuthorization": { authenticatedArisanWallet: async () => options.authenticated === false
       ? { ok: false, error: "No verified account" } : { ok: true, publicKey: me } },

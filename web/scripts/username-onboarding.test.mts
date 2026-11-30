@@ -19,7 +19,7 @@ const copy = (value: unknown) => JSON.parse(JSON.stringify(value));
 type Options = { preview?: boolean; configured?: boolean; admin?: boolean; user?: unknown; authError?: unknown; authThrows?: unknown;
   wallet?: unknown; walletError?: unknown; handles?: unknown[]; signer?: unknown; signerThrows?: boolean; result?: unknown; invokeThrows?: boolean };
 function setup(o: Options = {}) {
-  const calls = { auth: 0, reads: 0, signers: 0, invokes: [] as unknown[][], queries: [] as unknown[][] };
+  const calls = { auth: 0, reads: 0, signers: 0, invokes: [] as unknown[][], queries: [] as unknown[][], cached: [] as unknown[][] };
   const handles = o.handles ?? [notFound()];
   const api = {} as { readUsernameStatus(owner: unknown): Promise<UsernameStatus>; saveOnboardingUsername(owner: unknown, value: unknown): Promise<UsernameSaveResult> };
   runInNewContext(source, { exports: api, Error, require(name: string) {
@@ -40,6 +40,7 @@ function setup(o: Options = {}) {
       calls.signers++; if (o.signerThrows) throw Error("Private custody details");
       return o.signer ?? { publicKey: address, secret: "fixture-secret-not-a-key", demo: false };
     } };
+    if (name === "@/lib/server/walletUsernameCache") return { async cacheVerifiedWalletUsername(...args: unknown[]) { calls.cached.push(args); } };
     if (name === "@/lib/server/stellar") return { CONTRACTS: { usernameRegistry: "registry" }, sc: { addr: (x: string) => x, str: (x: string) => x },
       async readContract() { const value = handles[Math.min(calls.reads++, handles.length - 1)]; if (value instanceof Error) throw value; return value; },
       async invokeAs(...args: unknown[]) { calls.invokes.push(args); if (o.invokeThrows) throw Error("Private transport error"); return o.result ?? { ok: true, hash: "a".repeat(64) }; },
@@ -66,6 +67,7 @@ test("existing registered owner is ready without signing or registering again", 
   const h = setup({ handles: ["real_username"] });
   assert.deepEqual(copy(await h.api.saveOnboardingUsername(ownerId, "new_username")), { ok: true, ownerId, handle: "real_username" });
   assert.equal(h.calls.signers, 0); assert.equal(h.calls.invokes.length, 0);
+  assert.deepEqual(h.calls.cached, [[address, "real_username"]]);
 });
 for (const [options, status] of [
   [{ user: null }, "guest"], [{ user: { id: ownerId, is_anonymous: true } }, "guest"],
@@ -97,6 +99,7 @@ test("claim invokes existing registry once and confirms its canonical result", a
   const h = setup({ handles: [notFound(), "fixture_user"] });
   assert.deepEqual(copy(await h.api.saveOnboardingUsername(ownerId, "Fixture_User")), { ok: true, ownerId, handle: "fixture_user" });
   assert.equal(h.calls.invokes.length, 1); assert.deepEqual(copy(h.calls.invokes[0].slice(1)), ["registry", "register", [address, "fixture_user"]]);
+  assert.deepEqual(h.calls.cached, [[address, "fixture_user"]]);
 });
 test("successful transport alone does not complete onboarding without a confirmed registry name", async () => {
   const h = setup(); const result = await h.api.saveOnboardingUsername(ownerId, "fixture_user");
@@ -106,6 +109,7 @@ test("concurrent registration confirms existing username and never renames it", 
   const h = setup({ handles: [notFound(), "concurrent_name"], result: { ok: false, error: "Error(Contract, #2)" } });
   assert.deepEqual(copy(await h.api.saveOnboardingUsername(ownerId, "other_name")), { ok: true, ownerId, handle: "concurrent_name" });
   assert.equal(h.calls.invokes.length, 1); assert.equal(h.calls.invokes[0][2], "register");
+  assert.deepEqual(h.calls.cached, [[address, "concurrent_name"]]);
 });
 for (const [options, code] of [
   [{ result: { ok: false, error: "Error(Contract, #1)" } }, "taken"],
