@@ -51,6 +51,7 @@ function render(name: ScreenName, locale: Locale, preview = true, props: Record<
     require(dependency: string) {
       if (dependency === "react") return mounted?.hooks ?? React;
       if (dependency === "react/jsx-runtime") return jsxRuntime;
+      if (dependency === "@remixicon/react") return new Proxy({}, { get: () => () => null });
       if (dependency === "@supabase/supabase-js") return { isAuthSessionMissingError };
       if (dependency === "next/link") return { default: box };
       if (dependency === "next/image") return { default: (props: Record<string, unknown>) => React.createElement("span", null, props.alt as string) };
