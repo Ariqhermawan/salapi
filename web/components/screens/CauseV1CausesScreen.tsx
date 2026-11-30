@@ -4,11 +4,14 @@ import { useCallback, useEffect, useState } from "react";
 import PrototypeCausesScreen from "@/components/screens/PrototypeCausesScreen";
 import { estimateUsdc, validateMarketPrices, type MarketPriceResult } from "@/lib/market-prices";
 import type { CauseV1CatalogCause, CauseV1CatalogResult } from "@/lib/cause-v1-catalog";
+import type { CauseV2CatalogResult } from "@/lib/cause-v2-catalog";
+import { CAUSE_V2_CATALOG_PAGE_SIZE } from "@/lib/cause-v2-catalog";
 import type { PrototypeCause } from "@/lib/prototype-causes";
 
 const MAX_CATALOG_PAGES = 20;
-const MAX_CAUSES = MAX_CATALOG_PAGES * 10;
+const MAX_CAUSES = MAX_CATALOG_PAGES * 20 * 2;
 const CAUSE_STATES = new Set(["Funding", "Scheduled", "AwaitingProof", "InReview", "Approved", "Refundable", "Released", "Closed"]);
+type CatalogRow = { source: "v1" | "v2"; cause: CauseV1CatalogCause };
 
 function object(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === "object" && !Array.isArray(value);
@@ -42,7 +45,13 @@ function validPage(value: unknown): value is Extract<CauseV1CatalogResult, { ok:
     && Array.isArray(value.causes) && value.causes.every(catalogCause);
 }
 
-async function readCatalog(signal: AbortSignal) {
+function validV2Page(value: unknown): value is Extract<CauseV2CatalogResult, { ok: true }>["page"] {
+  return object(value) && typeof value.contractId === "string" && /^C[A-Z2-7]{55}$/.test(value.contractId)
+    && unsigned(value.now) && (value.nextOffset === null || unsigned(value.nextOffset))
+    && Array.isArray(value.causes) && value.causes.every(catalogCause);
+}
+
+async function readV1Catalog(signal: AbortSignal) {
   const causes: CauseV1CatalogCause[] = [];
   const seen = new Set<string>();
   let contractId = "";
@@ -76,6 +85,52 @@ async function readCatalog(signal: AbortSignal) {
   throw new Error("The Causes catalog has more pages than can be loaded safely. Narrow your search and retry.");
 }
 
+async function readV2Catalog(signal: AbortSignal) {
+  const causes: CauseV1CatalogCause[] = [];
+  const seen = new Set<string>();
+  let contractId = "";
+  let now = "0";
+  let offset = 0;
+  for (let pageNumber = 0; pageNumber < MAX_CATALOG_PAGES; pageNumber++) {
+    const response = await fetch(`/api/public/cause-campaign-v2/catalog?offset=${offset}`, {
+      credentials: "same-origin", cache: "no-store", redirect: "error", signal,
+      headers: { Accept: "application/json" },
+    });
+    if (!response.ok) throw new Error("The Causes catalog is unavailable. Refresh and try again.");
+    const body: unknown = await response.json();
+    if (!object(body) || body.ok !== true || !validV2Page(body.page))
+      throw new Error(object(body) && body.ok === false && typeof body.error === "string"
+        ? body.error : "The Cause v2 catalog could not be verified. Refresh and try again.");
+    const page = body.page;
+    if (contractId && page.contractId !== contractId) throw new Error("The Causes catalog changed while loading. Refresh and try again.");
+    contractId = page.contractId;
+    now = page.now;
+    for (const cause of page.causes) {
+      if (seen.has(cause.id)) throw new Error("The Cause v2 catalog contains a duplicate cause.");
+      seen.add(cause.id);
+      causes.push(cause);
+    }
+    if (causes.length > MAX_CAUSES) throw new Error("The Causes catalog is larger than the supported page window.");
+    if (page.nextOffset === null) return { causes, now };
+    const nextOffset = Number(page.nextOffset);
+    if (!Number.isSafeInteger(nextOffset) || nextOffset <= offset || nextOffset % CAUSE_V2_CATALOG_PAGE_SIZE !== 0)
+      throw new Error("The Cause v2 catalog cursor did not advance.");
+    offset = nextOffset;
+  }
+  throw new Error("The Cause v2 catalog has more pages than can be loaded safely. Narrow your search and retry.");
+}
+
+async function readCatalog(signal: AbortSignal) {
+  const [v1, v2] = await Promise.all([readV1Catalog(signal), readV2Catalog(signal)]);
+  const causes: CatalogRow[] = [
+    ...v1.causes.map(cause => ({ source: "v1" as const, cause })),
+    ...v2.causes.map(cause => ({ source: "v2" as const, cause })),
+  ];
+  causes.sort((a, b) => BigInt(a.cause.createdAt) > BigInt(b.cause.createdAt) ? -1
+    : BigInt(a.cause.createdAt) < BigInt(b.cause.createdAt) ? 1 : 0);
+  return { causes, now: BigInt(v1.now) >= BigInt(v2.now) ? v1.now : v2.now };
+}
+
 function causeStatus(cause: CauseV1CatalogCause): PrototypeCause["status"] {
   if (cause.state === "Funding" && cause.paused) return "Paused";
   if (cause.state === "AwaitingProof" || cause.state === "Refundable") return "Awaiting proof";
@@ -90,7 +145,8 @@ function formatUsdCents(cents: number) {
 
 function shortWallet(wallet: string) { return `${wallet.slice(0, 6)}…${wallet.slice(-4)}`; }
 
-function toCauseView(cause: CauseV1CatalogCause, now: string, prices: MarketPriceResult | null): PrototypeCause {
+function toCauseView(cause: CauseV1CatalogCause, now: string, prices: MarketPriceResult | null,
+  source: CatalogRow["source"]): PrototypeCause {
   const estimate = prices ? estimateUsdc(cause.netTotal, prices) : null;
   const raisedCents = estimate !== null && Number.isFinite(estimate * 100) ? Math.round(estimate * 100) : 0;
   const goal = BigInt(cause.goal);
@@ -98,7 +154,7 @@ function toCauseView(cause: CauseV1CatalogCause, now: string, prices: MarketPric
   const remainingSeconds = BigInt(cause.fundingDeadline) - BigInt(now);
   const daysLeft = Math.max(0, Number((remainingSeconds + 86_399n) / 86_400n));
   return {
-    id: cause.id,
+    id: source === "v2" ? `v2-${cause.id}` : cause.id,
     title: cause.title,
     category: cause.category,
     image: cause.coverSrc,
@@ -133,7 +189,7 @@ export default function CauseV1CausesScreen({ initialSavedOnly = false }: { init
     ]);
     const prices = market?.status === "unavailable" ? null : market;
     if (signal.aborted) return;
-    setCauses(catalog.causes.map(cause => toCauseView(cause, catalog.now, prices)));
+    setCauses(catalog.causes.map(({ cause, source }) => toCauseView(cause, catalog.now, prices, source)));
     setError(null);
     setLoading(false);
   }, []);

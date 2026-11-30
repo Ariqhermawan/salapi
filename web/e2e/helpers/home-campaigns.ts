@@ -18,4 +18,7 @@ export async function mockHomeCauses(page: Page, causes: HomeCause[]) {
     json: { ok: true, page: { contractId: CONTRACT_ID, now: String(HOME_CATALOG_NOW),
       nextBefore: null, trendingAsOf: String(HOME_CATALOG_NOW), causes } },
   }));
+  await page.route("**/api/public/cause-campaign-v2/catalog*", route => route.fulfill({
+    json: { ok: true, page: { contractId: CONTRACT_ID, now: String(HOME_CATALOG_NOW), nextOffset: null, causes: [] } },
+  }));
 }

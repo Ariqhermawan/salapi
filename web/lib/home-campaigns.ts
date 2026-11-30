@@ -1,4 +1,4 @@
-/** The projection used by Home from the verified Cause v1 catalog. */
+/** The projection used by Home from the verified Cause catalogs. */
 export type HomePublicDonation = {
   id: string;
   amountStroops: string;
@@ -26,6 +26,8 @@ const DAY = 86_400n;
 const UNSIGNED = /^(?:0|[1-9]\d{0,19})$/;
 const AMOUNT = /^(?:0|[1-9]\d{0,38})$/;
 const CONTRACT = /^C[A-Z2-7]{55}$/;
+const V2_PAGE_SIZE = 20;
+const V2_MAX_PAGES = 20;
 
 function record(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === "object" && !Array.isArray(value);
@@ -53,7 +55,8 @@ function cover(value: unknown): value is string | null {
 }
 
 function homeCause(value: unknown): value is HomeCause {
-  return record(value) && unsigned(value.id) && value.id !== "0"
+  return record(value) && (unsigned(value.id) && value.id !== "0"
+    || typeof value.id === "string" && /^v2-[1-9]\d{0,19}$/.test(value.id))
     && typeof value.title === "string" && value.title.trim().length > 0
     && typeof value.category === "string" && value.category.trim().length > 0
     && cover(value.coverSrc) && unsigned(value.createdAt) && unsigned(value.fundingDeadline)
@@ -105,13 +108,57 @@ export async function readHomeCausePages(readPage: (before: string) => Promise<u
 
 export function readPublicHomeCauses(abort: AbortSignal) {
   const signal = AbortSignal.any([abort, AbortSignal.timeout(20_000)]);
-  return readHomeCausePages(async before => {
+  const v1 = readHomeCausePages(async before => {
     const response = await fetch(`/api/public/cause-campaign-v1/catalog?before=${before}`, {
       credentials: "same-origin", cache: "no-store", redirect: "error", signal, headers: { Accept: "application/json" },
     });
     if (!response.ok) throw new Error("Cause catalog unavailable");
     return response.json();
   });
+  const v2 = readHomeCauseV2Pages(signal);
+  return Promise.all([v1, v2]).then(([legacy, current]) => ({
+    causes: [...legacy.causes, ...current.causes]
+      .sort((a, b) => descending(BigInt(a.createdAt), BigInt(b.createdAt))),
+    now: BigInt(legacy.now) >= BigInt(current.now) ? legacy.now : current.now,
+  }));
+}
+
+async function readHomeCauseV2Pages(signal: AbortSignal): Promise<HomeCauseCatalog> {
+  const causes = new Map<string, HomeCause>();
+  let contractId = "";
+  let now = "0";
+  let offset = 0;
+  for (let pageNumber = 0; pageNumber < V2_MAX_PAGES; pageNumber += 1) {
+    const response = await fetch(`/api/public/cause-campaign-v2/catalog?offset=${offset}`, {
+      credentials: "same-origin", cache: "no-store", redirect: "error", signal, headers: { Accept: "application/json" },
+    });
+    if (!response.ok) throw new Error("Cause v2 catalog unavailable");
+    const result: unknown = await response.json();
+    const page = record(result) && result.ok === true && record(result.page) ? result.page : null;
+    if (!page || typeof page.contractId !== "string" || !CONTRACT.test(page.contractId)
+      || contractId && page.contractId !== contractId || !unsigned(page.now)
+      || page.nextOffset !== null && !unsigned(page.nextOffset) || !Array.isArray(page.causes))
+      throw new Error("Cause v2 catalog unavailable");
+    contractId = page.contractId;
+    now = page.now;
+    const rows = page.causes.map(value => record(value) && typeof value.id === "string"
+      ? { ...value, id: `v2-${value.id}` } : value);
+    if (!rows.every(homeCause)) throw new Error("Cause v2 catalog unavailable");
+    for (const cause of rows) {
+      if (causes.has(cause.id)) throw new Error("Cause v2 catalog contains a duplicate cause");
+      causes.set(cause.id, cause);
+    }
+    if (page.nextOffset === null) return { causes: [...causes.values()], now };
+    const nextOffset = Number(page.nextOffset);
+    if (!Number.isSafeInteger(nextOffset) || nextOffset <= offset || nextOffset % V2_PAGE_SIZE !== 0)
+      throw new Error("Cause v2 catalog cursor did not advance");
+    offset = nextOffset;
+  }
+  throw new Error("Cause v2 catalog has more pages than can be loaded safely");
+}
+
+export function homeCauseHref(id: string) {
+  return id.startsWith("v2-") ? `/cause/${id}` : `/cause-v1/${id}`;
 }
 
 export function openHomeCauses({ causes, now }: HomeCauseCatalog): HomeCause[] {

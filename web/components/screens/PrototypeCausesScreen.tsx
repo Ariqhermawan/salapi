@@ -186,6 +186,11 @@ function SmallCard({ cause, list = false, href, live }: { cause: PrototypeCause;
   </Link>;
 }
 
+function causeHref(id: string, live: boolean) {
+  if (!live) return `/cause/${id}`;
+  return id.startsWith("v2-") ? `/cause/${id}` : causeV1DetailPath(id);
+}
+
 export default function PrototypeCausesScreen({ initialSavedOnly = false, live = false, causes, loading = false, loadError = null, onRetry }: {
   initialSavedOnly?: boolean; live?: boolean; causes?: PrototypeCause[]; loading?: boolean; loadError?: string | null; onRetry?: () => void;
 }) {
@@ -341,7 +346,7 @@ export default function PrototypeCausesScreen({ initialSavedOnly = false, live =
 
     {!loading && !loadError && saveError && <p className={styles.error} role="status">Saved causes could not be updated in this browser.</p>}
     {!loading && !loadError && featured && <FeaturedCard cause={featured} saved={saved.includes(featured.id)}
-      href={live ? causeV1DetailPath(featured.id) : `/cause/${featured.id}`} live={live} onSave={() => toggleSaved(featured)} />}
+      href={causeHref(featured.id, live)} live={live} onSave={() => toggleSaved(featured)} />}
     {!loading && !loadError && cards.length > 0 && <>
       <div className={styles.collectionHead}>
         {featured && <h2>All causes</h2>}
@@ -352,7 +357,7 @@ export default function PrototypeCausesScreen({ initialSavedOnly = false, live =
       </div>
       <div className={styles.grid} data-layout={savedOnly || list ? "list" : "grid"} aria-label="Causes">
         {cards.map(cause => <SmallCard key={cause.id} cause={cause} list={savedOnly || list}
-          href={live ? causeV1DetailPath(cause.id) : `/cause/${cause.id}`} live={live} />)}
+          href={causeHref(cause.id, live)} live={live} />)}
       </div>
     </>}
     {!loading && !loadError && cards.length === 0 && !featured && <div className={styles.empty} role="status">

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { homeCausePicks, homeCauseProgress, homePickCategories, openHomeCauses, readHomeCausePages, type HomeCause } from "../lib/home-campaigns.ts";
+import { homeCauseHref, homeCausePicks, homeCauseProgress, homePickCategories, openHomeCauses, readHomeCausePages, readPublicHomeCauses, type HomeCause } from "../lib/home-campaigns.ts";
 
 const now = 2_000_000;
 const contractId = "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABSC4";
@@ -57,4 +57,28 @@ test("Home removes expired, fully funded and future rows before offering categor
   const active = openHomeCauses({ causes, now: String(now) });
   assert.deepEqual(active.map(row => row.id), ["4"]);
   assert.deepEqual(homePickCategories(active), ["All", "Medical"]);
+});
+
+test("Home routes v2 causes to their versioned detail page and keeps v1 links stable", () => {
+  assert.equal(homeCauseHref("v2-12"), "/cause/v2-12");
+  assert.equal(homeCauseHref("12"), "/cause-v1/12");
+});
+
+test("Home merges Cause v2 into verified Cause v1 discovery", async () => {
+  const originalFetch = globalThis.fetch;
+  const v1 = cause("1", { createdAt: String(now - 100) });
+  const v2 = cause("2", { createdAt: String(now - 50), coverSrc: "https://media.example/cause.jpg", recentDonorCount: null });
+  globalThis.fetch = async input => {
+    const url = String(input);
+    return url.startsWith("/api/public/cause-campaign-v1/catalog")
+      ? Response.json({ ok: true, page: { contractId, now: String(now), nextBefore: null, causes: [v1] } })
+      : Response.json({ ok: true, page: { contractId, now: String(now), nextOffset: null, causes: [v2] } });
+  };
+  try {
+    const catalog = await readPublicHomeCauses(new AbortController().signal);
+    assert.deepEqual(catalog.causes.map(row => row.id), ["v2-2", "1"]);
+    assert.equal(homeCauseHref(catalog.causes[0].id), "/cause/v2-2");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });

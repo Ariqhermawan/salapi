@@ -9,6 +9,7 @@ import { useGoBack } from "@/lib/ui/useGoBack";
 import { createSupabaseBrowser } from "@/lib/supabase/client";
 import { causeV1ProgressPercent, causeV1StatusLabel } from "@/lib/cause-v1-detail";
 import type { CauseV1Campaign } from "@/lib/cause-campaign-v1";
+import type { CauseV2Campaign } from "@/lib/cause-campaign-v2";
 import {
   causeV1CheckManageAction, causeV1ConfirmManageAction, causeV1PendingManageAction,
   causeV1CheckMetadataEdit, causeV1ConfirmMetadataEdit, causeV1PrepareMetadataEdit,
@@ -16,6 +17,7 @@ import {
   causeV1CreateCoverEditTicket, causeV1DiscardCoverEditAsset,
   causeV1PrepareManageAction, causeV1ReadOwnedCause, causeV1ReadOwnedCauses,
 } from "@/app/cause-v1-actions";
+import { causeV2ReadOwnedCauses } from "@/app/cause-v2-actions";
 import styles from "./PrototypeManageScreen.module.css";
 
 type Mode = "list" | "hub" | "section";
@@ -63,8 +65,9 @@ function parseUsdCents(value: string) {
 
 function isUsdAmountDraft(value: string) { return /^\d{0,6}(?:\.\d{0,2})?$/.test(value); }
 
-function labelFor(campaign: CauseV1Campaign) {
-  if (campaign.state !== "Funding") return causeV1StatusLabel(campaign);
+function labelFor(campaign: CauseV1Campaign | CauseV2Campaign) {
+  if (campaign.state === "TestnetWaived") return "Released";
+  if (campaign.state !== "Funding") return causeV1StatusLabel(campaign as CauseV1Campaign);
   return campaign.paused ? "Paused" : "Live";
 }
 
@@ -119,10 +122,12 @@ export default function CauseV1ManageScreen({ mode = "list", id = "", section = 
   const back = useGoBack(listMode ? "/you" : mode === "hub" ? "/manage"
     : section === "goal" ? `/manage/v1-${id}/edit` : `/manage/v1-${id}`);
   const [list, setList] = useState<{ causes: CauseV1Campaign[]; nextBefore: string | null } | null>(null);
+  const [v2List, setV2List] = useState<{ causes: CauseV2Campaign[]; nextBefore: string | null } | null>(null);
   const [cause, setCause] = useState<ManageCause | null>(null);
   const [error, setError] = useState("");
+  const [historyWarning, setHistoryWarning] = useState("");
   const [loading, setLoading] = useState(true);
-  const [before, setBefore] = useState("0");
+  const [olderLoading, setOlderLoading] = useState(false);
   const [busyAction, setBusyAction] = useState<ManageAction | null>(null);
   const [confirmEnd, setConfirmEnd] = useState(false);
   const [pendingHash, setPendingHash] = useState("");
@@ -142,17 +147,39 @@ export default function CauseV1ManageScreen({ mode = "list", id = "", section = 
   useEffect(() => {
     if (!listMode) return;
     let active = true;
-    void causeV1ReadOwnedCauses(before).then(result => {
+    void Promise.all([causeV1ReadOwnedCauses("0"), causeV2ReadOwnedCauses("0")]).then(([result, v2Result]) => {
       if (!active) return;
-      if (!result.ok) { setError(result.error); setList(null); }
-      else {
-        setError("");
-        setList(current => ({ causes: before === "0" ? result.causes : [...(current?.causes ?? []), ...result.causes], nextBefore: result.nextBefore }));
-      }
+      setList(result.ok ? { causes: result.causes, nextBefore: result.nextBefore } : null);
+      setV2List(v2Result.ok ? { causes: v2Result.causes, nextBefore: v2Result.nextBefore } : null);
+      setError(!result.ok && !v2Result.ok ? `${result.error} ${v2Result.error}` : "");
+      setHistoryWarning(result.ok === v2Result.ok ? "" : "Some cause history could not be loaded. Try again.");
       setLoading(false);
-    }).catch(() => { if (active) { setError("Cause history is unavailable. Refresh and try again."); setList(null); setLoading(false); } });
+    }).catch(() => { if (active) { setError("Cause history is unavailable. Refresh and try again."); setList(null); setV2List(null); setLoading(false); } });
     return () => { active = false; };
-  }, [before, listMode, refreshKey]);
+  }, [listMode, refreshKey]);
+
+  async function loadOlderCauses() {
+    if (olderLoading) return;
+    const v1Cursor = list?.nextBefore;
+    const v2Cursor = v2List?.nextBefore;
+    if (!v1Cursor && !v2Cursor) return;
+    setOlderLoading(true);
+    const [result, v2Result] = await Promise.all([
+      v1Cursor ? causeV1ReadOwnedCauses(v1Cursor) : Promise.resolve(null),
+      v2Cursor ? causeV2ReadOwnedCauses(v2Cursor) : Promise.resolve(null),
+    ]);
+    const errors: string[] = [];
+    if (result) {
+      if (!result.ok) errors.push(result.error);
+      else setList(current => ({ causes: [...(current?.causes ?? []), ...result.causes], nextBefore: result.nextBefore }));
+    }
+    if (v2Result) {
+      if (!v2Result.ok) errors.push(v2Result.error);
+      else setV2List(current => ({ causes: [...(current?.causes ?? []), ...v2Result.causes], nextBefore: v2Result.nextBefore }));
+    }
+    setHistoryWarning(errors.length ? "Some older causes could not be loaded. Try again." : "");
+    setOlderLoading(false);
+  }
 
   useEffect(() => {
     if (listMode) return;
@@ -223,6 +250,12 @@ export default function CauseV1ManageScreen({ mode = "list", id = "", section = 
       else await navigator.clipboard.writeText(url);
     } catch { /* The share sheet may be dismissed. */ }
   };
+
+  const ownedRows = [
+    ...(list?.causes ?? []).map(campaign => ({ source: "v1" as const, campaign })),
+    ...(v2List?.causes ?? []).map(campaign => ({ source: "v2" as const, campaign })),
+  ].sort((a, b) => BigInt(a.campaign.createdAt) > BigInt(b.campaign.createdAt) ? -1
+    : BigInt(a.campaign.createdAt) < BigInt(b.campaign.createdAt) ? 1 : 0);
 
   const perform = async (action: ManageAction, value: boolean | null) => {
     if (!cause || busyAction || pendingHash) return;
@@ -338,24 +371,29 @@ export default function CauseV1ManageScreen({ mode = "list", id = "", section = 
     } finally { setEditBusy(false); }
   };
 
-  if (loading) return <div className={styles.screen}><AppBar leading={<IconButton ariaLabel="Back" onClick={back}>{Ico.back({})}</IconButton>} title={listMode ? "Your causes" : "Manage cause"} /><p className={styles.reason} role="status">Loading your Cause v1 data…</p></div>;
+  if (loading) return <div className={styles.screen}><AppBar leading={<IconButton ariaLabel="Back" onClick={back}>{Ico.back({})}</IconButton>} title={listMode ? "Your causes" : "Manage cause"} /><p className={styles.reason} role="status">Loading your causes…</p></div>;
 
   if (listMode) return <div className={styles.screen}>
     <AppBar leading={<IconButton ariaLabel="Back" onClick={back}>{Ico.back({})}</IconButton>} title="Your causes" />
     {error ? <section className={styles.empty} role="alert"><HandHeart size={28} /><h1>Couldn’t load your causes</h1><p>{error}</p><Btn size="md" full={false} onClick={refresh}>Try again</Btn></section>
-      : list?.causes.length ? <section className={styles.createdList} aria-label="Your causes">
-        {list.causes.map(campaign => <button key={campaign.id} type="button" onClick={() => router.push(`/manage/v1-${campaign.id}`)}>
+      : ownedRows.length ? <section className={styles.createdList} aria-label="Your causes">
+        {historyWarning && <p className={styles.reason} role="status">{historyWarning}</p>}
+        {ownedRows.map(({ source, campaign }) => <button key={`${source}-${campaign.id}`} type="button"
+          onClick={() => router.push(`/manage/${source}-${campaign.id}`)}>
           <span className={styles.causeIcon}><HandHeart size={20} /></span>
           <span><strong>{campaign.title}</strong><small>{xlm(campaign.netTotal)} XLM raised</small></span>
           <em>{labelFor(campaign)}</em><ArrowRight size={18} />
         </button>)}
-        {list.nextBefore && <Btn kind="secondary" onClick={() => setBefore(list.nextBefore!)}>Load older causes</Btn>}
+        {(list?.nextBefore || v2List?.nextBefore) && <Btn kind="secondary" loading={olderLoading} onClick={() => void loadOlderCauses()}>Load older causes</Btn>}
         <Btn kind="secondary" onClick={() => router.push("/create")}>Create cause</Btn>
       </section> : <section className={styles.empty}>
         <HandHeart size={36} color="#3155dc" />
         <h1>No causes yet</h1><p>Start one and manage it here.</p>
         <Btn size="md" full={false} onClick={() => router.push("/create")}>Create cause</Btn>
-        {list?.nextBefore && <button type="button" className={styles.reason} onClick={() => setBefore(list.nextBefore!)}>Load older causes</button>}
+        {historyWarning && <p className={styles.reason} role="status">{historyWarning}</p>}
+        {(list?.nextBefore || v2List?.nextBefore) && <button type="button" className={styles.reason} disabled={olderLoading} onClick={() => void loadOlderCauses()}>
+          {olderLoading ? "Loading…" : "Load older causes"}
+        </button>}
       </section>}
     <div className={styles.powered}><PoweredByStellar /></div>
   </div>;

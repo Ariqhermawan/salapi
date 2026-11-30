@@ -27,7 +27,7 @@ import {
 import { useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useT } from "@/components/I18nProvider";
-import { homeCausePicks, homeCauseProgress, homePickCategories, type HomeCause } from "@/lib/home-campaigns";
+import { homeCauseHref, homeCausePicks, homeCauseProgress, homePickCategories, type HomeCause } from "@/lib/home-campaigns";
 import { homeCopy } from "@/lib/i18n/revamp-home";
 import { PROTOTYPE_CATEGORY_ASSETS } from "@/lib/prototype-causes";
 import styles from "./HomeCausePicks.module.css";
@@ -74,7 +74,7 @@ export default function HomeCausePicks({ causes, now, loading, unavailable, onRe
         const { label, Icon } = PICKS[kind];
         const progress = homeCauseProgress(cause);
         const progressLabel = new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 2 }).format(progress / 100);
-        return <Link key={cause.id} href={`/cause-v1/${cause.id}`} className={styles.tile} data-pick={kind}
+        return <Link key={cause.id} href={homeCauseHref(cause.id)} className={styles.tile} data-pick={kind}
           data-photo={cause.coverSrc ? undefined : "none"} data-testid="home-cause-pick">
           {cause.coverSrc ? <>
             {/* Catalog covers are validated public media on the configured origin. */}
