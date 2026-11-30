@@ -47,10 +47,19 @@ test("Home Back restores the category and query on the actual Home entry", async
 
 test("Home See all opens Causes and the separate campaign catalogs remain available", async ({ page }) => {
   await home(page);
+  await page.route("**/api/public/cause-campaign-v1/catalog*", route => route.fulfill({ json: {
+    ok: true,
+    page: { contractId: "CBXKHSDDOZPMPXSKVQ6IYWGZFJK44PGOY6MEGAL7Y7NQTZHSMC7CC2WD", now: "1800000000", nextBefore: null,
+      trendingAsOf: null, causes: [] },
+  } }));
+  await page.route("**/api/market-prices", route => route.fulfill({ json: {
+    status: "unavailable", source: "CoinGecko", reason: "provider-unavailable",
+  } }));
   await page.locator(`${homeSelector} section[aria-labelledby="prototype-home-causes"]`).getByRole("link", { name: "See all", exact: true }).click();
   await expect(page).toHaveURL(/\/causes$/);
   await expect(page.getByRole("heading", { name: "Causes", exact: true })).toBeVisible();
-  await expect(page.getByRole("searchbox", { name: "Search causes", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "No causes yet", exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "View earlier Testnet campaigns", exact: true })).toBeVisible();
 
   await page.goto("/campaigns?mode=testnet");
   await expect(page.getByRole("link", { name: "Testnet causes", exact: true })).toHaveAttribute("aria-current", "page");
