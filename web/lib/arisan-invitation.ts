@@ -3,6 +3,8 @@
  * this client snapshot is an expectation, never authorization or a quote.
  */
 export type ArisanReviewedInvitation = {
+  /** Allowlisted deployment that owns this room; omitted only by older links. */
+  contractId?: string;
   code: string;
   roomId: number;
   memberTarget: number;

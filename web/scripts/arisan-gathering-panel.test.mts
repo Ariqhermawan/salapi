@@ -79,7 +79,7 @@ test("unauthorized and cross-contract reads cannot expose host editing", async (
 });
 test("host save binds room revision, formats timezone and only claims member inbox enqueue", async () => {
   const ui = setup(); await ui.settle(); await ui.click("Plan or edit gathering"); await ui.field("Place name", "Community Hall"); await ui.field("Full address", "Jalan Mawar 1"); await ui.field("Google Maps link", saved.mapsUrl); await ui.field("Meeting date", new Date(Date.now() + 4 * 86400_000).toISOString().slice(0, 10)); await ui.field("Meeting timezone", "Asia/Jakarta"); ui.submit(); await ui.settle();
-  const savedCall = ui.calls.find(call => call.body)!; assert.equal(savedCall.url, "/api/arisan/gatherings"); assert.equal(savedCall.body?.kind, "scheduled"); assert.equal(savedCall.body?.roomId, 9); assert.equal(savedCall.body?.expectedRevision, 0); assert.equal(savedCall.body?.timeZone, "Asia/Jakarta"); assert.match(String(savedCall.body?.startsAt), /T12:00:00\.000Z$/); assert.match(ui.text, /member inboxes: 3/); assert.match(ui.text, /not proof that a member read/); ui.unmount();
+  const savedCall = ui.calls.find(call => call.body)!; assert.equal(savedCall.url, "/api/arisan/gatherings"); assert.equal(savedCall.body?.kind, "scheduled"); assert.equal(savedCall.body?.roomId, 9); assert.equal(savedCall.body?.contractId, contractId); assert.equal(savedCall.body?.expectedRevision, 0); assert.equal(savedCall.body?.timeZone, "Asia/Jakarta"); assert.match(String(savedCall.body?.startsAt), /T12:00:00\.000Z$/); assert.match(ui.text, /member inboxes: 3/); assert.match(ui.text, /not proof that a member read/); assert.match(ui.calls.find(call => call.url.startsWith("/api/arisan/gatherings?"))?.url ?? "", /contractId=/); ui.unmount();
 });
 test("unknown save retries exact mutation UUID/body and blocks rapid duplicate requests", async () => {
   const ui = setup(); await ui.settle(); await ui.click("Plan or edit gathering");
@@ -96,7 +96,7 @@ test("editing keeps the original revision even when a refresh loads a newer host
 });
 test("members cannot edit and RSVP binds the visible gathering revision", async () => {
   const ui = setup({ state: { ...defaultState, canEdit: false, gathering: saved } }); await ui.settle(); assert.ok(!ui.text.includes("Plan or edit gathering")); await ui.click("Going");
-  const call = ui.calls.find(call => call.url.endsWith("/rsvp"))!; assert.deepEqual(call.body, { kind: "scheduled", roomId: 9, revision: 1, response: "yes" }); ui.unmount();
+  const call = ui.calls.find(call => call.url.endsWith("/rsvp"))!; assert.deepEqual(call.body, { kind: "scheduled", roomId: 9, contractId, revision: 1, response: "yes" }); ui.unmount();
 });
 test("malicious stored links are never rendered as external links", async () => {
   const ui = setup({ state: { ...defaultState, gathering: { ...saved, mapsUrl: "javascript:alert(1)", onlineUrl: "https://evil.example" } } }); await ui.settle();
@@ -105,7 +105,7 @@ test("malicious stored links are never rendered as external links", async () => 
 
 test("verified room registers one exact-scope watcher and retries only after a failed registration", async () => {
   const ui = setup(); ui.watch(async () => { throw Error("Unavailable watcher"); }); await ui.settle();
-  assert.equal(ui.watchCalls.length, 1); assert.deepEqual(ui.watchCalls[0].body, { kind: "scheduled", roomId: 9 });
+  assert.equal(ui.watchCalls.length, 1); assert.deepEqual(ui.watchCalls[0].body, { kind: "scheduled", roomId: 9, contractId });
   assert.match(ui.text, /No gathering planned yet/); assert.doesNotMatch(ui.text, /Unavailable watcher/);
   ui.watch(async () => ({ ok: true, notifiedMembers: 0, delivery: "in_app" })); await ui.click("Refresh meeting");
   assert.equal(ui.watchCalls.length, 2); await ui.click("Refresh meeting"); assert.equal(ui.watchCalls.length, 2); ui.unmount();

@@ -203,7 +203,10 @@ export default function ArisanCreateScreen() {
         }));
         if (!result) { setBusy(false); return; }
         if (result.ok) {
-          router.replace(`/arisan/${result.id}${result.locationSaved ? "" : "?location=needs-setup"}`);
+          const query = new URLSearchParams();
+          if (result.contractId) query.set("contract", result.contractId);
+          if (!result.locationSaved) query.set("location", "needs-setup");
+          router.replace(`/arisan/${result.id}${query.size ? `?${query.toString()}` : ""}`);
         } else {
           setBusy(false);
           setError(result.error || "Room creation could not be confirmed. Check your rooms before retrying.");

@@ -38,7 +38,7 @@ function contractKind(id: string): FundingContractKind { return id === contractI
 async function notifyConfirmed(id: string, roomId: number): Promise<void> {
   // Notification availability must never change a confirmed financial result.
   try { const { syncArisanRoomNotifications } = await import("@/lib/server/arisanGatherings");
-    await syncArisanRoomNotifications(contractKind(id), roomId); } catch { /* retry through room watch/cron */ }
+    await syncArisanRoomNotifications(contractKind(id), roomId, id); } catch { /* retry through room watch/cron */ }
 }
 function failure(error = UNAVAILABLE): FundingFailure { return { ok: false, error }; }
 function unavailable(): { ready: false; error: string } { return { ready: false, error: UNAVAILABLE }; }

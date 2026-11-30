@@ -47,3 +47,18 @@ test("commitment rejects non-32-byte secrets", () => {
     arisanCommitmentPreimage({ ...input, secret: Buffer.alloc(31) })
   );
 });
+
+test("commitment binds the deployment, room, round, signer, and secret", () => {
+  const input = roundInput();
+  const commitment = createArisanCommitment(input);
+  const otherSigner = Keypair.fromRawEd25519Seed(Buffer.alloc(32, 8)).publicKey();
+  for (const changed of [
+    { ...input, contractId: "CC6D7P35SVCNZLOKTHKDNH4S2ZELYHBP5UO3IWADFORKEF7BCSBY37FU" },
+    { ...input, roomId: input.roomId + 1 },
+    { ...input, round: input.round + 1 },
+    { ...input, participant: otherSigner },
+    { ...input, secret: Buffer.alloc(32, 1) },
+  ]) {
+    assert.notDeepEqual(createArisanCommitment(changed), commitment);
+  }
+});

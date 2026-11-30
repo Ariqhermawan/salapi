@@ -78,9 +78,10 @@ export default function ArisanListScreen({ emptyPreview = false }: { emptyPrevie
         }
         setSt(previous => {
           if (cursor === undefined || !previous?.ready) return page;
-          const byId = new Map(previous.mine.map(room => [room.id, room]));
-          for (const room of page.mine) byId.set(room.id, room);
-          return { ...page, mine: [...byId.values()].sort((a, b) => b.id - a.id) };
+          const roomKey = (room: typeof page.mine[number]) => `${room.contractId ?? "legacy"}:${room.id}`;
+          const byId = new Map(previous.mine.map(room => [roomKey(room), room]));
+          for (const room of page.mine) byId.set(roomKey(room), room);
+          return { ...page, mine: [...byId.values()] };
         });
       } catch {
         const error = "Rooms could not load. Your loaded rooms are unchanged. Please retry.";
@@ -134,7 +135,7 @@ export default function ArisanListScreen({ emptyPreview = false }: { emptyPrevie
     { key: "done", title: t("arisan.status.Done"), rooms: listedRooms.filter(room => room.status === "Done") },
     { key: "dissolved", title: t("arisan.status.Dissolved"), rooms: listedRooms.filter(room => room.status === "Dissolved") },
   ].filter(group => group.rooms.length > 0);
-  const roomCard = (r: typeof listedRooms[number]) => <Link key={r.id} className={styles.roomLink} href={`/arisan/${r.id}`}>
+  const roomCard = (r: typeof listedRooms[number]) => <Link key={`${r.contractId ?? "legacy"}:${r.id}`} className={styles.roomLink} href={`/arisan/${r.id}${r.contractId ? `?contract=${encodeURIComponent(r.contractId)}` : ""}`}>
     <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
       <div style={{ minWidth: 0 }}>
         <h2>{r.name}</h2>

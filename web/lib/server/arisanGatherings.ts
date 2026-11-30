@@ -5,7 +5,7 @@ import { isLocalPreview } from "@/lib/local-preview";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
 import { supabaseAdminConfigured } from "@/lib/supabase/env";
 import { authenticatedArisanWallet } from "./arisanAuthorization";
-import { arisanRoomsId, CONTRACTS, RPC_URL, sc } from "./stellar";
+import { arisanRoomsId, arisanRoomContractId, CONTRACTS, RPC_URL, sc } from "./stellar";
 import { ARISAN_GATHERING_UUID, arisanGatheringScope, arisanRoomHref, validateArisanGatheringSave,
   type ArisanGathering, type ArisanGatheringFailure, type ArisanGatheringInboxResult, type ArisanGatheringKind,
   type ArisanGatheringNotification, type ArisanGatheringResult, type ArisanGatheringSaveResult, type ArisanGatheringScope,
@@ -20,11 +20,13 @@ const invalid = (error: string): ArisanGatheringFailure => ({ ok: false, code: "
 const unavailable = (): ArisanGatheringFailure => ({ ok: false, code: "unavailable", error: "Room coordination is unavailable. Nothing has been confirmed as saved or sent." });
 const forbidden = (): ArisanGatheringFailure => ({ ok: false, code: "forbidden", error: "Only verified saved-wallet room members can view these details; only the host can edit them." });
 
-export function arisanGatheringContract(kind: ArisanGatheringKind): string | null {
+export function arisanGatheringContract(kind: ArisanGatheringKind, requested?: string): string | null {
   const legacy = arisanRoomsId()?.trim(), installment = process.env.ARISAN_INSTALLMENTS_CONTRACT?.trim();
   const scheduled = process.env.ARISAN_SCHEDULED_CONTRACT?.trim() || CONTRACTS.scheduledArisan;
-  const id = kind === "upfront" ? legacy : kind === "installments" ? installment : kind === "scheduled" ? scheduled : undefined;
-  if (!id || !StrKey.isValidContract(id) || kind !== "upfront" && id === legacy || kind === "scheduled" && id === installment) return null;
+  if (kind === "upfront") return arisanRoomContractId(requested);
+  const id = kind === "installments" ? installment : kind === "scheduled" ? scheduled : undefined;
+  if (requested !== undefined && requested !== id) return null;
+  if (!id || !StrKey.isValidContract(id) || id === legacy || kind === "scheduled" && id === installment) return null;
   return id;
 }
 function integer(v: unknown, min = 0, max = Number.MAX_SAFE_INTEGER): number {
@@ -57,7 +59,7 @@ export type ArisanNotificationRoom = ArisanGatheringScope & {
 /** Fixed allowlisted deployment, unsigned simulations, fresh roster. No demo
  * account, provisioning, wallet secret, or transaction submission is involved. */
 export async function readArisanNotificationRoom(scope: ArisanGatheringScope): Promise<ArisanNotificationRoom> {
-  const contractId = arisanGatheringContract(scope.kind);
+  const contractId = arisanGatheringContract(scope.kind, scope.contractId);
   if (isLocalPreview || !arisanGatheringScope(scope) || !contractId) throw Error("Room deployment unavailable");
   const server = new rpc.Server(RPC_URL, { timeout: TIMEOUT });
   const read = async (method: string, args = [sc.u32(scope.roomId)]) => {
@@ -120,8 +122,9 @@ export function arisanRoomNotificationEvents(room: ArisanNotificationRoom, now =
   return events;
 }
 function notification(row: RecordValue): ArisanGatheringNotification {
-  const scope = arisanGatheringScope({ kind: row.room_kind, roomId: Number(row.room_id) });
+  const scope = arisanGatheringScope({ kind: row.room_kind, roomId: Number(row.room_id), contractId: row.contract_id });
   if (!scope || typeof row.id !== "string" || !ARISAN_GATHERING_UUID.test(row.id) || typeof row.contract_id !== "string") throw Error("Invalid inbox row");
+  if (arisanGatheringContract(scope.kind, scope.contractId) !== scope.contractId) throw Error("Stale inbox deployment");
   return { ...scope, id: row.id, contractId: row.contract_id, type: row.event_type as ArisanNotificationType, title: String(row.title), body: String(row.body), roomName: String(row.room_name),
     createdAt: String(row.created_at), readAt: row.read_at === null ? null : String(row.read_at), gatheringRevision: row.gathering_revision === null ? null : Number(row.gathering_revision), startsAt: row.starts_at === null ? null : String(row.starts_at), href: arisanRoomHref(scope) };
 }
@@ -180,7 +183,7 @@ export async function saveArisanGathering(input: unknown): Promise<ArisanGatheri
 }
 /** Notify other verified members after a confirmed on-chain draw schedule edit. */
 export async function notifyArisanScheduleUpdate(input: {
-  roomId: number; host: string; cadence: "Weekly" | "Biweekly" | "Monthly";
+  contractId?: string; roomId: number; host: string; cadence: "Weekly" | "Biweekly" | "Monthly";
   firstKocok: number; joinDeadline: number; timeZone: string;
 }): Promise<{ ok: true; notifiedMembers: number } | ArisanGatheringFailure> {
   if (!input || !Number.isSafeInteger(input.roomId) || input.roomId < 1 || input.roomId > 0xffff_ffff
@@ -188,12 +191,12 @@ export async function notifyArisanScheduleUpdate(input: {
     || !Number.isSafeInteger(input.firstKocok) || !Number.isSafeInteger(input.joinDeadline)
     || typeof input.timeZone !== "string" || !["UTC", "Asia/Manila", "Asia/Jakarta", "Asia/Ho_Chi_Minh"].includes(input.timeZone)) return invalid("Invalid schedule update.");
   try {
-    const room = await readArisanNotificationRoom({ kind: "upfront", roomId: input.roomId });
+    const room = await readArisanNotificationRoom({ kind: "upfront", roomId: input.roomId, ...(input.contractId ? { contractId: input.contractId } : {}) });
     if (room.host !== input.host || room.status !== "Open") return forbidden();
     const recipients = room.members.filter(member => member !== room.host);
     if (!recipients.length) return { ok: true, notifiedMembers: 0 };
     const event = {
-      key: `schedule:${input.roomId}:${input.firstKocok}:${input.joinDeadline}:${input.cadence}:${input.timeZone}`,
+      key: `schedule:${room.contractId}:${input.roomId}:${input.firstKocok}:${input.joinDeadline}:${input.cadence}:${input.timeZone}`,
       type: "meeting_updated",
       title: "Room schedule updated",
       body: `${room.name}: the host changed the first draw, join deadline or interval. New first draw: ${new Date(input.firstKocok * 1000).toISOString()} (${input.timeZone}); join deadline: ${new Date(input.joinDeadline * 1000).toISOString()} (${input.timeZone}); later rounds: ${input.cadence}. Open the room to review the current terms.`,
@@ -208,7 +211,8 @@ export async function notifyArisanScheduleUpdate(input: {
 }
 export async function rsvpArisanGathering(input: unknown): Promise<{ ok: true; response: "yes" | "no" | "maybe" } | ArisanGatheringFailure> {
   const scope = arisanGatheringScope(input);
-  if (!scope || !record(input) || Object.keys(input).sort().join(",") !== "kind,response,revision,roomId" || !["yes", "no", "maybe"].includes(String(input.response)) || !Number.isSafeInteger(input.revision) || Number(input.revision) < 1) return invalid("Invalid RSVP.");
+  const expected = scope?.contractId ? "contractId,kind,response,revision,roomId" : "kind,response,revision,roomId";
+  if (!scope || !record(input) || Object.keys(input).sort().join(",") !== expected || !["yes", "no", "maybe"].includes(String(input.response)) || !Number.isSafeInteger(input.revision) || Number(input.revision) < 1) return invalid("Invalid RSVP.");
   try {
     const who = await owner(); if (!who.ok) return who;
     const room = await readArisanNotificationRoom(scope); if (!room.members.includes(who.publicKey)) return forbidden();
@@ -246,7 +250,8 @@ async function syncRoom(room: ArisanNotificationRoom): Promise<number> {
  * Kept separate from GET so reading meeting details is never a hidden write. */
 export async function watchArisanGathering(input: unknown): Promise<{ ok: true; notifiedMembers: number; delivery: "in_app" } | ArisanGatheringFailure> {
   const scope = arisanGatheringScope(input);
-  if (!scope || !record(input) || Object.keys(input).sort().join(",") !== "kind,roomId") return invalid("Invalid room scope.");
+  const expected = scope?.contractId ? "contractId,kind,roomId" : "kind,roomId";
+  if (!scope || !record(input) || Object.keys(input).sort().join(",") !== expected) return invalid("Invalid room scope.");
   try {
     const who = await owner(); if (!who.ok) return who;
     const room = await readArisanNotificationRoom(scope);
@@ -256,8 +261,8 @@ export async function watchArisanGathering(input: unknown): Promise<{ ok: true; 
 }
 /** Internal post-confirmation hook. Financial confirmation must remain successful
  * even if this best-effort social notification returns an error. */
-export async function syncArisanRoomNotifications(kind: ArisanGatheringKind, roomId: number): Promise<{ ok: true; notifiedMembers: number } | ArisanGatheringFailure> {
-  const scope = arisanGatheringScope({ kind, roomId });
+export async function syncArisanRoomNotifications(kind: ArisanGatheringKind, roomId: number, contractId?: string): Promise<{ ok: true; notifiedMembers: number } | ArisanGatheringFailure> {
+  const scope = arisanGatheringScope({ kind, roomId, ...(contractId ? { contractId } : {}) });
   if (!scope || isLocalPreview || !supabaseAdminConfigured()) return unavailable();
   try { return { ok: true, notifiedMembers: await syncRoom(await readArisanNotificationRoom(scope)) }; } catch { return unavailable(); }
 }

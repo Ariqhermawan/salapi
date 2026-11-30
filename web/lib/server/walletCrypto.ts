@@ -34,9 +34,10 @@ function key(): Buffer {
   return k;
 }
 
-export function encryptSecret(plain: string): string {
+export function encryptSecret(plain: string, associatedData?: string): string {
   const iv = crypto.randomBytes(12);
   const cipher = crypto.createCipheriv("aes-256-gcm", key(), iv);
+  if (associatedData !== undefined) cipher.setAAD(Buffer.from(associatedData, "utf8"));
   const enc = Buffer.concat([cipher.update(plain, "utf8"), cipher.final()]);
   const tag = cipher.getAuthTag();
   return [
@@ -46,7 +47,7 @@ export function encryptSecret(plain: string): string {
   ].join(":");
 }
 
-export function decryptSecret(blob: string): string {
+export function decryptSecret(blob: string, associatedData?: string): string {
   const parts = blob.split(":");
   if (parts.length !== 3)
     throw new Error("walletCrypto: malformed cipher blob");
@@ -57,6 +58,7 @@ export function decryptSecret(blob: string): string {
       key(),
       Buffer.from(ivB, "base64")
     );
+    if (associatedData !== undefined) decipher.setAAD(Buffer.from(associatedData, "utf8"));
     decipher.setAuthTag(Buffer.from(tagB, "base64"));
     return Buffer.concat([
       decipher.update(Buffer.from(encB, "base64")),

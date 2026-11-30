@@ -5,7 +5,7 @@ import { isLocalPreview } from "@/lib/local-preview";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
 import { supabaseAdminConfigured } from "@/lib/supabase/env";
 import { arisanGatheringContract, readArisanNotificationRoom } from "./arisanGatherings";
-import { RPC_URL, sc } from "./stellar";
+import { arisanRoomsV42Id, RPC_URL, sc } from "./stellar";
 
 /** Operational rent only, never a member contribution, draw or payout. A fixed
  * total fee cap includes inclusion and resources: 5 valueless Testnet XLM. */
@@ -38,9 +38,10 @@ export function validArisanKeepaliveEnvelope(tx: Transaction, contractId: string
 /** One durable job per cron run. A daily confirmed cadence is NOT a guarantee
  * against missed operations or Testnet resets. Archived entries need manual
  * restoration; this worker refuses restore, extra auth and above-cap fees. */
-export async function dispatchArisanScheduledKeepalive(): Promise<ArisanKeepaliveResult> {
+async function dispatchArisanRoomKeepalive(kind: "scheduled" | "upfront"): Promise<ArisanKeepaliveResult> {
   const base = { checked: 0, confirmed: 0, pending: 0, failed: 0 };
-  const contractId = arisanGatheringContract("scheduled");
+  const contractId = kind === "scheduled" ? arisanGatheringContract(kind) : arisanRoomsV42Id();
+  const claimRpc = kind === "scheduled" ? "arisan_scheduled_keepalive_claim" : "arisan_v42_keepalive_claim";
   if (isLocalPreview || !contractId) return { ok: true, ...base, disabled: true };
   if (!supabaseAdminConfigured() || !process.env.SALAPI_DEMO_SECRET) return { ok: false, ...base, failed: 1, error: "Operational keepalive is not configured." };
   let db: ReturnType<typeof createSupabaseAdmin> | undefined, job: Job | undefined, signer: Keypair | undefined;
@@ -55,7 +56,7 @@ export async function dispatchArisanScheduledKeepalive(): Promise<ArisanKeepaliv
     const configuredPublic = process.env.SALAPI_DEMO_PUBLIC?.trim();
     if (configuredPublic && configuredPublic !== signer.publicKey()) throw Error("operational_signer_mismatch");
     db = createSupabaseAdmin();
-    const claimed = await bounded(db.rpc("arisan_scheduled_keepalive_claim", { p_contract: contractId, p_signer: signer.publicKey(), p_token: token }));
+    const claimed = await bounded(db.rpc(claimRpc, { p_contract: contractId, p_signer: signer.publicKey(), p_token: token }));
     if (claimed.error) throw Error("lease_unavailable");
     if (!claimed.data) return { ok: true, ...base };
     if (claimed.data.contract_id !== contractId || !Number.isSafeInteger(Number(claimed.data.room_id)) || Number(claimed.data.room_id) < 1 || Number(claimed.data.room_id) > 0xffff_ffff) throw Error("invalid_operational_job");
@@ -88,7 +89,7 @@ export async function dispatchArisanScheduledKeepalive(): Promise<ArisanKeepaliv
       }
       // Only this exact already persisted envelope may be retransmitted.
     } else {
-      const room = await readArisanNotificationRoom({ kind: "scheduled", roomId: job.room_id });
+      const room = await readArisanNotificationRoom({ kind, roomId: job.room_id, ...(kind === "upfront" ? { contractId } : {}) });
       if (room.contractId !== contractId || !["Open", "Active"].includes(room.status)) {
         await finish("deferred", "room_inactive"); return { ok: true, ...base, checked: 1 };
       }
@@ -121,6 +122,15 @@ export async function dispatchArisanScheduledKeepalive(): Promise<ArisanKeepaliv
   } catch {
     // Do not expose envelopes, credentials, provider errors or their contents.
     if (job && signer && db) await finish(pendingHash ? "pending" : "deferred", pendingHash ? "acceptance_unknown" : "operational_attempt_failed").catch(() => {});
-    return { ok: false, ...base, checked: job ? 1 : 0, failed: 1, pending: pendingHash ? 1 : 0, error: "Scheduled rent maintenance needs operational review. No member payment or payout was authorized." };
+    return { ok: false, ...base, checked: job ? 1 : 0, failed: 1, pending: pendingHash ? 1 : 0, error: "Arisan rent maintenance needs operational review. No member payment or payout was authorized." };
   }
+}
+
+export async function dispatchArisanScheduledKeepalive(): Promise<ArisanKeepaliveResult> {
+  return dispatchArisanRoomKeepalive("scheduled");
+}
+
+/** Maintains only watched rooms on the distinct v4.2 upfront deployment. */
+export async function dispatchArisanV42Keepalive(): Promise<ArisanKeepaliveResult> {
+  return dispatchArisanRoomKeepalive("upfront");
 }

@@ -509,6 +509,21 @@ export function arisanRoomsId(): string | null {
   const id = (process.env.ARISAN_ROOMS_PROTOTYPE_CONTRACT ?? CONTRACTS.arisanRoomsPrototype).trim();
   return StrKey.isValidContract(id) ? id : null;
 }
+/** New v4.2 deployment. Keep the prior address configured independently so
+ * old invite links and their already-funded escrows remain readable/settleable. */
+export function arisanRoomsV42Id(): string | null {
+  const id = process.env.ARISAN_ROOMS_V42_CONTRACT?.trim();
+  if (!id || !StrKey.isValidContract(id) || id === arisanRoomsId()) return null;
+  return id;
+}
+/** Only accept an explicit room deployment from the configured immutable IDs. */
+export function arisanRoomContractId(requested?: unknown): string | null {
+  const legacy = arisanRoomsId();
+  const v42 = arisanRoomsV42Id();
+  if (requested === undefined || requested === null || requested === "") return legacy;
+  if (typeof requested !== "string" || !StrKey.isValidContract(requested)) return null;
+  return requested === legacy || requested === v42 ? requested : null;
+}
 
 // One server-side source for actions, public state, and the documentation page.
 // No legacy fallback: an unset/incorrect D3 deployment must fail closed.

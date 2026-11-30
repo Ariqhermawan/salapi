@@ -50,7 +50,7 @@ export default function ArisanGatheringPanel({ kind, roomId, contractId, watchVe
     const timeout = setTimeout(() => controller.abort(), 12000);
     setLoading(true);
     try {
-      const response = await fetch(`/api/arisan/gatherings?kind=${kind}&roomId=${roomId}`, { cache: "no-store", signal: controller.signal });
+      const response = await fetch(`/api/arisan/gatherings?kind=${kind}&roomId=${roomId}&contractId=${encodeURIComponent(contractId)}`, { cache: "no-store", signal: controller.signal });
       const result = await response.json() as ArisanGatheringResult;
       if (!mounted.current || token !== request.current.version) return;
       if (!response.ok || !result.ok) { setError(result.ok ? "Meeting unavailable." : result.error); setState(null); return; }
@@ -63,7 +63,7 @@ export default function ArisanGatheringPanel({ kind, roomId, contractId, watchVe
         watchers.current.pending.add(watcherKey);
         const registration = new AbortController();
         const registrationTimeout = setTimeout(() => registration.abort(), 12000);
-        void fetch("/api/arisan/gatherings/watch", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kind, roomId }), signal: registration.signal }).then(async response => {
+        void fetch("/api/arisan/gatherings/watch", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kind, roomId, contractId }), signal: registration.signal }).then(async response => {
           const registered = await response.json() as { ok: boolean; delivery?: string };
           if (response.ok && registered.ok && registered.delivery === "in_app") watchers.current.verified.add(watcherKey);
         }).catch(() => { /* A later verified refresh can retry registration. */ }).finally(() => { clearTimeout(registrationTimeout); watchers.current.pending.delete(watcherKey); });
@@ -88,7 +88,7 @@ export default function ArisanGatheringPanel({ kind, roomId, contractId, watchVe
       const date = draft.date ? parseArisanZonedDateTime(draft.date, draft.time, draft.timeZone) : null;
       if (draft.date && date === null) { setError(copy.invalid); return; }
       try {
-        body = { kind, roomId, expectedRevision: draftRevision.current, mutationId: crypto.randomUUID(), mode: draft.mode,
+        body = { kind, roomId, contractId, expectedRevision: draftRevision.current, mutationId: crypto.randomUUID(), mode: draft.mode,
           venueName: draft.mode === "online" ? "" : draft.venueName.trim(), address: draft.mode === "online" ? "" : draft.address.trim(), mapsUrl: draft.mode === "online" ? "" : draft.mapsUrl.trim(), onlineUrl: draft.mode === "in_person" ? "" : draft.onlineUrl.trim(),
           startsAt: date === null ? null : new Date(date * 1000).toISOString(), timeZone: date === null ? null : draft.timeZone };
       } catch { setError(copy.invalid); return; }
@@ -121,7 +121,7 @@ export default function ArisanGatheringPanel({ kind, roomId, contractId, watchVe
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 15000);
     try {
-      const result = await fetch("/api/arisan/gatherings/rsvp", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kind, roomId, revision: state.gathering.revision, response }), signal: controller.signal });
+      const result = await fetch("/api/arisan/gatherings/rsvp", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kind, roomId, contractId, revision: state.gathering.revision, response }), signal: controller.signal });
       const value = await result.json() as { ok: boolean; error?: string };
       if (!mounted.current) return;
       await load();

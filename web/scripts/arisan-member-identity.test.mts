@@ -13,6 +13,7 @@ import type { ArisanMemberIdentityResult, ArisanRoomKind } from "../lib/arisan-m
 const wallet = (index: number) => sdk.StrKey.encodeEd25519PublicKey(Buffer.alloc(32, index));
 const member = wallet(1), other = wallet(2), foreign = wallet(3);
 const legacy = sdk.StrKey.encodeContract(Buffer.alloc(32, 4));
+const v42 = sdk.StrKey.encodeContract(Buffer.alloc(32, 7));
 const installments = sdk.StrKey.encodeContract(Buffer.alloc(32, 5));
 const scheduled = sdk.StrKey.encodeContract(Buffer.alloc(32, 6));
 const photo = "https://lh3.googleusercontent.com/a/fixture=s96-c";
@@ -21,7 +22,7 @@ const compile = (path: string) => ts.transpileModule(readFileSync(new URL(path, 
 }).outputText;
 const helperSource = compile("../lib/server/arisanMemberIdentity.ts");
 
-function server(options: { preview?: boolean; legacy?: string; installments?: string; scheduled?: string; rawRoom?: unknown; rawMembers?: unknown;
+function server(options: { preview?: boolean; legacy?: string; v42?: string; installments?: string; scheduled?: string; rawRoom?: unknown; rawMembers?: unknown;
   owner?: { ok: true; publicKey: string } | { ok: false }; authThrows?: boolean; readFails?: boolean } = {}) {
   const calls = { auth: 0, projections: [] as { addresses: string[]; photos: boolean }[], simulations: [] as { method: string; id: number; contract: string }[] };
   class ReadOnlyRpc {
@@ -40,14 +41,16 @@ function server(options: { preview?: boolean; legacy?: string; installments?: st
       return { result: { retval: sdk.nativeToScVal(value) } };
     }
   }
-  const exports = {} as { readArisanMemberIdentities: (kind: ArisanRoomKind, roomId: number) => Promise<ArisanMemberIdentityResult> };
+  const exports = {} as { readArisanMemberIdentities: (kind: ArisanRoomKind, roomId: number, contractId?: string) => Promise<ArisanMemberIdentityResult> };
   runInNewContext(helperSource, { exports, Buffer, setTimeout, clearTimeout,
     process: { env: { ARISAN_INSTALLMENTS_CONTRACT: options.installments ?? installments, ARISAN_SCHEDULED_CONTRACT: options.scheduled ?? scheduled } },
     require(name: string) {
       if (name === "server-only") return {};
       if (name === "@stellar/stellar-sdk") return { ...sdk, rpc: { Server: ReadOnlyRpc, Api: { isSimulationSuccess: (value: { result?: unknown }) => !!value.result } } };
       if (name === "@/lib/local-preview") return { isLocalPreview: options.preview ?? false };
-      if (name === "./stellar") return { RPC_URL: "https://soroban-testnet.stellar.org", arisanRoomsId: () => options.legacy ?? legacy, sc: { u32: (id: number) => sdk.nativeToScVal(id, { type: "u32" }) } };
+      if (name === "./stellar") return { RPC_URL: "https://soroban-testnet.stellar.org", arisanRoomsId: () => options.legacy ?? legacy,
+        arisanRoomContractId: (requested?: string) => requested === undefined || requested === (options.legacy ?? legacy) ? requested ?? (options.legacy ?? legacy) : requested === options.v42 ? requested : null,
+        sc: { u32: (id: number) => sdk.nativeToScVal(id, { type: "u32" }) } };
       if (name === "./arisanAuthorization") return { async authenticatedArisanWallet() {
         calls.auth++; if (options.authThrows) throw Error("Authentication unavailable");
         return options.owner ?? { ok: true, publicKey: member };
@@ -67,10 +70,22 @@ test("room identity derives only validated on-chain members, for the correct dep
     const h = server(); const result = await h.readArisanMemberIdentities(kind, 9);
     assert.equal(result.ok, true); if (!result.ok) continue;
     assert.equal(result.kind, kind); assert.equal(result.roomId, 9);
+    assert.equal(result.contractId, contract);
     assert.deepEqual(h.calls.projections, [{ addresses: [member, other], photos: true }]);
     assert.deepEqual(h.calls.simulations, [{ method: "get_room", id: 9, contract }, { method: "get_members", id: 9, contract }]);
     assert.doesNotMatch(JSON.stringify(result), /email|user_metadata|user_id|secret|ownerId/);
   }
+});
+
+test("upfront profile reads stay bound to v4.2 instead of reusing the same legacy room number", async () => {
+  const h = server({ v42 });
+  const result = await h.readArisanMemberIdentities("upfront", 9, v42);
+  assert.equal(result.ok, true); if (!result.ok) return;
+  assert.equal(result.contractId, v42);
+  assert.ok(h.calls.simulations.every(read => read.contract === v42));
+  const rejected = server();
+  assert.equal((await rejected.readArisanMemberIdentities("upfront", 9, v42)).ok, false);
+  assert.deepEqual(rejected.calls.simulations, []);
 });
 
 test("guest, anonymous/auth-failed, and nonmember views retain public handles but cannot request participant photos", async () => {
@@ -168,10 +183,10 @@ async function flush() { for (let i = 0; i < 10; i++) await Promise.resolve(); }
 function hook(preview = false) {
   const cells: unknown[] = [], effects = new Map<number, Effect>(), scheduled = new Map<number, Effect>();
   const timers = new Map<number, () => void>();
-  const calls: { kind: ArisanRoomKind; id: number; response: ReturnType<typeof deferred<ArisanMemberIdentityResult>> }[] = [];
+  const calls: { kind: ArisanRoomKind; id: number; contractId?: string; response: ReturnType<typeof deferred<ArisanMemberIdentityResult>> }[] = [];
   let cursor = 0, timerId = 0;
   const document = { visibilityState: "visible" };
-  const exports = {} as { useArisanMemberIdentities(kind: ArisanRoomKind, roomId: number | undefined, members: readonly string[], viewer: string | null): Map<string, domain.ArisanMemberIdentity> };
+  const exports = {} as { useArisanMemberIdentities(kind: ArisanRoomKind, roomId: number | undefined, members: readonly string[], viewer: string | null, contractId?: string): Map<string, domain.ArisanMemberIdentity> };
   runInNewContext(compile("../lib/ui/useArisanMemberIdentities.ts"), { exports, document,
     setInterval(callback: () => void, delay: number) { assert.equal(delay, 240_000); const id = ++timerId; timers.set(id, callback); return id; },
     clearInterval(id: number) { timers.delete(id); },
@@ -181,17 +196,17 @@ function hook(preview = false) {
         useEffect(callback: Effect["callback"], deps: readonly unknown[]) { const i = cursor++, old = effects.get(i); if (!old || deps.some((value, at) => !Object.is(value, old.deps[at]))) scheduled.set(i, { callback, deps }); },
       };
       if (name === "@/lib/local-preview") return { isLocalPreview: preview };
-      if (name === "@/app/arisan-member-actions") return { arisanMemberIdentities(kind: ArisanRoomKind, id: number) { const response = deferred<ArisanMemberIdentityResult>(); calls.push({ kind, id, response }); return response.promise; } };
+      if (name === "@/app/arisan-member-actions") return { arisanMemberIdentities(kind: ArisanRoomKind, id: number, contractId?: string) { const response = deferred<ArisanMemberIdentityResult>(); calls.push({ kind, id, contractId, response }); return response.promise; } };
       throw Error(`Unexpected identity hook dependency ${name}`);
     },
   });
-  return { calls, document, timers, render(id: number | undefined = 9, members: string[] = [member, other], viewer: string | null = member, kind: ArisanRoomKind = "upfront") {
-    cursor = 0; const result = exports.useArisanMemberIdentities(kind, id, members, viewer);
+  return { calls, document, timers, render(id: number | undefined = 9, members: string[] = [member, other], viewer: string | null = member, kind: ArisanRoomKind = "upfront", contractId?: string) {
+    cursor = 0; const result = exports.useArisanMemberIdentities(kind, id, members, viewer, contractId);
     for (const [i, effect] of scheduled) { effects.get(i)?.cleanup?.(); effects.set(i, { ...effect, cleanup: effect.callback() || undefined }); }
     scheduled.clear(); return result;
   }, unmount() { for (const effect of effects.values()) effect.cleanup?.(); } };
 }
-const response = (roomId = 9, kind: ArisanRoomKind = "upfront"): ArisanMemberIdentityResult => ({ ok: true, roomId, kind,
+const response = (roomId = 9, kind: ArisanRoomKind = "upfront", contractId?: string): ArisanMemberIdentityResult => ({ ok: true, roomId, kind, ...(contractId ? { contractId } : {}),
   identities: [{ address: member, handle: "ariqhermawan", photoUrl: photo }, { address: other, handle: "nonimaharani", photoUrl: null }] });
 
 test("identity read is optional, not repeated by financial polling/countdowns, and refreshes photos only while visible", async () => {
@@ -231,4 +246,17 @@ test("same numbered scheduled room cannot reuse installment profile projections"
   assert.equal(h.render(9, [member, other], member, "installments").size, 2);
   assert.equal(h.render(9, [member, other], member, "scheduled").size, 0); assert.equal(h.calls[1].kind, "scheduled");
   h.calls[1].response.resolve(response(9, "installments")); await flush(); assert.equal(h.render(9, [member, other], member, "scheduled").size, 0); h.unmount();
+});
+
+test("same numbered legacy and v4.2 rooms cannot reuse member identity projections", async () => {
+  const h = hook();
+  h.render(9, [member, other], member, "upfront", v42);
+  assert.equal(h.calls[0].contractId, v42);
+  h.calls[0].response.resolve(response(9, "upfront", v42)); await flush();
+  assert.equal(h.render(9, [member, other], member, "upfront", v42).size, 2);
+  assert.equal(h.render(9, [member, other], member, "upfront").size, 0);
+  assert.equal(h.calls[1].contractId, undefined);
+  h.calls[1].response.resolve(response()); await flush();
+  assert.equal(h.render(9).size, 2);
+  h.unmount();
 });

@@ -3,7 +3,7 @@ import type { WalletActivityIdentity } from "./wallet-activity";
 export type ArisanRoomKind = "upfront" | "installments" | "scheduled";
 export type ArisanMemberIdentity = WalletActivityIdentity;
 export type ArisanMemberIdentityResult =
-  | { ok: true; kind: ArisanRoomKind; roomId: number; identities: ArisanMemberIdentity[] }
+  | { ok: true; kind: ArisanRoomKind; roomId: number; contractId?: string; identities: ArisanMemberIdentity[] }
   | { ok: false };
 
 /** This display projection never establishes authorization or changes a seat. */

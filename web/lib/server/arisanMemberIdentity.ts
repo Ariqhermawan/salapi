@@ -4,7 +4,7 @@ import { isLocalPreview } from "@/lib/local-preview";
 import type { ArisanMemberIdentityResult, ArisanRoomKind } from "@/lib/arisan-member-identity";
 import { authenticatedArisanWallet } from "./arisanAuthorization";
 import { readArisanWalletIdentities } from "./walletActivityIdentity";
-import { arisanRoomsId, CONTRACTS, RPC_URL, sc } from "./stellar";
+import { arisanRoomsId, arisanRoomContractId, CONTRACTS, RPC_URL, sc } from "./stellar";
 
 const MAX_MEMBERS = 20;
 const TIMEOUT_MS = 4_000;
@@ -29,12 +29,14 @@ function count(value: unknown): number | null {
  * addresses, and a verified saved-wallet member gates private photo access.
  * This never accepts caller-selected wallet/owner IDs, provisions, or signs.
  */
-export async function readArisanMemberIdentities(kind: ArisanRoomKind, roomId: number): Promise<ArisanMemberIdentityResult> {
+export async function readArisanMemberIdentities(kind: ArisanRoomKind, roomId: number, requestedContractId?: string): Promise<ArisanMemberIdentityResult> {
   if (isLocalPreview || !["upfront", "installments", "scheduled"].includes(kind) || !Number.isSafeInteger(roomId) || roomId < 1 || roomId > 0xffff_ffff) return failed;
   const legacy = arisanRoomsId()?.trim();
   const installment = process.env.ARISAN_INSTALLMENTS_CONTRACT?.trim();
   const scheduled = process.env.ARISAN_SCHEDULED_CONTRACT?.trim() || CONTRACTS.scheduledArisan;
-  const contractId = kind === "upfront" ? legacy : kind === "installments" ? installment : scheduled;
+  const contractId = kind === "upfront" ? arisanRoomContractId(requestedContractId)
+    : kind === "installments" ? installment : scheduled;
+  if (kind !== "upfront" && requestedContractId !== undefined && requestedContractId !== contractId) return failed;
   if (!contractId || !StrKey.isValidContract(contractId)
     || kind === "installments" && contractId === legacy
     || kind === "scheduled" && (contractId === legacy || contractId === installment)) return failed;
@@ -57,6 +59,6 @@ export async function readArisanMemberIdentities(kind: ArisanRoomKind, roomId: n
     if (!rawMembers.every((address): address is string => typeof address === "string" && StrKey.isValidEd25519PublicKey(address)) || new Set(rawMembers).size !== memberCount) return failed;
     const allowPhotos = owner.ok && rawMembers.includes(owner.publicKey);
     const identities = await readArisanWalletIdentities(rawMembers, allowPhotos);
-    return { ok: true, kind, roomId, identities };
+    return { ok: true, kind, roomId, contractId, identities };
   } catch { return failed; }
 }

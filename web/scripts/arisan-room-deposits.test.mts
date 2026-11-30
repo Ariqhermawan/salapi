@@ -10,7 +10,9 @@ const source = readFileSync(new URL("../app/actions.ts", import.meta.url), "utf8
 const tree = ts.createSourceFile("actions.ts", source, ts.ScriptTarget.Latest, true);
 const action = tree.statements.find(node => ts.isFunctionDeclaration(node) && node.name?.text === "arisanRoomState");
 assert.ok(action, "The real arisanRoomState action must exist");
-const code = ts.transpileModule(action.getText(tree), {
+const helpers = tree.statements.filter(node => ts.isFunctionDeclaration(node)
+  && ["resolveArisanRoomContractId", "configuredArisanV42Id"].includes(node.name?.text ?? ""));
+const code = ts.transpileModule(`${helpers.map(node => node.getText(tree)).join("\n")}\n${action.getText(tree)}`, {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
 }).outputText;
 
@@ -38,6 +40,8 @@ function harness(options: Options = {}) {
     exports, isLocalPreview: options.preview ?? false,
     validArisanRoomId: (id: unknown) => typeof id === "number" && Number.isInteger(id) && id > 0 && id <= 0xffff_ffff,
     arisanRoomsId: () => "isolated-contract",
+    arisanRoomContractId: undefined,
+    arisanRoomsV42Id: undefined,
     currentArisanPublicKey: async () => { identity++; return members[0]; },
     authenticatedArisanWallet: async () => { authorization++; return options.verified === false
       ? { ok: false } : { ok: true, publicKey: members[0] }; },
