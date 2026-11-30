@@ -166,6 +166,36 @@ impl Setup {
         }
     }
 
+    fn kyc_attestation(
+        &self,
+        payout_wallet: Address,
+        verified_at: u64,
+        nonce_byte: u8,
+    ) -> KycAttestation {
+        let now = self.env.ledger().timestamp();
+        KycAttestation {
+            domain: String::from_str(&self.env, KYC_ATTESTATION_DOMAIN),
+            network_id: self.env.ledger().network_id(),
+            contract_id: self.id.clone(),
+            payout_wallet,
+            verified_at,
+            issued_at: now,
+            expires_at: now + MAX_ATTESTATION_AGE_SECONDS,
+            nonce: BytesN::from_array(&self.env, &[nonce_byte; 32]),
+        }
+    }
+
+    fn attest_kyc_pass(&self, payout_wallet: Address, verified_at: u64, nonce_byte: u8) {
+        let attestation = self.kyc_attestation(payout_wallet, verified_at, nonce_byte);
+        let message = self.client().kyc_attestation_message(&attestation);
+        let signature = self
+            .signing_key
+            .sign(message.to_buffer::<512>().as_slice())
+            .to_bytes();
+        self.client()
+            .attest_kyc_pass(&attestation, &BytesN::from_array(&self.env, &signature));
+    }
+
     fn signed_release_inputs(
         &self,
         id: u64,
@@ -385,6 +415,99 @@ fn three_unique_donors_approve_any_average_and_one_donor_cannot_rate_twice() {
             .try_rate(&id, &s.donors.get(3).unwrap(), &5, &None),
         Err(Ok(Error::ReviewClosed))
     );
+}
+
+#[test]
+fn donors_can_refund_gross_unreleased_allocations_after_kyc_timeout_without_a_pass() {
+    let s = Setup::new();
+    let id = s.create(&s.cfg, &s.one_time_terms(20_000));
+    for donor in 0..3 {
+        s.donate(id, donor, 10_000);
+    }
+    s.proof_and_three_ratings(id, 0, 18, &[0, 1, 2]);
+
+    let approved_at = s
+        .client()
+        .campaign(&id)
+        .stages
+        .get(0)
+        .unwrap()
+        .approved_at
+        .unwrap();
+    s.time(approved_at + KYC_RELEASE_WINDOW_SECONDS - 1);
+    assert_eq!(s.client().campaign(&id).state, State::Approved);
+    assert_eq!(
+        s.client().try_refund(&id, &s.donors.get(0).unwrap()),
+        Err(Ok(Error::RefundUnavailable))
+    );
+
+    s.time(approved_at + KYC_RELEASE_WINDOW_SECONDS);
+    assert_eq!(s.client().campaign(&id).state, State::Refundable);
+    let donor = s.donors.get(0).unwrap();
+    let before = s.balance(&donor);
+    let gross = s
+        .client()
+        .contribution(&id, &donor)
+        .gross_stages
+        .get(0)
+        .unwrap();
+    s.client().refund(&id, &donor);
+    assert_eq!(s.balance(&donor), before + gross);
+
+    // A delayed webhook cannot reopen payout after even one donor has refunded.
+    s.attest_kyc_pass(s.cfg.beneficiary.clone(), approved_at + 1, 88);
+    assert_eq!(s.client().campaign(&id).state, State::Refundable);
+    let (attestation, signature) = s.signed_release_inputs(id, 0, 89);
+    assert_eq!(
+        s.client().try_release(&id, &attestation, &signature),
+        Err(Ok(Error::BelowThreshold))
+    );
+
+    for donor_index in 1..3 {
+        let donor = s.donors.get(donor_index).unwrap();
+        let before = s.balance(&donor);
+        let gross = s
+            .client()
+            .contribution(&id, &donor)
+            .gross_stages
+            .get(0)
+            .unwrap();
+        s.client().refund(&id, &donor);
+        assert_eq!(s.balance(&donor), before + gross);
+    }
+    assert_eq!(s.client().campaign(&id).state, State::Closed);
+    assert_eq!(s.client().campaign(&id).escrow, 0);
+}
+
+#[test]
+fn a_kyc_pass_before_the_cutoff_keeps_claim_open_after_thirty_days() {
+    let s = Setup::new();
+    let id = s.create(&s.cfg, &s.one_time_terms(20_000));
+    for donor in 0..3 {
+        s.donate(id, donor, 10_000);
+    }
+    s.proof_and_three_ratings(id, 0, 19, &[0, 1, 2]);
+    let approved_at = s
+        .client()
+        .campaign(&id)
+        .stages
+        .get(0)
+        .unwrap()
+        .approved_at
+        .unwrap();
+
+    s.time(approved_at + 1);
+    s.attest_kyc_pass(s.cfg.beneficiary.clone(), approved_at + 1, 90);
+    assert_eq!(
+        s.client().kyc_passed(&s.cfg.beneficiary),
+        Some(approved_at + 1)
+    );
+
+    s.time(approved_at + KYC_RELEASE_WINDOW_SECONDS);
+    assert_eq!(s.client().campaign(&id).state, State::Approved);
+    s.release(id, 91);
+    assert_eq!(s.client().campaign(&id).state, State::Released);
+    assert_eq!(s.client().campaign(&id).escrow, 0);
 }
 
 #[test]

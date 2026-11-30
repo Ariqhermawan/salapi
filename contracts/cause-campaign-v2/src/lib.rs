@@ -17,6 +17,7 @@ const MIN_PHOTOS: u32 = 3;
 const MAX_PHOTOS: u32 = 7;
 const RATINGS_REQUIRED: u32 = 3;
 const REVIEW_WINDOW_SECONDS: u64 = 7 * 24 * 60 * 60;
+const KYC_RELEASE_WINDOW_SECONDS: u64 = 30 * 24 * 60 * 60;
 const MIN_FUNDING_DAYS: u64 = 1;
 const MAX_FUNDING_DAYS: u64 = 365;
 const MIN_STAGE_DAYS: u64 = 1;
@@ -25,6 +26,7 @@ const FEE_BPS: u32 = 100;
 const MAX_ORGANIZER_FEE_BPS: u32 = 500;
 const MAX_ATTESTATION_AGE_SECONDS: u64 = 300;
 const PAYOUT_ATTESTATION_DOMAIN: &str = "salapi:cause:v2:payout:1";
+const KYC_ATTESTATION_DOMAIN: &str = "salapi:cause:v2:kyc:1";
 // Matches the wallet's signed balance envelope and keeps fee multiplication
 // safely inside i128 before the Soroban token transfer.
 const MAX_DONATION: i128 = 9_223_372_036_854_775_807;
@@ -38,6 +40,7 @@ pub enum DataKey {
     Attestor,
     NextId,
     Campaign(u64),
+    KycPassed(Address),
     Contribution(u64, Address),
     Rating(u64, u32, Address),
     UsedNonce(BytesN<32>),
@@ -53,6 +56,21 @@ pub struct PayoutAttestation {
     pub campaign_id: u64,
     pub stage_index: u32,
     pub payout_wallet: Address,
+    pub issued_at: u64,
+    pub expires_at: u64,
+    pub nonce: BytesN<32>,
+}
+
+/// A durable record that this exact payout wallet passed KYC. `verified_at`
+/// comes from the authenticated Sumsub review event; `issued_at` is fresh.
+#[derive(Clone, Debug, Eq, PartialEq)]
+#[contracttype]
+pub struct KycAttestation {
+    pub domain: String,
+    pub network_id: BytesN<32>,
+    pub contract_id: Address,
+    pub payout_wallet: Address,
+    pub verified_at: u64,
     pub issued_at: u64,
     pub expires_at: u64,
     pub nonce: BytesN<32>,
@@ -95,6 +113,7 @@ pub struct Stage {
     pub ratings_count: u32,
     pub ratings_sum: u32,
     pub approved: bool,
+    pub approved_at: Option<u64>,
     pub released: bool,
 }
 
@@ -140,6 +159,8 @@ pub struct Campaign {
     pub ratings_sum: u32,
     pub paused: bool,
     pub unlisted: bool,
+    /// Once a donor starts reclaiming, later KYC evidence cannot reopen payout.
+    pub refund_started: bool,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -327,12 +348,36 @@ fn effective_state(env: &Env, campaign: &Campaign) -> Result<State, Error> {
         State::Released | State::Closed => return Ok(campaign.state.clone()),
         _ => {}
     }
+    if campaign.refund_started {
+        return Ok(State::Refundable);
+    }
     if campaign.escrow == 0 && campaign.total > 0 {
         return Ok(State::Released);
     }
     let now = env.ledger().timestamp();
     if let Some(_) = campaign.proof_hash {
         if campaign.ratings_count >= RATINGS_REQUIRED {
+            let stage = campaign
+                .stages
+                .get(campaign.current_stage)
+                .ok_or(Error::InvalidStages)?;
+            let kyc_deadline = stage
+                .approved_at
+                .ok_or(Error::InvalidState)?
+                .checked_add(KYC_RELEASE_WINDOW_SECONDS)
+                .ok_or(Error::Arithmetic)?;
+            let kyc_key = DataKey::KycPassed(campaign.config.beneficiary.clone());
+            let kyc_passed_at: Option<u64> = env.storage().persistent().get(&kyc_key);
+            if kyc_passed_at.is_some() {
+                env.storage()
+                    .persistent()
+                    .extend_ttl(&kyc_key, TTL_THRESHOLD, TTL_EXTEND);
+            }
+            if now >= kyc_deadline
+                && !kyc_passed_at.map_or(false, |passed_at| passed_at <= kyc_deadline)
+            {
+                return Ok(State::Refundable);
+            }
             return Ok(State::Approved);
         }
         return Ok(if now >= campaign.review_deadline {
@@ -405,6 +450,80 @@ impl CauseCampaignV2 {
     /// Returns the canonical XDR message that the attestor must sign.
     pub fn payout_attestation_message(env: Env, attestation: PayoutAttestation) -> Bytes {
         attestation.to_xdr(&env)
+    }
+    pub fn kyc_attestation_message(env: Env, attestation: KycAttestation) -> Bytes {
+        attestation.to_xdr(&env)
+    }
+    /// Record an attestor-signed, wallet-bound Sumsub pass. This is permissionless
+    /// so the verified webhook can persist it before a donor's refund deadline.
+    pub fn attest_kyc_pass(
+        env: Env,
+        attestation: KycAttestation,
+        signature: BytesN<64>,
+    ) -> Result<(), Error> {
+        let now = env.ledger().timestamp();
+        let latest_expiry = attestation
+            .issued_at
+            .checked_add(MAX_ATTESTATION_AGE_SECONDS)
+            .ok_or(Error::InvalidAttestation)?;
+        if attestation.domain != String::from_str(&env, KYC_ATTESTATION_DOMAIN)
+            || attestation.network_id != env.ledger().network_id()
+            || attestation.contract_id != env.current_contract_address()
+            || attestation.payout_wallet == env.current_contract_address()
+            || attestation.verified_at == 0
+            || attestation.verified_at > attestation.issued_at
+            || attestation.issued_at > now
+            || now.saturating_sub(attestation.issued_at) > MAX_ATTESTATION_AGE_SECONDS
+            || attestation.expires_at <= now
+            || attestation.expires_at <= attestation.issued_at
+            || attestation.expires_at > latest_expiry
+            || attestation.nonce == BytesN::from_array(&env, &[0; 32])
+        {
+            return Err(Error::InvalidAttestation);
+        }
+        let nonce_key = DataKey::UsedNonce(attestation.nonce.clone());
+        if env.storage().persistent().has(&nonce_key) {
+            return Err(Error::AttestationAlreadyUsed);
+        }
+        let message = attestation.clone().to_xdr(&env);
+        let attestor: BytesN<32> = env
+            .storage()
+            .instance()
+            .get(&DataKey::Attestor)
+            .ok_or(Error::Missing)?;
+        env.crypto().ed25519_verify(&attestor, &message, &signature);
+        let pass_key = DataKey::KycPassed(attestation.payout_wallet.clone());
+        let earliest: u64 = env
+            .storage()
+            .persistent()
+            .get(&pass_key)
+            .map_or(attestation.verified_at, |current: u64| {
+                current.min(attestation.verified_at)
+            });
+        env.storage().persistent().set(&pass_key, &earliest);
+        env.storage()
+            .persistent()
+            .extend_ttl(&pass_key, TTL_THRESHOLD, TTL_EXTEND);
+        env.storage().persistent().set(&nonce_key, &true);
+        env.storage()
+            .persistent()
+            .extend_ttl(&nonce_key, TTL_THRESHOLD, TTL_EXTEND);
+        env.events().publish(
+            (symbol_short!("kycpass"), attestation.payout_wallet),
+            earliest,
+        );
+        Ok(())
+    }
+    pub fn kyc_passed(env: Env, payout_wallet: Address) -> Result<Option<u64>, Error> {
+        touch(&env);
+        let key = DataKey::KycPassed(payout_wallet);
+        let value = env.storage().persistent().get(&key);
+        if value.is_some() {
+            env.storage()
+                .persistent()
+                .extend_ttl(&key, TTL_THRESHOLD, TTL_EXTEND);
+        }
+        Ok(value)
     }
     pub fn token(env: Env) -> Result<Address, Error> {
         touch(&env);
@@ -496,6 +615,7 @@ impl CauseCampaignV2 {
                 ratings_count: 0,
                 ratings_sum: 0,
                 approved: false,
+                approved_at: None,
                 released: false,
             });
         }
@@ -533,6 +653,7 @@ impl CauseCampaignV2 {
             ratings_sum: 0,
             paused: false,
             unlisted: false,
+            refund_started: false,
         };
         save(&env, &campaign);
         env.storage().instance().set(&DataKey::NextId, &next);
@@ -718,6 +839,7 @@ impl CauseCampaignV2 {
         stage.ratings_count = 0;
         stage.ratings_sum = 0;
         stage.approved = false;
+        stage.approved_at = None;
         campaign.stages.set(campaign.current_stage, stage);
         save(&env, &campaign);
         env.events().publish(
@@ -783,6 +905,7 @@ impl CauseCampaignV2 {
         if campaign.ratings_count >= RATINGS_REQUIRED {
             campaign.state = State::Approved;
             stage.approved = true;
+            stage.approved_at = Some(env.ledger().timestamp());
         }
         campaign.stages.set(campaign.current_stage, stage);
         save(&env, &campaign);
@@ -943,6 +1066,7 @@ impl CauseCampaignV2 {
             .filter(|value| *value >= 0)
             .ok_or(Error::Arithmetic)?;
         paid.refunded = true;
+        campaign.refund_started = true;
         campaign.state = if campaign.escrow == 0 {
             State::Closed
         } else {
