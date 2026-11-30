@@ -125,7 +125,9 @@ test("read-only reconciliation shows animated waiting then confirmed success wit
   const stub = await stubStatus(page, { ok: true, link: `https://stellar.expert/explorer/testnet/tx/${hash}` });
   await page.goto("/send", { waitUntil: "domcontentloaded" });
   const main = page.locator("#app-content");
-  await expect(main.getByRole("heading", { name: "Confirmation pending.", exact: true })).toBeVisible();
+  const unresolved = main.getByRole("article", { name: "Unresolved Testnet submission", exact: true });
+  await expect(unresolved).toBeVisible();
+  await expect(unresolved).toContainText(hash);
   await main.getByRole("button", { name: "Check submitted transaction", exact: true }).click();
   const wait = main.getByRole("status");
   await expect(wait).toContainText("Checking the original transaction…");

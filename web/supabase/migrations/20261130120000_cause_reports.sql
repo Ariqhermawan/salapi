@@ -128,7 +128,7 @@ declare
   v_now timestamptz := clock_timestamp();
 begin
   if p_reporter_id is null
-    or not case when p_cause_id ~ '^[1-9][0-9]{0,19}$' then p_cause_id::numeric <= 18446744073709551615 else false end
+    or not (case when p_cause_id ~ '^[1-9][0-9]{0,19}$' then p_cause_id::numeric <= 18446744073709551615 else false end)
     or p_subject_type is null or p_subject_type not in ('cause', 'ngo', 'organizer')
     or p_subject_id is null or char_length(btrim(p_subject_id)) not between 1 and 128
     or p_subject_type = 'cause' and p_subject_id <> p_cause_id
