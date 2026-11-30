@@ -9,7 +9,7 @@ import { activityContextHref, filterWalletActivity, normalizeWalletActivity, typ
 const wallet = sdk.StrKey.encodeEd25519PublicKey(Buffer.alloc(32, 7));
 const other = sdk.StrKey.encodeEd25519PublicKey(Buffer.alloc(32, 8));
 const contract = (n: number) => sdk.StrKey.encodeContract(Buffer.alloc(32, n));
-const configured = { campaign: contract(9), recurringCampaign: contract(16), arisan: contract(10), disaster: contract(11), paluwagan: contract(12), savings: contract(13) };
+const configured = { campaign: contract(9), recurringCampaign: contract(16), arisan: contract(10), disaster: contract(11), disasterV4: contract(17), paluwagan: contract(12), savings: contract(13) };
 const seed = [{ id: "ate-mei-dialysis", title: "Ate Mei needs dialysis - 12 sessions to stabilize" }];
 const mapping = { circleId: seed[0].id, campaignId: "7", campaignTitle: `QA Circles: ${seed[0].id}`, creatorWallet: wallet, beneficiaryWallet: other,
   approverWallets: [20, 21, 22].map(n => sdk.StrKey.encodeEd25519PublicKey(Buffer.alloc(32, n))), creatorCutBps: 500, fundingDeadline: "1800000000", reviewDeadline: "1800000100" };
@@ -51,7 +51,7 @@ function harness(options: { fail?: boolean; wrongId?: boolean; gate?: Promise<vo
     if (name === "@stellar/stellar-sdk") return { ...sdk, rpc: { Server: ReadOnlyRpc, Api: { isSimulationSuccess: (r: { result?: unknown }) => !!r.result } } };
     if (name === "./stellar") return { CONTRACTS: { tokenXlmSac: contract(14) }, RPC_URL: "https://soroban-testnet.stellar.org", donationCampaignId: () => configured.campaign,
       recurringCampaignId: () => configured.recurringCampaign, arisanRoomsId: () => configured.arisan,
-      disasterId: () => configured.disaster, paluwaganId: () => configured.paluwagan, smartSavingsId: () => configured.savings };
+      disasterId: () => configured.disaster, disasterV4Id: () => configured.disasterV4, paluwaganId: () => configured.paluwagan, smartSavingsId: () => configured.savings };
     throw Error(`Unexpected context dependency: ${name}`);
   } });
   return { ...exports, calls, get maxActive() { return maxActive; } };
@@ -116,6 +116,16 @@ test("Disaster Vault contribution is native XLM with a separate pool purpose", (
   const { record, item } = receipt(configured.disaster, "contribute", [addr(), sc(100000000n, "i128")]);
   const context = harness().activityContextFromRecord(item, record, wallet);
   assert.equal(context?.type, "disaster-contribution"); assert.equal(activityContextHref(context), "/transparency");
+});
+
+test("v4 pair-pool contributions and two-recipient payout receipts keep the Disaster Vault route", () => {
+  const h = harness();
+  const contribution = receipt(configured.disasterV4, "contribute", [addr(), sc(100000000n, "i128")]);
+  assert.equal(h.activityContextFromRecord(contribution.item, contribution.record, wallet)?.type, "disaster-contribution");
+  const payout = receipt(configured.disasterV4, "execute", [addr(other), sc(4n, "u64")], "received", other);
+  const context = h.activityContextFromRecord(payout.item, payout.record, wallet);
+  assert.equal(context?.type, "disaster-payout"); assert.equal(context?.referenceId, "4");
+  assert.equal(activityContextHref(context), "/transparency");
 });
 
 test("unknown contracts, calls, wrong asset, amount, source, participant, failed receipt and hash mismatch never invent a purpose", () => {

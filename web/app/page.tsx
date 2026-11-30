@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { myHandle, walletState } from "@/app/actions";
-import { disasterState } from "@/app/disaster-actions";
+import { disasterV4State } from "@/app/disaster-v4-actions";
 import { requireWalletState } from "@/lib/wallet-state";
 import { readPublicHomeCauses, type HomeCauseCatalog } from "@/lib/home-campaigns";
 import { isLocalPreview } from "@/lib/local-preview";
@@ -69,7 +69,7 @@ function LiveHome() {
     const request = ++vaultRequest.current;
     setVaultLoading(true);
     try {
-      const state = await disasterState();
+      const state = await disasterV4State();
       if (request === vaultRequest.current) setVaultBalanceStroops(state.ok ? state.status.balance : null);
     } catch {
       if (request === vaultRequest.current) setVaultBalanceStroops(null);

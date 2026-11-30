@@ -4,14 +4,14 @@ import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useGoBack } from "@/lib/ui/useGoBack";
-import { disasterState, disasterContribute } from "@/app/actions";
+import { disasterV4State, disasterV4Contribute } from "@/app/disaster-v4-actions";
 import { useT } from "@/components/I18nProvider";
 import { T, Ico, Btn, PoweredByStellar } from "@/components/ui/kit";
 import { CURRENCY, formatLocalAmount } from "@/lib/ui/currency";
 import { formatStroops } from "@/lib/format-stroops";
 import { splitStroopsEqually } from "@/lib/disaster";
 import DisasterControls from "@/components/DisasterControls";
-import DisasterNgoDirectory from "@/components/screens/DisasterNgoDirectory";
+import DisasterPartnersV4 from "@/components/DisasterPartnersV4";
 import { CampaignEvidence } from "@/components/screens/CampaignScreen";
 import type { Locale } from "@/lib/i18n/config";
 import styles from "./VaultsRevamp.module.css";
@@ -88,10 +88,10 @@ const QUICK: Record<Locale, string[]> = {
   id: ["10000", "20000", "50000", "100000", "200000"],
   vi: ["20000", "50000", "100000", "200000", "500000"],
 };
-type Pool = Awaited<ReturnType<typeof disasterState>>;
+type Pool = Awaited<ReturnType<typeof disasterV4State>>;
 
 export default function TransparencyScreen({ initialPhase = "view" }: { initialPhase?: "view" | "amount" }) {
-  const submission = useUnresolvedSubmission("disaster:d3");
+  const submission = useUnresolvedSubmission("disaster:v4");
   const { currency } = useT();
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -109,7 +109,7 @@ export default function TransparencyScreen({ initialPhase = "view" }: { initialP
   const equalShares = pool?.ok ? splitStroopsEqually(pool.status.cap) : null;
   const refresh = useCallback(async () => {
     try {
-      setPool(await disasterState());
+      setPool(await disasterV4State());
     } catch {
       setPool({
         ok: false,
@@ -135,7 +135,7 @@ export default function TransparencyScreen({ initialPhase = "view" }: { initialP
     start(async () => {
       setErr("");
       try {
-        const result = await submission.run(() => disasterContribute({ amount, currency }));
+        const result = await submission.run(() => disasterV4Contribute({ amount, currency }));
         if (!result) { await refresh(); setPhase("amount"); return; }
         if (result.ok && /^[a-f0-9]{64}$/i.test(result.hash)
           && result.link === `https://stellar.expert/explorer/testnet/tx/${result.hash}`) {
@@ -338,7 +338,7 @@ export default function TransparencyScreen({ initialPhase = "view" }: { initialP
         <div className={styles.readOnlyNotice} style={{ marginTop: 17 }} role={!pool?.ok ? "status" : undefined}>
           {pool?.ok
             ? "Contributions remain open even if payouts are paused. Two different configured guardian wallets approve a payout, followed by the 20-ledger wait and spending cap."
-            : `Contributions are unavailable until the D3 Testnet pool is verified. ${pool?.error ?? "Reading the configured D3 Testnet pool…"}`}
+            : `Contributions are unavailable until the v4 Testnet pool is verified. ${pool?.error ?? "Reading the configured v4 Testnet pool…"}`}
         </div>
         {err && (
           <div
@@ -368,7 +368,7 @@ export default function TransparencyScreen({ initialPhase = "view" }: { initialP
         <section className={styles.detailCard}>
           <p>
             This trail belongs to the legacy single-admin deployment. Its funds
-            and transactions are separate from the current D3 pool.
+            and transactions are separate from the current v4 pool.
           </p>
           {TRAIL.map((tx) => (
             <a
@@ -484,25 +484,28 @@ export default function TransparencyScreen({ initialPhase = "view" }: { initialP
               <p>The verified active disaster response feed is not connected yet. Cause details will appear here when it is.</p>
             </div>
           </section>
-          <section className={styles.partnerState} aria-labelledby="disaster-partners-title">
-            <span className={styles.eyebrow}>Disaster response partners</span>
-            <h2 id="disaster-partners-title">No NGOs assigned yet</h2>
-            <p>Verified recipient assignment and equal split payouts are unavailable until D3 routing is connected.</p>
-          </section>
+          {pool?.ok && <DisasterPartnersV4 pool={pool} onRefresh={refresh} />}
           <section className={styles.payoutDisclosure} aria-labelledby="payout-info-title">
             <h2 id="payout-info-title">How the vault pays out</h2>
-            <p>The planned disaster allocation is 20% of the pool, split equally between two NGOs. Two of the three configured guardian wallets must approve each payout; it then waits 20 Stellar ledgers before execution.</p>
-            {!pool?.ok && <p role="status">{pool ? pool.error : "Reading the configured D3 Testnet pool…"}</p>}
+            <p>Once two assigned partner wallets accept, a guardian can create a release proposal. The contract snapshots 20% of the current pool balance, splits it equally between those wallets, and locks the destinations and amounts into one proposal. Two of the three configured guardians approve; execution waits 20 Stellar ledgers.</p>
+            {!pool?.ok && <p role="status">{pool ? pool.error : "Reading the configured v4 Testnet pool…"}</p>}
             <div className={styles.payoutStats}>
-              <span><small>Planned allocation · {pool?.ok ? `${pool.config.cap_bps / 100}%` : "20%"}</small><strong>{pool?.ok ? `${formatStroops(pool.status.cap)} XLM` : "Unavailable"}</strong></span>
-              <span><small>Equal share for each NGO</small><strong>{equalShares ? `${formatStroops(equalShares[0])} / ${formatStroops(equalShares[1])} XLM` : "Unavailable"}</strong></span>
+              <span><small>20% of current pool balance</small><strong>{pool?.ok ? `${formatStroops(pool.status.cap)} XLM` : "Unavailable"}</strong></span>
+              <span><small>Equal shares · odd stroop to second wallet</small><strong>{equalShares ? `${formatStroops(equalShares[0])} / ${formatStroops(equalShares[1])} XLM` : "Unavailable"}</strong></span>
               <span><small>Available under rolling 24-hour cap</small><strong>{pool?.ok ? `${formatStroops(pool.status.allowance)} XLM` : "Unavailable"}</strong></span>
             </div>
-            <p>Contributions stay open while payouts are paused. D3 enforces the 20% rolling cap and guardian approvals, but it accepts one recipient per payout and does not verify NGO assignments or equal splits. Those payout routes are unavailable until the D3 assignment and split integration exists.</p>
+            <p>Contributions stay open while payouts are paused. The rolling cap is checked once against the pool balance before either transfer; both transfers execute in one contract transaction.</p>
           </section>
-          <DisasterNgoDirectory />
+          <section className={styles.payoutDisclosure} aria-labelledby="legacy-d3-title">
+            <h2 id="legacy-d3-title">Original D3 pool</h2>
+            <p>The original D3 balance, recent contribution history, and any unsettled proposals remain on their original contract. No funds or obligations move to v4.</p>
+            <Link className={styles.receiptLink} href="/vault/legacy-d3">
+              <div><strong>Review original D3 balance, history and guardian controls</strong><span>Separate pool · legacy proposals · recent activity</span></div>
+              {Ico.link({ size: 17, c: T.action })}
+            </Link>
+          </section>
           <details className={styles.controlsDisclosure} onToggle={(event) => setControlsOpen(event.currentTarget.open)}>
-            <summary>On-chain approvals and signer controls</summary>
+            <summary>On-chain approvals and guardian controls</summary>
             {controlsOpen ? <DisasterControls pool={pool} onRefresh={refresh} publicProof={appendix} hideTabs /> : null}
           </details>
         </>

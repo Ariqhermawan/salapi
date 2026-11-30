@@ -85,6 +85,37 @@ export async function disasterEvents() {
   }
 }
 
+/** Read all current D3 proposal pages, with a bounded 200-item ceiling. */
+export async function disasterLegacyProposals() {
+  const firstPage = await disasterProposals();
+  const proposals: Extract<Awaited<ReturnType<typeof disasterProposals>>, { ok: true }>['proposals'] = [];
+  let proposalError: string | null = null;
+  let proposalsComplete = false;
+  if (!firstPage.ok) proposalError = firstPage.error;
+  else {
+    let page = firstPage;
+    for (let count = 0; count < 10; count++) {
+      proposals.push(...page.proposals);
+      if (page.proposals.length < 20) { proposalsComplete = true; break; }
+      if (count === 9) break;
+      const next = page.proposals.at(-1)?.id;
+      if (!next) { proposalError = "D3 proposal history has an invalid cursor."; break; }
+      const older = await disasterProposals(next);
+      if (!older.ok) { proposalError = older.error; break; }
+      page = older;
+    }
+  }
+  return { proposals, viewer: firstPage.ok ? firstPage.viewer : null, proposalError, proposalsComplete };
+}
+
+/** Read-only archive for the original D3 contract. Never redirects to v4. */
+export async function disasterLegacyArchive() {
+  const [state, events, proposalArchive] = await Promise.all([
+    disasterState(), disasterEvents(), disasterLegacyProposals(),
+  ]);
+  return { state, events, ...proposalArchive };
+}
+
 export async function disasterContribute(input: MoneyInput) {
   if (isLocalPreview) return { ok: false as const, error: "Local preview cannot submit contributions." };
   try {

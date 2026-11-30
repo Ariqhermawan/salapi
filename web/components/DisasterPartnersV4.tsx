@@ -1,0 +1,156 @@
+"use client";
+
+import { useState, type FormEvent } from "react";
+import Link from "next/link";
+import { disasterV4AcceptPartner, disasterV4PartnerAssignment, disasterV4ProposeAssignment, disasterV4ProposeRelease } from "@/app/disaster-v4-actions";
+import { useUnresolvedSubmission } from "@/lib/ui/useUnresolvedSubmission";
+import SubmissionStatusPanel from "@/components/ui/SubmissionStatusPanel";
+import type { disasterV4State } from "@/app/disaster-v4-actions";
+import styles from "./DisasterPartnersV4.module.css";
+
+type Pool = Awaited<ReturnType<typeof disasterV4State>>;
+type Assignment = { first: string; second: string; first_accepted: boolean; second_accepted: boolean };
+type Review = { kind: "assign"; releaseId: string; first: string; second: string }
+  | { kind: "release" | "accept"; releaseId: string };
+
+export default function DisasterPartnersV4({ pool, onRefresh }: { pool: Pool; onRefresh: () => Promise<void> }) {
+  const guard = useUnresolvedSubmission("disaster:v4");
+  const [releaseId, setReleaseId] = useState("");
+  const [first, setFirst] = useState("");
+  const [second, setSecond] = useState("");
+  const [assignment, setAssignment] = useState<Assignment | null>(null);
+  const [viewer, setViewer] = useState<string | null>(null);
+  const [released, setReleased] = useState(false);
+  const [checked, setChecked] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [review, setReview] = useState<Review | null>(null);
+  const [error, setError] = useState("");
+  const [receipt, setReceipt] = useState<string | null>(null);
+  const busy = guard.locked || loading;
+  const member = pool.ok && viewer !== null && pool.config.signers.includes(viewer);
+  const validRef = /^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,63}$/.test(releaseId);
+
+  async function loadAssignment(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!validRef || busy) return;
+    setLoading(true); setError(""); setReceipt(null);
+    try {
+      const result = await disasterV4PartnerAssignment(releaseId);
+      if (!result.ok) { setError(result.error); setAssignment(null); setChecked(false); }
+      else {
+        setAssignment(result.assignment);
+        setViewer(result.viewer);
+        setReleased(result.released);
+        setChecked(true);
+      }
+    } catch { setError("Partner assignment could not be loaded. Try again."); setChecked(false); }
+    finally { setLoading(false); }
+  }
+
+  async function confirm() {
+    if (!review || busy) return;
+    const current = review;
+    setLoading(true); setError(""); setReceipt(null);
+    try {
+      const result = await guard.run(() => current.kind === "assign"
+        ? disasterV4ProposeAssignment(current.releaseId, current.first, current.second)
+        : current.kind === "release"
+          ? disasterV4ProposeRelease(current.releaseId)
+          : disasterV4AcceptPartner(current.releaseId));
+      if (!result) { setReview(null); return; }
+      if (!result.ok) {
+        setError(result.error);
+        if ("pending" in result && result.pending) setReview(null);
+      } else {
+        setReceipt(result.link);
+        setReview(null);
+        await onRefresh();
+        if (current.kind === "accept") {
+          const refreshed = await disasterV4PartnerAssignment(current.releaseId);
+          if (refreshed.ok) { setAssignment(refreshed.assignment); setViewer(refreshed.viewer); setReleased(refreshed.released); }
+        }
+      }
+    } catch { setError("The connection ended without a definitive result. Check the transaction before retrying."); }
+    finally { setLoading(false); }
+  }
+
+  function showAddress(wallet: string, accepted: boolean) {
+    const isMine = viewer === wallet;
+    return <article className={styles.partner} key={wallet}>
+      <div className={styles.partnerTop}>
+      <span className={styles.partnerMark} aria-hidden="true">P</span>
+        <span className={styles.partnerState} data-accepted={accepted}>{accepted ? "Accepted" : "Waiting for acceptance"}</span>
+      </div>
+      <span className={styles.partnerLabel}>Partner wallet{isMine ? " · your wallet" : ""}</span>
+      <a className={styles.wallet} href={`https://stellar.expert/explorer/testnet/account/${wallet}`} target="_blank" rel="noopener noreferrer">{wallet}</a>
+      {!accepted && isMine && <button type="button" className={styles.secondary} disabled={busy} onClick={() => setReview({ kind: "accept", releaseId })}>Accept this assignment</button>}
+    </article>;
+  }
+
+  if (!pool.ok) return <section className={styles.panel} aria-label="Disaster response partners">
+    <h2>Disaster response partners</h2>
+    <p className={styles.note}>Partner assignments appear when the v4 Testnet contract is configured.</p>
+  </section>;
+
+  return <section className={styles.panel} aria-label="Disaster response partners">
+    <h2>Disaster response partners</h2>
+    <p className={styles.note}>Two distinct Testnet wallet owners must accept before a release proposal can be created. The ledger records wallet addresses; this view does not identify an organization from its wallet.</p>
+    <form className={styles.referenceForm} onSubmit={loadAssignment}>
+      <label htmlFor="disaster-reference-v4">Disaster reference</label>
+      <div className={styles.referenceRow}>
+        <input id="disaster-reference-v4" value={releaseId} onChange={(event) => { setReleaseId(event.target.value); setChecked(false); setAssignment(null); setReleased(false); setViewer(null); }}
+          maxLength={64} pattern="[a-zA-Z0-9][a-zA-Z0-9._:-]{0,63}" autoCapitalize="off" autoComplete="off" spellCheck={false} required disabled={busy} />
+        <button type="submit" className={styles.secondary} disabled={busy || !validRef}>{loading ? "Checking…" : "Check"}</button>
+      </div>
+      <small>Use the same reference for assignment, partner acceptance, and the one release.</small>
+    </form>
+
+    {checked && assignment && <>
+      <div className={styles.partners}>
+        {showAddress(assignment.first, assignment.first_accepted)}
+        {showAddress(assignment.second, assignment.second_accepted)}
+      </div>
+      {released && <p className={styles.note} role="status">This disaster reference already has a completed release.</p>}
+      {!released && assignment.first_accepted && assignment.second_accepted && member && <button type="button" className={styles.primary} disabled={busy}
+        onClick={() => setReview({ kind: "release", releaseId })}>Create the 20% payout proposal</button>}
+      {!released && !(assignment.first_accepted && assignment.second_accepted) && <p className={styles.note}>Both wallets must accept before guardians can create the release proposal.</p>}
+    </>}
+
+    {checked && !assignment && <>
+      <p className={styles.note}>No wallet assignment exists for this reference.</p>
+      {member ? <details className={styles.stagingDetails}>
+        <summary>Guardian staging setup · assign Testnet wallets</summary>
+        <p className={styles.note}>Use only the dedicated QA partner wallets for Testnet review. This setup does not identify or verify an NGO.</p>
+        <form className={styles.assignForm} onSubmit={(event: FormEvent<HTMLFormElement>) => {
+        event.preventDefault(); setError("");
+        if (!validRef || first.trim() === second.trim()) { setError("Enter two distinct Testnet wallet addresses."); return; }
+        setReview({ kind: "assign", releaseId, first: first.trim(), second: second.trim() });
+      }}>
+        <label htmlFor="disaster-partner-first">First partner wallet (G…)</label>
+        <input id="disaster-partner-first" value={first} onChange={(event) => setFirst(event.target.value)} autoCapitalize="off" autoComplete="off" spellCheck={false} required disabled={busy} />
+        <label htmlFor="disaster-partner-second">Second partner wallet (G…)</label>
+        <input id="disaster-partner-second" value={second} onChange={(event) => setSecond(event.target.value)} autoCapitalize="off" autoComplete="off" spellCheck={false} required disabled={busy} />
+        <button type="submit" className={styles.primary} disabled={busy}>Review partner assignment</button>
+        </form>
+      </details> : <p className={styles.note}>Only one of the three configured guardians can propose partner wallets. <Link href="/signin?next=%2Fvault">Sign in</Link> to check your configured wallet.</p>}
+    </>}
+
+    {review && <div className={styles.review} role="group" aria-label="Review partner action">
+      <strong>{review.kind === "assign" ? "Review partner assignment" : review.kind === "release" ? "Review payout proposal" : "Review partner acceptance"}</strong>
+      {review.kind === "assign" ? <>
+        <p>Disaster reference: <b>{review.releaseId}</b></p>
+        <p>Both wallets will be stored on-chain after two guardians approve this assignment.</p>
+        <p><a href={`https://stellar.expert/explorer/testnet/account/${review.first}`} target="_blank" rel="noopener noreferrer">{review.first}</a></p>
+        <p><a href={`https://stellar.expert/explorer/testnet/account/${review.second}`} target="_blank" rel="noopener noreferrer">{review.second}</a></p>
+      </> : review.kind === "release" ? <p>The contract will lock 20% of the current pool balance and these two accepted wallet addresses into one immutable proposal. The second wallet receives any odd stroop.</p>
+        : <p>Your authenticated Testnet wallet will accept the assignment for <b>{review.releaseId}</b>. The contract checks that this wallet matches one of the two assigned addresses.</p>}
+      <div className={styles.reviewActions}>
+        <button type="button" className={styles.secondary} disabled={busy} onClick={() => setReview(null)}>Back</button>
+        <button type="button" className={styles.primary} disabled={busy} onClick={() => void confirm()}>{busy ? "Submitting…" : "Confirm on Testnet"}</button>
+      </div>
+    </div>}
+    {error && <p className={styles.error} role="alert">{error}</p>}
+    {receipt && <p className={styles.receipt} role="status">Transaction confirmed. <a href={receipt} target="_blank" rel="noopener noreferrer">View on Stellar Expert</a></p>}
+    <SubmissionStatusPanel guard={guard} onRefresh={onRefresh} />
+  </section>;
+}

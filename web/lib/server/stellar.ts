@@ -517,6 +517,13 @@ export function disasterId(): string | null {
   return id && StrKey.isValidContract(id) ? id : null;
 }
 
+// Pair-payout v4 is a separate immutable contract; D3 remains readable at
+// DISASTER_CONTRACT and is never treated as a v4 fallback.
+export function disasterV4Id(): string | null {
+  const id = process.env.DISASTER_V4_CONTRACT?.trim();
+  return id && StrKey.isValidContract(id) ? id : null;
+}
+
 // Public, versioned D4 Testnet deployment. An explicit environment override is
 // supported, but never falls back when malformed. Every action verifies v4 + SAC.
 export function donationCampaignId(): string | null {

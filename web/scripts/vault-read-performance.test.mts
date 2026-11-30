@@ -47,7 +47,8 @@ function actionSetup(read: (source: Source) => Promise<unknown>, preview = false
   const started: Source[] = [];
   const reader = (source: Source) => async () => { started.push(source); return read(source); };
   const api = load<{ vaultOverview(): Promise<Overview> }>(actionCode, {
-    "./actions": { arisanList: reader("rooms"), disasterState: reader("pool"), paluwaganState: reader("legacyCircle") },
+    "./actions": { arisanList: reader("rooms"), paluwaganState: reader("legacyCircle") },
+    "./disaster-v4-actions": { disasterV4State: reader("pool") },
     "@/lib/server/vaultCampaignHistory": { readVaultCampaignHistory: reader("campaigns") },
     "@/lib/local-preview": { isLocalPreview: preview },
   });

@@ -49,7 +49,7 @@ async function setup(page: Page, priceBody: () => object) {
       calls.walletFailuresVerified++;
       return route.fulfill({ response, body: body.replace(failure, JSON.stringify({ ...fixtureWallet, nativeStroops: fixtureWallet.nativeStroops })) });
     }
-    if (name === "myHandle" || name === "disasterState") return route.continue();
+    if (name === "myHandle" || name === "disasterV4State") return route.continue();
     calls.forbidden.push(name ?? `${request.method()} ${url.pathname}`);
     return route.fulfill({ status: 403, body: "Isolated market-price QA: mutation blocked" });
   });

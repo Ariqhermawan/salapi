@@ -33,6 +33,10 @@ test("D3 activity classifies only contributions and executed disbursements as mo
   assert.deepEqual(describeDisasterEvent("approve", 120n, c), {
     action: "Approval", kind: "other", counterparty: null, amount: null,
   });
+  assert.deepEqual(describeDisasterEvent("execute", ["Release", "bantayan-typhoon-2026", a, 2n, b, 3n], c), {
+    action: "Pair payout", kind: "payout", counterparty: null, amount: "5",
+    recipients: [{ wallet: a, amount: "2" }, { wallet: b, amount: "3" }],
+  });
 });
 
 test("D3 rejects malformed, negative, zero, numeric, and oversized money", () => {

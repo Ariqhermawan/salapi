@@ -17,17 +17,25 @@ export function splitStroopsEqually(total: unknown): [bigint, bigint] | null {
 export function describeDisasterEvent(action: string, value: unknown, topicParty?: unknown) {
   const isContribution = action === "contrib";
   const isPayout = action === "execute" && Array.isArray(value) && value[0] === "Disburse";
-  const kind: DisasterEventKind = isContribution ? "contribution" : isPayout ? "payout" : "other";
-  const label = isContribution ? "Contribution" : isPayout ? "Payout"
+  const isPairPayout = action === "execute" && Array.isArray(value) && value[0] === "Release"
+    && typeof value[2] === "string" && typeof value[3] === "bigint"
+    && typeof value[4] === "string" && typeof value[5] === "bigint";
+  const kind: DisasterEventKind = isContribution ? "contribution" : isPayout || isPairPayout ? "payout" : "other";
+  const label = isContribution ? "Contribution" : isPairPayout ? "Pair payout" : isPayout ? "Payout"
     : action === "approve" ? "Approval" : action === "propose" ? "Payout request"
       : action === "execute" ? "Vault control" : action === "paused" ? "Pause status" : action;
   const party = isContribution ? topicParty : isPayout ? value[1] : null;
-  const rawAmount = isContribution ? value : isPayout ? value[2] : null;
+  const rawAmount = isContribution ? value : isPayout ? value[2]
+    : isPairPayout ? value[3] + value[5] : null;
   return {
     action: label,
     kind,
     counterparty: typeof party === "string" ? party : null,
     amount: typeof rawAmount === "bigint" ? rawAmount.toString() : null,
+    ...(isPairPayout ? { recipients: [
+      { wallet: value[2] as string, amount: (value[3] as bigint).toString() },
+      { wallet: value[4] as string, amount: (value[5] as bigint).toString() },
+    ] } : {}),
   };
 }
 
@@ -68,6 +76,14 @@ export const DISASTER_ERRORS: Record<string, string> = {
   "15": "This control proposal is stale. Create a new proposal.",
   "16": "The vault is already in that state.",
   "18": "Spending history is unavailable. Execution is blocked until it is restored.",
+  "19": "No partner assignment exists for this disaster reference.",
+  "20": "The disaster reference or partner wallets are invalid.",
+  "21": "This authenticated wallet is not an assigned partner.",
+  "22": "This wallet has already accepted the assignment.",
+  "23": "Both distinct partner wallets must accept before a release can be proposed.",
+  "24": "A release proposal already locks this disaster's partners and amount.",
+  "25": "This disaster reference has already been released.",
+  "26": "This action is not supported by the v4 pair-payout contract.",
 };
 
 export function disasterError(message: string): string {
