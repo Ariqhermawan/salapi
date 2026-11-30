@@ -72,7 +72,13 @@ export default function DisasterNgoDirectory() {
 
       <div className={styles.vaultNgoList}>
         {ngos.length === 0
-          ? <p role="status" className={styles.vaultNgoEmpty}>No verified NGO profiles are available yet. The Disaster Vault organization registry is not connected.</p>
+          ? <div role="status" className={styles.vaultNgoEmpty}>
+            <p>No official registry entry is linked to an organization-held Testnet wallet in Salapi yet. Wallet acceptance alone does not verify an NGO or aid delivery.</p>
+            <p>Check current Philippine SWDA listings and donation eligibility in the Department of Social Welfare and Development’s Kaagapay portal.</p>
+            <a className={styles.vaultNgoSource} href="https://kaagapay.dswd.gov.ph/#beneficiaries" target="_blank" rel="noopener noreferrer">
+              Check the DSWD Kaagapay directory <ArrowRight size={16} aria-hidden="true" />
+            </a>
+          </div>
           : ngos.map((ngo) => {
             const ngoCategory = DISASTER_NGO_CATEGORIES.find((item) => item.id === ngo.category)!;
             return (

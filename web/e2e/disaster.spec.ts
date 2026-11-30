@@ -41,7 +41,7 @@ type EventFixture = { id: string; ledger: number; hash: string; link: string; ac
   recipients?: { wallet: string; amount: string }[] };
 
 async function fixture(page: Page, options: { viewer?: string; unavailable?: boolean; proposals?: Proposal[];
-  funded?: boolean; events?: EventFixture[]; assignment?: { first: string; second: string; first_accepted: boolean; second_accepted: boolean } | null } = {}, path = "/vault") {
+  funded?: boolean; allowance?: string; events?: EventFixture[]; assignment?: { first: string; second: string; first_accepted: boolean; second_accepted: boolean } | null } = {}, path = "/vault") {
   const names = actionNames();
   const writes: { name: string; args: unknown[] }[] = [];
   await page.addInitScript(() => localStorage.setItem("salapi_currency", "tl"));
@@ -52,7 +52,7 @@ async function fixture(page: Page, options: { viewer?: string; unavailable?: boo
     let value: unknown;
     if (name === "disasterV4State") value = options.unavailable
       ? { ok: false, error: "Configured contract does not match the Disaster Vault v4 Testnet controls" }
-      : options.funded ? { ...state, status: { ...state.status, balance: "80307692", cap: "16061538", allowance: "16061538" } } : state;
+      : options.funded ? { ...state, status: { ...state.status, balance: "80307692", cap: "16061538", allowance: options.allowance ?? "16061538" } } : state;
     else if (name === "disasterV4Proposals") value = { ok: true, viewer: options.viewer ?? null, proposals: options.proposals ?? [] };
     else if (name === "disasterV4Events") value = { ok: true, events: options.events ?? [] };
     else if (name === "disasterV4PartnerAssignment") value = { ok: true, assignment: options.assignment ?? null, viewer: options.viewer ?? null, released: false };
@@ -129,6 +129,10 @@ test.describe("v4 local UI and HTTP authorization", () => {
       const appErrors: string[] = [];
       page.on("pageerror", error => appErrors.push(error.message));
       const writes = await fixture(page, { funded: true }, "/vault");
+      await expect(page.getByRole("heading", { name: "Disaster Vault", exact: true })).toBeVisible();
+      if (process.env.DISASTER_QA_SCREENSHOTS) {
+        await page.screenshot({ path: `${process.env.DISASTER_QA_SCREENSHOTS}/disaster-${viewport.width}-vault.png` });
+      }
       await page.getByText("On-chain approvals and guardian controls", { exact: true }).click();
       const controls = page.getByRole("region", { name: "Disaster Vault controls" });
       await expect(page.getByRole("heading", { name: "Disaster Vault", exact: true })).toBeVisible();
@@ -137,6 +141,10 @@ test.describe("v4 local UI and HTTP authorization", () => {
       await expect(controls.getByRole("heading", { name: "How this vault works", exact: true })).toBeVisible();
       await expect(controls.getByText(/Two of the three different signer wallets/)).toBeVisible();
       await expect(controls.getByText(/wait 20 ledgers/)).toBeVisible();
+      if (process.env.DISASTER_QA_SCREENSHOTS) {
+        await page.locator("#app-content").evaluate(main => { main.scrollTo({ top: 0, behavior: "instant" }); });
+        await page.screenshot({ path: `${process.env.DISASTER_QA_SCREENSHOTS}/disaster-${viewport.width}-controls.png` });
+      }
 
       await page.getByRole("tab", { name: "Activity", exact: true }).click();
       const activity = page.getByRole("tabpanel", { name: "Activity", exact: true });
@@ -147,8 +155,14 @@ test.describe("v4 local UI and HTTP authorization", () => {
       expect(artWidth).toBeGreaterThan(100);
       await expect(activity.getByRole("tab", { name: "Contributions", exact: true })).toBeVisible();
       await expect(activity.getByRole("tab", { name: "Partner payouts", exact: true })).toBeVisible();
+      if (process.env.DISASTER_QA_SCREENSHOTS) {
+        await page.screenshot({ path: `${process.env.DISASTER_QA_SCREENSHOTS}/disaster-${viewport.width}-activity-all.png` });
+      }
       for (const tab of ["All", "Contributions", "Partner payouts"]) {
         await activity.getByRole("tab", { name: tab, exact: true }).click();
+        if (process.env.DISASTER_QA_SCREENSHOTS) {
+          await page.screenshot({ path: `${process.env.DISASTER_QA_SCREENSHOTS}/disaster-${viewport.width}-activity-${tab.toLowerCase().replaceAll(" ", "-")}.png` });
+        }
         const geometry = await page.locator("#app-content").evaluate(main => {
           const footer = main.querySelector("footer")!;
           const rect = main.getBoundingClientRect();
@@ -161,9 +175,9 @@ test.describe("v4 local UI and HTTP authorization", () => {
       }
       if (process.env.DISASTER_QA_SCREENSHOTS) {
         await page.locator("#app-content").evaluate(main => { main.scrollTo({ top: 0, behavior: "instant" }); });
-        await page.screenshot({ path: `${process.env.DISASTER_QA_SCREENSHOTS}/disaster-${viewport.width}-top.png` });
+        await page.screenshot({ path: `${process.env.DISASTER_QA_SCREENSHOTS}/disaster-${viewport.width}-activity-partner-payouts-top.png` });
         await page.locator("#app-content").evaluate(main => { main.scrollTo({ top: main.scrollHeight, behavior: "instant" }); });
-        await page.screenshot({ path: `${process.env.DISASTER_QA_SCREENSHOTS}/disaster-${viewport.width}-bottom.png` });
+        await page.screenshot({ path: `${process.env.DISASTER_QA_SCREENSHOTS}/disaster-${viewport.width}-activity-partner-payouts-bottom.png` });
       }
       await page.getByRole("button", { name: "Contribute", exact: true }).click();
       await expect(page.getByRole("heading", { name: "Contribute", exact: true })).toBeVisible();
@@ -194,6 +208,10 @@ test.describe("v4 local UI and HTTP authorization", () => {
     await expect(review.getByRole("link", { name: recipient, exact: true })).toBeVisible();
     await expect(review.getByRole("link", { name: secondRecipient, exact: true })).toBeVisible();
     expect(writes).toHaveLength(0);
+    if (process.env.DISASTER_QA_SCREENSHOTS) {
+      await review.evaluate(element => element.scrollIntoView({ block: "center", behavior: "instant" }));
+      await page.screenshot({ path: `${process.env.DISASTER_QA_SCREENSHOTS}/disaster-partner-assignment-review.png` });
+    }
     await review.getByRole("button", { name: "Confirm on Testnet", exact: true }).click();
     await expect(page.getByText("Transaction confirmed.", { exact: false })).toBeVisible();
     expect(writes).toEqual([{ name: "disasterV4ProposeAssignment", args: ["bantayan-qa-2026", recipient, secondRecipient] }]);
@@ -250,22 +268,74 @@ test.describe("v4 local UI and HTTP authorization", () => {
     await page.getByRole("button", { name: "Accept this assignment", exact: true }).click();
     const review = page.getByRole("group", { name: "Review partner action" });
     await expect(review.getByText("Your authenticated Testnet wallet will accept the assignment for")).toBeVisible();
+    if (process.env.DISASTER_QA_SCREENSHOTS) {
+      await review.evaluate(element => element.scrollIntoView({ block: "center", behavior: "instant" }));
+      await page.screenshot({ path: `${process.env.DISASTER_QA_SCREENSHOTS}/disaster-partner-acceptance-review.png` });
+    }
+    await review.getByRole("button", { name: "Confirm on Testnet", exact: true }).click();
+    await expect(page.getByText("Transaction confirmed.", { exact: false })).toBeVisible();
+    expect(writes).toEqual([{ name: "disasterV4AcceptPartner", args: ["bantayan-qa-2026"] }]);
+  });
+
+  test("partner acceptance invite restores its reference through sign-in", async ({ page }) => {
+    await fixture(page, { assignment: { first: recipient, second: secondRecipient, first_accepted: false, second_accepted: false } }, "/vault?partner=bantayan-qa-2026");
+    await expect(page.locator("#disaster-reference-v4")).toHaveValue("bantayan-qa-2026");
+    await expect(page.getByRole("link", { name: "Sign in for partner access", exact: true }))
+      .toHaveAttribute("href", `/signin?next=${encodeURIComponent("/vault?partner=bantayan-qa-2026")}`);
+    await expect(page.getByRole("button", { name: "Accept this assignment", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Copy partner acceptance link", exact: true })).toBeVisible();
+    if (process.env.DISASTER_QA_SCREENSHOTS) {
+      await page.screenshot({ path: `${process.env.DISASTER_QA_SCREENSHOTS}/disaster-partner-invite-signed-out.png` });
+    }
+  });
+
+  test("partner acceptance invite loads the assigned wallet and accepts the exact reference", async ({ page }) => {
+    const writes = await fixture(page, { viewer: recipient, assignment: { first: recipient, second: secondRecipient, first_accepted: false, second_accepted: true } }, "/vault?partner=bantayan-qa-2026");
+    await expect(page.locator("#disaster-reference-v4")).toHaveValue("bantayan-qa-2026");
+    await expect(page.getByRole("link", { name: recipient, exact: true })).toBeVisible();
+    if (process.env.DISASTER_QA_SCREENSHOTS) {
+      await page.screenshot({ path: `${process.env.DISASTER_QA_SCREENSHOTS}/disaster-partner-invite-assigned-wallet.png` });
+    }
+    await page.getByRole("button", { name: "Accept this assignment", exact: true }).click();
+    const review = page.getByRole("group", { name: "Review partner action" });
+    await expect(review.getByText("Your authenticated Testnet wallet will accept the assignment for")).toBeVisible();
+    if (process.env.DISASTER_QA_SCREENSHOTS) {
+      await review.evaluate(element => element.scrollIntoView({ block: "center", behavior: "instant" }));
+      await page.screenshot({ path: `${process.env.DISASTER_QA_SCREENSHOTS}/disaster-partner-invite-acceptance-review.png` });
+    }
     await review.getByRole("button", { name: "Confirm on Testnet", exact: true }).click();
     await expect(page.getByText("Transaction confirmed.", { exact: false })).toBeVisible();
     expect(writes).toEqual([{ name: "disasterV4AcceptPartner", args: ["bantayan-qa-2026"] }]);
   });
 
   test("guardian creates a payout proposal only after both exact partner wallets accepted", async ({ page }) => {
-    const writes = await fixture(page, { viewer: signers[0], assignment: { first: recipient, second: secondRecipient, first_accepted: true, second_accepted: true } });
+    const writes = await fixture(page, { viewer: signers[0], funded: true, assignment: { first: recipient, second: secondRecipient, first_accepted: true, second_accepted: true } });
     await page.locator("#disaster-reference-v4").fill("bantayan-qa-2026");
     await page.getByRole("button", { name: "Check", exact: true }).click();
+    await expect(page.getByText(/Sign in with one of the assigned partner wallets to accept/)).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Copy partner acceptance link", exact: true })).toHaveCount(0);
     await page.getByRole("button", { name: "Create the 20% payout proposal", exact: true }).click();
     const review = page.getByRole("group", { name: "Review partner action" });
-    await expect(review.getByText(/lock 20% of the current pool balance/)).toBeVisible();
-    await expect(review.getByText(/odd stroop/)).toBeVisible();
+    await expect(review.getByText(/Latest pool estimate at ledger 100: total 1\.6061538 XLM \(20%\)/)).toBeVisible();
+    await expect(review.getByText(/First wallet:.*0\.8030769 XLM/)).toBeVisible();
+    await expect(review.getByText(/Second wallet:.*0\.8030769 XLM.*odd stroop goes to the second wallet/)).toBeVisible();
+    if (process.env.DISASTER_QA_SCREENSHOTS) {
+      await review.evaluate(element => element.scrollIntoView({ block: "center", behavior: "instant" }));
+      await page.screenshot({ path: `${process.env.DISASTER_QA_SCREENSHOTS}/disaster-pair-payout-review.png` });
+    }
     await review.getByRole("button", { name: "Confirm on Testnet", exact: true }).click();
     await expect(page.getByText("Transaction confirmed.", { exact: false })).toBeVisible();
     expect(writes).toEqual([{ name: "disasterV4ProposeRelease", args: ["bantayan-qa-2026"] }]);
+  });
+
+  test("guardian cannot propose the full pair payout when the rolling cap allowance is short", async ({ page }) => {
+    const writes = await fixture(page, { viewer: signers[0], funded: true, allowance: "0",
+      assignment: { first: recipient, second: secondRecipient, first_accepted: true, second_accepted: true } });
+    await page.locator("#disaster-reference-v4").fill("bantayan-qa-2026");
+    await page.getByRole("button", { name: "Check", exact: true }).click();
+    await expect(page.getByRole("status").filter({ hasText: "The full 20% payout is not available under the rolling 24-hour cap yet." })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Create the 20% payout proposal", exact: true })).toHaveCount(0);
+    expect(writes).toHaveLength(0);
   });
 
   for (const name of ["disasterV4ProposeAssignment", "disasterV4ProposeRelease", "disasterV4Control", "disasterV4Approve", "disasterV4Execute", "disasterV4AcceptPartner"]) {

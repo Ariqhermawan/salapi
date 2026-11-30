@@ -1,8 +1,10 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { disasterV4AcceptPartner, disasterV4PartnerAssignment, disasterV4ProposeAssignment, disasterV4ProposeRelease } from "@/app/disaster-v4-actions";
+import { splitStroopsEqually } from "@/lib/disaster";
+import { formatStroops } from "@/lib/format-stroops";
 import { useUnresolvedSubmission } from "@/lib/ui/useUnresolvedSubmission";
 import SubmissionStatusPanel from "@/components/ui/SubmissionStatusPanel";
 import type { disasterV4State } from "@/app/disaster-v4-actions";
@@ -11,11 +13,13 @@ import styles from "./DisasterPartnersV4.module.css";
 type Pool = Awaited<ReturnType<typeof disasterV4State>>;
 type Assignment = { first: string; second: string; first_accepted: boolean; second_accepted: boolean };
 type Review = { kind: "assign"; releaseId: string; first: string; second: string }
-  | { kind: "release" | "accept"; releaseId: string };
+  | { kind: "release"; releaseId: string; first: string; second: string; total: string; firstAmount: string; secondAmount: string; ledger: number }
+  | { kind: "accept"; releaseId: string };
+const validReference = (value: string) => /^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,63}$/.test(value);
 
-export default function DisasterPartnersV4({ pool, onRefresh }: { pool: Pool; onRefresh: () => Promise<void> }) {
+export default function DisasterPartnersV4({ pool, onRefresh, initialReference }: { pool: Pool; onRefresh: () => Promise<void>; initialReference?: string | null }) {
   const guard = useUnresolvedSubmission("disaster:v4");
-  const [releaseId, setReleaseId] = useState("");
+  const [releaseId, setReleaseId] = useState(initialReference ?? "");
   const [first, setFirst] = useState("");
   const [second, setSecond] = useState("");
   const [assignment, setAssignment] = useState<Assignment | null>(null);
@@ -26,16 +30,23 @@ export default function DisasterPartnersV4({ pool, onRefresh }: { pool: Pool; on
   const [review, setReview] = useState<Review | null>(null);
   const [error, setError] = useState("");
   const [receipt, setReceipt] = useState<string | null>(null);
+  const [copyStatus, setCopyStatus] = useState("");
+  const panel = useRef<HTMLElement>(null);
+  const loadedReference = useRef<string | null>(null);
   const busy = guard.locked || loading;
   const member = pool.ok && viewer !== null && pool.config.signers.includes(viewer);
-  const validRef = /^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,63}$/.test(releaseId);
+  const releaseTotal = pool.ok ? BigInt(pool.status.cap) : 0n;
+  const releaseShares = pool.ok ? splitStroopsEqually(pool.status.cap) : null;
+  const canProposeRelease = pool.ok && releaseTotal > 0n && BigInt(pool.status.allowance) >= releaseTotal;
+  const validRef = validReference(releaseId);
 
-  async function loadAssignment(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!validRef || busy) return;
+  const loadAssignment = useCallback(async (reference: string) => {
+    if (!validReference(reference) || busy) return;
+    setReleaseId(reference);
+    setCopyStatus("");
     setLoading(true); setError(""); setReceipt(null);
     try {
-      const result = await disasterV4PartnerAssignment(releaseId);
+      const result = await disasterV4PartnerAssignment(reference);
       if (!result.ok) { setError(result.error); setAssignment(null); setChecked(false); }
       else {
         setAssignment(result.assignment);
@@ -45,6 +56,33 @@ export default function DisasterPartnersV4({ pool, onRefresh }: { pool: Pool; on
       }
     } catch { setError("Partner assignment could not be loaded. Try again."); setChecked(false); }
     finally { setLoading(false); }
+  }, [busy]);
+
+  useEffect(() => {
+    const reference = initialReference?.trim() ?? "";
+    if (!validReference(reference) || loadedReference.current === reference || busy) return;
+    loadedReference.current = reference;
+    void loadAssignment(reference);
+  }, [initialReference, loadAssignment, busy]);
+
+  useEffect(() => {
+    if (initialReference && checked) panel.current?.scrollIntoView({ block: "start", behavior: "smooth" });
+  }, [checked, initialReference]);
+
+  async function copyAcceptanceLink() {
+    const invite = `${window.location.origin}/vault?partner=${encodeURIComponent(releaseId)}`;
+    try {
+      await navigator.clipboard.writeText(invite);
+      setCopyStatus("Acceptance link copied.");
+    } catch {
+      setCopyStatus(`Copy this link for the partner wallets: ${invite}`);
+    }
+  }
+
+  function reviewRelease(reference: string, partners: Assignment) {
+    if (!pool.ok || !canProposeRelease || !releaseShares) return;
+    setReview({ kind: "release", releaseId: reference, first: partners.first, second: partners.second,
+      total: releaseTotal.toString(), firstAmount: releaseShares[0].toString(), secondAmount: releaseShares[1].toString(), ledger: pool.status.ledger });
   }
 
   async function confirm() {
@@ -92,13 +130,13 @@ export default function DisasterPartnersV4({ pool, onRefresh }: { pool: Pool; on
     <p className={styles.note}>Partner assignments appear when the v4 Testnet contract is configured.</p>
   </section>;
 
-  return <section className={styles.panel} aria-label="Disaster response partners">
+  return <section ref={panel} id="disaster-partners-v4" className={styles.panel} aria-label="Disaster response partners">
     <h2>Disaster response partners</h2>
     <p className={styles.note}>Two distinct Testnet wallet owners must accept before a release proposal can be created. The ledger records wallet addresses; this view does not identify an organization from its wallet.</p>
-    <form className={styles.referenceForm} onSubmit={loadAssignment}>
+    <form className={styles.referenceForm} onSubmit={(event: FormEvent<HTMLFormElement>) => { event.preventDefault(); void loadAssignment(releaseId); }}>
       <label htmlFor="disaster-reference-v4">Disaster reference</label>
       <div className={styles.referenceRow}>
-        <input id="disaster-reference-v4" value={releaseId} onChange={(event) => { setReleaseId(event.target.value); setChecked(false); setAssignment(null); setReleased(false); setViewer(null); }}
+        <input id="disaster-reference-v4" value={releaseId} onChange={(event) => { setReleaseId(event.target.value); setChecked(false); setAssignment(null); setReleased(false); setViewer(null); setReview(null); }}
           maxLength={64} pattern="[a-zA-Z0-9][a-zA-Z0-9._:-]{0,63}" autoCapitalize="off" autoComplete="off" spellCheck={false} required disabled={busy} />
         <button type="submit" className={styles.secondary} disabled={busy || !validRef}>{loading ? "Checking…" : "Check"}</button>
       </div>
@@ -111,8 +149,18 @@ export default function DisasterPartnersV4({ pool, onRefresh }: { pool: Pool; on
         {showAddress(assignment.second, assignment.second_accepted)}
       </div>
       {released && <p className={styles.note} role="status">This disaster reference already has a completed release.</p>}
-      {!released && assignment.first_accepted && assignment.second_accepted && member && <button type="button" className={styles.primary} disabled={busy}
-        onClick={() => setReview({ kind: "release", releaseId })}>Create the 20% payout proposal</button>}
+      {!released && !(assignment.first_accepted && assignment.second_accepted) && !(viewer === assignment.first || viewer === assignment.second) && <p className={styles.note}>
+        Sign in with one of the assigned partner wallets to accept. <Link href={`/signin?next=${encodeURIComponent(`/vault?partner=${encodeURIComponent(releaseId)}`)}`}>Sign in for partner access</Link>
+      </p>}
+      {!released && !(assignment.first_accepted && assignment.second_accepted) && <button type="button" className={styles.secondary} disabled={busy} onClick={() => void copyAcceptanceLink()}>
+        Copy partner acceptance link
+      </button>}
+      {copyStatus && <p className={styles.note} role="status">{copyStatus}</p>}
+      {!released && assignment.first_accepted && assignment.second_accepted && member && canProposeRelease && <button type="button" className={styles.primary} disabled={busy}
+        onClick={() => reviewRelease(releaseId, assignment)}>Create the 20% payout proposal</button>}
+      {!released && assignment.first_accepted && assignment.second_accepted && member && !canProposeRelease && <p className={styles.note} role="status">
+        {releaseTotal === 0n ? "A positive pool balance is required before a payout can be proposed." : "The full 20% payout is not available under the rolling 24-hour cap yet."}
+      </p>}
       {!released && !(assignment.first_accepted && assignment.second_accepted) && <p className={styles.note}>Both wallets must accept before guardians can create the release proposal.</p>}
     </>}
 
@@ -142,7 +190,12 @@ export default function DisasterPartnersV4({ pool, onRefresh }: { pool: Pool; on
         <p>Both wallets will be stored on-chain after two guardians approve this assignment.</p>
         <p><a href={`https://stellar.expert/explorer/testnet/account/${review.first}`} target="_blank" rel="noopener noreferrer">{review.first}</a></p>
         <p><a href={`https://stellar.expert/explorer/testnet/account/${review.second}`} target="_blank" rel="noopener noreferrer">{review.second}</a></p>
-      </> : review.kind === "release" ? <p>The contract will lock 20% of the current pool balance and these two accepted wallet addresses into one immutable proposal. The second wallet receives any odd stroop.</p>
+      </> : review.kind === "release" ? <>
+        <p>Latest pool estimate at ledger {review.ledger}: total {formatStroops(review.total)} XLM (20%). The contract fixes the final amount when you submit the proposal.</p>
+        <p>First wallet: <a href={`https://stellar.expert/explorer/testnet/account/${review.first}`} target="_blank" rel="noopener noreferrer">{review.first}</a> · {formatStroops(review.firstAmount)} XLM<br />
+          Second wallet: <a href={`https://stellar.expert/explorer/testnet/account/${review.second}`} target="_blank" rel="noopener noreferrer">{review.second}</a> · {formatStroops(review.secondAmount)} XLM. Any odd stroop goes to the second wallet.</p>
+        <p>Review the on-chain proposal before either guardian approval.</p>
+      </>
         : <p>Your authenticated Testnet wallet will accept the assignment for <b>{review.releaseId}</b>. The contract checks that this wallet matches one of the two assigned addresses.</p>}
       <div className={styles.reviewActions}>
         <button type="button" className={styles.secondary} disabled={busy} onClick={() => setReview(null)}>Back</button>

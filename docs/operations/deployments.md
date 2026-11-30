@@ -29,6 +29,28 @@ the cutoff passed. The host cancelled it in the browser. The Testnet contract
 reported `Dissolved` and a pool of 0 XLM.
 [Refund receipt](https://stellar.expert/explorer/testnet/tx/005a9616fd92b59dd0cac86f682afb5baca67114145328bf336d6c1c17bf5275).
 
+## Disaster Vault v4 pair payout acceptance — Testnet on 2026-12-01
+
+An isolated acceptance run deployed the current v4 WASM with six disposable,
+in-memory Testnet wallets. The deployment was not configured in the app. Read
+back confirmed three guardian signers, the native Testnet XLM SAC, a 20% cap,
+and a 20-ledger timelock. The donor contributed 1 XLM while paused; two of the
+three guardians unpaused the vault and assigned two QA wallets. An unassigned
+wallet's acceptance was rejected, then both assigned QA wallets accepted.
+After two guardian approvals and the required delay, one `execute` transaction
+sent 0.1 XLM to each QA wallet. The pool and `total()` both read back as 0.8
+XLM. These destinations are disposable QA accounts, not NGOs; this run does not
+prove organization identity, independent custody, aid delivery, or a hosted
+app deployment.
+
+| Contract | WASM hash | Pair payout transaction |
+|---|---|---|
+| [`CALRYN752LXVEOT3LML6QCACNBVMUNNO6TSIV4L76JRAAII5RURYVMSX`](https://stellar.expert/explorer/testnet/contract/CALRYN752LXVEOT3LML6QCACNBVMUNNO6TSIV4L76JRAAII5RURYVMSX) | `001feb5e6b07183a08a191eba57797c264f1cedf197ef29183960965cb298f74` | [`9ac1646f…45338a`](https://stellar.expert/explorer/testnet/tx/9ac1646f9d1b540f65110f13783453946a7334c71cf96f3512e1e8e0f245338a) |
+
+The [public acceptance archive](../evidence/disaster-v4-testnet-acceptance.json)
+includes the upload/deploy, contribution, assignment, acceptance, approval,
+early-execution rejection, final execution receipts, and final balance reads.
+
 ## Prototype-compatible full-deposit Arisan — Testnet deployment on 2026-11-29
 
 The immutable replacement adds the prototype's full-deposit creation terms,
