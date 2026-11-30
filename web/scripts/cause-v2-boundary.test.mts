@@ -67,10 +67,11 @@ test("ordinary create and donation routes use Cause v2 while V1 stays addressabl
     assert.match(actions + source("../app/cause-v2-actions.ts"), new RegExp(`cause_v2_${action}`));
 });
 
-test("Cause v2 defaults to its verified Testnet deployment and rejects malformed overrides", () => {
+test("Cause v2 stays pinned to its verified Testnet payout deployment", () => {
   const stellar = source("../lib/server/stellar.ts");
   assert.match(stellar, /causeCampaignV2: "CABBME6VEIDBDUKDBRFIUMN7F2SP53LUR5MC5YALRVZVAMZTCEH2RD6Z"/);
-  assert.match(stellar, /configured === undefined \? CONTRACTS\.causeCampaignV2 : configured\.trim\(\)/);
+  assert.match(stellar, /const id = CONTRACTS\.causeCampaignV2/);
+  assert.doesNotMatch(stellar, /CAUSE_CAMPAIGN_V2_CONTRACT_ID/);
   assert.match(stellar, /StrKey\.isValidContract\(id\) && id !== causeCampaignV1Id\(\)/);
 });
 

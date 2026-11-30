@@ -558,10 +558,9 @@ export function causeCampaignV1Id(): string | null {
 }
 // Separate immutable v2 deployment; never fall back to or submit v1 actions.
 export function causeCampaignV2Id(): string | null {
-  // This immutable Testnet deployment has been verified on-chain; an explicit
-  // override is still required to switch deployments.
-  const configured = process.env.CAUSE_CAMPAIGN_V2_CONTRACT_ID;
-  const id = configured === undefined ? CONTRACTS.causeCampaignV2 : configured.trim();
+  // Cause v2 is pinned to the deployment that implements release_testnet;
+  // legacy Vercel env values must not select the older v2 contract.
+  const id = CONTRACTS.causeCampaignV2;
   return id && StrKey.isValidContract(id) && id !== causeCampaignV1Id() ? id : null;
 }
 export const FRIENDS = [
