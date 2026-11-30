@@ -4,11 +4,12 @@ import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useGoBack } from "@/lib/ui/useGoBack";
-import { disasterV4State, disasterV4Contribute } from "@/app/disaster-v4-actions";
+import { disasterV4State, disasterV4Contribute, disasterV4FeaturedResponse, disasterV4PartnerAssignment } from "@/app/disaster-v4-actions";
 import { useT } from "@/components/I18nProvider";
 import { T, Ico, Btn, PoweredByStellar } from "@/components/ui/kit";
 import { CURRENCY, formatLocalAmount } from "@/lib/ui/currency";
 import { formatStroops } from "@/lib/format-stroops";
+import { causeProgressPercent } from "@/lib/cause-v2-disaster-feed";
 import { splitStroopsEqually } from "@/lib/disaster";
 import DisasterControls from "@/components/DisasterControls";
 import DisasterPartnersV4 from "@/components/DisasterPartnersV4";
@@ -90,6 +91,34 @@ const QUICK: Record<Locale, string[]> = {
   vi: ["20000", "50000", "100000", "200000", "500000"],
 };
 type Pool = Awaited<ReturnType<typeof disasterV4State>>;
+type FeaturedResponse = Awaited<ReturnType<typeof disasterV4FeaturedResponse>>;
+
+function FeaturedPartnerStatus({ reference }: { reference: string }) {
+  const [result, setResult] = useState<Awaited<ReturnType<typeof disasterV4PartnerAssignment>> | null>(null);
+  useEffect(() => {
+    let current = true;
+    void disasterV4PartnerAssignment(reference).then(value => { if (current) setResult(value); });
+    return () => { current = false; };
+  }, [reference]);
+
+  return <section className={styles.featuredPartners} aria-label="Assigned disaster response partners">
+    <h3>Assigned partner wallets</h3>
+    {!result ? <p>Checking the on-chain assignment…</p>
+      : !result.ok ? <p role="status">{result.error}</p>
+        : result.released ? <p role="status">The two-wallet payout for this response has already been released.</p>
+          : !result.assignment ? <p>No partner wallets are assigned yet. A guardian can propose two wallets below; wallet ownership does not verify an organization.</p>
+            : <div className={styles.featuredPartnerList}>
+              {[result.assignment.first, result.assignment.second].map((wallet, index) => {
+                const accepted = index === 0 ? result.assignment!.first_accepted : result.assignment!.second_accepted;
+                return <a key={wallet} href={`${EXPLORER}/account/${wallet}`} target="_blank" rel="noopener noreferrer">
+                  <span><strong>Partner {index + 1}</strong><small>{wallet.slice(0, 7)}…{wallet.slice(-5)}</small></span>
+                  <b data-accepted={accepted}>{accepted ? "Accepted" : "Pending"}</b>
+                </a>;
+              })}
+            </div>}
+    <p className={styles.featuredPartnerNote}>Two distinct wallets accept the assignment before guardians can propose the paired payout.</p>
+  </section>;
+}
 
 export default function TransparencyScreen({ initialPhase = "view" }: { initialPhase?: "view" | "amount" }) {
   const submission = useUnresolvedSubmission("disaster:v4");
@@ -99,6 +128,8 @@ export default function TransparencyScreen({ initialPhase = "view" }: { initialP
   const activityView = searchParams.get("tab") === "activity";
   const goBack = useGoBack(initialPhase === "amount" ? "/vault" : "/");
   const [pool, setPool] = useState<Pool | null>(null);
+  const [featuredResponse, setFeaturedResponse] = useState<FeaturedResponse | null>(null);
+  const [photoIndex, setPhotoIndex] = useState<number | null>(null);
   const [phase, setPhase] = useState<"view" | "amount" | "processing" | "done">(initialPhase);
   const [controlsOpen, setControlsOpen] = useState(false);
   const [amount, setAmount] = useState("");
@@ -108,20 +139,32 @@ export default function TransparencyScreen({ initialPhase = "view" }: { initialP
   const pending = transitionPending || submission.locked;
   const touched = useRef(false);
   const equalShares = pool?.ok ? splitStroopsEqually(pool.status.cap) : null;
+  const featured = featuredResponse?.ok ? featuredResponse.featured : null;
   const refresh = useCallback(async () => {
-    try {
-      setPool(await disasterV4State());
-    } catch {
-      setPool({
-        ok: false,
-        error: "The pool couldn't be loaded. Please try again.",
-      });
-    }
+    const [poolResult, responseResult] = await Promise.allSettled([disasterV4State(), disasterV4FeaturedResponse()]);
+    setPool(poolResult.status === "fulfilled" ? poolResult.value : {
+      ok: false,
+      error: "The pool couldn't be loaded. Please try again.",
+    });
+    setFeaturedResponse(responseResult.status === "fulfilled" ? responseResult.value : {
+      ok: false,
+      error: "The verified disaster response feed is temporarily unavailable. Try again.",
+    });
   }, []);
   useEffect(() => {
     const initialLoad = setTimeout(() => void refresh(), 0);
     return () => clearTimeout(initialLoad);
   }, [refresh]);
+  useEffect(() => {
+    if (photoIndex === null) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setPhotoIndex(null);
+      if (event.key === "ArrowRight" && featured?.media.length) setPhotoIndex(index => index === null ? null : (index + 1) % featured.media.length);
+      if (event.key === "ArrowLeft" && featured?.media.length) setPhotoIndex(index => index === null ? null : (index + featured.media.length - 1) % featured.media.length);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [photoIndex, featured?.media.length]);
   useEffect(() => {
     const initialAmount = setTimeout(() => {
       if (!touched.current) setAmount(QUICK[currency][2]);
@@ -477,16 +520,48 @@ export default function TransparencyScreen({ initialPhase = "view" }: { initialP
       </div>
       {!activityView ? (
         <>
-          <section className={styles.disasterEmpty} aria-labelledby="disaster-empty-title">
+          {featured ? <section className={styles.featuredDisaster} aria-labelledby="disaster-feature-title">
+            <div className={styles.disasterPhotos} data-single={featured.media.length <= 1} aria-label={`${featured.title} photos`}>
+              <button type="button" className={styles.disasterPhotoCover} aria-label={`Open photo 1 of ${featured.media.length} for ${featured.title}`}
+                onClick={() => setPhotoIndex(0)}>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={featured.media[0].url} alt="" />
+              </button>
+              {featured.media.length > 1 && <div className={styles.disasterGallery}>
+                {featured.media.slice(1, 4).map((item, index) => <button type="button" key={item.url}
+                  aria-label={`Open photo ${index + 2} of ${featured.media.length} for ${featured.title}`}
+                  onClick={() => setPhotoIndex(index + 1)}>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={item.url} alt="" />
+                </button>)}
+              </div>}
+            </div>
+            <div className={styles.disasterFeatureCopy}>
+              <p className={styles.disasterStatus}><i aria-hidden="true" />Ongoing disaster response</p>
+              <h2 id="disaster-feature-title">{featured.title}</h2>
+              <p className={styles.disasterLocation}>{featured.location}</p>
+              <div className={styles.disasterProgress} role="img" aria-label={`${causeProgressPercent(featured.raised, featured.goal)}% of the cause goal raised`}>
+                <span style={{ width: `${causeProgressPercent(featured.raised, featured.goal)}%` }} />
+              </div>
+              <p className={styles.disasterRaised}>{formatStroops(featured.raised)} XLM raised of {formatStroops(featured.goal)} XLM</p>
+              <FeaturedPartnerStatus reference={featured.id} />
+              <Link className={styles.disasterCauseLink} href={`/cause/v2-${featured.id}`}>
+                View cause details {Ico.chev({ size: 15, c: T.action })}
+              </Link>
+            </div>
+          </section> : <section className={styles.disasterEmpty} aria-labelledby="disaster-empty-title">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src="/illustrations/disaster-vault-empty.webp" alt="" />
             <div>
               <span className={styles.eyebrow}>Disaster response</span>
-              <h2 id="disaster-empty-title">No verified disaster response yet</h2>
-              <p>The verified active disaster response feed is not connected yet. Cause details will appear here when it is.</p>
+              <h2 id="disaster-empty-title">{featuredResponse?.ok ? "No active verified disaster response yet" : "Disaster response feed unavailable"}</h2>
+              <p>{featuredResponse?.ok ? "Published, active Disaster relief causes will appear here with their verified campaign details." : featuredResponse?.error ?? "Loading the verified disaster response feed…"}</p>
+              {featuredResponse && !featuredResponse.ok && <button type="button" className={styles.disasterRetry} onClick={() => void refresh()}>Try again</button>}
+              {featuredResponse?.ok && <Link className={styles.disasterCauseLink} href="/campaigns?mode=testnet">Explore disaster relief causes {Ico.chev({ size: 15, c: T.action })}</Link>}
             </div>
-          </section>
-          {pool?.ok && <DisasterPartnersV4 pool={pool} onRefresh={refresh} initialReference={searchParams.get("partner")} />}
+          </section>}
+          {pool?.ok && <DisasterPartnersV4 pool={pool} onRefresh={refresh}
+            initialReference={searchParams.get("partner") ?? featured?.id ?? null} scrollToOnLoad={!!searchParams.get("partner")} />}
           <section className={styles.payoutDisclosure} aria-labelledby="payout-info-title">
             <h2 id="payout-info-title">How the vault pays out</h2>
             <p>Once two assigned partner wallets accept, a guardian can create a release proposal. The contract snapshots 20% of the current pool balance, splits it equally between those wallets, and locks the destinations and amounts into one proposal. Two of the three configured guardians approve; execution waits 20 Stellar ledgers.</p>
@@ -524,6 +599,14 @@ export default function TransparencyScreen({ initialPhase = "view" }: { initialP
           }}
         />
       )}
+      {photoIndex !== null && featured?.media[photoIndex] && <div className={styles.disasterLightbox} role="dialog" aria-modal="true" aria-label={`${featured.title} photos`}
+        onClick={event => { if (event.target === event.currentTarget) setPhotoIndex(null); }}>
+        <button type="button" className={styles.disasterPhotoClose} aria-label="Close photos" onClick={() => setPhotoIndex(null)}>×</button>
+        <button type="button" aria-label="Previous photo" onClick={() => setPhotoIndex((photoIndex + featured.media.length - 1) % featured.media.length)}>‹</button>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={featured.media[photoIndex].url} alt={`${featured.title}, photo ${photoIndex + 1}`} />
+        <button type="button" aria-label="Next photo" onClick={() => setPhotoIndex((photoIndex + 1) % featured.media.length)}>›</button>
+      </div>}
       <details className={styles.evidenceAppendix}>
         <summary>Recurring cause rules · D5</summary>
         <p className={styles.amountNote}>

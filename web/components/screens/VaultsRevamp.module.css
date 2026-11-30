@@ -28,10 +28,15 @@
 .payoutDisclosure,
 .controlsDisclosure { overflow: hidden; border: 1px solid var(--sl-glass-line); border-radius: 20px; background: var(--sl-surface); }
 .disasterPhotos { display: grid; grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) 52px; gap: 3px; height: 220px; background: var(--sl-surface-alt); }
-.disasterCover { display: block; width: 100%; height: 100%; object-fit: cover; }
+.disasterPhotos[data-single="true"] { grid-template-rows: minmax(0, 1fr); }
+.disasterPhotoCover,
+.disasterGallery button { display: block; min-width: 0; min-height: 0; overflow: hidden; padding: 0; border: 0; background: var(--sl-surface-alt); cursor: zoom-in; }
+.disasterPhotoCover { width: 100%; height: 100%; }
+.disasterPhotoCover img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .disasterGallery { display: grid; min-width: 0; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: 1fr; gap: 3px; }
-.disasterGallery img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.disasterGallery button img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .disasterFeatureCopy { padding: 16px; }
+.disasterFeatureCopy h2 { margin: 0; }
 .disasterStatus { display: flex; align-items: center; gap: 6px; margin-bottom: 9px; color: #c47736; font-size: 10px; font-weight: 700; letter-spacing: .045em; text-transform: uppercase; }
 .disasterStatus i { width: 6px; height: 6px; border-radius: 50%; background: #dc8a48; }
 .disasterFeatureCopy h2,
@@ -40,7 +45,23 @@
 .disasterProgress { height: 5px; overflow: hidden; margin: 13px 0 7px; border-radius: 99px; background: #ececec; }
 .disasterProgress span { display: block; height: 100%; border-radius: inherit; background: #416be8; }
 .disasterRaised { color: var(--sl-sub); font-size: 10px; line-height: 1.55; }
+.featuredPartners { display: grid; gap: 8px; margin-top: 15px; padding-top: 13px; border-top: 1px solid var(--sl-line); }
+.featuredPartners h3 { margin: 0; color: var(--sl-ink); font-size: 13px; font-weight: 650; line-height: 18px; }
+.featuredPartners > p { margin: 0; color: var(--sl-sub); font-size: 11px; line-height: 16px; }
+.featuredPartners .featuredPartnerNote { padding-top: 6px; border-top: 1px solid var(--sl-line); font-size: 10px; }
+.featuredPartnerList { display: grid; gap: 6px; }
+.featuredPartnerList a { display: flex; min-width: 0; align-items: center; justify-content: space-between; gap: 8px; padding: 9px 10px; border-radius: 11px; background: var(--sl-surface-alt); color: var(--sl-ink); text-decoration: none; }
+.featuredPartnerList a > span { display: grid; min-width: 0; gap: 3px; }
+.featuredPartnerList strong { font-size: 11px; font-weight: 600; }
+.featuredPartnerList small { color: var(--sl-sub); font-size: 10px; }
+.featuredPartnerList b { flex: none; color: #a46b24; font-size: 10px; font-weight: 650; }
+.featuredPartnerList b[data-accepted="true"] { color: #21835b; }
 .disasterCauseLink { display: flex; align-items: center; justify-content: space-between; margin-top: 12px; color: var(--sl-primary); font-size: 12px; font-weight: 650; }
+.disasterRetry { min-height: 34px; margin-top: 9px; padding: 0 12px; border: 1px solid var(--sl-glass-line); border-radius: 10px; background: var(--sl-surface); color: var(--sl-primary); font: 600 12px/18px var(--font-geist-sans), sans-serif; }
+.disasterLightbox { position: fixed; z-index: 100; inset: 0; display: flex; align-items: center; justify-content: center; gap: 12px; padding: 16px; background: #111827ed; }
+.disasterLightbox > img { display: block; max-width: min(78vw, 720px); max-height: 80vh; object-fit: contain; }
+.disasterLightbox > button { display: grid; width: 40px; height: 40px; flex: none; place-items: center; border: 1px solid #ffffff45; border-radius: 50%; background: #ffffff1a; color: #fff; font: 400 26px/1 var(--font-geist-sans), sans-serif; }
+.disasterLightbox > .disasterPhotoClose { position: absolute; top: max(16px, env(safe-area-inset-top)); right: 16px; }
 .disasterEmpty { display: flex; align-items: center; gap: 13px; padding: 16px; }
 .disasterEmpty img { width: 76px; height: 80px; flex: none; object-fit: contain; }
 .disasterEmpty .eyebrow { margin-bottom: 5px; }

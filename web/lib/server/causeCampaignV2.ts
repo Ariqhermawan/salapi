@@ -7,7 +7,8 @@ import { parseCauseV1Id } from "@/lib/cause-v1-route";
 import { isLocalPreview } from "@/lib/local-preview";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
 import { causeV2Struct } from "@/lib/cause-campaign-v2";
-import { readPublishedCauseV1Metadata } from "@/lib/server/causeV1Drafts";
+import { causeV2DraftIdFromMetadataUri, isActiveDisasterCause } from "@/lib/cause-v2-disaster-feed";
+import { readPublishedCauseV1Metadata, readPublishedCauseV2CatalogMetadata } from "@/lib/server/causeV1Drafts";
 import { causeCampaignV1Id, causeCampaignV2Id, CONTRACTS, invokeAs, readContract, sc, txLink } from "@/lib/server/stellar";
 
 const PROOF_BUCKET = "cause-campaign-v2-proof";
@@ -68,6 +69,94 @@ export async function publicCauseV2Metadata(draftIdValue: unknown) {
     return { ok: true as const, metadataJson: stored.metadataJson };
   } catch {
     return { ok: false as const, error: "Cause metadata is unavailable." };
+  }
+}
+
+export type CauseV2FeaturedDisaster = {
+  id: string;
+  title: string;
+  summary: string;
+  story: string;
+  location: string;
+  coverSrc: string;
+  media: Array<{ url: string; cover: boolean }>;
+  goal: string;
+  raised: string;
+  createdAt: string;
+  state: string;
+};
+
+/** The Vault only features a public, active Disaster relief cause with metadata committed on-chain. */
+export async function publicCauseV2FeaturedDisaster() {
+  if (isLocalPreview) return { ok: false as const, error: "Local preview does not read the Testnet disaster feed." };
+  try {
+    const contractId = await verifiedCauseV2Deployment();
+    const now = await readContract(contractId, "clock");
+    if (typeof now !== "bigint" || now <= 0n) throw new Error("The Cause v2 clock is unavailable.");
+    for (let pageNumber = 0; pageNumber < 20; pageNumber += 1) {
+      const catalog = await readPublishedCauseV2CatalogMetadata(contractId, pageNumber * 40, 40);
+      for (const record of catalog.rows) {
+        let metadata: Record<string, unknown>;
+        try { metadata = JSON.parse(record.metadataJson) as Record<string, unknown>; }
+        catch { continue; }
+        if (metadata.category !== "Disaster relief") continue;
+        if (metadata.version !== 1 || metadata.draftId !== record.draftId || metadata.contractId !== contractId
+          || typeof metadata.title !== "string" || typeof metadata.summary !== "string")
+          throw new Error("Published disaster cause metadata is invalid.");
+
+        const detail = await publicCauseV2Detail(record.campaignId, { allowUnlisted: true });
+        if (!detail.ok || detail.contractId !== contractId) throw new Error("A published disaster cause could not be read from Stellar.");
+        const campaign = detail.campaign;
+        if (!isActiveDisasterCause(campaign, now)) continue;
+
+        const origin = new URL(process.env.NEXT_PUBLIC_SITE_URL ?? "https://salapi.app").origin;
+        const draftId = causeV2DraftIdFromMetadataUri(campaign.metadataUri, origin);
+        const expectedUri = siteUrl(`/api/public/cause-campaign-v2/metadata/${record.draftId}`);
+        const organizer = metadata.organizer && typeof metadata.organizer === "object" && !Array.isArray(metadata.organizer)
+          ? metadata.organizer as Record<string, unknown> : null;
+        const beneficiary = metadata.beneficiary && typeof metadata.beneficiary === "object" && !Array.isArray(metadata.beneficiary)
+          ? metadata.beneficiary as Record<string, unknown> : null;
+        const goal = metadata.goal && typeof metadata.goal === "object" && !Array.isArray(metadata.goal)
+          ? metadata.goal as Record<string, unknown> : null;
+        const manifest = metadata.media;
+        if (draftId !== record.draftId || campaign.metadataUri !== expectedUri || campaign.metadataHash !== record.metadataHash
+          || metadata.title !== campaign.title || metadata.category !== campaign.category || metadata.summary !== campaign.summary
+          || !organizer || organizer.wallet !== campaign.config.creator || !beneficiary
+          || beneficiary.wallet !== campaign.config.beneficiary || typeof beneficiary.location !== "string"
+          || beneficiary.location.trim().length < 2 || beneficiary.location.length > 60
+          || !goal || goal.netStroops !== campaign.goal || !Array.isArray(manifest) || manifest.length !== record.media.length)
+          throw new Error("Published disaster cause details do not match the ledger record.");
+        const mediaMatches = record.media.every((file, index) => {
+          const item = manifest[index];
+          if (!item || typeof item !== "object" || Array.isArray(item)) return false;
+          const photo = item as Record<string, unknown>;
+          return photo.url === file.url && photo.type === file.type && photo.mimeType === file.mimeType
+            && photo.sizeBytes === file.sizeBytes && photo.sha256 === file.sha256 && photo.cover === (file.cover === true)
+            && photo.width === file.width && photo.height === file.height;
+        });
+        if (!mediaMatches) throw new Error("Published disaster cause photos do not match the committed manifest.");
+        const media = record.media.filter(item => item.type === "image").map(item => ({ url: item.url, cover: item.cover === true }));
+        const cover = media.find(item => item.cover);
+        if (!cover) throw new Error("Published disaster cause photos are unavailable.");
+        return { ok: true as const, featured: {
+          id: campaign.id,
+          title: metadata.title,
+          summary: metadata.summary,
+          story: typeof metadata.story === "string" ? metadata.story : metadata.summary,
+          location: beneficiary.location,
+          coverSrc: cover.url,
+          media: [cover, ...media.filter(item => item.url !== cover.url)],
+          goal: campaign.goal,
+          raised: campaign.netTotal,
+          createdAt: campaign.createdAt,
+          state: campaign.state,
+        } satisfies CauseV2FeaturedDisaster };
+      }
+      if (!catalog.hasMore) return { ok: true as const, featured: null };
+    }
+    throw new Error("Cause v2 catalog exceeded its safe scan limit.");
+  } catch {
+    return { ok: false as const, error: "The verified disaster response feed is temporarily unavailable. Try again." };
   }
 }
 

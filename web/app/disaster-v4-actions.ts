@@ -6,6 +6,7 @@ import { currentWalletPublicKey, getAuthenticatedSigner, getSigner } from "@/lib
 import { disasterError, disasterProposalId, requireDisasterMembership, describeDisasterEvent } from "@/lib/disaster";
 import { moneyInputToStroops, pesosToStroopsExact, type MoneyInput } from "@/lib/money";
 import { isLocalPreview } from "@/lib/local-preview";
+import { publicCauseV2FeaturedDisaster } from "@/lib/server/causeCampaignV2";
 
 type Config = { signers: string[]; token: string; cap_bps: number; timelock_ledgers: number };
 type Assignment = { first: string; second: string; first_accepted: boolean; second_accepted: boolean };
@@ -50,6 +51,11 @@ export async function disasterV4State() {
       status: { ...raw, balance: raw.balance.toString(), spent_24h: raw.spent_24h.toString(), cap: raw.cap.toString(),
         allowance: raw.allowance.toString(), epoch: raw.epoch.toString(), next_id: raw.next_id.toString() } };
   } catch (error) { return { ok: false as const, error: error instanceof Error ? error.message : "Disaster Vault v4 is unavailable" }; }
+}
+
+/** Returns only an active Disaster relief cause whose metadata is bound to its on-chain v2 record. */
+export async function disasterV4FeaturedResponse() {
+  return publicCauseV2FeaturedDisaster();
 }
 
 function projectProposal(input: unknown, signers: string[]) {
