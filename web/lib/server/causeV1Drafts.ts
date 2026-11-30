@@ -578,6 +578,58 @@ export async function readOwnedCauseV1Draft(expectedOwnerId: unknown, draftIdVal
   }
 }
 
+/** Published organizer metadata can only be edited by its original wallet. */
+export async function readOwnedPublishedCauseV1Metadata(expectedOwnerId: unknown, campaignIdValue: unknown) {
+  try {
+    const wallet = await walletFor(expectedOwnerId);
+    if (typeof campaignIdValue !== "string" || !/^[1-9]\d{0,19}$/.test(campaignIdValue)
+      || BigInt(campaignIdValue) > (1n << 64n) - 1n) throw new Error("The cause is unavailable.");
+    const contractId = causeCampaignV1Id();
+    if (!contractId) throw new Error("Cause v1 is not configured.");
+    const { admin, origin } = adminOrThrow();
+    const { data, error } = await admin.from(TABLE).select(`${PUBLIC_METADATA_COLUMNS},public_media,owner_id,creator_wallet`)
+      .eq("contract_id", contractId).eq("campaign_id", campaignIdValue).eq("status", "published")
+      .eq("owner_id", wallet.ownerId).eq("creator_wallet", wallet.address).maybeSingle();
+    const metadata = publishedMetadata(data, contractId);
+    const media = data && publishedMedia((data as Record<string, unknown>).public_media, origin, metadata?.draftId ?? "");
+    if (error || !metadata || metadata.campaignId !== campaignIdValue || !media)
+      throw new Error("Published cause details could not be verified.");
+    return { ok: true as const, ...metadata, media, ownerId: wallet.ownerId, walletAddress: wallet.address };
+  } catch (error) {
+    return { ok: false as const, error: error instanceof Error ? error.message : "Published cause details are unavailable." };
+  }
+}
+
+/** Switch the served metadata only after the matching edit is confirmed on-chain. */
+export async function saveEditedPublishedCauseV1Metadata(expectedOwnerId: unknown, campaignIdValue: unknown,
+  expectedHash: unknown, metadataJsonValue: unknown, metadataHashValue: unknown) {
+  try {
+    const wallet = await walletFor(expectedOwnerId);
+    if (typeof campaignIdValue !== "string" || !/^[1-9]\d{0,19}$/.test(campaignIdValue)
+      || BigInt(campaignIdValue) > (1n << 64n) - 1n || !validSha256(expectedHash)
+      || typeof metadataJsonValue !== "string" || Buffer.byteLength(metadataJsonValue, "utf8") > 24_000
+      || !validSha256(metadataHashValue) || createHash("sha256").update(metadataJsonValue).digest("hex") !== metadataHashValue)
+      throw new Error("Cause edit details could not be verified.");
+    const contractId = causeCampaignV1Id();
+    if (!contractId) throw new Error("Cause v1 is not configured.");
+    const { admin } = adminOrThrow();
+    const { data, error } = await admin.from(TABLE).update({ metadata_json: metadataJsonValue,
+      metadata_hash: metadataHashValue, updated_at: new Date().toISOString() })
+      .eq("contract_id", contractId).eq("campaign_id", campaignIdValue).eq("owner_id", wallet.ownerId)
+      .eq("creator_wallet", wallet.address).eq("status", "published").eq("metadata_hash", expectedHash)
+      .select("draft_id").maybeSingle();
+    if (error || !data?.draft_id) {
+      const current = await admin.from(TABLE).select("metadata_hash")
+        .eq("contract_id", contractId).eq("campaign_id", campaignIdValue).eq("owner_id", wallet.ownerId)
+        .eq("creator_wallet", wallet.address).eq("status", "published").maybeSingle();
+      if (current.data?.metadata_hash !== metadataHashValue) throw new Error("Cause is updated on Stellar; its public page is still syncing.");
+    }
+    return { ok: true as const };
+  } catch (error) {
+    return { ok: false as const, error: error instanceof Error ? error.message : "Cause edit could not be saved." };
+  }
+}
+
 export async function readLatestOwnedCauseV1Draft(expectedOwnerId: unknown) {
   try {
     const wallet = await walletFor(expectedOwnerId);

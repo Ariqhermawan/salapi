@@ -16,7 +16,8 @@ import { causeCampaignV1Id, CONTRACTS, readContract, sc, prepareContractCallAs,
 import { markCauseV1Failed, markCauseV1Published, markCauseV1Submitted, readCauseV1PublishDraft,
   readLatestOwnedCauseV1Draft, readOwnedCauseV1Draft, readSubmittedCauseV1Draft, saveCauseV1Draft,
   savePreparedCauseV1Metadata, createCauseV1UploadTickets, finalizeCauseV1Media,
-  publishCauseV1BeneficiaryProofs } from "@/lib/server/causeV1Drafts";
+  publishCauseV1BeneficiaryProofs, readOwnedPublishedCauseV1Metadata,
+  saveEditedPublishedCauseV1Metadata } from "@/lib/server/causeV1Drafts";
 import { readCauseV1Operation, readPendingCauseV1Donation, readPendingCauseV1Operation,
   saveCauseV1Operation, setCauseV1OperationStatus } from "@/lib/server/causeV1Operations";
 import { publicCauseV1PublishedDetail } from "@/lib/server/causeCampaignV1";
@@ -678,6 +679,45 @@ function manageSnapshot(campaign: CauseV1Campaign) {
     paused: campaign.paused, unlisted: campaign.unlisted, goal: campaign.goal, total: campaign.total };
 }
 
+const CAUSE_EDIT_WINDOW_SECONDS = 15n * 60n;
+
+function metadataEditSnapshot(campaign: CauseV1Campaign) {
+  return { ...manageSnapshot(campaign), createdAt: campaign.createdAt, title: campaign.title,
+    category: campaign.category, summary: campaign.summary, metadataUri: campaign.metadataUri,
+    metadataHash: campaign.metadataHash, photoCount: campaign.photoCount };
+}
+
+function checkCauseEditWindow(campaign: CauseV1Campaign) {
+  if (campaign.state !== "Funding") throw new Error("This cause can no longer be edited.");
+  if (BigInt(Math.floor(Date.now() / 1000)) >= BigInt(campaign.createdAt) + CAUSE_EDIT_WINDOW_SECONDS)
+    throw new Error("This cause can only be edited for 15 minutes after launch.");
+}
+
+function checkedMetadataEdit(value: unknown, contractId: string) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("The saved cause edit is invalid.");
+  const p = value as Record<string, unknown>;
+  if (p.kind !== "cause_v1_edit_metadata" || typeof p.campaignId !== "string"
+    || !/^[1-9]\d{0,19}$/.test(p.campaignId) || BigInt(p.campaignId) > (1n << 64n) - 1n
+    || typeof p.creator !== "string" || !StrKey.isValidEd25519PublicKey(p.creator)
+    || typeof p.oldHash !== "string" || !/^[a-f0-9]{64}$/.test(p.oldHash)
+    || typeof p.metadataHash !== "string" || !/^[a-f0-9]{64}$/.test(p.metadataHash)
+    || typeof p.metadataJson !== "string" || Buffer.byteLength(p.metadataJson, "utf8") > 24_000
+    || createHash("sha256").update(p.metadataJson).digest("hex") !== p.metadataHash
+    || !p.snapshot || typeof p.snapshot !== "object" || Array.isArray(p.snapshot))
+    throw new Error("The saved cause edit is invalid.");
+  const metadata = JSON.parse(p.metadataJson) as Record<string, unknown>;
+  if (metadata.version !== 1 || metadata.contractId !== contractId || metadata.draftId === undefined
+    || metadata.title !== p.title || metadata.summary !== p.summary || metadata.category !== p.category
+    || typeof p.title !== "string" || Buffer.byteLength(p.title, "utf8") < 3 || Buffer.byteLength(p.title, "utf8") > 90
+    || typeof p.category !== "string" || Buffer.byteLength(p.category, "utf8") < 1 || Buffer.byteLength(p.category, "utf8") > 40
+    || typeof p.summary !== "string" || Buffer.byteLength(p.summary, "utf8") < 40 || Buffer.byteLength(p.summary, "utf8") > 280
+    || typeof p.metadataUri !== "string" || p.metadataUri !== metadata.metadataUri
+    || typeof p.photoCount !== "number" || !Number.isInteger(p.photoCount) || p.photoCount < 3 || p.photoCount > 7)
+    throw new Error("The saved cause edit does not match its metadata.");
+  return p as typeof p & { campaignId: string; creator: string; oldHash: string; metadataHash: string;
+    metadataJson: string; title: string; category: string; summary: string; metadataUri: string; photoCount: number };
+}
+
 /** Authenticated owner-only list. The chain page includes ended and unlisted campaigns; only this wallet's records are returned. */
 export async function causeV1ReadOwnedCauses(beforeValue: unknown = "0") {
   try {
@@ -715,6 +755,144 @@ export async function causeV1ReadOwnedCause(campaignIdValue: unknown) {
   } catch (error) { return fail(error); }
 }
 
+export async function causeV1PrepareMetadataEdit(campaignIdValue: unknown, titleValue: unknown, storyValue: unknown) {
+  try {
+    const wallet = await getConfirmationWallet();
+    if (typeof campaignIdValue !== "string" || !/^[1-9]\d{0,19}$/.test(campaignIdValue)
+      || BigInt(campaignIdValue) > (1n << 64n) - 1n || typeof titleValue !== "string" || typeof storyValue !== "string")
+      throw new Error("Cause edit details are invalid.");
+    const title = titleValue.trim(), story = storyValue.trim();
+    if (title.length < 3 || title.length > 90 || Buffer.byteLength(title, "utf8") > 90)
+      throw new Error("Use a title between 3 and 90 characters.");
+    if (story.length < 40 || story.length > 1500 || Buffer.byteLength(story, "utf8") > 1500)
+      throw new Error("Use a story between 40 and 1,500 characters.");
+    const contractId = causeCampaignV1Id();
+    if (!contractId) throw new Error("Cause v1 is not configured.");
+    const campaign = parseCauseV1Campaign(await readContract(contractId, "campaign", [sc.u64(BigInt(campaignIdValue))]));
+    if (campaign.config.creator !== wallet.address) throw new Error("Only the verified cause organizer can edit this cause.");
+    checkCauseEditWindow(campaign);
+    if (await readPendingCauseV1Operation(wallet.ownerId, campaign.id, "edit_metadata"))
+      throw new Error("A cause edit is still being confirmed. Check its transaction before editing again.");
+    const stored = await readOwnedPublishedCauseV1Metadata(wallet.ownerId, campaign.id);
+    if (!stored.ok) throw new Error(stored.error);
+    if (campaign.metadataHash !== stored.metadataHash) throw new Error("Cause details changed. Refresh and try again.");
+    const published = await publicCauseV1PublishedDetail(campaign.id);
+    if (!published.ok || published.campaign.metadataHash !== stored.metadataHash)
+      throw new Error("Published cause details could not be verified.");
+    const metadata = JSON.parse(stored.metadataJson) as Record<string, unknown>;
+    if (metadata.title !== campaign.title || metadata.category !== campaign.category || metadata.summary !== campaign.summary
+      || metadata.metadataUri !== campaign.metadataUri || metadata.story === undefined)
+      throw new Error("Published cause details could not be verified.");
+    const summary = summaryText(story);
+    const updatedMetadata = { ...metadata, title, story, summary };
+    const metadataJson = JSON.stringify(updatedMetadata);
+    if (Buffer.byteLength(metadataJson, "utf8") > 24_000) throw new Error("Cause details exceed the published content limit.");
+    const metadataHash = createHash("sha256").update(metadataJson).digest("hex");
+    const payload = { kind: "cause_v1_edit_metadata", campaignId: campaign.id, creator: wallet.address,
+      oldHash: campaign.metadataHash, metadataHash, metadataJson, title, category: campaign.category,
+      summary, metadataUri: campaign.metadataUri, photoCount: campaign.photoCount,
+      snapshot: metadataEditSnapshot(campaign) };
+    const prepared = await prepareContractCallAs(wallet.address, contractId, "edit_metadata", [
+      sc.u64(BigInt(campaign.id)), sc.str(title), sc.str(campaign.category), sc.str(summary),
+      sc.str(campaign.metadataUri), sc.bytes(Buffer.from(metadataHash, "hex")), sc.u32(campaign.photoCount),
+    ]);
+    const intent = await createConfirmationIntent({ action: "cause_v1_edit_metadata", payload,
+      transactionXdr: prepared.transactionXdr, feeStroops: prepared.feeStroops, expectedWallet: wallet });
+    return { ok: true as const, intentId: intent.id, expiresAt: intent.expiresAt, feeStroops: intent.feeStroops };
+  } catch (error) { return fail(error); }
+}
+
+async function persistConfirmedMetadataEdit(ownerId: string, transactionHash: string, payloadValue: unknown,
+  confirmedHash: string) {
+  const contractId = causeCampaignV1Id();
+  if (!contractId) throw new Error("Cause v1 is not configured.");
+  const payload = checkedMetadataEdit(payloadValue, contractId);
+  const current = parseCauseV1Campaign(await readContract(contractId, "campaign", [sc.u64(BigInt(payload.campaignId))]));
+  if (current.config.creator !== payload.creator || current.metadataHash !== payload.metadataHash
+    || current.title !== payload.title || current.category !== payload.category || current.summary !== payload.summary)
+    throw new Error("The cause edit transaction is confirmed, but its public details are still syncing.");
+  const saved = await saveEditedPublishedCauseV1Metadata(ownerId, payload.campaignId, payload.oldHash,
+    payload.metadataJson, payload.metadataHash);
+  if (!saved.ok) throw new Error(saved.error);
+  const receipt = { campaignId: payload.campaignId, action: "edit_metadata", title: payload.title,
+    transactionHash: confirmedHash, transactionLink: txLink(confirmedHash) };
+  await setCauseV1OperationStatus(ownerId, transactionHash, "confirmed", receipt);
+  return receipt;
+}
+
+export async function causeV1ConfirmMetadataEdit(intentId: string) {
+  let operationHash = "";
+  let operationOwner = "";
+  try {
+    const intent = await consumeConfirmationIntent(intentId, "cause_v1_edit_metadata");
+    const signer = await getAuthenticatedSigner(intent.ownerId);
+    if (signer.demo || signer.publicKey !== intent.walletAddress)
+      throw new Error("Your signed-in wallet changed. Review the cause edit again.");
+    const contractId = causeCampaignV1Id();
+    if (!contractId) throw new Error("Cause v1 is not configured.");
+    const payload = checkedMetadataEdit(intent.payload, contractId);
+    if (payload.creator !== signer.publicKey) throw new Error("The saved cause edit could not be verified.");
+    const campaign = parseCauseV1Campaign(await readContract(contractId, "campaign", [sc.u64(BigInt(payload.campaignId))]));
+    checkCauseEditWindow(campaign);
+    if (campaign.config.creator !== signer.publicKey || campaign.metadataHash !== payload.oldHash
+      || canonicalJson(metadataEditSnapshot(campaign)) !== canonicalJson(payload.snapshot))
+      throw new Error("Cause details changed. Refresh and review the edit again.");
+    const args = [sc.u64(BigInt(payload.campaignId)), sc.str(payload.title), sc.str(payload.category),
+      sc.str(payload.summary), sc.str(payload.metadataUri), sc.bytes(Buffer.from(payload.metadataHash, "hex")),
+      sc.u32(payload.photoCount)];
+    const hash = preparedContractCallHashAs(signer.secret, intent.transactionXdr,
+      { source: signer.publicKey, contractId, method: "edit_metadata", args, feeStroops: intent.feeStroops });
+    await saveCauseV1Operation({ ownerId: intent.ownerId, campaignId: payload.campaignId, action: "edit_metadata",
+      transactionHash: hash, transactionXdr: intent.transactionXdr, feeStroops: intent.feeStroops, payload: intent.payload });
+    operationHash = hash;
+    operationOwner = intent.ownerId;
+    const submitted = await submitPreparedContractCallAs(signer.secret, intent.transactionXdr,
+      { source: signer.publicKey, contractId, method: "edit_metadata", args, feeStroops: intent.feeStroops });
+    if (!submitted.ok) {
+      if (submitted.pending) {
+        await setCauseV1OperationStatus(intent.ownerId, hash, "pending");
+        return { ok: false as const, pending: true as const, hash, link: txLink(hash),
+          error: "Cause edit is still being confirmed. Do not submit it again." };
+      }
+      await setCauseV1OperationStatus(intent.ownerId, hash, "failed", { error: submitted.error.slice(0, 500) });
+      return { ok: false as const, error: submitted.error, hash, link: txLink(hash) };
+    }
+    const receipt = await persistConfirmedMetadataEdit(intent.ownerId, hash, intent.payload, submitted.hash);
+    return { ok: true as const, ...receipt, hash: submitted.hash, link: txLink(submitted.hash) };
+  } catch (error) {
+    if (operationHash && operationOwner) {
+      try { await setCauseV1OperationStatus(operationOwner, operationHash, "pending"); } catch { /* check status can recover */ }
+      return { ok: false as const, pending: true as const, hash: operationHash, link: txLink(operationHash),
+        error: error instanceof Error ? error.message : "Cause edit status is being checked. Do not submit again." };
+    }
+    return fail(error);
+  }
+}
+
+export async function causeV1CheckMetadataEdit(transactionHash: unknown) {
+  try {
+    const wallet = await getConfirmationWallet();
+    const current = await readCauseV1Operation(wallet.ownerId, transactionHash);
+    if (current.action !== "edit_metadata") throw new Error("This transaction is not a cause edit.");
+    if (current.status === "confirmed") return { ok: true as const, receipt: current.receipt,
+      hash: current.transaction_hash, link: txLink(current.transaction_hash) };
+    if (current.status === "failed") return { ok: false as const, failed: true as const,
+      error: "The cause edit transaction failed. Review the details and try again.", hash: current.transaction_hash };
+    const result = await submittedTransactionStatus(current.transaction_hash);
+    if (!result.ok) {
+      if (result.pending) {
+        await setCauseV1OperationStatus(wallet.ownerId, current.transaction_hash, "pending");
+        return { ok: false as const, pending: true as const, hash: current.transaction_hash,
+          link: txLink(current.transaction_hash), error: "Cause edit is still being confirmed. Do not submit it again." };
+      }
+      await setCauseV1OperationStatus(wallet.ownerId, current.transaction_hash, "failed", { error: result.error.slice(0, 500) });
+      return { ok: false as const, failed: true as const, error: result.error, hash: current.transaction_hash };
+    }
+    const receipt = await persistConfirmedMetadataEdit(wallet.ownerId, current.transaction_hash, current.payload, result.hash);
+    return { ok: true as const, receipt, hash: result.hash, link: txLink(result.hash) };
+  } catch (error) { return fail(error); }
+}
+
 export async function causeV1PendingManageAction(campaignIdValue: unknown) {
   try {
     const wallet = await getConfirmationWallet();
@@ -727,9 +905,9 @@ export async function causeV1PendingManageAction(campaignIdValue: unknown) {
     if (version !== 1 || token !== CONTRACTS.tokenXlmSac) throw new Error("Cause v1 is unavailable.");
     const campaign = parseCauseV1Campaign(raw);
     if (campaign.config.creator !== wallet.address) throw new Error("This account cannot manage this cause.");
-    for (const action of ["set_paused", "set_unlisted", "end"] as const) {
+    for (const action of ["set_paused", "set_unlisted", "end", "edit_metadata"] as const) {
       const pending = await readPendingCauseV1Operation(wallet.ownerId, campaign.id, action);
-      if (pending) return { ok: true as const, pending, link: txLink(pending.transactionHash) };
+      if (pending) return { ok: true as const, pending: { ...pending, action }, link: txLink(pending.transactionHash) };
     }
     return { ok: true as const, pending: null };
   } catch (error) { return fail(error); }

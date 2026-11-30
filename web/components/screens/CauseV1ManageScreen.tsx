@@ -9,13 +9,16 @@ import { causeV1ProgressPercent, causeV1StatusLabel } from "@/lib/cause-v1-detai
 import type { CauseV1Campaign } from "@/lib/cause-campaign-v1";
 import {
   causeV1CheckManageAction, causeV1ConfirmManageAction, causeV1PendingManageAction,
+  causeV1CheckMetadataEdit, causeV1ConfirmMetadataEdit, causeV1PrepareMetadataEdit,
   causeV1PrepareManageAction, causeV1ReadOwnedCause, causeV1ReadOwnedCauses,
 } from "@/app/cause-v1-actions";
 import styles from "./PrototypeManageScreen.module.css";
 
 type Mode = "list" | "hub" | "section";
 type ManageAction = "pause" | "unlist" | "end";
+type EditField = "title" | "story";
 type ManageCause = { campaign: CauseV1Campaign; metadata: unknown };
+const EDIT_WINDOW_MS = 15 * 60_000;
 
 function xlm(stroops: string) {
   const value = BigInt(stroops);
@@ -81,9 +84,14 @@ export default function CauseV1ManageScreen({ mode = "list", id = "", section = 
   const [confirmEnd, setConfirmEnd] = useState(false);
   const [pendingHash, setPendingHash] = useState("");
   const [pendingLink, setPendingLink] = useState("");
+  const [pendingKind, setPendingKind] = useState<"settings" | "edit_metadata">("settings");
   const [pendingError, setPendingError] = useState("");
   const [notice, setNotice] = useState("");
   const [refreshKey, setRefreshKey] = useState(0);
+  const [now, setNow] = useState(() => Date.now());
+  const [editField, setEditField] = useState<EditField | null>(null);
+  const [editText, setEditText] = useState("");
+  const [editBusy, setEditBusy] = useState(false);
   const refresh = useCallback(() => setRefreshKey(value => value + 1), []);
 
   useEffect(() => {
@@ -108,9 +116,10 @@ export default function CauseV1ManageScreen({ mode = "list", id = "", section = 
       if (!active) return;
       if (!result.ok) { setError(result.error); setLoading(false); return; }
       setCause({ campaign: result.campaign, metadata: result.metadata });
-      if (pending.ok && pending.pending) { setPendingHash(pending.pending.transactionHash); setPendingLink(pending.link ?? ""); }
+      if (pending.ok && pending.pending) { setPendingHash(pending.pending.transactionHash); setPendingLink(pending.link ?? "");
+        setPendingKind(pending.pending.action === "edit_metadata" ? "edit_metadata" : "settings"); }
       else if (!pending.ok) setPendingError(pending.error);
-      else setPendingError("");
+      else { setPendingError(""); setPendingKind("settings"); }
       setLoading(false);
     }).catch(() => { if (active) { setError("Cause data is unavailable. Refresh and try again."); setCause(null); setLoading(false); } });
     return () => { active = false; };
@@ -121,7 +130,8 @@ export default function CauseV1ManageScreen({ mode = "list", id = "", section = 
     let active = true;
     let timer: ReturnType<typeof setTimeout>;
     const check = async () => {
-      const result = await causeV1CheckManageAction(pendingHash).catch(() => null);
+      const result = await (pendingKind === "edit_metadata"
+        ? causeV1CheckMetadataEdit(pendingHash) : causeV1CheckManageAction(pendingHash)).catch(() => null);
       if (!active) return;
       if (!result) {
         setPendingError("Transaction status is temporarily unavailable. Do not submit again.");
@@ -129,11 +139,11 @@ export default function CauseV1ManageScreen({ mode = "list", id = "", section = 
         return;
       }
       if (result.ok) {
-        setPendingHash(""); setPendingLink(""); setPendingError(""); refresh();
+        setPendingHash(""); setPendingLink(""); setPendingError(""); setPendingKind("settings"); refresh();
         return;
       }
       if ("failed" in result && result.failed) {
-        setPendingHash(""); setPendingLink(""); setPendingError(""); setError(result.error); refresh();
+        setPendingHash(""); setPendingLink(""); setPendingError(""); setPendingKind("settings"); setError(result.error); refresh();
         return;
       }
       if ("link" in result && result.link) setPendingLink(result.link);
@@ -142,7 +152,13 @@ export default function CauseV1ManageScreen({ mode = "list", id = "", section = 
     };
     void check();
     return () => { active = false; clearTimeout(timer); };
-  }, [pendingHash, refresh]);
+  }, [pendingHash, pendingKind, refresh]);
+
+  useEffect(() => {
+    if (listMode || !id || section !== "edit") return;
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [id, listMode, section]);
 
   const share = async () => {
     const url = `${window.location.origin}/cause/v1-${id}`;
@@ -164,11 +180,12 @@ export default function CauseV1ManageScreen({ mode = "list", id = "", section = 
           : action === "unlist" ? value ? "Hidden from search" : "Showing in search" : "Cause ended");
         refresh(); return;
       }
-      if ("pending" in submitted && submitted.pending) { setPendingHash(submitted.hash); setPendingLink(submitted.link); setPendingError(submitted.error); return; }
-      if ("hash" in submitted && submitted.hash) { setPendingHash(submitted.hash); setPendingLink(submitted.link ?? ""); setPendingError(submitted.error); return; }
+      if ("pending" in submitted && submitted.pending) { setPendingHash(submitted.hash); setPendingLink(submitted.link); setPendingKind("settings"); setPendingError(submitted.error); return; }
+      if ("hash" in submitted && submitted.hash) { setPendingHash(submitted.hash); setPendingLink(submitted.link ?? ""); setPendingKind("settings"); setPendingError(submitted.error); return; }
       const unresolved = await causeV1PendingManageAction(id);
       if (unresolved.ok && unresolved.pending) {
-        setPendingHash(unresolved.pending.transactionHash); setPendingLink(unresolved.link ?? ""); setPendingError(submitted.error); return;
+        setPendingHash(unresolved.pending.transactionHash); setPendingLink(unresolved.link ?? "");
+        setPendingKind(unresolved.pending.action === "edit_metadata" ? "edit_metadata" : "settings"); setPendingError(submitted.error); return;
       }
       if (!unresolved.ok) setPendingError(unresolved.error);
       setError(submitted.error);
@@ -180,6 +197,29 @@ export default function CauseV1ManageScreen({ mode = "list", id = "", section = 
       } else setError("The cause setting could not be confirmed. Check settings before trying again.");
     }
     finally { setBusyAction(null); setConfirmEnd(false); }
+  };
+
+  const editCause = async () => {
+    if (!cause || !editField || editBusy || pendingHash) return;
+    setEditBusy(true); setError(""); setPendingError("");
+    try {
+      const title = editField === "title" ? editText : cause.campaign.title;
+      const story = editField === "story" ? editText : metadataText(cause.metadata, "story", cause.campaign.summary);
+      const prepared = await causeV1PrepareMetadataEdit(id, title, story);
+      if (!prepared.ok) { setError(prepared.error); return; }
+      const submitted = await causeV1ConfirmMetadataEdit(prepared.intentId);
+      if (submitted.ok) {
+        setNotice(editField === "title" ? "Title updated" : "Story updated");
+        setEditField(null); refresh(); return;
+      }
+      if ("pending" in submitted && submitted.pending) {
+        setPendingHash(submitted.hash); setPendingLink(submitted.link); setPendingKind("edit_metadata");
+        setPendingError(submitted.error); setEditField(null); return;
+      }
+      setError(submitted.error);
+    } catch {
+      setError("Cause details could not be updated. Refresh and try again.");
+    } finally { setEditBusy(false); }
   };
 
   if (loading) return <div className={styles.screen}><AppBar leading={<IconButton ariaLabel="Back" onClick={back}>{Ico.back({})}</IconButton>} title={listMode ? "Your causes" : "Manage cause"} /><p className={styles.reason} role="status">Loading your Cause v1 data…</p></div>;
@@ -210,6 +250,13 @@ export default function CauseV1ManageScreen({ mode = "list", id = "", section = 
 
   const { campaign } = cause;
   const alias = `v1-${id}`;
+  const story = metadataText(cause.metadata, "story", campaign.summary);
+  const editLocked = campaign.state !== "Funding" || now >= Number(BigInt(campaign.createdAt) * 1000n + BigInt(EDIT_WINDOW_MS));
+  const editValue = editText.trim();
+  const editProblem = editField === "title"
+    ? editValue.length < 3 ? "Add a title." : editValue.length > 90 ? "Use 90 characters or fewer." : null
+    : editField === "story" ? editValue.length < 40 ? "Write at least 40 characters."
+      : editValue.length > 1500 ? "Use 1,500 characters or fewer." : null : null;
   const sectionTitle: Record<string, string> = { edit: "Edit cause", settings: "Edit cause", updates: "Updates", "updates/new": "Post an update", donations: "Donations", payout: "Payout", proof: "Upload proof", release: "Claim benefit" };
   const tabs = <div className={styles.segmented}>
     <button type="button" aria-current={section === "settings" ? undefined : "page"} onClick={() => router.replace(`/manage/${alias}/edit`)}>Details</button>
@@ -221,13 +268,15 @@ export default function CauseV1ManageScreen({ mode = "list", id = "", section = 
     {section === "edit" ? <>
       <section className={styles.card}>
         {tabs}<h1>What donors see</h1>
+        {editLocked && <p className={styles.reason}>{campaign.state === "Funding" ? "Closed 15 minutes after launch" : "This cause has ended, so it can no longer be edited."}</p>}
         <div className={styles.endedRows}>
-          <ReadonlyRow label="Cause title" value={campaign.title} />
-          <ReadonlyRow label="The story" value={metadataText(cause.metadata, "story", campaign.summary)} />
+          {editLocked ? <ReadonlyRow label="Title" value={campaign.title} /> : <EditRow label="Title" value={campaign.title} onClick={() => { setEditText(campaign.title); setEditField("title"); }} />}
+          {editLocked ? <ReadonlyRow label="Story" value={story} /> : <EditRow label="Story" value={story} onClick={() => { setEditText(story); setEditField("story"); }} />}
           <ReadonlyRow label="Cover" value={`${campaign.photoCount} photos`} />
         </div>
-        <p className={styles.reason}>Published details are read-only for Cause v1. Editing the public metadata and media is not connected yet.</p>
-        <Btn disabled>Save changes</Btn>
+        {error && <p className={styles.reason} role="alert">{error}</p>}
+        {notice && <p className={styles.reason} role="status">{notice}</p>}
+        {pendingHash && <p className={styles.reason} role="status">{pendingError || "Cause edit is being confirmed."} Do not submit again. {pendingLink && <a href={pendingLink} target="_blank" rel="noreferrer">Check transaction</a>}</p>}
       </section>
       <section className={styles.card}><h2>Terms</h2><div className={styles.endedRows}>
         <ReadonlyRow label="Target" value={`${xlm(campaign.goal)} XLM`} />
@@ -238,6 +287,17 @@ export default function CauseV1ManageScreen({ mode = "list", id = "", section = 
         <ReadonlyRow label="Release" value="By the on-chain payout stages" />
       </div></section>
     </> : null}
+
+    {editField && <div className={styles.proofBackdrop} role="presentation" onClick={event => { if (event.target === event.currentTarget && !editBusy) setEditField(null); }}>
+      <section className={styles.proofSheet} role="dialog" aria-modal="true" aria-labelledby="cause-edit-title">
+        <span className={styles.proofHandle} />
+        <header><h2 id="cause-edit-title">{editField === "story" ? "Edit story" : "Edit title"}</h2><button type="button" aria-label="Close" disabled={editBusy} onClick={() => setEditField(null)}>×</button></header>
+        {editField === "story" ? <textarea aria-label="Story" maxLength={1500} value={editText} aria-invalid={!!editProblem} onChange={event => setEditText(event.target.value)} />
+          : <input aria-label="Title" maxLength={90} value={editText} aria-invalid={!!editProblem} onChange={event => setEditText(event.target.value)} />}
+        <p className={editProblem ? styles.editError : styles.reason}>{editProblem ?? `${editValue.length} / ${editField === "story" ? 1500 : 90} characters`}</p>
+        <div className={styles.updateFormActions}><Btn kind="secondary" disabled={editBusy} onClick={() => setEditField(null)}>Cancel</Btn><Btn disabled={!!editProblem || editBusy || !!pendingHash} onClick={() => void editCause()}>{editBusy ? "Saving…" : "Save"}</Btn></div>
+      </section>
+    </div>}
 
     {section === "settings" ? <>
       <section className={styles.card}>{tabs}
@@ -298,4 +358,10 @@ export default function CauseV1ManageScreen({ mode = "list", id = "", section = 
 
 function ReadonlyRow({ label, value }: { label: string; value: string }) {
   return <div className={styles.endedRow}><span>{label}</span><strong>{value}</strong></div>;
+}
+
+function EditRow({ label, value, onClick }: { label: string; value: string; onClick: () => void }) {
+  return <button type="button" className={styles.editRow} onClick={onClick}>
+    <span>{label}</span><strong>{value}</strong><ArrowRight size={16} aria-hidden />
+  </button>;
 }

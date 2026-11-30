@@ -204,3 +204,62 @@ test("create and donation screens restore from server hashes and check unknown t
   assert.doesNotMatch(donation, /causeV1ConfirmDonation\(pendingHash\)/);
   assert.match(actions, /failed: true as const/);
 });
+
+test("cause metadata edit binds the updated story and title to the current campaign and Testnet call", async () => {
+  const campaignId = "7";
+  const metadataUri = "https://salapi.app/api/public/cause-campaign-v1/metadata/00000000-0000-4000-8000-000000000003";
+  const oldMetadata = { version: 1, draftId, contractId, metadataUri, title: "Old title", category: "Education",
+    summary: "A current cause summary that is long enough for the chain record.", story: "A".repeat(240),
+    media: [{ url: "https://media.test/cover.jpg", type: "image", mimeType: "image/jpeg", sizeBytes: 12,
+      sha256: "1".repeat(64), cover: true }, { url: "https://media.test/2.jpg", type: "image",
+      mimeType: "image/jpeg", sizeBytes: 12, sha256: "2".repeat(64), cover: false },
+    { url: "https://media.test/3.jpg", type: "image", mimeType: "image/jpeg", sizeBytes: 12,
+      sha256: "3".repeat(64), cover: false }] };
+  const metadataJson = JSON.stringify(oldMetadata);
+  const metadataHash = createHash("sha256").update(metadataJson).digest("hex");
+  const campaign = { id: campaignId, config: { creator: walletAddress }, state: "Funding",
+    createdAt: String(Math.floor(Date.now() / 1000) - 60), title: oldMetadata.title, category: oldMetadata.category,
+    summary: oldMetadata.summary, metadataUri, metadataHash, photoCount: 3, paused: false, unlisted: false,
+    goal: "10000000", total: "0" };
+  const calls: { payload?: Record<string, unknown>; method?: string; args?: unknown[]; prepared: number } = { prepared: 0 };
+  const api = load<typeof import("../app/cause-v1-actions.ts")>("../app/cause-v1-actions.ts", {
+    "@stellar/stellar-sdk": { StrKey: { isValidEd25519PublicKey: () => true }, xdr: {} },
+    "@/lib/cause-campaign-v1": { causeV1Struct() {}, parseCauseV1Campaign: (value: unknown) => value },
+    "@/lib/server/marketPrices": {}, "@/lib/money": {}, "@/lib/cause-v1-money": {},
+    "@/lib/username-onboarding": { USERNAME_PATTERN: /^[a-z0-9_]+$/ },
+    "@/lib/server/accountWallet": {}, "@/lib/server/accountSpending": {},
+    "@/lib/server/confirmationIntent": {
+      getConfirmationWallet: async () => ({ ownerId, address: walletAddress }),
+      createConfirmationIntent: async (value: { payload: Record<string, unknown> }) => {
+        calls.payload = value.payload;
+        return { id: "00000000-0000-4000-8000-000000000004", expiresAt: "2026-11-30T00:02:00Z", feeStroops: "100" };
+      },
+    },
+    "@/lib/server/userWallet": {},
+    "@/lib/server/stellar": {
+      causeCampaignV1Id: () => contractId, CONTRACTS: { tokenXlmSac: "token", usernameRegistry: "registry" },
+      sc: { u64: (value: bigint) => value, u32: (value: number) => value, str: (value: string) => value,
+        bytes: (value: Uint8Array) => value },
+      readContract: async (_id: string, method: string) => { assert.equal(method, "campaign"); return campaign; },
+      prepareContractCallAs: async (_wallet: string, _contract: string, method: string, args: unknown[]) => {
+        calls.prepared++; calls.method = method; calls.args = args; return { transactionXdr: "edit-xdr", feeStroops: "100" };
+      },
+    },
+    "@/lib/server/causeV1Drafts": {
+      readOwnedPublishedCauseV1Metadata: async () => ({ ok: true, draftId, metadataJson, metadataHash, media: [] }),
+    },
+    "@/lib/server/causeV1Operations": { readPendingCauseV1Operation: async () => null },
+    "@/lib/server/causeCampaignV1": { publicCauseV1PublishedDetail: async () => ({ ok: true, campaign, metadata: oldMetadata }) },
+  });
+  const nextStory = "This updated cause story keeps the original details and gives donors a clear progress note. ".repeat(6).trim();
+  const result = await api.causeV1PrepareMetadataEdit(campaignId, "Updated title", nextStory);
+  assert.equal(result.ok, true);
+  assert.equal(calls.prepared, 1);
+  assert.equal(calls.method, "edit_metadata");
+  assert.equal(calls.args?.[0], 7n);
+  assert.equal(calls.args?.[1], "Updated title");
+  assert.equal(calls.payload?.kind, "cause_v1_edit_metadata");
+  assert.equal(calls.payload?.title, "Updated title");
+  assert.equal(calls.payload?.summary, nextStory.slice(0, 280).trim());
+  assert.equal(JSON.parse(String(calls.payload?.metadataJson)).story, nextStory);
+});
