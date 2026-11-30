@@ -13,9 +13,14 @@ const other = Keypair.fromRawEd25519Seed(Buffer.alloc(32, 32)).publicKey();
 const friendOne = Keypair.fromRawEd25519Seed(Buffer.alloc(32, 33)).publicKey();
 const friendTwo = Keypair.fromRawEd25519Seed(Buffer.alloc(32, 34)).publicKey();
 const ownerId = "11111111-1111-4111-8111-111111111111";
+const v42Contract = StrKey.encodeContract(Buffer.alloc(32, 78));
 const hash = "a".repeat(64);
 const now = 1_800_000_000;
 const diagnostics = "ISOLATED_PRIVATE_DIAGNOSTICS";
+const xdrFixture = { ScVal: {
+  scvBytes: (value: Uint8Array) => ({ kind: "bytes", value: Buffer.from(value).toString("hex") }),
+  scvVec: (value: unknown[]) => ({ kind: "vec", value }),
+} };
 type Tx = { ok: boolean; error?: string; pending?: boolean; hash?: string; value?: unknown };
 type Room = {
   host: string; name: string; code: string; member_target: number; share: bigint;
@@ -30,6 +35,7 @@ type Options = {
   resolvedRoomId?: unknown; resolvedRoomIds?: unknown[]; members?: unknown;
   circleMembers?: unknown; phase?: string; committed?: boolean; won?: boolean;
   readThrows?: boolean; signerThrows?: boolean;
+  v42Configured?: boolean; v42State?: Record<string, unknown>;
   signer?: { publicKey: string; secret: string; demo: boolean };
   result?: Tx; results?: Tx[];
 };
@@ -59,6 +65,7 @@ function setup(options: Options = {}) {
   const calls = {
     auth: 0, walletReads: 0, columns: [] as string[], owners: [] as unknown[],
     signers: 0, guestSigners: 0, friendSecrets: 0, identityReads: 0,
+    v42SecretCreates: 0, v42SecretReads: 0, v42SecretClears: 0,
     reads: [] as { method: string; args: unknown[] }[],
     sends: [] as { secret: string; contract: string; method: string; args: unknown[] }[],
   };
@@ -98,13 +105,14 @@ function setup(options: Options = {}) {
   const rooms = [...(options.rooms ?? [])];
   const roomIds = [...(options.resolvedRoomIds ?? [])];
   const results = [...(options.results ?? [])];
+  const v42State = options.v42State ?? { version: 2, round: 1, signers: [friendOne, friendTwo], required_signatures: 2, held: false };
   const defaultRoom: Room = {
     host: caller, name: "Isolated room", code: "FAM234", member_target: 3, share: 10_000_000n,
     cadence: "Weekly", first_kocok: now + 720, join_deadline: now + 600,
     status: "Open", member_count: 1, round: 1,
   };
   const actions = load<ActionApi>(actionsCode, {
-    "@stellar/stellar-sdk": { StrKey },
+    "@stellar/stellar-sdk": { StrKey, xdr: xdrFixture },
     "@/lib/server/arisanAuthorization": authorization,
     "@/lib/server/userWallet": {
       getSigner: async () => { calls.guestSigners++; throw new Error("Provisioning signer must not run."); },
@@ -118,6 +126,10 @@ function setup(options: Options = {}) {
     "@/lib/server/stellar": {
       CONTRACTS: { tokenXlmSac: "isolated-token", usernameRegistry: "isolated-registry" },
       arisanRoomsId: () => "isolated-arisan", paluwaganId: () => "isolated-paluwagan",
+      arisanRoomsV42Id: () => options.v42Configured ? v42Contract : null,
+      arisanRoomContractId: (requested?: unknown) => requested === undefined || requested === null || requested === ""
+        ? "isolated-arisan"
+        : requested === "isolated-arisan" || options.v42Configured && requested === v42Contract ? String(requested) : null,
       FRIENDS: [friendOne, friendTwo].map((publicKey, index) => ({
         label: `Example ${index + 1}`, pub: () => publicKey,
         secret: () => { calls.friendSecrets++; return `ISOLATED_FRIEND_${index + 1}`; },
@@ -126,6 +138,7 @@ function setup(options: Options = {}) {
       readContract: async (_contract: string, method: string, args: unknown[] = []) => {
         calls.reads.push({ method, args });
         if (options.readThrows) throw new Error(diagnostics);
+        if (method === "v42_draw_state") return v42State;
         if (method === "get_room") return { ...defaultRoom, ...options.room, ...(rooms.shift() ?? {}) };
         if (method === "room_by_code") return roomIds.length ? roomIds.shift() : options.resolvedRoomId ?? 1;
         if (method === "get_members") return options.members ?? [caller, friendOne, friendTwo];
@@ -151,6 +164,11 @@ function setup(options: Options = {}) {
     "@/lib/server/confirmationIntent": {},
     "@/lib/server/accountSpending": { readAccountSpending: async () => ({ ok: false, balance: { availableStroops: "0" } }) },
     "@/lib/server/arisanCommitment": { deriveArisanSecret: () => new Uint8Array(32), createArisanCommitment: () => new Uint8Array(32) },
+    "@/lib/server/arisanV42DrawSecrets": {
+      getOrCreateV42DrawSecret: async () => { calls.v42SecretCreates++; return { commitment: Buffer.alloc(32, 71), secret: Buffer.alloc(32, 72) }; },
+      readV42DrawSecret: async () => { calls.v42SecretReads++; return { commitment: Buffer.alloc(32, 71), secret: Buffer.alloc(32, 73) }; },
+      clearV42DrawSecrets: async () => { calls.v42SecretClears++; },
+    },
   }, { Date: class extends Date { static now() { return now * 1000; } }, crypto: { getRandomValues: (value: Uint8Array) => value.fill(2) } });
   return { authorization, actions, calls };
 }
@@ -305,20 +323,47 @@ test("a valid join sends only the reviewed room/code and authenticated saved sig
 });
 
 test("own-wallet Arisan mutations fail closed for guests, missing custody and signer identity changes", async () => {
-  const mutations: [string, unknown[]][] = [
+  const mutations: [string, unknown[], boolean?][] = [
     ["arisanCreate", [{ name: "Isolated", memberTarget: 3, share: { amount: "100", currency: "tl" }, cadence: "Weekly" }]],
     ["arisanJoin", [invitation]], ["arisanLeave", [1]], ["arisanStart", [1]], ["arisanCancel", [1]],
     ["arisanCommit", [1]], ["arisanReveal", [1]], ["arisanFinalize", [1]], ["arisanPostpone", [1, 60]],
+    ["arisanSignDrawV42", [1, v42Contract], true], ["arisanDrawV42", [1, v42Contract], true],
+    ["arisanReleaseFundV42", [1, v42Contract], true], ["arisanCloseStalledV42", [1, v42Contract], true],
   ];
-  for (const [method, args] of mutations) for (const options of [
+  for (const [method, args, v42] of mutations) for (const options of [
     { user: null }, { walletMissing: true }, { authError: { message: diagnostics } }, { signerThrows: true },
     { signer: { publicKey: caller, secret: "ISOLATED_DEMO", demo: true } },
     { signer: { publicKey: other, secret: "ISOLATED_OTHER", demo: false } },
   ]) {
-    const { actions, calls } = setup(options); const result = await actions[method](...args);
+    const { actions, calls } = setup({ ...options, v42Configured: !!v42 }); const result = await actions[method](...args);
     assert.equal(result.ok, false, method); assert.equal(calls.sends.length, 0, method); assert.equal(calls.guestSigners, 0, method);
+    if (v42) { assert.equal(calls.reads.length, 0, method); assert.equal(calls.v42SecretCreates, 0, method); assert.equal(calls.v42SecretReads, 0, method); }
     assert.doesNotMatch(JSON.stringify(result), /ISOLATED_PRIVATE|ISOLATED_DEMO|ISOLATED_OTHER|private-photo|private@example/);
   }
+});
+
+test("v4.2 Sign, Draw and Release use the authenticated saved wallet and never return signer preimages", async () => {
+  const { actions, calls } = setup({
+    v42Configured: true,
+    results: [
+      { ok: true, hash, value: null },
+      { ok: true, hash, value: friendTwo },
+      { ok: true, hash, value: friendTwo },
+    ],
+  });
+  const signed = await actions.arisanSignDrawV42(1, v42Contract);
+  const drawn = await actions.arisanDrawV42(1, v42Contract);
+  const released = await actions.arisanReleaseFundV42(1, v42Contract);
+  assert.equal(signed.ok, true); assert.equal(drawn.ok, true); assert.equal(released.ok, true);
+  assert.equal(calls.auth, 3); assert.equal(calls.walletReads, 3); assert.equal(calls.signers, 3);
+  assert.deepEqual(calls.sends.map(call => [call.contract, call.method, call.secret]), [
+    [v42Contract, "sign_draw_v42", "ISOLATED_OWN_KEY"],
+    [v42Contract, "draw_v42", "ISOLATED_OWN_KEY"],
+    [v42Contract, "release_fund_v42", "ISOLATED_OWN_KEY"],
+  ]);
+  assert.equal(calls.v42SecretCreates, 1); assert.equal(calls.v42SecretReads, 2); assert.equal(calls.v42SecretClears, 1);
+  for (const result of [signed, drawn, released])
+    assert.doesNotMatch(JSON.stringify(result), /ISOLATED_OWN_KEY|ISOLATED_PRIVATE|secret_cipher|71{10}|72{10}|73{10}/);
 });
 
 test("room reads use only the saved public identity and expose code/finalization only to members", async () => {
