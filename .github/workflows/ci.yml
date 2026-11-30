@@ -28,6 +28,9 @@ jobs:
       - name: D3 threshold, cap, timelock and pause controls
         run: cargo test -p disaster --locked --verbose
 
+      - name: Disaster Vault v4 partner acceptance and pair payout
+        run: cargo test -p disaster-v4 --locked --verbose
+
       - name: D4 campaign release, refund, authorization and race guards
         run: cargo test -p donation-campaign --locked --verbose
 
@@ -85,7 +88,7 @@ jobs:
       - name: D1 transaction confirmation and signer checks
         run: npm run test:week1-d1
 
-      - name: D3 exact amounts and signer guards
+      - name: Disaster Vault amounts, signer rules and v4 UI guards
         run: npm run test:disaster
 
       - name: D4 exact split, configuration and proof validation
@@ -187,7 +190,8 @@ jobs:
 
       - name: Start local production server
         run: |
-          SALAPI_E2E_HARNESS=1 nohup npm run start -- -p 4747 >/tmp/salapi-e2e-server.log 2>&1 &
+          # Keep UI E2E deterministic; helper unit tests and Testnet acceptance cover the real default.
+          SALAPI_E2E_HARNESS=1 DISASTER_V4_CONTRACT=not-a-contract nohup npm run start -- -p 4747 >/tmp/salapi-e2e-server.log 2>&1 &
           for attempt in $(seq 1 60); do
             if curl --fail --silent --show-error http://127.0.0.1:4747/ >/dev/null; then
               exit 0

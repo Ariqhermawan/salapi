@@ -98,15 +98,21 @@ test("legacy NGO directory alias opens the Disaster Vault NGO directory", async 
   await expect(directory).toBeVisible();
   await expect(directory).toBeInViewport();
   await expect(directory.getByRole("group", { name: "NGO category" })).toBeVisible();
-  await expect(directory.getByText("No verified NGO profiles are available yet. The Disaster Vault organization registry is not connected.", { exact: true })).toBeVisible();
+  await expect(directory.getByText("No official registry entry is linked to an organization-held Testnet wallet in Salapi yet. Wallet acceptance alone does not verify an NGO or aid delivery.", { exact: true })).toBeVisible();
+  await expect(directory.getByRole("link", { name: "Check the DSWD Kaagapay directory", exact: true }))
+    .toHaveAttribute("href", "https://kaagapay.dswd.gov.ph/#beneficiaries");
   await expect(directory.getByText("0", { exact: true })).toBeVisible();
   await expect(directory.getByText("Tulong Cebu Relief", { exact: true })).toHaveCount(0);
+  if (process.env.DISASTER_QA_SCREENSHOTS) {
+    await directory.evaluate(element => element.scrollIntoView({ block: "center", behavior: "instant" }));
+    await page.screenshot({ path: `${process.env.DISASTER_QA_SCREENSHOTS}/disaster-ngo-directory-unverified-empty-state.png` });
+  }
   await expect(page.getByText("On-chain approvals and guardian controls", { exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: /Review original D3 balance, history and guardian controls/ })).toBeVisible();
   await directory.getByRole("button", { name: "Relief", exact: true }).click();
   await expect(page).toHaveURL(/\/vault\?cat=relief$/);
   await expect(directory.getByRole("button", { name: "Relief", exact: true })).toHaveAttribute("aria-pressed", "true");
-  await expect(directory.getByText("No verified NGO profiles are available yet.", { exact: false })).toBeVisible();
+  await expect(directory.getByText("No official registry entry is linked", { exact: false })).toBeVisible();
 });
 
 test("unregistered NGO sample slugs are not public profiles", async ({ page }) => {

@@ -90,6 +90,18 @@ test("the Vault route keeps the source NGO directory with no unverified catalog 
   const screen = readFileSync(new URL("../components/screens/TransparencyScreen.tsx", import.meta.url), "utf8");
   assert.match(screen, /<DisasterNgoDirectory \/>/);
   assert.match(screen, /params\.delete\("cat"\)/);
-  assert.match(directory, /No verified NGO profiles are available yet/);
+  assert.match(directory, /No official registry entry is linked to an organization-held Testnet wallet/);
+  assert.match(directory, /https:\/\/kaagapay\.dswd\.gov\.ph\/#beneficiaries/);
+  assert.match(directory, /Wallet acceptance alone does not verify an NGO or aid delivery/);
   assert.doesNotMatch(directory, /DISASTER_NGOS|disasterNgosIn/);
+});
+
+test("partner acceptance links restore the disaster reference and retain wallet identity boundaries", () => {
+  const partners = readFileSync(new URL("../components/DisasterPartnersV4.tsx", import.meta.url), "utf8");
+  const screen = readFileSync(new URL("../components/screens/TransparencyScreen.tsx", import.meta.url), "utf8");
+  assert.match(screen, /initialReference=\{searchParams\.get\("partner"\)\}/);
+  assert.match(partners, /disasterV4PartnerAssignment\(reference\)/);
+  assert.match(partners, /\/vault\?partner=\$\{encodeURIComponent\(releaseId\)\}/);
+  assert.match(partners, /Sign in with one of the assigned partner wallets to accept/);
+  assert.match(partners, /ledger records wallet addresses; this view does not identify an organization from its wallet/);
 });

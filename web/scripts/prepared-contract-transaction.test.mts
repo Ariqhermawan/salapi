@@ -37,6 +37,7 @@ function setup() {
       Networks, StrKey, nativeToScVal, scValToNative, Address, Account, xdr, SorobanDataBuilder, BASE_FEE },
     "@/lib/arisan-funding-fees": { bufferedFundingResourceFee: () => 0n, FUNDING_FEE_LIMIT_ERROR: "fee cap", transactionFeeWithinCap: () => true, validTransactionFee: () => true },
     "@/lib/money": { pesosToStroopsExact: () => 0n },
+    "@/lib/disaster-v4-contract": { disasterV4ContractId: () => null },
     "@/lib/local-preview": { isLocalPreview: false },
     "@/lib/server/walletReadiness": { getTestnetNativeBalance: async () => 0n },
   } as Record<string, unknown>;

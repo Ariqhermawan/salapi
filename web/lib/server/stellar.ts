@@ -23,6 +23,7 @@ import {
 } from "@stellar/stellar-sdk";
 import { bufferedFundingResourceFee, FUNDING_FEE_LIMIT_ERROR, transactionFeeWithinCap, validTransactionFee } from "@/lib/arisan-funding-fees";
 import { pesosToStroopsExact } from "@/lib/money";
+import { disasterV4ContractId } from "@/lib/disaster-v4-contract";
 import { isLocalPreview } from "@/lib/local-preview";
 import { getTestnetNativeBalance } from "@/lib/server/walletReadiness";
 
@@ -533,11 +534,10 @@ export function disasterId(): string | null {
   return id && StrKey.isValidContract(id) ? id : null;
 }
 
-// Pair-payout v4 is a separate immutable contract; D3 remains readable at
-// DISASTER_CONTRACT and is never treated as a v4 fallback.
+// Pair-payout v4 is separate from D3. Empty config uses the verified Testnet
+// deployment; malformed overrides fail closed, and each action validates v4 + SAC.
 export function disasterV4Id(): string | null {
-  const id = process.env.DISASTER_V4_CONTRACT?.trim();
-  return id && StrKey.isValidContract(id) ? id : null;
+  return disasterV4ContractId(process.env.DISASTER_V4_CONTRACT);
 }
 
 // Public, versioned D4 Testnet deployment. An explicit environment override is

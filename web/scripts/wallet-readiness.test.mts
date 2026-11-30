@@ -124,7 +124,7 @@ test("stellar native-balance wrapper preserves true zero and propagates missing/
     const fixture = network([response]);
     const stellar = load<{ getNativeBalance(address: string): Promise<bigint> }>("../lib/server/stellar.ts", {
       "@stellar/stellar-sdk": stellarSdk, "@/lib/money": money, "@/lib/local-preview": { isLocalPreview: false },
-      "@/lib/arisan-funding-fees": feePolicy,
+      "@/lib/arisan-funding-fees": feePolicy, "@/lib/disaster-v4-contract": { disasterV4ContractId: () => null },
       "@/lib/server/walletReadiness": fixture.readiness,
     });
     if (error) await assert.rejects(stellar.getNativeBalance(saved.publicKey()), error);
