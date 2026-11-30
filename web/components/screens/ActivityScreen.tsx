@@ -15,7 +15,7 @@ import { supabaseConfigured } from "@/lib/supabase/env";
 import { Ico, T } from "@/components/ui/kit";
 import { useT } from "@/components/I18nProvider";
 import { moneyCopy, moneyMessage } from "@/lib/i18n/revamp-money";
-import { activityCopy, activityDayLabel } from "@/lib/i18n/wallet-activity";
+import { activityCopy } from "@/lib/i18n/wallet-activity";
 import { circleDisplayTitle } from "@/lib/i18n/circles-content";
 import { vaultCircleCover } from "@/lib/vault-campaign-cover";
 import { formatLocal } from "@/lib/ui/currency";
@@ -321,28 +321,6 @@ export default function ActivityScreen() {
   // including the frame before the new account request has started.
   const personal = owner && history.owner === owner ? history : emptyHistory;
   const filteredItems = filterWalletActivity(personal.items, filter);
-  const activityGroups = (() => {
-    const groups = new Map<string, { key: string; label: string; items: WalletActivityItem[] }>();
-    for (const receipt of filteredItems) {
-      const date = new Date(receipt.createdAt);
-      const key = `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`;
-      const group = groups.get(key) ?? { key, label: activityDayLabel(receipt.createdAt, locale), items: [] };
-      group.items.push(receipt);
-      groups.set(key, group);
-    }
-    return [...groups.values()];
-  })();
-  const previewActivityGroups = (() => {
-    const groups = new Map<string, { key: string; label: string; items: PreviewTransfer[] }>();
-    for (const receipt of transfers) {
-      const date = new Date(receipt.createdAt);
-      const key = `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`;
-      const group = groups.get(key) ?? { key, label: activityDayLabel(receipt.createdAt, locale), items: [] };
-      group.items.push(receipt);
-      groups.set(key, group);
-    }
-    return [...groups.values()];
-  })();
   const address = isLocalPreview ? PREVIEW_WALLET.address : personal.address;
   useEffect(() => {
     if (isLocalPreview || !owner || !address || authError || tab !== "personal") return;
@@ -477,11 +455,8 @@ export default function ActivityScreen() {
                     </div>
                   ) : null}
                   {filteredItems.length ? (
-                    <div className={styles.activityDayGroups}>
-                      {activityGroups.map(group => <section className={styles.activityDayGroup} aria-label={group.label} data-activity-day={group.key} key={group.key}>
-                        <h3 className={styles.activityDayTitle}>{group.label}</h3>
-                        <ol className={`${styles.timeline} ${styles.personalTimeline} ${styles.activityCards}`} aria-label={`${m("Confirmed wallet transfers")} · ${group.label}`}>
-                      {group.items.map((receipt) => {
+                    <ol className={`${styles.timeline} ${styles.personalTimeline} ${styles.activityCards}`} aria-label={m("Confirmed wallet transfers")}>
+                      {filteredItems.map((receipt) => {
                         const received = receipt.direction === "received";
                         const context = receipt.context;
                         const referenceLabel = context?.referenceId ? context.type.startsWith("campaign-") ? context.referenceId.startsWith("r")
@@ -549,9 +524,7 @@ export default function ActivityScreen() {
                           </li>
                         );
                       })}
-                        </ol>
-                      </section>)}
-                    </div>
+                    </ol>
                   ) : null}
                   {personal.nextCursor ? (
                     <button type="button" className={styles.loadMore} disabled={loadingMore} aria-busy={loadingMore} onClick={() => void refresh(personal.nextCursor)}>
@@ -578,11 +551,8 @@ export default function ActivityScreen() {
                   {Ico.refresh({ size: 15, c: T.action })}
                 </button>
               </div>
-              <div className={styles.activityDayGroups}>
-                {previewActivityGroups.map(group => <section className={styles.activityDayGroup} aria-label={group.label} data-activity-day={group.key} key={group.key}>
-                  <h3 className={styles.activityDayTitle}>{group.label}</h3>
-                  <ol className={`${styles.timeline} ${styles.personalTimeline}`} aria-label={`${m("Recorded in this browser.")} · ${group.label}`}>
-                    {group.items.map((receipt) => (
+              <ol className={`${styles.timeline} ${styles.personalTimeline}`} aria-label={m("Recorded in this browser.")}>
+                    {transfers.map((receipt) => (
                       <li key={receipt.id} className={styles.timelineItem}>
                         <div className={styles.receiptBody}>
                           <button
@@ -626,9 +596,7 @@ export default function ActivityScreen() {
                         </div>
                       </li>
                     ))}
-                  </ol>
-                </section>)}
-              </div>
+              </ol>
               <Link href="/send" className={styles.sendButton}>
                 {Ico.send({ size: 18, c: "#fff" })} {m("Send by @")}
               </Link>

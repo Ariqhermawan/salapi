@@ -609,8 +609,6 @@
   background: var(--sl-surface);
   box-shadow: 0 2px 5px #1118270d,0 5px 10px -8px #11182722;
 }
-.activityDayGroup + .activityDayGroup { margin-top: 15px; }
-.activityDayTitle { margin: 0 4px 8px; color: var(--sl-sub); font-size: 14px; font-weight: 500; line-height: 20px; }
 .liveStatus { color: #61758e; font-size: 10px; line-height: 1.5; margin: 8px 0; }
 .activityFilters {
   display: flex;

@@ -260,7 +260,7 @@ test("activity filters keep donations, transfers, receipts and account funding i
   h.unmount();
 });
 
-test("personal activity is grouped by local calendar day with translated Today and Yesterday headings", async () => {
+test("personal Activity keeps dates on each card without adding day headings", async () => {
   const now = new Date();
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 12).toISOString();
   const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1, 12).toISOString();
@@ -270,10 +270,9 @@ test("personal activity is grouped by local calendar day with translated Today a
     { ...item("today-b", "sent"), createdAt: today },
     { ...item("yesterday", "sent"), createdAt: yesterday },
   ])); await h.flush();
-  const groups = nodes(h.tree).filter(node => node.props["data-activity-day"]);
-  assert.equal(groups.length, 2);
-  assert.match(text(groups[0]), /Hari ini/);
-  assert.match(text(groups[1]), /Kemarin/);
+  assert.equal(nodes(h.tree).filter(node => node.props["data-activity-day"]).length, 0);
+  assert.deepEqual(nodes(h.tree).map(node => node.props["data-activity-receipt-trigger"]).filter(Boolean), ["today-a", "today-b", "yesterday"]);
+  assert.deepEqual(nodes(h.tree).filter(node => node.type === "time").map(node => node.props.dateTime), [today, today, yesterday]);
   h.unmount();
 });
 
