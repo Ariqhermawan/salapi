@@ -6,7 +6,7 @@ import ts from "typescript";
 import * as copy from "../lib/i18n/revamp-money.ts";
 import { activityCopy, activityDayLabel, activityEstimateLabel } from "../lib/i18n/wallet-activity.ts";
 import * as contentCopy from "../lib/i18n/circles-content.ts";
-import { XLM_ACTIVITY_ASSET, USDC_ACTIVITY_ASSET, activityContextHref, activityStroopsToXlm, activityUsdcEquivalent, filterWalletActivity } from "../lib/wallet-activity.ts";
+import { XLM_ACTIVITY_ASSET, USDC_ACTIVITY_ASSET, activityContextHref, activityStroopsToXlm, activityUsdcEquivalent, filterWalletActivity, walletActivityDetailHref } from "../lib/wallet-activity.ts";
 import type { MarketPriceResult } from "../lib/market-prices.ts";
 import { PREVIEW_WALLET } from "../lib/local-preview.ts";
 import { formatLocal } from "../lib/ui/currency.ts";
@@ -134,7 +134,7 @@ function mount(options: { preview?: boolean; configured?: boolean; locale?: "en"
       if (dependency === "@/components/I18nProvider") return { useT: () => ({ currency: "en", locale: options.locale ?? "en" }) };
       if (dependency === "@/components/AccountAvatar") return { default: "AccountAvatar" };
       if (dependency === "@/components/MarketPricesProvider") return { useMarketPrices: () => ({ prices: options.prices ?? { status: "unavailable", source: "CoinGecko", reason: "provider-unavailable" } }) };
-      if (dependency === "@/lib/wallet-activity") return { activityContextHref, activityStroopsToXlm, activityUsdcEquivalent, filterWalletActivity };
+      if (dependency === "@/lib/wallet-activity") return { activityContextHref, activityStroopsToXlm, activityUsdcEquivalent, filterWalletActivity, walletActivityDetailHref };
       if (dependency === "@/lib/i18n/revamp-money") return copy;
       if (dependency === "@/lib/i18n/wallet-activity") return { activityCopy, activityDayLabel, activityEstimateLabel };
       if (dependency === "@/lib/vault-campaign-cover") return { vaultCircleCover: () => null };
@@ -728,4 +728,15 @@ test("a nonoverlapping new head resets the cursor rather than leave a hidden pag
   h.historyRequests[1].deferred.resolve(pageResult([item("999:payment", "received", "30000000")], "970")); await h.flush();
   assert.doesNotMatch(text(h.tree), /446\.1538462/);
   h.click("Load earlier transfers"); await h.flush(); assert.equal(h.historyRequests[2].cursor, "970"); h.unmount();
+});
+
+
+test("a confirmed transfer opens its own detail route with the transaction and operation identity", async () => {
+  const h = mount(); h.emitAuth("owner-a"); await h.flush();
+  const transfer = item("25791987282128897:sac-0");
+  h.historyRequests[0].deferred.resolve(pageResult([transfer])); await h.flush();
+  const row = nodes(h.tree).find(node => node.props["data-activity-receipt-trigger"] === transfer.id);
+  assert.equal(row?.props.href, `/activity/${transfer.hash}.25791987282128897.sac-0`);
+  assert.equal(row?.props["aria-haspopup"], undefined);
+  h.unmount();
 });

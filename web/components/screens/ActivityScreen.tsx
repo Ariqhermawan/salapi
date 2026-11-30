@@ -7,7 +7,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { RiArrowDownLine, RiArrowLeftDownLine, RiArrowUpLine, RiHandHeartLine, RiSendPlaneLine } from "@remixicon/react";
 import { readWalletActivity } from "@/lib/ui/wallet-activity-read";
 import { watchWalletActivity } from "@/lib/ui/watchWalletActivity";
-import { activityStroopsToXlm, activityUsdcEquivalent, filterWalletActivity, type WalletActivityFilter, type WalletActivityIdentity, type WalletActivityItem } from "@/lib/wallet-activity";
+import { activityStroopsToXlm, activityUsdcEquivalent, filterWalletActivity, walletActivityDetailHref, type WalletActivityFilter, type WalletActivityIdentity, type WalletActivityItem } from "@/lib/wallet-activity";
 import AccountAvatar from "@/components/AccountAvatar";
 import { useMarketPrices } from "@/components/MarketPricesProvider";
 import { createSupabaseBrowser } from "@/lib/supabase/client";
@@ -505,15 +505,15 @@ export default function ActivityScreen() {
                               : received ? RiArrowLeftDownLine : RiSendPlaneLine;
                           const kindLabel = context ? h(context.type) : h(received ? "received" : "sent", { asset: receipt.asset.code });
                           const identityLabel = context ? purposeName : counterparty ? h(received ? "from" : "to", { name: counterpartName }) : m("On-chain wallet activity");
-                          return (
-                          <li key={receipt.id} className={styles.activityCardItem} data-activity-purpose={context?.type ?? "transfer"}>
-                            <div className={styles.receiptBody}>
-                              <button type="button" className={`${styles.receiptButton} ${styles.transferButton} ${styles.activityCard}`} aria-haspopup="dialog" aria-controls={selected ? `activity-receipt-${receipt.id}` : undefined} aria-expanded={selected} aria-label={`${kindLabel}. ${identityLabel}. ${amountSign}${activityStroopsToXlm(receipt.amountStroops)} ${receipt.asset.code}. ${h("viewDetails")}`} data-activity-receipt-trigger={receipt.id} data-cover={campaignCover ? "" : undefined}
-                                style={campaignCover ? { backgroundImage: `linear-gradient(90deg, color-mix(in srgb, var(--sl-surface) 92%, transparent), color-mix(in srgb, var(--sl-surface) 78%, transparent)), url("${campaignCover}")` } : undefined}
-                                onClick={(event) => {
-                                  event.currentTarget.focus({ preventScroll: true });
-                                  setExpanded(receipt.id);
-                                }}>
+                          const detailHref = walletActivityDetailHref(receipt);
+                          const cardProps = {
+                            className: `${styles.receiptButton} ${styles.transferButton} ${styles.activityCard}`,
+                            "aria-label": `${kindLabel}. ${identityLabel}. ${amountSign}${activityStroopsToXlm(receipt.amountStroops)} ${receipt.asset.code}. ${h("viewDetails")}`,
+                            "data-activity-receipt-trigger": receipt.id,
+                            "data-cover": campaignCover ? "" : undefined,
+                            style: campaignCover ? { backgroundImage: `linear-gradient(90deg, color-mix(in srgb, var(--sl-surface) 92%, transparent), color-mix(in srgb, var(--sl-surface) 78%, transparent)), url("${campaignCover}")` } : undefined,
+                          };
+                          const card = <>
                                 <span className={`${styles.activityIcon} ${received ? styles.activityIncomingIcon : ""}`} aria-hidden="true">
                                   <ActivityIcon size={20} aria-hidden="true" />
                                 </span>
@@ -535,8 +535,14 @@ export default function ActivityScreen() {
                                   </span>
                                   <span className={styles.receiptToggle}>{h("viewDetails")}</span>
                                 </span>
-                              </button>
-                              {selected ? <ActivityReceiptSheet receipt={receipt} address={address} identities={identitiesByAddress}
+                          </>;
+                          return (
+                          <li key={receipt.id} className={styles.activityCardItem} data-activity-purpose={context?.type ?? "transfer"}>
+                            <div className={styles.receiptBody}>
+                              {detailHref ? <Link href={detailHref} prefetch={false} {...cardProps}>{card}</Link> :
+                                <button type="button" {...cardProps} aria-haspopup="dialog" aria-controls={selected ? `activity-receipt-${receipt.id}` : undefined} aria-expanded={selected}
+                                  onClick={event => { event.currentTarget.focus({ preventScroll: true }); setExpanded(receipt.id); }}>{card}</button>}
+                              {!detailHref && selected ? <ActivityReceiptSheet receipt={receipt} address={address} identities={identitiesByAddress}
                                 locale={locale} equivalent={equivalent} purposeName={context ? purposeName : undefined} campaignCover={campaignCover}
                                 onClose={() => setExpanded(null)} /> : null}
                             </div>

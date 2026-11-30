@@ -89,6 +89,21 @@ export type WalletActivityResult =
   | { ok: false; ownerId: string | null; address: string | null; error: string; code: WalletActivityErrorCode };
 
 export const WALLET_ACTIVITY_PAGE_SIZE = 30;
+
+export function parseWalletActivityDetailId(id: string) {
+  const match = /^([a-f0-9]{64})\.(\d{1,20})\.(payment|sac-\d{1,2})$/.exec(id);
+  // Horizon operation IDs contain the ledger sequence in the high 32 bits.
+  if (!match || !isWalletActivityCursor(match[2]) || BigInt(match[2]) < (1n << 32n)) return null;
+  const [, hash, operationId, suffix] = match;
+  return { hash, operationId, itemId: `${operationId}:${suffix}` };
+}
+
+/** Use the operation and the movement index as well as the transaction hash. */
+export function walletActivityDetailHref(receipt: WalletActivityItem): string | null {
+  if (receipt.context) return null;
+  const id = `${receipt.hash}.${receipt.id.replace(":", ".")}`;
+  return parseWalletActivityDetailId(id) ? `/activity/${id}` : null;
+}
 const MAX_CURSOR = 18_446_744_073_709_551_615n;
 
 /** Cursors are data, never caller-supplied URLs or additional query strings. */
