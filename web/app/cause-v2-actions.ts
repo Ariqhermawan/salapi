@@ -2,7 +2,7 @@
 
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { Keypair, Networks, StrKey, xdr } from "@stellar/stellar-sdk";
-import { causeV2Struct, parseCauseV2Campaign, type CauseV2Campaign } from "@/lib/cause-campaign-v2";
+import { causeV2Struct, parseCauseV2OwnedCampaignPage, type CauseV2Campaign } from "@/lib/cause-campaign-v2";
 import { selectCauseV2PayoutKycMode } from "@/lib/cause-v2-kyc-mode";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
 import { createConfirmationIntent, consumeConfirmationIntent, getConfirmationWallet } from "@/lib/server/confirmationIntent";
@@ -402,13 +402,7 @@ export async function causeV2ReadOwnedCauses(beforeValue: unknown = "0") {
     const wallet = await getConfirmationWallet();
     const contractId = await verifiedCauseV2Deployment();
     const rawValue = await readContract(contractId, "campaigns", [sc.u64(BigInt(beforeValue)), sc.u32(20)]);
-    if (!Array.isArray(rawValue) || rawValue.length > 20) throw new Error("Cause history is unavailable.");
-    const campaigns = rawValue.map(parseCauseV2Campaign);
-    if (campaigns.some((campaign, index) => index > 0 && BigInt(campaign.id) >= BigInt(campaigns[index - 1].id)
-      || index === 0 && beforeValue !== "0" && BigInt(campaign.id) >= BigInt(beforeValue)))
-      throw new Error("Cause history could not be verified.");
-    return { ok: true as const, causes: campaigns.filter(campaign => campaign.config.creator === wallet.address),
-      nextBefore: rawValue.length === 20 ? campaigns.at(-1)?.id ?? null : null };
+    return { ok: true as const, ...parseCauseV2OwnedCampaignPage(rawValue, wallet.address, beforeValue) };
   } catch (error) { return fail(error); }
 }
 

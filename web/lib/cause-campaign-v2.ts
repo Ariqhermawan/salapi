@@ -1,5 +1,5 @@
-import { nativeToScVal, type xdr } from "@stellar/stellar-sdk";
-import { parseCauseV1Campaign, type CauseV1Campaign, type CauseV1Stage } from "@/lib/cause-campaign-v1";
+import { StrKey, nativeToScVal, type xdr } from "@stellar/stellar-sdk";
+import { parseCauseV1Campaign, type CauseV1Campaign, type CauseV1Stage } from "./cause-campaign-v1.ts";
 
 export type CauseV2Stage = CauseV1Stage & { approvedAt: string | null };
 export type CauseV2Campaign = Omit<CauseV1Campaign, "stages" | "state"> & {
@@ -7,6 +7,12 @@ export type CauseV2Campaign = Omit<CauseV1Campaign, "stages" | "state"> & {
   stages: CauseV2Stage[];
   refundStarted: boolean;
 };
+
+const U64_MAX = (1n << 64n) - 1n;
+
+function record(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === "object" && !Array.isArray(value);
+}
 
 /** Parse the v2-only approval and refund fields while reusing v1's bounded ABI checks. */
 export function parseCauseV2Campaign(value: unknown): CauseV2Campaign {
@@ -24,6 +30,31 @@ export function parseCauseV2Campaign(value: unknown): CauseV2Campaign {
     return { ...campaign.stages[index], approvedAt: typeof approvedAt === "bigint" ? approvedAt.toString() : null };
   });
   return { ...campaign, ...(testnetWaived ? { state: "TestnetWaived" as const } : {}), stages, refundStarted: raw.refund_started };
+}
+
+/** Validate the chain cursor for every row, then strictly parse only this wallet's causes. */
+export function parseCauseV2OwnedCampaignPage(value: unknown, wallet: string, before: string) {
+  if (!Array.isArray(value) || value.length > 20 || !StrKey.isValidEd25519PublicKey(wallet)
+    || typeof before !== "string" || !/^(?:0|[1-9]\d{0,19})$/.test(before) || BigInt(before) > U64_MAX)
+    throw new Error("Invalid Cause v2 owner history.");
+  const rows = value.map(item => {
+    if (!record(item) || !record(item.config)) throw new Error("Invalid Cause v2 owner history.");
+    const rawId = item.id;
+    const id = typeof rawId === "bigint" ? rawId
+      : typeof rawId === "number" && Number.isSafeInteger(rawId) ? BigInt(rawId) : null;
+    const creator = item.config.creator;
+    if (id === null || id < 1n || id > U64_MAX
+      || typeof creator !== "string" || !StrKey.isValidEd25519PublicKey(creator))
+      throw new Error("Invalid Cause v2 owner history.");
+    return { item, id, creator };
+  });
+  if (rows.some((row, index) => index > 0 && row.id >= rows[index - 1].id
+    || index === 0 && before !== "0" && row.id >= BigInt(before)))
+    throw new Error("Cause v2 history could not be verified.");
+  return {
+    causes: rows.filter(row => row.creator === wallet).map(row => parseCauseV2Campaign(row.item)),
+    nextBefore: rows.length === 20 ? rows.at(-1)!.id.toString() : null,
+  };
 }
 
 export function causeV2Struct(fields: Record<string, xdr.ScVal | xdr.ScVal[]>): xdr.ScVal {
