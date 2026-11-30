@@ -8,6 +8,13 @@ test.beforeEach(({ baseURL }) => {
 
 const contractId = "CBXKHSDDOZPMPXSKVQ6IYWGZFJK44PGOY6MEGAL7Y7NQTZHSMC7CC2WD";
 const wallet = "GAKZLTZFGSSM372XUKW2ZIJ5GSHVVIW5BYZIKIXRW2BW4MM6TUI5536Y";
+const catalogCause = (id: string, title: string, category: string, state: string, netTotal = "0") => ({
+  id, title, category, summary: `${title} summary.`, creatorWallet: wallet, creatorUsername: "readers_club",
+  location: "Jakarta, ID", coverSrc: "https://media.example/cause.jpg",
+  media: [{ url: "https://media.example/cause.jpg", type: "image", sha256: "a".repeat(64), cover: true }],
+  createdAt: "1799990000", fundingDeadline: "1800086400", goal: "100000000", goalUsdCents: 20_000,
+  total: netTotal, netTotal, donorCount: 12, recentDonorCount: 2, state, paused: false, recurring: false,
+});
 
 async function catalogRoute(page: Page, causes: unknown[]) {
   await page.route("**/api/public/cause-campaign-v1/catalog*", route => route.fulfill({ json: {
@@ -33,15 +40,12 @@ test("live Causes shows an honest source-style empty state without prototype cam
 });
 
 test("live Cause cards use verified catalog data, market estimates, and the v1 detail route", async ({ page }) => {
-  const cause = {
-    id: "1", title: "A community library in Jakarta", category: "Education", summary: "Books and shelves for neighborhood children.",
-    creatorWallet: wallet, creatorUsername: "readers_club", location: "Jakarta, ID", coverSrc: "https://media.example/cause.jpg",
-    media: [{ url: "https://media.example/cause.jpg", type: "image", sha256: "a".repeat(64), cover: true }],
-    createdAt: "1799990000", fundingDeadline: "1800086400", goal: "100000000", goalUsdCents: 20_000,
-    total: "50500000", netTotal: "50000000", state: "Funding", paused: false,
-    donorCount: 12, recentDonorCount: 2, recurring: false,
-  };
-  await catalogRoute(page, [cause]);
+  const cause = { ...catalogCause("1", "A community library in Jakarta", "Education", "Funding", "50000000"), total: "50500000" };
+  await catalogRoute(page, [
+    cause,
+    catalogCause("2", "Flood relief kits for Bekasi", "Disaster relief", "AwaitingProof", "40000000"),
+    catalogCause("3", "Community clinic supplies", "Community", "InReview", "30000000"),
+  ]);
   await page.route("**/api/market-prices", route => {
     const updatedAt = Math.floor(Date.now() / 1000);
     return route.fulfill({ json: {
@@ -68,9 +72,27 @@ test("live Cause cards use verified catalog data, market estimates, and the v1 d
   await expect(featured.getByRole("img", { name: "50% of goal" })).toBeVisible();
 
   const filters = page.getByRole("group", { name: "Filters", exact: true });
-  await expect(filters.getByRole("button", { name: "Education", exact: true })).toBeVisible();
-  await filters.getByRole("button", { name: "Education", exact: true }).click();
-  await expect(page).toHaveURL(/\/causes\?c=education$/);
+  await expect(filters.getByRole("button", { name: "Status: Status", exact: true })).toBeVisible();
+  await expect(filters.getByRole("button", { name: "Search categories", exact: true })).toBeVisible();
+  await filters.getByRole("button", { name: "Search categories", exact: true }).click();
+  await page.getByRole("radio", { name: "Education", exact: true }).click();
+  await expect(page).toHaveURL(/\/causes\?c=Education$/);
+  await expect(page.getByRole("link", { name: /Flood relief kits for Bekasi/ })).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Category: Education. Change", exact: true }).click();
+  await page.getByRole("searchbox", { name: "Search categories", exact: true }).fill("disaster");
+  await expect(page.getByRole("radio", { name: "Education", exact: true })).toHaveCount(0);
+  await page.getByRole("radio", { name: "Disaster relief", exact: true }).click();
+  await expect(page).toHaveURL(/\/causes\?c=Disaster\+relief$/);
+  await expect(page.getByRole("link", { name: /Flood relief kits for Bekasi/ })).toBeVisible();
+
+  await page.getByRole("button", { name: "Category: Disaster relief. Change", exact: true }).click();
+  await page.getByRole("radio", { name: "All categories", exact: true }).click();
+  await filters.getByRole("button", { name: "Status: Status", exact: true }).click();
+  await page.getByRole("menuitemradio", { name: /awaiting proof/i }).click();
+  await expect(page).toHaveURL(/\/causes\?s=Awaiting\+proof$/);
+  await expect(page.getByRole("link", { name: /Flood relief kits for Bekasi/ })).toBeVisible();
+  await expect(page.getByRole("link", { name: /A community library in Jakarta/ })).toHaveCount(0);
 });
 
 test("an invalid live catalog fails closed and can be retried", async ({ page }) => {

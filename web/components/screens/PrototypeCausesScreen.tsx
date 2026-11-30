@@ -2,12 +2,28 @@
 
 import Image from "next/image";
 import Link from "next/link";
+import * as Popover from "@radix-ui/react-popover";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BookmarkSimple, CaretDown, Check, GridFour, ListBullets, MagnifyingGlass, X } from "@phosphor-icons/react";
+import {
+  RiApps2Line,
+  RiBearSmileLine,
+  RiBrushLine,
+  RiDropLine,
+  RiFloodLine,
+  RiGraduationCapLine,
+  RiGroupLine,
+  RiHandHeartLine,
+  RiHeartPulseLine,
+  RiHome4Line,
+  RiLeafLine,
+  RiParentLine,
+  RiRestaurantLine,
+} from "@remixicon/react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useT } from "@/components/I18nProvider";
 import { d4CampaignStatusFilterLabel } from "@/lib/campaign-discovery";
-import type { Locale } from "@/lib/i18n/config";
+import { homeCopy } from "@/lib/i18n/revamp-home";
 import { causeV1DetailPath } from "@/lib/cause-v1-route";
 import { useGoBack } from "@/lib/ui/useGoBack";
 import { PROTOTYPE_CAUSES, PROTOTYPE_CATEGORY_ASSETS, type PrototypeCause } from "@/lib/prototype-causes";
@@ -35,13 +51,8 @@ function Progress({ cause }: { cause: PrototypeCause }) {
   </span>;
 }
 
-function statusLabel(status: PrototypeCause["status"], locale: Locale) {
-  return status === "Paused" ? status : d4CampaignStatusFilterLabel(status, locale);
-}
-
 function Status({ cause }: { cause: PrototypeCause }) {
-  const { locale } = useT();
-  return <span className={`${styles.status} ${styles[`status_${statusTone(cause.status)}`]}`}>{statusLabel(cause.status, locale)}</span>;
+  return <span className={`${styles.status} ${styles[`status_${statusTone(cause.status)}`]}`}>{cause.status}</span>;
 }
 
 function SaveButton({ cause, saved, onClick }: { cause: PrototypeCause; saved: boolean; onClick: () => void }) {
@@ -51,10 +62,82 @@ function SaveButton({ cause, saved, onClick }: { cause: PrototypeCause; saved: b
   </button>;
 }
 
-function CategoryPill({ name, count }: { name: string; count?: number }) {
+const CATEGORY_ICONS = {
+  Community: RiGroupLine,
+  Medical: RiHeartPulseLine,
+  "Disaster relief": RiFloodLine,
+  Education: RiGraduationCapLine,
+  Family: RiParentLine,
+  "Care & meals": RiRestaurantLine,
+  "Animal care": RiBearSmileLine,
+  "Volunteer action": RiHandHeartLine,
+  "Creator support": RiBrushLine,
+  Housing: RiHome4Line,
+  Environment: RiLeafLine,
+  "Clean water": RiDropLine,
+};
+
+function CategoryArt({ name, size }: { name: string; size: number }) {
+  if (name === ALL) return <RiApps2Line size={size} aria-hidden="true" />;
+  const asset = PROTOTYPE_CATEGORY_ASSETS[name];
+  if (asset) return <Image src={asset} alt="" width={size} height={size} unoptimized />;
+  const Icon = CATEGORY_ICONS[name as keyof typeof CATEGORY_ICONS];
+  return Icon ? <Icon size={size} aria-hidden="true" /> : null;
+}
+
+function CategoryPicker({ categories, value, onChange }: {
+  categories: string[]; value: string; onChange: (name: string) => void;
+}) {
+  const { locale } = useT();
+  const [trigger, mount] = useState<HTMLButtonElement | null>(null);
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const placement = open ? categoryMenuPlacement(trigger) : undefined;
+  const normalizedQuery = query.trim().toLocaleLowerCase();
+  const visible = categories.filter(name => [name, homeCopy(locale, name === ALL ? "All categories" : name)]
+    .some(label => label.toLocaleLowerCase().includes(normalizedQuery)));
+
+  return <Popover.Root open={open} onOpenChange={next => { setOpen(next); if (!next) setQuery(""); }}>
+    <Popover.Trigger ref={mount} className={styles.categoryPicker} data-state={open ? "open" : "closed"}
+      aria-label={value === ALL ? "Search categories" : `Category: ${value}. Change`}>
+      {value === ALL ? <MagnifyingGlass size={18} aria-hidden="true" /> : <CategoryArt name={value} size={20} />}
+      <span>{value === ALL ? "Category" : value}</span>
+      <CaretDown size={18} aria-hidden="true" className={styles.categoryChevron} />
+    </Popover.Trigger>
+    <Popover.Portal container={trigger?.closest<HTMLElement>(".sl-app-frame") ?? undefined}>
+      <Popover.Content aria-label="Cause categories" className={styles.categoryMenu} align="start" sideOffset={8}
+        alignOffset={placement?.offset} collisionPadding={{ top: 16, bottom: 16, left: 0, right: 0 }}
+        collisionBoundary={trigger?.closest<HTMLElement>("#app-content") ?? undefined} style={{ width: placement?.width }}>
+        <label className={styles.search}>
+          <MagnifyingGlass size={18} aria-hidden="true" />
+          <input type="search" placeholder="Search categories" aria-label="Search categories" autoComplete="off"
+            value={query} onChange={event => setQuery(event.target.value)} />
+          {query && <button type="button" onClick={() => setQuery("")} aria-label="Clear search"><X size={18} aria-hidden="true" /></button>}
+        </label>
+        {visible.length > 0 ? <div className={styles.categoryGrid} role="radiogroup" aria-label="Cause categories">
+          {visible.map(name => <button type="button" role="radio" key={name} aria-checked={value === name}
+            className={styles.categoryCell} onClick={() => { onChange(name); setOpen(false); setQuery(""); }}>
+            <span className={styles.categoryArt}><CategoryArt name={name} size={32} /></span>
+            <span className={styles.categoryName}>{name === ALL ? "All categories" : name}</span>
+          </button>)}
+        </div> : <p className={styles.noCategoryMatch} role="status">{`No category matches “${query.trim()}”.`}</p>}
+      </Popover.Content>
+    </Popover.Portal>
+  </Popover.Root>;
+}
+
+function categoryMenuPlacement(trigger: HTMLElement | null): { width: number; offset: number } | undefined {
+  const frame = trigger?.closest<HTMLElement>(".sl-app-frame");
+  const main = trigger?.closest<HTMLElement>("#app-content");
+  if (!trigger || !frame || !main || !frame.offsetWidth) return undefined;
+  const scale = frame.getBoundingClientRect().width / frame.offsetWidth;
+  const screen = main.getBoundingClientRect();
+  return { width: screen.width / scale - 32, offset: -((trigger.getBoundingClientRect().left - screen.left) / scale - 16) };
+}
+
+function CategoryPill({ name }: { name: string }) {
   return <span className={styles.categoryPill} data-category={categoryId(name)}>
     <span>{name}</span>
-    {count ? <small>+{count}</small> : null}
   </span>;
 }
 
@@ -64,7 +147,7 @@ function FeaturedCard({ cause, saved, onSave, href, live }: { cause: PrototypeCa
       <span className={styles.featuredImage}>
         <CausePhoto cause={cause} featured unoptimized={live} />
         <span className={styles.photoTags}>
-          <CategoryPill name={cause.category} />
+          <span className={styles.categoryTags}>{[cause.category, ...(cause.alsoIn ?? [])].map(name => <CategoryPill key={name} name={name} />)}</span>
           <Status cause={cause} />
         </span>
         <span className={styles.ribbon}>Featured</span>
@@ -89,7 +172,9 @@ function SmallCard({ cause, list = false, href, live }: { cause: PrototypeCause;
   return <Link href={href} className={styles.smallCard} data-list={list || undefined}>
     <span className={styles.smallImage}>
       <CausePhoto cause={cause} unoptimized={live} />
-      <span className={styles.smallTop}><CategoryPill name={category} count={more.length} /></span>
+      <span className={styles.smallTop}><CategoryPill name={category} />
+        {more.length > 0 && <span className={styles.morePill}>+{more.length}</span>}
+      </span>
       <span className={styles.smallBottom}><Status cause={cause} /></span>
     </span>
     <span className={styles.smallBody}>
@@ -111,7 +196,7 @@ export default function PrototypeCausesScreen({ initialSavedOnly = false, live =
   const backHome = useGoBack("/");
   const backToYou = useGoBack("/you");
   const query = params.get("q") ?? "";
-  const selectedCategory = params.get("c") ?? ALL;
+  const requestedCategory = params.get("c") ?? ALL;
   const selectedStatus = params.get("s") ?? ALL;
   const list = params.get("view") === "list";
   const savedOnly = initialSavedOnly || params.get("saved") === "1";
@@ -147,16 +232,18 @@ export default function PrototypeCausesScreen({ initialSavedOnly = false, live =
   const categories = useMemo(() => [...new Set(catalogCauses.flatMap(cause => [cause.category, ...(cause.alsoIn ?? [])]))], [catalogCauses]);
   const statuses = useMemo(() => ["Funding", "Awaiting proof", "In review", "Released"]
     .filter(status => catalogCauses.some(cause => (cause.status === "Paused" ? "Funding" : cause.status) === status)), [catalogCauses]);
-  const statusOptions = [...new Set([ALL, ...statuses, ...(selectedStatus !== ALL ? [selectedStatus] : [])])];
-  const statusTriggerLabel = selectedStatus === ALL ? "Status" : d4CampaignStatusFilterLabel(selectedStatus, locale);
+  const statusOptions = [...new Set([ALL, ...statuses])];
+  const status = statusOptions.includes(selectedStatus) ? selectedStatus : ALL;
+  const statusTriggerLabel = status === ALL ? "Status" : d4CampaignStatusFilterLabel(status, locale);
   const statusOptionLabel = (status: string) => status === ALL ? d4CampaignStatusFilterLabel(ALL, locale) : d4CampaignStatusFilterLabel(status, locale);
-  const validCategory = selectedCategory === ALL || categories.some(item => categoryId(item) === selectedCategory) ? selectedCategory : ALL;
+  const validCategory = categories.find(item => item === requestedCategory)
+    ?? categories.find(item => categoryId(item) === requestedCategory) ?? ALL;
   const matching = catalogCauses.filter(cause => {
     const searchable = `${cause.title} ${cause.organizer} ${cause.place} ${cause.category} ${cause.summary ?? ""} ${(cause.alsoIn ?? []).join(" ")} ${cause.status}`.toLocaleLowerCase();
     const matchesText = !query.trim() || searchable.includes(query.trim().toLocaleLowerCase());
     const causeStatus = cause.status === "Paused" ? "Funding" : cause.status;
-    const matchesStatus = selectedStatus === ALL || causeStatus === selectedStatus;
-    const matchesCategory = validCategory === ALL || [cause.category, ...(cause.alsoIn ?? [])].some(item => categoryId(item) === validCategory);
+    const matchesStatus = status === ALL || causeStatus === status;
+    const matchesCategory = validCategory === ALL || [cause.category, ...(cause.alsoIn ?? [])].includes(validCategory);
     const matchesSaved = !savedOnly || saved.includes(cause.id);
     return matchesText && matchesStatus && matchesCategory && matchesSaved;
   });
@@ -191,7 +278,7 @@ export default function PrototypeCausesScreen({ initialSavedOnly = false, live =
   };
 
   const onStatusMenuKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
-    const currentIndex = statusOptions.findIndex(option => option === selectedStatus);
+    const currentIndex = statusOptions.findIndex(option => option === status);
     let nextIndex: number | null = null;
     if (event.key === "ArrowDown") nextIndex = (currentIndex + 1) % statusOptions.length;
     if (event.key === "ArrowUp") nextIndex = (currentIndex - 1 + statusOptions.length) % statusOptions.length;
@@ -230,31 +317,26 @@ export default function PrototypeCausesScreen({ initialSavedOnly = false, live =
       {query && <button type="button" aria-label="Clear search" onClick={() => updateParams({ q: null })}><X size={18} aria-hidden="true" /></button>}
     </label>}
 
-    {!savedOnly && !loading && !loadError && catalogCauses.length > 0 && <div className={styles.filters}>
-      <div className={styles.chips} role="group" aria-label="Filters">
+    {!savedOnly && !loading && !loadError && catalogCauses.length > 0 && (statuses.length > 1 || categories.length > 1) && <div className={styles.filters} role="group" aria-label="Filters">
+      {statuses.length > 1 && <div className={styles.statusFilter}>
         <button ref={statusTriggerRef} type="button" className={styles.statusPicker}
           aria-label={`Status: ${statusTriggerLabel}`} aria-haspopup="menu" aria-expanded={statusMenuOpen}
           aria-controls="prototype-cause-status-menu" onClick={() => setStatusMenuOpen(open => !open)}>
           <span className={styles.statusPickerLabel}>{statusTriggerLabel}</span>
-          <CaretDown size={16} aria-hidden="true" className={statusMenuOpen ? styles.statusCaretOpen : undefined} />
+          <CaretDown size={18} aria-hidden="true" className={statusMenuOpen ? styles.statusCaretOpen : undefined} />
         </button>
-        <span className={styles.filterRule} aria-hidden="true" />
-        <button type="button" className={styles.categoryFilter} aria-pressed={validCategory === ALL}
-          onClick={() => updateParams({ c: null })}>All</button>
-        {categories.map(category => <button type="button" key={category} className={styles.categoryFilter}
-          aria-pressed={validCategory === categoryId(category)} onClick={() => updateParams({ c: validCategory === categoryId(category) ? null : categoryId(category) })}>
-          {PROTOTYPE_CATEGORY_ASSETS[category] ? <Image src={PROTOTYPE_CATEGORY_ASSETS[category]} alt="" width={24} height={24} /> : null}{category}
-        </button>)}
-      </div>
-      {statusMenuOpen && <div ref={statusMenuRef} id="prototype-cause-status-menu" className={styles.statusMenu}
-        role="menu" aria-label="Status" onKeyDown={onStatusMenuKeyDown}>
-        {statusOptions.map((status, index) => <button key={status} ref={node => { statusOptionRefs.current[index] = node; }}
-          type="button" role="menuitemradio" aria-checked={selectedStatus === status} className={styles.statusMenuOption}
-          onClick={() => chooseStatus(status)}>
-          <span>{statusOptionLabel(status)}</span>
-          {selectedStatus === status && <Check size={20} weight="bold" aria-hidden="true" />}
-        </button>)}
+        {statusMenuOpen && <div ref={statusMenuRef} id="prototype-cause-status-menu" className={styles.statusMenu}
+          role="menu" aria-label="Status" onKeyDown={onStatusMenuKeyDown}>
+          {statusOptions.map((option, index) => <button key={option} ref={node => { statusOptionRefs.current[index] = node; }}
+            type="button" role="menuitemradio" aria-checked={status === option} className={styles.statusMenuOption}
+            onClick={() => chooseStatus(option)}>
+            <span>{statusOptionLabel(option)}</span>
+            {status === option && <Check size={20} weight="bold" aria-hidden="true" />}
+          </button>)}
+        </div>}
       </div>}
+      {categories.length > 1 && <CategoryPicker categories={[ALL, ...categories]} value={validCategory}
+        onChange={category => updateParams({ c: category === ALL ? null : category })} />}
     </div>}
 
     {!loading && !loadError && saveError && <p className={styles.error} role="status">Saved causes could not be updated in this browser.</p>}
@@ -283,7 +365,7 @@ export default function PrototypeCausesScreen({ initialSavedOnly = false, live =
           <Link href="/campaigns?mode=testnet" className={styles.legacyBrowse}>View earlier Testnet campaigns</Link></>
         : savedOnly
           ? <Link href={live ? "/causes" : "/campaigns?mode=testnet"} className={styles.browse}>Browse causes</Link>
-          : (query || validCategory !== ALL || selectedStatus !== ALL) && <button type="button" onClick={() => updateParams({ q: null, c: null, s: null })}>Clear filters</button>}
+          : (query || validCategory !== ALL || status !== ALL) && <button type="button" onClick={() => updateParams({ q: null, c: null, s: null })}>Clear filters</button>}
     </div>}
     {live && savedOnly && <Link href="/campaigns?mode=testnet&saved=1" className={styles.legacyBrowse}>View earlier saved Testnet causes</Link>}
   </div>;
