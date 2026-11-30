@@ -342,6 +342,7 @@ test("Create reads the signed-in wallet's registered username and refuses a diff
     "@/lib/cause-campaign-v1": {}, "@/lib/cause-v1-money": {}, "@/lib/money": {},
     "@/lib/username-onboarding": { USERNAME_PATTERN },
     "@/lib/server/accountWallet": { readAccountWallet: async () => ({ ok: true, ownerId: owner.ownerId, address: owner.address }) },
+    "@/lib/server/accountSpending": { readAccountSpending: async () => ({ ok: false, ownerId: owner.ownerId, code: "unavailable" }) },
     "@/lib/server/marketPrices": { getMarketPrices: async () => ({ status: "fresh", assets: { xlm: { prices: { usd: 0.12 } } } }) },
     "@/lib/server/confirmationIntent": { getConfirmationWallet: async () => owner }, "@/lib/server/userWallet": {},
     "@/lib/server/stellar": { causeCampaignV1Id: () => contract, CONTRACTS: { usernameRegistry: "registry", tokenXlmSac: token },

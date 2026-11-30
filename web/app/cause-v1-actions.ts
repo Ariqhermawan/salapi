@@ -8,6 +8,7 @@ import { marketUsdToStroops } from "@/lib/money";
 import { causeV1DonationSplit } from "@/lib/cause-v1-money";
 import { USERNAME_PATTERN } from "@/lib/username-onboarding";
 import { readAccountWallet } from "@/lib/server/accountWallet";
+import { readAccountSpending } from "@/lib/server/accountSpending";
 import { getConfirmationWallet, consumeConfirmationIntent, createConfirmationIntent, cancelConfirmationIntent } from "@/lib/server/confirmationIntent";
 import { getAuthenticatedSigner } from "@/lib/server/userWallet";
 import { causeCampaignV1Id, CONTRACTS, readContract, sc, prepareContractCallAs,
@@ -397,6 +398,12 @@ export async function causeV1PrepareDonation(campaignIdValue: unknown, amountUsd
     if (quote.status !== "fresh") throw new Error("A current XLM/USD quote is unavailable. Try again before donating.");
     const amount = marketUsdToStroops(amountUsd, quote.assets.xlm.prices.usd);
     if (amount === null) throw new Error("The USD amount could not be converted to XLM.");
+    const spending = await readAccountSpending(wallet.address);
+    if (!spending.ok || spending.ownerId !== wallet.ownerId || !/^\d{1,20}$/.test(spending.balance.availableStroops))
+      throw new Error("Your available Testnet XLM balance could not be confirmed. No donation was prepared.");
+    const available = BigInt(spending.balance.availableStroops);
+    if (amount > available)
+      throw new Error("Your available Testnet XLM balance is too low for this donation. Add money and try again.");
     const split = causeV1DonationSplit(amount, campaign.config.organizerFeeBps);
     const payload = { kind: "cause_v1_donate", contractId, campaignId: campaign.id, donor: wallet.address,
       token: CONTRACTS.tokenXlmSac, amountUsd, amountStroops: amount.toString(),
@@ -405,6 +412,8 @@ export async function causeV1PrepareDonation(campaignIdValue: unknown, amountUsd
         organizer: split.organizer.toString(), net: split.net.toString() }, snapshot: causeSnapshot(campaign) };
     const args = [sc.u64(campaignId), sc.addr(wallet.address), sc.i128(amount)];
     const prepared = await prepareContractCallAs(wallet.address, contractId, "donate", args);
+    if (!/^[1-9]\d{0,15}$/.test(prepared.feeStroops) || amount + BigInt(prepared.feeStroops) > available)
+      throw new Error("Your available Testnet XLM balance is too low for this donation and network fee. Add money and try again.");
     const intent = await createConfirmationIntent({ action: "cause_v1_donate", payload,
       transactionXdr: prepared.transactionXdr, feeStroops: prepared.feeStroops, expectedWallet: wallet });
     return { ok: true as const, intentId: intent.id, campaignId: campaign.id, title: campaign.title,

@@ -15,5 +15,6 @@ export default async function CauseV1DonationRoute({ id, step, amount, transacti
   const market = step === "amount" ? await getMarketPrices() : null;
   return <CauseV1DonationScreen campaign={result.campaign} metadata={result.metadata} step={step}
     initialAmount={amount} transactionHash={transactionHash}
-    xlmPriceUsd={!market || market.status === "unavailable" ? null : market.assets.xlm.prices.usd} />;
+    xlmPriceUsd={!market || market.status === "unavailable" ? null : market.assets.xlm.prices.usd}
+    quoteFresh={market?.status === "fresh"} />;
 }

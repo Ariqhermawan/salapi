@@ -10,6 +10,9 @@ import { Btn, Ico } from "@/components/ui/kit";
 import { causeV1CancelDonation, causeV1CheckDonation, causeV1ConfirmDonation,
   causeV1PendingDonation, causeV1PrepareDonation, causeV1SignedInState } from "@/app/cause-v1-actions";
 import type { CauseV1Campaign } from "@/lib/cause-campaign-v1";
+import type { AvailableBalance } from "@/lib/available-balance";
+import { marketUsdToStroops } from "@/lib/money";
+import { useOwnedAccountRead } from "@/lib/ui/useOwnedAccountRead";
 import { causeV1DetailPath, causeV1DonationPath, type CauseV1DonationStep } from "@/lib/cause-v1-route";
 import PrototypeFeeStory, { donorStoryStart, type FeeStorySlide } from "./PrototypeFeeStory";
 import styles from "./PrototypeDonationScreen.module.css";
@@ -24,10 +27,12 @@ type Metadata = { beneficiary?: { wallet?: string; username?: string }; media?: 
 type Recovery = "checking" | "ready" | "blocked";
 type ReceiptState = "checking" | "pending" | "confirmed" | "failed" | "unavailable";
 type StoryKey = "organizer" | "platform" | "cause";
+type SpendingResponse = { ok: true; ownerId: string; balance: AvailableBalance };
 
 const PRESETS = [200, 500, 1000, 2000];
 const amountCents = (text: string) => /^\d{1,9}(?:\.\d{1,2})?$/.test(text) ? Math.round(Number(text) * 100) : null;
 const formatUsd = (value: number) => value.toLocaleString("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const formatXlm = (stroops: string) => `${(Number(BigInt(stroops)) / 10_000_000).toLocaleString("en-US", { maximumFractionDigits: 7 })} XLM`;
 const formatStroops = (stroops: string, quote: number) => {
   if (!/^\d+$/.test(stroops) || !Number.isFinite(quote) || quote <= 0) return null;
   const value = Number(BigInt(stroops)) / 10_000_000 * quote;
@@ -38,6 +43,14 @@ const percentOf = (part: string, gross: string) => {
   return `${Number((BigInt(part) * 10_000n + BigInt(gross) / 2n) / BigInt(gross)) / 100}%`;
 };
 const previewKey = (id: string) => `salapi.cause-v1-donation-review.${id}.v1`;
+
+function validSpendingResponse(value: unknown): value is SpendingResponse {
+  if (!value || typeof value !== "object") return false;
+  const response = value as SpendingResponse;
+  return response.ok === true && typeof response.ownerId === "string" && !!response.balance
+    && [response.balance.availableStroops, response.balance.nativeStroops, response.balance.reserveStroops, response.balance.liabilitiesStroops]
+      .every(amount => typeof amount === "string" && /^\d{1,20}$/.test(amount));
+}
 
 function metadataObject(value: unknown): Metadata {
   return value && typeof value === "object" && !Array.isArray(value) ? value as Metadata : {};
@@ -86,11 +99,12 @@ function donorStory(inStages: boolean): FeeStorySlide[] {
   ];
 }
 
-export default function CauseV1DonationScreen({ campaign, metadata: metadataValue, step, initialAmount, transactionHash, xlmPriceUsd }: {
+export default function CauseV1DonationScreen({ campaign, metadata: metadataValue, step, initialAmount, transactionHash, xlmPriceUsd, quoteFresh }: {
   campaign: CauseV1Campaign; metadata: unknown; step: CauseV1DonationStep; initialAmount?: string;
-  transactionHash?: string; xlmPriceUsd: number | null;
+  transactionHash?: string; xlmPriceUsd: number | null; quoteFresh: boolean;
 }) {
   const router = useRouter();
+  const spending = useOwnedAccountRead(step === "amount" ? "/api/account/spending" : null, validSpendingResponse);
   const metadata = metadataObject(metadataValue);
   const cover = metadata.media?.find(photo => photo.type === "image" && photo.cover && typeof photo.url === "string")?.url
     ?? metadata.media?.find(photo => photo.type === "image" && typeof photo.url === "string")?.url;
@@ -118,6 +132,17 @@ export default function CauseV1DonationScreen({ campaign, metadata: metadataValu
   const statusLock = useRef(false);
 
   const cents = amountCents(amount);
+  const availableStroops = spending.value?.balance.availableStroops ?? null;
+  const availableUsd = availableStroops !== null && xlmPriceUsd && quoteFresh
+    ? formatUsd(Number(BigInt(availableStroops)) / 10_000_000 * xlmPriceUsd) : null;
+  const donationPrice = quoteFresh ? xlmPriceUsd : null;
+  const minimumDonationStroops = donationPrice ? marketUsdToStroops("1.00", donationPrice) : null;
+  const estimatedDonationStroops = cents !== null && donationPrice
+    ? marketUsdToStroops((cents / 100).toFixed(2), donationPrice) : null;
+  const walletBelowMinimum = availableStroops !== null && minimumDonationStroops !== null
+    && BigInt(availableStroops) < minimumDonationStroops;
+  const amountExceedsBalance = availableStroops !== null && estimatedDonationStroops !== null
+    && estimatedDonationStroops > BigInt(availableStroops);
   const amountError = amount !== "" && (cents === null || cents < 100) ? "Enter $1 or more."
     : cents !== null && cents > 100_000_000_00 ? "Enter $100,000,000 or less." : "";
   const split = preview;
@@ -126,6 +151,18 @@ export default function CauseV1DonationScreen({ campaign, metadata: metadataValu
   const closeOverlays = useCallback(() => { setStory(null); setVaultInfo(false); }, []);
   const openStory = (key: StoryKey, trigger: HTMLButtonElement) => { focusReturnRef.current = trigger; setStory(key); };
   const openVaultInfo = (trigger: HTMLButtonElement) => { focusReturnRef.current = trigger; setVaultInfo(true); };
+  const addMoney = () => {
+    const amountPath = causeV1DonationPath(campaign.id, "amount", { amount });
+    if (window.location.pathname === causeV1DonationPath(campaign.id))
+      window.history.replaceState(window.history.state, "", amountPath);
+    router.push("/topup");
+  };
+  const updateAmount = (value: string) => {
+    if (!/^\d{0,9}(?:\.\d{0,2})?$/.test(value)) return;
+    setAmount(value);
+    if (window.location.pathname === causeV1DonationPath(campaign.id))
+      window.history.replaceState(window.history.state, "", causeV1DonationPath(campaign.id, "amount", { amount: value }));
+  };
 
   useEffect(() => {
     const frame = window.requestAnimationFrame(() => {
@@ -261,6 +298,8 @@ export default function CauseV1DonationScreen({ campaign, metadata: metadataValu
 
   const startReview = async () => {
     if (!cents || cents < 100 || busy || recovery !== "ready") return;
+    if (auth === "signedIn" && spending.status !== "ready") { setRecoveryError("Your available Testnet XLM balance could not be confirmed. Try again before donating."); return; }
+    if (walletBelowMinimum || amountExceedsBalance) return;
     if (auth === "signedOut") {
       router.push(`/signin?next=${encodeURIComponent(causeV1DonationPath(campaign.id, "amount", { amount }))}`);
       return;
@@ -406,18 +445,29 @@ export default function CauseV1DonationScreen({ campaign, metadata: metadataValu
               <small>{`${formatStroops(campaign.netTotal, xlmPriceUsd ?? 0) ?? "—"} raised of ${formatStroops(campaign.goal, xlmPriceUsd ?? 0) ?? "—"}`}</small></>}
           </div>
         </section>
-        <section className={styles.amountCard}>
+        {walletBelowMinimum ? <section className={styles.empty} data-testid="cause-v1-low-balance">
+          <Image src="/illustrations/empty-wallet.png" width={128} height={128} alt="" />
+          <h2>{BigInt(availableStroops ?? "0") === 0n ? "Your wallet is empty" : "Your balance is under $1"}</h2>
+          <p>{BigInt(availableStroops ?? "0") === 0n ? "Add money to donate to this cause." : "Donations start at $1. Add money to give to this cause."}</p>
+        </section> : <section className={styles.amountCard}>
           <label htmlFor="cause-v1-donation-amount">Amount · USD</label>
           <div className={styles.amountInput}><span>$</span><input id="cause-v1-donation-amount" data-testid="cause-v1-donation-amount"
             inputMode="decimal" autoComplete="off" placeholder="0" value={amount} style={{ width: `${Math.max(1, amount.length)}ch` }}
-            onChange={event => { if (/^\d{0,9}(?:\.\d{0,2})?$/.test(event.target.value)) setAmount(event.target.value); }} /></div>
-          <p>{cents && cents > 0 && xlmPriceUsd && xlmPriceUsd > 0
-            ? `≈ ${(cents / 100 / xlmPriceUsd).toLocaleString("en-US", { maximumFractionDigits: 2 })} XLM` : ""}</p>
+            aria-invalid={!!amountError || amountExceedsBalance || undefined} onChange={event => updateAmount(event.target.value)} /></div>
+          <p>{cents && cents > 0 && donationPrice && donationPrice > 0
+            ? `≈ ${(cents / 100 / donationPrice).toLocaleString("en-US", { maximumFractionDigits: 2 })} XLM` : ""}</p>
           {amountError && amount && <small className={styles.error} role="status">{amountError}</small>}
+          {amountExceedsBalance && <><small className={styles.error} role="status">{`That is more than your Salapi balance of ${availableUsd ?? formatXlm(availableStroops ?? "0")}.`}</small>
+            <button type="button" className={styles.v1Link} onClick={addMoney}>Add money</button></>}
           <div className={styles.presets}>{PRESETS.map(value => <button type="button" key={value} aria-pressed={cents === value}
-            onClick={() => setAmount(String(value / 100))}>{`$${value / 100}`}</button>)}</div>
-        </section>
-        <section className={styles.payFrom}><span>Pay from</span><strong>Salapi balance · Stellar Testnet XLM</strong></section>
+            onClick={() => updateAmount(String(value / 100))}>{`$${value / 100}`}</button>)}</div>
+        </section>}
+        <section className={styles.payFrom}><span>Pay from</span><strong>{auth === "signedIn" && spending.status === "loading" ? "Checking your wallet…"
+          : auth === "signedIn" && spending.status === "unavailable" ? "Balance unavailable"
+            : availableUsd ? `Salapi balance · ${availableUsd}` : "Salapi balance · Stellar Testnet XLM"}</strong></section>
+        {auth === "signedIn" && spending.status === "unavailable" && <p className={styles.error} role="alert">
+          Your balance could not be verified. <button type="button" className={styles.v1Link} onClick={spending.refresh}>Try again</button>
+        </p>}
         {recoveryError && <p className={styles.error} role="alert">{recoveryError}</p>}
         {auth === "unavailable" ? <button type="button" className={styles.v1Link} onClick={() => void retrySignInCheck()}>Retry sign-in check</button>
           : recovery === "blocked" && <button type="button" className={styles.v1Link} onClick={() => void resumePending()}>Check donation status</button>}
@@ -484,8 +534,10 @@ export default function CauseV1DonationScreen({ campaign, metadata: metadataValu
     </div>
 
     {layer && createPortal(<div className={styles.actionBar}>
-      {step === "amount" ? <button type="button" className={styles.primaryButton} data-testid="cause-v1-review-donation"
-        disabled={!cents || cents < 100 || !!amountError || busy || recovery !== "ready" || auth === "checking" || auth === "unavailable"}
+      {step === "amount" ? walletBelowMinimum ? <button type="button" className={styles.primaryButton} onClick={addMoney}>Add money<span>›</span></button>
+        : <button type="button" className={styles.primaryButton} data-testid="cause-v1-review-donation"
+        disabled={!cents || cents < 100 || !!amountError || amountExceedsBalance || busy || recovery !== "ready" || auth === "checking" || auth === "unavailable"
+          || auth === "signedIn" && spending.status !== "ready"}
         onClick={() => void startReview()}>{busy ? "Preparing…" : auth === "signedOut" ? "Sign in to donate" : "Review donation"}<span>›</span></button>
         : step === "review" ? split && reviewLoaded ? <>
           <button type="button" className={styles.primaryButton} data-testid="cause-v1-confirm-donation" disabled={busy || recovery !== "ready" || !preview || auth !== "signedIn"}

@@ -121,18 +121,23 @@ test("donation recovery checks the saved hash and blocks a fresh prepare while i
   const hash = "c".repeat(64);
   const calls = { checked: [] as string[], statuses: [] as unknown[], prepared: 0, intents: 0, submits: 0 };
   let transactionResult: { ok: false; pending: boolean; hash: string; error?: string } = { ok: false, pending: true, hash };
+  let pendingDonation: { campaignId: string; status: string; transactionHash: string } | null = { campaignId: "7", status: "pending", transactionHash: hash };
   const campaign = { id: "7", title: "Saved cause", state: "Funding", paused: false,
     config: { fundingDeadline: "1900000000", organizerFeeBps: 0 }, stages: [] };
   const api = load<typeof import("../app/cause-v1-actions.ts")>("../app/cause-v1-actions.ts", {
     "@stellar/stellar-sdk": { StrKey: {}, xdr: {} },
     "@/lib/cause-campaign-v1": { causeV1Struct() {}, parseCauseV1Campaign: () => campaign },
-    "@/lib/server/marketPrices": { getMarketPrices: async () => ({ status: "fresh" }) },
+    "@/lib/server/marketPrices": { getMarketPrices: async () => ({ status: "fresh", assets: { xlm: { prices: { usd: 1 }, updatedAt: 1_800_000_000 } } }) },
     "@/lib/money": { marketUsdToStroops: () => 1n }, "@/lib/cause-v1-money": { causeV1DonationSplit: () => ({}) },
     "@/lib/username-onboarding": { USERNAME_PATTERN: /^[a-z0-9_]+$/ },
     "@/lib/server/confirmationIntent": { getConfirmationWallet: async () => ({ ownerId, address: walletAddress }),
       consumeConfirmationIntent() {}, createConfirmationIntent: async () => { calls.intents++; return {}; }, cancelConfirmationIntent() {} },
     "@/lib/server/userWallet": { getAuthenticatedSigner() {} },
     "@/lib/server/accountWallet": { readAccountWallet: async () => ({ ok: false, code: "guest" }) },
+    "@/lib/server/accountSpending": { readAccountSpending: async (expectedAddress: string) => {
+      assert.equal(expectedAddress, walletAddress);
+      return { ok: true, ownerId, balance: { availableStroops: "0", nativeStroops: "0", reserveStroops: "0", liabilitiesStroops: "0", checkedAt: "2026-11-30T00:00:00Z" } };
+    } },
     "@/lib/server/stellar": { causeCampaignV1Id: () => contractId, CONTRACTS: { tokenXlmSac: "token", usernameRegistry: "registry" },
       sc: { u64: (value: bigint) => value, addr: (value: string) => value, str: (value: string) => value, i128: (value: bigint) => value },
       readContract: async (_contract: string, method: string) => method === "version" ? 1 : method === "token" ? "token"
@@ -148,7 +153,7 @@ test("donation recovery checks the saved hash and blocks a fresh prepare while i
       assert.equal(expectedOwner, ownerId); assert.equal(transactionHash, hash);
       return { action: "donate", status: "submitting", transaction_hash: hash };
     }, readPendingCauseV1Donation: async (expectedOwner: string, campaignId: string) => {
-      assert.equal(expectedOwner, ownerId); assert.equal(campaignId, "7"); return { campaignId, status: "pending", transactionHash: hash };
+      assert.equal(expectedOwner, ownerId); assert.equal(campaignId, "7"); return pendingDonation;
     }, setCauseV1OperationStatus: async (...args: unknown[]) => { calls.statuses.push(args); return { ok: true }; },
       saveCauseV1Operation() {} },
     "@/lib/server/causeCampaignV1": { publicCauseV1PublishedDetail: async () => null },
@@ -166,6 +171,12 @@ test("donation recovery checks the saved hash and blocks a fresh prepare while i
   if (!prepared.ok) assert.match(prepared.error, /previous donation is still being confirmed/);
   assert.equal(calls.prepared, 0);
   assert.equal(calls.intents, 0);
+  pendingDonation = null;
+  const insufficient = await api.causeV1PrepareDonation("7", "5.00");
+  assert.equal(insufficient.ok, false);
+  if (!insufficient.ok) assert.match(insufficient.error, /balance is too low/);
+  assert.equal(calls.prepared, 0, "an insufficient wallet cannot prepare a donation transaction");
+  assert.equal(calls.intents, 0, "an insufficient wallet cannot create a confirmation intent");
   transactionResult = { ok: false, pending: false, hash, error: "Transaction failed." };
   const failed = await api.causeV1CheckDonation(hash);
   assert.equal(failed.ok, false);

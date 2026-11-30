@@ -191,6 +191,7 @@ function actionHarness(status: { ok: boolean; pending?: boolean; value?: bigint;
       if (name === "@/lib/cause-v1-money") return { causeV1DonationSplit() { return {}; } };
       if (name === "@/lib/username-onboarding") return { USERNAME_PATTERN: /^[a-z0-9_]+$/ };
       if (name === "@/lib/server/accountWallet") return { readAccountWallet: async () => ({ ok: true }) };
+      if (name === "@/lib/server/accountSpending") return { readAccountSpending: async () => ({ ok: false, code: "unavailable" }) };
       if (name === "@/lib/server/confirmationIntent") return { getConfirmationWallet: async () => ({}), consumeConfirmationIntent: async () => ({}),
         createConfirmationIntent: async () => ({}), cancelConfirmationIntent: async () => false };
       if (name === "@/lib/server/userWallet") return { getAuthenticatedSigner: async () => ({}) };

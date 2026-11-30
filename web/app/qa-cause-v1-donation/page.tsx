@@ -29,5 +29,5 @@ export default async function CauseV1DonationQaPage() {
     beneficiary: { wallet: campaign.config.creator, username: "mei_family" },
     media: [{ url: "/cause-v1-qa-assets/cover.jpg", type: "image" as const, cover: true }],
   };
-  return <CauseV1DonationScreen campaign={campaign} metadata={metadata} step="amount" initialAmount="5" xlmPriceUsd={0.112} />;
+  return <CauseV1DonationScreen campaign={campaign} metadata={metadata} step="amount" initialAmount="5" xlmPriceUsd={0.112} quoteFresh />;
 }

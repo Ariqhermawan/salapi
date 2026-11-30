@@ -337,7 +337,12 @@ for (const [width, height] of [[320, 568], [390, 844], [511, 1000]] as const) {
     if (width === 390) {
       await expect(form).toContainText("The CoinGecko quote is stale.");
       await expect(main.getByText("Powered by Stellar", { exact: true })).toBeHidden();
-      expect(await page.locator(".sl-app-frame").evaluate(frame => getComputedStyle(frame, "::before").content)).toBe("none");
+      const framePattern = await page.locator(".sl-app-frame").evaluate(frame => {
+        const style = getComputedStyle(frame, "::before");
+        return { content: style.content, mask: style.maskImage };
+      });
+      expect(framePattern.content).not.toBe("none");
+      expect(framePattern.mask).toContain("home-card-pattern.png");
       await expect(main.locator('img[src="/illustrations/send.png"]')).toHaveCount(0);
       await expect(main.locator('img[src="/prototype-ui/doodle-coins.png"]')).toHaveCount(0);
     }
