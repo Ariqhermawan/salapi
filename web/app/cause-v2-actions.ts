@@ -3,6 +3,7 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { Keypair, Networks, StrKey, xdr } from "@stellar/stellar-sdk";
 import { causeV2Struct, type CauseV2Campaign } from "@/lib/cause-campaign-v2";
+import { selectCauseV2PayoutKycMode } from "@/lib/cause-v2-kyc-mode";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
 import { createConfirmationIntent, consumeConfirmationIntent, getConfirmationWallet } from "@/lib/server/confirmationIntent";
 import { getMarketPrices } from "@/lib/server/marketPrices";
@@ -120,18 +121,20 @@ function checkedKycSecret(contractId: string, pinned: unknown) {
 }
 
 async function payoutKycMode(campaign: CauseV2Campaign, stageIndex: number, waiverOptIn: unknown) {
-  const pass = await readApprovedSumsubPassForWallet(campaign.config.beneficiary);
-  if (pass) {
-    const marked = await attestCauseV2KycPass(pass);
-    if (!marked.ok) throw new Error(marked.error);
-    return "sumsub" as const;
-  }
-  if (waiverOptIn !== true) throw new Error("The payout wallet must pass Sumsub Sandbox verification before claiming.");
-  if (!causeV2TestnetKycWaiverEnabled()) throw new Error("The Testnet-only KYC waiver is disabled.");
-  const waived = await attestCauseV2TestnetKycWaiver({ campaignId: campaign.id, stageIndex,
-    walletAddress: campaign.config.beneficiary });
-  if (!waived.ok) throw new Error(waived.error);
-  return "testnet_waiver" as const;
+  return selectCauseV2PayoutKycMode({
+    waiverOptIn,
+    waiverEnabled: causeV2TestnetKycWaiverEnabled(),
+    readSumsubPass: () => readApprovedSumsubPassForWallet(campaign.config.beneficiary),
+    recordSumsubPass: async pass => {
+      const marked = await attestCauseV2KycPass(pass);
+      if (!marked.ok) throw new Error(marked.error);
+    },
+    recordTestnetWaiver: async () => {
+      const waived = await attestCauseV2TestnetKycWaiver({ campaignId: campaign.id, stageIndex,
+        walletAddress: campaign.config.beneficiary });
+      if (!waived.ok) throw new Error(waived.error);
+    },
+  });
 }
 
 function makePayoutAttestation(input: { contractId: string; campaignId: string; stageIndex: number; wallet: string; now: bigint; key: Keypair }) {

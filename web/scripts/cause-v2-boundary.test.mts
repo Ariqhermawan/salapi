@@ -1,8 +1,54 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { selectCauseV2PayoutKycMode } from "../lib/cause-v2-kyc-mode.ts";
 
 const source = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
+
+test("explicit Testnet waiver proceeds when the Sumsub binding lookup fails", async () => {
+  let waiverWrites = 0;
+  const mode = await selectCauseV2PayoutKycMode({
+    waiverOptIn: true,
+    waiverEnabled: true,
+    readSumsubPass: async () => { throw new Error("Sumsub approval binding is unavailable."); },
+    recordSumsubPass: async () => assert.fail("No Sumsub pass was returned."),
+    recordTestnetWaiver: async () => { waiverWrites += 1; },
+  });
+  assert.equal(mode, "testnet_waiver");
+  assert.equal(waiverWrites, 1);
+});
+
+test("Sumsub lookup failures remain fail-closed unless both waiver controls are set", async () => {
+  for (const { waiverOptIn, waiverEnabled } of [
+    { waiverOptIn: false, waiverEnabled: true },
+    { waiverOptIn: true, waiverEnabled: false },
+  ]) {
+    let waiverWrites = 0;
+    await assert.rejects(() => selectCauseV2PayoutKycMode({
+      waiverOptIn,
+      waiverEnabled,
+      readSumsubPass: async () => { throw new Error("Sumsub approval binding is unavailable."); },
+      recordSumsubPass: async () => assert.fail("No Sumsub pass was returned."),
+      recordTestnetWaiver: async () => { waiverWrites += 1; },
+    }), /Sumsub approval binding is unavailable|Testnet-only KYC waiver is disabled/);
+    assert.equal(waiverWrites, 0);
+  }
+});
+
+test("a durable Sumsub pass still wins when the Testnet waiver is enabled", async () => {
+  let waiverWrites = 0;
+  let recordedPass: string | null = null;
+  const mode = await selectCauseV2PayoutKycMode({
+    waiverOptIn: true,
+    waiverEnabled: true,
+    readSumsubPass: async () => "approved-at-123",
+    recordSumsubPass: async pass => { recordedPass = pass; },
+    recordTestnetWaiver: async () => { waiverWrites += 1; },
+  });
+  assert.equal(mode, "sumsub");
+  assert.equal(recordedPass, "approved-at-123");
+  assert.equal(waiverWrites, 0);
+});
 
 test("ordinary create and donation routes use Cause v2 while V1 stays addressable", () => {
   const createPage = source("../app/create/page.tsx");
@@ -47,6 +93,7 @@ test("claim and refund actions preserve donor approval, exact KYC cutoff, and ch
   const action = source("../app/cause-v2-actions.ts");
   const manager = source("../components/screens/CauseV2ManageScreen.tsx");
   const campaignTypes = source("../lib/cause-campaign-v2.ts");
+  const kycMode = source("../lib/cause-v2-kyc-mode.ts");
   const server = source("../lib/server/causeCampaignV2.ts");
   assert.match(contract, /KYC_RELEASE_WINDOW_SECONDS: u64 = 30 \* 24 \* 60 \* 60/);
   assert.match(contract, /real_pass_on_time[\s\S]*waiver_on_time[\s\S]*now >= kyc_deadline && !real_pass_on_time && !waiver_on_time/);
@@ -60,7 +107,10 @@ test("claim and refund actions preserve donor approval, exact KYC cutoff, and ch
   assert.match(action, /contribution\.stages\[campaign\.currentStage\].*<= 0n/);
   assert.match(action, /rating !== null/);
   assert.match(action, /payoutKycMode\(campaign, index, waiverOptIn\)/);
-  assert.match(action, /waiverOptIn !== true/);
+  assert.match(action, /selectCauseV2PayoutKycMode\(/);
+  assert.match(kycMode, /waiverOptIn !== true/);
+  assert.match(kycMode, /if \(lookupFailed\)/);
+  assert.match(kycMode, /waiverEnabled/);
   assert.match(action, /p\.kycMode !== "sumsub" && p\.kycMode !== "testnet_waiver"/);
   assert.match(action, /p\.testnetWaiverOptIn !== \(p\.kycMode === "testnet_waiver"\)/);
   assert.match(action, /after\.campaign\.stages\[stageIndex\]\?\.released/);
