@@ -458,7 +458,7 @@ function CampaignDonationAmountStage({ campaign, displayTitle, amount, setAmount
       </div>
     </article>
     <article className={`${styles.donationReviewCard} ${styles.donationAmountCard}`}>
-      <label className={styles.donationAmountLabel} htmlFor="campaign-donation-stage-amount">Donation amount · USD estimate</label>
+      <label className={styles.donationAmountLabel} htmlFor="campaign-donation-stage-amount">Amount · USD</label>
       <div className={styles.donationAmountInput}><span>$</span><input ref={inputRef} id="campaign-donation-stage-amount" inputMode="decimal" autoComplete="off" maxLength={64}
         placeholder="0" value={amount} onChange={event => setAmount(event.target.value)} disabled={busy} aria-describedby="campaign-donation-conversion" /></div>
       <p className={styles.donationSubTotal} id="campaign-donation-conversion">{stroops !== null ? `≈ ${formatStroops(stroops)} Testnet XLM to send` : "Only valueless Testnet XLM moves; no fiat payment or USDC transfer."}</p>
@@ -897,7 +897,7 @@ export default function CampaignScreen({ id, initialCreate = false, initialRepor
           : "Valueless Testnet XLM only. No fiat payment or USDC transfer."}</p>
         <div>
           <h2>Separate from Disaster Vault</h2>
-          <p className={styles.donationHint}>This D4 donation has no Salapi platform fee and adds $0 to the Disaster Vault. The vault is a separate D3 action. The creator share is part of the D4 terms and is paid only if the contract releases funds.</p>
+          <p className={styles.donationHint}>This D4 donation does not add funds to the Disaster Vault and has no Salapi platform fee. The vault is a separate D3 action. The creator share is part of the D4 terms and is paid only if the contract releases funds.</p>
           <p className={styles.donationHint}>Funds for cause #{donationReview.campaignId} stay in escrow until two of the three configured wallets approve the same proof. If the review closes without approval, the contract’s refund rules apply. Split amounts are exact in XLM. USD estimates are rounded independently.</p>
         </div>
       </article>
