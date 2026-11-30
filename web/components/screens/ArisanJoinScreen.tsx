@@ -24,7 +24,7 @@ const INVITE_CODE = /^[A-HJ-NP-Z2-9]{6}$/;
 const subscribeHydration = () => () => {};
 const clientHydrationSnapshot = () => true;
 const serverHydrationSnapshot = () => false;
-type JoinRoom = { id: number; name: string; memberTarget: number; memberCount: number; sharePesos: number; cadence: string; cadenceSecs?: number; status: string; isMember: boolean; joinDeadline: number; firstKocok?: number; timeZone?: string | null; shareStroops?: string; depositStroops?: string; viewer?: string | null };
+type JoinRoom = { id: number; contractId?: string; name: string; memberTarget: number; memberCount: number; sharePesos: number; cadence: string; cadenceSecs?: number; status: string; isMember: boolean; joinDeadline: number; firstKocok?: number; timeZone?: string | null; shareStroops?: string; depositStroops?: string; viewer?: string | null };
 type ReviewedInvite = Readonly<{ room: Readonly<JoinRoom>; invitation: Readonly<ArisanReviewedInvitation> }>;
 function formatXlm(stroops: string) {
   const value = BigInt(stroops);
@@ -128,7 +128,7 @@ export default function ArisanJoinScreen() {
           if (r.ok) {
             joined = true;
             reviewedRef.current = null;
-            announceSuccessMotion("Arisan contribution confirmed on Testnet."); router.replace(`/arisan/${r.id}`);
+            announceSuccessMotion("Arisan contribution confirmed on Testnet."); router.replace(`/arisan/${r.id}${r.contractId ? `?contract=${encodeURIComponent(r.contractId)}` : ""}`);
           } else {
             setError(r.error || t("arisan.somethingWrong"));
           }
@@ -168,7 +168,7 @@ export default function ArisanJoinScreen() {
           setError("Room terms could not be verified. Please retry.");
           return;
         }
-        const accepted = Object.freeze({ room: Object.freeze({ ...current }), invitation: Object.freeze({ code: requestedCode, roomId: current.id, memberTarget: current.memberTarget, shareStroops, depositStroops, viewer }) });
+        const accepted = Object.freeze({ room: Object.freeze({ ...current }), invitation: Object.freeze({ ...(current.contractId ? { contractId: current.contractId } : {}), code: requestedCode, roomId: current.id, memberTarget: current.memberTarget, shareStroops, depositStroops, viewer }) });
         reviewedRef.current = accepted;
         setReviewed(accepted);
         setReviewClock(Math.floor(Date.now() / 1000));
@@ -185,7 +185,7 @@ export default function ArisanJoinScreen() {
         if (!isCurrent()) return;
         if (!resolved.ok) { setError(resolved.error); return; }
         if (resolved.code !== requestedCode) { setError("The invitation changed. Please review it again."); return; }
-        const current = await arisanRoomState(resolved.id);
+        const current = await arisanRoomState(resolved.id, resolved.contractId);
         if (!isCurrent()) return;
         if (!current.ready || current.id !== resolved.id) { setError("Room terms could not load. Please retry."); return; }
         accept(current);

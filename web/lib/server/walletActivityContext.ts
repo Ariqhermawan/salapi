@@ -1,14 +1,14 @@
 import "server-only";
 import { Account, Address, BASE_FEE, Contract, FeeBumpTransaction, nativeToScVal, Networks, rpc, scValToNative, StrKey, TransactionBuilder } from "@stellar/stellar-sdk";
-import { arisanRoomsId, CONTRACTS, disasterId, donationCampaignId, recurringCampaignId, paluwaganId, smartSavingsId, RPC_URL } from "./stellar";
+import { arisanRoomsId, CONTRACTS, disasterId, disasterV4Id, donationCampaignId, recurringCampaignId, paluwaganId, smartSavingsId, RPC_URL } from "./stellar";
 import { readCircleDiscoveryMappings } from "./circlesTestnet";
 import { validatedCircleTestnetCampaign } from "../circles/testnet";
 import { SEED_CIRCLES } from "../circles/seed";
 import type { WalletActivityContext, WalletActivityItem } from "../wallet-activity";
 
-type Deployments = { campaign: string | null; recurringCampaign: string | null; arisan: string | null; disaster: string | null; paluwagan: string | null; savings: string | null };
+type Deployments = { campaign: string | null; recurringCampaign: string | null; arisan: string | null; disaster: string | null; disasterV4: string | null; paluwagan: string | null; savings: string | null };
 type ContractActivityContextType = Exclude<WalletActivityContext["type"], "wallet-withdrawal">;
-const deployments = (): Deployments => ({ campaign: donationCampaignId(), recurringCampaign: recurringCampaignId(), arisan: arisanRoomsId(), disaster: disasterId(), paluwagan: paluwaganId(), savings: smartSavingsId() });
+const deployments = (): Deployments => ({ campaign: donationCampaignId(), recurringCampaign: recurringCampaignId(), arisan: arisanRoomsId(), disaster: disasterId(), disasterV4: disasterV4Id(), paluwagan: paluwaganId(), savings: smartSavingsId() });
 const object = (value: unknown): value is Record<string, unknown> => !!value && typeof value === "object" && !Array.isArray(value);
 const title = (value: unknown): string | null => typeof value === "string" && value.trim().length > 0 && value.length <= 200 && !/[\u0000-\u001f\u007f]/.test(value) ? value.trim() : null;
 
@@ -65,7 +65,7 @@ export function activityContextFromRecord(item: WalletActivityItem, record: unkn
         && args[2].switch().name === "scvString") return context("arisan-funding", null, title(scValToNative(args[2])));
       if (room && received && ["leave_room", "cancel_room", "emergency_dissolve"].includes(method) && args.length === 2 && addr(1) === source) return context("arisan-refund", room);
     }
-    if (contractId === configured.disaster) {
+    if (contractId === configured.disaster || contractId === configured.disasterV4) {
       if (method === "contribute" && sent && args.length === 2 && addr(0) === viewer && amount(1)) return context("disaster-contribution");
       if (method === "execute" && received && args.length === 2 && addr(0) === source && id(1, "scvU64")) return context("disaster-payout", id(1, "scvU64"));
     }

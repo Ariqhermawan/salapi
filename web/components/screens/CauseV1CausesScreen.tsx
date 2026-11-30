@@ -1,0 +1,156 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import PrototypeCausesScreen from "@/components/screens/PrototypeCausesScreen";
+import { estimateUsdc, validateMarketPrices, type MarketPriceResult } from "@/lib/market-prices";
+import type { CauseV1CatalogCause, CauseV1CatalogResult } from "@/lib/cause-v1-catalog";
+import type { PrototypeCause } from "@/lib/prototype-causes";
+
+const MAX_CATALOG_PAGES = 20;
+const MAX_CAUSES = MAX_CATALOG_PAGES * 10;
+const CAUSE_STATES = new Set(["Funding", "Scheduled", "AwaitingProof", "InReview", "Approved", "Refundable", "Released", "Closed"]);
+
+function object(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === "object" && !Array.isArray(value);
+}
+
+function unsigned(value: unknown): value is string {
+  return typeof value === "string" && /^(?:0|[1-9]\d{0,38})$/.test(value);
+}
+
+function catalogCause(value: unknown): value is CauseV1CatalogCause {
+  return object(value) && typeof value.id === "string" && /^[1-9]\d{0,19}$/.test(value.id)
+    && typeof value.title === "string" && value.title.trim().length > 0 && value.title.length <= 90
+    && typeof value.category === "string" && value.category.trim().length > 0
+    && typeof value.summary === "string" && typeof value.creatorWallet === "string"
+    && (value.creatorUsername === null || typeof value.creatorUsername === "string" && /^[a-z0-9_]{3,32}$/.test(value.creatorUsername))
+    && typeof value.location === "string" && value.location.length <= 60
+    && typeof value.coverSrc === "string" && value.coverSrc.startsWith("https:")
+    && Array.isArray(value.media) && unsigned(value.createdAt) && unsigned(value.fundingDeadline)
+    && unsigned(value.goal) && unsigned(value.total) && unsigned(value.netTotal)
+    && typeof value.goalUsdCents === "number" && Number.isSafeInteger(value.goalUsdCents) && value.goalUsdCents >= 100
+    && typeof value.donorCount === "number" && Number.isSafeInteger(value.donorCount) && value.donorCount >= 0
+    && (value.recentDonorCount === null || typeof value.recentDonorCount === "number"
+      && Number.isSafeInteger(value.recentDonorCount) && value.recentDonorCount >= 0)
+    && CAUSE_STATES.has(String(value.state)) && typeof value.paused === "boolean" && typeof value.recurring === "boolean";
+}
+
+function validPage(value: unknown): value is Extract<CauseV1CatalogResult, { ok: true }>["page"] {
+  return object(value) && typeof value.contractId === "string" && /^C[A-Z2-7]{55}$/.test(value.contractId)
+    && unsigned(value.now) && (value.nextBefore === null || unsigned(value.nextBefore))
+    && (value.trendingAsOf === null || unsigned(value.trendingAsOf))
+    && Array.isArray(value.causes) && value.causes.every(catalogCause);
+}
+
+async function readCatalog(signal: AbortSignal) {
+  const causes: CauseV1CatalogCause[] = [];
+  const seen = new Set<string>();
+  let contractId = "";
+  let now = "0";
+  let before = "0";
+  for (let pageNumber = 0; pageNumber < MAX_CATALOG_PAGES; pageNumber++) {
+    const response = await fetch(`/api/public/cause-campaign-v1/catalog?before=${before}`, {
+      credentials: "same-origin", cache: "no-store", redirect: "error", signal,
+      headers: { Accept: "application/json" },
+    });
+    if (!response.ok) throw new Error("The Causes catalog is unavailable. Refresh and try again.");
+    const body: unknown = await response.json();
+    if (!object(body) || body.ok !== true || !validPage(body.page))
+      throw new Error(object(body) && body.ok === false && typeof body.error === "string"
+        ? body.error : "The Causes catalog could not be verified. Refresh and try again.");
+    const page = body.page;
+    if (contractId && page.contractId !== contractId) throw new Error("The Causes catalog changed while loading. Refresh and try again.");
+    contractId = page.contractId;
+    now = page.now;
+    for (const cause of page.causes) {
+      if (seen.has(cause.id)) throw new Error("The Causes catalog contains a duplicate cause.");
+      seen.add(cause.id);
+      causes.push(cause);
+    }
+    if (causes.length > MAX_CAUSES) throw new Error("The Causes catalog is larger than the supported page window.");
+    if (page.nextBefore === null) return { causes, now };
+    if (page.nextBefore === "0" || (before !== "0" && BigInt(page.nextBefore) >= BigInt(before)))
+      throw new Error("The Causes catalog cursor did not advance.");
+    before = page.nextBefore;
+  }
+  throw new Error("The Causes catalog has more pages than can be loaded safely. Narrow your search and retry.");
+}
+
+function causeStatus(cause: CauseV1CatalogCause): PrototypeCause["status"] {
+  if (cause.state === "Funding" && cause.paused) return "Paused";
+  if (cause.state === "AwaitingProof" || cause.state === "Refundable") return "Awaiting proof";
+  if (cause.state === "InReview" || cause.state === "Approved") return "In review";
+  if (cause.state === "Released") return "Released";
+  return "Funding";
+}
+
+function formatUsdCents(cents: number) {
+  return `$${(cents / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
+
+function shortWallet(wallet: string) { return `${wallet.slice(0, 6)}…${wallet.slice(-4)}`; }
+
+function toCauseView(cause: CauseV1CatalogCause, now: string, prices: MarketPriceResult | null): PrototypeCause {
+  const estimate = prices ? estimateUsdc(cause.netTotal, prices) : null;
+  const raisedCents = estimate !== null && Number.isFinite(estimate * 100) ? Math.round(estimate * 100) : 0;
+  const goal = BigInt(cause.goal);
+  const progress = goal > 0n ? Number(BigInt(cause.netTotal) * 10_000n / goal) / 100 : 0;
+  const remainingSeconds = BigInt(cause.fundingDeadline) - BigInt(now);
+  const daysLeft = Math.max(0, Number((remainingSeconds + 86_399n) / 86_400n));
+  return {
+    id: cause.id,
+    title: cause.title,
+    category: cause.category,
+    image: cause.coverSrc,
+    organizer: cause.creatorUsername ? `@${cause.creatorUsername}` : shortWallet(cause.creatorWallet),
+    place: cause.location,
+    summary: cause.summary,
+    raised: raisedCents,
+    target: cause.goalUsdCents,
+    raisedDisplay: estimate === null ? "Market estimate unavailable" : `≈ ${formatUsdCents(raisedCents)} USDC`,
+    targetDisplay: formatUsdCents(cause.goalUsdCents),
+    progressPercentOverride: Math.min(100, progress),
+    donors: cause.donorCount,
+    daysLeft,
+    organizerFeeBps: 0,
+    recurring: cause.recurring,
+    status: causeStatus(cause),
+  };
+}
+
+export default function CauseV1CausesScreen({ initialSavedOnly = false }: { initialSavedOnly?: boolean }) {
+  const [causes, setCauses] = useState<PrototypeCause[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
+
+  const refresh = useCallback(async (signal: AbortSignal) => {
+    const [catalog, market] = await Promise.all([
+      readCatalog(signal),
+      fetch("/api/market-prices", { credentials: "same-origin", cache: "no-store", signal })
+        .then(async response => response.ok ? validateMarketPrices(await response.json()) : null)
+        .catch(() => null),
+    ]);
+    const prices = market?.status === "unavailable" ? null : market;
+    if (signal.aborted) return;
+    setCauses(catalog.causes.map(cause => toCauseView(cause, catalog.now, prices)));
+    setError(null);
+    setLoading(false);
+  }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(20_000)]);
+    const timer = window.setTimeout(() => {
+      void refresh(signal).catch(cause => {
+        if (controller.signal.aborted) return;
+        setError(cause instanceof Error ? cause.message : "The Causes catalog is unavailable. Refresh and try again.");
+        setLoading(false);
+      });
+    }, 0);
+    return () => { window.clearTimeout(timer); controller.abort(); };
+  }, [attempt, refresh]);
+
+  return <PrototypeCausesScreen live initialSavedOnly={initialSavedOnly} causes={causes}
+    loading={loading} loadError={error} onRetry={() => { setLoading(true); setError(null); setAttempt(value => value + 1); }} />;
+}

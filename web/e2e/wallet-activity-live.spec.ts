@@ -97,6 +97,10 @@ for (const width of [375, 1280]) test(`compact Activity and open receipt survive
   const errors: string[] = []; page.on("pageerror", e => errors.push(e.message));
   await mount(page, width, true, true);
   const first = page.locator("[data-activity-native-amount]").first(); await expect(first).toHaveText("+1Testnet XLM");
+  const firstReceipt = page.locator("[data-activity-receipt-trigger]").first();
+  const amountBounds = await first.boundingBox();
+  const dateBounds = await firstReceipt.locator("time").boundingBox();
+  expect(amountBounds && dateBounds && Math.abs(amountBounds.y + amountBounds.height / 2 - dateBounds.y - dateBounds.height / 2)).toBeLessThan(12);
   const primary = await first.boundingBox();
   expect(primary && primary.width > 0 && primary.height > 0).toBe(true);
   await expect(page.locator('[data-activity-equivalent="fresh"]')).toHaveCount(0);

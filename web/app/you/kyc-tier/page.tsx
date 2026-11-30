@@ -1,7 +1,7 @@
 import KycTierScreen from "@/components/screens/KycTierScreen";
 
 export const metadata = {
-  title: "KYC tier · Salapi Circles preview",
+  title: "Verify identity · Salapi",
 };
 
 export default function KycTierPage() {

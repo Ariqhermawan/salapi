@@ -7,7 +7,7 @@ use soroban_sdk::testutils::storage::{Instance as _, Persistent as _};
 use soroban_sdk::{
     testutils::{Address as _, EnvTestConfig, Ledger as _},
     token::{StellarAssetClient, TokenClient},
-    Address, BytesN, Env, String as SorobanString, Symbol,
+    Address, Bytes, BytesN, Env, String as SorobanString, Symbol,
 };
 
 const DAY: u64 = 86_400;
@@ -65,9 +65,9 @@ fn active_room(
         token_admin.mint(member, &1_000);
     }
 
-    let contract_id = env.register(ArisanRooms, ());
+    let contract_id = env.register(ArisanRooms, (token_id.clone(), false));
     let client = ArisanRoomsClient::new(env, &contract_id);
-    client.initialize(&token_id);
+
     let first_commit_at = env.ledger().timestamp() + 4 * DAY;
     let join_deadline = first_commit_at - DAY;
     let room_id = client.create_room(
@@ -96,9 +96,9 @@ fn open_room_for_join_test(
     let (token_id, token_admin, _) = setup(env, &admin);
     token_admin.mint(host, &1_000);
     token_admin.mint(member, &1_000);
-    let contract_id = env.register(ArisanRooms, ());
+    let contract_id = env.register(ArisanRooms, (token_id.clone(), false));
     let client = ArisanRoomsClient::new(env, &contract_id);
-    client.initialize(&token_id);
+
     let first = env.ledger().timestamp() + 4 * DAY;
     let join_deadline = first - DAY;
     let room_id = client.create_room(
@@ -112,6 +112,67 @@ fn open_room_for_join_test(
         &join_deadline,
     );
     (contract_id, token_id, room_id, join_deadline)
+}
+
+fn active_v42_room(
+    env: &Env,
+    host: &Address,
+    others: [&Address; 3],
+    code: &str,
+    first_draw_days: u64,
+) -> (Address, Address, u32, u64) {
+    let admin = Address::generate(env);
+    let (token_id, token_admin, _) = setup(env, &admin);
+    for member in [host, others[0], others[1], others[2]] {
+        token_admin.mint(member, &2_000_000_000_000);
+    }
+    let contract_id = env.register(ArisanRooms, (token_id.clone(), false));
+    let client = ArisanRoomsClient::new(env, &contract_id);
+
+    let now = env.ledger().timestamp();
+    let first_draw = now + first_draw_days * DAY;
+    let deadline = first_draw - DAY;
+    let room_id = client.create_prototype_room(
+        host,
+        &Symbol::new(env, code),
+        &SorobanString::from_str(env, "Release separated room"),
+        &4,
+        &MIN_PROTOTYPE_SHARE_STROOPS,
+        &Cadence::Weekly,
+        &first_draw,
+        &deadline,
+        &SorobanString::from_str(env, "Asia/Jakarta"),
+        &false,
+    );
+    let room = client.get_room(&room_id);
+    for member in others {
+        client.join_room(&room_id, &room.code, member);
+    }
+    client.start_room(&room_id, host);
+    (contract_id, token_id, room_id, first_draw)
+}
+
+fn v42_commitment_from_secret(
+    env: &Env,
+    contract: &Address,
+    room_id: u32,
+    round: u32,
+    signer: &Address,
+    secret: &BytesN<32>,
+) -> BytesN<32> {
+    commitment_hash(env, contract, room_id, round, signer, secret)
+}
+
+fn v42_commitment(
+    env: &Env,
+    contract: &Address,
+    room_id: u32,
+    round: u32,
+    signer: &Address,
+    seed: u8,
+) -> BytesN<32> {
+    let secret = BytesN::from_array(env, &[seed; 32]);
+    v42_commitment_from_secret(env, contract, room_id, round, signer, &secret)
 }
 
 fn assert_join_rejected_without_mutations(deadline_offset: u64) {
@@ -387,10 +448,11 @@ fn prototype_room_creation_matches_full_deposit_terms_and_preserves_schedule_set
     let host = Address::generate(&env);
     let (token_id, token_admin, token) = setup(&env, &admin);
     token_admin.mint(&host, &2_000_000_000_000);
-    let contract_id = env.register(ArisanRooms, ());
+    let contract_id = env.register(ArisanRooms, (token_id.clone(), false));
     let client = ArisanRoomsClient::new(&env, &contract_id);
-    client.initialize(&token_id);
-    assert_eq!(client.prototype_rooms_version(), 1);
+
+    assert_eq!(client.prototype_rooms_version(), 2);
+    assert_eq!(client.v42_draw_version(), 1);
     let now = env.ledger().timestamp();
     let first = now + 5 * DAY;
     let deadline = now + 3 * DAY;
@@ -414,7 +476,8 @@ fn prototype_room_creation_matches_full_deposit_terms_and_preserves_schedule_set
     assert_eq!(room.status, RoomStatus::Open);
     assert_eq!(room.member_count, 1);
     assert_eq!(room.cadence, Cadence::Weekly);
-    assert_eq!(settings.version, 1);
+    assert_eq!(settings.version, 2);
+    assert_eq!(client.draw_protocol_version(&room_id), 2);
     assert_eq!(
         settings.time_zone,
         SorobanString::from_str(&env, "Asia/Manila")
@@ -445,15 +508,375 @@ fn prototype_room_creation_matches_full_deposit_terms_and_preserves_schedule_set
 }
 
 #[test]
+fn v42_draw_holds_the_contract_selected_winner_until_master_releases() {
+    let env = fresh_env();
+    let host = Address::generate(&env);
+    let m1 = Address::generate(&env);
+    let m2 = Address::generate(&env);
+    let m3 = Address::generate(&env);
+    let (contract_id, token_id, room_id, first) =
+        active_v42_room(&env, &host, [&m1, &m2, &m3], "V42HE1", 2);
+    let client = ArisanRoomsClient::new(&env, &contract_id);
+    let token = TokenClient::new(&env, &token_id);
+    let pot = MIN_PROTOTYPE_SHARE_STROOPS * 4;
+    let room_balance = token.balance(&contract_id);
+    let state = client.v42_draw_state(&room_id);
+    assert_eq!(state.version, 2);
+    assert_eq!(state.required_signatures, 2);
+    assert!(!state.master_away);
+    assert_eq!(
+        state.window_closes_at,
+        first + cadence_seconds(Cadence::Weekly)
+    );
+    assert_eq!(
+        client.try_sign_draw_v42(
+            &room_id,
+            &m1,
+            &v42_commitment(&env, &contract_id, room_id, 1, &m1, 1)
+        ),
+        Err(Ok(Error::NotYet))
+    );
+
+    set_ts(&env, first);
+    let m1_secret = BytesN::from_array(&env, &[1; 32]);
+    let m2_secret = BytesN::from_array(&env, &[2; 32]);
+    let m3_secret = BytesN::from_array(&env, &[3; 32]);
+    let m1_commitment = v42_commitment_from_secret(&env, &contract_id, room_id, 1, &m1, &m1_secret);
+    let m2_commitment = v42_commitment_from_secret(&env, &contract_id, room_id, 1, &m2, &m2_secret);
+    let m3_commitment = v42_commitment_from_secret(&env, &contract_id, room_id, 1, &m3, &m3_secret);
+    assert_eq!(
+        client.try_sign_draw_v42(&room_id, &host, &m1_commitment),
+        Err(Ok(Error::NotMember))
+    );
+    client.sign_draw_v42(&room_id, &m1, &m1_commitment);
+    assert_eq!(
+        client.try_sign_draw_v42(&room_id, &m1, &m1_commitment),
+        Err(Ok(Error::AlreadyCommitted))
+    );
+    assert_eq!(
+        client.try_draw_v42(&room_id, &host, &Vec::from_array(&env, [m1_secret.clone()])),
+        Err(Ok(Error::NotEnoughSignatures))
+    );
+    client.sign_draw_v42(&room_id, &m2, &m2_commitment);
+    assert_eq!(
+        client.try_sign_draw_v42(&room_id, &m3, &m3_commitment),
+        Err(Ok(Error::WrongStatus))
+    );
+    assert_eq!(
+        client.try_draw_v42(
+            &room_id,
+            &m1,
+            &Vec::from_array(&env, [m1_secret.clone(), m2_secret.clone()])
+        ),
+        Err(Ok(Error::NotHost))
+    );
+    assert_eq!(
+        client.try_draw_v42(
+            &room_id,
+            &host,
+            &Vec::from_array(&env, [m1_secret.clone(), m3_secret.clone()])
+        ),
+        Err(Ok(Error::InvalidReveal))
+    );
+    let rejected = client.v42_draw_state(&room_id);
+    assert!(!rejected.held);
+    assert!(rejected.revealed_signers.is_empty());
+
+    let reveal_secrets = [m1_secret.clone(), m2_secret.clone()];
+    let winner = client.draw_v42(
+        &room_id,
+        &host,
+        &Vec::from_array(&env, reveal_secrets.clone()),
+    );
+    let held = client.v42_draw_state(&room_id);
+    assert!(held.held);
+    assert_eq!(held.held_round, 1);
+    assert_eq!(held.held_winner, Some(winner.clone()));
+    assert_eq!(held.eligible_count, 4);
+    assert!(held.selected_index < held.eligible_count);
+    assert_eq!(held.proof_signers, Vec::from_array(&env, [m1.clone(), m2.clone()]));
+    assert_eq!(held.proof_secrets, Vec::from_array(&env, reveal_secrets.clone()));
+    assert_eq!(held.revealed_signers.len(), 2);
+    let members = client.get_members(&room_id);
+    assert_eq!(members.get(held.selected_index), Some(winner.clone()));
+    let mut roster = Bytes::new(&env);
+    for member in members.iter() {
+        roster.append(&member.to_xdr(&env));
+    }
+    assert_eq!(held.eligible_hash, env.crypto().sha256(&roster).to_bytes());
+    let mut entropy = contract_id.clone().to_xdr(&env);
+    entropy.append(&room_id.to_xdr(&env));
+    entropy.append(&1u32.to_xdr(&env));
+    entropy.append(&roster);
+    for (signer, secret) in [(&m1, &reveal_secrets[0]), (&m2, &reveal_secrets[1])] {
+        entropy.append(&signer.to_xdr(&env));
+        entropy.append(&Bytes::from(secret.clone()));
+    }
+    assert_eq!(held.entropy_hash, env.crypto().sha256(&entropy).to_bytes());
+    let mut sample = entropy;
+    sample.append(&0u32.to_xdr(&env));
+    let digest = env.crypto().sha256(&sample).to_bytes();
+    let mut ticket = 0u64;
+    for index in 0..8 {
+        ticket = (ticket << 8) | digest.get_unchecked(index) as u64;
+    }
+    assert_eq!(held.selected_index, (ticket % held.eligible_count as u64) as u32);
+    assert_eq!(members.get(held.selected_index), Some(winner.clone()));
+    assert_eq!(token.balance(&contract_id), room_balance);
+    assert_eq!(token.balance(&winner), 2_000_000_000_000 - pot);
+    assert!(!client.has_won(&room_id, &winner));
+    assert_eq!(
+        client.try_finalize_draw(&room_id, &host),
+        Err(Ok(Error::WrongStatus))
+    );
+    assert_eq!(
+        client.try_release_fund_v42(&room_id, &m1),
+        Err(Ok(Error::NotHost))
+    );
+
+    assert_eq!(client.release_fund_v42(&room_id, &host), winner);
+    assert_eq!(token.balance(&contract_id), room_balance - pot);
+    assert_eq!(token.balance(&winner), 2_000_000_000_000);
+    assert!(client.has_won(&room_id, &winner));
+    assert_eq!(client.winner_of(&room_id, &1), winner);
+    assert_eq!(client.get_room(&room_id).round, 2);
+    let released = client.v42_draw_state(&room_id);
+    assert!(!released.held);
+    assert_eq!(released.held_winner, Some(winner));
+    assert_eq!(released.held_round, 1);
+    assert_eq!(released.eligible_count, 4);
+    assert_eq!(released.proof_signers, Vec::from_array(&env, [m1, m2]));
+    assert_eq!(released.proof_secrets, Vec::from_array(&env, reveal_secrets));
+    assert_ne!(released.entropy_hash, BytesN::from_array(&env, &[0; 32]));
+}
+
+#[test]
+fn v42_receipts_remain_queryable_and_past_winners_can_sign_recovery_rounds() {
+    let env = fresh_env();
+    let host = Address::generate(&env);
+    let m1 = Address::generate(&env);
+    let m2 = Address::generate(&env);
+    let m3 = Address::generate(&env);
+    let (contract_id, _, room_id, first) =
+        active_v42_room(&env, &host, [&m1, &m2, &m3], "V42PR1", 2);
+    let client = ArisanRoomsClient::new(&env, &contract_id);
+    set_ts(&env, first);
+
+    let secrets = [
+        BytesN::from_array(&env, &[31; 32]),
+        BytesN::from_array(&env, &[32; 32]),
+    ];
+    client.sign_draw_v42(
+        &room_id,
+        &m1,
+        &v42_commitment_from_secret(&env, &contract_id, room_id, 1, &m1, &secrets[0]),
+    );
+    client.sign_draw_v42(
+        &room_id,
+        &m2,
+        &v42_commitment_from_secret(&env, &contract_id, room_id, 1, &m2, &secrets[1]),
+    );
+    let first_winner = client.draw_v42(
+        &room_id,
+        &host,
+        &Vec::from_array(&env, secrets.clone()),
+    );
+    client.release_fund_v42(&room_id, &host);
+    let first_receipt = client.v42_draw_receipt(&room_id, &1);
+    assert_eq!(first_receipt.winner, first_winner);
+    assert_eq!(first_receipt.secrets, Vec::from_array(&env, secrets));
+
+    // Simulate the host's last action being at least seven days before the
+    // next draw. A prior winner can sign as a member, but cannot be selected.
+    let next = first + cadence_seconds(Cadence::Weekly);
+    set_ts(&env, next);
+    let next_room = client.get_room(&room_id);
+    assert_eq!(next_room.status, RoomStatus::Active);
+    assert_eq!(next_room.round, 2);
+    assert_eq!(next_room.member_count, 4);
+    env.as_contract(&contract_id, || {
+        env.storage()
+            .persistent()
+            .set(&DataKey::V42LastHostActive(room_id), &(next - V42_MASTER_INACTIVE_SECONDS));
+    });
+    assert_eq!(client.v42_draw_state(&room_id).required_signatures, 3);
+    let recovery_secrets = [
+        BytesN::from_array(&env, &[41; 32]),
+        BytesN::from_array(&env, &[42; 32]),
+        BytesN::from_array(&env, &[43; 32]),
+    ];
+    for (signer, secret) in [(&m1, &recovery_secrets[0]), (&m2, &recovery_secrets[1]), (&m3, &recovery_secrets[2])] {
+        client.sign_draw_v42(
+            &room_id,
+            signer,
+            &v42_commitment_from_secret(&env, &contract_id, room_id, 2, signer, secret),
+        );
+    }
+    let state = client.v42_draw_state(&room_id);
+    assert_eq!(state.required_signatures, 3);
+    assert!(state.master_away);
+    let second_winner = client.draw_v42(
+        &room_id,
+        &m1,
+        &Vec::from_array(&env, recovery_secrets.clone()),
+    );
+    client.release_fund_v42(&room_id, &m2);
+
+    let released = client.v42_draw_state(&room_id);
+    assert_eq!(released.held_round, 2);
+    assert_eq!(released.proof_signers.len(), 3);
+    assert_eq!(released.proof_secrets, Vec::from_array(&env, recovery_secrets.clone()));
+    assert_eq!(client.v42_draw_receipt(&room_id, &1).winner, first_winner);
+    let second_receipt = client.v42_draw_receipt(&room_id, &2);
+    assert_eq!(second_receipt.winner, second_winner);
+    assert_eq!(second_receipt.secrets, Vec::from_array(&env, recovery_secrets));
+}
+
+#[test]
+fn v42_recovery_requires_three_signers_and_each_signer_can_draw_and_release() {
+    let env = fresh_env();
+    let host = Address::generate(&env);
+    let m1 = Address::generate(&env);
+    let m2 = Address::generate(&env);
+    let m3 = Address::generate(&env);
+    let (contract_id, token_id, room_id, first) =
+        active_v42_room(&env, &host, [&m1, &m2, &m3], "V42AW1", 8);
+    let client = ArisanRoomsClient::new(&env, &contract_id);
+    let token = TokenClient::new(&env, &token_id);
+    let room_balance = token.balance(&contract_id);
+    set_ts(&env, first);
+    let initial = client.v42_draw_state(&room_id);
+    assert!(initial.master_away);
+    assert_eq!(initial.required_signatures, 3);
+    let secrets = [
+        BytesN::from_array(&env, &[11; 32]),
+        BytesN::from_array(&env, &[12; 32]),
+        BytesN::from_array(&env, &[13; 32]),
+    ];
+    client.sign_draw_v42(
+        &room_id,
+        &m1,
+        &v42_commitment_from_secret(&env, &contract_id, room_id, 1, &m1, &secrets[0]),
+    );
+    client.sign_draw_v42(
+        &room_id,
+        &m2,
+        &v42_commitment_from_secret(&env, &contract_id, room_id, 1, &m2, &secrets[1]),
+    );
+    let two_secrets = Vec::from_array(&env, [secrets[0].clone(), secrets[1].clone()]);
+    assert_eq!(
+        client.try_draw_v42(&room_id, &m1, &two_secrets),
+        Err(Ok(Error::NotEnoughSignatures))
+    );
+    client.sign_draw_v42(
+        &room_id,
+        &m3,
+        &v42_commitment_from_secret(&env, &contract_id, room_id, 1, &m3, &secrets[2]),
+    );
+    assert_eq!(
+        client.try_draw_v42(
+            &room_id,
+            &host,
+            &Vec::from_array(
+                &env,
+                [secrets[0].clone(), secrets[1].clone(), secrets[2].clone()]
+            )
+        ),
+        Err(Ok(Error::NotDrawSigner))
+    );
+    let winner = client.draw_v42(
+        &room_id,
+        &m1,
+        &Vec::from_array(
+            &env,
+            [secrets[0].clone(), secrets[1].clone(), secrets[2].clone()],
+        ),
+    );
+    let held = client.v42_draw_state(&room_id);
+    assert!(held.held_recovery_mode);
+    assert_eq!(held.held_winner, Some(winner.clone()));
+    assert_eq!(token.balance(&contract_id), room_balance);
+    assert_eq!(client.release_fund_v42(&room_id, &m3), winner);
+    assert!(client.has_won(&room_id, &winner));
+}
+
+#[test]
+fn v42_stall_refunds_only_unsettled_member_allocations_after_window_plus_fourteen_days() {
+    let env = fresh_env();
+    let host = Address::generate(&env);
+    let m1 = Address::generate(&env);
+    let m2 = Address::generate(&env);
+    let m3 = Address::generate(&env);
+    let members = [&host, &m1, &m2, &m3];
+    let (contract_id, token_id, room_id, first) =
+        active_v42_room(&env, &host, [&m1, &m2, &m3], "V42RF1", 2);
+    let client = ArisanRoomsClient::new(&env, &contract_id);
+    let token = TokenClient::new(&env, &token_id);
+    let pot = MIN_PROTOTYPE_SHARE_STROOPS * 4;
+    let initial: std::vec::Vec<i128> = members.iter().map(|member| token.balance(member)).collect();
+    set_ts(&env, first);
+    let m1_secret = BytesN::from_array(&env, &[21; 32]);
+    let m2_secret = BytesN::from_array(&env, &[22; 32]);
+    client.sign_draw_v42(
+        &room_id,
+        &m1,
+        &v42_commitment_from_secret(&env, &contract_id, room_id, 1, &m1, &m1_secret),
+    );
+    client.sign_draw_v42(
+        &room_id,
+        &m2,
+        &v42_commitment_from_secret(&env, &contract_id, room_id, 1, &m2, &m2_secret),
+    );
+    let first_winner = client.draw_v42(
+        &room_id,
+        &host,
+        &Vec::from_array(&env, [m1_secret, m2_secret]),
+    );
+    client.release_fund_v42(&room_id, &host);
+    let settled_winner_balance = token.balance(&first_winner);
+    assert_eq!(
+        settled_winner_balance,
+        initial[members.iter().position(|m| *m == &first_winner).unwrap()] + pot
+    );
+
+    let second_at = first + cadence_seconds(Cadence::Weekly);
+    let window_close = second_at + cadence_seconds(Cadence::Weekly);
+    set_ts(&env, window_close + V42_DRAW_STALL_GRACE - 1);
+    assert_eq!(
+        client.try_emergency_dissolve(&room_id, &m1),
+        Err(Ok(Error::NotYet))
+    );
+    set_ts(&env, window_close + V42_DRAW_STALL_GRACE);
+    client.emergency_dissolve(&room_id, &m1);
+
+    assert_eq!(client.get_room(&room_id).status, RoomStatus::Dissolved);
+    assert!(client.has_won(&room_id, &first_winner));
+    assert_eq!(token.balance(&first_winner), settled_winner_balance);
+    for member in members {
+        if member != &first_winner {
+            assert_eq!(
+                token.balance(member),
+                initial[members
+                    .iter()
+                    .position(|candidate| *candidate == member)
+                    .unwrap()]
+                    + pot
+            );
+        }
+    }
+    assert_eq!(token.balance(&contract_id), 0);
+}
+
+#[test]
 fn prototype_creation_rejects_terms_outside_the_prototype_without_charging() {
     let env = fresh_env();
     let admin = Address::generate(&env);
     let host = Address::generate(&env);
     let (token_id, token_admin, token) = setup(&env, &admin);
     token_admin.mint(&host, &2_000_000_000_000);
-    let contract_id = env.register(ArisanRooms, ());
+    let contract_id = env.register(ArisanRooms, (token_id.clone(), false));
     let client = ArisanRoomsClient::new(&env, &contract_id);
-    client.initialize(&token_id);
+
     let now = env.ledger().timestamp();
     let good_first = now + 5 * DAY;
     let good_deadline = now + 3 * DAY;
@@ -534,9 +957,9 @@ fn prototype_schedule_can_change_only_when_enabled_and_before_start() {
     for member in members.iter() {
         token_admin.mint(&member, &2_000_000_000_000);
     }
-    let contract_id = env.register(ArisanRooms, ());
+    let contract_id = env.register(ArisanRooms, (token_id.clone(), false));
     let client = ArisanRoomsClient::new(&env, &contract_id);
-    client.initialize(&token_id);
+
     let now = env.ledger().timestamp();
     let first = now + 5 * DAY;
     let deadline = now + 3 * DAY;
@@ -621,9 +1044,9 @@ fn host_can_cancel_open_room_and_refund_all() {
     let (token_id, token_admin, token) = setup(&env, &admin);
     token_admin.mint(&host, &1_000);
     token_admin.mint(&m1, &1_000);
-    let contract_id = env.register(ArisanRooms, ());
+    let contract_id = env.register(ArisanRooms, (token_id.clone(), false));
     let client = ArisanRoomsClient::new(&env, &contract_id);
-    client.initialize(&token_id);
+
     let first = env.ledger().timestamp() + 4 * DAY;
     let room_id = client.create_room(
         &host,
@@ -653,9 +1076,9 @@ fn cannot_start_before_room_is_full() {
     let (token_id, token_admin, _) = setup(&env, &admin);
     token_admin.mint(&host, &1_000);
     token_admin.mint(&m1, &1_000);
-    let contract_id = env.register(ArisanRooms, ());
+    let contract_id = env.register(ArisanRooms, (token_id.clone(), false));
     let client = ArisanRoomsClient::new(&env, &contract_id);
-    client.initialize(&token_id);
+
     let first = env.ledger().timestamp() + 4 * DAY;
     let room_id = client.create_room(
         &host,
@@ -683,9 +1106,9 @@ fn cannot_start_after_commit_deadline() {
     for member in [&host, &m1, &m2] {
         token_admin.mint(member, &1_000);
     }
-    let contract_id = env.register(ArisanRooms, ());
+    let contract_id = env.register(ArisanRooms, (token_id.clone(), false));
     let client = ArisanRoomsClient::new(&env, &contract_id);
-    client.initialize(&token_id);
+
     let first_commit_at = env.ledger().timestamp() + 4 * DAY;
     let room_id = client.create_room(
         &host,
@@ -712,9 +1135,9 @@ fn anyone_can_cancel_after_join_deadline() {
     let outsider = Address::generate(&env);
     let (token_id, token_admin, token) = setup(&env, &admin);
     token_admin.mint(&host, &1_000);
-    let contract_id = env.register(ArisanRooms, ());
+    let contract_id = env.register(ArisanRooms, (token_id.clone(), false));
     let client = ArisanRoomsClient::new(&env, &contract_id);
-    client.initialize(&token_id);
+
     let first = env.ledger().timestamp() + 4 * DAY;
     let join_deadline = first - DAY;
     let room_id = client.create_room(
@@ -742,9 +1165,9 @@ fn wrong_code_cannot_join() {
     let (token_id, token_admin, _) = setup(&env, &admin);
     token_admin.mint(&host, &1_000);
     token_admin.mint(&m1, &1_000);
-    let contract_id = env.register(ArisanRooms, ());
+    let contract_id = env.register(ArisanRooms, (token_id.clone(), false));
     let client = ArisanRoomsClient::new(&env, &contract_id);
-    client.initialize(&token_id);
+
     let first = env.ledger().timestamp() + 4 * DAY;
     let room_id = client.create_room(
         &host,
@@ -930,9 +1353,9 @@ fn installment_room(
             token_admin.mint(member, &1_000);
         }
     }
-    let contract_id = env.register(ArisanRooms, ());
+    let contract_id = env.register(ArisanRooms, (token_id.clone(), false));
     let client = ArisanRoomsClient::new(env, &contract_id);
-    client.initialize(&token_id);
+
     let deadline = env.ledger().timestamp() + 7 * DAY;
     let room_id = client.create_installment_room(
         host,
@@ -1552,14 +1975,84 @@ fn installment_keepalive_uses_bounded_thresholds_without_renting_network_maximum
 }
 
 #[test]
+fn v42_keepalive_preserves_scheduled_room_state_receipts_and_escrow() {
+    let env = fresh_env();
+    let host = Address::generate(&env);
+    let m1 = Address::generate(&env);
+    let m2 = Address::generate(&env);
+    let m3 = Address::generate(&env);
+    let (contract_id, token_id, room_id, first) =
+        active_v42_room(&env, &host, [&m1, &m2, &m3], "V42TTL", 5);
+    let client = ArisanRoomsClient::new(&env, &contract_id);
+    let token = TokenClient::new(&env, &token_id);
+    let first_secrets = [
+        BytesN::from_array(&env, &[91; 32]),
+        BytesN::from_array(&env, &[92; 32]),
+    ];
+    set_ts(&env, first);
+    client.sign_draw_v42(
+        &room_id,
+        &m1,
+        &v42_commitment_from_secret(&env, &contract_id, room_id, 1, &m1, &first_secrets[0]),
+    );
+    client.sign_draw_v42(
+        &room_id,
+        &m2,
+        &v42_commitment_from_secret(&env, &contract_id, room_id, 1, &m2, &first_secrets[1]),
+    );
+    client.draw_v42(
+        &room_id,
+        &host,
+        &Vec::from_array(&env, first_secrets.clone()),
+    );
+    client.release_fund_v42(&room_id, &host);
+    let original_escrow = token.balance(&contract_id);
+    assert_eq!(original_escrow, MIN_PROTOTYPE_SHARE_STROOPS * 12);
+
+    let start_ts = env.ledger().timestamp();
+    let start_sequence = env.ledger().sequence();
+    // The instance/code TTL is intentionally bounded to seven days. Exercise
+    // the same daily cadence as the keeper instead of attempting recovery
+    // after code has already been archived.
+    for elapsed_days in 1u64..=45 {
+        env.ledger().with_mut(|ledger| {
+            ledger.timestamp = start_ts + elapsed_days * DAY;
+            ledger.sequence_number = start_sequence + elapsed_days as u32 * LEDGERS_PER_DAY;
+        });
+        client.keepalive_room(&room_id);
+        if elapsed_days == 20 || elapsed_days == 45 {
+            env.as_contract(&contract_id, || {
+                assert!(env.storage().instance().get_ttl() >= CODE_TTL_THRESHOLD);
+                for key in [
+                    DataKey::Room(room_id),
+                    DataKey::Members(room_id),
+                    DataKey::PrototypeRoomSettings(room_id),
+                    DataKey::V42LastHostActive(room_id),
+                    DataKey::V42LastDraw(room_id),
+                    DataKey::V42DrawReceipt(room_id, 1),
+                ] {
+                    assert!(env.storage().persistent().get_ttl(&key) >= DATA_TTL_THRESHOLD);
+                }
+            });
+            assert_eq!(client.get_room(&room_id).status, RoomStatus::Active);
+            assert_eq!(
+                client.v42_draw_receipt(&room_id, &1).secrets,
+                Vec::from_array(&env, first_secrets.clone())
+            );
+            assert_eq!(token.balance(&contract_id), original_escrow);
+        }
+    }
+}
+
+#[test]
 fn installment_bounded_ttl_clamps_to_lower_network_maximum() {
     let env = fresh_env();
     let host = Address::generate(&env);
     let admin = Address::generate(&env);
     let (token_id, _, _) = setup(&env, &admin);
-    let contract_id = env.register(ArisanRooms, ());
+    let contract_id = env.register(ArisanRooms, (token_id.clone(), false));
     let client = ArisanRoomsClient::new(&env, &contract_id);
-    client.initialize(&token_id);
+
     env.ledger().set_max_entry_ttl(100_000);
     let id = client.create_installment_room(
         &host,
@@ -1585,9 +2078,9 @@ fn installment_creation_rejects_network_retention_too_short_for_funding() {
     let host = Address::generate(&env);
     let admin = Address::generate(&env);
     let (token_id, _, _) = setup(&env, &admin);
-    let contract_id = env.register(ArisanRooms, ());
+    let contract_id = env.register(ArisanRooms, (token_id.clone(), false));
     let client = ArisanRoomsClient::new(&env, &contract_id);
-    client.initialize(&token_id);
+
     env.ledger().set_max_entry_ttl(100_000);
     assert_eq!(
         client.try_create_installment_room(
@@ -1623,12 +2116,9 @@ fn installment_capabilities_report_version_and_exact_initialized_asset() {
     assert_eq!(info.max_postpone, MAX_POSTPONE_SECONDS);
     assert_eq!(info.first_commit_window, FIRST_COMMIT_WINDOW);
     assert_eq!(info.max_funding_window, MAX_FUNDING_WINDOW);
-    let legacy_id = env.register(ArisanRooms, ());
-    let uninitialized = ArisanRoomsClient::new(&env, &legacy_id);
-    assert_eq!(
-        uninitialized.try_token_address(),
-        Err(Ok(Error::NotInitialized))
-    );
+    let fresh_id = env.register(ArisanRooms, (token_id.clone(), false));
+    let fresh = ArisanRoomsClient::new(&env, &fresh_id);
+    assert_eq!(fresh.token_address(), token_id);
     assert_eq!(client.get_room(&room_id).member_count, 1);
 }
 
@@ -1704,9 +2194,9 @@ fn installment_maximum_roster_can_fund_and_complete_all_twenty_payouts() {
     let env = fresh_env();
     let admin = Address::generate(&env);
     let (token_id, token_admin, token) = setup(&env, &admin);
-    let contract_id = env.register(ArisanRooms, ());
+    let contract_id = env.register(ArisanRooms, (token_id.clone(), false));
     let client = ArisanRoomsClient::new(&env, &contract_id);
-    client.initialize(&token_id);
+
     let mut members: Vec<Address> = Vec::new(&env);
     for _ in 0..MAX_MEMBERS {
         let member = Address::generate(&env);
@@ -1768,12 +2258,12 @@ fn scheduled_room(
     for member in [host, m1, m2] {
         token_admin.mint(member, &1_000);
     }
-    let contract_id = env.register(ArisanRooms, ());
+    let contract_id = env.register(ArisanRooms, (token_id.clone(), false));
     let client = ArisanRoomsClient::new(env, &contract_id);
     // These historical financial fixtures deliberately use contract-address
     // token recipients. The isolated web deployment's G-wallet gate is tested
     // separately below and in independent-wallet live Testnet QA.
-    client.initialize(&token_id);
+
     let funding_deadline = env.ledger().timestamp() + 7 * DAY;
     let first_commit_at = funding_deadline + FIRST_COMMIT_WINDOW;
     let first_draw_at = first_commit_at + SCHEDULED_REVEAL_WINDOW;
@@ -1797,9 +2287,8 @@ fn scheduled_only_initializer_blocks_public_legacy_creates_without_state_or_toke
     let host = account_address(&env, 1);
     let admin = Address::generate(&env);
     let (token_id, _, _) = setup(&env, &admin);
-    let contract_id = env.register(ArisanRooms, ());
+    let contract_id = env.register(ArisanRooms, (token_id.clone(), true));
     let client = ArisanRoomsClient::new(&env, &contract_id);
-    client.initialize_scheduled(&token_id);
     let token = TokenClient::new(&env, &token_id);
     assert!(client.scheduled_only());
     let deadline = env.ledger().timestamp() + DAY;
@@ -1856,10 +2345,10 @@ fn scheduled_only_initializer_blocks_public_legacy_creates_without_state_or_toke
 
     // Old initialization cannot be changed into scheduled-only after rooms
     // exist, and its old entry points retain the original behavior.
-    let legacy_id = env.register(ArisanRooms, ());
+    let legacy_id = env.register(ArisanRooms, (token_id.clone(), false));
     let legacy = ArisanRoomsClient::new(&env, &legacy_id);
     assert!(!legacy.scheduled_only());
-    legacy.initialize(&token_id);
+
     assert!(!legacy.scheduled_only());
     assert_eq!(
         legacy.try_initialize_scheduled(&token_id),
@@ -1869,9 +2358,9 @@ fn scheduled_only_initializer_blocks_public_legacy_creates_without_state_or_toke
     let old_host = Address::generate(&env);
     let (other_token, admin_client, _) = setup(&env, &old_host);
     admin_client.mint(&old_host, &1_000);
-    let compatible_id = env.register(ArisanRooms, ());
+    let compatible_id = env.register(ArisanRooms, (other_token.clone(), false));
     let compatible = ArisanRoomsClient::new(&env, &compatible_id);
-    compatible.initialize(&other_token);
+
     compatible.create_installment_room(
         &old_host,
         &Symbol::new(&env, "OLDINS"),
@@ -1903,9 +2392,8 @@ fn scheduled_only_rejects_contract_addresses_and_accepts_classic_free_joins() {
     let contract_actor = Address::generate(&env);
     let admin = Address::generate(&env);
     let (token, _, _) = setup(&env, &admin);
-    let contract_id = env.register(ArisanRooms, ());
+    let contract_id = env.register(ArisanRooms, (token.clone(), true));
     let client = ArisanRoomsClient::new(&env, &contract_id);
-    client.initialize_scheduled(&token);
     let deadline = env.ledger().timestamp() + DAY;
     let draw = deadline + FIRST_COMMIT_WINDOW + SCHEDULED_REVEAL_WINDOW;
     let code = Symbol::new(&env, "GWAL22");
@@ -1952,9 +2440,8 @@ fn scheduled_codes_and_share_bound_match_supported_web_read_domain() {
     let host = account_address(&env, 1);
     let admin = Address::generate(&env);
     let (token, _, _) = setup(&env, &admin);
-    let contract_id = env.register(ArisanRooms, ());
+    let contract_id = env.register(ArisanRooms, (token.clone(), true));
     let client = ArisanRoomsClient::new(&env, &contract_id);
-    client.initialize_scheduled(&token);
     let deadline = env.ledger().timestamp() + DAY;
     let draw = deadline + FIRST_COMMIT_WINDOW + SCHEDULED_REVEAL_WINDOW;
     let name = SorobanString::from_str(&env, "Safe public terms");
@@ -2287,9 +2774,9 @@ fn scheduled_creation_rejects_bad_intervals_dates_counts_and_amounts_without_sta
     let host = Address::generate(&env);
     let admin = Address::generate(&env);
     let (token_id, _, _) = setup(&env, &admin);
-    let contract_id = env.register(ArisanRooms, ());
+    let contract_id = env.register(ArisanRooms, (token_id.clone(), false));
     let client = ArisanRoomsClient::new(&env, &contract_id);
-    client.initialize(&token_id);
+
     let now = env.ledger().timestamp();
     let funding = now + DAY;
     let draw = funding + FIRST_COMMIT_WINDOW + SCHEDULED_REVEAL_WINDOW;
@@ -2360,9 +2847,9 @@ fn scheduled_exact_maximum_first_draw_and_funding_bounds_are_accepted() {
     let host = Address::generate(&env);
     let admin = Address::generate(&env);
     let (token_id, _, _) = setup(&env, &admin);
-    let contract_id = env.register(ArisanRooms, ());
+    let contract_id = env.register(ArisanRooms, (token_id.clone(), false));
     let client = ArisanRoomsClient::new(&env, &contract_id);
-    client.initialize(&token_id);
+
     let now = env.ledger().timestamp();
     let id = client.create_scheduled_room(
         &host,
@@ -2387,9 +2874,9 @@ fn scheduled_creation_checks_whole_cycle_timestamp_overflow_and_host_authorizati
     let host = Address::generate(&env);
     let admin = Address::generate(&env);
     let (token_id, _, _) = setup(&env, &admin);
-    let contract_id = env.register(ArisanRooms, ());
+    let contract_id = env.register(ArisanRooms, (token_id.clone(), false));
     let client = ArisanRoomsClient::new(&env, &contract_id);
-    client.initialize(&token_id);
+
     let now = env.ledger().timestamp();
     env.mock_auths(&[]);
     assert!(client
@@ -2595,12 +3082,9 @@ fn scheduled_capabilities_are_separate_and_old_create_abis_still_work() {
     );
     assert_eq!(client.locked_of(&legacy_id, &host), 300);
     assert_eq!(client.get_room(&legacy_id).first_kocok, first);
-    let uninitialized_id = env.register(ArisanRooms, ());
-    let uninitialized = ArisanRoomsClient::new(&env, &uninitialized_id);
-    assert_eq!(
-        uninitialized.try_scheduled_contract_info(),
-        Err(Ok(Error::NotInitialized))
-    );
+    let fresh_id = env.register(ArisanRooms, (token_id.clone(), false));
+    let fresh = ArisanRoomsClient::new(&env, &fresh_id);
+    assert_eq!(fresh.token_address(), token_id);
 }
 
 #[test]
@@ -2653,9 +3137,8 @@ fn scheduled_creation_authorization_binds_all_eight_new_arguments() {
     let host = account_address(&env, 1);
     let admin = Address::generate(&env);
     let (token_id, _, _) = setup(&env, &admin);
-    let contract_id = env.register(ArisanRooms, ());
+    let contract_id = env.register(ArisanRooms, (token_id.clone(), true));
     let client = ArisanRoomsClient::new(&env, &contract_id);
-    client.initialize_scheduled(&token_id);
     let code = Symbol::new(&env, "AUTH88");
     let name = SorobanString::from_str(&env, "Authorize agreed terms");
     let deadline = env.ledger().timestamp() + DAY;

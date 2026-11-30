@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import type { arisanList, disasterState, paluwaganState } from "@/app/actions";
+import type { arisanList, paluwaganState } from "@/app/actions";
+import type { disasterV4State } from "@/app/disaster-v4-actions";
 import { vaultOverview, vaultCampaignHistory } from "@/app/vault-read-actions";
 import { createSupabaseBrowser } from "@/lib/supabase/client";
 import { supabaseConfigured } from "@/lib/supabase/env";
@@ -28,7 +29,7 @@ import { readPreviewArisanRoom } from "./arisan-preview";
 
 type Rooms = Awaited<ReturnType<typeof arisanList>>;
 type Campaigns = Awaited<ReturnType<typeof vaultCampaignHistory>>;
-type Pool = Awaited<ReturnType<typeof disasterState>>;
+type Pool = Awaited<ReturnType<typeof disasterV4State>>;
 type LegacyCircle = Awaited<ReturnType<typeof paluwaganState>>;
 type VaultTab = "arisan" | "crowdfund";
 const VAULT_TAB_KEY = "salapi.vaults.tab.v1";

@@ -1,13 +1,14 @@
 .ticker {
+  flex: none;
   display: flex;
   align-items: center;
   min-width: 0;
-  height: 32px;
+  height: 40px;
   margin: 12px 0 0;
   overflow: hidden;
   border: 0;
-  border-radius: 999px;
-  background: #eeeff9;
+  border-radius: 20px;
+  background: var(--sl-tint);
 }
 
 .live {
@@ -15,14 +16,15 @@
   flex: none;
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   height: 100%;
-  padding: 0 8px 0 12px;
+  padding: 0 4px 0 12px;
   background: inherit;
-  color: #ef5260;
-  font-size: 11px;
-  font-weight: 650;
+  color: #b73643;
+  font-size: 12px;
+  font-weight: 600;
   letter-spacing: .04em;
+  text-transform: uppercase;
 }
 
 .live::before {
@@ -31,24 +33,26 @@
   border-radius: 50%;
   background: #ed6868;
   content: "";
+  animation: homeTickerDot 1600ms ease-in-out infinite;
 }
 
-.viewport { min-width: 0; flex: 1; overflow: hidden; }
-.empty { display:block; overflow:hidden; color:#5a5e6d; font-size:13px; line-height:20px; text-overflow:ellipsis; white-space:nowrap; }
-.track { display: flex; width: max-content; animation: homeTicker 76s linear infinite; }
-.item { display: inline-flex; align-items: center; gap: 5px; padding-right: 20px; color: #5a5e6d; font-size: 14px; line-height: 20px; text-decoration: none; white-space: nowrap; }
-.item strong { color: #171717; font-weight: 650; }
+.viewport { min-width: 0; flex: 1; overflow: hidden; mask-image: linear-gradient(90deg, transparent, #000 14px, #000 calc(100% - 28px), transparent); }
+.track { display: flex; width: max-content; animation: homeTicker var(--ticker-duration, 24s) linear infinite; }
+.item { flex: none; display: inline-flex; height: 40px; align-items: center; gap: 8px; padding-left: 14px; color: var(--sl-ink); font-size: 13px; line-height: 18px; text-decoration: none; white-space: nowrap; }
+.item img { flex: none; border-radius: 50%; object-fit: cover; }
+.item strong { font-weight: 600; }
 .ticker:focus-within .track, .ticker:hover .track { animation-play-state: paused; }
 
 @keyframes homeTicker { to { transform: translateX(-50%); } }
+@keyframes homeTickerDot { 50% { opacity: .35; } }
 
-:global([data-theme="dark"]) .ticker { background: #26263b; }
-:global([data-theme="dark"]) .live { color: #ef727c; }
-:global([data-theme="dark"]) .item { color: #a3a3a3; }
-:global([data-theme="dark"]) .item strong { color: #fff; }
-:global([data-theme="dark"]) .empty { color: #c2c6d1; }
-
+@media (max-height: 760px) {
+  .ticker, .item { height: 34px; }
+  .item { gap: 6px; font-size: 12px; line-height: 16px; }
+  .item img { width: 20px; height: 20px; }
+}
 @media (prefers-reduced-motion: reduce) {
-  .track { width: auto; flex-wrap: wrap; animation: none; }
-  .item:nth-child(n + 4) { display: none; }
+  .track, .live::before { animation: none; }
+  .viewport { overflow-x: auto; scrollbar-width: none; }
+  .item[aria-hidden="true"] { display: none; }
 }

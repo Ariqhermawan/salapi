@@ -2,8 +2,18 @@
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useRef } from "react";
-import { House, Pulse, User, Users } from "@phosphor-icons/react";
-import { TabBar, Ico, type Tab } from "@/components/ui/kit";
+import {
+  RiAddLine,
+  RiGroupFill,
+  RiGroupLine,
+  RiHome5Fill,
+  RiHome5Line,
+  RiPulseFill,
+  RiPulseLine,
+  RiUserFill,
+  RiUserLine,
+} from "@remixicon/react";
+import { TabBar, type Tab } from "@/components/ui/kit";
 import { useT } from "@/components/I18nProvider";
 import { homeCopy } from "@/lib/i18n/revamp-home";
 
@@ -26,6 +36,8 @@ export default function BottomNav() {
     path === "/signin" ||
     path === "/receive" ||
     path === "/you/invite" ||
+    path === "/you/kyc-tier" ||
+    path === "/you/verify" ||
     path.startsWith("/you/verify/preview") ||
     path === "/you/heard" ||
     path === "/offline" ||
@@ -52,11 +64,11 @@ export default function BottomNav() {
   }
 
   const items: Tab[] = [
-    { id: "/app", label: t("nav.home"), icon: ({ size, active } = {}) => <House size={size} weight={active ? "fill" : "regular"} /> },
-    { id: "/vaults", label: "Arisan", icon: ({ size, active } = {}) => <Users size={size} weight={active ? "fill" : "regular"} /> },
-    { id: "/create", label: homeCopy(locale, "Cause"), icon: Ico.plus, fab: true },
-    { id: "/activity", label: t("nav.activity"), icon: ({ size, active } = {}) => <Pulse size={size} weight={active ? "bold" : "regular"} /> },
-    { id: "/you", label: t("common.you"), icon: ({ size, active } = {}) => <User size={size} weight={active ? "fill" : "regular"} /> },
+    { id: "/app", label: t("nav.home"), icon: ({ size, active } = {}) => active ? <RiHome5Fill size={size} /> : <RiHome5Line size={size} /> },
+    { id: "/vaults", label: "Arisan", icon: ({ size, active } = {}) => active ? <RiGroupFill size={size} /> : <RiGroupLine size={size} /> },
+    { id: "/create", label: homeCopy(locale, "Cause"), icon: ({ size } = {}) => <RiAddLine size={size} />, fab: true },
+    { id: "/activity", label: t("nav.activity"), icon: ({ size, active } = {}) => active ? <RiPulseFill size={size} /> : <RiPulseLine size={size} /> },
+    { id: "/you", label: t("common.you"), icon: ({ size, active } = {}) => active ? <RiUserFill size={size} /> : <RiUserLine size={size} /> },
   ];
 
   // Highlight the tab whose section the current path is under. If the path

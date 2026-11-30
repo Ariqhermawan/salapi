@@ -18,6 +18,10 @@ import {
   arisanFriendsJoin,
   arisanPostpone,
   arisanUpdateRoomSchedule,
+  arisanSignDrawV42,
+  arisanDrawV42,
+  arisanReleaseFundV42,
+  arisanCloseStalledV42,
 } from "@/app/actions";
 import { useT } from "@/components/I18nProvider";
 import {
@@ -79,7 +83,7 @@ function loadLocalRoom(roomId: number, scenario?: PreviewScenario): ReadyRoom {
   const isHost = !active && !joined && !left;
   const names = created ? ["Ariqhermawan"] : active ? ["Ariqhermawan", "Farrel", "Maya", "Rina", "Bayu"] : ["Ariqhermawan", "Farrel"];
   const seats = names.map((label,i) => ({ addr: i === 0 ? PREVIEW_WALLET : `LOCAL_MEMBER_${i}`, label, fundedStroops: (shareStroops * BigInt(target)).toString(), won: active && i === 1, committed: active && i === 2, revealed: false, isYou: i === 0 })).filter(seat => !left || !seat.isYou);
-  const room: ReadyRoom = { ready: true, id: roomId, viewer: PREVIEW_WALLET, viewerIdentity: "unverified", name: created && draft ? draft.name : active ? "Kapitbahay Circle" : "Family Circle", code: left ? null : created ? "NEW234" : active ? "DRW789" : "FAM234", host: joined || left || active ? "LOCAL_MEMBER_1" : PREVIEW_WALLET, hostLabel: joined || left || active ? "Farrel" : "Ariqhermawan", cadence: created && draft ? draft.cadence : active ? "Biweekly" : "Weekly", cadenceSecs: 604800, memberTarget: target, memberCount: seats.length, sharePesos: share, shareStroops: shareStroops.toString(), depositStroops: (shareStroops * BigInt(target)).toString(), sharePeso: String(share), potPesos: share*target, potPeso: String(share*target), status: cancelled ? "Dissolved" : active ? "Active" : "Open", round: active ? 2 : 0, drawPhase: active ? "Commit" : null, firstKocok: time+86400, joinDeadline: time+43200, timeZone: null, scheduleEditable: false, commitAt: time+3600, revealAt: time+7200, nextActionAt: time+3600, commitCount: active ? 1 : 0, revealCount: 0, eligibleCount: active ? 3 : target, seats, winners: active ? [{ round: 1, addr: "LOCAL_MEMBER_1", label: "Farrel", ts: time-604800 }] : [], isMember: !left, isHost, canUseDemoFriends: isHost, readyToStart: !cancelled && !active && !joined && !left && seats.length === target, canCommit: active, canReveal: false, canFinalize: false };
+  const room: ReadyRoom = { ready: true, id: roomId, protocolVersion: 1, v42: null, viewer: PREVIEW_WALLET, viewerIdentity: "unverified", name: created && draft ? draft.name : active ? "Kapitbahay Circle" : "Family Circle", code: left ? null : created ? "NEW234" : active ? "DRW789" : "FAM234", host: joined || left || active ? "LOCAL_MEMBER_1" : PREVIEW_WALLET, hostLabel: joined || left || active ? "Farrel" : "Ariqhermawan", cadence: created && draft ? draft.cadence : active ? "Biweekly" : "Weekly", cadenceSecs: 604800, memberTarget: target, memberCount: seats.length, sharePesos: share, shareStroops: shareStroops.toString(), depositStroops: (shareStroops * BigInt(target)).toString(), sharePeso: String(share), potPesos: share*target, potPeso: String(share*target), status: cancelled ? "Dissolved" : active ? "Active" : "Open", round: active ? 2 : 0, drawPhase: active ? "Commit" : null, firstKocok: time+86400, joinDeadline: time+43200, timeZone: null, scheduleEditable: false, commitAt: time+3600, revealAt: time+7200, nextActionAt: time+3600, commitCount: active ? 1 : 0, revealCount: 0, eligibleCount: active ? 3 : target, seats, winners: active ? [{ round: 1, addr: "LOCAL_MEMBER_1", label: "Farrel", ts: time-604800 }] : [], isMember: !left, isHost, canUseDemoFriends: isHost, readyToStart: !cancelled && !active && !joined && !left && seats.length === target, canCommit: active, canReveal: false, canFinalize: false };
   if (!scenario) return room;
   if (scenario === "countdown") {
     const seats = [...room.seats];
@@ -261,10 +265,64 @@ function Roulette({
   );
 }
 
+/** Prototype #16 draw table. The winner address comes from a confirmed
+ * contract draw; this animation only presents that recorded result. */
+function DrawTableV42({
+  seats,
+  winner,
+  onDone,
+}: {
+  seats: { addr: string; label: string; identity?: MemberIdentity }[];
+  winner: string;
+  onDone: () => void;
+}) {
+  const winnerIndex = seats.findIndex((seat) => seat.addr === winner);
+  const stop = Math.max(0, winnerIndex);
+  const [at, setAt] = useState(0);
+  const [done, setDone] = useState(false);
+  const onDoneRef = useRef(onDone);
+  useEffect(() => { onDoneRef.current = onDone; }, [onDone]);
+  useEffect(() => {
+    if (!seats.length || winnerIndex < 0) return;
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const hops = reduced ? 0 : seats.length * 3 + stop;
+    let count = 0;
+    let timer = 0;
+    const hop = () => {
+      if (count >= hops) {
+        setAt(stop);
+        setDone(true);
+        timer = window.setTimeout(() => onDoneRef.current(), 1400);
+        return;
+      }
+      count += 1;
+      setAt(count % seats.length);
+      timer = window.setTimeout(hop, 90 + Math.max(0, count - (hops - seats.length)) * 70);
+    };
+    timer = window.setTimeout(hop, 400);
+    return () => window.clearTimeout(timer);
+  }, [seats.length, stop, winnerIndex]);
+  const winnerSeat = seats.find((seat) => seat.addr === winner);
+  const winnerName = winnerSeat?.label ?? "Winner";
+  return <div className={styles.tableWrap} aria-live="polite">
+    <div className={styles.table} data-done={done || undefined}>
+      <span className={styles.tableTop} aria-hidden="true">{done ? "Drawn" : "Drawing…"}</span>
+      {seats.map((seat, index) => {
+        const angle = (index / seats.length) * 2 * Math.PI - Math.PI / 2;
+        return <span key={seat.addr} className={styles.tableSeat} data-on={index === at || undefined}
+          style={{ left: `${50 + 42 * Math.cos(angle)}%`, top: `${50 + 42 * Math.sin(angle)}%` }} aria-hidden="true">
+          <ArisanMemberAvatar address={seat.addr} identity={seat.identity} previewLabel={seat.label} size={44} />
+        </span>;
+      })}
+    </div>
+    <p>{done ? `${winnerName} gets this round's pot` : "Picking one member at random"}</p>
+  </div>;
+}
+
 // ─────────────────────────────────────────────────────────────
 // Main screen — polymorphic per RoomStatus.
 // ─────────────────────────────────────────────────────────────
-export default function ArisanRoomScreen({ roomId, previewScenario, locationSetupPending = false }: { roomId: number; previewScenario?: PreviewScenario; locationSetupPending?: boolean }) {
+export default function ArisanRoomScreen({ roomId, contractId, previewScenario, locationSetupPending = false }: { roomId: number; contractId?: string; previewScenario?: PreviewScenario; locationSetupPending?: boolean }) {
   const submission = useUnresolvedSubmission("arisan:rooms");
   const { t, currency, locale } = useT();
   const roomCopy = arisanRoomCopy(locale);
@@ -280,6 +338,7 @@ export default function ArisanRoomScreen({ roomId, previewScenario, locationSetu
     link?: string;
     winnerLabel: string;
   } | null>(null);
+  const [v42Animation, setV42Animation] = useState<{ winner: string; link?: string } | null>(null);
   const [copied, setCopied] = useState(false);
   const [roomTab, setRoomTab] = useState<"schedule" | "history">("schedule");
   const [fallbackConsent, setFallbackConsent] = useState<string | null>(null);
@@ -288,7 +347,7 @@ export default function ArisanRoomScreen({ roomId, previewScenario, locationSetu
   const [scheduleError, setScheduleError] = useState("");
   const scheduleDialog = useRef<HTMLDialogElement>(null);
   const history = useRef<HTMLDetailsElement>(null);
-  const identities = useArisanMemberIdentities("upfront", roomId, st?.ready ? st.seats.map(seat => seat.addr) : [], st?.ready ? st.viewer : null);
+  const identities = useArisanMemberIdentities("upfront", roomId, st?.ready ? st.seats.map(seat => seat.addr) : [], st?.ready ? st.viewer : null, st?.ready ? st.contractId : contractId);
   const memberName = (address: string, previewLabel?: string) => arisanMemberName(address, identities.get(address), isLocalPreview ? previewLabel : undefined);
 
   useEffect(() => {
@@ -305,7 +364,7 @@ export default function ArisanRoomScreen({ roomId, previewScenario, locationSetu
   async function readLatestRoom(): Promise<State | null> {
     if (isLocalPreview) return null;
     try {
-      const room = await arisanRoomState(roomId);
+      const room = await arisanRoomState(roomId, contractId);
       setSt(room);
       return room;
     } catch {
@@ -335,7 +394,7 @@ export default function ArisanRoomScreen({ roomId, previewScenario, locationSetu
     setScheduleError("");
     start(async () => {
       try {
-        const result = await submission.run(() => arisanUpdateRoomSchedule({ roomId, cadence: scheduleDraft.cadence, firstKocok, joinDeadline, timeZone: scheduleDraft.timeZone }));
+        const result = await submission.run(() => arisanUpdateRoomSchedule({ roomId, contractId: st.contractId, cadence: scheduleDraft.cadence, firstKocok, joinDeadline, timeZone: scheduleDraft.timeZone }));
         if (!result) return;
         if (!result.ok) {
           setScheduleError(result.error || "The schedule could not be saved. Refresh the room before retrying.");
@@ -363,7 +422,7 @@ export default function ArisanRoomScreen({ roomId, previewScenario, locationSetu
       if (poll) clearInterval(poll);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [roomId, previewScenario]);
+  }, [roomId, contractId, previewScenario]);
 
   function run<
     T extends { ok: boolean; link?: string; error?: string; errorKey?: string; pending?: boolean },
@@ -448,7 +507,7 @@ export default function ArisanRoomScreen({ roomId, previewScenario, locationSetu
     start(async () => {
       setMsg(null);
       try {
-        const r: FinalizeResult | null = await submission.run(() => arisanFinalize(roomId));
+        const r: FinalizeResult | null = await submission.run(() => arisanFinalize(roomId, st.contractId));
         if (!r) return;
         if (!r.ok) {
           setMsg({ tone: "err", text: r.error || t("arisan.somethingWrong") });
@@ -477,6 +536,26 @@ export default function ArisanRoomScreen({ roomId, previewScenario, locationSetu
     });
   }
 
+  function doDrawV42() {
+    if (pending || !st?.ready || st.protocolVersion !== 2 || !st.v42?.canDraw) return;
+    start(async () => {
+      setMsg(null);
+      try {
+        const result = await submission.run(() => arisanDrawV42(st.id, st.contractId));
+        if (!result) return;
+        if (!result.ok) {
+          setMsg({ tone: "err", text: result.error || roomCopy.notConfirmed });
+          await refresh();
+          return;
+        }
+        setV42Animation({ winner: result.winner, link: result.link });
+        await refresh();
+      } catch (error) {
+        setMsg({ tone: "err", text: error instanceof Error ? error.message : roomCopy.notConfirmed });
+      }
+    });
+  }
+
   function copyCode() {
     if (!st || !st.ready || !st.code) return;
     navigator.clipboard?.writeText(st.code).then(() => {
@@ -497,14 +576,19 @@ export default function ArisanRoomScreen({ roomId, previewScenario, locationSetu
   const seatsFull = st.memberCount >= st.memberTarget;
   const joinWindowClosed = now >= st.joinDeadline;
   const awaitingMembers = st.status === "Open" && !seatsFull && !joinWindowClosed;
-  const countdownAt = st.status === "Open" ? awaitingMembers ? st.joinDeadline : st.firstKocok : st.nextActionAt;
+  const v42 = st.protocolVersion === 2 ? st.v42 : null;
+  const countdownAt = st.status === "Open" ? awaitingMembers ? st.joinDeadline : st.firstKocok
+    : v42 ? v42.held ? now : now < v42.drawAt ? v42.drawAt : v42.windowClosesAt
+    : st.nextActionAt;
   const countdown = Math.max(0, countdownAt - now);
   const countdownLabel = st.status === "Open"
     ? staleOpen ? "Start window closed" : awaitingMembers ? "Join deadline in" : "First draw in"
     : st.status === "Done" || st.status === "Dissolved" ? "Room closed"
+    : v42 ? v42.held ? "Fund held" : now < v42.drawAt ? "Draw opens in" : "Draw window closes in"
     : st.drawPhase === "Commit" ? t("arisan.draw.commitClosesIn")
     : st.drawPhase === "Reveal" ? t("arisan.draw.revealClosesIn") : t("arisan.draw.readyToFinalize");
   const countdownValue = st.status === "Done" || st.status === "Dissolved" || staleOpen ? "-"
+    : v42?.held ? "Held"
     : st.drawPhase === "Finalizable" ? "Ready" : fmtCountdown(countdown);
   const clockSeconds = Math.max(0, countdown);
   const firstDrawClock: [string, string][] = [
@@ -537,8 +621,8 @@ export default function ArisanRoomScreen({ roomId, previewScenario, locationSetu
   const editJoinDeadline = parseArisanZonedDateTime(scheduleDraft.deadlineDate, scheduleDraft.deadlineTime, scheduleDraft.timeZone);
   const editScheduleValid = editFirstKocok !== null && editJoinDeadline !== null && editJoinDeadline > now
     && editFirstKocok > editJoinDeadline && editFirstKocok - now <= 365 * 86400;
-  const canPostpone = st.status === "Active" && st.round <= st.memberTarget && st.isHost && st.drawPhase === "Commit" && st.commitCount === 0;
-  const fallback = !isLocalPreview && st.status === "Active" && st.drawPhase === "Finalizable" && st.revealCount === 0 && st.eligibleCount > 1;
+  const canPostpone = st.protocolVersion !== 2 && st.status === "Active" && st.round <= st.memberTarget && st.isHost && st.drawPhase === "Commit" && st.commitCount === 0;
+  const fallback = st.protocolVersion !== 2 && !isLocalPreview && st.status === "Active" && st.drawPhase === "Finalizable" && st.revealCount === 0 && st.eligibleCount > 1;
   const fallbackKey = `${st.id}:${st.round}:${st.revealAt}:${st.viewer}:${st.viewerIdentity}`;
   const completedEntries = isLocalPreview ? st.seats.filter(seat => !seat.won && seat.committed && seat.revealed).length : st.revealCount;
   const phaseLabels = { Commit: roomCopy.enterDraw, Reveal: roomCopy.completeEntry, Finalizable: roomCopy.drawWinner };
@@ -585,7 +669,7 @@ export default function ArisanRoomScreen({ roomId, previewScenario, locationSetu
           <div className={styles.avatars} aria-hidden="true">{st.seats.slice(0,5).map(seat => <ArisanMemberAvatar key={seat.addr} address={seat.addr} identity={identities.get(seat.addr)} previewLabel={isLocalPreview ? seat.label : undefined} size={29} />)}{st.seats.length > 5 ? <span className={styles.moreAvatars}>+{st.seats.length-5}</span> : null}</div>
           <div><strong>{st.memberCount}/{st.memberTarget} {t("arisan.members")}</strong><span>{memberSummary}</span></div>
         </div>
-        {st.status === "Active" ? <div className={styles.phaseRail} aria-label="Current draw phase">{(["Commit","Reveal","Finalizable"] as const).map((phase, index) => <span key={phase} className={st.drawPhase === phase ? styles.currentPhase : undefined}>{index + 1}. {phaseLabels[phase]}</span>)}</div> : null}
+        {st.status === "Active" && st.protocolVersion !== 2 ? <div className={styles.phaseRail} aria-label="Current draw phase">{(["Commit","Reveal","Finalizable"] as const).map((phase, index) => <span key={phase} className={st.drawPhase === phase ? styles.currentPhase : undefined}>{index + 1}. {phaseLabels[phase]}</span>)}</div> : null}
         <div className={styles.moneyBand} aria-label="Room amounts and timing">
           <div><span>{st.status === "Open" ? "Target round pot" : "Round pot"}</span><strong>{formatLocal(st.potPesos,currency)}</strong><small>{st.status === "Active" ? phaseSummary : st.memberCount + "/" + st.memberTarget + " members"}</small></div>
           <div><span>Share per round</span><strong>{formatLocal(st.sharePesos,currency)}</strong><small>{st.memberTarget} rounds</small></div>
@@ -598,15 +682,63 @@ export default function ArisanRoomScreen({ roomId, previewScenario, locationSetu
         <div className={styles.clock} role="timer" aria-label={`First draw in ${firstDrawClock.map(([value, unit]) => `${Number(value)} ${unit}`).join(" ")}`}>
           {firstDrawClock.map(([value, unit]) => <span key={unit}><b>{value}</b><i>{unit}</i></span>)}
         </div>
-        <p>{st.timeZone ? formatArisanScheduleTime(st.firstKocok, st.timeZone, timeLocale) : dateTime(st.firstKocok)}. The room can start at the scheduled time. Members then enter and reveal before the contract draws.</p>
+        <p>{st.timeZone ? formatArisanScheduleTime(st.firstKocok, st.timeZone, timeLocale) : dateTime(st.firstKocok)}. {st.protocolVersion === 2 ? "On draw day, two members sign and the Room Master starts the draw. The fund stays held until its separate release." : "The room can start at the scheduled time. Members then enter and reveal before the contract draws."}</p>
       </section> : null}
 
-      {st.status === "Active" ? <section className={styles.nextStep} data-testid="arisan-next-step" aria-labelledby="arisan-next-title">
+      {st.status === "Active" && st.protocolVersion === 2 && v42 ? <section className={styles.stage} data-testid="arisan-v42-stage" aria-labelledby="arisan-v42-title">
+        {v42Animation ? <DrawTableV42
+          seats={st.seats.filter(seat => !seat.won).map(seat => ({ ...seat, label: memberName(seat.addr, seat.label), identity: identities.get(seat.addr) }))}
+          winner={v42Animation.winner}
+          onDone={() => {
+            const winner = st.seats.find(seat => seat.addr === v42Animation.winner);
+            setV42Animation(null);
+            setMsg({ tone: "ok", text: `${winner ? memberName(winner.addr, winner.label) : "The selected member"} is recorded as this round's winner. The fund remains held until Release fund is confirmed.`, link: v42Animation.link });
+            void refresh();
+          }}
+        /> : v42.held ? <>
+          <p className={styles.stageEyebrow}>Round {v42.heldRound} of {st.memberTarget}</p>
+          <div className={styles.winner}>
+            <ArisanMemberAvatar address={v42.heldWinner!} identity={identities.get(v42.heldWinner!)} size={44} />
+            <span><strong>{v42.heldWinner === st.viewer ? "You won this round" : `${memberName(v42.heldWinner!, "Winner")} won this round`}</strong><small>{formatLocal(st.potPesos, currency)} · Testnet XLM</small></span>
+            <Chip kind="neutral">Held</Chip>
+          </div>
+          {v42.canRelease ? <div className={styles.v42Actions}><Btn kind="primary" onClick={() => run(() => arisanReleaseFundV42(st.id, st.contractId), "Fund release confirmed.")} disabled={pending} loading={pending}>Release fund</Btn></div> : null}
+          {!v42.canRelease && !v42.canCloseStalled ? <p className={styles.away}>{v42.heldRecoveryMode ? "A draw signer can release this fund." : `Waiting for ${st.hostLabel} to release the fund.`}</p> : null}
+          {v42.canCloseStalled ? <div className={styles.v42Actions}><Btn kind="secondary" onClick={() => run(() => arisanCloseStalledV42(st.id, st.contractId), "Room closed. Unwon member allocations were returned.")} disabled={pending} loading={pending}>Close room and return unwon deposits</Btn></div> : null}
+          <p className={styles.stageFoot}>{v42.canRelease ? `Releasing sends the full pot to ${v42.heldWinner === st.viewer ? "your balance" : memberName(v42.heldWinner!, "the winner")}.` : `Draw opened ${dateTime(v42.drawAt)}. The room can close if this round remains stalled through ${dateTime(v42.windowClosesAt + 14 * 86400)}.`}</p>
+        </> : v42.released ? <>
+          <p className={styles.stageEyebrow}>Round {v42.heldRound} of {st.memberTarget}</p>
+          <div className={styles.winner}>
+            <ArisanMemberAvatar address={v42.heldWinner!} identity={identities.get(v42.heldWinner!)} size={44} />
+            <span><strong>{v42.heldWinner === st.viewer ? "You won this round" : `${memberName(v42.heldWinner!, "Winner")} won this round`}</strong><small>{formatLocal(st.potPesos, currency)} · Testnet XLM</small></span>
+            <Chip kind="success">Released</Chip>
+          </div>
+          <p className={styles.stageFoot}>Next draw: {dateTime(v42.drawAt)}.</p>
+        </> : <>
+          <p className={styles.stageEyebrow}>{now < v42.drawAt ? "Upcoming draw" : now >= v42.windowClosesAt ? "Draw window closed" : "Draw day"} · Round {Math.min(st.round, st.memberTarget)}</p>
+          <h2 id="arisan-v42-title">{`${Math.min(v42.signers.length, v42.requiredSignatures)} of ${v42.requiredSignatures} signatures`}</h2>
+          {v42.masterAway ? <p className={styles.away}>{st.hostLabel} is the Room Master and has been inactive for 7 days. Three members can sign and run the draw.</p> : null}
+          <div className={styles.signs}>
+            {Array.from({ length: v42.requiredSignatures }, (_, index) => <span key={index} className={styles.sign} data-on={index < v42.signers.length || undefined}>
+              {index < v42.signers.length ? <><span aria-hidden="true"><Ico.check size={14} /></span>{memberName(v42.signers[index], "Member")}</> : "Waiting"}
+            </span>)}
+          </div>
+          <div className={styles.v42Actions}>
+            {!st.isHost && v42.canSign ? <Btn kind="primary" onClick={() => run(() => arisanSignDrawV42(st.id, st.contractId), "Your draw signature is saved.")} disabled={pending} loading={pending}>Sign the draw</Btn> : null}
+            {!v42.recoveryMode && st.isHost ? <Btn kind="primary" onClick={doDrawV42} disabled={!v42.canDraw || pending} loading={pending}>Draw</Btn> : null}
+            {v42.recoveryMode && v42.signers.includes(st.viewer ?? "") ? <Btn kind="primary" onClick={doDrawV42} disabled={!v42.canDraw || pending} loading={pending}>Start the draw</Btn> : null}
+          </div>
+          <p className={styles.stageFoot}>{now < v42.drawAt ? `The draw opens ${dateTime(v42.drawAt)}.` : now >= v42.windowClosesAt ? `This draw window closed ${dateTime(v42.windowClosesAt)}. Members can close the room after ${dateTime(v42.windowClosesAt + 14 * 86400)} if it remains stalled.` : st.isHost ? v42.canDraw ? "Two members signed. The contract selects from the fixed eligible list." : "The draw opens after two distinct non-master members sign." : v42.recoveryMode ? v42.canDraw ? "Three members signed. Any signer can start the draw." : "The draw opens after three distinct non-master members sign." : v42.signers.includes(st.viewer ?? "") ? `Signed. Waiting for ${st.hostLabel} to press Draw.` : `Your signature lets ${st.hostLabel} run the draw.`}</p>
+          {v42.canCloseStalled ? <div className={styles.v42Actions}><Btn kind="secondary" onClick={() => run(() => arisanCloseStalledV42(st.id, st.contractId), "Room closed. Unwon member allocations were returned.")} disabled={pending} loading={pending}>Close room and return unwon deposits</Btn></div> : null}
+        </>}
+      </section> : null}
+
+      {st.status === "Active" && st.protocolVersion !== 2 ? <section className={styles.nextStep} data-testid="arisan-next-step" aria-labelledby="arisan-next-title">
         <span>{roomCopy.nextStep}</span><small className={styles.drawStageEyebrow}>{`Draw day · Round ${Math.min(st.round,st.memberTarget)} of ${st.memberTarget}`}</small><h2 id="arisan-next-title">{st.drawPhase ? phaseLabels[st.drawPhase] : t("common.loading")}</h2><p>{stepHelp}</p>
         <div className={styles.entryProgress} aria-label={progressLabel}>{Array.from({ length: Math.min(20, Math.max(progressTotal, 1)) }, (_, index) => <i key={index} data-complete={index < progressDone || undefined} />)}</div><small>{progressLabel}</small>
         <section className={styles.primaryAction} aria-label="Your next action">
-          {st.round <= st.memberTarget && st.drawPhase === "Commit" ? <Btn kind="primary" onClick={() => run(() => arisanCommit(st.id),t("arisan.draw.committedOk"),"commit")} disabled={viewerAlreadyPaid || !st.isMember || !st.canCommit || pending} loading={pending && !roulette}>{viewerAlreadyPaid ? roomCopy.paidStatus : !st.isMember ? roomCopy.guestDraw : st.canCommit ? roomCopy.enterDraw : roomCopy.entrySaved}</Btn> : null}
-          {st.round <= st.memberTarget && st.drawPhase === "Reveal" ? <Btn kind="primary" onClick={() => run(() => arisanReveal(st.id),t("arisan.draw.revealedOk"),"reveal")} disabled={viewerAlreadyPaid || !st.isMember || !viewerSeat?.committed || !st.canReveal || pending} loading={pending && !roulette}>{viewerAlreadyPaid ? roomCopy.paidStatus : !st.isMember ? roomCopy.guestDraw : !viewerSeat?.committed ? roomCopy.missedEntry : st.canReveal ? roomCopy.completeEntry : roomCopy.entryComplete}</Btn> : null}
+          {st.round <= st.memberTarget && st.drawPhase === "Commit" ? <Btn kind="primary" onClick={() => run(() => arisanCommit(st.id, st.contractId),t("arisan.draw.committedOk"),"commit")} disabled={viewerAlreadyPaid || !st.isMember || !st.canCommit || pending} loading={pending && !roulette}>{viewerAlreadyPaid ? roomCopy.paidStatus : !st.isMember ? roomCopy.guestDraw : st.canCommit ? roomCopy.enterDraw : roomCopy.entrySaved}</Btn> : null}
+          {st.round <= st.memberTarget && st.drawPhase === "Reveal" ? <Btn kind="primary" onClick={() => run(() => arisanReveal(st.id, st.contractId),t("arisan.draw.revealedOk"),"reveal")} disabled={viewerAlreadyPaid || !st.isMember || !viewerSeat?.committed || !st.canReveal || pending} loading={pending && !roulette}>{viewerAlreadyPaid ? roomCopy.paidStatus : !st.isMember ? roomCopy.guestDraw : !viewerSeat?.committed ? roomCopy.missedEntry : st.canReveal ? roomCopy.completeEntry : roomCopy.entryComplete}</Btn> : null}
           {st.round <= st.memberTarget && st.drawPhase === "Finalizable" ? <Btn kind="primary" onClick={doFinalize} disabled={!st.canFinalize || pending || !!roulette || fallback && fallbackConsent !== fallbackKey} loading={pending && !roulette}>{fallback ? roomCopy.fallbackCta : st.eligibleCount === 1 ? roomCopy.finalPayout : completedEntries === 1 ? roomCopy.completePayout : roomCopy.drawWinner} · {formatLocal(st.potPesos,currency)}</Btn> : null}
         </section>
         {isLocalPreview ? <p>{roomCopy.previewTiming}</p> : <><dl className={styles.schedule}>
@@ -619,7 +751,7 @@ export default function ArisanRoomScreen({ roomId, previewScenario, locationSetu
       {fallback ? <section className={styles.fallbackWarning} role="alert" data-testid="arisan-fallback-warning"><strong>{roomCopy.fallbackTitle}</strong><p>{roomCopy.fallbackHelp}</p>{st.canFinalize ? <label><input type="checkbox" checked={fallbackConsent === fallbackKey} onChange={event => setFallbackConsent(event.target.checked ? fallbackKey : null)} />{roomCopy.fallbackAck}</label> : null}</section> : null}
 
       {st.status !== "Active" ? <section className={styles.primaryAction} aria-label="Your next action">
-        {st.status === "Open" && st.readyToStart && !staleOpen ? <Btn kind="primary" leading={Ico.send({ size:18,c:"#fff" })} onClick={() => run(() => arisanStart(st.id),t("arisan.room.startedOk"),"start")} disabled={pending} loading={pending && !roulette}>{t("arisan.room.startCta")}</Btn> : null}
+        {st.status === "Open" && st.readyToStart && !staleOpen ? <Btn kind="primary" leading={Ico.send({ size:18,c:"#fff" })} onClick={() => run(() => arisanStart(st.id, st.contractId),t("arisan.room.startedOk"),"start")} disabled={pending} loading={pending && !roulette}>{t("arisan.room.startCta")}</Btn> : null}
         {st.status === "Done" ? <div className={styles.complete}><strong>{t("arisan.room.doneTitle")}</strong><p>{isLocalPreview ? "Every example member has received one payout. This local preview sent no transactions." : t("arisan.room.doneBody")}</p><p>{roomCopy.newCycleHelp}</p><nav className={styles.completedActions} aria-label={roomCopy.nextStep}>
           {latestWinner ? <button type="button" onClick={openHistory}>{roomCopy.viewHistory}</button> : null}
           <Link href="/arisan/new">{roomCopy.newCycle}</Link><Link href="/arisan">{roomCopy.allRooms}</Link><Link href="/app">{roomCopy.home}</Link>
@@ -657,14 +789,14 @@ export default function ArisanRoomScreen({ roomId, previewScenario, locationSetu
         {st.scheduleEditable && st.status === "Open" ? <div className={styles.scheduleTabAction}>{st.isHost ? <button type="button" onClick={() => openScheduleEditor(st)}>Edit schedule · Until the room starts</button> : <span>The room opener can change the schedule until it starts.</span>}</div> : null}
       </dl> : latestWinner ? <details className={styles.history} ref={history} open><summary><div><span>{isLocalPreview ? "Latest example payout" : "Latest payout"} · Round {latestWinner.round}</span><ArisanMemberIdentity address={latestWinner.addr} identity={identities.get(latestWinner.addr)} previewLabel={isLocalPreview ? latestWinner.label : undefined} /></div><div className={styles.historyAmount}><strong>{formatLocal(st.potPesos,currency)}</strong><span>{st.winners.length} payout{st.winners.length === 1 ? "" : "s"} · View history</span></div></summary><ol>{st.winners.map(winner => <li key={winner.round}><span className={styles.roundNumber}>{pad2(winner.round)}</span><ArisanMemberIdentity address={winner.addr} identity={identities.get(winner.addr)} previewLabel={isLocalPreview ? winner.label : undefined} /><span>{formatLocal(st.sharePesos*st.memberTarget,currency)}</span></li>)}</ol></details> : <p className={styles.emptyHistory}>No draws have happened yet.</p>}
 
-      {st.status === "Open" && st.isHost ? <Btn kind="ghost" className={styles.secondaryExit} onClick={() => run(() => arisanCancel(st.id),t("arisan.room.cancelledOk"),"cancel")} disabled={pending} trailing={Ico.chev({ size:16,c:T.danger })}>{t("arisan.room.cancelCta")}</Btn>
-        : st.status === "Open" && st.isMember ? <Btn kind="ghost" className={styles.secondaryExit} onClick={() => run(() => arisanLeave(st.id),t("arisan.room.leftOk"),"leave")} disabled={pending} trailing={Ico.chev({ size:16,c:T.danger })}>{t("arisan.room.leaveCta")}</Btn> : null}
+      {st.status === "Open" && st.isHost ? <Btn kind="ghost" className={styles.secondaryExit} onClick={() => run(() => arisanCancel(st.id, st.contractId),t("arisan.room.cancelledOk"),"cancel")} disabled={pending} trailing={Ico.chev({ size:16,c:T.danger })}>{t("arisan.room.cancelCta")}</Btn>
+        : st.status === "Open" && st.isMember ? <Btn kind="ghost" className={styles.secondaryExit} onClick={() => run(() => arisanLeave(st.id, st.contractId),t("arisan.room.leftOk"),"leave")} disabled={pending} trailing={Ico.chev({ size:16,c:T.danger })}>{t("arisan.room.leaveCta")}</Btn> : null}
 
       {hasDemoControls || canPostpone ? <details className={styles.tools}><summary>{isLocalPreview ? "Local example controls" : "Testnet demo controls"}<span>Show</span></summary><div className={styles.toolButtons}>
-        {st.canUseDemoFriends === true && st.status === "Open" && st.memberCount < st.memberTarget && !joinWindowClosed ? <Btn kind="secondary" size="md" onClick={() => run(() => arisanFriendsJoin(st.id),t("arisan.room.friendsJoinedOk"),"join")} disabled={pending} loading={pending && !roulette} leading={Ico.plus({ size:14,c:T.ink })}>{t("arisan.room.friendsJoinCta")}</Btn> : null}
-        {st.canUseDemoFriends === true && st.status === "Active" && st.round <= st.memberTarget && st.drawPhase === "Commit" ? <Btn kind="secondary" size="md" onClick={() => run(() => arisanFriendsCommit(st.id),t("arisan.draw.friendsCommittedOk"),"friendsCommit")} disabled={pending || st.commitCount >= st.eligibleCount}>{t("arisan.draw.friendsCommitCta")}</Btn> : null}
-        {st.canUseDemoFriends === true && st.status === "Active" && st.round <= st.memberTarget && st.drawPhase === "Reveal" ? <Btn kind="secondary" size="md" onClick={() => run(() => arisanFriendsReveal(st.id),t("arisan.draw.friendsRevealedOk"),"friendsReveal")} disabled={pending || st.revealCount >= st.commitCount}>{t("arisan.draw.friendsRevealCta")}</Btn> : null}
-        {canPostpone ? <Btn kind="ghost" size="md" onClick={() => run(() => arisanPostpone(st.id,60),t("arisan.room.postponingOk"),"postpone")} disabled={pending}>{t("arisan.room.postponeCta")}</Btn> : null}
+        {st.canUseDemoFriends === true && st.status === "Open" && st.memberCount < st.memberTarget && !joinWindowClosed ? <Btn kind="secondary" size="md" onClick={() => run(() => arisanFriendsJoin(st.id, st.contractId),t("arisan.room.friendsJoinedOk"),"join")} disabled={pending} loading={pending && !roulette} leading={Ico.plus({ size:14,c:T.ink })}>{t("arisan.room.friendsJoinCta")}</Btn> : null}
+        {st.canUseDemoFriends === true && st.status === "Active" && st.round <= st.memberTarget && st.drawPhase === "Commit" ? <Btn kind="secondary" size="md" onClick={() => run(() => arisanFriendsCommit(st.id, st.contractId),t("arisan.draw.friendsCommittedOk"),"friendsCommit")} disabled={pending || st.commitCount >= st.eligibleCount}>{t("arisan.draw.friendsCommitCta")}</Btn> : null}
+        {st.canUseDemoFriends === true && st.status === "Active" && st.round <= st.memberTarget && st.drawPhase === "Reveal" ? <Btn kind="secondary" size="md" onClick={() => run(() => arisanFriendsReveal(st.id, 2, st.contractId),t("arisan.draw.friendsRevealedOk"),"friendsReveal")} disabled={pending || st.revealCount >= st.commitCount}>{t("arisan.draw.friendsRevealCta")}</Btn> : null}
+        {canPostpone ? <Btn kind="ghost" size="md" onClick={() => run(() => arisanPostpone(st.id,60,st.contractId),t("arisan.room.postponingOk"),"postpone")} disabled={pending}>{t("arisan.room.postponeCta")}</Btn> : null}
         <p>{isLocalPreview ? "These controls update example participants only. No network transaction is sent." : "Demo participants are separate Testnet accounts. These controls send Testnet transactions."}</p>
       </div></details> : null}
 
@@ -676,6 +808,7 @@ export default function ArisanRoomScreen({ roomId, previewScenario, locationSetu
           <p><strong>First draw:</strong> {st.timeZone ? formatArisanScheduleTime(st.firstKocok, st.timeZone, timeLocale) : dateTime(st.firstKocok)}. <strong>Join deadline:</strong> {st.timeZone ? formatArisanScheduleTime(st.joinDeadline, st.timeZone, timeLocale) : dateTime(st.joinDeadline)}.</p>
           <p><strong>Later rounds:</strong> {scheduleLabel}. {st.timeZone ? `Timezone: ${st.timeZone}.` : isLocalPreview ? "Local example timing." : "This older room uses its original Testnet cadence."}</p>
           <p><strong>Schedule:</strong> {st.scheduleEditable ? "The host may edit dates until the room starts." : "Dates are fixed once the room is created."}</p>
+          {st.protocolVersion === 2 ? <p><strong>v4.2 draw and custody:</strong> Two non-master members sign while the Room Master is active. After seven inactive days, three non-master members can sign and any signer can run the draw. Sign creates a commitment to a server-generated secret. Salapi&apos;s service-managed wallet backend stores each preimage encrypted, but the service can decrypt every signed preimage before Draw, calculate the exact winner, and delay or withhold the draw. The contract checks every current signer preimage against its pinned commitment and records one held result with no reroll. The on-chain receipt retains the revealed inputs, eligible roster hash, entropy hash, selected index and winner for checking. This is a custodial Testnet draw, not an independently unbiased lottery. The winner is paid only in a separate Release fund transaction. If the round remains stalled for 14 days after the draw window closes, any member can close the room and recover unwon allocations; released payouts stay final.</p> : null}
           {st.scheduleEditable && st.status === "Open" ? st.isHost
             ? <button type="button" className={styles.scheduleEditButton} onClick={() => openScheduleEditor(st)}>Edit schedule · Until the room starts</button>
             : <p>The room opener can change the schedule until the room starts.</p>

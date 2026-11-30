@@ -1,6 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { LOCALE_COOKIE } from "../lib/i18n/config";
-import { homeCampaign, mockHomeCampaigns } from "./helpers/home-campaigns";
+import { homeCause, mockHomeCauses } from "./helpers/home-campaigns";
 
 const homeSelector = '[data-testid="home-dashboard"], [data-testid="prototype-home"]';
 
@@ -24,27 +24,42 @@ async function back(page: Page) {
 test.beforeEach(async ({ page, context, baseURL }) => {
   await context.addCookies([{ name: LOCALE_COOKIE, value: "en", url: new URL(baseURL ?? "http://localhost:4747").origin }]);
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await mockHomeCampaigns(page, [homeCampaign("20", "Navigation QA campaign")]);
+  await mockHomeCauses(page, [
+    homeCause("20", "Navigation QA cause"),
+    homeCause("19", "Community QA cause", { category: "Community", recentDonorCount: 1 }),
+  ]);
 });
 
-test("Home cause detail Back returns to the actual Home entry", async ({ page }) => {
-  await home(page);
+test("Home Back restores the category and query on the actual Home entry", async ({ page }) => {
+  await home(page, "/app?entry=home-cause");
+  await page.getByRole("button", { name: "Search categories" }).click();
+  await page.getByRole("radio", { name: "Medical" }).click();
+  await expect(page).toHaveURL(/\/app\?entry=home-cause&cat=Medical$/);
   const route = page.url();
-  const firstCause = page.locator(`${homeSelector} section[aria-labelledby="prototype-home-causes"] [data-testid="home-live-campaign-card"]`).first();
-  await firstCause.getByText("Navigation QA campaign", { exact: true }).click();
-  await expect(page).toHaveURL(/\/campaigns\?id=20$/);
-  await expect(page.getByRole("button", { name: "Back", exact: true })).toBeVisible();
+  await expect(page.getByTestId("home-cause-pick")).toHaveAttribute("href", "/cause-v1/20");
+  await page.getByRole("link", { name: "See all", exact: true }).click();
+  await expect(page).toHaveURL(/\/causes\?c=Medical$/);
   await back(page);
   await expect(page).toHaveURL(new URL(route, page.url()).href);
   await expect(page.locator(homeSelector)).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "Category: Medical. Change" })).toBeVisible();
 });
 
 test("Home See all opens Causes and the separate campaign catalogs remain available", async ({ page }) => {
   await home(page);
+  await page.route("**/api/public/cause-campaign-v1/catalog*", route => route.fulfill({ json: {
+    ok: true,
+    page: { contractId: "CBXKHSDDOZPMPXSKVQ6IYWGZFJK44PGOY6MEGAL7Y7NQTZHSMC7CC2WD", now: "1800000000", nextBefore: null,
+      trendingAsOf: null, causes: [] },
+  } }));
+  await page.route("**/api/market-prices", route => route.fulfill({ json: {
+    status: "unavailable", source: "CoinGecko", reason: "provider-unavailable",
+  } }));
   await page.locator(`${homeSelector} section[aria-labelledby="prototype-home-causes"]`).getByRole("link", { name: "See all", exact: true }).click();
-  await expect(page).toHaveURL(/\/campaigns\?mode=testnet$/);
+  await expect(page).toHaveURL(/\/causes$/);
   await expect(page.getByRole("heading", { name: "Causes", exact: true })).toBeVisible();
-  await expect(page.getByRole("searchbox", { name: "Search causes", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "No causes yet", exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "View earlier Testnet campaigns", exact: true })).toBeVisible();
 
   await page.goto("/campaigns?mode=testnet");
   await expect(page.getByRole("link", { name: "Testnet causes", exact: true })).toHaveAttribute("aria-current", "page");
@@ -62,7 +77,7 @@ test("Main tabs navigate to Home, Arisan, Cause creation, Activity and You", asy
   await expect(createRoom).toBeVisible();
   await page.getByRole("navigation", { name: "Main navigation", exact: true }).getByRole("button", { name: "Cause", exact: true }).click();
   await expect(page).toHaveURL(/\/create$/);
-  await expect(page.getByText("Create cause", { exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Create cause", exact: true })).toBeVisible();
   await home(page);
   await page.getByRole("navigation", { name: "Main navigation", exact: true }).getByRole("button", { name: "Activity", exact: true }).click();
   await expect(page).toHaveURL(/\/activity$/);
@@ -82,7 +97,16 @@ test("legacy NGO directory alias opens the Disaster Vault NGO directory", async 
   const directory = page.getByRole("region", { name: "All NGOs" });
   await expect(directory).toBeVisible();
   await expect(directory).toBeInViewport();
-  await expect(page.getByRole("group", { name: "NGO category" })).toBeVisible();
+  await expect(directory.getByRole("group", { name: "NGO category" })).toBeVisible();
+  await expect(directory.getByText("No verified NGO profiles are available yet. The Disaster Vault organization registry is not connected.", { exact: true })).toBeVisible();
+  await expect(directory.getByText("0", { exact: true })).toBeVisible();
+  await expect(directory.getByText("Tulong Cebu Relief", { exact: true })).toHaveCount(0);
+  await expect(page.getByText("On-chain approvals and guardian controls", { exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: /Review original D3 balance, history and guardian controls/ })).toBeVisible();
+  await directory.getByRole("button", { name: "Relief", exact: true }).click();
+  await expect(page).toHaveURL(/\/vault\?cat=relief$/);
+  await expect(directory.getByRole("button", { name: "Relief", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(directory.getByText("No verified NGO profiles are available yet.", { exact: false })).toBeVisible();
 });
 
 test("Arisan create flow returns to its room list", async ({ page }) => {

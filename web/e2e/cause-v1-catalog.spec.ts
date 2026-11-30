@@ -1,0 +1,114 @@
+import { expect, test, type Page } from "@playwright/test";
+import { resolve } from "node:path";
+
+test.beforeEach(({ baseURL }) => {
+  test.skip(!["localhost", "127.0.0.1", "[::1]"].includes(new URL(baseURL!).hostname),
+    "Cause catalog fixtures never target a live deployment");
+});
+
+const contractId = "CBXKHSDDOZPMPXSKVQ6IYWGZFJK44PGOY6MEGAL7Y7NQTZHSMC7CC2WD";
+const wallet = "GAKZLTZFGSSM372XUKW2ZIJ5GSHVVIW5BYZIKIXRW2BW4MM6TUI5536Y";
+const catalogCause = (id: string, title: string, category: string, state: string, netTotal = "0") => ({
+  id, title, category, summary: `${title} summary.`, creatorWallet: wallet, creatorUsername: "readers_club",
+  location: "Jakarta, ID", coverSrc: "https://media.example/cause.jpg",
+  media: [{ url: "https://media.example/cause.jpg", type: "image", sha256: "a".repeat(64), cover: true }],
+  createdAt: "1799990000", fundingDeadline: "1800086400", goal: "100000000", goalUsdCents: 20_000,
+  total: netTotal, netTotal, donorCount: 12, recentDonorCount: 2, state, paused: false, recurring: false,
+});
+
+async function catalogRoute(page: Page, causes: unknown[]) {
+  await page.route("**/api/public/cause-campaign-v1/catalog*", route => route.fulfill({ json: {
+    ok: true,
+    page: { contractId, now: "1800000000", nextBefore: null, trendingAsOf: null, causes },
+  } }));
+}
+
+test("live Causes shows an honest source-style empty state without prototype campaigns", async ({ page }) => {
+  await catalogRoute(page, []);
+  await page.route("**/api/market-prices", route => route.fulfill({ json: {
+    status: "unavailable", source: "CoinGecko", reason: "provider-unavailable",
+  } }));
+  await page.goto("/causes");
+
+  await expect(page.getByRole("heading", { name: "Causes", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "No causes yet", exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Create cause", exact: true })).toHaveAttribute("href", "/create");
+  await expect(page.getByRole("link", { name: "View earlier Testnet campaigns", exact: true }))
+    .toHaveAttribute("href", "/campaigns?mode=testnet");
+  await expect(page.getByText(/Bantayan Island|Ate Mei needs dialysis/)).toHaveCount(0);
+  await expect(page.getByRole("group", { name: "Filters", exact: true })).toHaveCount(0);
+});
+
+test("live Cause cards use verified catalog data, market estimates, and the v1 detail route", async ({ page }) => {
+  const cause = { ...catalogCause("1", "A community library in Jakarta", "Education", "Funding", "50000000"), total: "50500000" };
+  await catalogRoute(page, [
+    cause,
+    catalogCause("2", "Flood relief kits for Bekasi", "Disaster relief", "AwaitingProof", "40000000"),
+    catalogCause("3", "Community clinic supplies", "Community", "InReview", "30000000"),
+  ]);
+  await page.route("**/api/market-prices", route => {
+    const updatedAt = Math.floor(Date.now() / 1000);
+    return route.fulfill({ json: {
+      status: "fresh", source: "CoinGecko", fetchedAt: updatedAt,
+      assets: {
+        xlm: { prices: { usd: 20, php: 1_100, idr: 320_000, vnd: 520_000 }, updatedAt },
+        usdc: { prices: { usd: 1.2, php: 66, idr: 19_200, vnd: 31_200 }, updatedAt },
+      },
+    } });
+  });
+  await page.route("https://media.example/**", route => route.fulfill({
+    path: resolve("public/prototype-causes/cause-bohol-library.jpg"), contentType: "image/jpeg",
+  }));
+  await page.goto("/causes");
+
+  const featured = page.getByRole("link", { name: /A community library in Jakarta/ });
+  await expect(featured).toBeVisible();
+  await expect(featured).toHaveAttribute("href", "/cause/v1-1");
+  await expect(featured).toContainText("@readers_club");
+  await expect(featured).toContainText("Jakarta, ID");
+  await expect(featured).toContainText("≈ $83.33 USDC");
+  await expect(featured).toContainText("$200.00");
+  await expect(featured).toContainText("12 donors");
+  await expect(featured.getByRole("img", { name: "50% of goal" })).toBeVisible();
+
+  const filters = page.getByRole("group", { name: "Filters", exact: true });
+  await expect(filters.getByRole("button", { name: "Status: Status", exact: true })).toBeVisible();
+  await expect(filters.getByRole("button", { name: "Search categories", exact: true })).toBeVisible();
+  await filters.getByRole("button", { name: "Search categories", exact: true }).click();
+  await page.getByRole("radio", { name: "Education", exact: true }).click();
+  await expect(page).toHaveURL(/\/causes\?c=Education$/);
+  await expect(page.getByRole("link", { name: /Flood relief kits for Bekasi/ })).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Category: Education. Change", exact: true }).click();
+  await page.getByRole("searchbox", { name: "Search categories", exact: true }).fill("disaster");
+  await expect(page.getByRole("radio", { name: "Education", exact: true })).toHaveCount(0);
+  await page.getByRole("radio", { name: "Disaster relief", exact: true }).click();
+  await expect(page).toHaveURL(/\/causes\?c=Disaster\+relief$/);
+  await expect(page.getByRole("link", { name: /Flood relief kits for Bekasi/ })).toBeVisible();
+
+  await page.getByRole("button", { name: "Category: Disaster relief. Change", exact: true }).click();
+  await page.getByRole("radio", { name: "All categories", exact: true }).click();
+  await filters.getByRole("button", { name: "Status: Status", exact: true }).click();
+  await page.getByRole("menuitemradio", { name: /awaiting proof/i }).click();
+  await expect(page).toHaveURL(/\/causes\?s=Awaiting\+proof$/);
+  await expect(page.getByRole("link", { name: /Flood relief kits for Bekasi/ })).toBeVisible();
+  await expect(page.getByRole("link", { name: /A community library in Jakarta/ })).toHaveCount(0);
+});
+
+test("an invalid live catalog fails closed and can be retried", async ({ page }) => {
+  let requests = 0;
+  await page.route("**/api/public/cause-campaign-v1/catalog*", route => {
+    requests += 1;
+    return route.fulfill({ status: requests === 1 ? 503 : 200, json: requests === 1
+      ? { ok: false, error: "The Causes catalog is unavailable. Refresh and try again." }
+      : { ok: true, page: { contractId, now: "1800000000", nextBefore: null, trendingAsOf: null, causes: [] } } });
+  });
+  await page.route("**/api/market-prices", route => route.fulfill({ json: {
+    status: "unavailable", source: "CoinGecko", reason: "provider-unavailable",
+  } }));
+  await page.goto("/causes");
+  await expect(page.locator('div[role="alert"]').filter({ hasText: "Causes could not load" })).toBeVisible();
+  await page.getByRole("button", { name: "Try again", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "No causes yet", exact: true })).toBeVisible();
+  expect(requests).toBe(2);
+});

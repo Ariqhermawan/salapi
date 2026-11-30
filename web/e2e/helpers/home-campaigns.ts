@@ -1,42 +1,21 @@
 import type { Page } from "@playwright/test";
-import type { Campaign } from "../../lib/campaign";
+import type { HomeCause } from "../../lib/home-campaigns";
 
-export type HomeCampaign = Omit<Campaign, "contribution">;
+export const HOME_CATALOG_NOW = Math.floor(Date.UTC(2026, 10, 28, 12) / 1000);
+const CONTRACT_ID = "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABSC4";
 
-export function homeCampaign(id: string, title: string, now = Math.floor(Date.now() / 1000), state: Campaign["state"] = "Funding"): HomeCampaign {
+export function homeCause(id: string, title: string, fields: Partial<Omit<HomeCause, "id" | "title">> = {}): HomeCause {
   return {
-    id,
-    title,
-    state,
-    config: {
-      creator: "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF",
-      beneficiary: "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF",
-      token: "native",
-      creator_cut_bps: 500,
-      funding_deadline: String(now + 86_400),
-      review_deadline: String(now + 172_800),
-      approvers: [],
-    },
-    total: "25000000",
-    escrow: "25000000",
-    proofHash: null,
-    proofUrl: "",
-    approvals: [],
+    id, title, category: "Medical", coverSrc: null, createdAt: String(HOME_CATALOG_NOW - 86_400),
+    fundingDeadline: String(HOME_CATALOG_NOW + 86_400), goal: "100000000", netTotal: "25000000",
+    recentDonorCount: 0, ...fields,
   };
 }
 
-/** Supplies deterministic, read-only D4 discovery data to Home tests. */
-export async function mockHomeCampaigns(page: Page, campaigns: HomeCampaign[]) {
-  const now = Math.floor(Date.now() / 1000);
-  await page.route("**/api/public/campaigns**", async route => {
-    const request = route.request();
-    const url = new URL(request.url());
-    if (request.method() !== "GET" || url.pathname !== "/api/public/campaigns") return route.fallback();
-    await route.fulfill({
-      status: 200,
-      contentType: "application/json",
-      headers: { "Cache-Control": "no-store" },
-      body: JSON.stringify({ ok: true, contractId: "CQA", now: String(now), campaigns, circleLinks: {} }),
-    });
-  });
+/** The network fixture is used only for read-only Home catalog browser tests. */
+export async function mockHomeCauses(page: Page, causes: HomeCause[]) {
+  await page.route("**/api/public/cause-campaign-v1/catalog?before=0", route => route.fulfill({
+    json: { ok: true, page: { contractId: CONTRACT_ID, now: String(HOME_CATALOG_NOW),
+      nextBefore: null, trendingAsOf: String(HOME_CATALOG_NOW), causes } },
+  }));
 }

@@ -1,17 +1,15 @@
 import { Suspense } from "react";
-import Link from "next/link";
-import CampaignScreen from "@/components/screens/CampaignScreen";
 import PrototypeCreateCauseScreen from "@/components/screens/PrototypeCreateCauseScreen";
-import RecurringCampaignScreen from "@/components/screens/RecurringCampaignScreen";
 import { isLocalPreview } from "@/lib/local-preview";
+import { causeCampaignV1Id, causeCampaignV2Id } from "@/lib/server/stellar";
 
-export const metadata = { title: "Create a cause · Salapi", description: "Create a cause on Stellar Testnet with fixed recipients, deadlines, and three reviewers." };
+export const metadata = { title: "Create a cause · Salapi", description: "Create a one-time or staged cause on Stellar Testnet." };
 
-export default async function CreateCausePage({ searchParams }: { searchParams: Promise<{ kind?: string }> }) {
-  const { kind } = await searchParams;
+export default async function CreateCausePage({ searchParams }: { searchParams: Promise<{ kind?: string; version?: string }> }) {
+  const { kind, version: versionValue } = await searchParams;
   if (isLocalPreview) return <Suspense fallback={null}><PrototypeCreateCauseScreen /></Suspense>;
-  if (kind === "recurring") return <RecurringCampaignScreen standaloneCreate />;
-  return <><nav aria-label="Cause type" style={{ display: "flex", justifyContent: "center", gap: 16, padding: 12 }}>
-      <Link href="/create">One-time cause</Link><Link href="/create?kind=recurring">Recurring cause</Link>
-    </nav><CampaignScreen id="" initialCreate standaloneCreate /></>;
+  const version = versionValue === "v1" ? 1 : 2;
+  const contractId = version === 1 ? causeCampaignV1Id() : causeCampaignV2Id();
+  return <Suspense fallback={null}><PrototypeCreateCauseScreen live initialRecurring={kind === "recurring"}
+    contractId={contractId} version={version} /></Suspense>;
 }

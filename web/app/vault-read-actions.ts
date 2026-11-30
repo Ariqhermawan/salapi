@@ -1,13 +1,14 @@
 "use server";
 
-import { arisanList, disasterState, paluwaganState } from "./actions";
+import { arisanList, paluwaganState } from "./actions";
+import { disasterV4State } from "./disaster-v4-actions";
 import { readVaultCampaignHistory, type VaultCampaignHistory } from "@/lib/server/vaultCampaignHistory";
 import { isLocalPreview } from "@/lib/local-preview";
 
 type VaultOverview = {
   rooms: Awaited<ReturnType<typeof arisanList>>;
   campaigns: VaultCampaignHistory;
-  pool: Awaited<ReturnType<typeof disasterState>>;
+  pool: Awaited<ReturnType<typeof disasterV4State>>;
   legacyCircle: Awaited<ReturnType<typeof paluwaganState>> | null;
 };
 
@@ -27,7 +28,7 @@ export async function vaultOverview(): Promise<VaultOverview> {
   const [rooms, campaigns, pool, legacyCircle] = await Promise.allSettled([
     arisanList(),
     readVaultCampaignHistory(),
-    disasterState(),
+    disasterV4State(),
     paluwaganState(),
   ]);
   const unavailable = unavailableVaults();

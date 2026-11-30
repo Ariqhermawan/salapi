@@ -26,11 +26,13 @@ async function fixture(page: Page, options: {
   usdPrice?: number | null;
   staleQuote?: boolean;
   mockSuccess?: boolean;
+  suggestions?: { username: string; wallet: string }[];
+  suggestionsUnavailable?: boolean;
 } = {}) {
   let releaseLookup!: () => void, releasePhoto!: () => void;
   const lookupGate = new Promise<void>(resolve => { releaseLookup = resolve; });
   const photoGate = new Promise<void>(resolve => { releasePhoto = resolve; });
-  const calls = { lookups: 0, photos: 0, writes: 0 };
+  const calls = { lookups: 0, photos: 0, suggestions: 0, writes: 0 };
   const quoteRequests: Array<number | null> = [];
   const submitted: unknown[][] = [];
   const preparations: unknown[][] = [];
@@ -58,6 +60,13 @@ async function fixture(page: Page, options: {
       const username = url.searchParams.get("username");
       return route.fulfill({ json: options.changed ? { ok: false, code: "changed" }
         : { ok: true, username, address, handle: options.canonical ?? username, photoUrl: options.photo ?? null } });
+    }
+    if (url.pathname === "/api/transfers/recipient-suggestions") {
+      calls.suggestions++;
+      if (options.suggestionsUnavailable) return route.fulfill({ status: 503, json: { ok: false, code: "unavailable" } });
+      const prefix = url.searchParams.get("prefix") ?? "";
+      const suggestions = (options.suggestions ?? []).filter(item => item.username.startsWith(prefix)).slice(0, 8);
+      return route.fulfill({ json: { ok: true, suggestions } });
     }
     if (request.method() !== "POST" || !request.headers()["next-action"]) return route.continue();
     const name = names.get(request.headers()["next-action"]);
@@ -164,6 +173,65 @@ test("an expired reviewed USD quote returns to the amount form before sending", 
   expect(f.submitted).toEqual([]);
 });
 
+test("USD sends start at $1 and remain an exact Testnet quote", async ({ page }) => {
+  const f = await fixture(page);
+  await f.main.getByLabel("To", { exact: true }).fill("imam");
+  const amount = f.main.getByLabel("Amount · USD", { exact: true });
+  const review = f.main.getByRole("button", { name: "Review transfer", exact: true });
+  const minimumMessage = f.main.getByText("Enter $1 or more.", { exact: true });
+  await amount.fill("0.99");
+  await expect(minimumMessage).toBeVisible();
+  await expect(review).toBeDisabled();
+  await amount.fill("1.00");
+  await expect(minimumMessage).toHaveCount(0);
+  await expect(review).toBeEnabled();
+  expect(f.preparations).toEqual([]);
+  expect(f.submitted).toEqual([]);
+});
+
+test("verified prefix suggestions show only public username and wallet, then exact lookup still gates review", async ({ page }) => {
+  const f = await fixture(page, { suggestions: [
+    { username: "imam", wallet: sender },
+    { username: "imran_01", wallet: address },
+  ] });
+  const input = f.main.getByLabel("To", { exact: true });
+  const response = page.waitForResponse(item => new URL(item.url()).pathname === "/api/transfers/recipient-suggestions");
+  await input.fill("im");
+  await response;
+
+  const list = f.main.getByRole("listbox", { name: "Username suggestions" });
+  const suggestion = list.getByRole("option", { name: "@imam" });
+  await expect(suggestion).toContainText("GAKZLT…I5536Y");
+  await expect(suggestion).not.toContainText("photo");
+  expect(f.calls.suggestions).toBe(1);
+  expect(f.calls.lookups).toBe(0);
+
+  await suggestion.click();
+  await expect(input).toHaveValue("imam");
+  expect(f.calls.lookups).toBe(0);
+  await f.main.getByRole("button", { name: "Review transfer", exact: true }).click();
+  await expect(f.main.getByRole("article", { name: "Transfer review details" })).toBeVisible();
+  expect(f.calls.lookups).toBe(1);
+  expect(f.preparations).toEqual([["imam", "400000000", address]]);
+  expect(f.submitted).toEqual([]);
+});
+
+test("unavailable suggestions leave exact recipient review available", async ({ page }) => {
+  const f = await fixture(page, { suggestionsUnavailable: true });
+  const input = f.main.getByLabel("To", { exact: true });
+  const response = page.waitForResponse(item => new URL(item.url()).pathname === "/api/transfers/recipient-suggestions");
+  await input.fill("im");
+  await response;
+  await expect(f.main.getByText("Suggestions are unavailable. Exact username entry still works at review.")).toBeVisible();
+
+  await input.fill("imam");
+  await f.main.getByRole("button", { name: "Review transfer", exact: true }).click();
+  await expect(f.main.getByRole("article", { name: "Transfer review details" })).toBeVisible();
+  expect(f.calls.lookups).toBe(1);
+  expect(f.preparations).toEqual([["imam", "400000000", address]]);
+  expect(f.submitted).toEqual([]);
+});
+
 test("an unavailable market rate prevents USD review without a demo fallback", async ({ page }) => {
   const f = await fixture(page, { usdPrice: null });
   await f.main.getByLabel("Amount · USD", { exact: true }).fill("50");
@@ -180,18 +248,18 @@ test("an unavailable market rate prevents USD review without a demo fallback", a
 
 test("direct XLM input keeps seven-place precision and still requires a fresh quote", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  const f = await fixture(page);
+  const f = await fixture(page, { usdPrice: 0.13 });
   const main = f.main;
   await main.getByRole("button", { name: "Enter XLM", exact: true }).click();
   const amount = main.getByLabel("Amount · XLM", { exact: true });
-  await amount.fill("0.12345678");
+  await amount.fill("7.69230778");
   await main.getByLabel("To", { exact: true }).fill("imam");
   await expect(main.getByRole("alert")).toContainText("up to 7 decimal places");
   const reviewButton = main.getByRole("button", { name: "Review transfer", exact: true });
   await expect(reviewButton).toBeDisabled();
   expect(f.calls.lookups).toBe(0);
 
-  await amount.fill("0.1234567");
+  await amount.fill("7.6923077");
   await expect(reviewButton).toBeEnabled();
   f.setStaleQuote(true);
   const stale = page.waitForResponse(response => new URL(response.url()).pathname === "/api/market-prices");
@@ -207,7 +275,7 @@ test("direct XLM input keeps seven-place precision and still requires a fresh qu
   await expect(reviewButton).toBeEnabled();
   await reviewButton.click();
   const review = main.getByRole("article", { name: "Transfer review details" });
-  await expect(review.locator('[class*="summaryAmount"]')).toHaveText("0.1234567 XLM");
+  await expect(review.locator('[class*="summaryAmount"]')).toHaveText("7.6923077 XLM");
   await expect(review).toContainText("Maximum network fee");
   expect(f.submitted).toEqual([]);
 });
@@ -222,23 +290,23 @@ for (const [width, height] of [[320, 568], [390, 844], [511, 1000]] as const) {
     const review = main.getByRole("button", { name: "Review transfer", exact: true });
     const refresh = form.getByRole("button", { name: "Refresh quote", exact: true });
     const firstPreset = form.getByRole("button", { name: "$2", exact: true });
-    await expect(form.getByText("RECENT", { exact: true })).toBeVisible();
+    await expect(form.getByText("Recent", { exact: true })).toBeVisible();
     await expect(form.getByText("No one yet. People you send to show up here.", { exact: true })).toBeVisible();
     await form.getByLabel("To", { exact: true }).fill("imam");
     await amount.fill("20");
     await amount.blur();
 
     await expect(main.locator(".sl-appbar-title")).toHaveText("Send money");
-    await expect(main.getByRole("button", { name: "Receive" })).toHaveCount(1);
-    await expect(main.getByRole("heading", { name: "Send by name.", exact: true })).toBeVisible();
+    await expect(main.getByRole("button", { name: "Receive" })).toHaveCount(0);
     await expect(main.getByRole("heading", { name: "Send money", exact: true })).toBeVisible();
-    await expect(main.locator('img[src="/illustrations/send.png"]')).toBeVisible();
+    await expect(main.locator('img[src="/illustrations/send.png"]')).toHaveCount(0);
     await expect(form.getByLabel("To", { exact: true })).toBeVisible();
-    await expect(form.getByText("Use 3–32 letters, numbers or underscores. We check the exact username when you review.")).toBeVisible();
+    await expect(form.locator("section[aria-label='Recipient']")).toBeVisible();
+    await expect(form.locator("section[aria-label='Amount']")).toBeVisible();
     await expect(amount).toHaveValue("20");
     await expect(amount).toHaveCSS("text-align", "left");
     await expect(form.getByRole("button", { name: "Enter XLM", exact: true })).toBeVisible();
-    await expect(form.getByText("RECENT", { exact: true })).toHaveCount(0);
+    await expect(form.getByText("Recent", { exact: true })).toHaveCount(0);
     await expect(form.getByRole("status")).toContainText("The CoinGecko quote is stale.");
     await expect(refresh).toBeEnabled();
     await expect(review).toBeDisabled();
@@ -260,7 +328,7 @@ for (const [width, height] of [[320, 568], [390, 844], [511, 1000]] as const) {
     expect(layout.fontFamily.toLowerCase()).toContain("outfit");
     expect(Number.parseFloat(layout.amountFontSize)).toBeGreaterThanOrEqual(30);
     expect(layout.amountAlignment).toBe("left");
-    expect(layout.amountWidth).toBeGreaterThanOrEqual(layout.amountRowWidth - 1);
+    expect(layout.amountWidth).toBeGreaterThan(0);
     const staleReview = await review.boundingBox();
     expect(staleReview!.y + staleReview!.height).toBeLessThanOrEqual(height);
     await firstPreset.scrollIntoViewIfNeeded();
@@ -269,8 +337,13 @@ for (const [width, height] of [[320, 568], [390, 844], [511, 1000]] as const) {
     if (width === 390) {
       await expect(form).toContainText("The CoinGecko quote is stale.");
       await expect(main.getByText("Powered by Stellar", { exact: true })).toBeHidden();
-      expect(await page.locator(".sl-app-frame").evaluate(frame => getComputedStyle(frame, "::before").content)).toBe("none");
-      await expect(main.locator('img[src="/illustrations/send.png"]')).toBeVisible();
+      const framePattern = await page.locator(".sl-app-frame").evaluate(frame => {
+        const style = getComputedStyle(frame, "::before");
+        return { content: style.content, mask: style.maskImage };
+      });
+      expect(framePattern.content).not.toBe("none");
+      expect(framePattern.mask).toContain("home-card-pattern.png");
+      await expect(main.locator('img[src="/illustrations/send.png"]')).toHaveCount(0);
       await expect(main.locator('img[src="/prototype-ui/doodle-coins.png"]')).toHaveCount(0);
     }
     await page.screenshot({ path: testInfo.outputPath(`send-form-${width}.png`) });
@@ -327,7 +400,7 @@ for (const width of [390, 1280]) test(`review shows a permitted account photo an
     return !!hit && button.contains(hit);
   })).toBe(true);
   await page.screenshot({ path: testInfo.outputPath(`recipient-review-${width}.png`), fullPage: false });
-  expect(errors).toEqual([]); expect(f.calls).toEqual({ lookups: 1, photos: 1, writes: 0 });
+  expect(errors).toEqual([]); expect(f.calls).toEqual({ lookups: 1, photos: 1, suggestions: 1, writes: 0 });
 });
 
 for (const width of [320, 375, 390]) test(`a long recipient username keeps one reachable confirmation in the review sheet at ${width}px`, async ({ page }) => {

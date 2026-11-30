@@ -92,6 +92,7 @@ function setup(options: { preview?: boolean; storageUnavailable?: boolean } = {}
           return state[index];
         },
         useId: () => "isolated-send-review-title",
+        useCallback: (callback: unknown) => callback,
         useEffect() {},
         useTransition: () => [false, (action: () => Promise<unknown>) => transitions.push(action())],
       };
@@ -152,6 +153,12 @@ function setup(options: { preview?: boolean; storageUnavailable?: boolean } = {}
     amount(value: string) {
       const input = nodes(tree).find(node => node.props.id === "send-amount")!;
       (input.props.onChange as (event: unknown) => void)({ target: { value } });
+      tree = render();
+    },
+    balance(availableStroops: string) {
+      const widget = nodes(tree).find(node => typeof node.props.onBalance === "function");
+      assert.ok(widget, "Send should observe the authenticated available balance");
+      (widget.props.onBalance as (value: unknown) => void)({ availableStroops });
       tree = render();
     },
     async click(label: string) {
@@ -259,4 +266,14 @@ test("real mode confirms through the server action without local receipt writes"
   assert.deepEqual(screen.calls, { writes: 0, records: 0, lookups: 1, transfers: 1, routes: [] });
   assert.equal(screen.storage.size, 0);
   assert.equal(hasButton(screen.tree, "View local Activity"), false);
+});
+
+test("an empty live wallet switches to the Add money state without preparing a send", async () => {
+  const screen = setup({ preview: false });
+  screen.amount("5");
+  screen.balance("0");
+  assert.ok(nodes(screen.tree).some(node => node.type === "h2" && text(node) === "Your wallet is empty"));
+  assert.equal(hasButton(screen.tree, "Add money"), true);
+  await screen.click("Add money");
+  assert.deepEqual(screen.calls, { writes: 0, records: 0, lookups: 0, transfers: 0, routes: ["/topup"] });
 });

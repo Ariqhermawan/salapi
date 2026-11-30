@@ -93,6 +93,32 @@ Repeat the contract deployment with
 `bash scripts/deploy-recurring-campaign-v5-testnet.sh <testnet-source-alias>`.
 The script builds the workspace-locked WASM and always deploys to Testnet.
 
+## Cause Campaign v1 — Testnet deployment on 2026-11-29
+
+Cause Campaign v1 implements the v4.2 one-time and staged flow with net goals,
+gross escrow/refunds, immutable beneficiary and fee destinations, and approval
+from three distinct donors. This is a separate versioned contract; the live D4
+and D5 routes remain unchanged until the application adapter and metadata path
+are deployed.
+
+| Contract | Contract ID | Upload · deploy · WASM hash |
+|---|---|---|
+| cause-campaign v1 | [`CBXKHSDDOZPMPXSKVQ6IYWGZFJK44PGOY6MEGAL7Y7NQTZHSMC7CC2WD`](https://stellar.expert/explorer/testnet/contract/CBXKHSDDOZPMPXSKVQ6IYWGZFJK44PGOY6MEGAL7Y7NQTZHSMC7CC2WD) | [`8d764ce1…4ad677`](https://stellar.expert/explorer/testnet/tx/8d764ce1846b5d605a078e3b55f61348c291c4da6a84d5816e140cd3554ad677) · [`14f7b180…3d5691`](https://stellar.expert/explorer/testnet/tx/14f7b180e721a27b7d755779722c32d6be8a64c2d3b212b956584f813e3d5691) · `066c8580a38acd36fa70531992fdd3e0cac11f8b5e050dcc201735b0210e486a` |
+
+The constructor pins native Testnet XLM, the live D3 Testnet vault
+`CCN2O4Z6CSUVF74DWZBJJ526IMEXVRCYKY74PM5BDKA22WWTOW5WHZDY`, and the Salapi
+Testnet fee receiver `GDFEOF2WS3TELCZN6CFTKAWOG7CIS33WGVU5XKWDVUQ5RPJYTPJ36YF7`
+(`salapi-d2-demo`). Read-only verification returned `version() = 1`, the
+expected native XLM SAC from `token()`, and an empty `campaigns(0, 10)` page.
+No campaign was created. The public constructor inputs are recorded in the
+deployment transaction because the contract intentionally exposes no mutation
+or getter for its fee recipients.
+
+Reproduce with
+`STELLAR_SOURCE=<testnet-source-alias> CAUSE_V1_VAULT=<contract-address> CAUSE_V1_SALAPI_FEE_RECEIVER=<account-address> bash scripts/deploy-cause-campaign-v1-testnet.sh`.
+The script builds the locked WASM unless `CAUSE_V1_WASM` points to a verified
+artifact, and it always deploys to Testnet.
+
 ## D3 deployment status
 
 The new Disaster Vault implementation uses fixed three-signer authorization,

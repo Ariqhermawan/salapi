@@ -1,6 +1,6 @@
 ﻿"use server";
 
-import { StrKey } from "@stellar/stellar-sdk";
+import { StrKey, xdr } from "@stellar/stellar-sdk";
 import {
   CONTRACTS,
   fmtPeso,
@@ -14,6 +14,8 @@ import {
   paluwaganId,
   smartSavingsId,
   arisanRoomsId,
+  arisanRoomsV42Id,
+  arisanRoomContractId,
   FRIENDS,
   submittedTransactionStatus,
   prepareContractCallAs,
@@ -630,6 +632,50 @@ async function readRetry(
 export type ArisanCadence = "Weekly" | "Biweekly" | "Monthly";
 export type ArisanStatus = "Open" | "Active" | "Done" | "Dissolved";
 export type ArisanDrawPhase = "Commit" | "Reveal" | "Finalizable";
+export type ArisanV42State = {
+  signers: string[];
+  requiredSignatures: number;
+  recoveryMode: boolean;
+  masterAway: boolean;
+  masterLastActiveAt: number;
+  drawAt: number;
+  windowClosesAt: number;
+  held: boolean;
+  released: boolean;
+  heldWinner: string | null;
+  heldRound: number;
+  selectedIndex: number;
+  eligibleCount: number;
+  eligibleHash: string;
+  entropyHash: string;
+  drawnAt: number;
+  heldRecoveryMode: boolean;
+  revealedSigners: string[];
+  canSign: boolean;
+  canDraw: boolean;
+  canRelease: boolean;
+  canCloseStalled: boolean;
+};
+
+// Keep legacy server-action fixtures and old deployments compatible while
+// production always uses the explicit allowlist exported by stellar.ts.
+function resolveArisanRoomContractId(requested?: unknown): string | null {
+  if (typeof arisanRoomContractId === "function") return arisanRoomContractId(requested);
+  const legacy = arisanRoomsId();
+  return requested === undefined || requested === null || requested === "" || requested === legacy ? legacy : null;
+}
+function configuredArisanV42Id(): string | null {
+  return typeof arisanRoomsV42Id === "function" ? arisanRoomsV42Id() : null;
+}
+async function syncArisanV42KeepaliveWatch(id: string, roomId: number): Promise<void> {
+  if (id !== configuredArisanV42Id()) return;
+  try {
+    const { syncArisanRoomNotifications } = await import("@/lib/server/arisanGatherings");
+    await syncArisanRoomNotifications("upfront", roomId, id);
+  } catch {
+    // The confirmed room remains successful; the next room view can retry.
+  }
+}
 
 // Prototype-compatible full-deposit rooms use real 7/14/30-day intervals.
 const ARISAN_CADENCE_SECS: Record<ArisanCadence, number> = {
@@ -673,6 +719,12 @@ function arisanShortAddr(a: string) {
   return a.slice(0, 4) + "…" + a.slice(-4);
 }
 
+function arisanHexBytes(value: unknown): string | null {
+  if (typeof value === "string" && /^[0-9a-fA-F]{64}$/.test(value)) return value.toLowerCase();
+  if (value instanceof Uint8Array && value.length === 32) return Buffer.from(value).toString("hex");
+  return null;
+}
+
 /** Friendly label for an address (You / Teman A / Teman B / short). */
 function arisanLabelOf(addr: string, me: string | null): string {
   if (addr === me) return "You";
@@ -688,6 +740,7 @@ function validArisanRoomId(value: unknown): value is number {
 function validArisanInvitation(value: unknown): value is ArisanReviewedInvitation {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   const input = value as Partial<ArisanReviewedInvitation>;
+  if (input.contractId !== undefined && resolveArisanRoomContractId(input.contractId) !== input.contractId) return false;
   if (typeof input.code !== "string" || !/^[A-HJ-NP-Z2-9]{6}$/.test(input.code)
     || !validArisanRoomId(input.roomId)
     || typeof input.memberTarget !== "number" || !Number.isInteger(input.memberTarget)
@@ -818,18 +871,25 @@ async function readArisanRoom(id: string, roomId: number) {
 
 export async function arisanList(cursor?: number) {
   if (isLocalPreview) return { ready: false as const, error: "Local preview does not read live rooms." };
-  const id = arisanRoomsId();
-  if (!id) return { ready: false as const, error: "The Arisan Rooms contract is not deployed in this environment yet." };
+  const legacyId = arisanRoomsId();
+  const v42Id = configuredArisanV42Id();
+  if (!legacyId && !v42Id) return { ready: false as const, error: "The Arisan Rooms contract is not deployed in this environment yet." };
   if (cursor !== undefined && (typeof cursor !== "number" || !Number.isSafeInteger(cursor) || cursor < 1))
     return { ready: false as const, error: "Invalid room cursor" };
   try {
     const me = await currentArisanPublicKey();
     const owner = await authenticatedArisanWallet();
     const verifiedPersonal = owner.ok && owner.publicKey === me;
-    const count = Number(await readContract(id, "room_count"));
+    const [legacyCount, v42Count] = await Promise.all([
+      legacyId ? readContract(legacyId, "room_count").then(Number) : Promise.resolve(0),
+      v42Id ? readContract(v42Id, "room_count").then(Number) : Promise.resolve(0),
+    ]);
+    const totalCount = legacyCount + v42Count;
+    const count = Number.isSafeInteger(totalCount) ? totalCount : NaN;
     const page = arisanRoomPage(count, cursor);
     type Row = {
       id: number;
+      contractId?: string;
       name: string;
       status: ArisanStatus;
       memberCount: number;
@@ -848,13 +908,16 @@ export async function arisanList(cursor?: number) {
     // Rooms are independent read-only jobs. Bound RPC fan-out instead of
     // serializing up to 100 reads, but keep the original newest-first order.
     // A failed job stops scheduling new rooms and fails the whole page below.
-    const rooms: Row[] = new Array(page.ids.length);
+    const roomRefs = page.ids.map((ordinal) => ordinal > legacyCount && v42Id
+      ? { id: ordinal - legacyCount, contractId: v42Id }
+      : { id: ordinal, contractId: legacyId! });
+    const rooms: Row[] = new Array(roomRefs.length);
     let nextRoom = 0;
     let failed = false;
-    await Promise.all(Array.from({ length: Math.min(4, page.ids.length) }, async () => {
-      while (!failed && nextRoom < page.ids.length) {
+    await Promise.all(Array.from({ length: Math.min(4, roomRefs.length) }, async () => {
+      while (!failed && nextRoom < roomRefs.length) {
         const index = nextRoom++;
-        const i = page.ids[index];
+        const { id, contractId } = roomRefs[index];
         try {
           // Same Rp 0 cold-load guard the disaster/paluwagan reads already have:
           // a transient zero shareStroops would make this room's tile flash
@@ -862,7 +925,7 @@ export async function arisanList(cursor?: number) {
           // zero, so a 0 here is a degraded RPC read. Retry a few times.
           let r: Awaited<ReturnType<typeof readArisanRoom>> | null = null;
           for (let attempt = 0; attempt < 4; attempt++) {
-            const candidate = await readArisanRoom(id, i);
+            const candidate = await readArisanRoom(contractId, id);
             if (candidate.shareStroops > 0n) {
               r = candidate;
               break;
@@ -871,13 +934,14 @@ export async function arisanList(cursor?: number) {
           }
           if (r == null) throw new Error("Room share could not be confirmed");
           const members =
-            ((await readContract(id, "get_members", [sc.u32(i)])) as string[]) ||
+            ((await readContract(contractId, "get_members", [sc.u32(id)])) as string[]) ||
             [];
           const isMember = verifiedPersonal && me != null && members.includes(me);
           const isHost = verifiedPersonal && r.host === me;
           const pot = r.shareStroops * BigInt(r.memberTarget);
           rooms[index] = {
-            id: i,
+            id,
+            contractId,
             name: r.name,
             status: r.status,
             memberCount: r.memberCount,
@@ -930,8 +994,8 @@ export async function arisanCreate(input: {
   mapsUrl: string;
 }) {
   if (isLocalPreview) return { ok: false as const, error: "Local preview cannot submit transactions." };
-  const id = arisanRoomsId();
-  if (!id) return { ok: false as const, error: "Contract not configured" };
+  const id = configuredArisanV42Id();
+  if (!id) return { ok: false as const, error: "The v4.2 room contract is not deployed in this environment yet." };
   if (!input || typeof input !== "object")
     return { ok: false as const, error: "Invalid request" };
   const name = typeof input.name === "string" ? input.name.trim() : "";
@@ -969,7 +1033,8 @@ export async function arisanCreate(input: {
   try {
     const version = Number(await readContract(id, "prototype_rooms_version"));
     const info = await readContract(id, "installment_contract_info") as Record<string, unknown> | null;
-    if (version !== 1 || !info
+    const drawVersion = Number(await readContract(id, "v42_draw_version"));
+    if (version !== 2 || drawVersion !== 1 || !info
       || info.token !== CONTRACTS.tokenXlmSac
       || Number(info.cadence_weekly) !== 7 * 86400
       || Number(info.cadence_biweekly) !== 14 * 86400
@@ -1030,7 +1095,7 @@ export async function arisanCreate(input: {
   try {
     const { saveArisanGathering } = await import("@/lib/server/arisanGatherings");
     const saved = await saveArisanGathering({
-      kind: "upfront", roomId,
+      kind: "upfront", roomId, contractId: id,
       mode: input.placeKind === "place" ? "in_person" : "online",
       venueName: "", address: "", mapsUrl: input.placeKind === "place" ? input.mapsUrl.trim() : "",
       onlineUrl: "", startsAt: null, timeZone: null,
@@ -1041,9 +1106,11 @@ export async function arisanCreate(input: {
     // The on-chain room is already confirmed. Do not report creation as failed
     // or invite a second deposit; the room page can show the incomplete setup.
   }
+  await syncArisanV42KeepaliveWatch(id, roomId);
   return {
     ok: true as const,
     id: roomId,
+    contractId: id,
     code,
     link: txLink(r.hash),
     locationSaved,
@@ -1051,6 +1118,7 @@ export async function arisanCreate(input: {
 }
 
 export async function arisanUpdateRoomSchedule(input: {
+  contractId?: string;
   roomId: number;
   cadence: ArisanCadence;
   firstKocok: number;
@@ -1058,7 +1126,7 @@ export async function arisanUpdateRoomSchedule(input: {
   timeZone: string;
 }) {
   if (isLocalPreview) return { ok: false as const, error: "Local preview cannot submit room transactions." };
-  const id = arisanRoomsId();
+  const id = resolveArisanRoomContractId(input?.contractId);
   if (!id) return { ok: false as const, error: "Contract not configured" };
   if (!input || typeof input !== "object" || !validArisanRoomId(input.roomId)
     || input.cadence !== "Weekly" && input.cadence !== "Biweekly" && input.cadence !== "Monthly"
@@ -1085,7 +1153,7 @@ export async function arisanUpdateRoomSchedule(input: {
   }
   if (room.host !== owner.publicKey) return { ok: false as const, error: "Only the authenticated room host can change this schedule." };
   if (room.status !== "Open") return { ok: false as const, error: "The room has started; its schedule is now fixed." };
-  if (settings.version !== 1 || settings.editable !== true)
+  if ((settings.version !== 1 && settings.version !== 2) || settings.editable !== true)
     return { ok: false as const, error: "This room's schedule is fixed." };
   const resolvedSigner = await arisanSavedSigner(owner.publicKey);
   if (!resolvedSigner.ok) return resolvedSigner;
@@ -1097,7 +1165,7 @@ export async function arisanUpdateRoomSchedule(input: {
   let notificationSaved = false, notifiedMembers = 0;
   try {
     const notified = await import("@/lib/server/arisanGatherings").then(({ notifyArisanScheduleUpdate }) => notifyArisanScheduleUpdate({
-      roomId: input.roomId, host: owner.publicKey, cadence: input.cadence, firstKocok, joinDeadline, timeZone: input.timeZone,
+      contractId: id, roomId: input.roomId, host: owner.publicKey, cadence: input.cadence, firstKocok, joinDeadline, timeZone: input.timeZone,
     }));
     notificationSaved = notified.ok;
     if (notified.ok) notifiedMembers = notified.notifiedMembers;
@@ -1110,27 +1178,33 @@ export async function arisanUpdateRoomSchedule(input: {
 
 export async function arisanResolveCode(rawCode: string) {
   if (isLocalPreview) return { ok: false as const, error: "Local preview does not resolve live invitations." };
-  const id = arisanRoomsId();
-  if (!id) return { ok: false as const, error: "Contract not configured" };
+  const deployments = [configuredArisanV42Id(), arisanRoomsId()].filter((id): id is string => id !== null);
+  if (!deployments.length) return { ok: false as const, error: "Contract not configured" };
   if (typeof rawCode !== "string") return { ok: false as const, error: "Code must be 6 characters" };
   const code = rawCode.trim().toUpperCase();
   if (!/^[A-HJ-NP-Z2-9]{6}$/.test(code))
     return { ok: false as const, error: "Code must be 6 characters" };
-  try {
-    const roomId = await readContract(id, "room_by_code", [sc.sym(code)]);
-    const rid = Number(roomId);
-    if (!validArisanRoomId(rid)) return { ok: false as const, error: "Code not found" };
-    return { ok: true as const, id: rid, code };
-  } catch {
-    return { ok: false as const, error: "Code not found" };
+  const matches: { id: number; contractId: string }[] = [];
+  for (const contractId of deployments) {
+    try {
+      const roomId = await readContract(contractId, "room_by_code", [sc.sym(code)]);
+      const rid = Number(roomId);
+      if (validArisanRoomId(rid)) matches.push({ id: rid, contractId });
+    } catch {
+      // Continue so old invitation codes resolve while the new deployment is
+      // being configured or has no matching room.
+    }
   }
+  if (matches.length === 1) return { ok: true as const, ...matches[0], code };
+  if (matches.length > 1) return { ok: false as const, error: "This code matches more than one Arisan deployment. Open the room's exact invite link." };
+  return { ok: false as const, error: "Code not found" };
 }
 
 export async function arisanJoin(invitation: ArisanReviewedInvitation) {
   if (isLocalPreview) return { ok: false as const, error: "Local preview cannot submit transactions." };
   if (!validArisanInvitation(invitation))
     return { ok: false as const, error: "Review a valid invitation and exact deposit before joining." };
-  const id = arisanRoomsId();
+  const id = resolveArisanRoomContractId(invitation.contractId);
   if (!id) return { ok: false as const, error: "Contract not configured" };
   const owner = await authenticatedArisanWallet();
   if (!owner.ok) return owner;
@@ -1150,17 +1224,17 @@ export async function arisanJoin(invitation: ArisanReviewedInvitation) {
       sc.u32(invitation.roomId), sc.sym(invitation.code), sc.addr(s.publicKey),
     ]);
     return r.ok
-      ? { ok: true as const, id: invitation.roomId, link: txLink(r.hash) }
+      ? { ok: true as const, id: invitation.roomId, contractId: id, link: txLink(r.hash) }
       : arisanTransactionFailure(r);
   } catch {
     return arisanUnavailable();
   }
 }
 
-export async function arisanLeave(roomId: number) {
+export async function arisanLeave(roomId: number, contractId?: string) {
   if (isLocalPreview) return { ok: false as const, error: "Local preview cannot submit transactions." };
   if (!validArisanRoomId(roomId)) return { ok: false as const, error: "Invalid room" };
-  const id = arisanRoomsId();
+  const id = resolveArisanRoomContractId(contractId);
   if (!id) return { ok: false as const, error: "Contract not configured" };
   const resolvedSigner = await arisanSavedSigner();
   if (!resolvedSigner.ok) return resolvedSigner;
@@ -1174,10 +1248,10 @@ export async function arisanLeave(roomId: number) {
     : arisanTransactionFailure(r);
 }
 
-export async function arisanStart(roomId: number) {
+export async function arisanStart(roomId: number, contractId?: string) {
   if (isLocalPreview) return { ok: false as const, error: "Local preview cannot submit transactions." };
   if (!validArisanRoomId(roomId)) return { ok: false as const, error: "Invalid room" };
-  const id = arisanRoomsId();
+  const id = resolveArisanRoomContractId(contractId);
   if (!id) return { ok: false as const, error: "Contract not configured" };
   const resolvedSigner = await arisanSavedSigner();
   if (!resolvedSigner.ok) return resolvedSigner;
@@ -1186,15 +1260,15 @@ export async function arisanStart(roomId: number) {
     sc.u32(Number(roomId)),
     sc.addr(s.publicKey),
   ]);
-  return r.ok
-    ? { ok: true as const, link: txLink(r.hash) }
-    : arisanTransactionFailure(r);
+  if (!r.ok) return arisanTransactionFailure(r);
+  await syncArisanV42KeepaliveWatch(id, roomId);
+  return { ok: true as const, link: txLink(r.hash) };
 }
 
-export async function arisanCancel(roomId: number) {
+export async function arisanCancel(roomId: number, contractId?: string) {
   if (isLocalPreview) return { ok: false as const, error: "Local preview cannot submit transactions." };
   if (!validArisanRoomId(roomId)) return { ok: false as const, error: "Invalid room" };
-  const id = arisanRoomsId();
+  const id = resolveArisanRoomContractId(contractId);
   if (!id) return { ok: false as const, error: "Contract not configured" };
   const resolvedSigner = await arisanSavedSigner();
   if (!resolvedSigner.ok) return resolvedSigner;
@@ -1223,10 +1297,10 @@ function arisanDrawSecret(
   });
 }
 
-export async function arisanCommit(roomId: number) {
+export async function arisanCommit(roomId: number, contractId?: string) {
   if (isLocalPreview) return { ok: false as const, error: "Local preview cannot submit transactions." };
   if (!validArisanRoomId(roomId)) return { ok: false as const, error: "Invalid room" };
-  const id = arisanRoomsId();
+  const id = resolveArisanRoomContractId(contractId);
   if (!id) return { ok: false as const, error: "Contract not configured" };
   const resolvedSigner = await arisanSavedSigner();
   if (!resolvedSigner.ok) return resolvedSigner;
@@ -1259,10 +1333,10 @@ export async function arisanCommit(roomId: number) {
   }
 }
 
-export async function arisanReveal(roomId: number) {
+export async function arisanReveal(roomId: number, contractId?: string) {
   if (isLocalPreview) return { ok: false as const, error: "Local preview cannot submit transactions." };
   if (!validArisanRoomId(roomId)) return { ok: false as const, error: "Invalid room" };
-  const id = arisanRoomsId();
+  const id = resolveArisanRoomContractId(contractId);
   if (!id) return { ok: false as const, error: "Contract not configured" };
   const resolvedSigner = await arisanSavedSigner();
   if (!resolvedSigner.ok) return resolvedSigner;
@@ -1288,10 +1362,10 @@ export async function arisanReveal(roomId: number) {
   }
 }
 
-export async function arisanFinalize(roomId: number) {
+export async function arisanFinalize(roomId: number, contractId?: string) {
   if (isLocalPreview) return { ok: false as const, error: "Local preview cannot submit transactions." };
   if (!validArisanRoomId(roomId)) return { ok: false as const, error: "Invalid room" };
-  const id = arisanRoomsId();
+  const id = resolveArisanRoomContractId(contractId);
   if (!id) return { ok: false as const, error: "Contract not configured" };
   const resolvedSigner = await arisanSavedSigner();
   if (!resolvedSigner.ok) return resolvedSigner;
@@ -1309,6 +1383,122 @@ export async function arisanFinalize(roomId: number) {
     winnerLabel: arisanLabelOf(winner, s.publicKey),
     link: txLink(r.hash),
   };
+}
+
+function arisanV42ContractId(requested?: string): string | null {
+  const id = resolveArisanRoomContractId(requested);
+  return id && id === configuredArisanV42Id() ? id : null;
+}
+
+/** The signed-in member pins one hidden entropy commitment on chain. Its
+ * preimage stays encrypted in server custody until the authorized draw call. */
+export async function arisanSignDrawV42(roomId: number, contractId?: string) {
+  if (isLocalPreview) return { ok: false as const, error: "Local preview cannot submit transactions." };
+  if (!validArisanRoomId(roomId)) return { ok: false as const, error: "Invalid room" };
+  const id = arisanV42ContractId(contractId);
+  if (!id) return { ok: false as const, error: "The v4.2 room contract is not configured." };
+  const resolved = await arisanSavedSigner();
+  if (!resolved.ok) return resolved;
+  const signer = resolved.signer;
+  try {
+    const { getOrCreateV42DrawSecret } = await import("@/lib/server/arisanV42DrawSecrets");
+    const state = await readContract(id, "v42_draw_state", [sc.u32(roomId)]) as Record<string, unknown>;
+    const round = Number(state.round);
+    const signers = Array.isArray(state.signers) ? state.signers as string[] : [];
+    if (Number(state.version) !== 2 || signers.includes(signer.publicKey))
+      return { ok: false as const, error: "This wallet has already signed this draw." };
+    const pinned = await getOrCreateV42DrawSecret({ contractId: id, roomId, round, signer: signer.publicKey });
+    if (!pinned) return { ok: false as const, error: "Secure draw signing is unavailable. No transaction was submitted." };
+    const result = await invokeAs(signer.secret, id, "sign_draw_v42", [
+      sc.u32(roomId), sc.addr(signer.publicKey), xdr.ScVal.scvBytes(pinned.commitment),
+    ]);
+    return result.ok
+      ? { ok: true as const, hash: result.hash, link: txLink(result.hash) }
+      : arisanTransactionFailure(result);
+  } catch {
+    return arisanUnavailable();
+  }
+}
+
+/** The room's authorized runner reveals each signer preimage inside the same
+ * draw transaction. Contract commitments are validated before any winner is
+ * stored; failed simulations move no funds and do not expose preimages. */
+export async function arisanDrawV42(roomId: number, contractId?: string) {
+  if (isLocalPreview) return { ok: false as const, error: "Local preview cannot submit transactions." };
+  if (!validArisanRoomId(roomId)) return { ok: false as const, error: "Invalid room" };
+  const id = arisanV42ContractId(contractId);
+  if (!id) return { ok: false as const, error: "The v4.2 room contract is not configured." };
+  const resolved = await arisanSavedSigner();
+  if (!resolved.ok) return resolved;
+  const caller = resolved.signer;
+  try {
+    const { readV42DrawSecret, clearV42DrawSecrets } = await import("@/lib/server/arisanV42DrawSecrets");
+    const state = await readContract(id, "v42_draw_state", [sc.u32(roomId)]) as Record<string, unknown>;
+    if (Number(state.version) !== 2 || state.held || !Array.isArray(state.signers))
+      return { ok: false as const, error: "The room is not ready for a draw." };
+    const round = Number(state.round);
+    const signers = state.signers as string[];
+    if (signers.length < Number(state.required_signatures) || signers.length > 3
+      || signers.some((address) => typeof address !== "string" || !StrKey.isValidEd25519PublicKey(address)))
+      return { ok: false as const, error: "The required member signatures are not complete." };
+    const secrets: Buffer[] = [];
+    for (const signer of signers) {
+      const saved = await readV42DrawSecret({ contractId: id, roomId, round, signer });
+      if (!saved) return { ok: false as const, error: "A signer commitment cannot be opened from secure server storage. The room can close after its stall window." };
+      secrets.push(saved.secret);
+    }
+    const secretVector = xdr.ScVal.scvVec(secrets.map((secret) => xdr.ScVal.scvBytes(secret)));
+    const result = await invokeAs(caller.secret, id, "draw_v42", [
+      sc.u32(roomId), sc.addr(caller.publicKey), secretVector,
+    ]);
+    if (!result.ok) return arisanTransactionFailure(result);
+    await clearV42DrawSecrets({ contractId: id, roomId, round });
+    const winner = typeof result.value === "string" && StrKey.isValidEd25519PublicKey(result.value) ? result.value : "";
+    if (!winner) return { ok: false as const, pending: true as const, hash: result.hash, link: txLink(result.hash), error: "The draw is confirmed, but its winner could not be verified. Refresh before any retry." };
+    return { ok: true as const, winner, winnerLabel: arisanLabelOf(winner, caller.publicKey), link: txLink(result.hash) };
+  } catch {
+    return arisanUnavailable();
+  }
+}
+
+/** Separate authenticated payout step for a held v4.2 winner. */
+export async function arisanReleaseFundV42(roomId: number, contractId?: string) {
+  if (isLocalPreview) return { ok: false as const, error: "Local preview cannot submit transactions." };
+  if (!validArisanRoomId(roomId)) return { ok: false as const, error: "Invalid room" };
+  const id = arisanV42ContractId(contractId);
+  if (!id) return { ok: false as const, error: "The v4.2 room contract is not configured." };
+  const resolved = await arisanSavedSigner();
+  if (!resolved.ok) return resolved;
+  const result = await invokeAs(resolved.signer.secret, id, "release_fund_v42", [
+    sc.u32(roomId), sc.addr(resolved.signer.publicKey),
+  ]);
+  return result.ok ? { ok: true as const, winner: result.value, link: txLink(result.hash) } : arisanTransactionFailure(result);
+}
+
+/** Member-only recovery once the v4.2 draw window plus its 14-day stall grace expires. */
+export async function arisanCloseStalledV42(roomId: number, contractId?: string) {
+  if (isLocalPreview) return { ok: false as const, error: "Local preview cannot submit transactions." };
+  if (!validArisanRoomId(roomId)) return { ok: false as const, error: "Invalid room" };
+  const id = arisanV42ContractId(contractId);
+  if (!id) return { ok: false as const, error: "The v4.2 room contract is not configured." };
+  const resolved = await arisanSavedSigner();
+  if (!resolved.ok) return resolved;
+  let round: number | null = null;
+  try {
+    const state = await readContract(id, "v42_draw_state", [sc.u32(roomId)]) as Record<string, unknown>;
+    if (Number(state.version) === 2 && Number.isSafeInteger(Number(state.round))) round = Number(state.round);
+  } catch {
+    // Contract authorization and timing remain authoritative. Secret cleanup is
+    // best-effort if a transient read failure precedes the confirmed refund.
+  }
+  const result = await invokeAs(resolved.signer.secret, id, "emergency_dissolve", [
+    sc.u32(roomId), sc.addr(resolved.signer.publicKey),
+  ]);
+  if (result.ok && round !== null) {
+    const { clearV42DrawSecrets } = await import("@/lib/server/arisanV42DrawSecrets");
+    await clearV42DrawSecrets({ contractId: id, roomId, round });
+  }
+  return result.ok ? { ok: true as const, link: txLink(result.hash) } : arisanTransactionFailure(result);
 }
 
 /** Map raw Soroban contract trap strings to compact i18n keys the UI can
@@ -1339,12 +1529,12 @@ function arisanFriendlyError(raw: string | undefined, fallbackKey: string) {
   return map[code] ?? fallbackKey;
 }
 
-export async function arisanPostpone(roomId: number, delaySeconds: number) {
+export async function arisanPostpone(roomId: number, delaySeconds: number, contractId?: string) {
   if (isLocalPreview) return { ok: false as const, error: "Local preview cannot submit transactions." };
   if (!validArisanRoomId(roomId)) return { ok: false as const, error: "Invalid room" };
   if (typeof delaySeconds !== "number" || !Number.isSafeInteger(delaySeconds) || delaySeconds < 0)
     return { ok: false as const, error: "Invalid postponement" };
-  const id = arisanRoomsId();
+  const id = resolveArisanRoomContractId(contractId);
   if (!id) return { ok: false as const, error: "Contract not configured" };
   const delay = delaySeconds;
   const resolvedSigner = await arisanSavedSigner();
@@ -1368,10 +1558,10 @@ export async function arisanPostpone(roomId: number, delaySeconds: number) {
 
 /** Demo helper: have the configured friends auto-join a room by reading its
  *  code from chain. Skips friends already seated. */
-export async function arisanFriendsJoin(roomId: number) {
+export async function arisanFriendsJoin(roomId: number, contractId?: string) {
   if (isLocalPreview) return { ok: false as const, error: "Local preview cannot submit transactions." };
   if (!validArisanRoomId(roomId)) return { ok: false as const, error: "Invalid room" };
-  const id = arisanRoomsId();
+  const id = resolveArisanRoomContractId(contractId);
   if (!id) return { ok: false as const, error: "Contract not configured" };
   const authorized = await authorizedArisanHost(id, roomId);
   if (!authorized.ok) return authorized;
@@ -1404,11 +1594,12 @@ export async function arisanFriendsJoin(roomId: number) {
 async function arisanFriendsDrawAction(
   roomId: number,
   action: "commit" | "reveal",
-  limit = Number.POSITIVE_INFINITY
+  limit = Number.POSITIVE_INFINITY,
+  contractId?: string,
 ) {
   if (isLocalPreview) return { ok: false as const, error: "Local preview cannot submit transactions." };
   if (!validArisanRoomId(roomId)) return { ok: false as const, error: "Invalid room" };
-  const id = arisanRoomsId();
+  const id = resolveArisanRoomContractId(contractId);
   if (!id) return { ok: false as const, error: "Contract not configured" };
   const rid = roomId;
   const authorized = await authorizedArisanHost(id, rid);
@@ -1483,20 +1674,20 @@ async function arisanFriendsDrawAction(
   }
 }
 
-export async function arisanFriendsCommit(roomId: number) {
-  return arisanFriendsDrawAction(roomId, "commit");
+export async function arisanFriendsCommit(roomId: number, contractId?: string) {
+  return arisanFriendsDrawAction(roomId, "commit", Number.POSITIVE_INFINITY, contractId);
 }
 
-export async function arisanFriendsReveal(roomId: number, limit = 2) {
+export async function arisanFriendsReveal(roomId: number, limit = 2, contractId?: string) {
   if (typeof limit !== "number" || !Number.isFinite(limit))
     return { ok: false as const, error: "Invalid reveal limit" };
   const safeLimit = Math.max(1, Math.min(2, Math.floor(limit) || 2));
-  return arisanFriendsDrawAction(roomId, "reveal", safeLimit);
+  return arisanFriendsDrawAction(roomId, "reveal", safeLimit, contractId);
 }
 
-export async function arisanContractBalance() {
+export async function arisanContractBalance(contractId?: string) {
   if (isLocalPreview) return { ready: false as const, error: "Local preview does not read live balances." };
-  const id = arisanRoomsId();
+  const id = resolveArisanRoomContractId(contractId);
   if (!id) return { ready: false as const, error: "Contract not configured" };
   try {
     const raw = await readContract(CONTRACTS.tokenXlmSac, "balance", [sc.addr(id)]);
@@ -1509,10 +1700,10 @@ export async function arisanContractBalance() {
   }
 }
 
-export async function arisanRoomState(roomId: number) {
+export async function arisanRoomState(roomId: number, requestedContractId?: string) {
   if (isLocalPreview) return { ready: false as const, error: "Local preview does not read live rooms." };
   if (!validArisanRoomId(roomId)) return { ready: false as const, error: "Invalid room" };
-  const id = arisanRoomsId();
+  const id = resolveArisanRoomContractId(requestedContractId);
   if (!id) return { ready: false as const };
   try {
     const me = await currentArisanPublicKey();
@@ -1521,6 +1712,20 @@ export async function arisanRoomState(roomId: number) {
     const personalLabelViewer = verifiedPersonal ? me : null;
     const rid = roomId;
     const room = await readArisanRoom(id, rid);
+    let protocolVersion = 1;
+    try {
+      protocolVersion = Number(await readContract(id, "draw_protocol_version", [sc.u32(rid)]));
+    } catch {
+      if (id === configuredArisanV42Id()) throw new Error("The v4.2 room contract did not return its draw protocol version.");
+    }
+    if (protocolVersion !== 1 && protocolVersion !== 2) throw new Error("Room draw protocol is unsupported");
+    let rawV42: Record<string, unknown> | null = null;
+    if (protocolVersion === 2) {
+      const state = await readContract(id, "v42_draw_state", [sc.u32(rid)]);
+      if (!state || typeof state !== "object") throw new Error("v4.2 draw state could not be confirmed");
+      rawV42 = state as Record<string, unknown>;
+      if (Number(rawV42.version) !== 2) throw new Error("v4.2 draw state version did not match the room");
+    }
     const members =
       ((await readContract(id, "get_members", [sc.u32(rid)])) as string[]) ||
       [];
@@ -1530,7 +1735,7 @@ export async function arisanRoomState(roomId: number) {
       if (raw && typeof raw === "object") {
         const value = raw as Record<string, unknown>;
         const zones = ["UTC", "Asia/Manila", "Asia/Jakarta", "Asia/Ho_Chi_Minh"];
-        if (value.version === 1 && typeof value.time_zone === "string" && zones.includes(value.time_zone) && typeof value.editable === "boolean") {
+        if ((value.version === 1 || value.version === 2) && typeof value.time_zone === "string" && zones.includes(value.time_zone) && typeof value.editable === "boolean") {
           prototypeSettings = { timeZone: value.time_zone, editable: value.editable };
         }
       }
@@ -1544,19 +1749,26 @@ export async function arisanRoomState(roomId: number) {
     let commitCount = 0;
     let revealCount = 0;
     if (room.status === "Active") {
-      const [rawPhase, rawCommitAt, rawRevealAt, rawCommitCount, rawRevealCount] =
-        await Promise.all([
-          readContract(id, "draw_phase", [sc.u32(rid)]),
-          readContract(id, "kocok_at", [sc.u32(rid), sc.u32(room.round)]),
-          readContract(id, "reveal_at", [sc.u32(rid), sc.u32(room.round)]),
-          readContract(id, "commit_count", [sc.u32(rid), sc.u32(room.round)]),
-          readContract(id, "reveal_count", [sc.u32(rid), sc.u32(room.round)]),
-        ]);
-      drawPhase = arisanNormalizeDrawPhase(rawPhase);
-      commitAt = Number(rawCommitAt);
-      revealAt = Number(rawRevealAt);
-      commitCount = Number(rawCommitCount);
-      revealCount = Number(rawRevealCount);
+      if (protocolVersion === 2 && rawV42) {
+        commitAt = Number(rawV42.draw_at);
+        revealAt = Number(rawV42.window_closes_at);
+        commitCount = Array.isArray(rawV42.signers) ? rawV42.signers.length : 0;
+        revealCount = Array.isArray(rawV42.revealed_signers) ? rawV42.revealed_signers.length : 0;
+      } else {
+        const [rawPhase, rawCommitAt, rawRevealAt, rawCommitCount, rawRevealCount] =
+          await Promise.all([
+            readContract(id, "draw_phase", [sc.u32(rid)]),
+            readContract(id, "kocok_at", [sc.u32(rid), sc.u32(room.round)]),
+            readContract(id, "reveal_at", [sc.u32(rid), sc.u32(room.round)]),
+            readContract(id, "commit_count", [sc.u32(rid), sc.u32(room.round)]),
+            readContract(id, "reveal_count", [sc.u32(rid), sc.u32(room.round)]),
+          ]);
+        drawPhase = arisanNormalizeDrawPhase(rawPhase);
+        commitAt = Number(rawCommitAt);
+        revealAt = Number(rawRevealAt);
+        commitCount = Number(rawCommitCount);
+        revealCount = Number(rawRevealCount);
+      }
     }
 
     const seats = await Promise.all(
@@ -1636,6 +1848,69 @@ export async function arisanRoomState(roomId: number) {
     const mySeat = seats.find((seat) => seat.isYou);
     const nextActionAt = drawPhase === "Commit" ? commitAt : revealAt;
 
+    let v42: ArisanV42State | null = null;
+    if (protocolVersion === 2 && rawV42) {
+      const signers = Array.isArray(rawV42.signers) ? rawV42.signers as string[] : [];
+      const revealedSigners = Array.isArray(rawV42.revealed_signers) ? rawV42.revealed_signers as string[] : [];
+      const proofSigners = Array.isArray(rawV42.proof_signers) ? rawV42.proof_signers as string[] : [];
+      const proofSecrets = Array.isArray(rawV42.proof_secrets) ? rawV42.proof_secrets.map(arisanHexBytes) : [];
+      if ([...signers, ...revealedSigners, ...proofSigners].some((address) => typeof address !== "string" || !StrKey.isValidEd25519PublicKey(address))
+        || proofSecrets.some((secret) => secret === null)
+        || proofSigners.length !== proofSecrets.length || proofSigners.length > 3
+        || new Set(proofSigners).size !== proofSigners.length)
+        throw new Error("v4.2 signer roster could not be confirmed");
+      const requiredSignatures = Number(rawV42.required_signatures);
+      const drawAt = Number(rawV42.draw_at);
+      const windowClosesAt = Number(rawV42.window_closes_at);
+      const masterAway = Boolean(rawV42.master_away);
+      const recoveryMode = Boolean(rawV42.recovery_mode);
+      const held = Boolean(rawV42.held);
+      const heldRecoveryMode = Boolean(rawV42.held_recovery_mode);
+      const heldWinner = typeof rawV42.held_winner === "string" && StrKey.isValidEd25519PublicKey(rawV42.held_winner)
+        ? rawV42.held_winner : null;
+      const heldRound = Number(rawV42.held_round);
+      const selectedIndex = Number(rawV42.selected_index);
+      const receiptEligibleCount = Number(rawV42.eligible_count);
+      const drawnAt = Number(rawV42.drawn_at);
+      const eligibleHash = arisanHexBytes(rawV42.eligible_hash);
+      const entropyHash = arisanHexBytes(rawV42.entropy_hash);
+      if (![2, 3].includes(requiredSignatures) || !Number.isSafeInteger(drawAt) || !Number.isSafeInteger(windowClosesAt)
+        || !Number.isSafeInteger(heldRound) || heldRound < 0 || heldRound > room.memberTarget
+        || !Number.isSafeInteger(selectedIndex) || selectedIndex < 0 || selectedIndex > room.memberTarget
+        || !Number.isSafeInteger(receiptEligibleCount) || receiptEligibleCount < 0 || receiptEligibleCount > room.memberTarget
+        || !Number.isSafeInteger(drawnAt) || drawnAt < 0
+        || eligibleHash === null || entropyHash === null || held && heldWinner === null
+        || held && heldRound !== room.round
+        || !held && heldRound > 0 && heldRound !== room.round - 1
+        || heldRound === 0 && proofSigners.length !== 0
+        || heldRound > 0 && (proofSigners.length !== (heldRecoveryMode ? 3 : 2)
+          || proofSigners.some((signer) => signer === room.host))
+        || heldWinner !== null && (receiptEligibleCount < 1 || selectedIndex >= receiptEligibleCount || drawnAt < 1))
+        throw new Error("v4.2 draw receipt could not be confirmed");
+      const now = Math.floor(Date.now() / 1000);
+      const inDrawWindow = now >= drawAt && now < windowClosesAt;
+      const released = !held && heldWinner !== null && heldRound === room.round - 1 && now < drawAt;
+      const signedByMe = me !== null && signers.includes(me);
+      const callerIsDrawAuthority = recoveryMode ? signedByMe : isHost;
+      const canSign = room.status === "Active" && inDrawWindow && !held && isMember && !isHost
+        && !!mySeat && !signedByMe && signers.length < requiredSignatures;
+      const canDraw = room.status === "Active" && inDrawWindow && !held && signers.length >= requiredSignatures
+        && callerIsDrawAuthority;
+      const canRelease = room.status === "Active" && held
+        && (heldRecoveryMode ? signedByMe : isHost)
+        && now < windowClosesAt + 14 * 86400;
+      const canCloseStalled = room.status === "Active" && isMember && now >= windowClosesAt + 14 * 86400;
+      v42 = {
+        signers, requiredSignatures, recoveryMode, masterAway,
+        masterLastActiveAt: Number(rawV42.master_last_active_at),
+        drawAt, windowClosesAt, held, released, heldWinner,
+        heldRound, selectedIndex,
+        eligibleCount: receiptEligibleCount, eligibleHash, entropyHash,
+        drawnAt, heldRecoveryMode, revealedSigners,
+        canSign, canDraw, canRelease, canCloseStalled,
+      };
+    }
+
     return {
       ready: true as const,
       id: rid,
@@ -1644,6 +1919,8 @@ export async function arisanRoomState(roomId: number) {
       ...({ contractId: id } as { contractId?: string }),
       viewer: me,
       viewerIdentity: verifiedPersonal ? "personal" as const : "unverified" as const,
+      protocolVersion,
+      v42,
       name: room.name,
       code: isMember ? room.code : null,
       host: room.host,
@@ -1675,14 +1952,14 @@ export async function arisanRoomState(roomId: number) {
       winners,
       isMember,
       isHost,
-      canUseDemoFriends,
+      canUseDemoFriends: canUseDemoFriends && protocolVersion === 1,
       readyToStart:
         isHost && room.status === "Open" && seatsFull && startWindowOpen,
       canCommit:
         drawPhase === "Commit" && !!mySeat && !mySeat.won && !mySeat.committed,
       canReveal:
         drawPhase === "Reveal" && !!mySeat?.committed && !mySeat.revealed,
-      canFinalize: isMember && drawPhase === "Finalizable",
+      canFinalize: protocolVersion === 1 && isMember && drawPhase === "Finalizable",
     };
   } catch {
     return {

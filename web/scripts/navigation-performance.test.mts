@@ -74,6 +74,7 @@ function mountNavigation(initialHref = "/") {
     exports, require(name: string) {
       if (name === "react/jsx-runtime") return { jsx, jsxs: jsx };
       if (name === "react") return { useRef: () => ref };
+      if (name === "@remixicon/react") return new Proxy({}, { get: () => () => null });
       if (name === "@phosphor-icons/react") return new Proxy({}, { get: () => () => null });
       if (name === "next/navigation") return {
         usePathname: () => path,

@@ -100,7 +100,7 @@ jobs:
       - name: Bound QA campaigns, confirmed donors and email-update guards
         run: npm run test:campaign-qa
 
-      - name: Local payment and verification provider simulation guards
+      - name: Payment provider and Sumsub backend tests
         run: npm run test:providers
 
       - name: Revamp parity, four-language UI, storage failures and submission guards
@@ -187,7 +187,7 @@ jobs:
 
       - name: Start local production server
         run: |
-          nohup npm run start -- -p 4747 >/tmp/salapi-e2e-server.log 2>&1 &
+          SALAPI_E2E_HARNESS=1 nohup npm run start -- -p 4747 >/tmp/salapi-e2e-server.log 2>&1 &
           for attempt in $(seq 1 60); do
             if curl --fail --silent --show-error http://127.0.0.1:4747/ >/dev/null; then
               exit 0

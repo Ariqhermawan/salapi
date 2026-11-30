@@ -8,9 +8,9 @@ export default async function ArisanRoomPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ location?: string | string[] }>;
+  searchParams: Promise<{ location?: string | string[]; contract?: string | string[] }>;
 }) {
   const [{ id }, query] = await Promise.all([params, searchParams]);
   const roomId = Number(id);
-  return <ArisanRoomScreen roomId={Number.isFinite(roomId) ? roomId : 0} locationSetupPending={query.location === "needs-setup"} />;
+  return <ArisanRoomScreen roomId={Number.isFinite(roomId) ? roomId : 0} contractId={typeof query.contract === "string" ? query.contract : undefined} locationSetupPending={query.location === "needs-setup"} />;
 }

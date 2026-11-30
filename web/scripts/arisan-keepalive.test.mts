@@ -7,6 +7,7 @@ import ts from "typescript";
 import * as sdk from "@stellar/stellar-sdk";
 const now = Date.parse("2026-10-11T12:00:00.000Z"), seconds = now / 1000;
 const contract = sdk.StrKey.encodeContract(Buffer.alloc(32, 3)), signer = sdk.Keypair.fromRawEd25519Seed(Buffer.alloc(32, 5));
+const v42Contract = sdk.StrKey.encodeContract(Buffer.alloc(32, 8));
 const compile = (path: string) => ts.transpileModule(readFileSync(new URL(path, import.meta.url), "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true } }).outputText;
 function envelope(change: { contract?: string; roomId?: number; method?: string; fee?: string; extraOp?: boolean } = {}) {
   let builder = new sdk.TransactionBuilder(new sdk.Account(signer.publicKey(), "0"), { fee: change.fee ?? "100", networkPassphrase: sdk.Networks.TESTNET })
@@ -15,13 +16,15 @@ function envelope(change: { contract?: string; roomId?: number; method?: string;
   const tx = builder.build(); tx.sign(signer); return tx;
 }
 type Options = { preview?: boolean; configured?: boolean; secret?: boolean; contract?: boolean; publicMismatch?: boolean; job?: Record<string, unknown> | null;
-  roomStatus?: string; auth?: boolean; restore?: boolean; resourceFee?: string; storeFails?: boolean; sendLoses?: boolean; status?: "SUCCESS" | "FAILED" | "NOT_FOUND"; oldest?: number; latest?: number };
+  v42Contract?: boolean; expectedKind?: "scheduled" | "upfront"; roomStatus?: string; auth?: boolean; restore?: boolean; resourceFee?: string;
+  storeFails?: boolean; sendLoses?: boolean; status?: "SUCCESS" | "FAILED" | "NOT_FOUND"; oldest?: number; latest?: number };
 function harness(options: Options = {}) {
   const calls = { rpcs: [] as { name: string; args: Record<string, unknown> }[], sends: [] as sdk.Transaction[], accounts: [] as string[], simulated: [] as sdk.Transaction[], reads: 0 };
-  const job: Record<string, unknown> = options.job ?? { contract_id: contract, room_id: 9, pending_hash: null, pending_envelope: null, pending_min_time: null, pending_max_time: null };
+  const activeContract = options.expectedKind === "upfront" ? v42Contract : contract;
+  const job: Record<string, unknown> = options.job ?? { contract_id: activeContract, room_id: 9, pending_hash: null, pending_envelope: null, pending_min_time: null, pending_max_time: null };
   const db = { async rpc(name: string, args: Record<string, unknown>) {
     calls.rpcs.push({ name, args });
-    if (name === "arisan_scheduled_keepalive_claim") return { data: options.job === null ? null : job, error: null };
+    if (["arisan_scheduled_keepalive_claim", "arisan_v42_keepalive_claim"].includes(name)) return { data: options.job === null ? null : job, error: null };
     if (name === "arisan_scheduled_keepalive_prepare" && options.storeFails) return { data: null, error: { code: "503" } };
     return { data: true, error: null };
   } };
@@ -49,8 +52,14 @@ function harness(options: Options = {}) {
       if (name === "@/lib/supabase/admin") return { createSupabaseAdmin: () => db };
       if (name === "@/lib/supabase/env") return { supabaseAdminConfigured: () => options.configured ?? true };
       if (name === "./arisanGatherings") return { arisanGatheringContract: () => options.contract === false ? null : contract,
-        async readArisanNotificationRoom(scope: { kind: string; roomId: number }) { calls.reads++; assert.deepEqual(JSON.parse(JSON.stringify(scope)), { kind: "scheduled", roomId: 9 }); return { contractId: contract, status: options.roomStatus ?? "Active" }; } };
-      if (name === "./stellar") return { RPC_URL: "https://soroban-testnet.stellar.org", sc: { u32: (value: number) => sdk.nativeToScVal(value, { type: "u32" }) } };
+        async readArisanNotificationRoom(scope: { kind: string; roomId: number; contractId?: string }) {
+          calls.reads++;
+          const expected = options.expectedKind ?? "scheduled";
+          assert.deepEqual(JSON.parse(JSON.stringify(scope)), { kind: expected, roomId: 9, ...(expected === "upfront" ? { contractId: v42Contract } : {}) });
+          return { contractId: activeContract, status: options.roomStatus ?? "Active" };
+        } };
+      if (name === "./stellar") return { arisanRoomsV42Id: () => options.v42Contract === false ? null : v42Contract,
+        RPC_URL: "https://soroban-testnet.stellar.org", sc: { u32: (value: number) => sdk.nativeToScVal(value, { type: "u32" }) } };
       throw Error(`Unexpected keepalive dependency ${name}`);
     },
   });
@@ -74,6 +83,24 @@ test("only claimed active scheduled room gets one exact permissionless operation
   assert.ok(BigInt(h.calls.sends[0].fee) <= BigInt(h.ARISAN_KEEPALIVE_MAX_FEE));
   const done = h.calls.rpcs.at(-1)!; assert.equal(done.args.p_outcome, "confirmed");
   assert.equal(JSON.stringify(result).includes("envelope"), false); assert.equal(JSON.stringify(result).includes(signer.secret()), false);
+});
+test("v4.2 upfront rooms use their own allowlisted keeper claim and fresh upfront watch", async () => {
+  const h = harness({ expectedKind: "upfront" });
+  const result = await h.dispatchArisanV42Keepalive();
+  assert.equal(result.confirmed, 1);
+  assert.equal(h.calls.rpcs[0]?.name, "arisan_v42_keepalive_claim");
+  assert.equal(h.calls.rpcs[0]?.args.p_contract, v42Contract);
+  assert.equal(h.calls.reads, 1);
+  assert.equal(h.calls.sends.length, 1);
+  assert.equal(h.calls.simulated[0]?.operations[0].type, "invokeHostFunction");
+  assert.equal(sdk.Address.fromScAddress(h.calls.simulated[0]!.operations[0].func.invokeContract().contractAddress()).toString(), v42Contract);
+});
+test("v4.2 keeper is disabled without its distinct configured contract", async () => {
+  const h = harness({ v42Contract: false, expectedKind: "upfront" });
+  const result = await h.dispatchArisanV42Keepalive();
+  assert.equal(result.disabled, true);
+  assert.equal(h.calls.rpcs.length, 0);
+  assert.equal(h.calls.sends.length, 0);
 });
 test("no job or finished room cannot submit a maintenance transaction", async () => {
   for (const options of [{ job: null }, { roomStatus: "Done" }, { roomStatus: "Dissolved" }]) {

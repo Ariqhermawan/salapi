@@ -76,6 +76,10 @@ const MIN_MEMBERS: u32 = 3;
 const MAX_MEMBERS: u32 = 20;
 const MAX_FUNDING_WINDOW: u64 = 30 * 24 * 60 * 60;
 const SECONDS_PER_DAY: u64 = 24 * 60 * 60;
+// v4.2's draw authority and recovery clock are agreed room rules, not demo
+// cadence settings. Keep their 7/14-day boundaries on every build.
+const V42_MASTER_INACTIVE_SECONDS: u64 = 7 * SECONDS_PER_DAY;
+const V42_DRAW_STALL_GRACE: u64 = 14 * SECONDS_PER_DAY;
 const MIN_INTERVAL_DAYS: u32 = 1;
 const MAX_INTERVAL_DAYS: u32 = 365;
 const MAX_SCHEDULED_SHARE: i128 = 10_000_000_000_000_000;
@@ -187,6 +191,55 @@ pub struct PrototypeRoomSettings {
     pub editable: bool,
 }
 
+/// Auditable result of a v4.2 draw while its pot is still held by escrow.
+/// `eligible_hash` commits to the immutable roster-order list of unwon seats;
+/// `selected_index` and `winner` record the authenticated commit/reveal result
+/// used by the contract. Funds move only in the later `release_fund_v42` call.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct V42HeldDraw {
+    pub version: u32,
+    pub round: u32,
+    pub winner: Address,
+    pub signers: Vec<Address>,
+    pub secrets: Vec<BytesN<32>>,
+    pub selected_index: u32,
+    pub eligible_count: u32,
+    pub eligible_hash: BytesN<32>,
+    pub entropy_hash: BytesN<32>,
+    pub drawn_at: u64,
+    pub window_closes_at: u64,
+    pub recovery_mode: bool,
+}
+
+/// Current v4.2 state exposed to room members. A v1 room returns version 1
+/// and no held draw; it continues to use the original commit/reveal ABI.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct V42DrawState {
+    pub version: u32,
+    pub round: u32,
+    pub signers: Vec<Address>,
+    pub required_signatures: u32,
+    pub recovery_mode: bool,
+    pub revealed_signers: Vec<Address>,
+    pub master_away: bool,
+    pub master_last_active_at: u64,
+    pub draw_at: u64,
+    pub window_closes_at: u64,
+    pub held: bool,
+    pub held_winner: Option<Address>,
+    pub held_round: u32,
+    pub selected_index: u32,
+    pub eligible_count: u32,
+    pub eligible_hash: BytesN<32>,
+    pub entropy_hash: BytesN<32>,
+    pub drawn_at: u64,
+    pub held_recovery_mode: bool,
+    pub proof_signers: Vec<Address>,
+    pub proof_secrets: Vec<BytesN<32>>,
+}
+
 /// Isolated metadata, deliberately not a change to the deployed Room layout.
 #[contracttype]
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -234,6 +287,12 @@ pub enum DataKey {
     ScheduledOnly,
     // Keep new persistent keys at the end so older enum discriminants remain stable.
     PrototypeRoomSettings(u32),
+    V42LastHostActive(u32),
+    V42DrawSigners(u32, u32),
+    V42RecoveryMode(u32, u32),
+    V42HeldDraw(u32),
+    V42LastDraw(u32),
+    V42DrawReceipt(u32, u32),
 }
 
 #[contracterror]
@@ -258,6 +317,10 @@ pub enum Error {
     NotEligible = 18,
     CommitStarted = 19,
     NotFullyFunded = 20,
+    NotEnoughSignatures = 21,
+    NotDrawSigner = 22,
+    DrawAlreadyHeld = 23,
+    NoHeldDraw = 24,
 }
 
 #[contract]
@@ -265,6 +328,18 @@ pub struct ArisanRooms;
 
 #[contractimpl]
 impl ArisanRooms {
+    /// Production deployments bind the asset in the same atomic deploy that
+    /// creates the contract. `scheduled_only` is immutable deployment policy;
+    /// the v4.2 upfront deployment passes `false`.
+    pub fn __constructor(env: Env, token: Address, scheduled_only: bool) {
+        let inst = env.storage().instance();
+        inst.set(&DataKey::Token, &token);
+        inst.set(&DataKey::RoomCount, &0u32);
+        if scheduled_only {
+            inst.set(&DataKey::ScheduledOnly, &true);
+        }
+    }
+
     /// Capability probe for servers before preparing or signing a new-mode
     /// operation. A legacy deployment does not expose this entry point.
     pub fn installments_version(_env: Env) -> u32 {
@@ -278,6 +353,11 @@ impl ArisanRooms {
     /// Capability probe for rooms created with the prototype's full-deposit
     /// terms, real schedule, timezone and edit preference.
     pub fn prototype_rooms_version(_env: Env) -> u32 {
+        2
+    }
+
+    /// The release-separated draw protocol supported by this deployment.
+    pub fn v42_draw_version(_env: Env) -> u32 {
         1
     }
 
@@ -359,6 +439,133 @@ impl ArisanRooms {
             .ok_or(Error::NotFound)
     }
 
+    /// Return the room's draw protocol version without changing its storage.
+    pub fn draw_protocol_version(env: Env, room_id: u32) -> Result<u32, Error> {
+        let _: Room = env
+            .storage()
+            .persistent()
+            .get(&DataKey::Room(room_id))
+            .ok_or(Error::NotFound)?;
+        Ok(if is_v42_room(&env, room_id) { 2 } else { 1 })
+    }
+
+    pub fn v42_draw_state(env: Env, room_id: u32) -> Result<V42DrawState, Error> {
+        let room: Room = env
+            .storage()
+            .persistent()
+            .get(&DataKey::Room(room_id))
+            .ok_or(Error::NotFound)?;
+        let version = if is_v42_room(&env, room_id) { 2 } else { 1 };
+        let round = room.round;
+        let signers: Vec<Address> = env
+            .storage()
+            .persistent()
+            .get(&DataKey::V42DrawSigners(room_id, round))
+            .unwrap_or_else(|| Vec::new(&env));
+        let last_active: u64 = env
+            .storage()
+            .persistent()
+            .get(&DataKey::V42LastHostActive(room_id))
+            .unwrap_or(room.first_kocok);
+        let master_away =
+            env.ledger().timestamp().saturating_sub(last_active) >= V42_MASTER_INACTIVE_SECONDS;
+        let recovery_mode: bool = env
+            .storage()
+            .persistent()
+            .get(&DataKey::V42RecoveryMode(room_id, round))
+            .unwrap_or(false);
+        let mut revealed_signers = Vec::new(&env);
+        for signer in signers.iter() {
+            if env
+                .storage()
+                .persistent()
+                .has(&DataKey::Reveal(room_id, round, signer.clone()))
+            {
+                revealed_signers.push_back(signer);
+            }
+        }
+        let interval = room_schedule(&env, room_id)
+            .map(|schedule| schedule.interval_seconds)
+            .unwrap_or_else(|| cadence_seconds(room.cadence));
+        let draw_at: u64 = env
+            .storage()
+            .persistent()
+            .get(&DataKey::KocokAt(room_id, round))
+            .unwrap_or(room.first_kocok);
+        let window_closes_at = draw_at.checked_add(interval).ok_or(Error::InvalidParams)?;
+        let held: Option<V42HeldDraw> = env
+            .storage()
+            .persistent()
+            .get(&DataKey::V42HeldDraw(room_id));
+        // Preserve the most recent receipt after Release clears escrow state.
+        // This lets members verify which draw was settled without treating it
+        // as held or changing the legacy Winner storage.
+        let latest = held.clone().or_else(|| {
+            env.storage()
+                .persistent()
+                .get(&DataKey::V42LastDraw(room_id))
+        });
+        let empty_hash = BytesN::from_array(&env, &[0; 32]);
+        Ok(V42DrawState {
+            version,
+            round,
+            signers,
+            required_signatures: if master_away || recovery_mode { 3 } else { 2 },
+            recovery_mode: recovery_mode || master_away,
+            revealed_signers,
+            master_away,
+            master_last_active_at: last_active,
+            draw_at,
+            window_closes_at,
+            held: held.is_some(),
+            held_winner: latest.as_ref().map(|draw| draw.winner.clone()),
+            held_round: latest.as_ref().map(|draw| draw.round).unwrap_or(0),
+            selected_index: latest.as_ref().map(|draw| draw.selected_index).unwrap_or(0),
+            eligible_count: latest.as_ref().map(|draw| draw.eligible_count).unwrap_or(0),
+            eligible_hash: latest
+                .as_ref()
+                .map(|draw| draw.eligible_hash.clone())
+                .unwrap_or(empty_hash),
+            entropy_hash: latest
+                .as_ref()
+                .map(|draw| draw.entropy_hash.clone())
+                .unwrap_or_else(|| BytesN::from_array(&env, &[0; 32])),
+            drawn_at: latest.as_ref().map(|draw| draw.drawn_at).unwrap_or(0),
+            held_recovery_mode: latest
+                .as_ref()
+                .map(|draw| draw.recovery_mode)
+                .unwrap_or(false),
+            proof_signers: latest
+                .as_ref()
+                .map(|draw| draw.signers.clone())
+                .unwrap_or_else(|| Vec::new(&env)),
+            proof_secrets: latest
+                .map(|draw| draw.secrets)
+                .unwrap_or_else(|| Vec::new(&env)),
+        })
+    }
+
+    /// Public proof for any completed or currently held v4.2 round. Each
+    /// receipt is retained per round after Release advances the room.
+    pub fn v42_draw_receipt(
+        env: Env,
+        room_id: u32,
+        round: u32,
+    ) -> Result<V42HeldDraw, Error> {
+        let _: Room = env
+            .storage()
+            .persistent()
+            .get(&DataKey::Room(room_id))
+            .ok_or(Error::NotFound)?;
+        if !is_v42_room(&env, room_id) || round == 0 {
+            return Err(Error::NotFound);
+        }
+        env.storage()
+            .persistent()
+            .get(&DataKey::V42DrawReceipt(room_id, round))
+            .ok_or(Error::NotFound)
+    }
+
     /// Create a room and lock the host's full cycle commitment (N × share).
     ///
     /// The CALLER supplies the 6-char invite `code` (generated client-side
@@ -406,7 +613,7 @@ impl ArisanRooms {
         time_zone: String,
         editable: bool,
     ) -> Result<u32, Error> {
-        create_room_inner(
+        let room_id = create_room_inner(
             &env,
             host,
             code,
@@ -417,11 +624,18 @@ impl ArisanRooms {
             first_kocok,
             join_deadline,
             Some(PrototypeRoomSettings {
-                version: 1,
+                version: 2,
                 time_zone,
                 editable,
             }),
-        )
+        )?;
+        let room: Room = env
+            .storage()
+            .persistent()
+            .get(&DataKey::Room(room_id))
+            .ok_or(Error::NotFound)?;
+        refresh_installment_state(&env, room_id, &room);
+        Ok(room_id)
     }
 
     /// Change the agreed draw interval and dates while the room is still
@@ -470,6 +684,11 @@ impl ArisanRooms {
         env.storage()
             .persistent()
             .set(&DataKey::PrototypeRoomSettings(room_id), &settings);
+        if is_v42_room(&env, room_id) {
+            env.storage()
+                .persistent()
+                .set(&DataKey::V42LastHostActive(room_id), &now);
+        }
         env.events().publish(
             (symbol_short!("schedule"), host),
             (room_id, first_kocok, join_deadline),
@@ -848,6 +1067,11 @@ impl ArisanRooms {
         env.storage()
             .persistent()
             .set(&DataKey::Room(room_id), &room);
+        if is_v42_room(&env, room_id) {
+            env.storage()
+                .persistent()
+                .set(&DataKey::V42LastHostActive(room_id), &now);
+        }
         env.storage()
             .persistent()
             .set(&DataKey::KocokAt(room_id, 1u32), &room.first_kocok);
@@ -919,6 +1143,9 @@ impl ArisanRooms {
         if draw_phase_for(&env, room_id, &room)? != DrawPhase::Commit {
             return Err(Error::WrongStatus);
         }
+        if is_v42_room(&env, room_id) {
+            return Err(Error::WrongStatus);
+        }
         let key = DataKey::Commitment(room_id, room.round, member.clone());
         if env.storage().persistent().has(&key) {
             return Err(Error::AlreadyCommitted);
@@ -952,6 +1179,9 @@ impl ArisanRooms {
             .ok_or(Error::NotFound)?;
         ensure_eligible(&env, room_id, &room, &member)?;
         if draw_phase_for(&env, room_id, &room)? != DrawPhase::Reveal {
+            return Err(Error::WrongStatus);
+        }
+        if is_v42_room(&env, room_id) {
             return Err(Error::WrongStatus);
         }
         let reveal_key = DataKey::Reveal(room_id, room.round, member.clone());
@@ -998,6 +1228,12 @@ impl ArisanRooms {
             .get(&DataKey::Room(room_id))
             .ok_or(Error::NotFound)?;
         if room.status != RoomStatus::Active {
+            return Err(Error::WrongStatus);
+        }
+        // v4.2 commits a winner while escrow remains held; only its separate
+        // release call may transfer funds. Never let the legacy eager payout
+        // entry point bypass that room rule.
+        if is_v42_room(&env, room_id) {
             return Err(Error::WrongStatus);
         }
         let members: Vec<Address> = env
@@ -1118,6 +1354,396 @@ impl ArisanRooms {
         Ok(winner)
     }
 
+    /// Record one distinct non-master member's approval and commitment. The
+    /// preimage remains sealed until every required signer has committed.
+    /// The Room Master never signs.
+    pub fn sign_draw_v42(
+        env: Env,
+        room_id: u32,
+        signer: Address,
+        commitment: BytesN<32>,
+    ) -> Result<(), Error> {
+        signer.require_auth();
+        let room: Room = env
+            .storage()
+            .persistent()
+            .get(&DataKey::Room(room_id))
+            .ok_or(Error::NotFound)?;
+        if !is_v42_room(&env, room_id) || room.status != RoomStatus::Active {
+            return Err(Error::WrongStatus);
+        }
+        if signer == room.host {
+            return Err(Error::NotMember);
+        }
+        let members: Vec<Address> = env
+            .storage()
+            .persistent()
+            .get(&DataKey::Members(room_id))
+            .unwrap_or_else(|| Vec::new(&env));
+        if !members.iter().any(|member| member == signer) {
+            return Err(Error::NotMember);
+        }
+        if env
+            .storage()
+            .persistent()
+            .has(&DataKey::V42HeldDraw(room_id))
+        {
+            return Err(Error::DrawAlreadyHeld);
+        }
+        let round = room.round;
+        let draw_at: u64 = env
+            .storage()
+            .persistent()
+            .get(&DataKey::KocokAt(room_id, round))
+            .ok_or(Error::NotFound)?;
+        let closes_at = v42_window_closes_at(&env, room_id, &room, draw_at)?;
+        let now = env.ledger().timestamp();
+        if now < draw_at || now >= closes_at {
+            return Err(Error::NotYet);
+        }
+        let last_active: u64 = env
+            .storage()
+            .persistent()
+            .get(&DataKey::V42LastHostActive(room_id))
+            .unwrap_or(room.first_kocok);
+        let master_away = now.saturating_sub(last_active) >= V42_MASTER_INACTIVE_SECONDS;
+        let recovery_key = DataKey::V42RecoveryMode(room_id, round);
+        let recovery_mode: bool = env
+            .storage()
+            .persistent()
+            .get(&recovery_key)
+            .unwrap_or(false);
+        let recovery_mode = recovery_mode || master_away;
+        if recovery_mode {
+            env.storage().persistent().set(&recovery_key, &true);
+        }
+        let required = if recovery_mode { 3 } else { 2 };
+        let key = DataKey::V42DrawSigners(room_id, round);
+        let mut signers: Vec<Address> = env
+            .storage()
+            .persistent()
+            .get(&key)
+            .unwrap_or_else(|| Vec::new(&env));
+        if signers.iter().any(|existing| existing == signer) {
+            return Err(Error::AlreadyCommitted);
+        }
+        if signers.len() >= required {
+            return Err(Error::WrongStatus);
+        }
+        signers.push_back(signer.clone());
+        env.storage().persistent().set(
+            &DataKey::Commitment(room_id, round, signer.clone()),
+            &commitment,
+        );
+        env.storage().persistent().set(&key, &signers);
+        env.events().publish(
+            (symbol_short!("signv42"), room_id, round, signer),
+            (commitment, signers.len(), required),
+        );
+        Ok(())
+    }
+
+    /// Select and record the winner without transferring the pot. While the
+    /// Room Master is active, only they can draw after two distinct
+    /// non-master commitments and reveals. After seven inactive days, three
+    /// distinct non-master commitments and reveals are required and any
+    /// signer can draw. All preimages are supplied with this call and
+    /// validated against the pinned commitments, so the completed entropy is
+    /// never left in a prior ledger before selection.
+    pub fn draw_v42(
+        env: Env,
+        room_id: u32,
+        caller: Address,
+        secrets: Vec<BytesN<32>>,
+    ) -> Result<Address, Error> {
+        caller.require_auth();
+        let room: Room = env
+            .storage()
+            .persistent()
+            .get(&DataKey::Room(room_id))
+            .ok_or(Error::NotFound)?;
+        if !is_v42_room(&env, room_id) || room.status != RoomStatus::Active {
+            return Err(Error::WrongStatus);
+        }
+        if env
+            .storage()
+            .persistent()
+            .has(&DataKey::V42HeldDraw(room_id))
+        {
+            return Err(Error::DrawAlreadyHeld);
+        }
+        let round = room.round;
+        let draw_at: u64 = env
+            .storage()
+            .persistent()
+            .get(&DataKey::KocokAt(room_id, round))
+            .ok_or(Error::NotFound)?;
+        let closes_at = v42_window_closes_at(&env, room_id, &room, draw_at)?;
+        let now = env.ledger().timestamp();
+        if now < draw_at || now >= closes_at {
+            return Err(Error::NotYet);
+        }
+        let last_active: u64 = env
+            .storage()
+            .persistent()
+            .get(&DataKey::V42LastHostActive(room_id))
+            .unwrap_or(room.first_kocok);
+        let master_away = now.saturating_sub(last_active) >= V42_MASTER_INACTIVE_SECONDS;
+        let recovery_key = DataKey::V42RecoveryMode(room_id, round);
+        let recovery_mode: bool = env
+            .storage()
+            .persistent()
+            .get(&recovery_key)
+            .unwrap_or(false)
+            || master_away;
+        if recovery_mode {
+            env.storage().persistent().set(&recovery_key, &true);
+        }
+        let required = if recovery_mode { 3 } else { 2 };
+        let signers: Vec<Address> = env
+            .storage()
+            .persistent()
+            .get(&DataKey::V42DrawSigners(room_id, round))
+            .unwrap_or_else(|| Vec::new(&env));
+        if signers.len() < required {
+            return Err(Error::NotEnoughSignatures);
+        }
+        if secrets.len() != signers.len() {
+            return Err(Error::NotEnoughSignatures);
+        }
+        if recovery_mode {
+            if !signers.iter().any(|signer| signer == caller) {
+                return Err(Error::NotDrawSigner);
+            }
+        } else if caller != room.host {
+            return Err(Error::NotHost);
+        }
+
+        let members: Vec<Address> = env
+            .storage()
+            .persistent()
+            .get(&DataKey::Members(room_id))
+            .unwrap_or_else(|| Vec::new(&env));
+        let obligation = room
+            .share
+            .checked_mul(room.member_count as i128)
+            .ok_or(Error::InvalidParams)?;
+        let mut eligible = Vec::new(&env);
+        let mut roster_preimage = Bytes::new(&env);
+        for member in members.iter() {
+            let won: bool = env
+                .storage()
+                .persistent()
+                .get(&DataKey::Won(room_id, member.clone()))
+                .unwrap_or(false);
+            if won {
+                continue;
+            }
+            let funded: i128 = env
+                .storage()
+                .persistent()
+                .get(&DataKey::Locked(room_id, member.clone()))
+                .unwrap_or(0);
+            if funded != obligation {
+                return Err(Error::NotFullyFunded);
+            }
+            roster_preimage.append(&member.clone().to_xdr(&env));
+            eligible.push_back(member);
+        }
+        if eligible.is_empty() {
+            return Err(Error::WrongStatus);
+        }
+        let mut entropy = env.current_contract_address().to_xdr(&env);
+        entropy.append(&room_id.to_xdr(&env));
+        entropy.append(&round.to_xdr(&env));
+        entropy.append(&roster_preimage);
+        for (index, signer) in signers.iter().enumerate() {
+            let secret = secrets.get(index as u32).ok_or(Error::InvalidReveal)?;
+            let commitment: BytesN<32> = env
+                .storage()
+                .persistent()
+                .get(&DataKey::Commitment(room_id, round, signer.clone()))
+                .ok_or(Error::NoCommitment)?;
+            let expected = commitment_hash(
+                &env,
+                &env.current_contract_address(),
+                room_id,
+                round,
+                &signer,
+                &secret,
+            );
+            if commitment != expected {
+                return Err(Error::InvalidReveal);
+            }
+            env.storage()
+                .persistent()
+                .set(&DataKey::Reveal(room_id, round, signer.clone()), &secret);
+            entropy.append(&signer.to_xdr(&env));
+            entropy.append(&Bytes::from(secret));
+        }
+        let entropy_hash = env.crypto().sha256(&entropy).to_bytes();
+        // Sample from SHA-256 in fixed-width chunks, rejecting the tiny tail
+        // that would introduce modulo bias for an arbitrary roster length.
+        let eligible_len = eligible.len() as u64;
+        let reject_below = ((u64::MAX % eligible_len) + 1) % eligible_len;
+        let mut counter = 0u32;
+        let selected_index = loop {
+            let mut sample = entropy.clone();
+            sample.append(&counter.to_xdr(&env));
+            let digest = env.crypto().sha256(&sample).to_bytes();
+            let mut ticket = 0u64;
+            for i in 0..8 {
+                ticket = (ticket << 8) | (digest.get_unchecked(i) as u64);
+            }
+            if ticket >= reject_below {
+                break (ticket % eligible_len) as u32;
+            }
+            counter = counter.checked_add(1).ok_or(Error::InvalidParams)?;
+        };
+        let winner = eligible.get(selected_index).ok_or(Error::InvalidParams)?;
+        let receipt = V42HeldDraw {
+            version: 1,
+            round,
+            winner: winner.clone(),
+            signers: signers.clone(),
+            secrets: secrets.clone(),
+            selected_index,
+            eligible_count: eligible.len(),
+            eligible_hash: env.crypto().sha256(&roster_preimage).to_bytes(),
+            entropy_hash,
+            drawn_at: now,
+            window_closes_at: closes_at,
+            recovery_mode,
+        };
+        env.storage()
+            .persistent()
+            .set(&DataKey::V42HeldDraw(room_id), &receipt);
+        env.storage()
+            .persistent()
+            .set(&DataKey::V42LastDraw(room_id), &receipt);
+        env.storage()
+            .persistent()
+            .set(&DataKey::V42DrawReceipt(room_id, round), &receipt);
+        refresh_installment_state(&env, room_id, &room);
+        if !recovery_mode && caller == room.host {
+            env.storage()
+                .persistent()
+                .set(&DataKey::V42LastHostActive(room_id), &now);
+        }
+        env.events().publish(
+            (symbol_short!("drawv42"), room_id, round, winner.clone()),
+            receipt.clone(),
+        );
+        Ok(winner)
+    }
+
+    /// Transfer a held pot to the recorded winner as a distinct authenticated
+    /// transaction. In recovery mode only a draw signer may release it.
+    pub fn release_fund_v42(env: Env, room_id: u32, caller: Address) -> Result<Address, Error> {
+        caller.require_auth();
+        let mut room: Room = env
+            .storage()
+            .persistent()
+            .get(&DataKey::Room(room_id))
+            .ok_or(Error::NotFound)?;
+        if !is_v42_room(&env, room_id) || room.status != RoomStatus::Active {
+            return Err(Error::WrongStatus);
+        }
+        let receipt: V42HeldDraw = env
+            .storage()
+            .persistent()
+            .get(&DataKey::V42HeldDraw(room_id))
+            .ok_or(Error::NoHeldDraw)?;
+        if receipt.round != room.round {
+            return Err(Error::WrongStatus);
+        }
+        let draw_at: u64 = env
+            .storage()
+            .persistent()
+            .get(&DataKey::KocokAt(room_id, receipt.round))
+            .ok_or(Error::NotFound)?;
+        let closes_at = v42_window_closes_at(&env, room_id, &room, draw_at)?;
+        if env.ledger().timestamp()
+            >= closes_at
+                .checked_add(V42_DRAW_STALL_GRACE)
+                .ok_or(Error::InvalidParams)?
+        {
+            return Err(Error::NotYet);
+        }
+        if receipt.recovery_mode {
+            let signers: Vec<Address> = env
+                .storage()
+                .persistent()
+                .get(&DataKey::V42DrawSigners(room_id, receipt.round))
+                .unwrap_or_else(|| Vec::new(&env));
+            if !signers.iter().any(|signer| signer == caller) {
+                return Err(Error::NotDrawSigner);
+            }
+        } else if caller != room.host {
+            return Err(Error::NotHost);
+        } else {
+            env.storage().persistent().set(
+                &DataKey::V42LastHostActive(room_id),
+                &env.ledger().timestamp(),
+            );
+        }
+        let pot = room
+            .share
+            .checked_mul(room.member_count as i128)
+            .ok_or(Error::InvalidParams)?;
+        let token: Address = env
+            .storage()
+            .instance()
+            .get(&DataKey::Token)
+            .ok_or(Error::NotInitialized)?;
+        token::Client::new(&env, &token).transfer(
+            &env.current_contract_address(),
+            &receipt.winner,
+            &pot,
+        );
+        env.storage()
+            .persistent()
+            .set(&DataKey::Won(room_id, receipt.winner.clone()), &true);
+        env.storage()
+            .persistent()
+            .set(&DataKey::Winner(room_id, receipt.round), &receipt.winner);
+        env.storage()
+            .persistent()
+            .remove(&DataKey::V42HeldDraw(room_id));
+        env.storage()
+            .persistent()
+            .remove(&DataKey::V42DrawSigners(room_id, receipt.round));
+        env.storage()
+            .persistent()
+            .remove(&DataKey::V42RecoveryMode(room_id, receipt.round));
+        env.events().publish(
+            (
+                symbol_short!("relv42"),
+                room_id,
+                receipt.round,
+                receipt.winner.clone(),
+            ),
+            pot,
+        );
+        if receipt.round >= room.member_count {
+            room.status = RoomStatus::Done;
+        } else {
+            let interval = room_schedule(&env, room_id)
+                .map(|schedule| schedule.interval_seconds)
+                .unwrap_or_else(|| cadence_seconds(room.cadence));
+            let next_at = draw_at.checked_add(interval).ok_or(Error::InvalidParams)?;
+            env.storage()
+                .persistent()
+                .set(&DataKey::KocokAt(room_id, room.round + 1), &next_at);
+        }
+        room.round += 1;
+        env.storage()
+            .persistent()
+            .set(&DataKey::Room(room_id), &room);
+        refresh_installment_state(&env, room_id, &room);
+        Ok(receipt.winner)
+    }
+
     /// Host can push the current kocok later by up to MAX_POSTPONE_SECONDS,
     /// once per round. Subsequent kocoks compound the delay because the
     /// next deadline is derived from the current one.
@@ -1207,10 +1833,16 @@ impl ArisanRooms {
             .persistent()
             .get(&DataKey::KocokAt(room_id, room.round))
             .ok_or(Error::NotFound)?;
-        let dissolve_at = deadline
-            .checked_add(reveal_window(&env, room_id))
-            .and_then(|reveal_at| reveal_at.checked_add(GRACE_PERIOD))
-            .ok_or(Error::InvalidParams)?;
+        let dissolve_at = if is_v42_room(&env, room_id) {
+            v42_window_closes_at(&env, room_id, &room, deadline)?
+                .checked_add(V42_DRAW_STALL_GRACE)
+                .ok_or(Error::InvalidParams)?
+        } else {
+            deadline
+                .checked_add(reveal_window(&env, room_id))
+                .and_then(|reveal_at| reveal_at.checked_add(GRACE_PERIOD))
+                .ok_or(Error::InvalidParams)?
+        };
         if now < dissolve_at {
             return Err(Error::NotYet);
         }
@@ -1241,6 +1873,17 @@ impl ArisanRooms {
             }
         }
         room.status = RoomStatus::Dissolved;
+        if is_v42_room(&env, room_id) {
+            env.storage()
+                .persistent()
+                .remove(&DataKey::V42HeldDraw(room_id));
+            env.storage()
+                .persistent()
+                .remove(&DataKey::V42DrawSigners(room_id, room.round));
+            env.storage()
+                .persistent()
+                .remove(&DataKey::V42RecoveryMode(room_id, room.round));
+        }
         env.storage()
             .persistent()
             .set(&DataKey::Room(room_id), &room);
@@ -1254,17 +1897,16 @@ impl ArisanRooms {
 
     // ───────── read-only getters ─────────
 
-    /// Permissionless rent maintenance for installment rooms. This renews
-    /// existing live entries; it cannot restore already archived entries.
-    /// Multi-month production cycles must keep invoking this or restore state
-    /// before expiration. It does not move tokens or change room terms.
+    /// Permissionless rent maintenance for installment and v4.2 rooms. This
+    /// renews existing live entries; it cannot restore archived entries. It
+    /// does not move member funds or change room terms.
     pub fn keepalive_room(env: Env, room_id: u32) -> Result<(), Error> {
         let room: Room = env
             .storage()
             .persistent()
             .get(&DataKey::Room(room_id))
             .ok_or(Error::NotFound)?;
-        if !is_installment(&env, room_id) {
+        if !is_installment(&env, room_id) && !is_v42_room(&env, room_id) {
             return Err(Error::WrongStatus);
         }
         refresh_installment_state(&env, room_id, &room);
@@ -1499,6 +2141,11 @@ fn create_room_inner(
         .persistent()
         .set(&DataKey::Locked(room_id, host.clone()), &total);
     if let Some(settings) = prototype {
+        if settings.version == 2 {
+            env.storage()
+                .persistent()
+                .set(&DataKey::V42LastHostActive(room_id), &now);
+        }
         env.storage()
             .persistent()
             .set(&DataKey::PrototypeRoomSettings(room_id), &settings);
@@ -1675,6 +2322,21 @@ fn room_schedule(env: &Env, room_id: u32) -> Option<RoomSchedule> {
         .get(&DataKey::RoomSchedule(room_id))
 }
 
+fn is_v42_room(env: &Env, room_id: u32) -> bool {
+    env.storage()
+        .persistent()
+        .get::<_, PrototypeRoomSettings>(&DataKey::PrototypeRoomSettings(room_id))
+        .map(|settings| settings.version == 2)
+        .unwrap_or(false)
+}
+
+fn v42_window_closes_at(env: &Env, room_id: u32, room: &Room, draw_at: u64) -> Result<u64, Error> {
+    let interval = room_schedule(env, room_id)
+        .map(|schedule| schedule.interval_seconds)
+        .unwrap_or_else(|| cadence_seconds(room.cadence));
+    draw_at.checked_add(interval).ok_or(Error::InvalidParams)
+}
+
 fn reveal_window(env: &Env, room_id: u32) -> u64 {
     if room_schedule(env, room_id).is_some() {
         SCHEDULED_REVEAL_WINDOW
@@ -1699,9 +2361,67 @@ fn extend_entry(env: &Env, key: DataKey, threshold: u32, target: u32) {
 }
 
 fn refresh_installment_state(env: &Env, room_id: u32, room: &Room) {
-    if !is_installment(env, room_id) {
+    let is_v42 = is_v42_room(env, room_id);
+    if !is_installment(env, room_id) && !is_v42 {
         return;
     }
+    refresh_room_storage(env, room_id, room);
+    if !is_v42 {
+        return;
+    }
+
+    let max_ttl = env.storage().max_ttl();
+    let data_target = DATA_TTL_TARGET.min(max_ttl);
+    let data_threshold = DATA_TTL_THRESHOLD.min(data_target);
+    extend_entry(
+        env,
+        DataKey::PrototypeRoomSettings(room_id),
+        data_threshold,
+        data_target,
+    );
+    extend_entry(
+        env,
+        DataKey::V42LastHostActive(room_id),
+        data_threshold,
+        data_target,
+    );
+    extend_entry(env, DataKey::V42HeldDraw(room_id), data_threshold, data_target);
+    extend_entry(env, DataKey::V42LastDraw(room_id), data_threshold, data_target);
+    for round in 1..=room.member_target {
+        extend_entry(
+            env,
+            DataKey::V42DrawReceipt(room_id, round),
+            data_threshold,
+            data_target,
+        );
+        extend_entry(
+            env,
+            DataKey::V42DrawSigners(room_id, round),
+            data_threshold,
+            data_target,
+        );
+        extend_entry(
+            env,
+            DataKey::V42RecoveryMode(room_id, round),
+            data_threshold,
+            data_target,
+        );
+    }
+
+    if matches!(room.status, RoomStatus::Open | RoomStatus::Active) {
+        let token: Address = env
+            .storage()
+            .instance()
+            .get(&DataKey::Token)
+            .expect("initialized");
+        // The SAC owns the escrow balance entry; a balance read refreshes its
+        // TTL without transferring tokens. Daily upkeep keeps it live through
+        // long prototype schedules and all 20 draw rounds.
+        token::Client::new(env, &token).balance(&env.current_contract_address());
+    }
+}
+
+fn refresh_room_storage(env: &Env, room_id: u32, room: &Room) {
     let max_ttl = env.storage().max_ttl();
     let data_target = DATA_TTL_TARGET.min(max_ttl);
     let data_threshold = DATA_TTL_THRESHOLD.min(data_target);

@@ -168,7 +168,7 @@ function screenSetup(fetchPage: (cursor?: number) => Promise<Page>, preview = fa
     async click(label: string) { const current = button(label); assert.ok(current, `Missing button ${label}`); (current.props.onClick as () => void)(); await settle(); },
   };
 }
-function roomLinks(tree: Element) { return nodes(tree).filter(node => node.type === "Link" && /^\/arisan\/\d+$/.test(String(node.props.href))); }
+function roomLinks(tree: Element) { return nodes(tree).filter(node => node.type === "Link" && /^\/arisan\/\d+(?:\?contract=[^&]+)?$/.test(String(node.props.href))); }
 test("empty Arisan screen keeps the prototype actions without a separate scheduled-room CTA", async () => {
   for (const enabled of [false, true]) {
     const ui = screenSetup(async () => ({ ready: true, mine: [], total: 0, nextCursor: null }), false, enabled); await ui.settle();
@@ -198,7 +198,7 @@ test("the real list UI continues through empty membership pages until an older m
   await screen.settle(); assert.equal(roomLinks(screen.tree).length, 0); assert.ok(screen.button("Load older rooms"));
   await screen.click("Load older rooms"); assert.equal(roomLinks(screen.tree).length, 0); assert.ok(screen.button("Load older rooms"));
   await screen.click("Load older rooms"); assert.deepEqual(screen.cursors, [undefined, 73, 23]);
-  assert.deepEqual(roomLinks(screen.tree).map(node => node.props.href), ["/arisan/6"]); assert.equal(screen.button("Load older rooms"), undefined);
+  assert.deepEqual(roomLinks(screen.tree).map(node => node.props.href), ["/arisan/6?contract=isolated-contract"]); assert.equal(screen.button("Load older rooms"), undefined);
 });
 test("older pages accumulate and deduplicate; a successful Refresh resets to the newest page", async () => {
   const responses: Page[] = [

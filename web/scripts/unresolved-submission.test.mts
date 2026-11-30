@@ -137,7 +137,7 @@ test("late reconciliation cannot remove a newer record and independent contexts 
   env.library.resolveSubmission(context, first, { ok: true });
   const current = env.library.readSubmissionState(context); assert.equal(current.kind, "locked");
   if (current.kind === "locked") assert.equal(current.record.id, second.id);
-  assert.ok(env.library.beginSubmission("campaign:d4")); assert.ok(env.library.beginSubmission("disaster:d3"));
+  assert.ok(env.library.beginSubmission("campaign:d4")); assert.ok(env.library.beginSubmission("disaster:d3")); assert.ok(env.library.beginSubmission("disaster:v4"));
 });
 
 test("malformed or tampered records fail closed, not as a fabricated success", () => {
@@ -149,13 +149,13 @@ test("malformed or tampered records fail closed, not as a fabricated success", (
 });
 
 test("all inventoried money screens contain guard wrapping and shared route contexts", () => {
-  const expected = { SavingsScreen: ["savings:experimental", "smartSavingsOpen", "smartSavingsDeposit", "smartSavingsWithdraw"], PaluwaganScreen: ["paluwagan:legacy"], ArisanCreateScreen: [context, "arisanCreate"], ArisanJoinScreen: [context, "arisanJoin"], ArisanRoomScreen: [context, "arisanFinalize"], CampaignScreen: ["campaign:d4"], TransparencyScreen: ["disaster:d3", "disasterContribute"] };
+  const expected = { SavingsScreen: ["savings:experimental", "smartSavingsOpen", "smartSavingsDeposit", "smartSavingsWithdraw"], PaluwaganScreen: ["paluwagan:legacy"], ArisanCreateScreen: [context, "arisanCreate"], ArisanJoinScreen: [context, "arisanJoin"], ArisanRoomScreen: [context, "arisanFinalize"], CampaignScreen: ["campaign:d4"], TransparencyScreen: ["disaster:v4", "disasterV4Contribute"] };
   for (const [screen, [name, ...actions]] of Object.entries(expected)) {
     const source = readFileSync(new URL(`../components/screens/${screen}.tsx`, import.meta.url), "utf8");
     assert.ok(source.includes(`useUnresolvedSubmission("${name}")`), screen); assert.match(source, /SubmissionStatusPanel/); assert.match(source, /submission\.run\(/);
     for (const action of actions) assert.ok(source.includes(`submission.run(() => ${action}(`), `${screen}/${action}`);
   }
-  const d3 = readFileSync(new URL("../components/DisasterControls.tsx", import.meta.url), "utf8"); assert.match(d3, /useUnresolvedSubmission\("disaster:d3"\)/); assert.match(d3, /await submission\.run\(/);
+  const v4 = readFileSync(new URL("../components/DisasterControls.tsx", import.meta.url), "utf8"); assert.match(v4, /useUnresolvedSubmission\("disaster:v4"\)/); assert.match(v4, /await submission\.run\(/);
   const panel = readFileSync(new URL("../components/ui/SubmissionStatusPanel.tsx", import.meta.url), "utf8"); assert.match(panel, /not a payment receipt/); assert.doesNotMatch(panel, /beginSubmission|\.run\(|clearSubmission|Retry transaction/);
 });
 

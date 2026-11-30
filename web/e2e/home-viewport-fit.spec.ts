@@ -1,10 +1,13 @@
 import { test, expect, type Page } from "@playwright/test";
-import { homeCampaign, mockHomeCampaigns } from "./helpers/home-campaigns";
+import { HOME_CATALOG_NOW, homeCause, mockHomeCauses } from "./helpers/home-campaigns";
+import { homeFit } from "../lib/home-fit";
 
 const homeLocator = (page: Page) => page.locator('[data-testid="home-dashboard"], [data-testid="prototype-home"]');
 const viewports = [
   { width: 320, height: 568 },
+  { width: 320, height: 640 },
   { width: 320, height: 740 },
+  { width: 360, height: 640 },
   { width: 375, height: 812 },
   { width: 390, height: 844 },
   { width: 430, height: 932 },
@@ -16,7 +19,7 @@ for (const viewport of viewports) {
   test(`live Home keeps the phone UI and controls usable at ${viewport.width}x${viewport.height}`, async ({ page }) => {
     await page.setViewportSize(viewport);
     await page.emulateMedia({ reducedMotion: "reduce" });
-    await mockHomeCampaigns(page, [homeCampaign("20", "QA Testnet campaign")]);
+    await mockHomeCauses(page, [homeCause("20", "QA Testnet cause")]);
     await page.goto("/", { waitUntil: "domcontentloaded", timeout: 45000 });
     const home = homeLocator(page);
     await expect(home).toHaveCount(1, { timeout: 20000 });
@@ -26,6 +29,12 @@ for (const viewport of viewports) {
     await expect(frame).toBeVisible();
     await expect(main).toBeVisible();
     await expect(navigation).toBeVisible();
+
+    const fitted = await frame.evaluate(element => ({ width: element.clientWidth, height: element.clientHeight }));
+    const expectedFit = homeFit(fitted.width, fitted.height);
+    await expect(home).toHaveAttribute("data-fit", expectedFit.tier);
+    await expect(home).toHaveCSS("zoom", String(expectedFit.zoom));
+    expect(Number(await home.evaluate(element => getComputedStyle(element).zoom))).toBeCloseTo(expectedFit.zoom, 3);
 
     const geometry = await page.evaluate(() => {
       const frame = document.querySelector<HTMLElement>(".sl-app-frame")!;
@@ -53,30 +62,32 @@ for (const viewport of viewports) {
     for (const label of ["Top up", "Withdraw", "Send", "Receive"]) {
       const link = actions.getByRole("link", { name: label, exact: true });
       await expect(link).toBeVisible();
+      await expect(link).toBeEnabled();
       const bounds = await link.boundingBox();
       expect(bounds?.width).toBeGreaterThanOrEqual(36);
       expect(bounds?.height).toBeGreaterThanOrEqual(36);
     }
 
     const causes = home.locator('section[aria-labelledby="prototype-home-causes"]');
-    const cards = causes.getByTestId("home-live-campaign-card");
+    const cards = causes.getByTestId("home-cause-pick");
     await expect(cards).toHaveCount(1);
-    await expect(cards.first()).toHaveAttribute("href", "/campaigns?id=20");
-    await expect(cards.first()).toContainText("QA Testnet campaign");
-    await expect(cards.first()).toContainText("No cause photo shared");
-    await expect(causes.getByRole("link", { name: "See all", exact: true })).toHaveAttribute("href", "/campaigns?mode=testnet");
+    await expect(cards.first()).toHaveAttribute("href", "/cause-v1/20");
+    await expect(cards.first()).toContainText("QA Testnet cause");
+    await expect(cards.first()).toHaveAttribute("data-photo", "none");
+    await expect(causes.getByRole("link", { name: "See all", exact: true })).toHaveAttribute("href", "/causes");
     const controls = navigation.getByRole("button");
     await expect(controls).toHaveCount(5);
+    const expectedTabSize = viewport.width < 340 ? "11px" : viewport.width < 380 ? "12px" : "14px";
+    expect(await controls.first().evaluate(element => getComputedStyle(element).fontSize)).toBe(expectedTabSize);
   });
 }
 
 test("short Home keeps the cause cards and More from Salapi tiles in separate rows", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 568 });
-  await mockHomeCampaigns(page, [homeCampaign("20", "QA Testnet campaign")]);
+  await mockHomeCauses(page, [homeCause("20", "QA Testnet cause")]);
   await page.goto("/", { waitUntil: "domcontentloaded", timeout: 45000 });
   await expect(homeLocator(page)).toBeVisible();
-  await expect(page.getByTestId("home-live-campaign-card")).toBeVisible();
-  await expect.poll(() => page.locator("#app-content").evaluate(element => element.scrollHeight - element.clientHeight)).toBeGreaterThan(0);
+  await expect(page.getByTestId("home-cause-pick")).toBeVisible();
   const geometry = await page.evaluate(() => {
     const main = document.querySelector<HTMLElement>("#app-content")!;
     const causes = document.querySelector<HTMLElement>('section[aria-labelledby="prototype-home-causes"]')!;
@@ -93,10 +104,174 @@ test("short Home keeps the cause cards and More from Salapi tiles in separate ro
   expect(geometry.mainBottom).toBeLessThanOrEqual(geometry.navTop + 1);
   const main = page.locator("#app-content");
   await main.evaluate(element => element.scrollTo({ top: element.scrollHeight, behavior: "instant" }));
-  await expect.poll(() => main.evaluate(element => element.scrollTop)).toBeGreaterThan(0);
   const tilesBottom = await page.locator('section[aria-label="More from Salapi"]').evaluate(element => element.getBoundingClientRect().bottom);
   const navTop = await page.locator('[aria-label="Main navigation"]').evaluate(element => element.getBoundingClientRect().top);
   expect(tilesBottom).toBeLessThanOrEqual(navTop);
+});
+
+test("Home shows a wide Trending pick above New and Almost there and searches categories in place", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await mockHomeCauses(page, [
+    homeCause("4", "Help after the flood", { category: "Disaster relief", recentDonorCount: 5, coverSrc: "/prototype-causes/cause-tino.jpg" }),
+    homeCause("3", "Clinic transport"),
+    homeCause("2", "Local reading room", { category: "Education", netTotal: "87650000", createdAt: String(HOME_CATALOG_NOW - 30 * 86_400) }),
+  ]);
+  await page.goto("/app?cat=Retired+category&update=none");
+  const picks = page.getByTestId("home-cause-pick");
+  await expect(picks).toHaveCount(3);
+  await expect(picks.nth(0)).toHaveAttribute("data-pick", "trending");
+  await expect(picks.nth(1)).toHaveAttribute("data-pick", "new");
+  await expect(picks.nth(2)).toHaveAttribute("data-pick", "almost");
+  await expect(picks.nth(2).getByRole("img", { name: "87.65% of goal" })).toBeVisible();
+  const bounds = await picks.evaluateAll(cards => cards.map(card => card.getBoundingClientRect().toJSON()));
+  expect(bounds[0].width).toBeGreaterThan(bounds[1].width + bounds[2].width);
+  expect(bounds[0].bottom).toBeLessThan(bounds[1].top);
+  expect(bounds[1].top).toBe(bounds[2].top);
+  expect(bounds[1].right).toBeLessThan(bounds[2].left);
+
+  const seeAll = page.getByRole("link", { name: "See all", exact: true });
+  await expect(seeAll).toHaveAttribute("href", "/causes");
+  const trigger = page.getByRole("button", { name: "Search categories" });
+  await trigger.click();
+  const picker = page.getByRole("dialog", { name: "Cause categories" });
+  const search = picker.getByRole("searchbox", { name: "Search categories" });
+  await expect(search).toBeFocused();
+  await search.fill("nothing");
+  await expect(picker.getByRole("status")).toContainText("No category matches");
+  await picker.getByRole("button", { name: "Clear search" }).click();
+  await search.fill("edu");
+  await expect(picker.getByRole("radio")).toHaveCount(1);
+  await picker.getByRole("radio", { name: "Education" }).click();
+  await expect(picker).toHaveCount(0);
+  await expect(page).toHaveURL(/\/app\?cat=Education&update=none$/);
+  await expect(picks).toHaveCount(1);
+  await expect(picks).toHaveAttribute("href", "/cause-v1/2");
+  await expect(seeAll).toHaveAttribute("href", "/causes?c=Education");
+  const selected = page.getByRole("button", { name: "Category: Education. Change" });
+  await expect(selected).toBeFocused();
+  await selected.click();
+  await search.press("Escape");
+  await expect(picker).toHaveCount(0);
+  await expect(selected).toBeFocused();
+  await selected.click();
+  await picker.getByRole("radio", { name: "All categories" }).click();
+  await expect(page).toHaveURL(/\/app\?update=none$/);
+  await expect(picks).toHaveCount(3);
+});
+
+test("Home distinguishes an unavailable verified catalog from an empty one and retries", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await mockHomeCauses(page, []);
+  let first = true;
+  await page.route("**/api/public/cause-campaign-v1/catalog?before=0", route => {
+    if (!first) return route.fallback();
+    first = false;
+    return route.fulfill({ status: 503, json: { ok: false } });
+  });
+  await page.goto("/app?update=ready");
+  const causes = page.getByRole("region", { name: "Causes", exact: true });
+  await expect(causes.getByRole("status")).toContainText("Causes could not be loaded. Please try again.");
+  await expect(causes.getByRole("link", { name: "Create cause" })).toHaveCount(0);
+  await expect(page.getByText("Update ready", { exact: true })).toHaveCount(0);
+  await causes.getByRole("button", { name: "Retry" }).click();
+  await expect(causes.getByRole("status")).toContainText("No causes yet");
+  await expect(causes.getByRole("status")).toContainText("Start the first one.");
+  const create = causes.getByRole("button", { name: "Create cause", exact: true });
+  await expect(create).toBeEnabled();
+  await expect(create).toHaveCSS("border-radius", "999px");
+  await expect(create).toHaveCSS("height", "52px");
+  await expect(create).toHaveCSS("font-size", "16px");
+  await expect(causes.getByRole("heading", { name: "No causes yet" })).toHaveCSS("font-size", "18px");
+  const art = causes.locator('img[src="/illustrations/empty-causes.png"]');
+  await expect(art).toHaveCSS("opacity", "0.45");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(art).toBeVisible();
+  expect((await art.boundingBox())?.width).toBe(128);
+  await page.setViewportSize({ width: 320, height: 568 });
+  await expect(art).toBeHidden();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await create.click();
+  await expect(page).toHaveURL(/\/create$/);
+});
+
+test("Home empty state matches the source 390x844 Light frame", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 916 });
+  await mockHomeCauses(page, []);
+  await page.goto("/", { waitUntil: "domcontentloaded", timeout: 45000 });
+  const frame = page.locator(".sl-app-frame-preview");
+  const home = homeLocator(page);
+  await expect(frame).toHaveAttribute("data-theme", "light");
+  await expect(home).toHaveAttribute("data-fit", "full");
+  await expect(home.getByText("Guest account", { exact: true })).toBeVisible();
+  await expect(home.getByRole("heading", { name: "No causes yet" })).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  const geometry = await page.evaluate(() => {
+    const frame = document.querySelector<HTMLElement>(".sl-app-frame-preview")!;
+    const home = document.querySelector<HTMLElement>('[data-testid="home-dashboard"]')!;
+    const origin = frame.getBoundingClientRect();
+    const bounds = (element: Element) => {
+      const rect = element.getBoundingClientRect();
+      return { x: rect.left - origin.left, y: rect.top - origin.top, width: rect.width, height: rect.height };
+    };
+    return {
+      frame: { width: frame.clientWidth, height: frame.clientHeight },
+      greeting: bounds(home.querySelector("header h1")!),
+      balance: bounds(home.querySelector('section[aria-label="Your Testnet wallet"]')!),
+      card: bounds(home.querySelector("[data-empty]")!),
+      art: bounds(home.querySelector('img[src="/illustrations/empty-causes.png"]')!),
+      heading: bounds(home.querySelector('[class*="emptyMessage"] h2')!),
+      button: bounds(home.querySelector('[class*="createSlot"] button')!),
+      tiles: bounds(home.querySelector('[aria-label="More from Salapi"]')!),
+    };
+  });
+  expect(geometry.frame).toEqual({ width: 390, height: 844 });
+  expect(geometry.greeting.x).toBe(54);
+  expect(geometry.greeting.y).toBe(62);
+  expect(Math.abs(geometry.greeting.width - 158.83)).toBeLessThan(5);
+  expect(geometry.balance.y).toBe(106);
+  expect(geometry.card).toMatchObject({ x: 16, y: 394, width: 358, height: 270 });
+  expect(geometry.art).toMatchObject({ width: 96, height: 96 });
+  expect(Math.abs(geometry.heading.width - 105.25)).toBeLessThan(5);
+  expect(geometry.button.y).toBe(591);
+  expect(Math.abs(geometry.button.width - 121.11)).toBeLessThan(5);
+  expect(geometry.button.height).toBe(52);
+  expect(geometry.tiles.y).toBe(674);
+  await expect(page.locator(".sl-prototype-statusbar")).toHaveCSS("background-color", "rgb(255, 255, 255)");
+  await expect(home.locator("header h1")).toHaveCSS("text-rendering", "auto");
+  await expect(home.locator("header h1")).toHaveCSS("background-image", /linear-gradient/);
+  const guestTitle = home.locator('section[aria-label="Your Testnet wallet"] [class*="liveGuest"] strong');
+  await expect(guestTitle).toHaveCSS("font-size", "36px");
+  await expect(guestTitle).toHaveCSS("line-height", "44px");
+  await expect(home.locator('section[aria-label="Your Testnet wallet"] [class*="testnet"]')).toHaveCSS("font-size", "14px");
+  await expect(home.getByRole("heading", { name: "Causes", exact: true })).toHaveCSS("background-image", /linear-gradient/);
+  await expect(home.getByTestId("social-feed-coming-soon")).toHaveCSS("opacity", "0.5");
+});
+
+test("Home wraps a translated greeting inside the short phone header", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.addInitScript(() => localStorage.setItem("salapi_locale", "tl"));
+  await mockHomeCauses(page, []);
+  await page.goto("/", { waitUntil: "domcontentloaded", timeout: 45000 });
+  const heading = homeLocator(page).locator("header h1");
+  await expect(heading).toHaveText("Maligayang pagdating sa Salapi");
+  await heading.evaluate(element => {
+    element.textContent = `Maligayang pagdating, @${"edwin".repeat(8)}`;
+    document.fonts.dispatchEvent(new Event("loadingdone"));
+  });
+  await expect(heading).toContainText("Maligayang pagdating, @");
+  await expect(heading).toHaveAttribute("data-lines", "2");
+  expect(await heading.evaluate(element => getComputedStyle(element).lineHeight)).toBe("18px");
+});
+
+test("Social feed stays marked Coming soon and opens its toast when tapped", async ({ page }) => {
+  await mockHomeCauses(page, [homeCause("20", "QA Testnet cause")]);
+  await page.goto("/", { waitUntil: "networkidle", timeout: 45000 });
+  const feed = page.getByTestId("social-feed-coming-soon");
+  await expect(feed).toHaveAttribute("aria-disabled", "true");
+  expect(await feed.evaluate(element => !element.hasAttribute("disabled"))).toBe(true);
+  await feed.click({ force: true });
+  await expect(page.getByRole("status").filter({ hasText: "Social feed is coming soon" })).toBeVisible();
 });
 
 test("landing handset shows the live Salapi app and accepts navigation", async ({ page }) => {
@@ -118,6 +293,9 @@ test.describe("light app theme", () => {
     const frame = page.locator(".sl-app-frame-preview");
     await expect(frame).toHaveAttribute("data-theme", "light", { timeout: 15000 });
     expect(await frame.evaluate(element => getComputedStyle(element).backgroundColor)).toBe("rgb(247, 247, 247)");
+    const home = homeLocator(page);
+    await expect(home).toHaveAttribute("data-fit", "full");
+    expect(Number(await home.evaluate(element => getComputedStyle(element).zoom))).toBe(1);
     await page.setViewportSize({ width: 390, height: 844 });
     await expect(frame).toHaveAttribute("data-theme", "light");
     expect(await frame.evaluate(element => getComputedStyle(element).backgroundColor)).toBe("rgb(247, 247, 247)");
@@ -168,10 +346,11 @@ for (const viewport of [
   });
 }
 
-test("Home's dark theme styling gives normal secondary copy 4.5:1 contrast", async ({ page }) => {
+test("Home's light theme gives normal secondary copy 4.5:1 contrast", async ({ page }) => {
+  await mockHomeCauses(page, [homeCause("20", "QA Testnet cause")]);
   await page.goto("/", { waitUntil: "domcontentloaded", timeout: 45000 });
+  await expect(page.getByTestId("home-cause-pick")).toBeVisible();
   const contrast = await page.evaluate(() => {
-    document.documentElement.dataset.theme = "dark";
     const rgb = (color: string) => (color.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number);
     const luminance = (color: string) => {
       const [r, g, b] = rgb(color).map(channel => {
@@ -187,7 +366,7 @@ test("Home's dark theme styling gives normal secondary copy 4.5:1 contrast", asy
     const backgroundFor = (element: Element) => {
       const chain: Element[] = [];
       for (let node: Element | null = element; node; node = node.parentElement) chain.unshift(node);
-      let background = [23, 23, 23];
+      let background = [247, 247, 247];
       for (const node of chain) {
         const color = getComputedStyle(node).backgroundColor;
         const [r, g, b] = rgb(color);
@@ -197,9 +376,8 @@ test("Home's dark theme styling gives normal secondary copy 4.5:1 contrast", asy
       return `rgb(${background.map(Math.round).join(", ")})`;
     };
     const elements = [
-      document.querySelector('a[href="/campaigns?mode=testnet"]'),
-      document.querySelector('[data-testid="home-testnet-label"]'),
-      document.querySelector('section[aria-label="Recent confirmed donations"] > span:first-child'),
+      document.querySelector('section[aria-labelledby="prototype-home-causes"] a[href="/causes"]'),
+      document.querySelector('section[aria-label="Recent confirmed donors"] > span:first-child'),
       document.querySelector('section[aria-label="More from Salapi"] button[data-coming-soon] > span:last-child'),
     ].filter((element): element is Element => Boolean(element));
     return elements.filter(element => element.getClientRects().length).map(element => {

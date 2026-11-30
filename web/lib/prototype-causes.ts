@@ -17,6 +17,9 @@ export type PrototypeCause = {
   photos?: string[];
   raised: number;
   target: number;
+  raisedDisplay?: string;
+  targetDisplay?: string;
+  progressPercentOverride?: number;
   donors: number;
   organizerFeeBps: number;
   recurring?: boolean;

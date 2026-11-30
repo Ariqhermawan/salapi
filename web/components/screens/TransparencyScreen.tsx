@@ -4,14 +4,15 @@ import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useGoBack } from "@/lib/ui/useGoBack";
-import { disasterState, disasterContribute } from "@/app/actions";
+import { disasterV4State, disasterV4Contribute } from "@/app/disaster-v4-actions";
 import { useT } from "@/components/I18nProvider";
 import { T, Ico, Btn, PoweredByStellar } from "@/components/ui/kit";
 import { CURRENCY, formatLocalAmount } from "@/lib/ui/currency";
 import { formatStroops } from "@/lib/format-stroops";
+import { splitStroopsEqually } from "@/lib/disaster";
 import DisasterControls from "@/components/DisasterControls";
+import DisasterPartnersV4 from "@/components/DisasterPartnersV4";
 import DisasterNgoDirectory from "@/components/screens/DisasterNgoDirectory";
-import DisasterPartnersPreview from "@/components/screens/DisasterPartnersPreview";
 import { CampaignEvidence } from "@/components/screens/CampaignScreen";
 import type { Locale } from "@/lib/i18n/config";
 import styles from "./VaultsRevamp.module.css";
@@ -19,7 +20,6 @@ import { useUnresolvedSubmission } from "@/lib/ui/useUnresolvedSubmission";
 import SubmissionStatusPanel from "@/components/ui/SubmissionStatusPanel";
 
 const EXPLORER = "https://stellar.expert/explorer/testnet";
-const PREVIEW = process.env.NEXT_PUBLIC_LOCAL_PREVIEW === "1";
 const LEGACY_DISASTER_CONTRACT =
   "CCKQ3UVBZ75KSZDO6IPA5U6PFARJG4PLRGN2SAIW5RAGQ6K4B7ZDWBUZ";
 const CONTRACTS = [
@@ -89,56 +89,16 @@ const QUICK: Record<Locale, string[]> = {
   id: ["10000", "20000", "50000", "100000", "200000"],
   vi: ["20000", "50000", "100000", "200000", "500000"],
 };
-type Pool = Awaited<ReturnType<typeof disasterState>>;
-const previewPool: Pool = {
-  ok: true,
-  contractId: "CCN2O4Z6CSUVF74DWZBJJ526IMEXVRCYKY74PM5BDKA22WWTOW5WHZDY",
-  config: {
-    signers: [
-      "GAKZLTZFGSSM372XUKW2ZIJ5GSHVVIW5BYZIKIXRW2BW4MM6TUI5536Y",
-      "GAVWJIZ45MHV2KWBHNBBB7YHU5CPTIDD3YONC4ZNP7IGE6Z3C777OV4H",
-      "GAXPCCZD3AKYIRCI5CCX2TRIMVGQ45XEUEZPF5RBUZHYFRRZGN64ZNO3",
-    ],
-    token: "",
-    cap_bps: 2000,
-    timelock_ledgers: 20,
-  },
-  pesos: 45,
-  pesoLabel: "₱45",
-  active: true,
-  status: {
-    balance: "80307692",
-    spent_24h: "0",
-    cap: "16061538",
-    allowance: "16061538",
-    paused: false,
-    epoch: "1",
-    ledger: 21,
-    next_id: "3",
-  },
-};
-const PREVIEW_DISASTER = {
-  title: "Bantayan Island - new roofs for a barangay school",
-  location: "Cebu, PH",
-  raised: 318.5,
-  target: 600,
-  photos: [
-    "/circles/generated/quezon-roof-repair.png",
-    "/circles/generated/cebu-family-home.png",
-    "/circles/generated/cebu-boat-repairs.png",
-    "/circles/generated/tino-relief-materials.png",
-  ],
-};
+type Pool = Awaited<ReturnType<typeof disasterV4State>>;
 
 export default function TransparencyScreen({ initialPhase = "view" }: { initialPhase?: "view" | "amount" }) {
-  const submission = useUnresolvedSubmission("disaster:d3");
+  const submission = useUnresolvedSubmission("disaster:v4");
   const { currency } = useT();
   const router = useRouter();
   const searchParams = useSearchParams();
-  const ngoView = searchParams.get("ngo");
   const activityView = searchParams.get("tab") === "activity";
   const goBack = useGoBack(initialPhase === "amount" ? "/vault" : "/");
-  const [pool, setPool] = useState<Pool | null>(PREVIEW ? previewPool : null);
+  const [pool, setPool] = useState<Pool | null>(null);
   const [phase, setPhase] = useState<"view" | "amount" | "processing" | "done">(initialPhase);
   const [controlsOpen, setControlsOpen] = useState(false);
   const [amount, setAmount] = useState("");
@@ -147,10 +107,10 @@ export default function TransparencyScreen({ initialPhase = "view" }: { initialP
   const [transitionPending, start] = useTransition();
   const pending = transitionPending || submission.locked;
   const touched = useRef(false);
+  const equalShares = pool?.ok ? splitStroopsEqually(pool.status.cap) : null;
   const refresh = useCallback(async () => {
-    if (PREVIEW) return;
     try {
-      setPool(await disasterState());
+      setPool(await disasterV4State());
     } catch {
       setPool({
         ok: false,
@@ -171,18 +131,12 @@ export default function TransparencyScreen({ initialPhase = "view" }: { initialP
   const amt = Number(amount) || 0;
   const label = formatLocalAmount(amt, currency);
   function donate() {
-    if (PREVIEW) {
-      setErr(
-        "This local design preview does not send transactions. Your balance stays unchanged.",
-      );
-      return;
-    }
     if (pending || !pool?.ok || amt <= 0) return;
     setPhase("processing");
     start(async () => {
       setErr("");
       try {
-        const result = await submission.run(() => disasterContribute({ amount, currency }));
+        const result = await submission.run(() => disasterV4Contribute({ amount, currency }));
         if (!result) { await refresh(); setPhase("amount"); return; }
         if (result.ok && /^[a-f0-9]{64}$/i.test(result.hash)
           && result.link === `https://stellar.expert/explorer/testnet/tx/${result.hash}`) {
@@ -211,6 +165,7 @@ export default function TransparencyScreen({ initialPhase = "view" }: { initialP
     const params = new URLSearchParams(searchParams.toString());
     params.delete("tab");
     params.delete("filter");
+    params.delete("cat");
     if (tab === "activity") params.set("tab", "activity");
     const query = params.toString();
     router.replace(`/vault${query ? `?${query}` : ""}`, { scroll: false });
@@ -334,11 +289,6 @@ export default function TransparencyScreen({ initialPhase = "view" }: { initialP
             </p>
           </div>
         </section>
-        {PREVIEW && (
-          <div className={styles.previewNotice}>
-            Local preview · example data
-          </div>
-        )}
         <div className={styles.detailCard}>
           <label className={styles.inputLabel} htmlFor="disaster-contribution">
             Amount · {CURRENCY[currency].code}
@@ -387,10 +337,10 @@ export default function TransparencyScreen({ initialPhase = "view" }: { initialP
             <strong>Disaster Vault</strong>
           </div>
         </div>
-        <div className={styles.readOnlyNotice} style={{ marginTop: 17 }}>
-          Contributions remain open even if payouts are paused. Two different
-          configured signer wallets approve a payout, followed by the 20-ledger
-          wait and spending cap.
+        <div className={styles.readOnlyNotice} style={{ marginTop: 17 }} role={!pool?.ok ? "status" : undefined}>
+          {pool?.ok
+            ? "Contributions remain open even if payouts are paused. Two different configured guardian wallets approve a payout, followed by the 20-ledger wait and spending cap."
+            : `Contributions are unavailable until the v4 Testnet pool is verified. ${pool?.error ?? "Reading the configured v4 Testnet pool…"}`}
         </div>
         {err && (
           <div
@@ -407,9 +357,7 @@ export default function TransparencyScreen({ initialPhase = "view" }: { initialP
             loading={pending}
             onClick={donate}
           >
-            {PREVIEW
-              ? "Preview contribution"
-              : `Confirm Testnet contribution · ${label}`}
+            {`Confirm Testnet contribution · ${label}`}
           </Btn>
         </div>
       </div>
@@ -422,7 +370,7 @@ export default function TransparencyScreen({ initialPhase = "view" }: { initialP
         <section className={styles.detailCard}>
           <p>
             This trail belongs to the legacy single-admin deployment. Its funds
-            and transactions are separate from the current D3 pool.
+            and transactions are separate from the current v4 pool.
           </p>
           {TRAIL.map((tx) => (
             <a
@@ -529,63 +477,38 @@ export default function TransparencyScreen({ initialPhase = "view" }: { initialP
       </div>
       {!activityView ? (
         <>
-          {PREVIEW ? (
-            <article className={styles.featuredDisaster} aria-labelledby="featured-disaster-title">
-              <div className={styles.disasterPhotos}>
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img className={styles.disasterCover} src={PREVIEW_DISASTER.photos[0]} alt="Community members repairing a roof" />
-                <div className={styles.disasterGallery}>
-                  {PREVIEW_DISASTER.photos.slice(1).map((photo, index) => (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img key={photo} src={photo} alt={`Disaster response example ${index + 2}`} />
-                  ))}
-                </div>
-              </div>
-              <div className={styles.disasterFeatureCopy}>
-                <span className={styles.disasterStatus}><i aria-hidden="true" /> Ongoing disaster</span>
-                <h2 id="featured-disaster-title">{PREVIEW_DISASTER.title}</h2>
-                <p className={styles.disasterLocation}>{PREVIEW_DISASTER.location}</p>
-                <div className={styles.disasterProgress} role="progressbar" aria-label="Sample cause funding progress" aria-valuemin={0} aria-valuemax={PREVIEW_DISASTER.target} aria-valuenow={PREVIEW_DISASTER.raised}>
-                  <span style={{ width: `${(PREVIEW_DISASTER.raised / PREVIEW_DISASTER.target) * 100}%` }} />
-                </div>
-                <p className={styles.disasterRaised}>
-                  ${PREVIEW_DISASTER.raised.toFixed(2)} raised of ${PREVIEW_DISASTER.target.toFixed(2)}
-                  {" · up to $321.05 of the vault can go to it"}
-                </p>
-                {PREVIEW ? <DisasterPartnersPreview view={ngoView} /> : null}
-                <Link className={styles.disasterCauseLink} href="/cause/bantayan">View cause {Ico.chev({ size: 14, c: T.action })}</Link>
-              </div>
-            </article>
-          ) : (
-            <section className={styles.disasterEmpty} aria-labelledby="disaster-empty-title">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src="/illustrations/disaster-vault-empty.webp" alt="" />
-              <div>
-                <span className={styles.eyebrow}>Disaster response</span>
-                <h2 id="disaster-empty-title">No verified disaster response yet</h2>
-                <p>Cause details will appear here after the Salapi team confirms a response.</p>
-              </div>
-            </section>
-          )}
-          {!PREVIEW ? (
-            <section className={styles.partnerState} aria-labelledby="disaster-partners-title">
-              <span className={styles.eyebrow}>Disaster response partners</span>
-              <h2 id="disaster-partners-title">No NGOs assigned yet</h2>
-              <p>The Salapi team chooses the NGOs for this disaster.</p>
-            </section>
-          ) : null}
+          <section className={styles.disasterEmpty} aria-labelledby="disaster-empty-title">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/illustrations/disaster-vault-empty.webp" alt="" />
+            <div>
+              <span className={styles.eyebrow}>Disaster response</span>
+              <h2 id="disaster-empty-title">No verified disaster response yet</h2>
+              <p>The verified active disaster response feed is not connected yet. Cause details will appear here when it is.</p>
+            </div>
+          </section>
+          {pool?.ok && <DisasterPartnersV4 pool={pool} onRefresh={refresh} />}
           <section className={styles.payoutDisclosure} aria-labelledby="payout-info-title">
             <h2 id="payout-info-title">How the vault pays out</h2>
-            <p>Two of the three configured signer wallets must approve a payout. It then waits 20 Stellar ledgers before execution.</p>
+            <p>Once two assigned partner wallets accept, a guardian can create a release proposal. The contract snapshots 20% of the current pool balance, splits it equally between those wallets, and locks the destinations and amounts into one proposal. Two of the three configured guardians approve; execution waits 20 Stellar ledgers.</p>
+            {!pool?.ok && <p role="status">{pool ? pool.error : "Reading the configured v4 Testnet pool…"}</p>}
             <div className={styles.payoutStats}>
-              <span><small>Rolling 24-hour limit</small><strong>{pool?.ok ? `${pool.config.cap_bps / 100}% of the balance` : "Checking contract"}</strong></span>
-              <span><small>Available now</small><strong>{pool?.ok ? `${formatStroops(pool.status.allowance)} XLM` : "Unavailable"}</strong></span>
+              <span><small>20% of current pool balance</small><strong>{pool?.ok ? `${formatStroops(pool.status.cap)} XLM` : "Unavailable"}</strong></span>
+              <span><small>Equal shares · odd stroop to second wallet</small><strong>{equalShares ? `${formatStroops(equalShares[0])} / ${formatStroops(equalShares[1])} XLM` : "Unavailable"}</strong></span>
+              <span><small>Available under rolling 24-hour cap</small><strong>{pool?.ok ? `${formatStroops(pool.status.allowance)} XLM` : "Unavailable"}</strong></span>
             </div>
-            <p>Contributions stay open while payouts are paused. The contract recalculates the limit when a payout is executed.</p>
+            <p>Contributions stay open while payouts are paused. The rolling cap is checked once against the pool balance before either transfer; both transfers execute in one contract transaction.</p>
           </section>
           <DisasterNgoDirectory />
+          <section className={styles.payoutDisclosure} aria-labelledby="legacy-d3-title">
+            <h2 id="legacy-d3-title">Original D3 pool</h2>
+            <p>The original D3 balance, recent contribution history, and any unsettled proposals remain on their original contract. No funds or obligations move to v4.</p>
+            <Link className={styles.receiptLink} href="/vault/legacy-d3">
+              <div><strong>Review original D3 balance, history and guardian controls</strong><span>Separate pool · legacy proposals · recent activity</span></div>
+              {Ico.link({ size: 17, c: T.action })}
+            </Link>
+          </section>
           <details className={styles.controlsDisclosure} onToggle={(event) => setControlsOpen(event.currentTarget.open)}>
-            <summary>On-chain approvals and signer controls</summary>
+            <summary>On-chain approvals and guardian controls</summary>
             {controlsOpen ? <DisasterControls pool={pool} onRefresh={refresh} publicProof={appendix} hideTabs /> : null}
           </details>
         </>

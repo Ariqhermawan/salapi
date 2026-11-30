@@ -5,17 +5,15 @@ import Link from "next/link";
 import { Info } from "@phosphor-icons/react/dist/csr/Info";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
-  disasterApprove,
-  disasterEvents,
-  disasterExecute,
-  disasterProposals,
-  disasterPropose,
-  type disasterState,
-} from "@/app/disaster-actions";
+  disasterV4Approve,
+  disasterV4Events,
+  disasterV4Execute,
+  disasterV4Proposals,
+  disasterV4Control,
+  type disasterV4State,
+} from "@/app/disaster-v4-actions";
 import { formatStroops } from "@/lib/format-stroops";
-import { parseDisasterAction } from "@/lib/disaster";
 import { useT } from "@/components/I18nProvider";
-import { CURRENCY } from "@/lib/ui/currency";
 import { useMarketPrices } from "@/components/MarketPricesProvider";
 import { formatMarketValue } from "@/lib/market-prices";
 import { Btn, Ico, T } from "@/components/ui/kit";
@@ -23,25 +21,16 @@ import styles from "./screens/VaultsRevamp.module.css";
 import { useUnresolvedSubmission } from "@/lib/ui/useUnresolvedSubmission";
 import SubmissionStatusPanel from "@/components/ui/SubmissionStatusPanel";
 
-type Pool = Awaited<ReturnType<typeof disasterState>>;
-type Proposals = Awaited<ReturnType<typeof disasterProposals>>;
-type EventFeed = Awaited<ReturnType<typeof disasterEvents>>;
+type Pool = Awaited<ReturnType<typeof disasterV4State>>;
+type Proposals = Awaited<ReturnType<typeof disasterV4Proposals>>;
+type EventFeed = Awaited<ReturnType<typeof disasterV4Events>>;
 type Review =
-  | { method: "propose"; input: unknown; summary: string }
+  | { method: "control"; action: "Pause" | "Unpause"; summary: string }
   | { method: "approve" | "execute"; id: string; summary: string };
 type Tab = "vault" | "activity";
 type ActivityFilter = "all" | "in" | "out";
-const PREVIEW = process.env.NEXT_PUBLIC_LOCAL_PREVIEW === "1";
 const REPORT =
   "https://github.com/Ariqhermawan/salapi/blob/98a4a701b3fbd6d71a55c346c06d76c0001bc37e/docs/instawards/week-3-d3.md";
-const ARCHIVED_PAYOUT =
-  "https://stellar.expert/explorer/testnet/tx/4559f41883fdc0a0e4fefa7e5bb16c19c26683768cbffaaf10edf9019d7eb0ac";
-const PREVIEW_EVENT_COPY: Record<string, { title: string; detail: string }> = {
-  "sample-contribution-1": { title: "@maria_s", detail: "Direct contribution to the Disaster Vault" },
-  "sample-contribution-2": { title: "@jamamam", detail: "Direct contribution to the Disaster Vault" },
-  "sample-contribution-3": { title: "@jamal_r", detail: "Direct contribution to the Disaster Vault" },
-  "sample-payout-1": { title: "Typhoon relief, Cebu", detail: "NGO · To Tulong Cebu Relief" },
-};
 const VAULT_NOTES = [45, 50, 42, 52, 47, 40, 49, 44, 53, 46, 41, 51, 43, 48, 52, 45];
 
 function shortAddress(address: string | null) {
@@ -61,7 +50,7 @@ export default function DisasterControls({
   hideTabs?: boolean;
   onContribute?: () => void;
 }) {
-  const submission = useUnresolvedSubmission("disaster:d3");
+  const submission = useUnresolvedSubmission("disaster:v4");
   const { currency } = useT();
   const { prices } = useMarketPrices();
   const pathname = usePathname();
@@ -77,8 +66,6 @@ export default function DisasterControls({
   const [list, setList] = useState<Proposals | null>(null);
   const [feed, setFeed] = useState<EventFeed | null>(null);
   const [before, setBefore] = useState("0");
-  const [recipient, setRecipient] = useState("");
-  const [amount, setAmount] = useState("");
   const [review, setReview] = useState<Review | null>(null);
   const [submittingBusy, setBusy] = useState(false);
   const busy = submittingBusy || submission.locked;
@@ -98,47 +85,10 @@ export default function DisasterControls({
   }
   const refresh = useCallback(async () => {
     if (!contractId) return;
-    if (PREVIEW) {
-      setList({
-        ok: true,
-        viewer: null,
-        proposals: [
-          {
-            id: "2",
-            proposer: "",
-            kind: "Disburse",
-            recipient: pool?.ok ? pool.config.signers[2] : "",
-            amount: "8923077",
-            approvals: pool?.ok ? pool.config.signers.slice(0, 2) : [],
-            readyLedger: 20,
-            executed: true,
-            epoch: "1",
-          },
-          {
-            id: "1",
-            proposer: "",
-            kind: "Unpause",
-            recipient: null,
-            amount: null,
-            approvals: pool?.ok ? pool.config.signers.slice(0, 2) : [],
-            readyLedger: 0,
-            executed: true,
-            epoch: "1",
-          },
-        ],
-      });
-      setFeed({ ok: true, events: [
-        { id: "sample-contribution-1", ledger: 19, hash: "", link: "", action: "Contribution", kind: "contribution", counterparty: null, amount: "30000000", time: "" },
-        { id: "sample-contribution-2", ledger: 20, hash: "", link: "", action: "Contribution", kind: "contribution", counterparty: null, amount: "30000000", time: "" },
-        { id: "sample-contribution-3", ledger: 21, hash: "", link: "", action: "Contribution", kind: "contribution", counterparty: null, amount: "25307692", time: "" },
-        { id: "sample-payout-1", ledger: 21, hash: "", link: "", action: "Payout", kind: "payout", counterparty: null, amount: "5000000", time: "" },
-      ] });
-      return;
-    }
     try {
       const results = await Promise.allSettled([
-        disasterProposals(before),
-        disasterEvents(),
+        disasterV4Proposals(before),
+        disasterV4Events(),
       ]);
       setList(
         results[0].status === "fulfilled"
@@ -163,10 +113,9 @@ export default function DisasterControls({
         error: "Connection lost. Refresh before taking any signer action.",
       });
     }
-  }, [contractId, before, pool]);
+  }, [contractId, before]);
   useEffect(() => {
     const initialLoad = setTimeout(() => void refresh(), 0);
-    if (PREVIEW) return () => clearTimeout(initialLoad);
     const interval = setInterval(() => {
       void refresh();
       void onRefresh();
@@ -178,19 +127,19 @@ export default function DisasterControls({
   }, [refresh, onRefresh]);
 
   async function confirm() {
-    if (!review || busy || PREVIEW) return;
+    if (!review || busy) return;
     setBusy(true);
     setError("");
     setReceipt(null);
     try {
       const result = await submission.run(() =>
-        review.method === "propose"
-          ? disasterPropose(review.input)
+        review.method === "control"
+          ? disasterV4Control(review.action)
           : review.method === "approve"
-            ? disasterApprove(review.id)
-            : disasterExecute(review.id));
+            ? disasterV4Approve(review.id)
+            : disasterV4Execute(review.id));
       if (!result) { setReview(null); return; }
-      if (!result.ok) { setError(result.error); if (result.pending) setReview(null); }
+      if (!result.ok) { setError(result.error); if ("pending" in result && result.pending) setReview(null); }
       else {
         setReceipt(result.link);
         setReview(null);
@@ -223,24 +172,24 @@ export default function DisasterControls({
                 <span className={styles.eyebrow}>Shared pool balance</span>
                 <details className={styles.inlinePayoutInfo}>
                   <summary aria-label="Why the pool balance is unavailable"><Info size={16} aria-hidden="true" /></summary>
-                  <p>The D3 Testnet pool has not been verified in this environment yet. Its balance and activity will appear here when the contract configuration is available.</p>
+                  <p>The v4 Testnet pool has not been verified in this environment yet. Its balance and activity will appear here when the contract configuration is available.</p>
                 </details>
               </div>
               <p className={styles.vaultMarketValue}>—</p>
               <p className={styles.vaultNativeValue}>Testnet balance unavailable</p>
               <p className={styles.activityContributionMeta}>Waiting for verified pool activity</p>
-              <button type="button" className={styles.activityContribute} disabled={!onContribute} onClick={onContribute}>Contribute</button>
+              <button type="button" className={styles.activityContribute} disabled={!pool?.ok || !onContribute} onClick={onContribute}>Contribute</button>
             </div>
           </section>
           <div className={styles.vaultActivityHeading}><h2 id="vault-activity-heading">Activity</h2></div>
           <div className={styles.vaultActivityFilters} role="tablist" aria-label="Filter activity">
-            {([ ["all", "All"], ["in", "Contributions"], ["out", "NGO payouts"] ] as const).map(([value, label]) => (
+            {([ ["all", "All"], ["in", "Contributions"], ["out", "Partner payouts"] ] as const).map(([value, label]) => (
               <button key={value} type="button" role="tab" aria-selected={activityFilter === value} onClick={() => setView("activity", value)}>{label}</button>
             ))}
           </div>
           {(activityFilter === "all" || activityFilter === "out") && (
-            <section className={styles.vaultPayouts} aria-label="NGO payouts">
-              <header><span className={styles.vaultPayoutsMark} aria-hidden="true">↗</span><span className={styles.vaultPayoutsTitle}><strong>NGO payouts</strong><small>Money the vault sent to relief groups on the ground</small></span></header>
+            <section className={styles.vaultPayouts} aria-label="Partner payouts">
+              <header><span className={styles.vaultPayoutsMark} aria-hidden="true">↗</span><span className={styles.vaultPayoutsTitle}><strong>Partner payouts</strong><small>Testnet XLM sent to the assigned partner wallets</small></span></header>
               <p className={styles.activityEmpty}>Payout history is unavailable until the Testnet pool is verified.</p>
             </section>
           )}
@@ -275,7 +224,7 @@ export default function DisasterControls({
           {pool ? pool.error : "Reading the configured Testnet contract…"}
         </p>
         <p>
-          Signer actions are available after the D3 contract configuration has
+          Guardian actions are available after the v4 contract configuration has
           been verified.
         </p>
         {pool && (
@@ -286,8 +235,7 @@ export default function DisasterControls({
       </section>
     );
   const viewer = list?.ok ? list.viewer : null;
-  const member =
-    !PREVIEW && viewer !== null && pool.config.signers.includes(viewer);
+  const member = viewer !== null && pool.config.signers.includes(viewer);
   const state = pool.status;
   const funded = state.balance !== "0";
   const vaultPoster = funded ? "/illustrations/disaster-vault-funded.webp" : "/illustrations/disaster-vault-empty.webp";
@@ -391,9 +339,9 @@ export default function DisasterControls({
           </div>
           <div className={styles.readOnlyNotice}>
             {member
-              ? "Your wallet is a configured signer. Create and review payout requests below."
-              : "Public view. Everyone can review the pool; signer actions are limited to the three configured wallets."}
-            {!viewer && !PREVIEW && (
+              ? "Your wallet is a configured guardian. Review partner assignments and payout proposals below."
+              : "Public view. Everyone can review the pool; guardian actions are limited to the three configured wallets."}
+            {!viewer && (
               <Link href="/signin?next=%2Fvault">
                 Sign in for signer access
               </Link>
@@ -428,87 +376,14 @@ export default function DisasterControls({
 
       {tab === "vault" && (
         <section aria-label="Payout requests" className={styles.panel}>
-          {member && (
-            <section className={styles.detailCard}>
-              <h3>Create a payout request</h3>
-              <p>Proposing a payout does not approve it or transfer funds.</p>
-              <form
-                className={styles.form}
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  setError("");
-                  const input = {
-                    kind: "Disburse",
-                    recipient,
-                    money: { amount, currency },
-                  };
-                  try {
-                    const action = parseDisasterAction(input);
-                    if (action[0] === "Disburse")
-                      setReview({
-                        method: "propose",
-                        input,
-                        summary: `Send ${formatStroops(action[2])} Testnet XLM to ${action[1]}. Creating the proposal does not approve or transfer funds.`,
-                      });
-                  } catch (err) {
-                    setError(
-                      err instanceof Error ? err.message : "Invalid proposal",
-                    );
-                  }
-                }}
-              >
-                <label className={styles.inputLabel}>
-                  Recipient wallet (G…)
-                  <input
-                    aria-label="Recipient wallet"
-                    value={recipient}
-                    onChange={(event) => setRecipient(event.target.value)}
-                    autoCapitalize="off"
-                    autoComplete="off"
-                    spellCheck={false}
-                    required
-                    disabled={busy}
-                    className={styles.input}
-                  />
-                </label>
-                <label className={styles.inputLabel}>
-                  Amount ({CURRENCY[currency].code}, indicative Testnet rate)
-                  <input
-                    aria-label="Payout amount"
-                    inputMode="decimal"
-                    value={amount}
-                    onChange={(event) => setAmount(event.target.value)}
-                    required
-                    disabled={busy}
-                    className={styles.input}
-                  />
-                </label>
-                <button
-                  type="submit"
-                  disabled={busy}
-                  className={styles.formSubmit}
-                >
-                  Review payout request
-                </button>
-              </form>
-              <div style={{ marginTop: 12 }}>
-                <Btn
-                  kind="secondary"
-                  size="sm"
-                  disabled={busy}
-                  onClick={() =>
-                    setReview({
-                      method: "propose",
-                      input: { kind: state.paused ? "Unpause" : "Pause" },
-                      summary: `${state.paused ? "Unpause" : "Pause"} payouts. This needs two distinct approvals; control actions have no payout timelock.`,
-                    })
-                  }
-                >
-                  Propose {state.paused ? "unpause" : "pause"}
-                </Btn>
-              </div>
-            </section>
-          )}
+          {member && <section className={styles.detailCard}>
+            <h3>Guardian controls</h3>
+            <p>Partner assignment and release proposals are created above. Control actions need two approvals and take effect without a payout timelock.</p>
+            <Btn kind="secondary" size="sm" disabled={busy} onClick={() => setReview({
+              method: "control", action: state.paused ? "Unpause" : "Pause",
+              summary: `${state.paused ? "Unpause" : "Pause"} payouts. Contributions remain available.`,
+            })}>Propose {state.paused ? "unpause" : "pause"}</Btn>
+          </section>}
           {!member && (
             <div className={styles.readOnlyNotice}>
               You can inspect every request and its approvals here. Only
@@ -581,15 +456,13 @@ export default function DisasterControls({
                   proposal.readyLedger === null
                     ? null
                     : Math.max(0, proposal.readyLedger - state.ledger);
-                const stale =
-                  proposal.kind !== "Disburse" &&
-                  proposal.epoch !== state.epoch;
+                const stale = proposal.kind !== "Release" && proposal.epoch !== state.epoch;
                 const canExecute =
                   !proposal.executed &&
                   !stale &&
                   proposal.approvals.length >= 2 &&
                   remaining === 0 &&
-                  (proposal.kind !== "Disburse" ||
+                  (proposal.kind !== "Release" ||
                     (!state.paused &&
                       BigInt(proposal.amount!) <= BigInt(state.allowance)));
                 const status = proposal.executed
@@ -600,41 +473,37 @@ export default function DisasterControls({
                       ? "Awaiting two approvals"
                       : remaining > 0
                         ? `Wait ${remaining} ledgers`
-                        : proposal.kind === "Disburse" && state.paused
+                        : proposal.kind === "Release" && state.paused
                           ? "Blocked: payouts paused"
-                          : proposal.kind === "Disburse" &&
+                          : proposal.kind === "Release" &&
                               BigInt(proposal.amount!) > BigInt(state.allowance)
                             ? "Blocked: exceeds allowance"
                             : "Ready to execute";
-                const summary = `Proposal #${proposal.id}: ${proposal.kind}${proposal.amount ? ` ${formatStroops(proposal.amount)} Testnet XLM to ${proposal.recipient}` : ""}.`;
+                const summary = proposal.kind === "Release"
+                  ? `Proposal #${proposal.id}: release ${formatStroops(proposal.amount!)} Testnet XLM for ${proposal.releaseId} to ${proposal.first} and ${proposal.second}.`
+                  : proposal.kind === "AssignPartners"
+                    ? `Proposal #${proposal.id}: assign ${proposal.first} and ${proposal.second} to ${proposal.releaseId}.`
+                    : `Proposal #${proposal.id}: ${proposal.kind}.`;
                 return (
                   <article key={proposal.id} className={styles.proposal}>
                     <div className={styles.proposalHeader}>
                       <h4>
                         #{proposal.id} ·{" "}
-                        {proposal.kind === "Disburse"
-                          ? "Payout"
-                          : proposal.kind}
+                        {proposal.kind === "Release" ? "Pair payout" : proposal.kind === "AssignPartners" ? "Assign partners" : proposal.kind}
                       </h4>
                       <span className={styles.proposalStatus}>{status}</span>
                     </div>
-                    {proposal.amount && (
+                    {proposal.kind === "Release" && proposal.first && proposal.second && proposal.firstAmount && proposal.secondAmount && (
                       <div>
-                        <p>
-                          {formatStroops(proposal.amount)} Testnet XLM to{" "}
-                          <a
-                            href={`https://stellar.expert/explorer/testnet/account/${proposal.recipient}`}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            style={{ color: T.action, overflowWrap: "anywhere" }}
-                          >
-                            {proposal.recipient?.slice(0, 8)}…
-                            {proposal.recipient?.slice(-5)}
-                          </a>
-                        </p>
-                        <Link href={`/ngo/${encodeURIComponent(proposal.recipient ?? "")}`} className={styles.textButton}>View recipient profile</Link>
+                        <p>{formatStroops(proposal.amount!)} Testnet XLM · {proposal.releaseId}</p>
+                        <p>{formatStroops(proposal.firstAmount)} XLM to <a href={`https://stellar.expert/explorer/testnet/account/${proposal.first}`} target="_blank" rel="noopener noreferrer" style={{ color: T.action, overflowWrap: "anywhere" }}>{shortAddress(proposal.first)}</a></p>
+                        <p>{formatStroops(proposal.secondAmount)} XLM to <a href={`https://stellar.expert/explorer/testnet/account/${proposal.second}`} target="_blank" rel="noopener noreferrer" style={{ color: T.action, overflowWrap: "anywhere" }}>{shortAddress(proposal.second)}</a></p>
                       </div>
                     )}
+                    {proposal.kind === "AssignPartners" && proposal.first && proposal.second && <div>
+                      <p>{proposal.releaseId}</p>
+                      <p>Partner wallets: <a href={`https://stellar.expert/explorer/testnet/account/${proposal.first}`} target="_blank" rel="noopener noreferrer">{shortAddress(proposal.first)}</a> and <a href={`https://stellar.expert/explorer/testnet/account/${proposal.second}`} target="_blank" rel="noopener noreferrer">{shortAddress(proposal.second)}</a></p>
+                    </div>}
                     <div
                       className={styles.approvalTrack}
                       aria-label={`${proposal.approvals.length} of 3 wallet approvals`}
@@ -785,14 +654,14 @@ export default function DisasterControls({
               </p>
               <p className={styles.vaultNativeValue}>≈ {formatStroops(state.balance)} XLM</p>
               <p className={styles.activityContributionMeta}>
-                {feed?.ok ? `From ${contributionEvents.length}${PREVIEW ? "" : " recent"} contributions` : "Contribution history unavailable"}
+                {feed?.ok ? `From ${contributionEvents.length} recent contributions` : "Contribution history unavailable"}
               </p>
               <button type="button" className={styles.activityContribute} disabled={!onContribute} onClick={onContribute}>Contribute</button>
             </div>
           </section>
           <div className={styles.vaultActivityHeading}><h2 id="vault-activity-heading">Activity</h2></div>
           <div className={styles.vaultActivityFilters} role="tablist" aria-label="Filter activity">
-            {([ ["all", "All"], ["in", "Contributions"], ["out", "NGO payouts"] ] as const).map(([value, label]) => (
+            {([ ["all", "All"], ["in", "Contributions"], ["out", "Partner payouts"] ] as const).map(([value, label]) => (
               <button key={value} type="button" role="tab" aria-selected={activityFilter === value} onClick={() => setView("activity", value)}>
                 {label}
               </button>
@@ -803,21 +672,20 @@ export default function DisasterControls({
           ) : (
             <>
               {(activityFilter === "all" || activityFilter === "out") && (
-                <section className={styles.vaultPayouts} aria-label="NGO payouts">
+                <section className={styles.vaultPayouts} aria-label="Partner payouts">
                   <header>
                     <span className={styles.vaultPayoutsMark} aria-hidden="true">↗</span>
                     <span className={styles.vaultPayoutsTitle}>
-                      <strong>NGO payouts</strong>
-                      <small>Money the vault sent to relief groups on the ground</small>
+                      <strong>Partner payouts</strong>
+                      <small>Testnet XLM sent to the assigned partner wallets</small>
                     </span>
                     {payoutEvents.length > 0 && <b>{payoutEvents.length}</b>}
                   </header>
                   {payoutEvents.length === 0 ? <p className={styles.activityEmpty}>No payouts yet</p> : payoutEvents.map(event => {
-                    const sampleCopy = PREVIEW ? PREVIEW_EVENT_COPY[event.id] : undefined;
                     const recipient = shortAddress(event.counterparty);
-                    const detail = sampleCopy?.detail ?? (recipient ? `To ${recipient}` : `Ledger ${event.ledger}`);
+                    const detail = event.recipients?.length ? "Two assigned partner wallets" : recipient ? `To ${recipient}` : `Ledger ${event.ledger}`;
                     const amount = event.amount === null ? `${event.hash.slice(0, 9)}…` : `−${formatStroops(event.amount)} XLM`;
-                    const content = <><span><strong>{sampleCopy?.title ?? "Payout"}</strong><small>{detail}</small></span><b>{amount}</b></>;
+                    const content = <><span><strong>Pair payout</strong><small>{detail}</small>{event.recipients?.map((partner, index) => <small key={partner.wallet}>{`Partner ${index + 1} · ${shortAddress(partner.wallet)} · ${formatStroops(partner.amount)} XLM`}</small>)}</span><b>{amount}</b></>;
                     return event.link
                       ? <a key={event.id} className={styles.vaultActivityRow} href={event.link} target="_blank" rel="noopener noreferrer" aria-label={`Payout. ${detail}. ${amount}.`}>{content}</a>
                       : <div key={event.id} className={styles.vaultActivityRow} aria-label={`Payout. ${detail}. ${amount}.`}>{content}</div>;
@@ -827,13 +695,12 @@ export default function DisasterControls({
               {(activityFilter === "all" || activityFilter === "in") && (
                 <>
                   <div className={styles.vaultContributionHeading}>
-                    <h3>Contributions</h3><span>{PREVIEW ? "Sample data · direct deposits" : "Separate Testnet deposits"}</span>
+                    <h3>Contributions</h3><span>Separate Testnet deposits</span>
                   </div>
                   <section className={styles.vaultContributions} aria-label="Contributions">
                     {contributionEvents.length === 0 ? <p className={styles.activityEmpty}>No contributions yet</p> : contributionEvents.map(event => {
-                      const sampleCopy = PREVIEW ? PREVIEW_EVENT_COPY[event.id] : undefined;
-                      const donor = sampleCopy?.title ?? shortAddress(event.counterparty) ?? `Ledger ${event.ledger}`;
-                      const detail = sampleCopy?.detail ?? "Contributed to the Disaster Vault";
+                      const donor = shortAddress(event.counterparty) ?? `Ledger ${event.ledger}`;
+                      const detail = "Contributed to the Disaster Vault";
                       const amount = event.amount === null ? `${event.hash.slice(0, 9)}…` : `+${formatStroops(event.amount)} XLM`;
                       const content = <><span><strong>{donor}</strong><small>{detail}</small></span><b>{amount}</b></>;
                       return event.link
@@ -854,25 +721,18 @@ export default function DisasterControls({
             rel="noopener noreferrer"
           >
             <div>
-              <strong>Active D3 contract</strong>
+              <strong>Active v4 pair-payout contract</strong>
               <span>
                 {pool.contractId.slice(0, 12)}…{pool.contractId.slice(-7)}
               </span>
             </div>
             {Ico.link({ size: 17, c: T.action })}
           </a>
-          <a
-            className={styles.receiptLink}
-            href={ARCHIVED_PAYOUT}
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <div>
-              <strong>Archived authenticated payout</strong>
-              <span>15 Sep 2026 · 0.8923077 Testnet XLM</span>
-            </div>
+          {pool.legacyContractId && <a className={styles.receiptLink}
+            href={`https://stellar.expert/explorer/testnet/contract/${pool.legacyContractId}`} target="_blank" rel="noopener noreferrer">
+            <div><strong>Original D3 balance, proposals and receipts</strong><span>{pool.legacyContractId.slice(0, 12)}…{pool.legacyContractId.slice(-7)}</span></div>
             {Ico.link({ size: 17, c: T.action })}
-          </a>
+          </a>}
           <details className={styles.technicalDetails}>
             <summary>Technical documentation and implementation</summary>
             <ul>
@@ -895,8 +755,8 @@ export default function DisasterControls({
               </li>
             </ul>
             <p className={styles.amountNote}>
-              D3 rules apply to this shared Disaster Vault. Cause donations
-              use separate D4 escrow and proof rules.
+              Pair payouts use the separate v4 contract. Cause donations
+              use separate campaign escrow and proof rules. The original D3 contract remains on Testnet with its own balance and history.
             </p>
           </details>
           {publicProof}

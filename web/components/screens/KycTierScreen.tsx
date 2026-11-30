@@ -1,120 +1,355 @@
 "use client";
 
-import { useState } from "react";
-import Link from "next/link";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import SumsubWebSdk from "@sumsub/websdk-react";
+import type { ErrorHandler, MessageHandler } from "@sumsub/websdk";
+import Image from "next/image";
+import { useRouter, useSearchParams } from "next/navigation";
+import { RiArrowLeftSLine } from "@remixicon/react";
 import { useT } from "@/components/I18nProvider";
-import { Ico, T, PoweredByStellar } from "@/components/ui/kit";
-import { Stage2Pill, WhyExistsLink } from "@/components/ui/OperationalAllowanceExplainer";
-import OrganizerVerification from "@/components/ui/OrganizerVerification";
-import { KYC_TIER_CEILING, type KycTier } from "@/lib/circles/allowance";
-import { isLocalPreview } from "@/lib/local-preview";
-import { createSumsubDemoState, canPrepareSumsubDemo, canExploreSumsubDemo, canChooseSumsubDemoResult, transitionSumsubDemo, SUMSUB_CHECKLIST, SUMSUB_SAMPLE_DOCUMENTS, type SumsubDemoEvent, type SumsubDemoResult, type SumsubDocumentType } from "@/lib/verification/sumsub-demo";
-import styles from "./KycTierRevamp.module.css";
+import { Ico } from "@/components/ui/kit";
+import { causeV1DraftReturnPath } from "@/lib/cause-v1-route";
 import { accountCopy, accountText, type AccountCopyKey } from "@/lib/i18n/revamp-account";
 import { useGoBack } from "@/lib/ui/useGoBack";
+import styles from "./KycTierRevamp.module.css";
 
-const checkCopy: Record<string, { title: AccountCopyKey; body: AccountCopyKey }> = {
+type ApplicantKind = "individual" | "company";
+type Status = "not_started" | "pending" | "approved" | "retry" | "rejected";
+type CheckId = "identity" | "selfie" | "registration" | "representative";
+type Failure = "auth" | "unavailable" | "not_configured";
+
+const PAINTS = /^(IMG|svg|INPUT|TEXTAREA|BUTTON|SELECT|VIDEO|CANVAS)$/;
+
+function visibleSpans(screen: HTMLElement, self: HTMLElement): [number, number][] {
+  const box = screen.getBoundingClientRect();
+  const spans: [number, number][] = [];
+  for (const element of screen.querySelectorAll<HTMLElement>("*")) {
+    if (self.contains(element) || (element.closest("svg") && element.tagName !== "svg")) continue;
+    const rect = element.getBoundingClientRect();
+    if (rect.width < 1 || rect.height < 1) continue;
+    let paints = PAINTS.test(element.tagName) || [...element.childNodes].some((node) => node.nodeType === 3 && node.textContent?.trim());
+    if (!paints) {
+      if (rect.height >= box.height * 0.6 && rect.width >= box.width * 0.9) continue;
+      const style = getComputedStyle(element);
+      paints = !/^(rgba\(0, 0, 0, 0\)|transparent)$/.test(style.backgroundColor) || style.backgroundImage !== "none"
+        || style.boxShadow !== "none" || (parseFloat(style.borderTopWidth) > 0 && style.borderTopStyle !== "none");
+    }
+    if (paints && getComputedStyle(element).visibility !== "hidden") spans.push([rect.top, rect.bottom]);
+  }
+  return spans.sort((a, b) => a[0] - b[0]);
+}
+
+const checksByKind: Record<ApplicantKind, CheckId[]> = {
+  individual: ["identity", "selfie"],
+  company: ["registration", "representative"],
+};
+const checkCopy: Record<CheckId, { title: AccountCopyKey; body: AccountCopyKey }> = {
   identity: { title: "identityDocument", body: "identityDocumentBody" },
   selfie: { title: "selfie", body: "selfieBody" },
   registration: { title: "registration", body: "registrationBody" },
   representative: { title: "representative", body: "representativeBody" },
 };
-const outcomes: { value: SumsubDemoResult; title: AccountCopyKey; body: AccountCopyKey }[] = [
-  { value: "pending", title: "pendingDemo", body: "underReview" },
-  { value: "approved", title: "approvedDemo", body: "noIdentityVerified" },
-  { value: "retry", title: "retryRequired", body: "moreInformation" },
-  { value: "rejected", title: "rejectedDemo", body: "notApproved" },
-];
-const sampleDocumentCopy: Record<SumsubDocumentType, AccountCopyKey> = {
-  "national-id": "nationalIdSample", passport: "passportSample", license: "licenseSample",
-  registration: "registrationSample", "tax-paper": "taxPaperSample", permit: "permitSample",
-};
-const tierRequirements: Record<KycTier, AccountCopyKey> = {
-  0: "tier0", 1: "tier1", 2: "tier2",
-};
-
-function OutcomeIcon({ value }: { value: SumsubDemoResult }) {
-  if (value === "approved") return Ico.check({ size: 22, c: "#2563eb" });
-  if (value === "rejected") return Ico.x({ size: 22, c: "#bb3939" });
-  if (value === "retry") return Ico.shield({ size: 22, c: "#8a6422" });
-  return Ico.refresh({ size: 22, c: "#586985" });
-}
+const terminalStatuses: Status[] = ["approved", "retry", "rejected"];
+const validStatus = (value: unknown): value is Status =>
+  value === "not_started" || value === "pending" || value === "approved" || value === "retry" || value === "rejected";
 
 export default function KycTierScreen() {
-  const goBack = useGoBack("/settings");
-  const { t, locale } = useT();
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const goBack = useGoBack("/you");
+  const { locale } = useT();
   const c = accountCopy(locale);
-  const [demo, setDemo] = useState(createSumsubDemoState);
-  const prepared = canPrepareSumsubDemo(demo);
-  const sampleReady = canExploreSumsubDemo(demo);
-  const canChoose = isLocalPreview && canChooseSumsubDemoResult(demo);
-  const step = ["checklist", "document", "selfie"].includes(demo.phase) ? 1 : demo.phase === "handoff" ? 2 : 3;
-  const result = demo.phase === "review" || demo.phase === "handoff" ? undefined : outcomes.find((outcome) => outcome.value === demo.phase);
-  const submitted = demo.phase === "review" || !!result;
-  const currentTier: KycTier = 0;
+  const returnTo = causeV1DraftReturnPath(searchParams.get("returnTo"));
+  const doodleRef = useRef<HTMLSpanElement>(null);
+  const [kind, setKind] = useState<ApplicantKind>("individual");
+  const [acknowledged, setAcknowledged] = useState<CheckId[]>([]);
+  const [stage, setStage] = useState<"prepare" | "handoff">("prepare");
+  const [status, setStatus] = useState<Status | null>(null);
+  const [statusLoading, setStatusLoading] = useState(true);
+  const [failure, setFailure] = useState<Failure | null>(null);
+  const [startError, setStartError] = useState<Failure | null>(null);
+  const [starting, setStarting] = useState(false);
+  const [accessToken, setAccessToken] = useState("");
+  const [sdkKey, setSdkKey] = useState(0);
+  const [submitted, setSubmitted] = useState(false);
+  const [sdkError, setSdkError] = useState(false);
+  const [retrying, setRetrying] = useState(false);
 
-  function send(event: SumsubDemoEvent) {
-    setDemo((current) => transitionSumsubDemo(current, event, isLocalPreview));
-  }
+  const checks = checksByKind[kind];
+  const ready = checks.every((id) => acknowledged.includes(id));
+  const step = retrying ? 2 : terminalStatuses.includes(status as Status) ? 3
+    : status === "pending" || stage === "handoff" ? 2 : 1;
+  const stepName = step === 1 ? c.prepare : step === 2 ? c.providerReview : c.result;
+  const stepLabel = accountText(locale, "kycStep", { step, total: 3 });
 
-  function back() {
-    if (isLocalPreview && ["document", "selfie", "handoff", "review", "pending"].includes(demo.phase)) send({ type: "back" });
-    else goBack();
-  }
+  const readStatus = useCallback(async (applicantType: ApplicantKind, signal?: AbortSignal) => {
+    try {
+      const response = await fetch(`/api/verification/sumsub/status?applicantType=${applicantType}`, {
+        cache: "no-store",
+        signal,
+      });
+      const body = await response.json().catch(() => null) as { ok?: boolean; status?: unknown } | null;
+      if (!response.ok || !body?.ok || !validStatus(body.status)) {
+        setFailure(response.status === 401 ? "auth" : "unavailable");
+        return null;
+      }
+      setFailure(null);
+      setStatus(body.status);
+      if (body.status !== "retry") setRetrying(false);
+      return body.status;
+    } catch {
+      if (!signal?.aborted) setFailure("unavailable");
+      return null;
+    } finally {
+      if (!signal?.aborted) setStatusLoading(false);
+    }
+  }, []);
 
-  return <div className={styles.screen}>
-    <div className={styles.top}><button type="button" onClick={back} className={styles.back}>{Ico.back({ size: 17, c: T.action })} {c.back}</button><span className={styles.demoLabel}>{c.demo}</span></div>
-    <header className={styles.header}><h1>{c.verifyIdentity}</h1><p>{c.sumsubDemo}</p></header>
-    <ol className={styles.steps} aria-label={c.progress}>{[c.prepare, c.providerReview, c.result].map((label, index) => <li key={index} aria-current={step === index + 1 ? "step" : undefined}><span>{index + 1}</span><strong>{label}</strong></li>)}</ol>
-    <section className={styles.handoff} aria-label={c.connectionStatus}><span className={styles.handoffIcon}>{Ico.lock({ size: 26, c: "#586985" })}</span><div><h2>{c.sumsubHandoff}</h2><span className={styles.notConnected}>{c.notConnected}</span><p>{c.sumsubWarning}</p></div></section>
-    <p className={styles.noUpload}>{c.sumsubNoUpload}</p>
-    {demo.phase === "checklist" ? <>
-      <div className={styles.kindPicker} role="group" aria-label={c.applicantType}>
-        <button type="button" className={styles.individual} disabled={!isLocalPreview} aria-pressed={demo.kind === "individual"} onClick={() => send({ type: "select-kind", kind: "individual" })}>{Ico.user({ size: 24, c: "#2563eb" })}<span><strong>{c.individual}</strong><small>{c.verifyPerson}</small></span></button>
-        <button type="button" className={styles.ngo} disabled={!isLocalPreview} aria-pressed={demo.kind === "ngo"} onClick={() => send({ type: "select-kind", kind: "ngo" })}>{Ico.vault({ size: 24, c: "#8a6422" })}<span><strong>{c.ngo}</strong><small>{c.verifyOrganization}</small></span></button>
+  useEffect(() => {
+    const controller = new AbortController();
+    void Promise.resolve().then(() => readStatus(kind, controller.signal));
+    return () => controller.abort();
+  }, [kind, readStatus]);
+
+  useEffect(() => {
+    if (status !== "pending" && !(submitted && status === "not_started")) return;
+    let polls = 0;
+    const timer = window.setInterval(() => {
+      polls += 1;
+      if (polls > 24) {
+        window.clearInterval(timer);
+        return;
+      }
+      void readStatus(kind);
+    }, 5_000);
+    return () => window.clearInterval(timer);
+  }, [kind, readStatus, status, submitted]);
+
+  useLayoutEffect(() => {
+    const doodle = doodleRef.current;
+    const screen = doodle?.closest<HTMLElement>("[data-kyc-screen]");
+    if (!doodle || !screen) return;
+    let frame = 0;
+    const fit = () => {
+      frame = 0;
+      doodle.hidden = true;
+      if (screen.scrollHeight > screen.clientHeight + 1) return;
+      const box = screen.getBoundingClientRect();
+      const scale = box.height / screen.offsetHeight || 1;
+      const screenStyle = getComputedStyle(screen);
+      const top = box.top + parseFloat(screenStyle.paddingTop) * scale;
+      const phone = screen.closest(".phone");
+      const pinned = [...(phone?.querySelectorAll<HTMLElement>(".cta-bar, .tab") ?? [])]
+        .map((element) => element.getBoundingClientRect().top).filter((y) => y > box.top);
+      const indicator = phone?.querySelector<HTMLElement>(".home-indicator")?.getBoundingClientRect();
+      const edge = pinned.length ? Math.min(...pinned)
+        : indicator && indicator.height > 0 ? indicator.top
+          : box.bottom - parseFloat(screenStyle.paddingBottom) * scale;
+      const bottom = edge - 12 * scale;
+      let end = top;
+      let gap: [number, number] = [top, top];
+      for (const [start, finish] of visibleSpans(screen, doodle)) {
+        const from = Math.min(start, bottom);
+        if (from - end > gap[1] - gap[0]) gap = [end, from];
+        if (finish > end) end = Math.min(finish, bottom);
+      }
+      if (bottom - end > gap[1] - gap[0]) gap = [end, bottom];
+      const room = (gap[1] - gap[0]) / scale;
+      if (room < 130) return;
+      const full = Math.floor(Math.min(280, screen.clientWidth - 64));
+      const under = full + 32 > room && gap[1] >= bottom - 1;
+      const side = under ? full : Math.floor(Math.min(full, room - 32));
+      doodle.hidden = false;
+      const host = (doodle.offsetParent as HTMLElement | null) ?? screen;
+      const hostRect = host.getBoundingClientRect();
+      const y = (value: number) => (value - hostRect.top) / scale - host.clientTop + (host === screen ? screen.scrollTop : 0);
+      const start = under ? y(gap[0]) + 16 : y((gap[0] + gap[1]) / 2) - side / 2;
+      const fade = y(edge) - start;
+      doodle.style.setProperty("--side", `${side}px`);
+      doodle.style.width = `${side}px`;
+      doodle.style.height = `${under ? y(box.bottom) - start : side}px`;
+      doodle.style.left = `${(box.left + box.width / 2 - hostRect.left) / scale - host.clientLeft - side / 2}px`;
+      doodle.style.top = `${start}px`;
+      doodle.style.maskImage = doodle.style.webkitMaskImage = under
+        ? `linear-gradient(to bottom, #000 ${Math.max(0, fade - Math.min(90, room / 2))}px, transparent ${fade + 14}px)`
+        : "";
+    };
+    const soon = () => { if (!frame) frame = requestAnimationFrame(fit); };
+    fit();
+    const later = [window.setTimeout(soon, 350), window.setTimeout(soon, 1_200)];
+    const sizeObserver = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(soon);
+    sizeObserver?.observe(screen);
+    const contentObserver = new MutationObserver(soon);
+    contentObserver.observe(screen, { childList: true, subtree: true, characterData: true });
+    return () => {
+      later.forEach(window.clearTimeout);
+      if (frame) cancelAnimationFrame(frame);
+      sizeObserver?.disconnect();
+      contentObserver.disconnect();
+    };
+  }, []);
+
+  const requestAccessToken = useCallback(async (applicantType: ApplicantKind) => {
+    const response = await fetch("/api/verification/sumsub/access-token", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      cache: "no-store",
+      body: JSON.stringify({ applicantType }),
+    });
+    const body = await response.json().catch(() => null) as { ok?: boolean; accessToken?: unknown } | null;
+    if (!response.ok || !body?.ok || typeof body.accessToken !== "string" || body.accessToken.length === 0) {
+      const reason: Failure = response.status === 401 ? "auth" : response.status === 503 ? "not_configured" : "unavailable";
+      throw Object.assign(new Error("Sumsub Sandbox session unavailable"), { reason });
+    }
+    return body.accessToken;
+  }, []);
+
+  const startVerification = useCallback(async () => {
+    if (starting) return;
+    setStarting(true);
+    setStartError(null);
+    setSdkError(false);
+    try {
+      const token = await requestAccessToken(kind);
+      setAccessToken(token);
+      setSdkKey((key) => key + 1);
+    } catch (error) {
+      const reason = error && typeof error === "object" && "reason" in error
+        ? error.reason : "unavailable";
+      setStartError(reason === "auth" || reason === "not_configured" ? reason : "unavailable");
+    } finally {
+      setStarting(false);
+    }
+  }, [kind, requestAccessToken, starting]);
+
+  const expirationHandler = useCallback(() => requestAccessToken(kind), [kind, requestAccessToken]);
+  const onMessage: MessageHandler = useCallback((type) => {
+    if (type === "idCheck.onApplicantSubmitted" || type === "idCheck.onApplicantStatusChanged" || type === "idCheck.applicantStatus") {
+      setSubmitted(true);
+      void readStatus(kind);
+    }
+  }, [kind, readStatus]);
+  const onError: ErrorHandler = useCallback(() => setSdkError(true), []);
+
+  const back = () => {
+    if (returnTo) { router.replace(returnTo); return; }
+    goBack();
+  };
+  const signIn = () => {
+    const next = `${window.location.pathname}${window.location.search}`;
+    router.push(`/signin?next=${encodeURIComponent(next)}`);
+  };
+  const done = () => router.replace(returnTo ?? "/you");
+  const selectKind = (next: ApplicantKind) => {
+    if (next === kind) return;
+    setKind(next);
+    setAcknowledged([]);
+    setStage("prepare");
+    setStatus(null);
+    setStatusLoading(true);
+    setFailure(null);
+    setStartError(null);
+    setAccessToken("");
+    setSubmitted(false);
+    setRetrying(false);
+  };
+  const toggleCheck = (id: CheckId) => setAcknowledged((current) =>
+    current.includes(id) ? current.filter((item) => item !== id) : [...current, id]);
+  const providerMessage = useMemo(() => {
+    if (failure === "auth" || startError === "auth") return c.kycSignInRequired;
+    if (startError === "not_configured") return c.kycNotConfigured;
+    if (failure || startError || sdkError) return c.kycUnavailable;
+    return null;
+  }, [c.kycNotConfigured, c.kycSignInRequired, c.kycUnavailable, failure, sdkError, startError]);
+
+  return <div className={styles.screen} data-kyc-screen="true">
+    <header className={styles.top}>
+      <button type="button" onClick={back} className={styles.back} aria-label={c.back}><RiArrowLeftSLine size={20} aria-hidden="true" /></button>
+      <div className={styles.header}>
+        <h1>{c.verifyIdentity}</h1>
+        <p>{c.sumsubSandbox}</p>
       </div>
-      <section className={`${styles.checklist} ${demo.kind === "ngo" ? styles.ngoChecklist : ""}`}>
-        <h2>{c.beforeBegin}</h2><p>{accountText(locale, "previewChecks", { kind: demo.kind === "ngo" ? c.ngo : c.individual })}</p>
-        <div className={styles.checks}>{SUMSUB_CHECKLIST[demo.kind].map((id) => <label key={id}><input type="checkbox" checked={demo.acknowledged.includes(id)} disabled={!isLocalPreview} onChange={() => send({ type: "toggle-check", id })} /><span><strong>{c[checkCopy[id].title]}</strong><small>{c[checkCopy[id].body]}</small></span></label>)}</div>
+    </header>
+
+    <div className={styles.stepBar} role="group" aria-label={`${stepLabel}: ${stepName}`}>
+      <div><span>{stepLabel}</span><span>{stepName}</span></div>
+      <div className={styles.progress} aria-hidden="true">{[1, 2, 3].map((item) => <span key={item} data-on={item <= step} />)}</div>
+    </div>
+
+    {statusLoading ? <p className={styles.statusMessage} role="status">{c.kycCheckingStatus}</p> : null}
+    {providerMessage && !statusLoading ? <div className={styles.alert} role="alert">
+      <p>{providerMessage}</p>
+      {(failure === "auth" || startError === "auth") ? <button type="button" onClick={signIn}>{c.kycSignIn}</button> : null}
+    </div> : null}
+
+    {step === 1 ? <>
+      <div className={styles.kindPicker} role="group" aria-label={c.applicantType}>
+        <button type="button" className={styles.individual} disabled={statusLoading || starting} aria-pressed={kind === "individual"} onClick={() => selectKind("individual")}>
+          <span><strong>{c.individual}</strong><small>{c.verifyPerson}</small></span>
+        </button>
+        <button type="button" className={styles.ngo} disabled={statusLoading || starting} aria-pressed={kind === "company"} onClick={() => selectKind("company")}>
+          <span><strong>{c.ngo}</strong><small>{c.verifyOrganization}</small></span>
+        </button>
+      </div>
+      <section className={`${styles.checklist} ${kind === "company" ? styles.ngoChecklist : ""}`}>
+        <h2>{c.beforeBegin}</h2>
+        <p>{accountText(locale, "previewChecks", { kind: kind === "company" ? c.ngo : c.individual })}</p>
+        <div className={styles.checks}>
+          {checks.map((id) => <button key={id} type="button" role="checkbox" aria-checked={acknowledged.includes(id)} className={styles.checkRow} onClick={() => toggleCheck(id)}>
+            <span className={styles.checkBox} aria-hidden="true" />
+            <span><strong>{c[checkCopy[id].title]}</strong><small>{c[checkCopy[id].body]}</small></span>
+          </button>)}
+        </div>
       </section>
-      {!isLocalPreview ? <p className={styles.guard} role="status">{c.simulationGuard}</p> : <button type="button" className={styles.primary} disabled={!prepared} onClick={() => send({ type: "prepare" })}>{c.continueAction} {Ico.chev({ size: 18, c: "#fff" })}</button>}
+      <button type="button" className={styles.primary} disabled={!ready || statusLoading} onClick={() => setStage("handoff")}>
+        {c.continueAction}
+      </button>
+      <span ref={doodleRef} className={styles.roomDoodle} aria-hidden="true" hidden><Image src="/prototype-causes/doodle-people.png" alt="" width={280} height={280} priority unoptimized /></span>
     </> : null}
-    {demo.phase === "document" ? <>
-      <section className={styles.sampleCheck}>
-        <h2>{c.sampleDocumentTitle}</h2><p>{c.sampleCheckBody}</p>
-        <div className={styles.documentTypes} role="group" aria-label={c.sampleDocumentType}>{SUMSUB_SAMPLE_DOCUMENTS[demo.kind].map(documentType => <button type="button" key={documentType} disabled={!isLocalPreview} aria-pressed={demo.documentType === documentType} onClick={() => send({ type: "select-document", documentType })}>{c[sampleDocumentCopy[documentType]]}</button>)}</div>
-        <div className={styles.samplePreview} role="status">{demo.documentSampleReady ? Ico.check({ size: 34, c: T.action }) : Ico.user({ size: 34, c: T.action })}<span><strong>{c.frontOfDocument}</strong>{demo.documentSampleReady ? c.sampleDocumentReady : c.samplePhotoNoCapture}</span></div>
+
+    {step === 2 ? <>
+      <section className={styles.handoff} aria-label={c.connectionStatus}>
+        <div>
+          <h2>{c.sumsubHandoff}</h2>
+          <span className={styles.notConnected}>{accessToken ? c.kycSandboxConnected : c.notConnected}</span>
+          <p>{c.kycDocumentDisclosure}</p>
+        </div>
       </section>
-      {isLocalPreview ? <div className={styles.stageActions}>
-        <button type="button" className={styles.secondary} onClick={() => send({ type: demo.documentSampleReady ? "reset-document-sample" : "complete-document-sample" })}>{demo.documentSampleReady ? c.retakeSample : c.takeSamplePhoto}</button>
-        <button type="button" className={styles.primary} disabled={!demo.documentSampleReady} onClick={() => send({ type: "continue-document" })}>{c.continueAction} {Ico.chev({ size: 18, c: "#fff" })}</button>
-      </div> : <p className={styles.guard} role="status">{c.simulationGuard}</p>}
+      {accessToken ? <div className={styles.sdkFrame} aria-label={c.sumsubHandoff}>
+        <SumsubWebSdk
+          key={sdkKey}
+          accessToken={accessToken}
+          expirationHandler={expirationHandler}
+          config={{ lang: locale, theme: "light" }}
+          options={{ addViewportTag: false, adaptIframeHeight: true, enableScrollIntoView: true }}
+          onMessage={onMessage}
+          onError={onError}
+          className={styles.sdk}
+        />
+      </div> : null}
+      {status === "pending" ? <section className={styles.statusCard} role="status">
+        <h2>{c.underReview}</h2>
+        <p>{c.kycPendingBody}</p>
+        <button type="button" className={styles.secondary} disabled={statusLoading} onClick={() => void readStatus(kind)}>{statusLoading ? c.loading : c.kycRefresh}</button>
+      </section> : null}
+      {accessToken && status !== "pending" ? <button type="button" className={styles.secondary} disabled={statusLoading} onClick={() => void readStatus(kind)}>{statusLoading ? c.loading : c.kycRefresh}</button> : null}
+      <p className={styles.sandboxNote}>{c.kycSandboxWarning}</p>
+      {!accessToken ? <button type="button" className={styles.primary} disabled={starting} onClick={() => void startVerification()}>
+        {starting ? c.kycConnecting : c.kycOpenSumsub}
+      </button> : null}
+      <button type="button" className={styles.secondary} onClick={back}>{c.back}</button>
     </> : null}
-    {demo.phase === "selfie" ? <>
-      <section className={styles.sampleCheck}>
-        <h2>{c.sampleSelfieTitle}</h2><p>{c.sampleCheckBody}</p>
-        <div className={styles.samplePreview} role="status">{demo.selfieSampleReady ? Ico.check({ size: 34, c: T.action }) : Ico.user({ size: 34, c: T.action })}<span>{demo.selfieSampleReady ? c.sampleSelfieReady : c.sampleSelfieNoCapture}</span></div>
-      </section>
-      {isLocalPreview ? <div className={styles.stageActions}>
-        <button type="button" className={styles.secondary} onClick={() => send({ type: demo.selfieSampleReady ? "reset-selfie-sample" : "complete-selfie-sample" })}>{demo.selfieSampleReady ? c.retakeSampleSelfie : c.takeSampleSelfie}</button>
-        <button type="button" className={styles.primary} disabled={!sampleReady} onClick={() => send({ type: "explore" })}>{c.continueAction} {Ico.chev({ size: 18, c: "#fff" })}</button>
-      </div> : <p className={styles.guard} role="status">{c.simulationGuard}</p>}
-    </> : null}
-    {demo.phase === "handoff" ? <>
-      <section className={styles.sampleCheck}>
-        <h2>{c.sampleReview}</h2><p>{c.sumsubNoUpload}</p>
-        <dl className={styles.sampleSummary}><div><dt>{demo.kind === "ngo" ? c.registration : c.identityDocument}</dt><dd>{c[sampleDocumentCopy[demo.documentType]]} · {c.frontPhotoSample}</dd></div><div><dt>{c.selfie}</dt><dd>{c.selfieSample}</dd></div></dl>
-      </section>
-      <button type="button" className={styles.primary} onClick={() => send({ type: "submit" })}>{c.submitForReview} {Ico.chev({ size: 18, c: "#fff" })}</button>
-    </> : null}
-    {submitted ? <section className={styles.outcomeSection}><h2>{c.selectResult}</h2><p>{c.sumsubNoUpload}</p><div className={styles.outcomes}>{outcomes.map((outcome) => <button type="button" key={outcome.value} disabled={!canChoose} aria-pressed={demo.phase === outcome.value} onClick={() => send({ type: "choose-result", result: outcome.value })}><OutcomeIcon value={outcome.value} /><strong>{c[outcome.title]}</strong><small>{c[outcome.body]}</small></button>)}</div>
-      {result ? <section className={`${styles.result} ${demo.phase === "approved" ? demo.kind === "ngo" ? styles.goldResult : styles.blueResult : ""}`} role="status"><OutcomeIcon value={result.value} /><div><h3>{demo.phase === "approved" ? c.kycDone : c[result.title]}</h3><p>{demo.phase === "retry" ? c.retryExample : demo.phase === "pending" ? c.reviewOnly : demo.phase === "rejected" ? c.rejectionOnly : c.noEntitlement}</p>{demo.phase === "approved" ? <OrganizerVerification kind={demo.kind} /> : null}<small>{c.simulationOnly}</small></div></section> : <p className={styles.waiting}>{c.sampleResultPrompt}</p>}
-      {isLocalPreview && demo.phase === "retry" ? <button type="button" className={styles.secondary} onClick={() => send({ type: "retry" })}>{c.retryPreparation} {Ico.refresh({ size: 16, c: T.action })}</button> : null}
-      {isLocalPreview ? <button type="button" className={styles.reset} onClick={() => send({ type: "reset" })}>{c.resetDemo}</button> : null}
+
+    {step === 3 && status ? <section className={styles.outcome} role="status" data-status={status}>
+      <span className={styles.outcomeIcon} aria-hidden="true">{status === "approved" ? Ico.check({ size: 28, c: "#2563eb" }) : status === "retry" ? Ico.refresh({ size: 28, c: "#8a6422" }) : Ico.x({ size: 28, c: "#bb3939" })}</span>
+      <h2>{status === "approved" ? c.kycSandboxApproved : status === "retry" ? c.retryRequired : c.notApproved}</h2>
+      <p>{status === "approved" ? c.kycSandboxResult : status === "retry" ? c.kycRetryBody : c.kycRejectedBody}</p>
+      {status === "retry" ? <button type="button" className={styles.primary} disabled={starting} onClick={() => {
+        setStage("handoff"); setRetrying(true); setAccessToken(""); setSubmitted(false); void startVerification();
+      }}>{starting ? c.kycConnecting : c.kycTryAgain}</button> : null}
+      <button type="button" className={styles.secondary} onClick={done}>{returnTo ? c.kycReturnToDraft : c.returnSettings}</button>
     </section> : null}
-    <details className={styles.tiers}><summary><span>{t("kyc.ladderLabel")} · {c.planned}</span>{Ico.chev({ size: 17, c: T.action })}</summary><p>{accountText(locale, "tierWarning", { tier: t(`circles.tier${currentTier}`) })}</p><ol>{([0, 1, 2] as const).map((tier) => <li key={tier}><div><strong>{t(`circles.tier${tier}`)}</strong><span>{accountText(locale, "upTo", { value: KYC_TIER_CEILING[tier] })}</span></div><h3>{t(`kyc.tier${tier}Name`)}</h3><p>{c[tierRequirements[tier]]}</p></li>)}</ol><div className={styles.explainerLinks}><Stage2Pill /><WhyExistsLink label={t("kyc.whyLink")} /></div></details>
-    <details className={styles.liveRequirements}><summary>{c.liveRequirements} {Ico.chev({ size: 17, c: T.action })}</summary><p>{c.webhookWarning}</p><p>{c.memoryOnly}</p><Link href="https://docs.sumsub.com/docs/receive-verification-results" target="_blank" rel="noreferrer">{c.sumsubResults} {Ico.link({ size: 14, c: T.action })}</Link><Link href="https://docs.sumsub.com/docs/webhook-manager" target="_blank" rel="noreferrer">{c.webhookSignature} {Ico.link({ size: 14, c: T.action })}</Link></details>
-    <Link href="/settings" className={styles.returnLink}>{Ico.back({ size: 17, c: T.action })} {c.returnSettings}</Link>
-    <footer className={styles.footer}><PoweredByStellar /><span>{c.noIdentityFooter}</span></footer>
+
+    {step !== 1 ? <footer className={styles.footer}><span>{c.kycSandboxFooter}</span></footer> : null}
   </div>;
 }

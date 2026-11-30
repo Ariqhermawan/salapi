@@ -27,4 +27,4 @@ jobs:
             -H "Authorization: Bearer ${ARISAN_CRON_SECRET}" \
             https://salapi.app/api/cron/arisan-reminders)
           printf '%s\n' "$response"
-          printf '%s' "$response" | jq -e '.ok == true and .failed == 0 and .keepalive.ok == true and .keepalive.failed == 0 and .discovery.ok == true and .discovery.failed == 0' >/dev/null
+          printf '%s' "$response" | jq -e '.ok == true and .failed == 0 and .keepalive.ok == true and .keepalive.failed == 0 and .v42Keepalive.ok == true and .v42Keepalive.failed == 0 and .discovery.ok == true and .discovery.failed == 0' >/dev/null

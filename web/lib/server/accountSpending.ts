@@ -2,9 +2,11 @@ import "server-only";
 import { availableBalanceFromHorizon } from "@/lib/available-balance";
 import { readAccountWallet } from "./accountWallet";
 
-export async function readAccountSpending() {
+export async function readAccountSpending(expectedAddress?: string) {
   const owner = await readAccountWallet();
   if (!owner.ok) return owner;
+  if (expectedAddress && owner.address !== expectedAddress)
+    return { ok: false as const, ownerId: owner.ownerId, code: "wallet-changed" };
   try {
     const read = async (path: string) => {
       const response = await fetch(`https://horizon-testnet.stellar.org/${path}`, {

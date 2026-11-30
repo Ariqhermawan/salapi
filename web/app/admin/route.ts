@@ -10,6 +10,10 @@ import { renderAdminUserDetail, renderAdminUserMissing } from "@/lib/admin-detai
 import { hostHeaderName, isAdminHost } from "@/lib/admin-host";
 import { ADMIN_PAGE_SIZE, filterUsers, markTeam, parseAdminIds, parseAdminQuery } from "@/lib/admin-users";
 import { renderAdminDocument, renderAdminGate, renderAdminPanel } from "@/lib/admin-view";
+import { renderCauseReportsInbox, type AdminCauseReport } from "@/lib/admin-cause-reports-view";
+import { isCauseReportStatus, isReportUuid } from "@/lib/cause-reports";
+import { getCauseReportForModerators, listCauseReportsForModerators, signedCauseReportEvidence, transitionCauseReport } from "@/lib/server/causeReports";
+import { readRequestBodyUpTo } from "@/lib/server/readRequestBodyUpTo";
 import { XLSX_TYPE, adminUsersXlsx, xlsxFilename } from "@/lib/admin-xlsx";
 
 export const dynamic = "force-dynamic";
@@ -33,6 +37,40 @@ export async function GET(request: Request): Promise<Response> {
   const params = new URL(request.url).searchParams;
   const query = parseAdminQuery(params);
   try {
+    if (params.get("section") === "cause-reports") {
+      const viewer = { viewerId: access.userId, viewerEmail: access.email, appUrl: APP_URL };
+      const rawStatus = params.get("status");
+      const status = rawStatus && isCauseReportStatus(rawStatus) ? rawStatus : undefined;
+      const offsetText = params.get("offset");
+      const offset = offsetText && /^\d{1,5}$/.test(offsetText) ? Number(offsetText) : 0;
+      const invalidFilter = params.getAll("section").length !== 1
+        || params.getAll("status").length > 1 || params.getAll("offset").length > 1
+        || params.getAll("report").length > 1
+        || rawStatus !== null && !isCauseReportStatus(rawStatus)
+        || offsetText !== null && (!/^\d{1,5}$/.test(offsetText) || offset > 10000);
+      if (invalidFilter) return new Response(renderAdminDocument("Cause reports · Salapi Admin", renderCauseReportsInbox(viewer, { error: "invalid_filter" })), { status: 400, headers: HEADERS });
+
+      const reportId = params.get("report");
+      if (reportId !== null) {
+        const result = await getCauseReportForModerators(reportId);
+        if (!result.ok) return new Response(renderAdminDocument("Cause reports · Salapi Admin", renderCauseReportsInbox(viewer, {
+          error: result.code === "not_found" ? "not_found" : "unavailable", status, offset,
+        })), { status: result.code === "not_found" ? 404 : 503, headers: HEADERS });
+        const evidence = await signedCauseReportEvidence(reportId);
+        const files = evidence.ok ? evidence.files.map(file => file.url) : [];
+        return new Response(renderAdminDocument("Review report · Salapi Admin", renderCauseReportsInbox(viewer, {
+          report: result.report as AdminCauseReport, files, status, offset, notice: params.get("notice") ?? undefined,
+        })), { headers: HEADERS });
+      }
+
+      const result = await listCauseReportsForModerators({ status, limit: 50, offset });
+      return new Response(renderAdminDocument("Cause reports · Salapi Admin", renderCauseReportsInbox(viewer, result.ok ? {
+        reports: result.reports as AdminCauseReport[], status, offset, more: result.reports.length === 50,
+        notice: params.get("notice") ?? undefined,
+      } : { error: "unavailable", status, offset, notice: params.get("notice") ?? undefined })), {
+        status: result.ok ? 200 : 503, headers: HEADERS,
+      });
+    }
     // A failed snapshot read only hides the on-chain funnel; the panel still loads.
     const [directory, snapshot] = await Promise.all([
       loadAdminDirectory(),
@@ -79,4 +117,45 @@ export async function GET(request: Request): Promise<Response> {
     console.error("[admin] directory load failed", error instanceof Error ? error.message : "unknown error");
     return new Response(renderAdminDocument("Salapi Admin", renderAdminGate({ status: "unavailable" }, APP_URL)), { status: 503, headers: HEADERS });
   }
+}
+
+export async function POST(request: Request): Promise<Response> {
+  const requestUrl = new URL(request.url);
+  if (!isAdminHost(hostHeaderName(request.headers.get("host")))) return new Response("Not Found", { status: 404 });
+  const access = await readAdminAccess();
+  if (access.status !== "admin") return new Response(renderAdminDocument("Salapi Admin", renderAdminGate(access, APP_URL)), {
+    status: GATE_STATUS[access.status], headers: HEADERS,
+  });
+
+  const redirect = (notice: string, reportId: string | null) => {
+    const target = new URL("/", requestUrl);
+    target.searchParams.set("section", "cause-reports");
+    target.searchParams.set("notice", notice);
+    if (reportId && isReportUuid(reportId)) target.searchParams.set("report", reportId);
+    return new Response(null, { status: 303, headers: { ...HEADERS, Location: target.href } });
+  };
+
+  const origin = request.headers.get("origin");
+  const contentType = request.headers.get("content-type")?.split(";")[0].trim().toLowerCase();
+  const length = Number(request.headers.get("content-length") ?? 0);
+  if (origin !== requestUrl.origin || requestUrl.searchParams.get("section") !== "cause-reports"
+    || contentType !== "application/x-www-form-urlencoded" || !Number.isSafeInteger(length) || length > 4096)
+    return new Response("Bad Request", { status: 400, headers: HEADERS });
+
+  let fields: URLSearchParams;
+  try {
+    const body = await readRequestBodyUpTo(request, 4096);
+    if (!body) return new Response("Bad Request", { status: 400, headers: HEADERS });
+    fields = new URLSearchParams(new TextDecoder("utf-8", { fatal: true }).decode(body));
+  } catch { return new Response("Bad Request", { status: 400, headers: HEADERS }); }
+  const reportIds = fields.getAll("reportId"), expectedStatuses = fields.getAll("expectedStatus"), statuses = fields.getAll("status");
+  if ([...fields.keys()].some(key => !["reportId", "expectedStatus", "status"].includes(key))
+    || reportIds.length !== 1 || expectedStatuses.length !== 1 || statuses.length !== 1
+    || !isReportUuid(reportIds[0]) || !isCauseReportStatus(expectedStatuses[0]) || !isCauseReportStatus(statuses[0]))
+    return redirect("unavailable", reportIds[0] ?? null);
+
+  const result = await transitionCauseReport({
+    reportId: reportIds[0], expectedStatus: expectedStatuses[0], status: statuses[0], actorId: access.userId,
+  });
+  return redirect(result.ok ? "updated" : result.code === "conflict" ? "conflict" : "unavailable", reportIds[0]);
 }

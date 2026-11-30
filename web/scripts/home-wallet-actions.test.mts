@@ -16,9 +16,11 @@ type LiveData = {
   wallet: { address: string; pesos: number; nativeStroops?: string } | null;
   walletLoading: boolean;
   walletError: string;
-  campaigns: { id: string; title: string }[];
-  campaignsLoading: boolean;
+  vaultBalanceStroops: string | null;
+  vaultLoading: boolean;
+  catalog: { causes: []; now: string; status: "loading" | "ready" | "unavailable" };
   onRetryWallet: () => void;
+  onRetryCatalog: () => void;
 };
 
 const source = readFileSync(new URL("../components/screens/PrototypeHomeScreen.tsx", import.meta.url), "utf8");
@@ -42,15 +44,21 @@ function render(locale: Locale, liveData?: LiveData) {
         return React.createElement("img", { src, alt, width, height, ...imageProps });
       } };
       if (name === "next/navigation") return { usePathname: () => "/", useSearchParams: () => new URLSearchParams() };
-      if (name === "@phosphor-icons/react") return icons;
+      if (name === "@remixicon/react") return icons;
       if (name === "@/lib/prototype-causes") return { PROTOTYPE_CAUSES: [] };
       if (name === "@/lib/local-preview") return { previewReferralNoticeIsNew: () => false, previewUsdcBalanceCents: () => 241_226 };
-      if (name === "@/lib/home-campaigns") return { formatHomeXlm: () => "0", selectHomeCampaigns: () => [] };
+      if (name === "@/lib/home-campaigns") return { openHomeCauses: () => [] };
       if (name === "@/components/I18nProvider") return { useT: () => ({ locale }) };
       if (name === "@/lib/i18n/revamp-home") return { homeCopy };
-      if (name === "@/lib/i18n/revamp-campaign-discovery") return { campaignDiscoveryCopy: () => (phrase: string) => phrase };
-      if (name === "@/components/MarketValue") return { default: () => React.createElement("div") };
+      if (name === "@/lib/home-fit") return { homeFit: () => ({ tier: "full", zoom: 1 }), homeGreetingWraps: () => false };
+      if (name === "@/components/MarketPricesProvider") return { useMarketPrices: () => ({ prices: { status: "unavailable" } }) };
+      if (name === "@/lib/market-prices") return {
+        formatMarketValue: () => null,
+        estimateUsdc: () => null,
+        validateMarketPrices: () => ({ status: "unavailable", source: "CoinGecko", reason: "provider-unavailable" }),
+      };
       if (name === "@/components/HomeDonationTicker") return { default: () => React.createElement("div") };
+      if (name === "@/components/HomeCausePicks") return { default: () => React.createElement("div") };
       if (name === "./PrototypeHomeScreen.module.css") return { default: new Proxy({}, { get: (_target, key) => String(key) }) };
       throw new Error(`Unexpected Home dependency: ${name}`);
     },
@@ -68,9 +76,10 @@ const actionLinks = (html: string) => [...html.matchAll(/<a\b[^>]*class="action"
   label: tag.match(/aria-label="([^"]+)"/)?.[1] ?? "",
   href: tag.match(/href="([^"]+)"/)?.[1] ?? "",
 }));
-const emptyLiveData = (guest = false): LiveData => ({
-  guest, handle: null, wallet: null, walletLoading: false, walletError: "",
-  campaigns: [], campaignsLoading: false, onRetryWallet() {},
+const emptyLiveData = (guest = false, nativeStroops?: string): LiveData => ({
+  guest, handle: null, wallet: nativeStroops === undefined ? null : { address: "GTEST", pesos: 0, nativeStroops }, walletLoading: false, walletError: "",
+  vaultBalanceStroops: null, vaultLoading: false,
+  catalog: { causes: [], now: "0", status: "ready" }, onRetryWallet() {}, onRetryCatalog() {},
 });
 
 test("prototype Home exposes four native wallet links in preview and live modes across all locales", () => {
@@ -89,6 +98,16 @@ test("guest wallet links keep native navigation and route through sign-in", () =
   const html = render("en", emptyLiveData(true));
   const links = actionLinks(html);
   assert.deepEqual(links.map(link => link.href), actions.map(action => `/signin?next=${encodeURIComponent(action.href)}`));
+});
+
+test("zero-balance signed-in wallets disable Withdraw and Send while keeping other actions", () => {
+  const html = render("en", emptyLiveData(false, "0"));
+  const links = actionLinks(html);
+  assert.deepEqual(links.map(link => link.label), ["Top up", "Receive"]);
+  assert.deepEqual(links.map(link => link.href), ["/topup", "/receive"]);
+  const disabled = [...html.matchAll(/<button\b[^>]*class="action"[^>]*>/g)].map(([tag]) => tag);
+  assert.deepEqual(disabled.map(tag => tag.match(/aria-label="([^"]+)"/)?.[1]), ["Withdraw", "Send"]);
+  assert.ok(disabled.every(tag => tag.includes('disabled=""')));
 });
 
 test("prototype wallet action links remain large enough to tap", () => {

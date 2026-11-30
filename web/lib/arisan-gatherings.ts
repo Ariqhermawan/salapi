@@ -1,7 +1,7 @@
 /** Social coordination only. None of these fields authorize money movement or
  * alter the contract's funding, draw, eligibility, or payout rules. */
 export type ArisanGatheringKind = "upfront" | "installments" | "scheduled";
-export type ArisanGatheringScope = { kind: ArisanGatheringKind; roomId: number };
+export type ArisanGatheringScope = { kind: ArisanGatheringKind; roomId: number; contractId?: string };
 export type ArisanGatheringMode = "in_person" | "online" | "hybrid";
 export type ArisanGatheringRsvpResponse = "yes" | "no" | "maybe";
 export type ArisanGatheringFields = {
@@ -33,14 +33,15 @@ export type ArisanGatheringResult = {
   rsvps: ArisanGatheringRsvp[]; notifications: ArisanGatheringNotification[]; unreadCount: number; delivery: "in_app";
 } | ArisanGatheringFailure;
 export type ArisanGatheringSaveResult = { ok: true; gathering: ArisanGathering; notifiedMembers: number; delivery: "in_app" } | ArisanGatheringFailure;
-export type ArisanGatheringInboxResult = { ok: true; notifications: ArisanGatheringNotification[]; unreadCount: number; delivery: "in_app" } | ArisanGatheringFailure;
+export type ArisanGatheringInboxResult = { ok: true; ownerId: string; notifications: ArisanGatheringNotification[]; unreadCount: number; delivery: "in_app" } | ArisanGatheringFailure;
 
 export const ARISAN_GATHERING_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const RECORD = (value: unknown): value is Record<string, unknown> => !!value && typeof value === "object" && !Array.isArray(value);
 const scopeKeys = ["kind", "roomId"];
 export function arisanGatheringScope(value: unknown): ArisanGatheringScope | null {
   if (!RECORD(value) || !["upfront", "installments", "scheduled"].includes(String(value.kind)) || !Number.isSafeInteger(value.roomId) || Number(value.roomId) < 1 || Number(value.roomId) > 0xffff_ffff) return null;
-  return { kind: value.kind as ArisanGatheringKind, roomId: Number(value.roomId) };
+  if (value.contractId !== undefined && (typeof value.contractId !== "string" || !/^C[A-Z2-7]{55}$/.test(value.contractId))) return null;
+  return { kind: value.kind as ArisanGatheringKind, roomId: Number(value.roomId), ...(typeof value.contractId === "string" ? { contractId: value.contractId } : {}) };
 }
 function safeText(value: unknown, max: number): value is string {
   return typeof value === "string" && value === value.trim() && value.length <= max && !/[\u0000-\u001f\u007f<>]/.test(value);
@@ -72,7 +73,7 @@ export function validArisanTimeZone(value: unknown): value is string {
 }
 export function validateArisanGatheringSave(value: unknown, now = Date.now()): { ok: true; value: ArisanGatheringSave } | ArisanGatheringFailure {
   const scope = arisanGatheringScope(value);
-  const keys = [...scopeKeys, "mode", "venueName", "address", "mapsUrl", "onlineUrl", "startsAt", "timeZone", "expectedRevision", "mutationId"];
+  const keys = [...scopeKeys, ...(RECORD(value) && value.contractId !== undefined ? ["contractId"] : []), "mode", "venueName", "address", "mapsUrl", "onlineUrl", "startsAt", "timeZone", "expectedRevision", "mutationId"];
   if (!scope || !RECORD(value) || Object.keys(value).some(key => !keys.includes(key)) || keys.some(key => !Object.hasOwn(value, key))) return { ok: false, code: "invalid", error: "Invalid room or meeting fields." };
   if (!["in_person", "online", "hybrid"].includes(String(value.mode)) || !safeText(value.venueName, 120) || !safeText(value.address, 500)
     || !safeText(value.mapsUrl, 1200) || !validArisanMapsUrl(value.mapsUrl) || !safeText(value.onlineUrl, 1200) || !validArisanOnlineUrl(value.onlineUrl)
@@ -87,5 +88,6 @@ export function validateArisanGatheringSave(value: unknown, now = Date.now()): {
     expectedRevision: Number(value.expectedRevision), mutationId: value.mutationId.toLowerCase() } };
 }
 export function arisanRoomHref(scope: ArisanGatheringScope): string {
-  return scope.kind === "scheduled" ? `/arisan/scheduled/${scope.roomId}` : scope.kind === "installments" ? `/arisan/funding/${scope.roomId}` : `/arisan/${scope.roomId}`;
+  const path = scope.kind === "scheduled" ? `/arisan/scheduled/${scope.roomId}` : scope.kind === "installments" ? `/arisan/funding/${scope.roomId}` : `/arisan/${scope.roomId}`;
+  return scope.kind === "upfront" && scope.contractId ? `${path}?contract=${encodeURIComponent(scope.contractId)}` : path;
 }

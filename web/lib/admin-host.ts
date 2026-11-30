@@ -11,7 +11,7 @@ export type AdminHostRoute = "admin" | "pass" | "not-found";
 // files sign-in uses. Exact names only: a generic "has a file extension" rule
 // would let dynamic app routes such as /tx/a.b render on the admin origin.
 // (/_next/static, /_next/image and a few icons never reach the proxy.)
-const ADMIN_HOST_ALLOWED = /^\/(?:signin|auth\/callback|api\/market-prices|_vercel\/[^?#]+|icon-(?:192|512|1024)\.png|icon(?:-maskable)?\.svg|apple-icon\.png|favicon\.ico|stellar(?:-white)?\.png|sw\.js|manifest\.webmanifest)$/;
+const ADMIN_HOST_ALLOWED = /^\/(?:signin|auth\/callback|api\/(?:market-prices|admin\/cause-reports(?:\/[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}(?:\/evidence)?)?)|_vercel\/[^?#]+|icon-(?:192|512|1024)\.png|icon(?:-maskable)?\.svg|apple-icon\.png|favicon\.ico|stellar(?:-white)?\.png|sw\.js|manifest\.webmanifest)$/;
 
 /**
  * Hostname from the Host header (port dropped). Next's nextUrl.hostname can be
@@ -22,7 +22,8 @@ export function hostHeaderName(host: string | null): string {
 }
 
 export function isAdminHost(hostname: string): boolean {
-  return hostname.toLowerCase().startsWith("admin.");
+  const host = hostname.toLowerCase();
+  return host === "admin.salapi.app" || host === "admin.localhost";
 }
 
 export function adminHostRoute(hostname: string, pathname: string): AdminHostRoute {

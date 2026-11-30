@@ -1,5 +1,13 @@
 @import "tailwindcss";
 
+@font-face {
+  font-family: "Outfit Variable";
+  src: url("/landing/assets/outfit-latin.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+}
+
 /* Route/state wrappers can contain fixed dialogs. Keep their entry fade free
    of transforms and persistent stacking contexts, including instant opens. */
 .sl-state-enter{animation:sl-section-in .28s ease-out backwards}
@@ -31,6 +39,8 @@ html[data-local-preview="true"] .sl-appbar-trailing{margin-left:auto}
 /* The app tokens follow the selected theme at the document root. */
 :root {
   color-scheme: light;
+  --font-geist-sans: "Outfit Variable";
+  --font-geist-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
   --sl-canvas: #f7f7f7;
   --sl-surface: #fff;
   --sl-surface-alt: #f7f7f7;
@@ -303,6 +313,7 @@ html[data-local-preview="true"] .sl-state-enter { position:relative; z-index:1; 
 }
 .sl-preview-status-spacer { flex:none; height:0; }
 .sl-prototype-statusbar,.sl-preview-island,.sl-preview-device-button,.sl-preview-home-indicator { display:none; }
+html[data-theme="light"] .sl-app-frame:has([data-testid="home-dashboard"],[data-testid="prototype-home"]) .sl-prototype-statusbar { background:#fff; }
 /* A landing iframe is visually scaled to the prototype's 390 × 844 handset,
    even though its CSS viewport stays below the normal desktop-frame breakpoint. */
 html[data-landing-embed="true"] .sl-prototype-statusbar { position:absolute; inset:0 0 auto; z-index:8; display:flex; height:54px; align-items:center; justify-content:space-between; padding:8px 34px 0 57px; color:var(--sl-ink); pointer-events:none; }
@@ -311,13 +322,13 @@ html[data-landing-embed="true"] .sl-preview-status-spacer { flex:none; height:56
 html[data-landing-embed="true"] .sl-preview-island { position:absolute; top:25px; left:50%; z-index:9; display:block; width:124px; height:36px; translate:-50% 0; border-radius:18px; background:#000; pointer-events:none; }
 html[data-landing-embed="true"] .sl-preview-home-indicator { position:absolute; bottom:8px; left:50%; z-index:9; display:block; width:134px; height:5px; translate:-50% 0; border-radius:99px; background:var(--sl-ink); opacity:.55; pointer-events:none; }
 html[data-landing-embed="true"] .sl-app-frame-preview .sl-tabbar { bottom:22px; }
-html[data-local-preview="true"] .sl-app-frame-preview::before {
+.sl-app-frame-preview::before {
   content:""; position:absolute; z-index:0; inset:0 0 auto; height:320px; pointer-events:none; background:#335cff;
   -webkit-mask:url('/illustrations/home-card-pattern.png') center / 100% 100% no-repeat,linear-gradient(180deg,#000 20%,transparent);
   -webkit-mask-composite:source-in; mask:url('/illustrations/home-card-pattern.png') center / 100% 100% no-repeat,linear-gradient(180deg,#000 20%,transparent); mask-composite:intersect;
 }
-html[data-local-preview="true"] .sl-app-frame-preview:has([data-testid="prototype-home"])::before { content:none; }
-html[data-local-preview="true"] .sl-app-frame-preview > .sl-main { background:transparent; }
+.sl-app-frame-preview:has([data-testid="prototype-home"],[data-testid="home-dashboard"])::before { content:none; }
+.sl-app-frame-preview > .sl-main { background:transparent; }
 .sl-preview-banner { display:flex; align-items:center; justify-content:center; gap:7px; flex-shrink:0; padding:7px 10px; background:#e7effe; color:#244c91; font-size:10px; font-weight:650; letter-spacing:.02em; border-bottom:1px solid #d5e3fb; }
 .sl-preview-dot { width:5px; height:5px; border-radius:50%; background:#2563eb; }
 [data-theme="dark"] .sl-preview-banner { background:#262626; color:#a3a3a3; border-color:#333; }
@@ -351,6 +362,8 @@ input:disabled,button:disabled { cursor:not-allowed; }
 .sl-tabbar-tab[aria-current="page"] { color:var(--sl-primary); background:#476cff1a; }
 .sl-tabbar-tab:focus-visible { outline:2px solid var(--sl-primary); outline-offset:2px; }
 .sl-tabbar-tab[data-create] { justify-content:flex-end; padding-bottom:1px; color:var(--sl-primary); background:none; }
+@media(max-width:379px) { .sl-tabbar-tab { font-size:12px; line-height:16px; } }
+@media(max-width:339px) { .sl-tabbar-tab { font-size:11px; letter-spacing:-.01em; } }
 .sl-tabbar-create {
   position:absolute; top:-20px; left:50%; translate:-50% 0;
   width:54px; height:54px; display:grid; place-items:center; border-radius:50%;

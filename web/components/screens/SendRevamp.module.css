@@ -29,6 +29,8 @@
 .recentList button { display:flex; min-width:0; min-height:60px; align-items:center; gap:12px; padding:10px 0; border:0; border-bottom:1px solid var(--sl-line); background:transparent; color:var(--sl-ink); font:inherit; font-size:16px; font-weight:500; line-height:24px; text-align:left; }
 .recentList button:last-child { border-bottom:0; }
 .recentList button:active { opacity:.65; }
+.suggestionDetails { display:grid; min-width:0; flex:1; gap:2px; }
+.suggestionDetails > span:last-child { color:var(--sl-sub); font-size:11px; font-weight:450; line-height:15px; font-variant-numeric:tabular-nums; }
 .prototypeInitials { display:inline-flex; width:40px; height:40px; flex:0 0 40px; align-items:center; justify-content:center; border-radius:50%; background:var(--sl-tint); color:var(--sl-ink); font:inherit; font-size:16px; font-weight:500; line-height:24px; }
 .screen .prototypeAmount { display:flex; flex-direction:column; gap:0; padding:22px 20px 18px; }
 .screen .prototypeAmount .amountHeader { justify-content:center; }
@@ -81,43 +83,6 @@
 .amountHeader { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .unitSwitch { min-height: 44px; padding-inline: 12px; border-radius: 24px; background: var(--sl-tint); color: var(--sl-primary); font-size: 13px; font-weight: 500; }
 .unitSwitch:focus-visible { outline: 2px solid var(--sl-primary); outline-offset: 2px; }
-.intro {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 96px;
-  align-items: center;
-  gap: 14px;
-  padding: 6px 2px 18px;
-}
-
-.eyebrow {
-  display: block;
-  color: #2563eb;
-  font-size: 10px;
-  font-weight: 750;
-  line-height: 1.3;
-  letter-spacing: .065em;
-}
-
-.intro h1 {
-  margin: 7px 0 6px;
-  font-size: 30px;
-  font-weight: 780;
-  letter-spacing: -.045em;
-  line-height: 1.08;
-  text-wrap: balance;
-}
-
-.intro p {
-  margin: 0;
-  max-width: 32ch;
-  color: var(--sl-sub);
-  font-size: 12px;
-  line-height: 1.55;
-  text-wrap: pretty;
-}
-
-.doodle { width: 96px; height: auto; object-fit: contain; }
-
 .composer,
 .ticket {
   position: relative;
@@ -129,23 +94,28 @@
   box-shadow: 0 10px 26px -20px rgba(24, 55, 105, .22);
 }
 
-.liveComposer { display:grid; gap:0; margin:0 2px 14px; padding:24px 16px 16px; border-radius:24px; }
-.liveComposer::before { position:absolute; top:20px; right:16px; left:16px; height:1px; background:var(--sl-line); content:""; }
-.liveRecipient { padding-top:22px; }
+.liveComposer { display:grid; gap:12px; margin:0 2px 14px; }
+.liveRecipient { padding:18px !important; }
 .liveRecipientLabel { color:var(--sl-ink); font-size:12px; font-weight:650; line-height:18px; }
 .liveComposer .usernameInput { margin-top:6px; border-color:#dce5f2; border-radius:13px; background:var(--sl-surface); }
 .liveComposer .usernameInput > span { color:#8292ad; font-size:18px; font-weight:700; }
 .liveComposer .usernameInput input { min-height:42px; font-size:15px; font-weight:650; }
-.liveComposer .recipientHelp { margin-top:7px; font-size:10px; line-height:1.45; }
 .liveComposer .recentLabel { margin-top:11px; font-size:10px; line-height:15px; }
 .liveComposer .recentList { margin-top:2px; }
 .liveComposer .recentList button { min-height:48px; font-size:13px; }
 .liveComposer .recentList button .prototypeInitials { width:34px; height:34px; flex-basis:34px; font-size:13px; }
-.liveAmount { min-width:0; margin-top:15px; }
+.liveAmount { display:flex; min-width:0; flex-direction:column; padding:20px 18px 18px; }
 .liveAmount .fieldLabel { color:var(--sl-sub); font-size:12px; font-weight:650; line-height:18px; }
 .liveAmount .unitSwitch { min-height:38px; padding-inline:12px; background:#eef3ff; color:#3155dc; font-size:12px; font-weight:600; }
-.liveComposer .liveAmountValue { margin:4px 0 3px; }
-.liveComposer .liveAmountValue .amountInput { width:100%; min-height:42px; font-size:32px; font-weight:750; text-align:left; letter-spacing:-.04em; }
+.liveComposer .liveAmountValue { display:flex; align-items:baseline; justify-content:center; gap:8px; margin:8px 0; color:var(--sl-sub); font-size:32px; font-weight:500; line-height:40px; }
+.liveComposer .liveAmountValue .amountInput { width:auto; min-height:64px; font-size:56px; font-weight:500; text-align:left; letter-spacing:-.01em; }
+.liveAmount :global([data-testid="available-wallet-balance"]) { order:2; }
+.liveComposer .presets { order:3; }
+.shortBalance { display:grid; justify-items:center; gap:6px; padding:6px 4px 8px; text-align:center; }
+.shortBalance > span { display:grid; width:56px; height:56px; place-items:center; border-radius:50%; background:var(--sl-tint); color:var(--sl-primary); }
+.shortBalance svg { width:30px; height:30px; }
+.shortBalance h2 { margin:4px 0 0; color:var(--sl-ink); font-size:17px; font-weight:650; line-height:1.35; }
+.shortBalance p { margin:0; color:var(--sl-sub); font-size:12px; line-height:1.5; }
 .quoteRecovery { margin:3px 0 7px; font-size:10px; line-height:1.45; }
 .liveComposer :global([data-testid="available-wallet-balance"]) { margin:7px 0 8px; padding:10px 11px; border:1px solid #d7e6fb; border-radius:14px; background:#edf5ff; color:#294464; font-size:10px; }
 .liveComposer :global([data-testid="available-wallet-balance"]) > div { gap:2px 7px; }
@@ -437,10 +407,6 @@
 
 @container (max-width: 370px) {
   .content { padding: 0 14px; }
-  .intro { grid-template-columns: minmax(0, 1fr) 78px; gap: 9px; padding-bottom: 8px; }
-  .intro h1 { font-size: 27px; }
-  .intro p { font-size: 11px; }
-  .doodle { width: 78px; }
   .composer, .ticket { padding: 15px; border-radius: 22px; }
   .amountInput { font-size: 27px; min-height: 46px; }
   .liveAmountValue .amountInput { font-size:30px; }
@@ -461,9 +427,8 @@
 }
 
 @media (max-height: 720px) {
-  .intro { padding-top: 2px; padding-bottom: 12px; }
-  .intro h1 { margin-top: 5px; font-size: 27px; }
   .composer { padding-top: 14px; padding-bottom: 14px; }
+  .screen:has(.liveComposer) .liveRecipient, .screen:has(.liveComposer) .liveAmount { padding:14px !important; }
   .amountInput { min-height: 44px; font-size: 27px; }
   .nativeUnit { margin-bottom: 9px; }
   .actions { margin-top: 12px; }

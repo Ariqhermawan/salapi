@@ -11,9 +11,9 @@ const empty = new Map<string, ArisanMemberIdentity>();
  * No shared account cache. A changed room, membership, or viewer immediately
  * hides the previous projection, including while its new read is in flight.
  */
-export function useArisanMemberIdentities(kind: ArisanRoomKind, roomId: number | undefined, addresses: readonly string[], viewer: string | null) {
+export function useArisanMemberIdentities(kind: ArisanRoomKind, roomId: number | undefined, addresses: readonly string[], viewer: string | null, contractId?: string) {
   const membership = JSON.stringify(addresses);
-  const key = JSON.stringify([kind, roomId, membership, viewer]);
+  const key = JSON.stringify([kind, roomId, contractId, membership, viewer]);
   const [projection, setProjection] = useState<{ key: string; identities: Map<string, ArisanMemberIdentity> } | null>(null);
   useEffect(() => {
     if (isLocalPreview || !roomId || !addresses.length || addresses.length > 20) return;
@@ -21,8 +21,8 @@ export function useArisanMemberIdentities(kind: ArisanRoomKind, roomId: number |
     const members = new Set<string>(JSON.parse(membership));
     async function read() {
       try {
-        const result = await arisanMemberIdentities(kind, roomId!);
-        if (!active || !result.ok || result.kind !== kind || result.roomId !== roomId || result.identities.length > 20) return;
+        const result = await arisanMemberIdentities(kind, roomId!, contractId);
+        if (!active || !result.ok || result.kind !== kind || result.roomId !== roomId || contractId && result.contractId !== contractId || result.identities.length > 20) return;
         setProjection({ key, identities: new Map(result.identities.filter(identity => members.has(identity.address)).map(identity => [identity.address, identity])) });
       } catch { /* Identity failure cannot hide funding or payout state. */ }
     }
@@ -33,6 +33,6 @@ export function useArisanMemberIdentities(kind: ArisanRoomKind, roomId: number |
     return () => { active = false; clearInterval(refresh); };
     // Membership is a primitive key so new financial DTO objects do not refetch.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [kind, roomId, membership, viewer, key]);
+  }, [kind, roomId, contractId, membership, viewer, key]);
   return projection?.key === key ? projection.identities : empty;
 }

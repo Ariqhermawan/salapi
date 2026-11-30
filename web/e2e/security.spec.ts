@@ -66,12 +66,13 @@ test("landing embeds the live Salapi app and keeps navigation interactive", asyn
       shortcuts: height('[data-testid="home-shortcuts"]'),
     };
   });
-  expect(homeHeights.wallet).toBeGreaterThanOrEqual(128);
-  expect(homeHeights.wallet).toBeLessThanOrEqual(144);
   if (await app.locator('section[aria-label="Your Testnet wallet"]').getByText("Guest account", { exact: true }).count()) {
-    expect(homeHeights.wallet).toBe(128);
+    expect(homeHeights.wallet).toBe(154);
+  } else {
+    expect(homeHeights.wallet).toBeGreaterThanOrEqual(128);
+    expect(homeHeights.wallet).toBeLessThanOrEqual(144);
   }
-  expect(homeHeights).toMatchObject({ actions: 98, shortcuts: 92 });
+  expect(homeHeights).toMatchObject({ actions: 78, shortcuts: 68 });
   if (homeHeights.ticker !== null) expect(homeHeights.ticker).toBe(32);
   const navigation = app.getByRole("navigation", { name: "Main navigation", exact: true });
   await expect(navigation).toBeVisible();

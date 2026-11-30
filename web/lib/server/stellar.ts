@@ -36,6 +36,7 @@ export const STELLAR_BASE_FEE_STROOPS = BASE_FEE;
 export const CONTRACTS = {
   donationCampaign: "CC6D7P35SVCNZLOKTHKDNH4S2ZELYHBP5UO3IWADFORKEF7BCSBY37FU",
   recurringCampaign: "CDI6V4XTDDDAVW5GLJE6JOZ4AZO3TWCUJ54ZWYOTQFUNX4HXIJVPKK24",
+  causeCampaignV1: "CBXKHSDDOZPMPXSKVQ6IYWGZFJK44PGOY6MEGAL7Y7NQTZHSMC7CC2WD",
   usernameRegistry: "CDDINUQXTF6SHZN2ZJ36IT7P4YOJ3OZN3H6LTYHVCQ35YYO7YTAWM4G3",
   scheduledArisan: "CC6FH4DNOCXAZM5Z6BTZ7G6IJKPLACXUZRW4I5QCZEHRNRYRNLYYEMAL",
   arisanRoomsPrototype: "CAMVA5XVOO4ZXYHI7JDOV3G6YEHBVWN4XJPQBQJDQE2PC4V3NQWNCSTM",
@@ -75,6 +76,13 @@ export type PreparedContractCallExpectation = {
   contractId: string;
   method: string;
   args: xdr.ScVal[];
+  feeStroops?: string;
+};
+
+export type PreparedContractCallsExpectation = {
+  source: string;
+  contractId: string;
+  calls: Array<Pick<PreparedContractCallExpectation, "method" | "args">>;
   feeStroops?: string;
 };
 
@@ -134,27 +142,67 @@ function parsedPreparedContractCall(
   transactionXdr: string,
   expected: PreparedContractCallExpectation,
 ): Transaction {
+  return parsedPreparedContractCalls(transactionXdr, { ...expected, calls: [{ method: expected.method, args: expected.args }] });
+}
+
+function parsedPreparedContractCalls(
+  transactionXdr: string,
+  expected: PreparedContractCallsExpectation,
+): Transaction {
   if (typeof transactionXdr !== "string" || transactionXdr.length > 128_000)
     throw new Error("The prepared transaction is invalid. Review the action again.");
   const transaction = TransactionBuilder.fromXDR(transactionXdr, Networks.TESTNET);
   if (!(transaction instanceof Transaction) || transaction.source !== expected.source
-    || transaction.operations.length !== 1 || !transaction.timeBounds
+    || !Array.isArray(expected.calls) || expected.calls.length < 1 || expected.calls.length > 5
+    || transaction.operations.length !== expected.calls.length || !transaction.timeBounds
     || Number(transaction.timeBounds.maxTime) <= Math.floor(Date.now() / 1000))
     throw new Error("The prepared transaction expired or changed. Review the action again.");
   if (expected.feeStroops !== undefined && transaction.fee !== expected.feeStroops)
     throw new Error("The prepared transaction fee changed. Review the action again.");
-  const operation = transaction.operations[0];
-  if (operation.type !== "invokeHostFunction" || operation.source !== undefined
-    || operation.func.switch().name !== "hostFunctionTypeInvokeContract")
-    throw new Error("The prepared transaction does not match this action.");
-  const invocation = operation.func.invokeContract();
-  const contract = Address.fromScAddress(invocation.contractAddress()).toString();
-  const args = invocation.args().map((value) => value.toXDR("base64"));
-  if (contract !== expected.contractId || invocation.functionName().toString() !== expected.method
-    || args.length !== expected.args.length
-    || args.some((value, index) => value !== expected.args[index].toXDR("base64")))
-    throw new Error("The prepared transaction does not match the reviewed action.");
+  for (const [index, step] of expected.calls.entries()) {
+    if (!/^[a-z][a-z0-9_]{0,31}$/.test(step.method) || !Array.isArray(step.args))
+      throw new Error("The prepared transaction does not match this action.");
+    const operation = transaction.operations[index];
+    if (operation.type !== "invokeHostFunction" || operation.source !== undefined
+      || operation.func.switch().name !== "hostFunctionTypeInvokeContract")
+      throw new Error("The prepared transaction does not match this action.");
+    const invocation = operation.func.invokeContract();
+    const contract = Address.fromScAddress(invocation.contractAddress()).toString();
+    const args = invocation.args().map((value) => value.toXDR("base64"));
+    if (contract !== expected.contractId || invocation.functionName().toString() !== step.method
+      || args.length !== step.args.length
+      || args.some((value, argIndex) => value !== step.args[argIndex].toXDR("base64")))
+      throw new Error("The prepared transaction does not match the reviewed action.");
+  }
   return transaction;
+}
+
+/** Compute the final signed hash so a sensitive operation can persist its recovery key before submission. */
+export function preparedContractCallHashAs(
+  secret: string,
+  transactionXdr: string,
+  expected: PreparedContractCallExpectation,
+): string {
+  if (isLocalPreview) throw new Error("Local preview cannot sign Testnet transactions.");
+  const keypair = Keypair.fromSecret(secret);
+  if (keypair.publicKey() !== expected.source) throw new Error("The signed-in wallet changed. Review the action again.");
+  const transaction = parsedPreparedContractCall(transactionXdr, expected);
+  transaction.sign(keypair);
+  return transaction.hash().toString("hex");
+}
+
+/** Compute the signed hash for an exact atomic set of contract calls. */
+export function preparedContractCallsHashAs(
+  secret: string,
+  transactionXdr: string,
+  expected: PreparedContractCallsExpectation,
+): string {
+  if (isLocalPreview) throw new Error("Local preview cannot sign Testnet transactions.");
+  const keypair = Keypair.fromSecret(secret);
+  if (keypair.publicKey() !== expected.source) throw new Error("The signed-in wallet changed. Review the action again.");
+  const transaction = parsedPreparedContractCalls(transactionXdr, expected);
+  transaction.sign(keypair);
+  return transaction.hash().toString("hex");
 }
 
 /** Build the exact unsigned contract transaction that the user will review. */
@@ -164,9 +212,19 @@ export async function prepareContractCallAs(
   method: string,
   args: xdr.ScVal[] = [],
 ): Promise<PreparedContractCall> {
+  return prepareContractCallsAs(source, contractId, [{ method, args }]);
+}
+
+/** Build an atomic Testnet transaction with several calls to one contract. */
+export async function prepareContractCallsAs(
+  source: string,
+  contractId: string,
+  calls: Array<Pick<PreparedContractCallExpectation, "method" | "args">>,
+): Promise<PreparedContractCall> {
   if (isLocalPreview) throw new Error("Local preview cannot prepare Testnet transactions.");
   if (!StrKey.isValidEd25519PublicKey(source) || !StrKey.isValidContract(contractId)
-    || !/^[a-z][a-z0-9_]{0,31}$/.test(method))
+    || !Array.isArray(calls) || calls.length < 1 || calls.length > 5
+    || calls.some(call => !call || !/^[a-z][a-z0-9_]{0,31}$/.test(call.method) || !Array.isArray(call.args)))
     throw new Error("The transaction request is invalid.");
   const srv = server();
   const network = await srv.getNetwork();
@@ -176,13 +234,11 @@ export async function prepareContractCallAs(
   const transaction = new TransactionBuilder(sourceAccount, {
     fee: BASE_FEE,
     networkPassphrase: Networks.TESTNET,
-  })
-    .addOperation(new Contract(contractId).call(method, ...args))
-    .setTimeout(CONFIRMATION_TTL_SECONDS)
-    .build();
-  const prepared = await srv.prepareTransaction(transaction);
+  });
+  for (const call of calls) transaction.addOperation(new Contract(contractId).call(call.method, ...call.args));
+  const prepared = await srv.prepareTransaction(transaction.setTimeout(CONFIRMATION_TTL_SECONDS).build());
   const preparedXdr = prepared.toXDR();
-  const verified = parsedPreparedContractCall(preparedXdr, { source, contractId, method, args });
+  const verified = parsedPreparedContractCalls(preparedXdr, { source, contractId, calls });
   if (!/^[1-9]\d{0,15}$/.test(verified.fee))
     throw new Error("The network fee could not be verified.");
   return {
@@ -247,6 +303,29 @@ export async function submitPreparedContractCallAs(
     if (kp.publicKey() !== expected.source)
       return { ok: false, error: "The signed-in wallet changed. Review the transaction again." };
     const transaction = parsedPreparedContractCall(transactionXdr, expected);
+    transaction.sign(kp);
+    return await submitAndConfirm(srv, transaction);
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : "The prepared transaction could not be signed." };
+  }
+}
+
+/** Sign and submit only the exact prepared sequence of Testnet contract calls. */
+export async function submitPreparedContractCallsAs(
+  secret: string,
+  transactionXdr: string,
+  expected: PreparedContractCallsExpectation,
+): Promise<TxResult> {
+  if (isLocalPreview) return { ok: false, error: "Local preview cannot submit transactions." };
+  try {
+    const srv = server();
+    const network = await srv.getNetwork();
+    if (network.passphrase !== Networks.TESTNET)
+      throw new Error("The configured Stellar RPC is not connected to Testnet.");
+    const kp = Keypair.fromSecret(secret);
+    if (kp.publicKey() !== expected.source)
+      return { ok: false, error: "The signed-in wallet changed. Review the transaction again." };
+    const transaction = parsedPreparedContractCalls(transactionXdr, expected);
     transaction.sign(kp);
     return await submitAndConfirm(srv, transaction);
   } catch (error) {
@@ -430,11 +509,33 @@ export function arisanRoomsId(): string | null {
   const id = (process.env.ARISAN_ROOMS_PROTOTYPE_CONTRACT ?? CONTRACTS.arisanRoomsPrototype).trim();
   return StrKey.isValidContract(id) ? id : null;
 }
+/** New v4.2 deployment. Keep the prior address configured independently so
+ * old invite links and their already-funded escrows remain readable/settleable. */
+export function arisanRoomsV42Id(): string | null {
+  const id = process.env.ARISAN_ROOMS_V42_CONTRACT?.trim();
+  if (!id || !StrKey.isValidContract(id) || id === arisanRoomsId()) return null;
+  return id;
+}
+/** Only accept an explicit room deployment from the configured immutable IDs. */
+export function arisanRoomContractId(requested?: unknown): string | null {
+  const legacy = arisanRoomsId();
+  const v42 = arisanRoomsV42Id();
+  if (requested === undefined || requested === null || requested === "") return legacy;
+  if (typeof requested !== "string" || !StrKey.isValidContract(requested)) return null;
+  return requested === legacy || requested === v42 ? requested : null;
+}
 
 // One server-side source for actions, public state, and the documentation page.
 // No legacy fallback: an unset/incorrect D3 deployment must fail closed.
 export function disasterId(): string | null {
   const id = process.env.DISASTER_CONTRACT?.trim();
+  return id && StrKey.isValidContract(id) ? id : null;
+}
+
+// Pair-payout v4 is a separate immutable contract; D3 remains readable at
+// DISASTER_CONTRACT and is never treated as a v4 fallback.
+export function disasterV4Id(): string | null {
+  const id = process.env.DISASTER_V4_CONTRACT?.trim();
   return id && StrKey.isValidContract(id) ? id : null;
 }
 
@@ -448,6 +549,16 @@ export function donationCampaignId(): string | null {
 export function recurringCampaignId(): string | null {
   const id = (process.env.RECURRING_CAMPAIGN_CONTRACT ?? CONTRACTS.recurringCampaign).trim();
   return StrKey.isValidContract(id) && id !== donationCampaignId() ? id : null;
+}
+// Separate v1 contract: its immutable fee policy and lifecycle do not match D4/D5.
+export function causeCampaignV1Id(): string | null {
+  const id = (process.env.CAUSE_CAMPAIGN_V1_CONTRACT ?? CONTRACTS.causeCampaignV1).trim();
+  return StrKey.isValidContract(id) ? id : null;
+}
+// Separate immutable v2 deployment; never fall back to or submit v1 actions.
+export function causeCampaignV2Id(): string | null {
+  const id = process.env.CAUSE_CAMPAIGN_V2_CONTRACT_ID?.trim();
+  return id && StrKey.isValidContract(id) && id !== causeCampaignV1Id() ? id : null;
 }
 export const FRIENDS = [
   {

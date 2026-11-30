@@ -60,6 +60,7 @@ function mount(name: typeof names[number], locale: Locale, options: { preview?: 
   const memory = new Map<string, string>();
   const storage = { getItem(key: string) { if (options.denied) throw Error("Isolated denied storage"); return memory.get(key) ?? null; }, setItem(key: string, value: string) { if (options.denied) throw Error("Isolated denied storage"); memory.set(key, value); }, removeItem(key: string) { memory.delete(key); } };
   const calls = { auth: 0, serverWrites: 0, lookups: 0, walletReads: 0, handleReads: 0, receiveReads: 0, navigations: [] as string[], topNavigations: [] as string[], clipboard: [] as string[], cookies: 0, cookieValues: [] as string[], oauthOptions: [] as Record<string, unknown>[] };
+  let routeQuery = new URLSearchParams();
   let activityQuery = "";
   const localPreview = { isLocalPreview: preview, PREVIEW_WALLET, PREVIEW_RECIPIENT, localPreviewUsername: () => PREVIEW_WALLET.handle, previewUsdcBalanceCents: () => 241_226 };
   let id = 0;
@@ -72,9 +73,9 @@ function mount(name: typeof names[number], locale: Locale, options: { preview?: 
     };
   currentWindow.self = currentWindow;
   currentWindow.top = options.framed ? topWindow : currentWindow;
-  const base = { window: currentWindow, sessionStorage: storage, URLSearchParams,
+  const base = { window: currentWindow, sessionStorage: storage, AbortController, AbortSignal, URLSearchParams,
     crypto: { randomUUID: () => `00000000-0000-0000-0000-${String(++id).padStart(12, "0")}` },
-    fetch() { throw Error("Network forbidden in localization tests"); } };
+    fetch() { return Promise.reject(Error("Network forbidden in localization tests")); } };
   const local: Record<string, Record<string, unknown>> = {};
   for (const [key, source] of Object.entries(helpers)) {
     const exported = {} as Record<string, unknown>;
@@ -100,8 +101,8 @@ function mount(name: typeof names[number], locale: Locale, options: { preview?: 
     navigator: { clipboard: { async writeText(value: string) { calls.clipboard.push(value); } } },
     setTimeout(fn: Handler) { timers.push(fn); return timers.length; }, clearTimeout() {},
     require(dependency: string) {
-      if (dependency === "@remixicon/react") return { RiArrowDownLine: () => null, RiArrowLeftDownLine: () => null, RiArrowUpLine: () => null, RiHandHeartLine: () => null, RiSendPlaneLine: () => null };
       if (dependency === "react/jsx-runtime") return { jsx, jsxs: jsx, Fragment: "Fragment" };
+      if (dependency === "@remixicon/react") return icons;
       if (dependency === "react") return {
         useState(initial: unknown) { const index = cursor++; if (!(index in slots)) slots[index] = typeof initial === "function" ? initial() : initial; return [slots[index], (value: unknown) => { slots[index] = typeof value === "function" ? value(slots[index]) : value; }]; },
         useRef(initial: unknown) { const index = cursor++; if (!(index in slots)) slots[index] = { current: initial }; return slots[index]; },
@@ -127,7 +128,10 @@ function mount(name: typeof names[number], locale: Locale, options: { preview?: 
       if (dependency === "@/components/useAccountPhoto") return { useAccountPhoto: () => ({ profile: null }) };
       if (dependency === "@/lib/recipient-review") return recipientReview;
       if (dependency === "@/components/MarketPricesProvider") return { useMarketPrices: () => ({ prices: { status: "unavailable", source: "CoinGecko", reason: "preview" } }) };
-      if (dependency === "next/navigation") return { useRouter: () => ({ push: (value: string) => calls.navigations.push(value), replace: (value: string) => { calls.navigations.push(value); activityQuery = value.includes("?") ? value.slice(value.indexOf("?") + 1) : ""; } }), useSearchParams: () => ({ toString: () => activityQuery, get: (key: string) => key === "next" ? options.next === undefined ? "/vaults" : options.next : new URLSearchParams(activityQuery).get(key) }) };
+      if (dependency === "next/navigation") return { useRouter: () => ({
+        push(value: string) { calls.navigations.push(value); routeQuery = new URLSearchParams(value.split("?")[1] ?? ""); activityQuery = value.includes("?") ? value.slice(value.indexOf("?") + 1) : ""; },
+        replace(value: string) { calls.navigations.push(value); routeQuery = new URLSearchParams(value.split("?")[1] ?? ""); activityQuery = value.includes("?") ? value.slice(value.indexOf("?") + 1) : ""; },
+      }), useSearchParams: () => ({ toString: () => activityQuery, get: (key: string) => key === "tab" ? routeQuery.get(key) : key === "next" ? options.next === undefined ? "/vaults" : options.next : new URLSearchParams(activityQuery).get(key) }) };
       if (dependency === "next/image" || dependency === "next/link") return { default: dependency };
       if (dependency === "qrcode.react") return { QRCodeCanvas: "QRCodeCanvas", QRCodeSVG: "QRCodeSVG" };
       if (dependency === "@/components/ui/kit") return kit;
@@ -197,10 +201,11 @@ test("all phrase keys preserve English and have complete locale/placeholder tran
 
 test("owned Send accessibility and example username labels cannot regress to fixed English", () => {
   const source = readFileSync(new URL("../components/screens/SendScreen.tsx", import.meta.url), "utf8");
-  for (const phrase of ["Back", "Receive", "Transfer receipt details", "Unresolved Testnet submission", "Transfer review details", "Transfer details", "Quick amounts"]) {
+  for (const phrase of ["Back", "Transfer receipt details", "Unresolved Testnet submission", "Transfer review details", "Transfer details", "Quick amounts"]) {
     assert.ok(source.includes(`={m("${phrase}")}`));
     assert.equal(source.includes(`ariaLabel="${phrase}"`) || source.includes(`aria-label="${phrase}"`), false);
   }
+  assert.equal(source.includes('={m("Receive")}'), false);
   for (const phrase of ["e.g. jamamam", "your_username"]) assert.ok(source.includes(`placeholder={m("${phrase}")}`));
 });
 
@@ -209,7 +214,7 @@ test("Send shows real recent handles scoped to the signed-in account and fills o
   await ui.flush();
   ui.change("send-recipient", "");
   assert.ok(nodes(ui.tree).some(node => node.props["aria-label"] === "Recent recipients" && node.props.role === "group"));
-  assert.ok(text(ui.tree).includes("RECENT"));
+  assert.ok(text(ui.tree).includes(copy.moneyCopy("en")("Recent")));
   ui.click("@maria_s");
   assert.equal(nodes(ui.tree).find(node => node.props.id === "send-recipient")?.props.value, "maria_s");
   assert.equal(ui.calls.serverWrites, 0);
@@ -244,7 +249,7 @@ for (const locale of LOCALES) {
   test(`${locale}: Send review/confirmation localizes independently of PHP display and never transfers`, async () => {
     const ui = mount("SendScreen", locale); await ui.flush(); ui.find(dictionary(locale, "send.title"));
     assert.ok(nodes(ui.tree).some(item => item.props.ariaLabel === m("Back")));
-    assert.equal(nodes(ui.tree).some(item => item.props.ariaLabel === m("Receive")), true);
+    assert.equal(nodes(ui.tree).some(item => item.props.ariaLabel === m("Receive")), false);
     for (const label of [m("Transfer details"), m("Quick amounts")]) assert.ok(nodes(ui.tree).some(item => item.props["aria-label"] === label));
     assert.ok(nodes(ui.tree).some(item => item.props.id === "send-recipient" && item.props.placeholder === m("e.g. jamamam")));
     ui.change("send-amount", "100.25"); ui.click(m("Review transfer")); await ui.flush();

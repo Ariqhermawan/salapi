@@ -1,0 +1,268 @@
+import "server-only";
+
+import { createHash, randomBytes } from "node:crypto";
+import { Keypair, Networks, StrKey } from "@stellar/stellar-sdk";
+import { parseCauseV2Campaign, type CauseV2Campaign } from "@/lib/cause-campaign-v2";
+import { parseCauseV1Id } from "@/lib/cause-v1-route";
+import { isLocalPreview } from "@/lib/local-preview";
+import { createSupabaseAdmin } from "@/lib/supabase/admin";
+import { causeV2Struct } from "@/lib/cause-campaign-v2";
+import { readPublishedCauseV1Metadata } from "@/lib/server/causeV1Drafts";
+import { causeCampaignV1Id, causeCampaignV2Id, CONTRACTS, invokeAs, readContract, sc, txLink } from "@/lib/server/stellar";
+
+const PROOF_BUCKET = "cause-campaign-v2-proof";
+const PROOF_TABLE = "cause_campaign_v2_proofs";
+const unavailable = { ok: false as const, error: "Cause v2 is not available." };
+
+function siteUrl(path: string) {
+  return new URL(path, process.env.NEXT_PUBLIC_SITE_URL ?? "https://salapi.app").href;
+}
+
+export async function verifiedCauseV2Deployment() {
+  const contractId = causeCampaignV2Id();
+  if (!contractId || !StrKey.isValidContract(contractId) || contractId === causeCampaignV1Id())
+    throw new Error("Cause v2 is not configured.");
+  const [version, token, attestor] = await Promise.all([
+    readContract(contractId, "version"), readContract(contractId, "token"), readContract(contractId, "payout_attestation_key"),
+  ]);
+  if (version !== 2 || token !== CONTRACTS.tokenXlmSac || !(attestor instanceof Uint8Array)
+    || attestor.length !== 32 || attestor.every(byte => byte === 0)) throw new Error("Cause v2 deployment is invalid.");
+  return contractId;
+}
+
+/** Exact server-side opt-in. Never expose the attestor secret to the browser. */
+export function causeV2TestnetKycWaiverEnabled() {
+  return process.env.CAUSE_V2_TESTNET_KYC_WAIVER === "1";
+}
+
+export async function publicCauseV2Detail(idValue: unknown, options: { allowUnlisted?: boolean } = {}) {
+  if (isLocalPreview) return unavailable;
+  try {
+    const id = parseCauseV1Id(idValue);
+    if (id === null) throw new Error("Invalid cause ID.");
+    const contractId = await verifiedCauseV2Deployment();
+    const campaign = parseCauseV2Campaign(await readContract(contractId, "campaign", [sc.u64(id)]));
+    if (campaign.id !== id.toString() || campaign.config.token !== CONTRACTS.tokenXlmSac
+      || campaign.unlisted && !options.allowUnlisted) return unavailable;
+    return { ok: true as const, contractId, campaign };
+  } catch {
+    return unavailable;
+  }
+}
+
+export async function publicCauseV2Metadata(draftIdValue: unknown) {
+  try {
+    const contractId = await verifiedCauseV2Deployment();
+    const stored = await readPublishedCauseV1Metadata(draftIdValue, contractId);
+    if (!stored.ok || stored.contractId !== contractId) throw new Error("Cause metadata is unavailable.");
+    const metadata = JSON.parse(stored.metadataJson) as Record<string, unknown>;
+    const expectedUri = siteUrl(`/api/public/cause-campaign-v2/metadata/${stored.draftId}`);
+    const detail = await publicCauseV2Detail(stored.campaignId, { allowUnlisted: true });
+    if (!detail.ok || detail.contractId !== contractId || detail.campaign.id !== stored.campaignId
+      || detail.campaign.metadataUri !== expectedUri || detail.campaign.metadataHash !== stored.metadataHash
+      || metadata.version !== 1 || metadata.draftId !== stored.draftId || metadata.contractId !== contractId
+      || metadata.metadataUri !== expectedUri || metadata.title !== detail.campaign.title
+      || metadata.category !== detail.campaign.category || metadata.summary !== detail.campaign.summary)
+      throw new Error("Cause metadata does not match its confirmed Stellar campaign.");
+    return { ok: true as const, metadataJson: stored.metadataJson };
+  } catch {
+    return { ok: false as const, error: "Cause metadata is unavailable." };
+  }
+}
+
+export async function readCauseV2Campaign(idValue: unknown) {
+  const id = parseCauseV1Id(idValue);
+  if (id === null) throw new Error("Invalid cause ID.");
+  const contractId = await verifiedCauseV2Deployment();
+  const [raw, nowValue] = await Promise.all([
+    readContract(contractId, "campaign", [sc.u64(id)]), readContract(contractId, "clock"),
+  ]);
+  const campaign = parseCauseV2Campaign(raw);
+  if (campaign.id !== id.toString() || campaign.config.token !== CONTRACTS.tokenXlmSac
+    || typeof nowValue !== "bigint") throw new Error("Cause v2 is unavailable.");
+  return { contractId, campaign, now: nowValue };
+}
+
+/**
+ * Record the timestamp of a signed Sumsub Sandbox approval against the exact
+ * payout wallet. The dedicated key is checked against the immutable contract
+ * key before signing; it is never returned or logged.
+ */
+export async function attestCauseV2KycPass(input: { walletAddress: unknown; verifiedAt: unknown }) {
+  if (!causeCampaignV2Id()) return { ok: true as const, configured: false as const };
+  if (isLocalPreview) return { ok: false as const, configured: true as const, error: "Local preview cannot write Testnet KYC attestations." };
+  try {
+    const walletAddress = input.walletAddress;
+    const verifiedAtMs = typeof input.verifiedAt === "string" ? Date.parse(input.verifiedAt) : NaN;
+    if (typeof walletAddress !== "string" || !StrKey.isValidEd25519PublicKey(walletAddress)
+      || !Number.isFinite(verifiedAtMs) || verifiedAtMs <= 0) throw new Error("The verified wallet binding is invalid.");
+    const verifiedAt = BigInt(Math.floor(verifiedAtMs / 1000));
+    const contractId = await verifiedCauseV2Deployment();
+    const secret = process.env.CAUSE_CAMPAIGN_V2_ATTESTOR_SECRET;
+    if (!secret || secret !== secret.trim()) throw new Error("Cause v2 KYC attestation is not configured.");
+    const signer = Keypair.fromSecret(secret);
+    const [pinnedKey, nowValue, existing] = await Promise.all([
+      readContract(contractId, "payout_attestation_key"), readContract(contractId, "clock"),
+      readContract(contractId, "kyc_passed", [sc.addr(walletAddress)]),
+    ]);
+    if (!(pinnedKey instanceof Uint8Array) || pinnedKey.length !== 32
+      || signer.rawPublicKey().toString("hex") !== Buffer.from(pinnedKey).toString("hex"))
+      throw new Error("Cause v2 KYC attestation key does not match this deployment.");
+    if (typeof nowValue !== "bigint" || nowValue <= 0n || verifiedAt > nowValue)
+      throw new Error("The Sumsub approval time is not valid for the Testnet ledger.");
+    if (typeof existing === "bigint" && existing <= verifiedAt) return { ok: true as const, configured: true as const, recordedAt: existing.toString() };
+
+    const issuedAt = nowValue;
+    const expiresAt = issuedAt + 300n;
+    const fields = {
+      domain: sc.str("salapi:cause:v2:kyc:1"),
+      network_id: sc.bytes(createHash("sha256").update(Networks.TESTNET).digest()),
+      contract_id: sc.addr(contractId),
+      payout_wallet: sc.addr(walletAddress),
+      verified_at: sc.u64(verifiedAt),
+      issued_at: sc.u64(issuedAt),
+      expires_at: sc.u64(expiresAt),
+      nonce: sc.bytes(randomBytes(32)),
+    };
+    const attestation = causeV2Struct(fields);
+    const signature = signer.sign(attestation.toXDR());
+    const result = await invokeAs(secret, contractId, "attest_kyc_pass", [attestation, sc.bytes(signature)]);
+    if (!result.ok) throw new Error(result.pending ? "KYC pass is still being recorded on Stellar." : result.error);
+    const confirmed = await readContract(contractId, "kyc_passed", [sc.addr(walletAddress)]);
+    if (typeof confirmed !== "bigint" || confirmed > verifiedAt)
+      throw new Error("The KYC pass transaction confirmed but its wallet record is still syncing.");
+    return { ok: true as const, configured: true as const, recordedAt: confirmed.toString(), hash: result.hash, link: txLink(result.hash) };
+  } catch (error) {
+    return { ok: false as const, configured: true as const,
+      error: error instanceof Error ? error.message : "Cause v2 KYC pass could not be recorded." };
+  }
+}
+
+/** Record a separately labeled Testnet waiver for a single approved stage. */
+export async function attestCauseV2TestnetKycWaiver(input: {
+  campaignId: unknown; stageIndex: unknown; walletAddress: unknown;
+}) {
+  if (!causeV2TestnetKycWaiverEnabled())
+    return { ok: false as const, configured: false as const, error: "The Testnet-only KYC waiver is disabled." };
+  if (!causeCampaignV2Id()) return { ok: false as const, configured: false as const, error: "Cause v2 is not configured." };
+  if (isLocalPreview) return { ok: false as const, configured: true as const, error: "Local preview cannot write Testnet KYC waivers." };
+  try {
+    const walletAddress = input.walletAddress;
+    if (typeof walletAddress !== "string" || !StrKey.isValidEd25519PublicKey(walletAddress)
+      || typeof input.campaignId !== "string" || !/^[1-9]\d{0,19}$/.test(input.campaignId)
+      || BigInt(input.campaignId) > (1n << 64n) - 1n
+      || !Number.isInteger(input.stageIndex) || Number(input.stageIndex) < 0 || Number(input.stageIndex) > 5)
+      throw new Error("The Testnet waiver binding is invalid.");
+    const campaignId = input.campaignId;
+    const stageIndex = Number(input.stageIndex);
+    const contractId = await verifiedCauseV2Deployment();
+    const { campaign, now } = await readCauseV2Campaign(campaignId);
+    const stage = campaign.stages[stageIndex];
+    if (!stage || campaign.currentStage !== stageIndex || !stage.approved || !stage.approvedAt
+      || campaign.config.beneficiary !== walletAddress || campaign.refundStarted)
+      throw new Error("This Testnet waiver is not available for the current payout stage.");
+    const deadline = BigInt(stage.approvedAt) + 30n * 86_400n;
+    const [pinnedKey, existing] = await Promise.all([
+      readContract(contractId, "payout_attestation_key"),
+      readContract(contractId, "testnet_kyc_waived", [sc.u64(BigInt(campaignId)), sc.u32(stageIndex), sc.addr(walletAddress)]),
+    ]);
+    if (typeof existing === "bigint" && existing <= deadline)
+      return { ok: true as const, configured: true as const, recordedAt: existing.toString() };
+    if (now > deadline) throw new Error("The Testnet waiver window has closed; donor refunds are available.");
+    const secret = process.env.CAUSE_CAMPAIGN_V2_ATTESTOR_SECRET;
+    if (!secret || secret !== secret.trim()) throw new Error("Cause v2 Testnet waiver attestation is not configured.");
+    const signer = Keypair.fromSecret(secret);
+    if (!(pinnedKey instanceof Uint8Array) || pinnedKey.length !== 32
+      || signer.rawPublicKey().toString("hex") !== Buffer.from(pinnedKey).toString("hex"))
+      throw new Error("Cause v2 attestation key does not match this deployment.");
+    const networkId = createHash("sha256").update(Networks.TESTNET).digest();
+    const issuedAt = now;
+    const fields = {
+      domain: sc.str("salapi:cause:v2:testnet-kyc-waiver:1"),
+      network_id: sc.bytes(networkId),
+      contract_id: sc.addr(contractId),
+      campaign_id: sc.u64(BigInt(campaignId)),
+      stage_index: sc.u32(stageIndex),
+      payout_wallet: sc.addr(walletAddress),
+      issued_at: sc.u64(issuedAt),
+      expires_at: sc.u64(issuedAt + 300n),
+      nonce: sc.bytes(randomBytes(32)),
+    };
+    const attestation = causeV2Struct(fields);
+    const signature = signer.sign(attestation.toXDR());
+    const result = await invokeAs(secret, contractId, "attest_testnet_kyc_waiver", [attestation, sc.bytes(signature)]);
+    if (!result.ok) throw new Error(result.pending ? "Testnet waiver is still being recorded on Stellar." : result.error);
+    const confirmed = await readContract(contractId, "testnet_kyc_waived", [
+      sc.u64(BigInt(campaignId)), sc.u32(stageIndex), sc.addr(walletAddress),
+    ]);
+    if (typeof confirmed !== "bigint" || confirmed > deadline)
+      throw new Error("The Testnet waiver transaction confirmed but its stage record is still syncing.");
+    return { ok: true as const, configured: true as const, recordedAt: confirmed.toString(), hash: result.hash, link: txLink(result.hash) };
+  } catch (error) {
+    return { ok: false as const, configured: true as const,
+      error: error instanceof Error ? error.message : "Testnet waiver could not be recorded." };
+  }
+}
+
+async function readVerifiedCauseV2Proof(idValue: unknown, stageValue: unknown) {
+  try {
+    const id = parseCauseV1Id(idValue);
+    if (id === null || typeof stageValue !== "string" || !/^(?:0|[1-5])$/.test(stageValue)) return unavailable;
+    const stageIndex = Number(stageValue);
+    const result = await publicCauseV2Detail(id.toString(), { allowUnlisted: true });
+    if (!result.ok) return unavailable;
+    const stage = result.campaign.stages[stageIndex];
+    const expectedUri = siteUrl(`/api/public/cause-campaign-v2/${id}/proof/${stageIndex}`);
+    const expectedImageUrl = siteUrl(`/api/public/cause-campaign-v2/${id}/proof/${stageIndex}/image`);
+    if (!stage?.proofHash || stage.proofUri !== expectedUri) return unavailable;
+
+    const { data, error } = await createSupabaseAdmin().from(PROOF_TABLE)
+      .select("proof_hash,proof_uri,storage_path,metadata_json,transaction_hash")
+      .eq("contract_id", result.contractId).eq("campaign_id", id.toString()).eq("stage_index", stageIndex)
+      .eq("proof_hash", stage.proofHash).eq("proof_uri", expectedUri).eq("status", "confirmed").maybeSingle();
+    if (error || !data || typeof data.metadata_json !== "string" || typeof data.storage_path !== "string"
+      || typeof data.transaction_hash !== "string" || data.proof_hash !== stage.proofHash || data.proof_uri !== expectedUri
+      || createHash("sha256").update(data.metadata_json).digest("hex") !== stage.proofHash) return unavailable;
+
+    const metadata = JSON.parse(data.metadata_json) as Record<string, unknown>;
+    const image = metadata.image && typeof metadata.image === "object" && !Array.isArray(metadata.image)
+      ? metadata.image as Record<string, unknown> : null;
+    if (metadata.version !== 1 || metadata.contractId !== result.contractId || metadata.campaignId !== id.toString()
+      || metadata.stageIndex !== stageIndex || typeof metadata.note !== "string" || !metadata.note.trim()
+      || metadata.note.length > 200 || !image || image.url !== expectedImageUrl
+      || !["image/jpeg", "image/png", "image/webp"].includes(String(image.mimeType))
+      || !Number.isSafeInteger(image.sizeBytes) || Number(image.sizeBytes) < 1 || Number(image.sizeBytes) > 10 * 1024 * 1024
+      || typeof image.sha256 !== "string" || !/^[a-f0-9]{64}$/.test(image.sha256)) return unavailable;
+
+    const storage = createSupabaseAdmin().storage.from(PROOF_BUCKET);
+    const downloaded = await storage.download(data.storage_path);
+    if (downloaded.error || !downloaded.data || downloaded.data.type !== image.mimeType
+      || downloaded.data.size !== image.sizeBytes) return unavailable;
+    const fileHash = createHash("sha256").update(Buffer.from(await downloaded.data.arrayBuffer())).digest("hex");
+    if (fileHash !== image.sha256) return unavailable;
+
+    const bytes = new Uint8Array(await downloaded.data.arrayBuffer());
+    return { ok: true as const, bytes, mimeType: image.mimeType, proof: {
+      campaignId: id.toString(), stageIndex, proofHash: stage.proofHash, proofUri: expectedUri,
+      note: metadata.note, imageUrl: expectedImageUrl, imageMimeType: image.mimeType,
+      imageSizeBytes: image.sizeBytes, imageSha256: image.sha256,
+      transactionHash: data.transaction_hash,
+    } };
+  } catch {
+    return unavailable;
+  }
+}
+
+export async function publicCauseV2Proof(idValue: unknown, stageValue: unknown) {
+  const verified = await readVerifiedCauseV2Proof(idValue, stageValue);
+  return verified.ok ? { ok: true as const, proof: verified.proof } : unavailable;
+}
+
+export async function publicCauseV2ProofImage(idValue: unknown, stageValue: unknown) {
+  const verified = await readVerifiedCauseV2Proof(idValue, stageValue);
+  return verified.ok ? { ok: true as const, bytes: verified.bytes, mimeType: verified.mimeType,
+    sha256: verified.proof.imageSha256 } : unavailable;
+}
+
+export type PublicCauseV2 = Extract<Awaited<ReturnType<typeof publicCauseV2Detail>>, { ok: true }>;
+export type PublicCauseV2Campaign = CauseV2Campaign;

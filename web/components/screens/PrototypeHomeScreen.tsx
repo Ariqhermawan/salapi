@@ -3,29 +3,31 @@
 import Image from "next/image";
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
-  ArrowDown,
-  ArrowUp,
-  ArrowsClockwise,
-  Bell,
-  CaretDown,
-  Info,
-  PaperPlaneTilt,
-  QrCode,
-  Question,
-  X,
-} from "@phosphor-icons/react";
+  RiArrowDownLine,
+  RiArrowDownSLine,
+  RiArrowUpLine,
+  RiInformationLine,
+  RiNotification3Line,
+  RiQrCodeLine,
+  RiQuestionLine,
+  RiRefreshLine,
+  RiSendPlaneLine,
+  RiGoogleFill,
+} from "@remixicon/react";
 import { usePathname, useSearchParams } from "next/navigation";
 import { PROTOTYPE_CAUSES, type PrototypeCause } from "@/lib/prototype-causes";
 import { previewReferralNoticeIsNew, previewUsdcBalanceCents } from "@/lib/local-preview";
 import { useT } from "@/components/I18nProvider";
 import { homeCopy } from "@/lib/i18n/revamp-home";
-import MarketValue from "@/components/MarketValue";
+import { homeFit, homeGreetingWraps } from "@/lib/home-fit";
+import { useMarketPrices } from "@/components/MarketPricesProvider";
 import HomeDonationTicker from "@/components/HomeDonationTicker";
-import type { Campaign } from "@/lib/campaign";
-import { formatHomeXlm, selectHomeCampaigns } from "@/lib/home-campaigns";
-import { campaignDiscoveryCopy } from "@/lib/i18n/revamp-campaign-discovery";
+import HomeCausePicks from "@/components/HomeCausePicks";
+import { openHomeCauses, type HomeCauseCatalog } from "@/lib/home-campaigns";
+import { estimateUsdc, formatMarketValue, validateMarketPrices, type MarketPriceResult } from "@/lib/market-prices";
+import type { Locale } from "@/lib/i18n/config";
 import styles from "./PrototypeHomeScreen.module.css";
 
 const BALANCE_KEY = "salapi.prototype-home.hide-balance.v1";
@@ -37,6 +39,97 @@ const DONORS = [
 const CAMPAIGN_ORDER = ["bantayan", "mei", "jakarta-kitchen", "bohol-library", "tita-ana", "baybayin-zines", "water-point", "river-cleanup"];
 const USD = (cents: number) => (cents / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const XLM_PER_USD = 8.92307692;
+const STROOPS_PER_XLM = 10_000_000n;
+const MAX_STROOPS = 9_223_372_036_854_775_807n;
+type BalanceCurrency = "USDC" | "XLM" | "PHP" | "IDR" | "VND";
+const BALANCE_CURRENCIES: { id: BalanceCurrency; name: string }[] = [
+  { id: "USDC", name: "USD Coin" },
+  { id: "XLM", name: "Stellar Lumens" },
+  { id: "PHP", name: "Philippine Peso" },
+  { id: "IDR", name: "Indonesian Rupiah" },
+  { id: "VND", name: "Vietnamese Dong" },
+];
+const FIAT_LOCALES: Record<Extract<BalanceCurrency, "PHP" | "IDR" | "VND">, Locale> = { PHP: "tl", IDR: "id", VND: "vi" };
+const BALANCE_CURRENCY_KEY = "salapi_home_balance_currency.v1";
+const balanceCurrencyListeners = new Set<() => void>();
+let balanceCurrencyMemory: BalanceCurrency = "USDC";
+
+function isBalanceCurrency(value: string | null): value is BalanceCurrency {
+  return BALANCE_CURRENCIES.some(currency => currency.id === value);
+}
+
+function readBalanceCurrency(): BalanceCurrency {
+  try {
+    const saved = window.localStorage.getItem(BALANCE_CURRENCY_KEY);
+    if (isBalanceCurrency(saved)) balanceCurrencyMemory = saved;
+  } catch { /* Keep the in-memory choice when storage is unavailable. */ }
+  return balanceCurrencyMemory;
+}
+
+function subscribeBalanceCurrency(notify: () => void) {
+  balanceCurrencyListeners.add(notify);
+  const onStorage = (event: StorageEvent) => {
+    if (event.key !== BALANCE_CURRENCY_KEY && event.key !== null) return;
+    balanceCurrencyMemory = isBalanceCurrency(event.newValue) ? event.newValue : "USDC";
+    for (const listener of balanceCurrencyListeners) listener();
+  };
+  window.addEventListener("storage", onStorage);
+  return () => {
+    balanceCurrencyListeners.delete(notify);
+    window.removeEventListener("storage", onStorage);
+  };
+}
+
+function saveBalanceCurrency(currency: BalanceCurrency) {
+  balanceCurrencyMemory = currency;
+  try { window.localStorage.setItem(BALANCE_CURRENCY_KEY, currency); }
+  catch { /* The current page can still use the in-memory choice. */ }
+  for (const listener of balanceCurrencyListeners) listener();
+}
+
+function useHomeBalanceCurrency(): BalanceCurrency {
+  return useSyncExternalStore(subscribeBalanceCurrency, readBalanceCurrency, () => "USDC");
+}
+
+function nativeStroops(value: string | undefined): bigint | null {
+  if (!value || !/^(?:0|[1-9]\d{0,18})$/.test(value)) return null;
+  const amount = BigInt(value);
+  return amount <= MAX_STROOPS ? amount : null;
+}
+
+function exactXlm(amount: bigint): string {
+  const fraction = (amount % STROOPS_PER_XLM).toString().padStart(7, "0").replace(/0+$/, "");
+  return `${amount / STROOPS_PER_XLM}${fraction ? `.${fraction}` : ""}`;
+}
+
+function formatUsdc(amount: number): string {
+  return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(amount);
+}
+
+function zeroDisplay(currency: BalanceCurrency): string {
+  if (currency === "XLM") return "0";
+  if (currency === "USDC") return formatUsdc(0);
+  const details = currency === "PHP" ? { locale: "en-PH", digits: 2 } : currency === "IDR" ? { locale: "id-ID", digits: 0 } : { locale: "vi-VN", digits: 0 };
+  return new Intl.NumberFormat(details.locale, { style: "currency", currency, minimumFractionDigits: details.digits, maximumFractionDigits: details.digits }).format(0);
+}
+
+function displayEstimate(stroops: string, amount: bigint, currency: BalanceCurrency, prices: MarketPriceResult): string | null {
+  if (currency === "XLM") return exactXlm(amount);
+  if (amount === 0n) return zeroDisplay(currency);
+  if (currency === "USDC") {
+    const estimate = estimateUsdc(stroops, prices);
+    return estimate === null ? null : formatUsdc(estimate);
+  }
+  return formatMarketValue(stroops, prices, FIAT_LOCALES[currency]);
+}
+
+function formatUsdQuote(amount: number): string {
+  return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 6, maximumFractionDigits: 6 }).format(amount);
+}
+
+function quoteUpdatedAt(prices: MarketPriceResult): number | null {
+  return prices.status === "unavailable" ? null : Math.min(prices.assets.xlm.updatedAt, prices.assets.usdc.updatedAt) * 1000;
+}
 
 export type PrototypeHomeLiveData = {
   guest: boolean;
@@ -44,20 +137,21 @@ export type PrototypeHomeLiveData = {
   wallet: { address: string; pesos: number; nativeStroops?: string } | null;
   walletLoading: boolean;
   walletError: string;
-  campaigns: Omit<Campaign, "contribution">[];
-  campaignsLoading: boolean;
-  campaignsError: boolean;
-  campaignNow: string;
+  vaultBalanceStroops: string | null;
+  vaultLoading: boolean;
+  catalog: HomeCauseCatalog & { status: "loading" | "ready" | "unavailable" };
   onRetryWallet: () => void;
-  onRetryCampaigns: () => void;
+  onRetryCatalog: () => void;
 };
 
 export default function PrototypeHomeScreen({ liveData }: { liveData?: PrototypeHomeLiveData }) {
   const { locale } = useT();
+  const { prices, loading: pricesLoading, refresh: refreshPrices } = useMarketPrices();
+  const checkedPrices = validateMarketPrices(prices);
   const copy = (phrase: string) => homeCopy(locale, phrase);
-  const campaignCopy = campaignDiscoveryCopy(locale);
+  const homeRef = useRef<HTMLDivElement>(null);
   const greetingRef = useRef<HTMLHeadingElement>(null);
-  const [currency, setCurrency] = useState<"USDC" | "XLM">("USDC");
+  const currency = useHomeBalanceCurrency();
   const [balanceCents, setBalanceCents] = useState(241_226);
   const [newNotification, setNewNotification] = useState(false);
   const [hidden, setHidden] = useState(false);
@@ -69,19 +163,24 @@ export default function PrototypeHomeScreen({ liveData }: { liveData?: Prototype
   const causes = useMemo(() => CAMPAIGN_ORDER
     .map(id => PROTOTYPE_CAUSES.find(cause => cause.id === id))
     .filter((cause): cause is PrototypeCause => cause !== undefined), []);
-  const openTestnetCampaigns = useMemo(() => {
-    return liveData ? selectHomeCampaigns(liveData.campaigns, liveData.campaignNow) : [];
-  }, [liveData?.campaigns, liveData?.campaignNow]);
+  const catalog = liveData?.catalog;
+  const openCauses = catalog?.status === "ready" ? openHomeCauses(catalog) : [];
   const causesLayout = search.get("causes") === "b" || search.get("causes") === "c" ? search.get("causes") : "a";
+  const greeting = liveData && !liveData.guest && liveData.handle
+    ? copy("Welcome, {username}").replace("{username}", `@${liveData.handle}`)
+    : copy("Welcome to Salapi");
 
   useLayoutEffect(() => {
     const heading = greetingRef.current;
     if (!heading) return;
     const fit = () => {
+      delete heading.dataset.lines;
       for (const size of [20, 18, 16, 14]) {
         heading.style.fontSize = `${size}px`;
         if (heading.scrollWidth <= heading.clientWidth) break;
       }
+      const phone = homeRef.current?.closest<HTMLElement>(".sl-app-frame");
+      if (heading.scrollWidth > heading.clientWidth && phone && homeGreetingWraps(phone.clientWidth)) heading.dataset.lines = "2";
     };
     fit();
     const observer = new ResizeObserver(fit);
@@ -91,9 +190,32 @@ export default function PrototypeHomeScreen({ liveData }: { liveData?: Prototype
       observer.disconnect();
       document.fonts.removeEventListener("loadingdone", fit);
     };
+  }, [greeting]);
+
+  useLayoutEffect(() => {
+    const home = homeRef.current;
+    const phone = home?.closest<HTMLElement>(".sl-app-frame");
+    if (!home || !phone) return;
+    const fit = () => {
+      const { tier, zoom } = homeFit(phone.clientWidth, phone.clientHeight);
+      home.dataset.fit = tier;
+      home.style.setProperty("--home-zoom", String(zoom));
+    };
+    fit();
+    const observer = new ResizeObserver(fit);
+    observer.observe(phone);
+    return () => observer.disconnect();
   }, []);
 
   const isLive = Boolean(liveData);
+  const walletStroops = liveData && !liveData.guest ? nativeStroops(liveData.wallet?.nativeStroops) : null;
+  const walletHasBalance = Boolean(liveData && !liveData.guest && !liveData.walletLoading && !liveData.walletError && walletStroops !== null);
+  const emptyWallet = walletHasBalance && walletStroops === 0n;
+  const walletStroopsText = liveData?.wallet?.nativeStroops ?? null;
+  const usdcEstimate = walletStroops === null || walletStroopsText === null ? null : walletStroops === 0n ? 0 : estimateUsdc(walletStroopsText, checkedPrices);
+  const displayBalance = walletStroops === null || walletStroopsText === null ? null : displayEstimate(walletStroopsText, walletStroops, currency, checkedPrices);
+  const quoteTimestamp = quoteUpdatedAt(checkedPrices);
+  const quoteTimeText = quoteTimestamp === null ? null : new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeStyle: "medium" }).format(quoteTimestamp);
 
   useEffect(() => {
     try { setHidden(window.localStorage.getItem(isLive ? LIVE_BALANCE_KEY : BALANCE_KEY) === "1"); }
@@ -115,7 +237,7 @@ export default function PrototypeHomeScreen({ liveData }: { liveData?: Prototype
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [currencyOpen, pricesOpen]);
 
-  const updateReady = (pathname === "/" || pathname === "/app") && search.get("update") === "ready";
+  const updateReady = !liveData && (pathname === "/" || pathname === "/app") && search.get("update") === "ready";
   const balanceUsd = USD(balanceCents);
   const balanceXlm = ((balanceCents / 100) * XLM_PER_USD).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const toggleHidden = () => setHidden(current => {
@@ -124,57 +246,72 @@ export default function PrototypeHomeScreen({ liveData }: { liveData?: Prototype
     catch { /* The visibility control still works for this visit. */ }
     return next;
   });
-  const showComingSoon = () => window.dispatchEvent(new CustomEvent("salapi:success-motion", { detail: "Social feed is coming soon" }));
+  const showComingSoon = () => window.dispatchEvent(new CustomEvent("salapi:success-motion", { detail: copy("Social feed is coming soon") }));
   const walletHref = (href: string) => liveData?.guest ? `/signin?next=${encodeURIComponent(href)}` : href;
 
-  return <div className={styles.home} data-testid={liveData ? "home-dashboard" : "prototype-home"}>
+  return <div ref={homeRef} className={`${styles.home}${liveData ? ` ${styles.liveHome}` : ""}`} data-fit="full" data-testid={liveData ? "home-dashboard" : "prototype-home"}>
     <header className={styles.greeting}>
       <Link href="/you" className={styles.mark} aria-label={copy("Your account")}>
         <Image src="/salapi-mark-prototype.svg" alt="Salapi" width={28} height={28} priority />
       </Link>
-      <h1 ref={greetingRef}>{copy("Welcome to Salapi")}{liveData?.handle ? `, @${liveData.handle}` : ""}</h1>
-      <Link href="/learn" className={styles.round} aria-label={copy("Help")}><Question size={24} aria-hidden="true" /></Link>
+      <div className={styles.greetingTitle}><h1 ref={greetingRef} title={greeting}>{greeting}</h1></div>
+      <Link href="/learn" className={styles.round} aria-label={copy("Help")}><RiQuestionLine size={24} aria-hidden="true" /></Link>
       <Link href="/notifications" className={`${styles.round} ${newNotification ? styles.hasNotification : ""}`} aria-label={copy("Notifications")}>
-        <Bell size={24} aria-hidden="true" />{newNotification && <span className={styles.notificationDot} aria-hidden="true" />}
+        <RiNotification3Line size={24} aria-hidden="true" />{newNotification && <span className={styles.notificationDot} aria-hidden="true" />}
       </Link>
     </header>
 
     <section className={styles.balance} aria-label={liveData ? "Your Testnet wallet" : "Total balance"}>
       <div className={styles.balanceHeader}>
-        <span>{liveData?.guest ? copy("Wallet") : copy("Total balance")} <span className={styles.testnet}>Testnet</span></span>
-        <Image src="/stellar-white.png" alt="Powered by Stellar" width={68} height={17} />
+        <span><span className={styles.balanceLabel}>{liveData?.guest ? copy("Wallet") : copy("Total balance")}</span><span className={styles.testnet}>Testnet</span></span>
+        <span className={styles.stellar} role="img" aria-label="Powered by Stellar" />
       </div>
       {liveData ? liveData.guest ? <div className={styles.liveGuest}>
-        <strong>{copy("Guest account")}</strong><Link href="/signin">{copy("Sign in to see your balance")}</Link>
-      </div> : hidden ? <div className={styles.hiddenBalance}>
-        <strong aria-label="Balance hidden">••••••</strong><button type="button" onClick={toggleHidden}>{copy("Show balance")}</button>
+        <strong>{copy("Guest account")}</strong><Link href="/signin"><RiGoogleFill size={16} aria-hidden="true" />{copy("Sign in with Google")}</Link>
       </div> : <div className={styles.liveBalance}>
-        <MarketValue nativeStroops={liveData.wallet?.nativeStroops} size={40} color="#fff" compact showNative dashboard
-          balanceLoading={liveData.walletLoading}
-          dashboardBalanceError={liveData.walletError ? <button type="button" className={styles.walletRetry} onClick={liveData.onRetryWallet}>{liveData.walletError} Retry</button> : undefined}
-          dashboardCaption="" />
+        {hidden ? <Link href="/you/security" className={styles.priceLine}>{copy("Hidden. Show it in Security")}</Link> :
+          liveData.walletError ? <div role="status"><button type="button" className={styles.walletRetry} onClick={liveData.onRetryWallet}>{liveData.walletError} {copy("Retry")}</button></div> :
+            liveData.walletLoading ? <div className={styles.balanceLoading} role="status" aria-label="Loading wallet balance"><span className={styles.balanceSkeleton} aria-hidden="true" /></div> :
+              !walletHasBalance || walletStroops === null ? <p className={styles.liveBalanceState} role="status">{copy("Your wallet balance is unavailable.")}</p> : <>
+                <div className={styles.balanceAmount} data-native-stroops={walletStroops.toString()}>
+                  <strong data-home-balance data-balance-currency={currency} aria-live="polite">
+                    {currency === "XLM" ? displayBalance : displayBalance === null ? pricesLoading ? "Loading price…" : "Market price unavailable" : `≈ ${displayBalance}`}
+                  </strong>
+                  <button type="button" className={styles.currency} aria-label={`Balance shown in ${currency}. Change`} onClick={() => setCurrencyOpen(true)}>
+                    {currency}<RiArrowDownSLine size={18} aria-hidden="true" />
+                  </button>
+                </div>
+                {walletStroops === 0n ? <p className={styles.priceLine}>Add money to send or withdraw.</p> :
+                  <button type="button" className={styles.priceLine} aria-label={copy("Price details")} data-price-status={checkedPrices.status}
+                    onClick={() => setPricesOpen(true)}>
+                    <span>{currency === "USDC"
+                      ? `≈ ${exactXlm(walletStroops)} XLM`
+                      : usdcEstimate === null ? pricesLoading ? "Loading market price…" : "Market price unavailable" : `≈ ${formatUsdc(usdcEstimate)} USDC`}</span>
+                    <RiInformationLine size={16} aria-hidden="true" />
+                  </button>}
+              </>}
       </div> : <>
         <div className={styles.balanceAmount}>
           <strong>{hidden ? "••••••" : currency === "USDC" ? balanceUsd : balanceXlm}</strong>
           {!hidden && <button type="button" className={styles.currency} aria-label={`Balance shown in ${currency}. Change`} onClick={() => setCurrencyOpen(true)}>
-            {currency}<CaretDown size={16} aria-hidden="true" />
+            {currency}<RiArrowDownSLine size={18} aria-hidden="true" />
           </button>}
         </div>
         {hidden ? <button type="button" className={styles.priceLine} onClick={toggleHidden}>{copy("Hidden. Show it in Security")}</button> :
           <button type="button" className={styles.priceLine} aria-label={copy("Price details")} onClick={() => setPricesOpen(true)}>
-            <span>≈ {currency === "USDC" ? balanceXlm + " XLM" : "$" + balanceUsd + " USDC"}</span><Info size={15} aria-hidden="true" />
+            <span>≈ {currency === "USDC" ? balanceXlm + " XLM" : "$" + balanceUsd + " USDC"}</span><RiInformationLine size={16} aria-hidden="true" />
           </button>}
       </>}
     </section>
 
     <nav className={styles.actions} data-locale={locale} aria-label={copy("Wallet actions")}>
-      <Action href={walletHref("/topup")} label={copy("Top up")}><ArrowDown size={20} aria-hidden="true" /></Action>
-      <Action href={walletHref("/withdraw")} label={copy("Withdraw")}><ArrowUp size={20} aria-hidden="true" /></Action>
-      <Action href={walletHref("/send")} label={copy("Send")}><PaperPlaneTilt size={20} aria-hidden="true" /></Action>
-      <Action href={walletHref("/receive")} label={copy("Receive")}><QrCode size={20} aria-hidden="true" /></Action>
+      <Action href={walletHref("/topup")} label={copy("Top up")}><RiArrowDownLine size={20} aria-hidden="true" /></Action>
+      <Action href={walletHref("/withdraw")} label={copy("Withdraw")} disabled={Boolean(!liveData?.guest && emptyWallet)}><RiArrowUpLine size={20} aria-hidden="true" /></Action>
+      <Action href={walletHref("/send")} label={copy("Send")} disabled={Boolean(!liveData?.guest && emptyWallet)}><RiSendPlaneLine size={20} aria-hidden="true" /></Action>
+      <Action href={walletHref("/receive")} label={copy("Receive")}><RiQrCodeLine size={20} aria-hidden="true" /></Action>
     </nav>
 
-    {liveData ? <HomeDonationTicker campaigns={liveData.campaigns} loading={liveData.campaignsLoading} unavailable={liveData.campaignsError} localPreview={false} /> :
+    {catalog ? <HomeDonationTicker causes={openCauses} /> :
       <section className={styles.ticker} aria-label="Sample donation activity">
         <span className={styles.live}><i />SAMPLE</span>
         <div className={styles.tickerWindow}>
@@ -189,29 +326,13 @@ export default function PrototypeHomeScreen({ liveData }: { liveData?: Prototype
         </div>
       </section>}
 
-    <section className={styles.causes} aria-labelledby="prototype-home-causes">
+    {liveData ? <HomeCausePicks causes={openCauses} now={liveData.catalog.now} loading={liveData.catalog.status === "loading"}
+      unavailable={liveData.catalog.status === "unavailable"} onRetry={liveData.onRetryCatalog} /> : <section className={styles.causes} aria-labelledby="prototype-home-causes">
       <div className={styles.sectionHeading}>
         <h2 id="prototype-home-causes">{copy("Causes")}</h2>
-        {liveData ? <span className={styles.exampleLabel} data-testid="home-testnet-label">{copy("TESTNET")}</span> : null}
-        <Link href={liveData ? "/campaigns?mode=testnet" : "/causes"}>{copy("See all")}</Link>
+        <Link href="/causes">{copy("See all")}</Link>
       </div>
-      {liveData ? liveData.campaignsLoading ? <div className={styles.campaignState} role="status">{copy("Loading Testnet causes…")}</div>
-        : liveData.campaignsError ? <div className={styles.campaignState} role="status"><span>{copy("Causes could not be loaded. Please try again.")}</span><button type="button" onClick={liveData.onRetryCampaigns}>{copy("Retry")}</button></div>
-        : openTestnetCampaigns.length ? <div className={`${styles.causeRow} ${styles.liveCauseRow}`} aria-label={copy("Open Testnet causes")} data-testid="home-live-campaigns">
-          {openTestnetCampaigns.map(campaign => <Link key={campaign.id} href={`/campaigns?id=${encodeURIComponent(campaign.id)}`} className={`${styles.causeCard} ${styles.liveCampaignCard}`} data-testid="home-live-campaign-card" aria-label={`${copy("View cause")}: ${campaign.title}`}>
-            <span className={`${styles.cover} ${styles.liveCampaignCover}`}>
-              <span className={styles.liveCampaignTag}>{copy("TESTNET")}</span>
-              <span className={styles.liveCampaignArtwork} aria-hidden="true">♡</span>
-              <span className={styles.liveCampaignNoPhoto}>{copy("No cause photo shared")}</span>
-            </span>
-            <span className={styles.cardBody}>
-              <strong>{campaign.title}</strong>
-              <span className={styles.raised}>{formatHomeXlm(campaign.total, locale)} XLM {copy("raised")}</span>
-              <small className={styles.liveCampaignStatus}>{campaignCopy("Open for contributions")}</small>
-            </span>
-          </Link>)}
-        </div> : <div className={styles.campaignState} role="status"><span>{copy("No open Testnet causes right now.")}</span><Link href="/campaigns?mode=testnet">{copy("See all")}</Link></div>
-        : causesLayout === "b" ? <div className={styles.causeLayoutB} aria-label="Featured cause and more causes">
+      {causesLayout === "b" ? <div className={styles.causeLayoutB} aria-label="Featured cause and more causes">
         {causes.slice(0, 3).map((cause, index) => index === 0 ? <Link key={cause.id} href={`/cause/${cause.id}`} className={styles.featuredCause}>
           <span className={styles.featuredPhoto}>{cause.image ? <Image src={cause.image} alt="" fill sizes="150px" /> : <span className={styles.coverFallback}>♡</span>}{index === 0 && <span className={styles.ribbon}>FEATURED</span>}</span>
           <span className={styles.featuredBody}><strong>{cause.title}</strong><span className={styles.featuredProgress}><i style={{ width: `${Math.min(100, Math.round(cause.raised / cause.target * 100))}%` }} /></span><span className={styles.featuredMoney}>≈ {USD(cause.raised)} USDC</span><small>raised of {USD(cause.target)}</small></span>
@@ -230,18 +351,18 @@ export default function PrototypeHomeScreen({ liveData }: { liveData?: Prototype
       </div> : <div className={styles.causeRow} aria-label="Featured causes">
         {causes.map((cause, index) => <CauseCard key={cause.id} cause={cause} featured={index === 0} />)}
       </div>}
-    </section>
+    </section>}
 
     <section className={styles.tiles} aria-label="More from Salapi" data-testid="home-shortcuts">
       <Link href="/vaults" className={styles.tile}>
         <Image src="/illustrations/tile-arisan.png" alt="" width={44} height={32} />
         <strong>{copy("Arisan")}</strong>
       </Link>
-      <Link href="/vault?tab=activity" className={styles.tile}>
+      <Link href="/vault" className={styles.tile}>
         <span className={styles.vaultPig} aria-hidden="true"><img src="/prototype-ui/disaster-vault-funded.webp" alt="" /></span>
-        <strong>{copy("Disaster Vault")}</strong><span>{liveData ? copy("View vault") : "$1,284.20"}</span>
+        <strong>{copy("Disaster Vault")}</strong><span>{liveData ? <HomeVaultValue balance={liveData.vaultBalanceStroops} loading={liveData.vaultLoading} fallback={copy("View vault")} /> : "$1,284.20"}</span>
       </Link>
-      <button type="button" className={styles.tile} data-coming-soon data-testid={liveData ? "social-feed-coming-soon" : undefined} disabled={Boolean(liveData)} onClick={showComingSoon}>
+      <button type="button" className={styles.tile} data-coming-soon data-testid={liveData ? "social-feed-coming-soon" : undefined} aria-disabled="true" onClick={showComingSoon}>
         <Image src="/illustrations/tile-feed.png" alt="" width={44} height={32} />
         <strong>{copy("Social feed")}</strong><span>{copy("Coming soon")}</span>
       </button>
@@ -253,32 +374,61 @@ export default function PrototypeHomeScreen({ liveData }: { liveData?: Prototype
       <button type="button" aria-label="Dismiss update notice" onClick={() => window.history.replaceState(null, "", "/app")}>×</button>
     </div> : null}
 
-    {!liveData && currencyOpen ? <BottomSheet title="Show balance in" onClose={() => setCurrencyOpen(false)}>
+    {(!liveData || !liveData.guest) && currencyOpen ? <BottomSheet title="Show balance in" onClose={() => setCurrencyOpen(false)}>
       <div className={styles.currencyOptions} role="radiogroup" aria-label="Balance currency">
-        {(["USDC", "XLM"] as const).map(option => <button key={option} type="button" role="radio" aria-checked={currency === option} onClick={() => { setCurrency(option); setCurrencyOpen(false); }}>
-          <span><i className={option === "USDC" ? styles.usdcIcon : styles.xlmIcon}>{option === "USDC" ? "$" : "✦"}</i>{option} · {option === "USDC" ? "USD Coin" : "Stellar Lumens"}</span><i className={styles.radio} />
+        {(liveData ? BALANCE_CURRENCIES : BALANCE_CURRENCIES.slice(0, 2)).map(option => <button key={option.id} type="button" role="radio" aria-checked={currency === option.id} onClick={() => { saveBalanceCurrency(option.id); setCurrencyOpen(false); }}>
+          <span><Image src={`/home-money/${option.id.toLowerCase()}.svg`} alt="" width={24} height={24} className={styles.currencyIcon} />{option.id} · {option.name}</span><i className={styles.radio} />
         </button>)}
       </div>
     </BottomSheet> : null}
 
-    {!liveData && pricesOpen ? <BottomSheet title="Prices" onClose={() => setPricesOpen(false)}>
-      <dl className={styles.priceRows}>
-        <div><dt><i className={styles.xlmIcon}>✦</i>XLM</dt><dd>$0.1120489</dd></div>
-        <div><dt><i className={styles.usdcIcon}>$</i>USDC</dt><dd>$0.999532</dd></div>
-        <div><dt>Updated</dt><dd>{refreshedAt}</dd></div>
-      </dl>
-      <p className={styles.priceSource}>Prices by <span><b>◉</b> CoinGecko</span></p>
-      <button className={styles.refresh} type="button" onClick={() => setRefreshedAt(new Date().toLocaleString("en-US", { dateStyle: "medium", timeStyle: "medium" }))}>
-        <ArrowsClockwise size={18} aria-hidden="true" />Refresh prices
-      </button>
+    {(!liveData || !liveData.guest) && pricesOpen ? <BottomSheet title="Prices" onClose={() => setPricesOpen(false)}>
+      {liveData ? <>
+        <p className={styles.priceStatus} role="status" data-price-status={checkedPrices.status}>
+          {pricesLoading ? checkedPrices.status === "stale" ? "Refreshing · showing last known prices" : checkedPrices.status === "unavailable" ? "Loading market prices…" : "Refreshing prices…" : checkedPrices.status === "unavailable" ? "Market prices unavailable" : checkedPrices.status === "stale" ? "Last known prices · stale" : "Current market prices"}
+        </p>
+        <dl className={styles.priceRows}>
+          <div><dt><Image src="/home-money/xlm.svg" alt="" width={20} height={20} className={styles.moneyIcon} />XLM</dt><dd>{checkedPrices.status === "unavailable" ? "Unavailable" : formatUsdQuote(checkedPrices.assets.xlm.prices.usd)}</dd></div>
+          <div><dt><Image src="/home-money/usdc.svg" alt="" width={20} height={20} className={styles.moneyIcon} />USDC</dt><dd>{checkedPrices.status === "unavailable" ? "Unavailable" : formatUsdQuote(checkedPrices.assets.usdc.prices.usd)}</dd></div>
+          <div><dt>Updated</dt><dd>{quoteTimeText ?? "Unavailable"}</dd></div>
+        </dl>
+        <p className={styles.priceSource}>Prices by <a href="https://www.coingecko.com" target="_blank" rel="noopener noreferrer">
+          <span className={styles.coingeckoLockup} role="img" aria-label="CoinGecko">
+            <Image src="/home-money/coingecko-mark.png" alt="" width={16} height={16} className={styles.coingeckoMark} />
+            <span className={styles.coingeckoWord} aria-hidden="true" />
+          </span>
+        </a></p>
+        <p className={styles.quoteNote}>USDC and local currency values are estimates. This wallet holds Testnet XLM, not USDC; Testnet XLM has no monetary value. Quotes refresh every 60 seconds while this app is visible.</p>
+        <button className={styles.refresh} type="button" disabled={pricesLoading} onClick={() => { void refreshPrices(true); }}>
+          {!pricesLoading && <RiRefreshLine size={18} aria-hidden="true" />}{pricesLoading ? "Refreshing prices…" : "Refresh prices"}
+        </button>
+      </> : <>
+        <dl className={styles.priceRows}>
+          <div><dt><i className={styles.xlmIcon}>✦</i>XLM</dt><dd>$0.1120489</dd></div>
+          <div><dt><i className={styles.usdcIcon}>$</i>USDC</dt><dd>$0.999532</dd></div>
+          <div><dt>Updated</dt><dd>{refreshedAt}</dd></div>
+        </dl>
+        <p className={styles.priceSource}>Prices by <span><b>◉</b> CoinGecko</span></p>
+        <button className={styles.refresh} type="button" onClick={() => setRefreshedAt(new Date().toLocaleString("en-US", { dateStyle: "medium", timeStyle: "medium" }))}>
+          <RiRefreshLine size={18} aria-hidden="true" />Refresh prices
+        </button>
+      </>}
     </BottomSheet> : null}
   </div>;
 }
 
-function Action({ href, label, children }: { href: string; label: string; children: ReactNode }) {
-  return <Link href={href} className={styles.action} aria-label={label}>
-    <span>{children}</span>{label}
-  </Link>;
+function Action({ href, label, children, disabled = false }: { href: string; label: string; children: ReactNode; disabled?: boolean }) {
+  const content = <><span>{children}</span>{label}</>;
+  return disabled
+    ? <button type="button" className={styles.action} aria-label={label} disabled>{content}</button>
+    : <Link href={href} className={styles.action} aria-label={label}>{content}</Link>;
+}
+
+function HomeVaultValue({ balance, loading, fallback }: { balance: string | null; loading: boolean; fallback: string }) {
+  const { locale } = useT();
+  const { prices } = useMarketPrices();
+  const value = balance === null ? null : formatMarketValue(balance, prices, locale);
+  return <>{loading ? fallback : value ? `≈ ${value}` : fallback}</>;
 }
 
 function CauseCard({ cause, featured }: { cause: PrototypeCause; featured: boolean }) {
@@ -306,7 +456,8 @@ function CauseCard({ cause, featured }: { cause: PrototypeCause; featured: boole
 function BottomSheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   return <div className={styles.backdrop} role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) onClose(); }}>
     <section className={styles.sheet} role="dialog" aria-modal="true" aria-label={title}>
-      <header><h2>{title}</h2><button type="button" aria-label="Close" onClick={onClose}><X size={21} aria-hidden="true" /></button></header>
+      <div className={styles.sheetHandle} aria-hidden="true" />
+      <h2>{title}</h2>
       {children}
     </section>
   </div>;

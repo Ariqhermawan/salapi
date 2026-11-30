@@ -324,7 +324,7 @@ test("prepared signing rechecks Testnet, exact call arguments, expiry and review
   }
 });
 
-function actionsSetup(options: { result?: Result; preview?: boolean; reveal?: boolean; viewer?: string | null; viewerResolver?: () => Promise<string | null>; members?: string[]; roomByCode?: number; recipient?: string; signerPublicKey?: string; availableStroops?: string; prototypeToken?: string } = {}) {
+function actionsSetup(options: { result?: Result; preview?: boolean; reveal?: boolean; viewer?: string | null; viewerResolver?: () => Promise<string | null>; members?: string[]; roomByCode?: number; recipient?: string; signerPublicKey?: string; availableStroops?: string; prototypeToken?: string; v42Contract?: string | null } = {}) {
   const calls = { signers: 0, sends: 0, status: 0, transferArgs: null as unknown[] | null,
     intentCreates: 0, intentConsumes: 0, prepared: 0, preparedSubmissions: 0,
     preparedXdr: null as string | null, preparedArgs: null as unknown[] | null, submittedArgs: null as unknown[] | null,
@@ -340,10 +340,11 @@ function actionsSetup(options: { result?: Result; preview?: boolean; reveal?: bo
     "@/lib/server/stellar": { CONTRACTS: { usernameRegistry: "registry", tokenXlmSac: "token" },
       FRIENDS: ["one", "two"].map(name => ({ label: name, pub: () => `friend-${name}`, secret: () => `isolated-${name}` })),
       paluwaganId: () => "isolated-paluwagan", smartSavingsId: () => "isolated-savings", arisanRoomsId: () => "isolated-arisan",
+      arisanRoomsV42Id: () => options.v42Contract ?? null,
       sc: Object.fromEntries(["str", "addr", "i128", "u32", "u64", "sym", "unitVariant", "bytes", "bool"].map(name => [name, (v: unknown) => v])),
       readContract: async (_id: string, method: string) => {
         if (method === "resolve") return currentRecipient;
-        if (method === "prototype_rooms_version") return 1;
+        if (method === "prototype_rooms_version") return 2;
         if (method === "installment_contract_info") return { token: options.prototypeToken ?? "token", cadence_weekly: 604800, cadence_biweekly: 1209600, cadence_monthly: 2592000 };
         if (method === "prototype_room_settings") return { version: 1, time_zone: "UTC", editable: true };
         if (method === "get_room") return { host: arisanSender, name: "Isolated room", code: "234567", member_target: 3, share: 10000000n, cadence: "Weekly", first_kocok: Math.floor(Date.now() / 1000) + 720, join_deadline: Math.floor(Date.now() / 1000) + 600, status: "Open", member_count: 1, round: 0 };
@@ -451,17 +452,18 @@ test("Savings, Paluwagan and Arisan wrappers preserve pending hashes without ann
     ["arisanJoin", [reviewedArisan]], ["arisanLeave", [1]], ["arisanStart", [1]], ["arisanCancel", [1]], ["arisanCommit", [1]], ["arisanReveal", [1]], ["arisanFinalize", [1]], ["arisanPostpone", [1, 60]],
     ["registerUsername", ["jamamam"]], ["renameUsername", ["jamamam"]],
   ] as [string, unknown[]][]) {
-    const { api, calls } = actionsSetup(method === "arisanJoin" ? { roomByCode: 1 } : {}); const result = await api[method](...args);
+    const { api, calls } = actionsSetup(method === "arisanJoin" ? { roomByCode: 1 } : method === "arisanCreate" ? { v42Contract: "isolated-arisan-v42" } : {}); const result = await api[method](...args);
     assert.equal(result.ok, false, method); assert.equal(result.pending, true, method); assert.equal(result.hash, hash, method); assert.equal(calls.sends, 1, method);
   }
 });
 test("Arisan creation sends the reviewed prototype terms to its dedicated contract entry point", async () => {
-  const { api, calls } = actionsSetup({ result: { ok: true, hash, value: 1 } });
+  const { api, calls } = actionsSetup({ result: { ok: true, hash, value: 1 }, v42Contract: "isolated-arisan-v42" });
   const now = Math.floor(Date.now() / 1000);
   const result = await api.arisanCreate({ name: "Family circle", memberTarget: 4, share: { amount: "100", currency: "en" }, cadence: "Biweekly", firstKocok: now + 5 * 86400, joinDeadline: now + 3 * 86400, timeZone: "Asia/Jakarta", editable: true, placeKind: "remote", mapsUrl: "" });
   assert.equal(result.ok, true);
   assert.equal(calls.invocations.length, 1);
   const invocation = calls.invocations[0];
+  assert.equal(invocation.contract, "isolated-arisan-v42");
   assert.equal(invocation.method, "create_prototype_room");
   assert.equal(invocation.args[0], arisanSender);
   assert.equal(invocation.args[2], "Family circle");
@@ -472,19 +474,24 @@ test("Arisan creation sends the reviewed prototype terms to its dedicated contra
   assert.equal(invocation.args[8], "Asia/Jakarta");
   assert.equal(invocation.args[9], true);
 
-  const invalid = actionsSetup();
+  const invalid = actionsSetup({ v42Contract: "isolated-arisan-v42" });
   const rejected = await invalid.api.arisanCreate({ name: "Family circle", memberTarget: 4, share: { amount: "100", currency: "en" }, cadence: "Weekly", firstKocok: now + 5 * 86400, joinDeadline: now + 3 * 86400, timeZone: "Pacific/Auckland", editable: true, placeKind: "remote", mapsUrl: "" });
   assert.equal(rejected.ok, false); assert.equal(invalid.calls.signers, 0); assert.equal(invalid.calls.sends, 0);
 
-  const wrongToken = actionsSetup({ prototypeToken: "different-token" });
+  const wrongToken = actionsSetup({ prototypeToken: "different-token", v42Contract: "isolated-arisan-v42" });
   const wrongTokenResult = await wrongToken.api.arisanCreate({ name: "Family circle", memberTarget: 4, share: { amount: "100", currency: "en" }, cadence: "Weekly", firstKocok: now + 5 * 86400, joinDeadline: now + 3 * 86400, timeZone: "UTC", editable: true, placeKind: "remote", mapsUrl: "" });
   assert.equal(wrongTokenResult.ok, false); assert.match(wrongTokenResult.error ?? "", /does not support the current prototype schedule/);
   assert.equal(wrongToken.calls.signers, 0); assert.equal(wrongToken.calls.sends, 0);
 
-  const lowBalance = actionsSetup({ availableStroops: "1" });
+  const lowBalance = actionsSetup({ availableStroops: "1", v42Contract: "isolated-arisan-v42" });
   const notAffordable = await lowBalance.api.arisanCreate({ name: "Family circle", memberTarget: 4, share: { amount: "100", currency: "en" }, cadence: "Weekly", firstKocok: now + 5 * 86400, joinDeadline: now + 3 * 86400, timeZone: "UTC", editable: true, placeKind: "remote", mapsUrl: "" });
   assert.equal(notAffordable.ok, false); assert.match(notAffordable.error ?? "", /below the full room deposit/);
   assert.equal(lowBalance.calls.signers, 0); assert.equal(lowBalance.calls.sends, 0);
+
+  const noV42 = actionsSetup({ v42Contract: null });
+  const notDeployed = await noV42.api.arisanCreate({ name: "Family circle", memberTarget: 4, share: { amount: "100", currency: "en" }, cadence: "Weekly", firstKocok: now + 5 * 86400, joinDeadline: now + 3 * 86400, timeZone: "UTC", editable: true, placeKind: "remote", mapsUrl: "" });
+  assert.equal(notDeployed.ok, false); assert.match(notDeployed.error ?? "", /not deployed/);
+  assert.equal(noV42.calls.signers, 0); assert.equal(noV42.calls.sends, 0);
 });
 test("Arisan schedule update is owner-gated, prototype-enabled and notifies only after chain confirmation", async () => {
   const { api, calls } = actionsSetup({ result: { ok: true, hash } });
@@ -606,6 +613,7 @@ function sendSetup(options: { storage?: Map<string, string>; unavailable?: boole
       useState: (initial: unknown) => { const i = cursor++; if (!(i in state)) state[i] = initial; return [state[i], (value: unknown) => { state[i] = typeof value === "function" ? value(state[i]) : value; }]; },
       useRef: (initial: unknown) => { const i = cursor++; if (!(i in state)) state[i] = { current: initial }; return state[i]; },
       useId: () => "isolated-safety-review-title",
+      useCallback: <T extends (...args: never[]) => unknown>(callback: T) => callback,
       useEffect: (effect: () => void) => { const i = cursor++; if (!(i in state)) { state[i] = true; effects.push(effect); } },
       useTransition: () => [false, (callback: () => Promise<unknown>) => { transitions.push(callback()); }],
     },
@@ -631,7 +639,11 @@ function sendSetup(options: { storage?: Map<string, string>; unavailable?: boole
       cancelUsernameSend: async () => ({ ok: true }),
       checkSubmittedTransfer: async (value: string) => { calls.statuses++; assert.equal(value, hash); if (options.status === "throw") throw Error("Isolated read error"); return options.status ?? { ok: false, pending: true, hash, error: "Still unknown" }; },
     },
-  }, { window: {}, sessionStorage: {
+  }, { AbortController, AbortSignal, URLSearchParams, fetch: async (input: string) => {
+    if (input.startsWith("/api/transfers/recipient-suggestions?")) return { ok: true, json: async () => ({ suggestions: [] }) };
+    if (input.startsWith("/api/transfers/recipient-identity?")) return { ok: true, json: async () => ({ profile: null }) };
+    throw new Error("No external request is authorized");
+  }, window: {}, sessionStorage: {
     getItem: (key: string) => { if (options.unavailable) throw Error("Isolated storage error"); return storage.get(key) ?? null; },
     setItem: (key: string, value: string) => { if (options.unavailable) throw Error("Isolated storage error"); calls.writes++; storage.set(key, value); },
     removeItem: (key: string) => { storage.delete(key); },

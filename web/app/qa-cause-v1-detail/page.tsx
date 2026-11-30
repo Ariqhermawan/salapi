@@ -1,0 +1,44 @@
+import { notFound } from "next/navigation";
+import type { CauseV1Campaign } from "@/lib/cause-campaign-v1";
+import CauseV1DetailScreen from "@/components/screens/CauseV1DetailScreen";
+
+/** Development-only visual harness. It is intentionally unavailable in production. */
+export default async function CauseV1DetailQaPage({ searchParams }: {
+  searchParams: Promise<{ tab?: string; rate?: string; report?: string }>;
+}) {
+  if (process.env.NODE_ENV !== "development" && process.env.SALAPI_E2E_HARNESS !== "1") notFound();
+  const query = await searchParams;
+  const campaign: CauseV1Campaign = {
+    id: "90001",
+    config: {
+      creator: "GACDLQK73IU467WJDG62L56OPU7G7MW5O6YFJDMKOX44GTSVEKI5BMCY",
+      beneficiary: "GDJSOTO3INBXRTFFWGL463DCSB4T2AJBKWXO4CFTO7KQUGHSN6XZIDBO",
+      token: "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+      organizerFeeBps: 0, fundingDeadline: "0", recurring: false,
+    },
+    title: "Cause detail visual harness",
+    category: "Community",
+    summary: "A development-only layout fixture for the source-shaped Cause v1 detail screen.",
+    metadataUri: "https://example.invalid/cause-v1-qa",
+    metadataHash: "0".repeat(64), photoCount: 3, createdAt: "0",
+    state: "Closed", total: "0", netTotal: "0", donorCount: 0, goal: "100000000", escrow: "0",
+    stages: [{ amount: "100000000", dueDate: "0", title: "One-time goal", funded: "0", grossFunded: "0",
+      vaultFee: "0", salapiFee: "0", organizerFee: "0", proofHash: null, proofUri: "", reviewDeadline: "0",
+      ratingsCount: 0, ratingsSum: 0, approved: false, released: false }],
+    currentStage: 0, fundingClosedAt: "0", lastReleaseAt: null, reviewDeadline: "0",
+    proofHash: null, proofUri: "", ratingsCount: 0, ratingsSum: 0, paused: false, unlisted: false,
+  };
+  const metadata = {
+    organizer: { wallet: campaign.config.creator },
+    beneficiary: { wallet: campaign.config.beneficiary, kind: "Community", name: "Beneficiary" },
+    story: "This isolated fixture shows the cause story layout without inventing donations, organizer updates, donor reviews, or delivery proof.",
+    media: ["cover", "gallery-2", "gallery-3"].map((file, index) => ({
+      url: `/cause-v1-qa-assets/${file}.jpg`, type: "image" as const, cover: index === 0, sha256: "0".repeat(64),
+    })),
+    beneficiaryProofs: [],
+  };
+  const tabs = { story: "Story", activity: "Activity", proof: "Proof", reviews: "Reviews" } as const;
+  const initialTab = tabs[(query.tab ?? "story").toLowerCase() as keyof typeof tabs] ?? "Story";
+  return <CauseV1DetailScreen campaign={campaign} metadata={metadata} initialTab={initialTab}
+    initialRate={query.rate === "1"} initialReport={query.report === "1"} xlmPriceUsd={null} />;
+}

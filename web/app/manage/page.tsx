@@ -1,5 +1,5 @@
-import { redirect } from "next/navigation";
+import CauseV1ManageScreen from "@/components/screens/CauseV1ManageScreen";
 
 export default function ManageCausesPage() {
-  redirect("/campaigns?mode=testnet&mine=1");
+  return <CauseV1ManageScreen mode="list" />;
 }

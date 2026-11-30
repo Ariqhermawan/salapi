@@ -10,6 +10,7 @@ const wallet = (n: number) => sdk.StrKey.encodeEd25519PublicKey(Buffer.alloc(32,
 const contract = (n: number) => sdk.StrKey.encodeContract(Buffer.alloc(32, n));
 const host = wallet(1), member = wallet(2), third = wallet(3), outsider = wallet(4);
 const contracts = { upfront: contract(1), installments: contract(2), scheduled: contract(3) };
+const v42 = contract(4);
 const uid = "56a63f43-998c-45a0-b674-69b0f3686321";
 const now = Date.parse("2026-10-11T12:00:00.000Z");
 const input = () => ({ kind: "upfront" as const, roomId: 9, expectedRevision: 0, mutationId: uid,
@@ -17,6 +18,7 @@ const input = () => ({ kind: "upfront" as const, roomId: 9, expectedRevision: 0,
 const compile = (path: string) => ts.transpileModule(readFileSync(new URL(path, import.meta.url), "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true } }).outputText;
 type DbResult = { data?: unknown; error?: { code?: string; message?: string } | null; count?: number | null };
 type Options = { preview?: boolean; auth?: boolean; viewer?: string; configured?: boolean; raw?: unknown; members?: unknown; funding?: unknown;
+  v42?: string;
   scheduled?: string; scheduledOnly?: unknown; installments?: string; readFails?: boolean; dbFails?: boolean; rpcResult?: DbResult; rpcOverrides?: Record<string, DbResult | undefined>; tableResults?: Record<string, DbResult>; rawAfter?: unknown; phase?: string; count?: number };
 function server(options: Options = {}) {
   const calls = { auth: 0, simulations: [] as { method: string; roomId: number; contractId: string }[], db: [] as { table: string; method: string; args: unknown[] }[], rpcs: [] as { name: string; args: Record<string, unknown> }[] };
@@ -60,8 +62,10 @@ function server(options: Options = {}) {
       if (name === "@/lib/local-preview") return { isLocalPreview: options.preview ?? false };
       if (name === "@/lib/supabase/admin") return { createSupabaseAdmin: () => db };
       if (name === "@/lib/supabase/env") return { supabaseAdminConfigured: () => options.configured ?? true };
-      if (name === "./arisanAuthorization") return { async authenticatedArisanWallet() { calls.auth++; return options.auth === false ? { ok: false } : { ok: true, publicKey: options.viewer ?? host }; } };
-      if (name === "./stellar") return { arisanRoomsId: () => contracts.upfront, RPC_URL: "https://soroban-testnet.stellar.org", sc: { u32: (v: number) => sdk.nativeToScVal(v, { type: "u32" }) } };
+      if (name === "./arisanAuthorization") return { async authenticatedArisanWallet() { calls.auth++; return options.auth === false ? { ok: false } : { ok: true, ownerId: "11111111-1111-4111-8111-111111111111", publicKey: options.viewer ?? host }; } };
+      if (name === "./stellar") return { arisanRoomsId: () => contracts.upfront,
+        arisanRoomContractId: (requested?: string) => requested === undefined || requested === contracts.upfront ? requested ?? contracts.upfront : requested === options.v42 ? requested : null,
+        RPC_URL: "https://soroban-testnet.stellar.org", sc: { u32: (v: number) => sdk.nativeToScVal(v, { type: "u32" }) } };
       if (name === "@/lib/arisan-gatherings") return { ...domain, validateArisanGatheringSave: (value: unknown) => domain.validateArisanGatheringSave(value, now) };
       throw Error(`Unexpected social dependency: ${name}`);
     },
@@ -77,8 +81,9 @@ test("strict gathering validation canonicalizes UTC and accepts each independent
   assert.equal(domain.validateArisanGatheringSave({ ...input(), startsAt: null, timeZone: null }, now).ok, true);
   assert.equal(domain.validateArisanGatheringSave({ ...input(), startsAt: "2026-10-14T12:00:00.123Z" }, now).ok, true);
   assert.equal(domain.arisanRoomHref({ kind: "scheduled", roomId: 9 }), "/arisan/scheduled/9");
+  assert.equal(domain.arisanRoomHref({ kind: "upfront", roomId: 9, contractId: v42 }), `/arisan/9?contract=${v42}`);
 });
-for (const [name, change] of Object.entries({ callerRecipients: { members: [outsider] }, callerContract: { contractId: contracts.upfront }, callerWallet: { viewer: outsider },
+for (const [name, change] of Object.entries({ callerRecipients: { members: [outsider] }, callerWallet: { viewer: outsider },
   invalidKind: { kind: "foreign" }, invalidId: { roomId: 0 }, tooLargeId: { roomId: 2 ** 32 }, nonIntegerId: { roomId: 1.5 }, noRevision: { expectedRevision: -1 },
   badMutation: { mutationId: "bad" }, html: { venueName: "<script>" }, controls: { address: "address\r\nlocation" }, longAddress: { address: "a".repeat(501) },
   pastTime: { startsAt: "2026-10-11T12:00:00.000Z" }, invalidCalendarDate: { startsAt: "2026-02-30T12:00:00.000Z" }, offsetTime: { startsAt: "2026-10-14T12:00:00+08:00" },
@@ -104,6 +109,17 @@ test("unsigned chain reads select the right deployment and derive all recipients
     assert.ok(h.calls.simulations.every(call => call.contractId === contracts[kind] && call.roomId === (call.method === "scheduled_only" ? 0 : 9)));
     assert.equal(h.calls.simulations.some(call => call.method === "funding_state"), kind !== "upfront");
   }
+});
+test("v4.2 gathering scope is deployment-bound and rejects unconfigured IDs", async () => {
+  const valid = server({ v42 });
+  const result = await valid.saveArisanGathering({ ...input(), contractId: v42 });
+  assert.equal(result.ok, true);
+  assert.ok(valid.calls.simulations.every(call => call.contractId === v42));
+  assert.equal(valid.calls.rpcs.find(call => call.name === "arisan_gathering_save")?.args.p_contract, v42);
+  const invalid = server();
+  assert.equal((await invalid.saveArisanGathering({ ...input(), contractId: v42 })).ok, false);
+  assert.deepEqual(invalid.calls.simulations, []);
+  assert.deepEqual(invalid.calls.rpcs, []);
 });
 test("no auth/demo/unavailable storage and malformed saves cannot access room data or write inbox", async () => {
   for (const option of [{ preview: true }, { configured: false }, { auth: false }]) {
@@ -172,6 +188,7 @@ test("database save conflicts and errors never claim a persisted notification", 
 });
 test("global inbox and mark-read always filter the verified owner's wallet", async () => {
   const h = server(); const result = await h.readArisanGatheringInbox(); assert.equal(result.ok, true);
+  if (result.ok) assert.equal(result.ownerId, "11111111-1111-4111-8111-111111111111");
   assert.equal(h.calls.db.filter(c => c.method === "eq" && c.args[0] === "wallet").length, 2);
   assert.ok(h.calls.db.filter(c => c.method === "eq" && c.args[0] === "wallet").every(c => c.args[1] === host));
   assert.equal((await h.markArisanGatheringNotificationsRead({ ids: [uid] })).ok, true);
@@ -203,12 +220,12 @@ test("post-confirmation watcher failure stays separate from money confirmation",
   assert.equal(h.calls.rpcs[0].name, "arisan_room_watch_sync"); assert.deepEqual(Array.from(h.calls.rpcs[0].args.p_members as string[]), [host, member, third]);
   const failed = server({ dbFails: true }); assert.equal((await failed.syncArisanRoomNotifications("upfront", 9)).ok, false);
 });
-test("explicit watcher registration requires membership and accepts no caller recipient or contract", async () => {
+test("explicit watcher registration requires membership and rejects an unconfigured contract", async () => {
   const h = server({ viewer: member }); assert.equal((await h.watchArisanGathering({ kind: "scheduled", roomId: 9 })).ok, true);
   assert.equal(h.calls.rpcs[0].name, "arisan_room_watch_sync");
   assert.deepEqual(Array.from(h.calls.rpcs[0].args.p_members as string[]), [host, member, third]);
   const outside = server({ viewer: outsider }); assert.equal((await outside.watchArisanGathering({ kind: "upfront", roomId: 9 })).ok, false); assert.equal(outside.calls.rpcs.length, 0);
-  const bad = server(); assert.equal((await bad.watchArisanGathering({ kind: "upfront", roomId: 9, contractId: contracts.upfront })).ok, false); assert.equal(bad.calls.auth, 0);
+  const bad = server(); assert.equal((await bad.watchArisanGathering({ kind: "upfront", roomId: 9, contractId: v42 })).ok, false); assert.equal(bad.calls.auth, 1); assert.deepEqual(bad.calls.simulations, []);
 });
 test("coordination rejects a room that starts or changes round during its simulations", async () => {
   const h = server({ rawAfter: { host, name: "Community circle", member_target: 3, member_count: 3, status: ["Active"], round: 1, join_deadline: BigInt(now / 1000 + 86400) } });
