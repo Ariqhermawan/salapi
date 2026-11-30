@@ -80,21 +80,38 @@ test.describe("verified disaster response card", () => {
   });
 
   test("renders the active campaign and partner assignment without creating preview facts", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
     const writes = await fixture(page, {
       funded: true,
       featured: { ok: true, featured: {
         id: "42", title: "Cebu flood shelters", summary: "Verified campaign summary", story: "Verified campaign story",
         location: "Cebu, PH", coverSrc: "/prototype-causes/campaign-bantayan.jpg",
-        media: [{ url: "/prototype-causes/campaign-bantayan.jpg", cover: true }],
+        media: [
+          { url: "/prototype-causes/campaign-bantayan.jpg", cover: true },
+          { url: "/prototype-causes/bantayan-panels.jpg", cover: false },
+          { url: "/prototype-causes/bantayan-materials.jpg", cover: false },
+        ],
         goal: "100000000", raised: "25000000", createdAt: "1796066755", state: "Funding",
       } },
       assignment: { first: recipient, second: secondRecipient, first_accepted: true, second_accepted: false },
     });
     await expect(page.getByRole("heading", { name: "Cebu flood shelters", exact: true })).toBeVisible();
     await expect(page.getByText("Cebu, PH", { exact: true })).toBeVisible();
-    await expect(page.getByText("2.5 XLM raised of 10 XLM", { exact: true })).toBeVisible();
-    await expect(page.getByRole("link", { name: /View cause details/ })).toHaveAttribute("href", "/cause/v2-42");
+    await expect(page.getByText(/2\.5 XLM raised of 10 XLM/)).toBeVisible();
+    await expect(page.getByText(/1\.6061538 XLM paired payout cap/)).toBeVisible();
+    await expect(page.getByRole("link", { name: "View cause", exact: true })).toHaveAttribute("href", "/cause/v2-42");
     await expect(page.getByRole("region", { name: "Assigned disaster response partners" }).getByText("Accepted")).toBeVisible();
+    const firstPhoto = page.getByRole("button", { name: "Open photo 1 of 3 for Cebu flood shelters" });
+    await expect(page.getByRole("button", { name: "Open photo 2 of 3 for Cebu flood shelters" })).toBeInViewport();
+    if (process.env.DISASTER_QA_SCREENSHOTS) {
+      await page.screenshot({ path: `${process.env.DISASTER_QA_SCREENSHOTS}/vault-featured-response-390x844.png` });
+    }
+    await firstPhoto.click();
+    const gallery = page.getByRole("dialog", { name: "Cebu flood shelters photos" });
+    await expect(gallery.getByRole("img", { name: "Cebu flood shelters, photo 1" })).toBeVisible();
+    await gallery.getByRole("button", { name: "Next photo" }).click();
+    await expect(gallery.getByRole("img", { name: "Cebu flood shelters, photo 2" })).toBeVisible();
+    await gallery.getByRole("button", { name: "Close photos" }).click();
     expect(writes).toHaveLength(0);
   });
 });

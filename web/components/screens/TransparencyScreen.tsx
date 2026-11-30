@@ -111,7 +111,8 @@ function FeaturedPartnerStatus({ reference }: { reference: string }) {
               {[result.assignment.first, result.assignment.second].map((wallet, index) => {
                 const accepted = index === 0 ? result.assignment!.first_accepted : result.assignment!.second_accepted;
                 return <a key={wallet} href={`${EXPLORER}/account/${wallet}`} target="_blank" rel="noopener noreferrer">
-                  <span><strong>Partner {index + 1}</strong><small>{wallet.slice(0, 7)}…{wallet.slice(-5)}</small></span>
+                  <span className={styles.featuredPartnerMark} aria-hidden="true">{index === 0 ? "1" : "2"}</span>
+                  <span><strong>Partner wallet {index + 1}</strong><small>{wallet.slice(0, 7)}…{wallet.slice(-5)}</small></span>
                   <b data-accepted={accepted}>{accepted ? "Accepted" : "Pending"}</b>
                 </a>;
               })}
@@ -130,11 +131,13 @@ export default function TransparencyScreen({ initialPhase = "view" }: { initialP
   const [pool, setPool] = useState<Pool | null>(null);
   const [featuredResponse, setFeaturedResponse] = useState<FeaturedResponse | null>(null);
   const [photoIndex, setPhotoIndex] = useState<number | null>(null);
+  const [galleryIndex, setGalleryIndex] = useState(0);
   const [phase, setPhase] = useState<"view" | "amount" | "processing" | "done">(initialPhase);
   const [controlsOpen, setControlsOpen] = useState(false);
   const [amount, setAmount] = useState("");
   const [done, setDone] = useState<{ link: string; hash: string; amountLabel: string } | null>(null);
   const [err, setErr] = useState("");
+  const photoTrack = useRef<HTMLDivElement>(null);
   const [transitionPending, start] = useTransition();
   const pending = transitionPending || submission.locked;
   const touched = useRef(false);
@@ -521,33 +524,32 @@ export default function TransparencyScreen({ initialPhase = "view" }: { initialP
       {!activityView ? (
         <>
           {featured ? <section className={styles.featuredDisaster} aria-labelledby="disaster-feature-title">
-            <div className={styles.disasterPhotos} data-single={featured.media.length <= 1} aria-label={`${featured.title} photos`}>
-              <button type="button" className={styles.disasterPhotoCover} aria-label={`Open photo 1 of ${featured.media.length} for ${featured.title}`}
-                onClick={() => setPhotoIndex(0)}>
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={featured.media[0].url} alt="" />
-              </button>
-              {featured.media.length > 1 && <div className={styles.disasterGallery}>
-                {featured.media.slice(1, 4).map((item, index) => <button type="button" key={item.url}
-                  aria-label={`Open photo ${index + 2} of ${featured.media.length} for ${featured.title}`}
-                  onClick={() => setPhotoIndex(index + 1)}>
+            <div className={styles.disasterPhotos} aria-label={`${featured.title} photos`}>
+              <div ref={photoTrack} className={styles.disasterPhotoTrack} onScroll={event => {
+                const track = event.currentTarget;
+                const first = track.firstElementChild as HTMLElement | null;
+                if (first) setGalleryIndex(Math.max(0, Math.min(featured.media.length - 1, Math.round(track.scrollLeft / (first.offsetWidth + 8)))));
+              }}>
+                {featured.media.map((item, index) => <button type="button" key={item.url} className={styles.disasterPhoto}
+                  aria-label={`Open photo ${index + 1} of ${featured.media.length} for ${featured.title}`}
+                  onClick={() => setPhotoIndex(index)}>
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img src={item.url} alt="" />
+                  {galleryIndex === index && <span>{index + 1} / {featured.media.length}</span>}
                 </button>)}
-              </div>}
+              </div>
             </div>
             <div className={styles.disasterFeatureCopy}>
-              <p className={styles.disasterStatus}><i aria-hidden="true" />Ongoing disaster response</p>
+              <p className={styles.disasterStatus}><i aria-hidden="true" />Ongoing disaster</p>
               <h2 id="disaster-feature-title">{featured.title}</h2>
               <p className={styles.disasterLocation}>{featured.location}</p>
               <div className={styles.disasterProgress} role="img" aria-label={`${causeProgressPercent(featured.raised, featured.goal)}% of the cause goal raised`}>
                 <span style={{ width: `${causeProgressPercent(featured.raised, featured.goal)}%` }} />
               </div>
-              <p className={styles.disasterRaised}>{formatStroops(featured.raised)} XLM raised of {formatStroops(featured.goal)} XLM</p>
+              <p className={styles.disasterRaised}>{formatStroops(featured.raised)} XLM raised of {formatStroops(featured.goal)} XLM
+                {pool?.ok ? ` · ${formatStroops(pool.status.cap)} XLM paired payout cap` : ""}</p>
               <FeaturedPartnerStatus reference={featured.id} />
-              <Link className={styles.disasterCauseLink} href={`/cause/v2-${featured.id}`}>
-                View cause details {Ico.chev({ size: 15, c: T.action })}
-              </Link>
+              <Link className={styles.disasterCauseLink} href={`/cause/v2-${featured.id}`}>View cause</Link>
             </div>
           </section> : <section className={styles.disasterEmpty} aria-labelledby="disaster-empty-title">
             {/* eslint-disable-next-line @next/next/no-img-element */}
