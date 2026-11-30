@@ -16,6 +16,7 @@ import { resolveCampaignRouteId } from "../lib/prototype-campaign-route.ts";
 import { USERNAME_PATTERN } from "../lib/username-onboarding.ts";
 
 const contract = "CBXKHSDDOZPMPXSKVQ6IYWGZFJK44PGOY6MEGAL7Y7NQTZHSMC7CC2WD";
+const usernameRegistry = "CDDINUQXTF6SHZN2ZJ36IT7P4YOJ3OZN3H6LTYHVCQ35YYO7YTAWM4G3";
 const token = "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC";
 const origin = "https://fixture.supabase.co";
 const site = "https://fixture.salapi.app";
@@ -53,7 +54,7 @@ function publication(id: string, changes: Partial<CauseV1Campaign> = {}) {
   const metadata = { version: 1, draftId, contractId: contract, metadataUri: uri, title: `Cause ${id}`,
     category: "Education", summary: "Accessible books for the after-school community.", organizer: { wallet: wallet(1) },
     beneficiary: { wallet: wallet(2), location: "Cebu, PH", internalNote: "Never include private notes" },
-    goal: { netStroops: "10000000" }, fundingDeadline: String(now + 86400), recurring: false, organizerFeeBps: 500,
+    goal: { usdCents: 10_000, netStroops: "10000000" }, fundingDeadline: String(now + 86400), recurring: false, organizerFeeBps: 500,
     media: media.map(({ url, type, mimeType, sha256, sizeBytes, cover, width, height }) => ({ url, type, mimeType, sha256, sizeBytes, cover, width, height })),
     beneficiaryProofs: [{ url: `${origin}/storage/private` }] };
   const metadataJson = JSON.stringify(metadata);
@@ -71,10 +72,12 @@ function publication(id: string, changes: Partial<CauseV1Campaign> = {}) {
 
 function catalogHarness(publications: ReturnType<typeof publication>[], options: { preview?: boolean; trendingUnavailable?: boolean } = {}) {
   const calls = { rpc: [] as string[], columns: [] as string[], trend: 0, ids: [] as string[] };
-  const chain = { causeCampaignV1Id: () => contract, CONTRACTS: { tokenXlmSac: token },
-    sc: { u64: (value: bigint) => value, u32: (value: number) => value },
+  const chain = { causeCampaignV1Id: () => contract, CONTRACTS: { tokenXlmSac: token, usernameRegistry },
+    sc: { u64: (value: bigint) => value, u32: (value: number) => value, addr: (value: string) => value },
     async readContract(id: string, method: string, args: unknown[] = []) {
-      assert.equal(id, contract); calls.rpc.push(method);
+      calls.rpc.push(method);
+      if (method === "username_of") { assert.equal(id, usernameRegistry); return "readers_club"; }
+      assert.equal(id, contract);
       if (method === "version") return 1;
       if (method === "token") return token;
       if (method === "clock") return BigInt(now);
@@ -112,12 +115,14 @@ test("catalog joins only the exact current on-chain publication and projects pub
   const result = await h.api.publicCauseV1Catalog();
   assert.ok(result.ok);
   assert.deepEqual(Array.from(result.page.causes, cause => [cause.id, cause.recentDonorCount]), [["6", 3], ["1", 0]]);
-  assert.deepEqual(h.calls.rpc, ["version", "token", "clock", "campaigns"]);
+  assert.deepEqual(h.calls.rpc, ["version", "token", "clock", "campaigns", "username_of", "username_of"]);
   assert.equal(h.calls.columns.length, 1);
   assert.doesNotMatch(h.calls.columns[0], /owner|proof|form_data/);
   const cause = result.page.causes[0];
   assert.equal(cause.coverSrc, valid.row.public_media[1].url);
   assert.equal(cause.goal, "20000000", "use the current chain goal after changes");
+  assert.equal(cause.goalUsdCents, 10_000);
+  assert.equal(cause.creatorUsername, "readers_club");
   assert.equal(cause.location, "Cebu, PH");
   assert.doesNotMatch(JSON.stringify(result), /private-account-id|beneficiaryProofs|internalNote|draftId|txHash|creator_wallet|owner_id/);
 });

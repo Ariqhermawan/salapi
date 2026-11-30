@@ -129,10 +129,16 @@ function catalogCause(campaign: CauseV1Campaign, stored: CatalogMetadata, contra
   try {
     const publication = verifiedPublication(campaign, stored, contractId);
     if (!publication) return null;
+    const goal = publication.metadata.goal as { usdCents?: unknown } | null;
+    const goalUsdCents = goal?.usdCents;
+    if (typeof goalUsdCents !== "number" || !Number.isSafeInteger(goalUsdCents)
+      || goalUsdCents < 100 || goalUsdCents > 10_000_000_000) return null;
     return { id: campaign.id, title: campaign.title, category: campaign.category, summary: campaign.summary,
+      creatorWallet: campaign.config.creator, creatorUsername: null,
       location: publication.location, coverSrc: publication.coverSrc, media: publication.media,
-      createdAt: campaign.createdAt, fundingDeadline: campaign.config.fundingDeadline, goal: campaign.goal,
-      netTotal: campaign.netTotal, donorCount: campaign.donorCount, recentDonorCount: null, recurring: campaign.config.recurring };
+      createdAt: campaign.createdAt, fundingDeadline: campaign.config.fundingDeadline, goal: campaign.goal, goalUsdCents,
+      total: campaign.total, netTotal: campaign.netTotal, state: campaign.state, paused: campaign.paused, donorCount: campaign.donorCount,
+      recentDonorCount: null, recurring: campaign.config.recurring };
   } catch { return null; }
 }
 
@@ -165,9 +171,15 @@ export async function publicCauseV1Catalog(beforeValue: unknown = "0"): Promise<
       const cause = row && catalogCause(campaign, row, contractId);
       return cause ? [cause] : [];
     });
-    const trending = causes.length ? await readCauseV1Trending(contractId) : null;
-    if (trending) for (const cause of causes) cause.recentDonorCount = trending.counts.get(cause.id) ?? 0;
-    return { ok: true, page: { contractId, now, nextBefore, trendingAsOf: trending?.asOf ?? null, causes } };
+    const withCreatorNames = await Promise.all(causes.map(async cause => {
+      try {
+        const username = await readContract(CONTRACTS.usernameRegistry, "username_of", [sc.addr(cause.creatorWallet)]);
+        return { ...cause, creatorUsername: typeof username === "string" && /^[a-z0-9_]{3,32}$/.test(username) ? username : null };
+      } catch { return cause; }
+    }));
+    const trending = withCreatorNames.length ? await readCauseV1Trending(contractId) : null;
+    if (trending) for (const cause of withCreatorNames) cause.recentDonorCount = trending.counts.get(cause.id) ?? 0;
+    return { ok: true, page: { contractId, now, nextBefore, trendingAsOf: trending?.asOf ?? null, causes: withCreatorNames } };
   } catch { return { ok: false, error: "The Causes catalog is unavailable. Refresh and try again." }; }
 }
 

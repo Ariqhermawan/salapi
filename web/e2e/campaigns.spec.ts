@@ -97,14 +97,14 @@ test.describe("D4 isolated local UI and HTTP authorization", () => {
   test.beforeEach(({ baseURL }) => test.skip(!["localhost", "127.0.0.1", "[::1]"].includes(new URL(baseURL!).hostname),
     "Fixture interception and local action IDs never target a live deployment"));
 
-  test("live Causes keeps every prototype category visible when Testnet data is sparse", async ({ page }) => {
+  test("legacy Testnet campaign filters remain available for existing escrow", async ({ page }) => {
     const names = actions();
-    await page.route("**/causes*", async route => {
+    await page.route("**/campaigns*", async route => {
       if (names.get(route.request().headers()["next-action"]) !== "campaignState") return route.continue();
       const value = { ok: true, contractId: "D4 UI fixture", viewer: null, now: "1000", campaigns: [campaign] };
       await route.fulfill({ contentType: "text/x-component", body: `0:{"a":"$@1","f":"","i":false}\n1:${JSON.stringify(value)}\n` });
     });
-    await page.goto("/causes");
+    await page.goto("/campaigns?mode=testnet");
     const filters = page.getByRole("group", { name: "Cause filters", exact: true });
     await expect(filters.locator('button[aria-pressed]')).toHaveCount(10);
     await expect(filters.getByRole("button", { name: /^Status:/ })).toBeVisible();
@@ -112,7 +112,7 @@ test.describe("D4 isolated local UI and HTTP authorization", () => {
       await expect(filters.getByRole("button", { name: label, exact: true })).toBeVisible();
     }
     await filters.getByRole("button", { name: "Family", exact: true }).click();
-    await expect(page).toHaveURL(/\/causes\?c=family$/);
+    await expect(page).toHaveURL(/\/campaigns\?mode=testnet&c=family$/);
     await expect(page.getByRole("heading", { name: "No causes match", exact: true })).toBeVisible();
   });
 
