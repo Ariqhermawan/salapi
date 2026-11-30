@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { test, expect, type Page } from "@playwright/test";
+import { DISASTER_V4_TESTNET_CONTRACT } from "../lib/disaster-v4-contract";
 
 // UI fixtures mock only HTTP responses in isolated test browsers. They do not
 // bypass production authentication and are NOT on-chain acceptance evidence.
@@ -24,7 +25,7 @@ const signers = [
   "GAQFNAT4GDSYMSO56C45QPHUTB6SSLIA7YZVI2ARKBKGOJM5BI4F7FR3",
   "GCI3WTODXAKGEQV56IO4VBPWHCFWSSDTAM6QKLJYJ7LN36ZRLNY73TDK",
 ];
-const contractId = "CB76BBGXPLCIFI2B6A5CTP2RHXARQY3YY77Q3K3OHXTR77UYDI4ZC4VK";
+const contractId = DISASTER_V4_TESTNET_CONTRACT;
 const recipient = "GA2WEDD3KE6MNXNMP4EZFUDFX727WPH57OSO4YX6LYVEKKS4VLKZXIBQ";
 const secondRecipient = "GCI3WTODXAKGEQV56IO4VBPWHCFWSSDTAM6QKLJYJ7LN36ZRLNY73TDK";
 const state = {

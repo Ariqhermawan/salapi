@@ -29,6 +29,29 @@ the cutoff passed. The host cancelled it in the browser. The Testnet contract
 reported `Dissolved` and a pool of 0 XLM.
 [Refund receipt](https://stellar.expert/explorer/testnet/tx/005a9616fd92b59dd0cac86f682afb5baca67114145328bf336d6c1c17bf5275).
 
+## Disaster Vault v4 app default — Testnet
+
+The app's immutable default pair-payout deployment is
+[`CB76BBGXPLCIFI2B6A5CTP2RHXARQY3YY77Q3K3OHXTR77UYDI4ZC4VK`](https://stellar.expert/explorer/testnet/contract/CB76BBGXPLCIFI2B6A5CTP2RHXARQY3YY77Q3K3OHXTR77UYDI4ZC4VK).
+Read-back verified v4, three distinct guardian signers, the native Testnet XLM
+SAC, a 20% cap, and a 20-ledger timelock. The app uses this default when
+`DISASTER_V4_CONTRACT` is unset or empty. An explicit override must have a
+valid contract address and pass those same on-chain checks before an action is
+enabled; a malformed override fails closed. The original D3 pool continues to
+use `DISASTER_CONTRACT` independently.
+
+At read-back ledger 6,008,597, the pool and `total()` were 80,000,004 stroops
+(8.0000004 XLM), `paused = false`, `spent_24h = 20,000,001`, and
+`allowance = 0` against the current 16,000,000-stroop cap. The UI must wait for
+the rolling cap to recover before enabling another full 20% payout.
+
+The prior pair-payout transaction
+[`24e9d244…0dae5`](https://stellar.expert/explorer/testnet/tx/24e9d24496de8a4f0d3cf0199dd92e895c8552a4c083376befde994dcd70dae5)
+released 10,000,000 and 10,000,001 stroops to two QA wallets from a
+100,000,005-stroop pool. `total()` read back as 80,000,004 stroops. Those
+destinations are QA accounts, not NGOs; the contract history proves the pair
+transfer path only.
+
 ## Disaster Vault v4 pair payout acceptance — Testnet on 2026-12-01
 
 An isolated acceptance run deployed the current v4 WASM with six disposable,

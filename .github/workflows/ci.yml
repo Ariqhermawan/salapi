@@ -190,7 +190,8 @@ jobs:
 
       - name: Start local production server
         run: |
-          SALAPI_E2E_HARNESS=1 nohup npm run start -- -p 4747 >/tmp/salapi-e2e-server.log 2>&1 &
+          # Keep UI E2E deterministic; helper unit tests and Testnet acceptance cover the real default.
+          SALAPI_E2E_HARNESS=1 DISASTER_V4_CONTRACT=not-a-contract nohup npm run start -- -p 4747 >/tmp/salapi-e2e-server.log 2>&1 &
           for attempt in $(seq 1 60); do
             if curl --fail --silent --show-error http://127.0.0.1:4747/ >/dev/null; then
               exit 0
