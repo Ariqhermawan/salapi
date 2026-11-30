@@ -5,12 +5,19 @@ import { test, expect, type Page } from "@playwright/test";
 // bypass production authentication and are NOT on-chain acceptance evidence.
 type ActionInfo = { exportedName: string };
 function actionNames() {
-  const path = existsSync(".next/server/server-reference-manifest.json")
-    ? ".next/server/server-reference-manifest.json"
-    : ".next/dev/server/server-reference-manifest.json";
-  const manifest = JSON.parse(readFileSync(path, "utf8"));
-  return new Map(Object.entries(manifest.node as Record<string, ActionInfo>)
-    .map(([id, info]) => [id, info.exportedName]));
+  const paths = [".next/server/server-reference-manifest.json", ".next/dev/server/server-reference-manifest.json"]
+    .filter(existsSync);
+  const names = new Map<string, string>();
+  for (const path of paths) {
+    const manifest = JSON.parse(readFileSync(path, "utf8"));
+    for (const [id, info] of Object.entries(manifest.node as Record<string, ActionInfo>)) {
+      const prior = names.get(id);
+      if (prior && prior !== info.exportedName) throw new Error(`Conflicting Server Action manifest entry for ${id}`);
+      names.set(id, info.exportedName);
+    }
+  }
+  if (!names.size) throw new Error("No Next.js Server Action manifest is available");
+  return names;
 }
 const signers = [
   "GBYKBA4V3TN3L6LOAM5KWXHAWUGZD6C2NVOJC7NKGSZDOGJT46FUMOTT",
@@ -174,9 +181,13 @@ test.describe("v4 local UI and HTTP authorization", () => {
     await page.locator("#disaster-reference-v4").fill("bantayan-qa-2026");
     await page.getByRole("button", { name: "Check", exact: true }).click();
     await expect(page.getByText("No wallet assignment exists for this reference.", { exact: true })).toBeVisible();
-    await page.getByText("Guardian staging setup · assign Testnet wallets", { exact: true }).click();
-    await page.getByLabel("First partner wallet (G…)", { exact: true }).fill(recipient);
-    await page.getByLabel("Second partner wallet (G…)", { exact: true }).fill(secondRecipient);
+    const staging = page.locator("#disaster-partner-staging");
+    await page.locator("#disaster-partner-staging-toggle").click();
+    await expect(staging).toHaveAttribute("open", "");
+    await expect(staging.locator("#disaster-partner-first")).toBeVisible();
+    await expect(staging.locator("#disaster-partner-second")).toBeVisible();
+    await staging.locator("#disaster-partner-first").fill(recipient);
+    await staging.locator("#disaster-partner-second").fill(secondRecipient);
     await page.getByRole("button", { name: "Review partner assignment", exact: true }).click();
     const review = page.getByRole("group", { name: "Review partner action" });
     await expect(review.getByText("Both wallets will be stored on-chain after two guardians approve this assignment.", { exact: true })).toBeVisible();

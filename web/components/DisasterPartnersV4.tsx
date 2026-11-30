@@ -118,8 +118,8 @@ export default function DisasterPartnersV4({ pool, onRefresh }: { pool: Pool; on
 
     {checked && !assignment && <>
       <p className={styles.note}>No wallet assignment exists for this reference.</p>
-      {member ? <details className={styles.stagingDetails}>
-        <summary>Guardian staging setup · assign Testnet wallets</summary>
+      {member ? <details id="disaster-partner-staging" className={styles.stagingDetails}>
+        <summary id="disaster-partner-staging-toggle">Guardian staging setup · assign Testnet wallets</summary>
         <p className={styles.note}>Use only the dedicated QA partner wallets for Testnet review. This setup does not identify or verify an NGO.</p>
         <form className={styles.assignForm} onSubmit={(event: FormEvent<HTMLFormElement>) => {
         event.preventDefault(); setError("");

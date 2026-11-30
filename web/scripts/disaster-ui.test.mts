@@ -77,3 +77,11 @@ test("Disaster Vault never presents preview balances, events, NGO assignments, o
   assert.doesNotMatch(screen, /DisasterNgoDirectory/);
   assert.match(controls, /disabled=\{!pool\?\.ok \|\| !onContribute\}/);
 });
+
+test("guardian partner setup keeps a stable disclosure and wallet input IDs", () => {
+  const partners = readFileSync(new URL("../components/DisasterPartnersV4.tsx", import.meta.url), "utf8");
+  assert.match(partners, /<details id="disaster-partner-staging"/);
+  assert.match(partners, /<summary id="disaster-partner-staging-toggle">/);
+  assert.match(partners, /id="disaster-partner-first"/);
+  assert.match(partners, /id="disaster-partner-second"/);
+});
