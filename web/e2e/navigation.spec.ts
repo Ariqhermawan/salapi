@@ -109,6 +109,12 @@ test("legacy NGO directory alias opens the Disaster Vault NGO directory", async 
   await expect(directory.getByText("No verified NGO profiles are available yet.", { exact: false })).toBeVisible();
 });
 
+test("unregistered NGO sample slugs are not public profiles", async ({ page }) => {
+  const response = await page.goto("/ngo/tulong-cebu", { waitUntil: "domcontentloaded", timeout: 45000 });
+  expect(response?.status()).toBe(404);
+  await expect(page.getByRole("heading", { name: "Tulong Cebu Relief", exact: true })).toHaveCount(0);
+});
+
 test("Arisan create flow returns to its room list", async ({ page }) => {
   await page.goto("/vaults", { waitUntil: "domcontentloaded", timeout: 45000 });
   await ready(page);
