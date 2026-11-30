@@ -49,7 +49,7 @@ async function setup(page: Page, priceBody: () => object) {
       calls.walletFailuresVerified++;
       return route.fulfill({ response, body: body.replace(failure, JSON.stringify({ ...fixtureWallet, nativeStroops: fixtureWallet.nativeStroops })) });
     }
-    if (name === "myHandle") return route.continue();
+    if (name === "myHandle" || name === "disasterState") return route.continue();
     calls.forbidden.push(name ?? `${request.method()} ${url.pathname}`);
     return route.fulfill({ status: 403, body: "Isolated market-price QA: mutation blocked" });
   });
@@ -60,15 +60,19 @@ async function openHome(page: Page) {
   await page.goto("/", { waitUntil: "domcontentloaded" });
   await expect(page).toHaveURL(/\/$/);
   await expect(page.locator('[data-testid="home-dashboard"]')).toBeVisible();
-  const market = page.locator('[data-market-value]');
-  if (await market.count() === 0) {
-    await expect(page.getByText("Guest account", { exact: true })).toBeVisible();
+  const wallet = page.getByRole("region", { name: "Your Testnet wallet", exact: true });
+  await expect(wallet).toBeVisible();
+  const estimate = wallet.locator("[data-home-balance]");
+  if (await estimate.count() === 0 && await wallet.getByText("Guest account", { exact: true }).count()) {
+    await expect(wallet.getByText("Guest account", { exact: true })).toBeVisible();
     await page.unrouteAll({ behavior: "wait" });
     test.skip(true, "Market value is private and is not rendered for a guest wallet.");
   }
-  await expect(market).toHaveCount(1);
-  await expect(market.locator("[data-market-estimate]")).toHaveAttribute("role", "status");
-  return market;
+  await expect(estimate).toHaveCount(1);
+  await expect(estimate).toHaveAttribute("aria-live", "polite");
+  const priceDetails = wallet.locator('button[aria-label="Price details"]');
+  await expect(priceDetails).toHaveCount(1);
+  return { wallet, estimate, priceDetails };
 }
 
 function localOnly(baseURL: string | undefined) {
@@ -82,21 +86,22 @@ test.describe("CoinGecko wallet estimates, isolated browser QA", () => {
     await page.setViewportSize({ width: 390, height: 740 });
     let price = 0.25;
     const fixture = await setup(page, () => quote(Date.now(), price));
-    const market = await openHome(page);
-    await expect(market).toHaveAttribute("data-market-value", "fresh");
-    await expect(market.locator("[data-market-estimate]")).toHaveText("≈ $2,500.00 USD");
-    await expect(market.locator("[data-native-balance]")).toHaveText("10000 XLM");
-    const source = market.getByRole("link", { name: "CoinGecko", exact: true });
+    const { estimate, priceDetails } = await openHome(page);
+    await expect(priceDetails).toHaveAttribute("data-price-status", "fresh");
+    await expect(estimate).toHaveText("≈ $2,500.50");
+    await expect(priceDetails).toContainText("10000 XLM");
+    await priceDetails.click();
+    const prices = page.getByRole("dialog", { name: "Prices", exact: true });
+    await expect(prices).toBeVisible();
+    const source = prices.getByRole("link", { name: "CoinGecko", exact: true });
     await expect(source).toHaveAttribute("href", "https://www.coingecko.com");
     await expect(source.getByRole("img", { name: "CoinGecko", exact: true })).toBeVisible();
-    await expect(market).toHaveAttribute("data-market-layout", "dashboard");
     const home = page.getByTestId("home-dashboard");
     const actions = home.getByRole("navigation", { name: "Wallet actions", exact: true });
     for (const label of ["Top up", "Withdraw", "Send", "Receive"]) await expect(actions.getByRole("link", { name: label, exact: true })).toBeVisible();
-    await market.locator("details > summary").click();
     price = 0.3;
-    await market.getByRole("button", { name: "Refresh prices", exact: true }).click();
-    await expect(market.locator("[data-market-estimate]")).toHaveText("≈ $3,000.00 USD");
+    await prices.getByRole("button", { name: "Refresh prices", exact: true }).click();
+    await expect(estimate).toHaveText("≈ $3,000.60");
     expect(fixture.calls.quotes).toBe(2);
     expect(fixture.calls.walletFailuresVerified).toBe(1);
     expect(fixture.calls.forbidden).toEqual([]);
@@ -108,12 +113,12 @@ test.describe("CoinGecko wallet estimates, isolated browser QA", () => {
     let now = Date.now(), price = 0.25;
     await page.clock.install({ time: new Date(now) });
     const fixture = await setup(page, () => quote(now, price));
-    const market = await openHome(page);
-    await expect(market.locator("[data-market-estimate]")).toHaveText("≈ $2,500.00 USD");
+    const { estimate } = await openHome(page);
+    await expect(estimate).toHaveText("≈ $2,500.50");
     now += 61_000;
     price = 0.4;
     await page.clock.fastForward(61_000);
-    await expect(market.locator("[data-market-estimate]")).toHaveText("≈ $4,000.00 USD");
+    await expect(estimate).toHaveText("≈ $4,000.80");
     expect(fixture.calls.quotes).toBe(2);
     expect(fixture.calls.walletFailuresVerified).toBe(1);
     expect(fixture.calls.forbidden).toEqual([]);
@@ -125,28 +130,30 @@ test.describe("CoinGecko wallet estimates, isolated browser QA", () => {
     let body: object = quote(now, 0.25, "stale", 121_000);
     await page.clock.install({ time: new Date(now) });
     const fixture = await setup(page, () => body);
-    const market = await openHome(page);
-    await expect(market).toHaveAttribute("data-market-value", "stale");
-    await expect(market.locator("[data-market-estimate]")).toHaveText("≈ $2,500.00 USD");
-    await expect(market.locator("summary")).toContainText("Last known price");
+    const { estimate, priceDetails } = await openHome(page);
+    await expect(priceDetails).toHaveAttribute("data-price-status", "stale");
+    await expect(estimate).toHaveText("≈ $2,500.50");
+    await priceDetails.click();
+    const prices = page.getByRole("dialog", { name: "Prices", exact: true });
+    await expect(prices).toContainText("Last known prices · stale");
     now += 181_000;
     body = { status: "unavailable", source: "CoinGecko", reason: "provider-unavailable" };
     await page.clock.fastForward(181_000);
-    await expect(market).toHaveAttribute("data-market-value", "unavailable");
-    await expect(market.locator("[data-market-estimate]")).toHaveText("USD · Market price unavailable");
-    await expect(market.locator("[data-market-estimate]")).not.toContainText("$0");
-    await expect(market.locator("[data-native-balance]")).toHaveText("10000 XLM");
+    await expect(priceDetails).toHaveAttribute("data-price-status", "unavailable");
+    await expect(estimate).toHaveText("Market price unavailable");
+    await expect(estimate).not.toContainText("$0");
+    await expect(priceDetails).toContainText("10000 XLM");
     expect(fixture.calls.forbidden).toEqual([]);
     expect(fixture.errors).toEqual([]);
   });
 
   test("unavailable market data never falls back to a fixed balance valuation", async ({ page }) => {
     const fixture = await setup(page, () => ({ status: "unavailable", source: "CoinGecko", reason: "not-configured" }));
-    const market = await openHome(page);
-    await expect(market).toHaveAttribute("data-market-value", "unavailable");
-    await expect(market.locator("[data-market-estimate]")).toHaveText("USD · Market price unavailable");
-    await expect(market.locator("[data-market-estimate]")).not.toContainText("$1,120");
-    await expect(market.locator("[data-market-estimate]")).not.toContainText("$0");
+    const { estimate, priceDetails } = await openHome(page);
+    await expect(priceDetails).toHaveAttribute("data-price-status", "unavailable");
+    await expect(estimate).toHaveText("Market price unavailable");
+    await expect(estimate).not.toContainText("$1,120");
+    await expect(estimate).not.toContainText("$0");
     expect(fixture.calls.forbidden).toEqual([]);
     expect(fixture.errors).toEqual([]);
   });
@@ -156,7 +163,7 @@ test.describe("CoinGecko wallet estimates, isolated browser QA", () => {
       await page.setViewportSize(viewport);
       const fixture = await setup(page, () => quote(Date.now()));
       await mockHomeCauses(page, []);
-      const market = await openHome(page);
+      const { wallet } = await openHome(page);
       const geometry = await page.evaluate(() => {
         const frame = document.querySelector<HTMLElement>(".sl-app-frame")!;
         const main = document.querySelector<HTMLElement>("#app-content")!;
@@ -167,12 +174,13 @@ test.describe("CoinGecko wallet estimates, isolated browser QA", () => {
       expect(geometry.mainContent).toBeLessThanOrEqual(geometry.mainWidth + 1);
       expect(geometry.documentWidth).toBeLessThanOrEqual(geometry.viewportWidth + 1);
       const causes = page.locator('section[aria-labelledby="prototype-home-causes"]');
-      await expect(causes.getByRole("status")).toContainText("No open Testnet causes right now.");
+      await expect(causes.getByRole("status")).toContainText("No causes yet");
+      await expect(causes.getByRole("status")).toContainText("Start the first one.");
       await expect(causes.getByRole("link", { name: "See all", exact: true })).toHaveCount(0);
-      await expect(causes.getByRole("link", { name: "Create cause", exact: true })).toHaveAttribute("href", "/create");
+      await expect(causes.getByRole("button", { name: "Create cause", exact: true })).toBeVisible();
       expect(fixture.calls.forbidden).toEqual([]);
       expect(fixture.errors).toEqual([]);
-      await expect(market.locator("[data-native-balance]")).toBeVisible();
+      await expect(wallet.locator("[data-native-stroops]")).toBeVisible();
     });
   }
 });

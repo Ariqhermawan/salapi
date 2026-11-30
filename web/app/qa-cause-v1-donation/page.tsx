@@ -4,7 +4,7 @@ import CauseV1DonationScreen from "@/components/screens/CauseV1DonationScreen";
 
 /** Development-only amount-step harness for local Cause v1 visual checks. */
 export default async function CauseV1DonationQaPage() {
-  if (process.env.NODE_ENV !== "development") notFound();
+  if (process.env.NODE_ENV !== "development" && process.env.SALAPI_E2E_HARNESS !== "1") notFound();
   const campaign: CauseV1Campaign = {
     id: "90002",
     config: {

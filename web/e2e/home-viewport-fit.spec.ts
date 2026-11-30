@@ -203,6 +203,7 @@ test("Home empty state matches the source 390x844 Light frame", async ({ page })
   const home = homeLocator(page);
   await expect(frame).toHaveAttribute("data-theme", "light");
   await expect(home).toHaveAttribute("data-fit", "full");
+  await expect(home.getByText("Guest account", { exact: true })).toBeVisible();
   await expect(home.getByRole("heading", { name: "No causes yet" })).toBeVisible();
   const geometry = await page.evaluate(() => {
     const frame = document.querySelector<HTMLElement>(".sl-app-frame-preview")!;

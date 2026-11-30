@@ -7,6 +7,7 @@ import { requireWalletState } from "@/lib/wallet-state";
 import { readPublicHomeCauses, type HomeCauseCatalog } from "@/lib/home-campaigns";
 import { isLocalPreview } from "@/lib/local-preview";
 import { useAccountPhoto } from "@/components/useAccountPhoto";
+import { supabaseConfigured } from "@/lib/supabase/env";
 import PrototypeHomeScreen, { type PrototypeHomeLiveData } from "@/components/screens/PrototypeHomeScreen";
 
 export default function Home() {
@@ -16,7 +17,7 @@ export default function Home() {
 
 function LiveHome() {
   const photo = useAccountPhoto();
-  const guest = photo.code === "unauthenticated";
+  const guest = photo.code === "unauthenticated" || (!supabaseConfigured() && photo.status === "ready" && !photo.profile);
   const [wallet, setWallet] = useState<PrototypeHomeLiveData["wallet"]>(null);
   const [handle, setHandle] = useState<string | null>(null);
   const [walletError, setWalletError] = useState("");

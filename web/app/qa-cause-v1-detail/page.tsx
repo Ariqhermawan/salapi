@@ -6,7 +6,7 @@ import CauseV1DetailScreen from "@/components/screens/CauseV1DetailScreen";
 export default async function CauseV1DetailQaPage({ searchParams }: {
   searchParams: Promise<{ tab?: string; rate?: string; report?: string }>;
 }) {
-  if (process.env.NODE_ENV !== "development") notFound();
+  if (process.env.NODE_ENV !== "development" && process.env.SALAPI_E2E_HARNESS !== "1") notFound();
   const query = await searchParams;
   const campaign: CauseV1Campaign = {
     id: "90001",

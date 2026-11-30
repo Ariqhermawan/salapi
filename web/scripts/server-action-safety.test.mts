@@ -606,6 +606,7 @@ function sendSetup(options: { storage?: Map<string, string>; unavailable?: boole
       useState: (initial: unknown) => { const i = cursor++; if (!(i in state)) state[i] = initial; return [state[i], (value: unknown) => { state[i] = typeof value === "function" ? value(state[i]) : value; }]; },
       useRef: (initial: unknown) => { const i = cursor++; if (!(i in state)) state[i] = { current: initial }; return state[i]; },
       useId: () => "isolated-safety-review-title",
+      useCallback: <T extends (...args: never[]) => unknown>(callback: T) => callback,
       useEffect: (effect: () => void) => { const i = cursor++; if (!(i in state)) { state[i] = true; effects.push(effect); } },
       useTransition: () => [false, (callback: () => Promise<unknown>) => { transitions.push(callback()); }],
     },
@@ -631,7 +632,11 @@ function sendSetup(options: { storage?: Map<string, string>; unavailable?: boole
       cancelUsernameSend: async () => ({ ok: true }),
       checkSubmittedTransfer: async (value: string) => { calls.statuses++; assert.equal(value, hash); if (options.status === "throw") throw Error("Isolated read error"); return options.status ?? { ok: false, pending: true, hash, error: "Still unknown" }; },
     },
-  }, { window: {}, sessionStorage: {
+  }, { AbortController, AbortSignal, URLSearchParams, fetch: async (input: string) => {
+    if (input.startsWith("/api/transfers/recipient-suggestions?")) return { ok: true, json: async () => ({ suggestions: [] }) };
+    if (input.startsWith("/api/transfers/recipient-identity?")) return { ok: true, json: async () => ({ profile: null }) };
+    throw new Error("No external request is authorized");
+  }, window: {}, sessionStorage: {
     getItem: (key: string) => { if (options.unavailable) throw Error("Isolated storage error"); return storage.get(key) ?? null; },
     setItem: (key: string, value: string) => { if (options.unavailable) throw Error("Isolated storage error"); calls.writes++; storage.set(key, value); },
     removeItem: (key: string) => { storage.delete(key); },

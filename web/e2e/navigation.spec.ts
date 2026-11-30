@@ -68,7 +68,7 @@ test("Main tabs navigate to Home, Arisan, Cause creation, Activity and You", asy
   await expect(createRoom).toBeVisible();
   await page.getByRole("navigation", { name: "Main navigation", exact: true }).getByRole("button", { name: "Cause", exact: true }).click();
   await expect(page).toHaveURL(/\/create$/);
-  await expect(page.getByText("Create cause", { exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Create cause", exact: true })).toBeVisible();
   await home(page);
   await page.getByRole("navigation", { name: "Main navigation", exact: true }).getByRole("button", { name: "Activity", exact: true }).click();
   await expect(page).toHaveURL(/\/activity$/);

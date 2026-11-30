@@ -47,15 +47,18 @@ async function mount(page: Page, width = 390, stream = true, withQuote = false) 
     const priceSnapshot=${withQuote}
       ? {status:'fresh',source:'CoinGecko',fetchedAt:quoteTime,assets:{xlm:{prices:{usd:0.2},updatedAt:quoteTime},usdc:{prices:{usd:1},updatedAt:quoteTime}}}
       : {status:'unavailable',source:'CoinGecko'};
+    let activeTab='personal',root;
     const auths=new Set(),cache={},modules={${Object.entries(sources).map(([id, code]) => `${JSON.stringify(id)}:(module,exports,require)=>{${code}\n}`).join(",")}};
     function require(id){if(id in stubs)return stubs[id];if(cache[id])return cache[id].exports;if(!modules[id])throw Error('Unexpected dependency '+id);const m=cache[id]={exports:{}};modules[id](m,m.exports,require);return m.exports;}
     const React=()=>require('react');
     const stubs={
+      '@remixicon/react':new Proxy({},{get:()=>()=>null}),
       'next/link':{__esModule:true,default:p=>React().createElement('a',p,p.children)},
       'next/image':{__esModule:true,default:({fill,unoptimized,style,...p})=>React().createElement('img',{...p,style:fill?{position:'absolute',inset:0,width:'100%',height:'100%',...style}:style})},
       '@/components/AccountAvatar':{__esModule:true,default:p=>React().createElement('span',{'aria-label':p.alt},p.name.slice(0,1))},
       '@/components/MarketPricesProvider':{useMarketPrices:()=>({prices:priceSnapshot})},
       '@/components/I18nProvider':{useT:()=>({currency:'en',locale:'en'})},
+      'next/navigation':{useRouter:()=>({replace(path){activeTab=new URL(path,'https://activity-fixture.test').searchParams.get('tab')||'personal';root.render(React().createElement(require('screen').default));}}),useSearchParams:()=>new URLSearchParams(activeTab==='proof'?'tab=proof':'')},
       '@/lib/ui/useGoBack':{useGoBack:()=>()=>{}},
       '@/lib/ui/currency':{formatLocal:String},
       '@/lib/local-preview':{isLocalPreview:false,PREVIEW_WALLET:{}},
@@ -81,7 +84,8 @@ async function mount(page: Page, width = 390, stream = true, withQuote = false) 
     Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async value=>{f.clipboard=value;}}});
     f.incoming=()=>{f.items=[f.item('300','70000000'),...f.items];for(const s of f.streams)if(!s.closed)s.onmessage?.()};
     f.auth=id=>{f.owner=id;for(const cb of auths)cb(id?'SIGNED_IN':'SIGNED_OUT',id?{user:{id}}:null)};
-    require('react-dom/client').createRoot(document.getElementById('fixture-root')).render(React().createElement(require('screen').default));
+    root=require('react-dom/client').createRoot(document.getElementById('fixture-root'));
+    root.render(React().createElement(require('screen').default));
   ` });
   await expect(page.getByRole("heading", { name: "Activity", exact: true })).toBeVisible();
   await page.clock.runFor(250);
@@ -94,18 +98,17 @@ async function incoming(page: Page) {
 for (const width of [375, 1280]) test(`compact Activity and open receipt survive a background transfer at ${width}px`, async ({ page }, testInfo) => {
   const errors: string[] = []; page.on("pageerror", e => errors.push(e.message));
   await mount(page, width, true, true);
-  const first = page.locator("[data-activity-native-amount]").first(); await expect(first).toHaveText("+1");
-  const estimate = page.locator('[data-activity-equivalent="fresh"]').first();
-  await expect(estimate).toHaveText("≈ 0.20 USDC · Market estimate");
-  const primary = await first.boundingBox();
-  const secondary = await estimate.boundingBox();
-  expect(primary && secondary && primary.y < secondary.y && primary.height > secondary.height).toBe(true);
+  const first = page.locator("[data-activity-native-amount]").first(); await expect(first).toContainText("+1");
+  const firstReceipt = page.locator("[data-activity-receipt-trigger]").first();
+  const amountBounds = await first.boundingBox();
+  const dateBounds = await firstReceipt.locator("time").boundingBox();
+  expect(amountBounds && dateBounds && Math.abs(amountBounds.y + amountBounds.height / 2 - dateBounds.y - dateBounds.height / 2)).toBeLessThan(12);
 
   const campaigns = page.locator('[data-activity-purpose="campaign-donation"]');
   const linked = campaigns.first();
   await expect(linked).toContainText(campaignTitle);
-  await expect(linked.locator("[data-activity-native-amount]")).toHaveText("−1");
-  await expect(linked.locator('[data-activity-equivalent="fresh"]')).toHaveText("≈ 0.20 USDC · Market estimate");
+  await expect(linked.locator("[data-activity-native-amount]")).toContainText("−1");
+  await expect(linked.locator('[data-activity-equivalent]')).toHaveCount(0);
   const cover = linked.locator(`img[src="${coverPath}"]`);
   await expect(cover).toBeVisible();
   await expect.poll(() => cover.evaluate(image => (image as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
@@ -154,7 +157,7 @@ for (const width of [375, 1280]) test(`compact Activity and open receipt survive
   await expect(details.getByText(counterparty, { exact: true })).toBeVisible();
   await expect(stellarLink).toBeVisible();
   const scrollPosition = await page.locator("#app-content").evaluate(e => e.scrollTop);
-  await incoming(page); await expect(first).toHaveText("+7");
+  await incoming(page); await expect(first).toContainText("+7");
   await expect(page.locator("[data-activity-native-amount]")).toHaveCount(13);
   await expect(dialog).toBeVisible();
   await expect(details).toHaveAttribute("open", "");
@@ -180,9 +183,9 @@ for (const width of [375, 1280]) test(`compact Activity and open receipt survive
 });
 test("periodic fallback catches an incoming transfer without a functioning ledger stream", async ({ page }) => {
   await mount(page, 390, false); await incoming(page);
-  await expect(page.locator("[data-activity-native-amount]").first()).toHaveText("+1");
+  await expect(page.locator("[data-activity-native-amount]").first()).toContainText("+1");
   await page.clock.fastForward(15_000); await page.clock.runFor(250);
-  await expect(page.locator("[data-activity-native-amount]").first()).toHaveText("+7");
+  await expect(page.locator("[data-activity-native-amount]").first()).toContainText("+7");
 });
 test("hidden/public-proof pages stop reads, foreground resumes and logout rejects a late private response", async ({ page }) => {
   await mount(page);
@@ -193,12 +196,12 @@ test("hidden/public-proof pages stop reads, foreground resumes and logout reject
   await page.getByRole("tab", { name: "My activity", exact: true }).click(); await page.clock.runFor(250);
   await page.evaluate(() => { const f=(window as unknown as {fixture:{visibility:string}}).fixture;f.visibility='hidden';document.dispatchEvent(new Event('visibilitychange')); });
   await incoming(page); await page.clock.fastForward(30_000);
-  await expect(page.locator("[data-activity-native-amount]").first()).toHaveText("+1");
+  await expect(page.locator("[data-activity-native-amount]").first()).toContainText("+1");
   await page.evaluate(() => { const f=(window as unknown as {fixture:{visibility:string}}).fixture;f.visibility='visible';document.dispatchEvent(new Event('visibilitychange')); });
-  await page.clock.runFor(250); await expect(page.locator("[data-activity-native-amount]").first()).toHaveText("+7");
+  await page.clock.runFor(250); await expect(page.locator("[data-activity-native-amount]").first()).toContainText("+7");
   await page.evaluate(() => { (window as unknown as {fixture:{hold:boolean}}).fixture.hold=true; });
   await page.getByRole("button", { name: "Refresh activity", exact: true }).click();
-  await expect(page.locator("[data-activity-native-amount]").first()).toHaveText("+7");
+  await expect(page.locator("[data-activity-native-amount]").first()).toContainText("+7");
   await page.evaluate(() => { const f=(window as unknown as {fixture:{auth(id:null):void;pending:(()=>void)[]}}).fixture;f.auth(null);for(const reply of f.pending)reply(); });
   await expect(page.getByRole("heading", { name: "Sign in to see your transfers." })).toBeVisible();
   await expect(page.locator("[data-activity-native-amount]")).toHaveCount(0);

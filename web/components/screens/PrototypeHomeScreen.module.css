@@ -213,6 +213,7 @@
 .liveHome .tiles { height:auto; min-height:68px; grid-template-columns:minmax(0,1fr) minmax(0,1.4fr) minmax(0,1fr); margin-top:10px; }
 .liveHome .tile { min-height:0; gap:1px; padding:4px 4px 5px; }
 .liveHome .tile:not(:nth-child(2)) { margin-top:8px; }
+
 .liveHome .tile > img { width:28px; height:18px; }
 .liveHome .tile > strong { font-size:13px; line-height:16px; letter-spacing:-.015em; }
 .liveHome .tile:nth-child(2) > strong { font-size:14px; line-height:18px; }
