@@ -5,49 +5,48 @@ import { selectCauseV2PayoutKycMode } from "../lib/cause-v2-kyc-mode.ts";
 
 const source = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
 
-test("explicit Testnet waiver proceeds when the Sumsub binding lookup fails", async () => {
-  let waiverWrites = 0;
+test("explicit Testnet waiver is prepared without Sumsub or an attestor write", async () => {
+  let sumsubReads = 0;
   const mode = await selectCauseV2PayoutKycMode({
     waiverOptIn: true,
+    waiverEnabled: true,
+    readSumsubPass: async () => { sumsubReads += 1; return null; },
+    recordSumsubPass: async () => assert.fail("No Sumsub pass was returned."),
+  });
+  assert.equal(mode, "testnet_waiver");
+  assert.equal(sumsubReads, 0);
+});
+
+test("an opted-in waiver still fails closed when the Testnet method is disabled", async () => {
+  let sumsubReads = 0;
+  await assert.rejects(() => selectCauseV2PayoutKycMode({
+    waiverOptIn: true,
+    waiverEnabled: false,
+    readSumsubPass: async () => { sumsubReads += 1; return null; },
+    recordSumsubPass: async () => assert.fail("No Sumsub pass was returned."),
+  }), /Testnet-only KYC waiver is disabled/);
+  assert.equal(sumsubReads, 0);
+});
+
+test("Sumsub lookup failures remain fail-closed without an explicit Testnet waiver", async () => {
+  await assert.rejects(() => selectCauseV2PayoutKycMode({
+    waiverOptIn: false,
     waiverEnabled: true,
     readSumsubPass: async () => { throw new Error("Sumsub approval binding is unavailable."); },
     recordSumsubPass: async () => assert.fail("No Sumsub pass was returned."),
-    recordTestnetWaiver: async () => { waiverWrites += 1; },
-  });
-  assert.equal(mode, "testnet_waiver");
-  assert.equal(waiverWrites, 1);
+  }), /Sumsub approval binding is unavailable/);
 });
 
-test("Sumsub lookup failures remain fail-closed unless both waiver controls are set", async () => {
-  for (const { waiverOptIn, waiverEnabled } of [
-    { waiverOptIn: false, waiverEnabled: true },
-    { waiverOptIn: true, waiverEnabled: false },
-  ]) {
-    let waiverWrites = 0;
-    await assert.rejects(() => selectCauseV2PayoutKycMode({
-      waiverOptIn,
-      waiverEnabled,
-      readSumsubPass: async () => { throw new Error("Sumsub approval binding is unavailable."); },
-      recordSumsubPass: async () => assert.fail("No Sumsub pass was returned."),
-      recordTestnetWaiver: async () => { waiverWrites += 1; },
-    }), /Sumsub approval binding is unavailable|Testnet-only KYC waiver is disabled/);
-    assert.equal(waiverWrites, 0);
-  }
-});
-
-test("a durable Sumsub pass still wins when the Testnet waiver is enabled", async () => {
-  let waiverWrites = 0;
+test("a durable Sumsub pass is recorded when no waiver is selected", async () => {
   let recordedPass: string | null = null;
   const mode = await selectCauseV2PayoutKycMode({
-    waiverOptIn: true,
+    waiverOptIn: false,
     waiverEnabled: true,
     readSumsubPass: async () => "approved-at-123",
     recordSumsubPass: async pass => { recordedPass = pass; },
-    recordTestnetWaiver: async () => { waiverWrites += 1; },
   });
   assert.equal(mode, "sumsub");
   assert.equal(recordedPass, "approved-at-123");
-  assert.equal(waiverWrites, 0);
 });
 
 test("ordinary create and donation routes use Cause v2 while V1 stays addressable", () => {
@@ -66,6 +65,19 @@ test("ordinary create and donation routes use Cause v2 while V1 stays addressabl
   assert.match(manageAlias, /id\.startsWith\("v1-"\)/);
   for (const action of ["donate", "submit_proof", "rate", "release", "refund"])
     assert.match(actions + source("../app/cause-v2-actions.ts"), new RegExp(`cause_v2_${action}`));
+});
+
+test("Cause v2 defaults to its verified Testnet deployment and rejects malformed overrides", () => {
+  const stellar = source("../lib/server/stellar.ts");
+  assert.match(stellar, /causeCampaignV2: "CABBME6VEIDBDUKDBRFIUMN7F2SP53LUR5MC5YALRVZVAMZTCEH2RD6Z"/);
+  assert.match(stellar, /configured === undefined \? CONTRACTS\.causeCampaignV2 : configured\.trim\(\)/);
+  assert.match(stellar, /StrKey\.isValidContract\(id\) && id !== causeCampaignV1Id\(\)/);
+});
+
+test("Cause v2 ratings encode the optional comment hash as Soroban None", () => {
+  const action = source("../app/cause-v2-actions.ts");
+  assert.equal((action.match(/xdr\.ScVal\.scvVoid\(\)/g) ?? []).length, 2);
+  assert.doesNotMatch(action, /xdr\.ScVal\.scvVec\(\[\]\)/);
 });
 
 test("V2 proof stays private until the exact hash and image are verified against Stellar", () => {
@@ -108,20 +120,21 @@ test("claim and refund actions preserve donor approval, exact KYC cutoff, and ch
   assert.match(action, /rating !== null/);
   assert.match(action, /payoutKycMode\(campaign, index, waiverOptIn\)/);
   assert.match(action, /selectCauseV2PayoutKycMode\(/);
-  assert.match(kycMode, /waiverOptIn !== true/);
+  assert.match(kycMode, /if \(input\.waiverOptIn === true\)/);
+  assert.match(action, /method = "release_testnet"/);
   assert.match(kycMode, /if \(lookupFailed\)/);
-  assert.match(kycMode, /waiverEnabled/);
+  assert.match(action, /method: "release_testnet"/);
   assert.match(action, /p\.kycMode !== "sumsub" && p\.kycMode !== "testnet_waiver"/);
   assert.match(action, /p\.testnetWaiverOptIn !== \(p\.kycMode === "testnet_waiver"\)/);
   assert.match(action, /after\.campaign\.stages\[stageIndex\]\?\.released/);
   assert.match(action, /gross_stages\.slice\(campaign\.currentStage\)/);
   assert.match(action, /attestCauseV2KycPass\(pass\)/);
-  assert.match(server, /process\.env\.CAUSE_V2_TESTNET_KYC_WAIVER === "1"/);
+  assert.match(server, /setting === "1" \|\| \(setting === undefined && causeCampaignV2Id\(\) === CONTRACTS\.causeCampaignV2\)/);
   assert.match(server, /attest_testnet_kyc_waiver/);
   assert.match(manager, /Use Testnet-only KYC waiver for this claim/);
-  assert.match(manager, /This is not a Sumsub approval/);
+  assert.match(manager, /Confirming records the waiver on Testnet and sends this stage payout/);
   assert.match(manager, /checked=\{testnetWaiverOptIn\}/);
   assert.match(manager, /Confirm Testnet transaction/);
-  assert.match(source("../.env.example"), /CAUSE_V2_TESTNET_KYC_WAIVER=0/);
+  assert.match(source("../.env.example"), /CAUSE_V2_TESTNET_KYC_WAIVER=1/);
   assert.doesNotMatch(action, /mock|simulat/i);
 });

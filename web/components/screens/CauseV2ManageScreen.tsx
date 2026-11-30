@@ -297,7 +297,7 @@ export default function CauseV2ManageScreen({ campaign: initialCampaign, section
           {!view?.kycApproved && <p className={styles.notice}>Sumsub Sandbox approval keeps claims open after 30 days when recorded by the cutoff. Without an on-time pass or waiver, donors can refund unreleased funds at day 30.</p>}
           {view?.owner && view.testnetKycWaiverEnabled && !view.kycApproved && <label className={styles.waiverOption}>
             <input type="checkbox" checked={testnetWaiverOptIn} onChange={event => setTestnetWaiverOptIn(event.target.checked)} />
-            <span><strong>Use Testnet-only KYC waiver for this claim</strong><small>This explicit test bypass records a separate waiver on Testnet, keeps this stage claimable after day 30, and is not Sumsub verification.</small></span>
+            <span><strong>Use Testnet-only KYC waiver for this claim</strong><small>Confirming records the waiver on Testnet and sends this stage payout. This is not identity verification.</small></span>
           </label>}
           {view?.owner && !view.kycApproved && !view.testnetKycWaiverEnabled && <p className={styles.hint}>The Testnet-only waiver is disabled. Complete Sumsub verification to claim.</p>}
           {error && <p className={styles.error} role="alert">{error}</p>}
@@ -336,7 +336,7 @@ export default function CauseV2ManageScreen({ campaign: initialCampaign, section
         {review.kind === "proof" ? <p>{review.value.title} · stage {review.value.stageIndex + 1}. The photo hash and note will be anchored on Stellar.</p>
           : <p>{reviewAmount} {review.kind === "release" ? `to ${review.value.beneficiary.slice(0,7)}…${review.value.beneficiary.slice(-5)}` : "to your donor wallet"}.</p>}
         {review.kind === "release" && review.value.kycMode === "testnet_waiver" &&
-          <p className={styles.notice}>Testnet-only KYC waiver selected and recorded for this stage. It is not a Sumsub approval, keeps this payout claimable after day 30, and the contract rejects the waiver on Mainnet.</p>}
+          <p className={styles.notice}>Testnet-only KYC waiver selected. Confirming records it on Testnet and releases this stage. It is not Sumsub approval or identity verification.</p>}
         <p>Maximum network fee · {xlm(reviewFee)}</p>
         {error && <p className={styles.error} role="alert">{error}</p>}
         {receipt?.pending && <p className={styles.notice}>{receipt.message}</p>}

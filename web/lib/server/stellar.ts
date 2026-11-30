@@ -37,6 +37,7 @@ export const CONTRACTS = {
   donationCampaign: "CC6D7P35SVCNZLOKTHKDNH4S2ZELYHBP5UO3IWADFORKEF7BCSBY37FU",
   recurringCampaign: "CDI6V4XTDDDAVW5GLJE6JOZ4AZO3TWCUJ54ZWYOTQFUNX4HXIJVPKK24",
   causeCampaignV1: "CBXKHSDDOZPMPXSKVQ6IYWGZFJK44PGOY6MEGAL7Y7NQTZHSMC7CC2WD",
+  causeCampaignV2: "CABBME6VEIDBDUKDBRFIUMN7F2SP53LUR5MC5YALRVZVAMZTCEH2RD6Z",
   usernameRegistry: "CDDINUQXTF6SHZN2ZJ36IT7P4YOJ3OZN3H6LTYHVCQ35YYO7YTAWM4G3",
   scheduledArisan: "CC6FH4DNOCXAZM5Z6BTZ7G6IJKPLACXUZRW4I5QCZEHRNRYRNLYYEMAL",
   arisanRoomsPrototype: "CAMVA5XVOO4ZXYHI7JDOV3G6YEHBVWN4XJPQBQJDQE2PC4V3NQWNCSTM",
@@ -557,7 +558,10 @@ export function causeCampaignV1Id(): string | null {
 }
 // Separate immutable v2 deployment; never fall back to or submit v1 actions.
 export function causeCampaignV2Id(): string | null {
-  const id = process.env.CAUSE_CAMPAIGN_V2_CONTRACT_ID?.trim();
+  // This immutable Testnet deployment has been verified on-chain; an explicit
+  // override is still required to switch deployments.
+  const configured = process.env.CAUSE_CAMPAIGN_V2_CONTRACT_ID;
+  const id = configured === undefined ? CONTRACTS.causeCampaignV2 : configured.trim();
   return id && StrKey.isValidContract(id) && id !== causeCampaignV1Id() ? id : null;
 }
 export const FRIENDS = [

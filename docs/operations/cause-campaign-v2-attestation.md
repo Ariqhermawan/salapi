@@ -1,70 +1,63 @@
-# Cause Campaign v2 payout attestation
+# Cause Campaign v2 Testnet payout
 
-`cause-campaign-v2` is an isolated Soroban package. It copies the v1 campaign
-state machine, funding, fees, staged allocation, donor review, direct escrow,
-and gross-refund rules. Its only settlement change is that `release` also
-requires a valid payout attestation. The existing v1 source, deployed contract,
-read interface, and funds are untouched; there is no v1-to-v2 state migration.
-V2 has no application adapter or deployment script and has not been deployed.
-Escrow remains held directly by the V2 contract. It pays stage fees and the
-beneficiary only through an attested release; the copied refund path returns
-gross allocations for unreleased stages under the existing deadlines. This
-clone has not had an independent security audit.
+Cause v2 is deployed on Stellar Testnet and is the default app contract unless
+`CAUSE_CAMPAIGN_V2_CONTRACT_ID` explicitly overrides it. V1 remains separately
+addressable; its contract, balances, and refund path are unchanged.
 
-## Attestation interface
-
-V2 pins an Ed25519 public key at construction. The key has no setter. The
-organizer still authorizes `release`; the second requirement is a signature
-over `PayoutAttestation`, encoded as the Soroban contract type's canonical
-`ScVal` XDR:
-
-| Field | On-chain check |
+| Item | Value |
 |---|---|
-| `domain` | Exactly `salapi:cause:v2:payout:1` |
-| `network_id` | Equals the current ledger network ID |
-| `contract_id` | Equals this contract's address |
-| `campaign_id` | Equals the release argument |
-| `stage_index` | Equals the current stage |
-| `payout_wallet` | Equals the campaign's immutable beneficiary |
-| `issued_at` | Not in the future and no more than 300 seconds old |
-| `expires_at` | Strictly later than now and no more than 300 seconds after issue |
-| `nonce` | Nonzero and unused by this contract |
+| Contract | [`CABBME6VEIDBDUKDBRFIUMN7F2SP53LUR5MC5YALRVZVAMZTCEH2RD6Z`](https://stellar.expert/explorer/testnet/contract/CABBME6VEIDBDUKDBRFIUMN7F2SP53LUR5MC5YALRVZVAMZTCEH2RD6Z) |
+| Version | 2 |
+| WASM SHA-256 | `5ac646be1c1d2b263ca231902948d0332fc7399ceaf32c5f365e4a59abc3d851` |
+| Native XLM SAC | `CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC` |
+| Deployment transaction | [`3bc0147799c3172c5d72d26ffd20124dba229dabe7a01247b844365bc8047e7`](https://stellar.expert/explorer/testnet/tx/3bc0147799c3172c5d72d26ffd20124dba229dabe7a01247b844365bc8047e7) |
 
-`payout_attestation_message(attestation)` returns the exact XDR bytes the
-signer must sign. `release(id, attestation, signature)` repeats the contextual
-checks, verifies the Ed25519 signature with the constructor-pinned key, and
-reserves the nonce before the existing transfers. Nonce reservation and token
-transfers are atomic. A signature failure traps in the Soroban crypto host call
-and fails closed; contextual and replay failures return contract errors.
+## Payout paths
 
-The nonce marker is retained in persistent storage with the same TTL policy as
-campaign state. Its 300-second expiry also makes the exact signed message
-unusable after expiry, even if its marker is later pruned. The signing service
-must generate a fresh cryptographically random nonce for every attestation and
-must never reuse a nonce in a newly signed message.
+`release(id, attestation, signature)` remains available for a KYC pass signed
+by the immutable attestor key. This path requires
+`CAUSE_CAMPAIGN_V2_ATTESTOR_SECRET`, which must match the contract's pinned
+public key. Sumsub is currently skipped; do not configure a real KYC claim
+path with a Sandbox credential.
 
-## KYC boundary and required integration
+For this Testnet release, an organizer can explicitly select the Testnet-only
+waiver in the claim review. `release_testnet(id)` accepts only Stellar Testnet,
+requires organizer authorization, an approved proof and three distinct donor
+ratings, and records the waiver separately from `kyc_passed`. It transfers the
+stage's beneficiary amount and fixed fee shares atomically. It does not verify
+identity and is not valid for Mainnet. Do not present this waiver as KYC.
 
-This contract verifies that the pinned attestor approved the exact payout
-wallet. It cannot verify a Sumsub applicant or distinguish Sandbox from
-production evidence. A trusted backend signer must bind the verified applicant
-to that wallet and issue only after the required KYC check. Sumsub Sandbox
-approvals are test evidence only and must never cause a production attestation.
-Use a test-only key for Sandbox on a test deployment and a different,
-production-controlled key for production; do not share key material, secrets,
-or signing paths between those environments. The deterministic private key in
-the Rust unit tests is a fixture and must never be used outside tests.
+The waiver checkbox is unchecked by default. A claim proceeds only after the
+organizer selects it and confirms the Testnet transaction. The app reads back
+the release and waiver records before showing a confirmed receipt.
 
-Before using V2, the application/backend still needs to:
+## Verified Testnet flow
 
-1. Read V2 state and confirm the campaign is approved and the payout wallet is
-   the wallet tied to the organizer's production KYC record.
-2. Request a short-lived signature from the environment-specific attestor,
-   binding the current network, contract, campaign, stage, and wallet.
-3. Submit the signature with the organizer-authorized V2 `release` call and
-   handle an expired signature by requesting a new attestation.
-4. Configure and independently review production key custody, rotation by
-   redeployment, audit logging, rate limits, and recovery procedures.
+[Cause v2 Testnet payout evidence](../evidence/cause-v2-testnet-payout-20261201.md)
+records the exact campaign, proof, ratings, Testnet waiver, balance changes,
+and transaction hashes. Campaign 3 was funded by three distinct wallets,
+received an approved proof and three ratings, then released 2,790,000 stroops
+to the beneficiary. The contract atomically transferred 30,000 stroops each
+to the vault and Salapi and 150,000 stroops to the organizer. The final state
+was `Released` with zero escrow. The `kyc_passed` record remained empty.
 
-There is no V2 deployment, backend signer, migration, or app integration in
-this change. Until those pieces exist, no V2 payout can be attested or released.
+All amounts and wallets in that acceptance run are disposable Testnet QA;
+XLM from Friendbot has no real-world value. The run verifies the contract payout
+path, not hosted Supabase session behavior or a real-world payout partner.
+
+## Contract behavior and refund boundary
+
+The contract retains the v1 campaign accounting model: staged allocations,
+fixed fee destinations, donor proof review, and gross refunds for unreleased
+stages. Three distinct donor ratings unlock an approved payout stage. The
+30-day KYC window remains the limit for refunds: if there is no on-time Sumsub
+pass or Testnet waiver, unreleased gross allocations become refundable. A
+released stage remains final. Existing v1 escrow is not migrated or moved.
+
+`rate.comment_hash` is `Option<BytesN<32>>`; Soroban `None` is encoded as
+`SCV_VOID`, not an empty vector. The app now uses the correct encoding for both
+prepared and confirmed rating calls.
+
+The Rust contract suite covers successful Testnet payout, fee transfers,
+required proof and ratings, organizer authorization, Mainnet rejection, and the
+refund deadline. The contract has not had an independent security audit.

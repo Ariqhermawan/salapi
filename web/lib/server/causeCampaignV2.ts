@@ -30,9 +30,10 @@ export async function verifiedCauseV2Deployment() {
   return contractId;
 }
 
-/** Exact server-side opt-in. Never expose the attestor secret to the browser. */
+/** Enabled by default for the Testnet-only release method; the contract rejects it off Testnet. */
 export function causeV2TestnetKycWaiverEnabled() {
-  return process.env.CAUSE_V2_TESTNET_KYC_WAIVER === "1";
+  const setting = process.env.CAUSE_V2_TESTNET_KYC_WAIVER;
+  return setting === "1" || (setting === undefined && causeCampaignV2Id() === CONTRACTS.causeCampaignV2);
 }
 
 export async function publicCauseV2Detail(idValue: unknown, options: { allowUnlisted?: boolean } = {}) {

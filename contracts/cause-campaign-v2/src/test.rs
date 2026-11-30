@@ -2,8 +2,8 @@
 use super::*;
 use ed25519_dalek::{Signer, SigningKey};
 use soroban_sdk::{
-    testutils::{Address as _, Ledger},
-    vec,
+    testutils::{Address as _, Events, Ledger},
+    vec, TryFromVal,
 };
 
 struct Setup {
@@ -567,6 +567,137 @@ fn explicit_testnet_waiver_is_separate_from_sumsub_and_allows_that_stage_claim()
 
     s.release(id, 93);
     assert_eq!(s.client().campaign(&id).state, State::Released);
+}
+
+#[test]
+fn testnet_release_records_waiver_and_pays_the_approved_stage_without_attestor_input() {
+    let s = Setup::new();
+    let id = s.create(&s.cfg, &s.one_time_terms(20_000));
+    for donor in 0..3 {
+        s.donate(id, donor, 10_000);
+    }
+    s.proof_and_three_ratings(id, 0, 23, &[0, 1, 2]);
+    let approved_at = s
+        .client()
+        .campaign(&id)
+        .stages
+        .get(0)
+        .unwrap()
+        .approved_at
+        .unwrap();
+    s.time(approved_at + KYC_RELEASE_WINDOW_SECONDS - 1);
+
+    assert!(s.client().mock_auths(&[]).try_release_testnet(&id).is_err());
+    assert_eq!(s.client().campaign(&id).escrow, 30_000);
+
+    s.env.mock_all_auths();
+    let released_at = s.env.ledger().timestamp();
+    s.client().release_testnet(&id);
+    for topic in ["testwaive", "released"] {
+        assert!(s.env.events().all().iter().any(|event| {
+            event.0 == s.id
+                && soroban_sdk::Symbol::try_from_val(&s.env, &event.1.get(0).unwrap()).ok()
+                    == Some(soroban_sdk::Symbol::new(&s.env, topic))
+        }), "missing event: {topic}");
+    }
+
+    assert_eq!(s.balance(&s.vault), 300);
+    assert_eq!(s.balance(&s.salapi), 300);
+    assert_eq!(s.balance(&s.cfg.creator), 1_500);
+    assert_eq!(s.balance(&s.cfg.beneficiary), 27_900);
+    assert_eq!(s.balance(&s.id), 0);
+    for donor in 0..3 {
+        assert_eq!(s.balance(&s.donors.get(donor).unwrap()), 990_000);
+    }
+
+    let campaign = s.client().campaign(&id);
+    assert_eq!(campaign.escrow, 0);
+    assert_eq!(campaign.current_stage, 1);
+    assert_eq!(campaign.state, State::Released);
+    assert!(campaign.stages.get(0).unwrap().released);
+    assert_eq!(
+        s.client().testnet_kyc_waived(&id, &0, &s.cfg.beneficiary),
+        Some(released_at)
+    );
+    assert_eq!(s.client().kyc_passed(&s.cfg.beneficiary), None);
+}
+
+#[test]
+fn testnet_release_rejects_missing_proof_approval_or_three_ratings() {
+    let s = Setup::new();
+    let id = s.create(&s.cfg, &s.one_time_terms(20_000));
+    for donor in 0..3 {
+        s.donate(id, donor, 10_000);
+    }
+
+    assert_eq!(
+        s.client().try_release_testnet(&id),
+        Err(Ok(Error::BelowThreshold))
+    );
+    let proof = s.proof(24);
+    s.client()
+        .submit_proof(&id, &proof, &String::from_str(&s.env, "ipfs://proof"));
+    for donor_index in 0..2 {
+        s.client()
+            .rate(&id, &s.donors.get(donor_index).unwrap(), &5, &None);
+    }
+    let stage = s.client().campaign(&id).stages.get(0).unwrap();
+    assert!(!stage.approved);
+    assert_eq!(stage.ratings_count, 2);
+    assert_eq!(
+        s.client().try_release_testnet(&id),
+        Err(Ok(Error::BelowThreshold))
+    );
+    assert_eq!(s.client().campaign(&id).escrow, 30_000);
+    assert_eq!(
+        s.client().testnet_kyc_waived(&id, &0, &s.cfg.beneficiary),
+        None
+    );
+}
+
+#[test]
+fn testnet_release_rejects_mainnet_and_a_release_after_the_refund_deadline() {
+    let s = Setup::new();
+    let id = s.create(&s.cfg, &s.one_time_terms(20_000));
+    for donor in 0..3 {
+        s.donate(id, donor, 10_000);
+    }
+    s.proof_and_three_ratings(id, 0, 25, &[0, 1, 2]);
+    let approved_at = s
+        .client()
+        .campaign(&id)
+        .stages
+        .get(0)
+        .unwrap()
+        .approved_at
+        .unwrap();
+
+    s.env.ledger().set_network_id([
+        0x7a, 0xc3, 0x39, 0x97, 0x54, 0x4e, 0x31, 0x75, 0xd2, 0x66, 0xbd, 0x02, 0x24, 0x39, 0xb2,
+        0x2c, 0xdb, 0x16, 0x50, 0x8c, 0x01, 0x16, 0x3f, 0x26, 0xe5, 0xcb, 0x2a, 0x3e, 0x10, 0x45,
+        0xa9, 0x79,
+    ]);
+    assert_eq!(
+        s.client().try_release_testnet(&id),
+        Err(Ok(Error::InvalidAttestation))
+    );
+    assert_eq!(
+        s.client().testnet_kyc_waived(&id, &0, &s.cfg.beneficiary),
+        None
+    );
+
+    s.env.ledger().set_network_id(TESTNET_NETWORK_ID);
+    s.time(approved_at + KYC_RELEASE_WINDOW_SECONDS + 1);
+    assert_eq!(s.client().campaign(&id).state, State::Refundable);
+    assert_eq!(
+        s.client().try_release_testnet(&id),
+        Err(Ok(Error::BelowThreshold))
+    );
+    assert_eq!(s.client().campaign(&id).escrow, 30_000);
+    assert_eq!(
+        s.client().testnet_kyc_waived(&id, &0, &s.cfg.beneficiary),
+        None
+    );
 }
 
 #[test]
