@@ -110,14 +110,14 @@ test("landing handset shows the live Salapi app and accepts navigation", async (
   await expect.poll(() => appFrame!.url()).toContain("/you");
 });
 
-test.describe("desktop app theme", () => {
+test.describe("light app theme", () => {
   test.use({ isMobile: false, hasTouch: false, viewport: { width: 1440, height: 900 } });
 
-  test("keeps the desktop app frame dark while the handset UI remains light", async ({ page }) => {
+  test("keeps the app frame in Light mode on desktop and handset", async ({ page }) => {
     await page.goto("/", { waitUntil: "domcontentloaded", timeout: 45000 });
     const frame = page.locator(".sl-app-frame-preview");
-    await expect(frame).toHaveAttribute("data-theme", "dark", { timeout: 15000 });
-    expect(await frame.evaluate(element => getComputedStyle(element).backgroundColor)).toBe("rgb(23, 23, 23)");
+    await expect(frame).toHaveAttribute("data-theme", "light", { timeout: 15000 });
+    expect(await frame.evaluate(element => getComputedStyle(element).backgroundColor)).toBe("rgb(247, 247, 247)");
     await page.setViewportSize({ width: 390, height: 844 });
     await expect(frame).toHaveAttribute("data-theme", "light");
     expect(await frame.evaluate(element => getComputedStyle(element).backgroundColor)).toBe("rgb(247, 247, 247)");
