@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, type ChangeEvent } from "react";
 import { useRouter } from "next/navigation";
+import PrototypeDoodle from "@/components/screens/PrototypeDoodle";
 import { ArrowRight, HandHeart, Info, Megaphone, PencilSimple, ShieldCheck, SlidersHorizontal } from "@phosphor-icons/react";
 import { AppBar, Btn, Ico, IconButton, PoweredByStellar } from "@/components/ui/kit";
 import { useGoBack } from "@/lib/ui/useGoBack";
@@ -11,6 +12,7 @@ import type { CauseV1Campaign } from "@/lib/cause-campaign-v1";
 import {
   causeV1CheckManageAction, causeV1ConfirmManageAction, causeV1PendingManageAction,
   causeV1CheckMetadataEdit, causeV1ConfirmMetadataEdit, causeV1PrepareMetadataEdit,
+  causeV1CheckGoalEdit, causeV1ConfirmGoalEdit, causeV1PrepareGoalEdit,
   causeV1CreateCoverEditTicket, causeV1DiscardCoverEditAsset,
   causeV1PrepareManageAction, causeV1ReadOwnedCause, causeV1ReadOwnedCauses,
 } from "@/app/cause-v1-actions";
@@ -36,6 +38,30 @@ function metadataText(metadata: unknown, key: string, fallback: string) {
   }
   return fallback;
 }
+
+function metadataGoalCents(metadata: unknown) {
+  if (metadata && typeof metadata === "object" && !Array.isArray(metadata)) {
+    const goal = (metadata as Record<string, unknown>).goal;
+    if (goal && typeof goal === "object" && !Array.isArray(goal)) {
+      const cents = (goal as Record<string, unknown>).usdCents;
+      if (typeof cents === "number" && Number.isSafeInteger(cents) && cents >= 100 && cents <= 99_999_999) return cents;
+    }
+  }
+  return null;
+}
+
+function usdCents(cents: number) {
+  return `$${(cents / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
+
+function parseUsdCents(value: string) {
+  if (!/^\d{1,6}(?:\.\d{1,2})?$/.test(value)) return null;
+  const [whole, fraction = ""] = value.split(".");
+  const cents = Number(BigInt(whole) * 100n + BigInt(fraction.padEnd(2, "0")));
+  return Number.isSafeInteger(cents) && cents >= 100 && cents <= 99_999_999 ? cents : null;
+}
+
+function isUsdAmountDraft(value: string) { return /^\d{0,6}(?:\.\d{0,2})?$/.test(value); }
 
 function labelFor(campaign: CauseV1Campaign) {
   if (campaign.state !== "Funding") return causeV1StatusLabel(campaign);
@@ -90,7 +116,8 @@ function ManageCard({ campaign, onShare, onBack, shareLabel }: { campaign: Cause
 export default function CauseV1ManageScreen({ mode = "list", id = "", section = "" }: { mode?: Mode; id?: string; section?: string }) {
   const router = useRouter();
   const listMode = mode === "list";
-  const back = useGoBack(listMode ? "/you" : mode === "hub" ? "/manage" : `/manage/v1-${id}`);
+  const back = useGoBack(listMode ? "/you" : mode === "hub" ? "/manage"
+    : section === "goal" ? `/manage/v1-${id}/edit` : `/manage/v1-${id}`);
   const [list, setList] = useState<{ causes: CauseV1Campaign[]; nextBefore: string | null } | null>(null);
   const [cause, setCause] = useState<ManageCause | null>(null);
   const [error, setError] = useState("");
@@ -100,7 +127,7 @@ export default function CauseV1ManageScreen({ mode = "list", id = "", section = 
   const [confirmEnd, setConfirmEnd] = useState(false);
   const [pendingHash, setPendingHash] = useState("");
   const [pendingLink, setPendingLink] = useState("");
-  const [pendingKind, setPendingKind] = useState<"settings" | "edit_metadata">("settings");
+  const [pendingKind, setPendingKind] = useState<"settings" | "edit_metadata" | "update_goal">("settings");
   const [pendingError, setPendingError] = useState("");
   const [notice, setNotice] = useState("");
   const [refreshKey, setRefreshKey] = useState(0);
@@ -108,6 +135,7 @@ export default function CauseV1ManageScreen({ mode = "list", id = "", section = 
   const [editField, setEditField] = useState<EditField | null>(null);
   const [editText, setEditText] = useState("");
   const [editBusy, setEditBusy] = useState(false);
+  const [goalText, setGoalText] = useState("");
   const coverInput = useRef<HTMLInputElement>(null);
   const refresh = useCallback(() => setRefreshKey(value => value + 1), []);
 
@@ -133,8 +161,11 @@ export default function CauseV1ManageScreen({ mode = "list", id = "", section = 
       if (!active) return;
       if (!result.ok) { setError(result.error); setLoading(false); return; }
       setCause({ ownerId: result.ownerId, campaign: result.campaign, metadata: result.metadata });
+      const goal = metadataGoalCents(result.metadata);
+      if (goal !== null) setGoalText((goal / 100).toFixed(2));
       if (pending.ok && pending.pending) { setPendingHash(pending.pending.transactionHash); setPendingLink(pending.link ?? "");
-        setPendingKind(pending.pending.action === "edit_metadata" ? "edit_metadata" : "settings"); }
+        setPendingKind(pending.pending.action === "edit_metadata" ? "edit_metadata"
+          : pending.pending.action === "update_goal" ? "update_goal" : "settings"); }
       else if (!pending.ok) setPendingError(pending.error);
       else { setPendingError(""); setPendingKind("settings"); }
       setLoading(false);
@@ -147,8 +178,9 @@ export default function CauseV1ManageScreen({ mode = "list", id = "", section = 
     let active = true;
     let timer: ReturnType<typeof setTimeout>;
     const check = async () => {
-      const result = await (pendingKind === "edit_metadata"
-        ? causeV1CheckMetadataEdit(pendingHash) : causeV1CheckManageAction(pendingHash)).catch(() => null);
+      const result = await (pendingKind === "edit_metadata" ? causeV1CheckMetadataEdit(pendingHash)
+        : pendingKind === "update_goal" ? causeV1CheckGoalEdit(pendingHash)
+          : causeV1CheckManageAction(pendingHash)).catch(() => null);
       if (!active) return;
       if (!result) {
         setPendingError("Transaction status is temporarily unavailable. Do not submit again.");
@@ -172,10 +204,17 @@ export default function CauseV1ManageScreen({ mode = "list", id = "", section = 
   }, [pendingHash, pendingKind, refresh]);
 
   useEffect(() => {
-    if (listMode || !id || section !== "edit") return;
+    if (listMode || !id || !["edit", "goal"].includes(section)) return;
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
   }, [id, listMode, section]);
+
+  useEffect(() => {
+    if (listMode || mode !== "section" || section !== "goal" || !cause) return;
+    if (cause.campaign.config.recurring || cause.campaign.state !== "Funding"
+      || now >= Number(BigInt(cause.campaign.createdAt) * 1000n + BigInt(EDIT_WINDOW_MS))
+      || metadataGoalCents(cause.metadata) === null) router.replace(`/manage/v1-${id}/edit`);
+  }, [cause, id, listMode, mode, now, router, section]);
 
   const share = async () => {
     const url = `${window.location.origin}/cause/v1-${id}`;
@@ -236,6 +275,31 @@ export default function CauseV1ManageScreen({ mode = "list", id = "", section = 
       setError(submitted.error);
     } catch {
       setError("Cause details could not be updated. Refresh and try again.");
+    } finally { setEditBusy(false); }
+  };
+
+  const saveGoal = async () => {
+    if (!cause || editBusy || pendingHash || !parseUsdCents(goalText)) return;
+    setEditBusy(true); setError(""); setPendingError("");
+    try {
+      const prepared = await causeV1PrepareGoalEdit(id, goalText);
+      if (!prepared.ok) { setError(prepared.error); return; }
+      const submitted = await causeV1ConfirmGoalEdit(prepared.intentId);
+      if (submitted.ok) {
+        setNotice(`Goal is now ${usdCents(submitted.goalUsdCents)}`);
+        router.replace(`/manage/v1-${id}/edit`); refresh(); return;
+      }
+      if ("pending" in submitted && submitted.pending) {
+        setPendingHash(submitted.hash); setPendingLink(submitted.link); setPendingKind("update_goal");
+        setPendingError(submitted.error); return;
+      }
+      setError(submitted.error);
+    } catch {
+      const unresolved = await causeV1PendingManageAction(id).catch(() => null);
+      if (unresolved?.ok && unresolved.pending?.action === "update_goal") {
+        setPendingHash(unresolved.pending.transactionHash); setPendingLink(unresolved.link ?? "");
+        setPendingKind("update_goal"); setPendingError("The confirmation response was interrupted. Checking the saved transaction.");
+      } else setError("The cause goal could not be updated. Refresh and check its status before trying again.");
     } finally { setEditBusy(false); }
   };
 
@@ -309,7 +373,11 @@ export default function CauseV1ManageScreen({ mode = "list", id = "", section = 
     ? editValue.length < 3 ? "Add a title." : editValue.length > 90 ? "Use 90 characters or fewer." : null
     : editField === "story" ? editValue.length < 40 ? "Write at least 40 characters."
       : editValue.length > 1500 ? "Use 1,500 characters or fewer." : null : null;
-  const sectionTitle: Record<string, string> = { edit: "Edit cause", settings: "Edit cause", updates: "Updates", "updates/new": "Post an update", donations: "Donations", payout: "Payout", proof: "Upload proof", release: "Claim benefit" };
+  const sectionTitle: Record<string, string> = { edit: "Edit cause", goal: "Edit goal", settings: "Edit cause", updates: "Updates", "updates/new": "Post an update", donations: "Donations", payout: "Payout", proof: "Upload proof", release: "Claim benefit" };
+  const currentGoalCents = metadataGoalCents(cause.metadata);
+  const goalAmountCents = parseUsdCents(goalText);
+  const goalProblem = goalText === "" ? null : goalAmountCents === null ? "Enter a goal of $1 or more, up to $999,999.99." : null;
+  const goalEditable = !campaign.config.recurring && !editLocked && currentGoalCents !== null;
   const tabs = <div className={styles.segmented}>
     <button type="button" aria-current={section === "settings" ? undefined : "page"} onClick={() => router.replace(`/manage/${alias}/edit`)}>Details</button>
     <button type="button" aria-current={section === "settings" ? "page" : undefined} onClick={() => router.replace(`/manage/${alias}/settings`)}>Settings</button>
@@ -317,12 +385,38 @@ export default function CauseV1ManageScreen({ mode = "list", id = "", section = 
 
   return <div className={styles.screen}>
     <AppBar leading={<IconButton ariaLabel="Back" onClick={back}>{Ico.back({})}</IconButton>} title={sectionTitle[section] ?? "Manage cause"} />
+    {section === "goal" ? <div className={styles.goalScreen}>
+      <div className={styles.goalShortBody}>
+        <section className={styles.card}>
+          <label htmlFor="cause-goal-target">Goal amount · USD</label>
+          <input id="cause-goal-target" inputMode="decimal" autoComplete="off" value={goalText}
+            aria-invalid={!!goalProblem || undefined}
+            onChange={event => { if (isUsdAmountDraft(event.target.value)) setGoalText(event.target.value); }} />
+          <p className={goalProblem ? styles.editError : undefined}>
+            {goalProblem ?? "Donors see the new goal right away. Money already given stays in escrow."}
+          </p>
+          {!goalEditable && <p role="alert">{campaign.config.recurring
+            ? "A recurring cause’s goal is fixed by its payout stages."
+            : currentGoalCents === null ? "The saved USD goal could not be verified."
+              : "This cause can only be edited for 15 minutes after launch."}</p>}
+          {error && <p className={styles.editError} role="alert">{error}</p>}
+          {pendingHash && <p className={styles.reason} role="status">{pendingError || "Cause goal edit is being confirmed."} Do not submit again. {pendingLink && <a href={pendingLink} target="_blank" rel="noreferrer">Check transaction</a>}</p>}
+        </section>
+        <PrototypeDoodle kind="coins" />
+      </div>
+      <div className={styles.goalActions}>
+        <Btn disabled={!goalEditable || goalAmountCents === null || !!goalProblem || editBusy || !!pendingHash}
+          onClick={() => void saveGoal()}>{editBusy ? "Saving…" : "Save"}</Btn>
+      </div>
+    </div> : null}
     {section === "edit" ? <>
       <section className={styles.card}>
         {tabs}<h1>What donors see</h1>
         {editLocked && <p className={styles.reason}>{campaign.state === "Funding" ? "Closed 15 minutes after launch" : "This cause has ended, so it can no longer be edited."}</p>}
         <div className={styles.endedRows}>
           {editLocked ? <ReadonlyRow label="Title" value={campaign.title} /> : <EditRow label="Title" value={campaign.title} onClick={() => { setEditText(campaign.title); setEditField("title"); }} />}
+          {!campaign.config.recurring && (editLocked ? <ReadonlyRow label="Target" value={currentGoalCents === null ? "USD goal unavailable" : usdCents(currentGoalCents)} />
+            : <EditRow label="Target" value={currentGoalCents === null ? "USD goal unavailable" : usdCents(currentGoalCents)} onClick={() => router.push(`/manage/${alias}/goal`)} />)}
           {editLocked ? <ReadonlyRow label="Story" value={story} /> : <EditRow label="Story" value={story} onClick={() => { setEditText(story); setEditField("story"); }} />}
           {editLocked ? <ReadonlyRow label="Cover" value={`${campaign.photoCount} photos`} />
             : <EditRow label="Cover" value={`${campaign.photoCount} photos`} onClick={() => coverInput.current?.click()} />}
@@ -333,8 +427,8 @@ export default function CauseV1ManageScreen({ mode = "list", id = "", section = 
         {pendingHash && <p className={styles.reason} role="status">{pendingError || "Cause edit is being confirmed."} Do not submit again. {pendingLink && <a href={pendingLink} target="_blank" rel="noreferrer">Check transaction</a>}</p>}
       </section>
       <section className={styles.card}><h2>Terms</h2><div className={styles.endedRows}>
-        <ReadonlyRow label="Target" value={`${xlm(campaign.goal)} XLM`} />
-        <ReadonlyRow label="Payout" value={campaign.config.recurring ? `${campaign.stages.length} stages` : "One payout"} />
+        {campaign.config.recurring && <ReadonlyRow label="Target" value={`${xlm(campaign.goal)} XLM`} />}
+        {campaign.config.recurring && <ReadonlyRow label="Payout" value={`${campaign.stages.length} stages`} />}
         <ReadonlyRow label="Receives" value={metadataText(cause.metadata && typeof cause.metadata === "object"
           ? (cause.metadata as Record<string, unknown>).beneficiary : null, "name", campaign.config.beneficiary)} />
         <ReadonlyRow label="Organizer fee" value={`${(campaign.config.organizerFeeBps / 100).toFixed(campaign.config.organizerFeeBps % 100 ? 1 : 0)}%`} />

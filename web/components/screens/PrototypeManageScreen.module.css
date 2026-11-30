@@ -1,4 +1,8 @@
 .screen { min-height:100%; padding-bottom:24px; color:var(--sl-ink); font-family:var(--font-geist-sans),system-ui,sans-serif; }
+.goalScreen { display:flex; min-height:calc(100% - 56px); flex-direction:column; }
+.goalShortBody { display:flex; flex:1 1 0%; min-height:min-content; flex-direction:column; justify-content:center; padding-bottom:12px; }
+.goalActions { padding:0 16px max(16px,env(safe-area-inset-bottom)); }
+.goalActions > button { width:100%; min-height:48px; }
 .empty { min-height:calc(100svh - 230px); display:flex; flex-direction:column; align-items:center; justify-content:center; padding:18px 20px; text-align:center; }
 .createdList { display:grid; gap:9px; padding:8px 14px; }
 .createdList > button:not(:last-child) { display:flex; align-items:center; gap:10px; min-height:66px; padding:11px; border:1px solid #e5e7eb; border-radius:16px; background:var(--sl-surface); color:var(--sl-ink); text-align:left; box-shadow:0 2px 5px #1118270d,0 5px 10px -8px #11182722; }

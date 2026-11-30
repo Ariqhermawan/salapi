@@ -210,6 +210,8 @@ test("cause metadata edit binds the updated story and title to the current campa
   const metadataUri = "https://salapi.app/api/public/cause-campaign-v1/metadata/00000000-0000-4000-8000-000000000003";
   const oldMetadata = { version: 1, draftId, contractId, metadataUri, title: "Old title", category: "Education",
     summary: "A current cause summary that is long enough for the chain record.", story: "A".repeat(240),
+    goal: { usdCents: 10_000, netStroops: "10000000", quoteUsdPerXlm: 10, quoteAt: 1_800_000_000 },
+    recurring: false, stages: [{ title: "One-time payout", amountStroops: "10000000", dueDate: "0" }],
     media: [{ url: "https://media.test/cover.jpg", type: "image", mimeType: "image/jpeg", sizeBytes: 12,
       sha256: "1".repeat(64), cover: true }, { url: "https://media.test/2.jpg", type: "image",
       mimeType: "image/jpeg", sizeBytes: 12, sha256: "2".repeat(64), cover: false },
@@ -217,15 +219,19 @@ test("cause metadata edit binds the updated story and title to the current campa
       sha256: "3".repeat(64), cover: false }] };
   const metadataJson = JSON.stringify(oldMetadata);
   const metadataHash = createHash("sha256").update(metadataJson).digest("hex");
-  const campaign = { id: campaignId, config: { creator: walletAddress }, state: "Funding",
+  const campaign = { id: campaignId, config: { creator: walletAddress, recurring: false }, state: "Funding",
     createdAt: String(Math.floor(Date.now() / 1000) - 60), title: oldMetadata.title, category: oldMetadata.category,
     summary: oldMetadata.summary, metadataUri, metadataHash, photoCount: 3, paused: false, unlisted: false,
-    goal: "10000000", total: "0" };
-  const calls: { payload?: Record<string, unknown>; method?: string; args?: unknown[]; prepared: number } = { prepared: 0 };
+    goal: "10000000", netTotal: "5000000", total: "0" };
+  const calls: { payload?: Record<string, unknown>; method?: string; args?: unknown[];
+    atomicCalls?: Array<{ method: string; args: unknown[] }>; prepared: number } = { prepared: 0 };
   const api = load<typeof import("../app/cause-v1-actions.ts")>("../app/cause-v1-actions.ts", {
     "@stellar/stellar-sdk": { StrKey: { isValidEd25519PublicKey: () => true }, xdr: {} },
     "@/lib/cause-campaign-v1": { causeV1Struct() {}, parseCauseV1Campaign: (value: unknown) => value },
-    "@/lib/server/marketPrices": {}, "@/lib/money": {}, "@/lib/cause-v1-money": {},
+    "@/lib/server/marketPrices": { getMarketPrices: async () => ({ status: "fresh", assets: {
+      xlm: { prices: { usd: 10 }, updatedAt: Math.floor(Date.now() / 1000) } } }) },
+    "@/lib/money": { marketUsdToStroops: (amount: string) => BigInt(Math.round(Number(amount) * 100_000_000)) },
+    "@/lib/cause-v1-money": {},
     "@/lib/username-onboarding": { USERNAME_PATTERN: /^[a-z0-9_]+$/ },
     "@/lib/server/accountWallet": {}, "@/lib/server/accountSpending": {},
     "@/lib/server/confirmationIntent": {
@@ -238,11 +244,14 @@ test("cause metadata edit binds the updated story and title to the current campa
     "@/lib/server/userWallet": {},
     "@/lib/server/stellar": {
       causeCampaignV1Id: () => contractId, CONTRACTS: { tokenXlmSac: "token", usernameRegistry: "registry" },
-      sc: { u64: (value: bigint) => value, u32: (value: number) => value, str: (value: string) => value,
+      sc: { u64: (value: bigint) => value, u32: (value: number) => value, i128: (value: bigint) => value, str: (value: string) => value,
         bytes: (value: Uint8Array) => value },
-      readContract: async (_id: string, method: string) => { assert.equal(method, "campaign"); return campaign; },
+      readContract: async (_id: string, method: string) => method === "version" ? 1 : method === "token" ? "token" : campaign,
       prepareContractCallAs: async (_wallet: string, _contract: string, method: string, args: unknown[]) => {
         calls.prepared++; calls.method = method; calls.args = args; return { transactionXdr: "edit-xdr", feeStroops: "100" };
+      },
+      prepareContractCallsAs: async (_wallet: string, _contract: string, atomicCalls: Array<{ method: string; args: unknown[] }>) => {
+        calls.prepared++; calls.atomicCalls = atomicCalls; return { transactionXdr: "goal-xdr", feeStroops: "100" };
       },
     },
     "@/lib/server/causeV1Drafts": {
@@ -281,4 +290,13 @@ test("cause metadata edit binds the updated story and title to the current campa
   assert.equal(editedMetadata.media[0].width, 1600);
   assert.equal(calls.payload?.newCover && (calls.payload.newCover as Record<string, unknown>).path,
     `public/${draftId}/00000000-0000-4000-8000-000000000010.jpg`);
+
+  const goalResult = await api.causeV1PrepareGoalEdit(campaignId, "120.00");
+  assert.equal(goalResult.ok, true);
+  assert.equal(JSON.stringify(calls.atomicCalls?.map(call => call.method)), JSON.stringify(["edit_metadata", "update_goal"]));
+  assert.equal(calls.atomicCalls?.[1].args[1], 12_000_000_000n);
+  const goalMetadata = JSON.parse(String(calls.payload?.metadataJson));
+  assert.equal(goalMetadata.goal.usdCents, 12_000);
+  assert.equal(goalMetadata.goal.netStroops, "12000000000");
+  assert.equal(goalMetadata.stages[0].amountStroops, "12000000000");
 });

@@ -27,6 +27,9 @@ function setup() {
   type Api = {
     prepareContractCallAs(source: string, contractId: string, method: string, args: xdr.ScVal[]): Promise<{ transactionXdr: string; feeStroops: string; maxTime: string }>;
     submitPreparedContractCallAs(secret: string, transactionXdr: string, expected: { source: string; contractId: string; method: string; args: xdr.ScVal[]; feeStroops: string }): Promise<{ ok: boolean }>;
+    prepareContractCallsAs(source: string, contractId: string, calls: Array<{ method: string; args: xdr.ScVal[] }>): Promise<{ transactionXdr: string; feeStroops: string; maxTime: string }>;
+    preparedContractCallsHashAs(secret: string, transactionXdr: string, expected: { source: string; contractId: string; calls: Array<{ method: string; args: xdr.ScVal[] }>; feeStroops: string }): string;
+    submitPreparedContractCallsAs(secret: string, transactionXdr: string, expected: { source: string; contractId: string; calls: Array<{ method: string; args: xdr.ScVal[] }>; feeStroops: string }): Promise<{ ok: boolean }>;
   };
   const target = { exports: {} as Api };
   const dependencies = {
@@ -69,6 +72,18 @@ test("prepared contract calls are decoded, pinned to Testnet and checked against
     source: source.publicKey(), contractId: tokenId, method: "transfer", args, feeStroops: "101",
   })).ok, false);
   assert.equal(calls.sends, 1);
+
+  const atomicCalls = [{ method: "transfer", args }, { method: "transfer", args: altered }];
+  const atomic = await api.prepareContractCallsAs(source.publicKey(), tokenId, atomicCalls);
+  const atomicEnvelope = TransactionBuilder.fromXDR(atomic.transactionXdr, Networks.TESTNET) as Transaction;
+  assert.equal(atomicEnvelope.operations.length, 2);
+  const expectedAtomic = { source: source.publicKey(), contractId: tokenId, calls: atomicCalls, feeStroops: atomic.feeStroops };
+  assert.match(api.preparedContractCallsHashAs(source.secret(), atomic.transactionXdr, expectedAtomic), /^[a-f0-9]{64}$/);
+  assert.equal((await api.submitPreparedContractCallsAs(source.secret(), atomic.transactionXdr, expectedAtomic)).ok, true);
+  assert.equal((await api.submitPreparedContractCallsAs(source.secret(), atomic.transactionXdr, {
+    ...expectedAtomic, calls: [...atomicCalls].reverse(),
+  })).ok, false, "changing the order or arguments of an atomic transaction is rejected");
+  assert.equal(calls.sends, 2);
 
   // The same envelope cannot be signed if the configured RPC no longer reports Testnet.
   const mainnet = setup();
