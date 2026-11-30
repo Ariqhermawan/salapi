@@ -33,7 +33,7 @@ test("invite input waits for hydration and retains the first accepted code", asy
     // This is the critical old-build failure: SSR previously exposed an enabled
     // field whose input events could be lost before the handlers were installed.
     await expect(input).toBeDisabled();
-    await expect(page.getByRole("button", { name: "Review invitation", exact: true })).toBeDisabled();
+    await expect(page.getByRole("button", { name: "Continue", exact: true })).toBeDisabled();
     const serverInputStyle = await input.getAttribute("style");
     // Playwright's default caret hiding rewrites input inline styles. Before
     // hydration that would introduce a synthetic React attribute mismatch.
@@ -43,7 +43,7 @@ test("invite input waits for hydration and retains the first accepted code", asy
     await expect(input).toBeEnabled();
     await input.fill("FAM234");
     await expect(input).toHaveValue("FAM234");
-    await expect(page.getByRole("button", { name: "Review invitation", exact: true })).toBeEnabled();
+    await expect(page.getByRole("button", { name: "Continue", exact: true })).toBeEnabled();
     await page.screenshot({ path: testInfo.outputPath("invite-first-code-ready.png") });
     await expect(page).toHaveURL(/\/arisan\/join$/);
     await expect(page).toHaveTitle(/Salapi/);
