@@ -82,6 +82,7 @@ function actionSetup(options: { preview?: boolean; value?: unknown; failure?: bo
     "@/lib/supabase/admin": denied, "@/lib/recipient-review": {}, "@/lib/server/arisanCommitment": denied,
     "@/lib/server/confirmationIntent": denied,
     "@/lib/server/accountSpending": denied,
+    "@/lib/server/walletUsernameCache": { cacheVerifiedWalletUsername: async () => {} },
   }, { fetch: forbidden("network"), localStorage: denied, sessionStorage: denied });
   return { api, calls };
 }
