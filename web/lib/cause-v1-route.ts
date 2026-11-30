@@ -54,5 +54,6 @@ export function causeV1DraftReturnPath(value: string | null) {
   const draftId = query.get("draft");
   if (!draftId || !Number.isInteger(step)) return null;
   const path = causeV1DraftPath(draftId, step);
-  return path === "/create" ? null : path;
+  if (path === "/create") return null;
+  return query.get("version") === "v1" ? `${path}&version=v1` : path;
 }

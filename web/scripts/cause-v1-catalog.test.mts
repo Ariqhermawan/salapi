@@ -255,7 +255,9 @@ function routes(h: ReturnType<typeof catalogHarness>, preview = false) {
   const canonical = load<typeof import("../app/cause/[id]/page.tsx")>("../app/cause/[id]/page.tsx", { ...shared,
     "@/lib/prototype-campaign-route": { resolveCampaignRouteId }, "@/lib/prototype-causes": { PROTOTYPE_CAUSES: [{ id: "mei" }] },
     "@/lib/server/causeCampaignV1": h.api, "@/lib/server/marketPrices": { async getMarketPrices() { market.reads++; return { status: "unavailable" }; } },
+    "@/lib/server/causeCampaignV2": { publicCauseV2Detail: async () => ({ ok: false }) },
     "@/components/screens/CauseV1DetailScreen": { default: Published }, "@/components/screens/PrototypeCauseDetailScreen": { default: Prototype },
+    "@/components/screens/CauseV2DetailScreen": { default: () => null },
   });
   return { alias: alias.default, canonical: canonical.default, Prototype, Published, market };
 }
@@ -339,13 +341,13 @@ test("Create reads the signed-in wallet's registered username and refuses a diff
   const owner = { ownerId: uuid("8"), address: wallet(1) };
   let prepared = 0;
   const api = load<typeof import("../app/cause-v1-actions.ts")>("../app/cause-v1-actions.ts", {
-    "@/lib/cause-campaign-v1": {}, "@/lib/cause-v1-money": {}, "@/lib/money": {},
+    "@/lib/cause-campaign-v1": {}, "@/lib/cause-campaign-v2": { parseCauseV2Campaign: (value: unknown) => value }, "@/lib/cause-v1-money": {}, "@/lib/money": {},
     "@/lib/username-onboarding": { USERNAME_PATTERN },
     "@/lib/server/accountWallet": { readAccountWallet: async () => ({ ok: true, ownerId: owner.ownerId, address: owner.address }) },
     "@/lib/server/accountSpending": { readAccountSpending: async () => ({ ok: false, ownerId: owner.ownerId, code: "unavailable" }) },
     "@/lib/server/marketPrices": { getMarketPrices: async () => ({ status: "fresh", assets: { xlm: { prices: { usd: 0.12 } } } }) },
     "@/lib/server/confirmationIntent": { getConfirmationWallet: async () => owner }, "@/lib/server/userWallet": {},
-    "@/lib/server/stellar": { causeCampaignV1Id: () => contract, CONTRACTS: { usernameRegistry: "registry", tokenXlmSac: token },
+    "@/lib/server/stellar": { causeCampaignV1Id: () => contract, causeCampaignV2Id: () => "CD6BAEMDNX7DMIGPSVMQTRXB6UHP45JG7BIICBK73P75QESBW6D5TPIA", CONTRACTS: { usernameRegistry: "registry", tokenXlmSac: token },
       sc: { addr: (address: string) => address, str: (handle: string) => handle },
       async readContract(id: string, method: string, args: string[]) {
         if (id === contract) return method === "version" ? 1 : method === "token" ? token : BigInt(now);

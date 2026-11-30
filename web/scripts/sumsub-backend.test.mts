@@ -24,19 +24,22 @@ const source = ts.transpileModule(readFileSync(new URL("../lib/server/sumsub.ts"
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
 }).outputText;
 
-function loadSumsub() {
+function loadSumsub(processEnv: Record<string, string | undefined> = {}, admin: unknown = null) {
   const exports = {};
   runInNewContext(source, {
     exports,
     Buffer,
     AbortSignal,
     TextDecoder,
-    process: { env: {} },
+    process: { env: processEnv },
     require(name: string) {
       if (name === "server-only") return {};
       if (name === "node:crypto") return { createHash, createHmac, timingSafeEqual };
       if (name === "@stellar/stellar-sdk") return { StrKey: { isValidEd25519PublicKey: (value: string) => StrKey.isValidEd25519PublicKey(value) } };
-      if (name === "@/lib/supabase/admin") return { createSupabaseAdmin() { throw Error("Unexpected Supabase call in injected test"); } };
+      if (name === "@/lib/supabase/admin") return { createSupabaseAdmin() {
+        if (admin) return admin;
+        throw Error("Unexpected Supabase call in injected test");
+      } };
       throw Error(`Unexpected Sumsub dependency: ${name}`);
     },
   });
@@ -53,6 +56,7 @@ function loadSumsub() {
     processSumsubWebhook(body: Uint8Array, headers: { get(name: string): string | null }, dependencies: {
       env?: Record<string, string | undefined>; repository?: Repository;
     }): Promise<{ kind: string }>;
+    readApprovedSumsubPassForWallet(wallet: unknown): Promise<{ walletAddress: string; verifiedAt: string } | null>;
   };
 }
 
@@ -279,4 +283,35 @@ test("webhook maps pending, GREEN and RED exactly; duplicates and stale events c
   assert.equal((await send(event({ sandboxMode: false }))).kind, "invalid");
   assert.equal((await send(event({ reviewResult: { reviewAnswer: "RED" } }))).kind, "invalid");
   assert.equal((await send(event({ type: "applicantCreated", sandboxMode: false }))).kind, "invalid");
+});
+
+test("a first GREEN timestamp stays eligible after a later Sumsub retry status", async () => {
+  const externalUserId = "salapi-sandbox-v1-individual-" + createHash("sha256")
+    .update(`${ownerId.toLowerCase()}\0${walletAddress}\0individual`).digest("hex");
+  const row = { owner_id: ownerId, wallet_address: walletAddress, applicant_type: "individual",
+    external_user_id: externalUserId, status: "rejected",
+    approved_at: "2026-11-30T10:00:00.002Z" };
+  const filters = new Map<string, unknown>();
+  const queryState = { notNull: new Set<string>(), limit: 0 };
+  const query = {
+    select() { return query; },
+    eq(key: string, value: unknown) { filters.set(key, value); return query; },
+    not(key: string, operator: string, value: unknown) { assert.equal(operator, "is"); assert.equal(value, null); queryState.notNull.add(key); return query; },
+    order(key: string, options: { ascending: boolean }) { assert.equal(key, "approved_at"); assert.equal(options.ascending, true); return query; },
+    limit(value: number) { queryState.limit = value; return query; },
+    async then(resolve: (value: unknown) => unknown) {
+      const data = [row].filter(candidate => [...filters].every(([key, value]) => candidate[key as keyof typeof row] === value)
+        && [...queryState.notNull].every(key => candidate[key as keyof typeof row] !== null));
+      return resolve({ data: data.slice(0, queryState.limit), error: null });
+    },
+  };
+  const admin = { from(table: string) { assert.equal(table, "sumsub_applicants"); return query; } };
+  const api = loadSumsub(env, admin);
+  assert.deepEqual(JSON.parse(JSON.stringify(await api.readApprovedSumsubPassForWallet(walletAddress))), {
+    walletAddress, verifiedAt: row.approved_at,
+  });
+
+  const migration = readFileSync(new URL("../supabase/migrations/20261130140000_cause_campaign_v2.sql", import.meta.url), "utf8");
+  assert.match(migration, /if p_status = 'approved' then[\s\S]*approved_at = case when approved_at is null or p_event_at < approved_at then p_event_at else approved_at end/);
+  assert.match(migration, /add column if not exists approved_at timestamptz/);
 });

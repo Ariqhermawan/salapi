@@ -5,9 +5,10 @@ import sharp from "sharp";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
 import { SUPABASE_URL, supabaseAdminConfigured } from "@/lib/supabase/env";
 import { getConfirmationWallet } from "@/lib/server/confirmationIntent";
-import { causeCampaignV1Id } from "@/lib/server/stellar";
+import { causeCampaignV1Id, causeCampaignV2Id } from "@/lib/server/stellar";
 
 const TABLE = "cause_campaign_v1_drafts";
+const V2_TABLE = "cause_campaign_v2_drafts";
 const PUBLIC_BUCKET = "cause-campaign-v1-media";
 const PRIVATE_BUCKET = "cause-campaign-v1-beneficiary-proof";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -283,22 +284,34 @@ function adminOrThrow() {
 
 async function draftRow(draftId: string, ownerId: string, contractId: string): Promise<DraftRow> {
   const { admin } = adminOrThrow();
-  const { data, error } = await admin.from(TABLE).select(COLUMNS).eq("draft_id", draftId)
+  const { data, error } = await admin.from(tableFor(contractId)).select(COLUMNS).eq("draft_id", draftId)
     .eq("owner_id", ownerId).eq("contract_id", contractId).maybeSingle();
   if (error || !data) throw new Error("The cause draft could not be found. Start again.");
   return data as DraftRow;
 }
 
-export async function saveCauseV1Draft(expectedOwnerId: unknown, draftIdValue: unknown, value: unknown) {
+function draftContractId(value?: unknown) {
+  const v1 = causeCampaignV1Id();
+  const v2 = causeCampaignV2Id();
+  const contractId = value === undefined ? v1 : value;
+  if (typeof contractId !== "string" || !contractId || contractId !== v1 && contractId !== v2)
+    throw new Error("Cause deployment is not configured.");
+  return contractId;
+}
+
+function tableFor(contractId: string) {
+  return contractId === causeCampaignV2Id() ? V2_TABLE : TABLE;
+}
+
+export async function saveCauseV1Draft(expectedOwnerId: unknown, draftIdValue: unknown, value: unknown, contractIdValue?: unknown) {
   try {
     const wallet = await walletFor(expectedOwnerId);
-    const contractId = causeCampaignV1Id();
-    if (!contractId) throw new Error("Cause v1 is not configured.");
+    const contractId = draftContractId(contractIdValue);
     const formData = sanitizeDraftForm(value);
     const { admin } = adminOrThrow();
     let draftId: string;
     if (draftIdValue === null || draftIdValue === undefined || draftIdValue === "") {
-      const { data, error } = await admin.from(TABLE).insert({ owner_id: wallet.ownerId, contract_id: contractId,
+      const { data, error } = await admin.from(tableFor(contractId)).insert({ owner_id: wallet.ownerId, contract_id: contractId,
         creator_wallet: wallet.address, status: "draft", form_data: formData }).select("draft_id").single();
       if (error || typeof data?.draft_id !== "string" || !UUID.test(data.draft_id)) throw new Error("The cause draft could not be saved.");
       draftId = data.draft_id;
@@ -306,7 +319,7 @@ export async function saveCauseV1Draft(expectedOwnerId: unknown, draftIdValue: u
       if (typeof draftIdValue !== "string" || !UUID.test(draftIdValue)) throw new Error("The cause draft is invalid.");
       const row = await draftRow(draftIdValue, wallet.ownerId, contractId);
       if (["published", "submitted"].includes(String(row.status))) throw new Error("A cause being launched or already published cannot be edited as a draft.");
-      const { data, error } = await admin.from(TABLE).update({ form_data: formData, updated_at: new Date().toISOString() })
+      const { data, error } = await admin.from(tableFor(contractId)).update({ form_data: formData, updated_at: new Date().toISOString() })
         .eq("draft_id", draftIdValue).eq("owner_id", wallet.ownerId).eq("creator_wallet", wallet.address).select("draft_id").maybeSingle();
       if (error || data?.draft_id !== draftIdValue) throw new Error("The cause draft could not be saved.");
       draftId = draftIdValue;
@@ -323,6 +336,7 @@ export async function createCauseV1UploadTickets(
   publicFilesValue: unknown,
   proofFilesValue: unknown,
   publicAcknowledged: unknown,
+  contractIdValue?: unknown,
 ) {
   let ticketPaths: Array<{ bucket: string; path: string }> = [];
   try {
@@ -331,8 +345,7 @@ export async function createCauseV1UploadTickets(
     if (publicAcknowledged !== true) throw new Error("Confirm that cause photos and video will be public.");
     const publicFiles = normalizeFileDescriptors(publicFilesValue, "public");
     const proofFiles = normalizeFileDescriptors(proofFilesValue, "proof");
-    const contractId = causeCampaignV1Id();
-    if (!contractId) throw new Error("Cause v1 is not configured.");
+    const contractId = draftContractId(contractIdValue);
     const row = await draftRow(draftIdValue, wallet.ownerId, contractId);
     if (row.creator_wallet !== wallet.address || row.status === "published") throw new Error("This account cannot upload to the cause draft.");
     const { admin } = adminOrThrow();
@@ -358,7 +371,7 @@ export async function createCauseV1UploadTickets(
     for (const plan of publicPlans) publicTickets.push(await ticket(PUBLIC_BUCKET, plan));
     const proofTickets = [];
     for (const plan of proofPlans) proofTickets.push(await ticket(PRIVATE_BUCKET, plan));
-    const update = await admin.from(TABLE).update({ public_media: publicPlans, beneficiary_proofs: proofPlans,
+    const update = await admin.from(tableFor(contractId)).update({ public_media: publicPlans, beneficiary_proofs: proofPlans,
       public_acknowledged: true, status: "draft", updated_at: new Date().toISOString() })
       .eq("draft_id", draftIdValue).eq("owner_id", wallet.ownerId).eq("creator_wallet", wallet.address).select("draft_id").maybeSingle();
     if (update.error || update.data?.draft_id !== draftIdValue) throw new Error("The cause files could not be attached to this draft.");
@@ -381,15 +394,14 @@ export async function createCauseV1UploadTickets(
   }
 }
 
-export async function finalizeCauseV1Media(expectedOwnerId: unknown, draftIdValue: unknown, coverIndex: unknown) {
+export async function finalizeCauseV1Media(expectedOwnerId: unknown, draftIdValue: unknown, coverIndex: unknown, contractIdValue?: unknown) {
   const createdPublicPaths: string[] = [];
   const createdPrivateProofPaths: string[] = [];
   let persistenceAttempted = false;
   try {
     const wallet = await walletFor(expectedOwnerId);
     if (typeof draftIdValue !== "string" || !UUID.test(draftIdValue) || !Number.isInteger(coverIndex)) throw new Error("The cause upload is invalid.");
-    const contractId = causeCampaignV1Id();
-    if (!contractId) throw new Error("Cause v1 is not configured.");
+    const contractId = draftContractId(contractIdValue);
     const row = await draftRow(draftIdValue, wallet.ownerId, contractId);
     if (row.creator_wallet !== wallet.address || row.public_acknowledged !== true || row.status === "published")
       throw new Error("This account cannot finalize the cause files.");
@@ -458,7 +470,7 @@ export async function finalizeCauseV1Media(expectedOwnerId: unknown, draftIdValu
     const photos = outputMedia.filter(item => item.type === "image");
     const media = outputMedia.map(item => ({ ...item, cover: item.type === "image" && photos.indexOf(item) === Number(coverIndex) }));
     persistenceAttempted = true;
-    const { data, error } = await admin.from(TABLE).update({ public_media: media, beneficiary_proofs: outputProofs,
+    const { data, error } = await admin.from(tableFor(contractId)).update({ public_media: media, beneficiary_proofs: outputProofs,
       status: "media_uploaded", updated_at: new Date().toISOString() }).eq("draft_id", draftIdValue)
       .eq("owner_id", wallet.ownerId).eq("creator_wallet", wallet.address).select("draft_id").maybeSingle();
     if (error || data?.draft_id !== draftIdValue) throw new Error("Cause media verification could not be saved. Refresh the draft.");
@@ -498,14 +510,13 @@ async function proofObjectMatches(bucket: { download(path: string): Promise<{ da
 
 /** Publishes beneficiary proof only after the caller has verified the confirmed create transaction. */
 export async function publishCauseV1BeneficiaryProofs(expectedOwnerId: unknown, draftIdValue: unknown,
-  metadataHashValue: unknown, transactionHashValue: unknown, campaignIdValue: unknown) {
+  metadataHashValue: unknown, transactionHashValue: unknown, campaignIdValue: unknown, contractIdValue?: unknown) {
   try {
     const wallet = await walletFor(expectedOwnerId);
     if (typeof draftIdValue !== "string" || !UUID.test(draftIdValue) || !validSha256(metadataHashValue)
       || !validSha256(transactionHashValue) || typeof campaignIdValue !== "string" || !/^[1-9]\d{0,19}$/.test(campaignIdValue)
       || BigInt(campaignIdValue) > (1n << 64n) - 1n) throw new Error("Cause proof publication is invalid.");
-    const contractId = causeCampaignV1Id();
-    if (!contractId) throw new Error("Cause v1 is not configured.");
+    const contractId = draftContractId(contractIdValue);
     const row = await draftRow(draftIdValue, wallet.ownerId, contractId);
     if (row.creator_wallet !== wallet.address || !["submitted", "published"].includes(String(row.status))
       || row.metadata_hash !== metadataHashValue || row.transaction_hash !== transactionHashValue
@@ -553,12 +564,11 @@ export async function publishCauseV1BeneficiaryProofs(expectedOwnerId: unknown, 
   }
 }
 
-export async function readOwnedCauseV1Draft(expectedOwnerId: unknown, draftIdValue: unknown) {
+export async function readOwnedCauseV1Draft(expectedOwnerId: unknown, draftIdValue: unknown, contractIdValue?: unknown) {
   try {
     const wallet = await walletFor(expectedOwnerId);
     if (typeof draftIdValue !== "string" || !UUID.test(draftIdValue)) throw new Error("The cause draft is invalid.");
-    const contractId = causeCampaignV1Id();
-    if (!contractId) throw new Error("Cause v1 is not configured.");
+    const contractId = draftContractId(contractIdValue);
     const row = await draftRow(draftIdValue, wallet.ownerId, contractId);
     if (row.creator_wallet !== wallet.address) throw new Error("This account cannot access the cause draft.");
     const { admin, origin } = adminOrThrow();
@@ -776,13 +786,12 @@ async function draftRowForCampaign(admin: ReturnType<typeof createSupabaseAdmin>
   return data as DraftRow;
 }
 
-export async function readLatestOwnedCauseV1Draft(expectedOwnerId: unknown) {
+export async function readLatestOwnedCauseV1Draft(expectedOwnerId: unknown, contractIdValue?: unknown) {
   try {
     const wallet = await walletFor(expectedOwnerId);
-    const contractId = causeCampaignV1Id();
-    if (!contractId) throw new Error("Cause v1 is not configured.");
+    const contractId = draftContractId(contractIdValue);
     const { admin } = adminOrThrow();
-    const { data, error } = await admin.from(TABLE).select("draft_id")
+    const { data, error } = await admin.from(tableFor(contractId)).select("draft_id")
       .eq("owner_id", wallet.ownerId).eq("creator_wallet", wallet.address).eq("contract_id", contractId)
       .in("status", ["draft", "media_uploaded", "prepared", "submitted", "failed"])
       .order("updated_at", { ascending: false }).limit(1);
@@ -790,7 +799,7 @@ export async function readLatestOwnedCauseV1Draft(expectedOwnerId: unknown) {
     if (!data.length) return { ok: true as const, draft: null };
     const latest = data[0] as Record<string, unknown>;
     if (typeof latest.draft_id !== "string") throw new Error("The cause draft could not be found.");
-    const draft = await readOwnedCauseV1Draft(wallet.ownerId, latest.draft_id);
+    const draft = await readOwnedCauseV1Draft(wallet.ownerId, latest.draft_id, contractId);
     if (!draft.ok) throw new Error(draft.error);
     return { ok: true as const, draft };
   } catch (error) {
@@ -799,12 +808,11 @@ export async function readLatestOwnedCauseV1Draft(expectedOwnerId: unknown) {
 }
 
 /** Server-only validated inputs for preparing the immutable on-chain publish terms. */
-export async function readCauseV1PublishDraft(expectedOwnerId: unknown, draftIdValue: unknown) {
+export async function readCauseV1PublishDraft(expectedOwnerId: unknown, draftIdValue: unknown, contractIdValue?: unknown) {
   try {
     const wallet = await walletFor(expectedOwnerId);
     if (typeof draftIdValue !== "string" || !UUID.test(draftIdValue)) throw new Error("The cause draft is invalid.");
-    const contractId = causeCampaignV1Id();
-    if (!contractId) throw new Error("Cause v1 is not configured.");
+    const contractId = draftContractId(contractIdValue);
     const row = await draftRow(draftIdValue, wallet.ownerId, contractId);
     if (row.status === "submitted") throw new Error("Cause launch is still being checked. Do not launch it again.");
     if (row.creator_wallet !== wallet.address || row.public_acknowledged !== true
@@ -831,6 +839,7 @@ export async function savePreparedCauseV1Metadata(
   beneficiaryWallet: unknown,
   metadataJsonValue: unknown,
   metadataHashValue: unknown,
+  contractIdValue?: unknown,
 ) {
   try {
     const wallet = await walletFor(expectedOwnerId);
@@ -840,13 +849,12 @@ export async function savePreparedCauseV1Metadata(
       || !validSha256(metadataHashValue)
       || createHash("sha256").update(metadataJsonValue).digest("hex") !== metadataHashValue)
       throw new Error("Cause launch metadata is invalid.");
-    const contractId = causeCampaignV1Id();
-    if (!contractId) throw new Error("Cause v1 is not configured.");
+    const contractId = draftContractId(contractIdValue);
     const row = await draftRow(draftIdValue, wallet.ownerId, contractId);
     if (row.creator_wallet !== wallet.address || !["media_uploaded", "prepared", "failed"].includes(String(row.status)))
       throw new Error("This cause draft cannot be prepared for launch.");
     const { admin } = adminOrThrow();
-    const { data, error } = await admin.from(TABLE).update({ beneficiary_wallet: beneficiaryWallet,
+    const { data, error } = await admin.from(tableFor(contractId)).update({ beneficiary_wallet: beneficiaryWallet,
       metadata_json: metadataJsonValue, metadata_hash: metadataHashValue, status: "prepared",
       transaction_hash: null, campaign_id: null, updated_at: new Date().toISOString() })
       .eq("draft_id", draftIdValue).eq("owner_id", wallet.ownerId).eq("creator_wallet", wallet.address)
@@ -858,15 +866,14 @@ export async function savePreparedCauseV1Metadata(
   }
 }
 
-export async function markCauseV1Submitted(expectedOwnerId: unknown, draftIdValue: unknown, metadataHashValue: unknown, transactionHash: unknown) {
+export async function markCauseV1Submitted(expectedOwnerId: unknown, draftIdValue: unknown, metadataHashValue: unknown, transactionHash: unknown, contractIdValue?: unknown) {
   try {
     const wallet = await walletFor(expectedOwnerId);
     if (typeof draftIdValue !== "string" || !UUID.test(draftIdValue) || !validSha256(metadataHashValue)
       || !validSha256(transactionHash)) throw new Error("Cause launch confirmation is invalid.");
-    const contractId = causeCampaignV1Id();
-    if (!contractId) throw new Error("Cause v1 is not configured.");
+    const contractId = draftContractId(contractIdValue);
     const { admin } = adminOrThrow();
-    const { data, error } = await admin.from(TABLE).update({ status: "submitted", transaction_hash: transactionHash,
+    const { data, error } = await admin.from(tableFor(contractId)).update({ status: "submitted", transaction_hash: transactionHash,
       updated_at: new Date().toISOString() }).eq("draft_id", draftIdValue).eq("owner_id", wallet.ownerId)
       .eq("creator_wallet", wallet.address).eq("contract_id", contractId).eq("metadata_hash", metadataHashValue)
       .eq("status", "prepared").select("draft_id").maybeSingle();
@@ -878,20 +885,19 @@ export async function markCauseV1Submitted(expectedOwnerId: unknown, draftIdValu
 }
 
 export async function markCauseV1Published(expectedOwnerId: unknown, draftIdValue: unknown, metadataHashValue: unknown,
-  transactionHash: unknown, campaignIdValue: unknown) {
+  transactionHash: unknown, campaignIdValue: unknown, contractIdValue?: unknown) {
   try {
     const wallet = await walletFor(expectedOwnerId);
     if (typeof draftIdValue !== "string" || !UUID.test(draftIdValue) || !validSha256(metadataHashValue)
       || !validSha256(transactionHash) || typeof campaignIdValue !== "string" || !/^[1-9]\d{0,19}$/.test(campaignIdValue)
       || BigInt(campaignIdValue) > (1n << 64n) - 1n) throw new Error("Cause launch result is invalid.");
-    const contractId = causeCampaignV1Id();
-    if (!contractId) throw new Error("Cause v1 is not configured.");
+    const contractId = draftContractId(contractIdValue);
     const { admin } = adminOrThrow();
     const current = await draftRow(draftIdValue, wallet.ownerId, contractId);
     if (current.status === "published" && current.creator_wallet === wallet.address && current.metadata_hash === metadataHashValue
       && current.transaction_hash === transactionHash && current.campaign_id === campaignIdValue)
       return { ok: true as const };
-    const { data, error } = await admin.from(TABLE).update({ status: "published", campaign_id: campaignIdValue,
+    const { data, error } = await admin.from(tableFor(contractId)).update({ status: "published", campaign_id: campaignIdValue,
       transaction_hash: transactionHash, published_at: new Date().toISOString(), updated_at: new Date().toISOString() })
       .eq("draft_id", draftIdValue).eq("owner_id", wallet.ownerId).eq("creator_wallet", wallet.address)
       .eq("contract_id", contractId).eq("metadata_hash", metadataHashValue).eq("status", "submitted")
@@ -911,14 +917,13 @@ export async function markCauseV1Published(expectedOwnerId: unknown, draftIdValu
   }
 }
 
-export async function markCauseV1Failed(expectedOwnerId: unknown, draftIdValue: unknown, transactionHash: unknown) {
+export async function markCauseV1Failed(expectedOwnerId: unknown, draftIdValue: unknown, transactionHash: unknown, contractIdValue?: unknown) {
   try {
     const wallet = await walletFor(expectedOwnerId);
     if (typeof draftIdValue !== "string" || !UUID.test(draftIdValue) || !validSha256(transactionHash)) return false;
-    const contractId = causeCampaignV1Id();
-    if (!contractId) return false;
+    const contractId = draftContractId(contractIdValue);
     const { admin } = adminOrThrow();
-    const { error } = await admin.from(TABLE).update({ status: "failed", transaction_hash: transactionHash,
+    const { error } = await admin.from(tableFor(contractId)).update({ status: "failed", transaction_hash: transactionHash,
       updated_at: new Date().toISOString() }).eq("draft_id", draftIdValue).eq("owner_id", wallet.ownerId)
       .eq("creator_wallet", wallet.address).eq("contract_id", contractId).eq("status", "submitted")
       .eq("transaction_hash", transactionHash);
@@ -926,12 +931,11 @@ export async function markCauseV1Failed(expectedOwnerId: unknown, draftIdValue: 
   } catch { return false; }
 }
 
-export async function readSubmittedCauseV1Draft(expectedOwnerId: unknown, draftIdValue: unknown) {
+export async function readSubmittedCauseV1Draft(expectedOwnerId: unknown, draftIdValue: unknown, contractIdValue?: unknown) {
   try {
     const wallet = await walletFor(expectedOwnerId);
     if (typeof draftIdValue !== "string" || !UUID.test(draftIdValue)) throw new Error("The cause draft is invalid.");
-    const contractId = causeCampaignV1Id();
-    if (!contractId) throw new Error("Cause v1 is not configured.");
+    const contractId = draftContractId(contractIdValue);
     const row = await draftRow(draftIdValue, wallet.ownerId, contractId);
     if (row.creator_wallet !== wallet.address || !validSha256(row.metadata_hash)
       || !validSha256(row.transaction_hash) || !["submitted", "published"].includes(String(row.status))
@@ -972,13 +976,12 @@ export async function readPublishedCauseV1CatalogMetadata(contractId: string, ca
   });
 }
 
-export async function readPublishedCauseV1Metadata(draftIdValue: unknown) {
+export async function readPublishedCauseV1Metadata(draftIdValue: unknown, contractIdValue?: unknown) {
   try {
     if (typeof draftIdValue !== "string" || !UUID.test(draftIdValue)) throw new Error("The cause page is not available.");
-    const contractId = causeCampaignV1Id();
-    if (!contractId) throw new Error("Cause v1 is not configured.");
+    const contractId = draftContractId(contractIdValue);
     const { admin } = adminOrThrow();
-    const { data, error } = await admin.from(TABLE).select(PUBLIC_METADATA_COLUMNS)
+    const { data, error } = await admin.from(tableFor(contractId)).select(PUBLIC_METADATA_COLUMNS)
       .eq("draft_id", draftIdValue).eq("contract_id", contractId).eq("status", "published").maybeSingle();
     const metadata = publishedMetadata(data, contractId);
     if (error || !metadata || metadata.draftId !== draftIdValue) throw new Error("The cause page is not available.");

@@ -540,6 +540,11 @@ export function causeCampaignV1Id(): string | null {
   const id = (process.env.CAUSE_CAMPAIGN_V1_CONTRACT ?? CONTRACTS.causeCampaignV1).trim();
   return StrKey.isValidContract(id) ? id : null;
 }
+// Separate immutable v2 deployment; never fall back to or submit v1 actions.
+export function causeCampaignV2Id(): string | null {
+  const id = process.env.CAUSE_CAMPAIGN_V2_CONTRACT_ID?.trim();
+  return id && StrKey.isValidContract(id) && id !== causeCampaignV1Id() ? id : null;
+}
 export const FRIENDS = [
   {
     label: "Teman A",

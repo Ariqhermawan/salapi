@@ -3,6 +3,7 @@
 import { createHash } from "node:crypto";
 import { StrKey, xdr } from "@stellar/stellar-sdk";
 import { causeV1Struct, parseCauseV1Campaign } from "@/lib/cause-campaign-v1";
+import { parseCauseV2Campaign } from "@/lib/cause-campaign-v2";
 import { getMarketPrices } from "@/lib/server/marketPrices";
 import { marketUsdToStroops } from "@/lib/money";
 import { causeV1DonationSplit } from "@/lib/cause-v1-money";
@@ -11,7 +12,7 @@ import { readAccountWallet } from "@/lib/server/accountWallet";
 import { readAccountSpending } from "@/lib/server/accountSpending";
 import { getConfirmationWallet, consumeConfirmationIntent, createConfirmationIntent, cancelConfirmationIntent } from "@/lib/server/confirmationIntent";
 import { getAuthenticatedSigner } from "@/lib/server/userWallet";
-import { causeCampaignV1Id, CONTRACTS, readContract, sc, prepareContractCallAs,
+import { causeCampaignV1Id, causeCampaignV2Id, CONTRACTS, readContract, sc, prepareContractCallAs,
   preparedContractCallHashAs, prepareContractCallsAs, preparedContractCallsHashAs, submitPreparedContractCallAs,
   submitPreparedContractCallsAs, submittedTransactionStatus, txLink } from "@/lib/server/stellar";
 import { markCauseV1Failed, markCauseV1Published, markCauseV1Submitted, readCauseV1PublishDraft,
@@ -63,7 +64,7 @@ function checkedPayload(value: unknown, walletAddress: string, contractId: strin
   draftId: string; creatorWallet: string; metadataJson: string | null; metadataHash: string | null;
   beneficiaryWallet: string | null;
   proofs: Array<{ url: string; mimeType: string; sizeBytes: number; sha256: string }>;
-}) {
+}, version: 1 | 2 = 1) {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("The saved cause launch is invalid.");
   const p = value as Record<string, unknown>;
   const str = (key: string, max = 512) => {
@@ -71,13 +72,15 @@ function checkedPayload(value: unknown, walletAddress: string, contractId: strin
     if (typeof field !== "string" || !field || field.length > max) throw new Error("The saved cause launch is invalid.");
     return field;
   };
-  if (p.kind !== "cause_v1_create" || str("draftId") !== draft.draftId || str("creator") !== walletAddress
-    || draft.creatorWallet !== walletAddress || str("contractId") !== contractId || contractId !== causeCampaignV1Id()
+  const expectedContractId = version === 1 ? causeCampaignV1Id() : causeCampaignV2Id();
+  if (p.kind !== `cause_v${version}_create` || str("draftId") !== draft.draftId || str("creator") !== walletAddress
+    || draft.creatorWallet !== walletAddress || str("contractId") !== contractId || contractId !== expectedContractId
     || !draft.metadataJson || !draft.metadataHash || str("metadataHash", 64) !== draft.metadataHash
     || createHash("sha256").update(draft.metadataJson).digest("hex") !== draft.metadataHash)
     throw new Error("Cause launch details changed. Review the launch again.");
   const metadataUri = str("metadataUri");
-  if (metadataUri !== siteUrl(`/api/public/cause-campaign-v1/metadata/${draft.draftId}`))
+  const metadataPath = version === 2 ? "cause-campaign-v2" : "cause-campaign-v1";
+  if (metadataUri !== siteUrl(`/api/public/${metadataPath}/metadata/${draft.draftId}`))
     throw new Error("The cause metadata URL changed. Review the launch again.");
   const title = str("title", 90), category = str("category", 40), summary = str("summary", 280);
   const token = str("token", 56), beneficiary = str("beneficiary", 56);
@@ -137,8 +140,8 @@ function checkedPayload(value: unknown, walletAddress: string, contractId: strin
   return { args, title, beneficiary, terms: parsedTerms, metadataUri, metadataHash: draft.metadataHash };
 }
 
-export async function causeV1SaveDraft(ownerId: unknown, draftId: unknown, form: unknown) {
-  return saveCauseV1Draft(ownerId, draftId, form);
+export async function causeV1SaveDraft(ownerId: unknown, draftId: unknown, form: unknown, contractIdValue?: unknown) {
+  return saveCauseV1Draft(ownerId, draftId, form, contractIdValue);
 }
 
 export async function causeV1Session() {
@@ -152,36 +155,39 @@ export async function causeV1Session() {
   } catch (error) { return fail(error); }
 }
 
-export async function causeV1ReadDraft(ownerId: unknown, draftId: unknown) {
-  return readOwnedCauseV1Draft(ownerId, draftId);
+export async function causeV1ReadDraft(ownerId: unknown, draftId: unknown, contractIdValue?: unknown) {
+  return readOwnedCauseV1Draft(ownerId, draftId, contractIdValue);
 }
 
-export async function causeV1ReadLatestDraft(ownerId: unknown) {
-  return readLatestOwnedCauseV1Draft(ownerId);
+export async function causeV1ReadLatestDraft(ownerId: unknown, contractIdValue?: unknown) {
+  return readLatestOwnedCauseV1Draft(ownerId, contractIdValue);
 }
 
 export async function causeV1CreateUploadTickets(ownerId: unknown, draftId: unknown,
-  publicFiles: unknown, proofFiles: unknown, publicAcknowledged: unknown) {
-  return createCauseV1UploadTickets(ownerId, draftId, publicFiles, proofFiles, publicAcknowledged);
+  publicFiles: unknown, proofFiles: unknown, publicAcknowledged: unknown, contractIdValue?: unknown) {
+  return createCauseV1UploadTickets(ownerId, draftId, publicFiles, proofFiles, publicAcknowledged, contractIdValue);
 }
 
-export async function causeV1FinalizeMedia(ownerId: unknown, draftId: unknown, coverIndex: unknown) {
-  return finalizeCauseV1Media(ownerId, draftId, coverIndex);
+export async function causeV1FinalizeMedia(ownerId: unknown, draftId: unknown, coverIndex: unknown, contractIdValue?: unknown) {
+  return finalizeCauseV1Media(ownerId, draftId, coverIndex, contractIdValue);
 }
 
-export async function causeV1PreparePublish(ownerId: unknown, draftId: unknown) {
+export async function causeV1PreparePublish(ownerId: unknown, draftId: unknown, contractIdValue?: unknown) {
   try {
     const wallet = await getConfirmationWallet();
     if (typeof ownerId !== "string" || ownerId !== wallet.ownerId) throw new Error("Your account changed. Refresh and try again.");
-    const draft = await readCauseV1PublishDraft(wallet.ownerId, draftId);
+    const contractId = contractIdValue === undefined ? causeCampaignV1Id() : contractIdValue;
+    const version = contractId === causeCampaignV2Id() ? 2 : contractId === causeCampaignV1Id() ? 1 : 0;
+    if (version === 0 || typeof contractId !== "string") throw new Error("Cause deployment is not configured.");
+    const draft = await readCauseV1PublishDraft(wallet.ownerId, draftId, contractId);
     if (!draft.ok) throw new Error(draft.error);
-    if (draft.creatorWallet !== wallet.address) throw new Error("This wallet cannot publish the saved cause draft.");
-    const [version, token, nowValue, quote] = await Promise.all([
+    if (draft.contractId !== contractId || draft.creatorWallet !== wallet.address) throw new Error("This wallet cannot publish the saved cause draft.");
+    const [onChainVersion, token, nowValue, quote] = await Promise.all([
       readContract(draft.contractId, "version"), readContract(draft.contractId, "token"),
       readContract(draft.contractId, "clock"), getMarketPrices({ forceRefresh: true }),
     ]);
-    if (version !== 1 || token !== CONTRACTS.tokenXlmSac || typeof nowValue !== "bigint" || nowValue <= 0n)
-      throw new Error("Cause v1 is unavailable. No transaction was prepared.");
+    if (onChainVersion !== version || token !== CONTRACTS.tokenXlmSac || typeof nowValue !== "bigint" || nowValue <= 0n)
+      throw new Error("Cause deployment is unavailable. No transaction was prepared.");
     if (quote.status !== "fresh") throw new Error("A current XLM/USD quote is unavailable. Try again before launch.");
     const usdPerXlm = quote.assets.xlm.prices.usd;
     const fundingDeadline = unixSeconds(draft.formData.fundingDeadline, "funding end time");
@@ -203,7 +209,8 @@ export async function causeV1PreparePublish(ownerId: unknown, draftId: unknown) 
     if (terms.reduce((sum, term) => sum + term.amount, 0n) > MAX_DONATION_STROOPS)
       throw new Error("The total payout goal exceeds the supported Testnet range.");
     const summary = summaryText(draft.formData.story);
-    const metadataUri = siteUrl(`/api/public/cause-campaign-v1/metadata/${draft.draftId}`);
+    const metadataRoute = version === 2 ? "cause-campaign-v2" : "cause-campaign-v1";
+    const metadataUri = siteUrl(`/api/public/${metadataRoute}/metadata/${draft.draftId}`);
     const metadata = {
       version: 1,
       draftId: draft.draftId,
@@ -231,9 +238,9 @@ export async function causeV1PreparePublish(ownerId: unknown, draftId: unknown) 
     };
     const metadataJson = JSON.stringify(metadata);
     const metadataHash = createHash("sha256").update(metadataJson).digest("hex");
-    const saved = await savePreparedCauseV1Metadata(wallet.ownerId, draft.draftId, payoutWallet, metadataJson, metadataHash);
+    const saved = await savePreparedCauseV1Metadata(wallet.ownerId, draft.draftId, payoutWallet, metadataJson, metadataHash, contractId);
     if (!saved.ok) throw new Error(saved.error);
-    const payload = { kind: "cause_v1_create", draftId: draft.draftId, contractId: draft.contractId,
+    const payload = { kind: `cause_v${version}_create`, draftId: draft.draftId, contractId: draft.contractId,
       creator: draft.creatorWallet, beneficiary: payoutWallet, token: CONTRACTS.tokenXlmSac,
       title: draft.formData.title, category: draft.formData.category, summary, metadataUri, metadataHash,
       photoCount: draft.media.filter(item => item.type === "image").length,
@@ -241,9 +248,9 @@ export async function causeV1PreparePublish(ownerId: unknown, draftId: unknown) 
       goalStroops: terms.reduce((sum, term) => sum + term.amount, 0n).toString(),
       terms: terms.map(term => ({ title: term.title, amountStroops: term.amount.toString(), dueDate: term.dueDate.toString() })) };
     const checked = checkedPayload(payload, wallet.address, draft.contractId, { draftId: draft.draftId,
-      creatorWallet: draft.creatorWallet, metadataJson, metadataHash, beneficiaryWallet: payoutWallet, proofs: draft.proofs });
+      creatorWallet: draft.creatorWallet, metadataJson, metadataHash, beneficiaryWallet: payoutWallet, proofs: draft.proofs }, version);
     const prepared = await prepareContractCallAs(wallet.address, draft.contractId, "create", checked.args);
-    const intent = await createConfirmationIntent({ action: "cause_v1_create", payload,
+    const intent = await createConfirmationIntent({ action: version === 2 ? "cause_v2_create" : "cause_v1_create", payload,
       transactionXdr: prepared.transactionXdr, feeStroops: prepared.feeStroops, expectedWallet: wallet });
     return { ok: true as const, intentId: intent.id, draftId: draft.draftId,
       summary: `Launch “${draft.formData.title}” for @${draft.formData.payout}. Goal: $${amountUsd(draft.formData.goalCents)} net to the cause (${payload.goalStroops} XLM stroops). Organizer fee: ${draft.formData.organizerFeeBps / 100}%. XLM/USD quote: $${usdPerXlm.toFixed(4)}. Network fee: ${intent.feeStroops} stroops.`,
@@ -255,14 +262,16 @@ async function completePublishedCause(ownerId: string, contractId: string, draft
   draftId: string; creatorWallet: string; metadataHash: string; beneficiaryWallet: string | null;
 }, campaignId: string, transactionHash: string) {
   const raw = await readContract(contractId, "campaign", [sc.u64(BigInt(campaignId))]);
-  const campaign = parseCauseV1Campaign(raw);
-  const metadataUri = siteUrl(`/api/public/cause-campaign-v1/metadata/${draft.draftId}`);
+  const version = contractId === causeCampaignV2Id() ? 2 : 1;
+  const campaign = version === 2 ? parseCauseV2Campaign(raw) : parseCauseV1Campaign(raw);
+  const metadataRoute = version === 2 ? "cause-campaign-v2" : "cause-campaign-v1";
+  const metadataUri = siteUrl(`/api/public/${metadataRoute}/metadata/${draft.draftId}`);
   if (campaign.id !== campaignId || campaign.config.creator !== draft.creatorWallet
     || campaign.config.beneficiary !== draft.beneficiaryWallet || campaign.metadataUri !== metadataUri
     || campaign.metadataHash !== draft.metadataHash) throw new Error("Cause was submitted, but its public chain record did not match the saved review.");
-  const proofs = await publishCauseV1BeneficiaryProofs(ownerId, draft.draftId, draft.metadataHash, transactionHash, campaignId);
+  const proofs = await publishCauseV1BeneficiaryProofs(ownerId, draft.draftId, draft.metadataHash, transactionHash, campaignId, contractId);
   if (!proofs.ok) throw new Error(proofs.error);
-  return markCauseV1Published(ownerId, draft.draftId, draft.metadataHash, transactionHash, campaignId);
+  return markCauseV1Published(ownerId, draft.draftId, draft.metadataHash, transactionHash, campaignId, contractId);
 }
 
 function causeSnapshot(campaign: CauseV1Campaign) {
@@ -336,23 +345,24 @@ function causeV1RatingArgs(campaignId: string, walletAddress: string, stars: num
   return [sc.u64(BigInt(campaignId)), sc.addr(walletAddress), sc.u32(stars), xdr.ScVal.scvVec([])];
 }
 
-export async function causeV1ConfirmPublish(intentId: string) {
+export async function causeV1ConfirmPublish(intentId: string, contractIdValue?: unknown) {
   try {
-    const intent = await consumeConfirmationIntent(intentId, "cause_v1_create");
+    const contractId = contractIdValue === undefined ? causeCampaignV1Id() : contractIdValue;
+    const version = contractId === causeCampaignV2Id() ? 2 : contractId === causeCampaignV1Id() ? 1 : 0;
+    if (version === 0 || typeof contractId !== "string") throw new Error("Cause deployment is not configured.");
+    const intent = await consumeConfirmationIntent(intentId, version === 2 ? "cause_v2_create" : "cause_v1_create");
     const signer = await getAuthenticatedSigner(intent.ownerId);
     if (signer.demo || signer.publicKey !== intent.walletAddress) throw new Error("Your signed-in wallet changed. Review the cause launch again.");
-    const contractId = causeCampaignV1Id();
-    if (!contractId) throw new Error("Cause v1 is not configured.");
     const p = intent.payload as Record<string, unknown>;
-    const draft = await readCauseV1PublishDraft(intent.ownerId, p.draftId);
+    const draft = await readCauseV1PublishDraft(intent.ownerId, p.draftId, contractId);
     if (!draft.ok) throw new Error(draft.error);
     const checked = checkedPayload(intent.payload, signer.publicKey, contractId, {
       draftId: draft.draftId, creatorWallet: draft.creatorWallet, metadataJson: draft.metadataJson,
       metadataHash: draft.metadataHash, beneficiaryWallet: draft.beneficiaryWallet, proofs: draft.proofs,
-    });
+    }, version);
     const hashOnly = await preparedContractCallHashAs(signer.secret, intent.transactionXdr,
       { source: signer.publicKey, contractId, method: "create", args: checked.args, feeStroops: intent.feeStroops });
-    const marked = await markCauseV1Submitted(intent.ownerId, draft.draftId, checked.metadataHash, hashOnly);
+    const marked = await markCauseV1Submitted(intent.ownerId, draft.draftId, checked.metadataHash, hashOnly, contractId);
     if (!marked.ok) throw new Error(marked.error);
     const result = await submitPreparedContractCallAs(signer.secret, intent.transactionXdr, {
       source: signer.publicKey, contractId, method: "create", args: checked.args, feeStroops: intent.feeStroops,
@@ -360,7 +370,7 @@ export async function causeV1ConfirmPublish(intentId: string) {
     if (!result.ok) {
       if (result.pending) return { ok: false as const, pending: true as const, hash: result.hash,
         link: txLink(result.hash), error: "Cause launch is still being confirmed. Do not submit it again." };
-      await markCauseV1Failed(intent.ownerId, draft.draftId, result.hash ?? hashOnly);
+      await markCauseV1Failed(intent.ownerId, draft.draftId, result.hash ?? hashOnly, contractId);
       return { ok: false as const, error: result.error, hash: result.hash, link: result.hash ? txLink(result.hash) : undefined };
     }
     const campaignId = String(result.value);
@@ -1340,13 +1350,16 @@ export async function causeV1SignedInState() {
     available: account.ok || account.code === "no_wallet" || account.code === "guest" };
 }
 
-export async function causeV1ReconcilePublish(ownerId: unknown, draftId: unknown) {
+export async function causeV1ReconcilePublish(ownerId: unknown, draftId: unknown, contractIdValue?: unknown) {
   try {
-    const draft = await readSubmittedCauseV1Draft(ownerId, draftId);
+    const contractId = contractIdValue === undefined ? causeCampaignV1Id() : contractIdValue;
+    if (typeof contractId !== "string" || contractId !== causeCampaignV1Id() && contractId !== causeCampaignV2Id())
+      throw new Error("Cause deployment is not configured.");
+    const draft = await readSubmittedCauseV1Draft(ownerId, draftId, contractId);
     if (!draft.ok) throw new Error(draft.error);
     const result = await submittedTransactionStatus(draft.transactionHash);
     if (!result.ok) {
-      if (!result.pending) await markCauseV1Failed(draft.ownerId, draft.draftId, draft.transactionHash);
+      if (!result.pending) await markCauseV1Failed(draft.ownerId, draft.draftId, draft.transactionHash, contractId);
       return result.pending
         ? { ok: false as const, pending: true as const, hash: result.hash, link: txLink(result.hash), error: "Cause launch is still being confirmed. Do not submit it again." }
         : { ok: false as const, error: result.error, hash: result.hash, link: result.hash ? txLink(result.hash) : undefined };
@@ -1362,7 +1375,41 @@ export async function causeV1ReconcilePublish(ownerId: unknown, draftId: unknown
   } catch (error) { return fail(error); }
 }
 
-export async function causeV1CancelPublish(intentId: string) {
-  try { return { ok: await cancelConfirmationIntent(intentId, "cause_v1_create") }; }
+export async function causeV1CancelPublish(intentId: string, contractIdValue?: unknown) {
+  const contractId = contractIdValue === undefined ? causeCampaignV1Id() : contractIdValue;
+  const action = contractId === causeCampaignV2Id() ? "cause_v2_create" : "cause_v1_create";
+  try { return { ok: await cancelConfirmationIntent(intentId, action) }; }
   catch { return { ok: false as const }; }
+}
+
+// Versioned v2 names keep the client adapter explicit while sharing the exact
+// organizer wizard and confirmation behavior with the legacy v1 flow.
+export async function causeV2Session() { return causeV1Session(); }
+export async function causeV2SaveDraft(ownerId: unknown, draftId: unknown, form: unknown) {
+  return saveCauseV1Draft(ownerId, draftId, form, causeCampaignV2Id());
+}
+export async function causeV2ReadDraft(ownerId: unknown, draftId: unknown) {
+  return readOwnedCauseV1Draft(ownerId, draftId, causeCampaignV2Id());
+}
+export async function causeV2ReadLatestDraft(ownerId: unknown) {
+  return readLatestOwnedCauseV1Draft(ownerId, causeCampaignV2Id());
+}
+export async function causeV2CreateUploadTickets(ownerId: unknown, draftId: unknown,
+  publicFiles: unknown, proofFiles: unknown, publicAcknowledged: unknown) {
+  return createCauseV1UploadTickets(ownerId, draftId, publicFiles, proofFiles, publicAcknowledged, causeCampaignV2Id());
+}
+export async function causeV2FinalizeMedia(ownerId: unknown, draftId: unknown, coverIndex: unknown) {
+  return finalizeCauseV1Media(ownerId, draftId, coverIndex, causeCampaignV2Id());
+}
+export async function causeV2PreparePublish(ownerId: unknown, draftId: unknown) {
+  return causeV1PreparePublish(ownerId, draftId, causeCampaignV2Id());
+}
+export async function causeV2ConfirmPublish(intentId: string) {
+  return causeV1ConfirmPublish(intentId, causeCampaignV2Id());
+}
+export async function causeV2ReconcilePublish(ownerId: unknown, draftId: unknown) {
+  return causeV1ReconcilePublish(ownerId, draftId, causeCampaignV2Id());
+}
+export async function causeV2CancelPublish(intentId: string) {
+  return causeV1CancelPublish(intentId, causeCampaignV2Id());
 }

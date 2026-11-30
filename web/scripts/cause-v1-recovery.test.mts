@@ -32,6 +32,7 @@ test("cause draft resume and KYC return paths retain the owner draft step and re
   const path = causeV1DraftPath(draftId, 2);
   assert.equal(path, `/create?draft=${draftId}&step=2`);
   assert.equal(causeV1DraftReturnPath(path), path);
+  assert.equal(causeV1DraftReturnPath(`${path}&version=v1`), `${path}&version=v1`);
   assert.equal(causeV1DraftReturnPath("https://elsewhere.test/create?draft=" + draftId + "&step=2"), null);
   assert.equal(causeV1DraftReturnPath(`/create?draft=${draftId}&step=6`), null);
   assert.equal(causeV1DraftPath("../../private", 2), "/create");
@@ -77,7 +78,7 @@ test("latest draft recovery queries only the signed-in owner, wallet and configu
     sharp: {}, "@/lib/supabase/admin": { createSupabaseAdmin: () => admin },
     "@/lib/supabase/env": { SUPABASE_URL: "https://fixture.supabase.co", supabaseAdminConfigured: () => true },
     "@/lib/server/confirmationIntent": { getConfirmationWallet: async () => ({ ownerId, address: walletAddress }) },
-    "@/lib/server/stellar": { causeCampaignV1Id: () => contractId },
+    "@/lib/server/stellar": { causeCampaignV1Id: () => contractId, causeCampaignV2Id: () => null },
   });
   const result = await api.readLatestOwnedCauseV1Draft(ownerId);
   assert.equal(result.ok, true);
@@ -105,7 +106,7 @@ test("pending donation lookup is bound to the current owner, wallet, contract, c
   const api = load<typeof import("../lib/server/causeV1Operations.ts")>("../lib/server/causeV1Operations.ts", {
     "@/lib/supabase/admin": { createSupabaseAdmin: () => ({ from(table: string) { assert.equal(table, "cause_campaign_v1_operations"); return query; } }) },
     "@/lib/server/confirmationIntent": { getConfirmationWallet: async () => ({ ownerId, address: walletAddress }) },
-    "@/lib/server/stellar": { causeCampaignV1Id: () => contractId },
+    "@/lib/server/stellar": { causeCampaignV1Id: () => contractId, causeCampaignV2Id: () => null },
   });
   const result = await api.readPendingCauseV1Donation(ownerId, "7");
   assert.equal(JSON.stringify(result), JSON.stringify({ campaignId: "7", status: "pending", transactionHash: "b".repeat(64) }));
@@ -127,6 +128,7 @@ test("donation recovery checks the saved hash and blocks a fresh prepare while i
   const api = load<typeof import("../app/cause-v1-actions.ts")>("../app/cause-v1-actions.ts", {
     "@stellar/stellar-sdk": { StrKey: {}, xdr: {} },
     "@/lib/cause-campaign-v1": { causeV1Struct() {}, parseCauseV1Campaign: () => campaign },
+    "@/lib/cause-campaign-v2": { parseCauseV2Campaign: (value: unknown) => value },
     "@/lib/server/marketPrices": { getMarketPrices: async () => ({ status: "fresh", assets: { xlm: { prices: { usd: 1 }, updatedAt: 1_800_000_000 } } }) },
     "@/lib/money": { marketUsdToStroops: () => 1n }, "@/lib/cause-v1-money": { causeV1DonationSplit: () => ({}) },
     "@/lib/username-onboarding": { USERNAME_PATTERN: /^[a-z0-9_]+$/ },
@@ -138,7 +140,7 @@ test("donation recovery checks the saved hash and blocks a fresh prepare while i
       assert.equal(expectedAddress, walletAddress);
       return { ok: true, ownerId, balance: { availableStroops: "0", nativeStroops: "0", reserveStroops: "0", liabilitiesStroops: "0", checkedAt: "2026-11-30T00:00:00Z" } };
     } },
-    "@/lib/server/stellar": { causeCampaignV1Id: () => contractId, CONTRACTS: { tokenXlmSac: "token", usernameRegistry: "registry" },
+    "@/lib/server/stellar": { causeCampaignV1Id: () => contractId, causeCampaignV2Id: () => null, CONTRACTS: { tokenXlmSac: "token", usernameRegistry: "registry" },
       sc: { u64: (value: bigint) => value, addr: (value: string) => value, str: (value: string) => value, i128: (value: bigint) => value },
       readContract: async (_contract: string, method: string) => method === "version" ? 1 : method === "token" ? "token"
         : method === "clock" ? 1_800_000_000n : campaign,
@@ -190,9 +192,11 @@ test("create and donation screens restore from server hashes and check unknown t
   const donation = source("../components/screens/CauseV1DonationScreen.tsx");
   const actions = source("../app/cause-v1-actions.ts");
   const kyc = source("../components/screens/KycTierScreen.tsx");
-  assert.match(create, /causeV1ReadLatestDraft\(session\.ownerId\)/);
+  assert.match(create, /causeV2ReadLatestDraft/);
+  assert.match(create, /createActions\.readLatestDraft\(session\.ownerId\)/);
+  assert.match(create, /version === 1 \? `\$\{path\}&version=v1` : path/);
   assert.match(create, /params\.set\("draft", draftId\)/);
-  assert.match(create, /await saveProgress\(\)[\s\S]*causeV1DraftPath\(draftId, step\)/);
+  assert.match(create, /await saveProgress\(\)[\s\S]*draftPath\(draftId, step\)/);
   assert.match(kyc, /causeV1DraftReturnPath\(searchParams\.get\("returnTo"\)\)/);
   assert.match(detail, /causeV1PendingDonation\(campaign\.id\)/);
   assert.match(detail, /causeV1DonationPath\(campaign\.id, "success", \{ tx: result\.pending\.transactionHash \}\)/);
@@ -228,6 +232,7 @@ test("cause metadata edit binds the updated story and title to the current campa
   const api = load<typeof import("../app/cause-v1-actions.ts")>("../app/cause-v1-actions.ts", {
     "@stellar/stellar-sdk": { StrKey: { isValidEd25519PublicKey: () => true }, xdr: {} },
     "@/lib/cause-campaign-v1": { causeV1Struct() {}, parseCauseV1Campaign: (value: unknown) => value },
+    "@/lib/cause-campaign-v2": { parseCauseV2Campaign: (value: unknown) => value },
     "@/lib/server/marketPrices": { getMarketPrices: async () => ({ status: "fresh", assets: {
       xlm: { prices: { usd: 10 }, updatedAt: Math.floor(Date.now() / 1000) } } }) },
     "@/lib/money": { marketUsdToStroops: (amount: string) => BigInt(Math.round(Number(amount) * 100_000_000)) },
@@ -243,7 +248,7 @@ test("cause metadata edit binds the updated story and title to the current campa
     },
     "@/lib/server/userWallet": {},
     "@/lib/server/stellar": {
-      causeCampaignV1Id: () => contractId, CONTRACTS: { tokenXlmSac: "token", usernameRegistry: "registry" },
+      causeCampaignV1Id: () => contractId, causeCampaignV2Id: () => null, CONTRACTS: { tokenXlmSac: "token", usernameRegistry: "registry" },
       sc: { u64: (value: bigint) => value, u32: (value: number) => value, i128: (value: bigint) => value, str: (value: string) => value,
         bytes: (value: Uint8Array) => value },
       readContract: async (_id: string, method: string) => method === "version" ? 1 : method === "token" ? "token" : campaign,

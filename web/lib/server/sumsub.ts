@@ -214,6 +214,42 @@ export async function readSumsubStatus(
   }
 }
 
+/** Private lookup used by Cause v2; only the exact canonical wallet binding can qualify. */
+export async function readApprovedSumsubPassForWallet(walletAddress: unknown) {
+  if (process.env.SUMSUB_MODE !== "sandbox" || process.env.SUMSUB_API_BASE_URL !== API_HOST) return null;
+  if (typeof walletAddress !== "string" || !StrKey.isValidEd25519PublicKey(walletAddress)) return null;
+  const { data, error } = await createSupabaseAdmin().from("sumsub_applicants")
+    .select("owner_id,wallet_address,applicant_type,external_user_id,approved_at")
+    .eq("wallet_address", walletAddress).not("approved_at", "is", null)
+    .order("approved_at", { ascending: true }).limit(2);
+  if (error || !Array.isArray(data)) throw new Error("Sumsub approval binding is unavailable.");
+  const matches = data.filter((row) => record(row)
+    && typeof row.owner_id === "string" && OWNER_ID.test(row.owner_id)
+    && row.wallet_address === walletAddress
+    && (row.applicant_type === "individual" || row.applicant_type === "company")
+    && row.external_user_id === canonicalSumsubExternalUserId(row.owner_id, walletAddress, row.applicant_type)
+    && typeof row.approved_at === "string" && Number.isFinite(Date.parse(row.approved_at)));
+  if (!matches.length) return null;
+  const first = matches.reduce((current, row) => Date.parse(String(row.approved_at)) < Date.parse(String(current.approved_at)) ? row : current);
+  return { walletAddress, verifiedAt: first.approved_at as string };
+}
+
+/** Webhook-only lookup after a signed GREEN event has been persisted. */
+export async function readApprovedSumsubPassForExternalUserId(externalUserId: unknown) {
+  if (process.env.SUMSUB_MODE !== "sandbox" || process.env.SUMSUB_API_BASE_URL !== API_HOST) return null;
+  if (typeof externalUserId !== "string" || !/^salapi-sandbox-v1-(?:individual|company)-[a-f0-9]{64}$/.test(externalUserId)) return null;
+  const { data, error } = await createSupabaseAdmin().from("sumsub_applicants")
+    .select("owner_id,wallet_address,applicant_type,external_user_id,approved_at")
+    .eq("external_user_id", externalUserId).not("approved_at", "is", null).maybeSingle();
+  if (error) throw new Error("Sumsub approval binding is unavailable.");
+  if (!record(data) || typeof data.owner_id !== "string" || !OWNER_ID.test(data.owner_id)
+    || typeof data.wallet_address !== "string" || !StrKey.isValidEd25519PublicKey(data.wallet_address)
+    || (data.applicant_type !== "individual" && data.applicant_type !== "company")
+    || data.external_user_id !== canonicalSumsubExternalUserId(data.owner_id, data.wallet_address, data.applicant_type)
+    || typeof data.approved_at !== "string" || !Number.isFinite(Date.parse(data.approved_at))) return null;
+  return { walletAddress: data.wallet_address, verifiedAt: data.approved_at };
+}
+
 export async function processSumsubWebhook(
   rawBody: Uint8Array,
   headers: { get(name: string): string | null },

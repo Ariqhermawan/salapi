@@ -1,0 +1,60 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+const source = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
+
+test("ordinary create and donation routes use Cause v2 while V1 stays addressable", () => {
+  const createPage = source("../app/create/page.tsx");
+  const createScreen = source("../components/screens/PrototypeCreateCauseScreen.tsx");
+  const causeAlias = source("../app/cause/[id]/page.tsx");
+  const manageAlias = source("../app/manage/[id]/[[...parts]]/page.tsx");
+  const actions = source("../app/cause-v1-actions.ts");
+  assert.match(createPage, /versionValue === "v1" \? 1 : 2/);
+  assert.match(createPage, /version === 1 \? causeCampaignV1Id\(\) : causeCampaignV2Id\(\)/);
+  assert.match(createScreen, /version === 2 \? causeV2PreparePublish/);
+  assert.match(createScreen, /version === 1 \? `\$\{path\}&version=v1` : path/);
+  assert.match(causeAlias, /id\.startsWith\("v2-"\)/);
+  assert.match(causeAlias, /id\.startsWith\("v1-"\)/);
+  assert.match(manageAlias, /id\.startsWith\("v2-"\)/);
+  assert.match(manageAlias, /id\.startsWith\("v1-"\)/);
+  for (const action of ["donate", "submit_proof", "rate", "release", "refund"])
+    assert.match(actions + source("../app/cause-v2-actions.ts"), new RegExp(`cause_v2_${action}`));
+});
+
+test("V2 proof stays private until the exact hash and image are verified against Stellar", () => {
+  const migration = source("../supabase/migrations/20261130140000_cause_campaign_v2.sql");
+  const server = source("../lib/server/causeCampaignV2.ts");
+  const action = source("../app/cause-v2-actions.ts");
+  const proofRoute = source("../app/api/public/cause-campaign-v2/[id]/proof/[stage]/route.ts");
+  const imageRoute = source("../app/api/public/cause-campaign-v2/[id]/proof/[stage]/image/route.ts");
+  assert.match(migration, /values \('cause-campaign-v2-proof', 'cause-campaign-v2-proof', false/);
+  assert.match(migration, /bucket_id <> 'cause-campaign-v2-proof'/);
+  assert.match(server, /!stage\?\.proofHash \|\| stage\.proofUri !== expectedUri/);
+  assert.match(server, /\.eq\("proof_hash", stage\.proofHash\).*\.eq\("proof_uri", expectedUri\).*\.eq\("status", "confirmed"\)/);
+  assert.match(server, /createHash\("sha256"\)\.update\(data\.metadata_json\)/);
+  assert.match(server, /storage\.download\(data\.storage_path\)/);
+  assert.match(server, /fileHash !== image\.sha256/);
+  assert.doesNotMatch(server, /getPublicUrl\(/);
+  assert.match(action, /status: "prepared"/);
+  assert.match(action, /stage\?\.proofHash !== p\.proofHash \|\| stage\.proofUri !== p\.proofUri/);
+  assert.match(proofRoute, /Cache-Control.*no-store/);
+  assert.match(imageRoute, /publicCauseV2ProofImage/);
+});
+
+test("claim and refund actions preserve donor approval, exact KYC cutoff, and chain-only results", () => {
+  const contract = source("../../contracts/cause-campaign-v2/src/lib.rs");
+  const action = source("../app/cause-v2-actions.ts");
+  const manager = source("../components/screens/CauseV2ManageScreen.tsx");
+  assert.match(contract, /KYC_RELEASE_WINDOW_SECONDS: u64 = 30 \* 24 \* 60 \* 60/);
+  assert.match(contract, /!kyc_passed_at\.map_or\(false, \|passed_at\| passed_at <= kyc_deadline\)/);
+  assert.match(contract, /campaign\.refund_started/);
+  assert.match(contract, /refundable = refundable[\s\S]*paid\.gross_stages/);
+  assert.match(action, /contribution\.stages\[campaign\.currentStage\].*<= 0n/);
+  assert.match(action, /rating !== null/);
+  assert.match(action, /await approvedPass\(campaign\)/);
+  assert.match(action, /gross_stages\.slice\(campaign\.currentStage\)/);
+  assert.match(action, /attestCauseV2KycPass\(pass\)/);
+  assert.match(manager, /Confirm Testnet transaction/);
+  assert.doesNotMatch(action, /mock|simulat/i);
+});

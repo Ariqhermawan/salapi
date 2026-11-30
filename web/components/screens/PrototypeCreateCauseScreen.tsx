@@ -1,13 +1,16 @@
 "use client";
 
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useRouter, useSearchParams } from "next/navigation";
 import { createSupabaseBrowser } from "@/lib/supabase/client";
 import { causeV1DetailPath, causeV1DraftPath } from "@/lib/cause-v1-route";
 import { causeV1CancelPublish, causeV1ConfirmPublish, causeV1CreateUploadTickets, causeV1FinalizeMedia,
   causeV1ReadLatestDraft,
-  causeV1PreparePublish, causeV1ReadDraft, causeV1ReconcilePublish, causeV1SaveDraft, causeV1Session } from "@/app/cause-v1-actions";
+  causeV1PreparePublish, causeV1ReadDraft, causeV1ReconcilePublish, causeV1SaveDraft, causeV1Session,
+  causeV2CancelPublish, causeV2ConfirmPublish, causeV2CreateUploadTickets, causeV2FinalizeMedia,
+  causeV2PreparePublish, causeV2ReadDraft, causeV2ReadLatestDraft, causeV2ReconcilePublish,
+  causeV2SaveDraft, causeV2Session } from "@/app/cause-v1-actions";
 import { Info, UserCircle, UsersThree } from "@phosphor-icons/react";
 import { CalendarBlank } from "@phosphor-icons/react/dist/csr/CalendarBlank";
 import { CaretDown } from "@phosphor-icons/react/dist/csr/CaretDown";
@@ -196,9 +199,23 @@ async function previewCoverDataUrl(file: File) {
   });
 }
 
-export default function PrototypeCreateCauseScreen({ live = false, initialRecurring = false }: { live?: boolean; initialRecurring?: boolean } = {}) {
+export default function PrototypeCreateCauseScreen({ live = false, initialRecurring = false, contractId = null, version = 1 }:
+  { live?: boolean; initialRecurring?: boolean; contractId?: string | null; version?: 1 | 2 } = {}) {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const createActions = useMemo(() => ({
+    session: version === 2 ? causeV2Session : causeV1Session,
+    readDraft: version === 2 ? causeV2ReadDraft : (ownerId: unknown, draftId: unknown) => causeV1ReadDraft(ownerId, draftId, contractId),
+    readLatestDraft: version === 2 ? causeV2ReadLatestDraft : (ownerId: unknown) => causeV1ReadLatestDraft(ownerId, contractId),
+    saveDraft: version === 2 ? causeV2SaveDraft : (ownerId: unknown, draftId: unknown, form: unknown) => causeV1SaveDraft(ownerId, draftId, form, contractId),
+    createUploadTickets: version === 2 ? causeV2CreateUploadTickets : (ownerId: unknown, draftId: unknown,
+      publicFiles: unknown, proofFiles: unknown, acknowledged: unknown) => causeV1CreateUploadTickets(ownerId, draftId, publicFiles, proofFiles, acknowledged, contractId),
+    finalizeMedia: version === 2 ? causeV2FinalizeMedia : (ownerId: unknown, draftId: unknown, coverIndex: unknown) => causeV1FinalizeMedia(ownerId, draftId, coverIndex, contractId),
+    preparePublish: version === 2 ? causeV2PreparePublish : (ownerId: unknown, draftId: unknown) => causeV1PreparePublish(ownerId, draftId, contractId),
+    confirmPublish: version === 2 ? causeV2ConfirmPublish : (intentId: string) => causeV1ConfirmPublish(intentId, contractId),
+    reconcilePublish: version === 2 ? causeV2ReconcilePublish : (ownerId: unknown, draftId: unknown) => causeV1ReconcilePublish(ownerId, draftId, contractId),
+    cancelPublish: version === 2 ? causeV2CancelPublish : (intentId: string) => causeV1CancelPublish(intentId, contractId),
+  }), [contractId, version]);
   const previewQuery = live ? "" : searchParams.toString();
   const [recurringSetup] = useState(() => recurringCampaignPreviewSetup(previewQuery));
   const requestedDraftId = searchParams.get("draft") ?? searchParams.get("draftId") ?? "";
@@ -248,6 +265,10 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
   const categoryPicker = useRef<HTMLDivElement>(null);
   const objectUrls = useRef(new Set<string>());
   const initializationStarted = useRef(false);
+  const draftPath = (id: string, draftStep: number) => {
+    const path = causeV1DraftPath(id, draftStep);
+    return version === 1 ? `${path}&version=v1` : path;
+  };
 
   useEffect(() => {
     setFrame(document.querySelector<HTMLElement>(".sl-app-frame"));
@@ -260,7 +281,12 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
     initializationStarted.current = true;
     let active = true;
     void (async () => {
-      const session = await causeV1Session();
+      if (!contractId) {
+        setLiveError(`Cause v${version} is not configured on this server.`);
+        setSessionReady(true);
+        return;
+      }
+      const session = await createActions.session();
       if (!active) return;
       if (!session.ok) {
         setLiveError(session.error);
@@ -271,7 +297,7 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
       setPayout(session.username ?? "");
       let savedDraft: Extract<Awaited<ReturnType<typeof causeV1ReadDraft>>, { ok: true }> | null = null;
       if (requestedDraftId) {
-        const saved = await causeV1ReadDraft(session.ownerId, requestedDraftId);
+        const saved = await createActions.readDraft(session.ownerId, requestedDraftId);
         if (!active) return;
         if (!saved.ok) {
           setLiveError(saved.error);
@@ -280,7 +306,7 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
         }
         savedDraft = saved;
       } else {
-        const latest = await causeV1ReadLatestDraft(session.ownerId);
+        const latest = await createActions.readLatestDraft(session.ownerId);
         if (!active) return;
         if (!latest.ok) {
           setLiveError(latest.error);
@@ -349,7 +375,7 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
         const emptyForm = { title: "", story: "", category: "", beneficiaryKind: "", beneficiaryName: "",
           location: "", about: "", links: "", payout: session.username ?? "", goalCents: 0, fundingDeadline: "",
           organizerFeeBps: 0, recurring: initialRecurring, stages: [] };
-        const created = await causeV1SaveDraft(session.ownerId, null, emptyForm);
+        const created = await createActions.saveDraft(session.ownerId, null, emptyForm);
         if (!active) return;
         if (!created.ok) setLiveError(created.error);
         else setDraftId(created.draftId);
@@ -357,7 +383,7 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
       setSessionReady(true);
     })();
     return () => { active = false; };
-  }, [live, requestedDraftId, initialRecurring]);
+  }, [live, requestedDraftId, initialRecurring, contractId, version, createActions]);
 
   useEffect(() => {
     if (!live || !sessionReady || !draftId) return;
@@ -430,7 +456,7 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
   async function saveProgress() {
     if (!live) return true;
     if (!ownerId || !draftId) { setLiveError("Sign in with your Salapi account to save this cause."); return false; }
-    const saved = await causeV1SaveDraft(ownerId, draftId, formForSave());
+    const saved = await createActions.saveDraft(ownerId, draftId, formForSave());
     if (!saved.ok) { setLiveError(saved.error); return false; }
     setDraftId(saved.draftId);
     setLiveError("");
@@ -444,7 +470,7 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
     const saved = await saveProgress();
     setSaving(false);
     if (!saved || !draftId) return;
-    const returnTo = causeV1DraftPath(draftId, step);
+    const returnTo = draftPath(draftId, step);
     router.push(`/you/kyc-tier?returnTo=${encodeURIComponent(returnTo)}`);
   }
 
@@ -457,7 +483,7 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
     }
     const publicFiles = photos.map(photo => photo.file).filter((file): file is File => !!file);
     const proofUploads = proofFiles.map(photo => photo.file).filter((file): file is File => !!file);
-    const tickets = await causeV1CreateUploadTickets(ownerId, draftId,
+    const tickets = await createActions.createUploadTickets(ownerId, draftId,
       publicFiles.map(file => ({ type: file.type, size: file.size })),
       proofUploads.map(file => ({ type: file.type, size: file.size })), true);
     if (!tickets.ok) { setLiveError(tickets.error); return false; }
@@ -479,7 +505,7 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
       return false;
     }
     const coverIndex = photos.filter(photo => photo.kind === "image").findIndex(photo => photo.url === photos[effectiveMainPhotoIndex]?.url);
-    const finalized = await causeV1FinalizeMedia(ownerId, draftId, Math.max(0, coverIndex));
+    const finalized = await createActions.finalizeMedia(ownerId, draftId, Math.max(0, coverIndex));
     if (!finalized.ok) { setLiveError(finalized.error); return false; }
     setMediaReady(true);
     setLiveError("");
@@ -505,7 +531,7 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
     const saved = await saveProgress();
     const mediaSaved = saved ? await uploadCauseMedia() : false;
     if (!saved || !mediaSaved) { setSaving(false); return; }
-    const prepared = await causeV1PreparePublish(ownerId, draftId);
+    const prepared = await createActions.preparePublish(ownerId, draftId);
     if (!prepared.ok) { setLiveError(prepared.error); setSaving(false); return; }
     setIntentId(prepared.intentId);
     setLaunchSummary(prepared.summary);
@@ -517,7 +543,7 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
     if (!live || !intentId || saving) return;
     setSaving(true);
     setLiveError("");
-    const result = await causeV1ConfirmPublish(intentId);
+    const result = await createActions.confirmPublish(intentId);
     setSaving(false);
     setIntentId(null);
     if (result.ok) {
@@ -539,7 +565,7 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
   async function reconcileLaunch() {
     if (!live || !ownerId || !draftId || saving) return;
     setSaving(true);
-    const result = await causeV1ReconcilePublish(ownerId, draftId);
+    const result = await createActions.reconcilePublish(ownerId, draftId);
     setSaving(false);
     if (result.ok) {
       setCreatedId(result.campaignId);
@@ -555,7 +581,7 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
   }
 
   async function closeLaunchReview() {
-    if (intentId) await causeV1CancelPublish(intentId);
+    if (intentId) await createActions.cancelPublish(intentId);
     setIntentId(null);
     if (!pendingPublish) setReviewOpen(false);
   }
@@ -808,7 +834,7 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
       <span className={styles.check}>✓</span><h1>{live ? "Your cause is live" : recurring ? "Your schedule example is saved" : "Your cause is ready to launch"}</h1><p>{live ? "Published on Stellar Testnet. The cause page and its photos are now public." : "Saved in this browser&apos;s local preview. It has not been published and no transaction was sent."}</p>
       <div className={styles.finishCard}><strong>{title}</strong><span>{category} · Goal {money(rawGoal)}</span><p>{story}</p></div>
       {live && transactionLink && <a href={transactionLink} target="_blank" rel="noreferrer">View transaction on Stellar Expert</a>}
-      <Btn onClick={() => router.push(createdId ? live ? causeV1DetailPath(createdId) : `/cause/${createdId}` : "/manage")}>{live ? "View cause" : "View local cause"}</Btn>
+      <Btn onClick={() => router.push(createdId ? live ? version === 2 ? `/cause/v2-${createdId}` : causeV1DetailPath(createdId) : `/cause/${createdId}` : "/manage")}>{live ? "View cause" : "View local cause"}</Btn>
       {!live && <button type="button" onClick={() => { setDone(false); setStep(1); }}>Edit cause</button>}
     </section>}
 

@@ -89,7 +89,7 @@ function harness() {
       if (name === "@/lib/supabase/admin") return { createSupabaseAdmin: () => admin };
       if (name === "@/lib/supabase/env") return { SUPABASE_URL: origin, supabaseAdminConfigured: () => true };
       if (name === "@/lib/server/confirmationIntent") return { getConfirmationWallet: async () => ({ ownerId: owner, address: wallet }) };
-      if (name === "@/lib/server/stellar") return { causeCampaignV1Id: () => contract };
+      if (name === "@/lib/server/stellar") return { causeCampaignV1Id: () => contract, causeCampaignV2Id: () => null };
       throw new Error(`Unexpected dependency ${name}`);
     },
   });
@@ -186,6 +186,7 @@ function actionHarness(status: { ok: boolean; pending?: boolean; value?: bigint;
       if (name === "node:crypto") return { createHash };
       if (name === "@stellar/stellar-sdk") return { StrKey: {}, xdr: {} };
       if (name === "@/lib/cause-campaign-v1") return { causeV1Struct() {}, parseCauseV1Campaign: () => campaign };
+      if (name === "@/lib/cause-campaign-v2") return { parseCauseV2Campaign: (value: unknown) => value };
       if (name === "@/lib/server/marketPrices") return { getMarketPrices: async () => ({}) };
       if (name === "@/lib/money") return { marketUsdToStroops() { return null; } };
       if (name === "@/lib/cause-v1-money") return { causeV1DonationSplit() { return {}; } };
@@ -195,7 +196,7 @@ function actionHarness(status: { ok: boolean; pending?: boolean; value?: bigint;
       if (name === "@/lib/server/confirmationIntent") return { getConfirmationWallet: async () => ({}), consumeConfirmationIntent: async () => ({}),
         createConfirmationIntent: async () => ({}), cancelConfirmationIntent: async () => false };
       if (name === "@/lib/server/userWallet") return { getAuthenticatedSigner: async () => ({}) };
-      if (name === "@/lib/server/stellar") return { causeCampaignV1Id: () => contract, CONTRACTS: { tokenXlmSac: "token" },
+      if (name === "@/lib/server/stellar") return { causeCampaignV1Id: () => contract, causeCampaignV2Id: () => null, CONTRACTS: { tokenXlmSac: "token" },
         readContract: async (_contract: string, method: string) => { assert.equal(method, "campaign"); calls.push("campaign-record"); return campaign; },
         sc: { u64: (value: bigint) => value }, prepareContractCallAs() {}, preparedContractCallHashAs() {},
         submitPreparedContractCallAs() {}, submittedTransactionStatus: async () => { calls.push("transaction-status"); return status; },
