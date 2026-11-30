@@ -28,6 +28,7 @@ import {
   type MoneyInput,
 } from "@/lib/money";
 import { getSigner, getAuthenticatedSigner, currentWalletPublicKey, currentArisanPublicKey, walletBalanceSnapshot } from "@/lib/server/userWallet";
+import { cacheVerifiedWalletUsername } from "@/lib/server/walletUsernameCache";
 import { authenticatedArisanWallet } from "@/lib/server/arisanAuthorization";
 import type { ArisanReviewedInvitation } from "@/lib/arisan-invitation";
 import { disasterContribute as contributeToDisaster, disasterState as readDisasterState } from "./disaster-actions";
@@ -161,6 +162,7 @@ export async function registerUsername(name: string) {
     sc.addr(s.publicKey),
     sc.str(clean),
   ]);
+  if (r.ok) await cacheVerifiedWalletUsername(s.publicKey, clean);
   return r.ok
     ? { ok: true as const, name: clean, hash: r.hash, link: txLink(r.hash) }
     : failedTransaction(r);
@@ -177,8 +179,10 @@ export async function renameUsername(name: string) {
     sc.addr(s.publicKey),
     sc.str(clean),
   ]);
-  if (r.ok)
+  if (r.ok) {
+    await cacheVerifiedWalletUsername(s.publicKey, clean);
     return { ok: true as const, name: clean, hash: r.hash, link: txLink(r.hash) };
+  }
   const taken = /taken|#1/i.test(r.error ?? "");
   return {
     ...failedTransaction(r),
@@ -212,7 +216,11 @@ export async function myHandle(): Promise<string | null> {
     const u = await readContract(CONTRACTS.usernameRegistry, "username_of", [
       sc.addr(publicKey),
     ]);
-    return typeof u === "string" && u.length > 0 ? u : null;
+    if (typeof u === "string" && u.length > 0) {
+      await cacheVerifiedWalletUsername(publicKey, u);
+      return u;
+    }
+    return null;
   } catch (e) {
     console.error("[myHandle] username lookup failed:", e);
     return null;
