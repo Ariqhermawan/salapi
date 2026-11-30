@@ -61,6 +61,7 @@ function mount(name: typeof names[number], locale: Locale, options: { preview?: 
   const storage = { getItem(key: string) { if (options.denied) throw Error("Isolated denied storage"); return memory.get(key) ?? null; }, setItem(key: string, value: string) { if (options.denied) throw Error("Isolated denied storage"); memory.set(key, value); }, removeItem(key: string) { memory.delete(key); } };
   const calls = { auth: 0, serverWrites: 0, lookups: 0, walletReads: 0, handleReads: 0, receiveReads: 0, navigations: [] as string[], topNavigations: [] as string[], clipboard: [] as string[], cookies: 0, cookieValues: [] as string[], oauthOptions: [] as Record<string, unknown>[] };
   let routeQuery = new URLSearchParams();
+  let activityQuery = "";
   const localPreview = { isLocalPreview: preview, PREVIEW_WALLET, PREVIEW_RECIPIENT, localPreviewUsername: () => PREVIEW_WALLET.handle, previewUsdcBalanceCents: () => 241_226 };
   let id = 0;
   const topWindow = { location: { assign: (value: string) => calls.topNavigations.push(value) } };
@@ -128,9 +129,9 @@ function mount(name: typeof names[number], locale: Locale, options: { preview?: 
       if (dependency === "@/lib/recipient-review") return recipientReview;
       if (dependency === "@/components/MarketPricesProvider") return { useMarketPrices: () => ({ prices: { status: "unavailable", source: "CoinGecko", reason: "preview" } }) };
       if (dependency === "next/navigation") return { useRouter: () => ({
-        push(value: string) { calls.navigations.push(value); routeQuery = new URLSearchParams(value.split("?")[1] ?? ""); },
-        replace(value: string) { calls.navigations.push(value); routeQuery = new URLSearchParams(value.split("?")[1] ?? ""); },
-      }), useSearchParams: () => ({ get: (key: string) => key === "tab" ? routeQuery.get(key) : key === "next" ? options.next === undefined ? "/vaults" : options.next : null }) };
+        push(value: string) { calls.navigations.push(value); routeQuery = new URLSearchParams(value.split("?")[1] ?? ""); activityQuery = value.includes("?") ? value.slice(value.indexOf("?") + 1) : ""; },
+        replace(value: string) { calls.navigations.push(value); routeQuery = new URLSearchParams(value.split("?")[1] ?? ""); activityQuery = value.includes("?") ? value.slice(value.indexOf("?") + 1) : ""; },
+      }), useSearchParams: () => ({ toString: () => activityQuery, get: (key: string) => key === "tab" ? routeQuery.get(key) : key === "next" ? options.next === undefined ? "/vaults" : options.next : new URLSearchParams(activityQuery).get(key) }) };
       if (dependency === "next/image" || dependency === "next/link") return { default: dependency };
       if (dependency === "qrcode.react") return { QRCodeCanvas: "QRCodeCanvas", QRCodeSVG: "QRCodeSVG" };
       if (dependency === "@/components/ui/kit") return kit;
