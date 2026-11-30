@@ -8,12 +8,18 @@ import { isLocalPreview } from "@/lib/local-preview";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
 import { causeV2Struct } from "@/lib/cause-campaign-v2";
 import { causeV2DraftIdFromMetadataUri, isActiveDisasterCause } from "@/lib/cause-v2-disaster-feed";
+import { CAUSE_V2_CATALOG_PAGE_SIZE, type CauseV2CatalogCause, type CauseV2CatalogResult } from "@/lib/cause-v2-catalog";
 import { readPublishedCauseV1Metadata, readPublishedCauseV2CatalogMetadata } from "@/lib/server/causeV1Drafts";
 import { causeCampaignV1Id, causeCampaignV2Id, CONTRACTS, invokeAs, readContract, sc, txLink } from "@/lib/server/stellar";
 
 const PROOF_BUCKET = "cause-campaign-v2-proof";
 const PROOF_TABLE = "cause_campaign_v2_proofs";
 const unavailable = { ok: false as const, error: "Cause v2 is not available." };
+const MAX_CATALOG_OFFSET = 10_000;
+
+function record(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === "object" && !Array.isArray(value);
+}
 
 function siteUrl(path: string) {
   return new URL(path, process.env.NEXT_PUBLIC_SITE_URL ?? "https://salapi.app").href;
@@ -69,6 +75,79 @@ export async function publicCauseV2Metadata(draftIdValue: unknown) {
     return { ok: true as const, metadataJson: stored.metadataJson };
   } catch {
     return { ok: false as const, error: "Cause metadata is unavailable." };
+  }
+}
+
+/** Public Cause v2 discovery only includes active campaigns with verified published media. */
+export async function publicCauseV2Catalog(offsetValue: unknown = 0): Promise<CauseV2CatalogResult> {
+  if (isLocalPreview) return { ok: false, error: "Local preview does not read the Testnet Cause catalog." };
+  if (typeof offsetValue !== "number" || !Number.isSafeInteger(offsetValue)
+    || offsetValue < 0 || offsetValue > MAX_CATALOG_OFFSET)
+    return { ok: false, error: "Invalid Cause v2 catalog cursor." };
+  try {
+    const contractId = await verifiedCauseV2Deployment();
+    const now = await readContract(contractId, "clock");
+    if (typeof now !== "bigint" || now <= 0n) throw new Error("Cause v2 clock is unavailable.");
+    const catalog = await readPublishedCauseV2CatalogMetadata(contractId, offsetValue, CAUSE_V2_CATALOG_PAGE_SIZE);
+    const causeRows: Array<CauseV2CatalogCause | null> = await Promise.all(catalog.rows.map(async stored => {
+      try {
+        const id = parseCauseV1Id(stored.campaignId);
+        if (id === null) return null;
+        const campaign = parseCauseV2Campaign(await readContract(contractId, "campaign", [sc.u64(id)]));
+        if (campaign.id !== id.toString() || campaign.config.token !== CONTRACTS.tokenXlmSac
+          || campaign.state !== "Funding" || campaign.paused || campaign.unlisted
+          || BigInt(campaign.config.fundingDeadline) <= now) return null;
+
+        const metadata = JSON.parse(stored.metadataJson) as Record<string, unknown>;
+        const organizer = record(metadata.organizer) ? metadata.organizer : null;
+        const beneficiary = record(metadata.beneficiary) ? metadata.beneficiary : null;
+        const goal = record(metadata.goal) ? metadata.goal : null;
+        const manifest = metadata.media;
+        const expectedUri = siteUrl(`/api/public/cause-campaign-v2/metadata/${stored.draftId}`);
+        if (metadata.version !== 1 || metadata.draftId !== stored.draftId || metadata.contractId !== contractId
+          || metadata.metadataUri !== expectedUri || campaign.metadataUri !== expectedUri
+          || campaign.metadataHash !== stored.metadataHash || metadata.title !== campaign.title
+          || metadata.category !== campaign.category || metadata.summary !== campaign.summary
+          || organizer?.wallet !== campaign.config.creator || beneficiary?.wallet !== campaign.config.beneficiary
+          || typeof beneficiary?.location !== "string" || beneficiary.location.trim().length < 2
+          || beneficiary.location.length > 60 || !goal || goal.netStroops !== campaign.goal
+          || typeof goal.usdCents !== "number" || !Number.isSafeInteger(goal.usdCents)
+          || goal.usdCents < 100 || goal.usdCents > 10_000_000_000
+          || metadata.fundingDeadline !== campaign.config.fundingDeadline
+          || metadata.recurring !== campaign.config.recurring
+          || metadata.organizerFeeBps !== campaign.config.organizerFeeBps
+          || !Array.isArray(manifest) || manifest.length !== stored.media.length
+          || stored.media.filter(file => file.type === "image").length !== campaign.photoCount) return null;
+        const mediaMatches = stored.media.every((file, index) => {
+          const item = manifest[index];
+          if (!record(item)) return false;
+          return item.url === file.url && item.type === file.type && item.mimeType === file.mimeType
+            && item.sha256 === file.sha256 && item.sizeBytes === file.sizeBytes
+            && item.cover === (file.cover === true) && item.width === file.width && item.height === file.height;
+        });
+        const media = stored.media.map(({ url, type, sha256, cover }) => ({ url, type, sha256, cover: cover === true }));
+        const coverSrc = media.find(file => file.type === "image" && file.cover)?.url;
+        if (!mediaMatches || !coverSrc) return null;
+        let creatorUsername: string | null = null;
+        try {
+          const username = await readContract(CONTRACTS.usernameRegistry, "username_of", [sc.addr(campaign.config.creator)]);
+          if (typeof username === "string" && /^[a-z0-9_]{3,32}$/.test(username)) creatorUsername = username;
+        } catch { /* The verified wallet remains a usable organizer identity. */ }
+        return {
+          id: campaign.id, title: campaign.title, category: campaign.category, summary: campaign.summary,
+          creatorWallet: campaign.config.creator, creatorUsername, location: beneficiary.location, coverSrc, media,
+          createdAt: campaign.createdAt, fundingDeadline: campaign.config.fundingDeadline, goal: campaign.goal,
+          goalUsdCents: goal.usdCents, total: campaign.total, netTotal: campaign.netTotal, state: "Funding",
+          paused: false, donorCount: campaign.donorCount, recentDonorCount: null,
+          recurring: campaign.config.recurring,
+        } satisfies CauseV2CatalogCause;
+      } catch { return null; }
+    }));
+    const causes = causeRows.filter((cause): cause is CauseV2CatalogCause => cause !== null);
+    return { ok: true, page: { contractId, now: now.toString(),
+      nextOffset: catalog.hasMore ? String(offsetValue + CAUSE_V2_CATALOG_PAGE_SIZE) : null, causes } };
+  } catch {
+    return { ok: false, error: "The Causes catalog is unavailable. Refresh and try again." };
   }
 }
 

@@ -6,6 +6,7 @@ import type { CSSProperties } from "react";
 import { useT } from "@/components/I18nProvider";
 import { formatStroops } from "@/lib/format-stroops";
 import { homeCopy } from "@/lib/i18n/revamp-home";
+import { homeCauseHref } from "@/lib/home-campaigns";
 import type { HomeCause } from "@/lib/home-campaigns";
 import styles from "./HomeDonationTicker.module.css";
 
@@ -20,7 +21,7 @@ export default function HomeDonationTicker({ causes }: { causes: readonly HomeCa
     <div className={styles.viewport}>
       <div className={styles.track} aria-live="off" style={{ "--ticker-duration": `${Math.max(12, recent.length * 4)}s` } as CSSProperties}>
         {[...recent, ...recent].map(({ cause, donation }, index) => <Link key={`${cause.id}:${donation.id}:${index}`} className={styles.item}
-          href={`/cause-v1/${cause.id}`} tabIndex={index >= recent.length ? -1 : undefined} aria-hidden={index >= recent.length || undefined}>
+          href={homeCauseHref(cause.id)} tabIndex={index >= recent.length ? -1 : undefined} aria-hidden={index >= recent.length || undefined}>
           {cause.coverSrc
             // eslint-disable-next-line @next/next/no-img-element
             ? <img src={cause.coverSrc} alt="" width="24" height="24" />

@@ -1,6 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { LOCALE_COOKIE } from "../lib/i18n/config";
-import { homeCause, mockHomeCauses } from "./helpers/home-campaigns";
+import { HOME_CATALOG_NOW, homeCause, mockHomeCauses } from "./helpers/home-campaigns";
 
 const homeSelector = '[data-testid="home-dashboard"], [data-testid="prototype-home"]';
 
@@ -45,12 +45,31 @@ test("Home Back restores the category and query on the actual Home entry", async
   await expect(page.getByRole("button", { name: "Category: Medical. Change" })).toBeVisible();
 });
 
+test("Home shows published Cause v2 campaigns and links to their detail page", async ({ page }) => {
+  await mockHomeCauses(page, []);
+  await page.route("**/api/public/cause-campaign-v2/catalog?offset=0", route => route.fulfill({ json: {
+    ok: true, page: { contractId: "CBXKHSDDOZPMPXSKVQ6IYWGZFJK44PGOY6MEGAL7Y7NQTZHSMC7CC2WD",
+      now: String(HOME_CATALOG_NOW), nextOffset: null,
+      causes: [homeCause("12", "V2 community kitchen", { createdAt: String(HOME_CATALOG_NOW - 10),
+        coverSrc: "https://media.example/cause.jpg", recentDonorCount: null })] },
+  } }));
+  await home(page, "/app?entry=home-cause");
+
+  const card = page.getByTestId("home-cause-pick").filter({ hasText: "V2 community kitchen" });
+  await expect(card).toBeVisible();
+  await expect(card).toHaveAttribute("href", "/cause/v2-12");
+});
+
 test("Home See all opens Causes and the separate campaign catalogs remain available", async ({ page }) => {
   await home(page);
   await page.route("**/api/public/cause-campaign-v1/catalog*", route => route.fulfill({ json: {
     ok: true,
     page: { contractId: "CBXKHSDDOZPMPXSKVQ6IYWGZFJK44PGOY6MEGAL7Y7NQTZHSMC7CC2WD", now: "1800000000", nextBefore: null,
       trendingAsOf: null, causes: [] },
+  } }));
+  await page.route("**/api/public/cause-campaign-v2/catalog*", route => route.fulfill({ json: {
+    ok: true, page: { contractId: "CBXKHSDDOZPMPXSKVQ6IYWGZFJK44PGOY6MEGAL7Y7NQTZHSMC7CC2WD",
+      now: "1800000000", nextOffset: null, causes: [] },
   } }));
   await page.route("**/api/market-prices", route => route.fulfill({ json: {
     status: "unavailable", source: "CoinGecko", reason: "provider-unavailable",

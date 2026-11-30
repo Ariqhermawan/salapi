@@ -21,6 +21,9 @@ async function catalogRoute(page: Page, causes: unknown[]) {
     ok: true,
     page: { contractId, now: "1800000000", nextBefore: null, trendingAsOf: null, causes },
   } }));
+  await page.route("**/api/public/cause-campaign-v2/catalog*", route => route.fulfill({ json: {
+    ok: true, page: { contractId, now: "1800000000", nextOffset: null, causes: [] },
+  } }));
 }
 
 test("live Causes shows an honest source-style empty state without prototype campaigns", async ({ page }) => {
@@ -95,6 +98,22 @@ test("live Cause cards use verified catalog data, market estimates, and the v1 d
   await expect(page.getByRole("link", { name: /A community library in Jakarta/ })).toHaveCount(0);
 });
 
+test("live Causes includes a published v2 cause and opens its v2 detail route", async ({ page }) => {
+  await catalogRoute(page, []);
+  const cause = catalogCause("12", "Community meals in Jakarta", "Care & meals", "Funding", "25000000");
+  await page.route("**/api/public/cause-campaign-v2/catalog*", route => route.fulfill({ json: {
+    ok: true, page: { contractId, now: "1800000000", nextOffset: null, causes: [cause] },
+  } }));
+  await page.route("**/api/market-prices", route => route.fulfill({ json: {
+    status: "unavailable", source: "CoinGecko", reason: "provider-unavailable",
+  } }));
+  await page.goto("/causes");
+
+  const card = page.getByRole("link", { name: /Community meals in Jakarta/ });
+  await expect(card).toBeVisible();
+  await expect(card).toHaveAttribute("href", "/cause/v2-12");
+});
+
 test("an invalid live catalog fails closed and can be retried", async ({ page }) => {
   let requests = 0;
   await page.route("**/api/public/cause-campaign-v1/catalog*", route => {
@@ -103,6 +122,9 @@ test("an invalid live catalog fails closed and can be retried", async ({ page })
       ? { ok: false, error: "The Causes catalog is unavailable. Refresh and try again." }
       : { ok: true, page: { contractId, now: "1800000000", nextBefore: null, trendingAsOf: null, causes: [] } } });
   });
+  await page.route("**/api/public/cause-campaign-v2/catalog*", route => route.fulfill({ json: {
+    ok: true, page: { contractId, now: "1800000000", nextOffset: null, causes: [] },
+  } }));
   await page.route("**/api/market-prices", route => route.fulfill({ json: {
     status: "unavailable", source: "CoinGecko", reason: "provider-unavailable",
   } }));
