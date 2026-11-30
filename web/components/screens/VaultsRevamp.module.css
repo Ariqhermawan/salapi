@@ -27,20 +27,39 @@
 .disasterEmpty,
 .payoutDisclosure,
 .controlsDisclosure { overflow: hidden; border: 1px solid var(--sl-glass-line); border-radius: 20px; background: var(--sl-surface); }
-.disasterPhotos { display: grid; grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) 52px; gap: 3px; height: 220px; background: var(--sl-surface-alt); }
-.disasterCover { display: block; width: 100%; height: 100%; object-fit: cover; }
-.disasterGallery { display: grid; min-width: 0; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: 1fr; gap: 3px; }
-.disasterGallery img { display: block; width: 100%; height: 100%; object-fit: cover; }
-.disasterFeatureCopy { padding: 16px; }
-.disasterStatus { display: flex; align-items: center; gap: 6px; margin-bottom: 9px; color: #c47736; font-size: 10px; font-weight: 700; letter-spacing: .045em; text-transform: uppercase; }
+.disasterPhotos { height: 176px; overflow: hidden; margin: 12px 0 0 12px; border-radius: 14px; background: var(--sl-surface-alt); }
+.disasterPhotoTrack { display: flex; height: 100%; gap: 8px; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scrollbar-width: none; }
+.disasterPhotoTrack::-webkit-scrollbar { display: none; }
+.disasterPhoto { position: relative; display: block; width: calc(100% - 58px); height: 100%; flex: 0 0 calc(100% - 58px); overflow: hidden; padding: 0; border: 0; border-radius: 14px; background: var(--sl-surface-alt); cursor: zoom-in; scroll-snap-align: start; }
+.disasterPhoto img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.disasterPhoto > span { position: absolute; top: 9px; right: 9px; padding: 4px 9px; border-radius: 99px; background: #101827c9; color: #fff; font-size: 11px; line-height: 16px; }
+.disasterFeatureCopy { padding: 26px 20px 18px; }
+.disasterFeatureCopy h2 { margin: 0; font-size: 22px; font-weight: 500; line-height: 28px; letter-spacing: -.005em; }
+.disasterStatus { display: flex; align-items: center; gap: 6px; margin: 0 0 8px; color: #e59b19; font-size: 14px; font-weight: 650; letter-spacing: .04em; text-transform: uppercase; }
 .disasterStatus i { width: 6px; height: 6px; border-radius: 50%; background: #dc8a48; }
-.disasterFeatureCopy h2,
 .disasterEmpty h2 { color: var(--sl-ink); font-size: 17px; font-weight: 650; line-height: 1.35; letter-spacing: -.02em; }
-.disasterLocation { margin-top: 3px !important; color: var(--sl-sub); font-size: 11px; }
-.disasterProgress { height: 5px; overflow: hidden; margin: 13px 0 7px; border-radius: 99px; background: #ececec; }
+.disasterLocation { margin: 0 !important; color: var(--sl-sub); font-size: 14px; line-height: 20px; }
+.disasterProgress { height: 6px; overflow: hidden; margin: 5px 0 7px; border-radius: 99px; background: #e8eaf0; }
 .disasterProgress span { display: block; height: 100%; border-radius: inherit; background: #416be8; }
-.disasterRaised { color: var(--sl-sub); font-size: 10px; line-height: 1.55; }
-.disasterCauseLink { display: flex; align-items: center; justify-content: space-between; margin-top: 12px; color: var(--sl-primary); font-size: 12px; font-weight: 650; }
+.disasterRaised { margin: 0; color: var(--sl-sub); font-size: 14px; line-height: 20px; }
+.featuredPartners { display: grid; gap: 10px; margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--sl-line); }
+.featuredPartners h3 { margin: 0; color: var(--sl-ink); font-size: 18px; font-weight: 500; line-height: 24px; letter-spacing: -.011em; }
+.featuredPartners > p { margin: 0; color: var(--sl-sub); font-size: 12px; line-height: 18px; }
+.featuredPartners .featuredPartnerNote { padding-top: 6px; border-top: 1px solid var(--sl-line); font-size: 10px; line-height: 15px; }
+.featuredPartnerList { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.featuredPartnerList a { display: grid; min-width: 0; min-height: 156px; grid-template-rows: 44px auto auto 1fr; align-items: start; gap: 8px; padding: 14px 12px 12px; border: 1px solid var(--sl-line); border-radius: 18px; background: var(--sl-surface-alt); color: var(--sl-ink); text-decoration: none; }
+.featuredPartnerList a > span:not(.featuredPartnerMark) { display: grid; min-width: 0; gap: 3px; }
+.featuredPartnerMark { display: grid; width: 44px; height: 44px; place-items: center; border-radius: 14px; background: color-mix(in srgb, var(--sl-primary) 12%, var(--sl-surface)); color: var(--sl-primary); font-size: 16px; font-weight: 650; }
+.featuredPartnerList strong { overflow: hidden; font-size: 14px; font-weight: 600; line-height: 19px; text-overflow: ellipsis; white-space: nowrap; }
+.featuredPartnerList small { overflow: hidden; color: var(--sl-sub); font-size: 11px; line-height: 16px; text-overflow: ellipsis; white-space: nowrap; }
+.featuredPartnerList b { align-self: end; color: #a46b24; font-size: 11px; font-weight: 650; }
+.featuredPartnerList b[data-accepted="true"] { color: #21835b; }
+.disasterCauseLink { display: flex; min-height: 52px; align-items: center; justify-content: center; margin-top: 12px; border-radius: 999px; background: #f0f2ff; color: var(--sl-primary); font-size: 16px; font-weight: 500; text-decoration: none; }
+.disasterRetry { min-height: 34px; margin-top: 9px; padding: 0 12px; border: 1px solid var(--sl-glass-line); border-radius: 10px; background: var(--sl-surface); color: var(--sl-primary); font: 600 12px/18px var(--font-geist-sans), sans-serif; }
+.disasterLightbox { position: fixed; z-index: 100; inset: 0; display: flex; align-items: center; justify-content: center; gap: 12px; padding: 16px; background: #111827ed; }
+.disasterLightbox > img { display: block; max-width: min(78vw, 720px); max-height: 80vh; object-fit: contain; }
+.disasterLightbox > button { display: grid; width: 40px; height: 40px; flex: none; place-items: center; border: 1px solid #ffffff45; border-radius: 50%; background: #ffffff1a; color: #fff; font: 400 26px/1 var(--font-geist-sans), sans-serif; }
+.disasterLightbox > .disasterPhotoClose { position: absolute; top: max(16px, env(safe-area-inset-top)); right: 16px; }
 .disasterEmpty { display: flex; align-items: center; gap: 13px; padding: 16px; }
 .disasterEmpty img { width: 76px; height: 80px; flex: none; object-fit: contain; }
 .disasterEmpty .eyebrow { margin-bottom: 5px; }

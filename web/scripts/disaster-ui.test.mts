@@ -99,9 +99,23 @@ test("the Vault route keeps the source NGO directory with no unverified catalog 
 test("partner acceptance links restore the disaster reference and retain wallet identity boundaries", () => {
   const partners = readFileSync(new URL("../components/DisasterPartnersV4.tsx", import.meta.url), "utf8");
   const screen = readFileSync(new URL("../components/screens/TransparencyScreen.tsx", import.meta.url), "utf8");
-  assert.match(screen, /initialReference=\{searchParams\.get\("partner"\)\}/);
+  assert.match(screen, /initialReference=\{searchParams\.get\("partner"\) \?\? featured\?\.id \?\? null\}/);
+  assert.match(screen, /scrollToOnLoad=\{!!searchParams\.get\("partner"\)\}/);
   assert.match(partners, /disasterV4PartnerAssignment\(reference\)/);
   assert.match(partners, /\/vault\?partner=\$\{encodeURIComponent\(releaseId\)\}/);
   assert.match(partners, /Sign in with one of the assigned partner wallets to accept/);
   assert.match(partners, /ledger records wallet addresses; this view does not identify an organization from its wallet/);
+});
+
+test("the live Vault response comes from the indexed v2 publication catalog and is bound back to Stellar", () => {
+  const screen = readFileSync(new URL("../components/screens/TransparencyScreen.tsx", import.meta.url), "utf8");
+  const action = readFileSync(new URL("../app/disaster-v4-actions.ts", import.meta.url), "utf8");
+  const cause = readFileSync(new URL("../lib/server/causeCampaignV2.ts", import.meta.url), "utf8");
+  assert.match(screen, /disasterV4FeaturedResponse\(\)/);
+  assert.match(screen, /href=\{`\/cause\/v2-\$\{featured\.id\}`\}/);
+  assert.match(action, /publicCauseV2FeaturedDisaster\(\)/);
+  assert.match(cause, /readPublishedCauseV2CatalogMetadata\(contractId/);
+  assert.match(cause, /campaign\.metadataHash !== record\.metadataHash/);
+  assert.match(cause, /photo\.sha256 === file\.sha256/);
+  assert.doesNotMatch(screen, /Bantayan Island|Tulong Cebu Relief|Bangon Marikina/);
 });

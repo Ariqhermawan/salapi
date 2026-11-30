@@ -976,6 +976,26 @@ export async function readPublishedCauseV1CatalogMetadata(contractId: string, ca
   });
 }
 
+/** Read bounded pages from the indexed v2 publication catalog; callers still verify each row on-chain. */
+export async function readPublishedCauseV2CatalogMetadata(contractId: string, offset = 0, limit = 40) {
+  if (contractId !== causeCampaignV2Id() || !Number.isSafeInteger(offset) || offset < 0
+    || !Number.isSafeInteger(limit) || limit < 1 || limit > 100)
+    throw new Error("Invalid Cause v2 catalog scope.");
+  const { admin, origin } = adminOrThrow();
+  const { data, error } = await admin.from(V2_TABLE).select(`${PUBLIC_METADATA_COLUMNS},public_media`)
+    .eq("contract_id", contractId).eq("status", "published")
+    .order("published_at", { ascending: false }).range(offset, offset + limit - 1)
+    .abortSignal(AbortSignal.timeout(3_000));
+  if (error || !Array.isArray(data)) throw new Error("Published Cause v2 data is unavailable.");
+  const rows = data.flatMap(row => {
+    const metadata = publishedMetadata(row, contractId);
+    if (!metadata) return [];
+    const media = publishedMedia(row.public_media, origin, metadata.draftId);
+    return media ? [{ ...metadata, media }] : [];
+  });
+  return { rows, hasMore: data.length === limit };
+}
+
 export async function readPublishedCauseV1Metadata(draftIdValue: unknown, contractIdValue?: unknown) {
   try {
     if (typeof draftIdValue !== "string" || !UUID.test(draftIdValue)) throw new Error("The cause page is not available.");

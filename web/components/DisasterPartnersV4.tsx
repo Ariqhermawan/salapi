@@ -17,7 +17,9 @@ type Review = { kind: "assign"; releaseId: string; first: string; second: string
   | { kind: "accept"; releaseId: string };
 const validReference = (value: string) => /^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,63}$/.test(value);
 
-export default function DisasterPartnersV4({ pool, onRefresh, initialReference }: { pool: Pool; onRefresh: () => Promise<void>; initialReference?: string | null }) {
+export default function DisasterPartnersV4({ pool, onRefresh, initialReference, scrollToOnLoad = true }: {
+  pool: Pool; onRefresh: () => Promise<void>; initialReference?: string | null; scrollToOnLoad?: boolean;
+}) {
   const guard = useUnresolvedSubmission("disaster:v4");
   const [releaseId, setReleaseId] = useState(initialReference ?? "");
   const [first, setFirst] = useState("");
@@ -66,8 +68,8 @@ export default function DisasterPartnersV4({ pool, onRefresh, initialReference }
   }, [initialReference, loadAssignment, busy]);
 
   useEffect(() => {
-    if (initialReference && checked) panel.current?.scrollIntoView({ block: "start", behavior: "smooth" });
-  }, [checked, initialReference]);
+    if (scrollToOnLoad && initialReference && checked) panel.current?.scrollIntoView({ block: "start", behavior: "smooth" });
+  }, [checked, initialReference, scrollToOnLoad]);
 
   async function copyAcceptanceLink() {
     const invite = `${window.location.origin}/vault?partner=${encodeURIComponent(releaseId)}`;
