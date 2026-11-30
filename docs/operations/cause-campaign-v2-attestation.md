@@ -1,8 +1,9 @@
 # Cause Campaign v2 Testnet payout
 
-Cause v2 is deployed on Stellar Testnet and is the default app contract unless
-`CAUSE_CAMPAIGN_V2_CONTRACT_ID` explicitly overrides it. V1 remains separately
-addressable; its contract, balances, and refund path are unchanged.
+Cause v2 is deployed on Stellar Testnet and pinned as the app contract. Legacy
+`CAUSE_CAMPAIGN_V2_CONTRACT_ID` environment values are ignored so they cannot
+select an older v2 deployment without the Testnet payout method. V1 remains
+separately addressable; its contract, balances, and refund path are unchanged.
 
 | Item | Value |
 |---|---|
