@@ -27,6 +27,11 @@
 .stepCopy small { color:var(--sl-sub); font-size:11px; line-height:16px; }
 .identity { display:grid; gap:7px; padding:12px; border:1px solid var(--sl-line); border-radius:14px; }
 .identityHead { display:flex; align-items:center; flex-wrap:wrap; gap:8px; font-size:13px; font-weight:550; }
+.waiverOption { display:flex; align-items:flex-start; gap:10px; padding:12px; border:1px solid var(--sl-line); border-radius:12px; background:var(--sl-surface-alt); color:var(--sl-ink); font-size:13px; line-height:18px; }
+.waiverOption input { flex:none; width:18px; height:18px; margin:1px 0 0; accent-color:var(--sl-primary); }
+.waiverOption span { display:grid; gap:4px; }
+.waiverOption strong { font-weight:600; }
+.waiverOption small { color:var(--sl-sub); font-size:12px; line-height:17px; }
 .hint { margin:0; color:var(--sl-sub); font-size:12px!important; line-height:18px!important; }
 .proof { display:grid; gap:10px; margin-top:14px; padding-top:14px; border-top:1px solid var(--sl-line); }
 .proof img { display:block; width:100%; max-height:320px; object-fit:cover; border-radius:14px; }

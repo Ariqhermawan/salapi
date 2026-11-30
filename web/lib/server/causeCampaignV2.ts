@@ -30,6 +30,11 @@ export async function verifiedCauseV2Deployment() {
   return contractId;
 }
 
+/** Exact server-side opt-in. Never expose the attestor secret to the browser. */
+export function causeV2TestnetKycWaiverEnabled() {
+  return process.env.CAUSE_V2_TESTNET_KYC_WAIVER === "1";
+}
+
 export async function publicCauseV2Detail(idValue: unknown, options: { allowUnlisted?: boolean } = {}) {
   if (isLocalPreview) return unavailable;
   try {
@@ -130,6 +135,72 @@ export async function attestCauseV2KycPass(input: { walletAddress: unknown; veri
   } catch (error) {
     return { ok: false as const, configured: true as const,
       error: error instanceof Error ? error.message : "Cause v2 KYC pass could not be recorded." };
+  }
+}
+
+/** Record a separately labeled Testnet waiver for a single approved stage. */
+export async function attestCauseV2TestnetKycWaiver(input: {
+  campaignId: unknown; stageIndex: unknown; walletAddress: unknown;
+}) {
+  if (!causeV2TestnetKycWaiverEnabled())
+    return { ok: false as const, configured: false as const, error: "The Testnet-only KYC waiver is disabled." };
+  if (!causeCampaignV2Id()) return { ok: false as const, configured: false as const, error: "Cause v2 is not configured." };
+  if (isLocalPreview) return { ok: false as const, configured: true as const, error: "Local preview cannot write Testnet KYC waivers." };
+  try {
+    const walletAddress = input.walletAddress;
+    if (typeof walletAddress !== "string" || !StrKey.isValidEd25519PublicKey(walletAddress)
+      || typeof input.campaignId !== "string" || !/^[1-9]\d{0,19}$/.test(input.campaignId)
+      || BigInt(input.campaignId) > (1n << 64n) - 1n
+      || !Number.isInteger(input.stageIndex) || Number(input.stageIndex) < 0 || Number(input.stageIndex) > 5)
+      throw new Error("The Testnet waiver binding is invalid.");
+    const campaignId = input.campaignId;
+    const stageIndex = Number(input.stageIndex);
+    const contractId = await verifiedCauseV2Deployment();
+    const { campaign, now } = await readCauseV2Campaign(campaignId);
+    const stage = campaign.stages[stageIndex];
+    if (!stage || campaign.currentStage !== stageIndex || !stage.approved || !stage.approvedAt
+      || campaign.config.beneficiary !== walletAddress || campaign.refundStarted)
+      throw new Error("This Testnet waiver is not available for the current payout stage.");
+    const deadline = BigInt(stage.approvedAt) + 30n * 86_400n;
+    const [pinnedKey, existing] = await Promise.all([
+      readContract(contractId, "payout_attestation_key"),
+      readContract(contractId, "testnet_kyc_waived", [sc.u64(BigInt(campaignId)), sc.u32(stageIndex), sc.addr(walletAddress)]),
+    ]);
+    if (typeof existing === "bigint" && existing <= deadline)
+      return { ok: true as const, configured: true as const, recordedAt: existing.toString() };
+    if (now > deadline) throw new Error("The Testnet waiver window has closed; donor refunds are available.");
+    const secret = process.env.CAUSE_CAMPAIGN_V2_ATTESTOR_SECRET;
+    if (!secret || secret !== secret.trim()) throw new Error("Cause v2 Testnet waiver attestation is not configured.");
+    const signer = Keypair.fromSecret(secret);
+    if (!(pinnedKey instanceof Uint8Array) || pinnedKey.length !== 32
+      || signer.rawPublicKey().toString("hex") !== Buffer.from(pinnedKey).toString("hex"))
+      throw new Error("Cause v2 attestation key does not match this deployment.");
+    const networkId = createHash("sha256").update(Networks.TESTNET).digest();
+    const issuedAt = now;
+    const fields = {
+      domain: sc.str("salapi:cause:v2:testnet-kyc-waiver:1"),
+      network_id: sc.bytes(networkId),
+      contract_id: sc.addr(contractId),
+      campaign_id: sc.u64(BigInt(campaignId)),
+      stage_index: sc.u32(stageIndex),
+      payout_wallet: sc.addr(walletAddress),
+      issued_at: sc.u64(issuedAt),
+      expires_at: sc.u64(issuedAt + 300n),
+      nonce: sc.bytes(randomBytes(32)),
+    };
+    const attestation = causeV2Struct(fields);
+    const signature = signer.sign(attestation.toXDR());
+    const result = await invokeAs(secret, contractId, "attest_testnet_kyc_waiver", [attestation, sc.bytes(signature)]);
+    if (!result.ok) throw new Error(result.pending ? "Testnet waiver is still being recorded on Stellar." : result.error);
+    const confirmed = await readContract(contractId, "testnet_kyc_waived", [
+      sc.u64(BigInt(campaignId)), sc.u32(stageIndex), sc.addr(walletAddress),
+    ]);
+    if (typeof confirmed !== "bigint" || confirmed > deadline)
+      throw new Error("The Testnet waiver transaction confirmed but its stage record is still syncing.");
+    return { ok: true as const, configured: true as const, recordedAt: confirmed.toString(), hash: result.hash, link: txLink(result.hash) };
+  } catch (error) {
+    return { ok: false as const, configured: true as const,
+      error: error instanceof Error ? error.message : "Testnet waiver could not be recorded." };
   }
 }
 

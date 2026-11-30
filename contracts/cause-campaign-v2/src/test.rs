@@ -25,6 +25,7 @@ impl Setup {
         env.ledger().with_mut(|ledger| {
             ledger.timestamp = 1_000;
             ledger.sequence_number = 100;
+            ledger.network_id = TESTNET_NETWORK_ID;
         });
         let token_id = env
             .register_stellar_asset_contract_v2(Address::generate(&env))
@@ -194,6 +195,43 @@ impl Setup {
             .to_bytes();
         self.client()
             .attest_kyc_pass(&attestation, &BytesN::from_array(&self.env, &signature));
+    }
+
+    fn testnet_waiver_attestation(
+        &self,
+        id: u64,
+        stage_index: u32,
+        payout_wallet: Address,
+        nonce_byte: u8,
+    ) -> TestnetKycWaiverAttestation {
+        let now = self.env.ledger().timestamp();
+        TestnetKycWaiverAttestation {
+            domain: String::from_str(&self.env, TESTNET_KYC_WAIVER_DOMAIN),
+            network_id: self.env.ledger().network_id(),
+            contract_id: self.id.clone(),
+            campaign_id: id,
+            stage_index,
+            payout_wallet,
+            issued_at: now,
+            expires_at: now + MAX_ATTESTATION_AGE_SECONDS,
+            nonce: BytesN::from_array(&self.env, &[nonce_byte; 32]),
+        }
+    }
+
+    fn attest_testnet_waiver(&self, id: u64, stage_index: u32, nonce_byte: u8) {
+        let attestation = self.testnet_waiver_attestation(
+            id,
+            stage_index,
+            self.cfg.beneficiary.clone(),
+            nonce_byte,
+        );
+        let message = self.client().testnet_waiver_message(&attestation);
+        let signature = self
+            .signing_key
+            .sign(message.to_buffer::<512>().as_slice())
+            .to_bytes();
+        self.client()
+            .attest_testnet_kyc_waiver(&attestation, &BytesN::from_array(&self.env, &signature));
     }
 
     fn signed_release_inputs(
@@ -508,6 +546,94 @@ fn a_kyc_pass_before_the_cutoff_keeps_claim_open_after_thirty_days() {
     s.release(id, 91);
     assert_eq!(s.client().campaign(&id).state, State::Released);
     assert_eq!(s.client().campaign(&id).escrow, 0);
+}
+
+#[test]
+fn explicit_testnet_waiver_is_separate_from_sumsub_and_allows_that_stage_claim() {
+    let s = Setup::new();
+    let id = s.create(&s.cfg, &s.one_time_terms(20_000));
+    for donor in 0..3 {
+        s.donate(id, donor, 10_000);
+    }
+    s.proof_and_three_ratings(id, 0, 20, &[0, 1, 2]);
+
+    s.attest_testnet_waiver(id, 0, 92);
+    assert_eq!(s.client().campaign(&id).state, State::TestnetWaived);
+    assert_eq!(s.client().kyc_passed(&s.cfg.beneficiary), None);
+    assert_eq!(
+        s.client().testnet_kyc_waived(&id, &0, &s.cfg.beneficiary),
+        Some(s.env.ledger().timestamp())
+    );
+
+    s.release(id, 93);
+    assert_eq!(s.client().campaign(&id).state, State::Released);
+}
+
+#[test]
+fn testnet_waiver_attestation_is_rejected_when_ledger_is_not_testnet() {
+    let s = Setup::new();
+    let id = s.create(&s.cfg, &s.one_time_terms(20_000));
+    for donor in 0..3 {
+        s.donate(id, donor, 10_000);
+    }
+    s.proof_and_three_ratings(id, 0, 21, &[0, 1, 2]);
+    s.env.ledger().set_network_id([
+        0x7a, 0xc3, 0x39, 0x97, 0x54, 0x4e, 0x31, 0x75, 0xd2, 0x66, 0xbd, 0x02, 0x24, 0x39, 0xb2,
+        0x2c, 0xdb, 0x16, 0x50, 0x8c, 0x01, 0x16, 0x3f, 0x26, 0xe5, 0xcb, 0x2a, 0x3e, 0x10, 0x45,
+        0xa9, 0x79,
+    ]);
+    let attestation = s.testnet_waiver_attestation(id, 0, s.cfg.beneficiary.clone(), 94);
+    let message = s.client().testnet_waiver_message(&attestation);
+    let signature = s
+        .signing_key
+        .sign(message.to_buffer::<512>().as_slice())
+        .to_bytes();
+    assert_eq!(
+        s.client()
+            .try_attest_testnet_kyc_waiver(&attestation, &BytesN::from_array(&s.env, &signature)),
+        Err(Ok(Error::InvalidAttestation))
+    );
+    assert_eq!(s.client().kyc_passed(&s.cfg.beneficiary), None);
+    assert_eq!(
+        s.client().testnet_kyc_waived(&id, &0, &s.cfg.beneficiary),
+        None
+    );
+}
+
+#[test]
+fn a_testnet_waiver_after_the_thirty_day_cutoff_cannot_stop_refunds() {
+    let s = Setup::new();
+    let id = s.create(&s.cfg, &s.one_time_terms(20_000));
+    for donor in 0..3 {
+        s.donate(id, donor, 10_000);
+    }
+    s.proof_and_three_ratings(id, 0, 22, &[0, 1, 2]);
+    let approved_at = s
+        .client()
+        .campaign(&id)
+        .stages
+        .get(0)
+        .unwrap()
+        .approved_at
+        .unwrap();
+    s.time(approved_at + KYC_RELEASE_WINDOW_SECONDS + 1);
+    assert_eq!(s.client().campaign(&id).state, State::Refundable);
+    let attestation = s.testnet_waiver_attestation(id, 0, s.cfg.beneficiary.clone(), 95);
+    let message = s.client().testnet_waiver_message(&attestation);
+    let signature = s
+        .signing_key
+        .sign(message.to_buffer::<512>().as_slice())
+        .to_bytes();
+    assert_eq!(
+        s.client()
+            .try_attest_testnet_kyc_waiver(&attestation, &BytesN::from_array(&s.env, &signature)),
+        Err(Ok(Error::InvalidAttestation))
+    );
+    assert_eq!(s.client().campaign(&id).state, State::Refundable);
+    let donor = s.donors.get(0).unwrap();
+    s.client().refund(&id, &donor);
+    assert_eq!(s.client().campaign(&id).state, State::Refundable);
+    assert!(s.client().campaign(&id).refund_started);
 }
 
 #[test]

@@ -24,7 +24,8 @@ function xlm(stroops: string) {
 
 function stateLabel(state: CauseV2Campaign["state"]) {
   return ({ Funding: "Funding", Scheduled: "Scheduled", AwaitingProof: "Awaiting proof", InReview: "In review",
-    Approved: "Ready to claim", Refundable: "Refunds open", Released: "Paid out", Closed: "Closed" } as const)[state];
+    Approved: "Ready to claim", Refundable: "Refunds open", Released: "Paid out", Closed: "Closed",
+    TestnetWaived: "Testnet waiver" } as const)[state];
 }
 
 function stageLabel(campaign: CauseV2Campaign, index: number) {

@@ -2,15 +2,18 @@ import { nativeToScVal, type xdr } from "@stellar/stellar-sdk";
 import { parseCauseV1Campaign, type CauseV1Campaign, type CauseV1Stage } from "@/lib/cause-campaign-v1";
 
 export type CauseV2Stage = CauseV1Stage & { approvedAt: string | null };
-export type CauseV2Campaign = Omit<CauseV1Campaign, "stages"> & {
+export type CauseV2Campaign = Omit<CauseV1Campaign, "stages" | "state"> & {
+  state: CauseV1Campaign["state"] | "TestnetWaived";
   stages: CauseV2Stage[];
   refundStarted: boolean;
 };
 
 /** Parse the v2-only approval and refund fields while reusing v1's bounded ABI checks. */
 export function parseCauseV2Campaign(value: unknown): CauseV2Campaign {
-  const campaign = parseCauseV1Campaign(value);
   const raw = value as Record<string, unknown>;
+  const state = Array.isArray(raw.state) && raw.state.length === 1 ? raw.state[0] : raw.state;
+  const testnetWaived = state === "TestnetWaived";
+  const campaign = parseCauseV1Campaign(testnetWaived ? { ...raw, state: "Approved" } : value);
   if (typeof raw.refund_started !== "boolean" || !Array.isArray(raw.stages))
     throw new Error("Invalid Cause v2 campaign state.");
   const stages = raw.stages.map((item, index) => {
@@ -20,7 +23,7 @@ export function parseCauseV2Campaign(value: unknown): CauseV2Campaign {
       throw new Error(`Invalid Cause v2 stage ${index + 1} approval time.`);
     return { ...campaign.stages[index], approvedAt: typeof approvedAt === "bigint" ? approvedAt.toString() : null };
   });
-  return { ...campaign, stages, refundStarted: raw.refund_started };
+  return { ...campaign, ...(testnetWaived ? { state: "TestnetWaived" as const } : {}), stages, refundStarted: raw.refund_started };
 }
 
 export function causeV2Struct(fields: Record<string, xdr.ScVal | xdr.ScVal[]>): xdr.ScVal {

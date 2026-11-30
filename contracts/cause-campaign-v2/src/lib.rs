@@ -27,6 +27,13 @@ const MAX_ORGANIZER_FEE_BPS: u32 = 500;
 const MAX_ATTESTATION_AGE_SECONDS: u64 = 300;
 const PAYOUT_ATTESTATION_DOMAIN: &str = "salapi:cause:v2:payout:1";
 const KYC_ATTESTATION_DOMAIN: &str = "salapi:cause:v2:kyc:1";
+const TESTNET_KYC_WAIVER_DOMAIN: &str = "salapi:cause:v2:testnet-kyc-waiver:1";
+// SHA-256("Test SDF Network ; September 2015"). This gate is deliberately
+// independent of the attestation's claimed network ID.
+const TESTNET_NETWORK_ID: [u8; 32] = [
+    0xce, 0xe0, 0x30, 0x2d, 0x59, 0x84, 0x4d, 0x32, 0xbd, 0xca, 0x91, 0x5c, 0x82, 0x03, 0xdd, 0x44,
+    0xb3, 0x3f, 0xbb, 0x7e, 0xdc, 0x19, 0x05, 0x1e, 0xa3, 0x7a, 0xbe, 0xdf, 0x28, 0xec, 0xd4, 0x72,
+];
 // Matches the wallet's signed balance envelope and keeps fee multiplication
 // safely inside i128 before the Soroban token transfer.
 const MAX_DONATION: i128 = 9_223_372_036_854_775_807;
@@ -44,6 +51,7 @@ pub enum DataKey {
     Contribution(u64, Address),
     Rating(u64, u32, Address),
     UsedNonce(BytesN<32>),
+    TestnetKycWaived(u64, u32, Address),
 }
 
 /// This exact contract-type XDR is signed by the payout attestor.
@@ -71,6 +79,22 @@ pub struct KycAttestation {
     pub contract_id: Address,
     pub payout_wallet: Address,
     pub verified_at: u64,
+    pub issued_at: u64,
+    pub expires_at: u64,
+    pub nonce: BytesN<32>,
+}
+
+/// Explicit Testnet-only KYC waiver. Kept separate from real Sumsub pass data
+/// and bound to one campaign stage and payout wallet.
+#[derive(Clone, Debug, Eq, PartialEq)]
+#[contracttype]
+pub struct TestnetKycWaiverAttestation {
+    pub domain: String,
+    pub network_id: BytesN<32>,
+    pub contract_id: Address,
+    pub campaign_id: u64,
+    pub stage_index: u32,
+    pub payout_wallet: Address,
     pub issued_at: u64,
     pub expires_at: u64,
     pub nonce: BytesN<32>,
@@ -128,6 +152,7 @@ pub enum State {
     Refundable,
     Released,
     Closed,
+    TestnetWaived,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -373,10 +398,25 @@ fn effective_state(env: &Env, campaign: &Campaign) -> Result<State, Error> {
                     .persistent()
                     .extend_ttl(&kyc_key, TTL_THRESHOLD, TTL_EXTEND);
             }
-            if now >= kyc_deadline
-                && !kyc_passed_at.map_or(false, |passed_at| passed_at <= kyc_deadline)
-            {
+            let waiver_key = DataKey::TestnetKycWaived(
+                campaign.id,
+                campaign.current_stage,
+                campaign.config.beneficiary.clone(),
+            );
+            let waiver_at: Option<u64> = env.storage().persistent().get(&waiver_key);
+            if waiver_at.is_some() {
+                env.storage()
+                    .persistent()
+                    .extend_ttl(&waiver_key, TTL_THRESHOLD, TTL_EXTEND);
+            }
+            let real_pass_on_time =
+                kyc_passed_at.map_or(false, |passed_at| passed_at <= kyc_deadline);
+            let waiver_on_time = waiver_at.map_or(false, |waived_at| waived_at <= kyc_deadline);
+            if now >= kyc_deadline && !real_pass_on_time && !waiver_on_time {
                 return Ok(State::Refundable);
+            }
+            if !real_pass_on_time && waiver_on_time {
+                return Ok(State::TestnetWaived);
             }
             return Ok(State::Approved);
         }
@@ -454,6 +494,9 @@ impl CauseCampaignV2 {
     pub fn kyc_attestation_message(env: Env, attestation: KycAttestation) -> Bytes {
         attestation.to_xdr(&env)
     }
+    pub fn testnet_waiver_message(env: Env, attestation: TestnetKycWaiverAttestation) -> Bytes {
+        attestation.to_xdr(&env)
+    }
     /// Record an attestor-signed, wallet-bound Sumsub pass. This is permissionless
     /// so the verified webhook can persist it before a donor's refund deadline.
     pub fn attest_kyc_pass(
@@ -517,6 +560,112 @@ impl CauseCampaignV2 {
     pub fn kyc_passed(env: Env, payout_wallet: Address) -> Result<Option<u64>, Error> {
         touch(&env);
         let key = DataKey::KycPassed(payout_wallet);
+        let value = env.storage().persistent().get(&key);
+        if value.is_some() {
+            env.storage()
+                .persistent()
+                .extend_ttl(&key, TTL_THRESHOLD, TTL_EXTEND);
+        }
+        Ok(value)
+    }
+    /// Record an explicit, separately attested Testnet-only KYC waiver for one
+    /// approved stage. The ledger network gate prevents use on Mainnet even if
+    /// a signer accidentally issues a Testnet-domain message there.
+    pub fn attest_testnet_kyc_waiver(
+        env: Env,
+        attestation: TestnetKycWaiverAttestation,
+        signature: BytesN<64>,
+    ) -> Result<(), Error> {
+        let testnet_id = BytesN::from_array(&env, &TESTNET_NETWORK_ID);
+        let now = env.ledger().timestamp();
+        let latest_expiry = attestation
+            .issued_at
+            .checked_add(MAX_ATTESTATION_AGE_SECONDS)
+            .ok_or(Error::InvalidAttestation)?;
+        if env.ledger().network_id() != testnet_id
+            || attestation.domain != String::from_str(&env, TESTNET_KYC_WAIVER_DOMAIN)
+            || attestation.network_id != testnet_id
+            || attestation.contract_id != env.current_contract_address()
+            || attestation.payout_wallet == env.current_contract_address()
+            || attestation.issued_at > now
+            || now.saturating_sub(attestation.issued_at) > MAX_ATTESTATION_AGE_SECONDS
+            || attestation.expires_at <= now
+            || attestation.expires_at <= attestation.issued_at
+            || attestation.expires_at > latest_expiry
+            || attestation.nonce == BytesN::from_array(&env, &[0; 32])
+        {
+            return Err(Error::InvalidAttestation);
+        }
+        let mut campaign = load(&env, attestation.campaign_id)?;
+        if campaign.refund_started || campaign.current_stage != attestation.stage_index {
+            return Err(Error::InvalidState);
+        }
+        let stage = campaign
+            .stages
+            .get(attestation.stage_index)
+            .ok_or(Error::InvalidStages)?;
+        let approved_at = stage.approved_at.ok_or(Error::InvalidState)?;
+        let waiver_deadline = approved_at
+            .checked_add(KYC_RELEASE_WINDOW_SECONDS)
+            .ok_or(Error::Arithmetic)?;
+        if !stage.approved
+            || stage.ratings_count < RATINGS_REQUIRED
+            || campaign.config.beneficiary != attestation.payout_wallet
+            || now > waiver_deadline
+        {
+            return Err(Error::InvalidAttestation);
+        }
+        let nonce_key = DataKey::UsedNonce(attestation.nonce.clone());
+        if env.storage().persistent().has(&nonce_key) {
+            return Err(Error::AttestationAlreadyUsed);
+        }
+        let message = attestation.clone().to_xdr(&env);
+        let attestor: BytesN<32> = env
+            .storage()
+            .instance()
+            .get(&DataKey::Attestor)
+            .ok_or(Error::Missing)?;
+        env.crypto().ed25519_verify(&attestor, &message, &signature);
+        let key = DataKey::TestnetKycWaived(
+            attestation.campaign_id,
+            attestation.stage_index,
+            attestation.payout_wallet.clone(),
+        );
+        let earliest: u64 = env
+            .storage()
+            .persistent()
+            .get(&key)
+            .map_or(attestation.issued_at, |current: u64| {
+                current.min(attestation.issued_at)
+            });
+        env.storage().persistent().set(&key, &earliest);
+        env.storage()
+            .persistent()
+            .extend_ttl(&key, TTL_THRESHOLD, TTL_EXTEND);
+        env.storage().persistent().set(&nonce_key, &true);
+        env.storage()
+            .persistent()
+            .extend_ttl(&nonce_key, TTL_THRESHOLD, TTL_EXTEND);
+        campaign.state = effective_state(&env, &campaign)?;
+        save(&env, &campaign);
+        env.events().publish(
+            (
+                symbol_short!("testwaive"),
+                attestation.campaign_id,
+                attestation.stage_index,
+            ),
+            (attestation.payout_wallet, earliest),
+        );
+        Ok(())
+    }
+    pub fn testnet_kyc_waived(
+        env: Env,
+        campaign_id: u64,
+        stage_index: u32,
+        payout_wallet: Address,
+    ) -> Result<Option<u64>, Error> {
+        touch(&env);
+        let key = DataKey::TestnetKycWaived(campaign_id, stage_index, payout_wallet);
         let value = env.storage().persistent().get(&key);
         if value.is_some() {
             env.storage()
@@ -926,7 +1075,8 @@ impl CauseCampaignV2 {
     ) -> Result<(), Error> {
         let mut campaign = load(&env, id)?;
         campaign.config.creator.require_auth();
-        if effective_state(&env, &campaign)? != State::Approved {
+        let state = effective_state(&env, &campaign)?;
+        if state != State::Approved && state != State::TestnetWaived {
             return Err(Error::BelowThreshold);
         }
         let stage_index = campaign.current_stage;

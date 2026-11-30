@@ -58,6 +58,7 @@ export default function CauseV2ManageScreen({ campaign: initialCampaign, section
   const [error, setError] = useState<string | null>(null);
   const [review, setReview] = useState<Review | null>(null);
   const [receipt, setReceipt] = useState<Receipt | null>(null);
+  const [testnetWaiverOptIn, setTestnetWaiverOptIn] = useState(false);
   const [proof, setProof] = useState<Proof | null>(null);
   const [proofLoading, setProofLoading] = useState(false);
 
@@ -139,7 +140,7 @@ export default function CauseV2ManageScreen({ campaign: initialCampaign, section
 
   async function prepareRelease() {
     setLoading(true); setError(null); setReceipt(null);
-    const result = await causeV2PrepareRelease(campaign.id);
+    const result = await causeV2PrepareRelease(campaign.id, testnetWaiverOptIn);
     setLoading(false);
     if (!result.ok) { setError(result.error); return; }
     setReview({ kind: "release", value: result });
@@ -171,6 +172,7 @@ export default function CauseV2ManageScreen({ campaign: initialCampaign, section
       return;
     }
     setReceipt({ hash: result.hash, link: result.link, message: "Confirmed on Stellar." });
+    if (review.kind === "release") setTestnetWaiverOptIn(false);
     setReview(null);
     await refreshView();
     router.refresh();
@@ -227,22 +229,24 @@ export default function CauseV2ManageScreen({ campaign: initialCampaign, section
               <span className={styles.chip} data-tone={currentStage?.proofHash ? "success" : "undefined"}>{currentStage?.proofHash ? "Done" : "Waiting"}</span></li>
             <li className={styles.step}><span className={styles.stepCopy}><strong>Donor ratings</strong><small>Three distinct donors have 7 days from upload.</small></span>
               <span className={styles.chip} data-tone={currentStage?.approved ? "success" : campaign.state === "InReview" ? "active" : undefined}>{currentStage?.approved ? "3 of 3" : `${currentStage?.ratingsCount ?? 0} of 3`}</span></li>
-            <li className={styles.step}><span className={styles.stepCopy}><strong>Benefit claimed</strong><small>Claim after approval and Sumsub verification.</small></span>
+            <li className={styles.step}><span className={styles.stepCopy}><strong>Benefit claimed</strong><small>Claim after approval and Sumsub verification, or an explicit Testnet-only waiver.</small></span>
               <span className={styles.chip} data-tone={currentStage?.released ? "success" : undefined}>{currentStage?.released ? "Paid" : "Waiting"}</span></li>
           </ol>
           {view?.owner && currentStage && campaign.state !== "Released" && <section className={styles.identity}>
             <div className={styles.identityHead}>Identity check (KYC)
-              <span className={styles.chip} data-tone={view.kycApproved ? "success" : undefined}>{view.kycApproved ? "Approved" : "Not verified"}</span>
+              <span className={styles.chip} data-tone={view.kycApproved || view.testnetKycWaivedAt ? "success" : undefined}>
+                {view.kycApproved ? "Sumsub approved" : view.testnetKycWaivedAt ? "Testnet waiver" : "Not verified"}</span>
             </div>
             <p className={styles.hint}>{view.kycApproved
               ? view.kycMarkedAt ? `Sumsub Sandbox pass recorded on Stellar at ${dateLabel(view.kycMarkedAt)}.`
                 : "Sumsub Sandbox approved this payout wallet. Its pass will be recorded on Stellar before claim."
-              : "Pass Sumsub verification before claiming. Unverified stages become refundable after 30 days from approval."}</p>
+              : view.testnetKycWaivedAt ? `Testnet-only waiver recorded on Stellar at ${dateLabel(view.testnetKycWaivedAt)}. This is not a Sumsub approval.`
+                : "Pass Sumsub verification before claiming. Without an on-time pass or Testnet waiver, donors can refund after 30 days from approval."}</p>
             {!view.kycApproved && <Btn kind="secondary" size="md" onClick={() => router.push(`/you/kyc-tier?returnTo=${encodeURIComponent(`/manage/v2-${campaign.id}/claim`)}`)}>Verify identity</Btn>}
           </section>}
           <div className={styles.buttonStack}>
             {view?.owner && currentProofOpen && <Btn kind="secondary" onClick={() => router.push(`/manage/v2-${campaign.id}/proof`)}>Upload proof</Btn>}
-            {view?.owner && campaign.state === "Approved" && <Btn onClick={() => router.push(`/manage/v2-${campaign.id}/claim`)}>Claim {currentStage?.title ?? "payout"}</Btn>}
+            {view?.owner && (campaign.state === "Approved" || campaign.state === "TestnetWaived") && <Btn onClick={() => router.push(`/manage/v2-${campaign.id}/claim`)}>Claim {currentStage?.title ?? "payout"}</Btn>}
             {campaign.state === "Refundable" && <Btn kind="secondary" onClick={() => router.push(`/manage/v2-${campaign.id}/refund`)}>Claim a refund</Btn>}
             {campaign.state === "InReview" && <p className={styles.notice}>Waiting for donor ratings · {currentStage?.ratingsCount ?? 0} of 3. Donors have 7 days after proof upload.</p>}
           </div>
@@ -290,10 +294,16 @@ export default function CauseV2ManageScreen({ campaign: initialCampaign, section
             <div className={styles.step}><dt>Goes to</dt><dd>{campaign.config.beneficiary.slice(0, 7)}…{campaign.config.beneficiary.slice(-5)}</dd></div>
           </dl>
           <p className={styles.notice}>Gross allocation includes the organizer and service fee shares. The contract transfers the beneficiary amount and the fixed fee destinations atomically.</p>
-          {!view?.kycApproved && <p className={styles.notice}>Sumsub verification must be approved before claim. After approval, the organizer can claim even after 30 days; donors refund only if no pass was recorded by then.</p>}
+          {!view?.kycApproved && <p className={styles.notice}>Sumsub Sandbox approval keeps claims open after 30 days when recorded by the cutoff. Without an on-time pass or waiver, donors can refund unreleased funds at day 30.</p>}
+          {view?.owner && view.testnetKycWaiverEnabled && !view.kycApproved && <label className={styles.waiverOption}>
+            <input type="checkbox" checked={testnetWaiverOptIn} onChange={event => setTestnetWaiverOptIn(event.target.checked)} />
+            <span><strong>Use Testnet-only KYC waiver for this claim</strong><small>This explicit test bypass records a separate waiver on Testnet, keeps this stage claimable after day 30, and is not Sumsub verification.</small></span>
+          </label>}
+          {view?.owner && !view.kycApproved && !view.testnetKycWaiverEnabled && <p className={styles.hint}>The Testnet-only waiver is disabled. Complete Sumsub verification to claim.</p>}
           {error && <p className={styles.error} role="alert">{error}</p>}
           <div className={styles.buttonStack}><Btn onClick={prepareRelease} loading={loading}
-            disabled={!view?.owner || campaign.state !== "Approved" || !view.kycApproved}>Review claim</Btn>
+            disabled={!view?.owner || (campaign.state !== "Approved" && campaign.state !== "TestnetWaived")
+              || (!view.kycApproved && !(view.testnetKycWaiverEnabled && testnetWaiverOptIn))}>Review claim</Btn>
             {!view?.owner && <p className={styles.hint}>Only this cause&apos;s organizer can claim the payout.</p>}
             {view?.owner && !view.kycApproved && <Btn kind="secondary" onClick={() => router.push(`/you/kyc-tier?returnTo=${encodeURIComponent(`/manage/v2-${campaign.id}/claim`)}`)}>Verify identity</Btn>}
           </div>
@@ -325,6 +335,8 @@ export default function CauseV2ManageScreen({ campaign: initialCampaign, section
         <h2 id="cause-v2-review-title">{review.kind === "proof" ? "Review proof submission" : review.kind === "release" ? "Review claim" : "Review refund"}</h2>
         {review.kind === "proof" ? <p>{review.value.title} · stage {review.value.stageIndex + 1}. The photo hash and note will be anchored on Stellar.</p>
           : <p>{reviewAmount} {review.kind === "release" ? `to ${review.value.beneficiary.slice(0,7)}…${review.value.beneficiary.slice(-5)}` : "to your donor wallet"}.</p>}
+        {review.kind === "release" && review.value.kycMode === "testnet_waiver" &&
+          <p className={styles.notice}>Testnet-only KYC waiver selected and recorded for this stage. It is not a Sumsub approval, keeps this payout claimable after day 30, and the contract rejects the waiver on Mainnet.</p>}
         <p>Maximum network fee · {xlm(reviewFee)}</p>
         {error && <p className={styles.error} role="alert">{error}</p>}
         {receipt?.pending && <p className={styles.notice}>{receipt.message}</p>}
