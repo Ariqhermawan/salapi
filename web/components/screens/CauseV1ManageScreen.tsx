@@ -1,15 +1,17 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ChangeEvent } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowRight, HandHeart, Megaphone, PencilSimple, ShieldCheck, SlidersHorizontal } from "@phosphor-icons/react";
+import { ArrowRight, HandHeart, Info, Megaphone, PencilSimple, ShieldCheck, SlidersHorizontal } from "@phosphor-icons/react";
 import { AppBar, Btn, Ico, IconButton, PoweredByStellar } from "@/components/ui/kit";
 import { useGoBack } from "@/lib/ui/useGoBack";
+import { createSupabaseBrowser } from "@/lib/supabase/client";
 import { causeV1ProgressPercent, causeV1StatusLabel } from "@/lib/cause-v1-detail";
 import type { CauseV1Campaign } from "@/lib/cause-campaign-v1";
 import {
   causeV1CheckManageAction, causeV1ConfirmManageAction, causeV1PendingManageAction,
   causeV1CheckMetadataEdit, causeV1ConfirmMetadataEdit, causeV1PrepareMetadataEdit,
+  causeV1CreateCoverEditTicket, causeV1DiscardCoverEditAsset,
   causeV1PrepareManageAction, causeV1ReadOwnedCause, causeV1ReadOwnedCauses,
 } from "@/app/cause-v1-actions";
 import styles from "./PrototypeManageScreen.module.css";
@@ -17,7 +19,7 @@ import styles from "./PrototypeManageScreen.module.css";
 type Mode = "list" | "hub" | "section";
 type ManageAction = "pause" | "unlist" | "end";
 type EditField = "title" | "story";
-type ManageCause = { campaign: CauseV1Campaign; metadata: unknown };
+type ManageCause = { ownerId: string; campaign: CauseV1Campaign; metadata: unknown };
 const EDIT_WINDOW_MS = 15 * 60_000;
 
 function xlm(stroops: string) {
@@ -42,10 +44,24 @@ function labelFor(campaign: CauseV1Campaign) {
 
 function ManageCard({ campaign, onShare, onBack, shareLabel }: { campaign: CauseV1Campaign; onShare: () => void; onBack: () => void; shareLabel: string }) {
   const router = useRouter();
+  const [now, setNow] = useState(() => Date.now());
+  const editLeft = campaign.state === "Funding" ? Math.max(0, Number(BigInt(campaign.createdAt) * 1000n + BigInt(EDIT_WINDOW_MS)) - now) : 0;
+  const editing = editLeft > 0;
+  useEffect(() => {
+    if (!editing) return;
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [editing]);
+  const editSeconds = Math.ceil(editLeft / 1000);
+  const editStatus = editLeft > 0 ? `Time left to edit: ${Math.floor(editSeconds / 60)}:${String(editSeconds % 60).padStart(2, "0")}`
+    : "Closed 15 minutes after launch";
   const alias = `v1-${campaign.id}`;
   const percent = causeV1ProgressPercent(campaign.netTotal, campaign.goal);
   const rows = [
-    { title: "Edit cause", sub: "Review the title, story and fixed cause terms.", detail: "Published details are read-only", icon: PencilSimple, path: "edit" },
+    { title: "Edit cause", sub: campaign.config.recurring
+      ? "You can edit the title, story and photos for 15 minutes after you launch your cause."
+      : "You can edit the title, goal, story and photos for 15 minutes after you launch your cause.",
+      detail: editStatus, icon: PencilSimple, path: "edit", info: true },
     { title: "Updates", sub: "Post news for your donors", icon: Megaphone, path: "updates" },
     { title: "Donations", sub: "See who gave and how much", icon: HandHeart, path: "donations" },
     { title: "Payout", sub: "Proof, review and release", icon: ShieldCheck, path: "payout" },
@@ -61,9 +77,9 @@ function ManageCard({ campaign, onShare, onBack, shareLabel }: { campaign: Cause
     </section>
     <div className={styles.share}><Btn onClick={onShare}>{shareLabel}</Btn></div>
     <section className={styles.rows} aria-label="Cause management">
-      {rows.map(({ title, sub, detail, icon: Icon, path }) => <button key={path} type="button" onClick={() => router.push(`/manage/${alias}/${path}`)}>
+      {rows.map(({ title, sub, detail, icon: Icon, path, info }) => <button key={path} type="button" onClick={() => router.push(`/manage/${alias}/${path}`)}>
         <span className={styles.rowIcon}><Icon size={19} weight="regular" /></span>
-        <span className={styles.rowCopy}><strong>{title}</strong><small>{sub}</small>{detail && <small>{detail}</small>}</span>
+        <span className={styles.rowCopy}><strong>{title}{info && <Info size={14} className={styles.info} aria-hidden />}</strong><small>{sub}</small>{detail && <small>{detail}</small>}</span>
         <ArrowRight size={18} className={styles.arrow} />
       </button>)}
     </section>
@@ -92,6 +108,7 @@ export default function CauseV1ManageScreen({ mode = "list", id = "", section = 
   const [editField, setEditField] = useState<EditField | null>(null);
   const [editText, setEditText] = useState("");
   const [editBusy, setEditBusy] = useState(false);
+  const coverInput = useRef<HTMLInputElement>(null);
   const refresh = useCallback(() => setRefreshKey(value => value + 1), []);
 
   useEffect(() => {
@@ -115,7 +132,7 @@ export default function CauseV1ManageScreen({ mode = "list", id = "", section = 
     void Promise.all([causeV1ReadOwnedCause(id), causeV1PendingManageAction(id)]).then(([result, pending]) => {
       if (!active) return;
       if (!result.ok) { setError(result.error); setLoading(false); return; }
-      setCause({ campaign: result.campaign, metadata: result.metadata });
+      setCause({ ownerId: result.ownerId, campaign: result.campaign, metadata: result.metadata });
       if (pending.ok && pending.pending) { setPendingHash(pending.pending.transactionHash); setPendingLink(pending.link ?? "");
         setPendingKind(pending.pending.action === "edit_metadata" ? "edit_metadata" : "settings"); }
       else if (!pending.ok) setPendingError(pending.error);
@@ -222,6 +239,41 @@ export default function CauseV1ManageScreen({ mode = "list", id = "", section = 
     } finally { setEditBusy(false); }
   };
 
+  const pickCover = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file || !cause || editBusy || pendingHash) return;
+    if (cause.campaign.state !== "Funding"
+      || Date.now() >= Number(BigInt(cause.campaign.createdAt) * 1000n + BigInt(EDIT_WINDOW_MS))) {
+      setError("This cause can only be edited for 15 minutes after launch."); return;
+    }
+    setEditBusy(true); setError(""); setPendingError("");
+    let ticketPath = "";
+    try {
+      const ticket = await causeV1CreateCoverEditTicket(cause.ownerId, id, file.type, file.size);
+      if (!ticket.ok) throw new Error(ticket.error);
+      ticketPath = ticket.path;
+      const uploaded = await createSupabaseBrowser().storage.from("cause-campaign-v1-media")
+        .uploadToSignedUrl(ticket.path, ticket.token, file, { contentType: file.type, upsert: false });
+      if (uploaded.error) throw new Error("The cause cover could not be uploaded. Try again.");
+      const prepared = await causeV1PrepareMetadataEdit(id, cause.campaign.title,
+        metadataText(cause.metadata, "story", cause.campaign.summary),
+        { path: ticket.path, type: ticket.type, size: ticket.size });
+      if (!prepared.ok) throw new Error(prepared.error);
+      ticketPath = "";
+      const submitted = await causeV1ConfirmMetadataEdit(prepared.intentId);
+      if (submitted.ok) { setNotice("Cover photo updated"); refresh(); return; }
+      if ("pending" in submitted && submitted.pending) {
+        setPendingHash(submitted.hash); setPendingLink(submitted.link); setPendingKind("edit_metadata");
+        setPendingError(submitted.error); return;
+      }
+      setError(submitted.error);
+    } catch (error) {
+      if (ticketPath) await causeV1DiscardCoverEditAsset(cause.ownerId, id, ticketPath);
+      setError(error instanceof Error ? error.message : "The cause cover could not be updated.");
+    } finally { setEditBusy(false); }
+  };
+
   if (loading) return <div className={styles.screen}><AppBar leading={<IconButton ariaLabel="Back" onClick={back}>{Ico.back({})}</IconButton>} title={listMode ? "Your causes" : "Manage cause"} /><p className={styles.reason} role="status">Loading your Cause v1 data…</p></div>;
 
   if (listMode) return <div className={styles.screen}>
@@ -272,8 +324,10 @@ export default function CauseV1ManageScreen({ mode = "list", id = "", section = 
         <div className={styles.endedRows}>
           {editLocked ? <ReadonlyRow label="Title" value={campaign.title} /> : <EditRow label="Title" value={campaign.title} onClick={() => { setEditText(campaign.title); setEditField("title"); }} />}
           {editLocked ? <ReadonlyRow label="Story" value={story} /> : <EditRow label="Story" value={story} onClick={() => { setEditText(story); setEditField("story"); }} />}
-          <ReadonlyRow label="Cover" value={`${campaign.photoCount} photos`} />
+          {editLocked ? <ReadonlyRow label="Cover" value={`${campaign.photoCount} photos`} />
+            : <EditRow label="Cover" value={`${campaign.photoCount} photos`} onClick={() => coverInput.current?.click()} />}
         </div>
+        <input ref={coverInput} type="file" accept="image/jpeg,image/png" hidden onChange={event => void pickCover(event)} />
         {error && <p className={styles.reason} role="alert">{error}</p>}
         {notice && <p className={styles.reason} role="status">{notice}</p>}
         {pendingHash && <p className={styles.reason} role="status">{pendingError || "Cause edit is being confirmed."} Do not submit again. {pendingLink && <a href={pendingLink} target="_blank" rel="noreferrer">Check transaction</a>}</p>}

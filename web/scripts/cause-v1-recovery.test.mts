@@ -247,6 +247,14 @@ test("cause metadata edit binds the updated story and title to the current campa
     },
     "@/lib/server/causeV1Drafts": {
       readOwnedPublishedCauseV1Metadata: async () => ({ ok: true, draftId, metadataJson, metadataHash, media: [] }),
+      finalizeCauseV1CoverEdit: async () => ({ ok: true,
+        media: [
+          { path: `public/${draftId}/00000000-0000-4000-8000-000000000010.jpg`, url: "https://media.test/new-cover.jpg",
+            type: "image", mimeType: "image/jpeg", sizeBytes: 1200, sha256: "a".repeat(64), cover: true, width: 1600, height: 900 },
+          ...oldMetadata.media.slice(1).map((item, index) => ({ ...item,
+            path: `public/${draftId}/00000000-0000-4000-8000-00000000000${index + 4}.jpg` })),
+        ], previousCoverPath: `public/${draftId}/00000000-0000-4000-8000-000000000009.jpg`,
+        newCoverPath: `public/${draftId}/00000000-0000-4000-8000-000000000010.jpg` }),
     },
     "@/lib/server/causeV1Operations": { readPendingCauseV1Operation: async () => null },
     "@/lib/server/causeCampaignV1": { publicCauseV1PublishedDetail: async () => ({ ok: true, campaign, metadata: oldMetadata }) },
@@ -262,4 +270,15 @@ test("cause metadata edit binds the updated story and title to the current campa
   assert.equal(calls.payload?.title, "Updated title");
   assert.equal(calls.payload?.summary, nextStory.slice(0, 280).trim());
   assert.equal(JSON.parse(String(calls.payload?.metadataJson)).story, nextStory);
+
+  const coverResult = await api.causeV1PrepareMetadataEdit(campaignId, oldMetadata.title, nextStory,
+    { path: `edits/${ownerId}/${draftId}/00000000-0000-4000-8000-000000000011.png`, type: "image/png", size: 2048 });
+  assert.equal(coverResult.ok, true);
+  const editedMetadata = JSON.parse(String(calls.payload?.metadataJson));
+  assert.equal(editedMetadata.media.length, 3);
+  assert.equal(editedMetadata.media[0].url, "https://media.test/new-cover.jpg");
+  assert.equal(editedMetadata.media[0].cover, true);
+  assert.equal(editedMetadata.media[0].width, 1600);
+  assert.equal(calls.payload?.newCover && (calls.payload.newCover as Record<string, unknown>).path,
+    `public/${draftId}/00000000-0000-4000-8000-000000000010.jpg`);
 });

@@ -35,6 +35,7 @@
 .rowIcon { display:grid; width:36px; height:36px; flex:none; place-items:center; border-radius:50%; background:#f0f2ff; color:#3155dc; }
 .rowCopy { display:grid; flex:1; min-width:0; gap:2px; }
 .rowCopy strong { font-size:12px; font-weight:620; line-height:16px; }
+.info { display:inline-block; margin-left:5px; vertical-align:-2px; color:#737985; }
 .rowCopy small { color:#737985; font-size:9px; line-height:13px; }
 .arrow { flex:none; color:#a3a7af; }
 .stats { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:14px; }

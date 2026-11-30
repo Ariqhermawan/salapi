@@ -600,9 +600,117 @@ export async function readOwnedPublishedCauseV1Metadata(expectedOwnerId: unknown
   }
 }
 
+export async function createCauseV1CoverEditTicket(expectedOwnerId: unknown, campaignIdValue: unknown,
+  fileTypeValue: unknown, fileSizeValue: unknown) {
+  try {
+    const wallet = await walletFor(expectedOwnerId);
+    if (typeof campaignIdValue !== "string" || !/^[1-9]\d{0,19}$/.test(campaignIdValue)
+      || BigInt(campaignIdValue) > (1n << 64n) - 1n
+      || (fileTypeValue !== "image/jpeg" && fileTypeValue !== "image/png")
+      || !Number.isSafeInteger(fileSizeValue) || Number(fileSizeValue) < 1 || Number(fileSizeValue) > MAX_PUBLIC_IMAGE_BYTES)
+      throw new Error("Choose a JPG or PNG photo up to 10 MB.");
+    const contractId = causeCampaignV1Id();
+    if (!contractId) throw new Error("Cause v1 is not configured.");
+    const { admin, origin } = adminOrThrow();
+    const row = await draftRowForCampaign(admin, campaignIdValue, wallet.ownerId, wallet.address, contractId);
+    const metadata = publishedMetadata(row, contractId);
+    if (!metadata || !publishedMedia(row.public_media, origin, metadata.draftId))
+      throw new Error("Published cause details could not be verified.");
+    const path = `edits/${wallet.ownerId}/${metadata.draftId}/${randomUUID()}.${EXTENSION[fileTypeValue]}`;
+    const { data, error } = await admin.storage.from(PUBLIC_BUCKET).createSignedUploadUrl(path, { upsert: false });
+    if (error || !data?.token || data.path !== path) throw new Error("The cause cover upload could not be prepared.");
+    return { ok: true as const, path, token: data.token, type: fileTypeValue, size: Number(fileSizeValue) };
+  } catch (error) {
+    return { ok: false as const, error: error instanceof Error ? error.message : "The cause cover upload could not be prepared." };
+  }
+}
+
+export async function finalizeCauseV1CoverEdit(expectedOwnerId: unknown, campaignIdValue: unknown,
+  pathValue: unknown, fileTypeValue: unknown, fileSizeValue: unknown) {
+  let publishedPath = "";
+  let stagingPath = "";
+  try {
+    const wallet = await walletFor(expectedOwnerId);
+    if (typeof campaignIdValue !== "string" || !/^[1-9]\d{0,19}$/.test(campaignIdValue)
+      || BigInt(campaignIdValue) > (1n << 64n) - 1n || typeof pathValue !== "string"
+      || (fileTypeValue !== "image/jpeg" && fileTypeValue !== "image/png")
+      || !Number.isSafeInteger(fileSizeValue) || Number(fileSizeValue) < 1 || Number(fileSizeValue) > MAX_PUBLIC_IMAGE_BYTES)
+      throw new Error("The cause cover upload is invalid.");
+    const contractId = causeCampaignV1Id();
+    if (!contractId) throw new Error("Cause v1 is not configured.");
+    const { admin, origin } = adminOrThrow();
+    const row = await draftRowForCampaign(admin, campaignIdValue, wallet.ownerId, wallet.address, contractId);
+    const metadata = publishedMetadata(row, contractId);
+    const current = metadata && publishedMedia(row.public_media, origin, metadata.draftId);
+    if (!metadata || !current) throw new Error("Published cause details could not be verified.");
+    const prefix = "edits/" + wallet.ownerId + "/" + metadata.draftId + "/";
+    const filename = pathValue.startsWith(prefix) ? pathValue.slice(prefix.length) : "";
+    const extension = fileTypeValue === "image/jpeg" ? "jpg" : "png";
+    if (!new RegExp("^[0-9a-f-]{36}\\." + extension + "$", "i").test(filename))
+      throw new Error("The cause cover upload is invalid.");
+    stagingPath = pathValue;
+    const staged = await admin.storage.from(PUBLIC_BUCKET).download(stagingPath);
+    if (staged.error || !staged.data || staged.data.size !== fileSizeValue || staged.data.type !== fileTypeValue)
+      throw new Error("The cause cover could not be verified. Select the photo again.");
+    const input = Buffer.from(await staged.data.arrayBuffer());
+    if (input.length !== fileSizeValue || !imageSignature(input)) throw new Error("The cause cover is not a supported image.");
+    const normalized = await sharp(input, { limitInputPixels: 40_000_000 })
+      .rotate().resize({ width: 1800, height: 1800, fit: "inside", withoutEnlargement: true })
+      .jpeg({ quality: 82 }).toBuffer({ resolveWithObject: true });
+    publishedPath = "public/" + metadata.draftId + "/" + randomUUID() + ".jpg";
+    const uploaded = await admin.storage.from(PUBLIC_BUCKET).upload(publishedPath, normalized.data,
+      { contentType: "image/jpeg", cacheControl: "31536000", upsert: false });
+    if (uploaded.error || uploaded.data?.path !== publishedPath) throw new Error("The new cause cover could not be published.");
+    const replacement: StoredPublicMedia = { path: publishedPath, url: publicUrl(origin, publishedPath), type: "image",
+      mimeType: "image/jpeg", sizeBytes: normalized.data.byteLength,
+      sha256: createHash("sha256").update(normalized.data).digest("hex"), cover: true,
+      width: normalized.info.width, height: normalized.info.height };
+    const previousCover = current.find(item => item.cover);
+    if (!previousCover) throw new Error("The current cause cover could not be verified.");
+    const media = current.map(item => item.cover ? replacement : item);
+    if (!publishedMedia(media, origin, metadata.draftId)) throw new Error("The new cause cover could not be verified.");
+    await admin.storage.from(PUBLIC_BUCKET).remove([stagingPath]);
+    return { ok: true as const, media, previousCoverPath: previousCover.path, newCoverPath: publishedPath };
+  } catch (error) {
+    try {
+      const { admin } = adminOrThrow();
+      if (stagingPath) await admin.storage.from(PUBLIC_BUCKET).remove([stagingPath]);
+      if (publishedPath) await admin.storage.from(PUBLIC_BUCKET).remove([publishedPath]);
+    } catch { /* best-effort cleanup of an unlinked upload */ }
+    return { ok: false as const, error: error instanceof Error ? error.message : "Cause cover could not be verified." };
+  }
+}
+
+export async function discardCauseV1CoverEditAsset(expectedOwnerId: unknown, campaignIdValue: unknown, pathValue: unknown) {
+  try {
+    const wallet = await walletFor(expectedOwnerId);
+    if (typeof campaignIdValue !== "string" || !/^[1-9]\d{0,19}$/.test(campaignIdValue)
+      || typeof pathValue !== "string") throw new Error("Cause cover cleanup is invalid.");
+    const contractId = causeCampaignV1Id();
+    if (!contractId) throw new Error("Cause v1 is not configured.");
+    const { admin, origin } = adminOrThrow();
+    const row = await draftRowForCampaign(admin, campaignIdValue, wallet.ownerId, wallet.address, contractId);
+    const metadata = publishedMetadata(row, contractId);
+    if (!metadata) throw new Error("Cause cover cleanup is invalid.");
+    const stagingPrefix = "edits/" + wallet.ownerId + "/" + metadata.draftId + "/";
+    const publicPrefix = "public/" + metadata.draftId + "/";
+    const stagingName = pathValue.startsWith(stagingPrefix) ? pathValue.slice(stagingPrefix.length) : "";
+    const publicName = pathValue.startsWith(publicPrefix) ? pathValue.slice(publicPrefix.length) : "";
+    const validStaging = /^[0-9a-f-]{36}\.(jpg|png)$/i.test(stagingName);
+    const validPublic = /^[0-9a-f-]{36}\.jpg$/i.test(publicName)
+      && !(publishedMedia(row.public_media, origin, metadata.draftId) ?? []).some(item => item.path === pathValue);
+    if (!validStaging && !validPublic) throw new Error("Cause cover cleanup is invalid.");
+    const { error } = await admin.storage.from(PUBLIC_BUCKET).remove([pathValue]);
+    if (error) throw new Error("The unlinked cause photo could not be cleaned up.");
+    return { ok: true as const };
+  } catch (error) {
+    return { ok: false as const, error: error instanceof Error ? error.message : "Cause cover cleanup failed." };
+  }
+}
+
 /** Switch the served metadata only after the matching edit is confirmed on-chain. */
 export async function saveEditedPublishedCauseV1Metadata(expectedOwnerId: unknown, campaignIdValue: unknown,
-  expectedHash: unknown, metadataJsonValue: unknown, metadataHashValue: unknown) {
+  expectedHash: unknown, metadataJsonValue: unknown, metadataHashValue: unknown, mediaValue?: unknown) {
   try {
     const wallet = await walletFor(expectedOwnerId);
     if (typeof campaignIdValue !== "string" || !/^[1-9]\d{0,19}$/.test(campaignIdValue)
@@ -612,9 +720,24 @@ export async function saveEditedPublishedCauseV1Metadata(expectedOwnerId: unknow
       throw new Error("Cause edit details could not be verified.");
     const contractId = causeCampaignV1Id();
     if (!contractId) throw new Error("Cause v1 is not configured.");
-    const { admin } = adminOrThrow();
+    const { admin, origin } = adminOrThrow();
+    const current = await draftRowForCampaign(admin, campaignIdValue, wallet.ownerId, wallet.address, contractId);
+    const rowMetadata = publishedMetadata(current, contractId);
+    if (!rowMetadata) throw new Error("Published cause details could not be verified.");
+    if (current.metadata_hash === metadataHashValue) return { ok: true as const };
+    if (current.metadata_hash !== expectedHash) throw new Error("Cause details changed. Refresh and try again.");
+    const currentMedia = publishedMedia(current.public_media, origin, rowMetadata.draftId);
+    if (!currentMedia) throw new Error("Published cause photos could not be verified.");
+    const newCover = mediaValue === undefined ? null : object(mediaValue);
+    if (mediaValue !== undefined && (!newCover || newCover.type !== "image" || newCover.mimeType !== "image/jpeg" || newCover.cover !== true))
+      throw new Error("The updated cause cover could not be verified.");
+    const nextMedia = newCover ? publishedMedia(currentMedia.map(item => item.cover ? newCover : item), origin, rowMetadata.draftId) : null;
+    if (mediaValue !== undefined && (!nextMedia || !metadataMediaMatches(metadataJsonValue, nextMedia)))
+      throw new Error("The updated cause cover could not be verified.");
+    const oldCover = currentMedia.find(item => item.cover);
     const { data, error } = await admin.from(TABLE).update({ metadata_json: metadataJsonValue,
-      metadata_hash: metadataHashValue, updated_at: new Date().toISOString() })
+      metadata_hash: metadataHashValue, ...(nextMedia ? { public_media: nextMedia } : {}),
+      updated_at: new Date().toISOString() })
       .eq("contract_id", contractId).eq("campaign_id", campaignIdValue).eq("owner_id", wallet.ownerId)
       .eq("creator_wallet", wallet.address).eq("status", "published").eq("metadata_hash", expectedHash)
       .select("draft_id").maybeSingle();
@@ -624,10 +747,33 @@ export async function saveEditedPublishedCauseV1Metadata(expectedOwnerId: unknow
         .eq("creator_wallet", wallet.address).eq("status", "published").maybeSingle();
       if (current.data?.metadata_hash !== metadataHashValue) throw new Error("Cause is updated on Stellar; its public page is still syncing.");
     }
+    if (newCover && nextMedia && oldCover && oldCover.path !== nextMedia.find(item => item.cover)?.path)
+      await admin.storage.from(PUBLIC_BUCKET).remove([oldCover.path]);
     return { ok: true as const };
   } catch (error) {
     return { ok: false as const, error: error instanceof Error ? error.message : "Cause edit could not be saved." };
   }
+}
+
+function metadataMediaMatches(metadataJson: string, media: StoredPublicMedia[]) {
+  try {
+    const manifest = object(JSON.parse(metadataJson))?.media;
+    return Array.isArray(manifest) && manifest.length === media.length && media.every((file, index) => {
+      const item = object(manifest[index]);
+      return !!item && item.url === file.url && item.type === file.type && item.mimeType === file.mimeType
+        && item.sizeBytes === file.sizeBytes && item.sha256 === file.sha256 && item.cover === (file.cover === true)
+        && item.width === file.width && item.height === file.height;
+    });
+  } catch { return false; }
+}
+
+async function draftRowForCampaign(admin: ReturnType<typeof createSupabaseAdmin>, campaignId: string,
+  ownerId: string, walletAddress: string, contractId: string) {
+  const { data, error } = await admin.from(TABLE).select(COLUMNS).eq("campaign_id", campaignId)
+    .eq("owner_id", ownerId).eq("creator_wallet", walletAddress).eq("contract_id", contractId)
+    .eq("status", "published").maybeSingle();
+  if (error || !data) throw new Error("Published cause details could not be verified.");
+  return data as DraftRow;
 }
 
 export async function readLatestOwnedCauseV1Draft(expectedOwnerId: unknown) {
