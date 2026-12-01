@@ -1,7 +1,7 @@
 "use client";
 
-// Live receives use the wallet address; local preview QR codes open the example username flow.
-import { useEffect, useRef, useState } from "react";
+// Receive codes always hold a Stellar address; username sharing stays a separate action.
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { QRCodeCanvas, QRCodeSVG } from "qrcode.react";
@@ -66,6 +66,7 @@ export default function ReceiveScreen({ previewUsername }: { previewUsername?: s
     ? { address: PREVIEW_WALLET.address, username: previewUsername ?? PREVIEW_WALLET.handle } : { address: null, username: null });
   const [status, setStatus] = useState<"loading" | "ready" | "guest" | "error">(isLocalPreview ? "ready" : "loading");
   const [copied, setCopied] = useState(false);
+  const [code, setCode] = useState<"address" | "memo">("address");
   const [guidanceOpen, setGuidanceOpen] = useState(false);
   const [posterOpen, setPosterOpen] = useState(false);
   const [base, setBase] = useState(SITE);
@@ -97,6 +98,7 @@ export default function ReceiveScreen({ previewUsername }: { previewUsername?: s
       owner.current = nextOwner;
       const request = ++revision.current;
       setIdentity({ address: null, username: null });
+      setCode("address");
       setCopied(false);
       setPosterOpen(false);
       setShareError("");
@@ -149,9 +151,8 @@ export default function ReceiveScreen({ previewUsername }: { previewUsername?: s
   const usernameLink = status === "ready" && identity.username
     ? receiveDestination(identity.address, identity.username, base)
     : null;
-  const destination = isLocalPreview ? usernameLink
-    : status === "ready" ? receiveDestination(identity.address, null, base) : null;
-  const qrLabel = isLocalPreview && identity.username ? `QR code for @${identity.username}` : c.addressScan;
+  const destination = status === "ready" ? receiveDestination(identity.address, null, base) : null;
+  const qrLabel = c.addressScan;
 
   async function shareDestination(target: ReceiveDestination | null, copyOnly = false) {
     if (!target || !active.current) return;
@@ -180,34 +181,73 @@ export default function ReceiveScreen({ previewUsername }: { previewUsername?: s
     }
   }
 
+  function copyAddress() {
+    return shareDestination(identity.address ? { kind: "address", value: identity.address, display: identity.address } : null, true);
+  }
+
+  function moveCode(event: KeyboardEvent<HTMLButtonElement>) {
+    if (!["ArrowRight", "ArrowLeft", "Home", "End"].includes(event.key)) return;
+    event.preventDefault();
+    const next = event.key === "Home" ? "address" : event.key === "End" ? "memo"
+      : code === "address" ? "memo" : "address";
+    setCode(next);
+    document.getElementById(`receive-tab-${next}`)?.focus();
+  }
+
   return (
     <div className={styles.screen}>
       <AppBar
         leading={<IconButton ariaLabel={m("Back")} onClick={goBack}>{Ico.back({})}</IconButton>}
         title={t("receive.title")}
       />
-      <section className={styles.card} aria-label={qrLabel}>
-        {destination ? <>
-          <div className={styles.qr}>
-            <QRCodeSVG
-              value={destination.value}
-              size={232}
-              level="M"
-              marginSize={4}
-              fgColor={T.ink}
-              bgColor="#ffffff"
-              title={qrLabel}
-            />
+      <section className={styles.card} aria-label={code === "address" ? qrLabel : deposit.memo}>
+        {destination && identity.address ? <>
+          <div className={styles.segmented} role="tablist" aria-label={deposit.codeTitle}>
+            <button id="receive-tab-address" type="button" role="tab" aria-selected={code === "address"}
+              aria-controls="receive-code-panel" tabIndex={code === "address" ? 0 : -1} onKeyDown={moveCode}
+              onClick={() => setCode("address")}>{deposit.addressTab}</button>
+            <button id="receive-tab-memo" type="button" role="tab" aria-selected={code === "memo"}
+              aria-controls="receive-code-panel" tabIndex={code === "memo" ? 0 : -1} onKeyDown={moveCode}
+              onClick={() => setCode("memo")}>{deposit.memo}</button>
           </div>
-          {usernameLink?.kind === "username" && <h2>{usernameLink.display}</h2>}
-          {destination.kind === "address" && <button className={styles.copy} type="button" title={destination.value}
-            aria-label={deposit.copy} aria-describedby="receive-address" data-copy-error={Boolean(shareError) || undefined}
-            onClick={() => shareDestination(destination, true)}>
-            <span id="receive-address">{isLocalPreview ? `${destination.value.slice(0, 4).toLowerCase()}…${destination.value.slice(-4).toLowerCase()}` : destination.value}</span>
-            {copied ? Ico.check({ size: 16 }) : isLocalPreview ? <CopyGlyph /> : Ico.link({ size: 16 })}
-            <span className="sr-only" aria-live="polite">{copied ? t("receive.copied") : ""}</span>
-          </button>}
-          <p className={styles.note}>{isLocalPreview ? m("Try receiving with your example username in this local preview.") : deposit.warning}</p>
+          <div id="receive-code-panel" className={styles.codePanel} role="tabpanel" aria-labelledby={`receive-tab-${code}`}>
+            {code === "address" ? <>
+              <div className={styles.qr}>
+                <QRCodeSVG
+                  value={destination.value}
+                  size={232}
+                  level="M"
+                  marginSize={4}
+                  fgColor={T.ink}
+                  bgColor="#ffffff"
+                  title={qrLabel}
+                />
+              </div>
+              {usernameLink?.kind === "username" && <h2>{usernameLink.display}</h2>}
+            </> : <p className={styles.memoEmpty} role="status">{deposit.memoHint}</p>}
+          </div>
+          <div className={styles.receiveRows}>
+            <div className={styles.receiveRow}>
+              <span className={styles.receiveValue}>
+                <span className={styles.receiveLabel}>{deposit.address}</span>
+                <span className={styles.fullAddress} aria-label={identity.address.toLowerCase()}>
+                  <span aria-hidden>{identity.address.toLowerCase().slice(0, 28)}</span>
+                  <span aria-hidden>{identity.address.toLowerCase().slice(28)}</span>
+                </span>
+              </span>
+              <button className={styles.rowCopy} type="button" aria-label={deposit.copy} title={deposit.copy} onClick={copyAddress}>
+                {copied ? Ico.check({ size: 18 }) : <CopyGlyph size={18} />}
+              </button>
+              <span className="sr-only" aria-live="polite">{copied ? t("receive.copied") : ""}</span>
+            </div>
+            <div className={styles.receiveRow}>
+              <span className={styles.receiveValue}>
+                <span className={styles.receiveLabel}>{deposit.memo} · {deposit.memoNotRequired}</span>
+                <span className={styles.memoValue}>{deposit.memoValue}</span>
+              </span>
+            </div>
+          </div>
+          <p className={styles.note}>{isLocalPreview ? <><strong>{deposit.previewTitle}.</strong> {deposit.previewBody}</> : deposit.warning}</p>
           {!identity.username && !isLocalPreview && <p className={styles.note}>{c.addressHint}</p>}
           <button className={styles.link} type="button" aria-haspopup="dialog"
             onClick={() => setGuidanceOpen(true)}>{deposit.stepsTitle}</button>
@@ -298,6 +338,7 @@ function ReceiveGuidanceSheet({ copy, closeLabel, onClose }: {
       </header>
       <ol className={styles.guidanceSteps}>
         <li>{copy.step1}</li>
+        <li>{copy.memoHint}</li>
         <li>{copy.step2}</li>
         <li>{copy.step3}</li>
         <li>{copy.inactive}</li>

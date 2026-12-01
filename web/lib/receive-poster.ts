@@ -2,6 +2,7 @@ export type ReceivePosterCopy = {
   posterEyebrow: string;
   addressPosterTitle: string;
   posterNetworkNote: string;
+  memoPosterNote: string;
   previewPosterWarning: string;
   poweredBy: string;
 };
@@ -88,7 +89,7 @@ export function drawReceivePoster(
   context.fillText(address.slice(0, midpoint), 540, y + 940);
   context.fillText(address.slice(midpoint), 540, y + 986);
   context.font = "400 32px system-ui, sans-serif";
-  const note = [preview ? copy.previewPosterWarning : copy.posterNetworkNote, memo ? `Memo (required): ${memo}` : ""]
+  const note = [preview ? copy.previewPosterWarning : copy.posterNetworkNote, !preview && !memo ? copy.memoPosterNote : "", memo ? `Memo (required): ${memo}` : ""]
     .filter(Boolean).join(" ");
   for (const [index, line] of wrappedLines(context, note, 760).entries())
     context.fillText(line, 540, y + 1060 + index * 44);
