@@ -113,10 +113,10 @@ test("tab prefetch follows intent only, deduplicates, refreshes after invalidati
   assert.deepEqual(ui.prefetched, ["/app"]);
   ui.invalidations.get("/app")!(); prefetch("/app");
   assert.deepEqual(ui.prefetched, ["/app", "/app"]);
-  prefetch("/vaults"); prefetch("/vaults"); prefetch("/vaults");
-  assert.deepEqual(ui.prefetched, ["/app", "/app", "/vaults"]);
-  ui.invalidations.get("/vaults")!(); prefetch("/vaults");
-  assert.deepEqual(ui.prefetched, ["/app", "/app", "/vaults", "/vaults"]);
+  prefetch("/causes"); prefetch("/causes"); prefetch("/causes");
+  assert.deepEqual(ui.prefetched, ["/app", "/app", "/causes"]);
+  ui.invalidations.get("/causes")!(); prefetch("/causes");
+  assert.deepEqual(ui.prefetched, ["/app", "/app", "/causes", "/causes"]);
   for (const id of ["/create", "/activity", "/you"]) prefetch(id);
   assert.deepEqual(ui.prefetched.slice(4), ["/create", "/activity", "/you"]);
   (tree.props.onNav as (id: string) => void)("/app");
@@ -144,7 +144,7 @@ test("same-path Home click clears an entry query via push without replacing its 
 });
 
 test("same-path tab click clears a fragment without replacing the fragment history entry", () => {
-  for (const path of ["/app", "/vaults", "/activity", "/you"]) {
+  for (const path of ["/app", "/causes", "/activity", "/you"]) {
     const entry = `${path}#campaign-donors`;
     const ui = mountNavigation(entry);
     (ui.render()!.props.onNav as (id: string) => void)(path);
@@ -156,16 +156,16 @@ test("same-path tab click clears a fragment without replacing the fragment histo
 });
 
 test("same-path query and fragment are both cleared by one tab navigation", () => {
-  const entry = "/vaults?filter=mine#campaign-donors";
+  const entry = "/causes?filter=mine#campaign-donors";
   const ui = mountNavigation(entry);
-  (ui.render()!.props.onNav as (id: string) => void)("/vaults");
-  assert.deepEqual(ui.pushes, ["/vaults"]); assert.deepEqual(ui.replacements, []);
-  assert.deepEqual(ui.history, [entry, "/vaults"]);
+  (ui.render()!.props.onNav as (id: string) => void)("/causes");
+  assert.deepEqual(ui.pushes, ["/causes"]); assert.deepEqual(ui.replacements, []);
+  assert.deepEqual(ui.history, [entry, "/causes"]);
   assert.equal(ui.location.search, ""); assert.equal(ui.location.hash, "");
 });
 
 test("an exact same-path tab click with no query or fragment does not push or replace", () => {
-  for (const path of ["/app", "/vaults", "/activity", "/you"]) {
+  for (const path of ["/app", "/causes", "/activity", "/you"]) {
     const ui = mountNavigation(path);
     const navigate = ui.render()!.props.onNav as (id: string) => void;
     navigate(path); navigate(path);
@@ -210,7 +210,7 @@ test("every actual TabBar button exposes pointer, touch-pointer and keyboard int
     },
   });
   const intents: string[] = [], clicks: string[] = [];
-  const items = ["/app", "/vaults", "/send", "/activity", "/settings"].map(id => ({ id, label: id, icon: () => null, fab: id === "/send" }));
+  const items = ["/app", "/causes", "/send", "/activity", "/settings"].map(id => ({ id, label: id, icon: () => null, fab: id === "/send" }));
   const tree = exports.TabBar({ active: "/send", items, onPrefetch: (id: string) => intents.push(id), onNav: (id: string) => clicks.push(id) });
   const buttons = nodes(tree).filter(element => element.type === "button");
   assert.equal(buttons.length, 5);
