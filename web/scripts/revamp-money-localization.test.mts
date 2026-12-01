@@ -260,9 +260,11 @@ for (const locale of LOCALES) {
     const records = (ui.local.history.listPreviewTransfers as () => { amountStroops: string }[])();
     assert.equal(records.length, 1); assert.equal(records[0].amountStroops, money.moneyInputToStroops({ amount: "100.25", currency: "tl" })!.toString());
   });
-  test(`${locale}: Receive localizes its truth labels while keeping the localhost QR destination`, async () => {
-    const ui = mount("ReceiveScreen", locale); await ui.flush(); ui.find(m("Try receiving with your example username in this local preview."));
-    const qr = nodes(ui.tree).find(item => item.type === "QRCodeSVG"); assert.equal(qr?.props.value, `http://localhost:3000/send?to=${PREVIEW_WALLET.handle}`);
+  test(`${locale}: Receive localizes preview safety copy and renders the Testnet address QR`, async () => {
+    const ui = mount("ReceiveScreen", locale); await ui.flush();
+    const deposit = xlmDepositCopy(locale);
+    ui.find(deposit.previewTitle); ui.find(deposit.previewBody);
+    const qr = nodes(ui.tree).find(item => item.type === "QRCodeSVG"); assert.equal(qr?.props.value, PREVIEW_WALLET.address);
     ui.click(dictionary(locale, "receive.share")); await ui.flush();
     ui.find(receiveCopy(locale).sharePoster); ui.find(receiveCopy(locale).downloadPoster);
     assert.deepEqual(ui.calls.clipboard, []); assert.equal(ui.calls.auth, 0);
