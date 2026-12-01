@@ -263,7 +263,7 @@ for (const locale of LOCALES) {
   test(`${locale}: Receive localizes preview safety copy and renders the Testnet address QR`, async () => {
     const ui = mount("ReceiveScreen", locale); await ui.flush();
     const deposit = xlmDepositCopy(locale);
-    ui.find(deposit.previewTitle); ui.find(deposit.previewBody);
+    assert.ok(text(ui.tree).includes(`${deposit.previewTitle}. ${deposit.previewBody}`));
     const qr = nodes(ui.tree).find(item => item.type === "QRCodeSVG"); assert.equal(qr?.props.value, PREVIEW_WALLET.address);
     ui.click(dictionary(locale, "receive.share")); await ui.flush();
     ui.find(receiveCopy(locale).sharePoster); ui.find(receiveCopy(locale).downloadPoster);
