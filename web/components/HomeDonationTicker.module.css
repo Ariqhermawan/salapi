@@ -39,7 +39,11 @@
 .viewport { min-width: 0; flex: 1; overflow: hidden; mask-image: linear-gradient(90deg, transparent, #000 14px, #000 calc(100% - 28px), transparent); }
 .track { display: flex; width: max-content; animation: homeTicker var(--ticker-duration, 24s) linear infinite; }
 .item { flex: none; display: inline-flex; height: 40px; align-items: center; gap: 8px; padding-left: 14px; color: var(--sl-ink); font-size: 13px; line-height: 18px; text-decoration: none; white-space: nowrap; }
-.item img { flex: none; border-radius: 50%; object-fit: cover; }
+.donor { flex: none; display: inline-flex; width: 24px; height: 24px; align-items: center; justify-content: center; overflow: hidden; border-radius: 50%; background: var(--sl-surface); color: var(--sl-sub); }
+.donor [data-account-avatar] { width: 24px !important; height: 24px !important; }
+.itemText { display: inline-flex; align-items: center; gap: 4px; }
+.causeImage { flex: none; border-radius: 6px !important; object-fit: cover; }
+.causePlaceholder { flex: none; display: inline-flex; width: 24px; height: 24px; align-items: center; justify-content: center; border-radius: 6px; background: var(--sl-surface); color: var(--sl-sub); }
 .item strong { font-weight: 600; }
 .ticker:focus-within .track, .ticker:hover .track { animation-play-state: paused; }
 
@@ -49,7 +53,8 @@
 @media (max-height: 760px) {
   .ticker, .item { height: 34px; }
   .item { gap: 6px; font-size: 12px; line-height: 16px; }
-  .item img { width: 20px; height: 20px; }
+  .donor, .donor [data-account-avatar] { width: 20px !important; height: 20px !important; }
+  .causeImage, .causePlaceholder { width: 20px; height: 20px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .track, .live::before { animation: none; }

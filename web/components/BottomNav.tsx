@@ -4,8 +4,8 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useRef } from "react";
 import {
   RiAddLine,
-  RiGroupFill,
-  RiGroupLine,
+  RiHandHeartFill,
+  RiHandHeartLine,
   RiHome5Fill,
   RiHome5Line,
   RiPulseFill,
@@ -65,7 +65,7 @@ export default function BottomNav() {
 
   const items: Tab[] = [
     { id: "/app", label: t("nav.home"), icon: ({ size, active } = {}) => active ? <RiHome5Fill size={size} /> : <RiHome5Line size={size} /> },
-    { id: "/vaults", label: "Arisan", icon: ({ size, active } = {}) => active ? <RiGroupFill size={size} /> : <RiGroupLine size={size} /> },
+    { id: "/causes", label: locale === "tl" ? "Donate" : homeCopy(locale, "Donate"), icon: ({ size, active } = {}) => active ? <RiHandHeartFill size={size} /> : <RiHandHeartLine size={size} /> },
     { id: "/create", label: homeCopy(locale, "Cause"), icon: ({ size } = {}) => <RiAddLine size={size} />, fab: true },
     { id: "/activity", label: t("nav.activity"), icon: ({ size, active } = {}) => active ? <RiPulseFill size={size} /> : <RiPulseLine size={size} /> },
     { id: "/you", label: t("common.you"), icon: ({ size, active } = {}) => active ? <RiUserFill size={size} /> : <RiUserLine size={size} /> },
@@ -77,12 +77,12 @@ export default function BottomNav() {
   const active =
     path === "/" || path === "/app"
       ? "/app"
-      : path === "/causes" ? "/app"
-      : path === "/vault" ? "/app"
+      : path === "/causes" || path.startsWith("/organizer/") ? "/causes"
+      : path === "/vault" || path.startsWith("/vaults") ? "/app"
       : path === "/create" ? "/create"
       : path === "/campaigns" ? "/create"
-      : /^\/(vaults|arisan|paluwagan|savings)(\/|$)/.test(path)
-        ? "/vaults"
+      : /^\/(arisan|paluwagan|savings)(\/|$)/.test(path)
+        ? "/app"
       : path === "/saved" ? "/you"
         : path.startsWith("/tx/") ? "/activity"
       : path.startsWith("/manage") ? "/you"
