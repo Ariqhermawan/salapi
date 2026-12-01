@@ -20,7 +20,7 @@
   background: color-mix(in srgb, var(--sl-canvas) 82%, transparent);
   backdrop-filter: blur(18px);
 }
-.header h1 { margin: 0; font-size: 20px; font-weight: 500; line-height: 28px; }
+.header h1 { min-width: 0; overflow: hidden; margin: 0; text-overflow: ellipsis; white-space: nowrap; font-size: 20px; font-weight: 500; line-height: 28px; }
 .back {
   display: grid;
   width: 40px;
@@ -32,7 +32,7 @@
   background: var(--sl-glass-fill);
   box-shadow: var(--sl-glass-shadow);
 }
-.categoryTitle { display: flex; align-items: center; gap: 12px; margin: 0; padding: 0 4px; font-size: 24px; font-weight: 500; line-height: 32px; }
+.header .categoryTitle { font-size: 24px; line-height: 32px; }
 
 .filters { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .search { position: relative; display: block; min-width: 0; flex: 1; height: 40px; color: var(--sl-primary); }

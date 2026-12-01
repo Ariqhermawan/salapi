@@ -996,12 +996,12 @@ export async function readPublishedCauseV2CatalogMetadata(contractId: string, of
   return { rows, hasMore: data.length === limit };
 }
 
-export async function readPublishedOrganizerCauses(contractId: string, creatorWallet: string) {
+export async function readPublishedOrganizerCauses(contractId: string, creatorWallet: string, limit: number) {
   const { admin } = adminOrThrow();
   const { data, error } = await admin.from(tableFor(contractId)).select("campaign_id,metadata_hash")
     .eq("contract_id", contractId).eq("status", "published").eq("creator_wallet", creatorWallet)
-    .limit(101).abortSignal(AbortSignal.timeout(3_000));
-  if (error || !Array.isArray(data) || data.length > 100) throw new Error("Organizer cause history is unavailable.");
+    .limit(limit).abortSignal(AbortSignal.timeout(3_000));
+  if (error || !Array.isArray(data) || data.length > limit) throw new Error("Organizer cause history is unavailable.");
   return data;
 }
 

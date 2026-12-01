@@ -11,7 +11,6 @@ import { useT } from "@/components/I18nProvider";
 import AccountAvatar from "@/components/AccountAvatar";
 import OrganizerRating from "@/components/ui/OrganizerRating";
 import { ALL, browseCategories, browseCauseRows, browseStatuses, causeCategories, categoryPath, categorySlug, donatePicks, filterBrowseCauses } from "@/lib/donate-catalog";
-import { d4CampaignStatusFilterLabel } from "@/lib/campaign-discovery";
 import { homeCopy } from "@/lib/i18n/revamp-home";
 import { causeV1DetailPath } from "@/lib/cause-v1-route";
 import { getNavigationEntrySnapshot, subscribeNavigationViewState } from "@/lib/ui/app-navigation";
@@ -49,7 +48,7 @@ function Progress({ cause }: { cause: PrototypeCause }) {
 }
 
 function Status({ cause }: { cause: PrototypeCause }) {
-  return <span className={styles.status} data-tone={statusTone(cause.status)}>{cause.status}</span>;
+  return <span className={styles.status} data-tone={statusTone(cause.status)}>{homeCopy(useT().locale, cause.status)}</span>;
 }
 
 function CategoryPill({ name }: { name: string }) {
@@ -145,10 +144,10 @@ function DonateBar({ query, onQuery, status, statuses, onStatus }: {
 }) {
   const { locale } = useT();
   const copy = (phrase: string) => homeCopy(locale, phrase);
-  const label = (option: string) => d4CampaignStatusFilterLabel(option, locale);
+  const label = (option: string) => copy(option);
   const [menuOpen, setMenuOpen] = useState(false);
   const menuId = useId();
-  const trigger = useRef<HTMLButtonElement>(null);
+  const [trigger, setTrigger] = useState<HTMLButtonElement | null>(null);
   const menu = useRef<HTMLDivElement>(null);
   const display = status === ALL ? copy("Status") : label(status);
   function focusOption(index: number) {
@@ -162,13 +161,13 @@ function DonateBar({ query, onQuery, status, statuses, onStatus }: {
       {query && <button type="button" aria-label={copy("Clear search")} onClick={() => onQuery("")}><X size={18} aria-hidden="true" /></button>}
     </label>
     {statuses.length > 2 && <Popover.Root open={menuOpen} onOpenChange={setMenuOpen}>
-      <Popover.Trigger ref={trigger} className={styles.statusPicker} aria-label={`${copy("Status")}: ${display}`}
+      <Popover.Trigger ref={setTrigger} className={styles.statusPicker} aria-label={`${copy("Status")}: ${display}`}
         aria-haspopup="menu" aria-controls={menuOpen ? menuId : undefined}>
         <span>{display}</span><CaretDown size={18} aria-hidden="true" />
       </Popover.Trigger>
-      <Popover.Portal container={trigger.current?.closest<HTMLElement>(".sl-app-frame") ?? undefined}>
+      <Popover.Portal container={trigger?.closest<HTMLElement>(".sl-app-frame") ?? undefined}>
         <Popover.Content id={menuId} ref={menu} className={styles.statusMenu} align="end" sideOffset={8}
-          collisionBoundary={trigger.current?.closest<HTMLElement>("#app-content") ?? undefined} role="menu"
+          collisionBoundary={trigger?.closest<HTMLElement>("#app-content") ?? undefined} role="menu"
           aria-label={copy("Status")}
           onOpenAutoFocus={event => { event.preventDefault(); focusOption(statuses.indexOf(status)); }}
           onKeyDown={event => {
@@ -379,15 +378,11 @@ export default function PrototypeCausesScreen({ initialSavedOnly = false, catego
   });
   const title = savedOnly ? copy("Saved causes") : copy(pageCategory || "Causes");
   return <div ref={main} className={styles.screen}>
-    {savedOnly || categorySlugParam ? <>
-      <header className={styles.header}>
-        <button type="button" className={styles.back} onClick={goBack} aria-label={copy("Back")}><ArrowLeft size={20} aria-hidden="true" /></button>
-        {savedOnly && <h1>{title}</h1>}
-      </header>
-      {!savedOnly && <h1 className={styles.categoryTitle}>
-        {pageCategory && <span className={styles.categoryArt}><CategoryArt name={pageCategory} /></span>}{title}
-      </h1>}
-    </> : <h1 className="sr-only">{title}</h1>}
+    {savedOnly || categorySlugParam ? <header className={styles.header}>
+      <button type="button" className={styles.back} onClick={goBack} aria-label={copy("Back")}><ArrowLeft size={20} aria-hidden="true" /></button>
+      {pageCategory && !savedOnly && <span className={styles.categoryArt}><CategoryArt name={pageCategory} /></span>}
+      <h1 className={savedOnly ? undefined : styles.categoryTitle} title={title}>{title}</h1>
+    </header> : <h1 className="sr-only">{title}</h1>}
 
     {loading && <div className={styles.empty} role="status"><p>{copy("Loading Testnet causes…")}</p></div>}
     {loadError && <div className={styles.empty} role="alert"><h2>{copy("Causes could not load")}</h2><p>{loadError}</p>
