@@ -1,0 +1,44 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { ALL, browseCategories, browseCauseRows, browseStatuses, categoryPath, donatePicks, filterBrowseCauses } from "../lib/donate-catalog.ts";
+import { homeCausePicks, type HomeCause } from "../lib/home-campaigns.ts";
+import { organizerRating } from "../lib/organizer-rating.ts";
+import { PROTOTYPE_CAUSES, sampleOrganizerRating, type PrototypeCause } from "../lib/prototype-causes.ts";
+
+test("Donate rows include secondary categories and retain catalog order", () => {
+  const categories = browseCategories(PROTOTYPE_CAUSES);
+  const rows = browseCauseRows(PROTOTYPE_CAUSES, categories);
+  assert.deepEqual(rows.map(row => row.category), categories);
+  assert.equal(categoryPath("Care & meals"), "/causes/care-meals");
+  assert.deepEqual(rows.find(row => row.category === "Care & meals")?.causes.map(cause => cause.id), ["jakarta-kitchen"]);
+  assert.ok(rows.find(row => row.category === "Disaster relief")?.causes.some(cause => cause.id === "jakarta-kitchen"));
+});
+
+test("A category page only offers and searches its own statuses and causes", () => {
+  const medical = filterBrowseCauses(PROTOTYPE_CAUSES, "Medical", ALL);
+  assert.deepEqual(browseStatuses(medical), [ALL, "Funding", "Released"]);
+  assert.deepEqual(filterBrowseCauses(PROTOTYPE_CAUSES, "Medical", "Released", "bohol").map(cause => cause.id), ["health-screening"]);
+  assert.deepEqual(filterBrowseCauses(PROTOTYPE_CAUSES, "Medical", ALL, "jakarta"), []);
+});
+
+test("Donate's first pick in each tab agrees with Home and unrated organizers have no figure", () => {
+  const now = "1800000000";
+  const causes: HomeCause[] = [
+    ["one", "1799999900", "900", 5],
+    ["two", "1799999800", "500", 1],
+    ["three", "1799999700", "800", 0],
+  ].map(([id, createdAt, netTotal, recentDonorCount]) => ({
+    id: String(id), title: String(id), category: "Medical", coverSrc: null, createdAt: String(createdAt),
+    fundingDeadline: "1800000500", goal: "1000", netTotal: String(netTotal), recentDonorCount: Number(recentDonorCount),
+  }));
+  const browse: PrototypeCause[] = causes.map(cause => ({ ...PROTOTYPE_CAUSES[0], id: cause.id, pick: { ...cause, now } }));
+  const picks = donatePicks(browse);
+  assert.deepEqual(picks.map(pick => pick.kind), ["trending", "almost", "new"]);
+  for (const pick of homeCausePicks(causes, ALL, now)) {
+    assert.equal(picks.find(row => row.kind === pick.kind)?.causes[0].id, pick.cause.id);
+  }
+  assert.equal(organizerRating([]).figure, null);
+  assert.deepEqual(organizerRating([{ count: 1, sum: 5 }, { count: 3, sum: 11 }]), { count: 4, figure: "4.0" });
+  assert.ok(PROTOTYPE_CAUSES.every(cause => sampleOrganizerRating(cause.organizer)));
+  assert.equal(sampleOrganizerRating("@new_organizer"), null);
+});

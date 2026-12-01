@@ -4,12 +4,14 @@ import { createHash, randomBytes } from "node:crypto";
 import { Keypair, Networks, StrKey } from "@stellar/stellar-sdk";
 import { parseCauseV2Campaign, type CauseV2Campaign } from "@/lib/cause-campaign-v2";
 import { parseCauseV1Id } from "@/lib/cause-v1-route";
+import { causeV1RatingTotals } from "@/lib/cause-v1-detail";
 import { isLocalPreview } from "@/lib/local-preview";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
 import { causeV2Struct } from "@/lib/cause-campaign-v2";
 import { causeV2DraftIdFromMetadataUri, isActiveDisasterCause } from "@/lib/cause-v2-disaster-feed";
 import { CAUSE_V2_CATALOG_PAGE_SIZE, type CauseV2CatalogCause, type CauseV2CatalogResult } from "@/lib/cause-v2-catalog";
 import { readPublishedCauseV1Metadata, readPublishedCauseV2CatalogMetadata } from "@/lib/server/causeV1Drafts";
+import { readCauseV1Trending } from "@/lib/server/causeV1Trending";
 import { causeCampaignV1Id, causeCampaignV2Id, CONTRACTS, invokeAs, readContract, sc, txLink } from "@/lib/server/stellar";
 
 const PROOF_BUCKET = "cause-campaign-v2-proof";
@@ -78,8 +80,21 @@ export async function publicCauseV2Metadata(draftIdValue: unknown) {
   }
 }
 
-/** Public Cause v2 discovery only includes active campaigns with verified published media. */
-export async function publicCauseV2Catalog(offsetValue: unknown = 0): Promise<CauseV2CatalogResult> {
+/** The display place belongs to the verified public metadata for this on-chain cause. */
+export async function publicCauseV2Location(campaign: CauseV2Campaign, contractId: string) {
+  try {
+    const draftId = causeV2DraftIdFromMetadataUri(campaign.metadataUri, siteUrl("/"));
+    if (!draftId) return undefined;
+    const stored = await readPublishedCauseV1Metadata(draftId, contractId);
+    if (!stored.ok || stored.campaignId !== campaign.id || stored.metadataHash !== campaign.metadataHash) return undefined;
+    const metadata = JSON.parse(stored.metadataJson);
+    const place = metadata?.beneficiary?.location;
+    return typeof place === "string" && place.length <= 60 ? place : undefined;
+  } catch { return undefined; }
+}
+
+/** Home reads active funding; Donate also follows verified published causes through payout. */
+export async function publicCauseV2Catalog(offsetValue: unknown = 0, browse = false): Promise<CauseV2CatalogResult> {
   if (isLocalPreview) return { ok: false, error: "Local preview does not read the Testnet Cause catalog." };
   if (typeof offsetValue !== "number" || !Number.isSafeInteger(offsetValue)
     || offsetValue < 0 || offsetValue > MAX_CATALOG_OFFSET)
@@ -94,9 +109,9 @@ export async function publicCauseV2Catalog(offsetValue: unknown = 0): Promise<Ca
         const id = parseCauseV1Id(stored.campaignId);
         if (id === null) return null;
         const campaign = parseCauseV2Campaign(await readContract(contractId, "campaign", [sc.u64(id)]));
-        if (campaign.id !== id.toString() || campaign.config.token !== CONTRACTS.tokenXlmSac
-          || campaign.state !== "Funding" || campaign.paused || campaign.unlisted
-          || BigInt(campaign.config.fundingDeadline) <= now) return null;
+        if (campaign.id !== id.toString() || campaign.config.token !== CONTRACTS.tokenXlmSac || campaign.unlisted) return null;
+        if (browse ? campaign.state === "Closed" && campaign.total === "0"
+          : campaign.state !== "Funding" || campaign.paused || BigInt(campaign.config.fundingDeadline) <= now) return null;
 
         const metadata = JSON.parse(stored.metadataJson) as Record<string, unknown>;
         const organizer = record(metadata.organizer) ? metadata.organizer : null;
@@ -137,13 +152,17 @@ export async function publicCauseV2Catalog(offsetValue: unknown = 0): Promise<Ca
           id: campaign.id, title: campaign.title, category: campaign.category, summary: campaign.summary,
           creatorWallet: campaign.config.creator, creatorUsername, location: beneficiary.location, coverSrc, media,
           createdAt: campaign.createdAt, fundingDeadline: campaign.config.fundingDeadline, goal: campaign.goal,
-          goalUsdCents: goal.usdCents, total: campaign.total, netTotal: campaign.netTotal, state: "Funding",
-          paused: false, donorCount: campaign.donorCount, recentDonorCount: null,
+          goalUsdCents: goal.usdCents, total: campaign.total, netTotal: campaign.netTotal,
+          state: campaign.state === "TestnetWaived" ? "Approved" : campaign.state,
+          paused: campaign.paused, donorCount: campaign.donorCount, recentDonorCount: null,
+          ratings: causeV1RatingTotals(campaign),
           recurring: campaign.config.recurring,
         } satisfies CauseV2CatalogCause;
       } catch { return null; }
     }));
     const causes = causeRows.filter((cause): cause is CauseV2CatalogCause => cause !== null);
+    const trending = causes.some(cause => cause.state === "Funding" && !cause.paused) ? await readCauseV1Trending(contractId) : null;
+    if (trending) for (const cause of causes) cause.recentDonorCount = trending.counts.get(cause.id) ?? 0;
     return { ok: true, page: { contractId, now: now.toString(),
       nextOffset: catalog.hasMore ? String(offsetValue + CAUSE_V2_CATALOG_PAGE_SIZE) : null, causes } };
   } catch {

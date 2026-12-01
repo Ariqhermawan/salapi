@@ -8,6 +8,7 @@ import { AppBar, Btn, Card, Ico, IconButton, PoweredByStellar } from "@/componen
 import { PREVIEW_WALLET, previewUsdcBalanceCents } from "@/lib/local-preview";
 import { Bank, Info } from "@phosphor-icons/react";
 import { useGoBack } from "@/lib/ui/useGoBack";
+import { VaultGiftCard, VaultGiftShareSheet } from "@/components/ui/VaultGift";
 import DisasterPartnersPreview from "@/components/screens/DisasterPartnersPreview";
 import styles from "./PrototypeDisasterVaultScreen.module.css";
 
@@ -118,7 +119,7 @@ export function PrototypeDisasterVaultScreen() {
         <PhotoGallery />
         <div className={styles.disasterBody}>
           <p className={styles.live}><span aria-hidden="true" />Ongoing disaster</p>
-          <h1>Bantayan Island - new<br />roofs for a barangay school</h1>
+          <h1 className="sl-cause-title">Bantayan Island - new<br />roofs for a barangay school</h1>
           <p className={styles.location}>Cebu, PH</p>
           <div className={styles.progress} role="img" aria-label="$318.50 raised of $600.00"><span /></div>
           <p className={styles.progressText}>$318.50 raised of $600.00{state.vaultCents > 0 ? ` · up to ${usd(release)} of the vault can go to it` : ""}</p>
@@ -197,7 +198,7 @@ export function PrototypeDisasterVaultContributeScreen() {
     setState(next);
     writeLocalState(next);
     try { window.localStorage.setItem(RECEIPT_KEY, JSON.stringify(receipt)); } catch { /* The local receipt route still opens with its URL. */ }
-    router.push(`/vault/success/${id}`);
+    router.replace(`/vault/success/${id}`);
   }
 
   return <div className={`${styles.screen} ${styles.flowScreen}`}>
@@ -225,6 +226,7 @@ export function PrototypeDisasterVaultContributeScreen() {
 export function PrototypeDisasterVaultSuccessScreen({ id }: { id: string }) {
   const router = useRouter();
   const [receipt, setReceipt] = useState<ContributionReceipt | null>(null);
+  const [shareOpen, setShareOpen] = useState(false);
   useEffect(() => {
     try {
       const value = JSON.parse(window.localStorage.getItem(RECEIPT_KEY) ?? "null") as ContributionReceipt | null;
@@ -238,9 +240,15 @@ export function PrototypeDisasterVaultSuccessScreen({ id }: { id: string }) {
       <p className={styles.successEyebrow}>Saved in this browser</p>
       <h1>You gave {usd(receipt.amountCents)} to the Disaster Vault</h1>
       <p>The vault now holds {usd(receipt.vaultCents)}.</p>
+      <VaultGiftCard amount={usd(receipt.amountCents).replace(/\.00$/, "")} preview />
       <div className={styles.receiptRows}><div><span>To</span><strong>Disaster Vault</strong></div><div><span>Amount</span><strong>{usd(receipt.amountCents)}</strong></div><div><span>Network</span><strong>Local preview</strong></div><div><span>Status</span><strong>Saved locally</strong></div></div>
       <p className={styles.localNote}>This is an example receipt. No funds moved and no Stellar transaction was submitted.</p>
-      <Btn onClick={() => router.push("/vault?tab=activity")}>Done</Btn>
+      <div className={styles.giftActions}>
+        <Btn kind="secondary" onClick={() => router.replace("/vault?tab=activity")}>Done</Btn>
+        <Btn onClick={() => setShareOpen(true)}>Share</Btn>
+      </div>
+      {shareOpen && <VaultGiftShareSheet amount={usd(receipt.amountCents).replace(/\.00$/, "")} url={new URL("/vault", window.location.origin).href}
+        preview onClose={() => setShareOpen(false)} />}
     </section> : <section className={styles.successCard}><h1>Receipt not found</h1><p>This local preview receipt may have been cleared from browser storage.</p><Btn onClick={() => router.push("/vault")}>Back to Disaster Vault</Btn></section>}
   </div>;
 }

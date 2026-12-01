@@ -6,7 +6,7 @@ export function causeV1ProgressPercent(raised: string, goal: string) {
   return Math.min(100, Number((BigInt(raised) * 10_000n) / target) / 100);
 }
 
-export function causeV1RatingTotals(campaign: CauseV1Campaign) {
+export function causeV1RatingTotals(campaign: Pick<CauseV1Campaign, "stages">) {
   return campaign.stages.reduce((total, stage) => ({
     count: total.count + stage.ratingsCount,
     sum: total.sum + stage.ratingsSum,

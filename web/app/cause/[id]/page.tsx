@@ -4,7 +4,7 @@ import { resolveCampaignRouteId } from "@/lib/prototype-campaign-route";
 import { PROTOTYPE_CAUSES } from "@/lib/prototype-causes";
 import { causeV1DetailTab, type CauseV1DetailQuery } from "@/lib/cause-v1-route";
 import { publicCauseV1PublishedDetail } from "@/lib/server/causeCampaignV1";
-import { publicCauseV2Detail } from "@/lib/server/causeCampaignV2";
+import { publicCauseV2Detail, publicCauseV2Location } from "@/lib/server/causeCampaignV2";
 import { getMarketPrices } from "@/lib/server/marketPrices";
 import CauseV1DetailScreen from "@/components/screens/CauseV1DetailScreen";
 import CauseV2DetailScreen from "@/components/screens/CauseV2DetailScreen";
@@ -18,7 +18,8 @@ export default async function CauseAliasPage({ params, searchParams }: { params:
   if (id.startsWith("v2-")) {
     const result = await publicCauseV2Detail(id.slice(3), { allowUnlisted: true });
     if (!result.ok) notFound();
-    return <CauseV2DetailScreen key={`${id}:${tab ?? "story"}`} contractId={result.contractId} campaign={result.campaign}
+    const place = await publicCauseV2Location(result.campaign, result.contractId);
+    return <CauseV2DetailScreen place={place} key={`${id}:${tab ?? "story"}`} contractId={result.contractId} campaign={result.campaign}
       initialTab={tab === "proof" ? "Proof" : "Story"} />;
   }
   if (id.startsWith("v1-")) {

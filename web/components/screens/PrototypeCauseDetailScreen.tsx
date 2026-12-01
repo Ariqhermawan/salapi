@@ -2,6 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
+import OrganizerRating from "@/components/ui/OrganizerRating";
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
@@ -9,7 +10,7 @@ import { ArrowLeft, BookmarkSimple, Check, DotsThree, Flag, Info, Plus, ShareNet
 import { isLocalPreview, localPreviewCauses, type LocalPreviewCause } from "@/lib/local-preview";
 import { RECURRING_CAMPAIGN_PREVIEW_NOTICE } from "@/lib/prototype-recurring-preview";
 import { useGoBack } from "@/lib/ui/useGoBack";
-import { PROTOTYPE_CAUSES, type PrototypeCause } from "@/lib/prototype-causes";
+import { PROTOTYPE_CAUSES, sampleOrganizerRating, type PrototypeCause } from "@/lib/prototype-causes";
 import styles from "./PrototypeCauseDetailScreen.module.css";
 
 const SAVED_KEY = "salapi.local-preview.prototype-causes.v1";
@@ -182,7 +183,7 @@ export default function PrototypeCauseDetailScreen({ id, initialTab = "Story", i
         </button>)}
       </div>}
 
-      <h1 className={styles.title}>{cause.title}</h1>
+      <h1 className={`${styles.title} sl-cause-title`}>{cause.title}</h1>
 
       {isExample && <aside className={styles.exampleNotice} role="note" aria-label="Example cause disclosure" data-testid="cause-example-disclosure">
         <strong>Example cause</strong>
@@ -194,7 +195,10 @@ export default function PrototypeCauseDetailScreen({ id, initialTab = "Story", i
 
       <Link href={`/organizer/${cause.organizer.replace(/^@/, "")}`} className={styles.organizer}>
         {cause.avatar ? <Image src={cause.avatar} width={40} height={40} alt="" /> : <UserCircle size={40} weight="light" aria-hidden="true" />}
-        <span><strong>{cause.organizer}</strong><small>{cause.place}</small></span>
+        <span><strong>{cause.organizer}</strong><small className={styles.organizerByline}>
+          <span>{cause.place}</span>
+          {sampleOrganizerRating(cause.organizer) && <><span aria-hidden="true">·</span><OrganizerRating figure={sampleOrganizerRating(cause.organizer)?.figure} /></>}
+        </small></span>
         {cause.verified && <span className={styles.verified}><Check size={12} weight="bold" />Verified</span>}
         <span className={styles.chevron}>›</span>
       </Link>
@@ -329,7 +333,7 @@ export default function PrototypeCauseDetailScreen({ id, initialTab = "Story", i
       <section className={styles.reportSheet} role="dialog" aria-modal="true" aria-labelledby="prototype-rating-title">
         <div className={styles.reportHandle} /><header><h2 id="prototype-rating-title">How did this cause do?</h2><button type="button" aria-label="Close" onClick={() => setRatingOpen(false)}><X size={18} /></button></header>
         {!!proofSteps.length && <div className={styles.ratingTimeline} aria-label="Proof of delivery"><ol>{proofSteps.map(step => <li key={step.title}><small>{step.when}</small><strong>{step.title}</strong>{step.photos.length ? <div>{step.photos.map(photo => <Image key={photo} src={photo} width={88} height={72} alt="Proof photo" />)}</div> : <p>{step.text}</p>}</li>)}</ol></div>}
-        <p className={styles.reportSubject}>{cause.title}</p><p>You gave to {cause.shortTitle ?? cause.title}. It has finished. Your rating helps release the funds.</p>
+        <p className={`${styles.reportSubject} sl-cause-title`}>{cause.title}</p><p>You gave to {cause.shortTitle ?? cause.title}. It has finished. Your rating helps release the funds.</p>
         <div className={styles.ratingStars} role="radiogroup" aria-label="Rating">{[1, 2, 3, 4, 5].map(value => <button key={value} type="button" role="radio" aria-label={`${value} of 5`} aria-checked={ratingStars === value} data-on={value <= ratingStars} onClick={() => setRatingStars(value)}><Star size={30} weight="fill" /></button>)}</div>
         <p className={styles.ratingWord}>{["", "Poor", "Below what was promised", "Fine", "Good", "Delivered as promised"][ratingStars]}</p>
         <textarea aria-label="Tell other donors more" maxLength={280} placeholder="Tell other donors more (optional)" value={ratingText} onChange={event => setRatingText(event.target.value)} />

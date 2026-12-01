@@ -809,7 +809,7 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
             <span className={styles.category} data-cat={category.toLowerCase().replace(/[^a-z]+/g, "-")}>{category}</span>
           </div>
           <div className={styles.reviewBody}>
-            <h1>{title || "Your cause title"}</h1>
+            <h1 className="sl-cause-title">{title || "Your cause title"}</h1>
             <div className={styles.organizer}>
               {live ? <UserCircle size={28} aria-hidden="true" /> : <img className={styles.reviewAvatar} src="/prototype-causes/avatar-mei.png" alt="" />}
               <span className={styles.organizerName}>@{payout || "Organizer"}</span>

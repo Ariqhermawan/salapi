@@ -29,9 +29,11 @@ test("v4 explains the shared fund with a small safe illustration and live contra
 
 test("v4 success receipt requires a verified Testnet hash and refreshes the pool before showing its balance", () => {
   assert.match(screen, /result\.ok && \/\^\[a-f0-9\]\{64\}\$\/i\.test\(result\.hash\)/);
-  assert.match(screen, /await refresh\(\);\s*setDone\(\{ link: result\.link, hash: result\.hash, amountLabel: label \}\);\s*setPhase\("done"\)/);
+  assert.match(screen, /await refresh\(\);\s*setDone\(\{ link: result\.link, hash: result\.hash, amount: .*?amountLabel: label \}\);\s*setPhase\("done"\)/);
   assert.match(screen, /<code className=\{styles\.receiptHash\}>\{done\.hash\}<\/code>/);
   assert.match(screen, /done\.amountLabel/);
+  assert.match(screen, /<VaultGiftCard amount=\{done\.amount\}/);
+  assert.match(screen, /<VaultGiftShareSheet amount=\{done\.amount\} url=\{done\.link\}/);
 });
 
 test("v4 groups the vault and activity view while keeping guardian actions and proof intact", () => {

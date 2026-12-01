@@ -99,7 +99,7 @@ function ManageCard({ campaign, onShare, onBack, shareLabel }: { campaign: Cause
   return <div className={styles.screen}>
     <AppBar leading={<IconButton ariaLabel="Back" onClick={onBack}>{Ico.back({})}</IconButton>} title="Manage cause" />
     <section className={styles.card}>
-      <h1>{campaign.title}</h1><p className={styles.live}>{labelFor(campaign)}</p>
+      <h1 className="sl-cause-title">{campaign.title}</h1><p className={styles.live}>{labelFor(campaign)}</p>
       <div className={styles.goalLine}><strong>Goal</strong><strong>{xlm(campaign.goal)} XLM</strong></div>
       <div className={styles.progress}><span style={{ width: `${percent}%` }} /></div>
       <p className={styles.progressLabel}>{percent.toFixed(2)}% of goal · {xlm(campaign.netTotal)} XLM raised</p>
@@ -381,7 +381,7 @@ export default function CauseV1ManageScreen({ mode = "list", id = "", section = 
         {ownedRows.map(({ source, campaign }) => <button key={`${source}-${campaign.id}`} type="button"
           onClick={() => router.push(`/manage/${source}-${campaign.id}`)}>
           <span className={styles.causeIcon}><HandHeart size={20} /></span>
-          <span><strong>{campaign.title}</strong><small>{xlm(campaign.netTotal)} XLM raised</small></span>
+          <span><strong className="sl-cause-title">{campaign.title}</strong><small>{xlm(campaign.netTotal)} XLM raised</small></span>
           <em>{labelFor(campaign)}</em><ArrowRight size={18} />
         </button>)}
         {(list?.nextBefore || v2List?.nextBefore) && <Btn kind="secondary" loading={olderLoading} onClick={() => void loadOlderCauses()}>Load older causes</Btn>}
@@ -527,7 +527,7 @@ export default function CauseV1ManageScreen({ mode = "list", id = "", section = 
       <section className={styles.card}><h2>Donation activity</h2><p>Individual donor receipts are not available in the Cause v1 organizer view yet.</p></section>
     </> : null}
     {section === "payout" ? <>
-      <section className={styles.card}><h2>{campaign.title}</h2><p>Raised {xlm(campaign.netTotal)} XLM · {xlm(campaign.escrow)} XLM in escrow</p>
+      <section className={styles.card}><h2 className="sl-cause-title">{campaign.title}</h2><p>Raised {xlm(campaign.netTotal)} XLM · {xlm(campaign.escrow)} XLM in escrow</p>
         <ol className={styles.steps}>{campaign.stages.map((stage, index) => <li key={index}>
           <span className={styles.stepNumber}>{index + 1}</span><span className={styles.stepInfo}><strong>{stage.title}</strong><small>{xlm(stage.funded)} XLM funded · {stage.ratingsCount} donor ratings</small></span>
           <em>{stage.released ? "Done" : stage.proofHash ? stage.approved ? "Approved" : "In review" : "Waiting"}</em>

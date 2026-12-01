@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import CauseOrganizerRow from "@/components/ui/CauseOrganizerRow";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { CauseV2Campaign } from "@/lib/cause-campaign-v2";
@@ -38,8 +39,8 @@ function stageLabel(campaign: CauseV2Campaign, index: number) {
   return "Waiting";
 }
 
-export default function CauseV2DetailScreen({ contractId, campaign, initialTab = "Story" }: {
-  contractId: string; campaign: CauseV2Campaign; initialTab?: Tab;
+export default function CauseV2DetailScreen({ contractId, campaign, place, initialTab = "Story" }: {
+  contractId: string; campaign: CauseV2Campaign; place?: string; initialTab?: Tab;
 }) {
   const router = useRouter();
   const back = useGoBack("/campaigns?mode=testnet");
@@ -189,7 +190,7 @@ export default function CauseV2DetailScreen({ contractId, campaign, initialTab =
       trailing={isOwner ? <Btn size="sm" kind="quiet" full={false} onClick={() => router.push(`/manage/v2-${campaign.id}/payout`)}>Manage</Btn> : undefined} />
     <main className={styles.screen}>
       <section className={styles.card}>
-        <div className={styles.toolbar}><h1>{campaign.title}</h1><span className={styles.chip} data-tone={campaign.state === "Released" ? "success" : "active"}>{stateLabel(campaign.state)}</span></div>
+        <div className={styles.toolbar}><h1 className="sl-cause-title">{campaign.title}</h1><span className={styles.chip} data-tone={campaign.state === "Released" ? "success" : "active"}>{stateLabel(campaign.state)}</span></div>
         <p className={styles.intro}>{campaign.summary}</p>
         <div className={styles.stats}>
           <div className={styles.stat}><span>Raised</span><strong>{xlm(campaign.total)}</strong></div>
@@ -197,6 +198,8 @@ export default function CauseV2DetailScreen({ contractId, campaign, initialTab =
         </div>
         <p className={styles.balanceNote}>Payout wallet · {beneficiaryLabel}</p>
       </section>
+
+      <CauseOrganizerRow wallet={campaign.config.creator} place={place} />
 
       <nav className={styles.tabs} aria-label="Cause details">
         {(["Story", "Proof"] as const).map(value => <button key={value} type="button" aria-pressed={tab === value} onClick={() => setTab(value)}>{value}</button>)}

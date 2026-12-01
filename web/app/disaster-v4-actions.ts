@@ -149,7 +149,7 @@ export async function disasterV4Contribute(input: MoneyInput) {
     const { id } = await deployment();
     const signer = await getSigner();
     const result = await invokeAs(signer.secret, id, "contribute", [sc.addr(signer.publicKey), sc.i128(amount)]);
-    return result.ok ? { ok: true as const, hash: result.hash, link: txLink(result.hash) }
+    return result.ok ? { ok: true as const, hash: result.hash, link: txLink(result.hash), amountStroops: amount.toString() }
       : result.pending ? { ok: false as const, pending: true as const, hash: result.hash, link: txLink(result.hash), error: result.error }
       : { ok: false as const, error: disasterError(result.error) };
   } catch (error) { return { ok: false as const, error: error instanceof Error ? error.message : "Contribution failed" }; }

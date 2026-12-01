@@ -18,6 +18,7 @@ export type CauseV1CatalogCause = {
   paused: boolean;
   donorCount: number;
   recentDonorCount: number | null;
+  ratings?: { count: number; sum: number };
   recurring: boolean;
 };
 

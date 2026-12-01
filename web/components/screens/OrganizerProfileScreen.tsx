@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import OrganizerRating from "@/components/ui/OrganizerRating";
+import { usePublicCauseOrganizer } from "@/lib/ui/usePublicCauseOrganizer";
 import { readPublicCampaigns } from "@/lib/ui/public-read";
 import type { Campaign } from "@/lib/campaign";
 import { d4CampaignStatus, d4CampaignStatusFilterLabel } from "@/lib/campaign-discovery";
@@ -18,6 +20,7 @@ type Data = Awaited<ReturnType<typeof readPublicCampaigns>>;
 export default function OrganizerProfileScreen({ handle, address }: { handle: string; address: string | null }) {
   const back = useGoBack("/campaigns?mode=testnet");
   const { locale } = useT();
+  const rating = usePublicCauseOrganizer(address)?.rating;
   const [campaigns, setCampaigns] = useState<PublicCampaign[]>([]);
   const [now, setNow] = useState("0");
   const [cursor, setCursor] = useState("0");
@@ -63,6 +66,7 @@ export default function OrganizerProfileScreen({ handle, address }: { handle: st
       <div className={styles.identityCopy}>
         <h2>@{handle}</h2>
         <p>{address ? "Cause creator on Stellar Testnet" : "No public Testnet wallet is linked to this username."}</p>
+        {rating?.figure && <p className={styles.rating}><OrganizerRating figure={rating.figure} /> <span>· {rating.count} donor {rating.count === 1 ? "rating" : "ratings"}</span></p>}
       </div>
       {address ? <a href={`https://stellar.expert/explorer/testnet/account/${address}`} target="_blank" rel="noopener noreferrer" aria-label="View organizer wallet on Stellar Expert">{Ico.link({ size: 17 })}</a> : null}
     </section>
@@ -74,7 +78,7 @@ export default function OrganizerProfileScreen({ handle, address }: { handle: st
       <ul className={styles.campaigns}>{open.map(c => <li key={c.id}>
         <Link href={`/campaigns?id=${encodeURIComponent(c.id)}`}>
           <span className={styles.campaignTop}><span>Cause #{c.id}</span><span>{d4CampaignStatusFilterLabel(d4CampaignStatus(c, BigInt(now || "0")), locale)}</span></span>
-          <strong>{c.title}</strong>
+          <strong className="sl-cause-title">{c.title}</strong>
           <span className={styles.raised}>≈ {formatIllustrativeUsd(c.total)} · {formatStroops(c.total)} XLM</span>
         </Link>
       </li>)}</ul>
@@ -86,13 +90,13 @@ export default function OrganizerProfileScreen({ handle, address }: { handle: st
       <ul className={styles.campaigns}>{ended.map(c => <li key={c.id}>
         <Link href={`/campaigns?id=${encodeURIComponent(c.id)}`}>
           <span className={styles.campaignTop}><span>Cause #{c.id}</span><span>{d4CampaignStatusFilterLabel(d4CampaignStatus(c, BigInt(now || "0")), locale)}</span></span>
-          <strong>{c.title}</strong>
+          <strong className="sl-cause-title">{c.title}</strong>
           <span className={styles.raised}>≈ {formatIllustrativeUsd(c.total)} · {formatStroops(c.total)} XLM</span>
         </Link>
       </li>)}</ul>
       {error && <p className={styles.error} role="alert">{error}</p>}
       {!complete && !loading && <button className={styles.loadMore} type="button" onClick={() => void load(cursor)}>Load older causes</button>}
     </section>
-    <p className={styles.note}>Only public cause terms and contract totals are shown here. The profile does not contain ratings, identity verification, or delivery claims.</p>
+    <p className={styles.note}>Organizer ratings come from donors who rated published payout proof on Stellar Testnet.</p>
   </main>;
 }

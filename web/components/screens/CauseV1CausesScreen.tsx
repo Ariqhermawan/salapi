@@ -6,6 +6,7 @@ import { estimateUsdc, validateMarketPrices, type MarketPriceResult } from "@/li
 import type { CauseV1CatalogCause, CauseV1CatalogResult } from "@/lib/cause-v1-catalog";
 import type { CauseV2CatalogResult } from "@/lib/cause-v2-catalog";
 import { CAUSE_V2_CATALOG_PAGE_SIZE } from "@/lib/cause-v2-catalog";
+import { organizerRating, type RatingTotals } from "@/lib/organizer-rating";
 import type { PrototypeCause } from "@/lib/prototype-causes";
 
 const MAX_CATALOG_PAGES = 20;
@@ -19,6 +20,12 @@ function object(value: unknown): value is Record<string, unknown> {
 
 function unsigned(value: unknown): value is string {
   return typeof value === "string" && /^(?:0|[1-9]\d{0,38})$/.test(value);
+}
+
+function validRatings(value: unknown): value is RatingTotals {
+  if (!object(value) || typeof value.count !== "number" || typeof value.sum !== "number") return false;
+  return Number.isSafeInteger(value.count) && Number.isSafeInteger(value.sum)
+    && value.count >= 0 && value.sum >= value.count && value.sum <= value.count * 5;
 }
 
 function catalogCause(value: unknown): value is CauseV1CatalogCause {
@@ -35,6 +42,7 @@ function catalogCause(value: unknown): value is CauseV1CatalogCause {
     && typeof value.donorCount === "number" && Number.isSafeInteger(value.donorCount) && value.donorCount >= 0
     && (value.recentDonorCount === null || typeof value.recentDonorCount === "number"
       && Number.isSafeInteger(value.recentDonorCount) && value.recentDonorCount >= 0)
+    && (value.ratings === undefined || validRatings(value.ratings))
     && CAUSE_STATES.has(String(value.state)) && typeof value.paused === "boolean" && typeof value.recurring === "boolean";
 }
 
@@ -58,7 +66,7 @@ async function readV1Catalog(signal: AbortSignal) {
   let now = "0";
   let before = "0";
   for (let pageNumber = 0; pageNumber < MAX_CATALOG_PAGES; pageNumber++) {
-    const response = await fetch(`/api/public/cause-campaign-v1/catalog?before=${before}`, {
+    const response = await fetch(`/api/public/cause-campaign-v1/catalog?before=${before}&scope=browse`, {
       credentials: "same-origin", cache: "no-store", redirect: "error", signal,
       headers: { Accept: "application/json" },
     });
@@ -92,7 +100,7 @@ async function readV2Catalog(signal: AbortSignal) {
   let now = "0";
   let offset = 0;
   for (let pageNumber = 0; pageNumber < MAX_CATALOG_PAGES; pageNumber++) {
-    const response = await fetch(`/api/public/cause-campaign-v2/catalog?offset=${offset}`, {
+    const response = await fetch(`/api/public/cause-campaign-v2/catalog?offset=${offset}&scope=browse`, {
       credentials: "same-origin", cache: "no-store", redirect: "error", signal,
       headers: { Accept: "application/json" },
     });
@@ -131,12 +139,17 @@ async function readCatalog(signal: AbortSignal) {
   return { causes, now: BigInt(v1.now) >= BigInt(v2.now) ? v1.now : v2.now };
 }
 
-function causeStatus(cause: CauseV1CatalogCause): PrototypeCause["status"] {
-  if (cause.state === "Funding" && cause.paused) return "Paused";
-  if (cause.state === "AwaitingProof" || cause.state === "Refundable") return "Awaiting proof";
-  if (cause.state === "InReview" || cause.state === "Approved") return "In review";
-  if (cause.state === "Released") return "Released";
-  return "Funding";
+function causeStatus(cause: CauseV1CatalogCause, now: string): PrototypeCause["status"] {
+  switch (cause.state) {
+    case "Funding":
+      if (BigInt(cause.fundingDeadline) <= BigInt(now)) return "Awaiting proof";
+      return cause.paused ? "Paused" : "Funding";
+    case "AwaitingProof": return "Awaiting proof";
+    case "InReview": return "In review";
+    case "Approved": return "Proof approved";
+    case "Refundable": return "Refund available";
+    default: return cause.state;
+  }
 }
 
 function formatUsdCents(cents: number) {
@@ -146,7 +159,7 @@ function formatUsdCents(cents: number) {
 function shortWallet(wallet: string) { return `${wallet.slice(0, 6)}…${wallet.slice(-4)}`; }
 
 function toCauseView(cause: CauseV1CatalogCause, now: string, prices: MarketPriceResult | null,
-  source: CatalogRow["source"]): PrototypeCause {
+  source: CatalogRow["source"], rating: string | null): PrototypeCause {
   const estimate = prices ? estimateUsdc(cause.netTotal, prices) : null;
   const raisedCents = estimate !== null && Number.isFinite(estimate * 100) ? Math.round(estimate * 100) : 0;
   const goal = BigInt(cause.goal);
@@ -160,6 +173,8 @@ function toCauseView(cause: CauseV1CatalogCause, now: string, prices: MarketPric
     image: cause.coverSrc,
     organizer: cause.creatorUsername ? `@${cause.creatorUsername}` : shortWallet(cause.creatorWallet),
     place: cause.location,
+    organizerRating: rating,
+    pick: { createdAt: cause.createdAt, now, goal: cause.goal, netTotal: cause.netTotal, recentDonorCount: cause.recentDonorCount },
     summary: cause.summary,
     raised: raisedCents,
     target: cause.goalUsdCents,
@@ -170,11 +185,11 @@ function toCauseView(cause: CauseV1CatalogCause, now: string, prices: MarketPric
     daysLeft,
     organizerFeeBps: 0,
     recurring: cause.recurring,
-    status: causeStatus(cause),
+    status: causeStatus(cause, now),
   };
 }
 
-export default function CauseV1CausesScreen({ initialSavedOnly = false }: { initialSavedOnly?: boolean }) {
+export default function CauseV1CausesScreen({ initialSavedOnly = false, categorySlugParam }: { initialSavedOnly?: boolean; categorySlugParam?: string }) {
   const [causes, setCauses] = useState<PrototypeCause[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -189,7 +204,15 @@ export default function CauseV1CausesScreen({ initialSavedOnly = false }: { init
     ]);
     const prices = market?.status === "unavailable" ? null : market;
     if (signal.aborted) return;
-    setCauses(catalog.causes.map(({ cause, source }) => toCauseView(cause, catalog.now, prices, source)));
+    const ratings = new Map<string, RatingTotals[]>();
+    for (const { cause } of catalog.causes) {
+      if (!cause.ratings) continue;
+      const previous = ratings.get(cause.creatorWallet) ?? [];
+      previous.push(cause.ratings);
+      ratings.set(cause.creatorWallet, previous);
+    }
+    const figures = new Map(Array.from(ratings, ([wallet, totals]) => [wallet, organizerRating(totals).figure]));
+    setCauses(catalog.causes.map(({ cause, source }) => toCauseView(cause, catalog.now, prices, source, figures.get(cause.creatorWallet) ?? null)));
     setError(null);
     setLoading(false);
   }, []);
@@ -207,6 +230,6 @@ export default function CauseV1CausesScreen({ initialSavedOnly = false }: { init
     return () => { window.clearTimeout(timer); controller.abort(); };
   }, [attempt, refresh]);
 
-  return <PrototypeCausesScreen live initialSavedOnly={initialSavedOnly} causes={causes}
+  return <PrototypeCausesScreen live initialSavedOnly={initialSavedOnly} categorySlugParam={categorySlugParam} causes={causes}
     loading={loading} loadError={error} onRetry={() => { setLoading(true); setError(null); setAttempt(value => value + 1); }} />;
 }

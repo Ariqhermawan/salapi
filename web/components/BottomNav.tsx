@@ -58,7 +58,8 @@ export default function BottomNav() {
     path === "/arisan/new" ||
     path === "/arisan/join" ||
     path === "/arisan/funding" ||
-    path.startsWith("/vault/contribute")
+    path.startsWith("/vault/contribute") ||
+    path.startsWith("/vault/success/")
   ) {
     return null;
   }
@@ -77,7 +78,7 @@ export default function BottomNav() {
   const active =
     path === "/" || path === "/app"
       ? "/app"
-      : path === "/causes" || path.startsWith("/organizer/") ? "/causes"
+      : path === "/causes" || path.startsWith("/causes/") || path.startsWith("/organizer/") ? "/causes"
       : path === "/vault" || path.startsWith("/vaults") ? "/app"
       : path === "/create" ? "/create"
       : path === "/campaigns" ? "/create"

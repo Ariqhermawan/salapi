@@ -175,22 +175,42 @@ function descending(a: bigint, b: bigint): number {
   return a > b ? -1 : a < b ? 1 : 0;
 }
 
-export function homeCausePicks(causes: HomeCause[], category: string, now: string): { kind: HomePickKind; cause: HomeCause }[] {
-  const time = BigInt(now);
-  const pool = causes.filter(cause => category === "All" || cause.category === category);
-  const picks: { kind: HomePickKind; cause: HomeCause }[] = [];
-  const take = (kind: HomePickKind, ranked: HomeCause[]) => {
-    const cause = ranked.find(candidate => !picks.some(pick => pick.cause.id === candidate.id));
-    if (cause) picks.push({ kind, cause });
-  };
+type PickFields = Pick<HomeCause, "id" | "category" | "createdAt" | "goal" | "netTotal" | "recentDonorCount">;
 
-  take("trending", pool.filter(cause => (cause.recentDonorCount ?? 0) > 0)
-    .sort((a, b) => b.recentDonorCount! - a.recentDonorCount! || descending(BigInt(a.netTotal), BigInt(b.netTotal))));
-  take("new", pool.filter(cause => (time - BigInt(cause.createdAt)) / DAY <= 14n)
-    .sort((a, b) => descending(BigInt(a.createdAt), BigInt(b.createdAt))));
-  take("almost", pool.filter(cause => BigInt(cause.netTotal) * 2n >= BigInt(cause.goal) && BigInt(cause.netTotal) < BigInt(cause.goal))
-    .sort((a, b) => descending(BigInt(a.netTotal) * BigInt(b.goal), BigInt(b.netTotal) * BigInt(a.goal))));
+function rankHomeCauses<T extends PickFields>(causes: T[], now: string) {
+  const time = BigInt(now);
+  return {
+    trending: causes.filter(cause => (cause.recentDonorCount ?? 0) > 0)
+      .sort((a, b) => (b.recentDonorCount ?? 0) - (a.recentDonorCount ?? 0) || descending(BigInt(a.netTotal), BigInt(b.netTotal))),
+    new: causes.filter(cause => (time - BigInt(cause.createdAt)) / DAY <= 14n)
+      .sort((a, b) => descending(BigInt(a.createdAt), BigInt(b.createdAt))),
+    almost: causes.filter(cause => BigInt(cause.netTotal) * 2n >= BigInt(cause.goal) && BigInt(cause.netTotal) < BigInt(cause.goal))
+      .sort((a, b) => descending(BigInt(a.netTotal) * BigInt(b.goal), BigInt(b.netTotal) * BigInt(a.goal))),
+  };
+}
+
+const homePickOrder: HomePickKind[] = ["trending", "new", "almost"];
+
+function firstHomePicks<T extends PickFields>(lists: Record<HomePickKind, T[]>) {
+  const picks: { kind: HomePickKind; cause: T }[] = [];
+  for (const kind of homePickOrder) {
+    const cause = lists[kind].find(candidate => !picks.some(pick => pick.cause.id === candidate.id));
+    if (cause) picks.push({ kind, cause });
+  }
   return picks;
+}
+
+export function homeCausePicks(causes: HomeCause[], category: string, now: string) {
+  const pool = causes.filter(cause => category === "All" || cause.category === category);
+  return firstHomePicks(rankHomeCauses(pool, now));
+}
+
+export function homeCausePickLists<T extends PickFields>(causes: T[], now: string) {
+  const ranked = rankHomeCauses(causes, now);
+  for (const { kind, cause } of firstHomePicks(ranked)) {
+    ranked[kind] = [cause, ...ranked[kind].filter(item => item.id !== cause.id)];
+  }
+  return ranked;
 }
 
 export function homeCauseProgress(cause: HomeCause): number {

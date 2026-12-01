@@ -184,13 +184,14 @@ export async function scanCauseV1DonationWindow(provider: Provider, contractId: 
   return { asOf: String(latestTime), counts: new Map([...donors].map(([id, unique]) => [id, unique.size])) };
 }
 
-let recent: { contractId: string; expiresAt: number; result: Promise<DonationWindow | null> } | undefined;
+const recent = new Map<string, { expiresAt: number; result: Promise<DonationWindow | null> }>();
 
 // shortcut: bounded RPC replay for Testnet volume. Use a durable event index if history/traffic outgrows the scan budget.
 export function readCauseV1Trending(contractId: string): Promise<DonationWindow | null> {
   const now = Date.now();
-  if (recent?.contractId === contractId && recent.expiresAt > now) return recent.result;
+  const cached = recent.get(contractId);
+  if (cached && cached.expiresAt > now) return cached.result;
   const result = scanCauseV1DonationWindow(new rpc.Server(RPC_URL, { timeout: 1_500 }), contractId).catch(() => null);
-  recent = { contractId, expiresAt: now + CATALOG_CACHE_MS, result };
+  recent.set(contractId, { expiresAt: now + CATALOG_CACHE_MS, result });
   return result;
 }

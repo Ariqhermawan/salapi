@@ -1,12 +1,13 @@
 "use client";
 
 import Image from "next/image";
+import CauseOrganizerRow from "@/components/ui/CauseOrganizerRow";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import {
   ArrowLeft, ArrowRight, BookmarkSimple, Copy, DotsThree, Flag, GearSix, Info, ShareNetwork,
-  Star, UserCircle, X,
+  Star, X,
 } from "@phosphor-icons/react";
 import type { CauseV1Campaign } from "@/lib/cause-campaign-v1";
 import type { CauseV1RatingReview } from "@/lib/cause-v1-rating-reviews";
@@ -563,19 +564,12 @@ export default function CauseV1DetailScreen({ campaign, metadata: metadataValue,
         </button>)}
       </div>}
 
-      <h1 className={styles.title} data-page-title>{campaign.title}</h1>
+      <h1 className={`${styles.title} sl-cause-title`} data-page-title>{campaign.title}</h1>
       {viewer?.isOrganizer && <button type="button" className={styles.manageRow} onClick={() => router.push(`/manage/v1-${campaign.id}`)}>
         <GearSix size={20} className={styles.manageIcon} aria-hidden="true" />
         <span><strong>Manage cause</strong><small>Open your organizer controls.</small></span>
       </button>}
-      <section className={styles.organizer} aria-label="Organizer">
-        <UserCircle size={44} weight="light" className={styles.organizerIcon} aria-hidden="true" />
-        <span className={styles.organizerCopy}>
-          <strong>{metadata.beneficiary?.wallet === campaign.config.creator && metadata.beneficiary.username
-            ? `@${metadata.beneficiary.username}` : shortened(campaign.config.creator)}</strong>
-          <small>{`Organizer · ${shortened(campaign.config.creator)}`}</small>
-        </span>
-      </section>
+      <CauseOrganizerRow wallet={campaign.config.creator} place={metadata.beneficiary?.location} />
 
       <section className={styles.card} aria-label="Cause funding">
         <div className={styles.fundingAmounts}>
@@ -771,7 +765,7 @@ export default function CauseV1DetailScreen({ campaign, metadata: metadataValue,
         <div className={styles.shareContent}>
           <small>{metadata.beneficiary?.wallet === campaign.config.creator && metadata.beneficiary.username
             ? `Organized by @${metadata.beneficiary.username}` : `Organized by ${shortened(campaign.config.creator)}`}</small>
-          <strong>{campaign.title}</strong>
+          <strong className="sl-cause-title">{campaign.title}</strong>
           <p>{metadata.summary || campaign.summary}</p>
         </div>
       </div>
@@ -809,7 +803,7 @@ export default function CauseV1DetailScreen({ campaign, metadata: metadataValue,
         <button type="button" className={`${styles.sheetButton} ${styles.sheetWide}`} onClick={() => void closeRating()}>Go back</button>
       </> : <>
         <div className={styles.ratingContext}>
-          <strong>{campaign.title}</strong>
+          <strong className="sl-cause-title">{campaign.title}</strong>
           <span>{`${shortened(campaign.config.creator)} · ${xlm(campaign.netTotal)} raised`}</span>
           <p>{currentStage?.title || "Current payout"} · Your rating is recorded on chain and helps approve this proof.</p>
           {currentStage?.proofUri && <a className={styles.proofLink} href={currentStage.proofUri} target="_blank" rel="noreferrer">View submitted proof</a>}
