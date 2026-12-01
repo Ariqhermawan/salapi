@@ -220,7 +220,7 @@ test("Send shows real recent handles scoped to the signed-in account and fills o
   assert.equal(ui.calls.serverWrites, 0);
 });
 
-test("USD-first Send offers direct XLM entry and keeps an unavailable quote from opening Review", async () => {
+test("USD-first Send omits direct XLM entry and keeps an unavailable quote from opening Review", async () => {
   const ui = mount("SendScreen", "en", { preview: false, currency: "en", myHandle: async () => null });
   const reviewButton = () => nodes(ui.tree).find(node => node.type === "Btn" && text(node.props.children) === "Review transfer")!;
   await ui.flush();
@@ -228,7 +228,7 @@ test("USD-first Send offers direct XLM entry and keeps an unavailable quote from
   assert.equal(reviewButton().props.disabled, true);
   ui.find("A fresh CoinGecko quote is unavailable.");
   ui.find("Refresh quote");
-  assert.equal(nodes(ui.tree).some(node => text(node).includes("Enter XLM")), true);
+  assert.equal(nodes(ui.tree).some(node => text(node).includes("Enter XLM")), false);
   assert.equal(ui.calls.serverWrites, 0);
 });
 
