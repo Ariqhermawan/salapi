@@ -220,7 +220,7 @@ test("Send shows real recent handles scoped to the signed-in account and fills o
   assert.equal(ui.calls.serverWrites, 0);
 });
 
-test("USD-first Send offers direct XLM entry and keeps an unavailable quote from opening Review", async () => {
+test("USD-first Send omits direct XLM entry and keeps an unavailable quote from opening Review", async () => {
   const ui = mount("SendScreen", "en", { preview: false, currency: "en", myHandle: async () => null });
   const reviewButton = () => nodes(ui.tree).find(node => node.type === "Btn" && text(node.props.children) === "Review transfer")!;
   await ui.flush();
@@ -228,7 +228,7 @@ test("USD-first Send offers direct XLM entry and keeps an unavailable quote from
   assert.equal(reviewButton().props.disabled, true);
   ui.find("A fresh CoinGecko quote is unavailable.");
   ui.find("Refresh quote");
-  assert.equal(nodes(ui.tree).some(node => text(node).includes("Enter XLM")), true);
+  assert.equal(nodes(ui.tree).some(node => text(node).includes("Enter XLM")), false);
   assert.equal(ui.calls.serverWrites, 0);
 });
 
@@ -260,9 +260,11 @@ for (const locale of LOCALES) {
     const records = (ui.local.history.listPreviewTransfers as () => { amountStroops: string }[])();
     assert.equal(records.length, 1); assert.equal(records[0].amountStroops, money.moneyInputToStroops({ amount: "100.25", currency: "tl" })!.toString());
   });
-  test(`${locale}: Receive localizes its truth labels while keeping the localhost QR destination`, async () => {
-    const ui = mount("ReceiveScreen", locale); await ui.flush(); ui.find(m("Try receiving with your example username in this local preview."));
-    const qr = nodes(ui.tree).find(item => item.type === "QRCodeSVG"); assert.equal(qr?.props.value, `http://localhost:3000/send?to=${PREVIEW_WALLET.handle}`);
+  test(`${locale}: Receive localizes preview safety copy and renders the Testnet address QR`, async () => {
+    const ui = mount("ReceiveScreen", locale); await ui.flush();
+    const deposit = xlmDepositCopy(locale);
+    assert.ok(text(ui.tree).includes(`${deposit.previewTitle}. ${deposit.previewBody}`));
+    const qr = nodes(ui.tree).find(item => item.type === "QRCodeSVG"); assert.equal(qr?.props.value, PREVIEW_WALLET.address);
     ui.click(dictionary(locale, "receive.share")); await ui.flush();
     ui.find(receiveCopy(locale).sharePoster); ui.find(receiveCopy(locale).downloadPoster);
     assert.deepEqual(ui.calls.clipboard, []); assert.equal(ui.calls.auth, 0);

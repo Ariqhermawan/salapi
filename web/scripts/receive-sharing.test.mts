@@ -8,6 +8,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import ts from "typescript";
 import { StrKey } from "@stellar/stellar-sdk";
 import { receiveDestination, receiveShareData } from "../lib/receive.ts";
+import { PREVIEW_WALLET } from "../lib/local-preview.ts";
 import { receiveCopy } from "../lib/i18n/receive.ts";
 import { xlmDepositCopy } from "../lib/i18n/xlm-deposit.ts";
 import { moneyCopy, moneyMessage } from "../lib/i18n/revamp-money.ts";
@@ -34,14 +35,14 @@ type Share = (data: ShareData) => Promise<void>;
 
 // Execute the actual screen handlers/effects and render returned JSX through
 // React. Auth, server reads and browser APIs alone are isolated fixtures.
-function setup(options: { locale?: Locale; configured?: boolean; share?: Share; copy?: (value: string) => Promise<void> } = {}) {
+function setup(options: { locale?: Locale; configured?: boolean; localPreview?: boolean; share?: Share; copy?: (value: string) => Promise<void> } = {}) {
   const locale = options.locale ?? "en";
   const cells: unknown[] = [];
   const effects = new Map<number, Effect>();
   const scheduled = new Map<number, Effect>();
   const reads: { owner: string; result: ReturnType<typeof deferred<AccountDetailsResult>> }[] = [];
   const user = deferred<{ data: { user: { id: string } | null }; error: { name: string } | null }>();
-  const calls = { shares: [] as ShareData[], copies: [] as string[], auth: 0, unsubscribed: 0 };
+  const calls = { shares: [] as ShareData[], copies: [] as string[], focuses: [] as string[], auth: 0, unsubscribed: 0 };
   let listener: AuthListener = () => {};
   let cursor = 0;
   const hooks = {
@@ -66,6 +67,8 @@ function setup(options: { locale?: Locale; configured?: boolean; share?: Share; 
   const timers = new Map<number, () => void>();
   let nextTimer = 0;
   runInNewContext(source, { exports: Screen, Promise, URL, DOMException, queueMicrotask,
+    window: { location: { origin: "http://localhost:3000" } },
+    document: { getElementById(id: string) { return { focus() { calls.focuses.push(id); } }; } },
     setTimeout(callback: () => void) { const timer = ++nextTimer; timers.set(timer, callback); return timer; },
     clearTimeout(timer: number) { timers.delete(timer); },
     navigator: {
@@ -95,7 +98,7 @@ function setup(options: { locale?: Locale; configured?: boolean; share?: Share; 
       if (name === "@/components/I18nProvider") return { useT: () => ({ locale, t: translated }) };
       if (name === "./PrototypeDoodle") return { __esModule: true, default: () => null };
       if (name === "@/lib/ui/useGoBack") return { useGoBack: () => () => {} };
-      if (name === "@/lib/local-preview") return { isLocalPreview: false };
+      if (name === "@/lib/local-preview") return { isLocalPreview: options.localPreview ?? false, localPreviewUsername: () => null, PREVIEW_WALLET };
       if (name === "@/components/ui/kit") return {
         T: {}, Ico: { back: () => null, check: () => null, link: () => null, x: () => null },
         AppBar: (props: { title: string }) => React.createElement("h1", {}, props.title),
@@ -130,9 +133,28 @@ function setup(options: { locale?: Locale; configured?: boolean; share?: Share; 
     assert.ok(button, "Receive screen should copy the verified full address");
     await (button.props.onClick as () => Promise<void>)();
   }
+  function selectMemo() {
+    const tab = nodes(render()).find(node => node.props.role === "tab" && node.props.children === xlmDepositCopy(locale).memo);
+    assert.ok(tab, "Receive screen should expose the memo code tab");
+    (tab.props.onClick as () => void)();
+    return render();
+  }
+  function selectedTab(label: string) {
+    const tab = nodes(render()).find(node => node.props.role === "tab" && node.props.children === label);
+    assert.ok(tab, `Receive screen should render the ${label} tab`);
+    return tab.props["aria-selected"];
+  }
+  function pressTabKey(label: string, key: string) {
+    const tab = nodes(render()).find(node => node.props.role === "tab" && node.props.children === label);
+    assert.ok(tab);
+    (tab.props.onKeyDown as (event: { key: string; preventDefault(): void }) => void)({ key, preventDefault() {} });
+  }
   return { render, reads, user, calls, html: () => renderToStaticMarkup(render()), shareButton,
     openGuidance,
     copyMainAddress,
+    selectMemo,
+    selectedTab,
+    pressTabKey,
     async share() { const button = shareButton(); assert.equal(button.props.disabled, false); await (button.props.onClick as () => Promise<void>)(); },
     async shareUsername() {
       const button = nodes(render()).find(node => node.type === "button" && node.props.children === receiveCopy(locale).shareUsername);
@@ -169,6 +191,8 @@ for (const locale of LOCALES) {
     const h = setup({ locale, share: async () => {} }); await ready(h); const html = h.html();
     assert.match(html, new RegExp(`data-qr-value="${address}"`));
     assert.ok(html.includes("@fixture_user"));
+    assert.ok(html.includes(address.toLowerCase().slice(0, 28)));
+    assert.ok(html.includes(address.toLowerCase().slice(28)));
     assert.doesNotMatch(html, /private@example|peso/i); await h.shareUsername();
     assert.deepEqual(h.calls.shares, [{ title: "Salapi", text: receiveCopy(locale).usernameCaption, url: "https://salapi.app/send?to=fixture_user" }]);
     assert.deepEqual(h.calls.copies, []); h.cleanup();
@@ -179,7 +203,7 @@ for (const locale of LOCALES) {
     const copy = xlmDepositCopy(locale);
     const html = h.html();
     assert.match(html, /<dialog/);
-    for (const line of [copy.stepsTitle, copy.step1, copy.step2, copy.step3, copy.inactive, copy.gotIt]) assert.ok(html.includes(line));
+    for (const line of [copy.stepsTitle, copy.step1, copy.memoHint, copy.step2, copy.step3, copy.inactive, copy.gotIt]) assert.ok(html.includes(line));
     assert.doesNotMatch(html, /<details/);
     h.cleanup();
   });
@@ -204,6 +228,39 @@ test("clipboard fallback matches the selected share action", async () => {
     assert.deepEqual(h.calls.copies, [handle ? "https://salapi.app/send?to=fixture_user" : address]);
     assert.ok(h.html().includes("Copied")); h.cleanup();
   }
+});
+test("address copy uses the exact verified wallet key; the absent memo never gets a fake QR or copy value", async () => {
+  const h = setup(); await ready(h);
+  assert.equal(h.selectedTab(xlmDepositCopy("en").addressTab), true);
+  await h.copyMainAddress();
+  assert.deepEqual(h.calls.copies, [address]);
+  h.selectMemo();
+  const html = h.html();
+  assert.equal(h.selectedTab(xlmDepositCopy("en").memo), true);
+  assert.ok(html.includes(xlmDepositCopy("en").memoValue));
+  assert.doesNotMatch(html, /data-qr-value/);
+  assert.doesNotMatch(html, /aria-label="Copy memo"/);
+  h.cleanup();
+});
+test("the Receive code tabs follow keyboard arrow and Home navigation", async () => {
+  const h = setup(); await ready(h);
+  h.pressTabKey(xlmDepositCopy("en").addressTab, "ArrowRight");
+  assert.equal(h.selectedTab(xlmDepositCopy("en").memo), true);
+  assert.deepEqual(h.calls.focuses, ["receive-tab-memo"]);
+  h.pressTabKey(xlmDepositCopy("en").memo, "Home");
+  assert.equal(h.selectedTab(xlmDepositCopy("en").addressTab), true);
+  assert.deepEqual(h.calls.focuses, ["receive-tab-memo", "receive-tab-address"]);
+  h.cleanup();
+});
+test("local preview QR holds the example wallet address and warns against deposits", () => {
+  const h = setup({ localPreview: true });
+  const html = h.html();
+  assert.match(html, new RegExp(`data-qr-value="${PREVIEW_WALLET.address}"`));
+  assert.ok(html.includes(xlmDepositCopy("en").previewTitle));
+  assert.ok(html.includes(xlmDepositCopy("en").previewBody));
+  assert.doesNotMatch(html, /send\?to=/);
+  assert.equal(h.reads.length, 0);
+  h.cleanup();
 });
 test("unsupported share falls back to clipboard; cancellation does not copy", async () => {
   const failed = setup({ share: async () => { throw new DOMException("Unsupported", "NotSupportedError"); } });

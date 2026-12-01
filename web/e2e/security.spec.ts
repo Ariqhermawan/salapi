@@ -76,8 +76,8 @@ test("landing embeds the live Salapi app and keeps navigation interactive", asyn
   if (homeHeights.ticker !== null) expect(homeHeights.ticker).toBe(32);
   const navigation = app.getByRole("navigation", { name: "Main navigation", exact: true });
   await expect(navigation).toBeVisible();
-  await navigation.getByRole("button", { name: "Arisan", exact: true }).click();
-  await expect(app.getByRole("heading", { name: "Arisan", exact: true })).toBeVisible({ timeout: 20000 });
+  await navigation.getByRole("button", { name: "Donate", exact: true }).click();
+  await expect(app.getByRole("heading", { name: "Causes", exact: true })).toBeVisible({ timeout: 20000 });
   await navigation.getByRole("button", { name: "Home", exact: true }).click();
   await expect.poll(() => page.frames().some(frame => new URL(frame.url()).pathname === "/app")).toBe(true);
   await expect(app.locator('iframe[title="Interactive Salapi app preview"]')).toHaveCount(0);
@@ -94,8 +94,8 @@ test("mobile landing keeps the live handset visible and interactive", async ({ p
   await expect(app.locator("html")).toHaveAttribute("data-theme", "light");
   await expect(app.locator("html")).toHaveAttribute("data-landing-embed", "true", { timeout: 20000 });
   await expect(app.locator(".sl-prototype-statusbar")).toHaveCSS("display", "flex");
-  await app.getByRole("navigation", { name: "Main navigation", exact: true }).getByRole("button", { name: "Arisan", exact: true }).click();
-  await expect(app.getByRole("heading", { name: "Arisan", exact: true })).toBeVisible({ timeout: 20000 });
+  await app.getByRole("navigation", { name: "Main navigation", exact: true }).getByRole("button", { name: "Donate", exact: true }).click();
+  await expect(app.getByRole("heading", { name: "Causes", exact: true })).toBeVisible({ timeout: 20000 });
   await app.getByRole("navigation", { name: "Main navigation", exact: true }).getByRole("button", { name: "Home", exact: true }).click();
   await expect.poll(() => page.frames().some(frame => new URL(frame.url()).pathname === "/app")).toBe(true);
   await expect(app.locator('iframe[title="Interactive Salapi app preview"]')).toHaveCount(0);

@@ -52,6 +52,7 @@ test("receive poster draws the verified QR, full address and Testnet-only warnin
     assert.ok(labels.includes(address.slice(0, 28)));
     assert.ok(labels.includes(address.slice(28)));
     assert.ok(labels.some(label => String(label).includes("Stellar Testnet")));
+    assert.ok(labels.join(" ").includes(receiveCopy("en").memoPosterNote));
   } finally { env.restore(); }
 });
 
@@ -71,6 +72,7 @@ test("local preview poster clearly warns that its address is only an example", a
     const labels = calls.filter(call => call.name === "fillText").map(call => String(call.args[0]));
     assert.ok(labels.join(" ").includes(receiveCopy("id").previewPosterWarning));
     assert.ok(!labels.join(" ").includes(receiveCopy("id").posterNetworkNote));
+    assert.ok(!labels.join(" ").includes(receiveCopy("id").memoPosterNote));
   } finally { env.restore(); }
 });
 

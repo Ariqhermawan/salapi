@@ -239,44 +239,20 @@ test("an unavailable market rate prevents USD review without a demo fallback", a
   await expect.poll(() => f.quoteRequests).toEqual([null]);
   await expect(f.main.getByRole("button", { name: "Review transfer", exact: true })).toBeDisabled();
   await expect(f.main).toContainText("A fresh CoinGecko quote is unavailable.");
-  await expect(f.main.getByRole("button", { name: "Enter XLM", exact: true })).toBeVisible();
+  await expect(f.main.getByRole("button", { name: "Enter XLM", exact: true })).toHaveCount(0);
   await expect(f.main.getByRole("article", { name: "Transfer review details" })).toHaveCount(0);
   await expect(f.main).not.toContainText("446.1538462");
   expect(f.calls.lookups).toBe(0);
   expect(f.submitted).toEqual([]);
 });
 
-test("direct XLM input keeps seven-place precision and still requires a fresh quote", async ({ page }) => {
+test("prototype Send exposes USD entry without a native XLM control", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const f = await fixture(page, { usdPrice: 0.13 });
   const main = f.main;
-  await main.getByRole("button", { name: "Enter XLM", exact: true }).click();
-  const amount = main.getByLabel("Amount · XLM", { exact: true });
-  await amount.fill("7.69230778");
-  await main.getByLabel("To", { exact: true }).fill("imam");
-  await expect(main.getByRole("alert")).toContainText("up to 7 decimal places");
-  const reviewButton = main.getByRole("button", { name: "Review transfer", exact: true });
-  await expect(reviewButton).toBeDisabled();
-  expect(f.calls.lookups).toBe(0);
-
-  await amount.fill("7.6923077");
-  await expect(reviewButton).toBeEnabled();
-  f.setStaleQuote(true);
-  const stale = page.waitForResponse(response => new URL(response.url()).pathname === "/api/market-prices");
-  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
-  await stale;
-  await expect(main).toContainText("The CoinGecko quote is stale.");
-  await expect(reviewButton).toBeDisabled();
-
-  f.setStaleQuote(false);
-  const refreshed = page.waitForRequest(request => new URL(request.url()).searchParams.get("refresh") === "1");
-  await main.getByRole("button", { name: "Refresh quote", exact: true }).click();
-  await refreshed;
-  await expect(reviewButton).toBeEnabled();
-  await reviewButton.click();
-  const review = main.getByRole("article", { name: "Transfer review details" });
-  await expect(review.locator('[class*="summaryAmount"]')).toHaveText("7.6923077 XLM");
-  await expect(review).toContainText("Maximum network fee");
+  await expect(main.getByLabel("Amount · USD", { exact: true })).toBeVisible();
+  await expect(main.getByLabel("Amount · XLM", { exact: true })).toHaveCount(0);
+  await expect(main.getByRole("button", { name: "Enter XLM", exact: true })).toHaveCount(0);
   expect(f.submitted).toEqual([]);
 });
 
@@ -305,7 +281,7 @@ for (const [width, height] of [[320, 568], [390, 844], [511, 1000]] as const) {
     await expect(form.locator("section[aria-label='Amount']")).toBeVisible();
     await expect(amount).toHaveValue("20");
     await expect(amount).toHaveCSS("text-align", "left");
-    await expect(form.getByRole("button", { name: "Enter XLM", exact: true })).toBeVisible();
+    await expect(form.getByRole("button", { name: "Enter XLM", exact: true })).toHaveCount(0);
     await expect(form.getByText("Recent", { exact: true })).toHaveCount(0);
     await expect(form.getByRole("status")).toContainText("The CoinGecko quote is stale.");
     await expect(refresh).toBeEnabled();
