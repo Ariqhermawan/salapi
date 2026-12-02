@@ -19,8 +19,15 @@ type Review = { kind: "assign"; releaseId: string; first: string; second: string
   | { kind: "accept"; releaseId: string };
 const validReference = (value: string) => /^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,63}$/.test(value);
 
-export default function DisasterPartnersV4({ pool, onRefresh, initialReference, scrollToOnLoad = true }: {
-  pool: Pool; onRefresh: () => Promise<void>; initialReference?: string | null; scrollToOnLoad?: boolean;
+/**
+ * Partner assignment and acceptance on the v4 contract. The "Disaster
+ * reference" operations field and the guardian staging setup render only for a
+ * configured guardian (`guardian`). Everyone else reaches this panel only from
+ * a partner acceptance link (`/vault?partner=…`), which shows that one
+ * reference read-only so an assigned wallet can accept it.
+ */
+export default function DisasterPartnersV4({ pool, onRefresh, initialReference, scrollToOnLoad = true, guardian = false }: {
+  pool: Pool; onRefresh: () => Promise<void>; initialReference?: string | null; scrollToOnLoad?: boolean; guardian?: boolean;
 }) {
   const { locale } = useT();
   const guard = useUnresolvedSubmission("disaster:v4");
@@ -45,6 +52,8 @@ export default function DisasterPartnersV4({ pool, onRefresh, initialReference, 
   const canProposeRelease = pool.ok && releaseTotal > 0n && BigInt(pool.status.allowance) >= releaseTotal;
   const validRef = validReference(releaseId);
   const copy = disasterVaultCopy(locale);
+  const t = (phrase: string, vars: Record<string, string | number> = {}) =>
+    Object.entries(vars).reduce((text, [key, value]) => text.replaceAll(`{${key}}`, String(value)), copy(phrase));
 
   const loadAssignment = useCallback(async (reference: string) => {
     if (!validReference(reference) || busy) return;
@@ -60,7 +69,7 @@ export default function DisasterPartnersV4({ pool, onRefresh, initialReference, 
         setReleased(result.released);
         setChecked(true);
       }
-    } catch { setError("Partner assignment could not be loaded. Try again."); setChecked(false); }
+    } catch { setError(copy("Partner assignment could not be loaded. Try again.")); setChecked(false); }
     finally { setLoading(false); }
   }, [busy]);
 
@@ -79,9 +88,9 @@ export default function DisasterPartnersV4({ pool, onRefresh, initialReference, 
     const invite = `${window.location.origin}/vault?partner=${encodeURIComponent(releaseId)}`;
     try {
       await navigator.clipboard.writeText(invite);
-      setCopyStatus("Acceptance link copied.");
+      setCopyStatus(copy("Acceptance link copied."));
     } catch {
-      setCopyStatus(`Copy this link for the partner wallets: ${invite}`);
+      setCopyStatus(t("Copy this link for the partner wallets: {link}", { link: invite }));
     }
   }
 
@@ -114,7 +123,7 @@ export default function DisasterPartnersV4({ pool, onRefresh, initialReference, 
           if (refreshed.ok) { setAssignment(refreshed.assignment); setViewer(refreshed.viewer); setReleased(refreshed.released); }
         }
       }
-    } catch { setError("The connection ended without a definitive result. Check the transaction before retrying."); }
+    } catch { setError(copy("The connection ended without a definitive result. Check the transaction before retrying.")); }
     finally { setLoading(false); }
   }
 
@@ -123,11 +132,11 @@ export default function DisasterPartnersV4({ pool, onRefresh, initialReference, 
     return <article className={styles.partner} key={wallet}>
       <div className={styles.partnerTop}>
       <span className={styles.partnerMark} aria-hidden="true">P</span>
-        <span className={styles.partnerState} data-accepted={accepted}>{accepted ? "Accepted" : "Waiting for acceptance"}</span>
+        <span className={styles.partnerState} data-accepted={accepted}>{accepted ? copy("Accepted") : copy("Waiting for acceptance")}</span>
       </div>
-      <span className={styles.partnerLabel}>Partner wallet{isMine ? " · your wallet" : ""}</span>
-      <a className={styles.wallet} href={`https://stellar.expert/explorer/testnet/account/${wallet}`} target="_blank" rel="noopener noreferrer">{wallet}</a>
-      {!accepted && isMine && <button type="button" className={styles.secondary} disabled={busy} onClick={() => setReview({ kind: "accept", releaseId })}>Accept this assignment</button>}
+      <span className={styles.partnerLabel}>{copy("Partner wallet")}{isMine ? ` · ${copy("your wallet")}` : ""}</span>
+      <Link className={styles.wallet} href={`/ngo/${wallet}`}>{wallet}</Link>
+      {!accepted && isMine && <button type="button" className={styles.secondary} disabled={busy} onClick={() => setReview({ kind: "accept", releaseId })}>{copy("Accept this assignment")}</button>}
     </article>;
   }
 
@@ -139,7 +148,7 @@ export default function DisasterPartnersV4({ pool, onRefresh, initialReference, 
   return <section ref={panel} id="disaster-partners-v4" className={styles.panel} aria-label={copy("Disaster response partners")}>
     <h2>{copy("Disaster response partners")}</h2>
     <p className={styles.note}>{copy("Two distinct Testnet wallet owners must accept before a release proposal can be created. The ledger records wallet addresses; this view does not identify an organization from its wallet.")}</p>
-    <form className={styles.referenceForm} onSubmit={(event: FormEvent<HTMLFormElement>) => { event.preventDefault(); void loadAssignment(releaseId); }}>
+    {guardian ? <form className={styles.referenceForm} onSubmit={(event: FormEvent<HTMLFormElement>) => { event.preventDefault(); void loadAssignment(releaseId); }}>
       <label htmlFor="disaster-reference-v4">{copy("Disaster reference")}</label>
       <div className={styles.referenceRow}>
         <input id="disaster-reference-v4" value={releaseId} onChange={(event) => { setReleaseId(event.target.value); setChecked(false); setAssignment(null); setReleased(false); setViewer(null); setReview(null); }}
@@ -147,69 +156,73 @@ export default function DisasterPartnersV4({ pool, onRefresh, initialReference, 
         <button type="submit" className={styles.secondary} disabled={busy || !validRef}>{loading ? copy("Checking…") : copy("Check")}</button>
       </div>
       <small>{copy("Use the same reference for assignment, partner acceptance, and the one release.")}</small>
-    </form>
+    </form> : <div className={styles.referenceForm}>
+      <label htmlFor="disaster-reference-v4">{copy("Partner acceptance for")}</label>
+      <input id="disaster-reference-v4" className={styles.readOnlyReference} value={releaseId} readOnly aria-readonly="true" />
+      {loading ? <small role="status">{copy("Checking…")}</small> : null}
+    </div>}
 
     {checked && assignment && <>
       <div className={styles.partners}>
         {showAddress(assignment.first, assignment.first_accepted)}
         {showAddress(assignment.second, assignment.second_accepted)}
       </div>
-      {released && <p className={styles.note} role="status">This disaster reference already has a completed release.</p>}
+      {released && <p className={styles.note} role="status">{copy("This disaster reference already has a completed release.")}</p>}
       {!released && !(assignment.first_accepted && assignment.second_accepted) && !(viewer === assignment.first || viewer === assignment.second) && <p className={styles.note}>
-        Sign in with one of the assigned partner wallets to accept. <Link href={`/signin?next=${encodeURIComponent(`/vault?partner=${encodeURIComponent(releaseId)}`)}`}>Sign in for partner access</Link>
+        {copy("Sign in with one of the assigned partner wallets to accept.")} <Link href={`/signin?next=${encodeURIComponent(`/vault?partner=${encodeURIComponent(releaseId)}`)}`}>{copy("Sign in for partner access")}</Link>
       </p>}
-      {!released && !(assignment.first_accepted && assignment.second_accepted) && <button type="button" className={styles.secondary} disabled={busy} onClick={() => void copyAcceptanceLink()}>
-        Copy partner acceptance link
+      {guardian && !released && !(assignment.first_accepted && assignment.second_accepted) && <button type="button" className={styles.secondary} disabled={busy} onClick={() => void copyAcceptanceLink()}>
+        {copy("Copy partner acceptance link")}
       </button>}
       {copyStatus && <p className={styles.note} role="status">{copyStatus}</p>}
       {!released && assignment.first_accepted && assignment.second_accepted && member && canProposeRelease && <button type="button" className={styles.primary} disabled={busy}
-        onClick={() => reviewRelease(releaseId, assignment)}>Create the 20% payout proposal</button>}
+        onClick={() => reviewRelease(releaseId, assignment)}>{copy("Create the 20% payout proposal")}</button>}
       {!released && assignment.first_accepted && assignment.second_accepted && member && !canProposeRelease && <p className={styles.note} role="status">
-        {releaseTotal === 0n ? "A positive pool balance is required before a payout can be proposed." : "The full 20% payout is not available under the rolling 24-hour cap yet."}
+        {releaseTotal === 0n ? copy("A positive pool balance is required before a payout can be proposed.") : copy("The full 20% payout is not available under the rolling 24-hour cap yet.")}
       </p>}
-      {!released && !(assignment.first_accepted && assignment.second_accepted) && <p className={styles.note}>Both wallets must accept before guardians can create the release proposal.</p>}
+      {!released && !(assignment.first_accepted && assignment.second_accepted) && <p className={styles.note}>{copy("Both wallets must accept before guardians can create the release proposal.")}</p>}
     </>}
 
     {checked && !assignment && <>
-      <p className={styles.note}>No wallet assignment exists for this reference.</p>
+      <p className={styles.note}>{copy("No wallet assignment exists for this reference.")}</p>
       {member ? <details id="disaster-partner-staging" className={styles.stagingDetails}>
-        <summary id="disaster-partner-staging-toggle">Guardian staging setup · assign Testnet wallets</summary>
-        <p className={styles.note}>Use only the dedicated QA partner wallets for Testnet review. This setup does not identify or verify an NGO.</p>
+        <summary id="disaster-partner-staging-toggle">{copy("Guardian setup · assign Testnet wallets")}</summary>
+        <p className={styles.note}>{copy("Use only dedicated Testnet partner wallets for review. This setup does not identify or verify an NGO.")}</p>
         <form className={styles.assignForm} onSubmit={(event: FormEvent<HTMLFormElement>) => {
         event.preventDefault(); setError("");
-        if (!validRef || first.trim() === second.trim()) { setError("Enter two distinct Testnet wallet addresses."); return; }
+        if (!validRef || first.trim() === second.trim()) { setError(copy("Enter two distinct Testnet wallet addresses.")); return; }
         setReview({ kind: "assign", releaseId, first: first.trim(), second: second.trim() });
       }}>
-        <label htmlFor="disaster-partner-first">First partner wallet (G…)</label>
+        <label htmlFor="disaster-partner-first">{copy("First partner wallet (G…)")}</label>
         <input id="disaster-partner-first" value={first} onChange={(event) => setFirst(event.target.value)} autoCapitalize="off" autoComplete="off" spellCheck={false} required disabled={busy} />
-        <label htmlFor="disaster-partner-second">Second partner wallet (G…)</label>
+        <label htmlFor="disaster-partner-second">{copy("Second partner wallet (G…)")}</label>
         <input id="disaster-partner-second" value={second} onChange={(event) => setSecond(event.target.value)} autoCapitalize="off" autoComplete="off" spellCheck={false} required disabled={busy} />
-        <button type="submit" className={styles.primary} disabled={busy}>Review partner assignment</button>
+        <button type="submit" className={styles.primary} disabled={busy}>{copy("Review partner assignment")}</button>
         </form>
-      </details> : <p className={styles.note}>Only one of the three configured guardians can propose partner wallets. <Link href="/signin?next=%2Fvault">Sign in</Link> to check your configured wallet.</p>}
+      </details> : null}
     </>}
 
     {review && <div className={styles.review} role="group" aria-label="Review partner action">
-      <strong>{review.kind === "assign" ? "Review partner assignment" : review.kind === "release" ? "Review payout proposal" : "Review partner acceptance"}</strong>
+      <strong>{review.kind === "assign" ? copy("Review partner assignment") : review.kind === "release" ? copy("Review payout proposal") : copy("Review partner acceptance")}</strong>
       {review.kind === "assign" ? <>
-        <p>Disaster reference: <b>{review.releaseId}</b></p>
-        <p>Both wallets will be stored on-chain after two guardians approve this assignment.</p>
+        <p>{copy("Disaster reference")}: <b>{review.releaseId}</b></p>
+        <p>{copy("Both wallets will be stored on-chain after two guardians approve this assignment.")}</p>
         <p><a href={`https://stellar.expert/explorer/testnet/account/${review.first}`} target="_blank" rel="noopener noreferrer">{review.first}</a></p>
         <p><a href={`https://stellar.expert/explorer/testnet/account/${review.second}`} target="_blank" rel="noopener noreferrer">{review.second}</a></p>
       </> : review.kind === "release" ? <>
-        <p>Latest pool estimate at ledger {review.ledger}: total {formatStroops(review.total)} XLM (20%). The contract fixes the final amount when you submit the proposal.</p>
-        <p>First wallet: <a href={`https://stellar.expert/explorer/testnet/account/${review.first}`} target="_blank" rel="noopener noreferrer">{review.first}</a> · {formatStroops(review.firstAmount)} XLM<br />
-          Second wallet: <a href={`https://stellar.expert/explorer/testnet/account/${review.second}`} target="_blank" rel="noopener noreferrer">{review.second}</a> · {formatStroops(review.secondAmount)} XLM. Any odd stroop goes to the second wallet.</p>
-        <p>Review the on-chain proposal before either guardian approval.</p>
+        <p>{t("Latest pool estimate at ledger {ledger}: total {total} XLM (20%). The contract fixes the final amount when you submit the proposal.", { ledger: review.ledger, total: formatStroops(review.total) })}</p>
+        <p>{copy("First wallet")}: <a href={`https://stellar.expert/explorer/testnet/account/${review.first}`} target="_blank" rel="noopener noreferrer">{review.first}</a> · {formatStroops(review.firstAmount)} XLM<br />
+          {copy("Second wallet")}: <a href={`https://stellar.expert/explorer/testnet/account/${review.second}`} target="_blank" rel="noopener noreferrer">{review.second}</a> · {formatStroops(review.secondAmount)} XLM. {copy("Any odd stroop goes to the second wallet.")}</p>
+        <p>{copy("Review the on-chain proposal before either guardian approval.")}</p>
       </>
-        : <p>Your authenticated Testnet wallet will accept the assignment for <b>{review.releaseId}</b>. The contract checks that this wallet matches one of the two assigned addresses.</p>}
+        : <p>{copy("Your authenticated Testnet wallet will accept the assignment for")} <b>{review.releaseId}</b>. {copy("The contract checks that this wallet matches one of the two assigned addresses.")}</p>}
       <div className={styles.reviewActions}>
-        <button type="button" className={styles.secondary} disabled={busy} onClick={() => setReview(null)}>Back</button>
-        <button type="button" className={styles.primary} disabled={busy} onClick={() => void confirm()}>{busy ? "Submitting…" : "Confirm on Testnet"}</button>
+        <button type="button" className={styles.secondary} disabled={busy} onClick={() => setReview(null)}>{copy("Back")}</button>
+        <button type="button" className={styles.primary} disabled={busy} onClick={() => void confirm()}>{busy ? copy("Submitting…") : copy("Confirm on Testnet")}</button>
       </div>
     </div>}
     {error && <p className={styles.error} role="alert">{error}</p>}
-    {receipt && <p className={styles.receipt} role="status">Transaction confirmed. <a href={receipt} target="_blank" rel="noopener noreferrer">View on Stellar Expert</a></p>}
+    {receipt && <p className={styles.receipt} role="status">{copy("Transaction confirmed.")} <a href={receipt} target="_blank" rel="noopener noreferrer">{copy("View on Stellar Expert")}</a></p>}
     <SubmissionStatusPanel guard={guard} onRefresh={onRefresh} />
   </section>;
 }
