@@ -112,7 +112,8 @@ export async function GET(request: Request): Promise<Response> {
       users, walletCount: directory.walletCount, rows, query, page, pages,
       matches: matches.length, adminIds: access.adminIds, viewerId: access.userId, viewerEmail: access.email, snapshot, now: new Date(), appUrl: APP_URL,
     });
-    return new Response(renderAdminDocument("Ringkasan · Salapi Admin", body), { headers: HEADERS });
+    // The proxy's per-request CSP nonce lets the panel's one filter script run.
+    return new Response(renderAdminDocument("Ringkasan · Salapi Admin", body, request.headers.get("x-nonce")), { headers: HEADERS });
   } catch (error) {
     console.error("[admin] directory load failed", error instanceof Error ? error.message : "unknown error");
     return new Response(renderAdminDocument("Salapi Admin", renderAdminGate({ status: "unavailable" }, APP_URL)), { status: 503, headers: HEADERS });
