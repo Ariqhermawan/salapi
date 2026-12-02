@@ -31,7 +31,8 @@ test("Learn keeps the prototype accordion and opens the current donation guide i
   await language.selectOption("en");
   await expect.poll(() => page.locator("html").getAttribute("lang")).toBe("en");
   await page.locator("details").nth(1).locator("summary").click();
-  await expect(page.getByText(/D4 cause donations do not automatically send a share to D3 or the separate v4 Testnet pool/i)).toBeVisible();
+  await expect(page.getByText(/New Cause v2 donations include 1% of the amount entered for the current v4 Testnet pool/i)).toBeVisible();
+  await expect(page.getByText(/Salapi no longer prepares new donations for legacy Cause v1/i)).toBeVisible();
   await expect(page.getByText(/two of three guardians approve an immutable proposal/i)).toBeVisible();
 });
 
@@ -40,7 +41,8 @@ test("unknown Learn topics return 404, and guest Terms explain legacy D3 and v4 
   expect(missing?.status()).toBe(404);
 
   await page.goto("/terms");
-  await expect(page.getByText(/cause donations do not automatically send a percentage/i)).toBeVisible();
+  await expect(page.getByText(/New Cause v2 donations include a 1% Vault fee in the amount entered/i)).toBeVisible();
+  await expect(page.getByText(/Salapi no longer prepares new donations for legacy Cause v1/i)).toBeVisible();
   await expect(page.getByText(/rolling 24-hour cap of 20% of the current balance/i)).toBeVisible();
   await expect(page.getByText(/The original D3 Disaster Vault keeps its balance and settlement history/i)).toBeVisible();
   await expect(page.getByText(/two distinct assigned partner wallets accept/i)).toBeVisible();
@@ -48,7 +50,7 @@ test("unknown Learn topics return 404, and guest Terms explain legacy D3 and v4 
   await expect(page.getByText(/25%/i)).toHaveCount(0);
 
   await page.goto("/docs#rules");
-  await expect(page.getByText(/D4 cause donations do not automatically send a percentage to either shared pool/i)).toBeVisible();
+  await expect(page.getByText(/New Cause v2 donations include a 1% Vault fee in the entered total/i)).toBeVisible();
   await expect(page.getByText(/Two assigned, distinct Testnet partner wallets must accept first/i)).toBeVisible();
   await expect(page.getByText(/rolling 24-hour cap of 20% of the current balance/i)).toBeVisible();
 });

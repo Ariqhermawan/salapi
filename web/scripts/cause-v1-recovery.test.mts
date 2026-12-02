@@ -118,11 +118,11 @@ test("pending donation lookup is bound to the current owner, wallet, contract, c
   await assert.rejects(api.readPendingCauseV1Donation(otherOwnerId, "7"), /account changed/);
 });
 
-test("donation recovery checks the saved hash and blocks a fresh prepare while it is unresolved", async () => {
+test("legacy v1 donation recovery remains read-only while new preparation and confirmation are blocked", async () => {
   const hash = "c".repeat(64);
-  const calls = { checked: [] as string[], statuses: [] as unknown[], prepared: 0, intents: 0, submits: 0 };
+  const calls = { checked: [] as string[], statuses: [] as unknown[], prepared: 0, intents: 0, consumed: 0, submits: 0 };
   let transactionResult: { ok: false; pending: boolean; hash: string; error?: string } = { ok: false, pending: true, hash };
-  let pendingDonation: { campaignId: string; status: string; transactionHash: string } | null = { campaignId: "7", status: "pending", transactionHash: hash };
+  const pendingDonation: { campaignId: string; status: string; transactionHash: string } | null = { campaignId: "7", status: "pending", transactionHash: hash };
   const campaign = { id: "7", title: "Saved cause", state: "Funding", paused: false,
     config: { fundingDeadline: "1900000000", organizerFeeBps: 0 }, stages: [] };
   const api = load<typeof import("../app/cause-v1-actions.ts")>("../app/cause-v1-actions.ts", {
@@ -133,7 +133,7 @@ test("donation recovery checks the saved hash and blocks a fresh prepare while i
     "@/lib/money": { marketUsdToStroops: () => 1n }, "@/lib/cause-v1-money": { causeV1DonationSplit: () => ({}) },
     "@/lib/username-onboarding": { USERNAME_PATTERN: /^[a-z0-9_]+$/ },
     "@/lib/server/confirmationIntent": { getConfirmationWallet: async () => ({ ownerId, address: walletAddress }),
-      consumeConfirmationIntent() {}, createConfirmationIntent: async () => { calls.intents++; return {}; }, cancelConfirmationIntent() {} },
+      consumeConfirmationIntent: async () => { calls.consumed++; return {}; }, createConfirmationIntent: async () => { calls.intents++; return {}; }, cancelConfirmationIntent() {} },
     "@/lib/server/userWallet": { getAuthenticatedSigner() {} },
     "@/lib/server/accountWallet": { readAccountWallet: async () => ({ ok: false, code: "guest" }) },
     "@/lib/server/accountSpending": { readAccountSpending: async (expectedAddress: string) => {
@@ -170,15 +170,15 @@ test("donation recovery checks the saved hash and blocks a fresh prepare while i
   assert.equal(calls.submits, 0, "reconciliation never submits the stored transaction again");
   const prepared = await api.causeV1PrepareDonation("7", "5.00");
   assert.equal(prepared.ok, false);
-  if (!prepared.ok) assert.match(prepared.error, /previous donation is still being confirmed/);
+  if (!prepared.ok) assert.match(prepared.error, /New donations to legacy Cause v1 are closed/);
   assert.equal(calls.prepared, 0);
   assert.equal(calls.intents, 0);
-  pendingDonation = null;
-  const insufficient = await api.causeV1PrepareDonation("7", "5.00");
-  assert.equal(insufficient.ok, false);
-  if (!insufficient.ok) assert.match(insufficient.error, /balance is too low/);
-  assert.equal(calls.prepared, 0, "an insufficient wallet cannot prepare a donation transaction");
-  assert.equal(calls.intents, 0, "an insufficient wallet cannot create a confirmation intent");
+  const confirmation = await api.causeV1ConfirmDonation("legacy-intent");
+  assert.equal(confirmation.ok, false);
+  if (!confirmation.ok) assert.match(confirmation.error, /New donations to legacy Cause v1 are closed/);
+  assert.equal(calls.consumed, 1, "an old unsubmitted review is consumed without submitting its transaction");
+  assert.equal(calls.prepared, 0);
+  assert.equal(calls.intents, 0);
   transactionResult = { ok: false, pending: false, hash, error: "Transaction failed." };
   const failed = await api.causeV1CheckDonation(hash);
   assert.equal(failed.ok, false);
@@ -200,13 +200,18 @@ test("create and donation screens restore from server hashes and check unknown t
   assert.match(kyc, /causeV1DraftReturnPath\(searchParams\.get\("returnTo"\)\)/);
   assert.match(detail, /causeV1PendingDonation\(campaign\.id\)/);
   assert.match(detail, /causeV1DonationPath\(campaign\.id, "success", \{ tx: result\.pending\.transactionHash \}\)/);
+  assert.match(detail, /Browse current Causes/);
+  assert.match(detail, /if \(initialDonate && fundingPhase && pendingDonationChecked\) router\.replace\("\/causes"\)/);
+  assert.match(detail, /onClick=\{\(\) => router\.push\("\/causes"\)\}>Browse current Causes/);
   assert.match(donation, /causeV1CheckDonation\(tx\)/);
   assert.match(donation, /causeV1ConfirmDonation\(preview\.intentId\)/);
   assert.match(donation, /actionLock\.current/);
-  assert.match(actions, /readPendingCauseV1Donation\(wallet\.ownerId, campaign\.id\)/);
-  assert.match(actions, /A previous donation is still being confirmed/);
+  assert.match(actions, /New donations to legacy Cause v1 are closed/);
+  assert.match(actions, /causeV1PrepareDonation\(campaignIdValue: unknown, amountUsdValue: unknown\)/);
   assert.doesNotMatch(donation, /causeV1ConfirmDonation\(pendingHash\)/);
   assert.match(actions, /failed: true as const/);
+  const donationRoute = source("../components/screens/CauseV1DonationRoute.tsx");
+  assert.match(donationRoute, /if \(step !== "success"\) redirect\("\/causes"\)/);
 });
 
 test("cause metadata edit binds the updated story and title to the current campaign and Testnet call", async () => {

@@ -405,6 +405,7 @@ fn donation_crossing_net_goal_closes_funding_and_releases_nearest_stroop_fees() 
     assert_eq!(c.donor_count, 3);
     assert_eq!(c.escrow, 30_000);
     assert_eq!(c.stages.get(0).unwrap().funded, 27_900);
+    assert_eq!(c.stages.get(0).unwrap().funded + 300 + 300 + 1_500, c.total);
     assert_eq!(s.balance(&s.vault), 0);
     assert_eq!(s.balance(&s.salapi), 0);
     assert_eq!(s.balance(&donor), before - 10_000);
@@ -420,6 +421,8 @@ fn donation_crossing_net_goal_closes_funding_and_releases_nearest_stroop_fees() 
     assert_eq!(s.balance(&s.salapi), 300);
     assert_eq!(s.balance(&s.cfg.creator), 1_500);
     assert_eq!(s.balance(&s.cfg.beneficiary), 27_900);
+    assert_eq!(s.balance(&s.vault) + s.balance(&s.salapi) + s.balance(&s.cfg.creator)
+        + s.balance(&s.cfg.beneficiary), c.total);
     assert_eq!(s.client().campaign(&id).state, State::Released);
     assert_eq!(s.client().campaign(&id).escrow, 0);
 }

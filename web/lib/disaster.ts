@@ -5,6 +5,7 @@ export { formatStroops } from "./format-stroops.ts";
 export type DisasterAction = ["Disburse", string, bigint] | ["Pause"] | ["Unpause"];
 export type DisasterEventKind = "contribution" | "payout" | "other";
 const MAX_AMOUNT = pesosToStroopsExact("1000000000")!;
+const MAX_U64 = (1n << 64n) - 1n;
 
 /** Split a verified stroop total without floating-point rounding. An odd stroop goes to the second share. */
 export function splitStroopsEqually(total: unknown): [bigint, bigint] | null {
@@ -36,6 +37,27 @@ export function describeDisasterEvent(action: string, value: unknown, topicParty
       { wallet: value[2] as string, amount: (value[3] as bigint).toString() },
       { wallet: value[4] as string, amount: (value[5] as bigint).toString() },
     ] } : {}),
+  };
+}
+
+/** A Cause v2 `released` event reports the fee committed in the same atomic
+ * transaction. Only positive, structurally valid Vault fees become activity. */
+export function describeCauseVaultRelease(campaignId: unknown, stageIndex: unknown, value: unknown) {
+  const id = typeof campaignId === "bigint" ? campaignId
+    : typeof campaignId === "number" && Number.isSafeInteger(campaignId) ? BigInt(campaignId) : -1n;
+  const stage = typeof stageIndex === "bigint" ? stageIndex
+    : typeof stageIndex === "number" && Number.isSafeInteger(stageIndex) ? BigInt(stageIndex) : -1n;
+  if (id < 1n || id > MAX_U64 || stage < 0n || stage > 5n || !Array.isArray(value) || value.length !== 4
+    || value.some(amount => typeof amount !== "bigint" || amount < 0n)) return null;
+  const vaultFee = value[1] as bigint;
+  if (vaultFee <= 0n) return null;
+  return {
+    action: "Cause donation fee",
+    kind: "contribution" as const,
+    counterparty: null,
+    amount: vaultFee.toString(),
+    causeId: id.toString(),
+    stageIndex: Number(stage),
   };
 }
 

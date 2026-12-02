@@ -9,7 +9,6 @@ import { marketUsdToStroops } from "@/lib/money";
 import { causeV1DonationSplit } from "@/lib/cause-v1-money";
 import { USERNAME_PATTERN } from "@/lib/username-onboarding";
 import { readAccountWallet } from "@/lib/server/accountWallet";
-import { readAccountSpending } from "@/lib/server/accountSpending";
 import { getConfirmationWallet, consumeConfirmationIntent, createConfirmationIntent, cancelConfirmationIntent } from "@/lib/server/confirmationIntent";
 import { getAuthenticatedSigner } from "@/lib/server/userWallet";
 import { causeCampaignV1Id, causeCampaignV2Id, CONTRACTS, readContract, sc, prepareContractCallAs,
@@ -28,6 +27,17 @@ import type { CauseV1Campaign } from "@/lib/cause-campaign-v1";
 
 const MAX_DONATION_STROOPS = 9_223_372_036_854_775_807n;
 const APP_ORIGIN = new URL(process.env.NEXT_PUBLIC_SITE_URL ?? "https://salapi.app");
+
+type CauseV1DonationPreview = {
+  ok: true; intentId: string; campaignId: string; title: string; amountUsd: string; quoteUsdPerXlm: number;
+  amountStroops: string; netStroops: string; vaultFeeStroops: string; salapiFeeStroops: string;
+  organizerFeeStroops: string; feeStroops: string; expiresAt: string;
+} | { ok: false; error: string };
+type CauseV1DonationResult = {
+  ok: true; campaignId: string; title: string; action: "donate"; amountUsd: string; quoteUsdPerXlm: number;
+  grossStroops: string; vaultFeeStroops: string; salapiFeeStroops: string; organizerFeeStroops: string;
+  netStroops: string; transactionHash: string; transactionLink: string; hash: string; link: string;
+} | { ok: false; error: string; pending?: true; hash?: string; link?: string };
 
 function fail(error: unknown) {
   return { ok: false as const, error: error instanceof Error ? error.message : "Cause could not be saved." };
@@ -295,28 +305,6 @@ function canonicalJson(value: unknown): string {
   return `{${Object.keys(record).sort().map(key => `${JSON.stringify(key)}:${canonicalJson(record[key])}`).join(",")}}`;
 }
 
-function checkedDonationPayload(value: unknown, walletAddress: string, contractId: string,
-  campaign: CauseV1Campaign, now: bigint) {
-  if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("The saved donation review is invalid.");
-  const p = value as Record<string, unknown>;
-  if (p.kind !== "cause_v1_donate" || p.contractId !== contractId || p.donor !== walletAddress
-    || p.campaignId !== campaign.id || p.token !== CONTRACTS.tokenXlmSac
-    || canonicalJson(p.snapshot) !== canonicalJson(causeSnapshot(campaign)))
-    throw new Error("Cause details changed. Refresh and review the donation again.");
-  if (campaign.state !== "Funding" || campaign.paused || now >= BigInt(campaign.config.fundingDeadline))
-    throw new Error("Cause funding is closed. Refresh the cause before donating.");
-  if (typeof p.amountStroops !== "string" || !/^[1-9]\d{0,18}$/.test(p.amountStroops))
-    throw new Error("The reviewed donation amount is invalid.");
-  const amount = BigInt(p.amountStroops);
-  const split = causeV1DonationSplit(amount, campaign.config.organizerFeeBps);
-  const expectedSplit = p.split && typeof p.split === "object" && !Array.isArray(p.split)
-    ? p.split as Record<string, unknown> : null;
-  if (!expectedSplit || expectedSplit.gross !== split.gross.toString() || expectedSplit.vault !== split.vault.toString()
-    || expectedSplit.salapi !== split.salapi.toString() || expectedSplit.organizer !== split.organizer.toString()
-    || expectedSplit.net !== split.net.toString()) throw new Error("The reviewed fee split changed. Review the donation again.");
-  return { amount, split, args: [sc.u64(BigInt(campaign.id)), sc.addr(walletAddress), sc.i128(amount)] };
-}
-
 async function causeV1RatingEligibility(contractId: string, campaignId: string, walletAddress: string) {
   const [rawCampaign, contribution] = await Promise.all([
     readContract(contractId, "campaign", [sc.u64(BigInt(campaignId))]),
@@ -384,99 +372,16 @@ export async function causeV1ConfirmPublish(intentId: string, contractIdValue?: 
   } catch (error) { return fail(error); }
 }
 
-export async function causeV1PrepareDonation(campaignIdValue: unknown, amountUsdValue: unknown) {
-  try {
-    if (typeof campaignIdValue !== "string" || typeof amountUsdValue !== "string"
-      || !/^\d{1,9}(?:\.\d{1,2})?$/.test(amountUsdValue.trim())) throw new Error("Enter a valid donation amount in USD.");
-    const amountUsd = amountUsdValue.trim();
-    const cents = Math.round(Number(amountUsd) * 100);
-    if (!Number.isSafeInteger(cents) || cents < 100 || cents > 100_000_000_00) throw new Error("Enter a donation of at least $1.");
-    const wallet = await getConfirmationWallet();
-    const contractId = causeCampaignV1Id();
-    if (!contractId) throw new Error("Cause v1 is not configured.");
-    const campaignId = BigInt(campaignIdValue);
-    if (!/^[1-9]\d{0,19}$/.test(campaignIdValue) || campaignId > (1n << 64n) - 1n)
-      throw new Error("Invalid cause ID.");
-    const [version, token, nowValue, rawCause, quote] = await Promise.all([
-      readContract(contractId, "version"), readContract(contractId, "token"), readContract(contractId, "clock"),
-      readContract(contractId, "campaign", [sc.u64(campaignId)]), getMarketPrices({ forceRefresh: true }),
-    ]);
-    const campaign = parseCauseV1Campaign(rawCause);
-    if (version !== 1 || token !== CONTRACTS.tokenXlmSac || campaign.id !== campaignId.toString()
-      || typeof nowValue !== "bigint" || nowValue <= 0n) throw new Error("Cause v1 is unavailable. Try again.");
-    if (campaign.state !== "Funding" || campaign.paused || nowValue >= BigInt(campaign.config.fundingDeadline))
-      throw new Error("Cause funding is closed. Refresh the cause before donating.");
-    if (await readPendingCauseV1Donation(wallet.ownerId, campaign.id))
-      throw new Error("A previous donation is still being confirmed. Check its status before donating again.");
-    if (quote.status !== "fresh") throw new Error("A current XLM/USD quote is unavailable. Try again before donating.");
-    const amount = marketUsdToStroops(amountUsd, quote.assets.xlm.prices.usd);
-    if (amount === null) throw new Error("The USD amount could not be converted to XLM.");
-    const spending = await readAccountSpending(wallet.address);
-    if (!spending.ok || spending.ownerId !== wallet.ownerId || !/^\d{1,20}$/.test(spending.balance.availableStroops))
-      throw new Error("Your available Testnet XLM balance could not be confirmed. No donation was prepared.");
-    const available = BigInt(spending.balance.availableStroops);
-    if (amount > available)
-      throw new Error("Your available Testnet XLM balance is too low for this donation. Add money and try again.");
-    const split = causeV1DonationSplit(amount, campaign.config.organizerFeeBps);
-    const payload = { kind: "cause_v1_donate", contractId, campaignId: campaign.id, donor: wallet.address,
-      token: CONTRACTS.tokenXlmSac, amountUsd, amountStroops: amount.toString(),
-      quoteUsdPerXlm: quote.assets.xlm.prices.usd, quoteAt: quote.assets.xlm.updatedAt,
-      split: { gross: split.gross.toString(), vault: split.vault.toString(), salapi: split.salapi.toString(),
-        organizer: split.organizer.toString(), net: split.net.toString() }, snapshot: causeSnapshot(campaign) };
-    const args = [sc.u64(campaignId), sc.addr(wallet.address), sc.i128(amount)];
-    const prepared = await prepareContractCallAs(wallet.address, contractId, "donate", args);
-    if (!/^[1-9]\d{0,15}$/.test(prepared.feeStroops) || amount + BigInt(prepared.feeStroops) > available)
-      throw new Error("Your available Testnet XLM balance is too low for this donation and network fee. Add money and try again.");
-    const intent = await createConfirmationIntent({ action: "cause_v1_donate", payload,
-      transactionXdr: prepared.transactionXdr, feeStroops: prepared.feeStroops, expectedWallet: wallet });
-    return { ok: true as const, intentId: intent.id, campaignId: campaign.id, title: campaign.title,
-      amountUsd, quoteUsdPerXlm: quote.assets.xlm.prices.usd, amountStroops: split.gross.toString(),
-      netStroops: split.net.toString(), vaultFeeStroops: split.vault.toString(), salapiFeeStroops: split.salapi.toString(),
-      organizerFeeStroops: split.organizer.toString(), feeStroops: intent.feeStroops, expiresAt: intent.expiresAt };
-  } catch (error) { return fail(error); }
+export async function causeV1PrepareDonation(campaignIdValue: unknown, amountUsdValue: unknown): Promise<CauseV1DonationPreview> {
+  void campaignIdValue;
+  void amountUsdValue;
+  return { ok: false as const, error: "New donations to legacy Cause v1 are closed. Browse current Causes to give through Cause v2." };
 }
 
-export async function causeV1ConfirmDonation(intentId: string) {
+export async function causeV1ConfirmDonation(intentId: string): Promise<CauseV1DonationResult> {
   try {
-    const intent = await consumeConfirmationIntent(intentId, "cause_v1_donate");
-    const signer = await getAuthenticatedSigner(intent.ownerId);
-    if (signer.demo || signer.publicKey !== intent.walletAddress) throw new Error("Your signed-in wallet changed. Review the donation again.");
-    const contractId = causeCampaignV1Id();
-    if (!contractId) throw new Error("Cause v1 is not configured.");
-    const p = intent.payload as Record<string, unknown>;
-    const campaignIdValue = typeof p.campaignId === "string" ? p.campaignId : "";
-    if (!/^[1-9]\d{0,19}$/.test(campaignIdValue) || BigInt(campaignIdValue) > (1n << 64n) - 1n)
-      throw new Error("The saved cause ID is invalid.");
-    const [version, token, nowValue, rawCause] = await Promise.all([
-      readContract(contractId, "version"), readContract(contractId, "token"), readContract(contractId, "clock"),
-      readContract(contractId, "campaign", [sc.u64(BigInt(campaignIdValue))]),
-    ]);
-    const campaign = parseCauseV1Campaign(rawCause);
-    if (version !== 1 || token !== CONTRACTS.tokenXlmSac || typeof nowValue !== "bigint")
-      throw new Error("Cause v1 is unavailable. The donation was not submitted.");
-    const checked = checkedDonationPayload(intent.payload, signer.publicKey, contractId, campaign, nowValue);
-    const hash = preparedContractCallHashAs(signer.secret, intent.transactionXdr,
-      { source: signer.publicKey, contractId, method: "donate", args: checked.args, feeStroops: intent.feeStroops });
-    await saveCauseV1Operation({ ownerId: intent.ownerId, campaignId: campaign.id, action: "donate",
-      transactionHash: hash, transactionXdr: intent.transactionXdr, feeStroops: intent.feeStroops,
-      amountStroops: checked.split.gross.toString(), payload: intent.payload });
-    const result = await submitPreparedContractCallAs(signer.secret, intent.transactionXdr,
-      { source: signer.publicKey, contractId, method: "donate", args: checked.args, feeStroops: intent.feeStroops });
-    if (!result.ok) {
-      if (result.pending) {
-        await setCauseV1OperationStatus(intent.ownerId, hash, "pending");
-        return { ok: false as const, pending: true as const, hash, link: txLink(hash), error: "Donation is still being confirmed. Do not donate again yet." };
-      }
-      await setCauseV1OperationStatus(intent.ownerId, hash, "failed", { error: result.error.slice(0, 500) });
-      return { ok: false as const, error: result.error, hash, link: txLink(hash) };
-    }
-    const receipt = { campaignId: campaign.id, title: campaign.title, action: "donate",
-      amountUsd: typeof p.amountUsd === "string" ? p.amountUsd : "", quoteUsdPerXlm: p.quoteUsdPerXlm,
-      grossStroops: checked.split.gross.toString(), vaultFeeStroops: checked.split.vault.toString(),
-      salapiFeeStroops: checked.split.salapi.toString(), organizerFeeStroops: checked.split.organizer.toString(),
-      netStroops: checked.split.net.toString(), transactionHash: result.hash, transactionLink: txLink(result.hash) };
-    await setCauseV1OperationStatus(intent.ownerId, hash, "confirmed", receipt);
-    return { ok: true as const, ...receipt, hash: result.hash, link: txLink(result.hash) };
+    await consumeConfirmationIntent(intentId, "cause_v1_donate");
+    throw new Error("New donations to legacy Cause v1 are closed. Browse current Causes to give through Cause v2.");
   } catch (error) { return fail(error); }
 }
 

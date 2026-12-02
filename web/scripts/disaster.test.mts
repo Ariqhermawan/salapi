@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { Keypair } from "@stellar/stellar-sdk";
-import { describeDisasterEvent, disasterError, disasterProposalId, formatStroops, parseDisasterAction, requireDisasterMembership, splitStroopsEqually } from "../lib/disaster.ts";
+import { describeCauseVaultRelease, describeDisasterEvent, disasterError, disasterProposalId, formatStroops, parseDisasterAction, requireDisasterMembership, splitStroopsEqually } from "../lib/disaster.ts";
 
 const [a, b, c, outsider] = Array.from({ length: 4 }, () => Keypair.random().publicKey());
 const signers = [a, b, c];
@@ -37,6 +37,20 @@ test("D3 activity classifies only contributions and executed disbursements as mo
     action: "Pair payout", kind: "payout", counterparty: null, amount: "5",
     recipients: [{ wallet: a, amount: "2" }, { wallet: b, amount: "3" }],
   });
+});
+
+test("Cause v2 Vault activity accepts only positive, valid released-stage fees", () => {
+  assert.deepEqual(describeCauseVaultRelease(42n, 1, [9_300n, 100n, 100n, 500n]), {
+    action: "Cause donation fee", kind: "contribution", counterparty: null,
+    amount: "100", causeId: "42", stageIndex: 1,
+  });
+  for (const input of [
+    [42n, 1, [9_300n, 0n, 100n, 500n]],
+    [0n, 1, [9_300n, 100n, 100n, 500n]],
+    [42n, 6, [9_300n, 100n, 100n, 500n]],
+    [42n, 1, [9_300n, 100, 100n, 500n]],
+    [42n, 1, [9_300n, -1n, 100n, 500n]],
+  ] as const) assert.equal(describeCauseVaultRelease(input[0], input[1], input[2]), null);
 });
 
 test("D3 rejects malformed, negative, zero, numeric, and oversized money", () => {

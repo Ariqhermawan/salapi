@@ -14,6 +14,10 @@ test("v4 every contribution phase uses the single-navigation-reserve layout", ()
 test("v4 explains the shared fund with a small safe illustration and live contract rules", () => {
   assert.match(screen, /<h1>Disaster Vault<\/h1>/);
   assert.match(controls, /Contributions gather in one shared Testnet fund, separate from personal wallets/);
+  assert.match(screen, /New Cause v2 donations include a 1% Vault fee in the amount entered/);
+  assert.match(controls, /Cause v2 donations include a 1% Vault fee in the entered total/);
+  assert.match(controls, /Create an urgent cause/);
+  assert.match(controls, /Direct deposits and Cause v2 fees/);
   assert.match(screen, /<h1>Contribute<\/h1>/);
   assert.match(screen, /aria-label="Contribution destination"/);
   assert.match(controls, /disaster-vault-empty\.webp/);
@@ -120,4 +124,13 @@ test("the live Vault response comes from the indexed v2 publication catalog and 
   assert.match(cause, /campaign\.metadataHash !== record\.metadataHash/);
   assert.match(cause, /photo\.sha256 === file\.sha256/);
   assert.doesNotMatch(screen, /Bantayan Island|Tulong Cebu Relief|Bangon Marikina/);
+});
+
+test("Cause v2 Vault activity requires both its release record and matching native transfer to v4", () => {
+  const action = readFileSync(new URL("../app/disaster-v4-actions.ts", import.meta.url), "utf8");
+  assert.match(action, /causeCampaignV2Id\(\)/);
+  assert.match(action, /topics: \[\[sc\.sym\("released"\)/);
+  assert.match(action, /sc\.addr\(causeV2\)[\s\S]*sc\.addr\(id\)[\s\S]*sc\.sym\("native"\)/);
+  assert.match(action, /amount\.toString\(\) !== description\.amount/);
+  assert.match(action, /describeCauseVaultRelease/);
 });
