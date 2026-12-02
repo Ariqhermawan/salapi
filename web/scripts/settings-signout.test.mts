@@ -93,16 +93,16 @@ test("client setup failure also leaves a retryable error", async () => {
   assert.deepEqual(screen.state, { pending: false, error: true });
 });
 
-test("only successful global sign out redirects and holds the guard until unload", async () => {
+test("only successful global sign out reloads to the guest You page and holds the guard until unload", async () => {
   const screen = setup(async () => ({ error: null }));
   await screen.signOut();
   assert.deepEqual(screen.calls.auth, [[]], "Keep the existing SDK default global scope, without substituting local scope");
-  assert.deepEqual(screen.calls.redirects, ["https://salapi.example/signin"]);
+  assert.deepEqual(screen.calls.redirects, ["https://salapi.example/you"]);
   assert.deepEqual(screen.calls.pushes, []);
   assert.deepEqual(screen.state, { pending: true, error: false });
   await screen.signOut();
   assert.equal(screen.calls.auth.length, 1, "Navigation has not unloaded the component yet; another click must not send again");
-  assert.deepEqual(screen.calls.redirects, ["https://salapi.example/signin"]);
+  assert.deepEqual(screen.calls.redirects, ["https://salapi.example/you"]);
 });
 
 test("two synchronous clicks issue one request before React can rerender", async () => {
@@ -130,7 +130,7 @@ test("retry clears the previous error, waits, and redirects only after confirmat
   assert.deepEqual(screen.calls.redirects, []);
   retry.resolve({ error: null });
   await pending;
-  assert.deepEqual(screen.calls.redirects, ["https://salapi.example/signin"]);
+  assert.deepEqual(screen.calls.redirects, ["https://salapi.example/you"]);
   assert.equal(screen.state.error, false);
 });
 
@@ -164,10 +164,15 @@ test("the account button is wired to this handler, busy state and localized retr
   assert.equal(attribute(logout[0], "aria-busy")?.initializer?.getText(ast), "{signOutPending}");
   assert.ok(logout[0].children.some(child => ts.isJsxExpression(child)
     && child.expression?.getText(ast) === 'signOutPending ? c.signingOut : t("settings.signOut")'));
-  const accountRow = settingRows.find(row => attribute(row, "onClick")?.initializer?.getText(ast) === "{signOut}");
-  assert.ok(accountRow, "Production Settings sign out uses the shared accessible SettingRow button");
-  assert.equal(attribute(accountRow!, "disabled")?.initializer?.getText(ast), "{signOutPending}");
-  assert.equal(attribute(accountRow!, "busy")?.initializer?.getText(ast), "{signOutPending}");
+  // v4.2 (You57): the Sign out row only asks, "Sign out?", and the sheet's danger button signs out.
+  assert.equal(settingRows.filter(row => attribute(row, "onClick")?.initializer?.getText(ast) === "{signOut}").length, 0);
+  const askRow = buttons.find(button => attribute(button, "onClick")?.initializer?.getText(ast) === "{() => { setSignOutError(false); setLeaving(true); }}");
+  assert.ok(askRow, "The Sign out row opens the confirmation sheet instead of signing out at once");
+  assert.equal(attribute(askRow!, "type")?.initializer?.getText(ast), '"button"');
+  const sheet = source.match(/<BottomSheet open=\{leaving\}[\s\S]*?<\/BottomSheet>/)?.[0] ?? "";
+  assert.match(sheet, /title=\{p\.signOutQuestion\}/);
+  assert.match(sheet, /onClick=\{signOut\}/, "Only the sheet's confirm button runs the handler");
+  assert.match(sheet, /onClick=\{closeSignOut\}>\{p\.cancel\}/);
   const failure = alerts.find(alert => alert.children.some(child => ts.isJsxExpression(child) && child.expression?.getText(ast) === "c.signOutError"));
   assert.ok(failure, "Expose the localized failure in an accessible inline alert");
   assert.equal(failure.parent.getText(ast), 'signOutError ? <p role="alert" className={styles.loadError}>{c.signOutError}</p> : null');

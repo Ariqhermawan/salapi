@@ -15,6 +15,7 @@ import { PREVIEW_WALLET } from "../lib/local-preview.ts";
 import { accountPhotoCopy } from "../lib/i18n/account-photo.ts";
 import { requireWalletState } from "../lib/wallet-state.ts";
 import { DEFAULT_THEME_CHOICE, themeChoiceName } from "../lib/ui/theme.ts";
+import { accountParityCopy } from "../lib/i18n/account-parity.ts";
 
 const source = readFileSync(new URL("../components/screens/SettingsScreen.tsx", import.meta.url), "utf8");
 const compiled = ts.transpileModule(source, {
@@ -86,6 +87,14 @@ function loadScreen({
       if (dependency === "react") return hooks;
       if (dependency === "react/jsx-runtime") return jsxRuntime;
       if (dependency.startsWith("@phosphor-icons/react/")) return new Proxy({}, { get: () => () => null });
+      if (dependency === "@remixicon/react") return new Proxy({}, { get: () => () => null });
+      if (dependency === "@/lib/i18n/account-parity") return { accountParityCopy };
+      // The sheet and toast are portals into the phone frame; SSR shows the sheet's content only while open.
+      if (dependency === "./AccountKit") return {
+        BottomSheet: (props: { open: boolean; title: string; children: React.ReactNode }) => props.open ? React.createElement("div", { role: "dialog", "aria-label": props.title }, props.children) : null,
+        useToast: () => [null, () => {}],
+      };
+      if (dependency === "./useAccountCounts") return { useAccountCounts: () => ({ causes: null, saved: null }) };
       if (dependency === "@supabase/supabase-js") return { isAuthSessionMissingError };
       if (dependency === "next/image") return { default: (props: { alt: string }) => React.createElement("span", null, props.alt) };
       if (dependency === "next/navigation") return { useRouter: () => ({ push: routerPush }) };
@@ -274,8 +283,10 @@ test("verified handle replaces the placeholder without ever offering Claim", asy
   profileState(html, "ready");
   assert.ok(html.includes("@ariqhermawan"));
   assert.match(html, /data-avatar-name="ariqhermawan"/);
-  assert.ok(html.includes(`>${translate("en", "settings.change")}<`));
+  // A claimed name is read-only (You57): it is shown, with no Change and no Claim.
+  assert.ok(!html.includes(`>${translate("en", "settings.change")}<`));
   assert.ok(!html.includes(`>${translate("en", "settings.claim")}<`));
+  assert.match(html, /class="preferenceValue">@ariqhermawan<\/span>/);
   assert.deepEqual(h.snapshot().name, "ariqhermawan");
 });
 
@@ -293,14 +304,14 @@ test("a confirmed no-handle result waits for auth before showing identity or Cla
   const html = h.render();
   profileState(html, "ready");
   assert.ok(html.includes(accountCopy("en").guestAccount));
-  assert.ok(html.includes(accountCopy("en").sharedDemoWallet));
+  assert.ok(html.includes(accountCopy("en").guestAccountDetails));
   assert.ok(!html.includes(accountCopy("en").managedWallet));
   assert.ok(html.includes(`>${translate("en", "settings.claim")}<`));
   assert.ok(html.includes(`data-avatar-name="${accountCopy("en").guestAccount}"`));
 });
 
 for (const locale of LOCALES) {
-  test(`${locale}: a confirmed live guest is explicitly guest with a shared demo Testnet wallet`, async () => {
+  test(`${locale}: a confirmed live guest is explicitly guest and told what signing in shows`, async () => {
     const h = harness({ locale }); h.render(); h.mount();
     h.identity.resolve({ ok: true, handle: null });
     h.auth.resolve({ data: { user: null }, error: null });
@@ -309,7 +320,7 @@ for (const locale of LOCALES) {
     profileState(html, "ready", locale);
     const c = accountCopy(locale);
     assert.ok(html.includes(`class="profileName">${c.guestAccount}</span>`));
-    assert.ok(html.includes(`class="profileSub">${c.sharedDemoWallet}</span>`));
+    assert.ok(html.includes(`class="profileSub">${c.guestAccountDetails}</span>`));
     assert.ok(html.includes(`data-avatar-name="${c.guestAccount}"`));
     assert.ok(!html.includes(translate(locale, "settings.salapiUser")));
     assert.ok(!html.includes(c.managedWallet));
@@ -328,8 +339,8 @@ for (const locale of LOCALES) {
     assert.match(html, /class="profileName">fixture@example\.invalid<\/span>/);
     assert.match(html, /data-avatar-name="fixture@example\.invalid"/);
     assert.ok(!html.includes(translate(locale, "settings.salapiUser")));
-    assert.ok(html.includes(accountCopy(locale).managedWallet));
-    assert.ok(!html.includes(accountCopy(locale).sharedDemoWallet));
+    assert.ok(html.includes(`aria-label="${accountCopy(locale).copyWalletAddress}"`), "A signed-in card offers the wallet address, as You57 does");
+    assert.ok(!html.includes(accountCopy(locale).guestAccountDetails));
     assert.ok(!html.includes(accountCopy(locale).guestAccount));
     assert.ok(html.includes(`>${translate(locale, "settings.claim")}<`));
     assert.ok(!html.includes(`>${translate(locale, "signin.signIn")}<`));
@@ -435,7 +446,7 @@ for (const missingMode of ["error result", "rejected request"] as const) {
     await flush();
     profileState(h.render(), "ready");
     assert.ok(h.render().includes(accountCopy("en").guestAccount));
-    assert.ok(h.render().includes(accountCopy("en").sharedDemoWallet));
+    assert.ok(h.render().includes(accountCopy("en").guestAccountDetails));
     assert.ok(!h.render().includes(accountCopy("en").managedWallet));
     assert.ok(h.render().includes(`>${translate("en", "signin.signIn")}<`));
     assert.equal(h.snapshot().authFailed, false);
