@@ -2,6 +2,8 @@
 
 Panduan ini dibaca otomatis oleh Claude Code di repo ini, baik di mesin Ariq maupun Farrel. Isinya cara memperbaiki bug, mengimplementasikan fitur, push, merge, deploy, dan memverifikasi di Production. Semua langkah sudah dipakai dan terbukti jalan (PR #81 dan #82, 28 November 2026), dan fakta CI di bawah dicek terhadap `main` pada 2 Desember 2026.
 
+Pasangannya adalah [docs/product/plan-v42.md](docs/product/plan-v42.md), rencana produk redesign v4.2: backlog per layar, acceptance rule, matriks QA, dan status tiap flow. File ini menjelaskan **cara bekerja**, plan menjelaskan **apa yang dibangun dan sejauh mana**. §2 mengangkat aturan plan yang tidak boleh dilanggar tanpa membaca seluruh plan lebih dulu.
+
 ## 0. Prinsip yang tidak boleh dilanggar
 
 - **Testnet saja.** Salapi berjalan di Stellar Testnet. Jangan pernah menyentuh Mainnet, uang sungguhan, atau kunci sungguhan.
@@ -11,6 +13,8 @@ Panduan ini dibaca otomatis oleh Claude Code di repo ini, baik di mesin Ariq mau
 - **Tanya Ariq dulu sebelum:** migrasi yang mengubah data Production, deploy kontrak baru atau mengubah otoritas kontrak (admin, signer, token ditentukan Ariq), perubahan hak Pro atau pembayaran, menghapus data, dan posting atau mengirim pesan publik.
 - **Rahasia.** Jangan membaca atau mencetak isi `web/.env.local` dan file kunci. Jangan commit `.env*`, kunci Stellar (`S…`), token Supabase, atau `.chrome-profile`.
 - **Laporan jujur.** Sebut tes lulus hanya setelah melihat hasilnya. Sebut apa yang belum dicek.
+- **Source v4.2 menentukan produk.** Layar, navigasi, state, dan flow mengikuti source prototype, bukan tafsiran. Aturannya ada di §2 dan rinciannya di [plan](docs/product/plan-v42.md).
+- **Mock bukan hasil.** Jangan menampilkan data contoh, status sandbox, atau transaksi simulasi sebagai hasil nyata pengguna.
 
 ## 1. Setup sekali per mesin
 
@@ -24,16 +28,31 @@ cp .env.example .env.local               # isi nilainya dari Ariq, jangan di-com
 - Untuk kontrak: Rust stable sesuai `rust-toolchain.toml`, lalu `rustup target add wasm32v1-none` (target yang dipakai CI untuk build WASM, walau `rust-toolchain.toml` masih menyebut `wasm32-unknown-unknown`), dan Stellar CLI.
 - Pastikan `gh auth status` memakai akun yang punya akses push ke repo.
 
-## 2. Alur bug fix dan fitur
+## 2. Aturan produk v4.2
 
-### 2.1 Pahami dulu
+Rencana produk lengkap ada di [docs/product/plan-v42.md](docs/product/plan-v42.md): backlog per layar, acceptance rule, matriks QA, progres per flow, dan checkpoint rilis. Baca bagian yang relevan sebelum menyentuh sebuah layar atau flow. Aturan di bawah berlaku untuk semua pekerjaan produk dan hanya berubah lewat keputusan baru dari Ariq yang ditulis ke plan.
+
+- **Source v4.2 adalah spesifikasi, bukan referensi.** Port markup, CSS, design token, komponen, aset, motion, state transition, dan flow dari source secara langsung. Adapter tipis hanya untuk mengganti batas router/store dengan Next.js, Supabase, wallet, Stellar, atau sandbox. Jangan menyederhanakan, menafsirkan ulang, mengubah urutan, atau mempertahankan layar lama yang berbeda dari source. Bila source dan backend lama bertentangan, backend/API/schema/kontrak yang mengikuti flow source.
+- **Light saja.** Tidak ada target Dark di viewport mana pun. Token Light source adalah golden.
+- **Parity dibuktikan, bukan diklaim.** Buat parity ledger per screen/state: route dan query, entry point, role, data, aksi, transisi, overlay, target Back/Cancel, serta state error/empty/loading. Bandingkan screenshot pada frame internal 390 × 844 dan viewport luar dengan data, locale, font, dan timing yang sama. Diff ditutup berdasarkan source, bukan diterima dengan threshold perkiraan. Rute atau komponen bernama sama tidak membuktikan screen selesai.
+- **Semua write uang memakai Prepare → Confirm → Reconcile.** Intent single-use terikat ke actor, resource, versi kontrak/policy, amount, asset, network, tujuan/memo, fee, dan expiry. Timeout dipulihkan dari hash atau order ID dan tidak boleh memicu pembayaran ulang sebelum status diketahui. Kalau chain/provider sukses tetapi metadata tertunda, retry metadata-nya, jangan transfernya.
+- **Jangan pernah melaporkan simulasi sebagai sukses.** Capability flag menyembunyikan aksi yang belum benar-benar bekerja. State sukses hanya muncul setelah transaksi Testnet atau sandbox terkonfirmasi. Status sandbox (termasuk Sumsub) bukan verifikasi produksi. `Coming soon` tetap disabled persis seperti source.
+- **Integritas migrasi.** Identitas pengguna, wallet, saldo, transaksi pending, escrow, receipt, dan kewajiban payout/refund lama tetap dapat dibaca dan diselesaikan menurut kontrak asalnya. Alur baru boleh memakai schema dan kontrak baru.
+- **Decision gate tidak boleh diisi asumsi.** Pertanyaan produk yang belum dijawab (refund dan timeout Cause, quorum/entropy draw Arisan, pembagian NGO Disaster Vault, referral payout, identitas donor di ticker, security toggle) dijawab dulu oleh Ariq, ditulis ke plan, baru diturunkan ke UI, test, Learn/Terms, dan kontrak.
+- **Definisi selesai.** Satu screen atau flow selesai jika **(1)** setiap state dan interaksinya tercatat di parity ledger, **(2)** screenshot pada ukuran yang sama tidak punya selisih yang belum dijelaskan source, **(3)** E2E dimulai dari entry point yang benar dan memverifikasi final state, **(4)** seluruh aksi yang terlihat aktif memakai backend, wallet, kontrak, dan provider sungguhan di environment yang sesuai, dan **(5)** data/transaksi cocok dengan chain atau provider.
+
+Progres per flow pada checkpoint 2 Desember 2026: Cause 65%, Arisan 61%, Send 73%, Activity 76%, Disaster Vault 62%. Bukti dan gate berikutnya ada di plan. Perbarui angkanya di plan, bukan di file ini.
+
+## 3. Alur bug fix dan fitur
+
+### 3.1 Pahami dulu
 
 1. **Reproduksi.** Untuk bug, buka layarnya di salapi.app (lebar mobile) dan catat apa yang salah. Cek API publik yang relevan, misalnya `/api/public/campaigns` atau `/api/public/circles-testnet?circleId=<slug>`.
 2. **Temukan sumbernya.** `git grep` teks yang terlihat di layar, lalu telusuri alurnya: komponen → `lib/` → server action atau route → kontrak atau Supabase.
 3. **Cari semua pemakai.** Grep setiap pemanggil fungsi yang akan diubah. Daftar layar yang menampilkan data yang sama (contoh untuk kampanye: daftar Causes, detail, halaman `/circles/<slug>`, katalog Home, ticker donasi, Activity).
 4. **Untuk fitur:** cek target desain di prototype (salapi-prototype.pages.dev) dan mode `NEXT_PUBLIC_LOCAL_PREVIEW=1`, karena beberapa layar punya versi prototype yang berbeda dari versi live.
 
-### 2.2 Buat branch dari main terbaru
+### 3.2 Buat branch dari main terbaru
 
 ```bash
 git fetch origin
@@ -42,7 +61,7 @@ git worktree add ../salapi-<topik> -b <tipe>/<topik> origin/main   # atau: git s
 
 Satu topik per PR, diff sekecil mungkin. Nama branch yang dipakai di repo: `feat/…`, `fix/…`, `codex/<topik>-<tanggal>`.
 
-### 2.3 Implementasi
+### 3.3 Implementasi
 
 - Ikuti pola yang sudah ada dan pakai ulang helper di `web/lib/`. Jangan menambah dependency untuk hal yang bisa ditulis beberapa baris.
 - **i18n:** teks UI ada di `web/lib/i18n/*.ts` dalam 4 bahasa (en, tl, id, vi). Banyak kamus memakai kalimat Inggris sebagai key, jadi kalau mengubah teks Inggris, ubah key di komponen dan di kamus sekaligus, lalu perbarui ketiga terjemahan.
@@ -51,7 +70,7 @@ Satu topik per PR, diff sekecil mungkin. Nama branch yang dipakai di repo: `feat
 - **Kontrak Testnet:** ID resmi ada di [docs/operations/deployments.md](docs/operations/deployments.md). Script deploy ada di `scripts/`. Deploy baru hanya dengan otoritas yang ditentukan Ariq.
 - **Katalog Circles:** data contoh di `web/lib/circles/seed.ts` dan terjemahannya di `web/lib/i18n/circles-content.ts`. Foto katalog wajib PNG di `web/public/circles/generated/<id>.png`. Tes mengunci jumlah cause, jadi perbarui tesnya bila menambah cause.
 
-### 2.4 Tes lokal
+### 3.4 Tes lokal
 
 Selalu jalankan dari `web/`:
 
@@ -72,7 +91,7 @@ Jebakan tes yang sering muncul:
 
 **Cek di browser** untuk perubahan UI: `npm run dev`, buka layarnya di lebar mobile, cek console error, dan ambil screenshot. Gambar lazy-load bisa terlihat kosong di screenshot pertama, jadi scroll dan ambil ulang. Layar yang butuh data live (misalnya daftar kampanye Testnet) tidak bisa dites di lokal tanpa env, jadi cek di Production setelah deploy.
 
-### 2.5 Commit dan PR
+### 3.5 Commit dan PR
 
 ```bash
 git add <file yang memang diubah>          # jangan git add -A di checkout yang berantakan
@@ -83,7 +102,7 @@ gh pr create --base main --title "..." --body-file <file>
 
 Isi PR: **What** dan **Why**, **Tested** (perintah dan hasilnya), **Not checked**, dan **langkah Production** (migrasi, data, konfigurasi) bila ada.
 
-### 2.6 CI dan merge
+### 3.6 CI dan merge
 
 CI berjalan untuk setiap push dan PR:
 
@@ -112,7 +131,7 @@ Merge hanya kalau:
 gh pr merge <nomor> --merge
 ```
 
-### 2.7 Deploy dan verifikasi Production
+### 3.7 Deploy dan verifikasi Production
 
 Vercel otomatis men-deploy `main` ke Production (salapi.app). Setelah merge:
 
@@ -130,7 +149,7 @@ Lalu:
 4. Untuk file statis yang berubah, cocokkan ukuran atau hash file di salapi.app dengan isi commit. Untuk perubahan PWA, pastikan `sw.js` menunjukkan versi baru.
 5. Layar yang butuh login: jangan memasukkan password di Production. Minta pemilik akun login sendiri, atau sebut sebagai batas verifikasi.
 
-### 2.8 Migrasi Supabase
+### 3.8 Migrasi Supabase
 
 - Migrasi yang dilacak ada di `web/supabase/migrations/<timestamp>_<nama>.sql`. File `web/supabase/*.sql` di luar folder itu adalah resep setup, bukan migrasi.
 - Production melacak migrasi di `supabase_migrations.schema_migrations`. Versi yang tercatat harus sama dengan timestamp nama file.
@@ -139,7 +158,7 @@ Lalu:
 - Migrasi yang mengubah atau menghapus data Production: tanya Ariq dulu.
 - Setelah migrasi diterapkan, cek ulang dengan query read-only, misalnya jumlah baris dan definisi constraint.
 
-### 2.9 Data kampanye Testnet (Circles QA)
+### 3.9 Data kampanye Testnet (Circles QA)
 
 - Cause contoh di katalog bisa menerima donasi XLM Testnet lewat kampanye D4 yang dihubungkan di tabel `circles_testnet_campaigns`. Judul on-chain-nya selalu `QA Circles: <slug>` dan tidak bisa diubah.
 - **UI tidak boleh menampilkan judul on-chain itu.** Setiap layar yang menampilkan kampanye yang terhubung harus memakai judul dan foto cause dari mapping yang terverifikasi (`circleLinks`), bukan dari pencocokan judul.
@@ -147,7 +166,17 @@ Lalu:
 - Slug baru butuh migrasi yang memperluas check constraint `circle_slug` sebelum baris mapping bisa dimasukkan. Masukkan mapping setelah kode yang mengenal slug itu live.
 - Batch transaksi Testnet (donasi massal, akun fixture) butuh izin Ariq, manifest yang dibekukan, satu penulis, dan berhenti total kalau ada hasil yang tidak jelas.
 
-## 3. Format laporan ke Ariq
+## 4. Keputusan yang masih terbuka
+
+Hal-hal di bawah belum punya satu jawaban. Jangan memilih sendiri diam-diam: pakai default yang disebut, lalu sebutkan pilihanmu di deskripsi PR sampai Ariq menetapkannya di plan.
+
+- **Pin prototype.** Plan mengunci source di `sawargy/salapi-app@ffc854b`, aset di repo disalin dari branch `prototype@c167bd5` ([payment logos](web/public/prototype-payment-logos/README.md)), sedangkan §3.1 menyebut preview `salapi-prototype.pages.dev`. Pakai pin yang disebut plan sampai ada satu sumber resmi.
+- **Ukuran PR.** §3.2 meminta satu topik per PR dengan diff sekecil mungkin, tetapi sprint port terakhir (PR #120) membundel Home, Cause, Sumsub, Notifications, Activity, Send, dan Vault sekaligus. Pecah per flow bila masih mungkin; kalau terpaksa membundel satu sprint port, sebutkan alasannya di PR.
+- **Cause v1 ditutup untuk donasi baru.** Keputusan 2 Desember 2026 mengarahkan pengguna ke katalog Cause v2. Riwayat, refund, receipt tertunda, dan payout v1 tetap tersedia, dan kontrak v1 immutable sehingga blokirnya hanya di aplikasi. Kampanye QA Circles di §3.9 adalah jalur D4 legacy, jadi pastikan jalur yang kamu sentuh memang masih dipakai sebelum menambah data baru di sana.
+- **Staging.** Plan mensyaratkan Supabase, wallet, kontrak, dan provider sandbox staging yang terpisah dari Production. Environment itu belum ada di workflow ini, jadi sebutkan environment yang kamu pakai pada setiap bukti.
+- **Env Production Vercel.** Payout Cause end-to-end masih menunggu owner project menyalakan `CAUSE_CAMPAIGN_V2_CONTRACT_ID` dan `CAUSE_V2_TESTNET_KYC_WAIVER=1`, serta memastikan attestor secret cocok dengan public key yang dipin di kontrak. Jangan mengirim secret lewat chat.
+
+## 5. Format laporan ke Ariq
 
 Tiga poin pendek, satu kalimat per poin:
 
@@ -157,11 +186,13 @@ Tiga poin pendek, satu kalimat per poin:
 
 Simpan log, hash, dan rincian teknis di PR. Status yang dipakai: direncanakan, sedang berjalan, selesai, terverifikasi.
 
-## 4. Checklist cepat
+## 6. Checklist cepat
 
 - [ ] Reproduksi dan temukan akar masalah. Daftar semua layar dan pemanggil yang terdampak.
+- [ ] Baca bagian plan untuk layar/flow ini; tidak ada decision gate yang masih kosong.
 - [ ] Branch baru dari `origin/main` terbaru.
 - [ ] Implementasi minimal, 4 bahasa diperbarui, tidak ada "QA" yang terlihat.
+- [ ] Parity ledger dan screenshot pada ukuran yang sama untuk setiap state yang disentuh.
 - [ ] `tsc`, lint, suite terdampak, lalu semua suite CI lulus di lokal. Cek di browser untuk UI.
 - [ ] Commit dan PR dengan Tested dan Not checked.
 - [ ] CI hijau untuk head yang sama, base masih ujung `main`, tidak ada PR yang bertabrakan.
@@ -170,9 +201,9 @@ Simpan log, hash, dan rincian teknis di PR. Status yang dipakai: direncanakan, s
 - [ ] Semua layar terdampak dicek di salapi.app.
 - [ ] Laporan Hasil, Tes, Bukti.
 
-## 5. Prompt siap kirim ke Claude
+## 7. Prompt siap kirim ke Claude
 
-> Ikuti alur di `CLAUDE.md` untuk tugas ini. Mulai dari `origin/main` terbaru di branch baru. Reproduksi dulu dan cari akar masalahnya, termasuk semua layar yang menampilkan data yang sama. Implementasikan perubahan minimal, jalankan `tsc`, lint, dan suite tes CI yang terdampak, lalu cek di browser. Buka PR dengan catatan Tested dan Not checked. Tunggu CI hijau untuk head yang sama, pastikan base masih ujung `main`, merge, cek deploy Production dan CI `main`, lalu verifikasi di salapi.app. Tanya saya dulu sebelum migrasi yang mengubah data Production, deploy kontrak, atau apa pun yang menyentuh pembayaran. Laporkan dalam format Hasil, Tes, Bukti.
+> Ikuti alur di `CLAUDE.md` untuk tugas ini, dan baca bagian yang relevan di `docs/product/plan-v42.md` sebelum menyentuh layar atau flow apa pun. Mulai dari `origin/main` terbaru di branch baru. Reproduksi dulu dan cari akar masalahnya, termasuk semua layar yang menampilkan data yang sama. Implementasikan perubahan minimal, jalankan `tsc`, lint, dan suite tes CI yang terdampak, lalu cek di browser. Buka PR dengan catatan Tested dan Not checked. Tunggu CI hijau untuk head yang sama, pastikan base masih ujung `main`, merge, cek deploy Production dan CI `main`, lalu verifikasi di salapi.app. Tanya saya dulu sebelum migrasi yang mengubah data Production, deploy kontrak, atau apa pun yang menyentuh pembayaran. Laporkan dalam format Hasil, Tes, Bukti.
 >
 > **Tugas kali ini**
 > [Bug atau fitur, layar yang terdampak, link atau screenshot, dan batasan seperti "lokal dulu" atau "jangan deploy".]
