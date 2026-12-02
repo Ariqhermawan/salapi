@@ -358,6 +358,7 @@
 .receiptRows > div { display:grid; grid-template-columns:auto minmax(0,1fr); align-items:baseline; gap:14px; padding:11px 0; border-bottom:1px solid var(--sl-line); }
 .receiptRows dt { color:var(--sl-sub); font-size:12px; line-height:1.5; }
 .receiptRows dd { min-width:0; margin:0; overflow-wrap:anywhere; color:var(--sl-ink); font-size:13px; font-weight:650; line-height:1.5; text-align:right; }
+.receiptRows .receiptParty { display:inline-flex; align-items:center; gap:7px; vertical-align:middle; }
 .receiptRows .addressRow { grid-template-columns:1fr; gap:4px; }
 .receiptRows .address { color:var(--sl-sub); font-family:var(--font-geist-mono),ui-monospace,monospace; font-size:10px; font-weight:400; text-align:left; }
 .receiptDetails { margin-top:12px; border-top:1px solid var(--sl-line); padding-top:10px; color:var(--sl-sub); font-size:11px; line-height:1.5; }
