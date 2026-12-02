@@ -563,7 +563,8 @@ export default function TransparencyScreen({ initialPhase = "view" }: { initialP
             <img src="/illustrations/disaster-vault-empty.webp" alt="" />
             <div>
               <span className={styles.eyebrow}>{copy("Disaster response")}</span>
-              <h2 id="disaster-empty-title">{copy(featuredResponse?.ok ? "No active verified disaster response yet" : "Disaster response feed unavailable")}</h2>
+              <h2 id="disaster-empty-title">{copy(!featuredResponse ? "Checking the disaster response feed"
+                : featuredResponse.ok ? "No active verified disaster response yet" : "Disaster response feed unavailable")}</h2>
               <p>{featuredResponse?.ok ? copy("Published, active Disaster relief causes will appear here with their verified campaign details.")
                 : copy(featuredResponse?.error ?? "Loading the verified disaster response feed…")}</p>
               {featuredResponse && !featuredResponse.ok && <button type="button" className={styles.disasterRetry} onClick={() => void refresh()}>{copy("Try again")}</button>}
