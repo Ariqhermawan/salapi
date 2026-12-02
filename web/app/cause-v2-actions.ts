@@ -4,6 +4,9 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { Keypair, Networks, StrKey, xdr } from "@stellar/stellar-sdk";
 import { causeV2Struct, parseCauseV2OwnedCampaignPage, type CauseV2Campaign } from "@/lib/cause-campaign-v2";
 import { selectCauseV2PayoutKycMode } from "@/lib/cause-v2-kyc-mode";
+import { causeV2ManageApplied, causeV2ManageSnapshot, CAUSE_V2_MANAGE_METHODS, CAUSE_V2_MANAGE_OPERATION,
+  checkCauseV2ManageAction, parseCauseV2ManageAction,
+  type CauseV2ManageMethod } from "@/lib/cause-v2-manage";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
 import { createConfirmationIntent, consumeConfirmationIntent, getConfirmationWallet } from "@/lib/server/confirmationIntent";
 import { getMarketPrices } from "@/lib/server/marketPrices";
@@ -23,6 +26,10 @@ const PROOF_TABLE = "cause_campaign_v2_proofs";
 const OP_TABLE = "cause_campaign_v2_operations";
 const APP_ORIGIN = new URL(process.env.NEXT_PUBLIC_SITE_URL ?? "https://salapi.app");
 const MAX_U64 = (1n << 64n) - 1n;
+const TX_HASH = /^[a-f0-9]{64}$/;
+
+type CauseV2OperationAction = "donate" | "submit_proof" | "rate" | "release" | "refund"
+  | "set_paused" | "set_unlisted" | "end";
 
 function fail(error: unknown) {
   return { ok: false as const, error: error instanceof Error ? error.message : "Cause action could not be completed." };
@@ -89,7 +96,7 @@ async function requireV2ProofRow(input: { proofId: unknown; ownerId: string; wal
 }
 
 async function saveOperation(input: { ownerId: string; walletAddress: string; contractId: string; campaignId: string;
-  action: "donate" | "submit_proof" | "rate" | "release" | "refund"; transactionHash: string; transactionXdr: string;
+  action: CauseV2OperationAction; transactionHash: string; transactionXdr: string;
   feeStroops: string; amountStroops?: string; payload: Record<string, unknown> }) {
   const { data, error } = await createSupabaseAdmin().from(OP_TABLE).insert({
     owner_id: input.ownerId, wallet_address: input.walletAddress, contract_id: input.contractId,
@@ -769,5 +776,140 @@ export async function causeV2ReadPendingOperation(campaignIdValue: unknown, acti
       throw new Error("The pending cause transaction is invalid.");
     return { ok: true as const, pending: { action: actionValue, status: operation.status,
       transactionHash: operation.transaction_hash, link: txLink(operation.transaction_hash) } };
+  } catch (error) { return fail(error); }
+}
+
+/*
+ * Cause v2 organizer settings. The contract already exposes set_paused,
+ * set_unlisted and end; these actions put them behind the same
+ * Prepare -> Confirm -> Reconcile path Cause v1 uses, so an interrupted
+ * response is always recoverable from the saved transaction hash.
+ */
+
+/** Build the contract arguments for one checked setting. Money never flows through these calls. */
+function causeV2ManageArgs(campaignId: string, checked: { value: boolean | null }) {
+  return checked.value === null ? [sc.u64(BigInt(campaignId))]
+    : [sc.u64(BigInt(campaignId)), sc.bool(checked.value)];
+}
+
+async function pendingCauseV2ManageRow(wallet: { ownerId: string; address: string }, contractId: string,
+  campaignId: string, action: CauseV2ManageMethod) {
+  const { data, error } = await createSupabaseAdmin().from(OP_TABLE).select("campaign_id,action,status,transaction_hash")
+    .eq("owner_id", wallet.ownerId).eq("wallet_address", wallet.address).eq("contract_id", contractId)
+    .eq("campaign_id", campaignId).eq("action", action).in("status", ["submitting", "pending"])
+    .order("created_at", { ascending: false }).limit(1);
+  if (error || !Array.isArray(data)) throw new Error("Pending cause setting status is unavailable.");
+  const operation = data[0] as Record<string, unknown> | undefined;
+  if (!operation) return null;
+  if (operation.campaign_id !== campaignId || operation.action !== action
+    || !["submitting", "pending"].includes(String(operation.status))
+    || typeof operation.transaction_hash !== "string" || !TX_HASH.test(operation.transaction_hash))
+    throw new Error("The pending cause setting is invalid.");
+  return { action, status: String(operation.status), transactionHash: operation.transaction_hash };
+}
+
+/** Any settings transaction this organizer left in flight, so the screen can block a second submission. */
+export async function causeV2PendingManageAction(campaignIdValue: unknown) {
+  try {
+    const wallet = await getConfirmationWallet();
+    const { contractId, campaign } = await readCauseV2Campaign(campaignIdValue);
+    if (campaign.config.creator !== wallet.address) throw new Error("This account cannot manage this cause.");
+    for (const action of CAUSE_V2_MANAGE_METHODS) {
+      const pending = await pendingCauseV2ManageRow(wallet, contractId, campaign.id, action);
+      if (pending) return { ok: true as const, pending, link: txLink(pending.transactionHash) };
+    }
+    return { ok: true as const, pending: null };
+  } catch (error) { return fail(error); }
+}
+
+export async function causeV2PrepareManageAction(campaignIdValue: unknown, actionValue: unknown, value: unknown) {
+  try {
+    const wallet = await getConfirmationWallet();
+    const action = parseCauseV2ManageAction(actionValue);
+    const operation = CAUSE_V2_MANAGE_OPERATION[action];
+    const { contractId, campaign } = await readCauseV2Campaign(campaignIdValue);
+    const checked = checkCauseV2ManageAction(campaign, wallet.address, action, value);
+    if (await pendingCauseV2ManageRow(wallet, contractId, campaign.id, operation.action))
+      throw new Error("A cause setting is still being confirmed. Check its transaction before changing settings again.");
+    const prepared = await prepareContractCallAs(wallet.address, contractId, operation.method,
+      causeV2ManageArgs(campaign.id, checked));
+    const intent = await createConfirmationIntent({ action: operation.intent,
+      payload: { kind: "cause_v2_manage", contractId, campaignId: campaign.id, creator: wallet.address,
+        action, value: checked.value, before: checked.before, snapshot: causeV2ManageSnapshot(campaign) },
+      transactionXdr: prepared.transactionXdr, feeStroops: prepared.feeStroops, expectedWallet: wallet });
+    return { ok: true as const, intentId: intent.id, campaignId: campaign.id,
+      feeStroops: intent.feeStroops, expiresAt: intent.expiresAt };
+  } catch (error) { return fail(error); }
+}
+
+export async function causeV2ConfirmManageAction(intentId: string, actionValue: unknown) {
+  try {
+    const action = parseCauseV2ManageAction(actionValue);
+    const operation = CAUSE_V2_MANAGE_OPERATION[action];
+    const intent = await consumeConfirmationIntent(intentId, operation.intent);
+    const signer = await getAuthenticatedSigner(intent.ownerId);
+    const p = record(intent.payload) ? intent.payload : null;
+    if (signer.demo || signer.publicKey !== intent.walletAddress || p?.kind !== "cause_v2_manage"
+      || p.action !== action || p.contractId !== causeCampaignV2Id() || p.creator !== signer.publicKey
+      || typeof p.campaignId !== "string") throw new Error("The saved setting could not be verified.");
+    const { contractId, campaign } = await readCauseV2Campaign(p.campaignId);
+    if (canonicalJson(causeV2ManageSnapshot(campaign)) !== canonicalJson(p.snapshot))
+      throw new Error("Cause details changed. Refresh and review the setting again.");
+    const checked = checkCauseV2ManageAction(campaign, signer.publicKey, action, p.value);
+    if (checked.before !== p.before) throw new Error("This cause setting changed. Refresh and try again.");
+    const expected = { source: signer.publicKey, contractId, method: operation.method,
+      args: causeV2ManageArgs(campaign.id, checked), feeStroops: intent.feeStroops };
+    const hash = preparedContractCallHashAs(signer.secret, intent.transactionXdr, expected);
+    await saveOperation({ ownerId: intent.ownerId, walletAddress: signer.publicKey, contractId, campaignId: campaign.id,
+      action: operation.action, transactionHash: hash, transactionXdr: intent.transactionXdr,
+      feeStroops: intent.feeStroops, payload: p });
+    const result = await submitPreparedContractCallAs(signer.secret, intent.transactionXdr, expected);
+    if (!result.ok) {
+      await updateOperation(intent.ownerId, signer.publicKey, contractId, hash, result.pending ? "pending" : "failed");
+      return { ok: false as const, pending: result.pending, hash, link: txLink(hash), error: result.error };
+    }
+    const after = await readCauseV2Campaign(campaign.id);
+    if (!causeV2ManageApplied(after.campaign, action, checked.value))
+      throw new Error("Cause setting confirmed; ledger state is still syncing.");
+    const receipt = { campaignId: campaign.id, action: operation.action, value: checked.value,
+      transactionHash: result.hash, transactionLink: txLink(result.hash) };
+    await updateOperation(intent.ownerId, signer.publicKey, contractId, hash, "confirmed", receipt);
+    return { ok: true as const, ...receipt, hash: result.hash, link: txLink(result.hash) };
+  } catch (error) { return fail(error); }
+}
+
+/** Reconcile a settings transaction whose response never arrived. Never resubmits. */
+export async function causeV2CheckManageAction(transactionHashValue: unknown) {
+  try {
+    const wallet = await getConfirmationWallet();
+    if (typeof transactionHashValue !== "string" || !TX_HASH.test(transactionHashValue))
+      throw new Error("Invalid cause transaction hash.");
+    const contractId = await verifiedCauseV2Deployment();
+    const { data, error } = await createSupabaseAdmin().from(OP_TABLE)
+      .select("campaign_id,action,status,transaction_hash,payload,receipt")
+      .eq("owner_id", wallet.ownerId).eq("wallet_address", wallet.address).eq("contract_id", contractId)
+      .eq("transaction_hash", transactionHashValue).maybeSingle();
+    if (error || !record(data)) throw new Error("Cause transaction could not be found for this account.");
+    const stored = String(data.transaction_hash);
+    if (!CAUSE_V2_MANAGE_METHODS.some(action => action === data.action))
+      throw new Error("This transaction is not a cause setting.");
+    if (data.status === "confirmed") return { ok: true as const, receipt: data.receipt, hash: stored, link: txLink(stored) };
+    if (data.status === "failed") return { ok: false as const, failed: true as const, hash: stored,
+      error: "The cause setting transaction failed. Refresh settings before retrying." };
+    const status = await submittedTransactionStatus(stored);
+    if (!status.ok) {
+      await updateOperation(wallet.ownerId, wallet.address, contractId, stored, status.pending ? "pending" : "failed");
+      if (status.pending) return { ok: false as const, pending: true as const, hash: stored, link: txLink(stored),
+        error: "Cause setting is still being confirmed. Do not submit it again." };
+      return { ok: false as const, failed: true as const, error: status.error, hash: stored };
+    }
+    const payload = record(data.payload) ? data.payload : {};
+    const { campaign } = await readCauseV2Campaign(String(data.campaign_id));
+    if (!causeV2ManageApplied(campaign, parseCauseV2ManageAction(payload.action), payload.value ?? null))
+      throw new Error("Cause setting transaction is still syncing.");
+    const receipt = { campaignId: String(data.campaign_id), action: String(data.action), value: payload.value ?? null,
+      transactionHash: status.hash, transactionLink: txLink(status.hash) };
+    await updateOperation(wallet.ownerId, wallet.address, contractId, stored, "confirmed", receipt);
+    return { ok: true as const, receipt, hash: status.hash, link: txLink(status.hash) };
   } catch (error) { return fail(error); }
 }

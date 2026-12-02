@@ -76,6 +76,14 @@ export const HOME_COPY = {
   "Loading Testnet causes…": ["Nilo-load ang mga fundraiser sa Testnet…", "Memuat galang dana Testnet…", "Đang tải các mục đích Testnet…"],
   "Open Testnet causes": ["Mga bukas na fundraiser sa Testnet", "Galang dana Testnet yang terbuka", "Các mục đích Testnet đang mở"],
   "raised": ["naipon", "terkumpul", "đã quyên góp"],
+  // The card line is one clipped row 130px wide, so id and vi use their short
+  // "out of" form ("2,763 dari 3,000", "2,763 trên 3,000") instead of repeating the verb.
+  "raised of {goal}": ["nalikom sa {goal}", "dari {goal}", "trên {goal}"],
+  // English inflects a count; tl, id and vi keep one form, so each pair reads the same in them.
+  "{count} donor": ["{count} donor", "{count} donatur", "{count} người ủng hộ"],
+  "{count} donors": ["{count} donor", "{count} donatur", "{count} người ủng hộ"],
+  "{count} day left": ["{count} araw na lang", "sisa {count} hari", "còn {count} ngày"],
+  "{count} days left": ["{count} araw na lang", "sisa {count} hari", "còn {count} ngày"],
   "No cause photo shared": ["Wala pang ibinahaging larawan ng fundraiser", "Belum ada foto galang dana yang dibagikan", "Chưa có ảnh mục đích nào được chia sẻ"],
   "Loading recent donations…": ["Nilo-load ang mga kumpirmadong donasyon…", "Memuat donasi terkonfirmasi…", "Đang tải các khoản quyên góp đã xác nhận…"],
   "Recent donations unavailable": ["Hindi available ang mga kumpirmadong donasyon", "Aktivitas donasi belum tersedia", "Chưa thể tải hoạt động quyên góp"],
@@ -141,4 +149,9 @@ export const HOME_COPY = {
 export function homeCopy(locale: Locale | undefined, phrase: string): string {
   const row = HOME_COPY[phrase as keyof typeof HOME_COPY];
   return row ? locale === "tl" ? row[0] : locale === "id" ? row[1] : locale === "vi" ? row[2] : phrase : phrase;
+}
+
+/** A counted phrase. English picks the singular or plural row; the other languages keep one form. */
+export function homeCount(locale: Locale | undefined, count: number, one: string, many: string): string {
+  return homeCopy(locale, count === 1 ? one : many).replace("{count}", String(count));
 }

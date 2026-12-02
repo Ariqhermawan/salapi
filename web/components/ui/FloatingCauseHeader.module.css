@@ -6,8 +6,8 @@
   height: 56px;
   align-items: center;
   gap: 12px;
-  margin: 0 -16px;
-  padding: 0 16px;
+  margin: 0 calc(var(--cause-gutter, 16px) * -1);
+  padding: 0 var(--cause-gutter, 16px);
   isolation: isolate;
   pointer-events: none;
 }

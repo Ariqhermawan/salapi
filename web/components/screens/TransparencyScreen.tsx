@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useGoBack } from "@/lib/ui/useGoBack";
 import { disasterV4State, disasterV4Contribute, disasterV4FeaturedResponse, disasterV4PartnerAssignment } from "@/app/disaster-v4-actions";
 import { useT } from "@/components/I18nProvider";
+import { disasterVaultCopy } from "@/lib/i18n/disaster-vault";
 import { T, Ico, Btn, PoweredByStellar } from "@/components/ui/kit";
 import { CURRENCY, formatLocalAmount } from "@/lib/ui/currency";
 import { formatStroops } from "@/lib/format-stroops";
@@ -125,7 +126,8 @@ function FeaturedPartnerStatus({ reference }: { reference: string }) {
 
 export default function TransparencyScreen({ initialPhase = "view" }: { initialPhase?: "view" | "amount" }) {
   const submission = useUnresolvedSubmission("disaster:v4");
-  const { currency } = useT();
+  const { currency, locale } = useT();
+  const copy = disasterVaultCopy(locale);
   const router = useRouter();
   const searchParams = useSearchParams();
   const activityView = searchParams.get("tab") === "activity";
@@ -509,7 +511,7 @@ export default function TransparencyScreen({ initialPhase = "view" }: { initialP
         <h1>Disaster Vault</h1>
         <span className={styles.headerSpacer} aria-hidden="true" />
       </div>
-      <div className={styles.tabs} role="tablist" aria-label="Disaster Vault sections">
+      <div className={styles.tabs} role="tablist" aria-label={copy("Disaster Vault sections")}>
         {(["vault", "activity"] as const).map(tab => (
           <button
             key={tab}
@@ -521,7 +523,7 @@ export default function TransparencyScreen({ initialPhase = "view" }: { initialP
             className={styles.tab}
             onClick={() => selectVaultTab(tab)}
           >
-            {tab === "vault" ? "Vault" : "Activity"}
+            {tab === "vault" ? copy("Vault") : copy("Activity")}
           </button>
         ))}
       </div>
@@ -559,33 +561,34 @@ export default function TransparencyScreen({ initialPhase = "view" }: { initialP
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src="/illustrations/disaster-vault-empty.webp" alt="" />
             <div>
-              <span className={styles.eyebrow}>Disaster response</span>
-              <h2 id="disaster-empty-title">{featuredResponse?.ok ? "No active verified disaster response yet" : "Disaster response feed unavailable"}</h2>
-              <p>{featuredResponse?.ok ? "Published, active Disaster relief causes will appear here with their verified campaign details." : featuredResponse?.error ?? "Loading the verified disaster response feed…"}</p>
-              {featuredResponse && !featuredResponse.ok && <button type="button" className={styles.disasterRetry} onClick={() => void refresh()}>Try again</button>}
-              {featuredResponse?.ok && <Link className={styles.disasterCauseLink} href="/campaigns?mode=testnet">Explore disaster relief causes {Ico.chev({ size: 15, c: T.action })}</Link>}
+              <span className={styles.eyebrow}>{copy("Disaster response")}</span>
+              <h2 id="disaster-empty-title">{copy(featuredResponse?.ok ? "No active verified disaster response yet" : "Disaster response feed unavailable")}</h2>
+              <p>{featuredResponse?.ok ? copy("Published, active Disaster relief causes will appear here with their verified campaign details.")
+                : copy(featuredResponse?.error ?? "Loading the verified disaster response feed…")}</p>
+              {featuredResponse && !featuredResponse.ok && <button type="button" className={styles.disasterRetry} onClick={() => void refresh()}>{copy("Try again")}</button>}
+              {featuredResponse?.ok && <Link className={styles.disasterCauseLink} href="/campaigns?mode=testnet">{copy("Explore disaster relief causes")} {Ico.chev({ size: 15, c: T.action })}</Link>}
             </div>
           </section>}
           {pool?.ok && <DisasterPartnersV4 pool={pool} onRefresh={refresh}
             initialReference={searchParams.get("partner") ?? featured?.id ?? null} scrollToOnLoad={!!searchParams.get("partner")} />}
           <section className={styles.payoutDisclosure} aria-labelledby="payout-info-title">
-            <h2 id="payout-info-title">How the vault pays out</h2>
-            <p>New Cause v2 donations include a 1% Vault fee in the amount entered. That fee stays refundable in Cause escrow until an approved stage is released, then transfers into this pool. Direct Vault contributions are separate Testnet transactions.</p>
-            <p>Once two assigned partner wallets accept, a guardian can create a release proposal. The contract snapshots 20% of the current pool balance, splits it equally between those wallets, and locks the destinations and amounts into one proposal. Two of the three configured guardians approve; execution waits 20 Stellar ledgers.</p>
-            {!pool?.ok && <p role="status">{pool ? pool.error : "Reading the configured v4 Testnet pool…"}</p>}
+            <h2 id="payout-info-title">{copy("How the vault pays out")}</h2>
+            <p>{copy("New Cause v2 donations include a 1% Vault fee in the amount entered. That fee stays refundable in Cause escrow until an approved stage is released, then transfers into this pool. Direct Vault contributions are separate Testnet transactions.")}</p>
+            <p>{copy("Once two assigned partner wallets accept, a guardian can create a release proposal. The contract snapshots 20% of the current pool balance, splits it equally between those wallets, and locks the destinations and amounts into one proposal. Two of the three configured guardians approve; execution waits 20 Stellar ledgers.")}</p>
+            {!pool?.ok && <p role="status">{pool ? pool.error : copy("Reading the configured v4 Testnet pool…")}</p>}
             <div className={styles.payoutStats}>
-              <span><small>20% of current pool balance</small><strong>{pool?.ok ? `${formatStroops(pool.status.cap)} XLM` : "Unavailable"}</strong></span>
-              <span><small>Equal shares · odd stroop to second wallet</small><strong>{equalShares ? `${formatStroops(equalShares[0])} / ${formatStroops(equalShares[1])} XLM` : "Unavailable"}</strong></span>
-              <span><small>Available under rolling 24-hour cap</small><strong>{pool?.ok ? `${formatStroops(pool.status.allowance)} XLM` : "Unavailable"}</strong></span>
+              <span><small>{copy("20% of current pool balance")}</small><strong>{pool?.ok ? `${formatStroops(pool.status.cap)} XLM` : copy("Unavailable")}</strong></span>
+              <span><small>{copy("Equal shares · odd stroop to second wallet")}</small><strong>{equalShares ? `${formatStroops(equalShares[0])} / ${formatStroops(equalShares[1])} XLM` : copy("Unavailable")}</strong></span>
+              <span><small>{copy("Available under rolling 24-hour cap")}</small><strong>{pool?.ok ? `${formatStroops(pool.status.allowance)} XLM` : copy("Unavailable")}</strong></span>
             </div>
-            <p>Contributions stay open while payouts are paused. The rolling cap is checked once against the pool balance before either transfer; both transfers execute in one contract transaction.</p>
+            <p>{copy("Contributions stay open while payouts are paused. The rolling cap is checked once against the pool balance before either transfer; both transfers execute in one contract transaction.")}</p>
           </section>
           <DisasterNgoDirectory />
           <section className={styles.payoutDisclosure} aria-labelledby="legacy-d3-title">
-            <h2 id="legacy-d3-title">Original D3 pool</h2>
-            <p>The original D3 balance, recent contribution history, and any unsettled proposals remain on their original contract. No funds or obligations move to v4.</p>
+            <h2 id="legacy-d3-title">{copy("Original D3 pool")}</h2>
+            <p>{copy("The original D3 balance, recent contribution history, and any unsettled proposals remain on their original contract. No funds or obligations move to v4.")}</p>
             <Link className={styles.receiptLink} href="/vault/legacy-d3">
-              <div><strong>Review original D3 balance, history and guardian controls</strong><span>Separate pool · legacy proposals · recent activity</span></div>
+              <div><strong>{copy("Review original D3 balance, history and guardian controls")}</strong><span>{copy("Separate pool · legacy proposals · recent activity")}</span></div>
               {Ico.link({ size: 17, c: T.action })}
             </Link>
           </section>
@@ -635,7 +638,7 @@ export default function TransparencyScreen({ initialPhase = "view" }: { initialP
       </details>
       <footer className={styles.footer}>
         <PoweredByStellar />
-        <span>Public proof on Stellar Testnet.</span>
+        <span>{copy("Public proof on Stellar Testnet.")}</span>
       </footer>
     </div>
   );
