@@ -15,7 +15,8 @@ import { supabaseConfigured } from "@/lib/supabase/env";
 import { Ico, T } from "@/components/ui/kit";
 import { useT } from "@/components/I18nProvider";
 import { moneyCopy, moneyMessage } from "@/lib/i18n/revamp-money";
-import { activityCopy } from "@/lib/i18n/wallet-activity";
+import { activityCopy, activityDayLabel } from "@/lib/i18n/wallet-activity";
+import type { Locale } from "@/lib/i18n/config";
 import { circleDisplayTitle } from "@/lib/i18n/circles-content";
 import { vaultCircleCover } from "@/lib/vault-campaign-cover";
 import { formatLocal } from "@/lib/ui/currency";
@@ -41,6 +42,13 @@ const personalFilters = [
   { id: "topup", label: "filterTopup" },
   { id: "withdraw", label: "filterWithdraw" },
 ] as const satisfies ReadonlyArray<{ id: WalletActivityFilter; label: "filterAll" | "filterDonated" | "filterSent" | "filterReceived" | "filterTopup" | "filterWithdraw" }>;
+const emptyFilterCopy = {
+  donated: "noDonations",
+  sent: "nothingSent",
+  received: "nothingReceived",
+  topup: "noTopups",
+  withdraw: "noWithdrawals",
+} as const;
 
 // Historical project evidence. These are never inserted into personal history.
 const TRAIL = [
@@ -114,14 +122,14 @@ function nativeAmount(stroops: string) {
   const units = BigInt(stroops);
   return `${units / 10_000_000n}.${String(units % 10_000_000n).padStart(7, "0")}`;
 }
-function receiptDate(iso: string, full = false, locale = "en") {
-  return new Intl.DateTimeFormat(locale, {
-    month: "short",
-    day: "numeric",
-    ...(full ? { year: "numeric", timeZoneName: "short" } : {}),
-    hour: "numeric",
-    minute: "2-digit",
-  }).format(new Date(iso));
+function receiptDate(iso: string, full = false, locale: Locale = "en") {
+  const date = new Date(iso);
+  if (!full) {
+    const day = activityDayLabel(iso, locale);
+    const time = new Intl.DateTimeFormat(locale, { hour: "numeric", minute: "2-digit", hourCycle: "h23" }).format(date);
+    return `${day}, ${time}`;
+  }
+  return new Intl.DateTimeFormat(locale, { month: "short", day: "numeric", year: "numeric", timeZoneName: "short", hour: "numeric", minute: "2-digit" }).format(date);
 }
 
 type PersonalHistory = {
@@ -450,7 +458,7 @@ export default function ActivityScreen() {
                   ) : null}
                   {personal.items.length && !filteredItems.length ? (
                     <div className={styles.emptyState} role="status">
-                      <h2>{h("noFilteredActivity")}</h2>
+                      <h2>{h(filter === "all" ? "noFilteredActivity" : emptyFilterCopy[filter])}</h2>
                       <button type="button" className={styles.showAll} onClick={() => setFilter("all")}>{h("showAllActivity")}</button>
                     </div>
                   ) : null}
@@ -469,7 +477,7 @@ export default function ActivityScreen() {
                         const counterpartIdentity = receipt.counterparty ? identitiesByAddress.get(receipt.counterparty) : undefined;
                         const counterpartName = counterpartIdentity?.handle ? `@${counterpartIdentity.handle}` : receipt.counterparty === address
                           ? h("you") : receipt.counterparty?.startsWith("C") ? h("contractWallet") : h("wallet");
-                        const purposeName = context?.type === "wallet-withdrawal" ? h("to", { name: counterpartName }) : (circleTitle ?? context?.title) ?? referenceLabel ?? (context?.type.startsWith("disaster-") ? h("disasterPool")
+                        const purposeName = context?.type === "wallet-withdrawal" ? counterpartName : (circleTitle ?? context?.title) ?? referenceLabel ?? (context?.type.startsWith("disaster-") ? h("disasterPool")
                           : context?.type.startsWith("savings-") ? h("savingsPool") : h("arisanPool"));
                         const equivalent = activityUsdcEquivalent(receipt.amountStroops, receipt.asset, prices);
                         const amountSign = received ? "+" : "−";
@@ -479,11 +487,12 @@ export default function ActivityScreen() {
                             : receipt.kind === "account-created" ? RiArrowDownLine
                               : received ? RiArrowLeftDownLine : RiSendPlaneLine;
                           const kindLabel = context ? h(context.type) : h(received ? "received" : "sent", { asset: receipt.asset.code });
-                          const identityLabel = context ? purposeName : counterparty ? h(received ? "from" : "to", { name: counterpartName }) : m("On-chain wallet activity");
+                          const identitySide = context?.type === "campaign-donation" || (!context && !counterparty) ? null : h(received ? "fromLabel" : "toLabel");
+                          const identityName = context ? purposeName : counterparty ? counterpartName : m("On-chain wallet activity");
                           const detailHref = walletActivityDetailHref(receipt);
                           const cardProps = {
                             className: `${styles.receiptButton} ${styles.transferButton} ${styles.activityCard}`,
-                            "aria-label": `${kindLabel}. ${identityLabel}. ${amountSign}${activityStroopsToXlm(receipt.amountStroops)} ${receipt.asset.code}. ${h("viewDetails")}`,
+                            "aria-label": `${kindLabel}. ${identitySide ? `${identitySide} ` : ""}${identityName}. ${amountSign}${activityStroopsToXlm(receipt.amountStroops)} ${receipt.asset.code}. ${h("viewDetails")}`,
                             "data-activity-receipt-trigger": receipt.id,
                             "data-cover": campaignCover ? "" : undefined,
                             style: campaignCover ? { backgroundImage: `linear-gradient(90deg, color-mix(in srgb, var(--sl-surface) 92%, transparent), color-mix(in srgb, var(--sl-surface) 78%, transparent)), url("${campaignCover}")` } : undefined,
@@ -495,9 +504,10 @@ export default function ActivityScreen() {
                                 <span className={styles.activityTop}>
                                   <strong className={styles.activityKind}>{kindLabel}</strong>
                                   <span className={styles.activityWho}>
+                                    {identitySide ? <span className={styles.activitySide}>{identitySide}</span> : null}
                                     {context ? <span className={styles.activityPurposeIcon} aria-hidden="true">{campaignCover ? <Image className={styles.activityPurposeCover} src={campaignCover} alt="" width={24} height={24} /> : Ico.vault({ size: 14, c: T.action })}</span>
                                       : counterparty ? <AccountAvatar name={counterpartName.replace(/^@/, "")} photoUrl={counterpartIdentity?.photoUrl ?? null} size={24} alt={h("photo", { name: counterpartName })} /> : null}
-                                    <span className={styles.activityWhoText}>{identityLabel}</span>
+                                    <span className={styles.activityWhoText}>{identityName}</span>
                                   </span>
                                 </span>
                                 <span className={styles.activityBottom}>
