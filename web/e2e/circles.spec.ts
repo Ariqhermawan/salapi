@@ -75,7 +75,9 @@ test("Campaign discovery keeps fictional Circles examples separate from Testnet 
   await expect(page.getByRole("link", { name: "Testnet causes", exact: true })).toHaveAttribute("aria-current", "page");
   await expect(page.getByRole("heading", { name: "Causes", exact: true })).toBeVisible();
   await expect(page.getByRole("searchbox", { name: "Search causes", exact: true })).toBeVisible();
-  await expect(page.getByText(/Cause terms and balances are read from the Stellar Testnet D4 contract/)).toBeVisible();
+  // Local preview lists browser-only example D4 causes, not contract reads. The
+  // production test below asserts the D4 contract wording on this list.
+  await expect(page.getByText("Separate D4 escrow in valueless Testnet XLM. Circles example totals are not contract balances.", { exact: true })).toBeVisible();
 });
 
 test("Arisan room list exposes create and join actions even before rooms are deployed", async ({ page }) => {
