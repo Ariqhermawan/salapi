@@ -1,5 +1,9 @@
-import { redirect } from "next/navigation";
+import LimitsScreen from "@/components/screens/LimitsScreen";
 
-export default function OrganizerTiersAliasPage() {
-  redirect("/you/kyc-tier");
+export const metadata = {
+  title: "Limits · Salapi",
+};
+
+export default function LimitsPage() {
+  return <LimitsScreen />;
 }

@@ -97,6 +97,7 @@ export default function AccountDetailsScreen() {
         {feedback === "saveError" ? <button type="button" onClick={() => start(() => { void load(); })}>{c.retry}</button> : null}
       </section>
     </> : null}
+    <section className={styles.card}><h2>{c.limits}</h2><p>{c.limitsHint}</p><Link href="/you/tiers">{c.limits} ›</Link></section>
     <section className={styles.card}><h2>{c.verification}</h2><p>{c.verificationHint}</p><Link href="/you/kyc-tier">{c.verification} ›</Link></section>
   </div>;
 }
