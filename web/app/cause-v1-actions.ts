@@ -158,7 +158,7 @@ export async function causeV1Session() {
   try {
     if (APP_ORIGIN.protocol !== "https:" || APP_ORIGIN.username || APP_ORIGIN.password || APP_ORIGIN.search || APP_ORIGIN.hash)
       throw new Error("A secure Salapi address is required to publish a cause.");
-    const wallet = await getConfirmationWallet();
+    const wallet = await getConfirmationWallet("Sign in to start a cause.");
     const registered = await readContract(CONTRACTS.usernameRegistry, "username_of", [sc.addr(wallet.address)]).catch(() => null);
     const username = typeof registered === "string" && USERNAME_PATTERN.test(registered) ? registered : null;
     return { ok: true as const, ownerId: wallet.ownerId, walletAddress: wallet.address, username };
@@ -648,7 +648,7 @@ function checkedMetadataEdit(value: unknown, contractId: string) {
 /** Authenticated owner-only list. The chain page includes ended and unlisted campaigns; only this wallet's records are returned. */
 export async function causeV1ReadOwnedCauses(beforeValue: unknown = "0") {
   try {
-    const wallet = await getConfirmationWallet();
+    const wallet = await getConfirmationWallet("Sign in to see your causes.");
     const contractId = causeCampaignV1Id();
     if (!contractId || typeof beforeValue !== "string" || !/^(?:0|[1-9]\d{0,19})$/.test(beforeValue)
       || BigInt(beforeValue) > (1n << 64n) - 1n) throw new Error("Cause history is unavailable.");
@@ -665,7 +665,7 @@ export async function causeV1ReadOwnedCauses(beforeValue: unknown = "0") {
     return { ok: true as const, ownerId: wallet.ownerId, walletAddress: wallet.address,
       causes: campaigns.filter(campaign => campaign.config.creator === wallet.address),
       nextBefore: rawValue.length === 20 ? campaigns.at(-1)?.id ?? null : null };
-  } catch (error) { return fail(error); }
+  } catch (error) { return { ...fail(error), guest: (error as { code?: unknown } | null)?.code === "guest" }; }
 }
 
 /** Cause settings are returned only after the current signed-in wallet matches the on-chain organizer. */

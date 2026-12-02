@@ -105,7 +105,7 @@ export default function PrototypeWithdrawScreen({ initialCurrency }: { initialCu
           ["USDC", "USDC", "To a crypto wallet on Stellar"],
         ] as const).map(([id, name, description]) => <button key={id} type="button" role="radio" aria-checked={false} className={styles.currencyOption} onClick={() => selectCurrency(id)}>
           <img src={`/prototype-money/${id.toLowerCase()}.svg`} alt="" width="32" height="32" />
-          <span><strong>{id} · {name}</strong><small>{description}</small></span><i />
+          <span><strong>{id === name ? id : `${id} · ${name}`}</strong><small>{description}</small></span><i />
         </button>)}
       </div>
       <PrototypeDoodle />

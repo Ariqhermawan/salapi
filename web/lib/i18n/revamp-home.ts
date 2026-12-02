@@ -35,6 +35,8 @@ export const HOME_COPY = {
   "No category matches “{search}”.": ["Walang kategoryang tugma sa “{search}”.", "Tidak ada kategori yang cocok dengan “{search}”.", "Không có danh mục khớp với “{search}”."],
   "No picks in this category.": ["Walang napiling fundraiser sa kategoryang ito.", "Belum ada pilihan di kategori ini.", "Chưa có mục đích nổi bật trong danh mục này."],
   "Start the first one.": ["Simulan ang una.", "Mulai yang pertama.", "Hãy tạo mục đích đầu tiên."],
+  "No causes in this category yet": ["Wala pang fundraiser sa kategoryang ito", "Belum ada galang dana di kategori ini", "Chưa có mục đích nào trong danh mục này"],
+  "Browse causes": ["Mag-browse ng fundraiser", "Jelajahi galang dana", "Xem các mục đích"],
   "Create cause": ["Gumawa ng fundraiser", "Buat galang dana", "Tạo mục đích"],
   "{percent} of goal": ["{percent} ng target", "{percent} dari target", "{percent} mục tiêu"],
   "Disaster relief": ["Tulong sa sakuna", "Bantuan bencana", "Cứu trợ thiên tai"],

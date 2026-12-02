@@ -496,7 +496,7 @@ export async function smartSavingsState() {
   const id = smartSavingsId();
   if (!id) return { ready: false as const, error: "The Smart Savings Testnet contract is not configured." };
   try {
-    const wallet = await getConfirmationWallet();
+    const wallet = await getConfirmationWallet("Sign in to use Smart Savings.");
     let g: { target: number | bigint; unlock: number | bigint; saved: number | bigint };
     try {
       g = await readContract(id, "goal_of", [sc.addr(wallet.address)]) as typeof g;
@@ -530,6 +530,8 @@ export async function smartSavingsState() {
     };
   } catch (error) {
     const message = error instanceof Error ? error.message : "";
+    if ((error as { code?: unknown } | null)?.code === "guest")
+      return { ready: false as const, guest: true as const, error: message };
     if (/sign in|wallet/i.test(message)) return { ready: false as const, error: message };
     return { ready: false as const, error: "The Testnet savings vault could not be read. Try again later." };
   }

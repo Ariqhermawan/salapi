@@ -71,7 +71,7 @@ export default function PrototypeTopUpScreen({ onFaucet, initialCurrency, initia
       <div role="radiogroup" aria-label="Currency">
         {CURRENCIES.map(item => <button key={item.id} type="button" role="radio" aria-checked={false} className={styles.currencyOption} onClick={() => chooseCurrency(item.id)}>
           <img src={`/prototype-money/${item.id.toLowerCase()}.svg`} alt="" width="32" height="32" />
-          <span><strong>{item.id} · {item.name}</strong><small>{item.description}</small></span><i />
+          <span><strong>{item.id === item.name ? item.id : `${item.id} · ${item.name}`}</strong><small>{item.description}</small></span><i />
         </button>)}
       </div>
       <PrototypeDoodle />
