@@ -35,8 +35,13 @@ for (const route of ROUTES) {
     expect(resp?.status(), `HTTP status for ${route}`).toBeLessThan(400);
     if (route === "/" && await page.locator("iframe.live-app").count()) {
       await expect(page.getByRole("heading", { name: /Money for everyone\..*Technology, invisible\./ })).toBeVisible({ timeout: 12000 });
-      await expect(page.locator("iframe.live-app")).toBeVisible({ timeout: 12000 });
+      // The hero drops the handset below 640px (landing/lp.css), matching the
+      // prototype: at 430px the slot is display:none, at 700px it is 386x808.
+      // Assert both sides of that breakpoint so neither can regress silently.
+      await expect(page.locator(".device-slot")).toBeHidden({ timeout: 12000 });
       await expect(page.locator("iframe.live-app")).toHaveAttribute("src", "/app");
+      await page.setViewportSize({ width: 900, height: 900 });
+      await expect(page.locator("iframe.live-app")).toBeVisible({ timeout: 12000 });
       await expect(page.frameLocator("iframe.live-app").locator("#app-content")).toBeVisible({ timeout: 12000 });
     } else if (route === "/docs") {
       await expect(page.getByRole("heading", { name: /Rules you can read\.\s*Proof you can check\./ })).toBeVisible({ timeout: 12000 });
