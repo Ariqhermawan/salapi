@@ -108,8 +108,10 @@ test("rounded browse figures and exact confirmation figures stay in their own sc
   // the odd-stroop split the Vault's own label describes, the guardian proposal
   // review, and every receipt, ledger and Activity row.
   assert.match(read("../components/screens/ArisanCreateScreen.tsx"), /available balance of \{availableStroops \? `\$\{formatStroops/);
+  // The label moved inside copy() when the Disaster Vault was translated; the
+  // row must still render both halves exactly, which is what it documents.
   assert.match(read("../components/screens/TransparencyScreen.tsx"),
-    /odd stroop to second wallet<\/small><strong>\{equalShares \? `\$\{formatStroops\(equalShares\[0\]\)\} \/ \$\{formatStroops\(equalShares\[1\]\)\}/);
+    /odd stroop to second wallet"\)\}<\/small><strong>\{equalShares \? `\$\{formatStroops\(equalShares\[0\]\)\} \/ \$\{formatStroops\(equalShares\[1\]\)\}/);
   assert.match(read("../components/DisasterPartnersV4.tsx"), /formatStroops\(review\.firstAmount\)/);
   for (const path of ["../components/screens/ActivityReceiptSheet.tsx", "../components/screens/TransferActivityDetail.tsx",
     "../components/screens/ActivityScreen.tsx", "../components/screens/NotificationsScreen.tsx"])
