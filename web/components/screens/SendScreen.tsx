@@ -441,7 +441,9 @@ export default function SendScreen({ initialTo }: { initialTo?: string }) {
             </> : <>
               <dl className={styles.receiptRows}>
                 <div><dt>{m("From")}</dt><dd>{m("Your wallet")}</dd></div>
-                <div><dt>{m("To")}</dt><dd>@{recipientHandle}</dd></div>
+                <div><dt>{m("To")}</dt><dd><span className={styles.receiptParty}>
+                  <AccountAvatar name={recipientHandle} photoUrl={shownIdentity?.photoUrl ?? null} size={24} alt={`@${recipientHandle}`} />@{recipientHandle}
+                </span></dd></div>
                 <div><dt>{m("Date")}</dt><dd>{done.confirmedAt ? new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(done.confirmedAt) : m("Just now")}</dd></div>
                 {done.address ? <div className={styles.addressRow}><dt>{m("Recipient wallet")}</dt><dd className={styles.address}><details><summary>{shortAddress(done.address)}</summary><span>{done.address}</span></details></dd></div> : null}
                 {done.hash || done.localReceiptId ? <div className={styles.addressRow}><dt>{m("Receipt ID")}</dt><dd className={styles.address}><details><summary>{shortAddress(done.hash ?? done.localReceiptId!)}</summary><span>{done.hash ?? done.localReceiptId}</span></details></dd></div> : null}
