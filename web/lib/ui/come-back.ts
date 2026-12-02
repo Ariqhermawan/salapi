@@ -1,6 +1,10 @@
-// No "use client": the pure path helpers are also read by server route pages. The hooks run in client screens only.
+"use client";
+
 import { usePathname, useRouter } from "next/navigation";
 import { canGoBackInApp, safeAppFallback } from "./app-navigation";
+import { comeBackPath, topUpHref } from "../come-back-path";
+
+export { comeBackPath, topUpHref };
 
 /**
  * Port of the v4.2 prototype's `src/lib/comeBack.ts` for the Next router.
@@ -22,24 +26,6 @@ const marks = new Map<string, Mark>();
 const kept = new Map<string, { values: Record<string, string>; at: number }>();
 
 const fresh = (at: number) => Date.now() - at <= MARK_TTL_MS;
-
-/** A same-origin app path to come back to, or null. Never an absolute URL, an API route or a transaction page. */
-export function comeBackPath(value: string | null | undefined): string | null {
-  if (typeof value !== "string" || !value.startsWith("/") || value.startsWith("//")) return null;
-  const safe = safeAppFallback(value);
-  // safeAppFallback answers "/app" for anything it rejects; only an explicit Home request may resolve there.
-  if (safe === "/app" && value !== "/app" && value !== "/") return null;
-  return safe;
-}
-
-/** The Top up entry that comes back to `next` afterwards. */
-export function topUpHref(next: string | null | undefined, query?: Record<string, string>): string {
-  const params = new URLSearchParams(query);
-  const back = comeBackPath(next);
-  if (back) params.set("next", back);
-  const search = params.toString();
-  return search ? `/topup?${search}` : "/topup";
-}
 
 /** Marks `path` as the place a detour (`key`, e.g. "topup") returns to. */
 export function markReturn(key: string, path: string) {

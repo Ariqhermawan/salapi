@@ -5,12 +5,11 @@
 // provider checkout exists. USDC comes from another Stellar wallet (Receive) or Circle's public Testnet faucet.
 import { useRouter } from "next/navigation";
 import { RiBankCardLine, RiBankLine, RiDropLine } from "@remixicon/react";
-import { PoweredByStellar } from "@/components/ui/kit";
 import { useT } from "@/components/I18nProvider";
 import { walletCopy } from "@/lib/i18n/wallet-parity";
 import { comeBack, comeBackPath } from "@/lib/ui/come-back";
 import { isLocalPreview } from "@/lib/local-preview";
-import { CurrencyChoice, Doodle, ListRow, MethodCard, Rows, WalletHeader, walletStyles as kit } from "@/components/wallet/WalletKit";
+import { CurrencyChoice, Doodle, ListRow, MethodCard, PoweredBy, Rows, WalletHeader, walletStyles as kit } from "@/components/wallet/WalletKit";
 import { BrandBadge, BrandMarks, CARDS, E_WALLETS, ID_BANKS, PH_BANKS } from "@/components/wallet/BrandMarks";
 
 type Currency = "IDR" | "PHP" | "USDC";
@@ -75,7 +74,7 @@ export default function PrototypeTopUpScreen({ onFaucet, initialCurrency, initia
             note={live ? w("Adds $10 to your balance") : w("Get 20 Circle-issued USDC from Circle’s public faucet")} onClick={onFaucet} />
         </>}
       </div>
-      <div className={kit.powered}><PoweredByStellar /></div>
+      <div className={kit.powered}><PoweredBy /></div>
     </>}
   </div>;
 }

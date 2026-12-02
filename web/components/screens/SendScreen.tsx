@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { registerUsername, myHandle, confirmUsernameSend, prepareUsernameSend, cancelUsernameSend, lookupRecipient, checkSubmittedTransfer } from "@/app/actions";
 import { useT } from "@/components/I18nProvider";
 import { moneyCopy, moneyMessage } from "@/lib/i18n/revamp-money";
-import { T, Ico, Btn, PoweredByStellar } from "@/components/ui/kit";
+import { T, Ico, Btn } from "@/components/ui/kit";
 import AccountAvatar from "@/components/AccountAvatar";
 import { recipientUsername, RECIPIENT_USERNAME_PATTERN } from "@/lib/recipient-review";
 import { useGoBack } from "@/lib/ui/useGoBack";
@@ -28,7 +28,7 @@ import { takeKept, useAddMoney } from "@/lib/ui/come-back";
 import AmountCard, { Equivalent } from "@/components/wallet/AmountCard";
 import { SendingDots, SendingMark, sendingStyles } from "@/components/wallet/SendingMark";
 import WalletReceipt, { ReceiptRoute } from "@/components/wallet/WalletReceipt";
-import { Card, CopyRow, CtaBar, EmptyState, FieldHint, ListRow, WalletButton, WalletHeader, initials, shortAddress as walletShortAddress, walletStyles as kit } from "@/components/wallet/WalletKit";
+import { Card, CopyRow, CtaBar, EmptyState, FieldHint, ListRow, PoweredBy, WalletButton, WalletHeader, initials, shortAddress as walletShortAddress, walletStyles as kit } from "@/components/wallet/WalletKit";
 
 const QUICK: Record<Locale, string[]> = { en: ["2", "5", "10", "20"], tl: ["100", "500", "1000", "2000"], id: ["20000", "50000", "100000", "200000"], vi: ["50000", "100000", "200000", "500000"] };
 const MAX_TRANSFER_STROOPS = pesosToStroopsExact("1000000000")!;
@@ -117,8 +117,9 @@ export default function SendScreen({ initialTo }: { initialTo?: string }) {
     : freshQuote && marketUsdToStroops(amount, freshQuote.assets.xlm.prices.usd);
   const belowMinimum = !isLocalPreview && !!amount && units !== null
     && oneDollarStroops !== null && units < oneDollarStroops;
-  const walletBelowMinimum = !isLocalPreview && availableStroops !== null && oneDollarStroops !== null
-    && BigInt(availableStroops) < oneDollarStroops;
+  // Under the $1 minimum (or an empty wallet, which needs no quote to know) there is no amount to type.
+  const walletBelowMinimum = !isLocalPreview && availableStroops !== null
+    && (availableStroops === "0" || oneDollarStroops !== null && BigInt(availableStroops) < oneDollarStroops);
   const displayPesos = pesoFromLocal(Number(amount), sendCurrency);
   const withinAmountLimit = (!isLocalPreview || (Number.isFinite(displayPesos) && displayPesos <= 1_000_000_000))
     && (units === null || units <= MAX_TRANSFER_STROOPS);
@@ -499,7 +500,7 @@ export default function SendScreen({ initialTo }: { initialTo?: string }) {
         backLabel={m("Back")} onBack={transferPhase ? undefined : goBack} /> : null}
       {transferPhase === "send" ? <>
         {/* Figma 48a: "Powered by Stellar" leads; no header, no back and no button. The screen leaves by itself. */}
-        <div className={styles.sendingTop}><PoweredByStellar /></div>
+        <div className={styles.sendingTop}><PoweredBy /></div>
         <section className={`${styles.sendingState} ${sendingStyles.sending}`} role="status" aria-live="polite" aria-atomic="true">
           <SendingMark />
           <h1 className={kit.h5}>{m("Sending {amount} to @{username}", { amount: pendingAmount, username: recipient?.username ?? clean })}</h1>

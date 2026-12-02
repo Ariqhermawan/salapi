@@ -41,7 +41,6 @@ export default function WalletSuccessScreen(props: Props) {
       line={props.status === "missing" ? w("Check the link, or find it in your activity.") : w("Try again in a moment, or find it in your activity.")}>
       <WalletButton full={false} onClick={() => router.replace("/activity")}>{w("Open Activity")}</WalletButton>
     </EmptyState>
-    <CtaBar><WalletButton kind="secondary" onClick={goBack}>{w("Done")}</WalletButton></CtaBar>
   </div>;
 
   const { kind, receipt, address, identities } = props;

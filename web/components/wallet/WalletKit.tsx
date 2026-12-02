@@ -248,3 +248,8 @@ export function CurrencyChoice<T extends string>({ value, options, onChange, tit
     {options.map(option => <button key={option.id} type="button" role="tab" aria-selected={value === option.id} onClick={() => onChange(option.id)}>{option.id}</button>)}
   </div>;
 }
+
+/** PoweredBy: "Powered by" and Stellar's logo, which follows the text colour. */
+export function PoweredBy({ label = "Powered by" }: { label?: string }) {
+  return <p className={styles.poweredBy} data-brand-attribution="stellar">{label}<span role="img" aria-label="Stellar" /></p>;
+}

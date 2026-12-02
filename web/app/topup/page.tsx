@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import TopUpScreen from "@/components/screens/TopUpScreen";
 import { isLocalPreview } from "@/lib/local-preview";
 import type { PaymentChannelId } from "@/lib/payment-channels";
-import { comeBackPath } from "@/lib/ui/come-back";
+import { comeBackPath } from "@/lib/come-back-path";
 import { requireWalletSession } from "@/lib/server/walletGate";
 
 export const metadata = { title: "Add money · Salapi" };

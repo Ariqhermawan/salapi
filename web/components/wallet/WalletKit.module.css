@@ -7,6 +7,10 @@
 
 .screen { display: flex; flex-direction: column; min-height: 100%; padding: 0 16px calc(112px + env(safe-area-inset-bottom, 0px)); color: #171717; font-family: "Outfit Variable", ui-sans-serif, system-ui, sans-serif; }
 :global(.sl-main):has(.screen) { padding-bottom: 0; }
+/* The source's .screen is the scroller itself; here the route wrapper sits between, so it fills the scroller and a
+   short screen can centre its content and give its drawing the room left (.short-body, .short-doodle). */
+:global(.sl-main):has(.screen) > :global(.sl-state-enter) { display: flex; flex-direction: column; min-height: 100%; }
+:global(.sl-main) > :global(.sl-state-enter) > .screen { flex: 1 0 auto; }
 .shortBody { flex: 1; display: flex; flex-direction: column; justify-content: center; min-height: min-content; }
 
 /* ScreenHeader (src/components/ScreenHeader.tsx, .screen-header, .icon-btn). */
@@ -46,7 +50,8 @@
 .fieldLabel { display: block; margin-bottom: 6px; font: 500 16px/24px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; letter-spacing: -0.011em; }
 .input {
   display: block; width: 100%; height: 44px; padding: 0 12px; border-radius: 10px; outline: none;
-  border: 1px solid #ebebeb; background: #fff; color: #171717;
+  /* Light: the field takes the page colour, #f7f7f7, so it sits as a well inside its white card (ariq-review.css). */
+  border: 1px solid #ebebeb; background: #f7f7f7; color: #171717;
   font: 400 16px/24px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; letter-spacing: -0.011em;
   transition: border-color 150ms ease, box-shadow 150ms ease;
 }
@@ -237,3 +242,7 @@ button.method:active, a.method:active { scale: 0.98; }
 .curSeg { margin-bottom: 12px; }
 .methods { display: grid; gap: 12px; }
 .powered { display: flex; justify-content: center; margin-top: 20px; }
+
+/* PoweredBy (src/components/PoweredBy.tsx): "Powered by" at 14/20 and Stellar's logo as a mask in the text colour. */
+.poweredBy { display: inline-flex; align-items: center; gap: 6px; margin: 0; color: #5c5c5c; font: 400 14px/20px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; letter-spacing: -0.006em; }
+.poweredBy > span { display: inline-block; width: 68px; height: 17px; background: #171717; -webkit-mask: url("/prototype-ui/stellar.png") center / contain no-repeat; mask: url("/prototype-ui/stellar.png") center / contain no-repeat; }

@@ -36,6 +36,14 @@ function comeBackModule(canGoBack: boolean) {
     require(name: string) {
       if (name === "next/navigation") return { useRouter: () => router, usePathname: () => "/send" };
       if (name === "./app-navigation") return { safeAppFallback, canGoBackInApp: () => canGoBack };
+      if (name === "../come-back-path") {
+        const paths = {} as typeof import("../lib/come-back-path.ts");
+        runInNewContext(compile("../lib/come-back-path.ts"), { exports: paths, URLSearchParams, require(dependency: string) {
+          if (dependency === "./ui/app-navigation") return { safeAppFallback };
+          throw Error(`Unexpected come-back path dependency ${dependency}`);
+        } });
+        return paths;
+      }
       throw Error(`Unexpected come-back dependency ${name}`);
     },
   });

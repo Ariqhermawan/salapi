@@ -88,7 +88,7 @@ export default function AmountCard({ id, label, regionLabel, text, onChange, pre
       {sub ? <div className={styles.sub}>{sub}</div> : null}
       <div className={styles.presets} role="group" aria-label={presetsLabel}>
         {presets.map(preset => <button key={preset.label} type="button" className={styles.preset} aria-pressed={text === preset.text}
-          disabled={off || preset.off} onClick={() => onChange(preset.text)}>{preset.label}</button>)}
+          disabled={preset.off} onClick={() => onChange(preset.text)}>{preset.label}</button>)}
       </div>
     </section>
   </Typing.Provider>;

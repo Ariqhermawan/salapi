@@ -6,7 +6,7 @@ import * as walletParity from "../lib/i18n/wallet-parity.ts";
 import { formatXlmDisplay } from "../lib/format-stroops-display.ts";
 
 const names = ["WalletHeader", "WalletButton", "CtaBar", "Card", "Rows", "ListRow", "FieldHint", "SuccessMark", "SwapIcon", "Chip",
-  "CopyRow", "MethodCard", "EmptyState", "Doodle", "WalletSheet", "StepsList", "CurrencyChoice"] as const;
+  "CopyRow", "MethodCard", "EmptyState", "Doodle", "WalletSheet", "StepsList", "CurrencyChoice", "PoweredBy"] as const;
 
 export function walletUiModules(record: (path: string) => void = () => {}) {
   const kit: Record<string, unknown> = Object.fromEntries(names.map(name => [name, name]));
