@@ -2,11 +2,12 @@
 .heading { position: relative; display: flex; flex: none; min-height: 28px; align-items: center; justify-content: space-between; gap: 8px; margin: 10px 0; padding: 0 4px; }
 .heading h2 { width: fit-content; max-width: 100%; margin: 0; color: var(--sl-ink); font-size: 22px; font-weight: 500; line-height: 28px; background: linear-gradient(90deg,var(--sl-sub),var(--sl-ink) 45%,var(--sl-ink) 70%,#404040); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
 .heading a { flex: none; display: inline-flex; align-items: center; min-height: 28px; color: #3155dc; font-size: 18px; font-weight: 500; line-height: 24px; text-decoration: none; }
-.heading a:focus-visible, .heading a:hover { text-decoration: underline; }
+.heading a:focus-visible { text-decoration: underline; }
+@media (hover: hover) and (pointer: fine) { .heading a:hover { text-decoration: underline; } }
 .picks { flex: 3 1 0; display: grid; min-height: 132px; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: minmax(0, 1.2fr) minmax(0, 1fr); gap: 8px; margin: -2px 0 -14px; padding: 2px 0 16px; }
 .picks > :first-child, .picks[data-count="2"] > :last-child { grid-column: 1 / -1; }
 .picks[data-count="1"] > :first-child { grid-row: 1 / -1; }
-.tile { position: relative; display: flex; min-height: 0; flex-direction: column; justify-content: space-between; gap: 4px; padding: 8px 10px 9px; overflow: hidden; isolation: isolate; border: 1px solid var(--sl-line); border-radius: 16px; background: var(--sl-surface); color: #fff; text-decoration: none; box-shadow: var(--sl-card-shadow); transition: scale 150ms ease-out; }
+.tile { position: relative; display: flex; width: 100%; font: inherit; text-align: left; cursor: pointer; min-height: 0; flex-direction: column; justify-content: space-between; gap: 4px; padding: 8px 10px 9px; overflow: hidden; isolation: isolate; border: 1px solid var(--sl-line); border-radius: 16px; background: var(--sl-surface); color: #fff; text-decoration: none; box-shadow: var(--sl-card-shadow); transition: scale 150ms ease-out; }
 .tile:active { scale: .98; }
 .cover { position: absolute; inset: 0; z-index: -2; width: 100%; height: 100%; object-fit: cover; }
 .shade { position: absolute; inset: 0; z-index: -1; background: linear-gradient(180deg, #00000033 0%, #00000014 28%, #000000b8 66%, #000000e0 100%); }

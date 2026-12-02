@@ -217,3 +217,10 @@ export function homeCauseProgress(cause: HomeCause): number {
   const goal = BigInt(cause.goal);
   return Number((BigInt(cause.netTotal) * 10_000n + goal / 2n) / goal) / 100;
 }
+
+/** Every cause one tag holds, by the same rule as its card, in the category picked on Home (source
+ *  `homePickList`): the card's own cause first, since the popup opens on it, then the rest in the rule's order. */
+export function homeCausePickList(causes: HomeCause[], kind: HomePickKind, category: string, now: string): HomeCause[] {
+  const pool = causes.filter(cause => category === "All" || cause.category === category);
+  return homeCausePickLists(pool, now)[kind];
+}

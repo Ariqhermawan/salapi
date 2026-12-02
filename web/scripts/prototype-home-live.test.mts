@@ -7,6 +7,10 @@ import * as jsxRuntime from "react/jsx-runtime";
 import { renderToStaticMarkup } from "react-dom/server";
 import ts from "typescript";
 import { homeCopy } from "../lib/i18n/revamp-home.ts";
+import { entryCopy } from "../lib/i18n/home-entry.ts";
+import { formatXlmDisplay } from "../lib/format-stroops-display.ts";
+
+const homeToasts: string[] = [];
 import { PROTOTYPE_CAUSES } from "../lib/prototype-causes.ts";
 import { openHomeCauses, type HomeCauseCatalog } from "../lib/home-campaigns.ts";
 import { estimateUsdc, formatMarketValue, validateMarketPrices, type MarketPriceResult } from "../lib/market-prices.ts";
@@ -50,6 +54,9 @@ function render(liveData?: HomeLiveData) {
       if (name === "@/lib/local-preview") return { previewReferralNoticeIsNew: () => false, previewUsdcBalanceCents: () => 241_226 };
       if (name === "@/components/I18nProvider") return { useT: () => ({ locale: "en" }) };
       if (name === "@/lib/i18n/revamp-home") return { homeCopy };
+      if (name === "@/lib/i18n/home-entry") return { entryCopy };
+      if (name === "@/lib/entry-toast") return { showToast: (text: string) => homeToasts.push(text) };
+      if (name === "@/lib/format-stroops-display") return { formatXlmDisplay };
       if (name === "@/lib/home-fit") return { homeFit: () => ({ tier: "full", zoom: 1 }), homeGreetingWraps: () => false };
       if (name === "@/lib/home-campaigns") return { openHomeCauses };
       if (name === "@/components/MarketPricesProvider") return { useMarketPrices: () => ({ prices: { status: "unavailable" } }) };
@@ -133,6 +140,9 @@ function renderInteractive(data: HomeLiveData, options: LiveHomeOptions = {}) {
       if (name === "@/lib/local-preview") return { previewReferralNoticeIsNew: () => false, previewUsdcBalanceCents: () => 241_226 };
       if (name === "@/components/I18nProvider") return { useT: () => ({ locale: "en" }) };
       if (name === "@/lib/i18n/revamp-home") return { homeCopy };
+      if (name === "@/lib/i18n/home-entry") return { entryCopy };
+      if (name === "@/lib/entry-toast") return { showToast: (text: string) => homeToasts.push(text) };
+      if (name === "@/lib/format-stroops-display") return { formatXlmDisplay };
       if (name === "@/lib/home-fit") return { homeFit: () => ({ tier: "full", zoom: 1 }), homeGreetingWraps: () => false };
       if (name === "@/lib/home-campaigns") return { openHomeCauses };
       if (name === "@/components/MarketPricesProvider") return { useMarketPrices: () => ({
@@ -357,7 +367,7 @@ test("live currency selector offers all five source currencies and changes displ
     root = h.render();
     const balance = findNode(root, node => node.props["data-home-balance"] !== undefined);
     assert.equal(balance?.props["data-balance-currency"], currency);
-    if (currency === "XLM") assert.equal(nodeText(balance), "1.5");
+    if (currency === "XLM") assert.equal(nodeText(balance), "1.50", "two XLM decimals on a browse surface (source xlm(cents, 2))");
     else assert.match(nodeText(balance), /^≈ /);
   }
 });

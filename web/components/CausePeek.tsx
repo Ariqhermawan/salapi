@@ -1,0 +1,190 @@
+"use client";
+
+import Link from "next/link";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { createPortal } from "react-dom";
+import { RiCloseLine, RiFireFill, RiFlag2Fill, RiSparkling2Fill } from "@remixicon/react";
+import { useT } from "@/components/I18nProvider";
+import { homeCauseHref, homeCauseProgress, type HomeCause, type HomePickKind } from "@/lib/home-campaigns";
+import { formatXlmDisplay } from "@/lib/format-stroops-display";
+import { homeCopy, homeCount } from "@/lib/i18n/revamp-home";
+import { entryCopy } from "@/lib/i18n/home-entry";
+import { PROTOTYPE_CATEGORY_ASSETS } from "@/lib/prototype-causes";
+import styles from "./CausePeek.module.css";
+
+export const PICK_LABEL: Record<HomePickKind, string> = { trending: "Trending", new: "New", almost: "Almost there" };
+const PICK_ICON = { trending: RiFireFill, new: RiSparkling2Fill, almost: RiFlag2Fill };
+
+type Props = {
+  kind: HomePickKind | null;
+  causes: HomeCause[];
+  start: string | null;
+  now: string;
+  onClose: () => void;
+  /** The cause in view changed. */
+  onMove: (id: string) => void;
+  returnFocus: () => HTMLElement | null | undefined;
+};
+
+/** The popup a Home cause card opens (source `CausePeek.tsx`; Ariq, 2026-11-30: "jangan pindah halaman tapi jadi popup
+ *  yg bisa di swipe gitu sesuai kategori yg dia klik"). It lies over Home, which does not move, and holds only the
+ *  causes of the tag that was tapped, opening on that card's cause. A swipe sideways moves between them; Donate
+ *  stays at the bottom for the cause in view, and "Full page" opens the cause page. Home keeps it in the address
+ *  (`?pick=…&cause=…`), so the phone's back closes it. */
+export default function CausePeek({ kind, causes, start, now, onClose, onMove, returnFocus }: Props) {
+  const open = !!kind && causes.length > 0;
+  const [shown, setShown] = useState<{ kind: HomePickKind; causes: HomeCause[]; start: string | null } | null>(null);
+  const [visible, setVisible] = useState(false);
+  const [host, setHost] = useState<HTMLElement | null>(null);
+
+  useEffect(() => { setHost(document.getElementById("phone-layer")); }, []);
+  useEffect(() => {
+    if (open && kind) {
+      setShown(current => current?.kind === kind ? { ...current, causes } : { kind, causes, start });
+      const frame = requestAnimationFrame(() => setVisible(true));
+      return () => cancelAnimationFrame(frame);
+    }
+    setVisible(false);
+    const timer = window.setTimeout(() => setShown(null), 200);
+    return () => window.clearTimeout(timer);
+    // `start` is read once per opening: the address follows the cause in view while it is open.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, kind, causes]);
+
+  if (!shown || !host) return null;
+  return createPortal(<Sheet key={shown.kind} {...shown} now={now} visible={visible && open} onClose={onClose} onMove={onMove} returnFocus={returnFocus} />, host);
+}
+
+function Sheet({ kind, causes, start, now, visible, onClose, onMove, returnFocus }: {
+  kind: HomePickKind; causes: HomeCause[]; start: string | null; now: string; visible: boolean;
+  onClose: () => void; onMove: (id: string) => void; returnFocus: () => HTMLElement | null | undefined;
+}) {
+  const { locale } = useT();
+  const label = homeCopy(locale, PICK_LABEL[kind]);
+  const Icon = PICK_ICON[kind];
+  const sheet = useRef<HTMLDivElement>(null);
+  const track = useRef<HTMLDivElement>(null);
+  // Read once: the address follows the cause in view, and the track must not jump back to it mid-swipe.
+  const [first] = useState(() => Math.max(0, causes.findIndex(cause => cause.id === start)));
+  const [at, setAt] = useState(first);
+  const [drag, setDrag] = useState(0);
+  const dragFrom = useRef<number | null>(null);
+  const count = causes.length;
+  const cause = causes[Math.min(at, count - 1)];
+  const focusBack = useRef(returnFocus);
+  useEffect(() => { focusBack.current = returnFocus; }, [returnFocus]);
+
+  const left = (i: number) => (track.current?.children[i] as HTMLElement | undefined)?.offsetLeft ?? 0;
+  // It opens on the tapped card's cause, with no cause before it flashing by.
+  useLayoutEffect(() => { if (track.current) track.current.scrollLeft = left(first); }, [first]);
+  useEffect(() => {
+    const opener = document.activeElement as HTMLElement | null;
+    sheet.current?.focus({ preventScroll: true });
+    return () => { (focusBack.current() ?? opener)?.focus?.({ preventScroll: true }); };
+  }, []);
+  useEffect(() => { if (cause) onMove(cause.id); }, [cause, onMove]);
+
+  // A tap on a dot glides there; a key jumps (and nothing glides under reduced motion).
+  const go = useCallback((i: number, glide = true) => {
+    const to = Math.max(0, Math.min(count - 1, i));
+    const calm = !glide || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    track.current?.scrollTo({ left: left(to), behavior: calm ? "auto" : "smooth" });
+  }, [count]);
+  const onScroll = () => {
+    const element = track.current;
+    if (!element) return;
+    let near = 0;
+    for (let i = 1; i < element.children.length; i++) if (Math.abs(left(i) - element.scrollLeft) < Math.abs(left(near) - element.scrollLeft)) near = i;
+    if (near !== at) setAt(near);
+  };
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.defaultPrevented) return;
+      if (event.key === "Escape") { event.preventDefault(); onClose(); return; }
+      if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+      if ((event.target as HTMLElement).closest?.("input, textarea, select, [contenteditable='true']")) return;
+      event.preventDefault();
+      go(at + (event.key === "ArrowRight" ? 1 : -1), false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [at, go, onClose]);
+
+  // The handle and the head row drag the sheet down; past a third of a hand's width it closes.
+  const grab = (event: ReactPointerEvent<HTMLElement>) => {
+    if ((event.target as HTMLElement).closest("button")) return;
+    dragFrom.current = event.clientY;
+    event.currentTarget.setPointerCapture(event.pointerId);
+  };
+  const move = (event: ReactPointerEvent<HTMLElement>) => { if (dragFrom.current !== null) setDrag(Math.max(0, event.clientY - dragFrom.current)); };
+  const release = () => {
+    if (dragFrom.current === null) return;
+    dragFrom.current = null;
+    if (drag > 96) onClose();
+    setDrag(0);
+  };
+  const grabProps = { onPointerDown: grab, onPointerMove: move, onPointerUp: release, onPointerCancel: release, "data-sheet-grab": "" };
+
+  return <div className={styles.layer} data-open={visible}>
+    <button type="button" className={styles.overlay} aria-label={entryCopy(locale, "Close")} tabIndex={-1} onClick={onClose} />
+    <div ref={sheet} className={styles.sheet} role="dialog" aria-modal="true" aria-label={label} tabIndex={-1} data-testid="cause-peek"
+      style={drag ? { transform: `translateY(${drag}px)`, transition: "none" } : undefined}>
+      <div className={styles.handle} aria-hidden="true" {...grabProps} />
+      <div className={styles.head} {...grabProps}>
+        <div className={styles.title}>
+          <p className={styles.name} aria-hidden="true"><Icon size={20} data-pick={kind} />{label}</p>
+          {count > 1 && <p className={styles.count} aria-live="polite">{entryCopy(locale, "{n} of {count}", { n: at + 1, count })}</p>}
+        </div>
+        <button type="button" className={styles.close} aria-label={entryCopy(locale, "Close")} onClick={onClose}><RiCloseLine size={20} aria-hidden="true" /></button>
+      </div>
+      {count > 1 && <div className={styles.dots} role="group" aria-label={homeCopy(locale, "Causes")} {...grabProps}>
+        {causes.map((item, i) => <button key={item.id} type="button" aria-label={entryCopy(locale, "{n} of {count}", { n: i + 1, count })}
+          aria-current={i === at || undefined} onClick={() => go(i)} />)}
+      </div>}
+      <div ref={track} className={styles.track} role="group" aria-roledescription="carousel" aria-label={label} onScroll={onScroll}>
+        {causes.map((item, i) => <section key={item.id} className={styles.page} role="group" aria-roledescription="slide" aria-label={item.title} inert={i !== at}>
+          <PeekCause cause={item} now={now} />
+        </section>)}
+      </div>
+      {/* Donate for the cause in view, where the cause page keeps it: the pinned glass bar. */}
+      <div className={styles.actions}>
+        <Link className={styles.full} href={homeCauseHref(cause.id)}>{entryCopy(locale, "Full page")}</Link>
+        <Link className={styles.donate} href={`${homeCauseHref(cause.id)}?donate=1`} data-testid="cause-peek-donate">
+          {entryCopy(locale, "Donate")}
+          <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="m13.17 12-4.95-4.95 1.41-1.41L16 12l-6.37 6.36-1.41-1.41z" /></svg>
+        </Link>
+      </div>
+    </div>
+  </div>;
+}
+
+/** One cause from the verified catalog: the cover with its category, the title, and what it has raised toward its
+ *  goal, as the cause page shows them. The story, Activity and Proof are on the cause's full page. */
+function PeekCause({ cause, now }: { cause: HomeCause; now: string }) {
+  const { locale } = useT();
+  const progress = homeCauseProgress(cause);
+  const percent = new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 2 }).format(progress / 100);
+  const secondsLeft = BigInt(cause.fundingDeadline) - BigInt(now);
+  const daysLeft = secondsLeft > 0n ? Number((secondsLeft + 86_399n) / 86_400n) : 0;
+  const deadline = daysLeft <= 1 ? entryCopy(locale, "Ends today") : homeCount(locale, daysLeft, "{count} day left", "{count} days left");
+  const donors = cause.recentDonorCount ? cause.recentDonorCount === 1 ? entryCopy(locale, "1 donor this week")
+    : entryCopy(locale, "{count} donors this week", { count: cause.recentDonorCount }) : null;
+  const art = Object.hasOwn(PROTOTYPE_CATEGORY_ASSETS, cause.category) ? PROTOTYPE_CATEGORY_ASSETS[cause.category] : undefined;
+  return <>
+    <div className={styles.hero} data-photo={cause.coverSrc ? undefined : "none"}>
+      {/* Catalog covers are validated public media on the configured origin. */}
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      {cause.coverSrc ? <img src={cause.coverSrc} alt="" /> : art ? <img className={styles.art} src={art} alt="" /> : null}
+      <span className={styles.chip}>{homeCopy(locale, cause.category)}</span>
+    </div>
+    <h3 className={styles.causeTitle}>{cause.title}</h3>
+    <div className={styles.funding}>
+      <p className={styles.raised}>{entryCopy(locale, "{amount} XLM raised", { amount: formatXlmDisplay(cause.netTotal, 2) })}</p>
+      <p className={styles.goal}>{entryCopy(locale, "Goal {amount} XLM", { amount: formatXlmDisplay(cause.goal, 2) })}</p>
+      <span className={styles.progress} role="img" aria-label={homeCopy(locale, "{percent} of goal").replace("{percent}", percent)}>
+        <span style={{ width: `${Math.min(100, progress)}%` }} />
+      </span>
+      <p className={styles.meta}><span>{deadline}</span>{donors && <><span aria-hidden="true">·</span><span>{donors}</span></>}<span className={styles.share}>{percent}</span></p>
+    </div>
+  </>;
+}

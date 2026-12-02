@@ -7,7 +7,7 @@
 .greeting h1[data-lines="2"] { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; line-clamp:2; line-height:18px; text-wrap:balance; white-space:normal; }
 .round + .round { margin-left:-8px; }
 .round { display:grid; flex:none; width:40px; height:40px; place-items:center; border:0; border-radius:10px; background:transparent; color:var(--sl-ink); }
-.round:hover { background:var(--sl-surface-alt); }
+@media (hover:hover) and (pointer:fine) { .round:hover { background:var(--sl-surface-alt); } .ticker:hover .tickerTrack { animation-play-state:paused; } }
 .hasNotification { position:relative; }
 .notificationDot { position:absolute; top:7px; right:7px; width:8px; height:8px; border:1.5px solid #fff; border-radius:50%; background:#ef4444; }
 .balance { flex:none; min-height:128px; padding:16px 20px; overflow:hidden; border-radius:24px; color:#fff; background:url('/illustrations/home-card-pattern.png') center top / 100% auto no-repeat, radial-gradient(110% 80% at 0% 0%,#ffffff29,transparent 62%),linear-gradient(180deg,#2547d0,#4d82ff); }
@@ -26,9 +26,11 @@
 .balanceSkeleton { display:block; width:60%; max-width:240px; height:28px; border-radius:6px; background:#ffffff30; }
 .liveBalanceState { margin:5px 0 0; font-size:13px; line-height:18px; }
 .liveBalance [data-price-status="stale"] { color:#ffe1ad; }
-.liveGuest { display:grid; justify-items:start; gap:0; min-height:64px; align-content:center; margin-top:10px; }
+/* A guest's line is centred in the card, the Sign in button under it (source; Imam, 2026-11-30). */
+.liveGuest { display:grid; justify-items:center; gap:0; min-height:64px; align-content:center; margin-top:10px; text-align:center; }
 .liveGuest strong { font-size:36px; font-weight:500; line-height:44px; letter-spacing:-.01em; }
-.liveGuest a { display:inline-flex; width:max-content; height:36px; min-height:36px; align-items:center; gap:6px; margin-top:8px; padding:0 16px; border:1px solid transparent; border-radius:999px; background:#fff; color:#0e121b; box-shadow:0 2px 8px #0e121b1f; font:500 14px/20px var(--font-geist-sans),ui-sans-serif,system-ui,sans-serif; letter-spacing:-.006em; text-decoration:none; }
+.liveGuest a { display:inline-flex; width:fit-content; transition:scale 150ms ease-out; height:36px; min-height:36px; align-items:center; gap:6px; margin-top:8px; padding:0 16px; border:1px solid transparent; border-radius:999px; background:#fff; color:#0e121b; box-shadow:0 2px 8px #0e121b1f; font:500 14px/20px var(--font-geist-sans),ui-sans-serif,system-ui,sans-serif; letter-spacing:-.006em; text-decoration:none; }
+.liveGuest a:active { scale:.97; }
 .walletRetry { display:inline-flex; min-height:20px; align-items:center; color:#fff; font-size:13px; line-height:18px; text-decoration:underline; }
 .walletRetry { padding:0; text-align:left; }
 .currency { display:inline-flex; align-items:center; gap:2px; min-height:30px; padding:0 7px; border:1px solid #ffffff56; border-radius:999px; background:#ffffff19; color:#fff; font:500 14px/20px var(--font-geist-sans), Outfit, system-ui, sans-serif; }
@@ -36,6 +38,9 @@
 .actions { flex:none; display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); margin-top:8px; padding:12px 0; border:1px solid var(--sl-line); border-radius:16px; background:var(--sl-surface); box-shadow:var(--sl-card-shadow); }
 .action { position:relative; display:flex; min-width:0; min-height:72px; flex-direction:column; align-items:center; justify-content:center; gap:4px; padding:0; border:0; background:transparent; color:var(--sl-ink); font-family:inherit; font-size:14px; font-weight:500; line-height:20px; text-align:center; text-decoration:none; }
 .action:disabled { cursor:not-allowed; opacity:.5; }
+.action, .round, .tile, .currency { transition:scale 150ms ease-out; }
+.action:active:not(:disabled), .round:active, .tile:active, .currency:active { scale:.96; }
+.priceLine:active { opacity:.7; }
 .actions[data-locale]:not([data-locale="en"]) .action { font-size:12px; line-height:16px; }
 .action + .action::before { position:absolute; top:8px; bottom:8px; left:0; width:1px; background:var(--sl-line); content:""; }
 .action > span { display:grid; width:48px; height:48px; place-items:center; border-radius:50%; background:var(--sl-surface-alt); color:var(--sl-primary); }
@@ -44,7 +49,6 @@
 .live i { width:8px; height:8px; border-radius:50%; background:#ef5260; }
 .tickerWindow { min-width:0; flex:1; overflow:hidden; }
 .tickerTrack { display:flex; width:max-content; animation:ticker 76s linear infinite; }
-.ticker:hover .tickerTrack { animation-play-state:paused; }
 .tickerItem { display:inline-flex; flex:none; align-items:center; gap:5px; padding-right:20px; color:var(--sl-sub); font-size:14px; line-height:20px; text-decoration:none; white-space:nowrap; }
 .tickerItem strong { color:var(--sl-ink); font-weight:650; }
 @keyframes ticker { to { transform:translateX(-50%); } }
@@ -204,26 +208,39 @@
 :global([data-theme="dark"]) .raised,
 :global([data-theme="dark"]) .featuredMoney { color:#d8e0ff; }
 
-@media (prefers-reduced-motion:reduce) { .tickerTrack { animation:none; } .causeCard { transition:none; } }
+@media (prefers-reduced-motion:reduce) { .tickerTrack { animation:none; } .causeCard, .action, .round, .tile, .currency, .liveGuest a { transition:none; } }
 
 .liveHome .actions { padding:8px 0; }
 .liveHome .action { min-height:60px; font-size:12px; line-height:16px; }
 .liveHome .action + .action::before { top:6px; bottom:auto; height:32px; }
 .liveHome .action > span { width:40px; height:40px; }
 .liveHome .tiles { height:auto; min-height:68px; grid-template-columns:minmax(0,1fr) minmax(0,1.4fr) minmax(0,1fr); margin-top:10px; }
-.liveHome .tile { min-height:0; gap:1px; padding:4px 4px 5px; }
+.liveHome .tile { min-height:0; gap:1px; padding:3px 4px 4px; }
+.liveHome .tile:nth-child(2) { padding:4px 4px 5px; }
 .liveHome .tile:not(:nth-child(2)) { margin-top:8px; }
 
-.liveHome .tile > img { width:28px; height:18px; }
+/* The drawings on Arisan and Social feed are 30 px tall and rise 14 px over the tile's top edge (source `.hc-sm img.hc-tile-art`). */
+.liveHome .tile > img { width:auto; height:30px; margin-top:-14px; }
 .liveHome .tile > strong { font-size:13px; line-height:16px; letter-spacing:-.015em; }
 .liveHome .tile:nth-child(2) > strong { font-size:14px; line-height:18px; }
 .liveHome .tile:not(:nth-child(2)) { background:#476cff1a; }
 .liveHome .tile > span { font-size:12px; line-height:16px; }
 .liveHome .tile[data-coming-soon] > span { font-size:10px; line-height:12px; }
-.liveHome .vaultPig { width:36px; height:20px; }
-.liveHome .vaultPig img { height:42px; }
+.liveHome .vaultPig { width:36px; height:16px; }
+.liveHome .vaultPig img { height:38px; }
 .home[data-fit="short"] .tile:nth-child(2) > strong { font-size:13px; line-height:16px; }
 
 @media (min-width:640px) {
   .liveHome { padding-bottom:13px; }
 }
+/* On a phone with no drawn status bar the source screen starts 16 px down and the header 6 px above that (`.screen`, `-mt-1.5`). */
+@media (max-width:639px) {
+  .liveHome { padding-top:10px; }
+}
+/* The short layout's tiles (source `[data-fit='short'] > .home-shortcuts.hc-sm`). */
+.liveHome[data-fit="short"] .tile { gap:0; padding:2px 4px 3px; }
+.liveHome[data-fit="short"] .tile:not(:nth-child(2)) { margin-top:6px; }
+.liveHome[data-fit="short"] .tile:nth-child(2) { padding:4px; }
+.liveHome[data-fit="short"] .tile > img { width:auto; height:26px; margin-top:-12px; }
+.liveHome[data-fit="short"] .vaultPig { width:30px; height:14px; }
+.liveHome[data-fit="short"] .vaultPig img { height:34px; }
