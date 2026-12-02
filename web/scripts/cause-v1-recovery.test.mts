@@ -122,7 +122,7 @@ test("legacy v1 donation recovery remains read-only while new preparation and co
   const hash = "c".repeat(64);
   const calls = { checked: [] as string[], statuses: [] as unknown[], prepared: 0, intents: 0, consumed: 0, submits: 0 };
   let transactionResult: { ok: false; pending: boolean; hash: string; error?: string } = { ok: false, pending: true, hash };
-  let pendingDonation: { campaignId: string; status: string; transactionHash: string } | null = { campaignId: "7", status: "pending", transactionHash: hash };
+  const pendingDonation: { campaignId: string; status: string; transactionHash: string } | null = { campaignId: "7", status: "pending", transactionHash: hash };
   const campaign = { id: "7", title: "Saved cause", state: "Funding", paused: false,
     config: { fundingDeadline: "1900000000", organizerFeeBps: 0 }, stages: [] };
   const api = load<typeof import("../app/cause-v1-actions.ts")>("../app/cause-v1-actions.ts", {
@@ -201,6 +201,8 @@ test("create and donation screens restore from server hashes and check unknown t
   assert.match(detail, /causeV1PendingDonation\(campaign\.id\)/);
   assert.match(detail, /causeV1DonationPath\(campaign\.id, "success", \{ tx: result\.pending\.transactionHash \}\)/);
   assert.match(detail, /Browse current Causes/);
+  assert.match(detail, /if \(initialDonate && fundingPhase && pendingDonationChecked\) router\.replace\("\/causes"\)/);
+  assert.match(detail, /onClick=\{\(\) => router\.push\("\/causes"\)\}>Browse current Causes/);
   assert.match(donation, /causeV1CheckDonation\(tx\)/);
   assert.match(donation, /causeV1ConfirmDonation\(preview\.intentId\)/);
   assert.match(donation, /actionLock\.current/);
@@ -209,7 +211,7 @@ test("create and donation screens restore from server hashes and check unknown t
   assert.doesNotMatch(donation, /causeV1ConfirmDonation\(pendingHash\)/);
   assert.match(actions, /failed: true as const/);
   const donationRoute = source("../components/screens/CauseV1DonationRoute.tsx");
-  assert.match(donationRoute, /if \(step !== "success"\) redirect\("\/campaigns\?mode=testnet"\)/);
+  assert.match(donationRoute, /if \(step !== "success"\) redirect\("\/causes"\)/);
 });
 
 test("cause metadata edit binds the updated story and title to the current campaign and Testnet call", async () => {

@@ -9,7 +9,7 @@ export default async function CauseV1DonationRoute({ id, step, amount, transacti
 }) {
   const campaignId = id.startsWith("v1-") ? parseCauseV1Id(id.slice(3)) : null;
   if (isLocalPreview || campaignId === null) notFound();
-  if (step !== "success") redirect("/campaigns?mode=testnet");
+  if (step !== "success") redirect("/causes");
   const result = await publicCauseV1PublishedDetail(campaignId.toString());
   if (!result.ok) notFound();
   return <CauseV1DonationScreen campaign={result.campaign} metadata={result.metadata} step={step}

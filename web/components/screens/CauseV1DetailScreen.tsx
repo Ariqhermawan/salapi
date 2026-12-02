@@ -355,7 +355,7 @@ export default function CauseV1DetailScreen({ campaign, metadata: metadataValue,
   }, [campaign.id, initialRate, initialReport, router]);
 
   useEffect(() => {
-    if (initialDonate && fundingPhase && pendingDonationChecked) router.replace("/campaigns?mode=testnet");
+    if (initialDonate && fundingPhase && pendingDonationChecked) router.replace("/causes");
   }, [fundingPhase, initialDonate, pendingDonationChecked, router]);
 
   useEffect(() => {
@@ -747,7 +747,7 @@ export default function CauseV1DetailScreen({ campaign, metadata: metadataValue,
         aria-pressed={saved} onClick={toggleSaved}><BookmarkSimple size={20} weight={saved ? "fill" : "regular"} /></button>
       <button type="button" className={styles.actionButton} onClick={openShare}>Share</button>
       {fundingPhase && <button type="button" className={`${styles.actionButton} ${styles.actionPrimary}`}
-        onClick={() => router.push("/campaigns?mode=testnet")}>Browse current Causes<span aria-hidden="true">›</span></button>}
+        onClick={() => router.push("/causes")}>Browse current Causes<span aria-hidden="true">›</span></button>}
       {campaign.paused && fundingPhase && <p className={styles.actionHint}>Donations are paused.</p>}
     </div>, layer)}
 

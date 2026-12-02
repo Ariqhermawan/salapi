@@ -42,6 +42,19 @@ test("live Causes shows an honest source-style empty state without prototype cam
   await expect(page.getByRole("group", { name: "Filters", exact: true })).toHaveCount(0);
 });
 
+test("legacy Cause v1 donation entry routes lead to the current Causes catalog", async ({ page }) => {
+  await catalogRoute(page, []);
+  await page.route("**/api/market-prices", route => route.fulfill({ json: {
+    status: "unavailable", source: "CoinGecko", reason: "provider-unavailable",
+  } }));
+
+  for (const path of ["/cause/v1-42/donate", "/cause/v1-42/donate/review?amount=5.00"]) {
+    await page.goto(path);
+    await expect(page).toHaveURL(/\/causes$/);
+    await expect(page.getByRole("heading", { name: "Causes", exact: true })).toBeVisible();
+  }
+});
+
 test("live Cause cards use verified catalog data, market estimates, and the v1 detail route", async ({ page }) => {
   const cause = { ...catalogCause("1", "A community library in Jakarta", "Education", "Funding", "50000000"), total: "50500000" };
   await catalogRoute(page, [
