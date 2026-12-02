@@ -199,8 +199,8 @@ async function previewCoverDataUrl(file: File) {
   });
 }
 
-export default function PrototypeCreateCauseScreen({ live = false, initialRecurring = false, contractId = null, version = 1 }:
-  { live?: boolean; initialRecurring?: boolean; contractId?: string | null; version?: 1 | 2 } = {}) {
+export default function PrototypeCreateCauseScreen({ live = false, initialRecurring = false, contractId = null, version = 1, initialCategory = null }:
+  { live?: boolean; initialRecurring?: boolean; contractId?: string | null; version?: 1 | 2; initialCategory?: string | null } = {}) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const createActions = useMemo(() => ({
@@ -227,7 +227,10 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
   });
   const [title, setTitle] = useState(live ? "" : "A library for our barangay");
   const [story, setStory] = useState(live ? "" : "Our barangay kids need a quiet place to read after school. Funds buy shelves, books and lights.");
-  const [category, setCategory] = useState("Community");
+  const [category, setCategory] = useState(() => {
+    const requested = initialCategory ?? searchParams.get("category");
+    return CATEGORIES.includes(requested ?? "") ? requested! : "Community";
+  });
   const [categoryOpen, setCategoryOpen] = useState(false);
   const [beneficiaryKind, setBeneficiaryKind] = useState("");
   const [beneficiaryName, setBeneficiaryName] = useState(live ? "" : "Barangay San Roque reading room");

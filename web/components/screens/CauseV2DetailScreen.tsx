@@ -463,6 +463,7 @@ export default function CauseV2DetailScreen({ contractId, campaign, display, ini
         <p>Donation · ${donationReview.amountUsd} USD · {donationReview.amountStroops} XLM stroops gross.</p>
         <p>Cause receives · {donationReview.netStroops} stroops after fees.</p>
         <p>Vault fee · {donationReview.vaultFeeStroops} · Salapi fee · {donationReview.salapiFeeStroops} · Organizer · {donationReview.organizerFeeStroops}.</p>
+        <p>The Vault’s 1% fee is included in the amount entered, not added on top. It remains refundable in Cause escrow until an approved payout stage is released.</p>
         <p>Maximum network fee · {donationReview.feeStroops} stroops. Your wallet signs the Testnet donation.</p>
         {donationError && <p className={styles.error} role="alert">{donationError}</p>}
         <div className={styles.dialogActions}><Btn onClick={confirmDonation} loading={busy}>Confirm donation</Btn>

@@ -195,7 +195,7 @@ export default function DisasterControls({
           )}
           {(activityFilter === "all" || activityFilter === "in") && (
             <>
-              <div className={styles.vaultContributionHeading}><h3>Contributions</h3><span>Separate Testnet deposits</span></div>
+              <div className={styles.vaultContributionHeading}><h3>Contributions</h3><span>Direct deposits and Cause v2 fees</span></div>
               <section className={styles.vaultContributions} aria-label="Contributions">
                 <p className={styles.activityEmpty}>Contribution history is unavailable until the Testnet pool is verified.</p>
               </section>
@@ -646,7 +646,7 @@ export default function DisasterControls({
                 <span className={styles.eyebrow}>Shared pool balance</span>
                 <details className={styles.inlinePayoutInfo}>
                   <summary aria-label="How the vault pays out"><Info size={16} aria-hidden="true" /></summary>
-                  <p>{state.paused ? "Payouts are paused. " : "Payouts are active. "}Two of three configured signers approve. Payouts wait 20 ledgers and stay within a {pool.config.cap_bps / 100}% rolling 24-hour cap. Any displayed fiat value is a market estimate; Testnet XLM has no cash value.</p>
+                  <p>{state.paused ? "Payouts are paused. " : "Payouts are active. "}Two of three configured signers approve. Payouts wait 20 ledgers and stay within a {pool.config.cap_bps / 100}% rolling 24-hour cap. Cause v2 donations include a 1% Vault fee in the entered total; it stays refundable in Cause escrow until an approved stage is released. Any displayed fiat value is a market estimate; Testnet XLM has no cash value.</p>
                 </details>
               </div>
               <p className={marketEstimate ? styles.vaultMarketValue : `${styles.vaultMarketValue} ${styles.vaultMarketUnavailable}`} aria-live="polite">
@@ -656,7 +656,12 @@ export default function DisasterControls({
               <p className={styles.activityContributionMeta}>
                 {feed?.ok ? `From ${contributionEvents.length} recent contributions` : "Contribution history unavailable"}
               </p>
-              <button type="button" className={styles.activityContribute} disabled={!onContribute} onClick={onContribute}>Contribute</button>
+              {!funded && <div className={styles.vaultEmptyState}>
+                <strong>Unfortunately, the vault is empty right now.</strong>
+                <p>Nothing can be released from it today. If people need help now, start an urgent cause and donors can give to it directly.</p>
+                <Link className={styles.activityContribute} href="/create?category=Disaster%20relief">Create an urgent cause</Link>
+              </div>}
+              <button type="button" className={`${styles.activityContribute} ${!funded ? styles.activityContributeSecondary : ""}`} disabled={!onContribute} onClick={onContribute}>Contribute</button>
             </div>
           </section>
           <div className={styles.vaultActivityHeading}><h2 id="vault-activity-heading">Activity</h2></div>
@@ -683,9 +688,10 @@ export default function DisasterControls({
                   </header>
                   {payoutEvents.length === 0 ? <p className={styles.activityEmpty}>No payouts yet</p> : payoutEvents.map(event => {
                     const recipient = shortAddress(event.counterparty);
-                    const detail = event.recipients?.length ? "Two assigned partner wallets" : recipient ? `To ${recipient}` : `Ledger ${event.ledger}`;
+                    const recipients = "recipients" in event ? event.recipients : undefined;
+                    const detail = recipients?.length ? "Two assigned partner wallets" : recipient ? `To ${recipient}` : `Ledger ${event.ledger}`;
                     const amount = event.amount === null ? `${event.hash.slice(0, 9)}…` : `−${formatStroops(event.amount)} XLM`;
-                    const content = <><span><strong>Pair payout</strong><small>{detail}</small>{event.recipients?.map((partner, index) => <small key={partner.wallet}>{`Partner ${index + 1} · ${shortAddress(partner.wallet)} · ${formatStroops(partner.amount)} XLM`}</small>)}</span><b>{amount}</b></>;
+                    const content = <><span><strong>Pair payout</strong><small>{detail}</small>{recipients?.map((partner, index) => <small key={partner.wallet}>{`Partner ${index + 1} · ${shortAddress(partner.wallet)} · ${formatStroops(partner.amount)} XLM`}</small>)}</span><b>{amount}</b></>;
                     return event.link
                       ? <a key={event.id} className={styles.vaultActivityRow} href={event.link} target="_blank" rel="noopener noreferrer" aria-label={`Payout. ${detail}. ${amount}.`}>{content}</a>
                       : <div key={event.id} className={styles.vaultActivityRow} aria-label={`Payout. ${detail}. ${amount}.`}>{content}</div>;
@@ -695,17 +701,23 @@ export default function DisasterControls({
               {(activityFilter === "all" || activityFilter === "in") && (
                 <>
                   <div className={styles.vaultContributionHeading}>
-                    <h3>Contributions</h3><span>Separate Testnet deposits</span>
+                    <h3>Contributions</h3><span>Direct deposits and Cause v2 fees</span>
                   </div>
                   <section className={styles.vaultContributions} aria-label="Contributions">
                     {contributionEvents.length === 0 ? <p className={styles.activityEmpty}>No contributions yet</p> : contributionEvents.map(event => {
-                      const donor = shortAddress(event.counterparty) ?? `Ledger ${event.ledger}`;
-                      const detail = "Contributed to the Disaster Vault";
+                      const causeFee = "causeId" in event && typeof event.causeId === "string";
+                      const donor = causeFee ? `Cause v2 #${event.causeId}` : shortAddress(event.counterparty) ?? `Ledger ${event.ledger}`;
+                      const detail = causeFee
+                        ? `1% fee · Stage ${event.stageIndex + 1} released to the Vault`
+                        : "Direct contribution to the Disaster Vault";
                       const amount = event.amount === null ? `${event.hash.slice(0, 9)}…` : `+${formatStroops(event.amount)} XLM`;
                       const content = <><span><strong>{donor}</strong><small>{detail}</small></span><b>{amount}</b></>;
-                      return event.link
-                        ? <a key={event.id} className={styles.vaultActivityRow} href={event.link} target="_blank" rel="noopener noreferrer" aria-label={`Contribution from ${donor}. ${detail}. ${amount}.`}>{content}</a>
-                        : <div key={event.id} className={styles.vaultActivityRow} aria-label={`Contribution from ${donor}. ${detail}. ${amount}.`}>{content}</div>;
+                      const causeLink = causeFee ? `/cause/v2-${event.causeId}` : null;
+                      return causeLink
+                        ? <Link key={event.id} className={styles.vaultActivityRow} href={causeLink} aria-label={`${donor}. ${detail}. ${amount}.`}>{content}</Link>
+                        : event.link
+                          ? <a key={event.id} className={styles.vaultActivityRow} href={event.link} target="_blank" rel="noopener noreferrer" aria-label={`Contribution from ${donor}. ${detail}. ${amount}.`}>{content}</a>
+                          : <div key={event.id} className={styles.vaultActivityRow} aria-label={`Contribution from ${donor}. ${detail}. ${amount}.`}>{content}</div>;
                     })}
                   </section>
                 </>

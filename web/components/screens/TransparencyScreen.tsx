@@ -570,6 +570,7 @@ export default function TransparencyScreen({ initialPhase = "view" }: { initialP
             initialReference={searchParams.get("partner") ?? featured?.id ?? null} scrollToOnLoad={!!searchParams.get("partner")} />}
           <section className={styles.payoutDisclosure} aria-labelledby="payout-info-title">
             <h2 id="payout-info-title">How the vault pays out</h2>
+            <p>New Cause v2 donations include a 1% Vault fee in the amount entered. That fee stays refundable in Cause escrow until an approved stage is released, then transfers into this pool. Direct Vault contributions are separate Testnet transactions.</p>
             <p>Once two assigned partner wallets accept, a guardian can create a release proposal. The contract snapshots 20% of the current pool balance, splits it equally between those wallets, and locks the destinations and amounts into one proposal. Two of the three configured guardians approve; execution waits 20 Stellar ledgers.</p>
             {!pool?.ok && <p role="status">{pool ? pool.error : "Reading the configured v4 Testnet pool…"}</p>}
             <div className={styles.payoutStats}>

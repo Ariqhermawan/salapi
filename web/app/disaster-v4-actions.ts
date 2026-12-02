@@ -1,9 +1,9 @@
 "use server";
 
 import { StrKey, nativeToScVal, rpc, scValToNative, xdr } from "@stellar/stellar-sdk";
-import { disasterId, disasterV4Id, readContract, invokeAs, sc, txLink, stroopsToPesos, fmtPeso, RPC_URL, CONTRACTS } from "@/lib/server/stellar";
+import { causeCampaignV2Id, disasterId, disasterV4Id, readContract, invokeAs, sc, txLink, stroopsToPesos, fmtPeso, RPC_URL, CONTRACTS } from "@/lib/server/stellar";
 import { currentWalletPublicKey, getAuthenticatedSigner, getSigner } from "@/lib/server/userWallet";
-import { disasterError, disasterProposalId, requireDisasterMembership, describeDisasterEvent } from "@/lib/disaster";
+import { disasterError, disasterProposalId, requireDisasterMembership, describeCauseVaultRelease, describeDisasterEvent } from "@/lib/disaster";
 import { moneyInputToStroops, pesosToStroopsExact, type MoneyInput } from "@/lib/money";
 import { isLocalPreview } from "@/lib/local-preview";
 import { publicCauseV2FeaturedDisaster } from "@/lib/server/causeCampaignV2";
@@ -129,15 +129,53 @@ export async function disasterV4Events() {
   if (isLocalPreview) return { ok: false as const, error: "Local preview does not read live disaster events." };
   try {
     const { id } = await deployment();
+    const causeV2 = causeCampaignV2Id();
+    if (!causeV2) throw new Error("Cause v2 is unavailable");
     const server = new rpc.Server(RPC_URL);
     const { latestLedger, oldestLedger } = await server.getHealth();
-    const result = await server.getEvents({ startLedger: Math.max(oldestLedger, latestLedger - 720), filters: [{ type: "contract", contractIds: [id] }], limit: 100 });
-    return { ok: true as const, events: result.events.filter((e) => e.type === "contract" && e.inSuccessfulContractCall !== false).reverse().map((e) => {
+    const startLedger = Math.max(oldestLedger, latestLedger - 720);
+    const transferTopics = [[
+      sc.sym("transfer").toXDR("base64"),
+      sc.addr(causeV2).toXDR("base64"),
+      sc.addr(id).toXDR("base64"),
+      sc.sym("native").toXDR("base64"),
+    ]];
+    const [poolEvents, causeReleases, vaultTransfers] = await Promise.all([
+      server.getEvents({ startLedger, filters: [{ type: "contract", contractIds: [id] }], limit: 100 }),
+      server.getEvents({ startLedger, filters: [{ type: "contract", contractIds: [causeV2], topics: [[sc.sym("released").toXDR("base64"), "*", "*"]] }], limit: 100 }),
+      server.getEvents({ startLedger, filters: [{ type: "contract", contractIds: [CONTRACTS.tokenXlmSac], topics: transferTopics }], limit: 100 }),
+    ]);
+    const releasedFees = new Map<string, NonNullable<ReturnType<typeof describeCauseVaultRelease>>>();
+    for (const event of causeReleases.events) {
+      if (event.type !== "contract" || event.inSuccessfulContractCall === false || event.topic.length < 3
+        || String(scValToNative(event.topic[0])) !== "released") continue;
+      const description = describeCauseVaultRelease(
+        scValToNative(event.topic[1]), scValToNative(event.topic[2]), scValToNative(event.value),
+      );
+      if (description) releasedFees.set(event.txHash, description);
+    }
+    const causeFeeEvents = vaultTransfers.events.flatMap(event => {
+      if (event.type !== "contract" || event.inSuccessfulContractCall === false || event.topic.length < 4
+        || String(scValToNative(event.topic[0])) !== "transfer"
+        || String(scValToNative(event.topic[1])) !== causeV2
+        || String(scValToNative(event.topic[2])) !== id
+        || String(scValToNative(event.topic[3])) !== "native") return [];
+      const description = releasedFees.get(event.txHash);
+      const amount = scValToNative(event.value);
+      // The cause event and actual SAC transfer share one successful transaction.
+      if (!description || typeof amount !== "bigint" || amount.toString() !== description.amount) return [];
+      return [{ id: event.id, ledger: event.ledger, hash: event.txHash, link: txLink(event.txHash),
+        ...description, time: event.ledgerClosedAt }];
+    });
+    const directEvents = poolEvents.events.filter((e) => e.type === "contract" && e.inSuccessfulContractCall !== false).map((e) => {
       const action = String(scValToNative(e.topic[0]));
       const value = scValToNative(e.value);
       const detail = describeDisasterEvent(action, value, e.topic[1] ? scValToNative(e.topic[1]) : null);
       return { id: e.id, ledger: e.ledger, hash: e.txHash, link: txLink(e.txHash), ...detail, time: e.ledgerClosedAt };
-    }) };
+    });
+    const events = [...directEvents, ...causeFeeEvents]
+      .sort((a, b) => b.ledger - a.ledger || b.id.localeCompare(a.id)).slice(0, 100);
+    return { ok: true as const, events };
   } catch { return { ok: false as const, error: "Recent event feed is unavailable. Contract/proposal state remains authoritative." }; }
 }
 

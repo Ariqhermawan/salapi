@@ -250,6 +250,7 @@ export default function CauseV1DetailScreen({ campaign, metadata: metadataValue,
   const [signedIn, setSignedIn] = useState(false);
   const [signedInLoaded, setSignedInLoaded] = useState(false);
   const [signedInCheckDone, setSignedInCheckDone] = useState(false);
+  const [pendingDonationChecked, setPendingDonationChecked] = useState(false);
   const [reportAccessError, setReportAccessError] = useState("");
   const [readMore, setReadMore] = useState(false);
   const [activitySource, setActivitySource] = useState<"User" | "Organizer">("User");
@@ -260,7 +261,6 @@ export default function CauseV1DetailScreen({ campaign, metadata: metadataValue,
   const [ratingReviewsAttempt, setRatingReviewsAttempt] = useState(0);
 
   const fundingPhase = campaign.state === "Funding";
-  const fundingOpen = fundingPhase && !campaign.paused;
 
   const [ratingOpen, setRatingOpen] = useState(false);
   const [ratingUnavailable, setRatingUnavailable] = useState(false);
@@ -340,10 +340,11 @@ export default function CauseV1DetailScreen({ campaign, metadata: metadataValue,
       }
     });
     void causeV1PendingDonation(campaign.id).then(result => {
-      if (active && result.ok && result.pending) {
+      if (!active) return;
+      if (result.ok && result.pending)
         router.replace(causeV1DonationPath(campaign.id, "success", { tx: result.pending.transactionHash }));
-      }
-    });
+      else setPendingDonationChecked(true);
+    }).catch(() => { if (active) setPendingDonationChecked(false); });
     void causeV1PendingRating(campaign.id).then(result => {
       if (!active || !result.ok || !result.pending) return;
       setPendingRatingHash(result.pending.transactionHash);
@@ -354,8 +355,8 @@ export default function CauseV1DetailScreen({ campaign, metadata: metadataValue,
   }, [campaign.id, initialRate, initialReport, router]);
 
   useEffect(() => {
-    if (initialDonate && fundingOpen) router.replace(causeV1DonationPath(campaign.id));
-  }, [campaign.id, fundingOpen, initialDonate, router]);
+    if (initialDonate && fundingPhase && pendingDonationChecked) router.replace("/campaigns?mode=testnet");
+  }, [fundingPhase, initialDonate, pendingDonationChecked, router]);
 
   useEffect(() => {
     if (!initialRate || !viewerLoaded || !signedInCheckDone || handledInitialRate.current) return;
@@ -590,6 +591,10 @@ export default function CauseV1DetailScreen({ campaign, metadata: metadataValue,
         {statusLine && <div className={styles.standing} role="status">
           <span className={styles.status} data-tone={tone}>{statusLabel}</span><p>{statusLine}</p>
         </div>}
+        {fundingPhase && <div className={styles.standing} role="status">
+          <span className={styles.status}>Legacy cause</span>
+          <p>New donations to Cause v1 are closed. Existing on-chain records, refund claims, and approved payouts remain available.</p>
+        </div>}
       </section>
 
       <div className={styles.tabs} role="tablist" aria-label="Cause details">
@@ -741,8 +746,8 @@ export default function CauseV1DetailScreen({ campaign, metadata: metadataValue,
       <button type="button" className={styles.actionButton} aria-label={saved ? "Remove from saved causes" : "Save this cause"}
         aria-pressed={saved} onClick={toggleSaved}><BookmarkSimple size={20} weight={saved ? "fill" : "regular"} /></button>
       <button type="button" className={styles.actionButton} onClick={openShare}>Share</button>
-      {fundingPhase && <button type="button" className={`${styles.actionButton} ${styles.actionPrimary}`} disabled={!fundingOpen}
-        aria-disabled={!fundingOpen} onClick={() => router.push(causeV1DonationPath(campaign.id))}>Donate<span aria-hidden="true">›</span></button>}
+      {fundingPhase && <button type="button" className={`${styles.actionButton} ${styles.actionPrimary}`}
+        onClick={() => router.push("/campaigns?mode=testnet")}>Browse current Causes<span aria-hidden="true">›</span></button>}
       {campaign.paused && fundingPhase && <p className={styles.actionHint}>Donations are paused.</p>}
     </div>, layer)}
 

@@ -39,6 +39,7 @@ type Proposal = { id: string; kind: string; amount: string | null; recipient: st
   approvals: string[]; readyLedger: number | null; epoch: string; executed: boolean };
 type EventFixture = { id: string; ledger: number; hash: string; link: string; action: string;
   kind: "contribution" | "payout" | "other"; counterparty: string | null; amount: string | null; time: string;
+  causeId?: string; stageIndex?: number;
   recipients?: { wallet: string; amount: string }[] };
 type FeaturedFixture = { ok: true; featured: { id: string; title: string; summary: string; story: string; location: string;
   coverSrc: string; media: Array<{ url: string; cover: boolean }>; goal: string; raised: string; createdAt: string; state: string } | null }
@@ -413,16 +414,38 @@ test.describe("v4 local UI and HTTP authorization", () => {
     await expect(page).toHaveURL(/\/vault\?tab=activity&filter=in$/);
     await expect(panel.getByRole("tab", { name: "Contributions", exact: true })).toHaveAttribute("aria-selected", "true");
     await expect(panel.getByRole("heading", { name: "Contributions", exact: true })).toBeVisible();
-    await expect(panel.getByText("Separate Testnet deposits", { exact: true })).toBeVisible();
-    await expect(panel.getByText("Contributed to the Disaster Vault", { exact: true })).toBeVisible();
+    await expect(panel.getByText("Direct deposits and Cause v2 fees", { exact: true })).toBeVisible();
+    await expect(panel.getByText("Direct contribution to the Disaster Vault", { exact: true })).toBeVisible();
     await expect(panel.locator('[class*="vaultBanknote"]')).toHaveCount(16);
     const animation = await panel.locator('[class*="vaultBanknote"]').first().evaluate(element => getComputedStyle(element).animationName);
     expect(animation).not.toBe("none");
     await panel.getByRole("tab", { name: "Partner payouts", exact: true }).click();
     await expect(page).toHaveURL(/\/vault\?tab=activity&filter=out$/);
-    await expect(panel.getByText("Contributed to the Disaster Vault", { exact: true })).toHaveCount(0);
+    await expect(panel.getByText("Direct contribution to the Disaster Vault", { exact: true })).toHaveCount(0);
     await expect(panel.getByText("No payouts yet", { exact: true })).toBeVisible();
     await expect(writes).toEqual([]);
+  });
+
+  test("Cause v2 activity is linked to its cause only after its fee reaches the Vault", async ({ page }) => {
+    const events: EventFixture[] = [{ id: "cause-fee", ledger: 100, hash: "abcdef0123456789",
+      link: "https://stellar.expert/explorer/testnet/tx/abcdef0123456789", action: "Cause donation fee",
+      kind: "contribution", counterparty: null, amount: "100000", time: "2026-11-27T00:00:00Z",
+      causeId: "42", stageIndex: 1 }];
+    await fixture(page, { funded: true, events }, "/vault?tab=activity&filter=in");
+    const panel = page.getByRole("tabpanel").filter({ has: page.getByRole("heading", { name: "Activity", exact: true }) });
+    const row = panel.getByRole("link", { name: /Cause v2 #42/ });
+    await expect(row).toHaveAttribute("href", "/cause/v2-42");
+    await expect(row).toContainText("1% fee · Stage 2 released to the Vault");
+    await expect(row).toContainText("+0.01 XLM");
+  });
+
+  test("an empty pool offers a disaster relief cause with the category preselected", async ({ page }) => {
+    await fixture(page, {}, "/vault?tab=activity");
+    const panel = page.getByRole("tabpanel").filter({ has: page.getByRole("heading", { name: "Activity", exact: true }) });
+    await expect(panel.getByText("Unfortunately, the vault is empty right now.")).toBeVisible();
+    await panel.getByRole("link", { name: "Create an urgent cause" }).click();
+    await expect(page).toHaveURL(/\/create\?category=Disaster(?:%20|\+)relief$/);
+    await expect(page.locator("#create-category")).toContainText("Disaster relief");
   });
 });
 
