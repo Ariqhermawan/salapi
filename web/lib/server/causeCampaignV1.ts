@@ -126,7 +126,7 @@ function verifiedPublication(campaign: CauseV1Campaign, stored: CatalogMetadata,
   return coverSrc ? { metadata, location, coverSrc, media } : null;
 }
 
-function catalogCause(campaign: CauseV1Campaign, stored: CatalogMetadata, contractId: string): CauseV1CatalogCause | null {
+export function projectCauseV1CatalogCause(campaign: CauseV1Campaign, stored: CatalogMetadata, contractId: string): CauseV1CatalogCause | null {
   try {
     const publication = verifiedPublication(campaign, stored, contractId);
     if (!publication) return null;
@@ -170,7 +170,7 @@ export async function publicCauseV1Catalog(beforeValue: unknown = "0", browse = 
     const published = new Map(publications.map(row => [row.campaignId, row]));
     const causes = eligible.flatMap(campaign => {
       const row = published.get(campaign.id);
-      const cause = row && catalogCause(campaign, row, contractId);
+      const cause = row && projectCauseV1CatalogCause(campaign, row, contractId);
       return cause ? [cause] : [];
     });
     const withCreatorNames = await Promise.all(causes.map(async cause => {

@@ -1,0 +1,144 @@
+import { expect, test, type Page } from "@playwright/test";
+
+const creator = "GACDLQK73IU467WJDG62L56OPU7G7MW5O6YFJDMKOX44GTSVEKI5BMCY";
+const now = "1800000000";
+const cover = "/cause-v1-qa-assets/cover.jpg";
+
+test.beforeEach(async ({ page, baseURL }) => {
+  test.skip(!["localhost", "127.0.0.1", "[::1]"].includes(new URL(baseURL!).hostname), "Fixture pages run locally.");
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+});
+
+async function harness(page: Page, query = "") {
+  const response = await page.goto(`/qa-cause-v1-detail${query}`);
+  test.skip(response?.status() === 404, "The Cause fixture is disabled outside development or the CI harness.");
+  await page.waitForFunction(() => Boolean(window.history.state?.__salapiNavigation));
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+}
+
+for (const version of ["v1", "v2"]) {
+  test(`the ${version} cause hands the page title to the floating bar without moving the page`, async ({ page }) => {
+    await harness(page, version === "v2" ? "?version=v2&tab=proof" : "");
+    const title = page.locator("[data-page-title]");
+    const bar = page.locator("[data-cause-floating-header]");
+    const echo = bar.locator("[data-cause-bar-title]");
+    const scroller = page.locator("#app-content");
+    await expect(title).toBeInViewport();
+    await expect(echo).toHaveCSS("opacity", "0");
+    await expect(page.getByRole("button", { name: "Back", exact: true })).toBeInViewport();
+    const height = await title.evaluate(node => node.offsetHeight);
+    await scroller.evaluate(node => node.scrollTo({ top: 10, behavior: "instant" }));
+    await expect(bar).toHaveAttribute("data-scrolled", "");
+    await expect(echo).toHaveCSS("opacity", "0");
+    await scroller.evaluate(node => node.scrollTo({ top: 800, behavior: "instant" }));
+    await expect(bar).toHaveAttribute("data-title-in-bar", "");
+    await expect(echo).toHaveText((await title.textContent())!);
+    await expect(echo).toHaveCSS("font-size", "20px");
+    await expect(echo).toHaveCSS("line-height", "28px");
+    await expect(echo).toHaveCSS("white-space", "nowrap");
+    await expect(title).toHaveCSS("opacity", "0");
+    expect(await title.evaluate(node => node.offsetHeight)).toBe(height);
+    await scroller.evaluate(node => node.scrollTo({ top: 0, behavior: "instant" }));
+    await expect(title).toHaveCSS("opacity", "1");
+    await expect(echo).toHaveCSS("opacity", "0");
+  });
+}
+
+test("a direct Cause v2 donate link opens the existing amount field", async ({ page }) => {
+  await harness(page, "?version=v2&donate=1");
+  const amount = page.getByLabel("Donation amount (USD)");
+  await expect(amount).toBeFocused();
+  await expect(amount).toBeInViewport();
+  await expect(page.getByRole("button", { name: "Review donation" })).toBeVisible();
+});
+
+test("Organizer shows verified public history in the prototype layout", async ({ page }) => {
+  const base = { category: "Education", location: "Jakarta, ID", coverSrc: cover, createdAt: "1799991000",
+    paused: false, goal: "100000000", fundingDeadline: "1800086400", donorCount: 5, proofDocumented: false,
+    ratings: { count: 0, sum: 0 }, state: "Funding", netTotal: "30000000" };
+  await page.route("**/api/public/cause-organizers/*?scope=profile", route => route.fulfill({ json: {
+    handle: "readers_club", rating: { count: 5, figure: "4.6" },
+    profile: { partial: false, now, causes: [
+      { ...base, id: "9", version: "v2", title: "A library for new readers" },
+      { ...base, id: "4", version: "v1", title: "A neighborhood learning center" },
+      { ...base, id: "8", version: "v2", title: "School books delivered", state: "Released", netTotal: "50000000",
+        proofDocumented: true, ratings: { count: 3, sum: 14 } },
+      { ...base, id: "5", version: "v1", title: "Earlier books donated", state: "Released", netTotal: "70000000",
+        proofDocumented: true, ratings: { count: 2, sum: 9 } },
+    ], reviews: [
+      { id: "001", causeId: "5", by: "Anonymous", stars: 5, text: "Clear receipts", stage: 1, createdAt: "2026-11-28T00:00:00Z" },
+    ] },
+  } }));
+  await page.route("**/api/public/campaigns?before=0", route => route.fulfill({ json: { ok: true, now,
+    campaigns: [{ id: "12", title: "Older Testnet cause", state: "Closed", total: "20000000", approvals: [], proofHash: null,
+      config: { creator, funding_deadline: "0", review_deadline: "0" } }],
+  } }));
+  await harness(page, "?surface=organizer");
+
+  const panels = page.getByRole("tabpanel");
+  const identity = page.getByRole("region", { name: "Organizer profile" });
+  await expect(identity.getByText("20 XLM", { exact: true })).toBeVisible();
+  await expect(identity.getByText("Rated 4.6 by 5 donors", { exact: true })).toBeVisible();
+  await expect(identity.getByRole("link", { name: "Donate" })).toHaveAttribute("href", "/cause/v2-9?donate=1");
+  await expect(panels.getByRole("link", { name: /A library for new readers/ })).toHaveAttribute("href", "/cause/v2-9");
+  await panels.getByRole("button", { name: "Cause 2 of 2" }).click();
+  await expect(identity.getByRole("link", { name: "Donate" })).toHaveAttribute("href", "/cause/v1-4/donate");
+
+  await identity.getByRole("button", { name: "How Total raised adds up" }).click();
+  const sheet = page.getByRole("dialog", { name: "Total raised" });
+  await expect(sheet.getByText("Total · 5 causes")).toBeVisible();
+  await expect(sheet.getByText("20 XLM", { exact: true })).toBeVisible();
+  await expect(sheet.locator("img")).toHaveCount(4);
+  await sheet.getByRole("button", { name: "Got it" }).click();
+
+  await page.getByRole("tab", { name: "Completed · 3" }).click();
+  await expect(panels.getByRole("link", { name: /Older Testnet cause/ })).toHaveAttribute("href", "/campaigns?id=12");
+  await panels.getByRole("button", { name: "List view" }).click();
+  await expect(page).toHaveURL(url => url.searchParams.get("tab") === "completed" && url.searchParams.get("view") === "list");
+  await expect(panels.locator("a[data-list]")).toHaveCount(3);
+
+  await page.getByRole("tab", { name: "Trust", exact: true }).click();
+  await expect(panels.getByRole("heading", { name: "Why this profile can be trusted" })).toBeVisible();
+  await expect(panels.getByText("Rated 4.6 · 5 donor ratings")).toBeVisible();
+  const reviews = page.getByRole("region", { name: "Reviews" });
+  await expect(reviews.getByText("Clear receipts")).toBeVisible();
+  await expect(reviews.getByRole("link", { name: "School books delivered" })).toHaveAttribute("href", "/cause/v2-8?tab=proof");
+});
+
+test("Cause v2 keeps the full story and prototype share, save, and report actions", async ({ page }) => {
+  await harness(page, "?version=v2");
+  const fullStory = "This is the full V2 story. ".repeat(20).trim();
+  const story = page.locator("p").filter({ hasText: "This is the full V2 story." }).first();
+  await expect(page.getByRole("button", { name: "Read more" })).toBeVisible();
+  await page.getByRole("button", { name: "Read more" }).click();
+  await expect(story).toContainText(fullStory);
+
+  const save = page.getByRole("button", { name: "Save this cause" });
+  await save.click();
+  const saved = page.getByRole("button", { name: "Remove from saved causes" });
+  await expect(saved).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: "Share", exact: true }).click();
+  const share = page.getByRole("dialog", { name: "Share" });
+  await expect(share.getByText("Verified public cause with a longer title to exercise the floating header")).toBeVisible();
+  await share.getByRole("button", { name: "Close" }).click();
+
+  await page.getByRole("button", { name: "Cause options" }).click();
+  const options = page.getByRole("dialog", { name: "Cause options" });
+  await expect(options.getByRole("button", { name: "Report this cause" })).toBeVisible();
+  await expect(options.getByRole("button", { name: "Remove from saved" })).toBeVisible();
+});
+
+test("a V2-only organizer profile keeps its report action", async ({ page }) => {
+  const base = { category: "Education", location: "Jakarta, ID", coverSrc: cover, createdAt: "1799991000",
+    paused: false, goal: "100000000", fundingDeadline: "1800086400", donorCount: 5, proofDocumented: false,
+    ratings: { count: 0, sum: 0 }, state: "Funding", netTotal: "30000000" };
+  await page.route("**/api/public/cause-organizers/*?scope=profile", route => route.fulfill({ json: {
+    handle: "readers_club", rating: null,
+    profile: { partial: false, now, causes: [{ ...base, id: "9", version: "v2", title: "A library for new readers" }], reviews: [] },
+  } }));
+  await page.route("**/api/public/campaigns?before=0", route => route.fulfill({ json: { ok: true, now, campaigns: [] } }));
+  await harness(page, "?surface=organizer");
+  const identity = page.getByRole("region", { name: "Organizer profile" });
+  await expect(identity.getByRole("button", { name: "Report this organizer" })).toBeVisible();
+});

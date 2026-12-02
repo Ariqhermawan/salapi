@@ -129,6 +129,7 @@ function mount(options: { preview?: boolean; configured?: boolean; locale?: "en"
         signOut: forbidden,
       } }) };
       if (dependency === "@/components/ui/kit") return { Ico: icons, T: {}, IconButton: "IconButton", PoweredByStellar: "PoweredByStellar" };
+      if (dependency === "@/components/ui/VaultGift") return { VaultGiftShareSheet: "VaultGiftShareSheet" };
       if (dependency === "@/components/ui/icons") return { Ico: icons };
       if (dependency === "@/lib/ui/useGoBack") return { useGoBack: () => () => {} };
       if (dependency === "@/components/I18nProvider") return { useT: () => ({ currency: "en", locale: options.locale ?? "en" }) };

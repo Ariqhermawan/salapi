@@ -1,4 +1,5 @@
 import { homeCausePickLists, type HomePickKind } from "./home-campaigns.ts";
+import type { CauseV1CatalogCause } from "./cause-v1-catalog.ts";
 import type { PrototypeCause } from "./prototype-causes.ts";
 
 export const ALL = "All";
@@ -16,6 +17,19 @@ export const categoryPath = (name: string) => `/causes/${categorySlug(name)}`;
 export const browseCategories = (causes: PrototypeCause[]) => [...new Set(causes.flatMap(causeCategories))];
 export const causeStatusFilter = (cause: PrototypeCause) => cause.status === "Paused" ? "Funding" : cause.status;
 export const browseStatuses = (causes: PrototypeCause[]) => [ALL, ...statuses.filter(status => causes.some(cause => causeStatusFilter(cause) === status))];
+
+export function causeBrowseStatus(cause: Pick<CauseV1CatalogCause, "state" | "fundingDeadline" | "paused">, now: string): PrototypeCause["status"] {
+  switch (cause.state) {
+    case "Funding":
+      if (BigInt(cause.fundingDeadline) <= BigInt(now)) return "Awaiting proof";
+      return cause.paused ? "Paused" : "Funding";
+    case "AwaitingProof": return "Awaiting proof";
+    case "InReview": return "In review";
+    case "Approved": return "Proof approved";
+    case "Refundable": return "Refund available";
+    default: return cause.state;
+  }
+}
 
 export function filterBrowseCauses(causes: PrototypeCause[], category: string, status: string, query = "") {
   const words = query.trim().toLocaleLowerCase();

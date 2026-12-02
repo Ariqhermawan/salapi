@@ -19,7 +19,7 @@ import { signupReturnPath } from "../lib/referral.ts";
 import { PREVIEW_WALLET, PREVIEW_RECIPIENT } from "../lib/local-preview.ts";
 import { requireWalletState } from "../lib/wallet-state.ts";
 import { receiveCopy } from "../lib/i18n/receive.ts";
-import { xlmDepositCopy } from "../lib/i18n/xlm-deposit.ts";
+import { usdcDepositCopy } from "../lib/i18n/usdc-deposit.ts";
 import { receiveDestination, receiveShareData } from "../lib/receive.ts";
 import type { AccountDetailsResult } from "../lib/account-details.ts";
 import * as contentCopy from "../lib/i18n/circles-content.ts";
@@ -30,6 +30,12 @@ type Handler = (...args: unknown[]) => unknown;
 const compile = (path: string, jsx = false) => ts.transpileModule(readFileSync(new URL(path, import.meta.url), "utf8"), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, ...(jsx ? { jsx: ts.JsxEmit.ReactJSX } : {}) },
 }).outputText;
+const usdcModule = {} as { STELLAR_TESTNET_USDC: { issuer: string }; usdcPaymentRequestUri(address: string): string };
+runInNewContext(compile("../lib/usdc.ts"), { exports: usdcModule, URLSearchParams, require(name: string) {
+  if (name === "./wallet-activity") return { USDC_TESTNET_ISSUER: "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5" };
+  throw Error(`Unexpected USDC helper dependency ${name}`);
+} });
+const { STELLAR_TESTNET_USDC, usdcPaymentRequestUri } = usdcModule;
 const names = ["SendScreen", "ReceiveScreen", "TxDetailScreen", "ActivityScreen", "PaluwaganScreen", "SavingsScreen", "SignInScreen"] as const;
 const screens = Object.fromEntries(names.map(name => [name, compile(`../components/screens/${name}.tsx`, true)]));
 const helpers = {
@@ -114,7 +120,9 @@ function mount(name: typeof names[number], locale: Locale, options: { preview?: 
       if (dependency === "@/components/I18nProvider") return { useT: () => ({ locale, currency: options.currency ?? "tl", t: (key: string, vars?: Record<string, string | number>) => dictionary(locale, key, vars) }) };
       if (dependency === "@/lib/i18n/revamp-money") return copy;
       if (dependency === "@/lib/i18n/receive") return { receiveCopy };
-      if (dependency === "@/lib/i18n/xlm-deposit") return { xlmDepositCopy };
+      if (dependency === "@/lib/i18n/usdc-deposit") return { usdcDepositCopy };
+      if (dependency === "@/lib/usdc") return { STELLAR_TESTNET_USDC, usdcPaymentRequestUri };
+      if (dependency === "@/app/usdc-wallet-actions") return { walletUsdcState: async () => { throw Error("Preview must not read a real wallet"); }, enableWalletUsdc: async () => { throw Error("Preview must not change a real wallet"); } };
       if (dependency === "@/lib/receive") return { receiveDestination, receiveShareData };
       if (dependency === "@/lib/receive-poster") return { drawReceivePoster: async () => null };
       if (dependency === "@/app/account-details-actions") return { accountDetails() { calls.receiveReads++; if (!options.receiveAccount) throw Error("Unexpected receive identity read"); return options.receiveAccount(); } };
@@ -262,9 +270,9 @@ for (const locale of LOCALES) {
   });
   test(`${locale}: Receive localizes preview safety copy and renders the Testnet address QR`, async () => {
     const ui = mount("ReceiveScreen", locale); await ui.flush();
-    const deposit = xlmDepositCopy(locale);
+    const deposit = usdcDepositCopy(locale);
     assert.ok(text(ui.tree).includes(`${deposit.previewTitle}. ${deposit.previewBody}`));
-    const qr = nodes(ui.tree).find(item => item.type === "QRCodeSVG"); assert.equal(qr?.props.value, PREVIEW_WALLET.address);
+    const qr = nodes(ui.tree).find(item => item.type === "QRCodeSVG"); assert.equal(qr?.props.value, usdcPaymentRequestUri(PREVIEW_WALLET.address));
     ui.click(dictionary(locale, "receive.share")); await ui.flush();
     ui.find(receiveCopy(locale).sharePoster); ui.find(receiveCopy(locale).downloadPoster);
     assert.deepEqual(ui.calls.clipboard, []); assert.equal(ui.calls.auth, 0);

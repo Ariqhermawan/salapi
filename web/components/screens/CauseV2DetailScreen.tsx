@@ -1,15 +1,23 @@
 "use client";
 
 import Image from "next/image";
+import { createPortal } from "react-dom";
+import { BookmarkSimple, Copy, DotsThree, Flag, ShareNetwork } from "@phosphor-icons/react";
+import FloatingCauseHeader, { CausePageTitle } from "@/components/ui/FloatingCauseHeader";
 import CauseOrganizerRow from "@/components/ui/CauseOrganizerRow";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { CauseV2Campaign } from "@/lib/cause-campaign-v2";
+import { causeV1SignedInState } from "@/app/cause-v1-actions";
 import { causeV2ConfirmDonation, causeV2ConfirmRating, causeV2IsOrganizer, causeV2PrepareDonation,
   causeV2PrepareRating, causeV2ReadPendingOperation, causeV2ReadRatingStatus, causeV2CheckOperation } from "@/app/cause-v2-actions";
-import { AppBar, Btn, Ico, IconButton, PoweredByStellar } from "@/components/ui/kit";
+import { Btn, PoweredByStellar } from "@/components/ui/kit";
 import { useGoBack } from "@/lib/ui/useGoBack";
+import { CauseV1ReportSheet, CauseV1Sheet, submitCauseV1Report } from "./CauseV1DetailScreen";
+import actionStyles from "./CauseV1DetailSource.module.css";
 import styles from "./CauseV2Screens.module.css";
+
+const SAVED_KEY = "salapi.cause-v1.saved.v1";
 
 type Tab = "Story" | "Proof";
 type RatingReview = Extract<Awaited<ReturnType<typeof causeV2PrepareRating>>, { ok: true }>;
@@ -39,11 +47,20 @@ function stageLabel(campaign: CauseV2Campaign, index: number) {
   return "Waiting";
 }
 
-export default function CauseV2DetailScreen({ contractId, campaign, place, initialTab = "Story" }: {
-  contractId: string; campaign: CauseV2Campaign; place?: string; initialTab?: Tab;
+export default function CauseV2DetailScreen({ contractId, campaign, display, initialTab = "Story", initialDonate = false, initialReport = false }: {
+  contractId: string; campaign: CauseV2Campaign; display?: { place: string; coverSrc: string; story?: string };
+  initialTab?: Tab; initialDonate?: boolean; initialReport?: boolean;
 }) {
   const router = useRouter();
-  const back = useGoBack("/campaigns?mode=testnet");
+  const back = useGoBack("/causes");
+  const donateFirst = initialDonate && campaign.state === "Funding" && !campaign.paused;
+  useEffect(() => {
+    if (!donateFirst) return;
+    const frame = window.requestAnimationFrame(() => {
+      document.getElementById("cause-v2-donation-usd")?.focus({ preventScroll: true });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [donateFirst]);
   const [tab, setTab] = useState<Tab>(initialTab);
   const [rating, setRating] = useState<{ stageIndex: number; eligible: boolean; error?: string } | null>(null);
   const [ratingStars, setRatingStars] = useState(5);
@@ -61,12 +78,68 @@ export default function CauseV2DetailScreen({ contractId, campaign, place, initi
   const [proof, setProof] = useState<Proof | null>(null);
   const [proofLoading, setProofLoading] = useState(false);
   const [isOwner, setIsOwner] = useState(false);
+  const [layer, setLayer] = useState<HTMLElement | null>(null);
+  const [saved, setSaved] = useState(false);
+  const [optionsOpen, setOptionsOpen] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
+  const [reportOpen, setReportOpen] = useState(false);
+  const [reportChecking, setReportChecking] = useState(false);
+  const [reportAccessError, setReportAccessError] = useState("");
+  const [copyState, setCopyState] = useState("");
+  const [readMore, setReadMore] = useState(false);
+  const handledInitialReport = useRef(false);
+  const savedId = `v2-${campaign.id}`;
+  const story = display?.story?.trim() || campaign.summary;
+  const storyIsLong = story.length > 360;
+  const storyBody = !readMore && storyIsLong ? `${story.slice(0, 360).trimEnd()}…` : story;
+
+  useEffect(() => {
+    const frame = window.requestAnimationFrame(() => {
+      setLayer(document.querySelector<HTMLElement>(".sl-app-frame"));
+      try {
+        const raw: unknown = JSON.parse(localStorage.getItem(SAVED_KEY) || "[]");
+        setSaved(Array.isArray(raw) && raw.includes(savedId));
+      } catch { setSaved(false); }
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [savedId]);
 
   useEffect(() => {
     let cancelled = false;
     void causeV2IsOrganizer(campaign.id).then(result => { if (!cancelled) setIsOwner(result.ok && result.owner); });
     return () => { cancelled = true; };
   }, [campaign.id]);
+
+  const openReport = useCallback(async (returning = false) => {
+    setReportChecking(true);
+    setReportAccessError("");
+    try {
+      const auth = await causeV1SignedInState();
+      if (!auth.ok || !auth.available) throw new Error("Sign-in status could not be verified. Try opening the report again.");
+      const next = new URLSearchParams(window.location.search);
+      if (!auth.signedIn) {
+        next.set("report", "1");
+        const destination = `${window.location.pathname}?${next}`;
+        const signIn = `/signin?next=${encodeURIComponent(destination)}`;
+        if (returning) router.replace(signIn);
+        else router.push(signIn);
+        return;
+      }
+      setOptionsOpen(false);
+      setReportOpen(true);
+      next.delete("report");
+      window.history.replaceState(null, "", `${window.location.pathname}${next.size ? `?${next}` : ""}`);
+    } catch (error) {
+      setReportAccessError(error instanceof Error ? error.message : "The report form could not be opened.");
+      setOptionsOpen(true);
+    } finally { setReportChecking(false); }
+  }, [router]);
+
+  useEffect(() => {
+    if (!initialReport || handledInitialReport.current) return;
+    handledInitialReport.current = true;
+    void openReport(true);
+  }, [initialReport, openReport]);
 
   useEffect(() => {
     let cancelled = false;
@@ -181,16 +254,79 @@ export default function CauseV2DetailScreen({ contractId, campaign, place, initi
     router.refresh();
   }
 
+  function toggleSaved() {
+    const raw: unknown = (() => {
+      try { return JSON.parse(localStorage.getItem(SAVED_KEY) || "[]"); } catch { return []; }
+    })();
+    const current = Array.isArray(raw) ? raw.filter((value): value is string => typeof value === "string") : [];
+    const next = saved ? current.filter(value => value !== savedId) : [savedId, ...current.filter(value => value !== savedId)];
+    try { localStorage.setItem(SAVED_KEY, JSON.stringify(next)); } catch { /* Saved causes remain available for this visit. */ }
+    setSaved(!saved);
+  }
+
+  function openShare() {
+    setOptionsOpen(false);
+    setCopyState("");
+    setShareOpen(true);
+  }
+
+  async function copyCauseLink() {
+    try {
+      await navigator.clipboard.writeText(`${window.location.origin}/cause/v2-${campaign.id}`);
+      setCopyState("Copied");
+    } catch { setCopyState("Couldn't copy link"); }
+  }
+
+  async function shareCause() {
+    const url = `${window.location.origin}/cause/v2-${campaign.id}`;
+    try {
+      if (navigator.share) await navigator.share({ title: campaign.title, text: campaign.summary, url });
+      else await navigator.clipboard.writeText(url);
+      setCopyState("Shared");
+    } catch (error) {
+      if (error instanceof DOMException && error.name === "AbortError") return;
+      setCopyState("Couldn't share this cause");
+    }
+  }
+
+  function goDonate() {
+    if (campaign.paused) return;
+    document.getElementById("cause-v2-donation-usd")?.scrollIntoView({ behavior: "smooth", block: "center" });
+    document.getElementById("cause-v2-donation-usd")?.focus({ preventScroll: true });
+  }
+
   const released = campaign.stages.reduce((sum, stage) => sum + (stage.released ? BigInt(stage.grossFunded) : 0n), 0n);
   const beneficiaryLabel = `${campaign.config.beneficiary.slice(0, 7)}…${campaign.config.beneficiary.slice(-5)}`;
+  const organizerLabel = `${campaign.config.creator.slice(0, 7)}…${campaign.config.creator.slice(-5)}`;
   const selectedStage = campaign.stages[selectedProofStage];
 
+  const donationForm = campaign.state === "Funding" && <section className={styles.card} id="donate">
+    <h2>Support this cause</h2>
+    <p className={styles.intro}>Your donation is split between escrow, the platform and the organizer fee shown for this cause.</p>
+    <label className={styles.fieldLabel} htmlFor="cause-v2-donation-usd">Donation amount (USD)</label>
+    <input id="cause-v2-donation-usd" className={styles.textInput} type="number" min="1" step="0.01"
+      inputMode="decimal" value={donationUsd} onChange={event => setDonationUsd(event.target.value)} />
+    <div className={styles.buttonStack}><Btn onClick={prepareDonation} loading={busy} disabled={!!pendingDonation}>Review donation</Btn></div>
+    {pendingDonation && <p className={styles.notice} role="status">A donation is still confirming. Check its status before submitting another.{" "}
+      <button type="button" disabled={busy} onClick={() => void checkPending("donate", pendingDonation.hash)}>Check transaction</button>{" "}
+      <a href={pendingDonation.link} target="_blank" rel="noreferrer">View Stellar transaction</a></p>}
+    {donationResult && <p className={styles.notice} role="status">{donationResult}</p>}
+    {donationError && <p className={styles.error} role="alert">{donationError}</p>}
+  </section>;
+
   return <>
-    <AppBar title="Cause" leading={<IconButton ariaLabel="Back" onClick={back}>{Ico.back({ size: 19 })}</IconButton>}
-      trailing={isOwner ? <Btn size="sm" kind="quiet" full={false} onClick={() => router.push(`/manage/v2-${campaign.id}/payout`)}>Manage</Btn> : undefined} />
     <main className={styles.screen}>
+      <FloatingCauseHeader title={campaign.title} onBack={back} overlay={!donateFirst && Boolean(display?.coverSrc)}
+        trailing={isOwner ? <Btn size="sm" kind="quiet" full={false} onClick={() => router.push(`/manage/v2-${campaign.id}/payout`)}>Manage</Btn>
+          : <button type="button" className={styles.optionsButton} aria-label="Cause options" aria-haspopup="dialog"
+            aria-busy={reportChecking} onClick={() => setOptionsOpen(true)}><DotsThree size={22} aria-hidden="true" /></button>} />
+      {donateFirst && <CausePageTitle title={campaign.title} />}
+      {donateFirst && donationForm}
+      {!donateFirst && display?.coverSrc && <div className={styles.causeCover}>
+        <Image src={display.coverSrc} alt="" fill priority unoptimized sizes="100vw" />
+      </div>}
       <section className={styles.card}>
-        <div className={styles.toolbar}><h1 className="sl-cause-title">{campaign.title}</h1><span className={styles.chip} data-tone={campaign.state === "Released" ? "success" : "active"}>{stateLabel(campaign.state)}</span></div>
+        <div className={styles.toolbar}>{!donateFirst && <CausePageTitle title={campaign.title} />}<span className={styles.chip} data-tone={campaign.state === "Released" ? "success" : "active"}>{stateLabel(campaign.state)}</span></div>
         <p className={styles.intro}>{campaign.summary}</p>
         <div className={styles.stats}>
           <div className={styles.stat}><span>Raised</span><strong>{xlm(campaign.total)}</strong></div>
@@ -199,16 +335,18 @@ export default function CauseV2DetailScreen({ contractId, campaign, place, initi
         <p className={styles.balanceNote}>Payout wallet · {beneficiaryLabel}</p>
       </section>
 
-      <CauseOrganizerRow wallet={campaign.config.creator} place={place} />
+      <CauseOrganizerRow wallet={campaign.config.creator} place={display?.place} />
 
       <nav className={styles.tabs} aria-label="Cause details">
         {(["Story", "Proof"] as const).map(value => <button key={value} type="button" aria-pressed={tab === value} onClick={() => setTab(value)}>{value}</button>)}
       </nav>
 
       {tab === "Story" ? <>
-        <section className={styles.card}>
-          <h2>About this cause</h2>
-          <p className={styles.intro}>{campaign.summary}</p>
+        <section className={`${styles.card} ${styles.story}`}>
+          <h2>Story</h2>
+          {campaign.summary && <p className={styles.storySummary}>{campaign.summary}</p>}
+          <p className={styles.storyBody}>{storyBody}</p>
+          {storyIsLong && <button type="button" className={styles.storyLink} onClick={() => setReadMore(value => !value)}>{readMore ? "Read less" : "Read more"}</button>}
           <p className={styles.hint}>Created {new Date(Number(BigInt(campaign.createdAt) * 1000n)).toLocaleDateString()} · {campaign.donorCount} donors</p>
         </section>
         {campaign.config.recurring && <section className={styles.card}>
@@ -260,19 +398,7 @@ export default function CauseV2DetailScreen({ contractId, campaign, place, initi
           {ratingError && <p className={styles.error} role="alert">{ratingError}</p>}
         </section>}
       </>}
-      {campaign.state === "Funding" && <section className={styles.card}>
-        <h2>Support this cause</h2>
-        <p className={styles.intro}>Your donation is split between escrow, the platform and the organizer fee shown for this cause.</p>
-        <label className={styles.fieldLabel} htmlFor="cause-v2-donation-usd">Donation amount (USD)</label>
-        <input id="cause-v2-donation-usd" className={styles.textInput} type="number" min="1" step="0.01"
-          inputMode="decimal" value={donationUsd} onChange={event => setDonationUsd(event.target.value)} />
-        <div className={styles.buttonStack}><Btn onClick={prepareDonation} loading={busy} disabled={!!pendingDonation}>Review donation</Btn></div>
-        {pendingDonation && <p className={styles.notice} role="status">A donation is still confirming. Check its status before submitting another.{" "}
-          <button type="button" disabled={busy} onClick={() => void checkPending("donate", pendingDonation.hash)}>Check transaction</button>{" "}
-          <a href={pendingDonation.link} target="_blank" rel="noreferrer">View Stellar transaction</a></p>}
-        {donationResult && <p className={styles.notice} role="status">{donationResult}</p>}
-        {donationError && <p className={styles.error} role="alert">{donationError}</p>}
-      </section>}
+      {!donateFirst && donationForm}
       {campaign.state === "Refundable" && <section className={styles.card}>
         <h2>Refunds are open</h2>
         <p className={styles.intro}>Eligible donors can claim their unreleased gross allocations, including fees. Payouts already made remain final.</p>
@@ -280,6 +406,46 @@ export default function CauseV2DetailScreen({ contractId, campaign, place, initi
       </section>}
       <div className={styles.powered}><PoweredByStellar /></div>
     </main>
+
+    {layer && createPortal(<div className={actionStyles.actionBar} data-closed={campaign.state !== "Funding" || undefined}>
+      <button type="button" className={actionStyles.actionButton} aria-label={saved ? "Remove from saved causes" : "Save this cause"}
+        aria-pressed={saved} onClick={toggleSaved}><BookmarkSimple size={20} weight={saved ? "fill" : "regular"} /></button>
+      <button type="button" className={actionStyles.actionButton} onClick={openShare}>Share</button>
+      {campaign.state === "Funding" && <button type="button" className={`${actionStyles.actionButton} ${actionStyles.actionPrimary}`}
+        disabled={campaign.paused} aria-disabled={campaign.paused || undefined} onClick={goDonate}>Donate<span aria-hidden="true">›</span></button>}
+      {campaign.paused && campaign.state === "Funding" && <p className={actionStyles.actionHint}>Donations are paused.</p>}
+    </div>, layer)}
+
+    <CauseV1Sheet layer={layer} open={optionsOpen} id="cause-v2-options" title="Cause options" onClose={() => setOptionsOpen(false)}>
+      <section className={styles.optionsList}>
+        {isOwner && <button type="button" className={styles.optionRow} onClick={() => router.push(`/manage/v2-${campaign.id}/payout`)}>
+          <span>Manage cause</span><small>Open your organizer controls.</small>
+        </button>}
+        <button type="button" className={styles.optionRow} onClick={openShare}><ShareNetwork size={20} aria-hidden="true" /><span>Share</span></button>
+        <button type="button" className={styles.optionRow} onClick={() => { setOptionsOpen(false); toggleSaved(); }}>
+          <BookmarkSimple size={20} weight={saved ? "fill" : "regular"} aria-hidden="true" /><span>{saved ? "Remove from saved" : "Save this cause"}</span>
+        </button>
+        {!isOwner && <button type="button" className={styles.optionRow} aria-busy={reportChecking} disabled={reportChecking} onClick={() => void openReport()}>
+          <Flag size={20} aria-hidden="true" /><span>Report this cause</span>
+        </button>}
+      </section>
+      {reportAccessError && <p className={styles.reportError} role="status">{reportAccessError}</p>}
+    </CauseV1Sheet>
+
+    <CauseV1Sheet layer={layer} open={shareOpen} id="cause-v2-share" title="Share" onClose={() => setShareOpen(false)}>
+      <div className={styles.shareCard}>
+        <div className={styles.shareCover}>{display?.coverSrc && <Image src={display.coverSrc} fill sizes="100vw" alt="" unoptimized />}</div>
+        <div className={styles.shareCopy}><small>Organized by {organizerLabel}</small><strong>{campaign.title}</strong><p>{story}</p></div>
+      </div>
+      <div className={styles.shareActions}>
+        <button type="button" className={styles.shareButton} onClick={() => void shareCause()}><ShareNetwork size={18} aria-hidden="true" />Share</button>
+        <button type="button" className={styles.shareButton} onClick={() => void copyCauseLink()}><Copy size={18} aria-hidden="true" />Copy link</button>
+      </div>
+      <p className={styles.hint} aria-live="polite">{copyState}</p>
+    </CauseV1Sheet>
+
+    <CauseV1ReportSheet layer={layer} open={reportOpen} causeId={savedId} name={campaign.title}
+      onClose={() => setReportOpen(false)} onNotifications={() => router.push("/notifications")} onSubmit={submitCauseV1Report} />
 
     {ratingReview && <div className={styles.overlay} role="presentation">
       <section className={styles.dialog} role="dialog" aria-modal="true" aria-labelledby="cause-v2-rate-title">

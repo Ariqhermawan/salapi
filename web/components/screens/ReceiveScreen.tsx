@@ -1,17 +1,19 @@
 "use client";
 
-// Receive codes always hold a Stellar address; username sharing stays a separate action.
+// Live Receive QR codes request exact Circle-issued Testnet USDC; username sharing stays separate.
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { QRCodeCanvas, QRCodeSVG } from "qrcode.react";
 import { accountDetails } from "@/app/account-details-actions";
+import { enableWalletUsdc, walletUsdcState } from "@/app/usdc-wallet-actions";
 import { createSupabaseBrowser } from "@/lib/supabase/client";
 import { supabaseConfigured } from "@/lib/supabase/env";
 import { receiveDestination, receiveShareData, type ReceiveDestination } from "@/lib/receive";
 import { drawReceivePoster } from "@/lib/receive-poster";
 import { receiveCopy } from "@/lib/i18n/receive";
-import { xlmDepositCopy } from "@/lib/i18n/xlm-deposit";
+import { usdcDepositCopy } from "@/lib/i18n/usdc-deposit";
+import { usdcPaymentRequestUri } from "@/lib/usdc";
 import { useT } from "@/components/I18nProvider";
 import { moneyCopy, moneyMessage } from "@/lib/i18n/revamp-money";
 import {
@@ -27,6 +29,7 @@ import styles from "./ReceiveScreen.module.css";
 import PrototypeDoodle from "./PrototypeDoodle";
 
 const SITE = "https://salapi.app";
+type UsdcWalletState = Awaited<ReturnType<typeof walletUsdcState>>;
 
 // Share glyph (upload tray + up arrow), matched to the kit's stroke style.
 function ShareGlyph({ c = "#fff", size = 18 }: { c?: string; size?: number }) {
@@ -60,12 +63,19 @@ export default function ReceiveScreen({ previewUsername }: { previewUsername?: s
   const { t, locale } = useT();
   const m = moneyCopy(locale);
   const c = receiveCopy(locale);
-  const deposit = xlmDepositCopy(locale);
+  const deposit = usdcDepositCopy(locale);
   const goBack = useGoBack("/");
   const [identity, setIdentity] = useState<{ address: string | null; username: string | null }>(isLocalPreview
     ? { address: PREVIEW_WALLET.address, username: previewUsername ?? PREVIEW_WALLET.handle } : { address: null, username: null });
+  const [walletState, setWalletState] = useState<UsdcWalletState | null>(isLocalPreview
+    ? { ok: true, address: PREVIEW_WALLET.address, trustlineEnabled: true, trustlineAuthorizationBlocked: false, balance: "0", balanceUnits: "0", networkFeeReady: false, trustlineSetupReady: false, withdrawalAvailable: false, withdrawalUnavailable: "", withdrawalFeeUnits: "2500000" }
+    : null);
+  const [settingUpUsdc, setSettingUpUsdc] = useState(false);
   const [status, setStatus] = useState<"loading" | "ready" | "guest" | "error">(isLocalPreview ? "ready" : "loading");
   const [copied, setCopied] = useState(false);
+  // v4.2 uses a shared sample address plus a required memo. Production has a
+  // dedicated wallet per signed-in account, so the address identifies the
+  // recipient and a required memo would be redundant and misleading.
   const [code, setCode] = useState<"address" | "memo">("address");
   const [guidanceOpen, setGuidanceOpen] = useState(false);
   const [posterOpen, setPosterOpen] = useState(false);
@@ -98,6 +108,7 @@ export default function ReceiveScreen({ previewUsername }: { previewUsername?: s
       owner.current = nextOwner;
       const request = ++revision.current;
       setIdentity({ address: null, username: null });
+      setWalletState(null);
       setCode("address");
       setCopied(false);
       setPosterOpen(false);
@@ -114,7 +125,17 @@ export default function ReceiveScreen({ previewUsername }: { previewUsername?: s
           if (!result.ok || result.account.ownerId !== nextOwner) { unavailable(); return; }
           const { address, handle: username, identityUnavailable } = result.account;
           if (address && !receiveDestination(address, username, SITE) || !address && identityUnavailable) { unavailable(); return; }
+          if (!address) { setIdentity({ address: null, username }); setStatus("ready"); return; }
+          const usdc = await walletUsdcState();
+          if (!alive || !active.current || request !== revision.current || owner.current !== nextOwner) return;
+          if (!usdc.ok || usdc.address !== address) {
+            setWalletState(usdc);
+            setStatus("error");
+            setShareError(usdc.ok ? "Your signed-in wallet changed. Reload this page before sharing a receive link." : usdc.error);
+            return;
+          }
           setIdentity({ address, username });
+          setWalletState(usdc);
           setStatus("ready");
         } catch { if (alive && active.current && request === revision.current) unavailable(); }
       });
@@ -151,8 +172,34 @@ export default function ReceiveScreen({ previewUsername }: { previewUsername?: s
   const usernameLink = status === "ready" && identity.username
     ? receiveDestination(identity.address, identity.username, base)
     : null;
-  const destination = status === "ready" ? receiveDestination(identity.address, null, base) : null;
-  const qrLabel = c.addressScan;
+  const destination = status === "ready" && (isLocalPreview || walletState?.ok && walletState.trustlineEnabled)
+    ? receiveDestination(identity.address, null, base) : null;
+  const qrValue = destination && identity.address ? usdcPaymentRequestUri(identity.address) : "";
+  const qrLabel = deposit.scan;
+
+  async function setupUsdc() {
+    if (isLocalPreview || !active.current) return;
+    const request = revision.current;
+    setSettingUpUsdc(true);
+    setShareError("");
+    try {
+      const result = await enableWalletUsdc();
+      if (!active.current || revision.current !== request) return;
+      if (!result.ok) { setShareError(result.error); return; }
+      const refreshed = await walletUsdcState();
+      if (!active.current || revision.current !== request) return;
+      if (!refreshed.ok || refreshed.address !== identity.address) {
+        setWalletState(refreshed);
+        setShareError(refreshed.ok ? "Your signed-in wallet changed. Reload this page before sharing a receive link." : refreshed.error);
+        return;
+      }
+      setWalletState(refreshed);
+    } catch {
+      if (active.current && revision.current === request) setShareError("USDC setup could not be confirmed. Refresh the wallet state before trying again.");
+    } finally {
+      if (active.current && revision.current === request) setSettingUpUsdc(false);
+    }
+  }
 
   async function shareDestination(target: ReceiveDestination | null, copyOnly = false) {
     if (!target || !active.current) return;
@@ -201,7 +248,18 @@ export default function ReceiveScreen({ previewUsername }: { previewUsername?: s
         title={t("receive.title")}
       />
       <section className={styles.card} aria-label={code === "address" ? qrLabel : deposit.memo}>
-        {destination && identity.address ? <>
+        {status === "ready" && identity.address && walletState?.ok && walletState.trustlineAuthorizationBlocked && !isLocalPreview ? <>
+          <h2>USDC unavailable for this wallet</h2>
+          <p className={styles.note}>{deposit.authorizationBlocked}</p>
+        </> : status === "ready" && identity.address && walletState?.ok && !walletState.trustlineEnabled && !isLocalPreview ? <>
+          <h2>{deposit.enable}</h2>
+          <p className={styles.note}>{deposit.inactive}</p>
+          {walletState.trustlineSetupReady
+            ? <p className={styles.note}>Your wallet has enough Testnet balance for Stellar’s reserve and trustline setup fee.</p>
+            : <p className={styles.note}>More Testnet balance is required to cover Stellar’s reserve for this trustline and its network fee.</p>}
+          <Btn kind="primary" disabled={!walletState.trustlineSetupReady} loading={settingUpUsdc} onClick={() => void setupUsdc()}>{settingUpUsdc ? deposit.enabling : deposit.enable}</Btn>
+          <button className={styles.link} type="button" onClick={() => void setupUsdc()} disabled={settingUpUsdc || !walletState.trustlineSetupReady}>{deposit.retry}</button>
+        </> : destination && identity.address ? <>
           <div className={styles.segmented} role="tablist" aria-label={deposit.codeTitle}>
             <button id="receive-tab-address" type="button" role="tab" aria-selected={code === "address"}
               aria-controls="receive-code-panel" tabIndex={code === "address" ? 0 : -1} onKeyDown={moveCode}
@@ -214,7 +272,7 @@ export default function ReceiveScreen({ previewUsername }: { previewUsername?: s
             {code === "address" ? <>
               <div className={styles.qr}>
                 <QRCodeSVG
-                  value={destination.value}
+                  value={qrValue}
                   size={232}
                   level="M"
                   marginSize={4}
@@ -248,6 +306,7 @@ export default function ReceiveScreen({ previewUsername }: { previewUsername?: s
             </div>
           </div>
           <p className={styles.note}>{isLocalPreview ? <><strong>{deposit.previewTitle}.</strong> {deposit.previewBody}</> : deposit.warning}</p>
+          {!isLocalPreview && walletState?.ok ? <p className={styles.note}>{deposit.qrHint} · {walletState.balance} USDC available</p> : null}
           {!identity.username && !isLocalPreview && <p className={styles.note}>{c.addressHint}</p>}
           <button className={styles.link} type="button" aria-haspopup="dialog"
             onClick={() => setGuidanceOpen(true)}>{deposit.stepsTitle}</button>
@@ -256,7 +315,7 @@ export default function ReceiveScreen({ previewUsername }: { previewUsername?: s
         </> : <>
           <p className={styles.status} role="status">{status === "loading" ? m("Loading receive code…") : m("Receive code unavailable")}</p>
           {status === "guest" && <p className={styles.note}>{c.guest} <Link href="/signin?next=%2Freceive">{c.signIn}</Link></p>}
-          {status === "ready" && <p className={styles.note}>{c.noWallet}</p>}
+          {status === "ready" && !identity.address && <p className={styles.note}>{c.noWallet}</p>}
         </>}
         {!isLocalPreview && !destination && <p className={styles.note}>{m("Testnet only · no real money")}</p>}
         {shareError && <p className={styles.error} role="alert">{moneyMessage(locale, shareError)}</p>}
@@ -272,7 +331,7 @@ export default function ReceiveScreen({ previewUsername }: { previewUsername?: s
       {guidanceOpen && <ReceiveGuidanceSheet copy={deposit} closeLabel={c.close} onClose={() => setGuidanceOpen(false)} />}
       {posterOpen && destination && identity.address && <ReceivePosterSheet
         address={identity.address}
-        qrValue={destination.value}
+        qrValue={qrValue}
         username={usernameLink?.kind === "username" ? identity.username : null}
         preview={isLocalPreview}
         memo={null}
@@ -286,7 +345,7 @@ export default function ReceiveScreen({ previewUsername }: { previewUsername?: s
 }
 
 function ReceiveGuidanceSheet({ copy, closeLabel, onClose }: {
-  copy: ReturnType<typeof xlmDepositCopy>;
+  copy: ReturnType<typeof usdcDepositCopy>;
   closeLabel: string;
   onClose: () => void;
 }) {

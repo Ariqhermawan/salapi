@@ -5,7 +5,7 @@ import sharp from "sharp";
 import { isAuthSessionMissingError } from "@supabase/supabase-js";
 import { campaignMediaSignatureAllowed } from "@/lib/campaign-media";
 import {
-  causeReportReason, isCauseReportId, isCauseReportStatus, isReportEntityType,
+  causeReportCampaignId, causeReportReason, isCauseReportId, isCauseReportStatus, isCauseV2ReportId, isReportEntityType,
   isReportUuid, reportDetails, ownCauseReportsEnvelope, validCauseReportEvidencePath,
   purgeCauseReportCandidates, type CauseReportStatus,
 } from "@/lib/cause-reports";
@@ -14,6 +14,7 @@ import { SUPABASE_URL, supabaseAdminConfigured, supabaseConfigured } from "@/lib
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
 import { createSupabaseServer } from "@/lib/supabase/server";
 import { publicCauseV1PublishedDetail } from "@/lib/server/causeCampaignV1";
+import { publicCauseV2ReportTarget } from "@/lib/server/causeCampaignV2";
 
 const TABLE = "cause_reports";
 export const CAUSE_REPORT_EVIDENCE_BUCKET = "campaign-report-evidence";
@@ -156,9 +157,19 @@ export async function submitCauseReport(reporterId: string, form: FormData) {
   if (!isCauseReportId(causeId) || !reason || !details || !files)
     return { ok: false as const, code: "invalid_input" as const, error: "Choose a reason, add 1–5 valid photos, and enter at least 10 characters." };
 
-  const published = await publicCauseV1PublishedDetail(causeId);
-  if (!published.ok) return { ok: false as const, code: "cause_unavailable" as const, error: "This cause could not be verified. Nothing was saved." };
-  const subject = subjectFor(form, causeId, published.metadata);
+  const campaignId = causeReportCampaignId(causeId);
+  if (!campaignId) return { ok: false as const, code: "invalid_input" as const, error: "Check the report details and try again." };
+  let metadata: unknown;
+  if (isCauseV2ReportId(causeId)) {
+    const published = await publicCauseV2ReportTarget(campaignId);
+    if (!published.ok) return { ok: false as const, code: "cause_unavailable" as const, error: "This cause could not be verified. Nothing was saved." };
+    metadata = { organizer: { wallet: published.organizerWallet }, beneficiary: { wallet: published.beneficiaryWallet } };
+  } else {
+    const published = await publicCauseV1PublishedDetail(campaignId);
+    if (!published.ok) return { ok: false as const, code: "cause_unavailable" as const, error: "This cause could not be verified. Nothing was saved." };
+    metadata = published.metadata;
+  }
+  const subject = subjectFor(form, causeId, metadata);
   if (!subject) return { ok: false as const, code: "invalid_input" as const, error: "The reported cause, NGO, or organizer could not be verified." };
 
   const ready = await reportBucketReady();

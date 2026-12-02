@@ -13,7 +13,7 @@ const catalogCause = (id: string, title: string, category: string, state: string
   location: "Jakarta, ID", coverSrc: "https://media.example/cause.jpg",
   media: [{ url: "https://media.example/cause.jpg", type: "image", sha256: "a".repeat(64), cover: true }],
   createdAt: "1799990000", fundingDeadline: "1800086400", goal: "100000000", goalUsdCents: 20_000,
-  total: netTotal, netTotal, donorCount: 12, recentDonorCount: 2, state, paused: false, recurring: false,
+  total: netTotal, netTotal, donorCount: 12, recentDonorCount: 2, ratings: { count: 2, sum: 9 }, state, paused: false, recurring: false,
 });
 
 async function catalogRoute(page: Page, causes: unknown[]) {
@@ -64,11 +64,15 @@ test("live Cause cards use verified catalog data, market estimates, and the v1 d
   }));
   await page.goto("/causes");
 
-  const featured = page.getByRole("link", { name: /A community library in Jakarta/ });
+  const featured = page.getByRole("tabpanel").getByRole("link", { name: /A community library in Jakarta/ });
+  const education = page.getByRole("list", { name: "Education", exact: true });
+  await expect(education.getByRole("link", { name: /A community library in Jakarta/ })).toHaveAttribute("href", "/cause/v1-1");
   await expect(featured).toBeVisible();
   await expect(featured).toHaveAttribute("href", "/cause/v1-1");
   await expect(featured).toContainText("@readers_club");
   await expect(featured).toContainText("Jakarta, ID");
+  await expect(featured).toContainText("4.5");
+  await expect(featured).toContainText("(6)");
   await expect(featured).toContainText("≈ $83.33 USDC");
   await expect(featured).toContainText("$200.00");
   await expect(featured).toContainText("12 donors");
@@ -76,8 +80,15 @@ test("live Cause cards use verified catalog data, market estimates, and the v1 d
 
   const filters = page.getByRole("group", { name: "Filters", exact: true });
   await expect(filters.getByRole("button", { name: "Status: Status", exact: true })).toBeVisible();
-  await expect(filters.getByRole("button", { name: "Search categories", exact: true })).toBeVisible();
-  await filters.getByRole("button", { name: "Search categories", exact: true }).click();
+  await page.getByRole("link", { name: "See all, Education" }).click();
+  await expect(page).toHaveURL(/\/causes\/education$/);
+  await expect(page.getByRole("heading", { name: "Education", exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: /Flood relief kits for Bekasi/ })).toHaveCount(0);
+  await page.getByRole("button", { name: "Back", exact: true }).click();
+  await expect(page).toHaveURL(/\/causes$/);
+
+  await expect(page.getByRole("button", { name: "Search categories", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Search categories", exact: true }).click();
   await page.getByRole("radio", { name: "Education", exact: true }).click();
   await expect(page).toHaveURL(/\/causes\?c=Education$/);
   await expect(page.getByRole("link", { name: /Flood relief kits for Bekasi/ })).toHaveCount(0);
@@ -109,7 +120,9 @@ test("live Causes includes a published v2 cause and opens its v2 detail route", 
   } }));
   await page.goto("/causes");
 
-  const card = page.getByRole("link", { name: /Community meals in Jakarta/ });
+  const card = page.getByRole("tabpanel").getByRole("link", { name: /Community meals in Jakarta/ });
+  await expect(page.getByRole("region", { name: "Care & meals", exact: true }).getByRole("link", { name: /Community meals in Jakarta/ }))
+    .toHaveAttribute("href", "/cause/v2-12");
   await expect(card).toBeVisible();
   await expect(card).toHaveAttribute("href", "/cause/v2-12");
 });

@@ -22,6 +22,7 @@ const SAVED_KEY = "salapi.local-preview.prototype-causes.v1";
 const LIVE_SAVED_KEY = "salapi.cause-v1.saved.v1";
 const pickLabels = { trending: "Trending", almost: "Almost there", new: "New" };
 const money = (cents: number) => (cents / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const goalDisplay = (cause: PrototypeCause) => cause.targetDisplay ?? (cause.target > 0 ? money(cause.target) : null);
 const percent = (cause: PrototypeCause) => cause.progressPercentOverride ?? (cause.target ? Math.round((cause.raised / cause.target) * 10_000) / 100 : 0);
 const statusTone = (status: PrototypeCause["status"]) => status === "Funding" ? "funding"
   : status === "Released" ? "released" : status === "Awaiting proof" || status === "Refund available" ? "waiting" : "review";
@@ -31,7 +32,8 @@ function causeHref(id: string, live: boolean) {
 }
 
 function ratingFor(cause: PrototypeCause, live: boolean) {
-  return live ? cause.organizerRating : sampleOrganizerRating(cause.organizer)?.figure;
+  if (!live) return sampleOrganizerRating(cause.organizer);
+  return cause.organizerRating ? { figure: cause.organizerRating, count: cause.organizerRatingCount ?? 0 } : null;
 }
 
 function CausePhoto({ cause, large = false, live }: { cause: PrototypeCause; large?: boolean; live: boolean }) {
@@ -42,6 +44,7 @@ function CausePhoto({ cause, large = false, live }: { cause: PrototypeCause; lar
 }
 
 function Progress({ cause }: { cause: PrototypeCause }) {
+  if (!cause.target && cause.progressPercentOverride === undefined) return null;
   return <span className={styles.progress} role="img" aria-label={`${percent(cause)}% of goal`}>
     <span style={{ width: `${Math.min(100, percent(cause))}%` }} />
   </span>;
@@ -83,12 +86,13 @@ function CardTags({ cause }: { cause: PrototypeCause }) {
   </span>;
 }
 
-export function FeaturedCard({ cause, saved, onSave, live, embedded = false }: {
-  cause: PrototypeCause; saved: boolean; onSave?: () => void; live: boolean; embedded?: boolean;
+export function FeaturedCard({ cause, saved, onSave, live, embedded = false, href = causeHref(cause.id, live) }: {
+  cause: PrototypeCause; saved: boolean; onSave?: () => void; live: boolean; embedded?: boolean; href?: string;
 }) {
   const rating = ratingFor(cause, live);
+  const target = goalDisplay(cause);
   return <article className={styles.featuredWrap} data-embedded={embedded || undefined}>
-    <Link className={styles.featured} href={causeHref(cause.id, live)}>
+    <Link className={styles.featured} href={href}>
       <span className={styles.featuredImage}><CausePhoto cause={cause} large live={live} /></span>
       <span className={styles.featuredBody}>
       <CardTags cause={cause} />
@@ -96,12 +100,12 @@ export function FeaturedCard({ cause, saved, onSave, live, embedded = false }: {
       <span className={styles.byline}>
         <AccountAvatar name={cause.organizer.replace(/^@/, "").replaceAll("_", " ")} photoUrl={cause.avatar ?? null} size={20} alt="" />
         <span className={styles.organizer}>{[cause.organizer, cause.place].filter(Boolean).join(" · ")}</span>
-        {rating && <><span aria-hidden="true">·</span><OrganizerRating figure={rating} /></>}
+        {rating && <OrganizerRating figure={rating.figure} count={rating.count} />}
       </span>
       <Progress cause={cause} />
       <span className={styles.featureAmount}>
-        <span><b>{cause.raisedDisplay ?? `≈ ${money(cause.raised)} USDC`}</b> raised of {cause.targetDisplay ?? money(cause.target)}</span>
-        <strong>{percent(cause)}%</strong>
+        <span><b>{cause.raisedDisplay ?? `≈ ${money(cause.raised)} USDC`}</b> raised{target ? ` of ${target}` : ""}</span>
+        {target && <strong>{percent(cause)}%</strong>}
       </span>
       {embedded && <span className={styles.reach}>{cause.donors} {cause.donors === 1 ? "donor" : "donors"}
         {cause.status === "Funding" && cause.daysLeft !== undefined && ` · ${cause.daysLeft} days left`}
@@ -115,10 +119,13 @@ export function FeaturedCard({ cause, saved, onSave, live, embedded = false }: {
   </article>;
 }
 
-export function SmallCard({ cause, inRow = false, byline = true, live }: { cause: PrototypeCause; inRow?: boolean; byline?: boolean; live: boolean }) {
+export function SmallCard({ cause, inRow = false, byline = true, live, list = false, href = causeHref(cause.id, live) }: {
+  cause: PrototypeCause; inRow?: boolean; byline?: boolean; live: boolean; list?: boolean; href?: string;
+}) {
   const [category, ...more] = causeCategories(cause);
   const rating = ratingFor(cause, live);
-  return <Link href={causeHref(cause.id, live)} className={styles.smallCard}>
+  const target = goalDisplay(cause);
+  return <Link href={href} className={styles.smallCard} data-list={list || undefined}>
     <span className={styles.smallImage}>
       <CausePhoto cause={cause} live={live} />
       {!inRow && <span className={styles.smallTop}><CategoryPill name={category} />
@@ -128,13 +135,16 @@ export function SmallCard({ cause, inRow = false, byline = true, live }: { cause
     </span>
     <span className={styles.smallBody}>
       <strong>{cause.title}</strong>
-      {byline && <span className={styles.byline}>
-        {rating && <><OrganizerRating figure={rating} /><span aria-hidden="true">·</span></>}
-        <span className={styles.organizer}>{cause.organizer}</span>
+      {byline && <span className={styles.smallByline}>
+        <span className={styles.smallOrganizer}>
+          <AccountAvatar name={cause.organizer.replace(/^@/, "").replaceAll("_", " ")} photoUrl={cause.avatar ?? null} size={20} alt="" />
+          <span className={styles.organizer}>{cause.organizer}</span>
+        </span>
+        {rating && <OrganizerRating figure={rating.figure} count={rating.count} />}
       </span>}
       <Progress cause={cause} />
       <b className={styles.smallRaised}>{cause.raisedDisplay ?? (cause.raised === 0 ? "0 USDC" : `≈ ${money(cause.raised)} USDC`)}</b>
-      <span className={styles.smallSub}>raised of {cause.targetDisplay ?? money(cause.target)}</span>
+      <span className={styles.smallSub}>raised{target ? ` of ${target}` : ""}</span>
     </span>
   </Link>;
 }

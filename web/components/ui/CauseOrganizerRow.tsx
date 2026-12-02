@@ -10,13 +10,13 @@ import styles from "./CauseOrganizerRow.module.css";
 export default function CauseOrganizerRow({ wallet, place }: { wallet: string; place?: string }) {
   const organizer = usePublicCauseOrganizer(wallet);
   const name = organizer?.handle ? `@${organizer.handle}` : `${wallet.slice(0, 6)}…${wallet.slice(-4)}`;
-  const figure = organizer?.rating?.figure;
+  const rating = organizer?.rating;
   const body = <>
     <AccountAvatar name={organizer?.handle?.replaceAll("_", " ") ?? wallet} photoUrl={null} size={40} alt="" />
     <span className={styles.copy}>
       <strong>{name}</strong>
       <small><span>{place || "Organizer"}</span>
-        {figure && <><span aria-hidden="true">·</span><OrganizerRating figure={figure} /></>}
+        {rating?.figure && <OrganizerRating figure={rating.figure} count={rating.count} />}
       </small>
     </span>
   </>;

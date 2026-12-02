@@ -10,7 +10,7 @@ import { createSupabaseAdmin } from "@/lib/supabase/admin";
 import { causeV2Struct } from "@/lib/cause-campaign-v2";
 import { causeV2DraftIdFromMetadataUri, isActiveDisasterCause } from "@/lib/cause-v2-disaster-feed";
 import { CAUSE_V2_CATALOG_PAGE_SIZE, type CauseV2CatalogCause, type CauseV2CatalogResult } from "@/lib/cause-v2-catalog";
-import { readPublishedCauseV1Metadata, readPublishedCauseV2CatalogMetadata } from "@/lib/server/causeV1Drafts";
+import { readPublishedCatalogCause, readPublishedCauseV1Metadata, readPublishedCauseV2CatalogMetadata } from "@/lib/server/causeV1Drafts";
 import { readCauseV1Trending } from "@/lib/server/causeV1Trending";
 import { causeCampaignV1Id, causeCampaignV2Id, CONTRACTS, invokeAs, readContract, sc, txLink } from "@/lib/server/stellar";
 
@@ -21,6 +21,11 @@ const MAX_CATALOG_OFFSET = 10_000;
 
 function record(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === "object" && !Array.isArray(value);
+}
+
+function publishedGoal(value: unknown) {
+  return record(value) && typeof value.netStroops === "string" && /^[1-9]\d{0,38}$/.test(value.netStroops)
+    ? { stroops: value.netStroops, usdCents: value.usdCents } : null;
 }
 
 function siteUrl(path: string) {
@@ -80,17 +85,76 @@ export async function publicCauseV2Metadata(draftIdValue: unknown) {
   }
 }
 
-/** The display place belongs to the verified public metadata for this on-chain cause. */
-export async function publicCauseV2Location(campaign: CauseV2Campaign, contractId: string) {
+type CatalogPublication = Awaited<ReturnType<typeof readPublishedCauseV2CatalogMetadata>>["rows"][number];
+
+export function projectCauseV2CatalogCause(campaign: CauseV2Campaign, stored: CatalogPublication, contractId: string): CauseV2CatalogCause | null {
+  if (campaign.id !== stored.campaignId || stored.contractId !== contractId) return null;
+  const metadata = JSON.parse(stored.metadataJson) as Record<string, unknown>;
+  const organizer = record(metadata.organizer) ? metadata.organizer : null;
+  const beneficiary = record(metadata.beneficiary) ? metadata.beneficiary : null;
+  const goal = publishedGoal(metadata.goal);
+  const manifest = metadata.media;
+  const expectedUri = siteUrl(`/api/public/cause-campaign-v2/metadata/${stored.draftId}`);
+  if (metadata.version !== 1 || metadata.draftId !== stored.draftId || metadata.contractId !== contractId
+    || metadata.metadataUri !== expectedUri || campaign.metadataUri !== expectedUri
+    || campaign.metadataHash !== stored.metadataHash || metadata.title !== campaign.title
+    || metadata.category !== campaign.category || metadata.summary !== campaign.summary
+    || organizer?.wallet !== campaign.config.creator || beneficiary?.wallet !== campaign.config.beneficiary
+    || typeof beneficiary?.location !== "string" || beneficiary.location.trim().length < 2
+    || beneficiary.location.length > 60 || !goal
+    || typeof goal.usdCents !== "number" || !Number.isSafeInteger(goal.usdCents)
+    || goal.usdCents < 100 || goal.usdCents > 10_000_000_000
+    || metadata.fundingDeadline !== campaign.config.fundingDeadline
+    || metadata.recurring !== campaign.config.recurring
+    || metadata.organizerFeeBps !== campaign.config.organizerFeeBps
+    || !Array.isArray(manifest) || manifest.length !== stored.media.length
+    || stored.media.filter(file => file.type === "image").length !== campaign.photoCount) return null;
+  const mediaMatches = stored.media.every((file, index) => {
+    const item = manifest[index];
+    if (!record(item)) return false;
+    return item.url === file.url && item.type === file.type && item.mimeType === file.mimeType
+      && item.sha256 === file.sha256 && item.sizeBytes === file.sizeBytes
+      && item.cover === (file.cover === true) && item.width === file.width && item.height === file.height;
+  });
+  const media = stored.media.map(({ url, type, sha256, cover }) => ({ url, type, sha256, cover: cover === true }));
+  const coverSrc = media.find(file => file.type === "image" && file.cover)?.url;
+  if (!mediaMatches || !coverSrc) return null;
+  return {
+    id: campaign.id, title: campaign.title, category: campaign.category, summary: campaign.summary,
+    creatorWallet: campaign.config.creator, creatorUsername: null, location: beneficiary.location, coverSrc, media,
+    createdAt: campaign.createdAt, fundingDeadline: campaign.config.fundingDeadline, goal: campaign.goal,
+    // V2 can update the ledger goal without replacing the published metadata or quote.
+    goalUsdCents: goal.stroops === campaign.goal ? goal.usdCents : null, total: campaign.total, netTotal: campaign.netTotal,
+    state: campaign.state === "TestnetWaived" ? "Approved" : campaign.state,
+    paused: campaign.paused, donorCount: campaign.donorCount, recentDonorCount: null,
+    ratings: causeV1RatingTotals(campaign),
+    recurring: campaign.config.recurring,
+  } satisfies CauseV2CatalogCause;
+}
+
+async function verifiedCauseV2Publication(campaign: CauseV2Campaign, contractId: string) {
   try {
     const draftId = causeV2DraftIdFromMetadataUri(campaign.metadataUri, siteUrl("/"));
-    if (!draftId) return undefined;
-    const stored = await readPublishedCauseV1Metadata(draftId, contractId);
-    if (!stored.ok || stored.campaignId !== campaign.id || stored.metadataHash !== campaign.metadataHash) return undefined;
-    const metadata = JSON.parse(stored.metadataJson);
-    const place = metadata?.beneficiary?.location;
-    return typeof place === "string" && place.length <= 60 ? place : undefined;
-  } catch { return undefined; }
+    const stored = draftId ? await readPublishedCatalogCause(contractId, draftId) : null;
+    const projected = stored && projectCauseV2CatalogCause(campaign, stored, contractId);
+    return projected && stored ? { projected, metadata: JSON.parse(stored.metadataJson) as Record<string, unknown> } : null;
+  } catch { return null; }
+}
+
+export async function publicCauseV2Display(campaign: CauseV2Campaign, contractId: string) {
+  const publication = await verifiedCauseV2Publication(campaign, contractId);
+  return publication ? { place: publication.projected.location, coverSrc: publication.projected.coverSrc,
+    story: typeof publication.metadata.story === "string" ? publication.metadata.story : campaign.summary } : undefined;
+}
+
+/** A report can target only a verified published v2 cause and its on-chain organizer/beneficiary. */
+export async function publicCauseV2ReportTarget(idValue: unknown) {
+  const detail = await publicCauseV2Detail(idValue, { allowUnlisted: true });
+  if (!detail.ok) return { ok: false as const };
+  const publication = await verifiedCauseV2Publication(detail.campaign, detail.contractId);
+  if (!publication) return { ok: false as const };
+  return { ok: true as const, organizerWallet: publication.projected.creatorWallet,
+    beneficiaryWallet: detail.campaign.config.beneficiary };
 }
 
 /** Home reads active funding; Donate also follows verified published causes through payout. */
@@ -113,51 +177,13 @@ export async function publicCauseV2Catalog(offsetValue: unknown = 0, browse = fa
         if (browse ? campaign.state === "Closed" && campaign.total === "0"
           : campaign.state !== "Funding" || campaign.paused || BigInt(campaign.config.fundingDeadline) <= now) return null;
 
-        const metadata = JSON.parse(stored.metadataJson) as Record<string, unknown>;
-        const organizer = record(metadata.organizer) ? metadata.organizer : null;
-        const beneficiary = record(metadata.beneficiary) ? metadata.beneficiary : null;
-        const goal = record(metadata.goal) ? metadata.goal : null;
-        const manifest = metadata.media;
-        const expectedUri = siteUrl(`/api/public/cause-campaign-v2/metadata/${stored.draftId}`);
-        if (metadata.version !== 1 || metadata.draftId !== stored.draftId || metadata.contractId !== contractId
-          || metadata.metadataUri !== expectedUri || campaign.metadataUri !== expectedUri
-          || campaign.metadataHash !== stored.metadataHash || metadata.title !== campaign.title
-          || metadata.category !== campaign.category || metadata.summary !== campaign.summary
-          || organizer?.wallet !== campaign.config.creator || beneficiary?.wallet !== campaign.config.beneficiary
-          || typeof beneficiary?.location !== "string" || beneficiary.location.trim().length < 2
-          || beneficiary.location.length > 60 || !goal || goal.netStroops !== campaign.goal
-          || typeof goal.usdCents !== "number" || !Number.isSafeInteger(goal.usdCents)
-          || goal.usdCents < 100 || goal.usdCents > 10_000_000_000
-          || metadata.fundingDeadline !== campaign.config.fundingDeadline
-          || metadata.recurring !== campaign.config.recurring
-          || metadata.organizerFeeBps !== campaign.config.organizerFeeBps
-          || !Array.isArray(manifest) || manifest.length !== stored.media.length
-          || stored.media.filter(file => file.type === "image").length !== campaign.photoCount) return null;
-        const mediaMatches = stored.media.every((file, index) => {
-          const item = manifest[index];
-          if (!record(item)) return false;
-          return item.url === file.url && item.type === file.type && item.mimeType === file.mimeType
-            && item.sha256 === file.sha256 && item.sizeBytes === file.sizeBytes
-            && item.cover === (file.cover === true) && item.width === file.width && item.height === file.height;
-        });
-        const media = stored.media.map(({ url, type, sha256, cover }) => ({ url, type, sha256, cover: cover === true }));
-        const coverSrc = media.find(file => file.type === "image" && file.cover)?.url;
-        if (!mediaMatches || !coverSrc) return null;
-        let creatorUsername: string | null = null;
+        const projected = projectCauseV2CatalogCause(campaign, stored, contractId);
+        if (!projected) return null;
         try {
           const username = await readContract(CONTRACTS.usernameRegistry, "username_of", [sc.addr(campaign.config.creator)]);
-          if (typeof username === "string" && /^[a-z0-9_]{3,32}$/.test(username)) creatorUsername = username;
+          if (typeof username === "string" && /^[a-z0-9_]{3,32}$/.test(username)) projected.creatorUsername = username;
         } catch { /* The verified wallet remains a usable organizer identity. */ }
-        return {
-          id: campaign.id, title: campaign.title, category: campaign.category, summary: campaign.summary,
-          creatorWallet: campaign.config.creator, creatorUsername, location: beneficiary.location, coverSrc, media,
-          createdAt: campaign.createdAt, fundingDeadline: campaign.config.fundingDeadline, goal: campaign.goal,
-          goalUsdCents: goal.usdCents, total: campaign.total, netTotal: campaign.netTotal,
-          state: campaign.state === "TestnetWaived" ? "Approved" : campaign.state,
-          paused: campaign.paused, donorCount: campaign.donorCount, recentDonorCount: null,
-          ratings: causeV1RatingTotals(campaign),
-          recurring: campaign.config.recurring,
-        } satisfies CauseV2CatalogCause;
+        return projected;
       } catch { return null; }
     }));
     const causes = causeRows.filter((cause): cause is CauseV2CatalogCause => cause !== null);
@@ -214,15 +240,13 @@ export async function publicCauseV2FeaturedDisaster() {
           ? metadata.organizer as Record<string, unknown> : null;
         const beneficiary = metadata.beneficiary && typeof metadata.beneficiary === "object" && !Array.isArray(metadata.beneficiary)
           ? metadata.beneficiary as Record<string, unknown> : null;
-        const goal = metadata.goal && typeof metadata.goal === "object" && !Array.isArray(metadata.goal)
-          ? metadata.goal as Record<string, unknown> : null;
         const manifest = metadata.media;
         if (draftId !== record.draftId || campaign.metadataUri !== expectedUri || campaign.metadataHash !== record.metadataHash
           || metadata.title !== campaign.title || metadata.category !== campaign.category || metadata.summary !== campaign.summary
           || !organizer || organizer.wallet !== campaign.config.creator || !beneficiary
           || beneficiary.wallet !== campaign.config.beneficiary || typeof beneficiary.location !== "string"
           || beneficiary.location.trim().length < 2 || beneficiary.location.length > 60
-          || !goal || goal.netStroops !== campaign.goal || !Array.isArray(manifest) || manifest.length !== record.media.length)
+          || !publishedGoal(metadata.goal) || !Array.isArray(manifest) || manifest.length !== record.media.length)
           throw new Error("Published disaster cause details do not match the ledger record.");
         const mediaMatches = record.media.every((file, index) => {
           const item = manifest[index];

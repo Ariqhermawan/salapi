@@ -10,6 +10,7 @@ const address = StrKey.encodeEd25519PublicKey(Buffer.alloc(32, 7));
 const recipient = StrKey.encodeEd25519PublicKey(Buffer.alloc(32, 8));
 const ownerId = "123e4567-e89b-42d3-a456-426614174000";
 const hash = "a".repeat(64);
+const usdcHash = "b".repeat(64);
 const base = (overrides: Partial<WalletActivityItem> = {}): WalletActivityItem => ({
   id: "100:payment", hash, createdAt: "2026-10-06T13:29:22Z", direction: "sent", amountStroops: "10000000",
   counterparty: recipient, kind: "payment", asset: { code: "XLM", issuer: null, contractId: null, decimals: 7, network: "testnet" },
@@ -18,6 +19,12 @@ const base = (overrides: Partial<WalletActivityItem> = {}): WalletActivityItem =
 const compiled = (path: string) => ts.transpileModule(readFileSync(new URL(path, import.meta.url), "utf8"), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
 }).outputText;
+const usdcExports = {} as { USDC_WITHDRAWAL_FEE_WALLET?: string };
+runInNewContext(compiled("../lib/usdc.ts"), { exports: usdcExports, require(name: string) {
+  if (name === "./wallet-activity") return { USDC_TESTNET_ISSUER: "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5" };
+  throw Error(`Unexpected USDC dependency: ${name}`);
+} });
+const feeWallet = usdcExports.USDC_WITHDRAWAL_FEE_WALLET!;
 const plain = <T,>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
 
 function loadTags(options: { rows?: unknown[]; writeError?: unknown; readError?: unknown } = {}) {
@@ -39,6 +46,7 @@ function loadTags(options: { rows?: unknown[]; writeError?: unknown; readError?:
     exports, Error, Promise, Set, Array, RegExp,
     require(name: string) {
       if (name === "server-only") return {};
+      if (name === "../usdc") return { USDC_WITHDRAWAL_FEE_WALLET: feeWallet };
       if (name === "@/lib/supabase/admin") return { createSupabaseAdmin: () => ({ from(table: string) { calls.table = table; return query; } }) };
       throw Error(`Unexpected withdrawal-label dependency: ${name}`);
     },
@@ -64,19 +72,21 @@ test("only a valid owner, wallet and returned withdrawal hash can be stored as a
   assert.equal(await unavailable.api.recordWalletWithdrawalLabel({ ownerId, walletAddress: address, hash }), false);
 });
 
-test("only the tagged owner's outgoing native-XLM payment is classified as a withdrawal", async () => {
-  const fixture = loadTags({ rows: [{ transaction_hash: hash.toUpperCase() }, { transaction_hash: "not-a-hash" }] });
+test("only the recipient leg of a tagged USDC withdrawal is classified as a wallet withdrawal", async () => {
+  const fixture = loadTags({ rows: [{ transaction_hash: hash.toUpperCase() }, { transaction_hash: usdcHash.toUpperCase() }, { transaction_hash: "not-a-hash" }] });
   const sent = base();
   const received = base({ id: "100:received", direction: "received" });
-  const token = base({ id: "100:usdc", asset: { code: "USDC", issuer: "issuer", contractId: "sac", decimals: 7, network: "testnet" } });
+  const token = base({ id: "100:usdc", hash: usdcHash, asset: { code: "USDC", issuer: "issuer", contractId: "sac", decimals: 7, network: "testnet" } });
+  const fee = base({ id: "101:usdc-fee", hash: usdcHash, counterparty: feeWallet, amountStroops: "2500000", asset: token.asset });
   const alreadyContextual = base({ id: "101:donation", context: { type: "campaign-donation", contractId: "contract", referenceId: "7", title: null } });
-  const tagged = await fixture.api.attachConfirmedWalletWithdrawals(ownerId, address, [sent, received, token, alreadyContextual]);
+  const tagged = await fixture.api.attachConfirmedWalletWithdrawals(ownerId, address, [sent, received, token, fee, alreadyContextual]);
   assert.deepEqual(plain(tagged[0].context), { type: "wallet-withdrawal", referenceId: null, title: null });
   assert.equal(tagged[1].context, undefined);
-  assert.equal(tagged[2].context, undefined);
-  assert.deepEqual(tagged[3].context, alreadyContextual.context);
+  assert.deepEqual(plain(tagged[2].context), { type: "wallet-withdrawal", referenceId: null, title: null });
+  assert.equal(tagged[3].context, undefined);
+  assert.deepEqual(tagged[4].context, alreadyContextual.context);
   assert.deepEqual(plain(fixture.calls.filters), [
-    ["eq", "owner_id", ownerId], ["eq", "wallet_address", address], ["in", "transaction_hash", [hash]],
+    ["eq", "owner_id", ownerId], ["eq", "wallet_address", address], ["in", "transaction_hash", [hash, usdcHash]],
   ]);
 
   const unavailable = loadTags({ readError: Error("offline") });

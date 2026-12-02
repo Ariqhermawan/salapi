@@ -55,6 +55,7 @@ async function mount(page: Page, width = 390, stream = true, withQuote = false) 
       'next/link':{__esModule:true,default:p=>React().createElement('a',p,p.children)},
       'next/image':{__esModule:true,default:({fill,unoptimized,style,...p})=>React().createElement('img',{...p,style:fill?{position:'absolute',inset:0,width:'100%',height:'100%',...style}:style})},
       'next/navigation':{useRouter:()=>({replace(){},push(){}}),useSearchParams:()=>new URLSearchParams()},
+      '@/components/ui/VaultGift':{VaultGiftShareSheet:()=>null},
       '@/components/AccountAvatar':{__esModule:true,default:p=>React().createElement('span',{'aria-label':p.alt},p.name.slice(0,1))},
       '@/components/MarketPricesProvider':{useMarketPrices:()=>({prices:priceSnapshot})},
       '@/components/I18nProvider':{useT:()=>({currency:'en',locale:'en'})},

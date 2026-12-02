@@ -91,9 +91,9 @@ export default function PrototypeTopUpScreen({ onFaucet, initialCurrency, initia
           <Method badge={<CardGlyph />} title="Debit or credit card" description={localPreview ? "Visa or Mastercard" : "Payment provider not connected yet"} tag={localPreview ? undefined : "Coming soon"} extra={<Marks names={["Visa", "Mastercard"]} label="Card networks:"/>} onClick={() => openProvider("card", currency)} disabled={!localPreview} />
         </>}
         {currency === "USDC" && <>
-          <Method badge={<img className={styles.coinBadge} src="/prototype-money/xlm.svg" alt="" />} title="From another wallet" description={localPreview ? "Send USDC to your Stellar address" : "Deposit Testnet XLM to your Stellar address"} onClick={() => router.push("/receive")} />
-          <div className={styles.infoRows}><div><span>Network</span><strong>Stellar only</strong></div><div><span>Network fee</span><strong>{localPreview ? "$0.25" : "Testnet"}</strong></div><div><span>Memo</span><strong>{localPreview ? "Required" : "Check Receive"}</strong></div></div>
-          <Method badge={<DropGlyph />} title={localPreview ? "Faucet" : "Testnet faucet"} description={localPreview ? "Adds $10 to your balance" : "Request native XLM from Stellar Friendbot"} onClick={onFaucet} />
+          <Method badge={<img className={styles.coinBadge} src="/prototype-money/xlm.svg" alt="" />} title="From another wallet" description="Send Circle-issued USDC to your Stellar address" onClick={() => router.push("/receive")} />
+          <div className={styles.infoRows}><div><span>Network</span><strong>Stellar Testnet</strong></div><div><span>Network fee</span><strong>Paid by the sending wallet</strong></div><div><span>Memo</span><strong>Not required for your personal wallet</strong></div></div>
+          <Method badge={<DropGlyph />} title={localPreview ? "Faucet" : "Testnet faucet"} description={localPreview ? "Adds $10 to your balance" : "Get 20 Circle-issued USDC from Circle’s public faucet"} onClick={onFaucet} />
         </>}
       </div>
       <div className={styles.footer}><PoweredByStellar /></div>

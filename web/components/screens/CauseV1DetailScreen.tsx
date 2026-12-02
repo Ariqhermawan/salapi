@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import FloatingCauseHeader, { CausePageTitle } from "@/components/ui/FloatingCauseHeader";
 import CauseOrganizerRow from "@/components/ui/CauseOrganizerRow";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
@@ -32,7 +33,7 @@ type Metadata = {
 
 type Viewer = NonNullable<Extract<Awaited<ReturnType<typeof causeV1ViewerState>>, { ok: true }>["viewer"]>;
 type RatingPreview = Extract<Awaited<ReturnType<typeof causeV1PrepareRating>>, { ok: true }>;
-export type CauseV1ReportInput = { causeId: string; reason: string; text: string; files: File[] };
+export type CauseV1ReportInput = { causeId: string; reason: string; text: string; files: File[]; organizerWallet?: string };
 export type CauseV1ReportResult = { ok: true; reportId: string; status: "received" } | { ok: false; error: string };
 export type CauseV1ReportSubmit = (input: CauseV1ReportInput) => Promise<CauseV1ReportResult>;
 
@@ -67,11 +68,15 @@ function xlm(stroops: string, digits = 2) {
 
 function shortened(address: string) { return `${address.slice(0, 7)}…${address.slice(-5)}`; }
 
-async function submitCauseV1Report(input: CauseV1ReportInput): Promise<CauseV1ReportResult> {
+export async function submitCauseV1Report(input: CauseV1ReportInput): Promise<CauseV1ReportResult> {
   const form = new FormData();
   form.set("causeId", input.causeId);
   form.set("reason", input.reason);
   form.set("text", input.text);
+  if (input.organizerWallet) {
+    form.set("subjectType", "organizer");
+    form.set("subjectId", input.organizerWallet);
+  }
   for (const file of input.files) form.append("evidence", file, file.name);
   const response = await fetch("/api/cause-reports", { method: "POST", body: form, cache: "no-store", credentials: "same-origin" });
   const body: unknown = await response.json().catch(() => null);
@@ -85,7 +90,7 @@ async function submitCauseV1Report(input: CauseV1ReportInput): Promise<CauseV1Re
   return { ok: false, error: message };
 }
 
-function CauseV1Sheet({ layer, open, id, title, onClose, children, closeDisabled = false }: {
+export function CauseV1Sheet({ layer, open, id, title, onClose, children, closeDisabled = false }: {
   layer: HTMLElement | null; open: boolean; id: string; title: string; onClose: () => void; children: ReactNode; closeDisabled?: boolean;
 }) {
   useEffect(() => {
@@ -158,9 +163,9 @@ function CauseV1Gallery({ layer, photos, initialIndex, onClose }: {
   </div>, layer);
 }
 
-function CauseV1ReportSheet({ layer, open, causeId, name, onClose, onNotifications, onSubmit }: {
+export function CauseV1ReportSheet({ layer, open, causeId, name, organizerWallet, onClose, onNotifications, onSubmit }: {
   layer: HTMLElement | null; open: boolean; causeId: string; name: string; onClose: () => void;
-  onNotifications: () => void; onSubmit?: CauseV1ReportSubmit;
+  onNotifications: () => void; onSubmit?: CauseV1ReportSubmit; organizerWallet?: string;
 }) {
   const [reason, setReason] = useState("");
   const [text, setText] = useState("");
@@ -182,7 +187,7 @@ function CauseV1ReportSheet({ layer, open, causeId, name, onClose, onNotificatio
     if (!onSubmit) { setError("Cause reporting isn't available yet. This report wasn't submitted."); return; }
     setBusy(true); setError("");
     try {
-      const result = await onSubmit({ causeId, reason, text: text.trim(), files });
+      const result = await onSubmit({ causeId, reason, text: text.trim(), files, ...(organizerWallet ? { organizerWallet } : {}) });
       if (result.ok && result.status === "received" && result.reportId) setSent(true);
       else setError(result.ok ? "The report could not be confirmed as received." : result.error);
     } catch (submitError) {
@@ -194,7 +199,7 @@ function CauseV1ReportSheet({ layer, open, causeId, name, onClose, onNotificatio
   }}>
     <section className={styles.sheet} role="dialog" aria-modal="true" aria-labelledby="cause-v1-report-title">
       <div className={styles.sheetHandle} aria-hidden="true" />
-      <header className={styles.sheetHeader}><h2 id="cause-v1-report-title">{sent ? "Report sent" : "Report this cause"}</h2>
+      <header className={styles.sheetHeader}><h2 id="cause-v1-report-title">{sent ? "Report sent" : organizerWallet ? "Report this organizer" : "Report this cause"}</h2>
         <button type="button" className={styles.sheetClose} aria-label="Close" onClick={close}><X size={18} /></button></header>
       {sent ? <>
         <p>We review every report. You can follow what happens to it in Notifications.</p>
@@ -545,10 +550,9 @@ export default function CauseV1DetailScreen({ campaign, metadata: metadataValue,
 
   return <>
     <div className={styles.screen} data-testid="cause-v1-detail">
-      <header className={styles.header}>
-        <button type="button" className={styles.glassButton} aria-label="Back" onClick={back}><ArrowLeft size={20} /></button>
+      <FloatingCauseHeader title={campaign.title} onBack={back} trailing={
         <button type="button" className={styles.glassButton} aria-label="Cause options" aria-haspopup="dialog" onClick={() => { openedOptions.current = true; setOptionsOpen(true); }}><DotsThree size={22} weight="bold" /></button>
-      </header>
+      } />
 
       <div className={styles.hero}>
         {hero ? <><Image className={styles.heroImage} src={hero} fill priority sizes="100vw" alt="" unoptimized />
@@ -564,7 +568,7 @@ export default function CauseV1DetailScreen({ campaign, metadata: metadataValue,
         </button>)}
       </div>}
 
-      <h1 className={`${styles.title} sl-cause-title`} data-page-title>{campaign.title}</h1>
+      <CausePageTitle className={styles.title} title={campaign.title} />
       {viewer?.isOrganizer && <button type="button" className={styles.manageRow} onClick={() => router.push(`/manage/v1-${campaign.id}`)}>
         <GearSix size={20} className={styles.manageIcon} aria-hidden="true" />
         <span><strong>Manage cause</strong><small>Open your organizer controls.</small></span>

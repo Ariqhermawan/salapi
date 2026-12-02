@@ -1,6 +1,4 @@
 .screen { display:grid; align-content:start; gap:12px; min-width:0; padding:0 16px 130px; color:var(--sl-ink); font-family:var(--font-sans); }
-.header { position:sticky; top:0; z-index:8; display:flex; align-items:center; justify-content:space-between; height:56px; margin:0 -16px -56px; padding:0 16px; pointer-events:none; }
-.header > button { pointer-events:auto; }
 .glassButton { display:grid; width:40px; height:40px; place-items:center; border:1px solid #ffffff82; border-radius:50%; background:#ffffffa6; color:#333; box-shadow:0 1px 2px #0e121b10,0 4px 12px -4px #10244824; -webkit-backdrop-filter:blur(18px); backdrop-filter:blur(18px); }
 .hero { position:relative; isolation:isolate; height:270px; margin:0 -16px; overflow:hidden; background:var(--sl-surface-alt); }
 .heroImage { z-index:-1; object-fit:cover; }
@@ -20,7 +18,7 @@
 .thumbs::-webkit-scrollbar { display:none; }
 .thumbs button { flex:none; width:72px; height:52px; overflow:hidden; padding:0; border:0; border-radius:8px; background:var(--sl-surface-alt); }
 .thumbs img { width:100%; height:100%; object-fit:cover; }
-.title { margin:0; padding:0 4px; color:var(--sl-ink); font-size:28px; font-weight:500; line-height:36px; letter-spacing:-.005em; text-wrap:balance; }
+.title { margin:0; padding:0 4px; letter-spacing:-.005em; }
 .manageRow { display:flex; align-items:center; gap:12px; min-height:56px; padding:10px 0; border:0; border-top:1px solid var(--sl-line); border-bottom:1px solid var(--sl-line); background:none; color:var(--sl-ink); text-align:left; }
 .manageRow > span:nth-child(2) { display:grid; min-width:0; flex:1; gap:2px; }
 .manageRow strong { font-size:16px; font-weight:500; line-height:24px; }
@@ -184,5 +182,5 @@
 .reportTextarea { width:100%; min-height:88px; resize:vertical; padding:10px 12px; border:1px solid var(--sl-line); border-radius:12px; background:var(--sl-surface-alt); color:var(--sl-ink); font:400 16px/24px var(--font-sans); }
 @keyframes sheet-in { from { transform:translateY(24px); opacity:.7; } to { transform:translateY(0); opacity:1; } }
 @keyframes spin { to { transform:rotate(360deg); } }
-@media(max-width:380px) { .hero { height:226px; } .title { font-size:24px; line-height:32px; } .fundingAmounts > strong { font-size:16px; } }
+@media(max-width:380px) { .hero { height:226px; } .fundingAmounts > strong { font-size:16px; } }
 @media(prefers-reduced-motion:reduce) { .progress > span,.sheet { transition:none; animation:none; } }

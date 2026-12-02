@@ -26,7 +26,19 @@ export function causeReportReason(value: unknown): CauseReportReason | null {
 }
 
 export function isCauseReportId(value: unknown): value is string {
-  return typeof value === "string" && CAUSE_ID.test(value) && BigInt(value) <= (1n << 64n) - 1n;
+  if (typeof value !== "string") return false;
+  const campaignId = causeReportCampaignId(value);
+  return campaignId !== null;
+}
+
+export function isCauseV2ReportId(value: unknown): value is string {
+  return typeof value === "string" && value.startsWith("v2-") && isCauseReportId(value);
+}
+
+export function causeReportCampaignId(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const campaignId = value.startsWith("v2-") ? value.slice(3) : value;
+  return CAUSE_ID.test(campaignId) && BigInt(campaignId) <= (1n << 64n) - 1n ? campaignId : null;
 }
 
 export function isReportEntityType(value: unknown): value is typeof REPORT_ENTITY_TYPES[number] {
@@ -96,5 +108,6 @@ export async function purgeCauseReportCandidates(
 
 export function validCauseReportEvidencePath(path: unknown, reporterId: unknown, causeId: unknown): path is string {
   if (!isReportUuid(reporterId) || !isCauseReportId(causeId) || typeof path !== "string") return false;
-  return new RegExp(`^${reporterId}/${causeId}/[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\\.jpg$`, "i").test(path);
+  const prefix = `${reporterId}/${causeId}/`;
+  return path.startsWith(prefix) && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.jpg$/i.test(path.slice(prefix.length));
 }

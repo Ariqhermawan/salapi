@@ -11,6 +11,7 @@ export type PrototypeCause = {
   place: string;
   avatar?: string;
   organizerRating?: string | null;
+  organizerRatingCount?: number;
   pick?: { createdAt: string; now: string; goal: string; netTotal: string; recentDonorCount: number | null };
   verified?: boolean;
   summary?: string;

@@ -996,13 +996,33 @@ export async function readPublishedCauseV2CatalogMetadata(contractId: string, of
   return { rows, hasMore: data.length === limit };
 }
 
+function publicCatalogPublication(row: unknown, contractId: string, origin: string) {
+  const metadata = publishedMetadata(row, contractId);
+  if (!metadata) return null;
+  const media = publishedMedia(object(row)?.public_media, origin, metadata.draftId);
+  return media ? { ...metadata, media } : null;
+}
+
 export async function readPublishedOrganizerCauses(contractId: string, creatorWallet: string, limit: number) {
-  const { admin } = adminOrThrow();
-  const { data, error } = await admin.from(tableFor(contractId)).select("campaign_id,metadata_hash")
+  const { admin, origin } = adminOrThrow();
+  const { data, error } = await admin.from(tableFor(contractId)).select(`${PUBLIC_METADATA_COLUMNS},public_media,published_at`)
     .eq("contract_id", contractId).eq("status", "published").eq("creator_wallet", creatorWallet)
-    .limit(limit).abortSignal(AbortSignal.timeout(3_000));
+    .order("published_at", { ascending: false }).order("draft_id").limit(limit).abortSignal(AbortSignal.timeout(3_000));
   if (error || !Array.isArray(data) || data.length > limit) throw new Error("Organizer cause history is unavailable.");
-  return data;
+  const rows = data.flatMap(row => {
+    const publication = publicCatalogPublication(row, contractId, origin);
+    const publishedAt = typeof row.published_at === "string" ? Date.parse(row.published_at) : NaN;
+    return publication ? [{ ...publication, publishedAt: Number.isFinite(publishedAt) ? publishedAt : 0 }] : [];
+  });
+  return { count: data.length, rows };
+}
+
+export async function readPublishedCatalogCause(contractId: string, draftId: string) {
+  const { admin, origin } = adminOrThrow();
+  const { data, error } = await admin.from(tableFor(contractId)).select(`${PUBLIC_METADATA_COLUMNS},public_media`)
+    .eq("draft_id", draftId).eq("contract_id", contractId).eq("status", "published")
+    .abortSignal(AbortSignal.timeout(3_000)).maybeSingle();
+  return error ? null : publicCatalogPublication(data, contractId, origin);
 }
 
 export async function readPublishedCauseV1Metadata(draftIdValue: unknown, contractIdValue?: unknown) {

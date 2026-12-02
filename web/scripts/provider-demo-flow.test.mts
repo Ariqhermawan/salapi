@@ -8,7 +8,6 @@ import { CURRENCY, formatLocalAmount, localAmount, pesoFromLocal } from "../lib/
 import { PREVIEW_WALLET } from "../lib/local-preview.ts";
 import type { Locale } from "../lib/i18n/config.ts";
 import { accountCopy, accountText } from "../lib/i18n/revamp-account.ts";
-import { xlmDepositCopy } from "../lib/i18n/xlm-deposit.ts";
 import * as channels from "../lib/payment-channels.ts";
 import { paymentChannelText } from "../lib/i18n/payment-channels.ts";
 import { requireWalletState } from "../lib/wallet-state.ts";
@@ -34,15 +33,16 @@ function text(value: unknown): string {
 
 // Actual screen handlers run with isolated hooks. All action, storage and
 // network boundaries fail closed; no browser or provider is contacted.
-function setup(options: { payout?: boolean; currency?: Locale; locale?: Locale; preview?: boolean; screen?: typeof files[number]; walletState?: () => Promise<{ ok: false; error: string } | { address: string; pesos: number; nativeStroops: string }> } = {}) {
+function setup(options: { payout?: boolean; currency?: Locale; locale?: Locale; preview?: boolean; screen?: typeof files[number]; allowNavigation?: boolean; walletState?: () => Promise<{ ok: false; error: string } | { address: string; pesos: number; nativeStroops: string }> } = {}) {
   let currency = options.currency ?? "tl";
   const preview = options.preview ?? true;
   const state: unknown[] = [];
   let cursor = 0;
   let effectsRan = false;
   const transitions: Promise<unknown>[] = [];
-  const calls = { action: 0, network: 0, storage: 0, navigation: 0, walletReads: 0 };
+  const calls = { action: 0, network: 0, storage: 0, navigation: 0, walletReads: 0, routes: [] as string[] };
   function forbidden(kind: keyof typeof calls) { return () => { calls[kind]++; throw new Error(`Unexpected ${kind} boundary`); }; }
+  const navigate = options.allowNavigation ? (route: string) => { calls.navigation++; calls.routes.push(route); } : forbidden("navigation");
   const storage = { getItem: forbidden("storage"), setItem: forbidden("storage"), removeItem: forbidden("storage"), clear: forbidden("storage") };
   const jsx = (type: unknown, props: Record<string, unknown>): Element => typeof type === "function" ? type(props) : { type: String(type), props };
   const component = {} as Component;
@@ -60,10 +60,9 @@ function setup(options: { payout?: boolean; currency?: Locale; locale?: Locale; 
         useTransition: () => [false, (callback: () => Promise<unknown>) => transitions.push(callback())],
       };
       if (name === "next/link") return { default: "Link" };
-      if (name === "next/navigation") return { useRouter: () => ({ push: forbidden("navigation"), back: forbidden("navigation") }) };
+      if (name === "next/navigation") return { useRouter: () => ({ push: navigate, replace: navigate, back: forbidden("navigation") }) };
       if (name === "@/components/I18nProvider") return { useT: () => ({ locale: options.locale ?? "en", currency, t: (key: string) => key }) };
       if (name === "@/lib/i18n/revamp-account") return { accountCopy, accountText };
-      if (name === "@/lib/i18n/xlm-deposit") return { xlmDepositCopy };
       if (name === "@/lib/payment-channels") return channels;
       if (name === "@/lib/i18n/payment-channels") return { paymentChannelText };
       if (name === "./PaymentChannelOptions" || name === "@/components/screens/PaymentChannelOptions") {
@@ -79,8 +78,7 @@ function setup(options: { payout?: boolean; currency?: Locale; locale?: Locale; 
         } });
         return channelModule;
       }
-      if (name === "./XlmDepositPanel") return { default: "DepositPanel" };
-      if (["./PrototypeTopUpScreen", "./PrototypeTopUpFlowScreen", "./PrototypeWithdrawScreen", "./TestnetWithdrawScreen"].includes(name)) return { default: (props: Record<string, unknown>) => jsx(name.slice(2), props) };
+      if (["./PrototypeTopUpScreen", "./PrototypeTopUpFlowScreen", "./UsdcFaucetScreen", "./PrototypeWithdrawScreen", "./UsdcWithdrawScreen"].includes(name)) return { default: (props: Record<string, unknown>) => jsx(name.slice(2), props) };
       if (name === "@/components/ui/kit") return { T: {}, Ico: icons, AppBar: "AppBar", IconButton: "IconButton", Card: "Card", Row: "Row", Btn: "Btn", Chip: "Chip", Money: "Money", PoweredByStellar: "PoweredByStellar" };
       if (name === "@/components/ui/SuccessMotion") return { default: (props: Record<string, unknown>) => jsx("SuccessMotion", { ...props, children: [props.title, props.children] }) };
       if (name === "@/components/MarketValue") return { default: "MarketValue" };
@@ -112,7 +110,7 @@ function setup(options: { payout?: boolean; currency?: Locale; locale?: Locale; 
   };
 }
 
-function noWrites(ui: ReturnType<typeof setup>) { assert.deepEqual(ui.calls, { action: 0, network: 0, storage: 0, navigation: 0, walletReads: 0 }); assert.deepEqual(ui.wallet, PREVIEW_WALLET); }
+function noWrites(ui: ReturnType<typeof setup>) { assert.deepEqual(ui.calls, { action: 0, network: 0, storage: 0, navigation: 0, walletReads: 0, routes: [] }); assert.deepEqual(ui.wallet, PREVIEW_WALLET); }
 const currencyValues: Record<Locale, string> = { en: "0.50", tl: "5.01", id: "25000", vi: "50000" };
 
 test("helper validates exact positive minor units without silent rounding", () => {
@@ -311,15 +309,13 @@ test("display currency changes never reinterpret a reviewed GCash PHP amount", a
   noWrites(ui);
 });
 
-test("TopUp local prototype links to a separate faucet rehearsal without server writes", async () => {
-  const ui = setup({ screen: "TopUpScreen" });
+test("TopUp local prototype routes to the separate Circle USDC faucet without wallet writes", async () => {
+  const ui = setup({ screen: "TopUpScreen", allowNavigation: true });
   assert.ok(nodes(ui.tree).some(node => node.type === "PrototypeTopUpScreen"));
   await ui.faucet();
-  await ui.click("Try local funding demo");
-  assert.match(text(ui.tree), /No network request was made/);
-  const money = nodes(ui.tree).find(node => node.type === "Money");
-  assert.equal(money?.props.value, PREVIEW_WALLET.pesos);
-  noWrites(ui);
+  assert.deepEqual(ui.calls.routes, ["/topup?method=usdc-faucet&cur=usdc"]);
+  assert.equal(ui.calls.action, 0); assert.equal(ui.calls.network, 0); assert.equal(ui.calls.storage, 0); assert.equal(ui.calls.walletReads, 0);
+  assert.deepEqual(ui.wallet, PREVIEW_WALLET);
 });
 
 test("Withdraw local integration selects the prototype without loading or mutating wallet", () => {
@@ -328,12 +324,11 @@ test("Withdraw local integration selects the prototype without loading or mutati
   noWrites(ui);
 });
 
-for (const locale of ["en", "tl", "id", "vi"] as const) test(`${locale}: non-preview withdrawal routes to the Testnet XLM screen without a payment simulation`, () => {
+for (const locale of ["en", "tl", "id", "vi"] as const) test(`${locale}: non-preview withdrawal routes to the USDC Testnet screen without a payment simulation`, () => {
   const ui = setup({ screen: "WithdrawScreen", preview: false, locale });
-  const screen = ui.find(node => node.type === "TestnetWithdrawScreen");
+  const screen = ui.find(node => node.type === "UsdcWithdrawScreen");
   assert.equal(screen.props.initialCurrency, undefined);
-  assert.deepEqual(ui.calls, { action: 0, network: 0, storage: 0, navigation: 0, walletReads: 0 });
-  assert.deepEqual(ui.wallet, PREVIEW_WALLET);
+  noWrites(ui);
 });
 
 test("provider UI cannot collect actual payment or identity credentials", () => {

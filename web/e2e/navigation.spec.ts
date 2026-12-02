@@ -30,7 +30,7 @@ test.beforeEach(async ({ page, context, baseURL }) => {
   ]);
 });
 
-test("Home Back restores the category and query on the actual Home entry", async ({ page }) => {
+test("Browser Back from the Donate tab restores the category and query on the actual Home entry", async ({ page }) => {
   await home(page, "/app?entry=home-cause");
   await page.getByRole("button", { name: "Search categories" }).click();
   await page.getByRole("radio", { name: "Medical" }).click();
@@ -39,7 +39,9 @@ test("Home Back restores the category and query on the actual Home entry", async
   await expect(page.getByTestId("home-cause-pick")).toHaveAttribute("href", "/cause-v1/20");
   await page.getByRole("link", { name: "See all", exact: true }).click();
   await expect(page).toHaveURL(/\/causes\?c=Medical$/);
-  await back(page);
+  await expect(page.getByRole("navigation", { name: "Main navigation" }).getByRole("button", { name: "Donate", exact: true })).toHaveAttribute("aria-current", "page");
+  await expect(page.locator("#app-content").getByRole("button", { name: "Back", exact: true })).toHaveCount(0);
+  await page.goBack();
   await expect(page).toHaveURL(new URL(route, page.url()).href);
   await expect(page.locator(homeSelector)).toHaveCount(1);
   await expect(page.getByRole("button", { name: "Category: Medical. Change" })).toBeVisible();

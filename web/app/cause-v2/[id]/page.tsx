@@ -11,6 +11,9 @@ export default async function CauseV2Page({ params, searchParams }: {
   const { id } = await params;
   if (isLocalPreview || parseCauseV1Id(id) === null) notFound();
   const query = await searchParams;
-  const tab = query.tab === "proof" ? "?tab=proof" : "";
-  redirect(`/cause/v2-${id}${tab}`);
+  const next = new URLSearchParams();
+  if (query.tab === "proof") next.set("tab", "proof");
+  if (query.donate === "1") next.set("donate", "1");
+  if (query.report === "1") next.set("report", "1");
+  redirect(`/cause/v2-${id}${next.size ? `?${next}` : ""}`);
 }

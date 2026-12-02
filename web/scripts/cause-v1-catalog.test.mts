@@ -343,6 +343,7 @@ test("published route renders the actual detail screen with the selected proof t
     "react": React, "react-dom": ReactDOM,
     "next/navigation": { useRouter: () => ({}) },
     "@phosphor-icons/react": new Proxy({}, { get: () => () => null }),
+    "@/components/ui/FloatingCauseHeader": { default: () => null, CausePageTitle: ({ title }: { title: string }) => React.createElement("h1", null, title) },
     "@/components/ui/CauseOrganizerRow": { default: () => null },
     "@/app/cause-v1-actions": {}, "@/lib/ui/useGoBack": { useGoBack: () => () => {} },
     "@/lib/cause-v1-detail": causeDetail,

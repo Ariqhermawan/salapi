@@ -1,9 +1,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { ALL, browseCategories, browseCauseRows, browseStatuses, categoryPath, donatePicks, filterBrowseCauses } from "../lib/donate-catalog.ts";
 import { homeCausePicks, type HomeCause } from "../lib/home-campaigns.ts";
 import { organizerRating } from "../lib/organizer-rating.ts";
 import { PROTOTYPE_CAUSES, sampleOrganizerRating, type PrototypeCause } from "../lib/prototype-causes.ts";
+
+const organizerRatingUi = readFileSync(new URL("../components/ui/OrganizerRating.tsx", import.meta.url), "utf8");
+const causeCardsUi = readFileSync(new URL("../components/screens/PrototypeCausesScreen.tsx", import.meta.url), "utf8");
+const organizerRowUi = readFileSync(new URL("../components/ui/CauseOrganizerRow.tsx", import.meta.url), "utf8");
 
 test("Donate rows include secondary categories and retain catalog order", () => {
   const categories = browseCategories(PROTOTYPE_CAUSES);
@@ -41,4 +46,11 @@ test("Donate's first pick in each tab agrees with Home and unrated organizers ha
   assert.deepEqual(organizerRating([{ count: 1, sum: 5 }, { count: 3, sum: 11 }]), { count: 4, figure: "4.0" });
   assert.ok(PROTOTYPE_CAUSES.every(cause => sampleOrganizerRating(cause.organizer)));
   assert.equal(sampleOrganizerRating("@new_organizer"), null);
+});
+
+test("cause cards and organizer rows show the confirmed rating count beside the figure", () => {
+  assert.deepEqual(organizerRating([{ count: 4, sum: 19 }]), { count: 4, figure: "4.8" });
+  assert.match(organizerRatingUi, /ratingCount\.toLocaleString\("en-US"\)/);
+  assert.match(causeCardsUi, /OrganizerRating figure=\{rating\.figure\} count=\{rating\.count\}/);
+  assert.match(organizerRowUi, /OrganizerRating figure=\{rating\.figure\} count=\{rating\.count\}/);
 });

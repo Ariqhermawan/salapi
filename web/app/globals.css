@@ -468,7 +468,7 @@ input:disabled,button:disabled { cursor:not-allowed; }
   display: inline-flex;
   flex: none;
   align-items: center;
-  gap: 4px;
+  gap: 2px;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }

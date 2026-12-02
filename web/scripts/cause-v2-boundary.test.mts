@@ -121,6 +121,28 @@ test("Cause v2 ratings encode the optional comment hash as Soroban None", () => 
   assert.doesNotMatch(action, /xdr\.ScVal\.scvVec\(\[\]\)/);
 });
 
+test("Cause v2 detail and profiles reuse verified story and signed-in reporting", () => {
+  const detail = source("../components/screens/CauseV2DetailScreen.tsx");
+  const organizer = source("../components/screens/OrganizerProfileScreen.tsx");
+  const server = source("../lib/server/causeCampaignV2.ts");
+  const reports = source("../lib/server/causeReports.ts");
+  const v1Detail = source("../components/screens/CauseV1DetailScreen.tsx");
+  const v2Alias = source("../app/cause-v2/[id]/page.tsx");
+  const causeAlias = source("../app/cause/[id]/page.tsx");
+  assert.match(server, /story: typeof publication\.metadata\.story === "string" \? publication\.metadata\.story : campaign\.summary/);
+  assert.match(server, /publicCauseV2ReportTarget/);
+  assert.match(detail, /const savedId = `v2-\$\{campaign\.id\}`/);
+  assert.match(detail, /CauseV1ReportSheet[\s\S]+causeId=\{savedId\}/);
+  assert.match(detail, /causeV1SignedInState\(\)/);
+  assert.match(detail, /navigator\.share/);
+  assert.match(organizer, /reportId: cause\.version === "v2" \? `v2-\$\{cause\.id\}`/);
+  assert.match(reports, /publicCauseV2ReportTarget\(campaignId\)/);
+  assert.match(reports, /publicCauseV1PublishedDetail\(campaignId\)/);
+  assert.match(v1Detail, /export function CauseV1Sheet/);
+  assert.match(v2Alias, /query\.report === "1"/);
+  assert.match(causeAlias, /initialReport=\{report === "1"\}/);
+});
+
 test("V2 proof stays private until the exact hash and image are verified against Stellar", () => {
   const migration = source("../supabase/migrations/20261130140000_cause_campaign_v2.sql");
   const server = source("../lib/server/causeCampaignV2.ts");
