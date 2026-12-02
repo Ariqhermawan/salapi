@@ -38,6 +38,31 @@ test("the bar is 72 tall from 640 wide and the phone and the veil follow it", ()
   assert.match(css, /#lp-veil \{ --s: min\(1, tan\(atan2\(100dvh - 112px, 868px\)\)\); padding-top: 64px; \}/);
 });
 
+// From 1280 px wide the hero's switch leaves the bar and stands beside the hand, and the gaps between the figures open
+// up (prototype 2259e41, 2026-12-02). The prototype also dropped its "Sample figures" note; the live page keeps it while
+// the figures are fixed samples (docs/product/plan-v42.md: sample state is never shown as a real result).
+test("from 1280 the hero's switch stands beside the hand and the sample figures keep their note", () => {
+  assert.match(css, /\.lp-stats \.lp-lang \{ display: none; \}/);
+  assert.match(css, /@media \(min-width: 1280px\) \{\s*\[data-lp='hero'\] \.lp-bar \.lp-lang \{ display: none; \}/);
+  assert.match(css, /\.lp-stats \.lp-lang \{ display: flex; position: absolute;/);
+  // Two switches in the markup, one in the bar and one after the figures; CSS shows exactly one at every width.
+  assert.equal(landing.match(/class="lp-lang"/g)?.length, 2);
+  assert.match(landing, /<\/dl>\s*<p class="lp-stats-note" data-copy="statsNote">Sample figures<\/p>\s*(?:<!--[^]*?-->\s*)?<div class="lp-lang"/);
+  // The note keeps its words in every language the landing offers, and from 1280 it hangs under the row, out of its flow.
+  for (const words of ['statsNote: "Sample figures"', 'statsNote: "Angka contoh"', 'statsNote: "Halimbawa lang"']) {
+    assert.ok(js.includes(words), `missing ${words}`);
+  }
+  assert.match(css, /@media \(min-width: 1280px\) \{\s*\.lp-stats \.lp-stats-note \{ position: absolute;/);
+  // Wider gaps between the four figures: 48 from 640 wide, 40 on a short laptop, 32 on a small one.
+  for (const [query, gap] of [
+    ["\\(min-width: 640px\\)", 48],
+    ["\\(min-width: 1024px\\) and \\(max-height: 820px\\)", 40],
+    ["\\(min-width: 1024px\\) and \\(max-width: 1279px\\)", 32],
+  ] as const) {
+    assert.match(css, new RegExp(`@media ${query}[^@]*\\.lp-stats dl \\{[^}]*column-gap: ${gap}px;`));
+  }
+});
+
 test("landing links stay on production routes and map prototype documentation to /docs", () => {
   for (const route of ["app", "causes", "vaults", "send", "docs"]) {
     assert.ok(existsSync(new URL(`../app/${route}/page.tsx`, import.meta.url)), `missing /${route} route`);

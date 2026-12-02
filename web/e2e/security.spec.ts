@@ -38,7 +38,9 @@ test("landing separates the still hero handset from the interactive app page", a
   const pages = page.getByRole("navigation", { name: "Pages", exact: true });
   await expect(page.locator(".lp-try")).toHaveCount(0);
   await expect(pages.getByRole("link", { name: "Home", exact: true })).toHaveAttribute("aria-current", "page");
-  await expect(page.locator(".lp-lang")).toBeVisible();
+  // From 1280 wide the hero's switch leaves the bar and stands beside the hand, at the figures' end.
+  await expect(page.locator(".lp-bar .lp-lang")).toBeHidden();
+  await expect(page.locator(".lp-stats .lp-lang")).toBeVisible();
   await expect(page.locator('iframe[title="Interactive Salapi app preview"]')).toHaveAttribute("src", "/app");
   await expect(page.locator(".device")).toHaveAttribute("inert", "");
   const app = page.frameLocator('iframe[title="Interactive Salapi app preview"]');
@@ -60,7 +62,7 @@ test("landing separates the still hero handset from the interactive app page", a
   await expect(page.locator("html")).toHaveAttribute("data-lp", "app");
   await expect(page.locator(".device")).not.toHaveAttribute("inert", "");
   await expect(app.getByRole("heading", { name: "Welcome to Salapi" })).toBeVisible({ timeout: 20000 });
-  const languages = page.locator(".lp-lang");
+  const languages = page.locator(".lp-bar .lp-lang");
   for (const [name, lang] of [["Bahasa Indonesia", "id"], ["Filipino", "tl"], ["English", "en"]]) {
     const choice = languages.getByRole("button", { name, exact: true });
     await choice.click();
@@ -114,7 +116,8 @@ test("mobile landing routes to the visible interactive handset", async ({ page }
   await expect(page.locator(".lp-try")).toHaveCount(0);
   await expect(page.locator(".device-slot")).toHaveCSS("display", "none");
   await expect(page.locator(".lp-bar")).toBeVisible();
-  await expect(page.locator(".lp-lang")).toBeVisible();
+  await expect(page.locator(".lp-bar .lp-lang")).toBeVisible();
+  await expect(page.locator(".lp-stats .lp-lang")).toBeHidden();
   await expect(pages.getByRole("link", { name: "Try the App", exact: true })).toBeVisible();
   await expect(page.locator('iframe[title="Interactive Salapi app preview"]')).not.toBeVisible();
 
