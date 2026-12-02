@@ -4,7 +4,7 @@ import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import ts from "typescript";
 
-// Actual component + React effects + native dialog in an isolated browser.
+// The actual optional `/username` screen (source `Username06.tsx`) + React effects in an isolated browser.
 // Auth/server boundaries are fixtures, not Gmail signup or on-chain evidence.
 // No credential, network, registration, wallet or database mutation is used.
 const fixtureRequire = createRequire(join(process.cwd(), "package.json"));
@@ -24,29 +24,31 @@ const sources: Record<string, string> = {
   "@/lib/username-onboarding": compile("../lib/username-onboarding.ts"),
   "@/lib/username-onboarding-client": compile("../lib/username-onboarding-client.ts"),
   "@/lib/i18n/username-onboarding": compile("../lib/i18n/username-onboarding.ts"),
+  "@/lib/i18n/home-entry": compile("../lib/i18n/home-entry.ts"),
   component: compile("../components/UsernameOnboarding.tsx"),
 };
-const styles = readFileSync(join(process.cwd(), "components/UsernameOnboarding.module.css"), "utf8");
+const styles = readFileSync(join(process.cwd(), "components/screens/EntryFlow.module.css"), "utf8");
 
 async function mount(page: Page, width = 390) {
   await page.setViewportSize({ width, height: 844 });
-  await page.setContent(`<style>${styles}</style><main><h1>Salapi account</h1><p>Home and Vaults remain visible while verifying.</p></main><div id="fixture-root"></div>`);
+  await page.setContent(`<style>${styles}</style><main><h1>Salapi account</h1><p>Home and Vaults remain visible while verifying.</p></main><div id="fixture-root"></div><div id="phone-layer"></div>`);
   await page.addScriptTag({ content: `
-    const fixture = window.fixture = { path: '/you', owner: '${owner}', reads: [], flashes: 0, mounts: 0 };
+    const fixture = window.fixture = { path: '/username', owner: '${owner}', reads: [], flashes: 0, mounts: 0, replacements: [], toasts: [], backs: 0 };
     let auth;
     const cache = {};
     const modules = {${Object.entries(sources).map(([name, code]) => `${JSON.stringify(name)}: (module, exports, require) => { ${code}\n }`).join(",")}};
     const stubs = {
-      'next/navigation': { usePathname: () => fixture.path, useSearchParams: () => new URLSearchParams(), useRouter: () => ({ replace() {} }) },
-      'next/link': { __esModule: true, default: p => require('react').createElement('a', {href: p.href}, p.children) },
-      'next/image': { __esModule: true, default: p => require('react').createElement('img', p) },
+      'next/navigation': { usePathname: () => fixture.path, useSearchParams: () => new URLSearchParams(), useRouter: () => ({ replace(path) { fixture.replacements.push(path); } }) },
+      '@remixicon/react': new Proxy({}, {get: () => () => null}),
       '@/app/username-onboarding-actions': { completeUsername() { throw Error('No registration in a read-only fixture'); } },
+      '@/app/username/actions': { async checkUsernameAvailability() { return 'available'; } },
       '@/app/actions': { checkSubmittedTransaction() { throw Error('No transaction in this fixture'); } },
       '@/lib/supabase/env': { supabaseConfigured: () => true },
-      '@/lib/local-preview': { isLocalPreview: false },
+      '@/lib/local-preview': { isLocalPreview: false, PREVIEW_USERNAME_KEY: 'fixture-preview-username' },
+      '@/lib/entry-toast': { showToast(text) { fixture.toasts.push(text); } },
+      '@/lib/ui/useGoBack': { useGoBack: () => () => { fixture.backs++; } },
       '@/components/I18nProvider': { useT: () => ({ locale: 'en' }) },
-      '@/components/ui/kit': { AppBar: () => null, Btn: () => null, Ico: {}, IconButton: () => null },
-      './UsernameOnboarding.module.css': { __esModule: true, default: new Proxy({}, {get: (_, key) => key}) },
+      './screens/EntryFlow.module.css': { __esModule: true, default: new Proxy({}, {get: (_, key) => key}) },
       '@/lib/supabase/client': { createSupabaseBrowser: () => ({auth: { onAuthStateChange(cb) {
         fixture.mounts++;
         auth = cb;
@@ -74,7 +76,8 @@ async function mount(page: Page, width = 390) {
     fixture.navigate = path => {fixture.path = path; fixture.render();};
     fixture.auth = owner => {fixture.owner = owner; auth(owner ? 'SIGNED_IN' : 'SIGNED_OUT', owner ? {user: {id: owner, is_anonymous: false}} : null);};
     fixture.remount = () => {require('react-dom').flushSync(() => root.render(null)); setTimeout(fixture.render, 0);};
-    new MutationObserver(() => {if (document.querySelector('dialog h2')?.textContent === 'Choose your @username') fixture.flashes++;}).observe(document.body, {childList: true, subtree: true});
+    // A flash is the editable claim field showing before the registry has confirmed the name is missing.
+    new MutationObserver(() => {const field = document.querySelector('#username'); if (field && !field.readOnly) fixture.flashes++;}).observe(document.body, {childList: true, subtree: true, attributes: true});
     fixture.render();
   ` });
   await expect.poll(() => page.evaluate(() => (window as unknown as { fixture: { reads: unknown[] } }).fixture.reads.length)).toBe(1);
@@ -87,28 +90,34 @@ async function resolveRead(page: Page, index: number, status: "ready" | "require
   }, { index, status, ownerId, address });
 }
 
-test("slow verification and section changes never flash a claim dialog for an existing user", async ({ page }) => {
+test("slow verification and remounts never flash the claim field for an existing user", async ({ page }) => {
   const errors: string[] = []; page.on("pageerror", error => errors.push(error.message));
   await mount(page);
-  await page.evaluate(() => (window as unknown as { fixture: { navigate(path: string): void } }).fixture.navigate("/vaults"));
   await expect(page.getByRole("heading", { name: "Salapi account" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Choose a username" })).toBeVisible();
+  await expect(page.getByText("Checking your account…")).toBeVisible();
+  await expect(page.getByLabel("Username", { exact: true })).toHaveCount(0);
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await resolveRead(page, 0, "ready");
-  await page.evaluate(() => (window as unknown as { fixture: { navigate(path: string): void; remount(): void } }).fixture.remount());
-  await expect.poll(() => page.evaluate(() => (window as unknown as { fixture: { mounts: number } }).fixture.mounts)).toBe(2);
-  await expect(page.getByRole("dialog")).toHaveCount(0);
-  await expect.poll(() => page.evaluate(() => {
-    const f = (window as unknown as { fixture: { reads: unknown[]; flashes: number } }).fixture;
-    return { reads: f.reads.length, flashes: f.flashes };
-  })).toEqual({ reads: 1, flashes: 0 });
-  expect(errors).toEqual([]);
-});
-
-test("remounting during a slow owner read deduplicates the request without flashing the dialog", async ({ page }) => {
-  await mount(page);
+  await expect(page.getByLabel("Username", { exact: true })).toHaveValue("fixture_user");
+  await expect(page.getByLabel("Username", { exact: true })).toHaveAttribute("readonly", "");
+  await expect(page.getByText("@fixture_user is your username.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Claim" })).toBeDisabled();
   await page.evaluate(() => (window as unknown as { fixture: { remount(): void } }).fixture.remount());
   await expect.poll(() => page.evaluate(() => (window as unknown as { fixture: { mounts: number } }).fixture.mounts)).toBe(2);
   await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => {
+    const f = (window as unknown as { fixture: { reads: unknown[]; flashes: number; toasts: string[]; replacements: string[] } }).fixture;
+    return { reads: f.reads.length, flashes: f.flashes, toasts: f.toasts, replacements: f.replacements };
+  })).toEqual({ reads: 1, flashes: 0, toasts: [], replacements: [] });
+  expect(errors).toEqual([]);
+});
+
+test("remounting during a slow owner read deduplicates the request without flashing the claim field", async ({ page }) => {
+  await mount(page);
+  await page.evaluate(() => (window as unknown as { fixture: { remount(): void } }).fixture.remount());
+  await expect.poll(() => page.evaluate(() => (window as unknown as { fixture: { mounts: number } }).fixture.mounts)).toBe(2);
+  await expect(page.getByLabel("Username", { exact: true })).toHaveCount(0);
   await resolveRead(page, 0, "ready");
   await expect.poll(() => page.evaluate(() => {
     const f = (window as unknown as { fixture: { reads: unknown[]; flashes: number } }).fixture;
@@ -116,27 +125,54 @@ test("remounting during a slow owner read deduplicates the request without flash
   })).toEqual({ reads: 1, flashes: 0 });
 });
 
-test("confirmed missing username opens a mandatory focus-trapped native dialog", async ({ page }) => {
-  await mount(page, 320); await expect(page.getByRole("dialog")).toHaveCount(0);
+test("a confirmed missing username offers the optional claim screen, never a blocking dialog", async ({ page }) => {
+  await mount(page, 320); await expect(page.getByLabel("Username", { exact: true })).toHaveCount(0);
   await resolveRead(page, 0, "required");
-  await expect(page.getByRole("dialog", { name: "Choose your @username" })).toBeVisible();
-  await expect(page.getByLabel("Your username", { exact: true })).toBeFocused();
-  await page.keyboard.press("Escape"); await expect(page.getByRole("dialog")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Save username" })).toBeDisabled();
+  const field = page.getByLabel("Username", { exact: true });
+  await expect(field).toBeEditable();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByText("People send you money by this name. You can't change your username after you claim it.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Back" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Claim" })).toBeDisabled();
+  // Nothing traps the person: Escape leaves the page as it is, and the rest of the app stays reachable.
+  await page.keyboard.press("Escape"); await expect(page.getByRole("heading", { name: "Salapi account" })).toBeVisible();
+  await page.getByRole("button", { name: "Back" }).click();
+  await expect.poll(() => page.evaluate(() => (window as unknown as { fixture: { backs: number } }).fixture.backs)).toBe(1);
+  // At 320 px the pinned Claim button and the field both fit the width.
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(overflow).toBeLessThanOrEqual(0);
+});
+
+test("a typed name is checked on the registry before Claim is offered", async ({ page }) => {
+  await mount(page); await resolveRead(page, 0, "required");
+  const field = page.getByLabel("Username", { exact: true });
+  await field.fill("ab");
+  await expect(page.getByText("3 to 32 letters, numbers or underscores.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Claim" })).toBeDisabled();
+  await field.fill("Fixture-Name");
+  await expect(page.getByText("Use 3–32 letters, numbers or underscores.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Claim" })).toBeDisabled();
+  await field.fill("@New_Name");
+  await expect(page.getByText("@new_name is available")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Claim" })).toBeEnabled();
 });
 
 test("an unavailable verification shows neutral recovery instead of a false claim", async ({ page }) => {
   await mount(page); await resolveRead(page, 0, "unavailable");
-  await expect(page.getByRole("dialog", { name: "Check your account" })).toBeVisible();
-  await expect(page.getByLabel("Your username", { exact: true })).toHaveCount(0);
+  await expect(page.getByText("We could not verify your username. Your existing name has not been changed.")).toBeVisible();
+  await expect(page.getByLabel("Username", { exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Check again" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Claim" })).toBeDisabled();
 });
 
 test("an account switch cannot reuse the previous owner's verified ready state", async ({ page }) => {
   await mount(page); await resolveRead(page, 0, "ready");
+  await expect(page.getByLabel("Username", { exact: true })).toHaveValue("fixture_user");
   await page.evaluate(other => (window as unknown as { fixture: { auth(id: string): void } }).fixture.auth(other), other);
   await expect.poll(() => page.evaluate(() => (window as unknown as { fixture: { reads: unknown[] } }).fixture.reads.length)).toBe(2);
-  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByLabel("Username", { exact: true })).toHaveCount(0);
+  await expect(page.getByText("@fixture_user is your username.")).toHaveCount(0);
   await resolveRead(page, 1, "required", other);
-  await expect(page.getByRole("dialog", { name: "Choose your @username" })).toBeVisible();
+  await expect(page.getByLabel("Username", { exact: true })).toBeEditable();
+  await expect(page.getByLabel("Username", { exact: true })).toHaveValue("");
 });

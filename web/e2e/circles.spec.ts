@@ -39,7 +39,7 @@ test("Home renders wallet actions and verified Testnet causes with a distinct br
   const causes = home.locator('section[aria-labelledby="prototype-home-causes"]');
   const cards = causes.getByTestId("home-cause-pick");
   await expect(cards).toHaveCount(1);
-  await expect(cards.first()).toHaveAttribute("href", "/cause-v1/20");
+  await expect(cards.first()).toHaveAttribute("data-cause-href", "/cause-v1/20");
   await expect(cards.first()).toContainText("Newest Testnet cause");
   await expect(causes.getByRole("link", { name: "See all", exact: true })).toHaveAttribute("href", "/causes");
 });

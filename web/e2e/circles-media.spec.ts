@@ -123,9 +123,9 @@ test("Home ranks open verified causes and uses category art only when the cover 
   const causes = home.locator('section[aria-labelledby="prototype-home-causes"]');
   const cards = causes.getByTestId("home-cause-pick");
   await expect(cards).toHaveCount(2);
-  await expect(cards.nth(0)).toHaveAttribute("href", "/cause-v1/7");
+  await expect(cards.nth(0)).toHaveAttribute("data-cause-href", "/cause-v1/7");
   await expect(cards.nth(0).locator("img")).toHaveAttribute("src", cover);
-  await expect(cards.nth(1)).toHaveAttribute("href", "/cause-v1/9");
+  await expect(cards.nth(1)).toHaveAttribute("data-cause-href", "/cause-v1/9");
   await expect(cards.nth(1)).toHaveAttribute("data-photo", "none");
   await expect(cards.nth(1).locator("img")).toHaveAttribute("src", "/prototype-causes/cat-medical.png");
   await expect(causes).not.toContainText("Fully funded cause");

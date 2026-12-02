@@ -39,8 +39,10 @@ test.describe("sign-in safety", () => {
       await page.locator("html").evaluate(element => element.setAttribute("data-theme", "dark"));
       await expect(main.getByRole("heading", { name: "Sign in", exact: true })).toBeVisible();
       await expect(main.getByRole("button", { name: "Cancel", exact: true })).toBeVisible();
-      await expect(main.getByRole("link", { name: "Testnet terms" })).toBeVisible();
-      await expect(main.getByRole("link", { name: "privacy information" })).toBeVisible();
+      // The source's footer: "Explore Salapi on Stellar. Read the terms and privacy information before using an account."
+      await expect(main.getByRole("link", { name: "terms", exact: true })).toHaveAttribute("href", "/terms");
+      await expect(main.getByRole("link", { name: "privacy", exact: true })).toHaveAttribute("href", "/privacy");
+      await expect(main.getByRole("link", { name: "terms", exact: true })).toBeVisible();
       await expect(main.getByRole("img", { name: "Stellar" })).toBeInViewport();
       await expect(screen).toHaveCSS("background-color", "rgb(247, 247, 247)");
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width);
