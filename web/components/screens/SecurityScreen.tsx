@@ -1,14 +1,31 @@
 "use client";
 
+// Security, after the prototype's Security59 (src/screens/You57.tsx): one card of switches.
+// Hide balance is a real display preference for Home. Face ID and Passcode are not an app lock
+// here (plan-v42 "Security preferences"), so they say "Not available" instead of offering a switch.
+// A guest has no account to protect, so the screen asks them to sign in first.
+
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { AppBar, Card, IconButton, Ico, T } from "@/components/ui/kit";
+import { RiEyeOffLine, RiFingerprintLine, RiLockPasswordLine } from "@remixicon/react";
+import { useT } from "@/components/I18nProvider";
+import { useAccountPhoto } from "@/components/useAccountPhoto";
+import { isLocalPreview } from "@/lib/local-preview";
+import { supabaseConfigured } from "@/lib/supabase/env";
+import { accountCopy } from "@/lib/i18n/revamp-account";
+import { accountParityCopy } from "@/lib/i18n/account-parity";
+import { useGoBack } from "@/lib/ui/useGoBack";
+import { EmptyState, NavRow, ScreenHeader, accountKitStyles as kit } from "./AccountKit";
 import styles from "./SecurityScreen.module.css";
 
 const HIDE_BALANCE_KEY = "salapi.security.hide-home-balance.v1";
 
 export default function SecurityScreen() {
+  const { locale } = useT();
+  const p = accountParityCopy(locale);
   const router = useRouter();
+  const back = useGoBack("/you");
+  const photo = useAccountPhoto();
   const [hideBalance, setHideBalance] = useState(false);
   useEffect(() => {
     try { setHideBalance(localStorage.getItem(HIDE_BALANCE_KEY) === "1"); }
@@ -22,28 +39,23 @@ export default function SecurityScreen() {
       return next;
     });
   }
+  // Sign-in is checked with the account read every account screen uses; an unconfigured build is a guest.
+  const signedIn = isLocalPreview || Boolean(photo.profile?.ownerId);
+  const guest = !isLocalPreview && (!supabaseConfigured() || (photo.status === "ready" && !photo.profile));
+  const unavailable = <span className={styles.unavailable}>{p.notAvailable}</span>;
 
-  return <div className={styles.screen}>
-    <AppBar leading={<IconButton ariaLabel="Back to You" onClick={() => router.push("/you")}>{Ico.back({})}</IconButton>} title="Security" />
-    <section className={styles.rows} aria-label="Security settings">
-      <Card p={0}>
-        <div className={styles.row}>
-          <span className={styles.icon}>{Ico.lock({ size: 20, c: T.action })}</span>
-          <span className={styles.copy}><strong>Face ID</strong><small>Biometric sign-in is not supported by this web wallet.</small></span>
-          <span className={styles.unavailable}>Unavailable</span>
-        </div>
-        <div className={styles.row}>
-          <span className={styles.icon}>{Ico.shield({ size: 20, c: T.action })}</span>
-          <span className={styles.copy}><strong>Passcode</strong><small>A separate app passcode is not configured.</small></span>
-          <span className={styles.unavailable}>Unavailable</span>
-        </div>
-        <div className={styles.row}>
-          <span className={styles.icon}>{Ico.user({ size: 20, c: T.action })}</span>
-          <span className={styles.copy}><strong>Hide balance on Home</strong><small>Mask your balance while viewing the Home screen.</small></span>
-          <button type="button" role="switch" aria-checked={hideBalance} aria-label="Hide balance on Home" className={`${styles.switch} ${hideBalance ? styles.switchOn : ""}`} onClick={toggleHideBalance}><span /></button>
-        </div>
-      </Card>
-    </section>
-    <p className={styles.note}>Your wallet is service-managed. Hiding the Home balance is a display preference and does not change wallet access or transaction security.</p>
+  return <div className={kit.screen}>
+    <ScreenHeader title={p.security} onBack={back} backLabel={accountCopy(locale).back} />
+    {guest ? <EmptyState art="wallet" title={p.signInSecurity}>
+      <button type="button" className={`${kit.btn} ${kit.btnPrimary}`} onClick={() => router.push("/signin?next=%2Fyou%2Fsecurity")}>{p.signIn}</button>
+    </EmptyState> : !signedIn ? <p className={styles.note} role="status">{photo.status === "error" ? accountCopy(locale).profileUnavailable : p.checking}</p> : <>
+      <section className={kit.rows} aria-label={p.security}>
+        <NavRow icon={<RiFingerprintLine size={20} />} title={p.faceId} sub={p.faceIdSub} value={unavailable} />
+        <NavRow icon={<RiLockPasswordLine size={20} />} title={p.passcode} sub={p.passcodeSub} value={unavailable} />
+        <NavRow icon={<RiEyeOffLine size={20} />} title={p.hideBalance} sub={p.hideBalanceSub}
+          value={<button type="button" role="switch" aria-checked={hideBalance} aria-label={p.hideBalance} className={styles.switch} onClick={toggleHideBalance} />} />
+      </section>
+      <p className={styles.note}>{p.securityNote}</p>
+    </>}
   </div>;
 }

@@ -1,126 +1,38 @@
 "use client";
 
-// Language picker — opened from Kamu › Preferensi › Bahasa. One header
-// (the AppBar title). Each row shows the country flag and the display
-// currency that language carries (the currency follows the language).
+// Language, after the prototype's Language61 (src/screens/You57.tsx): the pushed-screen top bar
+// "Language", then one card of plain radio rows, the choice applied on tap with a check on it.
+// Each row keeps the language's name in the reader's language under its own name.
 
+import { RiCheckLine } from "@remixicon/react";
 import { useGoBack } from "@/lib/ui/useGoBack";
-import { LOCALES, LOCALE_META, type Locale } from "@/lib/i18n/config";
-import { CURRENCY } from "@/lib/ui/currency";
+import { LOCALES, LOCALE_META } from "@/lib/i18n/config";
 import { useT } from "@/components/I18nProvider";
-import {
-  T,
-  Ico,
-  AppBar,
-  IconButton,
-  PoweredByStellar,
-} from "@/components/ui/kit";
-import { Flag, type FlagCode } from "@/components/ui/flags";
 import { accountCopy, accountLanguageName } from "@/lib/i18n/revamp-account";
-
-const FLAG: Record<Locale, FlagCode> = {
-  en: "gb",
-  tl: "ph",
-  id: "id",
-  vi: "vn",
-};
+import { accountParityCopy } from "@/lib/i18n/account-parity";
+import { ScreenHeader, accountKitStyles as kit } from "./AccountKit";
+import styles from "./PickerScreens.module.css";
 
 export default function LanguagePickerScreen() {
-  const { locale, setLocale, t } = useT();
+  const { locale, setLocale } = useT();
   const c = accountCopy(locale);
+  const p = accountParityCopy(locale);
   const goBack = useGoBack("/settings");
 
-  return (
-    <div style={{ fontFamily: T.fontSans, color: T.ink, minHeight: "100%" }}>
-      <AppBar
-        leading={
-          <IconButton ariaLabel={c.back} onClick={goBack}>
-            {Ico.back({})}
-          </IconButton>
-        }
-        title={t("lang.choose")}
-      />
-
-      <div
-        style={{
-          padding: "8px 16px 0",
-          display: "flex",
-          flexDirection: "column",
-          gap: 10,
-        }}
-      >
-        {LOCALES.map((l) => {
-          const m = LOCALE_META[l];
-          const active = l === locale;
-          return (
-            <button
-              type="button"
-              aria-pressed={active}
-              key={l}
-              onClick={() => setLocale(l)}
-              style={{
-                display: "flex",
-                alignItems: "center",
-                gap: 14,
-                width: "100%",
-                textAlign: "left",
-                cursor: "pointer",
-                border: "none",
-                background: T.surface,
-                borderRadius: 16,
-                padding: "14px 16px",
-                fontFamily: T.fontSans,
-                boxShadow: active
-                  ? "inset 0 0 0 1.5px " +
-                    T.action +
-                    ", 0 8px 20px -12px rgba(37,99,235,0.55)"
-                  : "inset 0 0 0 1px " + T.hairline,
-                transition: "box-shadow .14s ease",
-              }}
-            >
-              <span
-                aria-hidden
-                style={{
-                  flex: "0 0 auto",
-                  borderRadius: 5,
-                  overflow: "hidden",
-                  boxShadow: "0 0 0 1px rgba(11,18,32,0.12)",
-                  lineHeight: 0,
-                }}
-              >
-                <Flag code={FLAG[l]} w={34} />
-              </span>
-              <span style={{ flex: 1, minWidth: 0 }}>
-                <span
-                  style={{
-                    display: "block",
-                    fontSize: 16,
-                    fontWeight: 600,
-                    color: T.ink,
-                  }}
-                >
-                  {m.native}
-                </span>
-                <span
-                  style={{
-                    display: "block",
-                    fontSize: 12.5,
-                    color: T.slate,
-                    marginTop: 1,
-                  }}
-                >
-                  {accountLanguageName(locale, l)} · {CURRENCY[l].code}
-                </span>
-              </span>
-              {active && Ico.check({ size: 20, c: T.action })}
-            </button>
-          );
-        })}
-      </div>
-
-      <div style={{ padding: "20px 16px 0", textAlign: "center" }}>
-        <PoweredByStellar />
-      </div>
-    </div>
-  );
+  return <div className={kit.screen}>
+    <ScreenHeader title={p.language} onBack={goBack} backLabel={c.back} />
+    <section className={kit.rows} role="radiogroup" aria-label={p.language}>
+      {LOCALES.map(code => {
+        const active = code === locale;
+        const translated = accountLanguageName(locale, code);
+        return <button key={code} type="button" role="radio" aria-checked={active} className={styles.option} onClick={() => setLocale(code)}>
+          <span className={styles.copy}>
+            <span className={styles.title}>{LOCALE_META[code].native}</span>
+            <span className={styles.sub}>{translated}</span>
+          </span>
+          {active ? <RiCheckLine size={20} className={styles.check} aria-hidden="true" /> : null}
+        </button>;
+      })}
+    </section>
+  </div>;
 }

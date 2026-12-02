@@ -86,3 +86,20 @@
   .notConnected { margin-left: 0; margin-top: 4px; }
 }
 @media (prefers-reduced-motion: reduce) { .screen *, .screen *::before, .screen *::after { transition-duration: .01ms !important; } }
+
+/* Verify63 parity: "What you send" before the provider step, and the Tier ladder row on every result. */
+.sent { margin: 0 0 12px; padding: 20px; border: 1px solid var(--sl-line); border-radius: 20px; background: var(--sl-surface); box-shadow: var(--sl-card-shadow); }
+.sent h2 { margin: 0; font-size: 18px; font-weight: 500; line-height: 24px; letter-spacing: -.015em; }
+.sent dl { display: grid; gap: 8px; margin: 12px 0 0; }
+.sent dl > div { display: flex; justify-content: space-between; gap: 16px; font-size: 16px; line-height: 24px; letter-spacing: -.011em; }
+.sent dt { flex: none; color: var(--sl-sub); }
+.sent dd { margin: 0; text-align: right; }
+.outcome[data-status="pending"] .outcomeIcon { background: #fffaeb; color: #f6b51e; }
+.tierRow { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; margin-top: 16px; padding: 10px 20px; border: 1px solid var(--sl-line); border-radius: 20px; background: var(--sl-surface); color: var(--sl-ink); text-align: left; cursor: pointer; transition: opacity 150ms ease-out; }
+.tierRow:active { opacity: .7; }
+.tierRow > svg { flex: none; color: #a3a3a3; }
+.tierIcon { display: grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: 999px; background: #476cff1a; color: var(--sl-primary); }
+.tierCopy { display: grid; flex: 1; min-width: 0; }
+.tierCopy strong { font-size: 16px; font-weight: 500; line-height: 24px; letter-spacing: -.011em; }
+.tierCopy small { color: var(--sl-sub); font-size: 14px; line-height: 20px; }
+@media (prefers-reduced-motion: reduce) { .tierRow { transition: none; } }
