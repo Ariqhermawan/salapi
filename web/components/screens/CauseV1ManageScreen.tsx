@@ -125,6 +125,7 @@ export default function CauseV1ManageScreen({ mode = "list", id = "", section = 
   const [v2List, setV2List] = useState<{ causes: CauseV2Campaign[]; nextBefore: string | null } | null>(null);
   const [cause, setCause] = useState<ManageCause | null>(null);
   const [error, setError] = useState("");
+  const [signedOut, setSignedOut] = useState(false);
   const [historyWarning, setHistoryWarning] = useState("");
   const [loading, setLoading] = useState(true);
   const [olderLoading, setOlderLoading] = useState(false);
@@ -151,10 +152,14 @@ export default function CauseV1ManageScreen({ mode = "list", id = "", section = 
       if (!active) return;
       setList(result.ok ? { causes: result.causes, nextBefore: result.nextBefore } : null);
       setV2List(v2Result.ok ? { causes: v2Result.causes, nextBefore: v2Result.nextBefore } : null);
-      setError(!result.ok && !v2Result.ok ? `${result.error} ${v2Result.error}` : "");
+      // Not being signed in is not a load failure: it gets the empty sign-in state, not Try again.
+      const guest = !result.ok && !v2Result.ok && result.guest && v2Result.guest;
+      setSignedOut(guest);
+      // Both reads can fail for the same reason, and one reason is shown once.
+      setError(!result.ok && !v2Result.ok && !guest ? [...new Set([result.error, v2Result.error])].join(" ") : "");
       setHistoryWarning(result.ok === v2Result.ok ? "" : "Some cause history could not be loaded. Try again.");
       setLoading(false);
-    }).catch(() => { if (active) { setError("Cause history is unavailable. Refresh and try again."); setList(null); setV2List(null); setLoading(false); } });
+    }).catch(() => { if (active) { setError("Cause history is unavailable. Refresh and try again."); setSignedOut(false); setList(null); setV2List(null); setLoading(false); } });
     return () => { active = false; };
   }, [listMode, refreshKey]);
 
@@ -376,6 +381,11 @@ export default function CauseV1ManageScreen({ mode = "list", id = "", section = 
   if (listMode) return <div className={styles.screen}>
     <AppBar leading={<IconButton ariaLabel="Back" onClick={back}>{Ico.back({})}</IconButton>} title="Your causes" />
     {error ? <section className={styles.empty} role="alert"><HandHeart size={28} /><h1>Couldn’t load your causes</h1><p>{error}</p><Btn size="md" full={false} onClick={refresh}>Try again</Btn></section>
+      : signedOut ? <section className={styles.empty}>
+        <HandHeart size={36} color="#3155dc" />
+        <h1>Sign in to see your causes</h1><p>Causes you start show here.</p>
+        <Btn size="md" full={false} onClick={() => router.push("/signin?next=%2Fmanage")}>Sign in</Btn>
+      </section>
       : ownedRows.length ? <section className={styles.createdList} aria-label="Your causes">
         {historyWarning && <p className={styles.reason} role="status">{historyWarning}</p>}
         {ownedRows.map(({ source, campaign }) => <button key={`${source}-${campaign.id}`} type="button"
