@@ -32,14 +32,54 @@ const SORT_LABEL: Record<AdminSort, string> = { daftar: "Daftar terbaru", masuk:
 const number = (value: number) => value.toLocaleString("id-ID");
 const valid = (iso: string | null | undefined): iso is string => typeof iso === "string" && Number.isFinite(Date.parse(iso));
 
-export function renderAdminDocument(title: string, body: SafeHtml): string {
+/**
+ * Applies the directory filters as soon as they change, so nobody has to press
+ * "Terapkan" (still there, and still the way, when JavaScript is off). A month
+ * and a date range are alternative periods: choosing one clears the other.
+ * Chromium fires "change" on every arrow key in a closed select and on every
+ * typed date segment, so those wait for a short pause; a half-typed date
+ * (year "0002", a cleared segment) is never sent. Search applies on Enter
+ * (native), on leaving the box, and when cleared with its ✕.
+ */
+export const ADMIN_FILTER_SCRIPT = `(() => {
+  const form = document.querySelector("form.filters");
+  if (!form) return;
+  const { month, from, to, q } = form.elements;
+  let timer;
+  const later = () => { clearTimeout(timer); timer = setTimeout(() => form.requestSubmit(), 800); };
+  form.addEventListener("submit", () => clearTimeout(timer));
+  form.addEventListener("change", event => {
+    const field = event.target;
+    if (field === month) { from.value = ""; to.value = ""; return later(); }
+    if (field === from || field === to) {
+      if (field.validity.badInput || (field.value && !/^20\\d\\d-\\d\\d-\\d\\d$/.test(field.value))) return clearTimeout(timer);
+      month.value = "";
+      return later();
+    }
+    if (field === q) form.requestSubmit();
+  });
+  q.addEventListener("search", () => { if (!q.value) form.requestSubmit(); });
+  // Back/forward can restore edited controls the list does not reflect.
+  addEventListener("pageshow", event => { if (event.persisted) form.reset(); });
+  const apply = form.querySelector(".filter-actions button");
+  if (apply) {
+    apply.hidden = true;
+    if (!apply.parentElement.querySelector("a")) apply.parentElement.hidden = true;
+  }
+})();`;
+
+const NONCE = /^[A-Za-z0-9+/]+={0,2}$/;
+
+/** The admin document. Only the panel passes the CSP nonce, which adds the filter script. */
+export function renderAdminDocument(title: string, body: SafeHtml, nonce?: string | null): string {
+  const script = nonce && NONCE.test(nonce) ? html`<script nonce="${nonce}">${new SafeHtml(ADMIN_FILTER_SCRIPT)}</script>` : "";
   return html`<!doctype html>
 <html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow"><meta name="color-scheme" content="dark"><meta name="theme-color" content="#0a1224">
 <title>${title}</title><link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
-<style>${new SafeHtml(STYLES)}</style></head><body>${body}</body></html>`.value;
+<style>${new SafeHtml(STYLES)}</style></head><body>${body}${script}</body></html>`.value;
 }
 
 export function renderAdminGate(gate: AdminGate, appUrl: string): SafeHtml {
@@ -271,7 +311,7 @@ function renderUsers(data: AdminPanelData): SafeHtml {
       <nav class="tabs" aria-label="Segmen akun">${SEGMENT_FILTERS.map(segment => html`<a href="${adminHref({ ...query, segment }, 1)}"${segment === query.segment ? html` aria-current="page"` : ""}>${SEGMENT_LABEL[segment]} <span>${number(segments.get(segment) ?? 0)}</span></a>`)}</nav>
       <nav class="tabs" aria-label="Periode daftar"><a href="${adminHref({ ...query, month: "", from: "", to: "" }, 1)}"${anyPeriod ? html` aria-current="page"` : ""}>Semua waktu</a><a href="${adminHref({ ...query, month: thisMonth, from: "", to: "" }, 1)}"${onThisMonth ? html` aria-current="page"` : ""}>Bulan ini · ${monthLabel(thisMonth)} <span>${number(thisMonthCount)}</span></a></nav>
     </div>
-    <form class="filters" method="get" action="/#users" novalidate role="search" aria-label="Filter pengguna">
+    <form class="filters" method="get" action="/#users" novalidate autocomplete="off" role="search" aria-label="Filter pengguna">
       <input type="hidden" name="segment" value="${query.segment}">${query.sort !== "daftar" ? html`<input type="hidden" name="sort" value="${query.sort}">` : ""}
       <label class="field grow"><span>Cari</span><input type="search" name="q" value="${query.q}" maxlength="100" placeholder="Email atau User ID" autocomplete="off"></label>
       <label class="field"><span>Bulan daftar</span><select name="month"><option value="">Semua bulan</option>${months.map(month => html`<option value="${month}"${month === query.month ? html` selected` : ""}>${monthLabel(month)}${month === months[0] ? " · bulan ini" : ""}</option>`)}</select></label>
@@ -336,7 +376,7 @@ export function adminHref(query: AdminQuery, page: number): string {
 
 const STYLES = `
 :root{--bg:#0a1224;--panel:#101b33;--panel2:#15223f;--line:rgba(150,172,214,.14);--ink:#eef3fb;--ink2:#a9b6cc;--ink3:#7586a3;--blue:#7aa2ff;--action:#2563eb;--green:#34d399;--violet:#b9a6ff;--amber:#f5b454;--mono:'Geist Mono',ui-monospace,monospace}
-*{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 'Geist',system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+*{box-sizing:border-box}[hidden]{display:none!important}html,body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 'Geist',system-ui,sans-serif;-webkit-font-smoothing:antialiased}
 a{color:var(--blue)}:focus-visible{outline:2px solid var(--blue);outline-offset:2px;border-radius:6px}
 h1,h2{margin:0;letter-spacing:-.02em}code{font-family:var(--mono)}.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 .eyebrow{font:500 11px/1 var(--mono);letter-spacing:.12em;color:var(--ink3);text-transform:uppercase}
