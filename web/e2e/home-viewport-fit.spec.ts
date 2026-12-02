@@ -274,15 +274,38 @@ test("Social feed stays marked Coming soon and opens its toast when tapped", asy
   await expect(page.getByRole("status").filter({ hasText: "Social feed is coming soon" })).toBeVisible();
 });
 
-test("landing handset shows the live Salapi app and accepts navigation", async ({ page }) => {
+test("landing handset fits beside the copy and opens the live Salapi app from the page tab", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto("/landing", { waitUntil: "domcontentloaded", timeout: 45000 });
+  await expect(page.locator(".lp-try")).toHaveCount(0);
+  const pages = page.getByRole("navigation", { name: "Pages", exact: true });
+  await expect(pages.getByRole("link", { name: "Home", exact: true })).toHaveAttribute("aria-current", "page");
+  await expect(pages.getByRole("link", { name: "Try the App", exact: true })).toBeVisible();
+  await expect(page.locator(".device-slot")).toBeVisible();
+  const handset = page.locator(".phone");
+  const fit = await handset.evaluate(screen => {
+    const frame = screen.querySelector<HTMLIFrameElement>("iframe.live-app")!;
+    const bounds = screen.getBoundingClientRect();
+    return {
+      screen: [screen.clientWidth, screen.clientHeight],
+      frame: [frame.clientWidth, frame.clientHeight],
+      bounds: [bounds.left, bounds.top, bounds.right, bounds.bottom],
+    };
+  });
+  expect(fit.screen).toEqual([390, 844]);
+  expect(fit.frame).toEqual([390, 844]);
+  expect(fit.bounds[0]).toBeGreaterThanOrEqual(0);
+  expect(fit.bounds[1]).toBeGreaterThanOrEqual(48);
+  expect(fit.bounds[2]).toBeLessThanOrEqual(1280);
+  expect(fit.bounds[3]).toBeLessThanOrEqual(900);
+  await expect(page.locator(".device")).toHaveAttribute("inert", "");
+
+  await pages.getByRole("link", { name: "Try the App", exact: true }).click();
+  await expect(page).toHaveURL(/\/landing\?view=app$/);
+  await expect(page.locator("html")).toHaveAttribute("data-lp", "app");
   const app = page.frameLocator("iframe.live-app");
+  await expect(app.locator(".sl-app-frame")).toBeVisible({ timeout: 20000 });
   await expect(app.getByRole("heading", { name: "Welcome to Salapi" })).toBeVisible({ timeout: 20000 });
-  const appFrame = page.frames().find(frame => new URL(frame.url()).pathname === "/app");
-  expect(appFrame).toBeDefined();
-  await app.getByRole("link", { name: "Your account", exact: true }).click();
-  await expect.poll(() => appFrame!.url()).toContain("/you");
 });
 
 test.describe("light app theme", () => {

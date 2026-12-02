@@ -37,25 +37,45 @@ html[data-site='lp'][data-lp='app'] body { background: var(--stage); }
 @media (max-width: 639px) { [data-lp='hero'] .stage-lp .device-slot { display: none; } }
 
 /* The two tabs at the top of both pages, "Home" and "Try the App" (Ariq, 2026-12-01, a crop of "Beranda | Fitur";
-   Imam, 2026-12-02: "it should be tab on the top"). One bar across the top of the page, the tabs in its middle, in the same place on both pages: only the line under the chosen tab changes. Ariq's crop is the
+   Imam, 2026-12-02: "it should be tab on the top"). One bar across the top of the page, the tabs in its middle and the
+   language switch at its right end, in the same place on both pages: only the line under the chosen tab changes. Ariq's crop is the
    form (text tabs, a line under the chosen one), the landing page's own colours and type are the look: on the hero the
    sublines' blue and the headline's white, on the phone page the app's text colours on its stage. The bar is out of the
    flow (absolute), 48 tall on every width; each page makes room for it: the hero's panel starts under it, the phone
    page's app or phone too. */
 html[data-site='lp'] { --lp-bar: 48px; }
-.lp-tabs {
+/* The bar holds the two tabs in its middle and EN | ID | PH at its right end, on the phone's side, both centred on the
+   bar's height (Imam, 2026-12-02: "lang should be on beside the menu", 09:53 WIB; then "pindahin ke sebelah hp aja",
+   shortly before 11:25 WIB). The placing is the coordinator's reading, Imam's to reverse, and it is this one grid:
+   five columns, the page's side gutter at each end (`--lp-gutter`, the hero's own: 20 px on a phone, the panel's 40 px
+   from 640 wide, 48 from 1024, 72 from 1280, as Figma 18's 72 at 1440, measured inside a 1440 px block on a wider
+   window), the tabs' column, a flexible space, the switch's column. The switch always stands in the fourth column, so
+   its right edge is on the right gutter; the tabs span the whole bar and sit in its middle where they keep 16 px from
+   the switch in Indonesian, the widest (from 540 px wide, below). Narrower, they sit in their own column at the left
+   gutter, the word on the gutter (the tab's own side room hangs out past it), and the space between them and the switch
+   never closes under 8 px: the gutters give way first, down to 8 px. On the phone page from 640 wide the way back takes
+   the bar's left, and the centred tabs clear it by 22 px or more in every language. Same place on both pages. */
+.lp-bar {
+  --lp-tab-pad: 12px; --lp-tab-gap: 8px; --lp-gutter: 20px;
   position: absolute; top: 0; left: 0; right: 0; z-index: 3; height: var(--lp-bar);
-  display: flex; justify-content: center; gap: 8px; pointer-events: none;
+  display: grid; align-items: center;
+  grid-template-columns: minmax(8px, var(--lp-gutter)) auto minmax(8px, 1fr) auto minmax(8px, var(--lp-gutter));
+  pointer-events: none;
 }
+.lp-tabs { grid-column: 2; grid-row: 1; margin-left: calc(-1 * var(--lp-tab-pad)); align-self: stretch; display: flex; gap: var(--lp-tab-gap); }
+@media (min-width: 540px) { .lp-tabs { grid-column: 1 / -1; justify-self: center; margin-left: 0; } }
+@media (min-width: 640px) { .lp-bar { --lp-gutter: calc(max(0px, (100% - 880px) / 2) + 40px); } }
+@media (min-width: 1024px) { .lp-bar { --lp-gutter: 48px; } }
+@media (min-width: 1280px) { .lp-bar { --lp-gutter: max(72px, (100% - 1440px) / 2 + 72px); } }
 .lp-tab {
-  position: relative; display: inline-flex; align-items: center; min-width: 40px; height: 100%; padding: 0 12px;
+  position: relative; display: inline-flex; align-items: center; min-width: 40px; height: 100%; padding: 0 var(--lp-tab-pad);
   pointer-events: auto; color: rgb(213 226 255 / 0.8); font: 500 16px/24px var(--font-sans); letter-spacing: -0.011em;
   white-space: nowrap; text-decoration: none;
   transition: color 150ms ease-out, scale 150ms ease-out;
 }
 /* The line under the chosen tab. A press on the other tab moves it there while the loading veil comes up. */
 .lp-tab::after {
-  content: ''; position: absolute; left: 12px; right: 12px; bottom: 8px; height: 2px; border-radius: 1px;
+  content: ''; position: absolute; left: var(--lp-tab-pad); right: var(--lp-tab-pad); bottom: 8px; height: 2px; border-radius: 1px;
   background: currentColor; opacity: 0; transform: scaleX(0.5);
   transition: opacity 150ms ease-out, transform 200ms cubic-bezier(0.32, 0.72, 0, 1);
 }
@@ -127,17 +147,6 @@ html[data-site='lp'] { --lp-bar: 48px; }
 
 .lp-links { display: flex; flex-direction: column; gap: 12px; }
 
-/* "Try the App", the hero's one main action and its strongest: the kit's main button (52 tall, a capsule), white on the
-   blue, so it reads before the three links under it. */
-.lp-try {
-  display: inline-flex; align-items: center; justify-content: center; gap: 8px; align-self: flex-start;
-  height: 52px; padding: 0 24px 0 28px; margin-bottom: 24px; border-radius: 999px; background: #fff; color: #08102e;
-  font: 500 18px/24px var(--font-sans); letter-spacing: -0.015em; white-space: nowrap; text-decoration: none;
-}
-.lp-try svg { flex: none; }
-.lp-try:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
-@media (hover: hover) { .lp-try:hover { background: #d5e2ff; } }
-@media (max-width: 639px) { .lp-try { align-self: stretch; } }
 .lp-link {
   display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 72px; padding: 16px 20px; border-radius: 20px;
   background: rgb(255 255 255 / 0.08); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.24);
@@ -165,13 +174,13 @@ html[data-site='lp'] { --lp-bar: 48px; }
 @media (hover: hover) { .lp-doc:hover { text-decoration: underline; text-underline-offset: 3px; } }
 
 /* EN | ID (Imam, 2026-12-02: "kalo kita ganti bisa EN sama ID gitu gimana"), and PH since the same day (Imam: "and PH").
-   It grows to the left: its right edge stays on the panel's. Out of the header's flow, so the header
-   keeps every place it has without it: at the right end of the header's first row, its top on that row's top (it sits
-   first in the brand block, and `top` is left to that place), its right on the panel's right edge. On a wide screen
-   that row is the AIBC badge's, on a phone the Salapi name's. The badge's capsule, 40 tall; the chosen language is
-   "Try the App"'s white. The capsule's radius is the choice's plus its 4 px inset (concentric). */
+   In the tabs' bar since 2026-12-02 09:53 WIB ("lang should be on beside the menu"), at its right end since Imam's word
+   shortly before 11:25 WIB ("pindahin ke sebelah hp aja"): the fourth column of `.lp-bar`, against the right gutter, centred on the
+   bar's 48 px (4 px over and under it). The badge's capsule, 40 tall; the chosen language is white, as the chosen tab.
+   The capsule's radius is the choice's plus its 4 px inset (concentric). */
 .lp-lang {
-  position: absolute; right: 0; display: flex; padding: 4px; height: 40px; border-radius: 999px;
+  grid-column: 4; grid-row: 1; pointer-events: auto;
+  display: flex; padding: 4px; height: 40px; border-radius: 999px;
   background: rgb(255 255 255 / 0.1); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.22);
 }
 .lp-lang button {
@@ -179,21 +188,40 @@ html[data-site='lp'] { --lp-bar: 48px; }
   background: transparent; color: #d5e2ff; font: 500 14px/20px var(--font-sans); letter-spacing: 0.02em; cursor: pointer;
   transition: background-color 150ms ease-out, color 150ms ease-out, scale 150ms ease-out;
 }
-/* 44 tall to a finger, with no room taken. */
-.lp-lang button::after { content: ''; position: absolute; inset: -6px -2px; }
+/* 44 tall to a finger, with no room taken. Sideways a choice reaches only its own box, so two never overlap: until
+   pass 4 (2026-12-02) each reached 2 px into its neighbour, and the right 2 px of EN chose ID. The two outer ones reach
+   the capsule's edge (its 4 px padding): EN and PH 44 wide, ID 40 (36, 40 and 36 under 380 px wide). */
+.lp-lang button::after { content: ''; position: absolute; inset: -6px 0; }
+.lp-lang button:first-child::after { left: -4px; }
+.lp-lang button:last-child::after { right: -4px; }
 .lp-lang button[aria-pressed='true'] { background: #fff; color: #08102e; }
 .lp-lang button:active { scale: 0.96; }
 .lp-lang button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 @media (hover: hover) and (pointer: fine) { .lp-lang button[aria-pressed='false']:hover { color: #fff; } }
-/* EN | ID | PH beside the Salapi name on the narrowest phones (320): 36 wide each, so the two keep 18 px between them. */
-@media (max-width: 359px) { .lp-lang button { min-width: 36px; padding: 0 8px; } }
+/* On the phone page the switch stands on the app's stage, as the tabs do: the same capsule in the app's card colour with
+   its soft line, the other languages in the tabs' quiet text colour, the chosen one filled with the chosen tab's. */
+[data-lp='app'] .lp-lang { background: var(--card); box-shadow: inset 0 0 0 1px var(--stroke-soft-200); }
+[data-lp='app'] .lp-lang button { color: var(--text-sub-600); }
+[data-lp='app'] .lp-lang button[aria-pressed='true'] { background: var(--text-strong-950); color: var(--card); }
+[data-lp='app'] .lp-lang button:focus-visible { outline-color: var(--text-strong-950); }
+@media (hover: hover) and (pointer: fine) { [data-lp='app'] .lp-lang button[aria-pressed='false']:hover { color: var(--text-strong-950); } }
+/* The tabs and the switch keep one row on every phone, in all three languages (Indonesian is the longest: "Beranda",
+   "Coba aplikasinya"). Under 640 px the space around each tab's word closes from 12 to 8 px and the two tabs touch;
+   under 380 px it closes to 6 px and the switch's choices are 36 wide (116 in all); at 340 px and under the tabs' words
+   are the switch's 14 px. The bar stays 48 tall: a tab is 48 tall, the switch 40 (each choice 44 to a finger). */
+@media (max-width: 639px) { .lp-bar { --lp-tab-pad: 8px; --lp-tab-gap: 0px; } }
+@media (max-width: 379px) {
+  .lp-bar { --lp-tab-pad: 6px; }
+  .lp-lang button { min-width: 36px; padding: 0 8px; }
+}
+@media (max-width: 340px) { .lp-tab { font-size: 14px; line-height: 20px; } }
 
 /* The way to the other page (veil.ts): the control answers the press at once and holds it while the page fades under
    the loading veil. Press: a 0.96 scale (0.97 on the wider cards, 0.99 on the phone), 150 ms ease-out, so a release
    mid-press runs back smoothly. The words leave quietly, a fade and a 4 px blur in the veil's 200 ms. Reduced motion:
    index.css turns all of it off. */
-.lp-try, .lp-link, .lp-back { transition-property: background-color, box-shadow, scale; transition-duration: 160ms, 160ms, 150ms; transition-timing-function: ease-out; }
-.lp-try:active, .lp-try[data-pressed], .lp-back:active, .lp-back[data-pressed] { scale: 0.96; }
+.lp-link, .lp-back { transition-property: background-color, box-shadow, scale; transition-duration: 160ms, 160ms, 150ms; transition-timing-function: ease-out; }
+.lp-back:active, .lp-back[data-pressed] { scale: 0.96; }
 .lp-link:active, .lp-link[data-pressed] { scale: 0.97; }
 [data-lp='hero'] .stage-lp .device-slot { transition: scale 150ms ease-out; }
 [data-lp='hero'] .stage-lp .device-slot:active, [data-lp='hero'] .stage-lp .device-slot[data-pressed] { scale: 0.99; }
@@ -246,13 +274,18 @@ html[data-lp-leaving] .lp { opacity: 0; filter: blur(4px); }
     flex-direction: row; align-items: center; justify-content: space-between; gap: 0; padding: 0;
     width: min(100%, 1440px); margin-inline: auto;
     /* As big as v3 A held it (0.88 of the prototype's phone), smaller on a short window, and smaller on a narrow one
-       so the words keep 620 px beside the hand. */
-    --device-s: min(0.88, tan(atan2(100dvh - 64px, 868px)), tan(atan2(100vw - 620px, 700px)));
+       so the words keep 620 px beside the hand. On a short window it leaves the tabs' bar (48) and 16 px of air above
+       it and 32 under it (the coordinator's fix, 2026-12-02: with the switch at the bar's right end, a phone centred
+       in the window's height with 32 px over it sat under EN | ID | PH; Imam saw the switch drawn on the phone). */
+    --device-s: min(0.88, tan(atan2(100dvh - 96px, 868px)), tan(atan2(100vw - 620px, 700px)));
   }
   [data-lp='hero'] .stage-lp .lp { flex: 0 1 880px; max-width: none; min-height: min(100dvh, 960px); padding: calc(var(--lp-bar) + 16px) 40px 48px 72px; }
-  /* The hand's reach, plus air, on each side of the phone. */
+  /* The hand's reach, plus air, on each side of the phone. The phone starts under the bar: where centring it in the
+     window would put its top higher than 64 px (the phone page's 64), it is pushed down to 64, so nothing in the bar is
+     drawn over the phone or the hand (DESIGN.md, "The landing page is two pages"). */
   [data-lp='hero'] .stage-lp .device-slot {
     margin-left: calc(146px * var(--device-s) + 24px); margin-right: calc(92px * var(--device-s) + 24px);
+    margin-top: max(0px, calc(128px - (100dvh - 868px * var(--device-s))));
   }
   .lp-top { min-height: 100px; }
   .lp-space { flex: 1 1 0; height: auto; min-height: 32px; }
@@ -268,8 +301,6 @@ html[data-lp-leaving] .lp { opacity: 0; filter: blur(4px); }
 @media (min-width: 1024px) and (max-height: 820px) {
   .lp-art { width: 166px; height: 107px; }
   .lp-sub { padding: 12px 0 24px; }
-  /* "Try the App" took 76 px: these gaps give it back, so 1024 x 768 still needs no scroll. */
-  .lp-try { margin-bottom: 16px; }
   .lp-space { min-height: 16px; }
 }
 /* A small laptop or a tablet held sideways: the phone keeps its column, the words get smaller. */

@@ -26,7 +26,7 @@ test("security headers + CSP present on /", async ({ request, baseURL }) => {
   expect(csp).toContain("connect-src 'self' https://*.supabase.co");
 });
 
-test("landing embeds the live Salapi app and keeps navigation interactive", async ({ page, request, baseURL }) => {
+test("landing separates the still hero handset from the interactive app page", async ({ page, request, baseURL }) => {
   const landing = await request.get(`${baseURL!}/landing`);
   const landingHeaders = landing.headers();
   const landingCsp = landingHeaders["content-security-policy"] ?? "";
@@ -35,28 +35,39 @@ test("landing embeds the live Salapi app and keeps navigation interactive", asyn
 
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto("/landing", { waitUntil: "domcontentloaded" });
+  const pages = page.getByRole("navigation", { name: "Pages", exact: true });
+  await expect(page.locator(".lp-try")).toHaveCount(0);
+  await expect(pages.getByRole("link", { name: "Home", exact: true })).toHaveAttribute("aria-current", "page");
+  await expect(page.locator(".lp-lang")).toBeVisible();
   await expect(page.locator('iframe[title="Interactive Salapi app preview"]')).toHaveAttribute("src", "/app");
+  await expect(page.locator(".device")).toHaveAttribute("inert", "");
   const app = page.frameLocator('iframe[title="Interactive Salapi app preview"]');
   await expect(app.locator(".sl-app-frame")).toBeVisible({ timeout: 20000 });
   await expect(app.locator("html")).toHaveAttribute("data-landing-embed", "true", { timeout: 20000 });
   await expect(app.locator(".sl-prototype-statusbar")).toHaveCSS("display", "flex");
-  const appViewport = await app.locator(".sl-app-frame").evaluate(el => {
-    const view = el.ownerDocument.defaultView!;
-    return { width: view.innerWidth, height: view.innerHeight };
-  });
-  expect(appViewport).toEqual({ width: 390, height: 844 });
-  const frameFit = await page.locator(".mock-screen").evaluate(screen => {
-    const frame = screen.querySelector("iframe.live-app")!;
+  const frameFit = await page.locator(".phone").evaluate(screen => {
+    const frame = screen.querySelector<HTMLIFrameElement>("iframe.live-app")!;
     return {
       screen: [screen.clientWidth, screen.clientHeight],
       frame: [frame.clientWidth, frame.clientHeight],
-      scale: Number(getComputedStyle(screen).getPropertyValue("--phone-fit-scale")),
     };
   });
+  expect(frameFit.screen).toEqual([390, 844]);
   expect(frameFit.frame).toEqual([390, 844]);
-  expect(frameFit.scale).toBeGreaterThan(0);
-  expect(Math.abs(frameFit.frame[0] * frameFit.scale - frameFit.screen[0])).toBeLessThan(1);
-  expect(Math.abs(frameFit.frame[1] * frameFit.scale - frameFit.screen[1])).toBeLessThan(1);
+
+  await pages.getByRole("link", { name: "Try the App", exact: true }).click();
+  await expect(page).toHaveURL(/\/landing\?view=app$/);
+  await expect(page.locator("html")).toHaveAttribute("data-lp", "app");
+  await expect(page.locator(".device")).not.toHaveAttribute("inert", "");
+  await expect(app.getByRole("heading", { name: "Welcome to Salapi" })).toBeVisible({ timeout: 20000 });
+  const languages = page.locator(".lp-lang");
+  for (const [name, lang] of [["Bahasa Indonesia", "id"], ["Filipino", "tl"], ["English", "en"]]) {
+    const choice = languages.getByRole("button", { name, exact: true });
+    await choice.click();
+    await expect(choice).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator("html")).toHaveAttribute("lang", lang);
+    await expect(app.locator("html")).toHaveAttribute("lang", lang);
+  }
   const homeHeights = await app.locator('[data-testid="home-dashboard"]').evaluate(home => {
     const height = (selector: string) => home.querySelector<HTMLElement>(selector)?.getBoundingClientRect().height;
     return {
@@ -80,15 +91,38 @@ test("landing embeds the live Salapi app and keeps navigation interactive", asyn
   await expect(app.getByRole("heading", { name: "Causes", exact: true })).toBeVisible({ timeout: 20000 });
   await navigation.getByRole("button", { name: "Home", exact: true }).click();
   await expect.poll(() => page.frames().some(frame => new URL(frame.url()).pathname === "/app")).toBe(true);
-  await expect(app.locator('iframe[title="Interactive Salapi app preview"]')).toHaveCount(0);
+  await expect(app.getByRole("heading", { name: "Welcome to Salapi" })).toBeVisible({ timeout: 20000 });
+  await pages.getByRole("link", { name: "Home", exact: true }).click();
+  await expect(page).toHaveURL(/\/landing$/);
+  await expect(page.locator("html")).toHaveAttribute("data-lp", "hero");
+  await expect(page.locator(".device")).toHaveAttribute("inert", "");
+  await page.getByRole("navigation", { name: "Try Salapi", exact: true })
+    .getByRole("link", { name: "Give with clarity", exact: true }).click();
+  await expect(page).toHaveURL(/\/landing\?view=app#\/causes$/);
+  await expect(app.getByRole("heading", { name: "Causes", exact: true })).toBeVisible({ timeout: 20000 });
+  await pages.getByRole("link", { name: "Home", exact: true }).click();
+  await expect(page).toHaveURL(/\/landing$/);
+  await page.locator(".device-slot").click();
+  await expect(page).toHaveURL(/\/landing\?view=app$/);
+  await expect(app.getByRole("heading", { name: "Welcome to Salapi" })).toBeVisible({ timeout: 20000 });
 });
 
-test("mobile landing keeps the live handset visible and interactive", async ({ page }) => {
+test("mobile landing routes to the visible interactive handset", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/landing", { waitUntil: "domcontentloaded" });
+  const pages = page.getByRole("navigation", { name: "Pages", exact: true });
+  await expect(page.locator(".lp-try")).toHaveCount(0);
+  await expect(page.locator(".device-slot")).toHaveCSS("display", "none");
+  await expect(page.locator(".lp-bar")).toBeVisible();
+  await expect(page.locator(".lp-lang")).toBeVisible();
+  await expect(pages.getByRole("link", { name: "Try the App", exact: true })).toBeVisible();
+  await expect(page.locator('iframe[title="Interactive Salapi app preview"]')).not.toBeVisible();
+
+  await pages.getByRole("link", { name: "Try the App", exact: true }).click();
+  await expect(page).toHaveURL(/\/landing\?view=app$/);
   const iframe = page.locator('iframe[title="Interactive Salapi app preview"]');
+  await expect(iframe).toBeVisible();
   await expect(iframe).toHaveCSS("display", "block");
-  await iframe.scrollIntoViewIfNeeded();
   const app = page.frameLocator('iframe[title="Interactive Salapi app preview"]');
   await expect(app.locator(".sl-app-frame")).toBeVisible({ timeout: 20000 });
   await expect(app.locator("html")).toHaveAttribute("data-theme", "light");
@@ -97,6 +131,8 @@ test("mobile landing keeps the live handset visible and interactive", async ({ p
   await app.getByRole("navigation", { name: "Main navigation", exact: true }).getByRole("button", { name: "Donate", exact: true }).click();
   await expect(app.getByRole("heading", { name: "Causes", exact: true })).toBeVisible({ timeout: 20000 });
   await app.getByRole("navigation", { name: "Main navigation", exact: true }).getByRole("button", { name: "Home", exact: true }).click();
-  await expect.poll(() => page.frames().some(frame => new URL(frame.url()).pathname === "/app")).toBe(true);
-  await expect(app.locator('iframe[title="Interactive Salapi app preview"]')).toHaveCount(0);
+  await expect(app.getByRole("heading", { name: "Welcome to Salapi" })).toBeVisible({ timeout: 20000 });
+  await pages.getByRole("link", { name: "Home", exact: true }).click();
+  await expect(page).toHaveURL(/\/landing$/);
+  await expect(iframe).not.toBeVisible();
 });

@@ -8,17 +8,23 @@ const css = readFileSync(new URL("../public/landing/landing.css", import.meta.ur
   + readFileSync(new URL("../public/landing/lp.css", import.meta.url), "utf8");
 const js = readFileSync(new URL("../public/landing/landing.js", import.meta.url), "utf8");
 
-test("landing keeps the prototype's tabs, three languages, sample figures, and responsive app frame", () => {
+test("landing matches the prototype's page bar, three languages, sample figures, and responsive handset", () => {
   for (const [page, label] of [["hero", "tabHome"], ["app", "tabApp"]]) {
     assert.match(landing, new RegExp(`data-tab="${page}" data-copy="${label}"`));
   }
+  assert.match(landing, /class="lp-bar">\s*<nav class="lp-tabs"/);
+  assert.match(landing, /class="lp-lang" role="group"[^>]*data-copy-aria="language"/);
+  assert.doesNotMatch(landing, /class="lp-try"/);
   for (const locale of ["en", "id", "tl"]) assert.match(js, new RegExp(`^    ${locale}:`, "m"));
   for (const label of ["statOrganizers", "statCauses", "statRaised", "statDonors", "statsNote"]) {
     assert.match(landing, new RegExp(`data-copy="${label}"`));
   }
   assert.match(landing, /class="live-app" src="\/app"/);
+  assert.match(js, /device\.inert = true/);
   assert.match(css, /@media \(max-width: 639px\)/);
   assert.match(css, /@media \(min-width: 1024px\)/);
+  assert.match(css, /\.lp-bar \{/);
+  assert.match(css, /\[data-lp='app'\] \.lp-lang \{/);
 });
 
 test("landing links stay on production routes and map prototype documentation to /docs", () => {
