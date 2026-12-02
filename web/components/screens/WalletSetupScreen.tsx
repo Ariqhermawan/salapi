@@ -66,9 +66,9 @@ export default function WalletSetupScreen({ nextPath }: { nextPath: string }) {
     </div>
     <p className="sr-only" role="status" aria-live="polite">{waiting ? e("Checking your wallet…") : isLocalPreview ? copy("preview") : ""}</p>
     {isLocalPreview ? <p className={styles.status} style={{ marginTop: 12 }}>{copy("preview")}</p> : null}
-    <div className={styles.shortDoodle} style={{ minHeight: 200 }} aria-hidden="true">
+    <div className={styles.roomDoodle} aria-hidden="true">
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <div><img src="/prototype-causes/doodle-people.png" alt="" /></div>
+      <img src="/prototype-causes/doodle-people.png" alt="" />
     </div>
   </section>;
 }

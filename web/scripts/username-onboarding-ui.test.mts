@@ -29,7 +29,7 @@ const source = ts.transpileModule(readFileSync(new URL("../components/UsernameOn
 // boundaries. This is test-double evidence, not a new Gmail E2E registration.
 function setup(locale: Locale = "en", preview = false, configured = true) {
   let query = "";
-  let cursor = 0; const cells: unknown[] = []; const effects = new Map<number, Effect>(); const scheduled = new Map<number, Effect>();
+  let cursor = 0; const cells: unknown[] = []; const setters: ((x: unknown) => void)[] = []; const effects = new Map<number, Effect>(); const scheduled = new Map<number, Effect>();
   let authCallback: (event: string, session: unknown) => void = () => {};
   const reads: { owner: string; refresh: boolean; result: ReturnType<typeof deferred<UsernameStatus>> }[] = [];
   const writes: { owner: string; name: string; result: ReturnType<typeof deferred<UsernameSaveResult>> }[] = [];
@@ -39,7 +39,8 @@ function setup(locale: Locale = "en", preview = false, configured = true) {
   const localStorage = new Map<string, string>();
   let transactionResult: unknown = { ok: false, pending: true, hash: "a".repeat(64), error: "Still pending" };
   const hooks = {
-    useState(initial: unknown) { const n = cursor++; if (!(n in cells)) cells[n] = initial; return [cells[n], (x: unknown) => { cells[n] = typeof x === "function" ? x(cells[n]) : x; }]; },
+    // A state setter keeps one identity for the component's life, as React's does.
+    useState(initial: unknown) { const n = cursor++; if (!(n in cells)) cells[n] = initial; return [cells[n], setters[n] ??= (x: unknown) => { cells[n] = typeof x === "function" ? x(cells[n]) : x; }]; },
     useRef(initial: unknown) { const n = cursor++; return cells[n] ?? (cells[n] = { current: initial }); },
     useCallback(callback: unknown, deps: readonly unknown[]) {
       const n = cursor++; const prev = cells[n] as { callback: unknown; deps: readonly unknown[] } | undefined;

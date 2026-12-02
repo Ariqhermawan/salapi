@@ -40,6 +40,7 @@ export const ENTRY_COPY = {
   // How did you hear (source `Referral.tsx`, `Heard02`)
   "8 characters": ["8 karakter", "8 karakter", "8 ký tự"],
   "No one has this code. Check it and try again.": ["Walang may-ari ng code na ito. Suriin at subukan muli.", "Tidak ada yang punya kode ini. Periksa lalu coba lagi.", "Không ai có mã này. Hãy kiểm tra và thử lại."],
+  "We couldn't load your answer. You can continue.": ["Hindi ma-load ang sagot mo. Puwede kang magpatuloy.", "Jawabanmu belum bisa dimuat. Kamu bisa lanjut.", "Không thể tải câu trả lời của bạn. Bạn có thể tiếp tục."],
   "Checking the code…": ["Sinusuri ang code…", "Memeriksa kode…", "Đang kiểm tra mã…"],
   // Home (source `Home08.tsx`)
   "Add money to send or withdraw.": ["Magdagdag ng pera para makapagpadala o maka-withdraw.", "Tambah uang untuk mengirim atau menarik.", "Nạp tiền để gửi hoặc rút."],

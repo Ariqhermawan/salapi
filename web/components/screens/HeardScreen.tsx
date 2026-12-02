@@ -105,7 +105,7 @@ export default function HeardScreen({ signup, destination }: {
           : hint(undefined, c.codeHint)}
       </div>}
       {preview && <p className={styles.status} style={{ marginTop: 12 }}>{c.preview}</p>}
-      {signup.status === "unavailable" && <p className={styles.status} role="alert" style={{ marginTop: 12 }}>{c.unavailable}</p>}
+      {signup.status === "unavailable" && <p className={styles.status} role="status" style={{ marginTop: 12 }}>{e("We couldn't load your answer. You can continue.")}</p>}
       {error === "unavailable" && <p className={styles.status} role="alert" style={{ marginTop: 12 }}>{c.unavailable}</p>}
       <div className={styles.shortDoodle} aria-hidden="true">
         {/* eslint-disable-next-line @next/next/no-img-element */}
