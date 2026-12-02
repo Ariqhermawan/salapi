@@ -55,7 +55,7 @@ test("v4 success receipt requires a verified Testnet hash and refreshes the pool
 
 test("guests sign in before contributing; the server signs only with the owner's own wallet", () => {
   const page = readFileSync(new URL("../app/vault/contribute/page.tsx", import.meta.url), "utf8");
-  assert.match(page, /if \(!\(await currentUserId\(\)\)\) redirect\(`\/signin\?\$\{new URLSearchParams\(\{ next: here \}\)\}`\)/);
+  assert.match(page, /if \(supabaseConfigured\(\) && !\(await currentUserId\(\)\)\) redirect\(`\/signin\?\$\{new URLSearchParams\(\{ next: here \}\)\}`\)/);
   const contribute = actions.slice(actions.indexOf("export async function disasterV4Contribute"), actions.indexOf("export async function disasterV4ContributionReceipt"));
   assert.match(contribute, /await getAuthenticatedSigner\(\)/);
   assert.doesNotMatch(contribute, /getSigner\(\)/, "no shared demo signer fallback for a guest");

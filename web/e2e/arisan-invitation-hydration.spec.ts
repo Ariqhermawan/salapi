@@ -27,7 +27,7 @@ test("invite input waits for hydration and retains the first accepted code", asy
   });
   try {
     await page.goto("/arisan/join", { waitUntil: "commit" });
-    const input = page.locator('input[placeholder="FAM234"]');
+    const input = page.locator('#room-code');
     await expect(input).toBeVisible();
     await expect.poll(() => heldScripts).toBeGreaterThan(0);
     // This is the critical old-build failure: SSR previously exposed an enabled

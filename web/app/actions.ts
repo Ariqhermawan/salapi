@@ -1185,7 +1185,9 @@ export async function arisanResolveCode(rawCode: string) {
   if (!deployments.length) return { ok: false as const, error: "Contract not configured" };
   if (typeof rawCode !== "string") return { ok: false as const, error: "Code must be 6 characters" };
   const code = rawCode.trim().toUpperCase();
-  if (!/^[A-HJ-NP-Z2-9]{6}$/.test(code))
+  // Source ROOM_CODE accepts 0 and 1 (only O and I are excluded). Codes issued
+  // here never contain 0 or 1, so such a code simply resolves to "not found".
+  if (!/^[A-HJ-NP-Z0-9]{6}$/.test(code))
     return { ok: false as const, error: "Code must be 6 characters" };
   const matches: { id: number; contractId: string }[] = [];
   for (const contractId of deployments) {
