@@ -219,7 +219,7 @@ test("recurring fixtures stay local and the live create route opens the staged C
   assert.match(manageScreen, /Stage claims and escrow releases are not available/);
 
   const createRoute = readFileSync(new URL("../app/create/page.tsx", import.meta.url), "utf8");
-  const localPreviewRoute = createRoute.indexOf("if (isLocalPreview) return <Suspense fallback={null}><PrototypeCreateCauseScreen />");
+  const localPreviewRoute = createRoute.indexOf("if (isLocalPreview) return <Suspense fallback={null}><PrototypeCreateCauseScreen initialCategory={category} />");
   const recurringTestnetRoute = createRoute.indexOf("const version = versionValue === \"v1\" ? 1 : 2;");
   assert.ok(localPreviewRoute >= 0 && localPreviewRoute < recurringTestnetRoute, "local fixture states must be dispatched before the live Testnet wizard");
   assert.match(createRoute, /version=\{version\}/);
