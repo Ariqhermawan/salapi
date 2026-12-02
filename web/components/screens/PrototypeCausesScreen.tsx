@@ -10,7 +10,7 @@ import { CategoryArt, CategoryPicker } from "@/components/HomeCausePicks";
 import { useT } from "@/components/I18nProvider";
 import AccountAvatar from "@/components/AccountAvatar";
 import OrganizerRating from "@/components/ui/OrganizerRating";
-import { ALL, browseCategories, browseCauseRows, browseStatuses, causeCategories, categoryPath, categorySlug, donatePicks, filterBrowseCauses } from "@/lib/donate-catalog";
+import { ALL, browseCategories, browseCauseRows, browseStatuses, CAUSE_CATEGORIES, causeCategories, categoryPath, categorySlug, donatePicks, filterBrowseCauses } from "@/lib/donate-catalog";
 import { homeCopy } from "@/lib/i18n/revamp-home";
 import { causeV1DetailPath } from "@/lib/cause-v1-route";
 import { getNavigationEntrySnapshot, subscribeNavigationViewState } from "@/lib/ui/app-navigation";
@@ -320,7 +320,12 @@ export default function PrototypeCausesScreen({ initialSavedOnly = false, catego
   const savedOnly = initialSavedOnly || params.get("saved") === "1";
   const catalog = causes ?? PROTOTYPE_CAUSES;
   const categories = browseCategories(catalog);
-  const pageCategory = categorySlugParam && categories.find(name => categorySlug(name) === categorySlugParam);
+  // A category page is resolved against the whole taxonomy, not against the categories the catalog happens
+  // to hold, so a real but empty category shows its own empty state instead of bouncing to the full list.
+  const pageCategory = categorySlugParam
+    ? CAUSE_CATEGORIES.find(name => categorySlug(name) === categorySlugParam)
+      ?? categories.find(name => categorySlug(name) === categorySlugParam)
+    : undefined;
   const requestedCategory = params.get("c") ?? ALL;
   const category = pageCategory || categories.find(name => name === requestedCategory || categorySlug(name) === requestedCategory) || ALL;
   const query = params.get("q") ?? "";
@@ -334,6 +339,8 @@ export default function PrototypeCausesScreen({ initialSavedOnly = false, catego
   const picks = ready && !savedOnly && !categorySlugParam && !query.trim() ? donatePicks(pool) : [];
   const rows = !savedOnly && !showGrid ? browseCauseRows(shown, categories) : [];
   const spot = !savedOnly && !categorySlugParam && key ? scrollSpots.get(key) : undefined;
+  // A real category that simply has nothing in it yet: there is no search or status to clear.
+  const emptyCategory = !savedOnly && !!pageCategory && catalog.length > 0 && !query.trim() && status === ALL;
 
   function updateParams(updates: Record<string, string | null>) {
     const next = new URLSearchParams(window.location.search);
@@ -418,15 +425,19 @@ export default function PrototypeCausesScreen({ initialSavedOnly = false, catego
     {ready && (savedOnly ? savedCauses.length === 0 : shown.length === 0) && (!categorySlugParam || pageCategory) &&
       <div className={styles.empty} role="status">
         <Image src="/illustrations/empty-causes.png" alt="" width={96} height={96} unoptimized />
-        <h2>{copy(savedOnly ? "No saved causes" : catalog.length === 0 ? "No causes yet" : query.trim() ? "No results for “{query}”" : "No causes match").replace("{query}", query.trim())}</h2>
-        <p>{copy(savedOnly ? "Tap the bookmark on a cause to keep it here." : !catalog.length ? "Start the first one."
+        <h2>{copy(savedOnly ? "No saved causes" : catalog.length === 0 ? "No causes yet"
+          : emptyCategory ? "No causes in this category yet"
+            : query.trim() ? "No results for “{query}”" : "No causes match").replace("{query}", query.trim())}</h2>
+        <p>{copy(savedOnly ? "Tap the bookmark on a cause to keep it here." : !catalog.length || emptyCategory ? "Start the first one."
           : pageCategory ? "Try another word or status." : "Try all causes, another category, or another status.")}</p>
         {savedOnly ? <Link href="/causes" className={styles.browse}>{copy("Browse causes")}</Link>
           : !catalog.length ? <><Link href="/create" className={styles.browse}>{copy("Create cause")}</Link>
             {live && <Link href="/campaigns?mode=testnet" className={styles.legacyBrowse}>View earlier Testnet campaigns</Link>}</>
-            : <button type="button" onClick={() => updateParams({ q: null, c: null, s: null })}>
-              {copy(category !== ALL && !pageCategory || status !== ALL ? "Clear filters" : "Clear search")}
-            </button>}
+            : emptyCategory ? <><Link href="/create" className={styles.browse}>{copy("Create cause")}</Link>
+              <Link href="/causes" className={styles.legacyBrowse}>{copy("Browse causes")}</Link></>
+              : <button type="button" onClick={() => updateParams({ q: null, c: null, s: null })}>
+                {copy(category !== ALL && !pageCategory || status !== ALL ? "Clear filters" : "Clear search")}
+              </button>}
       </div>}
     {live && savedOnly && ready && <Link href="/campaigns?mode=testnet&saved=1" className={styles.legacyBrowse}>View earlier saved Testnet causes</Link>}
   </div>;

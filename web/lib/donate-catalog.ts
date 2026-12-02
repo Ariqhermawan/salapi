@@ -11,6 +11,13 @@ const sampleLiveDays: Record<string, number> = {
   "baybayin-zines": 30, "water-point": 18, "river-cleanup": 15, "ramos-home": 9, "foster-dogs": 0,
 };
 
+/** Every category a cause can be filed under, in the order the create wizard offers them. A category page
+ *  exists for each one whether or not the catalog currently holds a cause in it, so `/causes/medical` is a
+ *  real, possibly empty page rather than a bounce back to the full list. Mirrors the list offered by
+ *  `PrototypeCreateCauseScreen` and accepted by `lib/server/causeV1Drafts`. */
+export const CAUSE_CATEGORIES = ["Community", "Medical", "Disaster relief", "Education", "Family",
+  "Care & meals", "Animal care", "Volunteer action", "Creator support", "Housing", "Environment", "Clean water"];
+
 export const causeCategories = (cause: PrototypeCause) => [cause.category, ...(cause.alsoIn ?? [])];
 export const categorySlug = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 export const categoryPath = (name: string) => `/causes/${categorySlug(name)}`;
