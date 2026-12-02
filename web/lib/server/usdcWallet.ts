@@ -8,6 +8,7 @@ const HORIZON_TESTNET = "https://horizon-testnet.stellar.org";
 const REQUEST_TIMEOUT_MS = 4_000;
 const MAX_RESPONSE_BYTES = 262_144;
 const MAX_ACCOUNT_SUBENTRIES = 1_000_000;
+const MAX_LEDGER_STROOPS = 1_000_000_000_000;
 
 type HorizonBalance = {
   asset_type?: unknown;
@@ -38,6 +39,11 @@ function validBalances(value: unknown): value is HorizonBalance[] {
 
 function accountCount(value: unknown): value is number {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 && value <= MAX_ACCOUNT_SUBENTRIES;
+}
+
+/** Horizon reports ledger stroop amounts as JSON numbers, not strings. */
+function ledgerStroops(value: unknown): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 1 && value <= MAX_LEDGER_STROOPS;
 }
 
 /** Read only the fixed Stellar Testnet Horizon host; this never provisions a wallet. */
@@ -82,7 +88,7 @@ export async function readTestnetFeeParameters(): Promise<TestnetFeeParameters> 
     if (!object(value) || !object(value._embedded) || !Array.isArray(value._embedded.records) || value._embedded.records.length !== 1)
       throw new Error("Invalid Stellar Testnet ledger response");
     const ledger = value._embedded.records[0];
-    if (!object(ledger) || typeof ledger.base_reserve_in_stroops !== "string" || !/^[1-9]\d{0,11}$/.test(ledger.base_reserve_in_stroops)
+    if (!object(ledger) || !ledgerStroops(ledger.base_reserve_in_stroops)
       || typeof ledger.base_fee_in_stroops !== "number" || !Number.isSafeInteger(ledger.base_fee_in_stroops)
       || ledger.base_fee_in_stroops < 1 || ledger.base_fee_in_stroops > 1_000_000)
       throw new Error("Invalid Stellar Testnet fee parameters");
