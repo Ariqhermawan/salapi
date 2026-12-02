@@ -39,9 +39,9 @@ async function verifyCauses(wallet: string, contractId: string, publications: Pu
       const projected = v2 ? projectCauseV2CatalogCause(v2, row, contractId)
         : projectCauseV1CatalogCause(cause as ReturnType<typeof parseCauseV1Campaign>, row, contractId);
       if (!projected?.ratings) return null;
-      const { title, category, location, coverSrc, createdAt, state, paused, netTotal, goal, fundingDeadline, donorCount, ratings } = projected;
+      const { title, category, location, coverSrc, createdAt, state, paused, netTotal, goal, goalUsdCents, fundingDeadline, donorCount, ratings } = projected;
       return {
-        version, id: projected.id, title, category, location, coverSrc, createdAt, state, paused, netTotal, goal,
+        version, id: projected.id, title, category, location, coverSrc, createdAt, state, paused, netTotal, goal, goalUsdCents,
         fundingDeadline, donorCount, ratings,
         proofDocumented: cause.stages.some(stage => !!stage.proofHash && (stage.approved || stage.released)),
       } satisfies OrganizerCause;

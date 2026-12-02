@@ -98,8 +98,10 @@ test.describe("verified disaster response card", () => {
     });
     await expect(page.getByRole("heading", { name: "Cebu flood shelters", exact: true })).toBeVisible();
     await expect(page.getByText("Cebu, PH", { exact: true })).toBeVisible();
-    await expect(page.getByText(/2\.5 XLM raised of 10 XLM/)).toBeVisible();
-    await expect(page.getByText(/1\.6061538 XLM paired payout cap/)).toBeVisible();
+    // Browse card, so the source's two XLM decimals apply here. The guardian
+    // controls below still assert the exact vault balance.
+    await expect(page.getByText(/2\.50 XLM raised of 10\.00 XLM/)).toBeVisible();
+    await expect(page.getByText(/1\.61 XLM paired payout cap/)).toBeVisible();
     await expect(page.getByRole("link", { name: "View cause", exact: true })).toHaveAttribute("href", "/cause/v2-42");
     await expect(page.getByRole("region", { name: "Assigned disaster response partners" }).getByText("Accepted")).toBeVisible();
     const firstPhoto = page.getByRole("button", { name: "Open photo 1 of 3 for Cebu flood shelters" });
@@ -198,7 +200,9 @@ test.describe("v4 local UI and HTTP authorization", () => {
 
       await page.getByRole("tab", { name: "Activity", exact: true }).click();
       const activity = page.getByRole("tabpanel", { name: "Activity", exact: true });
-      await expect(activity.getByRole("region", { name: "Shared pool balance" })).toContainText("8.0307692");
+      const poolSummary = activity.getByRole("region", { name: "Shared pool balance" });
+      await expect(poolSummary).toContainText("≈ 8.03 XLM");
+      await expect(poolSummary).not.toContainText("8.0307692");
       const art = activity.locator('[class*="vaultArt"]');
       await expect.poll(() => art.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
       const artWidth = await art.evaluate((img: HTMLImageElement) => img.getBoundingClientRect().width);
