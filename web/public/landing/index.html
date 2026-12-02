@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-site="lp">
+<html lang="en" data-site="lp" data-lp="hero">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
@@ -7,102 +7,166 @@
   <meta name="description" content="Community money, with a clearer view of every step. Give with proof, save together, and send by name." />
   <title>Salapi · Money for everyone</title>
   <link rel="icon" href="/icon.svg" type="image/svg+xml" />
-  <style>
-    @font-face{font-family:Outfit;src:url('/landing/assets/outfit-latin.woff2') format('woff2');font-style:normal;font-weight:100 900;font-display:swap}
-    :root{color-scheme:dark;--blue:#4d82ff;--blue-soft:#a9c7ff;--ink:#f7f9ff;--muted:#d5e2ff;--navy:#08102e;--line:#ffffff38;--font:Outfit,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
-    *{box-sizing:border-box}
-    html{min-height:100%;scroll-behavior:smooth;background:var(--navy)}
-    body{min-height:100svh;margin:0;background:var(--navy);color:var(--ink);font:400 16px/1.5 var(--font);-webkit-font-smoothing:antialiased}
-    body:before{position:fixed;inset:0;z-index:0;background:radial-gradient(68% 75% at 100% 100%,#3559e9 0%,#1f3badc9 42%,transparent 77%),radial-gradient(72% 92% at 0% 0%,#101a42 0%,#0e121b 72%);content:"";pointer-events:none}
-    body:after{position:fixed;inset:0;z-index:0;background:radial-gradient(48% 50% at 88% 90%,#0e121b99,transparent 80%),linear-gradient(90deg,#08102e69,#08102e20 56%,transparent 80%);content:"";pointer-events:none}
-    a{color:inherit;text-decoration:none}
-    a:focus-visible{outline:3px solid #a9c7ff;outline-offset:4px;border-radius:10px}
-    .stage{position:relative;z-index:1;display:flex;align-items:center;justify-content:center;gap:0;width:100%;min-height:100svh;margin:auto;overflow:hidden}
-    .landing{display:flex;flex:1 1 880px;flex-direction:column;width:min(100%,880px);min-width:0;min-height:min(100svh,960px);padding:40px 40px 32px 72px;color:#fff}
-    .top{display:flex;flex-wrap:wrap;align-items:center;gap:16px 20px}
-    .brand{display:flex;align-items:center;gap:8px;margin:0;font-size:32px;font-weight:600;line-height:40px;letter-spacing:-.01em}
-    .brand img{width:42px;height:42px;flex:none}
-    .byline{margin:2px 0 0;color:var(--muted);font-size:18px;line-height:24px;letter-spacing:-.015em}
-    .rule{display:block;width:1px;height:56px;flex:none;background:#fff;opacity:.8}
-    .credits{display:flex;flex-direction:column;align-items:flex-start;gap:4px;min-width:0}
-    .award{display:inline-flex;align-items:center;gap:7px;height:40px;padding:0 10px;border-radius:999px;background:#ffffff1a;box-shadow:inset 0 0 0 1px #ffffff38;color:var(--muted);font-size:16px;line-height:24px;white-space:nowrap}
-    .award strong{color:#fff;font-weight:600}
-    .laurel{color:#fff;font-size:20px;line-height:1}
-    .credit-row,.powered,.documentation{display:inline-flex;align-items:center;gap:6px}
-    .credit-row{flex-wrap:wrap;gap:4px 16px;color:#fff;font-size:16px;line-height:24px}
-    .powered img{width:78px;height:24px;object-fit:contain}
-    .credit-rule{width:1px;height:16px;background:#ffffff55}
-    .documentation{font-weight:600}
-    .documentation span{color:var(--blue-soft);font-size:20px}
-    .space{height:48px;flex:1 1 auto;min-height:24px}
-    h1{max-width:808px;margin:0;font-size:clamp(42px,5.65vw,72px);font-weight:650;line-height:1.12;letter-spacing:-.045em;text-wrap:balance}
-    h1 span{color:var(--blue-soft)}
-    .sub{display:flex;flex-direction:column;gap:16px;padding:20px 0 28px}
-    .sub p{margin:0;color:var(--muted);font-size:22px;line-height:30px;letter-spacing:-.012em}
-    .art{display:block;width:221px;height:143px;object-fit:contain;object-position:left center}
-    .actions{display:flex;gap:16px}
-    .action{display:flex;flex:1 1 0;align-items:center;gap:12px;min-width:0;min-height:88px;padding:18px 20px;border:1px solid var(--line);border-radius:20px;background:#ffffff14;box-shadow:inset 0 0 0 1px #ffffff0a;color:#fff;font-size:18px;font-weight:600;line-height:24px;letter-spacing:-.015em;transition:background-color .16s ease,transform .16s ease}
-    .action:hover{transform:translateY(-2px);background:#ffffff24}
-    .action svg{width:27px;height:27px;flex:none;color:#fff}
-    .action-label{flex:1;min-width:0}
-    .arrow{color:var(--blue-soft);font-size:22px;line-height:1}
-    .bottom{display:flex;align-items:center;gap:12px;margin-top:24px;padding-top:18px;border-top:1px solid #ffffff33;color:#c1d2f3;font-size:13px;line-height:20px}
-    .bottom strong{color:#fff;font-weight:600}
-    .device-slot{position:relative;display:none;flex:none;align-items:center;justify-content:center;aspect-ratio:414/868;height:min(94svh,723px);margin:0 58px 0 28px}
-    .device{position:relative;width:100%;height:100%;isolation:isolate}
-    .mock-screen{position:absolute;z-index:4;top:1.4%;left:2.9%;width:94.2%;height:97.2%;overflow:hidden;border-radius:11.5%/5.4%;background:#f7f8fc;color:#171717;box-shadow:0 0 0 1px #000}
-    .live-app{position:absolute;top:0;left:0;display:block;width:390px;height:844px;transform:scale(var(--phone-fit-scale,.77));transform-origin:top left;border:0;background:#f7f8fc}
-    .device-hand{position:absolute;z-index:3;top:-.8%;left:-38.6%;width:162%;height:116.5%;object-fit:fill;pointer-events:none}
-    @media(min-width:640px){.stage{align-items:center;gap:24px;padding:0 24px}.landing{width:100%;max-width:880px;padding:48px 40px 24px}.sub p{font-size:22px;line-height:30px}.actions{gap:12px}.action{min-height:86px;padding:16px 14px;font-size:15px}.device-slot{display:flex;margin:0 14px 0 0}.device-hand{left:-38.6%;width:162%}}
-    @media(min-width:640px) and (max-width:1023px){.stage{flex-direction:column;align-items:stretch;gap:0;padding:0 24px 48px}.landing{min-height:auto;margin-inline:auto}.device-slot{margin:24px auto 0}.actions{flex-direction:row}}
-    @media(min-width:1024px){.stage{justify-content:space-between;gap:0;width:min(100%,1440px);padding:0}.landing{flex:0 0 59%;max-width:none;min-height:min(100svh,960px);padding:64px 34px 42px 72px}.top{min-height:100px}.space{min-height:42px}.sub{padding:18px 0 28px}.actions{gap:12px}.action{min-height:82px;padding:16px 13px;font-size:15px}.device-slot{margin:0 6.4% 0 0}.device-hand{left:-38.6%;width:162%}}
-    @media(min-width:1024px) and (max-height:820px){.landing{padding-top:40px;padding-bottom:30px}.top{min-height:72px}.space{min-height:24px}.art{width:166px;height:107px}.sub{gap:12px;padding:12px 0 20px}}
-    @media(min-width:1024px) and (max-width:1199px){.landing{flex-basis:58%;padding-left:38px}.device-slot{margin-right:2.5%}}
-    @media(max-width:1023px){.landing{order:0}.device-slot{order:1}}
-    @media(max-width:639px){.stage{flex-direction:column;align-items:stretch;min-height:100svh;max-width:430px;padding:0}.landing{width:100%;min-height:100svh;padding:32px 20px 28px}.top{align-items:flex-start;flex-direction:column;gap:14px}.rule{display:none}.credits{gap:8px}.award{height:36px;font-size:13px}.credit-row{gap:4px 12px;font-size:13px;line-height:20px}.powered img{width:70px;height:21px}.documentation{font-size:13px}.documentation span{font-size:17px}.space{height:34px;min-height:20px}.brand{font-size:29px}.byline{font-size:16px}.landing h1{font-size:clamp(34px,8.8vw,40px);line-height:1.2;letter-spacing:-.035em}.sub{gap:8px;padding:20px 0 22px}.sub p{font-size:18px;line-height:26px}.art{width:221px;height:143px}.actions{flex-direction:column;gap:10px}.action{min-height:64px;padding:12px 16px;border-radius:17px;font-size:16px}.action svg{width:23px;height:23px}.bottom{align-items:flex-start;flex-direction:column;gap:5px;margin-top:20px;padding-top:15px;font-size:12px}.device-slot{display:flex;align-self:center;width:min(calc(100vw - 32px),329px);height:auto;margin:24px auto 48px}}
-    @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.action{transition:none}}
-  </style>
+  <link rel="preload" href="/landing/assets/outfit-latin.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="stylesheet" href="/landing/landing.css" />
+  <link rel="stylesheet" href="/landing/lp.css" />
+  <script>
+    (() => {
+      const root = document.documentElement;
+      root.dataset.lp = new URLSearchParams(location.search).get("view") === "app" ? "app" : "hero";
+      let language;
+      try { language = localStorage.getItem("salapi-lp-language"); } catch {}
+      if (!['en', 'id', 'tl'].includes(language)) {
+        const first = navigator.languages?.[0] || navigator.language || '';
+        language = /^(id|in)\b/i.test(first) ? 'id' : /^(fil|tl)\b/i.test(first) ? 'tl' : 'en';
+      }
+      root.lang = language;
+    })();
+  </script>
 </head>
 <body>
-  <main class="stage">
-    <section class="landing" aria-label="Salapi">
-      <header class="top">
-        <div>
-          <a class="brand" href="/" aria-label="Salapi home"><img src="/icon.svg" width="42" height="42" alt="" />Salapi.</a>
-          <p class="byline">Salapi by Catatu</p>
-        </div>
-        <span class="rule" aria-hidden="true"></span>
-        <div class="credits">
-          <a class="award" href="https://aibc.world/news/aibc-startup-pitch-2026-finalists-announced/" target="_blank" rel="noreferrer"><span class="laurel" aria-hidden="true">❧</span><span><strong>AIBC</strong> Manila 2026 Finalist</span><span class="laurel" aria-hidden="true">❧</span></a>
-          <div class="credit-row">
-            <span class="powered">Powered by <img src="/stellar-white.png" width="78" height="24" alt="Stellar" /></span>
-            <span class="credit-rule" aria-hidden="true"></span>
-            <a class="documentation" href="/learn">Public documentation <span aria-hidden="true">↗</span></a>
-          </div>
-        </div>
-      </header>
-      <span class="space" aria-hidden="true"></span>
-      <h1>Money for everyone.<br /><span>Technology, invisible.</span></h1>
-      <div class="sub">
-        <p>Community money, with a clearer view of every step.</p>
-        <img class="art" src="/landing/assets/heart-art-line.png" width="221" height="143" alt="Two people sharing a blue heart" />
-        <p>Give with proof, save together, and send by name.</p>
-      </div>
-      <nav class="actions" aria-label="Explore Salapi">
-        <a class="action" href="/campaigns"><svg viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M4 17h5l3 3h8l7-6a2 2 0 0 0-3-3l-5 3h-4l-2-2H8" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 15v11h6V15H4Zm10-6c-2.5-2-1-5 1.5-5 1.3 0 2.5.8 3.5 2 1-1.2 2.2-2 3.5-2 2.5 0 4 3 1.5 5L19 13l-5-4Z" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="action-label">Give with clarity</span><span class="arrow" aria-hidden="true">↗</span></a>
-        <a class="action" href="/arisan"><svg viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="m16 4 12 6-12 6L4 10l12-6Z" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/><path d="m5 16 11 6 11-6M5 22l11 6 11-6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="action-label">Save together</span><span class="arrow" aria-hidden="true">↗</span></a>
-        <a class="action" href="/send"><svg viewBox="0 0 32 32" fill="none" aria-hidden="true"><circle cx="16" cy="16" r="12" stroke="currentColor" stroke-width="2.2"/><path d="M20.5 11.5c-.8-.9-2.1-1.5-4.2-1.5-2.3 0-3.8 1.1-3.8 2.8s1.4 2.5 3.6 3.2 3.8 1.2 3.8 2.8-1.5 2.8-3.9 2.8c-2 0-3.6-.7-4.5-1.8M16.3 7v18" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg><span class="action-label">Send by @</span><span class="arrow" aria-hidden="true">↗</span></a>
-      </nav>
-      <footer class="bottom"><span><strong>Testnet only.</strong> No real-money donations or cash-out.</span><span>Community money, with a clearer view of every step.</span></footer>
-    </section>
+  <script>
+    (() => {
+      if (document.documentElement.dataset.site !== 'lp') return;
+      let lang = document.documentElement.lang;
+      let carry = [];
+      try {
+        carry = (sessionStorage.getItem('salapi-lp-veil') || '').split(' ');
+        sessionStorage.removeItem('salapi-lp-veil');
+      } catch {}
+      let since = Number(carry[0]) || 0;
+      const floor = Number(carry[1]) || 1300;
+      const play = carry[2] === 'out' ? 'out' : 'in';
+      if (Date.now() - since > 5000) since = 0;
+      document.body.insertAdjacentHTML('afterbegin',
+        '<div id="lp-veil" data-state="on" data-play="' + (since ? play : 'late') + '"' +
+        (since ? ' data-since="' + since + '" data-floor="' + floor + '" style="--t:-' + (Date.now() - since) + 'ms;--floor:' + floor + 'ms"' : '') +
+        ' role="status">' + art() + '</div>');
 
+      function art() {
+        const blocks = [
+          [[28, 78, 32, 32, 10], [68, 86, 148, 16, 8], [354, 78, 32, 32, 16]],
+          [[28, 130, 358, 176, 24], [48, 154, 88, 12, 6], [48, 180, 188, 28, 10], [48, 250, 118, 36, 18], [176, 250, 118, 36, 18]],
+          [[28, 326, 358, 76, 20], [44, 344, 40, 40, 20], [96, 350, 160, 12, 6], [96, 370, 96, 10, 5]],
+          [[28, 414, 358, 76, 20], [44, 432, 40, 40, 20], [96, 438, 176, 12, 6], [96, 458, 112, 10, 5]],
+          [[28, 770, 358, 64, 32], [58, 792, 20, 20, 10], [126, 792, 20, 20, 10], [180, 775, 54, 54, 27], [268, 792, 20, 20, 10], [336, 792, 20, 20, 10]]
+        ];
+        const rect = (b, cls) => '<rect' + (cls ? ' class="' + cls + '"' : '') + ' x="' + b[0] + '" y="' + b[1] + '" width="' + b[2] + '" height="' + b[3] + '" rx="' + b[4] + '"/>';
+        let body = '', clip = '';
+        for (let i = 0; i < blocks.length; i++) {
+          body += '<g class="lp-veil-block" style="--i:' + i + '">' + rect(blocks[i][0]);
+          for (let j = 1; j < blocks[i].length; j++) body += rect(blocks[i][j], 'lp-veil-fine');
+          body += '</g>';
+          clip += rect(blocks[i][0]);
+        }
+        const loading = lang === 'id' ? 'Memuat' : lang === 'tl' ? 'Naglo-load' : 'Loading';
+        return '<div class="lp-veil-art"><svg viewBox="0 0 414 868" aria-hidden="true">' +
+          '<defs><linearGradient id="lp-veil-light" x1="0" y1="0" x2="0" y2="1">' +
+          '<stop offset="0" stop-color="#d5e2ff" stop-opacity="0"/><stop offset=".5" stop-color="#d5e2ff" stop-opacity=".2"/><stop offset="1" stop-color="#d5e2ff" stop-opacity="0"/>' +
+          '</linearGradient><clipPath id="lp-veil-blocks">' + clip + '</clipPath></defs>' +
+          '<rect class="lp-veil-glass" x="12" y="12" width="390" height="844" rx="44"/>' +
+          '<path class="lp-veil-line" pathLength="1" d="M207 1H56A55 55 0 0 0 1 56V812A55 55 0 0 0 56 867H207"/>' +
+          '<path class="lp-veil-line" pathLength="1" d="M207 1H358A55 55 0 0 1 413 56V812A55 55 0 0 1 358 867H207"/>' +
+          '<rect class="lp-veil-island" x="145" y="25" width="124" height="36" rx="18"/>' + body +
+          '<g clip-path="url(#lp-veil-blocks)"><rect class="lp-veil-sheen" x="0" y="0" width="414" height="260" fill="url(#lp-veil-light)"/></g>' +
+          '</svg><span class="lp-veil-text">' + loading + '</span></div>';
+      }
+    })();
+  </script>
+
+  <div class="lp-bg" aria-hidden="true"><canvas class="lp-bg-canvas"></canvas></div>
+  <main class="stage stage-lp">
+    <nav class="lp-tabs" aria-label="Pages" data-copy-aria="tabsLabel">
+      <a class="lp-tab" href="/landing" data-tab="hero" data-copy="tabHome">Home</a>
+      <a class="lp-tab" href="/landing?view=app" data-tab="app" data-copy="tabApp">Try the App</a>
+    </nav>
     <div class="device-slot">
       <div class="device">
-        <div class="mock-screen"><iframe class="live-app" src="/app" title="Interactive Salapi app preview" loading="lazy" referrerpolicy="strict-origin-when-cross-origin" allow="clipboard-write"></iframe></div>
-        <img class="device-hand" src="/landing/assets/hand-blue.webp" alt="" />
+        <div class="phone">
+          <iframe class="live-app" src="/app" title="Interactive Salapi app preview" loading="eager" referrerpolicy="strict-origin-when-cross-origin" allow="clipboard-write"></iframe>
+        </div>
+        <span class="device-btn device-btn-action" aria-hidden="true"></span>
+        <span class="device-btn device-btn-up" aria-hidden="true"></span>
+        <span class="device-btn device-btn-down" aria-hidden="true"></span>
+        <span class="device-btn device-btn-power" aria-hidden="true"></span>
       </div>
     </div>
+
+    <a class="lp-back" href="/landing" aria-label="Back to Salapi’s home page" data-copy-aria="back">
+      <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M7.82843 10.9999H20V12.9999H7.82843L13.1924 18.3638L11.7782 19.778L4 11.9999L11.7782 4.22168L13.1924 5.63589L7.82843 10.9999Z"/></svg>
+      <img src="/landing/assets/salapi-mark.svg" width="32" height="32" alt="" />
+      <span>Salapi.</span>
+    </a>
+
+    <section class="lp" aria-label="Salapi">
+      <header class="lp-top">
+        <div class="lp-brand-block">
+          <div class="lp-lang" role="group" aria-label="Language" data-copy-aria="language">
+            <button type="button" lang="en" aria-label="English" aria-pressed="true" data-language="en">EN</button>
+            <button type="button" lang="id" aria-label="Bahasa Indonesia" aria-pressed="false" data-language="id">ID</button>
+            <button type="button" lang="tl" aria-label="Filipino" aria-pressed="false" data-language="tl">PH</button>
+          </div>
+          <p class="lp-name"><img src="/landing/assets/salapi-mark.svg" width="42" height="42" alt="" />Salapi.</p>
+          <p class="lp-by" data-copy="by">Salapi by Catatu</p>
+        </div>
+        <span class="lp-rule" aria-hidden="true"></span>
+        <div class="lp-credits">
+          <p class="lp-award">
+            <svg class="lp-padi" viewBox="0 0 16 30" width="14" height="26" fill="currentColor" aria-hidden="true">
+              <path d="M12.5 29C4.5 24 3.2 13 9 4.4" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" />
+              <ellipse cx="5.40" cy="23.18" rx="0.95" ry="2.35" transform="rotate(-78.7 5.40 23.18)"/><ellipse cx="4.44" cy="20.44" rx="0.95" ry="2.35" transform="rotate(-68.9 4.44 20.44)"/><ellipse cx="3.93" cy="17.57" rx="0.95" ry="2.35" transform="rotate(-59.5 3.93 17.57)"/><ellipse cx="3.87" cy="14.61" rx="0.95" ry="2.35" transform="rotate(-50.6 3.87 14.61)"/><ellipse cx="4.26" cy="11.63" rx="0.95" ry="2.35" transform="rotate(-42 4.26 11.63)"/><ellipse cx="5.09" cy="8.67" rx="0.95" ry="2.35" transform="rotate(-33.8 5.09 8.67)"/><ellipse cx="6.35" cy="5.78" rx="0.95" ry="2.1" transform="rotate(-25.6 6.35 5.78)"/><ellipse cx="7.53" cy="20.5" rx="0.85" ry="2.1" transform="rotate(27.3 7.53 20.5)"/><ellipse cx="6.97" cy="18.15" rx="0.85" ry="2.1" transform="rotate(36.8 6.97 18.15)"/><ellipse cx="6.79" cy="15.69" rx="0.85" ry="2.1" transform="rotate(45.9 6.79 15.69)"/><ellipse cx="6.99" cy="13.16" rx="0.85" ry="2.1" transform="rotate(54.6 6.99 13.16)"/><ellipse cx="7.56" cy="10.61" rx="0.85" ry="2.1" transform="rotate(63 7.56 10.61)"/><ellipse cx="8.51" cy="8.08" rx="0.85" ry="2.1" transform="rotate(71.1 8.51 8.08)"/><ellipse cx="9.82" cy="3.14" rx="0.95" ry="2.2" transform="rotate(33.2 9.82 3.14)"/>
+            </svg>
+            <span><span class="lp-award-before" data-copy="awardBefore"></span><b>AIBC</b><span class="lp-award-after" data-copy="awardAfter"> Manila 2026 Finalist</span></span>
+            <svg class="lp-padi" viewBox="0 0 16 30" width="14" height="26" fill="currentColor" aria-hidden="true" style="transform:scaleX(-1)">
+              <path d="M12.5 29C4.5 24 3.2 13 9 4.4" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" />
+              <ellipse cx="5.40" cy="23.18" rx="0.95" ry="2.35" transform="rotate(-78.7 5.40 23.18)"/><ellipse cx="4.44" cy="20.44" rx="0.95" ry="2.35" transform="rotate(-68.9 4.44 20.44)"/><ellipse cx="3.93" cy="17.57" rx="0.95" ry="2.35" transform="rotate(-59.5 3.93 17.57)"/><ellipse cx="3.87" cy="14.61" rx="0.95" ry="2.35" transform="rotate(-50.6 3.87 14.61)"/><ellipse cx="4.26" cy="11.63" rx="0.95" ry="2.35" transform="rotate(-42 4.26 11.63)"/><ellipse cx="5.09" cy="8.67" rx="0.95" ry="2.35" transform="rotate(-33.8 5.09 8.67)"/><ellipse cx="6.35" cy="5.78" rx="0.95" ry="2.1" transform="rotate(-25.6 6.35 5.78)"/><ellipse cx="7.53" cy="20.5" rx="0.85" ry="2.1" transform="rotate(27.3 7.53 20.5)"/><ellipse cx="6.97" cy="18.15" rx="0.85" ry="2.1" transform="rotate(36.8 6.97 18.15)"/><ellipse cx="6.79" cy="15.69" rx="0.85" ry="2.1" transform="rotate(45.9 6.79 15.69)"/><ellipse cx="6.99" cy="13.16" rx="0.85" ry="2.1" transform="rotate(54.6 6.99 13.16)"/><ellipse cx="7.56" cy="10.61" rx="0.85" ry="2.1" transform="rotate(63 7.56 10.61)"/><ellipse cx="8.51" cy="8.08" rx="0.85" ry="2.1" transform="rotate(71.1 8.51 8.08)"/><ellipse cx="9.82" cy="3.14" rx="0.95" ry="2.2" transform="rotate(33.2 9.82 3.14)"/>
+            </svg>
+          </p>
+          <p class="lp-foot">
+            <span class="lp-powered"><span data-copy="poweredBy">Powered by</span><span class="logo-mask" role="img" aria-label="Stellar" data-copy-aria="stellar" style="--src:url('/landing/assets/stellar.png');width:64px;height:16px"></span></span>
+            <span class="lp-foot-rule" aria-hidden="true"></span>
+            <a href="/landing?view=app#/docs" class="lp-doc" data-leave><span data-copy="docs">Public documentation</span><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M16.0037 9.41421L7.39712 18.0208L5.98291 16.6066L14.5895 8H7.00373V6H18.0037V17H16.0037V9.41421Z"/></svg></a>
+          </p>
+        </div>
+      </header>
+
+      <span class="lp-space" aria-hidden="true"></span>
+      <h1 class="lp-title"><span data-copy="headline1">Money for everyone.</span><br /><span data-copy="headline2">Technology, invisible.</span></h1>
+      <div class="lp-sub">
+        <p data-copy="sub1">Community money, with a clearer view of every step.</p>
+        <img class="lp-art" src="/landing/assets/heart-art-line.png" width="221" height="143" alt="Two people sharing a blue heart" data-copy-alt="artAlt" />
+        <p data-copy="sub2">Give with proof, save together, and send by name.</p>
+      </div>
+      <a class="lp-try" href="/landing?view=app" data-leave><span data-copy="tryApp">Try the App</span><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M16.1716 10.9999L10.8076 5.63589L12.2218 4.22168L20 11.9999L12.2218 19.778L10.8076 18.3638L16.1716 12.9999H4V10.9999H16.1716Z"/></svg></a>
+      <nav class="lp-links" aria-label="Try Salapi" data-copy-aria="linksLabel">
+        <a href="/landing?view=app#/causes" class="lp-link" data-leave>
+          <svg viewBox="0 0 24 24" width="32" height="32" aria-hidden="true"><path fill="currentColor" d="M5.00488 9.00268C5.55717 9.00268 6.00488 9.45039 6.00488 10.0027C7.63965 10.0027 9.14352 10.5631 10.3349 11.5022L12.5049 11.5027C13.837 11.5027 15.0339 12.0815 15.8579 13.0014L19.0049 13.0027C20.9972 13.0027 22.7173 14.1679 23.521 15.8541C21.1562 18.9747 17.3268 21.0027 13.0049 21.0027C10.2142 21.0027 7.85466 20.3994 5.944 19.3447C5.80557 19.7283 5.43727 20.0027 5.00488 20.0027H2.00488C1.4526 20.0027 1.00488 19.555 1.00488 19.0027V10.0027C1.00488 9.45039 1.4526 9.00268 2.00488 9.00268H5.00488ZM6.00589 12.0027L6.00488 17.0238L6.05024 17.0572C7.84406 18.3176 10.183 19.0027 13.0049 19.0027C16.0089 19.0027 18.8035 17.847 20.84 15.8732L20.9729 15.7397L20.8537 15.6393C20.3897 15.2763 19.8205 15.051 19.2099 15.0096L19.0049 15.0027L16.8932 15.0017C16.9663 15.3236 17.0049 15.6586 17.0049 16.0027V17.0027H8.00488V15.0027L14.7949 15.0017L14.7605 14.9232C14.38 14.1296 13.593 13.568 12.6693 13.508L12.5049 13.5027L9.57547 13.5025C8.66823 12.5772 7.40412 12.003 6.00589 12.0027ZM4.00488 11.0027H3.00488V18.0027H4.00488V11.0027ZM13.6513 3.57806L14.0046 3.93183L14.3584 3.57806C15.3347 2.60175 16.9177 2.60175 17.894 3.57806C18.8703 4.55437 18.8703 6.13728 17.894 7.11359L14.0049 11.0027L10.1158 7.11359C9.13948 6.13728 9.13948 4.55437 10.1158 3.57806C11.0921 2.60175 12.675 2.60175 13.6513 3.57806ZM11.53 4.99227C11.3564 5.16584 11.3372 5.43526 11.4714 5.62938L11.5289 5.69831L14.0039 8.17368L16.4798 5.69938C16.6533 5.52581 16.6726 5.25639 16.5376 5.06152L16.4798 4.99227C16.3062 4.81871 16.0368 4.79942 15.8417 4.93457L15.7724 4.99249L14.0033 6.76111L12.236 4.9912L12.1679 4.93442C11.973 4.79942 11.7036 4.81871 11.53 4.99227Z"/></svg>
+          <span data-copy="linkCauses">Give with clarity</span>
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M16.0037 9.41421L7.39712 18.0208L5.98291 16.6066L14.5895 8H7.00373V6H18.0037V17H16.0037V9.41421Z"/></svg>
+        </a>
+        <a href="/landing?view=app#/vaults" class="lp-link" data-leave>
+          <svg viewBox="0 0 24 24" width="32" height="32" aria-hidden="true"><path fill="currentColor" d="M20.0833 15.1999L21.2854 15.9212C21.5221 16.0633 21.5989 16.3704 21.4569 16.6072C21.4146 16.6776 21.3557 16.7365 21.2854 16.7787L12.5144 22.0412C12.1977 22.2313 11.8021 22.2313 11.4854 22.0412L2.71451 16.7787C2.47772 16.6366 2.40093 16.3295 2.54301 16.0927C2.58523 16.0223 2.64413 15.9634 2.71451 15.9212L3.9166 15.1999L11.9999 20.0499L20.0833 15.1999ZM20.0833 10.4999L21.2854 11.2212C21.5221 11.3633 21.5989 11.6704 21.4569 11.9072C21.4146 11.9776 21.3557 12.0365 21.2854 12.0787L11.9999 17.6499L2.71451 12.0787C2.47772 11.9366 2.40093 11.6295 2.54301 11.3927C2.58523 11.3223 2.64413 11.2634 2.71451 11.2212L3.9166 10.4999L11.9999 15.3499L20.0833 10.4999ZM12.5144 1.30864L21.2854 6.5712C21.5221 6.71327 21.5989 7.0204 21.4569 7.25719C21.4146 7.32757 21.3557 7.38647 21.2854 7.42869L11.9999 12.9999L2.71451 7.42869C2.47772 7.28662 2.40093 6.97949 2.54301 6.7427C2.58523 6.67232 2.64413 6.61343 2.71451 6.5712L11.4854 1.30864C11.8021 1.11864 12.1977 1.11864 12.5144 1.30864ZM11.9999 3.33233L5.88723 6.99995L11.9999 10.6676L18.1126 6.99995L11.9999 3.33233Z"/></svg>
+          <span data-copy="linkVaults">Save together</span>
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M16.0037 9.41421L7.39712 18.0208L5.98291 16.6066L14.5895 8H7.00373V6H18.0037V17H16.0037V9.41421Z"/></svg>
+        </a>
+        <a href="/landing?view=app#/send" class="lp-link" data-leave>
+          <svg viewBox="0 0 24 24" width="32" height="32" aria-hidden="true"><path fill="currentColor" d="M20 12C20 7.58172 16.4183 4 12 4C7.58172 4 4 7.58172 4 12C4 16.4183 7.58172 20 12 20C13.6418 20 15.1681 19.5054 16.4381 18.6571L17.5476 20.3214C15.9602 21.3818 14.0523 22 12 22C6.47715 22 2 17.5228 2 12C2 6.47715 6.47715 2 12 2C17.5228 2 22 6.47715 22 12V13.5C22 15.433 20.433 17 18.5 17C17.2958 17 16.2336 16.3918 15.6038 15.4659C14.6942 16.4115 13.4158 17 12 17C9.23858 17 7 14.7614 7 12C7 9.23858 9.23858 7 12 7C13.1258 7 14.1647 7.37209 15.0005 8H17V13.5C17 14.3284 17.6716 15 18.5 15C19.3284 15 20 14.3284 20 13.5V12ZM12 9C10.3431 9 9 10.3431 9 12C9 13.6569 10.3431 15 12 15C13.6569 15 15 13.6569 15 12C15 10.3431 13.6569 9 12 9Z"/></svg>
+          <span data-copy="linkSend">Send by @</span>
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M16.0037 9.41421L7.39712 18.0208L5.98291 16.6066L14.5895 8H7.00373V6H18.0037V17H16.0037V9.41421Z"/></svg>
+        </a>
+      </nav>
+      <section class="lp-stats" aria-label="Salapi in numbers" data-copy-aria="statsLabel">
+        <dl>
+          <div><dt data-copy="statOrganizers">Registered organizers</dt><dd>128</dd></div>
+          <div><dt data-copy="statCauses">Causes</dt><dd>342</dd></div>
+          <div><dt data-copy="statRaised">Total raised</dt><dd>$186,420</dd></div>
+          <div><dt data-copy="statDonors">Donors</dt><dd>4,816</dd></div>
+        </dl>
+        <p class="lp-stats-note" data-copy="statsNote">Sample figures</p>
+      </section>
+      <span class="lp-space" aria-hidden="true"></span>
+    </section>
   </main>
-  <script src="/landing/fit-phone-app.js" defer></script>
+  <script src="/landing/landing.js" defer></script>
 </body>
 </html>

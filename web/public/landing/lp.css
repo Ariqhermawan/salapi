@@ -1,0 +1,330 @@
+/* The landing page is two pages (src/lp/site.ts; Imam, 2026-11-30: "i asked to separate the app and the hero right?").
+   The hero (`html[data-lp='hero']`): Figma `18 - Desktop - Home (v4.2)` at 1440 x 960, the left panel 880 wide with the
+   phone in the hand, a still picture of Home, in the 560 to its right. Narrower, the panel sits above the phone; on a
+   phone, the panel alone. The phone page (`html[data-lp='app']`): the prototype's own stage, the phone in the middle.
+   The hero's stage rules say `[data-lp='hero'] .stage-lp` so they win over index.css, which loads after this file, and
+   leave the phone page's stage to the prototype's rules. */
+html[data-site='lp'] body { background: #08102e; }
+/* The phone page's background is the prototype's own stage colour, in the app's Light or Dark. */
+html[data-site='lp'][data-lp='app'] body { background: var(--stage); }
+
+/* Under everything: the moving folds (SilkDrift.tsx), and the Figma gradient map when WebGL2 is missing. The shade
+   keeps the bottom right dark, as Figma's "Dark / bottom right" ellipse does, so the phone stands out from it. */
+.lp-bg {
+  /* Below the panel and the phone inside the stage, which is its stacking context. */
+  position: fixed; inset: 0; z-index: 0; pointer-events: none;
+  background:
+    radial-gradient(60% 70% at 100% 0%, #3559e9 0%, rgb(31 59 173 / 0.85) 45%, transparent 75%),
+    radial-gradient(55% 75% at 0% 100%, #4d82ff 0%, #3559e9 30%, rgb(31 59 173 / 0.85) 55%, transparent 80%),
+    #0e121b;
+}
+.lp-bg-canvas { display: block; width: 100%; height: 100%; }
+.lp-bg.is-fallback .lp-bg-canvas { display: none; }
+.lp-bg::after {
+  content: ''; position: absolute; inset: 0;
+  background:
+    radial-gradient(50% 55% at 88% 92%, rgb(14 18 27 / 0.7), transparent 80%),
+    /* A light shade under the words, so a bright fold passing behind them never washes them out. */
+    linear-gradient(90deg, rgb(8 16 46 / 0.4), rgb(8 16 46 / 0.15) 55%, transparent 70%);
+}
+
+[data-lp='hero'] .stage-lp { position: relative; z-index: 1; flex-direction: column; align-items: stretch; }
+[data-lp='hero'] .stage-lp .lp { order: -1; }
+/* The hero's phone is a picture of Home: it takes no tap (a click on it opens the phone page, Landing.tsx), and on a
+   phone it is left out, as the phone page is the app itself. */
+[data-lp='hero'] .stage-lp .device-slot { cursor: pointer; }
+[data-lp='hero'] .stage-lp .device { pointer-events: none; }
+@media (max-width: 639px) { [data-lp='hero'] .stage-lp .device-slot { display: none; } }
+
+/* The two tabs at the top of both pages, "Home" and "Try the App" (Ariq, 2026-12-01, a crop of "Beranda | Fitur";
+   Imam, 2026-12-02: "it should be tab on the top"). One bar across the top of the page, the tabs in its middle, in the same place on both pages: only the line under the chosen tab changes. Ariq's crop is the
+   form (text tabs, a line under the chosen one), the landing page's own colours and type are the look: on the hero the
+   sublines' blue and the headline's white, on the phone page the app's text colours on its stage. The bar is out of the
+   flow (absolute), 48 tall on every width; each page makes room for it: the hero's panel starts under it, the phone
+   page's app or phone too. */
+html[data-site='lp'] { --lp-bar: 48px; }
+.lp-tabs {
+  position: absolute; top: 0; left: 0; right: 0; z-index: 3; height: var(--lp-bar);
+  display: flex; justify-content: center; gap: 8px; pointer-events: none;
+}
+.lp-tab {
+  position: relative; display: inline-flex; align-items: center; min-width: 40px; height: 100%; padding: 0 12px;
+  pointer-events: auto; color: rgb(213 226 255 / 0.8); font: 500 16px/24px var(--font-sans); letter-spacing: -0.011em;
+  white-space: nowrap; text-decoration: none;
+  transition: color 150ms ease-out, scale 150ms ease-out;
+}
+/* The line under the chosen tab. A press on the other tab moves it there while the loading veil comes up. */
+.lp-tab::after {
+  content: ''; position: absolute; left: 12px; right: 12px; bottom: 8px; height: 2px; border-radius: 1px;
+  background: currentColor; opacity: 0; transform: scaleX(0.5);
+  transition: opacity 150ms ease-out, transform 200ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+.lp-tab[aria-current='page'], .lp-tab[data-pressed] { color: #fff; }
+.lp-tab[aria-current='page']::after, .lp-tab[data-pressed]::after { opacity: 1; transform: none; }
+.lp-tabs:has([data-pressed]) .lp-tab[aria-current='page'] { color: rgb(213 226 255 / 0.8); }
+.lp-tabs:has([data-pressed]) .lp-tab[aria-current='page']::after { opacity: 0; transform: scaleX(0.5); }
+.lp-tab:not([aria-current='page']):active, .lp-tab[data-pressed] { scale: 0.96; }
+.lp-tab:focus-visible { outline: 2px solid #fff; outline-offset: -6px; border-radius: 12px; }
+@media (hover: hover) and (pointer: fine) { .lp-tab:not([aria-current='page']):hover { color: #fff; } }
+[data-lp='app'] .lp-tab, [data-lp='app'] .lp-tabs:has([data-pressed]) .lp-tab[aria-current='page'] { color: var(--text-sub-600); }
+[data-lp='app'] .lp-tab[aria-current='page'], [data-lp='app'] .lp-tab[data-pressed] { color: var(--text-strong-950); }
+[data-lp='app'] .lp-tab:focus-visible { outline-color: var(--text-strong-950); }
+@media (hover: hover) and (pointer: fine) { [data-lp='app'] .lp-tab:not([aria-current='page']):hover { color: var(--text-strong-950); } }
+/* On a phone the phone page is the app, full screen, under the bar. Home fits it (DESIGN.md "Home fits the frame"). */
+@media (max-width: 639px) {
+  [data-lp='app'] .stage { padding-top: var(--lp-bar); }
+  [data-lp='app'] .phone { height: calc(100dvh - var(--lp-bar)); }
+}
+/* From 900 px wide the phone page's phone starts under the bar: 64 over it, 24 under it (it had 24 and 24). Narrower it
+   already starts 80 down (below). index.html's veil draws its phone in the same place. */
+@media (min-width: 900px) {
+  [data-lp='app'] .stage { padding-top: 64px; padding-bottom: 24px; --device-s: min(1, tan(atan2(100dvh - 88px, 868px))); }
+}
+
+/* The phone page's way back to the hero: the Salapi mark at the top left, beside the phone, not over it, in the tabs'
+   bar since 2026-12-02 (it was 24 px from the top). On a phone the app fills the screen, as the prototype does, and the
+   browser's Back and the Home tab are the way back. */
+.lp-back { display: none; }
+@media (min-width: 640px) {
+  .lp-back {
+    position: fixed; top: calc((var(--lp-bar) - 44px) / 2); left: 24px; z-index: 4;
+    display: inline-flex; align-items: center; gap: 8px; height: 44px; padding: 0 16px 0 12px; border-radius: 999px;
+    color: var(--text-strong-950); font: 500 20px/28px var(--font-sans); letter-spacing: -0.005em; text-decoration: none;
+  }
+  .lp-back img { flex: none; }
+  @media (hover: hover) { .lp-back:hover { background: var(--card); } }
+  /* A narrow window: the phone is drawn smaller, so it starts under the mark's row and never meets it. */
+  @media (max-width: 899px) {
+    [data-lp='app'] .stage { --device-s: min(1, tan(atan2(100dvh - 160px, 868px))); }
+  }
+}
+
+.lp {
+  display: flex; flex-direction: column; min-width: 0; color: #fff;
+  /* The tabs' bar, then 16 px, then the header. */
+  padding: calc(var(--lp-bar) + 16px) 20px 40px;
+  /* The headline sizes itself from the panel's width (cqi), so it keeps its two lines beside the hand. */
+  container-type: inline-size;
+}
+.lp p { margin: 0; }
+.lp-top { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 16px 20px; }
+.lp-name { display: flex; align-items: center; gap: 8px; font: 500 32px/40px var(--font-sans); letter-spacing: -0.005em; }
+.lp-name img { flex: none; }
+.lp .lp-by { margin-top: 2px; font: 400 18px/24px var(--font-sans); letter-spacing: -0.015em; color: #d5e2ff; }
+.lp-rule { display: none; flex: none; width: 1px; height: 56px; background: #fff; }
+.lp-credits { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; }
+.lp-space { flex: none; height: 40px; }
+
+/* The headline's grey-to-white sweep is Figma's own fill on this text (#a3a3a3, white from 45% to 70%, #d1d1d1). */
+.lp-title {
+  margin: 0; max-width: 808px; font: 500 clamp(30px, 8.8vw, 40px)/1.195 var(--font-sans); letter-spacing: -0.01em;
+  background: linear-gradient(90deg, #a3a3a3 0%, #fff 45%, #fff 70%, #d1d1d1 100%);
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+.lp-sub { display: flex; flex-direction: column; gap: 4px; padding: 24px 0 40px; }
+.lp-sub p { font: 400 18px/26px var(--font-sans); letter-spacing: -0.015em; color: #d5e2ff; }
+.lp-art { display: block; width: 221px; height: 143px; }
+
+.lp-links { display: flex; flex-direction: column; gap: 12px; }
+
+/* "Try the App", the hero's one main action and its strongest: the kit's main button (52 tall, a capsule), white on the
+   blue, so it reads before the three links under it. */
+.lp-try {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px; align-self: flex-start;
+  height: 52px; padding: 0 24px 0 28px; margin-bottom: 24px; border-radius: 999px; background: #fff; color: #08102e;
+  font: 500 18px/24px var(--font-sans); letter-spacing: -0.015em; white-space: nowrap; text-decoration: none;
+}
+.lp-try svg { flex: none; }
+.lp-try:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+@media (hover: hover) { .lp-try:hover { background: #d5e2ff; } }
+@media (max-width: 639px) { .lp-try { align-self: stretch; } }
+.lp-link {
+  display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 72px; padding: 16px 20px; border-radius: 20px;
+  background: rgb(255 255 255 / 0.08); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.24);
+  color: #fff; font: 500 18px/24px var(--font-sans); letter-spacing: -0.015em; text-decoration: none;
+}
+.lp-link span { flex: 1; min-width: 0; }
+.lp-link svg { flex: none; }
+@media (hover: hover) { .lp-link:hover { background: rgb(255 255 255 / 0.14); } }
+
+/* The finalist badge between two rice stalks, as a laurel holds an award's name. */
+.lp-award {
+  display: inline-flex; align-items: center; gap: 6px; height: 40px; padding: 0 10px;
+  border-radius: 999px; background: rgb(255 255 255 / 0.1); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.22);
+  font: 400 16px/24px var(--font-sans); letter-spacing: -0.011em; color: #d5e2ff; white-space: nowrap;
+}
+.lp-award b { margin-right: 4px; font-weight: 500; color: #fff; }
+.lp-padi { flex: none; color: #fff; }
+.lp-foot {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px;
+  font: 400 16px/24px var(--font-sans); letter-spacing: -0.011em;
+}
+.lp-powered { display: inline-flex; align-items: center; gap: 6px; }
+.lp-foot-rule { display: none; width: 1px; height: 16px; background: rgb(255 255 255 / 0.4); }
+.lp-doc { display: inline-flex; align-items: center; gap: 4px; color: #fff; font-weight: 500; text-decoration: none; }
+@media (hover: hover) { .lp-doc:hover { text-decoration: underline; text-underline-offset: 3px; } }
+
+/* EN | ID (Imam, 2026-12-02: "kalo kita ganti bisa EN sama ID gitu gimana"), and PH since the same day (Imam: "and PH").
+   It grows to the left: its right edge stays on the panel's. Out of the header's flow, so the header
+   keeps every place it has without it: at the right end of the header's first row, its top on that row's top (it sits
+   first in the brand block, and `top` is left to that place), its right on the panel's right edge. On a wide screen
+   that row is the AIBC badge's, on a phone the Salapi name's. The badge's capsule, 40 tall; the chosen language is
+   "Try the App"'s white. The capsule's radius is the choice's plus its 4 px inset (concentric). */
+.lp-lang {
+  position: absolute; right: 0; display: flex; padding: 4px; height: 40px; border-radius: 999px;
+  background: rgb(255 255 255 / 0.1); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.22);
+}
+.lp-lang button {
+  position: relative; min-width: 40px; height: 32px; padding: 0 10px; border: 0; border-radius: 999px;
+  background: transparent; color: #d5e2ff; font: 500 14px/20px var(--font-sans); letter-spacing: 0.02em; cursor: pointer;
+  transition: background-color 150ms ease-out, color 150ms ease-out, scale 150ms ease-out;
+}
+/* 44 tall to a finger, with no room taken. */
+.lp-lang button::after { content: ''; position: absolute; inset: -6px -2px; }
+.lp-lang button[aria-pressed='true'] { background: #fff; color: #08102e; }
+.lp-lang button:active { scale: 0.96; }
+.lp-lang button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+@media (hover: hover) and (pointer: fine) { .lp-lang button[aria-pressed='false']:hover { color: #fff; } }
+/* EN | ID | PH beside the Salapi name on the narrowest phones (320): 36 wide each, so the two keep 18 px between them. */
+@media (max-width: 359px) { .lp-lang button { min-width: 36px; padding: 0 8px; } }
+
+/* The way to the other page (veil.ts): the control answers the press at once and holds it while the page fades under
+   the loading veil. Press: a 0.96 scale (0.97 on the wider cards, 0.99 on the phone), 150 ms ease-out, so a release
+   mid-press runs back smoothly. The words leave quietly, a fade and a 4 px blur in the veil's 200 ms. Reduced motion:
+   index.css turns all of it off. */
+.lp-try, .lp-link, .lp-back { transition-property: background-color, box-shadow, scale; transition-duration: 160ms, 160ms, 150ms; transition-timing-function: ease-out; }
+.lp-try:active, .lp-try[data-pressed], .lp-back:active, .lp-back[data-pressed] { scale: 0.96; }
+.lp-link:active, .lp-link[data-pressed] { scale: 0.97; }
+[data-lp='hero'] .stage-lp .device-slot { transition: scale 150ms ease-out; }
+[data-lp='hero'] .stage-lp .device-slot:active, [data-lp='hero'] .stage-lp .device-slot[data-pressed] { scale: 0.99; }
+.lp { transition: opacity 200ms cubic-bezier(0.32, 0.72, 0, 1), filter 200ms cubic-bezier(0.32, 0.72, 0, 1); }
+html[data-lp-leaving] .lp { opacity: 0; filter: blur(4px); }
+
+/* The phone in a hand, as concept v3 A held it, in the low light of Figma 18's Dark frame (Imam, 2026-11-28: "we need
+   hand on mockup like old A ver, but the lighting is like C ... you can modify through codex cli gpt", then "still
+   looks like on the light bg ver, not dark"). hand-blue.webp is v3 A's photo relit by Codex, cut out with a sharp edge
+   that keeps the hand's own colour to the last pixel, so no dark rim and no blur ("we don't need any dark shadow
+   anymore on the edge of hand", "the edge is now blurry, while i want it sharp"). Its phone glass, 586 x 1236 px, holds the 390 x 844 screen with a 14 px black border all round, so the photo
+   sits behind the live screen at 0.6984 CSS px per photo px. No finger crosses the screen. The hand reaches 146 px past
+   the phone on the left and 92 px on the right, and fades out at the wrist. */
+@media (min-width: 640px) {
+  [data-lp='hero'] .stage-lp { overflow: clip; }
+  [data-lp='hero'] .stage-lp .device { background: none; box-shadow: none; }
+  [data-lp='hero'] .stage-lp .device-btn { display: none; }
+  [data-lp='hero'] .stage-lp .device::before {
+    content: ''; position: absolute; left: -159.67px; top: -6.79px; width: 670.49px; height: 1010.62px;
+    background: url('./assets/hand-blue.webp') 0 0 / 100% 100% no-repeat; pointer-events: none;
+    -webkit-mask-image: linear-gradient(#000 80%, transparent 99%); mask-image: linear-gradient(#000 80%, transparent 99%);
+  }
+  /* The photo's glass is rounder than the prototype's frame: the screen follows it. */
+  [data-lp='hero'] .stage-lp .phone { border-radius: 53px; clip-path: inset(0 round 53px); }
+}
+
+/* Tablet: the panel above, the phone in its hand under it. The hand sits in the middle, not the phone. */
+@media (min-width: 640px) {
+  [data-lp='hero'] .stage-lp {
+    align-items: center; gap: 24px; padding: 0 0 96px;
+    --device-s: min(1, tan(atan2(100dvh - 48px, 868px)), tan(atan2(100vw - 48px, 700px)));
+  }
+  [data-lp='hero'] .stage-lp .device-slot { margin-left: calc(54px * var(--device-s)); }
+  .lp { width: 100%; max-width: 880px; padding: calc(var(--lp-bar) + 16px) 40px 24px; }
+  /* Figma's 72 where it fits; "Technology, invisible." is 9.09 times the font size wide. */
+  .lp-title { font-size: clamp(40px, 100cqi / 9.3, 72px); }
+  .lp-sub p { font-size: 22px; line-height: 30px; }
+  .lp-links { flex-direction: row; gap: 16px; }
+  .lp-link { flex: 0 1 235px; min-height: 96px; padding: 24px 20px; }
+  .lp-space { height: 48px; }
+  .lp-foot-rule, .lp-rule { display: block; }
+}
+
+/* Desktop, as Figma 18: the panel at the left, the phone in the column to its right. The two are one block at most
+   Figma's 960 tall, in the middle of the window: on a taller window (a big screen, or zoomed out) the block stays
+   together and the background fills around it, instead of the footer dropping to the bottom
+   (Imam, 2026-11-28, with a screenshot at 50% zoom: "fix"). */
+@media (min-width: 1024px) {
+  [data-lp='hero'] .stage-lp {
+    flex-direction: row; align-items: center; justify-content: space-between; gap: 0; padding: 0;
+    width: min(100%, 1440px); margin-inline: auto;
+    /* As big as v3 A held it (0.88 of the prototype's phone), smaller on a short window, and smaller on a narrow one
+       so the words keep 620 px beside the hand. */
+    --device-s: min(0.88, tan(atan2(100dvh - 64px, 868px)), tan(atan2(100vw - 620px, 700px)));
+  }
+  [data-lp='hero'] .stage-lp .lp { flex: 0 1 880px; max-width: none; min-height: min(100dvh, 960px); padding: calc(var(--lp-bar) + 16px) 40px 48px 72px; }
+  /* The hand's reach, plus air, on each side of the phone. */
+  [data-lp='hero'] .stage-lp .device-slot {
+    margin-left: calc(146px * var(--device-s) + 24px); margin-right: calc(92px * var(--device-s) + 24px);
+  }
+  .lp-top { min-height: 100px; }
+  .lp-space { flex: 1 1 0; height: auto; min-height: 32px; }
+  .lp-sub p { font-size: 24px; line-height: 32px; }
+}
+/* A laptop shorter than Figma's 960: the gaps close first, then the drawing gets smaller, so the page needs no scroll. */
+@media (min-width: 1024px) and (max-height: 900px) {
+  [data-lp='hero'] .stage-lp .lp { padding-top: calc(var(--lp-bar) + 8px); padding-bottom: 32px; }
+  .lp-top { min-height: 72px; }
+  /* The tabs' bar took 16 px over the header (2026-12-02): the two spaces give it back. */
+  .lp-space { min-height: 16px; }
+}
+@media (min-width: 1024px) and (max-height: 820px) {
+  .lp-art { width: 166px; height: 107px; }
+  .lp-sub { padding: 12px 0 24px; }
+  /* "Try the App" took 76 px: these gaps give it back, so 1024 x 768 still needs no scroll. */
+  .lp-try { margin-bottom: 16px; }
+  .lp-space { min-height: 16px; }
+}
+/* A small laptop or a tablet held sideways: the phone keeps its column, the words get smaller. */
+@media (min-width: 1024px) and (max-width: 1279px) {
+  [data-lp='hero'] .stage-lp .lp { padding-left: 48px; padding-right: 24px; }
+  .lp-sub p { font-size: 20px; line-height: 28px; }
+}
+/* The three links side by side in a panel narrower than Figma's (the hand takes its room on a laptop): smaller cards,
+   so each label keeps to two lines. */
+@media (min-width: 640px) {
+  @container (max-width: 640px) {
+    .lp-link { padding: 16px; font-size: 16px; line-height: 22px; }
+    .lp-link svg:first-child { width: 24px; height: 24px; }
+    .lp-link svg:last-child { width: 16px; height: 16px; }
+  }
+}
+
+/* Four figures under the links (Ariq, 2026-12-02: organizers, causes, total raised, donors), sample ones, with a small
+   note that says so beside them. A quiet row: no card, no rule; the figure in the headline's white with tabular digits,
+   the label under it in the sublines' blue. In the DOM the label comes first (a `dt` before its `dd`); the figure is
+   drawn on top. On a phone two by two, the note under them. On a laptop it shares the room the panel's two flexible
+   spaces had, so the hero still needs no scroll at 1280 x 800 (DESIGN.md, "The landing page is two pages"). */
+.lp-stats { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 32px; margin-top: 32px; }
+.lp-stats dl { display: grid; grid-template-columns: repeat(2, max-content); gap: 16px 32px; margin: 0; }
+.lp-stats dl > div { display: flex; flex-direction: column-reverse; min-width: 0; }
+.lp-stats dd { margin: 0; font: 500 24px/32px var(--font-sans); letter-spacing: -0.01em; font-variant-numeric: tabular-nums; color: #fff; }
+.lp-stats dt { font: 400 14px/20px var(--font-sans); letter-spacing: -0.006em; color: #d5e2ff; white-space: nowrap; }
+.lp .lp-stats-note { font: 400 12px/16px var(--font-sans); color: rgb(213 226 255 / 0.8); white-space: nowrap; }
+@media (min-width: 640px) {
+  .lp-stats dl { grid-template-columns: repeat(4, max-content); }
+  .lp .lp-stats-note { padding-bottom: 2px; }
+}
+/* A laptop 820 px tall or less (1280 x 800, 1366 x 768): the row and the gaps around it close up, so the figures take
+   no scroll. The tiles keep their two lines. */
+@media (min-width: 1024px) and (max-height: 820px) {
+  .lp-stats { margin-top: 20px; column-gap: 24px; }
+  .lp-stats dl { column-gap: 24px; }
+  .lp-stats dd { font-size: 20px; line-height: 28px; }
+  [data-lp='hero'] .stage-lp .lp-space { min-height: 8px; }
+  .lp-link { min-height: 80px; padding-block: 16px; }
+}
+/* Shorter still (1280 x 720, 1024 x 768): the drawing gets smaller again, as above, so the figures still take no scroll. */
+@media (min-width: 1024px) and (max-height: 780px) {
+  .lp-art { width: 124px; height: 80px; }
+  .lp-sub { padding: 8px 0 16px; }
+  /* And the tabs' bar's 16 px (2026-12-02): the header's floor and the panel's foot. */
+  .lp-top { min-height: 64px; }
+  [data-lp='hero'] .stage-lp .lp { padding-bottom: 24px; }
+}
+/* A small laptop: the panel is narrower, so the four labels and the note keep one line beside each other. */
+@media (min-width: 1024px) and (max-width: 1279px) {
+  .lp-stats { column-gap: 20px; }
+  .lp-stats dl { column-gap: 20px; }
+  .lp-stats dt { font-size: 13px; line-height: 18px; }
+}
+
+/* The static file carries both states; the prototype renders this link only on its phone page. */
+html[data-lp='hero'] .lp-back { display: none; }
