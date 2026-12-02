@@ -13,6 +13,7 @@ export const DISASTER_VAULT_COPY = {
 
   "Disaster response": ["Pagtugon sa sakuna", "Tanggap bencana", "Ứng phó thiên tai"],
   "No active verified disaster response yet": ["Wala pang aktibo at beripikadong pagtugon sa sakuna", "Belum ada tanggap bencana terverifikasi yang aktif", "Chưa có hoạt động ứng phó thiên tai nào được xác minh và đang diễn ra"],
+  "Checking the disaster response feed": ["Sinusuri ang feed ng pagtugon sa sakuna", "Memeriksa feed tanggap bencana", "Đang kiểm tra bảng tin ứng phó thiên tai"],
   "Disaster response feed unavailable": ["Hindi available ang feed ng pagtugon sa sakuna", "Feed tanggap bencana tidak tersedia", "Không tải được bảng tin ứng phó thiên tai"],
   "Published, active Disaster relief causes will appear here with their verified campaign details.": ["Lalabas dito ang mga nailathala at aktibong fundraiser para sa tulong sa sakuna, kasama ang beripikadong detalye ng campaign nila.", "Galang dana bantuan bencana yang sudah terbit dan aktif akan muncul di sini beserta detail kampanye terverifikasinya.", "Các mục đích cứu trợ thiên tai đã xuất bản và đang hoạt động sẽ xuất hiện ở đây cùng thông tin chiến dịch đã xác minh."],
   "The verified disaster response feed is temporarily unavailable. Try again.": ["Pansamantalang hindi available ang beripikadong feed ng pagtugon sa sakuna. Subukan muli.", "Feed tanggap bencana terverifikasi sedang tidak tersedia. Coba lagi.", "Bảng tin ứng phó thiên tai đã xác minh tạm thời không khả dụng. Hãy thử lại."],
