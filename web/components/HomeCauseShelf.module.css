@@ -1,6 +1,6 @@
 .shelf { min-width: 0; margin-top: 8px; }
 .heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 32px; margin: 0 3px 7px; }
-.heading h2 { min-width: 0; margin: 0; color: var(--sl-ink); font-size: 22px; font-weight: 550; line-height: 28px; letter-spacing: -.02em; }
+.heading h2 { min-width: 0; margin: 0; color: var(--sl-ink); font-size: 22px; font-weight: 600; line-height: 28px; letter-spacing: -.02em; }
 .seeAll { display: inline-flex; flex: none; align-items: center; gap: 3px; min-height: 40px; color: var(--sl-primary); font-size: 14px; font-weight: 500; text-decoration: none; }
 .row { display: flex; gap: 10px; margin: 0 -12px; padding: 2px 12px 14px; overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: none; }
 .row::-webkit-scrollbar { display: none; }

@@ -8,7 +8,6 @@ import { renderToStaticMarkup } from "react-dom/server";
 import ts from "typescript";
 import { isAuthSessionMissingError } from "@supabase/supabase-js";
 import { ACCOUNT_COPY, accountCopy, accountText, accountCurrencyName, accountLanguageName, type AccountCopyKey } from "../lib/i18n/revamp-account.ts";
-import { xlmDepositCopy } from "../lib/i18n/xlm-deposit.ts";
 import { homeCopy } from "../lib/i18n/revamp-home.ts";
 import { signupSourceCopy } from "../lib/i18n/signup-source.ts";
 import * as campaignDiscoveryCopy from "../lib/i18n/revamp-campaign-discovery.ts";
@@ -24,8 +23,8 @@ import { paymentChannelText } from "../lib/i18n/payment-channels.ts";
 import { requireWalletState } from "../lib/wallet-state.ts";
 
 const files = ["PaymentProviderDemo", "TopUpScreen", "WithdrawScreen", "KycTierScreen", "SettingsScreen", "LanguagePickerScreen", "CurrencyPickerScreen"] as const;
-type ScreenName = typeof files[number] | "TestnetWithdrawScreen";
-const runtimeFiles: readonly ScreenName[] = [...files, "TestnetWithdrawScreen"];
+type ScreenName = typeof files[number] | "UsdcWithdrawScreen";
+const runtimeFiles: readonly ScreenName[] = [...files, "UsdcWithdrawScreen"];
 const sources = Object.fromEntries(runtimeFiles.map(name => [name, readFileSync(new URL(`../components/screens/${name}.tsx`, import.meta.url), "utf8")])) as Record<ScreenName, string>;
 const codes = Object.fromEntries(runtimeFiles.map(name => [name, ts.transpileModule(sources[name], { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX } }).outputText]));
 const copyModule = { accountCopy, accountText, accountCurrencyName, accountLanguageName };
@@ -70,9 +69,8 @@ function render(name: ScreenName, locale: Locale, preview = true, props: Record<
       if (dependency === "@/lib/i18n/revamp-home") return { homeCopy };
       if (dependency === "@/lib/i18n/revamp-campaign-discovery") return campaignDiscoveryCopy;
       if (dependency === "@/lib/i18n/signup-source") return { signupSourceCopy };
-      if (dependency === "@/lib/i18n/xlm-deposit") return { xlmDepositCopy };
-      if (dependency === "./XlmDepositPanel") return { default: () => React.createElement("span", null, xlmDepositCopy(locale).warning) };
-      if (["./PrototypeTopUpScreen", "./PrototypeTopUpFlowScreen", "./PrototypeWithdrawScreen", "./TestnetWithdrawScreen"].includes(dependency)) return { default: () => React.createElement("span", null, dependency.slice(2)) };
+      if (dependency === "./UsdcFaucetScreen") return { default: () => React.createElement("span", null, "USDC faucet") };
+      if (["./PrototypeTopUpScreen", "./PrototypeTopUpFlowScreen", "./PrototypeWithdrawScreen", "./UsdcWithdrawScreen"].includes(dependency)) return { default: () => React.createElement("span", null, dependency.slice(2)) };
       if (dependency === "@/lib/i18n/config") return { LOCALES, LOCALE_META };
       if (dependency === "@/lib/ui/currency") return { CURRENCY, localAmount, formatLocalAmount, pesoFromLocal };
       if (dependency === "@/lib/wallet-state") return { requireWalletState };
@@ -85,6 +83,7 @@ function render(name: ScreenName, locale: Locale, preview = true, props: Record<
       if (dependency === "@/lib/local-preview") return { isLocalPreview: preview, PREVIEW_WALLET, PREVIEW_RECIPIENT };
       if (dependency === "@/lib/cause-v1-route") return { causeV1DraftReturnPath: () => null };
       if (dependency === "@/lib/money") return { xlmToStroopsExact };
+      if (dependency === "@/lib/usdc") return { STELLAR_TESTNET_USDC: { code: "USDC", issuer: "issuer", network: "Stellar Testnet" }, usdcToUnitsExact: () => 0n, usdcUnitsToAmount: () => "0" };
       if (dependency === "@/lib/provider-demo") return { demoAmountMinor, nextDemoPaymentStatus };
       if (dependency === "@/lib/payment-channels") return paymentChannels;
       if (dependency === "@/lib/i18n/payment-channels") return { paymentChannelText };
@@ -94,7 +93,7 @@ function render(name: ScreenName, locale: Locale, preview = true, props: Record<
       if (dependency === "@/lib/supabase/env") return { supabaseConfigured: () => false };
       if (dependency === "@/lib/supabase/client") return { createSupabaseBrowser: forbidden };
       if (dependency === "@/app/actions") return { walletState: mounted?.walletState ?? forbidden, myHandle: forbidden, topUpSandbox: forbidden, withdrawSandbox: forbidden, renameUsername: forbidden, registerUsername: forbidden };
-      if (dependency === "@/app/withdraw-actions") return { walletWithdrawalState: mounted?.walletState ?? forbidden, prepareWalletWithdrawal: forbidden, confirmWalletWithdrawal: forbidden, cancelWalletWithdrawal: forbidden };
+      if (dependency === "@/app/usdc-wallet-actions") return { walletUsdcState: mounted?.walletState ?? forbidden, enableWalletUsdc: forbidden, prepareWalletUsdcWithdrawal: forbidden, confirmWalletUsdcWithdrawal: forbidden, cancelWalletUsdcWithdrawal: forbidden };
       if (dependency === "@/app/account-actions") return { settingsHandle: forbidden };
       if (dependency.endsWith(".module.css")) return { default: new Proxy({}, { get: (_, key) => key }) };
       throw new Error(`Unexpected dependency: ${dependency}`);
@@ -162,15 +161,16 @@ for (const locale of LOCALES) {
     assert.match(payout, /name="provider"/);
     assert.doesNotMatch(payout, /type="(?:file|email|password)"/);
   });
-  test(`${locale}: real non-preview faucet and withdrawal surfaces retain Testnet/sandbox warnings`, () => {
+  test(`${locale}: real non-preview Add money and withdrawal surfaces use USDC without native-XLM labels`, () => {
     assert.ok(render("TopUpScreen", locale, false).includes("PrototypeTopUpScreen"));
-    const topup = render("TopUpScreen", locale, false, { initialMethod: "xlm" });
-    assert.ok(topup.includes(xlmDepositCopy(locale).deposit));
-    assert.ok(topup.includes(xlmDepositCopy(locale).warning));
+    const topup = render("TopUpScreen", locale, false, { initialMethod: "usdc-faucet" });
+    assert.ok(topup.includes("USDC faucet"));
+    assert.doesNotMatch(topup, /XLM/);
     const withdraw = render("WithdrawScreen", locale, false);
-    assert.ok(withdraw.includes("TestnetWithdrawScreen"));
+    assert.ok(withdraw.includes("UsdcWithdrawScreen"));
+    assert.doesNotMatch(withdraw, /XLM/);
   });
-  test(`${locale}: mounted withdrawal reports a returned wallet failure without a zero balance or perpetual loading`, async () => {
+  test(`${locale}: mounted withdrawal reports a returned USDC wallet failure without a zero balance or perpetual loading`, async () => {
     const slots: unknown[] = [], effects: (() => void)[] = [];
     let cursor = 0, mountedOnce = false, reads = 0;
     const forbidden = () => { throw Error("Wallet localization failure fixture forbids writes"); };
@@ -181,12 +181,12 @@ for (const locale of LOCALES) {
       useTransition: () => [false, forbidden],
     } as unknown as typeof React;
     const runtime = { hooks, walletState: async () => { reads++; return { ok: false as const, error: "Isolated unavailable wallet" }; } };
-    const draw = () => { cursor = 0; return render("TestnetWithdrawScreen", locale, false, { initialCurrency: "XLM" }, runtime); };
-    assert.ok(draw().includes("Reading your signed-in Testnet wallet.")); mountedOnce = true;
+    const draw = () => { cursor = 0; return render("UsdcWithdrawScreen", locale, false, { initialCurrency: "USDC" }, runtime); };
+    assert.ok(draw().includes("Checking your USDC balance…")); mountedOnce = true;
     for (const effect of effects) effect(); await new Promise(resolve => setImmediate(resolve));
-    const html = draw(); assert.ok(html.includes("Isolated unavailable wallet")); assert.match(html, /role="status"/);
+    const html = draw(); assert.ok(html.includes("Isolated unavailable wallet")); assert.match(html, /aria-live="polite"/);
     assert.equal(html.includes("Reading your signed-in Testnet wallet."), false); assert.doesNotMatch(html, /Wallet balance: /);
-    assert.ok(html.includes("Testnet wallet balance unavailable")); assert.match(html, /disabled=""/); assert.equal(reads, 1);
+    assert.ok(html.includes("USDC balance unavailable")); assert.match(html, /disabled=""/); assert.equal(reads, 1);
   });
   test(`${locale}: actual KYC surface localizes live checklist and sandbox warnings`, () => {
     const kyc = render("KycTierScreen", locale);

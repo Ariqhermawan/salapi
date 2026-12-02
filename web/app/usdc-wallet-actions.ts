@@ -1,0 +1,258 @@
+"use server";
+
+import { StrKey } from "@stellar/stellar-sdk";
+import { isLocalPreview } from "@/lib/local-preview";
+import { STELLAR_TESTNET_USDC, USDC_WITHDRAWAL_FEE_WALLET, usdcToUnitsExact, usdcUnitsToAmount } from "@/lib/usdc";
+import { readAccountWallet } from "@/lib/server/accountWallet";
+import { assertStellarTestnet, hasNetworkFeeBalance, readTestnetAccount, readTestnetFeeParameters, testnetUsdcBalance } from "@/lib/server/usdcWallet";
+import { getAuthenticatedSigner } from "@/lib/server/userWallet";
+import { prepareUsdcPaymentAs, setupUsdcTrustlineAs, submitPreparedUsdcPaymentAs, txLink } from "@/lib/server/stellar";
+import { recordWalletWithdrawalLabel } from "@/lib/server/walletActivityWithdrawal";
+import {
+  cancelConfirmationIntent,
+  consumeConfirmationIntent,
+  createConfirmationIntent,
+  getConfirmationWallet,
+} from "@/lib/server/confirmationIntent";
+
+const MAX_USDC_UNITS = 9_223_372_036_854_775_807n;
+const MIN_WITHDRAWAL_UNITS = 10_000_000n;
+const WITHDRAWAL_FEE_UNITS = 2_500_000n;
+
+type MemoType = "none" | "text" | "id";
+type UsdcWithdrawalPayload = {
+  network: "Testnet";
+  assetCode: "USDC";
+  assetIssuer: string;
+  sender: string;
+  recipient: string;
+  amountUnits: string;
+  feeDestination: string;
+  feeUnits: string;
+  memoType: MemoType;
+  memo: string;
+};
+
+function parseUsdcWithdrawalPayload(value: unknown): UsdcWithdrawalPayload | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const payload = value as Record<string, unknown>;
+  if (payload.network !== "Testnet" || payload.assetCode !== STELLAR_TESTNET_USDC.code
+    || payload.assetIssuer !== STELLAR_TESTNET_USDC.issuer
+    || typeof payload.sender !== "string" || !StrKey.isValidEd25519PublicKey(payload.sender)
+    || typeof payload.recipient !== "string" || !StrKey.isValidEd25519PublicKey(payload.recipient)
+    || typeof payload.feeDestination !== "string" || !StrKey.isValidEd25519PublicKey(payload.feeDestination)
+    || payload.sender === payload.recipient || payload.sender === payload.feeDestination || payload.recipient === payload.feeDestination
+    || typeof payload.amountUnits !== "string"
+    || !/^[1-9]\d{0,18}$/.test(payload.amountUnits) || BigInt(payload.amountUnits) > MAX_USDC_UNITS
+    || payload.feeUnits !== WITHDRAWAL_FEE_UNITS.toString() || BigInt(payload.amountUnits) <= WITHDRAWAL_FEE_UNITS
+    || typeof payload.memo !== "string"
+    || payload.memoType !== "none" && payload.memoType !== "text" && payload.memoType !== "id"
+    || payload.memoType === "none" && payload.memo !== ""
+    || payload.memoType === "text" && Buffer.byteLength(payload.memo, "utf8") > 28
+    || payload.memoType === "id" && (!/^(?:0|[1-9]\d{0,19})$/.test(payload.memo) || BigInt(payload.memo) > 18_446_744_073_709_551_615n))
+    return null;
+  return payload as UsdcWithdrawalPayload;
+}
+
+function withdrawalFeeWallet(): string | null {
+  return StrKey.isValidEd25519PublicKey(USDC_WITHDRAWAL_FEE_WALLET) ? USDC_WITHDRAWAL_FEE_WALLET : null;
+}
+
+/** Read the signed-in wallet and only its exact Circle-issued Testnet USDC balance. */
+export async function walletUsdcState() {
+  if (isLocalPreview) return { ok: false as const, code: "local-preview" as const, error: "USDC wallet reads are unavailable in local preview." };
+  const wallet = await readAccountWallet();
+  if (!wallet.ok) {
+    const error = wallet.code === "guest" ? "Sign in to use your personal Testnet wallet."
+      : wallet.code === "no_wallet" ? "Your personal Testnet wallet is not ready yet."
+        : "Your Testnet wallet could not be loaded.";
+    return { ok: false as const, code: wallet.code, error };
+  }
+  try {
+    await assertStellarTestnet();
+    const account = await readTestnetAccount(wallet.address);
+    if (!account) return { ok: false as const, code: "wallet-not-ready" as const, error: "Your Testnet wallet is not active yet." };
+    const usdc = testnetUsdcBalance(account);
+    const feeParameters = await readTestnetFeeParameters();
+    let withdrawalAvailable = false;
+    let withdrawalUnavailable = "USDC withdrawals are waiting for the fee wallet configuration.";
+    const feeWallet = withdrawalFeeWallet();
+    if (usdc.trustline && usdc.authorized && feeWallet && feeWallet !== wallet.address) {
+      const feeAccount = await readTestnetAccount(feeWallet).catch(() => null);
+      const feeUsdc = feeAccount ? testnetUsdcBalance(feeAccount) : null;
+      withdrawalAvailable = !!feeUsdc?.trustline && feeUsdc.authorized;
+      withdrawalUnavailable = withdrawalAvailable ? "" : "The USDC withdrawal fee wallet is not ready to receive USDC.";
+    }
+    return {
+      ok: true as const,
+      address: wallet.address,
+      trustlineEnabled: usdc.trustline && usdc.authorized,
+      trustlineAuthorizationBlocked: usdc.trustline && !usdc.authorized,
+      balanceUnits: usdc.balanceUnits,
+      balance: usdcUnitsToAmount(usdc.balanceUnits),
+      networkFeeReady: hasNetworkFeeBalance(account, feeParameters, 2),
+      trustlineSetupReady: hasNetworkFeeBalance(account, feeParameters, 1, 1),
+      withdrawalAvailable,
+      withdrawalUnavailable,
+      withdrawalFeeUnits: WITHDRAWAL_FEE_UNITS.toString(),
+    };
+  } catch {
+    return { ok: false as const, code: "unavailable" as const, error: "The Testnet USDC balance is unavailable. Retry before sending or withdrawing." };
+  }
+}
+
+/** Add the exact Circle-issued Testnet USDC trustline after the user asks for it. */
+export async function enableWalletUsdc() {
+  if (isLocalPreview) return { ok: false as const, error: "Local preview cannot change Testnet wallet settings." };
+  try {
+    const wallet = await getConfirmationWallet();
+    const signer = await getAuthenticatedSigner(wallet.ownerId);
+    if (signer.demo || signer.publicKey !== wallet.address)
+      return { ok: false as const, error: "Your saved wallet changed. Reload before enabling USDC." };
+    await assertStellarTestnet();
+    const account = await readTestnetAccount(wallet.address);
+    if (!account) return { ok: false as const, error: "Your wallet is not active on Testnet yet." };
+    const current = testnetUsdcBalance(account);
+    if (current.trustline) return current.authorized ? { ok: true as const, alreadyEnabled: true as const }
+      : { ok: false as const, authorizationBlocked: true as const, error: "Circle has not authorized this wallet's USDC trustline. Use another wallet or contact support." };
+    const feeParameters = await readTestnetFeeParameters();
+    if (!hasNetworkFeeBalance(account, feeParameters, 1, 1))
+      return { ok: false as const, error: "The wallet needs more Testnet balance to cover the Stellar reserve for this trustline and its network fee." };
+    const result = await setupUsdcTrustlineAs(signer.secret, wallet.address);
+    if (result.ok) {
+      const confirmed = await readTestnetAccount(wallet.address).catch(() => null);
+      if (confirmed) {
+        const updated = testnetUsdcBalance(confirmed);
+        if (updated.trustline && updated.authorized) return { ok: true as const, alreadyEnabled: false as const };
+        if (updated.trustline && !updated.authorized) return { ok: false as const, authorizationBlocked: true as const,
+          error: "Circle has not authorized this wallet's USDC trustline. Use another wallet or contact support." };
+      }
+      return { ok: false as const, pending: true as const, hash: result.hash,
+        error: "The setup transaction was confirmed, but the trustline is still syncing. Refresh the wallet state." };
+    }
+    if (result.pending) return { ok: false as const, pending: true as const, hash: result.hash,
+      error: "The setup status is still unknown. Refresh the wallet state before trying again." };
+    return { ok: false as const, error: "USDC could not be enabled. Refresh the wallet state and try again." };
+  } catch {
+    return { ok: false as const, error: "USDC setup could not be confirmed. Refresh the wallet state before trying again." };
+  }
+}
+
+/** Prepare an exact USDC payment. No token moves until its owner confirms the saved intent. */
+export async function prepareWalletUsdcWithdrawal(input: {
+  recipient: unknown;
+  amountUsdc: unknown;
+  memoType: unknown;
+  memo: unknown;
+}) {
+  if (isLocalPreview) return { ok: false as const, error: "Local preview cannot prepare Testnet withdrawals." };
+  if (!input || typeof input !== "object") return { ok: false as const, error: "Enter valid withdrawal details." };
+  const recipient = typeof input.recipient === "string" ? input.recipient.trim() : "";
+  const memo = typeof input.memo === "string" ? input.memo.trim() : "";
+  const memoType: MemoType = memo ? input.memoType as MemoType : "none";
+  const amountUnits = usdcToUnitsExact(input.amountUsdc);
+  if (!StrKey.isValidEd25519PublicKey(recipient))
+    return { ok: false as const, error: "Enter a valid Stellar public address." };
+  if (amountUnits === null || amountUnits <= 0n || amountUnits > MAX_USDC_UNITS)
+    return { ok: false as const, error: "Enter a USDC amount with up to 7 decimal places." };
+  if (memoType !== "none" && memoType !== "text" && memoType !== "id")
+    return { ok: false as const, error: "Choose a valid Stellar memo type." };
+  if (memoType === "text" && Buffer.byteLength(memo, "utf8") > 28)
+    return { ok: false as const, error: "The memo must be 28 bytes or fewer." };
+  if (memoType === "id" && (!/^(?:0|[1-9]\d{0,19})$/.test(memo) || BigInt(memo) > 18_446_744_073_709_551_615n))
+    return { ok: false as const, error: "Enter a valid numeric Stellar memo ID." };
+
+  try {
+    const wallet = await getConfirmationWallet();
+    if (wallet.address === recipient) return { ok: false as const, error: "Choose a wallet other than your own." };
+    const feeDestination = withdrawalFeeWallet();
+    if (!feeDestination) return { ok: false as const, error: "USDC withdrawals are unavailable because the fee wallet address is invalid." };
+    if (recipient === feeDestination) return { ok: false as const, error: "Choose a wallet other than the withdrawal fee wallet." };
+    await assertStellarTestnet();
+    const [senderAccount, recipientAccount, feeAccount] = await Promise.all([
+      readTestnetAccount(wallet.address), readTestnetAccount(recipient), readTestnetAccount(feeDestination),
+    ]);
+    if (!senderAccount) return { ok: false as const, error: "Your wallet is not active on Testnet yet." };
+    if (!recipientAccount) return { ok: false as const, error: "That Stellar wallet is not active on Testnet yet." };
+    const feeUsdc = feeAccount ? testnetUsdcBalance(feeAccount) : null;
+    if (!feeUsdc?.trustline || !feeUsdc.authorized)
+      return { ok: false as const, error: "The configured withdrawal fee wallet is not ready to receive Circle-issued USDC." };
+    const senderUsdc = testnetUsdcBalance(senderAccount);
+    if (!senderUsdc.trustline) return { ok: false as const, error: "Enable Circle-issued USDC for your wallet before withdrawing." };
+    if (!senderUsdc.authorized) return { ok: false as const, error: "Circle has not authorized your USDC trustline. Use another wallet or contact support." };
+    const feeParameters = await readTestnetFeeParameters();
+    if (!hasNetworkFeeBalance(senderAccount, feeParameters, 2))
+      return { ok: false as const, error: "The wallet needs more Testnet balance to cover its Stellar reserve and the two-payment network fee." };
+    if (amountUnits > BigInt(senderUsdc.balanceUnits)) return { ok: false as const, error: "The amount exceeds your available USDC balance." };
+    if (amountUnits < MIN_WITHDRAWAL_UNITS) return { ok: false as const, error: "Withdraw at least 1 USDC." };
+    const recipientUsdc = testnetUsdcBalance(recipientAccount);
+    if (!recipientUsdc.trustline)
+      return { ok: false as const, error: "That wallet is not enabled to receive Circle-issued USDC on Testnet." };
+    if (!recipientUsdc.authorized)
+      return { ok: false as const, error: "That wallet's Circle USDC trustline is not authorized on Testnet." };
+
+    const payload: UsdcWithdrawalPayload = {
+      network: "Testnet", assetCode: STELLAR_TESTNET_USDC.code, assetIssuer: STELLAR_TESTNET_USDC.issuer,
+      sender: wallet.address, recipient, amountUnits: amountUnits.toString(), feeDestination,
+      feeUnits: WITHDRAWAL_FEE_UNITS.toString(), memoType, memo,
+    };
+    const prepared = await prepareUsdcPaymentAs(wallet.address, recipient, amountUnits.toString(), feeDestination, WITHDRAWAL_FEE_UNITS.toString(), memoType, memo);
+    const intent = await createConfirmationIntent({
+      action: "wallet_usdc_withdrawal", payload, transactionXdr: prepared.transactionXdr,
+      feeStroops: prepared.feeStroops, expectedWallet: wallet,
+    });
+    return {
+      ok: true as const,
+      intentId: intent.id,
+      sender: wallet.address,
+      recipient,
+      amountUnits: amountUnits.toString(),
+      amountUsdc: usdcUnitsToAmount(amountUnits),
+      feeUsdc: usdcUnitsToAmount(WITHDRAWAL_FEE_UNITS),
+      feeDestination,
+      receiveUsdc: usdcUnitsToAmount(amountUnits - WITHDRAWAL_FEE_UNITS),
+      expiresAt: intent.expiresAt,
+    };
+  } catch {
+    return { ok: false as const, error: "Testnet could not prepare this USDC withdrawal. Nothing was sent; check both wallets and try again." };
+  }
+}
+
+/** Consume a one-use reviewed intent and submit only its exact USDC payment. */
+export async function confirmWalletUsdcWithdrawal(intentId: string) {
+  if (isLocalPreview) return { ok: false as const, error: "Local preview cannot submit Testnet withdrawals." };
+  try {
+    const intent = await consumeConfirmationIntent(intentId, "wallet_usdc_withdrawal");
+    const payload = parseUsdcWithdrawalPayload(intent.payload);
+    if (!payload || payload.sender !== intent.walletAddress)
+      return { ok: false as const, error: "The saved withdrawal details are invalid. Review it again." };
+    const signer = await getAuthenticatedSigner(intent.ownerId);
+    if (signer.demo || signer.publicKey !== payload.sender)
+      return { ok: false as const, error: "Your signed-in wallet changed. Review the withdrawal again." };
+    const result = await submitPreparedUsdcPaymentAs(signer.secret, intent.transactionXdr, {
+      source: payload.sender, destination: payload.recipient, amountUnits: payload.amountUnits,
+      feeDestination: payload.feeDestination, feeUnits: payload.feeUnits,
+      memoType: payload.memoType, memo: payload.memo, feeStroops: intent.feeStroops,
+    });
+    if (result.ok || result.pending && result.hash) {
+      const activityLabelSaved = await recordWalletWithdrawalLabel({ ownerId: intent.ownerId, walletAddress: payload.sender, hash: result.hash });
+      if (result.ok) return { ok: true as const, hash: result.hash, link: txLink(result.hash),
+        amountUsdc: usdcUnitsToAmount(payload.amountUnits), feeUsdc: usdcUnitsToAmount(payload.feeUnits),
+        feeDestination: payload.feeDestination,
+        receiveUsdc: usdcUnitsToAmount(BigInt(payload.amountUnits) - BigInt(payload.feeUnits)), activityLabelSaved };
+      return { ok: false as const, pending: true as const, hash: result.hash, link: txLink(result.hash), activityLabelSaved,
+        error: "The transaction status is still unknown. Do not send it again; check the Testnet transaction." };
+    }
+    return { ok: false as const, ...(result.hash ? { hash: result.hash, link: txLink(result.hash) } : {}),
+      error: "The Testnet network did not confirm this withdrawal. Check its status before trying again." };
+  } catch {
+    return { ok: false as const, error: "The USDC withdrawal could not be confirmed. Check wallet activity before trying again." };
+  }
+}
+
+/** Cancel an unsubmitted reviewed USDC withdrawal. */
+export async function cancelWalletUsdcWithdrawal(intentId: string) {
+  if (isLocalPreview) return { ok: false as const };
+  try { return { ok: await cancelConfirmationIntent(intentId, "wallet_usdc_withdrawal") }; }
+  catch { return { ok: false as const }; }
+}

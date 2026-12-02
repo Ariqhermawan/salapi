@@ -3,6 +3,7 @@ import "server-only";
 import { StrKey } from "@stellar/stellar-sdk";
 import { parseCauseV1Campaign, type CauseV1Campaign } from "@/lib/cause-campaign-v1";
 import type { CauseV1CatalogCause, CauseV1CatalogResult } from "@/lib/cause-v1-catalog";
+import { causeV1RatingTotals } from "@/lib/cause-v1-detail";
 import { CAUSE_V1_MAX_ID, parseCauseV1Id } from "@/lib/cause-v1-route";
 import { isLocalPreview } from "@/lib/local-preview";
 import { causeCampaignV1Id, CONTRACTS, readContract, sc } from "@/lib/server/stellar";
@@ -24,7 +25,7 @@ export function causeV1Id(value: unknown, allowZero = false): bigint {
   return id;
 }
 
-async function verifiedDeployment(): Promise<string> {
+export async function verifiedCauseV1Deployment(): Promise<string> {
   const contractId = causeCampaignV1Id();
   if (!contractId || !StrKey.isValidContract(contractId)) throw new Error("Cause v1 is not configured.");
   const [version, token] = await Promise.all([
@@ -45,7 +46,7 @@ function publicCause(value: unknown): CauseV1Campaign {
 export async function publicCauseV1Page(beforeValue: unknown = "0") {
   try {
     const before = causeV1Id(beforeValue, true);
-    const contractId = await verifiedDeployment();
+    const contractId = await verifiedCauseV1Deployment();
     const [nowValue, rawValue] = await Promise.all([
       readContract(contractId, "clock"),
       readContract(contractId, "campaigns", [sc.u64(before), sc.u32(PAGE_SIZE)]),
@@ -74,7 +75,7 @@ export async function publicCauseV1Page(beforeValue: unknown = "0") {
 export async function publicCauseV1Detail(idValue: unknown, options: { allowUnlisted?: boolean } = {}) {
   try {
     const id = causeV1Id(idValue);
-    const contractId = await verifiedDeployment();
+    const contractId = await verifiedCauseV1Deployment();
     const campaign = publicCause(await readContract(contractId, "campaign", [sc.u64(id)]));
     if (campaign.id !== id.toString() || campaign.unlisted && !options.allowUnlisted)
       return { ok: false as const, error: "Cause not found." };
@@ -125,7 +126,7 @@ function verifiedPublication(campaign: CauseV1Campaign, stored: CatalogMetadata,
   return coverSrc ? { metadata, location, coverSrc, media } : null;
 }
 
-function catalogCause(campaign: CauseV1Campaign, stored: CatalogMetadata, contractId: string): CauseV1CatalogCause | null {
+export function projectCauseV1CatalogCause(campaign: CauseV1Campaign, stored: CatalogMetadata, contractId: string): CauseV1CatalogCause | null {
   try {
     const publication = verifiedPublication(campaign, stored, contractId);
     if (!publication) return null;
@@ -138,7 +139,7 @@ function catalogCause(campaign: CauseV1Campaign, stored: CatalogMetadata, contra
       location: publication.location, coverSrc: publication.coverSrc, media: publication.media,
       createdAt: campaign.createdAt, fundingDeadline: campaign.config.fundingDeadline, goal: campaign.goal, goalUsdCents,
       total: campaign.total, netTotal: campaign.netTotal, state: campaign.state, paused: campaign.paused, donorCount: campaign.donorCount,
-      recentDonorCount: null, recurring: campaign.config.recurring };
+      recentDonorCount: null, ratings: causeV1RatingTotals(campaign), recurring: campaign.config.recurring };
   } catch { return null; }
 }
 
@@ -156,19 +157,20 @@ export async function publicCauseV1PublishedDetail(idValue: unknown) {
 }
 
 /** Home discovery uses verified published records and keeps each on-chain page cursor. */
-export async function publicCauseV1Catalog(beforeValue: unknown = "0"): Promise<CauseV1CatalogResult> {
+export async function publicCauseV1Catalog(beforeValue: unknown = "0", browse = false): Promise<CauseV1CatalogResult> {
   if (isLocalPreview) return { ok: false, error: "Local preview does not read the Testnet Cause catalog." };
   const result = await publicCauseV1Page(beforeValue);
   if (!result.ok) return result;
   try {
     const { contractId, now, nextBefore, campaigns } = result.page;
-    const eligible = campaigns.filter(campaign => campaign.state === "Funding" && !campaign.paused
-      && BigInt(campaign.config.fundingDeadline) > BigInt(now));
+    const eligible = campaigns.filter(campaign => browse
+      ? campaign.state !== "Closed" || campaign.total !== "0"
+      : campaign.state === "Funding" && !campaign.paused && BigInt(campaign.config.fundingDeadline) > BigInt(now));
     const publications = eligible.length ? await readPublishedCauseV1CatalogMetadata(contractId, eligible.map(campaign => campaign.id)) : [];
     const published = new Map(publications.map(row => [row.campaignId, row]));
     const causes = eligible.flatMap(campaign => {
       const row = published.get(campaign.id);
-      const cause = row && catalogCause(campaign, row, contractId);
+      const cause = row && projectCauseV1CatalogCause(campaign, row, contractId);
       return cause ? [cause] : [];
     });
     const withCreatorNames = await Promise.all(causes.map(async cause => {
@@ -188,7 +190,7 @@ export async function publicCauseV1Metadata(draftIdValue: unknown) {
   try {
     const stored = await readPublishedCauseV1Metadata(draftIdValue);
     if (!stored.ok) throw new Error("Cause metadata is unavailable.");
-    const contractId = await verifiedDeployment();
+    const contractId = await verifiedCauseV1Deployment();
     if (stored.contractId !== contractId) throw new Error("Cause metadata deployment changed.");
     const campaign = publicCause(await readContract(contractId, "campaign", [sc.u64(causeV1Id(stored.campaignId))]));
     matchingMetadata(stored, campaign, contractId);

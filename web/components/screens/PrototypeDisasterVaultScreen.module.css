@@ -126,3 +126,5 @@
 [data-theme="dark"] .activityFilters button[aria-selected="true"] { background:#1c1c1c; color:#f7f7f7; }
 [data-theme="dark"] .payoutBlock { border-color:#3b4a7e; background:#20263d; }
 [data-theme="dark"] .groupHeader,[data-theme="dark"] .payoutBlock .ledgerRow + .ledgerRow { border-color:#353d5b; }
+
+.giftActions { display: grid; width: 100%; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
   canTransitionCauseReport, causeReportEvidencePurgeDue, causeReportReason, purgeCauseReportCandidates,
-  isCauseReportId, ownCauseReportsEnvelope, validCauseReportEvidencePath,
+  causeReportCampaignId, isCauseReportId, isCauseV2ReportId, ownCauseReportsEnvelope, validCauseReportEvidencePath,
 } from "../lib/cause-reports.ts";
 import { adminHostRoute, isAdminHost } from "../lib/admin-host.ts";
 import { renderCauseReportsInbox, type AdminCauseReport } from "../lib/admin-cause-reports-view.ts";
@@ -19,8 +19,14 @@ test("report reasons and cause IDs stay within the accepted report vocabulary", 
   assert.equal(causeReportReason("Money not used as promised"), "money_not_used");
   assert.equal(causeReportReason("not a reason"), null);
   assert.equal(isCauseReportId(causeId), true);
+  assert.equal(isCauseReportId("v2-42"), true);
+  assert.equal(isCauseV2ReportId("v2-42"), true);
+  assert.equal(isCauseV2ReportId("42"), false);
+  assert.equal(causeReportCampaignId("v2-42"), "42");
+  assert.equal(causeReportCampaignId("42"), "42");
   assert.equal(isCauseReportId("0"), false);
   assert.equal(isCauseReportId("18446744073709551616"), false);
+  assert.equal(isCauseReportId("v2-18446744073709551616"), false);
 });
 
 test("moderation allows only the decided status lifecycle", () => {
@@ -35,6 +41,7 @@ test("moderation allows only the decided status lifecycle", () => {
 
 test("evidence paths are bound to the reporter and cause", () => {
   assert.equal(validCauseReportEvidencePath(evidencePath, reporterId, causeId), true);
+  assert.equal(validCauseReportEvidencePath(reporterId + "/v2-" + causeId + "/00000000-0000-4000-8000-000000000002.jpg", reporterId, "v2-" + causeId), true);
   assert.equal(validCauseReportEvidencePath(evidencePath, "00000000-0000-4000-8000-000000000003", causeId), false);
   assert.equal(validCauseReportEvidencePath(evidencePath, reporterId, "43"), false);
   assert.equal(validCauseReportEvidencePath(reporterId + "/" + causeId + "/../private.jpg", reporterId, causeId), false);
@@ -140,6 +147,10 @@ test("database purge clears only evidence paths and marks them purged atomically
   assert.match(migration, /v_now \+ interval '90 days'/i);
   assert.doesNotMatch(migration, /delete from public\.cause_reports/i);
   assert.doesNotMatch(migration, /(?:insert into|update|delete from) public\.app_feedback\b/i);
+  const v2Migration = readFileSync(new URL("../supabase/migrations/20261202120000_cause_report_v2_ids.sql", import.meta.url), "utf8");
+  assert.match(v2Migration, /\^\(v2-\)\?\[1-9\]\[0-9\]/);
+  assert.match(v2Migration, /create or replace function public\.submit_cause_report/i);
+  assert.match(v2Migration, /p_subject_type = 'cause' and p_subject_id <> p_cause_id/i);
   const workflow = readFileSync(new URL("../../.github/workflows/cause-report-retention.yml", import.meta.url), "utf8");
   assert.match(workflow, /while true; do[\s\S]+?\.more/);
 });

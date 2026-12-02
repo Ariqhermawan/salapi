@@ -35,6 +35,7 @@ function load<T>(path: string, imports: Record<string, unknown>): T {
     if (name === "node:crypto") return { createHash };
     if (name === "react/jsx-runtime") return jsxRuntime;
     if (name === "@/lib/cause-v1-route") return causeRoutes;
+    if (name === "@/lib/cause-v1-detail") return causeDetail;
     if (Object.hasOwn(imports, name)) return imports[name];
     throw new Error(`Unexpected import ${name}`);
   } });
@@ -142,6 +143,21 @@ test("catalog preserves its on-chain pagination across hidden pages and distingu
   assert.ok(closedPage.ok); assert.equal(closedPage.page.causes.length, 0);
 });
 
+test("Donate browse shows listed proof and release history without exposing ended empty or hidden causes", async () => {
+  const h = catalogHarness([
+    publication("5", { state: "InReview", stages: [{ ratingsCount: 2, ratingsSum: 9 } as CauseV1Campaign["stages"][number]] }),
+    publication("4", { state: "Released" }),
+    publication("3", { state: "Closed", total: "0" }),
+    publication("2", { state: "Released", unlisted: true }),
+    publication("1", { paused: true }),
+  ]);
+  const result = await h.api.publicCauseV1Catalog("0", true);
+  assert.ok(result.ok);
+  assert.deepEqual(Array.from(result.page.causes, cause => cause.id), ["5", "4", "1"]);
+  assert.equal(result.page.causes[0].ratings?.count, 2);
+  assert.equal(result.page.causes[0].ratings?.sum, 9);
+});
+
 const { scanCauseV1DonationWindow: scan } = load<typeof import("../lib/server/causeV1Trending.ts")>("../lib/server/causeV1Trending.ts", { "@/lib/server/stellar": {} });
 const cursor = (ledger: number, tx = 0xffff_ffff) => `${((BigInt(ledger) << 32n) | BigInt(tx)).toString().padStart(19, "0")}-${tx === 0xffff_ffff ? "4294967295" : "0000000001"}`;
 
@@ -230,14 +246,17 @@ test("Trending requires a continuous cursor and matching successful committed re
 
 test("catalog route accepts only a single bounded cursor and opts out of caching", async () => {
   const calls: string[] = [];
+  const browseArgs: boolean[] = [];
   const api = load<typeof import("../app/api/public/cause-campaign-v1/catalog/route.ts")>("../app/api/public/cause-campaign-v1/catalog/route.ts", {
-    "@/lib/server/causeCampaignV1": { publicCauseV1Catalog: async (cursor: string) => { calls.push(cursor); return { ok: true }; } },
+    "@/lib/server/causeCampaignV1": { publicCauseV1Catalog: async (cursor: string, browse: boolean) => { calls.push(cursor); browseArgs.push(browse); return { ok: true }; } },
   });
-  for (const suffix of ["?before=1&before=2", "?wallet=1", "?before=18446744073709551616"]) {
+  for (const suffix of ["?before=1&before=2", "?wallet=1", "?scope=browse&scope=browse", "?scope=private", "?before=18446744073709551616"]) {
     assert.equal((await api.GET(new Request(`${site}/${suffix}`))).status, 400);
   }
   const response = await api.GET(new Request(`${site}/?before=42`));
-  assert.deepEqual(calls, ["42"]);
+  assert.equal((await api.GET(new Request(`${site}/?before=43&scope=browse`))).status, 200);
+  assert.deepEqual(calls, ["42", "43"]);
+  assert.deepEqual(browseArgs, [false, true]);
   assert.equal(response.status, 200);
   assert.equal(response.headers.get("Cache-Control"), "no-store");
 });
@@ -324,6 +343,8 @@ test("published route renders the actual detail screen with the selected proof t
     "react": React, "react-dom": ReactDOM,
     "next/navigation": { useRouter: () => ({}) },
     "@phosphor-icons/react": new Proxy({}, { get: () => () => null }),
+    "@/components/ui/FloatingCauseHeader": { default: () => null, CausePageTitle: ({ title }: { title: string }) => React.createElement("h1", null, title) },
+    "@/components/ui/CauseOrganizerRow": { default: () => null },
     "@/app/cause-v1-actions": {}, "@/lib/ui/useGoBack": { useGoBack: () => () => {} },
     "@/lib/cause-v1-detail": causeDetail,
     "./CauseV1DetailSource.module.css": { default: {} },

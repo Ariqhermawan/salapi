@@ -10,7 +10,7 @@ import { StrKey } from "@stellar/stellar-sdk";
 import { receiveDestination, receiveShareData } from "../lib/receive.ts";
 import { PREVIEW_WALLET } from "../lib/local-preview.ts";
 import { receiveCopy } from "../lib/i18n/receive.ts";
-import { xlmDepositCopy } from "../lib/i18n/xlm-deposit.ts";
+import { usdcDepositCopy } from "../lib/i18n/usdc-deposit.ts";
 import { moneyCopy, moneyMessage } from "../lib/i18n/revamp-money.ts";
 import { DICTS } from "../lib/i18n/dictionaries.ts";
 import { LOCALES, type Locale } from "../lib/i18n/config.ts";
@@ -22,6 +22,14 @@ const address = "GCUBT6T7SMQKJE5L2TJLUQQPSBBU5GVHALGLWWECEJUIV2YFFCSXGHY7";
 const otherAddress = "GAVWJIZ45MHV2KWBHNBBB7YHU5CPTIDD3YONC4ZNP7IGE6Z3C777OV4H";
 const account = (handle: string | null = "fixture_user", id = ownerId, publicKey: string | null = address): AccountDetailsResult => ({ ok: true,
   account: { ownerId: id, email: "private@example.invalid", address: publicKey, handle, receiptPhotoConsent: false, transferPreviewPhotoConsent: false, identityUnavailable: false } });
+const usdcModule = {} as { STELLAR_TESTNET_USDC: { issuer: string }; usdcPaymentRequestUri(address: string): string };
+runInNewContext(ts.transpileModule(readFileSync(new URL("../lib/usdc.ts", import.meta.url), "utf8"), {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+}).outputText, { exports: usdcModule, URLSearchParams, require(name: string) {
+  if (name === "./wallet-activity") return { USDC_TESTNET_ISSUER: "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5" };
+  throw Error(`Unexpected USDC helper dependency ${name}`);
+} });
+const { STELLAR_TESTNET_USDC, usdcPaymentRequestUri } = usdcModule;
 function deferred<T>() {
   let resolve!: (value: T) => void;
   let reject!: (error: unknown) => void;
@@ -35,14 +43,16 @@ type Share = (data: ShareData) => Promise<void>;
 
 // Execute the actual screen handlers/effects and render returned JSX through
 // React. Auth, server reads and browser APIs alone are isolated fixtures.
-function setup(options: { locale?: Locale; configured?: boolean; localPreview?: boolean; share?: Share; copy?: (value: string) => Promise<void> } = {}) {
+function setup(options: { locale?: Locale; configured?: boolean; localPreview?: boolean; share?: Share; copy?: (value: string) => Promise<void>; trustlineEnabled?: boolean; trustlineAuthorizationBlocked?: boolean; trustlineSetupReady?: boolean } = {}) {
   const locale = options.locale ?? "en";
   const cells: unknown[] = [];
   const effects = new Map<number, Effect>();
   const scheduled = new Map<number, Effect>();
   const reads: { owner: string; result: ReturnType<typeof deferred<AccountDetailsResult>> }[] = [];
   const user = deferred<{ data: { user: { id: string } | null }; error: { name: string } | null }>();
-  const calls = { shares: [] as ShareData[], copies: [] as string[], focuses: [] as string[], auth: 0, unsubscribed: 0 };
+  const calls = { shares: [] as ShareData[], copies: [] as string[], focuses: [] as string[], auth: 0, unsubscribed: 0, usdcReads: 0 };
+  let trustlineEnabled = options.trustlineEnabled ?? true;
+  let activeAddress = address;
   let listener: AuthListener = () => {};
   let cursor = 0;
   const hooks = {
@@ -84,7 +94,13 @@ function setup(options: { locale?: Locale; configured?: boolean; localPreview?: 
         QRCodeSVG: (props: { value: string }) => React.createElement("svg", { "data-qr-value": props.value }),
         QRCodeCanvas: (props: { value: string }) => React.createElement("canvas", { "data-qr-canvas": props.value }),
       };
-      if (name === "@/app/account-details-actions") return { accountDetails(owner: string) { const result = deferred<AccountDetailsResult>(); reads.push({ owner, result }); return result.promise; } };
+      if (name === "@/app/account-details-actions") return { accountDetails(owner: string) { const result = deferred<AccountDetailsResult>(); reads.push({ owner, result }); void result.promise.then(value => { if (value.ok && value.account.address) activeAddress = value.account.address; }); return result.promise; } };
+      if (name === "@/app/usdc-wallet-actions") return {
+        async walletUsdcState() {
+          calls.usdcReads++;
+          return { ok: true as const, address: activeAddress, trustlineEnabled, trustlineAuthorizationBlocked: options.trustlineAuthorizationBlocked ?? false, balance: "12.5", balanceUnits: "125000000", networkFeeReady: true, trustlineSetupReady: options.trustlineSetupReady ?? true, withdrawalAvailable: true, withdrawalUnavailable: "", withdrawalFeeUnits: "2500000" };
+        }, enableWalletUsdc: async () => { trustlineEnabled = true; return { ok: true as const, alreadyEnabled: false as const }; },
+      };
       if (name === "@/lib/supabase/env") return { supabaseConfigured: () => options.configured ?? true };
       if (name === "@/lib/supabase/client") return { createSupabaseBrowser() { calls.auth++; return { auth: {
         getUser: () => user.promise,
@@ -93,7 +109,8 @@ function setup(options: { locale?: Locale; configured?: boolean; localPreview?: 
       if (name === "@/lib/receive") return { receiveDestination, receiveShareData };
       if (name === "@/lib/receive-poster") return { drawReceivePoster: async () => null };
       if (name === "@/lib/i18n/receive") return { receiveCopy };
-      if (name === "@/lib/i18n/xlm-deposit") return { xlmDepositCopy };
+      if (name === "@/lib/i18n/usdc-deposit") return { usdcDepositCopy };
+      if (name === "@/lib/usdc") return { STELLAR_TESTNET_USDC, usdcPaymentRequestUri };
       if (name === "@/lib/i18n/revamp-money") return { moneyCopy, moneyMessage };
       if (name === "@/components/I18nProvider") return { useT: () => ({ locale, t: translated }) };
       if (name === "./PrototypeDoodle") return { __esModule: true, default: () => null };
@@ -121,20 +138,21 @@ function setup(options: { locale?: Locale; configured?: boolean; localPreview?: 
     if (!React.isValidElement<Record<string, unknown>>(node)) return [];
     return [node, ...nodes(node.props.children as React.ReactNode)];
   }
+  function button(label: string) { return nodes(render()).find(node => node.props.children === label && typeof node.props.onClick === "function"); }
   function shareButton() { const button = nodes(render()).find(node => node.props.onClick && node.props.kind === "primary"); assert.ok(button); return button; }
   async function openGuidance() {
-    const button = nodes(render()).find(node => node.type === "button" && node.props.children === xlmDepositCopy(locale).stepsTitle);
+    const button = nodes(render()).find(node => node.type === "button" && node.props.children === usdcDepositCopy(locale).stepsTitle);
     assert.ok(button, "verified Receive screen should offer the safety guidance sheet");
     (button.props.onClick as () => void)();
     return render();
   }
   async function copyMainAddress() {
-    const button = nodes(render()).find(node => node.type === "button" && node.props["aria-label"] === xlmDepositCopy(locale).copy);
+    const button = nodes(render()).find(node => node.type === "button" && node.props["aria-label"] === usdcDepositCopy(locale).copy);
     assert.ok(button, "Receive screen should copy the verified full address");
     await (button.props.onClick as () => Promise<void>)();
   }
   function selectMemo() {
-    const tab = nodes(render()).find(node => node.props.role === "tab" && node.props.children === xlmDepositCopy(locale).memo);
+    const tab = nodes(render()).find(node => node.props.role === "tab" && node.props.children === usdcDepositCopy(locale).memo);
     assert.ok(tab, "Receive screen should expose the memo code tab");
     (tab.props.onClick as () => void)();
     return render();
@@ -149,7 +167,7 @@ function setup(options: { locale?: Locale; configured?: boolean; localPreview?: 
     assert.ok(tab);
     (tab.props.onKeyDown as (event: { key: string; preventDefault(): void }) => void)({ key, preventDefault() {} });
   }
-  return { render, reads, user, calls, html: () => renderToStaticMarkup(render()), shareButton,
+  return { render, reads, user, calls, html: () => renderToStaticMarkup(render()), shareButton, button,
     openGuidance,
     copyMainAddress,
     selectMemo,
@@ -175,21 +193,31 @@ test("username builds a valid Send URL; public address is QR/copy text and never
   assert.equal(StrKey.isValidEd25519PublicKey(address), true);
   const handle = receiveDestination(address, "fixture_user", "https://salapi.app");
   assert.deepEqual(handle, { kind: "username", value: "https://salapi.app/send?to=fixture_user", display: "@fixture_user" });
-  assert.deepEqual(receiveShareData(handle!, "Testnet XLM"), { title: "Salapi", text: "Testnet XLM", url: handle!.value });
+  assert.deepEqual(receiveShareData(handle!, "Circle-issued Testnet USDC"), { title: "Salapi", text: "Circle-issued Testnet USDC", url: handle!.value });
   const raw = receiveDestination(address, null, "https://salapi.app");
   assert.deepEqual(raw, { kind: "address", value: address, display: address });
-  assert.deepEqual(receiveShareData(raw!, "Testnet XLM"), { title: "Salapi", text: `Testnet XLM\n${address}` });
-  assert.equal("url" in receiveShareData(raw!, "Testnet XLM"), false);
+  assert.deepEqual(receiveShareData(raw!, "Circle-issued Testnet USDC"), { title: "Salapi", text: `Circle-issued Testnet USDC\n${address}` });
+  assert.equal("url" in receiveShareData(raw!, "Circle-issued Testnet USDC"), false);
   assert.equal(receiveDestination(null, "fixture_user", "https://salapi.app"), null);
   for (const invalid of ["", "not-an-address", "S" + "A".repeat(55)]) assert.equal(receiveDestination(invalid, "fixture_user", "https://salapi.app"), null);
   assert.equal(receiveDestination(address, "bad?handle", "https://salapi.app")?.kind, "address");
   assert.equal(receiveDestination(address, "fixture_user", "javascript:alert(1)"), null);
 });
 
+test("USDC payment QR binds only Circle-issued Testnet USDC and a verified destination", () => {
+  const uri = new URL(usdcPaymentRequestUri(address));
+  assert.equal(uri.protocol, "web+stellar:"); assert.equal(uri.pathname, "pay");
+  assert.equal(uri.searchParams.get("destination"), address);
+  assert.equal(uri.searchParams.get("asset_code"), "USDC");
+  assert.equal(uri.searchParams.get("asset_issuer"), STELLAR_TESTNET_USDC.issuer);
+  assert.equal(uri.searchParams.get("network_passphrase"), "Test SDF Network ; September 2015");
+  assert.deepEqual([...uri.searchParams.keys()].sort(), ["asset_code", "asset_issuer", "destination", "network_passphrase"]);
+});
+
 for (const locale of LOCALES) {
   test(`${locale}: the address QR and separate Salapi link use the verified wallet identity`, async () => {
     const h = setup({ locale, share: async () => {} }); await ready(h); const html = h.html();
-    assert.match(html, new RegExp(`data-qr-value="${address}"`));
+    assert.ok(html.includes(usdcPaymentRequestUri(address).replaceAll("&", "&amp;")));
     assert.ok(html.includes("@fixture_user"));
     assert.ok(html.includes(address.toLowerCase().slice(0, 28)));
     assert.ok(html.includes(address.toLowerCase().slice(28)));
@@ -200,7 +228,7 @@ for (const locale of LOCALES) {
   test(`${locale}: verified Receive opens the localized pre-send safety sheet`, async () => {
     const h = setup({ locale }); await ready(h);
     await h.openGuidance();
-    const copy = xlmDepositCopy(locale);
+    const copy = usdcDepositCopy(locale);
     const html = h.html();
     assert.match(html, /<dialog/);
     for (const line of [copy.stepsTitle, copy.step1, copy.memoHint, copy.step2, copy.step3, copy.inactive, copy.gotIt]) assert.ok(html.includes(line));
@@ -210,7 +238,7 @@ for (const locale of LOCALES) {
   test(`${locale}: no-handle share opens a poster with its verified address and copy action`, async () => {
     const h = setup({ locale, share: async () => {} }); await ready(h, account(null)); const html = h.html();
     assert.ok(html.includes(address)); assert.ok(html.includes(receiveCopy(locale).addressHint));
-    assert.ok(html.includes(receiveCopy(locale).addressScan)); assert.match(html, new RegExp(`data-qr-value="${address}"`));
+    assert.ok(html.includes(usdcDepositCopy(locale).scan)); assert.ok(html.includes(usdcPaymentRequestUri(address).replaceAll("&", "&amp;")));
     assert.doesNotMatch(html, /send\?to=|salapi\.app\/[A-Z2-7]{56}/); await h.share();
     const posterHtml = h.html();
     assert.match(posterHtml, /<dialog/);
@@ -231,35 +259,61 @@ test("clipboard fallback matches the selected share action", async () => {
 });
 test("address copy uses the exact verified wallet key; the absent memo never gets a fake QR or copy value", async () => {
   const h = setup(); await ready(h);
-  assert.equal(h.selectedTab(xlmDepositCopy("en").addressTab), true);
+  assert.equal(h.selectedTab(usdcDepositCopy("en").addressTab), true);
   await h.copyMainAddress();
   assert.deepEqual(h.calls.copies, [address]);
   h.selectMemo();
   const html = h.html();
-  assert.equal(h.selectedTab(xlmDepositCopy("en").memo), true);
-  assert.ok(html.includes(xlmDepositCopy("en").memoValue));
+  assert.equal(h.selectedTab(usdcDepositCopy("en").memo), true);
+  assert.ok(html.includes(usdcDepositCopy("en").memoValue));
   assert.doesNotMatch(html, /data-qr-value/);
   assert.doesNotMatch(html, /aria-label="Copy memo"/);
   h.cleanup();
 });
 test("the Receive code tabs follow keyboard arrow and Home navigation", async () => {
   const h = setup(); await ready(h);
-  h.pressTabKey(xlmDepositCopy("en").addressTab, "ArrowRight");
-  assert.equal(h.selectedTab(xlmDepositCopy("en").memo), true);
+  h.pressTabKey(usdcDepositCopy("en").addressTab, "ArrowRight");
+  assert.equal(h.selectedTab(usdcDepositCopy("en").memo), true);
   assert.deepEqual(h.calls.focuses, ["receive-tab-memo"]);
-  h.pressTabKey(xlmDepositCopy("en").memo, "Home");
-  assert.equal(h.selectedTab(xlmDepositCopy("en").addressTab), true);
+  h.pressTabKey(usdcDepositCopy("en").memo, "Home");
+  assert.equal(h.selectedTab(usdcDepositCopy("en").addressTab), true);
   assert.deepEqual(h.calls.focuses, ["receive-tab-memo", "receive-tab-address"]);
   h.cleanup();
 });
 test("local preview QR holds the example wallet address and warns against deposits", () => {
   const h = setup({ localPreview: true });
   const html = h.html();
-  assert.match(html, new RegExp(`data-qr-value="${PREVIEW_WALLET.address}"`));
-  assert.ok(html.includes(xlmDepositCopy("en").previewTitle));
-  assert.ok(html.includes(xlmDepositCopy("en").previewBody));
+  assert.ok(html.includes(usdcPaymentRequestUri(PREVIEW_WALLET.address).replaceAll("&", "&amp;")));
+  assert.ok(html.includes(usdcDepositCopy("en").previewTitle));
+  assert.ok(html.includes(usdcDepositCopy("en").previewBody));
   assert.doesNotMatch(html, /send\?to=/);
   assert.equal(h.reads.length, 0);
+  h.cleanup();
+});
+test("Receive withholds the USDC payment QR until the exact trustline is active", async () => {
+  const h = setup({ trustlineEnabled: false }); await ready(h);
+  let html = h.html();
+  assert.doesNotMatch(html, /web\+stellar:pay|data-qr-value/);
+  const enable = h.button(usdcDepositCopy("en").enable);
+  assert.ok(enable, html); (enable.props.onClick as () => void)(); await flush();
+  html = h.html();
+  assert.ok(html.includes(usdcPaymentRequestUri(address).replaceAll("&", "&amp;")));
+  h.cleanup();
+});
+test("Receive trustline setup stays disabled when Horizon reserve and fee checks fail", async () => {
+  const h = setup({ trustlineEnabled: false, trustlineSetupReady: false }); await ready(h);
+  const html = h.html();
+  assert.doesNotMatch(html, /web\+stellar:pay|data-qr-value/);
+  assert.ok(html.includes("More Testnet balance is required"));
+  const enable = h.button(usdcDepositCopy("en").enable);
+  assert.ok(enable, html); assert.equal(enable.props.disabled, true); h.cleanup();
+});
+test("Receive blocks unauthorized USDC trustlines without offering impossible setup or a QR", async () => {
+  const h = setup({ trustlineEnabled: false, trustlineAuthorizationBlocked: true }); await ready(h);
+  const html = h.html();
+  assert.doesNotMatch(html, /web\+stellar:pay|data-qr-value/);
+  assert.ok(html.includes(usdcDepositCopy("en").authorizationBlocked));
+  assert.equal(h.button(usdcDepositCopy("en").enable), undefined);
   h.cleanup();
 });
 test("unsupported share falls back to clipboard; cancellation does not copy", async () => {

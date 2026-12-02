@@ -3,6 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
+import { VaultGiftShareSheet } from "@/components/ui/VaultGift";
 import AccountAvatar from "@/components/AccountAvatar";
 import { Ico } from "@/components/ui/icons";
 import type { Locale } from "@/lib/i18n/config";
@@ -43,6 +44,7 @@ export default function ActivityReceiptSheet({ receipt, address, identities, loc
   const closeButton = useRef<HTMLButtonElement>(null);
   const clickedBackdrop = useRef(false);
   const titleId = useId();
+  const [giftShareOpen, setGiftShareOpen] = useState(false);
   const [copyStatus, setCopyStatus] = useState<"copied" | "failed" | null>(null);
   const h = activityCopy(locale);
   const m = moneyCopy(locale);
@@ -78,6 +80,7 @@ export default function ActivityReceiptSheet({ receipt, address, identities, loc
   const stellarHref = explorerUrl(receipt.hash);
   const feeHref = fee.status === "available" && fee.transactionHash !== receipt.hash ? explorerUrl(fee.transactionHash) : null;
   const purposeHref = activityContextHref(context);
+  const isVaultGift = !received && context?.type === "disaster-contribution" && asset.code === "XLM";
   const isCampaign = context?.type.startsWith("campaign-");
   const title = context ? h(context.type) : h(received ? "received" : "sent", { asset: asset.code });
 
@@ -113,7 +116,7 @@ export default function ActivityReceiptSheet({ receipt, address, identities, loc
     }
   }
 
-  return <dialog
+  return <><dialog
     ref={dialog}
     id={`activity-receipt-${receipt.id}`}
     className={styles.dialog}
@@ -210,8 +213,12 @@ export default function ActivityReceiptSheet({ receipt, address, identities, loc
         {purposeHref ? <Link className={styles.purposeLink} href={purposeHref} onClick={onClose}>
           {h(isCampaign ? "viewCampaign" : "viewPurpose")}
         </Link> : null}
+        {isVaultGift && stellarHref && <button type="button" className={styles.purposeLink} onClick={() => setGiftShareOpen(true)}>Share</button>}
         <p>{h("testnetDisclaimer")}</p>
       </footer>
     </div>
-  </dialog>;
+  </dialog>
+  {giftShareOpen && stellarHref && <VaultGiftShareSheet amount={`${activityStroopsToXlm(receipt.amountStroops)} XLM`} url={stellarHref}
+    onClose={() => setGiftShareOpen(false)} />}
+  </>;
 }

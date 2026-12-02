@@ -15,7 +15,7 @@
 .tile[data-pick="new"] .tag svg { color: #a5d8ff; }
 .tile[data-pick="almost"] .tag svg { color: #7ee2a8; }
 .body { min-width: 0; }
-.title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; font-size: 16px; font-weight: 500; line-height: 24px; letter-spacing: -.011em; text-shadow: 0 1px 2px #00000080; }
+.title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; font-size: 16px; font-weight: 600; line-height: 24px; letter-spacing: -.011em; text-shadow: 0 1px 2px #00000080; }
 .foot { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; margin-top: 6px; font-size: 12px; font-weight: 500; line-height: 16px; font-variant-numeric: tabular-nums; }
 .progress { display: block; height: 6px; border-radius: 99px; background: #ffffff47; overflow: hidden; }
 .progress > span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #2547d0, #4d82ff); }
@@ -84,3 +84,9 @@
 :global([data-fit="short"]) .state[data-empty] .emptyArt { display:none; }
 :global([data-fit="short"]) .state[data-empty] .createSlot { margin-top:12px; }
 @media (prefers-reduced-motion: reduce) { .tile, .categoryButton, .categoryButton > svg:last-child, .categoryCell { transition: none; } .popover { animation: none; } }
+
+.categorySlot[data-look="chip"] { min-width: 48px; justify-content: flex-end; }
+.categorySlot[data-look="chip"] .categoryButton { gap: 8px; height: 40px; padding: 0 14px; border-radius: 8px; font-size: 16px; line-height: 24px; }
+.categorySlot[data-look="chip"] .categoryButton::after { content: none; }
+@container (max-width: 124px) { .categorySlot[data-look="chip"] .categoryButton > span { display: none; } }
+@container (max-width: 75px) { .categorySlot[data-look="chip"] .categoryButton > svg:last-child { display: none; } }

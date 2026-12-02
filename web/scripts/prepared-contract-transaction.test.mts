@@ -37,6 +37,11 @@ function setup() {
       Networks, StrKey, nativeToScVal, scValToNative, Address, Account, xdr, SorobanDataBuilder, BASE_FEE },
     "@/lib/arisan-funding-fees": { bufferedFundingResourceFee: () => 0n, FUNDING_FEE_LIMIT_ERROR: "fee cap", transactionFeeWithinCap: () => true, validTransactionFee: () => true },
     "@/lib/money": { pesosToStroopsExact: () => 0n },
+    "@/lib/usdc": {
+      STELLAR_TESTNET_USDC: { code: "USDC", issuer: "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5" },
+      usdcToUnitsExact: () => null,
+      usdcUnitsToAmount() { throw Error("Unexpected USDC amount conversion"); },
+    },
     "@/lib/disaster-v4-contract": { disasterV4ContractId: () => null },
     "@/lib/local-preview": { isLocalPreview: false },
     "@/lib/server/walletReadiness": { getTestnetNativeBalance: async () => 0n },

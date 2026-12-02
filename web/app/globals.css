@@ -463,3 +463,14 @@ input:disabled,button:disabled { cursor:not-allowed; }
   .sl-lift { transition: none; }
 }
 
+
+.sl-organizer-rating {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.sl-organizer-rating > svg { flex: none; color: #eba900; }
+.sl-app-frame .sl-cause-title { font-weight: 600; }

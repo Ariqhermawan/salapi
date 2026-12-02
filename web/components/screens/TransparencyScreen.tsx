@@ -11,6 +11,8 @@ import { CURRENCY, formatLocalAmount } from "@/lib/ui/currency";
 import { formatStroops } from "@/lib/format-stroops";
 import { causeProgressPercent } from "@/lib/cause-v2-disaster-feed";
 import { splitStroopsEqually } from "@/lib/disaster";
+import { VaultGiftCard, VaultGiftShareSheet } from "@/components/ui/VaultGift";
+import { activityStroopsToXlm } from "@/lib/wallet-activity";
 import DisasterControls from "@/components/DisasterControls";
 import DisasterPartnersV4 from "@/components/DisasterPartnersV4";
 import DisasterNgoDirectory from "@/components/screens/DisasterNgoDirectory";
@@ -135,7 +137,8 @@ export default function TransparencyScreen({ initialPhase = "view" }: { initialP
   const [phase, setPhase] = useState<"view" | "amount" | "processing" | "done">(initialPhase);
   const [controlsOpen, setControlsOpen] = useState(false);
   const [amount, setAmount] = useState("");
-  const [done, setDone] = useState<{ link: string; hash: string; amountLabel: string } | null>(null);
+  const [done, setDone] = useState<{ link: string; hash: string; amount: string; amountLabel: string } | null>(null);
+  const [giftShareOpen, setGiftShareOpen] = useState(false);
   const [err, setErr] = useState("");
   const photoTrack = useRef<HTMLDivElement>(null);
   const [transitionPending, start] = useTransition();
@@ -185,10 +188,11 @@ export default function TransparencyScreen({ initialPhase = "view" }: { initialP
         const result = await submission.run(() => disasterV4Contribute({ amount, currency }));
         if (!result) { await refresh(); setPhase("amount"); return; }
         if (result.ok && /^[a-f0-9]{64}$/i.test(result.hash)
-          && result.link === `https://stellar.expert/explorer/testnet/tx/${result.hash}`) {
+          && result.link === `https://stellar.expert/explorer/testnet/tx/${result.hash}`
+          && /^[1-9]\d{0,18}$/.test(result.amountStroops)) {
           // Read the post-confirmation contract balance before showing the receipt.
           await refresh();
-          setDone({ link: result.link, hash: result.hash, amountLabel: label });
+          setDone({ link: result.link, hash: result.hash, amount: `${activityStroopsToXlm(result.amountStroops)} XLM`, amountLabel: label });
           setPhase("done");
           return;
         } else {
@@ -274,6 +278,7 @@ export default function TransparencyScreen({ initialPhase = "view" }: { initialP
             valueless Testnet tokens.
           </p>
         </section>
+        <VaultGiftCard amount={done.amount} />
         <div className={styles.detailCard} style={{ marginTop: 17 }}>
           <h3>Public pool balance</h3>
           <p>
@@ -298,15 +303,14 @@ export default function TransparencyScreen({ initialPhase = "view" }: { initialP
           )}
         </div>
         <div className={styles.actionPair}>
-          <Btn
-            onClick={() => {
-              setDone(null);
-              setPhase("view");
-            }}
-          >
-            View the pool
-          </Btn>
+          <Btn kind="secondary" onClick={() => {
+            setDone(null);
+            if (initialPhase === "amount") router.replace("/vault?tab=activity");
+            else setPhase("view");
+          }}>Done</Btn>
+          <Btn onClick={() => setGiftShareOpen(true)}>Share</Btn>
         </div>
+        {giftShareOpen && <VaultGiftShareSheet amount={done.amount} url={done.link} onClose={() => setGiftShareOpen(false)} />}
         <footer className={styles.footer}>
           <PoweredByStellar />
         </footer>
@@ -541,7 +545,7 @@ export default function TransparencyScreen({ initialPhase = "view" }: { initialP
             </div>
             <div className={styles.disasterFeatureCopy}>
               <p className={styles.disasterStatus}><i aria-hidden="true" />Ongoing disaster</p>
-              <h2 id="disaster-feature-title">{featured.title}</h2>
+              <h2 id="disaster-feature-title" className="sl-cause-title">{featured.title}</h2>
               <p className={styles.disasterLocation}>{featured.location}</p>
               <div className={styles.disasterProgress} role="img" aria-label={`${causeProgressPercent(featured.raised, featured.goal)}% of the cause goal raised`}>
                 <span style={{ width: `${causeProgressPercent(featured.raised, featured.goal)}%` }} />

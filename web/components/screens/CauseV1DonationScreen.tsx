@@ -440,7 +440,7 @@ export default function CauseV1DonationScreen({ campaign, metadata: metadataValu
       {step === "amount" && <>
         <section className={styles.causeCard}>
           {cover && <Image src={cover} width={72} height={72} alt="" loading="eager" unoptimized />}
-          <div><strong>{campaign.title}</strong><small>{organizer}</small>
+          <div><strong className="sl-cause-title">{campaign.title}</strong><small>{organizer}</small>
             {BigInt(campaign.goal) > 0n && <><span className={styles.miniProgress}><i style={{ width: `${Math.min(100, Math.round(Number(BigInt(campaign.netTotal) * 10_000n / BigInt(campaign.goal)) / 100))}%` }} /></span>
               <small>{`${formatStroops(campaign.netTotal, xlmPriceUsd ?? 0) ?? "—"} raised of ${formatStroops(campaign.goal, xlmPriceUsd ?? 0) ?? "—"}`}</small></>}
           </div>

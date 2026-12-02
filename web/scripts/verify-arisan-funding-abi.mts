@@ -46,6 +46,12 @@ type ScBuilders = Record<string, (value: never) => sdk.xdr.ScVal>;
 const stellar = load<{ sc: ScBuilders; CONTRACTS: { tokenXlmSac: string } }>(compile("../lib/server/stellar.ts"), {
   "@stellar/stellar-sdk": sdk, "@/lib/money": money, "@/lib/local-preview": { isLocalPreview: false },
   "@/lib/arisan-funding-fees": feePolicy,
+  "@/lib/usdc": {
+    STELLAR_TESTNET_USDC: { code: "USDC", issuer: "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5" },
+    usdcToUnitsExact: () => null,
+    usdcUnitsToAmount() { throw Error("Unexpected USDC amount conversion"); },
+  },
+  "@/lib/disaster-v4-contract": { disasterV4ContractId: () => null },
   "@/lib/server/walletReadiness": {},
 });
 const decodedSamples: { name: string; decoded: unknown }[] = [];
