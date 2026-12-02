@@ -10,6 +10,7 @@ const en = {
   previewShareHint: "On by default; you can turn it off separately from receipt sharing. Any signed-in user who enters your exact registered username can see your current account photo before sending. Your email stays private.",
   shareHint: "On by default; you can turn it off. Your current photo appears on confirmed transfer receipts for their participants, not in a public user directory. Your email stays private. Turning this off stops future sharing; photos or links already loaded or copied may remain.",
   saved: "Photo sharing preference saved.", saving: "Saving…", saveError: "The change could not be confirmed. Retry loading to check before saving again.",
+  limits: "Limits", limitsHint: "Your level, the organizer fee it allows, and your identity check.",
   verification: "Identity verification", verificationHint: "Separate demo flow. This does not verify your account or enable real-money payments.",
 };
 type Copy = typeof en;
@@ -26,6 +27,7 @@ const copies: Record<Locale, Copy> = {
     previewShareHint: "Aktif secara default; dapat dimatikan terpisah dari izin bukti transfer. Pengguna yang login dan memasukkan username terdaftar Anda dengan tepat dapat melihat foto akun sebelum mengirim. Email tetap privat.",
     shareHint: "Aktif secara default; dapat dimatikan. Foto Anda muncul di bukti transfer terkonfirmasi untuk pihak transaksi, bukan di direktori pengguna publik. Email tetap privat. Menonaktifkan menghentikan pembagian berikutnya; foto atau tautan yang sudah dimuat atau disalin bisa tetap tersimpan.",
     saved: "Preferensi berbagi foto tersimpan.", saving: "Menyimpan…", saveError: "Perubahan belum dapat dikonfirmasi. Muat ulang untuk mengecek sebelum menyimpan lagi.",
+    limits: "Batas", limitsHint: "Level Anda, biaya penyelenggara yang diizinkan, dan pemeriksaan identitas Anda.",
     verification: "Verifikasi identitas", verificationHint: "Alur demo terpisah. Tidak memverifikasi akun atau mengaktifkan pembayaran uang nyata.",
   },
   tl: {
@@ -39,6 +41,7 @@ const copies: Record<Locale, Copy> = {
     previewShareHint: "Naka-on bilang default; maaaring i-off nang hiwalay sa pagbabahagi sa resibo. Makikita ng naka-sign in na user ang larawan bago magpadala kung eksakto ang rehistradong username. Pribado ang email.",
     shareHint: "Naka-on bilang default; maaaring i-off. Makikita ang larawan sa kumpirmadong resibo ng mga kalahok, hindi sa pampublikong directory. Pribado ang email. Ang pag-off ay humihinto sa susunod na pagbabahagi; maaaring manatili ang na-load o nakopyang larawan at link.",
     saved: "Na-save ang preference sa larawan.", saving: "Sine-save…", saveError: "Hindi makumpirma ang pagbabago. I-load muli bago mag-save ulit.",
+    limits: "Mga limitasyon", limitsHint: "Ang iyong level, ang bayad ng organizer na pinapayagan nito, at ang pagsusuri ng pagkakakilanlan.",
     verification: "Pag-verify ng identidad", verificationHint: "Hiwalay na demo. Hindi nito bine-verify ang account o pinapagana ang totoong pagbabayad.",
   },
   vi: {
@@ -52,6 +55,7 @@ const copies: Record<Locale, Copy> = {
     previewShareHint: "Mặc định bật; có thể tắt riêng với chia sẻ biên nhận. Người dùng đã đăng nhập nhập đúng tên đã đăng ký có thể xem ảnh tài khoản trước khi gửi. Email vẫn riêng tư.",
     shareHint: "Mặc định bật; có thể tắt. Ảnh hiện trong biên nhận giao dịch đã xác nhận cho các bên tham gia, không phải danh bạ công khai. Email vẫn riêng tư. Tắt sẽ ngừng chia sẻ tiếp; ảnh hoặc liên kết đã tải hay sao chép có thể còn được giữ lại.",
     saved: "Đã lưu tùy chọn chia sẻ ảnh.", saving: "Đang lưu…", saveError: "Chưa xác nhận được thay đổi. Tải lại để kiểm tra trước khi lưu tiếp.",
+    limits: "Giới hạn", limitsHint: "Cấp của bạn, phí người tổ chức mà cấp đó cho phép, và phần kiểm tra danh tính.",
     verification: "Xác minh danh tính", verificationHint: "Luồng demo riêng. Không xác minh tài khoản hoặc bật thanh toán tiền thật.",
   },
 };
