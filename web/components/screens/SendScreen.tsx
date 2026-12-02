@@ -88,6 +88,7 @@ export default function SendScreen({ initialTo }: { initialTo?: string }) {
   const unresolvedRef = useRef<UnresolvedSend | null>(null);
   const reviewDialog = useRef<HTMLDialogElement>(null);
   const closeReview = useRef<HTMLButtonElement>(null);
+  const amountInput = useRef<HTMLInputElement>(null);
   const reviewTitle = useId();
   const reviewOpen = !!recipient && !done && !unresolved && !transferPhase;
   const showingForm = !done && !unresolved && !transferPhase;
@@ -270,6 +271,10 @@ export default function SendScreen({ initialTo }: { initialTo?: string }) {
   function editAmount(value: string) {
     lookupVersion.current++;
     setAmount(value);
+  }
+
+  function focusAmountInput(target: EventTarget | null) {
+    if (target !== amountInput.current) amountInput.current?.focus();
   }
 
   function reviewTransfer() {
@@ -494,9 +499,9 @@ export default function SendScreen({ initialTo }: { initialTo?: string }) {
             </section>
             <section className={`${styles.composer} ${styles.prototypeAmount}`} aria-label="Amount">
               <div className={styles.amountHeader}><label className={styles.fieldLabel} htmlFor="send-amount">{m("Amount ·")} {CURRENCY[sendCurrency].code}</label></div>
-              <div className={styles.prototypeAmountValue}>
+              <div className={styles.prototypeAmountValue} onClick={e => focusAmountInput(e.target)}>
                 <span aria-hidden="true">{CURRENCY[sendCurrency].symbol}</span>
-                <input className={styles.amountInput} id="send-amount" value={amount} maxLength={64} onChange={(e) => editAmount(e.target.value)} inputMode="decimal" placeholder="0" style={{ width: `${Math.max(1, amount.length)}ch` }} />
+                <input ref={amountInput} className={styles.amountInput} id="send-amount" value={amount} maxLength={64} onChange={(e) => editAmount(e.target.value)} inputMode="decimal" placeholder="0" style={{ width: `${Math.max(1, amount.length)}ch` }} />
               </div>
               <p className={styles.prototypeAvailable}>Available ${(previewBalanceCents / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>
               <div className={styles.presets} aria-label={m("Quick amounts")}>
@@ -553,9 +558,9 @@ export default function SendScreen({ initialTo }: { initialTo?: string }) {
               <div className={styles.amountHeader}>
                 <label className={styles.fieldLabel} htmlFor="send-amount">{m("Amount ·")} {CURRENCY[sendCurrency].code}</label>
               </div>
-              <div className={styles.liveAmountValue}>
+              <div className={styles.liveAmountValue} onClick={e => focusAmountInput(e.target)}>
                 <span aria-hidden="true">{CURRENCY[sendCurrency].symbol}</span>
-                <input className={styles.amountInput} id="send-amount" aria-invalid={belowMinimum || undefined}
+                <input ref={amountInput} className={styles.amountInput} id="send-amount" aria-invalid={belowMinimum || undefined}
                   value={amount} maxLength={64} onChange={e => editAmount(e.target.value)} inputMode="decimal" placeholder="0" style={{ width: `${Math.max(1, amount.length)}ch` }} />
               </div>
               {!isLocalPreview && !freshQuote ? <div className={styles.quoteRecovery} role="status">
