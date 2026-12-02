@@ -101,7 +101,8 @@ button { font: inherit; color: inherit; }
   --t: 0ms; --floor: 1300ms;
 }
 @media (min-width: 640px) { #lp-veil { --s: min(1, tan(atan2(100dvh - 160px, 868px))); padding-top: 0; } }
-@media (min-width: 900px) { #lp-veil { --s: min(1, tan(atan2(100dvh - 88px, 868px))); padding-top: 40px; } }
+/* The bar is 72 from 640 wide (2026-12-02): the phone page's phone sits 88 down, 24 over its foot. */
+@media (min-width: 900px) { #lp-veil { --s: min(1, tan(atan2(100dvh - 112px, 868px))); padding-top: 64px; } }
 #lp-veil[data-state="on"] {
   opacity: 1; visibility: visible; pointer-events: auto;
   transition: opacity 200ms cubic-bezier(0.32, 0.72, 0, 1), visibility 0s;

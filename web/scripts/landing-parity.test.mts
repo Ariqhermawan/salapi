@@ -27,6 +27,17 @@ test("landing matches the prototype's page bar, three languages, sample figures,
   assert.match(css, /\[data-lp='app'\] \.lp-lang \{/);
 });
 
+// The bar is 72 tall from 640 px wide, so the 40 px EN | ID | PH pill has 16 px over it and the tabs sit on the same
+// middle line (prototype 29091d4 and 6cc0540, 2026-12-02; Imam: "terlalu mepet ke atas, rounded style tapi mepet keatas").
+test("the bar is 72 tall from 640 wide and the phone and the veil follow it", () => {
+  assert.match(css, /@media \(min-width: 640px\) \{\s*html\[data-site='lp'\] \{ --lp-bar: 72px; \}\s*\.lp-bar \.lp-tabs \{ align-self: center; height: 48px; \}/);
+  assert.match(css, /html\[data-site='lp'\] \{ --lp-bar: 48px; \}/);
+  assert.match(css, /\[data-lp='app'\] \.stage \{ padding-top: calc\(var\(--lp-bar\) \+ 16px\)/);
+  assert.match(css, /--device-s: min\(0\.88, tan\(atan2\(100dvh - var\(--lp-bar\) - 32px, 868px\)\)/);
+  assert.match(css, /margin-top: max\(0px, calc\(2 \* var\(--lp-bar\) - \(100dvh - 868px \* var\(--device-s\)\)\)\)/);
+  assert.match(css, /#lp-veil \{ --s: min\(1, tan\(atan2\(100dvh - 112px, 868px\)\)\); padding-top: 64px; \}/);
+});
+
 test("landing links stay on production routes and map prototype documentation to /docs", () => {
   for (const route of ["app", "causes", "vaults", "send", "docs"]) {
     assert.ok(existsSync(new URL(`../app/${route}/page.tsx`, import.meta.url)), `missing /${route} route`);

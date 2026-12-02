@@ -41,9 +41,16 @@ html[data-site='lp'][data-lp='app'] body { background: var(--stage); }
    language switch at its right end, in the same place on both pages: only the line under the chosen tab changes. Ariq's crop is the
    form (text tabs, a line under the chosen one), the landing page's own colours and type are the look: on the hero the
    sublines' blue and the headline's white, on the phone page the app's text colours on its stage. The bar is out of the
-   flow (absolute), 48 tall on every width; each page makes room for it: the hero's panel starts under it, the phone
-   page's app or phone too. */
+   flow (absolute), 72 tall from 640 px wide and 48 on a phone (below); each page makes room for it: the hero's panel
+   starts under it, the phone page's app or phone too. */
 html[data-site='lp'] { --lp-bar: 48px; }
+/* From 640 wide the bar is 72 tall, so the EN | ID | PH pill (40 tall) has 16 px over it and the tabs sit on the same
+   middle line (Imam, 2026-12-02, with a crop of the pill 4 px under the window's top edge: "terlalu mepet ke atas,
+   rounded style tapi mepet keatas"). On a phone it stays 48: the app needs the height. */
+@media (min-width: 640px) {
+  html[data-site='lp'] { --lp-bar: 72px; }
+  .lp-bar .lp-tabs { align-self: center; height: 48px; }
+}
 /* The bar holds the two tabs in its middle and EN | ID | PH at its right end, on the phone's side, both centred on the
    bar's height (Imam, 2026-12-02: "lang should be on beside the menu", 09:53 WIB; then "pindahin ke sebelah hp aja",
    shortly before 11:25 WIB). The placing is the coordinator's reading, Imam's to reverse, and it is this one grid:
@@ -95,10 +102,11 @@ html[data-site='lp'] { --lp-bar: 48px; }
   [data-lp='app'] .stage { padding-top: var(--lp-bar); }
   [data-lp='app'] .phone { height: calc(100dvh - var(--lp-bar)); }
 }
-/* From 900 px wide the phone page's phone starts under the bar: 64 over it, 24 under it (it had 24 and 24). Narrower it
-   already starts 80 down (below). index.html's veil draws its phone in the same place. */
+/* From 900 px wide the phone page's phone starts 16 px under the bar (88 down, 32 under the pill) and ends 24 over the
+   window's foot (it had 24 and 24 before the tabs). Narrower it starts 80 down (below), 24 under the pill. index.html's
+   veil draws its phone in the same place. */
 @media (min-width: 900px) {
-  [data-lp='app'] .stage { padding-top: 64px; padding-bottom: 24px; --device-s: min(1, tan(atan2(100dvh - 88px, 868px))); }
+  [data-lp='app'] .stage { padding-top: calc(var(--lp-bar) + 16px); padding-bottom: 24px; --device-s: min(1, tan(atan2(100dvh - var(--lp-bar) - 40px, 868px))); }
 }
 
 /* The phone page's way back to the hero: the Salapi mark at the top left, beside the phone, not over it, in the tabs'
@@ -274,18 +282,20 @@ html[data-lp-leaving] .lp { opacity: 0; filter: blur(4px); }
     flex-direction: row; align-items: center; justify-content: space-between; gap: 0; padding: 0;
     width: min(100%, 1440px); margin-inline: auto;
     /* As big as v3 A held it (0.88 of the prototype's phone), smaller on a short window, and smaller on a narrow one
-       so the words keep 620 px beside the hand. On a short window it leaves the tabs' bar (48) and 16 px of air above
-       it and 32 under it (the coordinator's fix, 2026-12-02: with the switch at the bar's right end, a phone centred
-       in the window's height with 32 px over it sat under EN | ID | PH; Imam saw the switch drawn on the phone). */
-    --device-s: min(0.88, tan(atan2(100dvh - 96px, 868px)), tan(atan2(100vw - 620px, 700px)));
+       so the words keep 620 px beside the hand. On a short window it leaves the bar (72 here) and 32 px under it, and
+       its slot pushes it down to the bar's foot (below): the coordinator's fix, 2026-12-02 (with the switch at the
+       bar's right end, a phone centred in the window's height with 32 px over it sat under EN | ID | PH; Imam saw the
+       switch drawn on the phone). */
+    --device-s: min(0.88, tan(atan2(100dvh - var(--lp-bar) - 32px, 868px)), tan(atan2(100vw - 620px, 700px)));
   }
   [data-lp='hero'] .stage-lp .lp { flex: 0 1 880px; max-width: none; min-height: min(100dvh, 960px); padding: calc(var(--lp-bar) + 16px) 40px 48px 72px; }
   /* The hand's reach, plus air, on each side of the phone. The phone starts under the bar: where centring it in the
-     window would put its top higher than 64 px (the phone page's 64), it is pushed down to 64, so nothing in the bar is
-     drawn over the phone or the hand (DESIGN.md, "The landing page is two pages"). */
+     window would put its top above the bar's foot (72), it is pushed down to it, 16 px under the pill, so nothing in
+     the bar is drawn over the phone or the hand (DESIGN.md, "The landing page is two pages"). Centred, its top is half
+     the room left over plus half this margin. */
   [data-lp='hero'] .stage-lp .device-slot {
     margin-left: calc(146px * var(--device-s) + 24px); margin-right: calc(92px * var(--device-s) + 24px);
-    margin-top: max(0px, calc(128px - (100dvh - 868px * var(--device-s))));
+    margin-top: max(0px, calc(2 * var(--lp-bar) - (100dvh - 868px * var(--device-s))));
   }
   .lp-top { min-height: 100px; }
   .lp-space { flex: 1 1 0; height: auto; min-height: 32px; }
@@ -293,7 +303,9 @@ html[data-lp-leaving] .lp { opacity: 0; filter: blur(4px); }
 }
 /* A laptop shorter than Figma's 960: the gaps close first, then the drawing gets smaller, so the page needs no scroll. */
 @media (min-width: 1024px) and (max-height: 900px) {
-  [data-lp='hero'] .stage-lp .lp { padding-top: calc(var(--lp-bar) + 8px); padding-bottom: 32px; }
+  /* The bar grew to 72 (2026-12-02, the pill's 16 px of air): the panel starts right under it and gives 16 px back
+     at the bottom, so a 700 px tall window still needs no scroll. */
+  [data-lp='hero'] .stage-lp .lp { padding-top: var(--lp-bar); padding-bottom: 16px; }
   .lp-top { min-height: 72px; }
   /* The tabs' bar took 16 px over the header (2026-12-02): the two spaces give it back. */
   .lp-space { min-height: 16px; }
@@ -346,9 +358,10 @@ html[data-lp-leaving] .lp { opacity: 0; filter: blur(4px); }
 @media (min-width: 1024px) and (max-height: 780px) {
   .lp-art { width: 124px; height: 80px; }
   .lp-sub { padding: 8px 0 16px; }
-  /* And the tabs' bar's 16 px (2026-12-02): the header's floor and the panel's foot. */
-  .lp-top { min-height: 64px; }
-  [data-lp='hero'] .stage-lp .lp { padding-bottom: 24px; }
+  /* And the bar's height (2026-12-02; 72 since the pill got its 16 px of air): the header's floor, its two rows on a
+     narrow panel 8 apart, not 16, and the panel's foot, 16. So 1024 x 700 and 1280 x 720 still need no scroll. */
+  .lp-top { min-height: 64px; row-gap: 8px; }
+  [data-lp='hero'] .stage-lp .lp { padding-bottom: 16px; }
 }
 /* A small laptop: the panel is narrower, so the four labels and the note keep one line beside each other. */
 @media (min-width: 1024px) and (max-width: 1279px) {
