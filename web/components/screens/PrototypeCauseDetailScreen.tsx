@@ -209,7 +209,7 @@ export default function PrototypeCauseDetailScreen({ id, initialTab = "Story", i
       <section className={styles.funding} aria-label="Cause funding">
         <div className={styles.amountLine}><span><strong>≈ {money(cause.raised)} USDC</strong> raised</span><span>of {money(cause.target)} USDC</span></div>
         <Progress cause={cause} />
-        <p>{days && <span>{days}</span>}{days && cause.donors ? <span aria-hidden="true"> · </span> : null}{cause.donors > 0 ? <span>{cause.donors} donors</span> : <span>No donors yet</span>}</p>
+        <p>{days && <span>{days}</span>}{days && cause.donors ? <span aria-hidden="true"> · </span> : null}{cause.donors > 0 ? <span>{cause.donors} {cause.donors === 1 ? "donor" : "donors"}</span> : <span>No donors yet</span>}</p>
         {cause.stages?.length && cause.status === "Funding" ? <p className={styles.stageFundingNote}>{statusCopy}</p> : null}
         {cause.status !== "Funding" && cause.status !== "Paused" ? <div className={styles.statusLine}><StatusPill cause={cause} /><span>{statusCopy}</span></div> : null}
       </section>

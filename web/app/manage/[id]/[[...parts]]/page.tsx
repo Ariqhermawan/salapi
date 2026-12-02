@@ -3,17 +3,23 @@ import { isLocalPreview } from "@/lib/local-preview";
 import { resolveCampaignRouteId } from "@/lib/prototype-campaign-route";
 import { parseCauseV1Id } from "@/lib/cause-v1-route";
 import CauseV1ManageScreen from "@/components/screens/CauseV1ManageScreen";
-import CauseV2ManageScreen from "@/components/screens/CauseV2ManageScreen";
+import CauseV2ManageScreen, { type Section } from "@/components/screens/CauseV2ManageScreen";
 import { publicCauseV2Detail } from "@/lib/server/causeCampaignV2";
+
+// Every Cause v2 manage URL resolves to exactly one screen. An unknown section is
+// a 404, never a silent fallback that renders a different screen under its URL.
+const CAUSE_V2_SECTIONS: Record<string, Section> = {
+  payout: "payout", proof: "proof", claim: "claim", release: "claim", refund: "refund", settings: "settings",
+};
 
 export default async function ManageCauseAliasPage({ params }: { params: Promise<{ id: string; parts?: string[] }> }) {
   const { id, parts = [] } = await params;
   if (id.startsWith("v2-")) {
     const causeId = id.slice(3);
+    const section = parts.length === 0 ? "hub" : parts.length === 1 ? CAUSE_V2_SECTIONS[parts[0]] : undefined;
+    if (!section) notFound();
     const result = await publicCauseV2Detail(causeId, { allowUnlisted: true });
     if (!result.ok) notFound();
-    const section = parts[0] === "proof" ? "proof" : parts[0] === "claim" || parts[0] === "release" ? "claim"
-      : parts[0] === "refund" ? "refund" : "payout";
     return <CauseV2ManageScreen key={`${causeId}:${section}`} campaign={result.campaign} section={section} />;
   }
   // Cause v1 uses a namespace because its numeric IDs can overlap legacy D4 IDs.

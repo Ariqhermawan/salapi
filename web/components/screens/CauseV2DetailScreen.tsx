@@ -8,6 +8,8 @@ import CauseOrganizerRow from "@/components/ui/CauseOrganizerRow";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { CauseV2Campaign } from "@/lib/cause-campaign-v2";
+import type { Locale } from "@/lib/i18n/config";
+import { useT } from "@/components/I18nProvider";
 import { causeV1SignedInState } from "@/app/cause-v1-actions";
 import { causeV2ConfirmDonation, causeV2ConfirmRating, causeV2IsOrganizer, causeV2PrepareDonation,
   causeV2PrepareRating, causeV2ReadPendingOperation, causeV2ReadRatingStatus, causeV2CheckOperation } from "@/app/cause-v2-actions";
@@ -31,6 +33,20 @@ function xlm(stroops: string) {
   return `${whole.toLocaleString("en-US")}.${String(cents).padStart(2, "0")} XLM`;
 }
 
+/** Date and number formats follow the chosen app language instead of the host default. */
+const DATE_LOCALES = { en: "en-GB", tl: "fil-PH", id: "id-ID", vi: "vi-VN" } as const;
+
+function createdOn(createdAt: string, locale: Locale) {
+  const date = new Date(Number(BigInt(createdAt) * 1000n));
+  return Number.isFinite(date.getTime())
+    ? date.toLocaleDateString(DATE_LOCALES[locale], { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" })
+    : "";
+}
+
+function donorsLabel(count: number, locale: Locale) {
+  return count === 1 ? "1 donor" : `${count.toLocaleString(DATE_LOCALES[locale])} donors`;
+}
+
 function stateLabel(state: CauseV2Campaign["state"]) {
   return ({ Funding: "Funding", Scheduled: "Scheduled", AwaitingProof: "Awaiting proof", InReview: "In review",
     Approved: "Ready to claim", Refundable: "Refunds open", Released: "Paid out", Closed: "Closed",
@@ -52,6 +68,7 @@ export default function CauseV2DetailScreen({ contractId, campaign, display, ini
   initialTab?: Tab; initialDonate?: boolean; initialReport?: boolean;
 }) {
   const router = useRouter();
+  const { locale } = useT();
   const back = useGoBack("/causes");
   const donateFirst = initialDonate && campaign.state === "Funding" && !campaign.paused;
   useEffect(() => {
@@ -90,6 +107,7 @@ export default function CauseV2DetailScreen({ contractId, campaign, display, ini
   const handledInitialReport = useRef(false);
   const savedId = `v2-${campaign.id}`;
   const story = display?.story?.trim() || campaign.summary;
+  const created = createdOn(campaign.createdAt, locale);
   const storyIsLong = story.length > 360;
   const storyBody = !readMore && storyIsLong ? `${story.slice(0, 360).trimEnd()}…` : story;
 
@@ -344,10 +362,10 @@ export default function CauseV2DetailScreen({ contractId, campaign, display, ini
       {tab === "Story" ? <>
         <section className={`${styles.card} ${styles.story}`}>
           <h2>Story</h2>
-          {campaign.summary && <p className={styles.storySummary}>{campaign.summary}</p>}
+          {campaign.summary && campaign.summary !== story && <p className={styles.storySummary}>{campaign.summary}</p>}
           <p className={styles.storyBody}>{storyBody}</p>
           {storyIsLong && <button type="button" className={styles.storyLink} onClick={() => setReadMore(value => !value)}>{readMore ? "Read less" : "Read more"}</button>}
-          <p className={styles.hint}>Created {new Date(Number(BigInt(campaign.createdAt) * 1000n)).toLocaleDateString()} · {campaign.donorCount} donors</p>
+          <p className={styles.hint}>{created && `Created ${created} · `}{donorsLabel(campaign.donorCount, locale)}</p>
         </section>
         {campaign.config.recurring && <section className={styles.card}>
           <h2>Payout stages</h2>

@@ -5,6 +5,8 @@ import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight, UsersThree } from "@phosphor-icons/react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useT } from "@/components/I18nProvider";
+import { disasterVaultCopy } from "@/lib/i18n/disaster-vault";
 import {
   DISASTER_NGO_CATEGORIES,
   disasterNgoCategoryFromLink,
@@ -15,6 +17,8 @@ import styles from "./VaultsRevamp.module.css";
 type VerifiedNgo = { id: string; name: string; place: string; category: DisasterNgoCategoryId };
 
 export default function DisasterNgoDirectory() {
+  const { locale } = useT();
+  const copy = disasterVaultCopy(locale);
   const params = useSearchParams();
   const pathname = usePathname();
   const router = useRouter();
@@ -50,22 +54,22 @@ export default function DisasterNgoDirectory() {
   }
 
   return (
-    <section ref={section} className={styles.vaultNgoDirectory} aria-label="All NGOs">
+    <section ref={section} className={styles.vaultNgoDirectory} aria-label={copy("All NGOs")}>
       <header>
         <span className={styles.vaultNgoMark} aria-hidden="true"><UsersThree size={19} /></span>
         <span className={styles.vaultNgoTitle}>
-          <strong>All NGOs</strong>
-          <small>Who the vault pays out through</small>
+          <strong>{copy("All NGOs")}</strong>
+          <small>{copy("Who the vault pays out through")}</small>
         </span>
         <span className={styles.vaultNgoCount}>{category ? `${ngos.length} of ${verifiedNgos.length}` : verifiedNgos.length}</span>
       </header>
 
-      <div className={styles.vaultNgoCategories} role="group" aria-label="NGO category">
-        <button type="button" aria-pressed={category === null} onClick={() => selectCategory(null)}>All</button>
+      <div className={styles.vaultNgoCategories} role="group" aria-label={copy("NGO category")}>
+        <button type="button" aria-pressed={category === null} onClick={() => selectCategory(null)}>{copy("All")}</button>
         {DISASTER_NGO_CATEGORIES.map((item) => (
           <button key={item.id} type="button" aria-pressed={category === item.id} onClick={() => selectCategory(item.id)}>
             <Image src={item.art} alt="" width={20} height={20} />
-            {item.name}
+            {copy(item.name)}
           </button>
         ))}
       </div>
@@ -73,10 +77,10 @@ export default function DisasterNgoDirectory() {
       <div className={styles.vaultNgoList}>
         {ngos.length === 0
           ? <div role="status" className={styles.vaultNgoEmpty}>
-            <p>No official registry entry is linked to an organization-held Testnet wallet in Salapi yet. Wallet acceptance alone does not verify an NGO or aid delivery.</p>
-            <p>Check current Philippine SWDA listings and donation eligibility in the Department of Social Welfare and Development’s Kaagapay portal.</p>
+            <p>{copy("No official registry entry is linked to an organization-held Testnet wallet in Salapi yet. Wallet acceptance alone does not verify an NGO or aid delivery.")}</p>
+            <p>{copy("Check current Philippine SWDA listings and donation eligibility in the Department of Social Welfare and Development’s Kaagapay portal.")}</p>
             <a className={styles.vaultNgoSource} href="https://kaagapay.dswd.gov.ph/#beneficiaries" target="_blank" rel="noopener noreferrer">
-              Check the DSWD Kaagapay directory <ArrowRight size={16} aria-hidden="true" />
+              {copy("Check the DSWD Kaagapay directory")} <ArrowRight size={16} aria-hidden="true" />
             </a>
           </div>
           : ngos.map((ngo) => {
@@ -86,7 +90,7 @@ export default function DisasterNgoDirectory() {
                 <span className={styles.vaultNgoIcon} aria-hidden="true"><Image src={ngoCategory.art} alt="" width={34} height={34} /></span>
                 <span className={styles.vaultNgoCopy}>
                   <strong>{ngo.name}</strong>
-                  <small>{ngoCategory.name} · {ngo.place}</small>
+                  <small>{copy(ngoCategory.name)} · {ngo.place}</small>
                 </span>
                 <ArrowRight size={18} aria-hidden="true" />
               </Link>

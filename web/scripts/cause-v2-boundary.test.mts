@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { parseCauseV2Campaign, parseCauseV2OwnedCampaignPage } from "../lib/cause-campaign-v2.ts";
 import { selectCauseV2PayoutKycMode } from "../lib/cause-v2-kyc-mode.ts";
+import { causeV2ManageApplied, causeV2ManageSnapshot, CAUSE_V2_MANAGE_METHODS, CAUSE_V2_MANAGE_OPERATION,
+  checkCauseV2ManageAction, parseCauseV2ManageAction, type CauseV2ManageCampaign } from "../lib/cause-v2-manage.ts";
 
 const source = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
 const ownerWallet = "GBNLHGO5OMUC32EQYVU5NQBS5MHTO63VJWZU7UJV4G2R3ZSSLMC47SAT";
@@ -200,4 +202,95 @@ test("claim and refund actions preserve donor approval, exact KYC cutoff, and ch
   assert.match(manager, /Confirm Testnet transaction/);
   assert.match(source("../.env.example"), /CAUSE_V2_TESTNET_KYC_WAIVER=1/);
   assert.doesNotMatch(action, /mock|simulat/i);
+});
+
+function manageCampaign(overrides: Partial<CauseV2ManageCampaign> = {}): CauseV2ManageCampaign {
+  return { id: "4", config: { creator: ownerWallet }, state: "Funding",
+    paused: false, unlisted: false, goal: "10000000000", total: "0", ...overrides };
+}
+
+test("Cause v2 settings refuse every wallet but the on-chain organizer", () => {
+  for (const action of ["pause", "unlist", "end"] as const)
+    assert.throws(() => checkCauseV2ManageAction(manageCampaign(), otherWallet, action, action === "end" ? null : true),
+      /verified cause organizer/);
+  assert.deepEqual(checkCauseV2ManageAction(manageCampaign(), ownerWallet, "unlist", true), { value: true, before: false });
+});
+
+test("Cause v2 settings follow the contract's own state guards, including a non-boolean value", () => {
+  // set_paused and end need an open funding state; set_unlisted stays open until the cause is finished.
+  assert.throws(() => checkCauseV2ManageAction(manageCampaign({ state: "AwaitingProof" }), ownerWallet, "pause", true),
+    /paused while funding is open/);
+  assert.throws(() => checkCauseV2ManageAction(manageCampaign({ state: "InReview" }), ownerWallet, "end", null),
+    /Only an open cause can be ended/);
+  assert.throws(() => checkCauseV2ManageAction(manageCampaign({ state: "Released" }), ownerWallet, "unlist", true),
+    /no longer be changed/);
+  assert.throws(() => checkCauseV2ManageAction(manageCampaign({ state: "Closed" }), ownerWallet, "unlist", false),
+    /no longer be changed/);
+  assert.throws(() => checkCauseV2ManageAction(manageCampaign(), ownerWallet, "pause", "true"), /paused while funding is open/);
+  assert.throws(() => checkCauseV2ManageAction(manageCampaign(), ownerWallet, "end", false), /Only an open cause can be ended/);
+  assert.deepEqual(checkCauseV2ManageAction(manageCampaign({ state: "AwaitingProof" }), ownerWallet, "unlist", true),
+    { value: true, before: false });
+  assert.deepEqual(checkCauseV2ManageAction(manageCampaign(), ownerWallet, "end", null), { value: null, before: null });
+  for (const value of ["pause", "unlist", "end"]) assert.equal(parseCauseV2ManageAction(value), value);
+  for (const value of ["set_paused", "", null, 1]) assert.throws(() => parseCauseV2ManageAction(value), /setting is unavailable/);
+});
+
+test("a Cause v2 setting review is void once the campaign state it was prepared against moves", () => {
+  const prepared = causeV2ManageSnapshot(manageCampaign());
+  assert.deepEqual(prepared, { id: "4", creator: ownerWallet, state: "Funding",
+    paused: false, unlisted: false, goal: "10000000000", total: "0" });
+  assert.deepEqual(causeV2ManageSnapshot(manageCampaign({ paused: true })), { ...prepared, paused: true });
+  assert.deepEqual(causeV2ManageSnapshot(manageCampaign({ total: "500000000" })), { ...prepared, total: "500000000" });
+  // The toggle's own "before" value is what the confirm step compares, so a flip in between is refused.
+  assert.equal(checkCauseV2ManageAction(manageCampaign({ unlisted: true }), ownerWallet, "unlist", false).before, true);
+});
+
+test("a Cause v2 setting is only confirmed once the ledger shows the new value", () => {
+  assert.equal(causeV2ManageApplied(manageCampaign({ unlisted: true }), "unlist", true), true);
+  assert.equal(causeV2ManageApplied(manageCampaign({ unlisted: false }), "unlist", true), false);
+  assert.equal(causeV2ManageApplied(manageCampaign({ paused: true }), "pause", true), true);
+  assert.equal(causeV2ManageApplied(manageCampaign({ paused: true }), "pause", false), false);
+  assert.equal(causeV2ManageApplied(manageCampaign(), "end", null), false);
+  assert.equal(causeV2ManageApplied(manageCampaign({ state: "AwaitingProof" }), "end", null), true);
+  assert.deepEqual(Object.values(CAUSE_V2_MANAGE_OPERATION).map(operation => operation.method), CAUSE_V2_MANAGE_METHODS);
+});
+
+test("Cause v2 settings reuse the v1 intent flow and stay recoverable from a saved transaction hash", () => {
+  const action = source("../app/cause-v2-actions.ts");
+  const intents = source("../lib/confirmation-intent.ts");
+  const migration = source("../supabase/migrations/20261202150000_cause_v2_manage_settings.sql");
+  const contract = source("../../contracts/cause-campaign-v2/src/lib.rs");
+  for (const method of ["set_paused", "set_unlisted", "end"])
+    assert.match(contract, new RegExp(`pub fn ${method}\\(`));
+  for (const intent of ["cause_v2_set_paused", "cause_v2_set_unlisted", "cause_v2_end"]) {
+    assert.match(intents, new RegExp(`"${intent}"`));
+    assert.match(migration, new RegExp(`'${intent}'`));
+  }
+  assert.match(migration, /'set_paused', 'set_unlisted', 'end'/);
+  // Prepare -> Confirm -> Reconcile: the hash is saved before submission and never resubmitted.
+  assert.match(action, /saveOperation\(\{[\s\S]*?action: operation\.action,[\s\S]*?transactionHash: hash/);
+  assert.match(action, /preparedContractCallHashAs\(signer\.secret, intent\.transactionXdr, expected\)[\s\S]*?await saveOperation\(/);
+  assert.match(action, /A cause setting is still being confirmed\. Check its transaction before changing settings again\./);
+  assert.match(action, /export async function causeV2CheckManageAction/);
+  assert.doesNotMatch(action, /causeV2CheckManageAction[\s\S]*?submitPreparedContractCallAs/);
+});
+
+test("Cause v2 manage routes resolve one screen each and 404 on anything else", () => {
+  const page = source("../app/manage/[id]/[[...parts]]/page.tsx");
+  const manager = source("../components/screens/CauseV2ManageScreen.tsx");
+  assert.match(page, /payout: "payout", proof: "proof", claim: "claim", release: "claim", refund: "refund", settings: "settings"/);
+  assert.match(page, /parts\.length === 0 \? "hub" : parts\.length === 1 \? CAUSE_V2_SECTIONS\[parts\[0\]\] : undefined/);
+  assert.match(page, /if \(!section\) notFound\(\);/);
+  assert.doesNotMatch(page, /: "payout";/);
+  // Only rows with a working screen behind them are offered.
+  assert.match(manager, /path: "payout"/);
+  assert.match(manager, /path: "settings"/);
+  for (const absent of ["path: \"edit\"", "path: \"updates\"", "path: \"donations\""])
+    assert.ok(!manager.includes(absent), `the hub must not offer ${absent}`);
+  assert.match(manager, /role="switch" aria-checked=\{!campaign\.paused\}/);
+  assert.match(manager, /role="switch" aria-checked=\{!campaign\.unlisted\}/);
+  assert.match(manager, /campaign\.state === "Released" \|\| campaign\.state === "Closed"/);
+  assert.match(manager, /!view\?\.owner \|\| !!busyAction \|\| !!pendingHash \|\| campaign\.state !== "Funding"/);
+  assert.match(manager, /Appear in search/);
+  assert.match(manager, /Accept donations/);
 });
