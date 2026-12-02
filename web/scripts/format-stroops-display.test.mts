@@ -1,22 +1,19 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { runInNewContext } from "node:vm";
-import ts from "typescript";
 import { formatStroops } from "../lib/format-stroops.ts";
 import { formatXlmDisplay } from "../lib/format-stroops-display.ts";
 
+// money-path-integrity runs this suite on a bare checkout with no node_modules,
+// so nothing here may import a package. The VM run that proves the module loads
+// with a throwing require lives in scripts/navigation-performance.test.mts,
+// beside the same guarantee for the exact formatter.
 const source = readFileSync(new URL("../lib/format-stroops-display.ts", import.meta.url), "utf8");
 
 test("the rounded formatter stays a pure display module with no runtime dependency", () => {
   assert.doesNotMatch(source, /^\s*import\b/m);
-  const exports = {} as { formatXlmDisplay(amount: string | bigint, digits?: number, locale?: string): string };
-  runInNewContext(ts.transpileModule(source, {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-  }).outputText, {
-    exports, require(name: string) { throw Error(`Display formatter cannot load a runtime dependency: ${name}`); },
-  });
-  assert.equal(exports.formatXlmDisplay("113052379262"), "11,305.24");
+  assert.doesNotMatch(source, /\brequire\s*\(/);
+  assert.equal(formatXlmDisplay("113052379262"), "11,305.24");
 });
 
 test("rounding is half-up on exact stroops, at the half and on either side of it", () => {

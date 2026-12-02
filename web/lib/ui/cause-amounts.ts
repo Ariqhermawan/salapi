@@ -25,12 +25,16 @@ export type CauseAmounts = {
 export function causeAmountDisplay(cause: CauseAmounts, prices: MarketPriceResult | null) {
   const estimate = prices ? estimateUsdc(cause.netTotal, prices) : null;
   const raisedCents = estimate !== null && Number.isFinite(estimate * 100) ? Math.round(estimate * 100) : 0;
+  // A missing or malformed goal reads as "no recorded USD goal", never as $0.00
+  // or NaN: a reader may be on a build older or newer than the API they reach.
+  const goalCents = typeof cause.goalUsdCents === "number" && Number.isSafeInteger(cause.goalUsdCents)
+    && cause.goalUsdCents > 0 ? cause.goalUsdCents : null;
   return {
     raisedCents,
-    targetCents: cause.goalUsdCents ?? 0,
+    targetCents: goalCents ?? 0,
     raisedDisplay: estimate === null ? "Market estimate unavailable" : `≈ ${formatUsdCents(raisedCents)} USDC`,
-    targetDisplay: cause.goalUsdCents === null
+    targetDisplay: goalCents === null
       ? BigInt(cause.goal) > 0n ? `${formatXlmDisplay(cause.goal)} XLM` : undefined
-      : formatUsdCents(cause.goalUsdCents),
+      : formatUsdCents(goalCents),
   };
 }
