@@ -51,6 +51,7 @@ const copy = {
   receiptId: ["Receipt ID", "Receipt ID", "ID bukti", "Mã biên lai"],
   recipientWallet: ["Recipient wallet", "Wallet ng tatanggap", "Wallet penerima", "Ví người nhận"],
   senderWallet: ["Sender wallet", "Wallet ng nagpadala", "Wallet pengirim", "Ví người gửi"],
+  contractRoutingId: ["Contract routing ID", "Contract routing ID", "ID routing kontrak", "ID định tuyến hợp đồng"],
   copy: ["Copy {what}", "Kopyahin ang {what}", "Salin {what}", "Sao chép {what}"],
   copied: ["Copied", "Nakopya", "Disalin", "Đã sao chép"],
   copyFailed: ["Could not copy", "Hindi nakopya", "Gagal disalin", "Không thể sao chép"],

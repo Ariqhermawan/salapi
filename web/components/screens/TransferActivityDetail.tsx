@@ -29,7 +29,7 @@ import { useToast } from "./AccountKit";
 import styles from "./TransferActivityDetail.module.css";
 
 function shortened(value: string) {
-  return `${value.slice(0, 8)}…${value.slice(-4)}`;
+  return value.length > 16 ? `${value.slice(0, 8)}…${value.slice(-4)}` : value;
 }
 
 function initials(handle: string) {
@@ -212,6 +212,9 @@ export default function TransferActivityDetail({ receipt, address, identities, u
       </> : null}
       {!context && receipt.counterparty ? <CopyRow label={t(incoming ? "senderWallet" : "recipientWallet")} value={receipt.counterparty}
         copyLabel={t("copy", { what: t(incoming ? "senderWallet" : "recipientWallet").toLowerCase() })} copiedLabel={t("copied")} failedLabel={t("copyFailed")} /> : null}
+      {/* A Protocol 30 muxed-contract movement keeps its routing ID beside the base address, when present. */}
+      {typeof (receipt as { counterpartyMuxedId?: unknown }).counterpartyMuxedId === "string" ? <CopyRow label={t("contractRoutingId")}
+        value={(receipt as { counterpartyMuxedId?: string }).counterpartyMuxedId!} copyLabel={t("copy", { what: t("contractRoutingId") })} copiedLabel={t("copied")} failedLabel={t("copyFailed")} /> : null}
       <CopyRow label={t("receiptId")} value={receipt.hash} copyLabel={t("copy", { what: t("receiptId") })} copiedLabel={t("copied")} failedLabel={t("copyFailed")} />
     </section>
     {split ? <p className={styles.note}>{t("feeHeld")}</p> : null}
