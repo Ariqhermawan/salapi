@@ -11,12 +11,14 @@ import OrganizerRating from "@/components/ui/OrganizerRating";
 import { Btn, PoweredByStellar } from "@/components/ui/kit";
 import { FeaturedCard, SmallCard } from "./PrototypeCausesScreen";
 import { CauseV1ReportSheet, submitCauseV1Report } from "./CauseV1DetailScreen";
+import { useMarketPrices } from "@/components/MarketPricesProvider";
+import { causeAmountDisplay, formatUsdCents } from "@/lib/ui/cause-amounts";
+import { estimateUsdc, validateMarketPrices, type MarketPriceResult } from "@/lib/market-prices";
 import { usePublicCauseOrganizer } from "@/lib/ui/usePublicCauseOrganizer";
 import { readPublicCampaigns } from "@/lib/ui/public-read";
 import { useGoBack } from "@/lib/ui/useGoBack";
 import { causeV1DetailPath, causeV1DonationPath } from "@/lib/cause-v1-route";
 import type { OrganizerCause } from "@/lib/cause-organizer";
-import { activityStroopsToXlm } from "@/lib/wallet-activity";
 import type { Campaign } from "@/lib/campaign";
 import { d4CampaignStatus } from "@/lib/campaign-discovery";
 import { causeBrowseStatus } from "@/lib/donate-catalog";
@@ -36,15 +38,23 @@ type ProfileCause = {
 };
 
 const tabs = [{ key: "", label: "Running" }, { key: "completed", label: "Completed" }, { key: "trust", label: "Trust" }] as const;
-const amount = (stroops: bigint) => `${activityStroopsToXlm(String(stroops))} XLM`;
+// A cause's currency on this profile is the catalog's: USDC at the current
+// quote, never a raw XLM figure. Totals convert once, from the summed stroops.
+const amount = (stroops: bigint, prices: MarketPriceResult | null) => {
+  const estimate = prices ? estimateUsdc(stroops.toString(), prices) : null;
+  return estimate === null || !Number.isFinite(estimate * 100)
+    ? "Market estimate unavailable" : `≈ ${formatUsdCents(Math.round(estimate * 100))} USDC`;
+};
 const previewAmount = (cents: bigint) => `$${(Number(cents) / 100).toFixed(2)}`;
 
-function publicCard(cause: OrganizerCause, handle: string, now: string, rating?: { figure: string | null; count: number } | null): ProfileCause {
+function publicCard(cause: OrganizerCause, handle: string, now: string, prices: MarketPriceResult | null,
+  rating?: { figure: string | null; count: number } | null): ProfileCause {
   const status = causeBrowseStatus(cause, now);
   const id = cause.version === "v1" ? cause.id : `v2-${cause.id}`;
   const href = cause.version === "v1" ? causeV1DetailPath(id) : `/cause/${id}`;
   const goal = BigInt(cause.goal);
   const raised = BigInt(cause.netTotal);
+  const amounts = causeAmountDisplay(cause, prices);
   return {
     version: cause.version, href, raised, finished: status === "Released" || status === "Closed", proofDocumented: cause.proofDocumented,
     reportId: cause.version === "v2" ? `v2-${cause.id}` : cause.version === "v1" ? cause.id : undefined,
@@ -52,25 +62,28 @@ function publicCard(cause: OrganizerCause, handle: string, now: string, rating?:
     card: {
       id, title: cause.title, category: cause.category, organizer: `@${handle}`, place: cause.location,
       organizerRating: rating?.figure, organizerRatingCount: rating?.count,
-      image: cause.coverSrc, status, raised: 0, target: 0, raisedDisplay: amount(raised), targetDisplay: goal > 0n ? amount(goal) : undefined,
+      image: cause.coverSrc, status, raised: amounts.raisedCents, target: amounts.targetCents,
+      raisedDisplay: amounts.raisedDisplay, targetDisplay: amounts.targetDisplay,
       progressPercentOverride: goal > 0n ? Number((raised * 10_000n) / goal) / 100 : undefined,
       donors: cause.donorCount, organizerFeeBps: 0,
     },
   };
 }
 
-function legacyCard(cause: LegacyCampaign, handle: string, now: string, rating?: { figure: string | null; count: number } | null): ProfileCause {
+function legacyCard(cause: LegacyCampaign, handle: string, now: string, prices: MarketPriceResult | null,
+  rating?: { figure: string | null; count: number } | null): ProfileCause {
   const text = d4CampaignStatus(cause, BigInt(now));
   const status = (text === "Ended" || text === "Ready to close" ? "Closed" : text) as PrototypeCause["status"];
   const href = `/campaigns?id=${encodeURIComponent(cause.id)}`;
   const raised = BigInt(cause.total);
+  const amounts = causeAmountDisplay({ netTotal: cause.total, goal: "0", goalUsdCents: null }, prices);
   return {
     version: "legacy", href, raised, finished: cause.state === "Closed" || cause.state === "Released",
     proofDocumented: !!cause.proofHash && (cause.approvals.length >= 2 || cause.state === "Released"),
     donate: status === "Funding" ? href : null,
     card: { id: `legacy-${cause.id}`, title: cause.title, category: "Testnet cause", organizer: `@${handle}`, place: "",
       organizerRating: rating?.figure, organizerRatingCount: rating?.count, status,
-      raised: 0, target: 0, raisedDisplay: amount(raised), donors: 0, organizerFeeBps: 0 },
+      raised: amounts.raisedCents, target: 0, raisedDisplay: amounts.raisedDisplay, donors: 0, organizerFeeBps: 0 },
   };
 }
 
@@ -139,6 +152,7 @@ export default function OrganizerProfileScreen({ handle, address, preview = fals
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
+  const { prices } = useMarketPrices();
   const [attempt, setAttempt] = useState(0);
   const organizer = usePublicCauseOrganizer(address, "profile", attempt);
   const [legacy, setLegacy] = useState<LegacyCampaign[]>([]);
@@ -201,9 +215,11 @@ export default function OrganizerProfileScreen({ handle, address, preview = fals
 
   const rating = preview ? sampleOrganizerRating(`@${handle}`) : organizer?.rating;
   const profile = organizer?.profile;
+  const quote = validateMarketPrices(prices);
+  const quoted = quote.status === "unavailable" ? null : quote;
   const causes = preview ? previewCards(handle) : [
-    ...(profile?.causes.map(cause => publicCard(cause, handle, profile.now, rating)) ?? []),
-    ...legacy.map(cause => legacyCard(cause, handle, legacyClock, rating)),
+    ...(profile?.causes.map(cause => publicCard(cause, handle, profile.now, quoted, rating)) ?? []),
+    ...legacy.map(cause => legacyCard(cause, handle, legacyClock, quoted, rating)),
   ];
   const running = causes.filter(cause => !cause.finished);
   const completed = causes.filter(cause => cause.finished);
@@ -211,7 +227,7 @@ export default function OrganizerProfileScreen({ handle, address, preview = fals
   const reportId = current?.reportId ?? causes.find(cause => cause.reportId)?.reportId;
   const total = causes.reduce((sum, cause) => sum + cause.raised, 0n);
   const proofs = causes.filter(cause => cause.proofDocumented).length;
-  const format = preview ? previewAmount : amount;
+  const format = preview ? previewAmount : (stroops: bigint) => amount(stroops, quoted);
   const hasData = preview || Boolean(profile) || legacy.length > 0;
   const loading = Boolean(address) && organizer === null;
   const tally = { "": running.length, completed: completed.length, trust: 0 };

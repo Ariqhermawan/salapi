@@ -13,6 +13,7 @@ import {
   type disasterV4State,
 } from "@/app/disaster-v4-actions";
 import { formatStroops } from "@/lib/format-stroops";
+import { formatXlmDisplay } from "@/lib/format-stroops-display";
 import { useT } from "@/components/I18nProvider";
 import { useMarketPrices } from "@/components/MarketPricesProvider";
 import { formatMarketValue } from "@/lib/market-prices";
@@ -652,7 +653,9 @@ export default function DisasterControls({
               <p className={marketEstimate ? styles.vaultMarketValue : `${styles.vaultMarketValue} ${styles.vaultMarketUnavailable}`} aria-live="polite">
                 {marketEstimate ? `≈ ${marketEstimate}` : "Market estimate unavailable"}
               </p>
-              <p className={styles.vaultNativeValue}>≈ {formatStroops(state.balance)} XLM</p>
+              {/* Pool summary, so the source's rounded XLM applies. The guardian
+                  controls, proposals and activity rows below stay exact. */}
+              <p className={styles.vaultNativeValue}>≈ {formatXlmDisplay(state.balance)} XLM</p>
               <p className={styles.activityContributionMeta}>
                 {feed?.ok ? `From ${contributionEvents.length} recent contributions` : "Contribution history unavailable"}
               </p>

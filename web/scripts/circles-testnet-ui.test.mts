@@ -10,6 +10,7 @@ import type { CircleTestnetCampaignResult, CircleTestnetCode } from "../lib/circ
 import type { Locale } from "../lib/i18n/config.ts";
 import { circleTestnetDonateCopy, type CircleTestnetDonateMessage } from "../lib/i18n/circle-testnet-donate.ts";
 import { estimateUsdc, marketGoalProgress, validateMarketPrices, type MarketPriceResult } from "../lib/market-prices.ts";
+import { formatXlmDisplay } from "../lib/format-stroops-display.ts";
 import { formatIllustrativeUsd } from "../lib/money.ts";
 
 const unavailablePrices: MarketPriceResult = { status: "unavailable", source: "CoinGecko", reason: "provider-unavailable" };
@@ -51,6 +52,7 @@ function summary(locale: Locale = "en", ownResult: CircleTestnetCampaignResult |
     if (name === "@/components/I18nProvider") return { useT: () => ({ locale }) };
     if (name === "@/components/MarketPricesProvider") return { useMarketPrices: () => ({ prices: marketPrices }) };
     if (name === "@/lib/market-prices") return { estimateUsdc, marketGoalProgress, validateMarketPrices };
+    if (name === "@/lib/format-stroops-display") return { formatXlmDisplay };
     if (name === "@/lib/money") return { formatIllustrativeUsd };
     if (name === "@/lib/ui/useCircleTestnet") return { useCircleTestnet(slug: string, enabled: boolean) {
       calls.hooks.push([slug, enabled]); return { result: ownResult, loading: ownResult === null, refresh: async () => { calls.refresh++; return ownResult; } };
@@ -66,8 +68,11 @@ for (const locale of ["en", "id", "tl", "vi"] as const) test(`${locale}: summary
   const h = summary(locale);
   const html = renderToStaticMarkup(React.createElement(h.component, { circleId: "tino-relief", result: ready() }));
   assert.match(html, /data-testid="circle-testnet-summary"/);
-  assert.match(html, new RegExp(locale === "id" || locale === "vi" ? "12,3456789 XLM" : "12.3456789 XLM"));
-  assert.match(html, new RegExp(locale === "id" || locale === "vi" ? "2,3456789 XLM" : "2.3456789 XLM"));
+  // Browse figure: the native total is the campaign's own 123456789 stroops,
+  // printed at the source's two XLM decimals. The exact stroops stay on the
+  // donation review, the receipt and the Activity row.
+  assert.match(html, new RegExp(locale === "id" || locale === "vi" ? "12,35 XLM" : "12\\.35 XLM"));
+  assert.match(html, new RegExp(locale === "id" || locale === "vi" ? "2,35 XLM" : "2\\.35 XLM"));
   assert.match(html, /href="\/circles\/tino-relief\/donate"/);
   assert.match(html, /\$1\.38/);
   assert.match(html, /href="\/campaigns\?id=9"/); assert.match(html, /0 \/ 3/); assert.match(html, /UTC/);
@@ -91,7 +96,7 @@ for (const locale of ["en", "id", "tl", "vi"] as const) test(`${locale}: current
 test("price movement changes estimated progress, while the displayed XLM and QA goal stay fixed", () => {
   const h = summary("en", null, prices(.5));
   const html = renderToStaticMarkup(React.createElement(h.component, { circleId: "tino-relief", result: ready(), goalUsdc: 10 }));
-  assert.match(html, /12\.3456789 XLM/); assert.match(html, /10\.00 USDC/); assert.match(html, /123\.46%/);
+  assert.match(html, /12\.35 XLM/); assert.match(html, /10\.00 USDC/); assert.match(html, /123\.46%/);
   assert.match(html, /aria-valuenow="100"/); assert.match(html, /width:100%/);
 });
 
@@ -101,7 +106,7 @@ test("stale estimates are labelled and expired prices never render estimates or 
   assert.match(staleHtml, /Last known price/); assert.match(staleHtml, /≈ 6\.17 USDC/);
   const expired = summary("en", null, prices(.25, "fresh", 301_000));
   const expiredHtml = renderToStaticMarkup(React.createElement(expired.component, { circleId: "tino-relief", result: ready(), goalUsdc: 10 }));
-  assert.match(expiredHtml, /12\.3456789 XLM/); assert.match(expiredHtml, /10\.00 USDC/);
+  assert.match(expiredHtml, /12\.35 XLM/); assert.match(expiredHtml, /10\.00 USDC/);
   assert.match(expiredHtml, /USDC estimate unavailable/); assert.doesNotMatch(expiredHtml, /≈ [0-9,.]+ USDC|role="progressbar"|61\.73%/);
 });
 
@@ -118,7 +123,7 @@ test("unverified campaign data and invalid goals cannot create market progress",
 test("unavailable/setup/unmapped/local states expose no wallet, total or active donation CTA", () => {
   for (const code of ["invalid_circle", "not_configured", "unmapped", "unavailable", "local_preview"] as const) {
     const h = summary(); const html = renderToStaticMarkup(React.createElement(h.component, { circleId: "tino-relief", result: failure(code) }));
-    assert.match(html, /role="status"/); assert.doesNotMatch(html, /12\.3456789|href="\/campaigns|href="\/circles\/tino-relief\/donate/);
+    assert.match(html, /role="status"/); assert.doesNotMatch(html, /12\.35|href="\/campaigns|href="\/circles\/tino-relief\/donate/);
     assert.ok(!html.includes(wallet)); assert.ok(!html.includes(contract));
   }
 });
@@ -127,7 +132,7 @@ test("expired and terminal campaigns retain verified history, but never offer do
   const h = summary(); const original = ready(); assert.ok(original.ok);
   for (const status of ["expired", "closed"] as const) {
     const html = renderToStaticMarkup(React.createElement(h.component, { circleId: "tino-relief", result: { ...original, status, donationOpen: false } }));
-    assert.match(html, /12\.3456789 XLM/); assert.match(html, /href="\/campaigns\?id=9"/);
+    assert.match(html, /12\.35 XLM/); assert.match(html, /href="\/campaigns\?id=9"/);
     assert.doesNotMatch(html, /href="\/circles\/tino-relief\/donate"/);
   }
 });
@@ -136,7 +141,7 @@ test("loading and a previous route result never flash a mismatched recipient or 
   const h = summary();
   for (const props of [{ circleId: "tino-relief", result: ready(), loading: true }, { circleId: "cats-recovery", result: ready() }]) {
     const html = renderToStaticMarkup(React.createElement(h.component, props));
-    assert.doesNotMatch(html, /12\.3456789|href="\/campaigns|href="\/circles\/tino-relief\/donate/); assert.ok(!html.includes(wallet));
+    assert.doesNotMatch(html, /12\.35|href="\/campaigns|href="\/circles\/tino-relief\/donate/); assert.ok(!html.includes(wallet));
   }
 });
 
@@ -162,10 +167,10 @@ test("native donation screen can hide redundant donate CTA while retaining exact
   assert.doesNotMatch(html, /href="\/circles\/tino-relief\/donate"/); assert.match(html, /href="\/campaigns\?id=9"/);
 });
 
-test("compact campaign summary keeps exact totals but removes cross-flow links and collapses technical proof", () => {
+test("compact campaign summary keeps the campaign totals but removes cross-flow links and collapses technical proof", () => {
   const h = summary();
   const html = renderToStaticMarkup(React.createElement(h.component, { circleId: "tino-relief", result: ready(), hideDonate: true, hideDetailsLink: true, compact: true }));
-  assert.match(html, /12.3456789 XLM/);
+  assert.match(html, /12\.35 XLM/);
   assert.doesNotMatch(html, /href=|<details[^>]*open/);
   assert.ok(html.indexOf("On-chain proof reference") > html.indexOf("<details"));
   assert.ok(html.indexOf("On-chain proof reference") < html.indexOf("</details>"));

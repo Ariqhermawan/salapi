@@ -11,6 +11,7 @@ import { Btn, PoweredByStellar } from "@/components/ui/kit";
 import { isLocalPreview } from "@/lib/local-preview";
 import { moneyInputToStroops } from "@/lib/money";
 import { formatStroops } from "@/lib/format-stroops";
+import { formatXlmDisplay } from "@/lib/format-stroops-display";
 import { formatArisanScheduleTime, parseArisanZonedDateTime } from "@/lib/arisan-schedule";
 import { validArisanMapsUrl } from "@/lib/arisan-gatherings";
 import { useGoBack } from "@/lib/ui/useGoBack";
@@ -153,8 +154,11 @@ export default function ArisanCreateScreen() {
   const oftenIndex = Math.max(0, INTERVAL_NAMES.indexOf(cadence));
   const oftenDays = INTERVAL_DAYS[oftenIndex];
   const placeName = useMemo(() => placeKind === "remote" ? "Remote" : placeLabel(mapsUrl), [placeKind, mapsUrl]);
-  const shareXlm = shareStroops === null ? null : formatStroops(shareStroops);
-  const depositXlm = depositStroops === null ? null : formatStroops(depositStroops);
+  // The USD figure is what the member agrees to; these are its XLM estimate, so
+  // they follow the source's two decimals. The available-balance warning below
+  // stays exact, because it is the limit the deposit is checked against.
+  const shareXlm = shareStroops === null ? null : formatXlmDisplay(shareStroops, 2);
+  const depositXlm = depositStroops === null ? null : formatXlmDisplay(depositStroops, 2);
   const scheduleError = firstKocok === null || joinDeadline === null
     ? "Choose a valid date, time and timezone."
     : joinDeadline <= now

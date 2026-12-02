@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useT } from "@/components/I18nProvider";
 import { useMarketPrices } from "@/components/MarketPricesProvider";
 import { estimateUsdc, marketGoalProgress, validateMarketPrices } from "@/lib/market-prices";
+import { formatXlmDisplay } from "@/lib/format-stroops-display";
 import { formatIllustrativeUsd } from "@/lib/money";
 import { useCircleTestnet } from "@/lib/ui/useCircleTestnet";
 import type { CircleTestnetCampaignResult } from "@/lib/circles/testnet";
@@ -49,15 +50,16 @@ const COPY = {
     controls: "Người nhận và kiểm soát xét duyệt", proof: "Tham chiếu bằng chứng on-chain", proofEmpty: "Chưa gửi tham chiếu bằng chứng.", proofNotice: "Hash hoặc phê duyệt được ghi nhận không xác minh độc lập việc bàn giao.", approvals: "Phê duyệt", donate: "Quyên góp Testnet XLM", details: "Mở chi tiết mục đích", retry: "Kiểm tra lại" },
 } satisfies Record<Locale, Record<string, string>>;
 
-function exactXlm(stroops: string, locale: Locale): string {
-  const amount = BigInt(stroops);
-  const fraction = (amount % 10_000_000n).toString().padStart(7, "0").replace(/0+$/, "");
-  const whole = (amount / 10_000_000n).toLocaleString({ en: "en-US", id: "id-ID", tl: "fil-PH", vi: "vi-VN" }[locale]);
-  return `${whole}${fraction ? (locale === "id" || locale === "vi" ? "," : ".") + fraction : ""} XLM`;
+const NUMBER_LOCALES: Record<Locale, string> = { en: "en-US", id: "id-ID", tl: "fil-PH", vi: "vi-VN" };
+
+/** Browse figure, so the source's two XLM decimals apply. The exact stroop
+ * amount stays on the donation review, the receipt and the Activity row. */
+function displayXlm(stroops: string, locale: Locale): string {
+  return `${formatXlmDisplay(stroops, 2, NUMBER_LOCALES[locale])} XLM`;
 }
 
 function formatUsdc(amount: number, locale: Locale): string {
-  return amount.toLocaleString({ en: "en-US", id: "id-ID", tl: "fil-PH", vi: "vi-VN" }[locale], {
+  return amount.toLocaleString(NUMBER_LOCALES[locale], {
     minimumFractionDigits: 2, maximumFractionDigits: 2,
   }) + " USDC";
 }
@@ -104,10 +106,10 @@ export default function CircleTestnetSummary({ circleId, result: supplied, loadi
       : result?.ok ? <>
         <div className={styles.metrics}>
           <div><small>{copy.raised} · {copy.usdDisplay}</small><strong>≈ {formatIllustrativeUsd(result.campaign.total)}</strong>
-            <span className={styles.estimate}>{exactXlm(result.campaign.total, locale)}</span>
+            <span className={styles.estimate}>{displayXlm(result.campaign.total, locale)}</span>
             {raisedUsdc !== null ? <span className={styles.estimate}>{copy.marketReference}: ≈ {formatUsdc(raisedUsdc, locale)}</span> : null}</div>
           <div><small>{copy.escrow} · {copy.usdDisplay}</small><strong>≈ {formatIllustrativeUsd(result.campaign.escrow)}</strong>
-            <span className={styles.estimate}>{exactXlm(result.campaign.escrow, locale)}</span>
+            <span className={styles.estimate}>{displayXlm(result.campaign.escrow, locale)}</span>
             {escrowUsdc !== null ? <span className={styles.estimate}>{copy.marketReference}: ≈ {formatUsdc(escrowUsdc, locale)}</span> : null}</div>
         </div>
         {hasGoal ? <div className={styles.goal}>
