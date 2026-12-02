@@ -1,7 +1,7 @@
 // Server-rendered, script-free HTML for the admin host (admin.salapi.app). Pure:
 // data in, document out. Links are relative to that host's "/"; appUrl is the main app.
 import { html, SafeHtml } from "./admin-html.ts";
-import { ADMIN_PAGE_SIZE, DEFAULT_SEGMENT, SEGMENT_FILTERS, SEGMENT_LABEL, SORTS, accountSegment, activationFunnel, dailySignups, providerLabel, inMonth, inPeriod, monthlySignups, wibDay, wibMonth, type AdminAccountRow, type AdminAuthUser, type AdminQuery, type AdminSegmentFilter, type AdminSort, type DailySignups, type SnapshotState } from "./admin-users.ts";
+import { ADMIN_PAGE_SIZE, DEFAULT_SEGMENT, SEGMENT_FILTERS, SEGMENT_LABEL, SORTS, accountSegment, activationFunnel, dailySignups, providerLabel, filterUsers, inMonth, inPeriod, monthlySignups, wibDay, wibMonth, type AdminAccountRow, type AdminAuthUser, type AdminQuery, type AdminSegmentFilter, type AdminSort, type DailySignups, type SnapshotState } from "./admin-users.ts";
 
 export interface AdminPanelData {
   users: readonly AdminAuthUser[];
@@ -240,7 +240,30 @@ function renderUsers(data: AdminPanelData): SafeHtml {
   const thisMonthCount = inMonth(data.users, thisMonth).filter(user => query.segment === "all" || accountSegment(user) === query.segment).length;
   const onThisMonth = query.month === thisMonth && !query.from && !query.to;
   const anyPeriod = !query.month && !query.from && !query.to;
-  const first =matches ? (page - 1) * ADMIN_PAGE_SIZE + 1 : 0;
+  // Period filters ride along in the URL (tabs, bookmarks, "Perbarui data"), so they must
+  // never hide newer signups silently: name what falls after the period, explain empty lists.
+  const allTimeQuery = { ...query, month: "", from: "", to: "" };
+  // What "Tampilkan semua waktu" would list (same segment and search), newest first.
+  const allTimeMatches = filterUsers(data.users, { ...allTimeQuery, sort: "daftar" }).filter(user => valid(user.created_at));
+  const segmentCount = data.users.filter(user => query.segment === "all" || accountSegment(user) === query.segment).length;
+  const segmentName = query.segment === "all" ? "" : ` ${query.segment === "qa" ? "QA" : SEGMENT_LABEL[query.segment].toLowerCase()}`;
+  const overlaps = !query.month || ((!query.to || query.to >= `${query.month}-01`) && (!query.from || query.from <= `${query.month}-31`));
+  // "YYYY-MM-31" sorts after every real day of that month, so it works as the month's end.
+  const periodEnd = [query.to, query.month && `${query.month}-31`].filter((day): day is string => Boolean(day)).sort()[0];
+  const after = periodEnd && overlaps ? allTimeMatches.filter(user => wibDay(user.created_at) > periodEnd) : [];
+  const allTime = adminHref(allTimeQuery, 1);
+  const reset = adminHref({ ...allTimeQuery, q: "" }, 1);
+  const elsewhere = query.q && query.segment !== "all" ? filterUsers(data.users, { ...allTimeQuery, segment: "all" }).length : 0;
+  const signedAt = (user: AdminAuthUser) => `${DAY.format(new Date(user.created_at))} ${TIME.format(new Date(user.created_at))} WIB`;
+  const empty = !overlaps ? html`Bulan ${monthLabel(query.month)} dan tanggal daftar ${range} tidak beririsan, jadi tidak ada akun yang bisa tampil. <a href="${reset}">Hapus semua filter</a>`
+    : !segmentCount ? html`Belum ada akun di segmen ${SEGMENT_LABEL[query.segment]}.`
+    : query.q ? html`Tidak ada akun${segmentName} yang cocok dengan pencarian "${query.q}"${filtered ? " di periode ini" : ""}.${elsewhere
+      ? html` ${number(elsewhere)} akun cocok di segmen lain. <a href="${adminHref({ ...allTimeQuery, segment: "all" }, 1)}">Cari di semua segmen</a>`
+      : html` <a href="${reset}">Hapus semua filter</a>`}`
+    // With the after-period notice above, the empty list needs no second pointer.
+    : filtered ? html`Belum ada akun${segmentName} yang daftar di periode ini.${after.length || !allTimeMatches[0] ? "" : html` Pendaftar${segmentName} terakhir ${signedAt(allTimeMatches[0])}. <a href="${allTime}">Tampilkan semua waktu</a>`}`
+    : html`Tidak ada akun yang cocok.`;
+  const first = matches ? (page - 1) * ADMIN_PAGE_SIZE + 1 : 0;
   return html`<section class="panel" id="users" aria-labelledby="users-title" tabindex="-1">
     <div class="panel-title"><div><span class="eyebrow">DIREKTORI AKUN</span><h2 id="users-title">Pengguna</h2></div>
       <div class="title-actions"><span class="tag">${number(matches)} akun</span><a class="button ghost small" href="${adminExportHref(query)}" download>⬇ Export akun asli (Excel${filtered ? ", sesuai filter" : ""})</a></div></div>
@@ -261,13 +284,14 @@ function renderUsers(data: AdminPanelData): SafeHtml {
       ${range ? html`<a class="chip" href="${adminHref({ ...query, from: "", to: "" }, 1)}" aria-label="Hapus filter tanggal">Daftar ${range} <span aria-hidden="true">✕</span></a>` : ""}
       ${query.q ? html`<a class="chip" href="${adminHref({ ...query, q: "" }, 1)}" aria-label="Hapus pencarian">Cari "${query.q}" <span aria-hidden="true">✕</span></a>` : ""}
     </div>` : ""}
+    ${after.length ? html`<p class="notice warn users-notice" role="status">${number(after.length)} akun${segmentName} yang daftar setelah periode ini tidak tampil, terbaru ${signedAt(after[0])}. <a href="${allTime}">Tampilkan semua waktu</a></p>` : ""}
     <nav class="sorts" aria-label="Urutan"><span class="muted">Urutkan</span>${SORTS.filter(sort => sort !== "tx" || data.snapshot).map(sort => html`<a href="${adminHref({ ...query, sort }, 1)}"${sort === query.sort ? html` aria-current="page"` : ""}>${SORT_LABEL[sort]}</a>`)}</nav>
     ${data.rows.length ? html`<div class="table-wrap"><table class="users">
       <thead><tr><th>Daftar</th><th>Akun</th><th>Username</th><th>Wallet</th><th class="num">Tx terkirim</th></tr></thead>
       <tbody>${data.rows.map(row => renderRow(row, data.adminIds))}</tbody></table></div>
       <div class="pager"><span>Menampilkan ${number(first)} sampai ${number(first + data.rows.length - 1)} dari ${number(matches)}</span>
         <span>${page > 1 ? html`<a href="${adminHref(query, page - 1)}">← Sebelumnya</a>` : ""}<b>Halaman ${number(page)} dari ${number(pages)}</b>${page < pages ? html`<a href="${adminHref(query, page + 1)}">Berikutnya →</a>` : ""}</span></div>`
-      : html`<p class="empty">Tidak ada akun yang cocok.</p>`}
+      : html`<p class="empty">${empty}</p>`}
     <p class="note"><b>Tx terkirim</b> dihitung dari sequence number wallet di Stellar Testnet: jumlah transaksi yang dikirim dari wallet itu, termasuk yang gagal di ledger, tanpa dana masuk. Riwayat lengkap ada di tautan Stellar Expert. <b>Export akun asli (Excel)</b> berisi semua akun asli yang cocok dengan filter bulan dan tanggal (bukan hanya halaman ini), dengan kolom terpisah dan sheet Ringkasan berisi total tx. Filter tanggal memakai hari WIB, termasuk tanggal awal dan akhir. <b>Asli</b> berarti di luar akun tim (admin dan akun internal), simulasi, load test, dan akun QA (.invalid atau .test).</p>
   </section>`;
 }
@@ -374,6 +398,7 @@ td{padding:12px;border-bottom:1px solid var(--line);vertical-align:top}tbody tr:
 .foot{font-size:12px;color:var(--ink3);text-align:center}
 .notice{margin:0;padding:12px 14px;border:1px solid rgba(52,211,153,.25);border-radius:12px;background:rgba(52,211,153,.08);color:var(--green)}
 .notice.warn{border-color:rgba(245,180,84,.3);background:rgba(245,180,84,.08);color:var(--amber)}
+.users-notice{margin:0 0 12px}.users-notice a{color:inherit;font-weight:600}.empty a{font-weight:600}
 .report-tabs{margin-bottom:16px}.report-table{min-width:760px}.report-status{white-space:nowrap}
 .report-status.received{color:var(--blue);background:rgba(37,99,235,.15)}.report-status.under_review{color:var(--amber);background:rgba(245,180,84,.12)}
 .report-status.resolved,.report-status.no_action{color:var(--green);background:rgba(52,211,153,.12)}
