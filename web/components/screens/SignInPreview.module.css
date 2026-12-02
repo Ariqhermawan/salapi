@@ -67,6 +67,21 @@
 .poweredBy { display: inline-flex; align-items: center; gap: 6px; margin: 0; color: var(--text-sub-600); font: 400 14px/20px var(--font); }
 .stellar { display: inline-block; width: 68px; height: 17px; background: var(--text-strong-950); -webkit-mask: url('/illustrations/home-stellar-mask.png') center / contain no-repeat; mask: url('/illustrations/home-stellar-mask.png') center / contain no-repeat; }
 @media (max-height: 700px) { .doodle { width: 190px; } .copy h1 { font-size: 28px; line-height: 34px; } }
-@media (max-height: 600px) { .doodle { width: 150px; } .actions { gap: 10px; margin-top: 14px; } }
+/* A short phone (320×568) keeps the whole screen in view, "Powered by" included: the doodle, type and gaps
+   shrink, as the live screen did before the port (the source scrolls there). */
+@media (max-height: 600px) {
+  .screen { padding-top: 12px; padding-bottom: 8px; }
+  .brand { margin-bottom: 8px; }
+  .doodle { width: 104px; margin-bottom: 6px; }
+  .copy h1 { font-size: 26px; line-height: 30px; }
+  .copy > p:last-child { margin-top: 4px; font-size: 14px; line-height: 20px; }
+  .invited { margin-bottom: 8px; }
+  .actions { gap: 8px; margin-top: 12px; }
+  .btn { height: 44px; min-height: 44px; }
+  .emailToggle { margin-top: 0; }
+  .smallPrint { margin-top: 6px; font-size: 12px; line-height: 16px; }
+  .sandboxNote { margin-top: 4px; font-size: 11px; line-height: 14px; }
+  .footer { margin-top: 8px; }
+}
 @media (hover: hover) and (pointer: fine) { .google:hover:not(:disabled) { background: #fafafa; } .tint:hover:not(:disabled) { background: #476cff26; } }
 @media (prefers-reduced-motion: reduce) { .btn { transition: none; } .spinner { animation: none; } }
