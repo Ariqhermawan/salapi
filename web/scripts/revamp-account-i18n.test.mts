@@ -21,8 +21,9 @@ import { demoAmountMinor, nextDemoPaymentStatus } from "../lib/provider-demo.ts"
 import * as paymentChannels from "../lib/payment-channels.ts";
 import { paymentChannelText } from "../lib/i18n/payment-channels.ts";
 import { requireWalletState } from "../lib/wallet-state.ts";
+import { DEFAULT_THEME_CHOICE, THEME_CHOICES, readThemeChoice, saveThemeChoice, themeChoiceName } from "../lib/ui/theme.ts";
 
-const files = ["PaymentProviderDemo", "TopUpScreen", "WithdrawScreen", "KycTierScreen", "SettingsScreen", "LanguagePickerScreen", "CurrencyPickerScreen"] as const;
+const files = ["PaymentProviderDemo", "TopUpScreen", "WithdrawScreen", "KycTierScreen", "SettingsScreen", "LanguagePickerScreen", "CurrencyPickerScreen", "AppearancePickerScreen"] as const;
 type ScreenName = typeof files[number] | "UsdcWithdrawScreen";
 const runtimeFiles: readonly ScreenName[] = [...files, "UsdcWithdrawScreen"];
 const sources = Object.fromEntries(runtimeFiles.map(name => [name, readFileSync(new URL(`../components/screens/${name}.tsx`, import.meta.url), "utf8")])) as Record<ScreenName, string>;
@@ -73,6 +74,7 @@ function render(name: ScreenName, locale: Locale, preview = true, props: Record<
       if (["./PrototypeTopUpScreen", "./PrototypeTopUpFlowScreen", "./PrototypeWithdrawScreen", "./UsdcWithdrawScreen"].includes(dependency)) return { default: () => React.createElement("span", null, dependency.slice(2)) };
       if (dependency === "@/lib/i18n/config") return { LOCALES, LOCALE_META };
       if (dependency === "@/lib/ui/currency") return { CURRENCY, localAmount, formatLocalAmount, pesoFromLocal };
+      if (dependency === "@/lib/ui/theme") return { DEFAULT_THEME_CHOICE, THEME_CHOICES, readThemeChoice, saveThemeChoice, themeChoiceName };
       if (dependency === "@/lib/wallet-state") return { requireWalletState };
       if (dependency === "@/lib/ui/useGoBack") return { useGoBack: () => forbidden };
       if (dependency === "@/components/ui/kit") return kit;
@@ -140,6 +142,13 @@ for (const locale of LOCALES) {
     assert.ok(!signedOutSettings.includes(c.guestAccountDetails));
     assert.ok(settings.includes("USD"));
     assert.ok(signedOutSettings.includes(accountCurrencyName(locale, "en")));
+    assert.ok(settings.includes(c.appearance) && settings.includes(c.themeLight), "You lists Appearance with the appearance in effect");
+    const appearance = render("AppearancePickerScreen", locale);
+    // renderToStaticMarkup escapes the apostrophes these sentences contain.
+    for (const key of ["appearance", "themeDevice", "themeDeviceSub", "themeLight", "themeDark", "themeUnavailableNote"] as const) assert.ok(appearance.includes(c[key].replaceAll("'", "&#x27;")), key);
+    assert.equal([...appearance.matchAll(/<button/g)].length, 1, "only Light is selectable while the contrast audit is open");
+    assert.match(appearance, /aria-pressed="true"/);
+    assert.equal(appearance.split(c.notAvailable).length - 1, 2, "Device and Dark are both marked not available");
     const languages = render("LanguagePickerScreen", locale);
     for (const language of LOCALES) assert.ok(languages.includes(accountLanguageName(locale, language)));
     const currencies = render("CurrencyPickerScreen", locale);

@@ -14,6 +14,7 @@ import { HandHeart } from "@phosphor-icons/react/dist/csr/HandHeart";
 import { Question } from "@phosphor-icons/react/dist/csr/Question";
 import { ChatCircle } from "@phosphor-icons/react/dist/csr/ChatCircle";
 import { FileText } from "@phosphor-icons/react/dist/csr/FileText";
+import { CircleHalf } from "@phosphor-icons/react/dist/csr/CircleHalf";
 import type { ReactNode } from "react";
 import { isAuthSessionMissingError } from "@supabase/supabase-js";
 import {
@@ -29,6 +30,7 @@ import { accountPhotoCopy } from "@/lib/i18n/account-photo";
 import { campaignDiscoveryCopy } from "@/lib/i18n/revamp-campaign-discovery";
 import { CURRENCY } from "@/lib/ui/currency";
 import { isLocalPreview, PREVIEW_WALLET } from "@/lib/local-preview";
+import { DEFAULT_THEME_CHOICE, themeChoiceName } from "@/lib/ui/theme";
 import AccountAvatar from "@/components/AccountAvatar";
 import { useAccountPhoto } from "@/components/useAccountPhoto";
 import {
@@ -298,6 +300,13 @@ export default function SettingsScreen() {
             title={isLocalPreview ? "Currency" : t("settings.currency")}
             onClick={() => router.push("/settings/currency")}
             trailing={value(isLocalPreview ? "USD" : accountCurrencyName(locale, currency))}
+          />
+          <SettingRow
+            icon={<CircleHalf size={21} aria-hidden="true" />}
+            title={c.appearance}
+            onClick={() => router.push("/settings/appearance")}
+            // Light is the only appearance this build offers; see lib/ui/theme.ts.
+            trailing={value(c[themeChoiceName(DEFAULT_THEME_CHOICE)])}
           />
           <SettingRow
             icon={Ico.bell({ size: 21, c: T.action })}
