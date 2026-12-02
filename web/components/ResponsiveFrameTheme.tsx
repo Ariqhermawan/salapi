@@ -9,10 +9,20 @@ export default function ResponsiveFrameTheme() {
     if (!frame) return;
     const parentFrame = window.frameElement;
     const landingEmbed = parentFrame?.tagName === "IFRAME" && parentFrame.classList.contains("live-app");
-    if (landingEmbed) document.documentElement.dataset.landingEmbed = "true";
     frame.setAttribute("data-theme", "light");
+    if (!landingEmbed) return;
+
+    // The desktop handset is also 390px wide inside the iframe.
+    const desktop = window.parent.matchMedia("(min-width: 640px)");
+    const root = document.documentElement;
+    const updateEmbed = () => {
+      root.dataset.landingEmbed = desktop.matches ? "framed" : "fullscreen";
+    };
+    updateEmbed();
+    desktop.addEventListener("change", updateEmbed);
     return () => {
-      if (landingEmbed) delete document.documentElement.dataset.landingEmbed;
+      desktop.removeEventListener("change", updateEmbed);
+      delete root.dataset.landingEmbed;
     };
   }, []);
   return null;

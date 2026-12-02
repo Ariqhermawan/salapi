@@ -5,8 +5,8 @@ import { runInNewContext } from "node:vm";
 import ts from "typescript";
 import { isAuthSessionMissingError, AuthSessionMissingError } from "@supabase/supabase-js";
 import { StrKey } from "@stellar/stellar-sdk";
-import { accountSegment, activationFunnel, activity, dailySignups, filterUsers, markTeam, monthlySignups, parseAdminIds, parseAdminQuery, sentTransactionCount, wibMonth, type AdminAccountRow, type AdminAuthUser } from "../lib/admin-users.ts";
-import { adminHref, renderAdminDocument, renderAdminGate, renderAdminPanel } from "../lib/admin-view.ts";
+import { accountSegment, activationFunnel, activity, dailySignups, filterUsers, markTeam, monthlySignups, parseAdminIds, parseAdminQuery, sentTransactionCount, wibMonth, type AdminAccountRow, type AdminAuthUser, type SnapshotState } from "../lib/admin-users.ts";
+import { ADMIN_FILTER_SCRIPT, adminHref, renderAdminDocument, renderAdminGate, renderAdminPanel } from "../lib/admin-view.ts";
 import { renderAdminUserDetail, renderAdminUserMissing } from "../lib/admin-detail-view.ts";
 import type { WalletActivityItem } from "../lib/wallet-activity.ts";
 import { escapeHtml, html } from "../lib/admin-html.ts";
@@ -809,7 +809,7 @@ test("the filter bar keeps segment and sort, offers every signup month, and show
     users, walletCount: 2, rows: [], query: { segment: "all", q: "budi", page: 1, month: "", sort: "masuk", from: "2026-11-01", to: "2026-11-15" }, page: 1, pages: 1, matches: 0,
     adminIds: new Set(), viewerId: adminId, viewerEmail: null, now: new Date("2026-11-20T05:00:00Z"), appUrl: "https://salapi.app",
   }));
-  assert.match(page, /<form class="filters" method="get" action="\/#users" novalidate role="search" aria-label="Filter pengguna">\s*<input type="hidden" name="segment" value="all"><input type="hidden" name="sort" value="masuk">/);
+  assert.match(page, /<form class="filters" method="get" action="\/#users" novalidate autocomplete="off" role="search" aria-label="Filter pengguna">\s*<input type="hidden" name="segment" value="all"><input type="hidden" name="sort" value="masuk">/);
   assert.match(page, /<select name="month"><option value="">Semua bulan<\/option><option value="2026-11">Nov 2026 · bulan ini<\/option><option value="2026-10">Okt 2026<\/option><option value="2026-09">Sep 2026<\/option><\/select>/);
   assert.match(page, /<input type="date" name="from" value="2026-11-01" max="2026-11-20">/);
   assert.match(page, /<input type="date" name="to" value="2026-11-15" max="2026-11-20">/);
@@ -877,4 +877,106 @@ test("period filters left in the URL never hide newer signups or leave an unexpl
   assert.match(panel(all, "segment=qa"), /<p class="empty">Belum ada akun di segmen QA\.<\/p>/);
   // Search text is escaped in the message.
   assert.match(panel(all, "q=%3Cb%3E"), /pencarian "&lt;b&gt;"/);
+});
+
+test("only a valid CSP nonce adds the filter script, and nothing user-controlled reaches it", () => {
+  const body = renderAdminPanel({
+    users: [user({ email: `"><script>alert(1)</script>@gmail.com` })], walletCount: 1, rows: [], query: parseAdminQuery(new URLSearchParams("q=%3C%2Fscript%3E")), page: 1, pages: 1, matches: 0,
+    adminIds: new Set(), viewerId: adminId, viewerEmail: null, now: new Date("2026-12-02T16:00:00Z"), appUrl: "https://salapi.app",
+  });
+  const page = renderAdminDocument("Admin", body, "YWJjZGVm==");
+  assert.equal((page.match(/<script/g) ?? []).length, 1);
+  assert.ok(page.includes(`<script nonce="YWJjZGVm==">${ADMIN_FILTER_SCRIPT}</script></body>`));
+  assert.doesNotMatch(ADMIN_FILTER_SCRIPT, /<\/script/i);
+  for (const nonce of [null, undefined, "", `"><x`, "a b"]) assert.doesNotMatch(renderAdminDocument("Admin", body, nonce), /<script/);
+});
+
+test("the filter script applies a changed filter after a short pause and keeps a month and dates apart", () => {
+  type Handler = (event: { target?: unknown; persisted?: boolean }) => void;
+  const listeners = { change: [] as Handler[], submit: [] as Handler[], search: [] as Handler[], pageshow: [] as Handler[] };
+  const valid = { badInput: false };
+  const month = { value: "2026-11" }, from = { value: "2026-12-01", validity: { ...valid } }, to = { value: "", validity: { ...valid } };
+  const q = { value: "", addEventListener: (type: "search", fn: Handler) => listeners[type].push(fn) };
+  const actions = { hidden: false, querySelector: (selector: string) => (selector === "a" ? null : null) };
+  const apply = { hidden: false, parentElement: actions };
+  let submits = 0, resets = 0;
+  let pending: (() => void) | null = null;
+  const form = {
+    elements: { month, from, to, q },
+    addEventListener: (type: "change" | "submit", fn: Handler) => listeners[type].push(fn),
+    querySelector: (selector: string) => (selector === ".filter-actions button" ? apply : null),
+    requestSubmit: () => { listeners.submit.forEach(fn => fn({})); submits++; },
+    reset: () => { resets++; },
+  };
+  runInNewContext(ADMIN_FILTER_SCRIPT, {
+    document: { querySelector: (selector: string) => (selector === "form.filters" ? form : null) },
+    addEventListener: (type: "pageshow", fn: Handler) => listeners[type].push(fn),
+    setTimeout: (fn: () => void, ms: number) => { assert.equal(ms, 800); pending = fn; return 1; },
+    clearTimeout: () => { pending = null; },
+  });
+  const change = (target: unknown) => listeners.change.forEach(fn => fn({ target }));
+  const pause = () => { const fn = pending; pending = null; fn?.(); };
+  // "Terapkan" and its now-empty row hide; both stay for pages without JavaScript.
+  assert.deepEqual([apply.hidden, actions.hidden], [true, true]);
+  // A month applies after a pause and clears the dates; arrow-key steps collapse into one request.
+  month.value = "2026-12"; change(month); month.value = "2026-11"; change(month); month.value = "2026-10"; change(month);
+  assert.deepEqual([from.value, to.value, submits], ["", "", 0]);
+  pause();
+  assert.deepEqual([month.value, submits], ["2026-10", 1]);
+  // Typed dates: a partial year or a cleared segment sends nothing; a whole date clears the month and applies.
+  from.value = "0002-12-01"; change(from); assert.equal(pending, null);
+  from.value = ""; from.validity.badInput = true; change(from); assert.equal(pending, null);
+  from.validity.badInput = false;
+  from.value = "2026-11-02"; change(from); from.value = "2026-11-25"; change(from);
+  assert.equal(month.value, "");
+  pause(); assert.equal(submits, 2);
+  // Emptying a date applies too.
+  to.value = ""; change(to); pause(); assert.equal(submits, 3);
+  // A submit (Enter) cancels a pending one, so it is never sent twice.
+  month.value = "2026-11"; change(month); listeners.submit.forEach(fn => fn({})); assert.equal(pending, null);
+  // Search applies on change and when cleared with ✕, at once.
+  q.value = "budi"; change(q); assert.equal(submits, 4);
+  listeners.search.forEach(fn => fn({})); assert.equal(submits, 4);
+  q.value = ""; listeners.search.forEach(fn => fn({})); assert.equal(submits, 5);
+  // Back/forward from the cache restores the server-rendered values.
+  listeners.pageshow.forEach(fn => fn({ persisted: false })); assert.equal(resets, 0);
+  listeners.pageshow.forEach(fn => fn({ persisted: true })); assert.equal(resets, 1);
+  // With an active filter the row keeps its Reset link visible.
+  const withReset = { hidden: false, querySelector: (selector: string) => (selector === "a" ? {} : null) };
+  const apply2 = { hidden: false, parentElement: withReset };
+  runInNewContext(ADMIN_FILTER_SCRIPT, {
+    document: { querySelector: () => ({ ...form, querySelector: () => apply2 }) },
+    addEventListener: () => {}, setTimeout: () => 1, clearTimeout: () => {},
+  });
+  assert.deepEqual([apply2.hidden, withReset.hidden], [true, false]);
+  // Pages without the filter form are untouched.
+  assert.doesNotThrow(() => runInNewContext(ADMIN_FILTER_SCRIPT, { document: { querySelector: () => null }, addEventListener: () => {} }));
+});
+
+test("the Daftar header sorts by signup date, newest first, and toggles to oldest first", () => {
+  const older = user({ id: "00000000-0000-4000-8000-000000000011", created_at: "2026-10-06T13:24:00Z" });
+  const newer = user({ id: "00000000-0000-4000-8000-000000000012", created_at: "2026-12-02T15:51:00Z" });
+  const bad = user({ id: "00000000-0000-4000-8000-000000000013", created_at: "not a date" });
+  // "lama" (oldest first) is a valid sort; unknown sorts still fall back to newest first.
+  assert.equal(parseAdminQuery(new URLSearchParams("sort=lama")).sort, "lama");
+  assert.equal(parseAdminQuery(new URLSearchParams("sort=oldest")).sort, "daftar");
+  const order = (sort: string) => filterUsers([newer, bad, older], parseAdminQuery(new URLSearchParams(`segment=all&sort=${sort}`))).map(u => u.id.slice(-2));
+  assert.deepEqual(order("daftar"), ["12", "11", "13"]);
+  assert.deepEqual(order("lama"), ["11", "12", "13"]); // an undated account stays last either way
+  const head = (search: string, snapshot?: SnapshotState) => renderAdminPanel({
+    users: [older, newer], walletCount: 2, query: parseAdminQuery(new URLSearchParams(search)), page: 1, pages: 1, matches: 2,
+    rows: [older, newer].map(match => ({ user: match, wallet: { status: "none" }, username: { status: "none" }, sentTx: { status: "none" } })),
+    adminIds: new Set(), viewerId: adminId, viewerEmail: null, now: new Date("2026-12-03T05:00:00Z"), appUrl: "https://salapi.app", snapshot,
+  }).value.match(/<table class="users">[^]*?<\/thead>/)?.[0] ?? "";
+  // Default: newest first is marked, and clicking flips to oldest first.
+  assert.match(head(""), /<th aria-sort="descending"><a class="th-sort" href="\/\?sort=lama#users" title="Urutkan dari pendaftar terlama">Daftar<span class="th-arrow" aria-hidden="true">↓<\/span><\/a><\/th>/);
+  // Oldest first: marked ascending, clicking returns to newest first, other filters kept.
+  assert.match(head("segment=all&sort=lama"), /<th aria-sort="ascending"><a class="th-sort" href="\/\?segment=all#users" title="Urutkan dari pendaftar terbaru">Daftar<span class="th-arrow" aria-hidden="true">↑<\/span><\/a><\/th>/);
+  // Another sort active: the header offers newest first, unmarked.
+  assert.match(head("sort=masuk"), /<th><a class="th-sort" href="\/#users" title="Urutkan dari pendaftar terbaru">Daftar<span class="th-arrow" aria-hidden="true">↕<\/span><\/a><\/th>/);
+  // Tx terkirim sorts only when the daily snapshot exists.
+  assert.match(head(""), /<th class="num">Tx terkirim<\/th>/);
+  const snapshot: SnapshotState = { day: "2026-12-03", capturedAt: "2026-12-03T00:00:00Z", latest: new Map(), weekAgoDay: null, weekAgo: null };
+  assert.match(head("", snapshot), /<th class="num"><a class="th-sort" href="\/\?sort=tx#users" title="Urutkan dari tx terbanyak">Tx terkirim<span class="th-arrow" aria-hidden="true">↕<\/span><\/a><\/th>/);
+  assert.match(head("sort=tx", snapshot), /<th class="num" aria-sort="descending"><a class="th-sort" href="\/\?sort=tx#users" title="Urutkan dari tx terbanyak">Tx terkirim<span class="th-arrow" aria-hidden="true">↓<\/span><\/a><\/th>/);
 });
