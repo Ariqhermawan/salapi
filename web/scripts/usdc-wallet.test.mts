@@ -125,7 +125,7 @@ test("wallet readiness includes minimum reserve, sponsored subentries and each o
   assert.equal(server.hasNetworkFeeBalance(account(), params, 0), false);
 });
 
-test("the fee reserve calculation reads current Testnet ledger parameters from Horizon", async () => {
+function feeParametersApi(ledger: unknown) {
   const globals = {
     AbortController,
     setTimeout,
@@ -134,15 +134,27 @@ test("the fee reserve calculation reads current Testnet ledger parameters from H
     fetch: async (url: string, options: { cache: string; redirect: string; signal: AbortSignal }) => {
       assert.equal(url, "https://horizon-testnet.stellar.org/ledgers?order=desc&limit=1");
       assert.equal(options.cache, "no-store"); assert.equal(options.redirect, "error");
-      return { ok: true, headers: { get: () => "128" }, json: async () => ({ _embedded: { records: [{ base_reserve_in_stroops: "5000000", base_fee_in_stroops: 100 }] } }) };
+      return { ok: true, headers: { get: () => "128" }, json: async () => ({ _embedded: { records: [ledger] } }) };
     },
   };
-  const api = moduleFrom<{ readTestnetFeeParameters(): Promise<{ baseReserveStroops: bigint; baseFeeStroops: bigint }> }>(compile("../lib/server/usdcWallet.ts"), {
+  return moduleFrom<{ readTestnetFeeParameters(): Promise<{ baseReserveStroops: bigint; baseFeeStroops: bigint }> }>(compile("../lib/server/usdcWallet.ts"), {
     "server-only": {}, "@stellar/stellar-sdk": { Networks, StrKey }, "@/lib/money": money, "@/lib/usdc": usdc,
   }, globals);
+}
+
+// Horizon reports both stroop amounts as JSON numbers; a string reserve rejected every live ledger read.
+test("the fee reserve calculation reads current Testnet ledger parameters from Horizon", async () => {
+  const api = feeParametersApi({ base_reserve_in_stroops: 5_000_000, base_fee_in_stroops: 100 });
   assert.deepEqual(JSON.parse(JSON.stringify(await api.readTestnetFeeParameters(), (_key, value) => typeof value === "bigint" ? value.toString() : value)), {
     baseReserveStroops: "5000000", baseFeeStroops: "100",
   });
+});
+
+test("fee parameters reject ledger reserves that are not positive safe integers", async () => {
+  for (const reserve of ["5000000", 0, -1, 1.5, 1_000_000_000_001, null, undefined]) {
+    await assert.rejects(feeParametersApi({ base_reserve_in_stroops: reserve, base_fee_in_stroops: 100 }).readTestnetFeeParameters(),
+      /Invalid Stellar Testnet fee parameters/);
+  }
 });
 
 test("scoped Add money, Receive and Withdraw screens contain no native-XLM token label or legacy XLM deposit path", () => {
