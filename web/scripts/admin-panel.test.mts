@@ -830,3 +830,51 @@ test("the Excel file name and summary state which signups the export covers", ()
   assert.match(parts.get("xl/worksheets/sheet2.xml")!, /Filter tanggal daftar<\/t><\/is><\/c><c r="B3" t="inlineStr"><is><t xml:space="preserve">2026-11-01 sampai 2026-11-15<\/t>/);
   assert.match(unzip(adminUsersXlsx([], new Set(), now)).get("xl/worksheets/sheet2.xml")!, />Semua tanggal</);
 });
+
+test("period filters left in the URL never hide newer signups or leave an unexplained empty list", () => {
+  const oct = user({ id: "00000000-0000-4000-8000-000000000001", created_at: "2026-10-10T03:00:00Z" });
+  const nov = user({ id: "00000000-0000-4000-8000-000000000002", created_at: "2026-11-23T22:31:00Z" }); // 24 Nov 05.31 WIB
+  const dec = user({ id: "00000000-0000-4000-8000-000000000003", created_at: "2026-12-02T15:51:00Z" }); // 2 Des 22.51 WIB
+  const sim = user({ id: "00000000-0000-4000-8000-000000000004", email: "sim.new@gmail.com", created_at: "2026-12-02T10:00:00Z", app_metadata: { synthetic: true } });
+  // Rows come from filterUsers like the route does, so the notice is checked next to a filled table too.
+  const panel = (users: AdminAuthUser[], search: string) => {
+    const query = parseAdminQuery(new URLSearchParams(search));
+    const matches = filterUsers(users, query);
+    return renderAdminDocument("Admin", renderAdminPanel({
+      users, walletCount: users.length, query, page: 1, pages: 1, matches: matches.length,
+      rows: matches.map(match => ({ user: match, wallet: { status: "none" }, username: { status: "none" }, sentTx: { status: "none" } })),
+      adminIds: new Set(), viewerId: adminId, viewerEmail: null, now: new Date("2026-12-02T16:00:00Z"), appUrl: "https://salapi.app",
+    }));
+  };
+  const all = [oct, nov, dec, sim];
+  // A stale month (e.g. an old bookmark) names the real signups after it and links to all time, above the rows it does show.
+  const stale = panel(all, "month=2026-10");
+  assert.match(stale, /<p class="notice warn users-notice" role="status">2 akun asli yang daftar setelah periode ini tidak tampil, terbaru 2 Des 2026 22\.51 WIB\. <a href="\/#users">Tampilkan semua waktu<\/a><\/p>[^]*<table class="users">/);
+  assert.match(panel(all, "month=2026-11"), /users-notice" role="status">1 akun asli yang daftar setelah periode ini tidak tampil, terbaru 2 Des 2026 22\.51 WIB\.[^]*<table class="users">/);
+  // An old end date does the same; on "Semua" the simulation account counts too, and the segment is kept.
+  assert.match(panel(all, "segment=all&to=2026-11-20"), /3 akun yang daftar setelah periode ini tidak tampil, terbaru 2 Des 2026 22\.51 WIB\. <a href="\/\?segment=all#users">Tampilkan semua waktu<\/a>/);
+  // The count follows the search box, exactly like the all-time link it offers.
+  assert.doesNotMatch(panel(all, "month=2026-10&q=zzz"), /setelah periode ini/);
+  assert.match(panel(all, "month=2026-10&q=000000000003"), /1 akun asli yang daftar setelah periode ini tidak tampil[^<]*<a href="\/\?q=000000000003#users">/);
+  // Open-ended or current periods hide nothing newer.
+  assert.doesNotMatch(panel(all, "from=2026-11-01"), /setelah periode ini/);
+  assert.doesNotMatch(panel(all, "month=2026-12"), /setelah periode ini/);
+  // An old, empty period: the notice carries the pointer, the empty state does not repeat it.
+  const august = panel(all, "month=2026-08");
+  assert.match(august, /3 akun asli yang daftar setelah periode ini tidak tampil/);
+  assert.match(august, /<p class="empty">Belum ada akun asli yang daftar di periode ini\.<\/p>/);
+  // Start of a month with no signups yet: say so and point at the latest real signup.
+  assert.match(panel([oct, nov, sim], "month=2026-12"), /<p class="empty">Belum ada akun asli yang daftar di periode ini\. Pendaftar asli terakhir 24 Nov 2026 05\.31 WIB\. <a href="\/#users">Tampilkan semua waktu<\/a><\/p>/);
+  const team = markTeam([user({ id: adminId, created_at: "2026-11-20T03:00:00Z" }), oct], new Set([adminId]));
+  assert.match(panel(team, "segment=team&month=2026-12"), /<p class="empty">Belum ada akun tim yang daftar di periode ini\. Pendaftar tim terakhir 20 Nov 2026 10\.00 WIB\. <a href="\/\?segment=team#users">Tampilkan semua waktu<\/a><\/p>/);
+  // A month and a date range that cannot overlap are called out instead of an empty table.
+  const clash = panel(all, "month=2026-11&from=2026-12-02");
+  assert.match(clash, /<p class="empty">Bulan Nov 2026 dan tanggal daftar sejak 2 Des 2026 tidak beririsan, jadi tidak ada akun yang bisa tampil\. <a href="\/#users">Hapus semua filter<\/a><\/p>/);
+  assert.doesNotMatch(clash, /setelah periode ini/);
+  // Search misses say which segment was searched and point at matches elsewhere.
+  assert.match(panel(all, "q=zzz"), /<p class="empty">Tidak ada akun asli yang cocok dengan pencarian "zzz"\. <a href="\/#users">Hapus semua filter<\/a><\/p>/);
+  assert.match(panel(all, "q=sim.new"), /<p class="empty">Tidak ada akun asli yang cocok dengan pencarian "sim\.new"\. 1 akun cocok di segmen lain\. <a href="\/\?segment=all&amp;q=sim\.new#users">Cari di semua segmen<\/a><\/p>/);
+  assert.match(panel(all, "segment=qa"), /<p class="empty">Belum ada akun di segmen QA\.<\/p>/);
+  // Search text is escaped in the message.
+  assert.match(panel(all, "q=%3Cb%3E"), /pencarian "&lt;b&gt;"/);
+});
