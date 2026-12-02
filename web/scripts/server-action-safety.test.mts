@@ -265,6 +265,11 @@ function stellarSetup(options: { status?: "SUCCESS" | "FAILED" | "NOT_FOUND"; se
     "@/lib/money": money, "@/lib/local-preview": { isLocalPreview: options.preview ?? false },
     "@/lib/arisan-funding-fees": feePolicy,
     "@/lib/disaster-v4-contract": { disasterV4ContractId: () => null },
+    "@/lib/usdc": {
+      STELLAR_TESTNET_USDC: { code: "USDC", issuer: "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5" },
+      usdcToUnitsExact: () => null,
+      usdcUnitsToAmount() { throw Error("Unexpected USDC amount conversion"); },
+    },
     "@/lib/server/walletReadiness": { getTestnetNativeBalance: async () => { throw Error("Unexpected balance access in isolated submission tests"); } },
   }, { process: { env: { SALAPI_DEMO_SECRET: "isolated-demo-secret", SALAPI_SPONSOR_SECRET: "isolated-sponsor-secret" } } });
   return { api, calls };
