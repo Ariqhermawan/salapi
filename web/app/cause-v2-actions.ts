@@ -399,11 +399,11 @@ export async function causeV2ReadOwnedCauses(beforeValue: unknown = "0") {
   try {
     if (typeof beforeValue !== "string" || !/^(?:0|[1-9]\d{0,19})$/.test(beforeValue)
       || BigInt(beforeValue) > MAX_U64) throw new Error("Cause history is unavailable.");
-    const wallet = await getConfirmationWallet();
+    const wallet = await getConfirmationWallet("Sign in to see your causes.");
     const contractId = await verifiedCauseV2Deployment();
     const rawValue = await readContract(contractId, "campaigns", [sc.u64(BigInt(beforeValue)), sc.u32(20)]);
     return { ok: true as const, ...parseCauseV2OwnedCampaignPage(rawValue, wallet.address, beforeValue) };
-  } catch (error) { return fail(error); }
+  } catch (error) { return { ...fail(error), guest: (error as { code?: unknown } | null)?.code === "guest" }; }
 }
 
 export async function causeV2IsOrganizer(campaignIdValue: unknown) {
