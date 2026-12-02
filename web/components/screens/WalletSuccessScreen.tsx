@@ -34,7 +34,7 @@ export default function WalletSuccessScreen(props: Props) {
   const { prices } = useMarketPrices();
   const [status, setStatus] = useState("");
 
-  if (props.status !== "ok") return <div className={kit.screen} data-wallet-receipt="missing">
+  if (props.status !== "ok") return <div className={kit.screen} data-wallet-receipt="missing" data-wallet-flow="">
     <WalletHeader title={w("Receipt")} backLabel={w("Back")} onBack={goBack} />
     {/* A link to a record that is not here says so; it does not jump to Home with no word. */}
     <EmptyState art="missing" title={props.status === "missing" ? w("This receipt doesn’t exist") : w("This receipt is temporarily unavailable.")}
@@ -74,7 +74,7 @@ export default function WalletSuccessScreen(props: Props) {
     catch { setStatus(w("Couldn’t copy the receipt")); }
   };
 
-  return <div className={kit.screen} data-wallet-receipt-kind={kind}>
+  return <div className={kit.screen} data-wallet-receipt-kind={kind} data-wallet-flow="">
     <WalletReceipt heading={heading} sub={kind === "withdraw" ? w("Usually arrives within 5 minutes") : undefined} pending={kind === "withdraw"}
       rowsLabel={w("Receipt details")} shareLabel={w("Share")} doneLabel={w("Done")} onShare={() => void share()} onDone={done} status={status || undefined}>
       <ReceiptRoute from={kind === "topup" ? them : me} to={kind === "topup" ? me : them} />

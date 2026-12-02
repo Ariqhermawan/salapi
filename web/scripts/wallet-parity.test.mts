@@ -122,14 +122,14 @@ test("success receipts read only the signed-in wallet's own movement and match t
 
 test("a withdrawal receipt by hash is the payment to the destination, never Salapi's fee payment", async () => {
   const fee = "26000000000000002";
-  const module = successModule({
+  const withdrawal = successModule({
     operations: [{ id: fee, type: "payment", transaction_hash: hash }, { id: operation, type: "payment", transaction_hash: hash }],
     items: [item({ id: `${fee}:payment`, counterparty: feeWallet }), item({ context: { type: "wallet-withdrawal", referenceId: null, title: null } })],
   });
-  const result = await module.readWalletSuccessReceipt(hash, "withdraw");
+  const result = await withdrawal.readWalletSuccessReceipt(hash, "withdraw");
   assert.equal(result.status, "ok");
   assert.equal(result.status === "ok" && result.receipt.counterparty, destination);
-  assert.deepEqual(module.reads, [fee, operation]);
+  assert.deepEqual(withdrawal.reads, [fee, operation]);
 });
 
 function gateModule(options: { configured: boolean; user?: { id: string } | null; error?: Error; throws?: Error }) {
