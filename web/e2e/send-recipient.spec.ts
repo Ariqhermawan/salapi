@@ -256,6 +256,27 @@ test("prototype Send exposes USD entry without a native XLM control", async ({ p
   expect(f.submitted).toEqual([]);
 });
 
+test("clicking the empty amount row focuses the USD input outside its one-character hit area", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const f = await fixture(page, { usdPrice: 0.13 });
+  const amount = f.main.getByLabel("Amount · USD", { exact: true });
+  await amount.fill("");
+  await amount.blur();
+
+  const tapTarget = await amount.evaluate(input => {
+    const row = input.parentElement!.getBoundingClientRect();
+    const field = input.getBoundingClientRect();
+    return { x: row.right - 2, y: row.y + row.height / 2, fieldRight: field.right };
+  });
+  expect(tapTarget.x).toBeGreaterThan(tapTarget.fieldRight);
+  await page.mouse.click(tapTarget.x, tapTarget.y);
+  await expect(amount).toBeFocused();
+  await page.keyboard.type("20");
+
+  await expect(amount).toHaveValue("20");
+  expect(f.submitted).toEqual([]);
+});
+
 for (const [width, height] of [[320, 568], [390, 844], [511, 1000]] as const) {
   test(`Send form follows the prototype at ${width}px without weakening transfer gates`, async ({ page }, testInfo: TestInfo) => {
     await page.setViewportSize({ width, height });

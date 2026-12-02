@@ -125,6 +125,11 @@ test("stellar native-balance wrapper preserves true zero and propagates missing/
     const stellar = load<{ getNativeBalance(address: string): Promise<bigint> }>("../lib/server/stellar.ts", {
       "@stellar/stellar-sdk": stellarSdk, "@/lib/money": money, "@/lib/local-preview": { isLocalPreview: false },
       "@/lib/arisan-funding-fees": feePolicy, "@/lib/disaster-v4-contract": { disasterV4ContractId: () => null },
+      "@/lib/usdc": {
+        STELLAR_TESTNET_USDC: { code: "USDC", issuer: "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5" },
+        usdcToUnitsExact: () => null,
+        usdcUnitsToAmount() { throw Error("Unexpected USDC amount conversion"); },
+      },
       "@/lib/server/walletReadiness": fixture.readiness,
     });
     if (error) await assert.rejects(stellar.getNativeBalance(saved.publicKey()), error);
