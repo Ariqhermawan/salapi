@@ -45,7 +45,7 @@ function usernameLedgerKey(variant: "Owner" | "Name", value: xdr.ScVal): xdr.Led
   return xdr.LedgerKey.contractData(new xdr.LedgerKeyContractData({
     contract: new Address(CONTRACTS.usernameRegistry).toScAddress(),
     key: xdr.ScVal.scvVec([xdr.ScVal.scvSymbol(variant), value]),
-    durability: xdr.ContractDataDurability.persistent(),
+    durability: xdr.ContractDataDurability.persistent,
   }));
 }
 
@@ -61,34 +61,35 @@ async function publicDonationHandles(addresses: string[], deadline: number): Pro
       const response = await beforeDeadline(server.getLedgerEntries(...keys), deadline);
       if (!Number.isSafeInteger(response.latestLedger) || response.latestLedger <= 0
         || !Array.isArray(response.entries) || response.entries.length > keys.length) throw Error("Invalid registry batch");
-      const requested = new Set(keys.map(key => key.toXDR("base64")));
+      const requested = new Set(keys.map(key => key.toXdr("base64")));
       const values = new Map<string, unknown>();
       for (const entry of response.entries) {
-        const encoded = entry.key.toXDR("base64");
+        const encoded = entry.key.toXdr("base64");
         if (!requested.has(encoded) || values.has(encoded)) throw Error("Unexpected registry key");
-        const data = entry.val.contractData(), key = entry.key.contractData();
-        if (!data.contract().toXDR().equals(key.contract().toXDR())
-          || !data.key().toXDR().equals(key.key().toXDR())
-          || data.durability().value !== key.durability().value
-          || data.val().switch().name !== valueType) throw Error("Mismatched registry value");
+        if (entry.val.type !== "contractData" || entry.key.type !== "contractData") throw Error("Mismatched registry value");
+        const data = entry.val.contractData, key = entry.key.contractData;
+        if (!data.contract.equals(key.contract)
+          || !data.key.equals(key.key)
+          || data.durability.value !== key.durability.value
+          || data.val.type !== valueType) throw Error("Mismatched registry value");
         // RPC also returns archived persistent entries (liveUntilLedgerSeq=0).
         // They remain canonical stored mappings and simulations can auto-restore
         // them. Displaying the verified mapping here does not restore any state.
-        values.set(encoded, scValToNative(data.val()));
+        values.set(encoded, scValToNative(data.val));
       }
       return values;
     };
     const reverseKeys = addresses.map(address => usernameLedgerKey("Owner", new Address(address).toScVal()));
     const reverse = await read(reverseKeys, "scvString");
     const candidates = addresses.flatMap((address, index) => {
-      const handle = reverse.get(reverseKeys[index].toXDR("base64"));
+      const handle = reverse.get(reverseKeys[index].toXdr("base64"));
       return typeof handle === "string" && /^[a-z0-9_]{3,32}$/.test(handle) ? [{ address, handle }] : [];
     });
     if (!candidates.length) return new Map();
     const names = [...new Set(candidates.map(candidate => candidate.handle))];
     const forwardKeys = names.map(handle => usernameLedgerKey("Name", nativeToScVal(handle, { type: "string" })));
     const forward = await read(forwardKeys, "scvAddress");
-    const verified = new Map(names.map((handle, index) => [handle, forward.get(forwardKeys[index].toXDR("base64"))]));
+    const verified = new Map(names.map((handle, index) => [handle, forward.get(forwardKeys[index].toXdr("base64"))]));
     return new Map(candidates.filter(candidate => verified.get(candidate.handle) === candidate.address)
       .map(candidate => [candidate.address, candidate.handle]));
   } catch { return new Map(); }

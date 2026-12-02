@@ -26,12 +26,14 @@ export function validArisanKeepaliveEnvelope(tx: Transaction, contractId: string
     if (tx.networkPassphrase !== Networks.TESTNET || tx.source !== signer.publicKey() || tx.operations.length !== 1 || tx.signatures.length !== 1
       || !/^[1-9][0-9]{0,9}$/.test(tx.fee) || BigInt(tx.fee) > BigInt(ARISAN_KEEPALIVE_MAX_FEE) || tx.memo.type !== "none"
       || tx.timeBounds?.minTime !== String(minTime) || tx.timeBounds.maxTime !== String(maxTime) || maxTime <= minTime || maxTime - minTime > 120
-      || (tx.extraSigners?.length ?? 0) !== 0 || !signer.verify(tx.hash(), tx.signatures[0].signature())) return false;
+      || (tx.extraSigners?.length ?? 0) !== 0 || !signer.verify(tx.hash(), tx.signatures[0].signature)) return false;
     const op = tx.operations[0];
     if (op.type !== "invokeHostFunction" || op.source && op.source !== signer.publicKey() || (op.auth?.length ?? 0) !== 0) return false;
-    const call = op.func.invokeContract();
-    return Address.fromScAddress(call.contractAddress()).toString() === contractId && call.functionName().toString() === "keepalive_room"
-      && call.args().length === 1 && call.args()[0].switch().name === "scvU32" && scValToNative(call.args()[0]) === roomId;
+    const func = op.func;
+    if (func.type !== "hostFunctionTypeInvokeContract") return false;
+    const call = func.invokeContract;
+    return Address.fromScAddress(call.contractAddress).toString() === contractId && call.functionName.toString() === "keepalive_room"
+      && call.args.length === 1 && call.args[0].type === "scvU32" && scValToNative(call.args[0]) === roomId;
   } catch { return false; }
 }
 
@@ -67,7 +69,7 @@ async function dispatchArisanRoomKeepalive(kind: "scheduled" | "upfront"): Promi
     if (pendingHash) {
       if (!job.pending_envelope || !Number.isSafeInteger(job.pending_min_time) || !Number.isSafeInteger(job.pending_max_time)) throw Error("invalid_recovery_envelope");
       const parsed = TransactionBuilder.fromXDR(job.pending_envelope, Networks.TESTNET);
-      if (!(parsed instanceof Transaction) || parsed.hash().toString("hex") !== pendingHash
+      if (!(parsed instanceof Transaction) || Buffer.from(parsed.hash()).toString("hex") !== pendingHash
         || !validArisanKeepaliveEnvelope(parsed, contractId, job.room_id, signer, job.pending_min_time!, job.pending_max_time!)) throw Error("invalid_recovery_envelope");
       prepared = parsed;
       const status = await bounded(server.getTransaction(pendingHash));
@@ -99,14 +101,18 @@ async function dispatchArisanRoomKeepalive(kind: "scheduled" | "upfront"): Promi
       const simulation = await bounded(server.simulateTransaction(built));
       if (!rpc.Api.isSimulationSuccess(simulation) || rpc.Api.isSimulationRestore(simulation) || !simulation.result || simulation.result.auth.length !== 0) throw Error("keepalive_restore_or_auth_required");
       prepared = rpc.assembleTransaction(built, simulation).build();
-      const data = prepared.toEnvelope().v1().tx().ext().sorobanData(), fee = BigInt(data.resourceFee().toString());
+      const envelope = prepared.toEnvelope();
+      if (envelope.type !== "envelopeTypeTx") throw Error("invalid_operational_envelope");
+      const transactionExt = envelope.v1.tx.ext;
+      if (transactionExt.type !== "sorobanData") throw Error("invalid_operational_envelope");
+      const data = transactionExt.sorobanData, fee = BigInt(data.resourceFee.toString());
       const buffered = fee + (fee + 9n) / 10n;
       if (buffered + BigInt(BASE_FEE) > BigInt(ARISAN_KEEPALIVE_MAX_FEE)) throw Error("keepalive_fee_cap");
       prepared = TransactionBuilder.cloneFrom(prepared, { fee: BASE_FEE, sorobanData: new SorobanDataBuilder(data).setResourceFee(buffered.toString()).build(), networkPassphrase: Networks.TESTNET }).build();
       if (BigInt(prepared.fee) > BigInt(ARISAN_KEEPALIVE_MAX_FEE)) throw Error("keepalive_fee_cap");
       prepared.sign(signer);
       if (!validArisanKeepaliveEnvelope(prepared, contractId, job.room_id, signer, seconds - 5, seconds + 60)) throw Error("invalid_operational_envelope");
-      pendingHash = prepared.hash().toString("hex");
+      pendingHash = Buffer.from(prepared.hash()).toString("hex");
       const stored = await bounded(db.rpc("arisan_scheduled_keepalive_prepare", { p_contract: contractId, p_room: job.room_id, p_signer: signer.publicKey(), p_token: token,
         p_hash: pendingHash, p_envelope: prepared.toXDR(), p_min_time: seconds - 5, p_max_time: seconds + 60 }));
       if (stored.error || stored.data !== true) throw Error("envelope_store_unconfirmed");

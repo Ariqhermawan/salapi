@@ -54,6 +54,7 @@ const copy = {
   feeReceipt: ["View network fee receipt", "Tingnan ang network fee receipt", "Lihat bukti biaya jaringan", "Xem biên nhận phí mạng"],
   sender: ["Sender", "Nagpadala", "Pengirim", "Người gửi"],
   recipient: ["Recipient", "Tatanggap", "Penerima", "Người nhận"],
+  contractRoutingId: ["Contract routing ID", "Contract routing ID", "ID routing kontrak", "ID định tuyến hợp đồng"],
   you: ["You", "Ikaw", "Kamu", "Bạn"],
   wallet: ["Stellar wallet", "Stellar wallet", "Wallet Stellar", "Ví Stellar"],
   from: ["From {name}", "Mula kay {name}", "Dari {name}", "Từ {name}"],

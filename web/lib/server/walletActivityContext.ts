@@ -23,22 +23,22 @@ export function activityContextFromRecord(item: WalletActivityItem, record: unkn
     if (joined.successful !== true || joined.hash !== item.hash || typeof joined.envelope_xdr !== "string" || joined.envelope_xdr.length > 200_000) return;
     const outer = TransactionBuilder.fromXDR(joined.envelope_xdr, Networks.TESTNET);
     const tx = outer instanceof FeeBumpTransaction ? outer.innerTransaction : outer;
-    if (outer.hash().toString("hex") !== item.hash && tx.hash().toString("hex") !== item.hash) return;
+    if (Buffer.from(outer.hash()).toString("hex") !== item.hash && Buffer.from(tx.hash()).toString("hex") !== item.hash) return;
     if (tx.operations.length !== 1) return;
     const operation = tx.operations[0];
-    if (operation.type !== "invokeHostFunction" || operation.func.switch().name !== "hostFunctionTypeInvokeContract") return;
-    const invocation = operation.func.invokeContract(), contractId = Address.fromScAddress(invocation.contractAddress()).toString();
+    if (operation.type !== "invokeHostFunction" || operation.func.type !== "hostFunctionTypeInvokeContract") return;
+    const invocation = operation.func.invokeContract, contractId = Address.fromScAddress(invocation.contractAddress).toString();
     if (item.counterparty !== contractId || !StrKey.isValidContract(contractId)) return;
-    const method = invocation.functionName().toString(), args = invocation.args();
+    const method = invocation.functionName.toString(), args = invocation.args;
     const source = operation.source ?? tx.source;
     if (record.source_account !== source) return;
-    const addr = (index: number) => args[index]?.switch().name === "scvAddress" ? Address.fromScVal(args[index]).toString() : null;
+    const addr = (index: number) => args[index]?.type === "scvAddress" ? Address.fromScVal(args[index]).toString() : null;
     const id = (index: number, kind: "scvU32" | "scvU64") => {
-      if (args[index]?.switch().name !== kind) return null;
+      if (args[index]?.type !== kind) return null;
       const value = String(scValToNative(args[index]));
       return /^[1-9]\d{0,19}$/.test(value) ? value : null;
     };
-    const amount = (index: number) => args[index]?.switch().name === "scvI128" && String(scValToNative(args[index])) === item.amountStroops;
+    const amount = (index: number) => args[index]?.type === "scvI128" && String(scValToNative(args[index])) === item.amountStroops;
     const sent = item.direction === "sent" && source === viewer;
     const received = item.direction === "received";
     const context = (type: ContractActivityContextType, referenceId: string | null = null, name: string | null = null): WalletActivityContext => ({ type, contractId, referenceId, title: name });
@@ -62,7 +62,7 @@ export function activityContextFromRecord(item: WalletActivityItem, record: unkn
       if (room && method === "deposit_room" && sent && args.length === 3 && addr(1) === viewer && amount(2)) return context("arisan-funding", room);
       if (room && method === "join_room" && sent && args.length === 3 && addr(2) === viewer) return context("arisan-funding", room);
       if (sent && method === "create_room" && addr(0) === viewer && args.length === 8
-        && args[2].switch().name === "scvString") return context("arisan-funding", null, title(scValToNative(args[2])));
+        && args[2].type === "scvString") return context("arisan-funding", null, title(scValToNative(args[2])));
       if (room && received && ["leave_room", "cancel_room", "emergency_dissolve"].includes(method) && args.length === 2 && addr(1) === source) return context("arisan-refund", room);
     }
     if (contractId === configured.disaster || contractId === configured.disasterV4) {

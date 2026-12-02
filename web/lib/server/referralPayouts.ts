@@ -151,9 +151,9 @@ function validPayoutEnvelope(envelope: string, hash: string, treasury: string, d
       || !/^(?:0|[1-9]\d{0,15})$/.test(transaction.timeBounds.minTime)
       || !/^[1-9]\d{0,15}$/.test(transaction.timeBounds.maxTime)
       || Number(transaction.timeBounds.maxTime) <= Number(transaction.timeBounds.minTime)
-      || transaction.hash().toString("hex") !== hash || (transaction.extraSigners?.length ?? 0) !== 0) return null;
+      || Buffer.from(transaction.hash()).toString("hex") !== hash || (transaction.extraSigners?.length ?? 0) !== 0) return null;
     const signer = Keypair.fromPublicKey(treasury);
-    if (!signer.verify(transaction.hash(), transaction.signatures[0].signature())) return null;
+    if (!signer.verify(transaction.hash(), transaction.signatures[0].signature)) return null;
     const operation = transaction.operations[0];
     if (operation.type !== "payment" || operation.destination !== destination || decimalUnits(operation.amount) !== REWARD_UNITS
       || operation.asset.code !== USDC_CODE || operation.asset.issuer !== USDC_ISSUER) return null;
@@ -311,7 +311,7 @@ export async function claimReferralReward(): Promise<ReferralRewardActionResult>
       return { status: "unavailable" };
     }
     transaction.sign(treasury.keypair);
-    const hash = transaction.hash().toString("hex");
+    const hash = Buffer.from(transaction.hash()).toString("hex");
     const envelope = transaction.toXDR();
     const saved = await updateReward(admin, ownerId, { status: "submitted", treasury_public_key: treasury.publicKey,
       recipient_wallet: destination, transaction_hash: hash, transaction_xdr: envelope,

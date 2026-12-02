@@ -234,7 +234,7 @@ function stellarSetup(options: { status?: "SUCCESS" | "FAILED" | "NOT_FOUND"; se
     async sendTransaction() { calls.sends++; if (options.sendError) throw new Error("Isolated lost submission response"); return { hash, status: options.rejected ? "ERROR" : "PENDING", errorResult: "Isolated rejection" }; }
     async getTransaction() {
       calls.reads++; if (options.pollError) throw new Error("Isolated read failure");
-      return { status: options.status ?? "NOT_FOUND", resultXdr: { toXDR: () => "isolated-result" }, returnValue: 7 };
+      return { status: options.status ?? "NOT_FOUND", resultXdr: { toXdr: () => "isolated-result" }, returnValue: 7 };
     }
   }
   const signed = () => ({ fee: "100", sign: () => { calls.signs++; }, hash: () => Buffer.from(hash, "hex") });
@@ -243,9 +243,9 @@ function stellarSetup(options: { status?: "SUCCESS" | "FAILED" | "NOT_FOUND"; se
     fee = options.preparedFee ?? "100";
     timeBounds = { minTime: "0", maxTime: options.preparedMaxTime ?? "9999999999" };
     operations = [{ type: "invokeHostFunction", source: undefined, func: {
-      switch: () => ({ name: "hostFunctionTypeInvokeContract" }),
-      invokeContract: () => ({ contractAddress: () => "contract-address-xdr", functionName: () => ({ toString: () => "transfer" }),
-        args: () => [{ toXDR: () => "expected-arg" }] }),
+      type: "hostFunctionTypeInvokeContract",
+      invokeContract: { contractAddress: "contract-address-xdr", functionName: { toString: () => "transfer" },
+        args: [{ toXdr: () => "expected-arg" }] },
     } }];
     sign() { calls.signs++; }
     hash() { return Buffer.from(hash, "hex"); }
@@ -312,7 +312,7 @@ test("reconciliation rejects malformed hashes and cannot poll real RPC in local 
 
 test("prepared signing rechecks Testnet, exact call arguments, expiry and reviewed fee", async () => {
   const expected = { source: "isolated-public", contractId: "contract-address-xdr", method: "transfer",
-    args: [{ toXDR: () => "expected-arg" }], feeStroops: "100" };
+    args: [{ toXdr: () => "expected-arg" }], feeStroops: "100" };
   const valid = stellarSetup({ status: "SUCCESS" });
   const result = await valid.api.submitPreparedContractCallAs("isolated-secret", "prepared-xdr", expected);
   assert.equal(result.ok, true); assert.equal(valid.calls.parses, 1); assert.equal(valid.calls.signs, 1); assert.equal(valid.calls.sends, 1);
@@ -320,7 +320,7 @@ test("prepared signing rechecks Testnet, exact call arguments, expiry and review
 
   for (const [options, action] of [
     [{ preparedFee: "100" }, { ...expected, feeStroops: "101" }],
-    [{}, { ...expected, args: [{ toXDR: () => "altered-arg" }] }],
+    [{}, { ...expected, args: [{ toXdr: () => "altered-arg" }] }],
     [{ preparedMaxTime: "1" }, expected],
     [{ networkPassphrase: "isolated-mainnet" }, expected],
   ] as const) {

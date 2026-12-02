@@ -196,6 +196,7 @@ export default function ActivityReceiptSheet({ receipt, address, identities, loc
             <dt>{h("units")}</dt><dd><bdi>{receipt.amountStroops}</bdi></dd>
             {sender ? <><dt>{h("sender")}</dt><dd><bdi>{sender}</bdi></dd></> : null}
             {recipient ? <><dt>{h("recipient")}</dt><dd><bdi>{recipient}</bdi></dd></> : null}
+            {receipt.counterpartyMuxedId !== undefined ? <><dt>{h("contractRoutingId")}</dt><dd><bdi>{receipt.counterpartyMuxedId}</bdi></dd></> : null}
             <dt>{m("Transaction hash")}</dt><dd><bdi>{receipt.hash}</bdi></dd>
             {asset.issuer ? <><dt>{h("issuer")}</dt><dd><bdi>{asset.issuer}</bdi></dd></> : null}
             {asset.contractId ? <><dt>{h("contract")}</dt><dd><bdi>{asset.contractId}</bdi></dd></> : null}

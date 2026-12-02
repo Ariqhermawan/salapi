@@ -62,8 +62,8 @@ export function fmtPeso(pesos: number): string {
   return "₱" + pesos.toLocaleString("en-PH", { maximumFractionDigits: 2 });
 }
 
-function server() {
-  return new rpc.Server(RPC_URL);
+function server(timeout?: number) {
+  return new rpc.Server(RPC_URL, timeout === undefined ? {} : { timeout });
 }
 
 const CONFIRMATION_TTL_SECONDS = 120;
@@ -223,14 +223,14 @@ function parsedPreparedContractCalls(
       throw new Error("The prepared transaction does not match this action.");
     const operation = transaction.operations[index];
     if (operation.type !== "invokeHostFunction" || operation.source !== undefined
-      || operation.func.switch().name !== "hostFunctionTypeInvokeContract")
+      || operation.func.type !== "hostFunctionTypeInvokeContract")
       throw new Error("The prepared transaction does not match this action.");
-    const invocation = operation.func.invokeContract();
-    const contract = Address.fromScAddress(invocation.contractAddress()).toString();
-    const args = invocation.args().map((value) => value.toXDR("base64"));
-    if (contract !== expected.contractId || invocation.functionName().toString() !== step.method
+    const invocation = operation.func.invokeContract;
+    const contract = Address.fromScAddress(invocation.contractAddress).toString();
+    const args = invocation.args.map(value => value.toXdr("base64"));
+    if (contract !== expected.contractId || invocation.functionName.toString() !== step.method
       || args.length !== step.args.length
-      || args.some((value, argIndex) => value !== step.args[argIndex].toXDR("base64")))
+      || args.some((value, argIndex) => value !== step.args[argIndex].toXdr("base64")))
       throw new Error("The prepared transaction does not match the reviewed action.");
   }
   return transaction;
@@ -247,7 +247,7 @@ export function preparedContractCallHashAs(
   if (keypair.publicKey() !== expected.source) throw new Error("The signed-in wallet changed. Review the action again.");
   const transaction = parsedPreparedContractCall(transactionXdr, expected);
   transaction.sign(keypair);
-  return transaction.hash().toString("hex");
+  return Buffer.from(transaction.hash()).toString("hex");
 }
 
 /** Compute the signed hash for an exact atomic set of contract calls. */
@@ -261,7 +261,7 @@ export function preparedContractCallsHashAs(
   if (keypair.publicKey() !== expected.source) throw new Error("The signed-in wallet changed. Review the action again.");
   const transaction = parsedPreparedContractCalls(transactionXdr, expected);
   transaction.sign(keypair);
-  return transaction.hash().toString("hex");
+  return Buffer.from(transaction.hash()).toString("hex");
 }
 
 /** Build the exact unsigned contract transaction that the user will review. */
@@ -541,9 +541,10 @@ export async function getNativeBalance(pub: string): Promise<bigint> {
 export async function readContract(
   contractId: string,
   method: string,
-  args: xdr.ScVal[] = []
+  args: xdr.ScVal[] = [],
+  timeout?: number,
 ): Promise<unknown> {
-  const srv = server();
+  const srv = server(timeout);
   const acct = new Account(StrKey.encodeEd25519PublicKey(Buffer.alloc(32)), "0");
   const tx = new TransactionBuilder(acct, {
     fee: BASE_FEE,
@@ -580,7 +581,7 @@ function confirmedTransaction(hash: string, result: rpc.Api.GetTransactionRespon
   if (result.status === "SUCCESS")
     return { ok: true, hash, value: result.returnValue != null ? scValToNative(result.returnValue) : null };
   if (result.status === "FAILED")
-    return { ok: false, hash, error: `Transaction failed on Testnet. hash=${hash} resultXdr=${result.resultXdr.toXDR("base64").slice(0, 200)}` };
+    return { ok: false, hash, error: `Transaction failed on Testnet. hash=${hash} resultXdr=${result.resultXdr.toXdr("base64").slice(0, 200)}` };
   return unconfirmedTransaction(hash);
 }
 
@@ -602,7 +603,7 @@ async function submitAndConfirm(
 ): Promise<TxResult> {
   // Preserve the signed identity even if the submission response is lost. A
   // fresh transaction is NOT a safe retry of an unknown accepted envelope.
-  const hash = transaction.hash().toString("hex");
+  const hash = Buffer.from(transaction.hash()).toString("hex");
   try {
     const sent = await srv.sendTransaction(transaction);
     if (sent.status === "ERROR")
@@ -754,8 +755,12 @@ export async function invokeAs(
       if (!transactionFeeWithinCap(prepared.fee, options.maxFeeStroops))
         return { ok: false, error: FUNDING_FEE_LIMIT_ERROR };
       if (options.bufferRefundableResourceFee) {
-        const data = prepared.toEnvelope().v1().tx().ext().sorobanData();
-        const buffered = bufferedFundingResourceFee(data.resourceFee().toString());
+        const envelope = prepared.toEnvelope();
+        if (envelope.type !== "envelopeTypeTx") return { ok: false, error: FUNDING_FEE_LIMIT_ERROR };
+        const transactionExt = envelope.v1.tx.ext;
+        if (transactionExt.type !== "sorobanData") return { ok: false, error: FUNDING_FEE_LIMIT_ERROR };
+        const data = transactionExt.sorobanData;
+        const buffered = bufferedFundingResourceFee(data.resourceFee.toString());
         if (!buffered) return { ok: false, error: FUNDING_FEE_LIMIT_ERROR };
         const sorobanData = new SorobanDataBuilder(data).setResourceFee(buffered).build();
         // cloneFrom preserves sequence, operation auth and time bounds. Use

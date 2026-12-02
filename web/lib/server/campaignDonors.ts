@@ -70,8 +70,8 @@ async function deployment(contractId: string) {
 
 function committedEvents(meta: xdr.TransactionMeta): xdr.ContractEvent[] {
   // Diagnostic events can describe failed invocations and are NEVER proof.
-  if (meta.switch() === 3) return meta.v3().sorobanMeta()?.events() ?? [];
-  if (meta.switch() === 4) return meta.v4().operations().flatMap(operation => operation.events());
+  if (meta.type === "v3") return meta.v3.sorobanMeta?.events ?? [];
+  if (meta.type === "v4") return meta.v4.operations.flatMap(operation => operation.events);
   return [];
 }
 
@@ -96,39 +96,40 @@ export function verifyCampaignDonationReceipt(response: rpc.Api.GetTransactionRe
       || !StrKey.isValidContract(contractId) || !StrKey.isValidEd25519PublicKey(wallet) || !canonicalDonorCampaignId(campaignId)
       || !Number.isSafeInteger(response.ledger) || response.ledger <= 0 || response.ledger > 4_294_967_295
       || createdAt === null || createdAt * 1000 > nowMs + 300_000) return null;
-    const outer = TransactionBuilder.fromXDR(response.envelopeXdr.toXDR("base64"), Networks.TESTNET);
-    if (outer.hash().toString("hex") !== hash || response.feeBump !== (outer instanceof FeeBumpTransaction)) return null;
+    const outer = TransactionBuilder.fromXDR(response.envelopeXdr.toXdr("base64"), Networks.TESTNET);
+    if (Buffer.from(outer.hash()).toString("hex") !== hash || response.feeBump !== (outer instanceof FeeBumpTransaction)) return null;
     const tx = outer instanceof FeeBumpTransaction ? outer.innerTransaction : outer;
     if (!(tx instanceof Transaction) || tx.source !== wallet || tx.operations.length !== 1) return null;
-    const result = response.resultXdr.result();
+    const result = response.resultXdr.result;
     if (outer instanceof FeeBumpTransaction) {
-      if (result.switch().name !== "txFeeBumpInnerSuccess" || result.innerResultPair().result().result().switch().name !== "txSuccess"
-        || !Buffer.from(result.innerResultPair().transactionHash() as unknown as Uint8Array).equals(tx.hash())) return null;
-    } else if (result.switch().name !== "txSuccess") return null;
-    const execution = outer instanceof FeeBumpTransaction ? result.innerResultPair().result().result() : result;
-    const operationResults = execution.results();
-    if (operationResults.length !== 1 || operationResults[0].switch().name !== "opInner"
-      || operationResults[0].tr().switch().name !== "invokeHostFunction"
-      || operationResults[0].tr().invokeHostFunctionResult().switch().name !== "invokeHostFunctionSuccess") return null;
+      if (result.type !== "txFeeBumpInnerSuccess" || result.innerResultPair.result.result.type !== "txSuccess"
+        || !Buffer.from(result.innerResultPair.transactionHash.toBytes()).equals(Buffer.from(tx.hash()))) return null;
+    } else if (result.type !== "txSuccess") return null;
+    const execution = result.type === "txFeeBumpInnerSuccess" ? result.innerResultPair.result.result : result;
+    if (execution.type !== "txSuccess") return null;
+    const operationResults = execution.results;
+    if (operationResults.length !== 1 || operationResults[0].type !== "opInner"
+      || operationResults[0].tr.type !== "invokeHostFunction"
+      || operationResults[0].tr.invokeHostFunctionResult.type !== "invokeHostFunctionSuccess") return null;
     const operation = tx.operations[0];
     if (operation.type !== "invokeHostFunction" || (operation.source && operation.source !== wallet)
-      || operation.func.switch().name !== "hostFunctionTypeInvokeContract") return null;
-    const invocation = operation.func.invokeContract();
-    if (Address.fromScAddress(invocation.contractAddress()).toString() !== contractId || invocation.functionName().toString() !== "donate") return null;
-    const args = invocation.args();
-    if (args.length !== 3 || args[0].switch().name !== "scvU64" || args[1].switch().name !== "scvAddress" || args[2].switch().name !== "scvI128"
+      || operation.func.type !== "hostFunctionTypeInvokeContract") return null;
+    const invocation = operation.func.invokeContract;
+    if (Address.fromScAddress(invocation.contractAddress).toString() !== contractId || invocation.functionName.toString() !== "donate") return null;
+    const args = invocation.args;
+    if (args.length !== 3 || args[0].type !== "scvU64" || args[1].type !== "scvAddress" || args[2].type !== "scvI128"
       || String(scValToNative(args[0])) !== campaignId || Address.fromScVal(args[1]).toString() !== wallet) return null;
     const amount = scValToNative(args[2]);
     if (typeof amount !== "bigint" || amount <= 0n || amount > 170_141_183_460_469_231_731_687_303_715_884_105_727n) return null;
     const events = committedEvents(response.resultMetaXdr);
     if (events.length > 256) return null;
     const matching = events.filter(event => {
-      if (event.type().name !== "contract" || !event.contractId() || StrKey.encodeContract(Buffer.from(event.contractId()! as unknown as Uint8Array)) !== contractId || event.body().switch() !== 0) return false;
-      const body = event.body().v0(), topics = body.topics();
-      return topics.length === 3 && topics[0].switch().name === "scvSymbol" && scValToNative(topics[0]) === "donated"
-        && topics[1].switch().name === "scvU64" && String(scValToNative(topics[1])) === campaignId
-        && topics[2].switch().name === "scvAddress" && Address.fromScVal(topics[2]).toString() === wallet
-        && body.data().switch().name === "scvI128" && scValToNative(body.data()) === amount;
+      if (event.type.name !== "contract" || !event.contractId || StrKey.encodeContract(event.contractId.toBytes()) !== contractId || event.body.type !== "v0") return false;
+      const body = event.body.v0, topics = body.topics;
+      return topics.length === 3 && topics[0].type === "scvSymbol" && scValToNative(topics[0]) === "donated"
+        && topics[1].type === "scvU64" && String(scValToNative(topics[1])) === campaignId
+        && topics[2].type === "scvAddress" && Address.fromScVal(topics[2]).toString() === wallet
+        && body.data.type === "scvI128" && scValToNative(body.data) === amount;
     });
     if (matching.length !== 1) return null;
     return { amountStroops: amount.toString(), ledger: response.ledger, createdAt: new Date(createdAt * 1000).toISOString() };

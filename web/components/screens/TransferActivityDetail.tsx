@@ -8,7 +8,7 @@ import AccountAvatar from "@/components/AccountAvatar";
 import { useT } from "@/components/I18nProvider";
 import { useMarketPrices } from "@/components/MarketPricesProvider";
 import { useGoBack } from "@/lib/ui/useGoBack";
-import { activityDayLabel } from "@/lib/i18n/wallet-activity";
+import { activityCopy, activityDayLabel } from "@/lib/i18n/wallet-activity";
 import { moneyCopy } from "@/lib/i18n/revamp-money";
 import { activityStroopsToXlm, activityUsdcEquivalent, type WalletActivityIdentity, type WalletActivityItem } from "@/lib/wallet-activity";
 import styles from "./TransferActivityDetail.module.css";
@@ -51,6 +51,7 @@ export default function TransferActivityDetail({ receipt, address, identities, u
   const { locale } = useT();
   const { prices } = useMarketPrices();
   const m = moneyCopy(locale);
+  const activity = activityCopy(locale);
   const goBack = useGoBack("/activity");
   const [layer, setLayer] = useState<HTMLElement | null>(null);
   const [scrolled, setScrolled] = useState(false);
@@ -134,6 +135,7 @@ export default function TransferActivityDetail({ receipt, address, identities, u
       </div>
       <div className={styles.row}><span className={styles.label}>{m("Date")}</span><time dateTime={receipt.createdAt}>{date}</time></div>
       {receipt.counterparty && <CopyRow label={incoming ? "Sender wallet" : "Recipient wallet"} value={receipt.counterparty} />}
+      {receipt.counterpartyMuxedId !== undefined && <CopyRow label={activity("contractRoutingId")} value={receipt.counterpartyMuxedId} />}
       <CopyRow label={m("Receipt ID")} value={receipt.hash} />
     </section>
     <section className={`${styles.rows} ${styles.links}`}>
