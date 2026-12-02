@@ -1,4 +1,4 @@
-.screen { display: grid; align-content: start; gap: 12px; min-width: 0; padding: 8px 16px 100px; color: var(--sl-ink); font-family: var(--font-geist-sans), Outfit, system-ui, sans-serif; }
+.screen { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 12px; min-width: 0; padding: 8px 16px 100px; color: var(--sl-ink); font-family: var(--font-geist-sans), Outfit, system-ui, sans-serif; }
 .hero { position: relative; isolation: isolate; height: 270px; margin: 0 -16px; overflow: hidden; background: #e6e9ed; }
 .hero > img { z-index: -1; object-fit: cover; }
 .emptyImage { position: absolute; inset: 0; background: linear-gradient(145deg, #edf1f5, #dce3ec); }
