@@ -28,7 +28,7 @@ const TIME = fmt({ hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 const LONG = fmt({ weekday: "long", day: "numeric", month: "long", year: "numeric" });
 const MONTH = new Intl.DateTimeFormat("id-ID", { month: "short", year: "numeric", timeZone: "UTC" });
 const DAY_SHORT = new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "short", timeZone: "UTC" });
-const SORT_LABEL: Record<AdminSort, string> = { daftar: "Daftar terbaru", masuk: "Terakhir masuk", tx: "Tx terbanyak" };
+const SORT_LABEL: Record<AdminSort, string> = { daftar: "Daftar terbaru", masuk: "Terakhir masuk", tx: "Tx terbanyak", lama: "Daftar terlama" };
 const number = (value: number) => value.toLocaleString("id-ID");
 const valid = (iso: string | null | undefined): iso is string => typeof iso === "string" && Number.isFinite(Date.parse(iso));
 
@@ -327,13 +327,24 @@ function renderUsers(data: AdminPanelData): SafeHtml {
     ${after.length ? html`<p class="notice warn users-notice" role="status">${number(after.length)} akun${segmentName} yang daftar setelah periode ini tidak tampil, terbaru ${signedAt(after[0])}. <a href="${allTime}">Tampilkan semua waktu</a></p>` : ""}
     <nav class="sorts" aria-label="Urutan"><span class="muted">Urutkan</span>${SORTS.filter(sort => sort !== "tx" || data.snapshot).map(sort => html`<a href="${adminHref({ ...query, sort }, 1)}"${sort === query.sort ? html` aria-current="page"` : ""}>${SORT_LABEL[sort]}</a>`)}</nav>
     ${data.rows.length ? html`<div class="table-wrap"><table class="users">
-      <thead><tr><th>Daftar</th><th>Akun</th><th>Username</th><th>Wallet</th><th class="num">Tx terkirim</th></tr></thead>
+      <thead><tr>${sortHeader(query, query.sort === "daftar" ? "lama" : "daftar", "Daftar", query.sort === "daftar" ? "descending" : query.sort === "lama" ? "ascending" : null)}<th>Akun</th><th>Username</th><th>Wallet</th>${data.snapshot
+        ? sortHeader(query, "tx", "Tx terkirim", query.sort === "tx" ? "descending" : null, "num") : html`<th class="num">Tx terkirim</th>`}</tr></thead>
       <tbody>${data.rows.map(row => renderRow(row, data.adminIds))}</tbody></table></div>
       <div class="pager"><span>Menampilkan ${number(first)} sampai ${number(first + data.rows.length - 1)} dari ${number(matches)}</span>
         <span>${page > 1 ? html`<a href="${adminHref(query, page - 1)}">← Sebelumnya</a>` : ""}<b>Halaman ${number(page)} dari ${number(pages)}</b>${page < pages ? html`<a href="${adminHref(query, page + 1)}">Berikutnya →</a>` : ""}</span></div>`
       : html`<p class="empty">${empty}</p>`}
     <p class="note"><b>Tx terkirim</b> dihitung dari sequence number wallet di Stellar Testnet: jumlah transaksi yang dikirim dari wallet itu, termasuk yang gagal di ledger, tanpa dana masuk. Riwayat lengkap ada di tautan Stellar Expert. <b>Export akun asli (Excel)</b> berisi semua akun asli yang cocok dengan filter bulan dan tanggal (bukan hanya halaman ini), dengan kolom terpisah dan sheet Ringkasan berisi total tx. Filter tanggal memakai hari WIB, termasuk tanggal awal dan akhir. <b>Asli</b> berarti di luar akun tim (admin dan akun internal), simulasi, load test, dan akun QA (.invalid atau .test).</p>
   </section>`;
+}
+
+const SORT_TITLE: Record<AdminSort, string> = {
+  daftar: "Urutkan dari pendaftar terbaru", lama: "Urutkan dari pendaftar terlama", tx: "Urutkan dari tx terbanyak", masuk: "Urutkan dari yang terakhir masuk",
+};
+
+/** A column header that sorts the directory; the arrow and aria-sort show the active order. */
+function sortHeader(query: AdminQuery, sort: AdminSort, label: string, active: "ascending" | "descending" | null, className = ""): SafeHtml {
+  const arrow = active === "descending" ? "↓" : active === "ascending" ? "↑" : "↕";
+  return html`<th${className ? html` class="${className}"` : ""}${active ? html` aria-sort="${active}"` : ""}><a class="th-sort" href="${adminHref({ ...query, sort }, 1)}" title="${SORT_TITLE[sort]}">${label}<span class="th-arrow" aria-hidden="true">${arrow}</span></a></th>`;
 }
 
 function renderRow({ user, wallet, username, sentTx }: AdminAccountRow, adminIds: ReadonlySet<string>): SafeHtml {
@@ -421,6 +432,7 @@ td{padding:12px;border-bottom:1px solid var(--line);vertical-align:top}tbody tr:
 .dir-sent{color:var(--amber)}.dir-received{color:var(--green)}@media (max-width:1100px){.detail-grid{grid-template-columns:1fr}}.email{word-break:break-all}
 .users code{font-size:11px;color:var(--ink3)}.handle{font-weight:600;color:var(--blue)}
 .addr{font:12px/1.45 var(--mono);color:var(--ink2);word-break:break-all;display:inline-block;max-width:30ch;text-decoration:none;border-bottom:1px dashed rgba(122,162,255,.35)}.addr:hover{color:var(--blue)}
+.th-sort{display:inline-flex;align-items:center;gap:6px;color:inherit;text-decoration:none}.th-sort:hover,th[aria-sort] .th-sort{color:var(--ink)}.th-arrow{opacity:.45}th[aria-sort] .th-arrow{opacity:1;color:var(--blue)}
 .num{text-align:right}.count{font:500 18px var(--mono);font-variant-numeric:tabular-nums}
 .pill{display:inline-block;font:500 10px/1 var(--mono);letter-spacing:.06em;text-transform:uppercase;padding:4px 6px;border-radius:6px;margin-right:6px;background:var(--panel2);color:var(--ink2)}
 .pill.real{background:rgba(52,211,153,.14);color:var(--green)}.pill.simulation{background:rgba(185,166,255,.14);color:var(--violet)}.pill.load_test{background:rgba(245,180,84,.14);color:var(--amber)}.pill.admin{background:rgba(37,99,235,.25);color:#cfdcff}.pill.team{background:rgba(52,211,153,.08);color:#9fe7c9;box-shadow:inset 0 0 0 1px rgba(52,211,153,.3)}

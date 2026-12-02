@@ -5,7 +5,7 @@ import { runInNewContext } from "node:vm";
 import ts from "typescript";
 import { isAuthSessionMissingError, AuthSessionMissingError } from "@supabase/supabase-js";
 import { StrKey } from "@stellar/stellar-sdk";
-import { accountSegment, activationFunnel, activity, dailySignups, filterUsers, markTeam, monthlySignups, parseAdminIds, parseAdminQuery, sentTransactionCount, wibMonth, type AdminAccountRow, type AdminAuthUser } from "../lib/admin-users.ts";
+import { accountSegment, activationFunnel, activity, dailySignups, filterUsers, markTeam, monthlySignups, parseAdminIds, parseAdminQuery, sentTransactionCount, wibMonth, type AdminAccountRow, type AdminAuthUser, type SnapshotState } from "../lib/admin-users.ts";
 import { ADMIN_FILTER_SCRIPT, adminHref, renderAdminDocument, renderAdminGate, renderAdminPanel } from "../lib/admin-view.ts";
 import { renderAdminUserDetail, renderAdminUserMissing } from "../lib/admin-detail-view.ts";
 import type { WalletActivityItem } from "../lib/wallet-activity.ts";
@@ -951,4 +951,32 @@ test("the filter script applies a changed filter after a short pause and keeps a
   assert.deepEqual([apply2.hidden, withReset.hidden], [true, false]);
   // Pages without the filter form are untouched.
   assert.doesNotThrow(() => runInNewContext(ADMIN_FILTER_SCRIPT, { document: { querySelector: () => null }, addEventListener: () => {} }));
+});
+
+test("the Daftar header sorts by signup date, newest first, and toggles to oldest first", () => {
+  const older = user({ id: "00000000-0000-4000-8000-000000000011", created_at: "2026-10-06T13:24:00Z" });
+  const newer = user({ id: "00000000-0000-4000-8000-000000000012", created_at: "2026-12-02T15:51:00Z" });
+  const bad = user({ id: "00000000-0000-4000-8000-000000000013", created_at: "not a date" });
+  // "lama" (oldest first) is a valid sort; unknown sorts still fall back to newest first.
+  assert.equal(parseAdminQuery(new URLSearchParams("sort=lama")).sort, "lama");
+  assert.equal(parseAdminQuery(new URLSearchParams("sort=oldest")).sort, "daftar");
+  const order = (sort: string) => filterUsers([newer, bad, older], parseAdminQuery(new URLSearchParams(`segment=all&sort=${sort}`))).map(u => u.id.slice(-2));
+  assert.deepEqual(order("daftar"), ["12", "11", "13"]);
+  assert.deepEqual(order("lama"), ["11", "12", "13"]); // an undated account stays last either way
+  const head = (search: string, snapshot?: SnapshotState) => renderAdminPanel({
+    users: [older, newer], walletCount: 2, query: parseAdminQuery(new URLSearchParams(search)), page: 1, pages: 1, matches: 2,
+    rows: [older, newer].map(match => ({ user: match, wallet: { status: "none" }, username: { status: "none" }, sentTx: { status: "none" } })),
+    adminIds: new Set(), viewerId: adminId, viewerEmail: null, now: new Date("2026-12-03T05:00:00Z"), appUrl: "https://salapi.app", snapshot,
+  }).value.match(/<table class="users">[^]*?<\/thead>/)?.[0] ?? "";
+  // Default: newest first is marked, and clicking flips to oldest first.
+  assert.match(head(""), /<th aria-sort="descending"><a class="th-sort" href="\/\?sort=lama#users" title="Urutkan dari pendaftar terlama">Daftar<span class="th-arrow" aria-hidden="true">↓<\/span><\/a><\/th>/);
+  // Oldest first: marked ascending, clicking returns to newest first, other filters kept.
+  assert.match(head("segment=all&sort=lama"), /<th aria-sort="ascending"><a class="th-sort" href="\/\?segment=all#users" title="Urutkan dari pendaftar terbaru">Daftar<span class="th-arrow" aria-hidden="true">↑<\/span><\/a><\/th>/);
+  // Another sort active: the header offers newest first, unmarked.
+  assert.match(head("sort=masuk"), /<th><a class="th-sort" href="\/#users" title="Urutkan dari pendaftar terbaru">Daftar<span class="th-arrow" aria-hidden="true">↕<\/span><\/a><\/th>/);
+  // Tx terkirim sorts only when the daily snapshot exists.
+  assert.match(head(""), /<th class="num">Tx terkirim<\/th>/);
+  const snapshot: SnapshotState = { day: "2026-12-03", capturedAt: "2026-12-03T00:00:00Z", latest: new Map(), weekAgoDay: null, weekAgo: null };
+  assert.match(head("", snapshot), /<th class="num"><a class="th-sort" href="\/\?sort=tx#users" title="Urutkan dari tx terbanyak">Tx terkirim<span class="th-arrow" aria-hidden="true">↕<\/span><\/a><\/th>/);
+  assert.match(head("sort=tx", snapshot), /<th class="num" aria-sort="descending"><a class="th-sort" href="\/\?sort=tx#users" title="Urutkan dari tx terbanyak">Tx terkirim<span class="th-arrow" aria-hidden="true">↓<\/span><\/a><\/th>/);
 });
