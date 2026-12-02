@@ -23,6 +23,7 @@ import {
 } from "@stellar/stellar-sdk";
 import { bufferedFundingResourceFee, FUNDING_FEE_LIMIT_ERROR, transactionFeeWithinCap, validTransactionFee } from "@/lib/arisan-funding-fees";
 import { pesosToStroopsExact } from "@/lib/money";
+import { STELLAR_TESTNET_USDC, usdcToUnitsExact, usdcUnitsToAmount } from "@/lib/usdc";
 import { disasterV4ContractId } from "@/lib/disaster-v4-contract";
 import { isLocalPreview } from "@/lib/local-preview";
 import { getTestnetNativeBalance } from "@/lib/server/walletReadiness";
@@ -103,6 +104,23 @@ export type PreparedNativePayment = {
   maxTime: string;
 };
 
+export type PreparedUsdcPaymentExpectation = {
+  source: string;
+  destination: string;
+  amountUnits: string;
+  feeDestination: string;
+  feeUnits: string;
+  memoType: "none" | "text" | "id";
+  memo: string;
+  feeStroops?: string;
+};
+
+export type PreparedUsdcPayment = {
+  transactionXdr: string;
+  feeStroops: string;
+  maxTime: string;
+};
+
 function stroopsAsXlm(stroops: string): string {
   const amount = BigInt(stroops);
   const whole = amount / 10_000_000n;
@@ -128,6 +146,45 @@ function parsedPreparedNativePayment(
     || operation.destination !== expected.destination || operation.amount !== stroopsAsXlm(expected.amountStroops)
     || !operation.asset.isNative())
     throw new Error("The prepared transaction does not match the reviewed XLM withdrawal.");
+  const memoValue = transaction.memo.value;
+  const memoText = typeof memoValue === "string" ? memoValue
+    : Buffer.isBuffer(memoValue) ? memoValue.toString("utf8") : null;
+  const memoMatches = expected.memoType === "none"
+    ? transaction.memo.type === "none"
+    : expected.memoType === "text"
+      ? transaction.memo.type === "text" && memoText === expected.memo
+      : transaction.memo.type === "id" && transaction.memo.value === BigInt(expected.memo).toString();
+  if (!memoMatches) throw new Error("The prepared withdrawal memo changed. Review it again.");
+  return transaction;
+}
+
+function parsedPreparedUsdcPayment(
+  transactionXdr: string,
+  expected: PreparedUsdcPaymentExpectation,
+): Transaction {
+  if (typeof transactionXdr !== "string" || transactionXdr.length > 128_000)
+    throw new Error("The prepared withdrawal is invalid. Review it again.");
+  const transaction = TransactionBuilder.fromXDR(transactionXdr, Networks.TESTNET);
+  if (!(transaction instanceof Transaction) || transaction.networkPassphrase !== Networks.TESTNET
+    || transaction.source !== expected.source || transaction.operations.length !== 2 || !transaction.timeBounds
+    || Number(transaction.timeBounds.maxTime) <= Math.floor(Date.now() / 1000))
+    throw new Error("The prepared withdrawal expired or changed. Review it again.");
+  if (expected.feeStroops !== undefined && transaction.fee !== expected.feeStroops)
+    throw new Error("The prepared withdrawal fee changed. Review it again.");
+  const amount = /^[1-9]\d{0,18}$/.test(expected.amountUnits) ? BigInt(expected.amountUnits) : 0n;
+  if (amount <= 0n || amount > 9_223_372_036_854_775_807n) throw new Error("The reviewed USDC amount is invalid.");
+  const feeAmount = /^[1-9]\d{0,18}$/.test(expected.feeUnits) ? BigInt(expected.feeUnits) : 0n;
+  if (feeAmount <= 0n || feeAmount >= amount || feeAmount > 9_223_372_036_854_775_807n)
+    throw new Error("The reviewed USDC fee is invalid.");
+  const payments = transaction.operations;
+  const assetPayment = (operation: Transaction["operations"][number], destination: string, units: bigint) =>
+    operation.type === "payment" && operation.source === undefined && operation.destination === destination
+    && usdcToUnitsExact(operation.amount) === units && !operation.asset.isNative()
+    && operation.asset.code === STELLAR_TESTNET_USDC.code && operation.asset.issuer === STELLAR_TESTNET_USDC.issuer;
+  if (payments.some(operation => operation.type !== "payment") || payments[0].type !== "payment" || payments[1].type !== "payment"
+    || !assetPayment(payments[0], expected.destination, amount - feeAmount)
+    || !assetPayment(payments[1], expected.feeDestination, feeAmount))
+    throw new Error("The prepared transaction does not match the reviewed USDC withdrawal.");
   const memoValue = transaction.memo.value;
   const memoText = typeof memoValue === "string" ? memoValue
     : Buffer.isBuffer(memoValue) ? memoValue.toString("utf8") : null;
@@ -289,6 +346,76 @@ export async function prepareNativePaymentAs(
   return { transactionXdr: preparedXdr, feeStroops: verified.fee, maxTime: verified.timeBounds!.maxTime };
 }
 
+/** Build the exact unsigned Circle-issued Testnet USDC payment shown in review. */
+export async function prepareUsdcPaymentAs(
+  source: string,
+  destination: string,
+  amountUnits: string,
+  feeDestination: string,
+  feeUnits: string,
+  memoType: "none" | "text" | "id",
+  memo: string,
+): Promise<PreparedUsdcPayment> {
+  if (isLocalPreview) throw new Error("Local preview cannot prepare Testnet transactions.");
+  if (!StrKey.isValidEd25519PublicKey(source) || !StrKey.isValidEd25519PublicKey(destination)
+    || !StrKey.isValidEd25519PublicKey(feeDestination) || source === destination || source === feeDestination
+    || destination === feeDestination || !/^[1-9]\d{0,18}$/.test(amountUnits) || !/^[1-9]\d{0,18}$/.test(feeUnits)
+    || BigInt(amountUnits) > 9_223_372_036_854_775_807n || BigInt(feeUnits) >= BigInt(amountUnits)
+    || typeof memo !== "string"
+    || memoType === "none" && memo !== ""
+    || memoType === "text" && Buffer.byteLength(memo, "utf8") > 28
+    || memoType === "id" && (!/^(?:0|[1-9]\d{0,19})$/.test(memo) || BigInt(memo) > 18_446_744_073_709_551_615n))
+    throw new Error("The withdrawal details are invalid.");
+  const srv = server();
+  const network = await srv.getNetwork();
+  if (network.passphrase !== Networks.TESTNET)
+    throw new Error("The configured Stellar RPC is not connected to Testnet.");
+  const sourceAccount = await srv.getAccount(source);
+  const builder = new TransactionBuilder(sourceAccount, {
+    fee: BASE_FEE,
+    networkPassphrase: Networks.TESTNET,
+  });
+  const asset = new Asset(STELLAR_TESTNET_USDC.code, STELLAR_TESTNET_USDC.issuer);
+  builder.addOperation(Operation.payment({ destination, asset, amount: usdcUnitsToAmount((BigInt(amountUnits) - BigInt(feeUnits)).toString()) }));
+  builder.addOperation(Operation.payment({ destination: feeDestination, asset, amount: usdcUnitsToAmount(feeUnits) }));
+  if (memoType === "text") builder.addMemo(Memo.text(memo));
+  else if (memoType === "id") builder.addMemo(Memo.id(memo));
+  const preparedXdr = builder.setTimeout(CONFIRMATION_TTL_SECONDS).build().toXDR();
+  const verified = parsedPreparedUsdcPayment(preparedXdr, { source, destination, amountUnits, feeDestination, feeUnits, memoType, memo });
+  if (!/^[1-9]\d{0,15}$/.test(verified.fee)) throw new Error("The network fee could not be verified.");
+  return { transactionXdr: preparedXdr, feeStroops: verified.fee, maxTime: verified.timeBounds!.maxTime };
+}
+
+/** Add the Circle USDC trustline after an explicit user action. */
+export async function setupUsdcTrustlineAs(secret: string, source: string): Promise<TxResult> {
+  if (isLocalPreview) return { ok: false, error: "Local preview cannot set up Testnet trustlines." };
+  if (!StrKey.isValidEd25519PublicKey(source)) return { ok: false, error: "The saved wallet is invalid." };
+  try {
+    const srv = server();
+    const network = await srv.getNetwork();
+    if (network.passphrase !== Networks.TESTNET)
+      return { ok: false, error: "The configured Stellar RPC is not connected to Testnet." };
+    const keypair = Keypair.fromSecret(secret);
+    if (keypair.publicKey() !== source) return { ok: false, error: "The signed-in wallet changed. Try again." };
+    const account = await srv.getAccount(source);
+    const transaction = new TransactionBuilder(account, {
+      fee: BASE_FEE,
+      networkPassphrase: Networks.TESTNET,
+    }).addOperation(Operation.changeTrust({ asset: new Asset(STELLAR_TESTNET_USDC.code, STELLAR_TESTNET_USDC.issuer) }))
+      .setTimeout(CONFIRMATION_TTL_SECONDS).build();
+    if (transaction.operations.length !== 1 || transaction.source !== source
+      || transaction.operations[0].type !== "changeTrust"
+      || !(transaction.operations[0].line instanceof Asset)
+      || transaction.operations[0].line.code !== STELLAR_TESTNET_USDC.code
+      || transaction.operations[0].line.issuer !== STELLAR_TESTNET_USDC.issuer)
+      return { ok: false, error: "The Testnet USDC trustline could not be prepared safely." };
+    transaction.sign(keypair);
+    return await submitAndConfirm(srv, transaction);
+  } catch {
+    return { ok: false, error: "USDC setup could not be confirmed. Refresh the wallet state before trying again." };
+  }
+}
+
 /** Sign and submit the exact prepared envelope after its owner confirms it. */
 export async function submitPreparedContractCallAs(
   secret: string,
@@ -355,6 +482,29 @@ export async function submitPreparedNativePaymentAs(
     return await submitAndConfirm(srv, transaction);
   } catch (error) {
     return { ok: false, error: error instanceof Error ? error.message : "The prepared withdrawal could not be signed." };
+  }
+}
+
+/** Sign and submit only the exact Circle-issued Testnet USDC payment confirmed by its owner. */
+export async function submitPreparedUsdcPaymentAs(
+  secret: string,
+  transactionXdr: string,
+  expected: PreparedUsdcPaymentExpectation,
+): Promise<TxResult> {
+  if (isLocalPreview) return { ok: false, error: "Local preview cannot submit transactions." };
+  try {
+    const srv = server();
+    const network = await srv.getNetwork();
+    if (network.passphrase !== Networks.TESTNET)
+      throw new Error("The configured Stellar RPC is not connected to Testnet.");
+    const keypair = Keypair.fromSecret(secret);
+    if (keypair.publicKey() !== expected.source)
+      return { ok: false, error: "The signed-in wallet changed. Review the withdrawal again." };
+    const transaction = parsedPreparedUsdcPayment(transactionXdr, expected);
+    transaction.sign(keypair);
+    return await submitAndConfirm(srv, transaction);
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : "The prepared USDC withdrawal could not be signed." };
   }
 }
 

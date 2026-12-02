@@ -39,6 +39,7 @@
 .sheet h2 { margin:0 0 12px; color:#171717; font-size:17px; font-weight:700; text-align:center; }
 .row { display:flex; justify-content:space-between; gap:16px; padding:12px 0; border-bottom:1px solid #eceef2; color:#737985; font-size:12px; line-height:17px; }
 .row strong { color:#171717; font-weight:600; text-align:right; }
+.row .feeAddress { max-width:70%; overflow-wrap:anywhere; font-size:10px; }
 .sheetNote { margin:14px 0; color:#737985; font-size:11px; line-height:16px; }
 .sheet :global(.sl-btn) { width:100%; border-radius:999px; }
 .done { display:grid; gap:14px; margin:22px 14px; padding:24px 18px; border:1px solid #e5e7eb; border-radius:20px; background:#fff; text-align:center; }

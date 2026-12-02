@@ -3,226 +3,365 @@
 import Image from "next/image";
 import Link from "next/link";
 import * as Popover from "@radix-ui/react-popover";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { BookmarkSimple, CaretDown, Check, GridFour, ListBullets, MagnifyingGlass, X } from "@phosphor-icons/react";
-import {
-  RiApps2Line,
-  RiBearSmileLine,
-  RiBrushLine,
-  RiDropLine,
-  RiFloodLine,
-  RiGraduationCapLine,
-  RiGroupLine,
-  RiHandHeartLine,
-  RiHeartPulseLine,
-  RiHome4Line,
-  RiLeafLine,
-  RiParentLine,
-  RiRestaurantLine,
-} from "@remixicon/react";
+import { ArrowLeft, BookmarkSimple, CaretDown, Check, MagnifyingGlass, X } from "@phosphor-icons/react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { CategoryArt, CategoryPicker } from "@/components/HomeCausePicks";
 import { useT } from "@/components/I18nProvider";
-import { d4CampaignStatusFilterLabel } from "@/lib/campaign-discovery";
+import AccountAvatar from "@/components/AccountAvatar";
+import OrganizerRating from "@/components/ui/OrganizerRating";
+import { ALL, browseCategories, browseCauseRows, browseStatuses, causeCategories, categoryPath, categorySlug, donatePicks, filterBrowseCauses } from "@/lib/donate-catalog";
 import { homeCopy } from "@/lib/i18n/revamp-home";
 import { causeV1DetailPath } from "@/lib/cause-v1-route";
+import { getNavigationEntrySnapshot, subscribeNavigationViewState } from "@/lib/ui/app-navigation";
 import { useGoBack } from "@/lib/ui/useGoBack";
-import { PROTOTYPE_CAUSES, PROTOTYPE_CATEGORY_ASSETS, type PrototypeCause } from "@/lib/prototype-causes";
+import { PROTOTYPE_CAUSES, sampleOrganizerRating, type PrototypeCause } from "@/lib/prototype-causes";
 import styles from "./PrototypeCausesScreen.module.css";
 
 const SAVED_KEY = "salapi.local-preview.prototype-causes.v1";
 const LIVE_SAVED_KEY = "salapi.cause-v1.saved.v1";
-const ALL = "All";
-const categoryId = (category: string) => category.toLowerCase().replace(/[^a-z]+/g, "-").replace(/-$/, "");
+const pickLabels = { trending: "Trending", almost: "Almost there", new: "New" };
 const money = (cents: number) => (cents / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const percent = (cause: PrototypeCause) => cause.progressPercentOverride ?? (cause.target ? Math.round((cause.raised / cause.target) * 10000) / 100 : 0);
+const goalDisplay = (cause: PrototypeCause) => cause.targetDisplay ?? (cause.target > 0 ? money(cause.target) : null);
+const percent = (cause: PrototypeCause) => cause.progressPercentOverride ?? (cause.target ? Math.round((cause.raised / cause.target) * 10_000) / 100 : 0);
 const statusTone = (status: PrototypeCause["status"]) => status === "Funding" ? "funding"
-  : status === "Released" ? "released" : status === "In review" ? "review" : status === "Awaiting proof" ? "waiting" : "paused";
+  : status === "Released" ? "released" : status === "Awaiting proof" || status === "Refund available" ? "waiting" : "review";
 
-function CausePhoto({ cause, featured = false, unoptimized = false }: { cause: PrototypeCause; featured?: boolean; unoptimized?: boolean }) {
-  return <span className={`${styles.photo} ${featured ? styles.featuredPhoto : styles.smallPhoto}`}>
-    {cause.image ? <Image src={cause.image} fill sizes={featured ? "(max-width: 500px) 100vw, 480px" : "(max-width: 500px) 50vw, 230px"} alt="" unoptimized={unoptimized} /> : <span className={styles.photoEmpty} aria-hidden="true" />}
+function causeHref(id: string, live: boolean) {
+  return !live || id.startsWith("v2-") ? `/cause/${id}` : causeV1DetailPath(id);
+}
+
+function ratingFor(cause: PrototypeCause, live: boolean) {
+  if (!live) return sampleOrganizerRating(cause.organizer);
+  return cause.organizerRating ? { figure: cause.organizerRating, count: cause.organizerRatingCount ?? 0 } : null;
+}
+
+function CausePhoto({ cause, large = false, live }: { cause: PrototypeCause; large?: boolean; live: boolean }) {
+  return <span className={styles.photo}>
+    {cause.image ? <Image src={cause.image} fill sizes={large ? "(max-width: 500px) 100vw, 480px" : "180px"} alt="" unoptimized={live} />
+      : <span className={styles.photoEmpty} aria-hidden="true" />}
   </span>;
 }
 
 function Progress({ cause }: { cause: PrototypeCause }) {
-  const value = Math.min(100, percent(cause));
+  if (!cause.target && cause.progressPercentOverride === undefined) return null;
   return <span className={styles.progress} role="img" aria-label={`${percent(cause)}% of goal`}>
-    <span style={{ width: `${value}%` }} />
+    <span style={{ width: `${Math.min(100, percent(cause))}%` }} />
   </span>;
 }
 
 function Status({ cause }: { cause: PrototypeCause }) {
-  return <span className={`${styles.status} ${styles[`status_${statusTone(cause.status)}`]}`}>{cause.status}</span>;
-}
-
-function SaveButton({ cause, saved, onClick }: { cause: PrototypeCause; saved: boolean; onClick: () => void }) {
-  return <button type="button" className={styles.save} aria-pressed={saved}
-    aria-label={saved ? `Remove ${cause.title} from saved causes` : `Save ${cause.title}`} onClick={onClick}>
-    <BookmarkSimple size={19} weight={saved ? "fill" : "regular"} aria-hidden="true" />
-  </button>;
-}
-
-const CATEGORY_ICONS = {
-  Community: RiGroupLine,
-  Medical: RiHeartPulseLine,
-  "Disaster relief": RiFloodLine,
-  Education: RiGraduationCapLine,
-  Family: RiParentLine,
-  "Care & meals": RiRestaurantLine,
-  "Animal care": RiBearSmileLine,
-  "Volunteer action": RiHandHeartLine,
-  "Creator support": RiBrushLine,
-  Housing: RiHome4Line,
-  Environment: RiLeafLine,
-  "Clean water": RiDropLine,
-};
-
-function CategoryArt({ name, size }: { name: string; size: number }) {
-  if (name === ALL) return <RiApps2Line size={size} aria-hidden="true" />;
-  const asset = PROTOTYPE_CATEGORY_ASSETS[name];
-  if (asset) return <Image src={asset} alt="" width={size} height={size} unoptimized />;
-  const Icon = CATEGORY_ICONS[name as keyof typeof CATEGORY_ICONS];
-  return Icon ? <Icon size={size} aria-hidden="true" /> : null;
-}
-
-function CategoryPicker({ categories, value, onChange }: {
-  categories: string[]; value: string; onChange: (name: string) => void;
-}) {
-  const { locale } = useT();
-  const [trigger, mount] = useState<HTMLButtonElement | null>(null);
-  const [open, setOpen] = useState(false);
-  const [query, setQuery] = useState("");
-  const placement = open ? categoryMenuPlacement(trigger) : undefined;
-  const normalizedQuery = query.trim().toLocaleLowerCase();
-  const visible = categories.filter(name => [name, homeCopy(locale, name === ALL ? "All categories" : name)]
-    .some(label => label.toLocaleLowerCase().includes(normalizedQuery)));
-
-  return <Popover.Root open={open} onOpenChange={next => { setOpen(next); if (!next) setQuery(""); }}>
-    <Popover.Trigger ref={mount} className={styles.categoryPicker} data-state={open ? "open" : "closed"}
-      aria-label={value === ALL ? "Search categories" : `Category: ${value}. Change`}>
-      {value === ALL ? <MagnifyingGlass size={18} aria-hidden="true" /> : <CategoryArt name={value} size={20} />}
-      <span>{value === ALL ? "Category" : value}</span>
-      <CaretDown size={18} aria-hidden="true" className={styles.categoryChevron} />
-    </Popover.Trigger>
-    <Popover.Portal container={trigger?.closest<HTMLElement>(".sl-app-frame") ?? undefined}>
-      <Popover.Content aria-label="Cause categories" className={styles.categoryMenu} align="start" sideOffset={8}
-        alignOffset={placement?.offset} collisionPadding={{ top: 16, bottom: 16, left: 0, right: 0 }}
-        collisionBoundary={trigger?.closest<HTMLElement>("#app-content") ?? undefined} style={{ width: placement?.width }}>
-        <label className={styles.search}>
-          <MagnifyingGlass size={18} aria-hidden="true" />
-          <input type="search" placeholder="Search categories" aria-label="Search categories" autoComplete="off"
-            value={query} onChange={event => setQuery(event.target.value)} />
-          {query && <button type="button" onClick={() => setQuery("")} aria-label="Clear search"><X size={18} aria-hidden="true" /></button>}
-        </label>
-        {visible.length > 0 ? <div className={styles.categoryGrid} role="radiogroup" aria-label="Cause categories">
-          {visible.map(name => <button type="button" role="radio" key={name} aria-checked={value === name}
-            className={styles.categoryCell} onClick={() => { onChange(name); setOpen(false); setQuery(""); }}>
-            <span className={styles.categoryArt}><CategoryArt name={name} size={32} /></span>
-            <span className={styles.categoryName}>{name === ALL ? "All categories" : name}</span>
-          </button>)}
-        </div> : <p className={styles.noCategoryMatch} role="status">{`No category matches “${query.trim()}”.`}</p>}
-      </Popover.Content>
-    </Popover.Portal>
-  </Popover.Root>;
-}
-
-function categoryMenuPlacement(trigger: HTMLElement | null): { width: number; offset: number } | undefined {
-  const frame = trigger?.closest<HTMLElement>(".sl-app-frame");
-  const main = trigger?.closest<HTMLElement>("#app-content");
-  if (!trigger || !frame || !main || !frame.offsetWidth) return undefined;
-  const scale = frame.getBoundingClientRect().width / frame.offsetWidth;
-  const screen = main.getBoundingClientRect();
-  return { width: screen.width / scale - 32, offset: -((trigger.getBoundingClientRect().left - screen.left) / scale - 16) };
+  return <span className={styles.status} data-tone={statusTone(cause.status)}>{homeCopy(useT().locale, cause.status)}</span>;
 }
 
 function CategoryPill({ name }: { name: string }) {
-  return <span className={styles.categoryPill} data-category={categoryId(name)}>
-    <span>{name}</span>
+  const { locale } = useT();
+  return <span className={styles.categoryPill} data-category={categorySlug(name)}>{homeCopy(locale, name)}</span>;
+}
+
+function CardTags({ cause }: { cause: PrototypeCause }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const [fold, setFold] = useState(false);
+  const [first, ...more] = causeCategories(cause);
+  useLayoutEffect(() => {
+    const row = ref.current;
+    if (!row || !more.length) return;
+    const measure = () => {
+      const chips = [...row.querySelectorAll<HTMLElement>(`.${styles.categoryPill}`)];
+      const gap = Number.parseFloat(getComputedStyle(row).columnGap) || 0;
+      const width = chips.reduce((sum, chip) => sum + chip.scrollWidth + gap, 0);
+      setFold(width + ((row.lastElementChild as HTMLElement | null)?.offsetWidth ?? 0) > row.clientWidth);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(row);
+    document.fonts.addEventListener("loadingdone", measure);
+    return () => { observer.disconnect(); document.fonts.removeEventListener("loadingdone", measure); };
+  }, [cause.category, cause.alsoIn, more.length]);
+  return <span ref={ref} className={styles.cardTags}>
+    <CategoryPill name={first} />
+    {more.map(name => <span key={name} data-folded={fold || undefined}><CategoryPill name={name} /></span>)}
+    {fold && <span className={styles.morePill}>+{more.length}</span>}
+    <Status cause={cause} />
   </span>;
 }
 
-function FeaturedCard({ cause, saved, onSave, href, live }: { cause: PrototypeCause; saved: boolean; onSave: () => void; href: string; live: boolean }) {
-  return <article className={styles.featuredWrap}>
-    <Link className={styles.featured} href={href} aria-label={`${cause.title}, ${cause.raisedDisplay ?? `${money(cause.raised)} USDC`} raised`}>
-      <span className={styles.featuredImage}>
-        <CausePhoto cause={cause} featured unoptimized={live} />
-        <span className={styles.photoTags}>
-          <span className={styles.categoryTags}>{[cause.category, ...(cause.alsoIn ?? [])].map(name => <CategoryPill key={name} name={name} />)}</span>
-          <Status cause={cause} />
-        </span>
-        <span className={styles.ribbon}>Featured</span>
-      </span>
+export function FeaturedCard({ cause, saved, onSave, live, embedded = false, href = causeHref(cause.id, live) }: {
+  cause: PrototypeCause; saved: boolean; onSave?: () => void; live: boolean; embedded?: boolean; href?: string;
+}) {
+  const rating = ratingFor(cause, live);
+  const target = goalDisplay(cause);
+  return <article className={styles.featuredWrap} data-embedded={embedded || undefined}>
+    <Link className={styles.featured} href={href}>
+      <span className={styles.featuredImage}><CausePhoto cause={cause} large live={live} /></span>
       <span className={styles.featuredBody}>
-        <strong className={styles.featuredTitle}>{cause.title}</strong>
-        <span className={styles.organizer}>{cause.organizer} · {cause.place}</span>
-        <Progress cause={cause} />
-        <span className={styles.featureAmount}>
-          <span><b>{cause.raisedDisplay ?? `≈ ${money(cause.raised)} USDC`}</b> raised of {cause.targetDisplay ?? money(cause.target)}</span>
-          <strong>{percent(cause)}%</strong>
-        </span>
-        <span className={styles.reach}>{cause.donors} donors · {cause.daysLeft} days left</span>
+      <CardTags cause={cause} />
+      <strong className={styles.featuredTitle}>{cause.title}</strong>
+      <span className={styles.byline}>
+        <AccountAvatar name={cause.organizer.replace(/^@/, "").replaceAll("_", " ")} photoUrl={cause.avatar ?? null} size={20} alt="" />
+        <span className={styles.organizer}>{[cause.organizer, cause.place].filter(Boolean).join(" · ")}</span>
+        {rating && <OrganizerRating figure={rating.figure} count={rating.count} />}
+      </span>
+      <Progress cause={cause} />
+      <span className={styles.featureAmount}>
+        <span><b>{cause.raisedDisplay ?? `≈ ${money(cause.raised)} USDC`}</b> raised{target ? ` of ${target}` : ""}</span>
+        {target && <strong>{percent(cause)}%</strong>}
+      </span>
+      {embedded && <span className={styles.reach}>{cause.donors} {cause.donors === 1 ? "donor" : "donors"}
+        {cause.status === "Funding" && cause.daysLeft !== undefined && ` · ${cause.daysLeft} days left`}
+      </span>}
       </span>
     </Link>
-    <SaveButton cause={cause} saved={saved} onClick={onSave} />
+    {onSave && <button type="button" className={styles.save} aria-pressed={saved}
+      aria-label={saved ? `Remove ${cause.title} from saved causes` : `Save ${cause.title}`} onClick={onSave}>
+      <BookmarkSimple size={19} weight={saved ? "fill" : "regular"} aria-hidden="true" />
+    </button>}
   </article>;
 }
 
-function SmallCard({ cause, list = false, href, live }: { cause: PrototypeCause; list?: boolean; href: string; live: boolean }) {
-  const [category, ...more] = [cause.category, ...(cause.alsoIn ?? [])];
+export function SmallCard({ cause, inRow = false, byline = true, live, list = false, href = causeHref(cause.id, live) }: {
+  cause: PrototypeCause; inRow?: boolean; byline?: boolean; live: boolean; list?: boolean; href?: string;
+}) {
+  const [category, ...more] = causeCategories(cause);
+  const rating = ratingFor(cause, live);
+  const target = goalDisplay(cause);
   return <Link href={href} className={styles.smallCard} data-list={list || undefined}>
     <span className={styles.smallImage}>
-      <CausePhoto cause={cause} unoptimized={live} />
-      <span className={styles.smallTop}><CategoryPill name={category} />
+      <CausePhoto cause={cause} live={live} />
+      {!inRow && <span className={styles.smallTop}><CategoryPill name={category} />
         {more.length > 0 && <span className={styles.morePill}>+{more.length}</span>}
-      </span>
+      </span>}
       <span className={styles.smallBottom}><Status cause={cause} /></span>
     </span>
     <span className={styles.smallBody}>
       <strong>{cause.title}</strong>
+      {byline && <span className={styles.smallByline}>
+        <span className={styles.smallOrganizer}>
+          <AccountAvatar name={cause.organizer.replace(/^@/, "").replaceAll("_", " ")} photoUrl={cause.avatar ?? null} size={20} alt="" />
+          <span className={styles.organizer}>{cause.organizer}</span>
+        </span>
+        {rating && <OrganizerRating figure={rating.figure} count={rating.count} />}
+      </span>}
       <Progress cause={cause} />
       <b className={styles.smallRaised}>{cause.raisedDisplay ?? (cause.raised === 0 ? "0 USDC" : `≈ ${money(cause.raised)} USDC`)}</b>
-      <span className={styles.smallSub}>raised of {cause.targetDisplay ?? money(cause.target)}</span>
+      <span className={styles.smallSub}>raised{target ? ` of ${target}` : ""}</span>
     </span>
   </Link>;
 }
 
-function causeHref(id: string, live: boolean) {
-  if (!live) return `/cause/${id}`;
-  return id.startsWith("v2-") ? `/cause/${id}` : causeV1DetailPath(id);
-}
-
-export default function PrototypeCausesScreen({ initialSavedOnly = false, live = false, causes, loading = false, loadError = null, onRetry }: {
-  initialSavedOnly?: boolean; live?: boolean; causes?: PrototypeCause[]; loading?: boolean; loadError?: string | null; onRetry?: () => void;
+function DonateBar({ query, onQuery, status, statuses, onStatus }: {
+  query: string; onQuery: (query: string) => void; status: string; statuses: string[]; onStatus: (status: string) => void;
 }) {
   const { locale } = useT();
+  const copy = (phrase: string) => homeCopy(locale, phrase);
+  const label = (option: string) => copy(option);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuId = useId();
+  const [trigger, setTrigger] = useState<HTMLButtonElement | null>(null);
+  const menu = useRef<HTMLDivElement>(null);
+  const display = status === ALL ? copy("Status") : label(status);
+  function focusOption(index: number) {
+    menu.current?.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]')[index]?.focus();
+  }
+  return <div className={styles.filters} role="group" aria-label={copy("Filters")}>
+    <label className={styles.search}>
+      <MagnifyingGlass size={20} aria-hidden="true" />
+      <input type="search" aria-label={copy("Search causes")} placeholder={copy("Search causes")} autoComplete="off"
+        value={query} onChange={event => onQuery(event.target.value)} />
+      {query && <button type="button" aria-label={copy("Clear search")} onClick={() => onQuery("")}><X size={18} aria-hidden="true" /></button>}
+    </label>
+    {statuses.length > 2 && <Popover.Root open={menuOpen} onOpenChange={setMenuOpen}>
+      <Popover.Trigger ref={setTrigger} className={styles.statusPicker} aria-label={`${copy("Status")}: ${display}`}
+        aria-haspopup="menu" aria-controls={menuOpen ? menuId : undefined}>
+        <span>{display}</span><CaretDown size={18} aria-hidden="true" />
+      </Popover.Trigger>
+      <Popover.Portal container={trigger?.closest<HTMLElement>(".sl-app-frame") ?? undefined}>
+        <Popover.Content id={menuId} ref={menu} className={styles.statusMenu} align="end" sideOffset={8}
+          collisionBoundary={trigger?.closest<HTMLElement>("#app-content") ?? undefined} role="menu"
+          aria-label={copy("Status")}
+          onOpenAutoFocus={event => { event.preventDefault(); focusOption(statuses.indexOf(status)); }}
+          onKeyDown={event => {
+            const items = [...(menu.current?.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]') ?? [])];
+            const index = items.indexOf(document.activeElement as HTMLButtonElement);
+            if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+              event.preventDefault();
+              focusOption((index + (event.key === "ArrowDown" ? 1 : -1) + statuses.length) % statuses.length);
+            } else if (event.key === "Home" || event.key === "End") {
+              event.preventDefault();
+              focusOption(event.key === "Home" ? 0 : statuses.length - 1);
+            }
+          }}>
+          {statuses.map(option => <button key={option} type="button" role="menuitemradio" aria-checked={status === option} className={styles.statusMenuOption}
+            onClick={() => { onStatus(option); setMenuOpen(false); }}>
+            <span>{label(option)}</span>{status === option && <Check size={18} weight="bold" aria-hidden="true" />}
+          </button>)}
+        </Popover.Content>
+      </Popover.Portal>
+    </Popover.Root>}
+  </div>;
+}
+
+function PickTrack({ causes, live, saved, onSave }: {
+  causes: PrototypeCause[]; live: boolean; saved: string[]; onSave: (cause: PrototypeCause) => void;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [active, setActive] = useState(0);
+  function go(index: number) {
+    const track = ref.current;
+    if (!track) return;
+    const target = Math.max(0, Math.min(causes.length - 1, index));
+    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    track.scrollTo({ left: target * track.clientWidth, behavior: reduceMotion ? "instant" : "smooth" });
+  }
+  return <>
+    <div ref={ref} className={styles.pickTrack} tabIndex={0} role="group" aria-roledescription="carousel" aria-label="Picked causes"
+      onScroll={event => setActive(Math.round(event.currentTarget.scrollLeft / event.currentTarget.clientWidth))}
+      onKeyDown={event => {
+        if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+        event.preventDefault();
+        go(active + (event.key === "ArrowLeft" ? -1 : 1));
+      }}>
+      {causes.map((cause, index) => <div key={cause.id} role="group" aria-roledescription="slide"
+        aria-label={`${index + 1} of ${causes.length}`} inert={index !== active} className={styles.slide}>
+        <FeaturedCard cause={cause} saved={saved.includes(cause.id)} onSave={() => onSave(cause)} live={live} embedded />
+      </div>)}
+    </div>
+    {causes.length > 1 && <div className={styles.dots} role="group" aria-label="Go to cause">
+      {causes.map((cause, index) => <button key={cause.id} type="button" aria-label={`${index + 1} of ${causes.length}`}
+        aria-current={index === active || undefined} onClick={() => go(index)} />)}
+    </div>}
+  </>;
+}
+
+function DonatePicks({ picks, kind, onKind, live, saved, onSave }: {
+  picks: ReturnType<typeof donatePicks>; kind: string; onKind: (kind: string) => void;
+  live: boolean; saved: string[]; onSave: (cause: PrototypeCause) => void;
+}) {
+  const { locale } = useT();
+  const id = useId();
+  const current = picks.find(pick => pick.kind === kind) ?? picks[0];
+  return <section className={styles.picks} aria-label="Picked causes">
+    <div className={styles.pickTabs} role="tablist" aria-label="Picked causes" onKeyDown={event => {
+      if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+      event.preventDefault();
+      const index = picks.indexOf(current);
+      const next = event.key === "Home" ? 0 : event.key === "End" ? picks.length - 1
+        : (index + (event.key === "ArrowLeft" ? -1 : 1) + picks.length) % picks.length;
+      onKind(picks[next].kind);
+      document.getElementById(`${id}-${picks[next].kind}`)?.focus();
+    }}>
+      {picks.map(pick => <button key={pick.kind} type="button" role="tab" id={`${id}-${pick.kind}`} aria-controls={`${id}-panel`}
+        aria-selected={pick.kind === current.kind} tabIndex={pick.kind === current.kind ? 0 : -1} onClick={() => onKind(pick.kind)}>
+        {homeCopy(locale, pickLabels[pick.kind])}
+      </button>)}
+    </div>
+    <div role="tabpanel" id={`${id}-panel`} aria-labelledby={`${id}-${current.kind}`}>
+      <PickTrack key={`${current.kind}:${current.causes.map(cause => cause.id).join(",")}`} causes={current.causes} live={live} saved={saved} onSave={onSave} />
+    </div>
+  </section>;
+}
+
+function CategoryRow({ category, causes, live, restore, onSeeAll }: {
+  category: string; causes: PrototypeCause[]; live: boolean; restore?: number; onSeeAll: () => void;
+}) {
+  const { locale } = useT();
+  const ref = useRef<HTMLUListElement>(null);
+  const [more, setMore] = useState(false);
+  const id = useId();
+  const name = homeCopy(locale, category);
+  const measure = useCallback(() => {
+    const list = ref.current;
+    if (list) setMore(list.scrollLeft + list.clientWidth < list.scrollWidth - 1);
+  }, []);
+  useLayoutEffect(() => {
+    if (ref.current && restore !== undefined) ref.current.scrollLeft = restore;
+  }, [restore]);
+  useLayoutEffect(() => {
+    if (!ref.current) return;
+    measure();
+    const resize = new ResizeObserver(measure);
+    resize.observe(ref.current);
+    return () => resize.disconnect();
+  }, [measure, causes.length]);
+  return <section className={styles.categoryRow} aria-labelledby={id}>
+    <header className={styles.rowHeading}>
+      <span className={styles.categoryArt}><CategoryArt name={category} /></span>
+      <h3 id={id}>{name}</h3>
+      <Link href={categoryPath(category)} className={styles.seeAll} aria-label={`${homeCopy(locale, "See all")}, ${name}`} onNavigate={onSeeAll}>
+        {homeCopy(locale, "See all")}
+      </Link>
+    </header>
+    <ul ref={ref} className={styles.strip} data-category-row={category} data-more={more || undefined} aria-label={name} onScroll={measure}>
+      {causes.map(cause => <li key={cause.id}><SmallCard cause={cause} inRow live={live} /></li>)}
+    </ul>
+  </section>;
+}
+
+type ScrollSpot = { top: number; strips: Map<string, number> };
+const scrollSpots = new Map<string, ScrollSpot>();
+const navigationKey = () => getNavigationEntrySnapshot().split(":")[0];
+const noNavigationKey = () => "";
+
+export default function PrototypeCausesScreen({ initialSavedOnly = false, categorySlugParam, live = false, causes, loading = false, loadError = null, onRetry }: {
+  initialSavedOnly?: boolean; categorySlugParam?: string; live?: boolean; causes?: PrototypeCause[];
+  loading?: boolean; loadError?: string | null; onRetry?: () => void;
+}) {
+  const { locale } = useT();
+  const copy = (phrase: string) => homeCopy(locale, phrase);
   const params = useSearchParams();
-  const pathname = usePathname() ?? "/campaigns";
+  const pathname = usePathname();
   const router = useRouter();
-  const backHome = useGoBack("/");
-  const backToYou = useGoBack("/you");
-  const query = params.get("q") ?? "";
-  const requestedCategory = params.get("c") ?? ALL;
-  const selectedStatus = params.get("s") ?? ALL;
-  const list = params.get("view") === "list";
-  const savedOnly = initialSavedOnly || params.get("saved") === "1";
-  const catalogCauses = causes ?? PROTOTYPE_CAUSES;
+  const goBack = useGoBack(categorySlugParam ? "/causes" : "/you");
+  const key = useSyncExternalStore(subscribeNavigationViewState, navigationKey, noNavigationKey);
+  const main = useRef<HTMLDivElement>(null);
   const savedKey = live ? LIVE_SAVED_KEY : SAVED_KEY;
   const [saved, setSaved] = useState<string[]>([]);
   const [saveError, setSaveError] = useState(false);
-  const [statusMenuOpen, setStatusMenuOpen] = useState(false);
-  const statusTriggerRef = useRef<HTMLButtonElement>(null);
-  const statusMenuRef = useRef<HTMLDivElement>(null);
-  const statusOptionRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const savedOnly = initialSavedOnly || params.get("saved") === "1";
+  const catalog = causes ?? PROTOTYPE_CAUSES;
+  const categories = browseCategories(catalog);
+  const pageCategory = categorySlugParam && categories.find(name => categorySlug(name) === categorySlugParam);
+  const requestedCategory = params.get("c") ?? ALL;
+  const category = pageCategory || categories.find(name => name === requestedCategory || categorySlug(name) === requestedCategory) || ALL;
+  const query = params.get("q") ?? "";
+  const requestedStatus = params.get("s") ?? ALL;
+  const statuses = browseStatuses(pageCategory ? filterBrowseCauses(catalog, pageCategory, ALL) : catalog);
+  const status = statuses.includes(requestedStatus) ? requestedStatus : ALL;
+  const ready = !loading && !loadError;
+  const showGrid = !!pageCategory || category !== ALL || !!query.trim();
+  const pool = filterBrowseCauses(catalog, category, status);
+  const shown = query.trim() ? filterBrowseCauses(pool, ALL, ALL, query) : pool;
+  const picks = ready && !savedOnly && !categorySlugParam && !query.trim() ? donatePicks(pool) : [];
+  const rows = !savedOnly && !showGrid ? browseCauseRows(shown, categories) : [];
+  const spot = !savedOnly && !categorySlugParam && key ? scrollSpots.get(key) : undefined;
 
-  const updateParams = useCallback((updates: Record<string, string | null>) => {
-    const next = new URLSearchParams(params.toString());
-    for (const [key, value] of Object.entries(updates)) {
-      if (value) next.set(key, value);
-      else next.delete(key);
+  function updateParams(updates: Record<string, string | null>) {
+    const next = new URLSearchParams(window.location.search);
+    next.delete("view");
+    for (const [name, value] of Object.entries(updates)) {
+      if (value) next.set(name, value);
+      else next.delete(name);
     }
-    const queryString = next.toString();
-    router.replace(`${pathname}${queryString ? `?${queryString}` : ""}`, { scroll: false });
-  }, [params, pathname, router]);
+    window.history.replaceState(null, "", `${pathname}${next.size ? `?${next}` : ""}`);
+  }
+
+  function keepSpot() {
+    const scroller = main.current?.closest<HTMLElement>("#app-content");
+    if (!scroller || !key) return;
+    const strips = new Map(Array.from(main.current?.querySelectorAll<HTMLElement>("[data-category-row]") ?? [],
+      row => [row.dataset.categoryRow ?? "", row.scrollLeft] as const));
+    if (scrollSpots.size >= 60) scrollSpots.delete(scrollSpots.keys().next().value ?? "");
+    scrollSpots.set(key, { top: scroller.scrollTop, strips });
+  }
+
+  useLayoutEffect(() => {
+    const scroller = main.current?.closest<HTMLElement>("#app-content");
+    if (ready && spot && scroller) scroller.scrollTo({ top: spot.top, behavior: "instant" });
+  }, [ready, spot]);
+
+  useEffect(() => {
+    if (ready && categorySlugParam && !pageCategory) router.replace("/causes");
+  }, [categorySlugParam, pageCategory, ready, router]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -234,67 +373,6 @@ export default function PrototypeCausesScreen({ initialSavedOnly = false, live =
     return () => window.clearTimeout(timer);
   }, [savedKey]);
 
-  const categories = useMemo(() => [...new Set(catalogCauses.flatMap(cause => [cause.category, ...(cause.alsoIn ?? [])]))], [catalogCauses]);
-  const statuses = useMemo(() => ["Funding", "Awaiting proof", "In review", "Released"]
-    .filter(status => catalogCauses.some(cause => (cause.status === "Paused" ? "Funding" : cause.status) === status)), [catalogCauses]);
-  const statusOptions = [...new Set([ALL, ...statuses])];
-  const status = statusOptions.includes(selectedStatus) ? selectedStatus : ALL;
-  const statusTriggerLabel = status === ALL ? "Status" : d4CampaignStatusFilterLabel(status, locale);
-  const statusOptionLabel = (status: string) => status === ALL ? d4CampaignStatusFilterLabel(ALL, locale) : d4CampaignStatusFilterLabel(status, locale);
-  const validCategory = categories.find(item => item === requestedCategory)
-    ?? categories.find(item => categoryId(item) === requestedCategory) ?? ALL;
-  const matching = catalogCauses.filter(cause => {
-    const searchable = `${cause.title} ${cause.organizer} ${cause.place} ${cause.category} ${cause.summary ?? ""} ${(cause.alsoIn ?? []).join(" ")} ${cause.status}`.toLocaleLowerCase();
-    const matchesText = !query.trim() || searchable.includes(query.trim().toLocaleLowerCase());
-    const causeStatus = cause.status === "Paused" ? "Funding" : cause.status;
-    const matchesStatus = status === ALL || causeStatus === status;
-    const matchesCategory = validCategory === ALL || [cause.category, ...(cause.alsoIn ?? [])].includes(validCategory);
-    const matchesSaved = !savedOnly || saved.includes(cause.id);
-    return matchesText && matchesStatus && matchesCategory && matchesSaved;
-  });
-  const featured = !savedOnly ? matching.find(cause => cause.id === "bantayan") ?? (live ? matching[0] : undefined) : undefined;
-  const cards = matching.filter(cause => cause.id !== featured?.id);
-
-  useEffect(() => {
-    if (!statusMenuOpen) return;
-    const closeOnOutsidePointer = (event: PointerEvent) => {
-      const target = event.target as Node;
-      if (!statusTriggerRef.current?.contains(target) && !statusMenuRef.current?.contains(target)) setStatusMenuOpen(false);
-    };
-    const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      event.preventDefault();
-      setStatusMenuOpen(false);
-      statusTriggerRef.current?.focus();
-    };
-    document.addEventListener("pointerdown", closeOnOutsidePointer);
-    document.addEventListener("keydown", closeOnEscape);
-    statusOptionRefs.current.find(option => option?.getAttribute("aria-checked") === "true")?.focus();
-    return () => {
-      document.removeEventListener("pointerdown", closeOnOutsidePointer);
-      document.removeEventListener("keydown", closeOnEscape);
-    };
-  }, [statusMenuOpen]);
-
-  const chooseStatus = (status: string) => {
-    updateParams({ s: status === ALL ? null : status });
-    setStatusMenuOpen(false);
-    statusTriggerRef.current?.focus();
-  };
-
-  const onStatusMenuKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
-    const currentIndex = statusOptions.findIndex(option => option === status);
-    let nextIndex: number | null = null;
-    if (event.key === "ArrowDown") nextIndex = (currentIndex + 1) % statusOptions.length;
-    if (event.key === "ArrowUp") nextIndex = (currentIndex - 1 + statusOptions.length) % statusOptions.length;
-    if (event.key === "Home") nextIndex = 0;
-    if (event.key === "End") nextIndex = statusOptions.length - 1;
-    if (nextIndex !== null) {
-      event.preventDefault();
-      statusOptionRefs.current[nextIndex]?.focus();
-    }
-  };
-
   function toggleSaved(cause: PrototypeCause) {
     const next = saved.includes(cause.id) ? saved.filter(id => id !== cause.id) : [cause.id, ...saved];
     try {
@@ -304,74 +382,52 @@ export default function PrototypeCausesScreen({ initialSavedOnly = false, live =
     } catch { setSaveError(true); }
   }
 
-  const title = savedOnly ? "Saved causes" : "Causes";
-  return <div className={styles.screen}>
-    <header className={styles.header}>
-      <button type="button" className={styles.back} onClick={savedOnly ? backToYou : backHome} aria-label="Back">‹</button>
-      <h1>{title}</h1>
-    </header>
+  const savedCauses = saved.flatMap(id => {
+    const cause = catalog.find(item => item.id === id);
+    return cause ? [cause] : [];
+  });
+  const title = savedOnly ? copy("Saved causes") : copy(pageCategory || "Causes");
+  return <div ref={main} className={styles.screen}>
+    {savedOnly || categorySlugParam ? <header className={styles.header}>
+      <button type="button" className={styles.back} onClick={goBack} aria-label={copy("Back")}><ArrowLeft size={20} aria-hidden="true" /></button>
+      {pageCategory && !savedOnly && <span className={styles.categoryArt}><CategoryArt name={pageCategory} /></span>}
+      <h1 className={savedOnly ? undefined : styles.categoryTitle} title={title}>{title}</h1>
+    </header> : <h1 className="sr-only">{title}</h1>}
 
-    {loading && <div className={styles.empty} role="status"><p>Loading causes…</p></div>}
-    {loadError && <div className={styles.empty} role="alert"><h2>Causes could not load</h2><p>{loadError}</p>
-      {onRetry && <button type="button" onClick={onRetry}>Try again</button>}</div>}
+    {loading && <div className={styles.empty} role="status"><p>{copy("Loading Testnet causes…")}</p></div>}
+    {loadError && <div className={styles.empty} role="alert"><h2>{copy("Causes could not load")}</h2><p>{loadError}</p>
+      {onRetry && <button type="button" onClick={onRetry}>{copy("Try again")}</button>}</div>}
 
-    {!savedOnly && !loading && !loadError && catalogCauses.length > 0 && <label className={styles.search}>
-      <MagnifyingGlass size={18} aria-hidden="true" />
-      <input type="search" aria-label="Search causes" placeholder="Search causes" autoComplete="off" value={query}
-        onChange={event => updateParams({ q: event.target.value || null })} />
-      {query && <button type="button" aria-label="Clear search" onClick={() => updateParams({ q: null })}><X size={18} aria-hidden="true" /></button>}
-    </label>}
+    {ready && !savedOnly && catalog.length > 0 && (!categorySlugParam || pageCategory) && <DonateBar query={query} status={status} statuses={statuses}
+      onQuery={next => updateParams({ q: next })} onStatus={next => updateParams({ s: next === ALL ? null : next })} />}
+    {ready && saveError && <p className={styles.error} role="status">Saved causes could not be updated in this browser.</p>}
+    {picks.length > 0 && <DonatePicks picks={picks} kind={params.get("pick") ?? "trending"} live={live} saved={saved}
+      onKind={next => updateParams({ pick: next === "trending" ? null : next })} onSave={toggleSaved} />}
 
-    {!savedOnly && !loading && !loadError && catalogCauses.length > 0 && (statuses.length > 1 || categories.length > 1) && <div className={styles.filters} role="group" aria-label="Filters">
-      {statuses.length > 1 && <div className={styles.statusFilter}>
-        <button ref={statusTriggerRef} type="button" className={styles.statusPicker}
-          aria-label={`Status: ${statusTriggerLabel}`} aria-haspopup="menu" aria-expanded={statusMenuOpen}
-          aria-controls="prototype-cause-status-menu" onClick={() => setStatusMenuOpen(open => !open)}>
-          <span className={styles.statusPickerLabel}>{statusTriggerLabel}</span>
-          <CaretDown size={18} aria-hidden="true" className={statusMenuOpen ? styles.statusCaretOpen : undefined} />
-        </button>
-        {statusMenuOpen && <div ref={statusMenuRef} id="prototype-cause-status-menu" className={styles.statusMenu}
-          role="menu" aria-label="Status" onKeyDown={onStatusMenuKeyDown}>
-          {statusOptions.map((option, index) => <button key={option} ref={node => { statusOptionRefs.current[index] = node; }}
-            type="button" role="menuitemradio" aria-checked={status === option} className={styles.statusMenuOption}
-            onClick={() => chooseStatus(option)}>
-            <span>{statusOptionLabel(option)}</span>
-            {status === option && <Check size={20} weight="bold" aria-hidden="true" />}
-          </button>)}
-        </div>}
+    {ready && !savedOnly && !categorySlugParam && catalog.length > 0 && <header className={styles.collectionHead}>
+      <h2>{copy("All causes")}</h2>
+      {categories.length > 1 && <CategoryPicker categories={[ALL, ...categories]} value={category} copy={copy} look="chip"
+        onChange={next => updateParams({ c: next === ALL ? null : next })} />}
+    </header>}
+    {ready && !categorySlugParam && rows.length > 0 && <div className={styles.rows}>
+      {rows.map(row => <CategoryRow key={row.category} {...row} live={live} onSeeAll={keepSpot} restore={spot?.strips.get(row.category)} />)}
+    </div>}
+    {ready && !savedOnly && showGrid && shown.length > 0 && (!categorySlugParam || pageCategory) &&
+      <div className={styles.grid} aria-label={copy("Causes")}>{shown.map(cause => <SmallCard key={cause.id} cause={cause} live={live} />)}</div>}
+    {ready && savedOnly && savedCauses.map(cause => <FeaturedCard key={cause.id} cause={cause} saved onSave={() => toggleSaved(cause)} live={live} />)}
+    {ready && (savedOnly ? savedCauses.length === 0 : shown.length === 0) && (!categorySlugParam || pageCategory) &&
+      <div className={styles.empty} role="status">
+        <Image src="/illustrations/empty-causes.png" alt="" width={96} height={96} unoptimized />
+        <h2>{copy(savedOnly ? "No saved causes" : catalog.length === 0 ? "No causes yet" : query.trim() ? "No results for “{query}”" : "No causes match").replace("{query}", query.trim())}</h2>
+        <p>{copy(savedOnly ? "Tap the bookmark on a cause to keep it here." : !catalog.length ? "Start the first one."
+          : pageCategory ? "Try another word or status." : "Try all causes, another category, or another status.")}</p>
+        {savedOnly ? <Link href="/causes" className={styles.browse}>{copy("Browse causes")}</Link>
+          : !catalog.length ? <><Link href="/create" className={styles.browse}>{copy("Create cause")}</Link>
+            {live && <Link href="/campaigns?mode=testnet" className={styles.legacyBrowse}>View earlier Testnet campaigns</Link>}</>
+            : <button type="button" onClick={() => updateParams({ q: null, c: null, s: null })}>
+              {copy(category !== ALL && !pageCategory || status !== ALL ? "Clear filters" : "Clear search")}
+            </button>}
       </div>}
-      {categories.length > 1 && <CategoryPicker categories={[ALL, ...categories]} value={validCategory}
-        onChange={category => updateParams({ c: category === ALL ? null : category })} />}
-    </div>}
-
-    {!loading && !loadError && saveError && <p className={styles.error} role="status">Saved causes could not be updated in this browser.</p>}
-    {!loading && !loadError && featured && <FeaturedCard cause={featured} saved={saved.includes(featured.id)}
-      href={causeHref(featured.id, live)} live={live} onSave={() => toggleSaved(featured)} />}
-    {!loading && !loadError && cards.length > 0 && <>
-      <div className={styles.collectionHead}>
-        {featured && <h2>All causes</h2>}
-        {!savedOnly && <div className={styles.layout} role="group" aria-label="Cause layout">
-          <button type="button" aria-label="Grid view" title="Grid view" aria-pressed={!list} onClick={() => updateParams({ view: list ? null : "grid" })}><GridFour size={18} aria-hidden="true" /></button>
-          <button type="button" aria-label="List view" title="List view" aria-pressed={list} onClick={() => updateParams({ view: list ? null : "list" })}><ListBullets size={18} aria-hidden="true" /></button>
-        </div>}
-      </div>
-      <div className={styles.grid} data-layout={savedOnly || list ? "list" : "grid"} aria-label="Causes">
-        {cards.map(cause => <SmallCard key={cause.id} cause={cause} list={savedOnly || list}
-          href={causeHref(cause.id, live)} live={live} />)}
-      </div>
-    </>}
-    {!loading && !loadError && cards.length === 0 && !featured && <div className={styles.empty} role="status">
-      <h2>{live && !savedOnly && catalogCauses.length === 0 ? "No causes yet"
-        : savedOnly ? "No saved causes" : query ? `No results for “${query.trim()}”` : "No causes match"}</h2>
-      <p>{live && !savedOnly && catalogCauses.length === 0 ? "Start the first one."
-        : savedOnly ? "Tap the bookmark on a cause to keep it here." : "Try all causes, another category, or another status."}</p>
-      {live && !savedOnly && catalogCauses.length === 0
-        ? <><Link href="/create" className={styles.browse}>Create cause</Link>
-          <Link href="/campaigns?mode=testnet" className={styles.legacyBrowse}>View earlier Testnet campaigns</Link></>
-        : savedOnly
-          ? <Link href={live ? "/causes" : "/campaigns?mode=testnet"} className={styles.browse}>Browse causes</Link>
-          : (query || validCategory !== ALL || status !== ALL) && <button type="button" onClick={() => updateParams({ q: null, c: null, s: null })}>Clear filters</button>}
-    </div>}
-    {live && savedOnly && <Link href="/campaigns?mode=testnet&saved=1" className={styles.legacyBrowse}>View earlier saved Testnet causes</Link>}
+    {live && savedOnly && ready && <Link href="/campaigns?mode=testnet&saved=1" className={styles.legacyBrowse}>View earlier saved Testnet causes</Link>}
   </div>;
 }

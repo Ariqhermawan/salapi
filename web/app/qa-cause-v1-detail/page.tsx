@@ -1,10 +1,12 @@
 import { notFound } from "next/navigation";
 import type { CauseV1Campaign } from "@/lib/cause-campaign-v1";
+import CauseV2DetailScreen from "@/components/screens/CauseV2DetailScreen";
+import OrganizerProfileScreen from "@/components/screens/OrganizerProfileScreen";
 import CauseV1DetailScreen from "@/components/screens/CauseV1DetailScreen";
 
 /** Development-only visual harness. It is intentionally unavailable in production. */
 export default async function CauseV1DetailQaPage({ searchParams }: {
-  searchParams: Promise<{ tab?: string; rate?: string; report?: string }>;
+  searchParams: Promise<{ tab?: string; rate?: string; report?: string; version?: string; donate?: string; surface?: string }>;
 }) {
   if (process.env.NODE_ENV !== "development" && process.env.SALAPI_E2E_HARNESS !== "1") notFound();
   const query = await searchParams;
@@ -37,6 +39,15 @@ export default async function CauseV1DetailQaPage({ searchParams }: {
     })),
     beneficiaryProofs: [],
   };
+  if (query.surface === "organizer") return <OrganizerProfileScreen handle="readers_club" address={campaign.config.creator} />;
+  if (query.version === "v2") return <CauseV2DetailScreen
+    contractId="CD6BAEMDNX7DMIGPSVMQTRXB6UHP45JG7BIICBK73P75QESBW6D5TPIA"
+    campaign={{ ...campaign, title: "Verified public cause with a longer title to exercise the floating header",
+      state: query.donate === "1" ? "Funding" : campaign.state, refundStarted: false,
+      stages: Array.from({ length: 3 }, (_, index) => ({ ...campaign.stages[0], title: `Payout stage ${index + 1}`, approvedAt: null })) }}
+    display={{ place: "Jakarta, ID", coverSrc: "/cause-v1-qa-assets/cover.jpg",
+      story: "This is the full V2 story. ".repeat(20) }}
+    initialTab={query.tab === "proof" ? "Proof" : "Story"} initialDonate={query.donate === "1"} initialReport={query.report === "1"} />;
   const tabs = { story: "Story", activity: "Activity", proof: "Proof", reviews: "Reviews" } as const;
   const initialTab = tabs[(query.tab ?? "story").toLowerCase() as keyof typeof tabs] ?? "Story";
   return <CauseV1DetailScreen campaign={campaign} metadata={metadata} initialTab={initialTab}

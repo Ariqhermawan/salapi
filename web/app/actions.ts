@@ -36,7 +36,6 @@ import { isLocalPreview, PREVIEW_RECIPIENT, PREVIEW_WALLET } from "@/lib/local-p
 import { arisanRoomPage } from "@/lib/arisan-list";
 import { validArisanMapsUrl } from "@/lib/arisan-gatherings";
 import { recipientReviewError, recipientUsername, RECIPIENT_USERNAME_PATTERN, recipientLookupFailure } from "@/lib/recipient-review";
-import { xlmDepositDetails } from "@/lib/server/xlmDeposit";
 import { currentWalletActivity } from "@/lib/server/walletActivity";
 import { readAccountSpending } from "@/lib/server/accountSpending";
 import type { WalletActivityResult } from "@/lib/wallet-activity";
@@ -95,12 +94,6 @@ export async function walletHistoryAddress(): Promise<{ address: string | null }
 /** Confirmed native-XLM movements for this request's saved wallet only. */
 export async function walletActivity(cursor?: string | null): Promise<WalletActivityResult> {
   return currentWalletActivity(cursor ?? null);
-}
-
-/** Public deposit instructions only. Never provision, fund, or use a demo signer. */
-export async function walletDepositAddress() {
-  if (isLocalPreview) return null;
-  return xlmDepositDetails(await currentWalletPublicKey());
 }
 
 /** Simulated GCash top-up (labeled sandbox). Real GCash = licensed anchor at

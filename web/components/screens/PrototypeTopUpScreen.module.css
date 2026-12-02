@@ -30,4 +30,14 @@
 .infoRows span { color:#737985; }
 .infoRows strong { color:#171717; font-weight:600; }
 .footer { display:flex; justify-content:center; padding:22px 0 10px; }
+.currencyChooser > h1 { margin:0 4px 10px; color:#171717; font-size:24px; font-weight:750; line-height:30px; }
+.intro { margin:0 4px 14px; color:#737985; font-size:13px; line-height:19px; }
+.stateCard { display:grid; gap:12px; margin:10px 0; padding:18px; border:1px solid #e5e7eb; border-radius:20px; background:#fff; box-shadow:0 2px 5px #1118270d,0 5px 10px -8px #11182722; }
+.stateCard h2 { margin:0; color:#171717; font-size:18px; font-weight:700; line-height:24px; }
+.stateCard p { margin:0; color:#737985; font-size:13px; line-height:19px; }
+.address { display:block; padding:12px; overflow-wrap:anywhere; border:1px solid #e5e7eb; border-radius:10px; background:#f7f7f8; color:#171717; font:12px/18px ui-monospace,SFMono-Regular,Menlo,monospace; }
+.stateCard .copyAddress { min-height:40px; padding:8px 12px; border:1px solid #dfe2e8; border-radius:10px; background:#fff; color:#3155dc; font:600 13px/20px var(--font-geist-sans),system-ui,sans-serif; }
+.stateCard .refresh { justify-self:start; padding:6px 2px; border:0; background:transparent; color:#3155dc; font:600 13px/20px var(--font-geist-sans),system-ui,sans-serif; }
+.error { margin:8px 4px; color:#c23835; font-size:13px; line-height:18px; }
+.instruction { margin:10px 4px; color:#737985; font-size:13px; line-height:19px; }
 @media (max-width:360px) { .markLine { gap:2px; } .brand { width:26px; } }

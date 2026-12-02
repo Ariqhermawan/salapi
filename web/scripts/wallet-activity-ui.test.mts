@@ -129,6 +129,7 @@ function mount(options: { preview?: boolean; configured?: boolean; locale?: "en"
         signOut: forbidden,
       } }) };
       if (dependency === "@/components/ui/kit") return { Ico: icons, T: {}, IconButton: "IconButton", PoweredByStellar: "PoweredByStellar" };
+      if (dependency === "@/components/ui/VaultGift") return { VaultGiftShareSheet: "VaultGiftShareSheet" };
       if (dependency === "@/components/ui/icons") return { Ico: icons };
       if (dependency === "@/lib/ui/useGoBack") return { useGoBack: () => () => {} };
       if (dependency === "@/components/I18nProvider") return { useT: () => ({ currency: "en", locale: options.locale ?? "en" }) };
@@ -272,7 +273,16 @@ test("personal Activity keeps dates on each card without adding day headings", a
   ])); await h.flush();
   assert.equal(nodes(h.tree).filter(node => node.props["data-activity-day"]).length, 0);
   assert.deepEqual(nodes(h.tree).map(node => node.props["data-activity-receipt-trigger"]).filter(Boolean), ["today-a", "today-b", "yesterday"]);
-  assert.deepEqual(nodes(h.tree).filter(node => node.type === "time").map(node => node.props.dateTime), [today, today, yesterday]);
+  const times = nodes(h.tree).filter(node => node.type === "time");
+  assert.deepEqual(times.map(node => node.props.dateTime), [today, today, yesterday]);
+  const timeText = new Intl.DateTimeFormat("id", { hour: "numeric", minute: "2-digit", hourCycle: "h23" });
+  assert.deepEqual(times.map(text), [today, today, yesterday].map(value => `${activityDayLabel(value, "id", now)}, ${timeText.format(new Date(value))}`));
+  const incoming = nodes(h.tree).find(node => node.props["data-activity-receipt-trigger"] === "today-a")!;
+  const who = nodes(incoming).find(node => node.props.className === "activityWho")!;
+  const ends = Array.isArray(who.props.children) ? who.props.children : [who.props.children];
+  assert.equal(text(ends[0]), "Dari");
+  assert.equal((ends[1] as Element).type, "AccountAvatar");
+  assert.equal(text(ends[2]), "Wallet Stellar");
   h.unmount();
 });
 
@@ -285,19 +295,28 @@ test("Withdraw shows only a confirmed Salapi wallet withdrawal and keeps ordinar
   const ids = () => nodes(h.tree).map(node => node.props["data-activity-receipt-trigger"]).filter((id): id is string => typeof id === "string");
   assert.deepEqual(ids(), ["105:withdrawal", "106:payment"]);
   h.click("Withdraw"); assert.deepEqual(ids(), ["105:withdrawal"]);
-  assert.match(text(h.tree), /Wallet withdrawal/); assert.match(text(h.tree), /To Stellar wallet/);
+  assert.match(text(h.tree), /Wallet withdrawal/);
   h.click("Sent"); assert.deepEqual(ids(), ["106:payment"]);
   h.unmount();
 });
 test("empty activity filter offers a direct way to show the full list again", async () => {
   const h = mount(); h.emitAuth("owner-a"); await h.flush();
   h.historyRequests[0].deferred.resolve(pageResult([item("100:send", "sent", "10000000")])); await h.flush();
-  h.click("Received");
-  assert.match(text(h.tree), /No transfers in this category yet/);
-  assert.equal(nodes(h.tree).filter(node => node.props["data-activity-receipt-trigger"]).length, 0);
+  const emptyFilters = [["Donated", "noDonations"], ["Received", "nothingReceived"], ["Top up", "noTopups"], ["Withdraw", "noWithdrawals"]] as const;
+  for (const [label, key] of emptyFilters) {
+    h.click(label);
+    assert.ok(text(h.tree).includes(activityCopy("en")(key)), label);
+    assert.equal(nodes(h.tree).filter(node => node.props["data-activity-receipt-trigger"]).length, 0);
+  }
   h.click("Show all activity");
   assert.equal(nodes(h.tree).filter(node => node.props["data-activity-receipt-trigger"]).length, 1);
   h.unmount();
+
+  const sent = mount(); sent.emitAuth("owner-a"); await sent.flush();
+  sent.historyRequests[0].deferred.resolve(pageResult([item("101:receive", "received", "10000000")])); await sent.flush();
+  sent.click("Sent");
+  assert.ok(text(sent.tree).includes(activityCopy("en")("nothingSent")));
+  sent.unmount();
 });
 test("empty confirmed history and unavailable history are distinct, with retry", async () => {
   const h = mount(); h.emitAuth("owner-a"); await h.flush();
@@ -483,7 +502,7 @@ test("confirmed receipt shows matched participant handle/photo plus both public 
   const result = pageResult([fixture]); if (!result.ok) throw Error("Fixture");
   result.identities = [{ address, handle: "recipient_handle", photoUrl: null }, { address: counterparty, handle: "sender_handle", photoUrl: "https://lh3.googleusercontent.com/a/consented-fixture" }];
   const h = mount(); h.emitAuth("owner-a"); await h.flush(); h.historyRequests[0].deferred.resolve(result); await h.flush();
-  assert.match(text(h.tree), /From @sender_handle/);
+  assert.match(text(h.tree), /From@sender_handle/);
   assert.ok(nodes(h.tree).some(node => node.type === "AccountAvatar" && node.props.name === "sender_handle" && node.props.photoUrl === result.identities![1].photoUrl));
   openReceipt(h.tree, fixture.id); h.render();
   assert.match(text(h.tree), /From@sender_handle/); assert.match(text(h.tree), /To@recipient_handle/);
@@ -526,7 +545,7 @@ test("unrelated identity DTO never appears on another receipt; missing app profi
   const result = pageResult([item()]); if (!result.ok) throw Error("Fixture");
   result.identities = [{ address: "G" + "A".repeat(55), handle: "wrong_wallet", photoUrl: "https://lh3.googleusercontent.com/a/wrong" }];
   const h = mount(); h.emitAuth("owner-a"); await h.flush(); h.historyRequests[0].deferred.resolve(result); await h.flush();
-  assert.doesNotMatch(text(h.tree), /wrong_wallet/); assert.match(text(h.tree), /From Stellar wallet/);
+  assert.doesNotMatch(text(h.tree), /wrong_wallet/); assert.match(text(h.tree), /FromStellar wallet/);
   assert.ok(nodes(h.tree).filter(node => node.type === "AccountAvatar").every(node => node.props.photoUrl === null)); h.unmount();
 });
 

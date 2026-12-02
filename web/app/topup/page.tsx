@@ -7,7 +7,7 @@ export const metadata = { title: "Add money · Salapi" };
 
 export default async function TopUpPage({ searchParams }: { searchParams: Promise<{ method?: string; channel?: string; via?: string; cur?: string; step?: string; amount?: string; invalid?: string }> }) {
   const { method, channel, via, cur, step, amount, invalid } = await searchParams;
-  const initialMethod = method === "provider" ? "provider" : undefined;
+  const initialMethod = method === "provider" ? "provider" : method === "usdc-faucet" ? "usdc-faucet" : undefined;
   const validChannel = ["gcash", "qris", "bank-wallet"].includes(channel ?? "") ? channel as PaymentChannelId : undefined;
   const initialCurrency = ["idr", "php", "usdc"].includes(cur?.toLowerCase() ?? "") ? cur!.toUpperCase() as "IDR" | "PHP" | "USDC" : undefined;
   const selectedVia = via ?? channel;
@@ -24,5 +24,5 @@ export default async function TopUpPage({ searchParams }: { searchParams: Promis
 
   const initialStep = step === "pay" && validAmount ? "pay" : "amount";
   const initialAmount = invalidInitialAmount ? "" : validAmount ? (amountCents / 100).toFixed(2).replace(/\.00$/, "") : undefined;
-  return <TopUpScreen key={`${initialMethod ?? "default"}:${validChannel ?? initialVia ?? "default"}:${initialCurrency ?? "choose"}:${initialStep}:${initialAmount ?? ""}:${invalidInitialAmount ? "invalid" : ""}`} initialMethod={initialMethod} initialChannel={validChannel} initialCurrency={initialCurrency} initialVia={initialVia} initialStep={initialStep} initialAmount={initialAmount} invalidInitialAmount={invalidInitialAmount} />;
+  return <TopUpScreen key={`${initialMethod ?? "default"}:${validChannel ?? initialVia ?? "default"}:${initialCurrency ?? "choose"}:${initialStep}:${initialAmount ?? ""}:${invalidInitialAmount ? "invalid" : ""}`} initialMethod={initialMethod} initialCurrency={initialCurrency} initialVia={initialVia} initialStep={initialStep} initialAmount={initialAmount} invalidInitialAmount={invalidInitialAmount} />;
 }

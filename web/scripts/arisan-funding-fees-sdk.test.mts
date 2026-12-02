@@ -108,6 +108,13 @@ function setup(prepared: SDK.Transaction, options: { preview?: boolean; encoding
     } },
     "@/lib/arisan-funding-fees": policy,
     "@/lib/money": { pesosToStroopsExact() { throw Error("Unexpected money conversion"); } },
+    // The SDK invocation tests exercise XLM contract calls only; keep the
+    // newly imported USDC payment guard inert and deterministic in this harness.
+    "@/lib/usdc": {
+      STELLAR_TESTNET_USDC: { code: "USDC", issuer: "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5" },
+      usdcToUnitsExact() { return null; },
+      usdcUnitsToAmount() { throw Error("Unexpected USDC amount conversion"); },
+    },
     // Stellar now imports the Disaster Vault contract resolver at module load;
     // this offline invocation harness never exercises that feature.
     "@/lib/disaster-v4-contract": { disasterV4ContractId() { return null; } },

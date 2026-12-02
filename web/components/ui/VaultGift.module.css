@@ -1,0 +1,30 @@
+.card { display: grid; width: 100%; aspect-ratio: 350 / 321; place-items: center; overflow: hidden; border-radius: 20px; background: #2547d0; color: #fff; }
+.card img { display: block; width: 100%; height: 100%; }
+.card p { margin: 0; padding: 20px; text-align: center; }
+.dialog {
+  position: fixed;
+  pointer-events: auto;
+  inset: auto auto var(--gift-bottom, 0) var(--gift-center, 50%);
+  width: min(var(--gift-width, 100vw), 500px);
+  max-width: none;
+  max-height: min(94dvh, var(--gift-frame-height, 100dvh));
+  overflow-y: auto;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 24px 24px 0 0;
+  transform: translateX(-50%);
+  background: var(--sl-surface);
+  color: var(--sl-ink);
+  overscroll-behavior: contain;
+}
+.dialog::backdrop { background: #101a2b66; }
+.sheet { display: grid; justify-items: center; gap: 8px; padding: 12px 16px calc(16px + env(safe-area-inset-bottom, 0px)); }
+.sheet header { display: grid; width: 100%; min-height: 38px; grid-template-columns: 38px minmax(0, 1fr) 38px; align-items: center; }
+.sheet h2 { grid-column: 2; margin: 0; font-size: 20px; font-weight: 500; line-height: 28px; text-align: center; }
+.sheet header button { display: grid; width: 38px; height: 38px; place-items: center; border-radius: 50%; background: var(--sl-surface-alt); }
+.poster { display: block; width: auto; max-width: 100%; height: min(56dvh, calc(var(--gift-frame-height, 100dvh) * .56)); border-radius: 14px; box-shadow: var(--sl-card-shadow); }
+.generating { display: grid; min-height: 100px; place-items: center; color: var(--sl-sub); font-size: 14px; }
+.actions { display: grid; width: 100%; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 4px; }
+.copy { min-height: 38px; color: var(--sl-primary); font-weight: 500; }
+.status { margin: 0; color: var(--sl-sub); font-size: 14px; }

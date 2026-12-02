@@ -127,7 +127,7 @@ export default function PrototypeDonationScreen({ id, step, amount: initialAmoun
       {step === "amount" && <>
         <section className={styles.causeCard}>
           {cause.image && <Image src={cause.image} width={72} height={72} alt="" />}
-          <div><strong>{cause.title}</strong><small>{cause.organizer}</small><span className={styles.miniProgress}><i style={{ width: `${Math.min(100, Math.round(cause.raised / cause.target * 100))}%` }} /></span><small>{shortMoney(cause.raised)} raised of {shortMoney(cause.target)}</small></div>
+          <div><strong className="sl-cause-title">{cause.title}</strong><small>{cause.organizer}</small><span className={styles.miniProgress}><i style={{ width: `${Math.min(100, Math.round(cause.raised / cause.target * 100))}%` }} /></span><small>{shortMoney(cause.raised)} raised of {shortMoney(cause.target)}</small></div>
         </section>
         <section className={styles.amountCard}>
           <label htmlFor="donation-amount">Amount · USD</label>

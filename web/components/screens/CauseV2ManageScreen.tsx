@@ -205,7 +205,7 @@ export default function CauseV2ManageScreen({ campaign: initialCampaign, section
     <main className={styles.screen}>
       {section === "payout" && <>
         <section className={styles.card}>
-          <h1>{campaign.title}</h1>
+          <h1 className="sl-cause-title">{campaign.title}</h1>
           <div className={styles.stats}>
             <div className={styles.stat}><span>Raised</span><strong>{xlm(campaign.total)}</strong></div>
             <div className={styles.stat}><span>Your benefit</span><strong>{benefit}</strong><small>{campaign.config.organizerFeeBps / 100}% of eligible donations</small></div>

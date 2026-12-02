@@ -1,0 +1,101 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { runInNewContext } from "node:vm";
+import ts from "typescript";
+import { organizerRating } from "../lib/organizer-rating.ts";
+import { parseCauseV1Id } from "../lib/cause-v1-route.ts";
+
+const source = readFileSync(new URL("../lib/server/causeOrganizer.ts", import.meta.url), "utf8");
+const code = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
+
+function harness(rowCount = 1, failFirstRead = false) {
+  let release: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  const count = { username: 0, campaign: 0, publications: 0 };
+  const projectCatalog = (value: { id: string; metadataHash: string; stages: { ratingsCount: number; ratingsSum: number }[] },
+    row: { metadataHash: string }) => value.metadataHash === row.metadataHash
+    ? { id: value.id, createdAt: "1800000000", ratings: value.stages.reduce((totals, stage) => ({
+      count: totals.count + stage.ratingsCount, sum: totals.sum + stage.ratingsSum,
+    }), { count: 0, sum: 0 }) } : null;
+  const modules: Record<string, unknown> = {
+    "server-only": {},
+    "@/lib/cause-campaign-v1": { parseCauseV1Campaign: (value: unknown) => value },
+    "@/lib/cause-campaign-v2": { parseCauseV2Campaign: (value: unknown) => value },
+    "@/lib/cause-v1-route": { parseCauseV1Id },
+    "@/lib/organizer-rating": { organizerRating },
+    "@/lib/server/causeCampaignV1": { verifiedCauseV1Deployment: async () => "v1", projectCauseV1CatalogCause: projectCatalog },
+    "@/lib/server/causeCampaignV2": { verifiedCauseV2Deployment: async () => "v2", projectCauseV2CatalogCause: projectCatalog },
+    "@/lib/server/causeV1RatingReviews": { readOrganizerV1Reviews: async () => [] },
+    "@/lib/server/causeV1Drafts": {
+      async readPublishedOrganizerCauses(_contract: string, _wallet: string, limit: number) {
+        count.publications++;
+        assert.equal(limit, 33);
+        if (count.publications === 1 && failFirstRead) throw new Error("Temporary catalog error.");
+        return { count: rowCount, rows: Array.from({ length: rowCount }, (_, index) => ({ campaignId: String(index + 1), metadataHash: "match", publishedAt: 1_800_000_000 - index })) };
+      },
+    },
+    "@/lib/server/stellar": {
+      causeCampaignV1Id: () => "v1",
+      causeCampaignV2Id: () => "v2",
+      CONTRACTS: { usernameRegistry: "registry", tokenXlmSac: "token" },
+      sc: { addr: (value: string) => value, u64: (value: bigint) => value },
+      async readContract(contract: string, method: string, args: unknown[]) {
+        if (method === "username_of") {
+          count.username++;
+          await gate;
+          return "registered_handle";
+        }
+        if (method === "clock") return 1_800_000_000n;
+        count.campaign++;
+        return { id: String(args[0]), config: { creator: "wallet-0", token: "token" }, metadataHash: "match",
+          unlisted: false, state: "Released", total: "1000",
+          stages: [{ ratingsCount: 2, ratingsSum: contract === "v1" ? 9 : 7 }] };
+      },
+    },
+  };
+  const exported = {};
+  runInNewContext(code, { exports: exported, require: (name: string) => modules[name] });
+  return { api: exported as typeof import("../lib/server/causeOrganizer.ts"), count, release: () => release() };
+}
+
+test("organizer ratings coalesce and cache lookups with a bounded distinct-wallet concurrency", async () => {
+  const { api, count, release } = harness();
+  const first = api.publicCauseOrganizer("wallet-0");
+  assert.equal(api.publicCauseOrganizer("wallet-0"), first);
+  const remaining = ["wallet-1", "wallet-2", "wallet-3"].map(wallet => api.publicCauseOrganizer(wallet));
+  assert.equal((await api.publicCauseOrganizer("wallet-4")).rating, null);
+  assert.equal(count.username, 4);
+  release();
+  await Promise.all(remaining);
+  const result = await first;
+  assert.equal(result.handle, "registered_handle");
+  assert.deepEqual(result.rating, { count: 4, figure: "4.0" });
+  assert.equal(api.publicCauseOrganizer("wallet-0"), first);
+  assert.equal(result.profile?.causes.length, 2);
+  assert.equal(result.profile?.now, "1800000000");
+  assert.equal(count.publications, 8);
+});
+
+test("history above the combined cap stays usable but withholds the overall rating", async () => {
+  const { api, count, release } = harness(17);
+  const result = api.publicCauseOrganizer("wallet-0");
+  release();
+  const resolved = await result;
+  assert.equal(resolved.rating, null);
+  assert.equal(resolved.profile?.partial, true);
+  assert.equal(resolved.profile?.causes.length, 32);
+  assert.equal(count.campaign, 32);
+  assert.equal(count.publications, 2);
+});
+
+test("Retry after a temporary profile failure issues a new verified read", async () => {
+  const { api, count, release } = harness(1, true);
+  const first = api.publicCauseOrganizer("wallet-0");
+  release();
+  assert.equal((await first).profile, null);
+  const retry = api.publicCauseOrganizer("wallet-0");
+  assert.notEqual(retry, first);
+  assert.equal((await retry).rating?.figure, "4.0");
+  assert.equal(count.username, 2);
+});

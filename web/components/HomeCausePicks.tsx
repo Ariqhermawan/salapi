@@ -122,7 +122,7 @@ const CATEGORY_ICONS = {
   "Clean water": RiDropLine,
 };
 
-function CategoryArt({ name, size = 32 }: { name: string; size?: number }) {
+export function CategoryArt({ name, size = 32 }: { name: string; size?: number }) {
   if (name === "All") return <RiApps2Line size={size} aria-hidden="true" />;
   const src = Object.hasOwn(PROTOTYPE_CATEGORY_ASSETS, name) ? PROTOTYPE_CATEGORY_ASSETS[name] : undefined;
   if (!src) {
@@ -133,8 +133,8 @@ function CategoryArt({ name, size = 32 }: { name: string; size?: number }) {
   return <img src={src} alt="" width={size} height={size} />;
 }
 
-function CategoryPicker({ categories, value, onChange, copy }: {
-  categories: string[]; value: string; onChange: (name: string) => void; copy: (phrase: string) => string;
+export function CategoryPicker({ categories, value, onChange, copy, look = "pill" }: {
+  categories: string[]; value: string; onChange: (name: string) => void; copy: (phrase: string) => string; look?: "pill" | "chip";
 }) {
   const [trigger, mount] = useState<HTMLButtonElement | null>(null);
   const [open, setOpen] = useState(false);
@@ -145,10 +145,10 @@ function CategoryPicker({ categories, value, onChange, copy }: {
   const visible = categories.filter(name => [name, label(name)].some(text => text.toLocaleLowerCase().includes(match)));
 
   return <>
-    <div className={styles.categorySlot}>
+    <div className={styles.categorySlot} data-look={look}>
       <Popover.Root open={open} onOpenChange={next => { setOpen(next); if (!next) setQuery(""); }}>
         <Popover.Trigger ref={mount} className={styles.categoryButton} aria-label={value === "All" ? copy("Search categories") : copy("Category: {category}. Change").replace("{category}", label(value))}>
-          {value === "All" ? <RiSearchLine size={16} aria-hidden="true" /> : <CategoryArt name={value} size={18} />}
+          {value === "All" ? <RiSearchLine size={look === "chip" ? 20 : 16} aria-hidden="true" /> : <CategoryArt name={value} size={look === "chip" ? 20 : 18} />}
           <span>{value === "All" ? copy("Category") : label(value)}</span><RiArrowDownSLine size={16} aria-hidden="true" />
         </Popover.Trigger>
         <Popover.Portal container={trigger?.closest<HTMLElement>(".sl-app-frame") ?? undefined}>

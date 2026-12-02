@@ -10,6 +10,9 @@ export type PrototypeCause = {
   organizer: string;
   place: string;
   avatar?: string;
+  organizerRating?: string | null;
+  organizerRatingCount?: number;
+  pick?: { createdAt: string; now: string; goal: string; netTotal: string; recentDonorCount: number | null };
   verified?: boolean;
   summary?: string;
   story?: string;
@@ -31,7 +34,7 @@ export type PrototypeCause = {
   releasedCents?: number;
   stages?: { title: string; amountCents: number; dueDate: string; status: "Waiting" | "In review" | "Paid"; paidCents?: number; paidOn?: string; proofNote?: string }[];
   daysLeft?: number;
-  status: "Funding" | "Paused" | "Awaiting proof" | "In review" | "Released";
+  status: "Funding" | "Paused" | "Scheduled" | "Awaiting proof" | "In review" | "Proof approved" | "Refund available" | "Released" | "Closed";
 };
 
 const asset = (name: string) => `/prototype-causes/${name}`;
@@ -156,6 +159,20 @@ export const PROTOTYPE_CAUSES: PrototypeCause[] = [
     raised: 34_080, target: 48_000, donors: 26, organizerFeeBps: 500, closedOn: "12 Oct", proofNote: "Bookstore receipt for 14 kits, and a photo of the kits handed out.", status: "Released",
   },
 ];
+
+const SAMPLE_ORGANIZER_RATINGS: Record<string, { figure: string; count: number }> = {
+  "@meis_family": { figure: "4.9", count: 133 },
+  "@maria_s": { figure: "4.9", count: 41 },
+  "@teachers_circle": { figure: "4.8", count: 5 },
+  "@karangtaruna_rw06": { figure: "4.8", count: 86 },
+  "@kapatid_tinta": { figure: "4.7", count: 23 },
+  "@lito_r": { figure: "4.7", count: 12 },
+  "@ana_d": { figure: "4.6", count: 17 },
+};
+
+export function sampleOrganizerRating(handle: string) {
+  return Object.hasOwn(SAMPLE_ORGANIZER_RATINGS, handle) ? SAMPLE_ORGANIZER_RATINGS[handle] : null;
+}
 
 export const PROTOTYPE_CATEGORY_ASSETS: Record<string, string> = {
   "Disaster relief": asset("cat-disaster-relief.png"),
