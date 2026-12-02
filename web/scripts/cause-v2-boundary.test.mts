@@ -4,7 +4,10 @@ import { readFileSync } from "node:fs";
 import { parseCauseV2Campaign, parseCauseV2OwnedCampaignPage } from "../lib/cause-campaign-v2.ts";
 import { selectCauseV2PayoutKycMode } from "../lib/cause-v2-kyc-mode.ts";
 import { causeV2ManageApplied, causeV2ManageSnapshot, CAUSE_V2_MANAGE_METHODS, CAUSE_V2_MANAGE_OPERATION,
-  checkCauseV2ManageAction, parseCauseV2ManageAction, type CauseV2ManageCampaign } from "../lib/cause-v2-manage.ts";
+  checkCauseV2ManageAction, parseCauseV2ManageAction, type CauseV2ManageCampaign,
+  causeKycFromSumsub, readCauseKyc, CAUSE_KYC_LABEL, CAUSE_KYC_ACTION, causeV2Proof, causeV2ProofOpen, causeV2Claimable,
+  causeV2StageViews, causeV2ClaimMissing, causeV2Turn, type CauseV2PayoutCampaign } from "../lib/cause-v2-manage.ts";
+import { CAUSE_ORGANIZER_COPY } from "../lib/i18n/cause-organizer.ts";
 
 const source = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
 const ownerWallet = "GBNLHGO5OMUC32EQYVU5NQBS5MHTO63VJWZU7UJV4G2R3ZSSLMC47SAT";
@@ -293,4 +296,116 @@ test("Cause v2 manage routes resolve one screen each and 404 on anything else", 
   assert.match(manager, /!view\?\.owner \|\| !!busyAction \|\| !!pendingHash \|\| campaign\.state !== "Funding"/);
   assert.match(manager, /Appear in search/);
   assert.match(manager, /Accept donations/);
+});
+
+
+test("the organizer identity check reads both Sumsub applicant types and stays sandbox-honest", async () => {
+  assert.equal(causeKycFromSumsub(["not_started", "not_started"]), "none");
+  assert.equal(causeKycFromSumsub(["rejected", "pending"]), "pending");
+  assert.equal(causeKycFromSumsub(["retry", "approved"]), "approved");
+  assert.equal(causeKycFromSumsub(["approved", "bogus"]), null);
+  assert.equal(causeKycFromSumsub([]), null);
+  assert.equal(CAUSE_KYC_LABEL.approved, "Sandbox check passed");
+  assert.deepEqual([CAUSE_KYC_ACTION.none, CAUSE_KYC_ACTION.pending, CAUSE_KYC_ACTION.retry, CAUSE_KYC_ACTION.rejected],
+    ["Verify", "View", "Try again", "View"]);
+  const reply = (status: number, body: unknown) => Promise.resolve(new Response(JSON.stringify(body), { status }));
+  const urls: string[] = [];
+  const both = (individual: string, company: string) => ((url: string) => {
+    urls.push(url);
+    return reply(200, { ok: true, status: url.includes("company") ? company : individual });
+  }) as unknown as typeof fetch;
+  assert.equal(await readCauseKyc(both("pending", "approved")), "approved");
+  assert.deepEqual(urls, ["/api/verification/sumsub/status?applicantType=individual", "/api/verification/sumsub/status?applicantType=company"]);
+  assert.equal(await readCauseKyc((() => reply(401, { ok: false })) as unknown as typeof fetch), "guest");
+  assert.equal(await readCauseKyc((() => reply(503, { ok: false })) as unknown as typeof fetch), "unavailable");
+  assert.equal(await readCauseKyc((() => Promise.reject(new Error("offline"))) as unknown as typeof fetch), "unavailable");
+});
+
+function payoutCampaign(overrides: Partial<CauseV2PayoutCampaign> = {}, stage: Partial<CauseV2PayoutCampaign["stages"][number]> = {}): CauseV2PayoutCampaign {
+  const base = { amount: "1000", dueDate: "0", title: "One-time payout", grossFunded: "1000", proofHash: null,
+    ratingsCount: 0, approved: false, released: false };
+  return { state: "AwaitingProof", escrow: "1000", currentStage: 0, total: "1000", config: { recurring: false },
+    stages: [{ ...base, ...stage }], ...overrides };
+}
+
+test("the payout screen maps every Cause v2 state onto the source proof steps and its one missing line", () => {
+  const funding = payoutCampaign({ state: "Funding" });
+  assert.equal(causeV2Proof(funding), "none");
+  assert.equal(causeV2ProofOpen(funding), false);
+  assert.deepEqual(causeV2ClaimMissing(funding, true), { key: "Proof opens after the goal is reached or the deadline passes." });
+  assert.deepEqual(causeV2ClaimMissing(payoutCampaign({ state: "Funding", escrow: "0", total: "0" }), true),
+    { key: "Nothing is in escrow yet. Donations land there first." });
+
+  const awaiting = payoutCampaign();
+  assert.equal(causeV2ProofOpen(awaiting), true);
+  assert.equal(causeV2Claimable(awaiting), false);
+  assert.deepEqual(causeV2ClaimMissing(awaiting, true), { key: "Upload your proof of delivery first." });
+
+  const review = payoutCampaign({ state: "InReview" }, { proofHash: "a".repeat(64), ratingsCount: 2 });
+  assert.equal(causeV2Proof(review), "review");
+  assert.equal(causeV2ProofOpen(review), false);
+  assert.deepEqual(causeV2ClaimMissing(review, true), { key: "Waiting for donor ratings: {rated} of {needed}.", rated: 2 });
+
+  const approved = payoutCampaign({ state: "Approved" }, { proofHash: "a".repeat(64), ratingsCount: 3, approved: true });
+  assert.equal(causeV2Proof(approved), "approved");
+  assert.equal(causeV2Claimable(approved), true);
+  assert.deepEqual(causeV2ClaimMissing(approved, false), { key: "Pass the identity check to claim." });
+  assert.equal(causeV2ClaimMissing(approved, true), null);
+  assert.equal(causeV2Claimable(payoutCampaign({ state: "TestnetWaived" }, { proofHash: "a".repeat(64), ratingsCount: 3, approved: true })), true);
+
+  const refundable = payoutCampaign({ state: "Refundable" }, { proofHash: "a".repeat(64), ratingsCount: 3, approved: true });
+  assert.equal(causeV2Claimable(refundable), false);
+  assert.deepEqual(causeV2ClaimMissing(refundable, true), { key: "Refunds are open. Donors can claim back what is still in escrow." });
+
+  const released = payoutCampaign({ state: "Released", escrow: "0" }, { released: true, approved: true, ratingsCount: 3 });
+  assert.equal(causeV2Proof(released), "released");
+  assert.equal(causeV2Turn(released), -1);
+  assert.equal(causeV2ClaimMissing(released, true), null);
+});
+
+test("recurring stages read Paid, the stage in turn, and Waiting, with a dated note while scheduled", () => {
+  const stage = (title: string, extra: Partial<CauseV2PayoutCampaign["stages"][number]> = {}) => ({ amount: "500", dueDate: "1900000000",
+    title, grossFunded: "500", proofHash: null, ratingsCount: 0, approved: false, released: false, ...extra });
+  const campaign: CauseV2PayoutCampaign = { state: "InReview", escrow: "1000", currentStage: 1, total: "1500", config: { recurring: true },
+    stages: [stage("Shelves", { released: true }), stage("Books", { proofHash: "b".repeat(64), ratingsCount: 1 }), stage("Lights")] };
+  assert.deepEqual(causeV2StageViews(campaign).map(view => [view.state, view.current]),
+    [["Paid", false], ["In review", true], ["Waiting", false]]);
+  assert.equal(causeV2StageViews(campaign)[1].ratings, 1);
+  const scheduled = { ...campaign, state: "Scheduled" as const, stages: [campaign.stages[0], stage("Books"), stage("Lights")] };
+  assert.deepEqual(causeV2ClaimMissing(scheduled, true), { key: "Proof for stage {n} opens on {date}.", stage: 2, due: "1900000000" });
+  assert.deepEqual(causeV2StageViews({ ...scheduled, state: "AwaitingProof" }).map(view => view.state), ["Paid", "Awaiting proof", "Waiting"]);
+});
+
+test("organizer copy has every phrase in Tagalog, Indonesian and Vietnamese with the same placeholders", () => {
+  for (const [english, translations] of Object.entries(CAUSE_ORGANIZER_COPY)) {
+    const vars = (text: string) => [...text.matchAll(/\{(\w+)\}/g)].map(match => match[1]).sort().join(",");
+    assert.equal(translations.length, 3, english);
+    for (const text of translations) {
+      assert.ok(text.trim().length > 0, `${english} has an empty translation`);
+      assert.equal(vars(text), vars(english), `${english} keeps its placeholders`);
+      assert.doesNotMatch(text, /\bQA\b/);
+    }
+  }
+});
+
+test("Create, Your causes and Manage are signed-in screens and the launched screen never opens a D4 cause", () => {
+  const createPage = source("../app/create/page.tsx");
+  const livePage = source("../app/create/live/[id]/page.tsx");
+  const listPage = source("../app/manage/page.tsx");
+  const manageAlias = source("../app/manage/[id]/[[...parts]]/page.tsx");
+  const guard = source("../app/manage/_lib/organizer-server.ts");
+  const missing = source("../app/manage/[id]/not-found.tsx");
+  const createScreen = source("../components/screens/PrototypeCreateCauseScreen.tsx");
+  const feeStory = source("../components/screens/PrototypeFeeStory.tsx");
+  assert.match(guard, /wallet\.code === "guest"\) redirect\(`\/signin\?\$\{new URLSearchParams\(\{ next \}\)\}`\)/);
+  assert.match(createPage, /await requireOrganizerSession\(next \? `\/create\?\$\{next\}` : "\/create"\)/);
+  assert.match(listPage, /await requireOrganizerSession\("\/manage"\)/);
+  assert.equal((manageAlias.match(/await requireOrganizerSession\(/g) ?? []).length, 2);
+  assert.doesNotMatch(livePage, /campaigns/);
+  assert.match(livePage, /wallet\.address !== result\.campaign\.config\.creator\) redirect\("\/create"\)/);
+  assert.match(createScreen, /if \(version === 2\) \{ router\.replace\(causeV2LivePath\(campaignId\)\); return; \}/);
+  assert.match(missing, /This cause doesn't exist/);
+  // The organizer fee story matches Cause v2 terms: 0–5% organizer share, Salapi 1%, Disaster Vault 1%.
+  assert.match(feeStory, /Up to 5% is your share, 1% keeps Salapi going and 1% goes to the Disaster Vault/);
+  assert.doesNotMatch(feeStory.slice(feeStory.indexOf("ORGANIZER_SLIDES"), feeStory.indexOf("export function organizerFeeStory")), /D4|two of the three|0–10%/);
 });
