@@ -49,7 +49,7 @@ function takeFlash(id: string) {
 function dateLabel(seconds: string | null | undefined, tag: string, notSet: string) {
   if (!seconds || seconds === "0") return notSet;
   const date = new Date(Number(BigInt(seconds) * 1000n));
-  return Number.isNaN(date.valueOf()) ? notSet : date.toLocaleString(tag);
+  return Number.isNaN(date.valueOf()) ? notSet : causeDay(date, tag);
 }
 
 /** Where the cause stands, in one phrase, as the prototype's Manage hub shows it. */
