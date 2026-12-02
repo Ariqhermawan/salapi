@@ -43,7 +43,7 @@ test("landing separates the still hero handset from the interactive app page", a
   await expect(page.locator(".device")).toHaveAttribute("inert", "");
   const app = page.frameLocator('iframe[title="Interactive Salapi app preview"]');
   await expect(app.locator(".sl-app-frame")).toBeVisible({ timeout: 20000 });
-  await expect(app.locator("html")).toHaveAttribute("data-landing-embed", "true", { timeout: 20000 });
+  await expect(app.locator("html")).toHaveAttribute("data-landing-embed", "framed", { timeout: 20000 });
   await expect(app.locator(".sl-prototype-statusbar")).toHaveCSS("display", "flex");
   const frameFit = await page.locator(".phone").evaluate(screen => {
     const frame = screen.querySelector<HTMLIFrameElement>("iframe.live-app")!;
@@ -126,8 +126,10 @@ test("mobile landing routes to the visible interactive handset", async ({ page }
   const app = page.frameLocator('iframe[title="Interactive Salapi app preview"]');
   await expect(app.locator(".sl-app-frame")).toBeVisible({ timeout: 20000 });
   await expect(app.locator("html")).toHaveAttribute("data-theme", "light");
-  await expect(app.locator("html")).toHaveAttribute("data-landing-embed", "true", { timeout: 20000 });
-  await expect(app.locator(".sl-prototype-statusbar")).toHaveCSS("display", "flex");
+  await expect(app.locator("html")).toHaveAttribute("data-landing-embed", "fullscreen", { timeout: 20000 });
+  await expect(app.locator(".sl-prototype-statusbar")).toBeHidden();
+  await expect(app.locator(".sl-preview-island")).toBeHidden();
+  await expect(app.locator(".sl-preview-status-spacer")).toHaveCSS("height", "0px");
   await app.getByRole("navigation", { name: "Main navigation", exact: true }).getByRole("button", { name: "Donate", exact: true }).click();
   await expect(app.getByRole("heading", { name: "Causes", exact: true })).toBeVisible({ timeout: 20000 });
   await app.getByRole("navigation", { name: "Main navigation", exact: true }).getByRole("button", { name: "Home", exact: true }).click();
