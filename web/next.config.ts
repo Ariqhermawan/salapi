@@ -51,6 +51,10 @@ const securityHeaders = [
 ];
 
 const nextConfig: NextConfig = {
+  experimental: {
+    // Restored Turbopack build artifacts shipped stale CSS in production.
+    turbopackFileSystemCacheForBuild: false,
+  },
   devIndicators: false,
   async rewrites() {
     const beforeFiles = [
