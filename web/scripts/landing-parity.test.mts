@@ -48,11 +48,13 @@ test("from 1280 the hero's switch stands beside the hand and the sample figures 
   // Two switches in the markup, one in the bar and one after the figures; CSS shows exactly one at every width.
   assert.equal(landing.match(/class="lp-lang"/g)?.length, 2);
   assert.match(landing, /<\/dl>\s*<p class="lp-stats-note" data-copy="statsNote">Sample figures<\/p>\s*(?:<!--[^]*?-->\s*)?<div class="lp-lang"/);
-  // The note keeps its words in every language the landing offers, and from 1280 it hangs under the row, out of its flow.
+  // The note keeps its words in every language the landing offers, and stays visible with the figures.
   for (const words of ['statsNote: "Sample figures"', 'statsNote: "Angka contoh"', 'statsNote: "Halimbawa lang"']) {
     assert.ok(js.includes(words), `missing ${words}`);
   }
-  assert.match(css, /@media \(min-width: 1280px\) \{\s*\.lp-stats \.lp-stats-note \{ position: absolute;/);
+  // From 640 it stands just above the row, out of its flow: the row keeps the prototype's height in ID and PH too,
+  // and the note stays on screen whenever the sample figures do.
+  assert.match(css, /@media \(min-width: 640px\) \{\s*\.lp-stats \{ position: relative; \}[^}]*\}[^@]*\.lp-stats \.lp-stats-note \{ position: absolute; left: 0; bottom: calc\(100% \+ 2px\); \}/);
   // Wider gaps between the four figures: 48 from 640 wide, 40 on a short laptop, 32 on a small one.
   for (const [query, gap] of [
     ["\\(min-width: 640px\\)", 48],

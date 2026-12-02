@@ -361,9 +361,9 @@ html[data-lp-leaving] .lp { opacity: 0; filter: blur(4px); }
    (24), 32 on a laptop under 1280 wide (20), the bot's numbers; on a phone the two by two keeps its 32.
    App-side deviation, on purpose: the prototype dropped its "Sample figures" note the same day (2259e41; Imam, 17:29
    WIB: "doesn't had angka contoh text"), but these four figures are still fixed samples, and the live page does not
-   show sample numbers as real ones (docs/product/plan-v42.md). So the note stays, beside the figures where the row has
-   room and under them where it has not (640 to 677 px wide), until the figures are real Testnet counts. From 1280 px
-   wide it hangs under the row out of the flow (below), so the row keeps the prototype's height. */
+   show sample numbers as real ones (docs/product/plan-v42.md). So the note stays until the figures are real Testnet counts.
+   From 640 px wide it stands just above the figures, out of the row's flow (below), so the row keeps the prototype's
+   height in every language and the note is on screen whenever the figures are. */
 .lp-stats { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 32px; margin-top: 32px; }
 .lp-stats dl { display: grid; grid-template-columns: repeat(2, max-content); gap: 16px 32px; margin: 0; }
 .lp-stats dl > div { display: flex; flex-direction: column-reverse; min-width: 0; }
@@ -371,8 +371,12 @@ html[data-lp-leaving] .lp { opacity: 0; filter: blur(4px); }
 .lp-stats dt { font: 400 14px/20px var(--font-sans); letter-spacing: -0.006em; color: #d5e2ff; white-space: nowrap; }
 .lp .lp-stats-note { font: 400 12px/16px var(--font-sans); color: rgb(213 226 255 / 0.8); white-space: nowrap; }
 @media (min-width: 640px) {
+  .lp-stats { position: relative; }
   .lp-stats dl { grid-template-columns: repeat(4, max-content); column-gap: 48px; }
-  .lp .lp-stats-note { padding-bottom: 2px; }
+  /* Out of the flow, in the 20-32 px above the row: in the row it wrapped onto its own line in Indonesian and Filipino,
+     whose labels are longer, which lengthened the hero (a scroll at 1024 x 700) and moved the phone; under the row it
+     fell below the fold on short windows while the four sample figures stayed in view. */
+  .lp-stats .lp-stats-note { position: absolute; left: 0; bottom: calc(100% + 2px); }
 }
 /* A laptop 820 px tall or less (1280 x 800, 1366 x 768): the row and the gaps around it close up, so the figures take
    no scroll. The tiles keep their two lines. */
@@ -392,19 +396,11 @@ html[data-lp-leaving] .lp { opacity: 0; filter: blur(4px); }
   .lp-top { min-height: 64px; row-gap: 8px; }
   [data-lp='hero'] .stage-lp .lp { padding-bottom: 16px; }
 }
-/* A small laptop: the panel is narrower, so the four labels and the note keep one line beside each other. */
+/* A small laptop: the panel is narrower, so the four labels keep one line. */
 @media (min-width: 1024px) and (max-width: 1279px) {
   .lp-stats { column-gap: 20px; }
   .lp-stats dl { column-gap: 32px; }
   .lp-stats dt { font-size: 13px; line-height: 18px; }
 }
-/* From 1280 px wide the note (kept on purpose, above) stands under the figures, out of the row's flow: with the wider
-   gaps it no longer fits beside them on a window 1280 to about 1331 px wide, and wrapping it there made the row 30 px
-   taller, took the switch 15 px off the line of the numbers and gave 1280 x 821 a scroll. Out of the flow the row is the
-   figures alone, as in the prototype, and the note sits 4 px under their labels, inside the panel's foot. */
-@media (min-width: 1280px) {
-  .lp-stats .lp-stats-note { position: absolute; left: 0; top: calc(100% + 4px); padding-bottom: 0; }
-}
-
 /* The static file carries both states; the prototype renders this link only on its phone page. */
 html[data-lp='hero'] .lp-back { display: none; }
