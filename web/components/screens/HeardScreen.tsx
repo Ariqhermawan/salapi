@@ -2,7 +2,6 @@
 
 import { useState, type FormEvent } from "react";
 import Image from "next/image";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { submitSignupSource } from "@/app/referral-actions";
 import { useT } from "@/components/I18nProvider";
@@ -26,6 +25,10 @@ export default function HeardScreen({ signup, destination }: {
   const source = signup.status === "ready" ? signup.source : null;
   const preview = signup.status === "preview";
   const canAnswer = source === "unanswered";
+  // The source has no signed-out state for this screen, so a guest still sees the question it asks.
+  // Only saving the answer needs an account, and signing in is the single way out.
+  const guest = signup.status === "guest";
+  const signInHref = `/signin?next=${encodeURIComponent(`/you/heard?next=${destination}`)}`;
   const groupedCode = code.replace(/^(.{4})(.+)$/, "$1 $2");
   const codeInvalid = error === "invalid" || (code.length === 8 && !referralCode(code));
 
@@ -52,7 +55,7 @@ export default function HeardScreen({ signup, destination }: {
     <form className={`${styles.screen} ${preview ? styles.sourcePreview : ""}`} onSubmit={continueToApp}>
       <div className={styles.body}>
         <h1 className={styles.question}>{c.title}</h1>
-        {canAnswer || preview ? <>
+        {canAnswer || preview || guest ? <>
           <fieldset className={styles.options} disabled={busy}>
             <legend className="sr-only">{c.title}</legend>
             {SIGNUP_SOURCE_CHOICES.map(option => (
@@ -71,17 +74,18 @@ export default function HeardScreen({ signup, destination }: {
             <p id="signup-code-hint" role={codeInvalid ? "alert" : undefined}>{codeInvalid ? c.codeInvalid : c.codeHint}</p>
           </div>}
           {preview && <p className={`${styles.note} ${styles.previewNotice}`}>{c.preview}</p>}
+          {guest && <p className={`${styles.note} ${styles.previewNotice}`}>{c.signInToSave}</p>}
           {error === "unavailable" && <p role="alert" className={styles.note}>{c.unavailable}</p>}
         </> : <div className={styles.card}>
-          {signup.status === "guest" ? <Link href="/signin">{t("signin.signIn")}</Link>
-            : signup.status === "unavailable" ? <p role="alert">{c.unavailable}</p>
+          {signup.status === "unavailable" ? <p role="alert">{c.unavailable}</p>
             : source ? <><p>{c.saved}</p><strong>{source === "invite_link" ? c.inviteLink : c[source]}</strong></>
             : <p>{c.noSource}</p>}
         </div>}
         <Image className={styles.art} src={preview ? "/prototype-causes/doodle-people.png" : "/illustrations/referral-people.png"} alt="" width={230} height={230} unoptimized />
       </div>
       <div className={`${styles.actions} ${styles.single}`}>
-        {canAnswer || preview ? <Btn type="submit" disabled={preview || !choice || (choice === "referral" && code !== "" && !referralCode(code)) || busy} loading={busy}>{c.continue}</Btn>
+        {guest ? <Btn type="button" onClick={() => router.push(signInHref)}>{t("signin.signIn")}</Btn>
+          : canAnswer || preview ? <Btn type="submit" disabled={preview || !choice || (choice === "referral" && code !== "" && !referralCode(code)) || busy} loading={busy}>{c.continue}</Btn>
           : <Btn type="button" onClick={() => router.replace(destination)}>{c.continue}</Btn>}
       </div>
     </form>
