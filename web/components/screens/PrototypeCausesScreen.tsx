@@ -11,7 +11,7 @@ import { useT } from "@/components/I18nProvider";
 import AccountAvatar from "@/components/AccountAvatar";
 import OrganizerRating from "@/components/ui/OrganizerRating";
 import { ALL, browseCategories, browseCauseRows, browseStatuses, causeCategories, categoryPath, categorySlug, donatePicks, filterBrowseCauses } from "@/lib/donate-catalog";
-import { homeCopy } from "@/lib/i18n/revamp-home";
+import { homeCopy, homeCount } from "@/lib/i18n/revamp-home";
 import { causeV1DetailPath } from "@/lib/cause-v1-route";
 import { getNavigationEntrySnapshot, subscribeNavigationViewState } from "@/lib/ui/app-navigation";
 import { useGoBack } from "@/lib/ui/useGoBack";
@@ -89,6 +89,7 @@ function CardTags({ cause }: { cause: PrototypeCause }) {
 export function FeaturedCard({ cause, saved, onSave, live, embedded = false, href = causeHref(cause.id, live) }: {
   cause: PrototypeCause; saved: boolean; onSave?: () => void; live: boolean; embedded?: boolean; href?: string;
 }) {
+  const { locale } = useT();
   const rating = ratingFor(cause, live);
   const target = goalDisplay(cause);
   return <article className={styles.featuredWrap} data-embedded={embedded || undefined}>
@@ -104,11 +105,13 @@ export function FeaturedCard({ cause, saved, onSave, live, embedded = false, hre
       </span>
       <Progress cause={cause} />
       <span className={styles.featureAmount}>
-        <span><b>{cause.raisedDisplay ?? `≈ ${money(cause.raised)} USDC`}</b> raised{target ? ` of ${target}` : ""}</span>
+        <span><b>{cause.raisedDisplay ?? `≈ ${money(cause.raised)} USDC`}</b>{" "}
+          {target ? homeCopy(locale, "raised of {goal}").replace("{goal}", target) : homeCopy(locale, "raised")}</span>
         {target && <strong>{percent(cause)}%</strong>}
       </span>
-      {embedded && <span className={styles.reach}>{cause.donors} {cause.donors === 1 ? "donor" : "donors"}
-        {cause.status === "Funding" && cause.daysLeft !== undefined && ` · ${cause.daysLeft} days left`}
+      {embedded && <span className={styles.reach}>{homeCount(locale, cause.donors, "{count} donor", "{count} donors")}
+        {cause.status === "Funding" && cause.daysLeft !== undefined
+          && ` · ${homeCount(locale, cause.daysLeft, "{count} day left", "{count} days left")}`}
       </span>}
       </span>
     </Link>
@@ -122,6 +125,7 @@ export function FeaturedCard({ cause, saved, onSave, live, embedded = false, hre
 export function SmallCard({ cause, inRow = false, byline = true, live, list = false, href = causeHref(cause.id, live) }: {
   cause: PrototypeCause; inRow?: boolean; byline?: boolean; live: boolean; list?: boolean; href?: string;
 }) {
+  const { locale } = useT();
   const [category, ...more] = causeCategories(cause);
   const rating = ratingFor(cause, live);
   const target = goalDisplay(cause);
@@ -144,7 +148,8 @@ export function SmallCard({ cause, inRow = false, byline = true, live, list = fa
       </span>}
       <Progress cause={cause} />
       <b className={styles.smallRaised}>{cause.raisedDisplay ?? (cause.raised === 0 ? "0 USDC" : `≈ ${money(cause.raised)} USDC`)}</b>
-      <span className={styles.smallSub}>raised{target ? ` of ${target}` : ""}</span>
+      <span className={styles.smallSub}>
+        {target ? homeCopy(locale, "raised of {goal}").replace("{goal}", target) : homeCopy(locale, "raised")}</span>
     </span>
   </Link>;
 }

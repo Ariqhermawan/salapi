@@ -5,6 +5,8 @@ import Link from "next/link";
 import { disasterV4AcceptPartner, disasterV4PartnerAssignment, disasterV4ProposeAssignment, disasterV4ProposeRelease } from "@/app/disaster-v4-actions";
 import { splitStroopsEqually } from "@/lib/disaster";
 import { formatStroops } from "@/lib/format-stroops";
+import { useT } from "@/components/I18nProvider";
+import { disasterVaultCopy } from "@/lib/i18n/disaster-vault";
 import { useUnresolvedSubmission } from "@/lib/ui/useUnresolvedSubmission";
 import SubmissionStatusPanel from "@/components/ui/SubmissionStatusPanel";
 import type { disasterV4State } from "@/app/disaster-v4-actions";
@@ -20,6 +22,7 @@ const validReference = (value: string) => /^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,63}$/.t
 export default function DisasterPartnersV4({ pool, onRefresh, initialReference, scrollToOnLoad = true }: {
   pool: Pool; onRefresh: () => Promise<void>; initialReference?: string | null; scrollToOnLoad?: boolean;
 }) {
+  const { locale } = useT();
   const guard = useUnresolvedSubmission("disaster:v4");
   const [releaseId, setReleaseId] = useState(initialReference ?? "");
   const [first, setFirst] = useState("");
@@ -41,6 +44,7 @@ export default function DisasterPartnersV4({ pool, onRefresh, initialReference, 
   const releaseShares = pool.ok ? splitStroopsEqually(pool.status.cap) : null;
   const canProposeRelease = pool.ok && releaseTotal > 0n && BigInt(pool.status.allowance) >= releaseTotal;
   const validRef = validReference(releaseId);
+  const copy = disasterVaultCopy(locale);
 
   const loadAssignment = useCallback(async (reference: string) => {
     if (!validReference(reference) || busy) return;
@@ -127,22 +131,22 @@ export default function DisasterPartnersV4({ pool, onRefresh, initialReference, 
     </article>;
   }
 
-  if (!pool.ok) return <section className={styles.panel} aria-label="Disaster response partners">
-    <h2>Disaster response partners</h2>
-    <p className={styles.note}>Partner assignments appear when the v4 Testnet contract is configured.</p>
+  if (!pool.ok) return <section className={styles.panel} aria-label={copy("Disaster response partners")}>
+    <h2>{copy("Disaster response partners")}</h2>
+    <p className={styles.note}>{copy("Partner assignments appear when the v4 Testnet contract is configured.")}</p>
   </section>;
 
-  return <section ref={panel} id="disaster-partners-v4" className={styles.panel} aria-label="Disaster response partners">
-    <h2>Disaster response partners</h2>
-    <p className={styles.note}>Two distinct Testnet wallet owners must accept before a release proposal can be created. The ledger records wallet addresses; this view does not identify an organization from its wallet.</p>
+  return <section ref={panel} id="disaster-partners-v4" className={styles.panel} aria-label={copy("Disaster response partners")}>
+    <h2>{copy("Disaster response partners")}</h2>
+    <p className={styles.note}>{copy("Two distinct Testnet wallet owners must accept before a release proposal can be created. The ledger records wallet addresses; this view does not identify an organization from its wallet.")}</p>
     <form className={styles.referenceForm} onSubmit={(event: FormEvent<HTMLFormElement>) => { event.preventDefault(); void loadAssignment(releaseId); }}>
-      <label htmlFor="disaster-reference-v4">Disaster reference</label>
+      <label htmlFor="disaster-reference-v4">{copy("Disaster reference")}</label>
       <div className={styles.referenceRow}>
         <input id="disaster-reference-v4" value={releaseId} onChange={(event) => { setReleaseId(event.target.value); setChecked(false); setAssignment(null); setReleased(false); setViewer(null); setReview(null); }}
           maxLength={64} pattern="[a-zA-Z0-9][a-zA-Z0-9._:-]{0,63}" autoCapitalize="off" autoComplete="off" spellCheck={false} required disabled={busy} />
-        <button type="submit" className={styles.secondary} disabled={busy || !validRef}>{loading ? "Checking…" : "Check"}</button>
+        <button type="submit" className={styles.secondary} disabled={busy || !validRef}>{loading ? copy("Checking…") : copy("Check")}</button>
       </div>
-      <small>Use the same reference for assignment, partner acceptance, and the one release.</small>
+      <small>{copy("Use the same reference for assignment, partner acceptance, and the one release.")}</small>
     </form>
 
     {checked && assignment && <>
