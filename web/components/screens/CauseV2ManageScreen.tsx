@@ -3,14 +3,19 @@
 import Image from "next/image";
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import { useRouter } from "next/navigation";
+import { ArrowRight, ShieldCheck, SlidersHorizontal } from "@phosphor-icons/react";
 import type { CauseV2Campaign } from "@/lib/cause-campaign-v2";
 import { AppBar, Btn, Ico, IconButton, PoweredByStellar } from "@/components/ui/kit";
 import { useGoBack } from "@/lib/ui/useGoBack";
-import { causeV2CheckOperation, causeV2ConfirmProof, causeV2ConfirmRefund, causeV2ConfirmRelease,
+import { causeV1ProgressPercent } from "@/lib/cause-v1-detail";
+import { causeV2CheckManageAction, causeV2CheckOperation, causeV2ConfirmManageAction, causeV2ConfirmProof,
+  causeV2ConfirmRefund, causeV2ConfirmRelease, causeV2PendingManageAction, causeV2PrepareManageAction,
   causeV2PrepareProof, causeV2PrepareRefund, causeV2PrepareRelease, causeV2ReadPendingOperation, causeV2ReadPayout } from "@/app/cause-v2-actions";
 import styles from "./CauseV2Screens.module.css";
+import manage from "./PrototypeManageScreen.module.css";
 
-type Section = "payout" | "proof" | "claim" | "refund";
+export type Section = "hub" | "payout" | "proof" | "claim" | "refund" | "settings";
+type ManageAction = "pause" | "unlist" | "end";
 type PayoutView = Extract<Awaited<ReturnType<typeof causeV2ReadPayout>>, { ok: true }>;
 type ProofReview = Extract<Awaited<ReturnType<typeof causeV2PrepareProof>>, { ok: true }>;
 type ReleaseReview = Extract<Awaited<ReturnType<typeof causeV2PrepareRelease>>, { ok: true }>;
@@ -43,12 +48,24 @@ function label(campaign: CauseV2Campaign, index: number) {
   return "Not funded";
 }
 
+/** Where the cause stands, in one phrase, as the prototype's Manage hub shows it. */
+function standing(campaign: CauseV2Campaign) {
+  if (campaign.state === "TestnetWaived") return "Released";
+  if (campaign.state === "AwaitingProof") return "Awaiting proof";
+  if (campaign.state === "InReview") return "In review";
+  if (campaign.state === "Approved") return "Proof approved";
+  if (campaign.state !== "Funding") return campaign.state;
+  if (campaign.paused) return "Paused";
+  return campaign.unlisted ? "Hidden from search" : "Live";
+}
+
 export default function CauseV2ManageScreen({ campaign: initialCampaign, section = "payout" }: {
   campaign: CauseV2Campaign; section?: Section;
 }) {
   const router = useRouter();
-  const fallback = `/manage/v2-${initialCampaign.id}/payout`;
-  const back = useGoBack(fallback);
+  const hubPath = `/manage/v2-${initialCampaign.id}`;
+  const back = useGoBack(section === "hub" ? "/manage" : section === "payout" || section === "settings"
+    ? hubPath : `${hubPath}/payout`);
   const fileRef = useRef<HTMLInputElement>(null);
   const [view, setView] = useState<PayoutView | null>(null);
   const [loading, setLoading] = useState(false);
@@ -61,6 +78,12 @@ export default function CauseV2ManageScreen({ campaign: initialCampaign, section
   const [testnetWaiverOptIn, setTestnetWaiverOptIn] = useState(false);
   const [proof, setProof] = useState<Proof | null>(null);
   const [proofLoading, setProofLoading] = useState(false);
+  const [busyAction, setBusyAction] = useState<ManageAction | null>(null);
+  const [confirmEnd, setConfirmEnd] = useState(false);
+  const [notice, setNotice] = useState("");
+  const [pendingHash, setPendingHash] = useState("");
+  const [pendingLink, setPendingLink] = useState("");
+  const [pendingError, setPendingError] = useState("");
 
   const campaign = view?.campaign ?? initialCampaign;
   const currentStage = campaign.stages[campaign.currentStage];
@@ -92,6 +115,7 @@ export default function CauseV2ManageScreen({ campaign: initialCampaign, section
     return () => URL.revokeObjectURL(localPhoto);
   }, [localPhoto]);
   useEffect(() => {
+    if (section !== "payout") return;
     const stageIndex = campaign.currentStage;
     const stage = campaign.stages[stageIndex];
     if (!stage?.proofHash) return;
@@ -111,10 +135,52 @@ export default function CauseV2ManageScreen({ campaign: initialCampaign, section
       }).catch(() => undefined)
       .finally(() => { if (!cancelled) setProofLoading(false); });
     return () => { cancelled = true; };
-  }, [campaign.id, campaign.stages, campaign.currentStage]);
+  }, [campaign.id, campaign.stages, campaign.currentStage, section]);
 
-  const pageTitle = section === "proof" ? "Upload proof" : section === "claim" ? "Claim your benefit"
-    : section === "refund" ? "Claim a refund" : "Payout";
+  // A settings transaction left in flight blocks a second submission until its ledger result is read back.
+  useEffect(() => {
+    if (section !== "settings" || !view?.owner) return;
+    let cancelled = false;
+    void causeV2PendingManageAction(initialCampaign.id).then(result => {
+      if (cancelled) return;
+      if (result.ok && result.pending) { setPendingHash(result.pending.transactionHash); setPendingLink(result.link); }
+      else if (!result.ok) setPendingError(result.error);
+    }).catch(() => undefined);
+    return () => { cancelled = true; };
+  }, [initialCampaign.id, section, view?.owner]);
+
+  useEffect(() => {
+    if (!pendingHash) return;
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout>;
+    const check = async () => {
+      const result = await causeV2CheckManageAction(pendingHash).catch(() => null);
+      if (cancelled) return;
+      if (!result) {
+        setPendingError("Transaction status is temporarily unavailable. Do not submit again.");
+        timer = setTimeout(() => void check(), 5000);
+        return;
+      }
+      if (result.ok || "failed" in result && result.failed) {
+        setPendingHash(""); setPendingLink(""); setPendingError("");
+        if (!result.ok) setError(result.error);
+        await refreshView();
+        return;
+      }
+      if ("link" in result && result.link) setPendingLink(result.link);
+      setPendingError(result.error);
+      timer = setTimeout(() => void check(), 5000);
+    };
+    void check();
+    return () => { cancelled = true; clearTimeout(timer); };
+    // refreshView reads the latest campaign for the same id; it is stable for this screen.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pendingHash]);
+
+  const pageTitle = section === "hub" ? "Manage cause" : section === "proof" ? "Upload proof"
+    : section === "claim" ? "Claim your benefit" : section === "refund" ? "Claim a refund"
+      : section === "settings" ? "Settings" : "Payout";
+  const organizerShell = section === "hub" || section === "settings";
   const currentProofOpen = campaign.state === "AwaitingProof" && !currentStage?.proofHash;
   const released = campaign.stages.reduce((sum, stage) => sum + (stage.released ? BigInt(stage.grossFunded) : 0n), 0n);
 
@@ -152,6 +218,40 @@ export default function CauseV2ManageScreen({ campaign: initialCampaign, section
     setLoading(false);
     if (!result.ok) { setError(result.error); return; }
     setReview({ kind: "refund", value: result });
+  }
+
+  /** Prepare -> Confirm -> Reconcile for one organizer setting. A saved hash is never resubmitted. */
+  async function perform(action: ManageAction, value: boolean | null) {
+    if (busyAction || pendingHash) return;
+    setBusyAction(action); setError(null); setNotice(""); setPendingError("");
+    try {
+      const prepared = await causeV2PrepareManageAction(campaign.id, action, value);
+      if (!prepared.ok) { setError(prepared.error); return; }
+      const submitted = await causeV2ConfirmManageAction(prepared.intentId, action);
+      if (submitted.ok) {
+        setNotice(action === "pause" ? value ? "Donations are off" : "Donations are on"
+          : action === "unlist" ? value ? "Hidden from search" : "Showing in search" : "Cause ended");
+        await refreshView(); router.refresh(); return;
+      }
+      if ("hash" in submitted && submitted.hash) {
+        setPendingHash(submitted.hash); setPendingLink(submitted.link); setPendingError(submitted.error); return;
+      }
+      setError(submitted.error);
+    } catch {
+      const unresolved = await causeV2PendingManageAction(campaign.id).catch(() => null);
+      if (unresolved?.ok && unresolved.pending) {
+        setPendingHash(unresolved.pending.transactionHash); setPendingLink(unresolved.link);
+        setPendingError("The confirmation response was interrupted. Checking the saved transaction.");
+      } else setError("The cause setting could not be confirmed. Check settings before trying again.");
+    } finally { setBusyAction(null); setConfirmEnd(false); }
+  }
+
+  async function share() {
+    const url = `${window.location.origin}/cause/v2-${campaign.id}`;
+    try {
+      if (navigator.share) await navigator.share({ title: campaign.title, url });
+      else await navigator.clipboard.writeText(url);
+    } catch { /* The share sheet can be dismissed. */ }
   }
 
   async function confirm() {
@@ -193,6 +293,13 @@ export default function CauseV2ManageScreen({ campaign: initialCampaign, section
     router.refresh();
   }
 
+  const goalPercent = causeV1ProgressPercent(campaign.netTotal, campaign.goal);
+  // Only rows backed by a working Cause v2 screen are listed. Edit, Updates and
+  // Donations are deliberately absent until their data path exists.
+  const hubRows = [
+    { title: "Payout", sub: "Proof, review and release", icon: ShieldCheck, path: "payout" },
+    ...(view?.owner ? [{ title: "Settings", sub: "Turn donations off or end the cause", icon: SlidersHorizontal, path: "settings" }] : []),
+  ];
   const inEscrow = xlm(campaign.escrow);
   const benefit = xlm(campaign.stages.reduce((sum, stage) => sum + BigInt(stage.organizerFee), 0n).toString());
   const reviewAmount = review?.kind === "release" ? xlm(review.value.amountStroops)
@@ -202,7 +309,57 @@ export default function CauseV2ManageScreen({ campaign: initialCampaign, section
 
   return <>
     <AppBar title={pageTitle} leading={<IconButton ariaLabel="Back" onClick={back}>{Ico.back({ size: 19 })}</IconButton>} />
-    <main className={styles.screen}>
+    <main className={organizerShell ? manage.screen : styles.screen}>
+      {section === "hub" && <>
+        <section className={manage.card}>
+          <h1 className="sl-cause-title">{campaign.title}</h1>
+          <p className={manage.live}>{standing(campaign)}</p>
+          <div className={manage.goalLine}><strong>Goal</strong><strong>{xlm(campaign.goal)}</strong></div>
+          <div className={manage.progress}><span style={{ width: `${goalPercent}%` }} /></div>
+          <p className={manage.progressLabel}>{goalPercent.toFixed(2)}% of goal · {xlm(campaign.netTotal)} raised</p>
+        </section>
+        <div className={manage.share}><Btn onClick={() => void share()}>Share</Btn></div>
+        <section className={manage.rows} aria-label="Cause management">
+          {hubRows.map(({ title, sub, icon: Icon, path }) => <button key={path} type="button"
+            onClick={() => router.push(`${hubPath}/${path}`)}>
+            <span className={manage.rowIcon}><Icon size={19} weight="regular" /></span>
+            <span className={manage.rowCopy}><strong>{title}</strong><small>{sub}</small></span>
+            <ArrowRight size={18} className={manage.arrow} />
+          </button>)}
+        </section>
+        {error && <p className={manage.reason} role="alert">{error}</p>}
+      </>}
+
+      {section === "settings" && <>
+        <section className={manage.card}>
+          <h2>Cause settings</h2>
+          <button type="button" className={manage.settingRow} role="switch" aria-checked={!campaign.paused}
+            disabled={!view?.owner || !!busyAction || !!pendingHash || campaign.state !== "Funding"}
+            onClick={() => void perform("pause", !campaign.paused)}>
+            <span><strong>Accept donations</strong><small>Donors can give to this cause.</small></span>
+            <span className={manage.toggle} data-on={!campaign.paused} />
+          </button>
+          <button type="button" className={manage.settingRow} role="switch" aria-checked={!campaign.unlisted}
+            disabled={!view?.owner || !!busyAction || !!pendingHash || campaign.state === "Released" || campaign.state === "Closed"}
+            onClick={() => void perform("unlist", !campaign.unlisted)}>
+            <span><strong>Appear in search</strong><small>The cause appears in lists and search.</small></span>
+            <span className={manage.toggle} data-on={!campaign.unlisted} />
+          </button>
+          {view && !view.owner && <p className={manage.reason} role="status">Only this cause&apos;s organizer can change these settings.</p>}
+          {error && <p className={manage.reason} role="alert">{error}</p>}
+          {notice && <p className={manage.reason} role="status">{notice}</p>}
+          {!pendingHash && pendingError && <p className={manage.reason} role="alert">{pendingError}</p>}
+          {pendingHash && <p className={manage.reason} role="status">{pendingError || "Cause setting is being confirmed."} Do not submit again. {pendingLink && <a href={pendingLink} target="_blank" rel="noreferrer">Check transaction</a>}</p>}
+        </section>
+        <h2 className={manage.sectionHeading}>End this cause</h2>
+        <p className={manage.reason} style={{ margin: "4px 14px 0" }}>{campaign.state === "Funding"
+          ? "Ending stops all donations for good. To pause, turn off Accept donations."
+          : "This cause is no longer taking donations. Money in escrow still follows the payout steps."}</p>
+        {campaign.state === "Funding" && <div className={manage.share} style={{ paddingTop: 12 }}>
+          <Btn kind="danger" disabled={!view?.owner || !!busyAction || !!pendingHash} onClick={() => setConfirmEnd(true)}>End this cause</Btn>
+        </div>}
+      </>}
+
       {section === "payout" && <>
         <section className={styles.card}>
           <h1 className="sl-cause-title">{campaign.title}</h1>
@@ -327,8 +484,20 @@ export default function CauseV2ManageScreen({ campaign: initialCampaign, section
         {receipt.pending && <Btn kind="secondary" loading={loading} onClick={checkReceipt}>Check transaction status</Btn>}
         {receipt.link && <a href={receipt.link} className={styles.hash} target="_blank" rel="noreferrer">View Stellar transaction</a>}
       </section>}
-      <div className={styles.powered}><PoweredByStellar /></div>
+      <div className={organizerShell ? manage.powered : styles.powered}><PoweredByStellar /></div>
     </main>
+
+    {confirmEnd && <div className={manage.proofBackdrop} role="presentation"
+      onClick={event => { if (event.target === event.currentTarget && !busyAction) setConfirmEnd(false); }}>
+      <section className={manage.proofSheet} role="dialog" aria-modal="true" aria-labelledby="cause-v2-end-title">
+        <span className={manage.proofHandle} />
+        <header><h2 id="cause-v2-end-title">End this cause?</h2></header>
+        <p>Donors can no longer give, and the cause can&apos;t be reopened. The page and its receipts stay public.
+          {BigInt(campaign.escrow) > 0n ? ` ${inEscrow} in escrow still follows the payout steps.` : ""}</p>
+        <Btn kind="danger" disabled={!!busyAction} loading={busyAction === "end"} onClick={() => void perform("end", null)}>End cause</Btn>
+        <button className={manage.secondaryAction} type="button" disabled={!!busyAction} onClick={() => setConfirmEnd(false)}>Keep it live</button>
+      </section>
+    </div>}
 
     {review && <div className={styles.overlay} role="presentation">
       <section className={styles.dialog} role="dialog" aria-modal="true" aria-labelledby="cause-v2-review-title">

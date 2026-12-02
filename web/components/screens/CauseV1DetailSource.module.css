@@ -1,4 +1,4 @@
-.screen { display:grid; align-content:start; gap:12px; min-width:0; padding:0 16px 130px; color:var(--sl-ink); font-family:var(--font-sans); }
+.screen { display:grid; grid-template-columns:minmax(0,1fr); align-content:start; gap:12px; min-width:0; padding:0 16px 130px; color:var(--sl-ink); font-family:var(--font-sans); }
 .glassButton { display:grid; width:40px; height:40px; place-items:center; border:1px solid #ffffff82; border-radius:50%; background:#ffffffa6; color:#333; box-shadow:0 1px 2px #0e121b10,0 4px 12px -4px #10244824; -webkit-backdrop-filter:blur(18px); backdrop-filter:blur(18px); }
 .hero { position:relative; isolation:isolate; height:270px; margin:0 -16px; overflow:hidden; background:var(--sl-surface-alt); }
 .heroImage { z-index:-1; object-fit:cover; }
