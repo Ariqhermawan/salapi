@@ -4,6 +4,7 @@ import { useT } from "@/components/I18nProvider";
 import { useOwnedAccountRead } from "@/lib/ui/useOwnedAccountRead";
 import type { AvailableBalance } from "@/lib/available-balance";
 import { formatStroops } from "@/lib/format-stroops";
+import { formatXlmDisplay } from "@/lib/format-stroops-display";
 import { formatMarketValue, validateMarketPrices, type MarketPriceResult } from "@/lib/market-prices";
 import { isLocalPreview } from "@/lib/local-preview";
 import styles from "./AvailableWalletBalance.module.css";
@@ -19,17 +20,19 @@ function valid(value: unknown): value is Response {
   const v = value as Response;
   return v.ok === true && typeof v.ownerId === "string" && !!v.balance && [v.balance.availableStroops, v.balance.nativeStroops, v.balance.reserveStroops, v.balance.liabilitiesStroops].every(x => typeof x === "string" && /^\d{1,20}$/.test(x));
 }
-export default function AvailableWalletBalance({ amountStroops, compact = false, detailsOpen = false, marketPrices, sendForm = false, showUsdEstimate = false, review = false, showAmountEstimate = true, hideRefresh = false, onBalance }: { amountStroops?: bigint | null; compact?: boolean; detailsOpen?: boolean; marketPrices?: MarketPriceResult; sendForm?: boolean; showUsdEstimate?: boolean; review?: boolean; showAmountEstimate?: boolean; hideRefresh?: boolean; onBalance?: (balance: AvailableBalance | null) => void }) {
+export default function AvailableWalletBalance({ headless = false, amountStroops, compact = false, detailsOpen = false, marketPrices, sendForm = false, showUsdEstimate = false, review = false, showAmountEstimate = true, hideRefresh = false, onBalance }: { headless?: boolean; amountStroops?: bigint | null; compact?: boolean; detailsOpen?: boolean; marketPrices?: MarketPriceResult; sendForm?: boolean; showUsdEstimate?: boolean; review?: boolean; showAmountEstimate?: boolean; hideRefresh?: boolean; onBalance?: (balance: AvailableBalance | null) => void }) {
   const { locale } = useT(), c = COPY[locale];
   const state = useOwnedAccountRead("/api/account/spending", valid);
   useEffect(() => { onBalance?.(state.value?.balance ?? null); }, [onBalance, state.value?.balance]);
+  // `headless` only reads the owned balance for a screen that draws it in its own place (Send's amount card).
+  if (headless) return null;
   if (isLocalPreview) return <p className={styles.demo}>{c.demo}</p>;
   const balance = state.value?.balance;
   const checkedPrices = marketPrices ? validateMarketPrices(marketPrices) : null;
   const usdEstimate = showUsdEstimate && balance && checkedPrices?.status === "fresh"
     ? formatMarketValue(balance.availableStroops, checkedPrices, "en") : null;
   const amountEstimate = sendForm && showAmountEstimate && checkedPrices?.status === "fresh" && amountStroops != null && amountStroops > 0n
-    ? `${formatStroops(amountStroops)} XLM` : null;
+    ? `${formatXlmDisplay(amountStroops, 2)} XLM` : null;
   if (state.status === "guest") return null;
   const usdBalanceLabel = usdEstimate ? `${c.available} ${usdEstimate}` : c.title;
   return <aside className={styles.balance} data-testid="available-wallet-balance" aria-label={c.title}>
