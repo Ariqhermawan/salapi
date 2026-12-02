@@ -1,0 +1,295 @@
+(() => {
+  const root = document.documentElement;
+  const appPage = root.dataset.lp === "app";
+  const frame = document.querySelector("iframe.live-app");
+  const veil = document.getElementById("lp-veil");
+  const panel = document.querySelector(".lp");
+  const slot = document.querySelector(".device-slot");
+  const device = slot?.querySelector(".device");
+  const languageKey = "salapi-lp-language";
+  const localeKey = "salapi_locale";
+  const veilKey = "salapi-lp-veil";
+  const languages = ["en", "id", "tl"];
+  const copy = {
+    en: {
+      heroTitle: "Salapi · Money for everyone", appTitle: "Salapi · Try the App", by: "Salapi by Catatu", awardBefore: "", awardAfter: "Manila 2026 Finalist",
+      poweredBy: "Powered by", docs: "Public documentation", headline1: "Money for everyone.", headline2: "Technology, invisible.",
+      sub1: "Community money, with a clearer view of every step.", artAlt: "Two people sharing a blue heart", sub2: "Give with proof, save together, and send by name.",
+      linksLabel: "Try Salapi", linkCauses: "Give with clarity", linkVaults: "Save together", linkSend: "Send by @",
+      phoneLabel: "Salapi’s Home screen on a phone", back: "Back to Salapi’s home page", language: "Language", loading: "Loading",
+      statsLabel: "Salapi in numbers", statOrganizers: "Registered organizers", statCauses: "Causes", statRaised: "Total raised", statDonors: "Donors", statsNote: "Sample figures",
+      tabsLabel: "Pages", tabHome: "Home", tabApp: "Try the App",
+    },
+    id: {
+      heroTitle: "Salapi · Uang untuk semua", appTitle: "Salapi · Coba aplikasinya", by: "Salapi oleh Catatu", awardBefore: "Finalis", awardAfter: "Manila 2026",
+      poweredBy: "Didukung oleh", docs: "Dokumentasi publik", headline1: "Uang untuk semua.", headline2: "Teknologi tak terasa.",
+      sub1: "Uang komunitas, tiap langkahnya terlihat jelas.", artAlt: "Dua orang berbagi hati biru", sub2: "Donasi dengan bukti, arisan, dan kirim lewat nama.",
+      linksLabel: "Coba Salapi", linkCauses: "Donasi transparan", linkVaults: "Menabung bersama", linkSend: "Kirim ke @",
+      phoneLabel: "Layar Beranda Salapi di ponsel", back: "Kembali ke halaman utama Salapi", language: "Bahasa", loading: "Memuat",
+      statsLabel: "Salapi dalam angka", statOrganizers: "Penggalang terdaftar", statCauses: "Galang dana", statRaised: "Total terkumpul", statDonors: "Donatur", statsNote: "Angka contoh",
+      tabsLabel: "Halaman", tabHome: "Beranda", tabApp: "Coba aplikasinya",
+    },
+    tl: {
+      heroTitle: "Salapi · Pera para sa lahat", appTitle: "Salapi · Subukan ang App", by: "Salapi ng Catatu", awardBefore: "Finalist", awardAfter: "Manila 2026",
+      poweredBy: "Pinapagana ng", docs: "Dokumentasyon", headline1: "Pera para sa lahat.", headline2: "Teknolohiyang tago.",
+      sub1: "Pera ng komunidad, malinaw ang bawat hakbang.", artAlt: "Dalawang taong naghahatian ng asul na puso", sub2: "Donasyong may patunay, ipon, padala sa pangalan.",
+      linksLabel: "Subukan ang Salapi", linkCauses: "Donasyong malinaw", linkVaults: "Ipon ng grupo", linkSend: "Padala sa @",
+      phoneLabel: "Ang Home screen ng Salapi sa telepono", back: "Bumalik sa home page ng Salapi", language: "Wika", loading: "Naglo-load",
+      statsLabel: "Salapi sa mga numero", statOrganizers: "Rehistradong organizer", statCauses: "Fundraiser", statRaised: "Nalikom", statDonors: "Donor", statsNote: "Halimbawa lang",
+      tabsLabel: "Mga pahina", tabHome: "Home", tabApp: "Subukan ang App",
+    },
+  };
+
+  function language(value) { return languages.includes(value) ? value : null; }
+  function browserLanguage(preferred) {
+    const first = preferred?.[0] || "";
+    if (/^(id|in)\b/i.test(first)) return "id";
+    if (/^(fil|tl)\b/i.test(first)) return "tl";
+    return "en";
+  }
+  function setLanguage(value, picked = false) {
+    const lang = language(value) ?? "en";
+    const words = copy[lang];
+    root.lang = language(value) ? lang : value;
+    document.title = appPage ? words.appTitle : words.heroTitle;
+    document.querySelectorAll("[data-copy]").forEach((element) => {
+      const key = element.dataset.copy;
+      if (key === "awardBefore") element.textContent = words[key] ? `${words[key]} ` : "";
+      else if (key === "awardAfter") element.textContent = ` ${words[key]}`;
+      else if (words[key] !== undefined) element.textContent = words[key];
+    });
+    document.querySelectorAll("[data-copy-aria]").forEach((element) => {
+      const key = element.dataset.copyAria;
+      if (key === "stellar") return;
+      if (words[key] !== undefined) element.setAttribute("aria-label", words[key]);
+    });
+    document.querySelectorAll("[data-copy-alt]").forEach((element) => {
+      const key = element.dataset.copyAlt;
+      if (words[key] !== undefined) element.setAttribute("alt", words[key]);
+    });
+    document.querySelectorAll("[data-language]").forEach((button) => {
+      button.setAttribute("aria-pressed", String(button.dataset.language === lang));
+    });
+    slot?.setAttribute("aria-label", words.phoneLabel);
+    document.querySelector(".lp-back")?.setAttribute("aria-label", words.back);
+    const veilText = veil?.querySelector(".lp-veil-text");
+    if (veilText) veilText.textContent = words.loading;
+    if (picked && language(value)) {
+      try { localStorage.setItem(languageKey, lang); } catch {}
+    }
+    // The app is same-origin in the handset. Keep its language in step with the landing copy.
+    try { localStorage.setItem(localeKey, language(value) ? lang : value); } catch {}
+    try {
+      document.cookie = `${localeKey}=${encodeURIComponent(language(value) ? lang : value)}; path=/; max-age=31536000; SameSite=Lax`;
+    } catch {}
+  }
+
+  function setPageTab() {
+    document.querySelectorAll("[data-tab]").forEach((tab) => {
+      if (tab.dataset.tab === root.dataset.lp) tab.setAttribute("aria-current", "page");
+      else tab.removeAttribute("aria-current");
+    });
+  }
+
+  function appRouteFromHash() {
+    if (!appPage || !location.hash) return "/app";
+    try {
+      const route = new URL(location.hash.slice(1), location.origin);
+      if (route.origin === location.origin && /^\/(?:app|causes|vaults|send|docs)(?:\/|$)/.test(route.pathname)) return route.pathname + route.search;
+    } catch {}
+    return "/app";
+  }
+  const appRoute = appRouteFromHash();
+  let frameReady = Promise.resolve();
+  if (frame && appPage) {
+    const target = new URL(appRoute, location.href).href;
+    let current = "";
+    try { current = frame.contentWindow.location.href; } catch {}
+    if (current !== target || frame.contentDocument?.readyState !== "complete") {
+      frameReady = new Promise((resolve) => {
+        frame.addEventListener("load", resolve, { once: true });
+        frame.src = appRoute;
+      });
+    }
+  }
+
+  const savedLanguage = (() => {
+    try { return language(localStorage.getItem(languageKey)); } catch { return null; }
+  })();
+  setLanguage(savedLanguage ?? browserLanguage(navigator.languages?.length ? navigator.languages : [navigator.language]));
+  setPageTab();
+
+  document.querySelectorAll("[data-language]").forEach((button) => {
+    button.addEventListener("click", () => setLanguage(button.dataset.language, true));
+  });
+  window.addEventListener("storage", (event) => {
+    if (event.key === localeKey && event.newValue) setLanguage(event.newValue, language(event.newValue) !== null);
+  });
+  window.addEventListener("hashchange", () => {
+    if (frame && appPage) frame.src = appRouteFromHash();
+  });
+
+  const isReduced = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+  const delay = (ms) => new Promise((resolve) => setTimeout(resolve, Math.max(0, ms)));
+  const nextFrame = () => new Promise((resolve) => requestAnimationFrame(() => resolve()));
+  const LEAVE_MS = 200, FLOOR_MS = 1300, BACK_FLOOR_MS = 850, REDUCED_FLOOR_MS = 500;
+  const COLD_MARK_MS = 300, COLD_FLOOR_MS = 800, MAX_WAIT_MS = 3000;
+  function floorFor(way) { return isReduced() ? REDUCED_FLOOR_MS : way === "in" ? FLOOR_MS : BACK_FLOOR_MS; }
+  function revealAt(readyAt, since, start, floor) {
+    if (since !== null) return Math.max(readyAt, since + floor);
+    if (readyAt - start < COLD_MARK_MS) return readyAt;
+    return Math.max(readyAt, start + COLD_FLOOR_MS);
+  }
+  function leaveTo(href, pressed) {
+    if (!veil) return location.assign(href);
+    const at = Date.now();
+    const next = new URL(href, location.href);
+    const way = next.searchParams.get("view") === "app" ? "in" : "out";
+    const floor = floorFor(way);
+    try { sessionStorage.setItem(veilKey, `${at} ${floor} ${way}`); } catch {}
+    pressed?.setAttribute("data-pressed", "");
+    root.setAttribute("data-lp-leaving", "");
+    veil.style.setProperty("--t", "0ms");
+    veil.style.setProperty("--floor", `${floor}ms`);
+    delete veil.dataset.play;
+    void veil.offsetWidth;
+    veil.dataset.play = way;
+    veil.dataset.state = "on";
+    setTimeout(() => location.assign(href), isReduced() ? 0 : LEAVE_MS);
+  }
+  function plainClick(event) {
+    return event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
+  }
+  document.querySelectorAll("[data-leave], [data-tab], .lp-back").forEach((link) => {
+    link.addEventListener("click", (event) => {
+      if (event.defaultPrevented || !plainClick(event) || (link.target && link.target !== "_self")) return;
+      if (link.dataset.tab === root.dataset.lp) return event.preventDefault();
+      event.preventDefault();
+      leaveTo(link.href, link);
+    });
+  });
+  if (device && slot && !appPage) {
+    device.inert = true;
+    slot.setAttribute("role", "img");
+    slot.addEventListener("click", () => leaveTo("/landing?view=app", slot));
+    slot.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" || event.key === " ") { event.preventDefault(); leaveTo("/landing?view=app", slot); }
+    });
+  }
+
+  function decoded(source) {
+    const image = new Image();
+    image.src = source;
+    return image.decode().catch(() => undefined);
+  }
+  async function revealWhen(ready) {
+    if (!veil || veil.dataset.state !== "on") return;
+    await Promise.race([ready.catch(() => undefined), delay(MAX_WAIT_MS)]);
+    await nextFrame();
+    await nextFrame();
+    const since = Number(veil.dataset.since) || null;
+    const floor = isReduced() ? REDUCED_FLOOR_MS : Number(veil.dataset.floor) || FLOOR_MS;
+    const target = revealAt(Date.now(), since, performance.timeOrigin, floor);
+    await delay(target - Date.now());
+    veil.dataset.state = "off";
+    const rest = () => veil.dataset.state === "off" && delete veil.dataset.play;
+    if (isReduced()) return rest();
+    veil.addEventListener("transitionend", function faded(event) {
+      if (event.target !== veil || event.propertyName !== "opacity") return;
+      veil.removeEventListener("transitionend", faded);
+      rest();
+    });
+  }
+  const heroReady = Promise.all([
+    document.fonts?.ready ?? Promise.resolve(),
+    decoded("/landing/assets/heart-art-line.png"),
+    ...(window.matchMedia("(min-width: 640px)").matches ? [decoded("/landing/assets/hand-blue.webp")] : []),
+  ]);
+  void revealWhen(appPage ? Promise.all([document.fonts?.ready ?? Promise.resolve(), frameReady]) : heroReady);
+
+  window.addEventListener("pageshow", (event) => {
+    if (!event.persisted) return;
+    if (veil) { veil.dataset.state = "off"; delete veil.dataset.play; }
+    root.removeAttribute("data-lp-leaving");
+    document.querySelectorAll("[data-pressed]").forEach((pressed) => pressed.removeAttribute("data-pressed"));
+    try { sessionStorage.removeItem(veilKey); } catch {}
+  });
+
+  // Silk Drift, matching the landing's WebGL2 shader; the CSS gradient remains the fallback.
+  const bg = document.querySelector(".lp-bg");
+  const canvas = bg?.querySelector("canvas");
+  const hexToRgb = (hex) => {
+    const n = parseInt(hex.replace(/^#/, ""), 16);
+    return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
+  };
+  if (bg && canvas && !appPage) {
+    const VERT_SRC = `#version 300 es
+      in vec2 a_pos;
+      void main() { gl_Position = vec4(a_pos, 0.0, 1.0); }`;
+    const FRAG_SRC = `#version 300 es
+      precision highp float;
+      uniform vec2 u_resolution; uniform float u_time; uniform vec3 u_deep; uniform vec3 u_mid; uniform vec3 u_sheen;
+      out vec4 fragColor;
+      float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123); }
+      float folds(vec2 p, float t) {
+        p.x += 0.42 * sin(p.y * 1.4 + t * 0.32); p.y += 0.34 * cos(p.x * 1.7 - t * 0.26);
+        float a = sin(p.x * 2.1 + p.y * 2.9 + t * 0.55);
+        float b = sin(p.x * 4.9 - p.y * 2.2 + a * 1.5 - t * 0.42);
+        float c = sin((p.x + p.y) * 3.6 + b * 1.7 + t * 0.23);
+        return a * 0.45 + b * 0.35 + c * 0.2;
+      }
+      void main() {
+        vec2 uv = (gl_FragCoord.xy - 0.5 * u_resolution) / u_resolution.y;
+        float ang = -0.35; float cs = cos(ang), sn = sin(ang);
+        vec2 p = mat2(cs, -sn, sn, cs) * uv * 2.4; float f = folds(p, u_time);
+        float lift = smoothstep(-1.1, 0.9, f); float crest = pow(clamp(f * 0.5 + 0.5, 0.0, 1.0), 3.0);
+        vec3 col = mix(u_deep, u_mid, lift); col = mix(col, u_sheen, crest * 0.45); col = mix(col, u_sheen, pow(crest, 4.0) * 0.35);
+        col *= 1.0 - 0.3 * dot(uv, uv); float g = hash(gl_FragCoord.xy + fract(u_time * 0.37) * 61.7);
+        col += (g - 0.5) * 0.045; fragColor = vec4(col, 1.0);
+      }`;
+    const compile = (gl, type, source) => {
+      const shader = gl.createShader(type);
+      if (!shader) return null;
+      gl.shaderSource(shader, source); gl.compileShader(shader);
+      if (gl.getShaderParameter(shader, gl.COMPILE_STATUS)) return shader;
+      gl.deleteShader(shader); return null;
+    };
+    let gl;
+    try { gl = canvas.getContext("webgl2", { antialias: false, alpha: false }); } catch {}
+    if (!gl) bg.classList.add("is-fallback");
+    else {
+      const vert = compile(gl, gl.VERTEX_SHADER, VERT_SRC), frag = compile(gl, gl.FRAGMENT_SHADER, FRAG_SRC), program = gl.createProgram();
+      if (!vert || !frag || !program) bg.classList.add("is-fallback");
+      else {
+        gl.attachShader(program, vert); gl.attachShader(program, frag); gl.linkProgram(program);
+        if (!gl.getProgramParameter(program, gl.LINK_STATUS)) bg.classList.add("is-fallback");
+        else {
+          gl.useProgram(program);
+          const buffer = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+          gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1]), gl.STATIC_DRAW);
+          const position = gl.getAttribLocation(program, "a_pos"); gl.enableVertexAttribArray(position); gl.vertexAttribPointer(position, 2, gl.FLOAT, false, 0, 0);
+          const uniform = (name) => gl.getUniformLocation(program, name);
+          const resolution = uniform("u_resolution"), time = uniform("u_time");
+          const fg = hexToRgb("#eef2ff"), accent = hexToRgb("#5b8cff");
+          gl.uniform3fv(uniform("u_deep"), hexToRgb("#08102e")); gl.uniform3fv(uniform("u_mid"), hexToRgb("#2448d6"));
+          gl.uniform3fv(uniform("u_sheen"), fg.map((c, i) => c + (accent[i] - c) * 0.65));
+          const resize = () => {
+            const width = Math.max(1, Math.round(canvas.clientWidth)), height = Math.max(1, Math.round(canvas.clientHeight));
+            if (canvas.width === width && canvas.height === height) return;
+            canvas.width = width; canvas.height = height; gl.viewport(0, 0, width, height); gl.uniform2f(resolution, width, height);
+          };
+          let raf = 0; const start = performance.now();
+          const draw = (now) => { resize(); gl.uniform1f(time, (now - start) * 0.001); gl.drawArrays(gl.TRIANGLES, 0, 6); raf = requestAnimationFrame(draw); };
+          const still = () => { resize(); gl.uniform1f(time, 5); gl.drawArrays(gl.TRIANGLES, 0, 6); };
+          const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+          if (reduced) { still(); window.addEventListener("resize", still); }
+          else {
+            const run = (on) => { cancelAnimationFrame(raf); if (on) raf = requestAnimationFrame(draw); };
+            run(true);
+            if (panel && "IntersectionObserver" in window) new IntersectionObserver(([entry]) => run(entry.isIntersecting)).observe(panel);
+          }
+        }
+      }
+    }
+  }
+})();
