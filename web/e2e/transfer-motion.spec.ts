@@ -65,7 +65,8 @@ test("Send confirm stays in accessible animated pending state until the mocked s
     await expect(main.getByLabel("Amount · USD", { exact: true })).toBeVisible();
     await main.getByLabel("Amount · USD", { exact: true }).fill("5");
     await main.getByLabel("To", { exact: true }).fill("imam");
-    const reviewAmount = main.getByRole("button", { name: "Review transfer", exact: true });
+    // Review transfer lives in the pinned bar on the phone layer (src/index.css .cta-bar), outside #app-content.
+    const reviewAmount = page.getByRole("button", { name: "Review transfer", exact: true });
     await expect(reviewAmount).toBeEnabled();
     await reviewAmount.click();
     await expect(main.getByRole("article", { name: "Transfer review details" })).toBeVisible();
@@ -137,7 +138,7 @@ test("read-only reconciliation shows animated waiting then confirmed success wit
   expect(await wait.evaluate(node => [...node.querySelectorAll("span")].some(element => getComputedStyle(element).animationName !== "none"))).toBe(true);
   stub.release();
   await expect(main.getByRole("status")).toContainText("Testnet transfer confirmed");
-  await expect(main.getByRole("button", { name: "Done", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Done", exact: true })).toBeVisible();
   expect(stub.calls.status).toBe(1);
   expect(await page.evaluate(() => sessionStorage.getItem("salapi:testnet:unresolved-send:v1"))).toBeNull();
   expect(errors).toEqual([]);

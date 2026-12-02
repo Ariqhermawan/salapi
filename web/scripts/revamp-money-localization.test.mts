@@ -24,6 +24,7 @@ import { receiveDestination, receiveShareData } from "../lib/receive.ts";
 import type { AccountDetailsResult } from "../lib/account-details.ts";
 import * as contentCopy from "../lib/i18n/circles-content.ts";
 import * as adminHost from "../lib/admin-host.ts";
+import { walletUiModules } from "./wallet-ui-test-stubs.mts";
 
 type Element = { type: unknown; props: Record<string, unknown> };
 type Handler = (...args: unknown[]) => unknown;
@@ -47,7 +48,8 @@ const nodes = (value: unknown): Element[] => {
   if (Array.isArray(value)) return value.flatMap(nodes);
   if (!value || typeof value !== "object" || !("props" in value)) return [];
   const node = value as Element;
-  return [node, ...nodes(node.props.children), ...nodes(node.props.leading), ...nodes(node.props.trailing)];
+  // `sub` is the line under the v4.2 AmountCard's figure (quote state, balance, errors).
+  return [node, ...nodes(node.props.children), ...nodes(node.props.leading), ...nodes(node.props.trailing), ...nodes(node.props.sub)];
 };
 const text = (value: unknown): string => {
   if (typeof value === "string" || typeof value === "number") return String(value);
@@ -103,12 +105,14 @@ function mount(name: typeof names[number], locale: Locale, options: { preview?: 
   const kit = new Proxy({ T: {}, Ico: icons }, { get(target, key: string) { return key in target ? target[key as keyof typeof target] : key; } });
   const document = { visibilityState: "visible", addEventListener() {}, removeEventListener() {}, get cookie() { return ""; }, set cookie(value: string) { calls.cookies++; calls.cookieValues.push(value); }, getElementById: () => ({ focus() {} }) };
   const component = {} as { default(props?: object): Element };
+  const walletUi = walletUiModules(path => calls.navigations.push(path));
   runInNewContext(screens[name], { ...base, exports: component, console, Promise, Intl, document, queueMicrotask,
     navigator: { clipboard: { async writeText(value: string) { calls.clipboard.push(value); } } },
     setTimeout(fn: Handler) { timers.push(fn); return timers.length; }, clearTimeout() {},
     require(dependency: string) {
       if (dependency === "react/jsx-runtime") return { jsx, jsxs: jsx, Fragment: "Fragment" };
       if (dependency === "@remixicon/react") return icons;
+      if (dependency in walletUi) return walletUi[dependency];
       if (dependency === "react") return {
         useState(initial: unknown) { const index = cursor++; if (!(index in slots)) slots[index] = typeof initial === "function" ? initial() : initial; return [slots[index], (value: unknown) => { slots[index] = typeof value === "function" ? value(slots[index]) : value; }]; },
         useRef(initial: unknown) { const index = cursor++; if (!(index in slots)) slots[index] = { current: initial }; return slots[index]; },
@@ -147,7 +151,7 @@ function mount(name: typeof names[number], locale: Locale, options: { preview?: 
       if (dependency === "@/components/ui/mascot") return { SalapiMascot: "SalapiMascot" };
       if (dependency === "@/components/ui/SuccessMotion" || dependency === "@/components/ui/TransferMotion" || dependency === "@/components/ui/SubmissionStatusPanel") return { default: dependency };
       if (dependency === "@/lib/ui/useGoBack") return { useGoBack: () => () => calls.navigations.push("back") };
-      if (dependency === "@/lib/ui/recent-send-recipients") return { listRecentSendRecipients: () => options.recentRecipients ?? [], rememberRecentSendRecipient() {} };
+      if (dependency === "@/lib/ui/recent-send-recipients") return { listRecentSendRecipients: () => options.recentRecipients ?? [], listRecentSendRecipientWallets: () => ({}), rememberRecentSendRecipient() {} };
       if (dependency === "@/components/AvailableWalletBalance") return { __esModule: true, default: () => null };
       if (dependency === "@/lib/ui/useUnresolvedSubmission") return { useUnresolvedSubmission: () => ({ locked: false, state: { kind: "clear" }, run() { throw Error("Real submission forbidden"); } }) };
       if (dependency === "@/lib/ui/currency") return { CURRENCY, formatLocal, formatLocalAmount, pesoFromLocal };
@@ -194,7 +198,8 @@ function mount(name: typeof names[number], locale: Locale, options: { preview?: 
   async function flush() { while (timers.length) timers.shift()!(); while (transitions.length) await Promise.all(transitions.splice(0)); await Promise.resolve(); await new Promise(resolve => setImmediate(resolve)); return render(); }
   function find(label: string) { const node = nodes(tree).find(item => text(item.props.children).trim() === label || item.props.title === label); assert.ok(node, `Missing ${name} ${locale} label: ${label}`); return node; }
   function click(label: string) { const node = nodes(tree).find(item => typeof item.props.onClick === "function" && (text(item.props.children).trim() === label || item.props.title === label)); assert.ok(node, `Missing actionable ${name} ${locale} label: ${label}`); assert.notEqual(node.props.disabled, true, `Unexpected disabled ${label}`); (node.props.onClick as Handler)(); return render(); }
-  function change(label: string, value: string) { const node = nodes(tree).find(item => item.props["aria-label"] === label || item.props.id === label); assert.ok(node, `Missing field ${label}`); (node.props.onChange as Handler)({ target: { value } }); return render(); }
+  // The v4.2 AmountCard reports its text; a plain input reports an event.
+  function change(label: string, value: string) { const node = nodes(tree).find(item => item.props["aria-label"] === label || item.props.id === label); assert.ok(node, `Missing field ${label}`); (node.props.onChange as Handler)(node.type === "AmountCard" ? value : { target: { value } }); return render(); }
   return { calls, memory, local, flush, render, find, click, change, get tree() { return tree!; } };
 }
 
@@ -223,14 +228,15 @@ test("Send shows real recent handles scoped to the signed-in account and fills o
   ui.change("send-recipient", "");
   assert.ok(nodes(ui.tree).some(node => node.props["aria-label"] === "Recent recipients" && node.props.role === "group"));
   assert.ok(text(ui.tree).includes(copy.moneyCopy("en")("Recent")));
-  ui.click("@maria_s");
+  const recent = nodes(ui.tree).find(node => node.props["aria-label"] === "@maria_s" && typeof node.props.onClick === "function");
+  assert.ok(recent); (recent.props.onClick as Handler)(); ui.render();
   assert.equal(nodes(ui.tree).find(node => node.props.id === "send-recipient")?.props.value, "maria_s");
   assert.equal(ui.calls.serverWrites, 0);
 });
 
 test("USD-first Send omits direct XLM entry and keeps an unavailable quote from opening Review", async () => {
   const ui = mount("SendScreen", "en", { preview: false, currency: "en", myHandle: async () => null });
-  const reviewButton = () => nodes(ui.tree).find(node => node.type === "Btn" && text(node.props.children) === "Review transfer")!;
+  const reviewButton = () => nodes(ui.tree).find(node => (node.type === "Btn" || node.type === "WalletButton") && text(node.props.children) === "Review transfer")!;
   await ui.flush();
   ui.change("send-amount", "5");
   assert.equal(reviewButton().props.disabled, true);
@@ -243,12 +249,13 @@ test("USD-first Send omits direct XLM entry and keeps an unavailable quote from 
 test("production Send keeps the prototype USD contract despite another display-currency preference", async () => {
   const ui = mount("SendScreen", "id", { preview: false, currency: "id", myHandle: async () => "owner_01" });
   await ui.flush();
-  assert.ok(text(ui.tree).includes(`${copy.moneyCopy("id")("Amount ·")} USD`));
-  assert.ok(text(ui.tree).includes("$2$5$10$20"));
+  const amountCard = nodes(ui.tree).find(node => node.type === "AmountCard");
+  assert.ok(amountCard); assert.equal(amountCard.props.label, `${copy.moneyCopy("id")("Amount ·")} USD`);
+  assert.equal((amountCard.props.presets as { label: string }[]).map(preset => preset.label).join(""), "$2$5$10$20");
   assert.equal(text(ui.tree).includes("IDR"), false);
   ui.change("send-amount", "5");
   ui.find(copy.moneyCopy("id")("A fresh CoinGecko quote is unavailable."));
-  assert.equal(nodes(ui.tree).find(node => node.type === "Btn" && text(node.props.children) === copy.moneyCopy("id")("Review transfer"))?.props.disabled, true);
+  assert.equal(nodes(ui.tree).find(node => (node.type === "Btn" || node.type === "WalletButton") && text(node.props.children) === copy.moneyCopy("id")("Review transfer"))?.props.disabled, true);
   assert.equal(ui.calls.serverWrites, 0);
 });
 
@@ -256,8 +263,8 @@ for (const locale of LOCALES) {
   const m = copy.moneyCopy(locale);
   test(`${locale}: Send review/confirmation localizes independently of PHP display and never transfers`, async () => {
     const ui = mount("SendScreen", locale); await ui.flush(); ui.find(dictionary(locale, "send.title"));
-    assert.ok(nodes(ui.tree).some(item => item.props.ariaLabel === m("Back")));
-    assert.equal(nodes(ui.tree).some(item => item.props.ariaLabel === m("Receive")), false);
+    assert.ok(nodes(ui.tree).some(item => item.props.backLabel === m("Back")));
+    assert.equal(nodes(ui.tree).some(item => item.props.ariaLabel === m("Receive") || item.props.backLabel === m("Receive")), false);
     for (const label of [m("Transfer details"), m("Quick amounts")]) assert.ok(nodes(ui.tree).some(item => item.props["aria-label"] === label));
     assert.ok(nodes(ui.tree).some(item => item.props.id === "send-recipient" && item.props.placeholder === m("e.g. jamamam")));
     ui.change("send-amount", "100.25"); ui.click(m("Review transfer")); await ui.flush();
@@ -272,7 +279,8 @@ for (const locale of LOCALES) {
     const ui = mount("ReceiveScreen", locale); await ui.flush();
     const deposit = usdcDepositCopy(locale);
     assert.ok(text(ui.tree).includes(`${deposit.previewTitle}. ${deposit.previewBody}`));
-    const qr = nodes(ui.tree).find(item => item.type === "QRCodeSVG"); assert.equal(qr?.props.value, usdcPaymentRequestUri(PREVIEW_WALLET.address));
+    // Receive49.tsx 73: the code holds the plain address.
+    const qr = nodes(ui.tree).find(item => item.type === "QRCodeSVG"); assert.equal(qr?.props.value, PREVIEW_WALLET.address);
     ui.click(dictionary(locale, "receive.share")); await ui.flush();
     ui.find(receiveCopy(locale).sharePoster); ui.find(receiveCopy(locale).downloadPoster);
     assert.deepEqual(ui.calls.clipboard, []); assert.equal(ui.calls.auth, 0);
