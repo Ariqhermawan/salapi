@@ -1,0 +1,91 @@
+"use client";
+
+// The last screen of Send, Withdraw and Top up when it is opened by its link: src/screens/Receipts.tsx
+// FlowSuccess with the success mode of src/components/ReceiptView.tsx, or ReceiptMissing. The record is the
+// signed-in wallet's own confirmed Stellar Testnet movement; nothing is shown for anyone else's.
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { RiWalletLine } from "@remixicon/react";
+import { useT } from "@/components/I18nProvider";
+import { useMarketPrices } from "@/components/MarketPricesProvider";
+import { walletCopy } from "@/lib/i18n/wallet-parity";
+import { useGoBack } from "@/lib/ui/useGoBack";
+import { comeBack } from "@/lib/ui/come-back";
+import { activityStroopsToXlm, activityUsdcEquivalent, type WalletActivityIdentity, type WalletActivityItem } from "@/lib/wallet-activity";
+import WalletReceipt, { ReceiptRoute, type ReceiptEnd } from "@/components/wallet/WalletReceipt";
+import { CopyRow, CtaBar, EmptyState, ListRow, WalletButton, WalletHeader, shortAddress, walletStyles as kit } from "@/components/wallet/WalletKit";
+import type { WalletSuccessKind } from "@/lib/server/walletSuccessReceipt";
+
+type Props =
+  | { kind: WalletSuccessKind; status: "ok"; receipt: WalletActivityItem; address: string | null; identities: WalletActivityIdentity[] }
+  | { kind: WalletSuccessKind; status: "missing" | "unavailable" };
+
+function grouped(exact: string) {
+  const [whole, fraction = ""] = exact.split(".");
+  return `${whole.replace(/\B(?=(\d{3})+(?!\d))/g, ",")}.${fraction.padEnd(2, "0")}`;
+}
+
+export default function WalletSuccessScreen(props: Props) {
+  const router = useRouter();
+  const goBack = useGoBack("/activity");
+  const goHome = useGoBack("/");
+  const { locale } = useT();
+  const w = walletCopy(locale);
+  const { prices } = useMarketPrices();
+  const [status, setStatus] = useState("");
+
+  if (props.status !== "ok") return <div className={kit.screen} data-wallet-receipt="missing">
+    <WalletHeader title={w("Receipt")} backLabel={w("Back")} onBack={goBack} />
+    {/* A link to a record that is not here says so; it does not jump to Home with no word. */}
+    <EmptyState art="missing" title={props.status === "missing" ? w("This receipt doesn’t exist") : w("This receipt is temporarily unavailable.")}
+      line={props.status === "missing" ? w("Check the link, or find it in your activity.") : w("Try again in a moment, or find it in your activity.")}>
+      <WalletButton full={false} onClick={() => router.replace("/activity")}>{w("Open Activity")}</WalletButton>
+    </EmptyState>
+    <CtaBar><WalletButton kind="secondary" onClick={goBack}>{w("Done")}</WalletButton></CtaBar>
+  </div>;
+
+  const { kind, receipt, address, identities } = props;
+  const self = identities.find(identity => identity.address === address);
+  const other = identities.find(identity => identity.address === receipt.counterparty);
+  const peer = other?.handle ? `@${other.handle}` : receipt.counterparty ? shortAddress(receipt.counterparty) : w("Stellar wallet");
+  const exact = activityStroopsToXlm(receipt.amountStroops);
+  // A dollar wallet shows dollars: USDC is its own figure; XLM shows its current USD estimate, or the exact XLM.
+  const estimate = receipt.asset.code === "XLM" ? activityUsdcEquivalent(receipt.amountStroops, receipt.asset, prices) : null;
+  const amount = receipt.asset.code === "USDC" ? `$${grouped(exact)}`
+    : estimate?.status === "fresh" ? `≈ ${new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(estimate.amount)}` : `${exact} XLM`;
+  const me: ReceiptEnd = { side: kind === "topup" ? w("To") : w("From"), name: self?.handle ? `@${self.handle}` : w("Your wallet"),
+    photoUrl: self?.photoUrl ?? null, you: self?.handle ? w("You") : undefined, mark: self?.handle ? undefined : <RiWalletLine size={16} /> };
+  const them: ReceiptEnd = kind === "withdraw"
+    ? { side: w("To"), name: `${w("Stellar wallet")} · ${receipt.counterparty ? shortAddress(receipt.counterparty) : ""}`, mark: <RiWalletLine size={16} /> }
+    : { side: kind === "topup" ? w("From") : w("To"), name: peer, photoUrl: other?.photoUrl ?? null };
+  const heading = kind === "send" ? w("You sent {amount} to {name}", { amount, name: peer })
+    : kind === "withdraw" ? w("Withdrawal on its way") : w("You added {amount}", { amount });
+  const date = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(new Date(receipt.createdAt));
+  const stellar = `https://stellar.expert/explorer/testnet/tx/${receipt.hash}`;
+  // "Done" returns to where the flow started; a top up goes back to the screen that sent the person to add money.
+  const done = () => kind === "topup" ? comeBack(router, "topup", null, "/") : goHome();
+  const share = async () => {
+    const text = `${heading} · Salapi`;
+    const touch = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
+    if (touch && typeof navigator.share === "function") {
+      try { await navigator.share({ text }); return; }
+      catch (error) { if (error instanceof DOMException && error.name === "AbortError") return; }
+    }
+    try { await navigator.clipboard.writeText(text); setStatus(w("Receipt copied")); }
+    catch { setStatus(w("Couldn’t copy the receipt")); }
+  };
+
+  return <div className={kit.screen} data-wallet-receipt-kind={kind}>
+    <WalletReceipt heading={heading} sub={kind === "withdraw" ? w("Usually arrives within 5 minutes") : undefined} pending={kind === "withdraw"}
+      rowsLabel={w("Receipt details")} shareLabel={w("Share")} doneLabel={w("Done")} onShare={() => void share()} onDone={done} status={status || undefined}>
+      <ReceiptRoute from={kind === "topup" ? them : me} to={kind === "topup" ? me : them} />
+      <ListRow label={w("Date")} value={<time dateTime={receipt.createdAt}>{date}</time>} />
+      {kind === "withdraw" ? <ListRow label={w("Amount")} value={amount} /> : null}
+      {kind !== "withdraw" && receipt.counterparty ? <CopyRow label={kind === "send" ? w("Recipient wallet") : w("Sender wallet")} shown={shortAddress(receipt.counterparty)} text={receipt.counterparty}
+        copyLabel={w("Copy wallet address")} copiedLabel={w("Copied")} failedLabel={w("Couldn’t copy")} /> : null}
+      <CopyRow label={w("Receipt ID")} shown={`${receipt.hash.slice(0, 8)}…${receipt.hash.slice(-4)}`} text={receipt.hash}
+        copyLabel={w("Copy receipt ID")} copiedLabel={w("Copied")} failedLabel={w("Couldn’t copy")} />
+      <a className={kit.row} href={stellar} target="_blank" rel="noreferrer" style={{ color: "#335cff", textDecoration: "none" }}><span className={kit.labelSm}>{w("View on Stellar")}</span></a>
+    </WalletReceipt>
+  </div>;
+}
