@@ -3,12 +3,13 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useRef } from "react";
-import { AppBar, Ico, IconButton } from "@/components/ui/kit";
+import { RiArrowLeftDownLine, RiArrowLeftSLine, RiArrowRightSLine, RiGroupLine, RiHandHeartLine, RiMegaphoneLine, RiSendPlaneLine } from "@remixicon/react";
 import { useT } from "@/components/I18nProvider";
 import { activityCopy, activityDayLabel } from "@/lib/i18n/wallet-activity";
+import { inboxTime } from "@/lib/i18n/activity-receipts";
 import { isCauseReportId, isCauseReportStatus, isReportEntityType, isReportUuid, type CauseReportStatus } from "@/lib/cause-reports";
 import { useOwnedAccountRead } from "@/lib/ui/useOwnedAccountRead";
-import { activityStroopsToXlm, isWalletActivityCursor, USDC_TESTNET_ISSUER, USDC_TESTNET_SAC, type WalletActivityContext, type WalletActivityItem, type WalletActivityResult } from "@/lib/wallet-activity";
+import { activityStroopsToXlm, isWalletActivityCursor, USDC_TESTNET_ISSUER, USDC_TESTNET_SAC, walletActivityDetailHref, type WalletActivityContext, type WalletActivityItem, type WalletActivityResult } from "@/lib/wallet-activity";
 import { ARISAN_GATHERING_UUID, arisanGatheringScope, arisanRoomHref, type ArisanGatheringInboxResult, type ArisanGatheringNotification } from "@/lib/arisan-gatherings";
 import { useGoBack } from "@/lib/ui/useGoBack";
 import styles from "./NotificationsScreen.module.css";
@@ -36,7 +37,7 @@ type Report = {
 };
 type CauseReportsRead = { ok: true; ownerId: string; reports: Report[] };
 type WalletActivityRead = Extract<WalletActivityResult, { ok: true }>;
-type InboxEntry = { id: string; createdAt: string; title: string; subtitle: string; href: string; kind: "report" | "sent" | "received" | "arisan"; unread?: boolean };
+type InboxEntry = { id: string; createdAt: string; title: string; subtitle: string; href: string; kind: "report" | "sent" | "received" | "donated" | "arisan"; unread?: boolean };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const REPORT_REASONS = ["fraud", "scam", "misleading_story", "money_not_used", "other"];
@@ -74,7 +75,10 @@ function validActivityContext(value: unknown): value is WalletActivityContext {
   return typeof value.contractId === "string" && /^C[A-Z2-7]{55}$/.test(value.contractId)
     && (referenceId === null || typeof referenceId === "string" && /^(?:[1-9]\d{0,19}|r[1-9]\d{0,19})$/.test(referenceId))
     && (value.title === null || typeof value.title === "string" && value.title.length <= 160)
-    && (value.circleId === undefined || typeof value.circleId === "string" && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value.circleId) && value.circleId.length <= 80);
+    && (value.circleId === undefined || typeof value.circleId === "string" && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value.circleId) && value.circleId.length <= 80)
+    && (value.causeVersion === undefined || value.causeVersion === 1 || value.causeVersion === 2)
+    && (value.organizerFeeBps === undefined || Number.isInteger(value.organizerFeeBps) && Number(value.organizerFeeBps) >= 0 && Number(value.organizerFeeBps) <= 500)
+    && (value.category === undefined || typeof value.category === "string" && value.category.length <= 40);
 }
 
 function validActivityItem(value: unknown): value is WalletActivityItem {
@@ -166,8 +170,10 @@ function inboxEntries(activity: WalletActivityRead | null, reports: CauseReports
       createdAt: item.createdAt,
       title: donation ? text.donation.replace("{amount}", amount) : (item.direction === "sent" ? text.sent : text.received).replace("{amount}", amount),
       subtitle: activitySubtitle(item, copy, text),
-      href: `/tx/${item.hash.toLowerCase()}`,
-      kind: item.direction,
+      // A notice opens its own receipt (Notifications12); only a movement with no receipt route
+      // falls back to the transaction page.
+      href: walletActivityDetailHref(item) ?? `/tx/${item.hash.toLowerCase()}`,
+      kind: donation ? "donated" : item.direction,
     });
   }
   return entries.sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
@@ -185,9 +191,7 @@ function notificationGroups(entries: InboxEntry[], locale: Locale, today: string
   return groups;
 }
 
-function notificationTime(value: string, locale: Locale) {
-  return new Intl.DateTimeFormat(locale, { hour: "numeric", minute: "2-digit" }).format(new Date(value));
-}
+const FEED_ICON = { report: RiMegaphoneLine, arisan: RiGroupLine, sent: RiSendPlaneLine, received: RiArrowLeftDownLine, donated: RiHandHeartLine } as const;
 
 export default function NotificationsScreen() {
   const { locale } = useT();
@@ -237,11 +241,14 @@ export default function NotificationsScreen() {
   const refresh = () => { walletActivity.refresh(); causeReports.refresh(); refreshArisan(); };
 
   return <div className={styles.screen}>
-    <AppBar title={copy.title} leading={<IconButton ariaLabel={copy.back} onClick={goBack}>{Ico.back({})}</IconButton>} />
+    <header className={styles.header}>
+      <button type="button" className={styles.back} aria-label={copy.back} onClick={goBack}><RiArrowLeftSLine size={20} aria-hidden="true" /></button>
+      <h1>{copy.title}</h1>
+    </header>
     <main className={styles.body}>
       {guest ? <section className={styles.empty}>
-        <Image className={styles.emptyArt} src="/illustrations/empty-bell.png" alt="" width={96} height={96} />
-        <h1>{copy.guestTitle}</h1>
+        <Image className={styles.emptyArt} src="/illustrations/empty-bell.png" alt="" width={240} height={240} />
+        <h2>{copy.guestTitle}</h2>
         <p>{copy.help}</p>
         <Link className={styles.signIn} href="/signin?next=%2Fnotifications">{copy.signIn}</Link>
       </section> : loading ? <p className={styles.loading} role="status">{copy.loading}</p> : <>
@@ -249,23 +256,26 @@ export default function NotificationsScreen() {
           {copy.unavailable} <button type="button" onClick={refresh}>{copy.retry}</button>
         </p> : null}
         {!groups.length && !unavailable ? <section className={styles.empty}>
-          <Image className={styles.emptyArt} src="/illustrations/empty-bell.png" alt="" width={96} height={96} />
-          <h1>{copy.emptyTitle}</h1>
+          <Image className={styles.emptyArt} src="/illustrations/empty-bell.png" alt="" width={240} height={240} />
+          <h2>{copy.emptyTitle}</h2>
           <p>{copy.emptyHelp}</p>
         </section> : null}
         {groups.map(group => <section className={styles.group} aria-label={group.title} key={group.title}>
           <h2>{group.title}</h2>
-          <ul className={styles.list}>{group.entries.map(entry => <li className={styles.item} key={entry.id}>
-            <Link className={styles.row} href={entry.href} aria-label={`${entry.title}. ${copy.open}`}>
-              <span className={styles.icon} aria-hidden="true">{entry.kind === "report" || entry.kind === "arisan" ? Ico.bell({ size: 20 }) : entry.kind === "sent" ? Ico.send({ size: 20 }) : Ico.arrowDown({ size: 20 })}</span>
-              <span className={styles.itemText}>
-                <strong className={styles.title}>{entry.title}</strong>
-                <span className={styles.subtitle}>{entry.subtitle}</span>
-              </span>
-              <span className={styles.time}><time dateTime={entry.createdAt}>{notificationTime(entry.createdAt, locale)}</time>{entry.unread ? <span className={styles.unread} role="img" aria-label={unreadLabels[locale as Locale]} /> : null}</span>
-              <span className={styles.chev} aria-hidden="true">{Ico.chev({ size: 16 })}</span>
-            </Link>
-          </li>)}</ul>
+          <ul className={styles.list}>{group.entries.map(entry => {
+            const Icon = FEED_ICON[entry.kind];
+            return <li className={styles.item} key={entry.id}>
+              <Link className={styles.row} href={entry.href} aria-label={`${entry.title}. ${copy.open}`}>
+                <span className={styles.icon} aria-hidden="true"><Icon size={20} /></span>
+                <span className={styles.itemText}>
+                  <strong className={styles.title}>{entry.title}</strong>
+                  <span className={styles.subtitle}>{entry.subtitle}</span>
+                </span>
+                <span className={styles.time}><time dateTime={entry.createdAt}>{inboxTime(entry.createdAt, locale as Locale)}</time>{entry.unread ? <span className={styles.unread} role="img" aria-label={unreadLabels[locale as Locale]} /> : null}</span>
+                <span className={styles.chev} aria-hidden="true"><RiArrowRightSLine size={18} /></span>
+              </Link>
+            </li>;
+          })}</ul>
         </section>)}
       </>}
     </main>

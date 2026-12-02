@@ -809,3 +809,47 @@
 .proofHeader { display: none; }
 .archiveNote { margin: 10px 2px; color: var(--sl-sub); font-size: 12px; line-height: 18px; }
 .technicalDetails { display: none; }
+
+/* v4.2 parity (Activity55, ActivityCard, EmptyState; index.css, activity-receipts.css and the type
+   step-up in ariq-review.css). No headline or refresh button over the list; one small card a
+   transaction with the kind, who, amount (dollars when a fresh price exists, XLM under it) and date. */
+.header { padding: 12px 4px 12px; }
+.header h1 { font-size: 24px; font-weight: 500; letter-spacing: 0; line-height: 32px; }
+.tabs { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; padding: 4px; margin: 0 0 12px; border-radius: 10px; background: #ebebeb; }
+.tab { height: 28px; min-height: 28px; padding: 0 8px; border: 0; border-radius: 6px; background: none; color: var(--sl-sub); font-size: 16px; font-weight: 500; line-height: 24px; transition: background-color 150ms ease, color 150ms ease, scale 150ms ease-out; }
+.tab:active { scale: .96; }
+.tab[aria-selected="true"] { background: var(--sl-surface); color: var(--sl-ink); box-shadow: 0 6px 10px #0e121b0f, 0 2px 4px #0e121b08; }
+.activityFilters { display: flex; gap: 8px; margin: 0 -16px 16px; padding: 0 16px; overflow-x: auto; scrollbar-width: none; }
+.activityFilters button { flex: none; height: 36px; min-height: 36px; padding: 0 14px; border: 0; border-radius: 10px; background: #476cff1a; color: var(--sl-primary); font-size: 16px; font-weight: 500; line-height: 24px; transition: background-color 150ms ease, box-shadow 150ms ease, scale 150ms ease-out; }
+.activityFilters button:active { scale: .96; }
+.activityFilters button[aria-pressed="true"] { background: #ebf1ff; color: var(--sl-primary); box-shadow: inset 0 0 0 1px var(--sl-primary); }
+.activityCard { transition: scale 150ms ease-out; text-decoration: none; }
+.activityCard:active { scale: .98; }
+.activityIcon { background: #ebebeb; color: var(--sl-sub); }
+.activityCard[data-cover] .activityIcon { background: var(--sl-surface); box-shadow: 0 0 0 1px var(--sl-line); }
+.activityCard .activityKind { font-size: 18px; font-weight: 500; line-height: 24px; letter-spacing: -.015em; }
+.activityCard .activityWho { font-size: 16px; font-weight: 500; line-height: 24px; letter-spacing: -.011em; }
+.activityPurposeIcon { background: #476cff1a; }
+.activityCard .activityAmount { font-size: 24px; font-weight: 500; line-height: 32px; letter-spacing: 0; }
+.activityCard .activityAmount small { font-size: inherit; font-weight: inherit; }
+.activityCard .activityReceivedAmount { color: #1fc16b; }
+.activityAmountGroup { display: grid; min-width: 0; }
+.activityCard .activityNativeSecondary { color: var(--sl-sub); font-size: 14px; font-weight: 400; line-height: 20px; letter-spacing: -.006em; }
+.activityWhen { color: #a3a3a3; font-size: 14px; line-height: 20px; letter-spacing: -.006em; }
+.activityChevron { color: #a3a3a3; }
+.emptyState { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: calc(100svh - 300px); padding: 40px 4px; text-align: center; }
+.emptyArt { width: 240px; height: 240px; margin: 0 auto 16px; opacity: .32; }
+.emptyState h2 { font-size: 18px; font-weight: 500; line-height: 24px; letter-spacing: -.015em; }
+.emptyState p { max-width: 320px; margin-top: 4px; font-size: 16px; line-height: 24px; letter-spacing: -.011em; }
+.emptyState .sendButton { display: inline-flex; align-items: center; justify-content: center; width: auto; height: 52px; min-height: 52px; min-width: 0; margin-top: 16px; padding: 0 14px; border: 1px solid transparent; border-radius: 999px; background: linear-gradient(180deg, #2547d0, #4d82ff); color: #fff; font-size: 16px; font-weight: 500; line-height: 24px; letter-spacing: -.011em; text-decoration: none; transition: scale 150ms ease-out; }
+.emptyState .sendButton:active { scale: .96; }
+.showAll { display: inline-flex; align-items: center; justify-content: center; height: 52px; min-height: 52px; margin-top: 16px; padding: 0 14px; border: 1px solid var(--sl-line); border-radius: 999px; background: var(--sl-surface); color: var(--sl-sub); font-size: 16px; font-weight: 500; line-height: 24px; letter-spacing: -.011em; transition: scale 150ms ease-out; }
+.showAll:active { scale: .96; }
+.loadMore { margin-top: 12px; border-radius: 999px; transition: scale 150ms ease-out; }
+.loadMore:active:not(:disabled) { scale: .98; }
+@media (hover: hover) and (pointer: fine) {
+  .showAll:hover { background: #f7f7f7; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tab, .activityFilters button, .activityCard, .emptyState .sendButton, .showAll, .loadMore { transition: none; }
+}

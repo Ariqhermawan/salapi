@@ -4,10 +4,12 @@ import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "re
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { RiArrowDownLine, RiArrowLeftDownLine, RiArrowUpLine, RiHandHeartLine, RiSendPlaneLine } from "@remixicon/react";
+import { RiArrowDownLine, RiArrowLeftDownLine, RiArrowUpLine, RiDoorLockBoxLine, RiGroupLine, RiHandHeartLine, RiSafe2Line, RiSendPlaneLine, RiWalletLine } from "@remixicon/react";
 import { readWalletActivity } from "@/lib/ui/wallet-activity-read";
 import { watchWalletActivity } from "@/lib/ui/watchWalletActivity";
 import { activityStroopsToXlm, activityUsdcEquivalent, filterWalletActivity, walletActivityDetailHref, type WalletActivityFilter, type WalletActivityIdentity, type WalletActivityItem } from "@/lib/wallet-activity";
+import { cardKindLabel, cardSide, purposeName, receiptKind } from "@/lib/activity-receipt";
+import { receiptCopy } from "@/lib/i18n/activity-receipts";
 import AccountAvatar from "@/components/AccountAvatar";
 import { useMarketPrices } from "@/components/MarketPricesProvider";
 import { createSupabaseBrowser } from "@/lib/supabase/client";
@@ -17,7 +19,6 @@ import { useT } from "@/components/I18nProvider";
 import { moneyCopy, moneyMessage } from "@/lib/i18n/revamp-money";
 import { activityCopy, activityDayLabel } from "@/lib/i18n/wallet-activity";
 import type { Locale } from "@/lib/i18n/config";
-import { circleDisplayTitle } from "@/lib/i18n/circles-content";
 import { vaultCircleCover } from "@/lib/vault-campaign-cover";
 import { formatLocal } from "@/lib/ui/currency";
 import { isLocalPreview, PREVIEW_WALLET } from "@/lib/local-preview";
@@ -152,6 +153,7 @@ export default function ActivityScreen() {
   const { currency, locale } = useT();
   const m = moneyCopy(locale);
   const h = activityCopy(locale);
+  const r = receiptCopy(locale);
   const { prices } = useMarketPrices();
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -410,26 +412,19 @@ export default function ActivityScreen() {
                 </div>
               ) : !owner ? (
                 <div className={styles.emptyState}>
-                  <Image className={styles.emptyArt} src="/illustrations/empty-activity.png" alt="" width={96} height={96} />
-                  <h2>{m("Sign in to see your transfers.")}</h2>
+                  <Image className={styles.emptyArt} src="/illustrations/empty-activity.png" alt="" width={240} height={240} />
+                  <h2>{r("signInTitle")}</h2>
                   <p>{h("moneyAppears")}</p>
-                  <Link href="/signin?next=%2Factivity" className={styles.sendButton}>{m("Sign in")}</Link>
+                  <Link href="/signin?next=%2Factivity" className={styles.sendButton}>{r("signIn")}</Link>
                 </div>
               ) : (
                 <>
-                  <div className={styles.sectionHeading}>
-                    <div>
-                      <h2>{h("activityTitle")}</h2>
-                      <p>{h("confirmed")}</p>
-                    </div>
-                    <button type="button" className={styles.refresh} disabled={loadingMore || refreshing} aria-busy={refreshing} aria-label={m("Refresh activity")} onClick={() => void refresh(null, true)}>
-                      {Ico.refresh({ size: 18, c: T.action })}
-                    </button>
-                  </div>
-                  {address ? <p className={styles.liveStatus} data-activity-auto-update>{h(refreshing ? "updating" : "autoUpdates")}</p> : null}
+                  {/* No headline and no refresh button (DESIGN.md, "History and inbox rows"): the tab names
+                      the page and the list follows new transfers by itself. */}
                   {personal.items.length ? (
                     <details className={styles.historyNotes}>
                       <summary>{h("historyDetails")}</summary>
+                      <p>{h("confirmed")}</p>
                       <p>{h("identityScope")}</p>
                       {personal.items.some(item => item.asset.code === "XLM") ? <p>
                         {h("equivalentScope")} {h("attribution")} <a href="https://www.coingecko.com" target="_blank" rel="noopener noreferrer">CoinGecko</a>.
@@ -450,7 +445,7 @@ export default function ActivityScreen() {
                     </div>
                   ) : personal.status === "ready" && !personal.items.length ? (
                     <div className={styles.emptyState}>
-                      <Image className={styles.emptyArt} src="/illustrations/empty-activity.png" alt="" width={96} height={96} />
+                      <Image className={styles.emptyArt} src="/illustrations/empty-activity.png" alt="" width={240} height={240} />
                       <h2>{personal.nextCursor ? h("emptyPage") : h("empty")}</h2>
                       <p>{personal.nextCursor ? m("Other on-chain activity was found. Load earlier transfers to check older records.") : h("moneyAppears")}</p>
                       {!personal.nextCursor && <Link href="/topup" className={styles.sendButton}>{h("addMoney")}</Link>}
@@ -458,6 +453,7 @@ export default function ActivityScreen() {
                   ) : null}
                   {personal.items.length && !filteredItems.length ? (
                     <div className={styles.emptyState} role="status">
+                      <Image className={styles.emptyArt} src="/illustrations/empty-search.png" alt="" width={240} height={240} />
                       <h2>{h(filter === "all" ? "noFilteredActivity" : emptyFilterCopy[filter])}</h2>
                       <button type="button" className={styles.showAll} onClick={() => setFilter("all")}>{h("showAllActivity")}</button>
                     </div>
@@ -467,56 +463,61 @@ export default function ActivityScreen() {
                       {filteredItems.map((receipt) => {
                         const received = receipt.direction === "received";
                         const context = receipt.context;
-                        const referenceLabel = context?.referenceId ? context.type.startsWith("campaign-") ? context.referenceId.startsWith("r")
-                          ? h("recurringCampaignName", { id: context.referenceId.slice(1) }) : h("campaignName", { id: context.referenceId })
-                          : context.type.startsWith("arisan-") ? h("arisanName", { id: context.referenceId }) : null : null;
+                        const kind = receiptKind(receipt);
                         const circleId = context && context.type !== "wallet-withdrawal" && context.type.startsWith("campaign-") ? context.circleId : undefined;
-                        const circleTitle = circleId ? circleDisplayTitle(circleId, locale) : undefined;
                         const campaignCover = context?.type === "campaign-donation" ? vaultCircleCover(circleId) : null;
                         const counterparty = shortCounterparty(receipt.counterparty);
                         const counterpartIdentity = receipt.counterparty ? identitiesByAddress.get(receipt.counterparty) : undefined;
                         const counterpartName = counterpartIdentity?.handle ? `@${counterpartIdentity.handle}` : receipt.counterparty === address
                           ? h("you") : receipt.counterparty?.startsWith("C") ? h("contractWallet") : h("wallet");
-                        const purposeName = context?.type === "wallet-withdrawal" ? counterpartName : (circleTitle ?? context?.title) ?? referenceLabel ?? (context?.type.startsWith("disaster-") ? h("disasterPool")
-                          : context?.type.startsWith("savings-") ? h("savingsPool") : h("arisanPool"));
+                        const purpose = purposeName(receipt, locale);
                         const equivalent = activityUsdcEquivalent(receipt.amountStroops, receipt.asset, prices);
+                        const freshUsd = equivalent?.status === "fresh" ? new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(equivalent.amount) : null;
                         const amountSign = received ? "+" : "−";
                         const selected = expanded === receipt.id;
-                        const ActivityIcon = context?.type === "campaign-donation" || context?.type === "disaster-contribution"
-                          ? RiHandHeartLine : context?.type === "wallet-withdrawal" ? RiArrowUpLine
-                            : receipt.kind === "account-created" ? RiArrowDownLine
+                        const ActivityIcon = kind === "donation" ? RiHandHeartLine : kind === "vault" ? RiDoorLockBoxLine
+                          : kind === "roomDeposit" || kind === "roomRefund" ? RiGroupLine
+                            : kind === "withdrawal" ? RiArrowUpLine : kind === "topup" ? RiArrowDownLine
                               : received ? RiArrowLeftDownLine : RiSendPlaneLine;
-                          const kindLabel = context ? h(context.type) : h(received ? "received" : "sent", { asset: receipt.asset.code });
-                          const identitySide = context?.type === "campaign-donation" || (!context && !counterparty) ? null : h(received ? "fromLabel" : "toLabel");
-                          const identityName = context ? purposeName : counterparty ? counterpartName : m("On-chain wallet activity");
+                          const kindLabel = cardKindLabel(receipt, locale);
+                          const side = cardSide(receipt);
+                          const identitySide = side && (purpose || counterparty) ? r(side === "to" ? "sideTo" : "sideFrom") : null;
+                          const identityName = purpose ?? (counterparty ? counterpartName : m("On-chain wallet activity"));
+                          const native = `${amountSign}${activityStroopsToXlm(receipt.amountStroops)}`;
                           const detailHref = walletActivityDetailHref(receipt);
                           const cardProps = {
                             className: `${styles.receiptButton} ${styles.transferButton} ${styles.activityCard}`,
-                            "aria-label": `${kindLabel}. ${identitySide ? `${identitySide} ` : ""}${identityName}. ${amountSign}${activityStroopsToXlm(receipt.amountStroops)} ${receipt.asset.code}. ${h("viewDetails")}`,
+                            "aria-label": `${kindLabel}. ${identitySide ? `${identitySide} ` : ""}${identityName}. ${freshUsd ? `≈ ${amountSign}${freshUsd}, ` : ""}${native} ${receipt.asset.code}. ${h("viewDetails")}`,
                             "data-activity-receipt-trigger": receipt.id,
                             "data-cover": campaignCover ? "" : undefined,
                             style: campaignCover ? { backgroundImage: `linear-gradient(90deg, color-mix(in srgb, var(--sl-surface) 92%, transparent), color-mix(in srgb, var(--sl-surface) 78%, transparent)), url("${campaignCover}")` } : undefined,
                           };
+                          const nativeAmount = <strong className={`${styles.activityAmount} ${received ? styles.activityReceivedAmount : ""} ${freshUsd ? styles.activityNativeSecondary : ""}`} data-activity-native-amount>
+                            {native}<small> {receipt.asset.code}</small>
+                          </strong>;
                           const card = <>
-                                <span className={`${styles.activityIcon} ${received ? styles.activityIncomingIcon : ""}`} aria-hidden="true">
+                                <span className={styles.activityIcon} aria-hidden="true">
                                   <ActivityIcon size={20} aria-hidden="true" />
                                 </span>
                                 <span className={styles.activityTop}>
                                   <strong className={styles.activityKind}>{kindLabel}</strong>
                                   <span className={styles.activityWho}>
                                     {identitySide ? <span className={styles.activitySide}>{identitySide}</span> : null}
-                                    {context ? <span className={styles.activityPurposeIcon} aria-hidden="true">{campaignCover ? <Image className={styles.activityPurposeCover} src={campaignCover} alt="" width={24} height={24} /> : Ico.vault({ size: 14, c: T.action })}</span>
-                                      : counterparty ? <AccountAvatar name={counterpartName.replace(/^@/, "")} photoUrl={counterpartIdentity?.photoUrl ?? null} size={24} alt={h("photo", { name: counterpartName })} /> : null}
+                                    {purpose ? <span className={styles.activityPurposeIcon} aria-hidden="true">{campaignCover ? <Image className={styles.activityPurposeCover} src={campaignCover} alt="" width={24} height={24} />
+                                      : kind === "vault" || context?.type === "disaster-payout" ? <RiSafe2Line size={14} aria-hidden="true" /> : kind === "donation" ? <RiHandHeartLine size={14} aria-hidden="true" /> : <RiGroupLine size={14} aria-hidden="true" />}</span>
+                                      : counterparty ? kind === "withdrawal" || kind === "topup" ? <span className={styles.activityPurposeIcon} aria-hidden="true"><RiWalletLine size={14} aria-hidden="true" /></span>
+                                        : <AccountAvatar name={counterpartName.replace(/^@/, "")} photoUrl={counterpartIdentity?.photoUrl ?? null} size={24} alt={h("photo", { name: counterpartName })} /> : null}
                                     <span className={styles.activityWhoText}>{identityName}</span>
                                   </span>
                                 </span>
                                 <span className={styles.activityBottom}>
-                                  <strong className={`${styles.activityAmount} ${received ? styles.activityReceivedAmount : ""}`} data-activity-native-amount>
-                                    {amountSign}{activityStroopsToXlm(receipt.amountStroops)}<small>Testnet {receipt.asset.code}</small>
-                                  </strong>
+                                  {freshUsd ? <span className={styles.activityAmountGroup}>
+                                    <strong className={`${styles.activityAmount} ${received ? styles.activityReceivedAmount : ""}`} data-activity-equivalent="fresh">≈ {amountSign}{freshUsd}</strong>
+                                    {nativeAmount}
+                                  </span> : nativeAmount}
                                   <span className={styles.activityEnd}>
                                     <time className={styles.activityWhen} dateTime={receipt.createdAt}>{receiptDate(receipt.createdAt, false, locale)}</time>
-                                    <span className={styles.activityChevron}>{Ico.chev({ size: 18, c: T.slate })}</span>
+                                    <span className={styles.activityChevron}>{Ico.chev({ size: 20, c: "#a3a3a3" })}</span>
                                   </span>
                                   <span className={styles.receiptToggle}>{h("viewDetails")}</span>
                                 </span>
@@ -528,7 +529,7 @@ export default function ActivityScreen() {
                                 <button type="button" {...cardProps} aria-haspopup="dialog" aria-controls={selected ? `activity-receipt-${receipt.id}` : undefined} aria-expanded={selected}
                                   onClick={event => { event.currentTarget.focus({ preventScroll: true }); setExpanded(receipt.id); }}>{card}</button>}
                               {!detailHref && selected ? <ActivityReceiptSheet receipt={receipt} address={address} identities={identitiesByAddress}
-                                locale={locale} equivalent={equivalent} purposeName={context ? purposeName : undefined} campaignCover={campaignCover}
+                                locale={locale} equivalent={equivalent} purposeName={purpose ?? undefined} campaignCover={campaignCover}
                                 onClose={() => setExpanded(null)} /> : null}
                             </div>
                           </li>
@@ -541,7 +542,6 @@ export default function ActivityScreen() {
                       {loadingMore ? m("Loading more activity…") : m("Load earlier transfers")}
                     </button>
                   ) : null}
-                  {address ? <Link href="/send" className={styles.sendButton}>{Ico.send({ size: 18, c: "#fff" })} {m("Send by @")}</Link> : null}
                 </>
               )}
             </div>

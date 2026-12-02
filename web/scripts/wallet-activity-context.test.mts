@@ -4,11 +4,12 @@ import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import ts from "typescript";
 import * as sdk from "@stellar/stellar-sdk";
-import { activityContextHref, filterWalletActivity, normalizeWalletActivity, type WalletActivityItem, type WalletActivityContext } from "../lib/wallet-activity.ts";
+import { activityContextHref, causeDonationSplit, filterWalletActivity, normalizeWalletActivity, type WalletActivityItem, type WalletActivityContext } from "../lib/wallet-activity.ts";
 
 const wallet = sdk.StrKey.encodeEd25519PublicKey(Buffer.alloc(32, 7));
 const other = sdk.StrKey.encodeEd25519PublicKey(Buffer.alloc(32, 8));
 const contract = (n: number) => sdk.StrKey.encodeContract(Buffer.alloc(32, n));
+const causeV1 = contract(23), causeV2 = contract(24);
 const configured = { campaign: contract(9), recurringCampaign: contract(16), arisan: contract(10), disaster: contract(11), disasterV4: contract(17), paluwagan: contract(12), savings: contract(13) };
 const seed = [{ id: "ate-mei-dialysis", title: "Ate Mei needs dialysis - 12 sessions to stabilize" }];
 const mapping = { circleId: seed[0].id, campaignId: "7", campaignTitle: `QA Circles: ${seed[0].id}`, creatorWallet: wallet, beneficiaryWallet: other,
@@ -19,7 +20,7 @@ runInNewContext(ts.transpileModule(readFileSync(new URL("../lib/circles/testnet.
 const compiled = ts.transpileModule(readFileSync(new URL("../lib/server/walletActivityContext.ts", import.meta.url), "utf8"), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
 }).outputText;
-function harness(options: { fail?: boolean; wrongId?: boolean; gate?: Promise<void>; linked?: boolean; wrongConfig?: boolean } = {}) {
+function harness(options: { fail?: boolean; wrongId?: boolean; gate?: Promise<void>; linked?: boolean; wrongConfig?: boolean; cause?: boolean } = {}) {
   const calls: { method: string; id: unknown }[] = [];
   let active = 0, maxActive = 0;
   class ReadOnlyRpc {
@@ -32,6 +33,8 @@ function harness(options: { fail?: boolean; wrongId?: boolean; gate?: Promise<vo
       if (options.gate) await options.gate;
       else await Promise.resolve(); active--;
       if (options.fail) throw Error("Title unavailable");
+      if (options.cause && method === "campaign") return { result: { retval: sdk.nativeToScVal({ id: options.wrongId ? 99n : id, title: "Clean water for Barangay 7", category: "Clean water",
+        config: { organizer_fee_bps: 250 }, total: 50000000n }, { type: { id: [null, "u64"], config: [null, { organizer_fee_bps: [null, "u32"] }] } }) } };
       const value = method === "campaign" ? { id: options.wrongId ? 99n : id, title: options.linked ? mapping.campaignTitle : "Dialysis - 12 sessions",
         config: { creator: options.wrongConfig ? other : wallet, beneficiary: other, token: contract(14), creator_cut_bps: 500, funding_deadline: 1800000000n, review_deadline: 1800000100n, approvers: mapping.approverWallets },
         state: ["Funding"], total: 100000000n, escrow: 100000000n, approvals: [], proof_hash: null, proof_url: "" } : { host: wallet, name: "ARIQ IMAM NONI" };
@@ -51,7 +54,8 @@ function harness(options: { fail?: boolean; wrongId?: boolean; gate?: Promise<vo
     if (name === "@stellar/stellar-sdk") return { ...sdk, rpc: { Server: ReadOnlyRpc, Api: { isSimulationSuccess: (r: { result?: unknown }) => !!r.result } } };
     if (name === "./stellar") return { CONTRACTS: { tokenXlmSac: contract(14) }, RPC_URL: "https://soroban-testnet.stellar.org", donationCampaignId: () => configured.campaign,
       recurringCampaignId: () => configured.recurringCampaign, arisanRoomsId: () => configured.arisan,
-      disasterId: () => configured.disaster, disasterV4Id: () => configured.disasterV4, paluwaganId: () => configured.paluwagan, smartSavingsId: () => configured.savings };
+      disasterId: () => configured.disaster, disasterV4Id: () => configured.disasterV4, paluwaganId: () => configured.paluwagan, smartSavingsId: () => configured.savings,
+      causeCampaignV1Id: () => causeV1, causeCampaignV2Id: () => causeV2 };
     throw Error(`Unexpected context dependency: ${name}`);
   } });
   return { ...exports, calls, get maxActive() { return maxActive; } };
@@ -115,7 +119,7 @@ test("refunds never appear as arisan winnings or campaign donations", () => {
 test("Disaster Vault contribution is native XLM with a separate pool purpose", () => {
   const { record, item } = receipt(configured.disaster, "contribute", [addr(), sc(100000000n, "i128")]);
   const context = harness().activityContextFromRecord(item, record, wallet);
-  assert.equal(context?.type, "disaster-contribution"); assert.equal(activityContextHref(context), "/transparency");
+  assert.equal(context?.type, "disaster-contribution"); assert.equal(activityContextHref(context), "/vault");
 });
 
 test("v4 pair-pool contributions and two-recipient payout receipts keep the Disaster Vault route", () => {
@@ -125,7 +129,7 @@ test("v4 pair-pool contributions and two-recipient payout receipts keep the Disa
   const payout = receipt(configured.disasterV4, "execute", [addr(other), sc(4n, "u64")], "received", other);
   const context = h.activityContextFromRecord(payout.item, payout.record, wallet);
   assert.equal(context?.type, "disaster-payout"); assert.equal(context?.referenceId, "4");
-  assert.equal(activityContextHref(context), "/transparency");
+  assert.equal(activityContextHref(context), "/vault");
 });
 
 test("unknown contracts, calls, wrong asset, amount, source, participant, failed receipt and hash mismatch never invent a purpose", () => {
@@ -186,4 +190,35 @@ test("friendly fictional cause title and story link require the full reviewed ma
       assert.equal(result.context?.title, seed[0].title); assert.equal(activityContextHref(result.context), "/circles/ate-mei-dialysis");
     }
   }
+});
+
+test("Cause v1 and v2 donations are Donated, keep their own route and read the locked fee split from the campaign", async () => {
+  for (const [deployment, version] of [[causeV2, 2], [causeV1, 1]] as const) {
+    const h = harness({ cause: true });
+    const donation = receipt(deployment, "donate", [sc(4n, "u64"), addr(), sc(100000000n, "i128")]);
+    const [donated] = h.attachActivityContexts([donation.item], [donation.record], wallet);
+    assert.equal(donated.context?.type, "campaign-donation"); assert.equal(donated.context?.causeVersion, version);
+    assert.equal(activityContextHref(donated.context), `/cause/v${version}-4`);
+    assert.equal(filterWalletActivity([donated], "donated").length, 1);
+    assert.equal(filterWalletActivity([donated], "sent").length, 0);
+    assert.equal(causeDonationSplit(donated), null, "No split before the campaign's own fee terms are read");
+    const [titled] = await h.readActivityContextTitles([donated], wallet);
+    assert.equal(titled.context?.title, "Clean water for Barangay 7");
+    assert.equal(titled.context?.organizerFeeBps, 250); assert.equal(titled.context?.category, "Clean water");
+    // 10 XLM at a 2.5% organizer fee: 0.1 Vault, 0.1 Salapi, 0.25 organizer and 9.55 for the cause, in stroops.
+    assert.deepEqual(causeDonationSplit(titled), { gross: 100000000n, cause: 95500000n, organizer: 2500000n, vault: 1000000n, platform: 1000000n, organizerFeeBps: 250 });
+    assert.deepEqual(h.calls, [{ method: "campaign", id: 4n }]);
+
+    const refund = receipt(deployment, "refund", [sc(4n, "u64"), addr()], "received");
+    assert.equal(h.activityContextFromRecord(refund.item, refund.record, wallet)?.type, "campaign-refund");
+    const release = receipt(deployment, version === 2 ? "release_testnet" : "release", [sc(4n, "u64")], "received", other);
+    assert.equal(h.activityContextFromRecord(release.item, release.record, wallet)?.type, "campaign-payout");
+  }
+});
+
+test("a mismatched Cause campaign read keeps the honest numbered title and no fee split", async () => {
+  const h = harness({ cause: true, wrongId: true });
+  const donation = receipt(causeV2, "donate", [sc(4n, "u64"), addr(), sc(100000000n, "i128")]);
+  const [titled] = await h.readActivityContextTitles(h.attachActivityContexts([donation.item], [donation.record], wallet), wallet);
+  assert.equal(titled.context?.title, null); assert.equal(titled.context?.organizerFeeBps, undefined); assert.equal(causeDonationSplit(titled), null);
 });
