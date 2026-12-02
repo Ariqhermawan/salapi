@@ -85,9 +85,10 @@ test("Arisan room list exposes create and join actions even before rooms are dep
   expect(artworkBox).not.toBeNull();
   expect(titleBox).not.toBeNull();
   expect(actionsBox).not.toBeNull();
-  expect(Math.abs(artworkBox!.y - 192)).toBeLessThanOrEqual(4);
-  expect(Math.abs(titleBox!.y - 448)).toBeLessThanOrEqual(4);
-  expect(Math.abs(actionsBox!.y - 516)).toBeLessThanOrEqual(4);
+  // The v4.2 source screen header (back button to Home, 2026-11-30) sits above the centred empty state.
+  expect(Math.abs(artworkBox!.y - 206)).toBeLessThanOrEqual(4);
+  expect(Math.abs(titleBox!.y - 462)).toBeLessThanOrEqual(4);
+  expect(Math.abs(actionsBox!.y - 530)).toBeLessThanOrEqual(4);
   const create = page.getByRole("link", { name: "Create a room", exact: true }).or(page.getByRole("button", { name: "Create a room", exact: true }));
   const join = page.getByRole("link", { name: "Join with a code", exact: true }).or(page.getByRole("button", { name: "Join with a code", exact: true }));
   await expect(create).toBeEnabled();

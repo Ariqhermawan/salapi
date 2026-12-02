@@ -6,8 +6,8 @@
 .back { display: grid; width: 40px; height: 40px; place-items: center; padding: 0; border: 1px solid var(--sl-glass-line, #ebebeb); border-radius: 999px; background: var(--sl-surface, #fff); color: var(--sl-ink, #171717); cursor: pointer; transition: transform 150ms ease-out; }
 .back:active:not(:disabled) { transform: scale(0.96); }
 .shortBody { display: flex; flex: 1 1 0%; min-height: min-content; flex-direction: column; justify-content: center; }
-.fieldLabel { display: block; margin-bottom: 8px; color: #5c5c5c; font-size: 14px; font-weight: 500; line-height: 20px; }
-.codeInput { width: 100%; box-sizing: border-box; height: 48px; padding: 0 14px; border: 1px solid #ebebeb; border-radius: 12px; background: #fff; color: #171717; font: 600 20px/28px var(--font-geist-sans), system-ui, sans-serif; letter-spacing: 0.12em; text-transform: uppercase; outline: 0; }
+.fieldLabel { display: block; margin-bottom: 8px; color: #171717; font-size: 14px; font-weight: 500; line-height: 20px; }
+.codeInput { width: 100%; box-sizing: border-box; height: 48px; padding: 0 14px; border: 1px solid #ebebeb; border-radius: 12px; background: #f7f7f7; color: #171717; font: 600 20px/28px var(--font-geist-sans), system-ui, sans-serif; letter-spacing: 0.12em; text-align: center; text-transform: uppercase; outline: 0; }
 .codeInput::placeholder { color: #a3a3a3; font-size: 14px; font-weight: 400; letter-spacing: normal; text-transform: none; }
 .codeInput:focus { border-color: var(--sl-primary, #335cff); box-shadow: 0 0 0 3px #476cff1a; }
 .codeInput[aria-invalid="true"] { border-color: #fb3748; }
