@@ -81,6 +81,15 @@ function splitDonation(cents: number, organizerFeeBps: number) {
   const organizerFee = share(Math.min(Math.max(organizerFeeBps, 0), ORGANIZER_FEE_MAX_BPS));
   return { donation: cents, vault, salapi, organizerFee, campaignReceives: cents - vault - salapi - organizerFee };
 }
+/** Cause v2 goals are net: funding closes once what the cause keeps reaches the goal. So "if the goal is
+ *  reached" starts from the smallest donated total whose split leaves the goal, in whole cents. */
+function splitForNetGoal(goalCents: number, organizerFeeBps: number) {
+  const keepBps = 10_000 - VAULT_BPS - SALAPI_BPS - Math.min(Math.max(organizerFeeBps, 0), ORGANIZER_FEE_MAX_BPS);
+  let gross = Math.ceil(goalCents * 10_000 / keepBps);
+  while (splitDonation(gross, organizerFeeBps).campaignReceives < goalCents) gross += 1;
+  while (gross > goalCents && splitDonation(gross - 1, organizerFeeBps).campaignReceives >= goalCents) gross -= 1;
+  return splitDonation(gross, organizerFeeBps);
+}
 const dateInDays = (days: number) => {
   const date = new Date();
   date.setDate(date.getDate() + days);
@@ -764,7 +773,7 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
   };
 
   const feeBps = Math.round(fee * 100);
-  const projection = validGoal ? splitDonation(targetCents, feeBps) : null;
+  const projection = validGoal ? live && version === 2 ? splitForNetGoal(targetCents, feeBps) : splitDonation(targetCents, feeBps) : null;
   const feeLabel = `${fee.toLocaleString("en-US", { maximumFractionDigits: 1 })}%`;
   const finishLocalPreview = async () => {
     if (saving) return;
