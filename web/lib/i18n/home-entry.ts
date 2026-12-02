@@ -1,0 +1,72 @@
+import type { Locale } from "./config";
+
+/** Home and the entry flows (Sign in, wallet setup, How did you hear, username, the cause peek), v4.2.
+ *  English is the key; each row is [Tagalog, Indonesian, Vietnamese]. `{name}`, `{n}`, `{count}` and `{amount}`
+ *  are filled by `entryCopy`. Words already in another dictionary are read from there, not copied here. */
+export const ENTRY_COPY = {
+  // Username (source `Username06.tsx`)
+  "Choose a username": ["Pumili ng username", "Pilih username", "Chọn tên người dùng"],
+  "People send you money by this name.": ["Ito ang pangalang gagamitin para padalhan ka ng pera.", "Orang mengirim uang kepadamu lewat nama ini.", "Mọi người gửi tiền cho bạn bằng tên này."],
+  "You need a username to receive money. People send to it by name.": ["Kailangan mo ng username para makatanggap ng pera. Ipinapadala ito sa pangalan.", "Kamu perlu username untuk menerima uang. Orang mengirim lewat nama.", "Bạn cần tên người dùng để nhận tiền. Mọi người gửi theo tên."],
+  "You can't change your username after you claim it.": ["Hindi mo na mapapalitan ang username kapag na-claim mo na.", "Username tidak bisa diganti setelah kamu klaim.", "Bạn không thể đổi tên người dùng sau khi nhận."],
+  "Username": ["Username", "Username", "Tên người dùng"],
+  "username": ["username", "username", "tên người dùng"],
+  "3 to 32 letters, numbers or underscores.": ["3 hanggang 32 letra, numero o underscore.", "3 sampai 32 huruf, angka, atau garis bawah.", "3 đến 32 chữ cái, chữ số hoặc dấu gạch dưới."],
+  "Use 3–32 letters, numbers or underscores.": ["Gumamit ng 3–32 letra, numero o underscore.", "Gunakan 3–32 huruf, angka, atau garis bawah.", "Dùng 3–32 chữ cái, chữ số hoặc dấu gạch dưới."],
+  "@{name} is your username.": ["@{name} ang username mo.", "@{name} adalah username kamu.", "@{name} là tên người dùng của bạn."],
+  "@{name} is taken. Try another.": ["Kinuha na ang @{name}. Sumubok ng iba.", "@{name} sudah dipakai. Coba yang lain.", "@{name} đã có người dùng. Hãy thử tên khác."],
+  "@{name} is available": ["Available ang @{name}", "@{name} tersedia", "@{name} có thể dùng"],
+  "Checking @{name}…": ["Sinusuri ang @{name}…", "Memeriksa @{name}…", "Đang kiểm tra @{name}…"],
+  "Claim": ["I-claim", "Klaim", "Nhận"],
+  "@{name} is yours": ["Sa iyo na ang @{name}", "@{name} milikmu", "@{name} là của bạn"],
+  "Back": ["Bumalik", "Kembali", "Quay lại"],
+  // Sign in (source `Arrive.tsx`)
+  "@{name} invited you": ["Inimbitahan ka ni @{name}", "@{name} mengundangmu", "@{name} đã mời bạn"],
+  "Signed in": ["Naka-sign in na", "Berhasil masuk", "Đã đăng nhập"],
+  "Joined with @{name}'s link": ["Sumali gamit ang link ni @{name}", "Bergabung lewat tautan @{name}", "Đã tham gia bằng liên kết của @{name}"],
+  "Cancel": ["Kanselahin", "Batal", "Hủy"],
+  "Explore Salapi on Stellar. Read the": ["Tuklasin ang Salapi sa Stellar. Basahin ang", "Jelajahi Salapi di Stellar. Baca", "Khám phá Salapi trên Stellar. Đọc"],
+  "terms": ["terms", "ketentuan", "điều khoản"],
+  "and": ["at", "dan", "và"],
+  "privacy": ["privacy", "privasi", "quyền riêng tư"],
+  "information before using an account.": ["bago gumamit ng account.", "sebelum memakai akun.", "trước khi dùng tài khoản."],
+  // Wallet setup (source `Arrive.tsx`, `WalletSetup07`)
+  "Finish wallet setup": ["Tapusin ang setup ng wallet", "Selesaikan penyiapan wallet", "Hoàn tất thiết lập ví"],
+  "Your account needs a confirmed Stellar wallet before you can transact.": ["Kailangan ng account mo ng kumpirmadong Stellar wallet bago mag-transaksyon.", "Akunmu perlu wallet Stellar yang terkonfirmasi sebelum bisa bertransaksi.", "Tài khoản cần một ví Stellar đã xác nhận trước khi giao dịch."],
+  "Wallet setup is not confirmed yet": ["Hindi pa kumpirmado ang setup ng wallet", "Penyiapan wallet belum terkonfirmasi", "Thiết lập ví chưa được xác nhận"],
+  "Check your connection and retry, or sign in again. Your saved wallet will not be replaced.": ["Suriin ang koneksyon at subukan muli, o mag-sign in muli. Hindi papalitan ang naka-save mong wallet.", "Periksa koneksi lalu coba lagi, atau masuk kembali. Wallet tersimpanmu tidak akan diganti.", "Kiểm tra kết nối rồi thử lại, hoặc đăng nhập lại. Ví đã lưu của bạn sẽ không bị thay thế."],
+  "Checking your wallet…": ["Sinusuri ang wallet mo…", "Memeriksa wallet kamu…", "Đang kiểm tra ví…"],
+  "Wallet ready": ["Handa na ang wallet", "Wallet siap", "Ví đã sẵn sàng"],
+  // How did you hear (source `Referral.tsx`, `Heard02`)
+  "8 characters": ["8 karakter", "8 karakter", "8 ký tự"],
+  "No one has this code. Check it and try again.": ["Walang may-ari ng code na ito. Suriin at subukan muli.", "Tidak ada yang punya kode ini. Periksa lalu coba lagi.", "Không ai có mã này. Hãy kiểm tra và thử lại."],
+  "Checking the code…": ["Sinusuri ang code…", "Memeriksa kode…", "Đang kiểm tra mã…"],
+  // Home (source `Home08.tsx`)
+  "Add money to send or withdraw.": ["Magdagdag ng pera para makapagpadala o maka-withdraw.", "Tambah uang untuk mengirim atau menarik.", "Nạp tiền để gửi hoặc rút."],
+  "Loading price…": ["Kinukuha ang presyo…", "Memuat harga…", "Đang tải giá…"],
+  "Loading market price…": ["Kinukuha ang presyo sa merkado…", "Memuat harga pasar…", "Đang tải giá thị trường…"],
+  "Market price unavailable": ["Hindi available ang presyo sa merkado", "Harga pasar tidak tersedia", "Chưa có giá thị trường"],
+  "Balance hidden": ["Nakatago ang balanse", "Saldo disembunyikan", "Đã ẩn số dư"],
+  "Balance shown in {name}. Change": ["Ipinapakita ang balanse sa {name}. Palitan", "Saldo ditampilkan dalam {name}. Ganti", "Số dư hiển thị bằng {name}. Đổi"],
+  // The cause peek (source `CausePeek.tsx`)
+  // The cause's own Donate button: Tagalog says "Mag-donate" here, "Donate" on the tab bar (source `TabBar.tsx`).
+  "Donate": ["Mag-donate", "Donasi", "Quyên góp"],
+  "Full page": ["Buong pahina", "Halaman penuh", "Toàn trang"],
+  "Close": ["Isara", "Tutup", "Đóng"],
+  "{n} of {count}": ["{n} sa {count}", "{n} dari {count}", "{n} trên {count}"],
+  "{amount} XLM raised": ["{amount} XLM ang nalikom", "{amount} XLM terkumpul", "Đã quyên góp {amount} XLM"],
+  "Goal {amount} XLM": ["Target {amount} XLM", "Target {amount} XLM", "Mục tiêu {amount} XLM"],
+  "{count} donors this week": ["{count} donor ngayong linggo", "{count} donatur minggu ini", "{count} người ủng hộ tuần này"],
+  "1 donor this week": ["1 donor ngayong linggo", "1 donatur minggu ini", "1 người ủng hộ tuần này"],
+  "Ends today": ["Magtatapos ngayong araw", "Berakhir hari ini", "Kết thúc hôm nay"],
+  "The story, activity and proof are on the cause's full page.": ["Nasa buong pahina ng fundraiser ang kuwento, aktibidad at patunay.", "Cerita, aktivitas, dan bukti ada di halaman penuh galang dana.", "Câu chuyện, hoạt động và bằng chứng nằm trên trang đầy đủ của mục đích."],
+} as const;
+
+export type EntryPhrase = keyof typeof ENTRY_COPY;
+
+/** The phrase in `locale`, with `{name}`-style holes filled. English returns the key. */
+export function entryCopy(locale: Locale | undefined, phrase: EntryPhrase, vars: Record<string, string | number> = {}): string {
+  const row = ENTRY_COPY[phrase];
+  const text = locale === "tl" ? row[0] : locale === "id" ? row[1] : locale === "vi" ? row[2] : phrase;
+  return text.replace(/\{(\w+)\}/g, (hole, key: string) => (key in vars ? String(vars[key]) : hole));
+}

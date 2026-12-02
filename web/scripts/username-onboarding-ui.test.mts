@@ -6,39 +6,41 @@ import ts from "typescript";
 import React from "react";
 import * as jsxRuntime from "react/jsx-runtime";
 import { renderToStaticMarkup } from "react-dom/server";
-import { normalizedUsername, usernameGateExempt, type UsernameStatus, type UsernameSaveResult } from "../lib/username-onboarding.ts";
+import { normalizedUsername, usernameNextPath, type UsernameStatus, type UsernameSaveResult } from "../lib/username-onboarding.ts";
 import { usernameOnboardingCopy } from "../lib/i18n/username-onboarding.ts";
+import { entryCopy } from "../lib/i18n/home-entry.ts";
 import { LOCALES, type Locale } from "../lib/i18n/config.ts";
 
 const ownerId = "00000000-0000-4000-8000-000000000001";
 const otherId = "00000000-0000-4000-8000-000000000002";
 const address = "GCUBT6T7SMQKJE5L2TJLUQQPSBBU5GVHALGLWWECEJUIV2YFFCSXGHY7";
 const required = (id = ownerId): UsernameStatus => ({ status: "required", ownerId: id, address });
-const ready = (id = ownerId): UsernameStatus => ({ status: "ready", ownerId: id, address, handle: "fixture_user" });
+const ready = (id = ownerId, handle = "fixture_user"): UsernameStatus => ({ status: "ready", ownerId: id, address, handle });
 function deferred<T>() { let resolve!: (x: T) => void; let reject!: (e: unknown) => void; const promise = new Promise<T>((r, j) => { resolve = r; reject = j; }); return { promise, resolve, reject }; }
 async function flush() { for (let n = 0; n < 20; n++) await Promise.resolve(); }
 type Effect = { callback: () => void | (() => void); deps: readonly unknown[]; cleanup?: () => void };
 type Node = React.ReactElement<Record<string, unknown>>;
+type Availability = "available" | "taken" | "invalid" | "unavailable";
 const source = ts.transpileModule(readFileSync(new URL("../components/UsernameOnboarding.tsx", import.meta.url), "utf8"), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true },
 }).outputText;
 
 // Actual component handlers and effects run with isolated Auth/read/write
 // boundaries. This is test-double evidence, not a new Gmail E2E registration.
-function setup(locale: Locale = "en", preview = false) {
-  let pathname = preview ? "/onboarding/username" : "/send";
+function setup(locale: Locale = "en", preview = false, configured = true) {
   let query = "";
   let cursor = 0; const cells: unknown[] = []; const effects = new Map<number, Effect>(); const scheduled = new Map<number, Effect>();
   let authCallback: (event: string, session: unknown) => void = () => {};
-  const reads: { owner: string; result: ReturnType<typeof deferred<UsernameStatus>> }[] = [];
+  const reads: { owner: string; refresh: boolean; result: ReturnType<typeof deferred<UsernameStatus>> }[] = [];
   const writes: { owner: string; name: string; result: ReturnType<typeof deferred<UsernameSaveResult>> }[] = [];
-  const calls = { reloads: 0, replacements: [] as string[], subscriptions: 0, unsubscriptions: 0, statusChecks: [] as string[] };
+  const lookups: { name: string; result: ReturnType<typeof deferred<Availability>> }[] = [];
+  const timers: (() => void)[] = [];
+  const calls = { replacements: [] as string[], backs: 0, toasts: [] as string[], subscriptions: 0, unsubscriptions: 0, statusChecks: [] as string[] };
   const localStorage = new Map<string, string>();
   let transactionResult: unknown = { ok: false, pending: true, hash: "a".repeat(64), error: "Still pending" };
   const hooks = {
     useState(initial: unknown) { const n = cursor++; if (!(n in cells)) cells[n] = initial; return [cells[n], (x: unknown) => { cells[n] = typeof x === "function" ? x(cells[n]) : x; }]; },
     useRef(initial: unknown) { const n = cursor++; return cells[n] ?? (cells[n] = { current: initial }); },
-    useSyncExternalStore() { return true; },
     useCallback(callback: unknown, deps: readonly unknown[]) {
       const n = cursor++; const prev = cells[n] as { callback: unknown; deps: readonly unknown[] } | undefined;
       if (!prev || deps.some((x, i) => !Object.is(x, prev.deps[i]))) cells[n] = { callback, deps };
@@ -50,41 +52,32 @@ function setup(locale: Locale = "en", preview = false) {
     },
   };
   const component = {} as { default: () => React.ReactElement | null };
-  runInNewContext(source, { exports: component, queueMicrotask, AbortSignal: { timeout: () => undefined },
-    document: { querySelector(selector: string) { assert.equal(selector, ".sl-app-frame"); return {}; } },
-    window: { location: { reload() { calls.reloads++; } }, localStorage: {
-      getItem(key: string) { return localStorage.get(key) ?? null; },
-      setItem(key: string, value: string) { localStorage.set(key, value); },
-    } },
-    async fetch(url: string, options: { cache: string; credentials: string; headers: Record<string, string> }) {
-      assert.equal(url, "/api/account/username-onboarding"); assert.equal(options.cache, "no-store"); assert.equal(options.credentials, "same-origin");
-      const result = deferred<UsernameStatus>(); reads.push({ owner: options.headers["X-Salapi-Owner"], result });
-      return { ok: true, json: () => result.promise };
-    }, require(name: string) {
+  runInNewContext(source, { exports: component, queueMicrotask,
+    document: { getElementById(id: string) { assert.equal(id, "phone-layer"); return { id }; } },
+    window: {
+      setTimeout(callback: () => void) { timers.push(callback); return timers.length; }, clearTimeout() {},
+      localStorage: { getItem(key: string) { return localStorage.get(key) ?? null; }, setItem(key: string, value: string) { localStorage.set(key, value); } },
+    },
+    require(name: string) {
       if (name === "react") return hooks;
       if (name === "react/jsx-runtime") return jsxRuntime;
       if (name === "react-dom") return { createPortal: (node: React.ReactNode) => node };
-      if (name === "next/navigation") return { usePathname: () => pathname, useSearchParams: () => new URLSearchParams(query), useRouter: () => ({ replace: (p: string) => calls.replacements.push(p) }) };
-      if (name === "next/link") return { __esModule: true, default: (p: { href: string; children: React.ReactNode }) => React.createElement("a", { href: p.href }, p.children) };
-      if (name === "next/image") return { __esModule: true, default: (props: Record<string, unknown>) => React.createElement("img", props) };
-      if (name === "@/components/ui/kit") return {
-        AppBar: (props: { leading?: React.ReactNode; title: React.ReactNode }) => React.createElement("header", null, props.leading, props.title),
-        Btn: (props: Record<string, unknown> & { children?: React.ReactNode }) => React.createElement("button", props, props.children),
-        IconButton: (props: Record<string, unknown> & { children?: React.ReactNode }) => React.createElement("button", props, props.children),
-        Ico: { back: () => null },
-      };
+      if (name === "next/navigation") return { useSearchParams: () => new URLSearchParams(query), useRouter: () => ({ replace: (p: string) => calls.replacements.push(p) }) };
+      if (name === "@remixicon/react") return new Proxy({}, { get: () => () => null });
       if (name === "@/app/username-onboarding-actions") return { completeUsername(owner: string, username: string) { const result = deferred<UsernameSaveResult>(); writes.push({ owner, name: username, result }); return result.promise; } };
+      if (name === "@/app/username/actions") return { checkUsernameAvailability(username: string) { const result = deferred<Availability>(); lookups.push({ name: username, result }); return result.promise; } };
       if (name === "@/app/actions") return { async checkSubmittedTransaction(hash: string) { calls.statusChecks.push(hash); return transactionResult; } };
       if (name === "@/lib/supabase/client") return { createSupabaseBrowser: () => ({ auth: { onAuthStateChange(cb: typeof authCallback) { calls.subscriptions++; authCallback = cb; return { data: { subscription: { unsubscribe() { calls.unsubscriptions++; } } } }; } } }) };
-      if (name === "@/lib/supabase/env") return { supabaseConfigured: () => true };
-      if (name === "@/lib/local-preview") return { isLocalPreview: preview };
-      if (name === "@/lib/username-onboarding") return { normalizedUsername, usernameGateExempt };
+      if (name === "@/lib/supabase/env") return { supabaseConfigured: () => configured };
+      if (name === "@/lib/local-preview") return { isLocalPreview: preview, PREVIEW_USERNAME_KEY: "preview-username" };
+      if (name === "@/lib/username-onboarding") return { normalizedUsername, usernameNextPath };
       if (name === "@/lib/username-onboarding-client") return { usernameOnboardingReader: {
-        setOwner() {}, async read(owner: string) {
-          const result = deferred<UsernameStatus>(); reads.push({ owner, result }); return result.promise;
-        },
+        setOwner() {}, async read(owner: string, refresh = false) { const result = deferred<UsernameStatus>(); reads.push({ owner, refresh, result }); return result.promise; },
       } };
       if (name === "@/lib/i18n/username-onboarding") return { usernameOnboardingCopy };
+      if (name === "@/lib/i18n/home-entry") return { entryCopy };
+      if (name === "@/lib/entry-toast") return { showToast: (text: string) => calls.toasts.push(text) };
+      if (name === "@/lib/ui/useGoBack") return { useGoBack: () => () => { calls.backs++; } };
       if (name === "@/components/I18nProvider") return { useT: () => ({ locale }) };
       if (name.endsWith(".module.css")) return { __esModule: true, default: new Proxy({}, { get: (_, key) => key }) };
       throw Error(`Unexpected dependency ${name}`);
@@ -93,118 +86,155 @@ function setup(locale: Locale = "en", preview = false) {
   function render() { cursor = 0; const tree = component.default(); const pending = [...scheduled.entries()]; scheduled.clear();
     for (const [n, effect] of pending) { effects.get(n)?.cleanup?.(); effects.set(n, { ...effect, cleanup: effect.callback() || undefined }); } return tree;
   }
+  function settle() { render(); return render(); }
   function nodes(value: unknown): Node[] { if (Array.isArray(value)) return value.flatMap(nodes); if (!React.isValidElement<Record<string, unknown>>(value)) return []; return [value, ...nodes(value.props.children)]; }
-  const html = () => renderToStaticMarkup(render());
-  const node = (type: string) => { const found = nodes(render()).find(x => x.type === type); assert.ok(found); return found; };
-  const input = (value: string) => (node("input").props.onChange as (e: unknown) => void)({ target: { value } });
-  const submit = () => (node("form").props.onSubmit as (e: unknown) => Promise<void>)({ preventDefault() {} });
-  const retry = () => { const found = nodes(render()).find(x => x.type === "button" && x.props.children === usernameOnboardingCopy(locale).retry); assert.ok(found); (found.props.onClick as () => void)(); };
-  return { render, html, node, input, submit, retry, reads, writes, calls,
+  const html = () => { const tree = settle(); return tree ? renderToStaticMarkup(tree) : ""; };
+  const all = () => nodes(settle());
+  const input = () => all().find(x => x.type === "input");
+  const claimButton = () => { const found = all().find(x => x.type === "button" && x.props.className === "btn btnPrimary"); assert.ok(found); return found; };
+  const type = (value: string) => { const field = input(); assert.ok(field); (field.props.onChange as (e: unknown) => void)({ target: { value } }); settle(); };
+  const runTimers = async () => { while (timers.length) timers.shift()!(); await flush(); settle(); };
+  // The pinned Claim button submits the screen's form; awaiting the form's handler awaits the claim.
+  const claim = () => { assert.equal(claimButton().props.disabled, false, "Claim must be enabled"); return submit(); };
+  const submit = () => { const form = all().find(x => x.type === "form"); assert.ok(form); return (form.props.onSubmit as (e: unknown) => Promise<void>)({ preventDefault() {} }); };
+  const retry = () => { const found = all().find(x => x.type === "button" && x.props.children === usernameOnboardingCopy(locale).retry); assert.ok(found); (found.props.onClick as () => void)(); };
+  return { render: settle, html, input, claimButton, type, runTimers, claim, submit, retry, reads, writes, lookups, calls, localStorage,
     auth(id: string | null, event = "INITIAL_SESSION", anonymous = false) { authCallback(event, id ? { user: { id, is_anonymous: anonymous } } : null); },
-    path(next: string) { pathname = next; }, query(next: string) { query = next; }, txResult(next: unknown) { transactionResult = next; }, cleanup() { for (const effect of effects.values()) effect.cleanup?.(); },
+    query(next: string) { query = next; }, txResult(next: unknown) { transactionResult = next; }, cleanup() { for (const effect of effects.values()) effect.cleanup?.(); },
   };
 }
 async function load(h: ReturnType<typeof setup>, value: UsernameStatus = required()) {
   h.render(); h.auth(ownerId); await flush(); assert.equal(h.reads.length, 1); h.reads[0].result.resolve(value); await flush(); h.render();
 }
+async function available(h: ReturnType<typeof setup>, name = "fixture_user", result: Availability = "available", typed = name) {
+  h.type(typed); await h.runTimers(); const lookup = h.lookups.at(-1); assert.ok(lookup); assert.equal(lookup.name, name); lookup.result.resolve(result); await flush(); h.render();
+}
 
-test("guest and anonymous visitors do not claim usernames or trigger owner reads", async () => {
-  const h = setup(); h.render(); h.auth(null); await flush(); assert.equal(h.html(), ""); h.auth(ownerId, "SIGNED_IN", true); await flush();
-  assert.equal(h.html(), ""); assert.equal(h.reads.length, 0); assert.equal(h.writes.length, 0);
+test("guest and anonymous visitors are sent to Sign in and never claim or read an owner", async () => {
+  const h = setup(); h.render(); h.auth(null); await flush(); h.render();
+  assert.deepEqual(h.calls.replacements, ["/signin?next=%2Fusername"]); assert.equal(h.html(), "");
+  const anonymous = setup(); anonymous.render(); anonymous.auth(ownerId, "INITIAL_SESSION", true); await flush(); anonymous.render();
+  assert.deepEqual(anonymous.calls.replacements, ["/signin?next=%2Fusername"]); assert.equal(anonymous.reads.length, 0); assert.equal(anonymous.writes.length, 0);
 });
-test("existing username removes the gate without an extra redirect or write", async () => {
-  const h = setup(); await load(h, ready()); assert.equal(h.html(), ""); assert.equal(h.writes.length, 0); assert.equal(h.calls.reloads, 0);
+test("a guest keeps a safe next through Sign in, and an unsafe next is dropped", async () => {
+  const h = setup(); h.query("next=/receive"); h.render(); h.auth(null); await flush(); h.render();
+  assert.deepEqual(h.calls.replacements, [`/signin?next=${encodeURIComponent("/username?next=%2Freceive")}`]);
+  const unsafe = setup(); unsafe.query("next=//evil.example"); unsafe.render(); unsafe.auth(null); await flush(); unsafe.render();
+  assert.deepEqual(unsafe.calls.replacements, ["/signin?next=%2Fusername"]);
 });
-
-test("a slow initial username read never flashes the claim popup for an existing account", async () => {
+test("an existing username is shown read-only without a write, a toast or a redirect", async () => {
+  const h = setup(); await load(h, ready());
+  assert.equal(h.input()!.props.readOnly, true); assert.equal(h.input()!.props.value, "fixture_user");
+  assert.ok(h.html().includes(entryCopy("en", "@{name} is your username.", { name: "fixture_user" })));
+  assert.equal(h.claimButton().props.disabled, true); assert.equal(h.writes.length, 0); assert.deepEqual(h.calls.toasts, []); assert.deepEqual(h.calls.replacements, []);
+});
+test("a slow initial read never offers the claim field to an existing account", async () => {
   const h = setup(); h.render(); h.auth(ownerId); await flush();
-  assert.equal(h.reads.length, 1);
-  assert.equal(h.html(), "", "checking is not evidence that a username needs claiming");
-  h.path("/vaults"); h.render(); h.auth(ownerId, "TOKEN_REFRESHED"); await flush();
-  assert.equal(h.html(), ""); assert.equal(h.reads.length, 1);
-  h.reads[0].result.resolve(ready()); await flush(); assert.equal(h.html(), "");
+  assert.equal(h.reads.length, 1); assert.equal(h.input(), undefined, "checking is not evidence that a username needs claiming");
+  assert.ok(h.html().includes(usernameOnboardingCopy("en").checking));
+  h.auth(ownerId, "TOKEN_REFRESHED"); await flush(); assert.equal(h.reads.length, 1);
+  h.reads[0].result.resolve(ready()); await flush(); assert.equal(h.input()!.props.readOnly, true);
 });
-
-test("new users see the mandatory claim only after the registry confirms it is missing", async () => {
-  const h = setup(); h.render(); h.auth(ownerId); await flush();
-  assert.equal(h.html(), "");
-  h.reads[0].result.resolve(required()); await flush();
-  assert.match(h.html(), /<dialog/); assert.match(h.html(), /<form/);
+test("the editable field appears only after the registry confirms the name is missing", async () => {
+  const h = setup(); h.render(); h.auth(ownerId); await flush(); assert.equal(h.input(), undefined);
+  h.reads[0].result.resolve(required()); await flush(); assert.equal(h.input()!.props.readOnly, false);
 });
-
-test("verification failures offer recovery without falsely asking to claim an existing username", async () => {
+test("verification failures offer recovery without asking to claim an existing username", async () => {
   const h = setup(); await load(h, { status: "unavailable" });
-  assert.match(h.html(), /<dialog/); assert.doesNotMatch(h.html(), /<form/);
-  assert.ok(!h.html().includes(usernameOnboardingCopy("en").title));
-  assert.ok(h.html().includes(usernameOnboardingCopy("en").unavailable));
+  assert.equal(h.input(), undefined); assert.ok(h.html().includes(usernameOnboardingCopy("en").unavailable));
+  assert.equal(h.claimButton().props.disabled, true);
 });
-for (const locale of LOCALES) test(`${locale}: required popup renders a labelled native dialog with no skip or dismiss control`, async () => {
-  const h = setup(locale); await load(h); const html = h.html(); assert.ok(html.includes(usernameOnboardingCopy(locale).title));
-  assert.match(html, /<dialog/); assert.match(html, /aria-labelledby="username-title"/); assert.match(html, /minLength="3"/); assert.match(html, /maxLength="32"/);
-  assert.doesNotMatch(html, /Skip|Maybe later|Dismiss|aria-label="Close"/);
-  assert.equal(h.node("button").props.disabled, true); let prevented = false;
-  (h.node("dialog").props.onCancel as (e: unknown) => void)({ preventDefault() { prevented = true; } }); assert.equal(prevented, true);
+for (const locale of LOCALES) test(`${locale}: the optional screen has Back, the source copy, a labelled field and no blocking dialog`, async () => {
+  const h = setup(locale); await load(h); const html = h.html();
+  for (const phrase of ["Choose a username", "People send you money by this name.", "You can't change your username after you claim it.", "3 to 32 letters, numbers or underscores.", "Claim"] as const)
+    assert.ok(html.includes(entryCopy(locale, phrase).replaceAll("'", "&#x27;")), `${locale}: ${phrase}`);
+  assert.match(html, new RegExp(`aria-label="${entryCopy(locale, "Back")}"`)); assert.doesNotMatch(html, /<dialog/);
+  assert.equal(h.input()!.props["aria-label"], entryCopy(locale, "Username")); assert.equal(h.input()!.props.maxLength, 33);
+  assert.equal(h.claimButton().props.disabled, true);
 });
-test("claim normalizes input, locks duplicate submission and reloads only after verified success", async () => {
-  const h = setup(); await load(h); h.input("@Fixture_User"); const first = h.submit(); const second = h.submit();
-  assert.equal(h.writes.length, 1); assert.equal(h.writes[0].owner, ownerId); assert.equal(h.writes[0].name, "fixture_user"); assert.equal(h.calls.reloads, 0);
-  assert.equal(h.node("input").props.disabled, true); h.writes[0].result.resolve({ ok: true, ownerId, handle: "fixture_user" }); await first; await second;
-  assert.equal(h.calls.reloads, 1);
+test("Receive's reason replaces the first line when it asked for the claim", async () => {
+  const h = setup(); h.query("next=/receive"); await load(h);
+  assert.ok(h.html().includes(entryCopy("en", "You need a username to receive money. People send to it by name.")));
 });
-test("invalid username never invokes registration", async () => {
-  const h = setup(); await load(h); h.input("bad name"); await h.submit(); assert.equal(h.writes.length, 0); assert.match(h.html(), /role="alert"/);
+test("available and taken are read from the registry as the person types, and a stale answer is ignored", async () => {
+  const h = setup(); await load(h);
+  h.type("ab"); await h.runTimers(); assert.equal(h.lookups.length, 0, "two characters are still being typed");
+  h.type("first_name"); await h.runTimers(); h.type("@Second_Name"); await h.runTimers();
+  assert.deepEqual(h.lookups.map(x => x.name), ["first_name", "second_name"]);
+  h.lookups[1].result.resolve("taken"); await flush(); h.lookups[0].result.resolve("available"); await flush();
+  assert.ok(h.html().includes(entryCopy("en", "@{name} is taken. Try another.", { name: "second_name" }))); assert.equal(h.claimButton().props.disabled, true);
+  await available(h, "free_name"); assert.ok(h.html().includes(entryCopy("en", "@{name} is available", { name: "free_name" })));
+  assert.equal(h.claimButton().props.disabled, false);
+  h.type("bad name"); await h.runTimers(); assert.ok(h.html().includes(entryCopy("en", "Use 3–32 letters, numbers or underscores.")));
+  assert.equal(h.claimButton().props.disabled, true); assert.equal(h.lookups.length, 3);
 });
-for (const code of ["taken", "failed", "invalid"] as const) test(`a ${code} response stays in the popup with retryable input`, async () => {
-  const h = setup(); await load(h); h.input("fixture_user"); const promise = h.submit(); h.writes[0].result.resolve({ ok: false, code }); await promise;
-  assert.ok(h.html().includes(usernameOnboardingCopy("en")[code])); assert.equal(h.calls.reloads, 0); assert.equal(h.node("input").props.disabled, false);
+test("claim normalizes input, locks duplicate submission and continues only after verified success", async () => {
+  const h = setup(); h.query("next=/receive"); await load(h); await available(h, "fixture_user", "available", " @Fixture_User ");
+  const first = h.claim(); const second = h.submit();
+  assert.equal(h.writes.length, 1); assert.equal(h.writes[0].owner, ownerId); assert.equal(h.writes[0].name, "fixture_user");
+  assert.deepEqual(h.calls.toasts, []); assert.equal(h.input()!.props.disabled, true);
+  h.writes[0].result.resolve({ ok: true, ownerId, handle: "fixture_user" }); await first; await second;
+  assert.deepEqual(h.calls.toasts, [entryCopy("en", "@{name} is yours", { name: "fixture_user" })]);
+  assert.deepEqual(h.calls.replacements, ["/receive"]); assert.equal(h.calls.backs, 0);
 });
-test("pending outcome blocks another claim and checks the existing hash read-only", async () => {
-  const h = setup(); await load(h); h.input("fixture_user"); const promise = h.submit(); h.writes[0].result.resolve({ ok: false, code: "pending", hash: "a".repeat(64) }); await promise;
-  assert.doesNotMatch(h.html(), /<form/); assert.ok(h.html().includes(usernameOnboardingCopy("en").pending));
+test("without next a claim goes back where it began", async () => {
+  const h = setup(); await load(h); await available(h); const promise = h.claim();
+  h.writes[0].result.resolve({ ok: true, ownerId, handle: "fixture_user" }); await promise;
+  assert.equal(h.calls.backs, 1); assert.deepEqual(h.calls.replacements, []);
+});
+test("an invalid username never invokes registration", async () => {
+  const h = setup(); await load(h); h.type("bad name"); await h.submit(); assert.equal(h.writes.length, 0); assert.match(h.html(), /role="alert"/);
+});
+for (const code of ["taken", "failed", "invalid"] as const) test(`a ${code} response stays on the screen with retryable input`, async () => {
+  const h = setup(); await load(h); await available(h); const promise = h.claim(); h.writes[0].result.resolve({ ok: false, code }); await promise;
+  const words = code === "taken" ? entryCopy("en", "@{name} is taken. Try another.", { name: "fixture_user" }) : usernameOnboardingCopy("en")[code];
+  assert.ok(h.html().includes(words)); assert.deepEqual(h.calls.toasts, []); assert.equal(h.input()!.props.disabled, false);
+});
+test("a pending outcome blocks another claim and checks the existing hash read-only", async () => {
+  const h = setup(); await load(h); await available(h); const promise = h.claim(); h.writes[0].result.resolve({ ok: false, code: "pending", hash: "a".repeat(64) }); await promise;
+  assert.equal(h.input(), undefined); assert.ok(h.html().includes(usernameOnboardingCopy("en").pending)); assert.equal(h.claimButton().props.disabled, true);
   h.retry(); await flush(); assert.deepEqual(h.calls.statusChecks, ["a".repeat(64)]); assert.equal(h.writes.length, 1);
-  h.reads[1].result.resolve(ready()); await flush(); assert.equal(h.calls.reloads, 1);
+  assert.equal(h.reads[1].refresh, true); h.reads[1].result.resolve(ready()); await flush();
+  assert.deepEqual(h.calls.toasts, [entryCopy("en", "@{name} is yours", { name: "fixture_user" })]);
 });
-test("transport rejection never reports success or enables a blind resubmit", async () => {
-  const h = setup(); await load(h); h.input("fixture_user"); const promise = h.submit(); h.writes[0].result.reject(Error("Transport interrupted")); await promise;
-  assert.doesNotMatch(h.html(), /<form/); assert.ok(h.html().includes(usernameOnboardingCopy("en").pending)); assert.equal(h.calls.reloads, 0);
+test("a transport rejection never reports success or enables a blind resubmit", async () => {
+  const h = setup(); await load(h); await available(h); const promise = h.claim(); h.writes[0].result.reject(Error("Transport interrupted")); await promise;
+  assert.equal(h.input(), undefined); assert.ok(h.html().includes(usernameOnboardingCopy("en").pending)); assert.deepEqual(h.calls.toasts, []);
+  assert.equal(h.claimButton().props.disabled, true);
 });
 test("a confirmed failed transaction allows a fresh claim only after a fresh owner read", async () => {
-  const h = setup(); await load(h); h.input("fixture_user"); const promise = h.submit(); h.writes[0].result.resolve({ ok: false, code: "pending", hash: "a".repeat(64) }); await promise;
+  const h = setup(); await load(h); await available(h); const promise = h.claim(); h.writes[0].result.resolve({ ok: false, code: "pending", hash: "a".repeat(64) }); await promise;
   h.txResult({ ok: false, error: "Confirmed failure" }); h.retry(); await flush(); h.reads[1].result.resolve(required()); await flush();
-  assert.match(h.html(), /<form/); assert.equal(h.writes.length, 1);
+  assert.equal(h.input()!.props.readOnly, false); assert.equal(h.writes.length, 1);
 });
-test("account switch immediately clears the old input and discards a delayed old save", async () => {
-  const h = setup(); await load(h); h.input("old_name"); const promise = h.submit();
+test("an account switch clears the old input at once and discards a delayed old save", async () => {
+  const h = setup(); await load(h); await available(h, "old_name"); const promise = h.claim();
   h.auth(otherId, "SIGNED_IN"); await flush(); assert.doesNotMatch(h.html(), /old_name/);
   h.reads[1].result.resolve(required(otherId)); await flush(); h.writes[0].result.resolve({ ok: true, ownerId, handle: "old_name" }); await promise;
-  assert.equal(h.calls.reloads, 0); assert.match(h.html(), /<dialog/);
+  assert.deepEqual(h.calls.toasts, []); assert.equal(h.input()!.props.value, "");
 });
-test("late owner read cannot release the new owner's popup", async () => {
+test("a late owner read cannot release the new owner's field", async () => {
   const h = setup(); h.render(); h.auth(ownerId); await flush(); h.auth(otherId, "SIGNED_IN"); await flush();
-  h.reads[1].result.resolve(required(otherId)); await flush(); h.reads[0].result.resolve(ready()); await flush(); assert.match(h.html(), /<form/);
+  h.reads[1].result.resolve(required(otherId)); await flush(); h.reads[0].result.resolve(ready()); await flush();
+  assert.equal(h.input()!.props.readOnly, false);
 });
 test("an unexpected response owner fails closed", async () => {
-  const h = setup(); await load(h, ready(otherId)); assert.ok(h.html().includes(usernameOnboardingCopy("en").unavailable)); assert.doesNotMatch(h.html(), /<form/);
+  const h = setup(); await load(h, ready(otherId)); assert.ok(h.html().includes(usernameOnboardingCopy("en").unavailable)); assert.equal(h.input(), undefined);
 });
-test("token refresh and route changes do not refetch registry on every click", async () => {
-  const h = setup(); await load(h, ready()); h.auth(ownerId, "TOKEN_REFRESHED"); h.path("/circles/tino-relief"); h.render(); await flush();
+test("token refresh does not refetch the registry, and leaving unsubscribes", async () => {
+  const h = setup(); await load(h, ready()); h.auth(ownerId, "TOKEN_REFRESHED"); h.render(); await flush();
   assert.equal(h.reads.length, 1); assert.equal(h.calls.subscriptions, 1); h.cleanup(); assert.equal(h.calls.unsubscriptions, 1);
 });
-test("legal, sign-in and wallet recovery are reachable without dismissing the requirement", async () => {
-  const h = setup(); await load(h); h.path("/privacy"); assert.equal(h.html(), ""); h.path("/send"); assert.match(h.html(), /<dialog/);
-  h.path("/signin"); assert.equal(h.html(), ""); h.path("/wallet/setup"); assert.equal(h.html(), "");
+test("a missing wallet offers setup, not a registry write or an invented identity", async () => {
+  const h = setup(); await load(h, { status: "wallet_missing", ownerId }); assert.match(h.html(), /\/wallet\/setup\?next=%2Fusername/);
+  assert.equal(h.input(), undefined); assert.equal(h.writes.length, 0);
 });
-test("missing wallet offers setup, not registry mutation or an invented identity", async () => {
-  const h = setup(); await load(h, { status: "wallet_missing", ownerId }); assert.match(h.html(), /\/wallet\/setup\?next=/); assert.doesNotMatch(h.html(), /<form/); assert.equal(h.writes.length, 0);
-});
-
-test("wallet and sign-in recovery preserve the original deep-link query", async () => {
-  const h = setup(); h.path("/send"); h.query("to=fixture_user&amount=5");
-  await load(h, { status: "wallet_missing", ownerId });
-  const html = h.html(); assert.match(html, /next=%2Fsend%3Fto%3Dfixture_user%26amount%3D5/);
-  assert.ok(html.includes("/wallet/setup?next=")); assert.ok(html.includes("/signin?next="));
+test("without Supabase the screen sends the visitor to Sign in and reads nothing", async () => {
+  const h = setup("en", false, false); h.render(); h.render();
+  assert.deepEqual(h.calls.replacements, ["/signin?next=%2Fusername"]); assert.equal(h.calls.subscriptions, 0); assert.equal(h.reads.length, 0);
 });
 test("local demonstration cannot hit Auth or registry mutations", async () => {
-  const h = setup("en", true); h.render(); h.input("local_name"); await h.submit(); assert.deepEqual(h.calls.replacements, ["/app"]);
-  assert.equal(h.calls.subscriptions, 0); assert.equal(h.reads.length, 0); assert.equal(h.writes.length, 0);
+  const h = setup("en", true); h.render(); h.type("local_name"); await h.runTimers(); await h.claim();
+  assert.equal(h.localStorage.get("preview-username"), "local_name"); assert.equal(h.calls.backs, 1);
+  assert.equal(h.calls.subscriptions, 0); assert.equal(h.reads.length, 0); assert.equal(h.writes.length, 0); assert.equal(h.lookups.length, 0);
 });

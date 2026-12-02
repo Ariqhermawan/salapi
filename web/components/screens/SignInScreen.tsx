@@ -3,10 +3,13 @@
 import { useRef, useState, useTransition, type FormEvent } from "react";
 import Image from "next/image";
 import { useRouter, useSearchParams } from "next/navigation";
+import { RiGoogleFill, RiUserAddLine } from "@remixicon/react";
 import { createSupabaseBrowser } from "@/lib/supabase/client";
 import { supabaseConfigured } from "@/lib/supabase/env";
-import { Btn, Wordmark, PoweredByStellar } from "@/components/ui/kit";
 import { useT } from "@/components/I18nProvider";
+import { entryCopy } from "@/lib/i18n/home-entry";
+import { markSignInPending } from "@/lib/entry-toast";
+import { useGoBack } from "@/lib/ui/useGoBack";
 import { moneyCopy, moneyMessage } from "@/lib/i18n/revamp-money";
 import { authRedirectPath } from "@/lib/authRedirect";
 import { safeAppFallback } from "@/lib/ui/app-navigation";
@@ -17,14 +20,15 @@ import { applySignInReferral } from "@/app/referral-actions";
 import { signupReturnPath } from "@/lib/referral";
 import styles from "./SignInPreview.module.css";
 
-function GoogleMonochromeMark() {
-  return <span aria-hidden style={{ color: "#5f6368", fontFamily: "Arial, sans-serif", fontSize: 16, fontWeight: 700, lineHeight: "18px" }}>G</span>;
-}
-
-export default function SignInScreen() {
+/** Figma v4.0 · 01 Sign in (source `Arrive.tsx`, `SignIn01`). Google signs in and continues to `next`;
+ *  Cancel goes back to the screen the person was on (source `backOut`), never on to `next`. A referral
+ *  link shows who invited the person (01b). The email path is kept for accounts that use it. */
+export default function SignInScreen({ invitedBy = null }: { invitedBy?: string | null }) {
   const router = useRouter();
   const { t, locale } = useT();
   const m = moneyCopy(locale);
+  const e = (phrase: Parameters<typeof entryCopy>[1], vars?: Record<string, string>) => entryCopy(locale, phrase, vars);
+  const cancel = useGoBack("/app");
   const searchParams = useSearchParams();
   const requestedNext = searchParams?.get("next") ?? null;
   const [pending, start] = useTransition();
@@ -65,6 +69,8 @@ export default function SignInScreen() {
       // User-click OAuth handoff cookie; not a render-time global mutation.
       // eslint-disable-next-line react-hooks/immutability
       document.cookie = `salapi_auth_next=${encodeURIComponent(oauthNext)}; Path=/; Max-Age=600; SameSite=Lax`;
+      // The app says "Signed in" (or whose link it joined with) once Google sends the person back with a session.
+      if (!adminHost) markSignInPending(invitedBy);
       const supabase = createSupabaseBrowser();
       const { data, error } = await supabase.auth.signInWithOAuth({
         provider: "google",
@@ -119,6 +125,7 @@ export default function SignInScreen() {
         return;
       }
       form.reset();
+      if (!isAdminHost(window.location.hostname)) markSignInPending(invitedBy);
       let destination = next;
       if (!isAdminHost(window.location.hostname)) {
         destination = await applySignInReferral(next).catch(() => null) ?? signupReturnPath(next);
@@ -141,33 +148,27 @@ export default function SignInScreen() {
 
   return (
     <div className={styles.screen}>
-      <header className={styles.brand}><Wordmark size={20} /></header>
+      <header className={styles.brand}>
+        <Image src="/salapi-mark-prototype.svg" alt="" width={28} height={28} priority />
+        <span className={styles.wordmark}>Salapi<span>.</span></span>
+      </header>
 
       <main className={styles.middle}>
-        <Image className={styles.doodle} src="/prototype-causes/doodle-people.png" alt="" width={230} height={230} priority unoptimized />
-        <h1>{t("signin.signIn")}</h1>
-        <p>{t("signin.whyGoogleBody")}</p>
+        {/* The drawing is part of the centred block, so no band is left above or under the sign-in. */}
+        <Image className={styles.doodle} src="/prototype-causes/doodle-people.png" alt="" width={240} height={240} priority unoptimized />
+        <div className={styles.copy}>
+          {invitedBy ? <p className={styles.invited} data-testid="signin-invited"><RiUserAddLine size={16} aria-hidden="true" />{e("@{name} invited you", { name: invitedBy })}</p> : null}
+          <h1>{t("signin.signIn")}</h1>
+          <p>{t("signin.whyGoogleBody")}</p>
+        </div>
         {authError ? <div className={styles.alert} role="alert">{moneyMessage(locale, authError)}</div> : null}
 
         <div className={styles.actions}>
-          <Btn
-            kind={configured && !isLocalPreview ? "secondary" : "primary"}
-            disabled={working}
-            loading={working}
-            leading={configured && !working ? <GoogleMonochromeMark /> : undefined}
-            onClick={google}
-            style={configured && !isLocalPreview ? { background: "#fff", color: "#292b30", boxShadow: "inset 0 0 0 1px #e6e7eb", fontWeight: 500, letterSpacing: "-0.011em" } : { fontWeight: 500, letterSpacing: "-0.011em" }}
-          >
+          <button type="button" className={`${styles.btn} ${configured ? styles.google : styles.primary}`} disabled={working} aria-busy={working || undefined} onClick={google}>
+            {working && !emailMode ? <span className={styles.spinner} aria-hidden="true" /> : configured ? <RiGoogleFill size={18} aria-hidden="true" /> : null}
             {isLocalPreview ? m("Enter local preview") : !configured ? m("Explore demo") : busy && !emailMode ? t("signin.redirecting") : t("signin.google")}
-          </Btn>
-          <Btn
-            kind="quiet"
-            disabled={working}
-            onClick={isLocalPreview ? () => router.replace(isAdminHost(window.location.hostname) ? "/" : "/app") : enter}
-            style={{ background: "#e9eafa", color: "#3155dc", boxShadow: "none", fontWeight: 500, letterSpacing: "-0.011em" }}
-          >
-            {m("Cancel")}
-          </Btn>
+          </button>
+          <button type="button" className={`${styles.btn} ${styles.tint}`} disabled={working} onClick={adminHost ? () => router.replace("/") : cancel}>{e("Cancel")}</button>
         </div>
 
         {!isLocalPreview && <>
@@ -193,14 +194,15 @@ export default function SignInScreen() {
             </form>
           )}
         </>}
+
+        <p className={styles.smallPrint}>
+          {e("Explore Salapi on Stellar. Read the")} <a href="/terms">{e("terms")}</a> {e("and")} <a href="/privacy">{e("privacy")}</a> {e("information before using an account.")}
+        </p>
+        {!configured && !isLocalPreview ? <p className={styles.sandboxNote}>{t("signin.footerSandbox")}</p> : null}
       </main>
 
       <footer className={styles.footer}>
-        <p className={styles.smallPrint}>
-          {m("Explore Salapi on Stellar. Read the")} <a href="/terms">{m("Testnet terms")}</a> {m("and")} <a href="/privacy">{m("privacy information")}</a> {m("before using an account.")}
-        </p>
-        {!configured && !isLocalPreview ? <p className={styles.sandboxNote}>{t("signin.footerSandbox")}</p> : null}
-        <PoweredByStellar />
+        <p className={styles.poweredBy}>Powered by <span className={styles.stellar} role="img" aria-label="Stellar" /></p>
       </footer>
     </div>
   );

@@ -24,6 +24,7 @@ import { receiveDestination, receiveShareData } from "../lib/receive.ts";
 import type { AccountDetailsResult } from "../lib/account-details.ts";
 import * as contentCopy from "../lib/i18n/circles-content.ts";
 import * as adminHost from "../lib/admin-host.ts";
+import { entryCopy } from "../lib/i18n/home-entry.ts";
 
 type Element = { type: unknown; props: Record<string, unknown> };
 type Handler = (...args: unknown[]) => unknown;
@@ -167,6 +168,8 @@ function mount(name: typeof names[number], locale: Locale, options: { preview?: 
       if (dependency === "@/app/wallet-setup-actions") return { initializeWallet() { calls.serverWrites++; throw Error("Write forbidden"); } };
       if (dependency === "@/app/referral-actions") return { async applySignInReferral() { return null; } };
       if (dependency === "@/lib/referral") return { signupReturnPath };
+      if (dependency === "@/lib/i18n/home-entry") return { entryCopy };
+      if (dependency === "@/lib/entry-toast") return { markSignInPending: () => undefined };
       if (dependency === "@/lib/supabase/client") return { createSupabaseBrowser() {
         calls.auth++;
         if (name === "SignInScreen") return { auth: { async signInWithOAuth(input: { options: Record<string, unknown> }) {

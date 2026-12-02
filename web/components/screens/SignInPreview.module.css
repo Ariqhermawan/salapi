@@ -1,210 +1,59 @@
+/* Figma v4.0 · 01 Sign in, ported from the source (`Arrive.tsx`, `index.css`, `ariq-review.css`). The logo stays at
+   the top, "Powered by" at the bottom, and the sign-in itself sits in the middle of the height between them. */
 .screen {
-  box-sizing: border-box;
-  display: flex;
-  min-height: 100%;
-  flex-direction: column;
-  padding: 0 18px 18px;
-  --sl-ink: #171717;
-  --sl-sub: #5c5c5c;
-  --sl-surface: #fff;
-  --sl-line: #ebebeb;
-  --sl-glass-line: #1717170f;
-  --sl-glass-fill: #ffffffa6;
-  color-scheme: light;
-  background: #f7f7f7;
-  color: var(--sl-ink);
-  font-family: var(--font-geist-sans), system-ui, sans-serif;
+  --primary-base: #335cff; --alpha-primary-10: #476cff1a; --text-strong-950: #171717; --text-sub-600: #5c5c5c; --stroke-soft-200: #ebebeb;
+  --font: var(--font-geist-sans), Outfit, system-ui, sans-serif;
+  box-sizing: border-box; display: flex; min-height: 100%; flex-direction: column; padding: 16px 16px 20px;
+  color-scheme: light; background: #f7f7f7; color: var(--text-strong-950); font-family: var(--font);
 }
-
-.brand {
-  display: flex;
-  min-height: 48px;
-  flex: 0 0 auto;
-  align-items: center;
+.brand { display: flex; flex: 0 0 auto; align-items: center; gap: 10px; margin-bottom: 16px; padding: 0 4px; }
+.brand img { display: block; width: 28px; height: 28px; }
+.wordmark { font: 500 24px/28px var(--font); letter-spacing: -0.01em; }
+.wordmark > span { color: var(--primary-base); }
+.middle { display: flex; flex: 1 0 auto; flex-direction: column; justify-content: center; }
+.doodle { display: block; align-self: center; width: 240px; max-width: 100%; height: auto; aspect-ratio: 1; margin-bottom: 12px; opacity: 0.32; pointer-events: none; }
+.copy { text-align: center; }
+.copy h1 { margin: 0; font: 500 32px/40px var(--font); letter-spacing: -0.005em; }
+.copy > p:last-child { margin: 6px 0 0; color: var(--text-sub-600); font: 400 16px/24px var(--font); letter-spacing: -0.011em; text-wrap: pretty; }
+.invited {
+  display: inline-flex; align-items: center; gap: 6px; margin: 0 0 12px; padding: 4px 12px 4px 10px; border-radius: 999px;
+  background: var(--alpha-primary-10); color: var(--primary-base); font: 500 14px/20px var(--font);
 }
-
-.middle {
-  display: flex;
-  flex: 1 0 auto;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  padding: 12px 0 24px;
+.alert { box-sizing: border-box; margin-top: 12px; padding: 10px 12px; border: 1px solid #fecaca; border-radius: 12px; background: #fef2f2; color: #b42318; font-size: 14px; line-height: 20px; text-align: center; }
+.actions { display: grid; gap: 16px; margin-top: 20px; }
+.btn {
+  box-sizing: border-box; display: inline-flex; width: 100%; height: 52px; min-height: 52px; align-items: center; justify-content: center; gap: 6px; padding: 0 14px;
+  border: 1px solid transparent; border-radius: 999px; font: 500 16px/24px var(--font); letter-spacing: -0.011em; white-space: nowrap;
+  transition: scale 150ms ease-out;
 }
-
-.doodle {
-  display: block;
-  width: min(230px, 100%);
-  height: auto;
-  max-height: 230px;
-  margin: 0 auto 12px;
-  object-fit: contain;
-}
-
-.middle h1 {
-  margin: 0;
-  font-size: 30px;
-  font-weight: 600;
-  letter-spacing: -.025em;
-  line-height: 36px;
-  text-align: center;
-}
-
-.middle > p {
-  max-width: 320px;
-  margin: 6px 0 0;
-  color: #646b78;
-  font-size: 14px;
-  line-height: 21px;
-  text-align: center;
-}
-
-.alert {
-  width: min(320px, 100%);
-  box-sizing: border-box;
-  margin-top: 12px;
-  padding: 10px 12px;
-  border: 1px solid #fecaca;
-  border-radius: 12px;
-  background: #fef2f2;
-  color: #b42318;
-  font-size: 13px;
-  line-height: 1.4;
-  text-align: center;
-}
-
-.actions {
-  display: grid;
-  width: min(100%, 320px);
-  gap: 10px;
-  margin-top: 16px;
-}
-
-.actions :global(.sl-btn) {
-  width: 100%;
-  min-height: 48px;
-  border-radius: 999px;
-  font-size: 14px;
-}
-
+.btn:active:not(:disabled) { scale: 0.96; }
+.btn:disabled { cursor: not-allowed; opacity: 0.45; }
+.btn[aria-busy="true"] { cursor: wait; opacity: 1; }
+.btn:focus-visible, .emailToggle:focus-visible, .smallPrint a:focus-visible { outline: 2px solid var(--primary-base); outline-offset: 2px; }
+.google { border-color: var(--stroke-soft-200); background: #fff; color: var(--text-sub-600); }
+.primary { background: linear-gradient(180deg, #2547d0, #4d82ff); color: #fff; }
+.tint { background: var(--alpha-primary-10); color: var(--primary-base); }
+.spinner { width: 18px; height: 18px; border: 2px solid currentColor; border-top-color: transparent; border-radius: 999px; animation: spin 0.8s linear infinite; }
+@keyframes spin { to { rotate: 360deg; } }
 .emailToggle {
-  min-height: 44px;
-  margin-top: 7px;
-  padding: 4px 8px;
-  border: 0;
-  background: transparent;
-  color: #3155dc;
-  font: inherit;
-  font-size: 13px;
-  text-decoration: underline;
-  text-underline-offset: 2px;
-  cursor: pointer;
+  align-self: center; min-height: 44px; margin-top: 4px; padding: 4px 8px; border: 0; background: transparent; color: var(--text-sub-600);
+  font: 400 14px/20px var(--font); text-decoration: underline; text-underline-offset: 2px; cursor: pointer;
 }
-
-.emailToggle:disabled {
-  color: #7a8190;
-  cursor: not-allowed;
-}
-
-.emailForm {
-  display: grid;
-  width: min(100%, 320px);
-  gap: 10px;
-  margin-top: 4px;
-}
-
-.emailHelp {
-  color: #646b78;
-  font-size: 12px;
-  line-height: 18px;
-}
-
-.emailForm label {
-  display: grid;
-  gap: 5px;
-  font-size: 13px;
-}
-
-.emailForm input {
-  box-sizing: border-box;
-  width: 100%;
-  padding: 12px;
-  border: 1px solid var(--sl-glass-line, #dfe2e8);
-  border-radius: 10px;
-  background: #fff;
-  color: var(--sl-ink);
-  font: inherit;
-  font-size: 16px;
-}
-
-.emailForm > button {
-  min-height: 48px;
-  padding: 12px;
-  border: 0;
-  border-radius: 999px;
-  background: linear-gradient(180deg, #2547d0, #4d82ff);
-  color: #fff;
-  font: inherit;
-  font-weight: 650;
-  cursor: pointer;
-}
-
-.emailForm > button:disabled {
-  cursor: wait;
-  opacity: .55;
-}
-
-.footer {
-  display: flex;
-  flex: 0 0 auto;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  padding: 8px 0 max(8px, env(safe-area-inset-bottom, 0px));
-  text-align: center;
-}
-
-.smallPrint {
-  max-width: 340px;
-  margin: 0 0 16px;
-  color: #646b78;
-  font-size: 12px;
-  line-height: 18px;
-}
-
-.smallPrint a {
-  color: #3155dc;
-  text-decoration: underline;
-  text-underline-offset: 2px;
-}
-
-.sandboxNote {
-  max-width: 340px;
-  margin: -8px 0 12px;
-  color: #646b78;
-  font-size: 11px;
-  line-height: 16px;
-}
-
-@media (max-height: 700px) {
-  .middle { padding-top: 0; padding-bottom: 10px; }
-  .doodle { width: min(190px, 55vw); max-height: 190px; margin-bottom: 8px; }
-  .middle h1 { font-size: 28px; line-height: 34px; }
-  .footer { padding-top: 4px; }
-  .smallPrint { margin-bottom: 10px; }
-}
-
-@media (max-height: 600px) {
-  .screen { padding-bottom: 8px; }
-  .brand { min-height: 40px; }
-  .middle { padding-bottom: 4px; }
-  .doodle { width: min(150px, 45vw); max-height: 150px; margin-bottom: 6px; }
-  .middle h1 { font-size: 26px; line-height: 30px; }
-  .middle > p { margin-top: 4px; font-size: 13px; line-height: 18px; }
-  .actions { gap: 8px; margin-top: 10px; }
-  .actions :global(.sl-btn) { min-height: 44px; }
-  .emailToggle { min-height: 44px; margin-top: 2px; }
-  .footer { padding: 0 0 max(4px, env(safe-area-inset-bottom, 0px)); }
-  .smallPrint { margin-bottom: 6px; font-size: 11px; line-height: 15px; }
-  .sandboxNote { margin: -4px 0 6px; }
-}
+.emailToggle:disabled { color: #a3a3a3; cursor: not-allowed; }
+.emailForm { display: grid; gap: 10px; margin-top: 4px; }
+.emailHelp { color: var(--text-sub-600); font-size: 14px; line-height: 20px; }
+.emailForm label { display: grid; gap: 6px; font: 500 14px/20px var(--font); }
+.emailForm input { box-sizing: border-box; width: 100%; height: 44px; padding: 0 12px; border: 1px solid var(--stroke-soft-200); border-radius: 10px; background: #fff; color: var(--text-strong-950); font: 400 16px/24px var(--font); }
+.emailForm input:focus-visible { border-color: var(--primary-base); outline: none; box-shadow: 0 0 0 3px var(--alpha-primary-10); }
+.emailForm > button { height: 52px; border: 0; border-radius: 999px; background: linear-gradient(180deg, #2547d0, #4d82ff); color: #fff; font: 500 16px/24px var(--font); cursor: pointer; }
+.emailForm > button:disabled { cursor: wait; opacity: 0.55; }
+.smallPrint { margin: 16px 0 0; color: var(--text-sub-600); font: 400 14px/20px var(--font); letter-spacing: -0.006em; text-align: center; }
+.smallPrint a { color: var(--primary-base); font-weight: 500; text-decoration: underline; text-underline-offset: 2px; }
+.sandboxNote { margin: 8px 0 0; color: var(--text-sub-600); font-size: 12px; line-height: 16px; text-align: center; }
+.footer { display: flex; flex: 0 0 auto; justify-content: center; margin-top: 20px; padding-bottom: env(safe-area-inset-bottom, 0px); }
+.poweredBy { display: inline-flex; align-items: center; gap: 6px; margin: 0; color: var(--text-sub-600); font: 400 14px/20px var(--font); }
+.stellar { display: inline-block; width: 68px; height: 17px; background: var(--text-strong-950); -webkit-mask: url('/illustrations/home-stellar-mask.png') center / contain no-repeat; mask: url('/illustrations/home-stellar-mask.png') center / contain no-repeat; }
+@media (max-height: 700px) { .doodle { width: 190px; } .copy h1 { font-size: 28px; line-height: 34px; } }
+@media (max-height: 600px) { .doodle { width: 150px; } .actions { gap: 10px; margin-top: 14px; } }
+@media (hover: hover) and (pointer: fine) { .google:hover:not(:disabled) { background: #fafafa; } .tint:hover:not(:disabled) { background: #476cff26; } }
+@media (prefers-reduced-motion: reduce) { .btn { transition: none; } .spinner { animation: none; } }

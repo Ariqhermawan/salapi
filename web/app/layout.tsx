@@ -17,7 +17,7 @@ import AppScrollReset from "@/components/AppScrollReset";
 import RouteMotion from "@/components/RouteMotion";
 import SuccessFeedback from "@/components/SuccessFeedback";
 import { MarketPricesProvider } from "@/components/MarketPricesProvider";
-import UsernameOnboarding from "@/components/UsernameOnboarding";
+import EntryToast from "@/components/EntryToast";
 import PrototypeRoomFill from "@/components/PrototypeRoomFill";
 import ResponsiveFrameTheme from "@/components/ResponsiveFrameTheme";
 
@@ -84,7 +84,7 @@ export default async function RootLayout({
         <PwaRegister />
         <I18nProvider>
           <MarketPricesProvider>
-          <Suspense fallback={null}><UsernameOnboarding /></Suspense>
+          <Suspense fallback={null}><EntryToast /></Suspense>
           <Suspense fallback={null}><AppScrollReset /></Suspense>
           <div className="sl-shell sl-shell-preview flex min-h-dvh w-full flex-col lg:flex-row lg:items-center lg:justify-center lg:gap-12 xl:gap-20">
             <div className="sl-preview-device-slot">
