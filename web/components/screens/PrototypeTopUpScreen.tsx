@@ -1,102 +1,81 @@
 "use client";
 
+// Figma v4.2 · 51a Top up, choose a currency; 51 (IDR), 51e (PHP) and 51f (USDC): src/screens/TopUp51.tsx.
+// Fiat providers are not connected in Salapi, so their rows stay visible and disabled ("Coming soon") until a
+// provider checkout exists. USDC comes from another Stellar wallet (Receive) or Circle's public Testnet faucet.
 import { useRouter } from "next/navigation";
-import { AppBar, IconButton, Ico, PoweredByStellar } from "@/components/ui/kit";
-import { useGoBack } from "@/lib/ui/useGoBack";
+import { RiBankCardLine, RiBankLine, RiDropLine } from "@remixicon/react";
+import { PoweredByStellar } from "@/components/ui/kit";
+import { useT } from "@/components/I18nProvider";
+import { walletCopy } from "@/lib/i18n/wallet-parity";
+import { comeBack, comeBackPath } from "@/lib/ui/come-back";
 import { isLocalPreview } from "@/lib/local-preview";
-import PrototypeDoodle from "./PrototypeDoodle";
-import styles from "./PrototypeTopUpScreen.module.css";
+import { CurrencyChoice, Doodle, ListRow, MethodCard, Rows, WalletHeader, walletStyles as kit } from "@/components/wallet/WalletKit";
+import { BrandBadge, BrandMarks, CARDS, E_WALLETS, ID_BANKS, PH_BANKS } from "@/components/wallet/BrandMarks";
 
 type Currency = "IDR" | "PHP" | "USDC";
-const CURRENCIES: { id: Currency; name: string; description: string }[] = [
-  { id: "IDR", name: "Indonesian rupiah", description: "QRIS, virtual account or card" },
-  { id: "PHP", name: "Philippine peso", description: "Bank transfer or card" },
-  { id: "USDC", name: "USDC", description: "From a crypto wallet on Stellar" },
-];
 
-function BankGlyph() {
-  return <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m2.5 7 7.5-4 7.5 4M4 8.5h12M5.5 8.5v7m4.5-7v7m4.5-7v7M3 16.5h14M2.5 18h15" /></svg>;
-}
-
-function CardGlyph() {
-  return <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="2.5" y="4" width="15" height="12" rx="2" /><path d="M3 8h14m-11 4h3" /></svg>;
-}
-
-function WalletGlyph() {
-  return <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="4.5" width="14" height="12" rx="2" /><path d="M3 7h14m-5 4h2" /></svg>;
-}
-
-function DropGlyph() {
-  return <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M10 2.5c-1.8 2.7-5 6.4-5 9.7a5 5 0 1 0 10 0c0-3.3-3.2-7-5-9.7Z" /><path d="M7.5 12.5a2.5 2.5 0 0 0 2.5 2" /></svg>;
-}
-
-function Brand({ name, label }: { name: string; label?: string }) {
-  return <span className={styles.brand} aria-label={label ?? name}><img src={`/prototype-payment-logos/${name.toLowerCase()}.svg`} alt="" /></span>;
-}
-
-function Marks({ names, label }: { names: string[]; label: string }) {
-  return <span className={styles.markLine} role="img" aria-label={`${label} ${names.join(", ")}`}>
-    {names.map(name => <Brand key={name} name={name} />)}{names.includes("ShopeePay") ? <span className={styles.wordMark}>ShopeePay</span> : null}
-  </span>;
-}
-
-function Method({ badge, title, description, tag, mark, extra, onClick, disabled = false }: {
-  badge: React.ReactNode; title: string; description?: string; tag?: string; mark?: string; extra?: React.ReactNode;
-  onClick?: () => void; disabled?: boolean;
-}) {
-  return <button className={styles.method} type="button" onClick={onClick} disabled={disabled}>
-    <span className={styles.badge}>{badge}</span>
-    <span className={styles.copy}>
-      <span className={styles.name}>{title}{mark ? <Brand name={mark} /> : null}</span>
-      {description ? <span className={styles.note}>{description}</span> : null}
-      {extra}
-    </span>
-    {tag ? <span className={styles.tag}>{tag}</span> : null}
-  </button>;
-}
-
-export default function PrototypeTopUpScreen({ onFaucet, initialCurrency, initialAmount, localPreview = isLocalPreview }: { onFaucet: () => void; initialCurrency?: Currency; initialAmount?: string; localPreview?: boolean }) {
+export default function PrototypeTopUpScreen({ onFaucet, initialCurrency, initialAmount, localPreview = isLocalPreview, next }: { onFaucet: () => void; initialCurrency?: Currency; initialAmount?: string; localPreview?: boolean; next?: string }) {
   const router = useRouter();
-  const goBack = useGoBack("/");
+  const { locale } = useT();
+  const w = walletCopy(locale);
   const currency = initialCurrency ?? null;
+  const back = comeBackPath(next);
   const amountQuery = initialAmount ? `&amount=${Math.round(Number(initialAmount) * 100)}` : "";
-  const chooseCurrency = (next: Currency) => router.replace(`/topup?cur=${next.toLowerCase()}${amountQuery}`);
+  const nextQuery = back ? `&next=${encodeURIComponent(back)}` : "";
+  // The choice changes this screen and is not a step of its own, so Back still leaves the flow.
+  const chooseCurrency = (choice: Currency) => router.replace(`/topup?cur=${choice.toLowerCase()}${amountQuery}${nextQuery}`);
   const openProvider = (via: "qris" | "card" | "va", cur: Currency) =>
-    router.push(`/topup?method=provider&channel=${via}&cur=${cur.toLowerCase()}${amountQuery}`);
+    router.push(`/topup?method=provider&channel=${via}&cur=${cur.toLowerCase()}${amountQuery}${nextQuery}`);
+  const leave = () => comeBack(router, "topup", back, "/");
+  const live = localPreview;
+  const soon = live ? undefined : w("Coming soon");
+  const disconnected = w("Payment provider not connected yet");
+  const options = [
+    { id: "IDR" as const, name: w("Indonesian rupiah"), description: w("QRIS, virtual account or card") },
+    { id: "PHP" as const, name: w("Philippine peso"), description: w("Bank transfer or card") },
+    { id: "USDC" as const, name: "USDC", description: w("From a crypto wallet on Stellar") },
+  ];
 
-  return <div className={styles.screen}>
-    <AppBar leading={<IconButton ariaLabel="Back" onClick={goBack}>{Ico.back({})}</IconButton>} title="Add money" />
-    {!currency ? <section className={styles.currencyChooser}>
-      <h2>Choose a currency</h2>
-      <div role="radiogroup" aria-label="Currency">
-        {CURRENCIES.map(item => <button key={item.id} type="button" role="radio" aria-checked={false} className={styles.currencyOption} onClick={() => chooseCurrency(item.id)}>
-          <img src={`/prototype-money/${item.id.toLowerCase()}.svg`} alt="" width="32" height="32" />
-          <span><strong>{item.id === item.name ? item.id : `${item.id} · ${item.name}`}</strong><small>{item.description}</small></span><i />
-        </button>)}
-      </div>
-      <PrototypeDoodle />
-    </section> : <>
-      <nav className={styles.currencyTabs} role="tablist" aria-label="Currency">
-        {CURRENCIES.map(item => <button key={item.id} type="button" role="tab" aria-selected={currency === item.id} onClick={() => chooseCurrency(item.id)}>{item.id}</button>)}
-      </nav>
-      <div className={styles.methods}>
+  return <div className={kit.screen} data-topup-screen="true">
+    <WalletHeader title={w("Add money")} backLabel={w("Back")} onBack={leave} />
+    {currency === null ? <div className={kit.shortBody}>
+      <CurrencyChoice value={null} options={options} onChange={chooseCurrency} title={w("Choose a currency")} groupLabel={w("Currency")} />
+      <Doodle />
+    </div> : <>
+      <CurrencyChoice value={currency} options={options} onChange={chooseCurrency} title={w("Choose a currency")} groupLabel={w("Currency")} />
+      <div className={kit.methods}>
         {currency === "IDR" && <>
-          <Method badge="QR" title="QRIS" mark="qris" description={localPreview ? "Instant · No fee" : "Payment provider not connected yet"} tag={localPreview ? undefined : "Coming soon"} extra={<><Marks names={["GoPay", "OVO", "DANA", "ShopeePay"]} label="E-wallets:"/><Marks names={["BCA", "Mandiri", "BNI", "BRI"]} label="Bank apps:"/></>} onClick={() => openProvider("qris", currency)} disabled={!localPreview} />
-          <Method badge={<BankGlyph />} title="Virtual account" description={localPreview ? "Bank transfer to a virtual account number" : "Payment provider not connected yet"} tag={localPreview ? undefined : "Coming soon"} extra={<Marks names={["BCA", "Mandiri", "BNI", "BRI"]} label="Banks:"/>} onClick={() => openProvider("va", currency)} disabled={!localPreview} />
-          <Method badge={<CardGlyph />} title="Debit or credit card" description={localPreview ? "Visa or Mastercard" : "Payment provider not connected yet"} tag={localPreview ? undefined : "Coming soon"} extra={<Marks names={["Visa", "Mastercard"]} label="Card networks:"/>} onClick={() => openProvider("card", currency)} disabled={!localPreview} />
+          <MethodCard badge={<BrandBadge name="QRIS" />} bare name="QRIS" note={live ? w("Instant · No fee") : disconnected} tag={soon} disabled={!live}
+            extra={<><BrandMarks brands={E_WALLETS} label={w("E-wallets:")} /><BrandMarks brands={ID_BANKS} label={w("Bank apps:")} /></>}
+            onClick={() => openProvider("qris", currency)} />
+          <MethodCard badge={<RiBankLine size={18} aria-hidden />} name={w("Virtual account")} note={live ? w("Bank transfer to a virtual account number") : disconnected} tag={soon} disabled={!live}
+            extra={<BrandMarks brands={ID_BANKS} label={w("Banks:")} />} onClick={() => openProvider("va", currency)} />
+          <MethodCard badge={<RiBankCardLine size={18} aria-hidden />} name={w("Debit or credit card")} note={live ? w("Visa or Mastercard") : disconnected} tag={soon} disabled={!live}
+            extra={<BrandMarks brands={CARDS} label={w("Card networks:")} />} onClick={() => openProvider("card", currency)} />
         </>}
         {currency === "PHP" && <>
-          <Method badge="G" title="GCash" mark="gcash" tag="Coming soon" disabled />
-          <Method badge={<BankGlyph />} title="Bank transfer" description={localPreview ? "From a Philippine bank account" : "Payment provider not connected yet"} tag={localPreview ? undefined : "Coming soon"} extra={<Marks names={["BDO", "BPI", "Metrobank", "UnionBank"]} label="Banks:"/>} onClick={() => openProvider("va", currency)} disabled={!localPreview} />
-          <Method badge={<CardGlyph />} title="Debit or credit card" description={localPreview ? "Visa or Mastercard" : "Payment provider not connected yet"} tag={localPreview ? undefined : "Coming soon"} extra={<Marks names={["Visa", "Mastercard"]} label="Card networks:"/>} onClick={() => openProvider("card", currency)} disabled={!localPreview} />
+          {/* GCash is not live yet (Imam, 2026-11-26), so it is greyed and does not open. */}
+          <MethodCard badge={<BrandBadge name="GCash" />} bare name="GCash" tag={w("Coming soon")} disabled />
+          <MethodCard badge={<RiBankLine size={18} aria-hidden />} name={w("Bank transfer")} note={live ? w("From a Philippine bank account") : disconnected} tag={soon} disabled={!live}
+            extra={<BrandMarks brands={PH_BANKS} label={w("Banks:")} />} onClick={() => openProvider("va", currency)} />
+          <MethodCard badge={<RiBankCardLine size={18} aria-hidden />} name={w("Debit or credit card")} note={live ? w("Visa or Mastercard") : disconnected} tag={soon} disabled={!live}
+            extra={<BrandMarks brands={CARDS} label={w("Card networks:")} />} onClick={() => openProvider("card", currency)} />
         </>}
         {currency === "USDC" && <>
-          <Method badge={<img className={styles.coinBadge} src="/prototype-money/xlm.svg" alt="" />} title="From another wallet" description="Send Circle-issued USDC to your Stellar address" onClick={() => router.push("/receive")} />
-          <div className={styles.infoRows}><div><span>Network</span><strong>Stellar Testnet</strong></div><div><span>Network fee</span><strong>Paid by the sending wallet</strong></div><div><span>Memo</span><strong>Not required for your personal wallet</strong></div></div>
-          <Method badge={<DropGlyph />} title={localPreview ? "Faucet" : "Testnet faucet"} description={localPreview ? "Adds $10 to your balance" : "Get 20 Circle-issued USDC from Circle’s public faucet"} onClick={onFaucet} />
+          {/* The crypto path: one network, who pays its fee, and the memo. The row opens Receive, which holds the address. */}
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <MethodCard badge={<img src="/prototype-money/xlm.svg" alt="" />} bare name={w("From another wallet")} note={w("Send Circle-issued USDC to your Stellar address")} onClick={() => router.push("/receive")} />
+          <Rows>
+            <ListRow label={w("Network")} value="Stellar Testnet" />
+            <ListRow label={w("Network fee")} value={w("Paid by the sending wallet")} />
+            <ListRow label={w("Memo")} value={w("Not required for your personal wallet")} />
+          </Rows>
+          <MethodCard badge={<RiDropLine size={18} aria-hidden />} name={live ? w("Faucet") : w("Testnet faucet")}
+            note={live ? w("Adds $10 to your balance") : w("Get 20 Circle-issued USDC from Circle’s public faucet")} onClick={onFaucet} />
         </>}
       </div>
-      <div className={styles.footer}><PoweredByStellar /></div>
+      <div className={kit.powered}><PoweredByStellar /></div>
     </>}
   </div>;
 }
