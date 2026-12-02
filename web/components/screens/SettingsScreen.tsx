@@ -246,7 +246,9 @@ export default function SettingsScreen({ version }: { version?: string } = {}) {
       <section className={styles.profile} data-profile-state={profileStatus} aria-busy={profileStatus === "loading"} aria-label={c.accountDetails}>
         {profileStatus === "loading" || profileStatus === "error"
           ? <span className={styles.profileAvatarPlaceholder} aria-hidden="true" />
-          : <AccountAvatar name={avatarName} photoUrl={avatarPhoto} size={44} alt={accountPhotoCopy(locale).alt} />}
+          : signedIn ? <AccountAvatar name={avatarName} photoUrl={avatarPhoto} size={44} alt={accountPhotoCopy(locale).alt} />
+            // A guest has no name to take a letter from, so it is a person mark, never an invented initial (You57).
+            : <span className={styles.guestMark} data-account-mark="guest" aria-hidden="true"><RiUser3Line size={20} /></span>}
         <span className={styles.profileCopy}>
           <span className={`${styles.profileName}${profileStatus === "loading" ? ` ${styles.profileNamePlaceholder}` : ""}`}>{display}</span>
           {profileStatus !== "ready" ? null : signedIn ? <>

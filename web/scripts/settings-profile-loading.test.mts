@@ -307,7 +307,7 @@ test("a confirmed no-handle result waits for auth before showing identity or Cla
   assert.ok(html.includes(accountCopy("en").guestAccountDetails));
   assert.ok(!html.includes(accountCopy("en").managedWallet));
   assert.ok(html.includes(`>${translate("en", "settings.claim")}<`));
-  assert.ok(html.includes(`data-avatar-name="${accountCopy("en").guestAccount}"`));
+  assert.ok(html.includes(`data-account-mark="guest"`), "A guest gets the person mark, not an invented initial");
 });
 
 for (const locale of LOCALES) {
@@ -321,7 +321,8 @@ for (const locale of LOCALES) {
     const c = accountCopy(locale);
     assert.ok(html.includes(`class="profileName">${c.guestAccount}</span>`));
     assert.ok(html.includes(`class="profileSub">${c.guestAccountDetails}</span>`));
-    assert.ok(html.includes(`data-avatar-name="${c.guestAccount}"`));
+    assert.ok(html.includes(`data-account-mark="guest"`), "A guest gets the person mark, not an invented initial");
+    assert.ok(!html.includes(`data-avatar-name="${c.guestAccount}"`));
     assert.ok(!html.includes(translate(locale, "settings.salapiUser")));
     assert.ok(!html.includes(c.managedWallet));
     assert.ok(html.includes(`>${translate(locale, "signin.signIn")}<`));

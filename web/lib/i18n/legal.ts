@@ -22,7 +22,7 @@ const UPDATED_LABEL: Record<Locale, string> = {
 /** "Last updated 2 December 2026", in the reader's language. */
 export function legalUpdatedLine(locale: Locale, doc: LegalDoc): string {
   const [year, month, day] = LEGAL_UPDATED[doc].split("-").map(Number);
-  const date = new Intl.DateTimeFormat(locale === "tl" ? "fil" : locale, { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" })
+  const date = new Intl.DateTimeFormat(locale === "tl" ? "fil" : locale === "en" ? "en-GB" : locale, { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" })
     .format(new Date(Date.UTC(year, month - 1, day)));
   return (UPDATED_LABEL[locale] ?? UPDATED_LABEL.en).replace("{date}", date);
 }

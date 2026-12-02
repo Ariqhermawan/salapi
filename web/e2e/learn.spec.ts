@@ -1,10 +1,11 @@
 import { test, expect } from "@playwright/test";
+import { LOCALE_COOKIE } from "../lib/i18n/config";
 
 const translations = [
-  { locale: "en", link: "Read donation guide", quorum: "Two of three wallets must approve the same document" },
-  { locale: "tl", link: "Basahin ang donation guide", quorum: "Dalawa sa tatlong wallet ang mag-aapruba sa parehong dokumento" },
-  { locale: "id", link: "Baca panduan donasi", quorum: "Dua dari tiga wallet harus menyetujui dokumen yang sama" },
-  { locale: "vi", link: "Đọc hướng dẫn quyên góp", quorum: "Hai trong ba ví phải duyệt cùng tài liệu" },
+  { locale: "en", title: "How Salapi works", link: "Browse causes", ratings: "three different donors rate it" },
+  { locale: "tl", title: "Paano gumagana ang Salapi", link: "Tingnan ang mga cause", ratings: "tatlong magkakaibang donor" },
+  { locale: "id", title: "Cara kerja Salapi", link: "Lihat galang dana", ratings: "tiga donatur berbeda" },
+  { locale: "vi", title: "Cách Salapi hoạt động", link: "Xem các mục đích gây quỹ", ratings: "ba nhà tài trợ khác nhau" },
 ];
 
 test.beforeEach(({ baseURL }) => {
@@ -12,47 +13,62 @@ test.beforeEach(({ baseURL }) => {
     "Learn browser cases run against the isolated local build");
 });
 
-test("Learn keeps the prototype accordion and opens the current donation guide in all supported locales", async ({ page }) => {
-  await page.goto("/learn");
-  await expect(page.locator("details")).toHaveCount(5);
-  const language = page.getByRole("combobox");
-
-  for (const { locale, link, quorum } of translations) {
-    await language.selectOption(locale);
-    await expect.poll(() => page.locator("html").getAttribute("lang")).toBe(locale);
-    await page.locator("details").first().getByRole("button", { name: link, exact: true }).click();
-    await expect(page).toHaveURL(/\/learn\/fund$/);
-    await expect(page.locator("p").filter({ hasText: quorum }).first()).toBeVisible();
+test("Learn follows the prototype accordion and teaches Cause v2 in all supported locales", async ({ page, context, baseURL }) => {
+  for (const { locale, title, link, ratings } of translations) {
+    await context.addCookies([{ name: LOCALE_COOKIE, value: locale, url: new URL(baseURL!).origin }]);
+    await page.addInitScript(value => localStorage.setItem("salapi_locale", value), locale);
     await page.goto("/learn");
+    const main = page.locator("#app-content");
+    await expect(main.getByRole("heading", { level: 1, name: title, exact: true })).toBeVisible();
+    await expect(main.locator("details")).toHaveCount(5);
+    await expect(main.locator("details").first()).toHaveAttribute("open", "");
+    await expect(main.locator("details").first()).toContainText(ratings);
+    await main.locator("details").first().getByRole("link", { name: link, exact: true }).click();
+    await expect(page).toHaveURL(/\/causes$/);
   }
 
-  await expect(page.getByText(/at least three/i)).toHaveCount(0);
-  await expect(page.getByText(/up to 25%/i)).toHaveCount(0);
-  await language.selectOption("en");
-  await expect.poll(() => page.locator("html").getAttribute("lang")).toBe("en");
-  await page.locator("details").nth(1).locator("summary").click();
-  await expect(page.getByText(/New Cause v2 donations include 1% of the amount entered for the current v4 Testnet pool/i)).toBeVisible();
-  await expect(page.getByText(/Salapi no longer prepares new donations for legacy Cause v1/i)).toBeVisible();
-  await expect(page.getByText(/two of three guardians approve an immutable proposal/i)).toBeVisible();
+  await context.addCookies([{ name: LOCALE_COOKIE, value: "en", url: new URL(baseURL!).origin }]);
+  await page.addInitScript(() => localStorage.setItem("salapi_locale", "en"));
+  await page.goto("/learn");
+  const main = page.locator("#app-content");
+  // The D4 approver model is gone from the help screen.
+  await expect(main.getByText(/three approvers|creator share|Two of three wallets/i)).toHaveCount(0);
+  await expect(main.locator("details").first()).toContainText("1% for the Disaster Vault, 1% for Salapi and the organizer fee of 0–5%");
+  await main.locator("details").nth(1).locator("summary").click();
+  await expect(main.getByText(/New Cause v2 donations include 1% of the amount entered for the current v4 Testnet pool/i)).toBeVisible();
+  await expect(main.getByText(/two of three guardians approve an immutable proposal/i)).toBeVisible();
+  await main.locator("details").nth(2).locator("summary").click();
+  await expect(main.locator("details").nth(2).getByRole("link", { name: "See rooms", exact: true })).toHaveAttribute("href", "/vaults");
+  await main.locator("details").nth(3).locator("summary").click();
+  await expect(main.locator("details").nth(3).getByRole("link")).toHaveCount(0);
+  await expect(main.getByRole("link", { name: "Terms", exact: true })).toHaveAttribute("href", "/terms");
+  await expect(main.getByRole("link", { name: "Privacy", exact: true })).toHaveAttribute("href", "/privacy");
 });
 
-test("unknown Learn topics return 404, and guest Terms explain legacy D3 and v4 rules", async ({ page }) => {
+test("unknown Learn topics return 404, and Terms state Cause v2 with legacy rules and the draft notice", async ({ page }) => {
   const missing = await page.goto("/learn/not-a-real-topic");
   expect(missing?.status()).toBe(404);
 
   await page.goto("/terms");
-  await expect(page.getByText(/New Cause v2 donations include a 1% Vault fee in the amount entered/i)).toBeVisible();
-  await expect(page.getByText(/Salapi no longer prepares new donations for legacy Cause v1/i)).toBeVisible();
-  await expect(page.getByText(/rolling 24-hour cap of 20% of the current balance/i)).toBeVisible();
-  await expect(page.getByText(/The original D3 Disaster Vault keeps its balance and settlement history/i)).toBeVisible();
-  await expect(page.getByText(/two distinct assigned partner wallets accept/i)).toBeVisible();
-  await expect(page.getByText(/informational draft/i)).toBeVisible();
-  await expect(page.getByText(/25%/i)).toHaveCount(0);
+  const main = page.locator("#app-content");
+  await expect(main.getByRole("heading", { level: 1, name: "Terms", exact: true })).toBeVisible();
+  await expect(main.getByRole("button", { name: "Back", exact: true })).toBeVisible();
+  await expect(main.getByText(/^Last updated 2 December 2026$/)).toBeVisible();
+  await expect(main.getByText(/New causes run on Cause v2/)).toBeVisible();
+  await expect(main.getByText(/New Cause v2 donations include a 1% Vault fee in the amount entered/i)).toBeVisible();
+  await expect(main.getByText(/Salapi no longer prepares new donations for legacy Cause v1/i)).toBeVisible();
+  await expect(main.getByText(/Causes started before Cause v2 settle under their own original rules/i)).toBeVisible();
+  await expect(main.getByText(/rolling 24-hour cap of 20% of the current balance/i)).toBeVisible();
+  await expect(main.getByText(/The original D3 Disaster Vault keeps its balance and settlement history/i)).toBeVisible();
+  await expect(main.getByText(/two distinct assigned partner wallets accept/i)).toBeVisible();
+  await expect(main.getByText(/informational draft/i)).toBeVisible();
+  await expect(main.getByText(/Two configured wallets must approve|creator share/i)).toHaveCount(0);
+  await expect(main.getByText(/25%/i)).toHaveCount(0);
 
-  await page.goto("/docs#rules");
-  await expect(page.getByText(/New Cause v2 donations include a 1% Vault fee in the entered total/i)).toBeVisible();
-  await expect(page.getByText(/Two assigned, distinct Testnet partner wallets must accept first/i)).toBeVisible();
-  await expect(page.getByText(/rolling 24-hour cap of 20% of the current balance/i)).toBeVisible();
+  await page.goto("/privacy");
+  await expect(main.getByRole("heading", { level: 1, name: "Privacy", exact: true })).toBeVisible();
+  await expect(main.getByText(/Informational draft/)).toBeVisible();
+  await expect(main.getByText(/This draft does not promise a deletion deadline/)).toBeVisible();
 });
 
 test("Smart Savings Learn CTA opens the guest savings screen", async ({ page }) => {

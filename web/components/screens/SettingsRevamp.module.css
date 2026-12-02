@@ -7,6 +7,7 @@
 /* The account card: the avatar, the name, then the wallet address or the guest's line, and Sign in. */
 .profile { display: flex; align-items: center; gap: 12px; width: 100%; padding: 20px; margin: 0; border: 1px solid var(--sl-line); border-radius: 20px; background: var(--sl-surface); box-shadow: var(--sl-card-shadow); color: inherit; text-align: left; }
 .profileAvatarPlaceholder { display: block; flex: 0 0 44px; width: 44px; height: 44px; border-radius: 999px; background: #476cff1a; }
+.guestMark { display: grid; place-items: center; flex: 0 0 44px; width: 44px; height: 44px; border-radius: 999px; background: #476cff1a; color: var(--sl-ink); }
 .profileCopy { display: block; flex: 1; min-width: 0; }
 .profileName { display: block; font-size: 18px; font-weight: 500; letter-spacing: -.015em; line-height: 24px; overflow-wrap: anywhere; }
 .profileNamePlaceholder { color: var(--sl-sub); }
