@@ -92,6 +92,11 @@ const copy = {
   filterTopup: ["Top up", "Nag-top up", "Isi saldo", "Nạp tiền"],
   filterWithdraw: ["Withdraw", "Nag-withdraw", "Penarikan", "Đã rút"],
   noFilteredActivity: ["No transfers in this category yet.", "Wala pang transfer sa kategoryang ito.", "Belum ada transfer di kategori ini.", "Chưa có giao dịch trong danh mục này."],
+  noDonations: ["No donations yet", "Wala pang donasyon", "Belum ada donasi", "Chưa có khoản quyên góp nào"],
+  nothingSent: ["Nothing sent yet", "Wala pang naipadala", "Belum ada yang dikirim", "Chưa gửi gì"],
+  nothingReceived: ["Nothing received yet", "Wala pang natanggap", "Belum ada yang diterima", "Chưa nhận gì"],
+  noTopups: ["No top ups yet", "Wala pang top up", "Belum ada isi saldo", "Chưa có lần nạp nào"],
+  noWithdrawals: ["No withdrawals yet", "Wala pang withdrawal", "Belum ada penarikan", "Chưa có khoản rút nào"],
   showAllActivity: ["Show all activity", "Ipakita ang lahat ng activity", "Tampilkan semua aktivitas", "Hiện tất cả hoạt động"],
 } as const;
 
