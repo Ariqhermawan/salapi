@@ -55,8 +55,16 @@ test("a direct Cause v2 donate link opens the existing amount field", async ({ p
 
 test("Organizer shows verified public history in the prototype layout", async ({ page }) => {
   const base = { category: "Education", location: "Jakarta, ID", coverSrc: cover, createdAt: "1799991000",
-    paused: false, goal: "100000000", fundingDeadline: "1800086400", donorCount: 5, proofDocumented: false,
-    ratings: { count: 0, sum: 0 }, state: "Funding", netTotal: "30000000" };
+    paused: false, goal: "100000000", goalUsdCents: 2_500, fundingDeadline: "1800086400", donorCount: 5,
+    proofDocumented: false, ratings: { count: 0, sum: 0 }, state: "Funding", netTotal: "30000000" };
+  // A cause reads in USDC on this profile exactly as it does in the catalog, so
+  // the profile needs the same market quote the catalog uses. 1 XLM = $0.25 here.
+  await page.route("**/api/market-prices", route => route.fulfill({ json: {
+    status: "fresh", source: "CoinGecko", fetchedAt: Math.floor(Date.now() / 1000), assets: {
+      xlm: { prices: { usd: .25, php: 14.5, idr: 4000, vnd: 6250 }, updatedAt: Math.floor(Date.now() / 1000) },
+      usdc: { prices: { usd: 1, php: 58, idr: 16000, vnd: 25000 }, updatedAt: Math.floor(Date.now() / 1000) },
+    },
+  } }));
   await page.route("**/api/public/cause-organizers/*?scope=profile", route => route.fulfill({ json: {
     handle: "readers_club", rating: { count: 5, figure: "4.6" },
     profile: { partial: false, now, causes: [
@@ -78,7 +86,11 @@ test("Organizer shows verified public history in the prototype layout", async ({
 
   const panels = page.getByRole("tabpanel");
   const identity = page.getByRole("region", { name: "Organizer profile" });
-  await expect(identity.getByText("20 XLM", { exact: true })).toBeVisible();
+  // 18 XLM across the four published causes plus 2 XLM of legacy D4 history,
+  // converted once from the summed stroops: never a raw XLM figure here.
+  await expect(identity.getByText("≈ $5.00 USDC", { exact: true })).toBeVisible();
+  await expect(panels.getByText("≈ $0.75 USDC", { exact: true }).first()).toBeVisible();
+  await expect(panels.getByText(/raised of \$25\.00/).first()).toBeVisible();
   await expect(identity.getByText("Rated 4.6 by 5 donors", { exact: true })).toBeVisible();
   await expect(identity.getByRole("link", { name: "Donate" })).toHaveAttribute("href", "/cause/v2-9?donate=1");
   await expect(panels.getByRole("link", { name: /A library for new readers/ })).toHaveAttribute("href", "/cause/v2-9");
@@ -88,7 +100,7 @@ test("Organizer shows verified public history in the prototype layout", async ({
   await identity.getByRole("button", { name: "How Total raised adds up" }).click();
   const sheet = page.getByRole("dialog", { name: "Total raised" });
   await expect(sheet.getByText("Total · 5 causes")).toBeVisible();
-  await expect(sheet.getByText("20 XLM", { exact: true })).toBeVisible();
+  await expect(sheet.getByText("≈ $5.00 USDC", { exact: true })).toBeVisible();
   await expect(sheet.locator("img")).toHaveCount(4);
   await sheet.getByRole("button", { name: "Got it" }).click();
 

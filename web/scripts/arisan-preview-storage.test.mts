@@ -8,6 +8,7 @@ import { CURRENCY, formatLocal, formatLocalAmount, pesoFromLocal } from "../lib/
 import { PREVIEW_WALLET } from "../lib/local-preview.ts";
 import { moneyInputToStroops, pesosToStroopsExact } from "../lib/money.ts";
 import { formatStroops } from "../lib/format-stroops.ts";
+import { formatXlmDisplay } from "../lib/format-stroops-display.ts";
 import * as accountCopy from "../lib/i18n/revamp-account.ts";
 import * as arisanRoomGuidance from "../lib/arisan-room-guidance.ts";
 import * as memberIdentity from "../lib/arisan-member-identity.ts";
@@ -80,6 +81,7 @@ function setup(screen: typeof screens[number], options: { roomId?: number; mode?
       if (name === "@/lib/arisan-schedule") return arisanSchedule;
       if (name === "@/lib/arisan-gatherings") return { validArisanMapsUrl: (value: string) => value.startsWith("https://maps.google.com") };
       if (name === "@/lib/format-stroops") return { formatStroops };
+      if (name === "@/lib/format-stroops-display") return { formatXlmDisplay };
       if (name === "@/lib/ui/currency") return { CURRENCY, formatLocal, formatLocalAmount, pesoFromLocal };
       if (name === "./arisan-preview") return helper.exports;
       if (name === "./ArisanGatheringPanel") return { default: "GatheringPanel" };

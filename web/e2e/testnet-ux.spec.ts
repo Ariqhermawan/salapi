@@ -380,7 +380,7 @@ for (const width of [320, 390, 1280]) test(`Story precedes confirmed donor amoun
   const story = page.getByRole("tabpanel", { name: "Story", exact: true });
   const summary = page.getByTestId("circle-testnet-summary");
   const donors = page.getByRole("region", { name: "Donor activity", exact: true });
-  await expect(summary.getByText("100 XLM", { exact: true })).toHaveCount(2);
+  await expect(summary.getByText("100.00 XLM", { exact: true })).toHaveCount(2);
   await expect(summary.getByText("≈ $11.21", { exact: true })).toHaveCount(2);
   await expect(summary.getByText("Market reference: ≈ 25.00 USDC", { exact: true })).toHaveCount(2);
   await expect(summary.getByRole("progressbar")).toHaveAttribute("aria-valuetext", "0.58% of goal");
@@ -406,7 +406,7 @@ for (const width of [320, 390, 1280]) test(`Story precedes confirmed donor amoun
   await expect(donors.getByText(mapping.mapping.creatorWallet, { exact: true })).toBeVisible();
   await address.click();
   now += 61_000; price = .5; await page.clock.fastForward(61_000);
-  await expect(summary.getByText("100 XLM", { exact: true })).toHaveCount(2);
+  await expect(summary.getByText("100.00 XLM", { exact: true })).toHaveCount(2);
   await expect(summary.getByText("≈ $11.21", { exact: true })).toHaveCount(2);
   await expect(summary.getByText("Market reference: ≈ 50.00 USDC", { exact: true })).toHaveCount(2);
   await expect(summary.getByRole("progressbar")).toHaveAttribute("aria-valuetext", "1.16% of goal");

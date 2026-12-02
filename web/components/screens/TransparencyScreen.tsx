@@ -10,6 +10,7 @@ import { disasterVaultCopy } from "@/lib/i18n/disaster-vault";
 import { T, Ico, Btn, PoweredByStellar } from "@/components/ui/kit";
 import { CURRENCY, formatLocalAmount } from "@/lib/ui/currency";
 import { formatStroops } from "@/lib/format-stroops";
+import { formatXlmDisplay } from "@/lib/format-stroops-display";
 import { causeProgressPercent } from "@/lib/cause-v2-disaster-feed";
 import { splitStroopsEqually } from "@/lib/disaster";
 import { VaultGiftCard, VaultGiftShareSheet } from "@/components/ui/VaultGift";
@@ -285,7 +286,7 @@ export default function TransparencyScreen({ initialPhase = "view" }: { initialP
           <h3>Public pool balance</h3>
           <p>
             {pool?.ok
-              ? `${formatStroops(pool.status.balance)} Testnet XLM`
+              ? `${formatXlmDisplay(pool.status.balance)} Testnet XLM`
               : "Refresh to read the latest pool balance."}
           </p>
           {done.link && (
@@ -552,8 +553,8 @@ export default function TransparencyScreen({ initialPhase = "view" }: { initialP
               <div className={styles.disasterProgress} role="img" aria-label={`${causeProgressPercent(featured.raised, featured.goal)}% of the cause goal raised`}>
                 <span style={{ width: `${causeProgressPercent(featured.raised, featured.goal)}%` }} />
               </div>
-              <p className={styles.disasterRaised}>{formatStroops(featured.raised)} XLM raised of {formatStroops(featured.goal)} XLM
-                {pool?.ok ? ` · ${formatStroops(pool.status.cap)} XLM paired payout cap` : ""}</p>
+              <p className={styles.disasterRaised}>{formatXlmDisplay(featured.raised)} XLM raised of {formatXlmDisplay(featured.goal)} XLM
+                {pool?.ok ? ` · ${formatXlmDisplay(pool.status.cap)} XLM paired payout cap` : ""}</p>
               <FeaturedPartnerStatus reference={featured.id} />
               <Link className={styles.disasterCauseLink} href={`/cause/v2-${featured.id}`}>View cause</Link>
             </div>
@@ -577,9 +578,10 @@ export default function TransparencyScreen({ initialPhase = "view" }: { initialP
             <p>{copy("Once two assigned partner wallets accept, a guardian can create a release proposal. The contract snapshots 20% of the current pool balance, splits it equally between those wallets, and locks the destinations and amounts into one proposal. Two of the three configured guardians approve; execution waits 20 Stellar ledgers.")}</p>
             {!pool?.ok && <p role="status">{pool ? pool.error : copy("Reading the configured v4 Testnet pool…")}</p>}
             <div className={styles.payoutStats}>
-              <span><small>{copy("20% of current pool balance")}</small><strong>{pool?.ok ? `${formatStroops(pool.status.cap)} XLM` : copy("Unavailable")}</strong></span>
+              <span><small>{copy("20% of current pool balance")}</small><strong>{pool?.ok ? `${formatXlmDisplay(pool.status.cap)} XLM` : copy("Unavailable")}</strong></span>
+              {/* Exact on purpose: this row's own label is the odd-stroop rule, so rounding it would hide the only evidence of it. */}
               <span><small>{copy("Equal shares · odd stroop to second wallet")}</small><strong>{equalShares ? `${formatStroops(equalShares[0])} / ${formatStroops(equalShares[1])} XLM` : copy("Unavailable")}</strong></span>
-              <span><small>{copy("Available under rolling 24-hour cap")}</small><strong>{pool?.ok ? `${formatStroops(pool.status.allowance)} XLM` : copy("Unavailable")}</strong></span>
+              <span><small>{copy("Available under rolling 24-hour cap")}</small><strong>{pool?.ok ? `${formatXlmDisplay(pool.status.allowance)} XLM` : copy("Unavailable")}</strong></span>
             </div>
             <p>{copy("Contributions stay open while payouts are paused. The rolling cap is checked once against the pool balance before either transfer; both transfers execute in one contract transaction.")}</p>
           </section>

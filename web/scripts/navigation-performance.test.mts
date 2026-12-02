@@ -18,6 +18,16 @@ function nodes(value: unknown): Element[] {
   return [element, ...nodes(element.props.children)];
 }
 
+test("rounded display formatter loads with a throwing require, like the exact one", () => {
+  const exports = {} as { formatXlmDisplay(amount: string | bigint, digits?: number, locale?: string): string };
+  runInNewContext(compile("../lib/format-stroops-display.ts"), {
+    exports, require(name: string) { throw Error(`Display formatter cannot load a runtime dependency: ${name}`); },
+  });
+  for (const [input, digits, output] of [["113052379262", 2, "11,305.24"], ["892307692", 2, "89.23"],
+    ["16006000", 0, "2"], ["0", 2, "0.00"]] as const)
+    assert.equal(exports.formatXlmDisplay(input, digits), output);
+});
+
 test("exact formatter has no SDK, provider, auth or other runtime imports", () => {
   assert.doesNotMatch(source("../lib/format-stroops.ts"), /^\s*import\b/m);
   const exports = {} as { formatStroops(value: string | bigint): string };

@@ -2,14 +2,14 @@
 
 import { useCallback, useEffect, useState } from "react";
 import PrototypeCausesScreen from "@/components/screens/PrototypeCausesScreen";
-import { estimateUsdc, validateMarketPrices, type MarketPriceResult } from "@/lib/market-prices";
+import { validateMarketPrices, type MarketPriceResult } from "@/lib/market-prices";
 import type { CauseV1CatalogCause, CauseV1CatalogResult } from "@/lib/cause-v1-catalog";
 import type { CauseV2CatalogCause, CauseV2CatalogResult } from "@/lib/cause-v2-catalog";
 import { CAUSE_V2_CATALOG_PAGE_SIZE } from "@/lib/cause-v2-catalog";
 import { causeBrowseStatus } from "@/lib/donate-catalog";
+import { causeAmountDisplay } from "@/lib/ui/cause-amounts";
 import { organizerRating, type RatingTotals } from "@/lib/organizer-rating";
 import type { PrototypeCause } from "@/lib/prototype-causes";
-import { activityStroopsToXlm } from "@/lib/wallet-activity";
 
 const MAX_CATALOG_PAGES = 20;
 const MAX_CAUSES = MAX_CATALOG_PAGES * 20 * 2;
@@ -142,16 +142,11 @@ async function readCatalog(signal: AbortSignal) {
   return { causes, now: BigInt(v1.now) >= BigInt(v2.now) ? v1.now : v2.now };
 }
 
-function formatUsdCents(cents: number) {
-  return `$${(cents / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-}
-
 function shortWallet(wallet: string) { return `${wallet.slice(0, 6)}…${wallet.slice(-4)}`; }
 
 function toCauseView(cause: CauseV2CatalogCause, now: string, prices: MarketPriceResult | null,
   source: CatalogRow["source"], rating: { figure: string | null; count: number } | null): PrototypeCause {
-  const estimate = prices ? estimateUsdc(cause.netTotal, prices) : null;
-  const raisedCents = estimate !== null && Number.isFinite(estimate * 100) ? Math.round(estimate * 100) : 0;
+  const amounts = causeAmountDisplay(cause, prices);
   const goal = BigInt(cause.goal);
   const progress = goal > 0n ? Number(BigInt(cause.netTotal) * 10_000n / goal) / 100 : 0;
   const remainingSeconds = BigInt(cause.fundingDeadline) - BigInt(now);
@@ -167,10 +162,10 @@ function toCauseView(cause: CauseV2CatalogCause, now: string, prices: MarketPric
     organizerRatingCount: rating?.count,
     pick: { createdAt: cause.createdAt, now, goal: cause.goal, netTotal: cause.netTotal, recentDonorCount: cause.recentDonorCount },
     summary: cause.summary,
-    raised: raisedCents,
-    target: cause.goalUsdCents ?? 0,
-    raisedDisplay: estimate === null ? "Market estimate unavailable" : `≈ ${formatUsdCents(raisedCents)} USDC`,
-    targetDisplay: cause.goalUsdCents === null ? `${activityStroopsToXlm(cause.goal)} XLM` : formatUsdCents(cause.goalUsdCents),
+    raised: amounts.raisedCents,
+    target: amounts.targetCents,
+    raisedDisplay: amounts.raisedDisplay,
+    targetDisplay: amounts.targetDisplay,
     progressPercentOverride: Math.min(100, progress),
     donors: cause.donorCount,
     daysLeft,
