@@ -71,7 +71,7 @@ export default function PrototypeTopUpScreen({ onFaucet, initialCurrency, initia
       <div role="radiogroup" aria-label="Currency">
         {CURRENCIES.map(item => <button key={item.id} type="button" role="radio" aria-checked={false} className={styles.currencyOption} onClick={() => chooseCurrency(item.id)}>
           <img src={`/prototype-money/${item.id.toLowerCase()}.svg`} alt="" width="32" height="32" />
-          <span><strong>{item.id} · {item.name}</strong><small>{item.description}</small></span><i />
+          <span><strong>{item.id === item.name ? item.id : `${item.id} · ${item.name}`}</strong><small>{item.description}</small></span><i />
         </button>)}
       </div>
       <PrototypeDoodle />
@@ -81,14 +81,14 @@ export default function PrototypeTopUpScreen({ onFaucet, initialCurrency, initia
       </nav>
       <div className={styles.methods}>
         {currency === "IDR" && <>
-          <Method badge="QR" title="QRIS" mark="qris" description={localPreview ? "Instant · No fee" : "Payment provider not connected yet"} tag={localPreview ? undefined : "Coming soon"} extra={<><Marks names={["GoPay", "OVO", "DANA", "ShopeePay"]} label="E-wallets:"/><Marks names={["BCA", "Mandiri", "BNI", "BRI"]} label="Bank apps:"/></>} onClick={() => openProvider("qris", currency)} disabled={!localPreview} />
-          <Method badge={<BankGlyph />} title="Virtual account" description={localPreview ? "Bank transfer to a virtual account number" : "Payment provider not connected yet"} tag={localPreview ? undefined : "Coming soon"} extra={<Marks names={["BCA", "Mandiri", "BNI", "BRI"]} label="Banks:"/>} onClick={() => openProvider("va", currency)} disabled={!localPreview} />
-          <Method badge={<CardGlyph />} title="Debit or credit card" description={localPreview ? "Visa or Mastercard" : "Payment provider not connected yet"} tag={localPreview ? undefined : "Coming soon"} extra={<Marks names={["Visa", "Mastercard"]} label="Card networks:"/>} onClick={() => openProvider("card", currency)} disabled={!localPreview} />
+          <Method badge="QR" title="QRIS" mark="qris" description={localPreview ? "Instant · No fee" : undefined} tag={localPreview ? undefined : "Coming soon"} extra={<><Marks names={["GoPay", "OVO", "DANA", "ShopeePay"]} label="E-wallets:"/><Marks names={["BCA", "Mandiri", "BNI", "BRI"]} label="Bank apps:"/></>} onClick={() => openProvider("qris", currency)} disabled={!localPreview} />
+          <Method badge={<BankGlyph />} title="Virtual account" description="Bank transfer to a virtual account number" tag={localPreview ? undefined : "Coming soon"} extra={<Marks names={["BCA", "Mandiri", "BNI", "BRI"]} label="Banks:"/>} onClick={() => openProvider("va", currency)} disabled={!localPreview} />
+          <Method badge={<CardGlyph />} title="Debit or credit card" description="Visa or Mastercard" tag={localPreview ? undefined : "Coming soon"} extra={<Marks names={["Visa", "Mastercard"]} label="Card networks:"/>} onClick={() => openProvider("card", currency)} disabled={!localPreview} />
         </>}
         {currency === "PHP" && <>
           <Method badge="G" title="GCash" mark="gcash" tag="Coming soon" disabled />
-          <Method badge={<BankGlyph />} title="Bank transfer" description={localPreview ? "From a Philippine bank account" : "Payment provider not connected yet"} tag={localPreview ? undefined : "Coming soon"} extra={<Marks names={["BDO", "BPI", "Metrobank", "UnionBank"]} label="Banks:"/>} onClick={() => openProvider("va", currency)} disabled={!localPreview} />
-          <Method badge={<CardGlyph />} title="Debit or credit card" description={localPreview ? "Visa or Mastercard" : "Payment provider not connected yet"} tag={localPreview ? undefined : "Coming soon"} extra={<Marks names={["Visa", "Mastercard"]} label="Card networks:"/>} onClick={() => openProvider("card", currency)} disabled={!localPreview} />
+          <Method badge={<BankGlyph />} title="Bank transfer" description="From a Philippine bank account" tag={localPreview ? undefined : "Coming soon"} extra={<Marks names={["BDO", "BPI", "Metrobank", "UnionBank"]} label="Banks:"/>} onClick={() => openProvider("va", currency)} disabled={!localPreview} />
+          <Method badge={<CardGlyph />} title="Debit or credit card" description="Visa or Mastercard" tag={localPreview ? undefined : "Coming soon"} extra={<Marks names={["Visa", "Mastercard"]} label="Card networks:"/>} onClick={() => openProvider("card", currency)} disabled={!localPreview} />
         </>}
         {currency === "USDC" && <>
           <Method badge={<img className={styles.coinBadge} src="/prototype-money/xlm.svg" alt="" />} title="From another wallet" description="Send Circle-issued USDC to your Stellar address" onClick={() => router.push("/receive")} />
