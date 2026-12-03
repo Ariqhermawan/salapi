@@ -48,9 +48,18 @@ function topicName(event: rpc.Api.EventResponse) {
   try { return event.topic.length ? String(scValToNative(event.topic[0])) : ""; } catch { return ""; }
 }
 
+/** The public RPC sheds load under bursts; one short retry keeps a busy moment from blanking the feed. */
+async function readEvents(provider: Provider, request: rpc.Api.GetEventsRequest) {
+  try { return await provider.getEvents(request); }
+  catch {
+    await new Promise(resolve => setTimeout(resolve, 400));
+    return provider.getEvents(request);
+  }
+}
+
 /** One segment, `start` through `end`, following the cursor until it reaches `end`. */
 async function scanSegment(provider: Provider, filters: EventFilter[], start: number, end: number) {
-  let response = await provider.getEvents({ startLedger: start, endLedger: end + 1, filters, limit: PAGE_SIZE });
+  let response = await readEvents(provider, { startLedger: start, endLedger: end + 1, filters, limit: PAGE_SIZE });
   const firstPage = response;
   const events = [...response.events];
   let previous = "";
@@ -58,7 +67,7 @@ async function scanSegment(provider: Provider, filters: EventFilter[], start: nu
     if (page >= MAX_PAGES || response.cursor <= previous) throw new Error("Vault activity scan did not reach the latest ledger.");
     previous = response.cursor;
     // The RPC refuses a ledger range together with a cursor, so a continued page can run past `end`; the merge drops the overlap.
-    response = await provider.getEvents({ cursor: response.cursor, filters, limit: PAGE_SIZE });
+    response = await readEvents(provider, { cursor: response.cursor, filters, limit: PAGE_SIZE });
     events.push(...response.events);
   }
   return { events, firstPage };
@@ -112,7 +121,7 @@ export async function scanDisasterV4Activity(provider: Provider, { vaultId, caus
   const transferFilter: EventFilter[] = [{ type: "contract", contractIds: [sacId],
     topics: [[sym("transfer"), addr(causeV2Id), addr(vaultId), "*"]] }];
   const fees = (await Promise.all(checked.map(async ({ event, description }) => {
-    const transfers = await provider.getEvents({ startLedger: event.ledger, endLedger: event.ledger + 1, filters: transferFilter, limit: PAGE_SIZE });
+    const transfers = await readEvents(provider, { startLedger: event.ledger, endLedger: event.ledger + 1, filters: transferFilter, limit: PAGE_SIZE });
     const moved = transfers.events.some(transfer => {
       if (transfer.txHash !== event.txHash || transfer.inSuccessfulContractCall === false) return false;
       const value = scValToNative(transfer.value);

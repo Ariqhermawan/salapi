@@ -37,16 +37,35 @@ export default function DisasterNgoDirectory() {
 
   useEffect(() => {
     if (rawCategory === null || scrolledToLinkedCategory.current) return;
+    const main = document.getElementById("app-content");
+    const reveal = () => section.current?.scrollIntoView({ block: "start" });
+    // The app's own scroll reset for a new screen can land after this effect
+    // (it waits for hydration), and would take the section back off screen.
+    // For a few seconds, until the person touches the page, a reset to the top
+    // brings the linked section back into view.
+    let touched = false;
+    const touch = () => { touched = true; };
+    const onScroll = () => { if (!touched && main && main.scrollTop === 0) reveal(); };
+    const events = ["wheel", "touchstart", "pointerdown", "keydown"] as const;
+    events.forEach(name => main?.addEventListener(name, touch, { passive: true }));
+    main?.addEventListener("scroll", onScroll, { passive: true });
     let secondFrame = 0;
     const firstFrame = requestAnimationFrame(() => {
       secondFrame = requestAnimationFrame(() => {
-        section.current?.scrollIntoView({ block: "start" });
+        reveal();
         scrolledToLinkedCategory.current = true;
       });
     });
+    const release = () => {
+      events.forEach(name => main?.removeEventListener(name, touch));
+      main?.removeEventListener("scroll", onScroll);
+    };
+    const timer = window.setTimeout(release, 5000);
     return () => {
       cancelAnimationFrame(firstFrame);
       cancelAnimationFrame(secondFrame);
+      window.clearTimeout(timer);
+      release();
     };
   }, [rawCategory]); // A category URL is a deep link to this section.
 
