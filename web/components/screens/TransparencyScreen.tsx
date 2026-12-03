@@ -35,6 +35,7 @@ import styles from "./VaultsRevamp.module.css";
 import vault from "./VaultScreen.module.css";
 import { useUnresolvedSubmission } from "@/lib/ui/useUnresolvedSubmission";
 import SubmissionStatusPanel from "@/components/ui/SubmissionStatusPanel";
+import { SkeletonLine } from "@/components/ui/LoadingSkeleton";
 
 // The D4 evidence appendix lives in the Cause archive screen, which carries the Stellar SDK and reads its own event
 // feed. It sits in a closed disclosure at the foot of the page, so it is fetched and read when that is opened, not with
@@ -391,7 +392,9 @@ export default function TransparencyScreen({ initialPhase = "view", from, harnes
   const marketPool = pool?.ok ? formatMarketValue(pool.status.balance, prices, currency) : null;
   const marketCap = pool?.ok ? formatMarketValue(pool.status.cap, prices, currency) : null;
   const marketShare = equalShares ? formatMarketValue(equalShares[0].toString(), prices, currency) : null;
-  const unavailableValue = pool ? copy("Unavailable") : <span role="status">{copy("Checking…")}</span>;
+  // Until the pool is read, each figure shimmers in its place (and says "Checking…"); a failed read says Unavailable.
+  const unavailableValue = pool ? copy("Unavailable") : <span role="status" className={vault.valueLoading}><span className="sr-only">{copy("Checking…")}</span>
+    <SkeletonLine width={96} height={16} /></span>;
   return (
     <div className={`${styles.screen} ${styles.disasterScreen} ${styles.prototypeVault}`}>
       <div className={styles.vaultPageHeader}>

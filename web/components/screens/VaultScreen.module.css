@@ -85,3 +85,4 @@
   .partnerCol:hover { background: #f2f2f2; }
   .payoutPartner:hover > span { text-decoration: underline; }
 }
+.valueLoading { display: inline-flex; justify-content: flex-end; }

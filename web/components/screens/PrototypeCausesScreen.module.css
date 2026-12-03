@@ -344,3 +344,14 @@
 .smallCard[data-list] .smallImage { height: 100%; min-height: 90px; }
 .smallCard[data-list] .smallBody { justify-content: center; }
 .smallCard[data-list] .smallBody > strong { min-height: 0; }
+
+/* Loading: the catalog's own card shapes shimmer (globals .sl-skel, still under reduced motion) while its Testnet read
+   runs; the search bar and headings around them are already drawn. */
+.skeletonCard { pointer-events: none; }
+.skeletonCard :is(.smallBody, .featuredBody) { gap: 8px; }
+.skeletonLine { display: block; height: 12px; border-radius: 6px; }
+.skeletonBar { display: block; height: 6px; border-radius: 3px; }
+.skeletonPill { display: block; flex: 1; height: 28px; border-radius: 6px; }
+.skeletonArt { display: block; width: 32px; height: 32px; flex: none; border-radius: 50%; }
+.skeletonStrip { overflow: hidden; }
+.skeletonStrip > .smallCard { width: 166px; flex: none; }

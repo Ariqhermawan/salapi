@@ -27,6 +27,7 @@ import styles from "./screens/VaultsRevamp.module.css";
 import vault from "./screens/VaultScreen.module.css";
 import { useUnresolvedSubmission } from "@/lib/ui/useUnresolvedSubmission";
 import SubmissionStatusPanel from "@/components/ui/SubmissionStatusPanel";
+import { SkeletonRows } from "@/components/ui/LoadingSkeleton";
 
 type Pool = Awaited<ReturnType<typeof disasterV4State>>;
 type Proposals = Awaited<ReturnType<typeof disasterV4Proposals>>;
@@ -203,14 +204,14 @@ export default function DisasterControls({
           {(activityFilter === "all" || activityFilter === "out") && (
             <section className={styles.vaultPayouts} aria-label={copy("Partner payouts")}>
               {payoutsHeader()}
-              <p className={styles.activityEmpty} role={loading ? "status" : undefined}>{loading ? copy("Loading activity…") : copy("Payout history is unavailable until the Testnet pool is verified.")}</p>
+              {loading ? <SkeletonRows label={copy("Loading activity…")} rows={1} /> : <p className={styles.activityEmpty}>{copy("Payout history is unavailable until the Testnet pool is verified.")}</p>}
             </section>
           )}
           {(activityFilter === "all" || activityFilter === "in") && (
             <>
               {contributionsHeader}
               <section className={styles.vaultContributions} aria-label={copy("Contributions")}>
-                <p className={styles.activityEmpty}>{loading ? copy("Loading activity…") : copy("Contribution history is unavailable until the Testnet pool is verified.")}</p>
+                {loading ? <SkeletonRows label={copy("Loading activity…")} rows={3} /> : <p className={styles.activityEmpty}>{copy("Contribution history is unavailable until the Testnet pool is verified.")}</p>}
               </section>
             </>
           )}
@@ -529,7 +530,7 @@ export default function DisasterControls({
             </div>
           </section>
           {activityHeader}
-          {!feed ? <p role="status" className={styles.activityFeedback}>{copy("Loading activity…")}</p> : !feed.ok ? (
+          {!feed ? <SkeletonRows label={copy("Loading activity…")} rows={3} testId="vault-activity-loading" /> : !feed.ok ? (
             <p role="alert" className={styles.activityFeedback}>{copy(feed.error)}</p>
           ) : (
             <>
