@@ -37,8 +37,10 @@ export const DEFAULT_DELAY_MS = 15_000;
 const MIN_DELAY_MS = 10_000; // the market quote refreshes at most every 10 s (lib/server/marketPrices.ts)
 const FALLBACK_CREATE_FEE_STROOPS = 10_000_000n; // 1 XLM, used when no recent create is visible to RPC
 const ACCOUNT_RESERVE_STROOPS = 20_000_000n; // base reserve and a margin for subentries
-const EXECUTE_ENV = ["NEXT_PUBLIC_SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY", "WALLET_ENC_KEY", "COINGECKO_DEMO_API_KEY"] as const;
-const OPTIONAL_ENV = ["NEXT_PUBLIC_SITE_URL", "STELLAR_RPC_URL"] as const;
+const EXECUTE_ENV = ["NEXT_PUBLIC_SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY", "WALLET_ENC_KEY"] as const;
+const OPTIONAL_ENV = ["NEXT_PUBLIC_SITE_URL", "STELLAR_RPC_URL", "COINGECKO_DEMO_API_KEY"] as const;
+/** A quote is usable for a create only while it is this fresh (the app itself refuses anything but "fresh"). */
+const MAX_QUOTE_AGE_SECONDS = 300;
 const IMAGE_TYPES: Record<string, string> = { webp: "image/webp", png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg" };
 
 type Actions = typeof ActionsModule;
@@ -156,6 +158,8 @@ export function createSeedRuntime(input: {
   mode: "dry-run" | "execute"; organizer: SeedOrganizer; signer: () => Promise<SeedSigner>;
   /** Dry run only: answer chain reads without the network. */ offlineChain?: (contractId: string, method: string) => unknown;
   quoteUsdPerXlm?: number; supabaseUrl?: string; admin?: unknown;
+  /** Execute only: where the XLM/USD quote comes from when the CoinGecko key is not in this env. */
+  marketPrices?: (options?: { forceRefresh?: boolean }) => Promise<unknown>;
 }): SeedRuntime {
   const identity = createSeedIdentity(input.organizer, input.signer);
   const prepared: SeedRuntime["prepared"] = [];
@@ -183,6 +187,7 @@ export function createSeedRuntime(input: {
       submitPreparedContractCallsAs: refuse("submitPreparedContractCallsAs"), invoke: refuse("invoke"), invokeAs: refuse("invokeAs"),
       invokeSponsored: refuse("invokeSponsored"), prepareNativePaymentAs: refuse("prepareNativePaymentAs") };
   }
+  if (input.mode === "execute" && input.marketPrices) overrides["lib/server/marketPrices"] = { getMarketPrices: input.marketPrices };
   const loader = createAppModuleLoader(WEB_ROOT, overrides);
   const actions = loader.load<Actions>("app/cause-v1-actions");
   const admin = (memory ?? input.admin ?? loader.load<{ createSupabaseAdmin(): unknown }>("lib/supabase/admin").createSupabaseAdmin()) as SeedRuntime["admin"];
@@ -502,7 +507,21 @@ async function execute(options: SeedOptions, pack: CausePack) {
   };
   await signer(); // fail before any write if the custody key cannot be opened; the secret is never logged
   const organizer: SeedOrganizer = { ownerId, address: wallet, username };
-  const runtime = createSeedRuntime({ mode: "execute", organizer, signer, admin });
+  // Without a local CoinGecko key, read the very quote Production serves (its /api/market-prices returns the app's own
+  // getMarketPrices() result) and accept it only while it is fresh. Goals then convert exactly as a /create would now.
+  const marketPrices = process.env.COINGECKO_DEMO_API_KEY?.trim() ? undefined : async (options: { forceRefresh?: boolean } = {}) => {
+    const url = new URL("/api/market-prices", process.env.NEXT_PUBLIC_SITE_URL);
+    if (options.forceRefresh) url.searchParams.set("refresh", "1");
+    const response = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(10_000) });
+    const body = await response.json() as { status?: unknown; assets?: { xlm?: { prices?: { usd?: unknown }; updatedAt?: unknown } } };
+    const usd = body?.assets?.xlm?.prices?.usd, updatedAt = body?.assets?.xlm?.updatedAt;
+    const age = typeof updatedAt === "number" ? Date.now() / 1000 - updatedAt : Infinity;
+    if (!response.ok || body?.status !== "fresh" || typeof usd !== "number" || !(usd > 0) || age > MAX_QUOTE_AGE_SECONDS)
+      return { status: "unavailable", source: "CoinGecko", reason: "seed: no fresh Production quote" };
+    return body;
+  };
+  if (marketPrices) console.log(`Quote: ${new URL("/api/market-prices", process.env.NEXT_PUBLIC_SITE_URL)} (fresh only, ≤ ${MAX_QUOTE_AGE_SECONDS}s old)`);
+  const runtime = createSeedRuntime({ mode: "execute", organizer, signer, admin, marketPrices });
   const contractId = await runtime.causeV2.verifiedCauseV2Deployment();
   const campaigns = await scanCampaigns(stellar, contractId);
   const origins = metadataOrigins(campaigns);
