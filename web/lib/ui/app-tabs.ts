@@ -58,6 +58,23 @@ export function tabsToWarm(path: string): AppTab[] {
   return WARM_TABS.filter(tab => tab !== current);
 }
 
+export type ConnectionHint = { saveData?: boolean; effectiveType?: string } | null | undefined;
+
+/** Warming the tabs downloads their screens' scripts (150–250 KB), so it is skipped with Data Saver on and on a
+ *  2G/3G-class connection, where those bytes would compete with what the person is looking at. A browser that does
+ *  not report its connection (Safari, Firefox) warms. */
+export function canWarmTabs(connection: ConnectionHint): boolean {
+  if (!connection) return true;
+  if (connection.saveData === true) return false;
+  return !["slow-2g", "2g", "3g"].includes(connection.effectiveType ?? "");
+}
+
+/** A screen's own data has settled once the page has loaded, none of its sections is still marked busy (each loading
+ *  section carries `aria-busy="true"`) and no response has arrived for `quietMs`. */
+export function screenSettled(input: { loaded: boolean; busySections: number; msSinceLastResponse: number }, quietMs = 1_000): boolean {
+  return input.loaded && input.busySections === 0 && input.msSinceLastResponse >= quietMs;
+}
+
 const TAB_ROOTS = new Set(["/", "/app", "/causes", "/create", "/activity", "/you", "/settings"]);
 
 /** How deep a screen sits, so a move can slide forward, slide back, or just fade between tabs (source `rank`). */

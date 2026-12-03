@@ -218,3 +218,28 @@ test("every skeleton shimmer stands still under reduced motion and speaks one tr
   assert.match(skeleton, /<span className="sr-only">\{label\}<\/span>/);
   assert.match(skeleton, /sl-skel/);
 });
+
+test("Home's links never prefetch on sight; only the tab bar warms the four tab screens", () => {
+  for (const path of ["../components/screens/PrototypeHomeScreen.tsx", "../components/HomeCausePicks.tsx", "../components/HomeDonationTicker.tsx"]) {
+    const code = source(path);
+    const links = code.match(/<Link\b[^>]*>/g) ?? [];
+    assert.ok(links.length > 0, path);
+    for (const link of links) assert.match(link, /prefetch=\{false\}/, `${path}: ${link.slice(0, 80)}`);
+  }
+  const nav = source("../components/BottomNav.tsx");
+  assert.match(nav, /canWarmTabs\(\(navigator as Navigator & \{ connection\?: ConnectionHint \}\)\.connection\)/);
+  assert.match(nav, /screenSettled\(\{ loaded: document\.readyState === "complete"/);
+  assert.match(nav, /view\.requestIdleCallback\(warm/);
+});
+
+test("the phone page's veil lifts when the app's own screen is drawn in the frame, not at the frame's load", () => {
+  const landing = source("../public/landing/landing.js");
+  const ready = landing.slice(landing.indexOf("frameReady = new Promise"), landing.indexOf("// A screen change the history hooks miss"));
+  assert.match(ready, /getElementById\("app-content"\)/);
+  assert.match(ready, /getComputedStyle\(main\)\.overflowY === "auto"/);
+  assert.match(ready, /frame\.addEventListener\("load", finish, \{ once: true \}\)/, "the frame's load still lifts it if the check cannot run");
+  // The prototype's floors stay: never sooner than FLOOR_MS after the tap, never later than MAX_WAIT_MS.
+  assert.match(landing, /FLOOR_MS = 1300/);
+  assert.match(landing, /MAX_WAIT_MS = 3000/);
+});
+

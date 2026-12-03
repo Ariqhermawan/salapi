@@ -140,9 +140,23 @@
   if (frame && appPage) {
     frame.addEventListener("load", watchFrame);
     // One load, at the screen the address names (the HTML carries no src, so nothing is loaded and then cancelled).
+    // The veil lifts as soon as the app's own screen is drawn inside the frame (its styled shell: the scroll area with
+    // the app's CSS applied), not at the frame's \`load\`, which waits for every script and image of the app (seconds
+    // on a slow phone). From there the app shows its own loading: its sections shimmer until their data arrives.
     frameReady = new Promise((resolve) => {
-      frame.addEventListener("load", resolve, { once: true });
+      let done = false;
+      const finish = () => { if (!done) { done = true; resolve(); } };
+      frame.addEventListener("load", finish, { once: true });
+      const drawn = () => {
+        try {
+          const doc = frame.contentDocument;
+          const main = doc && doc.location.href !== "about:blank" ? doc.getElementById("app-content") : null;
+          return !!main && doc.defaultView.getComputedStyle(main).overflowY === "auto";
+        } catch { return false; }
+      };
+      const watch = () => { if (done) return; if (drawn()) finish(); else setTimeout(watch, 50); };
       frame.src = appRouteFromHash();
+      watch();
     });
     // A screen change the history hooks miss (the app may replace them after load) is still caught within a second.
     setInterval(() => { if (!document.hidden) followFrame(); }, 1000);

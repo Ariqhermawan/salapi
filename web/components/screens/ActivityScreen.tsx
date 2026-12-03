@@ -382,7 +382,7 @@ export default function ActivityScreen() {
           {!isLocalPreview ? (
             <div data-personal-history-state={authError ? "auth-error" : loading ? "loading" : !owner ? "signed-out" : personal.status === "error" ? "error" : !address ? "no-wallet" : personal.items.length ? "ready" : "empty"}>
               {loading ? (
-                <div className={styles.loadingState} role="status" aria-live="polite">
+                <div className={styles.loadingState} role="status" aria-live="polite" aria-busy="true">
                   <span className={styles.loadingOrbit} aria-hidden="true">{Ico.sparkle({ size: 28, c: T.action })}</span>
                   <h2>{h("checking")}</h2>
                 </div>

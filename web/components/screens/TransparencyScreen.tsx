@@ -393,7 +393,7 @@ export default function TransparencyScreen({ initialPhase = "view", from, harnes
   const marketCap = pool?.ok ? formatMarketValue(pool.status.cap, prices, currency) : null;
   const marketShare = equalShares ? formatMarketValue(equalShares[0].toString(), prices, currency) : null;
   // Until the pool is read, each figure shimmers in its place (and says "Checking…"); a failed read says Unavailable.
-  const unavailableValue = pool ? copy("Unavailable") : <span role="status" className={vault.valueLoading}><span className="sr-only">{copy("Checking…")}</span>
+  const unavailableValue = pool ? copy("Unavailable") : <span role="status" aria-busy="true" className={vault.valueLoading}><span className="sr-only">{copy("Checking…")}</span>
     <SkeletonLine width={96} height={16} /></span>;
   return (
     <div className={`${styles.screen} ${styles.disasterScreen} ${styles.prototypeVault}`}>
