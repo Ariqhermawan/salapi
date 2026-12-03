@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } f
 import { useRouter } from "next/navigation";
 import PrototypeDoodle from "@/components/screens/PrototypeDoodle";
 import { ArrowRight } from "@phosphor-icons/react";
-import { RiAddLine, RiArrowRightSLine, RiEdit2Line, RiHandHeartLine, RiInformationFill, RiMegaphoneLine, RiSettings3Line, RiShieldCheckLine } from "@remixicon/react";
+import { RiAddLine, RiArrowRightSLine, RiEdit2Line, RiHandHeartLine, RiInformationFill, RiSettings3Line, RiShieldCheckLine } from "@remixicon/react";
 import { AppBar, Btn, Ico, IconButton, PoweredByStellar } from "@/components/ui/kit";
 import { useGoBack } from "@/lib/ui/useGoBack";
 import { useT } from "@/components/I18nProvider";
@@ -117,8 +117,8 @@ function ManageCard({ campaign, onShare, onBack, c, goalCents }: { campaign: Cau
       ? c("You can edit the title, story and photos for 15 minutes after you launch your cause.")
       : c("You can edit the title, goal, story and photos for 15 minutes after you launch your cause."),
       detail: editStatus, icon: RiEdit2Line, path: "edit", info: true },
-    { title: c("Updates"), sub: c("Post news for your donors"), icon: RiMegaphoneLine, path: "updates" },
-    { title: c("Donations"), sub: c("See who gave and how much"), icon: RiHandHeartLine, path: "donations" },
+    // Cause v1 has no organizer Updates or donor list behind it (new v1 donations are closed), so the hub offers
+    // only the rows with a working screen.
     { title: c("Payout"), sub: c("Proof, review and release"), icon: RiShieldCheckLine, path: "payout" },
     { title: c("Settings"), sub: c("Turn donations off or end the cause"), icon: RiSettings3Line, path: "settings" },
   ];
@@ -574,7 +574,6 @@ export default function CauseV1ManageScreen({ mode = "list", id = "", section = 
     </> : null}
 
     {section === "updates" ? <>
-      <div className={styles.updatesIntro}><p>Updates show on your cause page and reach your donors as a notification.</p><Btn size="md" leading={<ArrowRight size={17} />} onClick={() => router.push(`/manage/${alias}/updates/new`)}>New update</Btn></div>
       <section className={styles.card}><h2>Updates aren’t available yet</h2><p>Cause v1 update history and publishing are not connected to the organizer tools. No updates can be read or published from this screen.</p><Btn disabled>New update</Btn></section>
     </> : null}
     {section === "updates/new" ? <section className={styles.updateFormCard}>
