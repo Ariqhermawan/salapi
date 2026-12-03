@@ -77,9 +77,11 @@
   color: #264ecd;
 }
 
-.close:hover,
-.copy:hover {
-  background: #e3ebf9;
+@media (hover: hover) and (pointer: fine) {
+  .close:hover,
+  .copy:hover {
+    background: #e3ebf9;
+  }
 }
 
 .content {
@@ -428,8 +430,10 @@
   text-decoration: none;
 }
 
-.stellar:hover {
-  text-decoration: underline;
+@media (hover: hover) and (pointer: fine) {
+  .stellar:hover {
+    text-decoration: underline;
+  }
 }
 
 .purposeLink {
@@ -440,8 +444,10 @@
   text-align: center;
 }
 
-.purposeLink:hover {
-  background: #f3f6ff;
+@media (hover: hover) and (pointer: fine) {
+  .purposeLink:hover {
+    background: #f3f6ff;
+  }
 }
 
 .footer p {

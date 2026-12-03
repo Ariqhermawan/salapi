@@ -4,7 +4,6 @@
 .screen button { font: inherit; }
 .top { position: sticky; top: 0; z-index: 3; display: flex; align-items: center; gap: 12px; min-height: 48px; margin: 0 -16px 16px; padding: 0 16px 0 20px; }
 .back { display: grid; place-items: center; flex: none; width: 40px; height: 40px; padding: 0; border: 1px solid var(--sl-line); border-radius: 999px; background: var(--sl-glass-fill); color: var(--sl-sub); box-shadow: inset 0 1px 0 #ffffff29, inset 0 -2px 6px rgb(14 18 27 / 0.09), inset 0 0 3px rgb(14 18 27 / 0.05), 0 1px 2px rgb(14 18 27 / 0.06), 0 4px 12px -4px rgb(14 18 27 / 0.12); cursor: pointer; -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); }
-.back:hover { background: #fff; }
 .header { min-width: 0; text-align: left; }
 .header h1 { width: fit-content; max-width: 100%; overflow: hidden; color: var(--sl-ink); background: linear-gradient(90deg, var(--sl-sub), var(--sl-ink) 45%, var(--sl-ink) 70%, #404040); background-clip: text; -webkit-background-clip: text; -webkit-text-fill-color: transparent; font: 500 22px/28px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; text-overflow: ellipsis; white-space: nowrap; }
 .header p { margin-top: 0; color: var(--sl-sub); font: 400 14px/20px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; letter-spacing: -.006em; }
@@ -38,7 +37,6 @@
 .ngoChecklist .checkRow[aria-checked="true"] .checkBox { border-color: #335cff; background: #335cff; }
 .primary { display: inline-flex; align-items: center; justify-content: center; gap: 6px; width: 100%; height: 52px; min-height: 52px; margin-top: 12px; padding: 0 14px; border: 1px solid transparent; border-radius: 999px; background: linear-gradient(180deg, #2547d0, #4d82ff); color: #fff; box-shadow: none; font: 500 16px/24px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; letter-spacing: -.011em; white-space: nowrap; cursor: pointer; transition: opacity 150ms ease, transform 150ms ease; }
 .screen button.primary { font: 500 16px/24px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; letter-spacing: -.011em; }
-.primary:hover:not(:disabled) { background: linear-gradient(180deg, #1b3cbf, #3d73f2); }
 .primary:disabled { opacity: .45; cursor: not-allowed; box-shadow: none; }
 .primary:active:not(:disabled), .secondary:active:not(:disabled) { transform: scale(.985); }
 .roomDoodle { position: absolute; z-index: 0; display: block; overflow: hidden; pointer-events: none; }
@@ -60,7 +58,6 @@
 .statusCard h2, .outcome h2 { color: #171717; font-size: 19px; font-weight: 600; line-height: 1.35; }
 .statusCard p, .outcome p { margin-top: 6px; color: #5c5c5c; font-size: 14px; line-height: 1.55; }
 .secondary { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 44px; margin-top: 8px; padding: 9px 12px; border: 1px solid #ebebeb; border-radius: 999px; background: #fff; color: #335cff; font-size: 14px; font-weight: 600; cursor: pointer; }
-.secondary:hover { background: #ebf1ff; }
 .secondary:disabled { opacity: .55; cursor: not-allowed; }
 .outcome { padding: 22px 18px; text-align: center; }
 .outcomeIcon { display: grid; place-items: center; width: 64px; height: 64px; margin: 0 auto 14px; border-radius: 999px; background: #ebf1ff; }
@@ -103,3 +100,9 @@
 .tierCopy strong { font-size: 16px; font-weight: 500; line-height: 24px; letter-spacing: -.011em; }
 .tierCopy small { color: var(--sl-sub); font-size: 14px; line-height: 20px; }
 @media (prefers-reduced-motion: reduce) { .tierRow { transition: none; } }
+/* Hover only where a pointer hovers (DESIGN.md "Motion"); a tap on a phone would leave it on. */
+@media (hover: hover) and (pointer: fine) {
+  .back:hover { background: #fff; }
+  .primary:hover:not(:disabled) { background: linear-gradient(180deg, #1b3cbf, #3d73f2); }
+  .secondary:hover { background: #ebf1ff; }
+}

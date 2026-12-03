@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import ts from "typescript";
 import { formatStroops } from "../lib/format-stroops.ts";
+import * as appTabs from "../lib/ui/app-tabs.ts";
 
 type Element = { type: unknown; props: Record<string, unknown> };
 const source = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
@@ -101,6 +102,7 @@ function mountNavigation(initialHref = "/") {
       if (name === "@/components/ui/kit") return { TabBar: "TabBar", Ico: new Proxy({}, { get: () => () => null }) };
       if (name === "@/components/I18nProvider") return { useT: () => ({ t: (key: string) => key, locale: "en" }) };
       if (name === "@/lib/i18n/revamp-home") return { homeCopy: (_locale: string, key: string) => key };
+      if (name === "@/lib/ui/app-tabs") return appTabs;
       throw Error(`Unexpected navigation dependency: ${name}`);
     },
   });

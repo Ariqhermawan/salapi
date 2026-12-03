@@ -51,5 +51,3 @@
 .primary:active,.secondary:active { scale:.96; }
 @media (hover:hover) and (pointer:fine) { .secondary:hover { background:#f7f7f7; } }
 @media (prefers-reduced-motion:reduce) { .card,.copyValue,.editLink,.primary,.secondary { transition:none; } }
-/* The source hides the tab bar under /create (App.tsx `inFlow`); this screen pins Share and Done there. */
-:global(.sl-app-frame):has(.screen) :global(.sl-tabbar) { display:none; }

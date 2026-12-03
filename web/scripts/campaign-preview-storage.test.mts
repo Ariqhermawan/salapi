@@ -222,12 +222,19 @@ test("shared route motion cannot retain a transformed fixed-dialog containing bl
   const entry = css.match(/\.sl-state-enter\s*\{([^}]+)\}/)?.[1];
   const keyframes = css.match(/@keyframes\s+sl-section-in\s*\{[\s\S]*?}\s*}/)?.[0];
   assert.ok(entry); assert.ok(keyframes);
-  assert.match(route, /className="sl-state-enter"/);
+  assert.match(route, /className="sl-state-enter sl-route" data-enter=\{enter\.current\}/);
   assert.match(entry, /animation:\s*sl-section-in\s+\.28s\s+ease-out\s+backwards/);
   assert.doesNotMatch(entry + keyframes, /transform\s*:|filter\s*:|will-change\s*:|contain\s*:|\bforwards\b|\bboth\b/);
   assert.match(keyframes, /opacity:\s*\.6/); assert.match(keyframes, /opacity:\s*1/);
   assert.match(css, /\.sl-state-enter:has\(\[aria-modal="true"\]\)\s*\{\s*animation:\s*none\s*}/);
-  assert.match(css, /@media\(prefers-reduced-motion:reduce\)\{\.sl-state-enter\{animation:none}}/);
+  // The route wrapper does nothing on a direct load, and its slides (source `[data-enter]`) fill backwards only, so
+  // a transform lives for the 280 ms entry alone; an open modal drops the entry at once.
+  assert.match(css, /\.sl-route\{animation:none}/);
+  const slides = [...css.matchAll(/\.sl-route\[data-enter="(?:forward|back|fade)"\]\{([^}]+)\}/g)].map(match => match[1]);
+  assert.equal(slides.length, 3);
+  for (const slide of slides) { assert.match(slide, /\bbackwards\b/); assert.doesNotMatch(slide, /\bforwards\b|\bboth\b|filter|will-change|contain/); }
+  assert.match(css, /\.sl-route:has\(\[aria-modal="true"\]\)\{animation:none}/);
+  assert.match(css, /@media\(prefers-reduced-motion:reduce\)\{\.sl-state-enter,\.sl-route\[data-enter\]\{animation:none}}/);
 });
 
 test("visible app frame explicitly contains fixed dialogs without a transformed scroll wrapper", () => {

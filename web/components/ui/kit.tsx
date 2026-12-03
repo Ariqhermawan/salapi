@@ -86,7 +86,7 @@ export function Btn({ children, type = "button", kind = "primary", size = "lg", 
     quiet: { background: T.actionTint, color: T.action },
   };
   return (
-    <button type={type} className={["sl-btn", className].filter(Boolean).join(" ")} aria-busy={loading || undefined} onClick={onClick} disabled={disabled || loading} style={{ minHeight: h, padding: "10px 18px", borderRadius: T.rCtrl, border: "none", fontFamily: T.fontSans, fontWeight: 650, fontSize: fs, letterSpacing: "-0.005em", display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 8, width: full ? "100%" : "auto", cursor: disabled || loading ? "not-allowed" : "pointer", transition: "transform .18s, background .18s, box-shadow .18s", opacity: disabled ? 0.45 : 1, ...kinds[kind], ...style }}>
+    <button type={type} className={["sl-btn", className].filter(Boolean).join(" ")} aria-busy={loading || undefined} onClick={onClick} disabled={disabled || loading} style={{ minHeight: h, padding: "10px 18px", borderRadius: T.rCtrl, border: "none", fontFamily: T.fontSans, fontWeight: 650, fontSize: fs, letterSpacing: "-0.005em", display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 8, width: full ? "100%" : "auto", cursor: disabled || loading ? "not-allowed" : "pointer", transition: "scale 150ms ease-out, background .18s, box-shadow .18s", opacity: disabled ? 0.45 : 1, ...kinds[kind], ...style }}>
       {loading && <span className="sl-spin" style={{ width: 14, height: 14, borderRadius: 99, border: "2px solid currentColor", borderTopColor: "transparent" }} />}
       {!loading && leading}
       <span>{children}</span>
