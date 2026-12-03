@@ -421,7 +421,9 @@ test("public archive is not mixed into an authenticated wallet's empty history",
   assert.equal(nodes(h.tree).filter((node) => String(node.props.href ?? "").includes("/tx/")).length, 0);
   h.click("Public proof");
   assert.match(text(h.tree), /Project receipts, not your transactions/);
-  assert.equal(nodes(h.tree).filter((node) => String(node.props.href ?? "").includes("/tx/")).length, 10);
+  // Source Activity55: the archive is four plain rows, none tappable, and never the account's own history.
+  assert.match(text(h.tree), /Deploy disaster vault/);
+  assert.equal(nodes(h.tree).filter((node) => String(node.props.href ?? "").includes("/tx/")).length, 0);
   h.unmount();
 });
 test("local preview uses only local receipts without Auth or live actions", async () => {
