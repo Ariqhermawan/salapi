@@ -20,6 +20,9 @@ export type HomeCause = {
 };
 
 export type HomeCauseCatalog = { causes: HomeCause[]; now: string };
+/** Whether the Causes catalog ("See all") lists any cause at all, open or not: true or false once known, null when
+ *  it could not be read. Home's picks are only the open causes; this tells "none open" apart from "none yet". */
+export type HomeListedCauses = boolean | null;
 export type HomePickKind = "trending" | "new" | "almost";
 
 const DAY = 86_400n;
@@ -121,6 +124,52 @@ export function readPublicHomeCauses(abort: AbortSignal) {
       .sort((a, b) => descending(BigInt(a.createdAt), BigInt(b.createdAt))),
     now: BigInt(legacy.now) >= BigInt(current.now) ? legacy.now : current.now,
   }));
+}
+
+async function readCatalogPage(url: string, signal: AbortSignal): Promise<Record<string, unknown>> {
+  const response = await fetch(url, {
+    credentials: "same-origin", cache: "no-store", redirect: "error", signal, headers: { Accept: "application/json" },
+  });
+  if (!response.ok) throw new Error("Cause catalog unavailable");
+  const result: unknown = await response.json();
+  const page = record(result) && result.ok === true && record(result.page) ? result.page : null;
+  if (!page || !Array.isArray(page.causes)) throw new Error("Cause catalog unavailable");
+  return page;
+}
+
+/** True as soon as either catalog's browse scope (what "See all" lists: every listed cause that is not closed and
+ *  empty) has a cause, false when both have none, and an error when that cannot be told. */
+export async function readHomeListedCauses(abort: AbortSignal): Promise<boolean> {
+  const signal = AbortSignal.any([abort, AbortSignal.timeout(20_000)]);
+  const v1 = async () => {
+    let before = "0";
+    for (let pageNumber = 0; pageNumber < V2_MAX_PAGES; pageNumber += 1) {
+      const page = await readCatalogPage(`/api/public/cause-campaign-v1/catalog?before=${before}&scope=browse`, signal);
+      if ((page.causes as unknown[]).length) return true;
+      if (page.nextBefore === null) return false;
+      if (!unsigned(page.nextBefore) || page.nextBefore === "0" || (before !== "0" && BigInt(page.nextBefore) >= BigInt(before)))
+        throw new Error("Cause catalog cursor did not advance");
+      before = page.nextBefore;
+    }
+    throw new Error("Cause catalog has more pages than can be checked");
+  };
+  const v2 = async () => {
+    let offset = 0;
+    for (let pageNumber = 0; pageNumber < V2_MAX_PAGES; pageNumber += 1) {
+      const page = await readCatalogPage(`/api/public/cause-campaign-v2/catalog?offset=${offset}&scope=browse`, signal);
+      if ((page.causes as unknown[]).length) return true;
+      if (page.nextOffset === null) return false;
+      const nextOffset = Number(page.nextOffset);
+      if (!unsigned(page.nextOffset) || !Number.isSafeInteger(nextOffset) || nextOffset <= offset)
+        throw new Error("Cause v2 catalog cursor did not advance");
+      offset = nextOffset;
+    }
+    throw new Error("Cause v2 catalog has more pages than can be checked");
+  };
+  const results = await Promise.allSettled([v1(), v2()]);
+  if (results.some(result => result.status === "fulfilled" && result.value)) return true;
+  if (results.every(result => result.status === "fulfilled")) return false;
+  throw new Error("Cause catalog unavailable");
 }
 
 async function readHomeCauseV2Pages(signal: AbortSignal): Promise<HomeCauseCatalog> {

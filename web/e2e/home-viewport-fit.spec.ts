@@ -189,12 +189,69 @@ test("Home distinguishes an unavailable verified catalog from an empty one and r
   await expect(art).toHaveCSS("opacity", "0.45");
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(art).toBeVisible();
-  expect((await art.boundingBox())?.width).toBe(128);
+  // The source's empty drawing is 96 px (`.empty-art`, EmptyState pad={false}); it goes on a short phone.
+  expect((await art.boundingBox())?.width).toBe(96);
   await page.setViewportSize({ width: 320, height: 568 });
   await expect(art).toBeHidden();
   await page.setViewportSize({ width: 390, height: 844 });
   await create.click();
   await expect(page).toHaveURL(/\/create$/);
+});
+
+// Live bug (3 Dec 2026): both Testnet Cause v2 causes were past funding (one awaiting proof, one scheduled), so Home had
+// no open pick and said "No causes yet" while Causes listed both. Home says none is open and links to them; and on a
+// short phone the empty card holds its buttons clear of the tiles and Home leaves no band above the tab bar.
+for (const viewport of [{ width: 393, height: 659 }, { width: 320, height: 568 }, { width: 393, height: 852 }]) {
+  test(`Home with no open cause links to the listed causes and keeps Create cause clear at ${viewport.width}x${viewport.height}`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await mockHomeCauses(page, [], { listed: [homeCause("4", "Cause waiting for proof"), homeCause("5", "Scheduled cause")] });
+    await page.goto("/app", { waitUntil: "domcontentloaded", timeout: 45000 });
+    const causes = page.getByRole("region", { name: "Causes", exact: true });
+    const empty = page.getByTestId("home-causes-empty");
+    await expect(empty).toHaveAttribute("data-listed", "some", { timeout: 20000 });
+    await expect(causes.getByRole("status")).toContainText("No causes open right now");
+    await expect(causes.getByRole("status")).toContainText("Causes taking donations show here.");
+    await expect(causes.getByRole("heading", { name: "No causes yet" })).toHaveCount(0);
+    await expect(empty.getByRole("link", { name: "See all causes", exact: true })).toHaveAttribute("href", "/causes");
+    const create = empty.getByRole("button", { name: "Create cause", exact: true });
+    await expect(create).toBeVisible();
+    const geometry = await page.evaluate(() => {
+      const box = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
+      const create = [...document.querySelectorAll<HTMLElement>('[data-testid="home-causes-empty"] button')].find(button => button.textContent === "Create cause")!;
+      const point = create.getBoundingClientRect();
+      const hit = document.elementFromPoint(point.left + point.width / 2, point.top + point.height / 2);
+      return {
+        card: box('[data-testid="home-causes-empty"]'), create: point, tiles: box('[data-testid="home-shortcuts"]'),
+        nav: box('[aria-label="Main navigation"]'), createOnTop: !!hit && create.contains(hit),
+      };
+    });
+    // The button is inside its card, the card ends above the tiles, and nothing is drawn over the button.
+    expect(geometry.create.bottom).toBeLessThanOrEqual(geometry.card.bottom);
+    expect(geometry.card.bottom).toBeLessThanOrEqual(geometry.tiles.top);
+    expect(geometry.createOnTop).toBe(true);
+    // No empty band above the tab bar (it was about 100 px at 393x659).
+    expect(geometry.nav.top - geometry.tiles.bottom).toBeLessThanOrEqual(viewport.height > 760 ? 32 : 16);
+    await empty.getByRole("link", { name: "See all causes", exact: true }).click();
+    await expect(page).toHaveURL(/\/causes$/, { timeout: 20000 });
+  });
+}
+
+test("Home says No causes yet only when Causes lists nothing, with Create cause clear of the tiles on a short phone", async ({ page }) => {
+  await page.setViewportSize({ width: 393, height: 659 });
+  await mockHomeCauses(page, []);
+  await page.goto("/app", { waitUntil: "domcontentloaded", timeout: 45000 });
+  const empty = page.getByTestId("home-causes-empty");
+  await expect(empty).toHaveAttribute("data-listed", "none", { timeout: 20000 });
+  await expect(empty.getByRole("heading", { name: "No causes yet" })).toBeVisible();
+  await expect(empty.getByRole("link", { name: "See all causes" })).toHaveCount(0);
+  const create = empty.getByRole("button", { name: "Create cause", exact: true });
+  const covered = await create.evaluate(button => {
+    const box = button.getBoundingClientRect();
+    const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+    const tiles = document.querySelector('[data-testid="home-shortcuts"]')!.getBoundingClientRect();
+    return { onTop: !!hit && button.contains(hit), below: box.bottom <= tiles.top };
+  });
+  expect(covered).toEqual({ onTop: true, below: true });
 });
 
 test("Home empty state matches the source 390x844 Light frame", async ({ page }) => {

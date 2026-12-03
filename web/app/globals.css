@@ -304,11 +304,15 @@ html[data-local-preview="true"] .sl-state-enter { position:relative; z-index:1; 
 .sl-main:has([data-testid="prototype-home"]),
 .sl-main:has([data-testid="home-dashboard"]) { container:prototype-home-viewport / size; padding-bottom:calc(env(safe-area-inset-bottom,0px) + 90px); }
 .sl-main:has([data-send-screen="true"]) > .sl-state-enter { position:relative; z-index:1; }
+/* A short phone (iPhone Safari with its toolbars, 393x659; 320x568): Home's box already stops where the tab bar
+   starts, so it keeps none of the 90 px reserved for the bar. Home fills the room down to the bar and the cause picks
+   grow into it (source `.screen[data-route='home'] > .hc-p { flex: 3 1 0 }`), with no empty band above the bar. */
 @media (max-height:760px) {
   .sl-main:has([data-testid="prototype-home"]),
   .sl-main:has([data-testid="home-dashboard"]) {
     flex:0 0 calc(100svh - 76px - env(safe-area-inset-bottom,0px));
     height:calc(100svh - 76px - env(safe-area-inset-bottom,0px));
+    padding-bottom:0;
   }
 }
 .sl-preview-status-spacer { flex:none; height:0; }

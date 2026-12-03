@@ -1,4 +1,6 @@
-.causes { display:flex; flex:3 1 0; min-width:0; min-height:0; flex-direction:column; margin-top:0; }
+/* The section never gets shorter than what it holds (the picks' own floor, or the empty card), so on the shortest
+   phone Home scrolls rather than slide the cards under the Arisan / Disaster Vault / Social feed tiles. */
+.causes { display:flex; flex:3 1 0; min-width:0; min-height:auto; flex-direction:column; margin-top:0; }
 .heading { position: relative; display: flex; flex: none; min-height: 28px; align-items: center; justify-content: space-between; gap: 8px; margin: 10px 0; padding: 0 4px; }
 .heading h2 { width: fit-content; max-width: 100%; margin: 0; color: var(--sl-ink); font-size: 22px; font-weight: 500; line-height: 28px; background: linear-gradient(90deg,var(--sl-sub),var(--sl-ink) 45%,var(--sl-ink) 70%,#404040); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
 .heading a { flex: none; display: inline-flex; align-items: center; min-height: 28px; color: #3155dc; font-size: 18px; font-weight: 500; line-height: 24px; text-decoration: none; }
@@ -58,9 +60,12 @@
 .noMatch { margin: 0; padding: 4px 4px 12px; color: var(--sl-sub); font-size: 13px; line-height: 18px; }
 .state { display: grid; flex: 3 1 0; min-height: 96px; place-content: center; justify-items: center; gap: 6px; color: var(--sl-sub); text-align: center; font-size: 14px; line-height: 20px; }
 .state button { min-height: 44px; color: var(--sl-primary); font: inherit; font-weight: 500; }
-.state[data-empty] { display:grid; place-items:center; padding:20px; border:1px solid var(--sl-line); border-radius:20px; background:var(--sl-surface); box-shadow:var(--sl-card-shadow); }
-.emptyContent { display:flex; max-height:100%; min-height:0; flex-direction:column; align-items:center; }
-.emptyArt { display:block; flex:0 1 128px; min-height:72px; width:auto; height:auto; aspect-ratio:1; margin:0 0 12px; }
+/* The empty card (source `Home08`: a Card around EmptyState pad={false} and its Button) takes the room the picks
+   would. It is never shorter than its words and buttons, so "Create cause" never slides under the tiles; the drawing
+   (96 px, the source's `.empty-art`) only takes room that is left over, and goes on a short phone. */
+.state[data-empty] { display:flex; min-height:auto; flex-direction:column; justify-content:center; padding:20px; border:1px solid var(--sl-line); border-radius:20px; background:var(--sl-surface); box-shadow:var(--sl-card-shadow); }
+.emptyContent { display:flex; flex:1 1 auto; flex-direction:column; align-items:center; justify-content:center; }
+.emptyArt { display:block; flex:1 1 0; min-height:0; max-height:96px; width:auto; aspect-ratio:1; margin:0 0 12px; }
 .emptyArt img { display:block; width:100%; height:100%; object-fit:contain; opacity:.45; }
 .emptyMessage { display:flex; flex-direction:column; align-items:center; text-align:center; }
 .state h2 { margin:0; color:var(--sl-ink); font-weight:500; }
@@ -70,6 +75,11 @@
 .createSlot { display:grid; justify-items:center; gap:4px; margin-top:16px; }
 .create { display:inline-flex; height:52px; min-height:52px; align-items:center; justify-content:center; padding:0 14px; border:1px solid transparent; border-radius:999px; background:linear-gradient(180deg,#2547d0,#4d82ff); color:#fff; font:500 16px/24px var(--font-geist-sans), Outfit, system-ui, sans-serif; letter-spacing:-.011em; white-space:nowrap; }
 .state[data-empty] .create { color:#fff; font:500 16px/24px var(--font-geist-sans), Outfit, system-ui, sans-serif; }
+.seeAllCauses { display:inline-flex; min-height:32px; align-items:center; padding:0 8px; color:#3155dc; font:500 16px/24px var(--font-geist-sans), Outfit, system-ui, sans-serif; letter-spacing:-.011em; text-decoration:none; transition:scale 150ms ease-out; }
+.seeAllCauses:focus-visible { text-decoration:underline; }
+@media (hover:hover) and (pointer:fine) { .seeAllCauses:hover { text-decoration:underline; } }
+.create { transition:scale 150ms ease-out; }
+.seeAllCauses:active, .create:active { scale:.96; }
 
 :global([data-fit="short"]) .heading { min-height:24px; margin-bottom:6px; }
 :global([data-fit="short"]) .heading h2 { font-size:20px; line-height:24px; }
@@ -83,8 +93,13 @@
 :global([data-fit="short"]) .noPhoto > :is(img,svg) { top:4px; right:6px; height:22px; }
 :global([data-fit="short"]) .state[data-empty] { padding:12px 16px; }
 :global([data-fit="short"]) .state[data-empty] .emptyArt { display:none; }
+:global([data-fit="short"]) .state[data-empty] h2 { font-size:16px; line-height:22px; }
+:global([data-fit="short"]) .state[data-empty] p { font-size:14px; line-height:20px; }
 :global([data-fit="short"]) .state[data-empty] .createSlot { margin-top:12px; }
-@media (prefers-reduced-motion: reduce) { .tile, .categoryButton, .categoryButton > svg:last-child, .categoryCell { transition: none; } .popover { animation: none; } }
+:global([data-fit="short"]) .state[data-empty] .create { height:44px; min-height:44px; font-size:15px; }
+:global([data-fit="short"]) .state[data-empty] .seeAllCauses { min-height:28px; font-size:14px; line-height:20px; }
+@media (max-height:760px) { .state[data-empty] .emptyArt { display:none; } }
+@media (prefers-reduced-motion: reduce) { .tile, .categoryButton, .categoryButton > svg:last-child, .categoryCell, .create, .seeAllCauses { transition: none; } .popover { animation: none; } }
 
 .categorySlot[data-look="chip"] { min-width: 48px; justify-content: flex-end; }
 .categorySlot[data-look="chip"] .categoryButton { gap: 8px; height: 40px; padding: 0 14px; border-radius: 8px; font-size: 16px; line-height: 24px; }
