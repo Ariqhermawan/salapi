@@ -59,7 +59,8 @@ function setup(screen: typeof screens[number], options: { roomId?: number; mode?
       if (name === "react/jsx-runtime") return { jsx, jsxs: jsx, Fragment: "Fragment" };
       if (name === "react") return react;
       if (name === "react-dom") return { createPortal: (children: unknown) => children };
-      if (name === "@phosphor-icons/react") return Object.fromEntries(["ArrowLeft", "ArrowRight", "CalendarBlank", "Clock", "Info", "LockSimple", "Minus", "Plus"].map(icon => [icon, icon]));
+      if (name === "@phosphor-icons/react") return Object.fromEntries(["ArrowLeft", "ArrowRight", "CalendarBlank", "Clock", "Info", "LockSimple", "MapPin", "Minus", "Plus"].map(icon => [icon, icon]));
+      if (name === "@/lib/ui/come-back") return { takeKept: () => undefined, useAddMoney: () => () => { calls.navigation.push("/topup"); } };
       if (name === "next/navigation") return { useRouter: () => ({ replace: (path: string) => calls.navigation.push(path), push: (path: string) => calls.navigation.push(path) }) };
       if (name === "next/image") return { default: "Image" };
       if (name === "next/link") return { default: "a" };
@@ -164,7 +165,9 @@ test("checked reads and snapshot save/clear explicitly report failures while ini
 
 test("oversized digit-only shares and sub-stroop values cannot create a local room even by invoking a disabled control", async () => {
   for (const amount of ["1" + "0".repeat(308), "9999999999999999999999999999999999999999999999999999999999999999", "1000000000000", "0.00000001"]) {
-    const ui = setup("ArisanCreateScreen"); ui.change("arisan-room-name", "Valid room"); ui.change("arisan-room-share", amount);
+    // The share field filters as the source does (up to 4 digits and 2 decimals), so the value never enters the form.
+    const ui = setup("ArisanCreateScreen"); ui.change("arisan-room-name", "Valid room"); ui.change("arisan-room-share", ""); ui.change("arisan-room-share", amount);
+    assert.equal(nodes(ui.tree).find(node => node.type === "input" && node.props.id === "arisan-room-share")?.props.value, "");
     const review = nodes(ui.tree).find(node => node.type === "Btn" && text(node) === "Continue"); assert.equal(review?.props.disabled, true);
     await ui.click("Continue"); assert.equal(ui.calls.navigation.length, 0); assert.equal(ui.data.size, 0); noExternal(ui);
   }
