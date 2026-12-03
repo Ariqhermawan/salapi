@@ -150,7 +150,9 @@ function toCauseView(cause: CauseV2CatalogCause, now: string, prices: MarketPric
   const goal = BigInt(cause.goal);
   const progress = goal > 0n ? Number(BigInt(cause.netTotal) * 10_000n / goal) / 100 : 0;
   const remainingSeconds = BigInt(cause.fundingDeadline) - BigInt(now);
-  const daysLeft = Math.max(0, Number((remainingSeconds + 86_399n) / 86_400n));
+  // Whole days left; 0 while funding is still open is the prototype's "Last day", never a rounded-up "1 day left".
+  const daysLeft = remainingSeconds > 0n ? Number(remainingSeconds / 86_400n) : 0;
+  const status = causeBrowseStatus(cause, now);
   return {
     id: source === "v2" ? `v2-${cause.id}` : cause.id,
     title: cause.title,
@@ -171,7 +173,9 @@ function toCauseView(cause: CauseV2CatalogCause, now: string, prices: MarketPric
     daysLeft,
     organizerFeeBps: 0,
     recurring: cause.recurring,
-    status: causeBrowseStatus(cause, now),
+    // Cause v1 no longer takes new donations (its page says so), so browse never offers one as open:
+    // no Funding chip and no place in Trending, Almost there or New.
+    status: source === "v1" && (status === "Funding" || status === "Paused") ? "Closed" : status,
   };
 }
 
