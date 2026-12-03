@@ -4,6 +4,7 @@ import { test, expect } from "@playwright/test";
 // This proves disabled UI, not chain custody or authenticated Gmail E2E.
 test("an unconfigured installment candidate cannot offer join, create or deposit", async ({ page, baseURL }) => {
   test.skip(process.env.E2E_ARISAN_UNCONFIGURED !== "1", "Needs a separate production-shaped local build with no candidate CID");
+  test.skip(true, "Arisan is closed to new rooms in production (owner, 3 Dec 2026): /arisan/funding redirects Home");
   expect(["localhost", "127.0.0.1"]).toContain(new URL(baseURL!).hostname);
   const externalWrites: string[] = [];
   await page.route("**/*", route => {

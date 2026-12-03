@@ -8,6 +8,7 @@ import { RiArrowDownLine, RiArrowLeftDownLine, RiArrowUpLine, RiDoorLockBoxLine,
 import { readWalletActivity } from "@/lib/ui/wallet-activity-read";
 import { watchWalletActivity } from "@/lib/ui/watchWalletActivity";
 import { activityStroopsToXlm, activityUsdcEquivalent, filterWalletActivity, walletActivityDetailHref, type WalletActivityFilter, type WalletActivityIdentity, type WalletActivityItem } from "@/lib/wallet-activity";
+import { newestNotice, noteInboxLatest } from "@/lib/inbox";
 import { cardKindLabel, cardSide, purposeName, receiptKind } from "@/lib/activity-receipt";
 import { receiptCopy } from "@/lib/i18n/activity-receipts";
 import AccountAvatar from "@/components/AccountAvatar";
@@ -29,7 +30,6 @@ import {
 import ActivityReceiptSheet from "./ActivityReceiptSheet";
 import styles from "./ActivityRevamp.module.css";
 
-const EXPLORER = "https://stellar.expert/explorer/testnet";
 type Tab = "personal" | "proof";
 const tabs = [
   { id: "personal", label: "My activity" },
@@ -98,27 +98,6 @@ const TRAIL = [
 ] as const;
 const highlights = [TRAIL[0], TRAIL[1], TRAIL[3], TRAIL[5]];
 
-function TrailIcon({ name }: { name: (typeof TRAIL)[number]["icon"] }) {
-  if (name === "register") return <span className={styles.atSymbol}>@</span>;
-  if (name === "fund") return Ico.plus({ size: 18, c: T.action });
-  if (name === "payout") return Ico.arrowUp({ size: 18, c: T.action });
-  if (name === "mode") return Ico.bell({ size: 18, c: T.action });
-  return (
-    <svg
-      aria-hidden="true"
-      width="19"
-      height="19"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.8"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <path d="m8 7-5 5 5 5m8-10 5 5-5 5m-3-12-2 14" />
-    </svg>
-  );
-}
 function nativeAmount(stroops: string) {
   const units = BigInt(stroops);
   return `${units / 10_000_000n}.${String(units % 10_000_000n).padStart(7, "0")}`;
@@ -336,6 +315,9 @@ export default function ActivityScreen() {
     if (isLocalPreview || !owner || !address || authError || tab !== "personal") return;
     return watchWalletActivity(address, () => refresh(null, true));
   }, [owner, address, authError, tab, refresh]);
+  // Each confirmed movement is also a notice: the Home bell keeps its dot until Notifications is opened.
+  const newestMovement = isLocalPreview || personal.status !== "ready" ? null : newestNotice(personal.items.map(item => item.createdAt));
+  useEffect(() => { if (owner && newestMovement !== null) noteInboxLatest(owner, newestMovement); }, [owner, newestMovement]);
   const identitiesByAddress = new Map(personal.identities.map(identity => [identity.address, identity]));
   const loading = !isLocalPreview && !authError && (owner === undefined || Boolean(owner && personal.status === "loading"));
 
@@ -403,7 +385,6 @@ export default function ActivityScreen() {
                 <div className={styles.loadingState} role="status" aria-live="polite">
                   <span className={styles.loadingOrbit} aria-hidden="true">{Ico.sparkle({ size: 28, c: T.action })}</span>
                   <h2>{h("checking")}</h2>
-                  <p>{h("checking")}</p>
                 </div>
               ) : authError ? (
                 <div className={styles.error} role="alert">
@@ -642,54 +623,10 @@ export default function ActivityScreen() {
           className={`${styles.creamPanel} ${styles.proofPanel}`}
         >
           <p className={styles.proofIntro}>{m("Project receipts, not your transactions.")}</p>
-          <ol className={`${styles.timeline} ${styles.archiveTimeline}`}>
-            {highlights.map((row) => (
-              <li key={row.hash} className={styles.timelineItem}>
-                <span className={styles.timelineIcon}>
-                  <TrailIcon name={row.icon} />
-                </span>
-                <a
-                  className={styles.archiveRow}
-                  href={`${EXPLORER}/tx/${row.hash}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  <strong>{moneyMessage(locale, row.title)}</strong>
-                  <p>{moneyMessage(locale, row.detail)}</p>
-                  <span>
-                    {m("Week 2 archive")} {Ico.link({ size: 11, c: T.action })}
-                  </span>
-                </a>
-              </li>
-            ))}
-          </ol>
-          <p className={styles.archiveNote}>
-            {h("archiveDisclosure")}
-          </p>
-          <details className={styles.technicalDetails}>
-            <summary>
-              {m("Technical details · all 6 receipts")}{" "}
-              {Ico.chev({ size: 14, c: T.action })}
-            </summary>
-            <ol>
-              {TRAIL.map((row) => (
-                <li key={row.hash}>
-                  <a
-                    href={`${EXPLORER}/tx/${row.hash}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  >
-                    <strong>{moneyMessage(locale, row.method)}</strong>
-                    <code>{row.hash}</code>
-                    <span>
-                      {m("Open archived transaction")}{" "}
-                      {Ico.link({ size: 11, c: T.action })}
-                    </span>
-                  </a>
-                </li>
-              ))}
-            </ol>
-          </details>
+          {/* Source Activity55: one card of four plain rows, none of them tappable, then How Salapi works. */}
+          <ul className={styles.proofRows} aria-label={m("Project receipts, not your transactions.")}>
+            {highlights.map(row => <li key={row.hash}>{moneyMessage(locale, row.title)}</li>)}
+          </ul>
           <Link href="/learn" className={styles.projectDocs}>
             {h("howSalapiWorks")} {Ico.chev({ size: 13, c: T.action })}
           </Link>

@@ -7,7 +7,7 @@ import type { CauseV1CatalogCause, CauseV1CatalogResult } from "@/lib/cause-v1-c
 import type { CauseV2CatalogCause, CauseV2CatalogResult } from "@/lib/cause-v2-catalog";
 import { CAUSE_V2_CATALOG_PAGE_SIZE } from "@/lib/cause-v2-catalog";
 import { causeBrowseStatus } from "@/lib/donate-catalog";
-import { causeAmountDisplay } from "@/lib/ui/cause-amounts";
+import { causeCardAmounts } from "@/lib/ui/cause-amounts";
 import { organizerRating, type RatingTotals } from "@/lib/organizer-rating";
 import type { PrototypeCause } from "@/lib/prototype-causes";
 
@@ -146,7 +146,7 @@ function shortWallet(wallet: string) { return `${wallet.slice(0, 6)}…${wallet.
 
 function toCauseView(cause: CauseV2CatalogCause, now: string, prices: MarketPriceResult | null,
   source: CatalogRow["source"], rating: { figure: string | null; count: number } | null): PrototypeCause {
-  const amounts = causeAmountDisplay(cause, prices);
+  const amounts = causeCardAmounts(cause, prices);
   const goal = BigInt(cause.goal);
   const progress = goal > 0n ? Number(BigInt(cause.netTotal) * 10_000n / goal) / 100 : 0;
   const remainingSeconds = BigInt(cause.fundingDeadline) - BigInt(now);
@@ -168,6 +168,7 @@ function toCauseView(cause: CauseV2CatalogCause, now: string, prices: MarketPric
     target: amounts.targetCents,
     raisedDisplay: amounts.raisedDisplay,
     targetDisplay: amounts.targetDisplay,
+    raisedEstimate: amounts.raisedEstimate,
     progressPercentOverride: Math.min(100, progress),
     donors: cause.donorCount,
     daysLeft,

@@ -6,6 +6,7 @@ import { causeCampaignV1Id, causeCampaignV2Id, disasterId, disasterV4Id, donatio
 import { isLocalPreview } from "@/lib/local-preview";
 import { PoweredByStellarV2 } from "@/components/ui/brand";
 import styles from "@/components/screens/CampaignArisan.module.css";
+import { arisanClosed } from "@/lib/arisan-availability";
 
 export const dynamic = "force-dynamic";
 
@@ -150,7 +151,7 @@ export default function PublicDocsPage() {
               <p className={styles.muted}>Each released Cause v2 stage sends its 1% Vault share to this pool. Two assigned, distinct Testnet partner wallets must accept first. A guardian then creates one immutable proposal that snapshots 20% of the current pool balance and locks both amounts and both wallets. Two of three guardians approve it, then it waits 20 ledgers. Execution checks the combined amount against the rolling 24-hour cap of 20% of the current balance once, before either transfer, then pays both wallets in one transaction. Pause and unpause need quorum; contributions stay open while paused.</p>
               <p className={styles.muted}>The current contract splits the 20% evenly, with the odd stroop assigned to the second wallet. That split is not final: how the 20% is shared between the two partners is still a pending product decision, and a different split would need a new contract version.</p>
               <Link href="/vault" className={styles.textButton}>View Disaster Vault and public proof →</Link></div>
-            <div className={styles.terms}><h3>Arisan Rooms</h3><p className={styles.muted}>Members fund N × their share upfront for N rounds. The draw uses participant commitments and reveals, then a finalization call pays the selected eligible member. A host still starts a full room. This is a rotating pool, with no interest or yield.</p><Link href="/arisan" className={styles.textButton}>View Arisan Rooms →</Link></div>
+            <div className={styles.terms}><h3>Arisan Rooms</h3><p className={styles.muted}>Members fund N × their share upfront for N rounds. The draw uses participant commitments and reveals, then a finalization call pays the selected eligible member. A host still starts a full room. This is a rotating pool, with no interest or yield.</p>{arisanClosed ? null : <Link href="/arisan" className={styles.textButton}>View Arisan Rooms →</Link>}</div>
           </div>
           <p className={styles.notice} style={{ marginTop: 18 }}>The original D3 contract retains its balance and proposal history; no old funds are migrated to v4. New Cause v2 donations include a 1% Vault fee in the entered total, held in refundable cause escrow until an approved stage is released to v4. Direct Vault contributions are separate Testnet transactions. Salapi no longer prepares new donations for legacy Cause v1; its existing records and refund or payout flows remain available. Wallet approvals and public receipts do not prove real-world delivery.</p>
         </section>

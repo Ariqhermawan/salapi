@@ -9,6 +9,7 @@ import { CountUp } from "@/components/ui/motion";
 import { CURRENCY, localAmount, formatUsdc } from "@/lib/ui/currency";
 import { isLocalPreview } from "@/lib/local-preview";
 import MarketValue from "@/components/MarketValue";
+import { arisanHref } from "@/lib/arisan-availability";
 
 export default function Wallet() {
   const { t, currency } = useT();
@@ -90,7 +91,7 @@ export default function Wallet() {
       <div className="mt-5 grid grid-cols-3 gap-3">
         <Act href="/send" label={t("wallet.send")} d="M22 2 11 13M22 2l-7 20-4-9-9-4 20-7Z" />
         <Act
-          href="/vaults"
+          href={arisanHref("/vaults")}
           label={t("wallet.vaults")}
           d="M4 7V5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v2M3 7h18v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Zm9 5v3"
         />

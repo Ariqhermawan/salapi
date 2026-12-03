@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import Image from "next/image";
 import Link from "next/link";
@@ -12,7 +12,8 @@ import { Btn, PoweredByStellar } from "@/components/ui/kit";
 import { FeaturedCard, SmallCard } from "./PrototypeCausesScreen";
 import { CauseV1ReportSheet, submitCauseV1Report } from "./CauseV1DetailScreen";
 import { useMarketPrices } from "@/components/MarketPricesProvider";
-import { causeAmountDisplay, formatUsdCents } from "@/lib/ui/cause-amounts";
+import { causeCardAmounts, formatUsdCents } from "@/lib/ui/cause-amounts";
+import { formatXlmDisplay } from "@/lib/format-stroops-display";
 import { estimateUsdc, validateMarketPrices, type MarketPriceResult } from "@/lib/market-prices";
 import { usePublicCauseOrganizer } from "@/lib/ui/usePublicCauseOrganizer";
 import { readPublicCampaigns } from "@/lib/ui/public-read";
@@ -50,14 +51,16 @@ const SAVE_TOAST: Partial<Record<SavedCauseToggle, OrganizerProfilePhrase>> = {
   saved: "Saved. It is in You, Saved causes", removed: "Removed from saved",
   error: "Saved causes could not be updated. Try again.", unverified: "Verify your account email to save causes.",
 };
-// A cause's currency on this profile is the catalog's: USDC at the current
-// quote, never a raw XLM figure. Totals convert once, from the summed stroops.
-const amount = (stroops: bigint, prices: MarketPriceResult | null, unavailable: string) => {
+// Total raised as the prototype writes it (`usd(raised)`: "$3,872.53"), converted once from the summed stroops at
+// the current quote. The live figure is a market estimate, said to assistive technology (owner decision, 3 Dec
+// 2026: the prototype's look). Without a quote the on-chain XLM is shown, as on the cards, never a dropped figure.
+const amount = (stroops: bigint, prices: MarketPriceResult | null) => {
   const estimate = prices ? estimateUsdc(stroops.toString(), prices) : null;
   return estimate === null || !Number.isFinite(estimate * 100)
-    ? unavailable : `≈ ${formatUsdCents(Math.round(estimate * 100))} USDC`;
+    ? { text: `${formatXlmDisplay(stroops)} XLM`, estimate: false }
+    : { text: formatUsdCents(Math.round(estimate * 100)), estimate: stroops > 0n };
 };
-const previewAmount = (cents: bigint) => `$${(Number(cents) / 100).toFixed(2)}`;
+const previewAmount = (cents: bigint) => ({ text: formatUsdCents(Number(cents)), estimate: false });
 
 function publicCard(cause: OrganizerCause, handle: string, now: string, prices: MarketPriceResult | null,
   rating?: { figure: string | null; count: number } | null): ProfileCause {
@@ -66,16 +69,19 @@ function publicCard(cause: OrganizerCause, handle: string, now: string, prices: 
   const href = cause.version === "v1" ? causeV1DetailPath(id) : `/cause/${id}`;
   const goal = BigInt(cause.goal);
   const raised = BigInt(cause.netTotal);
-  const amounts = causeAmountDisplay(cause, prices);
+  const amounts = causeCardAmounts(cause, prices);
+  const finished = status === "Released" || status === "Closed";
   return {
-    version: cause.version, href, raised, finished: status === "Released" || status === "Closed", proofDocumented: cause.proofDocumented,
+    version: cause.version, href, raised, finished, proofDocumented: cause.proofDocumented,
     reportId: cause.version === "v2" ? `v2-${cause.id}` : cause.version === "v1" ? cause.id : undefined,
-    donate: status === "Funding" ? (cause.version === "v1" ? causeV1DonationPath(id) : causeV2DonatePath(cause.id)) : null,
+    // Prototype Organizer30: Donate gives to the running cause in view, whatever its stage; the donate page says
+    // when that cause no longer takes donations (v1 is closed to new donations and opens its own page).
+    donate: finished ? null : cause.version === "v1" ? causeV1DonationPath(id) : causeV2DonatePath(cause.id),
     card: {
       id, title: cause.title, category: cause.category, organizer: `@${handle}`, place: cause.location,
       organizerRating: rating?.figure, organizerRatingCount: rating?.count,
       image: cause.coverSrc, status, raised: amounts.raisedCents, target: amounts.targetCents,
-      raisedDisplay: amounts.raisedDisplay, targetDisplay: amounts.targetDisplay,
+      raisedDisplay: amounts.raisedDisplay, targetDisplay: amounts.targetDisplay, raisedEstimate: amounts.raisedEstimate,
       progressPercentOverride: goal > 0n ? Number((raised * 10_000n) / goal) / 100 : undefined,
       donors: cause.donorCount, organizerFeeBps: 0,
     },
@@ -88,11 +94,12 @@ function legacyCard(cause: LegacyCampaign, handle: string, now: string, prices: 
   const status = (text === "Ended" || text === "Ready to close" ? "Closed" : text) as PrototypeCause["status"];
   const href = `/campaigns?id=${encodeURIComponent(cause.id)}`;
   const raised = BigInt(cause.total);
-  const amounts = causeAmountDisplay({ netTotal: cause.total, goal: "0", goalUsdCents: null }, prices);
+  const amounts = causeCardAmounts({ netTotal: cause.total, goal: "0", goalUsdCents: null }, prices);
+  const finished = cause.state === "Closed" || cause.state === "Released";
   return {
-    version: "legacy", href, raised, finished: cause.state === "Closed" || cause.state === "Released",
+    version: "legacy", href, raised, finished,
     proofDocumented: !!cause.proofHash && (cause.approvals.length >= 2 || cause.state === "Released"),
-    donate: status === "Funding" ? href : null,
+    donate: finished ? null : href,
     card: { id: `legacy-${cause.id}`, title: cause.title, category: "Testnet cause", organizer: `@${handle}`, place: "",
       organizerRating: rating?.figure, organizerRatingCount: rating?.count, status,
       raised: amounts.raisedCents, target: 0, raisedDisplay: amounts.raisedDisplay, donors: 0, organizerFeeBps: 0 },
@@ -104,7 +111,7 @@ function previewCards(handle: string): ProfileCause[] {
     version: "preview",
     card: cause,
     href: `/cause/${cause.id}`,
-    donate: cause.status === "Funding" ? `/donate/${cause.id}` : null,
+    donate: cause.status === "Released" ? null : `/donate/${cause.id}`,
     raised: BigInt(cause.raised),
     finished: cause.status === "Released",
     proofDocumented: cause.status === "Released" && !!cause.proofNote,
@@ -114,7 +121,7 @@ function previewCards(handle: string): ProfileCause[] {
 /** Source Organizer30 "Total raised" BottomSheet: a handle, what each cause raised in one bordered list, the
  *  sum, and Got it. The sheet itself takes focus, so no control shows a focus ring when it opens. */
 function TotalRaisedSheet({ causes, total, format, onClose, c }: {
-  causes: ProfileCause[]; total: bigint; format: (value: bigint) => string; onClose: () => void; c: OrganizerProfileCopy;
+  causes: ProfileCause[]; total: bigint; format: (value: bigint) => ReactNode; onClose: () => void; c: OrganizerProfileCopy;
 }) {
   const id = useId();
   const ref = useRef<HTMLDialogElement>(null);
@@ -254,7 +261,10 @@ export default function OrganizerProfileScreen({ handle, address, preview = fals
   const reportId = current?.reportId ?? causes.find(cause => cause.reportId)?.reportId;
   const total = causes.reduce((sum, cause) => sum + cause.raised, 0n);
   const proofs = causes.filter(cause => cause.proofDocumented).length;
-  const format = preview ? previewAmount : (stroops: bigint) => amount(stroops, quoted, c("Market estimate unavailable"));
+  const format = (stroops: bigint): ReactNode => {
+    const figure = preview ? previewAmount(stroops) : amount(stroops, quoted);
+    return <>{figure.text}{figure.estimate && <span className="sr-only">, {c("market estimate")}</span>}</>;
+  };
   const ratedCauses = profile?.causes.filter(cause => cause.version === "v2" && cause.ratings.count > 0) ?? [];
   const reviewCount = (profile?.reviews?.length ?? 0) + ratedCauses.length;
   const hasData = preview || Boolean(profile) || legacy.length > 0;

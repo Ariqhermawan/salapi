@@ -14,6 +14,7 @@ const homeToasts: string[] = [];
 import { PROTOTYPE_CAUSES } from "../lib/prototype-causes.ts";
 import { openHomeCauses, type HomeCauseCatalog } from "../lib/home-campaigns.ts";
 import { estimateUsdc, formatMarketValue, validateMarketPrices, type MarketPriceResult } from "../lib/market-prices.ts";
+import { arisanAvailability } from "../lib/arisan-availability.ts";
 
 type HomeLiveData = {
   guest: boolean;
@@ -74,6 +75,7 @@ function render(liveData?: HomeLiveData) {
       if (name === "@/components/HomeCausePicks") return { default: ({ causes }: { causes: { id: string; title: string }[] }) => React.createElement("div",
         { "data-testid": "home-cause-picks" }, causes.map(cause => React.createElement("a", { key: cause.id, href: `/cause-v1/${cause.id}` }, cause.title))) };
       if (name === "./PrototypeHomeScreen.module.css") return { default: new Proxy({}, { get: (_target, key) => String(key) }) };
+      if (name === "@/lib/arisan-availability") return arisanAvailability(true);
       throw new Error(`Unexpected Home dependency: ${name}`);
     },
   });
@@ -155,6 +157,7 @@ function renderInteractive(data: HomeLiveData, options: LiveHomeOptions = {}) {
       if (name === "@/lib/market-prices") return { estimateUsdc, formatMarketValue, validateMarketPrices };
       if (name === "@/components/HomeDonationTicker" || name === "@/components/HomeCausePicks") return { default: () => null };
       if (name === "./PrototypeHomeScreen.module.css") return { default: new Proxy({}, { get: (_target, key) => String(key) }) };
+      if (name === "@/lib/arisan-availability") return arisanAvailability(true);
       throw new Error(`Unexpected Home dependency: ${name}`);
     },
     window: {

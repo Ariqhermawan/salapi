@@ -172,6 +172,7 @@ function mount(name: typeof names[number], locale: Locale, options: { preview?: 
       if (dependency === "@/lib/savings") return { loadGoals() { throw Error("Legacy goal store forbidden"); } };
       if (dependency === "@/lib/authRedirect") return { authRedirectPath };
       if (dependency === "@/lib/ui/app-navigation") return { safeAppFallback };
+      if (dependency === "@/lib/inbox") return { newestNotice: () => null, noteInboxLatest() {} };
       if (dependency === "@/lib/admin-host") return adminHost;
       if (dependency === "@/lib/supabase/env") return { supabaseConfigured: () => options.supabase ?? true };
       if (dependency === "@/app/wallet-setup-actions") return { initializeWallet() { calls.serverWrites++; throw Error("Write forbidden"); } };
@@ -313,8 +314,9 @@ for (const locale of LOCALES) {
   });
   test(`${locale}: Activity tabs, empty help and public archive remain localized and separated`, async () => {
     const ui = mount("ActivityScreen", locale); await ui.flush(); ui.find(m("Activity")); ui.find(activityCopyModule.activityCopy(locale)("empty"));
-    ui.click(m("Public proof")); await ui.flush(); ui.find(m("Project receipts, not your transactions.")); ui.find(m("Technical details · all 6 receipts"));
-    assert.equal(nodes(ui.tree).filter(item => String(item.props.href ?? "").includes("/tx/")).length, 10);
+    ui.click(m("Public proof")); await ui.flush(); ui.find(m("Project receipts, not your transactions.")); ui.find(m("Deploy disaster vault"));
+    // Source Activity55: four plain rows, none tappable.
+    assert.equal(nodes(ui.tree).filter(item => String(item.props.href ?? "").includes("/tx/")).length, 0);
     assert.equal(ui.calls.serverWrites, 0);
   });
   test(`${locale}: Paluwagan review/confirm labels retain exact browser-only contributions`, async () => {

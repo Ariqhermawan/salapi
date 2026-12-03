@@ -5,7 +5,6 @@ import { collectCspViolations } from "./helpers";
 // violations (proves the Content-Security-Policy doesn't break a real asset).
 const ROUTES = [
   "/",
-  "/vaults",
   "/send",
   "/activity",
   "/settings",
@@ -14,8 +13,6 @@ const ROUTES = [
   "/campaigns?mode=recurring",
   "/receive",
   "/transparency",
-  "/paluwagan",
-  "/arisan",
   "/savings",
   "/topup",
   "/withdraw",
@@ -24,6 +21,21 @@ const ROUTES = [
   "/terms",
   "/learn/grow",
 ];
+
+// Owner decision, 3 Dec 2026: Arisan is closed to new rooms in production. The list and
+// every way to create or join a room redirect to the app's Home before any form renders.
+for (const route of ["/arisan", "/arisan/new", "/arisan/join", "/arisan/funding", "/arisan/scheduled", "/arisan/upfront",
+  "/vaults", "/vaults/room", "/vaults/join", "/vaults/empty", "/vaults/sample", "/paluwagan"]) {
+  // Checked over HTTP without rendering Home: leaving Home mid-load aborts its image requests,
+  // which later Home tests in the same server run would then wait on.
+  test(`production closes ${route} and sends it Home`, async ({ request }) => {
+    test.skip(process.env.NEXT_PUBLIC_LOCAL_PREVIEW === "1", "Local preview keeps Arisan");
+    const response = await request.get(route, { maxRedirects: 0 });
+    expect(response.status(), `HTTP status for ${route}`).toBe(307);
+    expect(new URL(response.headers().location ?? "", "http://app.invalid").pathname).toBe("/app");
+    expect(await response.text()).not.toMatch(/id="room-code"|id="arisan-room-name"/);
+  });
+}
 
 for (const route of ROUTES) {
   test(`renders ${route} with no CSP violations`, async ({ page }) => {

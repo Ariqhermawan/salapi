@@ -2,6 +2,9 @@ import type { Campaign } from "./campaign";
 
 /** Explicit local review mode. No keys or customer records are used. */
 export const isLocalPreview = process.env.NEXT_PUBLIC_LOCAL_PREVIEW === "1";
+/** Owner decision, 3 Dec 2026: Arisan takes new rooms and members only in local preview.
+ * Production keeps existing rooms working (see lib/arisan-availability.ts). */
+export const arisanNewRoomsOpen = isLocalPreview;
 export const PREVIEW_USERNAME_KEY = "salapi:local-preview:username:v1";
 export const PREVIEW_CAUSES_KEY = "salapi:local-preview:causes:v1";
 const PREVIEW_REFERRAL_REWARD_KEY = "salapi:local-preview:referral-reward:v1";

@@ -6,6 +6,7 @@ import ts from "typescript";
 import * as domain from "../lib/arisan-funding.ts";
 import * as feePolicy from "../lib/arisan-funding-fees.ts";
 import * as scheduleDomain from "../lib/arisan-schedule.ts";
+import { arisanAvailability } from "../lib/arisan-availability.ts";
 
 // These tests execute the actual screen, status panel, hook and storage helper.
 // React scheduling, browser storage and server action transports are isolated
@@ -148,6 +149,7 @@ function setup({ lockedHash, storageRemovalDenied = false, scheduled = false }: 
     "@/components/ArisanMemberIdentity": { ArisanMemberAvatar: () => null, ArisanMemberIdentity: (props: Record<string, unknown>) => jsx("div", props) },
     "@/lib/ui/useUnresolvedSubmission": hook,
     "@/components/ui/SubmissionStatusPanel": panel,
+    "@/lib/arisan-availability": arisanAvailability(!localPreview.isLocalPreview),
     "@/lib/local-preview": localPreview, "@/lib/arisan-funding": domain,
     "@/lib/arisan-funding-fees": feePolicy,
     "@/lib/arisan-schedule": scheduleDomain,

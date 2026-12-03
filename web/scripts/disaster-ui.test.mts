@@ -146,7 +146,8 @@ test("Disaster Vault never presents preview balances, events, NGO assignments, o
   }
   assert.match(controls, /Once two assigned partner wallets accept/);
   assert.match(controls, /locks the destinations and amounts into one proposal/);
-  assert.match(screen, /the odd stroop goes to the second wallet/);
+  // The payout card rounds to two decimals; the guardian review states where the odd stroop goes, exactly.
+  assert.match(readFileSync(new URL("../components/DisasterPartnersV4.tsx", import.meta.url), "utf8"), /Any odd stroop goes to the second wallet\./);
   assert.match(controls, /disabled=\{!pool\?\.ok \|\| !onContribute\}/);
 });
 

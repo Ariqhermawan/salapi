@@ -23,6 +23,7 @@ export const ORGANIZER_PROFILE_COPY = {
   "Proofs documented": ["Mga naidokumentong patunay", "Bukti terdokumentasi", "Bằng chứng đã ghi nhận"],
   "Rating": ["Rating", "Penilaian", "Đánh giá"],
   "None": ["Wala", "Belum ada", "Chưa có"],
+  "market estimate": ["tantiya sa merkado", "estimasi pasar", "ước tính thị trường"],
   "Market estimate unavailable": ["Hindi makuha ang tantiya sa merkado", "Perkiraan pasar tidak tersedia", "Không có ước tính thị trường"],
   "Running": ["Tumatakbo", "Berjalan", "Đang chạy"],
   "Completed": ["Nakumpleto", "Selesai", "Đã hoàn thành"],
