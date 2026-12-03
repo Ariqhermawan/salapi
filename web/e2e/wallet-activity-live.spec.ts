@@ -67,6 +67,7 @@ async function mount(page: Page, width = 390, stream = true, withQuote = false) 
       '@/lib/ui/useGoBack':{useGoBack:()=>()=>{}},
       '@/lib/ui/currency':{formatLocal:String},
       '@/lib/local-preview':{isLocalPreview:false,PREVIEW_WALLET:{}},
+      get './local-preview.ts'(){return stubs['@/lib/local-preview']},
       '@/lib/local-preview-history':{listPreviewTransfers:()=>{throw Error('No preview records')}},
       '@/lib/supabase/env':{supabaseConfigured:()=>true},
       '@/lib/supabase/client':{createSupabaseBrowser:()=>({auth:{getUser:async()=>({data:{user:f.owner?{id:f.owner}:null}}),onAuthStateChange(cb){auths.add(cb);return {data:{subscription:{unsubscribe:()=>auths.delete(cb)}}}}}})},
@@ -184,7 +185,8 @@ for (const width of [375, 1280]) test(`compact Activity and open receipt survive
   await expect(dialog.locator("[data-activity-receipt-amount]")).toHaveText("−1 XLM");
   await expect(dialog.locator('[data-activity-receipt-estimate="fresh"]')).toHaveText("≈ 0.20 USDC · Market estimate");
   await expect(dialog.locator(`img[src="${coverPath}"]`)).toBeVisible();
-  await expect(dialog.getByRole("link", { name: "View cause", exact: true })).toHaveAttribute("href", "/circles/tino-relief");
+  // The mapped Circles slug keeps the title and cover; the link opens the D4 campaign, where refunds stay claimable.
+  await expect(dialog.getByRole("link", { name: "View cause", exact: true })).toHaveAttribute("href", "/campaigns?id=9");
   await page.screenshot({ path: testInfo.outputPath(`donation-receipt-${width}.png`) });
   await close.click();
   await expect(dialog).toBeHidden();
