@@ -6,7 +6,7 @@ import React from "react";
 import * as jsxRuntime from "react/jsx-runtime";
 import { renderToStaticMarkup } from "react-dom/server";
 import ts from "typescript";
-import { pesosToStroopsExact } from "../lib/money.ts";
+import { formatIllustrativeUsd, pesosToStroopsExact } from "../lib/money.ts";
 import * as arisanSchedule from "../lib/arisan-schedule.ts";
 import { PREVIEW_WALLET } from "../lib/local-preview.ts";
 import type { ArisanReviewedInvitation } from "../lib/arisan-invitation.ts";
@@ -85,7 +85,7 @@ function setup(initialHydrated = true) {
       if (name === "@/components/ui/SubmissionStatusPanel") return { __esModule: true, default: () => null };
       if (name === "@/lib/ui/success-feedback") return { announceSuccessMotion: (message: string) => calls.success.push(message) };
       if (name === "@/lib/local-preview") return { isLocalPreview: false, PREVIEW_WALLET };
-      if (name === "@/lib/money") return { pesosToStroopsExact };
+      if (name === "@/lib/money") return { pesosToStroopsExact, formatIllustrativeUsd };
       if (name === "@/lib/arisan-schedule") return arisanSchedule;
       if (name === "@/lib/ui/currency") return { formatLocal: (amount: number) => `PHP ${amount}` };
       if (name === "@/lib/ui/useOwnedAccountRead") return { useOwnedAccountRead: () => ({ status: "ready", value: { ok: true, ownerId: "isolated", balance: { availableStroops: "99999999999999" } }, refresh() {} }) };
@@ -94,6 +94,7 @@ function setup(initialHydrated = true) {
         ScreenHeaderBar: ({ title, backLabel, onBack, disabled }: { title: string; backLabel: string; onBack: () => void; disabled?: boolean }) => React.createElement("header", null, React.createElement("button", { "aria-label": backLabel, onClick: onBack, disabled }), title),
         PinnedBar: ({ children }: { children: React.ReactNode }) => React.createElement("div", null, children),
         ShortDoodle: () => null,
+        TwoLine: ({ main, sub }: { main: React.ReactNode; sub?: React.ReactNode }) => React.createElement("span", null, main, " ", sub),
         FieldHint: ({ children, tone }: { children: React.ReactNode; tone?: string }) => React.createElement("p", { role: tone === "error" ? "alert" : undefined }, children),
         VaultSheet: ({ open, title, children }: { open: boolean; title: string; children: React.ReactNode }) => open ? React.createElement("section", { role: "dialog", "aria-label": title }, children) : null,
       };
@@ -171,9 +172,10 @@ test("pending review disables input and rejects the editable A-to-B race before 
   (input.props.onChange as (event: unknown) => void)({ target: { value: "BCD567" } });
   assert.equal(ui.input().props.value, "FAM234");
   ui.lookups[0].result.resolve({ ok: true, code: "FAM234", id: 11 }); await flush(); ui.rooms[0].result.resolve(room()); await flush();
-  assert.match(ui.html(), /Room A/); assert.match(ui.html(), /PHP 1250/);
-  assert.match(ui.html(), /38\.4615385 Testnet XLM/); assert.match(ui.html(), /192\.3076925 Testnet XLM/);
-  assert.match(ui.html(), /Illustrative display only/); assert.match(ui.html(), /60 seconds between rounds \(Testnet\)/);
+  // The share and deposit read in the host's dollars, with the exact XLM the contract locks beside them.
+  assert.match(ui.html(), /Room A/); assert.match(ui.html(), /\$4\.31 38\.4615385 XLM/);
+  assert.match(ui.html(), /\$21\.55 192\.3076925 XLM/); assert.match(ui.html(), /locks your full deposit, \$21\.55 from your Salapi balance/);
+  assert.doesNotMatch(ui.html(), /Illustrative display only/); assert.match(ui.html(), /60 seconds between rounds \(Testnet\)/);
   ui.click("Continue");
   ui.click("Confirm and join");
   assert.deepEqual({ ...ui.joins[0].invitation }, expected()); assert.equal(Object.isFrozen(ui.joins[0].invitation), true); assert.equal(ui.calls.network, 0);
@@ -267,8 +269,11 @@ test("a resolver code or room identity mismatch never produces a confirmable rev
 });
 
 test("closed, full, expired, and already joined rooms cannot invoke the join mutation", async () => {
-  for (const invalid of [{ status: "Active" }, { memberCount: 5 }, { joinDeadline: initialNow / 1000 }] as Partial<Room>[]) {
+  const reasons = [/This room is no longer open to join\./, /This room is full\./, /The join deadline has passed\./];
+  for (const [index, invalid] of ([{ status: "Active" }, { memberCount: 5 }, { joinDeadline: initialNow / 1000 }] as Partial<Room>[]).entries()) {
     const ui = setup(); await resolvedReview(ui, "FAM234", room(11, invalid)); const proceed = ui.control("Continue"); assert.equal(proceed.props.disabled, true); invoke(proceed); assert.equal(ui.joins.length, 0);
+    // A disabled Continue always says why.
+    assert.match(ui.html(), reasons[index]);
   }
   const member = setup(); await resolvedReview(member, "FAM234", room(11, { isMember: true }));
   assert.doesNotMatch(member.html(), /Confirm and join/); member.click("View your room"); assert.deepEqual(member.calls.navigation, ["/arisan/11"]); assert.equal(member.joins.length, 0);

@@ -6,7 +6,7 @@ import { TextEncoder } from "node:util";
 import ts from "typescript";
 import { CURRENCY, formatLocal, formatLocalAmount, pesoFromLocal } from "../lib/ui/currency.ts";
 import { PREVIEW_WALLET } from "../lib/local-preview.ts";
-import { moneyInputToStroops, pesosToStroopsExact } from "../lib/money.ts";
+import { formatIllustrativeUsd, moneyInputToStroops, pesosToStroopsExact } from "../lib/money.ts";
 import { formatStroops } from "../lib/format-stroops.ts";
 import { formatXlmDisplay } from "../lib/format-stroops-display.ts";
 import * as accountCopy from "../lib/i18n/revamp-account.ts";
@@ -40,7 +40,7 @@ function setup(screen: typeof screens[number], options: { roomId?: number; mode?
   const helper = { exports: {} as Api };
   runInNewContext(helperCode, { exports: helper.exports, module: helper, sessionStorage: storage, window: {}, crypto: { getRandomValues(values: Uint32Array) { values[0] = 1; return values; } }, require(name: string) {
     if (name === "@/lib/local-preview") return { isLocalPreview: preview, PREVIEW_WALLET };
-    if (name === "@/lib/money") return { pesosToStroopsExact };
+    if (name === "@/lib/money") return { pesosToStroopsExact, formatIllustrativeUsd };
     throw Error(`Unexpected preview helper import ${name}`);
   } });
   const jsx = (type: unknown, props: Record<string, unknown>): Element => typeof type === "function" ? type(props) : { type: String(type), props };
@@ -77,7 +77,7 @@ function setup(screen: typeof screens[number], options: { roomId?: number; mode?
       if (name === "@/lib/ui/useUnresolvedSubmission") return { useUnresolvedSubmission: () => ({ locked: false, state: { kind: "clear" }, notice: "", run: preview ? forbidden("action") : (action: () => Promise<unknown>) => action() }) };
       if (name === "@/components/ui/SubmissionStatusPanel") return { default: () => null };
       if (name === "@/lib/local-preview") return { isLocalPreview: preview, PREVIEW_WALLET };
-      if (name === "@/lib/money") return { moneyInputToStroops, pesosToStroopsExact };
+      if (name === "@/lib/money") return { moneyInputToStroops, pesosToStroopsExact, formatIllustrativeUsd };
       if (name === "@/lib/arisan-schedule") return arisanSchedule;
       if (name === "@/lib/arisan-gatherings") return { validArisanMapsUrl: (value: string) => value.startsWith("https://maps.google.com") };
       if (name === "@/lib/format-stroops") return { formatStroops };
@@ -90,6 +90,7 @@ function setup(screen: typeof screens[number], options: { roomId?: number; mode?
         ScreenHeaderBar: (props: { title: string; backLabel: string; onBack: () => void }) => jsx("header", { children: [jsx("button", { "aria-label": props.backLabel, onClick: props.onBack, children: "" }), props.title] }),
         PinnedBar: (props: { children: unknown }) => jsx("div", { children: props.children }),
         ShortDoodle: () => null,
+        TwoLine: (props: { main: unknown; sub?: unknown }) => jsx("span", { children: [props.main, " ", props.sub] }),
         FieldHint: (props: { children: unknown; tone?: string }) => jsx("p", { role: props.tone === "error" ? "alert" : undefined, children: props.children }),
         VaultSheet: (props: { open: boolean; title: string; children: unknown }) => props.open ? jsx("section", { role: "dialog", "aria-label": props.title, children: props.children }) : null,
       };
