@@ -11,8 +11,8 @@ import { useT } from "@/components/I18nProvider";
 import { useMarketPrices } from "@/components/MarketPricesProvider";
 import { disasterVaultCopy } from "@/lib/i18n/disaster-vault";
 import { Ico, PoweredByStellar } from "@/components/ui/kit";
-import { formatStroops } from "@/lib/format-stroops";
 import { formatXlmDisplay } from "@/lib/format-stroops-display";
+import { vaultShareLabel } from "@/lib/vault-activity-amounts";
 import { formatMarketValue, validateMarketPrices } from "@/lib/market-prices";
 import { marketUsdToStroops } from "@/lib/money";
 import { causeProgressPercent } from "@/lib/cause-v2-disaster-feed";
@@ -376,6 +376,8 @@ export default function TransparencyScreen({ initialPhase = "view", from }: { in
       </div>
       {!activityView ? (
         <div role="tabpanel" id="disaster-panel-vault" aria-labelledby="disaster-tab-vault">
+          {/* Source Vault44: the disaster card appears only for a running disaster; with none, the tab
+              opens on how the vault pays out. Cause discovery lives on /causes. */}
           {featured ? <section className={`${styles.featuredDisaster} ${vault.disasterCard}`} aria-labelledby="disaster-feature-title">
             <div className={styles.disasterPhotos} aria-label={`${featured.title} photos`}>
               <div ref={photoTrack} className={styles.disasterPhotoTrack} onScroll={event => {
@@ -404,28 +406,17 @@ export default function TransparencyScreen({ initialPhase = "view", from }: { in
               <FeaturedPartnerStatus reference={featured.id} />
               <Link className={`${parts.button} ${parts.secondary} ${vault.viewCause}`} href={`/cause/v2-${featured.id}`}>{copy("View cause")}</Link>
             </div>
-          </section> : <section className={`${styles.disasterEmpty} ${vault.disasterCard}`} aria-labelledby="disaster-empty-title">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/illustrations/disaster-vault-empty.webp" alt="" />
-            <div>
-              <span className={styles.eyebrow}>{copy("Disaster response")}</span>
-              <h2 id="disaster-empty-title">{copy(!featuredResponse ? "Checking the disaster response feed"
-                : featuredResponse.ok ? "No active verified disaster response yet" : "Disaster response feed unavailable")}</h2>
-              <p>{featuredResponse?.ok ? copy("Published, active Disaster relief causes will appear here with their verified campaign details.")
-                : copy(featuredResponse?.error ?? "Loading the verified disaster response feed…")}</p>
-              {featuredResponse && !featuredResponse.ok && <button type="button" className={styles.disasterRetry} onClick={() => void refresh()}>{copy("Try again")}</button>}
-              {featuredResponse?.ok && <Link className={styles.disasterCauseLink} href="/causes">{copy("Explore disaster relief causes")} {Ico.chev({ size: 15, c: "var(--sl-primary)" })}</Link>}
-            </div>
-          </section>}
+          </section> : null}
           <section className={`${parts.card} ${vault.payCard}`} aria-labelledby="payout-info-title">
             <h2 id="payout-info-title">{copy("How the vault pays out")}</h2>
             <p>{copy("Cause donations add a 1% fee to this pool. When a disaster strikes, 20% of it goes to two partners working on that disaster.")}</p>
             <div className={vault.payRows}>
               <div><span>{copy("In the pool")}</span><strong>{pool?.ok ? <TwoLine main={marketPool ? `≈ ${marketPool}` : `${formatXlmDisplay(pool.status.balance)} XLM`} sub={marketPool ? `${formatXlmDisplay(pool.status.balance)} XLM` : undefined} /> : unavailableValue}</strong></div>
               <div><span>{copy("Goes to one disaster (20%)")}</span><strong>{pool?.ok ? <TwoLine main={marketCap ? `≈ ${marketCap}` : `${formatXlmDisplay(pool.status.cap)} XLM`} sub={marketCap ? `${formatXlmDisplay(pool.status.cap)} XLM` : undefined} /> : unavailableValue}</strong></div>
-              {/* Exact on purpose when the halves differ: the odd stroop goes to the second wallet. */}
-              <div><span>{copy("Each of its two partners")}</span><strong>{equalShares ? <TwoLine main={marketShare ? `≈ ${marketShare}` : `${formatXlmDisplay(equalShares[0].toString())} XLM`}
-                sub={equalShares[0] !== equalShares[1] ? `${formatStroops(equalShares[0])} / ${formatStroops(equalShares[1])} XLM` : marketShare ? `${formatXlmDisplay(equalShares[0].toString())} XLM` : undefined} /> : unavailableValue}</strong></div>
+              {/* Source "Each of its two NGOs": one figure, or "a and b" when the halves read differently at two decimals.
+                  The odd stroop to the second wallet stays in the guardian review, which is exact. */}
+              <div><span>{copy("Each of its two partners")}</span><strong>{equalShares ? <TwoLine main={marketShare ? `≈ ${marketShare}` : vaultShareLabel(equalShares[0], equalShares[1], copy("and"))}
+                sub={marketShare ? vaultShareLabel(equalShares[0], equalShares[1], copy("and")) : undefined} /> : unavailableValue}</strong></div>
             </div>
           </section>
           {pool && !pool.ok ? <p role="status" className={styles.amountNote}>{pool.error}</p> : null}

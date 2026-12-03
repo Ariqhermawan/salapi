@@ -2048,7 +2048,7 @@ a.vaultActivityRow:active, .receiptLink:active { opacity: 0.7; }
 .vaultActivityRow > span { display: block; flex: 1; min-width: 0; }
 .vaultActivityRow strong { display: block; overflow: hidden; color: var(--sl-ink, #171717); font-size: 16px; font-weight: 500; letter-spacing: -.011em; line-height: 24px; text-overflow: ellipsis; white-space: nowrap; }
 .vaultActivityRow small { display: block; overflow: hidden; color: var(--sl-sub, #737985); font-size: 14px; font-weight: 400; letter-spacing: -.006em; line-height: 20px; text-overflow: ellipsis; white-space: nowrap; }
-.vaultActivityRow > b { flex: none; color: var(--sl-ink, #171717); font-size: 16px; font-weight: 500; letter-spacing: -.011em; line-height: 24px; font-variant-numeric: tabular-nums; }
+.vaultActivityRow > b { flex: none; text-align: right; color: var(--sl-ink, #171717); font-size: 16px; font-weight: 500; letter-spacing: -.011em; line-height: 24px; font-variant-numeric: tabular-nums; }
 .prototypeVault .vaultActivityHeading { margin: 12px 0 8px; }
 .prototypeVault .vaultActivityFilters { gap: 2px; margin: 0 0 12px; padding: 4px; }
 .prototypeVault .vaultActivityFilters button { min-height: 28px; }
@@ -2068,9 +2068,9 @@ a.vaultActivityRow:active, .receiptLink:active { opacity: 0.7; }
 .vaultNgoDirectory > header { display: flex; min-height: 54px; align-items: center; gap: 10px; border-bottom: 1px solid color-mix(in srgb, var(--sl-primary, #3155dc) 15%, transparent); }
 .vaultNgoMark { display: grid; width: 36px; height: 36px; flex: none; place-items: center; border-radius: 999px; background: var(--sl-primary, #3155dc); color: #fff; }
 .vaultNgoTitle { display: grid; flex: 1; min-width: 0; gap: 2px; }
-.vaultNgoTitle strong { color: var(--sl-ink, #171717); font-size: 14px; font-weight: 600; }
-.vaultNgoTitle small { color: var(--sl-sub, #737985); font-size: 11px; }
-.vaultNgoCount { color: var(--sl-primary, #3155dc); font-size: 13px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.vaultNgoTitle strong { color: var(--sl-ink, #171717); font-size: 16px; font-weight: 500; line-height: 24px; letter-spacing: -0.011em; }
+.vaultNgoTitle small { color: var(--sl-sub, #5c5c5c); font-size: 12px; line-height: 16px; }
+.vaultNgoCount { color: var(--sl-ink, #171717); font-size: 16px; font-weight: 500; line-height: 24px; font-variant-numeric: tabular-nums; }
 .vaultNgoNote { margin: 10px 0 2px; color: var(--sl-sub, #737985); font-size: 10px; line-height: 15px; }
 .vaultNgoCategories { display: flex; gap: 6px; overflow-x: auto; padding: 8px 0; scrollbar-width: none; }
 .vaultNgoCategories::-webkit-scrollbar { display: none; }
