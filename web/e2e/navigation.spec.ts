@@ -97,7 +97,7 @@ test("Home See all opens Causes and the separate campaign catalogs remain availa
   await page.goto("/campaigns?mode=testnet");
   await expect(page.getByRole("link", { name: "Testnet causes", exact: true })).toHaveAttribute("aria-current", "page");
   // The fictional examples catalog closed in production on 2 Dec 2026; its tab now opens the live catalog.
-  await page.getByRole("link", { name: "Browse causes", exact: true }).click();
+  await page.getByRole("navigation", { name: "Cause discovery", exact: true }).getByRole("link", { name: "Current causes", exact: true }).click();
   await expect(page).toHaveURL(/\/causes$/);
   await expect(page.getByRole("heading", { name: "Causes", exact: true })).toBeVisible();
 });
