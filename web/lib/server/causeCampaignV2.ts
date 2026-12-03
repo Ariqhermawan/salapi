@@ -12,6 +12,7 @@ import { causeV2DraftIdFromMetadataUri, isActiveDisasterCause } from "@/lib/caus
 import { CAUSE_V2_CATALOG_PAGE_SIZE, type CauseV2CatalogCause, type CauseV2CatalogResult } from "@/lib/cause-v2-catalog";
 import { readPublishedCatalogCause, readPublishedCauseV1Metadata, readPublishedCauseV2CatalogMetadata } from "@/lib/server/causeV1Drafts";
 import { readCauseV1Trending } from "@/lib/server/causeV1Trending";
+import { memoizeSuccess } from "@/lib/server/memoize-success";
 import { causeCampaignV1Id, causeCampaignV2Id, CONTRACTS, invokeAs, readContract, sc, txLink } from "@/lib/server/stellar";
 
 const PROOF_BUCKET = "cause-campaign-v2-proof";
@@ -32,7 +33,14 @@ function siteUrl(path: string) {
   return new URL(path, process.env.NEXT_PUBLIC_SITE_URL ?? "https://salapi.app").href;
 }
 
-export async function verifiedCauseV2Deployment() {
+/** The deployment facts (version, token, attestation key) are fixed for a contract ID; verified once a minute per instance. */
+const verifiedCauseV2DeploymentRead = memoizeSuccess(readVerifiedCauseV2Deployment, 60_000);
+
+export function verifiedCauseV2Deployment(): Promise<string> {
+  return verifiedCauseV2DeploymentRead();
+}
+
+async function readVerifiedCauseV2Deployment() {
   const contractId = causeCampaignV2Id();
   if (!contractId || !StrKey.isValidContract(contractId) || contractId === causeCampaignV1Id())
     throw new Error("Cause v2 is not configured.");
@@ -142,14 +150,14 @@ async function verifiedCauseV2Publication(campaign: CauseV2Campaign, contractId:
 }
 
 export async function publicCauseV2Display(campaign: CauseV2Campaign, contractId: string) {
+  // The organizer's registered @username, read the way the catalog reads it (beside the publication check, not after
+  // it); the wallet stays the identity on failure.
+  const usernameRead = readContract(CONTRACTS.usernameRegistry, "username_of", [sc.addr(campaign.config.creator)]).catch(() => null);
   const publication = await verifiedCauseV2Publication(campaign, contractId);
   if (!publication) return undefined;
-  // The organizer's registered @username, read the way the catalog reads it; the wallet stays the identity on failure.
   let organizerUsername: string | null = null;
-  try {
-    const username = await readContract(CONTRACTS.usernameRegistry, "username_of", [sc.addr(campaign.config.creator)]);
-    if (typeof username === "string" && /^[a-z0-9_]{3,32}$/.test(username)) organizerUsername = username;
-  } catch { /* The verified wallet remains a usable organizer identity. */ }
+  const username = await usernameRead;
+  if (typeof username === "string" && /^[a-z0-9_]{3,32}$/.test(username)) organizerUsername = username;
   return { place: publication.projected.location, coverSrc: publication.projected.coverSrc,
     story: typeof publication.metadata.story === "string" ? publication.metadata.story : campaign.summary,
     // The verified public media manifest (cover first) and the published USD goal, as the catalog card reads them.
@@ -175,9 +183,19 @@ export async function publicCauseV2Catalog(offsetValue: unknown = 0, browse = fa
     return { ok: false, error: "Invalid Cause v2 catalog cursor." };
   try {
     const contractId = await verifiedCauseV2Deployment();
-    const now = await readContract(contractId, "clock");
+    // The ledger clock and the published page do not depend on each other: one round trip, not two.
+    const [now, catalog] = await Promise.all([readContract(contractId, "clock"),
+      readPublishedCauseV2CatalogMetadata(contractId, offsetValue, CAUSE_V2_CATALOG_PAGE_SIZE)]);
     if (typeof now !== "bigint" || now <= 0n) throw new Error("Cause v2 clock is unavailable.");
-    const catalog = await readPublishedCauseV2CatalogMetadata(contractId, offsetValue, CAUSE_V2_CATALOG_PAGE_SIZE);
+    // Trending is read beside the campaigns (it keeps its own short cache) and used only when a cause is funding.
+    const trendingRead = catalog.rows.length ? readCauseV1Trending(contractId).catch(() => null) : Promise.resolve(null);
+    // One registry read per organizer on the page, however many of their causes it lists.
+    const usernames = new Map<string, Promise<unknown>>();
+    const usernameOf = (creator: string) => {
+      let read = usernames.get(creator);
+      if (!read) { read = readContract(CONTRACTS.usernameRegistry, "username_of", [sc.addr(creator)]); usernames.set(creator, read); read.catch(() => undefined); }
+      return read;
+    };
     const causeRows: Array<CauseV2CatalogCause | null> = await Promise.all(catalog.rows.map(async stored => {
       try {
         const id = parseCauseV1Id(stored.campaignId);
@@ -190,14 +208,14 @@ export async function publicCauseV2Catalog(offsetValue: unknown = 0, browse = fa
         const projected = projectCauseV2CatalogCause(campaign, stored, contractId);
         if (!projected) return null;
         try {
-          const username = await readContract(CONTRACTS.usernameRegistry, "username_of", [sc.addr(campaign.config.creator)]);
+          const username = await usernameOf(campaign.config.creator);
           if (typeof username === "string" && /^[a-z0-9_]{3,32}$/.test(username)) projected.creatorUsername = username;
         } catch { /* The verified wallet remains a usable organizer identity. */ }
         return projected;
       } catch { return null; }
     }));
     const causes = causeRows.filter((cause): cause is CauseV2CatalogCause => cause !== null);
-    const trending = causes.some(cause => cause.state === "Funding" && !cause.paused) ? await readCauseV1Trending(contractId) : null;
+    const trending = causes.some(cause => cause.state === "Funding" && !cause.paused) ? await trendingRead : null;
     if (trending) for (const cause of causes) cause.recentDonorCount = trending.counts.get(cause.id) ?? 0;
     return { ok: true, page: { contractId, now: now.toString(),
       nextOffset: catalog.hasMore ? String(offsetValue + CAUSE_V2_CATALOG_PAGE_SIZE) : null, causes } };

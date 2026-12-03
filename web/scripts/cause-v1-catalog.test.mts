@@ -14,6 +14,7 @@ import * as causeRoutes from "../lib/cause-v1-route.ts";
 import * as causeDetail from "../lib/cause-v1-detail.ts";
 import { resolveCampaignRouteId } from "../lib/prototype-campaign-route.ts";
 import { USERNAME_PATTERN } from "../lib/username-onboarding.ts";
+import * as memoize from "../lib/server/memoize-success.ts";
 
 const contract = "CBXKHSDDOZPMPXSKVQ6IYWGZFJK44PGOY6MEGAL7Y7NQTZHSMC7CC2WD";
 const usernameRegistry = "CDDINUQXTF6SHZN2ZJ36IT7P4YOJ3OZN3H6LTYHVCQ35YYO7YTAWM4G3";
@@ -36,6 +37,7 @@ function load<T>(path: string, imports: Record<string, unknown>): T {
     if (name === "react/jsx-runtime") return jsxRuntime;
     if (name === "@/lib/cause-v1-route") return causeRoutes;
     if (name === "@/lib/cause-v1-detail") return causeDetail;
+    if (name === "@/lib/server/memoize-success") return memoize;
     if (Object.hasOwn(imports, name)) return imports[name];
     throw new Error(`Unexpected import ${name}`);
   } });
