@@ -10,6 +10,9 @@ import { recipientUsername, RECIPIENT_USERNAME_PATTERN } from "@/lib/recipient-r
 import { useGoBack } from "@/lib/ui/useGoBack";
 import { CURRENCY, formatLocalAmount, pesoFromLocal } from "@/lib/ui/currency";
 import { usdShort } from "@/lib/ui/usd-short";
+import { isBalanceUnavailable, isInsufficientBalance, limitAmount, NETWORK_FEE_ESTIMATE_STROOPS, spendLimit, spendShortfall, type InsufficientBalanceResult } from "@/lib/spend-check";
+import { balanceMessage } from "@/lib/i18n/insufficient-balance";
+import { shortfallLine as lineForShortfall, type ShortfallFigures } from "@/lib/ui/shortfall-line";
 import { localToStroops, marketUsdToStroops, pesosToStroopsExact, STROOPS_PER_XLM, type MoneyInput } from "@/lib/money";
 import { useMarketPrices } from "@/components/MarketPricesProvider";
 import { formatMarketValue, validateMarketPrices, type AvailableMarketPrices } from "@/lib/market-prices";
@@ -67,7 +70,11 @@ function storedUnresolvedSend(): UnresolvedSend | null {
   } catch { return null; }
 }
 
-export default function SendScreen({ initialTo }: { initialTo?: string }) {
+export default function SendScreen({ initialTo, harnessBalance = null }: {
+  initialTo?: string;
+  /** Dev/CI E2E harness only (the route passes null in production): a set spendable balance instead of the wallet read. */
+  harnessBalance?: AvailableBalance | null;
+}) {
   const { t, currency, locale } = useT();
   const m = moneyCopy(locale);
   const w = walletCopy(locale);
@@ -80,7 +87,15 @@ export default function SendScreen({ initialTo }: { initialTo?: string }) {
   const [mine, setMine] = useState<string | null>(isLocalPreview ? PREVIEW_WALLET.handle : null);
   const [recentRecipients, setRecentRecipients] = useState<string[]>([]);
   const [suggestionState, setSuggestionState] = useState<SuggestionState | null>(null);
-  const [availableStroops, setAvailableStroops] = useState<string | null>(null);
+  const [liveBalance, setLiveBalance] = useState<AvailableBalance | null>(null);
+  const spendBalance = harnessBalance ?? liveBalance;
+  const availableStroops = spendBalance?.availableStroops ?? null;
+  // The server's answer for this exact amount (it adds the network fee and rereads the wallet); typing clears it.
+  const [serverShortfall, setServerShortfall] = useState<(ShortfallFigures & { amount: string }) | null>(null);
+  // The last network fee a prepared transfer named; until then a fixed ceiling is left for it.
+  const [knownFee, setKnownFee] = useState<bigint | null>(null);
+  // "Your available balance could not be confirmed" for this amount, shown under the amount with a retry.
+  const [balanceUnconfirmed, setBalanceUnconfirmed] = useState<string | null>(null);
   const [previewBalanceCents, setPreviewBalanceCents] = useState(241_226);
   // Back from adding money, the form is as it was left: same person, same amount (src/lib/comeBack.ts useKept).
   const [kept] = useState(() => isLocalPreview ? undefined : takeKept("/send"));
@@ -142,15 +157,30 @@ export default function SendScreen({ initialTo }: { initialTo?: string }) {
           : null;
   // A known person is needed to review, as in the source; while suggestions are unavailable the exact lookup decides.
   const knownRecipient = isLocalPreview || !!exactMatch || currentSuggestionState?.status === "unavailable";
-  const insufficient = !isLocalPreview && availableStroops !== null && units !== null && units > BigInt(availableStroops);
-  const availableUsd = !isLocalPreview && availableStroops !== null && freshQuote ? formatMarketValue(availableStroops, freshQuote, "en") : null;
-  const reviewAvailable = availableUsd ?? (availableStroops !== null ? `${formatXlmDisplay(availableStroops, 2)} XLM` : null);
+  // Spendable is the native balance less Stellar's minimum reserve and liabilities (/api/account/spending).
+  // The amount and the network fee on top must fit: before Review the fee is the last one prepared, or a ceiling.
+  const feeAllowance = knownFee ?? NETWORK_FEE_ESTIMATE_STROOPS;
+  const usdPerXlm = freshQuote ? freshQuote.assets.xlm.prices.usd : null;
+  const clientShortfall = !isLocalPreview && spendBalance && units !== null && units > 0n ? spendShortfall(units, spendBalance, feeAllowance) : null;
+  const shortfall: ShortfallFigures | null = clientShortfall ?? (serverShortfall?.amount === amount ? serverShortfall : null);
+  // What can be typed: spendable less the fee, floored, so the "Available" figure is never itself refused.
+  const usableStroops = !isLocalPreview && spendBalance ? spendLimit(spendBalance, feeAllowance) : null;
+  const insufficient = !!shortfall;
+  const reviewAvailable = !isLocalPreview && spendBalance && recipient
+    ? limitAmount(spendLimit(spendBalance, recipient.feeStroops ? BigInt(recipient.feeStroops) : feeAllowance), usdPerXlm) : null;
   const valid = validUsername && units !== null && units > 0n && !self && !belowMinimum && !walletBelowMinimum
     && !insufficient && toError === null && knownRecipient
     && withinAmountLimit && (isLocalPreview || freshQuote !== null);
   const shownIdentity = recipient && identity?.username === recipient.username && identity.address === recipient.address ? identity : null;
   const recipientHandle = shownIdentity?.handle ?? recipient?.username ?? clean;
-  const captureAvailableBalance = useCallback((balance: AvailableBalance | null) => setAvailableStroops(balance?.availableStroops ?? null), []);
+  const captureAvailableBalance = useCallback((balance: AvailableBalance | null) => setLiveBalance(balance), []);
+  // "More than your balance of $X (≈ Y XLM).", or the reserve or the fee when that is what keeps it out of reach.
+  const shortfallLine = shortfall ? lineForShortfall(locale, shortfall, usdPerXlm, limit => w("More than your balance of {amount}.", { amount: limit })) : null;
+  const keepShortfall = (result: InsufficientBalanceResult, forAmount: string) => {
+    setServerShortfall({ amount: forAmount, reason: result.reason, spendableStroops: result.spendableStroops, limitStroops: result.limitStroops,
+      reserveStroops: result.reserveStroops, feeStroops: result.feeStroops });
+    if (result.feeStroops) setKnownFee(BigInt(result.feeStroops));
+  };
 
   useEffect(() => {
     if (isLocalPreview || !canSuggest) return;
@@ -325,9 +355,14 @@ export default function SendScreen({ initialTo }: { initialTo?: string }) {
             return;
           }
           if (prepared && !prepared.ok) {
-            setLookupError(moneyMessage(locale, prepared.error));
+            // A balance answer belongs under the amount, with its limit, not under the username.
+            if (isInsufficientBalance(prepared)) keepShortfall(prepared, amount);
+            else if (isBalanceUnavailable(prepared)) setBalanceUnconfirmed(amount);
+            else setLookupError(balanceMessage(locale, moneyMessage(locale, prepared.error)));
             return;
           }
+          setBalanceUnconfirmed(null);
+          if (prepared?.ok && /^[1-9]\d{0,15}$/.test(prepared.feeStroops)) setKnownFee(BigInt(prepared.feeStroops));
           setIdentity(null);
           setPhotoLoading(!isLocalPreview);
           setRecipient({ username: r.username, address: prepared?.ok ? prepared.recipient : r.address, input, amountStroops,
@@ -379,13 +414,16 @@ export default function SendScreen({ initialTo }: { initialTo?: string }) {
             feeStroops: recipient.feeStroops, confirmedAt: Date.now(),
             displayAmount: headingAmount(recipient.input),
             amount: { amountStroops: r.amountStroops, usdEstimate: recipient.usdEstimate } });
-        } else if (r.pending) {
+        } else if ("pending" in r && r.pending) {
           // If updating storage fails, the existing 'unknown' marker remains.
           if (!retainUnresolved({ hash: r.hash })) {
             unresolvedRef.current = { hash: r.hash };
             setUnresolved({ hash: r.hash });
           }
           setErr(r.error);
+        } else if (isInsufficientBalance(r)) {
+          // Rejected for the balance: back to the form, with the reason and the limit under the amount.
+          clearUnresolved(); setRecipient(null); keepShortfall(r, recipient.input.amount);
         } else { clearUnresolved(); setRecipient(null); setErr(r.error); }
       } catch { setRecipient(null); setErr(m("The response was lost. Do not submit again. Verify the transaction in your wallet history; its hash was not received by this browser.")); }
       finally { submitting.current = false; setTransferPhase(null); }
@@ -477,8 +515,8 @@ export default function SendScreen({ initialTo }: { initialTo?: string }) {
   };
   const presets = QUICK.en.map(text => {
     const stroops = freshQuote ? marketUsdToStroops(text, freshQuote.assets.xlm.prices.usd) : null;
-    // A preset above what the wallet can cover is off, so no tap leads straight to an error (AmountCard.tsx).
-    return { label: formatLocalAmount(Number(text), "en"), text, off: availableStroops !== null && stroops !== null && stroops > BigInt(availableStroops) };
+    // A preset above what the wallet can cover with the fee is off, so no tap leads straight to an error (AmountCard.tsx).
+    return { label: formatLocalAmount(Number(text), "en"), text, off: usableStroops !== null && stroops !== null && stroops > usableStroops };
   });
   const receiptHeading = successHeading;
 
@@ -593,7 +631,7 @@ export default function SendScreen({ initialTo }: { initialTo?: string }) {
               {canSuggest && !toError && currentSuggestionState?.status === "loading" ? <p className={styles.suggestionStatus} aria-live="polite">{m("Loading username suggestions…")}</p> : null}
               {canSuggest && currentSuggestionState?.status === "unavailable" ? <p className={styles.suggestionStatus} aria-live="polite">{m("Suggestions are unavailable. Exact username entry still works at review.")}</p> : null}
             </section>
-            <AvailableWalletBalance headless marketPrices={prices} onBalance={captureAvailableBalance} />
+            {!harnessBalance ? <AvailableWalletBalance headless marketPrices={prices} onBalance={captureAvailableBalance} /> : null}
             {walletBelowMinimum ? <Card>
               {/* Under the $1 minimum there is no amount to type: the card says what is missing and the button adds money. */}
               <EmptyState art="wallet" small title={availableStroops === "0" ? m("Your wallet is empty") : m("Your balance is under $1")}
@@ -602,14 +640,17 @@ export default function SendScreen({ initialTo }: { initialTo?: string }) {
               presets={presets} presetsLabel={m("Quick amounts")} invalid={belowMinimum || insufficient || undefined}
               sub={<>
                 {/* What can be sent, always in view. */}
-                <span className={kit.block}>{availableUsd ? w("Available {amount}", { amount: availableUsd }) : availableStroops !== null ? w("Available {amount}", { amount: `${formatXlmDisplay(availableStroops, 2)} XLM` }) : null}</span>
+                <span className={kit.block}>{usableStroops !== null ? w("Available {amount}", { amount: limitAmount(usableStroops, usdPerXlm) }) : null}</span>
                 {freshQuote && units !== null && units > 0n ? <span className={kit.block}>≈ <Equivalent value={formatXlmDisplay(units, 2)} /> XLM</span> : null}
                 {!freshQuote ? <span className={styles.quoteRecovery} role="status">
                   <span>{priceLoading ? m("Loading the CoinGecko quote…") : quote.status === "stale" ? m("The CoinGecko quote is stale.") : m("A fresh CoinGecko quote is unavailable.")}</span>
                   {!priceLoading ? <button className={styles.refreshQuote} type="button" onClick={() => void refresh(true)}>{m("Refresh quote")}</button> : null}
                 </span> : null}
                 {belowMinimum ? <span className={`${kit.hintError} ${kit.block} ${styles.amountError}`} role="status">{m("Enter $1 or more.")}</span> : null}
-                {insufficient ? <span className={`${kit.hintError} ${kit.block} ${styles.amountError}`} role="status">{w("More than your balance of {amount}.", { amount: availableUsd ?? `${formatXlmDisplay(availableStroops!, 2)} XLM` })}</span> : null}
+                {shortfallLine ? <span className={`${kit.hintError} ${kit.block} ${styles.amountError}`} role="status" data-shortfall={shortfall?.reason}>{shortfallLine}</span> : null}
+                {balanceUnconfirmed === amount && !shortfallLine ? <span className={`${kit.hintError} ${kit.block} ${styles.amountError}`} role="alert" data-balance-unconfirmed="">
+                  {balanceMessage(locale, "Your available balance could not be confirmed. No transfer was prepared.")}{" "}
+                  <button type="button" className={kit.link} onClick={reviewTransfer}>{w("Try again")}</button></span> : null}
                 {insufficient ? <span className={`${kit.block} ${styles.addMoney}`}><button type="button" className={kit.link} onClick={addMoney}>{m("Add money")}</button></span> : null}
                 {!withinAmountLimit ? <span className={`${kit.hintError} ${kit.block}`} role="alert">{m("The amount exceeds the supported safety limit.")}</span> : null}
               </>} />}
@@ -680,7 +721,7 @@ export default function SendScreen({ initialTo }: { initialTo?: string }) {
             </details>
             </article>
                   {isLocalPreview ? <p className={styles.notice}>{m("Testnet forms use fixed demo conversion, not the CoinGecko market estimate. Review the exact XLM before confirming.")}</p> : null}
-                  {err ? <p role="alert" className={styles.error}>{moneyMessage(locale, err)}</p> : null}
+                  {err ? <p role="alert" className={styles.error}>{balanceMessage(locale, moneyMessage(locale, err))}</p> : null}
                 </div>
           <div className={styles.reviewDock} data-testid="transfer-review-actions">
             <div className={styles.actions}>
@@ -692,7 +733,7 @@ export default function SendScreen({ initialTo }: { initialTo?: string }) {
           ) : null}
         </>}
       </div>}
-      {err && !reviewOpen ? <p role="alert" className={styles.error}>{moneyMessage(locale, err)}</p> : null}
+      {err && !reviewOpen ? <p role="alert" className={styles.error}>{balanceMessage(locale, moneyMessage(locale, err))}</p> : null}
     </div>
   );
 }

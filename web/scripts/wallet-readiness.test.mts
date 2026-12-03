@@ -8,6 +8,8 @@ import { Keypair, StrKey } from "@stellar/stellar-sdk";
 import { AuthSessionMissingError, isAuthSessionMissingError } from "@supabase/supabase-js";
 import * as money from "../lib/money.ts";
 import * as feePolicy from "../lib/arisan-funding-fees.ts";
+import * as spendCheck from "../lib/spend-check.ts";
+import * as stellarResultCodes from "../lib/stellar-result-codes.ts";
 
 // Deterministic isolated fixtures only. No request below may use the network.
 const saved = Keypair.fromRawEd25519Seed(Buffer.alloc(32, 1));
@@ -124,7 +126,7 @@ test("stellar native-balance wrapper preserves true zero and propagates missing/
     const fixture = network([response]);
     const stellar = load<{ getNativeBalance(address: string): Promise<bigint> }>("../lib/server/stellar.ts", {
       "@stellar/stellar-sdk": stellarSdk, "@/lib/money": money, "@/lib/local-preview": { isLocalPreview: false },
-      "@/lib/arisan-funding-fees": feePolicy, "@/lib/disaster-v4-contract": { disasterV4ContractId: () => null },
+      "@/lib/stellar-result-codes": stellarResultCodes, "@/lib/arisan-funding-fees": feePolicy, "@/lib/disaster-v4-contract": { disasterV4ContractId: () => null },
       "@/lib/usdc": {
         STELLAR_TESTNET_USDC: { code: "USDC", issuer: "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5" },
         usdcToUnitsExact: () => null,
@@ -366,6 +368,7 @@ function walletStateFixture(options: { wallet?: ReturnType<typeof walletFixture>
     "@/lib/arisan-list": {}, "@/lib/recipient-review": {}, "@/lib/server/xlmDeposit": {},
     "@/lib/server/walletActivity": {}, "@/lib/server/arisanCommitment": {}, "@/lib/server/confirmationIntent": {},
     "@/lib/arisan-gatherings": { validArisanMapsUrl: () => { throw new Error("Unexpected Maps validation in wallet readiness action"); } },
+    "@/lib/spend-check": spendCheck,
     "@/lib/server/accountSpending": { readAccountSpending: async () => { throw new Error("Unexpected spending read in wallet readiness action"); } },
     "@/lib/server/walletUsernameCache": { cacheVerifiedWalletUsername: async () => {} },
     "@stellar/stellar-sdk": { StrKey }, "@/lib/server/arisanAuthorization": { authenticatedArisanWallet: prohibited },

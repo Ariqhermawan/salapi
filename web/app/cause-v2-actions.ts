@@ -13,6 +13,7 @@ import { getMarketPrices } from "@/lib/server/marketPrices";
 import { marketUsdToStroops } from "@/lib/money";
 import { causeV1DonationSplit } from "@/lib/cause-v1-money";
 import { readAccountSpending } from "@/lib/server/accountSpending";
+import { insufficientBalanceResult, spendShortfall, stellarBalanceFailure, stellarFailure, submitFailure, unknownFeeShortfall } from "@/lib/spend-check";
 import { recordCauseV2DonorDisplay } from "@/lib/server/causeV2Activity";
 import { getAuthenticatedSigner } from "@/lib/server/userWallet";
 import { readApprovedSumsubPassForWallet } from "@/lib/server/sumsub";
@@ -430,8 +431,9 @@ export async function causeV2PrepareDonation(campaignIdValue: unknown, amountUsd
       || BigInt(campaignIdValue) > MAX_U64 || typeof amountUsdValue !== "string"
       || !/^\d{1,9}(?:\.\d{1,2})?$/.test(amountUsdValue.trim())) throw new Error("Enter a valid donation amount in USD.");
     const amountUsd = amountUsdValue.trim();
-    const cents = Math.round(Number(amountUsd) * 100);
-    if (!Number.isSafeInteger(cents) || cents < 100 || cents > 100_000_000_00) throw new Error("Enter a donation of at least $1.");
+    const [wholeUsd, fractionUsd = ""] = amountUsd.split(".");
+    const cents = BigInt(wholeUsd) * 100n + BigInt(fractionUsd.padEnd(2, "0"));
+    if (cents < 100n || cents > 100_000_000_00n) throw new Error("Enter a donation of at least $1.");
     const wallet = await getConfirmationWallet();
     const { contractId, campaign, now } = await readCauseV2Campaign(campaignIdValue);
     if (campaign.state !== "Funding" || campaign.paused || now >= BigInt(campaign.config.fundingDeadline))
@@ -449,12 +451,22 @@ export async function causeV2PrepareDonation(campaignIdValue: unknown, amountUsd
     const spending = await readAccountSpending(wallet.address);
     if (!spending.ok || spending.ownerId !== wallet.ownerId || !/^\d{1,20}$/.test(spending.balance.availableStroops))
       throw new Error("Your available Testnet XLM balance could not be confirmed. No donation was prepared.");
-    const available = BigInt(spending.balance.availableStroops);
+    // Spendable is the native balance less Stellar's minimum reserve and liabilities. The amount is checked first,
+    // then the amount with the network fee the donor pays, on the exact transaction the intent keeps.
+    const beforeFee = spendShortfall(amount, spending.balance);
+    if (beforeFee) return insufficientBalanceResult(beforeFee);
     const split = causeV1DonationSplit(amount, campaign.config.organizerFeeBps);
     const args = [sc.u64(BigInt(campaign.id)), sc.addr(wallet.address), sc.i128(amount)];
-    const prepared = await prepareContractCallAs(wallet.address, contractId, "donate", args);
-    if (!/^[1-9]\d{0,15}$/.test(prepared.feeStroops) || amount + BigInt(prepared.feeStroops) > available)
-      throw new Error("Your available Testnet XLM balance is too low for this donation and network fee.");
+    let prepared: Awaited<ReturnType<typeof prepareContractCallAs>>;
+    try { prepared = await prepareContractCallAs(wallet.address, contractId, "donate", args); }
+    catch (error) {
+      if (stellarBalanceFailure(error instanceof Error ? error.message : ""))
+        return insufficientBalanceResult(unknownFeeShortfall(spending.balance));
+      throw error;
+    }
+    if (!/^[1-9]\d{0,15}$/.test(prepared.feeStroops)) throw new Error("The network fee could not be verified.");
+    const withFee = spendShortfall(amount, spending.balance, BigInt(prepared.feeStroops));
+    if (withFee) return insufficientBalanceResult(withFee);
     const payload = { kind: "cause_v2_donate", contractId, campaignId: campaign.id, donor: wallet.address,
       token: campaign.config.token, amountUsd, amountStroops: amount.toString(),
       quoteUsdPerXlm: quote.assets.xlm.prices.usd, quoteAt: quote.assets.xlm.updatedAt,
@@ -467,7 +479,7 @@ export async function causeV2PrepareDonation(campaignIdValue: unknown, amountUsd
       amountUsd, amountStroops: split.gross.toString(), netStroops: split.net.toString(),
       vaultFeeStroops: split.vault.toString(), salapiFeeStroops: split.salapi.toString(),
       organizerFeeStroops: split.organizer.toString(), feeStroops: intent.feeStroops, expiresAt: intent.expiresAt };
-  } catch (error) { return fail(error); }
+  } catch (error) { return stellarFailure(error instanceof Error ? error.message : "The donation could not be prepared."); }
 }
 
 /**
@@ -508,7 +520,12 @@ export async function causeV2ConfirmDonation(intentId: string, showUsernameValue
     const result = await submitPreparedContractCallAs(signer.secret, intent.transactionXdr, expected);
     if (!result.ok) {
       await updateOperation(intent.ownerId, signer.publicKey, contractId, hash, result.pending ? "pending" : "failed");
-      return { ok: false as const, pending: result.pending, hash, link: txLink(hash), error: result.error };
+      if (result.pending) return { ok: false as const, pending: true as const, hash, link: txLink(hash), error: result.error };
+      // A rejected or failed submission never shows network codes. The wallet is read again: a Soroban balance failure
+      // arrives as a trapped call, so "the amount and fee no longer fit" is decided from what is spendable now.
+      const fresh = await readAccountSpending(signer.publicKey).catch(() => null);
+      return { ...submitFailure(result.error, { amountStroops: amount, feeStroops: BigInt(intent.feeStroops), balance: fresh?.ok ? fresh.balance : null }),
+        pending: false as const, hash, link: txLink(hash) };
     }
     const contribution = await readContract(contractId, "contribution", [sc.u64(BigInt(campaign.id)), sc.addr(signer.publicKey)]);
     if (!record(contribution) || contribution.refunded !== false || !Array.isArray(contribution.gross_stages)

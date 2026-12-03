@@ -5,6 +5,7 @@ import CauseV2DetailScreen from "@/components/screens/CauseV2DetailScreen";
 import CauseV2DonationScreen from "@/components/screens/CauseV2DonationScreen";
 import OrganizerProfileScreen from "@/components/screens/OrganizerProfileScreen";
 import CauseV1DetailScreen from "@/components/screens/CauseV1DetailScreen";
+import { harnessSpendingBalance } from "@/lib/server/e2eHarness";
 
 /** Development-only visual harness. It is intentionally unavailable in production. */
 export default async function CauseV1DetailQaPage({ searchParams }: {
@@ -58,8 +59,10 @@ export default async function CauseV1DetailQaPage({ searchParams }: {
     stages: Array.from({ length: 3 }, (_, index) => ({ ...campaign.stages[0], title: `Payout stage ${index + 1}`, approvedAt: null })) };
   const v2Display = { place: "Jakarta, ID", coverSrc: "/cause-v1-qa-assets/cover.jpg", story: "This is the full V2 story. ".repeat(20),
     media: metadata.media.map(({ url, type, cover }) => ({ url, type, cover })), goalUsdCents: null, organizerUsername: null };
+  // The `salapi_e2e_balance` cookie (lib/server/e2eHarness) gives the amount step a set spendable balance.
   if (query.surface === "donate") return <CauseV2DonationScreen campaign={{ ...v2Campaign, paused: query.paused === "1" }} display={v2Display}
-    step={query.step === "review" ? "review" : "amount"} initialAmount={query.amount} xlmPriceUsd={0.25} quoteFresh now={now} />;
+    step={query.step === "review" ? "review" : "amount"} initialAmount={query.amount} xlmPriceUsd={0.25} quoteFresh now={now}
+    harnessBalance={await harnessSpendingBalance()} />;
   // Activity fixture: one opted-in donor, one Anonymous donor and one organizer update (the page's read rules are unit-tested).
   const v2Activity = query.activity === "1" ? {
     donationsAvailable: true, updatesAvailable: true,

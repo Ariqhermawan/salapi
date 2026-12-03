@@ -6,7 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { RiArrowRightSLine } from "@remixicon/react";
 import { useGoBack } from "@/lib/ui/useGoBack";
 import { useExitFlow } from "@/lib/ui/useExitFlow";
-import { useAddMoney } from "@/lib/ui/come-back";
+import { takeKept, useAddMoney } from "@/lib/ui/come-back";
 import { FLOW_EXITS } from "@/lib/flow-exit";
 import { vaultTabFromParams } from "@/lib/vault-flow";
 import { disasterV4State, disasterV4Contribute, disasterV4FeaturedResponse, disasterV4PartnerAssignment } from "@/app/disaster-v4-actions";
@@ -20,8 +20,11 @@ import { formatMarketValue, validateMarketPrices } from "@/lib/market-prices";
 import { marketUsdToStroops } from "@/lib/money";
 import { causeProgressPercent } from "@/lib/cause-v2-disaster-feed";
 import { splitStroopsEqually } from "@/lib/disaster";
-import { useOwnedAccountRead } from "@/lib/ui/useOwnedAccountRead";
+import { useSpendingBalance } from "@/lib/ui/useSpendingBalance";
 import type { AvailableBalance } from "@/lib/available-balance";
+import { isInsufficientBalance, NETWORK_FEE_ESTIMATE_STROOPS, spendLimit, spendShortfall } from "@/lib/spend-check";
+import { balanceMessage } from "@/lib/i18n/insufficient-balance";
+import { shortfallLine as lineForShortfall, type ShortfallFigures } from "@/lib/ui/shortfall-line";
 import DisasterControls from "@/components/DisasterControls";
 import DisasterPartnersV4 from "@/components/DisasterPartnersV4";
 import DisasterNgoDirectory from "@/components/screens/DisasterNgoDirectory";
@@ -58,16 +61,9 @@ const TRAIL = [
 const PRESETS = ["2", "5", "10", "20"];
 type Pool = Awaited<ReturnType<typeof disasterV4State>>;
 type FeaturedResponse = Awaited<ReturnType<typeof disasterV4FeaturedResponse>>;
-type SpendingResponse = { ok: true; ownerId: string; balance: AvailableBalance };
 type Done = { link: string; hash: string; amountStroops: string; amountUsd: string };
-
-function validSpendingResponse(value: unknown): value is SpendingResponse {
-  if (!value || typeof value !== "object") return false;
-  const response = value as SpendingResponse;
-  return response.ok === true && typeof response.ownerId === "string" && !!response.balance
-    && [response.balance.availableStroops, response.balance.nativeStroops, response.balance.reserveStroops, response.balance.liabilitiesStroops]
-      .every(amount => typeof amount === "string" && /^\d{1,20}$/.test(amount));
-}
+/** The server's answer for one amount (it adds the network fee and rereads the wallet); a new amount clears it. */
+type ServerShortfall = ShortfallFigures & { amount: string };
 
 /** Dollar text typed in the amount field, as integer cents (no floating point). */
 function centsOf(text: string): number | null {
@@ -112,10 +108,10 @@ function FeaturedPartnerStatus({ reference }: { reference: string }) {
   </section>;
 }
 
-export default function TransparencyScreen({ initialPhase = "view", from, harnessBalanceStroops = null }: {
+export default function TransparencyScreen({ initialPhase = "view", from, harnessBalance = null }: {
   initialPhase?: "view" | "amount"; from?: string;
-  /** Dev/CI E2E harness only (the route passes null in production): a set available balance instead of the wallet read. */
-  harnessBalanceStroops?: string | null;
+  /** Dev/CI E2E harness only (the route passes null in production): a set spendable balance instead of the wallet read. */
+  harnessBalance?: AvailableBalance | null;
 }) {
   const submission = useUnresolvedSubmission("disaster:v4");
   const { currency, locale } = useT();
@@ -126,17 +122,19 @@ export default function TransparencyScreen({ initialPhase = "view", from, harnes
   const activityView = vaultTabFromParams(searchParams) === "activity";
   const goBack = useGoBack(initialPhase === "amount" ? (from ?? "/vault") : "/");
   const exitFlow = useExitFlow();
-  const addMoney = useAddMoney();
-  const ownSpending = useOwnedAccountRead(initialPhase === "amount" && !harnessBalanceStroops ? "/api/account/spending" : null, validSpendingResponse);
-  const spending = harnessBalanceStroops ? { status: "ready" as const, refresh: ownSpending.refresh, value: { ok: true as const, ownerId: "e2e-harness",
-    balance: { availableStroops: harnessBalanceStroops, nativeStroops: harnessBalanceStroops, reserveStroops: "0", liabilitiesStroops: "0" } } } : ownSpending;
+  const spending = useSpendingBalance(initialPhase === "amount" ? "/api/account/spending" : null, harnessBalance);
   const [pool, setPool] = useState<Pool | null>(null);
   const [featuredResponse, setFeaturedResponse] = useState<FeaturedResponse | null>(null);
   const [photoIndex, setPhotoIndex] = useState<number | null>(null);
   const [galleryIndex, setGalleryIndex] = useState(0);
   const [phase, setPhase] = useState<"view" | "amount" | "done">(initialPhase);
   const [controlsOpen, setControlsOpen] = useState(false);
-  const [amount, setAmount] = useState("");
+  // The amount starts empty; back from adding money it is what was left (src/lib/comeBack.ts useKept).
+  const [amount, setAmount] = useState(() => initialPhase === "amount" ? takeKept("/vault/contribute")?.amount ?? "" : "");
+  const [serverShortfall, setServerShortfall] = useState<ServerShortfall | null>(null);
+  // Add money goes through the Top up mark (this path with its query), so Top up comes back by popping to it, and the
+  // typed amount is handed back once.
+  const addMoney = useAddMoney(() => ({ amount }));
   const [done, setDone] = useState<Done | null>(null);
   const [err, setErr] = useState("");
   const photoTrack = useRef<HTMLDivElement>(null);
@@ -178,12 +176,24 @@ export default function TransparencyScreen({ initialPhase = "view", from, harnes
   const cents = centsOf(amount);
   const amountStroops = usdPerXlm && cents !== null && cents > 0 ? marketUsdToStroops(amount, usdPerXlm) : null;
   const oneDollarStroops = usdPerXlm ? marketUsdToStroops("1", usdPerXlm) : null;
-  const available = spending.status === "ready" && spending.value ? BigInt(spending.value.balance.availableStroops) : null;
+  // Spendable is the native balance less Stellar's minimum reserve and liabilities (/api/account/spending).
+  const spendable = spending.status === "ready" && spending.value ? spending.value.balance : null;
+  const available = spendable ? BigInt(spendable.availableStroops) : null;
   const balanceUsd = available !== null ? formatMarketValue(available.toString(), prices, "en") : null;
   const short = available !== null && oneDollarStroops !== null && available < oneDollarStroops;
+  // The amount and the network fee on top must fit: before the server prepares it, a fixed ceiling stands for the fee.
+  const feeAllowance = serverShortfall?.feeStroops ? BigInt(serverShortfall.feeStroops) : NETWORK_FEE_ESTIMATE_STROOPS;
+  const usableStroops = spendable ? spendLimit(spendable, feeAllowance) : null;
+  const shortfall: ShortfallFigures | null = cents === null || cents < 100 ? null
+    : (spendable && amountStroops !== null ? spendShortfall(amountStroops, spendable, feeAllowance) : null) ?? (serverShortfall?.amount === amount ? serverShortfall : null);
   const amountError = amount === "" || cents === null ? null
     : cents < 100 ? "too-small" as const
-      : amountStroops !== null && available !== null && amountStroops > available ? "insufficient" as const : null;
+      : shortfall ? "insufficient" as const : null;
+  // "That is more than your Salapi balance of $X (≈ Y XLM).", or the reserve or the fee when that keeps it out of reach.
+  const shortfallLine = shortfall ? lineForShortfall(locale, shortfall, usdPerXlm,
+    limit => copy("That is more than your Salapi balance of {amount}.").replace("{amount}", limit)) : null;
+  // A quick amount above what can be spent with the fee is off, so no tap leads straight to an error (AmountCard max).
+  const presetOff = (value: string) => usableStroops !== null && !!usdPerXlm && (marketUsdToStroops(value, usdPerXlm) ?? 0n) > usableStroops;
   const canContribute = !pending && pool?.ok === true && cents !== null && cents >= 100 && amountError === null
     && amountStroops !== null && available !== null;
 
@@ -205,9 +215,16 @@ export default function TransparencyScreen({ initialPhase = "view", from, harnes
           spending.refresh();
           return;
         }
+        if (!result.ok && isInsufficientBalance(result)) {
+          // The server's check includes the network fee: its answer, with its limit, goes under the amount.
+          setServerShortfall({ amount, reason: result.reason, spendableStroops: result.spendableStroops, limitStroops: result.limitStroops,
+            reserveStroops: result.reserveStroops, feeStroops: result.feeStroops });
+          spending.refresh();
+          return;
+        }
         setErr(result.ok
           ? copy("The contribution response could not be verified. Refresh the pool and check activity before trying again.")
-          : copy(result.error));
+          : balanceMessage(locale, copy(result.error)));
       } catch {
         setErr(copy("The connection was interrupted. Check the public pool and your activity before retrying; the contribution may have been submitted."));
       }
@@ -268,13 +285,12 @@ export default function TransparencyScreen({ initialPhase = "view", from, harnes
             </div>
             <span className={parts.amountSub}>
               {amountStroops !== null ? <>≈ {formatXlmDisplay(amountStroops.toString(), 2)} XLM</> : null}
-              {amountError ? <span className={parts.amountError} role="status">{amountError === "insufficient"
-                ? copy("That is more than your Salapi balance of {amount}.").replace("{amount}", balanceUsd ? `≈ ${balanceUsd}` : `${formatXlmDisplay(available!.toString())} XLM`)
-                : copy("Enter $1 or more.")}</span> : null}
+              {amountError ? <span className={parts.amountError} role="status" data-shortfall={shortfall?.reason}>{amountError === "insufficient"
+                ? shortfallLine : copy("Enter $1 or more.")}</span> : null}
               {amountError === "insufficient" ? <span style={{ display: "block", marginTop: 4 }}><button type="button" className={parts.link} onClick={addMoney}>{copy("Add money")}</button></span> : null}
             </span>
             <div className={parts.presets}>
-              {PRESETS.map(value => <button key={value} type="button" aria-pressed={amount === value} disabled={pending}
+              {PRESETS.map(value => <button key={value} type="button" aria-pressed={amount === value} disabled={pending || presetOff(value)}
                 onClick={() => { setAmount(value); setErr(""); }}>${value}</button>)}
             </div>
           </section>}
