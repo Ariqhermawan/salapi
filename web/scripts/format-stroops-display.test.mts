@@ -89,7 +89,7 @@ const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf
 test("browse surfaces read a cause in USDC through the catalog's one shared path", () => {
   for (const path of ["../components/screens/CauseV1CausesScreen.tsx", "../components/screens/OrganizerProfileScreen.tsx"]) {
     const code = read(path);
-    assert.match(code, /causeAmountDisplay/, path);
+    assert.match(code, /causeAmountDisplay|causeCardAmounts/, path);
     assert.doesNotMatch(code, /activityStroopsToXlm/,
       `${path}: a cause's raised and goal are USDC here, never an exact XLM figure`);
   }

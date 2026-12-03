@@ -42,3 +42,35 @@ export function causeAmountDisplay(cause: CauseAmounts, prices: MarketPriceResul
       : formatUsdCents(goalCents),
   };
 }
+
+/** A USD-cents figure the way the prototype's cards write it: grouped, two decimals, no "$" ("1,540.00"). */
+function cardFigure(cents: number): string {
+  return (cents / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+/**
+ * The raised and goal figures on a browse card (catalog rows, category pages, Saved, the picks card), written
+ * exactly as the v4.2 prototype's cards write them (`usdc(raised)` and `raised of ${usd(goal).slice(1)}`):
+ * "862.07 USDC" and "1,540.00", with "0 USDC" for nothing raised. The unit sits on the raised figure only and
+ * the goal reads in the same unit. Without a USD goal or a market price both read in on-chain XLM instead
+ * ("50.00 XLM", "100.00"), never a mix of units and never a dropped figure.
+ *
+ * A live cause holds XLM, so its USDC figure is a market estimate. The prototype's card has no "≈", and the owner
+ * chose its look (3 Dec 2026), so the card states the estimate to assistive technology instead (`raisedEstimate`).
+ * Display only: stroops stay untouched for donation, refund and payout.
+ */
+export function causeCardAmounts(cause: CauseAmounts, prices: MarketPriceResult | null) {
+  const amounts = causeAmountDisplay(cause, prices);
+  const inUsdc = amounts.targetCents > 0;
+  const raisedNothing = BigInt(cause.netTotal) === 0n;
+  return {
+    raisedCents: amounts.raisedCents,
+    targetCents: amounts.targetCents,
+    raisedDisplay: inUsdc
+      ? raisedNothing || amounts.raisedCents === 0 ? "0 USDC" : `${cardFigure(amounts.raisedCents)} USDC`
+      : raisedNothing ? "0 XLM" : `${formatXlmDisplay(cause.netTotal)} XLM`,
+    targetDisplay: inUsdc ? cardFigure(amounts.targetCents)
+      : BigInt(cause.goal) > 0n ? formatXlmDisplay(cause.goal) : undefined,
+    raisedEstimate: inUsdc && !raisedNothing,
+  };
+}

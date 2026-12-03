@@ -36,6 +36,9 @@ export const CAUSES_CATALOG_COPY = {
   "Back": ["Bumalik", "Kembali", "Quay lại"],
   "No donors yet": ["Wala pang donor", "Belum ada donatur", "Chưa có người ủng hộ"],
   "Last day": ["Huling araw", "Hari terakhir", "Ngày cuối"],
+  "market estimate": ["tantiya sa merkado", "estimasi pasar", "ước tính thị trường"],
+  // The prototype's card line (translate.ts: "raised of 1,540.00" → "terkumpul dari 1,540.00", "nalikom sa 1,540.00").
+  "raised of {goal}": ["nalikom sa {goal}", "terkumpul dari {goal}", "trên {goal}"],
   "Rated {figure}": ["Rating {figure}", "Rating {figure}", "Đánh giá {figure}"],
   "Rated {figure} by {count} donor": ["Rating {figure} mula sa {count} donor", "Rating {figure} dari {count} donatur", "Đánh giá {figure} từ {count} người ủng hộ"],
   "Rated {figure} by {count} donors": ["Rating {figure} mula sa {count} donor", "Rating {figure} dari {count} donatur", "Đánh giá {figure} từ {count} người ủng hộ"],

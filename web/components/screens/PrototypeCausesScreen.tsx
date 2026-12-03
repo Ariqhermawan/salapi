@@ -25,8 +25,13 @@ const pickLabels = { trending: "Trending", almost: "Almost there", new: "New" };
 const money = (cents: number) => (cents / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const goalDisplay = (cause: PrototypeCause) => cause.targetDisplay ?? (cause.target > 0 ? money(cause.target) : null);
 const percent = (cause: PrototypeCause) => cause.progressPercentOverride ?? (cause.target ? Math.round((cause.raised / cause.target) * 10_000) / 100 : 0);
-const statusTone = (status: PrototypeCause["status"]) => status === "Funding" ? "funding"
-  : status === "Released" ? "released" : status === "Awaiting proof" || status === "Refund available" ? "waiting" : "review";
+// Prototype `STATUS_TONE_ON_PHOTO` (causeStatus.ts). Scheduled and Refund available are live contract states the
+// prototype has none of: Scheduled reads like Paused (not taking donations yet), Refund available like Awaiting proof.
+const STATUS_TONES: Record<PrototypeCause["status"], "info" | "warning" | "success" | "faded"> = {
+  Funding: "info", Paused: "faded", Scheduled: "faded", "Awaiting proof": "warning", "In review": "faded",
+  "Proof approved": "success", "Refund available": "warning", Released: "success", Closed: "faded",
+};
+const statusTone = (status: PrototypeCause["status"]) => STATUS_TONES[status] ?? "faded";
 
 function causeHref(id: string, live: boolean) {
   return !live || id.startsWith("v2-") ? `/cause/${id}` : causeV1DetailPath(id);
@@ -40,6 +45,26 @@ function ratingLabel(locale: ReturnType<typeof useT>["locale"], rating: { figure
 function ratingFor(cause: PrototypeCause, live: boolean) {
   if (!live) return sampleOrganizerRating(cause.organizer);
   return cause.organizerRating ? { figure: cause.organizerRating, count: cause.organizerRatingCount ?? 0 } : null;
+}
+
+/** Prototype `initials`: the first letters of a handle's words, at most two ("@karangtaruna_rw06" → "KR"). */
+function initials(name: string) {
+  const words = name.replace(/^@/, "").split(/[\s_.]+/).filter(Boolean);
+  return (words.length > 1 ? words.map(word => word[0]).join("") : words[0] ?? "").slice(0, 2).toUpperCase();
+}
+
+/** The organizer's round photo at 20px, or their initials in the same grey circle (prototype `.avatar-initials`). */
+function OrganizerPic({ cause }: { cause: PrototypeCause }) {
+  return cause.avatar
+    ? <AccountAvatar name={cause.organizer.replace(/^@/, "").replaceAll("_", " ")} photoUrl={cause.avatar} size={20} alt="" />
+    : <span className={styles.initials} aria-hidden="true">{initials(cause.organizer)}</span>;
+}
+
+/** The raised figure, as the prototype prints it, plus the estimate note for assistive technology. */
+function Raised({ cause }: { cause: PrototypeCause }) {
+  const { locale } = useT();
+  return <>{cause.raisedDisplay ?? (cause.raised === 0 ? "0 USDC" : `${money(cause.raised)} USDC`)}
+    {cause.raisedEstimate && <span className="sr-only">, {causesCopy(locale, "market estimate")}</span>}</>;
 }
 
 function CausePhoto({ cause, large = false, live }: { cause: PrototypeCause; large?: boolean; live: boolean }) {
@@ -115,13 +140,15 @@ export function FeaturedCard({ cause, saved, onSave, live, embedded = false, hre
       <CardTags cause={cause} />
       <strong className={styles.featuredTitle}>{cause.title}</strong>
       <span className={styles.byline}>
-        <AccountAvatar name={cause.organizer.replace(/^@/, "").replaceAll("_", " ")} photoUrl={cause.avatar ?? null} size={20} alt="" />
-        <span className={styles.organizer}>{[cause.organizer, cause.place].filter(Boolean).join(" · ")}</span>
+        <span className={styles.who}>
+          <OrganizerPic cause={cause} />
+          <span className={styles.organizer}>{[cause.organizer, cause.place].filter(Boolean).join(" · ")}</span>
+        </span>
         {rating && <OrganizerRating figure={rating.figure} count={rating.count} srLabel={ratingLabel(locale, rating)} />}
       </span>
       <Progress cause={cause} />
       <span className={styles.featureAmount}>
-        <span><b>{cause.raisedDisplay ?? `≈ ${money(cause.raised)} USDC`}</b>{" "}
+        <span><b><Raised cause={cause} /></b>{" "}
           {target ? causesCopy(locale, "raised of {goal}").replace("{goal}", target) : causesCopy(locale, "raised")}</span>
         {target && <strong>{percent(cause)}%</strong>}
       </span>
@@ -153,14 +180,12 @@ export function SmallCard({ cause, inRow = false, byline = true, live, list = fa
     <span className={styles.smallBody}>
       <strong>{cause.title}</strong>
       {byline && <span className={styles.smallByline}>
-        <span className={styles.smallOrganizer}>
-          <AccountAvatar name={cause.organizer.replace(/^@/, "").replaceAll("_", " ")} photoUrl={cause.avatar ?? null} size={20} alt="" />
-          <span className={styles.organizer}>{cause.organizer}</span>
-        </span>
+        <OrganizerPic cause={cause} />
+        <span className={styles.organizer}>{cause.organizer}</span>
         {rating && <OrganizerRating figure={rating.figure} count={rating.count} srLabel={ratingLabel(locale, rating)} />}
       </span>}
       <Progress cause={cause} />
-      <b className={styles.smallRaised}>{cause.raisedDisplay ?? (cause.raised === 0 ? "0 USDC" : `≈ ${money(cause.raised)} USDC`)}</b>
+      <b className={styles.smallRaised}><Raised cause={cause} /></b>
       <span className={styles.smallSub}>
         {target ? causesCopy(locale, "raised of {goal}").replace("{goal}", target) : causesCopy(locale, "raised")}</span>
     </span>
@@ -422,12 +447,10 @@ export default function PrototypeCausesScreen({ initialSavedOnly = false, catego
   const saved = savedCauseList.ids;
   const catalog = causes ?? PROTOTYPE_CAUSES;
   const categories = browseCategories(catalog);
-  // A category page is resolved against the whole taxonomy, not against the categories the catalog happens
-  // to hold, so a real but empty category shows its own empty state instead of bouncing to the full list.
-  const pageCategory = categorySlugParam
-    ? CAUSE_CATEGORIES.find(name => categorySlug(name) === categorySlugParam)
-      ?? categories.find(name => categorySlug(name) === categorySlugParam)
-    : undefined;
+  // Prototype Category10n: a category page exists only for a category some listed cause has. An empty
+  // category, or a slug that names none, opens the Donate page (owner decision, 3 Dec 2026: as the prototype).
+  const pageCategory = categorySlugParam ? categories.find(name => categorySlug(name) === categorySlugParam) : undefined;
+
   const requestedCategory = params.get("c") ?? ALL;
   const category = pageCategory || categories.find(name => name === requestedCategory || categorySlug(name) === requestedCategory) || ALL;
   const query = params.get("q") ?? "";
@@ -435,14 +458,14 @@ export default function PrototypeCausesScreen({ initialSavedOnly = false, catego
   const statuses = browseStatuses(pageCategory ? filterBrowseCauses(catalog, pageCategory, ALL) : catalog);
   const status = statuses.includes(requestedStatus) ? requestedStatus : ALL;
   const ready = !loading && !loadError;
+  // While the catalog loads, the header already names a known category instead of flashing "Causes".
+  const pendingCategory = categorySlugParam && !ready ? CAUSE_CATEGORIES.find(name => categorySlug(name) === categorySlugParam) : undefined;
   const showGrid = !!pageCategory || category !== ALL || !!query.trim();
   const pool = filterBrowseCauses(catalog, category, status);
   const shown = query.trim() ? filterBrowseCauses(pool, ALL, ALL, query) : pool;
   const picks = ready && !savedOnly && !categorySlugParam && !query.trim() ? donatePicks(pool) : [];
   const rows = !savedOnly && !showGrid ? browseCauseRows(shown, categories) : [];
   const spot = !savedOnly && !categorySlugParam && key ? scrollSpots.get(key) : undefined;
-  // A real category that simply has nothing in it yet: there is no search or status to clear.
-  const emptyCategory = !savedOnly && !!pageCategory && catalog.length > 0 && !query.trim() && status === ALL;
   const savedReady = savedCauseList.status === "ready";
 
   function updateParams(updates: Record<string, string | null>) {
@@ -490,13 +513,14 @@ export default function PrototypeCausesScreen({ initialSavedOnly = false, catego
   });
   const offCatalog = useOffCatalogTitles(saved.filter(id => !catalog.some(item => item.id === id)), live && savedOnly && ready && savedReady);
   const savedEmpty = savedReady && savedCauses.length === 0 && offCatalog.length === 0;
-  const title = savedOnly ? copy("Saved causes") : copy(pageCategory || "Causes");
+  const headerCategory = pageCategory ?? pendingCategory;
+  const title = savedOnly ? copy("Saved causes") : copy(headerCategory || "Causes");
   // The catalog reader's own error lines are English; the screen shows the translated catalog error.
   const errorLine = loadError ? copy("The Causes catalog is unavailable. Refresh and try again.") : "";
   return <div ref={main} className={styles.screen}>
     {savedOnly || categorySlugParam ? <header className={styles.header}>
       <button type="button" className={styles.back} onClick={goBack} aria-label={copy("Back")}><RiArrowLeftSLine size={20} aria-hidden="true" /></button>
-      {pageCategory && !savedOnly && <span className={styles.categoryArt}><CategoryArt name={pageCategory} /></span>}
+      {headerCategory && !savedOnly && <span className={styles.categoryArt}><CategoryArt name={headerCategory} /></span>}
       <h1 title={title}>{title}</h1>
     </header> : <h1 className="sr-only">{title}</h1>}
 
@@ -541,13 +565,8 @@ export default function PrototypeCausesScreen({ initialSavedOnly = false, catego
       ? <EmptyState art="causes" title={copy("No causes yet")} line={copy("Start the first one.")}>
         <Link href="/create" className={styles.primaryButton}>{copy("Create cause")}</Link>
       </EmptyState>
-      : emptyCategory
-        ? <EmptyState art="causes" title={copy("No causes in this category yet")} line={copy("Start the first one.")}>
-          <Link href="/create" className={styles.primaryButton}>{copy("Create cause")}</Link>
-          <Link href="/causes" className={styles.textLink}>{copy("Browse causes")}</Link>
-        </EmptyState>
-        : <NoMatch query={query} status={status} category={pageCategory ? ALL : category}
-          onClear={() => updateParams({ q: null, c: null, s: null })} />)}
+      : <NoMatch query={query} status={status} category={pageCategory ? ALL : category}
+        onClear={() => updateParams({ q: null, c: null, s: null })} />)}
 
     {/* Donors with Testnet XLM still in D4 escrow reach their earlier campaign (and its refund) from here.
         Shown whether the catalog loaded or failed, so a catalog outage never hides the archive. */}

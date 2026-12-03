@@ -46,12 +46,13 @@
 .search input {
   width: 100%;
   height: 40px;
-  padding: 0 38px 0 44px;
+  padding: 0 40px 0 46px;
   border: 0;
   border-radius: 8px;
   background: var(--sl-tint);
   color: var(--sl-ink);
   font: 500 16px/24px var(--font-sans);
+  letter-spacing: -.011em;
   text-overflow: ellipsis;
 }
 .search input::placeholder { color: var(--sl-primary); opacity: 1; }
@@ -134,7 +135,7 @@
 .photo img { object-fit: cover; }
 .photoEmpty { position: absolute; inset: 0; background: linear-gradient(145deg, var(--sl-tint), var(--sl-line)); }
 .featuredBody { display: flex; min-width: 0; flex-direction: column; padding: 12px 16px 16px; }
-.featuredTitle { margin-top: 8px; font-size: 20px; font-weight: 600; line-height: 28px; overflow-wrap: anywhere; }
+.featuredTitle { margin-top: 8px; font-size: 20px; font-weight: 600; line-height: 28px; letter-spacing: -.015em; overflow-wrap: anywhere; }
 .save {
   position: absolute;
   top: calc(var(--cover-height) - 48px);
@@ -173,29 +174,42 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.categoryPill { background: #335cff; }
+/* Prototype cause-cards.css (owner decision, 3 Dec 2026: the prototype's colours exactly). White text on every
+   category; a category with no colour of its own (Housing, Environment, Clean water) is information blue. */
+.categoryPill { background: #335cff; color: #fff; }
 .categoryPill[data-category="disaster-relief"] { background: #fa7319; }
 .categoryPill[data-category="medical"] { background: #fb3748; }
+.categoryPill[data-category="education"] { background: #335cff; }
 .categoryPill[data-category="family"] { background: #fb4ba3; }
-.categoryPill[data-category="community"] { background: #22d3bb; color: #092421; }
+.categoryPill[data-category="community"] { background: #22d3bb; }
 .categoryPill[data-category="creator-support"] { background: #7d52f4; }
-.categoryPill[data-category="care-meals"] { background: #f6b51e; color: #382500; }
-.categoryPill[data-category="volunteer-action"] { background: #47c2ff; color: #09233d; }
-.categoryPill[data-category="animal-care"] { background: #1fc16b; color: #082b17; }
-.status[data-tone="funding"] { background: #335cff; }
-.status[data-tone="released"] { background: #177a47; }
-.status[data-tone="waiting"] { background: #a8490f; }
-.byline { display: flex; min-width: 0; align-items: center; gap: 4px; color: var(--sl-sub); font-size: 14px; line-height: 20px; white-space: nowrap; }
+.categoryPill[data-category="care-meals"] { background: #f6b51e; }
+.categoryPill[data-category="volunteer-action"] { background: #47c2ff; }
+.categoryPill[data-category="animal-care"] { background: #1fc16b; }
+/* Status chips on photos: the prototype's solid badges (STATUS_TONE_ON_PHOTO, index.css .badge-solid-*). */
+.status[data-tone="info"] { background: #335cff; }
+.status[data-tone="warning"] { background: #fa7319; }
+.status[data-tone="success"] { background: #1fc16b; }
+.status[data-tone="faded"] { background: #6b6b6bd9; }
+.morePill { background: #6b6b6bd9; }
+/* Prototype .cc-org: the profile at the left, the rating at the right edge; when the row cannot hold both whole,
+   the rating takes a line of its own, still at the right, and the place is never cut for it. */
+.byline { display: flex; min-width: 0; flex-wrap: wrap; align-items: center; column-gap: 8px; row-gap: 4px; color: var(--sl-sub); font-size: 14px; line-height: 20px; letter-spacing: -.006em; contain: inline-size; }
 .featuredBody .byline { margin-top: 4px; }
-.byline > [data-account-avatar] { margin-right: 2px; }
-.byline .organizer { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.featuredBody .byline > .sl-organizer-rating { margin-left: auto; }
+.who { display: flex; min-width: 0; max-width: 100%; align-items: center; gap: 4px; }
+.who > :first-child, .smallByline > :first-child { flex: none; margin-right: 2px; }
+.organizer { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.byline > :global(.sl-organizer-rating) { margin-left: auto; }
+/* Prototype .avatar-initials at 20px: grey circle, the handle's initials. */
+.initials { display: grid; width: 20px; height: 20px; flex: none; place-items: center; border-radius: 999px; background: #ebebeb; color: var(--sl-ink); font-size: 8px; font-weight: 500; line-height: 20px; letter-spacing: 0; }
+:is(.byline, .smallByline) :global(.sl-organizer-rating) { letter-spacing: -.006em; }
+:is(.byline, .smallByline) :global(.sl-organizer-rating) > svg { color: #f5a524; }
 .progress { display: block; height: 6px; overflow: hidden; margin-top: 12px; border-radius: 999px; background: var(--sl-line); }
 .progress > span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #2547d0, #4d82ff); }
-.featureAmount { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; margin-top: 8px; color: var(--sl-sub); font-size: 14px; line-height: 20px; font-variant-numeric: tabular-nums; }
-.featureAmount b { color: var(--sl-ink); font-size: 16px; font-weight: 500; }
+.featureAmount { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; margin-top: 8px; color: var(--sl-sub); font-size: 14px; line-height: 20px; letter-spacing: -.006em; font-variant-numeric: tabular-nums; }
+.featureAmount b { color: var(--sl-ink); font-size: 16px; font-weight: 500; line-height: 24px; letter-spacing: -.011em; }
 .featureAmount strong { flex: none; color: var(--sl-primary); font-weight: 500; }
-.reach { margin-top: 2px; color: var(--sl-sub); font-size: 14px; line-height: 20px; }
+.reach { margin-top: 2px; color: var(--sl-sub); font-size: 14px; line-height: 20px; letter-spacing: -.006em; font-variant-numeric: tabular-nums; }
 
 .collectionHead { display: flex; min-height: 44px; align-items: center; justify-content: space-between; gap: 8px; padding-left: 4px; }
 .collectionHead h2, .rowHeading h3 { min-width: 0; overflow: hidden; margin: 0; font-size: 24px; font-weight: 500; line-height: 32px; text-overflow: ellipsis; white-space: nowrap; }
@@ -255,15 +269,17 @@
   font-size: 16px;
   font-weight: 600;
   line-height: 20px;
+  letter-spacing: -.011em;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   line-clamp: 2;
 }
 .smallBody :is(.progress, .smallByline, .smallRaised) { margin-top: 8px; }
-.smallByline { display: grid; min-width: 0; grid-template-columns: minmax(0, 1fr); grid-template-rows: 20px 20px; row-gap: 4px; color: var(--sl-sub); font-size: 14px; line-height: 20px; white-space: nowrap; }
-.smallOrganizer { display: flex; min-width: 0; align-items: center; gap: 4px; }
-.smallByline > .sl-organizer-rating { justify-self: end; }
-.smallRaised, .smallSub { overflow: hidden; font-size: 14px; line-height: 20px; text-overflow: ellipsis; white-space: nowrap; }
+/* Prototype .cc-small-by: photo and handle on line 1, the rating at the right of line 2. Both lines keep their
+   20px when an organizer has no rating, so every card of a row or a grid stays level (as the prototype does). */
+.smallByline { display: grid; min-width: 0; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: 20px 20px; align-items: center; column-gap: 4px; row-gap: 4px; color: var(--sl-sub); font-size: 14px; line-height: 20px; letter-spacing: -.006em; white-space: nowrap; }
+.smallByline > :global(.sl-organizer-rating) { grid-column: 1 / -1; grid-row: 2; justify-self: end; }
+.smallRaised, .smallSub { overflow: hidden; font-size: 14px; line-height: 20px; letter-spacing: -.006em; text-overflow: ellipsis; white-space: nowrap; }
 .smallRaised { font-weight: 500; }
 .smallSub { color: var(--sl-sub); }
 
