@@ -30,6 +30,15 @@ export const ENTRY_COPY = {
   "and": ["at", "dan", "và"],
   "privacy": ["privacy", "privasi", "quyền riêng tư"],
   "information before using an account.": ["bago gumamit ng account.", "sebelum memakai akun.", "trước khi dùng tài khoản."],
+  // Sign in with Google on this page (Google Identity Services); the redirect flow stays the fallback
+  "Loading Google sign-in…": ["Nilo-load ang Google sign-in…", "Memuat login Google…", "Đang tải đăng nhập Google…"],
+  "Signing you in…": ["Sina-sign in ka…", "Sedang memasukkan akunmu…", "Đang đăng nhập cho bạn…"],
+  "Other way to sign in with Google": ["Ibang paraan ng pag-sign in gamit ang Google", "Cara lain masuk dengan Google", "Cách khác để đăng nhập bằng Google"],
+  "Google sign-in doesn't work in this app's browser. Open Salapi in Chrome or Safari.": [
+    "Hindi gumagana ang Google sign-in sa browser ng app na ito. Buksan ang Salapi sa Chrome o Safari.",
+    "Login Google tidak berfungsi di browser aplikasi ini. Buka Salapi di Chrome atau Safari.",
+    "Đăng nhập Google không hoạt động trong trình duyệt của ứng dụng này. Hãy mở Salapi bằng Chrome hoặc Safari.",
+  ],
   // Wallet setup (source `Arrive.tsx`, `WalletSetup07`)
   "Finish wallet setup": ["Tapusin ang setup ng wallet", "Selesaikan penyiapan wallet", "Hoàn tất thiết lập ví"],
   "Your account needs a confirmed Stellar wallet before you can transact.": ["Kailangan ng account mo ng kumpirmadong Stellar wallet bago mag-transaksyon.", "Akunmu perlu wallet Stellar yang terkonfirmasi sebelum bisa bertransaksi.", "Tài khoản cần một ví Stellar đã xác nhận trước khi giao dịch."],

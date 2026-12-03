@@ -30,6 +30,7 @@ import { homeFit, homeGreetingWraps } from "@/lib/home-fit";
 import { useMarketPrices } from "@/components/MarketPricesProvider";
 import HomeDonationTicker from "@/components/HomeDonationTicker";
 import HomeCausePicks from "@/components/HomeCausePicks";
+import GoogleSignIn, { googleSignInConfig } from "@/components/GoogleSignIn";
 import { openHomeCauses, type HomeCauseCatalog, type HomeListedCauses } from "@/lib/home-campaigns";
 import { estimateUsdc, formatMarketValue, validateMarketPrices, type MarketPriceResult } from "@/lib/market-prices";
 import type { Locale } from "@/lib/i18n/config";
@@ -253,6 +254,10 @@ export default function PrototypeHomeScreen({ liveData }: { liveData?: Prototype
   const showArisanComingSoon = () => showToast(copy("Arisan is coming soon"));
   const entry = (phrase: Parameters<typeof entryCopy>[1], vars?: Record<string, string>) => entryCopy(locale, phrase, vars);
   const walletHref = (href: string) => liveData?.guest ? `/signin?next=${encodeURIComponent(href)}` : href;
+  // A guest signs in with Google right on the card when GIS is configured; otherwise (and where GIS cannot run)
+  // the card links to Sign in, as before.
+  const googleSignIn = liveData?.guest ? googleSignInConfig() : null;
+  const guestSignIn = <Link href={`/signin?next=${encodeURIComponent("/app")}`}><RiGoogleFill size={16} aria-hidden="true" />{copy("Sign in with Google")}</Link>;
 
   return <div ref={homeRef} className={`${styles.home}${liveData ? ` ${styles.liveHome}` : ""}`} data-fit="full" data-testid={liveData ? "home-dashboard" : "prototype-home"}>
     <header className={styles.greeting}>
@@ -271,7 +276,8 @@ export default function PrototypeHomeScreen({ liveData }: { liveData?: Prototype
         <span className={styles.stellar} role="img" aria-label="Powered by Stellar" />
       </div>
       {liveData ? liveData.guest ? <div className={styles.liveGuest}>
-        <strong>{copy("Guest account")}</strong><Link href={`/signin?next=${encodeURIComponent("/app")}`}><RiGoogleFill size={16} aria-hidden="true" />{copy("Sign in with Google")}</Link>
+        <strong>{copy("Guest account")}</strong>{googleSignIn ? <GoogleSignIn config={googleSignIn} next="/app" variant="home" className={styles.guestGoogle}
+          fallback={guestSignIn} onError={showToast} /> : guestSignIn}
       </div> : <div className={styles.liveBalance}>
         {hidden ? <>
           {/* "Hide balance" (Figma 59) is on: no figure, the currency it would be in, and the way back to the switch. */}

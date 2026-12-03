@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import SignInScreen from "@/components/screens/SignInScreen";
 import { referralCodeFromNext } from "@/lib/referral";
 import { readReferralInviter } from "@/lib/server/referrals";
+import { googleSignInHarness } from "@/lib/server/e2eHarness";
 
 export const metadata = { title: "Sign in · Salapi" };
 
@@ -14,9 +15,11 @@ export default async function SignInPage({ searchParams }: { searchParams: Promi
   const code = typeof next === "string" ? referralCodeFromNext(next) : null;
   const inviter = code ? await readReferralInviter(code) : null;
   const invitedBy = inviter?.status === "found" ? inviter.username : null;
+  // Development and CI E2E only (null in production): on-page Google sign-in against mocked Google and Auth.
+  const googleHarness = await googleSignInHarness();
   return (
     <Suspense fallback={null}>
-      <SignInScreen invitedBy={invitedBy} />
+      <SignInScreen invitedBy={invitedBy} googleHarness={googleHarness} />
     </Suspense>
   );
 }
