@@ -16,13 +16,13 @@ const catalogCause = (id: string, title: string, category: string, state: string
   total: netTotal, netTotal, donorCount: 12, recentDonorCount: 2, ratings: { count: 2, sum: 9 }, state, paused: false, recurring: false,
 });
 
-async function catalogRoute(page: Page, causes: unknown[]) {
+async function catalogRoute(page: Page, causes: unknown[], v2: unknown[] = []) {
   await page.route("**/api/public/cause-campaign-v1/catalog*", route => route.fulfill({ json: {
     ok: true,
     page: { contractId, now: "1800000000", nextBefore: null, trendingAsOf: null, causes },
   } }));
   await page.route("**/api/public/cause-campaign-v2/catalog*", route => route.fulfill({ json: {
-    ok: true, page: { contractId, now: "1800000000", nextOffset: null, causes: [] },
+    ok: true, page: { contractId, now: "1800000000", nextOffset: null, causes: v2 },
   } }));
 }
 
@@ -55,9 +55,10 @@ test("legacy Cause v1 donation entry routes lead to the current Causes catalog",
   }
 });
 
-test("live Cause cards use verified catalog data, market estimates, and the v1 detail route", async ({ page }) => {
+test("live Cause cards use verified catalog data, market estimates, and their detail routes", async ({ page }) => {
   const cause = { ...catalogCause("1", "A community library in Jakarta", "Education", "Funding", "50000000"), total: "50500000" };
-  await catalogRoute(page, [
+  // Cause v1 takes no new donations, so a v1 cause still in its funding window is never offered as Funding.
+  await catalogRoute(page, [catalogCause("9", "Legacy reading corner", "Education", "Funding", "10000000")], [
     cause,
     catalogCause("2", "Flood relief kits for Bekasi", "Disaster relief", "AwaitingProof", "40000000"),
     catalogCause("3", "Community clinic supplies", "Community", "InReview", "30000000"),
@@ -79,13 +80,18 @@ test("live Cause cards use verified catalog data, market estimates, and the v1 d
 
   const featured = page.getByRole("tabpanel").getByRole("link", { name: /A community library in Jakarta/ });
   const education = page.getByRole("list", { name: "Education", exact: true });
-  await expect(education.getByRole("link", { name: /A community library in Jakarta/ })).toHaveAttribute("href", "/cause/v1-1");
+  await expect(education.getByRole("link", { name: /A community library in Jakarta/ })).toHaveAttribute("href", "/cause/v2-1");
   await expect(featured).toBeVisible();
-  await expect(featured).toHaveAttribute("href", "/cause/v1-1");
+  await expect(featured).toHaveAttribute("href", "/cause/v2-1");
+  const legacy = education.getByRole("link", { name: /Legacy reading corner/ });
+  await expect(legacy).toHaveAttribute("href", "/cause/v1-9");
+  await expect(legacy).toContainText("Closed");
+  await expect(page.getByRole("tabpanel").getByRole("link", { name: /Legacy reading corner/ })).toHaveCount(0);
   await expect(featured).toContainText("@readers_club");
   await expect(featured).toContainText("Jakarta, ID");
   await expect(featured).toContainText("4.5");
-  await expect(featured).toContainText("(6)");
+  // The organizer rating sums every cause of theirs in the catalog, the legacy v1 one included.
+  await expect(featured).toContainText("(8)");
   await expect(featured).toContainText("≈ $83.33 USDC");
   await expect(featured).toContainText("$200.00");
   await expect(featured).toContainText("12 donors");
@@ -159,4 +165,28 @@ test("an invalid live catalog fails closed and can be retried", async ({ page })
   await page.getByRole("button", { name: "Try again", exact: true }).click();
   await expect(page.getByRole("heading", { name: "No causes yet", exact: true })).toBeVisible();
   expect(requests).toBe(2);
+});
+
+test("Saved never shows a browser-only list; without a verified account it says so and saves nothing", async ({ page }) => {
+  // The old localStorage list is not account data: it must not appear as anyone's Saved causes.
+  await page.addInitScript(() => localStorage.setItem("salapi.cause-v1.saved.v1", JSON.stringify(["v2-12"])));
+  const cause = catalogCause("12", "Community meals in Jakarta", "Care & meals", "Funding", "25000000");
+  await catalogRoute(page, [], [cause]);
+  await page.route("**/api/market-prices", route => route.fulfill({ json: {
+    status: "unavailable", source: "CoinGecko", reason: "provider-unavailable",
+  } }));
+  await page.route("https://media.example/**", route => route.fulfill({ status: 404, body: "" }));
+  await page.goto("/causes");
+  const save = page.getByRole("tabpanel").getByRole("button", { name: "Save Community meals in Jakarta", exact: true });
+  await expect(save).toHaveAttribute("aria-pressed", "false");
+  // This harness has no Supabase account service: a tap is refused honestly and nothing is kept in the browser.
+  await save.click();
+  await expect(page.getByText("Saved causes could not be updated. Try again.", { exact: true })).toBeVisible();
+  await expect(save).toHaveAttribute("aria-pressed", "false");
+  // Without a price the card still shows the on-chain raised amount, in the same unit as the goal.
+  await expect(page.getByRole("tabpanel")).toContainText("2.50 XLM raised of 10.00 XLM");
+  await page.goto("/saved");
+  await expect(page.getByRole("heading", { name: "Saved causes", exact: true })).toBeVisible();
+  await expect(page.locator("#app-content").getByRole("alert")).toContainText("Saved causes could not load. Try again.");
+  await expect(page.getByRole("link", { name: /Community meals in Jakarta/ })).toHaveCount(0);
 });

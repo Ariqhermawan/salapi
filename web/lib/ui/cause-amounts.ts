@@ -29,11 +29,15 @@ export function causeAmountDisplay(cause: CauseAmounts, prices: MarketPriceResul
   // or NaN: a reader may be on a build older or newer than the API they reach.
   const goalCents = typeof cause.goalUsdCents === "number" && Number.isSafeInteger(cause.goalUsdCents)
     && cause.goalUsdCents > 0 ? cause.goalUsdCents : null;
+  // Raised and goal share one unit. With a USD goal and a market price both read in USDC; a cause with no
+  // USD goal, or any cause while prices are unavailable, reads in on-chain XLM on both sides. Never
+  // "≈ $23.30 USDC raised of 123,456.79 XLM", and never a dropped figure ("Market estimate unavailable raised of …").
+  const inXlm = estimate === null || goalCents === null;
   return {
     raisedCents,
-    targetCents: goalCents ?? 0,
-    raisedDisplay: estimate === null ? "Market estimate unavailable" : `≈ ${formatUsdCents(raisedCents)} USDC`,
-    targetDisplay: goalCents === null
+    targetCents: inXlm ? 0 : goalCents,
+    raisedDisplay: inXlm ? `${formatXlmDisplay(cause.netTotal)} XLM` : `≈ ${formatUsdCents(raisedCents)} USDC`,
+    targetDisplay: inXlm
       ? BigInt(cause.goal) > 0n ? `${formatXlmDisplay(cause.goal)} XLM` : undefined
       : formatUsdCents(goalCents),
   };

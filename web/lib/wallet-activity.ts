@@ -1,4 +1,5 @@
 import type { MarketPriceResult } from "./market-prices";
+import { isLocalPreview } from "./local-preview.ts";
 
 /** Network-specific identities, verified against Circle's issuer documentation.
  * The SAC is Asset("USDC", issuer).contractId(Networks.TESTNET), not a code-only
@@ -40,15 +41,21 @@ export type WalletActivityContext = {
   category?: undefined;
 };
 
-/** Internal routes are constructed from typed purposes, never provider URLs. */
-export function activityContextHref(context: WalletActivityContext | undefined): string | null {
+/** Internal routes are constructed from typed purposes, never provider URLs.
+ * D4/D5 campaigns open their archive page (`/campaigns?id=N`), where a donor can still claim a refund.
+ * The Circles examples are closed outside local preview, so a mapped Circles slug only names the
+ * title and cover there; local preview still opens the example screen. */
+export function activityContextHref(context: WalletActivityContext | undefined, preview: boolean = isLocalPreview): string | null {
   if (!context) return null;
   if (context.type === "wallet-withdrawal") return null;
   const recurringId = context.referenceId && /^r[1-9]\d{0,19}$/.test(context.referenceId) ? context.referenceId : null;
   const id = context.referenceId && /^[1-9]\d{0,19}$/.test(context.referenceId) ? context.referenceId : null;
   if (context.type.startsWith("campaign-") && context.causeVersion) return id ? `/cause/v${context.causeVersion}-${id}` : "/causes";
-  if (context.type.startsWith("campaign-")) return context.circleId && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(context.circleId) && context.circleId.length <= 80
-    ? `/circles/${context.circleId}` : recurringId ? `/campaigns?id=${recurringId}` : id ? `/campaigns?id=${id}` : "/campaigns";
+  if (context.type.startsWith("campaign-")) {
+    if (preview && context.circleId && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(context.circleId) && context.circleId.length <= 80)
+      return `/circles/${context.circleId}`;
+    return recurringId ? `/campaigns?id=${recurringId}` : id ? `/campaigns?id=${id}` : preview ? "/campaigns" : "/campaigns?mode=testnet";
+  }
   if (context.type.startsWith("arisan-")) return id ? `/arisan/${id}` : "/arisan";
   if (context.type.startsWith("disaster-")) return "/vault";
   if (context.type.startsWith("paluwagan-")) return "/paluwagan";

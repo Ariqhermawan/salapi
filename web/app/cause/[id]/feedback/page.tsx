@@ -1,17 +1,21 @@
-import { redirect } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { isLocalPreview } from "@/lib/local-preview";
 import { resolveCampaignRouteId } from "@/lib/prototype-campaign-route";
 import { PROTOTYPE_CAUSES } from "@/lib/prototype-causes";
+import { causeV1DetailPath } from "@/lib/cause-v1-route";
 import CauseV2DetailRoute from "@/components/screens/CauseV2DetailRoute";
 import PrototypeCauseDetailScreen from "@/components/screens/PrototypeCauseDetailScreen";
 
 export const metadata = { title: "Cause feedback · Salapi" };
 export default async function CauseFeedbackPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  if (PROTOTYPE_CAUSES.some(cause => cause.id === id))
+  // Sample causes are a local-preview fixture: production never fakes a rating for one.
+  if (isLocalPreview && PROTOTYPE_CAUSES.some(cause => cause.id === id))
     return <PrototypeCauseDetailScreen id={id} initialTab="Reviews" />;
-  if (id.startsWith("v2-")) return <CauseV2DetailRoute id={id.slice(3)} initialTab="Proof" />;
+  // The prototype's feedback link opens Reviews on a finished cause, and the switch otherwise.
+  if (id.startsWith("v2-")) return <CauseV2DetailRoute id={id.slice(3)} initialTab="Proof" feedbackEntry />;
+  if (id.startsWith("v1-")) redirect(causeV1DetailPath(id.slice(3), { tab: "reviews" }));
   const campaignId = resolveCampaignRouteId(id, isLocalPreview);
-  if (!campaignId) redirect("/campaigns?mode=testnet");
+  if (!campaignId) notFound();
   redirect(`/campaigns?id=${encodeURIComponent(campaignId)}#campaign-reviews`);
 }

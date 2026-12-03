@@ -215,7 +215,10 @@ test("actual mode navigation has explicit links, one current page, and truthful 
     const links = nodes(tree).filter(node => node.type === "Link");
     // Outside local preview the first tab opens the live catalog, not the closed examples.
     assert.deepEqual(links.map(node => node.props.href), [examples ? "/campaigns?mode=examples" : "/causes", "/campaigns?mode=testnet", "/campaigns?mode=recurring"]);
-    assert.equal(text(links[0]), c(examples ? "Browse examples" : "Browse causes"));
+    assert.equal(text(links[0]), c(examples ? "Browse examples" : "Current causes"));
+    // The live-catalog tab must not read the same as the saved empty-state link or the nav's own label.
+    if (!examples) for (const other of ["Browse causes", "Cause discovery", "Testnet causes", "Recurring causes"] as const)
+      assert.notEqual(text(links[0]), c(other), `${locale}: tab label duplicates ${other}`);
     assert.ok(!text(tree).includes("Circles") || examples);
     assert.ok(text(tree).includes(c("Recurring causes")));
     assert.match(readFileSync(new URL("../components/CampaignDiscoveryNav.module.css", import.meta.url), "utf8"), /grid-template-columns:\s*repeat\(3,\s*minmax\(0,\s*1fr\)\)/);

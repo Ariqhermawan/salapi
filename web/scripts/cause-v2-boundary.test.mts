@@ -141,7 +141,11 @@ test("Cause v2 detail and profiles reuse verified story and signed-in reporting"
   assert.match(detail, /const savedId = `v2-\$\{campaign\.id\}`/);
   assert.match(detail, /CauseV1ReportSheet[\s\S]+causeId=\{savedId\}/);
   assert.match(detail, /causeV1SignedInState\(\)/);
-  assert.match(detail, /navigator\.share/);
+  // Share opens the generated poster sheet (prototype PosterSheet): Download, Share and Copy link.
+  const posterSheet = source("../components/cause/CausePosterSheet.tsx");
+  assert.match(detail, /<CausePosterSheet open=\{sharing\}/);
+  assert.match(posterSheet, /shareCausePoster\(blob\.current, fileName, text\)/);
+  assert.match(source("../lib/cause-poster.ts"), /navigator\.share/);
   assert.match(organizer, /reportId: cause\.version === "v2" \? `v2-\$\{cause\.id\}`/);
   assert.match(reports, /publicCauseV2ReportTarget\(campaignId\)/);
   assert.match(reports, /publicCauseV1PublishedDetail\(campaignId\)/);

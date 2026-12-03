@@ -1,0 +1,119 @@
+"use client";
+
+import { RiArrowRightSLine, RiCheckboxCircleFill, RiMegaphoneLine, RiRefreshLine, RiUser3Line } from "@remixicon/react";
+import { useState } from "react";
+import { formatXlmDisplay } from "@/lib/format-stroops-display";
+import { formatCauseDate } from "@/lib/cause-date";
+import { causeV2ActivityDays, type CauseV2Activity, type CauseV2ActivityDonation } from "@/lib/cause-v2-activity";
+import { CauseSheet, useClientReady } from "./CauseParts";
+import { useCauseCopy, useCauseLocale } from "./useCauseCopy";
+import styles from "./CauseSource.module.css";
+
+const seconds = (iso: string) => Math.floor(Date.parse(iso) / 1000);
+const usd = (amount: string) => `$${Number(amount).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+/**
+ * The Activity tab of a cause (prototype `ActivityTimeline`): a switch of User and Organizer, then the confirmed
+ * donations grouped by day or the organizer's updates, in one card. Donors read "Anonymous" unless they opted in on
+ * Review (owner decision, 2 Dec 2026). Days and times are written in the viewer's own zone once the page hydrates.
+ */
+export default function CauseActivityFeed({ donorCount, activity, organizer, onRefresh, refreshing = false }: {
+  /** The confirmed on-chain donor count, so an empty list never reads as "nobody gave". */
+  donorCount: number;
+  activity: CauseV2Activity;
+  organizer: string;
+  onRefresh: () => void;
+  refreshing?: boolean;
+}) {
+  const t = useCauseCopy();
+  const locale = useCauseLocale();
+  const ready = useClientReady();
+  const [source, setSource] = useState<"User" | "Organizer">("User");
+  const [detail, setDetail] = useState<CauseV2ActivityDonation | null>(null);
+  const { donations, updates } = activity;
+  const time = (iso: string) => new Date(iso).toLocaleTimeString(locale === "en" ? "en-GB" : locale === "tl" ? "fil-PH" : locale === "id" ? "id-ID" : "vi-VN",
+    { hour: "2-digit", minute: "2-digit" });
+  const days = ready ? causeV2ActivityDays(donations, iso => formatCauseDate(seconds(iso), locale).toLocaleUpperCase()) : [];
+
+  return <>
+    <div className={`${styles.segmented} ${styles.sourceSwitch}`} role="group" aria-label={t("Activity source")}>
+      {(["User", "Organizer"] as const).map(item => <button type="button" key={item} aria-pressed={source === item}
+        onClick={() => setSource(item)}>{t(item)}</button>)}
+    </div>
+    <div className={styles.feed} data-testid="cause-activity-feed">
+      {source === "User" && donations.length > 0 && <header className={styles.caHead}>
+        <div>
+          <h3 className={styles.labelLg}>{t("Donor activity")}</h3>
+          <p className={`${styles.paraSm} ${styles.sub}`}>{t("Confirmed app donations · Testnet")}</p>
+          <p className={`${styles.paraXs} ${styles.sub} ${styles.tabular}`} style={{ marginTop: 8 }}>
+            {donations.length === 1 ? t("1 record shown") : t("{n} records shown", { n: donations.length })}</p>
+        </div>
+        <button type="button" className={styles.caRefresh} data-busy={refreshing || undefined} aria-label={t("Refresh activity")}
+          disabled={refreshing} onClick={onRefresh}><RiRefreshLine size={20} aria-hidden="true" /></button>
+      </header>}
+
+      {source === "User" && donations.length === 0 && <div className={styles.empty}>
+        <h3>{!activity.donationsAvailable && donorCount > 0 ? t("Donations couldn't be loaded right now.")
+          : donorCount > 0 ? t("No donations listed yet") : t("No donations yet")}</h3>
+        {donorCount > 0 && activity.donationsAvailable && <p>{donorCount === 1
+          ? t("1 donor gave, confirmed on Stellar. Each donation will be listed here.")
+          : t("{n} donors gave, confirmed on Stellar. Each donation will be listed here.", { n: donorCount.toLocaleString("en-US") })}</p>}
+        {!activity.donationsAvailable && donorCount > 0 && <button type="button" className={`${styles.link} ${styles.mt3}`} disabled={refreshing}
+          onClick={onRefresh}>{t("Try again")}</button>}
+      </div>}
+
+      {source === "User" && days.map(({ day, rows }) => <section key={day}>
+        <h4 className={styles.caDay}>{day}</h4>
+        <div className={styles.caRail}>
+          {rows.map(row => <article key={row.id} className={styles.caItem} data-testid="cause-activity-donation">
+            <span className={styles.caFace} aria-hidden="true">{row.donor ? row.donor.slice(1, 3).toUpperCase() : <RiUser3Line size={18} />}</span>
+            <div className={styles.caMain}>
+              <p className={styles.labelSm}>{row.donor ?? t("Anonymous")}<span className={`${styles.paraXs} ${styles.sub}`}>{" · "}{time(row.confirmedAt)}</span></p>
+              <p className={`${styles.paraSm} ${styles.tabular}`}>{t("Donated")} <b className={styles.caAmount}>{formatXlmDisplay(row.grossStroops)} XLM</b>
+                {row.amountUsd && <span className={styles.sub}>{` ≈ ${usd(row.amountUsd)}`}</span>}</p>
+              <p className={styles.caMeta}>
+                <span className={styles.caOk}><RiCheckboxCircleFill size={16} aria-hidden="true" />{t("Confirmed Testnet")}</span>
+                <button type="button" className={`${styles.link} ${styles.caMore}`} aria-haspopup="dialog" onClick={() => setDetail(row)}>
+                  {t("Details")}<RiArrowRightSLine size={16} aria-hidden="true" /></button>
+              </p>
+            </div>
+          </article>)}
+        </div>
+      </section>)}
+
+      {source === "Organizer" && updates.length === 0 && <div className={styles.empty}>
+        <h3>{activity.updatesAvailable ? t("No updates yet") : t("Updates couldn't be loaded right now.")}</h3>
+      </div>}
+      {source === "Organizer" && updates.length > 0 && <div className={styles.caRail}>
+        {updates.map(update => <article key={update.id} className={styles.caItem} data-testid="cause-activity-update">
+          <span className={`${styles.caFace} ${styles.caOrg}`} aria-hidden="true"><RiMegaphoneLine size={18} /></span>
+          <div className={styles.caMain}>
+            <p className={styles.labelSm}>{organizer}<span className={`${styles.paraXs} ${styles.sub}`}>{" · "}
+              {ready ? formatCauseDate(seconds(update.createdAt), locale) : ""}</span></p>
+            <p className={styles.paraSm}>{update.title}</p>
+            <p className={`${styles.caBubble} ${styles.paraSm}`}>{update.body}</p>
+            {update.media.length > 0 && <div className={styles.pfPhotos}>
+              {update.media.map(item => item.type === "video"
+                ? <video key={item.url} src={item.url} muted playsInline controls />
+                // eslint-disable-next-line @next/next/no-img-element -- public media from this deployment's store
+                : <img key={item.url} src={item.url} alt="" loading="lazy" />)}
+            </div>}
+          </div>
+        </article>)}
+      </div>}
+    </div>
+
+    <CauseSheet open={detail !== null} onClose={() => setDetail(null)} title={t("Donation")} closeLabel={t("Close")}>
+      {detail && <dl className={styles.caRows}>
+        <div><dt>{t("From")}</dt><dd>{detail.donor ?? t("Anonymous")}</dd></div>
+        {detail.amountUsd && <div><dt>{t("Amount")}</dt><dd>{usd(detail.amountUsd)}</dd></div>}
+        <div><dt>{t("In XLM")}</dt><dd>{formatXlmDisplay(detail.grossStroops)} XLM</dd></div>
+        <div><dt>{t("When")}</dt><dd>{formatCauseDate(seconds(detail.confirmedAt), locale)}, {time(detail.confirmedAt)}</dd></div>
+        <div><dt>{t("Status")}</dt><dd>{t("Confirmed")}</dd></div>
+        <div><dt>{t("Network")}</dt><dd>Stellar Testnet</dd></div>
+        <div><dt>{t("Transaction")}</dt><dd><a href={`https://stellar.expert/explorer/testnet/tx/${detail.transactionHash}`} target="_blank" rel="noreferrer">
+          {`${detail.transactionHash.slice(0, 6)}…${detail.transactionHash.slice(-4)}`}</a></dd></div>
+      </dl>}
+    </CauseSheet>
+  </>;
+}

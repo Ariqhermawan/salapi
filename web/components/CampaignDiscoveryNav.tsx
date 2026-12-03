@@ -15,7 +15,7 @@ export default function CampaignDiscoveryNav({ view, examples }: { view: Campaig
     <nav aria-label={c("Cause discovery")} className={styles.modes}>
       {examples
         ? <Link href="/campaigns?mode=examples" aria-current={view === "examples" ? "page" : undefined}>{c("Browse examples")}</Link>
-        : <Link href="/causes">{c("Browse causes")}</Link>}
+        : <Link href="/causes">{c("Current causes")}</Link>}
       <Link href="/campaigns?mode=testnet" aria-current={view === "testnet" ? "page" : undefined}>{c("Testnet causes")}</Link>
       <Link href="/campaigns?mode=recurring">{c("Recurring causes")}</Link>
     </nav>
