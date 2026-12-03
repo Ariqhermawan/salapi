@@ -119,8 +119,9 @@ test("Main tabs navigate to Home, Donate, Cause creation, Activity and You", asy
     const arisan = page.getByTestId("arisan-coming-soon");
     await expect(arisan).toHaveAttribute("aria-disabled", "true");
     await expect(arisan).toContainText("Coming soon");
-    await arisan.click();
-    await expect(page.getByText("Arisan is coming soon", { exact: true })).toBeVisible();
+    // Same as the Social feed tile: dimmed (aria-disabled), still tappable for its toast.
+    await arisan.click({ force: true });
+    await expect(page.getByRole("status").filter({ hasText: "Arisan is coming soon" })).toBeVisible();
     await expect(page).toHaveURL(/\/app$/);
   }
   await expect(nav.getByRole("button", { name: "Home", exact: true })).toHaveAttribute("aria-current", "page");
