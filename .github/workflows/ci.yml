@@ -109,6 +109,9 @@ jobs:
       - name: Revamp parity, four-language UI, storage failures and submission guards
         run: npm run test:revamp
 
+      - name: Home fit on short phones
+        run: npm run test:home-fit
+
       - name: Exact transfer recipient lookup and authenticated preview identity guards
         run: node --experimental-strip-types --test scripts/transfer-recipient.test.mts
 

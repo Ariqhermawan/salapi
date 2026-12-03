@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { myHandle, walletState } from "@/app/actions";
 import { disasterV4State } from "@/app/disaster-v4-actions";
 import { requireWalletState } from "@/lib/wallet-state";
-import { readPublicHomeCauses, type HomeCauseCatalog } from "@/lib/home-campaigns";
+import { openHomeCauses, readHomeListedCauses, readPublicHomeCauses, type HomeCauseCatalog, type HomeListedCauses } from "@/lib/home-campaigns";
 import { isLocalPreview } from "@/lib/local-preview";
 import { useAccountPhoto } from "@/components/useAccountPhoto";
 import { supabaseConfigured } from "@/lib/supabase/env";
@@ -23,7 +23,7 @@ function LiveHome() {
   const [walletError, setWalletError] = useState("");
   const [vaultBalanceStroops, setVaultBalanceStroops] = useState<string | null>(null);
   const [vaultLoading, setVaultLoading] = useState(true);
-  const [catalog, setCatalog] = useState<HomeCauseCatalog & { status: "loading" | "ready" | "unavailable" }>({
+  const [catalog, setCatalog] = useState<HomeCauseCatalog & { status: "loading" | "ready" | "unavailable"; listed?: HomeListedCauses }>({
     status: "loading", causes: [], now: "0",
   });
   const walletRequest = useRef(0);
@@ -59,7 +59,11 @@ function LiveHome() {
     setCatalog({ status: "loading", causes: [], now: "0" });
     try {
       const result = await readPublicHomeCauses(request.signal);
-      if (!request.signal.aborted) setCatalog({ status: "ready", ...result });
+      // No cause is open for donations: ask the Causes catalog whether any cause is listed at all, so Home says
+      // "none open right now" rather than "no causes yet" while causes wait for proof or payout.
+      const listed: HomeListedCauses = result.causes.length > 0 || openHomeCauses(result).length > 0 ? true
+        : await readHomeListedCauses(request.signal).catch(() => null);
+      if (!request.signal.aborted) setCatalog({ status: "ready", ...result, listed });
     } catch {
       if (!request.signal.aborted) setCatalog({ status: "unavailable", causes: [], now: "0" });
     }

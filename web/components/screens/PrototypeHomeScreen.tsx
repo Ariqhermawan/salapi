@@ -28,7 +28,7 @@ import { homeFit, homeGreetingWraps } from "@/lib/home-fit";
 import { useMarketPrices } from "@/components/MarketPricesProvider";
 import HomeDonationTicker from "@/components/HomeDonationTicker";
 import HomeCausePicks from "@/components/HomeCausePicks";
-import { openHomeCauses, type HomeCauseCatalog } from "@/lib/home-campaigns";
+import { openHomeCauses, type HomeCauseCatalog, type HomeListedCauses } from "@/lib/home-campaigns";
 import { estimateUsdc, formatMarketValue, validateMarketPrices, type MarketPriceResult } from "@/lib/market-prices";
 import type { Locale } from "@/lib/i18n/config";
 import styles from "./PrototypeHomeScreen.module.css";
@@ -137,7 +137,7 @@ export type PrototypeHomeLiveData = {
   walletError: string;
   vaultBalanceStroops: string | null;
   vaultLoading: boolean;
-  catalog: HomeCauseCatalog & { status: "loading" | "ready" | "unavailable" };
+  catalog: HomeCauseCatalog & { status: "loading" | "ready" | "unavailable"; listed?: HomeListedCauses };
   onRetryWallet: () => void;
   onRetryCatalog: () => void;
 };
@@ -335,7 +335,7 @@ export default function PrototypeHomeScreen({ liveData }: { liveData?: Prototype
         </div>
       </section>}
 
-    {liveData ? <HomeCausePicks causes={openCauses} now={liveData.catalog.now} loading={liveData.catalog.status === "loading"}
+    {liveData ? <HomeCausePicks causes={openCauses} listed={liveData.catalog.listed ?? null} now={liveData.catalog.now} loading={liveData.catalog.status === "loading"}
       unavailable={liveData.catalog.status === "unavailable"} onRetry={liveData.onRetryCatalog} /> : <section className={styles.causes} aria-labelledby="prototype-home-causes">
       <div className={styles.sectionHeading}>
         <h2 id="prototype-home-causes">{copy("Causes")}</h2>

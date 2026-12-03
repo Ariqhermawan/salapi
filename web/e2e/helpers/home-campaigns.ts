@@ -12,11 +12,16 @@ export function homeCause(id: string, title: string, fields: Partial<Omit<HomeCa
   };
 }
 
-/** The network fixture is used only for read-only Home catalog browser tests. */
-export async function mockHomeCauses(page: Page, causes: HomeCause[]) {
+/** The network fixture is used only for read-only Home catalog browser tests. `listed` is what "See all" (the
+ *  catalogs' browse scope) lists besides the open causes, e.g. causes waiting for proof; it defaults to the open ones. */
+export async function mockHomeCauses(page: Page, causes: HomeCause[], { listed = causes }: { listed?: HomeCause[] } = {}) {
   await page.route("**/api/public/cause-campaign-v1/catalog?before=0", route => route.fulfill({
     json: { ok: true, page: { contractId: CONTRACT_ID, now: String(HOME_CATALOG_NOW),
       nextBefore: null, trendingAsOf: String(HOME_CATALOG_NOW), causes } },
+  }));
+  await page.route("**/api/public/cause-campaign-v1/catalog?before=0&scope=browse", route => route.fulfill({
+    json: { ok: true, page: { contractId: CONTRACT_ID, now: String(HOME_CATALOG_NOW),
+      nextBefore: null, trendingAsOf: String(HOME_CATALOG_NOW), causes: listed } },
   }));
   await page.route("**/api/public/cause-campaign-v2/catalog*", route => route.fulfill({
     json: { ok: true, page: { contractId: CONTRACT_ID, now: String(HOME_CATALOG_NOW), nextOffset: null, causes: [] } },
