@@ -14,11 +14,15 @@ import type { CauseV2Campaign } from "@/lib/cause-campaign-v2";
 import { marketUsdToStroops } from "@/lib/money";
 import { formatXlmDisplay } from "@/lib/format-stroops-display";
 import { useSpendingBalance } from "@/lib/ui/useSpendingBalance";
+import type { AvailableBalance } from "@/lib/available-balance";
 import { isInsufficientBalance, limitAmount, NETWORK_FEE_ESTIMATE_STROOPS, spendLimit, spendShortfall, usdCentsFloor,
   type InsufficientBalanceResult } from "@/lib/spend-check";
 import { balanceMessage } from "@/lib/i18n/insufficient-balance";
 import { shortfallLine as lineForShortfall, type ShortfallFigures } from "@/lib/ui/shortfall-line";
 import { useGoBack } from "@/lib/ui/useGoBack";
+import { useExitFlow } from "@/lib/ui/useExitFlow";
+import { topUpHref, useAddMoney } from "@/lib/ui/come-back";
+import { FLOW_EXITS } from "@/lib/flow-exit";
 import { causeDonationCents, causeDonationPart, causeV2FundingOpen } from "@/lib/cause-v2-view";
 import { causeV2DonatePath, type CauseV2DonateStep } from "@/lib/cause-v2-route";
 import { drawGiftPoster } from "@/lib/cause-gift-poster";
@@ -98,9 +102,11 @@ function donorStory(t: ReturnType<typeof useCauseCopy>, inStages: boolean): FeeS
  * record, each on its own route under `/donate/v2-<id>`. Every write is Prepare → Confirm → Reconcile on Stellar
  * Testnet: Amount prepares an owner-bound intent, Review confirms it, Success reads the confirmed receipt by hash.
  */
-export default function CauseV2DonationScreen({ campaign, display, step, initialAmount, transactionHash, xlmPriceUsd, quoteFresh, now }: {
+export default function CauseV2DonationScreen({ campaign, display, step, initialAmount, transactionHash, xlmPriceUsd, quoteFresh, now, harnessBalance = null }: {
   campaign: CauseV2Campaign; display?: CauseV2Display; step: CauseV2DonateStep; initialAmount?: string; transactionHash?: string;
   xlmPriceUsd: number | null; quoteFresh: boolean; now: string;
+  /** Dev/CI E2E harness only (routes pass null in production): a set spendable balance instead of the wallet read. */
+  harnessBalance?: AvailableBalance | null;
 }) {
   const router = useRouter();
   const t = useCauseCopy();
@@ -108,7 +114,11 @@ export default function CauseV2DonationScreen({ campaign, display, step, initial
   const toast = useCauseToast();
   const backToCause = useGoBack(`/cause/v2-${campaign.id}`);
   const locale = useCauseLocale();
-  const spending = useSpendingBalance(step === "success" ? null : "/api/account/spending");
+  // Finishing (Done) or leaving a closed cause collapses every donate step into the cause, so Back from the cause
+  // returns to wherever Donate was opened from, never to Amount, Review or Success (prototype `comeBack`).
+  const exitFlow = useExitFlow();
+  const toCause = () => exitFlow(FLOW_EXITS.donate(campaign.id), { refresh: true });
+  const spending = useSpendingBalance(step === "success" ? null : "/api/account/spending", harnessBalance);
   const id = campaign.id;
   const detailPath = `/cause/v2-${id}`;
   const cover = (display?.media ?? []).find(item => item.type === "image" && item.cover)?.url ?? display?.coverSrc ?? null;
@@ -160,14 +170,13 @@ export default function CauseV2DonationScreen({ campaign, display, step, initial
   const tooSmall = cents === null || cents < 100;
   const fundingOpen = causeV2FundingOpen(campaign, now) && !campaign.paused;
   const slides = useMemo(() => donorStory(t, campaign.config.recurring && campaign.stages.length > 1), [t, campaign.config.recurring, campaign.stages.length]);
-  const amountPath = causeV2DonatePath(id, "amount", { amount });
 
   const update = (next: string) => {
     if (!AMOUNT_DRAFT.test(next)) return;
     setAmount(next);
     window.history.replaceState(window.history.state, "", causeV2DonatePath(id, "amount", { amount: next }));
   };
-  const addMoney = () => router.push(`/topup?next=${encodeURIComponent(amountPath)}`);
+  const addMoney = useAddMoney();
 
   useEffect(() => {
     let active = true;
@@ -321,7 +330,9 @@ export default function CauseV2DonationScreen({ campaign, display, step, initial
     try { if (intentId) await causeV2CancelDonation(intentId); } finally {
       try { sessionStorage.removeItem(previewKey(id)); } catch { /* The intent still expires on the server. */ }
       setPreview(null);
-      router.replace(causeV2DonatePath(id, "amount", { amount: preview?.amountUsd.replace(/\.00$/, "") ?? amount }));
+      // Review was opened from Amount: go back to that entry rather than stacking a second Amount on it.
+      const amountStep = causeV2DonatePath(id, "amount", { amount: preview?.amountUsd.replace(/\.00$/, "") ?? amount });
+      exitFlow(FLOW_EXITS.donateAmount(id, amountStep));
     }
   };
 
@@ -376,7 +387,7 @@ export default function CauseV2DonationScreen({ campaign, display, step, initial
     <section className={source.middle} style={{ padding: "40px 4px" }}>
       <h2>{campaign.paused && causeV2FundingOpen(campaign, now) ? t("Donations are paused") : t("This cause has ended")}</h2>
       <p>{campaign.paused && causeV2FundingOpen(campaign, now) ? t("The organizer isn't taking donations right now.") : t("It no longer takes donations.")}</p>
-      <div className={source.middleAction}><Link href={detailPath} replace className={`${source.btn} ${source.btnPrimary}`}>{t("View cause")}</Link></div>
+      <div className={source.middleAction}><button type="button" onClick={toCause} className={`${source.btn} ${source.btnPrimary}`}>{t("View cause")}</button></div>
     </section>
   </div>;
 
@@ -474,7 +485,9 @@ export default function CauseV2DonationScreen({ campaign, display, step, initial
           <p className={styles.escrowNote}>{t("You send {xlm} XLM on Stellar Testnet. Network fee up to {fee} XLM.", {
             xlm: formatXlmDisplay(preview.amountStroops, 7), fee: formatXlmDisplay(preview.feeStroops, 7) })}</p>
         </> : serverShortfall ? <p className={styles.error} role="alert" data-shortfall={serverShortfall.reason}>{lineFor(serverShortfall)}{" "}
-          <button type="button" className={styles.v1Link} onClick={addMoney}>{t("Add money")}</button></p> : <section className={styles.empty}>
+          {/* The intent is spent, so Top up comes back to Amount with the amount kept, not to this expired Review. */}
+          <button type="button" className={styles.v1Link} onClick={() => router.push(topUpHref(causeV2DonatePath(id, "amount", { amount })))}>{t("Add money")}</button></p>
+          : <section className={styles.empty}>
           <h2>{reviewLoaded ? t("This review expired") : t("Loading donation review…")}</h2>
           <p>{reviewLoaded ? t("Go back and review the amount again. No donation was submitted.") : t("Checking the saved donation review.")}</p>
         </section>}
@@ -517,9 +530,9 @@ export default function CauseV2DonationScreen({ campaign, display, step, initial
           : receiptState === "confirmed" && receipt ? <>
             <button type="button" className={`${source.btn} ${source.btnSecondary}`} disabled={!thanks} onClick={() => setSharing(true)}>
               <RiShareLine size={18} aria-hidden="true" /> {t("Share")}</button>
-            <Link className={`${source.btn} ${source.btnPrimary}`} href={detailPath} replace>{t("Done")}</Link>
-          </> : receiptState === "failed" ? <Link className={`${source.btn} ${source.btnPrimary}`} href={causeV2DonatePath(id, "amount")} replace>{t("Review again")}</Link>
-            : !tx ? <Link className={`${source.btn} ${source.btnPrimary}`} href={detailPath} replace>{t("Back to cause")}</Link>
+            <button type="button" className={`${source.btn} ${source.btnPrimary}`} data-testid="cause-v2-donation-done" onClick={toCause}>{t("Done")}</button>
+          </> : receiptState === "failed" ? <button type="button" className={`${source.btn} ${source.btnPrimary}`} onClick={() => exitFlow(FLOW_EXITS.donateAmount(id, causeV2DonatePath(id, "amount")))}>{t("Review again")}</button>
+            : !tx ? <button type="button" className={`${source.btn} ${source.btnPrimary}`} onClick={toCause}>{t("Back to cause")}</button>
               : <button type="button" className={`${source.btn} ${source.btnPrimary}`} disabled={busy || auth !== "signedIn"} onClick={() => void checkStatus()}>
                 {busy ? t("Checking…") : t("Check status")}</button>}
     </div>, frame)}

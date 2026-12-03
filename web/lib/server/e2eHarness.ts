@@ -1,0 +1,53 @@
+import "server-only";
+
+import type { CauseV2Campaign } from "@/lib/cause-campaign-v2";
+import type { AvailableBalance } from "@/lib/available-balance";
+
+/**
+ * Fixtures for the development server and the CI E2E server (`SALAPI_E2E_HARNESS=1`) only, so the real
+ * `/cause/v2-90001` and `/donate/v2-90001[/review|/success]` routes can be driven end to end with mocked Server
+ * Actions (history after Done, Back targets), and Send, Vault Contribute and Donate can run with a set balance. Production never
+ * sets either flag, so every helper returns null there and the routes read Stellar Testnet as usual.
+ */
+const ID = "90001";
+const WALLET = "GACDLQK73IU467WJDG62L56OPU7G7MW5O6YFJDMKOX44GTSVEKI5BMCY";
+
+export function causeV2HarnessEnabled() {
+  return process.env.NODE_ENV === "development" || process.env.SALAPI_E2E_HARNESS === "1";
+}
+
+export function causeV2HarnessDetail(id: string) {
+  if (id !== ID || !causeV2HarnessEnabled()) return null;
+  const stage = { amount: "1000000000", dueDate: "0", title: "One-time goal", funded: "0", grossFunded: "0", vaultFee: "0", salapiFee: "0",
+    organizerFee: "0", proofHash: null, proofUri: "", reviewDeadline: "0", ratingsCount: 0, ratingsSum: 0, approved: false, released: false,
+    approvedAt: null };
+  const campaign: CauseV2Campaign = {
+    id: ID, title: "Harness cause for flow navigation", category: "Community",
+    summary: "A development and CI fixture for the donate flow's history.",
+    config: { creator: WALLET, beneficiary: "GDJSOTO3INBXRTFFWGL463DCSB4T2AJBKWXO4CFTO7KQUGHSN6XZIDBO",
+      token: "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC", organizerFeeBps: 500, fundingDeadline: "4102444800", recurring: false },
+    metadataUri: "https://example.invalid/cause-v2-harness", metadataHash: "0".repeat(64), photoCount: 0, createdAt: "1796079291",
+    state: "Funding", total: "0", netTotal: "0", donorCount: 0, goal: "1000000000", escrow: "0", stages: [stage], currentStage: 0,
+    fundingClosedAt: "0", lastReleaseAt: null, reviewDeadline: "0", proofHash: null, proofUri: "", ratingsCount: 0, ratingsSum: 0,
+    paused: false, unlisted: false, refundStarted: false,
+  };
+  return { ok: true as const, contractId: "CD6BAEMDNX7DMIGPSVMQTRXB6UHP45JG7BIICBK73P75QESBW6D5TPIA", campaign,
+    display: { place: "Jakarta, ID", coverSrc: "", story: campaign.summary, media: [], goalUsdCents: 250000, organizerUsername: "harness_org" } };
+}
+
+/**
+ * The spendable balance a harness test sets with the `salapi_e2e_balance` cookie, as the spending read returns it:
+ * "<available>" (no reserve) or "<native>:<reserve>" in stroops, so a reserve-only shortfall can be driven too.
+ * Null in production.
+ */
+export async function harnessSpendingBalance(): Promise<AvailableBalance | null> {
+  if (!causeV2HarnessEnabled()) return null;
+  const { cookies } = await import("next/headers");
+  const value = (await cookies()).get("salapi_e2e_balance")?.value ?? "";
+  const match = /^(\d{1,19})(?::(\d{1,19}))?$/.exec(value);
+  if (!match) return null;
+  const native = BigInt(match[1]);
+  const reserve = BigInt(match[2] ?? "0");
+  return { nativeStroops: native.toString(), reserveStroops: reserve.toString(), liabilitiesStroops: "0",
+    availableStroops: (native > reserve ? native - reserve : 0n).toString(), checkedAt: "2026-12-03T00:00:00.000Z" };
+}

@@ -1,0 +1,35 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useCallback } from "react";
+import { planFlowExit, type FlowExit } from "../flow-exit";
+import { appHistoryAncestors, claimAppBack, safeAppFallback } from "./app-navigation";
+
+/**
+ * Ends a flow so none of its steps stay behind the back button (see `planFlowExit`). Pops the browser history (the
+ * same as the person pressing Back that many times) and then, when the entry it lands on is not already the
+ * destination, replaces it. `refresh` re-reads the destination's server data after a pop, so a cause shows the
+ * donation that just landed and a Manage hub shows the edit that was just saved.
+ */
+export function useExitFlow() {
+  const router = useRouter();
+  return useCallback((exit: FlowExit, options: { refresh?: boolean } = {}) => {
+    const dest = safeAppFallback(exit.dest);
+    const plan = planFlowExit(appHistoryAncestors(), exit);
+    const replace = () => { router.replace(dest); if (options.refresh) router.refresh(); };
+    if (plan.back === 0) { replace(); return; }
+    const claim = claimAppBack();
+    // A traversal already in flight finishes first; one with nothing behind it (unknown history) replaces.
+    if (claim === "pending") return;
+    if (claim === "fallback") { replace(); return; }
+    const arrive = () => {
+      if (plan.then === "replace") { replace(); return; }
+      const wanted = new URL(dest, window.location.href);
+      if (wanted.search && wanted.search !== window.location.search) router.replace(dest);
+      else if (options.refresh) router.refresh();
+    };
+    // Next restores the popped entry from its own popstate listener; this one runs after it.
+    window.addEventListener("popstate", () => window.setTimeout(arrive, 0), { once: true });
+    window.history.go(-plan.back);
+  }, [router]);
+}

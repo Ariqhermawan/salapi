@@ -5,6 +5,9 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { RiArrowRightSLine } from "@remixicon/react";
 import { useGoBack } from "@/lib/ui/useGoBack";
+import { useExitFlow } from "@/lib/ui/useExitFlow";
+import { takeKept, useAddMoney } from "@/lib/ui/come-back";
+import { FLOW_EXITS } from "@/lib/flow-exit";
 import { vaultTabFromParams } from "@/lib/vault-flow";
 import { disasterV4State, disasterV4Contribute, disasterV4FeaturedResponse, disasterV4PartnerAssignment } from "@/app/disaster-v4-actions";
 import { useT } from "@/components/I18nProvider";
@@ -18,7 +21,7 @@ import { marketUsdToStroops } from "@/lib/money";
 import { causeProgressPercent } from "@/lib/cause-v2-disaster-feed";
 import { splitStroopsEqually } from "@/lib/disaster";
 import { useSpendingBalance } from "@/lib/ui/useSpendingBalance";
-import { takeKept, useAddMoney } from "@/lib/ui/come-back";
+import type { AvailableBalance } from "@/lib/available-balance";
 import { isInsufficientBalance, NETWORK_FEE_ESTIMATE_STROOPS, spendLimit, spendShortfall } from "@/lib/spend-check";
 import { balanceMessage } from "@/lib/i18n/insufficient-balance";
 import { shortfallLine as lineForShortfall, type ShortfallFigures } from "@/lib/ui/shortfall-line";
@@ -105,7 +108,11 @@ function FeaturedPartnerStatus({ reference }: { reference: string }) {
   </section>;
 }
 
-export default function TransparencyScreen({ initialPhase = "view", from }: { initialPhase?: "view" | "amount"; from?: string }) {
+export default function TransparencyScreen({ initialPhase = "view", from, harnessBalance = null }: {
+  initialPhase?: "view" | "amount"; from?: string;
+  /** Dev/CI E2E harness only (the route passes null in production): a set spendable balance instead of the wallet read. */
+  harnessBalance?: AvailableBalance | null;
+}) {
   const submission = useUnresolvedSubmission("disaster:v4");
   const { currency, locale } = useT();
   const copy = disasterVaultCopy(locale);
@@ -114,7 +121,8 @@ export default function TransparencyScreen({ initialPhase = "view", from }: { in
   const searchParams = useSearchParams();
   const activityView = vaultTabFromParams(searchParams) === "activity";
   const goBack = useGoBack(initialPhase === "amount" ? (from ?? "/vault") : "/");
-  const spending = useSpendingBalance(initialPhase === "amount" ? "/api/account/spending" : null);
+  const exitFlow = useExitFlow();
+  const spending = useSpendingBalance(initialPhase === "amount" ? "/api/account/spending" : null, harnessBalance);
   const [pool, setPool] = useState<Pool | null>(null);
   const [featuredResponse, setFeaturedResponse] = useState<FeaturedResponse | null>(null);
   const [photoIndex, setPhotoIndex] = useState<number | null>(null);
@@ -124,7 +132,9 @@ export default function TransparencyScreen({ initialPhase = "view", from }: { in
   // The amount starts empty; back from adding money it is what was left (src/lib/comeBack.ts useKept).
   const [amount, setAmount] = useState(() => initialPhase === "amount" ? takeKept("/vault/contribute")?.amount ?? "" : "");
   const [serverShortfall, setServerShortfall] = useState<ServerShortfall | null>(null);
-  const addMoneyKeepingAmount = useAddMoney(() => ({ amount }));
+  // Add money goes through the Top up mark (this path with its query), so Top up comes back by popping to it, and the
+  // typed amount is handed back once.
+  const addMoney = useAddMoney(() => ({ amount }));
   const [done, setDone] = useState<Done | null>(null);
   const [err, setErr] = useState("");
   const photoTrack = useRef<HTMLDivElement>(null);
@@ -235,7 +245,9 @@ export default function TransparencyScreen({ initialPhase = "view", from }: { in
   }
   const finish = () => {
     setDone(null);
-    if (initialPhase === "amount") router.replace(from ?? "/vault?tab=activity");
+    // Done pops back to the screen that opened Contribute (the vault, an NGO) instead of stacking it again, so
+    // Back from there never reopens Contribute (prototype: the receipt replaced Contribute, Done went back).
+    if (initialPhase === "amount") exitFlow(FLOW_EXITS.vault(from ?? "/vault?tab=activity"), { refresh: true });
     else setPhase("view");
   };
 
@@ -248,9 +260,6 @@ export default function TransparencyScreen({ initialPhase = "view", from }: { in
       </div>
     );
   if (phase === "amount") {
-    // Add money comes back to this step with the amount kept; from the in-page step it opens the contribute route.
-    const addMoney = initialPhase === "amount" ? addMoneyKeepingAmount
-      : () => router.push(`/topup?next=${encodeURIComponent(`/vault/contribute${from ? `?from=${encodeURIComponent(from)}` : ""}`)}`);
     const balanceValue = spending.status === "loading" ? <span role="status">{copy("Checking…")}</span>
       : balanceUsd ? `≈ ${balanceUsd}` : available !== null ? `${formatXlmDisplay(available.toString())} XLM` : copy("Unavailable");
     return (

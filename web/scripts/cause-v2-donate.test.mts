@@ -96,7 +96,8 @@ test("the amount step validates on the client and never shows raw stroops", () =
   assert.match(screen, /disabled=\{tooSmall \|\| insufficient \|\| busy/);
   assert.match(screen, /t\("Enter \$1 or more\."\)/);
   assert.match(screen, /t\("That is more than your Salapi balance of \{balance\}\."/);
-  assert.match(screen, /router\.push\(`\/topup\?next=\$\{encodeURIComponent\(amountPath\)\}`\)/);
+  // Add money goes through the Top up mark, so coming back pops to this Amount entry (prototype useAddMoney).
+  assert.match(screen, /const addMoney = useAddMoney\(\);/);
   assert.match(screen, /t\("Your wallet is empty"\)/);
   assert.match(screen, /t\("Your balance is under \$1"\)/);
   // Paused and ended causes say why instead of showing an active form.
@@ -156,7 +157,7 @@ test("Donate checks the spendable balance (amount, then amount plus network fee)
 
 test("the Donate amount step names the limit or the reserve, and a balance rejection at Review is not shown as a receipt", () => {
   const screen = source("../components/screens/CauseV2DonationScreen.tsx");
-  assert.match(screen, /useSpendingBalance\(step === "success" \? null : "\/api\/account\/spending"\)/);
+  assert.match(screen, /useSpendingBalance\(step === "success" \? null : "\/api\/account\/spending", harnessBalance\)/);
   assert.match(screen, /spendShortfall\(estimatedStroops, spendable, feeAllowance\)/);
   assert.match(screen, /lineForShortfall\(locale, gap, price, limit => t\("That is more than your Salapi balance of \{balance\}\.", \{ balance: limit \}\)\)/);
   assert.match(screen, /> usableStroops;/);

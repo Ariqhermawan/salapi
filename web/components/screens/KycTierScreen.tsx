@@ -13,6 +13,8 @@ import { accountCopy, accountText, type AccountCopyKey } from "@/lib/i18n/revamp
 import { accountParityCopy } from "@/lib/i18n/account-parity";
 import { shellCopy } from "@/lib/i18n/app-shell";
 import { useGoBack } from "@/lib/ui/useGoBack";
+import { useExitFlow } from "@/lib/ui/useExitFlow";
+import { FLOW_EXITS } from "@/lib/flow-exit";
 import { createSupabaseBrowser } from "@/lib/supabase/client";
 import { supabaseConfigured } from "@/lib/supabase/env";
 import styles from "./KycTierRevamp.module.css";
@@ -75,6 +77,7 @@ export default function KycTierScreen() {
   const searchParams = useSearchParams();
   // A cold open goes back to Limits, where the check is offered (source Verify63, `useBack('/you/tiers')`).
   const goBack = useGoBack("/you/tiers");
+  const exitFlow = useExitFlow();
   const { locale } = useT();
   const c = accountCopy(locale);
   const p = accountParityCopy(locale);
@@ -256,14 +259,15 @@ export default function KycTierScreen() {
   const onError: ErrorHandler = useCallback(() => setSdkError(true), []);
 
   const back = () => {
-    if (returnTo) { router.replace(returnTo); return; }
+    // Back to the screen that asked for the check (Create, Manage payout): pop to it rather than stack it again.
+    if (returnTo) { exitFlow(FLOW_EXITS.verify(returnTo), { refresh: true }); return; }
     goBack();
   };
   const signIn = () => {
     const next = `${window.location.pathname}${window.location.search}`;
     router.push(`/signin?next=${encodeURIComponent(next)}`);
   };
-  const done = () => router.replace(returnTo ?? "/you");
+  const done = () => exitFlow(FLOW_EXITS.verify(returnTo ?? "/you"), { refresh: true });
   const selectKind = (next: ApplicantKind) => {
     if (next === kind) return;
     setKind(next);

@@ -13,7 +13,6 @@ import { usdShort } from "@/lib/ui/usd-short";
 import { isBalanceUnavailable, isInsufficientBalance, limitAmount, NETWORK_FEE_ESTIMATE_STROOPS, spendLimit, spendShortfall, type InsufficientBalanceResult } from "@/lib/spend-check";
 import { balanceMessage } from "@/lib/i18n/insufficient-balance";
 import { shortfallLine as lineForShortfall, type ShortfallFigures } from "@/lib/ui/shortfall-line";
-import { useSpendingFixture } from "@/lib/ui/useSpendingBalance";
 import { localToStroops, marketUsdToStroops, pesosToStroopsExact, STROOPS_PER_XLM, type MoneyInput } from "@/lib/money";
 import { useMarketPrices } from "@/components/MarketPricesProvider";
 import { formatMarketValue, validateMarketPrices, type AvailableMarketPrices } from "@/lib/market-prices";
@@ -71,7 +70,11 @@ function storedUnresolvedSend(): UnresolvedSend | null {
   } catch { return null; }
 }
 
-export default function SendScreen({ initialTo }: { initialTo?: string }) {
+export default function SendScreen({ initialTo, harnessBalance = null }: {
+  initialTo?: string;
+  /** Dev/CI E2E harness only (the route passes null in production): a set spendable balance instead of the wallet read. */
+  harnessBalance?: AvailableBalance | null;
+}) {
   const { t, currency, locale } = useT();
   const m = moneyCopy(locale);
   const w = walletCopy(locale);
@@ -84,9 +87,8 @@ export default function SendScreen({ initialTo }: { initialTo?: string }) {
   const [mine, setMine] = useState<string | null>(isLocalPreview ? PREVIEW_WALLET.handle : null);
   const [recentRecipients, setRecentRecipients] = useState<string[]>([]);
   const [suggestionState, setSuggestionState] = useState<SuggestionState | null>(null);
-  const spendingFixture = useSpendingFixture();
   const [liveBalance, setLiveBalance] = useState<AvailableBalance | null>(null);
-  const spendBalance = spendingFixture ?? liveBalance;
+  const spendBalance = harnessBalance ?? liveBalance;
   const availableStroops = spendBalance?.availableStroops ?? null;
   // The server's answer for this exact amount (it adds the network fee and rereads the wallet); typing clears it.
   const [serverShortfall, setServerShortfall] = useState<(ShortfallFigures & { amount: string }) | null>(null);
@@ -629,7 +631,7 @@ export default function SendScreen({ initialTo }: { initialTo?: string }) {
               {canSuggest && !toError && currentSuggestionState?.status === "loading" ? <p className={styles.suggestionStatus} aria-live="polite">{m("Loading username suggestions…")}</p> : null}
               {canSuggest && currentSuggestionState?.status === "unavailable" ? <p className={styles.suggestionStatus} aria-live="polite">{m("Suggestions are unavailable. Exact username entry still works at review.")}</p> : null}
             </section>
-            {!spendingFixture ? <AvailableWalletBalance headless marketPrices={prices} onBalance={captureAvailableBalance} /> : null}
+            {!harnessBalance ? <AvailableWalletBalance headless marketPrices={prices} onBalance={captureAvailableBalance} /> : null}
             {walletBelowMinimum ? <Card>
               {/* Under the $1 minimum there is no amount to type: the card says what is missing and the button adds money. */}
               <EmptyState art="wallet" small title={availableStroops === "0" ? m("Your wallet is empty") : m("Your balance is under $1")}

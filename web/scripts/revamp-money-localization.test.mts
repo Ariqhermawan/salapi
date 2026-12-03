@@ -76,9 +76,9 @@ function mount(name: typeof names[number], locale: Locale, options: { preview?: 
   let activityQuery = "";
   const localPreview = { isLocalPreview: preview, PREVIEW_WALLET, PREVIEW_RECIPIENT, localPreviewUsername: () => PREVIEW_WALLET.handle, previewUsdcBalanceCents: () => 241_226 };
   let id = 0;
-  const topWindow = { location: { assign: (value: string) => calls.topNavigations.push(value) } };
+  const topWindow = { location: { assign: (value: string) => calls.topNavigations.push(value), replace: (value: string) => calls.topNavigations.push(value) } };
   const currentWindow: Record<string, unknown> = {
-      location: { origin: "http://localhost:3000", hostname: "localhost", assign: (value: string) => calls.navigations.push(value) },
+      location: { origin: "http://localhost:3000", hostname: "localhost", assign: (value: string) => calls.navigations.push(value), replace: (value: string) => calls.navigations.push(value) },
       localStorage: storage, sessionStorage: storage,
       crypto: { randomUUID: () => `00000000-0000-0000-0000-${String(++id).padStart(12, "0")}` },
       addEventListener() {}, removeEventListener() {},

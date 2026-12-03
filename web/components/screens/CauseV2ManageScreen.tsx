@@ -15,6 +15,8 @@ import { Btn, PoweredByStellar } from "@/components/ui/kit";
 import { useT } from "@/components/I18nProvider";
 import { useMarketPrices } from "@/components/MarketPricesProvider";
 import { useGoBack } from "@/lib/ui/useGoBack";
+import { useExitFlow } from "@/lib/ui/useExitFlow";
+import { FLOW_EXITS } from "@/lib/flow-exit";
 import { causeV1ProgressPercent } from "@/lib/cause-v1-detail";
 import { estimateUsdc } from "@/lib/market-prices";
 import { formatStroops } from "@/lib/format-stroops";
@@ -91,6 +93,8 @@ export default function CauseV2ManageScreen({ campaign: initialCampaign, section
   const payoutPath = `${hubPath}/payout`;
   const back = useGoBack(section === "hub" ? "/manage" : section === "payout" || section === "settings"
     ? hubPath : payoutPath);
+  // Proof sent, a stage claimed or a refund confirmed: back to Payout, which opened the step (source `back()`).
+  const exitFlow = useExitFlow();
   const fileRef = useRef<HTMLInputElement>(null);
   const [view, setView] = useState<PayoutView | null>(null);
   const [viewLoaded, setViewLoaded] = useState(false);
@@ -344,8 +348,7 @@ export default function CauseV2ManageScreen({ campaign: initialCampaign, section
     else if (kind === "release") setFlash(campaign.id, c("Released {amount} to {to}", { amount: amount(toYouStroops).primary, to: payTo }));
     else setFlash(campaign.id, c("Refund confirmed"));
     setReview(null);
-    router.replace(payoutPath);
-    router.refresh();
+    exitFlow(FLOW_EXITS.step(payoutPath, window.location.pathname), { refresh: true });
   }
 
   async function confirm() {

@@ -75,10 +75,14 @@ test("the contribute step follows the source amount screen", () => {
   assert.match(screen, /copy\("Enter \$1 or more\."\)/);
   assert.match(screen, /That is more than your Salapi balance of \{amount\}\./);
   assert.match(screen, /copy\("Your balance is under \$1"\)/);
-  assert.match(screen, /\/topup\?next=\$\{encodeURIComponent\(`\/vault\/contribute/);
+  // Add money goes through the Top up mark (this path with its query), so Top up comes back by popping to it, and the
+  // typed amount is handed back once (useKept).
+  assert.match(screen, /const addMoney = useAddMoney\(\(\) => \(\{ amount \}\)\);/);
+  assert.match(screen, /takeKept\("\/vault\/contribute"\)\?\.amount/);
   assert.match(screen, /pending \? copy\("Contributing…"\) : copy\("Contribute"\)/);
-  assert.match(screen, /useSpendingBalance\(initialPhase === "amount" \? "\/api\/account\/spending"/);
-  // Over the spendable balance: the reserve or the balance is named, with the limit; quick amounts above it are off.
+  // The spendable balance comes from the shared read, or the dev/CI harness balance (null in production).
+  assert.match(screen, /useSpendingBalance\(initialPhase === "amount" \? "\/api\/account\/spending" : null, harnessBalance\)/);
+  // Over the spendable balance: the reserve, the fee or the balance is named, with the limit; quick amounts above it are off.
   assert.match(screen, /spendShortfall\(amountStroops, spendable, feeAllowance\)/);
   // Quick amounts and the limit leave room for the network fee: a fixed ceiling until the server names the exact fee.
   assert.match(screen, /const feeAllowance = serverShortfall\?\.feeStroops \? BigInt\(serverShortfall\.feeStroops\) : NETWORK_FEE_ESTIMATE_STROOPS;/);

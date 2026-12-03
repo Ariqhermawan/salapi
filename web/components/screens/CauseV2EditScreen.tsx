@@ -16,6 +16,8 @@ import { useMarketPrices } from "@/components/MarketPricesProvider";
 import { estimateUsdc } from "@/lib/market-prices";
 import { formatUsdCents } from "@/lib/ui/cause-amounts";
 import { useGoBack } from "@/lib/ui/useGoBack";
+import { useExitFlow } from "@/lib/ui/useExitFlow";
+import { FLOW_EXITS } from "@/lib/flow-exit";
 import { causeOrganizerCopy, causeOrganizerText, type CauseOrganizerCopy } from "@/lib/i18n/cause-organizer";
 import { causeV2CheckEdit, causeV2ConfirmGoalEdit, causeV2ConfirmMetadataEdit, causeV2CreateCoverEditTicket,
   causeV2DiscardCoverEditAsset, causeV2PendingEdit, causeV2PrepareGoalEdit, causeV2PrepareMetadataEdit } from "@/app/cause-v2-edit-actions";
@@ -76,6 +78,8 @@ export default function CauseV2EditScreen({ campaign, section, goalUsdCents, pay
   const { prices } = useMarketPrices();
   const hubPath = `/manage/v2-${campaign.id}`;
   const back = useGoBack(section === "goal" ? `${hubPath}/edit` : hubPath);
+  // A saved goal goes back to Details (source EditGoal32c `back()`), not a second Details on top of the goal form.
+  const exitFlow = useExitFlow();
   const { left, known: windowKnown } = useCauseV2EditLeft(campaign);
   const [toastNode, toast] = useCauseToast();
   const [field, setField] = useState<Field | null>(null);
@@ -203,7 +207,7 @@ export default function CauseV2EditScreen({ campaign, section, goalUsdCents, pay
       const result = await causeV2ConfirmGoalEdit(prepared.intentId);
       if (result.ok) {
         try { sessionStorage.setItem(flashKey(campaign.id), c("Goal is now {goal}", { goal: formatUsdCents(prepared.goalUsdCents) })); } catch { /* optional */ }
-        router.replace(`${hubPath}/edit`); router.refresh(); return;
+        exitFlow(FLOW_EXITS.step(`${hubPath}/edit`, window.location.pathname), { refresh: true }); return;
       }
       settle(result, "");
     } catch {

@@ -52,7 +52,8 @@ export default function SignInScreen({ invitedBy = null }: { invitedBy?: string 
     searchParams?.get("error") === "oauth" ? t("signin.oauthError") : null;
   const authError = submitError ?? urlError;
 
-  const enter = () => start(() => void router.push(next));
+  // Sign-in hands over to the screen it was for: replace, so Back from there never reopens Sign in.
+  const enter = () => start(() => void router.replace(next));
 
   async function google() {
     if (submitting.current) return;
@@ -91,7 +92,8 @@ export default function SignInScreen({ invitedBy = null }: { invitedBy?: string 
         setSubmitError(error.message || m("Couldn't start Google sign-in."));
       } else if (data.url) {
         const target = window.top ?? window;
-        target.location.assign(data.url);
+        // Replace Sign in with the provider hop, so Back after returning signed in does not reopen it.
+        target.location.replace(data.url);
       } else {
         submitting.current = false;
         setBusy(false);
@@ -134,8 +136,8 @@ export default function SignInScreen({ invitedBy = null }: { invitedBy?: string 
       }
       // A full navigation makes server-rendered wallet/role data use the new
       // session cookies, rather than reusing an anonymous router cache entry.
-      // eslint-disable-next-line @next/next/no-location-assign-relative-destination
-      window.location.assign(destination);
+      // Replaced, not pushed: Back from the destination returns to where Sign in was opened from.
+      window.location.replace(destination);
     } catch {
       setSubmitError(t("signin.passwordError"));
     } finally {
