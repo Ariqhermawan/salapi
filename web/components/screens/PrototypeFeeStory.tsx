@@ -2,20 +2,31 @@
 
 import { useLayoutEffect, useRef, useState } from "react";
 import { Btn } from "@/components/ui/kit";
+import { useT } from "@/components/I18nProvider";
+import { causeOrganizerCopy, type CauseOrganizerCopy } from "@/lib/i18n/cause-organizer";
 import styles from "./PrototypeFeeStory.module.css";
 
 export type FeeStorySlide = { title: string; body: string; art: string };
 const art = (name: string) => `/prototype-fee-story/story-${name}.png`;
 
-const ORGANIZER_STORY: FeeStorySlide[] = [
-  { title: "Helping is real work", body: "Shopping, packing, riding, delivering, posting proof. Running a cause takes your time, your energy and your money.", art: art("work") },
-  { title: "How a D4 contribution is used", body: "The full contribution enters that cause's own escrow. Its creator share (0–10%) and beneficiary are fixed before funding opens.", art: art("split") },
-  { title: "Your share is fixed up front", body: "The creator share is released only after two of the three configured wallets approve the submitted proof before the deadline. Donor ratings are not part of D4.", art: art("share") },
-  { title: "Or make it 0%", body: "If your costs are covered, or you'd like to give your time as a gift, set it to 0%. Both choices are welcome.", art: art("gift") },
-  { title: "No platform fee in D4", body: "The D4 contract does not deduct a Salapi platform fee from cause contributions.", art: art("salapi") },
-  { title: "Disaster Vault is separate", body: "The Vault uses its own D3 contract and safety rules. A D4 cause contribution does not automatically add to it; people can contribute to the Vault separately.", art: art("vault") },
-  { title: "One helper inspires the next", body: "When helping pays fairly, more people can make it their work, and more families get help.", art: art("helpers") },
-];
+/** The fee, told to the person who opens a cause: source `ORGANIZER_STORY` (lib/feeStories.ts), Ariq's
+ *  board "pov organizer", word for word. Cause v2 runs these terms: 0–5% organizer share, Salapi 1%,
+ *  Disaster Vault 1%, released after three donors rate the proof. */
+const ORGANIZER_SLIDES = [
+  { art: "work", title: "Helping is real work", body: "Shopping, packing, riding, delivering, posting proof. Running a cause takes your time, your energy and your money." },
+  { art: "split", title: "Where every donation goes", body: "At least 93% goes to the people you help. Up to 5% is your share, 1% keeps Salapi going and 1% goes to the Disaster Vault." },
+  { art: "share", title: "Your share covers your work", body: "Set up to 5% for fuel, phone data and your days of work. Donors see it before they give, and you receive it after your proof is confirmed." },
+  { art: "gift", title: "Or make it 0%", body: "If your costs are covered, or you'd like to give your time as a gift, set it to 0%. Both choices are welcome." },
+  { art: "salapi", title: "1% keeps Salapi going", body: "It pays for the servers that keep your cause online and the salaries of the Salapi team, so they can look after their own families too." },
+  { art: "vault", title: "1% for the Disaster Vault", body: "Every donation adds 1% to a shared emergency fund. When a disaster strikes, 20% of the fund goes to two NGOs working on that disaster." },
+  { art: "helpers", title: "One helper inspires the next", body: "When helping pays fairly, more people can make it their work, and more families get help." },
+] as const;
+const ORGANIZER_STORY: FeeStorySlide[] = ORGANIZER_SLIDES.map(slide => ({ title: slide.title, body: slide.body, art: art(slide.art) }));
+
+/** The organizer story in the reader's language. */
+export function organizerFeeStory(c: CauseOrganizerCopy): FeeStorySlide[] {
+  return ORGANIZER_SLIDES.map(slide => ({ title: c(slide.title), body: c(slide.body), art: art(slide.art) }));
+}
 
 const DONOR_START = { organizer: 0, platform: 3, cause: 5 } as const;
 export type DonorStoryKey = keyof typeof DONOR_START;
@@ -42,6 +53,8 @@ export default function PrototypeFeeStory({ onDone, slides = ORGANIZER_STORY, st
   start?: number;
   ariaLabel?: string;
 }) {
+  const { locale } = useT();
+  const c = causeOrganizerCopy(locale);
   const track = useRef<HTMLDivElement>(null);
   const returnFocus = useRef<HTMLElement | null>(null);
   const [at, setAt] = useState(start);
@@ -69,15 +82,15 @@ export default function PrototypeFeeStory({ onDone, slides = ORGANIZER_STORY, st
 
   return <div className={styles.slider}>
     <div ref={track} className={styles.track} role="group" aria-roledescription="carousel" aria-label={ariaLabel} tabIndex={0} onScroll={onScroll} onKeyDown={event => { if (event.key === "ArrowRight") go(at + 1); if (event.key === "ArrowLeft") go(at - 1); }}>
-      {slides.map((slide, index) => <figure key={slide.title} className={styles.slide} role="group" aria-roledescription="slide" aria-label={`${index + 1} of ${slides.length}`} aria-hidden={index !== at}>
+      {slides.map((slide, index) => <figure key={slide.title} className={styles.slide} role="group" aria-roledescription="slide" aria-label={c("{n} of {total}", { n: index + 1, total: slides.length })} aria-hidden={index !== at}>
         <img src={slide.art} alt="" width="400" height="300" draggable={false} />
         <figcaption><span className={styles.count}>{index + 1} / {slides.length}</span><strong>{slide.title}</strong><p>{slide.body}</p></figcaption>
       </figure>)}
     </div>
-    <div className={styles.dots} role="group" aria-label={`Slide ${at + 1} of ${slides.length}`}>
-      {slides.map((slide, index) => <button key={slide.title} type="button" aria-label={`Slide ${index + 1}`} aria-current={index === at || undefined} onClick={() => go(index)} />)}
+    <div className={styles.dots} role="group" aria-label={c("Slide {n} of {total}", { n: at + 1, total: slides.length })}>
+      {slides.map((slide, index) => <button key={slide.title} type="button" aria-label={c("Slide {n}", { n: index + 1 })} aria-current={index === at || undefined} onClick={() => go(index)} />)}
     </div>
-    <Btn onClick={() => last ? finish() : go(at + 1)}>{last ? "Got it" : "Next"}</Btn>
+    <Btn onClick={() => last ? finish() : go(at + 1)}>{last ? c("Got it") : c("Next")}</Btn>
   </div>;
 }
 

@@ -1,0 +1,10 @@
+/* Source CauseMissing + EmptyState (index.css, ariq-review.css), Light only. */
+.screen { box-sizing:border-box; display:flex; min-height:100%; flex-direction:column; padding:16px 16px 112px; color:#171717; font-family:var(--font-geist-sans),system-ui,sans-serif; }
+.empty { display:flex; flex:1; flex-direction:column; align-items:center; justify-content:center; padding:40px 4px; text-align:center; }
+.art { display:block; width:96px; height:96px; margin:0 auto 12px; }
+.art img { display:block; width:100%; height:100%; opacity:.32; }
+.empty h2 { margin:0; color:#171717; font-size:18px; font-weight:500; line-height:24px; letter-spacing:-.015em; }
+.empty p { margin:4px 0 0; color:#5c5c5c; font-size:16px; line-height:24px; letter-spacing:-.011em; }
+.empty button { height:52px; margin-top:16px; padding:0 20px; border:0; border-radius:999px; background:linear-gradient(180deg,#2547d0,#4d82ff); color:#fff; font:500 16px/24px var(--font-geist-sans),system-ui,sans-serif; transition:scale 150ms ease-out; }
+.empty button:active { scale:.96; }
+@media (prefers-reduced-motion:reduce) { .empty button { transition:none; } }
