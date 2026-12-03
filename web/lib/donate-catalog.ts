@@ -4,7 +4,9 @@ import type { PrototypeCause } from "./prototype-causes.ts";
 
 export const ALL = "All";
 export const DONATE_PICK_ORDER: HomePickKind[] = ["trending", "almost", "new"];
-const statuses = ["Funding", "Scheduled", "Awaiting proof", "In review", "Proof approved", "Refund available", "Released", "Closed"];
+// Status filter choices. As in the prototype (`statusFilter`), Paused folds into Funding and Proof approved into
+// In review. Scheduled, Refund available and Closed are live contract states the prototype has no cause in.
+const statuses = ["Funding", "Scheduled", "Awaiting proof", "In review", "Refund available", "Released", "Closed"];
 const DAY = 86_400;
 const sampleLiveDays: Record<string, number> = {
   mei: 12, bantayan: 5, "jakarta-kitchen": 11, "bohol-library": 6, "tita-ana": 3,
@@ -22,7 +24,8 @@ export const causeCategories = (cause: PrototypeCause) => [cause.category, ...(c
 export const categorySlug = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 export const categoryPath = (name: string) => `/causes/${categorySlug(name)}`;
 export const browseCategories = (causes: PrototypeCause[]) => [...new Set(causes.flatMap(causeCategories))];
-export const causeStatusFilter = (cause: PrototypeCause) => cause.status === "Paused" ? "Funding" : cause.status;
+export const causeStatusFilter = (cause: PrototypeCause) => cause.status === "Paused" ? "Funding"
+  : cause.status === "Proof approved" ? "In review" : cause.status;
 export const browseStatuses = (causes: PrototypeCause[]) => [ALL, ...statuses.filter(status => causes.some(cause => causeStatusFilter(cause) === status))];
 
 export function causeBrowseStatus(cause: Pick<CauseV1CatalogCause, "state" | "fundingDeadline" | "paused">, now: string): PrototypeCause["status"] {

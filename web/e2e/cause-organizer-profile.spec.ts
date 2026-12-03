@@ -45,12 +45,14 @@ for (const version of ["v1", "v2"]) {
   });
 }
 
-test("a direct Cause v2 donate link opens the existing amount field", async ({ page }) => {
+test("a Cause v2 Donate opens the donate flow, whose amount field fits the viewport", async ({ page }) => {
   await harness(page, "?version=v2&donate=1");
-  const amount = page.getByLabel("Donation amount (USD)");
-  await expect(amount).toBeFocused();
+  await expect(page.getByTestId("cause-v2-donate")).toHaveAttribute("href", "/donate/v2-90001");
+  await harness(page, "?surface=donate&amount=5");
+  const amount = page.getByLabel("Amount · USD");
+  await expect(amount).toHaveValue("5");
   await expect(amount).toBeInViewport();
-  await expect(page.getByRole("button", { name: "Review donation" })).toBeVisible();
+  await expect(page.getByTestId("cause-v2-review-donation")).toBeVisible();
 });
 
 test("Organizer shows verified public history in the prototype layout", async ({ page }) => {
@@ -131,9 +133,12 @@ test("Cause v2 keeps the full story and prototype share, save, and report action
   const saved = page.getByRole("button", { name: "Remove from saved causes" });
   await expect(saved).toHaveAttribute("aria-pressed", "true");
   await page.getByRole("button", { name: "Share", exact: true }).click();
+  // Share opens the generated poster with Download, Share and Copy link (prototype PosterSheet).
   const share = page.getByRole("dialog", { name: "Share" });
-  await expect(share.getByText("Verified public cause with a longer title to exercise the floating header")).toBeVisible();
-  await share.getByRole("button", { name: "Close" }).click();
+  await expect(share.getByRole("button", { name: "Download" })).toBeVisible();
+  await expect(share.getByRole("button", { name: "Copy link" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(share).toHaveCount(0);
 
   await page.getByRole("button", { name: "Cause options" }).click();
   const options = page.getByRole("dialog", { name: "Cause options" });

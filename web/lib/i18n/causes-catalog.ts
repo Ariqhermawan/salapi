@@ -36,6 +36,9 @@ export const CAUSES_CATALOG_COPY = {
   "Back": ["Bumalik", "Kembali", "Quay lại"],
   "No donors yet": ["Wala pang donor", "Belum ada donatur", "Chưa có người ủng hộ"],
   "Last day": ["Huling araw", "Hari terakhir", "Ngày cuối"],
+  "Rated {figure}": ["Rating {figure}", "Rating {figure}", "Đánh giá {figure}"],
+  "Rated {figure} by {count} donor": ["Rating {figure} mula sa {count} donor", "Rating {figure} dari {count} donatur", "Đánh giá {figure} từ {count} người ủng hộ"],
+  "Rated {figure} by {count} donors": ["Rating {figure} mula sa {count} donor", "Rating {figure} dari {count} donatur", "Đánh giá {figure} từ {count} người ủng hộ"],
 } as const;
 
 export type CausesCatalogPhrase = keyof typeof CAUSES_CATALOG_COPY;

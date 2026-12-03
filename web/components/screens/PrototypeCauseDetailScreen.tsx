@@ -291,7 +291,7 @@ export default function PrototypeCauseDetailScreen({ id, initialTab = "Story", i
     {layer ? createPortal(<div className={styles.actionBar}>
       <button type="button" className={styles.saveButton} aria-label={saved ? "Remove from saved causes" : "Save this cause"} aria-pressed={saved} onClick={toggleSaved}><BookmarkSimple size={20} weight={saved ? "fill" : "regular"} /></button>
       <button type="button" className={styles.shareButton} onClick={() => void share()}>{copied ? "Copied" : "Share"}</button>
-      {isExample && (!isLocalPreview || !finished) && <Link href={isLocalPreview ? `/donate/${id}` : "/campaigns?mode=testnet"} className={styles.donateButton} aria-disabled={(isLocalPreview && cause.status === "Paused") || undefined} onClick={isLocalPreview && cause.status === "Paused" ? event => event.preventDefault() : undefined}>{isLocalPreview ? "Preview donation" : "See Testnet causes"} <span>›</span></Link>}
+      {isExample && (!isLocalPreview || !finished) && <Link href={isLocalPreview ? `/donate/${id}` : "/causes"} className={styles.donateButton} aria-disabled={(isLocalPreview && cause.status === "Paused") || undefined} onClick={isLocalPreview && cause.status === "Paused" ? event => event.preventDefault() : undefined}>{isLocalPreview ? "Preview donation" : "Browse causes"} <span>›</span></Link>}
       {cause.status === "Paused" && <p>Donations are paused.</p>}
     </div>, layer) : null}
 
