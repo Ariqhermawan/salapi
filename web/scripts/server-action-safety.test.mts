@@ -408,7 +408,8 @@ function actionsSetup(options: { result?: Result; preview?: boolean; reveal?: bo
     "@/lib/server/accountSpending": { readAccountSpending: async () => { calls.spendingReads++; return { ok: true, ownerId, balance: { availableStroops: options.availableStroops ?? "999999999999999999" } }; } },
     "@/lib/server/arisanGatherings": { saveArisanGathering: async () => ({ ok: true }), notifyArisanScheduleUpdate: async () => ({ ok: true, notifiedMembers: 2 }) },
     "@/lib/money": money, "@/lib/arisan-gatherings": { validArisanMapsUrl: () => true }, "./disaster-actions": {}, "@/lib/supabase/env": { supabaseConfigured: () => options.supabase ?? true }, "@/lib/supabase/admin": {},
-    "@/lib/local-preview": { isLocalPreview: options.preview ?? false }, "@/lib/arisan-list": { arisanRoomPage },
+    // Arisan open reproduces the dormant create/join path; production closes it (3 Dec 2026).
+    "@/lib/local-preview": { isLocalPreview: options.preview ?? false, arisanNewRoomsOpen: true }, "@/lib/arisan-list": { arisanRoomPage },
     "@/lib/recipient-review": { ...recipientReview, recipientReviewError: (resolved: string, expected?: string) => expected !== undefined && resolved !== expected ? "Recipient changed" : null },
     "@/lib/server/arisanCommitment": { deriveArisanSecret: () => new Uint8Array(32), createArisanCommitment: () => new Uint8Array(32) },
     "@/lib/server/xlmDeposit": {},

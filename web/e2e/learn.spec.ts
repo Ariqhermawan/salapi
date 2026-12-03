@@ -38,7 +38,9 @@ test("Learn follows the prototype accordion and teaches Cause v2 in all supporte
   await expect(main.getByText(/New Cause v2 donations include 1% of the amount entered for the current v4 Testnet pool/i)).toBeVisible();
   await expect(main.getByText(/two of three guardians approve an immutable proposal/i)).toBeVisible();
   await main.locator("details").nth(2).locator("summary").click();
-  await expect(main.locator("details").nth(2).getByRole("link", { name: "See rooms", exact: true })).toHaveAttribute("href", "/vaults");
+  if (process.env.NEXT_PUBLIC_LOCAL_PREVIEW === "1")
+    await expect(main.locator("details").nth(2).getByRole("link", { name: "See rooms", exact: true })).toHaveAttribute("href", "/vaults");
+  else await expect(main.locator("details").nth(2).getByRole("link")).toHaveCount(0);
   await main.locator("details").nth(3).locator("summary").click();
   await expect(main.locator("details").nth(3).getByRole("link")).toHaveCount(0);
   await expect(main.getByRole("link", { name: "Terms", exact: true })).toHaveAttribute("href", "/terms");

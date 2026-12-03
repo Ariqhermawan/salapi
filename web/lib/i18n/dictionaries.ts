@@ -859,6 +859,7 @@ const en = {
   },
   arisan: {
     title: "Arisan Rooms",
+    closedNotice: "Arisan is closed to new rooms for now. Existing rooms stay open to their members.",
     previewBadge: "Preview",
     kicker: "Roomed prefund · invite-only",
     heroTitle: "An arisan that picks fairly, on-chain.",
@@ -1849,6 +1850,7 @@ const tl: Dict = {
   },
   arisan: {
     title: "Paluwagan Rooms",
+    closedNotice: "Sarado muna ang Arisan sa mga bagong room. Bukas pa rin ang mga dati nang room para sa mga miyembro nito.",
     previewBadge: "Preview",
     kicker: "Naka-room na prefund · invite lamang",
     heroTitle: "Paluwagan na patas, on-chain ang pagpili.",
@@ -2835,6 +2837,7 @@ const id: Dict = {
   },
   arisan: {
     title: "Ruang Arisan",
+    closedNotice: "Arisan ditutup untuk room baru untuk sementara. Room yang sudah ada tetap terbuka bagi anggotanya.",
     previewBadge: "Pratinjau",
     kicker: "Prefund per ruang · undangan saja",
     heroTitle: "Arisan yang adil, pemenang dipilih on-chain.",
@@ -3822,6 +3825,7 @@ const vi: Dict = {
   },
   arisan: {
     title: "Phòng Hụi",
+    closedNotice: "Hụi tạm dừng nhận phòng mới. Các phòng đang có vẫn mở cho thành viên.",
     previewBadge: "Bản xem trước",
     kicker: "Hụi gửi trước · chỉ mời",
     heroTitle: "Hụi công bằng, người trúng chọn on-chain.",

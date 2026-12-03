@@ -44,6 +44,7 @@ import { choosePreviewArisanWinner, readPreviewArisanRoom, savePreviewArisanRoom
 import { pesosToStroopsExact } from "@/lib/money";
 import { formatArisanScheduleTime, parseArisanZonedDateTime } from "@/lib/arisan-schedule";
 import { arisanDrawRecovery, arisanRoomCopy, arisanViewerIdentity, arisanViewerRole } from "@/lib/arisan-room-guidance";
+import { arisanClosed, arisanHref } from "@/lib/arisan-availability";
 import { arisanMemberName, type ArisanMemberIdentity as MemberIdentity } from "@/lib/arisan-member-identity";
 import { useArisanMemberIdentities } from "@/lib/ui/useArisanMemberIdentities";
 import { ArisanMemberAvatar, ArisanMemberIdentity } from "@/components/ArisanMemberIdentity";
@@ -335,7 +336,7 @@ export default function ArisanRoomScreen({ roomId, contractId, previewScenario, 
   const [confirmLeave, setConfirmLeave] = useState(false);
   const [shareNote, setShareNote] = useState("");
   const [place, setPlace] = useState<string | null>(null);
-  const goBack = useGoBack("/arisan");
+  const goBack = useGoBack(arisanHref("/arisan"));
   const router = useRouter();
   const [st, setSt] = useState<State | null>(null);
   const latestRoom = useRef<ReadyRoom | null>(null);
@@ -622,7 +623,7 @@ export default function ArisanRoomScreen({ roomId, contractId, previewScenario, 
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src="/illustrations/empty-missing.png" alt="" />
       <h1>{copy("Room not found")}</h1><p>{copy("This room was cancelled, or the link is old.")}</p>{st.error ? <p role="alert">{st.error}</p> : null}
-      <Btn kind="secondary" full={false} onClick={() => router.replace("/arisan")}>{copy("Back to Arisan")}</Btn>
+      <Btn kind="secondary" full={false} onClick={() => router.replace(arisanHref("/arisan"))}>{arisanClosed ? roomCopy.home : copy("Back to Arisan")}</Btn>
       <Btn kind="quiet" full={false} onClick={() => void refresh()}>{copy("Try again")}</Btn></section></div>;
   }
   const viewerSeat = st.seats.find(seat => seat.isYou);
@@ -810,9 +811,10 @@ export default function ArisanRoomScreen({ roomId, contractId, previewScenario, 
 
       {st.status !== "Active" ? <section className={styles.primaryAction} aria-label="Your next action">
         {st.status === "Open" && st.readyToStart && !staleOpen ? <Btn kind="primary" leading={Ico.send({ size:18,c:"#fff" })} onClick={() => run(() => arisanStart(st.id, st.contractId),t("arisan.room.startedOk"),"start")} disabled={pending} loading={pending && !roulette}>{t("arisan.room.startCta")}</Btn> : null}
-        {st.status === "Done" ? <div className={styles.complete}><strong>{t("arisan.room.doneTitle")}</strong><p>{isLocalPreview ? "Every example member has received one payout. This local preview sent no transactions." : t("arisan.room.doneBody")}</p><p>{roomCopy.newCycleHelp}</p><nav className={styles.completedActions} aria-label={roomCopy.nextStep}>
+        {st.status === "Done" ? <div className={styles.complete}><strong>{t("arisan.room.doneTitle")}</strong><p>{isLocalPreview ? "Every example member has received one payout. This local preview sent no transactions." : t("arisan.room.doneBody")}</p>{arisanClosed ? null : <p>{roomCopy.newCycleHelp}</p>}<nav className={styles.completedActions} aria-label={roomCopy.nextStep}>
           {latestWinner ? <button type="button" onClick={openHistory}>{roomCopy.viewHistory}</button> : null}
-          <Link href="/arisan/new">{roomCopy.newCycle}</Link><Link href="/arisan">{roomCopy.allRooms}</Link><Link href="/app">{roomCopy.home}</Link>
+          {/* New rooms are closed in production (owner, 3 Dec 2026): only the way Home stays. */}
+          {arisanClosed ? null : <><Link href="/arisan/new">{roomCopy.newCycle}</Link><Link href="/arisan">{roomCopy.allRooms}</Link></>}<Link href="/app">{roomCopy.home}</Link>
         </nav></div> : null}
         {st.status === "Dissolved" ? <div className={styles.closed}><strong>{t("arisan.room.dissolvedTitle")}</strong><p>{isLocalPreview ? "This local example is closed. No real refunds or transactions were sent." : t("arisan.room.dissolvedBody")}</p></div> : null}
       </section> : null}

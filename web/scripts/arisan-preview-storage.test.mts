@@ -13,6 +13,7 @@ import * as accountCopy from "../lib/i18n/revamp-account.ts";
 import * as arisanRoomGuidance from "../lib/arisan-room-guidance.ts";
 import * as memberIdentity from "../lib/arisan-member-identity.ts";
 import * as arisanSchedule from "../lib/arisan-schedule.ts";
+import { arisanAvailability } from "../lib/arisan-availability.ts";
 
 type Element = { type: string; props: Record<string, unknown> };
 type Api = { readPreviewArisanRoom(id: number, checked?: boolean): unknown; savePreviewArisanRoom(room: unknown): boolean; clearPreviewArisanRoom(id: number): boolean; commitPreviewArisanSession(changes: { key: string; value: string | null }[]): boolean; previewArisanRoomKey(id: number): string };
@@ -98,6 +99,7 @@ function setup(screen: typeof screens[number], options: { roomId?: number; mode?
       if (name === "@/components/ArisanInboxLink") return { default: "InboxLink" };
       if (name === "@/app/actions") return new Proxy({}, { get: (_, method) => method === "arisanRoomState" && !preview ? async () => serverRoom : preview ? forbidden("action") : async () => { calls.action++; calls.operations.push(String(method)); return { ok: false, error: "Isolated fixture response. No transaction submitted." }; } });
       if (name.endsWith(".module.css")) return { default: {} };
+      if (name === "@/lib/arisan-availability") return arisanAvailability(!preview);
       throw new Error(`Unexpected dependency ${name}`);
     },
   });

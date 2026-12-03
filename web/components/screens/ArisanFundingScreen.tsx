@@ -20,6 +20,7 @@ import { useT } from "@/components/I18nProvider";
 import { ARISAN_SCHEDULE_TIME_ZONES, arisanIntervalDays, arisanScheduleCountdown, formatArisanScheduleTime, parseArisanZonedDateTime, validateArisanSchedule, type ArisanScheduleChoice, type ArisanScheduleLimits } from "@/lib/arisan-schedule";
 import ArisanGatheringPanel from "./ArisanGatheringPanel";
 import ArisanInboxLink from "@/components/ArisanInboxLink";
+import { arisanHref } from "@/lib/arisan-availability";
 
 type Mutation = { ok: true; id?: number; hash?: string; link?: string } | { ok: false; error: string; pending?: boolean; hash?: string; link?: string };
 const xlm = (value: string) => `${formatFundingXlm(value)} XLM`;
@@ -48,7 +49,7 @@ export default function ArisanFundingScreen({ roomId, scheduled = false }: { roo
   const roomTypes = roomTypeLabels[locale];
   const kind = scheduled ? "scheduled" : "installments";
   const basePath = scheduled ? "/arisan/scheduled" : "/arisan/funding";
-  const goBack = useGoBack(roomId ? basePath : "/arisan");
+  const goBack = useGoBack(arisanHref(roomId ? basePath : "/arisan"));
   const submission = useUnresolvedSubmission(scheduled ? "arisan:scheduled-rooms" : "arisan:installment-rooms");
   const createSubmission = useUnresolvedSubmission(scheduled ? "arisan:scheduled-create" : "arisan:installment-create", { keepSuccessLocked: true });
   const [pending, start] = useTransition();

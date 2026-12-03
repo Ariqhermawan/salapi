@@ -67,6 +67,7 @@ export const HOME_COPY = {
   "Welcome to Salapi": ["Maligayang pagdating sa Salapi", "Selamat datang di Salapi", "Chào mừng đến với Salapi"],
   "Welcome, {username}": ["Maligayang pagdating, {username}", "Selamat datang, {username}", "Chào mừng, {username}"],
   "Social feed is coming soon": ["Malapit na ang feed ng komunidad", "Feed komunitas segera hadir", "Bảng tin cộng đồng sắp ra mắt"],
+  "Arisan is coming soon": ["Malapit na ang Arisan", "Arisan segera hadir", "Hụi sắp ra mắt"],
   "Your community money, together.": ["Pera ng komunidad, sama-sama.", "Dana komunitas, bersama-sama.", "Tiền cộng đồng, cùng nhau."],
   "Help and learning": ["Tulong at pag-aaral", "Bantuan dan panduan", "Trợ giúp và hướng dẫn"],
   "Receive by QR": ["Tumanggap gamit ang QR", "Terima lewat QR", "Nhận bằng QR"],
