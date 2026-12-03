@@ -249,7 +249,7 @@ export default function DisasterControls({
   const today = state.cap === "0" ? "" : even
     ? ` ${t("Today that is {total}, or {each} for each partner.", { total: releaseEstimate ? `≈ ${releaseEstimate}` : `${formatXlmDisplay(state.cap)} XLM`, each: shareEstimate ? `≈ ${shareEstimate}` : `${formatStroops(shares[0])} XLM` })}`
     : ` ${t("Today that is {total}: {first} for one partner and {second} for the other.", { total: releaseEstimate ? `≈ ${releaseEstimate}` : `${formatXlmDisplay(state.cap)} XLM`, first: `${formatStroops(shares[0])} XLM`, second: `${formatStroops(shares[1])} XLM` })}`;
-  // Source activity rows carry their date ("12 Oct 2026").
+  // Source payout rows carry their date ("12 Oct 2026"); contribution rows do not.
   const dayOf = (event: { time?: string | null; ledger: number }) => event.time
     ? new Date(event.time).toLocaleDateString(({ en: "en-GB", tl: "fil-PH", id: "id-ID", vi: "vi-VN" } as const)[locale], { day: "numeric", month: "short", year: "numeric" })
     : t("Ledger {n}", { n: event.ledger });
@@ -564,7 +564,7 @@ export default function DisasterControls({
                         ? t("1% fee · Stage {n} released to the Vault", { n: (event.stageIndex ?? 0) + 1 })
                         : copy("Direct contribution to the Disaster Vault");
                       const amount = event.amount === null ? `${event.hash.slice(0, 9)}…` : `+${formatStroops(event.amount)} XLM`;
-                      const content = <><span><strong>{donor}</strong><small>{detail} · {dayOf(event)}</small></span><b>{amount}</b></>;
+                      const content = <><span><strong>{donor}</strong><small>{detail}</small></span><b>{amount}</b></>;
                       const causeLink = causeFee ? `/cause/v2-${event.causeId}` : null;
                       return causeLink
                         ? <Link key={event.id} className={styles.vaultActivityRow} href={causeLink} aria-label={`${donor}. ${detail}. ${amount}.`}>{content}</Link>
