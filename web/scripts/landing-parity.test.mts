@@ -27,6 +27,44 @@ test("landing matches the prototype's page bar, three languages, sample figures,
   assert.match(css, /\[data-lp='app'\] \.lp-lang \{/);
 });
 
+// The bar is 72 tall from 640 px wide, so the 40 px EN | ID | PH pill has 16 px over it and the tabs sit on the same
+// middle line (prototype 29091d4 and 6cc0540, 2026-12-02; Imam: "terlalu mepet ke atas, rounded style tapi mepet keatas").
+test("the bar is 72 tall from 640 wide and the phone and the veil follow it", () => {
+  assert.match(css, /@media \(min-width: 640px\) \{\s*html\[data-site='lp'\] \{ --lp-bar: 72px; \}\s*\.lp-bar \.lp-tabs \{ align-self: center; height: 48px; \}/);
+  assert.match(css, /html\[data-site='lp'\] \{ --lp-bar: 48px; \}/);
+  assert.match(css, /\[data-lp='app'\] \.stage \{ padding-top: calc\(var\(--lp-bar\) \+ 16px\)/);
+  assert.match(css, /--device-s: min\(0\.88, tan\(atan2\(100dvh - var\(--lp-bar\) - 32px, 868px\)\)/);
+  assert.match(css, /margin-top: max\(0px, calc\(2 \* var\(--lp-bar\) - \(100dvh - 868px \* var\(--device-s\)\)\)\)/);
+  assert.match(css, /#lp-veil \{ --s: min\(1, tan\(atan2\(100dvh - 112px, 868px\)\)\); padding-top: 64px; \}/);
+});
+
+// From 1280 px wide the hero's switch leaves the bar and stands beside the hand, and the gaps between the figures open
+// up (prototype 2259e41, 2026-12-02). The prototype also dropped its "Sample figures" note; the live page keeps it while
+// the figures are fixed samples (docs/product/plan-v42.md: sample state is never shown as a real result).
+test("from 1280 the hero's switch stands beside the hand and the sample figures keep their note", () => {
+  assert.match(css, /\.lp-stats \.lp-lang \{ display: none; \}/);
+  assert.match(css, /@media \(min-width: 1280px\) \{\s*\[data-lp='hero'\] \.lp-bar \.lp-lang \{ display: none; \}/);
+  assert.match(css, /\.lp-stats \.lp-lang \{ display: flex; position: absolute;/);
+  // Two switches in the markup, one in the bar and one after the figures; CSS shows exactly one at every width.
+  assert.equal(landing.match(/class="lp-lang"/g)?.length, 2);
+  assert.match(landing, /<\/dl>\s*<p class="lp-stats-note" data-copy="statsNote">Sample figures<\/p>\s*(?:<!--[^]*?-->\s*)?<div class="lp-lang"/);
+  // The note keeps its words in every language the landing offers, and stays visible with the figures.
+  for (const words of ['statsNote: "Sample figures"', 'statsNote: "Angka contoh"', 'statsNote: "Halimbawa lang"']) {
+    assert.ok(js.includes(words), `missing ${words}`);
+  }
+  // From 640 it stands just above the row, out of its flow: the row keeps the prototype's height in ID and PH too,
+  // and the note stays on screen whenever the sample figures do.
+  assert.match(css, /@media \(min-width: 640px\) \{\s*\.lp-stats \{ position: relative; \}[^}]*\}[^@]*\.lp-stats \.lp-stats-note \{ position: absolute; left: 0; bottom: calc\(100% \+ 2px\); \}/);
+  // Wider gaps between the four figures: 48 from 640 wide, 40 on a short laptop, 32 on a small one.
+  for (const [query, gap] of [
+    ["\\(min-width: 640px\\)", 48],
+    ["\\(min-width: 1024px\\) and \\(max-height: 820px\\)", 40],
+    ["\\(min-width: 1024px\\) and \\(max-width: 1279px\\)", 32],
+  ] as const) {
+    assert.match(css, new RegExp(`@media ${query}[^@]*\\.lp-stats dl \\{[^}]*column-gap: ${gap}px;`));
+  }
+});
+
 test("landing links stay on production routes and map prototype documentation to /docs", () => {
   for (const route of ["app", "causes", "vaults", "send", "docs"]) {
     assert.ok(existsSync(new URL(`../app/${route}/page.tsx`, import.meta.url)), `missing /${route} route`);
