@@ -99,15 +99,20 @@ export function filterD4Campaigns(
   });
 }
 
-// Keep direct D4 IDs and creation links authoritative. The larger Circles
-// catalog is a separate prototype, never a set of deployed escrow contracts.
+/** A rendered /campaigns view, or "causes" for a redirect to the live catalog. */
+export type CampaignDiscoveryRoute = CampaignDiscoveryView | "causes";
+
+/** The one live browse screen, matching the v4.2 source route. */
+export const CAUSES_CATALOG_PATH = "/causes";
+
+// Keep direct D4 IDs, creation links and the explicit Testnet list
+// authoritative: D4 escrow still owes donors read, refund and release. The
+// Circles catalog is a fictional prototype, never a set of deployed escrow
+// contracts. Since the owner decision of 2 Dec 2026 it renders only in local
+// preview; production sends every other /campaigns request to /causes.
 export function campaignDiscoveryView(
   params: { id?: string; create?: string; mode?: string }, localPreview: boolean,
-): CampaignDiscoveryView {
+): CampaignDiscoveryRoute {
   if (params.id || params.create === "1" || params.mode === "testnet") return "testnet";
-  if (params.mode === "examples" || localPreview) return "examples";
-  // Keep the default discovery page on the same, clearly labeled prototype
-  // catalog in local and production. Live contract campaigns stay available
-  // from the explicit Testnet tab and direct campaign links.
-  return "examples";
+  return localPreview ? "examples" : "causes";
 }

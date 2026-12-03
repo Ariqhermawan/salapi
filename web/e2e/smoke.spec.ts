@@ -9,12 +9,9 @@ const ROUTES = [
   "/send",
   "/activity",
   "/settings",
-  "/circles",
-  "/circles/tino-relief",
-  "/circles/tino-relief/donate",
-  "/circles/tino-relief/organizer",
-  "/circles/supported",
-  "/campaigns",
+  "/causes",
+  "/campaigns?mode=testnet",
+  "/campaigns?mode=recurring",
   "/receive",
   "/transparency",
   "/paluwagan",
@@ -55,6 +52,36 @@ for (const route of ROUTES) {
     }
     await page.waitForTimeout(600);
     expect(csp, `CSP violations on ${route}:\n${csp.join("\n")}`).toHaveLength(0);
+  });
+}
+
+// Owner decision, 2 Dec 2026: the fictional Circles catalog is closed in
+// production. Each route must answer with a real HTTP redirect to the live
+// Cause catalog, then render it with no CSP violations. Local preview keeps
+// the examples, so this check only applies to production-mode builds.
+const CLOSED_EXAMPLE_ROUTES = [
+  "/circles",
+  "/circles/tino-relief",
+  "/circles/tino-relief/donate",
+  "/circles/tino-relief/organizer",
+  "/circles/supported",
+  "/campaigns",
+  "/campaigns?mode=examples",
+];
+
+for (const route of CLOSED_EXAMPLE_ROUTES) {
+  test(`redirects closed example route ${route} to /causes with no CSP violations`, async ({ page, request }) => {
+    test.skip(process.env.NEXT_PUBLIC_LOCAL_PREVIEW === "1", "Local preview keeps the Circles examples");
+    const direct = await request.get(route, { maxRedirects: 0 });
+    expect(direct.status(), `redirect status for ${route}`).toBe(307);
+    expect(new URL(direct.headers().location ?? "", "http://salapi.invalid").pathname, `redirect target for ${route}`).toBe("/causes");
+    const csp = collectCspViolations(page);
+    const resp = await page.goto(route, { waitUntil: "domcontentloaded", timeout: 45000 });
+    expect(resp?.status(), `HTTP status after ${route}`).toBeLessThan(400);
+    await expect(page).toHaveURL(/\/causes$/);
+    await expect(page.locator("#app-content")).toBeVisible({ timeout: 12000 });
+    await page.waitForTimeout(600);
+    expect(csp, `CSP violations after ${route}:\n${csp.join("\n")}`).toHaveLength(0);
   });
 }
 

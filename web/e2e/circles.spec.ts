@@ -1,6 +1,12 @@
 import { test, expect } from "@playwright/test";
 import { homeCause, mockHomeCauses } from "./helpers/home-campaigns";
 
+// Owner decision, 2 Dec 2026: the fictional Circles catalog renders only in
+// local preview. Run the example-screen tests against a build and runner that
+// both set NEXT_PUBLIC_LOCAL_PREVIEW=1; production-mode builds assert the
+// redirect to /causes and the D4 archive instead.
+const CIRCLES_PREVIEW = process.env.NEXT_PUBLIC_LOCAL_PREVIEW === "1";
+const CIRCLES_CLOSED = "The Circles examples render only in local preview";
 const donationEntry = /^(Preview a pledge|Donate Testnet XLM)$/;
 type DonationMode = "preview" | "testnet";
 
@@ -45,6 +51,7 @@ test("Home renders wallet actions and verified Testnet causes with a distinct br
 });
 
 test("Circles donation entry clearly separates the no-payment preview from gated Testnet donations", async ({ page }, testInfo) => {
+  test.skip(!CIRCLES_PREVIEW, CIRCLES_CLOSED);
   await page.goto("/circles/tino-relief", { waitUntil: "domcontentloaded", timeout: 45000 });
   await expect(page.locator("h1#circle-title")).toBeVisible({ timeout: 20000 });
   const donate = page.getByRole("link", { name: donationEntry });
@@ -57,6 +64,7 @@ test("Circles donation entry clearly separates the no-payment preview from gated
 });
 
 test("Campaign discovery keeps fictional Circles examples separate from Testnet campaigns", async ({ page }) => {
+  test.skip(!CIRCLES_PREVIEW, CIRCLES_CLOSED);
   await page.goto("/campaigns?mode=examples", { waitUntil: "domcontentloaded", timeout: 45000 });
   await expect(page.getByRole("link", { name: "Browse examples", exact: true })).toHaveAttribute("aria-current", "page");
   await expect(page.getByRole("heading", { name: "A cause can bring us closer.", exact: true })).toBeVisible();
@@ -67,7 +75,9 @@ test("Campaign discovery keeps fictional Circles examples separate from Testnet 
   await expect(page.getByRole("link", { name: "Testnet causes", exact: true })).toHaveAttribute("aria-current", "page");
   await expect(page.getByRole("heading", { name: "Causes", exact: true })).toBeVisible();
   await expect(page.getByRole("searchbox", { name: "Search causes", exact: true })).toBeVisible();
-  await expect(page.getByText(/Cause terms and balances are read from the Stellar Testnet D4 contract/)).toBeVisible();
+  // Local preview lists browser-only example D4 causes, not contract reads. The
+  // production test below asserts the D4 contract wording on this list.
+  await expect(page.getByText("Separate D4 escrow in valueless Testnet XLM. Circles example totals are not contract balances.", { exact: true })).toBeVisible();
 });
 
 test("Arisan room list exposes create and join actions even before rooms are deployed", async ({ page }) => {
@@ -98,6 +108,7 @@ test("Arisan room list exposes create and join actions even before rooms are dep
 });
 
 test("Example organizer tools return to the cause and keep their canonical links", async ({ page }) => {
+  test.skip(!CIRCLES_PREVIEW, CIRCLES_CLOSED);
   await page.goto("/circles/cats-recovery", { waitUntil: "domcontentloaded", timeout: 45000 });
   await expect(page.locator("h1#circle-title")).toHaveText("Clinic recovery for injured cats", { timeout: 20000 });
   await page.getByRole("link", { name: "Explore organizer tools", exact: true }).click();
@@ -110,4 +121,42 @@ test("Example organizer tools return to the cause and keep their canonical links
   await expect(page.locator("h1#organizer-name")).toBeVisible({ timeout: 20000 });
   await expect(page.getByRole("link", { name: "View example cause", exact: true })).toHaveAttribute("href", "/circles/cats-recovery");
   await expect(page.getByRole("link", { name: "Browse Circles", exact: true })).toHaveAttribute("href", "/circles");
+});
+
+test("Production closes every Circles example route, including unknown slugs, into the live Cause catalog", async ({ page, request }) => {
+  test.skip(CIRCLES_PREVIEW, "Local preview keeps the Circles examples");
+  for (const route of ["/circles", "/circles/tino-relief?tab=updates", "/circles/tino-relief/donate", "/circles/cats-recovery/manage",
+    "/circles/tino-relief/organizer", "/circles/create", "/circles/supported", "/circles/not-a-real-cause", "/campaigns",
+    "/campaigns?mode=examples", "/campaigns?mode=unknown"]) {
+    const response = await request.get(route, { maxRedirects: 0 });
+    expect(response.status(), route).toBe(307);
+    expect(new URL(response.headers().location ?? "", "http://salapi.invalid").pathname, route).toBe("/causes");
+  }
+  await page.goto("/circles/tino-relief", { waitUntil: "domcontentloaded", timeout: 45000 });
+  await expect(page).toHaveURL(/\/causes$/);
+  await expect(page.getByRole("heading", { name: "Causes", exact: true })).toBeVisible({ timeout: 20000 });
+  // Static catalog art is served from public/circles and must not redirect.
+  for (const asset of ["/circles/generated/tino-relief.png", "/circles/face-1.png", "/circles/disaster.jpg"]) {
+    const response = await request.get(asset, { maxRedirects: 0 });
+    expect(response.status(), asset).toBe(200);
+  }
+});
+
+test("Production keeps the D4 and D5 archive routes and points discovery at the live catalog", async ({ page }) => {
+  test.skip(CIRCLES_PREVIEW, "Local preview keeps the examples tab");
+  await page.goto("/campaigns?mode=testnet", { waitUntil: "domcontentloaded", timeout: 45000 });
+  await expect(page).toHaveURL(/\/campaigns\?mode=testnet$/);
+  const discovery = page.getByRole("navigation", { name: "Cause discovery", exact: true });
+  await expect(discovery.getByRole("link", { name: "Testnet causes", exact: true })).toHaveAttribute("aria-current", "page");
+  await expect(discovery.getByRole("link", { name: "Browse causes", exact: true })).toHaveAttribute("href", "/causes");
+  await expect(discovery.getByRole("link", { name: "Browse examples", exact: true })).toHaveCount(0);
+  await expect(page.getByText("Earlier D4 causes in valueless Testnet XLM. Refunds and releases follow each cause's original terms.", { exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Causes", exact: true })).toBeVisible();
+  await expect(page.getByText(/Cause terms and balances are read from the Stellar Testnet D4 contract/)).toBeVisible();
+  await page.goto("/campaigns?id=1", { waitUntil: "domcontentloaded", timeout: 45000 });
+  await expect(page).toHaveURL(/\/campaigns\?id=1$/);
+  await expect(page.locator("#app-content")).toBeVisible({ timeout: 20000 });
+  await page.goto("/campaigns?mode=recurring", { waitUntil: "domcontentloaded", timeout: 45000 });
+  await expect(page).toHaveURL(/\/campaigns\?mode=recurring$/);
+  await expect(page.locator("#app-content")).toBeVisible({ timeout: 20000 });
 });
