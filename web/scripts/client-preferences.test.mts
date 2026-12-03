@@ -8,6 +8,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import ts from "typescript";
 import { CURRENCY, localAmount, formatUsdc } from "../lib/ui/currency.ts";
 import { requireWalletState } from "../lib/wallet-state.ts";
+import { arisanAvailability } from "../lib/arisan-availability.ts";
 
 type Element = { type: unknown; props: Record<string, unknown> };
 type Fn = (...args: unknown[]) => unknown;
@@ -173,6 +174,7 @@ function setup(module: keyof typeof files, options: Options = {}) {
         walletState() { calls.wallet++; return options.walletState?.() ?? Promise.resolve({ pesos: 123, address: "G-ISOLATED-WALLET", nativeStroops: "189230769" }); },
         topUpSandbox() { calls.topUp++; return options.topUp?.() ?? Promise.resolve({ note: "Isolated sandbox result" }); },
       };
+      if (name === "@/lib/arisan-availability") return arisanAvailability(!(options.preview ?? false));
       throw new Error(`Unexpected dependency: ${name}`);
     },
   };

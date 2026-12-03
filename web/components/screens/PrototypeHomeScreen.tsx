@@ -23,12 +23,14 @@ import { previewReferralNoticeIsNew, previewUsdcBalanceCents } from "@/lib/local
 import { useT } from "@/components/I18nProvider";
 import { homeCopy } from "@/lib/i18n/revamp-home";
 import { entryCopy } from "@/lib/i18n/home-entry";
+import { arisanClosed } from "@/lib/arisan-availability";
 import { showToast } from "@/lib/entry-toast";
 import { formatXlmDisplay } from "@/lib/format-stroops-display";
 import { homeFit, homeGreetingWraps } from "@/lib/home-fit";
 import { useMarketPrices } from "@/components/MarketPricesProvider";
 import HomeDonationTicker from "@/components/HomeDonationTicker";
 import HomeCausePicks from "@/components/HomeCausePicks";
+import GoogleSignIn, { googleSignInConfig } from "@/components/GoogleSignIn";
 import { openHomeCauses, type HomeCauseCatalog, type HomeListedCauses } from "@/lib/home-campaigns";
 import { estimateUsdc, formatMarketValue, validateMarketPrices, type MarketPriceResult } from "@/lib/market-prices";
 import type { Locale } from "@/lib/i18n/config";
@@ -248,8 +250,14 @@ export default function PrototypeHomeScreen({ liveData }: { liveData?: Prototype
   });
   // A plain toast, as the source's (`state/toast.tsx`): nothing succeeded, so no success check.
   const showComingSoon = () => showToast(copy("Social feed is coming soon"));
+  // Arisan is closed to new rooms in production (owner, 3 Dec 2026): the tile reads Coming soon, like Social feed.
+  const showArisanComingSoon = () => showToast(copy("Arisan is coming soon"));
   const entry = (phrase: Parameters<typeof entryCopy>[1], vars?: Record<string, string>) => entryCopy(locale, phrase, vars);
   const walletHref = (href: string) => liveData?.guest ? `/signin?next=${encodeURIComponent(href)}` : href;
+  // A guest signs in with Google right on the card when GIS is configured; otherwise (and where GIS cannot run)
+  // the card links to Sign in, as before.
+  const googleSignIn = liveData?.guest ? googleSignInConfig() : null;
+  const guestSignIn = <Link href={`/signin?next=${encodeURIComponent("/app")}`}><RiGoogleFill size={16} aria-hidden="true" />{copy("Sign in with Google")}</Link>;
 
   return <div ref={homeRef} className={`${styles.home}${liveData ? ` ${styles.liveHome}` : ""}`} data-fit="full" data-testid={liveData ? "home-dashboard" : "prototype-home"}>
     <header className={styles.greeting}>
@@ -268,7 +276,8 @@ export default function PrototypeHomeScreen({ liveData }: { liveData?: Prototype
         <span className={styles.stellar} role="img" aria-label="Powered by Stellar" />
       </div>
       {liveData ? liveData.guest ? <div className={styles.liveGuest}>
-        <strong>{copy("Guest account")}</strong><Link href={`/signin?next=${encodeURIComponent("/app")}`}><RiGoogleFill size={16} aria-hidden="true" />{copy("Sign in with Google")}</Link>
+        <strong>{copy("Guest account")}</strong>{googleSignIn ? <GoogleSignIn config={googleSignIn} next="/app" variant="home" className={styles.guestGoogle}
+          fallback={guestSignIn} onError={showToast} /> : guestSignIn}
       </div> : <div className={styles.liveBalance}>
         {hidden ? <>
           {/* "Hide balance" (Figma 59) is on: no figure, the currency it would be in, and the way back to the switch. */}
@@ -364,10 +373,13 @@ export default function PrototypeHomeScreen({ liveData }: { liveData?: Prototype
     </section>}
 
     <section className={styles.tiles} aria-label="More from Salapi" data-testid="home-shortcuts">
-      <Link href="/vaults" className={styles.tile}>
+      {arisanClosed ? <button type="button" className={styles.tile} data-coming-soon data-testid="arisan-coming-soon" aria-disabled="true" onClick={showArisanComingSoon}>
+        <Image src="/illustrations/tile-arisan.png" alt="" width={44} height={32} />
+        <strong>{copy("Arisan")}</strong><span>{copy("Coming soon")}</span>
+      </button> : <Link href="/vaults" className={styles.tile}>
         <Image src="/illustrations/tile-arisan.png" alt="" width={44} height={32} />
         <strong>{copy("Arisan")}</strong>
-      </Link>
+      </Link>}
       <Link href="/vault" className={styles.tile}>
         <span className={styles.vaultPig} aria-hidden="true"><img src="/prototype-ui/disaster-vault-funded.webp" alt="" /></span>
         <strong>{copy("Disaster Vault")}</strong><span>{liveData ? <HomeVaultValue balance={liveData.vaultBalanceStroops} loading={liveData.vaultLoading} fallback={copy("View vault")} /> : "$1,284.20"}</span>

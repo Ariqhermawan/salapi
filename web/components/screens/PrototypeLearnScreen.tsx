@@ -13,6 +13,7 @@ import { learnGuidesCopy } from "@/lib/i18n/learn-guides";
 import { useGoBack } from "@/lib/ui/useGoBack";
 import { ScreenHeader, accountKitStyles as kit } from "./AccountKit";
 import styles from "./PrototypeLearnScreen.module.css";
+import { closedArisanRoute } from "@/lib/arisan-availability";
 
 export default function PrototypeLearnScreen() {
   const back = useGoBack("/");
@@ -25,7 +26,7 @@ export default function PrototypeLearnScreen() {
       {copy.guides.map((guide, index) => <details className={styles.guide} key={guide.title} open={index === 0}>
         <summary>{guide.title}<RiArrowDownSLine size={20} aria-hidden="true" /></summary>
         {guide.body.map((paragraph, paragraphIndex) => <p key={`${index}-${paragraphIndex}`}>{paragraph}</p>)}
-        {guide.href && guide.link ? <Link className={`${kit.link} ${styles.link}`} href={guide.href}>{guide.link}<RiArrowRightSLine size={18} aria-hidden="true" /></Link> : null}
+        {guide.href && guide.link && !closedArisanRoute(guide.href) ? <Link className={`${kit.link} ${styles.link}`} href={guide.href}>{guide.link}<RiArrowRightSLine size={18} aria-hidden="true" /></Link> : null}
       </details>)}
     </div>
     <div className={styles.legal}>

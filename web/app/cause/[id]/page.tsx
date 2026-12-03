@@ -9,12 +9,14 @@ import { publicCauseV1PublishedDetail } from "@/lib/server/causeCampaignV1";
 import { publicCauseV2Detail, publicCauseV2Display } from "@/lib/server/causeCampaignV2";
 import { getMarketPrices } from "@/lib/server/marketPrices";
 import { publicCauseV2Activity } from "@/lib/server/causeV2Activity";
+import { causeV2HarnessDetail } from "@/lib/server/e2eHarness";
 import CauseV1DetailScreen from "@/components/screens/CauseV1DetailScreen";
 import CauseV2DetailScreen from "@/components/screens/CauseV2DetailScreen";
 import PrototypeCauseDetailScreen from "@/components/screens/PrototypeCauseDetailScreen";
 
 /** One verified read per request, shared by the page and its title. */
-const readCauseV2 = cache((id: string) => publicCauseV2Detail(id, { allowUnlisted: true }));
+// The dev/CI harness record (null in production) lets E2E drive the real route; everything else reads Stellar.
+const readCauseV2 = cache(async (id: string) => causeV2HarnessDetail(id) ?? publicCauseV2Detail(id, { allowUnlisted: true }));
 
 /** The tab and share preview name the cause (`Title · Salapi`). */
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
@@ -40,7 +42,8 @@ export default async function CauseAliasPage({ params, searchParams }: { params:
     if (donate === "1") redirect(`/donate/${id}`);
     const result = await readCauseV2(id.slice(3));
     if (!result.ok) notFound();
-    const [display, market, activity] = await Promise.all([publicCauseV2Display(result.campaign, result.contractId), getMarketPrices(),
+    const harness = causeV2HarnessDetail(id.slice(3));
+    const [display, market, activity] = await Promise.all([harness ? harness.display : publicCauseV2Display(result.campaign, result.contractId), getMarketPrices(),
       publicCauseV2Activity(result.contractId, result.campaign)]);
     const initialTab = tab === "proof" ? "Proof" : tab === "activity" ? "Activity" : tab === "reviews" ? "Reviews" : "Story";
     return <CauseV2DetailScreen display={display} key={`${id}:${tab ?? "story"}`} initialReport={report === "1"} contractId={result.contractId}

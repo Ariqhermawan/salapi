@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import ts from "typescript";
+import { arisanAvailability } from "../lib/arisan-availability.ts";
 
 type Element = { type: unknown; props: Record<string, unknown> };
 const jsx = (type: unknown, props: Record<string, unknown>): Element => ({ type, props });
@@ -49,6 +50,7 @@ test("desktop marketing footer reuses shared Stellar attribution instead of enla
       if (name === "next/link") return { default: "Link" };
       if (name === "next/image") return { default: "Image" };
       if (name === "@/components/ui/kit") return { Wordmark: "Wordmark", MakerLockup: "MakerLockup", PoweredByStellar: "PoweredByStellar" };
+      if (name === "@/lib/arisan-availability") return arisanAvailability(true);
       throw Error(`Unexpected marketing dependency: ${name}`);
     },
   });

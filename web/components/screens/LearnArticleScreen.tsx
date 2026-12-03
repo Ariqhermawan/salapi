@@ -13,6 +13,7 @@ import { useT } from "@/components/I18nProvider";
 import { LEARN, LEARN_X, type LearnTopicId } from "@/lib/learn-content";
 import { useGoBack } from "@/lib/ui/useGoBack";
 import { accountCopy } from "@/lib/i18n/revamp-account";
+import { closedArisanRoute } from "@/lib/arisan-availability";
 
 const CREAM = "#F2EFE7";
 const POSE: Record<LearnTopicId, MascotPose> = { fund: "point", circle: "wave", grow: "cheer" };
@@ -448,12 +449,13 @@ export default function LearnArticleScreen({ topic }: { topic: LearnTopicId }) {
           heading={X.howHeading}
           steps={xtopic.steps.map((st) => ({ t: st.t, s: st.s, doodle: spot(st.icon, { size: 32 }) }))}
         />
-        <LearnCTA
+        {/* Arisan is closed to new rooms in production: its guide has no "go to rooms" button. */}
+        {closedArisanRoute(CTA_ROUTE[topic]) ? null : <LearnCTA
           label={xtopic.cta.label}
           sub={xtopic.cta.sub}
           doodle={spot(xtopic.cta.icon, { size: 30, accent: "#fff" })}
           href={CTA_ROUTE[topic]}
-        />
+        />}
         <div style={{ marginTop: 24, textAlign: "center" }}>
           <a href="/docs" style={{ color: T.action, fontSize: 13, fontWeight: 700, display: "inline-block", marginBottom: 18 }}>Read public documentation ↗</a>
           <PoweredByStellar />

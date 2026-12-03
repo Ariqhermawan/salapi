@@ -1,35 +1,20 @@
 import { NextResponse } from "next/server";
 import { createSupabaseServer } from "@/lib/supabase/server";
 import { supabaseConfigured } from "@/lib/supabase/env";
-import { authRedirectPath } from "@/lib/authRedirect";
-import { safeAppFallback } from "@/lib/ui/app-navigation";
 import { isLocalPreview } from "@/lib/local-preview";
-import { prepareAuthenticatedWallet } from "@/lib/server/userWallet";
 import { hostHeaderName, isAdminHost } from "@/lib/admin-host";
-import { prepareSignupSource } from "@/lib/server/referrals";
-import { signupReturnPath } from "@/lib/referral";
+import { finishSignIn, postLoginTarget, storedAuthNext } from "@/lib/server/post-login";
 
 // OAuth redirect target: exchange the ?code for a session, then go to the app.
+// The Google ID-token path (completeGoogleSignIn) runs the same post-login steps.
 export async function GET(request: Request) {
   const { searchParams, origin } = new URL(request.url);
   const code = searchParams.get("code");
-  // Open-redirect guard: only accept a same-origin relative path. Reject
-  // protocol-relative ("//evil.com") and backslash ("/\evil.com") forms that
-  // browsers resolve to an external host once concatenated onto `origin`.
-  const cookieNext = request.headers.get("cookie")
-    ?.match(/(?:^|;\s*)salapi_auth_next=([^;]*)/)?.[1];
-  let storedNext: string | null = null;
-  if (cookieNext) {
-    try {
-      storedNext = decodeURIComponent(cookieNext);
-    } catch {
-      storedNext = null;
-    }
-  }
   const adminHost = isAdminHost(hostHeaderName(request.headers.get("host")));
-  const rawNext = authRedirectPath(storedNext ?? searchParams.get("next"));
-  const returnsToLandingRoot = !adminHost && (storedNext === "/" || (!storedNext && searchParams.get("next") === "/"));
-  const next = adminHost ? rawNext : returnsToLandingRoot ? "/" : safeAppFallback(rawNext);
+  // The stored destination survives the external OAuth hop and wins over the query. Both pass the same
+  // open-redirect guard (postLoginTarget).
+  const target = postLoginTarget(storedAuthNext(request.headers.get("cookie")) ?? searchParams.get("next"), adminHost);
+  const { next } = target;
 
   function redirect(path: string) {
     const response = NextResponse.redirect(`${origin}${path}`);
@@ -53,18 +38,7 @@ export async function GET(request: Request) {
       // Provider/cookie failures must remain retryable without exposing codes.
       return redirect(`/signin?error=oauth&next=${encodeURIComponent(next)}`);
     }
-    // The admin host needs only the session. Wallet setup, and its /wallet/setup
-    // recovery page, belong to the app host (that page is a 404 on admin.*).
-    if (adminHost) return redirect(next);
-    const destination = await prepareSignupSource(next).catch(() => null) ?? (returnsToLandingRoot ? "/" : signupReturnPath(next));
-    // The session is valid even if wallet setup is temporarily unavailable.
-    // Keep its cookies and original destination; never silently use demo keys.
-    try {
-      await prepareAuthenticatedWallet();
-    } catch {
-      return redirect(`/wallet/setup?next=${encodeURIComponent(destination)}`);
-    }
-    return redirect(destination);
+    return redirect(await finishSignIn(target));
   }
 
   return redirect(next);

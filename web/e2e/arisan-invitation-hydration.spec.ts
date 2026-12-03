@@ -5,6 +5,7 @@ import { assertLocalArisanFixtureTarget, isLocalArisanFixtureTarget } from "./he
 // No invite lookup, membership, signer, or financial action is submitted.
 test("invite input waits for hydration and retains the first accepted code", async ({ page, baseURL }, testInfo) => {
   test.skip(!isLocalArisanFixtureTarget(baseURL), "Isolated hydration QA must not target a live deployment");
+  test.skip(process.env.NEXT_PUBLIC_LOCAL_PREVIEW !== "1", "Arisan is closed to new rooms in production (owner, 3 Dec 2026)");
   assertLocalArisanFixtureTarget(baseURL);
   await page.setViewportSize({ width: 390, height: 844 });
   let release!: () => void;

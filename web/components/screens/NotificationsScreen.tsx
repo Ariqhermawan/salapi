@@ -2,23 +2,27 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useEffect, useRef } from "react";
-import { RiArrowLeftDownLine, RiArrowLeftSLine, RiArrowRightSLine, RiGroupLine, RiHandHeartLine, RiMegaphoneLine, RiSendPlaneLine } from "@remixicon/react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { RiArrowDownLine, RiArrowLeftDownLine, RiArrowRightSLine, RiArrowUpLine, RiDoorLockBoxLine, RiGroupLine, RiHandHeartLine, RiMegaphoneLine, RiSendPlaneLine, RiStarLine } from "@remixicon/react";
 import { useT } from "@/components/I18nProvider";
 import { activityCopy, activityDayLabel } from "@/lib/i18n/wallet-activity";
 import { inboxTime } from "@/lib/i18n/activity-receipts";
 import { isCauseReportId, isCauseReportStatus, isReportEntityType, isReportUuid, type CauseReportStatus } from "@/lib/cause-reports";
 import { useOwnedAccountRead } from "@/lib/ui/useOwnedAccountRead";
-import { activityStroopsToXlm, isWalletActivityCursor, USDC_TESTNET_ISSUER, USDC_TESTNET_SAC, walletActivityDetailHref, type WalletActivityContext, type WalletActivityItem, type WalletActivityResult } from "@/lib/wallet-activity";
+import { activityStroopsToXlm, isWalletActivityCursor, USDC_TESTNET_ISSUER, USDC_TESTNET_SAC, walletActivityDetailHref, type WalletActivityContext, type WalletActivityIdentity, type WalletActivityItem, type WalletActivityResult } from "@/lib/wallet-activity";
 import { ARISAN_GATHERING_UUID, arisanGatheringScope, arisanRoomHref, type ArisanGatheringInboxResult, type ArisanGatheringNotification } from "@/lib/arisan-gatherings";
 import { useGoBack } from "@/lib/ui/useGoBack";
+import { ScreenHeader } from "@/components/screens/AccountKit";
+import { causeNoticeRow, donatedCauseV2Ids, isNewNotice, markInboxSeen, newestNotice, readInboxMark, walletNotice, type CauseNotice, type InboxKind } from "@/lib/inbox";
+import { readInboxCauseNotices } from "@/app/inbox-actions";
+import { inboxCopy } from "@/lib/i18n/inbox";
 import styles from "./NotificationsScreen.module.css";
 
 const labels = {
-  en: { title: "Notifications", back: "Back", guestTitle: "Sign in to see notifications", help: "Payments and report updates show up here.", signIn: "Sign in", emptyTitle: "No notifications yet", emptyHelp: "Confirmed payments and report updates show up here.", today: "Today", earlier: "Earlier", loading: "Checking your notifications…", unavailable: "Some notifications could not be verified.", retry: "Try again", open: "Open", donation: "Your {amount} donation was confirmed", sent: "You sent {amount}", received: "You received {amount}", report: { received: "Your report was received", under_review: "Your report is under review", resolved: "Your report was resolved", no_action: "No action was taken on your report" }, cause: "Cause #{id}", recorded: "Recorded on Stellar" },
-  id: { title: "Notifikasi", back: "Kembali", guestTitle: "Masuk untuk melihat notifikasi", help: "Pembayaran dan update laporan akan muncul di sini.", signIn: "Masuk", emptyTitle: "Belum ada notifikasi", emptyHelp: "Pembayaran terkonfirmasi dan update laporan akan muncul di sini.", today: "Hari ini", earlier: "Sebelumnya", loading: "Memeriksa notifikasimu…", unavailable: "Sebagian notifikasi belum bisa diverifikasi.", retry: "Coba lagi", open: "Buka", donation: "Donasi {amount}-mu dikonfirmasi", sent: "Kamu mengirim {amount}", received: "Kamu menerima {amount}", report: { received: "Laporanmu telah diterima", under_review: "Laporanmu sedang ditinjau", resolved: "Laporanmu telah diselesaikan", no_action: "Tidak ada tindakan atas laporanmu" }, cause: "Galang dana #{id}", recorded: "Tercatat di Stellar" },
-  tl: { title: "Mga notification", back: "Bumalik", guestTitle: "Mag-sign in para makita ang notifications", help: "Dito lalabas ang mga bayad at update sa ulat.", signIn: "Mag-sign in", emptyTitle: "Wala pang notification", emptyHelp: "Dito lalabas ang mga kumpirmadong bayad at update sa ulat.", today: "Ngayon", earlier: "Mas maaga", loading: "Sinusuri ang notifications…", unavailable: "Hindi ma-verify ang ilang notification.", retry: "Subukan ulit", open: "Buksan", donation: "Kumpirmado ang donasyon mong {amount}", sent: "Nagpadala ka ng {amount}", received: "Nakatanggap ka ng {amount}", report: { received: "Natanggap ang ulat mo", under_review: "Sinusuri ang ulat mo", resolved: "Nalutas ang ulat mo", no_action: "Walang aksyong ginawa sa ulat mo" }, cause: "Fundraiser #{id}", recorded: "Naitala sa Stellar" },
-  vi: { title: "Thông báo", back: "Quay lại", guestTitle: "Đăng nhập để xem thông báo", help: "Thanh toán và cập nhật báo cáo sẽ xuất hiện tại đây.", signIn: "Đăng nhập", emptyTitle: "Chưa có thông báo", emptyHelp: "Thanh toán đã xác nhận và cập nhật báo cáo sẽ xuất hiện tại đây.", today: "Hôm nay", earlier: "Trước đó", loading: "Đang kiểm tra thông báo…", unavailable: "Không thể xác minh một số thông báo.", retry: "Thử lại", open: "Mở", donation: "Khoản quyên góp {amount} đã xác nhận", sent: "Bạn đã gửi {amount}", received: "Bạn đã nhận {amount}", report: { received: "Báo cáo của bạn đã được nhận", under_review: "Báo cáo của bạn đang được xem xét", resolved: "Báo cáo của bạn đã được xử lý", no_action: "Không có hành động nào được thực hiện" }, cause: "Mục đích gây quỹ #{id}", recorded: "Đã ghi trên Stellar" },
+  en: { title: "Notifications", back: "Back", guestTitle: "Sign in to see notifications", help: "Payments and cause news show up here.", signIn: "Sign in", emptyTitle: "No notifications yet", emptyHelp: "Payments and cause news show up here.", today: "Today", earlier: "Earlier", loading: "Checking your notifications…", unavailable: "Some notifications could not be verified.", retry: "Try again", open: "Open", report: { received: "Your report was received", under_review: "Your report is under review", resolved: "Your report was resolved", no_action: "No action was taken on your report" }, cause: "Cause #{id}", recorded: "Recorded on Stellar" },
+  id: { title: "Notifikasi", back: "Kembali", guestTitle: "Masuk untuk melihat notifikasi", help: "Pembayaran dan kabar galang dana muncul di sini.", signIn: "Masuk", emptyTitle: "Belum ada notifikasi", emptyHelp: "Pembayaran dan kabar galang dana muncul di sini.", today: "Hari ini", earlier: "Sebelumnya", loading: "Memeriksa notifikasimu…", unavailable: "Sebagian notifikasi belum bisa diverifikasi.", retry: "Coba lagi", open: "Buka", report: { received: "Laporanmu telah diterima", under_review: "Laporanmu sedang ditinjau", resolved: "Laporanmu telah diselesaikan", no_action: "Tidak ada tindakan atas laporanmu" }, cause: "Galang dana #{id}", recorded: "Tercatat di Stellar" },
+  tl: { title: "Mga notification", back: "Bumalik", guestTitle: "Mag-sign in para makita ang notifications", help: "Dito lalabas ang mga bayad at balita ng fundraiser.", signIn: "Mag-sign in", emptyTitle: "Wala pang notification", emptyHelp: "Dito lalabas ang mga bayad at balita ng fundraiser.", today: "Ngayon", earlier: "Mas maaga", loading: "Sinusuri ang notifications…", unavailable: "Hindi ma-verify ang ilang notification.", retry: "Subukan ulit", open: "Buksan", report: { received: "Natanggap ang ulat mo", under_review: "Sinusuri ang ulat mo", resolved: "Nalutas ang ulat mo", no_action: "Walang aksyong ginawa sa ulat mo" }, cause: "Fundraiser #{id}", recorded: "Naitala sa Stellar" },
+  vi: { title: "Thông báo", back: "Quay lại", guestTitle: "Đăng nhập để xem thông báo", help: "Thanh toán và tin tức gây quỹ sẽ xuất hiện tại đây.", signIn: "Đăng nhập", emptyTitle: "Chưa có thông báo", emptyHelp: "Thanh toán và tin tức gây quỹ sẽ xuất hiện tại đây.", today: "Hôm nay", earlier: "Trước đó", loading: "Đang kiểm tra thông báo…", unavailable: "Không thể xác minh một số thông báo.", retry: "Thử lại", open: "Mở", report: { received: "Báo cáo của bạn đã được nhận", under_review: "Báo cáo của bạn đang được xem xét", resolved: "Báo cáo của bạn đã được xử lý", no_action: "Không có hành động nào được thực hiện" }, cause: "Mục đích gây quỹ #{id}", recorded: "Đã ghi trên Stellar" },
 } as const;
 
 type Locale = keyof typeof labels;
@@ -37,7 +41,7 @@ type Report = {
 };
 type CauseReportsRead = { ok: true; ownerId: string; reports: Report[] };
 type WalletActivityRead = Extract<WalletActivityResult, { ok: true }>;
-type InboxEntry = { id: string; createdAt: string; title: string; subtitle: string; href: string; kind: "report" | "sent" | "received" | "donated" | "arisan"; unread?: boolean };
+type InboxEntry = { id: string; createdAt: string; title: string; subtitle: string; href: string; kind: InboxKind; unread?: boolean };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const REPORT_REASONS = ["fraud", "scam", "misleading_story", "money_not_used", "other"];
@@ -125,9 +129,28 @@ function validArisanInbox(value: unknown): value is Extract<ArisanGatheringInbox
     && value.delivery === "in_app";
 }
 
-function activitySubtitle(item: WalletActivityItem, copy: ReturnType<typeof activityCopy>, labelsForLocale: (typeof labels)[Locale]) {
+/** The public username the activity read attached to an address, checked like Activity checks it. */
+function identityHandles(activity: WalletActivityRead | null): Map<string, string> {
+  const handles = new Map<string, string>();
+  for (const entry of (Array.isArray(activity?.identities) ? activity.identities : []).slice(0, 12) as Partial<WalletActivityIdentity>[]) {
+    if (entry && typeof entry.address === "string" && /^G[A-Z2-7]{55}$/.test(entry.address)
+      && typeof entry.handle === "string" && /^[a-z0-9_]{3,32}$/.test(entry.handle)) handles.set(entry.address, entry.handle);
+  }
+  return handles;
+}
+
+/** The room a deposit line names: the room's public title, else its number. */
+function roomName(item: WalletActivityItem, copy: ReturnType<typeof activityCopy>) {
   const context = item.context;
-  if (!context) return labelsForLocale.recorded;
+  if (!context || !/^(?:arisan|paluwagan)-/.test(context.type)) return null;
+  if (context.title) return context.title;
+  return context.referenceId && context.type.startsWith("arisan-") ? copy("arisanName", { id: context.referenceId }) : null;
+}
+
+function activitySubtitle(item: WalletActivityItem, copy: ReturnType<typeof activityCopy>, labelsForLocale: (typeof labels)[Locale], locale: Locale, handle: string | null) {
+  const context = item.context;
+  // The line under the title names the transaction (source Notifications12: "Sent · @jamamam").
+  if (!context) return handle ? inboxCopy(locale, item.direction === "sent" ? "Sent · @{name}" : "Received · @{name}", { name: handle }) : labelsForLocale.recorded;
   if (context.title) return context.title;
   if (!context.referenceId) return copy(context.type);
   if (context.type.startsWith("campaign-")) return context.referenceId.startsWith("r")
@@ -137,10 +160,11 @@ function activitySubtitle(item: WalletActivityItem, copy: ReturnType<typeof acti
   return copy(context.type);
 }
 
-function inboxEntries(activity: WalletActivityRead | null, reports: CauseReportsRead | null, arisan: Extract<ArisanGatheringInboxResult, { ok: true }> | null, locale: Locale): InboxEntry[] {
+function inboxEntries(activity: WalletActivityRead | null, reports: CauseReportsRead | null, arisan: Extract<ArisanGatheringInboxResult, { ok: true }> | null, locale: Locale, causes: CauseNotice[] = []): InboxEntry[] {
   const copy = activityCopy(locale);
   const text = labels[locale];
   const entries: InboxEntry[] = [];
+  for (const notice of causes) entries.push({ id: `cause:${notice.kind}:${notice.campaignId}:${notice.kind === "rate" ? notice.stage : 0}`, createdAt: notice.at, ...causeNoticeRow(notice, locale) });
   for (const report of reports?.reports ?? []) entries.push({
     id: `report:${report.id}`,
     createdAt: report.statusUpdatedAt,
@@ -162,18 +186,20 @@ function inboxEntries(activity: WalletActivityRead | null, reports: CauseReports
       unread: !notification.readAt,
     });
   }
+  const handles = identityHandles(activity);
   for (const item of activity?.items ?? []) {
     const amount = `${activityStroopsToXlm(item.amountStroops)} ${item.asset.code}`;
-    const donation = item.direction === "sent" && (item.context?.type === "campaign-donation" || item.context?.type === "disaster-contribution");
+    const handle = item.counterparty && !item.context ? handles.get(item.counterparty) ?? null : null;
+    const notice = walletNotice(item, amount, locale, handle, roomName(item, copy));
     entries.push({
       id: `activity:${item.id}`,
       createdAt: item.createdAt,
-      title: donation ? text.donation.replace("{amount}", amount) : (item.direction === "sent" ? text.sent : text.received).replace("{amount}", amount),
-      subtitle: activitySubtitle(item, copy, text),
+      title: notice.title,
+      subtitle: activitySubtitle(item, copy, text, locale, handle),
       // A notice opens its own receipt (Notifications12); only a movement with no receipt route
       // falls back to the transaction page.
       href: walletActivityDetailHref(item) ?? `/tx/${item.hash.toLowerCase()}`,
-      kind: donation ? "donated" : item.direction,
+      kind: notice.kind,
     });
   }
   return entries.sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
@@ -191,7 +217,12 @@ function notificationGroups(entries: InboxEntry[], locale: Locale, today: string
   return groups;
 }
 
-const FEED_ICON = { report: RiMegaphoneLine, arisan: RiGroupLine, sent: RiSendPlaneLine, received: RiArrowLeftDownLine, donated: RiHandHeartLine } as const;
+/** One round icon per kind (source `FeedIcon`). */
+const FEED_ICON: Record<InboxKind, typeof RiMegaphoneLine> = {
+  report: RiMegaphoneLine, arisan: RiGroupLine, sent: RiSendPlaneLine, received: RiArrowLeftDownLine, donated: RiHandHeartLine,
+  vault: RiDoorLockBoxLine, room: RiGroupLine, topup: RiArrowDownLine, withdraw: RiArrowUpLine, payout: RiArrowLeftDownLine,
+  rate: RiStarLine, live: RiMegaphoneLine,
+};
 
 export default function NotificationsScreen() {
   const { locale } = useT();
@@ -201,12 +232,24 @@ export default function NotificationsScreen() {
   const causeReports = useOwnedAccountRead("/api/cause-reports", validCauseReports);
   const arisanInbox = useOwnedAccountRead("/api/arisan/gatherings/inbox", validArisanInbox);
   const arisanStatus = arisanInbox.status;
+  // Cause v2 news for this wallet (source Notifications12): "Rate the proof" on a stage it gave to, "<cause> is live"
+  // for a cause it created. Read from the chain once the account's donations are known.
+  const [causeNotices, setCauseNotices] = useState<{ ownerId: string; notices: CauseNotice[] } | null>(null);
+  const donatedKey = walletActivity.status === "ready" && walletActivity.value ? donatedCauseV2Ids(walletActivity.value.items).join(",") : null;
+  useEffect(() => {
+    if (donatedKey === null) return;
+    let alive = true;
+    void readInboxCauseNotices(donatedKey ? donatedKey.split(",") : []).then(result => {
+      if (alive && result.ok) setCauseNotices({ ownerId: result.ownerId, notices: result.notices });
+    }).catch(() => {});
+    return () => { alive = false; };
+  }, [donatedKey]);
   const arisanValue = arisanInbox.value;
   const refreshArisan = arisanInbox.refresh;
   const handledArisanOwner = useRef<string | null>(null);
   const guest = walletActivity.status === "guest" && causeReports.status === "guest" && arisanStatus === "guest";
   const loading = walletActivity.status === "loading" || causeReports.status === "loading" || arisanStatus === "loading";
-  const owners = [walletActivity.value?.ownerId, causeReports.value?.ownerId, arisanValue?.ownerId].filter((value): value is string => Boolean(value));
+  const owners = [walletActivity.value?.ownerId, causeReports.value?.ownerId, arisanValue?.ownerId, causeNotices?.ownerId].filter((value): value is string => Boolean(value));
   const ownerMismatch = new Set(owners).size > 1;
   const statuses = [walletActivity.status, causeReports.status, arisanStatus];
   const authMismatch = statuses.some(status => status === "guest") && !statuses.every(status => status === "guest");
@@ -236,16 +279,20 @@ export default function NotificationsScreen() {
   }, [arisanStatus, arisanValue, refreshArisan, ownerMismatch, authMismatch]);
   const entries = inboxEntries(ownerMismatch || authMismatch || walletActivity.status !== "ready" ? null : walletActivity.value,
     ownerMismatch || authMismatch || causeReports.status !== "ready" ? null : causeReports.value,
-    ownerMismatch || authMismatch || arisanStatus !== "ready" ? null : arisanValue, locale as Locale);
+    ownerMismatch || authMismatch || arisanStatus !== "ready" ? null : arisanValue, locale as Locale,
+    ownerMismatch || authMismatch ? [] : causeNotices?.notices ?? []);
   const groups = notificationGroups(entries, locale as Locale, copy.today, copy.earlier);
+  // A notice since the last visit carries a dot; opening the inbox is the visit (source Notifications12, `unseen`).
+  // The baseline is read once per account, before this visit marks everything seen.
+  const owner = !guest && !loading && !unavailable && owners.length ? owners[0] : null;
+  const seenAt = useMemo(() => owner ? readInboxMark(owner).seenAt : null, [owner]);
+  const newest = newestNotice(entries.map(entry => entry.createdAt));
+  useEffect(() => { if (owner) markInboxSeen(owner, newest); }, [owner, newest]);
   const refresh = () => { walletActivity.refresh(); causeReports.refresh(); refreshArisan(); };
 
   return <div className={styles.screen}>
-    <header className={styles.header}>
-      <button type="button" className={styles.back} aria-label={copy.back} onClick={goBack}><RiArrowLeftSLine size={20} aria-hidden="true" /></button>
-      <h1>{copy.title}</h1>
-    </header>
-    <main className={styles.body}>
+    <ScreenHeader title={copy.title} onBack={goBack} backLabel={copy.back} />
+    <div className={styles.body}>
       {guest ? <section className={styles.empty}>
         <Image className={styles.emptyArt} src="/illustrations/empty-bell.png" alt="" width={240} height={240} />
         <h2>{copy.guestTitle}</h2>
@@ -271,13 +318,13 @@ export default function NotificationsScreen() {
                   <strong className={styles.title}>{entry.title}</strong>
                   <span className={styles.subtitle}>{entry.subtitle}</span>
                 </span>
-                <span className={styles.time}><time dateTime={entry.createdAt}>{inboxTime(entry.createdAt, locale as Locale)}</time>{entry.unread ? <span className={styles.unread} role="img" aria-label={unreadLabels[locale as Locale]} /> : null}</span>
+                <span className={styles.time}><time dateTime={entry.createdAt}>{inboxTime(entry.createdAt, locale as Locale)}</time>{entry.unread ?? isNewNotice(entry.createdAt, seenAt) ? <span className={styles.unread} role="img" aria-label={unreadLabels[locale as Locale]} /> : null}</span>
                 <span className={styles.chev} aria-hidden="true"><RiArrowRightSLine size={18} /></span>
               </Link>
             </li>;
           })}</ul>
         </section>)}
       </>}
-    </main>
+    </div>
   </div>;
 }

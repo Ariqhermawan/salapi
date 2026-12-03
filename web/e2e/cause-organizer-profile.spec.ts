@@ -88,11 +88,11 @@ test("Organizer shows verified public history in the prototype layout", async ({
 
   const panels = page.getByRole("tabpanel");
   const identity = page.getByRole("region", { name: "Organizer profile" });
-  // 18 XLM across the four published causes plus 2 XLM of legacy D4 history,
-  // converted once from the summed stroops: never a raw XLM figure here.
-  await expect(identity.getByText("≈ $5.00 USDC", { exact: true })).toBeVisible();
-  await expect(panels.getByText("≈ $0.75 USDC", { exact: true }).first()).toBeVisible();
-  await expect(panels.getByText(/raised of \$25\.00/).first()).toBeVisible();
+  // 18 XLM across the four published causes plus 2 XLM of legacy D4 history, converted once from the summed
+  // stroops and written as the prototype writes it ("$5.00"); the estimate is said to assistive technology.
+  await expect(identity.locator("dd").first()).toHaveText("$5.00, market estimate");
+  await expect(panels.getByText(/^0\.75 USDC/).first()).toBeVisible();
+  await expect(panels.getByText(/raised of 25\.00/).first()).toBeVisible();
   await expect(identity.getByText("Rated 4.6 by 5 donors", { exact: true })).toBeVisible();
   // Donate opens the Donate amount screen of the cause in view (source #/donate/:id).
   await expect(identity.getByRole("link", { name: "Donate" })).toHaveAttribute("href", "/donate/v2-9");
@@ -103,7 +103,8 @@ test("Organizer shows verified public history in the prototype layout", async ({
   await identity.getByRole("button", { name: "How Total raised adds up" }).click();
   const sheet = page.getByRole("dialog", { name: "Total raised" });
   await expect(sheet.getByText("Total · 5 causes")).toBeVisible();
-  await expect(sheet.getByText("≈ $5.00 USDC", { exact: true })).toBeVisible();
+  await expect(sheet.getByText(/^\$5\.00/).first()).toBeVisible();
+  await expect(sheet).not.toContainText("≈");
   await expect(sheet.locator("img")).toHaveCount(4);
   await sheet.getByRole("button", { name: "Got it" }).click();
 

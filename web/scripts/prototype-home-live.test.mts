@@ -14,6 +14,7 @@ const homeToasts: string[] = [];
 import { PROTOTYPE_CAUSES } from "../lib/prototype-causes.ts";
 import { openHomeCauses, type HomeCauseCatalog } from "../lib/home-campaigns.ts";
 import { estimateUsdc, formatMarketValue, validateMarketPrices, type MarketPriceResult } from "../lib/market-prices.ts";
+import { arisanAvailability } from "../lib/arisan-availability.ts";
 
 type HomeLiveData = {
   guest: boolean;
@@ -29,6 +30,13 @@ type HomeLiveData = {
 };
 
 const source = readFileSync(new URL("../components/screens/PrototypeHomeScreen.tsx", import.meta.url), "utf8");
+// On-page Google sign-in (its own tests: scripts/google-signin.test.mts); Home only places it on the guest card.
+let googleConfig: { clientId: string } | null = null;
+const googleSignInModule = {
+  default: (props: { variant: string; next: string; fallback: React.ReactNode }) =>
+    React.createElement("div", { "data-google-signin": props.variant, "data-next": props.next }, props.fallback),
+  googleSignInConfig: () => googleConfig,
+};
 const code = ts.transpileModule(source, {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX },
 }).outputText;
@@ -71,9 +79,11 @@ function render(liveData?: HomeLiveData) {
           "data-cause-ids": live.map(cause => cause.id).join(","),
         }, "Recent campaign activity");
       } };
+      if (name === "@/components/GoogleSignIn") return googleSignInModule;
       if (name === "@/components/HomeCausePicks") return { default: ({ causes }: { causes: { id: string; title: string }[] }) => React.createElement("div",
         { "data-testid": "home-cause-picks" }, causes.map(cause => React.createElement("a", { key: cause.id, href: `/cause-v1/${cause.id}` }, cause.title))) };
       if (name === "./PrototypeHomeScreen.module.css") return { default: new Proxy({}, { get: (_target, key) => String(key) }) };
+      if (name === "@/lib/arisan-availability") return arisanAvailability(true);
       throw new Error(`Unexpected Home dependency: ${name}`);
     },
   });
@@ -154,7 +164,9 @@ function renderInteractive(data: HomeLiveData, options: LiveHomeOptions = {}) {
       }) };
       if (name === "@/lib/market-prices") return { estimateUsdc, formatMarketValue, validateMarketPrices };
       if (name === "@/components/HomeDonationTicker" || name === "@/components/HomeCausePicks") return { default: () => null };
+      if (name === "@/components/GoogleSignIn") return googleSignInModule;
       if (name === "./PrototypeHomeScreen.module.css") return { default: new Proxy({}, { get: (_target, key) => String(key) }) };
+      if (name === "@/lib/arisan-availability") return arisanAvailability(true);
       throw new Error(`Unexpected Home dependency: ${name}`);
     },
     window: {
@@ -263,6 +275,25 @@ test("guest wallet actions route through sign in and never render a wallet value
   assert.match(html, /href="\/signin\?next=%2Fsend"/);
   assert.doesNotMatch(html, /data-home-balance|Balance shown in/);
   assert.doesNotMatch(html, /data-testid="home-donation-ticker"/);
+});
+
+test("guest card offers on-page Google sign-in only when it is configured, with the Sign in link as fallback", () => {
+  const guest = { guest: true, handle: null, wallet: null, walletLoading: false, walletError: "", vaultBalanceStroops: null, vaultLoading: false,
+    catalog: { status: "loading" as const, now: "0", causes: [] }, onRetryWallet() {}, onRetryCatalog() {} };
+  const link = /<a href="\/signin\?next=%2Fapp"[^>]*>Sign in with Google<\/a>/;
+  try {
+    googleConfig = null;
+    const plain = render(guest);
+    assert.match(plain, link);
+    assert.doesNotMatch(plain, /data-google-signin/);
+    googleConfig = { clientId: "123456789012-abcdefghijklmnopqrstuvwxyz012345.apps.googleusercontent.com" };
+    const gis = render(guest);
+    assert.match(gis, /<div data-google-signin="home" data-next="\/app">/);
+    assert.match(gis, link, "the Sign in link stays the fallback");
+    assert.doesNotMatch(render(liveData()), /data-google-signin|Guest account/);
+  } finally {
+    googleConfig = null;
+  }
 });
 
 test("signed-in Home uses exact wallet stroops, live USDC estimates, and the source price sheet", () => {

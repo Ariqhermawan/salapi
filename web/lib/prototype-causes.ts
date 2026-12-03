@@ -21,6 +21,8 @@ export type PrototypeCause = {
   raised: number;
   target: number;
   raisedDisplay?: string;
+  /** The raised figure is an XLM→USDC market estimate; cards say so to assistive technology. */
+  raisedEstimate?: boolean;
   targetDisplay?: string;
   progressPercentOverride?: number;
   donors: number;

@@ -24,20 +24,27 @@
 .identityCopy .walletLink { padding: 12px 0; margin-block: -10px -12px; }
 .actions { display: flex; align-items: stretch; gap: 8px; margin-top: 16px; }
 .actions > :is(button:first-child, a) { min-width: 0; flex: 1; }
-.donate, .flag { border: 1px solid var(--sl-line); background: var(--sl-surface); color: var(--sl-ink); }
-.follow, .donate { display: grid; min-height: 52px; place-items: center; border-radius: 999px; font-size: 16px; font-weight: 600; }
+/* Prototype .btn / .btn-secondary: 16/24 medium; the secondary buttons in the quiet text colour. */
+.donate, .flag { border: 1px solid var(--sl-line); background: var(--sl-surface); color: var(--sl-sub); }
+.follow, .donate { display: grid; min-height: 52px; place-items: center; border-radius: 999px; font-size: 16px; font-weight: 500; line-height: 24px; letter-spacing: -.011em; }
 .flag { width: 52px; height: 52px; }
 .figures { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 16px -16px 0; border-top: 1px solid var(--sl-line); text-align: center; }
 .figures > div { min-width: 0; padding: 12px 6px; }
 .figures > div + div + div { border-inline-start: 1px solid var(--sl-line); }
 .figures .leadFigure { grid-column: 1 / -1; padding: 14px 12px; border-bottom: 1px solid var(--sl-line); }
 .figures dt { color: var(--sl-sub); font-size: 14px; line-height: 20px; }
-.figures dd { margin: 0; font-size: 20px; font-weight: 600; line-height: 26px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+/* Prototype .og-fig-n: 600 24/30, the lead figure 32/40. */
+.figures dd { margin: 0; font-size: 24px; font-weight: 600; line-height: 30px; letter-spacing: -.02em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .leadFigure dt { display: flex; align-items: center; justify-content: center; gap: 4px; }
-.leadFigure dt button { position: relative; display: grid; width: 24px; height: 24px; place-items: center; color: var(--sl-primary); }
+.leadFigure dt button { position: relative; display: grid; width: 24px; height: 24px; place-items: center; color: var(--sl-sub); }
 .leadFigure dt button::after { position: absolute; inset: -10px; content: ""; }
 .leadFigure dd { font-size: 32px; line-height: 40px; }
-.leadFigure small { color: var(--sl-primary); font-size: 14px; line-height: 20px; }
+/* Prototype .og-fig-s: 500 11/14 in the primary colour. */
+.leadFigure small { display: block; margin-top: 4px; color: var(--sl-primary); font-size: 11px; font-weight: 500; line-height: 14px; }
+/* Prototype rating figure: the star, "4.9" at the figure size, "(133)" at 14/20 in the quiet colour. */
+.figures dd :global(.sl-organizer-rating) { gap: 0; font: inherit; }
+.figures dd :global(.sl-organizer-rating) > svg { width: 18px; height: 18px; margin-right: 4px; color: #f5a524; }
+.figures dd :global(.sl-organizer-rating) > span[aria-hidden]:nth-of-type(2) { margin-left: 4px; color: var(--sl-sub); font-size: 14px; font-weight: 400; line-height: 20px; letter-spacing: 0; }
 
 .tabs, .layout { display: flex; gap: 4px; padding: 4px; border-radius: 10px; background: #ebebeb; }
 .tabs { margin-top: 4px; }

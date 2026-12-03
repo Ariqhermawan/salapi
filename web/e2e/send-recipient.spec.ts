@@ -28,9 +28,14 @@ async function fixture(page: Page, options: {
   mockSuccess?: boolean;
   suggestions?: { username: string; wallet: string }[];
   suggestionsUnavailable?: boolean;
+  prepare?: object;
+  confirm?: object;
 } = {}) {
   let releaseLookup!: () => void, releasePhoto!: () => void;
   const lookupGate = new Promise<void>(resolve => { releaseLookup = resolve; });
+  // The mount effect asks for the sender's handle: once it does, the form is hydrated and typing sticks.
+  let hydrated!: () => void;
+  const hydration = new Promise<void>(resolve => { hydrated = resolve; });
   const photoGate = new Promise<void>(resolve => { releasePhoto = resolve; });
   const calls = { lookups: 0, photos: 0, suggestions: 0, writes: 0 };
   const quoteRequests: Array<number | null> = [];
@@ -73,20 +78,20 @@ async function fixture(page: Page, options: {
     const name = names.get(request.headers()["next-action"]);
     const args = JSON.parse(request.postData() ?? "[]");
     let result: unknown = null;
-    if (name === "myHandle") result = "ariqhermawan";
+    if (name === "myHandle") { result = "ariqhermawan"; hydrated(); }
     else if (name === "lookupRecipient") {
       calls.lookups++; if (options.slowLookup) await lookupGate;
       result = options.result ?? { ok: true, username: args[0], address };
     } else if (name === "prepareUsernameSend") {
       preparations.push(args); preparedAmount = args[1];
-      result = { ok: true, intentId, sender, username: args[0], recipient: args[2], amountStroops: args[1],
+      result = options.prepare ?? { ok: true, intentId, sender, username: args[0], recipient: args[2], amountStroops: args[1],
         feeStroops: "100", expiresAt: "2099-01-01T00:00:00.000Z" };
     } else if (name === "confirmUsernameSend") {
       calls.writes++;
       submitted.push(args);
-      result = options.mockSuccess && args.length === 1 && args[0] === intentId
+      result = options.confirm ?? (options.mockSuccess && args.length === 1 && args[0] === intentId
         ? { ok: true, to: address, hash: receiptHash, link: explorer, amountStroops: preparedAmount }
-        : { ok: false, error: "Financial writes are blocked in this fixture" };
+        : { ok: false, error: "Financial writes are blocked in this fixture" });
     } else if (name === "cancelUsernameSend") result = { ok: true };
     else {
       calls.writes++;
@@ -98,6 +103,7 @@ async function fixture(page: Page, options: {
   await page.goto("/send", { waitUntil: "domcontentloaded" });
   const main = page.locator("#app-content");
   await expect(main.getByRole("heading", { name: "Send money", exact: true })).toBeVisible();
+  await hydration;
   await expect(main.getByLabel("Choose your username", { exact: true })).toHaveCount(0);
   await page.evaluate(() => document.fonts.ready); // assert layout after font metrics settle, not fallback-only
   await main.getByLabel("Amount · USD", { exact: true }).fill("5");
@@ -471,4 +477,53 @@ test("a rebound optional identity invalidates the review before any transfer can
   await expect(f.main.getByRole("alert")).toContainText("recipient changed");
   await expect(f.main.getByRole("button", { name: "Send", exact: true })).toHaveCount(0);
   expect(f.calls.writes).toBe(0);
+});
+
+test("the server's balance answer (amount plus network fee) lands under the amount with its limit, not under the username", async ({ page }) => {
+  // The server rereads the wallet and adds the network fee: 2 XLM spendable at $0.125 is $0.25, less than the $1.00 reviewed.
+  const f = await fixture(page, { prepare: { ok: false, code: "insufficient_balance", reason: "balance", spendableStroops: "20000000",
+    limitStroops: "19999900", reserveStroops: "10000000", feeStroops: "100",
+    error: "Your balance is too low for this amount and the Stellar network fee. Nothing was submitted." } });
+  await f.main.getByLabel("Amount · USD", { exact: true }).fill("1.00");
+  await f.main.getByLabel("To", { exact: true }).fill("imam");
+  const review = page.getByRole("button", { name: "Review transfer", exact: true });
+  await review.click();
+  const line = f.main.locator("[data-shortfall]");
+  await expect(line).toHaveAttribute("data-shortfall", "balance");
+  // The limit is spendable less the fee, floored: 1.999990 XLM at $0.125 is $0.2499.
+  await expect(line).toHaveText("More than your balance of $0.24 (≈ 1.99 XLM).");
+  await expect(review).toBeDisabled();
+  await expect(f.main.getByRole("article", { name: "Transfer review details" })).toHaveCount(0);
+  await expect(f.main).not.toContainText("Nothing was submitted");
+  expect(f.submitted).toEqual([]);
+  // A new amount clears the server's answer for the old one.
+  await f.main.getByLabel("Amount · USD", { exact: true }).fill("1.50");
+  await expect(line).toHaveCount(0);
+});
+
+test("a Send rejected for its balance at submit returns to the form with the reserve named, never a network code", async ({ page }) => {
+  const f = await fixture(page, { confirm: { ok: false, code: "insufficient_balance", reason: "reserve", spendableStroops: "5000000",
+    limitStroops: "4999900", reserveStroops: "15000000", feeStroops: "100", error: "Your balance was too low when this was submitted. Nothing was moved." } });
+  await f.main.getByLabel("Amount · USD", { exact: true }).fill("5");
+  await f.main.getByLabel("To", { exact: true }).fill("imam");
+  await page.getByRole("button", { name: "Review transfer", exact: true }).click();
+  await f.main.getByRole("button", { name: "Send", exact: true }).click();
+  const line = f.main.locator("[data-shortfall]");
+  await expect(line).toHaveAttribute("data-shortfall", "reserve");
+  await expect(line).toHaveText("Stellar keeps 1.50 XLM in your wallet as a minimum reserve, so you can use up to $0.06 (≈ 0.49 XLM).");
+  await expect(f.main).not.toContainText(/tx_|op_|resultXdr|txInsufficient/);
+});
+
+test("an unreadable balance at Review shows under the amount with a retry, not as a username error", async ({ page }) => {
+  const f = await fixture(page, { prepare: { ok: false, code: "balance_unavailable", error: "Your available balance could not be confirmed. No transfer was prepared." } });
+  await f.main.getByLabel("Amount · USD", { exact: true }).fill("1.00");
+  await f.main.getByLabel("To", { exact: true }).fill("imam");
+  await page.getByRole("button", { name: "Review transfer", exact: true }).click();
+  const note = f.main.locator("[data-balance-unconfirmed]");
+  await expect(note).toContainText("Your available balance could not be confirmed. No transfer was prepared.");
+  await expect(note.getByRole("button", { name: "Try again", exact: true })).toBeVisible();
+  await expect(f.main.getByLabel("To", { exact: true })).not.toHaveAttribute("aria-invalid", "true");
+  expect(f.preparations).toHaveLength(1);
+  await note.getByRole("button", { name: "Try again", exact: true }).click();
+  await expect.poll(() => f.preparations.length).toBe(2);
 });

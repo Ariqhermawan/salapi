@@ -7,6 +7,7 @@ import { Keypair, StrKey } from "@stellar/stellar-sdk";
 import * as money from "../lib/money.ts";
 import * as arisanGatherings from "../lib/arisan-gatherings.ts";
 import { arisanRoomPage } from "../lib/arisan-list.ts";
+import * as spendCheck from "../lib/spend-check.ts";
 
 const caller = Keypair.fromRawEd25519Seed(Buffer.alloc(32, 31)).publicKey();
 const other = Keypair.fromRawEd25519Seed(Buffer.alloc(32, 32)).publicKey();
@@ -22,7 +23,9 @@ type Room = {
   cadence: unknown; first_kocok: number; join_deadline: number; status: unknown;
   member_count: number; round: number;
 };
+// arisanOpen: false reproduces production, where Arisan takes no new rooms or members (3 Dec 2026).
 type Options = {
+  arisanOpen?: boolean;
   preview?: boolean; configured?: boolean; adminConfigured?: boolean; user?: unknown;
   authError?: unknown; authThrows?: boolean; clientThrows?: boolean;
   publicKey?: unknown; walletMissing?: boolean; walletError?: unknown; walletThrows?: boolean;
@@ -64,7 +67,7 @@ function setup(options: Options = {}) {
   };
   const authorization = load<{ authenticatedArisanWallet(): Promise<{ ok: boolean; ownerId?: string; publicKey?: string; error?: string }> }>(authorizationCode, {
     "server-only": {}, "@stellar/stellar-sdk": { StrKey },
-    "@/lib/local-preview": { isLocalPreview: options.preview ?? false },
+    "@/lib/local-preview": { isLocalPreview: options.preview ?? false, arisanNewRoomsOpen: options.arisanOpen ?? true },
     "@/lib/supabase/env": { supabaseConfigured: () => options.configured ?? true, supabaseAdminConfigured: () => options.adminConfigured ?? true },
     "@/lib/supabase/server": { createSupabaseServer: async () => {
       if (options.clientThrows) throw new Error(diagnostics);
@@ -147,10 +150,11 @@ function setup(options: Options = {}) {
       stroopsToPesos: (value: bigint) => Number(value) * 6.5 / 10_000_000,
       fmtPeso: (value: number) => String(value), txLink: (value: string) => `https://stellar.expert/explorer/testnet/tx/${value}`,
     },
-    "@/lib/money": money, "@/lib/arisan-gatherings": arisanGatherings, "@/lib/local-preview": { isLocalPreview: options.preview ?? false },
+    "@/lib/money": money, "@/lib/arisan-gatherings": arisanGatherings, "@/lib/local-preview": { isLocalPreview: options.preview ?? false, arisanNewRoomsOpen: options.arisanOpen ?? true },
     "@/lib/arisan-list": { arisanRoomPage }, "./disaster-actions": {},
     "@/lib/recipient-review": {}, "@/lib/server/xlmDeposit": {}, "@/lib/server/walletActivity": {},
     "@/lib/server/confirmationIntent": {},
+    "@/lib/spend-check": spendCheck,
     "@/lib/server/accountSpending": { readAccountSpending: async () => ({ ok: false, balance: { availableStroops: "0" } }) },
     "@/lib/server/arisanCommitment": { deriveArisanSecret: () => new Uint8Array(32), createArisanCommitment: () => new Uint8Array(32) },
   }, { Date: class extends Date { static now() { return now * 1000; } }, crypto: { getRandomValues: (value: Uint8Array) => value.fill(2) } });
@@ -309,6 +313,18 @@ test("a valid join sends only the reviewed room/code and authenticated saved sig
   assert.equal(calls.sends[0].secret, "ISOLATED_OWN_KEY"); assert.equal(calls.sends[0].method, "join_room");
   assert.deepEqual(Array.from(calls.sends[0].args), [1, "FAM234", caller]);
   assert.doesNotMatch(JSON.stringify(result), /ISOLATED_OWN|ISOLATED_PRIVATE|private-photo|private@example/);
+});
+
+test("production takes no new Arisan rooms or members before any signer or contract access", async () => {
+  const { actions, calls } = setup({ arisanOpen: false });
+  const create = await actions.arisanCreate({ name: "Closed", memberTarget: 4, share: { amount: "10", currency: "en" }, cadence: "Weekly" } as never);
+  const join = await actions.arisanJoin(invitation);
+  for (const result of [create, join] as { ok: boolean; error?: string; errorKey?: string }[]) {
+    assert.equal(result.ok, false);
+    assert.equal(result.errorKey, "arisan.closedNotice");
+    assert.equal(result.error, "Arisan is closed to new rooms for now. Existing rooms stay open to their members.");
+  }
+  assert.equal(calls.signers, 0); assert.equal(calls.sends.length, 0);
 });
 
 test("own-wallet Arisan mutations fail closed for guests, missing custody and signer identity changes", async () => {

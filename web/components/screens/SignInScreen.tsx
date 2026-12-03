@@ -18,12 +18,15 @@ import { isLocalPreview } from "@/lib/local-preview";
 import { initializeWallet } from "@/app/wallet-setup-actions";
 import { applySignInReferral } from "@/app/referral-actions";
 import { signupReturnPath } from "@/lib/referral";
+import GoogleSignIn, { googleSignInConfig, type GoogleSignInConfig } from "@/components/GoogleSignIn";
 import styles from "./SignInPreview.module.css";
 
 /** Figma v4.0 · 01 Sign in (source `Arrive.tsx`, `SignIn01`). Google signs in and continues to `next`;
  *  Cancel goes back to the screen the person was on (source `backOut`), never on to `next`. A referral
- *  link shows who invited the person (01b). The email path is kept for accounts that use it. */
-export default function SignInScreen({ invitedBy = null }: { invitedBy?: string | null }) {
+ *  link shows who invited the person (01b). The email path is kept for accounts that use it.
+ *  With NEXT_PUBLIC_GOOGLE_WEB_CLIENT_ID set, Google signs in on this page (GoogleSignIn) and the redirect
+ *  flow below stays the fallback; unset, this screen is exactly the redirect flow. */
+export default function SignInScreen({ invitedBy = null, googleHarness = null }: { invitedBy?: string | null; googleHarness?: GoogleSignInConfig | null }) {
   const router = useRouter();
   const { t, locale } = useT();
   const m = moneyCopy(locale);
@@ -33,6 +36,7 @@ export default function SignInScreen({ invitedBy = null }: { invitedBy?: string 
   const requestedNext = searchParams?.get("next") ?? null;
   const [pending, start] = useTransition();
   const [busy, setBusy] = useState(false);
+  const [googleBusy, setGoogleBusy] = useState(false);
   const [emailMode, setEmailMode] = useState(false);
   const submitting = useRef(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -52,7 +56,8 @@ export default function SignInScreen({ invitedBy = null }: { invitedBy?: string 
     searchParams?.get("error") === "oauth" ? t("signin.oauthError") : null;
   const authError = submitError ?? urlError;
 
-  const enter = () => start(() => void router.push(next));
+  // Sign-in hands over to the screen it was for: replace, so Back from there never reopens Sign in.
+  const enter = () => start(() => void router.replace(next));
 
   async function google() {
     if (submitting.current) return;
@@ -91,7 +96,8 @@ export default function SignInScreen({ invitedBy = null }: { invitedBy?: string 
         setSubmitError(error.message || m("Couldn't start Google sign-in."));
       } else if (data.url) {
         const target = window.top ?? window;
-        target.location.assign(data.url);
+        // Replace Sign in with the provider hop, so Back after returning signed in does not reopen it.
+        target.location.replace(data.url);
       } else {
         submitting.current = false;
         setBusy(false);
@@ -134,8 +140,8 @@ export default function SignInScreen({ invitedBy = null }: { invitedBy?: string 
       }
       // A full navigation makes server-rendered wallet/role data use the new
       // session cookies, rather than reusing an anonymous router cache entry.
-      // eslint-disable-next-line @next/next/no-location-assign-relative-destination
-      window.location.assign(destination);
+      // Replaced, not pushed: Back from the destination returns to where Sign in was opened from.
+      window.location.replace(destination);
     } catch {
       setSubmitError(t("signin.passwordError"));
     } finally {
@@ -144,7 +150,15 @@ export default function SignInScreen({ invitedBy = null }: { invitedBy?: string 
     }
   }
 
-  const working = pending || busy;
+  const working = pending || busy || googleBusy;
+  // On-page Google sign-in (GIS), or null for the redirect button alone. The harness is local/CI only.
+  const gis = googleHarness ?? googleSignInConfig();
+  const redirectButton = (
+    <button type="button" className={`${styles.btn} ${configured ? styles.google : styles.primary}`} disabled={working} aria-busy={working || undefined} onClick={google}>
+      {working && !emailMode ? <span className={styles.spinner} aria-hidden="true" /> : configured ? <RiGoogleFill size={18} aria-hidden="true" /> : null}
+      {isLocalPreview ? m("Enter local preview") : !configured ? m("Explore demo") : busy && !emailMode ? t("signin.redirecting") : t("signin.google")}
+    </button>
+  );
 
   return (
     <div className={styles.screen}>
@@ -164,10 +178,9 @@ export default function SignInScreen({ invitedBy = null }: { invitedBy?: string 
         {authError ? <div className={styles.alert} role="alert">{moneyMessage(locale, authError)}</div> : null}
 
         <div className={styles.actions}>
-          <button type="button" className={`${styles.btn} ${configured ? styles.google : styles.primary}`} disabled={working} aria-busy={working || undefined} onClick={google}>
-            {working && !emailMode ? <span className={styles.spinner} aria-hidden="true" /> : configured ? <RiGoogleFill size={18} aria-hidden="true" /> : null}
-            {isLocalPreview ? m("Enter local preview") : !configured ? m("Explore demo") : busy && !emailMode ? t("signin.redirecting") : t("signin.google")}
-          </button>
+          {gis ? <GoogleSignIn config={gis} next={next} variant="signin" fallback={redirectButton} invitedBy={invitedBy}
+            onRedirect={configured ? google : undefined} disabled={pending || busy}
+            onBusyChange={(value) => { setGoogleBusy(value); if (value) setSubmitError(null); }} onError={setSubmitError} /> : redirectButton}
           <button type="button" className={`${styles.btn} ${styles.tint}`} disabled={working} onClick={adminHost ? () => router.replace("/") : cancel}>{e("Cancel")}</button>
         </div>
 

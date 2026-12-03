@@ -11,6 +11,7 @@ import { LOCALES, type Locale } from "../lib/i18n/config.ts";
 import { homeCopy } from "../lib/i18n/revamp-home.ts";
 import { entryCopy } from "../lib/i18n/home-entry.ts";
 import { formatXlmDisplay } from "../lib/format-stroops-display.ts";
+import { arisanAvailability } from "../lib/arisan-availability.ts";
 
 const homeToasts: string[] = [];
 
@@ -67,7 +68,9 @@ function render(locale: Locale, liveData?: LiveData) {
       };
       if (name === "@/components/HomeDonationTicker") return { default: () => React.createElement("div") };
       if (name === "@/components/HomeCausePicks") return { default: () => React.createElement("div") };
+      if (name === "@/components/GoogleSignIn") return { default: () => null, googleSignInConfig: () => null };
       if (name === "./PrototypeHomeScreen.module.css") return { default: new Proxy({}, { get: (_target, key) => String(key) }) };
+      if (name === "@/lib/arisan-availability") return arisanAvailability(true);
       throw new Error(`Unexpected Home dependency: ${name}`);
     },
   });

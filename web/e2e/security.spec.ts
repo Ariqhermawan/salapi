@@ -26,6 +26,35 @@ test("security headers + CSP present on /", async ({ request, baseURL }) => {
   expect(csp).toContain("connect-src 'self' https://*.supabase.co");
 });
 
+// On-page Google sign-in (NEXT_PUBLIC_GOOGLE_WEB_CLIENT_ID): only the pages with the GIS button get Google's exact
+// sources and a popup-safe opener policy; unset, Sign in keeps today's policy. Nothing else loosens either way.
+test("Sign in allows exactly the GIS origins when enabled and never sends COOP same-origin", async ({ request }) => {
+  const directive = (csp: string, name: string) => csp.split("; ").find(source => source.startsWith(name + " ")) ?? "";
+  const signin = await request.get("/signin");
+  const h = signin.headers();
+  const csp = h["content-security-policy"] ?? "";
+  expect(h["cross-origin-opener-policy"] ?? "").not.toBe("same-origin");
+  expect(directive(csp, "connect-src")).toContain("'self' https://*.supabase.co");
+  expect(csp).toContain("frame-ancestors 'self'");
+  expect(csp).toContain("object-src 'none'");
+  expect(directive(csp, "script-src")).not.toContain("unsafe-inline");
+  if (csp.includes("accounts.google.com")) {
+    expect(directive(csp, "script-src")).toMatch(/ https:\/\/accounts\.google\.com\/gsi\/client(?: |$)/);
+    expect(directive(csp, "frame-src")).toBe("frame-src https://accounts.google.com/gsi/");
+    expect(directive(csp, "connect-src")).toContain(" https://accounts.google.com/gsi/");
+    expect(directive(csp, "style-src")).toContain(" https://accounts.google.com/gsi/style");
+    expect(h["cross-origin-opener-policy"]).toBe("same-origin-allow-popups");
+  } else {
+    expect(directive(csp, "frame-src")).toBe("frame-src 'none'");
+    expect(h["cross-origin-opener-policy"]).toBeUndefined();
+  }
+  for (const path of ["/learn", "/terms"]) {
+    const other = await request.get(path);
+    expect(other.headers()["content-security-policy"] ?? "", path).not.toContain("accounts.google.com");
+    expect(other.headers()["cross-origin-opener-policy"], path).toBeUndefined();
+  }
+});
+
 test("landing separates the still hero handset from the interactive app page", async ({ page, request, baseURL }) => {
   const landing = await request.get(`${baseURL!}/landing`);
   const landingHeaders = landing.headers();

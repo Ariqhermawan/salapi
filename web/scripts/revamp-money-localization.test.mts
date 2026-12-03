@@ -67,7 +67,7 @@ function dictionary(locale: Locale, key: string, vars?: Record<string, string | 
 }
 
 // Executes real component functions and local helpers, not browser/SDK APIs.
-function mount(name: typeof names[number], locale: Locale, options: { preview?: boolean; supabase?: boolean; currency?: Locale; next?: string | null; framed?: boolean; hash?: string; denied?: boolean; walletState?: () => Promise<{ ok: false; error: string }>; myHandle?: () => Promise<string | null>; recentRecipients?: string[]; receiveAccount?: () => Promise<AccountDetailsResult> } = {}) {
+function mount(name: typeof names[number], locale: Locale, options: { preview?: boolean; supabase?: boolean; currency?: Locale; next?: string | null; framed?: boolean; gis?: boolean; hash?: string; denied?: boolean; walletState?: () => Promise<{ ok: false; error: string }>; myHandle?: () => Promise<string | null>; recentRecipients?: string[]; receiveAccount?: () => Promise<AccountDetailsResult> } = {}) {
   const preview = options.preview ?? true;
   const memory = new Map<string, string>();
   const storage = { getItem(key: string) { if (options.denied) throw Error("Isolated denied storage"); return memory.get(key) ?? null; }, setItem(key: string, value: string) { if (options.denied) throw Error("Isolated denied storage"); memory.set(key, value); }, removeItem(key: string) { memory.delete(key); } };
@@ -76,9 +76,9 @@ function mount(name: typeof names[number], locale: Locale, options: { preview?: 
   let activityQuery = "";
   const localPreview = { isLocalPreview: preview, PREVIEW_WALLET, PREVIEW_RECIPIENT, localPreviewUsername: () => PREVIEW_WALLET.handle, previewUsdcBalanceCents: () => 241_226 };
   let id = 0;
-  const topWindow = { location: { assign: (value: string) => calls.topNavigations.push(value) } };
+  const topWindow = { location: { assign: (value: string) => calls.topNavigations.push(value), replace: (value: string) => calls.topNavigations.push(value) } };
   const currentWindow: Record<string, unknown> = {
-      location: { origin: "http://localhost:3000", hostname: "localhost", assign: (value: string) => calls.navigations.push(value) },
+      location: { origin: "http://localhost:3000", hostname: "localhost", assign: (value: string) => calls.navigations.push(value), replace: (value: string) => calls.navigations.push(value) },
       localStorage: storage, sessionStorage: storage,
       crypto: { randomUUID: () => `00000000-0000-0000-0000-${String(++id).padStart(12, "0")}` },
       addEventListener() {}, removeEventListener() {},
@@ -172,6 +172,7 @@ function mount(name: typeof names[number], locale: Locale, options: { preview?: 
       if (dependency === "@/lib/savings") return { loadGoals() { throw Error("Legacy goal store forbidden"); } };
       if (dependency === "@/lib/authRedirect") return { authRedirectPath };
       if (dependency === "@/lib/ui/app-navigation") return { safeAppFallback };
+      if (dependency === "@/lib/inbox") return { newestNotice: () => null, noteInboxLatest() {} };
       if (dependency === "@/lib/admin-host") return adminHost;
       if (dependency === "@/lib/supabase/env") return { supabaseConfigured: () => options.supabase ?? true };
       if (dependency === "@/app/wallet-setup-actions") return { initializeWallet() { calls.serverWrites++; throw Error("Write forbidden"); } };
@@ -179,6 +180,11 @@ function mount(name: typeof names[number], locale: Locale, options: { preview?: 
       if (dependency === "@/lib/referral") return { signupReturnPath };
       if (dependency === "@/lib/i18n/home-entry") return { entryCopy };
       if (dependency === "@/lib/entry-toast") return { markSignInPending: () => undefined };
+      // On-page Google sign-in is a separate component (scripts/google-signin.test.mts); here only its wiring.
+      if (dependency === "@/components/GoogleSignIn") return {
+        default: (props: Record<string, unknown>) => ({ type: "GoogleSignIn", props }),
+        googleSignInConfig: () => options.gis ? { clientId: "123456789012-abcdefghijklmnopqrstuvwxyz012345.apps.googleusercontent.com" } : null,
+      };
       if (dependency === "@/lib/supabase/client") return { createSupabaseBrowser() {
         calls.auth++;
         if (name === "SignInScreen") return { auth: { async signInWithOAuth(input: { options: Record<string, unknown> }) {
@@ -313,8 +319,9 @@ for (const locale of LOCALES) {
   });
   test(`${locale}: Activity tabs, empty help and public archive remain localized and separated`, async () => {
     const ui = mount("ActivityScreen", locale); await ui.flush(); ui.find(m("Activity")); ui.find(activityCopyModule.activityCopy(locale)("empty"));
-    ui.click(m("Public proof")); await ui.flush(); ui.find(m("Project receipts, not your transactions.")); ui.find(m("Technical details · all 6 receipts"));
-    assert.equal(nodes(ui.tree).filter(item => String(item.props.href ?? "").includes("/tx/")).length, 10);
+    ui.click(m("Public proof")); await ui.flush(); ui.find(m("Project receipts, not your transactions.")); ui.find(m("Deploy disaster vault"));
+    // Source Activity55: four plain rows, none tappable.
+    assert.equal(nodes(ui.tree).filter(item => String(item.props.href ?? "").includes("/tx/")).length, 0);
     assert.equal(ui.calls.serverWrites, 0);
   });
   test(`${locale}: Paluwagan review/confirm labels retain exact browser-only contributions`, async () => {
@@ -355,4 +362,26 @@ test("Google sign-in from the landing phone frame navigates the top window and r
   assert.equal(ui.calls.oauthOptions[0].skipBrowserRedirect, true);
   assert.deepEqual(ui.calls.topNavigations, ["https://gtfgmlfjvahslxhxomac.supabase.co/auth/v1/authorize?provider=google"]);
   assert.deepEqual(ui.calls.navigations, []);
+});
+
+test("without a Google Web client id Sign in keeps the redirect button exactly; with one it offers it as the fallback", async () => {
+  const plain = mount("SignInScreen", "en", { preview: false, next: "/send" }); await plain.flush();
+  assert.equal(nodes(plain.tree).some(node => node.type === "GoogleSignIn"), false);
+  assert.equal(plain.find("Continue with Google").type, "button");
+
+  const ui = mount("SignInScreen", "en", { preview: false, gis: true, next: "/send?to=receiver" }); await ui.flush();
+  const gis = nodes(ui.tree).find(node => node.type === "GoogleSignIn");
+  assert.ok(gis);
+  assert.equal(gis.props.next, "/send?to=receiver");
+  assert.equal(gis.props.variant, "signin");
+  assert.equal(text((gis.props.fallback as Element).props.children).trim(), "Continue with Google");
+  assert.equal(nodes(ui.tree).some(node => text(node.props.children).trim() === "Continue with Google"), false, "the redirect button is only the fallback");
+  // "Other way to sign in with Google" is the unchanged redirect flow.
+  (gis.props.onRedirect as Handler)(); await ui.flush();
+  assert.equal(ui.calls.oauthOptions.length, 1);
+  assert.equal(ui.calls.oauthOptions[0].redirectTo, "http://localhost:3000/auth/callback");
+  assert.match(ui.calls.cookieValues[0], /^salapi_auth_next=%2Fsend%3Fto%3Dreceiver;/);
+
+  const unsafe = mount("SignInScreen", "en", { preview: false, gis: true, next: "//evil.example" }); await unsafe.flush();
+  assert.equal(nodes(unsafe.tree).find(node => node.type === "GoogleSignIn")!.props.next, "/app");
 });

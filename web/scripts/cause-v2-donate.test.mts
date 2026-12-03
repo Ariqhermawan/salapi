@@ -96,7 +96,8 @@ test("the amount step validates on the client and never shows raw stroops", () =
   assert.match(screen, /disabled=\{tooSmall \|\| insufficient \|\| busy/);
   assert.match(screen, /t\("Enter \$1 or more\."\)/);
   assert.match(screen, /t\("That is more than your Salapi balance of \{balance\}\."/);
-  assert.match(screen, /router\.push\(`\/topup\?next=\$\{encodeURIComponent\(amountPath\)\}`\)/);
+  // Add money goes through the Top up mark, so coming back pops to this Amount entry (prototype useAddMoney).
+  assert.match(screen, /const addMoney = useAddMoney\(\);/);
   assert.match(screen, /t\("Your wallet is empty"\)/);
   assert.match(screen, /t\("Your balance is under \$1"\)/);
   // Paused and ended causes say why instead of showing an active form.
@@ -140,4 +141,43 @@ test("every cause and donate phrase has Tagalog, Indonesian and Vietnamese", () 
   assert.equal(causeCopy("id")("Amount · USD"), "Jumlah · USD");
   assert.equal(causeCopy("en")("{n} days left", { n: 18 }), "18 days left");
   assert.equal(causeCopy("tl")("{n} days left", { n: 18 }), "18 araw na lang");
+});
+
+test("Donate checks the spendable balance (amount, then amount plus network fee) and answers a shortfall with a typed code", () => {
+  const actions = source("../app/cause-v2-actions.ts");
+  const prepare = actions.slice(actions.indexOf("export async function causeV2PrepareDonation"), actions.indexOf("export async function causeV2ConfirmDonation"));
+  assert.match(prepare, /const beforeFee = spendShortfall\(amount, spending\.balance\);\n\s*if \(beforeFee\) return insufficientBalanceResult\(beforeFee\);/);
+  assert.match(prepare, /spendShortfall\(amount, spending\.balance, BigInt\(prepared\.feeStroops\)\)/);
+  assert.match(prepare, /insufficientBalanceResult\(unknownFeeShortfall\(spending\.balance\)\)/);
+  assert.doesNotMatch(prepare, /Number\(amountUsd\)/, "USD cents are parsed as integers");
+  const confirm = actions.slice(actions.indexOf("export async function causeV2ConfirmDonation"), actions.indexOf("export async function causeV2PrepareRelease"));
+  assert.match(confirm, /submitFailure\(result\.error, \{ amountStroops: amount, feeStroops: BigInt\(intent\.feeStroops\), balance: fresh\?\.ok \? fresh\.balance : null \}\)/);
+  assert.doesNotMatch(confirm, /pending: result\.pending, hash, link: txLink\(hash\), error: result\.error/, "a rejected submission is never passed through raw");
+});
+
+test("the Donate amount step names the limit or the reserve, and a balance rejection at Review is not shown as a receipt", () => {
+  const screen = source("../components/screens/CauseV2DonationScreen.tsx");
+  assert.match(screen, /useSpendingBalance\(step === "success" \? null : "\/api\/account\/spending", harnessBalance\)/);
+  assert.match(screen, /spendShortfall\(estimatedStroops, spendable, feeAllowance\)/);
+  assert.match(screen, /lineForShortfall\(locale, gap, price, limit => t\("That is more than your Salapi balance of \{balance\}\.", \{ balance: limit \}\)\)/);
+  assert.match(screen, /> usableStroops;/);
+  assert.match(screen, /disabled=\{presetOff\(value\)\}/);
+  // Only ok, or a submission still pending with its hash, opens Success; a balance rejection is handled first.
+  assert.ok(screen.indexOf("if (isInsufficientBalance(result)) {") < screen.indexOf("if (hash && \"pending\" in result && result.pending === true) { toSuccess(hash); return; }"));
+  assert.doesNotMatch(screen, /Number\(BigInt\(availableStroops\)\) \/ 10_000_000 \* price/, "balance cents come from bigint stroops");
+});
+
+test("a Donate confirm rejected with a hash but not pending (tx_insufficient_fee) stays on Review and never opens Success", () => {
+  const screen = source("../components/screens/CauseV2DonationScreen.tsx");
+  const start = screen.indexOf("const confirm = async () => {");
+  const confirm = screen.slice(start, screen.indexOf("\n  const ", start + 10));
+  // The only Success paths: ok, or pending === true with a hash (or the recovery read of a pending operation).
+  const toSuccess = confirm.match(/toSuccess\([^)]*\)/g) ?? [];
+  assert.deepEqual(toSuccess, ["toSuccess(result.hash)", "toSuccess(hash)", "toSuccess(pending.pending.transactionHash)", "toSuccess(pending.pending.transactionHash)"]);
+  assert.match(confirm, /if \(hash && "pending" in result && result\.pending === true\) \{ toSuccess\(hash\); return; \}/);
+  assert.match(confirm, /if \(hash\) \{\n\s*try \{ sessionStorage\.removeItem\(previewKey\(id\)\); \}[^\n]*\n\s*setPreview\(null\); setRecoveryError\(balanceMessage\(locale, result\.error\)\);\n\s*return;/);
+  // The server answers tx_insufficient_fee with a sentence, pending false, and its hash.
+  const actions = source("../app/cause-v2-actions.ts");
+  const submit = actions.slice(actions.indexOf("export async function causeV2ConfirmDonation"), actions.indexOf("export async function causeV2PrepareRelease"));
+  assert.match(submit, /pending: false as const, hash, link: txLink\(hash\)/);
 });

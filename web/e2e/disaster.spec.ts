@@ -492,6 +492,11 @@ test("v4 tab and activity filters separate contributions from pair payouts", asy
   await expect(activity.getByRole("link", { name: /Contribution from/ })).toBeVisible();
   await expect(activity.getByLabel(/Payout\. Two assigned partner wallets/)).toBeVisible();
   await expect(activity.getByRole("link", { name: /^Partner 1 · / })).toHaveAttribute("href", `/ngo/${recipient}`);
+  // List rows read like money: two decimals, the exact figure only on hover and Stellar Expert.
+  await expect(activity.getByLabel(/Payout\. Two assigned partner wallets/)).toContainText("−0.89 XLM");
+  await expect(activity.getByLabel(/Payout\. Two assigned partner wallets/)).not.toContainText("0.8923077");
+  await expect(activity.getByRole("link", { name: /^Partner 1 · / })).toContainText("0.45 XLM");
+  await expect(activity.getByRole("link", { name: /Contribution from/ })).toContainText("+1.00 XLM");
   await expect(activity.getByRole("link", { name: /Approval/ })).toHaveCount(0);
 
   await activity.getByRole("tab", { name: "Partner payouts", exact: true }).click();

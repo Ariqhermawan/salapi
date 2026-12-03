@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import ts from "typescript";
 import { formatStroops } from "../lib/format-stroops.ts";
+import * as appTabs from "../lib/ui/app-tabs.ts";
 
 type Element = { type: unknown; props: Record<string, unknown> };
 const source = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
@@ -47,12 +48,16 @@ test("exact formatter has no SDK, provider, auth or other runtime imports", () =
 test("display-only UI imports the pure formatter instead of the SDK-backed validator", () => {
   for (const path of [
     "../components/HomeCircleFundingProgress.tsx", "../components/screens/VaultsScreen.tsx", "../components/screens/CampaignScreen.tsx",
-    "../components/screens/TransparencyScreen.tsx", "../components/CircleTestnetDonate.tsx",
+    "../components/CircleTestnetDonate.tsx",
   ]) {
     const code = source(path);
     assert.match(code, /import \{ formatStroops \} from "@\/lib\/format-stroops";/, path);
     assert.doesNotMatch(code, /import \{[^}]*formatStroops[^}]*\} from "@\/lib\/disaster";/, path);
   }
+  // The Vault screen now shows only rounded summary figures, through the pure display helpers.
+  const vaultScreen = source("../components/screens/TransparencyScreen.tsx");
+  assert.match(vaultScreen, /from "@\/lib\/vault-activity-amounts";/);
+  assert.doesNotMatch(vaultScreen, /import \{[^}]*formatStroops[^}]*\} from "@\/lib\/disaster";/);
   const catalog = source("../components/HomeCirclesCatalog.tsx");
   assert.match(catalog, /import HomeCircleFundingProgress, \{ ConfirmedFundingProgress \} from "@\/components\/HomeCircleFundingProgress";/);
   assert.doesNotMatch(catalog, /import\s+(?!type\b)[^;]*from\s+["'][^"']*(?:stellar-sdk|\/lib\/disaster)["']/,
@@ -101,6 +106,7 @@ function mountNavigation(initialHref = "/") {
       if (name === "@/components/ui/kit") return { TabBar: "TabBar", Ico: new Proxy({}, { get: () => () => null }) };
       if (name === "@/components/I18nProvider") return { useT: () => ({ t: (key: string) => key, locale: "en" }) };
       if (name === "@/lib/i18n/revamp-home") return { homeCopy: (_locale: string, key: string) => key };
+      if (name === "@/lib/ui/app-tabs") return appTabs;
       throw Error(`Unexpected navigation dependency: ${name}`);
     },
   });

@@ -89,7 +89,7 @@ const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf
 test("browse surfaces read a cause in USDC through the catalog's one shared path", () => {
   for (const path of ["../components/screens/CauseV1CausesScreen.tsx", "../components/screens/OrganizerProfileScreen.tsx"]) {
     const code = read(path);
-    assert.match(code, /causeAmountDisplay/, path);
+    assert.match(code, /causeAmountDisplay|causeCardAmounts/, path);
     assert.doesNotMatch(code, /activityStroopsToXlm/,
       `${path}: a cause's raised and goal are USDC here, never an exact XLM figure`);
   }
@@ -105,14 +105,12 @@ test("rounded browse figures and exact confirmation figures stay in their own sc
     ["../components/DisasterControls.tsx", /formatXlmDisplay\(state\.balance\)/],
   ] as const) assert.match(read(path), rounded, path);
   // Deliberately exact: the available-balance limit a deposit is checked against,
-  // the odd-stroop split the Vault's own label describes, the guardian proposal
-  // review, and every receipt, ledger and Activity row.
+  // the guardian proposal review, and every receipt and ledger. Disaster Vault Activity rows are list rows: two
+  // decimals there, with the exact figure on Stellar Expert (lib/vault-activity-amounts.ts).
   assert.match(read("../components/screens/ArisanCreateScreen.tsx"), /\(\$\{formatStroops\(BigInt\(availableStroops\)\)\} XLM\)/);
-  // The label moved inside copy() when the Disaster Vault was translated; the
-  // row must still render both halves exactly, which is what it documents.
-  // The v4.2 payout card shows both halves exactly whenever they differ by the odd stroop.
-  assert.match(read("../components/screens/TransparencyScreen.tsx"),
-    /equalShares\[0\] !== equalShares\[1\] \? `\$\{formatStroops\(equalShares\[0\]\)\} \/ \$\{formatStroops\(equalShares\[1\]\)\} XLM`/);
+  // The payout card is a summary: two decimals, and "a and b" only when the halves read differently.
+  // The odd stroop to the second wallet stays exact in the guardian review (DisasterPartnersV4).
+  assert.match(read("../components/screens/TransparencyScreen.tsx"), /vaultShareLabel\(equalShares\[0\], equalShares\[1\], copy\("and"\)\)/);
   assert.match(read("../components/DisasterPartnersV4.tsx"), /formatStroops\(review\.firstAmount\)/);
   for (const path of ["../components/screens/ActivityReceiptSheet.tsx", "../components/screens/TransferActivityDetail.tsx",
     "../components/screens/ActivityScreen.tsx", "../components/screens/NotificationsScreen.tsx"])

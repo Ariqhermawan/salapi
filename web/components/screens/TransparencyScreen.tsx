@@ -5,20 +5,26 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { RiArrowRightSLine } from "@remixicon/react";
 import { useGoBack } from "@/lib/ui/useGoBack";
+import { useExitFlow } from "@/lib/ui/useExitFlow";
+import { takeKept, useAddMoney } from "@/lib/ui/come-back";
+import { FLOW_EXITS } from "@/lib/flow-exit";
 import { vaultTabFromParams } from "@/lib/vault-flow";
 import { disasterV4State, disasterV4Contribute, disasterV4FeaturedResponse, disasterV4PartnerAssignment } from "@/app/disaster-v4-actions";
 import { useT } from "@/components/I18nProvider";
 import { useMarketPrices } from "@/components/MarketPricesProvider";
 import { disasterVaultCopy } from "@/lib/i18n/disaster-vault";
 import { Ico, PoweredByStellar } from "@/components/ui/kit";
-import { formatStroops } from "@/lib/format-stroops";
 import { formatXlmDisplay } from "@/lib/format-stroops-display";
+import { vaultShareLabel } from "@/lib/vault-activity-amounts";
 import { formatMarketValue, validateMarketPrices } from "@/lib/market-prices";
 import { marketUsdToStroops } from "@/lib/money";
 import { causeProgressPercent } from "@/lib/cause-v2-disaster-feed";
 import { splitStroopsEqually } from "@/lib/disaster";
-import { useOwnedAccountRead } from "@/lib/ui/useOwnedAccountRead";
+import { useSpendingBalance } from "@/lib/ui/useSpendingBalance";
 import type { AvailableBalance } from "@/lib/available-balance";
+import { isInsufficientBalance, NETWORK_FEE_ESTIMATE_STROOPS, spendLimit, spendShortfall } from "@/lib/spend-check";
+import { balanceMessage } from "@/lib/i18n/insufficient-balance";
+import { shortfallLine as lineForShortfall, type ShortfallFigures } from "@/lib/ui/shortfall-line";
 import DisasterControls from "@/components/DisasterControls";
 import DisasterPartnersV4 from "@/components/DisasterPartnersV4";
 import DisasterNgoDirectory from "@/components/screens/DisasterNgoDirectory";
@@ -55,16 +61,9 @@ const TRAIL = [
 const PRESETS = ["2", "5", "10", "20"];
 type Pool = Awaited<ReturnType<typeof disasterV4State>>;
 type FeaturedResponse = Awaited<ReturnType<typeof disasterV4FeaturedResponse>>;
-type SpendingResponse = { ok: true; ownerId: string; balance: AvailableBalance };
 type Done = { link: string; hash: string; amountStroops: string; amountUsd: string };
-
-function validSpendingResponse(value: unknown): value is SpendingResponse {
-  if (!value || typeof value !== "object") return false;
-  const response = value as SpendingResponse;
-  return response.ok === true && typeof response.ownerId === "string" && !!response.balance
-    && [response.balance.availableStroops, response.balance.nativeStroops, response.balance.reserveStroops, response.balance.liabilitiesStroops]
-      .every(amount => typeof amount === "string" && /^\d{1,20}$/.test(amount));
-}
+/** The server's answer for one amount (it adds the network fee and rereads the wallet); a new amount clears it. */
+type ServerShortfall = ShortfallFigures & { amount: string };
 
 /** Dollar text typed in the amount field, as integer cents (no floating point). */
 function centsOf(text: string): number | null {
@@ -109,7 +108,11 @@ function FeaturedPartnerStatus({ reference }: { reference: string }) {
   </section>;
 }
 
-export default function TransparencyScreen({ initialPhase = "view", from }: { initialPhase?: "view" | "amount"; from?: string }) {
+export default function TransparencyScreen({ initialPhase = "view", from, harnessBalance = null }: {
+  initialPhase?: "view" | "amount"; from?: string;
+  /** Dev/CI E2E harness only (the route passes null in production): a set spendable balance instead of the wallet read. */
+  harnessBalance?: AvailableBalance | null;
+}) {
   const submission = useUnresolvedSubmission("disaster:v4");
   const { currency, locale } = useT();
   const copy = disasterVaultCopy(locale);
@@ -118,14 +121,20 @@ export default function TransparencyScreen({ initialPhase = "view", from }: { in
   const searchParams = useSearchParams();
   const activityView = vaultTabFromParams(searchParams) === "activity";
   const goBack = useGoBack(initialPhase === "amount" ? (from ?? "/vault") : "/");
-  const spending = useOwnedAccountRead(initialPhase === "amount" ? "/api/account/spending" : null, validSpendingResponse);
+  const exitFlow = useExitFlow();
+  const spending = useSpendingBalance(initialPhase === "amount" ? "/api/account/spending" : null, harnessBalance);
   const [pool, setPool] = useState<Pool | null>(null);
   const [featuredResponse, setFeaturedResponse] = useState<FeaturedResponse | null>(null);
   const [photoIndex, setPhotoIndex] = useState<number | null>(null);
   const [galleryIndex, setGalleryIndex] = useState(0);
   const [phase, setPhase] = useState<"view" | "amount" | "done">(initialPhase);
   const [controlsOpen, setControlsOpen] = useState(false);
-  const [amount, setAmount] = useState("");
+  // The amount starts empty; back from adding money it is what was left (src/lib/comeBack.ts useKept).
+  const [amount, setAmount] = useState(() => initialPhase === "amount" ? takeKept("/vault/contribute")?.amount ?? "" : "");
+  const [serverShortfall, setServerShortfall] = useState<ServerShortfall | null>(null);
+  // Add money goes through the Top up mark (this path with its query), so Top up comes back by popping to it, and the
+  // typed amount is handed back once.
+  const addMoney = useAddMoney(() => ({ amount }));
   const [done, setDone] = useState<Done | null>(null);
   const [err, setErr] = useState("");
   const photoTrack = useRef<HTMLDivElement>(null);
@@ -167,12 +176,24 @@ export default function TransparencyScreen({ initialPhase = "view", from }: { in
   const cents = centsOf(amount);
   const amountStroops = usdPerXlm && cents !== null && cents > 0 ? marketUsdToStroops(amount, usdPerXlm) : null;
   const oneDollarStroops = usdPerXlm ? marketUsdToStroops("1", usdPerXlm) : null;
-  const available = spending.status === "ready" && spending.value ? BigInt(spending.value.balance.availableStroops) : null;
+  // Spendable is the native balance less Stellar's minimum reserve and liabilities (/api/account/spending).
+  const spendable = spending.status === "ready" && spending.value ? spending.value.balance : null;
+  const available = spendable ? BigInt(spendable.availableStroops) : null;
   const balanceUsd = available !== null ? formatMarketValue(available.toString(), prices, "en") : null;
   const short = available !== null && oneDollarStroops !== null && available < oneDollarStroops;
+  // The amount and the network fee on top must fit: before the server prepares it, a fixed ceiling stands for the fee.
+  const feeAllowance = serverShortfall?.feeStroops ? BigInt(serverShortfall.feeStroops) : NETWORK_FEE_ESTIMATE_STROOPS;
+  const usableStroops = spendable ? spendLimit(spendable, feeAllowance) : null;
+  const shortfall: ShortfallFigures | null = cents === null || cents < 100 ? null
+    : (spendable && amountStroops !== null ? spendShortfall(amountStroops, spendable, feeAllowance) : null) ?? (serverShortfall?.amount === amount ? serverShortfall : null);
   const amountError = amount === "" || cents === null ? null
     : cents < 100 ? "too-small" as const
-      : amountStroops !== null && available !== null && amountStroops > available ? "insufficient" as const : null;
+      : shortfall ? "insufficient" as const : null;
+  // "That is more than your Salapi balance of $X (≈ Y XLM).", or the reserve or the fee when that keeps it out of reach.
+  const shortfallLine = shortfall ? lineForShortfall(locale, shortfall, usdPerXlm,
+    limit => copy("That is more than your Salapi balance of {amount}.").replace("{amount}", limit)) : null;
+  // A quick amount above what can be spent with the fee is off, so no tap leads straight to an error (AmountCard max).
+  const presetOff = (value: string) => usableStroops !== null && !!usdPerXlm && (marketUsdToStroops(value, usdPerXlm) ?? 0n) > usableStroops;
   const canContribute = !pending && pool?.ok === true && cents !== null && cents >= 100 && amountError === null
     && amountStroops !== null && available !== null;
 
@@ -194,9 +215,16 @@ export default function TransparencyScreen({ initialPhase = "view", from }: { in
           spending.refresh();
           return;
         }
+        if (!result.ok && isInsufficientBalance(result)) {
+          // The server's check includes the network fee: its answer, with its limit, goes under the amount.
+          setServerShortfall({ amount, reason: result.reason, spendableStroops: result.spendableStroops, limitStroops: result.limitStroops,
+            reserveStroops: result.reserveStroops, feeStroops: result.feeStroops });
+          spending.refresh();
+          return;
+        }
         setErr(result.ok
           ? copy("The contribution response could not be verified. Refresh the pool and check activity before trying again.")
-          : copy(result.error));
+          : balanceMessage(locale, copy(result.error)));
       } catch {
         setErr(copy("The connection was interrupted. Check the public pool and your activity before retrying; the contribution may have been submitted."));
       }
@@ -217,7 +245,9 @@ export default function TransparencyScreen({ initialPhase = "view", from }: { in
   }
   const finish = () => {
     setDone(null);
-    if (initialPhase === "amount") router.replace(from ?? "/vault?tab=activity");
+    // Done pops back to the screen that opened Contribute (the vault, an NGO) instead of stacking it again, so
+    // Back from there never reopens Contribute (prototype: the receipt replaced Contribute, Done went back).
+    if (initialPhase === "amount") exitFlow(FLOW_EXITS.vault(from ?? "/vault?tab=activity"), { refresh: true });
     else setPhase("view");
   };
 
@@ -230,7 +260,6 @@ export default function TransparencyScreen({ initialPhase = "view", from }: { in
       </div>
     );
   if (phase === "amount") {
-    const addMoney = () => router.push(`/topup?next=${encodeURIComponent(`/vault/contribute${from ? `?from=${encodeURIComponent(from)}` : ""}`)}`);
     const balanceValue = spending.status === "loading" ? <span role="status">{copy("Checking…")}</span>
       : balanceUsd ? `≈ ${balanceUsd}` : available !== null ? `${formatXlmDisplay(available.toString())} XLM` : copy("Unavailable");
     return (
@@ -256,13 +285,12 @@ export default function TransparencyScreen({ initialPhase = "view", from }: { in
             </div>
             <span className={parts.amountSub}>
               {amountStroops !== null ? <>≈ {formatXlmDisplay(amountStroops.toString(), 2)} XLM</> : null}
-              {amountError ? <span className={parts.amountError} role="status">{amountError === "insufficient"
-                ? copy("That is more than your Salapi balance of {amount}.").replace("{amount}", balanceUsd ? `≈ ${balanceUsd}` : `${formatXlmDisplay(available!.toString())} XLM`)
-                : copy("Enter $1 or more.")}</span> : null}
+              {amountError ? <span className={parts.amountError} role="status" data-shortfall={shortfall?.reason}>{amountError === "insufficient"
+                ? shortfallLine : copy("Enter $1 or more.")}</span> : null}
               {amountError === "insufficient" ? <span style={{ display: "block", marginTop: 4 }}><button type="button" className={parts.link} onClick={addMoney}>{copy("Add money")}</button></span> : null}
             </span>
             <div className={parts.presets}>
-              {PRESETS.map(value => <button key={value} type="button" aria-pressed={amount === value} disabled={pending}
+              {PRESETS.map(value => <button key={value} type="button" aria-pressed={amount === value} disabled={pending || presetOff(value)}
                 onClick={() => { setAmount(value); setErr(""); }}>${value}</button>)}
             </div>
           </section>}
@@ -376,6 +404,8 @@ export default function TransparencyScreen({ initialPhase = "view", from }: { in
       </div>
       {!activityView ? (
         <div role="tabpanel" id="disaster-panel-vault" aria-labelledby="disaster-tab-vault">
+          {/* Source Vault44: the disaster card appears only for a running disaster; with none, the tab
+              opens on how the vault pays out. Cause discovery lives on /causes. */}
           {featured ? <section className={`${styles.featuredDisaster} ${vault.disasterCard}`} aria-labelledby="disaster-feature-title">
             <div className={styles.disasterPhotos} aria-label={`${featured.title} photos`}>
               <div ref={photoTrack} className={styles.disasterPhotoTrack} onScroll={event => {
@@ -404,28 +434,17 @@ export default function TransparencyScreen({ initialPhase = "view", from }: { in
               <FeaturedPartnerStatus reference={featured.id} />
               <Link className={`${parts.button} ${parts.secondary} ${vault.viewCause}`} href={`/cause/v2-${featured.id}`}>{copy("View cause")}</Link>
             </div>
-          </section> : <section className={`${styles.disasterEmpty} ${vault.disasterCard}`} aria-labelledby="disaster-empty-title">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/illustrations/disaster-vault-empty.webp" alt="" />
-            <div>
-              <span className={styles.eyebrow}>{copy("Disaster response")}</span>
-              <h2 id="disaster-empty-title">{copy(!featuredResponse ? "Checking the disaster response feed"
-                : featuredResponse.ok ? "No active verified disaster response yet" : "Disaster response feed unavailable")}</h2>
-              <p>{featuredResponse?.ok ? copy("Published, active Disaster relief causes will appear here with their verified campaign details.")
-                : copy(featuredResponse?.error ?? "Loading the verified disaster response feed…")}</p>
-              {featuredResponse && !featuredResponse.ok && <button type="button" className={styles.disasterRetry} onClick={() => void refresh()}>{copy("Try again")}</button>}
-              {featuredResponse?.ok && <Link className={styles.disasterCauseLink} href="/causes">{copy("Explore disaster relief causes")} {Ico.chev({ size: 15, c: "var(--sl-primary)" })}</Link>}
-            </div>
-          </section>}
+          </section> : null}
           <section className={`${parts.card} ${vault.payCard}`} aria-labelledby="payout-info-title">
             <h2 id="payout-info-title">{copy("How the vault pays out")}</h2>
             <p>{copy("Cause donations add a 1% fee to this pool. When a disaster strikes, 20% of it goes to two partners working on that disaster.")}</p>
             <div className={vault.payRows}>
               <div><span>{copy("In the pool")}</span><strong>{pool?.ok ? <TwoLine main={marketPool ? `≈ ${marketPool}` : `${formatXlmDisplay(pool.status.balance)} XLM`} sub={marketPool ? `${formatXlmDisplay(pool.status.balance)} XLM` : undefined} /> : unavailableValue}</strong></div>
               <div><span>{copy("Goes to one disaster (20%)")}</span><strong>{pool?.ok ? <TwoLine main={marketCap ? `≈ ${marketCap}` : `${formatXlmDisplay(pool.status.cap)} XLM`} sub={marketCap ? `${formatXlmDisplay(pool.status.cap)} XLM` : undefined} /> : unavailableValue}</strong></div>
-              {/* Exact on purpose when the halves differ: the odd stroop goes to the second wallet. */}
-              <div><span>{copy("Each of its two partners")}</span><strong>{equalShares ? <TwoLine main={marketShare ? `≈ ${marketShare}` : `${formatXlmDisplay(equalShares[0].toString())} XLM`}
-                sub={equalShares[0] !== equalShares[1] ? `${formatStroops(equalShares[0])} / ${formatStroops(equalShares[1])} XLM` : marketShare ? `${formatXlmDisplay(equalShares[0].toString())} XLM` : undefined} /> : unavailableValue}</strong></div>
+              {/* Source "Each of its two NGOs": one figure, or "a and b" when the halves read differently at two decimals.
+                  The odd stroop to the second wallet stays in the guardian review, which is exact. */}
+              <div><span>{copy("Each of its two partners")}</span><strong>{equalShares ? <TwoLine main={marketShare ? `≈ ${marketShare}` : vaultShareLabel(equalShares[0], equalShares[1], copy("and"))}
+                sub={marketShare ? vaultShareLabel(equalShares[0], equalShares[1], copy("and")) : undefined} /> : unavailableValue}</strong></div>
             </div>
           </section>
           {pool && !pool.ok ? <p role="status" className={styles.amountNote}>{pool.error}</p> : null}

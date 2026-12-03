@@ -79,7 +79,8 @@ for (const viewport of [{ width: 320, height: 740 }, { width: 390, height: 844 }
         }
         if (phase === "Done") {
           const complete = page.getByRole("region", { name: "Your next action", exact: true });
-          await expect(complete).toContainText(copy.newCycleHelp);
+          // New rooms are closed in production (owner, 3 Dec 2026): no new-cycle help or links to the list.
+          await expect(complete).not.toContainText(copy.newCycleHelp);
           const history = page.locator("details").filter({ has: page.locator("ol") });
           await expect(history).toHaveCount(0);
           const openHistory = complete.getByRole("button", { name: copy.viewHistory, exact: true });
@@ -88,8 +89,8 @@ for (const viewport of [{ width: 320, height: 740 }, { width: 390, height: 844 }
           await expect(history).toHaveCount(1);
           await expect(history).toHaveAttribute("open", "");
           await expect(history.locator("ol > li")).toHaveCount(5);
-          await expect(complete.getByRole("link", { name: copy.newCycle, exact: true })).toHaveAttribute("href", "/arisan/new");
-          await expect(complete.getByRole("link", { name: copy.allRooms, exact: true })).toHaveAttribute("href", "/arisan");
+          await expect(complete.getByRole("link", { name: copy.newCycle, exact: true })).toHaveCount(0);
+          await expect(complete.getByRole("link", { name: copy.allRooms, exact: true })).toHaveCount(0);
           await expect(complete.getByRole("link", { name: copy.home, exact: true })).toHaveAttribute("href", "/app");
           await complete.scrollIntoViewIfNeeded();
           await page.screenshot({ path: testInfo.outputPath(`done-${locale}-${viewport.width}.png`) });
@@ -99,10 +100,8 @@ for (const viewport of [{ width: 320, height: 740 }, { width: 390, height: 844 }
       expect(fixture.errors).toEqual([]);
       expect(fixture.warnings).toEqual([]);
       expect(fixture.calls.blockedActions).toEqual([]);
-      await page.getByRole("region", { name: "Your next action", exact: true }).getByRole("link", { name: copy.allRooms, exact: true }).click();
-      await expect(page).toHaveURL(/\/arisan$/);
-      await expect(page.getByRole("heading", { name: "Arisan", exact: true })).toBeVisible();
-      expect(fixture.calls.blockedActions).toEqual([]);
+      // A finished room's only way out is Home (its href is checked in the Done phase above). The test
+      // does not open Home: leaving it mid-load aborted Home's image requests, which later Home tests then waited on.
     });
   }
 }

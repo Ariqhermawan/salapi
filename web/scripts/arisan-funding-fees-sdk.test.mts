@@ -5,6 +5,7 @@ import { runInNewContext } from "node:vm";
 import ts from "typescript";
 import * as SDK from "@stellar/stellar-sdk";
 import * as policy from "../lib/arisan-funding-fees.ts";
+import * as stellarResultCodes from "../lib/stellar-result-codes.ts";
 
 // Execute the production invokeAs with actual SDK builders/XDR. RPC and signer
 // acquisition are isolated. This file never reads a live key or contacts a chain.
@@ -106,7 +107,7 @@ function setup(prepared: SDK.Transaction, options: { preview?: boolean; encoding
     "@stellar/stellar-sdk": { ...SDK, TransactionBuilder: ObservedBuilder, rpc: { ...SDK.rpc, Server }, Keypair: {
       fromSecret(secret: string) { calls.keys++; assert.equal(secret, "SYNTHETIC_TEST_SIGNER_ONLY"); return signer; },
     } },
-    "@/lib/arisan-funding-fees": policy,
+    "@/lib/stellar-result-codes": stellarResultCodes, "@/lib/arisan-funding-fees": policy,
     "@/lib/money": { pesosToStroopsExact() { throw Error("Unexpected money conversion"); } },
     // The SDK invocation tests exercise XLM contract calls only; keep the
     // newly imported USDC payment guard inert and deterministic in this harness.

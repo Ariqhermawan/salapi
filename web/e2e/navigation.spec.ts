@@ -111,8 +111,19 @@ test("Main tabs navigate to Home, Donate, Cause creation, Activity and You", asy
   await expect(nav.getByRole("button", { name: "Donate", exact: true })).toHaveAttribute("aria-current", "page");
   await nav.getByRole("button", { name: "Home", exact: true }).click();
   await expect(page).toHaveURL(/\/app$/);
-  await page.getByRole("link", { name: "Arisan", exact: true }).click();
-  await expect(page).toHaveURL(/\/vaults$/);
+  if (process.env.NEXT_PUBLIC_LOCAL_PREVIEW === "1") {
+    await page.getByRole("link", { name: "Arisan", exact: true }).click();
+    await expect(page).toHaveURL(/\/vaults$/);
+  } else {
+    // Arisan is closed to new rooms in production (owner, 3 Dec 2026): the tile is Coming soon, like Social feed.
+    const arisan = page.getByTestId("arisan-coming-soon");
+    await expect(arisan).toHaveAttribute("aria-disabled", "true");
+    await expect(arisan).toContainText("Coming soon");
+    // Same as the Social feed tile: dimmed (aria-disabled), still tappable for its toast.
+    await arisan.click({ force: true });
+    await expect(page.getByRole("status").filter({ hasText: "Arisan is coming soon" })).toBeVisible();
+    await expect(page).toHaveURL(/\/app$/);
+  }
   await expect(nav.getByRole("button", { name: "Home", exact: true })).toHaveAttribute("aria-current", "page");
   await nav.getByRole("button", { name: "Home", exact: true }).click();
   await page.getByRole("navigation", { name: "Main navigation", exact: true }).getByRole("button", { name: "Cause", exact: true }).click();
@@ -165,6 +176,7 @@ test("unregistered NGO sample slugs are not public profiles", async ({ page }) =
 });
 
 test("Arisan create flow returns to its room list", async ({ page }) => {
+  test.skip(process.env.NEXT_PUBLIC_LOCAL_PREVIEW !== "1", "Arisan is closed to new rooms in production (owner, 3 Dec 2026)");
   await page.goto("/vaults", { waitUntil: "domcontentloaded", timeout: 45000 });
   await ready(page);
   const create = page.getByRole("link", { name: "Create a room", exact: true }).or(page.getByRole("button", { name: "Create a room", exact: true }));

@@ -26,6 +26,7 @@ import { pesosToStroopsExact } from "@/lib/money";
 import { STELLAR_TESTNET_USDC, usdcToUnitsExact, usdcUnitsToAmount } from "@/lib/usdc";
 import { disasterV4ContractId } from "@/lib/disaster-v4-contract";
 import { isLocalPreview } from "@/lib/local-preview";
+import { transactionResultCodes } from "@/lib/stellar-result-codes";
 import { getTestnetNativeBalance } from "@/lib/server/walletReadiness";
 
 export const RPC_URL =
@@ -579,8 +580,9 @@ function unconfirmedTransaction(hash: string): TxResult {
 function confirmedTransaction(hash: string, result: rpc.Api.GetTransactionResponse): TxResult {
   if (result.status === "SUCCESS")
     return { ok: true, hash, value: result.returnValue != null ? scValToNative(result.returnValue) : null };
+  // Result-code names only (txFailed, opUnderfunded, invokeHostFunctionTrapped…), never the raw XDR; callers map them.
   if (result.status === "FAILED")
-    return { ok: false, hash, error: `Transaction failed on Testnet. hash=${hash} resultXdr=${result.resultXdr.toXDR("base64").slice(0, 200)}` };
+    return { ok: false, hash, error: `Transaction failed on Testnet (${transactionResultCodes(result.resultXdr).join(", ") || "unknown"}). hash=${hash}` };
   return unconfirmedTransaction(hash);
 }
 
@@ -606,7 +608,7 @@ async function submitAndConfirm(
   try {
     const sent = await srv.sendTransaction(transaction);
     if (sent.status === "ERROR")
-      return { ok: false, hash, error: JSON.stringify(sent.errorResult ?? sent) };
+      return { ok: false, hash, error: `Transaction rejected by Testnet (${transactionResultCodes(sent.errorResult).join(", ") || "unknown"}). hash=${hash}` };
     let result = await srv.getTransaction(hash);
     for (let i = 0; i < 30 && result.status === "NOT_FOUND"; i++) {
       await new Promise((resolve) => setTimeout(resolve, 1000));
