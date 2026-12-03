@@ -202,3 +202,13 @@ test("the Send review names the recipient wallet in the short lower-case form an
   assert.doesNotMatch(css, /translateY\(1px\)/);
   assert.doesNotMatch(css.replace(/@media \(hover: hover\) and \(pointer: fine\) \{[^}]*\}[^}]*\}/g, ""), /:hover/);
 });
+
+test("Withdraw says it is checking the balance once, and names the sender and the memo on its receipt", () => {
+  const withdraw = readFileSync(new URL("../components/screens/UsdcWithdrawScreen.tsx", import.meta.url), "utf8");
+  assert.equal((withdraw.match(/w\("Checking your USDC balance…"\)/g) ?? []).length, 1);
+  assert.match(withdraw, /name: `@\$\{handle\}`, you: w\("You"\)/);
+  assert.match(withdraw, /sentMemo \? ` · \$\{w\("Memo"\)\.toLowerCase\(\)\} \$\{sentMemo\}` : ""/);
+  assert.doesNotMatch(withdraw, /feeAddress/);
+  assert.equal(walletText("id", "Withdraw"), "Tarik dana");
+  assert.equal(walletText("id", "Add money"), "Isi saldo");
+});

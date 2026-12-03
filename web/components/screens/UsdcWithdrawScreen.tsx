@@ -8,6 +8,7 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { RiBankLine, RiWalletLine } from "@remixicon/react";
+import { myHandle } from "@/app/actions";
 import { cancelWalletUsdcWithdrawal, confirmWalletUsdcWithdrawal, enableWalletUsdc, prepareWalletUsdcWithdrawal, walletUsdcState } from "@/app/usdc-wallet-actions";
 import { STELLAR_TESTNET_USDC, usdcToUnitsExact, usdcUnitsToAmount } from "@/lib/usdc";
 import { useT } from "@/components/I18nProvider";
@@ -54,6 +55,9 @@ export default function UsdcWithdrawScreen({ initialCurrency }: { initialCurrenc
   const [receipt, setReceipt] = useState<Receipt | null>(null);
   const [confirmedAt, setConfirmedAt] = useState<number | null>(null);
   const [sentTo, setSentTo] = useState<string | null>(null);
+  const [sentMemo, setSentMemo] = useState("");
+  // The receipt names the sender as the source does ("@you" and "You"); read once the review opens, never written.
+  const [handle, setHandle] = useState<string | null | undefined>(undefined);
   const [busy, setBusy] = useState<"prepare" | "confirm" | "cancel" | null>(null);
   const [error, setError] = useState("");
   const [shareStatus, setShareStatus] = useState("");
@@ -107,6 +111,7 @@ export default function UsdcWithdrawScreen({ initialCurrency }: { initialCurrenc
       const result = await prepareWalletUsdcWithdrawal({ recipient, amountUsdc: amountText.trim(), memoType, memo: memoValue });
       if (!result.ok) { setError(result.error); return; }
       setPrepared(result);
+      if (handle === undefined) void myHandle().then(value => setHandle(typeof value === "string" && /^[a-z0-9_]{3,32}$/.test(value) ? value : null)).catch(() => setHandle(null));
     } catch { setError("Testnet could not prepare this withdrawal. Nothing was sent; try again."); }
     finally { setBusy(null); }
   };
@@ -114,6 +119,7 @@ export default function UsdcWithdrawScreen({ initialCurrency }: { initialCurrenc
     if (!prepared) return;
     setBusy("confirm"); setError("");
     setSentTo(prepared.recipient);
+    setSentMemo(memoValue);
     try {
       const result = await confirmWalletUsdcWithdrawal(prepared.intentId);
       setReceipt(result);
@@ -156,12 +162,14 @@ export default function UsdcWithdrawScreen({ initialCurrency }: { initialCurrenc
     return <div className={kit.screen} data-withdraw-screen="success">
       <WalletReceipt heading={heading} sub={w("Usually arrives within 5 minutes")} pending rowsLabel={w("Withdrawal receipt details")}
         shareLabel={w("Share")} doneLabel={w("Done")} onShare={() => void share(heading)} onDone={goBack} status={shareStatus || undefined}>
-        <ReceiptRoute from={{ side: w("From"), name: w("Your wallet"), mark: <RiWalletLine size={16} /> }}
-          to={{ side: w("To"), name: `${w("Stellar wallet")} · ${shortAddress(sentTo ?? recipient)}`, mark: <RiWalletLine size={16} /> }} />
+        {/* From @you with "You", the arrow, then the wallet it went to with its memo (ReceiptView Route). */}
+        <ReceiptRoute from={handle ? { side: w("From"), name: `@${handle}`, you: w("You") } : { side: w("From"), name: w("Your wallet"), mark: <RiWalletLine size={16} /> }}
+          to={{ side: w("To"), name: `${w("Stellar wallet")} · ${shortAddress(sentTo ?? recipient)}${sentMemo ? ` · ${w("Memo").toLowerCase()} ${sentMemo}` : ""}`, mark: <RiWalletLine size={16} /> }} />
         <ListRow label={w("Date")} value={confirmedAt ? new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(confirmedAt) : w("Just now")} />
         <ListRow label={w("Amount")} value={destination !== null ? dollars(destination) : `${receipt.amountUsdc} USDC`} />
         <div className={kit.row}><span className={kit.rowLabel}>{w("Salapi withdrawal fee")}</span><strong className={kit.rowValue}>{fee !== null ? dollars(fee) : `${receipt.feeUsdc} USDC`}</strong></div>
-        <div className={kit.row}><span className={kit.rowLabel}>{w("Fee destination")}</span><strong className={`${kit.rowValue} ${styles.feeAddress}`}>{receipt.feeDestination}</strong></div>
+        {/* The fee wallet in the short form every other wallet row uses; the full address copies. */}
+        <CopyRow label={w("Fee destination")} shown={shortAddress(receipt.feeDestination)} text={receipt.feeDestination} copyLabel={w("Copy wallet address")} copiedLabel={w("Copied")} failedLabel={w("Couldn’t copy")} />
         <CopyRow label={w("Receipt ID")} shown={`${receipt.hash.slice(0, 8)}…${receipt.hash.slice(-4)}`} text={receipt.hash} copyLabel={w("Copy receipt ID")} copiedLabel={w("Copied")} failedLabel={w("Couldn’t copy")} />
         {!receipt.activityLabelSaved ? <p className={styles.receiptNote} role="status">{w("The transfer is confirmed. Its withdrawal label could not be saved, so it may appear under Sent in Activity.")}</p> : null}
         {receipt.link ? <a className={styles.explorerRow} href={receipt.link} target="_blank" rel="noreferrer">{w("View on Stellar")}</a> : null}
@@ -233,7 +241,8 @@ export default function UsdcWithdrawScreen({ initialCurrency }: { initialCurrenc
         </Card>
         {/* The amount stays off until the address is in. */}
         <div className={styles.wdAmount}>
-          <AmountCard id="usdc-withdraw-amount" label={loading ? w("Checking your USDC balance…") : usdcReady ? w("Amount · USD · {amount} available", { amount: dollars(balanceUnits) }) : w("USDC balance unavailable")}
+          {/* While the balance loads, the line above the card says so once; the card keeps its plain label. */}
+          <AmountCard id="usdc-withdraw-amount" label={loading ? w("Amount · USD") : usdcReady ? w("Amount · USD · {amount} available", { amount: dollars(balanceUnits) }) : w("USDC balance unavailable")}
             text={amountText} onChange={setAmountText} presets={presets} presetsLabel={w("Withdrawal amounts")} off={!recipientOk || !usdcReady}
             invalid={tooSmall || overBalance || undefined} accept={text => /^\d{0,9}(\.\d{0,7})?$/.test(text)}
             sub={tooSmall ? <span className={kit.hintError} role="status">{w("Enter $1 or more.")}</span>
@@ -254,7 +263,7 @@ export default function UsdcWithdrawScreen({ initialCurrency }: { initialCurrenc
           {memoValue ? <ListRow label={`${w("Memo")} · ${memoType === "id" ? w("Numeric ID") : w("Text memo")}`} value={memoValue} /> : null}
           <ListRow label={w("Amount")} value={dollars(prepared.amountUnits)} />
           <div className={kit.row}><span className={kit.rowLabel}>{w("Salapi withdrawal fee")}</span><strong className={kit.rowValue}>{dollars(usdcToUnitsExact(prepared.feeUsdc) ?? WITHDRAWAL_FEE_UNITS)}</strong></div>
-          <div className={kit.row}><span className={kit.rowLabel}>{w("Fee destination")}</span><strong className={`${kit.rowValue} ${styles.feeAddress}`}>{prepared.feeDestination}</strong></div>
+          <ListRow label={w("Fee destination")} value={shortAddress(prepared.feeDestination)} />
           <ListRow label={w("You’ll receive")} value={dollars(usdcToUnitsExact(prepared.receiveUsdc) ?? 0n)} />
           <ListRow label={w("Arrives")} value={w("Within minutes")} />
         </Rows>

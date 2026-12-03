@@ -30,7 +30,7 @@ export const WALLET_PARITY_COPY = {
   "Retry": ["Subukan muli", "Coba lagi", "Thử lại"],
   "Try again": ["Subukan muli", "Coba lagi", "Thử lại"],
   "Open Activity": ["Buksan ang Activity", "Buka Aktivitas", "Mở Hoạt động"],
-  "Add money": ["Magdagdag ng pera", "Tambah uang", "Nạp tiền"],
+  "Add money": ["Magdagdag ng pera", "Isi saldo", "Nạp tiền"],
   "Coming soon": ["Malapit na", "Segera hadir", "Sắp ra mắt"],
   "Choose a currency": ["Pumili ng currency", "Pilih mata uang", "Chọn loại tiền"],
   "Currency": ["Currency", "Mata uang", "Loại tiền"],
@@ -104,7 +104,7 @@ export const WALLET_PARITY_COPY = {
   "Get 20 Circle-issued USDC from Circle’s public faucet": ["Kumuha ng 20 Circle-issued USDC mula sa public faucet ng Circle", "Dapatkan 20 USDC dari faucet publik Circle", "Nhận 20 USDC do Circle phát hành từ faucet công khai của Circle"],
 
   // Withdraw
-  "Withdraw": ["Mag-withdraw", "Tarik", "Rút tiền"],
+  "Withdraw": ["Mag-withdraw", "Tarik dana", "Rút tiền"],
   "To an Indonesian bank account": ["Sa bank account sa Indonesia", "Ke rekening bank Indonesia", "Đến tài khoản ngân hàng Indonesia"],
   "To a Philippine bank account": ["Sa bank account sa Pilipinas", "Ke rekening bank Filipina", "Đến tài khoản ngân hàng Philippines"],
   "To a crypto wallet on Stellar": ["Sa crypto wallet sa Stellar", "Ke wallet kripto di Stellar", "Đến ví crypto trên Stellar"],
@@ -134,7 +134,8 @@ export const WALLET_PARITY_COPY = {
   "The memo must be 28 bytes or fewer.": ["Dapat 28 byte o mas kaunti ang memo.", "Memo maksimal 28 byte.", "Memo phải từ 28 byte trở xuống."],
   "Enter a valid numeric Stellar memo ID.": ["Maglagay ng tamang numeric Stellar memo ID.", "Masukkan ID memo Stellar berupa angka yang valid.", "Nhập ID memo Stellar dạng số hợp lệ."],
   "Check the address and the memo. A withdrawal can’t be reversed.": ["Suriin ang address at memo. Hindi na maibabalik ang withdrawal.", "Periksa alamat dan memo. Penarikan tidak dapat dibatalkan.", "Kiểm tra địa chỉ và memo. Lệnh rút không thể hoàn lại."],
-  "Amount · USD · {amount} available": ["Halaga · USD · {amount} available", "Nominal · USD · {amount} tersedia", "Số tiền · USD · khả dụng {amount}"],
+  "Amount · USD · {amount} available": ["Halaga · USD · {amount} available", "Jumlah · USD · {amount} tersedia", "Số tiền · USD · khả dụng {amount}"],
+  "Amount · USD": ["Halaga · USD", "Jumlah · USD", "Số tiền · USD"],
   "Withdrawal amounts": ["Mga halaga ng withdrawal", "Nominal penarikan", "Số tiền rút"],
   "Max": ["Max", "Maks", "Tối đa"],
   "That is more than the {amount} you have available.": ["Higit iyan sa {amount} na available sa iyo.", "Itu melebihi {amount} yang tersedia untuk kamu.", "Số đó nhiều hơn {amount} bạn đang có."],
