@@ -8,7 +8,7 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
-import { RiArrowRightSLine, RiImageAddLine, RiImageEditLine, RiSettings3Line, RiShieldCheckLine } from "@remixicon/react";
+import { RiArrowRightSLine, RiEdit2Line, RiImageAddLine, RiImageEditLine, RiInformationFill, RiSettings3Line, RiShieldCheckLine } from "@remixicon/react";
 import type { CauseV2Campaign } from "@/lib/cause-campaign-v2";
 import { Btn, PoweredByStellar } from "@/components/ui/kit";
 import { useT } from "@/components/I18nProvider";
@@ -27,6 +27,7 @@ import { causeV2CheckManageAction, causeV2CheckOperation, causeV2ConfirmManageAc
   causeV2ConfirmRefund, causeV2ConfirmRelease, causeV2PendingManageAction, causeV2PrepareManageAction,
   causeV2PrepareProof, causeV2PrepareRefund, causeV2PrepareRelease, causeV2ReadPendingOperation, causeV2ReadPayout } from "@/app/cause-v2-actions";
 import { CauseChip, CauseScreenHeader, CauseSheet, CauseStageList, CauseStageRow, causeDateTag, causeDay, useCauseToast } from "./CauseOrganizerParts";
+import { CauseV2EditTabs, causeV2EditStatus, useCauseV2EditLeft } from "./CauseV2EditScreen";
 import styles from "./CauseV2ManageScreen.module.css";
 
 export type Section = "hub" | "payout" | "proof" | "claim" | "refund" | "settings";
@@ -114,6 +115,7 @@ export default function CauseV2ManageScreen({ campaign: initialCampaign, section
   const [toastNode, toast] = useCauseToast();
 
   const campaign = view?.campaign ?? initialCampaign;
+  const { left: editLeft } = useCauseV2EditLeft(campaign);
   const currentStage = campaign.stages[campaign.currentStage];
   const turn = causeV2Turn(campaign);
   const proofState = causeV2Proof(campaign);
@@ -254,7 +256,7 @@ export default function CauseV2ManageScreen({ campaign: initialCampaign, section
 
   const pageTitle = section === "hub" ? c("Manage cause") : section === "proof" ? c("Upload proof")
     : section === "claim" ? c("Claim your benefit") : section === "refund" ? c("Claim a refund")
-      : section === "settings" ? c("Settings") : c("Payout");
+      : section === "settings" ? c("Edit cause") : c("Payout");
   const released = campaign.stages.reduce((sum, stage) => sum + (stage.released ? BigInt(stage.grossFunded) : 0n), 0n);
   const benefitStroops = campaign.stages.reduce((sum, stage) => sum + BigInt(stage.organizerFee), 0n).toString();
   const feePercent = `${(campaign.config.organizerFeeBps / 100).toLocaleString("en-US", { maximumFractionDigits: 1 })}%`;
@@ -382,9 +384,13 @@ export default function CauseV2ManageScreen({ campaign: initialCampaign, section
 
   const goalPercent = causeV1ProgressPercent(campaign.netTotal, campaign.goal);
   const raised = amount(campaign.netTotal);
-  // Only rows backed by a working Cause v2 screen are listed. Edit, Updates and
-  // Donations are deliberately absent until their data path exists.
-  const hubRows = [
+  // Only rows backed by a working Cause v2 screen are listed (source manageActions). Updates and Donations
+  // are deliberately absent until their data path exists.
+  const hubRows: Array<{ title: string; sub: string; detail?: string; info?: boolean; icon: typeof RiShieldCheckLine; path: string }> = [
+    ...(view?.owner ? [{ title: c("Edit cause"), sub: campaign.config.recurring
+      ? c("You can edit the title, story and photos for 15 minutes after you launch your cause.")
+      : c("You can edit the title, goal, story and photos for 15 minutes after you launch your cause."),
+      detail: causeV2EditStatus(editLeft, c), info: true, icon: RiEdit2Line, path: "edit" }] : []),
     { title: c("Payout"), sub: c("Proof, review and release"), icon: RiShieldCheckLine, path: "payout" },
     ...(view?.owner ? [{ title: c("Settings"), sub: c("Turn donations off or end the cause"), icon: RiSettings3Line, path: "settings" }] : []),
   ];
@@ -421,10 +427,11 @@ export default function CauseV2ManageScreen({ campaign: initialCampaign, section
         </section>
         <div className={styles.shareSlot}><button type="button" className={styles.primaryButton} onClick={() => void share()}>{c("Share")}</button></div>
         <section className={styles.navRows} aria-label={c("Cause management")}>
-          {hubRows.map(({ title, sub, icon: Icon, path }) => <button key={path} type="button" className={styles.navRow}
+          {hubRows.map(({ title, sub, detail, info, icon: Icon, path }) => <button key={path} type="button" className={styles.navRow}
             onClick={() => router.push(`${hubPath}/${path}`)}>
             <span className={styles.methodBadge} aria-hidden="true"><Icon size={20} /></span>
-            <span className={styles.navCopy}><strong>{title}</strong><small>{sub}</small></span>
+            <span className={styles.navCopy}><strong>{title}{info && <RiInformationFill size={16} className={styles.infoIcon} aria-hidden="true" />}</strong>
+              <small>{sub}</small>{detail && <small>{detail}</small>}</span>
             <RiArrowRightSLine size={20} aria-hidden="true" />
           </button>)}
         </section>
@@ -432,6 +439,7 @@ export default function CauseV2ManageScreen({ campaign: initialCampaign, section
       </>}
 
       {section === "settings" && <>
+        <CauseV2EditTabs hubPath={hubPath} active="settings" c={c} />
         <section className={styles.navRows}>
           <div className={styles.switchRow}>
             <span><strong>{c("Accept donations")}</strong><small>{c("Donors can give to this cause.")}</small></span>

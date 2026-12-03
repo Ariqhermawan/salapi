@@ -8,6 +8,8 @@ import { causeV2ManageApplied, causeV2ManageSnapshot, CAUSE_V2_MANAGE_METHODS, C
   causeKycFromSumsub, readCauseKyc, CAUSE_KYC_LABEL, CAUSE_KYC_ACTION, causeV2Proof, causeV2ProofOpen, causeV2Claimable,
   causeV2StageViews, causeV2ClaimMissing, causeV2Turn, type CauseV2PayoutCampaign } from "../lib/cause-v2-manage.ts";
 import { CAUSE_ORGANIZER_COPY } from "../lib/i18n/cause-organizer.ts";
+import { CAUSE_V2_EDIT_METHODS, causeV2EditSecondsLeft, causeV2EditSnapshot, causeV2GoalCents, checkCauseV2EditAllowed,
+  type CauseV2EditCampaign } from "../lib/cause-v2-edit.ts";
 
 const source = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
 const ownerWallet = "GBNLHGO5OMUC32EQYVU5NQBS5MHTO63VJWZU7UJV4G2R3ZSSLMC47SAT";
@@ -285,10 +287,12 @@ test("Cause v2 manage routes resolve one screen each and 404 on anything else", 
   assert.match(page, /parts\.length === 0 \? "hub" : parts\.length === 1 \? CAUSE_V2_SECTIONS\[parts\[0\]\] : undefined/);
   assert.match(page, /if \(!section\) notFound\(\);/);
   assert.doesNotMatch(page, /: "payout";/);
-  // Only rows with a working screen behind them are offered.
+  // Only rows with a working screen behind them are offered: Edit cause, Payout and Settings.
+  assert.match(page, /edit: "edit", goal: "goal"/);
+  assert.match(manager, /path: "edit"/);
   assert.match(manager, /path: "payout"/);
   assert.match(manager, /path: "settings"/);
-  for (const absent of ["path: \"edit\"", "path: \"updates\"", "path: \"donations\""])
+  for (const absent of ["path: \"updates\"", "path: \"donations\""])
     assert.ok(!manager.includes(absent), `the hub must not offer ${absent}`);
   assert.match(manager, /role="switch" aria-checked=\{!campaign\.paused\}/);
   assert.match(manager, /role="switch" aria-checked=\{!campaign\.unlisted\}/);
@@ -408,4 +412,82 @@ test("Create, Your causes and Manage are signed-in screens and the launched scre
   // The organizer fee story matches Cause v2 terms: 0–5% organizer share, Salapi 1%, Disaster Vault 1%.
   assert.match(feeStory, /Up to 5% is your share, 1% keeps Salapi going and 1% goes to the Disaster Vault/);
   assert.doesNotMatch(feeStory.slice(feeStory.indexOf("ORGANIZER_SLIDES"), feeStory.indexOf("export function organizerFeeStory")), /D4|two of the three|0–10%/);
+});
+
+function editCampaign(overrides: Omit<Partial<CauseV2EditCampaign>, "config"> & { config?: Partial<CauseV2EditCampaign["config"]> } = {}): CauseV2EditCampaign {
+  const { config, ...rest } = overrides;
+  return { id: "4", state: "Funding", paused: false, unlisted: false, goal: "1000", total: "0", netTotal: "0",
+    createdAt: "1800000000", fundingClosedAt: null, title: "Community meals", category: "Community",
+    summary: "Meals for neighbors who need support during a difficult month.",
+    metadataUri: "https://salapi.app/api/public/cause-campaign-v2/metadata/test", metadataHash: "a".repeat(64), photoCount: 3,
+    ...rest, config: { creator: ownerWallet, recurring: false, fundingDeadline: "1900000000", ...config } };
+}
+
+test("Cause v2 edits stay open for 15 minutes after launch, on the ledger clock, while funding is open", () => {
+  const launched = 1_800_000_000n;
+  assert.equal(causeV2EditSecondsLeft(editCampaign(), launched), 900);
+  assert.equal(causeV2EditSecondsLeft(editCampaign(), launched + 899n), 1);
+  assert.equal(causeV2EditSecondsLeft(editCampaign(), launched + 900n), 0);
+  // Funding that closed early, met its goal or ended leaves nothing to edit.
+  assert.equal(causeV2EditSecondsLeft(editCampaign({ fundingClosedAt: "1800000010" }), launched + 20n), 0);
+  assert.equal(causeV2EditSecondsLeft(editCampaign({ netTotal: "1000" }), launched + 20n), 0);
+  assert.equal(causeV2EditSecondsLeft(editCampaign({ state: "AwaitingProof" }), launched + 20n), 0);
+  assert.doesNotThrow(() => checkCauseV2EditAllowed(editCampaign(), ownerWallet, launched + 60n, "edit_metadata"));
+  assert.doesNotThrow(() => checkCauseV2EditAllowed(editCampaign(), ownerWallet, launched + 60n, "update_goal"));
+  assert.throws(() => checkCauseV2EditAllowed(editCampaign(), otherWallet, launched + 60n, "edit_metadata"), /Only the verified cause organizer/);
+  assert.throws(() => checkCauseV2EditAllowed(editCampaign(), ownerWallet, launched + 900n, "edit_metadata"), /15 minutes after launch/);
+  assert.throws(() => checkCauseV2EditAllowed(editCampaign({ config: { recurring: true } }), ownerWallet, launched + 60n, "update_goal"),
+    /recurring cause's goal is fixed/);
+  assert.throws(() => checkCauseV2EditAllowed(editCampaign({ state: "Closed" }), ownerWallet, launched + 60n, "edit_metadata"), /no longer be edited/);
+  // The review is voided by any change to the fields it was prepared against.
+  assert.notDeepEqual(causeV2EditSnapshot(editCampaign()), causeV2EditSnapshot(editCampaign({ metadataHash: "b".repeat(64) })));
+  assert.notDeepEqual(causeV2EditSnapshot(editCampaign()), causeV2EditSnapshot(editCampaign({ goal: "2000" })));
+});
+
+test("a Cause v2 goal is typed in whole USD cents, never through a float", () => {
+  assert.equal(causeV2GoalCents("600"), 60_000);
+  assert.equal(causeV2GoalCents("600.5"), 60_050);
+  assert.equal(causeV2GoalCents("1.00"), 100);
+  assert.throws(() => causeV2GoalCents("0.99"), /at least \$1/);
+  assert.throws(() => causeV2GoalCents("12.345"), /valid goal amount/);
+  assert.throws(() => causeV2GoalCents("-5"), /valid goal amount/);
+});
+
+test("Cause v2 Edit cause and Edit goal use the contract's own calls through Prepare -> Confirm -> Reconcile", () => {
+  const action = source("../app/cause-v2-edit-actions.ts");
+  const intents = source("../lib/confirmation-intent.ts");
+  const migration = source("../supabase/migrations/20261203120000_cause_v2_edit_cause.sql");
+  const contract = source("../../contracts/cause-campaign-v2/src/lib.rs");
+  for (const method of CAUSE_V2_EDIT_METHODS) {
+    assert.match(contract, new RegExp(`pub fn ${method}\\(`));
+    assert.match(migration, new RegExp(`'${method}'`));
+  }
+  for (const intent of ["cause_v2_edit_metadata", "cause_v2_update_goal"]) {
+    assert.match(intents, new RegExp(`"${intent}"`));
+    assert.match(migration, new RegExp(`'${intent}'`));
+  }
+  // The widened lists keep every action the previous migration allowed.
+  for (const kept of ["'cause_v2_set_paused'", "'cause_v2_set_unlisted'", "'cause_v2_end'", "'set_paused', 'set_unlisted', 'end'"])
+    assert.ok(migration.includes(kept), `the migration keeps ${kept}`);
+  // The edit window and organizer check run before preparing and again before signing.
+  assert.equal(action.match(/checkCauseV2EditAllowed\(campaign, wallet\.address, now, /g)?.length, 3);
+  assert.equal(action.match(/checkCauseV2EditAllowed\(campaign, signer\.publicKey, now, /g)?.length, 2);
+  // The hash is saved before submission, and reconciliation never resubmits.
+  assert.match(action, /preparedContractCallHashAs\(signer\.secret, intent\.transactionXdr, expected\);\s*await saveEditOperation\(/);
+  assert.match(action, /preparedContractCallsHashAs\(signer\.secret, intent\.transactionXdr, expected\);\s*await saveEditOperation\(/);
+  const check = action.slice(action.indexOf("export async function causeV2CheckEdit"));
+  assert.doesNotMatch(check, /submitPrepared/);
+  // Public metadata switches only after the ledger shows the new hash.
+  assert.match(action, /campaign\.metadataHash !== payload\.metadataHash[\s\S]*?saveEditedPublishedCauseV1Metadata\(/);
+});
+
+test("Edit cause is translated and its Settings tab is part of the same screen", () => {
+  const editor = source("../components/screens/CauseV2EditScreen.tsx");
+  const manager = source("../components/screens/CauseV2ManageScreen.tsx");
+  for (const phrase of ["Details", "Terms", "Edit goal", "Edit title", "Edit story", "Cover photo updated",
+    "Donors see the new goal right away. Money already given stays in escrow.", "This cause can only be edited for 15 minutes after launch."])
+    assert.ok(Object.hasOwn(CAUSE_ORGANIZER_COPY, phrase), `${phrase} has TL/ID/VI copy`);
+  assert.match(editor, /<CauseV2EditTabs hubPath=\{hubPath\} active="details"/);
+  assert.match(manager, /<CauseV2EditTabs hubPath=\{hubPath\} active="settings"/);
+  assert.match(manager, /section === "settings" \? c\("Edit cause"\)/);
 });
