@@ -82,13 +82,17 @@ function mountNavigation(initialHref = "/") {
     location.hash = next.hash;
   }
   const invalidations = new Map<string, () => void>();
-  const ref = { current: new Set<string>() };
+  const refs = [{ current: new Set<string>() }, { current: new Set<string>() }];
+  let refIndex = 0;
+  const effects: (() => void | (() => void))[] = [];
+  const timers: (() => void)[] = [];
+  const warmed: string[] = [];
   const exports = {} as { default(): Element | null };
   runInNewContext(compile("../components/BottomNav.tsx"), {
-    window: { location },
+    window: { location, setTimeout: (run: () => void) => timers.push(run), clearTimeout() {} },
     exports, require(name: string) {
       if (name === "react/jsx-runtime") return { jsx, jsxs: jsx };
-      if (name === "react") return { useRef: () => ref };
+      if (name === "react") return { useRef: () => refs[refIndex++ % refs.length], useEffect: (effect: () => void | (() => void)) => { effects.push(effect); } };
       if (name === "@remixicon/react") return new Proxy({}, { get: () => () => null });
       if (name === "@phosphor-icons/react") return new Proxy({}, { get: () => () => null });
       if (name === "next/navigation") return {
@@ -100,7 +104,10 @@ function mountNavigation(initialHref = "/") {
             updateLocation(id);
           },
           replace(id: string) { replacements.push(id); history[historyIndex] = id; updateLocation(id); },
-          prefetch: (id: string, options: { kind: string; onInvalidate(): void }) => { assert.equal(options.kind, "auto"); prefetched.push(id); invalidations.set(id, options.onInvalidate); },
+          prefetch: (id: string, options: { kind: string; onInvalidate(): void }) => {
+            if (options.kind === "full") { warmed.push(id); invalidations.set(`full:${id}`, options.onInvalidate); return; }
+            assert.equal(options.kind, "auto"); prefetched.push(id); invalidations.set(id, options.onInvalidate);
+          },
         }),
       };
       if (name === "@/components/ui/kit") return { TabBar: "TabBar", Ico: new Proxy({}, { get: () => () => null }) };
@@ -111,7 +118,8 @@ function mountNavigation(initialHref = "/") {
     },
   });
   return {
-    render: () => exports.default(), pushes, replacements, prefetched, invalidations, location, history,
+    render: () => { refIndex = 0; effects.length = 0; return exports.default(); }, pushes, replacements, prefetched, invalidations, location, history,
+    warmed, runEffects: () => { for (const effect of effects.splice(0)) effect(); }, runTimers: () => { for (const run of timers.splice(0)) run(); },
     setPath: updateLocation,
     back() { if (historyIndex > 0) updateLocation(history[--historyIndex]); },
   };
@@ -139,6 +147,40 @@ test("tab prefetch follows intent only, deduplicates, refreshes after invalidati
   assert.deepEqual(ui.pushes, [], "Clicking the current tab must not remount its reads");
   (tree.props.onNav as (id: string) => void)("/you");
   assert.deepEqual(ui.pushes, ["/you"]);
+});
+
+test("after the screen's own reads go out, the other data-free tab screens are warmed in full once", () => {
+  const ui = mountNavigation("/app");
+  ui.render();
+  assert.deepEqual(ui.warmed, [], "Rendering warms nothing");
+  ui.runEffects();
+  assert.deepEqual(ui.warmed, [], "Mounting waits before warming, so the screen's reads go first");
+  ui.runTimers();
+  assert.deepEqual(ui.warmed, ["/causes", "/activity", "/you"], "Create (a session-checked screen) and the current tab are never warmed");
+  assert.deepEqual(ui.prefetched, []);
+  // A tab already warmed is not prefetched again on intent or on the next screen.
+  const tree = ui.render()!;
+  (tree.props.onPrefetch as (id: string) => void)("/causes");
+  assert.deepEqual(ui.prefetched, []);
+  (tree.props.onPrefetch as (id: string) => void)("/create");
+  assert.deepEqual(ui.prefetched, ["/create"]);
+  ui.setPath("/causes");
+  ui.render(); ui.runEffects(); ui.runTimers();
+  assert.deepEqual(ui.warmed, ["/causes", "/activity", "/you", "/app"]);
+  // When Next drops a warmed entry it is warmed again on the next screen.
+  ui.invalidations.get("full:/you")!();
+  ui.setPath("/activity");
+  ui.render(); ui.runEffects(); ui.runTimers();
+  assert.deepEqual(ui.warmed.slice(4), ["/you"]);
+});
+
+test("screens without the tab bar warm nothing", () => {
+  for (const path of ["/signin", "/cause/v2-6", "/send"]) {
+    const ui = mountNavigation(path);
+    assert.equal(ui.render(), null);
+    ui.runEffects(); ui.runTimers();
+    assert.deepEqual(ui.warmed, []);
+  }
 });
 
 test("same-path Home click clears an entry query via push without replacing its prior history entry", () => {

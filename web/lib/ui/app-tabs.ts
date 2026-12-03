@@ -47,6 +47,17 @@ export function activeTab(path: string): AppTab {
   return "/app";
 }
 
+/** The tab screens whose server part carries no account or Testnet data (each reads its own data on the client), so a
+ *  full prefetch can be kept and reused: a tap on one of them switches at once. Create is left out: its server part
+ *  checks the session (a guest is sent to sign in). */
+export const WARM_TABS: readonly AppTab[] = ["/app", "/causes", "/activity", "/you"];
+
+/** The tab screens to warm from `path`: every warm tab but the one on screen. */
+export function tabsToWarm(path: string): AppTab[] {
+  const current = path === "/" ? "/app" : path;
+  return WARM_TABS.filter(tab => tab !== current);
+}
+
 const TAB_ROOTS = new Set(["/", "/app", "/causes", "/create", "/activity", "/you", "/settings"]);
 
 /** How deep a screen sits, so a move can slide forward, slide back, or just fade between tabs (source `rank`). */
