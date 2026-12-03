@@ -26,6 +26,8 @@ async function open(page: Page, path: string) {
   });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(path);
+  // Type only once the screen is hydrated, so the value is not reset by hydration.
+  await page.waitForLoadState("networkidle");
 }
 
 test.beforeEach(async ({ context, baseURL }) => {

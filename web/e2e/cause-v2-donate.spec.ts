@@ -117,7 +117,7 @@ test("a confirm rejected with a hash but not pending (tx_insufficient_fee) stays
   const confirm = page.getByTestId("cause-v2-confirm-donation");
   await expect(confirm).toBeEnabled();
   await confirm.click();
-  await expect(page.getByRole("alert")).toContainText("The Stellar network fee was too low. Nothing was moved; review it again.");
+  await expect(page.getByRole("alert").filter({ hasText: "The Stellar network fee was too low. Nothing was moved; review it again." })).toBeVisible();
   expect(confirms).toHaveLength(1);
   await expect(page).not.toHaveURL(/\/success/);
   await expect(page.getByTestId("cause-v2-confirm-donation")).toHaveCount(0);

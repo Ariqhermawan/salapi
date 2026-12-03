@@ -33,6 +33,9 @@ async function fixture(page: Page, options: {
 } = {}) {
   let releaseLookup!: () => void, releasePhoto!: () => void;
   const lookupGate = new Promise<void>(resolve => { releaseLookup = resolve; });
+  // The mount effect asks for the sender's handle: once it does, the form is hydrated and typing sticks.
+  let hydrated!: () => void;
+  const hydration = new Promise<void>(resolve => { hydrated = resolve; });
   const photoGate = new Promise<void>(resolve => { releasePhoto = resolve; });
   const calls = { lookups: 0, photos: 0, suggestions: 0, writes: 0 };
   const quoteRequests: Array<number | null> = [];
@@ -75,7 +78,7 @@ async function fixture(page: Page, options: {
     const name = names.get(request.headers()["next-action"]);
     const args = JSON.parse(request.postData() ?? "[]");
     let result: unknown = null;
-    if (name === "myHandle") result = "ariqhermawan";
+    if (name === "myHandle") { result = "ariqhermawan"; hydrated(); }
     else if (name === "lookupRecipient") {
       calls.lookups++; if (options.slowLookup) await lookupGate;
       result = options.result ?? { ok: true, username: args[0], address };
@@ -100,6 +103,7 @@ async function fixture(page: Page, options: {
   await page.goto("/send", { waitUntil: "domcontentloaded" });
   const main = page.locator("#app-content");
   await expect(main.getByRole("heading", { name: "Send money", exact: true })).toBeVisible();
+  await hydration;
   await expect(main.getByLabel("Choose your username", { exact: true })).toHaveCount(0);
   await page.evaluate(() => document.fonts.ready); // assert layout after font metrics settle, not fallback-only
   await main.getByLabel("Amount · USD", { exact: true }).fill("5");
