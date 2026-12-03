@@ -38,6 +38,8 @@ import {
 } from "@/components/ui/kit";
 import { BottomSheet, useToast } from "./AccountKit";
 import { useAccountCounts } from "./useAccountCounts";
+import { appUpdate, useAppUpdate } from "@/lib/app-update";
+import { shellCopy } from "@/lib/i18n/app-shell";
 import styles from "./SettingsRevamp.module.css";
 
 /** Set just before the sign-out reload, so You can say "Signed out" once the page is back. */
@@ -104,7 +106,8 @@ export default function SettingsScreen({ version }: { version?: string } = {}) {
   const [signOutPending, setSignOutPending] = useState(false);
   const [signOutError, setSignOutError] = useState(false);
   const [copiedAddress, setCopiedAddress] = useState(false);
-  const [updateMessage, setUpdateMessage] = useState("");
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const update = useAppUpdate();
   const [leaving, setLeaving] = useState(false);
   const signOutInFlight = useRef(false);
   const photo = useAccountPhoto(() => signOutInFlight.current);
@@ -370,11 +373,24 @@ export default function SettingsScreen({ version }: { version?: string } = {}) {
           onClick={() => router.push("/terms")}
           trailing={chevron}
         />
+        {/* "Check update" (source You57, review of 2026-11-16, comment 17): asks this deployment's /version.json. */}
         <SettingRow
           icon={Ico.refresh({ size: 21, c: T.action })}
           title={c.checkForUpdates}
-          sub={updateMessage || `${c.version} 4.2.0 · ${c.upToDate}`}
-          onClick={() => setUpdateMessage(c.salapiUpToDate)}
+          sub={checkingUpdate ? shellCopy(locale, "Checking…")
+            : shellCopy(locale, update === "none" ? "Version {version} · Up to date" : "Version {version} · An update is ready", { version: version ?? "4.2.0" })}
+          trailing={update !== "none" && !checkingUpdate ? <span className={styles.textAction}>{shellCopy(locale, "Update")}</span> : chevron}
+          busy={checkingUpdate}
+          onClick={() => {
+            if (checkingUpdate) return;
+            if (update !== "none") return appUpdate.apply();
+            setCheckingUpdate(true);
+            void appUpdate.check().then(found => {
+              setCheckingUpdate(false);
+              if (found === "none") showToast(shellCopy(locale, "Salapi is up to date"));
+              if (found === "offline") showToast(shellCopy(locale, "Could not check. Try again when you are online."));
+            });
+          }}
         />
       </section>
 

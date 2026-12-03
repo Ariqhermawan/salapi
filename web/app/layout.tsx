@@ -20,6 +20,8 @@ import { MarketPricesProvider } from "@/components/MarketPricesProvider";
 import EntryToast from "@/components/EntryToast";
 import PrototypeRoomFill from "@/components/PrototypeRoomFill";
 import ResponsiveFrameTheme from "@/components/ResponsiveFrameTheme";
+import { OfflineOverlay, TopFade, UpdateStrip } from "@/components/AppShell";
+import { appBuild, appVersion } from "@/lib/app-version";
 
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? "https://salapi.app"),
@@ -94,12 +96,15 @@ export default async function RootLayout({
                   <div className="sl-prototype-statusbar" aria-hidden="true"><StatusBarTime /><StatusBarIcons /></div>
                   <div className="sl-preview-status-spacer" />
                   {!isLocalPreview && <InstallBanner />}
+                  <TopFade />
                   <main id="app-content" tabIndex={-1} className="sl-main flex-1 overflow-y-auto pb-[calc(env(safe-area-inset-bottom,0px)+90px)]">
                     <RouteMotion>{children}</RouteMotion>
                     <PrototypeRoomFill />
                   </main>
                   <SuccessFeedback />
                   <BottomNav />
+                  <Suspense fallback={null}><UpdateStrip stamp={{ version: appVersion(), build: appBuild() }} /></Suspense>
+                  <OfflineOverlay />
                   <div id="phone-layer" className="pointer-events-none absolute inset-0 z-[100]" />
                   <div className="sl-preview-home-indicator" aria-hidden="true" />
                 </div>

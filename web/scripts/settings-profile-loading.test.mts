@@ -1,4 +1,5 @@
 import test from "node:test";
+import * as appShell from "../lib/i18n/app-shell.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
@@ -95,6 +96,8 @@ function loadScreen({
         useToast: () => [null, () => {}],
       };
       if (dependency === "./useAccountCounts") return { useAccountCounts: () => ({ causes: null, saved: null }) };
+      if (dependency === "@/lib/app-update") return { appUpdate: { apply: forbidden, check: forbidden }, useAppUpdate: () => "none" };
+      if (dependency === "@/lib/i18n/app-shell") return appShell;
       if (dependency === "@supabase/supabase-js") return { isAuthSessionMissingError };
       if (dependency === "next/image") return { default: (props: { alt: string }) => React.createElement("span", null, props.alt) };
       if (dependency === "next/navigation") return { useRouter: () => ({ push: routerPush }) };

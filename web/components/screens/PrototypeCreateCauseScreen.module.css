@@ -413,8 +413,6 @@
 .sheet > button:last-child { transition:scale 150ms ease-out; }
 .sheet > button:last-child:active { scale:.96; }
 @media (prefers-reduced-motion:reduce) { .stepBody[data-enter],.categoryMenu { animation:none; } .progress span::after,.categoryCell,.categoryTrigger,.addStage,.causeType { transition:none; } }
-/* The source hides the tab bar on every task flow (App.tsx `inFlow`); Create pins its own action bar there. */
-:global(.sl-app-frame):has(.screen) :global(.sl-tabbar) { display:none; }
 .sessionNotice { display:grid; gap:12px; margin:0 0 12px; padding:16px 20px; border:1px solid var(--sl-line); border-radius:20px; background:var(--sl-surface); box-shadow:var(--sl-card-shadow); }
 .sessionNotice p { margin:0; color:var(--sl-ink); font-size:16px; letter-spacing:-.011em; line-height:24px; }
 .sessionNotice button { justify-self:start; min-height:44px; padding:0 16px; border:0; border-radius:999px; background:#476cff1a; color:var(--sl-primary); font:inherit; font-size:15px; font-weight:500; transition:transform 150ms ease-out; }
