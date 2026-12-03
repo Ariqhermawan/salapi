@@ -34,6 +34,8 @@ export type ConfirmationIntentAction =
   | "cause_v2_set_paused"
   | "cause_v2_set_unlisted"
   | "cause_v2_end"
+  | "cause_v2_edit_metadata"
+  | "cause_v2_update_goal"
   | "recurring_campaign_create"
   | "recurring_campaign_donate"
   | "recurring_campaign_submit_proof"

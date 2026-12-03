@@ -21,9 +21,11 @@ export type CauseV2OrganizerDisplay = {
   goalUsdCents: number | null;
   payoutUsername: string | null;
   stageUsdCents: Array<number | null>;
+  /** The full story the cause was published (or last edited) with; the chain keeps only its summary. */
+  story: string | null;
 };
 
-const EMPTY_DISPLAY: CauseV2OrganizerDisplay = { goalUsdCents: null, payoutUsername: null, stageUsdCents: [] };
+const EMPTY_DISPLAY: CauseV2OrganizerDisplay = { goalUsdCents: null, payoutUsername: null, stageUsdCents: [], story: null };
 
 function record(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === "object" && !Array.isArray(value);
@@ -58,7 +60,8 @@ export async function causeV2OrganizerDisplay(campaign: CauseV2Campaign): Promis
     if (goalUsdCents !== null && !campaign.config.recurring) stageUsdCents[0] = goalUsdCents;
     const payoutUsername = beneficiary && beneficiary.wallet === campaign.config.beneficiary
       && typeof beneficiary.username === "string" && /^[a-z0-9_]{3,32}$/.test(beneficiary.username) ? beneficiary.username : null;
-    return { goalUsdCents, payoutUsername, stageUsdCents };
+    const story = typeof metadata.story === "string" && metadata.summary === campaign.summary ? metadata.story : null;
+    return { goalUsdCents, payoutUsername, stageUsdCents, story };
   } catch {
     return EMPTY_DISPLAY;
   }

@@ -30,10 +30,10 @@ import { CAUSE_V2_ACTIVITY_EMPTY, type CauseV2Activity } from "@/lib/cause-v2-ac
 import CausePosterSheet from "@/components/cause/CausePosterSheet";
 import { CauseGallery, CauseSheet, CauseToast, LastDayClock, LocalDate, useAppFrame, useCauseToast } from "@/components/cause/CauseParts";
 import { useCauseCopy, useCauseLocale } from "@/components/cause/useCauseCopy";
+import { useSavedCauses } from "@/lib/ui/useSavedCauses";
 import { CauseV1ReportSheet, submitCauseV1Report } from "./CauseV1DetailScreen";
 import styles from "@/components/cause/CauseSource.module.css";
 
-const SAVED_KEY = "salapi.cause-v1.saved.v1";
 const RATING_WORDS = ["", "Poor", "Below what was promised", "Fine", "Good", "Delivered as promised"] as const;
 
 type Tab = "Activity" | "Proof" | "Reviews";
@@ -81,7 +81,8 @@ export default function CauseV2DetailScreen({ contractId, campaign, display, now
   useLayoutEffect(() => { if (toTabs) tabsRef.current?.scrollIntoView({ block: "start" }); }, [toTabs]);
 
   const [photo, setPhoto] = useState<number | null>(null);
-  const [saved, setSaved] = useState(false);
+  // Bookmarks belong to the signed-in account; a guest's tap goes to sign-in and comes back (useSavedCauses).
+  const savedCauses = useSavedCauses(true);
   const [options, setOptions] = useState(false);
   const openedOptions = useRef(false);
   const [sharing, setSharing] = useState(false);
@@ -100,6 +101,7 @@ export default function CauseV2DetailScreen({ contractId, campaign, display, now
   const [proofs, setProofs] = useState<Record<number, Proof | "loading" | "unavailable">>({});
   const handledInitialReport = useRef(false);
   const savedId = `v2-${campaign.id}`;
+  const saved = savedCauses.ids.includes(savedId);
 
   const media = useMemo(() => {
     const images = (display?.media ?? []).filter(item => item.type === "image" && typeof item.url === "string");
@@ -133,16 +135,6 @@ export default function CauseV2DetailScreen({ contractId, campaign, display, now
   const stagesWithProof = useMemo(() => campaign.stages.flatMap((stage, index) => stage.proofHash ? [index] : []), [campaign.stages]);
   const ratingTotals = campaign.stages.reduce((sum, stage) => ({ count: sum.count + stage.ratingsCount, total: sum.total + stage.ratingsSum }), { count: 0, total: 0 });
   const ratingAverage = ratingTotals.count ? (ratingTotals.total / ratingTotals.count).toFixed(1) : "";
-
-  useEffect(() => {
-    const frameId = window.requestAnimationFrame(() => {
-      try {
-        const raw: unknown = JSON.parse(localStorage.getItem(SAVED_KEY) || "[]");
-        setSaved(Array.isArray(raw) && raw.includes(savedId));
-      } catch { setSaved(false); }
-    });
-    return () => window.cancelAnimationFrame(frameId);
-  }, [savedId]);
 
   useEffect(() => {
     let cancelled = false;
@@ -216,13 +208,12 @@ export default function CauseV2DetailScreen({ contractId, campaign, display, now
     void openReport(true);
   }, [initialReport, openReport]);
 
-  function toggleSaved() {
-    const raw: unknown = (() => { try { return JSON.parse(localStorage.getItem(SAVED_KEY) || "[]"); } catch { return []; } })();
-    const current = Array.isArray(raw) ? raw.filter((value): value is string => typeof value === "string") : [];
-    const next = saved ? current.filter(value => value !== savedId) : [savedId, ...current.filter(value => value !== savedId)];
-    try { localStorage.setItem(SAVED_KEY, JSON.stringify(next)); } catch { /* Saved causes remain available for this visit. */ }
-    setSaved(!saved);
-    toast.show(saved ? t("Removed from saved") : t("Saved. It is in You, Saved causes"));
+  async function toggleSaved() {
+    const result = await savedCauses.toggle(savedId);
+    if (result === "saved") toast.show(t("Saved. It is in You, Saved causes"));
+    else if (result === "removed") toast.show(t("Removed from saved"));
+    else if (result === "unverified") toast.show(t("Verify your account email to save causes."));
+    else if (result === "error") toast.show(t("Saved causes could not be updated. Try again."));
   }
 
   async function sendRating() {
@@ -458,7 +449,7 @@ export default function CauseV2DetailScreen({ contractId, campaign, display, now
 
     {frame && createPortal(<div className={styles.ctaBar} data-cause="" data-closed={!fundingOpen || undefined}>
       <button type="button" className={`${styles.btn} ${styles.btnSecondary} ${styles.btnSave}`}
-        aria-label={saved ? t("Remove from saved causes") : t("Save this cause")} aria-pressed={saved} onClick={toggleSaved}>
+        aria-label={saved ? t("Remove from saved causes") : t("Save this cause")} aria-pressed={saved} aria-busy={savedCauses.pending === savedId || undefined} onClick={() => void toggleSaved()}>
         {saved ? <RiBookmarkFill size={20} aria-hidden="true" /> : <RiBookmarkLine size={20} aria-hidden="true" />}</button>
       <button type="button" className={`${styles.btn} ${styles.btnSecondary}`} onClick={() => setSharing(true)}>{t("Share")}</button>
       {fundingOpen && (paused
@@ -515,7 +506,7 @@ export default function CauseV2DetailScreen({ contractId, campaign, display, now
         <button type="button" className={styles.navRow} onClick={() => { setOptions(false); setSharing(true); }}>
           <span className={styles.methodBadge} aria-hidden="true"><RiShareLine size={20} /></span><span className={styles.labelSm}>{t("Share")}</span>
         </button>
-        <button type="button" className={styles.navRow} onClick={() => { setOptions(false); toggleSaved(); }}>
+        <button type="button" className={styles.navRow} onClick={() => { setOptions(false); void toggleSaved(); }}>
           <span className={styles.methodBadge} aria-hidden="true">{saved ? <RiBookmarkFill size={20} /> : <RiBookmarkLine size={20} />}</span>
           <span className={styles.labelSm}>{saved ? t("Remove from saved") : t("Save this cause")}</span>
         </button>
