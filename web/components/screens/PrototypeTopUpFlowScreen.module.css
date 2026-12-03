@@ -26,7 +26,7 @@
 .cardForm { display:grid; gap:13px; margin-top:12px; text-align:left; }
 .cardForm > div { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
 .cardForm label { display:grid; gap:5px; color:#171717; font-size:12px; font-weight:600; text-align:left; }
-.cardForm input { box-sizing:border-box; min-height:42px; padding:8px 10px; border:1px solid #e5e7eb; border-radius:9px; background:#fafafa; font:400 14px/20px var(--font-geist-sans),system-ui,sans-serif; text-align:left; }
+.cardForm input { box-sizing:border-box; min-height:44px; padding:8px 10px; border:1px solid #e5e7eb; border-radius:9px; background:#fafafa; font:400 16px/24px var(--font-geist-sans),system-ui,sans-serif; text-align:left; } /* 16 px: iOS Safari zooms on a smaller focused input */
 .waiting { display:flex; align-items:center; justify-content:center; gap:7px; margin:12px 0 0; color:#737985; font-size:12px; }
 .waiting i { width:7px; height:7px; border-radius:50%; background:#3155dc; }
 .localNote { margin:0; color:#737985; font-size:12px; line-height:18px; text-align:center; }

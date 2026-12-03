@@ -59,3 +59,19 @@
 .currencyTabs button[aria-selected="true"] { background:#fff; color:#171717; box-shadow:0 1px 3px #1118271c; }
 .error { margin:0; color:#c23835; font-size:13px; line-height:18px; }
 .badge img { display:block; }
+
+/* Live Withdraw (src/screens/Withdraw52.tsx) on components/wallet/WalletKit. */
+.fields { margin-top: 12px; }
+.fieldGap { margin-top: 16px; }
+.memoType { margin-top: 8px; }
+.wdAmount { margin-top: 12px; }
+.status { margin: 8px 4px 0; color: #5c5c5c; font: 400 14px/20px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; text-align: center; }
+.stateCard { display: grid; gap: 8px; margin-top: 12px; }
+.stateCard p { margin: 0; color: #5c5c5c; font: 400 14px/20px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; }
+.stateCard h2 { margin: 0; }
+.bankNote { margin: 12px 4px 0; color: #5c5c5c; font: 400 14px/20px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; text-align: center; }
+.bankNote button { font-size: 14px; line-height: 20px; }
+.feeAddress { max-width: 62%; overflow-wrap: anywhere; font-size: 12px !important; line-height: 16px !important; }
+.receiptNote { margin: 0; padding: 12px 0; border-top: 1px solid #ebebeb; color: #5c5c5c; font: 400 14px/20px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; }
+.explorerRow { display: flex; align-items: center; min-height: 44px; padding: 12px 0; border-top: 1px solid #ebebeb; color: #335cff; font: 500 16px/24px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; text-decoration: none; }
+.sheetNote { margin: 12px 0; color: #5c5c5c; font: 400 14px/20px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; }

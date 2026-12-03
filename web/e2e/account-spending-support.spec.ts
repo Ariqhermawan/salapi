@@ -20,6 +20,7 @@ const sources = {
   "react-dom/client": productionModule("react-dom", "react-dom-client.production.js"),
   scheduler: productionModule("scheduler", "scheduler.production.js"),
   "@/lib/format-stroops": compile("lib/format-stroops.ts"),
+  "@/lib/format-stroops-display": compile("lib/format-stroops-display.ts"),
   "@/lib/market-prices": compile("lib/market-prices.ts"),
   "@/lib/campaign-support": compile("lib/campaign-support.ts"),
   "@/lib/ui/useOwnedAccountRead": compile("lib/ui/useOwnedAccountRead.ts"),

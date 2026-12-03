@@ -2,11 +2,18 @@ import { redirect } from "next/navigation";
 import TopUpScreen from "@/components/screens/TopUpScreen";
 import { isLocalPreview } from "@/lib/local-preview";
 import type { PaymentChannelId } from "@/lib/payment-channels";
+import { comeBackPath } from "@/lib/come-back-path";
+import { requireWalletSession } from "@/lib/server/walletGate";
 
 export const metadata = { title: "Add money · Salapi" };
 
-export default async function TopUpPage({ searchParams }: { searchParams: Promise<{ method?: string; channel?: string; via?: string; cur?: string; step?: string; amount?: string; invalid?: string }> }) {
-  const { method, channel, via, cur, step, amount, invalid } = await searchParams;
+export default async function TopUpPage({ searchParams }: { searchParams: Promise<{ method?: string; channel?: string; via?: string; cur?: string; step?: string; amount?: string; invalid?: string; next?: string | string[] }> }) {
+  const { method, channel, via, cur, step, amount, invalid, next: rawNext } = await searchParams;
+  // Another flow sent the person here to add money (`/topup?next=…`); Back comes back to it.
+  const next = comeBackPath(Array.isArray(rawNext) ? rawNext[0] : rawNext) ?? undefined;
+  // A guest gets the sign-in screen first and comes back here (App.tsx: <Gated><TopUp51 /></Gated>).
+  const back = new URLSearchParams({ ...(cur ? { cur } : {}), ...(method === "usdc-faucet" ? { method } : {}), ...(next ? { next } : {}) }).toString();
+  await requireWalletSession(back ? `/topup?${back}` : "/topup");
   const initialMethod = method === "provider" ? "provider" : method === "usdc-faucet" ? "usdc-faucet" : undefined;
   const validChannel = ["gcash", "qris", "bank-wallet"].includes(channel ?? "") ? channel as PaymentChannelId : undefined;
   const initialCurrency = ["idr", "php", "usdc"].includes(cur?.toLowerCase() ?? "") ? cur!.toUpperCase() as "IDR" | "PHP" | "USDC" : undefined;
@@ -24,5 +31,5 @@ export default async function TopUpPage({ searchParams }: { searchParams: Promis
 
   const initialStep = step === "pay" && validAmount ? "pay" : "amount";
   const initialAmount = invalidInitialAmount ? "" : validAmount ? (amountCents / 100).toFixed(2).replace(/\.00$/, "") : undefined;
-  return <TopUpScreen key={`${initialMethod ?? "default"}:${validChannel ?? initialVia ?? "default"}:${initialCurrency ?? "choose"}:${initialStep}:${initialAmount ?? ""}:${invalidInitialAmount ? "invalid" : ""}`} initialMethod={initialMethod} initialCurrency={initialCurrency} initialVia={initialVia} initialStep={initialStep} initialAmount={initialAmount} invalidInitialAmount={invalidInitialAmount} />;
+  return <TopUpScreen key={`${initialMethod ?? "default"}:${validChannel ?? initialVia ?? "default"}:${initialCurrency ?? "choose"}:${initialStep}:${initialAmount ?? ""}:${invalidInitialAmount ? "invalid" : ""}`} initialMethod={initialMethod} initialCurrency={initialCurrency} initialVia={initialVia} initialStep={initialStep} initialAmount={initialAmount} invalidInitialAmount={invalidInitialAmount} next={next} />;
 }
