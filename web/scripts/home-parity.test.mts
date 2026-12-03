@@ -5,8 +5,9 @@ import { HOME_COPY, homeCopy } from "../lib/i18n/revamp-home.ts";
 import { LOCALES } from "../lib/i18n/config.ts";
 import { parse } from "postcss";
 
-// Tagalog writes "donor" as English does, so a donor count row matches its own key there.
-const SHARED_WITH_ENGLISH = new Set(["Status", "{count} donor", "{count} donors"]);
+// Tagalog writes "donor" as English does, so a donor count row matches its own key there, and keeps "Wallet" as the
+// source's `tl.ts` does ("Wallet": "Wallet").
+const SHARED_WITH_ENGLISH = new Set(["Status", "{count} donor", "{count} donors", "Wallet"]);
 
 test("home copy covers four languages and keeps currency separate from language", () => {
   for (const phrase of Object.keys(HOME_COPY)) {

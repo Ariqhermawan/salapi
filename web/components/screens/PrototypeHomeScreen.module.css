@@ -30,7 +30,7 @@
 .liveGuest { display:grid; justify-items:center; gap:0; min-height:64px; align-content:center; margin-top:10px; text-align:center; }
 .liveGuest strong { font-size:36px; font-weight:500; line-height:44px; letter-spacing:-.01em; }
 .liveGuest a { display:inline-flex; width:fit-content; transition:scale 150ms ease-out; height:36px; min-height:36px; align-items:center; gap:6px; margin-top:8px; padding:0 16px; border:1px solid transparent; border-radius:999px; background:#fff; color:#0e121b; box-shadow:0 2px 8px #0e121b1f; font:500 14px/20px var(--font-geist-sans),ui-sans-serif,system-ui,sans-serif; letter-spacing:-.006em; text-decoration:none; }
-.liveGuest a:active { scale:.97; }
+.liveGuest a:active { scale:.96; }
 .walletRetry { display:inline-flex; min-height:20px; align-items:center; color:#fff; font-size:13px; line-height:18px; text-decoration:underline; }
 .walletRetry { padding:0; text-align:left; }
 .currency { display:inline-flex; align-items:center; gap:2px; min-height:30px; padding:0 7px; border:1px solid #ffffff56; border-radius:999px; background:#ffffff19; color:#fff; font:500 14px/20px var(--font-geist-sans), Outfit, system-ui, sans-serif; }
@@ -118,7 +118,7 @@
 .update strong { flex:1; font-size:13px; font-weight:600; }
 .update button { min-height:38px; padding:0 14px; border:0; border-radius:999px; background:#335cff; color:#fff; font:600 12px/18px var(--font-geist-sans), Outfit, system-ui, sans-serif; }
 .update button:last-child { width:36px; padding:0; background:transparent; color:#646b79; font-size:21px; }
-.backdrop { position:absolute; z-index:90; inset:0; display:flex; align-items:flex-end; background:#08101d70; }
+.backdrop { position:absolute; z-index:90; inset:0; display:flex; align-items:flex-end; background:#08101d70; pointer-events:auto; }
 .sheet { display:grid; width:100%; gap:12px; padding:19px 20px max(23px,env(safe-area-inset-bottom,0px)); border-radius:22px 22px 0 0; background:var(--sl-surface); color:var(--sl-ink); box-shadow:0 -8px 28px #07152d30; }
 .sheetHandle { width:36px; height:4px; margin:0 auto 4px; border-radius:999px; background:var(--sl-line); }
 .sheet > header { display:flex; align-items:center; justify-content:space-between; min-height:32px; }
@@ -244,3 +244,8 @@
 .liveHome[data-fit="short"] .tile > img { width:auto; height:26px; margin-top:-12px; }
 .liveHome[data-fit="short"] .vaultPig { width:30px; height:14px; }
 .liveHome[data-fit="short"] .vaultPig img { height:34px; }
+/* The short layout's tile row takes the height of its tiles, not a fixed 80 px, and the labels are a step smaller
+   (source `[data-fit='short'] > .home-shortcuts.hc-sm`: 12/16, the vault's figure 11/14); the room goes to the picks. */
+.liveHome[data-fit="short"] .tiles { height:auto; min-height:0; }
+.liveHome[data-fit="short"] .tile > strong { font-size:12px; line-height:16px; }
+.liveHome[data-fit="short"] .tile > span { font-size:11px; line-height:14px; }

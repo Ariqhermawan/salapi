@@ -323,8 +323,10 @@ html[data-landing-embed="framed"] .sl-prototype-statusbar { position:absolute; i
 html[data-landing-embed="framed"] .sl-prototype-statusbar svg { flex:none; }
 html[data-landing-embed="framed"] .sl-preview-status-spacer { flex:none; height:56px; }
 html[data-landing-embed="framed"] .sl-preview-island { position:absolute; top:25px; left:50%; z-index:9; display:block; width:124px; height:36px; translate:-50% 0; border-radius:18px; background:#000; pointer-events:none; }
-html[data-landing-embed] .sl-preview-home-indicator { position:absolute; bottom:8px; left:50%; z-index:9; display:block; width:134px; height:5px; translate:-50% 0; border-radius:99px; background:var(--sl-ink); opacity:.55; pointer-events:none; }
-html[data-landing-embed] .sl-app-frame-preview .sl-tabbar { bottom:22px; }
+/* Below 640 px the landing's phone page is the app itself, full screen under the landing bar: no drawn home
+   indicator and no lifted tab bar (the source's phone page draws no device on a phone). Only the desktop handset has them. */
+html[data-landing-embed="framed"] .sl-preview-home-indicator { position:absolute; bottom:8px; left:50%; z-index:9; display:block; width:134px; height:5px; translate:-50% 0; border-radius:99px; background:var(--sl-ink); opacity:.55; pointer-events:none; }
+html[data-landing-embed="framed"] .sl-app-frame-preview .sl-tabbar { bottom:22px; }
 .sl-app-frame-preview::before {
   content:""; position:absolute; z-index:0; inset:0 0 auto; height:320px; pointer-events:none; background:#335cff;
   -webkit-mask:url('/illustrations/home-card-pattern.png') center / 100% 100% no-repeat,linear-gradient(180deg,#000 20%,transparent);
