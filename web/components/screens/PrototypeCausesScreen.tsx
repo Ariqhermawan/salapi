@@ -32,6 +32,11 @@ function causeHref(id: string, live: boolean) {
   return !live || id.startsWith("v2-") ? `/cause/${id}` : causeV1DetailPath(id);
 }
 
+function ratingLabel(locale: ReturnType<typeof useT>["locale"], rating: { figure: string; count: number }) {
+  const phrase = rating.count > 0 ? rating.count === 1 ? "Rated {figure} by {count} donor" : "Rated {figure} by {count} donors" : "Rated {figure}";
+  return causesCopy(locale, phrase).replace("{figure}", rating.figure).replace("{count}", rating.count.toLocaleString("en-US"));
+}
+
 function ratingFor(cause: PrototypeCause, live: boolean) {
   if (!live) return sampleOrganizerRating(cause.organizer);
   return cause.organizerRating ? { figure: cause.organizerRating, count: cause.organizerRatingCount ?? 0 } : null;
@@ -112,7 +117,7 @@ export function FeaturedCard({ cause, saved, onSave, live, embedded = false, hre
       <span className={styles.byline}>
         <AccountAvatar name={cause.organizer.replace(/^@/, "").replaceAll("_", " ")} photoUrl={cause.avatar ?? null} size={20} alt="" />
         <span className={styles.organizer}>{[cause.organizer, cause.place].filter(Boolean).join(" · ")}</span>
-        {rating && <OrganizerRating figure={rating.figure} count={rating.count} />}
+        {rating && <OrganizerRating figure={rating.figure} count={rating.count} srLabel={ratingLabel(locale, rating)} />}
       </span>
       <Progress cause={cause} />
       <span className={styles.featureAmount}>
@@ -152,7 +157,7 @@ export function SmallCard({ cause, inRow = false, byline = true, live, list = fa
           <AccountAvatar name={cause.organizer.replace(/^@/, "").replaceAll("_", " ")} photoUrl={cause.avatar ?? null} size={20} alt="" />
           <span className={styles.organizer}>{cause.organizer}</span>
         </span>
-        {rating && <OrganizerRating figure={rating.figure} count={rating.count} />}
+        {rating && <OrganizerRating figure={rating.figure} count={rating.count} srLabel={ratingLabel(locale, rating)} />}
       </span>}
       <Progress cause={cause} />
       <b className={styles.smallRaised}>{cause.raisedDisplay ?? (cause.raised === 0 ? "0 USDC" : `≈ ${money(cause.raised)} USDC`)}</b>
