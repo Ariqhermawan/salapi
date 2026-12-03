@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { RiArrowRightSLine } from "@remixicon/react";
 import { useGoBack } from "@/lib/ui/useGoBack";
+import { vaultTabFromParams } from "@/lib/vault-flow";
 import { disasterV4State, disasterV4Contribute, disasterV4FeaturedResponse, disasterV4PartnerAssignment } from "@/app/disaster-v4-actions";
 import { useT } from "@/components/I18nProvider";
 import { useMarketPrices } from "@/components/MarketPricesProvider";
@@ -115,7 +116,7 @@ export default function TransparencyScreen({ initialPhase = "view", from }: { in
   const { prices } = useMarketPrices();
   const router = useRouter();
   const searchParams = useSearchParams();
-  const activityView = searchParams.get("tab") === "activity";
+  const activityView = vaultTabFromParams(searchParams) === "activity";
   const goBack = useGoBack(initialPhase === "amount" ? (from ?? "/vault") : "/");
   const spending = useOwnedAccountRead(initialPhase === "amount" ? "/api/account/spending" : null, validSpendingResponse);
   const [pool, setPool] = useState<Pool | null>(null);
@@ -208,7 +209,9 @@ export default function TransparencyScreen({ initialPhase = "view", from }: { in
     params.delete("tab");
     params.delete("filter");
     params.delete("cat");
-    if (tab === "activity") params.set("tab", "activity");
+    params.delete("ngo");
+    params.delete("partner");
+    params.set("tab", tab);
     const query = params.toString();
     router.replace(`/vault${query ? `?${query}` : ""}`, { scroll: false });
   }
@@ -433,7 +436,7 @@ export default function TransparencyScreen({ initialPhase = "view", from }: { in
           </div> : null}
           {guardian ? <details className={`${styles.controlsDisclosure} ${vault.guardian}`} onToggle={(event) => setControlsOpen(event.currentTarget.open)}>
             <summary>{copy("On-chain approvals and guardian controls")}</summary>
-            {controlsOpen ? <DisasterControls pool={pool} onRefresh={refresh} publicProof={appendix} hideTabs /> : null}
+            {controlsOpen ? <DisasterControls pool={pool} onRefresh={refresh} publicProof={appendix} hideTabs tab="vault" /> : null}
           </details> : null}
         </div>
       ) : (
@@ -442,6 +445,7 @@ export default function TransparencyScreen({ initialPhase = "view", from }: { in
           onRefresh={refresh}
           publicProof={appendix}
           hideTabs
+          tab="activity"
           onContribute={() => {
             setErr("");
             router.push("/vault/contribute");

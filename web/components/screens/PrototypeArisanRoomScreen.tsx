@@ -2,8 +2,9 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useEffect, useState } from "react";
-import { ArrowLeft, Check, Copy, ShareNetwork } from "@phosphor-icons/react";
+import { useEffect, useState, type ReactNode } from "react";
+import { CaretLeft, Check, Copy, QrCode, ShareNetwork } from "@phosphor-icons/react";
+import { sampleDay, sampleShortDay } from "./arisan-sample-dates";
 import { PoweredByStellar } from "@/components/ui/kit";
 import styles from "./PrototypeArisanRoomScreen.module.css";
 
@@ -60,7 +61,7 @@ export default function PrototypeArisanRoomScreen({ roomKey }: { roomKey: RoomKe
     ? { name: "Kapitbahay Circle", status: "Active", cadence: "Monthly", zone: "Asia/Manila", joined: 5, members: 5, share: "$25.00", pot: "$125.00", xlm: "1,115.38 XLM", deadline: "27 Nov", deadlineDetail: "23:00 Asia/Manila", code: "DRW789" }
     : isDone
     ? { name: "Barangay Savings Circle", status: "Done", cadence: "Monthly", zone: "Asia/Manila", joined: 4, members: 4, share: "$20.00", pot: "$80.00", xlm: "713.85 XLM", deadline: "27 Oct", deadlineDetail: "23:00 Asia/Manila", code: "SAV456" }
-    : { name: "Family Circle", status: "Open", cadence: "Weekly", zone: "UTC", joined: 2, members: 4, share: "$10.00", pot: "$40.00", xlm: "356.92 XLM", deadline: "30 Nov", deadlineDetail: "19:00 UTC", code: "FAM234" };
+    : { name: "Family Circle", status: "Open", cadence: "Weekly", zone: "UTC", joined: 2, members: 4, share: "$10.00", pot: "$40.00", xlm: "356.92 XLM", deadline: sampleShortDay(3, "UTC"), deadlineDetail: "19:00 UTC", code: "FAM234" };
   const isCreated = roomKey === "preview-created" && created !== null;
   const placeName = (place: string) => {
     if (!/^https?:\/\//.test(place)) return place;
@@ -87,9 +88,9 @@ export default function PrototypeArisanRoomScreen({ roomKey }: { roomKey: RoomKe
 
   async function copyCode() {
     try {
-      await navigator.clipboard.writeText(`Join ${room.name} on Salapi with code ${room.code}`);
+      await navigator.clipboard.writeText(room.code);
       setCopied(true);
-      window.dispatchEvent(new CustomEvent("salapi:success-motion", { detail: `Invite code ${room.code} copied` }));
+      window.dispatchEvent(new CustomEvent("salapi:success-motion", { detail: "Code copied" }));
       window.setTimeout(() => setCopied(false), 1800);
     } catch { window.dispatchEvent(new CustomEvent("salapi:success-motion", { detail: "Could not copy the invite code" })); }
   }
@@ -97,13 +98,16 @@ export default function PrototypeArisanRoomScreen({ roomKey }: { roomKey: RoomKe
   async function shareCode() {
     try {
       if (navigator.share) await navigator.share({ title: `Join ${room.name}`, text: `Join ${room.name} on Salapi with code ${room.code}` });
-      else await copyCode();
+      else {
+        await navigator.clipboard.writeText(`Join ${room.name} on Salapi with code ${room.code}`);
+        window.dispatchEvent(new CustomEvent("salapi:success-motion", { detail: "Invite copied" }));
+      }
     } catch { /* The share sheet can be dismissed without changing the room. */ }
   }
 
   return <div className={styles.screen} data-testid="prototype-arisan-room">
     <header className={styles.header}>
-      <Link href="/vaults/sample" aria-label="Back to Arisan"><ArrowLeft size={19} aria-hidden="true" /></Link>
+      <Link href="/vaults/sample" aria-label="Back to Arisan"><CaretLeft size={20} aria-hidden="true" /></Link>
       <h1>{room.name}</h1>
     </header>
 
@@ -141,10 +145,10 @@ export default function PrototypeArisanRoomScreen({ roomKey }: { roomKey: RoomKe
       </div>
       <p>{released ? "The pot is with @maria_s. Next draw: 27 Dec 2026." : "Waiting for @maria_s to release the pot."}</p>
     </section> : <section className={styles.invite}>
-      <span className={styles.qr} aria-hidden="true">▦</span>
+      <span className={styles.qr} aria-hidden="true"><QrCode size={24} /></span>
       <div className={styles.inviteText}><small>Invite code</small><strong>{room.code}</strong><p>Share it with friends or family. Only people with this code can join the room.</p></div>
       <div className={styles.inviteActions}>
-        <button type="button" onClick={() => void copyCode()} aria-label={`${copied ? "Copying" : "Copy"} code ${room.code}`}>
+        <button type="button" onClick={() => void copyCode()} aria-label={`Copy code ${room.code}`}>
           {copied ? <Check size={15} aria-hidden="true" /> : <Copy size={15} aria-hidden="true" />}{copied ? "Copied" : "Copy"}
         </button>
         <button type="button" onClick={() => void shareCode()} aria-label={`Share code ${room.code}`}><ShareNetwork size={15} aria-hidden="true" />Share</button>
@@ -177,34 +181,37 @@ export default function PrototypeArisanRoomScreen({ roomKey }: { roomKey: RoomKe
         <Detail label="How often" value="Monthly, every 30 days" />
         <Detail label="Join deadline" value="27 Nov 2026, 23:00" />
         <Detail label="Timezone" value="Asia/Manila" />
-        <Detail label="Location" value="Barangay San Roque Hall" />
+        <Detail label="Location" value={<PlaceLink place="Barangay San Roque Hall" />} />
       </> : isDone ? <>
         <Detail label="First round" value="27 Jul 2026, 23:00" />
         <Detail label="How often" value="Monthly, every 30 days" />
         <Detail label="Completed" value="27 Oct 2026, 23:00" />
         <Detail label="Timezone" value="Asia/Manila" />
-        <Detail label="Location" value="Barangay San Roque Hall" />
+        <Detail label="Location" value={<PlaceLink place="Barangay San Roque Hall" />} />
       </> : <>
-        <Detail label="First draw" value={isCreated && created ? created.firstDraw : "7 Dec 2026, 19:00"} />
+        <Detail label="First draw" value={isCreated && created ? created.firstDraw : `${sampleDay(4, "UTC")}, 19:00`} />
         <Detail label="How often" value={isCreated && created ? created.interval : "Weekly, every 7 days"} />
-        <Detail label="Join deadline" value={isCreated && created ? created.closes : "30 Nov 2026, 19:00"} />
+        <Detail label="Join deadline" value={isCreated && created ? created.closes : `${sampleDay(3, "UTC")}, 19:00`} />
         <Detail label="Timezone" value={room.zone} />
-        <Detail label="Location" value={isCreated && created ? placeName(created.place) : "Remote"} />
+        <Detail label="Location" value={isCreated && created && created.place !== "Remote" ? <PlaceLink place={placeName(created.place)} link={/^https?:\/\//.test(created.place) ? created.place : undefined} /> : "Remote"} />
       </>}
     </section> : <section className={styles.details} aria-label="Room history">
       {isActive ? <>
-        <Detail label="Pot released to @maria_s" value="Round 1 · $125.00" />
-        <Detail label="@maria_s won the draw" value="Signed by @jamamam, @jamal_r" />
-        <Detail label="You locked your deposit" value="27 Nov · $125.00" />
-        <Detail label="Room opened by @maria_s" value="Code DRW789" />
+        <History title="Pot released to @maria_s" sub="Round 1 · $125.00" />
+        <History title="@maria_s won the draw" sub="Signed by @jamamam, @jamal_r" />
+        <History title="You locked your deposit" sub="27 Nov · $125.00" />
+        {["@jamamam", "@jamal_r", "@ana_d"].map(name => <History key={name} title={`${name} joined`} sub="Deposit locked" />)}
+        <History title="Room opened by @maria_s" sub="Code DRW789" />
       </> : isDone ? <>
-        <Detail label="All rounds completed" value="4 of 4" />
-        <Detail label="Final round closed" value="27 Oct · Example" />
-        <Detail label="Room opened by @maria_s" value="Code SAV456" />
+        <History title="All rounds completed" sub="4 of 4" />
+        <History title="Final round closed" sub="27 Oct · Example" />
+        <History title="Room opened by @maria_s" sub="Code SAV456" />
+      </> : isCreated ? <>
+        <History title="You locked your deposit" sub={`Just now · ${room.pot}`} />
+        <History title="Room opened by you" sub={`Code ${room.code}`} />
       </> : <>
-        <Detail label="You locked your deposit" value="27 Nov · $40.00" />
-        <Detail label="@maria_s joined" value="Deposit locked" />
-        <Detail label="Room opened by @maria_s" value="Code FAM234" />
+        <History title="You locked your deposit" sub={`Just now · ${room.pot}`} />
+        <History title="Room opened by @maria_s" sub={`Code ${room.code}`} />
       </>}
     </section>}
 
@@ -214,6 +221,16 @@ export default function PrototypeArisanRoomScreen({ roomKey }: { roomKey: RoomKe
   </div>;
 }
 
-function Detail({ label, value }: { label: string; value: string }) {
+function Detail({ label, value }: { label: string; value: ReactNode }) {
   return <div className={styles.detail}><span>{label}</span><strong>{value}</strong></div>;
+}
+
+/** Source history row: a bold title over a grey line. */
+function History({ title, sub }: { title: string; sub: string }) {
+  return <div className={styles.historyRow}><strong>{title}</strong><small>{sub}</small></div>;
+}
+
+/** Source room Location: a place opens in maps. */
+function PlaceLink({ place, link }: { place: string; link?: string }) {
+  return <a href={link ?? `https://maps.google.com/?q=${encodeURIComponent(place).replace(/%20/g, "+")}`} target="_blank" rel="noopener noreferrer">{place}</a>;
 }

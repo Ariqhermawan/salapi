@@ -240,3 +240,26 @@ test("local preview has a terminal cursor and does not request live room pages",
   const screen = screenSetup(async () => { throw new Error("Preview cannot call live discovery"); }, true); await screen.settle();
   assert.equal(screen.cursors.length, 0); assert.equal(roomLinks(screen.tree).length, 2); assert.equal(screen.button("Load older rooms"), undefined);
 });
+
+test("example Arisan rooms are dated from today and follow the source states", async () => {
+  const { sampleDay, sampleShortDay, sampleMoment, withSampleDates } = await import("../components/screens/arisan-sample-dates.ts");
+  const now = Date.UTC(2026, 11, 2, 20, 30); // 3 Dec 2026, 04:30 in Manila
+  assert.equal(sampleDay(0, "Asia/Manila", now), "3 Dec 2026");
+  assert.equal(sampleDay(5, "Asia/Manila", now), "8 Dec 2026");
+  assert.equal(sampleDay(0, "UTC", now), "2 Dec 2026");
+  assert.equal(sampleShortDay(30, "Asia/Manila", now), "2 Jan");
+  assert.equal(withSampleDates("{d5}, 19:00 · {s3}", "Asia/Manila", now), "8 Dec 2026, 19:00 · 6 Dec");
+  assert.ok(sampleMoment(5, 19, 0, 8, "Asia/Manila", now) > now, "the countdown never sits at zero");
+  const state = readFileSync(new URL("../components/screens/PrototypeArisanStateScreen.tsx", import.meta.url), "utf8");
+  const room = readFileSync(new URL("../components/screens/PrototypeArisanRoomScreen.tsx", import.meta.url), "utf8");
+  const list = readFileSync(new URL("../components/screens/PrototypeArisanListScreen.tsx", import.meta.url), "utf8");
+  assert.doesNotMatch(state, /2026-12-02T19:00|27 Nov 2026, 23:30/);
+  assert.doesNotMatch(state, /runs the room/, "no 'You runs the room' or an away Master running it");
+  assert.match(state, /isAway && signatureCount >= requiredSignatures \? <button type="button" onClick=\{startDraw\}>Start the draw<\/button>/);
+  assert.match(room, /navigator\.clipboard\.writeText\(room\.code\)/);
+  assert.doesNotMatch(room, /Copying/);
+  assert.doesNotMatch(room, /▦/);
+  assert.doesNotMatch(list, /Open \/ Active/, "one flat list");
+  assert.match(list, /useSearchParams\(\)\.get\("s"\)/);
+  assert.match(list, /<ScreenHeaderBar title="Arisan"/);
+});

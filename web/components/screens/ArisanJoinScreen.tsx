@@ -10,16 +10,15 @@ import { useGoBack } from "@/lib/ui/useGoBack";
 import { isLocalPreview } from "@/lib/local-preview";
 import { useUnresolvedSubmission } from "@/lib/ui/useUnresolvedSubmission";
 import SubmissionStatusPanel from "@/components/ui/SubmissionStatusPanel";
-import { formatLocal } from "@/lib/ui/currency";
 import styles from "./CampaignArisan.module.css";
 import { commitPreviewArisanSession, readPreviewArisanRoom, savePreviewArisanRoom } from "./arisan-preview";
 import { PREVIEW_WALLET } from "@/lib/local-preview";
 import type { ArisanReviewedInvitation } from "@/lib/arisan-invitation";
-import { pesosToStroopsExact } from "@/lib/money";
+import { formatIllustrativeUsd, pesosToStroopsExact } from "@/lib/money";
 import { formatArisanScheduleTime } from "@/lib/arisan-schedule";
 import { useOwnedAccountRead } from "@/lib/ui/useOwnedAccountRead";
 import { arisanCopy } from "@/lib/i18n/arisan-parity";
-import { FieldHint, PinnedBar, ScreenHeaderBar, ShortDoodle, VaultSheet } from "@/components/VaultParts";
+import { FieldHint, PinnedBar, ScreenHeaderBar, ShortDoodle, TwoLine, VaultSheet } from "@/components/VaultParts";
 import type { AvailableBalance } from "@/lib/available-balance";
 import parity from "./ArisanParity.module.css";
 
@@ -53,11 +52,12 @@ function formatXlm(stroops: string) {
 
 export default function ArisanJoinScreen() {
   const submission = useUnresolvedSubmission("arisan:rooms");
-  const { t, currency, locale } = useT();
+  const { t, locale } = useT();
   const router = useRouter();
   const goBack = useGoBack("/arisan");
   const hydrated = useSyncExternalStore(subscribeHydration, clientHydrationSnapshot, serverHydrationSnapshot);
   const [code, setCode] = useState("");
+  const reopened = useRef(false);
   const [, start] = useTransition();
   const [activeOperation, setActiveOperation] = useState<"review" | "join" | null>(null);
   const [confirming, setConfirming] = useState(false);
@@ -83,6 +83,16 @@ export default function ArisanJoinScreen() {
     mounted.current = true;
     return () => { mounted.current = false; operation.current = null; reviewedRef.current = null; };
   }, []);
+  // Add money keeps the code: the top-up returns to /arisan/join?code=…, which reopens the invitation once.
+  useEffect(() => {
+    if (!hydrated || reopened.current || typeof window === "undefined") return;
+    reopened.current = true;
+    const kept = /[?&]code=([A-HJ-NP-Z0-9]{6})(?:&|$)/.exec(window.location?.search ?? "")?.[1];
+    if (!kept) return;
+    const timer = setTimeout(() => { setCode(kept); review(kept); }, 0);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hydrated]);
 
   useEffect(() => {
     if (!room || room.joinDeadline <= reviewClock) return;
@@ -166,9 +176,8 @@ export default function ArisanJoinScreen() {
     setError(null);
     setConfirming(true);
   }
-  function review() {
-    if (!mounted.current || operation.current || submission.locked || !canSubmit) return;
-    const requestedCode = code;
+  function review(requestedCode: string = code) {
+    if (!mounted.current || operation.current || submission.locked || !INVITE_CODE.test(requestedCode)) return;
     const request = ++reviewRequest.current;
     const isCurrent = () => mounted.current && reviewRequest.current === request && operation.current === "review";
     operation.current = "review";
@@ -216,29 +225,36 @@ export default function ArisanJoinScreen() {
     });
   }
 
-  const when = (seconds?: number, zone?: string | null) => seconds && zone ? formatArisanScheduleTime(seconds, zone, ({ en: "en-US", id: "id-ID", tl: "fil-PH", vi: "vi-VN" } as const)[locale]) : seconds ? new Date(seconds * 1000).toLocaleString() : copy("See the room schedule");
-  const addMoney = () => router.push(`/topup?next=${encodeURIComponent("/arisan/join")}`);
+  const when = (seconds?: number, zone?: string | null) => seconds && zone ? formatArisanScheduleTime(seconds, zone, ({ en: "en-GB", id: "id-ID", tl: "fil-PH", vi: "vi-VN" } as const)[locale]) : seconds ? new Date(seconds * 1000).toLocaleString() : copy("See the room schedule");
+  const addMoney = () => router.push(`/topup?next=${encodeURIComponent(`/arisan/join?code=${code}`)}`);
+  // The share the host set, in the same dollars the create screen showed (its fixed Testnet
+  // equivalent), with the exact XLM the contract locks beside it.
+  const usd = (stroops: string) => formatIllustrativeUsd(stroops);
+  const amount = (stroops: string) => <TwoLine main={usd(stroops)} sub={`${formatXlm(stroops)} XLM`} />;
+  const closedReason = !room || room.isMember ? null
+    : room.status !== "Open" ? copy("This room is no longer open to join.")
+      : room.memberCount >= room.memberTarget ? copy("This room is full.")
+        : room.joinDeadline <= reviewClock ? copy("The join deadline has passed.") : null;
   return (
     <div className={parity.screen}>
       <SubmissionStatusPanel guard={submission} />
       <ScreenHeaderBar title={confirming ? copy("Confirm") : copy("Join a room")} backLabel="Back to arisan rooms" onBack={back} disabled={activeOperation === "join" || submission.locked} />
 
       {confirming && room && reviewed ? <div className={styles.body}>
-        <header className={styles.confirmIntro}><span>{copy("Joining {name}").replace("{name}", room.name)}</span><h1>{copy("Lock your deposit.")}</h1><p>{copy("This is the last step. Your deposit leaves your wallet when you confirm.")}</p></header>
+        <header className={styles.confirmIntro}><span>{copy("Joining {name}").replace("{name}", room.name)}</span><h1>{copy("Lock your deposit.")}</h1><p>{copy("This is the last step. Your deposit leaves your balance when you confirm.")}</p></header>
         <section className={styles.lockCard} aria-label="Deposit to lock">
           <span className={styles.lockIcon} aria-hidden="true">{Ico.lock({ size: 19, c: T.action })}</span>
-          <div><p className={styles.eyebrow}>{copy("You will lock")}</p><p className={styles.lockAmount}><strong>{formatXlm(reviewed.invitation.depositStroops)} Testnet XLM</strong><span>({room.memberTarget} × {formatXlm(reviewed.invitation.shareStroops)} XLM)</span></p><p className={styles.lockCopy}>{copy("This covers your share across all {n} rounds. No additional deposit is due each round.").replace("{n}", String(room.memberTarget))}</p></div>
+          <div><p className={styles.eyebrow}>{copy("You will lock")}</p><p className={styles.lockAmount}><strong>{usd(reviewed.invitation.depositStroops)}</strong><span>({room.memberTarget} × {usd(reviewed.invitation.shareStroops)}) · {formatXlm(reviewed.invitation.depositStroops)} Testnet XLM</span></p><p className={styles.lockCopy}>{copy("This covers your share across all {n} rounds. No additional deposit is due each round.").replace("{n}", String(room.memberTarget))}</p></div>
         </section>
         <dl className={styles.confirmRows}>
           <div><dt>{copy("Room")}</dt><dd>{room.name}</dd></div>
-          <div><dt>{copy("Members")}</dt><dd>{copy("{joined} of {members} joined").replace("{joined}", String(room.memberCount)).replace("{members}", String(room.memberTarget))}</dd></div>
           <div><dt>{copy("First draw")}</dt><dd>{when(room.firstKocok, room.timeZone)}</dd></div>
           <div><dt>{copy("If the room is cancelled")}</dt><dd>{copy("Deposit returned")}</dd></div>
         </dl>
         <p className={styles.confirmHint}>{copy("The contract runs each draw after the entry and reveal windows close. If no member reveals, the contract uses a predictable fallback rather than a fresh random draw. Testnet XLM has no monetary value.")}</p>
+        {closedReason ? <FieldHint tone="error">{closedReason}</FieldHint> : null}
         {error && <p role="alert" className={styles.error}>{error}</p>}
-        <div className={styles.confirmActions}><Btn kind="secondary" onClick={back} disabled={pending}>{copy("Back")}</Btn><Btn onClick={submit} disabled={pending || room.status !== "Open" || room.memberCount >= room.memberTarget || room.joinDeadline <= reviewClock} loading={pending}>{isLocalPreview ? "Join local example" : "Confirm and join"}</Btn></div>
-        <p className={styles.muted}>{copy("Illustrative display only: share {share}; upfront deposit {deposit}.").replace("{share}", formatLocal(room.sharePesos, currency)).replace("{deposit}", formatLocal(room.memberTarget * room.sharePesos, currency))}</p>
+        <PinnedBar><Btn kind="secondary" onClick={back} disabled={pending}>{copy("Back")}</Btn><Btn onClick={submit} disabled={pending || !!closedReason} loading={pending}>{isLocalPreview ? "Join local example" : copy("Confirm and join")}</Btn></PinnedBar>
       </div> : <>
       <div className={parity.shortBody}>
         <Card p={20}>
@@ -264,25 +280,25 @@ export default function ArisanJoinScreen() {
         <ShortDoodle kind="people" />
       </div>
       <PinnedBar>
-        <Btn kind="primary" onClick={review} disabled={!hydrated || !canSubmit || codeProblem || pending || !!reviewed} loading={pending}>{copy("Continue")}</Btn>
+        <Btn kind="primary" onClick={() => review()} disabled={!hydrated || !canSubmit || codeProblem || pending || !!reviewed} loading={pending}>{copy("Continue")}</Btn>
       </PinnedBar>
-      <VaultSheet open={!!(room && reviewed)} onClose={resetReview} title="Review invitation">
+      <VaultSheet open={!!(room && reviewed)} onClose={resetReview} title={copy("Review invitation")}>
         {room && reviewed ? <>
           <dl className={styles.confirmRows}>
             <div><dt>{copy("Room")}</dt><dd>{room.name}</dd></div>
             <div><dt>{copy("Members")}</dt><dd>{copy("{joined} of {members} joined").replace("{joined}", String(room.memberCount)).replace("{members}", String(room.memberTarget))}</dd></div>
-            <div><dt>{copy("Share per round")}</dt><dd>{formatXlm(reviewed.invitation.shareStroops)} Testnet XLM</dd></div>
+            <div><dt>{copy("Share per round")}</dt><dd>{amount(reviewed.invitation.shareStroops)}</dd></div>
             <div><dt>{copy("First draw")}</dt><dd>{when(room.firstKocok, room.timeZone)}</dd></div>
             <div><dt>{copy("How often")}</dt><dd>{cadenceName(room.cadence, room.cadenceSecs, copy)}</dd></div>
             <div><dt>{copy("Join deadline")}</dt><dd>{when(room.joinDeadline, room.timeZone)}</dd></div>
-            <div><dt>{copy("Your deposit")}</dt><dd>{formatXlm(reviewed.invitation.depositStroops)} Testnet XLM</dd></div>
+            <div><dt>{copy("Your deposit")}</dt><dd>{amount(reviewed.invitation.depositStroops)}</dd></div>
           </dl>
-          <p className={styles.confirmHint}>{copy("Illustrative display only: share {share}; upfront deposit {deposit}.").replace("{share}", formatLocal(room.sharePesos, currency)).replace("{deposit}", formatLocal(room.memberTarget * room.sharePesos, currency))}</p>
-          {balanceShort ? <FieldHint tone="error">{copy("That is more than your balance of {amount}.").replace("{amount}", `${formatXlm(availableStroops!.toString())} XLM`)}</FieldHint>
-            : <FieldHint>{copy("Joining locks your full deposit, {deposit} from your Salapi balance. You get it back if the room is cancelled before it starts.").replace("{deposit}", `${formatXlm(reviewed.invitation.depositStroops)} Testnet XLM`)}</FieldHint>}
+          {closedReason ? <FieldHint tone="error">{closedReason}</FieldHint>
+            : balanceShort ? <FieldHint tone="error">{copy("That is more than your balance of {amount}.").replace("{amount}", usd(availableStroops!.toString()))}</FieldHint>
+            : <FieldHint>{copy("Joining locks your full deposit, {deposit} from your Salapi balance. You get it back if the room is cancelled before it starts.").replace("{deposit}", usd(reviewed.invitation.depositStroops))}</FieldHint>}
           <div className={styles.reviewActions}>{room.isMember ? <Btn onClick={() => router.push(`/arisan/${room.id}`)}>{copy("View your room")}</Btn>
-            : balanceShort ? <Btn onClick={addMoney}>{copy("Add money")}</Btn>
-              : <Btn onClick={continueToConfirm} disabled={pending || room.status !== "Open" || room.memberCount >= room.memberTarget || room.joinDeadline <= reviewClock}>{copy("Continue")}</Btn>}<Btn kind="secondary" onClick={resetReview} disabled={pending}>{copy("Cancel")}</Btn></div>
+            : balanceShort && !closedReason ? <Btn onClick={addMoney}>{copy("Add money")}</Btn>
+              : <Btn onClick={continueToConfirm} disabled={pending || !!closedReason}>{copy("Continue")}</Btn>}<Btn kind="secondary" onClick={resetReview} disabled={pending}>{copy("Cancel")}</Btn></div>
           {error && <p role="alert" className={styles.error}>{error}</p>}
         </> : null}
       </VaultSheet>
