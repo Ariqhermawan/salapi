@@ -128,3 +128,10 @@
 .thanks > figcaption { padding: 16px; background: #203eaf; color: #fff; font-size: 16px; line-height: 24px; text-align: left; }
 @media (prefers-reduced-motion: reduce) { .checkCircle { animation: none; } }
 .screen.review { padding-bottom: 148px; }
+/* Activity opt-in on Review: off by default, the donor reads "Anonymous" in the cause's donor list. */
+.showName { display: flex; align-items: flex-start; gap: 12px; margin-top: 12px; padding: 14px 16px; border: 1px solid var(--sl-line); border-radius: 20px; background: var(--sl-surface); box-shadow: var(--sl-card-shadow); cursor: pointer; }
+.showName input { flex: none; width: 20px; height: 20px; margin: 2px 0 0; accent-color: #335cff; }
+.showName input:disabled { opacity: 0.45; }
+.showName > span { display: grid; min-width: 0; gap: 2px; }
+.showName strong { color: var(--sl-ink); font-size: 16px; font-weight: 500; line-height: 24px; letter-spacing: -.011em; overflow-wrap: anywhere; }
+.showName small { color: var(--sl-sub); font-size: 14px; line-height: 20px; letter-spacing: -.006em; }

@@ -72,8 +72,8 @@ export function causeV2DonationRows(campaignId: string, operations: unknown, dis
 export function causeV2UpdateMedia(value: unknown, storageOrigin: string): CauseV2ActivityMedia[] {
   if (!Array.isArray(value) || !storageOrigin) return [];
   const prefix = `${storageOrigin.replace(/\/+$/, "")}/storage/v1/object/public/`;
-  return value.flatMap(item => record(item) && typeof item.url === "string" && item.url.startsWith(prefix) && !item.url.includes("..")
-    && (item.type === "image" || item.type === "video") ? [{ url: item.url, type: item.type }] : []).slice(0, 4);
+  return value.flatMap((item): CauseV2ActivityMedia[] => record(item) && typeof item.url === "string" && item.url.startsWith(prefix)
+    && !item.url.includes("..") && (item.type === "image" || item.type === "video") ? [{ url: item.url, type: item.type }] : []).slice(0, 4);
 }
 
 /** Published updates by the cause's creator, newest first. */

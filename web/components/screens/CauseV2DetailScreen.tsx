@@ -8,7 +8,7 @@ import { createPortal } from "react-dom";
 import Link from "next/link";
 import FloatingCauseHeader, { CausePageTitle } from "@/components/ui/FloatingCauseHeader";
 import CauseOrganizerRow from "@/components/ui/CauseOrganizerRow";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import type { CauseV2Campaign } from "@/lib/cause-campaign-v2";
 import type { MarketPriceResult } from "@/lib/market-prices";
@@ -26,6 +26,7 @@ import { causeV2CheckOperation, causeV2ConfirmRating, causeV2IsOrganizer, causeV
   causeV2ReadPendingOperation, causeV2ReadRatingStatus } from "@/app/cause-v2-actions";
 import { useGoBack } from "@/lib/ui/useGoBack";
 import CauseActivityFeed from "@/components/cause/CauseActivityFeed";
+import { CAUSE_V2_ACTIVITY_EMPTY, type CauseV2Activity } from "@/lib/cause-v2-activity";
 import CausePosterSheet from "@/components/cause/CausePosterSheet";
 import { CauseGallery, CauseSheet, CauseToast, LastDayClock, LocalDate, useAppFrame, useCauseToast } from "@/components/cause/CauseParts";
 import { useCauseCopy, useCauseLocale } from "@/components/cause/useCauseCopy";
@@ -49,16 +50,27 @@ export type CauseV2Display = {
  * finished). Donate opens the separate Amount → Review → Success routes under `/donate/v2-<id>`.
  */
 export default function CauseV2DetailScreen({ contractId, campaign, display, now, market = null, initialTab = "Activity",
-  initialReport = false, feedbackEntry = false }: {
+  initialReport = false, feedbackEntry = false, activity = CAUSE_V2_ACTIVITY_EMPTY }: {
   contractId: string; campaign: CauseV2Campaign; display?: CauseV2Display; now: string; market?: MarketPriceResult | null;
   initialTab?: Tab | "Story"; initialReport?: boolean; feedbackEntry?: boolean;
+  /** Confirmed donations (Anonymous unless opted in) and organizer updates, read on the server with the campaign. */
+  activity?: CauseV2Activity;
 }) {
   const router = useRouter();
+  const [refreshing, startRefresh] = useTransition();
   const t = useCauseCopy();
   const locale = useCauseLocale();
   const back = useGoBack("/causes");
   const frame = useAppFrame();
   const toast = useCauseToast();
+  // Refresh re-reads the verified campaign and its Activity on the server; the toast follows the new data.
+  const refreshAsked = useRef(false);
+  const refreshActivity = useCallback(() => { refreshAsked.current = true; startRefresh(() => router.refresh()); }, [router]);
+  useEffect(() => {
+    if (refreshing || !refreshAsked.current) return;
+    refreshAsked.current = false;
+    toast.show(t("Activity is up to date"));
+  }, [refreshing, toast, t]);
   const finished = causeV2Finished(campaign, now);
   const fundingOpen = causeV2FundingOpen(campaign, now);
   const asked = initialTab === "Story" ? null : initialTab;
@@ -336,7 +348,8 @@ export default function CauseV2DetailScreen({ contractId, campaign, display, now
         {tabs.map(item => <button key={item} type="button" role="tab" aria-selected={tab === item} onClick={() => setTab(item)}>{t(item)}</button>)}
       </div>
 
-      {tab === "Activity" && <CauseActivityFeed donorCount={campaign.donorCount} />}
+      {tab === "Activity" && <CauseActivityFeed donorCount={campaign.donorCount} activity={activity} organizer={organizerName}
+        refreshing={refreshing} onRefresh={refreshActivity} />}
 
       {tab === "Proof" && <section className={styles.card}>
         <div className={styles.proofStats}>

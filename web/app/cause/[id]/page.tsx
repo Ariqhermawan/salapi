@@ -8,6 +8,7 @@ import { causeV1DetailTab, type CauseV1DetailQuery } from "@/lib/cause-v1-route"
 import { publicCauseV1PublishedDetail } from "@/lib/server/causeCampaignV1";
 import { publicCauseV2Detail, publicCauseV2Display } from "@/lib/server/causeCampaignV2";
 import { getMarketPrices } from "@/lib/server/marketPrices";
+import { publicCauseV2Activity } from "@/lib/server/causeV2Activity";
 import CauseV1DetailScreen from "@/components/screens/CauseV1DetailScreen";
 import CauseV2DetailScreen from "@/components/screens/CauseV2DetailScreen";
 import PrototypeCauseDetailScreen from "@/components/screens/PrototypeCauseDetailScreen";
@@ -39,10 +40,11 @@ export default async function CauseAliasPage({ params, searchParams }: { params:
     if (donate === "1") redirect(`/donate/${id}`);
     const result = await readCauseV2(id.slice(3));
     if (!result.ok) notFound();
-    const [display, market] = await Promise.all([publicCauseV2Display(result.campaign, result.contractId), getMarketPrices()]);
+    const [display, market, activity] = await Promise.all([publicCauseV2Display(result.campaign, result.contractId), getMarketPrices(),
+      publicCauseV2Activity(result.contractId, result.campaign)]);
     const initialTab = tab === "proof" ? "Proof" : tab === "activity" ? "Activity" : tab === "reviews" ? "Reviews" : "Story";
     return <CauseV2DetailScreen display={display} key={`${id}:${tab ?? "story"}`} initialReport={report === "1"} contractId={result.contractId}
-      campaign={result.campaign} now={nowSeconds()} market={market.status === "unavailable" ? null : market} initialTab={initialTab} />;
+      campaign={result.campaign} now={nowSeconds()} market={market.status === "unavailable" ? null : market} activity={activity} initialTab={initialTab} />;
   }
   if (id.startsWith("v1-")) {
     const result = await publicCauseV1PublishedDetail(id.slice(3));

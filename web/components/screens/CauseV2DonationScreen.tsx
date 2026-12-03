@@ -129,6 +129,8 @@ export default function CauseV2DonationScreen({ campaign, display, step, initial
   const [sharing, setSharing] = useState(false);
   const [handle, setHandle] = useState<string | null>(null);
   const [thanks, setThanks] = useState<string | null>(null);
+  // Owner decision (2 Dec 2026): a donor is Anonymous in the cause's Activity unless they tick this. Off by default.
+  const [showName, setShowName] = useState(false);
   const actionLock = useRef(false);
   const statusLock = useRef(false);
 
@@ -170,8 +172,9 @@ export default function CauseV2DonationScreen({ campaign, display, step, initial
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [auth]);
 
+  // The donor's @username names them on Success, and on Review it is what the Activity opt-in would show.
   useEffect(() => {
-    if (step !== "success" || auth !== "signedIn") return;
+    if (step === "amount" || auth !== "signedIn") return;
     let active = true;
     void myHandle().then(name => { if (active) setHandle(name); }).catch(() => undefined);
     return () => { active = false; };
@@ -312,7 +315,7 @@ export default function CauseV2DonationScreen({ campaign, display, step, initial
     if (!preview || busy || actionLock.current || recovery !== "ready" || auth !== "signedIn") return;
     actionLock.current = true; setBusy(true); setRecoveryError("");
     try {
-      const result = await causeV2ConfirmDonation(preview.intentId);
+      const result = await causeV2ConfirmDonation(preview.intentId, showName && !!handle);
       if (result.ok) { toSuccess(result.hash); return; }
       if ("hash" in result && typeof result.hash === "string" && /^[a-f0-9]{64}$/.test(result.hash)) { toSuccess(result.hash); return; }
       const pending = await causeV2ReadPendingOperation(id, "donate");
@@ -431,6 +434,11 @@ export default function CauseV2DonationScreen({ campaign, display, step, initial
             <span className={styles.slot}><button type="button" className={styles.info} aria-label={t("What does the cause receive?")} aria-haspopup="dialog"
               onClick={() => setStory("cause")}><RiInformationFill size={18} aria-hidden="true" /></button></span>
           </div></section>
+          <label className={styles.showName} data-testid="cause-v2-show-username">
+            <input type="checkbox" checked={showName && !!handle} disabled={!handle || busy} onChange={event => setShowName(event.target.checked)} />
+            <span><strong>{handle ? t("Show @{name} in this cause's activity", { name: handle }) : t("Show my @username in this cause's activity")}</strong>
+              <small>{handle ? t("Off: you appear as Anonymous.") : t("You appear as Anonymous. Claim a username to show it.")}</small></span>
+          </label>
           <p className={styles.escrowNote}>{t("You send {xlm} XLM on Stellar Testnet. Network fee up to {fee} XLM.", {
             xlm: formatXlmDisplay(preview.amountStroops, 7), fee: formatXlmDisplay(preview.feeStroops, 7) })}</p>
         </> : <section className={styles.empty}>
