@@ -913,3 +913,15 @@ export async function causeV2CheckManageAction(transactionHashValue: unknown) {
     return { ok: true as const, receipt, hash: status.hash, link: txLink(status.hash) };
   } catch (error) { return fail(error); }
 }
+
+/*
+ * Donate · Amount → Review → Success (v4.2 routes under /donate/v2-<id>). Leaving Review for Amount, or opening
+ * Amount again, retires the unused review so it can never be confirmed later. Money never moves here.
+ */
+export async function causeV2CancelDonation(intentId: unknown) {
+  try {
+    const { cancelConfirmationIntent } = await import("@/lib/server/confirmationIntent");
+    return { ok: await cancelConfirmationIntent(intentId, "cause_v2_donate") };
+  }
+  catch { return { ok: false as const }; }
+}

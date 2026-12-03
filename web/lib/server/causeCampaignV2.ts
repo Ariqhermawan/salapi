@@ -143,8 +143,18 @@ async function verifiedCauseV2Publication(campaign: CauseV2Campaign, contractId:
 
 export async function publicCauseV2Display(campaign: CauseV2Campaign, contractId: string) {
   const publication = await verifiedCauseV2Publication(campaign, contractId);
-  return publication ? { place: publication.projected.location, coverSrc: publication.projected.coverSrc,
-    story: typeof publication.metadata.story === "string" ? publication.metadata.story : campaign.summary } : undefined;
+  if (!publication) return undefined;
+  // The organizer's registered @username, read the way the catalog reads it; the wallet stays the identity on failure.
+  let organizerUsername: string | null = null;
+  try {
+    const username = await readContract(CONTRACTS.usernameRegistry, "username_of", [sc.addr(campaign.config.creator)]);
+    if (typeof username === "string" && /^[a-z0-9_]{3,32}$/.test(username)) organizerUsername = username;
+  } catch { /* The verified wallet remains a usable organizer identity. */ }
+  return { place: publication.projected.location, coverSrc: publication.projected.coverSrc,
+    story: typeof publication.metadata.story === "string" ? publication.metadata.story : campaign.summary,
+    // The verified public media manifest (cover first) and the published USD goal, as the catalog card reads them.
+    media: publication.projected.media.map(({ url, type, cover }) => ({ url, type, cover })),
+    goalUsdCents: publication.projected.goalUsdCents, organizerUsername };
 }
 
 /** A report can target only a verified published v2 cause and its on-chain organizer/beneficiary. */
