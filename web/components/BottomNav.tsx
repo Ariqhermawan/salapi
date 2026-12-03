@@ -19,6 +19,15 @@ import { homeCopy } from "@/lib/i18n/revamp-home";
 
 type TabPrefetchKind = NonNullable<Parameters<ReturnType<typeof useRouter>["prefetch"]>[1]>["kind"];
 
+/** Where the bar's word differs from the language table's word for the same English (source `TabBar.tsx`,
+ *  `BAR_WORDS`). Tagalog's table turns "Donate" into "Magbigay", the Donate button's word on a cause; on the bar
+ *  it stays "Donate" (the coordinator's call, 2026-11-30; Ariq: "donate, lumrah juga kek nya di semua negara"). */
+const BAR_WORDS: Record<string, Partial<Record<string, string>>> = { Donate: { tl: "Donate" } };
+const barWord = (locale: string, en: string) => BAR_WORDS[en]?.[locale] ?? homeCopy(locale as Parameters<typeof homeCopy>[0], en);
+
+/** A task flow pins its own action bar where the tab bar sits, so the tab bar leaves (source `App.tsx`, `inFlow`). */
+const TASK_FLOW = /^\/(?:create|username|onboarding\/username|wallet\/setup|wallet-setup|heard|arisan\/(?:new|join)|vaults\/(?:room|join))(?:\/|$)/;
+
 export default function BottomNav() {
   const path = usePathname();
   const params = useSearchParams();
@@ -31,8 +40,7 @@ export default function BottomNav() {
   // falsely lighting the Home tab there).
   if (
     path === "/onboarding" ||
-    (path === "/create" && process.env.NEXT_PUBLIC_LOCAL_PREVIEW === "1") ||
-    (path === "/wallet/setup" && process.env.NEXT_PUBLIC_LOCAL_PREVIEW === "1") ||
+    TASK_FLOW.test(path) ||
     path === "/signin" ||
     path === "/receive" ||
     path === "/you/invite" ||
@@ -43,8 +51,6 @@ export default function BottomNav() {
     path === "/offline" ||
     path.startsWith("/docs") ||
     path === "/send" ||
-    (path === "/vaults/room" && process.env.NEXT_PUBLIC_LOCAL_PREVIEW === "1") ||
-    (path === "/vaults/join" && process.env.NEXT_PUBLIC_LOCAL_PREVIEW === "1") ||
     (path.startsWith("/vaults/rooms/") && process.env.NEXT_PUBLIC_LOCAL_PREVIEW === "1") ||
     /^\/activity\/[^/]+$/.test(path) ||
     path === "/topup" ||
@@ -55,8 +61,6 @@ export default function BottomNav() {
     path.startsWith("/donate/") ||
     (path === "/campaigns" && (params.has("id") || params.get("create") === "1")) ||
     path.startsWith("/circles/") ||
-    path === "/arisan/new" ||
-    path === "/arisan/join" ||
     path === "/arisan/funding" ||
     path.startsWith("/vault/contribute") ||
     path.startsWith("/vault/success/")
@@ -66,7 +70,7 @@ export default function BottomNav() {
 
   const items: Tab[] = [
     { id: "/app", label: t("nav.home"), icon: ({ size, active } = {}) => active ? <RiHome5Fill size={size} /> : <RiHome5Line size={size} /> },
-    { id: "/causes", label: homeCopy(locale, "Donate"), icon: ({ size, active } = {}) => active ? <RiHandHeartFill size={size} /> : <RiHandHeartLine size={size} /> },
+    { id: "/causes", label: barWord(locale, "Donate"), icon: ({ size, active } = {}) => active ? <RiHandHeartFill size={size} /> : <RiHandHeartLine size={size} /> },
     { id: "/create", label: homeCopy(locale, "Cause"), icon: ({ size } = {}) => <RiAddLine size={size} />, fab: true },
     { id: "/activity", label: t("nav.activity"), icon: ({ size, active } = {}) => active ? <RiPulseFill size={size} /> : <RiPulseLine size={size} /> },
     { id: "/you", label: t("common.you"), icon: ({ size, active } = {}) => active ? <RiUserFill size={size} /> : <RiUserLine size={size} /> },
@@ -75,8 +79,9 @@ export default function BottomNav() {
   // Highlight the tab whose section the current path is under. If the path
   // belongs to no tab (e.g. /topup, /withdraw, /receive, /transparency,
   // /paluwagan, /savings), highlight NOTHING rather than falsely lighting Home.
+  // A pushed screen keeps its parent tab lit (source `App.tsx`): Help and Notifications open from Home.
   const active =
-    path === "/" || path === "/app"
+    path === "/" || path === "/app" || /^\/(?:learn|docs|notifications)(?:\/|$)/.test(path)
       ? "/app"
       : path === "/causes" || path.startsWith("/causes/") || path.startsWith("/organizer/") ? "/causes"
       : path === "/vault" || path.startsWith("/vaults") ? "/app"

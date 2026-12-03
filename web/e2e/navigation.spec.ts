@@ -36,7 +36,7 @@ test("Browser Back from the Donate tab restores the category and query on the ac
   await page.getByRole("radio", { name: "Medical" }).click();
   await expect(page).toHaveURL(/\/app\?entry=home-cause&cat=Medical$/);
   const route = page.url();
-  await expect(page.getByTestId("home-cause-pick")).toHaveAttribute("href", "/cause-v1/20");
+  await expect(page.getByTestId("home-cause-pick")).toHaveAttribute("data-cause-href", "/cause-v1/20");
   await page.getByRole("link", { name: "See all", exact: true }).click();
   await expect(page).toHaveURL(/\/causes\?c=Medical$/);
   await expect(page.getByRole("navigation", { name: "Main navigation" }).getByRole("button", { name: "Donate", exact: true })).toHaveAttribute("aria-current", "page");
@@ -59,7 +59,19 @@ test("Home shows published Cause v2 campaigns and links to their detail page", a
 
   const card = page.getByTestId("home-cause-pick").filter({ hasText: "V2 community kitchen" });
   await expect(card).toBeVisible();
-  await expect(card).toHaveAttribute("href", "/cause/v2-12");
+  await expect(card).toHaveAttribute("data-cause-href", "/cause/v2-12");
+  // The pick opens the peek over Home (source `CausePeek`): Full page and Donate lead to the detail page,
+  // and closing it leaves Home where it was.
+  await card.click();
+  const peek = page.getByTestId("cause-peek");
+  await expect(peek).toBeVisible();
+  await expect(page).toHaveURL(/\/app\?entry=home-cause&pick=new&cause=[^&]+$/);
+  await expect(peek.getByRole("link", { name: "Full page", exact: true })).toHaveAttribute("href", "/cause/v2-12");
+  await expect(page.getByTestId("cause-peek-donate")).toHaveAttribute("href", "/cause/v2-12?donate=1");
+  await peek.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(peek).toHaveCount(0);
+  await expect(page).toHaveURL(/\/app\?entry=home-cause$/);
+  await expect(page.locator(homeSelector)).toHaveCount(1);
 });
 
 test("Home See all opens Causes and the separate campaign catalogs remain available", async ({ page }) => {

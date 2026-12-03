@@ -71,7 +71,9 @@ for (const viewport of viewports) {
     const causes = home.locator('section[aria-labelledby="prototype-home-causes"]');
     const cards = causes.getByTestId("home-cause-pick");
     await expect(cards).toHaveCount(1);
-    await expect(cards.first()).toHaveAttribute("href", "/cause-v1/20");
+    // A pick opens the cause peek over Home (source `CausePeek`); its "Full page" goes to this address.
+    await expect(cards.first()).toHaveAttribute("data-cause-href", "/cause-v1/20");
+    await expect(cards.first()).toHaveAttribute("aria-haspopup", "dialog");
     await expect(cards.first()).toContainText("QA Testnet cause");
     await expect(cards.first()).toHaveAttribute("data-photo", "none");
     await expect(causes.getByRole("link", { name: "See all", exact: true })).toHaveAttribute("href", "/causes");
@@ -146,7 +148,7 @@ test("Home shows a wide Trending pick above New and Almost there and searches ca
   await expect(picker).toHaveCount(0);
   await expect(page).toHaveURL(/\/app\?cat=Education&update=none$/);
   await expect(picks).toHaveCount(1);
-  await expect(picks).toHaveAttribute("href", "/cause-v1/2");
+  await expect(picks).toHaveAttribute("data-cause-href", "/cause-v1/2");
   await expect(seeAll).toHaveAttribute("href", "/causes?c=Education");
   const selected = page.getByRole("button", { name: "Category: Education. Change" });
   await expect(selected).toBeFocused();

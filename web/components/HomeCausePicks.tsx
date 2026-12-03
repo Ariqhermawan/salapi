@@ -24,10 +24,11 @@ import {
   RiSearchLine,
   RiSparkling2Fill,
 } from "@remixicon/react";
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useT } from "@/components/I18nProvider";
-import { homeCauseHref, homeCausePicks, homeCauseProgress, homePickCategories, type HomeCause } from "@/lib/home-campaigns";
+import { homeCauseHref, homeCausePickList, homeCausePicks, homeCauseProgress, homePickCategories, type HomeCause, type HomePickKind } from "@/lib/home-campaigns";
+import CausePeek from "@/components/CausePeek";
 import { homeCopy } from "@/lib/i18n/revamp-home";
 import { PROTOTYPE_CATEGORY_ASSETS } from "@/lib/prototype-causes";
 import styles from "./HomeCausePicks.module.css";
@@ -51,6 +52,40 @@ export default function HomeCausePicks({ causes, now, loading, unavailable, onRe
   const category = requested && categories.includes(requested) ? requested : "All";
   const picks = homeCausePicks(causes, category, now);
   const browseHref = category === "All" ? "/causes" : `/causes?c=${encodeURIComponent(category)}`;
+  // A tap on a card opens the peek over Home with that tag's causes (source `Home08`). It is kept in the address,
+  // pushed as an entry of its own: the phone's back closes it and leaves Home where it was.
+  const requestedPick = search.get("pick");
+  const peek = (["trending", "new", "almost"] as HomePickKind[]).find(kind => kind === requestedPick) ?? null;
+  const peekList = peek ? homeCausePickList(causes, peek, category, now) : [];
+  const openedHere = useRef(false);
+  const closing = useRef(false);
+  useEffect(() => { if (!peek) closing.current = false; }, [peek]);
+
+  function openPeek(kind: HomePickKind, id: string) {
+    const params = new URLSearchParams(search);
+    params.set("pick", kind);
+    params.set("cause", id);
+    openedHere.current = true;
+    window.history.pushState(null, "", `${pathname}?${params}${window.location.hash}`);
+  }
+  const closePeek = useCallback(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (!params.has("pick") || closing.current) return;
+    closing.current = true;
+    if (openedHere.current) { openedHere.current = false; window.history.back(); return; }
+    // Opened from a link: the popup goes, with no step back past Home.
+    params.delete("pick"); params.delete("cause");
+    const query = params.toString();
+    window.history.replaceState(null, "", `${pathname}${query ? `?${query}` : ""}${window.location.hash}`);
+  }, [pathname]);
+  const movePeek = useCallback((id: string) => {
+    const params = new URLSearchParams(window.location.search);
+    if (!params.has("pick") || closing.current || params.get("cause") === id) return;
+    params.set("cause", id);
+    window.history.replaceState(window.history.state, "", `${pathname}?${params}${window.location.hash}`);
+  }, [pathname]);
+  // Focus comes back to the card that opened it.
+  const peekCard = () => document.querySelector<HTMLElement>(`[data-testid="home-cause-pick"][data-pick="${peek}"]`);
 
   function changeCategory(next: string) {
     const params = new URLSearchParams(search);
@@ -74,8 +109,9 @@ export default function HomeCausePicks({ causes, now, loading, unavailable, onRe
         const { label, Icon } = PICKS[kind];
         const progress = homeCauseProgress(cause);
         const progressLabel = new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 2 }).format(progress / 100);
-        return <Link key={cause.id} href={homeCauseHref(cause.id)} className={styles.tile} data-pick={kind}
-          data-photo={cause.coverSrc ? undefined : "none"} data-testid="home-cause-pick">
+        return <button key={cause.id} type="button" className={styles.tile} data-pick={kind} aria-haspopup="dialog"
+          data-photo={cause.coverSrc ? undefined : "none"} data-testid="home-cause-pick" data-cause-href={homeCauseHref(cause.id)}
+          onClick={() => openPeek(kind, cause.id)}>
           {cause.coverSrc ? <>
             {/* Catalog covers are validated public media on the configured origin. */}
             {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -90,7 +126,7 @@ export default function HomeCausePicks({ causes, now, loading, unavailable, onRe
               <span aria-hidden="true">{progressLabel}</span>
             </span>
           </span>
-        </Link>;
+        </button>;
       })}
     </div> : <section className={styles.state} aria-labelledby="prototype-home-causes" data-empty={!causes.length || undefined}>
       <div className={styles.emptyContent}>
@@ -104,6 +140,7 @@ export default function HomeCausePicks({ causes, now, loading, unavailable, onRe
         </div>}
       </div>
     </section>}
+    <CausePeek kind={peek} causes={peekList} start={search.get("cause")} now={now} onClose={closePeek} onMove={movePeek} returnFocus={peekCard} />
   </section>;
 }
 

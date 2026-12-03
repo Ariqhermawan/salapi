@@ -21,6 +21,9 @@ import { PROTOTYPE_CAUSES, type PrototypeCause } from "@/lib/prototype-causes";
 import { previewReferralNoticeIsNew, previewUsdcBalanceCents } from "@/lib/local-preview";
 import { useT } from "@/components/I18nProvider";
 import { homeCopy } from "@/lib/i18n/revamp-home";
+import { entryCopy } from "@/lib/i18n/home-entry";
+import { showToast } from "@/lib/entry-toast";
+import { formatXlmDisplay } from "@/lib/format-stroops-display";
 import { homeFit, homeGreetingWraps } from "@/lib/home-fit";
 import { useMarketPrices } from "@/components/MarketPricesProvider";
 import HomeDonationTicker from "@/components/HomeDonationTicker";
@@ -39,7 +42,6 @@ const DONORS = [
 const CAMPAIGN_ORDER = ["bantayan", "mei", "jakarta-kitchen", "bohol-library", "tita-ana", "baybayin-zines", "water-point", "river-cleanup"];
 const USD = (cents: number) => (cents / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const XLM_PER_USD = 8.92307692;
-const STROOPS_PER_XLM = 10_000_000n;
 const MAX_STROOPS = 9_223_372_036_854_775_807n;
 type BalanceCurrency = "USDC" | "XLM" | "PHP" | "IDR" | "VND";
 const BALANCE_CURRENCIES: { id: BalanceCurrency; name: string }[] = [
@@ -97,11 +99,6 @@ function nativeStroops(value: string | undefined): bigint | null {
   return amount <= MAX_STROOPS ? amount : null;
 }
 
-function exactXlm(amount: bigint): string {
-  const fraction = (amount % STROOPS_PER_XLM).toString().padStart(7, "0").replace(/0+$/, "");
-  return `${amount / STROOPS_PER_XLM}${fraction ? `.${fraction}` : ""}`;
-}
-
 function formatUsdc(amount: number): string {
   return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(amount);
 }
@@ -114,7 +111,8 @@ function zeroDisplay(currency: BalanceCurrency): string {
 }
 
 function displayEstimate(stroops: string, amount: bigint, currency: BalanceCurrency, prices: MarketPriceResult): string | null {
-  if (currency === "XLM") return exactXlm(amount);
+  // A browse surface never prints more than two XLM decimals (source `xlm(cents, 2)`; lib/format-stroops-display.ts).
+  if (currency === "XLM") return formatXlmDisplay(amount, 2);
   if (amount === 0n) return zeroDisplay(currency);
   if (currency === "USDC") {
     const estimate = estimateUsdc(stroops, prices);
@@ -246,7 +244,9 @@ export default function PrototypeHomeScreen({ liveData }: { liveData?: Prototype
     catch { /* The visibility control still works for this visit. */ }
     return next;
   });
-  const showComingSoon = () => window.dispatchEvent(new CustomEvent("salapi:success-motion", { detail: copy("Social feed is coming soon") }));
+  // A plain toast, as the source's (`state/toast.tsx`): nothing succeeded, so no success check.
+  const showComingSoon = () => showToast(copy("Social feed is coming soon"));
+  const entry = (phrase: Parameters<typeof entryCopy>[1], vars?: Record<string, string>) => entryCopy(locale, phrase, vars);
   const walletHref = (href: string) => liveData?.guest ? `/signin?next=${encodeURIComponent(href)}` : href;
 
   return <div ref={homeRef} className={`${styles.home}${liveData ? ` ${styles.liveHome}` : ""}`} data-fit="full" data-testid={liveData ? "home-dashboard" : "prototype-home"}>
@@ -267,26 +267,35 @@ export default function PrototypeHomeScreen({ liveData }: { liveData?: Prototype
         <span className={styles.stellar} role="img" aria-label="Powered by Stellar" />
       </div>
       {liveData ? liveData.guest ? <div className={styles.liveGuest}>
-        <strong>{copy("Guest account")}</strong><Link href="/signin"><RiGoogleFill size={16} aria-hidden="true" />{copy("Sign in with Google")}</Link>
+        <strong>{copy("Guest account")}</strong><Link href={`/signin?next=${encodeURIComponent("/app")}`}><RiGoogleFill size={16} aria-hidden="true" />{copy("Sign in with Google")}</Link>
       </div> : <div className={styles.liveBalance}>
-        {hidden ? <Link href="/you/security" className={styles.priceLine}>{copy("Hidden. Show it in Security")}</Link> :
+        {hidden ? <>
+          {/* "Hide balance" (Figma 59) is on: no figure, the currency it would be in, and the way back to the switch. */}
+          <div className={styles.balanceAmount}>
+            <strong aria-label={entry("Balance hidden")} data-home-balance-hidden>••••••</strong>
+            <button type="button" className={styles.currency} aria-label={entry("Balance shown in {name}. Change", { name: currency })} onClick={() => setCurrencyOpen(true)}>
+              {currency}<RiArrowDownSLine size={18} aria-hidden="true" />
+            </button>
+          </div>
+          <Link href="/you/security" className={styles.priceLine}>{copy("Hidden. Show it in Security")}</Link>
+        </> :
           liveData.walletError ? <div role="status"><button type="button" className={styles.walletRetry} onClick={liveData.onRetryWallet}>{liveData.walletError} {copy("Retry")}</button></div> :
             liveData.walletLoading ? <div className={styles.balanceLoading} role="status" aria-label="Loading wallet balance"><span className={styles.balanceSkeleton} aria-hidden="true" /></div> :
               !walletHasBalance || walletStroops === null ? <p className={styles.liveBalanceState} role="status">{copy("Your wallet balance is unavailable.")}</p> : <>
                 <div className={styles.balanceAmount} data-native-stroops={walletStroops.toString()}>
                   <strong data-home-balance data-balance-currency={currency} aria-live="polite">
-                    {currency === "XLM" ? displayBalance : displayBalance === null ? pricesLoading ? "Loading price…" : "Market price unavailable" : `≈ ${displayBalance}`}
+                    {currency === "XLM" ? displayBalance : displayBalance === null ? pricesLoading ? entry("Loading price…") : entry("Market price unavailable") : `≈ ${displayBalance}`}
                   </strong>
-                  <button type="button" className={styles.currency} aria-label={`Balance shown in ${currency}. Change`} onClick={() => setCurrencyOpen(true)}>
+                  <button type="button" className={styles.currency} aria-label={entry("Balance shown in {name}. Change", { name: currency })} onClick={() => setCurrencyOpen(true)}>
                     {currency}<RiArrowDownSLine size={18} aria-hidden="true" />
                   </button>
                 </div>
-                {walletStroops === 0n ? <p className={styles.priceLine}>Add money to send or withdraw.</p> :
+                {walletStroops === 0n ? <p className={styles.priceLine}>{entry("Add money to send or withdraw.")}</p> :
                   <button type="button" className={styles.priceLine} aria-label={copy("Price details")} data-price-status={checkedPrices.status}
                     onClick={() => setPricesOpen(true)}>
                     <span>{currency === "USDC"
-                      ? `≈ ${exactXlm(walletStroops)} XLM`
-                      : usdcEstimate === null ? pricesLoading ? "Loading market price…" : "Market price unavailable" : `≈ ${formatUsdc(usdcEstimate)} USDC`}</span>
+                      ? `≈ ${formatXlmDisplay(walletStroops, 2)} XLM`
+                      : usdcEstimate === null ? pricesLoading ? entry("Loading market price…") : entry("Market price unavailable") : `≈ ${formatUsdc(usdcEstimate)} USDC`}</span>
                     <RiInformationLine size={16} aria-hidden="true" />
                   </button>}
               </>}

@@ -1,7 +1,6 @@
-import OnboardingScreen from "@/components/screens/OnboardingScreen";
+import { redirect } from "next/navigation";
 
-export const metadata = { title: "Welcome · Salapi" };
-
+/** Salapi has no onboarding (source DESIGN.md, "There is no onboarding"): the old three-slide welcome opens Home. */
 export default function OnboardingPage() {
-  return <OnboardingScreen />;
+  redirect("/app");
 }

@@ -16,8 +16,7 @@ export function normalizedUsername(value: unknown): string | null {
   return USERNAME_PATTERN.test(name) ? name : null;
 }
 
-/** Recovery and legal pages remain reachable without completing an account. */
-export function usernameGateExempt(path: string): boolean {
-  return ["/signin", "/terms", "/privacy", "/offline", "/wallet/setup"].includes(path)
-    || path.startsWith("/auth/");
+/** Only an in-app path may follow a claim (source `Username06`'s `nextPath`); anything else goes back. */
+export function usernameNextPath(value: string | null | undefined): string | null {
+  return typeof value === "string" && /^\/[a-z0-9/_-]*$/.test(value) && !value.startsWith("//") && value !== "/username" ? value : null;
 }

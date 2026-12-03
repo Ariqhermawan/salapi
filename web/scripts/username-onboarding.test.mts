@@ -5,7 +5,7 @@ import { runInNewContext } from "node:vm";
 import ts from "typescript";
 import { isAuthSessionMissingError, AuthSessionMissingError } from "@supabase/supabase-js";
 import { StrKey } from "@stellar/stellar-sdk";
-import { normalizedUsername, usernameGateExempt, OWNER_PATTERN, USERNAME_PATTERN, type UsernameStatus, type UsernameSaveResult } from "../lib/username-onboarding.ts";
+import { normalizedUsername, usernameNextPath, OWNER_PATTERN, USERNAME_PATTERN, type UsernameStatus, type UsernameSaveResult } from "../lib/username-onboarding.ts";
 
 const ownerId = "00000000-0000-4000-8000-000000000001";
 const otherId = "00000000-0000-4000-8000-000000000002";
@@ -54,9 +54,9 @@ test("valid usernames normalize case and one @, invalid symbols are not silently
   assert.equal(normalizedUsername(" @Ariq_123 "), "ariq_123");
   for (const value of [null, 17, "ab", "a-bc", "a bc", "@@abc", "a".repeat(33), "éabc"]) assert.equal(normalizedUsername(value), null);
 });
-test("recovery/legal exclusions are exact and do not exclude financial deep links", () => {
-  for (const route of ["/signin", "/privacy", "/terms", "/wallet/setup", "/auth/callback", "/offline"]) assert.equal(usernameGateExempt(route), true);
-  for (const route of ["/", "/send", "/arisan/9", "/circles/tino-relief/donate", "/signin-not", "/privacy-settings"]) assert.equal(usernameGateExempt(route), false);
+test("only an in-app path may follow a claim; anything else goes back", () => {
+  for (const route of ["/receive", "/send", "/arisan/9", "/circles/tino-relief/donate"]) assert.equal(usernameNextPath(route), route);
+  for (const route of [null, undefined, "", "//evil.example", "https://evil.example", "/send?to=x", "/a b", "/username", "/%2F%2Fevil", "\\evil"]) assert.equal(usernameNextPath(route), null);
 });
 test("username missing is established only by registry NotFound, never editable metadata", async () => {
   const h = setup(); assert.deepEqual(copy(await h.api.readUsernameStatus(ownerId)), { status: "required", ownerId, address });
@@ -121,10 +121,15 @@ for (const [options, code] of [
   assert.equal(result.ok, false); if (!result.ok) assert.equal(result.code, code);
   assert.doesNotMatch(JSON.stringify(result), /Private|fixture-secret/);
 });
-test("onboarding is mounted globally and its GET transport is private/no-store", () => {
+test("the username screen is optional at /username and its GET transport is private/no-store", () => {
   const layout = readFileSync(new URL("../app/layout.tsx", import.meta.url), "utf8");
   const route = readFileSync(new URL("../app/api/account/username-onboarding/route.ts", import.meta.url), "utf8");
-  assert.match(layout, /<Suspense fallback=\{null\}><UsernameOnboarding/);
+  const page = readFileSync(new URL("../app/username/page.tsx", import.meta.url), "utf8");
+  const alias = readFileSync(new URL("../app/onboarding/username/page.tsx", import.meta.url), "utf8");
+  // plan-v42 Home needs a "signed in, no username" state: no screen is covered by a mandatory claim dialog.
+  assert.doesNotMatch(layout, /UsernameOnboarding/);
+  assert.match(page, /<Suspense fallback=\{null\}><UsernameOnboarding \/><\/Suspense>/);
+  assert.match(alias, /redirect\(safeNext \? `\/username\?next=/); assert.match(alias, /usernameNextPath/);
   assert.match(route, /private, no-store/); assert.match(route, /X-Salapi-Owner/);
   assert.doesNotMatch(route, /getSigner|invokeAs|initializeWallet|prepareAuthenticatedWallet/);
 });

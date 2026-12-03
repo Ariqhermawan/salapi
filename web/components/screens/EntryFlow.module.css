@@ -1,0 +1,133 @@
+/* The entry flows' parts, ported from the v4.2 source (`index.css`, `ariq-review.css`, `you-manage.css`):
+   the screen and its short body, the glass back button, the card, the "@" field, the field hint, the option
+   rows, the warning banner, the doodle and the pinned glass bar. Light only; tokens are the source's Light ones. */
+/* The source's Light tokens, on the screen and on the pinned bar drawn outside it (in `#phone-layer`). */
+.screen, .ctaBar {
+  --primary-base: #335cff; --alpha-primary-10: #476cff1a; --text-strong-950: #171717; --text-sub-600: #5c5c5c;
+  --text-soft-400: #a3a3a3; --stroke-soft-200: #ebebeb; --icon-disabled-300: #d1d1d1; --card: #fff;
+  --card-shadow: 0 0 0 1px rgb(23 23 23 / 0.02), 0 1px 1px -0.5px rgb(23 23 23 / 0.04), 0 3px 3px -1.5px rgb(23 23 23 / 0.04), 0 6px 6px -3px rgb(23 23 23 / 0.04), 0 10px 10px -5px rgb(23 23 23 / 0.02);
+  --xs-shadow: 0 1px 2px rgb(10 13 20 / 0.03); --warning-base: #fa7319; --success-base: #1fc16b;
+  --grad-top: #2547d0; --grad-bottom: #4d82ff; --glass-fill: #ffffffa6; --glass-hair: #ebebeb; --glass-rim: #ffffff29;
+  --nav-fill: #ffffffd9; --nav-border: #1717170f; --nav-shadow: 0 10px 28px -10px rgb(23 23 23 / 0.22), 0 2px 6px rgb(23 23 23 / 0.06);
+  --font: var(--font-geist-sans), Outfit, system-ui, sans-serif;
+}
+/* The source screen is its own scroller and fills the phone; here the route wrapper is, so it is let fill too. */
+:global(.sl-main):has(> :global(.sl-state-enter) > .screen) { display: flex; flex-direction: column; }
+:global(.sl-main) > :global(.sl-state-enter):has(> .screen) { display: flex; flex: 1 0 auto; flex-direction: column; }
+.screen {
+  position: relative; box-sizing: border-box; display: flex; flex: 1 0 auto; flex-direction: column;
+  padding: 16px 16px 24px; color: var(--text-strong-950); font-family: var(--font);
+}
+/* The page keeps 112 px for the pinned bar (source); the app's main already keeps 90 of them. */
+.screen[data-pinned] { padding-bottom: 22px; }
+.screen :is(h1, h2, p) { margin: 0; }
+.screen p { text-wrap: pretty; }
+
+/* ScreenHeader: the round glass back button, then the title at 24/32. */
+.header { position: sticky; top: 0; z-index: 3; display: flex; align-items: center; gap: 12px; min-height: 48px; margin: 0 -16px 16px; padding: 0 16px 0 20px; }
+.back {
+  display: grid; flex: none; width: 40px; height: 40px; place-items: center; padding: 0; border-radius: 999px;
+  border: 1px solid var(--glass-hair); background: var(--glass-fill); color: var(--text-sub-600);
+  -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px);
+  box-shadow: inset 0 1px 0 var(--glass-rim), inset 0 -2px 6px rgb(14 18 27 / 0.09), inset 0 0 3px rgb(14 18 27 / 0.05), 0 1px 2px rgb(14 18 27 / 0.06), 0 4px 12px -4px rgb(14 18 27 / 0.12);
+  transition: scale 150ms ease-out;
+}
+.back:active { scale: 0.96; }
+.headerTitle { min-width: 0; overflow: hidden; font: 500 24px/32px var(--font); text-overflow: ellipsis; white-space: nowrap; }
+.title { padding: 0 4px; font: 500 24px/32px var(--font); text-wrap: wrap; }
+/* Titles carry the cover headline's gradient (source `index.css`, v4.0). */
+.headerTitle, .title { width: fit-content; max-width: 100%; box-sizing: border-box; background: linear-gradient(90deg, var(--text-sub-600), var(--text-strong-950) 45%, var(--text-strong-950) 70%, #404040); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
+.lead { padding: 0 4px; color: var(--text-sub-600); font: 400 16px/24px var(--font); letter-spacing: -0.011em; }
+
+/* A short screen sits in the middle of the page, with a doodle in the room left over. */
+.shortBody { display: flex; flex: 1; min-height: min-content; flex-direction: column; justify-content: center; }
+.shortDoodle { position: relative; flex: 1 1 0; min-height: 0; max-height: 304px; pointer-events: none; }
+.shortDoodle > div {
+  position: absolute; inset: 24px 0 calc(-112px - env(safe-area-inset-bottom, 0px)); display: grid; overflow: hidden; justify-items: center; align-content: start;
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 176px - env(safe-area-inset-bottom, 0px)), transparent calc(100% - 72px - env(safe-area-inset-bottom, 0px)));
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 176px - env(safe-area-inset-bottom, 0px)), transparent calc(100% - 72px - env(safe-area-inset-bottom, 0px)));
+}
+.shortDoodle img { width: min(280px, 100%); height: auto; aspect-ratio: 1; opacity: 0.32; }
+/* A screen with room left and no pinned bar gets the doodle in the middle of that room (source `RoomFill`). */
+.roomDoodle { display: grid; flex: 1 1 auto; min-height: 0; place-items: center; padding-top: 24px; pointer-events: none; }
+.roomDoodle img { width: min(280px, 100%); height: auto; aspect-ratio: 1; opacity: 0.32; }
+
+.card { padding: 20px; border: 1px solid var(--stroke-soft-200); border-radius: 20px; background: var(--card); box-shadow: var(--card-shadow); }
+.fieldLabel { display: block; margin-bottom: 6px; font: 500 16px/24px var(--font); letter-spacing: -0.011em; }
+.input {
+  box-sizing: border-box; display: block; width: 100%; height: 44px; padding: 0 12px; border: 1px solid var(--stroke-soft-200); border-radius: 10px;
+  outline: none; background: var(--card); color: var(--text-strong-950); font: 400 16px/24px var(--font); letter-spacing: -0.011em;
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+.input::placeholder { color: var(--text-soft-400); }
+.input:focus-visible { border-color: var(--primary-base); box-shadow: 0 0 0 3px var(--alpha-primary-10); }
+.input[aria-invalid="true"] { border-color: var(--warning-base); }
+.input[readonly] { background: #f7f7f7; }
+.atField { position: relative; }
+.atField > .at { position: absolute; top: 0; bottom: 0; left: 12px; display: grid; place-items: center; color: var(--text-sub-600); font: 500 16px/24px var(--font); pointer-events: none; }
+.atField > .input { padding-left: 30px; }
+.hint { display: flex; gap: 6px; margin-top: 6px !important; color: var(--text-sub-600); font: 400 14px/20px var(--font); }
+.hint > svg { flex: none; margin-top: 2px; color: var(--text-soft-400); }
+.hint[data-tone="error"] { color: var(--warning-base); }
+.hint[data-tone="ok"] { color: var(--success-base); }
+.hint[data-tone="error"] > svg, .hint[data-tone="ok"] > svg { color: currentColor; }
+
+.options { display: grid; gap: 8px; margin: 16px 0 0; padding: 0; border: 0; }
+.option {
+  display: flex; width: 100%; min-height: 52px; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 16px;
+  border: 1px solid var(--stroke-soft-200); border-radius: 16px; background: var(--card); box-shadow: var(--xs-shadow); color: inherit; font: inherit; text-align: left;
+  transition-property: scale, border-color, background-color; transition-duration: 150ms; transition-timing-function: ease-out;
+}
+.option:active { scale: 0.98; }
+.option[aria-checked="true"] { border-color: var(--primary-base); background: var(--alpha-primary-10); }
+.optionName { display: block; font: 500 16px/24px var(--font); letter-spacing: -0.011em; }
+.optionNote { display: block; color: var(--text-sub-600); font: 400 14px/20px var(--font); letter-spacing: -0.006em; }
+.optionDot { display: grid; flex: none; width: 20px; height: 20px; place-items: center; border: 1.5px solid var(--icon-disabled-300); border-radius: 999px; }
+.option[aria-checked="true"] .optionDot { border-color: var(--primary-base); }
+.option[aria-checked="true"] .optionDot::after { width: 10px; height: 10px; border-radius: 999px; background: var(--primary-base); content: ""; }
+
+.banner { display: flex; gap: 12px; padding: 14px 16px; border-radius: 12px; background: color-mix(in srgb, var(--warning-base) 14%, transparent); }
+.banner > svg { flex: none; margin-top: 2px; color: var(--warning-base); }
+.bannerTitle { font: 500 16px/24px var(--font); letter-spacing: -0.011em; }
+.bannerLine { margin-top: 4px !important; color: var(--text-sub-600); font: 400 16px/24px var(--font); letter-spacing: -0.011em; }
+
+.btn {
+  box-sizing: border-box; display: inline-flex; height: 52px; min-height: 52px; align-items: center; justify-content: center; gap: 6px; padding: 0 14px;
+  border: 1px solid transparent; border-radius: 999px; font: 500 16px/24px var(--font); letter-spacing: -0.011em; text-decoration: none; white-space: nowrap;
+  transition: scale 150ms ease-out;
+}
+.btn:active:not(:disabled) { scale: 0.96; }
+.btn:disabled { cursor: not-allowed; opacity: 0.45; }
+.btnFull { width: 100%; }
+.btnPrimary { background: linear-gradient(180deg, var(--grad-top), var(--grad-bottom)); color: #fff; }
+.btnSecondary { border-color: var(--stroke-soft-200); background: var(--card); color: var(--text-sub-600); }
+.btnTint { background: var(--alpha-primary-10); color: var(--primary-base); }
+.btn[aria-busy="true"] { cursor: wait; }
+.link { position: relative; display: inline-flex; align-items: center; gap: 4px; padding: 0; border: 0; background: none; color: var(--primary-base); font: 500 14px/20px var(--font); text-decoration: none; }
+.link::after { position: absolute; inset: -12px -8px; content: ""; }
+.spinner { width: 18px; height: 18px; border: 2px solid currentColor; border-top-color: transparent; border-radius: 999px; animation: spin 0.8s linear infinite; }
+@keyframes spin { to { rotate: 360deg; } }
+
+/* The pinned action bar: the tab bar's glass capsule at the tab bar's spot. */
+.ctaBar {
+  position: absolute; right: 16px; bottom: calc(12px + env(safe-area-inset-bottom, 0px)); left: 16px; z-index: 5; display: grid; grid-template-columns: 1fr;
+  gap: 6px; height: 64px; box-sizing: border-box; padding: 5px; border: 1px solid var(--nav-border); border-radius: 32px; background: var(--nav-fill);
+  -webkit-backdrop-filter: blur(20px) saturate(1.6); backdrop-filter: blur(20px) saturate(1.6); pointer-events: auto;
+  box-shadow: inset 0 1px 0 var(--glass-rim), inset 0 -2px 6px rgb(14 18 27 / 0.09), inset 0 0 3px rgb(14 18 27 / 0.05), var(--nav-shadow);
+  font-family: var(--font);
+}
+@media (min-width: 640px) { .ctaBar { bottom: 22px; } }
+.ctaBar .btn { min-width: 0; padding: 0 10px; }
+.ctaBar[data-pair] { grid-template-columns: minmax(max-content, 1fr) 2fr; }
+
+.invited { display: inline-flex; align-items: center; gap: 6px; margin-bottom: 12px; padding: 4px 12px 4px 10px; border-radius: 999px; background: var(--alpha-primary-10); color: var(--primary-base); font: 500 14px/20px var(--font); }
+.status { padding: 0 4px; color: var(--text-sub-600); font: 400 14px/20px var(--font); }
+
+@media (hover: hover) and (pointer: fine) {
+  .option:hover:not([aria-checked="true"]) { border-color: #d1d1d1; }
+  .link:hover { text-decoration: underline; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .back, .option, .btn, .input { transition: none; }
+  .spinner { animation: none; }
+}
