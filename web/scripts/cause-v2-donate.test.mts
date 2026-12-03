@@ -141,3 +141,26 @@ test("every cause and donate phrase has Tagalog, Indonesian and Vietnamese", () 
   assert.equal(causeCopy("en")("{n} days left", { n: 18 }), "18 days left");
   assert.equal(causeCopy("tl")("{n} days left", { n: 18 }), "18 araw na lang");
 });
+
+test("Donate checks the spendable balance (amount, then amount plus network fee) and answers a shortfall with a typed code", () => {
+  const actions = source("../app/cause-v2-actions.ts");
+  const prepare = actions.slice(actions.indexOf("export async function causeV2PrepareDonation"), actions.indexOf("export async function causeV2ConfirmDonation"));
+  assert.match(prepare, /const beforeFee = spendShortfall\(amount, spending\.balance\);\n\s*if \(beforeFee\) return insufficientBalanceResult\(beforeFee\);/);
+  assert.match(prepare, /spendShortfall\(amount \+ BigInt\(prepared\.feeStroops\), spending\.balance\)/);
+  assert.doesNotMatch(prepare, /Number\(amountUsd\)/, "USD cents are parsed as integers");
+  const confirm = actions.slice(actions.indexOf("export async function causeV2ConfirmDonation"), actions.indexOf("export async function causeV2PrepareRelease"));
+  assert.match(confirm, /stellarFailure\(result\.error, \{ balance: fresh\?\.ok \? fresh\.balance : null \}\)/);
+  assert.doesNotMatch(confirm, /pending: result\.pending, hash, link: txLink\(hash\), error: result\.error/, "a rejected submission is never passed through raw");
+});
+
+test("the Donate amount step names the limit or the reserve, and a balance rejection at Review is not shown as a receipt", () => {
+  const screen = source("../components/screens/CauseV2DonationScreen.tsx");
+  assert.match(screen, /useSpendingBalance\(step === "success" \? null : "\/api\/account\/spending"\)/);
+  assert.match(screen, /spendShortfall\(estimatedStroops, spendable\)/);
+  assert.match(screen, /t\("That is more than your Salapi balance of \{balance\}\.", \{ balance: limitOf\(gap\.spendableStroops\) \}\)/);
+  assert.match(screen, /"Stellar keeps \{reserve\} XLM in your wallet as a minimum reserve, so you can use up to \{limit\}\."/);
+  assert.match(screen, /disabled=\{presetOff\(value\)\}/);
+  // A balance rejection is handled before the hash route, so it never opens Success.
+  assert.ok(screen.indexOf("if (isInsufficientBalance(result)) {") < screen.indexOf('if ("hash" in result && typeof result.hash === "string"'));
+  assert.doesNotMatch(screen, /Number\(BigInt\(availableStroops\)\) \/ 10_000_000 \* price/, "balance cents come from bigint stroops");
+});
