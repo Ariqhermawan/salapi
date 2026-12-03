@@ -252,3 +252,6 @@
 .liveHome[data-fit="short"] .tiles { height:auto; min-height:0; }
 .liveHome[data-fit="short"] .tile > strong { font-size:12px; line-height:16px; }
 .liveHome[data-fit="short"] .tile > span { font-size:11px; line-height:14px; }
+/* Home's Vault tile while the pool is read: its figure's place shimmers (globals .sl-skel; still under reduced motion). */
+.tileValueLoading { display: inline-flex; align-items: center; min-height: 1lh; }
+.tileValueSkeleton { display: block; width: 72px; height: 12px; border-radius: 6px; }

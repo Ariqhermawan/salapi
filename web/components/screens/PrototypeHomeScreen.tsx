@@ -450,7 +450,11 @@ function HomeVaultValue({ balance, loading, fallback }: { balance: string | null
   const { locale } = useT();
   const { prices } = useMarketPrices();
   const value = balance === null ? null : formatMarketValue(balance, prices, locale);
-  return <>{loading ? fallback : value ? `≈ ${value}` : fallback}</>;
+  // While the pool is read, the figure's own place shimmers; a figure that cannot be read becomes the plain link text.
+  if (loading) return <span className={styles.tileValueLoading} role="status" data-home-vault-loading>
+    <span className="sr-only">{entryCopy(locale, "Loading vault balance")}</span><span className={`${styles.tileValueSkeleton} sl-skel`} aria-hidden="true" />
+  </span>;
+  return <>{value ? `≈ ${value}` : fallback}</>;
 }
 
 function CauseCard({ cause, featured }: { cause: PrototypeCause; featured: boolean }) {
