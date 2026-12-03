@@ -2,6 +2,8 @@ import Link from "next/link";
 import { disasterLegacyArchive } from "@/app/disaster-actions";
 import LegacyD3Settlement from "@/components/LegacyD3Settlement";
 import { formatStroops } from "@/lib/format-stroops";
+import { formatXlmDisplay } from "@/lib/format-stroops-display";
+import styles from "./legacy.module.css";
 
 export const metadata = {
   title: "Original Disaster Vault · Salapi",
@@ -10,66 +12,62 @@ export const metadata = {
 
 export const dynamic = "force-dynamic";
 
-const card = { border: "1px solid #e6eaf0", borderRadius: 16, padding: 18, background: "#fff", marginTop: 16 };
-const muted = { color: "#596579", lineHeight: 1.6, fontSize: 14 };
-const mono = { overflowWrap: "anywhere" as const, fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace", fontSize: 12 };
-
 export default async function LegacyDisasterPage() {
   const archive = await disasterLegacyArchive();
   const pool = archive.state;
   const contractId = pool.ok ? pool.contractId : null;
   const open = archive.proposals.filter(proposal => !proposal.executed);
 
-  return <main style={{ maxWidth: 820, margin: "0 auto", padding: "24px 18px 64px" }}>
-    <Link href="/vault" style={{ color: "#2563eb", textDecoration: "none" }}>← Back to the v4 Disaster Vault</Link>
-    <header style={{ marginTop: 20 }}>
-      <p style={{ ...muted, margin: 0 }}>Legacy contract · separate from v4</p>
-      <h1 style={{ margin: "6px 0 0", fontSize: 28 }}>Original Disaster Vault (D3)</h1>
-      <p style={muted}>This balance, its transaction history, and its proposals stay on the original D3 contract. No funds or obligations move to v4.</p>
+  return <main className={styles.page}>
+    <header className={styles.header}>
+      <Link href="/vault" className={styles.back} aria-label="Back to the v4 Disaster Vault"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M10.83 12l4.95 4.95-1.41 1.41L8 12l6.37-6.36 1.41 1.41z" /></svg></Link>
+      <h1>Original Disaster Vault (D3)</h1>
     </header>
+    <span className={styles.eyebrow}>Legacy contract · separate from v4</span>
+    <p className={styles.lead}>This balance, its transaction history, and its proposals stay on the original D3 contract. No funds or obligations move to v4.</p>
 
-    <section style={card} aria-labelledby="d3-balance-title">
-      <h2 id="d3-balance-title" style={{ margin: 0, fontSize: 18 }}>Original pool balance</h2>
+    <section className={styles.card} aria-labelledby="d3-balance-title">
+      <h2 id="d3-balance-title">Original pool balance</h2>
       {pool.ok ? <>
-        <p style={{ margin: "12px 0 4px", fontSize: 26, fontWeight: 700 }}>{formatStroops(pool.status.balance)} XLM</p>
-        <p style={muted}>Payouts {pool.status.paused ? "paused" : "active"} · {formatStroops(pool.status.spent_24h)} XLM paid in the last 24 hours · {formatStroops(pool.status.allowance)} XLM remaining allowance.</p>
-        <a href={`https://stellar.expert/explorer/testnet/contract/${pool.contractId}`} target="_blank" rel="noopener noreferrer" style={{ color: "#2563eb", ...mono }}>Open D3 contract on Stellar Expert ↗<br />{pool.contractId}</a>
-      </> : <p role="status" style={muted}>{pool.error}</p>}
+        <p className={styles.balance}>{formatXlmDisplay(pool.status.balance)} XLM<span className={styles.exact}>{formatStroops(pool.status.balance)} XLM exactly</span></p>
+        <p className={styles.muted}>Payouts {pool.status.paused ? "paused" : "active"} · {formatStroops(pool.status.spent_24h)} XLM paid in the last 24 hours · {formatStroops(pool.status.allowance)} XLM remaining allowance.</p>
+        <a className={styles.link} href={`https://stellar.expert/explorer/testnet/contract/${pool.contractId}`} target="_blank" rel="noopener noreferrer"><span>Open D3 contract on Stellar Expert ↗<span className={`${styles.exact} ${styles.mono}`}>{pool.contractId}</span></span></a>
+      </> : <p role="status" className={styles.muted}>{pool.error}</p>}
     </section>
 
-    <section style={card} aria-labelledby="d3-open-title">
-      <h2 id="d3-open-title" style={{ margin: 0, fontSize: 18 }}>Unsettled D3 proposals</h2>
-      {archive.proposalError ? <p role="status" style={muted}>{archive.proposalError}</p>
-        : open.length === 0 ? <p style={muted}>No unexecuted proposals were found in the readable D3 history.</p>
-          : <div style={{ display: "grid", gap: 12, marginTop: 12 }}>{open.map(proposal => {
+    <section className={styles.card} aria-labelledby="d3-open-title">
+      <h2 id="d3-open-title">Unsettled D3 proposals</h2>
+      {archive.proposalError ? <p role="status" className={styles.muted}>{archive.proposalError}</p>
+        : open.length === 0 ? <p className={styles.muted}>No unexecuted proposals were found in the readable D3 history.</p>
+          : <div className={styles.list}>{open.map(proposal => {
             const remaining = proposal.readyLedger === null || !pool.ok ? null : Math.max(0, proposal.readyLedger - pool.status.ledger);
             const stale = proposal.kind !== "Disburse" && pool.ok && proposal.epoch !== pool.status.epoch;
             const status = stale ? "Stale control proposal" : proposal.kind === "Disburse" && pool.ok && pool.status.paused
               ? "Blocked while D3 payouts are paused" : remaining === null ? "Waiting for two approvals"
                 : remaining > 0 ? `Waiting ${remaining} ledgers` : "Unexecuted";
-            return <article key={proposal.id} style={{ borderTop: "1px solid #e6eaf0", paddingTop: 12 }}>
-              <strong>Proposal #{proposal.id} · {proposal.kind === "Disburse" ? "D3 payout" : proposal.kind}</strong>
-              {proposal.kind === "Disburse" && <p style={muted}>{proposal.amount ? `${formatStroops(proposal.amount)} XLM` : "Amount unavailable"} to {proposal.recipient ?? "recipient unavailable"}</p>}
-              <p style={muted}>{proposal.approvals.length} of 3 approvals · {status}</p>
+            return <article key={proposal.id} className={styles.row}>
+              <span><strong>Proposal #{proposal.id} · {proposal.kind === "Disburse" ? "D3 payout" : proposal.kind}</strong>
+                {proposal.kind === "Disburse" ? <small>{proposal.amount ? `${formatStroops(proposal.amount)} XLM` : "Amount unavailable"} to <span className={styles.mono}>{proposal.recipient ?? "recipient unavailable"}</span></small> : null}
+                <small>{proposal.approvals.length} of 3 approvals · {status}</small></span>
             </article>;
           })}</div>}
-      {!archive.proposalsComplete && !archive.proposalError && <p style={muted}>The readable proposal scan reached its 200-item limit. Open the D3 contract on Stellar Expert for the full history.</p>}
-      {contractId && <a href={`https://stellar.expert/explorer/testnet/contract/${contractId}`} target="_blank" rel="noopener noreferrer" style={{ display: "inline-block", marginTop: 10, color: "#2563eb" }}>Review all D3 proposals on Stellar Expert ↗</a>}
+      {!archive.proposalsComplete && !archive.proposalError && <p className={styles.muted}>The readable proposal scan reached its 200-item limit. Open the D3 contract on Stellar Expert for the full history.</p>}
+      {contractId && <a className={styles.link} href={`https://stellar.expert/explorer/testnet/contract/${contractId}`} target="_blank" rel="noopener noreferrer">Review all D3 proposals on Stellar Expert ↗</a>}
     </section>
 
     <LegacyD3Settlement pool={archive.state} proposals={archive.proposals} viewer={archive.viewer} />
 
-    <section style={card} aria-labelledby="d3-activity-title">
-      <h2 id="d3-activity-title" style={{ margin: 0, fontSize: 18 }}>Recent D3 activity</h2>
-      <p style={muted}>Recent contract events from the Testnet RPC history window. The explorer link above contains the permanent transaction record.</p>
-      {!archive.events.ok ? <p role="status" style={muted}>{archive.events.error}</p>
-        : archive.events.events.filter(event => event.kind !== "other").length === 0 ? <p style={muted}>No contribution or payout events were found in the current RPC history window.</p>
-          : <div style={{ display: "grid", gap: 10 }}>{archive.events.events.filter(event => event.kind !== "other").map(event => <a key={event.id} href={event.link} target="_blank" rel="noopener noreferrer" style={{ display: "flex", justifyContent: "space-between", gap: 12, borderTop: "1px solid #e6eaf0", paddingTop: 10, color: "inherit", textDecoration: "none" }}>
-            <span><strong>{event.action}</strong><br /><span style={{ ...muted, fontSize: 12 }}>Ledger {event.ledger} · {event.counterparty ?? "D3 contract"}</span></span>
-            <strong style={{ whiteSpace: "nowrap" }}>{event.amount ? `${formatStroops(event.amount)} XLM` : "View receipt ↗"}</strong>
+    <section className={styles.card} aria-labelledby="d3-activity-title">
+      <h2 id="d3-activity-title">Recent D3 activity</h2>
+      <p className={styles.muted}>Recent contract events from the Testnet RPC history window. The explorer link above contains the permanent transaction record.</p>
+      {!archive.events.ok ? <p role="status" className={styles.muted}>{archive.events.error}</p>
+        : archive.events.events.filter(event => event.kind !== "other").length === 0 ? <p className={styles.muted}>No contribution or payout events were found in the current RPC history window.</p>
+          : <div className={styles.list}>{archive.events.events.filter(event => event.kind !== "other").map(event => <a key={event.id} href={event.link} target="_blank" rel="noopener noreferrer" className={styles.row}>
+            <span><strong>{event.action}</strong><small>Ledger {event.ledger} · <span className={styles.mono}>{event.counterparty ?? "D3 contract"}</span></small></span>
+            <span className={styles.amount}>{event.amount ? `${formatStroops(event.amount)} XLM` : "View receipt ↗"}</span>
           </a>)}</div>}
     </section>
 
-    <p style={{ ...muted, marginTop: 18 }}>D3 controls write only to the original D3 contract. New contributions and pair payouts use the separate v4 contract.</p>
+    <p className={styles.muted}>D3 controls write only to the original D3 contract. New contributions and pair payouts use the separate v4 contract.</p>
   </main>;
 }
