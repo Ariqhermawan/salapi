@@ -39,6 +39,7 @@ import { validArisanMapsUrl } from "@/lib/arisan-gatherings";
 import { recipientReviewError, recipientUsername, RECIPIENT_USERNAME_PATTERN, recipientLookupFailure } from "@/lib/recipient-review";
 import { currentWalletActivity } from "@/lib/server/walletActivity";
 import { readAccountSpending } from "@/lib/server/accountSpending";
+import { balanceUnavailableResult, insufficientBalanceResult, spendShortfall, stellarBalanceFailure, stellarFailure, submitFailure, unknownFeeShortfall } from "@/lib/spend-check";
 import type { WalletActivityResult } from "@/lib/wallet-activity";
 import {
   cancelConfirmationIntent,
@@ -288,12 +289,28 @@ export async function prepareUsernameSend(name: string, amount: unknown, expecte
     const reviewError = recipientReviewError(resolved, expectedAddress);
     if (reviewError) return { ok: false as const, error: reviewError };
     if (wallet.address === resolved) return { ok: false as const, error: "Choose someone other than yourself." };
+    // Spendable is the native balance less Stellar's minimum reserve and liabilities. The amount is checked before the
+    // network is asked to simulate, and again with the network fee once it is known.
+    const spending = await readAccountSpending(wallet.address);
+    if (!spending.ok || !/^\d{1,20}$/.test(spending.balance.availableStroops))
+      return balanceUnavailableResult();
+    const beforeFee = spendShortfall(BigInt(amount), spending.balance);
+    if (beforeFee) return insufficientBalanceResult(beforeFee);
 
     const payload: UsernameSendIntentPayload = {
       network: "Testnet", username, sender: wallet.address, recipient: resolved, amountStroops: amount,
     };
     const expectedArgs = [sc.addr(wallet.address), sc.addr(resolved), sc.i128(BigInt(amount))];
-    const prepared = await prepareContractCallAs(wallet.address, CONTRACTS.tokenXlmSac, "transfer", expectedArgs);
+    let prepared: Awaited<ReturnType<typeof prepareContractCallAs>>;
+    try { prepared = await prepareContractCallAs(wallet.address, CONTRACTS.tokenXlmSac, "transfer", expectedArgs); }
+    catch (error) {
+      // A simulation that fails on the balance means what fits is less than the reviewed amount: the reserve or the fee.
+      if (stellarBalanceFailure(error instanceof Error ? error.message : "", { sac: true }))
+        return insufficientBalanceResult(unknownFeeShortfall(spending.balance));
+      throw error;
+    }
+    const withFee = spendShortfall(BigInt(amount), spending.balance, BigInt(prepared.feeStroops));
+    if (withFee) return insufficientBalanceResult(withFee);
     const intent = await createConfirmationIntent({
       action: "username_send", payload, transactionXdr: prepared.transactionXdr,
       feeStroops: prepared.feeStroops, expectedWallet: wallet,
@@ -301,7 +318,7 @@ export async function prepareUsernameSend(name: string, amount: unknown, expecte
     return { ok: true as const, intentId: intent.id, sender: wallet.address, username,
       recipient: resolved, amountStroops: amount, feeStroops: intent.feeStroops, expiresAt: intent.expiresAt };
   } catch (error) {
-    return { ok: false as const, error: error instanceof Error ? error.message : "Transfer preparation is unavailable." };
+    return stellarFailure(error instanceof Error ? error.message : "Transfer preparation is unavailable.", { sac: true });
   }
 }
 
@@ -330,9 +347,13 @@ export async function confirmUsernameSend(intentId: string) {
       link: txLink(result.hash), amountStroops: payload.amountStroops };
     if (result.pending) return { ok: false as const, pending: true as const, hash: result.hash,
       link: txLink(result.hash), error: result.error };
-    return { ok: false as const, error: result.error };
+    // A rejected or failed submission never shows network codes. The wallet is read again: a Soroban balance failure
+    // arrives as a trapped call, so "the amount and fee no longer fit" is decided from what is spendable now.
+    const fresh = await readAccountSpending(payload.sender).catch(() => null);
+    return submitFailure(result.error, { sac: true, amountStroops: BigInt(payload.amountStroops), feeStroops: BigInt(intent.feeStroops),
+      balance: fresh?.ok ? fresh.balance : null });
   } catch (error) {
-    return { ok: false as const, error: error instanceof Error ? error.message : "Your transfer could not be confirmed." };
+    return stellarFailure(error instanceof Error ? error.message : "Your transfer could not be confirmed.", { sac: true });
   }
 }
 

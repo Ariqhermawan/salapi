@@ -1,11 +1,12 @@
 import "server-only";
 
 import type { CauseV2Campaign } from "@/lib/cause-campaign-v2";
+import type { AvailableBalance } from "@/lib/available-balance";
 
 /**
  * Fixtures for the development server and the CI E2E server (`SALAPI_E2E_HARNESS=1`) only, so the real
  * `/cause/v2-90001` and `/donate/v2-90001[/review|/success]` routes can be driven end to end with mocked Server
- * Actions (history after Done, Back targets), and Vault Contribute can be finished with a set balance. Production never
+ * Actions (history after Done, Back targets), and Send, Vault Contribute and Donate can run with a set balance. Production never
  * sets either flag, so every helper returns null there and the routes read Stellar Testnet as usual.
  */
 const ID = "90001";
@@ -34,10 +35,19 @@ export function causeV2HarnessDetail(id: string) {
     display: { place: "Jakarta, ID", coverSrc: "", story: campaign.summary, media: [], goalUsdCents: 250000, organizerUsername: "harness_org" } };
 }
 
-/** The available balance a harness test sets with the `salapi_e2e_balance` cookie (stroops), or null. */
-export async function harnessBalanceStroops(): Promise<string | null> {
+/**
+ * The spendable balance a harness test sets with the `salapi_e2e_balance` cookie, as the spending read returns it:
+ * "<available>" (no reserve) or "<native>:<reserve>" in stroops, so a reserve-only shortfall can be driven too.
+ * Null in production.
+ */
+export async function harnessSpendingBalance(): Promise<AvailableBalance | null> {
   if (!causeV2HarnessEnabled()) return null;
   const { cookies } = await import("next/headers");
-  const value = (await cookies()).get("salapi_e2e_balance")?.value;
-  return value && /^\d{1,20}$/.test(value) ? value : null;
+  const value = (await cookies()).get("salapi_e2e_balance")?.value ?? "";
+  const match = /^(\d{1,19})(?::(\d{1,19}))?$/.exec(value);
+  if (!match) return null;
+  const native = BigInt(match[1]);
+  const reserve = BigInt(match[2] ?? "0");
+  return { nativeStroops: native.toString(), reserveStroops: reserve.toString(), liabilitiesStroops: "0",
+    availableStroops: (native > reserve ? native - reserve : 0n).toString(), checkedAt: "2026-12-03T00:00:00.000Z" };
 }

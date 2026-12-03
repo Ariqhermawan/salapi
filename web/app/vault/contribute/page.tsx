@@ -5,7 +5,7 @@ import { currentUserId } from "@/lib/server/userWallet";
 import { supabaseConfigured } from "@/lib/supabase/env";
 import { PrototypeDisasterVaultContributeScreen } from "@/components/screens/PrototypeDisasterVaultScreen";
 import TransparencyScreen from "@/components/screens/TransparencyScreen";
-import { harnessBalanceStroops } from "@/lib/server/e2eHarness";
+import { harnessSpendingBalance } from "@/lib/server/e2eHarness";
 
 export const metadata = { title: "Contribute to Disaster Vault · Salapi" };
 export const dynamic = "force-dynamic";
@@ -20,5 +20,5 @@ export default async function DisasterVaultContributePage({ searchParams }: { se
   const here = `/vault/contribute${from ? `?${new URLSearchParams({ from })}` : ""}`;
   if (supabaseConfigured() && !(await currentUserId())) redirect(`/signin?${new URLSearchParams({ next: here })}`);
   // Dev/CI E2E only (null in production): a set balance so the history after Done can be checked end to end.
-  return <TransparencyScreen initialPhase="amount" from={from} harnessBalanceStroops={await harnessBalanceStroops()} />;
+  return <TransparencyScreen initialPhase="amount" from={from} harnessBalance={await harnessSpendingBalance()} />;
 }

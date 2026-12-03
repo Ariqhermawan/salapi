@@ -12,10 +12,12 @@ import { CURRENCY, formatLocalAmount, pesoFromLocal } from "../lib/ui/currency.t
 import * as stroops from "../lib/format-stroops.ts";
 import { AuthSessionMissingError, isAuthSessionMissingError } from "@supabase/supabase-js";
 import { arisanRoomPage } from "../lib/arisan-list.ts";
-import { Keypair, StrKey } from "@stellar/stellar-sdk";
+import { Keypair, StrKey, xdr } from "@stellar/stellar-sdk";
 import { walletUiModules } from "./wallet-ui-test-stubs.mts";
+import * as spendCheck from "../lib/spend-check.ts";
+import * as stellarResultCodes from "../lib/stellar-result-codes.ts";
 
-type Result = { ok: boolean; error?: string; hash?: string; pending?: boolean; value?: unknown; amountStroops?: string; recipient?: string; feeStroops?: string; link?: string; notificationSaved?: boolean };
+type Result = { ok: boolean; error?: string; hash?: string; pending?: boolean; value?: unknown; amountStroops?: string; recipient?: string; feeStroops?: string; link?: string; notificationSaved?: boolean; code?: string; reason?: string; spendableStroops?: string | null; reserveStroops?: string | null; limitStroops?: string | null };
 type Signer = { publicKey: string; secret: string; demo: boolean };
 type Row = { public_key: string; secret_cipher?: string };
 type Read = { data: Row | null; error?: object | null };
@@ -264,7 +266,7 @@ function stellarSetup(options: { status?: "SUCCESS" | "FAILED" | "NOT_FOUND"; se
       Address: { fromScAddress: () => ({ toString: () => "contract-address-xdr" }) },
       Networks: { TESTNET: "isolated-network" }, BASE_FEE: "100", scValToNative: (value: unknown) => value },
     "@/lib/money": money, "@/lib/local-preview": { isLocalPreview: options.preview ?? false },
-    "@/lib/arisan-funding-fees": feePolicy,
+    "@/lib/stellar-result-codes": stellarResultCodes, "@/lib/arisan-funding-fees": feePolicy,
     "@/lib/disaster-v4-contract": { disasterV4ContractId: () => null },
     "@/lib/usdc": {
       STELLAR_TESTNET_USDC: { code: "USDC", issuer: "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5" },
@@ -331,7 +333,7 @@ test("prepared signing rechecks Testnet, exact call arguments, expiry and review
   }
 });
 
-function actionsSetup(options: { result?: Result; preview?: boolean; reveal?: boolean; viewer?: string | null; viewerResolver?: () => Promise<string | null>; members?: string[]; roomByCode?: number; recipient?: string; signerPublicKey?: string; availableStroops?: string; prototypeToken?: string; v42Contract?: string | null; demoSigner?: boolean; supabase?: boolean } = {}) {
+function actionsSetup(options: { result?: Result; preview?: boolean; reveal?: boolean; viewer?: string | null; viewerResolver?: () => Promise<string | null>; members?: string[]; roomByCode?: number; recipient?: string; signerPublicKey?: string; availableStroops?: string; nativeStroops?: string; spendingSequence?: string[]; spendingUnavailable?: boolean; prototypeToken?: string; v42Contract?: string | null; demoSigner?: boolean; supabase?: boolean } = {}) {
   const calls = { signers: 0, sends: 0, status: 0, transferArgs: null as unknown[] | null,
     intentCreates: 0, intentConsumes: 0, prepared: 0, preparedSubmissions: 0,
     preparedXdr: null as string | null, preparedArgs: null as unknown[] | null, submittedArgs: null as unknown[] | null,
@@ -405,7 +407,14 @@ function actionsSetup(options: { result?: Result; preview?: boolean; reveal?: bo
       },
       cancelConfirmationIntent: async () => true,
     },
-    "@/lib/server/accountSpending": { readAccountSpending: async () => { calls.spendingReads++; return { ok: true, ownerId, balance: { availableStroops: options.availableStroops ?? "999999999999999999" } }; } },
+    "@/lib/server/accountSpending": { readAccountSpending: async () => {
+      calls.spendingReads++;
+      if (options.spendingUnavailable) return { ok: false, ownerId, code: "unavailable" };
+      // A later read (after a failed submit) may see a lower balance: the fee was charged.
+      const available = options.spendingSequence?.[calls.spendingReads - 1] ?? options.availableStroops ?? "999999999999999999";
+      return { ok: true, ownerId, balance: { availableStroops: available,
+        nativeStroops: options.nativeStroops ?? available, reserveStroops: "10000000", liabilitiesStroops: "0" } }; } },
+    "@/lib/spend-check": spendCheck,
     "@/lib/server/arisanGatherings": { saveArisanGathering: async () => ({ ok: true }), notifyArisanScheduleUpdate: async () => ({ ok: true, notifiedMembers: 2 }) },
     "@/lib/money": money, "@/lib/arisan-gatherings": { validArisanMapsUrl: () => true }, "./disaster-actions": {}, "@/lib/supabase/env": { supabaseConfigured: () => options.supabase ?? true }, "@/lib/supabase/admin": {},
     // Arisan open reproduces the dormant create/join path; production closes it (3 Dec 2026).
@@ -434,6 +443,71 @@ test("confirmed username claims and renames refresh the suggestion cache", async
   await api.registerUsername("jamal_r");
   await api.renameUsername("jamal_s");
   assert.deepEqual(calls.usernameCache, [["sender-public", "jamal_r"], ["sender-public", "jamal_s"]]);
+});
+test("Send review refuses an amount over the spendable balance with a typed code, before and after the network fee", async () => {
+  const recipient = Keypair.fromRawEd25519Seed(Buffer.alloc(32, 36)).publicKey();
+  // Over everything the wallet holds: a balance shortfall, refused before the network is asked to simulate.
+  const over = actionsSetup({ recipient, availableStroops: "1000", nativeStroops: "10001000" });
+  const balance = await over.api.prepareUsernameSend("jamamam", "20000000", recipient);
+  assert.equal(balance.ok, false); assert.equal(balance.code, "insufficient_balance"); assert.equal(balance.reason, "balance");
+  assert.equal(balance.spendableStroops, "1000"); assert.equal(over.calls.prepared, 0); assert.equal(over.calls.intentCreates, 0);
+  // Enough in total, but Stellar's reserve keeps it out of reach.
+  const reserve = actionsSetup({ recipient, availableStroops: "1000", nativeStroops: "10001000" });
+  const kept = await reserve.api.prepareUsernameSend("jamamam", "5000", recipient);
+  assert.equal(kept.code, "insufficient_balance"); assert.equal(kept.reason, "reserve"); assert.equal(kept.reserveStroops, "10000000");
+  // The amount fits but the amount plus the 100-stroop fee does not: refused after prepare, with no intent saved.
+  const fee = actionsSetup({ recipient, availableStroops: "1000", nativeStroops: "1000" });
+  const withFee = await fee.api.prepareUsernameSend("jamamam", "950", recipient);
+  assert.equal(withFee.code, "insufficient_balance"); assert.equal(fee.calls.prepared, 1); assert.equal(fee.calls.intentCreates, 0);
+  // It is the fee that does not fit: named, with a limit below the amount refused.
+  assert.equal(withFee.reason, "fee"); assert.equal(withFee.feeStroops, "100"); assert.equal(withFee.limitStroops, "900");
+  // Exactly the amount plus the fee fits.
+  const exact = actionsSetup({ recipient, availableStroops: "1050", nativeStroops: "1050" });
+  assert.equal((await exact.api.prepareUsernameSend("jamamam", "950", recipient)).ok, true);
+});
+/** A decoded Stellar result, as lib/server/stellar.ts turns it into text: result-code names, never XDR. */
+function failedSubmission(result: InstanceType<typeof xdr.TransactionResultResult>, verb = "failed") {
+  const decoded = new xdr.TransactionResult({ feeCharged: xdr.Int64.fromString("100"), result, ext: new xdr.TransactionResultExt(0) });
+  return `Transaction ${verb} on Testnet (${stellarResultCodes.transactionResultCodes(decoded).join(", ")}). hash=${hash}`;
+}
+test("a Send rejected for its balance at submit says so in words, from the decoded result or a fresh balance read", async () => {
+  const recipient = Keypair.fromRawEd25519Seed(Buffer.alloc(32, 36)).publicKey();
+  const trapped = xdr.OperationResult.opInner(xdr.OperationResultTr.invokeHostFunction(xdr.InvokeHostFunctionResult.invokeHostFunctionTrapped()));
+  // The network said so: txInsufficientBalance (also inside a fee bump).
+  const innerShort = xdr.TransactionResultResult.txFeeBumpInnerFailed(new xdr.InnerTransactionResultPair({ transactionHash: Buffer.alloc(32),
+    result: new xdr.InnerTransactionResult({ feeCharged: xdr.Int64.fromString("100"), result: xdr.InnerTransactionResultResult.txInsufficientBalance(), ext: new xdr.InnerTransactionResultExt(0) }) }));
+  for (const error of [failedSubmission(xdr.TransactionResultResult.txInsufficientBalance(), "rejected by"), failedSubmission(innerShort)]) {
+    const { api } = actionsSetup({ recipient, result: { ok: false, error } });
+    assert.equal((await api.prepareUsernameSend("jamamam", "100", recipient)).ok, true);
+    const result = await api.confirmUsernameSend("11111111-1111-4111-8111-111111111111");
+    assert.equal(result.ok, false); assert.equal(result.code, "insufficient_balance");
+    assert.equal(result.error, "Your balance was too low when this was submitted. Nothing was moved.");
+    assert.doesNotMatch(JSON.stringify(result), /resultXdr|tx[A-Z]|op_|invokeHostFunction/);
+  }
+  // A Soroban balance failure arrives as a trapped call: the balance read after it decides, with today's limit.
+  const dropped = actionsSetup({ recipient, result: { ok: false, error: failedSubmission(xdr.TransactionResultResult.txFailed([trapped])) },
+    spendingSequence: ["1000", "150"] });
+  assert.equal((await dropped.api.prepareUsernameSend("jamamam", "100", recipient)).ok, true);
+  const trappedShort = await dropped.api.confirmUsernameSend("11111111-1111-4111-8111-111111111111");
+  assert.equal(trappedShort.code, "insufficient_balance"); assert.equal(trappedShort.reason, "fee");
+  assert.equal(trappedShort.limitStroops, "50"); assert.equal(trappedShort.spendableStroops, "150");
+  // A trapped call while the balance still fits is not a balance answer, and shows no network code.
+  const other = actionsSetup({ recipient, result: { ok: false, error: failedSubmission(xdr.TransactionResultResult.txFailed([trapped])) } });
+  await other.api.prepareUsernameSend("jamamam", "100", recipient);
+  const rejected = await other.api.confirmUsernameSend("11111111-1111-4111-8111-111111111111");
+  assert.equal(rejected.code, undefined);
+  assert.equal(rejected.error, "Stellar Testnet did not accept this transaction. Review it and try again.");
+  const lowFee = actionsSetup({ recipient, result: { ok: false, error: failedSubmission(xdr.TransactionResultResult.txInsufficientFee(), "rejected by") } });
+  await lowFee.api.prepareUsernameSend("jamamam", "100", recipient);
+  assert.equal((await lowFee.api.confirmUsernameSend("11111111-1111-4111-8111-111111111111")).error, "The Stellar network fee was too low. Nothing was moved; review it again.");
+});
+test("Send review answers an unreadable balance with a typed code, not a recipient error", async () => {
+  const recipient = Keypair.fromRawEd25519Seed(Buffer.alloc(32, 36)).publicKey();
+  const { api, calls } = actionsSetup({ recipient, spendingUnavailable: true });
+  const result = await api.prepareUsernameSend("jamamam", "100", recipient);
+  assert.equal(result.ok, false); assert.equal(result.code, "balance_unavailable");
+  assert.equal(result.error, "Your available balance could not be confirmed. No transfer was prepared.");
+  assert.equal(calls.prepared, 0); assert.equal(calls.intentCreates, 0);
 });
 test("Send review prepares one exact transaction without signing and rejects recipient rebinding", async () => {
   const recipient = Keypair.fromRawEd25519Seed(Buffer.alloc(32, 36)).publicKey();

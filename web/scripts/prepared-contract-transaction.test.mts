@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import ts from "typescript";
+import * as stellarResultCodes from "../lib/stellar-result-codes.ts";
 import { Account, Address, Contract, Keypair, Networks, StrKey, Transaction, TransactionBuilder,
   SorobanDataBuilder, BASE_FEE, nativeToScVal, rpc, scValToNative, xdr } from "@stellar/stellar-sdk";
 
@@ -35,7 +36,7 @@ function setup() {
   const dependencies = {
     "@stellar/stellar-sdk": { rpc: { ...rpc, Server }, Keypair, Contract, TransactionBuilder, Transaction,
       Networks, StrKey, nativeToScVal, scValToNative, Address, Account, xdr, SorobanDataBuilder, BASE_FEE },
-    "@/lib/arisan-funding-fees": { bufferedFundingResourceFee: () => 0n, FUNDING_FEE_LIMIT_ERROR: "fee cap", transactionFeeWithinCap: () => true, validTransactionFee: () => true },
+    "@/lib/stellar-result-codes": stellarResultCodes, "@/lib/arisan-funding-fees": { bufferedFundingResourceFee: () => 0n, FUNDING_FEE_LIMIT_ERROR: "fee cap", transactionFeeWithinCap: () => true, validTransactionFee: () => true },
     "@/lib/money": { pesosToStroopsExact: () => 0n },
     "@/lib/usdc": {
       STELLAR_TESTNET_USDC: { code: "USDC", issuer: "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5" },
