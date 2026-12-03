@@ -134,6 +134,7 @@ function mount(options: { preview?: boolean; configured?: boolean; locale?: "en"
       if (dependency === "@/components/ui/VaultGift") return { VaultGiftShareSheet: "VaultGiftShareSheet" };
       if (dependency === "@/components/ui/icons") return { Ico: icons };
       if (dependency === "@/lib/ui/useGoBack") return { useGoBack: () => () => {} };
+      if (dependency === "@/lib/inbox") return { newestNotice: () => null, noteInboxLatest() {} };
       if (dependency === "@/components/I18nProvider") return { useT: () => ({ currency: "en", locale: options.locale ?? "en" }) };
       if (dependency === "@/components/AccountAvatar") return { default: "AccountAvatar" };
       if (dependency === "@/components/MarketPricesProvider") return { useMarketPrices: () => ({ prices: options.prices ?? { status: "unavailable", source: "CoinGecko", reason: "provider-unavailable" } }) };
@@ -420,7 +421,9 @@ test("public archive is not mixed into an authenticated wallet's empty history",
   assert.equal(nodes(h.tree).filter((node) => String(node.props.href ?? "").includes("/tx/")).length, 0);
   h.click("Public proof");
   assert.match(text(h.tree), /Project receipts, not your transactions/);
-  assert.equal(nodes(h.tree).filter((node) => String(node.props.href ?? "").includes("/tx/")).length, 10);
+  // Source Activity55: the archive is four plain rows, none tappable, and never the account's own history.
+  assert.match(text(h.tree), /Deploy disaster vault/);
+  assert.equal(nodes(h.tree).filter((node) => String(node.props.href ?? "").includes("/tx/")).length, 0);
   h.unmount();
 });
 test("local preview uses only local receipts without Auth or live actions", async () => {

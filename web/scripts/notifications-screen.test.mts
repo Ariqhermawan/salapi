@@ -7,6 +7,8 @@ import { activityStroopsToXlm, walletActivityDetailHref, XLM_ACTIVITY_ASSET, typ
 import { inboxTime } from "../lib/i18n/activity-receipts.ts";
 import * as arisanGatherings from "../lib/arisan-gatherings.ts";
 import { activityCopy } from "../lib/i18n/wallet-activity.ts";
+import * as inbox from "../lib/inbox.ts";
+import * as inboxI18n from "../lib/i18n/inbox.ts";
 
 type Node = { type: string; props: Record<string, unknown> };
 type CauseReportsRead = { ok: true; ownerId: string; reports: Array<Record<string, unknown>> };
@@ -36,7 +38,7 @@ function setup(options: { activityStatus?: string; reportStatus?: string; arisan
   const { activityStatus = "ready", reportStatus = "ready", arisanStatus = "ready", activityValue = activity, reportValue = reports, arisanValue = arisanInbox, locale = "en" } = options;
   const component = { exports: {} as { default(): unknown } };
   const jsx = (type: unknown, props: Record<string, unknown>) => typeof type === "function" ? type(props) : { type: String(type), props };
-  const react = { useEffect() {}, useRef(value: unknown) { return { current: value }; } };
+  const react = { useEffect() {}, useMemo(run: () => unknown) { return run(); }, useRef(value: unknown) { return { current: value }; }, useState(value: unknown) { return [value, () => {}]; } };
   runInNewContext(source, { module: component, exports: component.exports, Date, Intl,
     require(name: string) {
       if (name === "react") return react;
@@ -67,6 +69,10 @@ function setup(options: { activityStatus?: string; reportStatus?: string; arisan
       if (name === "@/lib/i18n/activity-receipts") return { inboxTime };
       if (name === "@/lib/wallet-activity") return { activityStroopsToXlm, walletActivityDetailHref, isWalletActivityCursor: (value: unknown) => typeof value === "string" && /^\d+$/.test(value), USDC_TESTNET_ISSUER: "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5", USDC_TESTNET_SAC: "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA" };
       if (name === "@/lib/ui/useGoBack") return { useGoBack: () => () => {} };
+      if (name === "@/components/screens/AccountKit") return { ScreenHeader: ({ title, backLabel }: Record<string, unknown>) => jsx("header", { "data-top-bar": "", children: [jsx("button", { "aria-label": backLabel }), jsx("h1", { children: title })] }) };
+      if (name === "@/lib/inbox") return inbox;
+      if (name === "@/lib/i18n/inbox") return inboxI18n;
+      if (name === "@/app/inbox-actions") return { readInboxCauseNotices: () => { throw Error("No server action in the isolated render"); } };
       if (name.endsWith(".module.css")) return { default: {} };
       if (name === "react/jsx-runtime") return { jsx, jsxs: jsx };
       throw Error(`Unexpected notifications dependency ${name}`);
@@ -123,4 +129,84 @@ test("a wallet notice opens its own receipt, and an earlier row says how long ag
   assert.ok(nodes(tree).some(node => node.type === "a" && node.props.href === `/activity/${"a".repeat(64)}.25791987282128897.payment`));
   assert.ok(!nodes(tree).some(node => node.type === "a" && String(node.props.href).startsWith("/tx/")));
   assert.match(text(tree), /Earlier.*2d/);
+});
+
+test("each confirmed movement writes its own source line, and a plain send names the username", () => {
+  const contract = `C${"B".repeat(55)}`;
+  const at = (n: number) => new Date(Date.now() - n * 60_000).toISOString();
+  const item = (id: number, direction: "sent" | "received", context?: Record<string, unknown>, extra: Record<string, unknown> = {}) => ({
+    ...activity.items[0], id: `${25791987282128897 + id}:payment`, createdAt: at(id), direction, ...(context ? { context } : {}), ...extra,
+  });
+  const counterparty = `G${"C".repeat(55)}`;
+  const value = { ...activity, identities: [{ address: counterparty, handle: "jamamam", photoUrl: null }], items: [
+    item(1, "sent", { type: "campaign-donation", contractId: contract, referenceId: "4", title: null, causeVersion: 2 }),
+    item(2, "sent", { type: "disaster-contribution", contractId: contract, referenceId: null, title: null }),
+    item(3, "sent", { type: "arisan-funding", contractId: contract, referenceId: "7", title: "Family Circle" }),
+    item(4, "sent", { type: "wallet-withdrawal", referenceId: null, title: null }),
+    item(5, "received", undefined, { kind: "account-created" }),
+    item(6, "sent", undefined, { counterparty }),
+    item(7, "received", { type: "campaign-refund", contractId: contract, referenceId: "4", title: null, causeVersion: 2 }),
+  ] };
+  const tree = setup({ activityValue: value, reportValue: { ...reports, reports: [] }, arisanValue: { ...arisanInbox, notifications: [], unreadCount: 0 } });
+  const rendered = text(tree);
+  for (const line of ["Your 2.5 XLM donation was confirmed", "Your 2.5 XLM reached the Disaster Vault", "Your 2.5 XLM deposit is locked in Family Circle",
+    "Your withdrawal of 2.5 XLM was confirmed", "Top up of 2.5 XLM credited", "@jamamam received your 2.5 XLM", "Sent · @jamamam", "Your 2.5 XLM refund arrived"])
+    assert.ok(rendered.includes(line), `${line} in ${rendered}`);
+  assert.ok(nodes(tree).some(node => node.type === "svg" && node.props["data-icon"] === "RiDoorLockBoxLine"), "a Vault gift has the vault icon");
+  assert.ok(nodes(tree).some(node => node.type === "header" && node.props["data-top-bar"] === ""), "the source top bar");
+  assert.match(rendered, /Notifications/);
+  const tagalog = text(setup({ locale: "tl", activityValue: value, reportValue: { ...reports, reports: [] }, arisanValue: { ...arisanInbox, notifications: [], unreadCount: 0 } }));
+  assert.match(tagalog, /Nakarating sa Disaster Vault ang 2\.5 XLM mo/);
+  assert.match(tagalog, /Natanggap ni @jamamam ang 2\.5 XLM mo/);
+  // Every wallet notice opens its own receipt, never the hash-only page.
+  for (const node of nodes(tree).filter(node => node.type === "a")) assert.match(String(node.props.href), /^\/activity\//);
+});
+
+test("inbox read state: a notice since the last visit is new, and the bell keeps its dot until the inbox is opened", () => {
+  const store = new Map<string, string>();
+  const storage = { getItem: (key: string) => store.get(key) ?? null, setItem: (key: string, value: string) => { store.set(key, value); } };
+  const now = Date.parse("2026-12-03T10:00:00Z");
+  const hour = 60 * 60 * 1000;
+  assert.equal(inbox.isNewNotice(new Date(now - hour).toISOString(), null, now), true, "never opened: this week's notices are new");
+  assert.equal(inbox.isNewNotice(new Date(now - 30 * 24 * hour).toISOString(), null, now), false, "never opened: older history is not");
+  assert.equal(inbox.readInboxMark(ownerId, storage).seenAt, null);
+  inbox.noteInboxLatest(ownerId, now - hour, storage);
+  assert.equal(inbox.inboxHasNew(inbox.readInboxMark(ownerId, storage), now), true);
+  inbox.markInboxSeen(ownerId, now - hour, now, storage);
+  const mark = inbox.readInboxMark(ownerId, storage);
+  assert.equal(mark.seenAt, now);
+  assert.equal(inbox.inboxHasNew(mark, now), false);
+  assert.equal(inbox.isNewNotice(new Date(now - hour).toISOString(), mark.seenAt, now), false);
+  inbox.noteInboxLatest(ownerId, now + hour, storage);
+  assert.equal(inbox.inboxHasNew(inbox.readInboxMark(ownerId, storage), now + 2 * hour), true, "a later movement lights the bell again");
+  assert.equal(inbox.readInboxMark("00000000-0000-4000-8000-000000000002", storage).seenAt, null, "another account starts unseen");
+  assert.doesNotMatch(store.get(inbox.INBOX_KEY) ?? "", /XLM|G[A-Z2-7]{55}|@/, "only timestamps are stored");
+});
+
+test("the inbox copy exists in all four languages with the same placeholders", () => {
+  for (const [en, row] of Object.entries(inboxI18n.INBOX_COPY)) {
+    const holes = (value: string) => [...value.matchAll(/\{(\w+)\}/g)].map(match => match[1]).sort().join(",");
+    assert.equal(row.length, 3, en);
+    for (const line of row) { assert.ok(line.trim(), en); assert.equal(holes(line), holes(en), `${en} → ${line}`); }
+  }
+  const layout = readFileSync(new URL("../app/layout.tsx", import.meta.url), "utf8");
+  assert.match(layout, /<InboxBell \/>/);
+  assert.match(readFileSync(new URL("../app/globals.css", import.meta.url), "utf8"), /html\[data-inbox-new\] \[data-testid="home-dashboard"\] a\[href="\/notifications"\]::after/);
+});
+
+test("Cause v2 news reads as the source's lines and opens the proof or the cause", () => {
+  const rate = inbox.causeNoticeRow({ kind: "rate", campaignId: "5", title: "Santos family roof", at: latest, stage: 2, stages: 3 }, "en");
+  assert.deepEqual(rate, { title: "Santos family roof posted proof. Rate it", subtitle: "Stage 2 of 3 · You gave to this stage", href: "/cause/v2-5/feedback", kind: "rate" });
+  assert.equal(inbox.causeNoticeRow({ kind: "rate", campaignId: "5", title: "Roof", at: latest, stage: 1, stages: 1 }, "en").subtitle, "You gave to this cause");
+  const live = inbox.causeNoticeRow({ kind: "live", campaignId: "9", title: "Reading room", at: latest }, "tl");
+  assert.equal(live.title, "Live na ang Reading room");
+  assert.equal(live.href, "/cause/v2-9");
+  const contract = `C${"B".repeat(55)}`;
+  const donation = (referenceId: string, causeVersion?: 1 | 2) => ({ direction: "sent" as const, context: { type: "campaign-donation" as const, contractId: contract, referenceId, title: null, ...(causeVersion ? { causeVersion } : {}) } });
+  assert.deepEqual(inbox.donatedCauseV2Ids([donation("5", 2), donation("5", 2), donation("4", 1), donation("7"), donation("9", 2)]), ["5", "9"], "only Cause v2 gifts, once each");
+  const action = readFileSync(new URL("../app/inbox-actions.ts", import.meta.url), "utf8");
+  assert.match(action, /getConfirmationWallet\(\)/, "notices are for the signed-in wallet only");
+  assert.match(action, /"contribution", \[sc\.u64\(BigInt\(campaign\.id\)\), sc\.addr\(wallet\.address\)\]/, "a rating notice needs this wallet's gift to the stage");
+  assert.match(action, /"rating", \[/, "and no rating from it yet");
+  assert.match(action, /REVIEW_WINDOW_SECONDS = 7n \* 24n \* 60n \* 60n/, "the proof time is the contract's review deadline minus its 7-day window");
 });
