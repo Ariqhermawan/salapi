@@ -295,7 +295,8 @@ test("all displayed goals and synthetic totals are finite and statuses have cohe
 type PageElement = { type: unknown; props: Record<string, unknown> };
 class PageRedirect extends Error { path: string; constructor(path: string) { super(`redirect ${path}`); this.path = path; } }
 class PageNotFound extends Error {}
-function circlesPage(path: string, preview: boolean, lookups: string[]) {
+type ArchiveMapping = { circleId: string; campaignId: string };
+function circlesPage(path: string, preview: boolean, lookups: string[], mappings: ArchiveMapping[] | Error = []) {
   const transpile = (file: string, jsx: boolean) => ts.transpileModule(readFileSync(new URL(file, import.meta.url), "utf8"), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, ...(jsx ? { jsx: ts.JsxEmit.ReactJSX } : {}) },
   }).outputText;
@@ -308,6 +309,12 @@ function circlesPage(path: string, preview: boolean, lookups: string[]) {
     if (name === "next/navigation") return navigation;
     if (name === "@/lib/campaign-discovery") return { CAUSES_CATALOG_PATH };
     if (name === "@/lib/local-preview") return { isLocalPreview: preview };
+    if (name === "@/lib/circles/testnet") return { canonicalCircleTestnetSlug: (slug: unknown) =>
+      typeof slug === "string" && SEED_CIRCLES.some(circle => circle.id === slug) ? slug : null };
+    if (name === "@/lib/server/circlesTestnet") return { async readCircleDiscoveryMappings() {
+      if (mappings instanceof Error) throw mappings;
+      return mappings;
+    } };
     throw new Error(`Unexpected closure dependency: ${name}`);
   } });
   const exports = {} as { default(props: unknown): PageElement | Promise<PageElement> };
@@ -341,6 +348,30 @@ test("outside local preview every Circles page redirects to /causes before readi
     await assert.rejects(async () => render(pageProps(id)),
       (error: unknown) => error instanceof PageRedirect && error.path === "/causes", page.path);
     assert.deepEqual(lookups, [], `${page.path} must not read a fictional cause before redirecting`);
+  }
+});
+
+test("outside local preview a slug linked to a D4 campaign opens that campaign, never the fictional page", async () => {
+  // Donors with Testnet XLM in that D4 escrow must still reach the campaign to claim a refund.
+  const mappings = [{ circleId: "tino-relief", campaignId: "7" }, { circleId: "cats-recovery", campaignId: "12" }];
+  for (const page of CIRCLES_PAGES.filter(page => page.slug)) {
+    for (const [id, target] of [["tino-relief", "/campaigns?id=7"], ["cats-recovery", "/campaigns?id=12"],
+      ["ate-mei-dialysis", "/causes"], ["not-a-real-cause", "/causes"], ["../../settings", "/causes"]] as const) {
+      const lookups: string[] = [];
+      await assert.rejects(async () => circlesPage(page.path, false, lookups, mappings)(pageProps(id)),
+        (error: unknown) => error instanceof PageRedirect && error.path === target, `${page.path} ${id}`);
+      assert.deepEqual(lookups, [], `${page.path} must not read a fictional cause before redirecting`);
+    }
+    // A failed or malformed mapping read falls back to the live catalog.
+    for (const broken of [new Error("mapping read failed"), [{ circleId: "tino-relief", campaignId: "07&next=evil" }]]) {
+      await assert.rejects(async () => circlesPage(page.path, false, [], broken)(pageProps("tino-relief")),
+        (error: unknown) => error instanceof PageRedirect && error.path === "/causes", page.path);
+    }
+  }
+  // The catalog-level routes never resolve a slug.
+  for (const page of CIRCLES_PAGES.filter(page => !page.slug)) {
+    await assert.rejects(async () => circlesPage(page.path, false, [], mappings)(pageProps("tino-relief")),
+      (error: unknown) => error instanceof PageRedirect && error.path === "/causes", page.path);
   }
 });
 
