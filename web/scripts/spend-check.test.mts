@@ -1,77 +1,131 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { BALANCE_MESSAGES, INSUFFICIENT_BALANCE, insufficientBalanceResult, isInsufficientBalance, rawStellarText, spendShortfall,
-  stellarBalanceFailure, stellarFailure } from "../lib/spend-check.ts";
-import { INSUFFICIENT_BALANCE_COPY, balanceLimit, balanceMessage, balanceText } from "../lib/i18n/insufficient-balance.ts";
+import { xdr } from "@stellar/stellar-sdk";
+import { BALANCE_MESSAGES, BALANCE_UNAVAILABLE, INSUFFICIENT_BALANCE, NETWORK_FEE_ESTIMATE_STROOPS, balanceUnavailableResult, insufficientBalanceResult,
+  isBalanceUnavailable, isInsufficientBalance, limitAmount, limitLabel, rawStellarText, spendLimit, spendShortfall, stellarBalanceFailure,
+  stellarFailure, submitFailure, unknownFeeShortfall, usdCentsFloor, xlmCeil2, xlmFloor2 } from "../lib/spend-check.ts";
+import { transactionResultCodes } from "../lib/stellar-result-codes.ts";
+import { INSUFFICIENT_BALANCE_COPY, balanceMessage, balanceText } from "../lib/i18n/insufficient-balance.ts";
 
 const XLM = 10_000_000n;
-// 100 XLM in the wallet, a 1 XLM reserve (2 base units of 0.5 XLM), no liabilities: 99 XLM spendable.
-const balance = { nativeStroops: (100n * XLM).toString(), reserveStroops: XLM.toString(), liabilitiesStroops: "0", availableStroops: (99n * XLM).toString() };
+// 21 XLM held, a 1 XLM reserve, no liabilities: 20 XLM spendable. At $0.25 that is $5.00.
+const balance = { nativeStroops: (21n * XLM).toString(), reserveStroops: XLM.toString(), liabilitiesStroops: "0", availableStroops: (20n * XLM).toString() };
+const FEE = 120_000n; // 0.012 XLM, a typical prepared Soroban fee
 
-test("an amount within the spendable balance fits, to the stroop", () => {
-  assert.equal(spendShortfall(99n * XLM, balance), null);
-  assert.equal(spendShortfall(1n, balance), null);
+test("an amount plus its fee within the spendable balance fits, to the stroop", () => {
+  assert.equal(spendShortfall(20n * XLM - FEE, balance, FEE), null);
+  assert.equal(spendShortfall(20n * XLM, balance), null);
 });
 
-test("over the whole balance is a balance shortfall that names what can be spent", () => {
-  assert.deepEqual(spendShortfall(101n * XLM, balance), { reason: "balance", spendableStroops: (99n * XLM).toString(), reserveStroops: XLM.toString() });
+test("when the amount alone fits but not with the fee, the fee is named with a usable limit below the amount", () => {
+  // The review's repro: $5 at $0.25 is exactly the 20 XLM spendable; with the fee it does not fit.
+  const gap = spendShortfall(20n * XLM, balance, FEE);
+  assert.deepEqual(gap, { reason: "fee", spendableStroops: (20n * XLM).toString(), limitStroops: (20n * XLM - FEE).toString(),
+    reserveStroops: XLM.toString(), feeStroops: FEE.toString() });
+  assert.ok(BigInt(gap!.limitStroops!) < 20n * XLM, "the limit is below the amount refused");
 });
 
-test("enough in total but not past the reserve is a reserve shortfall", () => {
-  assert.deepEqual(spendShortfall(99n * XLM + 1n, balance), { reason: "reserve", spendableStroops: (99n * XLM).toString(), reserveStroops: XLM.toString() });
-  assert.equal(spendShortfall(100n * XLM, balance)?.reason, "reserve");
+test("over everything held is a balance shortfall; held but kept by the reserve is a reserve shortfall", () => {
+  assert.equal(spendShortfall(40n * XLM, balance, FEE)?.reason, "balance");
+  const reserve = spendShortfall(20n * XLM + 4n * 1_000_000n, balance, FEE);
+  assert.equal(reserve?.reason, "reserve");
+  // Every limit named is below the amount refused.
+  for (const amount of [40n * XLM, 20n * XLM + 4_000_000n, 20n * XLM]) {
+    const gap = spendShortfall(amount, balance, FEE)!;
+    assert.ok(BigInt(gap.limitStroops!) < amount, `${amount}`);
+  }
   // Selling liabilities are not spendable either; past them it is the balance again.
-  const withLiabilities = { ...balance, liabilitiesStroops: (5n * XLM).toString(), availableStroops: (94n * XLM).toString() };
-  assert.equal(spendShortfall(95n * XLM, withLiabilities)?.reason, "reserve");
-  assert.equal(spendShortfall(96n * XLM, withLiabilities)?.reason, "balance");
+  const withLiabilities = { ...balance, liabilitiesStroops: (5n * XLM).toString(), availableStroops: (15n * XLM).toString() };
+  assert.equal(spendShortfall(16n * XLM, withLiabilities)?.reason, "reserve");
+  assert.equal(spendShortfall(17n * XLM, withLiabilities)?.reason, "balance");
 });
 
-test("the network fee counts: amount plus fee is what must fit", () => {
-  const fee = 120_000n;
-  assert.equal(spendShortfall(99n * XLM - fee + fee, balance), null);
-  assert.equal(spendShortfall(99n * XLM + fee, balance)?.reason, "reserve");
-});
-
-test("an empty wallet and a balance read without reserve details both stay correct", () => {
-  const empty = { nativeStroops: "0", reserveStroops: XLM.toString(), liabilitiesStroops: "0", availableStroops: "0" };
-  assert.equal(spendShortfall(1n, empty)?.reason, "balance");
-  assert.deepEqual(spendShortfall(2n * XLM, { availableStroops: XLM.toString() }), { reason: "balance", spendableStroops: XLM.toString(), reserveStroops: "0" });
+test("the usable limit is spendable less the fee, never below zero", () => {
+  assert.equal(spendLimit(balance, FEE), 20n * XLM - FEE);
+  assert.equal(spendLimit({ availableStroops: "50" }, FEE), 0n);
+  assert.equal(spendLimit(balance), 20n * XLM);
+  // A screen with the fixed fee ceiling never offers the full balance as an amount.
+  assert.equal(spendShortfall(20n * XLM, balance, NETWORK_FEE_ESTIMATE_STROOPS)?.reason, "fee");
   assert.throws(() => spendShortfall(1n, { availableStroops: "-1" }), /Invalid balance/);
 });
 
-test("a wallet with one trustline: 10 XLM, reserve 1.5 XLM, 8.5 XLM spendable", () => {
-  // What /api/account/spending returns for (2 + 1 subentry) x 0.5 XLM base reserve.
-  const read = { nativeStroops: (10n * XLM).toString(), reserveStroops: "15000000", liabilitiesStroops: "0", availableStroops: (10n * XLM - 15_000_000n).toString() };
-  assert.equal(spendShortfall(8n * XLM, read), null);
-  assert.equal(spendShortfall(10n * XLM, read)?.reason, "reserve");
-  assert.equal(spendShortfall(11n * XLM, read)?.reason, "balance");
+test("a simulation that fails after the amount fitted names the fee and no limit", () => {
+  const gap = unknownFeeShortfall(balance);
+  assert.equal(gap.reason, "fee"); assert.equal(gap.limitStroops, null); assert.equal(gap.feeStroops, null);
+  const result = insufficientBalanceResult(gap);
+  assert.equal(result.error, BALANCE_MESSAGES.feeShort); assert.equal(result.limitStroops, null);
 });
 
-test("Stellar result codes for a short balance, the reserve and the fee are recognised; nothing else is", () => {
-  for (const text of ["tx_insufficient_balance", '{"result":"txInsufficientBalance"}', "op_underfunded", "opUnderfunded",
-    "HostError: resulting balance is not within the allowed range"]) assert.equal(stellarBalanceFailure(text), "insufficient_balance", text);
+test("limits are floored in dollars and XLM; fees are rounded up", () => {
+  assert.equal(xlmFloor2(199_999_999n), "19.99");
+  assert.equal(xlmFloor2(200_000_000n), "20.00");
+  assert.equal(xlmCeil2(120_000n), "0.02");
+  assert.equal(xlmCeil2(100_000n), "0.01");
+  assert.equal(usdCentsFloor(20n * XLM - FEE, 0.25), 499n); // $4.997 floors to $4.99
+  assert.equal(limitAmount(20n * XLM - FEE, 0.25), "$4.99");
+  assert.equal(limitLabel(20n * XLM - FEE, 0.25), "$4.99 (≈ 19.98 XLM)");
+  assert.equal(limitLabel(12_345_678_901n, 0.125), "$154.32 (≈ 1,234.56 XLM)");
+  assert.equal(limitLabel(20n * XLM, null), "20.00 XLM");
+});
+
+/** A real TransactionResult as the RPC returns it (decoded), not a string. */
+function txResult(result: xdr.TransactionResultResult) {
+  return new xdr.TransactionResult({ feeCharged: xdr.Int64.fromString("100"), result, ext: new xdr.TransactionResultExt(0) });
+}
+const trapped = xdr.OperationResult.opInner(xdr.OperationResultTr.invokeHostFunction(xdr.InvokeHostFunctionResult.invokeHostFunctionTrapped()));
+const refundableFee = xdr.OperationResult.opInner(xdr.OperationResultTr.invokeHostFunction(xdr.InvokeHostFunctionResult.invokeHostFunctionInsufficientRefundableFee()));
+const underfunded = xdr.OperationResult.opInner(xdr.OperationResultTr.payment(xdr.PaymentResult.paymentUnderfunded()));
+const feeBumpInner = (inner: xdr.InnerTransactionResultResult) => xdr.TransactionResultResult.txFeeBumpInnerFailed(new xdr.InnerTransactionResultPair({
+  transactionHash: Buffer.alloc(32), result: new xdr.InnerTransactionResult({ feeCharged: xdr.Int64.fromString("100"), result: inner, ext: new xdr.InnerTransactionResultExt(0) }) }));
+
+test("decoded Stellar results become result-code names, including fee-bump inner results and each operation's code", () => {
+  assert.deepEqual(transactionResultCodes(txResult(xdr.TransactionResultResult.txInsufficientBalance())), ["txInsufficientBalance"]);
+  assert.deepEqual(transactionResultCodes(txResult(xdr.TransactionResultResult.txInsufficientFee())), ["txInsufficientFee"]);
+  assert.deepEqual(transactionResultCodes(txResult(xdr.TransactionResultResult.txFailed([trapped]))), ["txFailed", "invokeHostFunctionTrapped"]);
+  assert.deepEqual(transactionResultCodes(txResult(xdr.TransactionResultResult.txFailed([underfunded]))), ["txFailed", "paymentUnderfunded"]);
+  assert.deepEqual(transactionResultCodes(txResult(feeBumpInner(xdr.InnerTransactionResultResult.txInsufficientBalance()))), ["txFeeBumpInnerFailed", "txInsufficientBalance"]);
+  assert.deepEqual(transactionResultCodes(txResult(xdr.TransactionResultResult.txFailed([refundableFee]))), ["txFailed", "invokeHostFunctionInsufficientRefundableFee"]);
+  assert.deepEqual(transactionResultCodes(null), []);
+});
+
+/** The error text lib/server/stellar.ts builds from a decoded result. */
+const failed = (result: xdr.TransactionResultResult) => `Transaction failed on Testnet (${transactionResultCodes(txResult(result)).join(", ")}). hash=${"a".repeat(64)}`;
+
+test("decoded balance, reserve and fee codes are recognised; other codes are not balance failures", () => {
+  assert.equal(stellarBalanceFailure(failed(xdr.TransactionResultResult.txInsufficientBalance())), "insufficient_balance");
+  assert.equal(stellarBalanceFailure(failed(feeBumpInner(xdr.InnerTransactionResultResult.txInsufficientBalance()))), "insufficient_balance");
+  assert.equal(stellarBalanceFailure(failed(xdr.TransactionResultResult.txFailed([underfunded]))), "insufficient_balance");
+  assert.equal(stellarBalanceFailure(failed(xdr.TransactionResultResult.txInsufficientFee())), "insufficient_fee");
+  assert.equal(stellarBalanceFailure(failed(xdr.TransactionResultResult.txFailed([refundableFee]))), "insufficient_fee");
   assert.equal(stellarBalanceFailure("op_low_reserve"), "low_reserve");
-  assert.equal(stellarBalanceFailure("opLowReserve"), "low_reserve");
-  assert.equal(stellarBalanceFailure("tx_insufficient_fee"), "insufficient_fee");
-  assert.equal(stellarBalanceFailure("txInsufficientFee"), "insufficient_fee");
+  assert.equal(stellarBalanceFailure("HostError: resulting balance is not within the allowed range"), "insufficient_balance");
   // #10 is the native asset contract's balance error, and only that contract's.
   assert.equal(stellarBalanceFailure("HostError: Error(Contract, #10)", { sac: true }), "insufficient_balance");
   assert.equal(stellarBalanceFailure("HostError: Error(Contract, #10)"), null);
-  for (const text of ["tx_bad_seq", "Transaction status is unknown. Do not resubmit.", "", undefined]) assert.equal(stellarBalanceFailure(text), null);
+  assert.equal(stellarBalanceFailure(failed(xdr.TransactionResultResult.txFailed([trapped]))), null);
+  assert.equal(stellarBalanceFailure(failed(xdr.TransactionResultResult.txBadSeq())), null);
 });
 
-test("a rejected submission becomes a typed shortfall or a sentence; raw network text never passes through", () => {
-  const short = stellarFailure("Transaction failed on Testnet. hash=ab resultXdr=AAAA txInsufficientBalance", { balance });
-  assert.ok(isInsufficientBalance(short));
-  assert.equal(short.code, INSUFFICIENT_BALANCE);
-  assert.equal(short.reason, "balance");
-  assert.equal(short.spendableStroops, balance.availableStroops);
-  assert.equal(short.error, BALANCE_MESSAGES.submitted);
-  const reserve = stellarFailure("op_low_reserve");
-  assert.ok(isInsufficientBalance(reserve) && reserve.reason === "reserve" && reserve.spendableStroops === null);
-  assert.deepEqual(stellarFailure("tx_insufficient_fee"), { ok: false, error: BALANCE_MESSAGES.fee });
-  for (const raw of ["Transaction failed on Testnet. hash=ab resultXdr=AAAAAAAA", '{"_attributes":{"feeCharged":"100"}}',
-    "HostError: Error(Contract, #3)", "tx_bad_seq", "Error: boom\n    at prepare (/srv/app/lib/server/stellar.ts:12:3)"]) {
+test("a failed submission rereads the wallet: a trapped Soroban call that no longer fits is a balance answer with today's limit", () => {
+  // The fee was charged and the balance moved: now 19.99 XLM spendable, and 20 XLM + fee no longer fits.
+  const after = { ...balance, availableStroops: (20n * XLM - 100_000n).toString(), nativeStroops: (21n * XLM - 100_000n).toString() };
+  const result = submitFailure(failed(xdr.TransactionResultResult.txFailed([trapped])), { amountStroops: 20n * XLM - FEE, feeStroops: FEE, balance: after });
+  assert.ok(isInsufficientBalance(result));
+  assert.equal(result.reason, "fee"); assert.equal(result.limitStroops, (20n * XLM - 100_000n - FEE).toString());
+  assert.equal(result.error, BALANCE_MESSAGES.submitted);
+  // Enough now: the trapped call was not about the balance, and no network code passes through.
+  assert.deepEqual(submitFailure(failed(xdr.TransactionResultResult.txFailed([trapped])), { amountStroops: XLM, feeStroops: FEE, balance }),
+    { ok: false, error: BALANCE_MESSAGES.rejected });
+  // A decoded balance code with the wallet unreadable is still a balance answer, with no limit.
+  const unknown = submitFailure(failed(xdr.TransactionResultResult.txInsufficientBalance()), { amountStroops: XLM, feeStroops: FEE, balance: null });
+  assert.ok(isInsufficientBalance(unknown) && unknown.limitStroops === null && unknown.spendableStroops === null);
+  assert.deepEqual(submitFailure(failed(xdr.TransactionResultResult.txInsufficientFee()), { amountStroops: XLM, feeStroops: FEE, balance }),
+    { ok: false, error: BALANCE_MESSAGES.feeTooLow });
+});
+
+test("raw network text never passes through; people sentences do", () => {
+  for (const raw of [failed(xdr.TransactionResultResult.txBadSeq()), "Transaction rejected by Testnet (txBadAuth). hash=ab",
+    '{"_attributes":{"feeCharged":"100"}}', "HostError: Error(Contract, #3)", "tx_bad_seq", "Error: boom\n    at prepare (/srv/app/lib/server/stellar.ts:12:3)"]) {
     assert.equal(rawStellarText(raw), true, raw);
     assert.deepEqual(stellarFailure(raw), { ok: false, error: BALANCE_MESSAGES.rejected }, raw);
   }
@@ -79,11 +133,15 @@ test("a rejected submission becomes a typed shortfall or a sentence; raw network
   assert.equal(rawStellarText("Transaction status is unknown. Do not resubmit. Check Testnet hash ab."), false);
 });
 
-test("the typed result carries the reason, the limit and an English fallback", () => {
-  const result = insufficientBalanceResult(spendShortfall(150n * XLM, balance));
-  assert.deepEqual(result, { ok: false, code: "insufficient_balance", reason: "balance", spendableStroops: balance.availableStroops,
-    reserveStroops: balance.reserveStroops, error: BALANCE_MESSAGES.balance });
-  assert.equal(insufficientBalanceResult(spendShortfall(100n * XLM, balance)).error, BALANCE_MESSAGES.reserve);
+test("the typed results carry the reason, the figures and an English fallback", () => {
+  const result = insufficientBalanceResult(spendShortfall(40n * XLM, balance, FEE));
+  assert.deepEqual(result, { ok: false, code: INSUFFICIENT_BALANCE, reason: "balance", spendableStroops: balance.availableStroops,
+    limitStroops: (20n * XLM - FEE).toString(), reserveStroops: balance.reserveStroops, feeStroops: FEE.toString(), error: BALANCE_MESSAGES.balance });
+  assert.equal(insufficientBalanceResult(spendShortfall(20n * XLM + 4_000_000n, balance, FEE)).error, BALANCE_MESSAGES.reserve);
+  assert.equal(insufficientBalanceResult(spendShortfall(20n * XLM, balance, FEE)).error, BALANCE_MESSAGES.feeShort);
+  const unavailable = balanceUnavailableResult();
+  assert.deepEqual(unavailable, { ok: false, code: BALANCE_UNAVAILABLE, error: BALANCE_MESSAGES.unavailable });
+  assert.ok(isBalanceUnavailable(unavailable)); assert.ok(!isInsufficientBalance(unavailable));
 });
 
 test("every balance line has Tagalog, Indonesian and Vietnamese with the same placeholders, and covers each server message", () => {
@@ -95,10 +153,8 @@ test("every balance line has Tagalog, Indonesian and Vietnamese with the same pl
       assert.equal(text.includes("—"), false);
     }
   }
-  assert.equal(balanceMessage("id", BALANCE_MESSAGES.submitted), "Saldo kamu tidak cukup saat ini dikirim. Tidak ada yang berpindah.");
+  assert.equal(balanceMessage("id", BALANCE_MESSAGES.unavailable), "Saldo yang tersedia tidak dapat dikonfirmasi. Tidak ada transfer yang disiapkan.");
   assert.equal(balanceMessage("tl", "custom"), "custom");
-  assert.equal(balanceText("tl", "Stellar keeps {reserve} XLM in your wallet as a minimum reserve, so you can use up to {limit}.",
-    { reserve: "1.00", limit: balanceLimit("$12.40", "99.20") }),
-  "Nagtatabi ang Stellar ng 1.00 XLM sa wallet mo bilang minimum reserve, kaya hanggang $12.40 (≈ 99.20 XLM) lang ang magagamit mo.");
-  assert.equal(balanceLimit(null, "99.20"), "99.20 XLM");
+  assert.equal(balanceText("tl", "With the Stellar network fee of up to {fee} XLM, you can use up to {limit}.", { fee: "0.02", limit: "$4.99 (≈ 19.98 XLM)" }),
+    "Kasama ang Stellar network fee na hanggang 0.02 XLM, hanggang $4.99 (≈ 19.98 XLM) lang ang magagamit mo.");
 });

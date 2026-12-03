@@ -8,10 +8,13 @@ import { balanceText } from "../lib/i18n/insufficient-balance";
 // The same spendable-balance rule on Send, Disaster Vault contribute and Cause v2 donate, in Tagalog, on the
 // development/E2E harnesses with fixed balances (lib/qa-balance.ts) and a fixed XLM quote of $0.25:
 //   funded: 21 XLM held, 1 XLM reserve, 20 XLM ($5.00) spendable;  under: 2 XLM ($0.50) spendable.
-// $2 fits; $10 (40 XLM) is more than the wallet holds; $5.10 (20.4 XLM) is held but kept by the reserve.
+// Before Review the screens leave a 0.1 XLM ceiling for the network fee, so 19.90 XLM ($4.97, floored) can be typed.
+// $2 fits; $5 (20 XLM) fits alone but not with the fee; $10 (40 XLM) is more than the wallet holds; $5.10 (20.4 XLM)
+// is held but kept by the reserve.
 const local = (baseURL: string | undefined) => ["localhost", "127.0.0.1", "[::1]"].includes(new URL(baseURL!).hostname);
 const locale = "tl" as const;
-const limit = "$5.00 (≈ 20.00 XLM)";
+const limit = "$4.97 (≈ 19.90 XLM)";
+const feeLine = balanceText(locale, "With the Stellar network fee of up to {fee} XLM, you can use up to {limit}.", { fee: "0.10", limit });
 const reserveLine = balanceText(locale, "Stellar keeps {reserve} XLM in your wallet as a minimum reserve, so you can use up to {limit}.", { reserve: "1.00", limit });
 
 async function open(page: Page, path: string) {
@@ -42,9 +45,17 @@ test("Send: a fitting amount, more than the balance, the reserve, and under $1",
   await expect(line).toHaveText(walletText(locale, "More than your balance of {amount}.", { amount: limit }));
   await expect(page.getByRole("button", { name: moneyText(locale, "Add money"), exact: true })).toBeVisible();
   await expect(page.locator("[data-wallet-cta] button")).toBeDisabled();
-  // Quick amounts above the $5.00 spendable are off; $5 itself fits exactly.
+  // Quick amounts above what fits with the fee are off: $5 is the whole spendable balance, so it is off too.
   await expect(page.getByRole("button", { name: "$10", exact: true })).toBeDisabled();
-  await expect(page.getByRole("button", { name: "$5", exact: true })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "$5", exact: true })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "$2", exact: true })).toBeEnabled();
+  await expect(page.getByText(walletText(locale, "Available {amount}", { amount: "$4.97" }))).toBeVisible();
+
+  // The amount alone fits; with the network fee it does not, and the line says the fee, never "up to $5.00".
+  await amount.fill("5");
+  await expect(line).toHaveAttribute("data-shortfall", "fee");
+  await expect(line).toHaveText(feeLine);
+  await expect(page.locator("[data-wallet-cta] button")).toBeDisabled();
 
   await amount.fill("5.10");
   await expect(line).toHaveAttribute("data-shortfall", "reserve");
@@ -69,7 +80,12 @@ test("Vault contribute: a fitting amount, more than the balance, the reserve, an
   await expect(line).toHaveText(copy("That is more than your Salapi balance of {amount}.").replace("{amount}", limit));
   await expect(page.getByRole("button", { name: copy("Add money"), exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "$10", exact: true })).toBeDisabled();
-  await expect(page.getByRole("button", { name: "$5", exact: true })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "$5", exact: true })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "$2", exact: true })).toBeEnabled();
+
+  await amount.fill("5");
+  await expect(line).toHaveAttribute("data-shortfall", "fee");
+  await expect(line).toHaveText(feeLine);
 
   await amount.fill("5.10");
   await expect(line).toHaveAttribute("data-shortfall", "reserve");
@@ -93,7 +109,12 @@ test("Cause v2 donate: a fitting amount, more than the balance, the reserve, and
   await expect(page.getByRole("button", { name: t("Add money"), exact: true })).toBeVisible();
   await expect(page.getByTestId("cause-v2-review-donation")).toBeDisabled();
   await expect(page.getByRole("button", { name: "$10", exact: true })).toBeDisabled();
-  await expect(page.getByRole("button", { name: "$5", exact: true })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "$5", exact: true })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "$2", exact: true })).toBeEnabled();
+
+  await open(page, "/qa-cause-v1-detail?surface=donate&balance=funded&amount=5");
+  await expect(line).toHaveAttribute("data-shortfall", "fee");
+  await expect(line).toHaveText(feeLine);
 
   await open(page, "/qa-cause-v1-detail?surface=donate&balance=funded&amount=5.10");
   await expect(line).toHaveAttribute("data-shortfall", "reserve");

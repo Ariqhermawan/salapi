@@ -79,7 +79,11 @@ test("the contribute step follows the source amount screen", () => {
   assert.match(screen, /pending \? copy\("Contributing…"\) : copy\("Contribute"\)/);
   assert.match(screen, /useSpendingBalance\(initialPhase === "amount" \? "\/api\/account\/spending"/);
   // Over the spendable balance: the reserve or the balance is named, with the limit; quick amounts above it are off.
-  assert.match(screen, /spendShortfall\(amountStroops, spendable\)/);
+  assert.match(screen, /spendShortfall\(amountStroops, spendable, feeAllowance\)/);
+  // Quick amounts and the limit leave room for the network fee: a fixed ceiling until the server names the exact fee.
+  assert.match(screen, /const feeAllowance = serverShortfall\?\.feeStroops \? BigInt\(serverShortfall\.feeStroops\) : NETWORK_FEE_ESTIMATE_STROOPS;/);
+  assert.match(screen, /> usableStroops;/);
+  assert.match(screen, /lineForShortfall\(locale, shortfall, usdPerXlm,/);
   assert.match(screen, /disabled=\{pending \|\| presetOff\(value\)\}/);
   assert.match(screen, /isInsufficientBalance\(result\)/);
   assert.match(screen, /<ShortDoodle kind="vault" \/>/);
@@ -222,10 +226,13 @@ test("ops and guardian controls render only for a configured guardian", () => {
 test("a contribution checks the amount and then the amount with its network fee, and answers a shortfall with a typed code", () => {
   const contribute = actions.slice(actions.indexOf("export async function disasterV4Contribute"), actions.indexOf("export async function disasterV4ContributionReceipt"));
   assert.match(contribute, /const beforeFee = spendShortfall\(amount, spending\.balance\);\n\s*if \(beforeFee\) return insufficientBalanceResult\(beforeFee\);/);
-  assert.match(contribute, /spendShortfall\(amount \+ BigInt\(prepared\.feeStroops\), spending\.balance\)/);
+  assert.match(contribute, /spendShortfall\(amount, spending\.balance, BigInt\(prepared\.feeStroops\)\)/);
+  // A simulation that fails after the amount fitted names the fee, with no limit at or above the amount.
+  assert.match(contribute, /insufficientBalanceResult\(unknownFeeShortfall\(spending\.balance\)\)/);
   // The transaction whose fee was checked is the one signed.
   assert.match(contribute, /submitPreparedContractCallAs\(signer\.secret, prepared\.transactionXdr,/);
   assert.doesNotMatch(contribute, /invokeAs\(/);
-  assert.match(contribute, /stellarBalanceFailure\(result\.error\)/);
+  // A failed submit rereads the wallet and maps decoded result codes; a trapped call that no longer fits is a balance answer.
+  assert.match(contribute, /submitFailure\(result\.error, \{ amountStroops: amount, feeStroops: BigInt\(prepared\.feeStroops\), balance: fresh\?\.ok \? fresh\.balance : null \}\)/);
   assert.doesNotMatch(contribute, /\{ ok: false as const, error: result\.error \}/, "a rejected submission is never passed through raw");
 });

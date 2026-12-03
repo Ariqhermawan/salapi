@@ -39,7 +39,7 @@ import { validArisanMapsUrl } from "@/lib/arisan-gatherings";
 import { recipientReviewError, recipientUsername, RECIPIENT_USERNAME_PATTERN, recipientLookupFailure } from "@/lib/recipient-review";
 import { currentWalletActivity } from "@/lib/server/walletActivity";
 import { readAccountSpending } from "@/lib/server/accountSpending";
-import { insufficientBalanceResult, spendShortfall, stellarBalanceFailure, stellarFailure } from "@/lib/spend-check";
+import { balanceUnavailableResult, insufficientBalanceResult, spendShortfall, stellarBalanceFailure, stellarFailure, submitFailure, unknownFeeShortfall } from "@/lib/spend-check";
 import type { WalletActivityResult } from "@/lib/wallet-activity";
 import {
   cancelConfirmationIntent,
@@ -293,7 +293,7 @@ export async function prepareUsernameSend(name: string, amount: unknown, expecte
     // network is asked to simulate, and again with the network fee once it is known.
     const spending = await readAccountSpending(wallet.address);
     if (!spending.ok || !/^\d{1,20}$/.test(spending.balance.availableStroops))
-      return { ok: false as const, error: "Your available balance could not be confirmed. No transfer was prepared." };
+      return balanceUnavailableResult();
     const beforeFee = spendShortfall(BigInt(amount), spending.balance);
     if (beforeFee) return insufficientBalanceResult(beforeFee);
 
@@ -306,10 +306,10 @@ export async function prepareUsernameSend(name: string, amount: unknown, expecte
     catch (error) {
       // A simulation that fails on the balance means what fits is less than the reviewed amount: the reserve or the fee.
       if (stellarBalanceFailure(error instanceof Error ? error.message : "", { sac: true }))
-        return insufficientBalanceResult(spendShortfall(BigInt(spending.balance.availableStroops) + 1n, spending.balance));
+        return insufficientBalanceResult(unknownFeeShortfall(spending.balance));
       throw error;
     }
-    const withFee = spendShortfall(BigInt(amount) + BigInt(prepared.feeStroops), spending.balance);
+    const withFee = spendShortfall(BigInt(amount), spending.balance, BigInt(prepared.feeStroops));
     if (withFee) return insufficientBalanceResult(withFee);
     const intent = await createConfirmationIntent({
       action: "username_send", payload, transactionXdr: prepared.transactionXdr,
@@ -347,10 +347,11 @@ export async function confirmUsernameSend(intentId: string) {
       link: txLink(result.hash), amountStroops: payload.amountStroops };
     if (result.pending) return { ok: false as const, pending: true as const, hash: result.hash,
       link: txLink(result.hash), error: result.error };
-    // A rejected submission never shows network codes; a balance rejection says so, with what can be spent now.
-    const balanceFailure = stellarBalanceFailure(result.error, { sac: true });
-    const spending = balanceFailure && balanceFailure !== "insufficient_fee" ? await readAccountSpending(payload.sender).catch(() => null) : null;
-    return stellarFailure(result.error, { sac: true, balance: spending?.ok ? spending.balance : null });
+    // A rejected or failed submission never shows network codes. The wallet is read again: a Soroban balance failure
+    // arrives as a trapped call, so "the amount and fee no longer fit" is decided from what is spendable now.
+    const fresh = await readAccountSpending(payload.sender).catch(() => null);
+    return submitFailure(result.error, { sac: true, amountStroops: BigInt(payload.amountStroops), feeStroops: BigInt(intent.feeStroops),
+      balance: fresh?.ok ? fresh.balance : null });
   } catch (error) {
     return stellarFailure(error instanceof Error ? error.message : "Your transfer could not be confirmed.", { sac: true });
   }

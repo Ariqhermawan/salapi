@@ -10,6 +10,26 @@ export const INSUFFICIENT_BALANCE_COPY = {
     "Stellar menyimpan {reserve} XLM di wallet kamu sebagai cadangan minimum, jadi kamu bisa memakai paling banyak {limit}.",
     "Stellar giữ {reserve} XLM trong ví của bạn làm khoản dự trữ tối thiểu, nên bạn chỉ dùng được tối đa {limit}.",
   ],
+  "With the Stellar network fee of up to {fee} XLM, you can use up to {limit}.": [
+    "Kasama ang Stellar network fee na hanggang {fee} XLM, hanggang {limit} lang ang magagamit mo.",
+    "Dengan biaya jaringan Stellar hingga {fee} XLM, kamu bisa memakai paling banyak {limit}.",
+    "Tính cả phí mạng Stellar tối đa {fee} XLM, bạn chỉ dùng được tối đa {limit}.",
+  ],
+  "This amount leaves too little for the Stellar network fee. Try a smaller amount.": [
+    "Kulang ang matitira para sa Stellar network fee kapag ito ang halaga. Subukan ang mas maliit na halaga.",
+    "Nominal ini menyisakan terlalu sedikit untuk biaya jaringan Stellar. Coba nominal yang lebih kecil.",
+    "Số tiền này không còn đủ cho phí mạng Stellar. Hãy thử số tiền nhỏ hơn.",
+  ],
+  "Your balance does not cover the Stellar network fee for this amount. Nothing was submitted.": [
+    "Hindi sapat ang balanse mo para sa Stellar network fee ng halagang ito. Walang naipadala.",
+    "Saldo kamu tidak cukup untuk biaya jaringan Stellar pada nominal ini. Tidak ada yang dikirim.",
+    "Số dư của bạn không đủ trả phí mạng Stellar cho số tiền này. Chưa có gì được gửi.",
+  ],
+  "Your available balance could not be confirmed. No transfer was prepared.": [
+    "Hindi makumpirma ang available mong balanse. Walang inihandang transfer.",
+    "Saldo yang tersedia tidak dapat dikonfirmasi. Tidak ada transfer yang disiapkan.",
+    "Không xác nhận được số dư khả dụng của bạn. Chưa có giao dịch nào được chuẩn bị.",
+  ],
   "Your balance is too low for this amount and the Stellar network fee. Nothing was submitted.": [
     "Kulang ang balanse mo para sa halagang ito at sa Stellar network fee. Walang naipadala.",
     "Saldo kamu tidak cukup untuk nominal ini dan biaya jaringan Stellar. Tidak ada yang dikirim.",
@@ -51,7 +71,3 @@ export function balanceMessage(locale: Locale | undefined, message: string): str
     ? balanceText(locale, message as InsufficientBalanceKey) : message;
 }
 
-/** "$12.40 (≈ 99.20 XLM)": the limit in the dollars the screen shows and the exact Testnet unit beside it. */
-export function balanceLimit(usd: string | null, xlm: string): string {
-  return usd ? `${usd} (≈ ${xlm} XLM)` : `${xlm} XLM`;
-}

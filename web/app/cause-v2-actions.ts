@@ -13,7 +13,7 @@ import { getMarketPrices } from "@/lib/server/marketPrices";
 import { marketUsdToStroops } from "@/lib/money";
 import { causeV1DonationSplit } from "@/lib/cause-v1-money";
 import { readAccountSpending } from "@/lib/server/accountSpending";
-import { insufficientBalanceResult, spendShortfall, stellarBalanceFailure, stellarFailure } from "@/lib/spend-check";
+import { insufficientBalanceResult, spendShortfall, stellarBalanceFailure, stellarFailure, submitFailure, unknownFeeShortfall } from "@/lib/spend-check";
 import { recordCauseV2DonorDisplay } from "@/lib/server/causeV2Activity";
 import { getAuthenticatedSigner } from "@/lib/server/userWallet";
 import { readApprovedSumsubPassForWallet } from "@/lib/server/sumsub";
@@ -461,11 +461,11 @@ export async function causeV2PrepareDonation(campaignIdValue: unknown, amountUsd
     try { prepared = await prepareContractCallAs(wallet.address, contractId, "donate", args); }
     catch (error) {
       if (stellarBalanceFailure(error instanceof Error ? error.message : ""))
-        return insufficientBalanceResult(spendShortfall(BigInt(spending.balance.availableStroops) + 1n, spending.balance));
+        return insufficientBalanceResult(unknownFeeShortfall(spending.balance));
       throw error;
     }
     if (!/^[1-9]\d{0,15}$/.test(prepared.feeStroops)) throw new Error("The network fee could not be verified.");
-    const withFee = spendShortfall(amount + BigInt(prepared.feeStroops), spending.balance);
+    const withFee = spendShortfall(amount, spending.balance, BigInt(prepared.feeStroops));
     if (withFee) return insufficientBalanceResult(withFee);
     const payload = { kind: "cause_v2_donate", contractId, campaignId: campaign.id, donor: wallet.address,
       token: campaign.config.token, amountUsd, amountStroops: amount.toString(),
@@ -521,10 +521,11 @@ export async function causeV2ConfirmDonation(intentId: string, showUsernameValue
     if (!result.ok) {
       await updateOperation(intent.ownerId, signer.publicKey, contractId, hash, result.pending ? "pending" : "failed");
       if (result.pending) return { ok: false as const, pending: true as const, hash, link: txLink(hash), error: result.error };
-      // A rejected submission never shows network codes; a balance rejection says so, with what can be spent now.
-      const balanceFailure = stellarBalanceFailure(result.error);
-      const fresh = balanceFailure && balanceFailure !== "insufficient_fee" ? await readAccountSpending(signer.publicKey).catch(() => null) : null;
-      return { ...stellarFailure(result.error, { balance: fresh?.ok ? fresh.balance : null }), pending: false as const, hash, link: txLink(hash) };
+      // A rejected or failed submission never shows network codes. The wallet is read again: a Soroban balance failure
+      // arrives as a trapped call, so "the amount and fee no longer fit" is decided from what is spendable now.
+      const fresh = await readAccountSpending(signer.publicKey).catch(() => null);
+      return { ...submitFailure(result.error, { amountStroops: amount, feeStroops: BigInt(intent.feeStroops), balance: fresh?.ok ? fresh.balance : null }),
+        pending: false as const, hash, link: txLink(hash) };
     }
     const contribution = await readContract(contractId, "contribution", [sc.u64(BigInt(campaign.id)), sc.addr(signer.publicKey)]);
     if (!record(contribution) || contribution.refunded !== false || !Array.isArray(contribution.gross_stages)

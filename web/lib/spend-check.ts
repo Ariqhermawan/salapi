@@ -3,88 +3,181 @@
 import type { AvailableBalance } from "./available-balance";
 
 export const INSUFFICIENT_BALANCE = "insufficient_balance" as const;
+export const BALANCE_UNAVAILABLE = "balance_unavailable" as const;
 
-/** Why an amount cannot be spent: the wallet holds too little, or it holds enough but Stellar's minimum reserve
- *  (and any selling liabilities) keeps part of it out of reach. */
-export type ShortfallReason = "balance" | "reserve";
-export type SpendShortfall = { reason: ShortfallReason; spendableStroops: string; reserveStroops: string };
+/** What a screen leaves for the network fee before it knows the exact one: a ceiling for these Soroban calls (0.1 XLM).
+ *  Review prepares the real transaction and the server checks its exact fee. */
+export const NETWORK_FEE_ESTIMATE_STROOPS = 1_000_000n;
+
+/**
+ * Why an amount cannot be spent:
+ * - "balance": the wallet holds too little;
+ * - "reserve": it holds enough, but Stellar's minimum reserve (and any selling liabilities) keeps part out of reach;
+ * - "fee": the amount alone fits, but not with the network fee the person pays on top.
+ */
+export type ShortfallReason = "balance" | "reserve" | "fee";
+export type SpendShortfall = {
+  reason: ShortfallReason;
+  /** Spendable now: native balance less the reserve and liabilities. */
+  spendableStroops: string;
+  /** The largest amount that fits with the fee (spendable less the fee), or null when the fee is not known. */
+  limitStroops: string | null;
+  reserveStroops: string;
+  feeStroops: string | null;
+};
 
 type BalanceParts = Pick<AvailableBalance, "availableStroops" | "nativeStroops" | "reserveStroops" | "liabilitiesStroops">;
+type BalanceRead = Partial<BalanceParts> & Pick<BalanceParts, "availableStroops">;
 const STROOPS = /^(?:0|[1-9]\d{0,19})$/;
+const valid = (value: unknown): value is string => typeof value === "string" && STROOPS.test(value);
 
-/** The shortfall for spending `neededStroops` (amount plus any network fee the person pays), or null when it fits. */
-export function spendShortfall(neededStroops: bigint, balance: Partial<BalanceParts> & Pick<BalanceParts, "availableStroops">): SpendShortfall | null {
-  const valid = (value: unknown): value is string => typeof value === "string" && STROOPS.test(value);
+/** What can be typed as the amount once the fee is set aside: spendable less the fee, never below zero. */
+export function spendLimit(balance: BalanceRead, feeStroops: bigint = 0n): bigint {
   if (!valid(balance.availableStroops)) throw new Error("Invalid balance");
   const available = BigInt(balance.availableStroops);
-  if (neededStroops <= available) return null;
+  return available > feeStroops ? available - feeStroops : 0n;
+}
+
+/** The shortfall for an amount plus the network fee the person pays (exact, or an estimate), or null when it fits. */
+export function spendShortfall(amountStroops: bigint, balance: BalanceRead, feeStroops: bigint = 0n): SpendShortfall | null {
+  if (!valid(balance.availableStroops) || feeStroops < 0n) throw new Error("Invalid balance");
+  const available = BigInt(balance.availableStroops);
+  const needed = amountStroops + feeStroops;
+  if (needed <= available) return null;
+  const reserveStroops = valid(balance.reserveStroops) ? balance.reserveStroops : "0";
+  const base = { spendableStroops: available.toString(), limitStroops: spendLimit(balance, feeStroops).toString(), reserveStroops,
+    feeStroops: feeStroops > 0n ? feeStroops.toString() : null };
+  // The amount itself fits: it is the fee that does not.
+  if (feeStroops > 0n && amountStroops <= available) return { reason: "fee", ...base };
   // The total would cover it, but the reserve is not spendable: say so instead of "more than your balance".
-  const reserve = valid(balance.reserveStroops) && valid(balance.nativeStroops) && valid(balance.liabilitiesStroops)
-    && BigInt(balance.reserveStroops) > 0n && neededStroops <= BigInt(balance.nativeStroops) - BigInt(balance.liabilitiesStroops);
-  return { reason: reserve ? "reserve" : "balance", spendableStroops: available.toString(),
-    reserveStroops: valid(balance.reserveStroops) ? balance.reserveStroops : "0" };
+  const reserve = valid(balance.nativeStroops) && valid(balance.liabilitiesStroops) && BigInt(reserveStroops) > 0n
+    && needed <= BigInt(balance.nativeStroops) - BigInt(balance.liabilitiesStroops);
+  return { reason: reserve ? "reserve" : "balance", ...base };
+}
+
+/** A simulation that fails on the balance after the amount alone fitted: the fee is what is short, and the exact limit is
+ *  not known, so no "up to" figure is given (it would be at or above the amount just refused). */
+export function unknownFeeShortfall(balance: BalanceRead): SpendShortfall {
+  return { reason: "fee", spendableStroops: spendLimit(balance).toString(), limitStroops: null,
+    reserveStroops: valid(balance.reserveStroops) ? balance.reserveStroops : "0", feeStroops: null };
 }
 
 /** What the server actions return instead of a generic failure when the balance is short. `error` is the English
- *  fallback; screens render their own localized line from `reason` and `spendableStroops`. */
+ *  fallback; screens render their own localized line from `reason` and the figures. */
 export type InsufficientBalanceResult = {
-  ok: false; code: typeof INSUFFICIENT_BALANCE; reason: ShortfallReason; spendableStroops: string | null; reserveStroops: string | null; error: string;
+  ok: false; code: typeof INSUFFICIENT_BALANCE; reason: ShortfallReason;
+  spendableStroops: string | null; limitStroops: string | null; reserveStroops: string | null; feeStroops: string | null; error: string;
 };
+export type BalanceUnavailableResult = { ok: false; code: typeof BALANCE_UNAVAILABLE; error: string };
 
 export const BALANCE_MESSAGES = {
   balance: "Your balance is too low for this amount and the Stellar network fee. Nothing was submitted.",
   reserve: "Stellar keeps a minimum reserve in your wallet, so this amount is more than you can use. Nothing was submitted.",
+  feeShort: "Your balance does not cover the Stellar network fee for this amount. Nothing was submitted.",
   submitted: "Your balance was too low when this was submitted. Nothing was moved.",
-  fee: "The Stellar network fee was too low. Nothing was moved; review it again.",
+  feeTooLow: "The Stellar network fee was too low. Nothing was moved; review it again.",
   rejected: "Stellar Testnet did not accept this transaction. Review it and try again.",
+  unavailable: "Your available balance could not be confirmed. No transfer was prepared.",
 } as const;
+const REASON_MESSAGE: Record<ShortfallReason, string> = { balance: BALANCE_MESSAGES.balance, reserve: BALANCE_MESSAGES.reserve, fee: BALANCE_MESSAGES.feeShort };
 
 export function insufficientBalanceResult(shortfall: SpendShortfall | null, reason: ShortfallReason = "balance", message?: string): InsufficientBalanceResult {
   const why = shortfall?.reason ?? reason;
   return { ok: false, code: INSUFFICIENT_BALANCE, reason: why, spendableStroops: shortfall?.spendableStroops ?? null,
-    reserveStroops: shortfall?.reserveStroops ?? null, error: message ?? BALANCE_MESSAGES[why] };
+    limitStroops: shortfall?.limitStroops ?? null, reserveStroops: shortfall?.reserveStroops ?? null, feeStroops: shortfall?.feeStroops ?? null,
+    error: message ?? REASON_MESSAGE[why] };
+}
+
+export function balanceUnavailableResult(): BalanceUnavailableResult {
+  return { ok: false, code: BALANCE_UNAVAILABLE, error: BALANCE_MESSAGES.unavailable };
 }
 
 export type StellarBalanceFailure = "insufficient_balance" | "low_reserve" | "insufficient_fee";
 
 /**
- * Reads a Stellar failure (Horizon result codes, RPC result names, Soroban simulation text) for the balance cases
- * the person can act on. `sac` marks a call made on the native Stellar Asset Contract itself, whose error #10 is
- * its balance error; other contracts number their errors differently, so #10 means nothing for them.
+ * Reads a Stellar failure (result-code names from a decoded TransactionResult, Horizon codes, Soroban simulation text)
+ * for the balance cases the person can act on. `sac` marks a call made on the native Stellar Asset Contract itself,
+ * whose error #10 is its balance error; other contracts number their errors differently, so #10 means nothing for them.
  */
 export function stellarBalanceFailure(text: unknown, options: { sac?: boolean } = {}): StellarBalanceFailure | null {
   if (typeof text !== "string" || !text) return null;
-  if (/\b(?:op_low_reserve|opLowReserve)\b/.test(text)) return "low_reserve";
-  if (/\b(?:tx_insufficient_balance|txInsufficientBalance|op_underfunded|opUnderfunded)\b/.test(text)
+  // Horizon spells operation codes op_underfunded / op_low_reserve; a decoded result names them per operation
+  // (paymentUnderfunded, createAccountLowReserve…), which is what lib/stellar-result-codes returns.
+  if (/\b(?:op_low_reserve|[a-z]+LowReserve)\b/.test(text)) return "low_reserve";
+  if (/\b(?:tx_insufficient_balance|txInsufficientBalance|op_underfunded|[a-z]+Underfunded)\b/.test(text)
     || /resulting balance is not within the allowed range|balance is not sufficient/i.test(text)) return "insufficient_balance";
   if (options.sac && /Error\(Contract, #10\)/.test(text)) return "insufficient_balance";
-  if (/\b(?:tx_insufficient_fee|txInsufficientFee)\b/.test(text)) return "insufficient_fee";
+  if (/\b(?:tx_insufficient_fee|txInsufficientFee|invokeHostFunctionInsufficientRefundableFee)\b/.test(text)) return "insufficient_fee";
   return null;
 }
 
 /** Raw network text (XDR, JSON, host errors, result codes) that must never reach a person. */
 export function rawStellarText(text: unknown): boolean {
-  return typeof text === "string" && /resultXdr|errorResult|HostError|Error\(Contract|\b(?:tx|op)_[a-z_]+\b|\b(?:tx|op)[A-Z][A-Za-z]+\b|^\s*[[{]|\bat .+\(.+:\d+:\d+\)/.test(text);
+  return typeof text === "string" && /resultXdr|errorResult|HostError|Error\(Contract|\b(?:tx|op)_[a-z_]+\b|\b(?:tx|op|invokeHostFunction)[A-Z][A-Za-z]+\b|^\s*[[{]|\bat .+\(.+:\d+:\d+\)/.test(text);
 }
 
 /**
- * The failure a person sees for a submitted or prepared transaction: a typed shortfall for balance cases, the English
+ * The failure a person sees for a prepared or simulated transaction: a typed shortfall for balance cases, the English
  * fallback for any other raw network text, or the message as written when it is already a sentence for people.
  */
-export function stellarFailure(text: unknown, options: { sac?: boolean; balance?: BalanceParts | null } = {}):
-  InsufficientBalanceResult | { ok: false; error: string } {
+export function stellarFailure(text: unknown, options: { sac?: boolean } = {}): InsufficientBalanceResult | { ok: false; error: string } {
   const failure = stellarBalanceFailure(text, options);
-  if (failure === "insufficient_balance" || failure === "low_reserve") {
-    const reason: ShortfallReason = failure === "low_reserve" ? "reserve" : "balance";
-    const balance = options.balance && STROOPS.test(options.balance.availableStroops) && STROOPS.test(options.balance.reserveStroops) ? options.balance : null;
-    return insufficientBalanceResult(balance ? { reason, spendableStroops: balance.availableStroops, reserveStroops: balance.reserveStroops } : null,
-      reason, BALANCE_MESSAGES.submitted);
-  }
-  if (failure === "insufficient_fee") return { ok: false, error: BALANCE_MESSAGES.fee };
+  if (failure === "insufficient_balance" || failure === "low_reserve")
+    return insufficientBalanceResult(null, failure === "low_reserve" ? "reserve" : "balance", BALANCE_MESSAGES.submitted);
+  if (failure === "insufficient_fee") return { ok: false, error: BALANCE_MESSAGES.feeTooLow };
   if (typeof text !== "string" || !text || rawStellarText(text)) return { ok: false, error: BALANCE_MESSAGES.rejected };
   return { ok: false, error: text };
 }
 
+/**
+ * A submission Stellar rejected or failed (not pending). Soroban balance failures usually arrive as a trapped host
+ * function, not a balance code, so the wallet is read again: if the reviewed amount and fee no longer fit what is
+ * spendable now, that is the answer, with today's limit. Otherwise the result codes decide, and raw text never passes.
+ */
+export function submitFailure(text: unknown, options: { sac?: boolean; amountStroops: bigint; feeStroops: bigint; balance: BalanceRead | null }):
+  InsufficientBalanceResult | { ok: false; error: string } {
+  const fresh = options.balance && valid(options.balance.availableStroops) ? options.balance : null;
+  const now = fresh ? spendShortfall(options.amountStroops, fresh, options.feeStroops) : null;
+  if (now) return insufficientBalanceResult(now, now.reason, BALANCE_MESSAGES.submitted);
+  return stellarFailure(text, options);
+}
+
 export function isInsufficientBalance(value: unknown): value is InsufficientBalanceResult {
   return !!value && typeof value === "object" && (value as { code?: unknown }).code === INSUFFICIENT_BALANCE;
+}
+export function isBalanceUnavailable(value: unknown): value is BalanceUnavailableResult {
+  return !!value && typeof value === "object" && (value as { code?: unknown }).code === BALANCE_UNAVAILABLE;
+}
+
+const groupedWhole = (value: bigint) => value.toLocaleString("en-US");
+
+/** Whole cents of the dollar value of `stroops` at `usdPerXlm`, floored, from bigint math (the quote as 1e-8 dollars). */
+export function usdCentsFloor(stroops: bigint, usdPerXlm: number): bigint | null {
+  if (!Number.isFinite(usdPerXlm) || usdPerXlm <= 0 || stroops < 0n) return null;
+  return stroops * BigInt(Math.round(usdPerXlm * 1e8)) / 10_000_000n / 1_000_000n;
+}
+
+/** XLM to two decimals, truncated toward zero (a limit never reads higher than it is): 199_999_999 -> "19.99". */
+export function xlmFloor2(stroops: bigint): string {
+  const hundredths = (stroops < 0n ? 0n : stroops) / 100_000n;
+  return `${groupedWhole(hundredths / 100n)}.${(hundredths % 100n).toString().padStart(2, "0")}`;
+}
+
+/** XLM to two decimals, rounded up (a fee never reads lower than it is): 120_000 -> "0.02". */
+export function xlmCeil2(stroops: bigint): string {
+  const hundredths = ((stroops < 0n ? 0n : stroops) + 99_999n) / 100_000n;
+  return `${groupedWhole(hundredths / 100n)}.${(hundredths % 100n).toString().padStart(2, "0")}`;
+}
+
+/** "$4.97", or "19.90 XLM" without a quote: one floored figure, as an "Available" line shows it. */
+export function limitAmount(stroops: string | bigint, usdPerXlm: number | null): string {
+  const value = BigInt(stroops);
+  const cents = usdPerXlm ? usdCentsFloor(value, usdPerXlm) : null;
+  return cents === null ? `${xlmFloor2(value)} XLM` : `$${groupedWhole(cents / 100n)}.${(cents % 100n).toString().padStart(2, "0")}`;
+}
+
+/** "$4.97 (≈ 19.90 XLM)": a limit in dollars and XLM, both floored, so "up to" never names an amount that is refused. */
+export function limitLabel(stroops: string | bigint, usdPerXlm: number | null): string {
+  const value = BigInt(stroops);
+  return usdPerXlm && usdCentsFloor(value, usdPerXlm) !== null ? `${limitAmount(value, usdPerXlm)} (≈ ${xlmFloor2(value)} XLM)` : `${xlmFloor2(value)} XLM`;
 }

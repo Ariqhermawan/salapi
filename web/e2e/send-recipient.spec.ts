@@ -478,14 +478,16 @@ test("a rebound optional identity invalidates the review before any transfer can
 test("the server's balance answer (amount plus network fee) lands under the amount with its limit, not under the username", async ({ page }) => {
   // The server rereads the wallet and adds the network fee: 2 XLM spendable at $0.125 is $0.25, less than the $1.00 reviewed.
   const f = await fixture(page, { prepare: { ok: false, code: "insufficient_balance", reason: "balance", spendableStroops: "20000000",
-    reserveStroops: "10000000", error: "Your balance is too low for this amount and the Stellar network fee. Nothing was submitted." } });
+    limitStroops: "19999900", reserveStroops: "10000000", feeStroops: "100",
+    error: "Your balance is too low for this amount and the Stellar network fee. Nothing was submitted." } });
   await f.main.getByLabel("Amount · USD", { exact: true }).fill("1.00");
   await f.main.getByLabel("To", { exact: true }).fill("imam");
   const review = page.getByRole("button", { name: "Review transfer", exact: true });
   await review.click();
   const line = f.main.locator("[data-shortfall]");
   await expect(line).toHaveAttribute("data-shortfall", "balance");
-  await expect(line).toHaveText("More than your balance of $0.25 (≈ 2.00 XLM).");
+  // The limit is spendable less the fee, floored: 1.999990 XLM at $0.125 is $0.2499.
+  await expect(line).toHaveText("More than your balance of $0.24 (≈ 1.99 XLM).");
   await expect(review).toBeDisabled();
   await expect(f.main.getByRole("article", { name: "Transfer review details" })).toHaveCount(0);
   await expect(f.main).not.toContainText("Nothing was submitted");
@@ -497,13 +499,27 @@ test("the server's balance answer (amount plus network fee) lands under the amou
 
 test("a Send rejected for its balance at submit returns to the form with the reserve named, never a network code", async ({ page }) => {
   const f = await fixture(page, { confirm: { ok: false, code: "insufficient_balance", reason: "reserve", spendableStroops: "5000000",
-    reserveStroops: "15000000", error: "Your balance was too low when this was submitted. Nothing was moved." } });
+    limitStroops: "4999900", reserveStroops: "15000000", feeStroops: "100", error: "Your balance was too low when this was submitted. Nothing was moved." } });
   await f.main.getByLabel("Amount · USD", { exact: true }).fill("5");
   await f.main.getByLabel("To", { exact: true }).fill("imam");
   await page.getByRole("button", { name: "Review transfer", exact: true }).click();
   await f.main.getByRole("button", { name: "Send", exact: true }).click();
   const line = f.main.locator("[data-shortfall]");
   await expect(line).toHaveAttribute("data-shortfall", "reserve");
-  await expect(line).toHaveText("Stellar keeps 1.50 XLM in your wallet as a minimum reserve, so you can use up to $0.06 (≈ 0.50 XLM).");
+  await expect(line).toHaveText("Stellar keeps 1.50 XLM in your wallet as a minimum reserve, so you can use up to $0.06 (≈ 0.49 XLM).");
   await expect(f.main).not.toContainText(/tx_|op_|resultXdr|txInsufficient/);
+});
+
+test("an unreadable balance at Review shows under the amount with a retry, not as a username error", async ({ page }) => {
+  const f = await fixture(page, { prepare: { ok: false, code: "balance_unavailable", error: "Your available balance could not be confirmed. No transfer was prepared." } });
+  await f.main.getByLabel("Amount · USD", { exact: true }).fill("1.00");
+  await f.main.getByLabel("To", { exact: true }).fill("imam");
+  await page.getByRole("button", { name: "Review transfer", exact: true }).click();
+  const note = f.main.locator("[data-balance-unconfirmed]");
+  await expect(note).toContainText("Your available balance could not be confirmed. No transfer was prepared.");
+  await expect(note.getByRole("button", { name: "Try again", exact: true })).toBeVisible();
+  await expect(f.main.getByLabel("To", { exact: true })).not.toHaveAttribute("aria-invalid", "true");
+  expect(f.preparations).toHaveLength(1);
+  await note.getByRole("button", { name: "Try again", exact: true }).click();
+  await expect.poll(() => f.preparations.length).toBe(2);
 });

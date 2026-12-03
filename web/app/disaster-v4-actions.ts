@@ -8,7 +8,7 @@ import { readDisasterV4Activity } from "@/lib/server/disasterV4Activity";
 import { marketUsdToStroops, pesosToStroopsExact } from "@/lib/money";
 import { getMarketPrices } from "@/lib/server/marketPrices";
 import { readAccountSpending } from "@/lib/server/accountSpending";
-import { insufficientBalanceResult, spendShortfall, stellarBalanceFailure, stellarFailure } from "@/lib/spend-check";
+import { insufficientBalanceResult, spendShortfall, stellarBalanceFailure, stellarFailure, submitFailure, unknownFeeShortfall } from "@/lib/spend-check";
 import { isLocalPreview } from "@/lib/local-preview";
 import { publicCauseV2FeaturedDisaster } from "@/lib/server/causeCampaignV2";
 
@@ -191,22 +191,21 @@ export async function disasterV4Contribute(input: { amountUsd: string }) {
     catch (error) {
       const message = error instanceof Error ? error.message : "";
       if (stellarBalanceFailure(message))
-        return insufficientBalanceResult(spendShortfall(BigInt(spending.balance.availableStroops) + 1n, spending.balance));
+        return insufficientBalanceResult(unknownFeeShortfall(spending.balance));
       return { ok: false as const, error: /Error\(Contract,/.test(message) ? disasterError(message) : stellarFailure(message).error };
     }
-    const withFee = spendShortfall(amount + BigInt(prepared.feeStroops), spending.balance);
+    const withFee = spendShortfall(amount, spending.balance, BigInt(prepared.feeStroops));
     if (withFee) return insufficientBalanceResult(withFee);
     const result = await submitPreparedContractCallAs(signer.secret, prepared.transactionXdr,
       { source: signer.publicKey, contractId: id, method: "contribute", args, feeStroops: prepared.feeStroops });
     if (result.ok) return { ok: true as const, hash: result.hash, link: txLink(result.hash), amountStroops: amount.toString(), amountUsd };
     if (result.pending) return { ok: false as const, pending: true as const, hash: result.hash, link: txLink(result.hash), error: result.error };
-    // A rejected submission never shows network codes; a balance rejection says so, with what can be spent now.
-    const balanceFailure = stellarBalanceFailure(result.error);
-    if (balanceFailure) {
-      const fresh = balanceFailure !== "insufficient_fee" ? await readAccountSpending(signer.publicKey).catch(() => null) : null;
-      return stellarFailure(result.error, { balance: fresh?.ok ? fresh.balance : null });
-    }
-    return { ok: false as const, error: /Error\(Contract,/.test(result.error) ? disasterError(result.error) : stellarFailure(result.error).error };
+    // A rejected or failed submission never shows network codes. The wallet is read again: a Soroban balance failure
+    // arrives as a trapped call, so "the amount and fee no longer fit" is decided from what is spendable now.
+    const fresh = await readAccountSpending(signer.publicKey).catch(() => null);
+    const failure = submitFailure(result.error, { amountStroops: amount, feeStroops: BigInt(prepared.feeStroops), balance: fresh?.ok ? fresh.balance : null });
+    if ("code" in failure) return failure;
+    return { ok: false as const, error: /Error\(Contract,/.test(result.error) ? disasterError(result.error) : failure.error };
   } catch (error) { return { ok: false as const, error: stellarFailure(error instanceof Error ? error.message : "Contribution failed").error }; }
 }
 

@@ -14,8 +14,10 @@ import type { CauseV2Campaign } from "@/lib/cause-campaign-v2";
 import { marketUsdToStroops } from "@/lib/money";
 import { formatXlmDisplay } from "@/lib/format-stroops-display";
 import { useSpendingBalance } from "@/lib/ui/useSpendingBalance";
-import { isInsufficientBalance, spendShortfall, type InsufficientBalanceResult } from "@/lib/spend-check";
-import { balanceLimit, balanceMessage, balanceText } from "@/lib/i18n/insufficient-balance";
+import { isInsufficientBalance, limitAmount, NETWORK_FEE_ESTIMATE_STROOPS, spendLimit, spendShortfall, usdCentsFloor,
+  type InsufficientBalanceResult } from "@/lib/spend-check";
+import { balanceMessage } from "@/lib/i18n/insufficient-balance";
+import { shortfallLine as lineForShortfall, type ShortfallFigures } from "@/lib/ui/shortfall-line";
 import { useGoBack } from "@/lib/ui/useGoBack";
 import { causeDonationCents, causeDonationPart, causeV2FundingOpen } from "@/lib/cause-v2-view";
 import { causeV2DonatePath, type CauseV2DonateStep } from "@/lib/cause-v2-route";
@@ -36,7 +38,9 @@ type ReceiptState = "checking" | "pending" | "confirmed" | "failed" | "unavailab
 type Auth = "checking" | "signedIn" | "signedOut" | "unavailable";
 type StoryKey = "organizer" | "platform" | "cause";
 /** The server's balance answer for one amount (it adds the network fee and rereads the wallet). */
-type ServerShortfall = Pick<InsufficientBalanceResult, "reason" | "spendableStroops" | "reserveStroops"> & { amount: string };
+type ServerShortfall = ShortfallFigures & { amount: string };
+const figures = (result: InsufficientBalanceResult): ShortfallFigures => ({ reason: result.reason, spendableStroops: result.spendableStroops,
+  limitStroops: result.limitStroops, reserveStroops: result.reserveStroops, feeStroops: result.feeStroops });
 
 const PRESETS = [200, 500, 1000, 2000];
 /** Where each info button on Review opens the donor story (prototype `DONOR_AT`). */
@@ -136,30 +140,23 @@ export default function CauseV2DonationScreen({ campaign, display, step, initial
   // Spendable is the native balance less Stellar's minimum reserve and liabilities (/api/account/spending).
   const spendable = spending.value?.balance ?? null;
   const availableStroops = spendable?.availableStroops ?? null;
-  // Dollars for display from bigint stroops: the quote as integer 1e-8 dollars per XLM, floored to whole cents.
-  const priceUnits = price ? BigInt(Math.round(price * 1e8)) : null;
-  const centsOfStroops = (stroops: string) => priceUnits === null ? null : Number(BigInt(stroops) * priceUnits / 10_000_000n / 1_000_000n);
-  const balanceCents = availableStroops !== null ? centsOfStroops(availableStroops) : null;
+  // Dollars for display from bigint stroops (floored to whole cents, lib/spend-check usdCentsFloor).
+  const balanceCents = availableStroops !== null && price ? Number(usdCentsFloor(BigInt(availableStroops), price) ?? 0n) : null;
   const minimumStroops = price ? marketUsdToStroops("1.00", price) : null;
   const short = availableStroops !== null && minimumStroops !== null && BigInt(availableStroops) < minimumStroops;
   const estimatedStroops = cents !== null && price ? marketUsdToStroops((cents / 100).toFixed(2), price) : null;
-  const shortfall = (spendable && estimatedStroops !== null ? spendShortfall(estimatedStroops, spendable) : null)
+  // The amount and the network fee on top must fit: the reviewed fee when there is one, else a fixed ceiling.
+  const feeAllowance = preview?.feeStroops && /^[1-9]\d{0,15}$/.test(preview.feeStroops) ? BigInt(preview.feeStroops)
+    : serverShortfall?.feeStroops ? BigInt(serverShortfall.feeStroops) : NETWORK_FEE_ESTIMATE_STROOPS;
+  const usableStroops = spendable ? spendLimit(spendable, feeAllowance) : null;
+  const shortfall: ShortfallFigures | null = (spendable && estimatedStroops !== null ? spendShortfall(estimatedStroops, spendable, feeAllowance) : null)
     ?? (serverShortfall?.amount === amount ? serverShortfall : null);
   const insufficient = !!shortfall;
-  const limitOf = (stroops: string) => {
-    const limitCents = centsOfStroops(stroops);
-    return balanceLimit(limitCents !== null ? usd(limitCents) : null, formatXlmDisplay(stroops, 2));
-  };
-  // "That is more than your Salapi balance of $X (≈ Y XLM)." or, when the reserve keeps it out of reach, says that.
-  const lineFor = (gap: Pick<ServerShortfall, "reason" | "spendableStroops" | "reserveStroops">) => gap.spendableStroops === null
-    ? balanceMessage(locale, "Your balance was too low when this was submitted. Nothing was moved.")
-    : gap.reason === "reserve"
-      ? balanceText(locale, "Stellar keeps {reserve} XLM in your wallet as a minimum reserve, so you can use up to {limit}.",
-        { reserve: formatXlmDisplay(gap.reserveStroops ?? "0", 2), limit: limitOf(gap.spendableStroops) })
-      : t("That is more than your Salapi balance of {balance}.", { balance: limitOf(gap.spendableStroops) });
-  // A quick amount above what can be spent is off (AmountCard max).
-  const presetOff = (value: number) => availableStroops !== null && !!price
-    && (marketUsdToStroops((value / 100).toFixed(2), price) ?? 0n) > BigInt(availableStroops);
+  // "That is more than your Salapi balance of $X (≈ Y XLM).", or the reserve or the fee when that keeps it out of reach.
+  const lineFor = (gap: ShortfallFigures) => lineForShortfall(locale, gap, price, limit => t("That is more than your Salapi balance of {balance}.", { balance: limit }));
+  // A quick amount above what can be spent with the fee is off (AmountCard max).
+  const presetOff = (value: number) => usableStroops !== null && !!price
+    && (marketUsdToStroops((value / 100).toFixed(2), price) ?? 0n) > usableStroops;
   const tooSmall = cents === null || cents < 100;
   const fundingOpen = causeV2FundingOpen(campaign, now) && !campaign.paused;
   const slides = useMemo(() => donorStory(t, campaign.config.recurring && campaign.stages.length > 1), [t, campaign.config.recurring, campaign.stages.length]);
@@ -302,7 +299,7 @@ export default function CauseV2DonationScreen({ campaign, display, step, initial
       const result = await prepareDonation((cents / 100).toFixed(2));
       if (!result.ok) {
         // The server's check includes the network fee: its answer, with its limit, goes under the amount.
-        if (isInsufficientBalance(result)) { setServerShortfall({ amount, reason: result.reason, spendableStroops: result.spendableStroops, reserveStroops: result.reserveStroops }); spending.refresh(); }
+        if (isInsufficientBalance(result)) { setServerShortfall({ amount, ...figures(result) }); spending.refresh(); }
         else setRecoveryError(balanceMessage(locale, result.error));
         return;
       }
@@ -342,10 +339,18 @@ export default function CauseV2DonationScreen({ campaign, display, step, initial
       if (isInsufficientBalance(result)) {
         // Rejected for the balance: nothing moved, so this is not a receipt. Say why here, with the limit and Add money.
         try { sessionStorage.removeItem(previewKey(id)); } catch { /* The consumed intent cannot be used again. */ }
-        setPreview(null); setServerShortfall({ amount, reason: result.reason, spendableStroops: result.spendableStroops, reserveStroops: result.reserveStroops });
+        setPreview(null); setServerShortfall({ amount, ...figures(result) });
         return;
       }
-      if ("hash" in result && typeof result.hash === "string" && /^[a-f0-9]{64}$/.test(result.hash)) { toSuccess(result.hash); return; }
+      // Only a submission still being confirmed has a receipt to follow. A rejected or failed one (tx_insufficient_fee,
+      // a trapped call…) moved nothing: it stays on Review and says why, and never opens Success.
+      const hash = "hash" in result && typeof result.hash === "string" && /^[a-f0-9]{64}$/.test(result.hash) ? result.hash : null;
+      if (hash && "pending" in result && result.pending === true) { toSuccess(hash); return; }
+      if (hash) {
+        try { sessionStorage.removeItem(previewKey(id)); } catch { /* The consumed intent cannot be used again. */ }
+        setPreview(null); setRecoveryError(balanceMessage(locale, result.error));
+        return;
+      }
       const pending = await causeV2ReadPendingOperation(id, "donate");
       if (pending.ok && pending.pending) toSuccess(pending.pending.transactionHash);
       else {
@@ -430,7 +435,7 @@ export default function CauseV2DonationScreen({ campaign, display, step, initial
           <section className={styles.breakdown}><div className={styles.row}>
             <span className={styles.rowIcon} aria-hidden="true"><RiWallet3Line size={20} /></span>
             <span className={styles.rowMain}><strong>{t("Salapi balance")}</strong>
-              <small>{balanceCents !== null ? t("{balance} available", { balance: usd(balanceCents) }) : t("Stellar Testnet wallet")}</small></span>
+              <small>{usableStroops !== null && price ? t("{balance} available", { balance: limitAmount(usableStroops, price) }) : t("Stellar Testnet wallet")}</small></span>
           </div></section>
           <h2 className={styles.groupLabel}>{t("To")}</h2>
           <section className={styles.breakdown}><div className={styles.row}>

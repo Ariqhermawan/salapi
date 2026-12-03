@@ -9,6 +9,7 @@ import { AuthSessionMissingError, isAuthSessionMissingError } from "@supabase/su
 import * as money from "../lib/money.ts";
 import * as feePolicy from "../lib/arisan-funding-fees.ts";
 import * as spendCheck from "../lib/spend-check.ts";
+import * as stellarResultCodes from "../lib/stellar-result-codes.ts";
 
 // Deterministic isolated fixtures only. No request below may use the network.
 const saved = Keypair.fromRawEd25519Seed(Buffer.alloc(32, 1));
@@ -125,7 +126,7 @@ test("stellar native-balance wrapper preserves true zero and propagates missing/
     const fixture = network([response]);
     const stellar = load<{ getNativeBalance(address: string): Promise<bigint> }>("../lib/server/stellar.ts", {
       "@stellar/stellar-sdk": stellarSdk, "@/lib/money": money, "@/lib/local-preview": { isLocalPreview: false },
-      "@/lib/arisan-funding-fees": feePolicy, "@/lib/disaster-v4-contract": { disasterV4ContractId: () => null },
+      "@/lib/stellar-result-codes": stellarResultCodes, "@/lib/arisan-funding-fees": feePolicy, "@/lib/disaster-v4-contract": { disasterV4ContractId: () => null },
       "@/lib/usdc": {
         STELLAR_TESTNET_USDC: { code: "USDC", issuer: "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5" },
         usdcToUnitsExact: () => null,

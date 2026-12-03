@@ -23,6 +23,7 @@ export function walletUiModules(record: (path: string) => void = () => {}) {
     "@/lib/format-stroops-display": { formatXlmDisplay },
     "@/lib/spend-check": spendCheck,
     "@/lib/i18n/insufficient-balance": insufficientBalance,
+    "@/lib/ui/shortfall-line": { shortfallLine: (_locale: unknown, gap: { reason: string }) => `shortfall:${gap.reason}` },
     "@/lib/ui/useSpendingBalance": { useSpendingFixture: () => null, useSpendingBalance: () => ({ status: "guest", value: null, refresh() {} }), validSpendingResponse: () => false },
     "@/lib/ui/usd-short": { usdShort },
     "@/lib/ui/come-back": {

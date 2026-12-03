@@ -10,8 +10,9 @@ import { recipientUsername, RECIPIENT_USERNAME_PATTERN } from "@/lib/recipient-r
 import { useGoBack } from "@/lib/ui/useGoBack";
 import { CURRENCY, formatLocalAmount, pesoFromLocal } from "@/lib/ui/currency";
 import { usdShort } from "@/lib/ui/usd-short";
-import { isInsufficientBalance, spendShortfall, type SpendShortfall } from "@/lib/spend-check";
-import { balanceLimit, balanceMessage, balanceText } from "@/lib/i18n/insufficient-balance";
+import { isBalanceUnavailable, isInsufficientBalance, limitAmount, NETWORK_FEE_ESTIMATE_STROOPS, spendLimit, spendShortfall, type InsufficientBalanceResult } from "@/lib/spend-check";
+import { balanceMessage } from "@/lib/i18n/insufficient-balance";
+import { shortfallLine as lineForShortfall, type ShortfallFigures } from "@/lib/ui/shortfall-line";
 import { useSpendingFixture } from "@/lib/ui/useSpendingBalance";
 import { localToStroops, marketUsdToStroops, pesosToStroopsExact, STROOPS_PER_XLM, type MoneyInput } from "@/lib/money";
 import { useMarketPrices } from "@/components/MarketPricesProvider";
@@ -88,7 +89,11 @@ export default function SendScreen({ initialTo }: { initialTo?: string }) {
   const spendBalance = spendingFixture ?? liveBalance;
   const availableStroops = spendBalance?.availableStroops ?? null;
   // The server's answer for this exact amount (it adds the network fee and rereads the wallet); typing clears it.
-  const [serverShortfall, setServerShortfall] = useState<(SpendShortfall & { amount: string }) | { amount: string; reason: "balance"; spendableStroops: null; reserveStroops: null } | null>(null);
+  const [serverShortfall, setServerShortfall] = useState<(ShortfallFigures & { amount: string }) | null>(null);
+  // The last network fee a prepared transfer named; until then a fixed ceiling is left for it.
+  const [knownFee, setKnownFee] = useState<bigint | null>(null);
+  // "Your available balance could not be confirmed" for this amount, shown under the amount with a retry.
+  const [balanceUnconfirmed, setBalanceUnconfirmed] = useState<string | null>(null);
   const [previewBalanceCents, setPreviewBalanceCents] = useState(241_226);
   // Back from adding money, the form is as it was left: same person, same amount (src/lib/comeBack.ts useKept).
   const [kept] = useState(() => isLocalPreview ? undefined : takeKept("/send"));
@@ -151,28 +156,29 @@ export default function SendScreen({ initialTo }: { initialTo?: string }) {
   // A known person is needed to review, as in the source; while suggestions are unavailable the exact lookup decides.
   const knownRecipient = isLocalPreview || !!exactMatch || currentSuggestionState?.status === "unavailable";
   // Spendable is the native balance less Stellar's minimum reserve and liabilities (/api/account/spending).
-  const clientShortfall = !isLocalPreview && spendBalance && units !== null && units > 0n ? spendShortfall(units, spendBalance) : null;
-  const shortfall = clientShortfall ?? (serverShortfall?.amount === amount ? serverShortfall : null);
+  // The amount and the network fee on top must fit: before Review the fee is the last one prepared, or a ceiling.
+  const feeAllowance = knownFee ?? NETWORK_FEE_ESTIMATE_STROOPS;
+  const usdPerXlm = freshQuote ? freshQuote.assets.xlm.prices.usd : null;
+  const clientShortfall = !isLocalPreview && spendBalance && units !== null && units > 0n ? spendShortfall(units, spendBalance, feeAllowance) : null;
+  const shortfall: ShortfallFigures | null = clientShortfall ?? (serverShortfall?.amount === amount ? serverShortfall : null);
+  // What can be typed: spendable less the fee, floored, so the "Available" figure is never itself refused.
+  const usableStroops = !isLocalPreview && spendBalance ? spendLimit(spendBalance, feeAllowance) : null;
   const insufficient = !!shortfall;
-  const availableUsd = !isLocalPreview && availableStroops !== null && freshQuote ? formatMarketValue(availableStroops, freshQuote, "en") : null;
-  const reviewAvailable = availableUsd ?? (availableStroops !== null ? `${formatXlmDisplay(availableStroops, 2)} XLM` : null);
+  const reviewAvailable = !isLocalPreview && spendBalance && recipient
+    ? limitAmount(spendLimit(spendBalance, recipient.feeStroops ? BigInt(recipient.feeStroops) : feeAllowance), usdPerXlm) : null;
   const valid = validUsername && units !== null && units > 0n && !self && !belowMinimum && !walletBelowMinimum
     && !insufficient && toError === null && knownRecipient
     && withinAmountLimit && (isLocalPreview || freshQuote !== null);
   const shownIdentity = recipient && identity?.username === recipient.username && identity.address === recipient.address ? identity : null;
   const recipientHandle = shownIdentity?.handle ?? recipient?.username ?? clean;
   const captureAvailableBalance = useCallback((balance: AvailableBalance | null) => setLiveBalance(balance), []);
-  const usdOf = (stroops: string) => freshQuote ? formatMarketValue(stroops, freshQuote, "en") : null;
-  // "More than your balance of $X (≈ Y XLM)." or, when the reserve is what keeps it out of reach, says that.
-  const shortfallLine = !shortfall ? null : shortfall.spendableStroops === null ? balanceMessage(locale, "Your balance was too low when this was submitted. Nothing was moved.")
-    : shortfall.reason === "reserve"
-      ? balanceText(locale, "Stellar keeps {reserve} XLM in your wallet as a minimum reserve, so you can use up to {limit}.", {
-        reserve: formatXlmDisplay(shortfall.reserveStroops ?? "0", 2), limit: balanceLimit(usdOf(shortfall.spendableStroops), formatXlmDisplay(shortfall.spendableStroops, 2)) })
-      : w("More than your balance of {amount}.", { amount: balanceLimit(usdOf(shortfall.spendableStroops), formatXlmDisplay(shortfall.spendableStroops, 2)) });
-  const keepShortfall = (result: { reason: "balance" | "reserve"; spendableStroops: string | null; reserveStroops: string | null }, forAmount: string) =>
-    setServerShortfall(result.spendableStroops === null
-      ? { amount: forAmount, reason: "balance", spendableStroops: null, reserveStroops: null }
-      : { amount: forAmount, reason: result.reason, spendableStroops: result.spendableStroops, reserveStroops: result.reserveStroops ?? "0" });
+  // "More than your balance of $X (≈ Y XLM).", or the reserve or the fee when that is what keeps it out of reach.
+  const shortfallLine = shortfall ? lineForShortfall(locale, shortfall, usdPerXlm, limit => w("More than your balance of {amount}.", { amount: limit })) : null;
+  const keepShortfall = (result: InsufficientBalanceResult, forAmount: string) => {
+    setServerShortfall({ amount: forAmount, reason: result.reason, spendableStroops: result.spendableStroops, limitStroops: result.limitStroops,
+      reserveStroops: result.reserveStroops, feeStroops: result.feeStroops });
+    if (result.feeStroops) setKnownFee(BigInt(result.feeStroops));
+  };
 
   useEffect(() => {
     if (isLocalPreview || !canSuggest) return;
@@ -349,9 +355,12 @@ export default function SendScreen({ initialTo }: { initialTo?: string }) {
           if (prepared && !prepared.ok) {
             // A balance answer belongs under the amount, with its limit, not under the username.
             if (isInsufficientBalance(prepared)) keepShortfall(prepared, amount);
+            else if (isBalanceUnavailable(prepared)) setBalanceUnconfirmed(amount);
             else setLookupError(balanceMessage(locale, moneyMessage(locale, prepared.error)));
             return;
           }
+          setBalanceUnconfirmed(null);
+          if (prepared?.ok && /^[1-9]\d{0,15}$/.test(prepared.feeStroops)) setKnownFee(BigInt(prepared.feeStroops));
           setIdentity(null);
           setPhotoLoading(!isLocalPreview);
           setRecipient({ username: r.username, address: prepared?.ok ? prepared.recipient : r.address, input, amountStroops,
@@ -504,8 +513,8 @@ export default function SendScreen({ initialTo }: { initialTo?: string }) {
   };
   const presets = QUICK.en.map(text => {
     const stroops = freshQuote ? marketUsdToStroops(text, freshQuote.assets.xlm.prices.usd) : null;
-    // A preset above what the wallet can cover is off, so no tap leads straight to an error (AmountCard.tsx).
-    return { label: formatLocalAmount(Number(text), "en"), text, off: availableStroops !== null && stroops !== null && stroops > BigInt(availableStroops) };
+    // A preset above what the wallet can cover with the fee is off, so no tap leads straight to an error (AmountCard.tsx).
+    return { label: formatLocalAmount(Number(text), "en"), text, off: usableStroops !== null && stroops !== null && stroops > usableStroops };
   });
   const receiptHeading = successHeading;
 
@@ -629,7 +638,7 @@ export default function SendScreen({ initialTo }: { initialTo?: string }) {
               presets={presets} presetsLabel={m("Quick amounts")} invalid={belowMinimum || insufficient || undefined}
               sub={<>
                 {/* What can be sent, always in view. */}
-                <span className={kit.block}>{availableUsd ? w("Available {amount}", { amount: availableUsd }) : availableStroops !== null ? w("Available {amount}", { amount: `${formatXlmDisplay(availableStroops, 2)} XLM` }) : null}</span>
+                <span className={kit.block}>{usableStroops !== null ? w("Available {amount}", { amount: limitAmount(usableStroops, usdPerXlm) }) : null}</span>
                 {freshQuote && units !== null && units > 0n ? <span className={kit.block}>≈ <Equivalent value={formatXlmDisplay(units, 2)} /> XLM</span> : null}
                 {!freshQuote ? <span className={styles.quoteRecovery} role="status">
                   <span>{priceLoading ? m("Loading the CoinGecko quote…") : quote.status === "stale" ? m("The CoinGecko quote is stale.") : m("A fresh CoinGecko quote is unavailable.")}</span>
@@ -637,6 +646,9 @@ export default function SendScreen({ initialTo }: { initialTo?: string }) {
                 </span> : null}
                 {belowMinimum ? <span className={`${kit.hintError} ${kit.block} ${styles.amountError}`} role="status">{m("Enter $1 or more.")}</span> : null}
                 {shortfallLine ? <span className={`${kit.hintError} ${kit.block} ${styles.amountError}`} role="status" data-shortfall={shortfall?.reason}>{shortfallLine}</span> : null}
+                {balanceUnconfirmed === amount && !shortfallLine ? <span className={`${kit.hintError} ${kit.block} ${styles.amountError}`} role="alert" data-balance-unconfirmed="">
+                  {balanceMessage(locale, "Your available balance could not be confirmed. No transfer was prepared.")}{" "}
+                  <button type="button" className={kit.link} onClick={reviewTransfer}>{w("Try again")}</button></span> : null}
                 {insufficient ? <span className={`${kit.block} ${styles.addMoney}`}><button type="button" className={kit.link} onClick={addMoney}>{m("Add money")}</button></span> : null}
                 {!withinAmountLimit ? <span className={`${kit.hintError} ${kit.block}`} role="alert">{m("The amount exceeds the supported safety limit.")}</span> : null}
               </>} />}

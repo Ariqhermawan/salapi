@@ -19,8 +19,9 @@ import { causeProgressPercent } from "@/lib/cause-v2-disaster-feed";
 import { splitStroopsEqually } from "@/lib/disaster";
 import { useSpendingBalance } from "@/lib/ui/useSpendingBalance";
 import { takeKept, useAddMoney } from "@/lib/ui/come-back";
-import { isInsufficientBalance, spendShortfall, type SpendShortfall } from "@/lib/spend-check";
-import { balanceLimit, balanceMessage, balanceText } from "@/lib/i18n/insufficient-balance";
+import { isInsufficientBalance, NETWORK_FEE_ESTIMATE_STROOPS, spendLimit, spendShortfall } from "@/lib/spend-check";
+import { balanceMessage } from "@/lib/i18n/insufficient-balance";
+import { shortfallLine as lineForShortfall, type ShortfallFigures } from "@/lib/ui/shortfall-line";
 import DisasterControls from "@/components/DisasterControls";
 import DisasterPartnersV4 from "@/components/DisasterPartnersV4";
 import DisasterNgoDirectory from "@/components/screens/DisasterNgoDirectory";
@@ -59,7 +60,7 @@ type Pool = Awaited<ReturnType<typeof disasterV4State>>;
 type FeaturedResponse = Awaited<ReturnType<typeof disasterV4FeaturedResponse>>;
 type Done = { link: string; hash: string; amountStroops: string; amountUsd: string };
 /** The server's answer for one amount (it adds the network fee and rereads the wallet); a new amount clears it. */
-type ServerShortfall = { amount: string; reason: SpendShortfall["reason"]; spendableStroops: string | null; reserveStroops: string | null };
+type ServerShortfall = ShortfallFigures & { amount: string };
 
 /** Dollar text typed in the amount field, as integer cents (no floating point). */
 function centsOf(text: string): number | null {
@@ -170,21 +171,19 @@ export default function TransparencyScreen({ initialPhase = "view", from }: { in
   const available = spendable ? BigInt(spendable.availableStroops) : null;
   const balanceUsd = available !== null ? formatMarketValue(available.toString(), prices, "en") : null;
   const short = available !== null && oneDollarStroops !== null && available < oneDollarStroops;
-  const shortfall = cents === null || cents < 100 ? null
-    : (spendable && amountStroops !== null ? spendShortfall(amountStroops, spendable) : null) ?? (serverShortfall?.amount === amount ? serverShortfall : null);
+  // The amount and the network fee on top must fit: before the server prepares it, a fixed ceiling stands for the fee.
+  const feeAllowance = serverShortfall?.feeStroops ? BigInt(serverShortfall.feeStroops) : NETWORK_FEE_ESTIMATE_STROOPS;
+  const usableStroops = spendable ? spendLimit(spendable, feeAllowance) : null;
+  const shortfall: ShortfallFigures | null = cents === null || cents < 100 ? null
+    : (spendable && amountStroops !== null ? spendShortfall(amountStroops, spendable, feeAllowance) : null) ?? (serverShortfall?.amount === amount ? serverShortfall : null);
   const amountError = amount === "" || cents === null ? null
     : cents < 100 ? "too-small" as const
       : shortfall ? "insufficient" as const : null;
-  const usdOf = (stroops: string) => formatMarketValue(stroops, prices, "en");
-  // "That is more than your Salapi balance of $X (≈ Y XLM)." or, when the reserve keeps it out of reach, says that.
-  const shortfallLine = !shortfall ? null : shortfall.spendableStroops === null
-    ? balanceMessage(locale, "Your balance was too low when this was submitted. Nothing was moved.")
-    : shortfall.reason === "reserve"
-      ? balanceText(locale, "Stellar keeps {reserve} XLM in your wallet as a minimum reserve, so you can use up to {limit}.", {
-        reserve: formatXlmDisplay(shortfall.reserveStroops ?? "0", 2), limit: balanceLimit(usdOf(shortfall.spendableStroops), formatXlmDisplay(shortfall.spendableStroops, 2)) })
-      : copy("That is more than your Salapi balance of {amount}.").replace("{amount}", balanceLimit(usdOf(shortfall.spendableStroops), formatXlmDisplay(shortfall.spendableStroops, 2)));
-  // A quick amount above what can be spent is off, so no tap leads straight to an error (AmountCard max).
-  const presetOff = (value: string) => available !== null && !!usdPerXlm && (marketUsdToStroops(value, usdPerXlm) ?? 0n) > available;
+  // "That is more than your Salapi balance of $X (≈ Y XLM).", or the reserve or the fee when that keeps it out of reach.
+  const shortfallLine = shortfall ? lineForShortfall(locale, shortfall, usdPerXlm,
+    limit => copy("That is more than your Salapi balance of {amount}.").replace("{amount}", limit)) : null;
+  // A quick amount above what can be spent with the fee is off, so no tap leads straight to an error (AmountCard max).
+  const presetOff = (value: string) => usableStroops !== null && !!usdPerXlm && (marketUsdToStroops(value, usdPerXlm) ?? 0n) > usableStroops;
   const canContribute = !pending && pool?.ok === true && cents !== null && cents >= 100 && amountError === null
     && amountStroops !== null && available !== null;
 
@@ -208,7 +207,8 @@ export default function TransparencyScreen({ initialPhase = "view", from }: { in
         }
         if (!result.ok && isInsufficientBalance(result)) {
           // The server's check includes the network fee: its answer, with its limit, goes under the amount.
-          setServerShortfall({ amount, reason: result.reason, spendableStroops: result.spendableStroops, reserveStroops: result.reserveStroops });
+          setServerShortfall({ amount, reason: result.reason, spendableStroops: result.spendableStroops, limitStroops: result.limitStroops,
+            reserveStroops: result.reserveStroops, feeStroops: result.feeStroops });
           spending.refresh();
           return;
         }
