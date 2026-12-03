@@ -41,6 +41,7 @@ function render(locale: Locale, liveData?: LiveData) {
     require(name: string) {
       if (name === "react") return React;
       if (name === "react/jsx-runtime") return jsxRuntime;
+      if (name === "react-dom") return { createPortal: (node: unknown) => node };
       if (name === "next/link") return { default: ({ href, children, ...props }: Record<string, unknown>) => React.createElement("a", { href, ...props }, children as React.ReactNode) };
       if (name === "next/image") return { default: (props: Record<string, unknown>) => {
         const { src, alt, width, height, fill, priority, sizes, ...imageProps } = props;

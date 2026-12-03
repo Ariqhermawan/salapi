@@ -37,10 +37,13 @@ for (const width of [320, 390, 1280]) test(`invitation review discloses exact XL
   const invitation = page.getByRole("dialog", { name: "Review invitation", exact: true });
   const terms = invitation.locator("dl");
   await expect(terms).toContainText("Share per round");
-  await expect(terms).toContainText("22.3076923 Testnet XLM");
-  await expect(terms).toContainText("89.2307692 Testnet XLM");
+  // The host's dollars (the create screen's fixed Testnet equivalent) with the exact XLM beside them.
+  await expect(terms).toContainText("$2.50");
+  await expect(terms).toContainText("22.3076923 XLM");
+  await expect(terms).toContainText("$10.00");
+  await expect(terms).toContainText("89.2307692 XLM");
   await expect(terms).toContainText("Weekly");
-  await expect(page.getByText(/Illustrative display only: share/)).toBeVisible();
+  await expect(page.getByText(/Illustrative display only: share/)).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
   expect(await terms.evaluate(node => node.scrollWidth <= node.clientWidth + 1)).toBe(true);
   await page.screenshot({ path: testInfo.outputPath(`invitation-${width}.png`), fullPage: true });

@@ -39,7 +39,6 @@
 .sheet h2 { margin:0 0 12px; color:#171717; font-size:17px; font-weight:700; text-align:center; }
 .row { display:flex; justify-content:space-between; gap:16px; padding:12px 0; border-bottom:1px solid #eceef2; color:#737985; font-size:12px; line-height:17px; }
 .row strong { color:#171717; font-weight:600; text-align:right; }
-.row .feeAddress { max-width:70%; overflow-wrap:anywhere; font-size:10px; }
 .sheetNote { margin:14px 0; color:#737985; font-size:11px; line-height:16px; }
 .sheet :global(.sl-btn) { width:100%; border-radius:999px; }
 .done { display:grid; gap:14px; margin:22px 14px; padding:24px 18px; border:1px solid #e5e7eb; border-radius:20px; background:#fff; text-align:center; }
@@ -71,7 +70,6 @@
 .stateCard h2 { margin: 0; }
 .bankNote { margin: 12px 4px 0; color: #5c5c5c; font: 400 14px/20px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; text-align: center; }
 .bankNote button { font-size: 14px; line-height: 20px; }
-.feeAddress { max-width: 62%; overflow-wrap: anywhere; font-size: 12px !important; line-height: 16px !important; }
 .receiptNote { margin: 0; padding: 12px 0; border-top: 1px solid #ebebeb; color: #5c5c5c; font: 400 14px/20px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; }
 .explorerRow { display: flex; align-items: center; min-height: 44px; padding: 12px 0; border-top: 1px solid #ebebeb; color: #335cff; font: 500 16px/24px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; text-decoration: none; }
 .sheetNote { margin: 12px 0; color: #5c5c5c; font: 400 14px/20px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; }

@@ -26,7 +26,7 @@
 .recentList { display:grid; margin-top:4px; }
 .recentList button { display:flex; min-width:0; min-height:60px; align-items:center; gap:12px; padding:10px 0; border:0; border-bottom:1px solid var(--sl-line); background:transparent; color:var(--sl-ink); font:inherit; font-size:16px; font-weight:500; line-height:24px; text-align:left; }
 .recentList button:last-child { border-bottom:0; }
-.recentList button:active { opacity:.65; }
+.recentList button:active { opacity:.7; }
 .suggestionDetails { display:grid; min-width:0; flex:1; gap:2px; }
 .suggestionDetails > span:last-child { color:var(--sl-sub); font-size:11px; font-weight:450; line-height:15px; font-variant-numeric:tabular-nums; }
 .prototypeInitials { display:inline-flex; width:40px; height:40px; flex:0 0 40px; align-items:center; justify-content:center; border-radius:50%; background:var(--sl-tint); color:var(--sl-ink); font:inherit; font-size:16px; font-weight:500; line-height:24px; }
@@ -147,12 +147,13 @@
   font-variant-numeric: tabular-nums;
   letter-spacing: -.025em;
   cursor: pointer;
-  transition: background .18s, border-color .18s, transform .18s;
+  transition: background-color 150ms ease-out, border-color 150ms ease-out, scale 150ms ease-out;
 }
 
 .preset[aria-pressed="true"] { border-color: #adc8ff; background: #e3edff; color: #1d4ed8; }
-.preset:hover { background: #eaf1ff; }
-.preset:active { transform: translateY(1px); }
+/* DESIGN.md "Motion": hover only where there is a pointer, and a pressed control scales. */
+@media (hover: hover) and (pointer: fine) { .preset:hover { background: #eaf1ff; } }
+.preset:active { scale: 0.96; }
 
 .recipientField { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--sl-line); }
 .recipientHelp { margin: 7px 0 0; color: var(--sl-sub); font-size: 11px; line-height: 1.5; }
@@ -183,23 +184,7 @@
 }
 .usernameInput:focus-within { outline: 2px solid #2563eb; outline-offset: 2px; }
 .usernameInput input:focus-visible { outline: none; }
-.usernameInput input::placeholder, .claimInput::placeholder { color: #94a0b3; opacity: 1; }
-
-.claim { margin-top: 12px; }
-.claim > div { display: flex; align-items: center; gap: 8px; margin-top: 7px; }
-.claimInput {
-  box-sizing: border-box;
-  width: 100%;
-  min-width: 0;
-  min-height: 44px;
-  padding: 10px 12px;
-  border: 1px solid #dfe6f0;
-  border-radius: 12px;
-  background: #fff;
-  color: #0c1730;
-  font-family: inherit;
-  font-size: 16px;
-}
+.usernameInput input::placeholder { color: #94a0b3; opacity: 1; }
 
 .actions { display: grid; gap: 2px; margin-top: 14px; }
 .notice {
@@ -335,7 +320,6 @@
 .footer { display: flex; align-items: center; justify-content: center; margin-top: 18px; padding-top: 4px; }
 
 .amountInput:focus-visible,
-.claimInput:focus-visible,
 .preset:focus-visible,
 .explorerLink:focus-visible { outline: 2px solid #2563eb; outline-offset: 3px; }
 
@@ -382,7 +366,6 @@
 .amountError { margin-top:8px; }
 .addMoney { margin-top:4px; }
 .formNote { margin:4px 4px 0; color:#5c5c5c; font:400 14px/20px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; text-align:center; }
-.claim > div > input { flex:1; }
 .receiptNote { margin:0; padding:12px 0; border-top:1px solid #ebebeb; color:#5c5c5c; font:400 14px/20px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; }
 .screen .receiptDetails { margin:0; padding:12px 0; border-top:1px solid #ebebeb; color:#5c5c5c; font:400 14px/20px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; }
 .screen .receiptDetails > summary { color:#171717; font-weight:500; }

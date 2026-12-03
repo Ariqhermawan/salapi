@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { homeCauseHref, homeCausePicks, homeCauseProgress, homePickCategories, openHomeCauses, readHomeCausePages, readPublicHomeCauses, type HomeCause } from "../lib/home-campaigns.ts";
+import { homeCauseHref, homeCausePicks, homeCauseProgress, homePickCategories, openHomeCauses, readHomeCausePages, readHomeListedCauses, readPublicHomeCauses, type HomeCause } from "../lib/home-campaigns.ts";
 
 const now = 2_000_000;
 const contractId = "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABSC4";
@@ -78,6 +78,46 @@ test("Home merges Cause v2 into verified Cause v1 discovery", async () => {
     const catalog = await readPublicHomeCauses(new AbortController().signal);
     assert.deepEqual(catalog.causes.map(row => row.id), ["v2-2", "1"]);
     assert.equal(homeCauseHref(catalog.causes[0].id), "/cause/v2-2");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+// Live bug (3 Dec 2026): no Cause v2 cause was open (one awaiting proof, one scheduled), so Home's picks were empty while
+// Causes listed both. Home asks the browse scope whether anything is listed before it says "No causes yet".
+test("Home tells none-open from none-listed through the catalogs' browse scope", async () => {
+  const originalFetch = globalThis.fetch;
+  const seen: string[] = [];
+  const answer = (v1: unknown[][], v2: unknown[][], fail = "") => async (input: RequestInfo | URL) => {
+    const url = String(input);
+    seen.push(url);
+    if (fail && url.startsWith(fail)) return new Response("{}", { status: 503 });
+    if (url.startsWith("/api/public/cause-campaign-v1/catalog")) {
+      const page = Number(new URL(url, "https://salapi.invalid").searchParams.get("before") === "0" ? 0 : 1);
+      return Response.json({ ok: true, page: { contractId, now: String(now), nextBefore: page + 1 < v1.length ? "7" : null, causes: v1[page] } });
+    }
+    const offset = Number(new URL(url, "https://salapi.invalid").searchParams.get("offset"));
+    const page = offset / 20;
+    return Response.json({ ok: true, page: { contractId, now: String(now), nextOffset: page + 1 < v2.length ? String(offset + 20) : null, causes: v2[page] } });
+  };
+  try {
+    globalThis.fetch = answer([[]], [[cause("4", { state: "AwaitingProof" } as Partial<HomeCause>)]]) as typeof fetch;
+    assert.equal(await readHomeListedCauses(new AbortController().signal), true);
+    assert.ok(seen.every(url => url.includes("scope=browse")), "only the browse scope is asked");
+
+    // An empty first page with a cursor is followed before saying none.
+    globalThis.fetch = answer([[], [cause("9")]], [[]]) as typeof fetch;
+    assert.equal(await readHomeListedCauses(new AbortController().signal), true);
+
+    globalThis.fetch = answer([[]], [[], []]) as typeof fetch;
+    assert.equal(await readHomeListedCauses(new AbortController().signal), false);
+
+    // One catalog unreadable and the other empty: unknown, never "none".
+    globalThis.fetch = answer([[]], [[]], "/api/public/cause-campaign-v2/catalog") as typeof fetch;
+    await assert.rejects(readHomeListedCauses(new AbortController().signal));
+    // One catalog unreadable but the other lists a cause: something is listed.
+    globalThis.fetch = answer([[cause("3")]], [[]], "/api/public/cause-campaign-v2/catalog") as typeof fetch;
+    assert.equal(await readHomeListedCauses(new AbortController().signal), true);
   } finally {
     globalThis.fetch = originalFetch;
   }

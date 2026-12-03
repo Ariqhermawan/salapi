@@ -49,6 +49,23 @@ export const ENTRY_COPY = {
   "Market price unavailable": ["Hindi available ang presyo sa merkado", "Harga pasar tidak tersedia", "Chưa có giá thị trường"],
   "Balance hidden": ["Nakatago ang balanse", "Saldo disembunyikan", "Đã ẩn số dư"],
   "Balance shown in {name}. Change": ["Ipinapakita ang balanse sa {name}. Palitan", "Saldo ditampilkan dalam {name}. Ganti", "Số dư hiển thị bằng {name}. Đổi"],
+  "Your Testnet wallet": ["Ang Testnet wallet mo", "Wallet Testnet kamu", "Ví Testnet của bạn"],
+  "Loading wallet balance": ["Kinukuha ang balanse ng wallet", "Memuat saldo wallet", "Đang tải số dư ví"],
+  // The currency and Prices sheets (source `Home08.tsx`, `BottomSheet`)
+  "Show balance in": ["Ipakita ang balance sa", "Tampilkan saldo dalam", "Hiển thị số dư bằng"],
+  "Balance currency": ["Currency ng balance", "Mata uang saldo", "Đơn vị tiền của số dư"],
+  "Prices": ["Mga presyo", "Harga", "Giá"],
+  "Prices by": ["Presyo mula sa", "Harga dari", "Giá từ"],
+  "Updated": ["Na-update", "Diperbarui", "Cập nhật"],
+  "Unavailable": ["Hindi available", "Tidak tersedia", "Không khả dụng"],
+  "Refresh prices": ["I-refresh ang presyo", "Segarkan harga", "Làm mới giá"],
+  "Refreshing prices…": ["Nire-refresh ang presyo…", "Menyegarkan harga…", "Đang làm mới giá…"],
+  "Refreshing · showing last known prices": ["Nire-refresh · huling alam na presyo ang ipinapakita", "Menyegarkan · menampilkan harga terakhir yang diketahui", "Đang làm mới · hiển thị giá gần nhất"],
+  "Loading market prices…": ["Kinukuha ang mga presyo sa merkado…", "Memuat harga pasar…", "Đang tải giá thị trường…"],
+  "Market prices unavailable": ["Hindi available ang mga presyo sa merkado", "Harga pasar tidak tersedia", "Chưa có giá thị trường"],
+  "Last known prices · stale": ["Huling alam na presyo · luma na", "Harga terakhir yang diketahui · usang", "Giá gần nhất · đã cũ"],
+  "Current market prices": ["Kasalukuyang presyo sa merkado", "Harga pasar saat ini", "Giá thị trường hiện tại"],
+  "USDC and local currency values are estimates. This wallet holds Testnet XLM, not USDC; Testnet XLM has no monetary value. Quotes refresh every 60 seconds while this app is visible.": ["Tantiya lang ang halaga sa USDC at lokal na pera. Testnet XLM ang laman ng wallet na ito, hindi USDC; walang halagang pera ang Testnet XLM. Nire-refresh ang presyo kada 60 segundo habang nakabukas ang app.", "Nilai USDC dan mata uang lokal hanyalah perkiraan. Wallet ini berisi XLM Testnet, bukan USDC; XLM Testnet tidak punya nilai uang. Harga diperbarui setiap 60 detik selama aplikasi ini terlihat.", "Giá trị USDC và tiền địa phương chỉ là ước tính. Ví này giữ XLM Testnet, không phải USDC; XLM Testnet không có giá trị tiền tệ. Giá được làm mới mỗi 60 giây khi ứng dụng đang hiển thị."],
   // The cause peek (source `CausePeek.tsx`)
   // The cause's own Donate button: Tagalog says "Mag-donate" here, "Donate" on the tab bar (source `TabBar.tsx`).
   "Donate": ["Mag-donate", "Donasi", "Quyên góp"],

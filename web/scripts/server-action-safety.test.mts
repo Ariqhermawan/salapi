@@ -331,7 +331,7 @@ test("prepared signing rechecks Testnet, exact call arguments, expiry and review
   }
 });
 
-function actionsSetup(options: { result?: Result; preview?: boolean; reveal?: boolean; viewer?: string | null; viewerResolver?: () => Promise<string | null>; members?: string[]; roomByCode?: number; recipient?: string; signerPublicKey?: string; availableStroops?: string; prototypeToken?: string; v42Contract?: string | null } = {}) {
+function actionsSetup(options: { result?: Result; preview?: boolean; reveal?: boolean; viewer?: string | null; viewerResolver?: () => Promise<string | null>; members?: string[]; roomByCode?: number; recipient?: string; signerPublicKey?: string; availableStroops?: string; prototypeToken?: string; v42Contract?: string | null; demoSigner?: boolean; supabase?: boolean } = {}) {
   const calls = { signers: 0, sends: 0, status: 0, transferArgs: null as unknown[] | null,
     intentCreates: 0, intentConsumes: 0, prepared: 0, preparedSubmissions: 0,
     preparedXdr: null as string | null, preparedArgs: null as unknown[] | null, submittedArgs: null as unknown[] | null,
@@ -385,7 +385,7 @@ function actionsSetup(options: { result?: Result; preview?: boolean; reveal?: bo
       },
       submittedTransactionStatus: async () => { calls.status++; return options.result ?? { ok: false, pending: true, hash, error: "Isolated unknown" }; } },
     "@/lib/server/userWallet": {
-      getSigner: async () => { calls.signers++; return { publicKey: "sender-public", secret: "isolated-secret", demo: false }; },
+      getSigner: async () => { calls.signers++; return { publicKey: "sender-public", secret: "isolated-secret", demo: options.demoSigner ?? false }; },
       getAuthenticatedSigner: async (expectedOwnerId?: string) => { if (expectedOwnerId !== undefined) assert.equal(expectedOwnerId, ownerId); calls.signers++; return { publicKey: options.signerPublicKey ?? arisanSender, secret: "isolated-authenticated-secret", demo: false }; },
       currentArisanPublicKey: options.viewerResolver ?? (async () => options.viewer === undefined ? "sender-public" : options.viewer),
     },
@@ -407,7 +407,7 @@ function actionsSetup(options: { result?: Result; preview?: boolean; reveal?: bo
     },
     "@/lib/server/accountSpending": { readAccountSpending: async () => { calls.spendingReads++; return { ok: true, ownerId, balance: { availableStroops: options.availableStroops ?? "999999999999999999" } }; } },
     "@/lib/server/arisanGatherings": { saveArisanGathering: async () => ({ ok: true }), notifyArisanScheduleUpdate: async () => ({ ok: true, notifiedMembers: 2 }) },
-    "@/lib/money": money, "@/lib/arisan-gatherings": { validArisanMapsUrl: () => true }, "./disaster-actions": {}, "@/lib/supabase/env": {}, "@/lib/supabase/admin": {},
+    "@/lib/money": money, "@/lib/arisan-gatherings": { validArisanMapsUrl: () => true }, "./disaster-actions": {}, "@/lib/supabase/env": { supabaseConfigured: () => options.supabase ?? true }, "@/lib/supabase/admin": {},
     "@/lib/local-preview": { isLocalPreview: options.preview ?? false }, "@/lib/arisan-list": { arisanRoomPage },
     "@/lib/recipient-review": { ...recipientReview, recipientReviewError: (resolved: string, expected?: string) => expected !== undefined && resolved !== expected ? "Recipient changed" : null },
     "@/lib/server/arisanCommitment": { deriveArisanSecret: () => new Uint8Array(32), createArisanCommitment: () => new Uint8Array(32) },
@@ -417,6 +417,17 @@ function actionsSetup(options: { result?: Result; preview?: boolean; reveal?: bo
   const api = moduleFrom<Record<string, (...args: unknown[]) => Promise<Result>>>(actionsCode, dependencies, { crypto: { getRandomValues: (value: Uint8Array) => value.fill(2), randomUUID: () => "11111111-1111-4111-8111-111111111111" } });
   return { api, calls, setRecipient: (value: string) => { currentRecipient = value; } };
 }
+test("a visitor without a session never registers or renames a username on the shared demo signer", async () => {
+  const { api, calls } = actionsSetup({ result: { ok: true, hash }, demoSigner: true });
+  for (const method of ["registerUsername", "renameUsername"]) {
+    const result = await api[method]("jamal_r");
+    assert.equal(result.ok, false, method); assert.equal(result.error, "Sign in to claim a username.", method);
+  }
+  assert.equal(calls.sends, 0); assert.deepEqual(calls.usernameCache, []);
+  // Only a deployment without accounts (offline demo) keeps the demo signer's username path.
+  const offline = actionsSetup({ result: { ok: true, hash }, demoSigner: true, supabase: false });
+  assert.equal((await offline.api.registerUsername("jamal_r")).ok, true);
+});
 test("confirmed username claims and renames refresh the suggestion cache", async () => {
   const { api, calls } = actionsSetup({ result: { ok: true, hash } });
   await api.registerUsername("jamal_r");

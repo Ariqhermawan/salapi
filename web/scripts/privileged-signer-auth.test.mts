@@ -61,6 +61,7 @@ function setup(replies: Reply[]) {
     "@stellar/stellar-sdk": { StrKey },
     "@/lib/server/userWallet": wallet, "@/lib/server/arisanAuthorization": authorization,
     "@/lib/server/walletUsernameCache": { cacheVerifiedWalletUsername: async () => {} },
+    "@/lib/supabase/env": { supabaseConfigured: () => true, supabaseAdminConfigured: () => true },
     "@/lib/server/stellar": { arisanRoomsId: () => "isolated-room",
       sc: { u32: (value: unknown) => value, addr: (value: unknown) => value },
       invokeAs: async () => { calls.invokes++; return { ok: false, pending: true, hash: "a".repeat(64), error: "Pending" }; },

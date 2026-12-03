@@ -5,8 +5,8 @@ import type { Locale } from "./config";
 export const WALLET_PARITY_COPY = {
   // Shared
   "Back": ["Bumalik", "Kembali", "Quay lại"],
-  "Done": ["Tapos", "Selesai", "Xong"],
-  "Share": ["Ibahagi", "Bagikan", "Chia sẻ"],
+  "Done": ["Tapos na", "Selesai", "Xong"],
+  "Share": ["I-share", "Bagikan", "Chia sẻ"],
   "Continue": ["Magpatuloy", "Lanjut", "Tiếp tục"],
   "Copied": ["Nakopya", "Disalin", "Đã sao chép"],
   "Couldn’t copy": ["Hindi makopya", "Tidak bisa menyalin", "Không thể sao chép"],
@@ -18,9 +18,9 @@ export const WALLET_PARITY_COPY = {
   "View on Stellar": ["Tingnan sa Stellar", "Lihat di Stellar", "Xem trên Stellar"],
   "Date": ["Petsa", "Tanggal", "Ngày"],
   "Just now": ["Ngayon lang", "Baru saja", "Vừa xong"],
-  "Amount": ["Halaga", "Nominal", "Số tiền"],
-  "From": ["Mula kay", "Dari", "Từ"],
-  "To": ["Para kay", "Ke", "Đến"],
+  "Amount": ["Halaga", "Jumlah", "Số tiền"],
+  "From": ["Mula sa", "Dari", "Từ"],
+  "To": ["Sa", "Ke", "Đến"],
   "You": ["Ikaw", "Kamu", "Bạn"],
   "Your wallet": ["Iyong wallet", "Wallet kamu", "Ví của bạn"],
   "Network": ["Network", "Jaringan", "Mạng"],
@@ -30,7 +30,7 @@ export const WALLET_PARITY_COPY = {
   "Retry": ["Subukan muli", "Coba lagi", "Thử lại"],
   "Try again": ["Subukan muli", "Coba lagi", "Thử lại"],
   "Open Activity": ["Buksan ang Activity", "Buka Aktivitas", "Mở Hoạt động"],
-  "Add money": ["Magdagdag ng pera", "Tambah uang", "Nạp tiền"],
+  "Add money": ["Magdagdag ng pera", "Isi saldo", "Nạp tiền"],
   "Coming soon": ["Malapit na", "Segera hadir", "Sắp ra mắt"],
   "Choose a currency": ["Pumili ng currency", "Pilih mata uang", "Chọn loại tiền"],
   "Currency": ["Currency", "Mata uang", "Loại tiền"],
@@ -45,6 +45,8 @@ export const WALLET_PARITY_COPY = {
   "No one matches “{text}”.": ["Walang tumutugma sa “{text}”.", "Tidak ada yang cocok dengan “{text}”.", "Không ai khớp với “{text}”."],
   "Available {amount}": ["Available {amount}", "Tersedia {amount}", "Khả dụng {amount}"],
   "More than your balance of {amount}.": ["Higit sa iyong balanse na {amount}.", "Melebihi saldo kamu sebesar {amount}.", "Nhiều hơn số dư {amount} của bạn."],
+  "{amount} available": ["{amount} ang available", "{amount} tersedia", "{amount} khả dụng"],
+  "Salapi fee": ["Bayad sa Salapi", "Biaya Salapi", "Phí Salapi"],
 
   // Receive
   "QR code for @{username}": ["QR code para kay @{username}", "Kode QR untuk @{username}", "Mã QR cho @{username}"],
@@ -55,6 +57,26 @@ export const WALLET_PARITY_COPY = {
   "USDC unavailable for this wallet": ["Hindi available ang USDC para sa wallet na ito", "USDC tidak tersedia untuk wallet ini", "USDC không khả dụng cho ví này"],
   "Your wallet has enough Testnet balance for Stellar’s reserve and trustline setup fee.": ["May sapat na Testnet balance ang wallet mo para sa reserve ng Stellar at bayad sa trustline setup.", "Wallet kamu punya saldo Testnet cukup untuk cadangan Stellar dan biaya pengaturan trustline.", "Ví có đủ số dư Testnet cho khoản dự trữ của Stellar và phí thiết lập trustline."],
   "More Testnet balance is required to cover Stellar’s reserve for this trustline and its network fee.": ["Kailangan ng mas maraming Testnet balance para sa reserve ng Stellar para sa trustline na ito at sa network fee nito.", "Diperlukan saldo Testnet lebih banyak untuk cadangan Stellar bagi trustline ini dan biaya jaringannya.", "Cần thêm số dư Testnet để trả khoản dự trữ của Stellar cho trustline này và phí mạng."],
+  "Couldn’t copy the address": ["Hindi makopya ang address", "Alamat tidak bisa disalin", "Không thể sao chép địa chỉ"],
+  "This wallet is not active on Stellar Testnet yet. Finish wallet setup before sharing this address.": ["Hindi pa aktibo sa Stellar Testnet ang wallet na ito. Tapusin ang wallet setup bago ibahagi ang address na ito.", "Wallet ini belum aktif di Stellar Testnet. Selesaikan pengaturan wallet sebelum membagikan alamat ini.", "Ví này chưa hoạt động trên Stellar Testnet. Hoàn tất thiết lập ví trước khi chia sẻ địa chỉ này."],
+  "Finish wallet setup": ["Tapusin ang wallet setup", "Selesaikan pengaturan wallet", "Hoàn tất thiết lập ví"],
+
+  // Server messages the wallet screens show as sent (app/usdc-wallet-actions.ts); listed so each one is translated.
+  "Sign in to use your personal Testnet wallet.": ["Mag-sign in para magamit ang personal mong Testnet wallet.", "Masuk untuk memakai wallet Testnet pribadi kamu.", "Đăng nhập để dùng ví Testnet cá nhân."],
+  "Your personal Testnet wallet is not ready yet.": ["Hindi pa handa ang personal mong Testnet wallet.", "Wallet Testnet pribadi kamu belum siap.", "Ví Testnet cá nhân của bạn chưa sẵn sàng."],
+  "Your Testnet wallet could not be loaded.": ["Hindi ma-load ang Testnet wallet mo.", "Wallet Testnet kamu tidak dapat dimuat.", "Không tải được ví Testnet của bạn."],
+  "Your Testnet wallet is not active yet.": ["Hindi pa aktibo ang Testnet wallet mo.", "Wallet Testnet kamu belum aktif.", "Ví Testnet của bạn chưa hoạt động."],
+  "The Testnet USDC balance is unavailable.": ["Hindi available ang Testnet USDC balance.", "Saldo USDC Testnet tidak tersedia.", "Không có số dư USDC Testnet."],
+  "The Testnet USDC balance is unavailable. Retry before sending or withdrawing.": ["Hindi available ang Testnet USDC balance. Subukan muli bago magpadala o mag-withdraw.", "Saldo USDC Testnet tidak tersedia. Coba lagi sebelum mengirim atau menarik.", "Không có số dư USDC Testnet. Thử lại trước khi gửi hoặc rút."],
+  "Your signed-in wallet changed. Reload this page before sharing a receive link.": ["Nagbago ang naka-sign in na wallet. I-reload ang pahinang ito bago magbahagi ng receive link.", "Wallet yang masuk telah berubah. Muat ulang halaman ini sebelum membagikan tautan terima.", "Ví đã đăng nhập đã thay đổi. Tải lại trang này trước khi chia sẻ liên kết nhận."],
+  "USDC setup could not be confirmed. Refresh the wallet state before trying again.": ["Hindi makumpirma ang USDC setup. I-refresh ang status ng wallet bago subukan muli.", "Pengaturan USDC tidak dapat dikonfirmasi. Muat ulang status wallet sebelum mencoba lagi.", "Không xác nhận được thiết lập USDC. Làm mới trạng thái ví trước khi thử lại."],
+  "Your saved wallet changed. Reload before enabling USDC.": ["Nagbago ang naka-save na wallet. I-reload bago i-enable ang USDC.", "Wallet tersimpan telah berubah. Muat ulang sebelum mengaktifkan USDC.", "Ví đã lưu đã thay đổi. Tải lại trước khi bật USDC."],
+  "Your wallet is not active on Testnet yet.": ["Hindi pa aktibo sa Testnet ang wallet mo.", "Wallet kamu belum aktif di Testnet.", "Ví của bạn chưa hoạt động trên Testnet."],
+  "Circle has not authorized this wallet's USDC trustline. Use another wallet or contact support.": ["Hindi pinahintulutan ng Circle ang USDC trustline ng wallet na ito. Gumamit ng ibang wallet o makipag-ugnayan sa support.", "Circle belum mengizinkan trustline USDC wallet ini. Gunakan wallet lain atau hubungi dukungan.", "Circle chưa cấp quyền trustline USDC cho ví này. Hãy dùng ví khác hoặc liên hệ hỗ trợ."],
+  "The wallet needs more Testnet balance to cover the Stellar reserve for this trustline and its network fee.": ["Kailangan ng wallet ng mas maraming Testnet balance para sa reserve ng Stellar para sa trustline na ito at sa network fee nito.", "Wallet memerlukan saldo Testnet lebih banyak untuk cadangan Stellar bagi trustline ini dan biaya jaringannya.", "Ví cần thêm số dư Testnet để trả khoản dự trữ của Stellar cho trustline này và phí mạng."],
+  "The setup transaction was confirmed, but the trustline is still syncing. Refresh the wallet state.": ["Nakumpirma ang setup transaction, pero nagsi-sync pa ang trustline. I-refresh ang status ng wallet.", "Transaksi pengaturan sudah terkonfirmasi, tetapi trustline masih disinkronkan. Muat ulang status wallet.", "Giao dịch thiết lập đã được xác nhận nhưng trustline vẫn đang đồng bộ. Làm mới trạng thái ví."],
+  "The setup status is still unknown. Refresh the wallet state before trying again.": ["Hindi pa alam ang status ng setup. I-refresh ang status ng wallet bago subukan muli.", "Status pengaturan belum diketahui. Muat ulang status wallet sebelum mencoba lagi.", "Chưa rõ trạng thái thiết lập. Làm mới trạng thái ví trước khi thử lại."],
+  "USDC could not be enabled. Refresh the wallet state and try again.": ["Hindi ma-enable ang USDC. I-refresh ang status ng wallet at subukan muli.", "USDC tidak dapat diaktifkan. Muat ulang status wallet lalu coba lagi.", "Không bật được USDC. Làm mới trạng thái ví rồi thử lại."],
 
   // Top up
   "QRIS, virtual account or card": ["QRIS, virtual account o card", "QRIS, virtual account, atau kartu", "QRIS, tài khoản ảo hoặc thẻ"],
@@ -82,7 +104,7 @@ export const WALLET_PARITY_COPY = {
   "Get 20 Circle-issued USDC from Circle’s public faucet": ["Kumuha ng 20 Circle-issued USDC mula sa public faucet ng Circle", "Dapatkan 20 USDC dari faucet publik Circle", "Nhận 20 USDC do Circle phát hành từ faucet công khai của Circle"],
 
   // Withdraw
-  "Withdraw": ["Mag-withdraw", "Tarik", "Rút tiền"],
+  "Withdraw": ["Mag-withdraw", "Tarik dana", "Rút tiền"],
   "To an Indonesian bank account": ["Sa bank account sa Indonesia", "Ke rekening bank Indonesia", "Đến tài khoản ngân hàng Indonesia"],
   "To a Philippine bank account": ["Sa bank account sa Pilipinas", "Ke rekening bank Filipina", "Đến tài khoản ngân hàng Philippines"],
   "To a crypto wallet on Stellar": ["Sa crypto wallet sa Stellar", "Ke wallet kripto di Stellar", "Đến ví crypto trên Stellar"],
@@ -112,7 +134,8 @@ export const WALLET_PARITY_COPY = {
   "The memo must be 28 bytes or fewer.": ["Dapat 28 byte o mas kaunti ang memo.", "Memo maksimal 28 byte.", "Memo phải từ 28 byte trở xuống."],
   "Enter a valid numeric Stellar memo ID.": ["Maglagay ng tamang numeric Stellar memo ID.", "Masukkan ID memo Stellar berupa angka yang valid.", "Nhập ID memo Stellar dạng số hợp lệ."],
   "Check the address and the memo. A withdrawal can’t be reversed.": ["Suriin ang address at memo. Hindi na maibabalik ang withdrawal.", "Periksa alamat dan memo. Penarikan tidak dapat dibatalkan.", "Kiểm tra địa chỉ và memo. Lệnh rút không thể hoàn lại."],
-  "Amount · USD · {amount} available": ["Halaga · USD · {amount} available", "Nominal · USD · {amount} tersedia", "Số tiền · USD · khả dụng {amount}"],
+  "Amount · USD · {amount} available": ["Halaga · USD · {amount} available", "Jumlah · USD · {amount} tersedia", "Số tiền · USD · khả dụng {amount}"],
+  "Amount · USD": ["Halaga · USD", "Jumlah · USD", "Số tiền · USD"],
   "Withdrawal amounts": ["Mga halaga ng withdrawal", "Nominal penarikan", "Số tiền rút"],
   "Max": ["Max", "Maks", "Tối đa"],
   "That is more than the {amount} you have available.": ["Higit iyan sa {amount} na available sa iyo.", "Itu melebihi {amount} yang tersedia untuk kamu.", "Số đó nhiều hơn {amount} bạn đang có."],

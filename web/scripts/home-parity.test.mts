@@ -5,8 +5,9 @@ import { HOME_COPY, homeCopy } from "../lib/i18n/revamp-home.ts";
 import { LOCALES } from "../lib/i18n/config.ts";
 import { parse } from "postcss";
 
-// Tagalog writes "donor" as English does, so a donor count row matches its own key there.
-const SHARED_WITH_ENGLISH = new Set(["Status", "{count} donor", "{count} donors"]);
+// Tagalog writes "donor" as English does, so a donor count row matches its own key there, and keeps "Wallet" as the
+// source's `tl.ts` does ("Wallet": "Wallet").
+const SHARED_WITH_ENGLISH = new Set(["Status", "{count} donor", "{count} donors", "Wallet"]);
 
 test("home copy covers four languages and keeps currency separate from language", () => {
   for (const phrase of Object.keys(HOME_COPY)) {
@@ -79,8 +80,9 @@ test("Home actions and cause tiles retain the prototype's mobile layout", () => 
   assert.ok(home.includes('href="/vaults"'));
   assert.ok(home.includes('href="/vault"'));
   assert.match(vaultRoute, /return <TransparencyScreen \/>/);
-  assert.match(vaultScreen, /searchParams\.get\("tab"\) === "activity"/);
+  // The Home tile's bare /vault opens Activity (prototype, 2 Dec); the tabs write ?tab= into the address.
+  assert.match(vaultScreen, /const activityView = vaultTabFromParams\(searchParams\) === "activity";/);
   assert.match(vaultScreen, /aria-selected=\{activityView === \(tab === "activity"\)\}/);
-  assert.match(vaultScreen, /if \(tab === "activity"\) params\.set\("tab", "activity"\)/);
+  assert.match(vaultScreen, /params\.set\("tab", tab\)/);
   assert.match(home, /<strong>\{copy\("Social feed"\)\}<\/strong>/);
 });

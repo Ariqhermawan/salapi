@@ -303,6 +303,12 @@ export const DISASTER_VAULT_COPY = {
   "The Testnet receipt could not be read right now. Try again in a moment.": ["Hindi mabasa ang Testnet receipt sa ngayon. Subukan muli maya-maya.", "Tanda terima Testnet tidak dapat dibaca saat ini. Coba lagi sebentar lagi.", "Hiện không đọc được biên nhận Testnet. Hãy thử lại sau giây lát."],
   "This link may be old, or the contribution was made from another wallet.": ["Maaaring luma na ang link na ito, o mula sa ibang wallet ang kontribusyon.", "Tautan ini mungkin sudah lama, atau kontribusinya dibuat dari wallet lain.", "Liên kết này có thể đã cũ, hoặc khoản đóng góp được thực hiện từ ví khác."],
   "Open the vault": ["Buksan ang vault", "Buka vault", "Mở kho quỹ"],
+  "No contributions in the last {days} days": ["Walang kontribusyon sa nakaraang {days} araw", "Tidak ada kontribusi dalam {days} hari terakhir", "Không có khoản đóng góp nào trong {days} ngày qua"],
+  "{n} contribution in the last {days} days": ["{n} kontribusyon sa nakaraang {days} araw", "{n} kontribusi dalam {days} hari terakhir", "{n} khoản đóng góp trong {days} ngày qua"],
+  "{n} contributions in the last {days} days": ["{n} kontribusyon sa nakaraang {days} araw", "{n} kontribusi dalam {days} hari terakhir", "{n} khoản đóng góp trong {days} ngày qua"],
+  "No payouts in the last {days} days": ["Walang payout sa nakaraang {days} araw", "Tidak ada pencairan dalam {days} hari terakhir", "Không có khoản chi nào trong {days} ngày qua"],
+  "Activity shows the last {days} days.": ["Ipinapakita ng Aktibidad ang nakaraang {days} araw.", "Aktivitas menampilkan {days} hari terakhir.", "Hoạt động hiển thị {days} ngày qua."],
+  "See the full record on Stellar Expert": ["Tingnan ang buong rekord sa Stellar Expert", "Lihat catatan lengkap di Stellar Expert", "Xem toàn bộ hồ sơ trên Stellar Expert"],
 } as const satisfies Record<string, readonly [string, string, string]>;
 
 // Category names arrive as plain strings from the NGO catalog, so an unlisted

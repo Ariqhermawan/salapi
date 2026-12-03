@@ -3,6 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
   RiArrowDownLine,
@@ -28,7 +29,7 @@ import { homeFit, homeGreetingWraps } from "@/lib/home-fit";
 import { useMarketPrices } from "@/components/MarketPricesProvider";
 import HomeDonationTicker from "@/components/HomeDonationTicker";
 import HomeCausePicks from "@/components/HomeCausePicks";
-import { openHomeCauses, type HomeCauseCatalog } from "@/lib/home-campaigns";
+import { openHomeCauses, type HomeCauseCatalog, type HomeListedCauses } from "@/lib/home-campaigns";
 import { estimateUsdc, formatMarketValue, validateMarketPrices, type MarketPriceResult } from "@/lib/market-prices";
 import type { Locale } from "@/lib/i18n/config";
 import styles from "./PrototypeHomeScreen.module.css";
@@ -99,13 +100,14 @@ function nativeStroops(value: string | undefined): bigint | null {
   return amount <= MAX_STROOPS ? amount : null;
 }
 
-function formatUsdc(amount: number): string {
-  return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(amount);
+/** A USDC figure as the source prints it beside its USDC chip: grouped, two decimals, no "$" (the chip names the unit). */
+function formatUsdcFigure(amount: number): string {
+  return new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(amount);
 }
 
 function zeroDisplay(currency: BalanceCurrency): string {
   if (currency === "XLM") return "0";
-  if (currency === "USDC") return formatUsdc(0);
+  if (currency === "USDC") return formatUsdcFigure(0);
   const details = currency === "PHP" ? { locale: "en-PH", digits: 2 } : currency === "IDR" ? { locale: "id-ID", digits: 0 } : { locale: "vi-VN", digits: 0 };
   return new Intl.NumberFormat(details.locale, { style: "currency", currency, minimumFractionDigits: details.digits, maximumFractionDigits: details.digits }).format(0);
 }
@@ -116,7 +118,7 @@ function displayEstimate(stroops: string, amount: bigint, currency: BalanceCurre
   if (amount === 0n) return zeroDisplay(currency);
   if (currency === "USDC") {
     const estimate = estimateUsdc(stroops, prices);
-    return estimate === null ? null : formatUsdc(estimate);
+    return estimate === null ? null : formatUsdcFigure(estimate);
   }
   return formatMarketValue(stroops, prices, FIAT_LOCALES[currency]);
 }
@@ -137,7 +139,7 @@ export type PrototypeHomeLiveData = {
   walletError: string;
   vaultBalanceStroops: string | null;
   vaultLoading: boolean;
-  catalog: HomeCauseCatalog & { status: "loading" | "ready" | "unavailable" };
+  catalog: HomeCauseCatalog & { status: "loading" | "ready" | "unavailable"; listed?: HomeListedCauses };
   onRetryWallet: () => void;
   onRetryCatalog: () => void;
 };
@@ -251,9 +253,8 @@ export default function PrototypeHomeScreen({ liveData }: { liveData?: Prototype
 
   return <div ref={homeRef} className={`${styles.home}${liveData ? ` ${styles.liveHome}` : ""}`} data-fit="full" data-testid={liveData ? "home-dashboard" : "prototype-home"}>
     <header className={styles.greeting}>
-      <Link href="/you" className={styles.mark} aria-label={copy("Your account")}>
-        <Image src="/salapi-mark-prototype.svg" alt="Salapi" width={28} height={28} priority />
-      </Link>
+      {/* The mark is a picture, not a control (source `Home08`). */}
+      <span className={styles.mark}><Image src="/salapi-mark-prototype.svg" alt="Salapi" width={28} height={28} priority /></span>
       <div className={styles.greetingTitle}><h1 ref={greetingRef} title={greeting}>{greeting}</h1></div>
       <Link href="/learn" className={styles.round} aria-label={copy("Help")}><RiQuestionLine size={24} aria-hidden="true" /></Link>
       <Link href="/notifications" className={`${styles.round} ${newNotification ? styles.hasNotification : ""}`} aria-label={copy("Notifications")}>
@@ -261,7 +262,7 @@ export default function PrototypeHomeScreen({ liveData }: { liveData?: Prototype
       </Link>
     </header>
 
-    <section className={styles.balance} aria-label={liveData ? "Your Testnet wallet" : "Total balance"}>
+    <section className={styles.balance} aria-label={liveData ? entry("Your Testnet wallet") : "Total balance"}>
       <div className={styles.balanceHeader}>
         <span><span className={styles.balanceLabel}>{liveData?.guest ? copy("Wallet") : copy("Total balance")}</span><span className={styles.testnet}>Testnet</span></span>
         <span className={styles.stellar} role="img" aria-label="Powered by Stellar" />
@@ -280,7 +281,7 @@ export default function PrototypeHomeScreen({ liveData }: { liveData?: Prototype
           <Link href="/you/security" className={styles.priceLine}>{copy("Hidden. Show it in Security")}</Link>
         </> :
           liveData.walletError ? <div role="status"><button type="button" className={styles.walletRetry} onClick={liveData.onRetryWallet}>{liveData.walletError} {copy("Retry")}</button></div> :
-            liveData.walletLoading ? <div className={styles.balanceLoading} role="status" aria-label="Loading wallet balance"><span className={styles.balanceSkeleton} aria-hidden="true" /></div> :
+            liveData.walletLoading ? <div className={styles.balanceLoading} role="status" aria-label={entry("Loading wallet balance")}><span className={styles.balanceSkeleton} aria-hidden="true" /></div> :
               !walletHasBalance || walletStroops === null ? <p className={styles.liveBalanceState} role="status">{copy("Your wallet balance is unavailable.")}</p> : <>
                 <div className={styles.balanceAmount} data-native-stroops={walletStroops.toString()}>
                   <strong data-home-balance data-balance-currency={currency} aria-live="polite">
@@ -295,7 +296,7 @@ export default function PrototypeHomeScreen({ liveData }: { liveData?: Prototype
                     onClick={() => setPricesOpen(true)}>
                     <span>{currency === "USDC"
                       ? `≈ ${formatXlmDisplay(walletStroops, 2)} XLM`
-                      : usdcEstimate === null ? pricesLoading ? entry("Loading market price…") : entry("Market price unavailable") : `≈ ${formatUsdc(usdcEstimate)} USDC`}</span>
+                      : usdcEstimate === null ? pricesLoading ? entry("Loading market price…") : entry("Market price unavailable") : `≈ ${formatUsdcFigure(usdcEstimate)} USDC`}</span>
                     <RiInformationLine size={16} aria-hidden="true" />
                   </button>}
               </>}
@@ -335,7 +336,7 @@ export default function PrototypeHomeScreen({ liveData }: { liveData?: Prototype
         </div>
       </section>}
 
-    {liveData ? <HomeCausePicks causes={openCauses} now={liveData.catalog.now} loading={liveData.catalog.status === "loading"}
+    {liveData ? <HomeCausePicks causes={openCauses} listed={liveData.catalog.listed ?? null} now={liveData.catalog.now} loading={liveData.catalog.status === "loading"}
       unavailable={liveData.catalog.status === "unavailable"} onRetry={liveData.onRetryCatalog} /> : <section className={styles.causes} aria-labelledby="prototype-home-causes">
       <div className={styles.sectionHeading}>
         <h2 id="prototype-home-causes">{copy("Causes")}</h2>
@@ -383,33 +384,33 @@ export default function PrototypeHomeScreen({ liveData }: { liveData?: Prototype
       <button type="button" aria-label="Dismiss update notice" onClick={() => window.history.replaceState(null, "", "/app")}>×</button>
     </div> : null}
 
-    {(!liveData || !liveData.guest) && currencyOpen ? <BottomSheet title="Show balance in" onClose={() => setCurrencyOpen(false)}>
-      <div className={styles.currencyOptions} role="radiogroup" aria-label="Balance currency">
+    {(!liveData || !liveData.guest) && currencyOpen ? <BottomSheet title={entry("Show balance in")} onClose={() => setCurrencyOpen(false)}>
+      <div className={styles.currencyOptions} role="radiogroup" aria-label={entry("Balance currency")}>
         {(liveData ? BALANCE_CURRENCIES : BALANCE_CURRENCIES.slice(0, 2)).map(option => <button key={option.id} type="button" role="radio" aria-checked={currency === option.id} onClick={() => { saveBalanceCurrency(option.id); setCurrencyOpen(false); }}>
           <span><Image src={`/home-money/${option.id.toLowerCase()}.svg`} alt="" width={24} height={24} className={styles.currencyIcon} />{option.id} · {option.name}</span><i className={styles.radio} />
         </button>)}
       </div>
     </BottomSheet> : null}
 
-    {(!liveData || !liveData.guest) && pricesOpen ? <BottomSheet title="Prices" onClose={() => setPricesOpen(false)}>
+    {(!liveData || !liveData.guest) && pricesOpen ? <BottomSheet title={entry("Prices")} onClose={() => setPricesOpen(false)}>
       {liveData ? <>
         <p className={styles.priceStatus} role="status" data-price-status={checkedPrices.status}>
-          {pricesLoading ? checkedPrices.status === "stale" ? "Refreshing · showing last known prices" : checkedPrices.status === "unavailable" ? "Loading market prices…" : "Refreshing prices…" : checkedPrices.status === "unavailable" ? "Market prices unavailable" : checkedPrices.status === "stale" ? "Last known prices · stale" : "Current market prices"}
+          {entry(pricesLoading ? checkedPrices.status === "stale" ? "Refreshing · showing last known prices" : checkedPrices.status === "unavailable" ? "Loading market prices…" : "Refreshing prices…" : checkedPrices.status === "unavailable" ? "Market prices unavailable" : checkedPrices.status === "stale" ? "Last known prices · stale" : "Current market prices")}
         </p>
         <dl className={styles.priceRows}>
-          <div><dt><Image src="/home-money/xlm.svg" alt="" width={20} height={20} className={styles.moneyIcon} />XLM</dt><dd>{checkedPrices.status === "unavailable" ? "Unavailable" : formatUsdQuote(checkedPrices.assets.xlm.prices.usd)}</dd></div>
-          <div><dt><Image src="/home-money/usdc.svg" alt="" width={20} height={20} className={styles.moneyIcon} />USDC</dt><dd>{checkedPrices.status === "unavailable" ? "Unavailable" : formatUsdQuote(checkedPrices.assets.usdc.prices.usd)}</dd></div>
-          <div><dt>Updated</dt><dd>{quoteTimeText ?? "Unavailable"}</dd></div>
+          <div><dt><Image src="/home-money/xlm.svg" alt="" width={20} height={20} className={styles.moneyIcon} />XLM</dt><dd>{checkedPrices.status === "unavailable" ? entry("Unavailable") : formatUsdQuote(checkedPrices.assets.xlm.prices.usd)}</dd></div>
+          <div><dt><Image src="/home-money/usdc.svg" alt="" width={20} height={20} className={styles.moneyIcon} />USDC</dt><dd>{checkedPrices.status === "unavailable" ? entry("Unavailable") : formatUsdQuote(checkedPrices.assets.usdc.prices.usd)}</dd></div>
+          <div><dt>{entry("Updated")}</dt><dd>{quoteTimeText ?? entry("Unavailable")}</dd></div>
         </dl>
-        <p className={styles.priceSource}>Prices by <a href="https://www.coingecko.com" target="_blank" rel="noopener noreferrer">
+        <p className={styles.priceSource}>{entry("Prices by")} <a href="https://www.coingecko.com" target="_blank" rel="noopener noreferrer">
           <span className={styles.coingeckoLockup} role="img" aria-label="CoinGecko">
             <Image src="/home-money/coingecko-mark.png" alt="" width={16} height={16} className={styles.coingeckoMark} />
             <span className={styles.coingeckoWord} aria-hidden="true" />
           </span>
         </a></p>
-        <p className={styles.quoteNote}>USDC and local currency values are estimates. This wallet holds Testnet XLM, not USDC; Testnet XLM has no monetary value. Quotes refresh every 60 seconds while this app is visible.</p>
+        <p className={styles.quoteNote}>{entry("USDC and local currency values are estimates. This wallet holds Testnet XLM, not USDC; Testnet XLM has no monetary value. Quotes refresh every 60 seconds while this app is visible.")}</p>
         <button className={styles.refresh} type="button" disabled={pricesLoading} onClick={() => { void refreshPrices(true); }}>
-          {!pricesLoading && <RiRefreshLine size={18} aria-hidden="true" />}{pricesLoading ? "Refreshing prices…" : "Refresh prices"}
+          {!pricesLoading && <RiRefreshLine size={18} aria-hidden="true" />}{entry(pricesLoading ? "Refreshing prices…" : "Refresh prices")}
         </button>
       </> : <>
         <dl className={styles.priceRows}>
@@ -462,12 +463,17 @@ function CauseCard({ cause, featured }: { cause: PrototypeCause; featured: boole
   </Link>;
 }
 
+/** A bottom sheet over the whole phone, tab bar included (source `BottomSheet`): it is drawn in the phone layer,
+ *  not inside Home's own box, so its foot is the phone's foot and the dimmed page covers everything behind it. */
 function BottomSheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
-  return <div className={styles.backdrop} role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) onClose(); }}>
+  const [host, setHost] = useState<HTMLElement | null>(null);
+  useEffect(() => { setHost(document.getElementById("phone-layer")); }, []);
+  const sheet = <div className={styles.backdrop} role="presentation" data-testid="home-sheet" onMouseDown={event => { if (event.target === event.currentTarget) onClose(); }}>
     <section className={styles.sheet} role="dialog" aria-modal="true" aria-label={title}>
       <div className={styles.sheetHandle} aria-hidden="true" />
       <h2>{title}</h2>
       {children}
     </section>
   </div>;
+  return host ? createPortal(sheet, host) : null;
 }

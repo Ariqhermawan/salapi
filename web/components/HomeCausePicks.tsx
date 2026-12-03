@@ -27,7 +27,7 @@ import {
 import { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useT } from "@/components/I18nProvider";
-import { homeCauseHref, homeCausePickList, homeCausePicks, homeCauseProgress, homePickCategories, type HomeCause, type HomePickKind } from "@/lib/home-campaigns";
+import { homeCauseHref, homeCausePickList, homeCausePicks, homeCauseProgress, homePickCategories, type HomeCause, type HomeListedCauses, type HomePickKind } from "@/lib/home-campaigns";
 import CausePeek from "@/components/CausePeek";
 import { homeCopy } from "@/lib/i18n/revamp-home";
 import { PROTOTYPE_CATEGORY_ASSETS } from "@/lib/prototype-causes";
@@ -39,8 +39,12 @@ const PICKS = {
   almost: { label: "Almost there", Icon: RiFlag2Fill },
 };
 
-export default function HomeCausePicks({ causes, now, loading, unavailable, onRetry }: {
-  causes: HomeCause[]; now: string; loading: boolean; unavailable: boolean; onRetry: () => void;
+export default function HomeCausePicks({ causes, listed = null, now, loading, unavailable, onRetry }: {
+  /** The open causes (funding, not paused, before the deadline, under the goal): only these are picks. */
+  causes: HomeCause[];
+  /** Whether "See all" lists any cause at all (open or not): false only when the catalog is known to be empty. */
+  listed?: HomeListedCauses;
+  now: string; loading: boolean; unavailable: boolean; onRetry: () => void;
 }) {
   const { locale } = useT();
   const copy = (phrase: string) => homeCopy(locale, phrase);
@@ -52,6 +56,9 @@ export default function HomeCausePicks({ causes, now, loading, unavailable, onRe
   const category = requested && categories.includes(requested) ? requested : "All";
   const picks = homeCausePicks(causes, category, now);
   const browseHref = category === "All" ? "/causes" : `/causes?c=${encodeURIComponent(category)}`;
+  // With no open cause, "No causes yet" is said only when the catalog is known to list none; otherwise causes exist
+  // (waiting for proof, in review, paying out) and Home says none is open for donations right now.
+  const noneListed = causes.length === 0 && listed === false;
   // A tap on a card opens the peek over Home with that tag's causes (source `Home08`). It is kept in the address,
   // pushed as an entry of its own: the phone's back closes it and leaves Home where it was.
   const requestedPick = search.get("pick");
@@ -99,7 +106,7 @@ export default function HomeCausePicks({ causes, now, loading, unavailable, onRe
     <div className={styles.heading}>
       <h2 id="prototype-home-causes">{copy("Causes")}</h2>
       {categories.length > 2 && <CategoryPicker categories={categories} value={category} onChange={changeCategory} copy={copy} />}
-      {causes.length > 0 && <Link href={browseHref}>{copy("See all")}</Link>}
+      {(causes.length > 0 || listed === true) && <Link href={browseHref}>{copy("See all")}</Link>}
     </div>
     {loading || unavailable ? <section className={styles.state} aria-labelledby="prototype-home-causes">
       <div role="status">{copy(loading ? "Loading Testnet causes…" : "Causes could not be loaded. Please try again.")}</div>
@@ -128,15 +135,17 @@ export default function HomeCausePicks({ causes, now, loading, unavailable, onRe
           </span>
         </button>;
       })}
-    </div> : <section className={styles.state} aria-labelledby="prototype-home-causes" data-empty={!causes.length || undefined}>
+    </div> : <section className={styles.state} aria-labelledby="prototype-home-causes" data-empty={!causes.length || undefined}
+      data-testid={causes.length ? undefined : "home-causes-empty"} data-listed={causes.length ? undefined : noneListed ? "none" : "some"}>
       <div className={styles.emptyContent}>
         {!causes.length && <span className={styles.emptyArt}><Image src="/illustrations/empty-causes.png" alt="" width={128} height={128} unoptimized /></span>}
         <div className={styles.emptyMessage} role="status">
-          <h2>{copy(causes.length ? "No picks in this category." : "No causes yet")}</h2>
-          {!causes.length && <p>{copy("Start the first one.")}</p>}
+          <h2>{copy(causes.length ? "No picks in this category." : noneListed ? "No causes yet" : "No causes open right now")}</h2>
+          {!causes.length && <p>{copy(noneListed ? "Start the first one." : "Causes taking donations show here.")}</p>}
         </div>
         {!causes.length && <div className={styles.createSlot}>
           <button type="button" className={styles.create} onClick={() => router.push("/create")}>{copy("Create cause")}</button>
+          {!noneListed && <Link href="/causes" className={styles.seeAllCauses}>{copy("See all causes")}</Link>}
         </div>}
       </div>
     </section>}

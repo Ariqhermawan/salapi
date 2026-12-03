@@ -9,6 +9,8 @@
   const languageKey = "salapi-lp-language";
   const localeKey = "salapi_locale";
   const veilKey = "salapi-lp-veil";
+  const statsRow = document.querySelector(".lp-stats");
+  let stats = null;
   const languages = ["en", "id", "tl"];
   const copy = {
     en: {
@@ -17,7 +19,7 @@
       sub1: "Community money, with a clearer view of every step.", artAlt: "Two people sharing a blue heart", sub2: "Give with proof, save together, and send by name.",
       linksLabel: "Try Salapi", linkCauses: "Give with clarity", linkVaults: "Save together", linkSend: "Send by @",
       phoneLabel: "Salapi’s Home screen on a phone", back: "Back to Salapi’s home page", language: "Language", loading: "Loading",
-      statsLabel: "Salapi in numbers", statOrganizers: "Registered organizers", statCauses: "Causes", statRaised: "Total raised", statDonors: "Donors", statsNote: "Sample figures",
+      statsLabel: "Salapi in numbers", statOrganizers: "Registered organizers", statCauses: "Causes", statRaised: "Total raised", statDonors: "Donors",
       tabsLabel: "Pages", tabHome: "Home", tabApp: "Try the App",
     },
     id: {
@@ -26,7 +28,7 @@
       sub1: "Uang komunitas, tiap langkahnya terlihat jelas.", artAlt: "Dua orang berbagi hati biru", sub2: "Donasi dengan bukti, arisan, dan kirim lewat nama.",
       linksLabel: "Coba Salapi", linkCauses: "Donasi transparan", linkVaults: "Menabung bersama", linkSend: "Kirim ke @",
       phoneLabel: "Layar Beranda Salapi di ponsel", back: "Kembali ke halaman utama Salapi", language: "Bahasa", loading: "Memuat",
-      statsLabel: "Salapi dalam angka", statOrganizers: "Penggalang terdaftar", statCauses: "Galang dana", statRaised: "Total terkumpul", statDonors: "Donatur", statsNote: "Angka contoh",
+      statsLabel: "Salapi dalam angka", statOrganizers: "Penggalang terdaftar", statCauses: "Galang dana", statRaised: "Total terkumpul", statDonors: "Donatur",
       tabsLabel: "Halaman", tabHome: "Beranda", tabApp: "Coba aplikasinya",
     },
     tl: {
@@ -35,7 +37,7 @@
       sub1: "Pera ng komunidad, malinaw ang bawat hakbang.", artAlt: "Dalawang taong naghahatian ng asul na puso", sub2: "Donasyong may patunay, ipon, padala sa pangalan.",
       linksLabel: "Subukan ang Salapi", linkCauses: "Donasyong malinaw", linkVaults: "Ipon ng grupo", linkSend: "Padala sa @",
       phoneLabel: "Ang Home screen ng Salapi sa telepono", back: "Bumalik sa home page ng Salapi", language: "Wika", loading: "Naglo-load",
-      statsLabel: "Salapi sa mga numero", statOrganizers: "Rehistradong organizer", statCauses: "Fundraiser", statRaised: "Nalikom", statDonors: "Donor", statsNote: "Halimbawa lang",
+      statsLabel: "Salapi sa mga numero", statOrganizers: "Rehistradong organizer", statCauses: "Fundraiser", statRaised: "Nalikom", statDonors: "Donor",
       tabsLabel: "Mga pahina", tabHome: "Home", tabApp: "Subukan ang App",
     },
   };
@@ -71,6 +73,7 @@
       button.setAttribute("aria-pressed", String(button.dataset.language === lang));
     });
     slot?.setAttribute("aria-label", words.phoneLabel);
+    renderStats();
     document.querySelector(".lp-back")?.setAttribute("aria-label", words.back);
     const veilText = veil?.querySelector(".lp-veil-text");
     if (veilText) veilText.textContent = words.loading;
@@ -91,26 +94,64 @@
     });
   }
 
+  // The landing's own address: "/" where production serves it at the root, "/landing" elsewhere. Its two pages and
+  // the way back stay on that address (source site.ts `lpHref`), so a shared link never moves to a second URL.
+  const home = location.pathname === "/" ? "/" : "/landing";
+  const appHref = (screen = "") => `${home}?view=app${screen && screen !== "/app" ? `#${screen}` : ""}`;
+  document.querySelectorAll('[data-tab="hero"], .lp-back').forEach((link) => link.setAttribute("href", home));
+  document.querySelector('[data-tab="app"]')?.setAttribute("href", appHref());
+  document.querySelectorAll("[data-leave]").forEach((link) => {
+    const target = new URL(link.getAttribute("href") || "", location.href);
+    if (target.searchParams.get("view") === "app") link.setAttribute("href", appHref(target.hash.slice(1)));
+  });
+
+  // The phone page's screen lives after the "#" (source: the prototype's screen is in its hash): any app screen opens
+  // from a shared link, and the address follows the screen the visitor moves to, so a reload stays there.
+  const appScreen = /^\/(?!(?:api|_next|auth|admin|landing)(?:[/?#]|$))[A-Za-z0-9/_.~-]*$/;
   function appRouteFromHash() {
     if (!appPage || !location.hash) return "/app";
     try {
       const route = new URL(location.hash.slice(1), location.origin);
-      if (route.origin === location.origin && /^\/(?:app|causes|vaults|send|docs)(?:\/|$)/.test(route.pathname)) return route.pathname + route.search;
+      if (route.origin === location.origin && appScreen.test(route.pathname)) return route.pathname + route.search;
     } catch {}
     return "/app";
   }
-  const appRoute = appRouteFromHash();
+  function followFrame() {
+    let path, search;
+    try { path = frame.contentWindow.location.pathname; search = frame.contentWindow.location.search; } catch { return; }
+    if (!appScreen.test(path)) return;
+    const screen = path + search;
+    const hash = screen === "/app" || screen === "/" ? "" : `#${screen}`;
+    if (location.hash !== hash) history.replaceState(history.state, "", location.pathname + location.search + hash);
+  }
+  function watchFrame() {
+    try {
+      const view = frame.contentWindow;
+      for (const method of ["pushState", "replaceState"]) {
+        const original = view.history[method];
+        view.history[method] = function (...args) { const result = original.apply(this, args); followFrame(); return result; };
+      }
+      view.addEventListener("popstate", followFrame);
+    } catch {}
+    followFrame();
+  }
+  const frameSrc = frame?.dataset.src || "/app";
   let frameReady = Promise.resolve();
   if (frame && appPage) {
-    const target = new URL(appRoute, location.href).href;
-    let current = "";
-    try { current = frame.contentWindow.location.href; } catch {}
-    if (current !== target || frame.contentDocument?.readyState !== "complete") {
-      frameReady = new Promise((resolve) => {
-        frame.addEventListener("load", resolve, { once: true });
-        frame.src = appRoute;
-      });
-    }
+    frame.addEventListener("load", watchFrame);
+    // One load, at the screen the address names (the HTML carries no src, so nothing is loaded and then cancelled).
+    frameReady = new Promise((resolve) => {
+      frame.addEventListener("load", resolve, { once: true });
+      frame.src = appRouteFromHash();
+    });
+    // A screen change the history hooks miss (the app may replace them after load) is still caught within a second.
+    setInterval(() => { if (!document.hidden) followFrame(); }, 1000);
+  } else if (frame) {
+    // The hero shows the phone only from 640 px wide; a phone never loads the app behind a hidden picture.
+    const wide = window.matchMedia("(min-width: 640px)");
+    const show = () => { if (wide.matches && !frame.getAttribute("src")) frame.src = frameSrc; };
+    show();
+    wide.addEventListener?.("change", show);
   }
 
   const savedLanguage = (() => {
@@ -127,6 +168,45 @@
   });
   window.addEventListener("hashchange", () => {
     if (frame && appPage) frame.src = appRouteFromHash();
+  });
+
+  // The four figures are real Stellar Testnet counts (owner decision, 2026-12-02). Until they arrive the row keeps its
+  // room, hidden; a figure that could not be counted is left out, and with none the row goes. Nothing stands in.
+  function numberLocale() { return root.lang === "id" ? "id-ID" : root.lang === "tl" ? "en-PH" : "en-US"; }
+  function xlmFigure(stroops) {
+    const value = BigInt(stroops);
+    const whole = value / 10000000n;
+    const hundredths = (value % 10000000n) / 100000n;
+    const format = new Intl.NumberFormat(numberLocale());
+    if (whole >= 1000n || hundredths === 0n) return `${format.format(whole)} XLM`;
+    const point = format.formatToParts(1.5).find((part) => part.type === "decimal")?.value ?? ".";
+    return `${format.format(whole)}${point}${String(hundredths).padStart(2, "0")} XLM`;
+  }
+  function renderStats() {
+    if (!statsRow || !stats) return;
+    const format = new Intl.NumberFormat(numberLocale());
+    const figures = {
+      organizers: Number.isSafeInteger(stats.organizers) ? format.format(stats.organizers) : null,
+      causes: Number.isSafeInteger(stats.causes) ? format.format(stats.causes) : null,
+      raised: typeof stats.raisedStroops === "string" && /^(?:0|[1-9]\d{0,38})$/.test(stats.raisedStroops) ? xlmFigure(stats.raisedStroops) : null,
+      donors: Number.isSafeInteger(stats.donors) ? format.format(stats.donors) : null,
+    };
+    let shown = 0;
+    statsRow.querySelectorAll("[data-stat]").forEach((figure) => {
+      const value = figures[figure.dataset.stat];
+      figure.hidden = value === null;
+      if (value !== null) { figure.querySelector("dd").textContent = value; shown += 1; }
+    });
+    statsRow.dataset.state = shown ? "ready" : "off";
+  }
+  const statsReady = !statsRow || appPage ? Promise.resolve() : fetch("/api/public/landing-stats", {
+    headers: { Accept: "application/json" }, credentials: "omit", signal: AbortSignal.timeout?.(8000),
+  }).then((response) => (response.ok ? response.json() : null)).then((body) => {
+    stats = body?.ok === true && body.stats && typeof body.stats === "object" ? body.stats : {};
+    renderStats();
+  }).catch(() => {
+    stats = {};
+    renderStats();
   });
 
   const isReduced = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
@@ -171,9 +251,9 @@
   if (device && slot && !appPage) {
     device.inert = true;
     slot.setAttribute("role", "img");
-    slot.addEventListener("click", () => leaveTo("/landing?view=app", slot));
+    slot.addEventListener("click", () => leaveTo(appHref(), slot));
     slot.addEventListener("keydown", (event) => {
-      if (event.key === "Enter" || event.key === " ") { event.preventDefault(); leaveTo("/landing?view=app", slot); }
+      if (event.key === "Enter" || event.key === " ") { event.preventDefault(); leaveTo(appHref(), slot); }
     });
   }
 
@@ -202,6 +282,7 @@
   }
   const heroReady = Promise.all([
     document.fonts?.ready ?? Promise.resolve(),
+    statsReady,
     decoded("/landing/assets/heart-art-line.png"),
     ...(window.matchMedia("(min-width: 640px)").matches ? [decoded("/landing/assets/hand-blue.webp")] : []),
   ]);

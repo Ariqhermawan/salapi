@@ -6,6 +6,7 @@ import ts from "typescript";
 import { AuthSessionMissingError, isAuthSessionMissingError } from "@supabase/supabase-js";
 import { WALLET_PARITY_COPY, walletMessage, walletText, type WalletParityKey } from "../lib/i18n/wallet-parity.ts";
 import { safeAppFallback } from "../lib/ui/app-navigation.ts";
+import { usdShort } from "../lib/ui/usd-short.ts";
 import { parseWalletActivityDetailId, type WalletActivityItem } from "../lib/wallet-activity.ts";
 
 const compile = (path: string) => ts.transpileModule(readFileSync(new URL(path, import.meta.url), "utf8"), {
@@ -172,7 +173,42 @@ test("wallet inputs stay at 16 px or more so iOS Safari never zooms on focus", (
   assert.match(amount, /\.input \{[^}]*font: 500 56px\/64px/);
   const send = readFileSync(new URL("../components/screens/SendScreen.tsx", import.meta.url), "utf8");
   assert.match(send, /<input id="send-recipient" className=\{kit\.input\}/);
-  assert.match(send, /className=\{kit\.input\} id="send-claim"/);
   const withdraw = readFileSync(new URL("../components/screens/UsdcWithdrawScreen.tsx", import.meta.url), "utf8");
   assert.equal((withdraw.match(/<input id="usdc-withdraw-(?:address|memo)" className=\{kit\.input\}/g) ?? []).length, 2);
+});
+
+test("Send has no inline username claim, so no visitor can start a server-signed registration from it", () => {
+  const send = readFileSync(new URL("../components/screens/SendScreen.tsx", import.meta.url), "utf8");
+  assert.doesNotMatch(send, /registerUsername|send-claim|doClaim|Choose your username/);
+  // The only client that imported registerUsername was Send; with no client reference Next does not expose it as an action.
+  for (const path of ["../components/screens/ReceiveScreen.tsx", "../components/screens/UsdcWithdrawScreen.tsx", "../components/screens/PrototypeTopUpScreen.tsx"])
+    assert.doesNotMatch(readFileSync(new URL(path, import.meta.url), "utf8"), /registerUsername/);
+});
+
+test("sending and success headings print dollars as the source's usdShort, exactly and without floats", () => {
+  for (const [typed, shown] of [["5", "$5"], ["5.00", "$5"], ["3.3", "$3.30"], ["3.30", "$3.30"], ["1.5", "$1.50"], ["0.05", "$0.05"],
+    ["1234.5", "$1,234.50"], ["999999.99", "$999,999.99"], ["5.", "$5"]] as const) assert.equal(usdShort(typed), shown, typed);
+  const send = readFileSync(new URL("../components/screens/SendScreen.tsx", import.meta.url), "utf8");
+  assert.match(send, /const pendingAmount = headingAmount\(/);
+  assert.match(send, /displayAmount: headingAmount\(recipient\.input\)/);
+});
+
+test("the Send review names the recipient wallet in the short lower-case form and Salapi's fee as free", () => {
+  const send = readFileSync(new URL("../components/screens/SendScreen.tsx", import.meta.url), "utf8");
+  assert.match(send, /<small>\{walletShortAddress\(recipient\.address\)\}<\/small>/);
+  assert.match(send, /<dt>\{w\("Salapi fee"\)\}<\/dt><dd><span>\{m\("Free"\)\}<\/span><\/dd>/);
+  assert.equal(walletText("id", "{amount} available", { amount: "$2,412.26" }), "$2,412.26 tersedia");
+  const css = readFileSync(new URL("../components/screens/SendRevamp.module.css", import.meta.url), "utf8");
+  assert.doesNotMatch(css, /translateY\(1px\)/);
+  assert.doesNotMatch(css.replace(/@media \(hover: hover\) and \(pointer: fine\) \{[^}]*\}[^}]*\}/g, ""), /:hover/);
+});
+
+test("Withdraw says it is checking the balance once, and names the sender and the memo on its receipt", () => {
+  const withdraw = readFileSync(new URL("../components/screens/UsdcWithdrawScreen.tsx", import.meta.url), "utf8");
+  assert.equal((withdraw.match(/w\("Checking your USDC balance…"\)/g) ?? []).length, 1);
+  assert.match(withdraw, /name: `@\$\{handle\}`, you: w\("You"\)/);
+  assert.match(withdraw, /sentMemo \? ` · \$\{w\("Memo"\)\.toLowerCase\(\)\} \$\{sentMemo\}` : ""/);
+  assert.doesNotMatch(withdraw, /feeAddress/);
+  assert.equal(walletText("id", "Withdraw"), "Tarik dana");
+  assert.equal(walletText("id", "Add money"), "Isi saldo");
 });

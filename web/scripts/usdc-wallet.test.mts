@@ -177,7 +177,8 @@ test("scoped Add money and Withdraw screens contain no native-XLM token label; R
 test("USDC withdrawal review and receipt disclose the Salapi fee and fee wallet", () => {
   const withdraw = source("../components/screens/UsdcWithdrawScreen.tsx");
   assert.match(withdraw, /<span className=\{kit\.rowLabel\}>\{w\("Salapi withdrawal fee"\)\}<\/span>/);
-  assert.match(withdraw, /\{w\("Fee destination"\)\}<\/span><strong className=\{`\$\{kit\.rowValue\} \$\{styles\.feeAddress\}`\}>\{prepared\.feeDestination\}<\/strong>/);
-  assert.match(withdraw, /\{w\("Fee destination"\)\}<\/span><strong className=\{`\$\{kit\.rowValue\} \$\{styles\.feeAddress\}`\}>\{receipt\.feeDestination\}<\/strong>/);
+  // The fee wallet stays disclosed on the review and the receipt, in the short form, and copies in full from the receipt.
+  assert.match(withdraw, /<ListRow label=\{w\("Fee destination"\)\} value=\{shortAddress\(prepared\.feeDestination\)\} \/>/);
+  assert.match(withdraw, /<CopyRow label=\{w\("Fee destination"\)\} shown=\{shortAddress\(receipt\.feeDestination\)\} text=\{receipt\.feeDestination\}/);
   assert.doesNotMatch(withdraw, /w\("Network fee"\)[^\n]*(?:prepared|receipt)\.feeUsdc/);
 });

@@ -44,8 +44,9 @@ test("Cause v1 source tabs and empty states fit a 390×844 viewport", async ({ p
 
 test("Cause v1 gallery, save, share and report auth unavailability preserve source interactions", async ({ page }) => {
   await openVisualHarness(page);
+  // Bookmarks belong to the account (useSavedCauses); without an account service nothing is kept in the browser.
   await page.getByRole("button", { name: "Save this cause" }).click();
-  await expect(page.getByRole("button", { name: "Remove from saved causes" })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("button", { name: "Save this cause" })).toHaveAttribute("aria-pressed", "false");
 
   await page.getByRole("button", { name: "Open photos, 3 in total" }).click();
   await expect(page.getByRole("dialog", { name: "Cause photos" })).toBeVisible();
