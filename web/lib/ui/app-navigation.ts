@@ -194,6 +194,21 @@ export function createAppNavigationTracker(win: Window) {
   return {
     start,
     canGoBack() { const current = trusted(); return !!current?.previous && registry.entries.some((entry) => entry.id === current.previous && entry.id !== current.id); },
+    /** Pathnames of the in-app history entries behind the current one, nearest first (one per entry). */
+    ancestors(): string[] {
+      const out: string[] = [];
+      const seen = new Set<string>();
+      let entry = trusted();
+      if (entry) seen.add(entry.id);
+      while (entry?.previous && out.length < MAX_ENTRIES) {
+        const previous = registry.entries.find((item) => item.id === entry!.previous);
+        if (!previous || seen.has(previous.id)) break;
+        seen.add(previous.id);
+        out.push(previous.pathname);
+        entry = previous;
+      }
+      return out;
+    },
     claimBack(): AppBackDecision {
       // router.back() completes asynchronously. Do not queue another traversal
       // against the same entry before popstate confirms the first one.
@@ -225,6 +240,7 @@ let tracker: ReturnType<typeof createAppNavigationTracker> | undefined;
 function clientTracker() { if (typeof window === "undefined") return undefined; return tracker ??= createAppNavigationTracker(window); }
 export function installAppNavigation() { return clientTracker()?.start() ?? (() => {}); }
 export function canGoBackInApp() { return clientTracker()?.canGoBack() ?? false; }
+export function appHistoryAncestors(): string[] { return clientTracker()?.ancestors() ?? []; }
 export function claimAppBack(): AppBackDecision { return clientTracker()?.claimBack() ?? "fallback"; }
 export function commitAppNavigation(pathname: string, query: string) { return clientTracker()?.commit(pathname, query) ?? null; }
 export function getNavigationEntrySnapshot() { return clientTracker()?.entrySnapshot() ?? ""; }

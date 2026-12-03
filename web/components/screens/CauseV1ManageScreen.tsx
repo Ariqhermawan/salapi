@@ -7,6 +7,8 @@ import { ArrowRight } from "@phosphor-icons/react";
 import { RiAddLine, RiArrowRightSLine, RiEdit2Line, RiHandHeartLine, RiInformationFill, RiSettings3Line, RiShieldCheckLine } from "@remixicon/react";
 import { AppBar, Btn, Ico, IconButton, PoweredByStellar } from "@/components/ui/kit";
 import { useGoBack } from "@/lib/ui/useGoBack";
+import { useExitFlow } from "@/lib/ui/useExitFlow";
+import { FLOW_EXITS } from "@/lib/flow-exit";
 import { useT } from "@/components/I18nProvider";
 import { useMarketPrices } from "@/components/MarketPricesProvider";
 import { estimateUsdc } from "@/lib/market-prices";
@@ -155,6 +157,7 @@ export default function CauseV1ManageScreen({ mode = "list", id = "", section = 
   const listMode = mode === "list";
   const back = useGoBack(listMode ? "/you" : mode === "hub" ? "/manage"
     : section === "goal" ? `/manage/v1-${id}/edit` : `/manage/v1-${id}`);
+  const exitFlow = useExitFlow();
   const [list, setList] = useState<{ causes: CauseV1Campaign[]; nextBefore: string | null } | null>(null);
   const [v2List, setV2List] = useState<{ causes: CauseV2Campaign[]; nextBefore: string | null } | null>(null);
   const [cause, setCause] = useState<ManageCause | null>(null);
@@ -359,7 +362,8 @@ export default function CauseV1ManageScreen({ mode = "list", id = "", section = 
       const submitted = await causeV1ConfirmGoalEdit(prepared.intentId);
       if (submitted.ok) {
         setNotice(c("Goal is now {goal}", { goal: usdCents(submitted.goalUsdCents) }));
-        router.replace(`/manage/v1-${id}/edit`); refresh(); return;
+        // Back to Details, which opened the goal form, rather than a second Details on top of it.
+        exitFlow(FLOW_EXITS.step(`/manage/v1-${id}/edit`, window.location.pathname)); refresh(); return;
       }
       if ("pending" in submitted && submitted.pending) {
         setPendingHash(submitted.hash); setPendingLink(submitted.link); setPendingKind("update_goal");

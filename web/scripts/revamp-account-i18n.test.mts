@@ -97,6 +97,8 @@ function render(name: ScreenName, locale: Locale, preview = true, props: Record<
       if (dependency === "@/lib/ui/theme") return { DEFAULT_THEME_CHOICE, THEME_CHOICES, readThemeChoice, saveThemeChoice, themeChoiceName };
       if (dependency === "@/lib/wallet-state") return { requireWalletState };
       if (dependency === "@/lib/ui/useGoBack") return { useGoBack: () => forbidden };
+      if (dependency === "@/lib/ui/useExitFlow") return { useExitFlow: () => forbidden };
+      if (dependency === "@/lib/flow-exit") return { FLOW_EXITS: { verify: (dest: string) => ({ dest, inFlow: () => false }) } };
       if (dependency === "@/lib/i18n/app-shell") return appShell;
       if (dependency === "@/lib/app-update") return { appUpdate: { apply: forbidden, check: forbidden }, useAppUpdate: () => "none" };
       if (dependency === "@/components/ui/kit") return kit;

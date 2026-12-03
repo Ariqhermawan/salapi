@@ -96,7 +96,8 @@ test("the amount step validates on the client and never shows raw stroops", () =
   assert.match(screen, /disabled=\{tooSmall \|\| insufficient \|\| busy/);
   assert.match(screen, /t\("Enter \$1 or more\."\)/);
   assert.match(screen, /t\("That is more than your Salapi balance of \{balance\}\."/);
-  assert.match(screen, /router\.push\(`\/topup\?next=\$\{encodeURIComponent\(amountPath\)\}`\)/);
+  // Add money goes through the Top up mark, so coming back pops to this Amount entry (prototype useAddMoney).
+  assert.match(screen, /const addMoney = useAddMoney\(\);/);
   assert.match(screen, /t\("Your wallet is empty"\)/);
   assert.match(screen, /t\("Your balance is under \$1"\)/);
   // Paused and ended causes say why instead of showing an active form.
