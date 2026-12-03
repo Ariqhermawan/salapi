@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createHash, webcrypto } from "node:crypto";
+import { createHash, randomBytes, webcrypto } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import ts from "typescript";
@@ -97,11 +97,18 @@ function harness(options: { exchange?: (token: string, raw: string) => Promise<v
     async exchange(token, raw) { calls.exchange.push({ token, raw }); await (options.exchange?.(token, raw)); },
     onBusy(value) { calls.busy.push(value); },
     onError() { calls.errors++; },
-  }, async () => { const nonce = await makeGoogleNonce(webcrypto as Crypto); nonces.push(nonce); return nonce; });
+  }, async () => {
+    // Same pairing as makeGoogleNonce (tested above), without WebCrypto's thread-pool timing, so these tests are
+    // deterministic on slow CI runners.
+    const raw = randomBytes(32).toString("hex");
+    const nonce = { raw, hashed: sha256(raw) };
+    nonces.push(nonce);
+    return nonce;
+  });
   return { gis, nonces, calls, button };
 }
 
-// Several macrotask turns: the re-arm awaits WebCrypto's digest before initializing again.
+// Let the controller's promise chain (nonce, exchange, re-arm) run to rest.
 const settle = async () => { for (let i = 0; i < 10; i++) await new Promise(resolve => setImmediate(resolve)); };
 
 test("the button is drawn only after GIS holds the hash of a ready nonce, with the official look", async () => {
