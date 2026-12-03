@@ -541,11 +541,11 @@ export default function DisasterControls({
                       : event.counterparty ? [{ wallet: event.counterparty, amount: event.amount ?? "0" }] : [];
                     // A list row reads like money (two decimals); the exact amount is on Stellar Expert.
                     const amount = vaultRowAmount(event.amount, "out") ?? `${event.hash.slice(0, 9)}…`;
-                    const estimate = event.amount ? formatMarketValue(event.amount, prices, currency) : null;
+                    // Source .vault-payout: the label and its line on the left, the amount over its date on the right.
                     return <div key={event.id} className={vault.payoutRow} aria-label={t("Payout. Two assigned partner wallets. {amount}.", { amount })}>
                       <div className={vault.payoutHead}>
-                        <span><strong>{copy("Pair payout")}</strong><br /><small>{dayOf(event)}</small></span>
-                        <b title={vaultExactAmount(event.amount) ?? undefined}>{amount}{estimate ? <small className={vault.rowEstimate}>≈ {estimate}</small> : null}</b>
+                        <span><strong>{copy("Pair payout")}</strong><small>{copy("Two assigned partner wallets")}</small></span>
+                        <span className={vault.payoutAmount}><b title={vaultExactAmount(event.amount) ?? undefined}>{amount}</b><small>{dayOf(event)}</small></span>
                       </div>
                       {recipients.map((partner, index) => <Link key={partner.wallet} className={vault.payoutPartner} href={`/ngo/${partner.wallet}`}
                         aria-label={t("Partner {n} · {wallet} · {amount} XLM", { n: index + 1, wallet: shortAddress(partner.wallet) ?? "", amount: formatXlmDisplay(partner.amount) })}>

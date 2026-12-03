@@ -35,4 +35,12 @@ test("Activity rows and the payout card use the rounded figures; guardian review
   assert.match(controls, /\{formatStroops\(proposal\.firstAmount\)\} XLM →/);
   assert.match(controls, /<dd>\{formatStroops\(state\.balance\)\} XLM<\/dd>/);
   assert.match(screen, /vaultShareLabel\(equalShares\[0\], equalShares\[1\], copy\("and"\)\)/);
+  // Source .vault-payout: label and line on the left, the amount over its date on the right, at the source's type sizes.
+  assert.match(controls, /<span className=\{vault\.payoutAmount\}><b title=\{vaultExactAmount\(event\.amount\) \?\? undefined\}>\{amount\}<\/b><small>\{dayOf\(event\)\}<\/small><\/span>/);
+  const css = readFileSync(new URL("../components/screens/VaultScreen.module.css", import.meta.url), "utf8");
+  const revamp = readFileSync(new URL("../components/screens/VaultsRevamp.module.css", import.meta.url), "utf8");
+  assert.match(css, /\.payoutHead strong \{[^}]*font-size: 16px; font-weight: 500; line-height: 24px/);
+  assert.match(css, /\.payoutHead b \{[^}]*font-size: 16px; font-weight: 500; line-height: 24px/);
+  assert.match(revamp, /\.vaultPayoutsTitle strong \{[^}]*font-size: 16px; font-weight: 500/);
+  assert.match(revamp, /\.vaultPayouts > header > b \{[^}]*font-size: 18px; font-weight: 500/);
 });

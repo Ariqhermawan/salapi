@@ -304,6 +304,7 @@ export const DISASTER_VAULT_COPY = {
   "This link may be old, or the contribution was made from another wallet.": ["Maaaring luma na ang link na ito, o mula sa ibang wallet ang kontribusyon.", "Tautan ini mungkin sudah lama, atau kontribusinya dibuat dari wallet lain.", "Liên kết này có thể đã cũ, hoặc khoản đóng góp được thực hiện từ ví khác."],
   "Open the vault": ["Buksan ang vault", "Buka vault", "Mở kho quỹ"],
   "and": ["at", "dan", "và"],
+  "Two assigned partner wallets": ["Dalawang itinalagang partner wallet", "Dua wallet mitra yang ditugaskan", "Hai ví đối tác được chỉ định"],
   "No contributions in the last {days} days": ["Walang kontribusyon sa nakaraang {days} araw", "Tidak ada kontribusi dalam {days} hari terakhir", "Không có khoản đóng góp nào trong {days} ngày qua"],
   "{n} contribution in the last {days} days": ["{n} kontribusyon sa nakaraang {days} araw", "{n} kontribusi dalam {days} hari terakhir", "{n} khoản đóng góp trong {days} ngày qua"],
   "{n} contributions in the last {days} days": ["{n} kontribusyon sa nakaraang {days} araw", "{n} kontribusi dalam {days} hari terakhir", "{n} khoản đóng góp trong {days} ngày qua"],
