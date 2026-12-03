@@ -1,16 +1,12 @@
 /* The section never gets shorter than what it holds (the picks' own floor, or the empty card), so on the shortest
    phone Home scrolls rather than slide the cards under the Arisan / Disaster Vault / Social feed tiles. */
 .causes { display:flex; flex:3 1 0; min-width:0; min-height:auto; flex-direction:column; margin-top:0; }
-.heading { position: relative; display: flex; flex: none; min-height: 28px; align-items: center; justify-content: space-between; gap: 8px; margin: 10px 0; padding: 0 4px; container-type: inline-size; }
+.heading { position: relative; display: flex; flex: none; min-height: 28px; align-items: center; justify-content: space-between; gap: 8px; margin: 10px 0; padding: 0 4px; }
 /* The Causes title is the source's t-h5 (`Home08`: `<h2 className="t-h5">`, index.css `font: 500 24px/32px`, no
-   letter-spacing) at every height: the source does not shrink it on a short phone. */
+   letter-spacing) on a tall phone; the short fit takes the source's 20/24 (below). */
 .heading h2 { width: fit-content; max-width: 100%; margin: 0; color: var(--sl-ink); font-size: 24px; font-weight: 500; line-height: 32px; letter-spacing: normal; background: linear-gradient(90deg,var(--sl-sub),var(--sl-ink) 45%,var(--sl-ink) 70%,#404040); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
 .heading a { flex: none; display: inline-flex; align-items: center; min-height: 28px; color: #3155dc; font-size: 18px; font-weight: 500; line-height: 24px; text-decoration: none; }
 .heading a:focus-visible { text-decoration: underline; }
-/* A row of 330 px or less (a 320 or 360 px wide phone) cannot hold a 24 px title, the category button and "See all"
-   in the longer languages ("Mga fundraiser" … "Tingnan lahat"): there the title takes the source's short size, 20/24.
-   From 375 px wide the title stays 24/32 in every language. */
-@container (max-width: 330px) { .heading h2 { font-size: 20px; line-height: 24px; } }
 @media (hover: hover) and (pointer: fine) { .heading a:hover { text-decoration: underline; } }
 .picks { flex: 3 1 0; display: grid; min-height: 132px; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: minmax(0, 1.2fr) minmax(0, 1fr); gap: 8px; margin: -2px 0 -14px; padding: 2px 0 16px; }
 .picks > :first-child, .picks[data-count="2"] > :last-child { grid-column: 1 / -1; }
@@ -47,8 +43,6 @@
 .categoryButton > svg:last-child { transition: rotate 160ms ease-out; }
 .categoryButton[aria-expanded="true"] > svg:last-child { rotate: 180deg; }
 @container (max-width: 104px) { .categoryButton > span { display: none; } }
-/* Too narrow for the icon and its arrow (Tagalog at 375 px wide): the icon alone, still named for a screen reader. */
-@container (max-width: 49px) { .categoryButton > svg:last-child { display: none; } }
 
 .popover { z-index: 50; display: flex; max-height: min(444px, var(--radix-popover-content-available-height)); flex-direction: column; gap: 10px; padding: 10px 10px 0; overflow: hidden; border: 1px solid var(--sl-line); border-radius: 16px; background: var(--sl-surface); color: var(--sl-ink); box-shadow: var(--sl-card-shadow); transform-origin: var(--radix-popover-content-transform-origin); animation: enter 160ms cubic-bezier(.23, 1, .32, 1); }
 .popover > .search { flex: none; }
@@ -89,9 +83,10 @@
 .create { transition:scale 150ms ease-out; }
 .seeAllCauses:active, .create:active { scale:.96; }
 
-/* On a short phone the title keeps its 24/32 (owner, 3 Dec: what fits, mobile first; it fits from 320x568 up) and only
-   the gap under it closes to 6 px, as the source's short rule does. */
+/* On a short phone the title is the source's 20/24 (ariq-review.css: `[data-fit='short'] > :has(> h2) > h2`), at every
+   width, with a 6 px gap under it. */
 :global([data-fit="short"]) .heading { margin-bottom:6px; }
+:global([data-fit="short"]) .heading h2 { font-size:20px; line-height:24px; }
 :global([data-fit="short"]) .picks { min-height:120px; }
 :global([data-fit="short"]) .picks[data-count] { min-height:112px; }
 :global([data-fit="short"]) .tile { gap:1px; padding:4px 8px 5px; }

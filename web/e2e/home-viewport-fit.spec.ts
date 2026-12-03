@@ -254,11 +254,11 @@ test("Home says No causes yet only when Causes lists nothing, with Create cause 
   expect(covered).toEqual({ onTop: true, below: true });
 });
 
-// The Causes title is the source's t-h5, 24/32 weight 500 (owner, 3 Dec: what fits, mobile first), at the full and the
-// short fit from 375 px wide; a 320/360 px phone keeps the source's short 20/24 so the longest row (Tagalog) still
-// holds the category button and "See all" without overlap.
+// The Causes title is exactly the source's: t-h5, 24/32 weight 500, on a tall phone (full fit), and its short-fit
+// 20/24 (ariq-review.css) on a short one at every width (owner, 3 Dec: what fits on mobile = the prototype). The longest
+// row (Tagalog) still holds the category button and "See all" without overlap.
 for (const [viewport, size] of [
-  [{ width: 393, height: 659 }, "24px"], [{ width: 393, height: 852 }, "24px"], [{ width: 375, height: 667 }, "24px"], [{ width: 320, height: 568 }, "20px"],
+  [{ width: 393, height: 659 }, "20px"], [{ width: 393, height: 852 }, "24px"], [{ width: 375, height: 667 }, "20px"], [{ width: 320, height: 568 }, "20px"],
 ] as const) {
   test(`Causes title is ${size} and its row fits in Tagalog at ${viewport.width}x${viewport.height}`, async ({ page }) => {
     await page.setViewportSize(viewport);
@@ -323,8 +323,8 @@ test("Home empty state matches the source 390x844 Light frame", async ({ page })
   expect(geometry.greeting.y).toBe(62);
   expect(Math.abs(geometry.greeting.width - 158.83)).toBeLessThan(5);
   expect(geometry.balance.y).toBe(106);
-  // The Causes title is the source's t-h5, 24/32 (owner, 3 Dec), 4 px taller than before: the card starts 4 px lower
-  // and its drawing, which takes only the room left over (at most the source's 96 px), is 92 px in this frame.
+  // Full fit: the Causes title is the source's t-h5, 24/32 (owner, 3 Dec), 4 px taller than before: the card starts 4 px
+  // lower and its drawing, which takes only the room left over (at most the source's 96 px), is 92 px in this frame.
   expect(geometry.card).toMatchObject({ x: 16, y: 398, width: 358, height: 266 });
   expect(geometry.art).toMatchObject({ width: 92, height: 92 });
   expect(Math.abs(geometry.heading.width - 105.25)).toBeLessThan(5);
