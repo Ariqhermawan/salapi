@@ -7,6 +7,7 @@ import { Keypair, StrKey } from "@stellar/stellar-sdk";
 import * as money from "../lib/money.ts";
 import * as arisanGatherings from "../lib/arisan-gatherings.ts";
 import { arisanRoomPage } from "../lib/arisan-list.ts";
+import * as spendCheck from "../lib/spend-check.ts";
 
 const caller = Keypair.fromRawEd25519Seed(Buffer.alloc(32, 31)).publicKey();
 const other = Keypair.fromRawEd25519Seed(Buffer.alloc(32, 32)).publicKey();
@@ -151,6 +152,7 @@ function setup(options: Options = {}) {
     "@/lib/arisan-list": { arisanRoomPage }, "./disaster-actions": {},
     "@/lib/recipient-review": {}, "@/lib/server/xlmDeposit": {}, "@/lib/server/walletActivity": {},
     "@/lib/server/confirmationIntent": {},
+    "@/lib/spend-check": spendCheck,
     "@/lib/server/accountSpending": { readAccountSpending: async () => ({ ok: false, balance: { availableStroops: "0" } }) },
     "@/lib/server/arisanCommitment": { deriveArisanSecret: () => new Uint8Array(32), createArisanCommitment: () => new Uint8Array(32) },
   }, { Date: class extends Date { static now() { return now * 1000; } }, crypto: { getRandomValues: (value: Uint8Array) => value.fill(2) } });
