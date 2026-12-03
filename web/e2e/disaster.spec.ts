@@ -47,7 +47,7 @@ type FeaturedFixture = { ok: true; featured: { id: string; title: string; summar
 
 async function fixture(page: Page, options: { viewer?: string; unavailable?: boolean; proposals?: Proposal[];
   funded?: boolean; allowance?: string; events?: EventFixture[]; featured?: FeaturedFixture;
-  assignment?: { first: string; second: string; first_accepted: boolean; second_accepted: boolean } | null } = {}, path = "/vault") {
+  assignment?: { first: string; second: string; first_accepted: boolean; second_accepted: boolean } | null } = {}, path = "/vault?tab=vault") {
   const names = actionNames();
   const writes: { name: string; args: unknown[] }[] = [];
   await page.addInitScript(() => localStorage.setItem("salapi_currency", "tl"));
@@ -61,7 +61,11 @@ async function fixture(page: Page, options: { viewer?: string; unavailable?: boo
       : options.funded ? { ...state, viewer: options.viewer ?? null, status: { ...state.status, balance: "80307692", cap: "16061538", allowance: options.allowance ?? "16061538" } } : { ...state, viewer: options.viewer ?? null };
     else if (name === "disasterV4FeaturedResponse") value = options.featured ?? { ok: true, featured: null };
     else if (name === "disasterV4Proposals") value = { ok: true, viewer: options.viewer ?? null, proposals: options.proposals ?? [] };
-    else if (name === "disasterV4Events") value = { ok: true, events: options.events ?? [] };
+    else if (name === "disasterV4Events") {
+      const events = options.events ?? [];
+      value = { ok: true, events: events.filter(event => event.kind !== "other"), complete: true, windowDays: 7,
+        counts: { contributions: events.filter(event => event.kind === "contribution").length, payouts: events.filter(event => event.kind === "payout").length } };
+    }
     else if (name === "disasterV4PartnerAssignment") value = { ok: true, assignment: options.assignment ?? null, viewer: options.viewer ?? null, released: false };
     else {
       writes.push({ name, args: JSON.parse(request.postData() ?? "[]") });
@@ -190,7 +194,7 @@ test.describe("v4 local UI and HTTP authorization", () => {
       await page.setViewportSize(viewport);
       const appErrors: string[] = [];
       page.on("pageerror", error => appErrors.push(error.message));
-      const writes = await fixture(page, { funded: true, viewer: signers[0] }, "/vault");
+      const writes = await fixture(page, { funded: true, viewer: signers[0] }, "/vault?tab=vault");
       await expect(page.getByRole("heading", { name: "Disaster Vault", exact: true })).toBeVisible();
       if (process.env.DISASTER_QA_SCREENSHOTS) {
         await page.screenshot({ path: `${process.env.DISASTER_QA_SCREENSHOTS}/disaster-${viewport.width}-vault.png` });
@@ -502,13 +506,13 @@ test("v4 tab and activity filters separate contributions from pair payouts", asy
   await expect(activity.getByLabel(/Payout\. Two assigned partner wallets/)).toHaveCount(0);
 
   await page.getByRole("tab", { name: "Vault", exact: true }).click();
-  await expect(page).toHaveURL(/\/vault$/);
+  await expect(page).toHaveURL(/\/vault\?tab=vault$/);
 });
 
 test("v4 public UI reads the expected live Testnet deployment (opt-in, no mocks)", async ({ page }) => {
   const expected = process.env.DISASTER_V4_E2E_CONTRACT;
   test.skip(!expected, "Set DISASTER_V4_E2E_CONTRACT to require real Testnet configuration and reads");
-  await page.goto("/vault");
+  await page.goto("/vault?tab=vault");
   await expect(page.getByRole("heading", { name: "Disaster response partners", exact: true })).toBeVisible({ timeout: 30000 });
   await expect(page.getByRole("heading", { name: "How the vault pays out", exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: /Review original D3 balance, history and guardian controls/ })).toHaveAttribute("href", "/vault/legacy-d3");

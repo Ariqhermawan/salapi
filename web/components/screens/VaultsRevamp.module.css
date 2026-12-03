@@ -2051,6 +2051,8 @@
 .vaultPayouts .vaultActivityRow > span > small { font-size: 11px; }
 .vaultPayouts .vaultActivityRow > b { color: var(--sl-primary, #3155dc); font-size: 13px; }
 .activityEmpty, .activityFeedback { margin: 0; padding: 12px 0; color: var(--sl-sub, #737985); font-size: 14px; line-height: 20px; }
+.activityWindow { margin: 12px 0 0; color: var(--sl-sub, #737985); font-size: 14px; line-height: 20px; }
+.activityWindow a { color: var(--sl-primary, #3155dc); text-decoration: none; }
 .vaultNgoDirectory { display: grid; gap: 0; margin: 12px 16px 16px; padding: 0 14px 8px; scroll-margin-top: 14px; overflow: hidden; border: 1px solid color-mix(in srgb, var(--sl-primary, #3155dc) 28%, transparent); border-radius: 20px; background: color-mix(in srgb, var(--sl-primary, #3155dc) 5%, var(--sl-surface, #fff)); box-shadow: 0 2px 5px #1118270d, 0 5px 10px -8px #11182722; }
 .vaultNgoDirectory > header { display: flex; min-height: 54px; align-items: center; gap: 10px; border-bottom: 1px solid color-mix(in srgb, var(--sl-primary, #3155dc) 15%, transparent); }
 .vaultNgoMark { display: grid; width: 36px; height: 36px; flex: none; place-items: center; border-radius: 999px; background: var(--sl-primary, #3155dc); color: #fff; }

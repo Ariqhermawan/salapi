@@ -94,11 +94,15 @@ test("v4 groups the vault and activity view while keeping guardian actions and p
   assert.match(controls, /\{ id: "vault", label: "Vault" \}/);
   assert.doesNotMatch(screen, /This local preview/, "no local-preview wording in production");
   assert.match(controls, /\{ id: "activity", label: "Activity" \}/);
-  assert.equal((controls.match(/tab === "vault"/g) ?? []).length, 2);
+  assert.equal((controls.match(/\{tab === "vault" && \(/g) ?? []).length, 2);
   assert.match(controls, /tab === "activity"/);
   assert.match(controls, /aria-label="Payout requests"/);
   assert.match(controls, /useSearchParams/);
-  assert.match(controls, /params\.set\("tab", "activity"\)/);
+  assert.match(controls, /params\.set\("tab", nextTab\)/);
+  // Each tab reads only what it shows, and the poll is slower and pauses in a hidden tab.
+  assert.match(controls, /tab === "vault" \? disasterV4Proposals\(before\) : Promise\.resolve\(null\)/);
+  assert.match(controls, /tab === "activity" \? disasterV4Events\(\) : Promise\.resolve\(null\)/);
+  assert.match(controls, /if \(document\.hidden\) return;[\s\S]*\}, 30_000\);/);
   assert.match(controls, /aria-label="Filter activity"/);
   assert.match(controls, /event\.kind === "payout"/);
   assert.match(controls, /Two of the three different signer wallets must approve it/);
@@ -186,11 +190,14 @@ test("the live Vault response comes from the indexed v2 publication catalog and 
 
 test("Cause v2 Vault activity requires both its release record and matching native transfer to v4", () => {
   const action = readFileSync(new URL("../app/disaster-v4-actions.ts", import.meta.url), "utf8");
+  const scanner = readFileSync(new URL("../lib/server/disasterV4Activity.ts", import.meta.url), "utf8");
   assert.match(action, /causeCampaignV2Id\(\)/);
-  assert.match(action, /topics: \[\[sc\.sym\("released"\)/);
-  assert.match(action, /sc\.addr\(causeV2\)[\s\S]*sc\.addr\(id\)[\s\S]*sc\.sym\("native"\)/);
-  assert.match(action, /amount\.toString\(\) !== description\.amount/);
-  assert.match(action, /describeCauseVaultRelease/);
+  assert.match(action, /readDisasterV4Activity\(new rpc\.Server\(RPC_URL[\s\S]*vaultId: id, causeV2Id: causeV2, sacId: CONTRACTS\.tokenXlmSac/);
+  assert.doesNotMatch(action, /latestLedger - 720/, "the feed reads the whole RPC window, not the last hour");
+  assert.match(scanner, /topics: \[\[sym\("released"\), "\*", "\*"\]\]/);
+  assert.match(scanner, /topics: \[\[sym\("transfer"\), addr\(causeV2Id\), addr\(vaultId\), "\*"\]\]/);
+  assert.match(scanner, /amount\.toString\(\) === description\.amount/);
+  assert.match(scanner, /describeCauseVaultRelease/);
 });
 
 test("ops and guardian controls render only for a configured guardian", () => {

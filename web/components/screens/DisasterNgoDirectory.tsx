@@ -52,6 +52,7 @@ export default function DisasterNgoDirectory() {
 
   function selectCategory(nextCategory: DisasterNgoCategoryId | null) {
     const next = new URLSearchParams(params.toString());
+    next.set("tab", "vault");
     if (nextCategory) next.set("cat", nextCategory);
     else next.delete("cat");
     const query = next.toString();
