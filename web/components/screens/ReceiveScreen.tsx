@@ -18,7 +18,7 @@ import { receiveDestination, type ReceiveDestination } from "@/lib/receive";
 import { drawReceivePoster } from "@/lib/receive-poster";
 import { receiveCopy } from "@/lib/i18n/receive";
 import { usdcDepositCopy } from "@/lib/i18n/usdc-deposit";
-import { walletCopy } from "@/lib/i18n/wallet-parity";
+import { walletCopy, walletMessage } from "@/lib/i18n/wallet-parity";
 import { useT } from "@/components/I18nProvider";
 import { moneyCopy, moneyMessage } from "@/lib/i18n/revamp-money";
 import { useGoBack } from "@/lib/ui/useGoBack";
@@ -99,6 +99,14 @@ export default function ReceiveScreen({ previewUsername }: { previewUsername?: s
           if (!address) { setIdentity({ address: null, username }); setStatus("ready"); return; }
           const usdc = await walletUsdcState();
           if (!alive || !active.current || request !== revision.current || owner.current !== nextOwner) return;
+          // A saved wallet Horizon does not know yet still shows its own verified address, with the way to activate it
+          // (Receive49.tsx "Before you send": activate the account first). The address is the account's, not the read's.
+          if (!usdc.ok && usdc.code === "wallet-not-ready") {
+            setIdentity({ address, username, identityUnavailable });
+            setWalletState(usdc);
+            setStatus("ready");
+            return;
+          }
           if (!usdc.ok || usdc.address !== address) {
             setWalletState(usdc);
             setStatus("error");
@@ -143,8 +151,15 @@ export default function ReceiveScreen({ previewUsername }: { previewUsername?: s
   const usernameLink = status === "ready" && identity.username
     ? receiveDestination(identity.address, identity.username, base)
     : null;
+  // A saved wallet Horizon has no account for yet: its address shows, but it is not shared until setup activates it.
+  const inactive = !isLocalPreview && status === "ready" && walletState?.ok === false && walletState.code === "wallet-not-ready";
   // The address is shown, coded and shared for every verified signed-in wallet, whatever its USDC state.
-  const destination = status === "ready" && (isLocalPreview || walletState?.ok) ? receiveDestination(identity.address, null, base) : null;
+  const destination = status === "ready" && (isLocalPreview || walletState?.ok || inactive) ? receiveDestination(identity.address, null, base) : null;
+  // Server and client messages, in the chosen language when either dictionary knows them.
+  const message = (text: string) => {
+    const wallet = walletMessage(locale, text);
+    return wallet !== text ? wallet : moneyMessage(locale, text);
+  };
   const qrValue = destination && identity.address ? identity.address : "";
   const handle = usernameLink?.kind === "username" ? identity.username : null;
   // A wallet needs its @username first (Figma 06): the claim opens and comes back here.
@@ -152,7 +167,8 @@ export default function ReceiveScreen({ previewUsername }: { previewUsername?: s
   useEffect(() => { if (needsUsername) router.replace("/username?next=/receive"); }, [needsUsername, router]);
   const usdcReady = isLocalPreview || (walletState?.ok === true && walletState.trustlineEnabled);
   const usdcBlocked = !isLocalPreview && walletState?.ok === true && walletState.trustlineAuthorizationBlocked;
-  const note = usdcReady ? w("Send only XLM or USDC on Stellar Testnet to this address.")
+  const note = inactive ? w("This wallet is not active on Stellar Testnet yet. Finish wallet setup before sharing this address.")
+    : usdcReady ? w("Send only XLM or USDC on Stellar Testnet to this address.")
     : usdcBlocked ? w("Send only XLM on Stellar Testnet to this address.")
       : w("Send only XLM on Stellar Testnet to this address. Enable USDC below to receive USDC.");
 
@@ -192,7 +208,8 @@ export default function ReceiveScreen({ previewUsername }: { previewUsername?: s
       if (copyTimer.current !== null) clearTimeout(copyTimer.current);
       copyTimer.current = setTimeout(() => { if (current()) setCopied(false); }, 1600);
     } catch {
-      if (current()) setShareError(c.shareUnavailable);
+      // The copy failed, so the line says the copy failed (Receive49.tsx: "Couldn't copy the address").
+      if (current()) setShareError("Couldn’t copy the address");
     }
   }
 
@@ -257,7 +274,8 @@ export default function ReceiveScreen({ previewUsername }: { previewUsername?: s
               </div>
               <span className="sr-only" aria-live="polite">{copied ? t("receive.copied") : ""}</span>
             </div>
-            <p className={styles.note}>{isLocalPreview ? <><strong>{deposit.previewTitle}.</strong> {deposit.previewBody}</> : note}</p>
+            <p className={styles.note} role={inactive ? "status" : undefined}>{isLocalPreview ? <><strong>{deposit.previewTitle}.</strong> {deposit.previewBody}</> : note}</p>
+            {inactive ? <p className={styles.note}><Link href="/wallet/setup?next=%2Freceive">{w("Finish wallet setup")}</Link></p> : null}
             {!isLocalPreview ? <p className={styles.note}>{m("Testnet only · no real money")}</p> : null}
             {!handle && !isLocalPreview ? <p className={styles.note}>{c.addressHint}</p> : null}
             {/* The info icon says the line opens something to read. */}
@@ -270,7 +288,7 @@ export default function ReceiveScreen({ previewUsername }: { previewUsername?: s
             {status === "ready" && !identity.address && <p className={styles.note}>{c.noWallet}</p>}
             {!isLocalPreview && <p className={styles.note}>{m("Testnet only · no real money")}</p>}
           </>}
-          {shareError && <p className={styles.error} role="alert">{moneyMessage(locale, shareError)}</p>}
+          {shareError && <p className={styles.error} role="alert">{message(shareError)}</p>}
         </Card>
         {!isLocalPreview && destination && walletState?.ok && !walletState.trustlineEnabled ? <Card className={styles.usdcCard}>
           {walletState.trustlineAuthorizationBlocked ? <>
@@ -289,8 +307,8 @@ export default function ReceiveScreen({ previewUsername }: { previewUsername?: s
       </div>
       {/* "Done" and "Share". Share opens a poster to send or save. */}
       <CtaBar>
-        <WalletButton kind="secondary" onClick={goBack}>{t("send.done")}</WalletButton>
-        <WalletButton disabled={!destination || needsUsername} onClick={() => setPosterOpen(true)} leading={<RiShareLine size={18} aria-hidden />}>{t("receive.share")}</WalletButton>
+        <WalletButton kind="secondary" onClick={goBack}>{w("Done")}</WalletButton>
+        <WalletButton disabled={!destination || needsUsername || inactive} onClick={() => setPosterOpen(true)} leading={<RiShareLine size={18} aria-hidden />}>{w("Share")}</WalletButton>
       </CtaBar>
       <WalletSheet open={guidanceOpen} title={deposit.stepsTitle} labelledBy="receive-guidance-title" onClose={() => setGuidanceOpen(false)}>
         <StepsList items={[deposit.step1, deposit.memoHint, deposit.step2, deposit.step3, deposit.inactive]} />

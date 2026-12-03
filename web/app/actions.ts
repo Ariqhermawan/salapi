@@ -29,6 +29,7 @@ import {
 } from "@/lib/money";
 import { getSigner, getAuthenticatedSigner, currentWalletPublicKey, currentArisanPublicKey, walletBalanceSnapshot } from "@/lib/server/userWallet";
 import { cacheVerifiedWalletUsername } from "@/lib/server/walletUsernameCache";
+import { supabaseConfigured } from "@/lib/supabase/env";
 import { authenticatedArisanWallet } from "@/lib/server/arisanAuthorization";
 import type { ArisanReviewedInvitation } from "@/lib/arisan-invitation";
 import { disasterContribute as contributeToDisaster, disasterState as readDisasterState } from "./disaster-actions";
@@ -144,6 +145,10 @@ export async function withdrawSandbox(requested: number) {
 export async function disasterContribute(input: MoneyInput) { return contributeToDisaster(input); }
 export async function disasterState() { return readDisasterState(); }
 
+/** A username belongs to a signed-in account. Where accounts exist, a visitor without a session resolves to the shared
+ *  demo signer, and that signer never registers or renames a username (Send no longer offers a claim at all). */
+const GUEST_USERNAME_WRITE = { ok: false as const, error: "Sign in to claim a username." };
+
 export async function registerUsername(name: string) {
   const clean = name.trim().toLowerCase().replace(/[^a-z0-9_]/g, "");
   if (clean.length < 3)
@@ -151,6 +156,7 @@ export async function registerUsername(name: string) {
   if (clean.length > 32)
     return { ok: false as const, error: "Max 32 chars" };
   const s = await getSigner();
+  if (s.demo && supabaseConfigured()) return GUEST_USERNAME_WRITE;
   const r = await invokeAs(s.secret, CONTRACTS.usernameRegistry, "register", [
     sc.addr(s.publicKey),
     sc.str(clean),
@@ -168,6 +174,7 @@ export async function renameUsername(name: string) {
   if (clean.length > 32)
     return { ok: false as const, error: "Max 32 chars" };
   const s = await getSigner();
+  if (s.demo && supabaseConfigured()) return GUEST_USERNAME_WRITE;
   const r = await invokeAs(s.secret, CONTRACTS.usernameRegistry, "rename", [
     sc.addr(s.publicKey),
     sc.str(clean),

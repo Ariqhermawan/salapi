@@ -28,6 +28,7 @@ import * as contentCopy from "../lib/i18n/circles-content.ts";
 import * as adminHost from "../lib/admin-host.ts";
 import { entryCopy } from "../lib/i18n/home-entry.ts";
 import { walletUiModules } from "./wallet-ui-test-stubs.mts";
+import { walletCopy } from "../lib/i18n/wallet-parity.ts";
 
 type Element = { type: unknown; props: Record<string, unknown> };
 type Handler = (...args: unknown[]) => unknown;
@@ -226,7 +227,9 @@ test("owned Send accessibility and example username labels cannot regress to fix
     assert.equal(source.includes(`ariaLabel="${phrase}"`) || source.includes(`aria-label="${phrase}"`), false);
   }
   assert.equal(source.includes('={m("Receive")}'), false);
-  for (const phrase of ["e.g. jamamam", "your_username"]) assert.ok(source.includes(`placeholder={m("${phrase}")}`));
+  assert.ok(source.includes('placeholder={m("e.g. jamamam")}'));
+  // Send has no username claim of its own: a username is claimed on /username by a signed-in account.
+  assert.equal(source.includes("your_username"), false);
 });
 
 test("Send shows real recent handles scoped to the signed-in account and fills only the username", async () => {
@@ -288,7 +291,7 @@ for (const locale of LOCALES) {
     assert.ok(text(ui.tree).includes(`${deposit.previewTitle}. ${deposit.previewBody}`));
     // Receive49.tsx 73: the code holds the plain address.
     const qr = nodes(ui.tree).find(item => item.type === "QRCodeSVG"); assert.equal(qr?.props.value, PREVIEW_WALLET.address);
-    ui.click(dictionary(locale, "receive.share")); await ui.flush();
+    ui.click(walletCopy(locale)("Share")); await ui.flush();
     ui.find(receiveCopy(locale).sharePoster); ui.find(receiveCopy(locale).downloadPoster);
     assert.deepEqual(ui.calls.clipboard, []); assert.equal(ui.calls.auth, 0);
   });
@@ -298,7 +301,7 @@ for (const locale of LOCALES) {
     ui.find(m("Your wallet could not be loaded. Reload this page before sharing a receive link."));
     assert.equal(nodes(ui.tree).some(item => item.type === "QRCodeSVG"), false);
     assert.equal(text(ui.tree).includes(m("Loading receive code…")), false);
-    assert.equal(ui.find(dictionary(locale, "receive.share")).props.disabled, true);
+    assert.equal(ui.find(walletCopy(locale)("Share")).props.disabled, true);
     assert.equal(text(ui.tree).includes(PREVIEW_WALLET.address), false);
     assert.equal(ui.calls.walletReads, 0); assert.equal(ui.calls.handleReads, 0); assert.equal(ui.calls.receiveReads, 1);
     assert.equal(ui.calls.auth, 1); assert.equal(ui.calls.serverWrites, 0);

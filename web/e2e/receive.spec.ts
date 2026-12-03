@@ -20,7 +20,7 @@ for (const width of [320, 390, 1280]) {
     expect(await page.title()).toMatch(/Salapi/i);
     const main = page.locator("#app-content");
     await expect(main.locator("header").getByText("Receive", { exact: true })).toBeVisible();
-    await expect(main.locator("p").filter({ hasText: "Sign in to receive Circle-issued Testnet USDC in your personal wallet." })).toBeVisible({ timeout: 20000 });
+    await expect(main.locator("p").filter({ hasText: "Sign in to receive XLM or USDC on Stellar Testnet in your personal wallet." })).toBeVisible({ timeout: 20000 });
     await expect(main.getByText("Receive code unavailable", { exact: true })).toBeVisible();
     // Done and Share are the pinned bar on the phone layer (src/index.css .cta-bar), outside #app-content.
     await expect(page.getByRole("button", { name: "Share", exact: true })).toBeDisabled();

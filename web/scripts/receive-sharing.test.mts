@@ -12,7 +12,7 @@ import { PREVIEW_WALLET } from "../lib/local-preview.ts";
 import { receiveCopy } from "../lib/i18n/receive.ts";
 import { usdcDepositCopy } from "../lib/i18n/usdc-deposit.ts";
 import { moneyCopy, moneyMessage } from "../lib/i18n/revamp-money.ts";
-import { walletCopy } from "../lib/i18n/wallet-parity.ts";
+import { walletCopy, walletMessage } from "../lib/i18n/wallet-parity.ts";
 import { DICTS } from "../lib/i18n/dictionaries.ts";
 import { LOCALES, type Locale } from "../lib/i18n/config.ts";
 import type { AccountDetailsResult } from "../lib/account-details.ts";
@@ -44,7 +44,7 @@ type Share = (data: ShareData) => Promise<void>;
 
 // Execute the actual screen handlers/effects and render returned JSX through
 // React. Auth, server reads and browser APIs alone are isolated fixtures.
-function setup(options: { locale?: Locale; configured?: boolean; localPreview?: boolean; share?: Share; copy?: (value: string) => Promise<void>; trustlineEnabled?: boolean; trustlineAuthorizationBlocked?: boolean; trustlineSetupReady?: boolean } = {}) {
+function setup(options: { locale?: Locale; configured?: boolean; localPreview?: boolean; share?: Share; copy?: (value: string) => Promise<void>; trustlineEnabled?: boolean; trustlineAuthorizationBlocked?: boolean; trustlineSetupReady?: boolean; usdcState?: Record<string, unknown> } = {}) {
   const locale = options.locale ?? "en";
   const cells: unknown[] = [];
   const effects = new Map<number, Effect>();
@@ -99,6 +99,7 @@ function setup(options: { locale?: Locale; configured?: boolean; localPreview?: 
       if (name === "@/app/usdc-wallet-actions") return {
         async walletUsdcState() {
           calls.usdcReads++;
+          if (options.usdcState) return options.usdcState;
           return { ok: true as const, address: activeAddress, trustlineEnabled, trustlineAuthorizationBlocked: options.trustlineAuthorizationBlocked ?? false, balance: "12.5", balanceUnits: "125000000", networkFeeReady: true, trustlineSetupReady: options.trustlineSetupReady ?? true, withdrawalAvailable: true, withdrawalUnavailable: "", withdrawalFeeUnits: "2500000" };
         }, enableWalletUsdc: async () => { trustlineEnabled = true; return { ok: true as const, alreadyEnabled: false as const }; },
       };
@@ -119,7 +120,7 @@ function setup(options: { locale?: Locale; configured?: boolean; localPreview?: 
       if (name === "@/lib/local-preview") return { isLocalPreview: options.localPreview ?? false, localPreviewUsername: () => null, PREVIEW_WALLET };
       if (name === "next/navigation") return { useRouter: () => ({ replace(path: string) { calls.navigations.push(path); }, push(path: string) { calls.navigations.push(path); } }) };
       if (name === "@remixicon/react") return new Proxy({}, { get: () => () => null });
-      if (name === "@/lib/i18n/wallet-parity") return { walletCopy };
+      if (name === "@/lib/i18n/wallet-parity") return { walletCopy, walletMessage };
       if (name === "@/components/wallet/WalletKit") return {
         walletStyles: new Proxy({}, { get: (_target, key) => String(key) }),
         WalletHeader: (props: { title: string; backLabel: string }) => React.createElement("header", {}, React.createElement("button", { "aria-label": props.backLabel }), React.createElement("h1", {}, props.title)),
@@ -153,7 +154,7 @@ function setup(options: { locale?: Locale; configured?: boolean; localPreview?: 
     return React.isValidElement<Record<string, unknown>>(node) ? text(node.props.children as React.ReactNode) : "";
   }
   function button(label: string) { return nodes(render()).find(node => node.props.children === label && typeof node.props.onClick === "function"); }
-  function shareButton() { const button = nodes(render()).find(node => node.props.onClick && text(node.props.children as React.ReactNode) === translated("receive.share")); assert.ok(button); return button; }
+  function shareButton() { const button = nodes(render()).find(node => node.props.onClick && text(node.props.children as React.ReactNode) === walletCopy(locale)("Share")); assert.ok(button); return button; }
   async function openGuidance() {
     const button = nodes(render()).find(node => node.type === "button" && text(node.props.children as React.ReactNode) === usdcDepositCopy(locale).stepsTitle);
     assert.ok(button, "verified Receive screen should offer the safety guidance sheet");
@@ -351,7 +352,8 @@ test("poster sharing waits for its picture and never shares a guessed destinatio
 });
 test("clipboard failure renders an honest localized alert without claiming success", async () => {
   const h = setup({ locale: "id", copy: async () => { throw Error("Denied"); } }); await ready(h); await h.copyMainAddress();
-  assert.ok(h.html().includes(receiveCopy("id").shareUnavailable)); assert.match(h.html(), /role="alert"/); assert.equal(h.timers.size, 0); h.cleanup();
+  assert.ok(h.html().includes(walletCopy("id")("Couldn’t copy the address"))); assert.doesNotMatch(h.html(), /Berbagi tidak tersedia/);
+  assert.match(h.html(), /role="alert"/); assert.equal(h.timers.size, 0); h.cleanup();
 });
 test("guests and unconfigured sessions have no wallet read, QR or enabled share and preserve sign-in return path", async () => {
   for (const configured of [true, false]) {
@@ -390,4 +392,34 @@ test("an account switch during copying prevents stale copied state or error", as
   assert.equal(h.timers.size, 0); assert.doesNotMatch(h.html(), /Copied|fixture_user|role="alert"/); h.cleanup();
   const copied = deferred<void>(); const h2 = setup({ copy: () => copied.promise }); await ready(h2); const copyAttempt = h2.copyMainAddress();
   h2.auth("SIGNED_OUT", null); copied.resolve(); await copyAttempt; assert.doesNotMatch(h2.html(), /Copied|fixture_user/); assert.equal(h2.timers.size, 0); h2.cleanup();
+});
+
+for (const locale of LOCALES) test(`${locale}: a saved wallet Horizon has not activated still shows its own address, with the way to set it up`, async () => {
+  const h = setup({ locale, share: async () => {}, usdcState: { ok: false, code: "wallet-not-ready", error: "Your Testnet wallet is not active yet." } });
+  await ready(h); const html = h.html(); const w = walletCopy(locale);
+  assert.ok(html.includes(`data-qr-value="${address}"`));
+  assert.ok(html.includes(address.toLowerCase().slice(0, 28)));
+  assert.ok(html.includes(w("This wallet is not active on Stellar Testnet yet. Finish wallet setup before sharing this address.")));
+  assert.match(html, /href="\/wallet\/setup\?next=%2Freceive"/);
+  assert.ok(html.includes(w("Finish wallet setup")));
+  // Not shared until it is active, and no USDC setup is offered for an account Horizon does not know.
+  assert.equal(h.shareButton().props.disabled, true);
+  assert.equal(h.button(usdcDepositCopy(locale).enable), undefined);
+  assert.doesNotMatch(html, /role="alert"/);
+  h.cleanup();
+});
+test("a failed wallet read never shows an address, and its message is in the chosen language", async () => {
+  const message = "The Testnet USDC balance is unavailable. Retry before sending or withdrawing.";
+  const h = setup({ locale: "id", usdcState: { ok: false, code: "unavailable", error: message } });
+  await ready(h); const html = h.html();
+  assert.doesNotMatch(html, /data-qr-value/);
+  assert.notEqual(walletMessage("id", message), message);
+  assert.ok(html.includes(walletMessage("id", message)));
+  assert.equal(h.shareButton().props.disabled, true); h.cleanup();
+});
+test("wallet server messages shown on Receive, Withdraw and the faucet are translated", () => {
+  for (const message of ["Your Testnet wallet is not active yet.", "The Testnet USDC balance is unavailable. Retry before sending or withdrawing.",
+    "USDC setup could not be confirmed. Refresh the wallet state before trying again.", "Your signed-in wallet changed. Reload this page before sharing a receive link.",
+    "Sign in to use your personal Testnet wallet."])
+    for (const locale of ["tl", "id", "vi"] as const) assert.notEqual(walletMessage(locale, message), message, `${locale}: ${message}`);
 });
