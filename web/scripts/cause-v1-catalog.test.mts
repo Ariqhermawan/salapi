@@ -271,7 +271,7 @@ function routes(h: ReturnType<typeof catalogHarness>, preview = false) {
   const Prototype = () => null;
   const Published = () => null;
   const alias = load<typeof import("../app/cause-v1/[id]/page.tsx")>("../app/cause-v1/[id]/page.tsx", shared);
-  const canonical = load<typeof import("../app/cause/[id]/page.tsx")>("../app/cause/[id]/page.tsx", { ...shared,
+  const canonical = load<typeof import("../app/cause/[id]/page.tsx")>("../app/cause/[id]/page.tsx", { ...shared, react: React,
     "@/lib/prototype-campaign-route": { resolveCampaignRouteId }, "@/lib/prototype-causes": { PROTOTYPE_CAUSES: [{ id: "mei" }] },
     "@/lib/server/causeCampaignV1": h.api, "@/lib/server/marketPrices": { async getMarketPrices() { market.reads++; return { status: "unavailable" }; } },
     "@/lib/server/causeCampaignV2": { publicCauseV2Detail: async () => ({ ok: false }) },
