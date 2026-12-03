@@ -203,12 +203,12 @@ function DatePicker({ id, value, min, max, onChange, c, tag }: { id: string; val
   const monthTitle = month.toLocaleDateString(pickerTag, { month: "long", year: "numeric" });
   return <div className={styles.picker} ref={root}>
     <button id={id} type="button" className={styles.pickerTrigger} aria-haspopup="dialog" aria-expanded={open} onClick={() => { const initial = selected ?? minDate; setMonth(new Date(initial.getFullYear(), initial.getMonth(), 1)); setOpen(value => !value); }}>
-      <span>{selected?.toLocaleDateString(pickerTag, { day: "numeric", month: "short", year: "numeric" }) ?? c("Select date")}</span><CalendarBlank size={18} aria-hidden="true" />
+      <span>{selected?.toLocaleDateString(tag, { day: "numeric", month: "short", year: "numeric" }) ?? c("Select date")}</span><CalendarBlank size={18} aria-hidden="true" />
     </button>
     {open && <div className={styles.calendarPopover} role="dialog" aria-label={c("Choose a date")}>
       <div className={styles.calendarHeader}>
-        <button type="button" aria-label={c("Previous month")} disabled={atMinMonth} onClick={() => setMonth(previousMonth)}><CaretLeft size={17} /></button>
         <strong>{monthTitle}</strong>
+        <button type="button" aria-label={c("Previous month")} disabled={atMinMonth} onClick={() => setMonth(previousMonth)}><CaretLeft size={17} /></button>
         <button type="button" aria-label={c("Next month")} disabled={atMaxMonth} onClick={() => setMonth(nextMonth)}><CaretRight size={17} /></button>
       </div>
       <div className={styles.calendarGrid} role="grid" aria-label={monthTitle}>
@@ -337,7 +337,13 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
   const [proofFiles, setProofFiles] = useState<Photo[]>([]);
   const [photos, setPhotos] = useState<Photo[]>([]);
   const [goal, setGoal] = useState(live ? "" : recurringSetup?.goal ?? "862.07");
-  const [endDate, setEndDate] = useState(() => dateInDays(30));
+  // The default end date is the phone's own date + 30 days. Server (UTC) and phone can sit on different days, so it
+  // is set once the page is in the browser, never during render (React #418 otherwise).
+  const [endDate, setEndDate] = useState("");
+  useEffect(() => {
+    const frame = window.requestAnimationFrame(() => setEndDate(current => current || dateInDays(30)));
+    return () => window.cancelAnimationFrame(frame);
+  }, []);
   const [endTime, setEndTime] = useState("18:00");
   const [recurring, setRecurring] = useState(recurringSetup !== null || initialRecurring);
   const [stages, setStages] = useState<StageDraft[]>(recurringSetup?.stages ?? (initialRecurring ? blankStages() : []));
@@ -532,7 +538,7 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
   const validStory = story.trim().length >= STORY_MIN;
   const targetCents = parseCents(goal) ?? 0;
   const validGoal = targetCents >= 100;
-  const daysUntilEnd = Math.max(1, Math.ceil((new Date(`${endDate}T00:00:00`).getTime() - new Date(`${dateInDays(0)}T00:00:00`).getTime()) / 86_400_000));
+  const daysUntilEnd = endDate ? Math.max(1, Math.ceil((new Date(`${endDate}T00:00:00`).getTime() - new Date(`${dateInDays(0)}T00:00:00`).getTime()) / 86_400_000)) : null;
   const photoCount = photos.filter(photo => photo.kind === "image").length;
   const mainPhotoIndex = mainPhotoUrl ? photos.findIndex(photo => photo.url === mainPhotoUrl && photo.kind === "image") : -1;
   const effectiveMainPhotoIndex = mainPhotoIndex >= 0 ? mainPhotoIndex : photos.findIndex(photo => photo.kind === "image");
@@ -794,7 +800,7 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
 
   const kycChip = <CauseChip tone={CAUSE_KYC_TONE[kyc]}>{c(CAUSE_KYC_LABEL[kyc])}</CauseChip>;
   const nameHint = NAME_HINT[kindTrim.toLocaleLowerCase()] ?? "Beneficiary name";
-  const endsLabel = `${new Date(`${endDate}T12:00:00`).toLocaleDateString(tag, { day: "numeric", month: "short", year: "numeric" })}, ${endTime}`;
+  const endsLabel = endDate ? `${new Date(`${endDate}T12:00:00`).toLocaleDateString(tag, { day: "numeric", month: "short", year: "numeric" })}, ${endTime}` : c("Not set");
   const reviewRows: Array<[string, string, number]> = [
     [c("Title"), title.trim(), 1],
     [c("Beneficiary"), beneficiaryName.trim() || c("Not set"), 2],
@@ -964,7 +970,7 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
           <FieldHint tone={stageSum.tone}>{stageSum.text}</FieldHint>
         </div>}
         <div className={styles.dateGrid}><div><label htmlFor="cause-end">{c("Funding ends on")}</label><DatePicker id="cause-end" min={dateInDays(1)} max={dateInDays(365)} value={endDate} onChange={setEndDate} c={c} tag={tag} /></div><div><label htmlFor="cause-time">{c("At")}</label><TimePicker id="cause-time" value={endTime} onChange={setEndTime} c={c} /></div></div>
-        <FieldHint>{c(daysUntilEnd === 1 ? "{days} day from today." : "{days} days from today.", { days: daysUntilEnd })}</FieldHint>
+        {daysUntilEnd !== null && <FieldHint>{c(daysUntilEnd === 1 ? "{days} day from today." : "{days} days from today.", { days: daysUntilEnd })}</FieldHint>}
         <div className={styles.feeHeader}>
           <label htmlFor="cause-fee">{c("Organizer fee")}</label>
           <button className={styles.feeInfo} type="button" aria-label={c("What is the organizer fee?")} aria-haspopup="dialog" onClick={() => setFeeInfoOpen(true)}><RiInformationFill size={16} aria-hidden="true" /></button>
@@ -1005,7 +1011,7 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
             </div>
             <p className={styles.reviewRaised}>$0.00 <span>{c("raised of {goal}", { goal: validGoal ? money(targetCents) : c("your goal") })}</span></p>
             <div className={styles.emptyProgress} />
-            <p className={styles.reviewMeta}>{c(daysUntilEnd === 1 ? "No donors yet · {days} day left" : "No donors yet · {days} days left", { days: daysUntilEnd })}</p>
+            <p className={styles.reviewMeta}>{daysUntilEnd === null ? "\u00a0" : c(daysUntilEnd === 1 ? "No donors yet · {days} day left" : "No donors yet · {days} days left", { days: daysUntilEnd })}</p>
             <p className={styles.reviewStory}>{story.trim()}</p>
             {beneficiaryName.trim() && <p className={styles.reviewFor}>{c("For {who}", { who: [beneficiaryName.trim(), kindTrim].filter(Boolean).join(" · ") })}</p>}
           </div>

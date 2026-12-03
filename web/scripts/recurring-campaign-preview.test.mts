@@ -225,10 +225,10 @@ test("recurring fixtures stay local and the live create route opens the staged C
 
   const createRoute = readFileSync(new URL("../app/create/page.tsx", import.meta.url), "utf8");
   const localPreviewRoute = createRoute.indexOf("if (isLocalPreview) return <Suspense fallback={null}><PrototypeCreateCauseScreen initialCategory={category} />");
-  const recurringTestnetRoute = createRoute.indexOf("const version = versionValue === \"v1\" ? 1 : 2;");
+  const recurringTestnetRoute = createRoute.indexOf("const version = 2;");
   assert.ok(localPreviewRoute >= 0 && localPreviewRoute < recurringTestnetRoute, "local fixture states must be dispatched before the live Testnet wizard");
   assert.match(createRoute, /version=\{version\}/);
-  assert.match(createRoute, /version === 1 \? causeCampaignV1Id\(\) : causeCampaignV2Id\(\)/);
+  assert.match(createRoute, /const contractId = causeCampaignV2Id\(\);/);
   assert.match(createScreen, /preparePublish: version === 2 \? causeV2PreparePublish/);
   assert.match(createScreen, /: \(ownerId: unknown, draftId: unknown\) => causeV1PreparePublish/);
 });

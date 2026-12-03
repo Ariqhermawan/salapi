@@ -100,8 +100,10 @@ test("ordinary create and donation routes use Cause v2 while V1 stays addressabl
   const causeAlias = source("../app/cause/[id]/page.tsx");
   const manageAlias = source("../app/manage/[id]/[[...parts]]/page.tsx");
   const actions = source("../app/cause-v1-actions.ts");
-  assert.match(createPage, /versionValue === "v1" \? 1 : 2/);
-  assert.match(createPage, /version === 1 \? causeCampaignV1Id\(\) : causeCampaignV2Id\(\)/);
+  // New v1 causes are closed with new v1 donations: the legacy v1 wizard link opens the Cause v2 wizard.
+  assert.match(createPage, /if \(versionValue === "v1"\) \{[\s\S]*?redirect\(kept \? `\/create\?\$\{kept\}` : "\/create"\);/);
+  assert.match(createPage, /const contractId = causeCampaignV2Id\(\);/);
+  assert.doesNotMatch(createPage, /causeCampaignV1Id/);
   assert.match(createScreen, /version === 2 \? causeV2PreparePublish/);
   assert.match(createScreen, /version === 1 \? `\$\{path\}&version=v1` : path/);
   assert.match(causeAlias, /id\.startsWith\("v2-"\)/);
