@@ -10,6 +10,8 @@ import { XLM_ACTIVITY_ASSET, USDC_ACTIVITY_ASSET, activityContextHref, activityS
 import type { MarketPriceResult } from "../lib/market-prices.ts";
 import { PREVIEW_WALLET } from "../lib/local-preview.ts";
 import { formatLocal } from "../lib/ui/currency.ts";
+import * as activityReceipt from "../lib/activity-receipt.ts";
+import * as receiptCopyModule from "../lib/i18n/activity-receipts.ts";
 import type { WalletActivityResult, WalletActivityItem } from "../lib/wallet-activity.ts";
 
 function compileScreen(name: string) {
@@ -140,6 +142,8 @@ function mount(options: { preview?: boolean; configured?: boolean; locale?: "en"
       if (dependency === "@/lib/i18n/wallet-activity") return { activityCopy, activityDayLabel, activityEstimateLabel };
       if (dependency === "@/lib/vault-campaign-cover") return { vaultCircleCover: () => null };
       if (dependency === "@/lib/i18n/circles-content") return contentCopy;
+      if (dependency === "@/lib/activity-receipt") return activityReceipt;
+      if (dependency === "@/lib/i18n/activity-receipts") return receiptCopyModule;
       if (dependency === "@/lib/ui/currency") return { formatLocal };
       if (dependency === "@/lib/local-preview") return { isLocalPreview: preview, PREVIEW_WALLET, localPreviewUsername: () => PREVIEW_WALLET.handle };
       if (dependency === "@/lib/local-preview-history") return { listPreviewTransfers: () => previewTransfers };
@@ -236,8 +240,8 @@ test("native incoming and outgoing receipts use exact units and never invented h
   const h = mount(); h.emitAuth("owner-a"); await h.flush();
   h.historyRequests[0].deferred.resolve(pageResult([item(), item("100:payment", "sent", "1")])); await h.flush();
   assert.equal(state(h.tree), "ready");
-  assert.match(text(h.tree), /Received XLM.*\+446\.1538462/);
-  assert.match(text(h.tree), /Sent XLM.*−0\.0000001/);
+  assert.match(text(h.tree), /Received.*\+446\.1538462/);
+  assert.match(text(h.tree), /Sent.*−0\.0000001/);
   assert.doesNotMatch(text(h.tree), /\$50|PHP|Rp|₱/);
   openReceipt(h.tree, "101:sac-0"); h.render();
   assert.ok(text(h.tree).includes("4461538462"));
@@ -280,7 +284,7 @@ test("personal Activity keeps dates on each card without adding day headings", a
   const incoming = nodes(h.tree).find(node => node.props["data-activity-receipt-trigger"] === "today-a")!;
   const who = nodes(incoming).find(node => node.props.className === "activityWho")!;
   const ends = Array.isArray(who.props.children) ? who.props.children : [who.props.children];
-  assert.equal(text(ends[0]), "Dari");
+  assert.equal(text(ends[0]), "dari");
   assert.equal((ends[1] as Element).type, "AccountAvatar");
   assert.equal(text(ends[2]), "Wallet Stellar");
   h.unmount();
@@ -295,7 +299,7 @@ test("Withdraw shows only a confirmed Salapi wallet withdrawal and keeps ordinar
   const ids = () => nodes(h.tree).map(node => node.props["data-activity-receipt-trigger"]).filter((id): id is string => typeof id === "string");
   assert.deepEqual(ids(), ["105:withdrawal", "106:payment"]);
   h.click("Withdraw"); assert.deepEqual(ids(), ["105:withdrawal"]);
-  assert.match(text(h.tree), /Wallet withdrawal/);
+  assert.match(text(nodes(h.tree).find(node => node.props["data-activity-receipt-trigger"] === "105:withdrawal")), /^Withdraw/);
   h.click("Sent"); assert.deepEqual(ids(), ["106:payment"]);
   h.unmount();
 });
@@ -348,7 +352,7 @@ test("pagination requests are single-flight and duplicate operation rows are ded
 test("sign-out immediately hides an old account's rows and late action responses cannot restore them", async () => {
   const h = mount(); h.emitAuth("owner-a"); await h.flush();
   h.historyRequests[0].deferred.resolve(pageResult([item()])); await h.flush();
-  h.click("Refresh activity"); await h.flush();
+  void h.watchers[0].changed(); await h.flush();
   h.emitAuth(null);
   assert.equal(state(h.tree), "signed-out");
   assert.doesNotMatch(text(h.tree), /446\.1538462/);
@@ -442,7 +446,7 @@ test("local preview Activity reloads browser-demo receipts after returning from 
 test("Indonesian incoming history and error states are localized independently of display currency", async () => {
   const h = mount({ locale: "id" }); h.emitAuth("owner-a"); await h.flush();
   h.historyRequests[0].deferred.resolve(pageResult([item()])); await h.flush();
-  assert.match(text(h.tree), /Menerima XLM.*\+446\.1538462/);
+  assert.match(text(h.tree), /Diterima.*\+446\.1538462/);
   assert.match(text(h.tree), /Hanya XLM dan USDC Testnet dari Circle/);
   h.unmount();
 });
@@ -451,8 +455,8 @@ test("mixed-asset history labels actual USDC without relabeling the previous XLM
   const h = mount(); h.emitAuth("owner-a"); await h.flush();
   const usdc = { ...item("99:payment", "sent", "500000001"), asset: USDC_ACTIVITY_ASSET };
   h.historyRequests[0].deferred.resolve(pageResult([item(), usdc])); await h.flush();
-  assert.match(text(h.tree), /Received XLM.*\+446\.1538462/);
-  assert.match(text(h.tree), /Sent USDC.*−50\.0000001.*Testnet USDC/);
+  assert.match(text(h.tree), /Received.*\+446\.1538462/);
+  assert.match(text(h.tree), /Sent.*−50\.0000001 USDC/);
   assert.doesNotMatch(text(h.tree), /\$50|50 Testnet XLM/);
   openReceipt(h.tree, "99:payment"); h.render();
   assert.ok(text(h.tree).includes(USDC_ACTIVITY_ASSET.issuer!));
@@ -466,7 +470,7 @@ test("network fee is separately stated in XLM with its actual payer, not deducte
   const receipt = { ...item("99:payment", "sent", "500000000"), asset: USDC_ACTIVITY_ASSET,
     fee: { status: "available" as const, amountStroops: "321", payer: counterparty, paidByWallet: false, transactionHash: "b".repeat(64), feeBump: true } };
   h.historyRequests[0].deferred.resolve(pageResult([receipt])); await h.flush();
-  assert.match(text(h.tree), /Sent USDC.*−50.*Testnet USDC/);
+  assert.match(text(h.tree), /Sent.*−50 USDC/);
   assert.doesNotMatch(text(h.tree), /Network fee|Paid by another wallet/);
   openReceipt(h.tree, "99:payment"); h.render();
   assert.match(text(h.tree), /Network feePaid by another wallet0\.0000321 XLM/);
@@ -502,7 +506,7 @@ test("confirmed receipt shows matched participant handle/photo plus both public 
   const result = pageResult([fixture]); if (!result.ok) throw Error("Fixture");
   result.identities = [{ address, handle: "recipient_handle", photoUrl: null }, { address: counterparty, handle: "sender_handle", photoUrl: "https://lh3.googleusercontent.com/a/consented-fixture" }];
   const h = mount(); h.emitAuth("owner-a"); await h.flush(); h.historyRequests[0].deferred.resolve(result); await h.flush();
-  assert.match(text(h.tree), /From@sender_handle/);
+  assert.match(text(h.tree), /from@sender_handle/);
   assert.ok(nodes(h.tree).some(node => node.type === "AccountAvatar" && node.props.name === "sender_handle" && node.props.photoUrl === result.identities![1].photoUrl));
   openReceipt(h.tree, fixture.id); h.render();
   assert.match(text(h.tree), /From@sender_handle/); assert.match(text(h.tree), /To@recipient_handle/);
@@ -516,8 +520,9 @@ test("personal history names cause donations, arisan winnings and disaster contr
     direction: type === "arisan-win" ? "received" as const : "sent" as const,
     context: { type, referenceId: type === "disaster-contribution" ? null : "7", contractId: "C" + "A".repeat(55), title: type === "campaign-donation" ? "Dialysis - 12 sessions" : null } }));
   const h = mount(); h.emitAuth("owner-a"); await h.flush(); h.historyRequests[0].deferred.resolve(pageResult(fixtures)); await h.flush();
-  for (const fixture of fixtures) assert.ok(text(h.tree).includes(activityCopy("en")(fixture.context.type)));
-  assert.match(text(h.tree), /Dialysis - 12 sessions/); assert.match(text(h.tree), /Shared disaster relief pool/);
+  for (const fixture of fixtures) assert.ok(text(h.tree).includes(activityReceipt.cardKindLabel(fixture, "en")));
+  assert.deepEqual(fixtures.map(fixture => activityReceipt.cardKindLabel(fixture, "en")), ["Donated", "Payout", "Contributed"]);
+  assert.match(text(h.tree), /Dialysis - 12 sessions/); assert.match(text(h.tree), /Disaster Vault/);
   openReceipt(h.tree, fixtures[0].id); h.render();
   assert.ok(nodes(h.tree).some(node => node.type === "Link" && node.props.href === "/campaigns?id=7"));
   assert.match(text(nodes(h.tree).find(node => node.type === "dialog")), /Cause donation.*Dialysis - 12 sessions/);
@@ -545,7 +550,7 @@ test("unrelated identity DTO never appears on another receipt; missing app profi
   const result = pageResult([item()]); if (!result.ok) throw Error("Fixture");
   result.identities = [{ address: "G" + "A".repeat(55), handle: "wrong_wallet", photoUrl: "https://lh3.googleusercontent.com/a/wrong" }];
   const h = mount(); h.emitAuth("owner-a"); await h.flush(); h.historyRequests[0].deferred.resolve(result); await h.flush();
-  assert.doesNotMatch(text(h.tree), /wrong_wallet/); assert.match(text(h.tree), /FromStellar wallet/);
+  assert.doesNotMatch(text(h.tree), /wrong_wallet/); assert.match(text(h.tree), /fromStellar wallet/);
   assert.ok(nodes(h.tree).filter(node => node.type === "AccountAvatar").every(node => node.props.photoUrl === null)); h.unmount();
 });
 
@@ -562,7 +567,7 @@ test("verified campaign purpose follows language without changing receipts or re
   for (const locale of ["en", "id", "tl", "vi"] as const) {
     options.locale = locale; h.render();
     assert.ok(text(h.tree).includes(contentCopy.circleDisplayTitle(fixture.context!.circleId!, locale)!)); assert.doesNotMatch(text(h.tree), /QA ·/);
-    assert.match(text(h.tree), /−300Testnet XLM/);
+    assert.match(text(h.tree), /−300 XLM/);
     assert.equal(h.historyRequests.length, reads);
     assert.equal(JSON.stringify(fixture), original);
   }
@@ -572,8 +577,11 @@ test("verified campaign purpose follows language without changing receipts or re
 test("the Activity card keeps exact XLM visible and places its estimate in the receipt details", async () => {
   const options = { prices: marketQuote() }, h = mount(options); h.emitAuth("owner-a"); await h.flush();
   h.historyRequests[0].deferred.resolve(pageResult([item()])); await h.flush();
-  assert.match(text(h.tree), /\+446\.1538462Testnet XLM/);
+  assert.match(text(h.tree), /\+446\.1538462 XLM/);
   assert.doesNotMatch(text(h.tree), /≈ 89\.23 USDC/);
+  // A fresh quote shows the card in dollars, as the prototype does, with the exact XLM under it.
+  assert.equal(nodes(h.tree).filter(node => node.props["data-activity-equivalent"] === "fresh").length, 1);
+  assert.match(text(h.tree), /≈ \+\$89\.23\+446\.1538462 XLM/);
   assert.ok(nodes(h.tree).some(node => node.props.href === "https://www.coingecko.com" && text(node) === "CoinGecko" && node.props.rel === "noopener noreferrer"));
   assert.match(text(h.tree), /not a historical receipt value or token conversion/);
   if (options.prices.status === "unavailable") throw Error("Fixture");
@@ -607,14 +615,14 @@ test("stale estimate is timestamped, expired/missing estimate is unavailable, ne
 test("actual USDC rows have no fabricated XLM conversion or current-equivalent badge", async () => {
   const receipt = item(); receipt.asset = USDC_ACTIVITY_ASSET;
   const h = mount({ prices: marketQuote() }); h.emitAuth("owner-a"); await h.flush(); h.historyRequests[0].deferred.resolve(pageResult([receipt])); await h.flush();
-  assert.match(text(h.tree), /\+446\.1538462Testnet USDC/); assert.equal(nodes(h.tree).filter(node => node.props["data-activity-equivalent"]).length, 0); h.unmount();
+  assert.match(text(h.tree), /\+446\.1538462 USDC/); assert.equal(nodes(h.tree).filter(node => node.props["data-activity-equivalent"]).length, 0); h.unmount();
 });
 
 test("account switch clears receipt identities and late old-owner photos cannot be restored", async () => {
   const result = pageResult([item()]); if (!result.ok) throw Error("Fixture");
   result.identities = [{ address: counterparty, handle: "old_owner_contact", photoUrl: "https://lh3.googleusercontent.com/a/old" }];
   const h = mount(); h.emitAuth("owner-a"); await h.flush(); h.historyRequests[0].deferred.resolve(result); await h.flush();
-  assert.match(text(h.tree), /old_owner_contact/); h.click("Refresh activity"); await h.flush(); h.emitAuth("owner-b"); await h.flush();
+  assert.match(text(h.tree), /old_owner_contact/); void h.watchers[0].changed(); await h.flush(); h.emitAuth("owner-b"); await h.flush();
   h.historyRequests[1].deferred.resolve(result); await h.flush(); assert.doesNotMatch(text(h.tree), /old_owner_contact/);
   h.historyRequests[2].deferred.resolve(pageResult([item()], null, address, "owner-b")); await h.flush(); assert.doesNotMatch(text(h.tree), /old_owner_contact/);
   assert.ok(nodes(h.tree).filter(node => node.type === "AccountAvatar").every(node => node.props.photoUrl === null)); h.unmount();
@@ -625,7 +633,7 @@ test("identity and equivalent labels are localized across en/tl/id/vi without ch
     const h = mount({ locale, prices: marketQuote() }); h.emitAuth("owner-a"); await h.flush(); h.historyRequests[0].deferred.resolve(pageResult([item()])); await h.flush();
     assert.doesNotMatch(text(h.tree), /≈ 89\.23 USDC/);
     assert.ok(text(h.tree).includes(activityCopy(locale)("identityScope")));
-    assert.ok(text(h.tree).includes("Testnet XLM")); assert.ok(text(h.tree).includes("USDC"));
+    assert.match(text(h.tree), /\+446\.1538462 XLM/); assert.ok(text(h.tree).includes("USDC"));
     openReceipt(h.tree, "101:sac-0"); h.render(); assert.ok(text(h.tree).includes(activityCopy(locale)("marketEstimate"))); h.unmount();
   }
 });
@@ -635,7 +643,7 @@ test("malformed optional identity objects and null entries never hide confirmed 
     const result = pageResult([item()]); if (!result.ok) throw Error("Fixture");
     result.identities = identities as never;
     const h = mount(); h.emitAuth("owner-a"); await h.flush(); h.historyRequests[0].deferred.resolve(result); await h.flush();
-    assert.equal(state(h.tree), "ready"); assert.match(text(h.tree), /\+446\.1538462Testnet XLM/);
+    assert.equal(state(h.tree), "ready"); assert.match(text(h.tree), /\+446\.1538462 XLM/);
     assert.doesNotMatch(text(h.tree), /<script>/);
     assert.ok(nodes(h.tree).filter(node => node.type === "AccountAvatar").every(node => node.props.photoUrl === null)); h.unmount();
   }
@@ -645,7 +653,7 @@ test("optional identity enrichment applies a twelve-entry budget without alterin
   const result = pageResult([item()]); if (!result.ok) throw Error("Fixture");
   result.identities = [...Array.from({ length: 12 }, () => ({ address, handle: null, photoUrl: null })), { address: counterparty, handle: "over_budget", photoUrl: null }];
   const h = mount(); h.emitAuth("owner-a"); await h.flush(); h.historyRequests[0].deferred.resolve(result); await h.flush();
-  assert.equal(state(h.tree), "ready"); assert.match(text(h.tree), /\+446\.1538462Testnet XLM/);
+  assert.equal(state(h.tree), "ready"); assert.match(text(h.tree), /\+446\.1538462 XLM/);
   assert.doesNotMatch(text(h.tree), /over_budget/); h.unmount();
 });
 
@@ -653,7 +661,7 @@ test("source-shaped cards preserve native digits, show the date and open full re
   const h = mount({ prices: marketQuote() }); h.emitAuth("owner-a"); await h.flush();
   h.historyRequests[0].deferred.resolve(pageResult([item("long", "received", "66923076924"), item("fifty", "sent", "500000000"), item("tiny", "sent", "1")])); await h.flush();
   const amounts = nodes(h.tree).filter(node => "data-activity-native-amount" in node.props);
-  assert.deepEqual(amounts.map(text), ["+6692.3076924Testnet XLM", "−50Testnet XLM", "−0.0000001Testnet XLM"]);
+  assert.deepEqual(amounts.map(text), ["+6692.3076924 XLM", "−50 XLM", "−0.0000001 XLM"]);
   assert.ok(amounts.every(node => node.type === "strong" && !text(node).includes("USDC")));
   assert.equal(nodes(h.tree).filter(node => node.props.className === "receiptToggle" && text(node).includes("Transaction details")).length, 3);
   const button = nodes(h.tree).find(node => node.props["data-activity-receipt-trigger"] === "fifty")!;
@@ -703,7 +711,7 @@ test("a new incoming transfer is prepended automatically without clearing rows, 
   assert.match(text(h.tree), /446\.1538462/);
   assert.equal(nodes(h.tree).find(node => node.type === "dialog")?.props.id, "activity-receipt-90:payment");
   h.historyRequests[2].deferred.resolve(pageResult([item("110:payment", "received", "70000000"), item()], "100")); await h.flush();
-  assert.deepEqual(nodes(h.tree).filter(node => "data-activity-native-amount" in node.props).map(text), ["+7Testnet XLM", "+446.1538462Testnet XLM", "+446.1538462Testnet XLM"]);
+  assert.deepEqual(nodes(h.tree).filter(node => "data-activity-native-amount" in node.props).map(text), ["+7 XLM", "+446.1538462 XLM", "+446.1538462 XLM"]);
   assert.equal(nodes(h.tree).filter(node => node.props["data-activity-receipt-trigger"] === "101:sac-0").length, 1);
   h.click("Load earlier transfers"); await h.flush(); assert.equal(h.historyRequests[3].cursor, "90"); h.unmount();
 });
@@ -737,7 +745,7 @@ test("events arriving while an older page is loading queue exactly one fresh hea
   h.historyRequests[1].deferred.resolve(pageResult([item("90:payment")], "90")); await h.flush();
   assert.equal(h.historyRequests.length, 3); assert.equal(h.historyRequests[2].cursor, null);
   h.historyRequests[2].deferred.resolve(pageResult([item("110:payment", "received", "20000000"), item()], "100")); await h.flush();
-  assert.match(text(h.tree), /\+2Testnet XLM/); h.unmount();
+  assert.match(text(h.tree), /\+2 XLM/); h.unmount();
 });
 
 test("a nonoverlapping new head resets the cursor rather than leave a hidden page gap", async () => {
@@ -756,5 +764,22 @@ test("a confirmed transfer opens its own detail route with the transaction and o
   const row = nodes(h.tree).find(node => node.props["data-activity-receipt-trigger"] === transfer.id);
   assert.equal(row?.props.href, `/activity/${transfer.hash}.25791987282128897.sac-0`);
   assert.equal(row?.props["aria-haspopup"], undefined);
+  h.unmount();
+});
+
+test("a confirmed Cause v2 donation reads Donated, matches its filter and opens its own receipt page", async () => {
+  const h = mount(); h.emitAuth("owner-a"); await h.flush();
+  const donation: WalletActivityItem = { ...item("25791987282128897:sac-0", "sent", "50000000"), context: {
+    type: "campaign-donation", contractId: "C" + "D".repeat(55), referenceId: "4", title: "Clean water for Barangay 7", causeVersion: 2, organizerFeeBps: 500,
+  } };
+  const transfer = item("25791987282128898:payment", "sent", "10000000");
+  h.historyRequests[0].deferred.resolve(pageResult([donation, transfer])); await h.flush();
+  const row = nodes(h.tree).find(node => node.props["data-activity-receipt-trigger"] === donation.id)!;
+  assert.equal(row.props.href, `/activity/${donation.hash}.25791987282128897.sac-0`);
+  assert.equal(row.props["aria-haspopup"], undefined);
+  assert.match(text(row), /^DonatedClean water for Barangay 7−5 XLM/);
+  assert.doesNotMatch(text(row), /Sent|Stellar contract/);
+  h.click("Donated");
+  assert.deepEqual(nodes(h.tree).map(node => node.props["data-activity-receipt-trigger"]).filter(Boolean), [donation.id]);
   h.unmount();
 });

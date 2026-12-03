@@ -1,181 +1,68 @@
-.screen {
-  padding: 18px 16px 16px;
-  color: #0c1730;
-  font-family: var(--font-geist-sans), system-ui, sans-serif;
-}
+/* You (prototype You57): the account card, `.group-label` headings, `.rows` cards of `.nav-row`s
+   and a lone Sign out row in the error tone. Type follows the prototype's ariq-review step-up:
+   row titles 16/24, lines and values 14/20, group labels 16/24. */
+.screen { padding: 12px 16px 16px; color: var(--sl-ink); font-family: var(--font-geist-sans), system-ui, sans-serif; }
+.srOnly { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 
-.header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  position: sticky;
-  top: -1px;
-  z-index: 5;
-  min-height: 48px;
-  margin: -18px -16px 12px;
-  padding: 0 20px;
-  background: color-mix(in srgb, var(--sl-canvas) 88%, transparent);
-  -webkit-backdrop-filter: blur(18px);
-  backdrop-filter: blur(18px);
-}
-
-.header > div { min-width: 0; }
-.header h1 { margin: 0; font-size: 28px; font-weight: 500; letter-spacing: -.005em; line-height: 36px; }
-.header p { margin: 0; max-width: 240px; font-size: 12px; line-height: 1.5; color: #586985; text-wrap: pretty; }
-.header img { width: 110px; height: 90px; object-fit: contain; flex-shrink: 0; }
-.eyebrow { display: block; color: #2563eb; font-size: 10px; font-weight: 700; line-height: 1.3; letter-spacing: .08em; }
-
-.profile {
-  display: flex;
-  align-items: center;
-  gap: 13px;
-  width: 100%;
-  min-height: 86px;
-  padding: 20px;
-  margin: 12px 0 0;
-  border: 1px solid #e4e7ec;
-  border-radius: 20px;
-  background: #fff;
-  color: inherit;
-  text-align: left;
-}
-.accountMark { display: inline-flex; flex: 0 0 44px; width: 44px; height: 44px; align-items: center; justify-content: center; border-radius: 50%; background: #eef2ff; font-size: 16px; font-weight: 500; line-height: 24px; }
+/* The account card: the avatar, the name, then the wallet address or the guest's line, and Sign in. */
+.profile { display: flex; align-items: center; gap: 12px; width: 100%; padding: 20px; margin: 0; border: 1px solid var(--sl-line); border-radius: 20px; background: var(--sl-surface); box-shadow: var(--sl-card-shadow); color: inherit; text-align: left; }
+.profileAvatarPlaceholder { display: block; flex: 0 0 44px; width: 44px; height: 44px; border-radius: 999px; background: #476cff1a; }
+.guestMark { display: grid; place-items: center; flex: 0 0 44px; width: 44px; height: 44px; border-radius: 999px; background: #476cff1a; color: var(--sl-ink); }
 .profileCopy { display: block; flex: 1; min-width: 0; }
 .profileName { display: block; font-size: 18px; font-weight: 500; letter-spacing: -.015em; line-height: 24px; overflow-wrap: anywhere; }
-.profileSub { display: block; margin-top: 4px; font-size: 11px; line-height: 1.4; color: #586985; }
-.walletCopy { display: inline-flex; align-items: center; gap: 5px; min-height: 25px; padding: 2px 0; border: 0; background: transparent; color: #586985; font: inherit; font-size: 14px; line-height: 20px; cursor: pointer; }
+.profileNamePlaceholder { color: var(--sl-sub); }
+.profileSub { display: block; margin-top: 2px; color: var(--sl-sub); font-size: 14px; line-height: 20px; letter-spacing: -.006em; }
+.profileSignIn { flex: none; height: 52px; min-height: 52px !important; padding: 0 14px !important; border-radius: 999px !important; font-size: 16px !important; font-weight: 500 !important; }
+.walletCopy { position: relative; display: inline-flex; align-items: center; gap: 4px; margin-top: 2px; padding: 0; border: 0; background: none; color: var(--sl-sub); font: inherit; font-size: 14px; line-height: 20px; font-variant-numeric: tabular-nums; cursor: pointer; transition: opacity 150ms ease-out; }
+.walletCopy::after { content: ''; position: absolute; inset: -12px -8px; }
+.walletCopy:active { opacity: .7; }
 .walletCopy:disabled { cursor: default; }
 
-.sheet { border: 1px solid #dfe6f0; border-radius: 20px; background: #fff; margin-bottom: 12px; overflow: hidden; }
-.sectionTitle { padding: 0; margin: 16px 4px 8px; font-size: 14px; letter-spacing: -.011em; font-weight: 500; line-height: 20px; color: #596273; }
+/* Groups. */
+.sectionTitle { margin: 16px 4px 8px; padding: 0; color: var(--sl-sub); font-size: 16px; font-weight: 500; line-height: 24px; letter-spacing: -.011em; }
+.sheet, .support { border: 1px solid var(--sl-line); border-radius: 20px; background: var(--sl-surface); box-shadow: var(--sl-card-shadow); overflow: hidden; }
+.sheet { margin-bottom: 0; }
+.support { margin-top: 12px; padding: 4px 20px; }
 .rows { padding: 4px 20px; }
-.row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  width: 100%;
-  min-height: 60px;
-  padding: 10px 0;
-  color: inherit;
-  background: transparent;
-  border: 0;
-  border-bottom: 1px solid #e6ebf3;
-  border-radius: 0;
-  font: inherit;
-  text-align: left;
-}
-.row:last-child { border-bottom: 0; }
-button.row { cursor: pointer; transition: background .18s; }
-button.row:hover { background: #f3f7fc; }
-button.row:active { background: #eaf0fa; }
-.rowIcon { flex: 0 0 40px; width: 40px; height: 40px; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; background: #eef2ff; color: #3158d6; }
+
+/* The settings row (NavRow): icon in a tinted circle, title and line, a value, then the chevron. */
+.row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 10px 0; color: inherit; background: transparent; border: 0; border-radius: 0; font: inherit; text-align: left; }
+.row + .row { border-top: 1px solid var(--sl-line); }
+button.row { cursor: pointer; transition: opacity 150ms ease-out; }
+button.row:active { opacity: .7; }
+button.row:disabled { cursor: default; opacity: .6; }
+.rowIcon { flex: 0 0 40px; width: 40px; height: 40px; display: inline-flex; align-items: center; justify-content: center; border-radius: 999px; background: #476cff1a; color: var(--sl-primary); }
 .rowCopy { display: block; flex: 1; min-width: 0; }
 .rowTitle { display: block; font-size: 16px; font-weight: 500; line-height: 24px; letter-spacing: -.011em; overflow-wrap: anywhere; }
-.rowSub { display: block; color: #586985; font-size: 14px; line-height: 20px; letter-spacing: -.006em; margin-top: 0; overflow-wrap: anywhere; }
-.rowTrailing { display: flex; align-items: center; justify-content: flex-end; flex-shrink: 0; max-width: 48%; }
-.textAction, .externalLink {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-  min-width: 44px;
-  min-height: 44px;
-  padding: 0 6px;
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
-  color: #2563eb;
-  font: inherit;
-  font-size: 16px;
-  font-weight: 500;
-  text-decoration: none;
-  cursor: pointer;
-  transition: background .18s;
-}
-.textAction:hover, .externalLink:hover { background: #eff4fe; }
-.preferenceValue { display: flex; align-items: center; justify-content: flex-end; gap: 5px; font-size: 14px; line-height: 20px; font-weight: 400; color: #586985; text-align: right; }
-.preferenceValue svg { flex-shrink: 0; }
-.currencySymbol { font-size: 15px; font-weight: 650; }
-.switch { width: 48px; height: 44px; border: 0; border-radius: 8px; background: transparent; cursor: pointer; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
-.switchOn, .switchOff { display: flex; width: 39px; height: 23px; padding: 3px; border-radius: 20px; transition: background .18s; }
-.switchOn { background: #2563eb; justify-content: flex-end; }
-.switchOff { background: #aeb9c9; justify-content: flex-start; }
-.switchOn > span, .switchOff > span { width: 17px; height: 17px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px #18376920; }
+.rowSub { display: block; color: var(--sl-sub); font-size: 14px; line-height: 20px; letter-spacing: -.006em; overflow-wrap: anywhere; }
+.rowTrailing { display: flex; align-items: center; justify-content: flex-end; gap: 4px; flex-shrink: 0; max-width: 55%; }
+.rowTrailing > svg { flex: none; }
+.textAction { flex: none; color: var(--sl-primary); font-size: 16px; font-weight: 500; line-height: 24px; letter-spacing: -.011em; }
+.preferenceValue { overflow: hidden; color: var(--sl-sub); font-size: 14px; font-weight: 400; line-height: 20px; letter-spacing: -.006em; text-align: right; text-overflow: ellipsis; white-space: nowrap; }
 
-.support { background: #fff; border: 1px solid #dfe6f0; border-radius: 20px; padding: 4px 20px; overflow: hidden; }
-.signOutPreview { display: flex; width: 100%; min-height: 56px; align-items: center; justify-content: center; border: 0; background: transparent; color: #c2413a; font: 500 14px/20px var(--font-geist-sans), system-ui, sans-serif; }
-.plannedBadge, .unavailableBadge { display: inline-block; border-radius: 6px; padding: 4px 7px; font-size: 9px; font-weight: 650; line-height: 1.4; text-align: right; }
-.plannedBadge { background: #fbf1e0; color: #92400e; }
-.unavailableBadge { color: #586985; background: #edf1f6; }
-.security { border-bottom: 1px solid #e6ebf3; }
-.security summary { display: flex; align-items: center; min-height: 61px; gap: 10px; padding: 10px 2px; cursor: pointer; list-style: none; }
-.security summary::-webkit-details-marker { display: none; }
-.security summary:hover { background: #f3f7fc; }
-.disclosureArrow { display: inline-flex; flex-shrink: 0; transition: transform .18s; }
-.security[open] .disclosureArrow { transform: rotate(90deg); }
-.securityBody { padding: 0 2px 4px 32px; }
-.securityBody .row { min-height: 56px; }
-.securityBody .rowIcon { flex-basis: 20px; width: 20px; }
-.securityBody .rowTrailing { max-width: 35%; }
+/* Sign out sits alone after every group, a quiet row in the error tone, and asks first. */
+.signOutRow { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 56px; padding: 10px 0; border: 0; background: none; color: #fa7319; font: 500 14px/20px var(--font-geist-sans), system-ui, sans-serif; letter-spacing: -.006em; cursor: pointer; transition: opacity 150ms ease-out; }
+.signOutRow:active { opacity: .7; }
+.signOutActions { display: grid; gap: 8px; }
+.signOutConfirm { display: inline-flex; align-items: center; justify-content: center; width: 100%; height: 52px; padding: 0 14px; border: 1px solid #fa7319; border-radius: 999px; background: var(--sl-surface); color: #fa7319; font: 500 16px/24px var(--font-geist-sans), system-ui, sans-serif; letter-spacing: -.011em; cursor: pointer; transition: scale 150ms ease-out; }
+.signOutConfirm:active:not(:disabled) { scale: .96; }
+.signOutConfirm:disabled { opacity: .45; cursor: not-allowed; }
+.signOutActions :global(.sl-btn) { min-height: 52px !important; border-radius: 999px !important; font-weight: 500 !important; }
 
-.usernameEditor { padding: 8px 2px 12px; border-bottom: 1px solid #e6ebf3; }
-.usernameInput { display: flex; align-items: center; gap: 8px; min-height: 46px; padding: 8px 12px; border: 1px solid #dfe6f0; border-radius: 12px; background: #f3f7fc; color: #586985; }
-.usernameInput:focus-within { outline: 2px solid #2563eb; outline-offset: 2px; }
-.usernameInput > span { font-size: 16px; font-weight: 650; }
-.usernameInput input { flex: 1; min-width: 0; width: 100%; border: 0; outline: 0; background: transparent; font: inherit; font-size: 16px; color: #0c1730; }
-.editorActions { display: flex; gap: 8px; margin-top: 10px; }
-.editorHint { font-size: 11px; line-height: 1.5; color: #586985; margin: 8px 0 0; }
-.messageWrap { padding: 0 2px 12px; }
-.success, .error { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; line-height: 1.5; border-radius: 10px; padding: 10px 12px; }
-.success { background: #e6f6ef; color: #047857; }
-.error { background: #fbeae8; color: #b91c1c; }
-.loadError { color: #b91c1c; font-size: 12px; line-height: 1.5; padding: 8px 4px; margin: 0 0 12px; }
-.authLoading { font-size: 12px; color: #586985; min-height: 44px; margin: 0; display: flex; align-items: center; }
-.muted { color: #586985; font-size: 14px; line-height: 20px; }
+.loadError { color: #b91c1c; font-size: 14px; line-height: 20px; padding: 8px 4px; margin: 0 0 12px; }
+.footer { display: flex; justify-content: center; padding: 20px 0 0; text-align: center; }
+.version { color: var(--sl-sub); font-size: 14px; line-height: 20px; letter-spacing: -.006em; }
 
-.footer { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 20px 0 0; text-align: center; }
-.attribution { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 14px; }
-.attribution > span + span { border-left: 1px solid #d8e0ec; padding-left: 14px; }
-.version { font-size: 10px; line-height: 1.4; color: #586985; }
-
-.screen button:focus-visible, .screen a:focus-visible, .screen summary:focus-visible { outline: 2px solid #2563eb; outline-offset: 3px; }
+.screen button:focus-visible, .screen a:focus-visible, .signOutActions button:focus-visible { outline: 2px solid var(--sl-primary); outline-offset: 3px; }
 
 @media (max-width: 350px) {
   .screen { padding-inline: 12px; }
-  .header { gap: 8px; }
-  .header img { width: 90px; height: 76px; }
   .profile { padding: 16px; gap: 10px; }
-  .profileName { font-size: 17px; }
-  .profileMeta { gap: 6px; }
   .rows, .support { padding-inline: 12px; }
-  .row { gap: 7px; }
-  .rowTitle { font-size: 12px; }
+  .row { gap: 8px; }
   .rowTrailing { max-width: 45%; }
-  .securityBody { padding-left: 10px; }
-  .securityBody .rowIcon { display: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .screen *, .screen *::before, .screen *::after { transition: none !important; }
+  .screen *, .screen *::before, .screen *::after, .signOutConfirm { transition: none !important; }
 }
-
-:global([data-theme="dark"]) .screen { color:#fff; }
-:global([data-theme="dark"]) .profile { background:#1c1c1c; border-color:#333; color:#fff; }
-:global([data-theme="dark"]) .sheet,
-:global([data-theme="dark"]) .support { background:#1c1c1c; border-color:#333; }
-:global([data-theme="dark"]) .row { color:#fff; border-color:#333; }
-:global([data-theme="dark"]) button.row:hover { background:#262626; }
-:global([data-theme="dark"]) .rowSub,
-:global([data-theme="dark"]) .profileSub,
-:global([data-theme="dark"]) .walletCopy,
-:global([data-theme="dark"]) .muted { color:#a3a3a3; }
-:global([data-theme="dark"]) .accountMark,
-:global([data-theme="dark"]) .rowIcon { background:#333; }
-:global([data-theme="dark"]) .usernameInput { border-color:#444; background:#262626; color:#a3a3a3; }
-:global([data-theme="dark"]) .usernameInput input { color:#fff; }
-:global([data-theme="dark"]) .security { border-color:#333; }
-:global([data-theme="dark"]) .securityBody .row { border-color:#333; }
-:global([data-theme="dark"]) .unavailableBadge { color:#bdbdbd; background:#333; }
-:global([data-theme="dark"]) .plannedBadge { background:#3a2c1b; color:#f6c27c; }
-:global([data-theme="dark"]) .attribution > span + span { border-color:#333; }

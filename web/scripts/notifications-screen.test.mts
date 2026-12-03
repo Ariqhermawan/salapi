@@ -3,7 +3,8 @@ import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import test from "node:test";
 import ts from "typescript";
-import { activityStroopsToXlm, XLM_ACTIVITY_ASSET, type WalletActivityResult } from "../lib/wallet-activity.ts";
+import { activityStroopsToXlm, walletActivityDetailHref, XLM_ACTIVITY_ASSET, type WalletActivityResult } from "../lib/wallet-activity.ts";
+import { inboxTime } from "../lib/i18n/activity-receipts.ts";
 import * as arisanGatherings from "../lib/arisan-gatherings.ts";
 import { activityCopy } from "../lib/i18n/wallet-activity.ts";
 
@@ -62,7 +63,9 @@ function setup(options: { activityStatus?: string; reportStatus?: string; arisan
         const status = isActivity ? activityStatus : isReport ? reportStatus : arisanStatus;
         return { status: status === "ready" && !validate(value) ? "unavailable" : status, value: status === "ready" && validate(value) ? value : null, refresh() {} };
       } };
-      if (name === "@/lib/wallet-activity") return { activityStroopsToXlm, isWalletActivityCursor: (value: unknown) => typeof value === "string" && /^\d+$/.test(value), USDC_TESTNET_ISSUER: "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5", USDC_TESTNET_SAC: "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA" };
+      if (name === "@remixicon/react") return new Proxy({}, { get: (_, icon) => () => jsx("svg", { "data-icon": String(icon) }) });
+      if (name === "@/lib/i18n/activity-receipts") return { inboxTime };
+      if (name === "@/lib/wallet-activity") return { activityStroopsToXlm, walletActivityDetailHref, isWalletActivityCursor: (value: unknown) => typeof value === "string" && /^\d+$/.test(value), USDC_TESTNET_ISSUER: "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5", USDC_TESTNET_SAC: "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA" };
       if (name === "@/lib/ui/useGoBack") return { useGoBack: () => () => {} };
       if (name.endsWith(".module.css")) return { default: {} };
       if (name === "react/jsx-runtime") return { jsx, jsxs: jsx };
@@ -112,4 +115,12 @@ test("malformed report or wallet read is not rendered as notification content", 
 test("notification copy supports the app's four locales", () => {
   const expected = [["id", "Notifikasi"], ["tl", "Mga notification"], ["vi", "Thông báo"]] as const;
   for (const [locale, title] of expected) assert.match(text(setup({ locale, activityValue: { ...activity, items: [] }, reportValue: { ...reports, reports: [] } })), new RegExp(title));
+});
+
+test("a wallet notice opens its own receipt, and an earlier row says how long ago", () => {
+  const routed = { ...activity, items: [{ ...activity.items[0], id: "25791987282128897:payment", createdAt: older }] };
+  const tree = setup({ activityValue: routed, reportValue: { ...reports, reports: [] }, arisanValue: { ...arisanInbox, notifications: [], unreadCount: 0 } });
+  assert.ok(nodes(tree).some(node => node.type === "a" && node.props.href === `/activity/${"a".repeat(64)}.25791987282128897.payment`));
+  assert.ok(!nodes(tree).some(node => node.type === "a" && String(node.props.href).startsWith("/tx/")));
+  assert.match(text(tree), /Earlier.*2d/);
 });

@@ -80,6 +80,10 @@ export default function PrototypeReferralsScreen({ referral }: { referral: Refer
   const inviteCount = isLocalPreview ? previewFriends.length : referral.status === "ready" ? referral.invitedCount : 0;
   const code = isLocalPreview ? "C0FFEE42" : referral.status === "ready" ? referral.code : "";
   const link = code && origin ? `${origin}/r/${code}` : "";
+  // The sample reward receipt exists only in the local preview. A live account opens the confirmed
+  // Testnet transaction of its own payout, or its Activity when the hash is not recorded.
+  const rewardHash = referral.status === "ready" && referral.rewardHash && /^[a-f0-9]{64}$/i.test(referral.rewardHash) ? referral.rewardHash.toLowerCase() : null;
+  const rewardReceiptHref = isLocalPreview ? "/activity/referral-reward" : rewardHash ? `/tx/${rewardHash}` : "/activity";
 
   async function copy(what: "link" | "code") {
     const value = what === "link" ? link : code;
@@ -141,8 +145,8 @@ export default function PrototypeReferralsScreen({ referral }: { referral: Refer
               <p className={styles.terms}>{rewardEarned ? EARNED_TERMS : isLocalPreview ? REFERRAL_TERMS : "You get $20 Testnet USDC once 10 friends you invited have each donated at least $5 at a fresh market estimate."}</p>
               {!isLocalPreview && !rewardProgressReady && <p className={styles.backendNote}>Verified Testnet donation progress is temporarily unavailable. It will appear when the receipt records and a fresh price quote are available.</p>}
               {!isLocalPreview && rewardProgressReady && <p className={styles.backendNote}>Progress counts distinct invited accounts with verified D4 Testnet donations worth at least $5. Private donations can count toward the reward without appearing in the list below.</p>}
-              {rewardEarned ? <Link className={styles.inviteButton} href="/activity/referral-reward">View receipt</Link>
-                : rewardProgressReady && realCount >= 10 && referral.rewardStatus === "paid" ? <Link className={styles.inviteButton} href="/activity/referral-reward">View receipt</Link>
+              {rewardEarned ? <Link className={styles.inviteButton} href={rewardReceiptHref}>View receipt</Link>
+                : rewardProgressReady && realCount >= 10 && referral.rewardStatus === "paid" ? <Link className={styles.inviteButton} href={rewardReceiptHref}>View receipt</Link>
                     : rewardProgressReady && realCount >= 10 && referral.rewardStatus === "preparing" ? <Btn kind="secondary" disabled>Preparing reward…</Btn>
                     : rewardProgressReady && realCount >= 10 && referral.rewardStatus === "failed" ? <p className={styles.backendNote}>The last Testnet transfer failed and is not being retried automatically.</p>
                     : rewardProgressReady && realCount >= 10 && referral.rewardStatus === "unavailable" ? <p className={styles.backendNote}>Reward payout is not available yet. No transfer was sent.</p>

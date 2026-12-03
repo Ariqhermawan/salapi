@@ -1,9 +1,21 @@
-.screen { padding: 20px 16px; color: #0c1730; font-family: var(--font-geist-sans), system-ui, sans-serif; }
-.header { display: flex; align-items: flex-start; gap: 14px; margin-bottom: 22px; }
-.header button { flex: 0 0 44px; width: 44px; height: 44px; border: 0; border-radius: 50%; color: #2563eb; background: #e7eef6; font: inherit; font-size: 32px; cursor: pointer; }
-.header h1 { margin: 0 0 6px; font-size: 28px; line-height: 1.1; letter-spacing: -.035em; }
-.header p, .card p, .notice { margin: 8px 0; color: #586985; font-size: 13px; line-height: 1.55; }
-.card { background: #fff; border: 1px solid #dfe6f0; border-radius: 20px; padding: 18px; margin: 14px 0; }
+/* Account60: the pushed-screen top bar, then the Username / Wallet address / Limits / Joined via rows.
+   The photo, receipt-privacy and verification cards follow as the live account's own controls. */
+.screen { padding: 0 16px calc(112px + env(safe-area-inset-bottom, 0px)); color: var(--sl-ink); font-family: var(--font-geist-sans), system-ui, sans-serif; }
+.header { position: sticky; top: 0; z-index: 3; display: flex; align-items: center; gap: 12px; min-height: 48px; margin: 0 -16px 16px; padding: 0 16px 0 20px; background: color-mix(in srgb, var(--sl-canvas) 85%, transparent); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); }
+.header button { position: relative; display: grid; place-items: center; flex: none; width: 40px; height: 40px; padding: 0; border-radius: 999px; border: 1px solid var(--sl-glass-line); background: var(--sl-glass-fill); color: var(--sl-sub); box-shadow: inset 0 1px 0 #fff9, inset 0 -2px 6px rgb(14 18 27 / .09), inset 0 0 3px rgb(14 18 27 / .05), 0 1px 2px rgb(14 18 27 / .06), 0 4px 12px -4px rgb(14 18 27 / .12); cursor: pointer; transition: scale 150ms ease-out; }
+.header button:active { scale: .96; }
+.header h1 { flex: 1; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 24px; font-weight: 500; line-height: 32px; }
+.card p, .notice { margin: 8px 0; color: var(--sl-sub); font-size: 14px; line-height: 20px; }
+.rows { border: 1px solid var(--sl-line); border-radius: 20px; background: var(--sl-surface); box-shadow: var(--sl-card-shadow); padding: 4px 20px; margin-bottom: 14px; }
+.navRow { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 10px 0; color: inherit; text-decoration: none; transition: opacity 150ms ease-out; }
+.navRow + .navRow { border-top: 1px solid var(--sl-line); }
+a.navRow:active { opacity: .7; }
+.rowIcon { display: grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: 999px; background: #476cff1a; color: var(--sl-primary); }
+.rowTitle { flex: 1; min-width: 0; font-size: 16px; font-weight: 500; line-height: 24px; letter-spacing: -.011em; }
+.quiet { flex: none; max-width: 50%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--sl-sub); font-size: 14px; line-height: 20px; }
+.action { flex: none; color: var(--sl-primary); font-size: 16px; font-weight: 500; line-height: 24px; }
+.rowChev { flex: none; color: #a3a3a3; }
+.card { background: var(--sl-surface); border: 1px solid var(--sl-line); border-radius: 20px; box-shadow: var(--sl-card-shadow); padding: 20px; margin: 14px 0; }
 .card h2 { margin: 0 0 12px; font-size: 17px; letter-spacing: -.02em; }
 .card a, .card button { display: inline-flex; align-items: center; min-height: 44px; color: #2563eb; font-size: 13px; font-weight: 650; text-decoration: none; }
 .card button { border: 1px solid #dfe6f0; border-radius: 12px; background: #f3f7fd; padding: 0 14px; cursor: pointer; }
@@ -18,4 +30,5 @@
 .preference { display: flex; align-items: center; gap: 12px; min-height: 44px; font-size: 14px; line-height: 1.4; cursor: pointer; }
 .preference input { width: 22px; height: 22px; flex-shrink: 0; accent-color: #2563eb; }
 .screen :focus-visible { outline: 3px solid #93b6ff; outline-offset: 3px; }
-@media (max-width: 360px) { .screen { padding: 16px 12px; } .header h1 { font-size: 24px; } .card { padding: 15px; } }
+@media (max-width: 360px) { .screen { padding-inline: 12px; } .card { padding: 15px; } .rows { padding-inline: 12px; } }
+@media (prefers-reduced-motion: reduce) { .header button, .navRow { transition: none; } }

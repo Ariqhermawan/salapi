@@ -1,14 +1,14 @@
 import "server-only";
 import { Account, Address, BASE_FEE, Contract, FeeBumpTransaction, nativeToScVal, Networks, rpc, scValToNative, StrKey, TransactionBuilder } from "@stellar/stellar-sdk";
-import { arisanRoomsId, CONTRACTS, disasterId, disasterV4Id, donationCampaignId, recurringCampaignId, paluwaganId, smartSavingsId, RPC_URL } from "./stellar";
+import { arisanRoomsId, causeCampaignV1Id, causeCampaignV2Id, CONTRACTS, disasterId, disasterV4Id, donationCampaignId, recurringCampaignId, paluwaganId, smartSavingsId, RPC_URL } from "./stellar";
 import { readCircleDiscoveryMappings } from "./circlesTestnet";
 import { validatedCircleTestnetCampaign } from "../circles/testnet";
 import { SEED_CIRCLES } from "../circles/seed";
 import type { WalletActivityContext, WalletActivityItem } from "../wallet-activity";
 
-type Deployments = { campaign: string | null; recurringCampaign: string | null; arisan: string | null; disaster: string | null; disasterV4: string | null; paluwagan: string | null; savings: string | null };
+type Deployments = { campaign: string | null; recurringCampaign: string | null; arisan: string | null; disaster: string | null; disasterV4: string | null; paluwagan: string | null; savings: string | null; causeV1?: string | null; causeV2?: string | null };
 type ContractActivityContextType = Exclude<WalletActivityContext["type"], "wallet-withdrawal">;
-const deployments = (): Deployments => ({ campaign: donationCampaignId(), recurringCampaign: recurringCampaignId(), arisan: arisanRoomsId(), disaster: disasterId(), disasterV4: disasterV4Id(), paluwagan: paluwaganId(), savings: smartSavingsId() });
+const deployments = (): Deployments => ({ campaign: donationCampaignId(), recurringCampaign: recurringCampaignId(), arisan: arisanRoomsId(), disaster: disasterId(), disasterV4: disasterV4Id(), paluwagan: paluwaganId(), savings: smartSavingsId(), causeV1: causeCampaignV1Id(), causeV2: causeCampaignV2Id() });
 const object = (value: unknown): value is Record<string, unknown> => !!value && typeof value === "object" && !Array.isArray(value);
 const title = (value: unknown): string | null => typeof value === "string" && value.trim().length > 0 && value.length <= 200 && !/[\u0000-\u001f\u007f]/.test(value) ? value.trim() : null;
 
@@ -77,6 +77,17 @@ export function activityContextFromRecord(item: WalletActivityItem, record: unkn
       if (method === "deposit" && sent && args.length === 2 && addr(0) === viewer && amount(1)) return context("savings-deposit");
       if (method === "withdraw" && received && args.length === 1 && addr(0) === viewer) return context("savings-withdrawal");
     }
+    // Cause v1 and v2 share D4's donate/refund call shape but are separate immutable deployments
+    // with their own routes. Without this a v2 donation reads as "Sent" to a contract wallet.
+    const causeVersion = configured.causeV2 && contractId === configured.causeV2 ? 2 : configured.causeV1 && contractId === configured.causeV1 ? 1 : null;
+    if (causeVersion) {
+      const campaign = id(0, "scvU64");
+      if (!campaign) return;
+      const cause = (type: ContractActivityContextType): WalletActivityContext => ({ type, contractId, referenceId: campaign, title: null, causeVersion });
+      if (method === "donate" && sent && args.length === 3 && addr(1) === viewer && amount(2)) return cause("campaign-donation");
+      if (method === "refund" && received && args.length === 2 && addr(1) === viewer) return cause("campaign-refund");
+      if ((method === "release" || method === "release_testnet") && received) return cause("campaign-payout");
+    }
   } catch { /* Purpose is optional; never hide a verified asset movement. */ }
 }
 
@@ -96,6 +107,7 @@ export async function readActivityContextTitles(items: WalletActivityItem[], vie
   const candidates = new Map<string, Extract<WalletActivityContext, { type: Exclude<WalletActivityContext["type"], "wallet-withdrawal"> }>>();
   for (const { context } of items) if (context && context.type !== "wallet-withdrawal" && context.referenceId && /^(campaign|arisan)-/.test(context.type)) candidates.set(`${context.contractId}:${context.referenceId}`, context);
   const names = new Map<string, string>(), snapshots = new Map<string, unknown>(), deadline = Date.now() + 2_000;
+  const terms = new Map<string, { organizerFeeBps: number; category?: string }>();
   // Discovery metadata is not linkage proof. It is checked against the full
   // immutable contract config below, never inferred from a QA-looking title.
   const configured = deployments();
@@ -113,7 +125,7 @@ export async function readActivityContextTitles(items: WalletActivityItem[], vie
         const campaignId = recurring
           ? context.referenceId!.match(/^r([1-9]\d{0,19})$/)?.[1] ?? null
           : context.referenceId;
-        if (campaign && (!campaignId || ![configured.campaign, configured.recurringCampaign].includes(context.contractId))) continue;
+        if (campaign && (!campaignId || ![configured.campaign, configured.recurringCampaign, configured.causeV1, configured.causeV2].includes(context.contractId))) continue;
         const argument = campaign ? nativeToScVal(BigInt(campaignId!), { type: "u64" })
           : nativeToScVal(Number(context.referenceId), { type: "u32" });
         const transaction = new TransactionBuilder(new Account(viewer, "0"), { fee: BASE_FEE, networkPassphrase: Networks.TESTNET })
@@ -128,6 +140,13 @@ export async function readActivityContextTitles(items: WalletActivityItem[], vie
         const matches = object(raw) && (campaign ? String(raw.id) === campaignId : typeof raw.host === "string" && StrKey.isValidEd25519PublicKey(raw.host));
         const name = matches ? title(raw[campaign ? "title" : "name"]) : null;
         if (name) names.set(key, name);
+        // Cause v1/v2 lock the organizer fee at launch, so a donation's fee split can be derived
+        // exactly from the campaign's own immutable config, never guessed.
+        if (matches && context.causeVersion && object(raw.config)) {
+          const bps = Number(raw.config.organizer_fee_bps);
+          const category = typeof raw.category === "string" && raw.category.length <= 40 ? raw.category : undefined;
+          if (Number.isInteger(bps) && bps >= 0 && bps <= 500 && bps % 50 === 0) terms.set(key, { organizerFeeBps: bps, ...(category ? { category } : {}) });
+        }
       } catch { /* Honest campaign/room ID fallback, never a guessed cause. */ }
       finally { if (timer) clearTimeout(timer); }
     }
@@ -142,6 +161,6 @@ export async function readActivityContextTitles(items: WalletActivityItem[], vie
   return items.map(item => {
     if (!item.context || item.context.type === "wallet-withdrawal") return item;
     const key = `${item.context.contractId}:${item.context.referenceId}`, circle = linked.get(key);
-    return { ...item, context: { ...item.context, title: circle?.name ?? names.get(key) ?? item.context.title, ...(circle ? { circleId: circle.circleId } : {}) } };
+    return { ...item, context: { ...item.context, title: circle?.name ?? names.get(key) ?? item.context.title, ...(circle ? { circleId: circle.circleId } : {}), ...terms.get(key) } };
   });
 }

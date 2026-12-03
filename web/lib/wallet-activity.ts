@@ -22,6 +22,12 @@ export type WalletActivityContext = {
   referenceId: string | null;
   title: string | null;
   circleId?: string;
+  /** Cause v1/v2 deployment of the campaign, from the verified invocation's contract. */
+  causeVersion?: 1 | 2;
+  /** Immutable organizer fee read from that campaign's on-chain config (0–500 bps). */
+  organizerFeeBps?: number;
+  /** The campaign's on-chain category, for its mark on the card. */
+  category?: string;
 } | {
   /** Set from a reviewed Testnet submission hash; the activity feed still requires Horizon confirmation. */
   type: "wallet-withdrawal";
@@ -29,6 +35,9 @@ export type WalletActivityContext = {
   referenceId: null;
   title: null;
   circleId?: undefined;
+  causeVersion?: undefined;
+  organizerFeeBps?: undefined;
+  category?: undefined;
 };
 
 /** Internal routes are constructed from typed purposes, never provider URLs. */
@@ -37,10 +46,11 @@ export function activityContextHref(context: WalletActivityContext | undefined):
   if (context.type === "wallet-withdrawal") return null;
   const recurringId = context.referenceId && /^r[1-9]\d{0,19}$/.test(context.referenceId) ? context.referenceId : null;
   const id = context.referenceId && /^[1-9]\d{0,19}$/.test(context.referenceId) ? context.referenceId : null;
+  if (context.type.startsWith("campaign-") && context.causeVersion) return id ? `/cause/v${context.causeVersion}-${id}` : "/causes";
   if (context.type.startsWith("campaign-")) return context.circleId && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(context.circleId) && context.circleId.length <= 80
     ? `/circles/${context.circleId}` : recurringId ? `/campaigns?id=${recurringId}` : id ? `/campaigns?id=${id}` : "/campaigns";
   if (context.type.startsWith("arisan-")) return id ? `/arisan/${id}` : "/arisan";
-  if (context.type.startsWith("disaster-")) return "/transparency";
+  if (context.type.startsWith("disaster-")) return "/vault";
   if (context.type.startsWith("paluwagan-")) return "/paluwagan";
   if (context.type.startsWith("savings-")) return "/savings";
   return null;
@@ -98,13 +108,29 @@ export function parseWalletActivityDetailId(id: string) {
   return { hash, operationId, itemId: `${operationId}:${suffix}` };
 }
 
-/** Use the operation and the movement index as well as the transaction hash. */
+/** Use the operation and the movement index as well as the transaction hash. Every confirmed
+ * movement, a donation or a room deposit as much as a transfer, opens its own receipt page. */
 export function walletActivityDetailHref(receipt: WalletActivityItem): string | null {
-  if (receipt.context) return null;
   const id = `${receipt.hash}.${receipt.id.replace(":", ".")}`;
   return parseWalletActivityDetailId(id) ? `/activity/${id}` : null;
 }
 const MAX_CURSOR = 18_446_744_073_709_551_615n;
+
+/** Cause v1/v2 donation split, computed exactly as the contracts do (`rounded_fee`: amount × bps,
+ * plus 5,000, divided by 10,000, in stroops): 1% Vault, 1% Salapi, the campaign's locked organizer
+ * fee, and the rest for the cause. Only a donation whose campaign config was read has a split. */
+export type CauseDonationSplit = { gross: bigint; cause: bigint; organizer: bigint; vault: bigint; platform: bigint; organizerFeeBps: number };
+export function causeDonationSplit(receipt: WalletActivityItem): CauseDonationSplit | null {
+  const context = receipt.context;
+  if (receipt.direction !== "sent" || receipt.asset.code !== "XLM" || context?.type !== "campaign-donation" || !context.causeVersion) return null;
+  const bps = context.organizerFeeBps;
+  if (bps === undefined || !Number.isInteger(bps) || bps < 0 || bps > 500 || bps % 50 !== 0 || !/^[1-9]\d{0,39}$/.test(receipt.amountStroops)) return null;
+  const gross = BigInt(receipt.amountStroops);
+  const fee = (share: number) => (gross * BigInt(share) + 5_000n) / 10_000n;
+  const vault = fee(100), platform = fee(100), organizer = fee(bps);
+  const cause = gross - vault - platform - organizer;
+  return cause > 0n ? { gross, cause, organizer, vault, platform, organizerFeeBps: bps } : null;
+}
 
 /** Cursors are data, never caller-supplied URLs or additional query strings. */
 export function isWalletActivityCursor(value: unknown): value is string {

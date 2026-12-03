@@ -22,6 +22,7 @@ import * as paymentChannels from "../lib/payment-channels.ts";
 import { paymentChannelText } from "../lib/i18n/payment-channels.ts";
 import { requireWalletState } from "../lib/wallet-state.ts";
 import { DEFAULT_THEME_CHOICE, THEME_CHOICES, readThemeChoice, saveThemeChoice, themeChoiceName } from "../lib/ui/theme.ts";
+import { accountParityCopy } from "../lib/i18n/account-parity.ts";
 import { walletUiModules } from "./wallet-ui-test-stubs.mts";
 import { walletCopy } from "../lib/i18n/wallet-parity.ts";
 
@@ -79,6 +80,15 @@ function render(name: ScreenName, locale: Locale, preview = true, props: Record<
       if (dependency === "@/lib/i18n/revamp-home") return { homeCopy };
       if (dependency === "@/lib/i18n/revamp-campaign-discovery") return campaignDiscoveryCopy;
       if (dependency === "@/lib/i18n/signup-source") return { signupSourceCopy };
+      if (dependency === "@/lib/i18n/account-parity") return { accountParityCopy };
+      // The v4.2 account primitives: the bar renders its title, a sheet only its open content.
+      if (dependency === "./AccountKit") return {
+        accountKitStyles: new Proxy({}, { get: (_, key) => key }),
+        ScreenHeader: (props: { title: string }) => React.createElement("header", null, React.createElement("h1", null, props.title)),
+        BottomSheet: (props: { open: boolean; children: React.ReactNode }) => props.open ? React.createElement("div", { role: "dialog" }, props.children) : null,
+        useToast: () => [null, () => {}],
+      };
+      if (dependency === "./useAccountCounts") return { useAccountCounts: () => ({ causes: null, saved: null }) };
       if (dependency === "./UsdcFaucetScreen") return { default: () => React.createElement("span", null, "USDC faucet") };
       if (["./PrototypeTopUpScreen", "./PrototypeTopUpFlowScreen", "./PrototypeWithdrawScreen", "./UsdcWithdrawScreen"].includes(dependency)) return { default: () => React.createElement("span", null, dependency.slice(2)) };
       if (dependency === "@/lib/i18n/config") return { LOCALES, LOCALE_META };
@@ -150,7 +160,8 @@ for (const locale of LOCALES) {
     assert.ok(signedOutSettings.includes('data-profile-state="loading"'));
     assert.ok(!signedOutSettings.includes(c.guestAccountDetails));
     assert.ok(settings.includes("USD"));
-    assert.ok(signedOutSettings.includes(accountCurrencyName(locale, "en")));
+    // You57 shows the display currency's code ("USD") beside Currency, in every state.
+    assert.ok(signedOutSettings.includes(">USD<"));
     assert.ok(settings.includes(c.appearance) && settings.includes(c.themeLight), "You lists Appearance with the appearance in effect");
     const appearance = render("AppearancePickerScreen", locale);
     // renderToStaticMarkup escapes the apostrophes these sentences contain.

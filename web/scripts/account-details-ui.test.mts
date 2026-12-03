@@ -6,6 +6,8 @@ import React from "react";
 import * as jsxRuntime from "react/jsx-runtime";
 import { renderToStaticMarkup } from "react-dom/server";
 import ts from "typescript";
+import { accountParityCopy } from "../lib/i18n/account-parity.ts";
+import { signupSourceCopy } from "../lib/i18n/signup-source.ts";
 import { accountDetailsCopy } from "../lib/i18n/account-details.ts";
 import { accountPhotoCopy } from "../lib/i18n/account-photo.ts";
 import { LOCALES, type Locale } from "../lib/i18n/config.ts";
@@ -91,6 +93,9 @@ function setup({ locale = "en", initialPhoto = { status: "ready", profile: profi
       setTransferPreviewPhotoConsent(owner: string, enabled: boolean) { calls.previewWrites++; const result = deferred<ReceiptPhotoResult>(); writes.push({ owner, enabled, result }); return result.promise; },
     };
     if (name === "@/lib/i18n/account-details") return { accountDetailsCopy };
+    if (name === "@/lib/i18n/account-parity") return { accountParityCopy };
+    if (name === "@/lib/i18n/signup-source") return { signupSourceCopy };
+    if (name === "@remixicon/react") return new Proxy({}, { get: () => () => null });
     if (name === "@/components/I18nProvider") return { useT: () => ({ locale }) };
     if (name === "@/components/useAccountPhoto") return { useAccountPhoto: () => ({ ...photo, code: null, message: null,
       reload() { calls.reloads++; }, upload: forbidden, restore: forbidden }) };
@@ -250,13 +255,26 @@ test("unmount invalidates delayed reads and saves instead of announcing stale su
   assert.doesNotMatch(unread.html(), /type="checkbox"/);
 });
 
-test("the actual route exports Account Details, while Settings contains no redundant photo editor", () => {
-  const exports = {} as { default: () => React.ReactElement; metadata: { title: string } };
+test("the actual route exports Account Details, while Settings contains no redundant photo editor", async () => {
+  const exports = {} as { default: () => Promise<React.ReactElement>; metadata: { title: string } };
   const marker = () => React.createElement("div", null, "Actual Account Details route fixture");
+  const signup = { status: "ready", source: "community" };
   runInNewContext(compile("../app/settings/account/page.tsx"), { exports, require(name: string) {
     if (name === "react/jsx-runtime") return jsxRuntime;
+    // The account's own recorded signup source, read on the server (You57 "Joined via").
+    if (name === "@/lib/server/referrals") return { readSignupSource: async () => signup };
     assert.equal(name, "@/components/screens/AccountDetailsScreen"); return { __esModule: true, default: marker };
   } });
-  assert.equal(exports.default().type, marker); assert.match(exports.metadata.title, /Account details/);
+  const element = await exports.default();
+  assert.equal(element.type, marker); assert.equal((element.props as { signup: unknown }).signup, signup); assert.match(exports.metadata.title, /Account details/);
   assert.doesNotMatch(readFileSync(new URL("../components/screens/SettingsScreen.tsx", import.meta.url), "utf8"), /<AccountPhotoEditor\b|import AccountPhotoEditor/);
+});
+
+test("Account60 rows: a claimed name is read-only, the wallet opens Receive, Limits shows Level 0, and a recorded source shows", () => {
+  const source = readFileSync(new URL("../components/screens/AccountDetailsScreen.tsx", import.meta.url), "utf8");
+  assert.match(source, /title=\{c\.username\} value=\{<span className=\{styles\.quiet\}>@\{account\.handle\}<\/span>\} \/>/);
+  assert.match(source, /href="\/username" value=\{<span className=\{styles\.action\}>\{p\.claim\}/);
+  assert.match(source, /title=\{p\.walletAddress\} href="\/receive"/);
+  assert.match(source, /title=\{p\.limits\} href="\/you\/tiers" value=\{<span className=\{styles\.quiet\}>\{p\.levelZero\}/);
+  assert.match(source, /source === "invite_link" \? signupWords\.inviteLink/);
 });
