@@ -8,6 +8,7 @@ import { RiArrowDownLine, RiArrowLeftDownLine, RiArrowUpLine, RiDoorLockBoxLine,
 import { readWalletActivity } from "@/lib/ui/wallet-activity-read";
 import { watchWalletActivity } from "@/lib/ui/watchWalletActivity";
 import { activityStroopsToXlm, activityUsdcEquivalent, filterWalletActivity, walletActivityDetailHref, type WalletActivityFilter, type WalletActivityIdentity, type WalletActivityItem } from "@/lib/wallet-activity";
+import { newestNotice, noteInboxLatest } from "@/lib/inbox";
 import { cardKindLabel, cardSide, purposeName, receiptKind } from "@/lib/activity-receipt";
 import { receiptCopy } from "@/lib/i18n/activity-receipts";
 import AccountAvatar from "@/components/AccountAvatar";
@@ -336,6 +337,9 @@ export default function ActivityScreen() {
     if (isLocalPreview || !owner || !address || authError || tab !== "personal") return;
     return watchWalletActivity(address, () => refresh(null, true));
   }, [owner, address, authError, tab, refresh]);
+  // Each confirmed movement is also a notice: the Home bell keeps its dot until Notifications is opened.
+  const newestMovement = isLocalPreview || personal.status !== "ready" ? null : newestNotice(personal.items.map(item => item.createdAt));
+  useEffect(() => { if (owner && newestMovement !== null) noteInboxLatest(owner, newestMovement); }, [owner, newestMovement]);
   const identitiesByAddress = new Map(personal.identities.map(identity => [identity.address, identity]));
   const loading = !isLocalPreview && !authError && (owner === undefined || Boolean(owner && personal.status === "loading"));
 

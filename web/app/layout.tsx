@@ -4,6 +4,7 @@ import "@fontsource-variable/outfit";
 import "./globals.css";
 import BottomNav from "@/components/BottomNav";
 import PwaRegister from "@/components/PwaRegister";
+import InboxBell from "@/components/InboxBell";
 import { I18nProvider } from "@/components/I18nProvider";
 import InstallBanner from "@/components/InstallBanner";
 import MarketingAside from "@/components/MarketingAside";
@@ -82,6 +83,7 @@ export default async function RootLayout({
       <body className="min-h-dvh">
         <a className="sl-skip" href="#app-content">Skip to content</a>
         <PwaRegister />
+        <InboxBell />
         <I18nProvider>
           <MarketPricesProvider>
           <Suspense fallback={null}><EntryToast /></Suspense>

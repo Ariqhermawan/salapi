@@ -477,3 +477,7 @@ input:disabled,button:disabled { cursor:not-allowed; }
 }
 .sl-organizer-rating > svg { flex: none; color: #eba900; }
 .sl-app-frame .sl-cause-title { font-weight: 600; }
+
+/* The Home bell's dot (components/InboxBell.tsx): a notice since this account last opened Notifications. */
+html[data-inbox-new] [data-testid="home-dashboard"] a[href="/notifications"] { position:relative; }
+html[data-inbox-new] [data-testid="home-dashboard"] a[href="/notifications"]::after { content:""; position:absolute; top:7px; right:7px; width:8px; height:8px; border:1.5px solid #fff; border-radius:50%; background:#ef4444; }
