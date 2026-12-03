@@ -39,7 +39,7 @@ export default function AppearancePickerScreen() {
             : <span className={styles.unavailable}>{c.notAvailable}</span>}
         </>;
         return option.available
-          ? <button key={option.id} type="button" role="radio" aria-checked={active} aria-pressed={active} className={styles.option}
+          ? <button key={option.id} type="button" role="radio" aria-checked={active} className={styles.option}
             onClick={() => { saveThemeChoice(option.id); setChoice(option.id); }}>{body}</button>
           : <div key={option.id} role="radio" aria-checked={false} aria-disabled="true" className={`${styles.option} ${styles.disabled}`}>{body}</div>;
       })}

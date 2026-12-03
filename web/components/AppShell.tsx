@@ -62,9 +62,9 @@ export function OfflineOverlay() {
   // service worker also keeps it). Idle, once per page load.
   useEffect(() => {
     const warm = () => { const art = new Image(); art.src = OFFLINE_ART; };
-    if ("requestIdleCallback" in window) { const id = window.requestIdleCallback(warm, { timeout: 5000 }); return () => window.cancelIdleCallback(id); }
-    const timer = window.setTimeout(warm, 3000);
-    return () => window.clearTimeout(timer);
+    if (typeof window.requestIdleCallback === "function") { const id = window.requestIdleCallback(warm, { timeout: 5000 }); return () => window.cancelIdleCallback(id); }
+    const timer = setTimeout(warm, 3000);
+    return () => clearTimeout(timer);
   }, []);
   if (online) return null;
   return <div className={styles.offline} role="alertdialog" aria-modal="true" aria-labelledby="sl-offline-title" aria-describedby="sl-offline-body" data-testid="offline-overlay">
