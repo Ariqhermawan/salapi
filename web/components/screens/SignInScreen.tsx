@@ -137,7 +137,6 @@ export default function SignInScreen({ invitedBy = null }: { invitedBy?: string 
       // A full navigation makes server-rendered wallet/role data use the new
       // session cookies, rather than reusing an anonymous router cache entry.
       // Replaced, not pushed: Back from the destination returns to where Sign in was opened from.
-      // eslint-disable-next-line @next/next/no-location-assign-relative-destination
       window.location.replace(destination);
     } catch {
       setSubmitError(t("signin.passwordError"));

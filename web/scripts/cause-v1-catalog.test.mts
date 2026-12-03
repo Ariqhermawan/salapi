@@ -275,6 +275,7 @@ function routes(h: ReturnType<typeof catalogHarness>, preview = false) {
     "@/lib/prototype-campaign-route": { resolveCampaignRouteId }, "@/lib/prototype-causes": { PROTOTYPE_CAUSES: [{ id: "mei" }] },
     "@/lib/server/causeCampaignV1": h.api, "@/lib/server/marketPrices": { async getMarketPrices() { market.reads++; return { status: "unavailable" }; } },
     "@/lib/server/causeCampaignV2": { publicCauseV2Detail: async () => ({ ok: false }) },
+    "@/lib/server/e2eHarness": { causeV2HarnessDetail: () => null },
     "@/lib/server/causeV2Activity": { publicCauseV2Activity: async () => ({ donations: [], donationsAvailable: false, updates: [], updatesAvailable: false }) },
     "@/components/screens/CauseV1DetailScreen": { default: Published }, "@/components/screens/PrototypeCauseDetailScreen": { default: Prototype },
     "@/components/screens/CauseV2DetailScreen": { default: () => null },

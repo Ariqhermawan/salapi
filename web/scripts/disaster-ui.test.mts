@@ -73,9 +73,10 @@ test("the contribute step follows the source amount screen", () => {
   assert.match(screen, /copy\("Enter \$1 or more\."\)/);
   assert.match(screen, /That is more than your Salapi balance of \{amount\}\./);
   assert.match(screen, /copy\("Your balance is under \$1"\)/);
-  assert.match(screen, /\/topup\?next=\$\{encodeURIComponent\(`\/vault\/contribute/);
+  // Add money goes through the Top up mark (this path with its query), so Top up comes back by popping to it.
+  assert.match(screen, /const addMoney = useAddMoney\(\);/);
   assert.match(screen, /pending \? copy\("Contributing…"\) : copy\("Contribute"\)/);
-  assert.match(screen, /useOwnedAccountRead\(initialPhase === "amount" \? "\/api\/account\/spending"/);
+  assert.match(screen, /useOwnedAccountRead\(initialPhase === "amount" && !harnessBalanceStroops \? "\/api\/account\/spending"/);
   assert.match(screen, /<ShortDoodle kind="vault" \/>/);
   assert.doesNotMatch(screen, /Contribute anonymously/, "no identity to anonymise yet");
 });
