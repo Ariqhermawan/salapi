@@ -79,8 +79,9 @@ test("Home actions and cause tiles retain the prototype's mobile layout", () => 
   assert.ok(home.includes('href="/vaults"'));
   assert.ok(home.includes('href="/vault"'));
   assert.match(vaultRoute, /return <TransparencyScreen \/>/);
-  assert.match(vaultScreen, /searchParams\.get\("tab"\) === "activity"/);
+  // The Home tile's bare /vault opens Activity (prototype, 2 Dec); the tabs write ?tab= into the address.
+  assert.match(vaultScreen, /const activityView = vaultTabFromParams\(searchParams\) === "activity";/);
   assert.match(vaultScreen, /aria-selected=\{activityView === \(tab === "activity"\)\}/);
-  assert.match(vaultScreen, /if \(tab === "activity"\) params\.set\("tab", "activity"\)/);
+  assert.match(vaultScreen, /params\.set\("tab", tab\)/);
   assert.match(home, /<strong>\{copy\("Social feed"\)\}<\/strong>/);
 });

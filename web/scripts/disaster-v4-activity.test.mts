@@ -102,3 +102,16 @@ test("Vault activity fails closed when the cursor stops advancing, and caches on
   assert.equal(await readDisasterV4Activity(h.provider, okIds), first);
   assert.equal(h.calls.length, calls, "a fresh read is reused for a few seconds");
 });
+
+test("a Vault link with no tab opens Activity; tab, category, NGO and partner links open the Vault tab", async () => {
+  const { vaultTabFromParams } = await import("../lib/vault-flow.ts");
+  const tab = (query: string) => vaultTabFromParams(new URLSearchParams(query));
+  assert.equal(tab(""), "activity");
+  assert.equal(tab("tab=activity&filter=in"), "activity");
+  assert.equal(tab("tab=vault"), "vault");
+  assert.equal(tab("cat=relief"), "vault");
+  assert.equal(tab("ngo=unassigned"), "vault");
+  assert.equal(tab("partner=ref-1"), "vault");
+  assert.equal(tab("tab=activity&cat=relief"), "activity", "an explicit tab wins");
+  assert.equal(tab("tab=bogus"), "activity");
+});
