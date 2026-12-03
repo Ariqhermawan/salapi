@@ -488,7 +488,7 @@ test("D4 stays reachable from the live catalog after the Circles examples closed
   await page.unroute("**/api/public/cause-campaign-v2/catalog*");
   await page.route("**/api/public/cause-campaign-v2/catalog*", route => route.fulfill({ status: 503, json: { ok: false, error: "The Causes catalog is unavailable. Refresh and try again." } }));
   await page.goto("/causes");
-  await expect(page.locator('div[role="alert"]')).toBeVisible();
+  await expect(page.locator("#app-content").getByRole("alert")).toContainText("Galang dana tidak dapat dimuat");
   await expect(page.getByRole("link", { name: "Lihat galang dana Testnet sebelumnya", exact: true })).toHaveAttribute("href", "/campaigns?mode=testnet");
 });
 test("D4 live deployment identity and real on-chain reads (opt-in, no mocks)", async ({ page }) => {
