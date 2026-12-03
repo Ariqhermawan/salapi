@@ -195,6 +195,45 @@ test("raised and goal read in one unit, and the figure never disappears without 
   const noPrice = causeAmountDisplay({ netTotal: "500000000", goal: "1000000000", goalUsdCents: 2_200_000 }, null);
   assert.equal(noPrice.raisedDisplay, "50.00 XLM"); assert.equal(noPrice.targetDisplay, "100.00 XLM");
   assert.equal(noPrice.targetCents, 0);
+
+  // Browse cards write the prototype's figures exactly (owner decision, 3 Dec 2026): usdc(raised) and
+  // usd(goal).slice(1), no "≈" and no "$"; the estimate is flagged for assistive technology instead.
+  const { causeCardAmounts } = amounts;
+  const card = causeCardAmounts({ netTotal: "431035000000", goal: "1000000000", goalUsdCents: 154_000 }, fresh as never);
+  assert.equal(card.raisedDisplay, "8,620.70 USDC"); assert.equal(card.targetDisplay, "1,540.00"); assert.equal(card.raisedEstimate, true);
+  const nothing = causeCardAmounts({ netTotal: "0", goal: "1000000000", goalUsdCents: 90_000 }, fresh as never);
+  assert.equal(nothing.raisedDisplay, "0 USDC"); assert.equal(nothing.targetDisplay, "900.00"); assert.equal(nothing.raisedEstimate, false);
+  const cardNoPrice = causeCardAmounts({ netTotal: "500000000", goal: "1000000000", goalUsdCents: 2_200_000 }, null);
+  assert.equal(cardNoPrice.raisedDisplay, "50.00 XLM"); assert.equal(cardNoPrice.targetDisplay, "100.00"); assert.equal(cardNoPrice.raisedEstimate, false);
+  const cardNoGoal = causeCardAmounts({ netTotal: "500000000", goal: "0", goalUsdCents: null }, fresh as never);
+  assert.equal(cardNoGoal.raisedDisplay, "50.00 XLM"); assert.equal(cardNoGoal.targetDisplay, undefined);
+  for (const figure of [card, nothing, cardNoPrice, cardNoGoal]) assert.doesNotMatch(`${figure.raisedDisplay} ${figure.targetDisplay ?? ""}`, /[≈$]/);
+});
+
+test("card chips and status tones are the prototype's exactly", () => {
+  const css = read("../components/screens/PrototypeCausesScreen.module.css");
+  // Prototype cause-cards.css: white text on every category colour, information blue for the rest.
+  assert.match(css, /\.categoryPill \{ background: #335cff; color: #fff; \}/);
+  for (const [slug, colour] of [["disaster-relief", "#fa7319"], ["medical", "#fb3748"], ["education", "#335cff"], ["family", "#fb4ba3"],
+    ["community", "#22d3bb"], ["creator-support", "#7d52f4"], ["care-meals", "#f6b51e"], ["volunteer-action", "#47c2ff"], ["animal-care", "#1fc16b"]])
+    assert.match(css, new RegExp(`\\.categoryPill\\[data-category="${slug}"\\] \\{ background: ${colour}; \\}`), slug);
+  assert.doesNotMatch(css, /\.categoryPill\[data-category="[a-z-]+"\] \{[^}]*color:/, "no dark text overrides on category chips");
+  // STATUS_TONE_ON_PHOTO and the light badge tokens.
+  for (const [tone, colour] of [["info", "#335cff"], ["warning", "#fa7319"], ["success", "#1fc16b"], ["faded", "#6b6b6bd9"]])
+    assert.match(css, new RegExp(`\\.status\\[data-tone="${tone}"\\] \\{ background: ${colour}; \\}`), tone);
+  const screen = read("../components/screens/PrototypeCausesScreen.tsx");
+  assert.match(screen, /Funding: "info", Paused: "faded", Scheduled: "faded", "Awaiting proof": "warning", "In review": "faded",/);
+  assert.match(screen, /"Proof approved": "success", "Refund available": "warning", Released: "success", Closed: "faded",/);
+  // The rating on a card is the global OrganizerRating: the module must target it with :global to align it.
+  assert.match(css, /\.smallByline > :global\(\.sl-organizer-rating\) \{ grid-column: 1 \/ -1; grid-row: 2; justify-self: end; \}/);
+  assert.match(css, /\.byline > :global\(\.sl-organizer-rating\) \{ margin-left: auto; \}/);
+});
+
+test("an empty category or unknown slug opens the Donate page, as the prototype's Category10n does", () => {
+  const screen = read("../components/screens/PrototypeCausesScreen.tsx");
+  assert.match(screen, /const pageCategory = categorySlugParam \? categories\.find\(name => categorySlug\(name\) === categorySlugParam\) : undefined;/);
+  assert.match(screen, /if \(ready && categorySlugParam && !pageCategory\) router\.replace\("\/causes"\);/);
+  assert.doesNotMatch(screen, /No causes in this category yet/);
 });
 
 test("Status offers the prototype's folds: Paused counts as Funding, Proof approved as In review", () => {
@@ -204,4 +243,15 @@ test("Status offers the prototype's folds: Paused counts as Funding, Proof appro
   assert.deepEqual(filterBrowseCauses(causes, ALL, "In review").map(cause => cause.id), ["a"]);
   // Cause v1 takes no new donations, so browse never shows one as Funding.
   assert.match(read("../components/screens/CauseV1CausesScreen.tsx"), /source === "v1" && \(status === "Funding" \|\| status === "Paused"\) \? "Closed"/);
+});
+
+test("the organizer page follows the prototype's Donate rule and Total raised format", () => {
+  const screen = read("../components/screens/OrganizerProfileScreen.tsx");
+  // Organizer30: Donate gives to the running cause in view, whatever its stage; hidden only when nothing runs.
+  assert.match(screen, /donate: finished \? null : cause\.version === "v1" \? causeV1DonationPath\(id\) : causeV2DonatePath\(cause\.id\)/);
+  assert.match(screen, /donate: finished \? null : href,/);
+  // usd(raised): "$3,872.53", no "≈" and no "USDC"; the estimate is said to assistive technology.
+  assert.match(screen, /text: formatUsdCents\(Math\.round\(estimate \* 100\)\), estimate: stroops > 0n/);
+  assert.doesNotMatch(screen, /`≈ \$\{formatUsdCents/);
+  assert.match(screen, /causeCardAmounts\(cause, prices\)/);
 });
