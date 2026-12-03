@@ -9,7 +9,7 @@ import { publicCauseV1PublishedDetail } from "@/lib/server/causeCampaignV1";
 import { publicCauseV2Detail, publicCauseV2Display } from "@/lib/server/causeCampaignV2";
 import { getMarketPrices } from "@/lib/server/marketPrices";
 import { publicCauseV2Activity } from "@/lib/server/causeV2Activity";
-import { causeV2HarnessDetail } from "@/lib/server/causeV2Harness";
+import { causeV2HarnessDetail } from "@/lib/server/e2eHarness";
 import CauseV1DetailScreen from "@/components/screens/CauseV1DetailScreen";
 import CauseV2DetailScreen from "@/components/screens/CauseV2DetailScreen";
 import PrototypeCauseDetailScreen from "@/components/screens/PrototypeCauseDetailScreen";

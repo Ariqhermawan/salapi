@@ -1,6 +1,6 @@
 import { notFound, redirect } from "next/navigation";
 import { publicCauseV2Detail, publicCauseV2Display } from "@/lib/server/causeCampaignV2";
-import { causeV2HarnessDetail } from "@/lib/server/causeV2Harness";
+import { causeV2HarnessDetail } from "@/lib/server/e2eHarness";
 import { getMarketPrices } from "@/lib/server/marketPrices";
 import { readAccountWallet } from "@/lib/server/accountWallet";
 import { parseCauseV1Id } from "@/lib/cause-v1-route";

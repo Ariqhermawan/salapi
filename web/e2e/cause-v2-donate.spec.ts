@@ -34,7 +34,8 @@ test("a paused Cause v2 says why instead of showing a donation form", async ({ p
   test.skip(!local(baseURL), "The development-only Cause visual harness never targets a live deployment");
   await page.goto("/qa-cause-v1-detail?surface=donate&paused=1");
   await expect(page.getByRole("heading", { name: "Donations are paused" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "View cause" })).toHaveAttribute("href", "/cause/v2-90001");
+  // View cause ends the flow on the cause (popping back to it when it is behind), so it is a button now.
+  await expect(page.getByRole("button", { name: "View cause" })).toBeVisible();
   await expect(page.getByTestId("cause-v2-donation-amount")).toHaveCount(0);
 });
 

@@ -112,7 +112,11 @@ function FeaturedPartnerStatus({ reference }: { reference: string }) {
   </section>;
 }
 
-export default function TransparencyScreen({ initialPhase = "view", from }: { initialPhase?: "view" | "amount"; from?: string }) {
+export default function TransparencyScreen({ initialPhase = "view", from, harnessBalanceStroops = null }: {
+  initialPhase?: "view" | "amount"; from?: string;
+  /** Dev/CI E2E harness only (the route passes null in production): a set available balance instead of the wallet read. */
+  harnessBalanceStroops?: string | null;
+}) {
   const submission = useUnresolvedSubmission("disaster:v4");
   const { currency, locale } = useT();
   const copy = disasterVaultCopy(locale);
@@ -123,7 +127,9 @@ export default function TransparencyScreen({ initialPhase = "view", from }: { in
   const goBack = useGoBack(initialPhase === "amount" ? (from ?? "/vault") : "/");
   const exitFlow = useExitFlow();
   const addMoney = useAddMoney();
-  const spending = useOwnedAccountRead(initialPhase === "amount" ? "/api/account/spending" : null, validSpendingResponse);
+  const ownSpending = useOwnedAccountRead(initialPhase === "amount" && !harnessBalanceStroops ? "/api/account/spending" : null, validSpendingResponse);
+  const spending = harnessBalanceStroops ? { status: "ready" as const, refresh: ownSpending.refresh, value: { ok: true as const, ownerId: "e2e-harness",
+    balance: { availableStroops: harnessBalanceStroops, nativeStroops: harnessBalanceStroops, reserveStroops: "0", liabilitiesStroops: "0" } } } : ownSpending;
   const [pool, setPool] = useState<Pool | null>(null);
   const [featuredResponse, setFeaturedResponse] = useState<FeaturedResponse | null>(null);
   const [photoIndex, setPhotoIndex] = useState<number | null>(null);

@@ -3,10 +3,10 @@ import "server-only";
 import type { CauseV2Campaign } from "@/lib/cause-campaign-v2";
 
 /**
- * A fixed Cause v2 record for the development server and the CI E2E server (`SALAPI_E2E_HARNESS=1`) only, so the real
+ * Fixtures for the development server and the CI E2E server (`SALAPI_E2E_HARNESS=1`) only, so the real
  * `/cause/v2-90001` and `/donate/v2-90001[/review|/success]` routes can be driven end to end with mocked Server
- * Actions (history after Done, Back targets). Production never sets either flag, so this always returns null there
- * and the routes read Stellar Testnet as usual. Nothing here is shown as a real cause: the id is reserved for it.
+ * Actions (history after Done, Back targets), and Vault Contribute can be finished with a set balance. Production never
+ * sets either flag, so every helper returns null there and the routes read Stellar Testnet as usual.
  */
 const ID = "90001";
 const WALLET = "GACDLQK73IU467WJDG62L56OPU7G7MW5O6YFJDMKOX44GTSVEKI5BMCY";
@@ -32,4 +32,12 @@ export function causeV2HarnessDetail(id: string) {
   };
   return { ok: true as const, contractId: "CD6BAEMDNX7DMIGPSVMQTRXB6UHP45JG7BIICBK73P75QESBW6D5TPIA", campaign,
     display: { place: "Jakarta, ID", coverSrc: "", story: campaign.summary, media: [], goalUsdCents: 250000, organizerUsername: "harness_org" } };
+}
+
+/** The available balance a harness test sets with the `salapi_e2e_balance` cookie (stroops), or null. */
+export async function harnessBalanceStroops(): Promise<string | null> {
+  if (!causeV2HarnessEnabled()) return null;
+  const { cookies } = await import("next/headers");
+  const value = (await cookies()).get("salapi_e2e_balance")?.value;
+  return value && /^\d{1,20}$/.test(value) ? value : null;
 }

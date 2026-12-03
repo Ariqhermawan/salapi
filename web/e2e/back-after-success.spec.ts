@@ -128,3 +128,53 @@ for (const how of ["Done", "browser Back"] as const) {
     await expect(page.getByTestId("flow-entry")).toBeVisible();
   });
 }
+
+async function vaultFixture(page: Page) {
+  // A fresh quote and mocked Vault actions; the test sets the harness balance cookie (dev/CI routes only).
+  await page.route("**/api/market-prices", route => {
+    const now = Math.floor(Date.now() / 1000);
+    return route.fulfill({ json: { status: "fresh", source: "CoinGecko", fetchedAt: now, assets: {
+      xlm: { prices: { usd: 0.25, php: 14.5, idr: 4000, vnd: 6375 }, updatedAt: now },
+      usdc: { prices: { usd: 1, php: 58, idr: 16000, vnd: 25500 }, updatedAt: now } } } });
+  });
+  const pool = { ok: true, contractId: "CD6BAEMDNX7DMIGPSVMQTRXB6UHP45JG7BIICBK73P75QESBW6D5TPIA", active: true, pesos: 0, pesoLabel: "₱0", viewer: null,
+    config: { signers: [], cap_bps: 2000, timelock_ledgers: 20 },
+    status: { balance: "80307692", cap: "16061538", allowance: "16061538", spent_24h: "0", paused: false, epoch: "0", ledger: 100, next_id: "1" } };
+  const names = actionNames();
+  const writes: string[] = [];
+  await page.route("**/*", async route => {
+    const request = route.request();
+    if (request.method() !== "POST" || !request.headers()["next-action"]) return route.fallback();
+    const name = names.get(request.headers()["next-action"]) ?? "unknown";
+    let value: unknown = { ok: false, error: `Unexpected Server Action ${name}` };
+    if (name === "disasterV4State") value = pool;
+    else if (name === "disasterV4FeaturedResponse") value = { ok: true, featured: null };
+    else if (name === "disasterV4Proposals") value = { ok: true, viewer: null, proposals: [] };
+    else if (name === "disasterV4Events") value = { ok: true, events: [], complete: true, windowDays: 7, counts: { contributions: 0, payouts: 0 } };
+    else if (name === "disasterV4PartnerAssignment") value = { ok: true, assignment: null, viewer: null, released: false };
+    else if (name === "disasterV4Contribute") { writes.push(name); value = { ok: true, hash, link, amountStroops: "20000000", amountUsd: "5" }; }
+    return route.fulfill({ contentType: "text/x-component", body: `0:{"a":"$@1","f":"","i":false}\n1:${JSON.stringify(value)}\n` });
+  });
+  return writes;
+}
+
+for (const how of ["in-app Back", "browser Back"] as const) {
+  test(`vault: Contribute's Done returns to the vault, then ${how} leaves the vault for the entry screen`, async ({ page, baseURL }) => {
+    await page.context().addCookies([{ name: "salapi_e2e_balance", value: "1000000000", url: baseURL! }]);
+    const writes = await vaultFixture(page);
+    await page.goto(entry);
+    await page.getByRole("link", { name: "Open the vault" }).click();
+    await expect(page).toHaveURL(/\/vault$/);
+    await page.getByRole("button", { name: "Contribute", exact: true }).first().click();
+    await expect(page).toHaveURL(/\/vault\/contribute$/);
+    await page.getByLabel("Amount · USD", { exact: true }).fill("5");
+    await page.getByRole("button", { name: "Contribute", exact: true }).click();
+    expect(writes).toEqual(["disasterV4Contribute"]);
+    await page.getByRole("button", { name: "Done", exact: true }).click();
+    await expect(page).toHaveURL(/\/vault\?tab=activity$/);
+    if (how === "in-app Back") await page.locator("#app-content").getByRole("button", { name: "Back", exact: true }).first().click();
+    else await page.goBack();
+    await expect(page).toHaveURL(/surface=entry$/);
+    await expect(page.getByTestId("flow-entry")).toBeVisible();
+  });
+}
