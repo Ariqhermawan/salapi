@@ -11,7 +11,8 @@ import { useT } from "@/components/I18nProvider";
 import AccountAvatar from "@/components/AccountAvatar";
 import OrganizerRating from "@/components/ui/OrganizerRating";
 import { ALL, browseCategories, browseCauseRows, browseStatuses, CAUSE_CATEGORIES, causeCategories, categoryPath, categorySlug, donatePicks, filterBrowseCauses } from "@/lib/donate-catalog";
-import { homeCopy, homeCount } from "@/lib/i18n/revamp-home";
+import { homeCount } from "@/lib/i18n/revamp-home";
+import { causesCopy } from "@/lib/i18n/causes-catalog";
 import { causeV1DetailPath } from "@/lib/cause-v1-route";
 import { getNavigationEntrySnapshot, subscribeNavigationViewState } from "@/lib/ui/app-navigation";
 import { useGoBack } from "@/lib/ui/useGoBack";
@@ -51,12 +52,12 @@ function Progress({ cause }: { cause: PrototypeCause }) {
 }
 
 function Status({ cause }: { cause: PrototypeCause }) {
-  return <span className={styles.status} data-tone={statusTone(cause.status)}>{homeCopy(useT().locale, cause.status)}</span>;
+  return <span className={styles.status} data-tone={statusTone(cause.status)}>{causesCopy(useT().locale, cause.status)}</span>;
 }
 
 function CategoryPill({ name }: { name: string }) {
   const { locale } = useT();
-  return <span className={styles.categoryPill} data-category={categorySlug(name)}>{homeCopy(locale, name)}</span>;
+  return <span className={styles.categoryPill} data-category={categorySlug(name)}>{causesCopy(locale, name)}</span>;
 }
 
 function CardTags({ cause }: { cause: PrototypeCause }) {
@@ -106,7 +107,7 @@ export function FeaturedCard({ cause, saved, onSave, live, embedded = false, hre
       <Progress cause={cause} />
       <span className={styles.featureAmount}>
         <span><b>{cause.raisedDisplay ?? `≈ ${money(cause.raised)} USDC`}</b>{" "}
-          {target ? homeCopy(locale, "raised of {goal}").replace("{goal}", target) : homeCopy(locale, "raised")}</span>
+          {target ? causesCopy(locale, "raised of {goal}").replace("{goal}", target) : causesCopy(locale, "raised")}</span>
         {target && <strong>{percent(cause)}%</strong>}
       </span>
       {embedded && <span className={styles.reach}>{homeCount(locale, cause.donors, "{count} donor", "{count} donors")}
@@ -149,7 +150,7 @@ export function SmallCard({ cause, inRow = false, byline = true, live, list = fa
       <Progress cause={cause} />
       <b className={styles.smallRaised}>{cause.raisedDisplay ?? (cause.raised === 0 ? "0 USDC" : `≈ ${money(cause.raised)} USDC`)}</b>
       <span className={styles.smallSub}>
-        {target ? homeCopy(locale, "raised of {goal}").replace("{goal}", target) : homeCopy(locale, "raised")}</span>
+        {target ? causesCopy(locale, "raised of {goal}").replace("{goal}", target) : causesCopy(locale, "raised")}</span>
     </span>
   </Link>;
 }
@@ -158,7 +159,7 @@ function DonateBar({ query, onQuery, status, statuses, onStatus }: {
   query: string; onQuery: (query: string) => void; status: string; statuses: string[]; onStatus: (status: string) => void;
 }) {
   const { locale } = useT();
-  const copy = (phrase: string) => homeCopy(locale, phrase);
+  const copy = (phrase: string) => causesCopy(locale, phrase);
   const label = (option: string) => copy(option);
   const [menuOpen, setMenuOpen] = useState(false);
   const menuId = useId();
@@ -257,7 +258,7 @@ function DonatePicks({ picks, kind, onKind, live, saved, onSave }: {
     }}>
       {picks.map(pick => <button key={pick.kind} type="button" role="tab" id={`${id}-${pick.kind}`} aria-controls={`${id}-panel`}
         aria-selected={pick.kind === current.kind} tabIndex={pick.kind === current.kind ? 0 : -1} onClick={() => onKind(pick.kind)}>
-        {homeCopy(locale, pickLabels[pick.kind])}
+        {causesCopy(locale, pickLabels[pick.kind])}
       </button>)}
     </div>
     <div role="tabpanel" id={`${id}-panel`} aria-labelledby={`${id}-${current.kind}`}>
@@ -273,7 +274,7 @@ function CategoryRow({ category, causes, live, restore, onSeeAll }: {
   const ref = useRef<HTMLUListElement>(null);
   const [more, setMore] = useState(false);
   const id = useId();
-  const name = homeCopy(locale, category);
+  const name = causesCopy(locale, category);
   const measure = useCallback(() => {
     const list = ref.current;
     if (list) setMore(list.scrollLeft + list.clientWidth < list.scrollWidth - 1);
@@ -292,8 +293,8 @@ function CategoryRow({ category, causes, live, restore, onSeeAll }: {
     <header className={styles.rowHeading}>
       <span className={styles.categoryArt}><CategoryArt name={category} /></span>
       <h3 id={id}>{name}</h3>
-      <Link href={categoryPath(category)} className={styles.seeAll} aria-label={`${homeCopy(locale, "See all")}, ${name}`} onNavigate={onSeeAll}>
-        {homeCopy(locale, "See all")}
+      <Link href={categoryPath(category)} className={styles.seeAll} aria-label={`${causesCopy(locale, "See all")}, ${name}`} onNavigate={onSeeAll}>
+        {causesCopy(locale, "See all")}
       </Link>
     </header>
     <ul ref={ref} className={styles.strip} data-category-row={category} data-more={more || undefined} aria-label={name} onScroll={measure}>
@@ -312,7 +313,7 @@ export default function PrototypeCausesScreen({ initialSavedOnly = false, catego
   loading?: boolean; loadError?: string | null; onRetry?: () => void;
 }) {
   const { locale } = useT();
-  const copy = (phrase: string) => homeCopy(locale, phrase);
+  const copy = (phrase: string) => causesCopy(locale, phrase);
   const params = useSearchParams();
   const pathname = usePathname();
   const router = useRouter();
@@ -436,14 +437,17 @@ export default function PrototypeCausesScreen({ initialSavedOnly = false, catego
         <p>{copy(savedOnly ? "Tap the bookmark on a cause to keep it here." : !catalog.length || emptyCategory ? "Start the first one."
           : pageCategory ? "Try another word or status." : "Try all causes, another category, or another status.")}</p>
         {savedOnly ? <Link href="/causes" className={styles.browse}>{copy("Browse causes")}</Link>
-          : !catalog.length ? <><Link href="/create" className={styles.browse}>{copy("Create cause")}</Link>
-            {live && <Link href="/campaigns?mode=testnet" className={styles.legacyBrowse}>View earlier Testnet campaigns</Link>}</>
+          : !catalog.length ? <Link href="/create" className={styles.browse}>{copy("Create cause")}</Link>
             : emptyCategory ? <><Link href="/create" className={styles.browse}>{copy("Create cause")}</Link>
               <Link href="/causes" className={styles.legacyBrowse}>{copy("Browse causes")}</Link></>
               : <button type="button" onClick={() => updateParams({ q: null, c: null, s: null })}>
                 {copy(category !== ALL && !pageCategory || status !== ALL ? "Clear filters" : "Clear search")}
               </button>}
       </div>}
-    {live && savedOnly && ready && <Link href="/campaigns?mode=testnet&saved=1" className={styles.legacyBrowse}>View earlier saved Testnet causes</Link>}
+    {/* Donors with Testnet XLM still in D4 escrow reach their earlier campaign (and its refund) from here.
+        Shown whether the catalog loaded or failed, so a catalog outage never hides the archive. */}
+    {live && !savedOnly && !categorySlugParam && (ready || !!loadError) &&
+      <Link href="/campaigns?mode=testnet" className={styles.legacyBrowse} data-archive-link>{copy("View earlier Testnet campaigns")}</Link>}
+    {live && savedOnly && ready && <Link href="/campaigns?mode=testnet&saved=1" className={styles.legacyBrowse}>{copy("View earlier saved Testnet causes")}</Link>}
   </div>;
 }
