@@ -206,3 +206,16 @@ test("a refunded zero deposit is an after-refund record, never proof of zero ori
   assert.match(html, /Zero does not prove that a member originally contributed nothing/);
   assert.doesNotMatch(html, /Upfront deposit recorded/);
 });
+
+test("Cancel room and Leave room each open a confirmation sheet before any Testnet transaction", () => {
+  const raw = readFileSync(new URL("../components/screens/ArisanRoomScreen.tsx", import.meta.url), "utf8");
+  assert.match(raw, /onClick=\{\(\) => setConfirmCancel\(true\)\}/);
+  assert.match(raw, /onClick=\{\(\) => setConfirmLeave\(true\)\}/);
+  // The only calls that send the transactions sit behind the sheets' confirm buttons.
+  assert.equal((raw.match(/run\(\(\) => arisanCancel\(/g) ?? []).length, 1);
+  assert.equal((raw.match(/run\(\(\) => arisanLeave\(/g) ?? []).length, 1);
+  assert.match(raw, /setConfirmCancel\(false\); run\(\(\) => arisanCancel\(/);
+  assert.match(raw, /setConfirmLeave\(false\); run\(\(\) => arisanLeave\(/);
+  assert.match(raw, /title=\{copy\("Leave this room\?"\)\}/);
+  assert.match(raw, /copy\("Stay in room"\)/);
+});

@@ -332,6 +332,7 @@ export default function ArisanRoomScreen({ roomId, contractId, previewScenario, 
   const roomCopy = arisanRoomCopy(locale);
   const copy = arisanCopy(locale);
   const [confirmCancel, setConfirmCancel] = useState(false);
+  const [confirmLeave, setConfirmLeave] = useState(false);
   const [shareNote, setShareNote] = useState("");
   const [place, setPlace] = useState<string | null>(null);
   const goBack = useGoBack("/arisan");
@@ -848,7 +849,7 @@ export default function ArisanRoomScreen({ roomId, contractId, previewScenario, 
       </dl> : latestWinner ? <details className={styles.history} ref={history} open><summary><div><span>{isLocalPreview ? "Latest example payout" : "Latest payout"} · Round {latestWinner.round}</span><ArisanMemberIdentity address={latestWinner.addr} identity={identities.get(latestWinner.addr)} previewLabel={isLocalPreview ? latestWinner.label : undefined} /></div><div className={styles.historyAmount}><strong>{formatLocal(st.potPesos,currency)}</strong><span>{st.winners.length} payout{st.winners.length === 1 ? "" : "s"} · View history</span></div></summary><ol>{st.winners.map(winner => <li key={winner.round}><span className={styles.roundNumber}>{pad2(winner.round)}</span><ArisanMemberIdentity address={winner.addr} identity={identities.get(winner.addr)} previewLabel={isLocalPreview ? winner.label : undefined} /><span>{formatLocal(st.sharePesos*st.memberTarget,currency)}</span></li>)}</ol></details> : <p className={styles.emptyHistory}>No draws have happened yet.</p>}
 
       {st.status === "Open" && st.isHost ? <Btn kind="ghost" className={styles.secondaryExit} onClick={() => setConfirmCancel(true)} disabled={pending} trailing={Ico.chev({ size:16,c:T.danger })}>{t("arisan.room.cancelCta")}</Btn>
-        : st.status === "Open" && st.isMember ? <Btn kind="ghost" className={styles.secondaryExit} onClick={() => run(() => arisanLeave(st.id, st.contractId),t("arisan.room.leftOk"),"leave")} disabled={pending} trailing={Ico.chev({ size:16,c:T.danger })}>{t("arisan.room.leaveCta")}</Btn> : null}
+        : st.status === "Open" && st.isMember ? <Btn kind="ghost" className={styles.secondaryExit} onClick={() => setConfirmLeave(true)} disabled={pending} trailing={Ico.chev({ size:16,c:T.danger })}>{t("arisan.room.leaveCta")}</Btn> : null}
 
       {hasDemoControls || canPostpone ? <details className={styles.tools}><summary>{isLocalPreview ? "Local example controls" : "Testnet demo controls"}<span>Show</span></summary><div className={styles.toolButtons}>
         {st.canUseDemoFriends === true && st.status === "Open" && st.memberCount < st.memberTarget && !joinWindowClosed ? <Btn kind="secondary" size="md" onClick={() => run(() => arisanFriendsJoin(st.id, st.contractId),t("arisan.room.friendsJoinedOk"),"join")} disabled={pending} loading={pending && !roulette} leading={Ico.plus({ size:14,c:T.ink })}>{t("arisan.room.friendsJoinCta")}</Btn> : null}
@@ -884,6 +885,14 @@ export default function ArisanRoomScreen({ roomId, contractId, previewScenario, 
       <div className={parity.sheetActions}>
         <button type="button" className={parity.dangerButton} disabled={pending} aria-busy={pending || undefined} onClick={() => { setConfirmCancel(false); run(() => arisanCancel(st.id, st.contractId), t("arisan.room.cancelledOk"), "cancel"); }}>{pending ? copy("Cancelling…") : copy("Cancel room")}</button>
         <Btn kind="secondary" disabled={pending} onClick={() => setConfirmCancel(false)}>{copy("Keep room")}</Btn>
+      </div>
+    </VaultSheet>
+    {/* Leaving is a Testnet transaction too: confirm it the same way, before anything is sent. */}
+    <VaultSheet open={confirmLeave} onClose={() => { if (!pending) setConfirmLeave(false); }} title={copy("Leave this room?")}>
+      <p className={parity.sheetText}>{copy("You leave {name}, and your {deposit} deposit goes back to your Salapi balance. You can join again with the code while the room is open.").replace("{name}", st.name).replace("{deposit}", `${formatXlm(st.depositStroops)} Testnet XLM`)}</p>
+      <div className={parity.sheetActions}>
+        <button type="button" className={parity.dangerButton} disabled={pending} aria-busy={pending || undefined} onClick={() => { setConfirmLeave(false); run(() => arisanLeave(st.id, st.contractId), t("arisan.room.leftOk"), "leave"); }}>{pending ? copy("Leaving…") : copy("Leave room")}</button>
+        <Btn kind="secondary" disabled={pending} onClick={() => setConfirmLeave(false)}>{copy("Stay in room")}</Btn>
       </div>
     </VaultSheet>
     <dialog ref={scheduleDialog} className={styles.scheduleDialog} aria-labelledby="arisan-schedule-title" onCancel={event => { event.preventDefault(); setEditingSchedule(false); }} onClick={event => { if (event.target === event.currentTarget) setEditingSchedule(false); }}>

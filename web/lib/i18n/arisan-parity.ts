@@ -68,6 +68,11 @@ export const ARISAN_PARITY_COPY = {
   "Cancelling…": ["Kinakansela…", "Membatalkan…", "Đang hủy…"],
   "Cancel room": ["Kanselahin ang room", "Batalkan room", "Hủy phòng"],
   "Keep room": ["Panatilihin ang room", "Pertahankan room", "Giữ phòng"],
+  "Leave this room?": ["Umalis sa room na ito?", "Keluar dari room ini?", "Rời phòng này?"],
+  "You leave {name}, and your {deposit} deposit goes back to your Salapi balance. You can join again with the code while the room is open.": ["Aalis ka sa {name}, at babalik sa balanse mo sa Salapi ang deposito mong {deposit}. Puwede kang sumali ulit gamit ang code habang bukas pa ang room.", "Kamu keluar dari {name}, dan setoranmu {deposit} kembali ke saldo Salapi-mu. Kamu bisa bergabung lagi dengan kode selama room masih terbuka.", "Bạn rời {name}, và tiền cọc {deposit} trở về số dư Salapi của bạn. Bạn có thể tham gia lại bằng mã khi phòng còn mở."],
+  "Leave room": ["Umalis sa room", "Keluar dari room", "Rời phòng"],
+  "Leaving…": ["Umaalis…", "Keluar…", "Đang rời…"],
+  "Stay in room": ["Manatili sa room", "Tetap di room", "Ở lại phòng"],
 } as const satisfies Record<string, readonly [string, string, string]>;
 
 export function arisanCopy(locale: Locale | undefined) {

@@ -151,7 +151,7 @@ test("actual room cancel partial marker failure rolls back prior snapshot and me
 test("actual room leave and join partial failures preserve the exact prior snapshot", async () => {
   const base = setup("ArisanRoomScreen", { previewScenario: "countdown" }); await base.click("arisan.room.startCta"); const snapshot = JSON.parse(base.data.get("salapi.preview.arisan-room.1")!); snapshot.room.status = "Open"; snapshot.room.drawPhase = null; snapshot.room.isHost = false; snapshot.room.readyToStart = false;
   const data = new Map([["salapi.preview.arisan-room.1", JSON.stringify(snapshot)], ["salapi.preview.arisan-joined", "1"]]); const before = new Map(data);
-  const leave = setup("ArisanRoomScreen", { data, failKey: "salapi.preview.arisan-left" }); await leave.click("arisan.room.leaveCta"); assert.deepEqual(data, before); errorOnly(leave);
+  const leave = setup("ArisanRoomScreen", { data, failKey: "salapi.preview.arisan-left" }); await leave.click("arisan.room.leaveCta"); assert.deepEqual(data, before); await leave.click("Leave room"); assert.deepEqual(data, before); errorOnly(leave);
   snapshot.room.seats = snapshot.room.seats.filter((seat: { isYou: boolean }) => !seat.isYou).slice(0, 2); snapshot.room.memberCount = 2; snapshot.room.isMember = false; snapshot.room.code = null;
   const joining = new Map([["salapi.preview.arisan-room.1", JSON.stringify(snapshot)], ["salapi.preview.arisan-left", "1"]]); const joinBefore = new Map(joining); const join = setup("ArisanJoinScreen", { data: joining, failKey: "salapi.preview.arisan-joined" }); join.code("FAM234"); await join.click("Continue"); await join.click("Continue"); await join.click("Join local example"); assert.deepEqual(joining, joinBefore); errorOnly(join);
 });
