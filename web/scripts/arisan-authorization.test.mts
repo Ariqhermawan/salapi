@@ -116,6 +116,7 @@ function setup(options: Options = {}) {
       currentArisanPublicKey: async () => { calls.identityReads++; return options.viewer === undefined ? caller : options.viewer; },
     },
     "@/lib/server/walletUsernameCache": { cacheVerifiedWalletUsername: async () => {} },
+    "@/lib/supabase/env": { supabaseConfigured: () => options.configured ?? true, supabaseAdminConfigured: () => options.adminConfigured ?? true },
     "@/lib/server/stellar": {
       CONTRACTS: { tokenXlmSac: "isolated-token", usernameRegistry: "isolated-registry" },
       arisanRoomsId: () => "isolated-arisan", paluwaganId: () => "isolated-paluwagan",
