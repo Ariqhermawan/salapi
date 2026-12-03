@@ -16,7 +16,10 @@ type Actor = "member" | "master";
 function actionNames() {
   const build = ".next/server/server-reference-manifest.json";
   const dev = ".next/dev/server/server-reference-manifest.json";
-  const manifestPath = existsSync(build) ? build : dev;
+  // A dev server has its own action identifiers and can coexist with a stale
+  // production manifest after a build. Prefer the manifest for the running
+  // dev server; production still falls back to `.next/server`.
+  const manifestPath = existsSync(dev) ? dev : build;
   const manifest = JSON.parse(readFileSync(process.env.E2E_SERVER_ACTION_MANIFEST ?? manifestPath, "utf8"));
   return new Map(Object.entries(manifest.node as Record<string, { exportedName: string }>).map(([id, item]) => [id, item.exportedName]));
 }

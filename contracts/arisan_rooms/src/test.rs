@@ -3130,6 +3130,71 @@ fn scheduled_generated_abi() {
     std::println!();
 }
 
+/// Public generated ABI export for the v4.2 signing and held-payout actions.
+/// The web compatibility check compares its actual ScVals to this macro output.
+#[test]
+fn v42_generated_abi() {
+    use soroban_sdk::xdr::{Limits, ReadXdr, ScSpecEntry, ScSpecTypeDef};
+
+    let sign =
+        ScSpecEntry::from_xdr(ArisanRooms::spec_xdr_sign_draw_v42(), Limits::none()).unwrap();
+    let ScSpecEntry::FunctionV0(sign) = sign else {
+        panic!("function spec")
+    };
+    assert_eq!(sign.inputs.len(), 3);
+    assert_eq!(sign.inputs[0].type_, ScSpecTypeDef::U32);
+    assert_eq!(sign.inputs[1].type_, ScSpecTypeDef::Address);
+
+    let draw = ScSpecEntry::from_xdr(ArisanRooms::spec_xdr_draw_v42(), Limits::none()).unwrap();
+    let ScSpecEntry::FunctionV0(draw) = draw else {
+        panic!("function spec")
+    };
+    assert_eq!(draw.inputs.len(), 3);
+    assert_eq!(draw.inputs[0].type_, ScSpecTypeDef::U32);
+    assert_eq!(draw.inputs[1].type_, ScSpecTypeDef::Address);
+
+    let release =
+        ScSpecEntry::from_xdr(ArisanRooms::spec_xdr_release_fund_v42(), Limits::none()).unwrap();
+    let ScSpecEntry::FunctionV0(release) = release else {
+        panic!("function spec")
+    };
+    assert_eq!(release.inputs.len(), 2);
+    assert_eq!(release.inputs[0].type_, ScSpecTypeDef::U32);
+    assert_eq!(release.inputs[1].type_, ScSpecTypeDef::Address);
+
+    let receipt =
+        ScSpecEntry::from_xdr(ArisanRooms::spec_xdr_v42_draw_receipt(), Limits::none()).unwrap();
+    let ScSpecEntry::FunctionV0(receipt) = receipt else {
+        panic!("function spec")
+    };
+    assert_eq!(receipt.inputs.len(), 2);
+    assert_eq!(receipt.inputs[0].type_, ScSpecTypeDef::U32);
+    assert_eq!(receipt.inputs[1].type_, ScSpecTypeDef::U32);
+
+    let entries: &[&[u8]] = &[
+        &ArisanRooms::spec_xdr_v42_draw_version(),
+        &ArisanRooms::spec_xdr_draw_protocol_version(),
+        &ArisanRooms::spec_xdr_sign_draw_v42(),
+        &ArisanRooms::spec_xdr_draw_v42(),
+        &ArisanRooms::spec_xdr_release_fund_v42(),
+        &ArisanRooms::spec_xdr_v42_draw_state(),
+        &ArisanRooms::spec_xdr_v42_draw_receipt(),
+        &ArisanRooms::spec_xdr_emergency_dissolve(),
+        &V42DrawState::spec_xdr(),
+        &V42HeldDraw::spec_xdr(),
+        &Room::spec_xdr(),
+        &RoomStatus::spec_xdr(),
+        &Error::spec_xdr(),
+    ];
+    std::print!("ARISAN_V42_SPEC_HEX=");
+    for entry in entries {
+        for byte in *entry {
+            std::print!("{byte:02x}");
+        }
+    }
+    std::println!();
+}
+
 #[test]
 fn scheduled_creation_authorization_binds_all_eight_new_arguments() {
     use soroban_sdk::{testutils::AuthorizedFunction, IntoVal};
