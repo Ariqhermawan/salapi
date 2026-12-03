@@ -149,7 +149,7 @@ test("Production keeps the D4 and D5 archive routes and points discovery at the 
   await expect(page).toHaveURL(/\/campaigns\?mode=testnet$/);
   const discovery = page.getByRole("navigation", { name: "Cause discovery", exact: true });
   await expect(discovery.getByRole("link", { name: "Testnet causes", exact: true })).toHaveAttribute("aria-current", "page");
-  await expect(discovery.getByRole("link", { name: "Browse causes", exact: true })).toHaveAttribute("href", "/causes");
+  await expect(discovery.getByRole("link", { name: "Current causes", exact: true })).toHaveAttribute("href", "/causes");
   await expect(discovery.getByRole("link", { name: "Browse examples", exact: true })).toHaveCount(0);
   await expect(page.getByText("Earlier D4 causes in valueless Testnet XLM. Refunds and releases follow each cause's original terms.", { exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Causes", exact: true })).toBeVisible();
