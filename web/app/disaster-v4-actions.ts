@@ -1,13 +1,14 @@
 "use server";
 
 import { Address, FeeBumpTransaction, Networks, StrKey, Transaction, TransactionBuilder, nativeToScVal, rpc, scValToNative, xdr } from "@stellar/stellar-sdk";
-import { causeCampaignV2Id, disasterId, disasterV4Id, readContract, invokeAs, sc, txLink, stroopsToPesos, fmtPeso, RPC_URL, CONTRACTS } from "@/lib/server/stellar";
+import { causeCampaignV2Id, disasterId, disasterV4Id, readContract, invokeAs, prepareContractCallAs, submitPreparedContractCallAs, sc, txLink, stroopsToPesos, fmtPeso, RPC_URL, CONTRACTS } from "@/lib/server/stellar";
 import { currentWalletPublicKey, getAuthenticatedSigner } from "@/lib/server/userWallet";
 import { disasterError, disasterProposalId, requireDisasterMembership } from "@/lib/disaster";
 import { readDisasterV4Activity } from "@/lib/server/disasterV4Activity";
 import { marketUsdToStroops, pesosToStroopsExact } from "@/lib/money";
 import { getMarketPrices } from "@/lib/server/marketPrices";
 import { readAccountSpending } from "@/lib/server/accountSpending";
+import { insufficientBalanceResult, spendShortfall, stellarBalanceFailure, stellarFailure } from "@/lib/spend-check";
 import { isLocalPreview } from "@/lib/local-preview";
 import { publicCauseV2FeaturedDisaster } from "@/lib/server/causeCampaignV2";
 
@@ -180,13 +181,33 @@ export async function disasterV4Contribute(input: { amountUsd: string }) {
     const spending = await readAccountSpending(signer.publicKey);
     if (!spending.ok || !/^\d{1,20}$/.test(spending.balance.availableStroops))
       return { ok: false as const, error: "Your available balance could not be confirmed. No contribution was submitted." };
-    if (amount > BigInt(spending.balance.availableStroops))
-      return { ok: false as const, error: "That is more than your Salapi balance. No contribution was submitted." };
-    const result = await invokeAs(signer.secret, id, "contribute", [sc.addr(signer.publicKey), sc.i128(amount)]);
-    return result.ok ? { ok: true as const, hash: result.hash, link: txLink(result.hash), amountStroops: amount.toString(), amountUsd }
-      : result.pending ? { ok: false as const, pending: true as const, hash: result.hash, link: txLink(result.hash), error: result.error }
-      : { ok: false as const, error: disasterError(result.error) };
-  } catch (error) { return { ok: false as const, error: error instanceof Error ? error.message : "Contribution failed" }; }
+    // Spendable is the native balance less Stellar's minimum reserve and liabilities. The amount is checked first,
+    // then the amount with the network fee the contributor pays, on the exact transaction that will be signed.
+    const beforeFee = spendShortfall(amount, spending.balance);
+    if (beforeFee) return insufficientBalanceResult(beforeFee);
+    const args = [sc.addr(signer.publicKey), sc.i128(amount)];
+    let prepared: Awaited<ReturnType<typeof prepareContractCallAs>>;
+    try { prepared = await prepareContractCallAs(signer.publicKey, id, "contribute", args); }
+    catch (error) {
+      const message = error instanceof Error ? error.message : "";
+      if (stellarBalanceFailure(message))
+        return insufficientBalanceResult(spendShortfall(BigInt(spending.balance.availableStroops) + 1n, spending.balance));
+      return { ok: false as const, error: /Error\(Contract,/.test(message) ? disasterError(message) : stellarFailure(message).error };
+    }
+    const withFee = spendShortfall(amount + BigInt(prepared.feeStroops), spending.balance);
+    if (withFee) return insufficientBalanceResult(withFee);
+    const result = await submitPreparedContractCallAs(signer.secret, prepared.transactionXdr,
+      { source: signer.publicKey, contractId: id, method: "contribute", args, feeStroops: prepared.feeStroops });
+    if (result.ok) return { ok: true as const, hash: result.hash, link: txLink(result.hash), amountStroops: amount.toString(), amountUsd };
+    if (result.pending) return { ok: false as const, pending: true as const, hash: result.hash, link: txLink(result.hash), error: result.error };
+    // A rejected submission never shows network codes; a balance rejection says so, with what can be spent now.
+    const balanceFailure = stellarBalanceFailure(result.error);
+    if (balanceFailure) {
+      const fresh = balanceFailure !== "insufficient_fee" ? await readAccountSpending(signer.publicKey).catch(() => null) : null;
+      return stellarFailure(result.error, { balance: fresh?.ok ? fresh.balance : null });
+    }
+    return { ok: false as const, error: /Error\(Contract,/.test(result.error) ? disasterError(result.error) : stellarFailure(result.error).error };
+  } catch (error) { return { ok: false as const, error: stellarFailure(error instanceof Error ? error.message : "Contribution failed").error }; }
 }
 
 /**

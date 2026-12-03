@@ -4,6 +4,8 @@
 // formatting are the real modules. Navigation is recorded, never performed.
 import * as walletParity from "../lib/i18n/wallet-parity.ts";
 import { formatXlmDisplay } from "../lib/format-stroops-display.ts";
+import * as spendCheck from "../lib/spend-check.ts";
+import * as insufficientBalance from "../lib/i18n/insufficient-balance.ts";
 import { usdShort } from "../lib/ui/usd-short.ts";
 
 const names = ["WalletHeader", "WalletButton", "CtaBar", "Card", "Rows", "ListRow", "FieldHint", "SuccessMark", "SwapIcon", "Chip",
@@ -19,6 +21,9 @@ export function walletUiModules(record: (path: string) => void = () => {}) {
     "@remixicon/react": new Proxy({}, { get: () => () => null }),
     "@/lib/i18n/wallet-parity": walletParity,
     "@/lib/format-stroops-display": { formatXlmDisplay },
+    "@/lib/spend-check": spendCheck,
+    "@/lib/i18n/insufficient-balance": insufficientBalance,
+    "@/lib/ui/useSpendingBalance": { useSpendingFixture: () => null, useSpendingBalance: () => ({ status: "guest", value: null, refresh() {} }), validSpendingResponse: () => false },
     "@/lib/ui/usd-short": { usdShort },
     "@/lib/ui/come-back": {
       takeKept: () => undefined,

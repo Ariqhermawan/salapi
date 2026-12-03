@@ -14,6 +14,7 @@ import { AuthSessionMissingError, isAuthSessionMissingError } from "@supabase/su
 import { arisanRoomPage } from "../lib/arisan-list.ts";
 import { Keypair, StrKey } from "@stellar/stellar-sdk";
 import { walletUiModules } from "./wallet-ui-test-stubs.mts";
+import * as spendCheck from "../lib/spend-check.ts";
 
 type Result = { ok: boolean; error?: string; hash?: string; pending?: boolean; value?: unknown; amountStroops?: string; recipient?: string; feeStroops?: string; link?: string; notificationSaved?: boolean };
 type Signer = { publicKey: string; secret: string; demo: boolean };
@@ -331,7 +332,7 @@ test("prepared signing rechecks Testnet, exact call arguments, expiry and review
   }
 });
 
-function actionsSetup(options: { result?: Result; preview?: boolean; reveal?: boolean; viewer?: string | null; viewerResolver?: () => Promise<string | null>; members?: string[]; roomByCode?: number; recipient?: string; signerPublicKey?: string; availableStroops?: string; prototypeToken?: string; v42Contract?: string | null; demoSigner?: boolean; supabase?: boolean } = {}) {
+function actionsSetup(options: { result?: Result; preview?: boolean; reveal?: boolean; viewer?: string | null; viewerResolver?: () => Promise<string | null>; members?: string[]; roomByCode?: number; recipient?: string; signerPublicKey?: string; availableStroops?: string; nativeStroops?: string; prototypeToken?: string; v42Contract?: string | null; demoSigner?: boolean; supabase?: boolean } = {}) {
   const calls = { signers: 0, sends: 0, status: 0, transferArgs: null as unknown[] | null,
     intentCreates: 0, intentConsumes: 0, prepared: 0, preparedSubmissions: 0,
     preparedXdr: null as string | null, preparedArgs: null as unknown[] | null, submittedArgs: null as unknown[] | null,
@@ -405,7 +406,9 @@ function actionsSetup(options: { result?: Result; preview?: boolean; reveal?: bo
       },
       cancelConfirmationIntent: async () => true,
     },
-    "@/lib/server/accountSpending": { readAccountSpending: async () => { calls.spendingReads++; return { ok: true, ownerId, balance: { availableStroops: options.availableStroops ?? "999999999999999999" } }; } },
+    "@/lib/server/accountSpending": { readAccountSpending: async () => { calls.spendingReads++; return { ok: true, ownerId, balance: { availableStroops: options.availableStroops ?? "999999999999999999",
+      nativeStroops: options.nativeStroops ?? options.availableStroops ?? "999999999999999999", reserveStroops: "10000000", liabilitiesStroops: "0" } }; } },
+    "@/lib/spend-check": spendCheck,
     "@/lib/server/arisanGatherings": { saveArisanGathering: async () => ({ ok: true }), notifyArisanScheduleUpdate: async () => ({ ok: true, notifiedMembers: 2 }) },
     "@/lib/money": money, "@/lib/arisan-gatherings": { validArisanMapsUrl: () => true }, "./disaster-actions": {}, "@/lib/supabase/env": { supabaseConfigured: () => options.supabase ?? true }, "@/lib/supabase/admin": {},
     "@/lib/local-preview": { isLocalPreview: options.preview ?? false }, "@/lib/arisan-list": { arisanRoomPage },
@@ -433,6 +436,40 @@ test("confirmed username claims and renames refresh the suggestion cache", async
   await api.registerUsername("jamal_r");
   await api.renameUsername("jamal_s");
   assert.deepEqual(calls.usernameCache, [["sender-public", "jamal_r"], ["sender-public", "jamal_s"]]);
+});
+test("Send review refuses an amount over the spendable balance with a typed code, before and after the network fee", async () => {
+  const recipient = Keypair.fromRawEd25519Seed(Buffer.alloc(32, 36)).publicKey();
+  // Over everything the wallet holds: a balance shortfall, refused before the network is asked to simulate.
+  const over = actionsSetup({ recipient, availableStroops: "1000", nativeStroops: "10001000" });
+  const balance = await over.api.prepareUsernameSend("jamamam", "20000000", recipient);
+  assert.equal(balance.ok, false); assert.equal(balance.code, "insufficient_balance"); assert.equal(balance.reason, "balance");
+  assert.equal(balance.spendableStroops, "1000"); assert.equal(over.calls.prepared, 0); assert.equal(over.calls.intentCreates, 0);
+  // Enough in total, but Stellar's reserve keeps it out of reach.
+  const reserve = actionsSetup({ recipient, availableStroops: "1000", nativeStroops: "10001000" });
+  const kept = await reserve.api.prepareUsernameSend("jamamam", "5000", recipient);
+  assert.equal(kept.code, "insufficient_balance"); assert.equal(kept.reason, "reserve"); assert.equal(kept.reserveStroops, "10000000");
+  // The amount fits but the amount plus the 100-stroop fee does not: refused after prepare, with no intent saved.
+  const fee = actionsSetup({ recipient, availableStroops: "1000", nativeStroops: "1000" });
+  const withFee = await fee.api.prepareUsernameSend("jamamam", "950", recipient);
+  assert.equal(withFee.code, "insufficient_balance"); assert.equal(fee.calls.prepared, 1); assert.equal(fee.calls.intentCreates, 0);
+  // Exactly the amount plus the fee fits.
+  const exact = actionsSetup({ recipient, availableStroops: "1050", nativeStroops: "1050" });
+  assert.equal((await exact.api.prepareUsernameSend("jamamam", "950", recipient)).ok, true);
+});
+test("a Send rejected for its balance at submit says so in words, never as a network code", async () => {
+  const recipient = Keypair.fromRawEd25519Seed(Buffer.alloc(32, 36)).publicKey();
+  for (const [error, code] of [["Transaction failed on Testnet. hash=ab resultXdr=AAAA txInsufficientBalance", "insufficient_balance"], ["op_low_reserve", "insufficient_balance"]] as const) {
+    const { api } = actionsSetup({ recipient, result: { ok: false, error } });
+    assert.equal((await api.prepareUsernameSend("jamamam", "100", recipient)).ok, true);
+    const result = await api.confirmUsernameSend("11111111-1111-4111-8111-111111111111");
+    assert.equal(result.ok, false); assert.equal(result.code, code);
+    assert.equal(result.error, "Your balance was too low when this was submitted. Nothing was moved.");
+    assert.doesNotMatch(JSON.stringify(result), /resultXdr|tx[A-Z]|op_/);
+  }
+  const raw = actionsSetup({ recipient, result: { ok: false, error: "Transaction failed on Testnet. hash=ab resultXdr=AAAAAAAA" } });
+  await raw.api.prepareUsernameSend("jamamam", "100", recipient);
+  const rejected = await raw.api.confirmUsernameSend("11111111-1111-4111-8111-111111111111");
+  assert.equal(rejected.error, "Stellar Testnet did not accept this transaction. Review it and try again.");
 });
 test("Send review prepares one exact transaction without signing and rejects recipient rebinding", async () => {
   const recipient = Keypair.fromRawEd25519Seed(Buffer.alloc(32, 36)).publicKey();
