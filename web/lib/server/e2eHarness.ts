@@ -51,3 +51,18 @@ export async function harnessSpendingBalance(): Promise<AvailableBalance | null>
   return { nativeStroops: native.toString(), reserveStroops: reserve.toString(), liabilitiesStroops: "0",
     availableStroops: (native > reserve ? native - reserve : 0n).toString(), checkedAt: "2026-12-03T00:00:00.000Z" };
 }
+
+/**
+ * Sign in with Google on /signin against Playwright's mocked GIS script and mocked Auth origin (`e2e/google-signin`).
+ * Opt-in per browser with the `salapi_e2e_google=1` cookie, on the development and CI E2E servers only. Constant
+ * values, not secrets: a well-formed but unregistered client id and an Auth origin that only route mocks answer.
+ */
+export async function googleSignInHarness() {
+  if (!causeV2HarnessEnabled()) return null;
+  const { cookies } = await import("next/headers");
+  if ((await cookies()).get("salapi_e2e_google")?.value !== "1") return null;
+  return {
+    clientId: "000000000000-e2eharnessclient00000000000000000.apps.googleusercontent.com",
+    supabase: { url: "https://e2e-harness.supabase.co", anonKey: "e2e-harness-publishable-key" },
+  };
+}
