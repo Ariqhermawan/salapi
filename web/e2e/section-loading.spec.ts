@@ -116,16 +116,25 @@ test("Home fetches nothing speculative while its data loads, then the tab bar wa
   await page.route("**/api/public/cause-campaign-v2/catalog*", catalog.handler(route => route.fulfill({ json: v2Page })));
   await page.route("**/api/public/disaster-vault", route => route.fulfill({ json: { ok: true, balance: "156501600000" } }));
   const rsc = rscLog(page);
+  // Script bytes by phase, printed for the record: what Home's first render needs vs what the warm-up adds later.
+  let settled = false;
+  const scripts = { beforeSettle: 0, afterSettle: 0 };
+  page.on("response", async response => {
+    if (response.request().resourceType() !== "script" || new URL(response.url()).origin !== new URL(page.url() || "http://localhost").origin) return;
+    const phase = settled ? "afterSettle" : "beforeSettle";
+    try { scripts[phase] += (await response.body()).length; } catch { /* a cancelled script counts nothing */ }
+  });
   await page.goto("/app");
   await expect(page.getByTestId("home-cause-picks-loading")).toBeVisible();
   await page.waitForTimeout(5_000);
   expect(rsc.map(entry => entry.path), "no RSC request while Home's own reads are in flight").toEqual([]);
+  settled = true;
   await catalog.release();
   await expect(page.getByTestId("home-cause-pick").first()).toBeVisible();
   await expect.poll(() => new Set(rsc.map(entry => entry.path)).size, { timeout: 15_000 }).toBe(3);
   await page.waitForTimeout(2_000);
   const paths = rsc.map(entry => entry.path);
-  console.log(`Home RSC requests after settle: ${paths.length} (${[...new Set(paths)].join(", ")})`);
+  console.log(`Home RSC requests after settle: ${paths.length} (${[...new Set(paths)].join(", ")}); same-origin script bytes (uncompressed) before settle ${Math.round(scripts.beforeSettle / 1024)} KB, after settle (tab warm-up) ${Math.round(scripts.afterSettle / 1024)} KB`);
   expect(new Set(paths)).toEqual(new Set(["/causes", "/activity", "/you"]));
   // Each warmed tab: Next's route tree plus the full screen, nothing more; Home's own links (Help, Notifications,
   // Top up/Withdraw/Send/Receive → sign-in, the Vault tile, See all) never prefetch.
