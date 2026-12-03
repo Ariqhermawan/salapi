@@ -13,6 +13,7 @@ import { getMarketPrices } from "@/lib/server/marketPrices";
 import { marketUsdToStroops } from "@/lib/money";
 import { causeV1DonationSplit } from "@/lib/cause-v1-money";
 import { readAccountSpending } from "@/lib/server/accountSpending";
+import { recordCauseV2DonorDisplay } from "@/lib/server/causeV2Activity";
 import { getAuthenticatedSigner } from "@/lib/server/userWallet";
 import { readApprovedSumsubPassForWallet } from "@/lib/server/sumsub";
 import { attestCauseV2KycPass, causeV2TestnetKycWaiverEnabled,
@@ -469,8 +470,13 @@ export async function causeV2PrepareDonation(campaignIdValue: unknown, amountUsd
   } catch (error) { return fail(error); }
 }
 
-export async function causeV2ConfirmDonation(intentId: string) {
+/**
+ * `showUsernameValue` is the Review checkbox "Show my @username in this cause's activity" (default off). Only `true`
+ * opts in; it is stored for this donation of the intent's own owner, and never changes what is signed or sent.
+ */
+export async function causeV2ConfirmDonation(intentId: string, showUsernameValue: unknown = false) {
   try {
+    const showUsername = showUsernameValue === true;
     const intent = await consumeConfirmationIntent(intentId, "cause_v2_donate");
     const signer = await getAuthenticatedSigner(intent.ownerId);
     const p = record(intent.payload) ? intent.payload : null;
@@ -497,6 +503,8 @@ export async function causeV2ConfirmDonation(intentId: string) {
     await saveOperation({ ownerId: intent.ownerId, walletAddress: signer.publicKey, contractId, campaignId: campaign.id,
       action: "donate", transactionHash: hash, transactionXdr: intent.transactionXdr,
       feeStroops: intent.feeStroops, amountStroops: amount.toString(), payload: p });
+    // How the donor appears in Activity, keyed by this transaction. Best effort: a failure leaves them Anonymous.
+    await recordCauseV2DonorDisplay({ ownerId: intent.ownerId, contractId, campaignId: campaign.id, transactionHash: hash, showUsername });
     const result = await submitPreparedContractCallAs(signer.secret, intent.transactionXdr, expected);
     if (!result.ok) {
       await updateOperation(intent.ownerId, signer.publicKey, contractId, hash, result.pending ? "pending" : "failed");
@@ -912,4 +920,16 @@ export async function causeV2CheckManageAction(transactionHashValue: unknown) {
     await updateOperation(wallet.ownerId, wallet.address, contractId, stored, "confirmed", receipt);
     return { ok: true as const, receipt, hash: status.hash, link: txLink(status.hash) };
   } catch (error) { return fail(error); }
+}
+
+/*
+ * Donate · Amount → Review → Success (v4.2 routes under /donate/v2-<id>). Leaving Review for Amount, or opening
+ * Amount again, retires the unused review so it can never be confirmed later. Money never moves here.
+ */
+export async function causeV2CancelDonation(intentId: unknown) {
+  try {
+    const { cancelConfirmationIntent } = await import("@/lib/server/confirmationIntent");
+    return { ok: await cancelConfirmationIntent(intentId, "cause_v2_donate") };
+  }
+  catch { return { ok: false as const }; }
 }

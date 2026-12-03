@@ -1,0 +1,143 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { formatCauseDate } from "../lib/cause-date.ts";
+import { causeV2DonateAmount, causeV2DonateGatePath, causeV2DonatePath } from "../lib/cause-v2-route.ts";
+import { causeDonationCents, causeDonationPart, causeV2Finished, causeV2FundingOpen, causeV2ProgressPercent, causeV2Reach,
+  causeV2StatusWord } from "../lib/cause-v2-view.ts";
+import { CAUSE_V42_COPY, causeCopy } from "../lib/i18n/cause-v42.ts";
+
+const source = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
+const hash = "a".repeat(64);
+
+// v2-4 was created at 2026-11-30 22:54:51 UTC: 1 Dec 05:54 in Jakarta and 06:54 in Manila.
+const CREATED = "1796079291";
+
+test("cause dates follow the viewer's zone, so a cause created on 1 Dec WIB never reads 30 Nov", () => {
+  assert.equal(formatCauseDate(CREATED, "en", { timeZone: "Asia/Jakarta" }), "1 Dec 2026");
+  assert.equal(formatCauseDate(CREATED, "en", { timeZone: "Asia/Manila" }), "1 Dec 2026");
+  assert.equal(formatCauseDate(CREATED, "en", { timeZone: "UTC" }), "30 Nov 2026");
+  assert.equal(formatCauseDate(CREATED, "id", { timeZone: "Asia/Jakarta" }), "1 Des 2026");
+  assert.equal(formatCauseDate(CREATED, "en", { timeZone: "Asia/Jakarta", withYear: false }), "1 Dec");
+  assert.equal(formatCauseDate("0", "en"), "");
+  assert.equal(formatCauseDate("not-a-number", "en"), "");
+  // The page passes no zone, so the browser's own applies; nothing on the cause or donate surface pins UTC again.
+  for (const file of ["../components/screens/CauseV2DetailScreen.tsx", "../components/screens/CauseV2DonationScreen.tsx",
+    "../components/cause/CauseParts.tsx", "../lib/cause-date.ts"])
+    assert.doesNotMatch(source(file), /timeZone:\s*"UTC"/, file);
+  assert.match(source("../components/cause/CauseParts.tsx"), /formatCauseDate\(seconds, locale, \{ withYear \}\)/);
+});
+
+test("donate steps live on their own routes and a guest signs in before the amount form", () => {
+  assert.equal(causeV2DonatePath("4"), "/donate/v2-4");
+  assert.equal(causeV2DonatePath("4", "amount", { amount: "5" }), "/donate/v2-4?amount=5");
+  assert.equal(causeV2DonatePath("4", "review", { amount: "12.50" }), "/donate/v2-4/review?amount=12.50");
+  assert.equal(causeV2DonatePath("4", "success", { tx: hash, amount: "5" }), `/donate/v2-4/success?tx=${hash}`);
+  assert.equal(causeV2DonatePath("4", "amount", { amount: "1e9" }), "/donate/v2-4");
+  assert.equal(causeV2DonatePath("4", "success", { tx: "nope" }), "/donate/v2-4/success");
+  // A Review link cannot be confirmed by another session, so the guest returns to Amount with the amount kept.
+  assert.equal(causeV2DonateGatePath("4", "review", { amount: "5" }), "/donate/v2-4?amount=5");
+  assert.equal(causeV2DonateGatePath("4", "success", { tx: hash }), `/donate/v2-4/success?tx=${hash}`);
+  assert.equal(causeV2DonateAmount("10"), "10");
+  assert.equal(causeV2DonateAmount("10.123"), undefined);
+  assert.equal(causeV2DonateAmount(["10"]), undefined);
+
+  const route = source("../components/screens/CauseV2DonationRoute.tsx");
+  assert.match(route, /const account = await readAccountWallet\(\);\n\s+if \(!account\.ok && account\.code === "guest"\)\n\s+redirect\(`\/signin\?\$\{new URLSearchParams\(\{ next: causeV2DonateGatePath\(id, step/);
+  // The gate runs before the cause is read, so a guest never sees the amount form first.
+  assert.ok(route.indexOf("readAccountWallet()") < route.indexOf("publicCauseV2Detail("));
+  const detailAlias = source("../app/cause/[id]/page.tsx");
+  assert.match(detailAlias, /if \(donate === "1"\) redirect\(`\/donate\/\$\{id\}`\);/);
+  for (const step of ["donate/[id]/page.tsx", "donate/[id]/review/page.tsx", "donate/[id]/success/page.tsx"])
+    assert.match(source(`../app/${step}`), /if \(id\.startsWith\("v2-"\)\)\n\s+return <CauseV2DonationRoute id=\{id\.slice\(3\)\}/, step);
+  assert.match(source("../app/cause/[id]/donate/page.tsx"), /redirect\(causeV2DonatePath\(id\.slice\(3\), "amount"/);
+  assert.match(source("../app/cause/[id]/donate/[step]/page.tsx"), /redirect\(causeV2DonatePath\(id\.slice\(3\), value,/);
+  // The detail page's Donate opens the flow instead of scrolling to an inline form.
+  const detail = source("../components/screens/CauseV2DetailScreen.tsx");
+  assert.match(detail, /href=\{`\/donate\/\$\{savedId\}`\} data-testid="cause-v2-donate"/);
+  assert.doesNotMatch(detail, /cause-v2-donation-usd|Support this cause/);
+});
+
+test("sample causes and their donate steps exist only in local preview", () => {
+  for (const file of ["cause/[id]/page.tsx", "cause/[id]/feedback/page.tsx", "cause/[id]/report/page.tsx",
+    "donate/[id]/page.tsx", "donate/[id]/review/page.tsx", "donate/[id]/success/page.tsx"]) {
+    const page = source(`../app/${file}`);
+    assert.match(page, /if \(isLocalPreview && \(?PROTOTYPE_CAUSES\.some\(cause => cause\.id === id\)/, file);
+    assert.doesNotMatch(page, /redirect\("\/campaigns\?mode=testnet"\)/, file);
+  }
+  assert.match(source("../components/screens/PrototypeDonationScreen.tsx"), /<Link href="\/causes">Browse causes<\/Link>/);
+  assert.match(source("../app/cause/[id]/not-found.tsx"), /<CauseMissing \/>/);
+  assert.match(source("../app/donate/[id]/not-found.tsx"), /<CauseMissing \/>/);
+  assert.match(source("../components/CauseMissing.tsx"), /href="\/causes"/);
+});
+
+test("Review splits the typed USD amount by the exact on-chain fee shares and the parts add up", () => {
+  // $10 with a 5% organizer fee: 1% vault, 1% platform, 5% organizer, 93% to the cause.
+  const split = causeDonationCents(1000, { gross: "400000000", vault: "4000000", salapi: "4000000", organizer: "20000000" });
+  assert.deepEqual(split, { youPay: 1000, vault: 10, salapi: 10, organizerFee: 50, campaignReceives: 930 });
+  assert.equal(causeDonationPart(split.campaignReceives, split.youPay), "93%");
+  assert.equal(causeDonationPart(split.vault, split.youPay), "1%");
+  // An amount whose parts round: the four lines still sum to what the donor pays.
+  const odd = causeDonationCents(333, { gross: "133200000", vault: "1332000", salapi: "1332000", organizer: "3996000" });
+  assert.equal(odd.vault + odd.salapi + odd.organizerFee + odd.campaignReceives, 333);
+  assert.deepEqual(causeDonationCents(0, { gross: "1", vault: "0", salapi: "0", organizer: "0" }),
+    { youPay: 0, vault: 0, salapi: 0, organizerFee: 0, campaignReceives: 0 });
+});
+
+test("the amount step validates on the client and never shows raw stroops", () => {
+  const screen = source("../components/screens/CauseV2DonationScreen.tsx");
+  const css = source("../components/screens/PrototypeDonationScreen.module.css");
+  // A text field with a decimal keypad at 56px: no native stepper and no iOS focus zoom.
+  assert.match(screen, /<input id="cause-donation-amount" data-testid="cause-v2-donation-amount"\n\s+inputMode="decimal"/);
+  assert.doesNotMatch(screen, /type="number"/);
+  assert.match(css, /\.amountInput input \{[^}]*font-size: 56px/);
+  assert.match(css, /\.amountInput input \{ font-size: 52px; \}/);
+  assert.match(screen, /const PRESETS = \[200, 500, 1000, 2000\];/);
+  assert.match(screen, /disabled=\{tooSmall \|\| insufficient \|\| busy/);
+  assert.match(screen, /t\("Enter \$1 or more\."\)/);
+  assert.match(screen, /t\("That is more than your Salapi balance of \{balance\}\."/);
+  assert.match(screen, /router\.push\(`\/topup\?next=\$\{encodeURIComponent\(amountPath\)\}`\)/);
+  assert.match(screen, /t\("Your wallet is empty"\)/);
+  assert.match(screen, /t\("Your balance is under \$1"\)/);
+  // Paused and ended causes say why instead of showing an active form.
+  assert.match(screen, /t\("Donations are paused"\) : t\("This cause has ended"\)/);
+  // Money is shown through the formatters, never as stroop integers.
+  assert.doesNotMatch(screen, /stroops<\/|\} stroops|XLM stroops/);
+  assert.match(screen, /formatXlmDisplay\(preview\.amountStroops, 7\)/);
+  const detail = source("../components/screens/CauseV2DetailScreen.tsx");
+  assert.doesNotMatch(detail, /\} stroops|feeStroops\}/);
+});
+
+test("figures, status words and reach come from the verified campaign and the server clock", () => {
+  const now = "1800000000";
+  const config = { creator: "GBNLHGO5OMUC32EQYVU5NQBS5MHTO63VJWZU7UJV4G2R3ZSSLMC47SAT", beneficiary: "GAKZLTZFGSSM372XUKW2ZIJ5GSHVVIW5BYZIKIXRW2BW4MM6TUI5536Y",
+    token: "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC", organizerFeeBps: 500, recurring: false,
+    fundingDeadline: String(1800000000 + 18 * 86_400 - 60) };
+  const base = { state: "Funding" as const, paused: false, config, netTotal: "862070000", goal: "1540000000", fundingClosedAt: "0", donorCount: 41 };
+  assert.equal(causeV2FundingOpen(base, now), true);
+  assert.equal(causeV2Finished(base, now), false);
+  assert.deepEqual(causeV2Reach(base, now), { daysLeft: 18, lastDaySeconds: null, closedAt: null, donors: 41 });
+  assert.equal(causeV2ProgressPercent(base), 55.97);
+  assert.equal(causeV2StatusWord(base, now), "Funding");
+  assert.equal(causeV2StatusWord({ ...base, paused: true }, now), "Paused");
+  // The deadline passed while the chain still reads Funding: the cause is closed to donations.
+  const late = { ...base, config: { ...config, fundingDeadline: "1799999999" } };
+  assert.equal(causeV2FundingOpen(late, now), false);
+  assert.equal(causeV2StatusWord(late, now), "Awaiting proof");
+  assert.equal(causeV2Finished({ ...base, netTotal: base.goal }, now), true);
+  assert.equal(causeV2StatusWord({ ...base, state: "Approved" as const }, now), "Proof approved");
+  assert.equal(causeV2StatusWord({ ...base, state: "Refundable" as const }, now), "Refund available");
+});
+
+test("every cause and donate phrase has Tagalog, Indonesian and Vietnamese", () => {
+  for (const [key, row] of Object.entries(CAUSE_V42_COPY)) {
+    assert.equal(row.length, 3, key);
+    for (const text of row) assert.ok(text.trim().length > 0, key);
+    const names = (key.match(/\{\w+\}/g) ?? []).sort();
+    for (const text of row) assert.deepEqual((text.match(/\{\w+\}/g) ?? []).sort(), names, `${key} → ${text}`);
+  }
+  assert.equal(causeCopy("tl")("Review donation"), "I-review ang donasyon");
+  assert.equal(causeCopy("id")("Amount · USD"), "Jumlah · USD");
+  assert.equal(causeCopy("en")("{n} days left", { n: 18 }), "18 days left");
+  assert.equal(causeCopy("tl")("{n} days left", { n: 18 }), "18 araw na lang");
+});

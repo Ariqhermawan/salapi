@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import CirclesDonateScreen from "@/components/screens/CirclesDonateScreen";
 import { getCircle } from "@/lib/circles/seed";
-import { closeCirclesOutsidePreview } from "@/app/circles/closed";
+import { closeCircleSlugOutsidePreview } from "@/app/circles/closed";
 
 export const metadata = { title: "Donate · Salapi Circles preview" };
 
@@ -10,7 +10,7 @@ export default async function CirclesDonatePage({
 }: {
   params: Promise<{ id: string }>;
 }) {
-  closeCirclesOutsidePreview();
+  await closeCircleSlugOutsidePreview(params);
   const { id } = await params;
   const circle = getCircle(id);
   if (!circle) notFound();

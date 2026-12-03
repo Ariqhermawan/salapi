@@ -1,15 +1,24 @@
-import { redirect } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { isLocalPreview } from "@/lib/local-preview";
 import { resolveCampaignRouteId } from "@/lib/prototype-campaign-route";
 import { PROTOTYPE_CAUSES } from "@/lib/prototype-causes";
+import { causeV1DetailPath } from "@/lib/cause-v1-route";
+import { causeV2DonateAmount } from "@/lib/cause-v2-route";
 import PrototypeDonationScreen from "@/components/screens/PrototypeDonationScreen";
+import CauseV2DonationRoute from "@/components/screens/CauseV2DonationRoute";
 
-export default async function DonateSuccessAliasPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ amount?: string }> }) {
+export const metadata = { title: "Donate · Salapi" };
+
+export default async function DonateSuccessAliasPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ amount?: string; tx?: string }> }) {
   const { id } = await params;
-  const { amount } = await searchParams;
-  if (PROTOTYPE_CAUSES.some(cause => cause.id === id))
+  const { amount, tx } = await searchParams;
+  if (isLocalPreview && PROTOTYPE_CAUSES.some(cause => cause.id === id))
     return <PrototypeDonationScreen id={id} step="success" amount={typeof amount === "string" ? amount : ""} />;
+  if (id.startsWith("v2-"))
+    return <CauseV2DonationRoute id={id.slice(3)} step="success" amount={causeV2DonateAmount(amount)} transactionHash={typeof tx === "string" ? tx : undefined} />;
+  // Cause v1 is closed to new donations (2 Dec 2026): its page keeps the record, refunds and payouts.
+  if (id.startsWith("v1-")) redirect(causeV1DetailPath(id.slice(3)));
   const campaignId = resolveCampaignRouteId(id, isLocalPreview);
   if (campaignId) redirect(`/campaigns?id=${encodeURIComponent(campaignId)}`);
-  redirect("/campaigns?mode=testnet");
+  notFound();
 }

@@ -19,6 +19,9 @@ const FONT = '"Outfit Variable", system-ui, sans-serif';
 
 const load = (src: string) => new Promise<HTMLImageElement | null>(resolve => {
   const image = new Image();
+  // A cover from the media store is cross-origin: ask for CORS so drawing it does not taint the canvas.
+  try { if (new URL(src, window.location.href).origin !== window.location.origin) image.crossOrigin = "anonymous"; }
+  catch { resolve(null); return; }
   image.onload = () => resolve(image);
   image.onerror = () => resolve(null);
   image.src = src;
@@ -167,7 +170,7 @@ export async function drawCausePoster(p: CausePoster): Promise<Blob | null> {
     } else c.fillText(p.footer, W / 2, H - 80);
     c.globalAlpha = 1;
   }
-  return new Promise(resolve => canvas.toBlob(resolve, "image/png"));
+  return new Promise(resolve => { try { canvas.toBlob(resolve, "image/png"); } catch { resolve(null); } });
 }
 
 /** Hands the picture to the phone's share sheet. `false` when this browser cannot share a file. */

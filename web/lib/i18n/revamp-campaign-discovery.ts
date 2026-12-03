@@ -7,6 +7,8 @@ export const CAMPAIGN_DISCOVERY_COPY = {
   "Your causes": ["Mga fundraiser mo", "Galang danamu", "Các mục đích của bạn"],
   "Saved causes": ["Mga naka-save na fundraiser", "Galang dana tersimpan", "Mục đích đã lưu"],
   "Browse causes": ["Mag-browse ng mga fundraiser", "Jelajahi galang dana", "Khám phá các mục đích"],
+  // The archive's first tab: the live Cause catalog. Distinct from "Browse causes" and the nav's own label.
+  "Current causes": ["Mga kasalukuyang fundraiser", "Galang dana saat ini", "Các mục đích hiện tại"],
   "Cause search": ["Maghanap ng fundraiser", "Pencarian galang dana", "Tìm mục đích"],
   "Search causes": ["Maghanap ng fundraiser", "Cari galang dana", "Tìm mục đích"],
   "Clear search": ["I-clear ang paghahanap", "Hapus pencarian", "Xóa tìm kiếm"],

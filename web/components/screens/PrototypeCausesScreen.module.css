@@ -253,7 +253,7 @@
 .empty h2 { margin: 0; font-size: 20px; font-weight: 500; line-height: 28px; overflow-wrap: anywhere; }
 .empty p { margin: 0; color: var(--sl-sub); font-size: 14px; line-height: 20px; }
 .empty button, .browse { display: inline-flex; min-height: 40px; align-items: center; justify-content: center; padding: 0 14px; border: 1px solid var(--sl-line); border-radius: 999px; background: var(--sl-surface); color: var(--sl-primary); font-size: 14px; font-weight: 500; }
-.legacyBrowse { color: var(--sl-sub); font-size: 13px; line-height: 20px; text-decoration: underline; text-underline-offset: 2px; }
+.legacyBrowse { display: inline-flex; min-height: 44px; align-items: center; justify-self: center; padding-inline: 8px; color: var(--sl-sub); font-size: 14px; line-height: 20px; text-align: center; text-decoration: underline; text-underline-offset: 2px; }
 .error { margin: 0; color: var(--sl-danger); font-size: 14px; }
 
 :is(.featured, .smallCard):focus-visible { outline: 2px solid var(--sl-primary); outline-offset: -2px; }

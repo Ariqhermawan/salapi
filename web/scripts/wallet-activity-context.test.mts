@@ -174,7 +174,13 @@ test("recurring campaign title reads use the numeric Soroban ID and retain the r
 });
 
 test("internal purpose links cannot inject URLs or query parameters", () => {
-  for (const id of ["https://evil.test", "7&redirect=evil", "0", "01", "1/../../settings", "r0", "r01", "r7&next=evil"]) assert.equal(activityContextHref({ type: "campaign-donation", referenceId: id, contractId: configured.campaign, title: null }), "/campaigns");
+  for (const id of ["https://evil.test", "7&redirect=evil", "0", "01", "1/../../settings", "r0", "r01", "r7&next=evil"]) {
+    // Outside local preview bare /campaigns redirects to /causes; the D4 archive list stays reachable.
+    assert.equal(activityContextHref({ type: "campaign-donation", referenceId: id, contractId: configured.campaign, title: null }), "/campaigns?mode=testnet");
+    assert.equal(activityContextHref({ type: "campaign-donation", referenceId: id, contractId: configured.campaign, title: null }, true), "/campaigns");
+  }
+  for (const circleId of ["../settings", "Tino", "a".repeat(81), "tino--relief"])
+    assert.equal(activityContextHref({ type: "campaign-donation", referenceId: "7", contractId: configured.campaign, title: null, circleId }, true), "/campaigns?id=7");
   assert.equal(activityContextHref({ type: "campaign-donation", referenceId: "r7", contractId: configured.recurringCampaign, title: null }), "/campaigns?id=r7");
 });
 
@@ -187,7 +193,11 @@ test("friendly fictional cause title and story link require the full reviewed ma
       assert.equal(result.context?.circleId, undefined); assert.equal(result.context?.title, mapping.campaignTitle);
       assert.equal(activityContextHref(result.context), "/campaigns?id=7");
     } else {
-      assert.equal(result.context?.title, seed[0].title); assert.equal(activityContextHref(result.context), "/circles/ate-mei-dialysis");
+      // The reviewed mapping names the title and cover; the link opens the D4 campaign, because the
+      // Circles examples are closed outside local preview (/circles/* redirects to /causes).
+      assert.equal(result.context?.title, seed[0].title); assert.equal(result.context?.circleId, "ate-mei-dialysis");
+      assert.equal(activityContextHref(result.context), "/campaigns?id=7");
+      assert.equal(activityContextHref(result.context, true), "/circles/ate-mei-dialysis");
     }
   }
 });
