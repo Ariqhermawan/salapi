@@ -47,3 +47,40 @@ test("a link to no cause, or to a sample cause in production, shows CauseMissing
     await expect(page.getByRole("link", { name: "Browse causes" })).toHaveAttribute("href", "/causes");
   }
 });
+
+test("Cause v2 Activity lists donors as Anonymous unless they opted in, and the organizer's updates", async ({ page, baseURL }) => {
+  test.skip(!local(baseURL), "The development-only Cause visual harness never targets a live deployment");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/qa-cause-v1-detail?version=v2&donate=1&activity=1");
+  const feed = page.getByTestId("cause-activity-feed");
+  await expect(feed.getByText("Donor activity")).toBeVisible();
+  await expect(feed.getByText("2 records shown")).toBeVisible();
+  const donations = feed.getByTestId("cause-activity-donation");
+  await expect(donations).toHaveCount(2);
+  await expect(donations.nth(0)).toContainText("@rina_p");
+  await expect(donations.nth(0)).toContainText("40.00 XLM");
+  await expect(donations.nth(1)).toContainText("Anonymous");
+  await donations.nth(1).getByRole("button", { name: "Details" }).click();
+  const sheet = page.getByRole("dialog", { name: "Donation" });
+  await expect(sheet).toContainText("Anonymous");
+  await expect(sheet.getByRole("link", { name: "bbbbbb…bbbb" })).toHaveAttribute("href", `https://stellar.expert/explorer/testnet/tx/${"b".repeat(64)}`);
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Organizer", exact: true }).click();
+  await expect(feed.getByTestId("cause-activity-update")).toContainText("First supplies delivered");
+});
+
+test("Review offers the Activity opt-in off by default", async ({ page, baseURL }) => {
+  test.skip(!local(baseURL), "The development-only Cause visual harness never targets a live deployment");
+  const preview = { ok: true, campaignId: "90001", intentId: "intent-1", amountUsd: "10.00", amountStroops: "400000000", netStroops: "372000000",
+    vaultFeeStroops: "4000000", salapiFeeStroops: "4000000", organizerFeeStroops: "20000000", feeStroops: "100000",
+    expiresAt: new Date(Date.now() + 600_000).toISOString() };
+  await page.addInitScript(value => sessionStorage.setItem("salapi.cause-v2-donation-review.90001.v1", JSON.stringify(value)), preview);
+  await page.goto("/qa-cause-v1-detail?surface=donate&step=review&amount=10");
+  await expect(page.getByText("You pay")).toBeVisible();
+  await expect(page.getByText("$9.30")).toBeVisible();
+  const optIn = page.getByTestId("cause-v2-show-username").getByRole("checkbox");
+  await expect(optIn).not.toBeChecked();
+  // No signed-in username in the harness: the donor stays Anonymous and cannot opt in.
+  await expect(optIn).toBeDisabled();
+  await expect(page.getByText("You appear as Anonymous. Claim a username to show it.")).toBeVisible();
+});

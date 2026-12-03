@@ -7,7 +7,7 @@ import CauseV1DetailScreen from "@/components/screens/CauseV1DetailScreen";
 
 /** Development-only visual harness. It is intentionally unavailable in production. */
 export default async function CauseV1DetailQaPage({ searchParams }: {
-  searchParams: Promise<{ tab?: string; rate?: string; report?: string; version?: string; donate?: string; surface?: string; amount?: string; step?: string; paused?: string }>;
+  searchParams: Promise<{ tab?: string; rate?: string; report?: string; version?: string; donate?: string; surface?: string; amount?: string; step?: string; paused?: string; activity?: string }>;
 }) {
   if (process.env.NODE_ENV !== "development" && process.env.SALAPI_E2E_HARNESS !== "1") notFound();
   const query = await searchParams;
@@ -51,7 +51,17 @@ export default async function CauseV1DetailQaPage({ searchParams }: {
     media: metadata.media.map(({ url, type, cover }) => ({ url, type, cover })), goalUsdCents: null, organizerUsername: null };
   if (query.surface === "donate") return <CauseV2DonationScreen campaign={{ ...v2Campaign, paused: query.paused === "1" }} display={v2Display}
     step={query.step === "review" ? "review" : "amount"} initialAmount={query.amount} xlmPriceUsd={0.25} quoteFresh now={now} />;
-  if (query.version === "v2") return <CauseV2DetailScreen
+  // Activity fixture: one opted-in donor, one Anonymous donor and one organizer update (the page's read rules are unit-tested).
+  const v2Activity = query.activity === "1" ? {
+    donationsAvailable: true, updatesAvailable: true,
+    donations: [
+      { id: "a".repeat(64), transactionHash: "a".repeat(64), donor: "@rina_p", grossStroops: "400000000", amountUsd: "10.00", confirmedAt: "2027-01-15T02:30:00.000Z" },
+      { id: "b".repeat(64), transactionHash: "b".repeat(64), donor: null, grossStroops: "200000000", amountUsd: "5.00", confirmedAt: "2027-01-14T09:10:00.000Z" },
+    ],
+    updates: [{ id: "00000000-0000-4000-8000-000000000001", title: "First supplies delivered", body: "We bought rice and medicine for the first week.",
+      media: [{ url: "/cause-v1-qa-assets/cover.jpg", type: "image" as const }], createdAt: "2027-01-15T05:00:00.000Z" }],
+  } : undefined;
+  if (query.version === "v2") return <CauseV2DetailScreen activity={v2Activity}
     contractId="CD6BAEMDNX7DMIGPSVMQTRXB6UHP45JG7BIICBK73P75QESBW6D5TPIA" campaign={v2Campaign} display={v2Display} now={now} market={null}
     initialTab={query.tab === "proof" ? "Proof" : query.tab === "activity" ? "Activity" : "Story"} initialReport={query.report === "1"} />;
   const tabs = { story: "Story", activity: "Activity", proof: "Proof", reviews: "Reviews" } as const;

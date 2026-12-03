@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { publicCauseV2Detail, publicCauseV2Display } from "@/lib/server/causeCampaignV2";
 import { getMarketPrices } from "@/lib/server/marketPrices";
+import { publicCauseV2Activity } from "@/lib/server/causeV2Activity";
 import CauseV2DetailScreen from "./CauseV2DetailScreen";
 
 function nowSeconds() {
@@ -14,7 +15,8 @@ export default async function CauseV2DetailRoute({ id, initialTab = "Story", ini
 }) {
   const result = await publicCauseV2Detail(id, { allowUnlisted: true });
   if (!result.ok) notFound();
-  const [display, market] = await Promise.all([publicCauseV2Display(result.campaign, result.contractId), getMarketPrices()]);
+  const [display, market, activity] = await Promise.all([publicCauseV2Display(result.campaign, result.contractId), getMarketPrices(),
+    publicCauseV2Activity(result.contractId, result.campaign)]);
   return <CauseV2DetailScreen display={display} contractId={result.contractId} campaign={result.campaign} now={nowSeconds()}
-    market={market.status === "unavailable" ? null : market} initialTab={initialTab} initialReport={initialReport} feedbackEntry={feedbackEntry} />;
+    market={market.status === "unavailable" ? null : market} activity={activity} initialTab={initialTab} initialReport={initialReport} feedbackEntry={feedbackEntry} />;
 }
