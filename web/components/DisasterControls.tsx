@@ -18,7 +18,7 @@ import { sumStroops, vaultExactAmount, vaultRowAmount } from "@/lib/vault-activi
 import { useT } from "@/components/I18nProvider";
 import { useMarketPrices } from "@/components/MarketPricesProvider";
 import { formatMarketValue } from "@/lib/market-prices";
-import { splitStroopsEqually } from "@/lib/disaster";
+import { splitStroopsEqually } from "@/lib/split-stroops";
 import { disasterVaultCopy } from "@/lib/i18n/disaster-vault";
 import { vaultTabFromParams } from "@/lib/vault-flow";
 import { Btn, Ico, T } from "@/components/ui/kit";

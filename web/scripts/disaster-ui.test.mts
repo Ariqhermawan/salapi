@@ -194,9 +194,12 @@ test("the live Vault response comes from the indexed v2 publication catalog and 
   const screen = readFileSync(new URL("../components/screens/TransparencyScreen.tsx", import.meta.url), "utf8");
   const action = readFileSync(new URL("../app/disaster-v4-actions.ts", import.meta.url), "utf8");
   const cause = readFileSync(new URL("../lib/server/causeCampaignV2.ts", import.meta.url), "utf8");
-  assert.match(screen, /disasterV4FeaturedResponse\(\)/);
+  // The running disaster is a public GET beside the pool's Server Action (Server Actions run one at a time).
+  const route = readFileSync(new URL("../app/api/public/cause-campaign-v2/featured-disaster/route.ts", import.meta.url), "utf8");
+  assert.match(screen, /readFeaturedDisaster\(\)/);
   assert.match(screen, /href=\{`\/cause\/v2-\$\{featured\.id\}`\}/);
   assert.match(action, /publicCauseV2FeaturedDisaster\(\)/);
+  assert.match(route, /publicCauseV2FeaturedDisaster\(\)/);
   assert.match(cause, /readPublishedCauseV2CatalogMetadata\(contractId/);
   assert.match(cause, /campaign\.metadataHash !== record\.metadataHash/);
   assert.match(cause, /photo\.sha256 === file\.sha256/);

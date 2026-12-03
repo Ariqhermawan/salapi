@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { disasterV4AcceptPartner, disasterV4PartnerAssignment, disasterV4ProposeAssignment, disasterV4ProposeRelease } from "@/app/disaster-v4-actions";
-import { splitStroopsEqually } from "@/lib/disaster";
+import { splitStroopsEqually } from "@/lib/split-stroops";
 import { formatStroops } from "@/lib/format-stroops";
 import { useT } from "@/components/I18nProvider";
 import { disasterVaultCopy } from "@/lib/i18n/disaster-vault";
