@@ -16,7 +16,7 @@ import { Keypair, StrKey } from "@stellar/stellar-sdk";
 import { walletUiModules } from "./wallet-ui-test-stubs.mts";
 import * as spendCheck from "../lib/spend-check.ts";
 
-type Result = { ok: boolean; error?: string; hash?: string; pending?: boolean; value?: unknown; amountStroops?: string; recipient?: string; feeStroops?: string; link?: string; notificationSaved?: boolean };
+type Result = { ok: boolean; error?: string; hash?: string; pending?: boolean; value?: unknown; amountStroops?: string; recipient?: string; feeStroops?: string; link?: string; notificationSaved?: boolean; code?: string; reason?: string; spendableStroops?: string | null; reserveStroops?: string | null };
 type Signer = { publicKey: string; secret: string; demo: boolean };
 type Row = { public_key: string; secret_cipher?: string };
 type Read = { data: Row | null; error?: object | null };
