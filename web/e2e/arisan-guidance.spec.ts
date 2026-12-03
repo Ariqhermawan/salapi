@@ -102,7 +102,9 @@ for (const viewport of [{ width: 320, height: 740 }, { width: 390, height: 844 }
       expect(fixture.calls.blockedActions).toEqual([]);
       await page.getByRole("region", { name: "Your next action", exact: true }).getByRole("link", { name: copy.home, exact: true }).click();
       await expect(page).toHaveURL(/\/app$/);
-      expect(fixture.calls.blockedActions).toEqual([]);
+      // Home's own reads (Vault balance, catalog) are outside this display-only Arisan fixture and land
+      // there at their own pace; the room itself must still have sent no Arisan write.
+      expect(fixture.calls.blockedActions.filter(name => name.startsWith("arisan"))).toEqual([]);
     });
   }
 }

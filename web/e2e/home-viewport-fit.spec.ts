@@ -325,7 +325,12 @@ test("Home wraps a translated greeting inside the short phone header", async ({ 
 
 test("Social feed stays marked Coming soon and opens its toast when tapped", async ({ page }) => {
   await mockHomeCauses(page, [homeCause("20", "QA Testnet cause")]);
-  await page.goto("/", { waitUntil: "networkidle", timeout: 45000 });
+  const requests: string[] = [];
+  page.on("request", request => requests.push(`${Date.now()} ${request.method()} ${request.url()} ${request.headers()["next-router-prefetch"] ?? ""} ${request.headers()["next-action"] ? "action" : ""}`));
+  await page.goto("/", { waitUntil: "load", timeout: 25000 });
+  const idle = await page.waitForLoadState("networkidle", { timeout: 15000 }).then(() => true, () => false);
+  if (!idle) console.log(`[diagnostic] Home never went idle. Last requests:\n${requests.slice(-40).join("\n")}`);
+  expect(idle, "Home settles once its first reads are done").toBe(true);
   const feed = page.getByTestId("social-feed-coming-soon");
   await expect(feed).toHaveAttribute("aria-disabled", "true");
   expect(await feed.evaluate(element => !element.hasAttribute("disabled"))).toBe(true);
