@@ -361,24 +361,7 @@ test("Home wraps a translated greeting inside the short phone header", async ({ 
 
 test("Social feed stays marked Coming soon and opens its toast when tapped", async ({ page }) => {
   await mockHomeCauses(page, [homeCause("20", "QA Testnet cause")]);
-  const consoleLines: string[] = [];
-  page.on("console", message => { if (["error", "warning"].includes(message.type())) consoleLines.push(message.text().slice(0, 200)); });
-  const pending = new Map<object, string>();
-  page.on("request", request => pending.set(request, `${request.method()} ${request.url()} ${request.headers()["next-action"] ? "action " + request.headers()["next-action"] : ""}`));
-  page.on("requestfinished", request => pending.delete(request));
-  page.on("requestfailed", request => pending.delete(request));
-  await page.goto("/", { waitUntil: "load", timeout: 25000 });
-  const idle = await page.waitForLoadState("networkidle", { timeout: 15000 }).then(() => true, () => false);
-  if (!idle) {
-    const state = await page.evaluate(() => {
-      const main = document.getElementById("app-content")?.getBoundingClientRect();
-      return { fit: document.querySelector("[data-fit]")?.getAttribute("data-fit"), main: main ? [main.top, main.bottom] : null, inner: [innerWidth, innerHeight],
-        imgs: [...document.querySelectorAll('[data-testid="home-shortcuts"] img')].map(img => ({ src: (img as HTMLImageElement).currentSrc.slice(-48), loading: (img as HTMLImageElement).loading,
-          complete: (img as HTMLImageElement).complete, natural: (img as HTMLImageElement).naturalWidth, top: img.getBoundingClientRect().top, connected: img.isConnected })) };
-    });
-    console.log(`[diagnostic] Home never went idle. Still pending:\n${[...pending.values()].join("\n")}\n${JSON.stringify(state)}\nconsole: ${consoleLines.join(" | ")}`);
-  }
-  expect(idle, "Home settles once its first reads are done").toBe(true);
+  await page.goto("/", { waitUntil: "networkidle", timeout: 45000 });
   const feed = page.getByTestId("social-feed-coming-soon");
   await expect(feed).toHaveAttribute("aria-disabled", "true");
   expect(await feed.evaluate(element => !element.hasAttribute("disabled"))).toBe(true);

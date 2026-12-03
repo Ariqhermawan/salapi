@@ -367,10 +367,8 @@ export default function PrototypeHomeScreen({ liveData }: { liveData?: Prototype
     </section>}
 
     <section className={styles.tiles} aria-label="More from Salapi" data-testid="home-shortcuts">
-      {/* Tile icons sit in Home's first screen (the fit layout keeps them there) and load eagerly: a lazy icon
-          inside a Coming soon button could stay deferred in headless Chromium, so the page never settled. */}
       {arisanClosed ? <button type="button" className={styles.tile} data-coming-soon data-testid="arisan-coming-soon" aria-disabled="true" onClick={showArisanComingSoon}>
-        <Image src="/illustrations/tile-arisan.png" alt="" width={44} height={32} loading="eager" />
+        <Image src="/illustrations/tile-arisan.png" alt="" width={44} height={32} />
         <strong>{copy("Arisan")}</strong><span>{copy("Coming soon")}</span>
       </button> : <Link href="/vaults" className={styles.tile}>
         <Image src="/illustrations/tile-arisan.png" alt="" width={44} height={32} />
@@ -381,7 +379,7 @@ export default function PrototypeHomeScreen({ liveData }: { liveData?: Prototype
         <strong>{copy("Disaster Vault")}</strong><span>{liveData ? <HomeVaultValue balance={liveData.vaultBalanceStroops} loading={liveData.vaultLoading} fallback={copy("View vault")} /> : "$1,284.20"}</span>
       </Link>
       <button type="button" className={styles.tile} data-coming-soon data-testid={liveData ? "social-feed-coming-soon" : undefined} aria-disabled="true" onClick={showComingSoon}>
-        <Image src="/illustrations/tile-feed.png" alt="" width={44} height={32} loading="eager" />
+        <Image src="/illustrations/tile-feed.png" alt="" width={44} height={32} />
         <strong>{copy("Social feed")}</strong><span>{copy("Coming soon")}</span>
       </button>
     </section>
