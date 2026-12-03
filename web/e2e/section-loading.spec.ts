@@ -116,7 +116,7 @@ test("Home fetches nothing speculative while its data loads, then the tab bar wa
   await page.route("**/api/public/cause-campaign-v2/catalog*", catalog.handler(route => route.fulfill({ json: v2Page })));
   await page.route("**/api/public/disaster-vault", route => route.fulfill({ json: { ok: true, balance: "156501600000" } }));
   const rsc = rscLog(page);
-  // Script bytes by phase, printed for the record: what Home's first render needs vs what the warm-up adds later.
+  // Script bytes the warm-up adds after Home settles, printed for the record.
   let settled = false;
   const scripts = { beforeSettle: 0, afterSettle: 0 };
   page.on("response", async response => {
@@ -134,7 +134,9 @@ test("Home fetches nothing speculative while its data loads, then the tab bar wa
   await expect.poll(() => new Set(rsc.map(entry => entry.path)).size, { timeout: 15_000 }).toBe(3);
   await page.waitForTimeout(2_000);
   const paths = rsc.map(entry => entry.path);
-  console.log(`Home RSC requests after settle: ${paths.length} (${[...new Set(paths)].join(", ")}); same-origin script bytes (uncompressed) before settle ${Math.round(scripts.beforeSettle / 1024)} KB, after settle (tab warm-up) ${Math.round(scripts.afterSettle / 1024)} KB`);
+  // Only the after-settle figure is printed: before settle, Playwright cannot read every script body (some are served
+  // before the listener can fetch them), so that count would understate Home's first render.
+  console.log(`Home RSC requests after settle: ${paths.length} (${[...new Set(paths)].join(", ")}); tab warm-up scripts after settle: ${Math.round(scripts.afterSettle / 1024)} KB uncompressed`);
   expect(new Set(paths)).toEqual(new Set(["/causes", "/activity", "/you"]));
   // Each warmed tab: Next's route tree plus the full screen, nothing more; Home's own links (Help, Notifications,
   // Top up/Withdraw/Send/Receive → sign-in, the Vault tile, See all) never prefetch.
