@@ -82,8 +82,8 @@ export default function PrototypeDonationScreen({ id, step, amount: initialAmoun
     <section className={`${styles.empty} ${styles.exampleOnly}`} data-testid="example-donation-blocked">
       <span className={styles.exampleBadge}>EXAMPLE · NO TRANSACTION</span>
       <h2>This sample can’t accept donations</h2>
-      <p>This cause and its figures are illustrative. No funds will be sent. Browse the Testnet directory to see causes with an on-chain donation flow.</p>
-      <Link href="/campaigns?mode=testnet">Browse Testnet causes</Link>
+      <p>This cause and its figures are illustrative. No funds will be sent. Browse live causes to give on Stellar Testnet.</p>
+      <Link href="/causes">Browse causes</Link>
     </section>
   </div>;
   if (cause.status === "Paused" || cause.status !== "Funding" || cause.raised >= cause.target) return <div className={styles.screen}>

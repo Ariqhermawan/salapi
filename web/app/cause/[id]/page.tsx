@@ -1,3 +1,5 @@
+import type { Metadata } from "next";
+import { cache } from "react";
 import { notFound, redirect } from "next/navigation";
 import { isLocalPreview } from "@/lib/local-preview";
 import { resolveCampaignRouteId } from "@/lib/prototype-campaign-route";
@@ -10,17 +12,37 @@ import CauseV1DetailScreen from "@/components/screens/CauseV1DetailScreen";
 import CauseV2DetailScreen from "@/components/screens/CauseV2DetailScreen";
 import PrototypeCauseDetailScreen from "@/components/screens/PrototypeCauseDetailScreen";
 
+/** One verified read per request, shared by the page and its title. */
+const readCauseV2 = cache((id: string) => publicCauseV2Detail(id, { allowUnlisted: true }));
+
+/** The tab and share preview name the cause (`Title · Salapi`). */
+export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
+  const { id } = await params;
+  if (!id.startsWith("v2-")) return {};
+  const result = await readCauseV2(id.slice(3)).catch(() => null);
+  return result?.ok ? { title: `${result.campaign.title} · Salapi` } : {};
+}
+
+/** The server's clock in ledger seconds, so the first client frame of a countdown matches the markup. */
+function nowSeconds() {
+  return String(Math.floor(Date.now() / 1000));
+}
+
 export default async function CauseAliasPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<CauseV1DetailQuery> }) {
   const { id } = await params;
   const { tab, donate, rate, report } = await searchParams;
-  if (PROTOTYPE_CAUSES.some(cause => cause.id === id) || isLocalPreview && /^local-[0-9a-z-]+$/.test(id))
+  // Sample causes are a local-preview fixture: production shows no illustrative figures, rating or report as fact.
+  if (isLocalPreview && (PROTOTYPE_CAUSES.some(cause => cause.id === id) || /^local-[0-9a-z-]+$/.test(id)))
     return <PrototypeCauseDetailScreen id={id} initialTab={tab === "proof" ? "Proof" : "Story"} />;
   if (id.startsWith("v2-")) {
-    const result = await publicCauseV2Detail(id.slice(3), { allowUnlisted: true });
+    // Donate is its own route (Amount → Review → Success); the old deep link keeps working for Home and profiles.
+    if (donate === "1") redirect(`/donate/${id}`);
+    const result = await readCauseV2(id.slice(3));
     if (!result.ok) notFound();
-    const display = await publicCauseV2Display(result.campaign, result.contractId);
-    return <CauseV2DetailScreen display={display} key={`${id}:${tab ?? "story"}:${donate === "1"}`} initialDonate={donate === "1"} initialReport={report === "1"} contractId={result.contractId} campaign={result.campaign}
-      initialTab={tab === "proof" ? "Proof" : "Story"} />;
+    const [display, market] = await Promise.all([publicCauseV2Display(result.campaign, result.contractId), getMarketPrices()]);
+    const initialTab = tab === "proof" ? "Proof" : tab === "activity" ? "Activity" : tab === "reviews" ? "Reviews" : "Story";
+    return <CauseV2DetailScreen display={display} key={`${id}:${tab ?? "story"}`} initialReport={report === "1"} contractId={result.contractId}
+      campaign={result.campaign} now={nowSeconds()} market={market.status === "unavailable" ? null : market} initialTab={initialTab} />;
   }
   if (id.startsWith("v1-")) {
     const result = await publicCauseV1PublishedDetail(id.slice(3));
@@ -36,5 +58,6 @@ export default async function CauseAliasPage({ params, searchParams }: { params:
   }
   const campaignId = resolveCampaignRouteId(id, isLocalPreview);
   if (campaignId) redirect(`/campaigns?id=${encodeURIComponent(campaignId)}`);
-  redirect("/campaigns?mode=testnet");
+  // A link that points at no cause gets the in-app "This cause doesn't exist" (./not-found.tsx).
+  notFound();
 }

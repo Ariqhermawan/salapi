@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft } from "@phosphor-icons/react";
+import { RiArrowLeftSLine } from "@remixicon/react";
 import { useLayoutEffect, useRef, type ReactNode } from "react";
 import styles from "./FloatingCauseHeader.module.css";
 
@@ -30,8 +30,8 @@ export function CausePageTitle({ title, className = "" }: { title: string; class
   return <h1 ref={ref} data-page-title className={`${styles.pageTitle} ${className}`}>{title}</h1>;
 }
 
-export default function FloatingCauseHeader({ title, onBack, trailing, overlay = true }: {
-  title: string; onBack: () => void; trailing?: ReactNode; overlay?: boolean;
+export default function FloatingCauseHeader({ title, onBack, trailing, overlay = true, backLabel = "Back" }: {
+  title: string; onBack: () => void; trailing?: ReactNode; overlay?: boolean; backLabel?: string;
 }) {
   const ref = useRef<HTMLElement>(null);
   const titleRef = useRef<HTMLSpanElement>(null);
@@ -64,7 +64,7 @@ export default function FloatingCauseHeader({ title, onBack, trailing, overlay =
   }, [title]);
 
   return <header ref={ref} className={styles.header} data-cause-floating-header data-overlay={overlay || undefined}>
-    <button type="button" className={styles.button} aria-label="Back" onClick={onBack}><ArrowLeft size={20} aria-hidden="true" /></button>
+    <button type="button" className={styles.button} aria-label={backLabel} onClick={onBack}><RiArrowLeftSLine size={20} aria-hidden="true" /></button>
     <span ref={titleRef} className={styles.barTitle} data-cause-bar-title aria-hidden="true">{title}</span>
     {trailing && <div className={styles.trailing}>{trailing}</div>}
   </header>;

@@ -1,0 +1,172 @@
+import type { CauseV2Campaign } from "./cause-campaign-v2.ts";
+import type { PrototypeCause } from "./prototype-causes.ts";
+import { causeBrowseStatus } from "./donate-catalog.ts";
+
+/**
+ * What the v4.2 cause page (prototype `Campaign27`, `CauseParts`, `lib/causeStatus.ts`) reads from a Cause v2
+ * record. Pure and network free: every figure comes from the verified on-chain campaign and the server clock the
+ * route passes in, so the page never invents a donor, a review or a status.
+ */
+
+export type CauseStatusWord = PrototypeCause["status"];
+export type ChipTone = "info" | "success" | "warning" | "faded";
+
+/** One set of status words for the card and the page: the catalog's own `causeBrowseStatus`. */
+export function causeV2StatusWord(campaign: Pick<CauseV2Campaign, "state" | "paused" | "config">, now: string): CauseStatusWord {
+  return causeBrowseStatus({ state: campaign.state === "TestnetWaived" ? "Approved" : campaign.state,
+    fundingDeadline: campaign.config.fundingDeadline, paused: campaign.paused }, now);
+}
+
+/** Prototype `STATUS_TONE`, with the two v2-only words placed beside their nearest source tone. */
+export const CAUSE_STATUS_TONE: Record<CauseStatusWord, ChipTone> = {
+  Funding: "info", Paused: "faded", Scheduled: "info", "Awaiting proof": "warning", "In review": "info",
+  "Proof approved": "success", "Refund available": "warning", Released: "success", Closed: "faded",
+};
+
+/** The cause still takes donations: funding is open, the deadline has not passed and the organizer has not paused it. */
+export function causeV2FundingOpen(campaign: Pick<CauseV2Campaign, "state" | "config">, now: string) {
+  return campaign.state === "Funding" && BigInt(campaign.config.fundingDeadline) > BigInt(now);
+}
+
+/** Reached its goal or its deadline (prototype `causeFinished`): the switch adds Reviews. */
+export function causeV2Finished(campaign: Pick<CauseV2Campaign, "state" | "config" | "netTotal" | "goal">, now: string) {
+  if (!causeV2FundingOpen(campaign, now)) return true;
+  return BigInt(campaign.goal) > 0n && BigInt(campaign.netTotal) >= BigInt(campaign.goal);
+}
+
+export type CauseReach = { daysLeft: number | null; lastDaySeconds: number | null; closedAt: string | null; donors: number };
+
+/** The line under the bar (prototype `causeReachParts`): days left, a last-day clock, or the day funding closed. */
+export function causeV2Reach(campaign: Pick<CauseV2Campaign, "state" | "config" | "fundingClosedAt" | "donorCount">, now: string): CauseReach {
+  const deadline = BigInt(campaign.config.fundingDeadline);
+  const open = causeV2FundingOpen(campaign, now);
+  const remaining = deadline - BigInt(now);
+  if (!open) return { daysLeft: null, lastDaySeconds: null, donors: campaign.donorCount,
+    closedAt: campaign.fundingClosedAt && campaign.fundingClosedAt !== "0" ? campaign.fundingClosedAt : campaign.config.fundingDeadline };
+  if (remaining < 86_400n) return { daysLeft: 0, lastDaySeconds: Number(remaining), closedAt: null, donors: campaign.donorCount };
+  return { daysLeft: Number((remaining + 86_399n) / 86_400n), lastDaySeconds: null, closedAt: null, donors: campaign.donorCount };
+}
+
+export function causeV2ProgressPercent(campaign: Pick<CauseV2Campaign, "netTotal" | "goal">) {
+  const goal = BigInt(campaign.goal);
+  if (goal <= 0n) return 0;
+  return Math.min(100, Number(BigInt(campaign.netTotal) * 10_000n / goal) / 100);
+}
+
+/** Gross released to the payout wallet so far, across the stages already paid. */
+export function causeV2ReleasedStroops(campaign: Pick<CauseV2Campaign, "stages">) {
+  return campaign.stages.reduce((sum, stage) => sum + (stage.released ? BigInt(stage.funded) : 0n), 0n).toString();
+}
+
+export type StatusLine =
+  | { key: "Funding closed {date}. {amount} stays in escrow until donors rate the proof."; date: string; amount: string }
+  | { key: "{paid} of {total} stages paid. {amount} stays in escrow until donors rate the proof for stage {stage}."; paid: number; total: number; amount: string; stage: number }
+  | { key: "Funding closed {date}. {amount} stays in escrow until donors rate the proof for stage {stage}."; date: string; amount: string; stage: number }
+  | { key: "The organizer sent proof. Donors are rating it." }
+  | { key: "The organizer sent proof for stage {stage}. Donors are rating it."; stage: number }
+  | { key: "Donors rated the proof. The organizer can release the funds." }
+  | { key: "Donors rated the proof for stage {stage}. The organizer can release it."; stage: number }
+  | { key: "{amount} was released to the payout wallet after donors rated the proof."; amount: string }
+  | { key: "Refunds are open. Donors can claim what is still held, including fees." }
+  | { key: "Funding closed {date}. The next payout stage is scheduled."; date: string }
+  | { key: "This cause has ended." };
+
+/** One sentence under the figures of a cause that is not simply taking donations (prototype `statusLine`).
+ *  `amount` arguments are display strings the caller already converted; dates stay ledger seconds. */
+export function causeV2StatusLine(campaign: CauseV2Campaign, now: string, amounts: { escrow: string; released: string }): StatusLine | null {
+  const word = causeV2StatusWord(campaign, now);
+  const reach = causeV2Reach(campaign, now);
+  const date = reach.closedAt ?? campaign.config.fundingDeadline;
+  const staged = campaign.config.recurring && campaign.stages.length > 1;
+  const paid = campaign.stages.filter(stage => stage.released).length;
+  const stage = Math.min(campaign.currentStage, campaign.stages.length - 1) + 1;
+  switch (word) {
+    case "Awaiting proof":
+      if (!staged) return { key: "Funding closed {date}. {amount} stays in escrow until donors rate the proof.", date, amount: amounts.escrow };
+      return paid > 0
+        ? { key: "{paid} of {total} stages paid. {amount} stays in escrow until donors rate the proof for stage {stage}.", paid, total: campaign.stages.length, amount: amounts.escrow, stage }
+        : { key: "Funding closed {date}. {amount} stays in escrow until donors rate the proof for stage {stage}.", date, amount: amounts.escrow, stage };
+    case "In review":
+      return staged ? { key: "The organizer sent proof for stage {stage}. Donors are rating it.", stage }
+        : { key: "The organizer sent proof. Donors are rating it." };
+    case "Proof approved":
+      return staged ? { key: "Donors rated the proof for stage {stage}. The organizer can release it.", stage }
+        : { key: "Donors rated the proof. The organizer can release the funds." };
+    case "Released": return { key: "{amount} was released to the payout wallet after donors rated the proof.", amount: amounts.released };
+    case "Refund available": return { key: "Refunds are open. Donors can claim what is still held, including fees." };
+    case "Scheduled": return { key: "Funding closed {date}. The next payout stage is scheduled.", date };
+    case "Closed": return { key: "This cause has ended." };
+    default: return null;
+  }
+}
+
+export type PayoutStepState = "Ongoing" | "Paused" | "Closed" | "Done" | "Waiting" | "In review";
+export type PayoutStep = {
+  name: "Funding" | "Proof uploaded" | "Donor ratings" | "Funds released";
+  state: PayoutStepState | { ratings: number }; tone: ChipTone;
+  note?: "After the goal is reached or the deadline passes." | "At least 3 donors rate the proof.";
+};
+
+/** The payout steps a donor follows on Proof (prototype `payoutSteps`), read from the one-time stage. */
+export function causeV2PayoutSteps(campaign: CauseV2Campaign, now: string): PayoutStep[] {
+  const stage = campaign.stages[0];
+  const open = causeV2FundingOpen(campaign, now);
+  const proof = !!stage?.proofHash;
+  const approved = !!stage && (stage.approved || stage.released);
+  const released = !!stage?.released;
+  const states: PayoutStep["state"][] = [
+    open ? campaign.paused ? "Paused" : "Ongoing" : "Closed",
+    proof ? "Done" : "Waiting",
+    approved ? "Done" : proof ? { ratings: Math.min(stage?.ratingsCount ?? 0, 3) } : "Waiting",
+    released ? "Done" : "Waiting",
+  ];
+  const first = states.findIndex((state, index) => index > 0 && state !== "Done");
+  const next = !open && states[first] === "Waiting" ? first : -1;
+  const names: PayoutStep["name"][] = ["Funding", "Proof uploaded", "Donor ratings", "Funds released"];
+  return names.map((name, index) => {
+    const state = states[index];
+    const tone: ChipTone = state === "Done" || state === "Closed" ? "success"
+      : typeof state === "object" || state === "Ongoing" ? "info" : index === next ? "warning" : "faded";
+    return { name, state, tone,
+      note: index === 1 ? "After the goal is reached or the deadline passes." : index === 2 ? "At least 3 donors rate the proof." : undefined };
+  });
+}
+
+export type StageView = { index: number; title: string; amount: string; dueDate: string; current: boolean; ratings: number;
+  state: "Paid" | "Proof approved" | "In review" | "Awaiting proof" | "Refund available" | "Waiting"; tone: ChipTone };
+
+/** Each payout stage of a recurring cause with where it stands (prototype `stageViews` and `StageRow`). */
+export function causeV2StageViews(campaign: CauseV2Campaign): StageView[] {
+  return campaign.stages.map((stage, index) => {
+    const current = campaign.currentStage === index && !stage.released;
+    const state: StageView["state"] = stage.released ? "Paid"
+      : current && campaign.state === "Refundable" ? "Refund available"
+        : current && (stage.approved || campaign.state === "Approved" || campaign.state === "TestnetWaived") ? "Proof approved"
+          : current && stage.proofHash ? "In review"
+            : current && campaign.state === "AwaitingProof" ? "Awaiting proof" : "Waiting";
+    const tone: ChipTone = state === "Paid" || state === "Proof approved" ? "success"
+      : state === "In review" ? "info" : state === "Awaiting proof" || state === "Refund available" ? "warning" : "faded";
+    return { index, title: stage.title, amount: stage.amount, dueDate: stage.dueDate, current, ratings: stage.ratingsCount, state, tone };
+  });
+}
+
+/**
+ * A donation's parts in USD cents, for the Review step. The chain split is exact in stroops; the person typed an exact
+ * USD amount, so each part is that amount times its share of the gross stroops, rounded to the cent, and "Cause
+ * receives" is what is left, so the four lines always add up to what the person pays (prototype `splitDonation`).
+ */
+export function causeDonationCents(amountCents: number, split: { gross: string; vault: string; salapi: string; organizer: string }) {
+  const gross = BigInt(split.gross);
+  if (!Number.isSafeInteger(amountCents) || amountCents <= 0 || gross <= 0n)
+    return { youPay: 0, vault: 0, salapi: 0, organizerFee: 0, campaignReceives: 0 };
+  const part = (stroops: string) => Number((BigInt(amountCents) * BigInt(stroops) * 2n + gross) / (gross * 2n));
+  const vault = part(split.vault);
+  const salapi = part(split.salapi);
+  const organizerFee = part(split.organizer);
+  return { youPay: amountCents, vault, salapi, organizerFee, campaignReceives: amountCents - vault - salapi - organizerFee };
+}
+
+/** Each part's share of the donation, printed under its amount (prototype comment 55): whole percent. */
+export function causeDonationPart(cents: number, total: number) {
+  return total > 0 ? `${Math.round((cents / total) * 100)}%` : "0%";
+}
