@@ -1,0 +1,142 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { Keypair } from "@stellar/stellar-sdk";
+import { marketUsdToStroops } from "../lib/money.ts";
+import { causeSummaryText, type CausePack } from "./seed/cause-pack.ts";
+import { DRAFTS_TABLE, balanceCheck, classifyExisting, createSeedRuntime, parseSeedArgs, planCause, siteOrigin, simulatedCampaignRecord } from "./seed-cause-v2.mts";
+
+const pack = JSON.parse(readFileSync(new URL("./seed/causes.json", import.meta.url), "utf8")) as CausePack;
+const site = "https://salapi.app";
+const v2 = "CABBME6VEIDBDUKDBRFIUMN7F2SP53LUR5MC5YALRVZVAMZTCEH2RD6Z";
+const xlmSac = "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC";
+const wallet = Keypair.fromRawEd25519Seed(Buffer.alloc(32, 9)).publicKey();
+const organizer = { ownerId: "00000000-0000-4000-8000-000000000042", address: wallet, username: "imam" };
+const quote = 0.25;
+const now = BigInt(Math.floor(Date.now() / 1000));
+
+function offlineRuntime() {
+  process.env.NEXT_PUBLIC_SITE_URL = site;
+  return createSeedRuntime({ mode: "dry-run", organizer, quoteUsdPerXlm: quote, supabaseUrl: "https://fixture.supabase.co",
+    signer: async () => { throw new Error("no signing in tests"); },
+    offlineChain: (_id, method) => ({ version: 2, token: xlmSac, clock: now, resolve: wallet, username_of: "imam" } as Record<string, unknown>)[method] });
+}
+
+test("arguments default to a dry run and execute demands an organizer and Testnet", () => {
+  const defaults = parseSeedArgs([]);
+  assert.ok(defaults !== "help" && defaults.mode === "dry-run" && defaults.organizer === null && defaults.limit === null);
+  const run = parseSeedArgs(["--execute", "--organizer", "@Imam", "--network", "testnet", "--limit", "1"]);
+  assert.ok(run !== "help" && run.mode === "execute" && run.organizer === "imam" && run.limit === 1);
+  assert.throws(() => parseSeedArgs(["--execute", "--network", "testnet"]), /needs --organizer/);
+  assert.throws(() => parseSeedArgs(["--execute", "--organizer", "imam"]), /needs --network testnet/);
+  assert.throws(() => parseSeedArgs(["--execute", "--organizer", "imam", "--network", "public"]), /Only --network testnet/);
+  assert.throws(() => parseSeedArgs(["--organizer", "imam", "--network", "mainnet"]), /Only --network testnet/);
+  assert.throws(() => parseSeedArgs(["--execute", "--organizer", "imam", "--network", "testnet", "--offline"]), /dry-run only/);
+  assert.throws(() => parseSeedArgs(["--limit", "0"]), /positive whole number/);
+  assert.throws(() => parseSeedArgs(["--delay-ms", "500"]), /at least/);
+  assert.throws(() => parseSeedArgs(["--no-disclosure"]), /Unknown argument/);
+  assert.equal(parseSeedArgs(["--help"]), "help");
+});
+
+test("the site origin must be the public https catalog origin", () => {
+  assert.equal(siteOrigin("https://salapi.app"), site);
+  assert.equal(siteOrigin(""), site);
+  assert.throws(() => siteOrigin("http://salapi.app"), /public https origin/);
+  assert.throws(() => siteOrigin("https://localhost:3000"), /public https origin/);
+  assert.throws(() => siteOrigin("https://salapi.app/causes"), /public https origin/);
+});
+
+test("the dry run builds create() arguments and metadata through the real /create pipeline, and the catalog accepts them", async () => {
+  const runtime = offlineRuntime();
+  const chosen = [pack.causes.find(cause => !cause.recurring)!, pack.causes.find(cause => cause.recurring && cause.stages!.length === 3)!,
+    pack.causes.find(cause => cause.country === "VN" && cause.recurring)!];
+  for (const [index, cause] of chosen.entries()) {
+    const plan = await planCause(runtime, organizer, cause, index);
+    const c = plan.create;
+    assert.equal(plan.contractId, v2);
+    assert.equal(plan.source, wallet);
+    assert.deepEqual(c.config, { creator: wallet, beneficiary: wallet, token: xlmSac, organizerFeeBps: cause.organizerFeeBps,
+      fundingDeadline: String(Math.floor(Date.parse(plan.fundingDeadline) / 1000)), recurring: cause.recurring });
+    assert.equal(c.title, cause.title);
+    assert.equal(c.category, cause.category);
+    assert.equal(c.summary, causeSummaryText(cause.story), "the seed and /create derive the same on-chain summary");
+    assert.equal(c.metadataUri, `${site}/api/public/cause-campaign-v2/metadata/${plan.draftId}`);
+    assert.equal(c.metadataHash, plan.metadataHash);
+    assert.equal(createHash("sha256").update(plan.metadataJson).digest("hex"), plan.metadataHash);
+    assert.equal(c.photoCount, 3);
+    const stages = cause.recurring ? cause.stages!.map(stage => ({ title: stage.title, cents: stage.amountCents })) : [{ title: "One-time payout", cents: cause.goalCents }];
+    assert.deepEqual(c.terms.map(term => term.title), stages.map(stage => stage.title));
+    assert.deepEqual(c.terms.map(term => term.amountStroops), stages.map(stage => {
+      const value = marketUsdToStroops(`${Math.floor(stage.cents / 100)}.${String(stage.cents % 100).padStart(2, "0")}`, quote);
+      return value!.toString();
+    }));
+    if (cause.recurring) assert.ok(c.terms.every(term => BigInt(term.dueDate) > BigInt(c.config.fundingDeadline)));
+    else assert.equal(c.terms[0].dueDate, "0");
+    const metadata = JSON.parse(plan.metadataJson);
+    assert.equal(metadata.story, cause.story, "nothing is appended to the story");
+    assert.deepEqual(metadata.beneficiary, { kind: cause.beneficiary.kind, name: cause.beneficiary.name, location: cause.location,
+      about: cause.beneficiary.about, links: "", username: "imam", wallet });
+    assert.equal(metadata.goal.usdCents, cause.goalCents);
+    assert.deepEqual(metadata.beneficiaryProofs, []);
+    assert.equal(metadata.media.length, 3);
+    assert.deepEqual(metadata.media.map((file: { cover: boolean }) => file.cover), [true, false, false]);
+    for (const file of metadata.media) {
+      assert.match(file.url, /^https:\/\/fixture\.supabase\.co\/storage\/v1\/object\/public\/cause-campaign-v1-media\/public\/[0-9a-f-]{36}\/[0-9a-f-]{36}\.jpg$/);
+      assert.equal(file.mimeType, "image/jpeg");
+      assert.equal(file.width, 1500);
+      assert.equal(file.height, 1000);
+    }
+    assert.equal(plan.catalogAccepted, true, `${cause.slug} is a verified catalog publication`);
+  }
+  assert.deepEqual(runtime.prepared.map(call => call.method), ["create", "create", "create"], "only create() is prepared");
+});
+
+test("a dry run can never sign or submit", async () => {
+  const runtime = offlineRuntime();
+  assert.throws(() => (runtime.stellar.submitPreparedContractCallAs as unknown as () => void)(), /Dry run never calls/);
+  assert.throws(() => (runtime.stellar.invokeAs as unknown as () => void)(), /Dry run never calls/);
+  const result = await runtime.actions.causeV2ConfirmPublish("00000000-0000-4000-8000-000000000001");
+  assert.equal(result.ok, false);
+});
+
+test("the catalog check is meaningful: a chain record that differs from the metadata is rejected", async () => {
+  const runtime = offlineRuntime();
+  const cause = pack.causes[0];
+  const plan = await planCause(runtime, organizer, cause, 0);
+  const call = runtime.prepared[0];
+  const stored = await runtime.drafts.readPublishedCatalogCause(v2, plan.draftId);
+  assert.ok(stored);
+  const good = runtime.parse.parseCauseV2Campaign(simulatedCampaignRecord(call.args, 1n, now));
+  assert.ok(runtime.causeV2.projectCauseV2CatalogCause(good, stored, v2));
+  assert.equal(runtime.causeV2.projectCauseV2CatalogCause({ ...good, title: `${good.title}!` }, stored, v2), null);
+  assert.equal(runtime.causeV2.projectCauseV2CatalogCause({ ...good, photoCount: 4 }, stored, v2), null);
+  assert.equal(runtime.causeV2.projectCauseV2CatalogCause({ ...good, metadataHash: "a".repeat(64) }, stored, v2), null);
+  const row = runtime.memory!.memory.rows(DRAFTS_TABLE).find(item => item.draft_id === plan.draftId)!;
+  assert.equal(row.status, "published");
+  assert.equal(row.creator_wallet, wallet);
+  assert.equal(row.beneficiary_wallet, wallet);
+});
+
+test("execute is idempotent per title and organizer: published is skipped, submitted is reconciled, unknown chain records stop the run", () => {
+  const cause = { title: pack.causes[0].title };
+  const row = (status: string, id = "1") => ({ draft_id: `draft-${id}`, status, campaign_id: status === "published" ? "77" : null, transaction_hash: "b".repeat(64), form_data: { title: cause.title } });
+  const other = { draft_id: "x", status: "published", campaign_id: "5", transaction_hash: "c".repeat(64), form_data: { title: "Another cause" } };
+  const chain = [{ id: "77", title: cause.title, creator: wallet, metadataUri: "" }];
+  assert.deepEqual(classifyExisting(cause, [other], [], wallet), { kind: "new" });
+  assert.deepEqual(classifyExisting(cause, [row("failed", "2"), row("published")], chain, wallet), { kind: "published", draftId: "draft-1", campaignId: "77", transactionHash: "b".repeat(64) });
+  assert.deepEqual(classifyExisting(cause, [row("submitted")], chain, wallet), { kind: "submitted", draftId: "draft-1" });
+  assert.deepEqual(classifyExisting(cause, [row("media_uploaded")], [], wallet), { kind: "resume", draftId: "draft-1" });
+  assert.deepEqual(classifyExisting(cause, [], chain, wallet), { kind: "conflict", campaignIds: ["77"] });
+  assert.deepEqual(classifyExisting(cause, [], [{ ...chain[0], creator: Keypair.random().publicKey() }], wallet), { kind: "new" }, "another organizer's title is not ours");
+});
+
+test("the balance check budgets two times the per-create fee plus the reserve", () => {
+  const enough = balanceCheck(1_000_000_000n, 24, []);
+  assert.equal(enough.perCreateFeeStroops, "10000000");
+  assert.equal(enough.requiredStroops, String(24n * 10_000_000n * 2n + 20_000_000n));
+  assert.equal(enough.enough, true);
+  assert.equal(balanceCheck(null, 1, []).enough, false);
+  assert.equal(balanceCheck(100_000_000n, 24, [3_000_000n, 9_000_000n]).perCreateFeeStroops, "9000000");
+  assert.equal(balanceCheck(100_000_000n, 24, [9_000_000n]).enough, false);
+});

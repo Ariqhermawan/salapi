@@ -1,0 +1,80 @@
+# Cause v2 seed pack (Stellar Testnet)
+
+24 fictional example causes (2 per create-wizard category) for the Cause v2 catalog, with code-drawn
+covers and a runner that creates them through the app's own `/create` pipeline. People and organizations
+are invented; places are real. Nothing is appended to the stories (owner decision, 2026-12-03).
+
+| File | What it is |
+|---|---|
+| `causes.json` | The pack: title, category, one-line summary, story, beneficiary, location, USD goal and budget, funding days, organizer fee, recurring stages, images |
+| `cause-pack.ts` | Pack rules (wizard, draft validator and contract limits) and the exact `/create` draft form for a cause |
+| `art.ts`, `covers.ts` | SVG primitives and one three-frame scene per cause (cover, what the money buys, result) |
+| `render-covers.mts` | Renders the scenes to `covers/<slug>-{1,2,3}.webp` (1500 x 1000) with sharp; `--check` detects drift; `--contact-sheet <png>` |
+| `app-modules.ts` | Loads `app/` and `lib/` modules into Node with only named modules replaced |
+| `identity.ts` | The replaced request identity: organizer from the registry and custodial wallet row, in-process single-use intents |
+| `memory-supabase.ts` | In-memory Supabase used by the dry run and tests |
+| `../seed-cause-v2.mts` | The runner |
+
+Tests: `npm run test:cause-seed` (pack rules, images, the dry-run argument builder, catalog acceptance, idempotency).
+
+## Commands (run from `web/`)
+
+```bash
+node --experimental-strip-types scripts/seed/render-covers.mts --contact-sheet <dir>/contact-sheet.png
+node --experimental-strip-types scripts/seed-cause-v2.mts --offline                 # no network at all
+node --experimental-strip-types scripts/seed-cause-v2.mts --organizer imam          # read-only Testnet checks
+node --env-file=<path> --experimental-strip-types scripts/seed-cause-v2.mts --execute --organizer imam --network testnet --limit 1
+node --env-file=<path> --experimental-strip-types scripts/seed-cause-v2.mts --execute --organizer imam --network testnet
+```
+
+The dry run runs draft → upload tickets → upload → media finalize (real sharp) → prepare against an
+in-memory store, captures the exact `create` call instead of simulating it, then checks each result with
+the catalog's own `readPublishedCatalogCause` and `projectCauseV2CatalogCause`. With `--organizer` it
+also reads (never writes): the RPC network passphrase, the registry `resolve`/`username_of`, the Cause v2
+`version`/`token`/`clock` and campaign pages (duplicate titles, metadata origin), recent create fees,
+and the organizer's Horizon balance. Hashes in a dry run belong to dry-run draft ids, media URLs and the
+fixture quote (`--quote`, default 0.25 USD/XLM); execute computes its own.
+
+Execute creates causes one at a time (default 15 s apart), records each step in `seed-log.json`, and
+stops at the first error. Reruns skip causes this organizer already published (matched by title),
+reconcile a submitted launch by its transaction hash (never resubmitting), resume an unfinished seed
+draft, and stop if a same-title campaign exists on chain without a publication row.
+
+## Env for `--execute` (names only; read from process env, never printed)
+
+Required: `NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `WALLET_ENC_KEY`, `COINGECKO_DEMO_API_KEY`.
+Optional: `NEXT_PUBLIC_SITE_URL` (default `https://salapi.app`; must match the origin Production uses in
+metadata URIs, which execute checks against existing campaigns), `STELLAR_RPC_URL` (must report the
+Testnet passphrase). `NEXT_PUBLIC_LOCAL_PREVIEW` must not be `1`. The contract is pinned to
+`CONTRACTS.causeCampaignV2` in `lib/server/stellar.ts`; no env can change it.
+
+## Organizer prerequisites (verified in code)
+
+- The username is registered in the Testnet registry, and `resolve(username)` and `username_of(wallet)` agree.
+- Exactly one `public.wallets` row has that `public_key`; its `user_id` is a non-anonymous `auth.users`
+  account; `secret_cipher` decrypts with `WALLET_ENC_KEY` to that same key (checked before any write).
+- The wallet exists on Testnet with enough XLM (execute refuses below 2 x the estimated fees + 2 XLM; it never uses Friendbot).
+- KYC is not needed to create. It applies at payout (Sumsub pass or the Testnet waiver).
+
+Execute reads `wallets` (by `public_key`, then `user_id`), `auth.users` (by id) and the organizer's
+`cause_campaign_v2_drafts` rows. It writes what `/create` writes: `cause_campaign_v2_drafts` rows and
+objects in `cause-campaign-v1-media` (`drafts/...` staging, then `public/<draftId>/...`), and one
+`create` transaction per cause, signed with the organizer's custodial key.
+
+## What differs from a browser launch, and what blocks scripting
+
+- Every create server action needs the organizer's Supabase cookie session (`getConfirmationWallet` →
+  `readAccountWallet`, `getAuthenticatedSigner`). A script cannot have one without the user's sign-in, so
+  the runner replaces those identity modules: it resolves the organizer by username and signs with the
+  custodial key, which needs the service-role key and `WALLET_ENC_KEY`. This acts as the custodian on
+  the organizer's behalf (approved for @imam).
+- Confirmation intents stay in the process. `wallet_confirmation_intents` gets no rows.
+- The pipeline needs at least 3 photos per cause (`MIN_PHOTOS`), so each cause has a cover and two gallery images.
+- The payout username must be the organizer's own, so every cause pays out to the organizer's wallet.
+  Beneficiary name and kind are metadata only.
+- One story language, one category: metadata holds a single `story` and `category`.
+- The on-chain summary is the story's first 280 bytes, as in `/create`. It can stop mid-word, so each story opens with its summary sentence.
+- No beneficiary proof files are uploaded (they are optional). Inventing letters or ID papers would be fabricated records.
+- No rate limit or per-owner draft limit applies to this path (no DB trigger; HTTP proxy limits are not involved).
+- An interrupted run leaves an unfinished draft, which `/create` offers to resume for that organizer.
+  Rerun the script rather than finishing it by hand.
