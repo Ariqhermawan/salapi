@@ -9,7 +9,7 @@ import { isLocalPreview } from "@/lib/local-preview";
 import { supabaseConfigured } from "@/lib/supabase/env";
 import { createSupabaseBrowser, type SupabaseBrowserConfig } from "@/lib/supabase/client";
 import { completeGoogleSignIn } from "@/app/google-signin-actions";
-import { createGoogleButton, gisLocale, googleSignInPath, googleWebClientId, loadGoogleIdentity } from "@/lib/auth/google-identity";
+import { GIS_SCRIPT_SRC, createGoogleButton, gisLocale, googleSignInPath, googleWebClientId, loadGoogleIdentity } from "@/lib/auth/google-identity";
 import styles from "./GoogleSignIn.module.css";
 
 export type GoogleSignInConfig = { clientId: string; supabase?: SupabaseBrowserConfig };
@@ -65,7 +65,8 @@ export default function GoogleSignIn({ config, next, variant, fallback, onRedire
     if (path !== "identity" || !container) return;
     let alive = true;
     let button: ReturnType<typeof createGoogleButton> | null = null;
-    loadGoogleIdentity().then((api) => {
+    // `hl` sets the language of Google's own sheet and popup; renderButton's locale sets the button's.
+    loadGoogleIdentity(window, `${GIS_SCRIPT_SRC}?hl=${gisLocale(locale)}`).then((api) => {
       if (!alive) return;
       button = createGoogleButton(api, container, {
         clientId, locale: gisLocale(locale), width: variant === "signin" ? container.clientWidth : undefined,
