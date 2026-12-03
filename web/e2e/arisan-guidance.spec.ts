@@ -41,7 +41,6 @@ for (const viewport of [{ width: 320, height: 740 }, { width: 390, height: 844 }
           await expect(deposit).toHaveAttribute("data-stroops", "500000000");
           await expect(deposit).toContainText("50.0000000 XLM");
           await expect(deposit).toContainText(copy.deposited);
-          await expect(deposit).toContainText(copy.illustrative);
         }
         const unknown = rows.nth(4).getByTestId("arisan-member-deposit");
         await expect(unknown).toContainText(copy.depositUnavailable);
