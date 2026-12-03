@@ -106,7 +106,7 @@ export default function HomeCausePicks({ causes, listed = null, now, loading, un
     <div className={styles.heading}>
       <h2 id="prototype-home-causes">{copy("Causes")}</h2>
       {categories.length > 2 && <CategoryPicker categories={categories} value={category} onChange={changeCategory} copy={copy} />}
-      {(causes.length > 0 || listed === true) && <Link href={browseHref}>{copy("See all")}</Link>}
+      {(causes.length > 0 || listed === true) && <Link prefetch={false} href={browseHref}>{copy("See all")}</Link>}
     </div>
     {loading ? <div className={styles.picks} data-count={3} role="status" aria-busy="true" data-testid="home-cause-picks-loading">
       {/* The three pick tiles shimmer in their places while the Testnet catalog is read. */}
@@ -150,7 +150,7 @@ export default function HomeCausePicks({ causes, listed = null, now, loading, un
         </div>
         {!causes.length && <div className={styles.createSlot}>
           <button type="button" className={styles.create} onClick={() => router.push("/create")}>{copy("Create cause")}</button>
-          {!noneListed && <Link href="/causes" className={styles.seeAllCauses}>{copy("See all causes")}</Link>}
+          {!noneListed && <Link prefetch={false} href="/causes" className={styles.seeAllCauses}>{copy("See all causes")}</Link>}
         </div>}
       </div>
     </section>}

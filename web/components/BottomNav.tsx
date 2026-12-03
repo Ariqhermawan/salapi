@@ -16,7 +16,7 @@ import {
 import { TabBar, type Tab } from "@/components/ui/kit";
 import { useT } from "@/components/I18nProvider";
 import { homeCopy } from "@/lib/i18n/revamp-home";
-import { activeTab, tabBarHidden, tabsToWarm } from "@/lib/ui/app-tabs";
+import { activeTab, canWarmTabs, screenSettled, tabBarHidden, tabsToWarm, type ConnectionHint } from "@/lib/ui/app-tabs";
 
 type TabPrefetchKind = NonNullable<Parameters<ReturnType<typeof useRouter>["prefetch"]>[1]>["kind"];
 
@@ -39,15 +39,18 @@ export default function BottomNav() {
   const warmed = useRef(new Set<string>());
   const hidden = tabBarHidden(path, params);
 
-  // Once the screen's own reads have gone out, warm the other tab screens in full (their server parts carry no data;
-  // each reads its own on the client), so a tap switches at once instead of waiting on a server round trip. Kept for
-  // Next's prefetch lifetime and warmed again if Next drops it.
+  // Once the screen's own data has settled, warm the other tab screens in full while the phone is idle (their server
+  // parts carry no data; each reads its own on the client), so a tap switches at once instead of waiting on a server
+  // round trip. Never while the screen is still loading, never on Data Saver or a 2G/3G-class connection: the warm-up
+  // downloads the other screens' scripts. Kept for Next's prefetch lifetime and warmed again if Next drops it.
   useEffect(() => {
     if (hidden) return;
     const targets = tabsToWarm(path).filter(id => !warmed.current.has(id));
-    if (!targets.length) return;
+    if (!targets.length || !canWarmTabs((navigator as Navigator & { connection?: ConnectionHint }).connection)) return;
+    let timer: number | undefined;
     let idle: number | undefined;
     const view = window as Window & { requestIdleCallback?: (run: () => void, options?: { timeout: number }) => number; cancelIdleCallback?: (handle: number) => void };
+    const started = Date.now();
     const warm = () => {
       for (const id of targets) {
         if (warmed.current.has(id)) continue;
@@ -59,12 +62,22 @@ export default function BottomNav() {
         }
       }
     };
-    const delay = window.setTimeout(() => {
-      if (view.requestIdleCallback) idle = view.requestIdleCallback(warm, { timeout: 3_000 });
-      else warm();
-    }, 1_500);
+    const check = () => {
+      const responses = performance.getEntriesByType("resource");
+      const lastResponse = responses.reduce((latest, entry) => Math.max(latest, (entry as PerformanceResourceTiming).responseEnd), 0);
+      if (screenSettled({ loaded: document.readyState === "complete",
+        busySections: document.getElementById("app-content")?.querySelectorAll('[aria-busy="true"]').length ?? 0,
+        msSinceLastResponse: performance.now() - lastResponse })) {
+        if (view.requestIdleCallback) idle = view.requestIdleCallback(warm, { timeout: 5_000 });
+        else timer = window.setTimeout(warm, 500);
+        return;
+      }
+      // A screen still loading after half a minute is not warmed over its own reads.
+      if (Date.now() - started < 30_000) timer = window.setTimeout(check, 500);
+    };
+    timer = window.setTimeout(check, 1_000);
     return () => {
-      window.clearTimeout(delay);
+      if (timer !== undefined) window.clearTimeout(timer);
       if (idle !== undefined) view.cancelIdleCallback?.(idle);
     };
   }, [hidden, path, router]);
