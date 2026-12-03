@@ -159,6 +159,24 @@ for (const [name, connection] of [["Data Saver", { saveData: true, effectiveType
   });
 }
 
+for (const [name, connection, prefetches] of [["a 4G connection", { saveData: false, effectiveType: "4g" }, true], ["a 3G connection", { saveData: false, effectiveType: "3g" }, false], ["Data Saver", { saveData: true, effectiveType: "4g" }, false]] as const) {
+  test(`cause cards ${prefetches ? "prefetch" : "do not prefetch"} their loading frame on ${name}`, async ({ page }) => {
+    test.skip(process.env.E2E_NEXT_DEV === "1", "Next prefetches only in a production build");
+    await page.addInitScript(value => Object.defineProperty(Navigator.prototype, "connection", { configurable: true, get: () => value }), connection);
+    await quotes(page);
+    await page.route("**/api/public/cause-campaign-v1/catalog*", route => route.fulfill({ json: v1Page }));
+    await page.route("**/api/public/cause-campaign-v2/catalog*", route => route.fulfill({ json: v2Page }));
+    const rsc = rscLog(page);
+    await page.goto("/causes");
+    await expect(page.getByRole("tabpanel").getByRole("link", { name: /A community library in Jakarta/ })).toBeVisible();
+    if (prefetches) await expect.poll(() => rsc.filter(entry => entry.path === "/cause/v2-1").length, { timeout: 15_000 }).toBeGreaterThan(0);
+    else {
+      await page.waitForTimeout(6_000);
+      expect(rsc.filter(entry => entry.path.startsWith("/cause/")).map(entry => entry.path)).toEqual([]);
+    }
+  });
+}
+
 test("the tab bar warms Donate after Home settles, so a tap shows its screen while its own catalog read runs", async ({ page }) => {
   test.skip(process.env.E2E_NEXT_DEV === "1", "Next prefetches only in a production build");
   await quotes(page);

@@ -8,6 +8,7 @@ import { FEATURED_DISASTER_UNAVAILABLE, validFeaturedDisaster } from "../lib/fea
 import { homeVaultBalance } from "../lib/home-vault.ts";
 import { splitStroopsEqually } from "../lib/split-stroops.ts";
 import { tabsToWarm, WARM_TABS } from "../lib/ui/app-tabs.ts";
+import { connectionAllowsExtras, whenScreenSettled, type SettleEnv } from "../lib/ui/screen-settled.ts";
 
 // Owner feedback (4 Dec 2026): sections load on their own and nothing makes the whole screen wait. These tests pin the
 // read-path pieces behind that: shared deployment checks, public GETs beside Server Actions, edge caching that never
@@ -227,9 +228,11 @@ test("Home's links never prefetch on sight; only the tab bar warms the four tab 
     for (const link of links) assert.match(link, /prefetch=\{false\}/, `${path}: ${link.slice(0, 80)}`);
   }
   const nav = source("../components/BottomNav.tsx");
-  assert.match(nav, /canWarmTabs\(\(navigator as Navigator & \{ connection\?: ConnectionHint \}\)\.connection\)/);
-  assert.match(nav, /screenSettled\(\{ loaded: document\.readyState === "complete"/);
-  assert.match(nav, /view\.requestIdleCallback\(warm/);
+  assert.match(nav, /!connectionAllowsExtras\(navigator as Navigator & \{ connection\?: ConnectionHint \}\)/);
+  assert.match(nav, /return whenScreenSettled\(\(\) => \{/);
+  const settle = source("../lib/ui/screen-settled.ts");
+  assert.match(settle, /screenSettled\(\{ loaded: env\.document\.readyState === "complete"/);
+  assert.match(settle, /env\.window\.requestIdleCallback\(run/);
 });
 
 test("the phone page's veil lifts when the app's own screen is drawn in the frame, not at the frame's load", () => {
@@ -241,5 +244,62 @@ test("the phone page's veil lifts when the app's own screen is drawn in the fram
   // The prototype's floors stay: never sooner than FLOOR_MS after the tap, never later than MAX_WAIT_MS.
   assert.match(landing, /FLOOR_MS = 1300/);
   assert.match(landing, /MAX_WAIT_MS = 3000/);
+});
+
+function settleEnv(page: { readyState: string; busy: number; now: number; lastResponse: number }, idle = false) {
+  const timers: (() => void)[] = [];
+  const idles: (() => void)[] = [];
+  const env: SettleEnv = {
+    window: { setTimeout: ((run: () => void) => timers.push(run)) as unknown as Window["setTimeout"], clearTimeout: () => {},
+      ...(idle ? { requestIdleCallback: (run: () => void) => idles.push(run), cancelIdleCallback: () => {} } : {}) },
+    document: { get readyState() { return page.readyState as DocumentReadyState; },
+      getElementById: (() => ({ querySelectorAll: () => ({ length: page.busy }) })) as unknown as Document["getElementById"] },
+    performance: { now: () => page.now, getEntriesByType: (() => [{ responseEnd: page.lastResponse }]) as unknown as Performance["getEntriesByType"] },
+  };
+  return { env, tick: (rounds = 1) => { for (let i = 0; i < rounds; i++) for (const run of timers.splice(0)) run(); }, idle: () => { for (const run of idles.splice(0)) run(); } };
+}
+
+test("optional loads wait for the screen to settle, then for idle, and give up on a screen that never settles", () => {
+  const page = { readyState: "complete", busy: 1, now: 20_000, lastResponse: 1_000 };
+  let runs = 0;
+  const h = settleEnv(page, true);
+  whenScreenSettled(() => runs++, h.env);
+  h.tick(5); h.idle();
+  assert.equal(runs, 0, "not while a section is busy");
+  page.busy = 0; h.tick(1);
+  assert.equal(runs, 0, "settled: handed to requestIdleCallback, not run yet");
+  h.idle();
+  assert.equal(runs, 1);
+  const never = { readyState: "complete", busy: 1, now: 20_000, lastResponse: 1_000 };
+  let late = 0;
+  const g = settleEnv(never);
+  whenScreenSettled(() => late++, g.env, { maxWaitMs: 2_000 });
+  g.tick(10); never.busy = 0; g.tick(10);
+  assert.equal(late, 0, "a screen still loading after the wait is left alone");
+  assert.equal(connectionAllowsExtras({ connection: { saveData: true } }), false);
+  assert.equal(connectionAllowsExtras({ connection: { effectiveType: "3g" } }), false);
+  assert.equal(connectionAllowsExtras({ connection: { effectiveType: "4g" } }), true);
+  assert.equal(connectionAllowsExtras({}), true);
+});
+
+test("Google's script loads at once only on Sign in; elsewhere after settle or on intent, with the redirect link meanwhile", () => {
+  const code = source("../components/GoogleSignIn.tsx");
+  assert.match(code, /const deferred = variant !== "signin";/);
+  assert.match(code, /const \[armed, setArmed\] = useState\(!deferred\);/);
+  assert.match(code, /return whenScreenSettled\(arm\);/);
+  assert.match(code, /if \(path !== "identity" \|\| !container \|\| !armed\) return;/, "no script before it is armed");
+  assert.match(code, /onPointerOver=\{arm\} onPointerDown=\{arm\} onFocus=\{arm\}/);
+  assert.match(code, /\{offstage \? fallback : null\}/, "the redirect link is the control until Google's button is drawn");
+  assert.match(code, /if \(!deferred\) return root;/, "Sign in renders exactly as before");
+  assert.match(code, /status !== "ready" && !deferred \? <span className=\{styles\.cover\}/);
+  assert.match(source("../components/screens/PrototypeHomeScreen.tsx"), /<GoogleSignIn config=\{googleSignIn\} next="\/app" variant="home"/);
+  assert.match(source("../components/screens/SignInScreen.tsx"), /<GoogleSignIn config=\{gis\} next=\{next\} variant="signin"/);
+});
+
+test("cause cards prefetch their loading frame except with Data Saver or on a 2G/3G-class connection", () => {
+  const code = source("../components/screens/PrototypeCausesScreen.tsx");
+  assert.equal((code.match(/const prefetch = useConnectionAllowsExtras\(\);/g) ?? []).length, 2, "FeaturedCard and SmallCard");
+  assert.equal((code.match(/prefetch=\{prefetch \? undefined : false\}/g) ?? []).length, 2);
+  assert.match(source("../lib/ui/useConnectionAllowsExtras.ts"), /useSyncExternalStore\(subscribe, \(\) => connectionAllowsExtras\(\{ connection: connection\(\) \}\), \(\) => true\)/);
 });
 
