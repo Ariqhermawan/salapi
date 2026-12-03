@@ -94,7 +94,8 @@ test("Organizer shows verified public history in the prototype layout", async ({
   await expect(panels.getByText("≈ $0.75 USDC", { exact: true }).first()).toBeVisible();
   await expect(panels.getByText(/raised of \$25\.00/).first()).toBeVisible();
   await expect(identity.getByText("Rated 4.6 by 5 donors", { exact: true })).toBeVisible();
-  await expect(identity.getByRole("link", { name: "Donate" })).toHaveAttribute("href", "/cause/v2-9?donate=1");
+  // Donate opens the Donate amount screen of the cause in view (source #/donate/:id).
+  await expect(identity.getByRole("link", { name: "Donate" })).toHaveAttribute("href", "/donate/v2-9");
   await expect(panels.getByRole("link", { name: /A library for new readers/ })).toHaveAttribute("href", "/cause/v2-9");
   await panels.getByRole("button", { name: "Cause 2 of 2" }).click();
   await expect(identity.getByRole("link", { name: "Donate" })).toHaveAttribute("href", "/cause/v1-4/donate");
@@ -128,10 +129,12 @@ test("Cause v2 keeps the full story and prototype share, save, and report action
   await page.getByRole("button", { name: "Read more" }).click();
   await expect(story).toContainText(fullStory);
 
+  // Bookmarks belong to the account (useSavedCauses). This harness has no account service: the tap is refused
+  // honestly and nothing is kept in the browser.
   const save = page.getByRole("button", { name: "Save this cause" });
   await save.click();
-  const saved = page.getByRole("button", { name: "Remove from saved causes" });
-  await expect(saved).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByText("Saved causes could not be updated. Try again.", { exact: true })).toBeVisible();
+  await expect(save).toHaveAttribute("aria-pressed", "false");
   await page.getByRole("button", { name: "Share", exact: true }).click();
   // Share opens the generated poster with Download, Share and Copy link (prototype PosterSheet).
   const share = page.getByRole("dialog", { name: "Share" });
@@ -143,7 +146,7 @@ test("Cause v2 keeps the full story and prototype share, save, and report action
   await page.getByRole("button", { name: "Cause options" }).click();
   const options = page.getByRole("dialog", { name: "Cause options" });
   await expect(options.getByRole("button", { name: "Report this cause" })).toBeVisible();
-  await expect(options.getByRole("button", { name: "Remove from saved" })).toBeVisible();
+  await expect(options.getByRole("button", { name: "Save this cause" })).toBeVisible();
 });
 
 test("a V2-only organizer profile keeps its report action", async ({ page }) => {

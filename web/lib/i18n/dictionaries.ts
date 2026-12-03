@@ -2252,7 +2252,7 @@ const id: Dict = {
   },
   settings: {
     title: "Pengaturan",
-    you: "Kamu",
+    you: "Akun",
     youSub: "Profil dan preferensimu",
     salapiUser: "Pengguna Salapi",
     username: "Username",

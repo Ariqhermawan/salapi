@@ -105,8 +105,6 @@
   font: 400 14px/20px "Outfit Variable", ui-sans-serif, system-ui, sans-serif;
 }
 @media (min-width: 640px) { .ctaBar { bottom: 22px; } }
-/* A task flow pins its own bar where the tab bar sits (App.tsx inFlow), so the tab bar leaves this frame. */
-:global(.sl-app-frame):has(.ctaBar, [data-wallet-flow]) :global(.sl-tabbar) { display: none; }
 
 /* Chips (.badge). */
 .chip { display: inline-flex; flex: none; align-items: center; gap: 4px; height: 24px; padding: 0 10px; border-radius: 999px; font: 500 14px/20px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; white-space: nowrap; }

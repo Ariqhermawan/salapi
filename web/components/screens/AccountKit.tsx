@@ -32,7 +32,7 @@ export function ScreenHeader({ title, onBack, backLabel, sub, right }: {
   title: string; onBack: () => void; backLabel: string; sub?: string; right?: ReactNode;
 }) {
   const scrolled = useScrolled();
-  return <header className={styles.header} data-scrolled={scrolled}>
+  return <header className={styles.header} data-top-bar="" data-scrolled={scrolled}>
     <button type="button" className={styles.back} aria-label={backLabel} onClick={onBack}>
       <RiArrowLeftSLine size={20} aria-hidden="true" />
     </button>

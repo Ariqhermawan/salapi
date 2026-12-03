@@ -173,6 +173,6 @@ export const config = {
     // service worker serves its own inline offline HTML, never the /offline
     // route), so it gets the nonce CSP like every other page. CSP is further
     // narrowed per-request by shouldSetCsp(); session refresh runs on the rest.
-    "/((?!_next/static|_next/image|favicon\\.ico$|manifest\\.webmanifest$|sw\\.js$|icon\\.svg$|icon-maskable\\.svg$).*)",
+    "/((?!_next/static|_next/image|favicon\\.ico$|manifest\\.webmanifest$|sw\\.js$|icon\\.svg$|icon-maskable\\.svg$|version\\.json$).*)",
   ],
 };

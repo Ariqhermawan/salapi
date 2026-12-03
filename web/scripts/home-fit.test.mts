@@ -36,3 +36,12 @@ test("short Home fills the room to the tab bar and its empty card holds its butt
   assert.match(picks, /^\.emptyArt \{[^}]*flex:1 1 0; min-height:0; max-height:96px;/m);
   assert.match(picks, /\[data-fit="short"\]\) \.state\[data-empty\] \.create \{ height:44px;/);
 });
+
+// The Causes title follows the source exactly: t-h5 (500 24px/32px, no letter-spacing) at the full fit, and the short
+// fit's 20/24 (ariq-review.css `[data-fit='short'] > :has(> h2) > h2`) at every width.
+test("the Causes title is t-h5 24/32 on a tall phone and 20/24 at the short fit", () => {
+  const picks = readFileSync(new URL("../components/HomeCausePicks.module.css", import.meta.url), "utf8");
+  assert.match(picks, /^\.heading h2 \{[^}]*font-size: 24px; font-weight: 500; line-height: 32px; letter-spacing: normal;/m);
+  assert.match(picks, /\[data-fit="short"\]\) \.heading h2 \{ font-size:20px; line-height:24px; \}/);
+  assert.doesNotMatch(picks, /@container \(max-width: 330px\)/);
+});

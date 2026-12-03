@@ -1,11 +1,6 @@
 /* Notifications12 (prototype Activity55.tsx): the pushed-screen top bar, Today then Earlier, one `.rows`
    card per day of two-line feed rows with the time on the right, and the page-level empty states. */
 .screen { min-height: 100%; padding: 0 16px calc(112px + env(safe-area-inset-bottom, 0px)); color: var(--sl-ink); font-family: var(--font-geist-sans), system-ui, sans-serif; }
-.header { position: sticky; top: 0; z-index: 3; display: flex; align-items: center; gap: 12px; min-height: 48px; margin: 0 -16px 16px; padding: 0 16px 0 20px; background: color-mix(in srgb, var(--sl-canvas) 85%, transparent); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); }
-.header h1 { flex: 1; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 24px; font-weight: 500; line-height: 32px; }
-.back { position: relative; display: grid; place-items: center; flex: none; width: 40px; height: 40px; padding: 0; border-radius: 999px; border: 1px solid var(--sl-glass-line); background: var(--sl-glass-fill); color: var(--sl-sub); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); box-shadow: inset 0 1px 0 #fff9, inset 0 -2px 6px rgb(14 18 27 / .09), inset 0 0 3px rgb(14 18 27 / .05), 0 1px 2px rgb(14 18 27 / .06), 0 4px 12px -4px rgb(14 18 27 / .12); cursor: pointer; transition: scale 150ms ease-out; }
-.back::after { content: ''; position: absolute; inset: -2px; }
-.back:active { scale: .96; }
 .body { display: block; }
 .group { margin-bottom: 16px; }
 .group > h2 { margin: 0 4px 8px; color: var(--sl-sub); font-size: 14px; font-weight: 500; line-height: 20px; letter-spacing: -.006em; }
@@ -30,4 +25,4 @@
 .error { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 12px; padding: 12px 14px; border-radius: 14px; background: #fff3eb; color: #a03e27; font-size: 14px; line-height: 20px; }
 .error button { flex: none; min-height: 36px; padding: 6px 8px; border: 0; background: transparent; color: #a03e27; font: inherit; font-weight: 600; cursor: pointer; }
 .screen button:focus-visible, .screen a:focus-visible { outline: 2px solid var(--sl-primary); outline-offset: 3px; }
-@media (prefers-reduced-motion: reduce) { .back, .row, .signIn { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .row, .signIn { transition: none; } }
