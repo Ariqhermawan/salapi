@@ -13,9 +13,11 @@ are invented; places are real. Nothing is appended to the stories (owner decisio
 | `app-modules.ts` | Loads `app/` and `lib/` modules into Node with only named modules replaced |
 | `identity.ts` | The replaced request identity: organizer from the registry and custodial wallet row, in-process single-use intents |
 | `memory-supabase.ts` | In-memory Supabase used by the dry run and tests |
+| `plan.ts` | Pure rules: organizer assignment, the seed log (schema 2, run ids), skip sets, the unlist plan |
 | `../seed-cause-v2.mts` | The runner |
 
-Tests: `npm run test:cause-seed` (pack rules, images, the dry-run argument builder, catalog acceptance, idempotency).
+Tests: `npm run test:cause-seed` (pack rules, images, the dry-run argument builder, catalog acceptance, idempotency,
+organizer assignment, log migration, unlist planning).
 
 ## Commands (run from `web/`)
 
@@ -34,6 +36,40 @@ also reads (never writes): the RPC network passphrase, the registry `resolve`/`u
 `version`/`token`/`clock` and campaign pages (duplicate titles, metadata origin), recent create fees,
 and the organizer's Horizon balance. Hashes in a dry run belong to dry-run draft ids, media URLs and the
 fixture quote (`--quote`, default 0.25 USD/XLM); execute computes its own.
+
+### Several organizers, fresh runs, unlisting the first run (2026-12-04)
+
+```bash
+# dry run: per organizer wallet, custody (when the service-role and WALLET_ENC_KEY env is present), XLM balance, assignment table
+NEXT_PUBLIC_SITE_URL=https://salapi.app node --env-file=<path> --experimental-strip-types scripts/seed-cause-v2.mts \
+  --organizers meizasalsabila,primelendrow,carlovaldez,imam,marioraffael --fresh
+# execute the creates, then hide the first run's copies
+NEXT_PUBLIC_SITE_URL=https://salapi.app node --env-file=<path> --experimental-strip-types scripts/seed-cause-v2.mts \
+  --execute --network testnet --organizers meizasalsabila,primelendrow,carlovaldez,imam,marioraffael --fresh
+NEXT_PUBLIC_SITE_URL=https://salapi.app node --env-file=<path> --experimental-strip-types scripts/seed-cause-v2.mts \
+  --unlist-old --organizer imam [--execute --network testnet]
+```
+
+- **Assignment** (`assignOrganizers`): causes are ordered by their occurrence within their category (every category's
+  first cause, then every second), then cut into shares of ceil(n/k) in listed order, the last organizer taking the
+  remainder (24 → 5,5,5,5,4). A share left with both causes of a category is fixed by a swap when one exists. The
+  assignment is computed over the whole pack, so `--only` and `--limit` never move a cause to another organizer.
+- **Organizers** are each resolved exactly as before (registry `resolve`/`username_of` → one `public.wallets` row →
+  non-anonymous auth user → custodial key opens to that wallet), all of them before any write; the payout username
+  of each cause is its organizer. Execute refuses if any organizer is short of XLM, unless `--friendbot-if-needed`
+  is passed (Testnet Friendbot, which only funds accounts that do not exist yet).
+- **Runs**: `seed-log.json` is schema 2. A schema-1 log (the 2026-12-03 run, @imam, v2-6..v2-29) reads as run `first`.
+  Entries are keyed by (run, organizer, slug) and record the organizer and wallet. Without `--fresh` the old rule holds
+  (a same-title cause this organizer published is skipped). With `--fresh` the run id is `--run-id` or
+  `spread-<hash of the organizer list>`, so rerunning the same command resumes it: only draft rows that this run logged
+  are skipped, reconciled or resumed, and a cause an earlier run published (e.g. @imam's) is created again as a new
+  campaign. A same-title campaign that no publication row explains still stops the run.
+- **`--unlist-old --organizer <u>`** takes every campaign id run `first` logged for that organizer, reads each on chain,
+  skips the ones already unlisted (or Released/Closed, or created by another wallet), and calls
+  `causeV2PrepareManageAction(id, "unlist", true)` → `causeV2ConfirmManageAction` from `app/cause-v2-actions.ts`
+  (the Settings toggle's path, which also records `cause_campaign_v2_operations`), signed by that organizer's custodial
+  key. The dry run runs the same prepare step against an in-memory store and shows the exact `set_unlisted(id, true)`
+  call. Results go to `unlists` in the log.
 
 Execute creates causes one at a time (default 15 s apart), records each step in `seed-log.json`, and
 stops at the first error. Reruns skip causes this organizer already published (matched by title),
