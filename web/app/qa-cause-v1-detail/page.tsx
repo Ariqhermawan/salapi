@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { CauseV1Campaign } from "@/lib/cause-campaign-v1";
 import CauseV2DetailScreen from "@/components/screens/CauseV2DetailScreen";
@@ -40,6 +41,14 @@ export default async function CauseV1DetailQaPage({ searchParams }: {
     })),
     beneficiaryProofs: [],
   };
+  // A plain entry screen for history E2E: each flow is opened from here with a client navigation, as from Home.
+  if (query.surface === "entry") return <main data-testid="flow-entry" style={{ display: "grid", gap: 12, padding: 24 }}>
+    <h1>Flow entry</h1>
+    <Link href="/cause/v2-90001">Open the harness cause</Link>
+    <Link href="/donate/v2-90001">Donate to the harness cause</Link>
+    <Link href="/vault">Open the vault</Link>
+    <Link href="/send">Send money</Link>
+  </main>;
   if (query.surface === "organizer") return <OrganizerProfileScreen handle="readers_club" address={campaign.config.creator} />;
   // A fixed clock keeps the v2 fixture's countdown and status words deterministic in screenshots and E2E.
   const now = "1800000000";
