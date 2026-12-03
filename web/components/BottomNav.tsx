@@ -16,7 +16,8 @@ import {
 import { TabBar, type Tab } from "@/components/ui/kit";
 import { useT } from "@/components/I18nProvider";
 import { homeCopy } from "@/lib/i18n/revamp-home";
-import { activeTab, canWarmTabs, screenSettled, tabBarHidden, tabsToWarm, type ConnectionHint } from "@/lib/ui/app-tabs";
+import { activeTab, tabBarHidden, tabsToWarm, type ConnectionHint } from "@/lib/ui/app-tabs";
+import { connectionAllowsExtras, whenScreenSettled } from "@/lib/ui/screen-settled";
 
 type TabPrefetchKind = NonNullable<Parameters<ReturnType<typeof useRouter>["prefetch"]>[1]>["kind"];
 
@@ -46,12 +47,8 @@ export default function BottomNav() {
   useEffect(() => {
     if (hidden) return;
     const targets = tabsToWarm(path).filter(id => !warmed.current.has(id));
-    if (!targets.length || !canWarmTabs((navigator as Navigator & { connection?: ConnectionHint }).connection)) return;
-    let timer: number | undefined;
-    let idle: number | undefined;
-    const view = window as Window & { requestIdleCallback?: (run: () => void, options?: { timeout: number }) => number; cancelIdleCallback?: (handle: number) => void };
-    const started = Date.now();
-    const warm = () => {
+    if (!targets.length || !connectionAllowsExtras(navigator as Navigator & { connection?: ConnectionHint })) return;
+    return whenScreenSettled(() => {
       for (const id of targets) {
         if (warmed.current.has(id)) continue;
         warmed.current.add(id);
@@ -61,25 +58,7 @@ export default function BottomNav() {
           warmed.current.delete(id);
         }
       }
-    };
-    const check = () => {
-      const responses = performance.getEntriesByType("resource");
-      const lastResponse = responses.reduce((latest, entry) => Math.max(latest, (entry as PerformanceResourceTiming).responseEnd), 0);
-      if (screenSettled({ loaded: document.readyState === "complete",
-        busySections: document.getElementById("app-content")?.querySelectorAll('[aria-busy="true"]').length ?? 0,
-        msSinceLastResponse: performance.now() - lastResponse })) {
-        if (view.requestIdleCallback) idle = view.requestIdleCallback(warm, { timeout: 5_000 });
-        else timer = window.setTimeout(warm, 500);
-        return;
-      }
-      // A screen still loading after half a minute is not warmed over its own reads.
-      if (Date.now() - started < 30_000) timer = window.setTimeout(check, 500);
-    };
-    timer = window.setTimeout(check, 1_000);
-    return () => {
-      if (timer !== undefined) window.clearTimeout(timer);
-      if (idle !== undefined) view.cancelIdleCallback?.(idle);
-    };
+    }, { window, document, performance });
   }, [hidden, path, router]);
 
   // A task flow, a cause page and a receipt pin their own bar where the tab bar sits, and pre-auth or standalone

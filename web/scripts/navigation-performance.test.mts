@@ -5,6 +5,7 @@ import { runInNewContext } from "node:vm";
 import ts from "typescript";
 import { formatStroops } from "../lib/format-stroops.ts";
 import * as appTabs from "../lib/ui/app-tabs.ts";
+import * as screenSettled from "../lib/ui/screen-settled.ts";
 
 type Element = { type: unknown; props: Record<string, unknown> };
 const source = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
@@ -121,6 +122,7 @@ function mountNavigation(initialHref = "/", pageState: Partial<PageState> = {}) 
       if (name === "@/components/I18nProvider") return { useT: () => ({ t: (key: string) => key, locale: "en" }) };
       if (name === "@/lib/i18n/revamp-home") return { homeCopy: (_locale: string, key: string) => key };
       if (name === "@/lib/ui/app-tabs") return appTabs;
+      if (name === "@/lib/ui/screen-settled") return screenSettled;
       throw Error(`Unexpected navigation dependency: ${name}`);
     },
   });
