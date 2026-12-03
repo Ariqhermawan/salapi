@@ -249,6 +249,10 @@ export default function DisasterControls({
   const today = state.cap === "0" ? "" : even
     ? ` ${t("Today that is {total}, or {each} for each partner.", { total: releaseEstimate ? `≈ ${releaseEstimate}` : `${formatXlmDisplay(state.cap)} XLM`, each: shareEstimate ? `≈ ${shareEstimate}` : `${formatStroops(shares[0])} XLM` })}`
     : ` ${t("Today that is {total}: {first} for one partner and {second} for the other.", { total: releaseEstimate ? `≈ ${releaseEstimate}` : `${formatXlmDisplay(state.cap)} XLM`, first: `${formatStroops(shares[0])} XLM`, second: `${formatStroops(shares[1])} XLM` })}`;
+  // Source activity rows carry their date ("12 Oct 2026").
+  const dayOf = (event: { time?: string | null; ledger: number }) => event.time
+    ? new Date(event.time).toLocaleDateString(({ en: "en-GB", tl: "fil-PH", id: "id-ID", vi: "vi-VN" } as const)[locale], { day: "numeric", month: "short", year: "numeric" })
+    : t("Ledger {n}", { n: event.ledger });
   const tabs: { id: Tab; label: string }[] = [
     { id: "vault", label: "Vault" },
     { id: "activity", label: "Activity" },
@@ -537,7 +541,7 @@ export default function DisasterControls({
                     const amount = event.amount === null ? `${event.hash.slice(0, 9)}…` : `−${formatStroops(event.amount)} XLM`;
                     return <div key={event.id} className={vault.payoutRow} aria-label={t("Payout. Two assigned partner wallets. {amount}.", { amount })}>
                       <div className={vault.payoutHead}>
-                        <span><strong>{copy("Pair payout")}</strong><br /><small>{event.time ? new Date(event.time).toLocaleDateString(({ en: "en-GB", tl: "fil-PH", id: "id-ID", vi: "vi-VN" } as const)[locale], { day: "numeric", month: "short", year: "numeric" }) : t("Ledger {n}", { n: event.ledger })}</small></span>
+                        <span><strong>{copy("Pair payout")}</strong><br /><small>{dayOf(event)}</small></span>
                         <b>{amount}</b>
                       </div>
                       {recipients.map((partner, index) => <Link key={partner.wallet} className={vault.payoutPartner} href={`/ngo/${partner.wallet}`}
@@ -560,7 +564,7 @@ export default function DisasterControls({
                         ? t("1% fee · Stage {n} released to the Vault", { n: (event.stageIndex ?? 0) + 1 })
                         : copy("Direct contribution to the Disaster Vault");
                       const amount = event.amount === null ? `${event.hash.slice(0, 9)}…` : `+${formatStroops(event.amount)} XLM`;
-                      const content = <><span><strong>{donor}</strong><small>{detail}</small></span><b>{amount}</b></>;
+                      const content = <><span><strong>{donor}</strong><small>{detail} · {dayOf(event)}</small></span><b>{amount}</b></>;
                       const causeLink = causeFee ? `/cause/v2-${event.causeId}` : null;
                       return causeLink
                         ? <Link key={event.id} className={styles.vaultActivityRow} href={causeLink} aria-label={`${donor}. ${detail}. ${amount}.`}>{content}</Link>

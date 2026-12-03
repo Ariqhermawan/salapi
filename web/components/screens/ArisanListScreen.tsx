@@ -119,17 +119,17 @@ export default function ArisanListScreen({ emptyPreview = false }: { emptyPrevie
         <ScreenHeaderBar title="Arisan" backLabel={copy("Back")} onBack={goBack} />
         <section className={prototypeStyles.emptyState} aria-labelledby="arisan-empty-title">
           <Image src="/illustrations/empty-rooms.png" width={240} height={240} alt="" priority />
-          <h2 id="arisan-empty-title">No rooms yet</h2>
-          <p>Start a room or join one with a code.</p>
+          <h2 id="arisan-empty-title">{copy("No rooms yet")}</h2>
+          <p>{copy("Start a room or join one with a code.")}</p>
           {contractUnavailable ? <p className="sr-only" role="status">Arisan rooms are not deployed to this Testnet environment yet.</p> : null}
           {loadError && !contractUnavailable ? <p role="alert" className={prototypeStyles.unavailable}>{loadError}</p> : null}
           <nav className={`${prototypeStyles.ways} ${prototypeStyles.emptyWays}`} aria-label="Create or join an Arisan room">
-            <Link className={prototypeStyles.create} href="/arisan/new">Create a room</Link>
-            <Link className={prototypeStyles.join} href="/arisan/join">Join with a code</Link>
+            <Link className={prototypeStyles.create} href="/arisan/new">{copy("Create a room")}</Link>
+            <Link className={prototypeStyles.join} href="/arisan/join">{copy("Join with a code")}</Link>
           </nav>
           {st?.ready && st.nextCursor !== null ? <div className={prototypeStyles.olderRooms}>
-            <button type="button" onClick={loadOlder} disabled={loading}>Load older rooms</button>
-            <p role="status">Each request checks up to 50 older rooms. Only your memberships are listed.</p>
+            <button type="button" onClick={loadOlder} disabled={loading}>{copy("Load older rooms")}</button>
+            <p role="status">{copy("Each request checks up to 50 older rooms. Only your memberships are listed.")}</p>
           </div> : null}
         </section>
         <footer className={prototypeStyles.emptyFooter}><PoweredByStellar /></footer>

@@ -141,6 +141,8 @@ export const ARISAN_PARITY_COPY = {
   "Edit terms": ["I-edit ang mga tuntunin", "Ubah ketentuan", "Sửa điều khoản"],
   "Create room": ["Gumawa ng room", "Buat room", "Tạo phòng"],
   "Creating…": ["Ginagawa…", "Membuat…", "Đang tạo…"],
+  "No rooms yet": ["Wala pang room", "Belum ada room", "Chưa có phòng nào"],
+  "Start a room or join one with a code.": ["Magsimula ng room o sumali gamit ang code.", "Buat room atau gabung dengan kode.", "Tạo phòng hoặc tham gia bằng mã."],
 } as const satisfies Record<string, readonly [string, string, string]>;
 
 export function arisanCopy(locale: Locale | undefined) {
