@@ -10,6 +10,8 @@ export const CAUSE_V42_COPY = {
   "The report form could not be opened.": ["Hindi mabuksan ang form ng ulat.", "Formulir laporan tidak dapat dibuka.", "Không thể mở biểu mẫu báo cáo."],
   "Removed from saved": ["Inalis sa naka-save", "Dihapus dari tersimpan", "Đã bỏ khỏi mục đã lưu"],
   "Saved. It is in You, Saved causes": ["Na-save. Nasa Ikaw, Mga naka-save na fundraiser ito", "Tersimpan. Ada di Kamu, Galang dana tersimpan", "Đã lưu. Có trong Bạn, Mục đích đã lưu"],
+  "Saved causes could not be updated. Try again.": ["Hindi ma-update ang mga naka-save na fundraiser. Subukan muli.", "Galang dana tersimpan tidak dapat diperbarui. Coba lagi.", "Không thể cập nhật các mục đích đã lưu. Hãy thử lại."],
+  "Verify your account email to save causes.": ["I-verify ang email ng account mo para makapag-save ng fundraiser.", "Verifikasi email akunmu untuk menyimpan galang dana.", "Xác minh email tài khoản để lưu mục đích."],
   "Your rating is still confirming on Stellar. Check its status before rating again.": ["Kinukumpirma pa ang rating mo sa Stellar. Tingnan ang status bago mag-rate muli.", "Rating kamu masih dikonfirmasi di Stellar. Periksa statusnya sebelum menilai lagi.", "Đánh giá của bạn vẫn đang được xác nhận trên Stellar. Hãy kiểm tra trạng thái trước khi đánh giá lại."],
   "Thanks for rating": ["Salamat sa pag-rate", "Terima kasih sudah menilai", "Cảm ơn bạn đã đánh giá"],
   "1 donor": ["1 donor", "1 donatur", "1 nhà hảo tâm"],
