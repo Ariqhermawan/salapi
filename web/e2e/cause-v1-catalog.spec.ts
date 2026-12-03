@@ -92,8 +92,13 @@ test("live Cause cards use verified catalog data, market estimates, and their de
   await expect(featured).toContainText("4.5");
   // The organizer rating sums every cause of theirs in the catalog, the legacy v1 one included.
   await expect(featured).toContainText("(8)");
-  await expect(featured).toContainText("≈ $83.33 USDC");
-  await expect(featured).toContainText("$200.00");
+  // The prototype's figures exactly: "83.33 USDC raised of 200.00", no "≈" or "$" (owner decision, 3 Dec 2026).
+  // The market estimate is still said to assistive technology.
+  await expect(featured).toContainText("83.33 USDC");
+  await expect(featured).toContainText("raised of 200.00");
+  await expect(featured).not.toContainText("≈");
+  await expect(featured).not.toContainText("$");
+  await expect(featured.locator(".sr-only").filter({ hasText: "market estimate" })).toHaveCount(1);
   await expect(featured).toContainText("12 donors");
   await expect(featured.getByRole("img", { name: "50% of goal" })).toBeVisible();
 
@@ -184,9 +189,25 @@ test("Saved never shows a browser-only list; without a verified account it says 
   await expect(page.getByText("Saved causes could not be updated. Try again.", { exact: true })).toBeVisible();
   await expect(save).toHaveAttribute("aria-pressed", "false");
   // Without a price the card still shows the on-chain raised amount, in the same unit as the goal.
-  await expect(page.getByRole("tabpanel")).toContainText("2.50 XLM raised of 10.00 XLM");
+  await expect(page.getByRole("tabpanel")).toContainText("2.50 XLM raised of 10.00");
   await page.goto("/saved");
   await expect(page.getByRole("heading", { name: "Saved causes", exact: true })).toBeVisible();
   await expect(page.locator("#app-content").getByRole("alert")).toContainText("Saved causes could not load. Try again.");
   await expect(page.getByRole("link", { name: /Community meals in Jakarta/ })).toHaveCount(0);
+});
+
+test("an empty category or unknown slug opens the Donate page, as the prototype does", async ({ page }) => {
+  await catalogRoute(page, [], [catalogCause("12", "Community meals in Jakarta", "Care & meals", "Funding", "25000000")]);
+  await page.route("**/api/market-prices", route => route.fulfill({ json: {
+    status: "unavailable", source: "CoinGecko", reason: "provider-unavailable",
+  } }));
+  await page.route("https://media.example/**", route => route.fulfill({ status: 404, body: "" }));
+  for (const path of ["/causes/housing", "/causes/not-a-category"]) {
+    await page.goto(path);
+    await expect(page).toHaveURL(/\/causes$/);
+    await expect(page.getByRole("tabpanel").getByRole("link", { name: /Community meals in Jakarta/ })).toBeVisible();
+  }
+  await page.goto("/causes/care-meals");
+  await expect(page.getByRole("heading", { name: "Care & meals", exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: /Community meals in Jakarta/ })).toHaveAttribute("href", "/cause/v2-12");
 });
