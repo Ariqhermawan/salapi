@@ -13,8 +13,9 @@
 .label { color: #5c5c5c; font: 400 14px/20px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; letter-spacing: -0.006em; }
 .fullAddress { display: grid; color: #171717; font: 500 13px/20px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; letter-spacing: 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .memoValue { color: #171717; font: 500 16px/24px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; letter-spacing: -0.011em; }
-.copy { position: relative; display: grid; width: 36px; height: 36px; flex: none; place-items: center; padding: 0; border: 0; border-radius: 999px; background: #476cff1a; color: #335cff; transition: scale 150ms ease-out; }
-.copy::after { content: ''; position: absolute; inset: -4px; }
+/* .ref-copy: a 40 px white round button with a hairline; the hit area reaches 44 px. */
+.copy { position: relative; display: grid; width: 40px; height: 40px; flex: none; place-items: center; padding: 0; border: 1px solid #ebebeb; border-radius: 999px; background: #fff; color: #5c5c5c; transition: scale 150ms ease-out; }
+.copy::after { content: ''; position: absolute; inset: -3px; }
 .copy:active { scale: 0.96; }
 .note { margin: 12px 0 0; color: #5c5c5c; font: 400 14px/20px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; letter-spacing: -0.006em; }
 .note + .note { margin-top: 4px; }
