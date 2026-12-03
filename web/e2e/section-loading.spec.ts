@@ -108,7 +108,7 @@ function rscLog(page: Page) {
   return log;
 }
 
-test("Home fetches nothing speculative while its data loads, then the tab bar warms only the tab screens", async ({ page }) => {
+test("Home fetches nothing speculative while its data loads, then the tab bar warms only the tab screens", async ({ page, baseURL }) => {
   test.skip(process.env.E2E_NEXT_DEV === "1", "Next prefetches only in a production build");
   await quotes(page);
   const catalog = held();
@@ -120,7 +120,7 @@ test("Home fetches nothing speculative while its data loads, then the tab bar wa
   let settled = false;
   const scripts = { beforeSettle: 0, afterSettle: 0 };
   page.on("response", async response => {
-    if (response.request().resourceType() !== "script" || new URL(response.url()).origin !== new URL(page.url() || "http://localhost").origin) return;
+    if (response.request().resourceType() !== "script" || new URL(response.url()).origin !== new URL(baseURL!).origin) return;
     const phase = settled ? "afterSettle" : "beforeSettle";
     try { scripts[phase] += (await response.body()).length; } catch { /* a cancelled script counts nothing */ }
   });
