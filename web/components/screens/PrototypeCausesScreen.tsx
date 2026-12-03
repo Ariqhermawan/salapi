@@ -8,6 +8,7 @@ import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSy
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { CategoryArt, CategoryPicker } from "@/components/HomeCausePicks";
 import { useT } from "@/components/I18nProvider";
+import { useConnectionAllowsExtras } from "@/lib/ui/useConnectionAllowsExtras";
 import AccountAvatar from "@/components/AccountAvatar";
 import OrganizerRating from "@/components/ui/OrganizerRating";
 import { ALL, browseCategories, browseCauseRows, browseStatuses, CAUSE_CATEGORIES, causeCategories, categoryPath, categorySlug, donatePicks, filterBrowseCauses } from "@/lib/donate-catalog";
@@ -131,10 +132,11 @@ export function FeaturedCard({ cause, saved, onSave, live, embedded = false, hre
   cause: PrototypeCause; saved: boolean; onSave?: () => void; live: boolean; embedded?: boolean; href?: string; busy?: boolean;
 }) {
   const { locale } = useT();
+  const prefetch = useConnectionAllowsExtras();
   const rating = ratingFor(cause, live);
   const target = goalDisplay(cause);
   return <article className={styles.featuredWrap} data-embedded={embedded || undefined}>
-    <Link className={styles.featured} href={href}>
+    <Link className={styles.featured} href={href} prefetch={prefetch ? undefined : false}>
       <span className={styles.featuredImage}><CausePhoto cause={cause} large live={live} /></span>
       <span className={styles.featuredBody}>
       <CardTags cause={cause} />
@@ -166,10 +168,13 @@ export function SmallCard({ cause, inRow = false, byline = true, live, list = fa
   cause: PrototypeCause; inRow?: boolean; byline?: boolean; live: boolean; list?: boolean; href?: string;
 }) {
   const { locale } = useT();
+  const prefetch = useConnectionAllowsExtras();
   const [category, ...more] = causeCategories(cause);
   const rating = ratingFor(cause, live);
   const target = goalDisplay(cause);
-  return <Link href={href} className={styles.smallCard} data-list={list || undefined}>
+  // A visible card prefetches its cause's loading frame (a tap then shows it at once), except with Data Saver or on a
+  // 2G/3G-class connection, where those optional bytes would compete with the catalog's photos.
+  return <Link href={href} className={styles.smallCard} data-list={list || undefined} prefetch={prefetch ? undefined : false}>
     <span className={styles.smallImage}>
       <CausePhoto cause={cause} live={live} />
       {!inRow && <span className={styles.smallTop}><CategoryPill name={category} />
