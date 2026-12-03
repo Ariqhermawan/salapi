@@ -108,9 +108,13 @@ export default function HomeCausePicks({ causes, listed = null, now, loading, un
       {categories.length > 2 && <CategoryPicker categories={categories} value={category} onChange={changeCategory} copy={copy} />}
       {(causes.length > 0 || listed === true) && <Link href={browseHref}>{copy("See all")}</Link>}
     </div>
-    {loading || unavailable ? <section className={styles.state} aria-labelledby="prototype-home-causes">
-      <div role="status">{copy(loading ? "Loading Testnet causes…" : "Causes could not be loaded. Please try again.")}</div>
-      {unavailable && <button type="button" onClick={onRetry}>{copy("Retry")}</button>}
+    {loading ? <div className={styles.picks} data-count={3} role="status" aria-busy="true" data-testid="home-cause-picks-loading">
+      {/* The three pick tiles shimmer in their places while the Testnet catalog is read. */}
+      <span className="sr-only">{copy("Loading Testnet causes…")}</span>
+      {[0, 1, 2].map(key => <span key={key} className={`${styles.tileSkeleton} sl-skel`} aria-hidden="true" />)}
+    </div> : unavailable ? <section className={styles.state} aria-labelledby="prototype-home-causes">
+      <div role="status">{copy("Causes could not be loaded. Please try again.")}</div>
+      <button type="button" onClick={onRetry}>{copy("Retry")}</button>
     </section> : picks.length > 0 ? <div className={styles.picks} data-count={picks.length} data-testid="home-cause-picks">
       {picks.map(({ kind, cause }) => {
         const { label, Icon } = PICKS[kind];

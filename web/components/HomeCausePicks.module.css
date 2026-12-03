@@ -110,3 +110,5 @@
 .categorySlot[data-look="chip"] .categoryButton::after { content: none; }
 @container (max-width: 124px) { .categorySlot[data-look="chip"] .categoryButton > span { display: none; } }
 @container (max-width: 75px) { .categorySlot[data-look="chip"] .categoryButton > svg:last-child { display: none; } }
+/* While the catalog loads, the pick tiles' own places shimmer (globals .sl-skel; still under reduced motion). */
+.tileSkeleton { display: block; min-height: 0; border: 1px solid var(--sl-line); border-radius: 16px; }

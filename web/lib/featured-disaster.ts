@@ -22,9 +22,14 @@ function record(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === "object" && !Array.isArray(value);
 }
 
+/** An https URL, or a path on this origin (the e2e harness and local fixtures serve their photos from /public). */
 function publicUrl(value: unknown): value is string {
   if (typeof value !== "string" || value.length > 2048) return false;
   try {
+    if (value.startsWith("/")) {
+      const origin = "https://salapi.invalid";
+      return !value.startsWith("//") && new URL(value, origin).origin === origin;
+    }
     const url = new URL(value);
     return url.protocol === "https:" && !url.username && !url.password;
   } catch { return false; }

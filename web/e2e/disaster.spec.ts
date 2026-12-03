@@ -53,6 +53,9 @@ async function fixture(page: Page, options: { viewer?: string; unavailable?: boo
   await page.addInitScript(() => localStorage.setItem("salapi_currency", "tl"));
   await page.route("**/*", async route => {
     const request = route.request();
+    // The running disaster is a public GET (beside the pool's Server Action), not an action.
+    if (new URL(request.url()).pathname === "/api/public/cause-campaign-v2/featured-disaster")
+      return route.fulfill({ json: options.featured ?? { ok: true, featured: null } });
     const name = names.get(request.headers()["next-action"]);
     if (!name?.startsWith("disaster")) return route.continue();
     let value: unknown;
