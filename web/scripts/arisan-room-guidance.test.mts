@@ -83,6 +83,9 @@ function setup() {
       if (name === "./arisan-preview") return {};
       if (name === "./ArisanGatheringPanel") return { __esModule: true, default: () => null };
       if (name === "@/components/ArisanInboxLink") return { __esModule: true, default: () => null };
+      if (name === "next/navigation") return { useRouter: () => ({ replace() {}, push() {} }) };
+      if (name === "@/lib/i18n/arisan-parity") return { arisanCopy: () => (phrase: string) => phrase };
+      if (name === "@/components/VaultParts") return { VaultSheet: ({ open, title, children }: { open: boolean; title: string; children: React.ReactNode }) => open ? React.createElement("section", { role: "dialog", "aria-label": title }, children) : null };
       if (name === "@/app/actions") return new Proxy({}, { get: (_, method: string) => () => {
         if (method === "arisanRoomState") { const result = deferred<Room | { ready: false }>(); reads.push(result); return result.promise; }
         const result = deferred<{ ok: boolean; error?: string; errorKey?: string; pending?: boolean }>(); actions.push({ name: method, result }); return result.promise;

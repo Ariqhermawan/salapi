@@ -189,3 +189,5 @@
 }
 @media (prefers-reduced-motion: reduce) { .skeleton { animation: none; } }
 @media (prefers-reduced-motion: reduce) { .tableSeat { transition: none; } }
+.inviteActions { display: grid; flex: none; gap: 4px; justify-items: end; }
+.memberRole { display: block; color: var(--sl-sub, #5c5c5c); font-size: 12px; line-height: 16px; }
