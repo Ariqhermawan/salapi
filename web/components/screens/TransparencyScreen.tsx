@@ -5,6 +5,9 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { RiArrowRightSLine } from "@remixicon/react";
 import { useGoBack } from "@/lib/ui/useGoBack";
+import { useExitFlow } from "@/lib/ui/useExitFlow";
+import { useAddMoney } from "@/lib/ui/come-back";
+import { FLOW_EXITS } from "@/lib/flow-exit";
 import { vaultTabFromParams } from "@/lib/vault-flow";
 import { disasterV4State, disasterV4Contribute, disasterV4FeaturedResponse, disasterV4PartnerAssignment } from "@/app/disaster-v4-actions";
 import { useT } from "@/components/I18nProvider";
@@ -118,6 +121,8 @@ export default function TransparencyScreen({ initialPhase = "view", from }: { in
   const searchParams = useSearchParams();
   const activityView = vaultTabFromParams(searchParams) === "activity";
   const goBack = useGoBack(initialPhase === "amount" ? (from ?? "/vault") : "/");
+  const exitFlow = useExitFlow();
+  const addMoney = useAddMoney();
   const spending = useOwnedAccountRead(initialPhase === "amount" ? "/api/account/spending" : null, validSpendingResponse);
   const [pool, setPool] = useState<Pool | null>(null);
   const [featuredResponse, setFeaturedResponse] = useState<FeaturedResponse | null>(null);
@@ -217,7 +222,9 @@ export default function TransparencyScreen({ initialPhase = "view", from }: { in
   }
   const finish = () => {
     setDone(null);
-    if (initialPhase === "amount") router.replace(from ?? "/vault?tab=activity");
+    // Done pops back to the screen that opened Contribute (the vault, an NGO) instead of stacking it again, so
+    // Back from there never reopens Contribute (prototype: the receipt replaced Contribute, Done went back).
+    if (initialPhase === "amount") exitFlow(FLOW_EXITS.vault(from ?? "/vault?tab=activity"), { refresh: true });
     else setPhase("view");
   };
 
@@ -230,7 +237,6 @@ export default function TransparencyScreen({ initialPhase = "view", from }: { in
       </div>
     );
   if (phase === "amount") {
-    const addMoney = () => router.push(`/topup?next=${encodeURIComponent(`/vault/contribute${from ? `?from=${encodeURIComponent(from)}` : ""}`)}`);
     const balanceValue = spending.status === "loading" ? <span role="status">{copy("Checking…")}</span>
       : balanceUsd ? `≈ ${balanceUsd}` : available !== null ? `${formatXlmDisplay(available.toString())} XLM` : copy("Unavailable");
     return (

@@ -16,6 +16,9 @@ import { marketUsdToStroops } from "@/lib/money";
 import { formatXlmDisplay } from "@/lib/format-stroops-display";
 import { useOwnedAccountRead } from "@/lib/ui/useOwnedAccountRead";
 import { useGoBack } from "@/lib/ui/useGoBack";
+import { useExitFlow } from "@/lib/ui/useExitFlow";
+import { useAddMoney } from "@/lib/ui/come-back";
+import { FLOW_EXITS } from "@/lib/flow-exit";
 import { causeDonationCents, causeDonationPart, causeV2FundingOpen } from "@/lib/cause-v2-view";
 import { causeV2DonatePath, type CauseV2DonateStep } from "@/lib/cause-v2-route";
 import { drawGiftPoster } from "@/lib/cause-gift-poster";
@@ -109,6 +112,10 @@ export default function CauseV2DonationScreen({ campaign, display, step, initial
   const frame = useAppFrame();
   const toast = useCauseToast();
   const backToCause = useGoBack(`/cause/v2-${campaign.id}`);
+  // Finishing (Done) or leaving a closed cause collapses every donate step into the cause, so Back from the cause
+  // returns to wherever Donate was opened from, never to Amount, Review or Success (prototype `comeBack`).
+  const exitFlow = useExitFlow();
+  const toCause = () => exitFlow(FLOW_EXITS.donate(campaign.id), { refresh: true });
   const spending = useOwnedAccountRead(step === "success" ? null : "/api/account/spending", validSpendingResponse);
   const id = campaign.id;
   const detailPath = `/cause/v2-${id}`;
@@ -146,14 +153,13 @@ export default function CauseV2DonationScreen({ campaign, display, step, initial
   const tooSmall = cents === null || cents < 100;
   const fundingOpen = causeV2FundingOpen(campaign, now) && !campaign.paused;
   const slides = useMemo(() => donorStory(t, campaign.config.recurring && campaign.stages.length > 1), [t, campaign.config.recurring, campaign.stages.length]);
-  const amountPath = causeV2DonatePath(id, "amount", { amount });
 
   const update = (next: string) => {
     if (!AMOUNT_DRAFT.test(next)) return;
     setAmount(next);
     window.history.replaceState(window.history.state, "", causeV2DonatePath(id, "amount", { amount: next }));
   };
-  const addMoney = () => router.push(`/topup?next=${encodeURIComponent(amountPath)}`);
+  const addMoney = useAddMoney();
 
   useEffect(() => {
     let active = true;
@@ -302,7 +308,9 @@ export default function CauseV2DonationScreen({ campaign, display, step, initial
     try { if (intentId) await causeV2CancelDonation(intentId); } finally {
       try { sessionStorage.removeItem(previewKey(id)); } catch { /* The intent still expires on the server. */ }
       setPreview(null);
-      router.replace(causeV2DonatePath(id, "amount", { amount: preview?.amountUsd.replace(/\.00$/, "") ?? amount }));
+      // Review was opened from Amount: go back to that entry rather than stacking a second Amount on it.
+      const amountStep = causeV2DonatePath(id, "amount", { amount: preview?.amountUsd.replace(/\.00$/, "") ?? amount });
+      exitFlow(FLOW_EXITS.donateAmount(id, amountStep));
     }
   };
 
@@ -343,7 +351,7 @@ export default function CauseV2DonationScreen({ campaign, display, step, initial
     <section className={source.middle} style={{ padding: "40px 4px" }}>
       <h2>{campaign.paused && causeV2FundingOpen(campaign, now) ? t("Donations are paused") : t("This cause has ended")}</h2>
       <p>{campaign.paused && causeV2FundingOpen(campaign, now) ? t("The organizer isn't taking donations right now.") : t("It no longer takes donations.")}</p>
-      <div className={source.middleAction}><Link href={detailPath} replace className={`${source.btn} ${source.btnPrimary}`}>{t("View cause")}</Link></div>
+      <div className={source.middleAction}><button type="button" onClick={toCause} className={`${source.btn} ${source.btnPrimary}`}>{t("View cause")}</button></div>
     </section>
   </div>;
 
@@ -484,9 +492,9 @@ export default function CauseV2DonationScreen({ campaign, display, step, initial
           : receiptState === "confirmed" && receipt ? <>
             <button type="button" className={`${source.btn} ${source.btnSecondary}`} disabled={!thanks} onClick={() => setSharing(true)}>
               <RiShareLine size={18} aria-hidden="true" /> {t("Share")}</button>
-            <Link className={`${source.btn} ${source.btnPrimary}`} href={detailPath} replace>{t("Done")}</Link>
-          </> : receiptState === "failed" ? <Link className={`${source.btn} ${source.btnPrimary}`} href={causeV2DonatePath(id, "amount")} replace>{t("Review again")}</Link>
-            : !tx ? <Link className={`${source.btn} ${source.btnPrimary}`} href={detailPath} replace>{t("Back to cause")}</Link>
+            <button type="button" className={`${source.btn} ${source.btnPrimary}`} data-testid="cause-v2-donation-done" onClick={toCause}>{t("Done")}</button>
+          </> : receiptState === "failed" ? <button type="button" className={`${source.btn} ${source.btnPrimary}`} onClick={() => exitFlow(FLOW_EXITS.donateAmount(id, causeV2DonatePath(id, "amount")))}>{t("Review again")}</button>
+            : !tx ? <button type="button" className={`${source.btn} ${source.btnPrimary}`} onClick={toCause}>{t("Back to cause")}</button>
               : <button type="button" className={`${source.btn} ${source.btnPrimary}`} disabled={busy || auth !== "signedIn"} onClick={() => void checkStatus()}>
                 {busy ? t("Checking…") : t("Check status")}</button>}
     </div>, frame)}

@@ -20,6 +20,8 @@ import { formatStroops } from "@/lib/format-stroops";
 import { formatUsdCents } from "@/lib/ui/cause-amounts";
 import { shareCauseText } from "@/lib/cause-poster";
 import { useGoBack } from "@/lib/ui/useGoBack";
+import { useExitFlow } from "@/lib/ui/useExitFlow";
+import { FLOW_EXITS } from "@/lib/flow-exit";
 import { causeOrganizerCopy, causeOrganizerText } from "@/lib/i18n/cause-organizer";
 import { CauseScreenHeader, CauseSheet, causeDateTag, causeDay, useCauseToast } from "./CauseOrganizerParts";
 import styles from "./CauseV2ManageScreen.module.css";
@@ -55,6 +57,10 @@ export default function CauseV2ActivityManageScreen({ campaign, section, owner, 
   const hubPath = `/manage/v2-${campaign.id}`;
   const listPath = `${hubPath}/updates`;
   const back = useGoBack(section === "update-form" ? listPath : hubPath);
+  // A saved or deleted update goes back to the list it was opened from (source PostUpdate32f `back()`), so the
+  // form never stays behind the list in history; the list re-reads its updates.
+  const exitFlow = useExitFlow();
+  const saved = () => exitFlow(FLOW_EXITS.step(listPath, window.location.pathname), { refresh: true });
   const [toastNode, toast] = useCauseToast();
   const [title, setTitle] = useState(editing?.title ?? "");
   const [body, setBody] = useState(editing?.body ?? "");
@@ -97,7 +103,7 @@ export default function CauseV2ActivityManageScreen({ campaign, section, owner, 
       const result = await causeV2SaveUpdate(campaign.id, title, body, editing?.id);
       if (!result.ok) { setError(known(result.error)); return; }
       flash(result.edited ? c("Update saved") : c("Update posted"));
-      router.replace(listPath); router.refresh();
+      saved();
     } catch { setError(c("The update could not be posted. Try again.")); }
     finally { setBusy(false); }
   }
@@ -158,7 +164,7 @@ export default function CauseV2ActivityManageScreen({ campaign, section, owner, 
         <p className={styles.sheetLine}>{c("It leaves your cause page.")}</p>
         <div className={styles.sheetStack}>
           <button type="button" className={styles.dangerButton} disabled={busy} onClick={() => editing && void remove(editing.id, () => {
-            flash(c("Update deleted")); router.replace(listPath); router.refresh();
+            flash(c("Update deleted")); saved();
           })}>{busy ? c("Saving…") : c("Delete update")}</button>
           <button type="button" className={styles.secondaryButton} disabled={busy} onClick={() => setRemoving(false)}>{c("Keep it")}</button>
         </div>
