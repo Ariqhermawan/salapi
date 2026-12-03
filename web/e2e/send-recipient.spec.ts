@@ -65,7 +65,8 @@ async function fixture(page: Page, options: {
       calls.suggestions++;
       if (options.suggestionsUnavailable) return route.fulfill({ status: 503, json: { ok: false, code: "unavailable" } });
       const prefix = url.searchParams.get("prefix") ?? "";
-      const suggestions = (options.suggestions ?? []).filter(item => item.username.startsWith(prefix)).slice(0, 8);
+      // By default the verified prefix list knows the typed username exactly, as Review needs (Send46.tsx: a known person).
+      const suggestions = (options.suggestions ?? (prefix.length >= 3 ? [{ username: prefix, wallet: address }] : [])).filter(item => item.username.startsWith(prefix)).slice(0, 8);
       return route.fulfill({ json: { ok: true, suggestions } });
     }
     if (request.method() !== "POST" || !request.headers()["next-action"]) return route.continue();
@@ -117,7 +118,7 @@ test("a refreshed USD quote keeps reviewed XLM and its receipt exact", async ({ 
   const f = await fixture(page, { mockSuccess: true, usdPrice: 0.13 });
   await f.main.getByLabel("Amount · USD", { exact: true }).fill("1.00");
   await f.main.getByLabel("To", { exact: true }).fill("imam");
-  await f.main.getByRole("button", { name: "Review transfer", exact: true }).click();
+  await page.getByRole("button", { name: "Review transfer", exact: true }).click();
   const review = f.main.getByRole("article", { name: "Transfer review details" });
   await expect(review.locator('[class*="summaryNative"]')).toHaveCount(0);
   await expect(review.locator('[class*="summaryAmount"]')).toContainText("$1.00");
@@ -159,7 +160,7 @@ test("an expired reviewed USD quote returns to the amount form before sending", 
   const f = await fixture(page);
   await page.clock.install({ time: new Date() });
   await f.main.getByLabel("To", { exact: true }).fill("imam");
-  await f.main.getByRole("button", { name: "Review transfer", exact: true }).click();
+  await page.getByRole("button", { name: "Review transfer", exact: true }).click();
   const confirm = f.main.getByRole("button", { name: "Send", exact: true });
   await expect(confirm).toBeEnabled();
 
@@ -177,7 +178,7 @@ test("USD sends start at $1 and remain an exact Testnet quote", async ({ page })
   const f = await fixture(page);
   await f.main.getByLabel("To", { exact: true }).fill("imam");
   const amount = f.main.getByLabel("Amount · USD", { exact: true });
-  const review = f.main.getByRole("button", { name: "Review transfer", exact: true });
+  const review = page.getByRole("button", { name: "Review transfer", exact: true });
   const minimumMessage = f.main.getByText("Enter $1 or more.", { exact: true });
   await amount.fill("0.99");
   await expect(minimumMessage).toBeVisible();
@@ -199,17 +200,22 @@ test("verified prefix suggestions show only public username and wallet, then exa
   await input.fill("im");
   await response;
 
-  const list = f.main.getByRole("listbox", { name: "Username suggestions" });
-  const suggestion = list.getByRole("option", { name: "@imam" });
-  await expect(suggestion).toContainText("GAKZLT…I5536Y");
+  const list = f.main.getByRole("group", { name: "Username suggestions" });
+  const suggestion = list.getByRole("button", { name: "@imam", exact: true });
+  await expect(suggestion).toBeVisible();
+  await expect(list.getByRole("button", { name: "@imran_01", exact: true })).toBeVisible();
   await expect(suggestion).not.toContainText("photo");
   expect(f.calls.suggestions).toBe(1);
   expect(f.calls.lookups).toBe(0);
 
   await suggestion.click();
   await expect(input).toHaveValue("imam");
+  // Send46.tsx row(): the chosen person is bold, with their wallet under the name and a check after it.
+  const chosen = f.main.getByRole("button", { name: "@imam", exact: true });
+  await expect(chosen).toHaveAttribute("aria-pressed", "true");
+  await expect(chosen).toContainText("gakz…536y");
   expect(f.calls.lookups).toBe(0);
-  await f.main.getByRole("button", { name: "Review transfer", exact: true }).click();
+  await page.getByRole("button", { name: "Review transfer", exact: true }).click();
   await expect(f.main.getByRole("article", { name: "Transfer review details" })).toBeVisible();
   expect(f.calls.lookups).toBe(1);
   expect(f.preparations).toEqual([["imam", "400000000", address]]);
@@ -225,7 +231,7 @@ test("unavailable suggestions leave exact recipient review available", async ({ 
   await expect(f.main.getByText("Suggestions are unavailable. Exact username entry still works at review.")).toBeVisible();
 
   await input.fill("imam");
-  await f.main.getByRole("button", { name: "Review transfer", exact: true }).click();
+  await page.getByRole("button", { name: "Review transfer", exact: true }).click();
   await expect(f.main.getByRole("article", { name: "Transfer review details" })).toBeVisible();
   expect(f.calls.lookups).toBe(1);
   expect(f.preparations).toEqual([["imam", "400000000", address]]);
@@ -237,7 +243,7 @@ test("an unavailable market rate prevents USD review without a demo fallback", a
   await f.main.getByLabel("Amount · USD", { exact: true }).fill("50");
   await f.main.getByLabel("To", { exact: true }).fill("imam");
   await expect.poll(() => f.quoteRequests).toEqual([null]);
-  await expect(f.main.getByRole("button", { name: "Review transfer", exact: true })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Review transfer", exact: true })).toBeDisabled();
   await expect(f.main).toContainText("A fresh CoinGecko quote is unavailable.");
   await expect(f.main.getByRole("button", { name: "Enter XLM", exact: true })).toHaveCount(0);
   await expect(f.main.getByRole("article", { name: "Transfer review details" })).toHaveCount(0);
@@ -264,7 +270,7 @@ test("clicking the empty amount row focuses the USD input outside its one-charac
   await amount.blur();
 
   const tapTarget = await amount.evaluate(input => {
-    const row = input.parentElement!.getBoundingClientRect();
+    const row = input.closest("[data-amount-row]")!.getBoundingClientRect();
     const field = input.getBoundingClientRect();
     return { x: row.right - 2, y: row.y + row.height / 2, fieldRight: field.right };
   });
@@ -284,7 +290,7 @@ for (const [width, height] of [[320, 568], [390, 844], [511, 1000]] as const) {
     const main = f.main;
     const form = main.getByRole("region", { name: "Transfer details" });
     const amount = form.getByLabel("Amount · USD", { exact: true });
-    const review = main.getByRole("button", { name: "Review transfer", exact: true });
+    const review = page.getByRole("button", { name: "Review transfer", exact: true }); // the pinned bar sits on the phone layer
     const refresh = form.getByRole("button", { name: "Refresh quote", exact: true });
     const firstPreset = form.getByRole("button", { name: "$2", exact: true });
     await expect(form.getByText("Recent", { exact: true })).toBeVisible();
@@ -293,7 +299,7 @@ for (const [width, height] of [[320, 568], [390, 844], [511, 1000]] as const) {
     await amount.fill("20");
     await amount.blur();
 
-    await expect(main.locator(".sl-appbar-title")).toHaveText("Send money");
+    await expect(main.locator("header h1")).toHaveText("Send money");
     await expect(main.getByRole("button", { name: "Receive" })).toHaveCount(0);
     await expect(main.getByRole("heading", { name: "Send money", exact: true })).toBeVisible();
     await expect(main.locator('img[src="/illustrations/send.png"]')).toHaveCount(0);
@@ -365,7 +371,7 @@ for (const width of [390, 1280]) test(`review shows a permitted account photo an
   const errors: string[] = []; page.on("pageerror", error => errors.push(error.message));
   const f = await fixture(page, { photo, slowPhoto: true });
   await f.main.getByLabel("To", { exact: true }).fill("@IMAM");
-  await f.main.getByRole("button", { name: "Review transfer", exact: true }).click();
+  await page.getByRole("button", { name: "Review transfer", exact: true }).click();
   const review = f.main.getByRole("article", { name: "Transfer review details" });
   await expect(review).toContainText("@imam");
   await review.getByText("Transfer details", { exact: true }).click();
@@ -404,7 +410,7 @@ for (const width of [320, 375, 390]) test(`a long recipient username keeps one r
   await page.setViewportSize({ width, height: 812 });
   const f = await fixture(page, { photo });
   await f.main.getByLabel("To", { exact: true }).fill("nonimaharani");
-  await f.main.getByRole("button", { name: "Review transfer", exact: true }).click();
+  await page.getByRole("button", { name: "Review transfer", exact: true }).click();
   const dock = f.main.getByTestId("transfer-review-actions");
   const confirm = dock.getByRole("button", { name: "Send", exact: true });
   await expect(confirm).toBeVisible(); await expect(confirm).toBeEnabled();
@@ -424,15 +430,15 @@ test("invalid characters are preserved and cannot silently become a registered r
   const f = await fixture(page);
   const input = f.main.getByLabel("To", { exact: true }); await input.fill("i-mam");
   await expect(input).toHaveValue("i-mam"); await expect(input).toHaveAttribute("aria-invalid", "true");
-  await expect(f.main.getByRole("alert")).toContainText("3–32 letters");
-  await expect(f.main.getByRole("button", { name: "Review transfer", exact: true })).toBeDisabled();
+  await expect(f.main.getByRole("alert")).toContainText("No one matches “i-mam”.");
+  await expect(page.getByRole("button", { name: "Review transfer", exact: true })).toBeDisabled();
   expect(f.calls.lookups).toBe(0); expect(f.calls.writes).toBe(0);
 });
 
 for (const code of ["not_found", "unavailable"]) test(`${code} has distinct recovery copy and cannot advance to confirmation`, async ({ page }) => {
   const f = await fixture(page, { result: { ok: false, code, error: "Fixture failure" } });
   await f.main.getByLabel("To", { exact: true }).fill("imma");
-  await f.main.getByRole("button", { name: "Review transfer", exact: true }).click();
+  await page.getByRole("button", { name: "Review transfer", exact: true }).click();
   await expect(f.main.getByRole("alert")).toContainText(code === "not_found" ? "@imma is not registered. Check the spelling" : "This does not mean it is unregistered");
   await expect(f.main.getByRole("button", { name: "Send", exact: true })).toHaveCount(0);
   expect(f.calls.writes).toBe(0);
@@ -441,9 +447,9 @@ for (const code of ["not_found", "unavailable"]) test(`${code} has distinct reco
 test("editing while lookup is pending discards the old recipient instead of reviewing a stale destination", async ({ page }) => {
   const f = await fixture(page, { slowLookup: true });
   const input = f.main.getByLabel("To", { exact: true }); await input.fill("imam");
-  await f.main.getByRole("button", { name: "Review transfer", exact: true }).click();
+  await page.getByRole("button", { name: "Review transfer", exact: true }).click();
   await expect.poll(() => f.calls.lookups).toBe(1); await input.fill("nonimaharani"); f.releaseLookup();
-  await expect(f.main.getByRole("button", { name: "Review transfer", exact: true })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Review transfer", exact: true })).toBeEnabled();
   await expect(f.main.getByRole("button", { name: "Send", exact: true })).toHaveCount(0);
   await expect(input).toHaveValue("nonimaharani"); expect(f.calls.photos).toBe(0); expect(f.calls.writes).toBe(0);
 });
@@ -451,7 +457,7 @@ test("editing while lookup is pending discards the old recipient instead of revi
 test("missing photo uses initials and an old registered alias clearly shows the current verified username", async ({ page }) => {
   const f = await fixture(page, { canonical: "imam_current" });
   await f.main.getByLabel("To", { exact: true }).fill("imam_old");
-  await f.main.getByRole("button", { name: "Review transfer", exact: true }).click();
+  await page.getByRole("button", { name: "Review transfer", exact: true }).click();
   const review = f.main.getByRole("article", { name: "Transfer review details" });
   await expect(review).toContainText("@imam_current"); await expect(review).toContainText("Via alias @imam_old");
   await expect(review.getByRole("img", { name: "@imam_current", exact: true })).toHaveCount(0);
@@ -461,7 +467,7 @@ test("missing photo uses initials and an old registered alias clearly shows the 
 test("a rebound optional identity invalidates the review before any transfer can be submitted", async ({ page }) => {
   const f = await fixture(page, { changed: true });
   await f.main.getByLabel("To", { exact: true }).fill("imam");
-  await f.main.getByRole("button", { name: "Review transfer", exact: true }).click();
+  await page.getByRole("button", { name: "Review transfer", exact: true }).click();
   await expect(f.main.getByRole("alert")).toContainText("recipient changed");
   await expect(f.main.getByRole("button", { name: "Send", exact: true })).toHaveCount(0);
   expect(f.calls.writes).toBe(0);

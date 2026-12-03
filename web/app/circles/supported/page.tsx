@@ -1,4 +1,5 @@
 import SupportedCirclesScreen from "@/components/screens/SupportedCirclesScreen";
+import { closeCirclesOutsidePreview } from "@/app/circles/closed";
 
 export const metadata = {
   title: "My supported causes · Salapi local demo",
@@ -6,5 +7,6 @@ export const metadata = {
 };
 
 export default function SupportedCirclesPage() {
+  closeCirclesOutsidePreview();
   return <SupportedCirclesScreen />;
 }

@@ -31,7 +31,7 @@ export default function MarketingAside() {
         <p>Give with proof, save together, and send by name.</p>
       </div>
       <div className="sl-marketing-links">
-        <Link href="/campaigns">Give with clarity <span>↗</span></Link>
+        <Link href="/causes">Give with clarity <span>↗</span></Link>
         <Link href="/arisan">Save together <span>↗</span></Link>
         <Link href="/send">Send by @ <span>↗</span></Link>
       </div>

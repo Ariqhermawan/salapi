@@ -88,6 +88,15 @@ function setup(initialHydrated = true) {
       if (name === "@/lib/money") return { pesosToStroopsExact };
       if (name === "@/lib/arisan-schedule") return arisanSchedule;
       if (name === "@/lib/ui/currency") return { formatLocal: (amount: number) => `PHP ${amount}` };
+      if (name === "@/lib/ui/useOwnedAccountRead") return { useOwnedAccountRead: () => ({ status: "ready", value: { ok: true, ownerId: "isolated", balance: { availableStroops: "99999999999999" } }, refresh() {} }) };
+      if (name === "@/lib/i18n/arisan-parity") return { arisanCopy: () => (phrase: string) => phrase };
+      if (name === "@/components/VaultParts") return {
+        ScreenHeaderBar: ({ title, backLabel, onBack, disabled }: { title: string; backLabel: string; onBack: () => void; disabled?: boolean }) => React.createElement("header", null, React.createElement("button", { "aria-label": backLabel, onClick: onBack, disabled }), title),
+        PinnedBar: ({ children }: { children: React.ReactNode }) => React.createElement("div", null, children),
+        ShortDoodle: () => null,
+        FieldHint: ({ children, tone }: { children: React.ReactNode; tone?: string }) => React.createElement("p", { role: tone === "error" ? "alert" : undefined }, children),
+        VaultSheet: ({ open, title, children }: { open: boolean; title: string; children: React.ReactNode }) => open ? React.createElement("section", { role: "dialog", "aria-label": title }, children) : null,
+      };
       if (name === "./arisan-preview") return new Proxy({}, { get: () => () => { throw Error("Local storage is forbidden in live invitation tests"); } });
       if (name === "@/app/actions") return {
         arisanResolveCode(code: string) { const result = deferred<{ ok: true; code: string; id: number } | { ok: false; error: string }>(); lookups.push({ code, result }); return result.promise; },
@@ -191,7 +200,7 @@ test("a cancelled delayed room A lookup cannot replace an already reviewed room 
 
 test("stale confirmation handlers are invalidated when the user chooses another invite", async () => {
   const ui = setup(); await resolvedReview(ui); const staleConfirm = ui.control("Confirm and join");
-  ui.click("Back"); ui.click("Use another invite"); invoke(staleConfirm); assert.equal(ui.joins.length, 0);
+  ui.click("Back"); ui.click("Cancel"); invoke(staleConfirm); assert.equal(ui.joins.length, 0);
   await resolvedReview(ui, "BCD567", room(22)); invoke(staleConfirm); assert.equal(ui.joins.length, 0);
   ui.click("Confirm and join"); assert.deepEqual({ ...ui.joins[0].invitation }, expected("BCD567", 22));
 });

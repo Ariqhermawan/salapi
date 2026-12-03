@@ -454,8 +454,19 @@ test.describe("D4 isolated local UI and HTTP authorization", () => {
   }
 });
 test("D4 is reachable from Circles without using preview cause data", async ({ page }) => {
+  test.skip(process.env.NEXT_PUBLIC_LOCAL_PREVIEW !== "1", "The Circles examples render only in local preview");
   await page.goto("/circles");
   await expect(page.getByRole("link", { name: /^Open donation causes/ })).toHaveAttribute("href", "/campaigns?mode=testnet");
+});
+test("D4 stays reachable from the live catalog after the Circles examples closed", async ({ page }) => {
+  test.skip(process.env.NEXT_PUBLIC_LOCAL_PREVIEW === "1", "Local preview keeps the Circles examples");
+  await page.route("**/api/public/cause-campaign-v1/catalog*", route => route.fulfill({ json: { ok: true, page: {
+    contractId: "CBXKHSDDOZPMPXSKVQ6IYWGZFJK44PGOY6MEGAL7Y7NQTZHSMC7CC2WD", now: "1800000000", nextBefore: null, trendingAsOf: null, causes: [] } } }));
+  await page.route("**/api/public/cause-campaign-v2/catalog*", route => route.fulfill({ json: { ok: true, page: {
+    contractId: "CBXKHSDDOZPMPXSKVQ6IYWGZFJK44PGOY6MEGAL7Y7NQTZHSMC7CC2WD", now: "1800000000", nextOffset: null, causes: [] } } }));
+  await page.goto("/circles");
+  await expect(page).toHaveURL(/\/causes$/);
+  await expect(page.getByRole("link", { name: "View earlier Testnet campaigns", exact: true })).toHaveAttribute("href", "/campaigns?mode=testnet");
 });
 test("D4 live deployment identity and real on-chain reads (opt-in, no mocks)", async ({ page }) => {
   const expected = process.env.D4_E2E_CONTRACT;

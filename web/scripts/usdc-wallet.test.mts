@@ -157,9 +157,12 @@ test("fee parameters reject ledger reserves that are not positive safe integers"
   }
 });
 
-test("scoped Add money, Receive and Withdraw screens contain no native-XLM token label or legacy XLM deposit path", () => {
+test("scoped Add money and Withdraw screens contain no native-XLM token label; Receive names exactly XLM and USDC; no legacy XLM deposit path", () => {
+  // Receive49.tsx 55 and 106: the address takes XLM and USDC on Stellar (native XLM needs no trustline).
+  const receive = source("../components/screens/ReceiveScreen.tsx");
+  assert.match(receive, /w\("Send only XLM or USDC on Stellar Testnet to this address\."\)/);
+  assert.doesNotMatch(receive, /XlmDepositPanel|walletDepositAddress|xlmDepositDetails/);
   const paths = [
-    "../components/screens/ReceiveScreen.tsx",
     "../components/screens/TopUpScreen.tsx",
     "../components/screens/UsdcFaucetScreen.tsx",
     "../components/screens/UsdcWithdrawScreen.tsx",
@@ -173,8 +176,8 @@ test("scoped Add money, Receive and Withdraw screens contain no native-XLM token
 
 test("USDC withdrawal review and receipt disclose the Salapi fee and fee wallet", () => {
   const withdraw = source("../components/screens/UsdcWithdrawScreen.tsx");
-  assert.match(withdraw, /<span>Salapi withdrawal fee<\/span>/);
-  assert.match(withdraw, /<span>Fee destination<\/span><strong className=\{styles\.feeAddress\}>\{prepared\.feeDestination\}<\/strong>/);
-  assert.match(withdraw, /<span>Fee destination<\/span><strong className=\{styles\.feeAddress\}>\{receipt\.feeDestination\}<\/strong>/);
-  assert.doesNotMatch(withdraw, /<span>Network fee<\/span><strong>\{(?:prepared|receipt)\.feeUsdc\}/);
+  assert.match(withdraw, /<span className=\{kit\.rowLabel\}>\{w\("Salapi withdrawal fee"\)\}<\/span>/);
+  assert.match(withdraw, /\{w\("Fee destination"\)\}<\/span><strong className=\{`\$\{kit\.rowValue\} \$\{styles\.feeAddress\}`\}>\{prepared\.feeDestination\}<\/strong>/);
+  assert.match(withdraw, /\{w\("Fee destination"\)\}<\/span><strong className=\{`\$\{kit\.rowValue\} \$\{styles\.feeAddress\}`\}>\{receipt\.feeDestination\}<\/strong>/);
+  assert.doesNotMatch(withdraw, /w\("Network fee"\)[^\n]*(?:prepared|receipt)\.feeUsdc/);
 });

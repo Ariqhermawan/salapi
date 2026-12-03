@@ -49,8 +49,17 @@ test("bank withdrawal discovery does not collect bank details or claim payout su
 
   for (const currency of ["idr", "php"]) {
     await page.goto(`/withdraw?cur=${currency}`, { waitUntil: "domcontentloaded" });
-    await expect(page.getByRole("heading", { name: "Bank payout is not connected", exact: true })).toBeVisible();
+    await expect(page.getByRole("tab", { name: currency.toUpperCase(), exact: true })).toHaveAttribute("aria-selected", "true");
+    // Withdraw52.tsx shows the bank method; payouts are not connected, so it is visible and disabled like top up's.
+    const bank = page.getByRole("button", { name: /Bank account/ });
+    await expect(bank).toBeVisible();
+    await expect(bank).toBeDisabled();
+    await expect(bank).toContainText("Coming soon");
+    await expect(bank).toContainText("Payout provider not connected yet");
+    await expect(page.getByRole("button", { name: "Continue", exact: true })).toBeDisabled();
     await expect(page.getByText("No bank details are collected or stored here.", { exact: false })).toBeVisible();
+    await expect(page.getByLabel("Account number")).toHaveCount(0);
+    await expect(page.getByLabel("Legal name")).toHaveCount(0);
     await expect(page.locator('input[type="password"],input[type="email"],input[type="file"]')).toHaveCount(0);
   }
 

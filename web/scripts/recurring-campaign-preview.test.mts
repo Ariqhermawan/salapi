@@ -208,7 +208,12 @@ test("recurring fixtures stay local and the live create route opens the staged C
 
   const createScreen = readFileSync(new URL("../components/screens/PrototypeCreateCauseScreen.tsx", import.meta.url), "utf8");
   assert.match(createScreen, /Planned payout stages · local preview/);
-  assert.doesNotMatch(createScreen, /Each stage is paid after donors rate its proof/);
+  // Cause v2 writes its payout stages on-chain, so only the live wizard uses the source stage copy
+  // (Create25 StagesEditor); the local preview keeps its label and says its schedule creates no payout.
+  assert.match(createScreen, /live \? c\("Payout stages"\) : "Planned payout stages · local preview"/);
+  assert.match(createScreen, /live \? c\("Split the goal into stages\. Each stage is paid after donors rate its proof\."\) : "Set example amounts and target dates\. This schedule does not create payouts\."/);
+  assert.match(createScreen, /\{live && <p className=\{styles\.stagesExplainer\}>\{c\("Each stage is paid after donors rate its proof\."\)\}<\/p>\}/);
+  assert.match(createScreen, /\{!live && <p className=\{styles\.recurringNotice\} role="note">\{RECURRING_CAMPAIGN_PREVIEW_NOTICE\}<\/p>\}/);
 
   const causeDetail = readFileSync(new URL("../components/screens/PrototypeCauseDetailScreen.tsx", import.meta.url), "utf8");
   assert.match(causeDetail, /Example stage schedule/);

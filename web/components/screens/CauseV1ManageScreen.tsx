@@ -1,11 +1,21 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type ChangeEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import { useRouter } from "next/navigation";
 import PrototypeDoodle from "@/components/screens/PrototypeDoodle";
-import { ArrowRight, HandHeart, Info, Megaphone, PencilSimple, ShieldCheck, SlidersHorizontal } from "@phosphor-icons/react";
+import { ArrowRight } from "@phosphor-icons/react";
+import { RiAddLine, RiArrowRightSLine, RiEdit2Line, RiHandHeartLine, RiInformationFill, RiMegaphoneLine, RiSettings3Line, RiShieldCheckLine } from "@remixicon/react";
 import { AppBar, Btn, Ico, IconButton, PoweredByStellar } from "@/components/ui/kit";
 import { useGoBack } from "@/lib/ui/useGoBack";
+import { useT } from "@/components/I18nProvider";
+import { useMarketPrices } from "@/components/MarketPricesProvider";
+import { estimateUsdc } from "@/lib/market-prices";
+import { formatStroops } from "@/lib/format-stroops";
+import { formatUsdCents } from "@/lib/ui/cause-amounts";
+import { shareCauseText } from "@/lib/cause-poster";
+import { causeOrganizerCopy, causeOrganizerText, type CauseOrganizerCopy } from "@/lib/i18n/cause-organizer";
+import { CauseScreenHeader, useCauseToast } from "./CauseOrganizerParts";
+import hub from "./CauseV2ManageScreen.module.css";
 import { createSupabaseBrowser } from "@/lib/supabase/client";
 import { causeV1ProgressPercent, causeV1StatusLabel } from "@/lib/cause-v1-detail";
 import type { CauseV1Campaign } from "@/lib/cause-campaign-v1";
@@ -65,14 +75,29 @@ function parseUsdCents(value: string) {
 
 function isUsdAmountDraft(value: string) { return /^\d{0,6}(?:\.\d{0,2})?$/.test(value); }
 
+/** Where a cause stands, in the source's words (Manage32 `standing`), for every chain state. */
 function labelFor(campaign: CauseV1Campaign | CauseV2Campaign) {
-  if (campaign.state === "TestnetWaived") return "Released";
-  if (campaign.state !== "Funding") return causeV1StatusLabel(campaign as CauseV1Campaign);
-  return campaign.paused ? "Paused" : "Live";
+  if (campaign.state === "TestnetWaived" || campaign.state === "Approved") return "Proof approved" as const;
+  if (campaign.state === "AwaitingProof") return "Awaiting proof" as const;
+  if (campaign.state === "InReview") return "In review" as const;
+  if (campaign.state === "Scheduled") return "Next stage scheduled" as const;
+  if (campaign.state === "Refundable") return "Refunds open" as const;
+  if (campaign.state === "Released") return "Released" as const;
+  if (campaign.state === "Closed") return "Ended" as const;
+  if (campaign.paused) return "Paused" as const;
+  return campaign.unlisted ? "Hidden from search" as const : "Live" as const;
 }
 
-function ManageCard({ campaign, onShare, onBack, shareLabel }: { campaign: CauseV1Campaign; onShare: () => void; onBack: () => void; shareLabel: string }) {
+/** A stroop amount USD first (market estimate), with the exact XLM under it. */
+function usdFirst(stroops: string, prices: Parameters<typeof estimateUsdc>[1]) {
+  const usd = estimateUsdc(stroops, prices);
+  const exact = `${formatStroops(stroops)} XLM`;
+  return usd === null ? { primary: exact, secondary: null } : { primary: `≈ ${formatUsdCents(Math.round(usd * 100))}`, secondary: exact };
+}
+
+function ManageCard({ campaign, onShare, onBack, c, goalCents }: { campaign: CauseV1Campaign; onShare: () => void; onBack: () => void; c: CauseOrganizerCopy; goalCents: number | null }) {
   const router = useRouter();
+  const { prices } = useMarketPrices();
   const [now, setNow] = useState(() => Date.now());
   const editLeft = campaign.state === "Funding" ? Math.max(0, Number(BigInt(campaign.createdAt) * 1000n + BigInt(EDIT_WINDOW_MS)) - now) : 0;
   const editing = editLeft > 0;
@@ -82,42 +107,51 @@ function ManageCard({ campaign, onShare, onBack, shareLabel }: { campaign: Cause
     return () => clearInterval(timer);
   }, [editing]);
   const editSeconds = Math.ceil(editLeft / 1000);
-  const editStatus = editLeft > 0 ? `Time left to edit: ${Math.floor(editSeconds / 60)}:${String(editSeconds % 60).padStart(2, "0")}`
-    : "Closed 15 minutes after launch";
+  const editStatus = editLeft > 0 ? c("Time left to edit: {time}", { time: `${Math.floor(editSeconds / 60)}:${String(editSeconds % 60).padStart(2, "0")}` })
+    : c("Closed 15 minutes after launch");
   const alias = `v1-${campaign.id}`;
   const percent = causeV1ProgressPercent(campaign.netTotal, campaign.goal);
+  const raised = usdFirst(campaign.netTotal, prices);
   const rows = [
-    { title: "Edit cause", sub: campaign.config.recurring
-      ? "You can edit the title, story and photos for 15 minutes after you launch your cause."
-      : "You can edit the title, goal, story and photos for 15 minutes after you launch your cause.",
-      detail: editStatus, icon: PencilSimple, path: "edit", info: true },
-    { title: "Updates", sub: "Post news for your donors", icon: Megaphone, path: "updates" },
-    { title: "Donations", sub: "See who gave and how much", icon: HandHeart, path: "donations" },
-    { title: "Payout", sub: "Proof, review and release", icon: ShieldCheck, path: "payout" },
-    { title: "Settings", sub: "Turn donations off or end the cause", icon: SlidersHorizontal, path: "settings" },
+    { title: c("Edit cause"), sub: campaign.config.recurring
+      ? c("You can edit the title, story and photos for 15 minutes after you launch your cause.")
+      : c("You can edit the title, goal, story and photos for 15 minutes after you launch your cause."),
+      detail: editStatus, icon: RiEdit2Line, path: "edit", info: true },
+    { title: c("Updates"), sub: c("Post news for your donors"), icon: RiMegaphoneLine, path: "updates" },
+    { title: c("Donations"), sub: c("See who gave and how much"), icon: RiHandHeartLine, path: "donations" },
+    { title: c("Payout"), sub: c("Proof, review and release"), icon: RiShieldCheckLine, path: "payout" },
+    { title: c("Settings"), sub: c("Turn donations off or end the cause"), icon: RiSettings3Line, path: "settings" },
   ];
-  return <div className={styles.screen}>
-    <AppBar leading={<IconButton ariaLabel="Back" onClick={onBack}>{Ico.back({})}</IconButton>} title="Manage cause" />
-    <section className={styles.card}>
-      <h1 className="sl-cause-title">{campaign.title}</h1><p className={styles.live}>{labelFor(campaign)}</p>
-      <div className={styles.goalLine}><strong>Goal</strong><strong>{xlm(campaign.goal)} XLM</strong></div>
-      <div className={styles.progress}><span style={{ width: `${percent}%` }} /></div>
-      <p className={styles.progressLabel}>{percent.toFixed(2)}% of goal · {xlm(campaign.netTotal)} XLM raised</p>
+  return <div className={hub.screen}>
+    <CauseScreenHeader title={c("Manage cause")} onBack={onBack} backLabel={c("Back")} />
+    <section className={hub.card}>
+      <h2 className={`${hub.hubTitle} sl-cause-title`}>{campaign.title}</h2>
+      <p className={hub.standing}>{c(labelFor(campaign))}</p>
+      <div className={hub.goalLine}><span>{c("Goal")}</span><span>{goalCents !== null ? `${formatUsdCents(goalCents).slice(1)} USDC` : `${formatStroops(campaign.goal)} XLM`}</span></div>
+      <div className={hub.progress} role="img" aria-label={c("{percent} of goal", { percent: `${percent.toFixed(2)}%` })}><span style={{ width: `${percent}%` }} /></div>
+      <p className={hub.progressLabel}>{BigInt(campaign.netTotal) === 0n ? c("0 USDC raised · No donors yet")
+        : c("{percent} of goal · {raised} raised", { percent: `${percent.toFixed(2)}%`, raised: raised.primary })}</p>
+      {BigInt(campaign.netTotal) > 0n && raised.secondary && <p className={hub.exactLine}>{c("{amount} raised", { amount: raised.secondary })}</p>}
     </section>
-    <div className={styles.share}><Btn onClick={onShare}>{shareLabel}</Btn></div>
-    <section className={styles.rows} aria-label="Cause management">
-      {rows.map(({ title, sub, detail, icon: Icon, path, info }) => <button key={path} type="button" onClick={() => router.push(`/manage/${alias}/${path}`)}>
-        <span className={styles.rowIcon}><Icon size={19} weight="regular" /></span>
-        <span className={styles.rowCopy}><strong>{title}{info && <Info size={14} className={styles.info} aria-hidden />}</strong><small>{sub}</small>{detail && <small>{detail}</small>}</span>
-        <ArrowRight size={18} className={styles.arrow} />
+    <div className={hub.shareSlot}><button type="button" className={hub.primaryButton} onClick={onShare}>{c("Share")}</button></div>
+    <section className={hub.navRows} aria-label={c("Cause management")}>
+      {rows.map(({ title, sub, detail, icon: Icon, path, info }) => <button key={path} type="button" className={hub.navRow} onClick={() => router.push(`/manage/${alias}/${path}`)}>
+        <span className={hub.methodBadge} aria-hidden="true"><Icon size={20} /></span>
+        <span className={hub.navCopy}><strong>{title}{info && <RiInformationFill size={16} className={styles.info} aria-hidden="true" />}</strong><small>{sub}</small>{detail && <small>{detail}</small>}</span>
+        <RiArrowRightSLine size={20} aria-hidden="true" />
       </button>)}
     </section>
-    <div className={styles.powered}><PoweredByStellar /></div>
+    <div className={hub.powered}><PoweredByStellar /></div>
   </div>;
 }
 
 export default function CauseV1ManageScreen({ mode = "list", id = "", section = "" }: { mode?: Mode; id?: string; section?: string }) {
   const router = useRouter();
+  const { locale } = useT();
+  const c = useMemo(() => causeOrganizerCopy(locale), [locale]);
+  const known = (text: string) => causeOrganizerText(locale, text);
+  const { prices } = useMarketPrices();
+  const [toastNode, toast] = useCauseToast();
   const listMode = mode === "list";
   const back = useGoBack(listMode ? "/you" : mode === "hub" ? "/manage"
     : section === "goal" ? `/manage/v1-${id}/edit` : `/manage/v1-${id}`);
@@ -248,12 +282,12 @@ export default function CauseV1ManageScreen({ mode = "list", id = "", section = 
       || metadataGoalCents(cause.metadata) === null) router.replace(`/manage/v1-${id}/edit`);
   }, [cause, id, listMode, mode, now, router, section]);
 
+  /** Source `useShareCause`: the share sheet on a phone, the clipboard elsewhere, and a toast that says which. */
   const share = async () => {
     const url = `${window.location.origin}/cause/v1-${id}`;
-    try {
-      if (navigator.share) await navigator.share({ title: cause?.campaign.title, url });
-      else await navigator.clipboard.writeText(url);
-    } catch { /* The share sheet may be dismissed. */ }
+    const result = await shareCauseText(`${cause?.campaign.title ?? ""} · ${url}`);
+    if (result === "copied") toast(c("Link copied"));
+    else if (result === "failed") toast(c("Couldn't copy the link"));
   };
 
   const ownedRows = [
@@ -376,41 +410,58 @@ export default function CauseV1ManageScreen({ mode = "list", id = "", section = 
     } finally { setEditBusy(false); }
   };
 
-  if (loading) return <div className={styles.screen}><AppBar leading={<IconButton ariaLabel="Back" onClick={back}>{Ico.back({})}</IconButton>} title={listMode ? "Your causes" : "Manage cause"} /><p className={styles.reason} role="status">Loading your causes…</p></div>;
+  if (loading) return <div className={hub.screen}><CauseScreenHeader title={listMode ? c("Your causes") : c("Manage cause")} onBack={back} backLabel={c("Back")} /><p className={hub.reason} role="status">{listMode ? c("Loading your causes…") : c("Loading this cause…")}</p></div>;
 
-  if (listMode) return <div className={styles.screen}>
-    <AppBar leading={<IconButton ariaLabel="Back" onClick={back}>{Ico.back({})}</IconButton>} title="Your causes" />
-    {error ? <section className={styles.empty} role="alert"><HandHeart size={28} /><h1>Couldn’t load your causes</h1><p>{error}</p><Btn size="md" full={false} onClick={refresh}>Try again</Btn></section>
-      : signedOut ? <section className={styles.empty}>
-        <HandHeart size={36} color="#3155dc" />
-        <h1>Sign in to see your causes</h1><p>Causes you start show here.</p>
-        <Btn size="md" full={false} onClick={() => router.push("/signin?next=%2Fmanage")}>Sign in</Btn>
+  if (listMode) return <div className={hub.screen}>
+    <CauseScreenHeader title={c("Your causes")} onBack={back} backLabel={c("Back")} />
+    {error ? <section className={styles.emptyState} role="alert">
+        <span className={styles.emptyArt} aria-hidden="true"><img src="/illustrations/empty-causes.png" alt="" /></span>
+        <h2>{c("Couldn't load your causes")}</h2><p>{known(error)}</p>
+        <button type="button" className={styles.emptyAction} onClick={refresh}>{c("Try again")}</button>
       </section>
-      : ownedRows.length ? <section className={styles.createdList} aria-label="Your causes">
-        {historyWarning && <p className={styles.reason} role="status">{historyWarning}</p>}
-        {ownedRows.map(({ source, campaign }) => <button key={`${source}-${campaign.id}`} type="button"
-          onClick={() => router.push(`/manage/${source}-${campaign.id}`)}>
-          <span className={styles.causeIcon}><HandHeart size={20} /></span>
-          <span><strong className="sl-cause-title">{campaign.title}</strong><small>{xlm(campaign.netTotal)} XLM raised</small></span>
-          <em>{labelFor(campaign)}</em><ArrowRight size={18} />
-        </button>)}
-        {(list?.nextBefore || v2List?.nextBefore) && <Btn kind="secondary" loading={olderLoading} onClick={() => void loadOlderCauses()}>Load older causes</Btn>}
-        <Btn kind="secondary" onClick={() => router.push("/create")}>Create cause</Btn>
-      </section> : <section className={styles.empty}>
-        <HandHeart size={36} color="#3155dc" />
-        <h1>No causes yet</h1><p>Start one and manage it here.</p>
-        <Btn size="md" full={false} onClick={() => router.push("/create")}>Create cause</Btn>
-        {historyWarning && <p className={styles.reason} role="status">{historyWarning}</p>}
-        {(list?.nextBefore || v2List?.nextBefore) && <button type="button" className={styles.reason} disabled={olderLoading} onClick={() => void loadOlderCauses()}>
-          {olderLoading ? "Loading…" : "Load older causes"}
+      : signedOut ? <section className={styles.emptyState}>
+        <span className={styles.emptyArt} aria-hidden="true"><img src="/illustrations/empty-causes.png" alt="" /></span>
+        <h2>{c("Sign in to see your causes")}</h2><p>{c("Causes you start show here.")}</p>
+        <button type="button" className={styles.emptyAction} onClick={() => router.push("/signin?next=%2Fmanage")}>{c("Sign in")}</button>
+      </section>
+      : ownedRows.length ? <>
+        {historyWarning && <p className={hub.reason} role="status">{known(historyWarning)}</p>}
+        <section className={hub.navRows} aria-label={c("Your causes")}>
+          {ownedRows.map(({ source, campaign }) => {
+            const raised = usdFirst(campaign.netTotal, prices);
+            return <button key={`${source}-${campaign.id}`} type="button" className={hub.navRow}
+              onClick={() => router.push(`/manage/${source}-${campaign.id}`)}>
+              <span className={hub.methodBadge} aria-hidden="true"><RiHandHeartLine size={20} /></span>
+              <span className={hub.navCopy}><strong className="sl-cause-title">{campaign.title}</strong>
+                <small>{BigInt(campaign.netTotal) === 0n ? c("0 USDC raised") : c("{amount} raised", { amount: raised.secondary ? `${raised.primary} USDC` : raised.primary })}</small>
+                {BigInt(campaign.netTotal) > 0n && raised.secondary && <small className={styles.exactSmall}>{raised.secondary}</small>}</span>
+              <span className={styles.listStatus}>{c(labelFor(campaign))}</span>
+              <RiArrowRightSLine size={20} aria-hidden="true" />
+            </button>;
+          })}
+        </section>
+        {(list?.nextBefore || v2List?.nextBefore) && <button type="button" className={`${hub.secondaryButton} ${styles.listAction}`} disabled={olderLoading} onClick={() => void loadOlderCauses()}>{olderLoading ? c("Loading…") : c("Load older causes")}</button>}
+        <button type="button" className={`${hub.secondaryButton} ${styles.listAction}`} onClick={() => router.push("/create")}><RiAddLine size={18} aria-hidden="true" />{c("Create cause")}</button>
+      </> : <section className={styles.emptyState}>
+        <span className={styles.emptyArt} aria-hidden="true"><img src="/illustrations/empty-causes.png" alt="" /></span>
+        <h2>{c("No causes yet")}</h2><p>{c("Start one and manage it here.")}</p>
+        <button type="button" className={styles.emptyAction} onClick={() => router.push("/create")}>{c("Create cause")}</button>
+        {historyWarning && <p className={hub.reason} role="status">{known(historyWarning)}</p>}
+        {(list?.nextBefore || v2List?.nextBefore) && <button type="button" className={styles.emptyLink} disabled={olderLoading} onClick={() => void loadOlderCauses()}>
+          {olderLoading ? c("Loading…") : c("Load older causes")}
         </button>}
       </section>}
-    <div className={styles.powered}><PoweredByStellar /></div>
+    <div className={hub.powered}><PoweredByStellar /></div>
   </div>;
 
-  if (!cause) return <div className={styles.screen}><AppBar leading={<IconButton ariaLabel="Back" onClick={back}>{Ico.back({})}</IconButton>} title="Manage cause" /><section className={styles.empty} role="alert"><h1>Cause unavailable</h1><p>{error || "This account cannot manage this cause."}</p><Btn size="md" full={false} onClick={() => router.push("/manage")}>Your causes</Btn></section></div>;
+  if (!cause) return <div className={hub.screen}><CauseScreenHeader title={c("Manage cause")} onBack={back} backLabel={c("Back")} />
+    <section className={styles.emptyState} role="alert">
+      <span className={styles.emptyArt} aria-hidden="true"><img src="/illustrations/empty-missing.png" alt="" /></span>
+      <h2>{c("This cause can't be managed here")}</h2><p>{error ? known(error) : c("This account cannot manage this cause.")}</p>
+      <button type="button" className={styles.emptyAction} onClick={() => router.push("/manage")}>{c("Your causes")}</button>
+    </section></div>;
 
-  if (mode === "hub") return <ManageCard campaign={cause.campaign} onShare={() => void share()} onBack={back} shareLabel="Share" />;
+  if (mode === "hub") return <><ManageCard campaign={cause.campaign} onShare={() => void share()} onBack={back} c={c} goalCents={metadataGoalCents(cause.metadata)} />{toastNode}</>;
 
   const { campaign } = cause;
   const alias = `v1-${id}`;

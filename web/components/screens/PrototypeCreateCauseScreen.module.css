@@ -307,3 +307,115 @@
 [data-theme="dark"] .categoryTrigger,[data-theme="dark"] .categoryMenu { border-color:#444; }
 [data-theme="dark"] .causeType[aria-checked="true"] { background:#202a48; }
 @media(max-width:350px) { .card { margin-inline:0; padding:20px; } .stepHeader { padding-inline:4px; } .dateGrid,.stageFields { grid-template-columns:1fr; } .reviewCard { margin-inline:0; } }
+
+/* v4.2 parity pass (2 Dec): source type scale (t-h5 24/32), category dropdown, KYC row states, step 2 checks,
+   review stages, and DESIGN.md motion (0.96 small control, 0.98 wide card, 150 ms ease-out, hover only on fine pointers). */
+.header h1 { font-size:24px; line-height:32px; }
+.card h1 { font-size:24px; line-height:32px; }
+.stepBody[data-enter="forward"] { animation:enterForward 280ms cubic-bezier(.32,.72,0,1) backwards; }
+.stepBody[data-enter="back"] { animation:enterBack 280ms cubic-bezier(.32,.72,0,1) backwards; }
+@keyframes enterForward { from { opacity:0; transform:translateX(16px); } }
+@keyframes enterBack { from { opacity:0; transform:translateX(-16px); } }
+.progress span[data-active] { background:#ebebeb; }
+.progress span::after { position:absolute; inset:0; border-radius:inherit; background:#335cff; content:""; transform:scaleX(0); transform-origin:left; transition:transform 300ms cubic-bezier(.65,0,.35,1); }
+.progress span[data-active]::after { transform:scaleX(1); }
+.fieldLabel { display:block; margin:16px 0 6px; color:var(--sl-ink); font-size:16px; font-weight:500; letter-spacing:-.011em; line-height:24px; }
+.card h1 > label { display:inline; margin:0; color:inherit; font:inherit; letter-spacing:inherit; }
+.fieldHint[data-tone="error"] { color:#fa7319; }
+.fieldHint[data-tone="ok"] { color:#1fc16b; }
+.fieldHint[data-tone] svg { color:currentColor; }
+.card input[aria-invalid="true"],.stageBlock input[aria-invalid="true"] { border-color:#fa7319; }
+.card[data-step="2"] > .beneficiaryKind + .fieldHint { margin:-10px 0 16px; }
+.card[data-step="2"] > .sub + .beneficiaryKind { margin-top:0; }
+.card[data-step="2"] > .beneficiaryKind + .fieldLabel,.card[data-step="2"] > .fieldHint + .fieldLabel:first-of-type { margin-top:0; }
+
+/* Category: the field look of the source CategoryButton and its search-and-grid dropdown (home-causes.css). */
+.categoryTrigger { height:44px; justify-content:space-between; gap:4px; padding:0 12px; background:var(--sl-surface); box-shadow:var(--sl-shadow-sm); font:400 14px/20px var(--font-geist-sans),system-ui,sans-serif; letter-spacing:0; transition:scale 150ms ease-out; }
+@media (hover:hover) and (pointer:fine) { .categoryTrigger:hover { background:#f7f7f7; } }
+.categoryTrigger:active { scale:.98; }
+.categoryValue { display:inline-flex; min-width:0; align-items:center; gap:10px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.categoryValue > :is(img,svg) { flex:none; } .categoryValue > svg { color:var(--sl-sub); }
+.categoryChevron { flex:none; color:#5c5c5c; transition:rotate 160ms ease-out; }
+.categoryTrigger[aria-expanded="true"] .categoryChevron { rotate:180deg; }
+.categoryArt { display:block; flex:none; object-fit:contain; }
+.categoryMenu { position:static; z-index:120; display:flex; max-height:min(444px,var(--radix-popover-content-available-height)); flex-direction:column; gap:10px; padding:10px 10px 0; overflow:hidden; border:1px solid var(--sl-line); border-radius:16px; background:var(--sl-surface); color:var(--sl-ink); box-shadow:var(--sl-card-shadow); transform-origin:var(--radix-popover-content-transform-origin); animation:menuEnter 160ms cubic-bezier(.23,1,.32,1); }
+@keyframes menuEnter { from { opacity:0; scale:.96; } }
+.categorySearch { position:relative; display:flex; flex:none; min-width:0; height:36px; align-items:center; gap:8px; margin:0; padding:0 10px; border:1px solid var(--sl-line); border-radius:8px; color:var(--sl-sub); font-size:16px; font-weight:400; }
+.categorySearch:focus-within { border-color:#335cff; box-shadow:0 0 0 3px #ebf1ff; }
+.categorySearch > svg { flex:none; }
+.categorySearch input { width:100%; min-width:0; height:auto; min-height:0; padding:0; border:0; outline:none; background:none; color:var(--sl-ink); font-size:max(16px,1rem); }
+.categorySearch input::-webkit-search-cancel-button { appearance:none; }
+.categorySearch button { display:grid; flex:none; width:32px; height:32px; place-items:center; padding:0; border:0; background:none; color:var(--sl-sub); }
+.categoryGrid { display:grid; min-height:0; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; overflow-y:auto; padding-bottom:10px; overscroll-behavior:contain; }
+.categoryCell { display:flex; min-width:0; min-height:84px; flex-direction:column; align-items:center; gap:6px; padding:10px 4px 8px; border:0; border-radius:12px; background:var(--sl-surface-alt); color:var(--sl-ink); font:500 12px/16px var(--font-geist-sans),system-ui,sans-serif; text-align:center; overflow-wrap:anywhere; transition:scale 150ms ease-out; }
+.categoryCell:active { scale:.96; }
+.categoryCell[aria-checked="true"] { background:#ebf1ff; color:#335cff; box-shadow:inset 0 0 0 1px #335cff; }
+.categoryCellArt { display:grid; width:32px; height:32px; flex:none; place-items:center; color:#335cff; }
+.categoryCellName { display:block; }
+.categoryNoMatch { margin:0; padding:4px 4px 12px; color:var(--sl-sub); font-size:14px; line-height:20px; }
+
+/* Who receives the money, and the identity check with its five source states. */
+.recipient > span:nth-child(2) { display:grid; }
+.avatarInitials,.reviewInitials { display:grid; flex:none; place-items:center; border-radius:999px; background:#ebebeb; color:var(--sl-ink); font-weight:500; }
+.avatarInitials { width:44px; height:44px; font-size:16px; line-height:24px; }
+.reviewInitials { width:28px; height:28px; font-size:11px; line-height:16px; }
+.recipientChip { display:flex; flex:none; }
+.inlineLink { padding:0; border:0; background:none; color:#335cff; font:inherit; font-weight:500; }
+.kyc { display:flex; align-items:center; gap:12px; }
+.kyc:has(> button) { display:grid; }
+.kyc > span { flex:1; }
+.kyc button { transition-property:scale,background-color; transition-duration:150ms; transition-timing-function:ease-out; }
+.kyc button:active:not(:disabled) { scale:.96; }
+.kyc button:disabled { opacity:.45; }
+.kycDone { flex:none; color:#1fc16b; }
+@media (hover:hover) and (pointer:fine) { .kyc button:hover:not(:disabled) { background:#f7f7f7; } }
+
+/* Step 4: stages, the fee calc and the press feedback of the source controls. */
+.stagesIntro { margin:0 0 8px; color:var(--sl-sub); font-size:14px; line-height:20px; }
+.stages > .fieldLabel { margin-bottom:6px; }
+.stageNumber { color:#335cff; font-size:14px; font-weight:500; line-height:20px; letter-spacing:.06em; text-transform:uppercase; }
+.stageHeading button { color:#335cff; font-size:14px; font-weight:500; line-height:20px; transition:scale 150ms ease-out; }
+.stageHeading button:active { scale:.96; }
+.addStage { height:52px; margin-top:8px; border:0; border-radius:999px; background:#ebf1ff; color:#335cff; font:500 16px/24px var(--font-geist-sans),system-ui,sans-serif; transition:scale 150ms ease-out; }
+.addStage:active { scale:.98; }
+.stagesMax { margin:8px 0 0; color:var(--sl-sub); font-size:14px; line-height:20px; text-align:center; }
+.feeValue { margin-left:auto; color:#335cff; font-size:18px; font-weight:500; line-height:24px; font-variant-numeric:tabular-nums; }
+.feeBox dl { display:grid; gap:8px; margin:0; font-variant-numeric:tabular-nums; }
+.feeBox dl > div { display:flex; justify-content:space-between; gap:12px; font-size:14px; line-height:20px; }
+.feeBox dt { color:var(--sl-sub); }
+.feeBox dd { margin:0; color:var(--sl-ink); font-weight:500; }
+.feeBox p { margin:0; color:var(--sl-sub); font-size:16px; line-height:24px; }
+.feeBox .total { padding-top:8px; border-top:1px solid #d1d1d1; }
+.feeBox .total dt,.feeBox .total dd { color:var(--sl-ink); font-weight:500; }
+.feeInfo { transition:scale 150ms ease-out; }
+.feeInfo:active { scale:.96; }
+.causeType { transition-property:scale,border-color,background-color; transition-duration:150ms; transition-timing-function:ease-out; }
+.causeType:active { scale:.96; }
+.photoAdd,.removePhoto,.photoMain { transition:scale 150ms ease-out; }
+.photoAdd:active,.removePhoto:active,button.photoMain:active { scale:.96; }
+.photoAdd { color:var(--sl-sub); }
+.photoAdd > svg { color:var(--sl-sub); }
+.pickerTrigger { transition:scale 150ms ease-out; }
+.pickerTrigger:active { scale:.98; }
+
+/* Review: the edit rows, the payout stages card and its sum check. */
+.category { background:#335cff; }
+.reviewRow > span:first-child { flex:none; }
+.reviewValue { display:flex; min-width:0; align-items:center; gap:16px; }
+.reviewValue strong { max-width:none; }
+.reviewRow button { font-size:18px; line-height:24px; transition:scale 150ms ease-out; }
+.reviewRow button:active,.stagesReviewHead button:active { scale:.96; }
+.stagesReviewHead h1 { margin:0; }
+.stagesReviewHead button { padding:4px 0 4px 4px; border:0; background:transparent; color:#335cff; font:500 18px/24px var(--font-geist-sans),system-ui,sans-serif; transition:scale 150ms ease-out; }
+.stagesExplainer { margin:8px 0 12px; color:var(--sl-sub); font-size:16px; line-height:24px; }
+.stageAmount { color:var(--sl-ink); font-size:16px; font-weight:500; line-height:24px; font-variant-numeric:tabular-nums; }
+.organizer :global(.sl-cause-title) { font-weight:600; }
+.sheet > button:last-child { transition:scale 150ms ease-out; }
+.sheet > button:last-child:active { scale:.96; }
+@media (prefers-reduced-motion:reduce) { .stepBody[data-enter],.categoryMenu { animation:none; } .progress span::after,.categoryCell,.categoryTrigger,.addStage,.causeType { transition:none; } }
+/* The source hides the tab bar on every task flow (App.tsx `inFlow`); Create pins its own action bar there. */
+:global(.sl-app-frame):has(.screen) :global(.sl-tabbar) { display:none; }
+.sessionNotice { display:grid; gap:12px; margin:0 0 12px; padding:16px 20px; border:1px solid var(--sl-line); border-radius:20px; background:var(--sl-surface); box-shadow:var(--sl-card-shadow); }
+.sessionNotice p { margin:0; color:var(--sl-ink); font-size:16px; letter-spacing:-.011em; line-height:24px; }
+.sessionNotice button { justify-self:start; min-height:44px; padding:0 16px; border:0; border-radius:999px; background:#476cff1a; color:var(--sl-primary); font:inherit; font-size:15px; font-weight:500; transition:transform 150ms ease-out; }
+.sessionNotice button:active { transform:scale(.96); }

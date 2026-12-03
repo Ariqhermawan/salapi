@@ -1,4 +1,5 @@
 import CirclesDiscoverScreen from "@/components/screens/CirclesDiscoverScreen";
+import { closeCirclesOutsidePreview } from "@/app/circles/closed";
 
 export const metadata = {
   title: "Salapi Circles · Preview",
@@ -7,5 +8,6 @@ export const metadata = {
 };
 
 export default function CirclesDiscoverPage() {
+  closeCirclesOutsidePreview();
   return <CirclesDiscoverScreen />;
 }

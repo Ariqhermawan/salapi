@@ -5,6 +5,7 @@ import { parseCauseV1Id } from "@/lib/cause-v1-route";
 import CauseV1ManageScreen from "@/components/screens/CauseV1ManageScreen";
 import CauseV2ManageScreen, { type Section } from "@/components/screens/CauseV2ManageScreen";
 import { publicCauseV2Detail } from "@/lib/server/causeCampaignV2";
+import { causeV2OrganizerDisplay, requireOrganizerSession } from "@/app/manage/_lib/organizer-server";
 
 // Every Cause v2 manage URL resolves to exactly one screen. An unknown section is
 // a 404, never a silent fallback that renders a different screen under its URL.
@@ -18,14 +19,19 @@ export default async function ManageCauseAliasPage({ params }: { params: Promise
     const causeId = id.slice(3);
     const section = parts.length === 0 ? "hub" : parts.length === 1 ? CAUSE_V2_SECTIONS[parts[0]] : undefined;
     if (!section) notFound();
+    // Every Manage screen is a signed-in screen in the source (`Gated`).
+    if (!isLocalPreview) await requireOrganizerSession(`/manage/${id}${parts.length ? `/${parts.join("/")}` : ""}`);
     const result = await publicCauseV2Detail(causeId, { allowUnlisted: true });
     if (!result.ok) notFound();
-    return <CauseV2ManageScreen key={`${causeId}:${section}`} campaign={result.campaign} section={section} />;
+    const display = await causeV2OrganizerDisplay(result.campaign);
+    return <CauseV2ManageScreen key={`${causeId}:${section}`} campaign={result.campaign} section={section}
+      goalUsdCents={display.goalUsdCents} payoutUsername={display.payoutUsername} stageUsdCents={display.stageUsdCents} />;
   }
   // Cause v1 uses a namespace because its numeric IDs can overlap legacy D4 IDs.
   if (id.startsWith("v1-")) {
     const causeId = id.slice(3);
     if (parseCauseV1Id(causeId) === null) notFound();
+    if (!isLocalPreview) await requireOrganizerSession(`/manage/${id}${parts.length ? `/${parts.join("/")}` : ""}`);
     return <CauseV1ManageScreen key={causeId} id={causeId} mode={parts.length ? "section" : "hub"} section={parts.join("/")} />;
   }
   const campaignId = resolveCampaignRouteId(id, isLocalPreview);

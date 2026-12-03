@@ -96,9 +96,10 @@ test("Home See all opens Causes and the separate campaign catalogs remain availa
 
   await page.goto("/campaigns?mode=testnet");
   await expect(page.getByRole("link", { name: "Testnet causes", exact: true })).toHaveAttribute("aria-current", "page");
-  await page.getByRole("link", { name: "Browse examples", exact: true }).click();
-  await expect(page).toHaveURL(/\/campaigns\?mode=examples$/);
-  await expect(page.getByRole("heading", { name: "A cause can bring us closer.", exact: true })).toBeVisible();
+  // The fictional examples catalog closed in production on 2 Dec 2026; its tab now opens the live catalog.
+  await page.getByRole("link", { name: "Browse causes", exact: true }).click();
+  await expect(page).toHaveURL(/\/causes$/);
+  await expect(page.getByRole("heading", { name: "Causes", exact: true })).toBeVisible();
 });
 
 test("Main tabs navigate to Home, Donate, Cause creation, Activity and You", async ({ page }) => {
@@ -146,12 +147,15 @@ test("legacy NGO directory alias opens the Disaster Vault NGO directory", async 
     await directory.evaluate(element => element.scrollIntoView({ block: "center", behavior: "instant" }));
     await page.screenshot({ path: `${process.env.DISASTER_QA_SCREENSHOTS}/disaster-ngo-directory-unverified-empty-state.png` });
   }
-  await expect(page.getByText("On-chain approvals and guardian controls", { exact: true })).toBeVisible();
-  await expect(page.getByRole("link", { name: /Review original D3 balance, history and guardian controls/ })).toBeVisible();
-  await directory.getByRole("button", { name: "Relief", exact: true }).click();
-  await expect(page).toHaveURL(/\/vault\?cat=relief$/);
-  await expect(directory.getByRole("button", { name: "Relief", exact: true })).toHaveAttribute("aria-pressed", "true");
-  await expect(directory.getByText("No official registry entry is linked", { exact: false })).toBeVisible();
+  // Guardian controls are for configured guardians only; the D3 archive link lives in the Activity tab's public proof.
+  await expect(page.getByText("On-chain approvals and guardian controls", { exact: true })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: /Review original D3 balance, history and guardian controls/ })).toHaveCount(0);
+  // Source ngoCategoriesInUse: with no registry-backed NGO, only "All" is offered, and a category link falls back to all.
+  await expect(directory.getByRole("button", { name: "All", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(directory.getByRole("button", { name: "Relief", exact: true })).toHaveCount(0);
+  await page.goto("/vault?cat=relief", { waitUntil: "domcontentloaded", timeout: 45000 });
+  await expect(page.getByRole("region", { name: "All NGOs" }).getByRole("button", { name: "All", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("region", { name: "All NGOs" }).getByText("No official registry entry is linked", { exact: false })).toBeVisible();
 });
 
 test("unregistered NGO sample slugs are not public profiles", async ({ page }) => {
@@ -174,6 +178,7 @@ test("Arisan create flow returns to its room list", async ({ page }) => {
 });
 
 test("Circles detail and organizer routes keep their actual parent on Back", async ({ page }) => {
+  test.skip(process.env.NEXT_PUBLIC_LOCAL_PREVIEW !== "1", "The Circles examples render only in local preview");
   await page.goto("/circles/tino-relief?tab=updates&entry=detail-query", { waitUntil: "domcontentloaded", timeout: 45000 });
   await ready(page);
   await expect(page.locator("#circle-tab-updates")).toHaveAttribute("aria-selected", "true");
@@ -185,6 +190,7 @@ test("Circles detail and organizer routes keep their actual parent on Back", asy
 });
 
 test("A direct cause detail falls back to the Circles index without trusted history", async ({ page }) => {
+  test.skip(process.env.NEXT_PUBLIC_LOCAL_PREVIEW !== "1", "The Circles examples render only in local preview");
   await page.goto("/circles/tino-relief", { waitUntil: "domcontentloaded", timeout: 45000 });
   await ready(page);
   await expect(page.locator("h1#circle-title")).toBeVisible();
@@ -195,10 +201,11 @@ test("A direct cause detail falls back to the Circles index without trusted hist
 
 test("App Back does not traverse an untrusted external predecessor", async ({ page }) => {
   await page.goto("about:blank#qa-other-origin");
-  await page.goto("/circles/tino-relief/organizer", { waitUntil: "domcontentloaded", timeout: 45000 });
+  // A Learn article falls back to Learn, whose route is served in every build.
+  await page.goto("/learn/grow", { waitUntil: "domcontentloaded", timeout: 45000 });
   await ready(page);
   await back(page);
-  await expect(page).toHaveURL(/\/circles\/tino-relief$/);
+  await expect(page).toHaveURL(/\/learn$/);
   await page.goBack();
   await expect(page).toHaveURL("about:blank#qa-other-origin");
 });

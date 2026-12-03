@@ -86,6 +86,8 @@ function setup(options: { payout?: boolean; currency?: Locale; locale?: Locale; 
       if (name === "@/lib/ui/useGoBack") return { useGoBack: () => forbidden("navigation") };
       if (name === "@/lib/local-preview") return { isLocalPreview: preview, PREVIEW_WALLET: wallet };
       if (name === "@/lib/ui/currency") return { CURRENCY, formatLocalAmount, localAmount, pesoFromLocal };
+      // Top up keeps `/topup?next=…` through its own steps (src/lib/comeBack.ts); only the path check is used here.
+      if (name === "@/lib/ui/come-back") return { comeBackPath: (value: string | null | undefined) => typeof value === "string" && value.startsWith("/") && !value.startsWith("//") ? value : null };
       if (name === "@/lib/wallet-state") return { requireWalletState };
       if (name === "@/lib/provider-demo") return { demoAmountMinor, nextDemoPaymentStatus };
       if (name === "@/app/actions") return { walletState: options.walletState ? () => { calls.walletReads++; return options.walletState!(); } : forbidden("action"), topUpSandbox: forbidden("action"), withdrawSandbox: forbidden("action") };
