@@ -97,27 +97,94 @@ test("Home fills its Vault tile while the cause picks are still loading, and the
   await expect(vault).toContainText("≈");
 });
 
-test("the tab bar warms Donate, so a tap shows its screen while the catalog read is still running", async ({ page }) => {
-  test.skip(process.env.E2E_NEXT_DEV === "1", "Next prefetches only in a production build");
-  await quotes(page);
-  const v2 = held();
-  await page.route("**/api/public/cause-campaign-v1/catalog*", route => route.fulfill({ json: v1Page }));
-  await page.route("**/api/public/cause-campaign-v2/catalog*", v2.handler(route => route.fulfill({ json: v2Page })));
-  await page.route("**/api/public/disaster-vault", route => route.fulfill({ json: { ok: true, balance: "156501600000" } }));
-  const warmed: string[] = [];
+/** RSC requests (prefetches and navigations) by path, so a test can say exactly what the app fetched speculatively. */
+function rscLog(page: Page) {
+  const log: { path: string; at: number }[] = [];
+  const started = Date.now();
   page.on("request", request => {
     const url = new URL(request.url());
-    // A full prefetch is a plain RSC request (no prefetch header): any RSC read of /causes before the tap is the warm-up.
-    if (url.pathname === "/causes" && request.headers()["rsc"] === "1") warmed.push(url.pathname);
+    if (request.headers()["rsc"] === "1") log.push({ path: url.pathname, at: Date.now() - started });
   });
+  return log;
+}
+
+test("Home fetches nothing speculative while its data loads, then the tab bar warms only the tab screens", async ({ page }) => {
+  test.skip(process.env.E2E_NEXT_DEV === "1", "Next prefetches only in a production build");
+  await quotes(page);
+  const catalog = held();
+  await page.route("**/api/public/cause-campaign-v1/catalog*", route => route.fulfill({ json: v1Page }));
+  await page.route("**/api/public/cause-campaign-v2/catalog*", catalog.handler(route => route.fulfill({ json: v2Page })));
+  await page.route("**/api/public/disaster-vault", route => route.fulfill({ json: { ok: true, balance: "156501600000" } }));
+  const rsc = rscLog(page);
   await page.goto("/app");
-  await expect.poll(() => warmed.length, { timeout: 15_000 }).toBeGreaterThan(0);
+  await expect(page.getByTestId("home-cause-picks-loading")).toBeVisible();
+  await page.waitForTimeout(5_000);
+  expect(rsc.map(entry => entry.path), "no RSC request while Home's own reads are in flight").toEqual([]);
+  await catalog.release();
+  await expect(page.getByTestId("home-cause-pick").first()).toBeVisible();
+  await expect.poll(() => new Set(rsc.map(entry => entry.path)).size, { timeout: 15_000 }).toBe(3);
+  await page.waitForTimeout(2_000);
+  const paths = rsc.map(entry => entry.path);
+  console.log(`Home RSC requests after settle: ${paths.length} (${[...new Set(paths)].join(", ")})`);
+  expect(new Set(paths)).toEqual(new Set(["/causes", "/activity", "/you"]));
+  // Each warmed tab: Next's route tree plus the full screen, nothing more; Home's own links (Help, Notifications,
+  // Top up/Withdraw/Send/Receive → sign-in, the Vault tile, See all) never prefetch.
+  expect(paths.length).toBeLessThanOrEqual(6);
+});
+
+for (const [name, connection] of [["Data Saver", { saveData: true, effectiveType: "4g" }], ["a 3G connection", { saveData: false, effectiveType: "3g" }]] as const) {
+  test(`with ${name} the tab bar never warms the other tabs`, async ({ page }) => {
+    test.skip(process.env.E2E_NEXT_DEV === "1", "Next prefetches only in a production build");
+    await page.addInitScript(value => Object.defineProperty(Navigator.prototype, "connection", { configurable: true, get: () => value }), connection);
+    await quotes(page);
+    await page.route("**/api/public/cause-campaign-v1/catalog*", route => route.fulfill({ json: v1Page }));
+    await page.route("**/api/public/cause-campaign-v2/catalog*", route => route.fulfill({ json: v2Page }));
+    await page.route("**/api/public/disaster-vault", route => route.fulfill({ json: { ok: true, balance: "156501600000" } }));
+    const rsc = rscLog(page);
+    await page.goto("/app");
+    await expect(page.getByTestId("home-cause-pick").first()).toBeVisible();
+    await page.waitForTimeout(6_000);
+    expect(rsc.map(entry => entry.path)).toEqual([]);
+  });
+}
+
+test("the tab bar warms Donate after Home settles, so a tap shows its screen while its own catalog read runs", async ({ page }) => {
+  test.skip(process.env.E2E_NEXT_DEV === "1", "Next prefetches only in a production build");
+  await quotes(page);
+  // Home's catalog read answers; the Donate screen's own read (the next one) is held.
+  let reads = 0;
+  const donate = held();
+  const answer = donate.handler(route => route.fulfill({ json: v2Page }));
+  await page.route("**/api/public/cause-campaign-v1/catalog*", route => route.fulfill({ json: v1Page }));
+  await page.route("**/api/public/cause-campaign-v2/catalog*", route => ++reads === 1 ? route.fulfill({ json: v2Page }) : answer(route));
+  await page.route("**/api/public/disaster-vault", route => route.fulfill({ json: { ok: true, balance: "156501600000" } }));
+  const rsc = rscLog(page);
+  await page.goto("/app");
+  await expect(page.getByTestId("home-cause-pick").first()).toBeVisible();
+  await expect.poll(() => rsc.filter(entry => entry.path === "/causes").length, { timeout: 15_000 }).toBeGreaterThan(0);
   await page.getByRole("navigation", { name: "Main navigation" }).getByRole("button", { name: "Donate", exact: true }).click();
   await expect(page).toHaveURL(/\/causes$/);
   await expect(page.getByTestId("causes-loading")).toBeVisible();
   await expect(page.getByRole("searchbox", { name: "Search causes" })).toBeVisible();
-  await v2.release();
+  await donate.release();
   await expect(page.getByTestId("causes-loading")).toHaveCount(0);
+});
+
+test("Try the App: the phone page's veil lifts on the app's own screen while its data is still loading", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await quotes(page);
+  const catalog = held();
+  await page.route("**/api/public/cause-campaign-v1/catalog*", route => route.fulfill({ json: v1Page }));
+  await page.route("**/api/public/cause-campaign-v2/catalog*", catalog.handler(route => route.fulfill({ json: v2Page })));
+  await page.route("**/api/public/disaster-vault", route => route.fulfill({ json: { ok: true, balance: "156501600000" } }));
+  await page.goto("/landing?view=app");
+  // The veil does not wait for the frame's every script and image, nor for the app's Testnet reads.
+  await expect(page.locator("#lp-veil")).toHaveAttribute("data-state", "off", { timeout: 15_000 });
+  const app = page.frameLocator("iframe.live-app");
+  await expect(app.getByRole("navigation", { name: "Main navigation" })).toBeVisible();
+  await expect(app.getByTestId("home-cause-picks-loading")).toBeVisible();
+  await catalog.release();
+  await expect(app.getByTestId("home-cause-pick").first()).toBeVisible();
 });
 
 test("a cause page renders its record at once and its streamed Activity section exactly once", async ({ page }) => {
