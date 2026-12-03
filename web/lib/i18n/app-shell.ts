@@ -20,6 +20,7 @@ export const SHELL_COPY = {
   "This page doesn't exist": ["Walang ganitong page", "Halaman ini tidak ada", "Trang này không tồn tại"],
   "Check the link, or go back to Home.": ["Tingnan ang link, o bumalik sa Home.", "Periksa tautannya, atau kembali ke Beranda.", "Hãy kiểm tra liên kết hoặc quay về Trang chủ."],
   "Go to Home": ["Pumunta sa Home", "Ke Beranda", "Về Trang chủ"],
+  "Done": ["Tapos na", "Selesai", "Xong"],
 } as const satisfies Record<string, readonly [string, string, string]>;
 
 export type ShellPhrase = keyof typeof SHELL_COPY;

@@ -11,6 +11,7 @@ import { Ico } from "@/components/ui/kit";
 import { causeV1DraftReturnPath } from "@/lib/cause-v1-route";
 import { accountCopy, accountText, type AccountCopyKey } from "@/lib/i18n/revamp-account";
 import { accountParityCopy } from "@/lib/i18n/account-parity";
+import { shellCopy } from "@/lib/i18n/app-shell";
 import { useGoBack } from "@/lib/ui/useGoBack";
 import styles from "./KycTierRevamp.module.css";
 
@@ -55,14 +56,24 @@ const terminalStatuses: Status[] = ["pending", "approved", "retry", "rejected"];
 const validStatus = (value: unknown): value is Status =>
   value === "not_started" || value === "pending" || value === "approved" || value === "retry" || value === "rejected";
 
+/** The screens that open the check and take the person back when it ends: Limits, and a Cause's payout or claim. */
+export function kycFlowReturnPath(value: string | null): string | null {
+  if (value === "/you/tiers") return value;
+  return value && /^\/manage\/v[12]-[1-9]\d{0,19}\/(?:release|payout|claim)$/.test(value) ? value : null;
+}
+
 export default function KycTierScreen() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const goBack = useGoBack("/you");
+  // A cold open goes back to Limits, where the check is offered (source Verify63, `useBack('/you/tiers')`).
+  const goBack = useGoBack("/you/tiers");
   const { locale } = useT();
   const c = accountCopy(locale);
   const p = accountParityCopy(locale);
-  const returnTo = causeV1DraftReturnPath(searchParams.get("returnTo"));
+  const draftReturn = causeV1DraftReturnPath(searchParams.get("returnTo"));
+  // Opened from Limits, a cause's payout or its claim, the check ends back there (source Verify63, comment 63).
+  const flowReturn = draftReturn ? null : kycFlowReturnPath(searchParams.get("returnTo"));
+  const returnTo = draftReturn ?? flowReturn;
   const doodleRef = useRef<HTMLSpanElement>(null);
   const [kind, setKind] = useState<ApplicantKind>("individual");
   const [acknowledged, setAcknowledged] = useState<CheckId[]>([]);
@@ -360,7 +371,7 @@ export default function KycTierScreen() {
       {status === "retry" ? <button type="button" className={styles.primary} disabled={starting} onClick={() => {
         setStage("handoff"); setRetrying(true); setAccessToken(""); setSubmitted(false); void startVerification();
       }}>{starting ? c.kycConnecting : c.kycTryAgain}</button> : null}
-      <button type="button" className={styles.secondary} onClick={done}>{returnTo ? c.kycReturnToDraft : c.returnSettings}</button>
+      <button type="button" className={styles.secondary} onClick={done}>{draftReturn ? c.kycReturnToDraft : flowReturn ? shellCopy(locale, "Done") : c.returnSettings}</button>
     </section> : null}
 
     {step !== 1 ? <footer className={styles.footer}><span>{c.kycSandboxFooter}</span></footer> : null}

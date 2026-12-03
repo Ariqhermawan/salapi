@@ -1,4 +1,5 @@
 import test from "node:test";
+import * as appShell from "../lib/i18n/app-shell.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
@@ -96,6 +97,8 @@ function render(name: ScreenName, locale: Locale, preview = true, props: Record<
       if (dependency === "@/lib/ui/theme") return { DEFAULT_THEME_CHOICE, THEME_CHOICES, readThemeChoice, saveThemeChoice, themeChoiceName };
       if (dependency === "@/lib/wallet-state") return { requireWalletState };
       if (dependency === "@/lib/ui/useGoBack") return { useGoBack: () => forbidden };
+      if (dependency === "@/lib/i18n/app-shell") return appShell;
+      if (dependency === "@/lib/app-update") return { appUpdate: { apply: forbidden, check: forbidden }, useAppUpdate: () => "none" };
       if (dependency === "@/components/ui/kit") return kit;
       if (dependency === "@/components/ui/flags") return { Flag: () => null };
       if (dependency === "@/components/ui/SuccessMotion") return { default: box };

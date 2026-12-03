@@ -63,7 +63,8 @@ export default function LimitsScreen() {
   }, [read]);
 
   // The identity check opens the existing wizard; its Back returns here.
-  const verify = () => router.push("/you/kyc-tier");
+  // The check ends back here with "Done" (source Verify63).
+  const verify = () => router.push(`/you/kyc-tier?returnTo=${encodeURIComponent("/you/tiers")}`);
   const signIn = () => router.push(`/signin?next=${encodeURIComponent("/you/tiers")}`);
 
   const statusChip = view.kind === "ready"
