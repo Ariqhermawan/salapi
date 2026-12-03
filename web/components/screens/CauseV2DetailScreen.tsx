@@ -8,7 +8,7 @@ import { createPortal } from "react-dom";
 import Link from "next/link";
 import FloatingCauseHeader, { CausePageTitle } from "@/components/ui/FloatingCauseHeader";
 import CauseOrganizerRow from "@/components/ui/CauseOrganizerRow";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useTransition } from "react";
+import { Suspense, use, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import type { CauseV2Campaign } from "@/lib/cause-campaign-v2";
 import type { MarketPriceResult } from "@/lib/market-prices";
@@ -26,6 +26,7 @@ import { causeV2CheckOperation, causeV2ConfirmRating, causeV2IsOrganizer, causeV
   causeV2ReadPendingOperation, causeV2ReadRatingStatus } from "@/app/cause-v2-actions";
 import { useGoBack } from "@/lib/ui/useGoBack";
 import CauseActivityFeed from "@/components/cause/CauseActivityFeed";
+import { SkeletonRows } from "@/components/ui/LoadingSkeleton";
 import { CAUSE_V2_ACTIVITY_EMPTY, type CauseV2Activity } from "@/lib/cause-v2-activity";
 import CausePosterSheet from "@/components/cause/CausePosterSheet";
 import { CauseGallery, CauseSheet, CauseToast, LastDayClock, LocalDate, useAppFrame, useCauseToast } from "@/components/cause/CauseParts";
@@ -53,8 +54,9 @@ export default function CauseV2DetailScreen({ contractId, campaign, display, now
   initialReport = false, feedbackEntry = false, activity = CAUSE_V2_ACTIVITY_EMPTY }: {
   contractId: string; campaign: CauseV2Campaign; display?: CauseV2Display; now: string; market?: MarketPriceResult | null;
   initialTab?: Tab | "Story"; initialReport?: boolean; feedbackEntry?: boolean;
-  /** Confirmed donations (Anonymous unless opted in) and organizer updates, read on the server with the campaign. */
-  activity?: CauseV2Activity;
+  /** Confirmed donations (Anonymous unless opted in) and organizer updates, read on the server beside the campaign. A
+   *  promise streams in after the page: the Activity section shimmers until it arrives, nothing else waits for it. */
+  activity?: CauseV2Activity | PromiseLike<CauseV2Activity>;
 }) {
   const router = useRouter();
   const [refreshing, startRefresh] = useTransition();
@@ -339,8 +341,10 @@ export default function CauseV2DetailScreen({ contractId, campaign, display, now
         {tabs.map(item => <button key={item} type="button" role="tab" aria-selected={tab === item} onClick={() => setTab(item)}>{t(item)}</button>)}
       </div>
 
-      {tab === "Activity" && <CauseActivityFeed donorCount={campaign.donorCount} activity={activity} organizer={organizerName}
-        refreshing={refreshing} onRefresh={refreshActivity} />}
+      {tab === "Activity" && <Suspense fallback={<SkeletonRows label={t("Loading activity…")} rows={3} testId="cause-activity-loading" />}>
+        <StreamedActivityFeed donorCount={campaign.donorCount} activity={activity} organizer={organizerName}
+          refreshing={refreshing} onRefresh={refreshActivity} />
+      </Suspense>}
 
       {tab === "Proof" && <section className={styles.card}>
         <div className={styles.proofStats}>
@@ -547,4 +551,12 @@ function StandingLine({ line }: { line: StatusLine }) {
   if (!("date" in values)) return <>{t(key, vars)}</>;
   const [before, after] = t(key, { ...vars, date: "\u0000" }).split("\u0000");
   return <>{before}<LocalDate seconds={values.date} locale={locale} withYear={false} />{after ?? ""}</>;
+}
+
+/** The Activity feed once its server read has streamed in (a plain value renders at once). */
+function StreamedActivityFeed({ activity, ...feed }: Omit<Parameters<typeof CauseActivityFeed>[0], "activity"> & {
+  activity: CauseV2Activity | PromiseLike<CauseV2Activity>;
+}) {
+  const resolved = typeof (activity as PromiseLike<CauseV2Activity>).then === "function" ? use(activity as PromiseLike<CauseV2Activity>) : activity as CauseV2Activity;
+  return <CauseActivityFeed activity={resolved} {...feed} />;
 }
