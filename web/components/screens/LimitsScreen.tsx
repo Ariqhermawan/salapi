@@ -12,7 +12,10 @@
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useT } from "@/components/I18nProvider";
-import { T, Ico, AppBar, Btn, Card, Chip, IconButton, Row } from "@/components/ui/kit";
+import { T, Btn, Card, Chip, Row } from "@/components/ui/kit";
+import { createSupabaseBrowser } from "@/lib/supabase/client";
+import { supabaseConfigured } from "@/lib/supabase/env";
+import { ScreenHeader } from "./AccountKit";
 import { limitsCopy } from "@/lib/i18n/limits";
 import { useGoBack } from "@/lib/ui/useGoBack";
 
@@ -43,6 +46,11 @@ export default function LimitsScreen() {
   const read = useCallback(async (signal?: AbortSignal) => {
     setView({ kind: "loading" });
     try {
+      // No session on this device: the guest state, without two status calls that can only answer 401.
+      if (supabaseConfigured() && !(await createSupabaseBrowser().auth.getSession()).data.session?.user) {
+        if (!signal?.aborted) setView({ kind: "guest" });
+        return;
+      }
       const responses = await Promise.all(APPLICANT_TYPES.map(type =>
         fetch(`/api/verification/sumsub/status?applicantType=${type}`, { cache: "no-store", signal })
           .then(async response => ({ response, body: await response.json().catch(() => null) as { ok?: boolean; status?: unknown } | null }))));
@@ -77,14 +85,12 @@ export default function LimitsScreen() {
   ];
 
   return (
-    <div style={{ fontFamily: T.fontSans, color: T.ink, minHeight: "100%" }}>
-      <AppBar
-        leading={<IconButton ariaLabel={c.back} onClick={goBack}>{Ico.back({})}</IconButton>}
-        title={c.title}
-      />
+    <div style={{ fontFamily: T.fontSans, color: T.ink, minHeight: "100%", padding: "0 16px" }}>
+      {/* Source ScreenHeader: the round back button and a left 24/32 title (Tiers64). */}
+      <ScreenHeader title={c.title} onBack={goBack} backLabel={c.back} />
 
       {/* 110px clears the floating tab bar, as on the other tabbed screens. */}
-      <div style={{ padding: "8px 16px 110px", display: "flex", flexDirection: "column", gap: 16 }}>
+      <div style={{ padding: "0 0 110px", display: "flex", flexDirection: "column", gap: 16 }}>
         {view.kind === "guest" ? (
           <Card p={18}>
             <p style={{ margin: 0, fontSize: 14, lineHeight: 1.5, color: T.slate }}>{c.guest}</p>

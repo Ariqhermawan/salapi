@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
-import { usePathname, useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { RiCloseLine, RiDownloadCloud2Line } from "@remixicon/react";
 import { useT } from "@/components/I18nProvider";
 import { appUpdate, useAppUpdate, type BuildStamp } from "@/lib/app-update";
@@ -19,6 +19,8 @@ function subscribeOnline(run: () => void) {
 export function useOnline(): boolean {
   return useSyncExternalStore(subscribeOnline, () => navigator.onLine, () => true);
 }
+
+const OFFLINE_ART = "/illustrations/empty-offline.png";
 
 /** Figma 17 (source `Offline17`): the doodle, "You're offline", one line and "Try again". "Try again" checks the
  *  connection and answers on the screen, since the screen covers every toast. */
@@ -41,7 +43,7 @@ function OfflineContent({ onBack }: { onBack?: () => void }) {
   };
   return <div className={styles.offlineBody}>
     {/* eslint-disable-next-line @next/next/no-img-element -- a local line drawing the service worker keeps for offline use. */}
-    <img className={styles.offlineArt} src="/illustrations/empty-offline.png" alt="" width={240} height={240} />
+    <img className={styles.offlineArt} src={OFFLINE_ART} alt="" width={240} height={240} onError={event => { event.currentTarget.hidden = true; }} />
     <h2 id="sl-offline-title" className={styles.offlineTitle}>{shellCopy(locale, "You're offline")}</h2>
     <p id="sl-offline-body" className={styles.offlineText}>{shellCopy(locale, "Reconnect to use Salapi. Your money is safe on-chain.")}</p>
     <button type="button" className={styles.offlineRetry} onClick={retry} aria-busy={busy || undefined} disabled={busy}>
@@ -56,6 +58,14 @@ function OfflineContent({ onBack }: { onBack?: () => void }) {
  *  `online` event (source `App.tsx`: `{!online && <Offline17 />}`). */
 export function OfflineOverlay() {
   const online = useOnline();
+  // Warm the drawing while there is a connection, so it is in the page's image cache when the connection goes (the
+  // service worker also keeps it). Idle, once per page load.
+  useEffect(() => {
+    const warm = () => { const art = new Image(); art.src = OFFLINE_ART; };
+    if ("requestIdleCallback" in window) { const id = window.requestIdleCallback(warm, { timeout: 5000 }); return () => window.cancelIdleCallback(id); }
+    const timer = window.setTimeout(warm, 3000);
+    return () => window.clearTimeout(timer);
+  }, []);
   if (online) return null;
   return <div className={styles.offline} role="alertdialog" aria-modal="true" aria-labelledby="sl-offline-title" aria-describedby="sl-offline-body" data-testid="offline-overlay">
     <OfflineContent />
@@ -64,8 +74,9 @@ export function OfflineOverlay() {
 
 /** The `/offline` page (kept for links to it): the same screen. With the connection back, "Try again" goes Home. */
 export function OfflinePage() {
+  const router = useRouter();
   return <section className={styles.offlinePage} aria-labelledby="sl-offline-title">
-    <OfflineContent onBack={() => window.location.assign("/app")} />
+    <OfflineContent onBack={() => router.replace("/app")} />
   </section>;
 }
 

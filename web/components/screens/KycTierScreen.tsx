@@ -13,6 +13,8 @@ import { accountCopy, accountText, type AccountCopyKey } from "@/lib/i18n/revamp
 import { accountParityCopy } from "@/lib/i18n/account-parity";
 import { shellCopy } from "@/lib/i18n/app-shell";
 import { useGoBack } from "@/lib/ui/useGoBack";
+import { createSupabaseBrowser } from "@/lib/supabase/client";
+import { supabaseConfigured } from "@/lib/supabase/env";
 import styles from "./KycTierRevamp.module.css";
 
 type ApplicantKind = "individual" | "company";
@@ -62,6 +64,12 @@ export function kycFlowReturnPath(value: string | null): string | null {
   return value && /^\/manage\/v[12]-[1-9]\d{0,19}\/(?:release|payout|claim)$/.test(value) ? value : null;
 }
 
+/** Whether this browser holds a signed-in session, read locally with no request. */
+async function hasSession(): Promise<boolean> {
+  if (!supabaseConfigured()) return true;
+  try { return Boolean((await createSupabaseBrowser().auth.getSession()).data.session?.user); } catch { return true; }
+}
+
 export default function KycTierScreen() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -98,6 +106,8 @@ export default function KycTierScreen() {
 
   const readStatus = useCallback(async (applicantType: ApplicantKind, signal?: AbortSignal) => {
     try {
+      // No session on this device: the guest state, without a status call that can only answer 401.
+      if (!await hasSession()) { setFailure("auth"); return null; }
       const response = await fetch(`/api/verification/sumsub/status?applicantType=${applicantType}`, {
         cache: "no-store",
         signal,
@@ -309,13 +319,14 @@ export default function KycTierScreen() {
         <h2>{c.beforeBegin}</h2>
         <p>{accountText(locale, "previewChecks", { kind: kind === "company" ? c.ngo : c.individual })}</p>
         <div className={styles.checks}>
-          {checks.map((id) => <button key={id} type="button" role="checkbox" aria-checked={acknowledged.includes(id)} className={styles.checkRow} onClick={() => toggleCheck(id)}>
+          {checks.map((id) => <button key={id} type="button" role="checkbox" aria-checked={acknowledged.includes(id)} className={styles.checkRow} disabled={failure === "auth"} onClick={() => toggleCheck(id)}>
             <span className={styles.checkBox} aria-hidden="true" />
             <span><strong>{c[checkCopy[id].title]}</strong><small>{c[checkCopy[id].body]}</small></span>
           </button>)}
         </div>
       </section>
-      <button type="button" className={styles.primary} disabled={!ready || statusLoading} onClick={() => setStage("handoff")}>
+      {/* A guest is asked to sign in first (source: Gated); the check cannot start without an account. */}
+      <button type="button" className={styles.primary} disabled={!ready || statusLoading || failure === "auth"} onClick={() => setStage("handoff")}>
         {c.continueAction}
       </button>
       <span ref={doodleRef} className={styles.roomDoodle} aria-hidden="true" hidden><Image src="/prototype-causes/doodle-people.png" alt="" width={280} height={280} priority unoptimized /></span>
