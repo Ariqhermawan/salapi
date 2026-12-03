@@ -40,7 +40,7 @@
 
 /* "How the vault pays out" card. */
 .payCard { margin-top: 12px; padding: 16px 20px 4px; }
-.payCard > h2 { margin: 0; font-size: 16px; font-weight: 500; line-height: 24px; letter-spacing: -0.011em; }
+.payCard > h2 { margin: 0; color: var(--sl-ink, #171717); font-size: 16px; font-weight: 500; line-height: 24px; letter-spacing: -0.011em; }
 .payCard > p { margin: 4px 0 12px; color: #5c5c5c; font-size: 14px; line-height: 20px; letter-spacing: -0.006em; }
 .payRows { display: grid; }
 .payRows > div { display: flex; min-height: 44px; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 0; border-top: 1px solid #ebebeb; }
@@ -60,16 +60,19 @@
 @media (prefers-reduced-motion: reduce) { .loadingLine { animation: none; } }
 
 /* Payout recipient links inside a pair payout row. */
-.payoutPartner { display: flex; min-width: 0; align-items: center; gap: 6px; color: var(--sl-ink, #171717); font-size: 12px; line-height: 18px; text-decoration: none; transition: opacity 150ms ease-out; }
+.payoutPartner { display: flex; min-width: 0; align-items: center; gap: 6px; color: var(--sl-ink, #171717); font-size: 14px; line-height: 20px; letter-spacing: -0.006em; text-decoration: none; transition: opacity 150ms ease-out; }
 .payoutPartner:active { opacity: 0.7; }
 .payoutPartner > em { flex: none; padding: 0 6px; border-radius: 6px; background: color-mix(in srgb, var(--sl-primary, #3155dc) 12%, transparent); color: var(--sl-primary, #3155dc); font: 500 11px/16px var(--font-geist-sans), system-ui, sans-serif; font-style: normal; }
 .payoutPartner > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.payoutRow { display: grid; gap: 4px; padding: 12px 0; }
-.payoutRow + .payoutRow { border-top: 1px solid color-mix(in srgb, var(--sl-primary, #3155dc) 14%, transparent); }
+.payoutRow { display: grid; gap: 6px; padding: 12px 16px; border-top: 1px solid color-mix(in srgb, var(--sl-primary, #3155dc) 22%, transparent); }
 .payoutHead { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.payoutHead strong { font-size: 14px; font-weight: 500; line-height: 20px; }
-.payoutHead b { color: var(--sl-primary, #3155dc); font-size: 14px; font-weight: 500; line-height: 20px; font-variant-numeric: tabular-nums; }
-.payoutHead small { color: #5c5c5c; font-size: 12px; line-height: 16px; }
+.payoutHead > span { display: grid; min-width: 0; }
+.payoutHead strong { overflow: hidden; color: var(--sl-ink, #171717); font-size: 16px; font-weight: 500; line-height: 24px; letter-spacing: -0.011em; text-overflow: ellipsis; white-space: nowrap; }
+.payoutHead b { color: var(--sl-ink, #171717); font-size: 16px; font-weight: 500; line-height: 24px; letter-spacing: -0.011em; font-variant-numeric: tabular-nums; }
+.payoutHead small { color: #5c5c5c; font-size: 14px; line-height: 20px; letter-spacing: -0.006em; }
+.payoutAmount { flex: none; justify-items: end; text-align: right; }
+/* A list row's market estimate under its XLM figure ("≈ $0.24"), only when a fresh quote exists. */
+.rowEstimate { display: block; color: #5c5c5c; font-size: 12px; font-weight: 400; line-height: 16px; text-align: right; white-space: nowrap; }
 
 /* Guardian-only operations. */
 .guardian { margin-top: 12px; }

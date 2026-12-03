@@ -14,6 +14,7 @@ import {
 } from "@/app/disaster-v4-actions";
 import { formatStroops } from "@/lib/format-stroops";
 import { formatXlmDisplay } from "@/lib/format-stroops-display";
+import { sumStroops, vaultExactAmount, vaultRowAmount } from "@/lib/vault-activity-amounts";
 import { useT } from "@/components/I18nProvider";
 import { useMarketPrices } from "@/components/MarketPricesProvider";
 import { formatMarketValue } from "@/lib/market-prices";
@@ -247,8 +248,8 @@ export default function DisasterControls({
   const shareEstimate = formatMarketValue(shares[0].toString(), prices, currency);
   const even = shares[0] === shares[1];
   const today = state.cap === "0" ? "" : even
-    ? ` ${t("Today that is {total}, or {each} for each partner.", { total: releaseEstimate ? `≈ ${releaseEstimate}` : `${formatXlmDisplay(state.cap)} XLM`, each: shareEstimate ? `≈ ${shareEstimate}` : `${formatStroops(shares[0])} XLM` })}`
-    : ` ${t("Today that is {total}: {first} for one partner and {second} for the other.", { total: releaseEstimate ? `≈ ${releaseEstimate}` : `${formatXlmDisplay(state.cap)} XLM`, first: `${formatStroops(shares[0])} XLM`, second: `${formatStroops(shares[1])} XLM` })}`;
+    ? ` ${t("Today that is {total}, or {each} for each partner.", { total: releaseEstimate ? `≈ ${releaseEstimate}` : `${formatXlmDisplay(state.cap)} XLM`, each: shareEstimate ? `≈ ${shareEstimate}` : `${formatXlmDisplay(shares[0])} XLM` })}`
+    : ` ${t("Today that is {total}: {first} for one partner and {second} for the other.", { total: releaseEstimate ? `≈ ${releaseEstimate}` : `${formatXlmDisplay(state.cap)} XLM`, first: `${formatXlmDisplay(shares[0])} XLM`, second: `${formatXlmDisplay(shares[1])} XLM` })}`;
   // Source payout rows carry their date ("12 Oct 2026"); contribution rows do not.
   const dayOf = (event: { time?: string | null; ledger: number }) => event.time
     ? new Date(event.time).toLocaleDateString(({ en: "en-GB", tl: "fil-PH", id: "id-ID", vi: "vi-VN" } as const)[locale], { day: "numeric", month: "short", year: "numeric" })
@@ -534,19 +535,21 @@ export default function DisasterControls({
             <>
               {(activityFilter === "all" || activityFilter === "out") && (
                 <section className={styles.vaultPayouts} aria-label={copy("Partner payouts")}>
-                  {payoutsHeader(payoutEvents.length ? `${formatXlmDisplay(payoutEvents.reduce((sum, event) => sum + BigInt(event.amount ?? "0"), 0n).toString())} XLM` : undefined)}
+                  {payoutsHeader(payoutEvents.length ? `${formatXlmDisplay(sumStroops(payoutEvents.map(event => event.amount)))} XLM` : undefined)}
                   {payoutEvents.length === 0 ? <p className={styles.activityEmpty}>{feed.complete ? copy("No payouts yet") : t("No payouts in the last {days} days", { days: feed.windowDays })}</p> : payoutEvents.map(event => {
                     const recipients = "recipients" in event && event.recipients?.length ? event.recipients
                       : event.counterparty ? [{ wallet: event.counterparty, amount: event.amount ?? "0" }] : [];
-                    const amount = event.amount === null ? `${event.hash.slice(0, 9)}…` : `−${formatStroops(event.amount)} XLM`;
+                    // A list row reads like money (two decimals); the exact amount is on Stellar Expert.
+                    const amount = vaultRowAmount(event.amount, "out") ?? `${event.hash.slice(0, 9)}…`;
+                    // Source .vault-payout: the label and its line on the left, the amount over its date on the right.
                     return <div key={event.id} className={vault.payoutRow} aria-label={t("Payout. Two assigned partner wallets. {amount}.", { amount })}>
                       <div className={vault.payoutHead}>
-                        <span><strong>{copy("Pair payout")}</strong><br /><small>{dayOf(event)}</small></span>
-                        <b>{amount}</b>
+                        <span><strong>{copy("Pair payout")}</strong><small>{copy("Two assigned partner wallets")}</small></span>
+                        <span className={vault.payoutAmount}><b title={vaultExactAmount(event.amount) ?? undefined}>{amount}</b><small>{dayOf(event)}</small></span>
                       </div>
                       {recipients.map((partner, index) => <Link key={partner.wallet} className={vault.payoutPartner} href={`/ngo/${partner.wallet}`}
-                        aria-label={t("Partner {n} · {wallet} · {amount} XLM", { n: index + 1, wallet: shortAddress(partner.wallet) ?? "", amount: formatStroops(partner.amount) })}>
-                        <em>{copy("Partner")}</em><span>{t("To {wallet}", { wallet: shortAddress(partner.wallet) ?? "" })} · {formatStroops(partner.amount)} XLM</span>
+                        aria-label={t("Partner {n} · {wallet} · {amount} XLM", { n: index + 1, wallet: shortAddress(partner.wallet) ?? "", amount: formatXlmDisplay(partner.amount) })}>
+                        <em>{copy("Partner")}</em><span>{t("To {wallet}", { wallet: shortAddress(partner.wallet) ?? "" })} · {formatXlmDisplay(partner.amount)} XLM</span>
                         <RiArrowRightSLine size={16} className={vault.chev} aria-hidden="true" />
                       </Link>)}
                     </div>;
@@ -563,8 +566,9 @@ export default function DisasterControls({
                       const detail = causeFee
                         ? t("1% fee · Stage {n} released to the Vault", { n: (event.stageIndex ?? 0) + 1 })
                         : copy("Direct contribution to the Disaster Vault");
-                      const amount = event.amount === null ? `${event.hash.slice(0, 9)}…` : `+${formatStroops(event.amount)} XLM`;
-                      const content = <><span><strong>{donor}</strong><small>{detail}</small></span><b>{amount}</b></>;
+                      const amount = vaultRowAmount(event.amount, "in") ?? `${event.hash.slice(0, 9)}…`;
+                      const estimate = event.amount ? formatMarketValue(event.amount, prices, currency) : null;
+                      const content = <><span><strong>{donor}</strong><small>{detail}</small></span><b title={vaultExactAmount(event.amount) ?? undefined}>{amount}{estimate ? <small className={vault.rowEstimate}>≈ {estimate}</small> : null}</b></>;
                       const causeLink = causeFee ? `/cause/v2-${event.causeId}` : null;
                       return causeLink
                         ? <Link key={event.id} className={styles.vaultActivityRow} href={causeLink} aria-label={`${donor}. ${detail}. ${amount}.`}>{content}</Link>
