@@ -1,7 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import PrototypeCausesScreen from "@/components/screens/PrototypeCausesScreen";
+import { useMarketPrices } from "@/components/MarketPricesProvider";
 import { validateMarketPrices, type MarketPriceResult } from "@/lib/market-prices";
 import type { CauseV1CatalogCause, CauseV1CatalogResult } from "@/lib/cause-v1-catalog";
 import type { CauseV2CatalogCause, CauseV2CatalogResult } from "@/lib/cause-v2-catalog";
@@ -180,32 +181,39 @@ function toCauseView(cause: CauseV2CatalogCause, now: string, prices: MarketPric
   };
 }
 
+/** Card views from the verified catalog rows at the current quote; the organizer rating sums all of an organizer's causes. */
+export function catalogCauseViews(catalog: { causes: CatalogRow[]; now: string }, prices: MarketPriceResult | null): PrototypeCause[] {
+  const ratings = new Map<string, RatingTotals[]>();
+  for (const { cause } of catalog.causes) {
+    if (!cause.ratings) continue;
+    const previous = ratings.get(cause.creatorWallet) ?? [];
+    previous.push(cause.ratings);
+    ratings.set(cause.creatorWallet, previous);
+  }
+  const figures = new Map(Array.from(ratings, ([wallet, totals]) => [wallet, organizerRating(totals)]));
+  return catalog.causes.map(({ cause, source }) => toCauseView(cause, catalog.now, prices, source, figures.get(cause.creatorWallet) ?? null));
+}
+
 export default function CauseV1CausesScreen({ initialSavedOnly = false, categorySlugParam }: { initialSavedOnly?: boolean; categorySlugParam?: string }) {
-  const [causes, setCauses] = useState<PrototypeCause[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [catalog, setCatalog] = useState<{ causes: CatalogRow[]; now: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
+  // The app's one shared quote (MarketPricesProvider), not a second request: the cards wait for its first answer so
+  // a figure never switches unit under the reader, then follow it as it refreshes or ages.
+  const { prices: marketPrices, loading: pricesLoading } = useMarketPrices();
+  const prices = useMemo(() => {
+    const checked = validateMarketPrices(marketPrices);
+    return checked.status === "unavailable" ? null : checked;
+  }, [marketPrices]);
+  const quoteSettled = prices !== null || !pricesLoading;
+  const causes = useMemo(() => catalog ? catalogCauseViews(catalog, prices) : [], [catalog, prices]);
+  const loading = !error && (catalog === null || !quoteSettled);
 
   const refresh = useCallback(async (signal: AbortSignal) => {
-    const [catalog, market] = await Promise.all([
-      readCatalog(signal),
-      fetch("/api/market-prices", { credentials: "same-origin", cache: "no-store", signal })
-        .then(async response => response.ok ? validateMarketPrices(await response.json()) : null)
-        .catch(() => null),
-    ]);
-    const prices = market?.status === "unavailable" ? null : market;
+    const result = await readCatalog(signal);
     if (signal.aborted) return;
-    const ratings = new Map<string, RatingTotals[]>();
-    for (const { cause } of catalog.causes) {
-      if (!cause.ratings) continue;
-      const previous = ratings.get(cause.creatorWallet) ?? [];
-      previous.push(cause.ratings);
-      ratings.set(cause.creatorWallet, previous);
-    }
-    const figures = new Map(Array.from(ratings, ([wallet, totals]) => [wallet, organizerRating(totals)]));
-    setCauses(catalog.causes.map(({ cause, source }) => toCauseView(cause, catalog.now, prices, source, figures.get(cause.creatorWallet) ?? null)));
+    setCatalog(result);
     setError(null);
-    setLoading(false);
   }, []);
 
   useEffect(() => {
@@ -215,12 +223,11 @@ export default function CauseV1CausesScreen({ initialSavedOnly = false, category
       void refresh(signal).catch(cause => {
         if (controller.signal.aborted) return;
         setError(cause instanceof Error ? cause.message : "The Causes catalog is unavailable. Refresh and try again.");
-        setLoading(false);
       });
     }, 0);
     return () => { window.clearTimeout(timer); controller.abort(); };
   }, [attempt, refresh]);
 
   return <PrototypeCausesScreen live initialSavedOnly={initialSavedOnly} categorySlugParam={categorySlugParam} causes={causes}
-    loading={loading} loadError={error} onRetry={() => { setLoading(true); setError(null); setAttempt(value => value + 1); }} />;
+    loading={loading} loadError={error} onRetry={() => { setCatalog(null); setError(null); setAttempt(value => value + 1); }} />;
 }

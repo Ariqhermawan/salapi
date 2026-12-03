@@ -1,0 +1,9 @@
+/* Section loading placeholders: the shape of what is coming, shimmering (globals .sl-skel, which stands still under
+   prefers-reduced-motion). Only the section that waits draws these; the screen around it is already there. */
+.line { display: block; max-width: 100%; border-radius: 6px; }
+.center { margin-inline: auto; }
+.rows { display: grid; gap: 4px; padding: 4px 0; }
+.row { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 8px 16px; }
+.dot { display: block; width: 40px; height: 40px; flex: none; border-radius: 50%; }
+.text { display: grid; min-width: 0; flex: 1; gap: 8px; }
+.figure { display: block; width: 64px; height: 14px; flex: none; border-radius: 6px; }

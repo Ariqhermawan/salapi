@@ -1,0 +1,220 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { runInNewContext } from "node:vm";
+import ts from "typescript";
+import { memoizeSuccess } from "../lib/server/memoize-success.ts";
+import { FEATURED_DISASTER_UNAVAILABLE, validFeaturedDisaster } from "../lib/featured-disaster.ts";
+import { homeVaultBalance } from "../lib/home-vault.ts";
+import { splitStroopsEqually } from "../lib/split-stroops.ts";
+import { tabsToWarm, WARM_TABS } from "../lib/ui/app-tabs.ts";
+
+// Owner feedback (4 Dec 2026): sections load on their own and nothing makes the whole screen wait. These tests pin the
+// read-path pieces behind that: shared deployment checks, public GETs beside Server Actions, edge caching that never
+// keeps a failure or a stale quote, and the SDK-free Vault split.
+
+const source = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
+const compile = (path: string) => ts.transpileModule(source(path), {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX },
+}).outputText;
+function route(path: string, dependencies: Record<string, unknown>) {
+  const exports = {} as { GET(request: Request): Promise<Response> };
+  runInNewContext(compile(path), { exports, URL, Response,
+    require(name: string) { if (!(name in dependencies)) throw new Error(`Unexpected dependency ${name}`); return dependencies[name]; },
+  });
+  return exports.GET;
+}
+function deferred<T>() {
+  let resolve!: (value: T) => void, reject!: (error: Error) => void;
+  const promise = new Promise<T>((yes, no) => { resolve = yes; reject = no; });
+  return { promise, resolve, reject };
+}
+
+test("a deployment check is shared while in flight, kept for its lifetime, and a failure is never kept", async () => {
+  let now = 1_000;
+  let reads = 0;
+  let gate = deferred<string>();
+  const check = memoizeSuccess(() => { reads++; return gate.promise; }, 60_000, () => now);
+  const first = check(), second = check();
+  assert.equal(reads, 1, "concurrent callers share one read");
+  gate.resolve("CONTRACT");
+  assert.deepEqual(await Promise.all([first, second]), ["CONTRACT", "CONTRACT"]);
+  now += 59_999;
+  assert.equal(await check(), "CONTRACT");
+  assert.equal(reads, 1, "kept for the lifetime");
+  now += 1;
+  gate = deferred<string>();
+  const expired = check();
+  assert.equal(reads, 2, "read again once the lifetime is over");
+  gate.reject(new Error("RPC down"));
+  await assert.rejects(expired, /RPC down/);
+  gate = deferred<string>();
+  const retry = check();
+  assert.equal(reads, 3, "a failure is not kept: the next caller reads again");
+  gate.resolve("CONTRACT");
+  assert.equal(await retry, "CONTRACT");
+  check.reset();
+  gate = deferred<string>();
+  void check();
+  assert.equal(reads, 4);
+});
+
+test("only immutable deployment facts are memoized, not balances, totals or campaigns", () => {
+  for (const path of ["../lib/server/causeCampaignV1.ts", "../lib/server/causeCampaignV2.ts"]) {
+    const code = source(path);
+    const memoized = [...code.matchAll(/memoizeSuccess\((\w+)/g)].map(match => match[1]);
+    assert.ok(memoized.length === 1, `${path}: one memoized read`);
+    assert.match(memoized[0], /^readVerifiedCauseV[12]Deployment$/, path);
+  }
+  const v2 = source("../lib/server/causeCampaignV2.ts");
+  // The catalog page's independent reads overlap.
+  assert.match(v2, /const \[now, catalog\] = await Promise\.all\(\[readContract\(contractId, "clock"\),\s*readPublishedCauseV2CatalogMetadata/);
+  assert.match(v2, /const trendingRead = catalog\.rows\.length \? readCauseV1Trending\(contractId\)\.catch\(\(\) => null\)/);
+  assert.match(v2, /const usernameRead = readContract\(CONTRACTS\.usernameRegistry, "username_of", \[sc\.addr\(campaign\.config\.creator\)\]\)\.catch/);
+});
+
+test("public reads let Vercel's edge keep only verified answers, and browsers always ask again", async () => {
+  const ok = { ok: true, page: { causes: [] } };
+  const failed = { ok: false, error: "The Causes catalog is unavailable. Refresh and try again." };
+  for (const [path, module, name] of [
+    ["../app/api/public/cause-campaign-v2/catalog/route.ts", "@/lib/server/causeCampaignV2", "publicCauseV2Catalog"],
+    ["../app/api/public/cause-campaign-v1/catalog/route.ts", "@/lib/server/causeCampaignV1", "publicCauseV1Catalog"],
+  ] as const) {
+    let result: unknown = ok;
+    const get = route(path, { [module]: { [name]: async () => result } });
+    const good = await get(new Request("https://fixture.invalid/api/catalog"));
+    assert.equal(good.status, 200);
+    assert.equal(good.headers.get("Cache-Control"), "no-store");
+    assert.equal(good.headers.get("Vercel-CDN-Cache-Control"), "max-age=10, stale-while-revalidate=20");
+    result = failed;
+    const bad = await get(new Request("https://fixture.invalid/api/catalog"));
+    assert.equal(bad.status, 503);
+    assert.equal(bad.headers.get("Cache-Control"), "no-store");
+    assert.equal(bad.headers.get("Vercel-CDN-Cache-Control"), null, `${path}: a failure is never kept`);
+    const invalid = await get(new Request("https://fixture.invalid/api/catalog?viewer=me"));
+    assert.equal(invalid.status, 400);
+    assert.equal(invalid.headers.get("Vercel-CDN-Cache-Control"), null);
+  }
+});
+
+test("a market quote is kept at the edge only when fresh and never for a manual refresh", async () => {
+  const fresh = { status: "fresh", source: "CoinGecko", fetchedAt: 1, assets: {} };
+  let quote: unknown = fresh;
+  const get = route("../app/api/market-prices/route.ts", { "@/lib/server/marketPrices": { getMarketPrices: async () => quote } });
+  const kept = await get(new Request("https://salapi.app/api/market-prices"));
+  assert.equal(kept.headers.get("Cache-Control"), "no-store");
+  assert.equal(kept.headers.get("Vercel-CDN-Cache-Control"), "max-age=15, stale-while-revalidate=45");
+  const manual = await get(new Request("https://salapi.app/api/market-prices?refresh=1"));
+  assert.equal(manual.headers.get("Vercel-CDN-Cache-Control"), null);
+  for (const status of ["stale", "unavailable"]) {
+    quote = { ...fresh, status };
+    const response = await get(new Request("https://salapi.app/api/market-prices"));
+    assert.equal(response.headers.get("Vercel-CDN-Cache-Control"), null, `a ${status} quote reaches the function every time`);
+  }
+});
+
+test("the Vault's running disaster and Home's pool balance are public GETs, kept at the edge only when verified", async () => {
+  let featured: unknown = { ok: true, featured: null };
+  const feed = route("../app/api/public/cause-campaign-v2/featured-disaster/route.ts", {
+    "@/lib/server/causeCampaignV2": { publicCauseV2FeaturedDisaster: async () => featured },
+  });
+  const good = await feed(new Request("https://fixture.invalid/api/public/cause-campaign-v2/featured-disaster"));
+  assert.equal(good.status, 200); assert.equal(good.headers.get("Vercel-CDN-Cache-Control"), "max-age=10, stale-while-revalidate=20");
+  featured = { ok: false, error: FEATURED_DISASTER_UNAVAILABLE };
+  const bad = await feed(new Request("https://fixture.invalid/api/public/cause-campaign-v2/featured-disaster"));
+  assert.equal(bad.status, 503); assert.equal(bad.headers.get("Vercel-CDN-Cache-Control"), null);
+  assert.equal((await feed(new Request("https://fixture.invalid/api/public/cause-campaign-v2/featured-disaster?x=1"))).status, 400);
+
+  let balance: unknown = { ok: true, balance: "156501600000" };
+  const pool = route("../app/api/public/disaster-vault/route.ts", { "@/lib/server/disasterV4Pool": { readDisasterV4PublicBalance: async () => balance } });
+  const read = await pool(new Request("https://fixture.invalid/api/public/disaster-vault"));
+  assert.deepEqual(await read.json(), { ok: true, balance: "156501600000" });
+  assert.equal(read.headers.get("Vercel-CDN-Cache-Control"), "max-age=10, stale-while-revalidate=20");
+  balance = { ok: false };
+  const down = await pool(new Request("https://fixture.invalid/api/public/disaster-vault"));
+  assert.equal(down.status, 503); assert.equal(down.headers.get("Vercel-CDN-Cache-Control"), null);
+});
+
+test("the featured disaster and the pool balance are accepted only in their verified shapes", () => {
+  const featured = { id: "4", title: "Flood relief in Bekasi", summary: "Kits.", story: "Kits for 40 families.", location: "Bekasi, ID",
+    coverSrc: "https://cdn.fixture/a.jpg", media: [{ url: "https://cdn.fixture/a.jpg", cover: true }], goal: "100000000", raised: "2500000",
+    createdAt: "1799990000", state: "Funding" };
+  assert.deepEqual(validFeaturedDisaster({ ok: true, featured }), { ok: true, featured });
+  assert.deepEqual(validFeaturedDisaster({ ok: true, featured: null }), { ok: true, featured: null });
+  const local = { ...featured, coverSrc: "/prototype-causes/campaign-bantayan.jpg", media: [{ url: "/prototype-causes/campaign-bantayan.jpg", cover: true }] };
+  assert.deepEqual(validFeaturedDisaster({ ok: true, featured: local }), { ok: true, featured: local }, "a same-origin path is accepted");
+  for (const broken of [{ ...featured, raised: "1.5" }, { ...featured, coverSrc: "http://cdn.fixture/a.jpg" }, { ...featured, id: "0" },
+    { ...featured, media: [] }, { ...featured, media: [{ url: "javascript:alert(1)", cover: true }] }, { ...featured, title: " " },
+    { ...featured, coverSrc: "//elsewhere.example/a.jpg" }])
+    assert.deepEqual(validFeaturedDisaster({ ok: true, featured: broken }), { ok: false, error: FEATURED_DISASTER_UNAVAILABLE });
+  assert.deepEqual(validFeaturedDisaster("nope"), { ok: false, error: FEATURED_DISASTER_UNAVAILABLE });
+  assert.equal(homeVaultBalance({ ok: true, balance: "156501600000" }), "156501600000");
+  for (const body of [{ ok: true, balance: "-1" }, { ok: true, balance: 15 }, { ok: false }, null, [], { ok: true, balance: "01" }])
+    assert.equal(homeVaultBalance(body), null);
+});
+
+test("Home reads its wallet in one Server Action and its Vault tile with a GET, never three queued actions", () => {
+  const home = source("../app/page.tsx");
+  assert.match(home, /await homeWalletOverview\(\)/);
+  assert.match(home, /readHomeVaultBalance\(request\.signal\)/);
+  assert.doesNotMatch(home, /disasterV4State|walletState\(\)|myHandle\(\)/);
+  const action = source("../app/home-read-actions.ts");
+  assert.match(action, /^"use server";/);
+  assert.match(action, /await Promise\.allSettled\(\[walletState\(\), myHandle\(\)\]\)/);
+  const vault = source("../components/screens/TransparencyScreen.tsx");
+  assert.match(vault, /readFeaturedDisaster\(\)\.then\(setFeaturedResponse/);
+  assert.doesNotMatch(vault, /disasterV4FeaturedResponse/);
+});
+
+test("the Vault ships without the Stellar SDK: a pure stroop split and an evidence appendix fetched on open", () => {
+  assert.deepEqual(splitStroopsEqually("5"), [2n, 3n]);
+  assert.deepEqual(splitStroopsEqually("16061538"), [8_030_769n, 8_030_769n]);
+  for (const value of ["-1", "1.5", 1, null]) assert.equal(splitStroopsEqually(value), null);
+  assert.doesNotMatch(source("../lib/split-stroops.ts"), /^\s*import\b/m);
+  for (const path of ["../components/screens/TransparencyScreen.tsx", "../components/DisasterControls.tsx", "../components/DisasterPartnersV4.tsx"]) {
+    const code = source(path);
+    assert.doesNotMatch(code, /from "@\/lib\/disaster"/, `${path} must not import the SDK-backed validator module`);
+    assert.doesNotMatch(code, /^import[^;]*from "@\/components\/screens\/CampaignScreen"/m, `${path} must not import the SDK-backed archive screen statically`);
+  }
+  const vault = source("../components/screens/TransparencyScreen.tsx");
+  assert.match(vault, /const CampaignEvidence = dynamic\(\(\) => import\("@\/components\/screens\/CampaignScreen"\)/);
+  assert.match(vault, /\{opened \? children : null\}/);
+});
+
+test("only data-free tab screens are warmed in full; Create keeps its session check on the server", () => {
+  assert.deepEqual([...WARM_TABS], ["/app", "/causes", "/activity", "/you"]);
+  assert.deepEqual(tabsToWarm("/"), ["/causes", "/activity", "/you"]);
+  assert.deepEqual(tabsToWarm("/you"), ["/app", "/causes", "/activity"]);
+  assert.ok(!tabsToWarm("/vault").includes("/create" as never));
+  for (const [tab, page] of [["/causes", "../app/causes/page.tsx"], ["/activity", "../app/activity/page.tsx"], ["/you", "../app/you/page.tsx"]] as const) {
+    const code = source(page);
+    assert.doesNotMatch(code, /\bawait\b|cookies\(|headers\(|createSupabaseServer|readContract/, `${tab}'s server part must carry no data to be kept in a prefetch`);
+  }
+  assert.match(source("../app/app/page.tsx"), /^"use client";/);
+});
+
+test("the cause page streams Activity and has a route-level frame; the landing veil does not wait for figures", () => {
+  const page = source("../app/cause/[id]/page.tsx");
+  assert.match(page, /const activity = publicCauseV2Activity\(result\.contractId, result\.campaign\)\.catch\(\(\) => CAUSE_V2_ACTIVITY_EMPTY\);/);
+  assert.doesNotMatch(page, /await Promise\.all\(\[[^\]]*publicCauseV2Activity/);
+  const detail = source("../components/screens/CauseV2DetailScreen.tsx");
+  assert.match(detail, /<ActivitySection donorCount=\{campaign\.donorCount\} activity=\{activity\}[\s\S]*loadingLabel=\{t\("Loading activity…"\)\}/);
+  assert.match(detail, /if \(!isPending\(activity\)\) return <CauseActivityFeed activity=\{activity\} \{\.\.\.feed\} \/>;/,
+    "a plain value renders without a boundary, as before");
+  assert.match(detail, /const ActivitySection = memo\(/);
+  assert.match(source("../app/cause/[id]/loading.tsx"), /<CauseDetailLoading \/>/);
+  assert.match(source("../app/organizer/[username]/loading.tsx"), /<OrganizerLoading \/>/);
+  const landing = source("../public/landing/landing.js");
+  const heroReady = landing.slice(landing.indexOf("const heroReady"), landing.indexOf("void revealWhen"));
+  assert.doesNotMatch(heroReady, /stats/i, "the hero veil waits for fonts and artwork, not for the Testnet figures");
+  assert.match(source("../public/landing/lp.css"), /\.lp-stats\[data-state='loading'\] dd \{ visibility: visible;[^}]*animation: lp-stat-shimmer/);
+});
+
+test("every skeleton shimmer stands still under reduced motion and speaks one translated loading line", () => {
+  const globals = source("../app/globals.css");
+  assert.match(globals, /@media \(prefers-reduced-motion: reduce\) \{\s*\.sl-rise[^}]*\}\s*\.sl-skel \{ animation: none; \}/);
+  const skeleton = source("../components/ui/LoadingSkeleton.tsx");
+  assert.match(skeleton, /role="status" aria-busy="true"/);
+  assert.match(skeleton, /<span className="sr-only">\{label\}<\/span>/);
+  assert.match(skeleton, /sl-skel/);
+});

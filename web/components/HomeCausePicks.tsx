@@ -108,11 +108,15 @@ export default function HomeCausePicks({ causes, listed = null, now, loading, un
       {categories.length > 2 && <CategoryPicker categories={categories} value={category} onChange={changeCategory} copy={copy} />}
       {(causes.length > 0 || listed === true) && <Link href={browseHref}>{copy("See all")}</Link>}
     </div>
-    {loading || unavailable ? <section className={styles.state} aria-labelledby="prototype-home-causes">
-      <div role="status">{copy(loading ? "Loading Testnet causes…" : "Causes could not be loaded. Please try again.")}</div>
-      {unavailable && <button type="button" onClick={onRetry}>{copy("Retry")}</button>}
+    {loading ? <div className={styles.picks} data-count={3} role="status" aria-busy="true" data-testid="home-cause-picks-loading">
+      {/* The three pick tiles shimmer in their places while the Testnet catalog is read. */}
+      <span className="sr-only">{copy("Loading Testnet causes…")}</span>
+      {[0, 1, 2].map(key => <span key={key} className={`${styles.tileSkeleton} sl-skel`} aria-hidden="true" />)}
+    </div> : unavailable ? <section className={styles.state} aria-labelledby="prototype-home-causes">
+      <div role="status">{copy("Causes could not be loaded. Please try again.")}</div>
+      <button type="button" onClick={onRetry}>{copy("Retry")}</button>
     </section> : picks.length > 0 ? <div className={styles.picks} data-count={picks.length} data-testid="home-cause-picks">
-      {picks.map(({ kind, cause }) => {
+      {picks.map(({ kind, cause }, index) => {
         const { label, Icon } = PICKS[kind];
         const progress = homeCauseProgress(cause);
         const progressLabel = new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 2 }).format(progress / 100);
@@ -121,8 +125,9 @@ export default function HomeCausePicks({ causes, listed = null, now, loading, un
           onClick={() => openPeek(kind, cause.id)}>
           {cause.coverSrc ? <>
             {/* Catalog covers are validated public media on the configured origin. */}
+            {/* The first (largest) tile is usually Home's largest paint: fetch its cover first. */}
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img className={styles.cover} src={cause.coverSrc} alt="" />
+            <img className={styles.cover} src={cause.coverSrc} alt="" fetchPriority={index === 0 ? "high" : undefined} />
             <span className={styles.shade} aria-hidden="true" />
           </> : <span className={`${styles.cover} ${styles.noPhoto}`} aria-hidden="true"><CategoryArt name={cause.category} /></span>}
           <span className={styles.tag}><Icon size={14} aria-hidden="true" />{copy(label)}</span>

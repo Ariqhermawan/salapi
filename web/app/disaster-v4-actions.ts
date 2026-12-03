@@ -1,7 +1,7 @@
 "use server";
 
 import { Address, FeeBumpTransaction, Networks, StrKey, Transaction, TransactionBuilder, nativeToScVal, rpc, scValToNative, xdr } from "@stellar/stellar-sdk";
-import { causeCampaignV2Id, disasterId, disasterV4Id, readContract, invokeAs, prepareContractCallAs, submitPreparedContractCallAs, sc, txLink, stroopsToPesos, fmtPeso, RPC_URL, CONTRACTS } from "@/lib/server/stellar";
+import { causeCampaignV2Id, disasterId, readContract, invokeAs, prepareContractCallAs, submitPreparedContractCallAs, sc, txLink, stroopsToPesos, fmtPeso, RPC_URL, CONTRACTS } from "@/lib/server/stellar";
 import { currentWalletPublicKey, getAuthenticatedSigner } from "@/lib/server/userWallet";
 import { disasterError, disasterProposalId, requireDisasterMembership } from "@/lib/disaster";
 import { readDisasterV4Activity } from "@/lib/server/disasterV4Activity";
@@ -11,10 +11,9 @@ import { readAccountSpending } from "@/lib/server/accountSpending";
 import { insufficientBalanceResult, spendShortfall, stellarBalanceFailure, stellarFailure, submitFailure, unknownFeeShortfall } from "@/lib/spend-check";
 import { isLocalPreview } from "@/lib/local-preview";
 import { publicCauseV2FeaturedDisaster } from "@/lib/server/causeCampaignV2";
+import { disasterV4Deployment, validDisasterV4Status } from "@/lib/server/disasterV4Pool";
 
-type Config = { signers: string[]; token: string; cap_bps: number; timelock_ledgers: number };
 type Assignment = { first: string; second: string; first_accepted: boolean; second_accepted: boolean };
-type Status = { balance: bigint; spent_24h: bigint; cap: bigint; allowance: bigint; paused: boolean; epoch: bigint; ledger: number; next_id: bigint };
 type Proposal = { id: bigint; proposer: string; action: unknown; approvals: string[]; ready_ledger: number | null; executed: boolean; epoch: bigint };
 const MAX_AMOUNT = pesosToStroopsExact("1000000000")!;
 
@@ -24,25 +23,9 @@ function validReleaseId(value: unknown): value is string {
 function address(value: unknown): value is string {
   return typeof value === "string" && StrKey.isValidEd25519PublicKey(value);
 }
-async function deployment() {
-  const id = disasterV4Id();
-  if (!id) throw new Error("Disaster Vault v4 is awaiting deployment configuration");
-  const [version, raw] = await Promise.all([readContract(id, "version"), readContract(id, "config")]);
-  const cfg = raw as Config;
-  if (version !== 4 || !cfg || !Array.isArray(cfg.signers) || cfg.signers.length !== 3
-    || !cfg.signers.every(address) || new Set(cfg.signers).size !== 3 || cfg.token !== CONTRACTS.tokenXlmSac
-    || cfg.cap_bps !== 2000 || cfg.timelock_ledgers !== 20)
-    throw new Error("Configured contract does not match the Disaster Vault v4 Testnet controls");
-  return { id, cfg };
-}
-function validStatus(raw: unknown): raw is Status {
-  const value = raw as Partial<Status> | null;
-  return !!value && typeof value.balance === "bigint" && value.balance >= 0n
-    && typeof value.spent_24h === "bigint" && value.spent_24h >= 0n
-    && typeof value.cap === "bigint" && value.cap >= 0n && typeof value.allowance === "bigint"
-    && value.allowance >= 0n && typeof value.paused === "boolean" && typeof value.epoch === "bigint"
-    && Number.isSafeInteger(value.ledger) && typeof value.next_id === "bigint";
-}
+// The deployment check and status validator are shared with the public pool read (lib/server/disasterV4Pool.ts).
+const deployment = disasterV4Deployment;
+const validStatus = validDisasterV4Status;
 
 export async function disasterV4State() {
   if (isLocalPreview) return { ok: false as const, error: "Local preview does not read the live disaster pool." };

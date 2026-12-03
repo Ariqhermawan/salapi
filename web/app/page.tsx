@@ -1,8 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { myHandle, walletState } from "@/app/actions";
-import { disasterV4State } from "@/app/disaster-v4-actions";
+import { homeWalletOverview } from "@/app/home-read-actions";
+import { readHomeVaultBalance } from "@/lib/home-vault";
 import { requireWalletState } from "@/lib/wallet-state";
 import { openHomeCauses, readHomeListedCauses, readPublicHomeCauses, type HomeCauseCatalog, type HomeListedCauses } from "@/lib/home-campaigns";
 import { isLocalPreview } from "@/lib/local-preview";
@@ -27,29 +27,25 @@ function LiveHome() {
     status: "loading", causes: [], now: "0",
   });
   const walletRequest = useRef(0);
-  const vaultRequest = useRef(0);
+  const vaultRequest = useRef<AbortController | null>(null);
   const catalogRequest = useRef<AbortController | null>(null);
 
+  // Each section reads on its own and fills when its read finishes: the wallet card (one Server Action for balance and
+  // @username), the cause picks and the Vault tile (public GETs). None waits for another.
   const loadWallet = useCallback(async () => {
     const request = ++walletRequest.current;
     setWalletError("");
-    const balance = async () => {
-      try {
-        const state = requireWalletState(await walletState());
-        if (request === walletRequest.current) setWallet(state);
-      } catch {
-        if (request === walletRequest.current) setWalletError("Your wallet balance is unavailable.");
-      }
-    };
-    const identity = async () => {
-      try {
-        const name = await myHandle();
-        if (request === walletRequest.current) setHandle(name);
-      } catch {
-        if (request === walletRequest.current) setHandle(null);
-      }
-    };
-    await Promise.all([balance(), identity()]);
+    try {
+      const { wallet: state, handle: name } = await homeWalletOverview();
+      if (request !== walletRequest.current) return;
+      setHandle(name);
+      try { setWallet(requireWalletState(state)); }
+      catch { setWalletError("Your wallet balance is unavailable."); }
+    } catch {
+      if (request !== walletRequest.current) return;
+      setHandle(null);
+      setWalletError("Your wallet balance is unavailable.");
+    }
   }, []);
 
   const loadCatalog = useCallback(async () => {
@@ -70,15 +66,17 @@ function LiveHome() {
   }, []);
 
   const loadVault = useCallback(async () => {
-    const request = ++vaultRequest.current;
+    vaultRequest.current?.abort();
+    const request = new AbortController();
+    vaultRequest.current = request;
     setVaultLoading(true);
     try {
-      const state = await disasterV4State();
-      if (request === vaultRequest.current) setVaultBalanceStroops(state.ok ? state.status.balance : null);
+      const balance = await readHomeVaultBalance(request.signal);
+      if (!request.signal.aborted) setVaultBalanceStroops(balance);
     } catch {
-      if (request === vaultRequest.current) setVaultBalanceStroops(null);
+      if (!request.signal.aborted) setVaultBalanceStroops(null);
     } finally {
-      if (request === vaultRequest.current) setVaultLoading(false);
+      if (!request.signal.aborted) setVaultLoading(false);
     }
   }, []);
 
@@ -87,7 +85,7 @@ function LiveHome() {
     return () => {
       clearTimeout(task);
       walletRequest.current++;
-      vaultRequest.current++;
+      vaultRequest.current?.abort();
       catalogRequest.current?.abort();
     };
   }, [loadWallet, loadCatalog, loadVault]);

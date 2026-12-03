@@ -9,7 +9,8 @@ import { causeV1SignedInState } from "@/app/cause-v1-actions";
 import AccountAvatar from "@/components/AccountAvatar";
 import OrganizerRating from "@/components/ui/OrganizerRating";
 import { Btn, PoweredByStellar } from "@/components/ui/kit";
-import { FeaturedCard, SmallCard } from "./PrototypeCausesScreen";
+import { CatalogSkeleton, FeaturedCard, SmallCard } from "./PrototypeCausesScreen";
+import { SkeletonLine, SkeletonRows } from "@/components/ui/LoadingSkeleton";
 import { CauseV1ReportSheet, submitCauseV1Report } from "./CauseV1DetailScreen";
 import { useMarketPrices } from "@/components/MarketPricesProvider";
 import { causeCardAmounts, formatUsdCents } from "@/lib/ui/cause-amounts";
@@ -385,12 +386,12 @@ export default function OrganizerProfileScreen({ handle, address, preview = fals
       <dl className={styles.figures}>
         <div className={styles.leadFigure}>
           <dt>{c("Total raised")} {hasData && <button type="button" aria-label={c("How Total raised adds up")} aria-haspopup="dialog" onClick={() => setOption("total", "open")}><Info size={17} weight="fill" aria-hidden="true" /></button>}</dt>
-          <dd>{hasData ? format(total) : "—"}</dd>
+          <dd>{hasData ? format(total) : loading ? <SkeletonLine width={120} height={32} center /> : "—"}</dd>
           <small>{preview ? c("Across the example causes shown") : c("Across every cause on this page")}</small>
         </div>
-        <div><dd>{hasData ? completed.length : "—"}</dd><dt>{c("Causes finished")}</dt></div>
-        <div><dd>{hasData ? proofs : "—"}</dd><dt>{c("Proofs documented")}</dt></div>
-        <div><dd>{rating?.figure ? <OrganizerRating figure={rating.figure} count={rating.count} /> : hasData ? c("None") : "—"}</dd><dt>{c("Rating")}</dt></div>
+        <div><dd>{hasData ? completed.length : loading ? <SkeletonLine width={32} height={24} center /> : "—"}</dd><dt>{c("Causes finished")}</dt></div>
+        <div><dd>{hasData ? proofs : loading ? <SkeletonLine width={32} height={24} center /> : "—"}</dd><dt>{c("Proofs documented")}</dt></div>
+        <div><dd>{rating?.figure ? <OrganizerRating figure={rating.figure} count={rating.count} /> : hasData ? c("None") : loading ? <SkeletonLine width={48} height={24} center /> : "—"}</dd><dt>{c("Rating")}</dt></div>
       </dl>
     </section>
 
@@ -427,7 +428,8 @@ export default function OrganizerProfileScreen({ handle, address, preview = fals
             <div className={styles.completed} data-list={list || undefined}>
               {completed.map(cause => <SmallCard key={cause.card.id} cause={cause.card} href={cause.href} byline={false} live={!preview} list={list} />)}
             </div>
-          </> : !loading && <div className={styles.emptyCard}><h2>{c("No completed causes yet")}</h2></div>}
+          </> : loading ? <CatalogSkeleton part="grid" label={c("Loading organizer causes…")} />
+            : <div className={styles.emptyCard}><h2>{c("No completed causes yet")}</h2></div>}
         </section> : <section>
           <header className={styles.sectionHeader}><h2>{c("Work being supported now")}</h2><p>{c("Funds, the organizer benefit, proof and donor comments can be read before you give.")}</p></header>
           {running.length ? <>
@@ -448,15 +450,16 @@ export default function OrganizerProfileScreen({ handle, address, preview = fals
               {running.map((cause, index) => <button type="button" key={cause.card.id} aria-label={c("Cause {n} of {total}", { n: index + 1, total: running.length })}
                 aria-current={index === shown || undefined} onClick={() => goToSlide(index)} />)}
             </div>}
-          </> : !loading && <div className={styles.emptyCard}><h2>{c("No live causes")}</h2><p>{c("Nothing from this organizer is open right now.")}</p></div>}
+          </> : loading ? <CatalogSkeleton part="featured" label={c("Loading organizer causes…")} />
+            : <div className={styles.emptyCard}><h2>{c("No live causes")}</h2><p>{c("Nothing from this organizer is open right now.")}</p></div>}
         </section>}
       </div>
 
-      {loading && <p className={styles.notice} role="status">{c("Loading organizer causes…")}</p>}
+      {loading && currentTab === "trust" && <p className={styles.notice} role="status">{c("Loading organizer causes…")}</p>}
       {profile?.partial && <p className={styles.notice} role="status">{c("Showing part of this organizer’s public cause history. The totals cover only the causes shown and an overall rating is unavailable.")}</p>}
       {organizer && !profile && <div className={styles.notice} role="status">{c("Published cause history is temporarily unavailable.")} <button type="button" onClick={() => setAttempt(value => value + 1)}>{c("Retry")}</button></div>}
       {legacyError && <div className={styles.notice} role="status">{c("Earlier Testnet causes could not be loaded.")} <button type="button" onClick={() => void loadLegacy()}>{c("Retry")}</button></div>}
-      {legacyLoading && !loading && <p className={styles.notice} role="status">{c("Loading earlier Testnet causes…")}</p>}
+      {legacyLoading && !loading && <p className={`${styles.notice} sl-pulse`} role="status">{c("Loading earlier Testnet causes…")}</p>}
 
       <section className={styles.reviews} aria-label={c("Reviews")}>
         <h2>{reviewCount ? c("Reviews · {count}", { count: reviewCount }) : c("Reviews")}</h2>
@@ -472,7 +475,7 @@ export default function OrganizerProfileScreen({ handle, address, preview = fals
               <OrganizerRating figure={(cause.ratings.sum / cause.ratings.count).toFixed(1)} count={cause.ratings.count} /></header>
             <Link href={`/cause/v2-${cause.id}?tab=proof`}>{cause.title}</Link>
           </article>)}
-          {!reviewCount && profile?.reviews !== null && (loading ? <p>{c("Loading reviews…")}</p>
+          {!reviewCount && profile?.reviews !== null && (loading ? <SkeletonRows label={c("Loading reviews…")} rows={1} />
             : <div className={styles.reviewEmpty}><strong>{c("No reviews yet")}</strong><p>{c("Donors can rate a cause once it is finished.")}</p></div>)}
         </div>
       </section>

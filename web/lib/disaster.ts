@@ -1,19 +1,13 @@
 import { StrKey } from "@stellar/stellar-sdk";
 import { moneyInputToStroops, pesosToStroopsExact } from "./money.ts";
 export { formatStroops } from "./format-stroops.ts";
+export { splitStroopsEqually } from "./split-stroops.ts";
 
 export type DisasterAction = ["Disburse", string, bigint] | ["Pause"] | ["Unpause"];
 export type DisasterEventKind = "contribution" | "payout" | "other";
 const MAX_AMOUNT = pesosToStroopsExact("1000000000")!;
 const MAX_U64 = (1n << 64n) - 1n;
 
-/** Split a verified stroop total without floating-point rounding. An odd stroop goes to the second share. */
-export function splitStroopsEqually(total: unknown): [bigint, bigint] | null {
-  if (typeof total !== "string" || !/^(?:0|[1-9]\d*)$/.test(total)) return null;
-  const amount = BigInt(total);
-  const first = amount / 2n;
-  return [first, amount - first];
-}
 
 export function describeDisasterEvent(action: string, value: unknown, topicParty?: unknown) {
   const isContribution = action === "contrib";
