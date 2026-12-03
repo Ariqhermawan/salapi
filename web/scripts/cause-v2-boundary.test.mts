@@ -8,6 +8,7 @@ import { causeV2ManageApplied, causeV2ManageSnapshot, CAUSE_V2_MANAGE_METHODS, C
   causeKycFromSumsub, readCauseKyc, CAUSE_KYC_LABEL, CAUSE_KYC_ACTION, causeV2Proof, causeV2ProofOpen, causeV2Claimable,
   causeV2StageViews, causeV2ClaimMissing, causeV2Turn, type CauseV2PayoutCampaign } from "../lib/cause-v2-manage.ts";
 import { CAUSE_ORGANIZER_COPY } from "../lib/i18n/cause-organizer.ts";
+import { checkedCauseV2UpdateText } from "../lib/cause-v2-updates.ts";
 import { CAUSE_V2_EDIT_METHODS, causeV2EditSecondsLeft, causeV2EditSnapshot, causeV2GoalCents, checkCauseV2EditAllowed,
   type CauseV2EditCampaign } from "../lib/cause-v2-edit.ts";
 
@@ -288,16 +289,13 @@ test("Cause v2 manage routes resolve one screen each and 404 on anything else", 
   const page = source("../app/manage/[id]/[[...parts]]/page.tsx");
   const manager = source("../components/screens/CauseV2ManageScreen.tsx");
   assert.match(page, /payout: "payout", proof: "proof", claim: "claim", release: "claim", refund: "refund", settings: "settings"/);
-  assert.match(page, /parts\.length === 0 \? "hub" : parts\.length === 1 \? CAUSE_V2_SECTIONS\[parts\[0\]\] : undefined/);
+  assert.match(page, /parts\.length === 0 \? "hub" : parts\.length === 1 \? CAUSE_V2_SECTIONS\[parts\[0\]\] : updateForm \? "update-form" as const : undefined/);
+  assert.match(page, /parts\.length === 2 && parts\[0\] === "updates" && \(parts\[1\] === "new" \|\| UPDATE_ID\.test\(parts\[1\]\)\)/);
   assert.match(page, /if \(!section\) notFound\(\);/);
   assert.doesNotMatch(page, /: "payout";/);
-  // Only rows with a working screen behind them are offered: Edit cause, Payout and Settings.
-  assert.match(page, /edit: "edit", goal: "goal"/);
-  assert.match(manager, /path: "edit"/);
-  assert.match(manager, /path: "payout"/);
-  assert.match(manager, /path: "settings"/);
-  for (const absent of ["path: \"updates\"", "path: \"donations\""])
-    assert.ok(!manager.includes(absent), `the hub must not offer ${absent}`);
+  // Every source row has a working screen behind it: Edit cause, Updates, Donations, Payout and Settings.
+  assert.match(page, /edit: "edit", goal: "goal", updates: "updates", donations: "donations"/);
+  for (const path of ["edit", "updates", "donations", "payout", "settings"]) assert.match(manager, new RegExp(`path: "${path}"`));
   assert.match(manager, /role="switch" aria-checked=\{!campaign\.paused\}/);
   assert.match(manager, /role="switch" aria-checked=\{!campaign\.unlisted\}/);
   assert.match(manager, /campaign\.state === "Released" \|\| campaign\.state === "Closed"/);
@@ -494,4 +492,32 @@ test("Edit cause is translated and its Settings tab is part of the same screen",
   assert.match(editor, /<CauseV2EditTabs hubPath=\{hubPath\} active="details"/);
   assert.match(manager, /<CauseV2EditTabs hubPath=\{hubPath\} active="settings"/);
   assert.match(manager, /section === "settings" \? c\("Edit cause"\)/);
+});
+
+test("organizer Updates are checked to the source limits and written only by the cause's on-chain creator", () => {
+  assert.deepEqual(checkedCauseV2UpdateText("  Week one  ", " Bought the first books. "), { title: "Week one", body: "Bought the first books." });
+  assert.throws(() => checkedCauseV2UpdateText("", "Body"), /Add a title and your update/);
+  assert.throws(() => checkedCauseV2UpdateText("x".repeat(61), "Body"), /60 characters or fewer/);
+  assert.throws(() => checkedCauseV2UpdateText("Title", "x".repeat(501)), /500 characters or fewer/);
+  const action = source("../app/cause-v2-updates-actions.ts");
+  // The creator is read from Stellar at the moment of every write, then pinned in the row and in each later match.
+  assert.match(action, /campaign\.config\.creator !== wallet\.address\) throw new Error\("Only this cause's organizer can post updates\."\)/);
+  assert.equal(action.match(/await organizerOf\(campaignIdValue\)/g)?.length, 2);
+  assert.equal(action.match(/\.eq\("owner_id", wallet\.ownerId\)\.eq\("author_wallet", wallet\.address\)/g)?.length, 2);
+  assert.match(action, /author_wallet: wallet\.address/);
+  // Removing marks the row; nothing is deleted.
+  assert.match(action, /status: "removed"/);
+  assert.doesNotMatch(action, /\.delete\(/);
+});
+
+test("the organizer's Donations list reads the confirmed donations with the Anonymous default", () => {
+  const page = source("../app/manage/[id]/[[...parts]]/page.tsx");
+  const screen = source("../components/screens/CauseV2ActivityManageScreen.tsx");
+  assert.match(page, /publicCauseV2Donations\(result\.contractId, result\.campaign\.id\)/);
+  assert.match(screen, /row\.donor \?\? c\("Anonymous"\)/);
+  // USD from the confirmed receipt is read from its text, never through a float.
+  assert.doesNotMatch(screen, /Number\(row\.amountUsd\)/);
+  for (const phrase of ["No donations yet", "Share your cause to get the first one.", "Donations are off. Turn them on to take the first one.",
+    "This cause ended before anyone gave.", "No updates yet", "Post update", "Delete this update?"])
+    assert.ok(Object.hasOwn(CAUSE_ORGANIZER_COPY, phrase), `${phrase} has TL/ID/VI copy`);
 });

@@ -8,7 +8,8 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
-import { RiArrowRightSLine, RiEdit2Line, RiImageAddLine, RiImageEditLine, RiInformationFill, RiSettings3Line, RiShieldCheckLine } from "@remixicon/react";
+import { RiArrowRightSLine, RiEdit2Line, RiHandHeartLine, RiImageAddLine, RiImageEditLine, RiInformationFill, RiMegaphoneLine, RiSettings3Line,
+  RiShieldCheckLine } from "@remixicon/react";
 import type { CauseV2Campaign } from "@/lib/cause-campaign-v2";
 import { Btn, PoweredByStellar } from "@/components/ui/kit";
 import { useT } from "@/components/I18nProvider";
@@ -384,13 +385,14 @@ export default function CauseV2ManageScreen({ campaign: initialCampaign, section
 
   const goalPercent = causeV1ProgressPercent(campaign.netTotal, campaign.goal);
   const raised = amount(campaign.netTotal);
-  // Only rows backed by a working Cause v2 screen are listed (source manageActions). Updates and Donations
-  // are deliberately absent until their data path exists.
+  // Every organizer action on the cause, in the source's order (manageActions).
   const hubRows: Array<{ title: string; sub: string; detail?: string; info?: boolean; icon: typeof RiShieldCheckLine; path: string }> = [
     ...(view?.owner ? [{ title: c("Edit cause"), sub: campaign.config.recurring
       ? c("You can edit the title, story and photos for 15 minutes after you launch your cause.")
       : c("You can edit the title, goal, story and photos for 15 minutes after you launch your cause."),
-      detail: causeV2EditStatus(editLeft, c), info: true, icon: RiEdit2Line, path: "edit" }] : []),
+      detail: causeV2EditStatus(editLeft, c), info: true, icon: RiEdit2Line, path: "edit" },
+    { title: c("Updates"), sub: c("Post news for your donors"), icon: RiMegaphoneLine, path: "updates" },
+    { title: c("Donations"), sub: c("See who gave and how much"), icon: RiHandHeartLine, path: "donations" }] : []),
     { title: c("Payout"), sub: c("Proof, review and release"), icon: RiShieldCheckLine, path: "payout" },
     ...(view?.owner ? [{ title: c("Settings"), sub: c("Turn donations off or end the cause"), icon: RiSettings3Line, path: "settings" }] : []),
   ];
