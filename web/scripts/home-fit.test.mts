@@ -36,3 +36,13 @@ test("short Home fills the room to the tab bar and its empty card holds its butt
   assert.match(picks, /^\.emptyArt \{[^}]*flex:1 1 0; min-height:0; max-height:96px;/m);
   assert.match(picks, /\[data-fit="short"\]\) \.state\[data-empty\] \.create \{ height:44px;/);
 });
+
+// The Causes title is the source's t-h5 (500 24px/32px, no letter-spacing) at every fit from 375 px wide; only a row of
+// 330 px or less (320/360 px phones) takes the source's short 20/24 so the longest languages still fit.
+test("the Causes title is t-h5 24/32 and shrinks only on a 320/360 px row", () => {
+  const picks = readFileSync(new URL("../components/HomeCausePicks.module.css", import.meta.url), "utf8");
+  assert.match(picks, /^\.heading h2 \{[^}]*font-size: 24px; font-weight: 500; line-height: 32px; letter-spacing: normal;/m);
+  assert.match(picks, /^\.heading \{[^}]*container-type: inline-size;/m);
+  assert.match(picks, /@container \(max-width: 330px\) \{ \.heading h2 \{ font-size: 20px; line-height: 24px; \} \}/);
+  assert.doesNotMatch(picks, /\[data-fit="short"\]\) \.heading h2/);
+});

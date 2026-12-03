@@ -254,6 +254,40 @@ test("Home says No causes yet only when Causes lists nothing, with Create cause 
   expect(covered).toEqual({ onTop: true, below: true });
 });
 
+// The Causes title is the source's t-h5, 24/32 weight 500 (owner, 3 Dec: what fits, mobile first), at the full and the
+// short fit from 375 px wide; a 320/360 px phone keeps the source's short 20/24 so the longest row (Tagalog) still
+// holds the category button and "See all" without overlap.
+for (const [viewport, size] of [
+  [{ width: 393, height: 659 }, "24px"], [{ width: 393, height: 852 }, "24px"], [{ width: 375, height: 667 }, "24px"], [{ width: 320, height: 568 }, "20px"],
+] as const) {
+  test(`Causes title is ${size} and its row fits in Tagalog at ${viewport.width}x${viewport.height}`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await page.addInitScript(() => localStorage.setItem("salapi_locale", "tl"));
+    await mockHomeCauses(page, [
+      homeCause("21", "Trending", { recentDonorCount: 3, createdAt: String(HOME_CATALOG_NOW - 40 * 86_400) }),
+      homeCause("20", "New", { category: "Animal care" }),
+      homeCause("19", "Almost", { category: "Clean water", netTotal: "67000000", createdAt: String(HOME_CATALOG_NOW - 40 * 86_400) }),
+    ]);
+    await page.goto("/app", { waitUntil: "domcontentloaded", timeout: 45000 });
+    await expect(page.getByTestId("home-cause-pick")).toHaveCount(3);
+    const title = page.locator("#prototype-home-causes");
+    await expect(title).toHaveCSS("font-size", size);
+    await expect(title).toHaveCSS("line-height", size === "24px" ? "32px" : "24px");
+    await expect(title).toHaveCSS("font-weight", "500");
+    const row = await title.evaluate(element => {
+      const heading = element.parentElement!;
+      const pill = heading.querySelector("button")!.getBoundingClientRect();
+      const see = heading.querySelector("a")!.getBoundingClientRect();
+      const tiles = document.querySelector('[data-testid="home-shortcuts"]')!.getBoundingClientRect();
+      const cards = [...document.querySelectorAll('[data-testid="home-cause-pick"]')].map(card => card.getBoundingClientRect().bottom);
+      return { overflow: heading.scrollWidth - heading.clientWidth, gap: see.left - pill.right, titleClipped: element.scrollWidth > element.clientWidth,
+        cardsAboveTiles: Math.max(...cards) <= tiles.top };
+    });
+    expect(row).toEqual({ overflow: 0, gap: expect.any(Number), titleClipped: false, cardsAboveTiles: true });
+    expect(row.gap).toBeGreaterThanOrEqual(0);
+  });
+}
+
 test("Home empty state matches the source 390x844 Light frame", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 916 });
   await mockHomeCauses(page, []);
@@ -289,8 +323,10 @@ test("Home empty state matches the source 390x844 Light frame", async ({ page })
   expect(geometry.greeting.y).toBe(62);
   expect(Math.abs(geometry.greeting.width - 158.83)).toBeLessThan(5);
   expect(geometry.balance.y).toBe(106);
-  expect(geometry.card).toMatchObject({ x: 16, y: 394, width: 358, height: 270 });
-  expect(geometry.art).toMatchObject({ width: 96, height: 96 });
+  // The Causes title is the source's t-h5, 24/32 (owner, 3 Dec), 4 px taller than before: the card starts 4 px lower
+  // and its drawing, which takes only the room left over (at most the source's 96 px), is 92 px in this frame.
+  expect(geometry.card).toMatchObject({ x: 16, y: 398, width: 358, height: 266 });
+  expect(geometry.art).toMatchObject({ width: 92, height: 92 });
   expect(Math.abs(geometry.heading.width - 105.25)).toBeLessThan(5);
   expect(geometry.button.y).toBe(591);
   expect(Math.abs(geometry.button.width - 121.11)).toBeLessThan(5);
