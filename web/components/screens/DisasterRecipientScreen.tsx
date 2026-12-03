@@ -8,6 +8,9 @@ import { Flag } from "@phosphor-icons/react/dist/csr/Flag";
 import { useGoBack } from "@/lib/ui/useGoBack";
 import { disasterEvents } from "@/app/disaster-actions";
 import { disasterV4Events } from "@/app/disaster-v4-actions";
+import { ngoVaultPayouts } from "@/app/ngo-actions";
+import { organizerProfileCopy } from "@/lib/i18n/organizer-profile";
+import { CauseScreenHeader } from "./CauseOrganizerParts";
 import { RiFlagLine, RiTimeLine } from "@remixicon/react";
 import { useT } from "@/components/I18nProvider";
 import { useMarketPrices } from "@/components/MarketPricesProvider";
@@ -19,38 +22,58 @@ import { DISASTER_NGO_CATEGORIES, findDisasterNgo } from "@/lib/disaster-ngos";
 import { Ico, PoweredByStellar } from "@/components/ui/kit";
 import styles from "./DisasterRecipientScreen.module.css";
 
-type Payout = { id: string; amount: string; link: string; time: string | null };
-type Feed = { ok: true; payouts: Payout[] } | { ok: false; error: string };
+type Payout = { id: string; amount: string; link: string; time: string | null; reference?: string };
+type Feed = { ok: true; payouts: Payout[]; complete: boolean } | { ok: false; error: string };
 const EXPLORER = "https://stellar.expert/explorer/testnet";
 
 export default function DisasterRecipientScreen({ address, slug }: { address?: string; slug?: string }) {
-  const back = useGoBack("/vault");
+  // Source Ngo: Back with no history returns to the vault's Activity, where the NGO payouts are listed.
+  const back = useGoBack("/vault?tab=activity");
   const router = useRouter();
   const { locale, currency } = useT();
   const copy = disasterVaultCopy(locale);
+  const c = organizerProfileCopy(locale);
   const { prices } = useMarketPrices();
   const [feed, setFeed] = useState<Feed | null>(null);
 
   useEffect(() => {
     if (!address) return;
     let active = true;
-    // v4 pair payouts name both partner wallets; the original D3 contract paid one recipient.
-    void Promise.allSettled([disasterV4Events(), disasterEvents()]).then(([v4, d3]) => {
+    // The vault's own proposal storage lists every v4 pair payout for good; the event feed adds the transaction
+    // link and the date for the ones still inside the RPC window. The original D3 contract paid one recipient.
+    void Promise.allSettled([ngoVaultPayouts(address), disasterV4Events(), disasterEvents()]).then(([stored, v4, d3]) => {
       if (!active) return;
       const rows: Payout[] = [];
+      type PairEvent = { id: string; link: string; time: string | null; recipients: { wallet: string; amount: string }[] };
+      const pairs: PairEvent[] = [];
       if (v4.status === "fulfilled" && v4.value.ok) for (const event of v4.value.events) {
         if (event.kind !== "payout") continue;
         const recipients = "recipients" in event && Array.isArray(event.recipients) ? event.recipients as { wallet: string; amount: string }[] : [];
-        for (const partner of recipients) if (partner.wallet === address && /^\d{1,30}$/.test(partner.amount))
-          rows.push({ id: `${event.id}:${partner.wallet}`, amount: partner.amount, link: event.link, time: event.time ?? null });
-        if (!recipients.length && event.counterparty === address && event.amount)
+        if (recipients.length === 2) pairs.push({ id: event.id, link: event.link, time: event.time ?? null, recipients });
+        else if (event.counterparty === address && event.amount)
           rows.push({ id: event.id, amount: event.amount, link: event.link, time: event.time ?? null });
       }
+      const used = new Set<string>();
+      const storedPayouts = stored.status === "fulfilled" ? stored.value.payouts : [];
+      for (const payout of storedPayouts) {
+        const event = pairs.find(item => !used.has(item.id)
+          && item.recipients[0].wallet === payout.first && item.recipients[0].amount === payout.firstAmount
+          && item.recipients[1].wallet === payout.second && item.recipients[1].amount === payout.secondAmount);
+        if (event) used.add(event.id);
+        rows.push({ id: `v4:${payout.proposalId}`, amount: payout.amount, reference: payout.releaseId,
+          link: event?.link ?? `${EXPLORER}/account/${address}`, time: event?.time ?? null });
+      }
+      // A pair payout the proposal read missed (it failed or stopped early) still shows from the event feed.
+      for (const event of pairs) if (!used.has(event.id)) for (const partner of event.recipients)
+        if (partner.wallet === address && /^\d{1,30}$/.test(partner.amount))
+          rows.push({ id: `${event.id}:${partner.wallet}`, amount: partner.amount, link: event.link, time: event.time });
       if (d3.status === "fulfilled" && d3.value.ok) for (const event of d3.value.events)
         if (event.kind === "payout" && event.counterparty === address && event.amount)
           rows.push({ id: `d3:${event.id}`, amount: event.amount, link: event.link, time: event.time ?? null });
-      const failed = (v4.status === "rejected" || !v4.value.ok) && (d3.status === "rejected" || !d3.value.ok);
-      setFeed(failed && rows.length === 0 ? { ok: false, error: "Recent activity could not be loaded." } : { ok: true, payouts: rows });
+      const failed = (stored.status === "rejected" || !stored.value.ok) && (v4.status === "rejected" || !v4.value.ok)
+        && (d3.status === "rejected" || !d3.value.ok);
+      const complete = stored.status === "fulfilled" && stored.value.ok && stored.value.complete;
+      setFeed(failed && rows.length === 0 ? { ok: false, error: "Recent activity could not be loaded." } : { ok: true, payouts: rows, complete });
     });
     return () => { active = false; };
   }, [address]);
@@ -99,11 +122,7 @@ export default function DisasterRecipientScreen({ address, slug }: { address?: s
   const receivedEstimate = formatMarketValue(received.toString(), prices, currency);
   const contributeHref = address ? `/vault/contribute?${new URLSearchParams({ from: `/ngo/${address}` })}` : "/vault/contribute";
   return <main className={styles.screen}>
-    <header className={styles.header}>
-      <button type="button" aria-label={copy("Back to Disaster Vault")} className={styles.back} onClick={back}>{Ico.back({ size: 20 })}</button>
-      <h1>NGO</h1>
-      <span className={styles.spacer} aria-hidden="true" />
-    </header>
+    <CauseScreenHeader title={c("NGO")} onBack={back} backLabel={copy("Back to Disaster Vault")} />
 
     <section className={styles.ogCard} aria-label={copy("Partner wallet profile")}>
       <div className={styles.ogTop}>
@@ -134,11 +153,15 @@ export default function DisasterRecipientScreen({ address, slug }: { address?: s
         : payouts.length === 0 ? <section className={styles.ogEmpty}><h3>{copy("No vault payouts yet")}</h3><p>{copy("Money the vault sends to this NGO shows here.")}</p></section>
           : <ul className={styles.ogRows} aria-labelledby="recipient-activity-title">{payouts.map(event => <li key={event.id}>
             <a href={event.link} target="_blank" rel="noopener noreferrer">
-              <span><strong>{copy("Pair payout")}</strong><small>{event.time ? new Date(event.time).toLocaleDateString(({ en: "en-GB", tl: "fil-PH", id: "id-ID", vi: "vi-VN" } as const)[locale], { day: "numeric", month: "short", year: "numeric" }) : copy("Paid from the Disaster Vault")}</small></span>
+              <span><strong>{copy("Pair payout")}</strong><small>{[event.reference ? c("Release {reference}", { reference: event.reference }) : null,
+                event.time ? new Date(event.time).toLocaleDateString(({ en: "en-GB", tl: "fil-PH", id: "id-ID", vi: "vi-VN" } as const)[locale], { day: "numeric", month: "short", year: "numeric" }) : null]
+                .filter(Boolean).join(" · ") || copy("Paid from the Disaster Vault")}</small></span>
               <b>{formatStroops(event.amount)} XLM</b>
             </a>
           </li>)}</ul>}
-    <p className={styles.note}>{copy("This activity covers the recent ledger window available from Stellar RPC. It does not verify an organization’s identity or the real-world delivery of aid.")}</p>
+    <p className={styles.note}>{feed?.ok && feed.complete
+      ? c("Every payout the current Disaster Vault sent to this wallet, read from the vault contract on Stellar Testnet. It does not verify an organization’s identity or the real-world delivery of aid.")
+      : copy("This activity covers the recent ledger window available from Stellar RPC. It does not verify an organization’s identity or the real-world delivery of aid.")}</p>
     <footer className={styles.ogPowered}><PoweredByStellar /></footer>
   </main>;
 }
