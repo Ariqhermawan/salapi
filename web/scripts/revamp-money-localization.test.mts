@@ -226,7 +226,9 @@ test("owned Send accessibility and example username labels cannot regress to fix
     assert.equal(source.includes(`ariaLabel="${phrase}"`) || source.includes(`aria-label="${phrase}"`), false);
   }
   assert.equal(source.includes('={m("Receive")}'), false);
-  for (const phrase of ["e.g. jamamam", "your_username"]) assert.ok(source.includes(`placeholder={m("${phrase}")}`));
+  assert.ok(source.includes('placeholder={m("e.g. jamamam")}'));
+  // Send has no username claim of its own: a username is claimed on /username by a signed-in account.
+  assert.equal(source.includes("your_username"), false);
 });
 
 test("Send shows real recent handles scoped to the signed-in account and fills only the username", async () => {

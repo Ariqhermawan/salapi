@@ -172,7 +172,14 @@ test("wallet inputs stay at 16 px or more so iOS Safari never zooms on focus", (
   assert.match(amount, /\.input \{[^}]*font: 500 56px\/64px/);
   const send = readFileSync(new URL("../components/screens/SendScreen.tsx", import.meta.url), "utf8");
   assert.match(send, /<input id="send-recipient" className=\{kit\.input\}/);
-  assert.match(send, /className=\{kit\.input\} id="send-claim"/);
   const withdraw = readFileSync(new URL("../components/screens/UsdcWithdrawScreen.tsx", import.meta.url), "utf8");
   assert.equal((withdraw.match(/<input id="usdc-withdraw-(?:address|memo)" className=\{kit\.input\}/g) ?? []).length, 2);
+});
+
+test("Send has no inline username claim, so no visitor can start a server-signed registration from it", () => {
+  const send = readFileSync(new URL("../components/screens/SendScreen.tsx", import.meta.url), "utf8");
+  assert.doesNotMatch(send, /registerUsername|send-claim|doClaim|Choose your username/);
+  // The only client that imported registerUsername was Send; with no client reference Next does not expose it as an action.
+  for (const path of ["../components/screens/ReceiveScreen.tsx", "../components/screens/UsdcWithdrawScreen.tsx", "../components/screens/PrototypeTopUpScreen.tsx"])
+    assert.doesNotMatch(readFileSync(new URL(path, import.meta.url), "utf8"), /registerUsername/);
 });

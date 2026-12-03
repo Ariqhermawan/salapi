@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect, useId, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { registerUsername, myHandle, confirmUsernameSend, prepareUsernameSend, cancelUsernameSend, lookupRecipient, checkSubmittedTransfer } from "@/app/actions";
+import { myHandle, confirmUsernameSend, prepareUsernameSend, cancelUsernameSend, lookupRecipient, checkSubmittedTransfer } from "@/app/actions";
 import { useT } from "@/components/I18nProvider";
 import { moneyCopy, moneyMessage } from "@/lib/i18n/revamp-money";
 import { T, Ico, Btn } from "@/components/ui/kit";
@@ -79,7 +79,6 @@ export default function SendScreen({ initialTo }: { initialTo?: string }) {
   const [suggestionState, setSuggestionState] = useState<SuggestionState | null>(null);
   const [availableStroops, setAvailableStroops] = useState<string | null>(null);
   const [previewBalanceCents, setPreviewBalanceCents] = useState(241_226);
-  const [claim, setClaim] = useState("");
   // Back from adding money, the form is as it was left: same person, same amount (src/lib/comeBack.ts useKept).
   const [kept] = useState(() => isLocalPreview ? undefined : takeKept("/send"));
   const [to, setTo] = useState(kept?.to ?? initialTo ?? "");
@@ -285,19 +284,6 @@ export default function SendScreen({ initialTo }: { initialTo?: string }) {
     unresolvedRef.current = null;
     setUnresolved(null);
     try { if (typeof window !== "undefined") sessionStorage.removeItem(UNRESOLVED_SEND_KEY); } catch { /* a stale lock is safer than a retry */ }
-  }
-
-  function doClaim() {
-    if (isLocalPreview) { setMine(claim.trim().toLowerCase()); return; }
-    start(async () => {
-      setErr("");
-    try {
-      const r = await registerUsername(claim);
-      if (r.ok) { setMine(r.name); setRecentRecipients(listRecentSendRecipients(r.name)); }
-      else setErr(r.error);
-    }
-      catch { setErr(m("The username service is unavailable. Please try again.")); }
-    });
   }
 
   function editAmount(value: string) {
@@ -625,10 +611,6 @@ export default function SendScreen({ initialTo }: { initialTo?: string }) {
                 {insufficient ? <span className={`${kit.block} ${styles.addMoney}`}><button type="button" className={kit.link} onClick={addMoney}>{m("Add money")}</button></span> : null}
                 {!withinAmountLimit ? <span className={`${kit.hintError} ${kit.block}`} role="alert">{m("The amount exceeds the supported safety limit.")}</span> : null}
               </>} />}
-            {!mine ? <div className={styles.claim}>
-              <label className={kit.fieldLabel} htmlFor="send-claim">{m("Your username")}</label>
-              <div><input className={kit.input} id="send-claim" aria-label={m("Choose your username")} value={claim} onChange={e => setClaim(e.target.value.replace(/[^a-zA-Z0-9_]/g, "").slice(0,32))} placeholder={m("your_username")} /><Btn kind="secondary" size="md" full={false} disabled={pending || claim.length < 3} onClick={doClaim}>{m("Claim")}</Btn></div>
-            </div> : null}
             <p className={styles.formNote}>{m("Send valueless Testnet XLM. Review the amount and username before confirming.")}</p>
           </section>}
           {showingForm ? <CtaBar>

@@ -183,23 +183,7 @@
 }
 .usernameInput:focus-within { outline: 2px solid #2563eb; outline-offset: 2px; }
 .usernameInput input:focus-visible { outline: none; }
-.usernameInput input::placeholder, .claimInput::placeholder { color: #94a0b3; opacity: 1; }
-
-.claim { margin-top: 12px; }
-.claim > div { display: flex; align-items: center; gap: 8px; margin-top: 7px; }
-.claimInput {
-  box-sizing: border-box;
-  width: 100%;
-  min-width: 0;
-  min-height: 44px;
-  padding: 10px 12px;
-  border: 1px solid #dfe6f0;
-  border-radius: 12px;
-  background: #fff;
-  color: #0c1730;
-  font-family: inherit;
-  font-size: 16px;
-}
+.usernameInput input::placeholder { color: #94a0b3; opacity: 1; }
 
 .actions { display: grid; gap: 2px; margin-top: 14px; }
 .notice {
@@ -335,7 +319,6 @@
 .footer { display: flex; align-items: center; justify-content: center; margin-top: 18px; padding-top: 4px; }
 
 .amountInput:focus-visible,
-.claimInput:focus-visible,
 .preset:focus-visible,
 .explorerLink:focus-visible { outline: 2px solid #2563eb; outline-offset: 3px; }
 
@@ -382,7 +365,6 @@
 .amountError { margin-top:8px; }
 .addMoney { margin-top:4px; }
 .formNote { margin:4px 4px 0; color:#5c5c5c; font:400 14px/20px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; text-align:center; }
-.claim > div > input { flex:1; }
 .receiptNote { margin:0; padding:12px 0; border-top:1px solid #ebebeb; color:#5c5c5c; font:400 14px/20px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; }
 .screen .receiptDetails { margin:0; padding:12px 0; border-top:1px solid #ebebeb; color:#5c5c5c; font:400 14px/20px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; }
 .screen .receiptDetails > summary { color:#171717; font-weight:500; }
