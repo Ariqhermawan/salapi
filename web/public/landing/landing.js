@@ -199,7 +199,7 @@
     });
     statsRow.dataset.state = shown ? "ready" : "off";
   }
-  const statsReady = !statsRow || appPage ? Promise.resolve() : fetch("/api/public/landing-stats", {
+  if (statsRow && !appPage) fetch("/api/public/landing-stats", {
     headers: { Accept: "application/json" }, credentials: "omit", signal: AbortSignal.timeout?.(8000),
   }).then((response) => (response.ok ? response.json() : null)).then((body) => {
     stats = body?.ok === true && body.stats && typeof body.stats === "object" ? body.stats : {};
@@ -280,9 +280,10 @@
       rest();
     });
   }
+  // The veil waits for what the hero draws (fonts, artwork), not for the Testnet figures: those fill their own row,
+  // shimmering in place until /api/public/landing-stats answers, so a slow count never holds the whole page.
   const heroReady = Promise.all([
     document.fonts?.ready ?? Promise.resolve(),
-    statsReady,
     decoded("/landing/assets/heart-art-line.png"),
     ...(window.matchMedia("(min-width: 640px)").matches ? [decoded("/landing/assets/hand-blue.webp")] : []),
   ]);
