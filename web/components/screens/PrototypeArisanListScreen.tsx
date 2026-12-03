@@ -3,8 +3,11 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { ArrowRight, Check, ShareNetwork, Users } from "@phosphor-icons/react";
 import { PoweredByStellar } from "@/components/ui/kit";
+import { ScreenHeaderBar } from "@/components/VaultParts";
+import { useGoBack } from "@/lib/ui/useGoBack";
 import ArisanListScreen from "@/components/screens/ArisanListScreen";
 import styles from "./PrototypeArisanListScreen.module.css";
 
@@ -24,7 +27,12 @@ const CHANGE_KEYS = [
 
 export default function PrototypeArisanListScreen({ mode = "default" }: { mode?: Mode }) {
   const [changed, setChanged] = useState(mode === "rooms");
-  const [filter, setFilter] = useState<"All" | Room["status"] | "Done">("All");
+  const router = useRouter();
+  const pathname = usePathname();
+  const requested = useSearchParams().get("s");
+  const filter: "All" | Room["status"] = requested === "Open" || requested === "Active" || requested === "Done" ? requested : "All";
+  const setFilter = (next: "All" | Room["status"]) => router.replace(next === "All" ? pathname : `${pathname}?s=${next}`, { scroll: false });
+  const goBack = useGoBack("/app");
   const [copied, setCopied] = useState<string | null>(null);
   useEffect(() => {
     if (mode !== "default") return;
@@ -35,10 +43,6 @@ export default function PrototypeArisanListScreen({ mode = "default" }: { mode?:
   if (mode === "default" && changed) return <ArisanListScreen />;
   const showRooms = mode === "rooms";
   const visible = ROOMS.filter(room => filter === "All" || room.status === filter);
-  const groups = [
-    { key: "in-progress", title: "Open / Active", rooms: ROOMS.filter(room => room.status === "Open" || room.status === "Active") },
-    { key: "done", title: "Done", rooms: ROOMS.filter(room => room.status === "Done") },
-  ].filter(group => group.rooms.length > 0);
 
   async function copyCode(room: Room) {
     try {
@@ -58,17 +62,14 @@ export default function PrototypeArisanListScreen({ mode = "default" }: { mode?:
   }
 
   return <div className={`${styles.page} ${showRooms ? styles.withRooms : styles.emptyPage}`} data-testid="prototype-arisan">
-    {showRooms ? <h1 className={styles.srOnly}>Arisan</h1> : <header className={styles.heading}><h1>Arisan</h1></header>}
+    <ScreenHeaderBar title="Arisan" backLabel="Back" onBack={goBack} />
 
     {showRooms ? <>
       <div className={styles.filters} role="group" aria-label="Room status">
         {(["All", "Open", "Active", "Done"] as const).map(option => <button key={option} type="button" aria-pressed={filter === option} onClick={() => setFilter(option)}>{option}</button>)}
       </div>
       <section className={styles.roomList} aria-label="Arisan rooms">
-        {filter === "All" ? groups.map(group => <section key={group.key} className={styles.roomGroup} aria-labelledby={`prototype-arisan-${group.key}`} data-room-group={group.key}>
-          <h2 id={`prototype-arisan-${group.key}`} className={styles.roomGroupTitle}>{group.title}</h2>
-          <div className={styles.roomGroupCards}>{group.rooms.map(room => roomCard(room, copied, code => void copyCode(code)))}</div>
-        </section>) : visible.length > 0 ? visible.map(room => roomCard(room, copied, code => void copyCode(code))) : null}
+        {visible.map(room => roomCard(room, copied, code => void copyCode(code)))}
         {visible.length === 0 ? <div className={styles.noRooms} role="status"><strong>No {filter.toLowerCase()} rooms</strong><button type="button" onClick={() => setFilter("All")}>Show all rooms</button></div> : null}
       </section>
       <Ways className={styles.listWays} />
@@ -91,7 +92,7 @@ function roomCard(room: Room, copied: string | null, onShare: (room: Room) => vo
     <Link className={styles.roomMain} href={room.route} aria-label={`Open ${room.name}`}>
       <span className={styles.groupIcon}><Users size={19} aria-hidden="true" /></span>
       <span className={styles.roomCopy}><strong>{room.name}</strong><small>{room.members} · {room.perRound} per round</small></span>
-      <span className={`${styles.status} ${room.status === "Active" ? styles.active : room.status === "Done" ? styles.done : styles.open}`}>{room.status}</span>
+      <span className={`${styles.status} ${room.status === "Open" ? styles.open : styles.done}`}>{room.status}</span>
       <ArrowRight className={styles.chevron} size={18} aria-hidden="true" />
     </Link>
     {room.status !== "Done" ? <div className={styles.codeRow}>
