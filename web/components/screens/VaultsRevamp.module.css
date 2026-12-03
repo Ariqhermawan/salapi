@@ -6,7 +6,7 @@
 }
 .disasterScreen.prototypeVault { padding: 23px 16px 16px; }
 .prototypeVault .vaultPageHeader { position: sticky; top: -1px; z-index: 5; display: flex; align-items: center; gap: 16px; min-height: 48px; margin: -8px -16px 8px; padding: 0 16px; background: color-mix(in srgb, var(--sl-canvas) 88%, transparent); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); }
-.prototypeVault .vaultPageHeader h1 { flex: 1; margin: 0; color: var(--sl-ink); font-size: 20px; font-weight: 650; line-height: 26px; letter-spacing: -.02em; text-align: left; }
+.prototypeVault .vaultPageHeader h1 { flex: 1; margin: 0; color: var(--sl-ink); font-size: 24px; font-weight: 500; line-height: 32px; letter-spacing: -.015em; text-align: left; }
 .prototypeVault .backLink { display: grid; width: 40px; height: 40px; padding: 0; place-items: center; border: 1px solid var(--sl-glass-line); border-radius: 999px; background: var(--sl-surface); color: var(--sl-ink); }
 .prototypeVault .headerSpacer { display: block; width: 40px; height: 40px; flex: none; }
 .prototypeVault .vaultBank { overflow: hidden; border: 1px solid var(--sl-glass-line); border-radius: 22px; background: var(--sl-surface); }
@@ -79,7 +79,8 @@
 .activitySummaryHeading .eyebrow { margin: 0; }
 .inlinePayoutInfo { position: relative; }
 .inlinePayoutInfo > summary { display: grid; width: 28px; height: 28px; place-items: center; border-radius: 50%; color: var(--sl-sub); font-size: 0; cursor: pointer; list-style: none; }
-.inlinePayoutInfo > summary:hover, .inlinePayoutInfo[open] > summary { background: var(--sl-surface-alt); color: var(--sl-primary); }
+.inlinePayoutInfo[open] > summary { background: var(--sl-surface-alt); color: var(--sl-primary); }
+@media (hover: hover) and (pointer: fine) { .inlinePayoutInfo > summary:hover { background: var(--sl-surface-alt); color: var(--sl-primary); } }
 .inlinePayoutInfo > summary::-webkit-details-marker { display: none; }
 .inlinePayoutInfo > p { position: absolute; z-index: 6; top: 32px; right: 0; width: min(240px, 72vw); margin: 0; padding: 12px; border: 1px solid var(--sl-glass-line); border-radius: 12px; background: var(--sl-surface); color: var(--sl-sub); font-size: 11px; line-height: 1.5; text-align: left; box-shadow: 0 8px 24px #0b163026; }
 .inlinePayoutInfo > p { position: absolute; z-index: 3; right: 0; top: calc(100% + 3px); width: min(250px, 70vw); padding: 12px; border: 1px solid var(--sl-glass-line); border-radius: 12px; background: var(--sl-surface); box-shadow: var(--sl-card-shadow); color: var(--sl-sub); font-size: 11px; line-height: 1.5; text-align: left; }
@@ -93,7 +94,7 @@
 .sampleActivityNote { color: var(--sl-sub); font-size: 10px; }
 .activityEvent { display: flex; min-height: 58px; align-items: center; justify-content: space-between; gap: 12px; border-top: 1px solid var(--sl-line); color: var(--sl-ink); text-decoration: none; }
 .sampleActivityEvent { cursor: default; }
-.activityEvent:hover:not(.sampleActivityEvent) { color: var(--sl-primary); }
+@media (hover: hover) and (pointer: fine) { .activityEvent:hover:not(.sampleActivityEvent) { color: var(--sl-primary); } }
 .activityEvent .eventCopy strong { color: inherit; font-size: 12px; }
 .activityEvent .eventCopy > span { color: var(--sl-sub); font-size: 10px; }
 .activityEvent .eventAmount { color: var(--sl-ink); font-size: 12px; font-weight: 650; }
@@ -426,9 +427,11 @@
   cursor: pointer;
   transition: background-color .15s ease, transform .15s ease;
 }
-.comingSoonLink:hover {
-  background: #e5eaf3;
-  transform: translateY(-1px);
+@media (hover: hover) and (pointer: fine) {
+  .comingSoonLink:hover {
+    background: #e5eaf3;
+    transform: translateY(-1px);
+  }
 }
 .comingSoonLink:focus-visible {
   outline: 2px solid #3155dc;
@@ -1007,16 +1010,19 @@
   opacity: 0.5;
 }
 .screen a,
+/* Motion (DESIGN.md, 2 Dec): a press scales .96 over 150 ms ease-out; hover only where a pointer hovers. */
 .screen button {
   transition:
-    background 0.18s,
-    transform 0.18s;
+    background 150ms ease-out,
+    transform 150ms ease-out;
 }
-.screen a:hover {
-  color: #164db8;
+@media (hover: hover) and (pointer: fine) {
+  .screen a:hover {
+    color: #164db8;
+  }
 }
-.screen button:active {
-  transform: translateY(1px);
+.screen button:active:not(:disabled) {
+  transform: scale(0.96);
 }
 
 /* The passbook treatment belongs to Vaults; public pool controls share this module. */
@@ -1411,9 +1417,11 @@
   padding: 10px 11px;
   border-radius: 10px;
 }
-.vaultsScreen .communitySection a:hover {
-  background: #1d55cf;
-  color: #fff;
+@media (hover: hover) and (pointer: fine) {
+  .vaultsScreen .communitySection a:hover {
+    background: #1d55cf;
+    color: #fff;
+  }
 }
 .vaultsScreen .communityStatus {
   color: #b9cde8;
@@ -2034,6 +2042,9 @@
 .vaultContributions { display: grid; gap: 0; margin: 0 16px; padding: 4px 20px; border: 1px solid var(--sl-glass-line, #e5e7eb); border-radius: 20px; background: var(--sl-surface, #fff); box-shadow: 0 2px 5px #1118270d, 0 5px 10px -8px #11182722; }
 .vaultActivityRow { display: flex; min-width: 0; min-height: 60px; align-items: center; justify-content: space-between; gap: 16px; padding: 10px 0; color: var(--sl-ink, #171717); text-decoration: none; }
 .vaultActivityRow + .vaultActivityRow { border-top: 1px solid var(--sl-line, #eceef2); }
+a.vaultActivityRow, .receiptLink { transition: opacity 150ms ease-out; }
+a.vaultActivityRow:active, .receiptLink:active { opacity: 0.7; }
+.prototypeVault .vaultMarketValue { font-size: 24px; line-height: 32px; }
 .vaultActivityRow > span { display: block; flex: 1; min-width: 0; }
 .vaultActivityRow strong { display: block; overflow: hidden; color: var(--sl-ink, #171717); font-size: 16px; font-weight: 500; letter-spacing: -.011em; line-height: 24px; text-overflow: ellipsis; white-space: nowrap; }
 .vaultActivityRow small { display: block; overflow: hidden; color: var(--sl-sub, #737985); font-size: 14px; font-weight: 400; letter-spacing: -.006em; line-height: 20px; text-overflow: ellipsis; white-space: nowrap; }
@@ -2051,6 +2062,8 @@
 .vaultPayouts .vaultActivityRow > span > small { font-size: 11px; }
 .vaultPayouts .vaultActivityRow > b { color: var(--sl-primary, #3155dc); font-size: 13px; }
 .activityEmpty, .activityFeedback { margin: 0; padding: 12px 0; color: var(--sl-sub, #737985); font-size: 14px; line-height: 20px; }
+.activityWindow { margin: 12px 0 0; color: var(--sl-sub, #737985); font-size: 14px; line-height: 20px; }
+.activityWindow a { color: var(--sl-primary, #3155dc); text-decoration: none; }
 .vaultNgoDirectory { display: grid; gap: 0; margin: 12px 16px 16px; padding: 0 14px 8px; scroll-margin-top: 14px; overflow: hidden; border: 1px solid color-mix(in srgb, var(--sl-primary, #3155dc) 28%, transparent); border-radius: 20px; background: color-mix(in srgb, var(--sl-primary, #3155dc) 5%, var(--sl-surface, #fff)); box-shadow: 0 2px 5px #1118270d, 0 5px 10px -8px #11182722; }
 .vaultNgoDirectory > header { display: flex; min-height: 54px; align-items: center; gap: 10px; border-bottom: 1px solid color-mix(in srgb, var(--sl-primary, #3155dc) 15%, transparent); }
 .vaultNgoMark { display: grid; width: 36px; height: 36px; flex: none; place-items: center; border-radius: 999px; background: var(--sl-primary, #3155dc); color: #fff; }

@@ -107,7 +107,7 @@ test("rounded browse figures and exact confirmation figures stay in their own sc
   // Deliberately exact: the available-balance limit a deposit is checked against,
   // the odd-stroop split the Vault's own label describes, the guardian proposal
   // review, and every receipt, ledger and Activity row.
-  assert.match(read("../components/screens/ArisanCreateScreen.tsx"), /available balance of \{availableStroops \? `\$\{formatStroops/);
+  assert.match(read("../components/screens/ArisanCreateScreen.tsx"), /\(\$\{formatStroops\(BigInt\(availableStroops\)\)\} XLM\)/);
   // The label moved inside copy() when the Disaster Vault was translated; the
   // row must still render both halves exactly, which is what it documents.
   // The v4.2 payout card shows both halves exactly whenever they differ by the odd stroop.

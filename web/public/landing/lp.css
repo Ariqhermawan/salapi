@@ -152,6 +152,8 @@ html[data-site='lp'] { --lp-bar: 48px; }
 }
 .lp-sub { display: flex; flex-direction: column; gap: 4px; padding: 24px 0 40px; }
 .lp-sub p { font: 400 18px/26px var(--font-sans); letter-spacing: -0.015em; color: #d5e2ff; }
+/* No one-word last line (source index.css: `p { text-wrap: pretty; }`). */
+.lp-sub p { text-wrap: pretty; }
 .lp-art { display: block; width: 221px; height: 143px; }
 
 .lp-links { display: flex; flex-direction: column; gap: 12px; }
@@ -352,31 +354,27 @@ html[data-lp-leaving] .lp { opacity: 0; filter: blur(4px); }
   }
 }
 
-/* Four figures under the links (Ariq, 2026-12-02: organizers, causes, total raised, donors), sample ones. A quiet row:
+/* Four figures under the links (Ariq, 2026-12-02: organizers, causes, total raised, donors). A quiet row:
    no card, no rule; the figure in the headline's white with tabular digits, the label under it in the sublines' blue.
    In the DOM the label comes first (a `dt` before its `dd`); the figure is drawn on top. On a phone two by two. On a
    laptop it shares the room the panel's two flexible spaces had, so the hero still needs no scroll at 1280 x 800
    (DESIGN.md, "The landing page is two pages"). The gaps between the figures are wider (Imam, 2026-12-02 17:31 WIB, on a
    crop of the four: "need more spacing / gutter"): 48 px from 640 wide (32 before), 40 on a laptop 820 tall or less
    (24), 32 on a laptop under 1280 wide (20), the bot's numbers; on a phone the two by two keeps its 32.
-   App-side deviation, on purpose: the prototype dropped its "Sample figures" note the same day (2259e41; Imam, 17:29
-   WIB: "doesn't had angka contoh text"), but these four figures are still fixed samples, and the live page does not
-   show sample numbers as real ones (docs/product/plan-v42.md). So the note stays until the figures are real Testnet counts.
-   From 640 px wide it stands just above the figures, out of the row's flow (below), so the row keeps the prototype's
-   height in every language and the note is on screen whenever the figures are. */
+   The figures are real Stellar Testnet counts (owner decision, 2026-12-02), read from /api/public/landing-stats, so
+   the row carries no sample note, as in the prototype (2259e41). The row keeps its room, hidden, while they load;
+   a figure that cannot be counted is left out, and with none the row goes. */
 .lp-stats { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 32px; margin-top: 32px; }
 .lp-stats dl { display: grid; grid-template-columns: repeat(2, max-content); gap: 16px 32px; margin: 0; }
 .lp-stats dl > div { display: flex; flex-direction: column-reverse; min-width: 0; }
 .lp-stats dd { margin: 0; font: 500 24px/32px var(--font-sans); letter-spacing: -0.01em; font-variant-numeric: tabular-nums; color: #fff; }
 .lp-stats dt { font: 400 14px/20px var(--font-sans); letter-spacing: -0.006em; color: #d5e2ff; white-space: nowrap; }
-.lp .lp-stats-note { font: 400 12px/16px var(--font-sans); color: rgb(213 226 255 / 0.8); white-space: nowrap; }
+.lp-stats dl > div[hidden] { display: none; }
+.lp-stats[data-state='loading'] dl { visibility: hidden; }
+.lp-stats[data-state='off'] dl { display: none; }
 @media (min-width: 640px) {
   .lp-stats { position: relative; }
   .lp-stats dl { grid-template-columns: repeat(4, max-content); column-gap: 48px; }
-  /* Out of the flow, in the 20-32 px above the row: in the row it wrapped onto its own line in Indonesian and Filipino,
-     whose labels are longer, which lengthened the hero (a scroll at 1024 x 700) and moved the phone; under the row it
-     fell below the fold on short windows while the four sample figures stayed in view. */
-  .lp-stats .lp-stats-note { position: absolute; left: 0; bottom: calc(100% + 2px); }
 }
 /* A laptop 820 px tall or less (1280 x 800, 1366 x 768): the row and the gaps around it close up, so the figures take
    no scroll. The tiles keep their two lines. */

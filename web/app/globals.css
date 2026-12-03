@@ -20,7 +20,18 @@ html[data-local-preview="true"] .sl-appbar-row{justify-content:flex-start!import
 html[data-local-preview="true"] .sl-appbar-title{flex:1;text-align:left}
 html[data-local-preview="true"] .sl-appbar-trailing{margin-left:auto}
 .sl-shell-preview{--font-geist-sans:"Outfit Variable";font-family:"Outfit Variable",system-ui,sans-serif}
-@media(prefers-reduced-motion:reduce){.sl-state-enter{animation:none}}
+/* The route wrapper (RouteMotion): nothing on a direct load; a push slides from the right, Back from the left and
+   a tab switch fades (source index.css `[data-enter]`). Fill is `backwards` only, so no transform outlives the
+   entry and a floating top bar or a fixed sheet is never held under it. */
+.sl-route{animation:none}
+.sl-route[data-enter="forward"]{animation:sl-enter-forward 280ms cubic-bezier(.32,.72,0,1) backwards}
+.sl-route[data-enter="back"]{animation:sl-enter-back 280ms cubic-bezier(.32,.72,0,1) backwards}
+.sl-route[data-enter="fade"]{animation:sl-enter-fade 150ms ease-out backwards}
+.sl-route:has([aria-modal="true"]){animation:none}
+@keyframes sl-enter-forward{from{opacity:0;transform:translateX(16px)}}
+@keyframes sl-enter-back{from{opacity:0;transform:translateX(-16px)}}
+@keyframes sl-enter-fade{from{opacity:0}}
+@media(prefers-reduced-motion:reduce){.sl-state-enter,.sl-route[data-enter]{animation:none}}
 
 /* ── Invisible Rails — design tokens ─────────────────────────────── */
 @theme {
@@ -167,10 +178,13 @@ html[data-local-preview="true"] .sl-appbar-trailing{margin-left:auto}
     padding: 0.85rem 1rem;
     font-size: 0.95rem;
     font-weight: 600;
-    transition: background 0.15s;
+    transition: background 0.15s, scale 150ms ease-out;
   }
-  .s-btn:hover {
-    background: #1740b8;
+  .s-btn:active:not(:disabled) { scale: .96; }
+  @media (hover: hover) and (pointer: fine) {
+    .s-btn:hover {
+      background: #1740b8;
+    }
   }
   .s-btn:disabled {
     opacity: 0.55;
@@ -323,8 +337,10 @@ html[data-landing-embed="framed"] .sl-prototype-statusbar { position:absolute; i
 html[data-landing-embed="framed"] .sl-prototype-statusbar svg { flex:none; }
 html[data-landing-embed="framed"] .sl-preview-status-spacer { flex:none; height:56px; }
 html[data-landing-embed="framed"] .sl-preview-island { position:absolute; top:25px; left:50%; z-index:9; display:block; width:124px; height:36px; translate:-50% 0; border-radius:18px; background:#000; pointer-events:none; }
-html[data-landing-embed] .sl-preview-home-indicator { position:absolute; bottom:8px; left:50%; z-index:9; display:block; width:134px; height:5px; translate:-50% 0; border-radius:99px; background:var(--sl-ink); opacity:.55; pointer-events:none; }
-html[data-landing-embed] .sl-app-frame-preview .sl-tabbar { bottom:22px; }
+/* Below 640 px the landing's phone page is the app itself, full screen under the landing bar: no drawn home
+   indicator and no lifted tab bar (the source's phone page draws no device on a phone). Only the desktop handset has them. */
+html[data-landing-embed="framed"] .sl-preview-home-indicator { position:absolute; bottom:8px; left:50%; z-index:9; display:block; width:134px; height:5px; translate:-50% 0; border-radius:99px; background:var(--sl-ink); opacity:.55; pointer-events:none; }
+html[data-landing-embed="framed"] .sl-app-frame-preview .sl-tabbar { bottom:22px; }
 .sl-app-frame-preview::before {
   content:""; position:absolute; z-index:0; inset:0 0 auto; height:320px; pointer-events:none; background:#335cff;
   -webkit-mask:url('/illustrations/home-card-pattern.png') center / 100% 100% no-repeat,linear-gradient(180deg,#000 20%,transparent);
@@ -344,17 +360,28 @@ button { touch-action:manipulation; }
 button:not(:disabled), a, [role=button]:not([aria-disabled=true]) { cursor:pointer; }
 input,textarea,select { accent-color:#2563eb; }
 input:disabled,button:disabled { cursor:not-allowed; }
-.sl-card { transition:box-shadow .16s,transform .16s,border-color .16s; }
-.sl-row { transition:background .16s; }
-.sl-row[role=button]:hover { background:#f5f8fe; }
-[data-theme="dark"] .sl-row[role=button]:hover { background:#262626; }
-.sl-btn:hover:not(:disabled) { filter:brightness(.96); }
-.sl-btn:active:not(:disabled) { transform:translateY(1px); }
+/* Press feedback (DESIGN.md "Motion", 2026-12-02): a button scales to 0.96, a tappable card to 0.98, a full-width row
+   with divider lines dims to 0.7, each a 150 ms ease-out transition so a release mid-press runs back. A disabled
+   control does not move. Hover only where a pointer hovers: a tap on a phone fires hover and leaves it on. */
+.sl-card { transition:box-shadow .16s,scale 150ms ease-out,border-color .16s; }
+.sl-card[role=button]:active { scale:.98; }
+.sl-row { transition:opacity 150ms ease-out; }
+.sl-row[role=button]:active { opacity:.7; }
+.sl-btn { transition:scale 150ms ease-out; }
+.sl-btn:active:not(:disabled) { scale:.96; }
+@media (hover:hover) and (pointer:fine) {
+  .sl-row[role=button]:hover { background:#f5f8fe; }
+  [data-theme="dark"] .sl-row[role=button]:hover { background:#262626; }
+  .sl-btn:hover:not(:disabled) { filter:brightness(.96); }
+  .sl-marketing-links a:hover { border-color:#335cff; background:#fff; }
+  .sl-lift:hover { transform:translateY(-3px); }
+}
 .sl-tabbar {
   position:absolute; inset:auto 16px calc(12px + env(safe-area-inset-bottom, 0px)) 16px;
   z-index:20; display:grid; align-items:center; height:64px; padding:0 6px;
   border-radius:32px; border:1px solid var(--sl-glass-line);
-  backdrop-filter:blur(20px) saturate(1.6);
+  /* Glass with a tint strong enough for the grey labels over any page (DESIGN.md "Glass", 2026-12-02): 85% white. */
+  background:#ffffffd9; -webkit-backdrop-filter:blur(20px) saturate(1.6); backdrop-filter:blur(20px) saturate(1.6);
   box-shadow:inset 0 1px #ffffff29, inset 0 -2px 6px #0e121b17, var(--sl-glass-shadow);
 }
 .sl-tabbar-tab {
@@ -372,6 +399,12 @@ input:disabled,button:disabled { cursor:not-allowed; }
   width:54px; height:54px; display:grid; place-items:center; border-radius:50%;
   background:linear-gradient(180deg,#2547d0,#4d82ff); color:#fff; box-shadow:0 6px 14px -4px #2547d080;
 }
+/* TopFade (components/AppShell.tsx, source `.top-fade`): once a top bar has scrolled, the progressive blur grows down
+   behind it and runs 48 px past it, so the bar sits in the stronger part of the ramp. A top bar opts in with
+   `data-top-bar`; Home and the tab roots have none, so their backdrop stays empty. */
+.sl-app-frame:has([data-top-bar][data-scrolled="true"]) .sl-top-fade { height:calc(8px + var(--sl-top-bar-h, 48px) + 48px); }
+/* Figma 17 keeps the status bar and the home indicator over the offline screen. */
+.sl-app-frame:has([data-testid="offline-overlay"]) :is(.sl-prototype-statusbar,.sl-preview-home-indicator) { z-index:111; }
 .sl-appbar h1 { text-wrap:balance; }
 .sl-marketing { width:390px; height:min(760px,calc(100svh - 48px)); min-height:0; flex-direction:column; justify-content:space-between; gap:10px; padding:20px; color:#171717; font-family:var(--font-geist-sans),system-ui,sans-serif; text-align:center; }
 .sl-brand { display:flex; flex-direction:column; align-items:center; gap:5px; }
@@ -387,7 +420,6 @@ input:disabled,button:disabled { cursor:not-allowed; }
 .sl-marketing-art img { position:absolute; top:-27px; left:0; width:180px; height:180px; object-fit:contain; }
 .sl-marketing-links { display:flex; gap:6px; }
 .sl-marketing-links a { flex:1; min-height:44px; background:#ffffffa8; border:1px solid #d1d1d1; border-radius:18px; padding:9px 8px; font-size:11px; font-weight:650; color:#171717; display:flex; gap:4px; align-items:center; justify-content:center; }
-.sl-marketing-links a:hover { border-color:#335cff; background:#fff; }
 .sl-marketing-links span { color:#335cff; }
 .sl-marketing-footer { display:grid; justify-items:center; text-align:center; gap:8px; border-top:1px solid #d1d1d1; padding-top:12px; }
 .sl-marketing-powered { display:flex; align-items:center; justify-content:center; color:#5c5c5c; font-size:11px; }
@@ -457,9 +489,6 @@ input:disabled,button:disabled { cursor:not-allowed; }
 .sl-dotpulse { animation: sl-dotpulse 2.4s ease-in-out infinite; }
 .sl-lift { transition: transform 0.16s cubic-bezier(0.2, 0.7, 0.3, 1); }
 .sl-lift:active { transform: scale(0.98); }
-@media (hover: hover) {
-  .sl-lift:hover { transform: translateY(-3px); }
-}
 @media (prefers-reduced-motion: reduce) {
   .sl-dial, .sl-dial-rev, .sl-breathe, .sl-ripple, .sl-glow,
   .sl-dotpulse { animation: none; }

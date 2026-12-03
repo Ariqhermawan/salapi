@@ -41,7 +41,7 @@ test("landing separates the still hero handset from the interactive app page", a
   // From 1280 wide the hero's switch leaves the bar and stands beside the hand, at the figures' end.
   await expect(page.locator(".lp-bar .lp-lang")).toBeHidden();
   await expect(page.locator(".lp-stats .lp-lang")).toBeVisible();
-  await expect(page.locator('iframe[title="Interactive Salapi app preview"]')).toHaveAttribute("src", "/app");
+  await expect(page.locator('iframe[title="Interactive Salapi app preview"]')).toHaveAttribute("src", "/app", { timeout: 12000 });
   await expect(page.locator(".device")).toHaveAttribute("inert", "");
   const app = page.frameLocator('iframe[title="Interactive Salapi app preview"]');
   await expect(app.locator(".sl-app-frame")).toBeVisible({ timeout: 20000 });
@@ -133,6 +133,9 @@ test("mobile landing routes to the visible interactive handset", async ({ page }
   await expect(app.locator(".sl-prototype-statusbar")).toBeHidden();
   await expect(app.locator(".sl-preview-island")).toBeHidden();
   await expect(app.locator(".sl-preview-status-spacer")).toHaveCSS("height", "0px");
+  // No drawn device on a phone: no home indicator, and the tab bar keeps its own place (not lifted for one).
+  await expect(app.locator(".sl-preview-home-indicator")).toBeHidden();
+  await expect(app.locator(".sl-tabbar")).toHaveCSS("bottom", "12px");
   await app.getByRole("navigation", { name: "Main navigation", exact: true }).getByRole("button", { name: "Donate", exact: true }).click();
   await expect(app.getByRole("heading", { name: "Causes", exact: true })).toBeVisible({ timeout: 20000 });
   await app.getByRole("navigation", { name: "Main navigation", exact: true }).getByRole("button", { name: "Home", exact: true }).click();

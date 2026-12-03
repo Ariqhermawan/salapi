@@ -6,7 +6,7 @@
 
 /* Top bar of a pushed screen: glass back button, one-line 24/32 title, backdrop once scrolled. */
 .header { position: sticky; top: 0; z-index: 3; display: flex; align-items: center; gap: 12px; min-height: 48px; margin: 0 -16px 16px; padding: 0 16px 0 20px; }
-.header[data-scrolled='true'] { background: color-mix(in srgb, var(--sl-canvas) 85%, transparent); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); }
+/* Once scrolled, the shell's TopFade (components/AppShell.tsx) blurs the page under this bar: no fill of its own. */
 .headerCopy { flex: 1; min-width: 0; }
 .headerCopy h1 { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-wrap: nowrap; font: 500 24px/32px var(--font-geist-sans), system-ui, sans-serif; }
 .headerCopy p { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--sl-sub); font: 400 14px/20px var(--font-geist-sans), system-ui, sans-serif; letter-spacing: -.006em; }

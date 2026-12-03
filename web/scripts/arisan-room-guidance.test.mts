@@ -206,3 +206,38 @@ test("a refunded zero deposit is an after-refund record, never proof of zero ori
   assert.match(html, /Zero does not prove that a member originally contributed nothing/);
   assert.doesNotMatch(html, /Upfront deposit recorded/);
 });
+
+test("Cancel room and Leave room each open a confirmation sheet before any Testnet transaction", () => {
+  const raw = readFileSync(new URL("../components/screens/ArisanRoomScreen.tsx", import.meta.url), "utf8");
+  assert.match(raw, /onClick=\{\(\) => setConfirmCancel\(true\)\}/);
+  assert.match(raw, /onClick=\{\(\) => setConfirmLeave\(true\)\}/);
+  // The only calls that send the transactions sit behind the sheets' confirm buttons.
+  assert.equal((raw.match(/run\(\(\) => arisanCancel\(/g) ?? []).length, 1);
+  assert.equal((raw.match(/run\(\(\) => arisanLeave\(/g) ?? []).length, 1);
+  assert.match(raw, /setConfirmCancel\(false\); run\(\(\) => arisanCancel\(/);
+  assert.match(raw, /setConfirmLeave\(false\); run\(\(\) => arisanLeave\(/);
+  assert.match(raw, /title=\{copy\("Leave this room\?"\)\}/);
+  assert.match(raw, /copy\("Stay in room"\)/);
+});
+
+test("Create room follows the source: translated, Every 2 weeks, one maps hint, sticky header, pinned CTA and Add money that keeps the form", () => {
+  const raw = readFileSync(new URL("../components/screens/ArisanCreateScreen.tsx", import.meta.url), "utf8");
+  const css = readFileSync(new URL("../components/screens/PrototypeArisanCreateScreen.module.css", import.meta.url), "utf8");
+  assert.match(raw, /const copy = arisanCopy\(locale\)/);
+  assert.match(raw, /INTERVAL_LABELS = \["Weekly", "Every 2 weeks", "Monthly"\]/);
+  // No error before the person has typed; one maps hint under the field, then the preview card.
+  assert.match(raw, /\{shareText !== "" && !shareOk \?/);
+  assert.doesNotMatch(raw, /name\.length > 0 && !nameOk/);
+  assert.match(raw, /\{mapsUrl !== "" && !mapsLinkOk \?/);
+  assert.match(raw, /\{mapsLinkOk \? <MapPreview/);
+  assert.doesNotMatch(raw, /Paste a supported Google Maps link starting with https:\/\/\./);
+  // Short balance: same unit as the deposit, Add money replaces Create room and the form comes back on the review.
+  assert.match(raw, /useAddMoney\(\(\) => \(\{/);
+  assert.match(raw, /useState<Step>\(kept \? 3 : 1\)/);
+  assert.match(raw, /balanceShort\s*\? <Btn onClick=\{addMoney\}/);
+  assert.doesNotMatch(raw, /href="\/receive"/);
+  assert.match(raw, /<PinnedBar>/);
+  assert.doesNotMatch(raw, /PoweredByStellar/);
+  assert.match(css, /\.header \{\s*\/\*|\.header \{\s*position: sticky;/);
+  assert.match(css, /\.intro h2 \{[^}]*font-size: 24px/);
+});

@@ -42,6 +42,7 @@ function render(liveData?: HomeLiveData) {
     require(name: string) {
       if (name === "react") return React;
       if (name === "react/jsx-runtime") return jsxRuntime;
+      if (name === "react-dom") return { createPortal: (node: React.ReactNode) => node };
       if (name === "next/link") return { default: ({ href, children, ...props }: Record<string, unknown>) => React.createElement("a", { href, ...props }, children as React.ReactNode) };
       if (name === "next/image") return { default: (props: Record<string, unknown>) => {
         const { src, alt, width, height, fill, priority, sizes, ...imageProps } = props;
@@ -132,6 +133,7 @@ function renderInteractive(data: HomeLiveData, options: LiveHomeOptions = {}) {
     require(name: string) {
       if (name === "react") return react;
       if (name === "react/jsx-runtime") return { jsx, jsxs: jsx, Fragment: "Fragment" };
+      if (name === "react-dom") return { createPortal: (node: unknown) => node };
       if (name === "next/link") return { default: (props: Record<string, unknown>) => jsx("a", props) };
       if (name === "next/image") return { default: (props: Record<string, unknown>) => jsx("img", props) };
       if (name === "next/navigation") return { usePathname: () => "/", useSearchParams: () => new URLSearchParams() };
@@ -268,7 +270,8 @@ test("signed-in Home uses exact wallet stroops, live USDC estimates, and the sou
   let root = h.render();
   const balance = findNode(root, node => node.props["data-home-balance"] !== undefined);
   assert.equal(balance?.props["data-balance-currency"], "USDC");
-  assert.equal(nodeText(balance), "≈ $0.30");
+  // The figure stands beside its USDC chip with no "$": the chip names the unit (source `Home08`).
+  assert.equal(nodeText(balance), "≈ 0.30");
   assert.equal(findNode(root, node => node.props["data-native-stroops"] === "15000000")?.props["data-native-stroops"], "15000000");
   assert.ok(findNode(root, node => node.props["aria-label"] === "Balance shown in USDC. Change"));
 
@@ -292,7 +295,7 @@ test("signed-in Home uses exact wallet stroops, live USDC estimates, and the sou
 test("zero balance keeps a real zero and the empty balance caption", () => {
   const root = renderInteractive(liveData("0")).render();
   const balance = findNode(root, node => node.props["data-home-balance"] !== undefined);
-  assert.equal(nodeText(balance), "≈ $0.00");
+  assert.equal(nodeText(balance), "≈ 0.00");
   assert.match(nodeText(root), /Add money to send or withdraw\./);
   assert.equal(findNode(root, node => node.type === "button" && node.props["aria-label"] === "Price details"), undefined);
   const html = render(liveData("0"));

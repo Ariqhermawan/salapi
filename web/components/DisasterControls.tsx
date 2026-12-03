@@ -19,6 +19,7 @@ import { useMarketPrices } from "@/components/MarketPricesProvider";
 import { formatMarketValue } from "@/lib/market-prices";
 import { splitStroopsEqually } from "@/lib/disaster";
 import { disasterVaultCopy } from "@/lib/i18n/disaster-vault";
+import { vaultTabFromParams } from "@/lib/vault-flow";
 import { Btn, Ico, T } from "@/components/ui/kit";
 import { VaultSheet, vaultPartStyles as parts } from "@/components/VaultParts";
 import styles from "./screens/VaultsRevamp.module.css";
@@ -47,12 +48,15 @@ export default function DisasterControls({
   onRefresh,
   publicProof,
   hideTabs = false,
+  tab: shownTab,
   onContribute,
 }: {
   pool: Pool | null;
   onRefresh: () => Promise<void>;
   publicProof?: ReactNode;
   hideTabs?: boolean;
+  /** The tab this instance renders; defaults to the address's tab. */
+  tab?: Tab;
   onContribute?: () => void;
 }) {
   const submission = useUnresolvedSubmission("disaster:v4");
@@ -64,7 +68,7 @@ export default function DisasterControls({
   const pathname = usePathname();
   const router = useRouter();
   const searchParams = useSearchParams();
-  const tab: Tab = searchParams.get("tab") === "activity" ? "activity" : "vault";
+  const tab: Tab = shownTab ?? vaultTabFromParams(searchParams);
   const requestedFilter = searchParams.get("filter");
   const activityFilter: ActivityFilter = requestedFilter === "in" || requestedFilter === "contributions"
     ? "in"
@@ -85,40 +89,40 @@ export default function DisasterControls({
     const params = new URLSearchParams(searchParams.toString());
     params.delete("tab");
     params.delete("filter");
-    if (nextTab === "activity") {
-      params.set("tab", "activity");
-      if (nextFilter !== "all") params.set("filter", nextFilter);
-    }
+    params.set("tab", nextTab);
+    if (nextTab === "activity" && nextFilter !== "all") params.set("filter", nextFilter);
     const query = params.toString();
     router.replace(`${pathname}${query ? `?${query}` : ""}`, { scroll: false });
   }
   const refresh = useCallback(async () => {
     if (!contractId) return;
     try {
+      // Read only what this tab shows: proposals on the guardian Vault tab, the feed on Activity.
       const results = await Promise.allSettled([
-        disasterV4Proposals(before),
-        disasterV4Events(),
+        tab === "vault" ? disasterV4Proposals(before) : Promise.resolve(null),
+        tab === "activity" ? disasterV4Events() : Promise.resolve(null),
       ]);
-      setList(
-        results[0].status === "fulfilled"
+      if (tab === "vault") setList(
+        results[0].status === "fulfilled" && results[0].value
           ? results[0].value
           : { ok: false, error: "Connection lost. Refresh before taking any signer action." },
       );
-      setFeed(
-        results[1].status === "fulfilled"
+      if (tab === "activity") setFeed(
+        results[1].status === "fulfilled" && results[1].value
           ? results[1].value
           : { ok: false, error: "Recent transactions are temporarily unavailable." },
       );
     } catch {
       setList({ ok: false, error: "Connection lost. Refresh before taking any signer action." });
     }
-  }, [contractId, before]);
+  }, [contractId, before, tab]);
   useEffect(() => {
     const initialLoad = setTimeout(() => void refresh(), 0);
     const interval = setInterval(() => {
+      if (document.hidden) return;
       void refresh();
       void onRefresh();
-    }, 10_000);
+    }, 30_000);
     return () => {
       clearTimeout(initialLoad);
       clearInterval(interval);
@@ -245,6 +249,10 @@ export default function DisasterControls({
   const today = state.cap === "0" ? "" : even
     ? ` ${t("Today that is {total}, or {each} for each partner.", { total: releaseEstimate ? `≈ ${releaseEstimate}` : `${formatXlmDisplay(state.cap)} XLM`, each: shareEstimate ? `≈ ${shareEstimate}` : `${formatStroops(shares[0])} XLM` })}`
     : ` ${t("Today that is {total}: {first} for one partner and {second} for the other.", { total: releaseEstimate ? `≈ ${releaseEstimate}` : `${formatXlmDisplay(state.cap)} XLM`, first: `${formatStroops(shares[0])} XLM`, second: `${formatStroops(shares[1])} XLM` })}`;
+  // Source payout rows carry their date ("12 Oct 2026"); contribution rows do not.
+  const dayOf = (event: { time?: string | null; ledger: number }) => event.time
+    ? new Date(event.time).toLocaleDateString(({ en: "en-GB", tl: "fil-PH", id: "id-ID", vi: "vi-VN" } as const)[locale], { day: "numeric", month: "short", year: "numeric" })
+    : t("Ledger {n}", { n: event.ledger });
   const tabs: { id: Tab; label: string }[] = [
     { id: "vault", label: "Vault" },
     { id: "activity", label: "Activity" },
@@ -502,8 +510,12 @@ export default function DisasterControls({
               <p className={styles.activityContributionMeta}>
                 {!feed ? copy("Checking contributions…")
                   : !feed.ok ? copy("Contribution history unavailable")
-                    : contributionEvents.length === 0 ? copy("Nothing has come in yet")
-                      : t(contributionEvents.length === 1 ? "From {n} contribution" : "From {n} contributions", { n: contributionEvents.length })}
+                    : feed.complete
+                      ? feed.counts.contributions === 0 ? copy("Nothing has come in yet")
+                        : t(feed.counts.contributions === 1 ? "From {n} contribution" : "From {n} contributions", { n: feed.counts.contributions })
+                      // The RPC keeps a few days of events; never call an older balance "nothing".
+                      : feed.counts.contributions === 0 ? t("No contributions in the last {days} days", { days: feed.windowDays })
+                        : t(feed.counts.contributions === 1 ? "{n} contribution in the last {days} days" : "{n} contributions in the last {days} days", { n: feed.counts.contributions, days: feed.windowDays })}
               </p>
               {!funded && <div className={styles.vaultEmptyState}>
                 <strong>{copy("Unfortunately, the vault is empty right now.")}</strong>
@@ -523,13 +535,13 @@ export default function DisasterControls({
               {(activityFilter === "all" || activityFilter === "out") && (
                 <section className={styles.vaultPayouts} aria-label={copy("Partner payouts")}>
                   {payoutsHeader(payoutEvents.length ? `${formatXlmDisplay(payoutEvents.reduce((sum, event) => sum + BigInt(event.amount ?? "0"), 0n).toString())} XLM` : undefined)}
-                  {payoutEvents.length === 0 ? <p className={styles.activityEmpty}>{copy("No payouts yet")}</p> : payoutEvents.map(event => {
+                  {payoutEvents.length === 0 ? <p className={styles.activityEmpty}>{feed.complete ? copy("No payouts yet") : t("No payouts in the last {days} days", { days: feed.windowDays })}</p> : payoutEvents.map(event => {
                     const recipients = "recipients" in event && event.recipients?.length ? event.recipients
                       : event.counterparty ? [{ wallet: event.counterparty, amount: event.amount ?? "0" }] : [];
                     const amount = event.amount === null ? `${event.hash.slice(0, 9)}…` : `−${formatStroops(event.amount)} XLM`;
                     return <div key={event.id} className={vault.payoutRow} aria-label={t("Payout. Two assigned partner wallets. {amount}.", { amount })}>
                       <div className={vault.payoutHead}>
-                        <span><strong>{copy("Pair payout")}</strong><br /><small>{event.time ? new Date(event.time).toLocaleDateString(({ en: "en-GB", tl: "fil-PH", id: "id-ID", vi: "vi-VN" } as const)[locale], { day: "numeric", month: "short", year: "numeric" }) : t("Ledger {n}", { n: event.ledger })}</small></span>
+                        <span><strong>{copy("Pair payout")}</strong><br /><small>{dayOf(event)}</small></span>
                         <b>{amount}</b>
                       </div>
                       {recipients.map((partner, index) => <Link key={partner.wallet} className={vault.payoutPartner} href={`/ngo/${partner.wallet}`}
@@ -545,11 +557,11 @@ export default function DisasterControls({
                 <>
                   {contributionsHeader}
                   <section className={styles.vaultContributions} aria-label={copy("Contributions")}>
-                    {contributionEvents.length === 0 ? <p className={styles.activityEmpty}>{copy("No contributions yet")}</p> : contributionEvents.map(event => {
+                    {contributionEvents.length === 0 ? <p className={styles.activityEmpty}>{feed.complete ? copy("No contributions yet") : t("No contributions in the last {days} days", { days: feed.windowDays })}</p> : contributionEvents.map(event => {
                       const causeFee = "causeId" in event && typeof event.causeId === "string";
                       const donor = causeFee ? `Cause v2 #${event.causeId}` : shortAddress(event.counterparty) ?? t("Ledger {n}", { n: event.ledger });
                       const detail = causeFee
-                        ? t("1% fee · Stage {n} released to the Vault", { n: event.stageIndex + 1 })
+                        ? t("1% fee · Stage {n} released to the Vault", { n: (event.stageIndex ?? 0) + 1 })
                         : copy("Direct contribution to the Disaster Vault");
                       const amount = event.amount === null ? `${event.hash.slice(0, 9)}…` : `+${formatStroops(event.amount)} XLM`;
                       const content = <><span><strong>{donor}</strong><small>{detail}</small></span><b>{amount}</b></>;
@@ -563,6 +575,10 @@ export default function DisasterControls({
                   </section>
                 </>
               )}
+              {!feed.complete ? <p className={styles.activityWindow}>
+                {t("Activity shows the last {days} days.", { days: feed.windowDays })}{" "}
+                <a href={`https://stellar.expert/explorer/testnet/contract/${pool.contractId}`} target="_blank" rel="noopener noreferrer">{copy("See the full record on Stellar Expert")}</a>
+              </p> : null}
             </>
           )}
           <details className={styles.technicalDetails}>

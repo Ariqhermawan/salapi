@@ -8,7 +8,7 @@ const css = readFileSync(new URL("../public/landing/landing.css", import.meta.ur
   + readFileSync(new URL("../public/landing/lp.css", import.meta.url), "utf8");
 const js = readFileSync(new URL("../public/landing/landing.js", import.meta.url), "utf8");
 
-test("landing matches the prototype's page bar, three languages, sample figures, and responsive handset", () => {
+test("landing matches the prototype's page bar, three languages, four figures, and responsive handset", () => {
   for (const [page, label] of [["hero", "tabHome"], ["app", "tabApp"]]) {
     assert.match(landing, new RegExp(`data-tab="${page}" data-copy="${label}"`));
   }
@@ -16,10 +16,12 @@ test("landing matches the prototype's page bar, three languages, sample figures,
   assert.match(landing, /class="lp-lang" role="group"[^>]*data-copy-aria="language"/);
   assert.doesNotMatch(landing, /class="lp-try"/);
   for (const locale of ["en", "id", "tl"]) assert.match(js, new RegExp(`^    ${locale}:`, "m"));
-  for (const label of ["statOrganizers", "statCauses", "statRaised", "statDonors", "statsNote"]) {
+  for (const label of ["statOrganizers", "statCauses", "statRaised", "statDonors"]) {
     assert.match(landing, new RegExp(`data-copy="${label}"`));
   }
-  assert.match(landing, /class="live-app" src="\/app"/);
+  // The app loads into the phone from landing.js: once on the phone page, and on the hero only where the hand shows it.
+  assert.match(landing, /class="live-app" data-src="\/app"/);
+  assert.doesNotMatch(landing, /class="live-app" src=/);
   assert.match(js, /device\.inert = true/);
   assert.match(css, /@media \(max-width: 639px\)/);
   assert.match(css, /@media \(min-width: 1024px\)/);
@@ -39,22 +41,26 @@ test("the bar is 72 tall from 640 wide and the phone and the veil follow it", ()
 });
 
 // From 1280 px wide the hero's switch leaves the bar and stands beside the hand, and the gaps between the figures open
-// up (prototype 2259e41, 2026-12-02). The prototype also dropped its "Sample figures" note; the live page keeps it while
-// the figures are fixed samples (docs/product/plan-v42.md: sample state is never shown as a real result).
-test("from 1280 the hero's switch stands beside the hand and the sample figures keep their note", () => {
+// up (prototype 2259e41, 2026-12-02). The figures are real Stellar Testnet counts (owner decision, 2026-12-02), so the
+// sample note is gone, as in the prototype.
+test("from 1280 the hero's switch stands beside the hand and the real figures carry no sample note", () => {
   assert.match(css, /\.lp-stats \.lp-lang \{ display: none; \}/);
   assert.match(css, /@media \(min-width: 1280px\) \{\s*\[data-lp='hero'\] \.lp-bar \.lp-lang \{ display: none; \}/);
   assert.match(css, /\.lp-stats \.lp-lang \{ display: flex; position: absolute;/);
   // Two switches in the markup, one in the bar and one after the figures; CSS shows exactly one at every width.
   assert.equal(landing.match(/class="lp-lang"/g)?.length, 2);
-  assert.match(landing, /<\/dl>\s*<p class="lp-stats-note" data-copy="statsNote">Sample figures<\/p>\s*(?:<!--[^]*?-->\s*)?<div class="lp-lang"/);
-  // The note keeps its words in every language the landing offers, and stays visible with the figures.
-  for (const words of ['statsNote: "Sample figures"', 'statsNote: "Angka contoh"', 'statsNote: "Halimbawa lang"']) {
-    assert.ok(js.includes(words), `missing ${words}`);
+  assert.match(landing, /<\/dl>\s*(?:<!--[^]*?-->\s*)?<div class="lp-lang"/);
+  for (const words of ["statsNote", "Sample figures", "Angka contoh", "Halimbawa lang", "lp-stats-note"]) {
+    assert.ok(!landing.includes(words) && !js.includes(words) && !css.includes(words), `sample note left: ${words}`);
   }
-  // From 640 it stands just above the row, out of its flow: the row keeps the prototype's height in ID and PH too,
-  // and the note stays on screen whenever the sample figures do.
-  assert.match(css, /@media \(min-width: 640px\) \{\s*\.lp-stats \{ position: relative; \}[^}]*\}[^@]*\.lp-stats \.lp-stats-note \{ position: absolute; left: 0; bottom: calc\(100% \+ 2px\); \}/);
+  // No figure is written into the page: each starts empty and hidden until /api/public/landing-stats answers.
+  assert.match(landing, /class="lp-stats"[^>]*data-state="loading"/);
+  for (const stat of ["organizers", "causes", "raised", "donors"]) assert.match(landing, new RegExp(`<div data-stat="${stat}"><dt[^>]*>[^<]+</dt><dd>&nbsp;</dd></div>`));
+  assert.doesNotMatch(landing, /\$186,420|4,816|>128<|>342</);
+  assert.match(js, /fetch\("\/api\/public\/landing-stats"/);
+  assert.match(css, /\.lp-stats\[data-state='loading'\] dl \{ visibility: hidden; \}/);
+  assert.match(css, /\.lp-stats\[data-state='off'\] dl \{ display: none; \}/);
+  assert.match(css, /\.lp-stats dl > div\[hidden\] \{ display: none; \}/);
   // Wider gaps between the four figures: 48 from 640 wide, 40 on a short laptop, 32 on a small one.
   for (const [query, gap] of [
     ["\\(min-width: 640px\\)", 48],

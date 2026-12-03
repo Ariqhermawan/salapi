@@ -303,6 +303,14 @@ function tableFor(contractId: string) {
   return contractId === causeCampaignV2Id() ? V2_TABLE : TABLE;
 }
 
+/** The deployment a published cause edit belongs to: Cause v1 unless the caller names the Cause v2 contract. */
+function publishedContractId(value?: unknown) {
+  if (value !== undefined) return draftContractId(value);
+  const contractId = causeCampaignV1Id();
+  if (!contractId) throw new Error("Cause v1 is not configured.");
+  return contractId;
+}
+
 export async function saveCauseV1Draft(expectedOwnerId: unknown, draftIdValue: unknown, value: unknown, contractIdValue?: unknown) {
   try {
     const wallet = await walletFor(expectedOwnerId);
@@ -589,15 +597,14 @@ export async function readOwnedCauseV1Draft(expectedOwnerId: unknown, draftIdVal
 }
 
 /** Published organizer metadata can only be edited by its original wallet. */
-export async function readOwnedPublishedCauseV1Metadata(expectedOwnerId: unknown, campaignIdValue: unknown) {
+export async function readOwnedPublishedCauseV1Metadata(expectedOwnerId: unknown, campaignIdValue: unknown, contractIdValue?: unknown) {
   try {
     const wallet = await walletFor(expectedOwnerId);
     if (typeof campaignIdValue !== "string" || !/^[1-9]\d{0,19}$/.test(campaignIdValue)
       || BigInt(campaignIdValue) > (1n << 64n) - 1n) throw new Error("The cause is unavailable.");
-    const contractId = causeCampaignV1Id();
-    if (!contractId) throw new Error("Cause v1 is not configured.");
+    const contractId = publishedContractId(contractIdValue);
     const { admin, origin } = adminOrThrow();
-    const { data, error } = await admin.from(TABLE).select(`${PUBLIC_METADATA_COLUMNS},public_media,owner_id,creator_wallet`)
+    const { data, error } = await admin.from(tableFor(contractId)).select(`${PUBLIC_METADATA_COLUMNS},public_media,owner_id,creator_wallet`)
       .eq("contract_id", contractId).eq("campaign_id", campaignIdValue).eq("status", "published")
       .eq("owner_id", wallet.ownerId).eq("creator_wallet", wallet.address).maybeSingle();
     const metadata = publishedMetadata(data, contractId);
@@ -611,7 +618,7 @@ export async function readOwnedPublishedCauseV1Metadata(expectedOwnerId: unknown
 }
 
 export async function createCauseV1CoverEditTicket(expectedOwnerId: unknown, campaignIdValue: unknown,
-  fileTypeValue: unknown, fileSizeValue: unknown) {
+  fileTypeValue: unknown, fileSizeValue: unknown, contractIdValue?: unknown) {
   try {
     const wallet = await walletFor(expectedOwnerId);
     if (typeof campaignIdValue !== "string" || !/^[1-9]\d{0,19}$/.test(campaignIdValue)
@@ -619,8 +626,7 @@ export async function createCauseV1CoverEditTicket(expectedOwnerId: unknown, cam
       || (fileTypeValue !== "image/jpeg" && fileTypeValue !== "image/png")
       || !Number.isSafeInteger(fileSizeValue) || Number(fileSizeValue) < 1 || Number(fileSizeValue) > MAX_PUBLIC_IMAGE_BYTES)
       throw new Error("Choose a JPG or PNG photo up to 10 MB.");
-    const contractId = causeCampaignV1Id();
-    if (!contractId) throw new Error("Cause v1 is not configured.");
+    const contractId = publishedContractId(contractIdValue);
     const { admin, origin } = adminOrThrow();
     const row = await draftRowForCampaign(admin, campaignIdValue, wallet.ownerId, wallet.address, contractId);
     const metadata = publishedMetadata(row, contractId);
@@ -636,7 +642,7 @@ export async function createCauseV1CoverEditTicket(expectedOwnerId: unknown, cam
 }
 
 export async function finalizeCauseV1CoverEdit(expectedOwnerId: unknown, campaignIdValue: unknown,
-  pathValue: unknown, fileTypeValue: unknown, fileSizeValue: unknown) {
+  pathValue: unknown, fileTypeValue: unknown, fileSizeValue: unknown, contractIdValue?: unknown) {
   let publishedPath = "";
   let stagingPath = "";
   try {
@@ -646,8 +652,7 @@ export async function finalizeCauseV1CoverEdit(expectedOwnerId: unknown, campaig
       || (fileTypeValue !== "image/jpeg" && fileTypeValue !== "image/png")
       || !Number.isSafeInteger(fileSizeValue) || Number(fileSizeValue) < 1 || Number(fileSizeValue) > MAX_PUBLIC_IMAGE_BYTES)
       throw new Error("The cause cover upload is invalid.");
-    const contractId = causeCampaignV1Id();
-    if (!contractId) throw new Error("Cause v1 is not configured.");
+    const contractId = publishedContractId(contractIdValue);
     const { admin, origin } = adminOrThrow();
     const row = await draftRowForCampaign(admin, campaignIdValue, wallet.ownerId, wallet.address, contractId);
     const metadata = publishedMetadata(row, contractId);
@@ -691,13 +696,12 @@ export async function finalizeCauseV1CoverEdit(expectedOwnerId: unknown, campaig
   }
 }
 
-export async function discardCauseV1CoverEditAsset(expectedOwnerId: unknown, campaignIdValue: unknown, pathValue: unknown) {
+export async function discardCauseV1CoverEditAsset(expectedOwnerId: unknown, campaignIdValue: unknown, pathValue: unknown, contractIdValue?: unknown) {
   try {
     const wallet = await walletFor(expectedOwnerId);
     if (typeof campaignIdValue !== "string" || !/^[1-9]\d{0,19}$/.test(campaignIdValue)
       || typeof pathValue !== "string") throw new Error("Cause cover cleanup is invalid.");
-    const contractId = causeCampaignV1Id();
-    if (!contractId) throw new Error("Cause v1 is not configured.");
+    const contractId = publishedContractId(contractIdValue);
     const { admin, origin } = adminOrThrow();
     const row = await draftRowForCampaign(admin, campaignIdValue, wallet.ownerId, wallet.address, contractId);
     const metadata = publishedMetadata(row, contractId);
@@ -720,7 +724,7 @@ export async function discardCauseV1CoverEditAsset(expectedOwnerId: unknown, cam
 
 /** Switch the served metadata only after the matching edit is confirmed on-chain. */
 export async function saveEditedPublishedCauseV1Metadata(expectedOwnerId: unknown, campaignIdValue: unknown,
-  expectedHash: unknown, metadataJsonValue: unknown, metadataHashValue: unknown, mediaValue?: unknown) {
+  expectedHash: unknown, metadataJsonValue: unknown, metadataHashValue: unknown, mediaValue?: unknown, contractIdValue?: unknown) {
   try {
     const wallet = await walletFor(expectedOwnerId);
     if (typeof campaignIdValue !== "string" || !/^[1-9]\d{0,19}$/.test(campaignIdValue)
@@ -728,8 +732,7 @@ export async function saveEditedPublishedCauseV1Metadata(expectedOwnerId: unknow
       || typeof metadataJsonValue !== "string" || Buffer.byteLength(metadataJsonValue, "utf8") > 24_000
       || !validSha256(metadataHashValue) || createHash("sha256").update(metadataJsonValue).digest("hex") !== metadataHashValue)
       throw new Error("Cause edit details could not be verified.");
-    const contractId = causeCampaignV1Id();
-    if (!contractId) throw new Error("Cause v1 is not configured.");
+    const contractId = publishedContractId(contractIdValue);
     const { admin, origin } = adminOrThrow();
     const current = await draftRowForCampaign(admin, campaignIdValue, wallet.ownerId, wallet.address, contractId);
     const rowMetadata = publishedMetadata(current, contractId);
@@ -745,14 +748,14 @@ export async function saveEditedPublishedCauseV1Metadata(expectedOwnerId: unknow
     if (mediaValue !== undefined && (!nextMedia || !metadataMediaMatches(metadataJsonValue, nextMedia)))
       throw new Error("The updated cause cover could not be verified.");
     const oldCover = currentMedia.find(item => item.cover);
-    const { data, error } = await admin.from(TABLE).update({ metadata_json: metadataJsonValue,
+    const { data, error } = await admin.from(tableFor(contractId)).update({ metadata_json: metadataJsonValue,
       metadata_hash: metadataHashValue, ...(nextMedia ? { public_media: nextMedia } : {}),
       updated_at: new Date().toISOString() })
       .eq("contract_id", contractId).eq("campaign_id", campaignIdValue).eq("owner_id", wallet.ownerId)
       .eq("creator_wallet", wallet.address).eq("status", "published").eq("metadata_hash", expectedHash)
       .select("draft_id").maybeSingle();
     if (error || !data?.draft_id) {
-      const current = await admin.from(TABLE).select("metadata_hash")
+      const current = await admin.from(tableFor(contractId)).select("metadata_hash")
         .eq("contract_id", contractId).eq("campaign_id", campaignIdValue).eq("owner_id", wallet.ownerId)
         .eq("creator_wallet", wallet.address).eq("status", "published").maybeSingle();
       if (current.data?.metadata_hash !== metadataHashValue) throw new Error("Cause is updated on Stellar; its public page is still syncing.");
@@ -779,7 +782,7 @@ function metadataMediaMatches(metadataJson: string, media: StoredPublicMedia[]) 
 
 async function draftRowForCampaign(admin: ReturnType<typeof createSupabaseAdmin>, campaignId: string,
   ownerId: string, walletAddress: string, contractId: string) {
-  const { data, error } = await admin.from(TABLE).select(COLUMNS).eq("campaign_id", campaignId)
+  const { data, error } = await admin.from(tableFor(contractId)).select(COLUMNS).eq("campaign_id", campaignId)
     .eq("owner_id", ownerId).eq("creator_wallet", walletAddress).eq("contract_id", contractId)
     .eq("status", "published").maybeSingle();
   if (error || !data) throw new Error("Published cause details could not be verified.");

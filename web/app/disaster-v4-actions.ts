@@ -3,7 +3,8 @@
 import { Address, FeeBumpTransaction, Networks, StrKey, Transaction, TransactionBuilder, nativeToScVal, rpc, scValToNative, xdr } from "@stellar/stellar-sdk";
 import { causeCampaignV2Id, disasterId, disasterV4Id, readContract, invokeAs, sc, txLink, stroopsToPesos, fmtPeso, RPC_URL, CONTRACTS } from "@/lib/server/stellar";
 import { currentWalletPublicKey, getAuthenticatedSigner } from "@/lib/server/userWallet";
-import { disasterError, disasterProposalId, requireDisasterMembership, describeCauseVaultRelease, describeDisasterEvent } from "@/lib/disaster";
+import { disasterError, disasterProposalId, requireDisasterMembership } from "@/lib/disaster";
+import { readDisasterV4Activity } from "@/lib/server/disasterV4Activity";
 import { marketUsdToStroops, pesosToStroopsExact } from "@/lib/money";
 import { getMarketPrices } from "@/lib/server/marketPrices";
 import { readAccountSpending } from "@/lib/server/accountSpending";
@@ -136,51 +137,10 @@ export async function disasterV4Events() {
     const { id } = await deployment();
     const causeV2 = causeCampaignV2Id();
     if (!causeV2) throw new Error("Cause v2 is unavailable");
-    const server = new rpc.Server(RPC_URL);
-    const { latestLedger, oldestLedger } = await server.getHealth();
-    const startLedger = Math.max(oldestLedger, latestLedger - 720);
-    const transferTopics = [[
-      sc.sym("transfer").toXDR("base64"),
-      sc.addr(causeV2).toXDR("base64"),
-      sc.addr(id).toXDR("base64"),
-      sc.sym("native").toXDR("base64"),
-    ]];
-    const [poolEvents, causeReleases, vaultTransfers] = await Promise.all([
-      server.getEvents({ startLedger, filters: [{ type: "contract", contractIds: [id] }], limit: 100 }),
-      server.getEvents({ startLedger, filters: [{ type: "contract", contractIds: [causeV2], topics: [[sc.sym("released").toXDR("base64"), "*", "*"]] }], limit: 100 }),
-      server.getEvents({ startLedger, filters: [{ type: "contract", contractIds: [CONTRACTS.tokenXlmSac], topics: transferTopics }], limit: 100 }),
-    ]);
-    const releasedFees = new Map<string, NonNullable<ReturnType<typeof describeCauseVaultRelease>>>();
-    for (const event of causeReleases.events) {
-      if (event.type !== "contract" || event.inSuccessfulContractCall === false || event.topic.length < 3
-        || String(scValToNative(event.topic[0])) !== "released") continue;
-      const description = describeCauseVaultRelease(
-        scValToNative(event.topic[1]), scValToNative(event.topic[2]), scValToNative(event.value),
-      );
-      if (description) releasedFees.set(event.txHash, description);
-    }
-    const causeFeeEvents = vaultTransfers.events.flatMap(event => {
-      if (event.type !== "contract" || event.inSuccessfulContractCall === false || event.topic.length < 4
-        || String(scValToNative(event.topic[0])) !== "transfer"
-        || String(scValToNative(event.topic[1])) !== causeV2
-        || String(scValToNative(event.topic[2])) !== id
-        || String(scValToNative(event.topic[3])) !== "native") return [];
-      const description = releasedFees.get(event.txHash);
-      const amount = scValToNative(event.value);
-      // The cause event and actual SAC transfer share one successful transaction.
-      if (!description || typeof amount !== "bigint" || amount.toString() !== description.amount) return [];
-      return [{ id: event.id, ledger: event.ledger, hash: event.txHash, link: txLink(event.txHash),
-        ...description, time: event.ledgerClosedAt }];
-    });
-    const directEvents = poolEvents.events.filter((e) => e.type === "contract" && e.inSuccessfulContractCall !== false).map((e) => {
-      const action = String(scValToNative(e.topic[0]));
-      const value = scValToNative(e.value);
-      const detail = describeDisasterEvent(action, value, e.topic[1] ? scValToNative(e.topic[1]) : null);
-      return { id: e.id, ledger: e.ledger, hash: e.txHash, link: txLink(e.txHash), ...detail, time: e.ledgerClosedAt };
-    });
-    const events = [...directEvents, ...causeFeeEvents]
-      .sort((a, b) => b.ledger - a.ledger || b.id.localeCompare(a.id)).slice(0, 100);
-    return { ok: true as const, events };
+    // The whole RPC retention window (seven days on Testnet), not the last hour.
+    const activity = await readDisasterV4Activity(new rpc.Server(RPC_URL, { timeout: 15000 }),
+      { vaultId: id, causeV2Id: causeV2, sacId: CONTRACTS.tokenXlmSac });
+    return { ok: true as const, ...activity };
   } catch { return { ok: false as const, error: "Recent event feed is unavailable. Contract/proposal state remains authoritative." }; }
 }
 

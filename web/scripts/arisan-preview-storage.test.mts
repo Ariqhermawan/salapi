@@ -6,7 +6,7 @@ import { TextEncoder } from "node:util";
 import ts from "typescript";
 import { CURRENCY, formatLocal, formatLocalAmount, pesoFromLocal } from "../lib/ui/currency.ts";
 import { PREVIEW_WALLET } from "../lib/local-preview.ts";
-import { moneyInputToStroops, pesosToStroopsExact } from "../lib/money.ts";
+import { formatIllustrativeUsd, moneyInputToStroops, pesosToStroopsExact } from "../lib/money.ts";
 import { formatStroops } from "../lib/format-stroops.ts";
 import { formatXlmDisplay } from "../lib/format-stroops-display.ts";
 import * as accountCopy from "../lib/i18n/revamp-account.ts";
@@ -40,7 +40,7 @@ function setup(screen: typeof screens[number], options: { roomId?: number; mode?
   const helper = { exports: {} as Api };
   runInNewContext(helperCode, { exports: helper.exports, module: helper, sessionStorage: storage, window: {}, crypto: { getRandomValues(values: Uint32Array) { values[0] = 1; return values; } }, require(name: string) {
     if (name === "@/lib/local-preview") return { isLocalPreview: preview, PREVIEW_WALLET };
-    if (name === "@/lib/money") return { pesosToStroopsExact };
+    if (name === "@/lib/money") return { pesosToStroopsExact, formatIllustrativeUsd };
     throw Error(`Unexpected preview helper import ${name}`);
   } });
   const jsx = (type: unknown, props: Record<string, unknown>): Element => typeof type === "function" ? type(props) : { type: String(type), props };
@@ -59,7 +59,8 @@ function setup(screen: typeof screens[number], options: { roomId?: number; mode?
       if (name === "react/jsx-runtime") return { jsx, jsxs: jsx, Fragment: "Fragment" };
       if (name === "react") return react;
       if (name === "react-dom") return { createPortal: (children: unknown) => children };
-      if (name === "@phosphor-icons/react") return Object.fromEntries(["ArrowLeft", "ArrowRight", "CalendarBlank", "Clock", "Info", "LockSimple", "Minus", "Plus"].map(icon => [icon, icon]));
+      if (name === "@phosphor-icons/react") return Object.fromEntries(["ArrowLeft", "ArrowRight", "CalendarBlank", "Clock", "Info", "LockSimple", "MapPin", "Minus", "Plus"].map(icon => [icon, icon]));
+      if (name === "@/lib/ui/come-back") return { takeKept: () => undefined, useAddMoney: () => () => { calls.navigation.push("/topup"); } };
       if (name === "next/navigation") return { useRouter: () => ({ replace: (path: string) => calls.navigation.push(path), push: (path: string) => calls.navigation.push(path) }) };
       if (name === "next/image") return { default: "Image" };
       if (name === "next/link") return { default: "a" };
@@ -77,7 +78,7 @@ function setup(screen: typeof screens[number], options: { roomId?: number; mode?
       if (name === "@/lib/ui/useUnresolvedSubmission") return { useUnresolvedSubmission: () => ({ locked: false, state: { kind: "clear" }, notice: "", run: preview ? forbidden("action") : (action: () => Promise<unknown>) => action() }) };
       if (name === "@/components/ui/SubmissionStatusPanel") return { default: () => null };
       if (name === "@/lib/local-preview") return { isLocalPreview: preview, PREVIEW_WALLET };
-      if (name === "@/lib/money") return { moneyInputToStroops, pesosToStroopsExact };
+      if (name === "@/lib/money") return { moneyInputToStroops, pesosToStroopsExact, formatIllustrativeUsd };
       if (name === "@/lib/arisan-schedule") return arisanSchedule;
       if (name === "@/lib/arisan-gatherings") return { validArisanMapsUrl: (value: string) => value.startsWith("https://maps.google.com") };
       if (name === "@/lib/format-stroops") return { formatStroops };
@@ -90,6 +91,7 @@ function setup(screen: typeof screens[number], options: { roomId?: number; mode?
         ScreenHeaderBar: (props: { title: string; backLabel: string; onBack: () => void }) => jsx("header", { children: [jsx("button", { "aria-label": props.backLabel, onClick: props.onBack, children: "" }), props.title] }),
         PinnedBar: (props: { children: unknown }) => jsx("div", { children: props.children }),
         ShortDoodle: () => null,
+        TwoLine: (props: { main: unknown; sub?: unknown }) => jsx("span", { children: [props.main, " ", props.sub] }),
         FieldHint: (props: { children: unknown; tone?: string }) => jsx("p", { role: props.tone === "error" ? "alert" : undefined, children: props.children }),
         VaultSheet: (props: { open: boolean; title: string; children: unknown }) => props.open ? jsx("section", { role: "dialog", "aria-label": props.title, children: props.children }) : null,
       };
@@ -151,7 +153,7 @@ test("actual room cancel partial marker failure rolls back prior snapshot and me
 test("actual room leave and join partial failures preserve the exact prior snapshot", async () => {
   const base = setup("ArisanRoomScreen", { previewScenario: "countdown" }); await base.click("arisan.room.startCta"); const snapshot = JSON.parse(base.data.get("salapi.preview.arisan-room.1")!); snapshot.room.status = "Open"; snapshot.room.drawPhase = null; snapshot.room.isHost = false; snapshot.room.readyToStart = false;
   const data = new Map([["salapi.preview.arisan-room.1", JSON.stringify(snapshot)], ["salapi.preview.arisan-joined", "1"]]); const before = new Map(data);
-  const leave = setup("ArisanRoomScreen", { data, failKey: "salapi.preview.arisan-left" }); await leave.click("arisan.room.leaveCta"); assert.deepEqual(data, before); errorOnly(leave);
+  const leave = setup("ArisanRoomScreen", { data, failKey: "salapi.preview.arisan-left" }); await leave.click("arisan.room.leaveCta"); assert.deepEqual(data, before); await leave.click("Leave room"); assert.deepEqual(data, before); errorOnly(leave);
   snapshot.room.seats = snapshot.room.seats.filter((seat: { isYou: boolean }) => !seat.isYou).slice(0, 2); snapshot.room.memberCount = 2; snapshot.room.isMember = false; snapshot.room.code = null;
   const joining = new Map([["salapi.preview.arisan-room.1", JSON.stringify(snapshot)], ["salapi.preview.arisan-left", "1"]]); const joinBefore = new Map(joining); const join = setup("ArisanJoinScreen", { data: joining, failKey: "salapi.preview.arisan-joined" }); join.code("FAM234"); await join.click("Continue"); await join.click("Continue"); await join.click("Join local example"); assert.deepEqual(joining, joinBefore); errorOnly(join);
 });
@@ -163,7 +165,9 @@ test("checked reads and snapshot save/clear explicitly report failures while ini
 
 test("oversized digit-only shares and sub-stroop values cannot create a local room even by invoking a disabled control", async () => {
   for (const amount of ["1" + "0".repeat(308), "9999999999999999999999999999999999999999999999999999999999999999", "1000000000000", "0.00000001"]) {
-    const ui = setup("ArisanCreateScreen"); ui.change("arisan-room-name", "Valid room"); ui.change("arisan-room-share", amount);
+    // The share field filters as the source does (up to 4 digits and 2 decimals), so the value never enters the form.
+    const ui = setup("ArisanCreateScreen"); ui.change("arisan-room-name", "Valid room"); ui.change("arisan-room-share", ""); ui.change("arisan-room-share", amount);
+    assert.equal(nodes(ui.tree).find(node => node.type === "input" && node.props.id === "arisan-room-share")?.props.value, "");
     const review = nodes(ui.tree).find(node => node.type === "Btn" && text(node) === "Continue"); assert.equal(review?.props.disabled, true);
     await ui.click("Continue"); assert.equal(ui.calls.navigation.length, 0); assert.equal(ui.data.size, 0); noExternal(ui);
   }

@@ -1,0 +1,117 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import * as sdk from "@stellar/stellar-sdk";
+import { readDisasterV4Activity, scanDisasterV4Activity } from "../lib/server/disasterV4Activity.ts";
+
+const vaultId = "CB76BBGXPLCIFI2B6A5CTP2RHXARQY3YY77Q3K3OHXTR77UYDI4ZC4VK";
+const causeV2Id = "CABBME6VEIDBDUKDBRFIUMN7F2SP53LUR5MC5YALRVZVAMZTCEH2RD6Z";
+const sacId = "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC";
+const wallet = (byte: number) => sdk.Keypair.fromRawEd25519Seed(Buffer.alloc(32, byte)).publicKey();
+const OLDEST = 1_000;
+const LATEST = 121_000;
+const cursor = (ledger: number, tx = 0xffff_ffff) => `${((BigInt(ledger) << 32n) | BigInt(tx)).toString().padStart(19, "0")}-${tx === 0xffff_ffff ? "4294967295" : "0000000001"}`;
+const sym = (value: string) => sdk.nativeToScVal(value, { type: "symbol" });
+const i128 = (value: bigint) => sdk.nativeToScVal(value, { type: "i128" });
+
+type Event = sdk.rpc.Api.EventResponse;
+function event(contract: string, ledger: number, topic: sdk.xdr.ScVal[], value: sdk.xdr.ScVal, hash: string, ok = true): Event {
+  return { id: cursor(ledger, 4096), type: "contract", ledger, ledgerClosedAt: new Date(1_800_000_000_000 + ledger * 5000).toISOString(),
+    contractId: new sdk.Contract(contract), topic, value, transactionIndex: 1, operationIndex: 0, inSuccessfulContractCall: ok, txHash: hash };
+}
+const hash = (char: string) => char.repeat(64);
+const init = event(vaultId, 2_000, [sym("init")], sdk.xdr.ScVal.scvVoid(), hash("1"));
+const contribution = event(vaultId, 40_000, [sym("contrib"), new sdk.Address(wallet(1)).toScVal()], i128(50_000_000n), hash("2"));
+const failed = event(vaultId, 40_001, [sym("contrib"), new sdk.Address(wallet(2)).toScVal()], i128(9n), hash("3"), false);
+const approval = event(vaultId, 70_000, [sym("approve"), sdk.nativeToScVal(1n, { type: "u64" }), new sdk.Address(wallet(3)).toScVal()], sdk.xdr.ScVal.scvVoid(), hash("4"));
+const payout = event(vaultId, 110_000, [sym("execute"), sdk.nativeToScVal(3n, { type: "u64" }), new sdk.Address(wallet(3)).toScVal()],
+  sdk.xdr.ScVal.scvVec([sym("Release"), sdk.nativeToScVal("ref-1", { type: "string" }), new sdk.Address(wallet(4)).toScVal(), i128(10_000_000n),
+    new sdk.Address(wallet(5)).toScVal(), i128(10_000_001n)]), hash("5"));
+const released = (ledger: number, tx: string, fee: bigint) => event(causeV2Id, ledger, [sym("released"), sdk.nativeToScVal(7n, { type: "u64" }), sdk.nativeToScVal(0, { type: "u32" })],
+  sdk.xdr.ScVal.scvVec([i128(100n), i128(fee), i128(0n), i128(0n)]), tx);
+const transfer = (ledger: number, tx: string, amount: bigint) => event(sacId, ledger,
+  [sym("transfer"), new sdk.Address(causeV2Id).toScVal(), new sdk.Address(vaultId).toScVal(), sdk.nativeToScVal("native", { type: "string" })], i128(amount), tx);
+const paidFee = released(90_000, hash("6"), 30_000n);
+const unpaidFee = released(95_000, hash("7"), 40_000n);
+
+/** A provider whose ranges stop every 10,000 ledgers, as the Testnet RPC does, and that refuses a range with a cursor. */
+function provider(own: Event[], releases: Event[], transfers: Event[]) {
+  const calls: sdk.rpc.Api.GetEventsRequest[] = [];
+  const pick = (request: sdk.rpc.Api.GetEventsRequest) => {
+    const filter = request.filters[0];
+    const id = filter.contractIds?.[0];
+    return id === vaultId ? own : id === causeV2Id ? releases : transfers;
+  };
+  return { calls, provider: {
+    async getHealth() { return { status: "healthy" as const, oldestLedger: OLDEST, latestLedger: LATEST, ledgerRetentionWindow: LATEST - OLDEST }; },
+    async getEvents(request: sdk.rpc.Api.GetEventsRequest) {
+      calls.push(request);
+      if (request.cursor && (request.startLedger || request.endLedger)) throw new Error("ledger ranges and cursor cannot both be set");
+      const from = request.cursor ? Number(BigInt(request.cursor.split("-")[0]) >> 32n) + 1 : request.startLedger!;
+      const to = Math.min(request.endLedger ? request.endLedger - 1 : LATEST, from + 9_999, LATEST);
+      return { events: pick(request).filter(item => item.ledger >= from && item.ledger <= to), cursor: cursor(to),
+        oldestLedger: OLDEST, latestLedger: LATEST, oldestLedgerCloseTime: "1800000000", latestLedgerCloseTime: String(1_800_000_000 + 7 * 86_400) };
+    },
+  } };
+}
+
+test("Vault activity scans the whole RPC window by cursor and lists contributions, payouts and paid Cause fees", async () => {
+  const h = provider([init, contribution, failed, approval, payout], [paidFee, unpaidFee], [transfer(90_000, hash("6"), 30_000n), transfer(95_000, hash("8"), 40_000n)]);
+  const result = await scanDisasterV4Activity(h.provider, { vaultId, causeV2Id, sacId });
+  assert.equal(result.complete, true, "the window reaches the vault's init event");
+  assert.equal(result.windowDays, 7);
+  assert.deepEqual(result.counts, { contributions: 2, payouts: 1 });
+  assert.deepEqual(result.events.map(item => [item.kind, item.action, item.amount]), [
+    ["payout", "Pair payout", "20000001"],
+    ["contribution", "Cause donation fee", "30000"],
+    ["contribution", "Contribution", "50000000"],
+  ]);
+  assert.equal(result.events[2].counterparty, wallet(1));
+  assert.equal(result.events[0].link, `https://stellar.expert/explorer/testnet/tx/${hash("5")}`);
+  // Events that sit 100,000 ledgers back were read: the scan did not stop at the last hour.
+  const own = h.calls.filter(call => call.filters[0].contractIds?.[0] === vaultId);
+  assert.ok(own.some(call => call.startLedger === OLDEST), "a segment starts at the RPC's oldest ledger");
+  assert.ok(own.length >= 12, "short pages are followed by cursor to the latest ledger");
+  // The fee check is one ledger wide, never a scan of the busy native token.
+  const transferCalls = h.calls.filter(call => call.filters[0].contractIds?.[0] === sacId);
+  assert.deepEqual(transferCalls.map(call => [call.startLedger, call.endLedger]), [[95_000, 95_001], [90_000, 90_001]]);
+});
+
+test("Vault activity says when the window no longer reaches the vault's start", async () => {
+  const h = provider([contribution, payout], [], []);
+  const result = await scanDisasterV4Activity(h.provider, { vaultId, causeV2Id, sacId });
+  assert.equal(result.complete, false, "without the init event the list is only the recent part");
+  assert.deepEqual(result.counts, { contributions: 1, payouts: 1 });
+});
+
+test("Vault activity fails closed when the cursor stops advancing, and caches only a finished read", async () => {
+  let reads = 0;
+  const stuck = {
+    async getHealth() { return { status: "healthy" as const, oldestLedger: OLDEST, latestLedger: LATEST, ledgerRetentionWindow: 1 }; },
+    async getEvents() { reads++; return { events: [], cursor: cursor(OLDEST), oldestLedger: OLDEST, latestLedger: LATEST, oldestLedgerCloseTime: "1", latestLedgerCloseTime: "2" }; },
+  };
+  await assert.rejects(scanDisasterV4Activity(stuck, { vaultId, causeV2Id, sacId }), /did not reach the latest ledger/);
+  const ids = { vaultId, causeV2Id: wallet(9), sacId };
+  await assert.rejects(readDisasterV4Activity(stuck, ids));
+  const before = reads;
+  await assert.rejects(readDisasterV4Activity(stuck, ids));
+  assert.ok(reads > before, "a failed read is not served from the cache");
+  const h = provider([init], [], []);
+  const okIds = { vaultId, causeV2Id: wallet(10), sacId };
+  const first = await readDisasterV4Activity(h.provider, okIds);
+  const calls = h.calls.length;
+  assert.equal(await readDisasterV4Activity(h.provider, okIds), first);
+  assert.equal(h.calls.length, calls, "a fresh read is reused for a few seconds");
+});
+
+test("a Vault link with no tab opens Activity; tab, category, NGO and partner links open the Vault tab", async () => {
+  const { vaultTabFromParams } = await import("../lib/vault-flow.ts");
+  const tab = (query: string) => vaultTabFromParams(new URLSearchParams(query));
+  assert.equal(tab(""), "activity");
+  assert.equal(tab("tab=activity&filter=in"), "activity");
+  assert.equal(tab("tab=vault"), "vault");
+  assert.equal(tab("cat=relief"), "vault");
+  assert.equal(tab("ngo=unassigned"), "vault");
+  assert.equal(tab("partner=ref-1"), "vault");
+  assert.equal(tab("tab=activity&cat=relief"), "activity", "an explicit tab wins");
+  assert.equal(tab("tab=bogus"), "activity");
+});
