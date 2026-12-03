@@ -8,6 +8,8 @@ import { circlesCopy } from "../lib/i18n/revamp-circles";
 const health = new WeakMap<Page, { errors: string[]; console: string[]; blocked: string[] }>();
 test.beforeEach(async ({ page, baseURL }) => {
   test.skip(!["localhost", "127.0.0.1", "[::1]"].includes(new URL(baseURL!).hostname), "Organizer candidate QA runs locally only");
+  // Owner decision, 2 Dec 2026: Circles pages render only in local preview.
+  test.skip(process.env.NEXT_PUBLIC_LOCAL_PREVIEW !== "1", "The Circles examples render only in local preview");
   const manifest = JSON.parse(readFileSync(".next/server/server-reference-manifest.json", "utf8"));
   const actionNames = new Map(Object.entries(manifest.node as Record<string, { exportedName: string }>).map(([id, value]) => [id, value.exportedName]));
   const state = { errors: [] as string[], console: [] as string[], blocked: [] as string[] };

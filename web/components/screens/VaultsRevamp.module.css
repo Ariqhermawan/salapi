@@ -2081,3 +2081,5 @@
 [data-theme="dark"] .vaultNgoDirectory > header, [data-theme="dark"] .vaultNgoRow { border-color: #353d5b; }
 [data-theme="dark"] .vaultNgoCategories button[aria-pressed="true"] { background: #252e4a; color: #a9baff; }
 @media (max-width: 350px) { .vaultNgoDirectory { margin-inline: 10px; padding-inline: 10px; } .vaultNgoCategories { gap: 4px; } .vaultNgoCategories button { padding-inline: 8px; font-size: 11px; } }
+/* Source .vault-ngos sits at the card width inside the Vault tab. */
+.prototypeVault .vaultNgoDirectory { margin-inline: 0; }

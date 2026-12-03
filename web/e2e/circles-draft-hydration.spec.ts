@@ -4,7 +4,10 @@ import { test, expect, type Page } from "@playwright/test";
 // delivery is held; no app response, handler, hydration state or timer is mocked.
 // Guest draft storage is browser-local. Every server mutation is blocked.
 test.use({ serviceWorkers: "block" });
+// Owner decision, 2 Dec 2026: the Circles example screens render only in
+// local preview (build and runner both set NEXT_PUBLIC_LOCAL_PREVIEW=1).
 test.beforeEach(async ({ page }) => {
+  test.skip(process.env.NEXT_PUBLIC_LOCAL_PREVIEW !== "1", "The Circles examples render only in local preview");
   await page.setViewportSize({ width: 390, height: 844 });
   await page.route("**/*", async route => {
     const request = route.request();

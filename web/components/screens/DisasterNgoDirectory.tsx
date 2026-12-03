@@ -25,9 +25,14 @@ export default function DisasterNgoDirectory() {
   const section = useRef<HTMLElement>(null);
   const rawCategory = params.get("cat");
   const scrolledToLinkedCategory = useRef(false);
-  const category = disasterNgoCategoryFromLink(rawCategory);
   // shortcut: no verified NGO registry is connected; use registry-backed entries when one exists.
   const verifiedNgos: VerifiedNgo[] = [];
+  // Source ngoCategoriesInUse: a category with no NGO has no chip, so the list
+  // can never be filtered down to nothing, and a link to an unused category
+  // falls back to all of them.
+  const categoriesInUse = DISASTER_NGO_CATEGORIES.filter(item => verifiedNgos.some(ngo => ngo.category === item.id));
+  const linked = disasterNgoCategoryFromLink(rawCategory);
+  const category = categoriesInUse.some(item => item.id === linked) ? linked : null;
   const ngos = category ? verifiedNgos.filter((ngo) => ngo.category === category) : verifiedNgos;
 
   useEffect(() => {
@@ -66,7 +71,7 @@ export default function DisasterNgoDirectory() {
 
       <div className={styles.vaultNgoCategories} role="group" aria-label={copy("NGO category")}>
         <button type="button" aria-pressed={category === null} onClick={() => selectCategory(null)}>{copy("All")}</button>
-        {DISASTER_NGO_CATEGORIES.map((item) => (
+        {categoriesInUse.map((item) => (
           <button key={item.id} type="button" aria-pressed={category === item.id} onClick={() => selectCategory(item.id)}>
             <Image src={item.art} alt="" width={20} height={20} />
             {copy(item.name)}

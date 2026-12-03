@@ -44,7 +44,9 @@ function paintedSpans(route: HTMLElement, fill: HTMLElement): [number, number][]
 /** Mirrors the prototype's room-filling artwork in any unused 130px+ area. */
 export default function PrototypeRoomFill() {
   const pathname = usePathname();
-  const enabled = isLocalPreview;
+  // Production fills the empty room on the Arisan and Disaster Vault screens
+  // this area owns; other areas opt in when their screens are verified.
+  const enabled = isLocalPreview || /^\/(?:arisan|vaults|vault|ngo)(?:\/|$)/.test(pathname);
   const ref = useRef<HTMLSpanElement>(null);
 
   useLayoutEffect(() => {

@@ -127,10 +127,12 @@ test("D4 lifecycle filters keep their existing state values and still isolate op
   assert.deepEqual(filterD4Campaigns(campaigns, "Released", "", null, 1000n).map(c => c.id), ["3"]);
 });
 
-test("prototype catalog is the default while explicit Testnet id and create intents stay authoritative", () => {
+test("the examples catalog renders only in local preview while explicit Testnet id and create intents stay authoritative", () => {
   for (const preview of [false, true]) {
     for (const mode of [undefined, "examples", "testnet", "unknown", "", "TESTNET"]) {
-      const expected = mode === "testnet" ? "testnet" : "examples";
+      // Owner decision, 2 Dec 2026: outside local preview, every request that
+      // is not a D4 id, D4 create or the D4 list goes to the live catalog.
+      const expected = mode === "testnet" ? "testnet" : preview ? "examples" : "causes";
       assert.equal(campaignDiscoveryView({ mode }, preview), expected, `${preview}:${mode}`);
       assert.equal(campaignDiscoveryView({ mode, create: "0" }, preview), expected);
       assert.equal(campaignDiscoveryView({ mode, create: "true" }, preview), expected);
@@ -145,26 +147,35 @@ test("prototype catalog is the default while explicit Testnet id and create inte
 
 test("actual server page dispatches without action calls and preserves direct D4 props/remount keys", async () => {
   const code = compile("../app/campaigns/page.tsx", true);
+  class Redirect extends Error { path: string; constructor(path: string) { super(`redirect ${path}`); this.path = path; } }
   for (const preview of [false, true]) {
     const exports = {} as { default(props: unknown): Promise<Element> };
     runInNewContext(code, { exports, require(name: string) {
       if (name === "react/jsx-runtime") return { jsx, jsxs: jsx, Fragment: "Fragment" };
+      if (name === "next/navigation") return { redirect(path: string) { throw new Redirect(path); } };
       if (name === "@/components/screens/CampaignScreen") return { default: "CampaignScreen" };
       if (name === "@/components/screens/RecurringCampaignScreen") return { default: "RecurringCampaignScreen" };
       if (name === "@/components/screens/CampaignCausesScreen") return { default: "CampaignCausesScreen" };
       if (name === "@/components/screens/CirclesDiscoverScreen") return { default: "CirclesDiscoverScreen" };
       if (name === "@/components/CampaignDiscoveryNav") return { default: "CampaignDiscoveryNav" };
-      if (name === "@/lib/campaign-discovery") return { campaignDiscoveryView };
+      if (name === "@/lib/campaign-discovery") return { campaignDiscoveryView, CAUSES_CATALOG_PATH: "/causes" };
       if (name === "@/lib/local-preview") return previewModule(preview);
       throw Error(`Forbidden server page dependency: ${name}`);
     } });
     for (const params of [{}, { mode: "examples" }, { mode: "testnet" }, { mode: "unknown" }, { mode: "recurring" },
       { id: "101", mode: "examples" }, { id: "r12", mode: "examples" }, { id: "not-a-number", mode: "examples" },
       { create: "1", mode: "examples" }, { id: "101", create: "1", mode: "examples" }] as Array<Record<string, string>>) {
-      const tree = await exports.default({ searchParams: Promise.resolve(params) });
       const expected = campaignDiscoveryView(params, preview);
       const recurring = params.mode === "recurring" || params.id?.startsWith("r");
       const direct = Boolean(params.id || params.create === "1");
+      if (expected === "causes" && !recurring) {
+        // Production closes the fictional catalog before rendering any screen.
+        await assert.rejects(exports.default({ searchParams: Promise.resolve(params) }),
+          (error: unknown) => error instanceof Redirect && error.path === "/causes");
+        assert.equal(preview, false);
+        continue;
+      }
+      const tree = await exports.default({ searchParams: Promise.resolve(params) });
       if (recurring) {
         const screen = nodes(tree).find(node => node.type === "RecurringCampaignScreen")!;
         assert.ok(screen);
@@ -174,6 +185,7 @@ test("actual server page dispatches without action calls and preserves direct D4
       }
       const nav = nodes(tree).find(node => node.type === "CampaignDiscoveryNav");
       assert.equal(nav?.props.view, !direct ? expected : undefined);
+      if (nav) assert.equal(nav.props.examples, preview);
       if (expected === "examples") {
         assert.equal(nodes(tree).find(node => node.type === "CirclesDiscoverScreen")?.props.campaignEntry, true);
         assert.equal(nodes(tree).some(node => node.type === "CampaignScreen"), false);
@@ -189,7 +201,7 @@ test("actual server page dispatches without action calls and preserves direct D4
 });
 
 test("actual mode navigation has explicit links, one current page, and truthful four-locale boundaries", () => {
-  for (const locale of LOCALES) for (const view of ["examples", "testnet"] as const) {
+  for (const locale of LOCALES) for (const [view, examples] of [["examples", true], ["testnet", true], ["testnet", false]] as const) {
     const exports = {} as { default(props: unknown): Element };
     runInNewContext(compile("../components/CampaignDiscoveryNav.tsx", true), { exports, require(name: string) {
       if (name === "react/jsx-runtime") return { jsx, jsxs: jsx, Fragment: "Fragment" };
@@ -199,14 +211,19 @@ test("actual mode navigation has explicit links, one current page, and truthful 
       if (name.endsWith(".module.css")) return { default: {} };
       throw Error(`Unexpected navigation dependency: ${name}`);
     } });
-    const tree = exports.default({ view }), c = discoveryCopy.campaignDiscoveryCopy(locale);
+    const tree = exports.default({ view, examples }), c = discoveryCopy.campaignDiscoveryCopy(locale);
     const links = nodes(tree).filter(node => node.type === "Link");
-    assert.deepEqual(links.map(node => node.props.href), ["/campaigns?mode=examples", "/campaigns?mode=testnet", "/campaigns?mode=recurring"]);
+    // Outside local preview the first tab opens the live catalog, not the closed examples.
+    assert.deepEqual(links.map(node => node.props.href), [examples ? "/campaigns?mode=examples" : "/causes", "/campaigns?mode=testnet", "/campaigns?mode=recurring"]);
+    assert.equal(text(links[0]), c(examples ? "Browse examples" : "Browse causes"));
+    assert.ok(!text(tree).includes("Circles") || examples);
     assert.ok(text(tree).includes(c("Recurring causes")));
     assert.match(readFileSync(new URL("../components/CampaignDiscoveryNav.module.css", import.meta.url), "utf8"), /grid-template-columns:\s*repeat\(3,\s*minmax\(0,\s*1fr\)\)/);
     assert.equal(links.filter(node => node.props["aria-current"] === "page").length, 1);
     assert.equal(links.find(node => node.props["aria-current"] === "page")?.props.href, `/campaigns?mode=${view}`);
-    assert.ok(text(tree).includes(c(view === "examples" ? "Categories, organizer profiles and updates. Fictional examples, no payments." : "Separate D4 escrow in valueless Testnet XLM. Circles example totals are not contract balances.")));
+    assert.ok(text(tree).includes(c(view === "examples" ? "Categories, organizer profiles and updates. Fictional examples, no payments."
+      : examples ? "Separate D4 escrow in valueless Testnet XLM. Circles example totals are not contract balances."
+        : "Earlier D4 causes in valueless Testnet XLM. Refunds and releases follow each cause's original terms.")));
     assert.equal(nodes(tree).find(node => node.type === "nav")?.props["aria-label"], c("Cause discovery"));
   }
 });

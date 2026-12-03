@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import Image from "next/image";
 import type { ReactNode } from "react";
-import { disasterId, disasterV4Id, donationCampaignId, recurringCampaignId } from "@/lib/server/stellar";
+import { causeCampaignV1Id, causeCampaignV2Id, disasterId, disasterV4Id, donationCampaignId, recurringCampaignId } from "@/lib/server/stellar";
 import { isLocalPreview } from "@/lib/local-preview";
 import { PoweredByStellarV2 } from "@/components/ui/brand";
 import styles from "@/components/screens/CampaignArisan.module.css";
@@ -85,11 +85,15 @@ export default function PublicDocsPage() {
   const disasterV4 = disasterV4Id();
   const d4 = donationCampaignId();
   const d5 = recurringCampaignId();
+  const causeV1 = causeCampaignV1Id();
+  const causeV2 = causeCampaignV2Id();
   const displayedContracts = [...contracts];
+  if (causeV2) displayedContracts.unshift({ name: "cause-campaign-v2 (new causes)", id: causeV2, source: "contracts/cause-campaign-v2" });
+  if (causeV1) displayedContracts.push({ name: "cause-campaign v1 (legacy, no new donations)", id: causeV1, source: "contracts/cause-campaign" });
   if (d3) displayedContracts.push({ name: "disaster (D3 legacy balance and history)", id: d3, source: "contracts/disaster" });
   if (disasterV4) displayedContracts.push({ name: "disaster-v4 (atomic pair releases)", id: disasterV4, source: "contracts/disaster-v4" });
-  if (d4) displayedContracts.push({ name: "donation-campaign (D4)", id: d4, source: "contracts/donation-campaign" });
-  if (d5) displayedContracts.push({ name: "recurring-campaign (D5 v5)", id: d5, source: "contracts/recurring-campaign" });
+  if (d4) displayedContracts.push({ name: "donation-campaign (D4, legacy archive)", id: d4, source: "contracts/donation-campaign" });
+  if (d5) displayedContracts.push({ name: "recurring-campaign (D5 v5, legacy archive)", id: d5, source: "contracts/recurring-campaign" });
   const sourceRef = process.env.VERCEL_GIT_COMMIT_SHA ?? "main";
   return (
     <div
@@ -133,9 +137,19 @@ export default function PublicDocsPage() {
         <section id="rules" className={styles.card}>
           <span className={styles.eyebrow}>Different pools, different rules</span><h2 style={{ fontSize: 23, letterSpacing: "-.035em", fontWeight: 750, margin: "9px 0 20px" }}>Choose the right flow.</h2>
           <div className={styles.stack}>
-            <div><h3>Causes · D4</h3><p className={styles.muted}>Each cause has its own escrow, locked recipients, a 0 to 10% creator share, three approvers, and funding/review deadlines. After funding closes, two wallets approve the same proof before the deadline. After quorum, anyone can release to the fixed recipients. If timely approval is incomplete, each donor claims their own full contribution back.</p><Link href="/campaigns?mode=testnet" className={styles.textButton}>Explore causes →</Link></div>
-            <div className={styles.terms}><h3>Recurring causes · D5</h3><p className={styles.muted}>Contributions fill scheduled payout stages in order. A fully funded stage can be released after its due date only after public proof receives approval from two of its three configured reviewer wallets. After final review, donors can reclaim allocations to stages that have not released; released stages stay paid. The fixed 0 to 10% creator share is paid from each released stage and is not a platform fee.</p><Link href="/campaigns?mode=recurring" className={styles.textButton}>Explore recurring causes →</Link></div>
-            <div className={styles.terms}><h3>Disaster Vault · v4 pair payouts</h3><p className={styles.muted}>Two assigned, distinct Testnet partner wallets must accept first. A guardian then creates one immutable proposal that snapshots 20% of the current pool balance and an equal split, with the odd stroop assigned to the second wallet. Two of three guardians approve it, then it waits 20 ledgers. Execution checks the combined amount against the rolling 24-hour cap of 20% of the current balance once, before either transfer. Pause and unpause need quorum; contributions stay open while paused.</p><Link href="/vault" className={styles.textButton}>View Disaster Vault and public proof →</Link></div>
+            <div><h3>Causes · Cause v2</h3>
+              <p className={styles.muted}>New causes are created on the Cause v2 contract. Donors pay the amount they enter, from $1, converted to Testnet XLM at a fresh quote. Each donation sets aside a 1% Salapi platform fee, a 1% Disaster Vault fee and the organizer fee fixed at creation (0 to 5%, in 0.5% steps); the rest counts toward the goal. All of it stays in that cause&apos;s escrow until a stage is released.</p>
+              <p className={styles.muted}>Funding closes when the goal is reached, the deadline passes or the organizer ends it early. The organizer then has 7 days to publish proof. Three different donors to that stage each rate the proof from 1 to 5 stars within 7 days of its publication; the third rating approves the stage, whatever the average. A staged cause repeats proof, rating and release for each stage in order. A stage opens for proof at its due date or after the previous stage is released, whichever is later.</p>
+              <p className={styles.muted}>Only the organizer can claim an approved stage. The claim needs a KYC pass, confirmed by a signature from the attestation key fixed in the contract, or the organizer&apos;s explicit choice of the Testnet-only waiver. The contract rejects the waiver outside Testnet and records it separately from KYC; it verifies no identity. A claim pays the beneficiary, the organizer fee, Salapi and the Disaster Vault in one transaction.</p>
+              <p className={styles.muted}>Donors can claim back their full allocation to unreleased stages, fees included, if proof is not published in time, the third rating does not arrive in time, or the stage has neither a KYC pass nor a waiver within 30 days of approval. After the first refund claim, that cause can no longer release. Released stages stay paid.</p>
+              <p className={styles.muted}>The contract stores a SHA-256 hash of each proof record, which includes the receipt photo&apos;s own hash. A matching hash shows the record has not changed since it was published. It does not prove that aid was delivered, and donor ratings are not an audit.</p>
+              <Link href="/causes" className={styles.textButton}>Explore causes →</Link></div>
+            <div className={styles.terms}><h3>Legacy archive · D4 causes</h3><p className={styles.muted}>Causes on the original D4 contract keep settling under its rules. Each has its own escrow, locked recipients, a 0 to 10% creator share, three approvers, and funding/review deadlines. After funding closes, two wallets approve the same proof before the deadline. After quorum, anyone can release to the fixed recipients. If timely approval is incomplete, each donor claims their own full contribution back.</p><Link href="/campaigns?mode=testnet" className={styles.textButton}>Open D4 causes →</Link></div>
+            <div className={styles.terms}><h3>Legacy archive · Recurring causes · D5</h3><p className={styles.muted}>Existing D5 causes keep their original rules. Contributions fill scheduled payout stages in order. A fully funded stage can be released after its due date only after public proof receives approval from two of its three configured reviewer wallets. After final review, donors can reclaim allocations to stages that have not released; released stages stay paid. The fixed 0 to 10% creator share is paid from each released stage and is not a platform fee.</p><Link href="/campaigns?mode=recurring" className={styles.textButton}>Open recurring causes →</Link></div>
+            <div className={styles.terms}><h3>Disaster Vault · v4 pair payouts</h3>
+              <p className={styles.muted}>Each released Cause v2 stage sends its 1% Vault share to this pool. Two assigned, distinct Testnet partner wallets must accept first. A guardian then creates one immutable proposal that snapshots 20% of the current pool balance and locks both amounts and both wallets. Two of three guardians approve it, then it waits 20 ledgers. Execution checks the combined amount against the rolling 24-hour cap of 20% of the current balance once, before either transfer, then pays both wallets in one transaction. Pause and unpause need quorum; contributions stay open while paused.</p>
+              <p className={styles.muted}>The current contract splits the 20% evenly, with the odd stroop assigned to the second wallet. That split is not final: how the 20% is shared between the two partners is still a pending product decision, and a different split would need a new contract version.</p>
+              <Link href="/vault" className={styles.textButton}>View Disaster Vault and public proof →</Link></div>
             <div className={styles.terms}><h3>Arisan Rooms</h3><p className={styles.muted}>Members fund N × their share upfront for N rounds. The draw uses participant commitments and reveals, then a finalization call pays the selected eligible member. A host still starts a full room. This is a rotating pool, with no interest or yield.</p><Link href="/arisan" className={styles.textButton}>View Arisan Rooms →</Link></div>
           </div>
           <p className={styles.notice} style={{ marginTop: 18 }}>The original D3 contract retains its balance and proposal history; no old funds are migrated to v4. New Cause v2 donations include a 1% Vault fee in the entered total, held in refundable cause escrow until an approved stage is released to v4. Direct Vault contributions are separate Testnet transactions. Salapi no longer prepares new donations for legacy Cause v1; its existing records and refund or payout flows remain available. Wallet approvals and public receipts do not prove real-world delivery.</p>
@@ -174,8 +188,10 @@ export default function PublicDocsPage() {
         <section id="contracts" style={cardStyle}>
           <h2 style={{ margin: 0, fontSize: 18 }}>Testnet contracts</h2>
           <p style={{ margin: "8px 0 12px", color: "#5b6472", fontSize: 13.5, lineHeight: 1.55 }}>
-            These are recorded Salapi Testnet contract deployments. The fixed
-            base-vault address is a verified smoke-test instance and is not
+            These are recorded Salapi Testnet contract deployments. Cause v2
+            is the contract for new causes. Cause v1, D4 and D5 are legacy
+            contracts that keep settling their existing causes under their
+            original rules. The fixed base-vault address is a verified smoke-test instance and is not
             configured as an application vault. The historical base-vault uses
             the pre-fix public initializer and must not be used for new flows.
             Historical single-admin Disaster and D3 deployments remain separate
@@ -219,17 +235,21 @@ export default function PublicDocsPage() {
           <ul style={{ margin: "10px 0 0", paddingLeft: 18, color: "#5b6472", fontSize: 13.5, lineHeight: 1.75 }}>
             <li><Link href="/app" style={externalLinkStyle}>Open the application</Link></li>
             <li><Link href="/transparency" style={externalLinkStyle}>Open transparency</Link></li>
+            <li><Link href="/causes" style={externalLinkStyle}>Current causes (Cause v2)</Link></li>
+            <li><ExternalLink href={`https://github.com/Ariqhermawan/salapi/blob/${sourceRef}/docs/operations/cause-campaign-v2-attestation.md`}>Cause v2 contract, payout paths and refund boundary</ExternalLink></li>
+            <li><ExternalLink href={`https://github.com/Ariqhermawan/salapi/blob/${sourceRef}/docs/evidence/cause-v2-testnet-payout-20261201.md`}>Cause v2 Testnet payout evidence: three donors, proof, three ratings and a waiver release</ExternalLink></li>
+            <li><ExternalLink href="https://stellar.expert/explorer/testnet/tx/2140538af5b88b4a8f5d6b87409af6407d7e0fe9fbbf86ed90c8f11178e7faba">Cause v2 stage release: 0.279 Testnet XLM to the beneficiary, with fee shares to the organizer, Salapi and the Vault</ExternalLink></li>
             <li><ExternalLink href="https://github.com/Ariqhermawan/salapi/pull/3">Week 1 Deliverable 1 pull request</ExternalLink></li>
             <li><ExternalLink href="https://github.com/Ariqhermawan/salapi/blob/main/docs/instawards/week-1-d1.md">Week 1 D1 report</ExternalLink></li>
             <li><ExternalLink href="https://stellar.expert/explorer/testnet/tx/a670f325bce65a8ec093499cad43699269efddcd5d939a9403ca52eafcff7579">Example 6.50 PHP Testnet contribution</ExternalLink></li>
             <li><ExternalLink href="https://github.com/Ariqhermawan/salapi/blob/main/docs/instawards/week-2-d2.md">Week 2 D2 commit-reveal report</ExternalLink></li>
             <li><ExternalLink href={`https://github.com/Ariqhermawan/salapi/blob/${sourceRef}/docs/instawards/week-3-d3.md`}>D3 controls, acceptance tests, and deployment status</ExternalLink></li>
             <li><ExternalLink href="https://github.com/Ariqhermawan/salapi/pull/10">D3 implementation PR #10</ExternalLink></li>
-            <li><Link href="/campaigns?mode=testnet" style={externalLinkStyle}>D4 causes</Link></li>
+            <li><Link href="/campaigns?mode=testnet" style={externalLinkStyle}>D4 causes (legacy archive)</Link></li>
             <li><ExternalLink href={`https://github.com/Ariqhermawan/salapi/blob/${sourceRef}/docs/instawards/week-4-d4.md`}>D4 release/refund evidence and security self-review</ExternalLink></li>
             <li><ExternalLink href="https://github.com/Ariqhermawan/salapi/pull/11">D4 implementation PR #11</ExternalLink></li>
             <li><ExternalLink href="https://github.com/Ariqhermawan/salapi/pull/13">D4 browser acceptance archive PR #13</ExternalLink></li>
-            <li><Link href="/campaigns?mode=recurring" style={externalLinkStyle}>D5 recurring causes</Link></li>
+            <li><Link href="/campaigns?mode=recurring" style={externalLinkStyle}>D5 recurring causes (legacy archive)</Link></li>
             <li><ExternalLink href={`https://github.com/Ariqhermawan/salapi/blob/${sourceRef}/docs/operations/deployments.md`}>D5 contract and deployment evidence</ExternalLink></li>
             <li><ExternalLink href="https://stellar.expert/explorer/testnet/tx/443a9e58e88d2758c7f74a017505c53a759c80e84692a4503037ed0011497a87">Archived D4 cause #5 payout: 0.05 + 0.95 Testnet XLM</ExternalLink></li>
             <li><ExternalLink href="https://stellar.expert/explorer/testnet/tx/f83d24369795458db27a033e921ce84c261840ca29019baaa151dcb1518e50cb">D2 normal round: three reveals</ExternalLink></li>
@@ -243,9 +263,10 @@ export default function PublicDocsPage() {
           <ul style={{ margin: "10px 0 0", paddingLeft: 18, color: "#5b6472", fontSize: 13.5, lineHeight: 1.7 }}>
             <li>Stellar Testnet only. No real donations, fiat payments or mainnet funds.</li>
             <li>The milestone reports above archive D1 integer amount handling and D2 participant commit-reveal acceptance. Historical acceptance does not verify every current session.</li>
-            <li>D3 remains on its original immutable contract with its original balance and history. v4 uses a new immutable contract: partner wallet assignment needs two guardian approvals, both recipients must accept, one proposal locks 20% of the current balance and the exact split, and two guardians approve before the 20-ledger wait. One combined cap check precedes the atomic transfers. No old funds are migrated.</li>
-            <li>D4 escrows each cause separately, fixes its three approvers and creator share at creation, requires two approvals of the same proof, and supports full donor-claimed refunds if review expires incomplete. The Testnet asset is fixed at deployment. D4 has no D3 spending cap or 20-ledger wait.</li>
-            <li>D5 uses the separate recurring-campaign v5 contract on Testnet XLM. Contributions fill stage targets in order; each fully funded stage requires its own proof and two of three configured reviewer approvals before release. After final review, donors can refund only their allocations to stages that have not released.</li>
+            <li>New causes use the Cause v2 contract on Testnet XLM. Its asset, fee destinations and attestation key are fixed at deployment, and it has not had an independent security audit. KYC currently uses Sumsub Sandbox, which runs no real identity checks; neither a Sandbox pass nor the Testnet waiver verifies who receives a payout.</li>
+            <li>D3 remains on its original immutable contract with its original balance and history. v4 uses a new immutable contract: partner wallet assignment needs two guardian approvals, both recipients must accept, one proposal locks 20% of the current balance and the exact split, and two guardians approve before the 20-ledger wait. One combined cap check precedes the atomic transfers. No old funds are migrated. The even split between the two partner wallets is pending a product decision.</li>
+            <li>Legacy archive: D4 escrows each cause separately, fixes its three approvers and creator share at creation, requires two approvals of the same proof, and supports full donor-claimed refunds if review expires incomplete. The Testnet asset is fixed at deployment. D4 has no D3 spending cap or 20-ledger wait.</li>
+            <li>Legacy archive: D5 uses the separate recurring-campaign v5 contract on Testnet XLM. Contributions fill stage targets in order; each fully funded stage requires its own proof and two of three configured reviewer approvals before release. After final review, donors can refund only their allocations to stages that have not released.</li>
             <li>Independent audit, independent signer custody, and fiat anchor integration remain outside this Testnet implementation.</li>
             <li>Current wallets are managed by Salapi. Three distinct signer wallets do not establish three independent organizations or independent key custody.</li>
             <li>Smart Savings is available on Testnet for signed-in wallet owners. One contract vault holds the on-chain balance; additional goal labels and allocation weights are saved locally per wallet in that browser. No yield or fiat withdrawal is available.</li>

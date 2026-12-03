@@ -3,6 +3,7 @@ import CirclesOrganizerScreen from "@/components/screens/CirclesOrganizerScreen"
 import { getCircle, SEED_CIRCLES } from "@/lib/circles/seed";
 import { getOrganizerForCircle } from "@/lib/circles/organizers";
 import type { Circle } from "@/lib/circles/types";
+import { closeCirclesOutsidePreview } from "@/app/circles/closed";
 
 export const metadata = {
   title: "Example organizer profile · Salapi Circles preview",
@@ -13,6 +14,7 @@ export default async function CircleOrganizerPage({
 }: {
   params: Promise<{ id: string }>;
 }) {
+  closeCirclesOutsidePreview();
   const { id } = await params;
   const circle = getCircle(id);
   if (!circle) notFound();

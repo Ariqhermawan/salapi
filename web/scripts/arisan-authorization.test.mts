@@ -253,9 +253,14 @@ test("authorized reveal limit remains capped and winner/nonmember friends are sk
 test("code resolution trims/lowercases only valid codes and never silently strips separators or ambiguous characters", async () => {
   const valid = setup(); const result = await valid.actions.arisanResolveCode("  fam234  ");
   assert.equal(result.ok, true); assert.equal(result.code, "FAM234"); assert.equal(valid.calls.reads[0].args[0], "FAM234");
-  for (const value of ["FAM-234", "FAM 234", "FAM_234", "FAMO34", "FAMI34", "FAM034", "FAM134", "FAM234/", null, 234567]) {
+  for (const value of ["FAM-234", "FAM 234", "FAM_234", "FAMO34", "FAMI34", "FAM234/", null, 234567]) {
     const { actions, calls } = setup(); assert.equal((await actions.arisanResolveCode(value)).ok, false);
     assert.equal(calls.reads.length, 0);
+  }
+  // Source ROOM_CODE allows 0 and 1 (only O and I are excluded): such a code is looked up, not rejected as malformed.
+  for (const value of ["FAM034", "FAM134"]) {
+    const { actions, calls } = setup(); await actions.arisanResolveCode(value);
+    assert.equal(calls.reads[0]?.args[0], value);
   }
 });
 

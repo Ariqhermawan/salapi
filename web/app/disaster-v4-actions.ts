@@ -1,10 +1,12 @@
 "use server";
 
-import { StrKey, nativeToScVal, rpc, scValToNative, xdr } from "@stellar/stellar-sdk";
+import { Address, FeeBumpTransaction, Networks, StrKey, Transaction, TransactionBuilder, nativeToScVal, rpc, scValToNative, xdr } from "@stellar/stellar-sdk";
 import { causeCampaignV2Id, disasterId, disasterV4Id, readContract, invokeAs, sc, txLink, stroopsToPesos, fmtPeso, RPC_URL, CONTRACTS } from "@/lib/server/stellar";
-import { currentWalletPublicKey, getAuthenticatedSigner, getSigner } from "@/lib/server/userWallet";
+import { currentWalletPublicKey, getAuthenticatedSigner } from "@/lib/server/userWallet";
 import { disasterError, disasterProposalId, requireDisasterMembership, describeCauseVaultRelease, describeDisasterEvent } from "@/lib/disaster";
-import { moneyInputToStroops, pesosToStroopsExact, type MoneyInput } from "@/lib/money";
+import { marketUsdToStroops, pesosToStroopsExact } from "@/lib/money";
+import { getMarketPrices } from "@/lib/server/marketPrices";
+import { readAccountSpending } from "@/lib/server/accountSpending";
 import { isLocalPreview } from "@/lib/local-preview";
 import { publicCauseV2FeaturedDisaster } from "@/lib/server/causeCampaignV2";
 
@@ -44,10 +46,13 @@ export async function disasterV4State() {
   if (isLocalPreview) return { ok: false as const, error: "Local preview does not read the live disaster pool." };
   try {
     const { id, cfg } = await deployment();
-    const raw = await readContract(id, "status");
+    // The viewer is a read-only lookup: it never provisions a wallet. The UI
+    // uses it only to decide whether guardian controls are shown; every
+    // guardian write re-checks membership on the server.
+    const [raw, viewer] = await Promise.all([readContract(id, "status"), currentWalletPublicKey().catch(() => null)]);
     if (!validStatus(raw)) throw new Error("Disaster Vault state is unavailable");
     const pesos = stroopsToPesos(raw.balance);
-    return { ok: true as const, contractId: id, legacyContractId: disasterId(), config: cfg, pesos, pesoLabel: fmtPeso(pesos), active: !raw.paused,
+    return { ok: true as const, contractId: id, legacyContractId: disasterId(), config: cfg, viewer, pesos, pesoLabel: fmtPeso(pesos), active: !raw.paused,
       status: { ...raw, balance: raw.balance.toString(), spent_24h: raw.spent_24h.toString(), cap: raw.cap.toString(),
         allowance: raw.allowance.toString(), epoch: raw.epoch.toString(), next_id: raw.next_id.toString() } };
   } catch (error) { return { ok: false as const, error: error instanceof Error ? error.message : "Disaster Vault v4 is unavailable" }; }
@@ -179,18 +184,86 @@ export async function disasterV4Events() {
   } catch { return { ok: false as const, error: "Recent event feed is unavailable. Contract/proposal state remains authoritative." }; }
 }
 
-export async function disasterV4Contribute(input: MoneyInput) {
+const MIN_CONTRIBUTION_CENTS = 100n;
+const MAX_CONTRIBUTION_CENTS = 100_000_000_00n;
+
+/** "5", "5.5" or "5.50" dollars as integer cents, without floating point. */
+function contributionCents(value: unknown): bigint | null {
+  if (typeof value !== "string" || !/^\d{1,9}(?:\.\d{1,2})?$/.test(value.trim())) return null;
+  const [whole, fraction = ""] = value.trim().split(".");
+  return BigInt(whole) * 100n + BigInt(fraction.padEnd(2, "0"));
+}
+
+/**
+ * A personal contribution, signed only by the signed-in owner's own wallet.
+ * Guests never fall back to the shared demo signer (plan-v42: personal
+ * contributions are bound to the owner's wallet). The USD amount the person
+ * typed is converted with a fresh market quote on the server, and the result
+ * is checked against their available balance before anything is signed.
+ */
+export async function disasterV4Contribute(input: { amountUsd: string }) {
   if (isLocalPreview) return { ok: false as const, error: "Local preview cannot submit contributions." };
   try {
-    const amount = moneyInputToStroops(input);
-    if (amount == null || amount <= 0n || amount > MAX_AMOUNT) return { ok: false as const, error: "Enter a valid positive amount" };
+    const amountUsd = typeof input?.amountUsd === "string" ? input.amountUsd.trim() : "";
+    const cents = contributionCents(amountUsd);
+    if (cents === null || cents < MIN_CONTRIBUTION_CENTS || cents > MAX_CONTRIBUTION_CENTS)
+      return { ok: false as const, error: "Enter $1 or more." };
+    // Authenticated only: a missing session is refused, never signed as a guest.
+    const signer = await getAuthenticatedSigner();
     const { id } = await deployment();
-    const signer = await getSigner();
+    const quote = await getMarketPrices({ forceRefresh: true });
+    if (quote.status !== "fresh")
+      return { ok: false as const, error: "A current XLM/USD quote is unavailable. No contribution was submitted." };
+    const amount = marketUsdToStroops(amountUsd, quote.assets.xlm.prices.usd);
+    if (amount == null || amount <= 0n || amount > MAX_AMOUNT)
+      return { ok: false as const, error: "The USD amount could not be converted to XLM. No contribution was submitted." };
+    const spending = await readAccountSpending(signer.publicKey);
+    if (!spending.ok || !/^\d{1,20}$/.test(spending.balance.availableStroops))
+      return { ok: false as const, error: "Your available balance could not be confirmed. No contribution was submitted." };
+    if (amount > BigInt(spending.balance.availableStroops))
+      return { ok: false as const, error: "That is more than your Salapi balance. No contribution was submitted." };
     const result = await invokeAs(signer.secret, id, "contribute", [sc.addr(signer.publicKey), sc.i128(amount)]);
-    return result.ok ? { ok: true as const, hash: result.hash, link: txLink(result.hash), amountStroops: amount.toString() }
+    return result.ok ? { ok: true as const, hash: result.hash, link: txLink(result.hash), amountStroops: amount.toString(), amountUsd }
       : result.pending ? { ok: false as const, pending: true as const, hash: result.hash, link: txLink(result.hash), error: result.error }
       : { ok: false as const, error: disasterError(result.error) };
   } catch (error) { return { ok: false as const, error: error instanceof Error ? error.message : "Contribution failed" }; }
+}
+
+/**
+ * Read-only receipt for one confirmed Vault contribution. It decodes the
+ * original envelope and returns it only when the signed-in owner's wallet is
+ * the contributor, so a receipt link never shows someone else's gift as theirs.
+ */
+export async function disasterV4ContributionReceipt(hash: string) {
+  if (isLocalPreview || typeof hash !== "string" || !/^[a-f0-9]{64}$/.test(hash))
+    return { ok: false as const, code: "not-found" as const };
+  const viewer = await currentWalletPublicKey().catch(() => null);
+  if (!viewer) return { ok: false as const, code: "unauthenticated" as const };
+  try {
+    const { id } = await deployment();
+    const response = await new rpc.Server(RPC_URL, { timeout: 15000 }).getTransaction(hash);
+    if (response.status !== "SUCCESS" || response.txHash !== hash) return { ok: false as const, code: "not-found" as const };
+    const outer = TransactionBuilder.fromXDR(response.envelopeXdr.toXDR("base64"), Networks.TESTNET);
+    if (outer.hash().toString("hex") !== hash) return { ok: false as const, code: "not-found" as const };
+    const tx = outer instanceof FeeBumpTransaction ? outer.innerTransaction : outer;
+    if (!(tx instanceof Transaction) || tx.operations.length !== 1) return { ok: false as const, code: "not-found" as const };
+    const operation = tx.operations[0];
+    if (operation.type !== "invokeHostFunction" || operation.func.switch().name !== "hostFunctionTypeInvokeContract")
+      return { ok: false as const, code: "not-found" as const };
+    const invocation = operation.func.invokeContract();
+    const args = invocation.args();
+    if (Address.fromScAddress(invocation.contractAddress()).toString() !== id
+      || invocation.functionName().toString() !== "contribute" || args.length !== 2)
+      return { ok: false as const, code: "not-found" as const };
+    const from = scValToNative(args[0]);
+    const amount = scValToNative(args[1]);
+    if (typeof from !== "string" || from !== viewer || (operation.source && operation.source !== from)
+      || tx.source !== from || typeof amount !== "bigint" || amount <= 0n)
+      return { ok: false as const, code: "not-found" as const };
+    const time = typeof response.createdAt === "number" ? response.createdAt : Number(response.createdAt);
+    return { ok: true as const, hash, link: txLink(hash), amountStroops: amount.toString(),
+      ledger: response.ledger, time: Number.isFinite(time) ? time : null };
+  } catch { return { ok: false as const, code: "unavailable" as const }; }
 }
 
 async function guardianAction(method: "propose" | "propose_release" | "approve" | "execute", args: xdr.ScVal[]) {

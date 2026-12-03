@@ -4,6 +4,8 @@ import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { X } from "@phosphor-icons/react";
 import { Btn } from "@/components/ui/kit";
+import { useT } from "@/components/I18nProvider";
+import { disasterVaultCopy } from "@/lib/i18n/disaster-vault";
 import { drawVaultGiftPoster } from "@/lib/vault-gift-poster";
 import styles from "./VaultGift.module.css";
 
@@ -31,7 +33,8 @@ function useVaultImage(amount: string, layout: "compact" | "story", preview: boo
 
 export function VaultGiftCard({ amount, preview = false }: { amount: string; preview?: boolean }) {
   const { image } = useVaultImage(amount, "compact", preview);
-  const text = `I gave ${amount} to the Disaster Vault. Community disaster relief. ${preview ? "Example contribution." : "Stellar Testnet."}`;
+  const copy = disasterVaultCopy(useT().locale);
+  const text = `${copy("I gave {amount} to the Disaster Vault.").replace("{amount}", amount)} ${copy("Community disaster relief.")} ${preview ? copy("Example contribution.") : "Stellar Testnet."}`;
   return <div className={styles.card}>
     {image ? (
       // An in-browser canvas object URL cannot be optimized by Next.
@@ -45,6 +48,7 @@ export function VaultGiftShareSheet({ amount, url, preview = false, onClose }: {
   amount: string; url: string; preview?: boolean; onClose: () => void;
 }) {
   const id = useId();
+  const copy = disasterVaultCopy(useT().locale);
   const dialog = useRef<HTMLDialogElement>(null);
   const { image, failed } = useVaultImage(amount, "story", preview);
   const [status, setStatus] = useState("");
@@ -79,7 +83,7 @@ export function VaultGiftShareSheet({ amount, url, preview = false, onClose }: {
     link.href = image.url;
     link.download = filename;
     link.click();
-    setStatus("Image downloaded");
+    setStatus(copy("Image downloaded"));
   }
 
   async function share() {
@@ -99,26 +103,26 @@ export function VaultGiftShareSheet({ amount, url, preview = false, onClose }: {
   async function copyLink() {
     try {
       await navigator.clipboard.writeText(url);
-      setStatus("Link copied");
-    } catch { setStatus("Could not copy the link"); }
+      setStatus(copy("Link copied"));
+    } catch { setStatus(copy("Could not copy the link")); }
   }
 
   const sheet = <dialog ref={dialog} className={styles.dialog} aria-labelledby={id}
     onCancel={event => { event.preventDefault(); onClose(); }}
     onClick={event => { if (event.target === event.currentTarget) onClose(); }}>
     <section className={styles.sheet}>
-      <header><h2 id={id}>Share your contribution</h2>
-        <button type="button" autoFocus aria-label="Close" onClick={onClose}><X size={20} aria-hidden="true" /></button>
+      <header><h2 id={id}>{copy("Share your contribution")}</h2>
+        <button type="button" autoFocus aria-label={copy("Close")} onClick={onClose}><X size={20} aria-hidden="true" /></button>
       </header>
       {image ? (
         // eslint-disable-next-line @next/next/no-img-element
-        <img className={styles.poster} src={image.url} alt={`I gave ${amount} to the Disaster Vault`} />
-      ) : <p className={styles.generating} role="status">{failed ? "The image is unavailable." : "Making your image…"}</p>}
+        <img className={styles.poster} src={image.url} alt={copy("I gave {amount} to the Disaster Vault.").replace("{amount}", amount)} />
+      ) : <p className={styles.generating} role="status">{failed ? copy("The image is unavailable.") : copy("Making your image…")}</p>}
       <div className={styles.actions}>
-        <Btn kind="secondary" disabled={!image} onClick={download}>Download</Btn>
-        <Btn disabled={!image} onClick={() => void share()}>Share</Btn>
+        <Btn kind="secondary" disabled={!image} onClick={download}>{copy("Download")}</Btn>
+        <Btn disabled={!image} onClick={() => void share()}>{copy("Share")}</Btn>
       </div>
-      <button type="button" className={styles.copy} onClick={() => void copyLink()}>Copy link</button>
+      <button type="button" className={styles.copy} onClick={() => void copyLink()}>{copy("Copy link")}</button>
       {status && <p className={styles.status} role="status">{status}</p>}
     </section>
   </dialog>;

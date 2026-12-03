@@ -6,6 +6,7 @@ import ts from "typescript";
 import { previewPledgeAllocation } from "../lib/circles/pledge-allocation.ts";
 import type { Circle, CircleCategory } from "../lib/circles/types.ts";
 import type { CircleOrganizer } from "../lib/circles/organizers.ts";
+import { CAUSES_CATALOG_PATH } from "../lib/campaign-discovery.ts";
 
 // Evaluate only known pure fixture/helper modules. Normal Next imports are
 // extensionless, so transpiling avoids changing production import conventions
@@ -285,5 +286,74 @@ test("all displayed goals and synthetic totals are finite and statuses have cohe
       assert.ok(circle.completedOn! <= "2026-10-06");
     }
     assert.ok(circle.recentDonations.every(entry => /example/i.test(entry.donorLabel) && /fictional/i.test(entry.note!)));
+  }
+});
+
+// Owner decision, 2 Dec 2026: the fictional catalog is closed in production.
+// Every /circles page redirects to the live Cause catalog before reading a
+// slug, so unknown slugs redirect too; local preview keeps the example screens.
+type PageElement = { type: unknown; props: Record<string, unknown> };
+class PageRedirect extends Error { path: string; constructor(path: string) { super(`redirect ${path}`); this.path = path; } }
+class PageNotFound extends Error {}
+function circlesPage(path: string, preview: boolean, lookups: string[]) {
+  const transpile = (file: string, jsx: boolean) => ts.transpileModule(readFileSync(new URL(file, import.meta.url), "utf8"), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, ...(jsx ? { jsx: ts.JsxEmit.ReactJSX } : {}) },
+  }).outputText;
+  const navigation = {
+    redirect(target: string): never { throw new PageRedirect(target); },
+    notFound(): never { throw new PageNotFound("not found"); },
+  };
+  const closed = {} as Record<string, unknown>;
+  runInNewContext(transpile("../app/circles/closed.ts", false), { exports: closed, require(name: string) {
+    if (name === "next/navigation") return navigation;
+    if (name === "@/lib/campaign-discovery") return { CAUSES_CATALOG_PATH };
+    if (name === "@/lib/local-preview") return { isLocalPreview: preview };
+    throw new Error(`Unexpected closure dependency: ${name}`);
+  } });
+  const exports = {} as { default(props: unknown): PageElement | Promise<PageElement> };
+  runInNewContext(transpile(path, true), { exports, require(name: string) {
+    if (name === "react/jsx-runtime") return { jsx: (type: unknown, props: Record<string, unknown>) => ({ type, props }) };
+    if (name === "next/navigation") return navigation;
+    if (name === "@/app/circles/closed") return closed;
+    if (name === "@/lib/circles/seed") return { SEED_CIRCLES, getCircle(id: string) { lookups.push(id); return getCircle(id); } };
+    if (name === "@/lib/circles/organizers") return { getOrganizerForCircle };
+    if (name.startsWith("@/components/screens/")) return { default: name.slice("@/components/screens/".length) };
+    throw new Error(`Unexpected Circles page dependency: ${name}`);
+  } });
+  return exports.default;
+}
+const CIRCLES_PAGES = [
+  { path: "../app/circles/page.tsx", screen: "CirclesDiscoverScreen" },
+  { path: "../app/circles/create/page.tsx", screen: "CirclesCreateScreen" },
+  { path: "../app/circles/supported/page.tsx", screen: "SupportedCirclesScreen" },
+  { path: "../app/circles/[id]/page.tsx", screen: "CircleDetailScreen", slug: true },
+  { path: "../app/circles/[id]/donate/page.tsx", screen: "CirclesDonateScreen", slug: true },
+  { path: "../app/circles/[id]/manage/page.tsx", screen: "CircleManageScreen", slug: true },
+  { path: "../app/circles/[id]/organizer/page.tsx", screen: "CirclesOrganizerScreen", slug: true },
+];
+const pageProps = (id: string) => ({ params: Promise.resolve({ id }), searchParams: Promise.resolve({}) });
+
+test("outside local preview every Circles page redirects to /causes before reading the catalog", async () => {
+  assert.equal(CAUSES_CATALOG_PATH, "/causes");
+  for (const page of CIRCLES_PAGES) for (const id of ["tino-relief", "cats-recovery", "not-a-real-cause"]) {
+    const lookups: string[] = [];
+    const render = circlesPage(page.path, false, lookups);
+    await assert.rejects(async () => render(pageProps(id)),
+      (error: unknown) => error instanceof PageRedirect && error.path === "/causes", page.path);
+    assert.deepEqual(lookups, [], `${page.path} must not read a fictional cause before redirecting`);
+  }
+});
+
+test("local preview keeps every Circles example screen and its 404 for unknown slugs", async () => {
+  for (const page of CIRCLES_PAGES) {
+    const lookups: string[] = [];
+    const render = circlesPage(page.path, true, lookups);
+    const tree = await render(pageProps("tino-relief"));
+    assert.equal(tree.type, page.screen, page.path);
+    if (!page.slug) continue;
+    assert.equal((tree.props.circle as Circle).id, "tino-relief");
+    await assert.rejects(async () => render(pageProps("not-a-real-cause")), PageNotFound, page.path);
+    assert.equal(lookups[0], "tino-relief");
+    assert.equal(lookups.at(-1), "not-a-real-cause");
   }
 });

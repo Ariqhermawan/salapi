@@ -53,7 +53,7 @@ function setup(screen: typeof screens[number], options: { roomId?: number; mode?
     useEffect(effect: () => void | (() => void), deps: readonly unknown[]) { const index = cursor++; const previous = effects.get(index); if (!previous || previous.deps.length !== deps.length || deps.some((value, i) => !Object.is(value, previous.deps[i]))) scheduled.push({ index, effect, deps }); }, useMemo: (fn: () => unknown) => fn(),
     useTransition: () => [false, (fn: () => Promise<unknown>) => transitions.push(fn())],
   };
-  runInNewContext(codes[screen], { module: component, exports: component.exports, sessionStorage: storage, window: {}, document: { getElementById: () => ({}) }, TextEncoder, fetch: forbidden("network"),
+  runInNewContext(codes[screen], { module: component, exports: component.exports, sessionStorage: storage, window: {}, document: { getElementById: () => ({}) }, TextEncoder, fetch: (url: unknown) => typeof url === "string" && url.startsWith("/api/arisan/gatherings?kind=upfront&") ? Promise.resolve({ ok: false, json: async () => ({ ok: false }) }) : forbidden("network")(),
     setTimeout: (fn: () => void) => { timers.push(fn); return 1; }, clearTimeout: () => {}, setInterval: (fn: () => void) => { intervals.push(fn); return intervals.length; }, clearInterval: () => {},
     require(name: string) {
       if (name === "react/jsx-runtime") return { jsx, jsxs: jsx, Fragment: "Fragment" };
@@ -85,6 +85,14 @@ function setup(screen: typeof screens[number], options: { roomId?: number; mode?
       if (name === "@/lib/ui/currency") return { CURRENCY, formatLocal, formatLocalAmount, pesoFromLocal };
       if (name === "./arisan-preview") return helper.exports;
       if (name === "./ArisanGatheringPanel") return { default: "GatheringPanel" };
+      if (name === "@/lib/i18n/arisan-parity") return { arisanCopy: () => (phrase: string) => phrase };
+      if (name === "@/components/VaultParts") return {
+        ScreenHeaderBar: (props: { title: string; backLabel: string; onBack: () => void }) => jsx("header", { children: [jsx("button", { "aria-label": props.backLabel, onClick: props.onBack, children: "" }), props.title] }),
+        PinnedBar: (props: { children: unknown }) => jsx("div", { children: props.children }),
+        ShortDoodle: () => null,
+        FieldHint: (props: { children: unknown; tone?: string }) => jsx("p", { role: props.tone === "error" ? "alert" : undefined, children: props.children }),
+        VaultSheet: (props: { open: boolean; title: string; children: unknown }) => props.open ? jsx("section", { role: "dialog", "aria-label": props.title, children: props.children }) : null,
+      };
       if (name === "@/components/ArisanInboxLink") return { default: "InboxLink" };
       if (name === "@/app/actions") return new Proxy({}, { get: (_, method) => method === "arisanRoomState" && !preview ? async () => serverRoom : preview ? forbidden("action") : async () => { calls.action++; calls.operations.push(String(method)); return { ok: false, error: "Isolated fixture response. No transaction submitted." }; } });
       if (name.endsWith(".module.css")) return { default: {} };
@@ -137,7 +145,7 @@ test("actual room cancel partial marker failure rolls back prior snapshot and me
   const ui = setup("ArisanRoomScreen", { previewScenario: "countdown" }); await ui.click("arisan.room.startCta"); const activeSnapshot = ui.data.get("salapi.preview.arisan-room.1")!;
   const room = JSON.parse(activeSnapshot).room; room.status = "Open"; room.drawPhase = null; room.readyToStart = true;
   ui.data.set("salapi.preview.arisan-room.1", JSON.stringify({ version: 1, room })); ui.data.set("salapi.preview.arisan-joined", "1");
-  const data = new Map(ui.data); const before = new Map(data); const cancel = setup("ArisanRoomScreen", { data, failKey: "salapi.preview.arisan-cancelled.1" }); await cancel.click("arisan.room.cancelCta"); assert.deepEqual(data, before); errorOnly(cancel); assert.match(text(cancel.tree), /Everyone is funded/);
+  const data = new Map(ui.data); const before = new Map(data); const cancel = setup("ArisanRoomScreen", { data, failKey: "salapi.preview.arisan-cancelled.1" }); await cancel.click("arisan.room.cancelCta"); assert.deepEqual(data, before); await cancel.click("Cancel room"); assert.deepEqual(data, before); errorOnly(cancel); assert.match(text(cancel.tree), /Everyone is funded/);
 });
 
 test("actual room leave and join partial failures preserve the exact prior snapshot", async () => {

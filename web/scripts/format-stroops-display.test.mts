@@ -110,8 +110,9 @@ test("rounded browse figures and exact confirmation figures stay in their own sc
   assert.match(read("../components/screens/ArisanCreateScreen.tsx"), /available balance of \{availableStroops \? `\$\{formatStroops/);
   // The label moved inside copy() when the Disaster Vault was translated; the
   // row must still render both halves exactly, which is what it documents.
+  // The v4.2 payout card shows both halves exactly whenever they differ by the odd stroop.
   assert.match(read("../components/screens/TransparencyScreen.tsx"),
-    /odd stroop to second wallet"\)\}<\/small><strong>\{equalShares \? `\$\{formatStroops\(equalShares\[0\]\)\} \/ \$\{formatStroops\(equalShares\[1\]\)\}/);
+    /equalShares\[0\] !== equalShares\[1\] \? `\$\{formatStroops\(equalShares\[0\]\)\} \/ \$\{formatStroops\(equalShares\[1\]\)\} XLM`/);
   assert.match(read("../components/DisasterPartnersV4.tsx"), /formatStroops\(review\.firstAmount\)/);
   for (const path of ["../components/screens/ActivityReceiptSheet.tsx", "../components/screens/TransferActivityDetail.tsx",
     "../components/screens/ActivityScreen.tsx", "../components/screens/NotificationsScreen.tsx"])

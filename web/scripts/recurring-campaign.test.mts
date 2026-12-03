@@ -232,7 +232,9 @@ test("D5 rules and public Testnet contract are discoverable from the app", () =>
   assert.ok(transparency.includes(contract));
   assert.match(transparency, /Recurring cause rules · D5/);
   assert.match(transparency, /two approvals from its three configured reviewer wallets/);
-  assert.match(transparency, /This local preview does not query or update D5/);
+  // Production never shows the local-preview wording; the D5 rules stay in the public proof appendix.
+  assert.doesNotMatch(transparency, /This local preview does not query or update D5/);
+  assert.match(transparency, /Read the documented D5 rules/);
   assert.match(docs, /recurringCampaignId/);
   assert.match(docs, /Contributions fill scheduled payout stages in order/);
   assert.match(docs, /mode=recurring/);

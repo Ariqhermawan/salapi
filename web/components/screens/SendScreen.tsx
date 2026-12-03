@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { registerUsername, myHandle, confirmUsernameSend, prepareUsernameSend, cancelUsernameSend, lookupRecipient, checkSubmittedTransfer } from "@/app/actions";
 import { useT } from "@/components/I18nProvider";
 import { moneyCopy, moneyMessage } from "@/lib/i18n/revamp-money";
-import { T, Ico, AppBar, IconButton, Btn, PoweredByStellar } from "@/components/ui/kit";
+import { T, Ico, Btn } from "@/components/ui/kit";
 import AccountAvatar from "@/components/AccountAvatar";
 import { recipientUsername, RECIPIENT_USERNAME_PATTERN } from "@/lib/recipient-review";
 import { useGoBack } from "@/lib/ui/useGoBack";
@@ -14,13 +14,21 @@ import { useMarketPrices } from "@/components/MarketPricesProvider";
 import { formatMarketValue, validateMarketPrices, type AvailableMarketPrices } from "@/lib/market-prices";
 import { isLocalPreview, localPreviewUsername, PREVIEW_WALLET, previewUsdcBalanceCents } from "@/lib/local-preview";
 import { recordPreviewTransfer } from "@/lib/local-preview-history";
-import { listRecentSendRecipients, rememberRecentSendRecipient } from "@/lib/ui/recent-send-recipients";
+import { listRecentSendRecipients, listRecentSendRecipientWallets, rememberRecentSendRecipient } from "@/lib/ui/recent-send-recipients";
 import type { Locale } from "@/lib/i18n/config";
 import styles from "./SendRevamp.module.css";
 import SuccessMotion from "@/components/ui/SuccessMotion";
 import TransferMotion from "@/components/ui/TransferMotion";
 import AvailableWalletBalance from "@/components/AvailableWalletBalance";
 import type { AvailableBalance } from "@/lib/available-balance";
+import { RiCheckLine, RiExternalLinkLine } from "@remixicon/react";
+import { walletCopy } from "@/lib/i18n/wallet-parity";
+import { formatXlmDisplay } from "@/lib/format-stroops-display";
+import { takeKept, useAddMoney } from "@/lib/ui/come-back";
+import AmountCard, { Equivalent } from "@/components/wallet/AmountCard";
+import { SendingDots, SendingMark, sendingStyles } from "@/components/wallet/SendingMark";
+import WalletReceipt, { ReceiptRoute } from "@/components/wallet/WalletReceipt";
+import { Card, CopyRow, CtaBar, EmptyState, FieldHint, ListRow, PoweredBy, WalletButton, WalletHeader, initials, shortAddress as walletShortAddress, walletStyles as kit } from "@/components/wallet/WalletKit";
 
 const QUICK: Record<Locale, string[]> = { en: ["2", "5", "10", "20"], tl: ["100", "500", "1000", "2000"], id: ["20000", "50000", "100000", "200000"], vi: ["50000", "100000", "200000", "500000"] };
 const MAX_TRANSFER_STROOPS = pesosToStroopsExact("1000000000")!;
@@ -59,6 +67,7 @@ function storedUnresolvedSend(): UnresolvedSend | null {
 export default function SendScreen({ initialTo }: { initialTo?: string }) {
   const { t, currency, locale } = useT();
   const m = moneyCopy(locale);
+  const w = walletCopy(locale);
   // Send46 is a USD-first flow; production always quotes this USD input to the
   // exact Testnet XLM amount. Local-only simulations retain their locale demo.
   const sendCurrency: Locale = isLocalPreview ? currency : "en";
@@ -71,8 +80,12 @@ export default function SendScreen({ initialTo }: { initialTo?: string }) {
   const [availableStroops, setAvailableStroops] = useState<string | null>(null);
   const [previewBalanceCents, setPreviewBalanceCents] = useState(241_226);
   const [claim, setClaim] = useState("");
-  const [to, setTo] = useState(initialTo ?? "");
-  const [amount, setAmount] = useState("");
+  // Back from adding money, the form is as it was left: same person, same amount (src/lib/comeBack.ts useKept).
+  const [kept] = useState(() => isLocalPreview ? undefined : takeKept("/send"));
+  const [to, setTo] = useState(kept?.to ?? initialTo ?? "");
+  const [amount, setAmount] = useState(kept?.amount ?? "");
+  const [recentWallets, setRecentWallets] = useState<Record<string, string>>({});
+  const [photos, setPhotos] = useState<Record<string, string>>({});
   const [recipient, setRecipient] = useState<ReviewedTransfer | null>(null);
   const [identity, setIdentity] = useState<{ username: string; address: string; handle: string | null; photoUrl: string | null } | null>(null);
   const [photoLoading, setPhotoLoading] = useState(false);
@@ -84,6 +97,7 @@ export default function SendScreen({ initialTo }: { initialTo?: string }) {
   const [done, setDone] = useState<{ link?: string; address?: string; hash?: string; feeStroops?: string | null; confirmedAt?: number; statusOnly?: boolean; localReceiptSaved?: boolean; localReceiptId?: string; displayAmount?: string; amount?: ReviewedAmount } | null>(null);
   const [err, setErr] = useState("");
   const [shareStatus, setShareStatus] = useState("");
+  const addMoney = useAddMoney(() => ({ to, amount }));
   const [unresolved, setUnresolved] = useState<UnresolvedSend | null>(null);
   const unresolvedRef = useRef<UnresolvedSend | null>(null);
   const reviewDialog = useRef<HTMLDialogElement>(null);
@@ -103,8 +117,9 @@ export default function SendScreen({ initialTo }: { initialTo?: string }) {
     : freshQuote && marketUsdToStroops(amount, freshQuote.assets.xlm.prices.usd);
   const belowMinimum = !isLocalPreview && !!amount && units !== null
     && oneDollarStroops !== null && units < oneDollarStroops;
-  const walletBelowMinimum = !isLocalPreview && availableStroops !== null && oneDollarStroops !== null
-    && BigInt(availableStroops) < oneDollarStroops;
+  // Under the $1 minimum (or an empty wallet, which needs no quote to know) there is no amount to type.
+  const walletBelowMinimum = !isLocalPreview && availableStroops !== null
+    && (availableStroops === "0" || oneDollarStroops !== null && BigInt(availableStroops) < oneDollarStroops);
   const displayPesos = pesoFromLocal(Number(amount), sendCurrency);
   const withinAmountLimit = (!isLocalPreview || (Number.isFinite(displayPesos) && displayPesos <= 1_000_000_000))
     && (units === null || units <= MAX_TRANSFER_STROOPS);
@@ -112,7 +127,23 @@ export default function SendScreen({ initialTo }: { initialTo?: string }) {
     ? formatMarketValue(units.toString(), freshQuote, "en") : null;
   const self = !!mine && clean === mine.toLowerCase();
   const validUsername = RECIPIENT_USERNAME_PATTERN.test(clean);
+  // Checked as the person types, so the field says what is wrong before Review is tapped (Send46.tsx 75-79).
+  // The verified prefix suggestions are the people list; Review still exact-resolves the registry.
+  const suggested = !isLocalPreview && currentSuggestionState?.status === "ready"
+    ? currentSuggestionState.items.filter(item => item.username !== mine) : null;
+  const exactMatch = suggested?.find(item => item.username === clean) ?? null;
+  const noOneMatches = w("No one matches “{text}”.", { text: to.trim() });
+  const toError = !clean || isLocalPreview ? null
+    : self ? w("@{username} is your own username.", { username: clean })
+      : /[^a-z0-9_]/.test(clean) || clean.length > 32 ? noOneMatches
+        : suggested && suggested.length === 0 ? (validUsername ? w("No one uses @{username}. Check the spelling.", { username: clean }) : noOneMatches)
+          : null;
+  // A known person is needed to review, as in the source; while suggestions are unavailable the exact lookup decides.
+  const knownRecipient = isLocalPreview || !!exactMatch || currentSuggestionState?.status === "unavailable";
+  const insufficient = !isLocalPreview && availableStroops !== null && units !== null && units > BigInt(availableStroops);
+  const availableUsd = !isLocalPreview && availableStroops !== null && freshQuote ? formatMarketValue(availableStroops, freshQuote, "en") : null;
   const valid = validUsername && units !== null && units > 0n && !self && !belowMinimum && !walletBelowMinimum
+    && !insufficient && toError === null && knownRecipient
     && withinAmountLimit && (isLocalPreview || freshQuote !== null);
   const shownIdentity = recipient && identity?.username === recipient.username && identity.address === recipient.address ? identity : null;
   const recipientHandle = shownIdentity?.handle ?? recipient?.username ?? clean;
@@ -176,6 +207,7 @@ export default function SendScreen({ initialTo }: { initialTo?: string }) {
       const handle = typeof value === "string" && RECIPIENT_USERNAME_PATTERN.test(value) ? value : null;
       setMine(handle);
       setRecentRecipients(listRecentSendRecipients(handle));
+      setRecentWallets(listRecentSendRecipientWallets(handle));
     }).catch(() => setErr("Your username could not be loaded. Please try again."));
     const requestVersion = lookupVersion;
     return () => { requestVersion.current++; };
@@ -351,7 +383,7 @@ export default function SendScreen({ initialTo }: { initialTo?: string }) {
         const r = await confirmUsernameSend(recipient.intentId);
         if (r.ok) {
           clearUnresolved();
-          rememberRecentSendRecipient(mine, recipient.username);
+          rememberRecentSendRecipient(mine, recipient.username, recipient.address);
           if (mine) setRecentRecipients(current => [recipient.username, ...current.filter(handle => handle !== recipient.username)].slice(0, 5));
           setDone({ link: r.link, address: r.to, hash: r.hash,
             feeStroops: recipient.feeStroops, confirmedAt: Date.now(),
@@ -389,18 +421,45 @@ export default function SendScreen({ initialTo }: { initialTo?: string }) {
     });
   }
 
-  async function shareReceipt() {
-    if (!done) return;
-    const url = done.link ?? (done.hash ? `https://stellar.expert/explorer/testnet/tx/${done.hash}` : null);
-    if (!url) { setShareStatus(m("The receipt link is unavailable.")); return; }
-    try {
-      if (navigator.share) await navigator.share({ title: m("Salapi Testnet receipt"), url });
-      else { await navigator.clipboard.writeText(url); setShareStatus(m("Receipt link copied.")); }
-    } catch (error) {
-      if (error instanceof DOMException && error.name === "AbortError") return;
-      setShareStatus(m("The receipt link could not be shared here."));
+  // The receipt shares as one line of text, as the source's ReceiptView does: the share sheet on a touch
+  // device, the clipboard elsewhere (src/lib/share.ts shareText and shareMessage).
+  async function shareReceipt(heading: string) {
+    const text = `${heading} · Salapi`;
+    const touch = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
+    if (touch && typeof navigator.share === "function") {
+      try { await navigator.share({ text }); return; }
+      catch (error) { if (error instanceof DOMException && error.name === "AbortError") return; }
     }
+    try { await navigator.clipboard.writeText(text); setShareStatus(w("Receipt copied")); }
+    catch { setShareStatus(w("Couldn’t copy the receipt")); }
   }
+
+  useEffect(() => {
+    if (!shareStatus) return;
+    const timer = setTimeout(() => setShareStatus(""), 2400);
+    return () => clearTimeout(timer);
+  }, [shareStatus]);
+
+  // A recent recipient shows their photo when they allow it (Send46.tsx row), asked once per person.
+  const requestedPhotos = useRef(new Set<string>());
+  useEffect(() => {
+    if (isLocalPreview) return;
+    const wanted = recentRecipients.filter(name => recentWallets[name] && !requestedPhotos.current.has(name)).slice(0, 5);
+    if (!wanted.length) return;
+    let active = true;
+    const controller = new AbortController();
+    for (const username of wanted) {
+      requestedPhotos.current.add(username);
+      const address = recentWallets[username];
+      void fetch(`/api/transfers/recipient-identity?${new URLSearchParams({ username, address })}`, {
+        credentials: "same-origin", cache: "no-store", signal: AbortSignal.any([controller.signal, AbortSignal.timeout(8_000)]),
+      }).then(response => response.ok ? response.json() : null).then((result: { ok?: unknown; username?: unknown; address?: unknown; photoUrl?: unknown } | null) => {
+        if (!active || result?.ok !== true || result.username !== username || result.address !== address || typeof result.photoUrl !== "string") return;
+        setPhotos(current => ({ ...current, [username]: result.photoUrl as string }));
+      }).catch(() => { /* The photo is optional; initials remain. */ });
+    }
+    return () => { active = false; controller.abort(); };
+  }, [recentRecipients, recentWallets]);
 
   const pendingAmount = recipient
     ? formatLocalAmount(Number(recipient.input.amount), recipient.input.currency)
@@ -409,68 +468,80 @@ export default function SendScreen({ initialTo }: { initialTo?: string }) {
     ? m("You sent {amount} to @{username}", { amount: done.displayAmount, username: recipientHandle })
     : m("Testnet transfer confirmed");
 
+  const pickRecipient = (username: string) => {
+    lookupVersion.current++;
+    setTo(username);
+    setLookupError("");
+    setErr("");
+  };
+  // One person in the list, as the source draws them: photo or initials, then the username; the chosen one is
+  // bold, with its wallet under it and a check after it.
+  const personRow = (username: string, wallet: string | null, photo: string | null) => {
+    const selected = clean === username && (exactMatch?.username === username || wallet === null);
+    return <button key={username} type="button" className={styles.match} aria-label={`@${username}`} aria-pressed={selected} onClick={() => pickRecipient(username)}>
+      {photo ? <AccountAvatar name={username} photoUrl={photo} size={40} alt="" /> : <span className={styles.matchInitials} aria-hidden>{initials(username)}</span>}
+      <span className={styles.matchText}>
+        <span className={selected ? kit.labelMd : kit.labelSm}>@{username}</span>
+        {selected && wallet ? <span className={styles.matchWallet}>{walletShortAddress(wallet)}</span> : null}
+      </span>
+      {selected ? <RiCheckLine size={20} className={styles.matchCheck} aria-label={w("Selected")} /> : null}
+    </button>;
+  };
+  const presets = QUICK.en.map(text => {
+    const stroops = freshQuote ? marketUsdToStroops(text, freshQuote.assets.xlm.prices.usd) : null;
+    // A preset above what the wallet can cover is off, so no tap leads straight to an error (AmountCard.tsx).
+    return { label: formatLocalAmount(Number(text), "en"), text, off: availableStroops !== null && stroops !== null && stroops > BigInt(availableStroops) };
+  });
+  const receiptHeading = successHeading;
+
   return (
-    <div className={styles.screen} data-send-screen="true" data-send-pending={transferPhase === "send" ? "true" : undefined}>
-      {transferPhase !== "send" && !done ? <AppBar leading={transferPhase ? undefined : <IconButton ariaLabel={m("Back")} onClick={goBack}>{Ico.back({})}</IconButton>} title={transferPhase ? m("Checking the original transaction…") : unresolved ? m("Check submitted transaction") : t("send.title")} /> : null}
-      <div className={`${styles.content} ${transferPhase === "send" ? styles.pendingContent : ""}`}>
-        {showingForm && !isLocalPreview ? <h1 className={styles.srOnly}>{t("send.title")}</h1> : null}
-        {transferPhase === "send" ? <>
-          <div className={styles.sendingTop}><PoweredByStellar /></div>
-          <section className={styles.sendingState} role="status" aria-live="polite" aria-atomic="true">
-            <picture className={`${styles.sendingArt} ${styles.sendingArtLight}`} aria-hidden="true">
-              <source srcSet="/prototype-ui/sending-still.png" media="(prefers-reduced-motion: reduce)" />
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src="/prototype-ui/sending.gif" alt="" width={144} height={144} />
-            </picture>
-            <picture className={`${styles.sendingArt} ${styles.sendingArtDark}`} aria-hidden="true">
-              <source srcSet="/prototype-ui/sending-still-dark.png" media="(prefers-reduced-motion: reduce)" />
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src="/prototype-ui/sending-dark.gif" alt="" width={144} height={144} />
-            </picture>
-            <h1>{m("Sending {amount} to @{username}", { amount: pendingAmount, username: recipient?.username ?? clean })}</h1>
-            <p>{m("Keep this page open.")}</p>
-          </section>
-        </> : transferPhase === "check" ? <TransferMotion title={m("Checking the original transaction…")} description={m("This is a read-only check. No new transfer is being submitted.")} /> : done ? <>
-          <SuccessMotion variant="transfer" title={isLocalPreview ? m("Local transfer demo complete") : successHeading}>
-            {isLocalPreview ? <p>{m("No tokens moved. This is a local demonstration.")}</p> : done.statusOnly ? <p>{m("Stellar Testnet reports that the saved transaction succeeded.")}</p> : null}
-          </SuccessMotion>
-          <article className={`${styles.ticket} ${styles.receipt}`} aria-label={m("Transfer receipt details")}>
-            {done.statusOnly ? <>
-              <p>{m("Stellar Testnet reports that the saved transaction succeeded. Check its public receipt for the sender, recipient and amount. No new transfer was submitted by this check.")}</p>
-              <dl className={styles.details}><div className={styles.addressRow}><dt>{m("Transaction hash")}</dt><dd className={styles.address}>{done.hash}</dd></div></dl>
-            </> : <>
-              <dl className={styles.receiptRows}>
-                <div><dt>{m("From")}</dt><dd>{m("Your wallet")}</dd></div>
-                <div><dt>{m("To")}</dt><dd><span className={styles.receiptParty}>
-                  <AccountAvatar name={recipientHandle} photoUrl={shownIdentity?.photoUrl ?? null} size={24} alt={`@${recipientHandle}`} />@{recipientHandle}
-                </span></dd></div>
-                <div><dt>{m("Date")}</dt><dd>{done.confirmedAt ? new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(done.confirmedAt) : m("Just now")}</dd></div>
-                {done.address ? <div className={styles.addressRow}><dt>{m("Recipient wallet")}</dt><dd className={styles.address}><details><summary>{shortAddress(done.address)}</summary><span>{done.address}</span></details></dd></div> : null}
-                {done.hash || done.localReceiptId ? <div className={styles.addressRow}><dt>{m("Receipt ID")}</dt><dd className={styles.address}><details><summary>{shortAddress(done.hash ?? done.localReceiptId!)}</summary><span>{done.hash ?? done.localReceiptId}</span></details></dd></div> : null}
-              </dl>
-              {done.amount || done.link ? <details className={styles.receiptDetails}>
-                <summary>{m("Transfer details")}</summary>
-                <dl className={styles.details}>
-                  {done.amount ? <div><dt>{m("Amount")}</dt><dd>{exactXlm(done.amount.amountStroops)} Testnet XLM</dd></div> : null}
-                  {done.amount?.usdEstimate ? <div><dt>{m("USD estimate at review")}</dt><dd>{done.amount.usdEstimate} · CoinGecko</dd></div> : null}
-                  {!isLocalPreview ? <div><dt>{m("Network")}</dt><dd>Stellar Testnet</dd></div> : null}
-                  {done.feeStroops ? <div><dt>{m("Maximum network fee")}</dt><dd>{exactXlm(done.feeStroops)} XLM</dd></div> : null}
-                </dl>
-                {done.link ? <a className={styles.explorerLink} href={done.link} target="_blank" rel="noopener noreferrer">{m("View transaction on Stellar ↗")}</a> : null}
-              </details> : null}
-            </>}
-            {done.statusOnly && done.link ? <a className={styles.explorerLink} href={done.link} target="_blank" rel="noopener noreferrer">{m("View transaction on Stellar ↗")}</a> : null}
-          </article>
-          {isLocalPreview ? <div className={styles.actions}>
-            <Btn kind="primary" onClick={() => { setDone(null); setRecipient(null); setAmount(""); setTo(""); setErr(""); }}>{m("Send again")}</Btn>
-            {done.localReceiptId ? <Btn kind="ghost" size="md" onClick={() => router.push(`/send/success/${encodeURIComponent(done.localReceiptId!)}`)}>{m("View local receipt")}</Btn> : null}
-            {done.localReceiptSaved ? <Btn kind="ghost" size="md" onClick={() => router.push("/activity")}>{m("View local Activity")}</Btn> : null}
-          </div> : <div className={`${styles.actions} ${styles.receiptActions}`}>
-            <Btn kind="secondary" onClick={shareReceipt}>{m("Share")}</Btn>
-            <Btn kind="primary" onClick={goBack}>{m("Done")}</Btn>
-          </div>}
-          {shareStatus ? <p className={styles.shareStatus} role="status">{shareStatus}</p> : null}
-        </> : unresolved ? <>
+    <div className={`${kit.screen} ${styles.screen}`} data-send-screen="true" data-send-pending={transferPhase === "send" ? "true" : undefined}>
+      {transferPhase !== "send" && !done ? <WalletHeader title={transferPhase ? m("Checking the original transaction…") : unresolved ? m("Check submitted transaction") : t("send.title")}
+        backLabel={m("Back")} onBack={transferPhase ? undefined : goBack} /> : null}
+      {transferPhase === "send" ? <>
+        {/* Figma 48a: "Powered by Stellar" leads; no header, no back and no button. The screen leaves by itself. */}
+        <div className={styles.sendingTop}><PoweredBy /></div>
+        <section className={`${styles.sendingState} ${sendingStyles.sending}`} role="status" aria-live="polite" aria-atomic="true">
+          <SendingMark />
+          <h1 className={kit.h5}>{m("Sending {amount} to @{username}", { amount: pendingAmount, username: recipient?.username ?? clean })}</h1>
+          <p className={`${kit.paraSm} ${kit.sub}`}>{m("Keep this page open.")}</p>
+          <SendingDots />
+        </section>
+      </> : transferPhase === "check" ? <TransferMotion title={m("Checking the original transaction…")} description={m("This is a read-only check. No new transfer is being submitted.")} /> : done && isLocalPreview ? <div className={styles.content}>
+        <SuccessMotion variant="transfer" title={m("Local transfer demo complete")}>
+          <p>{m("No tokens moved. This is a local demonstration.")}</p>
+        </SuccessMotion>
+        <div className={styles.actions}>
+          <Btn kind="primary" onClick={() => { setDone(null); setRecipient(null); setAmount(""); setTo(""); setErr(""); }}>{m("Send again")}</Btn>
+          {done.localReceiptId ? <Btn kind="ghost" size="md" onClick={() => router.push(`/send/success/${encodeURIComponent(done.localReceiptId!)}`)}>{m("View local receipt")}</Btn> : null}
+          {done.localReceiptSaved ? <Btn kind="ghost" size="md" onClick={() => router.push("/activity")}>{m("View local Activity")}</Btn> : null}
+        </div>
+      </div> : done ? <WalletReceipt heading={receiptHeading} rowsLabel={m("Transfer receipt details")} shareLabel={m("Share")} doneLabel={m("Done")}
+        onShare={() => void shareReceipt(receiptHeading)} onDone={goBack} status={shareStatus || undefined}>
+        {done.statusOnly ? <>
+          <ListRow label={m("Network")} value="Stellar Testnet" />
+          {done.hash ? <CopyRow label={m("Receipt ID")} shown={`${done.hash.slice(0, 8)}…${done.hash.slice(-4)}`} text={done.hash} copyLabel={w("Copy receipt ID")} copiedLabel={w("Copied")} failedLabel={w("Couldn’t copy")} /> : null}
+          <p className={styles.receiptNote}>{m("Stellar Testnet reports that the saved transaction succeeded. Check its public receipt for the sender, recipient and amount. No new transfer was submitted by this check.")}</p>
+        </> : <>
+          {/* From @me with "You", the arrow, then the recipient with their photo (ReceiptView Route). */}
+          <ReceiptRoute from={{ side: m("From"), name: mine ? `@${mine}` : m("Your wallet"), you: mine ? w("You") : undefined }}
+            to={{ side: m("To"), name: `@${recipientHandle}`, photoUrl: shownIdentity?.photoUrl ?? null }} />
+          <ListRow label={m("Date")} value={done.confirmedAt ? new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(done.confirmedAt) : m("Just now")} />
+          {done.address ? <CopyRow label={m("Recipient wallet")} shown={walletShortAddress(done.address)} text={done.address} copyLabel={w("Copy wallet address")} copiedLabel={w("Copied")} failedLabel={w("Couldn’t copy")} /> : null}
+          {done.hash ? <CopyRow label={m("Receipt ID")} shown={`${done.hash.slice(0, 8)}…${done.hash.slice(-4)}`} text={done.hash} copyLabel={w("Copy receipt ID")} copiedLabel={w("Copied")} failedLabel={w("Couldn’t copy")} /> : null}
+          {done.amount || done.link ? <details className={styles.receiptDetails}>
+            <summary>{m("Transfer details")}</summary>
+            <dl className={styles.details}>
+              {done.amount ? <div><dt>{m("Amount")}</dt><dd>{exactXlm(done.amount.amountStroops)} Testnet XLM</dd></div> : null}
+              {done.amount?.usdEstimate ? <div><dt>{m("USD estimate at review")}</dt><dd>{done.amount.usdEstimate} · CoinGecko</dd></div> : null}
+              <div><dt>{m("Network")}</dt><dd>Stellar Testnet</dd></div>
+              {done.feeStroops ? <div><dt>{m("Maximum network fee")}</dt><dd>{exactXlm(done.feeStroops)} XLM</dd></div> : null}
+            </dl>
+          </details> : null}
+        </>}
+        {done.link ? <a className={styles.explorerRow} href={done.link} target="_blank" rel="noopener noreferrer">{w("View on Stellar")}<RiExternalLinkLine size={18} aria-hidden /></a> : null}
+      </WalletReceipt> : <div className={styles.content}>
+        {unresolved ? <>
           <article className={styles.ticket} aria-label={m("Unresolved Testnet submission")}>
             <p role="status">{unresolved.hash ? m("This signed transaction may already have been accepted. Check only this hash; do not send it again.") : m("This browser did not receive a transaction hash. Do not send again until the original attempt has been verified in your wallet history.")}</p>
             {unresolved.hash ? <>
@@ -512,80 +583,58 @@ export default function SendScreen({ initialTo }: { initialTo?: string }) {
               {!withinAmountLimit ? <p role="alert" className={styles.inlineError}>{m("The amount exceeds the supported safety limit.")}</p> : null}
             </section>
           </section> : <section className={styles.liveComposer} aria-label={m("Transfer details")}>
-            <section className={`${styles.composer} ${styles.liveRecipient}`} aria-label="Recipient">
-              <label className={`${styles.fieldLabel} ${styles.liveRecipientLabel}`} htmlFor="send-recipient">{m("To")}</label>
-              <div className={styles.usernameInput}>
-                <span aria-hidden="true">@</span>
-                <input id="send-recipient" aria-label={m("To")} value={to} maxLength={33} aria-invalid={!!clean && !validUsername || !!lookupError}
+            <section className={kit.card} aria-label="Recipient">
+              <label className={kit.fieldLabel} htmlFor="send-recipient">{m("To")}</label>
+              {/* The "@" is printed in the field, so only the username is typed. 16 px, so iOS never zooms on focus. */}
+              <div className={kit.atField}>
+                <span className={kit.at} aria-hidden>@</span>
+                <input id="send-recipient" className={kit.input} value={to.replace(/^@/, "")} maxLength={33} aria-invalid={toError !== null || !!lookupError}
                   onChange={e => { lookupVersion.current++; setTo(e.target.value); setLookupError(""); }}
                   placeholder={m("username")} autoCapitalize="none" autoComplete="off" spellCheck={false} />
               </div>
-              {clean && !validUsername ? <p role="alert" className={styles.inlineError}>{m("Enter a username with 3–32 letters, numbers or underscores.")}</p> : null}
-              {lookupError ? <p role="alert" className={styles.inlineError}>{lookupError}</p> : null}
-              {self ? <p role="alert" className={styles.inlineError}>{m("Choose a different recipient. You cannot send to yourself.")}</p> : null}
-              {!clean ? <span className={styles.recentLabel}>{m("Recent")}</span> : null}
-              {!clean && recentRecipients.length > 0 ? <div className={styles.recentList} role="group" aria-label={m("Recent recipients")}>
-                {recentRecipients.map(username => <button key={username} type="button" aria-label={`@${username}`} aria-pressed={to.toLowerCase() === username.toLowerCase()} onClick={() => {
-                  lookupVersion.current++;
-                  setTo(username);
-                  setLookupError("");
-                  setErr("");
-                }}>
-                  <AccountAvatar name={username} photoUrl={null} size={40} alt="" />
-                  <span>@{username}</span>
-                </button>)}
-              </div> : !clean ? <p className={styles.recentEmpty}>{m("No one yet. People you send to show up here.")}</p> : null}
-              {!isLocalPreview && canSuggest && currentSuggestionState?.status === "loading" ? <p className={styles.recentEmpty} aria-live="polite">{m("Loading username suggestions…")}</p> : null}
-              {!isLocalPreview && canSuggest && currentSuggestionState?.status === "unavailable" ? <p className={styles.recentEmpty} aria-live="polite">{m("Suggestions are unavailable. Exact username entry still works at review.")}</p> : null}
-              {!isLocalPreview && canSuggest && currentSuggestionState?.status === "ready" && currentSuggestionState.items.length === 0 ? <p className={styles.recentEmpty} aria-live="polite">{m("No suggestions found. Exact username entry is still checked at review.")}</p> : null}
-              {!isLocalPreview && canSuggest && currentSuggestionState?.status === "ready" && currentSuggestionState.items.length > 0 ? <div className={styles.recentList} role="listbox" aria-label="Username suggestions">
-                {currentSuggestionState.items.map(item => <button key={item.username} type="button" role="option" aria-label={`@${item.username}`} aria-selected={clean === item.username} onClick={() => {
-                  lookupVersion.current++;
-                  setTo(item.username);
-                  setLookupError("");
-                  setErr("");
-                }}>
-                  <AccountAvatar name={item.username} photoUrl={null} size={40} alt="" />
-                  <span className={styles.suggestionDetails}><span>@{item.username}</span><span>{shortAddress(item.wallet)}</span></span>
-                </button>)}
+              {toError ? <FieldHint tone="error">{toError}</FieldHint> : null}
+              {lookupError ? <FieldHint tone="error">{lookupError}</FieldHint> : null}
+              {!clean ? <div className={styles.listBlock}>
+                <p className={`${kit.eyebrow} ${kit.sub} ${styles.recentLabel}`}>{m("Recent")}</p>
+                {recentRecipients.length > 0 ? <div className={styles.matches} role="group" aria-label={m("Recent recipients")}>
+                  {recentRecipients.map(username => personRow(username, recentWallets[username] ?? null, photos[username] ?? null))}
+                </div> : <p className={`${kit.paraSm} ${kit.sub}`}>{m("No one yet. People you send to show up here.")}</p>}
+              </div> : suggested && suggested.length > 0 ? <div className={`${styles.matches} ${styles.suggestions}`} role="group" aria-label="Username suggestions">
+                {suggested.map(item => personRow(item.username, item.wallet, null))}
               </div> : null}
+              {canSuggest && !toError && currentSuggestionState?.status === "loading" ? <p className={styles.suggestionStatus} aria-live="polite">{m("Loading username suggestions…")}</p> : null}
+              {canSuggest && currentSuggestionState?.status === "unavailable" ? <p className={styles.suggestionStatus} aria-live="polite">{m("Suggestions are unavailable. Exact username entry still works at review.")}</p> : null}
             </section>
-            <section className={`${styles.composer} ${styles.liveAmount}`} aria-label={m("Amount") }>
-              <AvailableWalletBalance amountStroops={walletBelowMinimum ? null : units} marketPrices={prices} sendForm showUsdEstimate onBalance={captureAvailableBalance} />
-              {walletBelowMinimum ? <div className={styles.shortBalance} role="status">
-                <span aria-hidden="true"><svg viewBox="0 0 40 40" fill="none"><path d="M9 13.5c0-1.7 1.3-3 3-3h16.5c1.4 0 2.5 1.1 2.5 2.5v17H12a3 3 0 0 1-3-3v-13.5Z" stroke="currentColor" strokeWidth="1.8"/><path d="M9.5 15h20a2.5 2.5 0 0 1 2.5 2.5V22H23a3 3 0 0 1 0-6h8M24 19h.01" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/></svg></span>
-                <h2>{availableStroops === "0" ? m("Your wallet is empty") : m("Your balance is under $1")}</h2>
-                <p>{availableStroops === "0" ? m("Add money to send it to someone.") : m("Transfers start at $1. Add money to send.")}</p>
-              </div> : <>
-              <div className={styles.amountHeader}>
-                <label className={styles.fieldLabel} htmlFor="send-amount">{m("Amount ·")} {CURRENCY[sendCurrency].code}</label>
-              </div>
-              <div className={styles.liveAmountValue} onClick={e => focusAmountInput(e.target)}>
-                <span aria-hidden="true">{CURRENCY[sendCurrency].symbol}</span>
-                <input ref={amountInput} className={styles.amountInput} id="send-amount" aria-invalid={belowMinimum || undefined}
-                  value={amount} maxLength={64} onChange={e => editAmount(e.target.value)} inputMode="decimal" placeholder="0" style={{ width: `${Math.max(1, amount.length)}ch` }} />
-              </div>
-              {!isLocalPreview && !freshQuote ? <div className={styles.quoteRecovery} role="status">
-                <p>{priceLoading ? m("Loading the CoinGecko quote…") : quote.status === "stale"
-                  ? m("The CoinGecko quote is stale.")
-                  : m("A fresh CoinGecko quote is unavailable.")}</p>
-                {!priceLoading ? <button className={styles.refreshQuote} type="button" disabled={priceLoading} onClick={() => void refresh(true)}>{m("Refresh quote")}</button> : null}
-              </div> : null}
-              <div className={styles.presets} aria-label={m("Quick amounts")}>
-                {QUICK[sendCurrency].map(q => <button className={styles.preset} key={q} type="button" aria-label={formatLocalAmount(Number(q), sendCurrency)} aria-pressed={amount === q} onClick={() => editAmount(q)}>{formatLocalAmount(Number(q), sendCurrency)}</button>)}
-              </div>
-              {belowMinimum ? <p role="status" className={styles.inlineError}>{m("Enter $1 or more.")}</p> : null}
-              {!withinAmountLimit ? <p role="alert" className={styles.inlineError}>{m("The amount exceeds the supported safety limit.")}</p> : null}
-              </>}
-            </section>
+            <AvailableWalletBalance headless marketPrices={prices} onBalance={captureAvailableBalance} />
+            {walletBelowMinimum ? <Card>
+              {/* Under the $1 minimum there is no amount to type: the card says what is missing and the button adds money. */}
+              <EmptyState art="wallet" small title={availableStroops === "0" ? m("Your wallet is empty") : m("Your balance is under $1")}
+                line={availableStroops === "0" ? m("Add money to send it to someone.") : m("Transfers start at $1. Add money to send.")} />
+            </Card> : <AmountCard id="send-amount" label={`${m("Amount ·")} USD`} regionLabel={m("Amount")} text={amount} onChange={editAmount}
+              presets={presets} presetsLabel={m("Quick amounts")} invalid={belowMinimum || insufficient || undefined}
+              sub={<>
+                {/* What can be sent, always in view. */}
+                <span className={kit.block}>{availableUsd ? w("Available {amount}", { amount: availableUsd }) : availableStroops !== null ? w("Available {amount}", { amount: `${formatXlmDisplay(availableStroops, 2)} XLM` }) : null}</span>
+                {freshQuote && units !== null && units > 0n ? <span className={kit.block}>≈ <Equivalent value={formatXlmDisplay(units, 2)} /> XLM</span> : null}
+                {!freshQuote ? <span className={styles.quoteRecovery} role="status">
+                  <span>{priceLoading ? m("Loading the CoinGecko quote…") : quote.status === "stale" ? m("The CoinGecko quote is stale.") : m("A fresh CoinGecko quote is unavailable.")}</span>
+                  {!priceLoading ? <button className={styles.refreshQuote} type="button" onClick={() => void refresh(true)}>{m("Refresh quote")}</button> : null}
+                </span> : null}
+                {belowMinimum ? <span className={`${kit.hintError} ${kit.block} ${styles.amountError}`} role="status">{m("Enter $1 or more.")}</span> : null}
+                {insufficient ? <span className={`${kit.hintError} ${kit.block} ${styles.amountError}`} role="status">{w("More than your balance of {amount}.", { amount: availableUsd ?? `${formatXlmDisplay(availableStroops!, 2)} XLM` })}</span> : null}
+                {insufficient ? <span className={`${kit.block} ${styles.addMoney}`}><button type="button" className={kit.link} onClick={addMoney}>{m("Add money")}</button></span> : null}
+                {!withinAmountLimit ? <span className={`${kit.hintError} ${kit.block}`} role="alert">{m("The amount exceeds the supported safety limit.")}</span> : null}
+              </>} />}
             {!mine ? <div className={styles.claim}>
-              <label className={styles.fieldLabel} htmlFor="send-claim">{m("Your username")}</label>
-              <div><input className={styles.claimInput} id="send-claim" aria-label={m("Choose your username")} value={claim} onChange={e => setClaim(e.target.value.replace(/[^a-zA-Z0-9_]/g, "").slice(0,32))} placeholder={m("your_username")} /><Btn kind="secondary" size="md" full={false} disabled={pending || claim.length < 3} onClick={doClaim}>{m("Claim")}</Btn></div>
+              <label className={kit.fieldLabel} htmlFor="send-claim">{m("Your username")}</label>
+              <div><input className={kit.input} id="send-claim" aria-label={m("Choose your username")} value={claim} onChange={e => setClaim(e.target.value.replace(/[^a-zA-Z0-9_]/g, "").slice(0,32))} placeholder={m("your_username")} /><Btn kind="secondary" size="md" full={false} disabled={pending || claim.length < 3} onClick={doClaim}>{m("Claim")}</Btn></div>
             </div> : null}
+            <p className={styles.formNote}>{m("Send valueless Testnet XLM. Review the amount and username before confirming.")}</p>
           </section>}
-          {!isLocalPreview && !withinAmountLimit ? <p role="alert" className={styles.inlineError}>{m("The amount exceeds the supported safety limit.")}</p> : null}
-          <div className={styles.prototypeCta}><Btn kind="primary" disabled={pending || (!walletBelowMinimum && !valid)} loading={pending} trailing={Ico.chev({ c: "#fff" })} onClick={walletBelowMinimum ? () => router.push("/topup") : reviewTransfer}>{walletBelowMinimum ? m("Add money") : m("Review transfer")}</Btn></div>
-          {!isLocalPreview ? <p className={styles.notice}>{m("Send valueless Testnet XLM. Review the amount and username before confirming.")}</p> : null}
+          {showingForm ? <CtaBar>
+            {walletBelowMinimum ? <WalletButton chevron onClick={addMoney}>{m("Add money")}</WalletButton>
+              : <WalletButton chevron disabled={pending || !valid} busy={pending && !reviewOpen} onClick={reviewTransfer}>{m("Review transfer")}</WalletButton>}
+          </CtaBar> : null}
           {reviewOpen && recipient ? (
             <dialog ref={reviewDialog} className={styles.reviewDialog} aria-labelledby={reviewTitle}
               onCancel={event => { event.preventDefault(); if (!pending && !submitting.current) discardRecipient(); }}
@@ -655,9 +704,8 @@ export default function SendScreen({ initialTo }: { initialTo?: string }) {
             </dialog>
           ) : null}
         </>}
-        {err && !reviewOpen ? <p role="alert" className={styles.error}>{moneyMessage(locale, err)}</p> : null}
-        {!isLocalPreview && transferPhase !== "send" && !done ? <footer className={styles.footer}><PoweredByStellar /></footer> : null}
-      </div>
+      </div>}
+      {err && !reviewOpen ? <p role="alert" className={styles.error}>{moneyMessage(locale, err)}</p> : null}
     </div>
   );
 }
