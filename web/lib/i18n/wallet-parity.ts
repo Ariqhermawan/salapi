@@ -5,8 +5,8 @@ import type { Locale } from "./config";
 export const WALLET_PARITY_COPY = {
   // Shared
   "Back": ["Bumalik", "Kembali", "Quay lại"],
-  "Done": ["Tapos", "Selesai", "Xong"],
-  "Share": ["Ibahagi", "Bagikan", "Chia sẻ"],
+  "Done": ["Tapos na", "Selesai", "Xong"],
+  "Share": ["I-share", "Bagikan", "Chia sẻ"],
   "Continue": ["Magpatuloy", "Lanjut", "Tiếp tục"],
   "Copied": ["Nakopya", "Disalin", "Đã sao chép"],
   "Couldn’t copy": ["Hindi makopya", "Tidak bisa menyalin", "Không thể sao chép"],
@@ -18,9 +18,9 @@ export const WALLET_PARITY_COPY = {
   "View on Stellar": ["Tingnan sa Stellar", "Lihat di Stellar", "Xem trên Stellar"],
   "Date": ["Petsa", "Tanggal", "Ngày"],
   "Just now": ["Ngayon lang", "Baru saja", "Vừa xong"],
-  "Amount": ["Halaga", "Nominal", "Số tiền"],
-  "From": ["Mula kay", "Dari", "Từ"],
-  "To": ["Para kay", "Ke", "Đến"],
+  "Amount": ["Halaga", "Jumlah", "Số tiền"],
+  "From": ["Mula sa", "Dari", "Từ"],
+  "To": ["Sa", "Ke", "Đến"],
   "You": ["Ikaw", "Kamu", "Bạn"],
   "Your wallet": ["Iyong wallet", "Wallet kamu", "Ví của bạn"],
   "Network": ["Network", "Jaringan", "Mạng"],
@@ -45,6 +45,8 @@ export const WALLET_PARITY_COPY = {
   "No one matches “{text}”.": ["Walang tumutugma sa “{text}”.", "Tidak ada yang cocok dengan “{text}”.", "Không ai khớp với “{text}”."],
   "Available {amount}": ["Available {amount}", "Tersedia {amount}", "Khả dụng {amount}"],
   "More than your balance of {amount}.": ["Higit sa iyong balanse na {amount}.", "Melebihi saldo kamu sebesar {amount}.", "Nhiều hơn số dư {amount} của bạn."],
+  "{amount} available": ["{amount} ang available", "{amount} tersedia", "{amount} khả dụng"],
+  "Salapi fee": ["Bayad sa Salapi", "Biaya Salapi", "Phí Salapi"],
 
   // Receive
   "QR code for @{username}": ["QR code para kay @{username}", "Kode QR untuk @{username}", "Mã QR cho @{username}"],

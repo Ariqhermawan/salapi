@@ -9,6 +9,7 @@ import AccountAvatar from "@/components/AccountAvatar";
 import { recipientUsername, RECIPIENT_USERNAME_PATTERN } from "@/lib/recipient-review";
 import { useGoBack } from "@/lib/ui/useGoBack";
 import { CURRENCY, formatLocalAmount, pesoFromLocal } from "@/lib/ui/currency";
+import { usdShort } from "@/lib/ui/usd-short";
 import { localToStroops, marketUsdToStroops, pesosToStroopsExact, STROOPS_PER_XLM, type MoneyInput } from "@/lib/money";
 import { useMarketPrices } from "@/components/MarketPricesProvider";
 import { formatMarketValue, validateMarketPrices, type AvailableMarketPrices } from "@/lib/market-prices";
@@ -44,15 +45,17 @@ function exactXlm(stroops: string) {
   return `${units / STROOPS_PER_XLM}.${String(units % STROOPS_PER_XLM).padStart(7, "0")}`;
 }
 
-function shortAddress(address: string) {
-  return address.length > 14 ? `${address.slice(0, 6)}…${address.slice(-6)}` : address;
-}
-
 function reviewAmount(input: MoneyInput) {
   if (input.currency !== "en") return formatLocalAmount(Number(input.amount), input.currency);
   const [whole = "0", fraction = ""] = input.amount.split(".");
   const groupedWhole = BigInt(whole || "0").toLocaleString("en-US");
   return `$${groupedWhole}.${fraction.padEnd(2, "0")}`;
+}
+
+/** The sending and success headings print dollars as the source's usdShort does: "$5" for whole dollars and "$3.30"
+ *  otherwise. Local-only demos keep their locale formatting. */
+function headingAmount(input: MoneyInput) {
+  return input.currency === "en" ? usdShort(input.amount) : formatLocalAmount(Number(input.amount), input.currency);
 }
 
 function storedUnresolvedSend(): UnresolvedSend | null {
@@ -141,6 +144,7 @@ export default function SendScreen({ initialTo }: { initialTo?: string }) {
   const knownRecipient = isLocalPreview || !!exactMatch || currentSuggestionState?.status === "unavailable";
   const insufficient = !isLocalPreview && availableStroops !== null && units !== null && units > BigInt(availableStroops);
   const availableUsd = !isLocalPreview && availableStroops !== null && freshQuote ? formatMarketValue(availableStroops, freshQuote, "en") : null;
+  const reviewAvailable = availableUsd ?? (availableStroops !== null ? `${formatXlmDisplay(availableStroops, 2)} XLM` : null);
   const valid = validUsername && units !== null && units > 0n && !self && !belowMinimum && !walletBelowMinimum
     && !insufficient && toError === null && knownRecipient
     && withinAmountLimit && (isLocalPreview || freshQuote !== null);
@@ -373,7 +377,7 @@ export default function SendScreen({ initialTo }: { initialTo?: string }) {
           if (mine) setRecentRecipients(current => [recipient.username, ...current.filter(handle => handle !== recipient.username)].slice(0, 5));
           setDone({ link: r.link, address: r.to, hash: r.hash,
             feeStroops: recipient.feeStroops, confirmedAt: Date.now(),
-            displayAmount: formatLocalAmount(Number(recipient.input.amount), recipient.input.currency),
+            displayAmount: headingAmount(recipient.input),
             amount: { amountStroops: r.amountStroops, usdEstimate: recipient.usdEstimate } });
         } else if (r.pending) {
           // If updating storage fails, the existing 'unknown' marker remains.
@@ -447,9 +451,7 @@ export default function SendScreen({ initialTo }: { initialTo?: string }) {
     return () => { active = false; controller.abort(); };
   }, [recentRecipients, recentWallets]);
 
-  const pendingAmount = recipient
-    ? formatLocalAmount(Number(recipient.input.amount), recipient.input.currency)
-    : formatLocalAmount(Number(amount), sendCurrency);
+  const pendingAmount = headingAmount(recipient ? recipient.input : { amount, currency: sendCurrency });
   const successHeading = done && !done.statusOnly && done.displayAmount
     ? m("You sent {amount} to @{username}", { amount: done.displayAmount, username: recipientHandle })
     : m("Testnet transfer confirmed");
@@ -502,7 +504,7 @@ export default function SendScreen({ initialTo }: { initialTo?: string }) {
           {done.localReceiptId ? <Btn kind="ghost" size="md" onClick={() => router.push(`/send/success/${encodeURIComponent(done.localReceiptId!)}`)}>{m("View local receipt")}</Btn> : null}
           {done.localReceiptSaved ? <Btn kind="ghost" size="md" onClick={() => router.push("/activity")}>{m("View local Activity")}</Btn> : null}
         </div>
-      </div> : done ? <WalletReceipt heading={receiptHeading} rowsLabel={m("Transfer receipt details")} shareLabel={m("Share")} doneLabel={m("Done")}
+      </div> : done ? <WalletReceipt heading={receiptHeading} rowsLabel={m("Transfer receipt details")} shareLabel={w("Share")} doneLabel={w("Done")}
         onShare={() => void shareReceipt(receiptHeading)} onDone={goBack} status={shareStatus || undefined}>
         {done.statusOnly ? <>
           <ListRow label={m("Network")} value="Stellar Testnet" />
@@ -643,8 +645,10 @@ export default function SendScreen({ initialTo }: { initialTo?: string }) {
               <span className={styles.reviewWalletIcon} aria-hidden="true">
                 <svg viewBox="0 0 40 40" fill="none"><path d="M9 13.5c0-1.7 1.3-3 3-3h16.5c1.4 0 2.5 1.1 2.5 2.5v17H12a3 3 0 0 1-3-3v-13.5Z" stroke="currentColor" strokeWidth="1.8"/><path d="M9.5 15h20a2.5 2.5 0 0 1 2.5 2.5V22H23a3 3 0 0 1 0-6h8M24 19h.01" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/></svg>
               </span>
+              {/* "Salapi balance" over what it holds, one plain line as the source's review sheet (Send46.tsx). */}
               <div><strong>{m("Salapi balance")}</strong>
-                <AvailableWalletBalance amountStroops={BigInt(recipient.amountStroops)} compact marketPrices={prices} showUsdEstimate review hideRefresh />
+                {isLocalPreview ? <AvailableWalletBalance amountStroops={BigInt(recipient.amountStroops)} compact marketPrices={prices} showUsdEstimate review hideRefresh />
+                  : reviewAvailable ? <small>{w("{amount} available", { amount: reviewAvailable })}</small> : null}
               </div>
             </div>
             <p className={styles.reviewSectionLabel}>{m("To")}</p>
@@ -652,11 +656,12 @@ export default function SendScreen({ initialTo }: { initialTo?: string }) {
               <AccountAvatar name={recipientHandle} photoUrl={shownIdentity?.photoUrl ?? null} size={40} alt={`@${recipientHandle}`} />
               <div><strong>@{recipientHandle}</strong>
                 {recipientHandle !== recipient.username ? <small>{m("Via alias @{username}", { username: recipient.username })}</small> : null}
-                <small>{shortAddress(recipient.address)}</small>
+                <small>{walletShortAddress(recipient.address)}</small>
               </div>
             </div>
+            {/* Salapi charges nothing; the Stellar network fee the wallet pays is shown under Transfer details. */}
             <dl className={styles.reviewEvidenceList}>
-              {recipient.feeStroops ? <div className={styles.reviewFee}><dt>{m("Fee")}</dt><dd><span>{m("Free")}</span></dd></div> : null}
+              <div className={styles.reviewFee}><dt>{w("Salapi fee")}</dt><dd><span>{m("Free")}</span></dd></div>
             </dl>
             <details className={styles.reviewDisclosure}>
               <summary>{m("Transfer details")}</summary>
