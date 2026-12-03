@@ -73,7 +73,7 @@ export default function GoogleSignIn({ config, next, variant, fallback, onRedire
         async exchange(token, rawNonce) {
           const auth = createSupabaseBrowser(supabase).auth;
           const { error } = await auth.signInWithIdToken({ provider: "google", token, nonce: rawNonce });
-          if (error) throw new Error("Google ID token was not accepted");
+          if (error) throw new Error("Google sign-in was not accepted");
           const result = await completeGoogleSignIn(latest.current.next);
           if (!result.ok) throw new Error("Sign-in could not be completed");
           markSignInPending(latest.current.invitedBy);

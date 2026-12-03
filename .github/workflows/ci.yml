@@ -124,6 +124,9 @@ jobs:
       - name: Sign-out failure, retry and duplicate-request guards
         run: npm run test:signout
 
+      - name: On-page Google sign-in nonce, post-login parity with the OAuth callback and GIS CSP
+        run: npm run test:google-signin
+
       - name: Profile loading, verified identity and stale response guards
         run: npm run test:profile
 

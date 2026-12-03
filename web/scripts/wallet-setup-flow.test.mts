@@ -34,7 +34,15 @@ function callbackHarness({ preview = false, configured = true, exchangeError = f
   const calls = { exchange: [] as string[], prepare: 0, deleted: [] as string[], order: [] as string[] };
   type Redirect = { status: number; headers: Headers; cookies: { delete: (name: string) => void } };
   const exports = {} as { GET: (request: Request) => Promise<Redirect> };
-  runInNewContext(compile("../app/auth/callback/route.ts"), { exports, URL, console: { error: () => {} }, require(name: string) {
+  // The route and the shared post-login steps it calls (also used by the Google ID-token action).
+  const postLogin = {} as Record<string, unknown>;
+  runInNewContext(compile("../app/auth/callback/route.ts"), { exports, URL, console: { error: () => {} }, require: callbackRequire });
+  function callbackRequire(name: string): unknown {
+    if (name === "server-only") return {};
+    if (name === "@/lib/server/post-login") {
+      if (!Object.keys(postLogin).length) runInNewContext(compile("../lib/server/post-login.ts"), { exports: postLogin, URL, require: callbackRequire });
+      return postLogin;
+    }
     if (name === "next/server") return { NextResponse: { redirect(location: string) {
       return { status: 307, headers: new Headers({ location }), cookies: { delete(name: string) { calls.deleted.push(name); cookieJar.delete(name); } } };
     } } };
@@ -62,7 +70,7 @@ function callbackHarness({ preview = false, configured = true, exchangeError = f
       return { publicKey: address, secret, demo: false };
     } };
     throw new Error(`Unexpected callback dependency ${name}`);
-  } });
+  }
   return { calls, cookieJar, get: (path: string, cookie?: string, host?: string) =>
     exports.GET(new Request(`https://${host ?? "salapi.app"}${path}`, { headers: { ...(cookie ? { cookie } : {}), ...(host ? { host } : {}) } })) };
 }
