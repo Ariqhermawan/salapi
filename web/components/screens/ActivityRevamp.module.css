@@ -858,3 +858,5 @@
 .proofRows { margin: 12px 0 0; padding: 4px 20px; border: 1px solid var(--sl-line); border-radius: 20px; background: var(--sl-surface); box-shadow: var(--sl-card-shadow); list-style: none; }
 .proofRows li { display: flex; align-items: center; min-height: 56px; padding: 12px 0; color: var(--sl-ink); font-size: 14px; font-weight: 500; line-height: 20px; letter-spacing: -.006em; }
 .proofRows li + li { border-top: 1px solid var(--sl-line); }
+/* Source `.link` under the card: "How Salapi works ›" at 16/24 Medium, left, with a 44 px tap area. */
+.proofPanel .projectDocs { justify-content: flex-start; gap: 2px; min-height: 44px; margin-top: 12px; padding: 0 4px; color: var(--sl-primary); font-size: 16px; font-weight: 500; line-height: 24px; letter-spacing: -.011em; }
