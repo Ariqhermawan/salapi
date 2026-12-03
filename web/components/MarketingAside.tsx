@@ -4,6 +4,7 @@
 import Link from "next/link";
 import Image from "next/image";
 import { Wordmark, MakerLockup, PoweredByStellar } from "@/components/ui/kit";
+import { arisanClosed } from "@/lib/arisan-availability";
 
 export default function MarketingAside() {
   return (
@@ -32,7 +33,7 @@ export default function MarketingAside() {
       </div>
       <div className="sl-marketing-links">
         <Link href="/causes">Give with clarity <span>↗</span></Link>
-        <Link href="/arisan">Save together <span>↗</span></Link>
+        {arisanClosed ? null : <Link href="/arisan">Save together <span>↗</span></Link>}
         <Link href="/send">Send by @ <span>↗</span></Link>
       </div>
       <footer className="sl-marketing-footer">

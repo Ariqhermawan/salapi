@@ -81,6 +81,7 @@ test("Campaign discovery keeps fictional Circles examples separate from Testnet 
 });
 
 test("Arisan room list exposes create and join actions even before rooms are deployed", async ({ page }) => {
+  test.skip(process.env.NEXT_PUBLIC_LOCAL_PREVIEW !== "1", "Arisan is closed to new rooms in production (owner, 3 Dec 2026)");
   await page.setViewportSize({ width: 393, height: 852 });
   await page.goto("/vaults", { waitUntil: "domcontentloaded", timeout: 45000 });
   await expect(page.getByRole("heading", { name: "Arisan", exact: true })).toBeVisible();

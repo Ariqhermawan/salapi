@@ -33,7 +33,7 @@ import { supabaseConfigured } from "@/lib/supabase/env";
 import { authenticatedArisanWallet } from "@/lib/server/arisanAuthorization";
 import type { ArisanReviewedInvitation } from "@/lib/arisan-invitation";
 import { disasterContribute as contributeToDisaster, disasterState as readDisasterState } from "./disaster-actions";
-import { isLocalPreview, PREVIEW_RECIPIENT, PREVIEW_WALLET } from "@/lib/local-preview";
+import { arisanNewRoomsOpen, isLocalPreview, PREVIEW_RECIPIENT, PREVIEW_WALLET } from "@/lib/local-preview";
 import { arisanRoomPage } from "@/lib/arisan-list";
 import { validArisanMapsUrl } from "@/lib/arisan-gatherings";
 import { recipientReviewError, recipientUsername, RECIPIENT_USERNAME_PATTERN, recipientLookupFailure } from "@/lib/recipient-review";
@@ -991,6 +991,16 @@ export async function arisanList(cursor?: number) {
   }
 }
 
+/** Owner decision, 3 Dec 2026: Arisan is closed to new rooms in production
+ * ("close new, keep existing rooms"). Creating and joining refuse here as well
+ * as in the UI; every action on an existing room keeps working. */
+const ARISAN_NEW_ROOMS_CLOSED = {
+  ok: false as const,
+  error: "Arisan is closed to new rooms for now. Existing rooms stay open to their members.",
+  errorKey: "arisan.closedNotice",
+};
+function arisanNewRoomsClosed() { return !arisanNewRoomsOpen; }
+
 export async function arisanCreate(input: {
   name: string;
   memberTarget: number;
@@ -1003,6 +1013,7 @@ export async function arisanCreate(input: {
   placeKind: "remote" | "place";
   mapsUrl: string;
 }) {
+  if (arisanNewRoomsClosed()) return ARISAN_NEW_ROOMS_CLOSED;
   if (isLocalPreview) return { ok: false as const, error: "Local preview cannot submit transactions." };
   const id = configuredArisanV42Id();
   if (!id) return { ok: false as const, error: "The v4.2 room contract is not deployed in this environment yet." };
@@ -1213,6 +1224,7 @@ export async function arisanResolveCode(rawCode: string) {
 }
 
 export async function arisanJoin(invitation: ArisanReviewedInvitation) {
+  if (arisanNewRoomsClosed()) return ARISAN_NEW_ROOMS_CLOSED;
   if (isLocalPreview) return { ok: false as const, error: "Local preview cannot submit transactions." };
   if (!validArisanInvitation(invitation))
     return { ok: false as const, error: "Review a valid invitation and exact deposit before joining." };

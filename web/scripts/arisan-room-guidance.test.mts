@@ -11,6 +11,7 @@ import { arisanDrawRecovery, arisanRoomCopy, arisanViewerIdentity, arisanViewerR
 import { PREVIEW_WALLET } from "../lib/local-preview.ts";
 import * as arisanSchedule from "../lib/arisan-schedule.ts";
 import * as memberIdentity from "../lib/arisan-member-identity.ts";
+import { arisanAvailability } from "../lib/arisan-availability.ts";
 
 const now = 1_800_000_000;
 const room = (overrides: Record<string, unknown> = {}) => ({ ready: true, id: 1, viewer: PREVIEW_WALLET.address, viewerIdentity: "personal", name: "QA room", host: PREVIEW_WALLET.address, hostLabel: "You", cadence: "Weekly", cadenceSecs: 60, memberTarget: 3, memberCount: 3, sharePesos: 100, shareStroops: "10000000", depositStroops: "30000000", potPesos: 300, status: "Active", round: 1, drawPhase: "Reveal", firstKocok: now - 60, joinDeadline: now - 90, commitAt: now - 30, revealAt: now + 10, nextActionAt: now + 10, commitCount: 3, revealCount: 0, eligibleCount: 3, seats: [{ addr: PREVIEW_WALLET.address, label: "You", isYou: true, won: false, committed: true, revealed: false }], winners: [], isHost: true, isMember: true, canUseDemoFriends: false, canCommit: false, canReveal: true, canFinalize: false, ...overrides });
@@ -91,6 +92,7 @@ function setup() {
         const result = deferred<{ ok: boolean; error?: string; errorKey?: string; pending?: boolean }>(); actions.push({ name: method, result }); return result.promise;
       } });
       if (name.endsWith(".module.css")) return { __esModule: true, default: {} };
+      if (name === "@/lib/arisan-availability") return arisanAvailability(true);
       throw Error(`Unexpected room dependency ${name}`);
     },
   });

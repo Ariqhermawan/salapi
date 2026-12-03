@@ -56,9 +56,10 @@ export function activityContextHref(context: WalletActivityContext | undefined, 
       return `/circles/${context.circleId}`;
     return recurringId ? `/campaigns?id=${recurringId}` : id ? `/campaigns?id=${id}` : preview ? "/campaigns" : "/campaigns?mode=testnet";
   }
-  if (context.type.startsWith("arisan-")) return id ? `/arisan/${id}` : "/arisan";
+  // Arisan is closed to new rooms in production: a room id still opens its room; the bare fallback is Activity.
+  if (context.type.startsWith("arisan-")) return id ? `/arisan/${id}` : preview ? "/arisan" : "/activity";
   if (context.type.startsWith("disaster-")) return "/vault";
-  if (context.type.startsWith("paluwagan-")) return "/paluwagan";
+  if (context.type.startsWith("paluwagan-")) return preview ? "/paluwagan" : "/activity";
   if (context.type.startsWith("savings-")) return "/savings";
   return null;
 }

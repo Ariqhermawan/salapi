@@ -5,7 +5,6 @@ import { collectCspViolations } from "./helpers";
 // violations (proves the Content-Security-Policy doesn't break a real asset).
 const ROUTES = [
   "/",
-  "/vaults",
   "/send",
   "/activity",
   "/settings",
@@ -14,8 +13,6 @@ const ROUTES = [
   "/campaigns?mode=recurring",
   "/receive",
   "/transparency",
-  "/paluwagan",
-  "/arisan",
   "/savings",
   "/topup",
   "/withdraw",
@@ -24,6 +21,22 @@ const ROUTES = [
   "/terms",
   "/learn/grow",
 ];
+
+// Owner decision, 3 Dec 2026: Arisan is closed to new rooms in production. The list and
+// every way to create or join a room redirect to the app's Home before any form renders.
+for (const route of ["/arisan", "/arisan/new", "/arisan/join", "/arisan/funding", "/arisan/scheduled", "/arisan/upfront",
+  "/vaults", "/vaults/room", "/vaults/join", "/vaults/empty", "/vaults/sample", "/paluwagan"]) {
+  test(`production closes ${route} and sends it Home`, async ({ page }) => {
+    test.skip(process.env.NEXT_PUBLIC_LOCAL_PREVIEW === "1", "Local preview keeps Arisan");
+    const csp = collectCspViolations(page);
+    const response = await page.goto(route, { waitUntil: "domcontentloaded", timeout: 45000 });
+    expect(response?.status(), `HTTP status for ${route}`).toBeLessThan(400);
+    await expect(page).toHaveURL(/\/app$/);
+    await expect(page.locator("#app-content")).toBeVisible({ timeout: 12000 });
+    await expect(page.locator("#room-code, #arisan-room-name")).toHaveCount(0);
+    expect(csp, `CSP violations on ${route}:\n${csp.join("\n")}`).toHaveLength(0);
+  });
+}
 
 for (const route of ROUTES) {
   test(`renders ${route} with no CSP violations`, async ({ page }) => {

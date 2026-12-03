@@ -1,6 +1,7 @@
 import { test, expect } from "@playwright/test";
 
 test("Arisan empty state follows the prototype and keeps create/join actions available", async ({ page }) => {
+  test.skip(process.env.NEXT_PUBLIC_LOCAL_PREVIEW !== "1", "Arisan is closed to new rooms in production (owner, 3 Dec 2026)");
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/vaults", { waitUntil: "domcontentloaded", timeout: 45000 });
 
