@@ -1,0 +1,104 @@
+import { expect, test, type Page } from "@playwright/test";
+import { walletText } from "../lib/i18n/wallet-parity";
+import { moneyText } from "../lib/i18n/revamp-money";
+import { disasterVaultCopy } from "../lib/i18n/disaster-vault";
+import { causeCopy } from "../lib/i18n/cause-v42";
+import { balanceText } from "../lib/i18n/insufficient-balance";
+
+// The same spendable-balance rule on Send, Disaster Vault contribute and Cause v2 donate, in Tagalog, on the
+// development/E2E harnesses with fixed balances (lib/qa-balance.ts) and a fixed XLM quote of $0.25:
+//   funded: 21 XLM held, 1 XLM reserve, 20 XLM ($5.00) spendable;  under: 2 XLM ($0.50) spendable.
+// $2 fits; $10 (40 XLM) is more than the wallet holds; $5.10 (20.4 XLM) is held but kept by the reserve.
+const local = (baseURL: string | undefined) => ["localhost", "127.0.0.1", "[::1]"].includes(new URL(baseURL!).hostname);
+const locale = "tl" as const;
+const limit = "$5.00 (≈ 20.00 XLM)";
+const reserveLine = balanceText(locale, "Stellar keeps {reserve} XLM in your wallet as a minimum reserve, so you can use up to {limit}.", { reserve: "1.00", limit });
+
+async function open(page: Page, path: string) {
+  await page.route("**/api/market-prices", route => {
+    const now = Math.floor(Date.now() / 1000);
+    return route.fulfill({ json: { status: "fresh", source: "CoinGecko", fetchedAt: now, assets: {
+      xlm: { prices: { usd: 0.25, php: 14.5, idr: 4000, vnd: 6375 }, updatedAt: now },
+      usdc: { prices: { usd: 1, php: 58, idr: 16000, vnd: 25500 }, updatedAt: now } } } });
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(path);
+}
+
+test.beforeEach(async ({ context, baseURL }) => {
+  test.skip(!local(baseURL), "The balance harnesses are development and E2E only");
+  await context.addCookies([{ name: "salapi_locale", value: locale, url: baseURL! }]);
+});
+
+test("Send: a fitting amount, more than the balance, the reserve, and under $1", async ({ page }) => {
+  await open(page, "/qa-balance?flow=send&balance=funded");
+  const amount = page.locator("#send-amount");
+  const line = page.locator("[data-shortfall]");
+  await amount.fill("2");
+  await expect(line).toHaveCount(0);
+
+  await amount.fill("10");
+  await expect(line).toHaveAttribute("data-shortfall", "balance");
+  await expect(line).toHaveText(walletText(locale, "More than your balance of {amount}.", { amount: limit }));
+  await expect(page.getByRole("button", { name: moneyText(locale, "Add money"), exact: true })).toBeVisible();
+  await expect(page.locator("[data-wallet-cta] button")).toBeDisabled();
+  // Quick amounts above the $5.00 spendable are off; $5 itself fits exactly.
+  await expect(page.getByRole("button", { name: "$10", exact: true })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "$5", exact: true })).toBeEnabled();
+
+  await amount.fill("5.10");
+  await expect(line).toHaveAttribute("data-shortfall", "reserve");
+  await expect(line).toHaveText(reserveLine);
+  await expect(page.locator("[data-wallet-cta] button")).toBeDisabled();
+
+  await open(page, "/qa-balance?flow=send&balance=under");
+  await expect(page.getByRole("heading", { name: moneyText(locale, "Your balance is under $1") })).toBeVisible();
+  await expect(page.locator("[data-wallet-cta] button")).toHaveText(new RegExp(moneyText(locale, "Add money")));
+});
+
+test("Vault contribute: a fitting amount, more than the balance, the reserve, and under $1", async ({ page }) => {
+  const copy = disasterVaultCopy(locale);
+  await open(page, "/qa-balance?flow=vault&balance=funded");
+  const amount = page.locator("#disaster-contribution");
+  const line = page.locator("[data-shortfall]");
+  await amount.fill("2");
+  await expect(line).toHaveCount(0);
+
+  await amount.fill("10");
+  await expect(line).toHaveAttribute("data-shortfall", "balance");
+  await expect(line).toHaveText(copy("That is more than your Salapi balance of {amount}.").replace("{amount}", limit));
+  await expect(page.getByRole("button", { name: copy("Add money"), exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "$10", exact: true })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "$5", exact: true })).toBeEnabled();
+
+  await amount.fill("5.10");
+  await expect(line).toHaveAttribute("data-shortfall", "reserve");
+  await expect(line).toHaveText(reserveLine);
+
+  await open(page, "/qa-balance?flow=vault&balance=under");
+  await expect(page.getByRole("heading", { name: copy("Your balance is under $1") })).toBeVisible();
+  await expect(page.getByRole("button", { name: new RegExp(copy("Add money")) })).toBeVisible();
+});
+
+test("Cause v2 donate: a fitting amount, more than the balance, the reserve, and under $1", async ({ page }) => {
+  const t = causeCopy(locale);
+  const line = page.locator("[data-shortfall]");
+  await open(page, "/qa-cause-v1-detail?surface=donate&balance=funded&amount=2");
+  await expect(page.getByTestId("cause-v2-donation-amount")).toHaveValue("2");
+  await expect(line).toHaveCount(0);
+
+  await open(page, "/qa-cause-v1-detail?surface=donate&balance=funded&amount=10");
+  await expect(line).toHaveAttribute("data-shortfall", "balance");
+  await expect(line).toHaveText(t("That is more than your Salapi balance of {balance}.", { balance: limit }));
+  await expect(page.getByRole("button", { name: t("Add money"), exact: true })).toBeVisible();
+  await expect(page.getByTestId("cause-v2-review-donation")).toBeDisabled();
+  await expect(page.getByRole("button", { name: "$10", exact: true })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "$5", exact: true })).toBeEnabled();
+
+  await open(page, "/qa-cause-v1-detail?surface=donate&balance=funded&amount=5.10");
+  await expect(line).toHaveAttribute("data-shortfall", "reserve");
+  await expect(line).toHaveText(reserveLine);
+
+  await open(page, "/qa-cause-v1-detail?surface=donate&balance=under");
+  await expect(page.getByTestId("cause-v2-low-balance")).toContainText(t("Your balance is under $1"));
+});
