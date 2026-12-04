@@ -7,7 +7,9 @@ import { devices, expect, test, type BrowserContext, type Page } from "@playwrig
 // token endpoint and the post-login Server Action are mocked; nothing reaches Google or Supabase. The dev/CI harness
 // (`salapi_e2e_google=1` with `salapi_e2e_google_own=1`, lib/server/e2eHarness) lets this local origin stand in for
 // https://salapi.app.
-test.use({ ...devices["iPhone 15"] });
+// The app's service worker would carry the page's fetches past Playwright's routes in WebKit (the Auth call then
+// goes to the real network); blocking it keeps every mocked request inside the test.
+test.use({ ...devices["iPhone 15"], serviceWorkers: "block" });
 
 const CLIENT_ID = "000000000000-e2eharnessclient00000000000000000.apps.googleusercontent.com";
 const AUTH_ORIGIN = "https://e2e-harness.supabase.co";
@@ -50,10 +52,12 @@ async function harness(context: BrowserContext, baseURL: string, answers: Record
       : route.fulfill({ status: 404, body: "" });
   });
   const tokens: TokenRequest[] = [];
-  const cors = { "access-control-allow-origin": new URL(baseURL).origin, "access-control-allow-headers": "*", "access-control-allow-methods": "GET, POST, OPTIONS" };
+  const cors = { "access-control-allow-origin": new URL(baseURL).origin, "access-control-allow-methods": "GET, POST, OPTIONS" };
   await context.route(`${AUTH_ORIGIN}/**`, async route => {
     const request = route.request();
-    if (request.method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
+    // WebKit does not let "*" cover Authorization: name the headers the client asked for.
+    if (request.method() === "OPTIONS") return route.fulfill({ status: 204, headers: { ...cors,
+      "access-control-allow-headers": request.headers()["access-control-request-headers"] ?? "authorization, apikey, content-type, x-client-info, x-supabase-api-version" } });
     if (new URL(request.url()).pathname !== "/auth/v1/token") return route.fulfill({ status: 404, headers: cors, json: {} });
     tokens.push({ url: request.url(), body: request.postDataJSON() });
     const now = Math.floor(Date.now() / 1000);
