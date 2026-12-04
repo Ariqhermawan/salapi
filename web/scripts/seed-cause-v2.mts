@@ -10,8 +10,8 @@
 //     node --experimental-strip-types scripts/seed-cause-v2.mts --organizers meizasalsabila,primelendrow,carlovaldez,imam,marioraffael --fresh
 //   Execute (writes Supabase rows/media and submits Testnet transactions as each organizer):
 //     node --env-file=<path> --experimental-strip-types scripts/seed-cause-v2.mts --execute --organizers <a,b,c> --fresh --network testnet
-//   Unlist the first run's campaigns (the app's Settings manage path, signed by that organizer):
-//     node --env-file=<path> --experimental-strip-types scripts/seed-cause-v2.mts --unlist-old --organizer imam [--execute --network testnet]
+//   Unlist a logged run's campaigns (default: the first run; the app's Settings manage path, signed by that organizer):
+//     node --env-file=<path> --experimental-strip-types scripts/seed-cause-v2.mts --unlist-old [--from-run <runId>] --organizer imam [--execute --network testnet]
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
@@ -27,8 +27,8 @@ import { createAppModuleLoader } from "./seed/app-modules.ts";
 import { SEED_PHOTO_MAX_BYTES, causeDraftForm, causeImageFiles, causeSummaryText, usd, validateCausePack, type CausePack, type SeedCause } from "./seed/cause-pack.ts";
 import { createSeedIdentity, type SeedOrganizer, type SeedSigner } from "./seed/identity.ts";
 import { createMemorySupabase, type MemorySupabase } from "./seed/memory-supabase.ts";
-import { FIRST_RUN_ID, assertLogWallets, assignOrganizers, emptyLog, ensureRun, finishedInRun, freshRunId, migrateLog, planUnlist,
-  repeatedCategories, runDraftIds, upsertEntry, upsertUnlist, type Assignment, type ChainState, type SeedLog } from "./seed/plan.ts";
+import { FIRST_RUN_ID, RUN_ID_PATTERN, assertLoggedRun, assertLogWallets, assignOrganizers, emptyLog, ensureRun, finishedInRun, freshRunId, migrateLog,
+  planUnlist, repeatedCategories, runDraftIds, upsertEntry, upsertUnlist, type Assignment, type ChainState, type SeedLog } from "./seed/plan.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 export const WEB_ROOT = resolve(here, "..");
@@ -62,6 +62,7 @@ export type SeedOptions = {
   network: string | null; limit: number | null; only: string[] | null;
   delayMs: number; json: boolean; offline: boolean; quoteUsdPerXlm: number;
   fresh: boolean; runId: string | null; friendbotIfNeeded: boolean; unlistOld: boolean;
+  /** --unlist-old reads its campaign ids from this logged run (--from-run; default FIRST_RUN_ID). */ fromRunId: string;
 };
 
 const HELP = `Cause v2 seed pack (Stellar Testnet only)
@@ -72,8 +73,10 @@ const HELP = `Cause v2 seed pack (Stellar Testnet only)
   --fresh                   a new run: causes published by an earlier run are created again (the old campaigns stay
                             until --unlist-old); rerunning the same --fresh command resumes, never duplicates
   --run-id <id>             with --fresh: name the run instead of deriving it from the organizer list
-  --unlist-old              set_unlisted(id, true) on every campaign the first run logged for --organizer, through
-                            the app's Settings path (prepare → confirm), signed by that organizer
+  --unlist-old              set_unlisted(id, true) on every campaign one logged run (default: the first) created for
+                            --organizer, through the app's Settings path (prepare → confirm), signed by that organizer
+  --from-run <runId>        with --unlist-old: the logged run whose campaigns are unlisted (default ${FIRST_RUN_ID}); a run id
+                            the seed log does not hold is refused
   --friendbot-if-needed     execute: fund an organizer through Testnet Friendbot when its balance is short
   --offline                 dry run without any network read (placeholder organizer wallets and chain clock)
   --quote <usd-per-xlm>     dry-run XLM/USD quote used to convert goals (default ${DRY_RUN_QUOTE_USD_PER_XLM})
@@ -93,7 +96,7 @@ const username = (value: string) => value.trim().replace(/^@/, "").toLowerCase()
 export function parseSeedArgs(argv: string[]): SeedOptions | "help" {
   const options: SeedOptions = { mode: "dry-run", organizer: null, organizers: null, network: null, limit: null, only: null,
     delayMs: DEFAULT_DELAY_MS, json: false, offline: false, quoteUsdPerXlm: DRY_RUN_QUOTE_USD_PER_XLM,
-    fresh: false, runId: null, friendbotIfNeeded: false, unlistOld: false };
+    fresh: false, runId: null, friendbotIfNeeded: false, unlistOld: false, fromRunId: FIRST_RUN_ID };
   const seen = new Set<string>();
   const value = (index: number, flag: string) => {
     const next = argv[index + 1];
@@ -114,6 +117,7 @@ export function parseSeedArgs(argv: string[]): SeedOptions | "help" {
     else if (flag === "--friendbot-if-needed") options.friendbotIfNeeded = true;
     else if (flag === "--unlist-old") options.unlistOld = true;
     else if (flag === "--run-id") options.runId = value(index++, flag).trim().toLowerCase();
+    else if (flag === "--from-run") options.fromRunId = value(index++, flag).trim().toLowerCase();
     else if (flag === "--organizer") options.organizer = username(value(index++, flag));
     else if (flag === "--organizers") options.organizers = value(index++, flag).split(",").map(username).filter(Boolean);
     else if (flag === "--network") options.network = value(index++, flag).toLowerCase();
@@ -141,10 +145,14 @@ export function parseSeedArgs(argv: string[]): SeedOptions | "help" {
   if (options.network !== null && options.network !== "testnet") throw new Error("Only --network testnet is supported. Salapi never seeds Mainnet.");
   if (options.runId !== null && !options.fresh) throw new Error("--run-id needs --fresh");
   if (options.fresh && options.organizers) freshRunId(options.organizers, options.runId, []); // validates --run-id
+  if (seen.has("--from-run")) {
+    if (!options.unlistOld) throw new Error("--from-run needs --unlist-old");
+    if (!RUN_ID_PATTERN.test(options.fromRunId)) throw new Error("--from-run must be a logged run id (2-48 lowercase letters, digits or dashes)");
+  }
   if (options.unlistOld) {
     if (options.organizers?.length !== 1) throw new Error("--unlist-old needs exactly one --organizer <username>");
     if (options.fresh || options.only || options.offline || options.friendbotIfNeeded || quoteGiven)
-      throw new Error("--unlist-old takes only --organizer, --limit, --delay-ms, --json, --execute and --network");
+      throw new Error("--unlist-old takes only --organizer, --from-run, --limit, --delay-ms, --json, --execute and --network");
   }
   if (options.mode === "execute") {
     if (!options.organizers) throw new Error("--execute needs --organizer <username> or --organizers <a,b,c>");
@@ -774,9 +782,11 @@ async function execute(options: SeedOptions, pack: CausePack) {
   return true;
 }
 
-/** --unlist-old: set_unlisted(id, true) on the first run's campaigns through the app's Settings manage path. */
+/** --unlist-old: set_unlisted(id, true) on one logged run's campaigns (--from-run, default the first run) through the
+ *  app's Settings manage path. */
 async function unlistOld(options: SeedOptions) {
   const name = options.organizers![0];
+  const fromRunId = options.fromRunId;
   const executing = options.mode === "execute";
   const envSet = EXECUTE_ENV.every(env => process.env[env]?.trim()) && process.env.NEXT_PUBLIC_LOCAL_PREVIEW !== "1";
   if (executing) {
@@ -784,7 +794,7 @@ async function unlistOld(options: SeedOptions) {
     if (!envSet) throw new Error(`Missing env: ${EXECUTE_ENV.join(", ")} are required (NEXT_PUBLIC_LOCAL_PREVIEW must not be 1).`);
   }
   process.env.NEXT_PUBLIC_SITE_URL = siteOrigin();
-  if (!existsSync(LOG_PATH)) throw new Error(`${LOG_PATH} is missing: the first run's campaign ids come from it.`);
+  if (!existsSync(LOG_PATH)) throw new Error(`${LOG_PATH} is missing: the ${fromRunId} run's campaign ids come from it.`);
   const base = createAppModuleLoader(WEB_ROOT, {});
   const stellar = base.load<Stellar>("lib/server/stellar");
   await assertTestnet(stellar);
@@ -796,16 +806,17 @@ async function unlistOld(options: SeedOptions) {
       supabaseUrl: process.env.NEXT_PUBLIC_SUPABASE_URL || undefined });
   const contractId = await runtime.causeV2.verifiedCauseV2Deployment();
   const log = readLog(LOG_PATH, contractId, process.env.NEXT_PUBLIC_SITE_URL!);
+  assertLoggedRun(log, fromRunId);
   assertLogWallets(log, new Map([[name, organizer.address]]));
-  const ids = [...new Set(log.entries.filter(entry => entry.runId === FIRST_RUN_ID && entry.organizer === name && entry.campaignId).map(entry => entry.campaignId!))];
+  const ids = [...new Set(log.entries.filter(entry => entry.runId === fromRunId && entry.organizer === name && entry.campaignId).map(entry => entry.campaignId!))];
   const chain = new Map<string, ChainState | null>();
   for (const id of ids) {
     try { const { campaign } = await runtime.causeV2.readCauseV2Campaign(id); chain.set(id, { creator: campaign.config.creator, unlisted: campaign.unlisted, state: campaign.state }); }
     catch { chain.set(id, null); }
   }
-  const plan = planUnlist(log, name, organizer.address, chain);
+  const plan = planUnlist(log, name, organizer.address, chain, fromRunId);
   const todo = plan.filter(row => row.action === "unlist").slice(0, options.limit ?? plan.length);
-  console.log(`Unlist the ${FIRST_RUN_ID} run's campaigns of @${name} ${organizer.address} · custody ${organizer.custody}`);
+  console.log(`Unlist the ${fromRunId} run's campaigns of @${name} ${organizer.address} · custody ${organizer.custody}`);
   for (const row of plan) console.log(`  v2-${row.campaignId.padEnd(3)} ${row.slug.padEnd(28)} ${row.action === "unlist" ? (todo.includes(row) ? "UNLIST" : "unlist (after --limit)") : "skip  "} ${row.reason}`);
   console.log(`  ${todo.length} to unlist, ${plan.filter(row => row.action === "skip").length} skipped`);
   if (!executing) {
@@ -821,19 +832,19 @@ async function unlistOld(options: SeedOptions) {
       if (!exact) ok = false;
       console.log(`  dry   v2-${row.campaignId}: ${exact ? `prepare ok → ${call!.method}(${row.campaignId}, true) as ${call!.source}` : `REFUSED: ${prepared.ok ? "unexpected call" : prepared.error}`}`);
     }
-    if (options.json) console.log(JSON.stringify({ mode: "dry-run", organizer: name, wallet: organizer.address, plan }, null, 2));
+    if (options.json) console.log(JSON.stringify({ mode: "dry-run", fromRunId, organizer: name, wallet: organizer.address, plan }, null, 2));
     return ok && plan.every(row => row.action === "unlist" || row.reason === "already unlisted");
   }
   const save = () => writeLog(LOG_PATH, log);
   const entryFor = (campaignId: string) => plan.find(row => row.campaignId === campaignId)!;
   for (const row of plan.filter(item => item.action === "skip" && item.reason === "already unlisted"))
-    upsertUnlist(log, { campaignId: row.campaignId, organizer: name, organizerWallet: organizer.address, fromRunId: FIRST_RUN_ID, slug: row.slug, title: row.title, status: "already-unlisted" });
+    upsertUnlist(log, { campaignId: row.campaignId, organizer: name, organizerWallet: organizer.address, fromRunId, slug: row.slug, title: row.title, status: "already-unlisted" });
   save();
   const manage = runtime.manage();
   let done = 0;
   for (const row of todo) {
     if (done > 0) await new Promise(resolve => setTimeout(resolve, options.delayMs));
-    const who = { campaignId: row.campaignId, organizer: name, organizerWallet: organizer.address, fromRunId: FIRST_RUN_ID, slug: row.slug, title: entryFor(row.campaignId).title };
+    const who = { campaignId: row.campaignId, organizer: name, organizerWallet: organizer.address, fromRunId, slug: row.slug, title: entryFor(row.campaignId).title };
     try {
       const prepared = await manage.causeV2PrepareManageAction(row.campaignId, "unlist", true);
       if (!prepared.ok) throw new Error(prepared.error);

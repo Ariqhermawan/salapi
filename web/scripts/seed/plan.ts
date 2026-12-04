@@ -75,11 +75,14 @@ export function repeatedCategories(assignments: readonly Assignment[]) {
 }
 
 // ── Run ids ────────────────────────────────────────────────────────────────────────────────────────────
+/** Every run id: FIRST_RUN_ID, a derived spread-xxxxxxxx id, or a --run-id. */
+export const RUN_ID_PATTERN = /^[a-z0-9][a-z0-9-]{1,47}$/;
+
 /** A --fresh run's id: given explicitly, or derived from the organizer list and the run's cause slugs, so rerunning
  *  the same command resumes the same run instead of creating every cause again. */
 export function freshRunId(organizers: readonly string[], explicit: string | null = null, slugs: readonly string[] = []) {
   if (explicit !== null) {
-    if (!/^[a-z0-9][a-z0-9-]{1,47}$/.test(explicit) || explicit === FIRST_RUN_ID) throw new Error(`--run-id must be 2-48 lowercase letters, digits or dashes, and not "${FIRST_RUN_ID}"`);
+    if (!RUN_ID_PATTERN.test(explicit) || explicit === FIRST_RUN_ID) throw new Error(`--run-id must be 2-48 lowercase letters, digits or dashes, and not "${FIRST_RUN_ID}"`);
     return explicit;
   }
   return `spread-${createHash("sha256").update(slugs.length ? `${organizers.join(",")}|${slugs.join(",")}` : organizers.join(",")).digest("hex").slice(0, 8)}`;
@@ -162,6 +165,12 @@ export function finishedInRun(log: SeedLog, runId: string, organizer: string) {
 }
 
 // ── Unlist planning ────────────────────────────────────────────────────────────────────────────────────
+/** An unlist pass reads its campaign ids from one logged run (--from-run); refuse a run the log does not hold. */
+export function assertLoggedRun(log: SeedLog, runId: string) {
+  if (!log.runs.some(run => run.runId === runId))
+    throw new Error(`--from-run ${runId} is not a run in the seed log (logged runs: ${log.runs.map(run => run.runId).join(", ") || "none"}). Nothing was done.`);
+}
+
 export type ChainState = { creator: string; unlisted: boolean; state: string };
 export type UnlistPlanRow = { campaignId: string; slug: string; title: string; action: "unlist" | "skip"; reason: string };
 

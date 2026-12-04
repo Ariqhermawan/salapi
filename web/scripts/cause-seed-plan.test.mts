@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { Keypair } from "@stellar/stellar-sdk";
 import type { CausePack } from "./seed/cause-pack.ts";
-import { FIRST_RUN_ID, assertLogWallets, assignOrganizers, assignmentCounts, emptyLog, ensureRun, finishedInRun, freshRunId, migrateLog,
+import { FIRST_RUN_ID, assertLoggedRun, assertLogWallets, assignOrganizers, assignmentCounts, emptyLog, ensureRun, finishedInRun, freshRunId, migrateLog,
   planUnlist, repeatedCategories, runDraftIds, upsertEntry, upsertUnlist, type ChainState, type SeedLog } from "./seed/plan.ts";
 
 const pack = JSON.parse(readFileSync(new URL("./seed/causes.json", import.meta.url), "utf8")) as CausePack;
@@ -142,4 +142,32 @@ test("the unlist plan covers only the first run's campaigns of that organizer an
   assert.deepEqual(planUnlist(log, "imam", imam, new Map([["6", null]])).find(row => row.campaignId === "6")?.reason, "campaign could not be read on chain");
   assert.ok(planUnlist(log, "imam", other, chain).every(row => row.action === "skip"), "a wallet other than the logged one never unlists");
   assert.deepEqual(planUnlist(log, "carlovaldez", other, new Map([["41", { creator: other, unlisted: false, state: "Funding" }]])).map(row => row.campaignId), ["41"]);
+});
+
+test("an unlist pass from a later run (--from-run) covers only that run's campaigns of that organizer", () => {
+  const log: SeedLog = migrateLog(v1Log(), v2);
+  const spread = "spread-458532a9";
+  ensureRun(log, spread, ["imam", "carlovaldez"]);
+  upsertEntry(log, { runId: spread, organizer: "imam", organizerWallet: imam, slug: "guiuan-storm-relief", title: "Guiuan", status: "published", campaignId: "35" });
+  upsertEntry(log, { runId: spread, organizer: "imam", organizerWallet: imam, slug: "benguet-reading-corner", title: "Benguet", status: "published", campaignId: "37" });
+  upsertEntry(log, { runId: spread, organizer: "imam", organizerWallet: imam, slug: "lombok-solar-lamps", title: "Lombok", status: "skipped", campaignId: "30",
+    note: "already published in this run" });
+  upsertEntry(log, { runId: spread, organizer: "imam", organizerWallet: imam, slug: "kupang-school-kits", title: "Kupang", status: "failed", note: "boom" });
+  upsertEntry(log, { runId: spread, organizer: "carlovaldez", organizerWallet: other, slug: "hue-physiotherapy", title: "Hue", status: "published", campaignId: "33" });
+  upsertEntry(log, { runId: "spread-other", organizer: "imam", organizerWallet: imam, slug: "tegal-cataract-surgery", title: "Tegal", status: "published", campaignId: "50" });
+  const listed = (creator: string): ChainState => ({ creator, unlisted: false, state: "Funding" });
+  const chain = new Map<string, ChainState | null>([["6", listed(imam)], ["30", listed(imam)], ["33", listed(other)], ["35", listed(imam)],
+    ["37", { creator: imam, unlisted: true, state: "Funding" }], ["50", listed(imam)]]);
+  const plan = planUnlist(log, "imam", imam, chain, spread);
+  assert.deepEqual(plan.map(row => [row.campaignId, row.slug, row.action]),
+    [["30", "lombok-solar-lamps", "unlist"], ["35", "guiuan-storm-relief", "unlist"], ["37", "benguet-reading-corner", "skip"]],
+    "campaign id order; the first run's v2-6..v2-10, other runs, other organizers and the failed entry are not included");
+  assert.match(plan[2].reason, /already unlisted/);
+  assert.deepEqual(planUnlist(log, "carlovaldez", other, chain, spread).map(row => [row.campaignId, row.action]), [["33", "unlist"]]);
+  assert.deepEqual(planUnlist(log, "imam", imam, chain).map(row => row.campaignId), ["6", "7", "8", "10"], "the default is still the first run");
+  assert.deepEqual(planUnlist(log, "imam", imam, chain, "spread-unknown"), []);
+  assert.doesNotThrow(() => assertLoggedRun(log, spread));
+  assert.doesNotThrow(() => assertLoggedRun(log, FIRST_RUN_ID));
+  assert.throws(() => assertLoggedRun(log, "spread-unknown"), /--from-run spread-unknown is not a run in the seed log \(logged runs: first, spread-458532a9\)/);
+  assert.throws(() => assertLoggedRun(emptyLog(v2, "https://salapi.app"), FIRST_RUN_ID), /logged runs: none/);
 });

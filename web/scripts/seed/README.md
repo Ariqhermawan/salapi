@@ -49,6 +49,9 @@ NEXT_PUBLIC_SITE_URL=https://salapi.app node --env-file=<path> --experimental-st
   --execute --network testnet --organizers meizasalsabila,primelendrow,carlovaldez,imam,marioraffael --fresh
 NEXT_PUBLIC_SITE_URL=https://salapi.app node --env-file=<path> --experimental-strip-types scripts/seed-cause-v2.mts \
   --unlist-old --organizer imam [--execute --network testnet]
+# a later run's campaigns: name the logged run
+NEXT_PUBLIC_SITE_URL=https://salapi.app node --env-file=<path> --experimental-strip-types scripts/seed-cause-v2.mts \
+  --unlist-old --from-run spread-458532a9 --organizer imam [--execute --network testnet]
 ```
 
 - **Assignment** (`assignOrganizers` over the `--only` selection): causes are ordered by their occurrence within their
@@ -70,7 +73,8 @@ NEXT_PUBLIC_SITE_URL=https://salapi.app node --env-file=<path> --experimental-st
   `spread-<hash of the organizer list>`, so rerunning the same command resumes it: only draft rows that this run logged
   are skipped, reconciled or resumed, and a cause an earlier run published (e.g. @imam's) is created again as a new
   campaign. A same-title campaign that no publication row explains still stops the run.
-- **`--unlist-old --organizer <u>`** takes every campaign id run `first` logged for that organizer, reads each on chain,
+- **`--unlist-old [--from-run <runId>] --organizer <u>`** takes every campaign id one logged run (`--from-run`, default
+  `first`; a run id the log does not hold is refused) recorded for that organizer, reads each on chain,
   skips the ones already unlisted (or Released/Closed, or created by another wallet), and calls
   `causeV2PrepareManageAction(id, "unlist", true)` → `causeV2ConfirmManageAction` from `app/cause-v2-actions.ts`
   (the Settings toggle's path, which also records `cause_campaign_v2_operations`), signed by that organizer's custodial

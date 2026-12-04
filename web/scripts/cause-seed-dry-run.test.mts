@@ -57,10 +57,29 @@ test("--organizers lists the run's organizers; --organizer still works; --fresh,
   assert.throws(() => parseSeedArgs(["--organizers", "imam", "--fresh", "--run-id", "first"]), /run-id/);
   const unlist = parseSeedArgs(["--unlist-old", "--organizer", "imam"]);
   assert.ok(unlist !== "help" && unlist.unlistOld && unlist.mode === "dry-run");
+  assert.equal(unlist.fromRunId, "first", "--unlist-old defaults to the first run");
   assert.throws(() => parseSeedArgs(["--unlist-old"]), /exactly one/);
   assert.throws(() => parseSeedArgs(["--unlist-old", "--organizers", "imam,carlovaldez"]), /exactly one/);
   assert.throws(() => parseSeedArgs(["--unlist-old", "--organizer", "imam", "--fresh"]), /takes only/);
   assert.throws(() => parseSeedArgs(["--unlist-old", "--organizer", "imam", "--execute"]), /needs --network testnet/);
+});
+
+test("--from-run names the logged run --unlist-old reads, and is accepted only with --unlist-old", () => {
+  const later = parseSeedArgs(["--unlist-old", "--from-run", "Spread-458532A9", "--organizer", "imam", "--network", "testnet"]);
+  assert.ok(later !== "help" && later.unlistOld && later.fromRunId === "spread-458532a9" && later.mode === "dry-run");
+  const first = parseSeedArgs(["--unlist-old", "--from-run", "first", "--organizer", "imam"]);
+  assert.ok(first !== "help" && first.fromRunId === "first");
+  const run = parseSeedArgs(["--execute", "--network", "testnet", "--unlist-old", "--from-run", "spread-458532a9", "--organizer", "imam", "--limit", "2"]);
+  assert.ok(run !== "help" && run.mode === "execute" && run.fromRunId === "spread-458532a9" && run.limit === 2);
+  assert.equal((parseSeedArgs(["--organizers", "imam", "--fresh"]) as Exclude<ReturnType<typeof parseSeedArgs>, "help">).fromRunId, "first");
+  assert.throws(() => parseSeedArgs(["--from-run", "spread-458532a9", "--organizer", "imam"]), /--from-run needs --unlist-old/);
+  assert.throws(() => parseSeedArgs(["--from-run", "spread-458532a9", "--organizers", "imam", "--fresh"]), /--from-run needs --unlist-old/);
+  assert.throws(() => parseSeedArgs(["--unlist-old", "--organizer", "imam", "--from-run"]), /--from-run needs a value/);
+  assert.throws(() => parseSeedArgs(["--unlist-old", "--organizer", "imam", "--from-run", "--execute"]), /--from-run needs a value/);
+  assert.throws(() => parseSeedArgs(["--unlist-old", "--organizer", "imam", "--from-run", "x"]), /logged run id/);
+  assert.throws(() => parseSeedArgs(["--unlist-old", "--organizer", "imam", "--from-run", "spread/../x"]), /logged run id/);
+  assert.throws(() => parseSeedArgs(["--unlist-old", "--organizer", "imam", "--from-run", "a", "--from-run", "b"]), /Duplicate --from-run/);
+  assert.throws(() => parseSeedArgs(["--unlist-old", "--from-run", "spread-458532a9", "--organizer", "imam", "--fresh"]), /takes only --organizer, --from-run,/);
 });
 
 test("the site origin must be the public https catalog origin", () => {
