@@ -8,7 +8,18 @@
 --
 -- network_epoch is part of the key [C7]: after a Testnet reset the owner bumps USDC_GRANT_EPOCH, the
 -- re-grant is a new row with the next epoch, and the paid row of the old epoch stays as the audit trail.
--- One grant per user and one per wallet in each epoch (R8).
+-- One grant per user and one per wallet in each epoch (R8). It has no default, so every insert must name
+-- the epoch: an insert that left it out after a bump would hit the old epoch's paid row (23505) and the
+-- re-grant would be skipped silently.
+--
+-- user_id has no foreign key to auth.users, like cause_reports.reporter_id: deleting an auth user (an admin
+-- script does) must not cascade away a paid row, the only record of a treasury payment, or shrink the [C5]
+-- daily cap count.
+--
+-- Every hash moved to previous_hashes costs one attempt, a confirmed failure and a [C5] rebuild of a missing
+-- envelope alike, so cardinality(previous_hashes) <= attempt and both stay within the attempt bound.
+-- submitted_at is set each time an envelope is saved as submitted; the [C5] daily cap counts it, not
+-- created_at, so a pending backlog older than 24 h still counts when the sweep submits it.
 --
 -- No new lock table: grants take the existing referral_reward_treasury_lock row (lock_id = 1), which
 -- already grants service_role select/update, because grants and referral payouts share one treasury
@@ -28,8 +39,8 @@
 begin;
 
 create table if not exists public.usdc_grants (
-  user_id uuid not null references auth.users (id) on delete cascade,
-  network_epoch smallint not null default 1 check (network_epoch between 1 and 100),
+  user_id uuid not null,
+  network_epoch smallint not null check (network_epoch between 1 and 100),
   wallet_public_key text not null check (wallet_public_key ~ '^G[A-Z2-7]{55}$'),
   network text not null default 'testnet' check (network = 'testnet'),
   -- Circle Testnet USDC (lib/wallet-activity.ts USDC_TESTNET_ISSUER).
@@ -50,6 +61,7 @@ create table if not exists public.usdc_grants (
   previous_hashes text[] not null default '{}' check (cardinality(previous_hashes) <= 10),
   lease_token uuid,
   lease_until timestamptz,
+  submitted_at timestamptz,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   constraint usdc_grants_pkey primary key (user_id, network_epoch),
@@ -61,7 +73,9 @@ create table if not exists public.usdc_grants (
     or (status in ('submitted', 'paid', 'failed') and transaction_hash is not null and transaction_xdr is not null
       and treasury_public_key is not null)
   ),
-  constraint usdc_grants_skip check ((status = 'skipped') = (skip_reason is not null))
+  constraint usdc_grants_skip check ((status = 'skipped') = (skip_reason is not null)),
+  constraint usdc_grants_hashes_per_attempt check (cardinality(previous_hashes) <= attempt),
+  constraint usdc_grants_submitted_at check (status not in ('submitted', 'paid', 'failed') or submitted_at is not null)
 );
 
 -- The sweep cron picks up open rows, oldest first.

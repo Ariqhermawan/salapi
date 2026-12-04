@@ -1,15 +1,16 @@
 // USDC migration PR-02: the schema is additive and dark. These tests read the migration files only; no
-// database is touched. They check that nothing is deleted or rewritten, that every id stored today still
-// passes the widened checks and "v3-N" now passes, that the new tables are service-role only, and that each
-// file carries its rollback notes in comments, never as executable SQL.
+// database is touched. Every statement the files run must be one of a short allowlist, in a fixed order, and
+// each one that matters is pinned in full: nothing is deleted or rewritten, every id stored today still passes
+// the widened checks and "v3-N" now passes, the new tables are service-role only, and each file carries its
+// rollback notes in comments, never as executable SQL.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { USDC_UNITS_PER_DOLLAR } from "../lib/usdc-money.ts";
+import { USDC_TESTNET_ISSUER } from "../lib/wallet-activity.ts";
 
 const MIGRATIONS = new URL("../supabase/migrations/", import.meta.url);
 const read = (name: string) => readFileSync(new URL(name, MIGRATIONS), "utf8");
-const source = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
 
 const CAUSE_IDS = "20261204120000_cause_ids_v3.sql";
 const GRANTS = "20261204120100_usdc_grants.sql";
@@ -17,10 +18,92 @@ const PRICES = "20261204120200_market_price_history.sql";
 const DONATE_INDEX = "20261204120300_cause_v2_ops_donate_idx.sql";
 const PR02 = [CAUSE_IDS, GRANTS, PRICES, DONATE_INDEX];
 
-/** The SQL that runs: line comments (where the rollback notes live) removed. */
-const executable = (sql: string) => sql.split("\n").map(line => line.replace(/--.*$/, "")).join("\n");
-/** Executable SQL with dollar-quoted bodies (functions, DO blocks) folded away: what the migration itself does. */
-const statements = (sql: string) => executable(sql).replace(/\$\$[\s\S]*?\$\$/g, "$$$$");
+const normalize = (sql: string) => sql.replace(/\s+/g, " ").trim();
+
+/**
+ * The statements Postgres runs, in order, with comments removed and whitespace collapsed. String literals,
+ * quoted identifiers and $$ bodies stay whole, so a ";" or "--" inside them neither splits a statement nor hides
+ * the rest of a line. Syntax this scanner does not model (block comments, $tag$ quotes, E'' strings) fails the
+ * test instead of being skipped.
+ */
+function statementsOf(sql: string): string[] {
+  const out: string[] = [];
+  let current = "";
+  let i = 0;
+  while (i < sql.length) {
+    if (sql.startsWith("--", i)) {
+      const end = sql.indexOf("\n", i);
+      i = end < 0 ? sql.length : end;
+    } else if (sql.startsWith("$$", i)) {
+      const end = sql.indexOf("$$", i + 2);
+      assert.ok(end > i, "unterminated $$ body");
+      current += sql.slice(i, end + 2);
+      i = end + 2;
+    } else if (sql[i] === "'" || sql[i] === "\"") {
+      assert.doesNotMatch(current, /(^|\W)[eu]&?$/i, "E'' and U&'' strings are not modelled");
+      const quote = sql[i];
+      let end = i + 1;
+      for (;;) {
+        end = sql.indexOf(quote, end);
+        assert.ok(end > i, "unterminated quote");
+        if (sql[end + 1] !== quote) break;
+        end += 2;
+      }
+      current += sql.slice(i, end + 1);
+      i = end + 1;
+    } else {
+      assert.ok(!sql.startsWith("/*", i), "block comments are not modelled");
+      assert.doesNotMatch(sql.slice(i, i + 65), /^\$\w+\$/, "$tag$ quotes are not modelled");
+      if (sql[i] === ";") {
+        out.push(normalize(current));
+        current = "";
+      } else current += sql[i];
+      i += 1;
+    }
+  }
+  assert.equal(current.trim(), "", "nothing runs after the last ;");
+  return out;
+}
+/** The SQL that runs, one statement per line: comments (where the rollback notes live) removed. */
+const executable = (sql: string) => statementsOf(sql).map(statement => `${statement};`).join("\n");
+
+/** Every statement kind PR-02 may run. A statement that matches none of these fails the suite. */
+const KINDS: Record<string, RegExp> = {
+  begin: /^begin$/,
+  commit: /^commit$/,
+  createTable: /^create table if not exists public\.\w+ \(.+\)$/,
+  createIndex: /^create index if not exists \w+ on public\.\w+ \([\w ,]+\)( where .+)?$/,
+  dropCheck: /^alter table public\.\w+ drop constraint if exists \w+$/,
+  addCheck: /^alter table public\.\w+ add constraint \w+ check \(.+\)$/,
+  enableRls: /^alter table public\.\w+ enable row level security$/,
+  revoke: /^revoke all on (function )?public\.\S.* from [\w, ]+$/,
+  grantToServiceRole: /^grant (select, insert, update|execute) on (function )?public\.\S.* to service_role$/,
+  dropPolicy: /^drop policy if exists "\w+" on public\.\w+$/,
+  createPolicy: /^create policy "\w+" on public\.\w+ as restrictive for all to anon, authenticated using \(false\) with check \(false\)$/,
+  submitCauseReport: /^create or replace function public\.submit_cause_report\(.+ as \$\$.+\$\$$/,
+  guard: /^do \$\$.+\$\$$/,
+};
+/** The exact statement sequence of each file: one DO block and one function in all of PR-02, nothing else. */
+const SEQUENCE: Record<string, string[]> = {
+  [CAUSE_IDS]: ["begin", "dropCheck", "addCheck", "dropCheck", "addCheck", "guard", "submitCauseReport", "revoke",
+    "grantToServiceRole", "commit"],
+  [GRANTS]: ["begin", "createTable", "createIndex", "enableRls", "revoke", "grantToServiceRole", "dropPolicy",
+    "createPolicy", "commit"],
+  [PRICES]: ["begin", "createTable", "enableRls", "revoke", "grantToServiceRole", "dropPolicy", "createPolicy", "commit"],
+  [DONATE_INDEX]: ["begin", "createIndex", "commit"],
+};
+const kindOf = (statement: string) => {
+  const kinds = Object.keys(KINDS).filter(kind => KINDS[kind].test(statement));
+  assert.equal(kinds.length, 1, `exactly one allowed kind: ${statement.slice(0, 160)}`);
+  return kinds[0];
+};
+/** Destructive SQL in any form. Run over every statement except submit_cause_report, whose body is pinned below. */
+const DESTRUCTIVE = [
+  /\bdrop\s+(?!(constraint|policy)\s+if\s+exists\b)/i,
+  /\bdelete\b/i, /\btruncate\b/i, /\binsert\s+into\b/i, /\bupdate\s+(only\s+)?[\w."]+\s+set\b/i, /\bcopy\b/i,
+  /\balter\s+column\b/i, /\brename\b/i, /\bdisable\b/i, /\bno\s+force\b/i, /\bcascade\b/i, /\bowner\s+to\b/i,
+  /\bexecute\s+(?!on\s+function\b)/i, /\bsecurity\s+definer\b/i, /\bperform\b/i,
+];
 
 test("the PR-02 files are tracked migrations that sort after everything they change", () => {
   const all = readdirSync(MIGRATIONS).filter(name => name.endsWith(".sql")).sort();
@@ -29,7 +112,10 @@ test("the PR-02 files are tracked migrations that sort after everything they cha
   for (const name of PR02) {
     assert.ok(all.includes(name), name);
     assert.match(name, /^\d{14}_[a-z0-9_]+\.sql$/);
-    assert.match(executable(read(name)).trim(), /^begin;[\s\S]*\ncommit;$/, `${name} runs in one transaction`);
+    const statements = statementsOf(read(name));
+    assert.equal(statements[0], "begin", `${name} runs in one transaction`);
+    assert.equal(statements.at(-1), "commit", `${name} runs in one transaction`);
+    assert.equal(statements.filter(statement => statement === "begin" || statement === "commit").length, 2, name);
   }
   assert.deepEqual([...PR02].sort(), PR02, "applied in the order listed");
   for (const dependency of [
@@ -41,22 +127,60 @@ test("the PR-02 files are tracked migrations that sort after everything they cha
   }
 });
 
-test("additive only: no row is changed or removed, and every drop is the re-declaration of the same name", () => {
+test("additive only: every statement is on the allowlist, in order, and none changes or removes a row", () => {
+  let guards = 0;
+  let functions = 0;
+  const redeclared: string[] = [];
   for (const name of PR02) {
-    const sql = statements(read(name));
-    assert.doesNotMatch(sql,
-      /\b(drop\s+(table|column|index|function|view|type|schema|trigger)|delete\s+from|truncate|insert\s+into|update\s+public\.|alter\s+column|rename\s+(to|column))\b/i,
-      name);
-    for (const [, table, constraint] of sql.matchAll(/alter table (public\.\w+)\s+drop constraint if exists (\w+);/g))
-      assert.match(sql, new RegExp(`alter table ${table.replace(".", "\\.")}\\s+add constraint ${constraint} check`), `${name} re-adds ${constraint}`);
-    for (const [, policy, table] of sql.matchAll(/drop policy if exists ("\w+") on (public\.\w+);/g))
-      assert.ok(sql.includes(`create policy ${policy} on ${table} as restrictive`), `${name} re-creates ${policy}`);
+    const statements = statementsOf(read(name));
+    const kinds = statements.map(kindOf);
+    assert.deepEqual(kinds, SEQUENCE[name], `${name} runs exactly the allowed statements`);
+    guards += kinds.filter(kind => kind === "guard").length;
+    functions += kinds.filter(kind => kind === "submitCauseReport").length;
+
+    const created = statements.flatMap(statement => statement.match(/^create table if not exists (public\.\w+) \(/)?.[1] ?? []);
+    statements.forEach((statement, index) => {
+      const kind = kinds[index];
+      if (kind !== "submitCauseReport")
+        for (const pattern of DESTRUCTIVE) assert.doesNotMatch(statement, pattern, `${name}: ${statement.slice(0, 160)}`);
+      // A dropped check is re-added under the same name by the very next statement.
+      if (kind === "dropCheck") {
+        const [, table, constraint] = statement.match(/^alter table (public\.\w+) drop constraint if exists (\w+)$/)!;
+        assert.ok(statements[index + 1].startsWith(`alter table ${table} add constraint ${constraint} check (`), `${name} re-adds ${constraint}`);
+        redeclared.push(constraint);
+      }
+      // A dropped policy is re-created by the very next statement, on a table this file creates.
+      if (kind === "dropPolicy") {
+        const [, policy, table] = statement.match(/^drop policy if exists ("\w+") on (public\.\w+)$/)!;
+        assert.ok(statements[index + 1].startsWith(`create policy ${policy} on ${table} as restrictive `), `${name} re-creates ${policy}`);
+      }
+      // RLS, revokes, grants and policies only touch the tables this file creates (or submit_cause_report).
+      if (["enableRls", "revoke", "grantToServiceRole", "dropPolicy", "createPolicy"].includes(kind) && !statement.includes(" function ")) {
+        const table = statement.match(/(?:alter table| on) (public\.\w+)/)?.[1];
+        assert.ok(table && created.includes(table), `${name}: ${statement} touches only a new table`);
+      }
+    });
   }
-  // The only DO block reads pg_constraint and can only raise.
-  const guard = executable(read(CAUSE_IDS)).match(/do \$\$([\s\S]*?)\$\$;/);
-  assert.ok(guard);
-  assert.match(guard[1], /select 1 from pg_constraint/);
-  assert.doesNotMatch(guard[1], /\b(insert|update|delete|drop|alter|truncate)\b/i);
+  assert.equal(guards, 1, "one DO block in all of PR-02");
+  assert.equal(functions, 1, "one function in all of PR-02");
+  assert.deepEqual(redeclared, ["saved_causes_cause_id_check", "cause_reports_cause_id_check"]);
+});
+
+test("the cause_id guard reads pg_constraint, can only raise, and runs after both checks are re-added", () => {
+  const statements = statementsOf(read(CAUSE_IDS));
+  assert.equal(statements[5], normalize(`do $$ begin
+    if exists (
+      select 1 from pg_constraint
+      where contype = 'c'
+        and conrelid in ('public.saved_causes'::regclass, 'public.cause_reports'::regclass)
+        and conname not in ('saved_causes_cause_id_check', 'cause_reports_cause_id_check')
+        and position('cause_id ~' in pg_get_constraintdef(oid)) > 0
+    ) then
+      raise exception 'saved_causes or cause_reports has another cause_id pattern check; inspect pg_constraint before applying 20261204120000.';
+    end if;
+  end $$`));
+  assert.deepEqual(statements.map(kindOf).slice(1, 7), ["dropCheck", "addCheck", "dropCheck", "addCheck", "guard", "submitCauseReport"]);
+  assert.equal(statements.at(-1), "commit");
 });
 
 test("each migration carries its rollback (down) notes as comments, never as SQL that runs", () => {
@@ -119,11 +243,16 @@ test("the widened checks keep every stored id, accept v3-N, and refuse everythin
     for (const id of [`${n}`, `v2-${n}`])
       assert.ok(previous.every(rule => accepts(rule, id)) && widened.every(rule => accepts(rule, id)), id);
 
-  // Both re-declared checks keep their names, so the next widening can find them again.
-  const sql = executable(read(CAUSE_IDS));
-  assert.match(sql, /alter table public\.saved_causes\s+add constraint saved_causes_cause_id_check check \(\s+case when cause_id ~/);
-  assert.match(sql, /alter table public\.cause_reports\s+add constraint cause_reports_cause_id_check check \(\s+case when cause_id ~/);
-  assert.match(sql, /conname not in \('saved_causes_cause_id_check', 'cause_reports_cause_id_check'\)/);
+  // Both re-declared checks are pinned in full, keep their names and refuse in the else branch, so the model
+  // above is the whole check and the next widening can find them again.
+  const statements = statementsOf(read(CAUSE_IDS));
+  for (const [index, table] of [[2, "saved_causes"], [4, "cause_reports"]] as const)
+    assert.equal(statements[index], normalize(`alter table public.${table}
+      add constraint ${table}_cause_id_check check (
+        case when cause_id ~ '^(v[23]-)?[1-9][0-9]{0,19}$'
+          then regexp_replace(cause_id, '^v[23]-', '')::numeric <= 18446744073709551615
+          else false end
+      )`));
 });
 
 test("submit_cause_report is the v2 body with only its two id patterns widened, and stays service-role only", () => {
@@ -138,6 +267,8 @@ test("submit_cause_report is the v2 body with only its two id patterns widened, 
   assert.equal(before.split("^(v2-)?").length, 2);
   assert.equal(before.split("'^v2-'").length, 2);
   assert.equal(after, before.replace("^(v2-)?", "^(v[23]-)?").replace("'^v2-'", "'^v[23]-'"));
+  // The function statement that runs is exactly this text.
+  assert.equal(statementsOf(read(CAUSE_IDS))[6], normalize(after.slice(0, -1)));
 
   // A v3 report's private evidence path passes the same path rule as a v2 one.
   const pathRule = after.match(/'\/(\[0-9a-f\][^']+)'\)/);
@@ -150,82 +281,97 @@ test("submit_cause_report is the v2 body with only its two id patterns widened, 
 
   const grants = (sql: string) => sql.match(/^(revoke all|grant execute) on function public\.submit_cause_report\(.*$/gm);
   assert.deepEqual(grants(read(CAUSE_IDS)), grants(read("20261130120000_cause_reports.sql")));
+  assert.deepEqual(statementsOf(read(CAUSE_IDS)).slice(7, 9), [
+    "revoke all on function public.submit_cause_report(uuid, text, text, text, text, text, text[]) from public, anon, authenticated",
+    "grant execute on function public.submit_cause_report(uuid, text, text, text, text, text, text[]) to service_role",
+  ]);
 });
 
 test("usdc_grants: one 100 USDC grant per user and per wallet in each network epoch, server-only", () => {
-  const sql = statements(read(GRANTS));
-  assert.match(sql, /create table if not exists public\.usdc_grants \(/);
-  assert.match(sql, /user_id uuid not null references auth\.users \(id\) on delete cascade,/);
-  assert.match(sql, /network_epoch smallint not null default 1 check \(network_epoch between 1 and 100\),/);
-  assert.match(sql, /wallet_public_key text not null check \(wallet_public_key ~ '\^G\[A-Z2-7\]\{55\}\$'\),/);
-  assert.match(sql, /network text not null default 'testnet' check \(network = 'testnet'\),/);
-  // [C7] Epoch in the key: a re-grant after a Testnet reset is a new row and the paid row stays.
-  assert.match(sql, /constraint usdc_grants_pkey primary key \(user_id, network_epoch\),/);
-  assert.match(sql, /constraint usdc_grants_wallet_epoch unique \(wallet_public_key, network_epoch\),/);
-
-  // Amount and asset are fixed by the schema: 100 Circle Testnet USDC in seven-decimal units.
-  const amount = sql.match(/amount_units text not null default '(\d+)' check \(amount_units = '(\d+)'\),/);
-  assert.ok(amount);
-  assert.equal(amount[1], amount[2]);
-  assert.equal(BigInt(amount[1]), 100n * USDC_UNITS_PER_DOLLAR);
-  const issuer = sql.match(/asset_issuer text not null default '(G[A-Z2-7]{55})'\s+check \(asset_issuer = '(G[A-Z2-7]{55})'\),/);
-  assert.ok(issuer);
-  assert.equal(issuer[1], issuer[2]);
-  assert.equal(issuer[1], source("../lib/wallet-activity.ts").match(/USDC_TESTNET_ISSUER = "(G[A-Z2-7]{55})"/)?.[1]);
-  assert.equal(issuer[1], source("../lib/server/referralPayouts.ts").match(/const USDC_ISSUER = "(G[A-Z2-7]{55})"/)?.[1]);
-
-  // The state machine of DESIGN §1.6.
-  assert.match(sql, /origin text not null check \(origin in \('signup', 'sweep', 'backfill', 'manual'\)\),/);
-  assert.match(sql, /status text not null default 'pending'\s+check \(status in \('pending', 'preparing', 'submitted', 'paid', 'failed', 'skipped'\)\),/);
-  assert.match(sql, /skip_reason text check \(skip_reason is null or skip_reason in\s+\('trustline_unauthorized', 'line_full', 'ineligible_user', 'wallet_invalid'\)\),/);
-  assert.match(sql, /with_trustline boolean,/);
-  assert.match(sql, /attempt smallint not null default 0 check \(attempt between 0 and 10\),/);
-  assert.match(sql, /transaction_hash text unique check \(transaction_hash is null or transaction_hash ~ '\^\[a-f0-9\]\{64\}\$'\),/);
-  assert.match(sql, /transaction_xdr text check \(transaction_xdr is null or octet_length\(transaction_xdr\) between 1 and 8192\),/);
-  assert.match(sql, /previous_hashes text\[\] not null default '\{\}' check \(cardinality\(previous_hashes\) <= 10\),/);
-  assert.match(sql, /constraint usdc_grants_lease check \(\(lease_token is null\) = \(lease_until is null\)\),/);
-  // Hash and XDR are saved before submission, so every submitted, paid or failed row keeps its envelope.
-  assert.match(sql, /constraint usdc_grants_tx_state check \(\s+\(status in \('pending', 'preparing', 'skipped'\) and transaction_hash is null and transaction_xdr is null\s+and treasury_public_key is null\)\s+or \(status in \('submitted', 'paid', 'failed'\) and transaction_hash is not null and transaction_xdr is not null\s+and treasury_public_key is not null\)\s+\),/);
-  assert.match(sql, /constraint usdc_grants_skip check \(\(status = 'skipped'\) = \(skip_reason is not null\)\)/);
-  assert.match(sql, /create index if not exists usdc_grants_open_idx on public\.usdc_grants \(status, updated_at\)\s+where status in \('pending', 'preparing', 'submitted'\);/);
+  const statements = statementsOf(read(GRANTS));
+  // The whole table, pinned. [C7] network_epoch is in both keys and has no default, so every insert names it.
+  // user_id has no foreign key (no cascade can delete a paid row). Every hash in previous_hashes cost an attempt,
+  // and submitted_at feeds the [C5] daily cap. Hash and XDR are saved before submission, so every submitted, paid
+  // or failed row keeps its envelope.
+  assert.equal(statements[1], normalize(`create table if not exists public.usdc_grants (
+    user_id uuid not null,
+    network_epoch smallint not null check (network_epoch between 1 and 100),
+    wallet_public_key text not null check (wallet_public_key ~ '^G[A-Z2-7]{55}$'),
+    network text not null default 'testnet' check (network = 'testnet'),
+    asset_issuer text not null default '${USDC_TESTNET_ISSUER}'
+      check (asset_issuer = '${USDC_TESTNET_ISSUER}'),
+    amount_units text not null default '${100n * USDC_UNITS_PER_DOLLAR}' check (amount_units = '${100n * USDC_UNITS_PER_DOLLAR}'),
+    origin text not null check (origin in ('signup', 'sweep', 'backfill', 'manual')),
+    status text not null default 'pending'
+      check (status in ('pending', 'preparing', 'submitted', 'paid', 'failed', 'skipped')),
+    skip_reason text check (skip_reason is null or skip_reason in
+      ('trustline_unauthorized', 'line_full', 'ineligible_user', 'wallet_invalid')),
+    with_trustline boolean,
+    attempt smallint not null default 0 check (attempt between 0 and 10),
+    treasury_public_key text check (treasury_public_key is null or treasury_public_key ~ '^G[A-Z2-7]{55}$'),
+    transaction_hash text unique check (transaction_hash is null or transaction_hash ~ '^[a-f0-9]{64}$'),
+    transaction_xdr text check (transaction_xdr is null or octet_length(transaction_xdr) between 1 and 8192),
+    previous_hashes text[] not null default '{}' check (cardinality(previous_hashes) <= 10),
+    lease_token uuid,
+    lease_until timestamptz,
+    submitted_at timestamptz,
+    created_at timestamptz not null default now(),
+    updated_at timestamptz not null default now(),
+    constraint usdc_grants_pkey primary key (user_id, network_epoch),
+    constraint usdc_grants_wallet_epoch unique (wallet_public_key, network_epoch),
+    constraint usdc_grants_lease check ((lease_token is null) = (lease_until is null)),
+    constraint usdc_grants_tx_state check (
+      (status in ('pending', 'preparing', 'skipped') and transaction_hash is null and transaction_xdr is null
+        and treasury_public_key is null)
+      or (status in ('submitted', 'paid', 'failed') and transaction_hash is not null and transaction_xdr is not null
+        and treasury_public_key is not null)
+    ),
+    constraint usdc_grants_skip check ((status = 'skipped') = (skip_reason is not null)),
+    constraint usdc_grants_hashes_per_attempt check (cardinality(previous_hashes) <= attempt),
+    constraint usdc_grants_submitted_at check (status not in ('submitted', 'paid', 'failed') or submitted_at is not null)
+  )`));
+  assert.equal(USDC_TESTNET_ISSUER, "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5", "Circle Testnet USDC");
+  assert.equal(100n * USDC_UNITS_PER_DOLLAR, 1_000_000_000n, "100 USDC in seven-decimal units");
 
   // Closed to every client role; the server writes with the service role and never deletes.
-  assert.match(sql, /alter table public\.usdc_grants enable row level security;/);
-  assert.match(sql, /revoke all on public\.usdc_grants from public, anon, authenticated, service_role;/);
-  assert.match(sql, /grant select, insert, update on public\.usdc_grants to service_role;/);
-  assert.equal(sql.match(/\bgrant\b/g)?.length, 1);
-  assert.match(sql, /create policy "usdc_grants_no_client_access" on public\.usdc_grants as restrictive\nfor all to anon, authenticated using \(false\) with check \(false\);/);
+  assert.deepEqual(statements.slice(2, 8), [
+    "create index if not exists usdc_grants_open_idx on public.usdc_grants (status, updated_at) where status in ('pending', 'preparing', 'submitted')",
+    "alter table public.usdc_grants enable row level security",
+    "revoke all on public.usdc_grants from public, anon, authenticated, service_role",
+    "grant select, insert, update on public.usdc_grants to service_role",
+    "drop policy if exists \"usdc_grants_no_client_access\" on public.usdc_grants",
+    "create policy \"usdc_grants_no_client_access\" on public.usdc_grants as restrictive for all to anon, authenticated using (false) with check (false)",
+  ]);
 
   // No second treasury lock: grants share referral_reward_treasury_lock (one treasury sequence).
-  assert.doesNotMatch(sql, /lock/i);
+  assert.doesNotMatch(executable(read(GRANTS)), /lock/i);
   const referral = read("20261127100500_referral_testnet_rewards.sql");
   assert.match(referral, /create table public\.referral_reward_treasury_lock \(/);
   assert.match(referral, /grant select, update on public\.referral_reward_treasury_lock to service_role;/);
 });
 
 test("market_price_history: one positive XLM/USD price per whole UTC hour, server-only", () => {
-  const sql = statements(read(PRICES));
-  assert.match(sql, /create table if not exists public\.market_price_history \(/);
-  assert.match(sql, /asset text not null check \(asset = 'XLM'\),/);
-  assert.match(sql, /bucket_start timestamptz not null\s+check \(date_trunc\('hour', bucket_start at time zone 'UTC'\) = bucket_start at time zone 'UTC'\),/);
-  assert.match(sql, /usd numeric\(20, 10\) not null check \(usd > 0\),/);
-  assert.match(sql, /source text not null default 'coingecko' check \(source = 'coingecko'\),/);
-  assert.match(sql, /fetched_at timestamptz not null default now\(\),/);
-  assert.match(sql, /constraint market_price_history_pkey primary key \(asset, bucket_start\)/);
-  assert.doesNotMatch(sql, /\b(float|real|double precision)\b/i, "prices are numeric, never float");
-  assert.match(sql, /alter table public\.market_price_history enable row level security;/);
-  assert.match(sql, /revoke all on public\.market_price_history from public, anon, authenticated, service_role;/);
-  assert.match(sql, /grant select, insert, update on public\.market_price_history to service_role;/);
-  assert.equal(sql.match(/\bgrant\b/g)?.length, 1);
-  assert.match(sql, /create policy "market_price_history_no_client_access" on public\.market_price_history as restrictive\nfor all to anon, authenticated using \(false\) with check \(false\);/);
+  const statements = statementsOf(read(PRICES));
+  assert.deepEqual(statements.slice(1, 7), [
+    normalize(`create table if not exists public.market_price_history (
+      asset text not null check (asset = 'XLM'),
+      bucket_start timestamptz not null
+        check (date_trunc('hour', bucket_start at time zone 'UTC') = bucket_start at time zone 'UTC'),
+      usd numeric(20, 10) not null check (usd > 0),
+      source text not null default 'coingecko' check (source = 'coingecko'),
+      fetched_at timestamptz not null default now(),
+      constraint market_price_history_pkey primary key (asset, bucket_start)
+    )`),
+    "alter table public.market_price_history enable row level security",
+    "revoke all on public.market_price_history from public, anon, authenticated, service_role",
+    "grant select, insert, update on public.market_price_history to service_role",
+    "drop policy if exists \"market_price_history_no_client_access\" on public.market_price_history",
+    "create policy \"market_price_history_no_client_access\" on public.market_price_history as restrictive for all to anon, authenticated using (false) with check (false)",
+  ]);
 });
 
-test("the optional donate index serves the confirmed-donation reads exactly", () => {
-  const sql = statements(read(DONATE_INDEX));
-  assert.match(sql, /create index if not exists cause_campaign_v2_operations_confirmed_donate_idx\s+on public\.cause_campaign_v2_operations \(contract_id, campaign_id, confirmed_at desc\)\s+where action = 'donate' and status = 'confirmed';/);
-  assert.doesNotMatch(sql, /\bunique\b/i, "a plain index, so it can never refuse a write");
-  for (const reader of ["../lib/server/causeV2Activity.ts", "../lib/server/causeV2Ticker.ts"])
-    assert.match(source(reader),
-      /\.eq\("contract_id", contractId\)\.eq\("campaign_id", campaignId\)\.eq\("action", "donate"\)\.eq\("status", "confirmed"\)\s+\.order\("confirmed_at", \{ ascending: false \}\)/,
-      reader);
+test("the optional donate index is a plain partial index on the confirmed-donation read", () => {
+  assert.equal(statementsOf(read(DONATE_INDEX))[1], normalize(`create index if not exists cause_campaign_v2_operations_confirmed_donate_idx
+    on public.cause_campaign_v2_operations (contract_id, campaign_id, confirmed_at desc)
+    where action = 'donate' and status = 'confirmed'`));
 });
