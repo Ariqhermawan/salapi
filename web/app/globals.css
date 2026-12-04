@@ -47,62 +47,152 @@ html[data-local-preview="true"] .sl-appbar-trailing{margin-left:auto}
   --font-sans: var(--font-geist-sans), system-ui, sans-serif;
 }
 
-/* The app tokens follow the selected theme at the document root. */
-:root {
+/* ── Colour tokens: the v4.2 source's tokens.css, Light and Dark, under the app's --sl-* names ──────
+   html[data-theme] follows the look chosen in You › Appearance (lib/ui/theme.ts); it is set before the first paint
+   (app/layout.tsx). Light is the default for anyone who never chose. Each line names the source token it carries.
+   A few Light values are the live app's own and stay as they were (marked "live"); every Dark value is the source's.
+   Components use names only: a colour typed into a shared component is a bug (scripts/dark-theme.test.mts). */
+:root, [data-theme="light"] {
   color-scheme: light;
   --font-geist-sans: "Outfit Variable";
   --font-geist-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
-  --sl-canvas: #f7f7f7;
-  --sl-surface: #fff;
-  --sl-surface-alt: #f7f7f7;
-  --sl-ink: #171717;
-  --sl-sub: #5c5c5c;
-  --sl-line: #ebebeb;
-  --sl-primary: #335cff;
-  --sl-primary-pressed: #2547d0;
-  --sl-glass-line: #1717170f;
-  --sl-glass-fill: #ffffffa6;
-  --sl-card-shadow: 0 0 0 1px rgb(23 23 23 / 0.02), 0 1px 1px -0.5px rgb(23 23 23 / 0.04), 0 3px 3px -1.5px rgb(23 23 23 / 0.04), 0 6px 6px -3px rgb(23 23 23 / 0.04), 0 10px 10px -5px rgb(23 23 23 / 0.02);
-  --sl-shadow-sm: 0 1px 2px rgb(10 13 20 / 0.03);
-  --sl-glass-shadow: 0 10px 28px -10px #17171738, 0 2px 6px #1717170f;
-  --sl-tint: #ebf1ff;
-  --sl-success: #1daf61;
-  --sl-success-tint: #e3f7ec;
-  --sl-warning: #92400e;
-  --sl-warning-tint: #fff3eb;
-  --sl-danger: #b42318;
+  --sl-stage: #f7f7f7;            /* --stage, the room beside the phone on a wide screen (live; source #e8e8e8) */
+  --sl-canvas: #f7f7f7;           /* --page */
+  --sl-page-top: #ffffff;         /* --page-top, where Home's Light gradient starts */
+  --sl-base: #ffffff;             /* --bg-white-0 */
+  --sl-surface: #ffffff;          /* --card */
+  --sl-surface-alt: #f7f7f7;      /* --bg-weak-50 */
+  --sl-fill: #ebebeb;             /* --bg-soft-200: segmented track, sheet handle, progress track */
+  --sl-well: #f7f7f7;             /* --well: a stat box or an empty cover inside a card */
+  --sl-ink: #171717;              /* --text-strong-950 */
+  --sl-sub: #5c5c5c;              /* --text-sub-600 */
+  --sl-soft: #a3a3a3;             /* --text-soft-400: placeholders, chevrons */
+  --sl-disabled: #d1d1d1;         /* --icon-disabled-300 */
+  --sl-line: #ebebeb;             /* --stroke-soft-200: card border, dividers */
+  --sl-primary: #335cff;          /* --primary-base */
+  --sl-primary-pressed: #2547d0;  /* --grad-top */
+  --sl-grad-top: #2547d0;         /* --grad-top: the main button, the + tab, the balance card */
+  --sl-grad-bottom: #4d82ff;      /* --grad-bottom */
+  --sl-tint: #ebf1ff;             /* --information-lighter */
+  --sl-primary-10: #476cff1a;     /* --alpha-primary-10: the lit tab, icon badges, presets */
+  --sl-white-16: #ffffff29;       /* --alpha-white-16 */
+  --sl-success: #1daf61;          /* --success-base (live; source Light #1fc16b) */
+  --sl-success-tint: #e3f7ec;     /* --success-lighter */
+  --sl-warning: #92400e;          /* warning text on its tint (live, 6.5:1; source --warning-base #fa7319) */
+  --sl-warning-base: #fa7319;     /* --warning-base: warning borders and icons */
+  --sl-warning-tint: #fff3eb;     /* --warning-lighter */
+  --sl-away: #f6b51e;             /* --away-base: a wait */
+  --sl-away-tint: #fffaeb;        /* --away-lighter */
+  --sl-faded-tint: #f5f5f5;       /* --faded-lighter */
+  --sl-danger: #b42318;           /* error text (live) */
+  --sl-on-danger: #ffffff;
+  --sl-overlay: #3333333d;        /* --overlay-gray: under a sheet */
+  --sl-glass-fill: #ffffffa6;     /* --glass-fill: the back button */
+  --sl-glass-hair: #1717170f;     /* --glass-hair: the back button's edge (live; source stroke/soft-200) */
+  --sl-glass-rim: #ffffff29;      /* --glass-rim: the top highlight of every glass control */
+  --sl-glass-line: #1717170f;     /* --nav-border: the tab bar's and the pinned bar's edge */
+  --sl-nav-fill: #ffffffd9;       /* --nav-fill: the tab bar's glass, 85% white (DESIGN.md "Glass") */
+  --sl-glass-shadow: 0 10px 28px -10px rgb(23 23 23 / 0.22), 0 2px 6px rgb(23 23 23 / 0.06); /* --nav-shadow */
+  --sl-card-shadow: 0 0 0 1px rgb(23 23 23 / 0.02), 0 1px 1px -0.5px rgb(23 23 23 / 0.04), 0 3px 3px -1.5px rgb(23 23 23 / 0.04), 0 6px 6px -3px rgb(23 23 23 / 0.04), 0 10px 10px -5px rgb(23 23 23 / 0.02); /* --card-shadow: card-shadow/small */
+  --sl-shadow-sm: 0 1px 2px rgb(10 13 20 / 0.03); /* --xs-shadow */
+  --sl-segmented-shadow: 0 6px 10px #0e121b0f, 0 2px 4px #0e121b08; /* --segmented-shadow */
+  --sl-alert-shadow: 0 96px 96px -32px rgb(51 51 51 / 0.12), 0 48px 48px -24px rgb(51 51 51 / 0.08), 0 24px 24px -12px rgb(51 51 51 / 0.08), 0 12px 12px -6px rgb(51 51 51 / 0.08), 0 6px 6px -3px rgb(51 51 51 / 0.08), 0 3px 3px -1.5px rgb(51 51 51 / 0.04), 0 1px 1px 0.5px rgb(51 51 51 / 0.08); /* --alert-shadow */
+  --sl-title-end: #404040;        /* --title-end: the end of a title's gradient */
+  --sl-img-outline: rgb(0 0 0 / 0.1); /* --img-outline: the hairline on photos */
+  --sl-toast: #171717;            /* .toast: the text colour as the fill in Light */
+  --sl-toast-ink: #ffffff;
+  --sl-toast-shadow: none;
+  --sl-field: #f7f7f7;            /* .input: a field is a well in its card, the page colour (ariq-review.css) */
+  --sl-field-line: #ebebeb;       /* .input border: --stroke-soft-200 */
+  --sl-skel: #e6e8ee;             /* loading shimmer (live; the source draws no skeleton) */
+  --sl-skel-shine: #f2f4f8;
+  --sl-focus: #335cff;            /* :focus-visible ring, --primary-base (source index.css) */
+  --sl-trust: #0e1730;            /* .og-trust: Salapi's navy block (ariq-review.css) */
+  --sl-pattern: #335cff;          /* the wave mesh at the top of every screen but Home (ariq-review.css .phone::before) */
 }
 [data-theme="dark"] {
   color-scheme: dark;
+  --sl-stage: #0d0d0d;
   --sl-canvas: #171717;
-  --sl-surface: #1c1c1c;
+  --sl-page-top: #171717;
+  --sl-base: #171717;
+  --sl-surface: #1c1c1c;          /* Dark cards sit one step above the page (DESIGN.md "Elevation") */
   --sl-surface-alt: #262626;
-  --sl-ink: #fff;
+  --sl-fill: #333333;
+  --sl-well: #171717;
+  --sl-ink: #ffffff;
   --sl-sub: #a3a3a3;
-  --sl-line: #333;
+  --sl-soft: #7b7b7b;
+  --sl-disabled: #5c5c5c;
+  --sl-line: #262626;
   --sl-primary: #4d82ff;
   --sl-primary-pressed: #2547d0;
-  --sl-glass-line: #ffffff14;
-  --sl-glass-fill: #1c1c1ccc;
-  --sl-card-shadow: 0 1px 1px -0.5px rgb(0 0 0 / 0.24), 0 3px 3px -1.5px rgb(0 0 0 / 0.24), 0 6px 6px -3px rgb(0 0 0 / 0.2), 0 10px 10px -5px rgb(0 0 0 / 0.12);
-  --sl-shadow-sm: 0 1px 2px rgb(10 13 20 / 0.03);
-  --sl-glass-shadow: 0 10px 28px -10px #0009, 0 2px 6px #0005;
+  --sl-grad-top: #2547d0;
+  --sl-grad-bottom: #4d82ff;
   --sl-tint: #476cff29;
+  --sl-primary-10: #476cff1a;
+  --sl-white-16: #ffffff29;
   --sl-success: #1daf61;
   --sl-success-tint: #1fc16b1a;
-  --sl-warning: #f6b51e;
-  --sl-warning-tint: #fbc64b29;
-  --sl-danger: #ffb4aa;
-  --color-ink: #fff;
+  --sl-warning: #fa7319;          /* the source's warning orange, 4.8:1 on the Dark tint (its Dark base #e16614 is 3.9) */
+  --sl-warning-base: #e16614;
+  --sl-warning-tint: #fa731929;
+  --sl-away: #f6b51e;
+  --sl-away-tint: #fbc64b29;
+  --sl-faded-tint: #a3a3a31a;
+  --sl-danger: #ff8994;           /* the source's Dark red (.last-day) */
+  --sl-on-danger: #171717;
+  --sl-overlay: #0000008f;
+  --sl-glass-fill: #1c1c1ccc;
+  --sl-glass-hair: transparent;   /* Dark glass: the highlight only, no hairline */
+  --sl-glass-rim: #ffffff29;
+  --sl-glass-line: #ffffff14;
+  --sl-nav-fill: #1c1c1ce0;       /* the card colour at 88% (DESIGN.md "Glass"; scripts/dark-theme.test.mts) */
+  --sl-glass-shadow: 0 10px 28px -10px rgb(0 0 0 / 0.6), 0 2px 6px rgb(0 0 0 / 0.3);
+  --sl-card-shadow: 0 1px 1px -0.5px rgb(0 0 0 / 0.24), 0 3px 3px -1.5px rgb(0 0 0 / 0.24), 0 6px 6px -3px rgb(0 0 0 / 0.2), 0 10px 10px -5px rgb(0 0 0 / 0.12); /* card-shadow/small-dark */
+  --sl-shadow-sm: 0 1px 2px rgb(10 13 20 / 0.03);
+  --sl-segmented-shadow: 0 6px 10px #0e121b0f, 0 2px 4px #0e121b08;
+  --sl-alert-shadow: 0 96px 96px -32px rgb(0 0 0 / 0.32), 0 48px 48px -24px rgb(0 0 0 / 0.24), 0 24px 24px -12px rgb(0 0 0 / 0.24), 0 12px 12px -6px rgb(0 0 0 / 0.24), 0 6px 6px -3px rgb(0 0 0 / 0.24), 0 3px 3px -1.5px rgb(0 0 0 / 0.12), 0 1px 1px 0.5px rgb(0 0 0 / 0.24);
+  --sl-title-end: #d1d1d1;
+  --sl-img-outline: rgb(255 255 255 / 0.1);
+  --sl-toast: #333333;            /* a raised dark surface, never the inverted white pill (ariq-review.css) */
+  --sl-toast-ink: #ffffff;
+  --sl-toast-shadow: inset 0 0 0 1px #ffffff14, 0 8px 24px -6px #00000066;
+  --sl-field: #171717;            /* the page colour with a lighter border, a well inside its card */
+  --sl-field-line: #333333;
+  --sl-skel: #262626;
+  --sl-skel-shine: #333333;
+  --sl-focus: #4d82ff;
+  --sl-trust: #16224a;
+  --sl-pattern: #9db0ff;          /* the brand blue is too deep to read as lines on the Dark page, so it is drawn lighter */
+  /* Tailwind's colour names (@theme above) follow the same tokens. */
+  --color-ink: #ffffff;
   --color-slate: #a3a3a3;
-  --color-hairline: #333;
+  --color-hairline: #262626;
   --color-canvas: #171717;
   --color-surface: #1c1c1c;
   --color-action: #4d82ff;
   --color-action-deep: #2547d0;
+  --color-money: #1daf61;
+  --color-warn: #fa7319;
 }
 .sl-show-dark, [data-theme="dark"] .sl-show-light { display:none; }
 [data-theme="dark"] .sl-show-dark { display:inline-flex; }
+/* Empty-state drawings (DESIGN.md "A page-level empty state leads with a gray illustration"): each has a Light file and
+   a `-dark` file and the theme picks, at the same opacity (source index.css `.empty-art .on-dark`). Swapped here by file
+   name, so every screen that draws one, through next/image or a plain <img>, gets the Dark file at once. */
+[data-theme="dark"] img[src*="empty-activity.png"] { content: url("/illustrations/empty-activity-dark.png"); }
+[data-theme="dark"] img[src*="empty-bell.png"] { content: url("/illustrations/empty-bell-dark.png"); }
+[data-theme="dark"] img[src*="empty-causes.png"] { content: url("/illustrations/empty-causes-dark.png"); }
+[data-theme="dark"] img[src*="empty-donations.png"] { content: url("/illustrations/empty-donations-dark.png"); }
+[data-theme="dark"] img[src*="empty-missing.png"] { content: url("/illustrations/empty-missing-dark.png"); }
+[data-theme="dark"] img[src*="empty-offline.png"] { content: url("/illustrations/empty-offline-dark.png"); }
+[data-theme="dark"] img[src*="empty-rooms.png"] { content: url("/illustrations/empty-rooms-dark.png"); }
+[data-theme="dark"] img[src*="empty-search.png"] { content: url("/illustrations/empty-search-dark.png"); }
+[data-theme="dark"] img[src*="empty-updates.png"] { content: url("/illustrations/empty-updates-dark.png"); }
+[data-theme="dark"] img[src*="empty-wallet.png"] { content: url("/illustrations/empty-wallet-dark.png"); }
+/* A theme switch should not fire every colour transition on the page (source index.css; lib/ui/theme.ts). */
+[data-switching] *, [data-switching] *::before, [data-switching] *::after { transition: none !important; }
 @layer base {
   html {
     -webkit-text-size-adjust: 100%;
@@ -119,7 +209,7 @@ html[data-local-preview="true"] .sl-appbar-trailing{margin-left:auto}
     font: inherit;
   }
   ::placeholder {
-    color: #9aa3b2;
+    color: var(--sl-soft);
   }
   .tabular {
     font-variant-numeric: tabular-nums;
@@ -158,9 +248,9 @@ html[data-local-preview="true"] .sl-appbar-trailing{margin-left:auto}
   }
   .s-input {
     width: 100%;
-    background: #fff;
+    background: var(--sl-field);
     color: var(--color-ink);
-    border: 1px solid #d6dae3;
+    border: 1px solid var(--sl-field-line);
     border-radius: 0.75rem;
     padding: 0.75rem 0.9rem;
     font-size: 0.95rem;
@@ -168,7 +258,7 @@ html[data-local-preview="true"] .sl-appbar-trailing{margin-left:auto}
   }
   .s-input:focus {
     border-color: var(--color-action);
-    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15);
+    box-shadow: 0 0 0 3px var(--sl-primary-10);
   }
   .s-btn {
     width: 100%;
@@ -183,7 +273,7 @@ html[data-local-preview="true"] .sl-appbar-trailing{margin-left:auto}
   .s-btn:active:not(:disabled) { scale: .96; }
   @media (hover: hover) and (pointer: fine) {
     .s-btn:hover {
-      background: #1740b8;
+      filter: brightness(.92);
     }
   }
   .s-btn:disabled {
@@ -192,7 +282,7 @@ html[data-local-preview="true"] .sl-appbar-trailing{margin-left:auto}
   .s-btn-ghost {
     border: 1px solid var(--color-hairline);
     color: var(--color-ink);
-    background: #fff;
+    background: var(--sl-surface);
     border-radius: 0.75rem;
     padding: 0.85rem 1rem;
     font-size: 0.9rem;
@@ -242,7 +332,7 @@ html[data-local-preview="true"] .sl-appbar-trailing{margin-left:auto}
   background: linear-gradient(
     90deg,
     transparent,
-    rgba(255, 255, 255, 0.65),
+    color-mix(in srgb, var(--sl-surface) 65%, transparent),
     transparent
   );
   animation: s-shimmer 1.4s infinite;
@@ -261,7 +351,7 @@ html[data-local-preview="true"] .sl-appbar-trailing{margin-left:auto}
 @keyframes sl-tick { 0%,100% { transform: scale(1) } 50% { transform: scale(1.18) } }
 .sl-tick { animation: sl-tick .6s cubic-bezier(.4,1.8,.4,1) both; }
 @keyframes sl-shimmer { 0% { background-position: -200% 0 } 100% { background-position: 200% 0 } }
-.sl-skel { background: linear-gradient(90deg,#E6E8EE 0%,#F2F4F8 50%,#E6E8EE 100%); background-size: 200% 100%; animation: sl-shimmer 1.4s linear infinite; }
+.sl-skel { background: linear-gradient(90deg,var(--sl-skel) 0%,var(--sl-skel-shine) 50%,var(--sl-skel) 100%); background-size: 200% 100%; animation: sl-shimmer 1.4s linear infinite; }
 @keyframes sl-pulse { 0%,100% { opacity: 1 } 50% { opacity: .55 } }
 .sl-pulse { animation: sl-pulse 1.6s ease-in-out infinite; }
 @keyframes sl-spin { to { transform: rotate(360deg) } }
@@ -276,10 +366,10 @@ html[data-local-preview="true"] .sl-appbar-trailing{margin-left:auto}
 
 /* ── Desktop browser frame — the app as a phone on a calm dark backdrop.
    Mobile is untouched (full-screen app); this only kicks in ≥1024px. ── */
-.sl-shell { background: var(--sl-canvas); }
+.sl-shell { background: var(--sl-stage); }
 @media (min-width: 1024px) {
   body {
-    background: var(--sl-canvas);
+    background: var(--sl-stage);
   }
 }
 
@@ -299,11 +389,11 @@ html[data-local-preview="true"] .sl-appbar-trailing{margin-left:auto}
 /* Quiet blue-white surfaces and visible interaction states. */
 /* Keep fixed app dialogs inside this visible frame, not the scrolled route
    or the desktop marketing viewport. Container queries alone do not do this. */
-.sl-app-frame { position:relative; isolation:isolate; background:var(--sl-canvas); color:var(--sl-ink); box-shadow:0 28px 80px -30px rgba(0,7,20,.65); container-type:inline-size; contain:layout; }
-.sl-main { position:relative; scrollbar-width: thin; scrollbar-color: #ccd7e8 transparent; scroll-behavior: smooth; background:var(--sl-canvas); }
+.sl-app-frame { position:relative; isolation:isolate; background:var(--sl-canvas); color:var(--sl-ink); box-shadow:0 28px 80px -30px rgb(0 7 20 / .65); container-type:inline-size; contain:layout; }
+.sl-main { position:relative; scrollbar-width: thin; scrollbar-color: var(--sl-fill) transparent; scroll-behavior: smooth; background:var(--sl-canvas); }
 .sl-app-frame:has(> .sl-preview-banner)::before {
   content:""; position:absolute; z-index:0; inset:0 0 auto; height:320px; pointer-events:none;
-  background:#335cff;
+  background:var(--sl-pattern);
   -webkit-mask:url('/illustrations/home-card-pattern.png') center / 100% 100% no-repeat,linear-gradient(180deg,#000 20%,transparent);
   -webkit-mask-composite:source-in;
   mask:url('/illustrations/home-card-pattern.png') center / 100% 100% no-repeat,linear-gradient(180deg,#000 20%,transparent);
@@ -331,7 +421,7 @@ html[data-local-preview="true"] .sl-state-enter { position:relative; z-index:1; 
 }
 .sl-preview-status-spacer { flex:none; height:0; }
 .sl-prototype-statusbar,.sl-preview-island,.sl-preview-device-button,.sl-preview-home-indicator { display:none; }
-html[data-theme="light"] .sl-app-frame:has([data-testid="home-dashboard"],[data-testid="prototype-home"]) .sl-prototype-statusbar { background:#fff; }
+html[data-theme="light"] .sl-app-frame:has([data-testid="home-dashboard"],[data-testid="prototype-home"]) .sl-prototype-statusbar { background:var(--sl-page-top); }
 /* The landing shows a simulated status bar only inside its desktop handset. */
 html[data-landing-embed="framed"] .sl-prototype-statusbar { position:absolute; inset:0 0 auto; z-index:8; display:flex; height:54px; align-items:center; justify-content:space-between; padding:8px 34px 0 57px; color:var(--sl-ink); pointer-events:none; }
 html[data-landing-embed="framed"] .sl-prototype-statusbar svg { flex:none; }
@@ -342,23 +432,20 @@ html[data-landing-embed="framed"] .sl-preview-island { position:absolute; top:25
 html[data-landing-embed="framed"] .sl-preview-home-indicator { position:absolute; bottom:8px; left:50%; z-index:9; display:block; width:134px; height:5px; translate:-50% 0; border-radius:99px; background:var(--sl-ink); opacity:.55; pointer-events:none; }
 html[data-landing-embed="framed"] .sl-app-frame-preview .sl-tabbar { bottom:22px; }
 .sl-app-frame-preview::before {
-  content:""; position:absolute; z-index:0; inset:0 0 auto; height:320px; pointer-events:none; background:#335cff;
+  content:""; position:absolute; z-index:0; inset:0 0 auto; height:320px; pointer-events:none; background:var(--sl-pattern);
   -webkit-mask:url('/illustrations/home-card-pattern.png') center / 100% 100% no-repeat,linear-gradient(180deg,#000 20%,transparent);
   -webkit-mask-composite:source-in; mask:url('/illustrations/home-card-pattern.png') center / 100% 100% no-repeat,linear-gradient(180deg,#000 20%,transparent); mask-composite:intersect;
 }
 .sl-app-frame-preview:has([data-testid="prototype-home"],[data-testid="home-dashboard"])::before { content:none; }
 .sl-app-frame-preview > .sl-main { background:transparent; }
-.sl-preview-banner { display:flex; align-items:center; justify-content:center; gap:7px; flex-shrink:0; padding:7px 10px; background:#e7effe; color:#244c91; font-size:10px; font-weight:650; letter-spacing:.02em; border-bottom:1px solid #d5e3fb; }
-.sl-preview-dot { width:5px; height:5px; border-radius:50%; background:#2563eb; }
-[data-theme="dark"] .sl-preview-banner { background:#262626; color:#a3a3a3; border-color:#333; }
-[data-theme="dark"] .sl-preview-dot { background:#4d82ff; }
-.sl-skip { position:fixed; left:16px; top:-80px; z-index:999; padding:12px 18px; border-radius:12px; background:#fff; color:#1d4ed8; border:2px solid #2563eb; }
+.sl-preview-banner { display:flex; align-items:center; justify-content:center; gap:7px; flex-shrink:0; padding:7px 10px; background:var(--sl-tint); color:var(--sl-primary); font-size:10px; font-weight:650; letter-spacing:.02em; border-bottom:1px solid #d5e3fb; }
+.sl-preview-dot { width:5px; height:5px; border-radius:50%; background:var(--sl-primary); }
+.sl-skip { position:fixed; left:16px; top:-80px; z-index:999; padding:12px 18px; border-radius:12px; background:var(--sl-surface); color:var(--sl-primary); border:2px solid var(--sl-focus); }
 .sl-skip:focus { top:16px; }
-[data-theme="dark"] .sl-skip { background:#1c1c1c; color:#8db0ff; border-color:#4d82ff; }
-:where(a,button,input,select,textarea,[tabindex]):focus-visible { outline:3px solid #2563eb; outline-offset:3px; }
+:where(a,button,input,select,textarea,[tabindex]):focus-visible { outline:3px solid var(--sl-focus); outline-offset:3px; }
 button { touch-action:manipulation; }
 button:not(:disabled), a, [role=button]:not([aria-disabled=true]) { cursor:pointer; }
-input,textarea,select { accent-color:#2563eb; }
+input,textarea,select { accent-color:var(--sl-primary); }
 input:disabled,button:disabled { cursor:not-allowed; }
 /* Press feedback (DESIGN.md "Motion", 2026-12-02): a button scales to 0.96, a tappable card to 0.98, a full-width row
    with divider lines dims to 0.7, each a 150 ms ease-out transition so a release mid-press runs back. A disabled
@@ -370,26 +457,26 @@ input:disabled,button:disabled { cursor:not-allowed; }
 .sl-btn { transition:scale 150ms ease-out; }
 .sl-btn:active:not(:disabled) { scale:.96; }
 @media (hover:hover) and (pointer:fine) {
-  .sl-row[role=button]:hover { background:#f5f8fe; }
-  [data-theme="dark"] .sl-row[role=button]:hover { background:#262626; }
+  .sl-row[role=button]:hover { background:var(--sl-surface-alt); }
   .sl-btn:hover:not(:disabled) { filter:brightness(.96); }
-  .sl-marketing-links a:hover { border-color:#335cff; background:#fff; }
+  .sl-marketing-links a:hover { border-color:var(--sl-primary); background:var(--sl-surface); }
   .sl-lift:hover { transform:translateY(-3px); }
 }
 .sl-tabbar {
   position:absolute; inset:auto 16px calc(12px + env(safe-area-inset-bottom, 0px)) 16px;
   z-index:20; display:grid; align-items:center; height:64px; padding:0 6px;
   border-radius:32px; border:1px solid var(--sl-glass-line);
-  /* Glass with a tint strong enough for the grey labels over any page (DESIGN.md "Glass", 2026-12-02): 85% white. */
-  background:#ffffffd9; -webkit-backdrop-filter:blur(20px) saturate(1.6); backdrop-filter:blur(20px) saturate(1.6);
-  box-shadow:inset 0 1px #ffffff29, inset 0 -2px 6px #0e121b17, var(--sl-glass-shadow);
+  /* Glass with a tint strong enough for the grey labels over any page (DESIGN.md "Glass", 2026-12-02): 85% white in
+     Light, the card colour at 88% in Dark (--sl-nav-fill; scripts/dark-theme.test.mts holds the 4.5 to 1). */
+  background:var(--sl-nav-fill); -webkit-backdrop-filter:blur(20px) saturate(1.6); backdrop-filter:blur(20px) saturate(1.6);
+  box-shadow:inset 0 1px var(--sl-glass-rim), inset 0 -2px 6px rgb(14 18 27 / .09), inset 0 0 3px rgb(14 18 27 / .05), var(--sl-glass-shadow);
 }
 .sl-tabbar-tab {
   position:relative; display:flex; flex-direction:column; align-items:center; justify-content:center;
   gap:2px; min-width:0; height:52px; border-radius:26px; color:var(--sl-sub);
   font-size:14px; font-weight:500; line-height:18px;
 }
-.sl-tabbar-tab[aria-current="page"] { color:var(--sl-primary); background:#476cff1a; }
+.sl-tabbar-tab[aria-current="page"] { color:var(--sl-primary); background:var(--sl-primary-10); }
 .sl-tabbar-tab:focus-visible { outline:2px solid var(--sl-primary); outline-offset:2px; }
 /* The centre word stays on one line (source `.tab-campaign { white-space: nowrap }`): a two-word label such as
    Indonesian "Galang dana" must not wrap, or its first word rises under the round + button. */
@@ -402,7 +489,7 @@ input:disabled,button:disabled { cursor:not-allowed; }
 .sl-tabbar-create {
   position:absolute; top:-20px; left:50%; translate:-50% 0;
   width:54px; height:54px; display:grid; place-items:center; border-radius:50%;
-  background:linear-gradient(180deg,#2547d0,#4d82ff); color:#fff; box-shadow:0 6px 14px -4px #2547d080;
+  background:linear-gradient(180deg,var(--sl-grad-top),var(--sl-grad-bottom)); color:#fff; box-shadow:0 6px 14px -4px #2547d080;
 }
 /* TopFade (components/AppShell.tsx, source `.top-fade`): once a top bar has scrolled, the progressive blur grows down
    behind it and runs 48 px past it, so the bar sits in the stronger part of the ramp. A top bar opts in with
@@ -411,25 +498,25 @@ input:disabled,button:disabled { cursor:not-allowed; }
 /* Figma 17 keeps the status bar and the home indicator over the offline screen. */
 .sl-app-frame:has([data-testid="offline-overlay"]) :is(.sl-prototype-statusbar,.sl-preview-home-indicator) { z-index:111; }
 .sl-appbar h1 { text-wrap:balance; }
-.sl-marketing { width:390px; height:min(760px,calc(100svh - 48px)); min-height:0; flex-direction:column; justify-content:space-between; gap:10px; padding:20px; color:#171717; font-family:var(--font-geist-sans),system-ui,sans-serif; text-align:center; }
+.sl-marketing { width:390px; height:min(760px,calc(100svh - 48px)); min-height:0; flex-direction:column; justify-content:space-between; gap:10px; padding:20px; color:var(--sl-ink); font-family:var(--font-geist-sans),system-ui,sans-serif; text-align:center; }
 .sl-brand { display:flex; flex-direction:column; align-items:center; gap:5px; }
-.sl-marketing-badge { align-self:center; display:flex; gap:7px; align-items:center; padding:8px 13px; border:1px solid #d1d1d1; border-radius:99px; color:#5c5c5c; font-size:12px; font-weight:600; }
+.sl-marketing-badge { align-self:center; display:flex; gap:7px; align-items:center; padding:8px 13px; border:1px solid var(--sl-disabled); border-radius:99px; color:var(--sl-sub); font-size:12px; font-weight:600; }
 .sl-marketing-badge span { width:6px; height:6px; border-radius:50%; background:#78a7ff; }
-.sl-marketing h1 { font-size:36px; line-height:1.06; letter-spacing:-.045em; font-weight:750; color:#171717; text-wrap:balance; }
-.sl-marketing h1 span { color:#335cff; }
-.sl-marketing p { font-size:15px; line-height:1.65; color:#5c5c5c; }
+.sl-marketing h1 { font-size:36px; line-height:1.06; letter-spacing:-.045em; font-weight:750; color:var(--sl-ink); text-wrap:balance; }
+.sl-marketing h1 span { color:var(--sl-primary); }
+.sl-marketing p { font-size:15px; line-height:1.65; color:var(--sl-sub); }
 .sl-marketing-story { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:8px; }
 .sl-marketing-story p { max-width:310px; margin:0; font-size:13px; line-height:1.45; }
-.sl-marketing-story p:last-child { color:#171717; }
+.sl-marketing-story p:last-child { color:var(--sl-ink); }
 .sl-marketing-art { width:180px; height:112px; overflow:hidden; position:relative; }
 .sl-marketing-art img { position:absolute; top:-27px; left:0; width:180px; height:180px; object-fit:contain; }
 .sl-marketing-links { display:flex; gap:6px; }
-.sl-marketing-links a { flex:1; min-height:44px; background:#ffffffa8; border:1px solid #d1d1d1; border-radius:18px; padding:9px 8px; font-size:11px; font-weight:650; color:#171717; display:flex; gap:4px; align-items:center; justify-content:center; }
-.sl-marketing-links span { color:#335cff; }
-.sl-marketing-footer { display:grid; justify-items:center; text-align:center; gap:8px; border-top:1px solid #d1d1d1; padding-top:12px; }
-.sl-marketing-powered { display:flex; align-items:center; justify-content:center; color:#5c5c5c; font-size:11px; }
-.sl-marketing-footer a { color:#335cff; font-size:12px; font-weight:650; display:flex; gap:7px; justify-content:center; align-items:center; }
-.sl-marketing small { color:#777; font-size:10px; }
+.sl-marketing-links a { flex:1; min-height:44px; background:var(--sl-glass-fill); border:1px solid var(--sl-disabled); border-radius:18px; padding:9px 8px; font-size:11px; font-weight:650; color:var(--sl-ink); display:flex; gap:4px; align-items:center; justify-content:center; }
+.sl-marketing-links span { color:var(--sl-primary); }
+.sl-marketing-footer { display:grid; justify-items:center; text-align:center; gap:8px; border-top:1px solid var(--sl-disabled); padding-top:12px; }
+.sl-marketing-powered { display:flex; align-items:center; justify-content:center; color:var(--sl-sub); font-size:11px; }
+.sl-marketing-footer a { color:var(--sl-primary); font-size:12px; font-weight:650; display:flex; gap:7px; justify-content:center; align-items:center; }
+.sl-marketing small { color:var(--sl-sub); font-size:10px; }
 @media(min-width:1024px) and (max-height:760px) {
   .sl-marketing { height:calc(100svh - 48px); gap:10px; padding:16px 24px; }
   .sl-marketing h1 { font-size:34px; }
@@ -514,4 +601,4 @@ input:disabled,button:disabled { cursor:not-allowed; }
 
 /* The Home bell's dot (components/InboxBell.tsx): a notice since this account last opened Notifications. */
 html[data-inbox-new] [data-testid="home-dashboard"] a[href="/notifications"] { position:relative; }
-html[data-inbox-new] [data-testid="home-dashboard"] a[href="/notifications"]::after { content:""; position:absolute; top:7px; right:7px; width:8px; height:8px; border:1.5px solid #fff; border-radius:50%; background:#ef4444; }
+html[data-inbox-new] [data-testid="home-dashboard"] a[href="/notifications"]::after { content:""; position:absolute; top:7px; right:7px; width:8px; height:8px; border:1.5px solid var(--sl-page-top); border-radius:50%; background:#ef4444; }

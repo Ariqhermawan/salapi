@@ -82,10 +82,10 @@ function setup(options: { offline?: boolean; status?: number; cacheFailure?: boo
   };
 }
 
-test("v4 precaches only the three public install assets and the offline drawing, and takes over the worker", async () => {
+test("v4 precaches only the three public install assets and the offline drawing (Light and Dark), and takes over the worker", async () => {
   const sw = setup();
   await sw.runLifecycle("install");
-  assert.deepEqual(sw.precaches, [{ cache: "salapi-v4", urls: ["/icon.svg", "/icon-maskable.svg", "/manifest.webmanifest", "/illustrations/empty-offline.png"] }]);
+  assert.deepEqual(sw.precaches, [{ cache: "salapi-v4", urls: ["/icon.svg", "/icon-maskable.svg", "/manifest.webmanifest", "/illustrations/empty-offline.png", "/illustrations/empty-offline-dark.png"] }]);
   assert.deepEqual(sw.lifecycle, ["skipWaiting"]);
 });
 

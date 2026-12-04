@@ -1,8 +1,8 @@
 // Minimal, conservative service worker — enables PWA install + an offline
 // fallback without interfering with Next.js RSC/navigation.
 const CACHE = "salapi-v4";
-// The offline screen's drawing is cached too: it is needed exactly when the network is not there.
-const ASSETS = ["/icon.svg", "/icon-maskable.svg", "/manifest.webmanifest", "/illustrations/empty-offline.png"];
+// The offline screen's drawing is cached too, in its Light and Dark files: it is needed exactly when the network is not there.
+const ASSETS = ["/icon.svg", "/icon-maskable.svg", "/manifest.webmanifest", "/illustrations/empty-offline.png", "/illustrations/empty-offline-dark.png"];
 
 // Figma 17 (source `Offline17`), for a page opened with no connection at all. The app's own offline screen covers
 // a page that loses the connection later. Self-contained: no network, no script, no account data.
