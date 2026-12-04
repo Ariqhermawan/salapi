@@ -19,7 +19,7 @@ import { categorySlug } from "@/lib/donate-catalog";
 import { drawCausePoster } from "@/lib/cause-poster";
 import {
   CAUSE_STATUS_TONE, type StatusLine, causeV2Finished, causeV2FundingOpen, causeV2PayoutSteps, causeV2ProgressPercent, causeV2Reach,
-  causeV2ReleasedStroops, causeV2StageViews, causeV2StatusLine, causeV2StatusWord,
+  causeV2ReleasedStroops, causeV2StageViews, causeV2StatusLine, causeV2StatusWord, causeV2StoryText,
 } from "@/lib/cause-v2-view";
 import { causeV1SignedInState } from "@/app/cause-v1-actions";
 import { causeV2CheckOperation, causeV2ConfirmRating, causeV2IsOrganizer, causeV2PrepareRating,
@@ -112,8 +112,9 @@ export default function CauseV2DetailScreen({ contractId, campaign, display, now
   }, [display?.media, display?.coverSrc]);
   const thumbs = media.cover ? media.photos.slice(1) : media.photos;
   const first = media.cover ? 1 : 0;
-  const story = display?.story?.trim() || campaign.summary;
-  const summary = campaign.summary && campaign.summary.trim() !== story ? campaign.summary : "";
+  // The story alone, as prototype `CauseStory` shows a cause made in Create: the on-chain summary is its first 280
+  // bytes, not a line of its own, so it is not repeated above it.
+  const story = causeV2StoryText(display?.story, campaign.summary);
   const storyIsLong = story.length > 360;
   const storyBody = !more && storyIsLong ? `${story.slice(0, 360).trimEnd()}…` : story;
   const amounts = causeAmountDisplay({ netTotal: campaign.netTotal, goal: campaign.goal, goalUsdCents: display?.goalUsdCents ?? null }, market);
@@ -255,12 +256,12 @@ export default function CauseV2DetailScreen({ contractId, campaign, display, now
     reach.daysLeft && reach.daysLeft > 0 ? (reach.daysLeft === 1 ? t("1 day left") : t("{n} days left", { n: reach.daysLeft })) : ""].filter(Boolean).join(" · ");
   const drawPoster = useCallback(() => drawCausePoster({
     eyebrow: t("Organized by {name}", { name: organizerName }), cover: media.cover, title: campaign.title,
-    lines: [summary || story.slice(0, 160)].filter(Boolean),
+    lines: [story.slice(0, 160)].filter(Boolean),
     progress: BigInt(campaign.goal) > 0n ? { part: progress / 100,
       text: t("{raised} raised of {goal}", { raised: raisedFigure ? `$${raisedFigure}` : amountWords(campaign.netTotal), goal: amounts.targetDisplay ?? "" }),
       note: reachNote } : undefined,
     footer: t("Give on Salapi · Powered by Stellar"),
-  }), [t, organizerName, media.cover, campaign.title, campaign.goal, campaign.netTotal, summary, story, progress, raisedFigure, amountWords, amounts.targetDisplay, reachNote]);
+  }), [t, organizerName, media.cover, campaign.title, campaign.goal, campaign.netTotal, story, progress, raisedFigure, amountWords, amounts.targetDisplay, reachNote]);
 
   const steps = causeV2PayoutSteps(campaign, now);
   const stageViews = causeV2StageViews(campaign);
@@ -331,7 +332,6 @@ export default function CauseV2DetailScreen({ contractId, campaign, display, now
 
       <section className={`${styles.card} ${styles.story}`}>
         <h2 className={styles.cardTitle}>{t("Story")}</h2>
-        {summary && <p className={styles.storySummary}>{summary}</p>}
         <p className={styles.storyBody}>{storyBody}</p>
         {storyIsLong && <button type="button" className={`${styles.link} ${styles.mt3}`} onClick={() => setMore(value => !value)}>{more ? t("Read less") : t("Read more")}</button>}
         <p className={styles.storyMeta}><CreatedLine seconds={campaign.createdAt} /></p>
