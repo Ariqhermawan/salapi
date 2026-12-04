@@ -1,7 +1,7 @@
 "use server";
 
 import { claimReferralReward, setupReferralUsdcTrustline } from "@/lib/server/referralPayouts";
-import { prepareSignupSource, saveSignupSource } from "@/lib/server/referrals";
+import { prepareSignupSource, readOwnReferralCode, saveSignupSource } from "@/lib/server/referrals";
 import { safeAppFallback } from "@/lib/ui/app-navigation";
 
 export async function applySignInReferral(next: string) {
@@ -18,4 +18,9 @@ export async function setupReferralTrustlineAction() {
 
 export async function claimReferralRewardAction() {
   return claimReferralReward();
+}
+
+/** Read only: the caller's own invite code, or null, for the link a shared transfer poster carries. */
+export async function ownInviteCode() {
+  return readOwnReferralCode();
 }

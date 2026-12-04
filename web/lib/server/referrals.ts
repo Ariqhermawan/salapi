@@ -115,6 +115,21 @@ export async function saveSignupSource(choice: unknown, rawCode: unknown) {
   }
 }
 
+/** Read only: the signed-in account's invite code when it already has one, for the link a shared receipt carries.
+ *  It never creates a code (only You → Invite does) and answers null for a guest, a preview or any failure. */
+export async function readOwnReferralCode(): Promise<string | null> {
+  if (!configured()) return null;
+  try {
+    const user = await account();
+    if (!user) return null;
+    const { data, error } = await createSupabaseAdmin().from("referral_codes").select("code").eq("owner_id", user.id)
+      .abortSignal(AbortSignal.timeout(4000)).maybeSingle();
+    return !error && typeof data?.code === "string" ? referralCode(data.code) : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function readOwnReferral() {
   if (isLocalPreview) return { status: "preview" as const };
   if (!configured()) return { status: "unavailable" as const };
