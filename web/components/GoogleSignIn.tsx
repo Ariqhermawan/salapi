@@ -10,7 +10,6 @@ import { createSupabaseBrowser, type SupabaseBrowserConfig } from "@/lib/supabas
 import { completeGoogleSignIn } from "@/app/google-signin-actions";
 import { GIS_SCRIPT_SRC, createGoogleButton, gisLocale, googleWebClientId, loadGoogleIdentity } from "@/lib/auth/google-identity";
 import { GOOGLE_OWN_ORIGIN, createGoogleOwnDomain, googlePendingStorage, googleSignInPlan, isStandaloneDisplay, type GooglePhase } from "@/lib/auth/google-own-domain";
-import { whenScreenSettled } from "@/lib/ui/screen-settled";
 import styles from "./GoogleSignIn.module.css";
 
 export type GoogleSignInConfig = {
@@ -37,12 +36,22 @@ const browserPlan = (ownOrigin: string) => googleSignInPlan({
 }, ownOrigin);
 const serverButton = (): Button => "pending";
 const serverOwn = (): Own => "none";
+// Google's button follows the app's look: "outline" (white) in Light, "filled_black" in Dark, as Google's branding
+// allows, so the personalised "Continue as …" box never sits as a white slab on the dark Sign in screen.
+type GisTheme = "outline" | "filled_black";
+const gisTheme = (): GisTheme => document.documentElement.getAttribute("data-theme") === "dark" ? "filled_black" : "outline";
+const serverGisTheme = (): GisTheme => "outline";
+function watchTheme(onChange: () => void) {
+  if (typeof MutationObserver === "undefined") return () => {};
+  const observer = new MutationObserver(onChange);
+  observer.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+  return () => observer.disconnect();
+}
 
 type Props = {
   config: GoogleSignInConfig;
   /** The requested destination. The server action applies the callback's open-redirect guard to it. */
   next: string;
-  variant: "signin" | "home";
   /** Today's control, shown where neither GIS nor Option B can run (iOS off the canonical origin, in-app browsers, the
    *  admin host, GIS blocked or too slow there). */
   fallback: ReactNode;
@@ -67,34 +76,27 @@ type Props = {
  * this tab and /auth/google/callback signs in, finishes and replaces itself with the destination. On desktop the page
  * stays while Google opens in a popup window; the callback tells this page "done" and this page finishes as below.
  */
-export default function GoogleSignIn({ config, next, variant, fallback, onRedirect, onError, onBusyChange, disabled = false, invitedBy = null, className }: Props) {
+export default function GoogleSignIn({ config, next, fallback, onRedirect, onError, onBusyChange, disabled = false, invitedBy = null, className }: Props) {
   const { t, locale } = useT();
   const e = (phrase: Parameters<typeof entryCopy>[1]) => entryCopy(locale, phrase);
   const { clientId, supabase, ownOrigin = GOOGLE_OWN_ORIGIN } = config;
   const button = useSyncExternalStore(noSubscription, () => browserPlan(ownOrigin).button, serverButton);
   const own = useSyncExternalStore(noSubscription, (): Own => browserPlan(ownOrigin).own ?? "none", serverOwn);
-  // Option B belongs to Sign in; Home's card leads there.
-  const ownMode = variant === "signin" && own !== "none" ? own : null;
+  const theme = useSyncExternalStore(watchTheme, gisTheme, serverGisTheme);
+  // Option B and Google's button belong to Sign in only. Home's guest card is Salapi's own "Sign in with Google" link to
+  // here (owner, Dec 2026): GIS draws a personalised "Continue as <name> · <email>" button for a returning browser,
+  // which looked broken on the blue card and showed the last account on a shared device.
+  const ownMode = own !== "none" ? own : null;
   const [status, setStatus] = useState<"loading" | "ready" | "unavailable">("loading");
   const [busy, setBusy] = useState(false);
   const [phase, setPhase] = useState<GooglePhase>("idle");
   const [ownReady, setOwnReady] = useState(false);
   const ownControl = useRef<ReturnType<typeof createGoogleOwnDomain> | null>(null);
-  // Sign in loads Google's script (~100 KB) at once: it is the page's purpose. Anywhere else (Home's guest card) the
-  // script waits until the screen's own data has settled, or until the person reaches for the button, so it never
-  // competes with the screen's reads; until it has drawn its button, today's redirect link is the control.
-  const deferred = variant !== "signin";
-  const [armed, setArmed] = useState(!deferred);
-  const arm = useCallback(() => setArmed(true), []);
+  // Sign in loads Google's script (~100 KB) at once: it is the page's purpose.
   const slot = useRef<HTMLDivElement>(null);
   // The latest props for a callback GIS holds across renders.
   const latest = useRef({ next, invitedBy, onError, onBusyChange, failed: t("signin.oauthError") });
   useEffect(() => { latest.current = { next, invitedBy, onError, onBusyChange, failed: t("signin.oauthError") }; });
-
-  useEffect(() => {
-    if (!deferred || armed || button !== "identity") return;
-    return whenScreenSettled(arm);
-  }, [deferred, armed, button, arm]);
 
   // Both ways in end alike once the session is in this browser's cookies: the callback's post-login steps on the
   // server, then a full navigation so server-rendered wallet and role data use the new session. Replaced, not pushed:
@@ -137,14 +139,14 @@ export default function GoogleSignIn({ config, next, variant, fallback, onRedire
 
   useEffect(() => {
     const container = slot.current;
-    if (button !== "identity" || !container || !armed) return;
+    if (button !== "identity" || !container) return;
     let alive = true;
     let gisButton: ReturnType<typeof createGoogleButton> | null = null;
     // `hl` sets the language of Google's own sheet and popup; renderButton's locale sets the button's.
     loadGoogleIdentity(window, `${GIS_SCRIPT_SRC}?hl=${gisLocale(locale)}`).then((api) => {
       if (!alive) return;
       gisButton = createGoogleButton(api, container, {
-        clientId, locale: gisLocale(locale), width: variant === "signin" ? container.clientWidth : undefined,
+        clientId, locale: gisLocale(locale), theme, width: container.clientWidth,
       }, {
         async exchange(token, rawNonce) {
           const auth = createSupabaseBrowser(supabase).auth;
@@ -159,12 +161,12 @@ export default function GoogleSignIn({ config, next, variant, fallback, onRedire
       return gisButton.render().then((drawn) => { if (alive && drawn) setStatus("ready"); });
     }).catch(() => { if (alive) setStatus("unavailable"); });
     return () => { alive = false; gisButton?.dispose(); };
-  }, [button, clientId, supabase, locale, variant, armed, leave]);
+  }, [button, clientId, supabase, locale, theme, leave]);
 
   const locked = busy || disabled;
   // Salapi's own button, drawn to Google's branding rules (guide section 11): the standard four-colour G on white,
   // white pill with a #747775 outline (#131314 and #8E918F in dark), "Continue with Google", 44px tall.
-  const ownRoot = ownMode ? <div className={`${styles.root}${className ? ` ${className}` : ""}`} data-variant={variant} data-google-signin={busy ? "busy" : "own"}>
+  const ownRoot = ownMode ? <div className={`${styles.root}${className ? ` ${className}` : ""}`} data-google-signin={busy ? "busy" : "own"}>
     <button type="button" className={styles.own} onClick={startOwn} disabled={locked || !ownReady} aria-busy={busy || !ownReady || undefined}>
       <span className={styles.gField} aria-hidden="true">{busy || !ownReady ? <span className={styles.ownSpinner} /> : <GoogleG />}</span>
       <span className={styles.ownLabel}>{phase === "signing" ? e("Signing you in…") : phase === "opening" ? e("Opening Google…") : t("signin.google")}</span>
@@ -173,35 +175,25 @@ export default function GoogleSignIn({ config, next, variant, fallback, onRedire
 
   if (button === "own") return ownRoot ?? <>{fallback}</>;
   if (button === "fallback") return <>{fallback}</>;
-  // Google refuses sign-in inside app browsers and WebViews. Sign in says so; Home's link leads there.
-  if (button === "in-app") return variant === "signin" ? <>
+  // Google refuses sign-in inside app browsers and WebViews: Sign in says so.
+  if (button === "in-app") return <>
     <p className={styles.hint} role="note">{e("Google sign-in doesn't work in this app's browser. Open Salapi in Chrome or Safari.")}</p>
     {fallback}
-  </> : <>{fallback}</>;
+  </>;
   // GIS blocked or too slow: Option B on the canonical origin, today's control elsewhere.
   if (status === "unavailable") return ownRoot ?? <>{fallback}</>;
 
-  // Away from Sign in, the button is drawn off-stage until it is ready, in the element that then takes the link's place
-  // (so it is never redrawn), and today's redirect link stays the visible control meanwhile.
-  const offstage = deferred && status !== "ready";
-  const root = <div className={`${styles.root}${className ? ` ${className}` : ""}`} data-variant={variant} data-google-signin={busy ? "busy" : status}
-    data-offstage={offstage || undefined} aria-hidden={offstage || undefined}>
+  return <div className={`${styles.root}${className ? ` ${className}` : ""}`} data-google-signin={busy ? "busy" : status}>
     <div className={styles.slot}>
       {/* GIS draws its button (an iframe, keyboard-focusable) in here; React never renders children into it. */}
       <div ref={slot} className={styles.button} inert={locked || status !== "ready" || undefined} aria-hidden={status !== "ready" || undefined} />
       {busy ? <span className={styles.cover} role="status" aria-live="polite"><span className={styles.spinner} aria-hidden="true" />{phase === "opening" ? e("Opening Google…") : e("Signing you in…")}</span>
-        : status !== "ready" && !deferred ? <span className={styles.cover} role="status" aria-label={e("Loading Google sign-in…")}><span className={styles.spinner} aria-hidden="true" />{t("signin.google")}</span>
+        : status !== "ready" ? <span className={styles.cover} role="status" aria-label={e("Loading Google sign-in…")}><span className={styles.spinner} aria-hidden="true" />{t("signin.google")}</span>
           : null}
     </div>
     {onRedirect || ownMode ? <button type="button" className={styles.other} onClick={ownMode ? startOwn : onRedirect} disabled={locked || (!!ownMode && !ownReady)}>
       {e("Other way to sign in with Google")}</button> : null}
   </div>;
-  if (!deferred) return root;
-  // Pointer or focus on the link starts the script at once (a tap still follows the link: the redirect flow).
-  return <span className={styles.gate} onPointerOver={arm} onPointerDown={arm} onFocus={arm}>
-    {offstage ? fallback : null}
-    {armed ? root : null}
-  </span>;
 }
 
 /** Google's standard "G" (four colours, unaltered), as the branding guidelines require on a custom button. */

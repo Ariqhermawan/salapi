@@ -14,6 +14,7 @@ import { useMarketPrices } from "@/components/MarketPricesProvider";
 import { estimateUsdc } from "@/lib/market-prices";
 import { formatStroops } from "@/lib/format-stroops";
 import { formatUsdCents } from "@/lib/ui/cause-amounts";
+import { formatUsdcList } from "@/lib/usdc-money";
 import { shareCauseText } from "@/lib/cause-poster";
 import { causeOrganizerCopy, causeOrganizerText, type CauseOrganizerCopy } from "@/lib/i18n/cause-organizer";
 import { CauseScreenHeader, useCauseToast } from "./CauseOrganizerParts";
@@ -160,6 +161,8 @@ export default function CauseV1ManageScreen({ mode = "list", id = "", section = 
   const exitFlow = useExitFlow();
   const [list, setList] = useState<{ causes: CauseV1Campaign[]; nextBefore: string | null } | null>(null);
   const [v2List, setV2List] = useState<{ causes: CauseV2Campaign[]; nextBefore: string | null } | null>(null);
+  // The organizer's USDC causes (PR-08). Empty, with no extra Testnet read, until this account has one.
+  const [v3List, setV3List] = useState<{ causes: CauseV2Campaign[]; nextBefore: string | null } | null>(null);
   const [cause, setCause] = useState<ManageCause | null>(null);
   const [error, setError] = useState("");
   const [signedOut, setSignedOut] = useState(false);
@@ -185,18 +188,19 @@ export default function CauseV1ManageScreen({ mode = "list", id = "", section = 
   useEffect(() => {
     if (!listMode) return;
     let active = true;
-    void Promise.all([causeV1ReadOwnedCauses("0"), causeV2ReadOwnedCauses("0")]).then(([result, v2Result]) => {
+    void Promise.all([causeV1ReadOwnedCauses("0"), causeV2ReadOwnedCauses("0"), causeV2ReadOwnedCauses("0", "v3")]).then(([result, v2Result, v3Result]) => {
       if (!active) return;
       setList(result.ok ? { causes: result.causes, nextBefore: result.nextBefore } : null);
       setV2List(v2Result.ok ? { causes: v2Result.causes, nextBefore: v2Result.nextBefore } : null);
+      setV3List(v3Result.ok ? { causes: v3Result.causes, nextBefore: v3Result.nextBefore } : null);
       // Not being signed in is not a load failure: it gets the empty sign-in state, not Try again.
       const guest = !result.ok && !v2Result.ok && result.guest && v2Result.guest;
       setSignedOut(guest);
       // Both reads can fail for the same reason, and one reason is shown once.
       setError(!result.ok && !v2Result.ok && !guest ? [...new Set([result.error, v2Result.error])].join(" ") : "");
-      setHistoryWarning(result.ok === v2Result.ok ? "" : "Some cause history could not be loaded. Try again.");
+      setHistoryWarning(result.ok === v2Result.ok && (v3Result.ok || !result.ok) ? "" : "Some cause history could not be loaded. Try again.");
       setLoading(false);
-    }).catch(() => { if (active) { setError("Cause history is unavailable. Refresh and try again."); setSignedOut(false); setList(null); setV2List(null); setLoading(false); } });
+    }).catch(() => { if (active) { setError("Cause history is unavailable. Refresh and try again."); setSignedOut(false); setList(null); setV2List(null); setV3List(null); setLoading(false); } });
     return () => { active = false; };
   }, [listMode, refreshKey]);
 
@@ -204,11 +208,13 @@ export default function CauseV1ManageScreen({ mode = "list", id = "", section = 
     if (olderLoading) return;
     const v1Cursor = list?.nextBefore;
     const v2Cursor = v2List?.nextBefore;
-    if (!v1Cursor && !v2Cursor) return;
+    const v3Cursor = v3List?.nextBefore;
+    if (!v1Cursor && !v2Cursor && !v3Cursor) return;
     setOlderLoading(true);
-    const [result, v2Result] = await Promise.all([
+    const [result, v2Result, v3Result] = await Promise.all([
       v1Cursor ? causeV1ReadOwnedCauses(v1Cursor) : Promise.resolve(null),
       v2Cursor ? causeV2ReadOwnedCauses(v2Cursor) : Promise.resolve(null),
+      v3Cursor ? causeV2ReadOwnedCauses(v3Cursor, "v3") : Promise.resolve(null),
     ]);
     const errors: string[] = [];
     if (result) {
@@ -218,6 +224,10 @@ export default function CauseV1ManageScreen({ mode = "list", id = "", section = 
     if (v2Result) {
       if (!v2Result.ok) errors.push(v2Result.error);
       else setV2List(current => ({ causes: [...(current?.causes ?? []), ...v2Result.causes], nextBefore: v2Result.nextBefore }));
+    }
+    if (v3Result) {
+      if (!v3Result.ok) errors.push(v3Result.error);
+      else setV3List(current => ({ causes: [...(current?.causes ?? []), ...v3Result.causes], nextBefore: v3Result.nextBefore }));
     }
     setHistoryWarning(errors.length ? "Some older causes could not be loaded. Try again." : "");
     setOlderLoading(false);
@@ -296,6 +306,7 @@ export default function CauseV1ManageScreen({ mode = "list", id = "", section = 
   const ownedRows = [
     ...(list?.causes ?? []).map(campaign => ({ source: "v1" as const, campaign })),
     ...(v2List?.causes ?? []).map(campaign => ({ source: "v2" as const, campaign })),
+    ...(v3List?.causes ?? []).map(campaign => ({ source: "v3" as const, campaign })),
   ].sort((a, b) => BigInt(a.campaign.createdAt) > BigInt(b.campaign.createdAt) ? -1
     : BigInt(a.campaign.createdAt) < BigInt(b.campaign.createdAt) ? 1 : 0);
 
@@ -432,7 +443,8 @@ export default function CauseV1ManageScreen({ mode = "list", id = "", section = 
         {historyWarning && <p className={hub.reason} role="status">{known(historyWarning)}</p>}
         <section className={hub.navRows} aria-label={c("Your causes")}>
           {ownedRows.map(({ source, campaign }) => {
-            const raised = usdFirst(campaign.netTotal, prices);
+            // A USDC cause's total is exact dollars, never an XLM estimate.
+            const raised = source === "v3" ? { primary: `${formatUsdcList(campaign.netTotal).replace("$", "")} USDC`, secondary: null } : usdFirst(campaign.netTotal, prices);
             return <button key={`${source}-${campaign.id}`} type="button" className={hub.navRow}
               onClick={() => router.push(`/manage/${source}-${campaign.id}`)}>
               <span className={hub.methodBadge} aria-hidden="true"><RiHandHeartLine size={20} /></span>
@@ -444,14 +456,14 @@ export default function CauseV1ManageScreen({ mode = "list", id = "", section = 
             </button>;
           })}
         </section>
-        {(list?.nextBefore || v2List?.nextBefore) && <button type="button" className={`${hub.secondaryButton} ${styles.listAction}`} disabled={olderLoading} onClick={() => void loadOlderCauses()}>{olderLoading ? c("Loading…") : c("Load older causes")}</button>}
+        {(list?.nextBefore || v2List?.nextBefore || v3List?.nextBefore) && <button type="button" className={`${hub.secondaryButton} ${styles.listAction}`} disabled={olderLoading} onClick={() => void loadOlderCauses()}>{olderLoading ? c("Loading…") : c("Load older causes")}</button>}
         <button type="button" className={`${hub.secondaryButton} ${styles.listAction}`} onClick={() => router.push("/create")}><RiAddLine size={18} aria-hidden="true" />{c("Create cause")}</button>
       </> : <section className={styles.emptyState}>
         <span className={styles.emptyArt} aria-hidden="true"><img src="/illustrations/empty-causes.png" alt="" /></span>
         <h2>{c("No causes yet")}</h2><p>{c("Start one and manage it here.")}</p>
         <button type="button" className={styles.emptyAction} onClick={() => router.push("/create")}>{c("Create cause")}</button>
         {historyWarning && <p className={hub.reason} role="status">{known(historyWarning)}</p>}
-        {(list?.nextBefore || v2List?.nextBefore) && <button type="button" className={styles.emptyLink} disabled={olderLoading} onClick={() => void loadOlderCauses()}>
+        {(list?.nextBefore || v2List?.nextBefore || v3List?.nextBefore) && <button type="button" className={styles.emptyLink} disabled={olderLoading} onClick={() => void loadOlderCauses()}>
           {olderLoading ? c("Loading…") : c("Load older causes")}
         </button>}
       </section>}

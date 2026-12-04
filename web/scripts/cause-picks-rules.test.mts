@@ -64,6 +64,9 @@ test("progress comes from on-chain units and never passes 100%", () => {
   assert.equal(causeUnitsPercent("87665000000", "94742460406"), 92.52);
   assert.equal(causeUnitsPercent("5", "0"), 0);
   assert.equal(homeCauseProgress(cause("x", { goal: "94742460406", netTotal: "104969570184" })), 100);
+  // 99.996%: Home and the Causes page both read 99.99%, never a "100%" on a cause that is still open.
+  assert.equal(causeUnitsPercent("99996", "100000"), 99.99);
+  assert.equal(homeCauseProgress(cause("y", { goal: "100000", netTotal: "99996" })), 99.99);
 });
 
 test("Trending needs 3 distinct donors in 7 days, creator excluded, and weighs the last 72 h twice", () => {

@@ -30,7 +30,6 @@ import { homeFit, homeGreetingWraps } from "@/lib/home-fit";
 import { useMarketPrices } from "@/components/MarketPricesProvider";
 import HomeDonationTicker from "@/components/HomeDonationTicker";
 import HomeCausePicks from "@/components/HomeCausePicks";
-import GoogleSignIn, { googleSignInConfig } from "@/components/GoogleSignIn";
 import { openHomeCauses, type HomeCauseCatalog, type HomeListedCauses, type HomeRecentDonations } from "@/lib/home-campaigns";
 import { estimateUsdc, formatMarketValue, validateMarketPrices, type MarketPriceResult } from "@/lib/market-prices";
 import type { Locale } from "@/lib/i18n/config";
@@ -256,9 +255,12 @@ export default function PrototypeHomeScreen({ liveData }: { liveData?: Prototype
   const showArisanComingSoon = () => showToast(copy("Arisan is coming soon"));
   const entry = (phrase: Parameters<typeof entryCopy>[1], vars?: Record<string, string>) => entryCopy(locale, phrase, vars);
   const walletHref = (href: string) => liveData?.guest ? `/signin?next=${encodeURIComponent(href)}` : href;
-  // A guest signs in with Google right on the card when GIS is configured; otherwise (and where GIS cannot run)
-  // the card links to Sign in, as before.
-  const googleSignIn = liveData?.guest ? googleSignInConfig() : null;
+  // A guest's way in is always Salapi's own white "Sign in with Google" pill, as the prototype draws it (Home08
+  // `.hc-signin`). It leads to Sign in, which starts Google the right way for the browser (Google's button on Android
+  // and desktop, Salapi's own same-tab redirect on iPhone and iPad, the "open in Chrome or Safari" note in app
+  // browsers). Never Google's own button here: for a returning browser it draws a personalised white
+  // "Continue as <name> · <email>" box, broken on the blue card and in Dark, and it names the last account on a shared
+  // device. Home loads no Google script at all.
   const guestSignIn = <Link prefetch={false} href={`/signin?next=${encodeURIComponent("/app")}`}><RiGoogleFill size={16} aria-hidden="true" />{copy("Sign in with Google")}</Link>;
 
   return <div ref={homeRef} className={`${styles.home}${liveData ? ` ${styles.liveHome}` : ""}`} data-fit="full" data-testid={liveData ? "home-dashboard" : "prototype-home"}>
@@ -278,8 +280,7 @@ export default function PrototypeHomeScreen({ liveData }: { liveData?: Prototype
         <span className={styles.stellar} role="img" aria-label="Powered by Stellar" />
       </div>
       {liveData ? liveData.guest ? <div className={styles.liveGuest}>
-        <strong>{copy("Guest account")}</strong>{googleSignIn ? <GoogleSignIn config={googleSignIn} next="/app" variant="home" className={styles.guestGoogle}
-          fallback={guestSignIn} onError={showToast} /> : guestSignIn}
+        <strong>{copy("Guest account")}</strong>{guestSignIn}
       </div> : <div className={styles.liveBalance}>
         {hidden ? <>
           {/* "Hide balance" (Figma 59) is on: no figure, the currency it would be in, and the way back to the switch. */}

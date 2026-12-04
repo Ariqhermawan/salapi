@@ -1,6 +1,7 @@
 import SendScreen from "@/components/screens/SendScreen";
 import { requireWalletSession } from "@/lib/server/walletGate";
-import { harnessSpendingBalance } from "@/lib/server/e2eHarness";
+import { harnessSpendingBalance, harnessUsdcSpending } from "@/lib/server/e2eHarness";
+import { viewerSendAsset } from "@/lib/server/usdcSend";
 
 export const metadata = { title: "Send · Salapi" };
 
@@ -17,5 +18,9 @@ export default async function SendPage({
   // A guest gets the sign-in screen first and comes back to this form (App.tsx: <Gated><Send46 /></Gated>).
   await requireWalletSession(recipient ? `/send?${new URLSearchParams({ to: recipient })}` : "/send");
   // Dev/CI E2E only (null in production): a set spendable balance for the insufficient-balance states.
-  return <SendScreen initialTo={recipient} harnessBalance={await harnessSpendingBalance()} />;
+  const harnessBalance = await harnessSpendingBalance();
+  // The rollout switch picks the asset on the server (the screen never reads it): XLM for everyone while it is off.
+  if (await viewerSendAsset() === "USDC")
+    return <SendScreen initialTo={recipient} harnessBalance={harnessBalance} sendAsset="USDC" harnessUsdc={await harnessUsdcSpending()} />;
+  return <SendScreen initialTo={recipient} harnessBalance={harnessBalance} />;
 }

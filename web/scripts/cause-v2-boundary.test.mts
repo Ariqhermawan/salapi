@@ -105,9 +105,11 @@ test("ordinary create and donation routes use Cause v2 while V1 stays addressabl
   const actions = source("../app/cause-v1-actions.ts");
   // New v1 causes are closed with new v1 donations: the legacy v1 wizard link opens the Cause v2 wizard.
   assert.match(createPage, /if \(versionValue === "v1"\) \{[\s\S]*?redirect\(kept \? `\/create\?\$\{kept\}` : "\/create"\);/);
-  assert.match(createPage, /const contractId = causeCampaignV2Id\(\);/);
+  // PR-08: Create opens on the deployment this account creates on (Cause v2 while the USDC rollout is off).
+  assert.match(createPage, /deployment = currentCauseDeployment\(ownerId\);/);
+  assert.match(createPage, /const contractId = deployment\?\.contractId \?\? null;/);
   assert.doesNotMatch(createPage, /causeCampaignV1Id/);
-  assert.match(createScreen, /version === 2 \? causeV2PreparePublish/);
+  assert.match(createScreen, /version === 2 \? \(ownerId: unknown, draftId: unknown\) => causeV2PreparePublish\(ownerId, draftId, v2Contract\)/);
   assert.match(createScreen, /version === 1 \? `\$\{path\}&version=v1` : path/);
   // [C2] `v2-N` and `v3-N` name their deployment (lib/cause-deployment.ts); `v1-N` stays Cause v1.
   assert.match(causeAlias, /const route = causeV2RouteId\(id\);/);
@@ -422,7 +424,7 @@ test("Create, Your causes and Manage are signed-in screens and the launched scre
   assert.equal((manageAlias.match(/await requireOrganizerSession\(/g) ?? []).length, 2);
   assert.doesNotMatch(livePage, /campaigns/);
   assert.match(livePage, /wallet\.address !== result\.campaign\.config\.creator\) redirect\("\/create"\)/);
-  assert.match(createScreen, /if \(version === 2\) \{ router\.replace\(causeV2LivePath\(campaignId\)\); return; \}/);
+  assert.match(createScreen, /if \(version === 2\) \{ router\.replace\(routeId \? `\/create\/live\/\$\{encodeURIComponent\(routeId\)\}` : causeV2LivePath\(campaignId, launchedKey\)\); return; \}/);
   assert.match(missing, /This cause doesn't exist/);
   // The organizer fee story matches Cause v2 terms: 0–5% organizer share, Salapi 1%, Disaster Vault 1%.
   assert.match(feeStory, /Up to 5% is your share, 1% keeps Salapi going and 1% goes to the Disaster Vault/);
@@ -485,7 +487,8 @@ test("Cause v2 Edit cause and Edit goal use the contract's own calls through Pre
   for (const kept of ["'cause_v2_set_paused'", "'cause_v2_set_unlisted'", "'cause_v2_end'", "'set_paused', 'set_unlisted', 'end'"])
     assert.ok(migration.includes(kept), `the migration keeps ${kept}`);
   // The edit window and organizer check run before preparing and again before signing.
-  assert.equal(action.match(/checkCauseV2EditAllowed\(campaign, wallet\.address, now, /g)?.length, 3);
+  // Cover ticket, edit cause, edit goal on XLM, and edit goal on USDC (PR-08, exact with no quote).
+  assert.equal(action.match(/checkCauseV2EditAllowed\(campaign, wallet\.address, now, /g)?.length, 4);
   assert.equal(action.match(/checkCauseV2EditAllowed\(campaign, signer\.publicKey, now, /g)?.length, 2);
   // The hash is saved before submission, and reconciliation never resubmits.
   assert.match(action, /preparedContractCallHashAs\(signer\.secret, intent\.transactionXdr, expected\);\s*await saveEditOperation\(/);

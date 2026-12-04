@@ -26,3 +26,16 @@ test("the focused amount draws no box, only the caret, over the global focus rin
   // The global ring is zero-specificity :where(), so each rule above (a class and an element at least) wins over it.
   assert.match(read("../app/globals.css"), /:where\(a,button,input,select,textarea,\[tabindex\]\):focus-visible \{ outline:3px solid var\(--sl-focus\)/);
 });
+
+test("a keyboard focus underlines the number in the primary colour; a tap shows no box and no underline", () => {
+  const tap = read("../components/ui/AmountTapArea.tsx");
+  assert.match(tap, /addEventListener\("keydown"[\s\S]*keyboardModality = true/);
+  assert.match(tap, /addEventListener\("pointerdown", \(\) => \{ keyboardModality = false; \}/);
+  assert.match(tap, /dataset\.focus = keyboardModality \? "keyboard" : "pointer"/);
+  const globals = read("../app/globals.css");
+  assert.match(globals, /\[data-amount-tap\] input:focus, \[data-amount-tap\] input:focus-visible \{ outline: none; box-shadow: none; \}/);
+  assert.match(globals, /\[data-amount-tap\]\[data-focus="keyboard"\] input:focus-visible \{ box-shadow: inset 0 -2px 0 var\(--sl-primary\); \}/);
+  // The underline only follows a keyboard focus, and it is drawn with the theme token (light and dark).
+  assert.doesNotMatch(globals, /\[data-amount-tap\][^{]*input:focus-visible \{[^}]*outline: *[1-9]/);
+  assert.equal((globals.match(/--sl-primary:/g) ?? []).length >= 2, true, "--sl-primary has a dark-mode value");
+});

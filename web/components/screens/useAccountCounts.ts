@@ -18,9 +18,10 @@ export function useAccountCounts(ownerId: string | null): AccountCounts {
     void readAccountSavedCauses(ownerId).then(result => {
       if (active) setCounts(current => ({ ...(current.owner === ownerId ? current : { causes: null }), owner: ownerId, saved: result.ok ? result.causeIds.length : null }));
     }).catch(() => {});
-    void Promise.all([causeV1ReadOwnedCauses("0"), causeV2ReadOwnedCauses("0")]).then(([v1, v2]) => {
-      const exact = v1.ok && v2.ok && !v1.nextBefore && !v2.nextBefore;
-      if (active) setCounts(current => ({ ...(current.owner === ownerId ? current : { saved: null }), owner: ownerId, causes: exact ? v1.causes.length + v2.causes.length : null }));
+    void Promise.all([causeV1ReadOwnedCauses("0"), causeV2ReadOwnedCauses("0"), causeV2ReadOwnedCauses("0", "v3")]).then(([v1, v2, v3]) => {
+      const exact = v1.ok && v2.ok && v3.ok && !v1.nextBefore && !v2.nextBefore && !v3.nextBefore;
+      if (active) setCounts(current => ({ ...(current.owner === ownerId ? current : { saved: null }), owner: ownerId,
+        causes: exact ? v1.causes.length + v2.causes.length + v3.causes.length : null }));
     }).catch(() => {});
     return () => { active = false; };
   }, [ownerId]);

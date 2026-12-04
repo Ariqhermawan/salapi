@@ -178,7 +178,7 @@ export default function SignInScreen({ invitedBy = null, googleHarness = null }:
         {authError ? <div className={styles.alert} role="alert">{moneyMessage(locale, authError)}</div> : null}
 
         <div className={styles.actions}>
-          {gis ? <GoogleSignIn config={gis} next={next} variant="signin" fallback={redirectButton} invitedBy={invitedBy}
+          {gis ? <GoogleSignIn config={gis} next={next} fallback={redirectButton} invitedBy={invitedBy}
             onRedirect={configured ? google : undefined} disabled={pending || busy}
             onBusyChange={(value) => { setGoogleBusy(value); if (value) setSubmitError(null); }} onError={setSubmitError} /> : redirectButton}
           <button type="button" className={`${styles.btn} ${styles.tint}`} disabled={working} onClick={adminHost ? () => router.replace("/") : cancel}>{e("Cancel")}</button>

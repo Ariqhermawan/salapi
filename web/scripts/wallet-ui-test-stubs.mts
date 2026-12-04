@@ -7,6 +7,9 @@ import { formatXlmDisplay } from "../lib/format-stroops-display.ts";
 import * as spendCheck from "../lib/spend-check.ts";
 import * as insufficientBalance from "../lib/i18n/insufficient-balance.ts";
 import { usdShort } from "../lib/ui/usd-short.ts";
+import * as usdcMoney from "../lib/usdc-money.ts";
+import * as usdcSpend from "../lib/usdc-spend-check.ts";
+import * as sendAsset from "../lib/send-asset.ts";
 
 const names = ["WalletHeader", "WalletButton", "CtaBar", "Card", "Rows", "ListRow", "FieldHint", "SuccessMark", "SwapIcon", "Chip",
   "CopyRow", "MethodCard", "EmptyState", "Doodle", "WalletSheet", "StepsList", "CurrencyChoice", "PoweredBy"] as const;
@@ -26,7 +29,18 @@ export function walletUiModules(record: (path: string) => void = () => {}) {
     "@/lib/format-stroops-display": { formatXlmDisplay },
     "@/lib/spend-check": spendCheck,
     "@/lib/i18n/insufficient-balance": insufficientBalance,
-    "@/lib/ui/shortfall-line": { shortfallLine: (_locale: unknown, gap: { reason: string }) => `shortfall:${gap.reason}` },
+    "@/lib/ui/shortfall-line": { shortfallLine: (_locale: unknown, gap: { reason: string }) => `shortfall:${gap.reason}`,
+      // USDC Send's line, as lib/ui/shortfall-line.ts writes it (exact dollars, the fee in XLM, whose trustline).
+      usdcShortfallLine: (locale: Parameters<typeof insufficientBalance.balanceText>[0], gap: Parameters<typeof usdcSpend.usdcShortfallCopy>[0],
+        options: { recipient?: string; balanceLine?: (limit: string) => string } = {}) => {
+        if (gap.reason === "balance" && options.balanceLine) return options.balanceLine(usdcMoney.formatUsdcAvailable(gap.availableUnits));
+        const { key, vars } = usdcSpend.usdcShortfallCopy(gap, options.recipient);
+        return insufficientBalance.balanceText(locale, key, vars);
+      } },
+    // USDC Send's money modules are the real ones: exact units, the spend rule and the tagged amount.
+    "@/lib/usdc-money": usdcMoney,
+    "@/lib/usdc-spend-check": usdcSpend,
+    "@/lib/send-asset": sendAsset,
     "@/lib/ui/useSpendingBalance": { useSpendingBalance: () => ({ status: "guest", value: null, refresh() {} }), validSpendingResponse: () => false },
     "@/lib/ui/usd-short": { usdShort },
     "@/lib/ui/come-back": {

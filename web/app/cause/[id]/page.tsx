@@ -65,8 +65,11 @@ export default async function CauseAliasPage({ params, searchParams }: { params:
     const reviews = publicCauseV2Reviews(result.contractId, result.campaign).catch(() => CAUSE_V2_REVIEWS_UNAVAILABLE);
     const [display, market] = await Promise.all([harness ? harness.display : publicCauseV2Display(result.campaign, result.contractId), getMarketPrices()]);
     const initialTab = tab === "proof" ? "Proof" : tab === "activity" ? "Activity" : tab === "reviews" ? "Reviews" : "Story";
+    // The cause's asset is its deployment's (`v3-` is USDC, also for the dev/CI harness twin): exact figures, no estimate.
+    const usdcCause = route.key === "v3";
     return <CauseV2DetailScreen display={display} key={`${id}:${tab ?? "story"}`} initialReport={report === "1"} routeId={route.routeId} contractId={result.contractId}
-      campaign={result.campaign} now={nowSeconds()} market={market.status === "unavailable" ? null : market} activity={activity} reviews={reviews} initialTab={initialTab} />;
+      campaign={result.campaign} now={nowSeconds()} market={market.status === "unavailable" ? null : market} activity={activity} reviews={reviews} initialTab={initialTab}
+      {...(usdcCause ? { asset: "USDC" as const } : {})} />;
   }
   if (id.startsWith("v1-")) {
     const result = await publicCauseV1PublishedDetail(id.slice(3));

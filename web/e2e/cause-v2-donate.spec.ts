@@ -61,6 +61,17 @@ test("a tap anywhere on the amount row focuses it at 375px: typing 25 gives $25,
   // The quick amounts still set the figure.
   await page.getByRole("button", { name: "$5", exact: true }).click();
   await expect(field).toHaveValue("5");
+  // A tap shows no underline; a keyboard focus underlines the number (2px, primary), still with no box.
+  await page.mouse.click(x, box.y + box.height / 2);
+  await expect(field).toBeFocused();
+  expect(await field.evaluate(element => getComputedStyle(element).boxShadow)).toBe("none");
+  await field.blur();
+  await page.keyboard.press("Shift");
+  await field.focus();
+  const keyboard = await field.evaluate(element => ({ shadow: getComputedStyle(element).boxShadow, outline: getComputedStyle(element).outlineStyle }));
+  expect(keyboard.shadow).toMatch(/inset/);
+  expect(keyboard.shadow).toMatch(/-2px/);
+  expect(keyboard.outline).toBe("none");
 });
 
 test("a paused Cause v2 says why instead of showing a donation form", async ({ page, baseURL }) => {

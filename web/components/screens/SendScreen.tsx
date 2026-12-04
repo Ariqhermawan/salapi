@@ -13,7 +13,10 @@ import { CURRENCY, formatLocalAmount, pesoFromLocal } from "@/lib/ui/currency";
 import { usdShort } from "@/lib/ui/usd-short";
 import { isBalanceUnavailable, isInsufficientBalance, limitAmount, NETWORK_FEE_ESTIMATE_STROOPS, spendLimit, spendShortfall, type InsufficientBalanceResult } from "@/lib/spend-check";
 import { balanceMessage } from "@/lib/i18n/insufficient-balance";
-import { shortfallLine as lineForShortfall, type ShortfallFigures } from "@/lib/ui/shortfall-line";
+import { shortfallLine as lineForShortfall, usdcShortfallLine, type ShortfallFigures, type UsdcShortfallFigures } from "@/lib/ui/shortfall-line";
+import { formatUsdcAvailable, formatUsdcExact, formatUsdcList } from "@/lib/usdc-money";
+import { isUsdcBalanceUnavailable, isUsdcShortfall, usdcSpendCheck, type UsdcShortfallResult, type UsdcSpendingBalance } from "@/lib/usdc-spend-check";
+import { isSendAssetChanged, usdcSendDraft, USDC_SEND_MAX_UNITS, USDC_SEND_MIN_UNITS, type SendAsset } from "@/lib/send-asset";
 import { localToStroops, marketUsdToStroops, pesosToStroopsExact, STROOPS_PER_XLM, type MoneyInput } from "@/lib/money";
 import { useMarketPrices } from "@/components/MarketPricesProvider";
 import { formatMarketValue, validateMarketPrices, type AvailableMarketPrices } from "@/lib/market-prices";
@@ -41,7 +44,9 @@ const QUICK: Record<Locale, string[]> = { en: ["2", "5", "10", "20"], tl: ["100"
 const MAX_TRANSFER_STROOPS = pesosToStroopsExact("1000000000")!;
 const UNRESOLVED_SEND_KEY = "salapi:testnet:unresolved-send:v1";
 type UnresolvedSend = { hash: string | null };
-type ReviewedAmount = { amountStroops: string; usdEstimate: string | null };
+/** An XLM review keeps its quoted stroops and USD estimate; a USDC review is exact units ("$" is one USDC), no estimate. */
+type ReviewedAmount = { asset?: undefined; amountStroops: string; usdEstimate: string | null }
+  | { asset: "USDC"; amountUnits: string; usdEstimate: null };
 type ReviewedTransfer = ReviewedAmount & { username: string; address: string; input: MoneyInput; marketQuote: AvailableMarketPrices | null; intentId: string | null; feeStroops: string | null };
 type RecipientSuggestion = { username: string; wallet: string };
 type SuggestionState = { prefix: string; status: "loading" | "ready" | "unavailable"; items: RecipientSuggestion[] };
@@ -64,6 +69,15 @@ function headingAmount(input: MoneyInput) {
   return input.currency === "en" ? usdShort(input.amount) : formatLocalAmount(Number(input.amount), input.currency);
 }
 
+/** The USDC spend rule on the screen (lib/usdc-spend-check.ts): the amount against USDC available only, and the fee (the
+ *  last one prepared, or the ceiling) against XLM available. Until the XLM read arrives the server checks the fee. */
+function usdcGapFor(units: bigint, usdc: UsdcSpendingBalance, xlm: AvailableBalance | null, feeStroops: bigint): UsdcShortfallFigures | null {
+  try {
+    const result = usdcSpendCheck({ amountUnits: units, usdc, xlm: xlm ?? { availableStroops: "0" }, feeStroops: xlm ? feeStroops : 0n });
+    return result.ok ? null : result;
+  } catch { return null; }
+}
+
 function storedUnresolvedSend(): UnresolvedSend | null {
   if (isLocalPreview || typeof window === "undefined") return null;
   try {
@@ -73,10 +87,15 @@ function storedUnresolvedSend(): UnresolvedSend | null {
   } catch { return null; }
 }
 
-export default function SendScreen({ initialTo, harnessBalance = null }: {
+export default function SendScreen({ initialTo, harnessBalance = null, sendAsset = "XLM", harnessUsdc = null }: {
   initialTo?: string;
   /** Dev/CI E2E harness only (the route passes null in production): a set spendable balance instead of the wallet read. */
   harnessBalance?: AvailableBalance | null;
+  /** The asset this viewer's Send moves, chosen on the server by the USDC rollout switch (app/send/page.tsx). XLM, the
+   *  default, is the flow exactly as before; the screen never reads the switch itself. */
+  sendAsset?: SendAsset;
+  /** Dev/CI E2E harness only: a set Circle USDC line for USDC Send (null in production). */
+  harnessUsdc?: UsdcSpendingBalance | null;
 }) {
   const { t, currency, locale } = useT();
   const m = moneyCopy(locale);
@@ -94,6 +113,14 @@ export default function SendScreen({ initialTo, harnessBalance = null }: {
   const [liveBalance, setLiveBalance] = useState<AvailableBalance | null>(null);
   const spendBalance = harnessBalance ?? liveBalance;
   const availableStroops = spendBalance?.availableStroops ?? null;
+  // USDC Send (a preview owner, or everyone once the rollout is `default`): the typed dollars are exact USDC units, with
+  // no market quote, and the Stellar network fee is paid from the wallet's XLM (DESIGN.md §1.4, §1.5).
+  const usdcMode = !isLocalPreview && sendAsset === "USDC";
+  const [liveUsdc, setLiveUsdc] = useState<UsdcSpendingBalance | null>(null);
+  const usdcLine = usdcMode ? harnessUsdc ?? liveUsdc : null;
+  // What a USDC line can spend now (0 unless Circle authorized it); null while unknown or without a usable line.
+  const usableUsdcUnits = usdcLine?.trustline && usdcLine.authorized ? BigInt(usdcLine.availableUnits) : null;
+  const [serverUsdcShortfall, setServerUsdcShortfall] = useState<(UsdcShortfallFigures & { amount: string }) | null>(null);
   // The server's answer for this exact amount (it adds the network fee and rereads the wallet); typing clears it.
   const [serverShortfall, setServerShortfall] = useState<(ShortfallFigures & { amount: string }) | null>(null);
   // The last network fee a prepared transfer named; until then a fixed ceiling is left for it.
@@ -134,18 +161,24 @@ export default function SendScreen({ initialTo, harnessBalance = null }: {
   const quote = validateMarketPrices(prices);
   const freshQuote = quote.status === "fresh" ? quote : null;
   const oneDollarStroops = freshQuote ? marketUsdToStroops("1", freshQuote.assets.xlm.prices.usd) : null;
+  const usdcDraft = usdcMode ? usdcSendDraft(amount) : null;
+  // XLM: stroops quoted from the typed dollars. USDC: the typed dollars as exact units.
   const units = isLocalPreview
     ? localToStroops(amount, sendCurrency)
+    : usdcMode ? usdcDraft?.units ?? null
     : freshQuote && marketUsdToStroops(amount, freshQuote.assets.xlm.prices.usd);
-  const belowMinimum = !isLocalPreview && !!amount && units !== null
+  const belowMinimum = usdcMode ? !!amount && units !== null && units < USDC_SEND_MIN_UNITS
+    : !isLocalPreview && !!amount && units !== null
     && oneDollarStroops !== null && units < oneDollarStroops;
   // Under the $1 minimum (or an empty wallet, which needs no quote to know) there is no amount to type.
-  const walletBelowMinimum = !isLocalPreview && availableStroops !== null
+  const walletBelowMinimum = usdcMode ? usableUsdcUnits !== null && usableUsdcUnits < USDC_SEND_MIN_UNITS
+    : !isLocalPreview && availableStroops !== null
     && (availableStroops === "0" || oneDollarStroops !== null && BigInt(availableStroops) < oneDollarStroops);
+  const walletEmpty = usdcMode ? usableUsdcUnits === 0n : availableStroops === "0";
   const displayPesos = pesoFromLocal(Number(amount), sendCurrency);
   const withinAmountLimit = (!isLocalPreview || (Number.isFinite(displayPesos) && displayPesos <= 1_000_000_000))
-    && (units === null || units <= MAX_TRANSFER_STROOPS);
-  const draftUsdEstimate = !isLocalPreview && freshQuote && units !== null && units > 0n
+    && (units === null || units <= (usdcMode ? USDC_SEND_MAX_UNITS : MAX_TRANSFER_STROOPS));
+  const draftUsdEstimate = !isLocalPreview && !usdcMode && freshQuote && units !== null && units > 0n
     ? formatMarketValue(units.toString(), freshQuote, "en") : null;
   const self = !!mine && clean === mine.toLowerCase();
   const validUsername = RECIPIENT_USERNAME_PATTERN.test(clean);
@@ -168,25 +201,43 @@ export default function SendScreen({ initialTo, harnessBalance = null }: {
   // The amount and the network fee on top must fit: before Review the fee is the last one prepared, or a ceiling.
   const feeAllowance = knownFee ?? NETWORK_FEE_ESTIMATE_STROOPS;
   const usdPerXlm = freshQuote ? freshQuote.assets.xlm.prices.usd : null;
-  const clientShortfall = !isLocalPreview && spendBalance && units !== null && units > 0n ? spendShortfall(units, spendBalance, feeAllowance) : null;
+  const clientShortfall = !isLocalPreview && !usdcMode && spendBalance && units !== null && units > 0n ? spendShortfall(units, spendBalance, feeAllowance) : null;
   const shortfall: ShortfallFigures | null = clientShortfall ?? (serverShortfall?.amount === amount ? serverShortfall : null);
+  // USDC: the amount never draws on the fee, and the fee never on the amount; a trustline answer comes first.
+  const clientUsdcGap = usdcMode && usdcLine && units !== null && units > 0n ? usdcGapFor(units, usdcLine, spendBalance, feeAllowance) : null;
+  const usdcGap = clientUsdcGap ?? (serverUsdcShortfall?.amount === amount ? serverUsdcShortfall : null);
   // What can be typed: spendable less the fee, floored, so the "Available" figure is never itself refused.
   const usableStroops = !isLocalPreview && spendBalance ? spendLimit(spendBalance, feeAllowance) : null;
-  const insufficient = !!shortfall;
-  const reviewAvailable = !isLocalPreview && spendBalance && recipient
+  const insufficient = usdcMode ? !!usdcGap : !!shortfall;
+  const reviewAvailable = usdcMode ? usableUsdcUnits !== null ? formatUsdcAvailable(usableUsdcUnits) : null
+    : !isLocalPreview && spendBalance && recipient
     ? limitAmount(spendLimit(spendBalance, recipient.feeStroops ? BigInt(recipient.feeStroops) : feeAllowance), usdPerXlm) : null;
   const valid = validUsername && units !== null && units > 0n && !self && !belowMinimum && !walletBelowMinimum
     && !insufficient && toError === null && knownRecipient
-    && withinAmountLimit && (isLocalPreview || freshQuote !== null);
+    && withinAmountLimit && (isLocalPreview || usdcMode || freshQuote !== null);
   const shownIdentity = recipient && identity?.username === recipient.username && identity.address === recipient.address ? identity : null;
   const recipientHandle = shownIdentity?.handle ?? recipient?.username ?? clean;
   const captureAvailableBalance = useCallback((balance: AvailableBalance | null) => setLiveBalance(balance), []);
+  const captureUsdc = useCallback((usdc: UsdcSpendingBalance | null) => setLiveUsdc(usdc), []);
   // "More than your balance of $X (≈ Y XLM).", or the reserve or the fee when that is what keeps it out of reach.
-  const shortfallLine = shortfall ? lineForShortfall(locale, shortfall, usdPerXlm, limit => w("More than your balance of {amount}.", { amount: limit })) : null;
+  // USDC: "More than your balance of $X." in exact dollars, or the trustline, or "add XLM" for the fee.
+  const shortfallLine = usdcMode
+    ? usdcGap ? usdcShortfallLine(locale, usdcGap, { recipient: clean, balanceLine: limit => w("More than your balance of {amount}.", { amount: limit }) }) : null
+    : shortfall ? lineForShortfall(locale, shortfall, usdPerXlm, limit => w("More than your balance of {amount}.", { amount: limit })) : null;
   const keepShortfall = (result: InsufficientBalanceResult, forAmount: string) => {
     setServerShortfall({ amount: forAmount, reason: result.reason, spendableStroops: result.spendableStroops, limitStroops: result.limitStroops,
       reserveStroops: result.reserveStroops, feeStroops: result.feeStroops });
     if (result.feeStroops) setKnownFee(BigInt(result.feeStroops));
+  };
+  // A USDC answer: a recipient who cannot receive USDC is named under the username; the rest belong under the amount.
+  const keepUsdcShortfall = (result: UsdcShortfallResult, forAmount: string, username: string) => {
+    if (result.reason === "recipient_trustline" || result.reason === "recipient_unauthorized") {
+      setLookupError(usdcShortfallLine(locale, result, { recipient: username }));
+      return;
+    }
+    setServerUsdcShortfall({ amount: forAmount, reason: result.reason, availableUnits: result.availableUnits,
+      xlmAvailableStroops: result.xlmAvailableStroops, feeStroops: result.feeStroops });
+    if (/^[1-9]\d{0,15}$/.test(result.feeStroops)) setKnownFee(BigInt(result.feeStroops));
   };
 
   useEffect(() => {
@@ -339,13 +390,16 @@ export default function SendScreen({ initialTo, harnessBalance = null }: {
   function reviewTransfer() {
     if (!valid || units === null || pending || unresolvedRef.current || storedUnresolvedSend()) return;
     const checkedQuote = validateMarketPrices(prices);
-    if (!isLocalPreview && checkedQuote.status !== "fresh") {
+    // USDC needs no quote: "$" is one USDC, so no stale or missing CoinGecko price can hold a USDC Send back.
+    if (!isLocalPreview && !usdcMode && checkedQuote.status !== "fresh") {
       void refresh(true);
       return;
     }
-    const marketQuote = !isLocalPreview && checkedQuote.status === "fresh" ? checkedQuote : null;
+    const marketQuote = !isLocalPreview && !usdcMode && checkedQuote.status === "fresh" ? checkedQuote : null;
     const input: MoneyInput = isLocalPreview ? { amount, currency: sendCurrency } : { amount, currency: "en" };
     const amountStroops = units.toString();
+    // [C9] The tagged USDC amount: the canonical dollars the server converts itself, and the units this screen expects.
+    const usdcAmount = usdcMode ? usdcDraft : null;
     const usdEstimate = draftUsdEstimate;
     const request = ++lookupVersion.current;
     start(async () => {
@@ -356,7 +410,9 @@ export default function SendScreen({ initialTo, harnessBalance = null }: {
         if (request !== lookupVersion.current) return;
         if (r.ok) {
           if (r.address === PREVIEW_WALLET.address && isLocalPreview) { setErr(m("You cannot send to yourself.")); return; }
-          const prepared = isLocalPreview ? null : await prepareUsernameSend(clean, amountStroops, r.address);
+          const prepared = isLocalPreview ? null
+            : usdcAmount ? await prepareUsernameSend(clean, { asset: "USDC", usd: usdcAmount.usd }, r.address)
+            : await prepareUsernameSend(clean, amountStroops, r.address);
           if (request !== lookupVersion.current) {
             if (prepared?.ok) void cancelUsernameSend(prepared.intentId);
             return;
@@ -364,15 +420,28 @@ export default function SendScreen({ initialTo, harnessBalance = null }: {
           if (prepared && !prepared.ok) {
             // A balance answer belongs under the amount, with its limit, not under the username.
             if (isInsufficientBalance(prepared)) keepShortfall(prepared, amount);
-            else if (isBalanceUnavailable(prepared)) setBalanceUnconfirmed(amount);
+            else if (isBalanceUnavailable(prepared) || isUsdcBalanceUnavailable(prepared)) setBalanceUnconfirmed(amount);
+            else if (isUsdcShortfall(prepared)) keepUsdcShortfall(prepared, amount, clean);
+            // The rollout changed under this page: say so, and redraw the form in the asset Send uses now.
+            else if (isSendAssetChanged(prepared)) { setErr(prepared.error); router.refresh(); }
             else setLookupError(balanceMessage(locale, moneyMessage(locale, prepared.error)));
+            return;
+          }
+          // [C9] The prepared transfer must be the reviewed one: the same asset and, for USDC, the same exact units.
+          const preparedUsdc = prepared?.ok && "asset" in prepared && prepared.asset === "USDC" ? prepared : null;
+          if (prepared?.ok && (usdcAmount ? preparedUsdc?.amountUnits !== usdcAmount.units.toString() : preparedUsdc !== null)) {
+            void cancelUsernameSend(prepared.intentId);
+            setErr("The prepared transfer does not match your review. Nothing was sent. Review it again.");
             return;
           }
           setBalanceUnconfirmed(null);
           if (prepared?.ok && /^[1-9]\d{0,15}$/.test(prepared.feeStroops)) setKnownFee(BigInt(prepared.feeStroops));
           setIdentity(null);
           setPhotoLoading(!isLocalPreview);
-          setRecipient({ username: r.username, address: prepared?.ok ? prepared.recipient : r.address, input, amountStroops,
+          if (preparedUsdc) setRecipient({ username: r.username, address: preparedUsdc.recipient, input, asset: "USDC",
+            amountUnits: preparedUsdc.amountUnits, usdEstimate: null, marketQuote: null, intentId: preparedUsdc.intentId,
+            feeStroops: preparedUsdc.feeStroops });
+          else setRecipient({ username: r.username, address: prepared?.ok ? prepared.recipient : r.address, input, amountStroops,
             usdEstimate, marketQuote, intentId: prepared?.ok ? prepared.intentId : null,
             feeStroops: prepared?.ok ? prepared.feeStroops : null });
         } else setLookupError(r.code === "not_found"
@@ -403,7 +472,7 @@ export default function SendScreen({ initialTo, harnessBalance = null }: {
     start(async () => {
       setErr("");
       try {
-        if (isLocalPreview) {
+        if (isLocalPreview && recipient.asset !== "USDC") {
           const receipt = recordPreviewTransfer({ recipientHandle: recipient.username, recipientAddress: recipient.address,
             pesos: pesoFromLocal(Number(recipient.input.amount), recipient.input.currency), amountStroops: recipient.amountStroops });
           setDone({ address: recipient.address, localReceiptSaved: receipt !== null, localReceiptId: receipt?.id,
@@ -412,12 +481,18 @@ export default function SendScreen({ initialTo, harnessBalance = null }: {
           return;
         }
         if (!recipient.intentId) throw new Error("Review the transfer again before confirming.");
-        const r = await confirmUsernameSend(recipient.intentId);
+        // The XLM screen confirms as before; a USDC review names its asset, and the server refuses any other ([C9]).
+        const r = recipient.asset === "USDC" ? await confirmUsernameSend(recipient.intentId, "USDC") : await confirmUsernameSend(recipient.intentId);
         if (r.ok) {
           clearUnresolved();
           rememberRecentSendRecipient(mine, recipient.username, recipient.address);
           if (mine) setRecentRecipients(current => [recipient.username, ...current.filter(handle => handle !== recipient.username)].slice(0, 5));
-          setDone({ link: r.link, address: r.to, hash: r.hash,
+          // A USDC receipt is exact dollars, and its poster the list figure ([C16]); the fee stays XLM.
+          if ("amountUnits" in r) setDone({ link: r.link, address: r.to, hash: r.hash,
+            feeStroops: recipient.feeStroops, confirmedAt: Date.now(),
+            displayAmount: headingAmount(recipient.input), posterAmount: formatUsdcList(r.amountUnits),
+            amount: { asset: "USDC", amountUnits: r.amountUnits, usdEstimate: null } });
+          else setDone({ link: r.link, address: r.to, hash: r.hash,
             feeStroops: recipient.feeStroops, confirmedAt: Date.now(),
             displayAmount: headingAmount(recipient.input), posterAmount: reviewAmount(recipient.input),
             amount: { amountStroops: r.amountStroops, usdEstimate: recipient.usdEstimate } });
@@ -431,7 +506,10 @@ export default function SendScreen({ initialTo, harnessBalance = null }: {
         } else if (isInsufficientBalance(r)) {
           // Rejected for the balance: back to the form, with the reason and the limit under the amount.
           clearUnresolved(); setRecipient(null); keepShortfall(r, recipient.input.amount);
-        } else { clearUnresolved(); setRecipient(null); setErr(r.error); }
+        } else if (isUsdcShortfall(r)) {
+          // USDC rejected at submit: the reread names the USDC limit, the XLM fee or the recipient's trustline.
+          clearUnresolved(); setRecipient(null); keepUsdcShortfall(r, recipient.input.amount, recipient.username);
+        } else { clearUnresolved(); setRecipient(null); setErr(r.error); if (isSendAssetChanged(r)) router.refresh(); }
       } catch { setRecipient(null); setErr(m("The response was lost. Do not submit again. Verify the transaction in your wallet history; its hash was not received by this browser.")); }
       finally { submitting.current = false; setTransferPhase(null); }
     });
@@ -523,6 +601,11 @@ export default function SendScreen({ initialTo, harnessBalance = null }: {
     </button>;
   };
   const presets = QUICK.en.map(text => {
+    if (usdcMode) {
+      // USDC: a preset above the USDC available is off; the fee is XLM and never lowers it.
+      const presetUnits = usdcSendDraft(text)?.units ?? null;
+      return { label: formatLocalAmount(Number(text), "en"), text, off: usableUsdcUnits !== null && presetUnits !== null && presetUnits > usableUsdcUnits };
+    }
     const stroops = freshQuote ? marketUsdToStroops(text, freshQuote.assets.xlm.prices.usd) : null;
     // A preset above what the wallet can cover with the fee is off, so no tap leads straight to an error (AmountCard.tsx).
     return { label: formatLocalAmount(Number(text), "en"), text, off: usableStroops !== null && stroops !== null && stroops > usableStroops };
@@ -567,7 +650,9 @@ export default function SendScreen({ initialTo, harnessBalance = null }: {
           {done.amount || done.link ? <details className={styles.receiptDetails}>
             <summary>{m("Transfer details")}</summary>
             <dl className={styles.details}>
-              {done.amount ? <div><dt>{m("Amount")}</dt><dd>{exactXlm(done.amount.amountStroops)} Testnet XLM</dd></div> : null}
+              {done.amount ? done.amount.asset === "USDC"
+                ? <div><dt>{m("Amount")}</dt><dd>{formatUsdcExact(done.amount.amountUnits)} (USDC)</dd></div>
+                : <div><dt>{m("Amount")}</dt><dd>{exactXlm(done.amount.amountStroops)} Testnet XLM</dd></div> : null}
               {done.amount?.usdEstimate ? <div><dt>{m("USD estimate at review")}</dt><dd>{done.amount.usdEstimate} · CoinGecko</dd></div> : null}
               <div><dt>{m("Network")}</dt><dd>Stellar Testnet</dd></div>
               {done.feeStroops ? <div><dt>{m("Maximum network fee")}</dt><dd>{exactXlm(done.feeStroops)} XLM</dd></div> : null}
@@ -643,14 +728,25 @@ export default function SendScreen({ initialTo, harnessBalance = null }: {
               {canSuggest && !toError && currentSuggestionState?.status === "loading" ? <p className={styles.suggestionStatus} aria-live="polite">{m("Loading username suggestions…")}</p> : null}
               {canSuggest && currentSuggestionState?.status === "unavailable" ? <p className={styles.suggestionStatus} aria-live="polite">{m("Suggestions are unavailable. Exact username entry still works at review.")}</p> : null}
             </section>
-            {!harnessBalance ? <AvailableWalletBalance headless marketPrices={prices} onBalance={captureAvailableBalance} /> : null}
+            {usdcMode ? !harnessBalance && !harnessUsdc ? <AvailableWalletBalance headless asset="USDC" onBalance={captureAvailableBalance} onUsdc={captureUsdc} /> : null
+              : !harnessBalance ? <AvailableWalletBalance headless marketPrices={prices} onBalance={captureAvailableBalance} /> : null}
             {walletBelowMinimum ? <Card>
               {/* Under the $1 minimum there is no amount to type: the card says what is missing and the button adds money. */}
-              <EmptyState art="wallet" small title={availableStroops === "0" ? m("Your wallet is empty") : m("Your balance is under $1")}
-                line={availableStroops === "0" ? m("Add money to send it to someone.") : m("Transfers start at $1. Add money to send.")} />
+              <EmptyState art="wallet" small title={walletEmpty ? m("Your wallet is empty") : m("Your balance is under $1")}
+                line={walletEmpty ? m("Add money to send it to someone.") : m("Transfers start at $1. Add money to send.")} />
             </Card> : <AmountCard id="send-amount" label={`${m("Amount ·")} USD`} regionLabel={m("Amount")} text={amount} onChange={editAmount}
               presets={presets} presetsLabel={m("Quick amounts")} invalid={belowMinimum || insufficient || undefined}
-              sub={<>
+              sub={usdcMode ? <>
+                {/* USDC: what can be sent in exact dollars, always in view; no quote, no XLM equivalent. */}
+                <span className={kit.block}>{usableUsdcUnits !== null ? w("Available {amount}", { amount: formatUsdcAvailable(usableUsdcUnits) }) : null}</span>
+                {belowMinimum ? <span className={`${kit.hintError} ${kit.block} ${styles.amountError}`} role="status">{m("Enter $1 or more.")}</span> : null}
+                {shortfallLine ? <span className={`${kit.hintError} ${kit.block} ${styles.amountError}`} role="status" data-shortfall={usdcGap?.reason}>{shortfallLine}</span> : null}
+                {balanceUnconfirmed === amount && !shortfallLine ? <span className={`${kit.hintError} ${kit.block} ${styles.amountError}`} role="alert" data-balance-unconfirmed="">
+                  {balanceMessage(locale, "Your USDC balance could not be confirmed. Nothing was prepared.")}{" "}
+                  <button type="button" className={kit.link} onClick={reviewTransfer}>{w("Try again")}</button></span> : null}
+                {insufficient ? <span className={`${kit.block} ${styles.addMoney}`}><button type="button" className={kit.link} onClick={addMoney}>{m("Add money")}</button></span> : null}
+                {!withinAmountLimit ? <span className={`${kit.hintError} ${kit.block}`} role="alert">{m("The amount exceeds the supported safety limit.")}</span> : null}
+              </> : <>
                 {/* What can be sent, always in view. */}
                 <span className={kit.block}>{usableStroops !== null ? w("Available {amount}", { amount: limitAmount(usableStroops, usdPerXlm) }) : null}</span>
                 {freshQuote && units !== null && units > 0n ? <span className={kit.block}>≈ <Equivalent value={formatXlmDisplay(units, 2)} /> XLM</span> : null}
@@ -666,7 +762,8 @@ export default function SendScreen({ initialTo, harnessBalance = null }: {
                 {insufficient ? <span className={`${kit.block} ${styles.addMoney}`}><button type="button" className={kit.link} onClick={addMoney}>{m("Add money")}</button></span> : null}
                 {!withinAmountLimit ? <span className={`${kit.hintError} ${kit.block}`} role="alert">{m("The amount exceeds the supported safety limit.")}</span> : null}
               </>} />}
-            <p className={styles.formNote}>{m("Send valueless Testnet XLM. Review the amount and username before confirming.")}</p>
+            <p className={styles.formNote}>{usdcMode ? m("Send Testnet USDC with no real value. The Stellar network fee is paid in XLM. Review the amount and username before confirming.")
+              : m("Send valueless Testnet XLM. Review the amount and username before confirming.")}</p>
           </section>}
           {showingForm ? <CtaBar>
             {walletBelowMinimum ? <WalletButton chevron onClick={addMoney}>{m("Add money")}</WalletButton>
@@ -699,7 +796,7 @@ export default function SendScreen({ initialTo, harnessBalance = null }: {
             <div className={styles.reviewPartyCard} data-testid="send-review-from">
               <AccountAvatar name={mine ?? w("You")} photoUrl={ownPhoto} size={40} alt="" />
               <div><strong className={styles.reviewFromName}><span>{mine ? `@${mine}` : w("You")}</span>{mine ? <span className={styles.reviewYou}>{w("You")}</span> : null}</strong>
-                {isLocalPreview ? <AvailableWalletBalance amountStroops={BigInt(recipient.amountStroops)} compact marketPrices={prices} showUsdEstimate review hideRefresh />
+                {isLocalPreview ? <AvailableWalletBalance amountStroops={recipient.asset === "USDC" ? null : BigInt(recipient.amountStroops)} compact marketPrices={prices} showUsdEstimate review hideRefresh />
                   : reviewAvailable ? <small>{w("{amount} available", { amount: reviewAvailable })}</small> : null}
               </div>
             </div>
@@ -720,7 +817,8 @@ export default function SendScreen({ initialTo, harnessBalance = null }: {
               <div className={styles.reviewEvidence}>
                 <p className={styles.verifiedRecipient}>{Ico.check({ c: T.moneyIn, size: 14 })}{isLocalPreview ? m("Example recipient") : m("Username registered on Stellar Testnet")}</p>
               <dl>
-                <div className={styles.reviewDetailRow}><dt>{m("Amount")}</dt><dd>{exactXlm(recipient.amountStroops)} Testnet XLM</dd></div>
+                {recipient.asset === "USDC" ? <div className={styles.reviewDetailRow}><dt>{m("Amount")}</dt><dd>{formatUsdcExact(recipient.amountUnits)} (USDC)</dd></div>
+                  : <div className={styles.reviewDetailRow}><dt>{m("Amount")}</dt><dd>{exactXlm(recipient.amountStroops)} Testnet XLM</dd></div>}
                 {recipient.feeStroops ? <div className={styles.reviewDetailRow}><dt>{m("Maximum network fee")}</dt><dd>{exactXlm(recipient.feeStroops)} XLM</dd></div> : null}
                 <div className={styles.reviewNetwork}><dt>{m("Network")}</dt><dd><span aria-hidden="true" />Stellar Testnet</dd></div>
                 <div className={styles.reviewWallet}><dt>{m("Recipient wallet")}</dt><dd><details><summary>{m("Show full wallet address")}</summary><span>{recipient.address}</span></details></dd></div>

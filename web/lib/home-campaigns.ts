@@ -2,7 +2,7 @@ import { publicAccountPhotoUrl } from "./public-account-photo.ts";
 import { causePickerCategories } from "./cause-categories.ts";
 import { causeApiNamespace, type CauseV2RouteKey } from "./cause-deployment.ts";
 import { causeCatalogListing, type CauseCatalogListing } from "./cause-v2-catalog.ts";
-import { trendingEligible, trendingScore } from "./cause-trending.ts";
+import { causeUnitsPercent, trendingEligible, trendingScore } from "./cause-trending.ts";
 
 /** The projection used by Home from the verified Cause catalogs. */
 export type HomePublicDonation = {
@@ -440,10 +440,10 @@ export function homeCausePickLists<T extends PickFields>(causes: T[], now: strin
   return rankHomeCauses(causes, now);
 }
 
-/** The pick's progress in on-chain units, rounded to two decimals and never past 100. */
+/** The pick's progress in on-chain units, the Causes page's own figure (`causeUnitsPercent`): two decimals toward zero,
+ *  never past 100, so an open cause at 99.996% reads 99.99% here too, never 100%. */
 export function homeCauseProgress(cause: HomeCause): number {
-  const goal = BigInt(cause.goal);
-  return Math.min(100, Number((BigInt(cause.netTotal) * 10_000n + goal / 2n) / goal) / 100);
+  return causeUnitsPercent(cause.netTotal, cause.goal);
 }
 
 /** Every cause one tag holds, by the same rule as its card, in the category picked on Home, in the rule's order. */

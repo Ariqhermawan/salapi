@@ -2,6 +2,16 @@
 
 import type { FocusEvent, HTMLAttributes, MouseEvent } from "react";
 
+/**
+ * Whether the latest input was the keyboard. A text field matches `:focus-visible` on every focus, a tap included, so
+ * CSS alone cannot tell a keyboard focus from a touch one: the row marks it (`data-focus="keyboard"`) for the cue.
+ */
+let keyboardModality = false;
+if (typeof document !== "undefined") {
+  document.addEventListener("keydown", event => { if (!event.metaKey && !event.ctrlKey && !event.altKey) keyboardModality = true; }, true);
+  document.addEventListener("pointerdown", () => { keyboardModality = false; }, true);
+}
+
 /** The caret goes after the last character, wherever the tap landed (a right-aligned "$ 12" tapped on the "$"). */
 export function caretToEnd(input: HTMLInputElement) {
   const end = input.value.length;
@@ -15,7 +25,7 @@ export function caretToEnd(input: HTMLInputElement) {
  * typed replaces the 0. The field keeps its own `inputMode="decimal"` (numeric keypad on iOS and Android); focusing
  * from the tap itself keeps the keyboard opening on iOS, which only allows it inside a user gesture.
  */
-export default function AmountTapArea({ onClick, onFocus, ...props }: HTMLAttributes<HTMLDivElement>) {
+export default function AmountTapArea({ onClick, onFocus, onBlur, ...props }: HTMLAttributes<HTMLDivElement>) {
   const click = (event: MouseEvent<HTMLDivElement>) => {
     onClick?.(event);
     const input = event.currentTarget.querySelector("input");
@@ -27,7 +37,13 @@ export default function AmountTapArea({ onClick, onFocus, ...props }: HTMLAttrib
   const focus = (event: FocusEvent<HTMLDivElement>) => {
     onFocus?.(event);
     const input = event.target;
+    // No box ever (owner, 5 Dec 2026); a keyboard focus alone gets the underline under the number (CSS).
+    if (input instanceof HTMLInputElement) event.currentTarget.dataset.focus = keyboardModality ? "keyboard" : "pointer";
     if (input instanceof HTMLInputElement) requestAnimationFrame(() => { if (document.activeElement === input) caretToEnd(input); });
   };
-  return <div {...props} data-amount-tap="" onClick={click} onFocus={focus} />;
+  const blur = (event: FocusEvent<HTMLDivElement>) => {
+    onBlur?.(event);
+    delete event.currentTarget.dataset.focus;
+  };
+  return <div {...props} data-amount-tap="" onClick={click} onFocus={focus} onBlur={blur} />;
 }

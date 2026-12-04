@@ -26,8 +26,21 @@ function record(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === "object" && !Array.isArray(value);
 }
 
-function publishedGoal(value: unknown) {
-  return record(value) && typeof value.netStroops === "string" && /^[1-9]\d{0,38}$/.test(value.netStroops)
+/**
+ * The published goal of a cause on `asset`: XLM causes publish `{ usdCents, netStroops, quoteUsdPerXlm }` (the USD goal
+ * at launch, converted at that quote); USDC causes publish `{ asset: "USDC", units, usdCents }`, where units are exactly
+ * `usdCents × 100,000` (DESIGN §1.4, PR-08). `stroops` is the goal in the deployment's 7-decimal base units either way.
+ * A goal of the other asset's shape is refused, never converted.
+ */
+function publishedGoal(value: unknown, asset: CauseDeployment["asset"] = "XLM") {
+  if (!record(value)) return null;
+  if (asset === "USDC") {
+    if (value.asset !== "USDC" || typeof value.units !== "string" || !/^[1-9]\d{0,38}$/.test(value.units)
+      || typeof value.usdCents !== "number" || !Number.isSafeInteger(value.usdCents) || value.usdCents < 1
+      || BigInt(value.usdCents) * 100_000n !== BigInt(value.units)) return null;
+    return { stroops: value.units, usdCents: value.usdCents };
+  }
+  return value.asset === undefined && typeof value.netStroops === "string" && /^[1-9]\d{0,38}$/.test(value.netStroops)
     ? { stroops: value.netStroops, usdCents: value.usdCents } : null;
 }
 
@@ -121,7 +134,7 @@ export function projectCauseV2CatalogCause(campaign: CauseV2Campaign, stored: Ca
   const metadata = JSON.parse(stored.metadataJson) as Record<string, unknown>;
   const organizer = record(metadata.organizer) ? metadata.organizer : null;
   const beneficiary = record(metadata.beneficiary) ? metadata.beneficiary : null;
-  const goal = publishedGoal(metadata.goal);
+  const goal = publishedGoal(metadata.goal, deployment.asset);
   const manifest = metadata.media;
   const expectedUri = metadataUri(deployment.apiNamespace, stored.draftId);
   if (metadata.version !== 1 || metadata.draftId !== stored.draftId || metadata.contractId !== contractId
@@ -307,7 +320,7 @@ export async function publicCauseV2FeaturedDisaster(deployment: CauseDeployment 
           || !organizer || organizer.wallet !== campaign.config.creator || !beneficiary
           || beneficiary.wallet !== campaign.config.beneficiary || typeof beneficiary.location !== "string"
           || beneficiary.location.trim().length < 2 || beneficiary.location.length > 60
-          || !publishedGoal(metadata.goal) || !Array.isArray(manifest) || manifest.length !== record.media.length)
+          || !publishedGoal(metadata.goal, deployment!.asset) || !Array.isArray(manifest) || manifest.length !== record.media.length)
           throw new Error("Published disaster cause details do not match the ledger record.");
         const mediaMatches = record.media.every((file, index) => {
           const item = manifest[index];

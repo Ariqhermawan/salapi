@@ -28,6 +28,8 @@ import { Clock } from "@phosphor-icons/react/dist/csr/Clock";
 import { Btn, Ico, IconButton, PoweredByStellar } from "@/components/ui/kit";
 import { useT } from "@/components/I18nProvider";
 import { causeCategoryLabel, causeOrganizerCopy, causeOrganizerText, type CauseOrganizerCopy } from "@/lib/i18n/cause-organizer";
+import { causeUsdcLineText } from "@/lib/cause-usdc-lines";
+import { formatXlmDisplay } from "@/lib/format-stroops-display";
 import { CAUSE_KYC_ACTION, CAUSE_KYC_LABEL, CAUSE_KYC_NOTE, CAUSE_KYC_TONE, readCauseKyc, type CauseKycView } from "@/lib/cause-v2-manage";
 import { PROTOTYPE_CATEGORY_ASSETS } from "@/lib/prototype-causes";
 import { saveLocalPreviewCause } from "@/lib/local-preview";
@@ -284,32 +286,42 @@ async function previewCoverDataUrl(file: File) {
   });
 }
 
-/** The Cause v2 launched screen, the source's `/create/live/:id`. */
-const causeV2LivePath = (id: string) => `/create/live/v2-${encodeURIComponent(id)}`;
+/** The launched screen, the source's `/create/live/:id`, under the deployment the cause launched on (`v2-N`, `v3-N`). */
+const causeV2LivePath = (id: string, key: "v2" | "v3" = "v2") => `/create/live/${key}-${encodeURIComponent(id)}`;
 const GUEST_SESSION_ERROR = "Sign in to start a cause.";
 const NO_WALLET_ERROR = "Your personal Testnet wallet is not ready. Set it up before confirming a transaction.";
 
-export default function PrototypeCreateCauseScreen({ live = false, initialRecurring = false, contractId = null, version = 1, initialCategory = null }:
-  { live?: boolean; initialRecurring?: boolean; contractId?: string | null; version?: 1 | 2; initialCategory?: string | null } = {}) {
+export default function PrototypeCreateCauseScreen({ live = false, initialRecurring = false, contractId = null, version = 1, initialCategory = null,
+  deploymentKey = "v2" }: { live?: boolean; initialRecurring?: boolean; contractId?: string | null; version?: 1 | 2; initialCategory?: string | null;
+  /** Where this account creates (the page's currentCauseDeployment): `v2` (XLM) or `v3` (USDC). Every action names its contract. */
+  deploymentKey?: "v2" | "v3" } = {}) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { locale } = useT();
   const c = useMemo(() => causeOrganizerCopy(locale), [locale]);
   const tag = causeDateTag(locale);
   const categoryLabel = (name: string) => causeCategoryLabel(locale, name);
+  // Cause v2-WASM actions name the deployment the page resolved (`contractId`); confirm and reconcile find theirs on the
+  // saved review and draft row [C1], so they take no contract.
+  const v2Contract = contractId ?? undefined;
   const createActions = useMemo(() => ({
     session: version === 2 ? causeV2Session : causeV1Session,
-    readDraft: version === 2 ? causeV2ReadDraft : (ownerId: unknown, draftId: unknown) => causeV1ReadDraft(ownerId, draftId, contractId),
-    readLatestDraft: version === 2 ? causeV2ReadLatestDraft : (ownerId: unknown) => causeV1ReadLatestDraft(ownerId, contractId),
-    saveDraft: version === 2 ? causeV2SaveDraft : (ownerId: unknown, draftId: unknown, form: unknown) => causeV1SaveDraft(ownerId, draftId, form, contractId),
-    createUploadTickets: version === 2 ? causeV2CreateUploadTickets : (ownerId: unknown, draftId: unknown,
+    readDraft: version === 2 ? (ownerId: unknown, draftId: unknown) => causeV2ReadDraft(ownerId, draftId, v2Contract)
+      : (ownerId: unknown, draftId: unknown) => causeV1ReadDraft(ownerId, draftId, contractId),
+    readLatestDraft: version === 2 ? (ownerId: unknown) => causeV2ReadLatestDraft(ownerId, v2Contract) : (ownerId: unknown) => causeV1ReadLatestDraft(ownerId, contractId),
+    saveDraft: version === 2 ? (ownerId: unknown, draftId: unknown, form: unknown) => causeV2SaveDraft(ownerId, draftId, form, v2Contract)
+      : (ownerId: unknown, draftId: unknown, form: unknown) => causeV1SaveDraft(ownerId, draftId, form, contractId),
+    createUploadTickets: version === 2 ? (ownerId: unknown, draftId: unknown, publicFiles: unknown, proofFiles: unknown, acknowledged: unknown) =>
+      causeV2CreateUploadTickets(ownerId, draftId, publicFiles, proofFiles, acknowledged, v2Contract) : (ownerId: unknown, draftId: unknown,
       publicFiles: unknown, proofFiles: unknown, acknowledged: unknown) => causeV1CreateUploadTickets(ownerId, draftId, publicFiles, proofFiles, acknowledged, contractId),
-    finalizeMedia: version === 2 ? causeV2FinalizeMedia : (ownerId: unknown, draftId: unknown, coverIndex: unknown) => causeV1FinalizeMedia(ownerId, draftId, coverIndex, contractId),
-    preparePublish: version === 2 ? causeV2PreparePublish : (ownerId: unknown, draftId: unknown) => causeV1PreparePublish(ownerId, draftId, contractId),
+    finalizeMedia: version === 2 ? (ownerId: unknown, draftId: unknown, coverIndex: unknown) => causeV2FinalizeMedia(ownerId, draftId, coverIndex, v2Contract)
+      : (ownerId: unknown, draftId: unknown, coverIndex: unknown) => causeV1FinalizeMedia(ownerId, draftId, coverIndex, contractId),
+    preparePublish: version === 2 ? (ownerId: unknown, draftId: unknown) => causeV2PreparePublish(ownerId, draftId, v2Contract)
+      : (ownerId: unknown, draftId: unknown) => causeV1PreparePublish(ownerId, draftId, contractId),
     confirmPublish: version === 2 ? causeV2ConfirmPublish : (intentId: string) => causeV1ConfirmPublish(intentId, contractId),
     reconcilePublish: version === 2 ? causeV2ReconcilePublish : (ownerId: unknown, draftId: unknown) => causeV1ReconcilePublish(ownerId, draftId, contractId),
     cancelPublish: version === 2 ? causeV2CancelPublish : (intentId: string) => causeV1CancelPublish(intentId, contractId),
-  }), [contractId, version]);
+  }), [contractId, v2Contract, version]);
   const previewQuery = live ? "" : searchParams.toString();
   const [recurringSetup] = useState(() => recurringCampaignPreviewSetup(previewQuery));
   const requestedDraftId = searchParams.get("draft") ?? searchParams.get("draftId") ?? "";
@@ -360,6 +372,10 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
   const [draftId, setDraftId] = useState<string | null>(null);
   const [intentId, setIntentId] = useState<string | null>(null);
   const [launchSummary, setLaunchSummary] = useState("");
+  // A USDC launch's own note (DESIGN [C26]): the payout wallet can't receive USDC yet, or is not on Stellar yet. Not a block.
+  const [launchNote, setLaunchNote] = useState("");
+  // A resumed launch still confirming on another deployment (a Cause v2 draft submitted before the switch, [C23]).
+  const [launchedKey, setLaunchedKey] = useState<"v2" | "v3">(deploymentKey);
   const [liveError, setLiveError] = useState("");
   const [pendingPublish, setPendingPublish] = useState(false);
   const [transactionLink, setTransactionLink] = useState("");
@@ -423,8 +439,10 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
       }
       if (savedDraft) {
         const saved = savedDraft;
+        const savedKey = "routeKey" in saved && (saved.routeKey === "v2" || saved.routeKey === "v3") ? saved.routeKey : deploymentKey;
+        setLaunchedKey(savedKey);
         if (saved.status === "published" && typeof saved.campaignId === "string" && version === 2) {
-          router.replace(causeV2LivePath(saved.campaignId));
+          router.replace(causeV2LivePath(saved.campaignId, savedKey));
           return;
         }
         setDraftId(saved.draftId);
@@ -493,7 +511,7 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
       setSessionReady(true);
     })();
     return () => { active = false; };
-  }, [live, requestedDraftId, initialRecurring, contractId, version, createActions, router]);
+  }, [live, requestedDraftId, initialRecurring, contractId, version, createActions, router, deploymentKey]);
 
   // A guest whose session ended after the page was served goes to sign in, and comes back here.
   useEffect(() => {
@@ -672,13 +690,23 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
     const prepared = await createActions.preparePublish(ownerId, draftId);
     if (!prepared.ok) { setLiveError(prepared.error); setSaving(false); return; }
     setIntentId(prepared.intentId);
-    setLaunchSummary(prepared.summary);
+    if ("launch" in prepared && prepared.launch?.asset === "USDC") {
+      // A USDC launch is exact: its goal is the typed USD, in USDC, with no quote. Worded in the reader's language.
+      const { launch } = prepared;
+      setLaunchSummary(c("Launch “{title}” for @{payout}. Goal: {goal} net to the cause, in USDC. Organizer fee: {fee}. Network fee: up to {networkFee} XLM.", {
+        title: launch.title, payout: launch.payout, goal: money(launch.goalCents), fee: `${launch.organizerFeeBps / 100}%`,
+        networkFee: formatXlmDisplay(launch.networkFeeStroops, 7) }));
+      setLaunchNote(launch.payoutNote ? causeUsdcLineText(locale, launch.payoutNote) : "");
+    } else {
+      setLaunchSummary(prepared.summary);
+      setLaunchNote("");
+    }
     setReviewOpen(true);
     setSaving(false);
   }
 
-  function launched(campaignId: string, link: string) {
-    if (version === 2) { router.replace(causeV2LivePath(campaignId)); return; }
+  function launched(campaignId: string, link: string, routeId?: string) {
+    if (version === 2) { router.replace(routeId ? `/create/live/${encodeURIComponent(routeId)}` : causeV2LivePath(campaignId, launchedKey)); return; }
     setCreatedId(campaignId);
     setTransactionLink(link);
     setPendingPublish(false);
@@ -693,7 +721,7 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
     const result = await createActions.confirmPublish(intentId);
     setSaving(false);
     setIntentId(null);
-    if (result.ok) launched(result.campaignId, result.link);
+    if (result.ok) launched(result.campaignId, result.link, result.routeId);
     else if ("pending" in result && result.pending) {
       setPendingPublish(true);
       setTransactionLink(result.link);
@@ -709,7 +737,7 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
     setSaving(true);
     const result = await createActions.reconcilePublish(ownerId, draftId);
     setSaving(false);
-    if (result.ok) launched(result.campaignId, result.link);
+    if (result.ok) launched(result.campaignId, result.link, result.routeId);
     else {
       setLiveError(result.error);
       if ("pending" in result && result.pending) setTransactionLink(result.link);
@@ -1048,6 +1076,7 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
         <div className={styles.handle} /><h2 id="launch-confirm-title">{pendingPublish ? c("Checking your launch") : c("Launch cause?")}</h2>
         <p>{live ? pendingPublish ? c("The transaction was sent. Do not submit the cause again while its status is pending.") : c("Confirm the exact Testnet transaction and make the cause page public.") : c("This prototype flow is local only. No cause will be published and no funds will move.")}</p>
         {live && launchSummary && !pendingPublish && <p className={styles.hint}>{launchSummary}</p>}
+        {live && launchNote && !pendingPublish && <p className={styles.hint} data-testid="cause-launch-usdc-note">{launchNote}</p>}
         {live && liveError && <p role="alert" className={styles.error}>{causeOrganizerText(locale, liveError)}</p>}
         {!live && persistError && <p role="alert" className={styles.error}>{c("Could not save this preview in the browser. Check local storage and try again.")}</p>}
         {live && pendingPublish && transactionLink && <a href={transactionLink} target="_blank" rel="noreferrer">{c("View pending transaction")}</a>}

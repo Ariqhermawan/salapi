@@ -374,7 +374,7 @@ test("without a Google Web client id Sign in keeps the redirect button exactly; 
   const gis = nodes(ui.tree).find(node => node.type === "GoogleSignIn");
   assert.ok(gis);
   assert.equal(gis.props.next, "/send?to=receiver");
-  assert.equal(gis.props.variant, "signin");
+  assert.equal("variant" in gis.props, false, "Sign in is the only place Google's button is drawn");
   assert.equal(text((gis.props.fallback as Element).props.children).trim(), "Continue with Google");
   assert.equal(nodes(ui.tree).some(node => text(node.props.children).trim() === "Continue with Google"), false, "the redirect button is only the fallback");
   // "Other way to sign in with Google" is the unchanged redirect flow.

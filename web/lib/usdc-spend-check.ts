@@ -4,7 +4,8 @@
 // Figures are integer units (USDC units, XLM stroops); nothing here is a float (scripts/check-money-path.mjs).
 
 import type { AvailableBalance } from "./available-balance.ts";
-import { directSacFailure, xlmCeil2, xlmFloor2, type UsdcBalanceRefusedResult, type UsdcTrustlineRefusedResult } from "./spend-check.ts";
+import { BALANCE_MESSAGES, directSacFailure, stellarBalanceFailure, stellarFailure, USDC_BALANCE_REFUSED, xlmCeil2, xlmFloor2,
+  type InsufficientBalanceResult, type UsdcBalanceRefusedResult, type UsdcTrustlineRefusedResult } from "./spend-check.ts";
 import { formatUsdcAvailable, MAX_I128_UNITS, MAX_I64_UNITS } from "./usdc-money.ts";
 
 /** The signed-in wallet's USDC line: `availableUnits` is balance less selling liabilities, and 0 unless authorized. */
@@ -177,6 +178,33 @@ export function usdcSubmitFailure(text: unknown, input: UsdcSubmitFailureInput):
       return usdcShortfallResult(now, recipientName);
   }
   return directSacFailure(text);
+}
+
+/**
+ * A USDC transfer made by a contract call (a Cause donate; the Vault contribute later) that Stellar rejected or failed.
+ * The SAC's #10, #11 and #13 reach it nested inside the contract's own error numbers (Cause v2 #10 NotDonor, #13
+ * BelowThreshold), so they are never decoded: both lines are read again first, and a reason that no longer fits (no
+ * line, frozen, the USDC amount, the XLM fee) is the answer in the design's words. Otherwise only transaction-level
+ * codes decide, always naming the asset that was short (never the XLM `insufficient_balance` answer), and raw network
+ * text never passes. There is no recipient: the contract needs no trustline.
+ */
+export function usdcContractSubmitFailure(text: unknown, input: Omit<UsdcSubmitFailureInput, "recipient" | "recipientName">):
+  UsdcShortfallResult | UsdcBalanceRefusedResult | Exclude<ReturnType<typeof stellarFailure>, InsufficientBalanceResult> {
+  const { amountUnits, feeStroops, usdc, xlm } = input;
+  if (validUsdcSpending(usdc) && xlm && amountString(xlm.availableStroops, MAX_I64_UNITS)) {
+    let now: ReturnType<typeof usdcSpendCheck> | null = null;
+    try { now = usdcSpendCheck({ amountUnits, usdc, xlm, feeStroops }); }
+    catch { now = null; }
+    if (now && !now.ok) return usdcShortfallResult(now);
+  }
+  const failure = stellarBalanceFailure(text);
+  if (failure === "insufficient_balance" || failure === "low_reserve") {
+    // Before anything moved, the transaction could not pay its fee or a reserve: the XLM side, whatever else it says.
+    const fee = failure === "low_reserve" || /\b(?:tx_insufficient_balance|txInsufficientBalance)\b/.test(String(text));
+    return { ok: false, code: USDC_BALANCE_REFUSED, asset: "USDC", reason: fee ? "fee" : "balance",
+      error: fee ? BALANCE_MESSAGES.usdcFee : BALANCE_MESSAGES.usdcBalance };
+  }
+  return stellarFailure(text) as Exclude<ReturnType<typeof stellarFailure>, InsufficientBalanceResult>;
 }
 
 export function isUsdcShortfall(value: unknown): value is UsdcShortfallResult {
