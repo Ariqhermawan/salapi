@@ -9,6 +9,7 @@ import { isLocalPreview } from "@/lib/local-preview";
 import { causeCampaignV1Id, CONTRACTS, readContract, sc } from "@/lib/server/stellar";
 import { readPublishedCauseV1CatalogMetadata, readPublishedCauseV1Metadata } from "@/lib/server/causeV1Drafts";
 import { readCauseV1Trending } from "@/lib/server/causeV1Trending";
+import { causeTrendStats } from "@/lib/cause-trending";
 import { memoizeSuccess } from "@/lib/server/memoize-success";
 
 const PAGE_SIZE = 20;
@@ -188,7 +189,13 @@ export async function publicCauseV1Catalog(beforeValue: unknown = "0", browse = 
       } catch { return cause; }
     }));
     const trending = withCreatorNames.length ? await readCauseV1Trending(contractId) : null;
-    if (trending) for (const cause of withCreatorNames) cause.recentDonorCount = trending.counts.get(cause.id) ?? 0;
+    if (trending) for (const cause of withCreatorNames) {
+      // Trending figures leave out the creator's own gifts and weigh recent donors (lib/cause-trending.ts).
+      const trend = causeTrendStats(trending.donations.get(cause.id), cause.creatorWallet, Number(trending.asOf));
+      cause.recentDonorCount = trend.donors7d;
+      cause.recentDonors72h = trend.donors72h;
+      cause.recentNetTotal = trend.net7d;
+    }
     return { ok: true, page: { contractId, now, nextBefore, trendingAsOf: trending?.asOf ?? null, causes: withCreatorNames } };
   } catch { return { ok: false, error: "The Causes catalog is unavailable. Refresh and try again." }; }
 }

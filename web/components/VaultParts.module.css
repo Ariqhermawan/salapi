@@ -99,9 +99,9 @@ button.row:active, a.row:active { opacity: 0.7; }
 /* ── Amount card (AmountCard) ───────────────────────────────── */
 .amountCard { padding: 20px; text-align: center; }
 .amountCard > label { color: var(--sl-sub); font-size: 16px; line-height: 24px; letter-spacing: -0.011em; }
-.amountInput { display: flex; align-items: baseline; justify-content: center; gap: 8px; min-height: 64px; margin: 8px 0; color: var(--sl-ink); }
+.amountInput { display: flex; align-items: baseline; justify-content: center; gap: 8px; min-height: 64px; margin: 8px 0; color: var(--sl-ink); cursor: text; }
 .amountInput > span { color: var(--sl-soft); font-size: 36px; font-weight: 500; line-height: 44px; letter-spacing: -0.015em; }
-.amountInput input { min-width: 1ch; max-width: 100%; padding: 0; border: 0; outline: 0; background: transparent; color: var(--sl-ink); font: 500 56px/64px var(--font-geist-sans), system-ui, sans-serif; letter-spacing: -0.01em; text-align: left; font-variant-numeric: tabular-nums; }
+.amountInput input { min-width: 1ch; max-width: 100%; padding: 0; border: 0; outline: 0; box-shadow: none; caret-color: var(--sl-primary); background: transparent; color: var(--sl-ink); font: 500 56px/64px var(--font-geist-sans), system-ui, sans-serif; letter-spacing: -0.01em; text-align: left; font-variant-numeric: tabular-nums; }
 .amountInput input::placeholder { color: var(--sl-soft); opacity: 1; }
 .amountSub { display: block; margin: 0; color: var(--sl-sub); font-size: 14px; line-height: 20px; text-align: center; font-variant-numeric: tabular-nums; }
 .amountError { display: block; margin-top: 8px; color: var(--sl-danger); font-size: 12px; line-height: 16px; }

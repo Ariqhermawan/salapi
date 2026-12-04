@@ -19,9 +19,9 @@
 .miniProgress i { display: block; height: 100%; border-radius: inherit; background: #335cff; }
 .amountCard { display: grid; justify-items: center; padding: 20px; border: 1px solid var(--sl-line); border-radius: 20px; background: var(--sl-surface); box-shadow: var(--sl-card-shadow); }
 .amountCard label { color: var(--sl-sub); font-size: 16px; line-height: 24px; letter-spacing: -.011em; }
-.amountInput { display: flex; align-items: baseline; gap: 8px; width: 100%; justify-content: center; margin: 8px 0; }
+.amountInput { display: flex; align-items: baseline; gap: 8px; width: 100%; justify-content: center; margin: 8px 0; min-height: 64px; cursor: text; }
 .amountInput > span { color: #9aa0aa; font-size: 36px; font-weight: 500; line-height: 44px; letter-spacing: -.01em; }
-.amountInput input { min-width: 1ch; max-width: 250px; padding: 0; border: 0; outline: 0; background: transparent; color: var(--sl-ink); font-family: inherit; font-size: 56px; font-weight: 500; line-height: 64px; letter-spacing: -.01em; text-align: left; font-variant-numeric: tabular-nums; }
+.amountInput input { min-width: 1ch; max-width: 250px; padding: 0; border: 0; outline: 0; box-shadow: none; caret-color: var(--sl-primary); background: transparent; color: var(--sl-ink); font-family: inherit; font-size: 56px; font-weight: 500; line-height: 64px; letter-spacing: -.01em; text-align: left; font-variant-numeric: tabular-nums; }
 .amountInput input::placeholder { color: #c2c6cd; }
 .amountCard > p { min-height: 20px; margin: 0; color: var(--sl-sub); font-size: 14px; line-height: 20px; letter-spacing: -.006em; }
 .error { display: block; width: 100%; margin-top: 8px; color: #fa7319; font-size: 14px; line-height: 20px; text-align: center; }

@@ -28,6 +28,7 @@ import AvailableWalletBalance from "@/components/AvailableWalletBalance";
 import type { AvailableBalance } from "@/lib/available-balance";
 import { RiCheckLine, RiExternalLinkLine } from "@remixicon/react";
 import { walletCopy } from "@/lib/i18n/wallet-parity";
+import { useOwnAccountPhoto } from "@/lib/ui/useOwnAccountPhoto";
 import { formatXlmDisplay } from "@/lib/format-stroops-display";
 import { takeKept, useAddMoney } from "@/lib/ui/come-back";
 import AmountCard, { Equivalent } from "@/components/wallet/AmountCard";
@@ -87,6 +88,7 @@ export default function SendScreen({ initialTo, harnessBalance = null }: {
   const router = useRouter();
   const goBack = useGoBack("/");
   const [mine, setMine] = useState<string | null>(isLocalPreview ? PREVIEW_WALLET.handle : null);
+  const ownPhoto = useOwnAccountPhoto();
   const [recentRecipients, setRecentRecipients] = useState<string[]>([]);
   const [suggestionState, setSuggestionState] = useState<SuggestionState | null>(null);
   const [liveBalance, setLiveBalance] = useState<AvailableBalance | null>(null);
@@ -557,7 +559,7 @@ export default function SendScreen({ initialTo, harnessBalance = null }: {
           <p className={styles.receiptNote}>{m("Stellar Testnet reports that the saved transaction succeeded. Check its public receipt for the sender, recipient and amount. No new transfer was submitted by this check.")}</p>
         </> : <>
           {/* From @me with "You", the arrow, then the recipient with their photo (ReceiptView Route). */}
-          <ReceiptRoute from={{ side: m("From"), name: mine ? `@${mine}` : m("Your wallet"), you: mine ? w("You") : undefined }}
+          <ReceiptRoute from={{ side: m("From"), name: mine ? `@${mine}` : m("Your wallet"), you: mine ? w("You") : undefined, photoUrl: ownPhoto }}
             to={{ side: m("To"), name: `@${recipientHandle}`, photoUrl: shownIdentity?.photoUrl ?? null }} />
           <ListRow label={m("Date")} value={done.confirmedAt ? new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(done.confirmedAt) : m("Just now")} />
           {done.address ? <CopyRow label={m("Recipient wallet")} shown={walletShortAddress(done.address)} text={done.address} copyLabel={w("Copy wallet address")} copiedLabel={w("Copied")} failedLabel={w("Couldn’t copy")} /> : null}
@@ -692,12 +694,11 @@ export default function SendScreen({ initialTo, harnessBalance = null }: {
               <strong className={styles.summaryAmount}>{reviewAmount(recipient.input)}</strong>
             </div>
             <p className={styles.reviewSectionLabel}>{m("From")}</p>
-            <div className={styles.reviewPartyCard}>
-              <span className={styles.reviewWalletIcon} aria-hidden="true">
-                <svg viewBox="0 0 40 40" fill="none"><path d="M9 13.5c0-1.7 1.3-3 3-3h16.5c1.4 0 2.5 1.1 2.5 2.5v17H12a3 3 0 0 1-3-3v-13.5Z" stroke="currentColor" strokeWidth="1.8"/><path d="M9.5 15h20a2.5 2.5 0 0 1 2.5 2.5V22H23a3 3 0 0 1 0-6h8M24 19h.01" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/></svg>
-              </span>
-              {/* "Salapi balance" over what it holds, one plain line as the source's review sheet (Send46.tsx). */}
-              <div><strong>{m("Salapi balance")}</strong>
+            {/* The sender (owner, 5 Dec 2026): their own photo (initials without one), "@username" with "You", as the
+                receipt names them (ReceiptView), and what the balance holds on the line under it. */}
+            <div className={styles.reviewPartyCard} data-testid="send-review-from">
+              <AccountAvatar name={mine ?? w("You")} photoUrl={ownPhoto} size={40} alt="" />
+              <div><strong className={styles.reviewFromName}><span>{mine ? `@${mine}` : w("You")}</span>{mine ? <span className={styles.reviewYou}>{w("You")}</span> : null}</strong>
                 {isLocalPreview ? <AvailableWalletBalance amountStroops={BigInt(recipient.amountStroops)} compact marketPrices={prices} showUsdEstimate review hideRefresh />
                   : reviewAvailable ? <small>{w("{amount} available", { amount: reviewAvailable })}</small> : null}
               </div>

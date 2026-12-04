@@ -1,0 +1,28 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
+
+// Owner, 5 Dec 2026: on Donate's amount step the field only took a tap just left of the "0", and on Send a blue box
+// appeared around the digits when the field had focus. One tap target and no box, on Send, Donate and Vault contribute.
+test("the big amount row is one tap target on Send, Donate and Vault contribute", () => {
+  const tap = read("../components/ui/AmountTapArea.tsx");
+  assert.match(tap, /querySelector\("input"\)/);
+  assert.match(tap, /input\.focus\(\);\s*caretToEnd\(input\)/);
+  assert.match(read("../components/wallet/AmountCard.tsx"), /<AmountTapArea className=\{styles\.figure\}/);
+  assert.match(read("../components/screens/CauseV2DonationScreen.tsx"), /<AmountTapArea className=\{styles\.amountInput\}><span>\$<\/span><input id="cause-donation-amount"[^>]*inputMode="decimal"[^>]*placeholder="0"/);
+  assert.match(read("../components/screens/TransparencyScreen.tsx"), /<AmountTapArea className=\{parts\.amountInput\}>\s*<span aria-hidden="true">\$<\/span>\s*<input id="disaster-contribution" inputMode="decimal"/);
+});
+
+test("the focused amount draws no box, only the caret, over the global focus ring", () => {
+  const card = read("../components/wallet/AmountCard.module.css");
+  assert.doesNotMatch(card, /\.input:focus-visible\s*\{\s*outline:\s*2px/);
+  assert.match(card, /\.figure \.input, \.figure \.input:focus, \.figure \.input:focus-visible \{ outline: none; box-shadow: none; caret-color: var\(--sl-primary\); \}/);
+  for (const [path, rule] of [["../components/VaultParts.module.css", /\.amountInput input \{[^}]*outline: 0; box-shadow: none; caret-color: var\(--sl-primary\);/],
+    ["../components/screens/PrototypeDonationScreen.module.css", /\.amountInput input \{[^}]*outline: 0; box-shadow: none; caret-color: var\(--sl-primary\);/],
+    ["../components/screens/SendRevamp.module.css", /\.screen \.prototypeAmount \.amountInput \{[^}]*outline:none; box-shadow:none; caret-color:var\(--sl-primary\);/]] as const)
+    assert.match(read(path), rule, path);
+  // The global ring is zero-specificity :where(), so each rule above (a class and an element at least) wins over it.
+  assert.match(read("../app/globals.css"), /:where\(a,button,input,select,textarea,\[tabindex\]\):focus-visible \{ outline:3px solid var\(--sl-focus\)/);
+});

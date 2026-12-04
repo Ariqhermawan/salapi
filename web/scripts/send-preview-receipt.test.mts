@@ -9,7 +9,7 @@ import * as market from "../lib/market-prices.ts";
 import { CURRENCY, formatLocal, formatLocalAmount, pesoFromLocal } from "../lib/ui/currency.ts";
 import * as stroops from "../lib/format-stroops.ts";
 import * as recipientReview from "../lib/recipient-review.ts";
-import { walletUiModules } from "./wallet-ui-test-stubs.mts";
+import { walletUiModules, walletUiState } from "./wallet-ui-test-stubs.mts";
 import type { PreviewTransferInput } from "../lib/local-preview-history.ts";
 
 type Element = { type: string; props: Record<string, unknown> };
@@ -32,7 +32,7 @@ const historyCode = compile("../lib/local-preview-history.ts");
 // Execute the real component handlers and receipt writer with isolated hooks,
 // JSX nodes, and in-memory storage. Server actions and navigation are stubs;
 // these tests never launch a browser, access credentials, or contact a network.
-function setup(options: { preview?: boolean; storageUnavailable?: boolean } = {}) {
+function setup(options: { preview?: boolean; storageUnavailable?: boolean; handle?: string | null } = {}) {
   const preview = options.preview ?? true;
   const storage = new Map<string, string>();
   const calls = { writes: 0, records: 0, lookups: 0, transfers: 0, routes: [] as string[] };
@@ -142,7 +142,7 @@ function setup(options: { preview?: boolean; storageUnavailable?: boolean } = {}
       };
       if (name === "@/lib/ui/recent-send-recipients") return { listRecentSendRecipients: () => [], listRecentSendRecipientWallets: () => ({}), rememberRecentSendRecipient() {} };
       if (name === "@/app/actions") return {
-        myHandle: async () => null,
+        myHandle: async () => options.handle ?? null,
         registerUsername: async () => { throw new Error("Unexpected username write"); },
         lookupRecipient: async (username: string) => {
           calls.lookups++;
@@ -300,4 +300,26 @@ test("an empty live wallet switches to the Add money state without preparing a s
   await screen.click("Add money");
   // Add money keeps the form and comes back to Send afterwards (src/lib/comeBack.ts useAddMoney).
   assert.deepEqual(screen.calls, { writes: 0, records: 0, lookups: 0, transfers: 0, routes: ["/topup?next=%2Fsend"] });
+});
+
+// Owner, 5 Dec 2026: Review transfer's From row was a wallet icon and "Salapi balance"; it names the sender now, with
+// their own photo, and the balance under it. Send success's From row showed initials instead of that photo.
+test("Review transfer's From row is the sender with their own photo, and Send success keeps that photo", async () => {
+  const own = "https://lh3.googleusercontent.com/a/own-photo";
+  walletUiState.ownPhoto = own;
+  try {
+    const screen = setup({ preview: false, handle: "kingponzi69" });
+    screen.amount("100");
+    await screen.click("Review transfer");
+    const from = nodes(screen.tree).find(node => node.props["data-testid"] === "send-review-from");
+    assert.ok(from, "the From row");
+    const avatar = nodes(from).find(node => node.type === "AccountAvatar");
+    assert.equal(avatar?.props.photoUrl, own);
+    assert.match(text(from), /@kingponzi69You/);
+    assert.doesNotMatch(text(from), /Salapi balance/);
+    await screen.click("Send");
+    const route = nodes(screen.tree).find(node => node.type === "ReceiptRoute");
+    assert.equal((route?.props.from as { photoUrl?: string }).photoUrl, own);
+    assert.equal((route?.props.from as { you?: string }).you, "You");
+  } finally { walletUiState.ownPhoto = null; }
 });

@@ -2,6 +2,7 @@ import { publicAccountPhotoUrl } from "./public-account-photo.ts";
 import { causePickerCategories } from "./cause-categories.ts";
 import { causeApiNamespace, type CauseV2RouteKey } from "./cause-deployment.ts";
 import { causeCatalogListing, type CauseCatalogListing } from "./cause-v2-catalog.ts";
+import { trendingEligible, trendingScore } from "./cause-trending.ts";
 
 /** The projection used by Home from the verified Cause catalogs. */
 export type HomePublicDonation = {
@@ -21,7 +22,16 @@ export type HomeCause = {
   fundingDeadline: string;
   goal: string;
   netTotal: string;
+  /** Distinct donors in the last 7 days, the creator left out (null: history not read). */
   recentDonorCount: number | null;
+  /** Trending inputs (lib/cause-trending.ts): distinct donors in 72 h and net units in 7 days, creator left out. */
+  recentDonors72h?: number | null;
+  recentNetTotal?: string | null;
+  /** All-time donors, Trending's first tie-break. */
+  donorCount?: number;
+  /** The contract state, when the catalog row carries it: only a Funding cause is ever a pick. */
+  state?: string;
+  paused?: boolean;
   recentDonors?: HomePublicDonation[];
   /** Who runs the cause, for the peek's organizer row (prototype `CauseOrganizer`): the verified creator wallet, the
    *  registry @username (null when none) and the place. Absent when the catalog row does not carry them. The rating
@@ -85,6 +95,19 @@ function homeCause(value: unknown): value is HomeCause {
       && Number.isSafeInteger(value.recentDonorCount) && value.recentDonorCount >= 0);
 }
 
+const count = (value: unknown): value is number => typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+
+/** The optional Trending and state fields a row may carry, each kept only when well formed. */
+function homeTrendFields(value: Record<string, unknown>): Partial<HomeCause> {
+  return {
+    ...(count(value.recentDonors72h) ? { recentDonors72h: value.recentDonors72h } : {}),
+    ...(amount(value.recentNetTotal) ? { recentNetTotal: value.recentNetTotal } : {}),
+    ...(count(value.donorCount) ? { donorCount: value.donorCount } : {}),
+    ...(typeof value.state === "string" ? { state: value.state } : {}),
+    ...(typeof value.paused === "boolean" ? { paused: value.paused } : {}),
+  };
+}
+
 /** The organizer fields the catalog row carries, checked, or undefined. */
 function homeOrganizer(value: Record<string, unknown>): HomeCauseOrganizer | undefined {
   const { creatorWallet: wallet, creatorUsername: handle, location: place } = value;
@@ -99,7 +122,7 @@ function homeCauseView(cause: HomeCause & Record<string, unknown>, now: string):
   const organizer = homeOrganizer(cause);
   return { id: cause.id, title: cause.title, category: cause.category, coverSrc: cause.coverSrc, createdAt: cause.createdAt,
     fundingDeadline: cause.fundingDeadline, goal: cause.goal, netTotal: cause.netTotal, recentDonorCount: cause.recentDonorCount,
-    ...(shown.length ? { recentDonors: shown } : {}), ...(organizer ? { organizer } : {}) };
+    ...homeTrendFields(cause), ...(shown.length ? { recentDonors: shown } : {}), ...(organizer ? { organizer } : {}) };
 }
 
 /** Only a server-projected donation with an explicit public display mode can be shown. */
@@ -339,7 +362,10 @@ export function homeCauseHref(id: string) {
 
 export function openHomeCauses({ causes, now }: HomeCauseCatalog): HomeCause[] {
   const time = BigInt(now);
-  return causes.filter(cause => BigInt(cause.createdAt) <= time && BigInt(cause.fundingDeadline) > time
+  // Only what the contract still takes gifts for: state Funding (when the row says), not paused, before the deadline
+  // and short of the goal in on-chain units.
+  return causes.filter(cause => (cause.state === undefined || cause.state === "Funding") && cause.paused !== true
+    && BigInt(cause.createdAt) <= time && BigInt(cause.fundingDeadline) > time
     && BigInt(cause.netTotal) < BigInt(cause.goal));
 }
 
@@ -353,29 +379,53 @@ function descending(a: bigint, b: bigint): number {
   return a > b ? -1 : a < b ? 1 : 0;
 }
 
-type PickFields = Pick<HomeCause, "id" | "category" | "createdAt" | "goal" | "netTotal" | "recentDonorCount">;
+type PickFields = Pick<HomeCause, "id" | "category" | "createdAt" | "goal" | "netTotal" | "recentDonorCount"
+  | "recentDonors72h" | "recentNetTotal" | "donorCount"> & { fundingDeadline?: string };
 
+/**
+ * Each tag's rule, every cause that qualifies, best first (callers pass only causes still taking gifts):
+ * - Trending: lib/cause-trending.ts (3+ distinct donors in 7 days, creator excluded; score weighs 72 h donors twice
+ *   plus the share of the goal raised in 7 days), then more donors in all, then newest. None qualifies: no Trending.
+ * - New: live within the last 14 days, newest first.
+ * - Almost there: at least half of the goal and not all of it, in on-chain units; the closest to its goal first,
+ *   ties to the one with fewer days left.
+ */
 function rankHomeCauses<T extends PickFields>(causes: T[], now: string) {
   const time = BigInt(now);
+  const score = new Map(causes.map(cause => [cause, trendingScore(cause)]));
+  const deadline = (cause: T) => cause.fundingDeadline === undefined ? 0n : BigInt(cause.fundingDeadline);
   return {
-    trending: causes.filter(cause => (cause.recentDonorCount ?? 0) > 0)
-      .sort((a, b) => (b.recentDonorCount ?? 0) - (a.recentDonorCount ?? 0) || descending(BigInt(a.netTotal), BigInt(b.netTotal))),
+    trending: causes.filter(trendingEligible)
+      .sort((a, b) => (score.get(b) ?? 0) - (score.get(a) ?? 0) || (b.donorCount ?? 0) - (a.donorCount ?? 0)
+        || descending(BigInt(a.createdAt), BigInt(b.createdAt))),
     new: causes.filter(cause => (time - BigInt(cause.createdAt)) / DAY <= 14n)
       .sort((a, b) => descending(BigInt(a.createdAt), BigInt(b.createdAt))),
     almost: causes.filter(cause => BigInt(cause.netTotal) * 2n >= BigInt(cause.goal) && BigInt(cause.netTotal) < BigInt(cause.goal))
-      .sort((a, b) => descending(BigInt(a.netTotal) * BigInt(b.goal), BigInt(b.netTotal) * BigInt(a.goal))),
+      .sort((a, b) => descending(BigInt(a.netTotal) * BigInt(b.goal), BigInt(b.netTotal) * BigInt(a.goal))
+        || -descending(deadline(a), deadline(b))),
   };
 }
 
 const homePickOrder: HomePickKind[] = ["trending", "new", "almost"];
 
+const PICK_ORDERS: HomePickKind[][] = [["trending", "new", "almost"], ["trending", "almost", "new"], ["new", "trending", "almost"],
+  ["new", "almost", "trending"], ["almost", "trending", "new"], ["almost", "new", "trending"]];
+
+/** Home's three cards never repeat a cause, and fill as many of the three as they can: each order of the tags is tried
+ *  (each tag taking its best cause no earlier tag took) and the first order that fills the most cards wins, starting
+ *  with the owner's order (Trending, New, Almost there). So a cause that qualifies for two tags goes where it leaves
+ *  no card empty. The cards are shown in the owner's order whichever order chose them. */
 function firstHomePicks<T extends PickFields>(lists: Record<HomePickKind, T[]>) {
-  const picks: { kind: HomePickKind; cause: T }[] = [];
-  for (const kind of homePickOrder) {
-    const cause = lists[kind].find(candidate => !picks.some(pick => pick.cause.id === candidate.id));
-    if (cause) picks.push({ kind, cause });
+  let best: { kind: HomePickKind; cause: T }[] = [];
+  for (const order of PICK_ORDERS) {
+    const picks: { kind: HomePickKind; cause: T }[] = [];
+    for (const kind of order) {
+      const cause = lists[kind].find(candidate => !picks.some(pick => pick.cause.id === candidate.id));
+      if (cause) picks.push({ kind, cause });
+    }
+    if (picks.length > best.length) best = picks;
   }
-  return picks;
+  return homePickOrder.flatMap(kind => best.filter(pick => pick.kind === kind));
 }
 
 export function homeCausePicks(causes: HomeCause[], category: string, now: string) {
@@ -383,21 +433,20 @@ export function homeCausePicks(causes: HomeCause[], category: string, now: strin
   return firstHomePicks(rankHomeCauses(pool, now));
 }
 
+/** Every cause each tag holds, in the tag's own rule order (owner, Dec 2026: the cause closest to its goal is always
+ *  Almost there's first slide, even when Home's Trending card already shows it). Home's three cards still never
+ *  repeat a cause (`homeCausePicks`); the peek opens on the card's cause wherever it sits in the list. */
 export function homeCausePickLists<T extends PickFields>(causes: T[], now: string) {
-  const ranked = rankHomeCauses(causes, now);
-  for (const { kind, cause } of firstHomePicks(ranked)) {
-    ranked[kind] = [cause, ...ranked[kind].filter(item => item.id !== cause.id)];
-  }
-  return ranked;
+  return rankHomeCauses(causes, now);
 }
 
+/** The pick's progress in on-chain units, rounded to two decimals and never past 100. */
 export function homeCauseProgress(cause: HomeCause): number {
   const goal = BigInt(cause.goal);
-  return Number((BigInt(cause.netTotal) * 10_000n + goal / 2n) / goal) / 100;
+  return Math.min(100, Number((BigInt(cause.netTotal) * 10_000n + goal / 2n) / goal) / 100);
 }
 
-/** Every cause one tag holds, by the same rule as its card, in the category picked on Home (source
- *  `homePickList`): the card's own cause first, since the popup opens on it, then the rest in the rule's order. */
+/** Every cause one tag holds, by the same rule as its card, in the category picked on Home, in the rule's order. */
 export function homeCausePickList(causes: HomeCause[], kind: HomePickKind, category: string, now: string): HomeCause[] {
   const pool = causes.filter(cause => category === "All" || cause.category === category);
   return homeCausePickLists(pool, now)[kind];

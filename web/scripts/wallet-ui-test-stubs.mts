@@ -11,6 +11,9 @@ import { usdShort } from "../lib/ui/usd-short.ts";
 const names = ["WalletHeader", "WalletButton", "CtaBar", "Card", "Rows", "ListRow", "FieldHint", "SuccessMark", "SwapIcon", "Chip",
   "CopyRow", "MethodCard", "EmptyState", "Doodle", "WalletSheet", "StepsList", "CurrencyChoice", "PoweredBy"] as const;
 
+/** What the isolated wallet harnesses answer for the person's own photo; a test sets it and resets it to null. */
+export const walletUiState: { ownPhoto: string | null } = { ownPhoto: null };
+
 export function walletUiModules(record: (path: string) => void = () => {}) {
   const kit: Record<string, unknown> = Object.fromEntries(names.map(name => [name, name]));
   kit.walletStyles = new Proxy({}, { get: (_target, key) => String(key) });
@@ -40,6 +43,13 @@ export function walletUiModules(record: (path: string) => void = () => {}) {
     "@/components/wallet/TransferShareSheet": { __esModule: true, default: "TransferShareSheet" },
     // Public profile photos (lib/ui/usePublicAccountPhotos): no photo is read in the isolated harnesses.
     "@/lib/ui/usePublicAccountPhotos": { usePublicAccountPhotos: () => new Map() },
+    // The signed-in person's own photo (lib/ui/useOwnAccountPhoto): none in the isolated harnesses unless a test sets one.
+    "@/lib/ui/useOwnAccountPhoto": {
+      useOwnAccountPhoto: () => walletUiState.ownPhoto,
+      useReceiptPhotos: (identities: { address: string; photoUrl: string | null }[], address: string | null, counterparty: string | null) => ({
+        self: identities.find(identity => identity.address === address)?.photoUrl ?? walletUiState.ownPhoto,
+        other: identities.find(identity => identity.address === counterparty)?.photoUrl ?? null }),
+    },
     "@/components/wallet/BrandMarks": { BrandBadge: "BrandBadge", BrandMarks: "BrandMarks", BrandMark: "BrandMark", E_WALLETS: [], ID_BANKS: [], PH_BANKS: [], CARDS: [] },
   } as Record<string, unknown>;
 }

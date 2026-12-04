@@ -26,7 +26,7 @@ test("A category page only offers and searches its own statuses and causes", () 
   assert.deepEqual(filterBrowseCauses(PROTOTYPE_CAUSES, "Medical", ALL, "jakarta"), []);
 });
 
-test("Donate's first pick in each tab agrees with Home and unrated organizers have no figure", () => {
+test("Donate's tabs follow each rule's own order and unrated organizers have no figure", () => {
   const now = "1800000000";
   const causes: HomeCause[] = [
     ["one", "1799999900", "900", 5],
@@ -38,10 +38,12 @@ test("Donate's first pick in each tab agrees with Home and unrated organizers ha
   }));
   const browse: PrototypeCause[] = causes.map(cause => ({ ...PROTOTYPE_CAUSES[0], id: cause.id, pick: { ...cause, now } }));
   const picks = donatePicks(browse);
-  assert.deepEqual(picks.map(pick => pick.kind), ["trending", "almost", "new"]);
-  for (const pick of homeCausePicks(causes, ALL, now)) {
-    assert.equal(picks.find(row => row.kind === pick.kind)?.causes[0].id, pick.cause.id);
-  }
+  assert.deepEqual(picks.map(pick => [pick.kind, pick.causes.map(cause => cause.id)]), [
+    ["trending", ["one"]], ["almost", ["one", "three", "two"]], ["new", ["one", "two", "three"]],
+  ]);
+  // Home's three cards never repeat a cause, so its Almost there card is the best cause no other card took.
+  assert.deepEqual(homeCausePicks(causes, ALL, now).map(pick => [pick.kind, pick.cause.id]),
+    [["trending", "one"], ["new", "two"], ["almost", "three"]]);
   assert.equal(organizerRating([]).figure, null);
   assert.deepEqual(organizerRating([{ count: 1, sum: 5 }, { count: 3, sum: 11 }]), { count: 4, figure: "4.0" });
   assert.ok(PROTOTYPE_CAUSES.every(cause => sampleOrganizerRating(cause.organizer)));

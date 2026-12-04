@@ -17,6 +17,7 @@ import { USERNAME_PATTERN } from "../lib/username-onboarding.ts";
 import * as memoize from "../lib/server/memoize-success.ts";
 import { causeDeploymentsStub } from "./cause-deployments-stub.mts";
 import * as causeDeploymentRoutes from "../lib/cause-deployment.ts";
+import * as causeTrending from "../lib/cause-trending.ts";
 
 const contract = "CBXKHSDDOZPMPXSKVQ6IYWGZFJK44PGOY6MEGAL7Y7NQTZHSMC7CC2WD";
 const usernameRegistry = "CDDINUQXTF6SHZN2ZJ36IT7P4YOJ3OZN3H6LTYHVCQ35YYO7YTAWM4G3";
@@ -105,7 +106,11 @@ function catalogHarness(publications: ReturnType<typeof publication>[], options:
   const api = load<typeof import("../lib/server/causeCampaignV1.ts")>("../lib/server/causeCampaignV1.ts", {
     "@/lib/cause-campaign-v1": { parseCauseV1Campaign: (value: unknown) => value }, "@/lib/local-preview": { isLocalPreview: options.preview ?? false },
     "@/lib/server/stellar": chain, "@/lib/server/causeV1Drafts": drafts,
-    "@/lib/server/causeV1Trending": { readCauseV1Trending: async () => { calls.trend++; return options.trendingUnavailable ? null : { asOf: String(now), counts: new Map([["6", 3]]) }; } },
+    "@/lib/server/causeV1Trending": { readCauseV1Trending: async () => { calls.trend++; return options.trendingUnavailable ? null : { asOf: String(now), counts: new Map([["6", 4]]),
+      // Cause 6: three donors and the creator's own gift, which Trending never counts.
+      donations: new Map([["6", new Map([[wallet(1), { latest: now - 60, net: 9n }], [wallet(7), { latest: now - 60, net: 5n }],
+        [wallet(8), { latest: now - 4 * 86_400, net: 5n }], [wallet(9), { latest: now - 2 * 86_400, net: 10n }]])]]) }; } },
+    "@/lib/cause-trending": causeTrending,
   });
   return { api, calls };
 }
@@ -121,6 +126,8 @@ test("catalog joins only the exact current on-chain publication and projects pub
   const result = await h.api.publicCauseV1Catalog();
   assert.ok(result.ok);
   assert.deepEqual(Array.from(result.page.causes, cause => [cause.id, cause.recentDonorCount]), [["6", 3], ["1", 0]]);
+  assert.equal(result.page.causes[0].recentDonors72h, 2, "the creator's own gift is not a Trending donor");
+  assert.equal(result.page.causes[0].recentNetTotal, "20");
   assert.deepEqual(h.calls.rpc, ["version", "token", "clock", "campaigns", "username_of", "username_of"]);
   assert.equal(h.calls.columns.length, 1);
   assert.doesNotMatch(h.calls.columns[0], /owner|proof|form_data/);
@@ -163,7 +170,7 @@ test("Donate browse shows listed proof and release history without exposing ende
   assert.equal(result.page.causes[0].ratings?.sum, 9);
 });
 
-const { scanCauseV1DonationWindow: scan } = load<typeof import("../lib/server/causeV1Trending.ts")>("../lib/server/causeV1Trending.ts", { "@/lib/server/stellar": {} });
+const { scanCauseV1DonationWindow: scan } = load<typeof import("../lib/server/causeV1Trending.ts")>("../lib/server/causeV1Trending.ts", { "@/lib/server/stellar": {}, "@/lib/cause-trending": causeTrending });
 const cursor = (ledger: number, tx = 0xffff_ffff) => `${((BigInt(ledger) << 32n) | BigInt(tx)).toString().padStart(19, "0")}-${tx === 0xffff_ffff ? "4294967295" : "0000000001"}`;
 
 function donation(id: bigint, donor: string, ledger: number, time = now - 30, options: { diagnosticOnly?: boolean; feeBump?: boolean; network?: string } = {}) {
@@ -231,6 +238,10 @@ test("seven-day Trending replays sparse pages and counts distinct wallet address
   const result = await scan(h.provider, contract);
   assert.equal(result.asOf, String(now));
   assert.deepEqual(Array.from(result.counts, ([id, count]) => [id, count]).sort(), [["1", 1], ["6", 2]]);
+  // Each donor's latest gift and net total in the window, for the 72 h weight and the creator exclusion.
+  assert.deepEqual([...(result.donations.get("6")?.keys() ?? [])].sort(), [wallet(1), wallet(2)].sort());
+  assert.equal(result.donations.get("6")?.get(wallet(1))?.latest, Math.max(one.event.ledgerClosedAt ? Date.parse(one.event.ledgerClosedAt) / 1000 : 0,
+    repeat.event.ledgerClosedAt ? Date.parse(repeat.event.ledgerClosedAt) / 1000 : 0));
   assert.equal(h.read(), 4); assert.equal(h.requested.length, 4);
 });
 

@@ -103,7 +103,8 @@ function stellarAccount() {
 type ClaimSheet = { onClaimed: (name: string, submitted: boolean) => void; onCancel: (submitted: boolean) => void; onBusy?: (busy: boolean) => void };
 
 function review({ locale = "en" as Locale, handle = null as string | null | Promise<string | null>, step = "review", session = sessionStore(),
-  account = stellarAccount(), owner = OWNER as string | null, prepareResult = undefined as Record<string, unknown> | undefined } = {}) {
+  account = stellarAccount(), owner = OWNER as string | null, prepareResult = undefined as Record<string, unknown> | undefined,
+  organizerPhoto = null as string | null } = {}) {
   const cells: unknown[] = [];
   const setters: ((value: unknown) => void)[] = [];
   const effects = new Map<number, Effect>();
@@ -135,7 +136,8 @@ function review({ locale = "en" as Locale, handle = null as string | null | Prom
   const t = causeCopy(locale);
   const router = { push: (path: string) => calls.routes.push(path), replace: (path: string) => calls.routes.push(path) };
   const named = (name: string) => Object.defineProperty(() => null, "name", { value: name });
-  const stubs = { CauseSheet: named("CauseSheet"), UsernameOnboarding: named("UsernameOnboarding") };
+  const stubs = { CauseSheet: named("CauseSheet"), UsernameOnboarding: named("UsernameOnboarding"), AccountAvatar: named("AccountAvatar") };
+  const organizerLookups: (string | null)[] = [];
   const exports = {} as { default: (props: Record<string, unknown>) => React.ReactElement };
   runInNewContext(reviewCode, {
     exports, Date, JSON, Math, Number, BigInt, Object, Promise,
@@ -182,6 +184,13 @@ function review({ locale = "en" as Locale, handle = null as string | null | Prom
       if (name === "@/lib/cause-v2-just-donated") return justDonated;
       if (name === "@/lib/ui/session-owner") return { sessionOwnerId: async () => owner };
       if (name === "@/components/cause/CausePosterSheet") return { __esModule: true, default: named("CausePosterSheet") };
+      if (name === "@/components/ui/AmountTapArea") return { __esModule: true, default: named("AmountTapArea") };
+      if (name === "@/components/AccountAvatar") return { __esModule: true, default: stubs.AccountAvatar };
+      // The organizer lookup (/api/public/cause-organizers): records the wallet asked about, answers the given photo.
+      if (name === "@/lib/ui/usePublicCauseOrganizer") return { usePublicCauseOrganizer: (wallet: string | null) => {
+        organizerLookups.push(wallet);
+        return wallet ? { handle: "maria_s", rating: null, photoUrl: organizerPhoto } : null;
+      } };
       if (name === "@/components/cause/CauseParts") return { CauseSheet: stubs.CauseSheet, CauseToast: named("CauseToast"),
         useAppFrame: () => ({}), useCauseToast: () => ({ show: (message: string) => calls.toasts.push(message), message: null }) };
       if (name === "@/components/cause/useCauseCopy") return { useCauseCopy: () => t, useCauseLocale: () => locale };
@@ -225,7 +234,7 @@ function review({ locale = "en" as Locale, handle = null as string | null | Prom
     await flush();
     return calls.confirms.at(-1);
   }
-  return { settle, toggle, row, claimLink, confirmButton, claimSheet, claimForm, openClaim, confirm, calls, account, t };
+  return { settle, toggle, row, claimLink, confirmButton, claimSheet, claimForm, openClaim, confirm, calls, account, t, stubs, organizerLookups };
 }
 
 test("Review starts ON for a donor with a @username, and Confirm asks for the name", async () => {
@@ -789,4 +798,23 @@ test("a re-render of Review never moves focus out of the sheet (the username fie
   opener.isConnected = false;
   render(false, 4);
   assert.equal(opener.focused, 0);
+});
+
+// Owner, 5 Dec 2026: Review's "To" row showed the organizer's initials ("MI") although they have a profile photo.
+test("Review's organizer row shows the organizer's public photo from the organizer lookup, initials without one", async () => {
+  const photo = "/api/public/account-photo/GACDLQK73IU467WJDG62L56OPU7G7MW5O6YFJDMKOX44GTSVEKI5BMCY?v=AAAAAAAAAAAAAAAA";
+  const ui = review({ handle: "rina_p", organizerPhoto: photo });
+  const all = await ui.settle();
+  const slot = all.find(node => node.props["data-testid"] === "cause-v2-review-organizer-avatar");
+  assert.ok(slot, "the organizer's picture slot");
+  const avatar = nodes(slot.props.children).find(node => node.type === ui.stubs.AccountAvatar);
+  assert.equal(avatar?.props.photoUrl, photo);
+  // Only the organizer's wallet is looked up; the donor's own identity never is.
+  assert.deepEqual([...new Set(ui.organizerLookups.filter(Boolean))], ["GACDLQK73IU467WJDG62L56OPU7G7MW5O6YFJDMKOX44GTSVEKI5BMCY"]);
+
+  const plainUi = review({ handle: "rina_p" });
+  const plainAll = await plainUi.settle();
+  const initials = plainAll.find(node => node.props["data-testid"] === "cause-v2-review-organizer-avatar");
+  assert.equal(nodes(initials?.props.children).some(node => node.type === plainUi.stubs.AccountAvatar), false);
+  assert.equal(text(initials), "MA");
 });

@@ -12,6 +12,7 @@ import { causeV2DraftIdFromMetadataUri, isActiveDisasterCause } from "@/lib/caus
 import { CAUSE_V2_CATALOG_PAGE_SIZE, type CauseV2CatalogCause, type CauseV2CatalogResult } from "@/lib/cause-v2-catalog";
 import { readPublishedCatalogCause, readPublishedCauseV1Metadata, readPublishedCauseV2CatalogMetadata } from "@/lib/server/causeV1Drafts";
 import { readCauseV1Trending } from "@/lib/server/causeV1Trending";
+import { causeTrendStats } from "@/lib/cause-trending";
 import { causeDeployment, causeDeploymentByContract, type CauseDeployment } from "@/lib/server/causeDeployments";
 import { memoizeSuccessByKey } from "@/lib/server/memoize-success";
 import { causeCampaignV1Id, CONTRACTS, invokeAs, readContract, sc, txLink } from "@/lib/server/stellar";
@@ -238,7 +239,13 @@ export async function publicCauseV2Catalog(offsetValue: unknown = 0, browse = fa
     }));
     const causes = causeRows.filter((cause): cause is CauseV2CatalogCause => cause !== null);
     const trending = causes.some(cause => cause.state === "Funding" && !cause.paused) ? await trendingRead : null;
-    if (trending) for (const cause of causes) cause.recentDonorCount = trending.counts.get(cause.id) ?? 0;
+    if (trending) for (const cause of causes) {
+      // Trending figures leave out the creator's own gifts and weigh recent donors (lib/cause-trending.ts).
+      const trend = causeTrendStats(trending.donations.get(cause.id), cause.creatorWallet, Number(trending.asOf));
+      cause.recentDonorCount = trend.donors7d;
+      cause.recentDonors72h = trend.donors72h;
+      cause.recentNetTotal = trend.net7d;
+    }
     return { ok: true, page: { contractId, now: now.toString(),
       nextOffset: catalog.hasMore ? String(offsetValue + CAUSE_V2_CATALOG_PAGE_SIZE) : null, causes } };
   } catch {

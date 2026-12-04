@@ -32,6 +32,9 @@ import { drawGiftPoster } from "@/lib/cause-gift-poster";
 import { confirmCauseV2Donation, rememberCauseV2Donation } from "@/lib/cause-v2-just-donated";
 import { sessionOwnerId } from "@/lib/ui/session-owner";
 import CausePosterSheet from "@/components/cause/CausePosterSheet";
+import AmountTapArea from "@/components/ui/AmountTapArea";
+import AccountAvatar from "@/components/AccountAvatar";
+import { usePublicCauseOrganizer } from "@/lib/ui/usePublicCauseOrganizer";
 import { CauseSheet, CauseToast, useAppFrame, useCauseToast } from "@/components/cause/CauseParts";
 import { useCauseCopy, useCauseLocale } from "@/components/cause/useCauseCopy";
 import type { CauseCopyKey } from "@/lib/i18n/cause-v42";
@@ -121,6 +124,8 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId
   const detailPath = `/cause/${id}`;
   const cover = (display?.media ?? []).find(item => item.type === "image" && item.cover)?.url ?? display?.coverSrc ?? null;
   const organizer = display?.organizerUsername ? `@${display.organizerUsername}` : `${campaign.config.creator.slice(0, 6)}…${campaign.config.creator.slice(-4)}`;
+  // Read only on Review, where the organizer row shows; the donor's own identity is never looked up here.
+  const organizerPhoto = usePublicCauseOrganizer(step === "review" ? campaign.config.creator : null)?.photoUrl ?? null;
   const [amount, setAmount] = useState(() => initialAmount && AMOUNT_DRAFT.test(initialAmount) ? initialAmount : "");
   const [auth, setAuth] = useState<Auth>("checking");
   const [recovery, setRecovery] = useState<"checking" | "ready" | "blocked">("checking");
@@ -499,9 +504,9 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId
           <p>{BigInt(availableStroops ?? "0") === 0n ? t("Add money to donate to this cause.") : t("Donations start at $1. Add money to give to this cause.")}</p>
         </section> : <section className={styles.amountCard}>
           <label htmlFor="cause-donation-amount">{t("Amount · USD")}</label>
-          <div className={styles.amountInput}><span>$</span><input id="cause-donation-amount" data-testid="cause-v2-donation-amount"
+          <AmountTapArea className={styles.amountInput}><span>$</span><input id="cause-donation-amount" data-testid="cause-v2-donation-amount"
             inputMode="decimal" autoComplete="off" placeholder="0" value={amount} style={{ width: `${Math.max(1, amount.length)}ch` }}
-            aria-invalid={(amount !== "" && (tooSmall || insufficient)) || undefined} onChange={event => update(event.target.value)} /></div>
+            aria-invalid={(amount !== "" && (tooSmall || insufficient)) || undefined} onChange={event => update(event.target.value)} /></AmountTapArea>
           <p>{cents && cents > 0 && price ? `≈ ${(cents / 100 / price).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} XLM` : ""}</p>
           {amount !== "" && (tooSmall || insufficient) && <small className={styles.error} role="status" data-shortfall={shortfall?.reason}>{insufficient && shortfall
             ? lineFor(shortfall) : t("Enter $1 or more.")}</small>}
@@ -529,7 +534,10 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId
           </div></section>
           <h2 className={styles.groupLabel}>{t("To")}</h2>
           <section className={styles.breakdown}><div className={styles.row}>
-            <span className={styles.person} aria-hidden="true">{organizer.startsWith("@") ? organizer.slice(1, 3).toUpperCase() : organizer.slice(0, 2)}</span>
+            {/* The organizer's public photo (the same lookup as the cause page's organizer row); initials while it loads or without one. */}
+            <span className={styles.person} aria-hidden="true" data-testid="cause-v2-review-organizer-avatar">{organizerPhoto
+              ? <AccountAvatar name={organizer.replace(/^@/, "")} photoUrl={organizerPhoto} size={40} alt="" />
+              : organizer.startsWith("@") ? organizer.slice(1, 3).toUpperCase() : organizer.slice(0, 2)}</span>
             <span className={styles.rowMain}><span className={styles.rowName}><strong>{organizer}</strong></span><small>{t("Organizer fee")}</small></span>
             <strong className={styles.value}>{usd(split.organizerFee)}<small>{`${campaign.config.organizerFeeBps / 100}%`}</small></strong>
             <span className={styles.slot}><button type="button" className={styles.info} aria-label={t("What is the organizer fee?")} aria-haspopup="dialog"
