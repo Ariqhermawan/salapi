@@ -9,7 +9,7 @@ export default async function CauseV1DonationStepPage({ params, searchParams }: 
 }) {
   const [{ id, step: value }, query] = await Promise.all([params, searchParams]);
   if (value !== "review" && value !== "success") notFound();
-  if (id.startsWith("v2-")) redirect(causeV2DonatePath(id.slice(3), value,
+  if (/^v[23]-/.test(id)) redirect(causeV2DonatePath(id, value,
     { amount: causeV2DonateAmount(query.amount), tx: typeof query.tx === "string" ? query.tx : undefined }));
   const step: CauseV1DonationStep = value;
   return <CauseV1DonationRoute id={id} step={step}

@@ -10,6 +10,7 @@ import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { RiArrowRightSLine, RiEdit2Line, RiHandHeartLine, RiImageAddLine, RiImageEditLine, RiInformationFill, RiMegaphoneLine, RiSettings3Line,
   RiShieldCheckLine } from "@remixicon/react";
+import { causeApiNamespace, causeStorageId, causeV2LinkId } from "@/lib/cause-deployment";
 import type { CauseV2Campaign } from "@/lib/cause-campaign-v2";
 import { Btn, PoweredByStellar } from "@/components/ui/kit";
 import { useT } from "@/components/I18nProvider";
@@ -81,7 +82,9 @@ function Money({ value }: { value: { primary: string; secondary: string | null }
   return <>{value.primary}{value.secondary && <small className={styles.exact}>{value.secondary}</small>}</>;
 }
 
-export default function CauseV2ManageScreen({ campaign: initialCampaign, section = "payout", goalUsdCents = null, payoutUsername = null, stageUsdCents = [] }: {
+export default function CauseV2ManageScreen({ routeId: routeIdProp, campaign: initialCampaign, section = "payout", goalUsdCents = null, payoutUsername = null, stageUsdCents = [] }: {
+  /** The cause in full (`v2-5`, `v3-5`): every action, link and flash note carries it, never the bare number [C2]. */
+  routeId: string;
   campaign: CauseV2Campaign; section?: Section; goalUsdCents?: number | null; payoutUsername?: string | null; stageUsdCents?: Array<number | null>;
 }) {
   const router = useRouter();
@@ -89,7 +92,10 @@ export default function CauseV2ManageScreen({ campaign: initialCampaign, section
   const c: CauseOrganizerCopy = useMemo(() => causeOrganizerCopy(locale), [locale]);
   const tag = causeDateTag(locale);
   const { prices } = useMarketPrices();
-  const hubPath = `/manage/v2-${initialCampaign.id}`;
+  const routeId = causeV2LinkId(routeIdProp);
+  const storageId = causeStorageId(routeId);
+  const namespace = causeApiNamespace(routeId.startsWith("v3-") ? "v3" : "v2");
+  const hubPath = `/manage/${routeId}`;
   const payoutPath = `${hubPath}/payout`;
   const back = useGoBack(section === "hub" ? "/manage" : section === "payout" || section === "settings"
     ? hubPath : payoutPath);
@@ -146,7 +152,7 @@ export default function CauseV2ManageScreen({ campaign: initialCampaign, section
   };
 
   async function refreshView() {
-    const result = await causeV2ReadPayout(campaign.id);
+    const result = await causeV2ReadPayout(routeId);
     if (result.ok) setView(result);
     else setError(result.error);
   }
@@ -154,17 +160,17 @@ export default function CauseV2ManageScreen({ campaign: initialCampaign, section
   useEffect(() => { setFrame(document.querySelector<HTMLElement>(".sl-app-frame")); }, []);
   useEffect(() => {
     let cancelled = false;
-    void causeV2ReadPayout(initialCampaign.id).then(result => {
+    void causeV2ReadPayout(routeId).then(result => {
       if (cancelled) return;
       if (result.ok) setView(result);
       setViewLoaded(true);
     });
     return () => { cancelled = true; };
-  }, [initialCampaign.id]);
+  }, [routeId]);
   useEffect(() => {
-    const flash = takeFlash(initialCampaign.id);
+    const flash = takeFlash(storageId);
     if (flash) toast(flash);
-  }, [initialCampaign.id, toast]);
+  }, [storageId, toast]);
   useEffect(() => {
     if (section !== "payout" && section !== "claim") return;
     const controller = new AbortController();
@@ -177,12 +183,12 @@ export default function CauseV2ManageScreen({ campaign: initialCampaign, section
     const action = section === "proof" ? "submit_proof" : section === "claim" ? "release" : section === "refund" ? "refund" : null;
     if (!action) return;
     let cancelled = false;
-    void causeV2ReadPendingOperation(initialCampaign.id, action).then(result => {
+    void causeV2ReadPendingOperation(routeId, action).then(result => {
       if (!cancelled && result.ok && result.pending) setReceipt({ hash: result.pending.transactionHash,
         link: result.pending.link, pending: true, message: c("This transaction may still be confirming. Check its status before trying again.") });
     });
     return () => { cancelled = true; };
-  }, [initialCampaign.id, section, c]);
+  }, [routeId, section, c]);
   useEffect(() => {
     if (!localPhoto) return;
     return () => URL.revokeObjectURL(localPhoto);
@@ -195,7 +201,7 @@ export default function CauseV2ManageScreen({ campaign: initialCampaign, section
     let cancelled = false;
     void Promise.resolve().then(() => {
       if (!cancelled) setProofLoading(true);
-      return fetch(`/api/public/cause-campaign-v2/${campaign.id}/proof/${stageIndex}`, { cache: "no-store" });
+      return fetch(`/api/public/${namespace}/${campaign.id}/proof/${stageIndex}`, { cache: "no-store" });
     })
       .then(response => response.json()).then((body: unknown) => {
         if (cancelled) return;
@@ -208,7 +214,7 @@ export default function CauseV2ManageScreen({ campaign: initialCampaign, section
       }).catch(() => undefined)
       .finally(() => { if (!cancelled) setProofLoading(false); });
     return () => { cancelled = true; };
-  }, [campaign.id, campaign.stages, campaign.currentStage, section]);
+  }, [campaign.id, namespace, campaign.stages, campaign.currentStage, section]);
 
   // Proof is for a stage that has none yet, and a claim for a stage that can be claimed. Anything else goes
   // back to Payout, which says where the cause stands (source ProofUpload34 / Release33b).
@@ -223,13 +229,13 @@ export default function CauseV2ManageScreen({ campaign: initialCampaign, section
   useEffect(() => {
     if (section !== "settings" || !view?.owner) return;
     let cancelled = false;
-    void causeV2PendingManageAction(initialCampaign.id).then(result => {
+    void causeV2PendingManageAction(routeId).then(result => {
       if (cancelled) return;
       if (result.ok && result.pending) { setPendingHash(result.pending.transactionHash); setPendingLink(result.link); }
       else if (!result.ok) setPendingError(result.error);
     }).catch(() => undefined);
     return () => { cancelled = true; };
-  }, [initialCampaign.id, section, view?.owner]);
+  }, [routeId, section, view?.owner]);
 
   useEffect(() => {
     if (!pendingHash) return;
@@ -286,7 +292,7 @@ export default function CauseV2ManageScreen({ campaign: initialCampaign, section
   async function prepareProof() {
     if (!file) { setError(c("Add a receipt photo first.")); return; }
     setLoading(true); setError(null); setReceipt(null);
-    const result = await causeV2PrepareProof(campaign.id, note, file);
+    const result = await causeV2PrepareProof(routeId, note, file);
     setLoading(false);
     if (!result.ok) { setError(result.error); return; }
     setReview({ kind: "proof", value: result });
@@ -294,7 +300,7 @@ export default function CauseV2ManageScreen({ campaign: initialCampaign, section
 
   async function prepareRelease() {
     setLoading(true); setError(null); setReceipt(null);
-    const result = await causeV2PrepareRelease(campaign.id, testnetWaiverOptIn);
+    const result = await causeV2PrepareRelease(routeId, testnetWaiverOptIn);
     setLoading(false);
     if (!result.ok) { setError(result.error); return; }
     setReview({ kind: "release", value: result });
@@ -302,7 +308,7 @@ export default function CauseV2ManageScreen({ campaign: initialCampaign, section
 
   async function prepareRefund() {
     setLoading(true); setError(null); setReceipt(null);
-    const result = await causeV2PrepareRefund(campaign.id);
+    const result = await causeV2PrepareRefund(routeId);
     setLoading(false);
     if (!result.ok) { setError(result.error); return; }
     setReview({ kind: "refund", value: result });
@@ -313,7 +319,7 @@ export default function CauseV2ManageScreen({ campaign: initialCampaign, section
     if (busyAction || pendingHash) return;
     setBusyAction(action); setError(null); setPendingError("");
     try {
-      const prepared = await causeV2PrepareManageAction(campaign.id, action, value);
+      const prepared = await causeV2PrepareManageAction(routeId, action, value);
       if (!prepared.ok) { setError(prepared.error); return; }
       const submitted = await causeV2ConfirmManageAction(prepared.intentId, action);
       if (submitted.ok) {
@@ -326,7 +332,7 @@ export default function CauseV2ManageScreen({ campaign: initialCampaign, section
       }
       setError(submitted.error);
     } catch {
-      const unresolved = await causeV2PendingManageAction(campaign.id).catch(() => null);
+      const unresolved = await causeV2PendingManageAction(routeId).catch(() => null);
       if (unresolved?.ok && unresolved.pending) {
         setPendingHash(unresolved.pending.transactionHash); setPendingLink(unresolved.link);
         setPendingError(c("The confirmation response was interrupted. Checking the saved transaction."));
@@ -336,7 +342,7 @@ export default function CauseV2ManageScreen({ campaign: initialCampaign, section
 
   /** Source `useShareCause`: the share sheet on a phone, the clipboard elsewhere, and a toast that says which. */
   async function share() {
-    const url = `${window.location.origin}/cause/v2-${campaign.id}`;
+    const url = `${window.location.origin}/cause/${routeId}`;
     const result = await shareCauseText(`${campaign.title} · ${url}`);
     if (result === "copied") toast(c("Link copied"));
     else if (result === "failed") toast(c("Couldn't copy the link"));
@@ -344,9 +350,9 @@ export default function CauseV2ManageScreen({ campaign: initialCampaign, section
 
   function finished(kind: Review["kind"]) {
     setSent(true);
-    if (kind === "proof") setFlash(campaign.id, c("Proof sent for review"));
-    else if (kind === "release") setFlash(campaign.id, c("Released {amount} to {to}", { amount: amount(toYouStroops).primary, to: payTo }));
-    else setFlash(campaign.id, c("Refund confirmed"));
+    if (kind === "proof") setFlash(storageId, c("Proof sent for review"));
+    else if (kind === "release") setFlash(storageId, c("Released {amount} to {to}", { amount: amount(toYouStroops).primary, to: payTo }));
+    else setFlash(storageId, c("Refund confirmed"));
     setReview(null);
     exitFlow(FLOW_EXITS.step(payoutPath, window.location.pathname), { refresh: true });
   }
@@ -410,7 +416,7 @@ export default function CauseV2ManageScreen({ campaign: initialCampaign, section
     : "rated" in missing ? c(missing.key, { rated: missing.rated, needed: CAUSE_V2_RATINGS_NEEDED })
       : "stage" in missing ? c(missing.key, { n: missing.stage }) : c(missing.key);
   const ratings = Math.min(currentStage?.ratingsCount ?? 0, CAUSE_V2_RATINGS_NEEDED);
-  const verify = () => router.push(`/you/kyc-tier?returnTo=${encodeURIComponent(`/manage/v2-${campaign.id}/${section === "claim" ? "release" : "payout"}`)}`);
+  const verify = () => router.push(`/you/kyc-tier?returnTo=${encodeURIComponent(`/manage/${routeId}/${section === "claim" ? "release" : "payout"}`)}`);
   const uploadedAt = currentStage?.reviewDeadline && currentStage.reviewDeadline !== "0"
     ? new Date(Number((BigInt(currentStage.reviewDeadline) - 7n * 86_400n) * 1000n)) : null;
   const ownerLine = (text: string) => view && !view.owner ? <p className={styles.hint}>{text}</p> : null;
@@ -522,14 +528,14 @@ export default function CauseV2ManageScreen({ campaign: initialCampaign, section
               {!view?.kycApproved && kyc !== "approved" && <button type="button" className={styles.secondaryButton} disabled={kyc === "loading"} onClick={verify}>{c(CAUSE_KYC_ACTION[kyc])}</button>}
             </div>}
             {proofState === "none" && <button type="button" className={styles.secondaryButton} disabled={!view?.owner || !proofOpen}
-              onClick={() => router.push(`/manage/v2-${campaign.id}/proof`)}>{c("Upload proof")}<RiArrowRightSLine size={20} aria-hidden="true" /></button>}
+              onClick={() => router.push(`/manage/${routeId}/proof`)}>{c("Upload proof")}<RiArrowRightSLine size={20} aria-hidden="true" /></button>}
             {proofState === "review" && <button type="button" className={styles.tintButton} onClick={() => setProofSheet(true)}>{c("View proof")}</button>}
             {proofState === "released" ? <p className={styles.centerNote}>{c("Claimed to {to}. Nothing is left in escrow.", { to: payTo })}</p> : <>
               <button type="button" className={styles.primaryButton} disabled={!view?.owner || !claimable || !kycOpen}
-                onClick={() => router.push(`/manage/v2-${campaign.id}/release`)}>{staged ? c("Claim stage {n}", { n: turn + 1 }) : c("Claim your benefit")}<RiArrowRightSLine size={20} aria-hidden="true" /></button>
+                onClick={() => router.push(`/manage/${routeId}/release`)}>{staged ? c("Claim stage {n}", { n: turn + 1 }) : c("Claim your benefit")}<RiArrowRightSLine size={20} aria-hidden="true" /></button>
               {missingText && <p className={styles.centerNote}>{missingText}</p>}
             </>}
-            {campaign.state === "Refundable" && <button type="button" className={styles.secondaryButton} onClick={() => router.push(`/manage/v2-${campaign.id}/refund`)}>{c("Claim a refund")}</button>}
+            {campaign.state === "Refundable" && <button type="button" className={styles.secondaryButton} onClick={() => router.push(`/manage/${routeId}/refund`)}>{c("Claim a refund")}</button>}
             {ownerLine(c("Only this cause's organizer can upload proof or claim the payout."))}
           </div>
         </section>

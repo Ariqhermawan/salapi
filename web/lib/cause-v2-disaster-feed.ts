@@ -19,15 +19,22 @@ export function isActiveDisasterCause(candidate: CauseCandidate, now: bigint) {
   return true;
 }
 
-/** Accept only this app's canonical v2 metadata route, never an arbitrary URL. */
-export function causeV2DraftIdFromMetadataUri(value: string, expectedOrigin: string) {
+/** A Cause v2-WASM metadata route: the API namespace it was committed under and its draft. */
+export type CauseV2MetadataRef = { namespace: "cause-campaign-v2" | "cause-campaign-v3"; draftId: string };
+
+/**
+ * Accept only this app's canonical Cause v2-WASM metadata routes (`/api/public/cause-campaign-v2|v3/metadata/<uuid>`),
+ * never an arbitrary URL. The caller compares `namespace` with its deployment's `apiNamespace`, so a USDC cause can
+ * never pass with an XLM cause's metadata link or the other way round.
+ */
+export function causeV2DraftIdFromMetadataUri(value: string, expectedOrigin: string): CauseV2MetadataRef | null {
   try {
     const url = new URL(value);
     const expected = new URL(expectedOrigin);
     if (url.origin !== expected.origin || url.protocol !== "https:" || url.username || url.password
       || url.search || url.hash) return null;
-    const match = url.pathname.match(/^\/api\/public\/cause-campaign-v2\/metadata\/([^/]+)$/);
-    return match && UUID.test(match[1]) ? match[1] : null;
+    const match = url.pathname.match(/^\/api\/public\/(cause-campaign-v[23])\/metadata\/([^/]+)$/);
+    return match && UUID.test(match[2]) ? { namespace: match[1] as CauseV2MetadataRef["namespace"], draftId: match[2] } : null;
   } catch { return null; }
 }
 

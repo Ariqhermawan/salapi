@@ -15,6 +15,7 @@ import { ALL, browseCategories, browseCauseRows, browseStatuses, CAUSE_CATEGORIE
 import { homeCount } from "@/lib/i18n/revamp-home";
 import { causesCopy } from "@/lib/i18n/causes-catalog";
 import { causeV1DetailPath } from "@/lib/cause-v1-route";
+import { causeApiNamespace, causeV2RouteId } from "@/lib/cause-deployment";
 import { showToast } from "@/lib/entry-toast";
 import { useSavedCauses, type SavedCauseToggle } from "@/lib/ui/useSavedCauses";
 import { getNavigationEntrySnapshot, subscribeNavigationViewState } from "@/lib/ui/app-navigation";
@@ -34,8 +35,9 @@ const STATUS_TONES: Record<PrototypeCause["status"], "info" | "warning" | "succe
 };
 const statusTone = (status: PrototypeCause["status"]) => STATUS_TONES[status] ?? "faded";
 
+/** A live catalog id: `v2-N` / `v3-N` open their own route; a bare id is Cause v1 [C18]. */
 function causeHref(id: string, live: boolean) {
-  return !live || id.startsWith("v2-") ? `/cause/${id}` : causeV1DetailPath(id);
+  return !live || causeV2RouteId(id) ? `/cause/${id}` : causeV1DetailPath(id);
 }
 
 function ratingLabel(locale: ReturnType<typeof useT>["locale"], rating: { figure: string; count: number }) {
@@ -419,9 +421,10 @@ function useOffCatalogTitles(ids: string[], enabled: boolean): SavedTitle[] {
     if (!key) return;
     const controller = new AbortController();
     void Promise.all(key.split(",").map(async id => {
-      const v2 = id.startsWith("v2-");
+      // A saved `v2-N` / `v3-N` id reads its own deployment's API; a bare saved id is Cause v1.
+      const route = causeV2RouteId(id);
       try {
-        const response = await fetch(`/api/public/cause-campaign-${v2 ? "v2" : "v1"}/${v2 ? id.slice(3) : id}`, {
+        const response = await fetch(`/api/public/${causeApiNamespace(route?.key ?? "v1")}/${route ? route.id : id}`, {
           credentials: "same-origin", cache: "no-store", redirect: "error", signal: controller.signal, headers: { Accept: "application/json" },
         });
         const body: unknown = response.ok ? await response.json() : null;

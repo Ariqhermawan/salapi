@@ -11,6 +11,8 @@
  * Pure, so the rule is tested without a browser; `useExitFlow` runs the plan against the Next router.
  */
 
+import { causeV2LinkId } from "./cause-deployment.ts";
+
 export type FlowExit = {
   /** Where the flow ends: an app path, with a query when it matters. */
   dest: string;
@@ -46,14 +48,17 @@ export function planFlowExit(ancestors: readonly string[], exit: FlowExit): Flow
 }
 
 export const FLOW_EXITS = {
-  /** Cause v2 donate: Amount → Review → Success (and the sign-in or Top up detour) end on the cause. */
+  /** Cause v2/v3 donate: Amount → Review → Success (and the sign-in or Top up detour) end on the cause. `causeId` is
+   *  its route id (`v2-4`, `v3-4`); a bare id is Cause v2. */
   donate(causeId: string): FlowExit {
-    const steps = `/donate/v2-${causeId}`;
-    return { dest: `/cause/v2-${causeId}`, inFlow: pathname => under(pathname, [steps, ...SIGN_IN_DETOUR, ...TOP_UP_DETOUR]) };
+    const routeId = causeV2LinkId(causeId);
+    const steps = `/donate/${routeId}`;
+    return { dest: `/cause/${routeId}`, inFlow: pathname => under(pathname, [steps, ...SIGN_IN_DETOUR, ...TOP_UP_DETOUR]) };
   },
   /** Review → Amount: back to the amount step the review was opened from. */
   donateAmount(causeId: string, amountPath: string): FlowExit {
-    return { dest: amountPath, inFlow: pathname => pathname.startsWith(`/donate/v2-${causeId}/`) };
+    const routeId = causeV2LinkId(causeId);
+    return { dest: amountPath, inFlow: pathname => pathname.startsWith(`/donate/${routeId}/`) };
   },
   /** Disaster Vault contribute (and its receipt) end on the vault, or on the screen that opened Contribute. */
   vault(dest: string): FlowExit {

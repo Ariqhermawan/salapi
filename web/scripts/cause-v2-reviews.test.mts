@@ -341,7 +341,8 @@ test("the rating sheet takes an optional comment, stores it only after the ratin
   assert.match(screen, /causeV2ReadReviewOpening\(contractId, campaign\.id\)/);
   assert.match(screen, /data-testid="cause-v2-add-comment" onClick=\{openComment\}>\{t\("Add a comment to your rating"\)\}/);
   // The rating call itself is unchanged: stars only, comment hash None.
-  assert.match(read("../app/cause-v2-actions.ts"), /causeV2PrepareRating\(campaignIdValue: unknown, starsValue: unknown\)/);
+  // The action names its cause by the full route id since PR-05 [C2] (#209).
+  assert.match(read("../app/cause-v2-actions.ts"), /causeV2PrepareRating\(routeIdValue: unknown, starsValue: unknown\)/);
   // Reviews: a tab whenever the cause holds ratings, rows with @username or Anonymous, the stage totals as fallback.
   assert.match(screen, /const reviewsTab = finished \|\| campaign\.stages\.some\(stage => stage\.ratingsCount > 0\);/);
   assert.match(screen, /asked === "Reviews" && !reviewsTab \? "Activity"/);

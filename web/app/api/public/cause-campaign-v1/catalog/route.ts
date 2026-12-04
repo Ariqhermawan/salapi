@@ -1,4 +1,7 @@
 import { publicCauseV1Catalog } from "@/lib/server/causeCampaignV1";
+import { causeDeploymentListed, causeDeploymentListingRole } from "@/lib/server/causeDeployments";
+import { harnessRolloutPhase } from "@/lib/server/e2eHarness";
+import { usdcRolloutPhase } from "@/lib/server/usdcRollout";
 
 export const dynamic = "force-dynamic";
 const headers = { "Cache-Control": "no-store" };
@@ -15,6 +18,11 @@ export async function GET(request: Request) {
     || !/^(?:0|[1-9]\d{0,19})$/.test(before) || BigInt(before) > 18_446_744_073_709_551_615n) {
     return Response.json({ ok: false, error: "Invalid cause cursor." }, { status: 400, headers });
   }
+  // [C8] The page's section from the phase only (a harness spec may pick it on dev and CI servers, [C21]).
+  const harness = await harnessRolloutPhase();
+  const phase = harness ?? usdcRolloutPhase();
+  const listing = { role: causeDeploymentListingRole({ key: "v1" }, phase), listed: causeDeploymentListed({ key: "v1" }, phase) };
   const result = await publicCauseV1Catalog(before, scope === "browse");
-  return Response.json(result, { status: result.ok ? 200 : 503, headers: result.ok ? edge : headers });
+  return result.ok ? Response.json({ ...result, ...listing }, { status: 200, headers: harness ? headers : edge })
+    : Response.json(result, { status: 503, headers });
 }

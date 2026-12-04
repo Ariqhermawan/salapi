@@ -247,11 +247,15 @@ test("the route accepts one to eight distinct Cause v2 ids and nothing else", ()
   assert.deepEqual(parseTickerCauseIds("1,2,3,4,5,6,7,8"), ["1", "2", "3", "4", "5", "6", "7", "8"]);
   for (const bad of [null, "", "1,2,3,4,5,6,7,8,9", "0", "01", "-1", "1,1", "1,,2", "v2-1", "1 2", "18446744073709551616", "1;2"])
     assert.equal(parseTickerCauseIds(bad), null, String(bad));
-  const route = source("../app/api/public/cause-campaign-v2/recent-donations/route.ts");
-  assert.match(route, /\[\.\.\.query\.keys\(\)\]\.every\(key => key === "ids"\) && query\.getAll\("ids"\)\.length === 1/);
+  // Each namespace's route names its key; the shared handler (lib/server/causePublicRoutes.ts) does the work.
+  assert.match(source("../app/api/public/cause-campaign-v2/recent-donations/route.ts"), /causeRecentDonationsGET\(request, "v2"\)/);
+  assert.match(source("../app/api/public/cause-campaign-v3/recent-donations/route.ts"), /causeRecentDonationsGET\(request, "v3"\)/);
+  const route = source("../lib/server/causePublicRoutes.ts");
+  assert.match(route, /\[\.\.\.query\.keys\(\)\]\.every\(name => name === "ids"\) && query\.getAll\("ids"\)\.length === 1/);
   // The catalog's edge rule, on ok pages only; errors are never cached.
   assert.match(route, /"Vercel-CDN-Cache-Control": "max-age=10, stale-while-revalidate=20"/);
-  assert.match(route, /status: result\.ok \? 200 : 503, headers: result\.ok \? edge : headers/);
+  // Ticker ids name the deployment: every page says which namespace answered, so Home keys its rows `v2-29` / `v3-4`.
+  assert.match(route, /result\.ok \? Response\.json\(\{ ok: true, page: \{ deployment: key, \.\.\.result\.page \} \}, \{ status: 200, headers: edge\(noSniff\) \}\)\n\s+: Response\.json\(result, \{ status: 503, headers: noSniff \}\)/);
   const server = source("../lib/server/causeV2Ticker.ts");
   assert.match(server, /\.eq\("action", "donate"\)\.eq\("status", "confirmed"\)/);
   assert.match(server, /\.eq\("show_username", true\)/);

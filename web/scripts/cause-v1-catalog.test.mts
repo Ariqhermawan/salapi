@@ -16,6 +16,7 @@ import { resolveCampaignRouteId } from "../lib/prototype-campaign-route.ts";
 import { USERNAME_PATTERN } from "../lib/username-onboarding.ts";
 import * as memoize from "../lib/server/memoize-success.ts";
 import { causeDeploymentsStub } from "./cause-deployments-stub.mts";
+import * as causeDeploymentRoutes from "../lib/cause-deployment.ts";
 
 const contract = "CBXKHSDDOZPMPXSKVQ6IYWGZFJK44PGOY6MEGAL7Y7NQTZHSMC7CC2WD";
 const usernameRegistry = "CDDINUQXTF6SHZN2ZJ36IT7P4YOJ3OZN3H6LTYHVCQ35YYO7YTAWM4G3";
@@ -253,11 +254,15 @@ test("catalog route accepts only a single bounded cursor and opts out of caching
   const browseArgs: boolean[] = [];
   const api = load<typeof import("../app/api/public/cause-campaign-v1/catalog/route.ts")>("../app/api/public/cause-campaign-v1/catalog/route.ts", {
     "@/lib/server/causeCampaignV1": { publicCauseV1Catalog: async (cursor: string, browse: boolean) => { calls.push(cursor); browseArgs.push(browse); return { ok: true }; } },
+    // [C8] The page's section from the phase only: Cause v1 stays in the main list while the USDC catalog is unlisted.
+    "@/lib/server/causeDeployments": causeDeploymentsStub({ v1: contract, tokenXlmSac: token }),
+    "@/lib/server/e2eHarness": { harnessRolloutPhase: async () => null }, "@/lib/server/usdcRollout": { usdcRolloutPhase: () => "off" },
   });
   for (const suffix of ["?before=1&before=2", "?wallet=1", "?scope=browse&scope=browse", "?scope=private", "?before=18446744073709551616"]) {
     assert.equal((await api.GET(new Request(`${site}/${suffix}`))).status, 400);
   }
   const response = await api.GET(new Request(`${site}/?before=42`));
+  assert.deepEqual(await response.clone().json(), { ok: true, role: "current", listed: true });
   assert.equal((await api.GET(new Request(`${site}/?before=43&scope=browse`))).status, 200);
   assert.deepEqual(calls, ["42", "43"]);
   assert.deepEqual(browseArgs, [false, true]);
@@ -280,6 +285,7 @@ function routes(h: ReturnType<typeof catalogHarness>, preview = false) {
     "@/lib/server/causeCampaignV1": h.api, "@/lib/server/marketPrices": { async getMarketPrices() { market.reads++; return { status: "unavailable" }; } },
     "@/lib/server/causeCampaignV2": { publicCauseV2Detail: async () => ({ ok: false }) },
     "@/lib/server/e2eHarness": { causeV2HarnessDetail: () => null },
+    "@/lib/server/causeDeployments": { causeV2Route: () => null }, "@/lib/cause-deployment": causeDeploymentRoutes,
     "@/lib/server/causeV2Activity": { publicCauseV2Activity: async () => ({ donations: [], donationsAvailable: false, updates: [], updatesAvailable: false }) },
     "@/lib/cause-v2-activity": { CAUSE_V2_ACTIVITY_EMPTY: { donations: [], donationsAvailable: false, updates: [], updatesAvailable: false } },
     "@/lib/server/causeV2Reviews": { publicCauseV2Reviews: async () => ({ ok: true, reviews: [] }) },
@@ -393,6 +399,7 @@ test("Create reads the signed-in wallet's registered username and refuses a diff
       formData: { payout: "meis_family", fundingDeadline: new Date((now + 2 * 86_400) * 1_000).toISOString() } }) },
     "@/lib/server/causeV1Operations": {},
     "@/lib/server/causeCampaignV1": { publicCauseV1PublishedDetail: async () => null },
+    "@/lib/server/causeDeployments": { currentCauseDeployment: () => ({ key: "v2", contractId: "CD6BAEMDNX7DMIGPSVMQTRXB6UHP45JG7BIICBK73P75QESBW6D5TPIA" }) },
   });
   const session = await api.causeV1Session();
   assert.ok(session.ok); assert.equal(session.username, "real_owner");

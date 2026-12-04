@@ -68,7 +68,9 @@ test("[C8] nothing a public route runs reads a per-user rollout choice; public r
     assert.doesNotMatch(source(new URL(path, WEB).href), PER_USER, path);
   }
   // The registries keep the per-user choices apart from what public lists may read.
-  assert.match(source("../lib/server/causeDeployments.ts"), /export function causeDeploymentListed\(deployment: CauseDeployment\): boolean \{\n\s+return deployment\.key !== "v3" \|\| usdcListedPublicly\(\);/);
+  const registry = source("../lib/server/causeDeployments.ts");
+  assert.match(registry, /export function causeDeploymentListed\(deployment: Pick<CauseDeployment, "key">, phase: UsdcRolloutPhase = usdcRolloutPhase\(\)\): boolean \{\n\s+return deployment\.key !== "v3" \|\| usdcListedPublicly\(phase\);/);
+  assert.match(registry, /export function causeDeploymentListingRole\(deployment: Pick<CauseDeployment, "key">,\n\s+phase: UsdcRolloutPhase = usdcRolloutPhase\(\)\): CauseDeploymentRole \{\n\s+return deployment\.key === "v3" \|\| !usdcListedPublicly\(phase\) \? "current" : "archive";/);
 });
 
 /** USDC pinned and current for everyone (`default`): what the flip looks like to a confirm prepared before it. */
@@ -338,7 +340,7 @@ test("[C3] a vault action without a vault key is refused; the key resolves to a 
   assert.equal((await split.api.disasterV4Approve("1", "legacy-v4")).ok, true);
   assert.deepEqual(split.calls.invokes, [[IDS.legacyVault, "approve"]]);
 
-  // Before PR-06 the USDC key resolves to nothing.
+  // With no USDC id pinned (before PR-06) the USDC key resolves to nothing.
   const today = vaultActions(loadRegistry());
   assert.match(String((await today.api.disasterV4Approve("1", "usdc-v4")).error), /awaiting deployment configuration/);
   assert.deepEqual(today.calls.invokes, []);
@@ -348,4 +350,163 @@ test("[C3] a vault action without a vault key is refused; the key resolves to a 
   const exported = [...code.matchAll(/export async function (disasterV4\w+)\(([^)]*)\)/g)].filter(match => match[1] !== "disasterV4FeaturedResponse");
   assert.equal(exported.length, 12);
   for (const [, name, params] of exported) assert.match(params, /vaultKey: unknown/, name);
+});
+
+/** The actions that name a cause, with the arguments after the route id (DESIGN PR-05 [C2]). */
+const ROUTED_ACTIONS: Array<[string, string, unknown[]]> = [
+  ["../app/cause-v2-actions.ts", "causeV2ReadRatingStatus", []],
+  ["../app/cause-v2-actions.ts", "causeV2PrepareRating", [5]],
+  ["../app/cause-v2-actions.ts", "causeV2ReadPayout", []],
+  ["../app/cause-v2-actions.ts", "causeV2IsOrganizer", []],
+  ["../app/cause-v2-actions.ts", "causeV2PrepareRelease", []],
+  ["../app/cause-v2-actions.ts", "causeV2PrepareRefund", []],
+  ["../app/cause-v2-actions.ts", "causeV2ReadPendingOperation", ["donate"]],
+  ["../app/cause-v2-actions.ts", "causeV2PendingManageAction", []],
+  ["../app/cause-v2-actions.ts", "causeV2PrepareManageAction", ["pause", true]],
+  ["../app/cause-v2-actions.ts", "causeV2PrepareDonation", ["5.00"]],
+  ["../app/cause-v2-edit-actions.ts", "causeV2PrepareMetadataEdit", [{ title: "A new title" }]],
+  ["../app/cause-v2-edit-actions.ts", "causeV2PrepareGoalEdit", ["50.00"]],
+  ["../app/cause-v2-edit-actions.ts", "causeV2CreateCoverEditTicket", ["image/jpeg", 1024]],
+  ["../app/cause-v2-edit-actions.ts", "causeV2PendingEdit", []],
+];
+/** USDC money that still needs exact amounts (PR-08 goal, PR-09 gift): refused before anything is read. */
+const USDC_REFUSED: Record<string, RegExp> = {
+  causeV2PrepareDonation: /This cause does not take gifts yet\. No donation was prepared\./,
+  causeV2PrepareGoalEdit: /This cause's goal can't be edited yet\./,
+};
+
+test("[C2] every Cause v2/v3 action reads the deployment its full route id names, never current", async () => {
+  // USDC pinned, rollout off: v2 and v3 are both addressable, so only the id can tell them apart.
+  const registry = () => loadRegistry({ pin: { v3: IDS.v3, usdcVault: IDS.usdcVault } });
+  for (const [path, name, rest] of ROUTED_ACTIONS) {
+    for (const [id, key] of [["v2-5", "v2"], ["v3-5", "v3"], ["5", "v2"]] as const) {
+      const { api, calls } = causeActions(path, registry(), null);
+      const result = await api[name](id, ...rest);
+      if (key === "v3" && name in USDC_REFUSED) {
+        assert.match(String(result.error), USDC_REFUSED[name], `${name} ${id}`);
+        assert.deepEqual(calls.reads, [], `${name} ${id}: nothing is read or prepared`);
+        continue;
+      }
+      assert.deepEqual(calls.reads, [key], `${name} ${id} reads ${key}`);
+    }
+    // Cause v1 ids, malformed ids and padding never reach a Cause v2 contract.
+    for (const id of ["v1-5", "v4-5", "v3-05", "v2-0", "abc", "", 5, null]) {
+      const { api, calls } = causeActions(path, registry(), null);
+      const result = await api[name](id, ...rest);
+      assert.deepEqual(calls.reads, [], `${name} ${String(id)}`);
+      if (name !== "causeV2IsOrganizer") assert.equal(result.ok, false, `${name} ${String(id)}`);
+    }
+  }
+});
+
+test("[C2] a bare id means Cause v2 only during the grace release; afterwards it is refused, and it never means v3", async () => {
+  for (const [path, name, rest] of ROUTED_ACTIONS) {
+    // Even with v3 current for everyone, a bare id is Cause v2 (an archive then), never the current deployment.
+    const flippedRun = causeActions(path, flipped(), null);
+    await flippedRun.api[name]("5", ...rest);
+    assert.ok(!flippedRun.calls.reads.includes("v3"), `${name}: a bare id never resolves to v3`);
+    const after = causeActions(path, loadRegistry({ pin: { v3: IDS.v3 }, bareIdGrace: false }), null);
+    const refused = await after.api[name]("5", ...rest);
+    assert.deepEqual(after.calls.reads, [], `${name}: no read for a bare id after the grace release`);
+    if (name !== "causeV2IsOrganizer") assert.match(String(refused.error), /Invalid cause ID\./, name);
+    const full = causeActions(path, loadRegistry({ pin: { v3: IDS.v3 }, bareIdGrace: false }), null);
+    await full.api[name]("v2-5", ...rest);
+    assert.deepEqual(full.calls.reads, ["v2"], `${name}: the full id keeps working`);
+  }
+  // Statically: no action resolves a deployment without the route id; only the organizer's own list reads Cause v2.
+  for (const path of ["../app/cause-v2-actions.ts", "../app/cause-v2-edit-actions.ts", "../app/cause-v2-updates-actions.ts"]) {
+    const code = source(path);
+    assert.doesNotMatch(code, /routeDeployment\(|currentCauseDeployment\(/, path);
+    assert.ok((code.match(/requireCauseDeployment\("v2"\)/g) ?? []).length <= 1, path);
+    for (const [, name, params] of code.matchAll(/export async function (causeV2\w+)\((\w+)/g))
+      if (!/Confirm|Check|Cancel|ReadOwnedCauses/.test(name)) assert.equal(params, "routeIdValue", `${path} ${name} takes the route id`);
+  }
+  assert.match(source("../app/cause-v2-updates-actions.ts"), /const \{ deployment, id \} = causeActionDeployment\(routeIdValue\);/);
+});
+
+test("[C2] check-operation and check-manage return the row's full route id, so a screen never shows v2-5's receipt on v3-5", async () => {
+  const hash = "b".repeat(64);
+  for (const [name, action] of [["causeV2CheckOperation", "donate"], ["causeV2CheckManageAction", "set_paused"]] as const) {
+    for (const key of ["v2", "v3"] as const) {
+      const row = { owner_id: ownerId, wallet_address: wallet, contract_id: IDS[key], campaign_id: "5", action, status: "confirmed",
+        transaction_hash: hash, payload: { campaignId: "5" }, receipt: { action } };
+      const { api } = causeActions("../app/cause-v2-actions.ts", flipped(), null, row);
+      const result = await api[name](hash);
+      assert.equal(result.routeId, `${key}-5`, `${name} ${key}`);
+    }
+  }
+  // The donation screen accepts a receipt only under its own route id.
+  assert.match(source("../components/screens/CauseV2DonationScreen.tsx"),
+    /result\.routeId === undefined \|\| result\.routeId === routeId \? readReceipt\(result\.receipt, campaign\.id, tx\) : null/);
+});
+
+test("no write path selects the USDC deployment while SALAPI_USDC_ROLLOUT is unset, even with it pinned", async () => {
+  for (const env of [{}, { SALAPI_USDC_ROLLOUT: "off" }, { SALAPI_USDC_ROLLOUT: "nonsense", SALAPI_USDC_ROLLOUT_OWNERS: ownerId },
+    { SALAPI_USDC_ROLLOUT: "preview", VERCEL_ENV: "production" }]) {
+    const registry = loadRegistry({ pin: { v3: IDS.v3, usdcVault: IDS.usdcVault }, env });
+    const label = JSON.stringify(env);
+    for (const user of [ownerId, null]) {
+      assert.equal(registry.causes.currentCauseDeployment(user).key, "v2", `${label}: new causes stay on Cause v2`);
+      assert.equal(registry.vaults.currentVaultKey(user), "legacy-v4", `${label}: contributions stay on CB76`);
+      assert.equal(registry.causes.causeDeploymentRole(registry.causes.requireCauseDeployment("v2"), user), "current", label);
+    }
+    assert.equal(registry.causes.causeDeploymentListed(registry.causes.requireCauseDeployment("v3")), false, `${label}: v3 listed nowhere`);
+    for (const key of ["v1", "v2"] as const)
+      assert.equal(registry.causes.causeDeploymentListingRole(registry.causes.requireCauseDeployment(key)), "current", `${label}: one main list`);
+    // A gift prepared on a v3 route is refused before any read: PR-09 adds exact USDC amounts.
+    const gift = causeActions("../app/cause-v2-actions.ts", registry, null);
+    assert.match(String((await gift.api.causeV2PrepareDonation("v3-1", "5.00")).error), /does not take gifts yet/);
+    assert.deepEqual(gift.calls.reads, []);
+    // A Cause v2 gift goes on exactly as before.
+    const legacy = causeActions("../app/cause-v2-actions.ts", registry, null);
+    await legacy.api.causeV2PrepareDonation("v2-1", "5.00");
+    assert.deepEqual(legacy.calls.reads, ["v2"]);
+  }
+  // Create and publish stay bound to the Cause v2 id until PR-08 (DEFERRED_TO_PR08 above).
+  assert.match(source("../app/cause-v1-actions.ts"), /return causeV1ConfirmPublish\(intentId, causeCampaignV2Id\(\)\);/);
+});
+
+test("DESIGN §1.3: a new draft write is accepted only for the deployment this account creates on (never a client-named USDC id)", async () => {
+  const ownerIdOther = "22222222-2222-4222-8222-222222222222";
+  const run = (registry: Registry) => {
+    const writes: Array<[string, unknown]> = [];
+    const drafts = new Proxy({
+      saveCauseV1Draft: async (_owner: unknown, _draft: unknown, _form: unknown, contractId: unknown) => { writes.push(["save", contractId]); return { ok: true }; },
+      createCauseV1UploadTickets: async (...args: unknown[]) => { writes.push(["tickets", args[5]]); return { ok: true }; },
+    } as Record<string, unknown>, { get: (target, key) => typeof key === "string" && key in target ? target[key] : () => { throw new Error(`Unexpected drafts.${String(key)}`); } });
+    const exports = {} as Record<string, (...args: unknown[]) => Promise<Record<string, unknown>>>;
+    runInNewContext(transpiled("../app/cause-v1-actions.ts"), { exports, Buffer, URL, Error,
+      process: { env: { ...registry.env, NEXT_PUBLIC_SITE_URL: "https://salapi.app" } },
+      require(name: string) {
+        if (name === "node:crypto") return crypto;
+        if (name === "@stellar/stellar-sdk") return sdk;
+        if (name === "@/lib/server/causeDeployments") return registry.causes;
+        if (name === "@/lib/server/causeV1Drafts") return drafts;
+        return strict(name, {});
+      } });
+    return { api: exports, writes };
+  };
+  const pinned = () => loadRegistry({ pin: { v3: IDS.v3, usdcVault: IDS.usdcVault } });
+  // Rollout off: Cause v2 only. The USDC contract, Cause v1 (also the default), an unknown id: refused, nothing written.
+  for (const contractId of [IDS.v3, IDS.v1, undefined, sdk.StrKey.encodeContract(Buffer.alloc(32, 77)), ""]) {
+    const off = run(pinned());
+    const saved = await off.api.causeV1SaveDraft(ownerId, null, {}, contractId);
+    const tickets = await off.api.causeV1CreateUploadTickets(ownerId, "d", [], [], true, contractId);
+    for (const result of [saved, tickets]) assert.match(String(result.error), /Cause deployment is not configured\./, String(contractId));
+    assert.deepEqual(off.writes, [], String(contractId));
+  }
+  const today = run(pinned());
+  await today.api.causeV1SaveDraft(ownerId, null, {}, IDS.v2);
+  await today.api.causeV1CreateUploadTickets(ownerId, "d", [], [], true, IDS.v2);
+  assert.deepEqual(today.writes, [["save", IDS.v2], ["tickets", IDS.v2]], "a Cause v2 draft is written as before");
+  // A preview owner creates on v3, so v2 is refused for them while everyone else keeps v2.
+  const preview = () => loadRegistry({ pin: { v3: IDS.v3, usdcVault: IDS.usdcVault }, env: { SALAPI_USDC_ROLLOUT: "preview", SALAPI_USDC_ROLLOUT_OWNERS: ownerId } });
+  const owner = run(preview());
+  assert.match(String((await owner.api.causeV1SaveDraft(ownerId, null, {}, IDS.v2)).error), /Cause deployment is not configured\./);
+  await owner.api.causeV1SaveDraft(ownerId, null, {}, IDS.v3);
+  assert.deepEqual(owner.writes, [["save", IDS.v3]]);
+  const other = run(preview());
+  assert.match(String((await other.api.causeV1SaveDraft(ownerIdOther, null, {}, IDS.v3)).error), /Cause deployment is not configured\./);
+  await other.api.causeV1SaveDraft(ownerIdOther, null, {}, IDS.v2);
+  assert.deepEqual(other.writes, [["save", IDS.v2]]);
 });

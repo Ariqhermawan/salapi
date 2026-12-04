@@ -31,13 +31,19 @@ export function isCauseReportId(value: unknown): value is string {
   return campaignId !== null;
 }
 
+/** A report on a Cause v2-WASM cause: `v2-N` (XLM) or `v3-N` (USDC). A bare id is Cause v1 [C18]. */
 export function isCauseV2ReportId(value: unknown): value is string {
-  return typeof value === "string" && value.startsWith("v2-") && isCauseReportId(value);
+  return typeof value === "string" && causeReportDeployment(value) !== "v1" && isCauseReportId(value);
+}
+
+/** The deployment a report id names: `v2-N` → v2, `v3-N` → v3, a bare id → v1 (its meaning in reports). */
+export function causeReportDeployment(value: string): "v1" | "v2" | "v3" {
+  return value.startsWith("v2-") ? "v2" : value.startsWith("v3-") ? "v3" : "v1";
 }
 
 export function causeReportCampaignId(value: unknown): string | null {
   if (typeof value !== "string") return null;
-  const campaignId = value.startsWith("v2-") ? value.slice(3) : value;
+  const campaignId = /^v[23]-/.test(value) ? value.slice(3) : value;
   return CAUSE_ID.test(campaignId) && BigInt(campaignId) <= (1n << 64n) - 1n ? campaignId : null;
 }
 

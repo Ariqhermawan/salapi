@@ -8,7 +8,8 @@ import { memoizeSuccessByKey } from "../lib/server/memoize-success.ts";
 import { IDS, loadRegistry, source, strict, transpiled, type Registry } from "./usdc-registry-fixture.mts";
 
 // DESIGN.md §1.2 / PR-04: the cause and vault registries, the rollout switch, and the one keyed deployment check.
-// Today only the XLM deployments resolve (v1, v2, legacy-v4); the USDC entries exist unpinned until PR-06.
+// The fixture loads the registry with no USDC id unless a test pins one (PR-06 pinned them in code: usdc-pins.test.mts),
+// so these tests cover an unpinned USDC entry (unreachable) as well as a pinned one.
 
 const owner = "11111111-1111-4111-8111-111111111111";
 const other = "22222222-2222-4222-8222-222222222222";
@@ -30,7 +31,7 @@ test("lookup: only pinned deployments resolve, by key or contract id, with their
   assert.equal(v2?.vaultKey, "legacy-v4");
   assert.equal(v2?.attestorEnv, "CAUSE_CAMPAIGN_V2_ATTESTOR_SECRET");
   assert.equal(v2?.testnetKycWaiverDefault, true);
-  assert.equal(causes.causeDeployment("v3"), null, "v3 is not pinned until PR-06, so it is unreachable");
+  assert.equal(causes.causeDeployment("v3"), null, "an unpinned v3 entry is unreachable");
   for (const key of ["v4", "", null, undefined, 2, "V2"]) assert.equal(causes.causeDeployment(key), null, String(key));
   assert.deepEqual(keys(causes.pinnedCauseDeployments()), ["v1", "v2"]);
   assert.equal(causes.causeDeploymentByContract(IDS.v2)?.key, "v2");
@@ -47,7 +48,7 @@ test("lookup: only pinned deployments resolve, by key or contract id, with their
 test("an unset or duplicate contract id is never pinned", () => {
   assert.deepEqual(keys(loadRegistry({ v1: null }).causes.pinnedCauseDeployments()), ["v2"]);
   assert.throws(() => loadRegistry({ v2: null }).causes.requireCauseDeployment("v2"), /Cause v2 is not configured\./);
-  // PR-06 pinning the USDC deployment to an id another entry already uses resolves neither of them.
+  // A USDC id that another entry already uses resolves neither of them.
   const clash = loadRegistry({ pin: { v3: IDS.v2 } }).causes;
   assert.deepEqual(keys(clash.pinnedCauseDeployments()), ["v1"]);
   assert.equal(clash.causeDeploymentByContract(IDS.v2), null);
@@ -81,7 +82,7 @@ test("roles per phase while v3 is unpinned: Cause v2 stays current; `default` fa
   assert.equal(causes.causeDeploymentRole(v2, null), "archive");
 });
 
-test("roles per phase once v3 is pinned (PR-06 simulated): preview owners only, then everyone; a gift follows the cause", () => {
+test("roles per phase once v3 is pinned: preview owners only, then everyone; a gift follows the cause", () => {
   const registry = loadRegistry({ pin: { v3: IDS.v3 } });
   const { causes } = registry;
   const v2 = causes.requireCauseDeployment("v2"), v3 = causes.requireCauseDeployment("v3");
@@ -163,7 +164,7 @@ test("no contract id ever comes from the environment: the switch only selects am
     "the rollout switch never reads or names a contract id");
 });
 
-test("vault registry: legacy-v4 honors DISASTER_V4_CONTRACT as before, usdc-v4 waits for PR-06, a vault key is required", () => {
+test("vault registry: legacy-v4 honors DISASTER_V4_CONTRACT as before, an unpinned usdc-v4 resolves to nothing, a vault key is required", () => {
   const registry = loadRegistry();
   const { vaults } = registry;
   assert.equal(vaults.vaultDeployment("legacy-v4")?.contractId, IDS.legacyVault);
@@ -293,7 +294,7 @@ test("the keyed deployment check verifies version, token and attestor per contra
   assert.equal(detail.ok && detail.contractId, IDS.v2, "the cause-campaign-v2 namespace reads Cause v2");
   await assert.rejects(ok.api.readCauseV2Campaign(null, "5"), /Cause v2 is not configured\./, "no deployment, no read");
 
-  // PR-06 simulated: the USDC deployment is checked against the USDC SAC, keyed by its own contract id.
+  // Pinned: the USDC deployment is checked against the USDC SAC, keyed by its own contract id.
   const usdc = loadRegistry({ pin: { v3: IDS.v3 } });
   const v3 = usdc.causes.requireCauseDeployment("v3");
   const usdcChain = causeV2Module(usdc, { token: IDS.usdcSac, campaignToken: IDS.usdcSac });

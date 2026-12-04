@@ -1,11 +1,9 @@
-import { publicCauseV2Proof } from "@/lib/server/causeCampaignV2";
+import { causeProofGET } from "@/lib/server/causePublicRoutes";
 
 export const dynamic = "force-dynamic";
-const headers = { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" };
 
+/** A payout stage's verified proof on Cause v2 (XLM), bound to CABBME… forever; answered with Cache-Control no-store (lib/server/causePublicRoutes.ts). */
 export async function GET(request: Request, { params }: { params: Promise<{ id: string; stage: string }> }) {
-  if (new URL(request.url).search) return Response.json({ ok: false, error: "Invalid cause proof request." }, { status: 400, headers });
   const { id, stage } = await params;
-  const result = await publicCauseV2Proof(id, stage);
-  return Response.json(result, { status: result.ok ? 200 : 404, headers });
+  return causeProofGET(request, id, stage, "v2");
 }

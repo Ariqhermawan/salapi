@@ -8,6 +8,7 @@ import CauseV2EditScreen from "@/components/screens/CauseV2EditScreen";
 import CauseV2ActivityManageScreen from "@/components/screens/CauseV2ActivityManageScreen";
 import { publicCauseV2Donations, publicCauseV2Updates } from "@/lib/server/causeV2Activity";
 import { publicCauseV2Detail } from "@/lib/server/causeCampaignV2";
+import { causeV2Route } from "@/lib/server/causeDeployments";
 import { causeV2OrganizerDisplay, requireOrganizerSession } from "@/app/manage/_lib/organizer-server";
 
 // Every Cause v2 manage URL resolves to exactly one screen. An unknown section is
@@ -20,18 +21,22 @@ const UPDATE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}
 
 export default async function ManageCauseAliasPage({ params }: { params: Promise<{ id: string; parts?: string[] }> }) {
   const { id, parts = [] } = await params;
-  if (id.startsWith("v2-")) {
-    const causeId = id.slice(3);
+  // `v2-N` (XLM) and `v3-N` (USDC) manage the cause of that deployment [C2]; an unpinned or malformed one is not found.
+  if (/^v[23]-/.test(id)) {
+    const route = causeV2Route(id);
+    if (!route) notFound();
+    const causeId = route.id;
+    const routeId = route.routeId;
     // `updates/new` and `updates/<id>` are the Post an update form (source PostUpdate32f).
     const updateForm = parts.length === 2 && parts[0] === "updates" && (parts[1] === "new" || UPDATE_ID.test(parts[1]));
     const section = parts.length === 0 ? "hub" : parts.length === 1 ? CAUSE_V2_SECTIONS[parts[0]] : updateForm ? "update-form" as const : undefined;
     if (!section) notFound();
     // Every Manage screen is a signed-in screen in the source (`Gated`).
     const wallet = isLocalPreview ? null : await requireOrganizerSession(`/manage/${id}${parts.length ? `/${parts.join("/")}` : ""}`);
-    const result = await publicCauseV2Detail(causeId, { allowUnlisted: true });
+    const result = await publicCauseV2Detail(causeId, { allowUnlisted: true, deployment: route.deployment });
     if (!result.ok) notFound();
-    const display = await causeV2OrganizerDisplay(result.campaign);
-    if (section === "edit" || section === "goal") return <CauseV2EditScreen key={`${causeId}:${section}`} campaign={result.campaign}
+    const display = await causeV2OrganizerDisplay(result.campaign, route.deployment);
+    if (section === "edit" || section === "goal") return <CauseV2EditScreen key={`${routeId}:${section}`} routeId={routeId} campaign={result.campaign}
       section={section} goalUsdCents={display.goalUsdCents} payoutUsername={display.payoutUsername} story={display.story}
       owner={!!wallet?.ok && wallet.address === result.campaign.config.creator} />;
     if (section === "updates" || section === "update-form" || section === "donations") {
@@ -43,11 +48,11 @@ export default async function ManageCauseAliasPage({ params }: { params: Promise
       const editing = section === "update-form" && parts[1] !== "new" ? updates?.updates.find(update => update.id === parts[1]) ?? null : null;
       // An update link that names no published update goes back to the list (source `<Navigate to={list}>`).
       if (section === "update-form" && parts[1] !== "new" && !editing) redirect(`/manage/${id}/updates`);
-      return <CauseV2ActivityManageScreen key={`${causeId}:${parts.join("/")}`} campaign={result.campaign} section={section} owner={owner}
+      return <CauseV2ActivityManageScreen key={`${routeId}:${parts.join("/")}`} routeId={routeId} campaign={result.campaign} section={section} owner={owner}
         updates={updates?.updates ?? []} updatesAvailable={updates?.ok ?? false} editing={editing}
         donations={donations?.donations ?? []} donationsAvailable={donations?.ok ?? false} />;
     }
-    return <CauseV2ManageScreen key={`${causeId}:${section}`} campaign={result.campaign} section={section}
+    return <CauseV2ManageScreen key={`${routeId}:${section}`} routeId={routeId} campaign={result.campaign} section={section}
       goalUsdCents={display.goalUsdCents} payoutUsername={display.payoutUsername} stageUsdCents={display.stageUsdCents} />;
   }
   // Cause v1 uses a namespace because its numeric IDs can overlap legacy D4 IDs.

@@ -22,7 +22,7 @@ import { consumeConfirmationIntent, createConfirmationIntent, getConfirmationWal
 import { getMarketPrices } from "@/lib/server/marketPrices";
 import { getAuthenticatedSigner } from "@/lib/server/userWallet";
 import { readCauseV2Campaign, verifiedCauseDeployment } from "@/lib/server/causeCampaignV2";
-import { causeDeploymentRole, causeV2DeploymentByContract, pinnedCauseV2ContractIds, requireCauseDeployment,
+import { causeActionDeployment, causeDeploymentRole, causeV2DeploymentByContract, pinnedCauseV2ContractIds,
   type CauseDeployment } from "@/lib/server/causeDeployments";
 import { createCauseV1CoverEditTicket, discardCauseV1CoverEditAsset, finalizeCauseV1CoverEdit,
   readOwnedPublishedCauseV1Metadata, saveEditedPublishedCauseV1Metadata } from "@/lib/server/causeV1Drafts";
@@ -53,11 +53,14 @@ function canonicalJson(value: unknown): string {
 const isAccount = (value: string) => StrKey.isValidEd25519PublicKey(value);
 
 /**
- * [C2] The deployment a bare campaign id names: Cause v2 (XLM), its meaning today; never "current". PR-05 moves these
- * actions to the full route id.
+ * [C2] Every edit names its cause by the full route id (`v2-5`, `v3-5`) and reads that deployment, never "current". For
+ * one grace release a bare id still means Cause v2 (lib/cause-deployment.ts).
  */
-function routeDeployment() {
-  return requireCauseDeployment("v2");
+const routeCause = causeActionDeployment;
+
+/** A USDC goal is exact USD (PR-08); this XLM-quoted edit never prepares one, so no quote turns into USDC units. */
+function refuseUnsupportedGoal(deployment: CauseDeployment) {
+  if (deployment.asset !== "XLM") throw new Error("This cause's goal can't be edited yet.");
 }
 
 /** [C1] Role rules, at prepare and again at confirm: an archive deployment's goal and details no longer change. */
@@ -128,38 +131,39 @@ function goalCalls(p: Parameters<typeof metadataArgs>[0] & { goalStroops: string
 }
 
 /** A signed upload slot for a new cover, only while this organizer may still edit the cause. */
-export async function causeV2CreateCoverEditTicket(campaignIdValue: unknown, fileType: unknown, fileSize: unknown) {
+export async function causeV2CreateCoverEditTicket(routeIdValue: unknown, fileType: unknown, fileSize: unknown) {
   try {
     const wallet = await getConfirmationWallet();
-    const deployment = routeDeployment();
+    const { deployment, id } = routeCause(routeIdValue);
     refuseArchivedEdit(deployment, wallet.ownerId);
-    const { contractId, campaign, now } = await readCauseV2Campaign(deployment, campaignIdValue);
+    const { contractId, campaign, now } = await readCauseV2Campaign(deployment, id);
     checkCauseV2EditAllowed(campaign, wallet.address, now, "edit_metadata");
     return await createCauseV1CoverEditTicket(wallet.ownerId, campaign.id, fileType, fileSize, contractId);
   } catch (error) { return fail(error); }
 }
 
 /** Removes a cover upload that never became part of a confirmed edit. */
-export async function causeV2DiscardCoverEditAsset(campaignIdValue: unknown, path: unknown) {
+export async function causeV2DiscardCoverEditAsset(routeIdValue: unknown, path: unknown) {
   try {
     const wallet = await getConfirmationWallet();
-    const contractId = await verifiedCauseDeployment(routeDeployment());
-    return await discardCauseV1CoverEditAsset(wallet.ownerId, campaignIdValue, path, contractId);
+    const { deployment, id } = routeCause(routeIdValue);
+    const contractId = await verifiedCauseDeployment(deployment);
+    return await discardCauseV1CoverEditAsset(wallet.ownerId, id, path, contractId);
   } catch (error) { return fail(error); }
 }
 
 /** `changes` names only what the organizer edited (`title`, `story`); everything else keeps its published value. */
-export async function causeV2PrepareMetadataEdit(campaignIdValue: unknown, changesValue: unknown, coverValue?: unknown) {
+export async function causeV2PrepareMetadataEdit(routeIdValue: unknown, changesValue: unknown, coverValue?: unknown) {
   let unlinkedCoverPath = "";
-  let cleanup: { ownerId: string; contractId: string } | null = null;
+  let cleanup: { ownerId: string; contractId: string; campaignId: string } | null = null;
   try {
     const wallet = await getConfirmationWallet();
     const changes = record(changesValue) ? changesValue : {};
     if (Object.keys(changes).some(key => key !== "title" && key !== "story")) throw new Error("Cause edit details are invalid.");
-    const deployment = routeDeployment();
+    const { deployment, id } = routeCause(routeIdValue);
     refuseArchivedEdit(deployment, wallet.ownerId);
-    const { contractId, campaign, now } = await readCauseV2Campaign(deployment, campaignIdValue);
-    cleanup = { ownerId: wallet.ownerId, contractId };
+    const { contractId, campaign, now } = await readCauseV2Campaign(deployment, id);
+    cleanup = { ownerId: wallet.ownerId, contractId, campaignId: campaign.id };
     checkCauseV2EditAllowed(campaign, wallet.address, now, "edit_metadata");
     if (await pendingEdit(wallet, contractId, campaign.id)) throw new Error(EDIT_PENDING);
     const { stored, metadata } = await verifiedMetadata(wallet.ownerId, campaign, contractId);
@@ -198,7 +202,7 @@ export async function causeV2PrepareMetadataEdit(campaignIdValue: unknown, chang
     return { ok: true as const, intentId: intent.id, expiresAt: intent.expiresAt, feeStroops: intent.feeStroops };
   } catch (error) {
     if (unlinkedCoverPath && cleanup) {
-      try { await discardCauseV1CoverEditAsset(cleanup.ownerId, campaignIdValue, unlinkedCoverPath, cleanup.contractId); }
+      try { await discardCauseV1CoverEditAsset(cleanup.ownerId, cleanup.campaignId, unlinkedCoverPath, cleanup.contractId); }
       catch { /* best-effort orphan cleanup */ }
     }
     return fail(error);
@@ -272,14 +276,15 @@ export async function causeV2ConfirmMetadataEdit(intentId: string) {
   }
 }
 
-export async function causeV2PrepareGoalEdit(campaignIdValue: unknown, goalValue: unknown) {
+export async function causeV2PrepareGoalEdit(routeIdValue: unknown, goalValue: unknown) {
   try {
     const wallet = await getConfirmationWallet();
     const cents = causeV2GoalCents(goalValue);
-    const deployment = routeDeployment();
+    const { deployment, id } = routeCause(routeIdValue);
     refuseArchivedEdit(deployment, wallet.ownerId);
+    refuseUnsupportedGoal(deployment);
     const [{ contractId, campaign, now }, quote] = await Promise.all([
-      readCauseV2Campaign(deployment, campaignIdValue), getMarketPrices({ forceRefresh: true }),
+      readCauseV2Campaign(deployment, id), getMarketPrices({ forceRefresh: true }),
     ]);
     checkCauseV2EditAllowed(campaign, wallet.address, now, "update_goal");
     if (quote.status !== "fresh") throw new Error("A current XLM/USD quote is unavailable. Try again.");
@@ -378,10 +383,11 @@ export async function causeV2ConfirmGoalEdit(intentId: string) {
 }
 
 /** Any cause edit this organizer left in flight, so the screen blocks a second one until it is read back. */
-export async function causeV2PendingEdit(campaignIdValue: unknown) {
+export async function causeV2PendingEdit(routeIdValue: unknown) {
   try {
     const wallet = await getConfirmationWallet();
-    const { contractId, campaign } = await readCauseV2Campaign(routeDeployment(), campaignIdValue);
+    const route = routeCause(routeIdValue);
+    const { contractId, campaign } = await readCauseV2Campaign(route.deployment, route.id);
     if (campaign.config.creator !== wallet.address) throw new Error("This account cannot manage this cause.");
     const pending = await pendingEdit(wallet, contractId, campaign.id);
     return { ok: true as const, pending: pending && { ...pending, link: txLink(pending.transactionHash) } };

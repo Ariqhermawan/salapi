@@ -213,6 +213,7 @@ function actionHarness(status: { ok: boolean; pending?: boolean; value?: bigint;
       };
       if (name === "@/lib/server/causeV1Operations") return { readCauseV1Operation() {}, saveCauseV1Operation() {}, setCauseV1OperationStatus() {} };
       if (name === "@/lib/server/causeCampaignV1") return { publicCauseV1PublishedDetail: async () => null };
+      if (name === "@/lib/server/causeDeployments") return { currentCauseDeployment: () => ({ key: "v2", contractId: null }) };
       throw new Error(`Unexpected dependency ${name}`);
     },
   });

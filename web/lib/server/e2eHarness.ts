@@ -2,22 +2,49 @@ import "server-only";
 
 import type { CauseV2Campaign } from "@/lib/cause-campaign-v2";
 import type { AvailableBalance } from "@/lib/available-balance";
+import type { CauseV2CatalogCause } from "@/lib/cause-v2-catalog";
+import { causeV2RouteId, type CauseV2RouteKey } from "@/lib/cause-deployment";
+import type { UsdcRolloutPhase } from "@/lib/server/usdcRollout";
+import { USDC_TESTNET_SAC } from "@/lib/wallet-activity";
 
 /**
  * Fixtures for the development server and the CI E2E server (`SALAPI_E2E_HARNESS=1`) only, so the real
- * `/cause/v2-90001` and `/donate/v2-90001[/review|/success]` routes can be driven end to end with mocked Server
- * Actions (history after Done, Back targets), and Send, Vault Contribute and Donate can run with a set balance. Production never
- * sets either flag, so every helper returns null there and the routes read Stellar Testnet as usual.
+ * `/cause/v2-90001` and `/donate/v2-90001[/review|/success]` routes (and their USDC twins under `v3-90001`) can be
+ * driven end to end with mocked Server Actions (history after Done, Back targets), and Send, Vault Contribute and Donate
+ * can run with a set balance. Production never sets either flag, so every helper returns null there and the routes read
+ * Stellar Testnet as usual.
  */
 const ID = "90001";
 const WALLET = "GACDLQK73IU467WJDG62L56OPU7G7MW5O6YFJDMKOX44GTSVEKI5BMCY";
+const XLM_SAC = "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC";
+/** Fixture contract ids that no registry entry pins, so a harness record can never be mistaken for a real cause. */
+const HARNESS_CONTRACT: Record<CauseV2RouteKey, string> = {
+  v2: "CD6BAEMDNX7DMIGPSVMQTRXB6UHP45JG7BIICBK73P75QESBW6D5TPIA",
+  v3: "CAZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTGGJH",
+};
 
 export function causeV2HarnessEnabled() {
   return process.env.NODE_ENV === "development" || process.env.SALAPI_E2E_HARNESS === "1";
 }
 
-export function causeV2HarnessDetail(id: string) {
-  if (id !== ID || !causeV2HarnessEnabled()) return null;
+/**
+ * [C21] The rollout phase a harness spec asks for with the `salapi_e2e_phase=default` cookie, so specs can drive archive
+ * closure and v3 listing (the CI E2E server sets no rollout variable). Null in production, and whenever the cookie is
+ * absent: the routes then use usdcRolloutPhase() as usual.
+ */
+export async function harnessRolloutPhase(): Promise<UsdcRolloutPhase | null> {
+  if (!causeV2HarnessEnabled()) return null;
+  const { cookies } = await import("next/headers");
+  return (await cookies()).get("salapi_e2e_phase")?.value === "default" ? "default" : null;
+}
+
+/**
+ * The harness cause for a full route id (`v2-90001`, or the USDC twin `v3-90001`), or null. [C21] Routes check it before
+ * the registry pin check, so the v3 twin works whether or not the USDC deployment is pinned.
+ */
+export function causeV2HarnessDetail(routeId: string) {
+  const route = causeV2RouteId(routeId);
+  if (!route || route.id !== ID || !causeV2HarnessEnabled()) return null;
   const stage = { amount: "1000000000", dueDate: "0", title: "One-time goal", funded: "0", grossFunded: "0", vaultFee: "0", salapiFee: "0",
     organizerFee: "0", proofHash: null, proofUri: "", reviewDeadline: "0", ratingsCount: 0, ratingsSum: 0, approved: false, released: false,
     approvedAt: null };
@@ -25,14 +52,37 @@ export function causeV2HarnessDetail(id: string) {
     id: ID, title: "Harness cause for flow navigation", category: "Community",
     summary: "A development and CI fixture for the donate flow's history.",
     config: { creator: WALLET, beneficiary: "GDJSOTO3INBXRTFFWGL463DCSB4T2AJBKWXO4CFTO7KQUGHSN6XZIDBO",
-      token: "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC", organizerFeeBps: 500, fundingDeadline: "4102444800", recurring: false },
+      token: route.key === "v3" ? USDC_TESTNET_SAC : XLM_SAC, organizerFeeBps: 500, fundingDeadline: "4102444800", recurring: false },
     metadataUri: "https://example.invalid/cause-v2-harness", metadataHash: "0".repeat(64), photoCount: 0, createdAt: "1796079291",
     state: "Funding", total: "0", netTotal: "0", donorCount: 0, goal: "1000000000", escrow: "0", stages: [stage], currentStage: 0,
     fundingClosedAt: "0", lastReleaseAt: null, reviewDeadline: "0", proofHash: null, proofUri: "", ratingsCount: 0, ratingsSum: 0,
     paused: false, unlisted: false, refundStarted: false,
   };
-  return { ok: true as const, contractId: "CD6BAEMDNX7DMIGPSVMQTRXB6UHP45JG7BIICBK73P75QESBW6D5TPIA", campaign,
+  return { ok: true as const, key: route.key, routeId: route.routeId, contractId: HARNESS_CONTRACT[route.key], campaign,
     display: { place: "Jakarta, ID", coverSrc: "", story: campaign.summary, media: [], goalUsdCents: 250000, organizerUsername: "harness_org" } };
+}
+
+/**
+ * [C21] A catalog page of the harness cause for the namespace `key`, only while a spec sets the phase cookie (otherwise
+ * null, and the route reads Stellar Testnet as usual). With it, `/causes` lists the v3 twin and the v2 cause from the
+ * server's own role and listing rules, without a Testnet or database read.
+ */
+export function causeV2HarnessCatalogPage(key: CauseV2RouteKey, harnessPhase: UsdcRolloutPhase | null) {
+  if (harnessPhase === null || !causeV2HarnessEnabled()) return null;
+  const detail = causeV2HarnessDetail(`${key}-${ID}`);
+  if (!detail) return null;
+  const { campaign } = detail;
+  const cover = "https://salapi.invalid/e2e-harness-cover.jpg";
+  const cause: CauseV2CatalogCause = {
+    id: campaign.id, title: key === "v3" ? "Harness cause in USDC" : "Harness cause in Testnet XLM", category: campaign.category,
+    summary: campaign.summary, creatorWallet: campaign.config.creator, creatorUsername: "harness_org", location: detail.display.place,
+    coverSrc: cover, media: [{ url: cover, type: "image", sha256: "0".repeat(64), cover: true }],
+    // The XLM cause is the newer one, so only the role order (main list first) can put the USDC cause ahead of it.
+    createdAt: key === "v3" ? "1796079291" : "1796079391", fundingDeadline: campaign.config.fundingDeadline, goal: campaign.goal,
+    goalUsdCents: detail.display.goalUsdCents, total: "0", netTotal: "0", state: "Funding", paused: false, donorCount: 0,
+    recentDonorCount: null, ratings: { count: 0, sum: 0 }, recurring: false,
+  };
+  return { contractId: detail.contractId, now: "1796079400", nextOffset: null, causes: [cause] };
 }
 
 /**

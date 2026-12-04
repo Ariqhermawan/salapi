@@ -144,6 +144,8 @@ export const CAUSE_V42_COPY = {
   "This cause has ended": ["Tapos na ang fundraiser na ito", "Galang dana ini sudah berakhir", "Mục đích này đã kết thúc"],
   "The organizer isn't taking donations right now.": ["Hindi tumatanggap ng donasyon ang organizer ngayon.", "Penyelenggara sedang tidak menerima donasi.", "Nhà tổ chức hiện không nhận quyên góp."],
   "It no longer takes donations.": ["Hindi na ito tumatanggap ng donasyon.", "Tidak lagi menerima donasi.", "Không còn nhận quyên góp."],
+  "This cause is archived": ["Naka-archive na ang fundraiser na ito", "Galang dana ini sudah diarsipkan", "Mục đích này đã được lưu trữ"],
+  "It ran on Testnet XLM. New gifts go to current causes.": ["Tumakbo ito sa Testnet XLM. Ang mga bagong donasyon ay napupunta sa mga kasalukuyang fundraiser.", "Galang dana ini berjalan dengan Testnet XLM. Donasi baru masuk ke galang dana yang sedang berjalan.", "Mục đích này chạy bằng Testnet XLM. Khoản quyên góp mới sẽ đến các mục đích hiện tại."],
   "View cause": ["Tingnan ang fundraiser", "Lihat galang dana", "Xem mục đích"],
   "Review donation": ["I-review ang donasyon", "Tinjau donasi", "Xem lại khoản quyên góp"],
   "Your wallet is empty": ["Walang laman ang wallet mo", "Dompetmu kosong", "Ví của bạn đang trống"],

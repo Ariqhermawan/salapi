@@ -5,6 +5,7 @@ import type { CauseV2Campaign } from "@/lib/cause-campaign-v2";
 import { causeV2DraftIdFromMetadataUri } from "@/lib/cause-v2-disaster-feed";
 import { readAccountWallet } from "@/lib/server/accountWallet";
 import { publicCauseV2Metadata } from "@/lib/server/causeCampaignV2";
+import type { CauseDeployment } from "@/lib/server/causeDeployments";
 
 /**
  * The organizer's screens are signed-in screens (source `Gated`): a guest goes to sign in first and comes
@@ -35,12 +36,13 @@ function record(value: unknown): value is Record<string, unknown> {
  * The USD terms and payout handle a cause was published with, read from its hash-verified metadata.
  * Each figure is used only while it still matches the chain: the goal while its stroops equal the
  * ledger goal, a stage while its stroops equal that stage, the handle while its wallet is the payout wallet.
+ * `deployment` is the route's: the metadata link must name its API namespace.
  */
-export async function causeV2OrganizerDisplay(campaign: CauseV2Campaign): Promise<CauseV2OrganizerDisplay> {
+export async function causeV2OrganizerDisplay(campaign: CauseV2Campaign, deployment: CauseDeployment): Promise<CauseV2OrganizerDisplay> {
   try {
     const origin = new URL("/", process.env.NEXT_PUBLIC_SITE_URL ?? "https://salapi.app").href;
-    const draftId = causeV2DraftIdFromMetadataUri(campaign.metadataUri, origin);
-    const published = draftId ? await publicCauseV2Metadata(draftId) : null;
+    const ref = causeV2DraftIdFromMetadataUri(campaign.metadataUri, origin);
+    const published = ref && ref.namespace === deployment.apiNamespace ? await publicCauseV2Metadata(ref.draftId, deployment) : null;
     if (!published?.ok) return EMPTY_DISPLAY;
     const metadata = JSON.parse(published.metadataJson) as Record<string, unknown>;
     const goal = record(metadata.goal) ? metadata.goal : null;
