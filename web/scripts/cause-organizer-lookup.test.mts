@@ -129,20 +129,23 @@ test("a photo is given only for a person this page shows: a registry name or pub
   assert.equal((await creator).photoUrl, "/api/public/account-photo/wallet-0?v=fixture", "a cause creator is shown by their causes");
 });
 
-test("one deployment failing on Stellar leaves the others' history, withholds the rating and is never cached", async () => {
-  // [C11] Each deployment is verified on its own: a failed one is left out and marks the profile partial.
-  const { api, count, release } = harness(1, false, "registered_handle", { failVerify: "v2" });
-  const first = api.publicCauseOrganizer("wallet-0");
-  release();
-  const degraded = await first;
-  assert.equal(degraded.profile?.partial, true);
-  assert.equal(degraded.rating, null, "a partial history never shows an overall rating");
-  assert.deepEqual(Array.from(degraded.profile?.causes ?? [], cause => cause.version), ["v1"]);
-  // A degraded profile is not kept: the next visit reads every deployment again.
-  const retry = api.publicCauseOrganizer("wallet-0");
-  assert.notEqual(retry, first);
-  await retry;
-  assert.equal(count.publications, 4);
+test("one deployment failing on Stellar makes the profile unavailable (Retry), as before the registry, and is never cached", async () => {
+  // While only the XLM pair is read, PR-04 changes nothing users see (DESIGN PR-04 "Dark"). [C11] per-deployment
+  // isolation lands with the PR that adds v3 to the organizer's deployments.
+  for (const failVerify of ["v1", "v2"] as const) {
+    const { api, count, release } = harness(1, false, "registered_handle", { failVerify });
+    const first = api.publicCauseOrganizer("wallet-0");
+    release();
+    const unavailable = await first;
+    assert.equal(unavailable.profile, null, failVerify);
+    assert.equal(unavailable.rating, null, failVerify);
+    assert.equal(count.verify, 2, `${failVerify}: both deployments are still read`);
+    // Nothing is kept: the next visit reads every deployment again.
+    const retry = api.publicCauseOrganizer("wallet-0");
+    assert.notEqual(retry, first);
+    await retry;
+    assert.equal(count.publications, 4);
+  }
 });
 
 test("an unpinned deployment is skipped, not counted as a failure", async () => {

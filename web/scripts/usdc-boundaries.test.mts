@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as crypto from "node:crypto";
-import { readdirSync, statSync } from "node:fs";
+import { existsSync, readdirSync, statSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import * as sdk from "@stellar/stellar-sdk";
 import * as manage from "../lib/cause-v2-manage.ts";
@@ -25,12 +25,47 @@ function walk(directory: URL): string[] {
   });
 }
 
-test("[C8] nothing under app/api/public reads a per-user rollout choice; public responses depend on the phase only", () => {
-  const files = walk(new URL("../app/api/public/", import.meta.url)).filter(path => /\.tsx?$/.test(path));
-  assert.ok(files.length > 10);
-  for (const path of files) {
-    const code = source(path);
-    assert.doesNotMatch(code, /\busdcForUser\b|\bcurrentCauseDeployment\b|\bcauseDeploymentRole\b|\bcurrentVaultKey\b/, path);
+const WEB = new URL("../", import.meta.url);
+const PER_USER = /\busdcForUser\b|\bcurrentCauseDeployment\b|\bcauseDeploymentRole\b|\bcurrentVaultKey\b/;
+/** Where the per-user choices are defined; every module that could call them is scanned below. */
+const REGISTRIES = ["lib/server/usdcRollout.ts", "lib/server/causeDeployments.ts", "lib/server/vaultDeployments.ts"];
+
+function resolveImport(specifier: string, from: URL): URL | null {
+  const base = specifier.startsWith("@/") ? new URL(specifier.slice(2), WEB) : new URL(specifier, from);
+  for (const suffix of ["", ".ts", ".tsx", "/index.ts", "/index.tsx"]) {
+    const candidate = new URL(base.href + suffix);
+    if (existsSync(candidate) && statSync(candidate).isFile()) return candidate;
+  }
+  return null;
+}
+
+/** Every file under app/api/public, and every module they load ("@/…" and relative imports, transitively). */
+function publicRouteModules(): string[] {
+  const queue = walk(new URL("../app/api/public/", import.meta.url)).filter(path => /\.tsx?$/.test(path))
+    .map(path => new URL(`file://${path}`));
+  const seen = new Set<string>();
+  while (queue.length) {
+    const file = queue.shift()!;
+    if (seen.has(file.href)) continue;
+    seen.add(file.href);
+    for (const [, specifier] of source(file.href).matchAll(/(?:\bfrom|\bimport)\s*\(?\s*"((?:@\/|\.{1,2}\/)[^"]+)"/g)) {
+      const resolved = resolveImport(specifier, file);
+      if (resolved && !seen.has(resolved.href)) queue.push(resolved);
+    }
+  }
+  return [...seen].map(href => href.slice(WEB.href.length));
+}
+
+test("[C8] nothing a public route runs reads a per-user rollout choice; public responses depend on the phase only", () => {
+  const modules = publicRouteModules();
+  assert.ok(modules.filter(path => path.startsWith("app/api/public/")).length > 10);
+  // The cached public routes do their work in these readers, so the scan must reach them (and what they import).
+  for (const reader of ["lib/server/landingStats.ts", "lib/server/causeCampaignV2.ts", "lib/server/causeV2Ticker.ts",
+    "lib/server/causeOrganizer.ts", "lib/server/disasterV4Pool.ts", "lib/server/causeV1Drafts.ts"])
+    assert.ok(modules.includes(reader), `${reader} is reached from app/api/public`);
+  for (const path of modules) {
+    if (REGISTRIES.includes(path)) continue;
+    assert.doesNotMatch(source(new URL(path, WEB).href), PER_USER, path);
   }
   // The registries keep the per-user choices apart from what public lists may read.
   assert.match(source("../lib/server/causeDeployments.ts"), /export function causeDeploymentListed\(deployment: CauseDeployment\): boolean \{\n\s+return deployment\.key !== "v3" \|\| usdcListedPublicly\(\);/);
@@ -45,7 +80,8 @@ function flipped() {
 
 type Intent = { ownerId: string; walletAddress: string; payload: unknown; transactionXdr: string; feeStroops: string };
 
-function causeActions(path: string, registry: Registry, intent: Intent | null, row: Record<string, unknown> | null = null) {
+function causeActions(path: string, registry: Registry, intent: Intent | null, row: Record<string, unknown> | null = null,
+  stellar: Record<string, unknown> = {}) {
   const calls = { reads: [] as string[], verified: [] as string[], queries: [] as Array<[string, ...unknown[]]> };
   const query = {
     select(columns: string) { calls.queries.push(["select", columns]); return query; },
@@ -62,8 +98,11 @@ function causeActions(path: string, registry: Registry, intent: Intent | null, r
       async consumeConfirmationIntent() { if (!intent) throw new Error("No intent."); return intent; },
       async getConfirmationWallet() { return { ownerId, address: wallet }; },
     }),
-    "@/lib/server/marketPrices": strict("prices", {}), "@/lib/cause-v1-money": strict("split", {}),
-    "@/lib/server/accountSpending": strict("spending", {}), "@/lib/spend-check": strict("spend", {}),
+    "@/lib/server/marketPrices": strict("prices", { async getMarketPrices() { return { status: "stale" }; } }),
+    "@/lib/cause-v1-money": strict("split", {}),
+    "@/lib/server/accountSpending": strict("spending", {}), "@/lib/spend-check": strict("spend", {
+      // A prepare's catch maps its error to the same result shape.
+      stellarFailure: (message: string) => ({ ok: false, error: message }) }),
     "@/lib/server/causeV2Activity": strict("activity", {}), "@/lib/server/sumsub": strict("sumsub", {}),
     "@/lib/server/userWallet": { async getAuthenticatedSigner() { return { demo: false, publicKey: wallet, secret: "fixture" }; } },
     "@/lib/server/causeV2Edit": { checkedCauseV2MetadataEdit: (payload: unknown) => payload, checkedCauseV2GoalEdit: (payload: unknown) => payload,
@@ -82,7 +121,7 @@ function causeActions(path: string, registry: Registry, intent: Intent | null, r
       },
     }),
     "@/lib/server/causeDeployments": registry.causes,
-    "@/lib/server/stellar": strict("stellar", { txLink: (hash: string) => `https://stellar.expert/explorer/testnet/tx/${hash}` }),
+    "@/lib/server/stellar": strict("stellar", { txLink: (hash: string) => `https://stellar.expert/explorer/testnet/tx/${hash}`, ...stellar }),
   };
   const exports = {} as Record<string, (...args: unknown[]) => Promise<Record<string, unknown>>>;
   // Errors share this realm's Error, so `error instanceof Error` in the action keeps each message.
@@ -115,6 +154,12 @@ const confirms: Array<{ path: string; name: string; args?: unknown[]; payload: (
   { path: "../app/cause-v2-edit-actions.ts", name: "causeV2ConfirmGoalEdit", invalid: /The saved goal edit could not be verified\./,
     payload: contractId => ({ kind: "cause_v2_update_goal", contractId, creator: wallet, campaignId: "5" }) },
 ];
+/** Publish confirm and reconcile, left on causeCampaignV2Id() until PR-08 (see the PR #203 body). */
+const DEFERRED_TO_PR08: Record<string, RegExp> = {
+  causeV2ConfirmPublish: /return causeV1ConfirmPublish\(intentId, causeCampaignV2Id\(\)\);/,
+  causeV1ReconcilePublish: /contractId !== causeCampaignV1Id\(\) && contractId !== causeCampaignV2Id\(\)/,
+};
+
 const NEW_MONEY = new Set(["causeV2ConfirmDonation", "causeV2ConfirmMetadataEdit", "causeV2ConfirmGoalEdit"]);
 
 test("[C1] each confirm resolves the contract its intent names (causeDeploymentByContract), never current, and refuses an unpinned one", async () => {
@@ -147,31 +192,72 @@ test("[C1] each confirm resolves the contract its intent names (causeDeploymentB
     assert.equal(usdc.result.error, "STOP:v3", confirm.name);
   }
   // Statically, too: no confirm resolves a deployment from the route or from "current".
-  const bodies = ["../app/cause-v2-actions.ts", "../app/cause-v2-edit-actions.ts"].flatMap(path =>
-    [...source(path).matchAll(/export async function (causeV2Confirm\w+)\([\s\S]*?\n\}\n/g)].map(match => ({ name: match[1], body: match[0] })));
-  assert.deepEqual(bodies.map(entry => entry.name).sort(), confirms.map(entry => entry.name).sort(), "every confirm is covered above");
-  for (const { name, body } of bodies) {
+  const bodies = ["../app/cause-v2-actions.ts", "../app/cause-v2-edit-actions.ts", "../app/cause-v1-actions.ts"].flatMap(path =>
+    [...source(path).matchAll(/export async function (causeV[12](?:Confirm|Reconcile)\w+)\([\s\S]*?\n\}\n/g)]
+      .map(match => ({ name: match[1], body: match[0] })));
+  const checked = bodies.filter(entry => !(entry.name in DEFERRED_TO_PR08) && entry.name.startsWith("causeV2Confirm"));
+  assert.deepEqual(checked.map(entry => entry.name).sort(), confirms.map(entry => entry.name).sort(), "every confirm is covered above");
+  for (const { name, body } of checked) {
     assert.match(body, /causeV2DeploymentByContract\((p\?\.|intent\.payload\.)contractId\)/, name);
     assert.doesNotMatch(body, /routeDeployment\(\)|requireCauseDeployment\(|currentCauseDeployment\(/, name);
+  }
+  // Create and publish still bind to the one Cause v2 id. PR-08 moves them to the payload's contract (DESIGN PR-08 [C1]
+  // [C23]) and must delete these entries: each fails once its body changes.
+  for (const [name, pattern] of Object.entries(DEFERRED_TO_PR08)) {
+    const entry = bodies.find(candidate => candidate.name === name);
+    assert.ok(entry, `${name} still exists`);
+    assert.match(entry.body, pattern, `${name}: PR-08 changed it, so remove it from DEFERRED_TO_PR08 and cover it above`);
   }
 });
 
 test("[C1] check-operation finds a v2 hash while v3 is current, on any pinned Cause v2 contract, and uses that row's contract", async () => {
   const hash = "a".repeat(64);
+  // A submitted transaction the ledger shows as successful, so a pending row goes on to reconcile.
+  const landed = { async submittedTransactionStatus(value: string) { return { ok: true, hash: value, value: null }; } };
   for (const [path, name, action] of [["../app/cause-v2-actions.ts", "causeV2CheckOperation", "donate"],
     ["../app/cause-v2-actions.ts", "causeV2CheckManageAction", "set_paused"],
     ["../app/cause-v2-edit-actions.ts", "causeV2CheckEdit", "edit_metadata"]] as const) {
-    const registry = flipped();
-    const row = { owner_id: ownerId, wallet_address: wallet, contract_id: IDS.v2, campaign_id: "5", action, status: "confirmed",
-      transaction_hash: hash, payload: {}, receipt: { action } };
-    const { api, calls } = causeActions(path, registry, null, row);
-    const result = await api[name](hash);
-    assert.equal(result.ok, true, name);
-    assert.equal(result.hash, hash, name);
-    assert.deepEqual(calls.verified, ["v2"], `${name} verifies the row's own deployment`);
-    assert.deepEqual(calls.queries.find(entry => entry[0] === "in"), ["in", "contract_id", [IDS.v2, IDS.v3]], name);
-    assert.ok(!calls.queries.some(entry => entry[0] === "eq" && entry[1] === "contract_id"), `${name} is not filtered by one contract`);
-    assert.deepEqual(calls.queries.filter(entry => entry[0] === "eq").map(entry => entry[1]), ["owner_id", "wallet_address", "transaction_hash"], name);
+    for (const key of ["v2", "v3"] as const) {
+      const row = { owner_id: ownerId, wallet_address: wallet, contract_id: IDS[key], campaign_id: "5", action, status: "confirmed",
+        transaction_hash: hash, payload: { campaignId: "5" }, receipt: { action } };
+      const { api, calls } = causeActions(path, flipped(), null, row);
+      const result = await api[name](hash);
+      assert.equal(result.ok, true, `${name} ${key}`);
+      assert.equal(result.hash, hash, `${name} ${key}`);
+      assert.deepEqual(calls.verified, [key], `${name} verifies the ${key} row's own deployment`);
+      assert.deepEqual(calls.queries.find(entry => entry[0] === "in"), ["in", "contract_id", [IDS.v2, IDS.v3]], name);
+      assert.ok(!calls.queries.some(entry => entry[0] === "eq" && entry[1] === "contract_id"), `${name} is not filtered by one contract`);
+      assert.deepEqual(calls.queries.filter(entry => entry[0] === "eq").map(entry => entry[1]), ["owner_id", "wallet_address", "transaction_hash"], name);
+      // A pending row is reconciled against the campaign on the row's contract, so a v3-N receipt is never rebuilt
+      // from the v2 campaign with the same number (or the other way round).
+      const reconcile = causeActions(path, flipped(), null, { ...row, status: "pending" }, landed);
+      const outcome = await reconcile.api[name](hash);
+      assert.equal(outcome.error, `STOP:${key}`, `${name} reconciles the ${key} row on ${key}`);
+      assert.deepEqual(reconcile.calls.verified, [key], `${name} ${key}`);
+      assert.deepEqual(reconcile.calls.reads, [key], `${name} ${key}`);
+    }
+  }
+});
+
+test("[C1] the archive role is checked at prepare too: once v3 is current a bare id (Cause v2) takes no new gift or edit", async () => {
+  const gift = /This cause is archived \(Testnet XLM\)\. New gifts go to current causes\./;
+  const edit = /This cause is archived \(Testnet XLM\)\. Its details and goal can no longer change\./;
+  const prepares: Array<[string, string, unknown[], RegExp]> = [
+    ["../app/cause-v2-actions.ts", "causeV2PrepareDonation", ["5", "5.00"], gift],
+    ["../app/cause-v2-edit-actions.ts", "causeV2PrepareMetadataEdit", ["5", { title: "A new title" }], edit],
+    ["../app/cause-v2-edit-actions.ts", "causeV2PrepareGoalEdit", ["5", "50.00"], edit],
+    ["../app/cause-v2-edit-actions.ts", "causeV2CreateCoverEditTicket", ["5", "image/jpeg", 1024], edit],
+  ];
+  for (const [path, name, args, refusal] of prepares) {
+    const refused = causeActions(path, flipped(), null);
+    const result = await refused.api[name](...args);
+    assert.equal(result.ok, false, name);
+    assert.match(String(result.error), refusal, name);
+    assert.deepEqual(refused.calls.reads, [], `${name} reads no campaign once refused`);
+    // While the phase is off the same bare id is a current Cause v2 cause, so the prepare goes on to read it.
+    const today = causeActions(path, loadRegistry(), null);
+    await today.api[name](...args);
+    assert.deepEqual(today.calls.reads, ["v2"], `${name} reads the Cause v2 campaign while off`);
   }
 });
 

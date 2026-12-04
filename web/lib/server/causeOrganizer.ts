@@ -24,7 +24,10 @@ const unavailable: PublicCauseOrganizer = { handle: null, rating: null, profile:
 const cache = new Map<string, { expiresAt: number; result: Promise<PublicCauseOrganizer> }>();
 let pending = 0;
 
-/** Every pinned deployment whose causes this profile can link to. v3 joins when PR-05 gives it routes. */
+/**
+ * Every pinned deployment whose causes this profile can link to. v3 joins (after PR-05 gives it routes) only together
+ * with per-deployment failure isolation [C11]; DESIGN PR-17.
+ */
 function organizerDeployments(): OrganizerDeployment[] {
   return pinnedCauseDeployments().filter((deployment): deployment is OrganizerDeployment =>
     deployment.key === "v1" || deployment.key === "v2");
@@ -44,7 +47,8 @@ async function verifyCauses(wallet: string, deployment: OrganizerDeployment, pub
       const id = parseCauseV1Id(row.campaignId);
       if (id === null) return null;
       const raw = await readContract(contractId, "campaign", [sc.u64(id)]);
-      const v2 = version === "v2" ? parseCauseV2Campaign(raw) : null;
+      // By WASM version, not route key: v3 is a Cause v2-WASM deployment too.
+      const v2 = deployment.wasm === 2 ? parseCauseV2Campaign(raw) : null;
       const cause = v2 ?? parseCauseV1Campaign(raw);
       if (cause.id !== id.toString() || cause.config.token !== deployment.tokenSac
         || cause.config.creator !== wallet || cause.unlisted || (cause.state === "Closed" && cause.total === "0")) return null;
@@ -67,34 +71,35 @@ async function verifyCauses(wallet: string, deployment: OrganizerDeployment, pub
 }
 
 /**
- * The organizer's history across every pinned deployment (an unpinned one is skipped, never a failure). The published
- * rows are one database read; when it fails the profile is unavailable, as before. [C11] Each deployment is then
- * verified on Stellar on its own: a deployment that fails is left out and marks the profile `partial` (the overall
- * rating is withheld), while the others still render. Such a degraded profile is never cached; when every deployment
- * fails the profile is unavailable, as before.
+ * The organizer's history across every pinned deployment with organizer routes (an unpinned one is skipped, never a
+ * failure), each verified with its own token check. Any failed read, in the database or on Stellar, makes the profile
+ * unavailable (Retry), exactly as before the registry: while only the XLM pair is read, nothing users see changes
+ * (DESIGN PR-04 "Dark"). [C11] Isolating failures per deployment (a failed one marks the profile `partial` and the
+ * rest still renders) lands with the PR that adds v3 to organizerDeployments(), together with keeping Retry on such a
+ * degraded profile and keeping it out of the edge cache.
  */
 async function readProfile(wallet: string) {
   const deployments = organizerDeployments();
   const published = await Promise.all(deployments.map(deployment =>
     readPublishedOrganizerCauses(deployment.contractId!, wallet, MAX_CAUSES + 1)));
-  const capped = published.reduce((count, page) => count + page.count, 0) > MAX_CAUSES;
+  const partial = published.reduce((count, page) => count + page.count, 0) > MAX_CAUSES;
   const selected = published.flatMap((page, index) => page.rows.map(row => ({ index, row })))
     .sort((a, b) => b.row.publishedAt - a.row.publishedAt).slice(0, MAX_CAUSES);
   const results = await Promise.allSettled(deployments.map((deployment, index) =>
     verifyCauses(wallet, deployment, selected.filter(value => value.index === index).map(value => value.row))));
-  const verified = results.flatMap(result => result.status === "fulfilled" ? [result.value] : []);
-  // Nothing verified at all is an unavailable profile (Retry), as before; only a partial failure renders.
-  const failed = results.find((result): result is PromiseRejectedResult => result.status === "rejected");
-  if (failed && !verified.length) throw failed.reason;
-  const degraded = !!failed;
+  const verified: VerifiedCauses[] = [];
+  for (const result of results) {
+    if (result.status === "rejected") return null;
+    verified.push(result.value);
+  }
   const causes = verified.flatMap(result => result.causes)
     .sort((a, b) => BigInt(a.createdAt) > BigInt(b.createdAt) ? -1 : BigInt(a.createdAt) < BigInt(b.createdAt) ? 1 : 0);
   const now = verified.reduce((latest, result) => result.now > latest ? result.now : latest, 0n);
   const reviews = await readOrganizerV1Reviews(causes.filter(cause => cause.version === "v1" && cause.ratings.count).map(cause => cause.id));
-  return { profile: { causes, now: now.toString(), reviews, partial: capped || degraded }, degraded };
+  return { causes, now: now.toString(), reviews, partial };
 }
 
-async function readOrganizer(wallet: string): Promise<{ result: PublicCauseOrganizer; cacheable: boolean }> {
+async function readOrganizer(wallet: string): Promise<PublicCauseOrganizer> {
   const [identity, lookup, photo] = await Promise.allSettled([
     readContract(CONTRACTS.usernameRegistry, "username_of", [sc.addr(wallet)]),
     readProfile(wallet),
@@ -103,13 +108,12 @@ async function readOrganizer(wallet: string): Promise<{ result: PublicCauseOrgan
   ]);
   const handle = identity.status === "fulfilled" && typeof identity.value === "string" && /^[a-z0-9_]{3,32}$/.test(identity.value)
     ? identity.value : null;
-  const profile = lookup.status === "fulfilled" ? lookup.value.profile : null;
+  const profile = lookup.status === "fulfilled" ? lookup.value : null;
   // The route takes any wallet: a photo is given only for a person shown by this page, someone the registry names or
   // who has published causes, never for a wallet alone (such as an Anonymous donor's, read off the chain).
   const shown = handle !== null || (profile?.causes.length ?? 0) > 0;
-  const result = { handle, profile, rating: profile && !profile.partial ? organizerRating(profile.causes.map(cause => cause.ratings)) : null,
+  return { handle, profile, rating: profile && !profile.partial ? organizerRating(profile.causes.map(cause => cause.ratings)) : null,
     photoUrl: shown && photo.status === "fulfilled" ? photo.value.photos.get(wallet) ?? null : null };
-  return { result, cacheable: !!profile && lookup.status === "fulfilled" && !lookup.value.degraded };
 }
 
 /** Bound the public aggregate and share the same read across concurrent visits to an organizer. */
@@ -126,8 +130,8 @@ export function publicCauseOrganizer(wallet: string): Promise<PublicCauseOrganiz
   pending++;
   const entry = {
     expiresAt: Infinity,
-    result: readOrganizer(wallet).catch(() => ({ result: unavailable, cacheable: false })).then(({ result, cacheable }) => {
-      if (cacheable) entry.expiresAt = Date.now() + CACHE_MS;
+    result: readOrganizer(wallet).catch(() => unavailable).then(result => {
+      if (result.profile) entry.expiresAt = Date.now() + CACHE_MS;
       else cache.delete(wallet);
       return result;
     }).finally(() => { pending--; }),

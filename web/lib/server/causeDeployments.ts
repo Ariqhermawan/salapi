@@ -92,7 +92,12 @@ export function pinnedCauseV2ContractIds(): string[] {
 /**
  * Where this user's new causes are created. v3 only when usdcForUser(userId) and v3 is pinned. In `default` an
  * unpinned v3 fails closed ("Causes are temporarily unavailable."); there is never a silent fallback to XLM for new
- * writes then. The caller still verifies the deployment (verifiedCauseDeployment) before it writes.
+ * writes then.
+ *
+ * Deliberate deviation from DESIGN §1.2 ("pinned and verified"): this stays synchronous and treats pinned as verified,
+ * because PR-06 pins only an id that passed its read-back (DESIGN R1). The caller verifies the deployment
+ * (verifiedCauseDeployment) before it writes, so a v3 that later fails verification fails closed for that user, in
+ * `preview` as in `default`, and never falls back to XLM. PR-08 and PR-09 keep that rule when they start calling this.
  */
 export function currentCauseDeployment(userId: string | null): CauseDeployment {
   if (usdcForUser(userId)) {
@@ -107,7 +112,9 @@ export function currentCauseDeployment(userId: string | null): CauseDeployment {
  * Whether new money (donate, create, edit goal, edit cause) may go to this deployment for this user. v1 closed for
  * new causes and gifts before this registry; v3 is always current (a gift follows the cause, [C10]); v2 becomes an
  * archive once this user's current deployment is v3. Archives keep refund, release, rate, proof, updates and the
- * settings that move no money [C24].
+ * settings that move no money [C24]. As in currentCauseDeployment, a pinned v3 stands for a verified one: while it
+ * fails verification in `preview`, an owner's v2 causes stay archived (and creating on v3 fails closed). That reaches
+ * only the preview owners, never the public, and nothing calls this while the phase is `off`.
  */
 export function causeDeploymentRole(deployment: CauseDeployment, userId: string | null): CauseDeploymentRole {
   if (deployment.key === "v1") return "archive";
