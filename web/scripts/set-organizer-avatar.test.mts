@@ -80,7 +80,7 @@ test("arguments: dry run unless --execute, @ and case are normalized, anything e
   assert.equal(parseAvatarArgs(["--execute", "--username", "carlovaldez", "--photo", "b.jpg"]).execute, true);
   for (const argv of [[], ["--username", "ab", "--photo", "a.jpg"], ["--username", "ok_name"], ["--username", "ok_name", "--photo"],
     ["--username", "ok_name", "--photo", "a.jpg", "--force"], ["--username", "bad-name", "--photo", "a.jpg"]])
-    assert.throws(() => parseAvatarArgs(argv), undefined, argv.join(" "));
+    assert.throws(() => parseAvatarArgs(argv), Error, argv.join(" "));
 });
 
 test("the registry contract is the app's own", () => {
