@@ -163,6 +163,9 @@ jobs:
       - name: Admin panel user-ID gate, account segments and escaped HTML
         run: npm run test:admin
 
+      - name: Organizer follows, written cause reviews and their additive migrations
+        run: npm run test:organizer
+
       - name: Prevent local-review builds in Vercel production
         run: node --experimental-strip-types --test scripts/local-preview-deployment.test.mts
 

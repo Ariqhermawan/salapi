@@ -282,6 +282,8 @@ function routes(h: ReturnType<typeof catalogHarness>, preview = false) {
     "@/lib/server/e2eHarness": { causeV2HarnessDetail: () => null },
     "@/lib/server/causeV2Activity": { publicCauseV2Activity: async () => ({ donations: [], donationsAvailable: false, updates: [], updatesAvailable: false }) },
     "@/lib/cause-v2-activity": { CAUSE_V2_ACTIVITY_EMPTY: { donations: [], donationsAvailable: false, updates: [], updatesAvailable: false } },
+    "@/lib/server/causeV2Reviews": { publicCauseV2Reviews: async () => ({ ok: true, reviews: [] }) },
+    "@/lib/cause-v2-reviews": { CAUSE_V2_REVIEWS_UNAVAILABLE: { ok: false } },
     "@/components/screens/CauseV1DetailScreen": { default: Published }, "@/components/screens/PrototypeCauseDetailScreen": { default: Prototype },
     "@/components/screens/CauseV2DetailScreen": { default: () => null },
   });

@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import {
   HOME_TICKER_CAUSES, homeCauseHref, homeCausePicks, homeCauseProgress, homePickCategories, homeTickerCauses, openHomeCauses,
   parseHomeRecentDonations, readHomeCausePages, readHomeListedCauses, readHomeRecentDonations, readPublicHomeCauses, type HomeCause,
-  withOrganizerRatings,
 } from "../lib/home-campaigns.ts";
+import { nextOrganizer, organizerSummaryRating } from "../lib/ui/usePublicOrganizerRatings.ts";
 import { CAUSE_CATEGORIES, causePickerCategories } from "../lib/cause-categories.ts";
 
 const ALL_CATEGORIES = ["All", "Community", "Medical", "Disaster relief", "Education", "Family", "Care & meals",
@@ -230,20 +231,35 @@ test("a Cause v2 catalog row's donations, if ever sent, pass the same check as C
   }
 });
 
-test("the peek's organizer row carries the organizer's rating over all of their causes, as Causes cards do", async () => {
-  const organizer = `G${"B".repeat(55)}`, other = `G${"C".repeat(55)}`;
-  const row = (id: string, wallet: string, ratings: unknown) => ({ ...cause(id), creatorWallet: wallet, creatorUsername: "readers_club",
+test("the peek's organizer row takes the organizer, never a rating summed over Home's open-only catalog [C1]", async () => {
+  // Home lists only open causes, and an open (Funding) cause never carries ratings, so a rating summed from these
+  // rows stayed empty for organizers whose rated causes are finished. The peek now reads each organizer's profile
+  // aggregate when it opens (lib/ui/usePublicOrganizerRatings.ts), the figure the profile and the cause page show.
+  const organizer = `G${"B".repeat(55)}`;
+  const row = (id: string, ratings: unknown) => ({ ...cause(id), creatorWallet: organizer, creatorUsername: "readers_club",
     location: "Jakarta, ID", ratings });
-  const catalog = await readHomeCausePages(async () => page([
-    row("3", organizer, { count: 3, sum: 12 }), row("2", organizer, { count: 1, sum: 4 }), row("1", other, { count: 0, sum: 0 }),
-    row("4", other, { count: -1, sum: 2 }) as never,
-  ] as HomeCause[], null));
-  const rated = withOrganizerRatings(catalog.causes);
-  assert.deepEqual(rated.map(item => item.organizer), [
-    { wallet: organizer, handle: "readers_club", place: "Jakarta, ID", rating: { count: 4, figure: "4.0" } },
-    { wallet: organizer, handle: "readers_club", place: "Jakarta, ID", rating: { count: 4, figure: "4.0" } },
-    { wallet: other, handle: "readers_club", place: "Jakarta, ID", rating: { count: 0, figure: null } },
-    { wallet: other, handle: "readers_club", place: "Jakarta, ID", rating: { count: 0, figure: null } },
+  const catalog = await readHomeCausePages(async () => page([row("3", { count: 3, sum: 12 }), row("2", { count: 0, sum: 0 })] as HomeCause[], null));
+  assert.deepEqual(catalog.causes.map(item => item.organizer), [
+    { wallet: organizer, handle: "readers_club", place: "Jakarta, ID" },
+    { wallet: organizer, handle: "readers_club", place: "Jakarta, ID" },
   ]);
-  assert.ok(rated.every(item => !("ratings" in (item.organizer ?? {}))), "only the summed rating reaches the screen");
+  const peek = readFileSync(new URL("../components/CausePeek.tsx", import.meta.url), "utf8");
+  assert.match(peek, /usePublicOrganizerRatings\(causes\.map\(item => item\.organizer\?\.wallet\), cause\?\.organizer\?\.wallet\)/,
+    "the organizer of the cause in view is read first");
+  assert.match(peek, /rating=\{item\.organizer \? ratings\.get\(item\.organizer\.wallet\) \?\? null : null\}/);
+  const hook = readFileSync(new URL("../lib/ui/usePublicOrganizerRatings.ts", import.meta.url), "utf8");
+  assert.match(hook, /fetch\(`\/api\/public\/cause-organizers\/\$\{wallet\}\?scope=peek`/, "the summary, from the peek's share of the bounded reads");
+  assert.match(hook, /while \(waiting\.length && !controller\.signal\.aborted\) \{/, "one organizer at a time");
+  assert.equal(nextOrganizer(["a", "b", "c"], "c"), "c");
+  assert.equal(nextOrganizer(["a", "b"], "z"), "a");
+  assert.equal(nextOrganizer(["a", "b"], null), "a");
+  assert.equal(nextOrganizer([], "a"), undefined);
+  // The route keeps refused, failed or timed-out answers out of the edge cache.
+  const route = readFileSync(new URL("../app/api/public/cause-organizers/[wallet]/route.ts", import.meta.url), "utf8");
+  assert.match(route, /\{ headers: profile \? edge : headers \}/);
+  assert.match(route, /scope !== "profile" && scope !== "peek"/);
+  assert.equal(organizerSummaryRating({ handle: "x", rating: { figure: "4.7", count: 6 } })?.figure, "4.7");
+  assert.equal(organizerSummaryRating({ rating: { figure: null, count: 0 } })?.count, 0);
+  for (const bad of [null, { rating: null }, { rating: { figure: "9.9", count: 1 } }, { rating: { figure: "4.0", count: -1 } }, { rating: "4.0" }])
+    assert.equal(organizerSummaryRating(bad), null);
 });
