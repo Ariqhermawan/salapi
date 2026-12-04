@@ -46,7 +46,7 @@ export type HistoryCause = {
   edits?: { story?: Array<{ find: string; replace: string }>; about?: string };
   /** Gemini concept photos in history-photos/<slug>-{1,2,3}.jpg; the first is the cover. */
   photos: HistoryPhoto[];
-  /** history-photos/<slug>-proof.jpg and the public proof note (the label is appended by the runner). */
+  /** history-photos/<slug>-proof.jpg and the public proof note, sent exactly as written (owner decision 2026-12-05: no label). */
   proof: { image: string; note: string };
   /** Every planned donation except the closer, raters included. Listed by amount; the runner orders them. */
   donors: HistoryDonor[];
@@ -95,7 +95,6 @@ export type HistoryPlan = {
   schemaVersion: 1;
   network: "testnet";
   note?: string;
-  proofLabel: string;
   caps: HistoryCaps;
   fallbackClosers: Record<Region, string[]>;
   waves: HistoryWave[];
@@ -152,9 +151,9 @@ export function historySeedCause(pack: CausePack, cause: HistoryCause): SeedCaus
     photos: cause.photos.map(photo => ({ file: photo.file, alt: photo.alt })) };
 }
 
-/** The full public proof note: the plan's note plus the AI-image label. */
-export function proofNote(plan: Pick<HistoryPlan, "proofLabel">, cause: Pick<HistoryCause, "proof">): string {
-  return `${cause.proof.note.trim()}${plan.proofLabel}`;
+/** The public proof note, exactly as the plan writes it (nothing is appended). */
+export function proofNote(cause: Pick<HistoryCause, "proof">): string {
+  return cause.proof.note;
 }
 
 // ── Money ──────────────────────────────────────────────────────────────────────────────────────────────
@@ -225,7 +224,7 @@ export function validateHistoryPlan(plan: HistoryPlan, pack: CausePack): string[
   const p: string[] = [];
   if (!plan || plan.schemaVersion !== 1 || plan.network !== "testnet" || !Array.isArray(plan.causes) || !Array.isArray(plan.follows))
     return ["history plan header is invalid"];
-  if (typeof plan.proofLabel !== "string" || !plan.proofLabel.startsWith(" ") || plan.proofLabel.trim().length < 10) p.push("proofLabel must be a sentence that starts with a space");
+  if ("proofLabel" in plan) p.push("proofLabel is no longer used: the proof note is sent exactly as written");
   const caps = plan.caps;
   if (!caps || !(caps.maxShareOfBalance > 0 && caps.maxShareOfBalance <= 0.6) || !(caps.organizerMaxShare > 0 && caps.organizerMaxShare <= caps.maxShareOfBalance)
     || !(caps.minKeepXlm >= 100) || !(caps.minCloserShare >= 0 && caps.minCloserShare < 0.6)) p.push("caps are invalid");
@@ -261,8 +260,9 @@ export function validateHistoryPlan(plan: HistoryPlan, pack: CausePack): string[
         at(`photo ${index + 1} needs alt text (40-400 characters) ending "AI concept scene."`);
     });
     if (cause.proof?.image !== `${HISTORY_PHOTOS_DIR}/${cause.slug}-proof.jpg`) at(`proof image must be ${HISTORY_PHOTOS_DIR}/<slug>-proof.jpg`);
-    const note = typeof cause.proof?.note === "string" ? proofNote(plan, cause) : "";
-    if (!cause.proof?.note?.trim() || note.length > 200 || note !== note.trim()) at("proof note plus label must be 1-200 characters");
+    const note = typeof cause.proof?.note === "string" ? proofNote(cause) : "";
+    if (!note.trim() || note.length > 200 || note !== note.trim()) at("proof note must be 1-200 characters with no leading or trailing spaces");
+    else if (/AI concept image|Testnet example/i.test(note)) at("proof note must not carry the AI-image label (owner decision 2026-12-05)");
     const donors = Array.isArray(cause.donors) ? cause.donors : [];
     const names = donors.map(donor => donor.username);
     if (new Set(names).size !== names.length) at("a donor is listed twice");

@@ -2,7 +2,6 @@
   "schemaVersion": 1,
   "network": "testnet",
   "note": "Organizer history (owner decision 2026-12-04): exactly 1 finished one-time cause per seed organizer, taken from create to Released only through the app's own actions, each signed by the synthetic account that acts. Donations in USD as the app takes them; the closer's amount is computed from the chain right before signing. Stars and comments are scripted choices signed by real synthetic accounts. Never acts on v2-42..v2-53.",
-  "proofLabel": " Photo: AI concept image (Testnet example).",
   "caps": {
     "maxShareOfBalance": 0.45,
     "organizerMaxShare": 0.25,
@@ -115,7 +114,7 @@
       ],
       "proof": {
         "image": "history-photos/surabaya-river-cleanup-proof.jpg",
-        "note": "Gloves, nets, sacks and two life jackets bought, and the boat is booked for the next eight Saturdays."
+        "note": "Gloves, nets, rakes, sacks and two life jackets are bought for the team, and the boat is booked for the next eight Saturdays."
       },
       "donors": [
         {
@@ -196,7 +195,7 @@
       ],
       "proof": {
         "image": "history-photos/bandung-home-compost-proof.jpg",
-        "note": "50 compost buckets, starter culture and sawdust bought and stored at the RW hall; workshop dates set with the trainer."
+        "note": "All 50 compost buckets, the starter culture and the sawdust are bought and stored at the RW hall. Both workshop dates are set with the trainer."
       },
       "donors": [
         {
@@ -296,7 +295,7 @@
       ],
       "proof": {
         "image": "history-photos/gianyar-dog-sterilisation-proof.jpg",
-        "note": "Medicines, recovery cones and dog food bought and kennels rented at the banjar hall; the vet has set the sterilisation day."
+        "note": "Medicines, recovery cones, dog food and the rented kennels are ready at the banjar hall. The vet has set the sterilisation day and will bring the vaccines."
       },
       "donors": [
         {
@@ -402,7 +401,7 @@
       ],
       "proof": {
         "image": "history-photos/mandaue-rescued-cats-proof.jpg",
-        "note": "Cat food, litter, cleaning supplies and a carrier bought; the first of two vet visits for all 18 cats is booked."
+        "note": "Cat food, litter, cleaning supplies and a sturdy carrier are bought for Ate Joy's cats. The first of two vet visits for all 18 cats is booked."
       },
       "donors": [
         {
@@ -502,7 +501,7 @@
       ],
       "proof": {
         "image": "history-photos/gialam-ceramics-studio-proof.jpg",
-        "note": "Kiln shelves and posts ordered and on the way; clay, glazes and the new thermocouple bought and the controller repaired."
+        "note": "New clay, glazes and the thermocouple are bought, and the kiln controller is repaired. The kiln shelves and posts are ordered and on the way."
       },
       "donors": [
         {
@@ -637,7 +636,7 @@
       ],
       "proof": {
         "image": "history-photos/bentre-rainwater-jars-proof.jpg",
-        "note": "24 jars ordered from the provincial workshop; the first boatload reached the hamlet and the gutters are bought."
+        "note": "All 24 jars are ordered from the provincial workshop. The first boatload has reached the hamlet, and the gutters and downpipes are bought."
       },
       "donors": [
         {

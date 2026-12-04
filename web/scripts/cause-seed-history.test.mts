@@ -74,10 +74,27 @@ test("plan rules: self-donation, raters, closer, comments, follows and photos ar
     p.follows.push({ organizer: "ekofirmanto", follower: "sofiaramos", kind: "fan" }); }, /follows 6 organizers/);
   expectProblem(p => { p.causes[0].photos[2].file = "photos/surabaya-river-cleanup-3.jpg"; }, /photos must be history-photos/);
   expectProblem(p => { p.causes[0].photos[0].alt = "A scene."; }, /alt text/);
-  expectProblem(p => { p.causes[0].proof.note = "x".repeat(170); }, /proof note plus label/);
+  expectProblem(p => { p.causes[0].proof.note = "x".repeat(201); }, /proof note must be 1-200 characters/);
+  expectProblem(p => { p.causes[0].proof.note = ` ${p.causes[0].proof.note}`; }, /proof note must be 1-200 characters/);
+  expectProblem(p => { p.causes[0].proof.note = `${p.causes[0].proof.note} Photo: AI concept image (Testnet example).`; }, /must not carry the AI-image label/);
+  expectProblem(p => { (p as unknown as Record<string, unknown>).proofLabel = " Photo: AI concept image (Testnet example)."; }, /proofLabel is no longer used/);
   expectProblem(p => { p.causes[2].edits!.story![0].find = "this text is not in the story"; }, /must match exactly once/);
   expectProblem(p => { p.schedule.raterDonationMinutes = [20, 45, 200]; }, /schedule is invalid/);
   expectProblem(p => { p.dryRunCapture = { campaignId: "47", donor: "joaquinrivera", usd: "1.00" }; }, /must not name a live cause/);
+});
+
+test("proof notes are sent exactly as written: no label, 1-200 characters, each matching its story", () => {
+  for (const cause of plan.causes) {
+    const note = H.proofNote(cause);
+    assert.equal(note, cause.proof.note, `${cause.slug}: nothing is appended`);
+    assert.ok(note.length >= 1 && note.length <= 200, `${cause.slug}: ${note.length} characters`);
+    assert.doesNotMatch(note, /AI concept image|Testnet example|Photo:/);
+  }
+  const notes = Object.fromEntries(plan.causes.map(cause => [cause.slug, cause.proof.note]));
+  assert.match(notes["gialam-ceramics-studio"], /ordered and on the way/, "the shelves arrive about two weeks after close (story)");
+  assert.match(notes["mandaue-rescued-cats"], /first of two vet visits .* is booked/, "the vet visits come later (story)");
+  assert.match(notes["surabaya-river-cleanup"], /booked for the next eight Saturdays/, "no Saturday has passed yet");
+  assert.doesNotMatch(notes["gianyar-dog-sterilisation"], /vaccines? (are|is) (bought|kept|stored)/, "the vet brings the vaccines (cold chain)");
 });
 
 test("narrator edits make the narrator match the organizer and keep every pack rule", () => {

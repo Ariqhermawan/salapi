@@ -496,7 +496,7 @@ async function execProof(ctx: Context, cache: StateCache, cause: H.HistoryCause)
   }
   const encoding = H.nextProofEncoding(await proofEncodings(Buffer.from(facts.bytes!)), used);
   if (!encoding) throw new Error(`${cause.slug}: every encoding of the proof image was used by an earlier attempt; export a new one.`);
-  const note = H.proofNote(ctx.plan, cause);
+  const note = H.proofNote(cause);
   const result = await ctx.identity.withActor(organizer, async () => {
     const manage = ctx.runtime.manage();
     const file = new File([new Uint8Array(encoding.bytes)], `${cause.slug}-proof.jpg`, { type: "image/jpeg" });
@@ -900,7 +900,7 @@ async function dryRun(options: HistoryOptions, pack: CausePack, plan: H.HistoryP
       const donor = cause.donors.find(item => item.username === rater.username)!;
       console.log(`      ${rater.stars}★ @${rater.username} (review shows ${donor.show ? `@${rater.username}` : "Anonymous"}): "${rater.comment}"`);
     }
-    const note = H.proofNote(plan, cause);
+    const note = H.proofNote(cause);
     console.log(`    proof note (${note.length} chars): "${note}"`);
     const follows = plan.follows.filter(follow => follow.organizer === cause.organizer);
     console.log(`    followers of @${cause.organizer}: ${follows.length} (${(["rater", "donor", "fan"] as const).map(kind => `${follows.filter(f => f.kind === kind).length} ${kind}s`).join(", ")}): ${follows.map(f => f.follower).join(", ")}`);

@@ -155,9 +155,10 @@ What a cause goes through, each step an app action as the account named:
    plus a 1% margin, at least $1); a closer whose prepared net falls short is cancelled (`causeV2CancelDonation`) and
    prepared again. When the closer would pass its cap, it gives what the cap allows and a fallback closer (region list,
    those who have not given to the cause first) finishes the close.
-3. **proof** (organizer): `causeV2PrepareProof(id, note + label, File)` → `causeV2ConfirmProof`. The label
-   " Photo: AI concept image (Testnet example)." is appended. A retry after an abandoned prepare uses a re-encoding of
-   the same image whose sha256 no earlier proof row of the stage used (the row is unique on its metadata hash).
+3. **proof** (organizer): `causeV2PrepareProof(id, note, File)` → `causeV2ConfirmProof`. The note is sent exactly as
+   written in the plan (owner decision 2026-12-05: no AI-image label). A retry after an abandoned prepare uses a
+   re-encoding of the same image whose sha256 no earlier proof row of the stage used (the row is unique on its metadata
+   hash).
 4. **rate + comment** (the three raters): `causeV2PrepareRating(id, stars)` → `causeV2ConfirmRating`, then the written
    comment through `causeV2SaveReview(hash, text)` in the same session (the app accepts it for 24 h). A confirmed rating
    without its comment gets a `comment` step (`causeV2ReadReviewOpening` → save).
