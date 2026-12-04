@@ -95,9 +95,10 @@ test("static landing, asset and API routes retain their prior CSP exclusions", a
 const GOOGLE_CLIENT = "123456789012-abcdefghijklmnopqrstuvwxyz012345.apps.googleusercontent.com";
 const directive = (csp: string, name: string) => csp.split("; ").find(source => source.startsWith(name + " "))!;
 
-test("on-page Google sign-in adds exactly the GIS sources and popup-safe COOP to its pages only", async () => {
+test("on-page Google sign-in adds exactly the GIS sources and popup-safe COOP to every app page", async () => {
   const proxy = loadProxy("https://project-id.supabase.co", "production", GOOGLE_CLIENT);
-  for (const path of ["/signin", "/app", "/"]) {
+  // Soft navigation keeps the first document's CSP, so Sign in opened from any page needs these sources too.
+  for (const path of ["/signin", "/app", "/", "/you", "/settings", "/send", "/causes", "/learn"]) {
     const response = await proxy(request(path));
     const csp = response.headers.get("Content-Security-Policy")!;
     assert.equal(response.request.headers.get("Content-Security-Policy"), csp);
@@ -111,12 +112,16 @@ test("on-page Google sign-in adds exactly the GIS sources and popup-safe COOP to
     assert.doesNotMatch(csp, /unsafe-eval|accounts\.google\.com(?!\/gsi\/)/);
     assert.equal(response.headers.get("Cross-Origin-Opener-Policy"), "same-origin-allow-popups");
   }
-  for (const path of ["/settings", "/send", "/you/kyc-tier", "/auth/callback", "/signin/other"]) {
-    const response = await proxy(request(path));
+  // KYC keeps its Sumsub frame and adds Google's.
+  assert.match((await proxy(request("/you/kyc-tier"))).headers.get("Content-Security-Policy")!, /frame-src https:\/\/api\.sumsub\.com https:\/\/accounts\.google\.com\/gsi\/;/);
+  // Unset, no page gets any Google source or COOP.
+  const off = loadProxy("https://project-id.supabase.co", "production");
+  for (const path of ["/signin", "/app", "/you", "/you/kyc-tier"]) {
+    const response = await off(request(path));
     assert.doesNotMatch(response.headers.get("Content-Security-Policy")!, /accounts\.google\.com/, path);
     assert.equal(response.headers.get("Cross-Origin-Opener-Policy"), null, path);
   }
-  assert.match((await proxy(request("/you/kyc-tier"))).headers.get("Content-Security-Policy")!, /frame-src https:\/\/api\.sumsub\.com;/);
+  assert.match((await off(request("/you/kyc-tier"))).headers.get("Content-Security-Policy")!, /frame-src https:\/\/api\.sumsub\.com;/);
   // The admin host keeps the redirect flow, so its sign-in gets no Google sources.
   const admin = await proxy(request("/signin", "admin.salapi.app"));
   assert.doesNotMatch(admin.headers.get("Content-Security-Policy")!, /accounts\.google\.com/);
