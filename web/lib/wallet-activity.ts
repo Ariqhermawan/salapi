@@ -94,7 +94,7 @@ export function filterWalletActivity(items: WalletActivityItem[], filter: Wallet
 }
 
 export type WalletActivityErrorCode = "unauthenticated" | "unavailable" | "invalid-cursor" | "invalid-wallet" | "local-preview";
-/** Only verified public handles and explicitly consented receipt photos. */
+/** Only verified public handles and the participants' profile photos (custom, else Google; never after Remove photo). */
 export type WalletActivityIdentity = { address: string; handle: string | null; photoUrl: string | null };
 /** Public provider output cannot establish a Supabase session identity. */
 export type WalletActivityPageResult =
