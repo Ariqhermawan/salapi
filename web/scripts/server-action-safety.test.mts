@@ -16,8 +16,11 @@ import { Keypair, StrKey, xdr } from "@stellar/stellar-sdk";
 import { walletUiModules } from "./wallet-ui-test-stubs.mts";
 import * as spendCheck from "../lib/spend-check.ts";
 import * as stellarResultCodes from "../lib/stellar-result-codes.ts";
+import * as usdcSpend from "../lib/usdc-spend-check.ts";
+import * as sendAsset from "../lib/send-asset.ts";
+import { confirmationIntentDigest } from "../lib/confirmation-intent.ts";
 
-type Result = { ok: boolean; error?: string; hash?: string; pending?: boolean; value?: unknown; amountStroops?: string; recipient?: string; feeStroops?: string; link?: string; notificationSaved?: boolean; code?: string; reason?: string; spendableStroops?: string | null; reserveStroops?: string | null; limitStroops?: string | null };
+type Result = { ok: boolean; error?: string; hash?: string; pending?: boolean; value?: unknown; amountStroops?: string; recipient?: string; feeStroops?: string; link?: string; notificationSaved?: boolean; code?: string; reason?: string; spendableStroops?: string | null; reserveStroops?: string | null; limitStroops?: string | null; asset?: string; amountUnits?: string; availableUnits?: string; intentId?: string };
 type Signer = { publicKey: string; secret: string; demo: boolean };
 type Row = { public_key: string; secret_cipher?: string };
 type Read = { data: Row | null; error?: object | null };
@@ -48,6 +51,8 @@ function moduleFrom<T>(code: string, dependencies: Record<string, unknown>, glob
 const walletCode = compile("../lib/server/userWallet.ts");
 const stellarCode = compile("../lib/server/stellar.ts");
 const actionsCode = compile("../app/actions.ts");
+const rolloutCode = compile("../lib/server/usdcRollout.ts");
+const usdcSendCode = compile("../lib/server/usdcSend.ts");
 const sendCode = compile("../components/screens/SendScreen.tsx", true);
 
 function walletSetup(options: { reads?: Read[]; readThrows?: Error; saveError?: boolean; configured?: boolean; admin?: boolean; signedIn?: boolean; user?: unknown; preview?: boolean; authError?: Error; authThrows?: boolean; clientThrows?: Error } = {}) {
@@ -334,12 +339,20 @@ test("prepared signing rechecks Testnet, exact call arguments, expiry and review
   }
 });
 
-function actionsSetup(options: { result?: Result; preview?: boolean; reveal?: boolean; viewer?: string | null; viewerResolver?: () => Promise<string | null>; members?: string[]; roomByCode?: number; recipient?: string; signerPublicKey?: string; availableStroops?: string; nativeStroops?: string; spendingSequence?: string[]; spendingUnavailable?: boolean; prototypeToken?: string; v42Contract?: string | null; demoSigner?: boolean; supabase?: boolean } = {}) {
+type UsdcLine = { trustline: boolean; authorized: boolean; availableUnits: string };
+type RecipientLine = { trustline: boolean; authorized: boolean } | null | "unavailable";
+function actionsSetup(options: { result?: Result; preview?: boolean; reveal?: boolean; viewer?: string | null; viewerResolver?: () => Promise<string | null>; members?: string[]; roomByCode?: number; recipient?: string; signerPublicKey?: string; availableStroops?: string; nativeStroops?: string; spendingSequence?: string[]; spendingUnavailable?: boolean; prototypeToken?: string; v42Contract?: string | null; demoSigner?: boolean; supabase?: boolean;
+  /** The USDC rollout switch's environment, read live by the real lib/server/usdcRollout.ts (mutate it to flip). */
+  rollout?: Record<string, string>;
+  /** This wallet's USDC line on each balance read (null: the line could not be read, so the field is left out). */
+  usdcSequence?: (UsdcLine | null)[];
+  /** The recipient's USDC line on each Horizon read (null: 404, the account never existed). */
+  recipientSequence?: RecipientLine[] } = {}) {
   const calls = { signers: 0, sends: 0, status: 0, transferArgs: null as unknown[] | null,
     intentCreates: 0, intentConsumes: 0, prepared: 0, preparedSubmissions: 0,
     preparedXdr: null as string | null, preparedArgs: null as unknown[] | null, submittedArgs: null as unknown[] | null,
     invocations: [] as { contract: string; method: string; args: unknown[] }[], spendingReads: 0,
-    usernameCache: [] as unknown[][] };
+    usernameCache: [] as unknown[][], registryReads: 0, balanceReads: 0, recipientReads: 0, intentPayloads: [] as unknown[] };
   const confirmationId = "11111111-1111-4111-8111-111111111111";
   const ownerId = "00000000-0000-4000-8000-000000000001";
   const confirmationWallet = { ownerId, address: arisanSender };
@@ -348,13 +361,13 @@ function actionsSetup(options: { result?: Result; preview?: boolean; reveal?: bo
   const dependencies = {
     "@stellar/stellar-sdk": { StrKey },
     "@/lib/server/arisanAuthorization": { authenticatedArisanWallet: async () => ({ ok: true, publicKey: arisanSender }) },
-    "@/lib/server/stellar": { CONTRACTS: { usernameRegistry: "registry", tokenXlmSac: "token" },
+    "@/lib/server/stellar": { CONTRACTS: { usernameRegistry: "registry", tokenXlmSac: "token", tokenUsdcSac: "usdc-token" },
       FRIENDS: ["one", "two"].map(name => ({ label: name, pub: () => `friend-${name}`, secret: () => `isolated-${name}` })),
       paluwaganId: () => "isolated-paluwagan", smartSavingsId: () => "isolated-savings", arisanRoomsId: () => "isolated-arisan",
       arisanRoomsV42Id: () => options.v42Contract ?? null,
       sc: Object.fromEntries(["str", "addr", "i128", "u32", "u64", "sym", "unitVariant", "bytes", "bool"].map(name => [name, (v: unknown) => v])),
       readContract: async (_id: string, method: string) => {
-        if (method === "resolve") return currentRecipient;
+        if (method === "resolve") { calls.registryReads++; return currentRecipient; }
         if (method === "prototype_rooms_version") return 2;
         if (method === "installment_contract_info") return { token: options.prototypeToken ?? "token", cadence_weekly: 604800, cadence_biweekly: 1209600, cadence_monthly: 2592000 };
         if (method === "prototype_room_settings") return { version: 1, time_zone: "UTC", editable: true };
@@ -397,6 +410,7 @@ function actionsSetup(options: { result?: Result; preview?: boolean; reveal?: bo
       getConfirmationWallet: async () => confirmationWallet,
       createConfirmationIntent: async (input: Record<string, unknown>) => {
         calls.intentCreates++;
+        calls.intentPayloads.push(input.payload);
         savedIntent = { ...input, id: confirmationId, ownerId, walletAddress: arisanSender,
           expiresAt: "2099-01-01T00:00:00.000Z" };
         return savedIntent;
@@ -414,7 +428,36 @@ function actionsSetup(options: { result?: Result; preview?: boolean; reveal?: bo
       // A later read (after a failed submit) may see a lower balance: the fee was charged.
       const available = options.spendingSequence?.[calls.spendingReads - 1] ?? options.availableStroops ?? "999999999999999999";
       return { ok: true, ownerId, balance: { availableStroops: available,
-        nativeStroops: options.nativeStroops ?? available, reserveStroops: "10000000", liabilitiesStroops: "0" } }; } },
+        nativeStroops: options.nativeStroops ?? available, reserveStroops: "10000000", liabilitiesStroops: "0" } }; },
+      // One Horizon read with both assets (lib/server/accountSpending.ts); USDC Send reads it, the XLM flows never do.
+      readAccountBalances: async () => {
+        calls.balanceReads++;
+        if (options.spendingUnavailable) return { ok: false, ownerId, code: "unavailable" };
+        const available = options.availableStroops ?? "999999999999999999";
+        const usdc = options.usdcSequence ? options.usdcSequence[Math.min(calls.balanceReads, options.usdcSequence.length) - 1]
+          : { trustline: true, authorized: true, availableUnits: "1000000000000" };
+        return { ok: true, ownerId, balance: { availableStroops: available, nativeStroops: options.nativeStroops ?? available,
+          reserveStroops: "10000000", liabilitiesStroops: "0" }, ...(usdc ? { usdc } : {}) };
+      } },
+    "@/lib/usdc-spend-check": usdcSpend, "@/lib/send-asset": sendAsset,
+    // The real Send-asset module over the real rollout switch; only Horizon and the session are stand-ins.
+    "@/lib/server/usdcSend": moduleFrom(usdcSendCode, {
+      "server-only": {},
+      "@/lib/server/usdcRollout": moduleFrom(rolloutCode, { "server-only": {} }, { process: { env: options.rollout ?? {} } }),
+      "@/lib/server/accountWallet": { readAccountWallet: async () => { throw Error("Send actions never read the page's viewer"); } },
+      "@/lib/server/e2eHarness": { harnessRolloutPhase: async () => { throw Error("Send actions never read the harness phase"); } },
+      "@/lib/server/usdcWallet": {
+        readTestnetAccount: async (address: string) => {
+          calls.recipientReads++;
+          assert.equal(address, currentRecipient);
+          const sequence = options.recipientSequence ?? [{ trustline: true, authorized: true }];
+          const line = sequence[Math.min(calls.recipientReads, sequence.length) - 1];
+          if (line === "unavailable") throw Error("Stellar Testnet account lookup failed");
+          return line === null ? null : { line };
+        },
+        testnetUsdcBalance: (account: { line: { trustline: boolean; authorized: boolean } }) => ({ ...account.line, balanceUnits: "0" }),
+      },
+    }),
     "@/lib/spend-check": spendCheck,
     "@/lib/server/arisanGatherings": { saveArisanGathering: async () => ({ ok: true }), notifyArisanScheduleUpdate: async () => ({ ok: true, notifiedMembers: 2 }) },
     "@/lib/money": money, "@/lib/arisan-gatherings": { validArisanMapsUrl: () => true }, "./disaster-actions": {}, "@/lib/supabase/env": { supabaseConfigured: () => options.supabase ?? true }, "@/lib/supabase/admin": {},
@@ -426,7 +469,9 @@ function actionsSetup(options: { result?: Result; preview?: boolean; reveal?: bo
     "@/lib/server/walletActivity": { currentWalletActivity: async () => { throw Error("Unexpected activity access in isolated submission tests"); } },
   };
   const api = moduleFrom<Record<string, (...args: unknown[]) => Promise<Result>>>(actionsCode, dependencies, { crypto: { getRandomValues: (value: Uint8Array) => value.fill(2), randomUUID: () => "11111111-1111-4111-8111-111111111111" } });
-  return { api, calls, setRecipient: (value: string) => { currentRecipient = value; } };
+  return { api, calls, setRecipient: (value: string) => { currentRecipient = value; },
+    /** Changes the saved intent as a tampered row would look (the digest check is lib/server/confirmationIntent.ts). */
+    tamper: (change: (payload: Record<string, unknown>) => void) => { change((savedIntent as { payload: Record<string, unknown> }).payload); } };
 }
 test("a visitor without a session never registers or renames a username on the shared demo signer", async () => {
   const { api, calls } = actionsSetup({ result: { ok: true, hash }, demoSigner: true });
@@ -546,6 +591,217 @@ test("Send confirmation rejects changed registry identity or a different authent
   assert.equal((await wrongWallet.api.confirmUsernameSend("11111111-1111-4111-8111-111111111111")).ok, false);
   assert.equal(wrongWallet.calls.signers, 1); assert.equal(wrongWallet.calls.preparedSubmissions, 0);
 });
+// ── USDC Send (DESIGN.md §1.4, §1.5, §2 PR-11; [C9], [C26]) ──────────────────────────────────────────────────
+const sendOwner = "00000000-0000-4000-8000-000000000001";
+const usdcPreview = () => ({ SALAPI_USDC_ROLLOUT: "preview", SALAPI_USDC_ROLLOUT_OWNERS: `someone-else, ${sendOwner}` });
+const sendIntent = "11111111-1111-4111-8111-111111111111";
+const sendRecipient = Keypair.fromRawEd25519Seed(Buffer.alloc(32, 36)).publicKey();
+const plain = (value: unknown) => JSON.parse(JSON.stringify(value)) as Record<string, unknown>;
+
+test("rollout off (Production today): Send stays XLM for everyone, payload and call unchanged, and a USDC tag is refused unread", async () => {
+  const rollouts: Record<string, string>[] = [{}, { SALAPI_USDC_ROLLOUT: "off" }, { SALAPI_USDC_ROLLOUT: "USDC" },
+    { SALAPI_USDC_ROLLOUT: "preview", SALAPI_USDC_ROLLOUT_OWNERS: "someone-else" },
+    { SALAPI_USDC_ROLLOUT: "preview", SALAPI_USDC_ROLLOUT_OWNERS: "", VERCEL_ENV: "production" }];
+  for (const rollout of rollouts) {
+    const label = JSON.stringify(rollout);
+    // The XLM screen's request (a bare stroops string) and the explicit XLM tag prepare the same transaction.
+    for (const amount of ["3595427709", { asset: "XLM", stroops: "3595427709" }]) {
+      const { api, calls } = actionsSetup({ recipient: sendRecipient, rollout });
+      const result = await api.prepareUsernameSend("jamamam", amount, sendRecipient);
+      assert.deepEqual(plain(result), { ok: true, intentId: sendIntent, sender: arisanSender, username: "jamamam", recipient: sendRecipient,
+        amountStroops: "3595427709", feeStroops: "100", expiresAt: "2099-01-01T00:00:00.000Z" }, label);
+      assert.deepEqual(Array.from(calls.preparedArgs ?? []), [arisanSender, "token", "transfer", arisanSender, sendRecipient, 3595427709n], label);
+      // The saved review has exactly today's keys: no asset, so it confirms as XLM whatever the switch says later.
+      assert.deepEqual(plain(calls.intentPayloads[0]), { network: "Testnet", username: "jamamam", sender: arisanSender, recipient: sendRecipient,
+        amountStroops: "3595427709" }, label);
+      assert.equal(calls.spendingReads, 1, label); assert.equal(calls.balanceReads, 0, label); assert.equal(calls.recipientReads, 0, label);
+    }
+    const usdc = actionsSetup({ recipient: sendRecipient, rollout });
+    const refused = await usdc.api.prepareUsernameSend("jamamam", { asset: "USDC", usd: "5.00" }, sendRecipient);
+    assert.deepEqual(plain(refused), { ok: false, code: "send_asset_changed", asset: "XLM", error: "Send now uses Testnet XLM. Review again." }, label);
+    assert.equal(usdc.calls.registryReads + usdc.calls.spendingReads + usdc.calls.balanceReads + usdc.calls.recipientReads, 0, label);
+    assert.equal(usdc.calls.prepared, 0, label); assert.equal(usdc.calls.intentCreates, 0, label); assert.equal(usdc.calls.signers, 0, label);
+  }
+});
+
+test("a preview owner's Send is a Circle USDC SAC transfer of exact units, with the asset and units bound into the saved review", async () => {
+  const { api, calls } = actionsSetup({ recipient: sendRecipient, rollout: usdcPreview() });
+  const result = await api.prepareUsernameSend("@JamaMam", { asset: "USDC", usd: "12.34" }, sendRecipient);
+  assert.deepEqual(plain(result), { ok: true, asset: "USDC", intentId: sendIntent, sender: arisanSender, username: "jamamam",
+    recipient: sendRecipient, amountUnits: "123400000", feeStroops: "100", expiresAt: "2099-01-01T00:00:00.000Z" });
+  // $12.34 is 123,400,000 units exactly (cents × 100,000): no quote, and the pinned USDC SAC, never the XLM one.
+  assert.deepEqual(Array.from(calls.preparedArgs ?? []), [arisanSender, "usdc-token", "transfer", arisanSender, sendRecipient, 123_400_000n]);
+  assert.deepEqual(plain(calls.intentPayloads[0]), { network: "Testnet", username: "jamamam", sender: arisanSender, recipient: sendRecipient,
+    asset: "USDC", amountUnits: "123400000" });
+  // One Horizon read gives both of this wallet's lines; the recipient's line is read before the simulation.
+  assert.equal(calls.balanceReads, 1); assert.equal(calls.recipientReads, 1); assert.equal(calls.spendingReads, 0);
+  assert.equal(calls.signers, 0); assert.equal(calls.preparedSubmissions, 0);
+  // $1.00 is the floor, and exactly $1.00 is reviewable.
+  const floor = actionsSetup({ recipient: sendRecipient, rollout: usdcPreview() });
+  assert.equal((await floor.api.prepareUsernameSend("jamamam", { asset: "USDC", usd: "1" }, sendRecipient)).amountUnits, "10000000");
+  // No CoinGecko quote is read on this path: the actions module has no market-price dependency at all.
+  assert.doesNotMatch(actionsCode, /market-prices|marketPrices|getMarketPrices|CoinGecko/);
+});
+
+test("[C9] a tag other than the user's current Send asset is refused before anything is read; amounts are never converted", async () => {
+  // A page rendered while this owner was on XLM sends stroops: refused, never read as dollars.
+  for (const amount of ["153846154", { asset: "XLM", stroops: "153846154" }]) {
+    const { api, calls } = actionsSetup({ recipient: sendRecipient, rollout: usdcPreview() });
+    const refused = await api.prepareUsernameSend("jamamam", amount, sendRecipient);
+    assert.deepEqual(plain(refused), { ok: false, code: "send_asset_changed", asset: "USDC", error: "Send now uses USDC. Review again." });
+    assert.equal(calls.registryReads + calls.spendingReads + calls.balanceReads + calls.recipientReads + calls.prepared + calls.intentCreates, 0);
+  }
+  // Malformed, mixed or sub-dollar USDC amounts are refused, never rounded (two decimals at most, $1 to $1,000,000,000).
+  for (const amount of [{ asset: "USDC", usd: "0.99" }, { asset: "USDC", usd: "0" }, { asset: "USDC", usd: "1.001" }, { asset: "USDC", usd: "1e3" },
+    { asset: "USDC", usd: "-5" }, { asset: "USDC", usd: "" }, { asset: "USDC", usd: "1000000000.01" }, { asset: "USDC", usd: 5 },
+    { asset: "USDC", stroops: "50000000" }, { asset: "USDC", usd: "5", stroops: "1" }, { asset: "XLM", usd: "5" }, { asset: "EURC", usd: "5" },
+    ["USDC", "5"], null, 50000000]) {
+    const { api, calls } = actionsSetup({ recipient: sendRecipient, rollout: usdcPreview() });
+    const refused = await api.prepareUsernameSend("jamamam", amount, sendRecipient);
+    assert.equal(refused.error, "Enter a valid amount.", JSON.stringify(amount));
+    assert.equal(calls.registryReads + calls.balanceReads + calls.recipientReads + calls.prepared, 0, JSON.stringify(amount));
+  }
+});
+
+test("[C26] a recipient who cannot receive USDC is answered before anything is simulated, saved or signed", async () => {
+  for (const [line, reason] of [[{ trustline: false, authorized: false }, "recipient_trustline"], [null, "recipient_trustline"],
+    [{ trustline: true, authorized: false }, "recipient_unauthorized"]] as const) {
+    const { api, calls } = actionsSetup({ recipient: sendRecipient, rollout: usdcPreview(), recipientSequence: [line] });
+    const result = await api.prepareUsernameSend("jamamam", { asset: "USDC", usd: "5" }, sendRecipient);
+    assert.equal(result.code, "usdc_shortfall", JSON.stringify(line)); assert.equal(result.reason, reason);
+    assert.equal(result.error, "@jamamam can't receive USDC yet.");
+    assert.equal(calls.prepared, 0); assert.equal(calls.intentCreates, 0); assert.equal(calls.signers, 0); assert.equal(calls.preparedSubmissions, 0);
+  }
+  // An unreadable recipient is never taken for "no trustline", and nothing is prepared.
+  const outage = actionsSetup({ recipient: sendRecipient, rollout: usdcPreview(), recipientSequence: ["unavailable"] });
+  const result = await outage.api.prepareUsernameSend("jamamam", { asset: "USDC", usd: "5" }, sendRecipient);
+  assert.deepEqual(plain(result), { ok: false, error: "The recipient's USDC trustline could not be checked. Nothing was prepared." });
+  assert.equal(outage.calls.prepared, 0); assert.equal(outage.calls.intentCreates, 0);
+});
+
+test("USDC Send checks the USDC amount against USDC available and the network fee against XLM, each on its own", async () => {
+  const cases: [Parameters<typeof actionsSetup>[0], string, string, number][] = [
+    [{ usdcSequence: [{ trustline: false, authorized: false, availableUnits: "0" }] }, "no_trustline", "Enable USDC for this wallet first.", 0],
+    [{ usdcSequence: [{ trustline: true, authorized: false, availableUnits: "0" }] }, "unauthorized", "Circle has not authorized this wallet's USDC.", 0],
+    // $4.00 available: $5.00 is more, and the limit is never "minus the fee".
+    [{ usdcSequence: [{ trustline: true, authorized: true, availableUnits: "40000000" }] }, "balance", "That is more than your USDC balance of $4.00.", 0],
+    // 50 stroops of XLM against the prepared 100-stroop fee: "add XLM", whatever the USDC amount; the review is not saved.
+    [{ availableStroops: "50" }, "fee", "You need up to 0.01 XLM for the Stellar network fee, and your wallet has 0.00 XLM available. Add XLM to continue.", 1],
+  ];
+  for (const [setup, reason, error, prepared] of cases) {
+    const { api, calls } = actionsSetup({ recipient: sendRecipient, rollout: usdcPreview(), ...setup });
+    const result = await api.prepareUsernameSend("jamamam", { asset: "USDC", usd: "5.00" }, sendRecipient);
+    assert.equal(result.code, "usdc_shortfall", reason); assert.equal(result.reason, reason); assert.equal(result.error, error);
+    assert.equal(result.asset, "USDC"); assert.equal(calls.prepared, prepared, reason); assert.equal(calls.intentCreates, 0, reason);
+  }
+  // The whole USDC balance can be sent while XLM covers exactly the fee: the fee never lowers the USDC limit.
+  const exact = actionsSetup({ recipient: sendRecipient, rollout: usdcPreview(), availableStroops: "100",
+    usdcSequence: [{ trustline: true, authorized: true, availableUnits: "50000000" }] });
+  assert.equal((await exact.api.prepareUsernameSend("jamamam", { asset: "USDC", usd: "5.00" }, sendRecipient)).ok, true);
+  // A USDC line that could not be read (field left out), or no balance read at all, is "could not be confirmed".
+  for (const setup of [{ usdcSequence: [null] }, { spendingUnavailable: true }]) {
+    const { api, calls } = actionsSetup({ recipient: sendRecipient, rollout: usdcPreview(), ...setup });
+    const result = await api.prepareUsernameSend("jamamam", { asset: "USDC", usd: "5" }, sendRecipient);
+    assert.deepEqual(plain(result), { ok: false, code: "usdc_balance_unavailable", asset: "USDC", error: "Your USDC balance could not be confirmed. Nothing was prepared." });
+    assert.equal(calls.prepared, 0);
+  }
+});
+
+test("USDC confirm submits the saved XDR on the pinned USDC SAC with the saved units, and returns an exact USDC receipt", async () => {
+  const { api, calls } = actionsSetup({ recipient: sendRecipient, rollout: usdcPreview(), result: { ok: true, hash } });
+  assert.equal((await api.prepareUsernameSend("jamamam", { asset: "USDC", usd: "5" }, sendRecipient)).ok, true);
+  const result = await api.confirmUsernameSend(sendIntent, "USDC");
+  assert.deepEqual(plain(result), { ok: true, asset: "USDC", to: sendRecipient, hash, link: `https://stellar.expert/explorer/testnet/tx/${hash}`, amountUnits: "50000000" });
+  assert.equal(calls.preparedXdr, "isolated-prepared-xdr");
+  assert.deepEqual(Array.from(calls.submittedArgs ?? []), [arisanSender, "usdc-token", "transfer", arisanSender, sendRecipient, 50_000_000n]);
+  // [C9] The token comes from the payload's asset through a pinned constant: a contract id written into a payload is ignored.
+  const tampered = actionsSetup({ recipient: sendRecipient, rollout: usdcPreview(), result: { ok: true, hash } });
+  await tampered.api.prepareUsernameSend("jamamam", { asset: "USDC", usd: "5" }, sendRecipient);
+  tampered.tamper(payload => { payload.contractId = "token"; payload.token = "token"; });
+  assert.equal((await tampered.api.confirmUsernameSend(sendIntent, "USDC")).ok, true);
+  assert.equal(tampered.calls.submittedArgs?.[1], "usdc-token");
+  // An unknown asset, or a USDC review that also names stroops, is not a valid saved review.
+  for (const change of [(payload: Record<string, unknown>) => { payload.asset = "EURC"; }, (payload: Record<string, unknown>) => { payload.amountStroops = "50000000"; },
+    (payload: Record<string, unknown>) => { payload.amountUnits = "9999999"; }]) {
+    const invalid = actionsSetup({ recipient: sendRecipient, rollout: usdcPreview(), result: { ok: true, hash } });
+    await invalid.api.prepareUsernameSend("jamamam", { asset: "USDC", usd: "5" }, sendRecipient);
+    invalid.tamper(change);
+    assert.equal((await invalid.api.confirmUsernameSend(sendIntent, "USDC")).error, "The saved transfer details are invalid. Review the transaction again.");
+    assert.equal(invalid.calls.signers, 0); assert.equal(invalid.calls.preparedSubmissions, 0);
+  }
+  // The confirm source names no contract id from the payload.
+  const confirm = actionsCode.slice(actionsCode.indexOf("async function confirmUsernameSend"), actionsCode.indexOf("async function cancelUsernameSend"));
+  assert.match(confirm, /contractId: sendAssetSac\(saved\.asset\)/);
+  assert.doesNotMatch(confirm, /payload\.(?:contractId|token|sac|contract)\b/);
+});
+
+test("[C9] a confirm whose reviewed asset differs from the saved one is refused before signing; a pending XLM review confirms as XLM after the flip", async () => {
+  // A USDC review confirmed by a screen that reviewed XLM (no asset named) is refused, never sent.
+  const usdcReview = actionsSetup({ recipient: sendRecipient, rollout: usdcPreview(), result: { ok: true, hash } });
+  await usdcReview.api.prepareUsernameSend("jamamam", { asset: "USDC", usd: "5" }, sendRecipient);
+  const refused = await usdcReview.api.confirmUsernameSend(sendIntent);
+  assert.deepEqual(plain(refused), { ok: false, code: "send_asset_changed", asset: "USDC", error: "Send now uses USDC. Review again." });
+  assert.equal(usdcReview.calls.signers, 0); assert.equal(usdcReview.calls.preparedSubmissions, 0); assert.equal(usdcReview.calls.registryReads, 1);
+  // An XLM review confirmed by a screen that says USDC: refused too.
+  const xlmReview = actionsSetup({ recipient: sendRecipient, result: { ok: true, hash } });
+  await xlmReview.api.prepareUsernameSend("jamamam", "3595427709", sendRecipient);
+  assert.equal((await xlmReview.api.confirmUsernameSend(sendIntent, "USDC")).code, "send_asset_changed");
+  assert.equal(xlmReview.calls.signers, 0); assert.equal(xlmReview.calls.preparedSubmissions, 0);
+  // Anything else as the reviewed asset is refused before the single-use review is spent.
+  const garbage = actionsSetup({ recipient: sendRecipient, rollout: usdcPreview() });
+  await garbage.api.prepareUsernameSend("jamamam", { asset: "USDC", usd: "5" }, sendRecipient);
+  assert.equal((await garbage.api.confirmUsernameSend(sendIntent, "EURC")).error, "The saved transfer details are invalid. Review the transaction again.");
+  assert.equal(garbage.calls.intentConsumes, 0);
+  // Reviewed while off, confirmed after this owner joined the preview: the payload has no asset, so it moves XLM.
+  const rollout: Record<string, string> = {};
+  const pending = actionsSetup({ recipient: sendRecipient, rollout, result: { ok: true, hash } });
+  await pending.api.prepareUsernameSend("jamamam", "3595427709", sendRecipient);
+  Object.assign(rollout, usdcPreview());
+  const confirmed = await pending.api.confirmUsernameSend(sendIntent);
+  assert.deepEqual(plain(confirmed), { ok: true, to: sendRecipient, hash, link: `https://stellar.expert/explorer/testnet/tx/${hash}`, amountStroops: "3595427709" });
+  assert.deepEqual(Array.from(pending.calls.submittedArgs ?? []), [arisanSender, "token", "transfer", arisanSender, sendRecipient, 3595427709n]);
+});
+
+test("a USDC Send rejected at submit is answered through usdcSubmitFailure: whose trustline, the USDC limit or the XLM fee, never the XLM answer", async () => {
+  const trapped = xdr.OperationResult.opInner(xdr.OperationResultTr.invokeHostFunction(xdr.InvokeHostFunctionResult.invokeHostFunctionTrapped()));
+  const failed = { ok: false, error: failedSubmission(xdr.TransactionResultResult.txFailed([trapped])) };
+  const submit = async (setup: Parameters<typeof actionsSetup>[0]) => {
+    const { api, calls } = actionsSetup({ recipient: sendRecipient, rollout: usdcPreview(), ...setup });
+    assert.equal((await api.prepareUsernameSend("jamamam", { asset: "USDC", usd: "5" }, sendRecipient)).ok, true);
+    return { result: await api.confirmUsernameSend(sendIntent, "USDC"), calls };
+  };
+  // The recipient removed their trustline after Review: the reread names them.
+  const gone = await submit({ result: failed, recipientSequence: [{ trustline: true, authorized: true }, { trustline: false, authorized: false }] });
+  assert.equal(gone.result.code, "usdc_shortfall"); assert.equal(gone.result.reason, "recipient_trustline");
+  assert.equal(gone.result.error, "@jamamam can't receive USDC yet."); assert.equal(gone.calls.recipientReads, 2);
+  // This wallet's USDC dropped below the amount: the USDC limit, floored to the cent.
+  const spent = await submit({ result: failed, usdcSequence: [{ trustline: true, authorized: true, availableUnits: "50000000" },
+    { trustline: true, authorized: true, availableUnits: "12345678" }] });
+  assert.equal(spent.result.reason, "balance"); assert.equal(spent.result.error, "That is more than your USDC balance of $1.23.");
+  // The SAC's own balance error while the reread still fits: typed USDC, never the XLM insufficient_balance answer.
+  const sacBalance = await submit({ result: { ok: false, error: "HostError: Error(Contract, #10)" } });
+  assert.equal(sacBalance.result.code, "usdc_balance_refused"); assert.equal(sacBalance.result.reason, "balance");
+  // Fee side: the transaction could not pay its XLM fee.
+  const feeShort = await submit({ result: { ok: false, error: failedSubmission(xdr.TransactionResultResult.txInsufficientBalance(), "rejected by") } });
+  assert.equal(feeShort.result.code, "usdc_balance_refused"); assert.equal(feeShort.result.reason, "fee");
+  for (const answer of [gone.result, spent.result, sacBalance.result, feeShort.result]) {
+    assert.notEqual(answer.code, "insufficient_balance");
+    assert.doesNotMatch(JSON.stringify(answer), /resultXdr|tx[A-Z]|op_|invokeHostFunction|Error\(Contract/);
+  }
+});
+
+test("the saved review's digest binds the USDC asset and units: changing either is a different confirmation", () => {
+  const base = { action: "username_send" as const, ownerId: sendOwner, walletAddress: arisanSender, transactionXdr: "isolated-prepared-xdr",
+    feeStroops: "100", expiresAt: "2099-01-01T00:00:00.000Z" };
+  const payload = { network: "Testnet", username: "jamamam", sender: arisanSender, recipient: sendRecipient, asset: "USDC", amountUnits: "50000000" };
+  const digest = confirmationIntentDigest({ ...base, payload });
+  assert.notEqual(confirmationIntentDigest({ ...base, payload: { ...payload, amountUnits: "50000001" } }), digest);
+  const withoutAsset: Record<string, unknown> = { ...payload };
+  delete withoutAsset.asset;
+  assert.notEqual(confirmationIntentDigest({ ...base, payload: withoutAsset }), digest);
+  assert.notEqual(confirmationIntentDigest({ ...base, payload: { ...payload, asset: "XLM" } }), digest);
+});
+
 test("Savings, Paluwagan and Arisan wrappers preserve pending hashes without announcing success", async () => {
   for (const [method, args] of [
     ["smartSavingsDeposit", [{ amount: "100", currency: "tl" }, arisanSender]], ["smartSavingsOpen", [{ amount: "100", currency: "tl" }, arisanSender]],
