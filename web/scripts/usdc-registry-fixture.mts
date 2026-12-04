@@ -1,8 +1,9 @@
 /**
  * Loads the real USDC rollout switch and deployment registries (lib/server/usdcRollout.ts, causeDeployments.ts,
- * vaultDeployments.ts, lib/vault-key.ts) in an isolated context, with the Stellar layer stubbed and a mutable
- * environment. `pin` simulates PR-06 by replacing the `contractId: null` of the v3 / usdc-v4 entries in the source,
- * so the tests also prove those entries exist unpinned today.
+ * vaultDeployments.ts, lib/vault-key.ts, lib/cause-deployment.ts) in an isolated context, with the Stellar layer stubbed
+ * and a mutable environment. The v3 / usdc-v4 entries read CONTRACTS.causeCampaignV3Usdc / CONTRACTS.disasterV4Usdc
+ * (pinned by PR-06): the stub leaves them unset unless `pin` gives them, so a test can still exercise an unpinned
+ * USDC deployment, and `pinnedRegistry()` loads them with the ids pinned in lib/server/stellar.ts.
  */
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
@@ -15,6 +16,16 @@ const compile = (code: string) => ts.transpileModule(code, {
 }).outputText;
 
 const contract = (byte: number) => sdk.StrKey.encodeContract(Buffer.alloc(32, byte));
+/** The ids PR-06 pins in lib/server/stellar.ts, read from its source (the module itself loads the whole Stellar layer). */
+export function pinnedUsdcIds() {
+  const stellar = source("../lib/server/stellar.ts");
+  const read = (name: string) => {
+    const match = new RegExp(`\\b${name}: "(C[A-Z2-7]{55})"`).exec(stellar);
+    if (!match) throw new Error(`CONTRACTS.${name} is not pinned in lib/server/stellar.ts`);
+    return match[1];
+  };
+  return { v3: read("causeCampaignV3Usdc"), usdcVault: read("disasterV4Usdc") };
+}
 export const IDS = {
   v1: "CBXKHSDDOZPMPXSKVQ6IYWGZFJK44PGOY6MEGAL7Y7NQTZHSMC7CC2WD",
   v2: "CABBME6VEIDBDUKDBRFIUMN7F2SP53LUR5MC5YALRVZVAMZTCEH2RD6Z",
@@ -25,8 +36,8 @@ export const IDS = {
   usdcSac: "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA",
 } as const;
 
-const V3_UNPINNED = `{ key: "v3", contractId: null,`;
-const USDC_VAULT_UNPINNED = `{ key: "usdc-v4", contractId: null,`;
+const V3_ENTRY = `{ key: "v3", contractId: CONTRACTS.causeCampaignV3Usdc,`;
+const USDC_VAULT_ENTRY = `{ key: "usdc-v4", contractId: CONTRACTS.disasterV4Usdc,`;
 
 function run<T>(code: string, modules: Record<string, unknown>, env: Record<string, string | undefined>): T {
   const exports = {} as T;
@@ -47,37 +58,51 @@ export type Registry = {
   causes: typeof import("../lib/server/causeDeployments.ts");
   vaults: typeof import("../lib/server/vaultDeployments.ts");
   vaultKey: typeof import("../lib/vault-key.ts");
+  routes: typeof import("../lib/cause-deployment.ts");
 };
 
 /**
  * `v1`/`v2`/`legacyVault` stand for what causeCampaignV1Id(), causeCampaignV2Id() and disasterV4Id() return (null =
  * unset or disabled, as CI's DISASTER_V4_CONTRACT=not-a-contract does).
  */
-export function loadRegistry(options: { env?: Record<string, string | undefined>; pin?: { v3?: string; usdcVault?: string };
+/**
+ * `bareIdGrace: false` simulates the release after the one-release grace [C2]: lib/cause-deployment.ts with
+ * CAUSE_ACTION_BARE_ID_GRACE set to false, so the Cause v2 actions refuse a bare campaign id.
+ */
+export function loadRegistry(options: { env?: Record<string, string | undefined>; pin?: { v3?: string; usdcVault?: string }; bareIdGrace?: boolean;
   v1?: string | null; v2?: string | null; legacyVault?: string | null } = {}): Registry {
   const env: Record<string, string | undefined> = { ...options.env };
-  let causeSource = source("../lib/server/causeDeployments.ts");
-  let vaultSource = source("../lib/server/vaultDeployments.ts");
-  if (!causeSource.includes(V3_UNPINNED) || !vaultSource.includes(USDC_VAULT_UNPINNED))
-    throw new Error("The v3 and usdc-v4 registry entries must exist with contractId: null until PR-06 pins them.");
-  if (options.pin?.v3) causeSource = causeSource.replace(V3_UNPINNED, `{ key: "v3", contractId: ${JSON.stringify(options.pin.v3)},`);
-  if (options.pin?.usdcVault)
-    vaultSource = vaultSource.replace(USDC_VAULT_UNPINNED, `{ key: "usdc-v4", contractId: ${JSON.stringify(options.pin.usdcVault)},`);
+  const causeSource = source("../lib/server/causeDeployments.ts");
+  const vaultSource = source("../lib/server/vaultDeployments.ts");
+  if (!causeSource.includes(V3_ENTRY) || !vaultSource.includes(USDC_VAULT_ENTRY))
+    throw new Error("The v3 and usdc-v4 registry entries must read CONTRACTS.causeCampaignV3Usdc and CONTRACTS.disasterV4Usdc.");
   const stellar = {
-    CONTRACTS: { tokenXlmSac: IDS.xlmSac, tokenUsdcSac: IDS.usdcSac },
+    CONTRACTS: { tokenXlmSac: IDS.xlmSac, tokenUsdcSac: IDS.usdcSac,
+      ...(options.pin?.v3 ? { causeCampaignV3Usdc: options.pin.v3 } : {}),
+      ...(options.pin?.usdcVault ? { disasterV4Usdc: options.pin.usdcVault } : {}) },
     causeCampaignV1Id: () => options.v1 === undefined ? IDS.v1 : options.v1,
     causeCampaignV2Id: () => options.v2 === undefined ? IDS.v2 : options.v2,
     disasterV4Id: () => options.legacyVault === undefined ? IDS.legacyVault : options.legacyVault,
   };
   const vaultKey = run<Registry["vaultKey"]>(compile(source("../lib/vault-key.ts")), {}, env);
+  const GRACE = "export const CAUSE_ACTION_BARE_ID_GRACE = true;";
+  const routeSource = source("../lib/cause-deployment.ts");
+  if (!routeSource.includes(GRACE)) throw new Error("lib/cause-deployment.ts no longer declares the bare-id grace this fixture patches.");
+  const routes = run<Registry["routes"]>(compile(options.bareIdGrace === false
+    ? routeSource.replace(GRACE, "export const CAUSE_ACTION_BARE_ID_GRACE = false;") : routeSource), {}, env);
   const rollout = run<Registry["rollout"]>(compile(source("../lib/server/usdcRollout.ts")), {}, env);
   const causes = run<Registry["causes"]>(compile(causeSource), {
-    "@/lib/server/stellar": stellar, "@/lib/server/usdcRollout": rollout, "@/lib/vault-key": vaultKey,
+    "@/lib/server/stellar": stellar, "@/lib/server/usdcRollout": rollout, "@/lib/vault-key": vaultKey, "@/lib/cause-deployment": routes,
   }, env);
   const vaults = run<Registry["vaults"]>(compile(vaultSource), {
     "@/lib/server/stellar": stellar, "@/lib/server/usdcRollout": rollout, "@/lib/vault-key": vaultKey,
   }, env);
-  return { env, stellar, rollout, causes, vaults, vaultKey };
+  return { env, stellar, rollout, causes, vaults, vaultKey, routes };
+}
+
+/** The registry exactly as production loads it after PR-06: the USDC ids pinned in lib/server/stellar.ts. */
+export function pinnedRegistry(options: Omit<Parameters<typeof loadRegistry>[0] & object, "pin"> = {}): Registry {
+  return loadRegistry({ ...options, pin: pinnedUsdcIds() });
 }
 
 /** A module whose every unlisted export throws when called, so a test notices any read it did not expect. */

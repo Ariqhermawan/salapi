@@ -23,6 +23,7 @@ import { markCauseV1Failed, markCauseV1Published, markCauseV1Submitted, readCaus
 import { readCauseV1Operation, readPendingCauseV1Donation, readPendingCauseV1Operation,
   saveCauseV1Operation, setCauseV1OperationStatus } from "@/lib/server/causeV1Operations";
 import { publicCauseV1PublishedDetail } from "@/lib/server/causeCampaignV1";
+import { currentCauseDeployment } from "@/lib/server/causeDeployments";
 import type { CauseV1Campaign } from "@/lib/cause-campaign-v1";
 
 const MAX_DONATION_STROOPS = 9_223_372_036_854_775_807n;
@@ -150,8 +151,20 @@ function checkedPayload(value: unknown, walletAddress: string, contractId: strin
   return { args, title, beneficiary, terms: parsedTerms, metadataUri, metadataHash: draft.metadataHash };
 }
 
+/**
+ * DESIGN §1.3: a new draft write names the contract it is for, and only the deployment this account creates on is
+ * accepted (Cause v2 while the USDC rollout is off). Any other contract, pinned or not (the USDC one, Cause v1, an
+ * unknown id), gets the same refusal as an unconfigured deployment, before anything is read or written.
+ */
+function draftWriteRefused(ownerId: unknown, contractIdValue: unknown) {
+  try {
+    const current = currentCauseDeployment(typeof ownerId === "string" ? ownerId : null);
+    return contractIdValue !== undefined && contractIdValue === current.contractId ? null : fail(new Error("Cause deployment is not configured."));
+  } catch (error) { return fail(error); }
+}
+
 export async function causeV1SaveDraft(ownerId: unknown, draftId: unknown, form: unknown, contractIdValue?: unknown) {
-  return saveCauseV1Draft(ownerId, draftId, form, contractIdValue);
+  return draftWriteRefused(ownerId, contractIdValue) ?? saveCauseV1Draft(ownerId, draftId, form, contractIdValue);
 }
 
 export async function causeV1Session() {
@@ -175,7 +188,8 @@ export async function causeV1ReadLatestDraft(ownerId: unknown, contractIdValue?:
 
 export async function causeV1CreateUploadTickets(ownerId: unknown, draftId: unknown,
   publicFiles: unknown, proofFiles: unknown, publicAcknowledged: unknown, contractIdValue?: unknown) {
-  return createCauseV1UploadTickets(ownerId, draftId, publicFiles, proofFiles, publicAcknowledged, contractIdValue);
+  return draftWriteRefused(ownerId, contractIdValue)
+    ?? createCauseV1UploadTickets(ownerId, draftId, publicFiles, proofFiles, publicAcknowledged, contractIdValue);
 }
 
 export async function causeV1FinalizeMedia(ownerId: unknown, draftId: unknown, coverIndex: unknown, contractIdValue?: unknown) {

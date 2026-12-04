@@ -199,7 +199,9 @@ test("the live Vault response comes from the indexed v2 publication catalog and 
   assert.match(screen, /readFeaturedDisaster\(\)/);
   assert.match(screen, /href=\{`\/cause\/v2-\$\{featured\.id\}`\}/);
   assert.match(action, /publicCauseV2FeaturedDisaster\(\)/);
-  assert.match(route, /publicCauseV2FeaturedDisaster\(\)/);
+  // The route names its namespace; the shared handler reads that deployment's featured disaster ([C19]: the vault its fees fund).
+  assert.match(route, /causeFeaturedDisasterGET\(request, "v2"\)/);
+  assert.match(readFileSync(new URL("../lib/server/causePublicRoutes.ts", import.meta.url), "utf8"), /publicCauseV2FeaturedDisaster\(deployment\)/);
   assert.match(cause, /readPublishedCauseV2CatalogMetadata\(contractId/);
   assert.match(cause, /campaign\.metadataHash !== record\.metadataHash/);
   assert.match(cause, /photo\.sha256 === file\.sha256/);

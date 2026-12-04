@@ -21,7 +21,9 @@ type SessionStore = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 export const JUST_DONATED_KEY = "salapi.cause-v2-just-donated.v1";
 export const JUST_DONATED_MAX_AGE_MS = 15 * 60_000;
 const OWNER = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const CAMPAIGN_ID = /^[1-9]\d{0,19}$/;
+/** The cause's storage id (lib/cause-deployment `causeStorageId`): a bare Cause v2 number, or `v3-<n>` for the USDC
+ *  deployment, so a v2-5 donation is never listed on v3-5. */
+const CAMPAIGN_ID = /^(?:v3-)?[1-9]\d{0,19}$/;
 const HASH = /^[a-f0-9]{64}$/;
 const DONOR = /^@[a-z0-9_]{3,32}$/;
 const STROOPS = /^[1-9]\d{0,38}$/;

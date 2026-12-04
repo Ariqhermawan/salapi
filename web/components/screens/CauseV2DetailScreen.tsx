@@ -8,7 +8,7 @@ import { createPortal } from "react-dom";
 import Link from "next/link";
 import FloatingCauseHeader, { CausePageTitle } from "@/components/ui/FloatingCauseHeader";
 import CauseOrganizerRow from "@/components/ui/CauseOrganizerRow";
-import { memo, Suspense, use, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useTransition } from "react";
+import { memo, Suspense, use, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import type { CauseV2Campaign } from "@/lib/cause-campaign-v2";
 import type { MarketPriceResult } from "@/lib/market-prices";
@@ -24,10 +24,16 @@ import {
 import { causeV1SignedInState } from "@/app/cause-v1-actions";
 import { causeV2CheckOperation, causeV2ConfirmRating, causeV2IsOrganizer, causeV2PrepareRating,
   causeV2ReadPendingOperation, causeV2ReadRatingStatus } from "@/app/cause-v2-actions";
+import { causeV2ReadReviewOpening, causeV2SaveReview } from "@/app/cause-v2-review-actions";
+import {
+  CAUSE_V2_REVIEW_ERRORS, CAUSE_V2_REVIEW_MAX, CAUSE_V2_REVIEWS_UNAVAILABLE, causeV2ReviewFinal, causeV2ReviewProblem, causeV2ReviewText,
+  parseCauseV2ReviewsRead, type CauseV2ReviewProblem, type CauseV2ReviewsRead,
+} from "@/lib/cause-v2-reviews";
 import { useGoBack } from "@/lib/ui/useGoBack";
 import CauseActivityFeed from "@/components/cause/CauseActivityFeed";
 import { SkeletonRows } from "@/components/ui/LoadingSkeleton";
 import { CAUSE_V2_ACTIVITY_EMPTY, type CauseV2Activity } from "@/lib/cause-v2-activity";
+import { causeApiNamespace, causeStorageId, causeV2LinkId } from "@/lib/cause-deployment";
 import CausePosterSheet from "@/components/cause/CausePosterSheet";
 import { CauseGallery, CauseSheet, CauseToast, LastDayClock, LocalDate, useAppFrame, useCauseToast } from "@/components/cause/CauseParts";
 import { useCauseCopy, useCauseLocale } from "@/components/cause/useCauseCopy";
@@ -36,6 +42,17 @@ import { CauseV1ReportSheet, submitCauseV1Report } from "./CauseV1DetailScreen";
 import styles from "@/components/cause/CauseSource.module.css";
 
 const RATING_WORDS = ["", "Poor", "Below what was promised", "Fine", "Good", "Delivered as promised"] as const;
+const REVIEW_PROBLEM = {
+  empty: "Comments need visible text.", long: "Comments can be up to 280 characters.", link: "Comments can't include links.",
+  markup: "Comments can't include HTML.",
+} as const satisfies Record<CauseV2ReviewProblem, string>;
+/** Save outcomes after which trying again cannot help (lib/cause-v2-reviews.ts `causeV2ReviewFinal`): said once, no retry. */
+const REVIEW_FINAL = {
+  not_rater: "Only the donor who sent this rating can add a comment to it.",
+  expired: "Comments can be added within 24 hours of a rating.",
+  exists: "This rating already has a comment. Comments can't be changed.",
+  guest: "Sign in with the account that rated to add a comment.",
+} as const;
 
 type Tab = "Activity" | "Proof" | "Reviews";
 type Proof = { stageIndex: number; note: string; imageUrl: string; transactionHash: string; proofHash: string };
@@ -48,15 +65,19 @@ export type CauseV2Display = {
 /**
  * Figma v4.2 · 27 Cause page for a verified Cause v2 record (prototype `Campaign27` + `CauseParts`): cover with its
  * category chips, thumbnails, title, organizer, figures, the story, then the Activity | Proof switch (Reviews once
- * finished). Donate opens the separate Amount → Review → Success routes under `/donate/v2-<id>`.
+ * finished). Donate opens the separate Amount → Review → Success routes under `/donate/<routeId>`. `routeId` names the
+ * cause in full (`v2-5`, `v3-5`): every action, link, saved id and storage key carries it, never the bare number [C2].
  */
-export default function CauseV2DetailScreen({ contractId, campaign, display, now, market = null, initialTab = "Activity",
-  initialReport = false, feedbackEntry = false, activity = CAUSE_V2_ACTIVITY_EMPTY }: {
-  contractId: string; campaign: CauseV2Campaign; display?: CauseV2Display; now: string; market?: MarketPriceResult | null;
+export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, campaign, display, now, market = null, initialTab = "Activity",
+  initialReport = false, feedbackEntry = false, activity = CAUSE_V2_ACTIVITY_EMPTY, reviews = CAUSE_V2_REVIEWS_UNAVAILABLE }: {
+  routeId: string; contractId: string; campaign: CauseV2Campaign; display?: CauseV2Display; now: string; market?: MarketPriceResult | null;
   initialTab?: Tab | "Story"; initialReport?: boolean; feedbackEntry?: boolean;
   /** Confirmed donations (Anonymous unless opted in) and organizer updates, read on the server beside the campaign. A
    *  promise streams in after the page: the Activity section shimmers until it arrives, nothing else waits for it. */
   activity?: CauseV2Activity | PromiseLike<CauseV2Activity>;
+  /** Donor reviews (each app-confirmed rating with its optional comment, lib/cause-v2-reviews.ts), streamed like
+   *  Activity. Unavailable keeps the on-chain rating totals per stage. */
+  reviews?: CauseV2ReviewsRead | PromiseLike<CauseV2ReviewsRead>;
 }) {
   const router = useRouter();
   const [refreshing, startRefresh] = useTransition();
@@ -74,10 +95,13 @@ export default function CauseV2DetailScreen({ contractId, campaign, display, now
     toast.show(t("Activity is up to date"));
   }, [refreshing, toast, t]);
   const finished = causeV2Finished(campaign, now);
+  // Reviews is a tab once the cause is finished, and always while it holds donor ratings, so a review link from an
+  // organizer profile (`?tab=reviews`) lands where the review is shown.
+  const reviewsTab = finished || campaign.stages.some(stage => stage.ratingsCount > 0);
   const fundingOpen = causeV2FundingOpen(campaign, now);
   const asked = initialTab === "Story" ? null : initialTab;
-  const openReviews = feedbackEntry && finished;
-  const [tab, setTab] = useState<Tab>(openReviews ? "Reviews" : asked === "Reviews" && !finished ? "Activity" : asked ?? "Activity");
+  const openReviews = feedbackEntry && reviewsTab;
+  const [tab, setTab] = useState<Tab>(openReviews ? "Reviews" : asked === "Reviews" && !reviewsTab ? "Activity" : asked ?? "Activity");
   const tabsRef = useRef<HTMLDivElement>(null);
   const toTabs = openReviews || !!asked;
   useLayoutEffect(() => { if (toTabs) tabsRef.current?.scrollIntoView({ block: "start" }); }, [toTabs]);
@@ -100,9 +124,19 @@ export default function CauseV2DetailScreen({ contractId, campaign, display, now
   const [ratingBusy, setRatingBusy] = useState(false);
   const [ratingError, setRatingError] = useState("");
   const [pendingRating, setPendingRating] = useState<{ hash: string; link: string } | null>(null);
+  // The optional comment goes with the rating (prototype RatingSheet). It is stored only once the rating is confirmed
+  // on Stellar; a failed save keeps the sheet open on the confirmed rating's hash so it can be tried again.
+  const [ratingComment, setRatingComment] = useState("");
+  const [commentRetry, setCommentRetry] = useState<string | null>(null);
+  // The rater's own confirmed rating that can still take a comment (within 24 hours), read from the server, so the
+  // offer survives a reload; `commentFresh` marks a sheet opened from it rather than after a failed save.
+  const [reviewOpening, setReviewOpening] = useState<{ transactionHash: string; expiresAt: string } | null>(null);
+  const [commentFresh, setCommentFresh] = useState(false);
   const [proofs, setProofs] = useState<Record<number, Proof | "loading" | "unavailable">>({});
   const handledInitialReport = useRef(false);
-  const savedId = `v2-${campaign.id}`;
+  const routeId = causeV2LinkId(routeIdProp);
+  const namespace = causeApiNamespace(routeId.startsWith("v3-") ? "v3" : "v2");
+  const savedId = routeId;
   const saved = savedCauses.ids.includes(savedId);
 
   const media = useMemo(() => {
@@ -140,22 +174,31 @@ export default function CauseV2DetailScreen({ contractId, campaign, display, now
   const ratingAverage = ratingTotals.count ? (ratingTotals.total / ratingTotals.count).toFixed(1) : "";
 
   useEffect(() => {
+    if (ratingTotals.count === 0) return;
     let cancelled = false;
-    void causeV2IsOrganizer(campaign.id).then(result => { if (!cancelled) setIsOwner(result.ok && result.owner); });
+    void causeV2ReadReviewOpening(contractId, campaign.id).then(result => {
+      if (!cancelled) setReviewOpening(result.ok && result.opening && Date.parse(result.opening.expiresAt) > Date.now() ? result.opening : null);
+    }).catch(() => undefined);
     return () => { cancelled = true; };
-  }, [campaign.id]);
+  }, [contractId, campaign.id, ratingTotals.count]);
+
+  useEffect(() => {
+    let cancelled = false;
+    void causeV2IsOrganizer(routeId).then(result => { if (!cancelled) setIsOwner(result.ok && result.owner); });
+    return () => { cancelled = true; };
+  }, [routeId]);
 
   // A donor is asked to rate once the proof is in review (prototype comment 76): the sheet opens by itself once, and
   // stays one tap away under Proof and in the options. Only a wallet that gave to this stage may rate it.
   useEffect(() => {
     if (campaign.state !== "InReview") return;
     let cancelled = false;
-    void causeV2ReadRatingStatus(campaign.id).then(result => { if (!cancelled) setCanRate(result.ok && result.eligible); });
-    void causeV2ReadPendingOperation(campaign.id, "rate").then(result => {
+    void causeV2ReadRatingStatus(routeId).then(result => { if (!cancelled) setCanRate(result.ok && result.eligible); });
+    void causeV2ReadPendingOperation(routeId, "rate").then(result => {
       if (!cancelled && result.ok && result.pending) setPendingRating({ hash: result.pending.transactionHash, link: result.pending.link });
     });
     return () => { cancelled = true; };
-  }, [campaign.id, campaign.state, contractId]);
+  }, [routeId, campaign.state, contractId]);
   const rateable = canRate && !isOwner;
   useEffect(() => {
     if (!rateable || initialReport) return;
@@ -167,7 +210,7 @@ export default function CauseV2DetailScreen({ contractId, campaign, display, now
     if (tab !== "Proof" || stagesWithProof.length === 0) return;
     let cancelled = false;
     for (const stageIndex of stagesWithProof) {
-      void fetch(`/api/public/cause-campaign-v2/${campaign.id}/proof/${stageIndex}`, { cache: "no-store" })
+      void fetch(`/api/public/${namespace}/${campaign.id}/proof/${stageIndex}`, { cache: "no-store" })
         .then(response => response.json()).then((value: unknown) => {
           if (cancelled) return;
           const data = value && typeof value === "object" && (value as Record<string, unknown>).ok === true
@@ -179,7 +222,7 @@ export default function CauseV2DetailScreen({ contractId, campaign, display, now
         }).catch(() => { if (!cancelled) setProofs(current => ({ ...current, [stageIndex]: "unavailable" })); });
     }
     return () => { cancelled = true; };
-  }, [tab, campaign.id, stagesWithProof]);
+  }, [tab, campaign.id, namespace, stagesWithProof]);
 
   const openReport = useCallback(async (returning = false) => {
     setReportChecking(true);
@@ -219,11 +262,79 @@ export default function CauseV2DetailScreen({ contractId, campaign, display, now
     else if (result === "error") toast.show(t("Saved causes could not be updated. Try again."));
   }
 
+  /** The comment as it would be stored, or an error to show before anything is sent. Empty means no comment. */
+  function checkedComment(): { text: string } | { error: string } {
+    const text = causeV2ReviewText(ratingComment);
+    // Typed, but only invisible characters: refused, never sent as "no comment".
+    if (!text) return /\S/.test(ratingComment) ? { error: t(REVIEW_PROBLEM.empty) } : { text };
+    const problem = causeV2ReviewProblem(text);
+    return problem ? { error: t(REVIEW_PROBLEM[problem]) } : { text };
+  }
+
+  function closeRated(message: string = t("Thanks for rating")) {
+    setRating(false); setCanRate(false); setCommentRetry(null); setCommentFresh(false); setRatingComment(""); setRatingError("");
+    toast.show(message);
+    router.refresh();
+  }
+
+  /**
+   * After the rating is confirmed: store its comment, if any, then close. A transient failure (still confirming, or
+   * unavailable) keeps the sheet open to try again; a final one (not the rater, window over, already written, signed
+   * out) is said once and the sheet closes, with no retry offered.
+   */
+  async function finishRating(hash: string) {
+    const comment = checkedComment();
+    const keepOpen = (error: string) => {
+      setCanRate(false); setPendingRating(null); setCommentRetry(hash); setRatingError(error);
+      router.refresh();
+    };
+    if ("error" in comment) return keepOpen(comment.error);
+    if (comment.text) {
+      const saved = await causeV2SaveReview(hash, comment.text).catch(() => null);
+      if (saved && !saved.ok && causeV2ReviewFinal(saved.code)) {
+        setReviewOpening(null);
+        return closeRated(t(REVIEW_FINAL[saved.code as keyof typeof REVIEW_FINAL]));
+      }
+      if (saved && !saved.ok && saved.code === "invalid") {
+        const problem = (Object.keys(CAUSE_V2_REVIEW_ERRORS) as CauseV2ReviewProblem[]).find(key => CAUSE_V2_REVIEW_ERRORS[key] === saved.error);
+        return keepOpen(t(REVIEW_PROBLEM[problem ?? "empty"]));
+      }
+      if (!saved || !saved.ok) return keepOpen(t("Your comment could not be saved right now. Try again."));
+      setReviewOpening(null);
+    }
+    closeRated();
+  }
+
+  async function retryComment() {
+    if (!commentRetry || ratingBusy) return;
+    const comment = checkedComment();
+    if ("error" in comment) { setRatingError(comment.error); return; }
+    if (!comment.text) { setRatingError(t(REVIEW_PROBLEM.empty)); return; }
+    setRatingBusy(true); setRatingError("");
+    try { await finishRating(commentRetry); } finally { setRatingBusy(false); }
+  }
+
+  /** Close the rating sheet. After a confirmed rating it thanks the donor once; a sheet opened only to add a comment
+   *  just closes (the offer stays while the window is open). */
+  function closeSheet() {
+    if (ratingBusy) return;
+    if (commentRetry && !commentFresh) return closeRated();
+    setRating(false); setCommentRetry(null); setCommentFresh(false); setRatingError("");
+  }
+
+  /** Open the sheet on the rater's own rating that can still take a comment (after a reload, within 24 hours). */
+  function openComment() {
+    if (!reviewOpening) return;
+    setRatingComment(""); setRatingError(""); setCommentFresh(true); setCommentRetry(reviewOpening.transactionHash); setRating(true);
+  }
+
   async function sendRating() {
     if (ratingBusy) return;
+    const comment = checkedComment();
+    if ("error" in comment) { setRatingError(comment.error); return; }
     setRatingBusy(true); setRatingError("");
     try {
-      const prepared = await causeV2PrepareRating(campaign.id, ratingStars);
+      const prepared = await causeV2PrepareRating(routeId, ratingStars);
       if (!prepared.ok) { setRatingError(prepared.error); return; }
       const result = await causeV2ConfirmRating(prepared.intentId);
       if (!result.ok) {
@@ -232,9 +343,7 @@ export default function CauseV2DetailScreen({ contractId, campaign, display, now
         setRatingError(pending ? t("Your rating is still confirming on Stellar. Check its status before rating again.") : result.error);
         return;
       }
-      setRating(false); setCanRate(false);
-      toast.show(t("Thanks for rating"));
-      router.refresh();
+      await finishRating(result.hash);
     } finally { setRatingBusy(false); }
   }
 
@@ -243,7 +352,7 @@ export default function CauseV2DetailScreen({ contractId, campaign, display, now
     setRatingBusy(true);
     try {
       const result = await causeV2CheckOperation(pendingRating.hash);
-      if (result.ok) { setPendingRating(null); setRating(false); setCanRate(false); toast.show(t("Thanks for rating")); router.refresh(); }
+      if (result.ok) { const hash = pendingRating.hash; setPendingRating(null); await finishRating(hash); }
       else if (!("pending" in result && result.pending)) { setPendingRating(null); setRatingError(result.error); }
       else setRatingError(t("Your rating is still confirming on Stellar. Check its status before rating again."));
     } finally { setRatingBusy(false); }
@@ -267,7 +376,19 @@ export default function CauseV2DetailScreen({ contractId, campaign, display, now
   const stageViews = causeV2StageViews(campaign);
   const staged = campaign.config.recurring && campaign.stages.length > 1;
   const escrowPart = BigInt(campaign.total) > 0n ? Number(BigInt(campaign.escrow) * 100n / BigInt(campaign.total)) : 0;
-  const tabs: Tab[] = finished ? ["Activity", "Proof", "Reviews"] : ["Activity", "Proof"];
+  const tabs: Tab[] = reviewsTab ? ["Activity", "Proof", "Reviews"] : ["Activity", "Proof"];
+  const commentBox = <>
+    <textarea className={styles.rtText} aria-label={t("Tell other donors more")} aria-describedby={`rating-comment-${campaign.id}`}
+      placeholder={t("Tell other donors more (optional)")} value={ratingComment} maxLength={CAUSE_V2_REVIEW_MAX} disabled={ratingBusy}
+      onChange={event => { setRatingComment(event.target.value); setRatingError(""); }} />
+    <p id={`rating-comment-${campaign.id}`} className={styles.rtHint}>{t("Your comment is public with your stars. It shows your @username unless you gave to this cause anonymously. Comments can't be edited.")}</p>
+  </>;
+  const stageRatingLines = campaign.stages.flatMap((stage, index) => stage.ratingsCount > 0 ? [<div key={index} className={styles.pfRating}>
+    <p className={styles.labelSm}>{staged ? stage.title : t("Proof of delivery")}<span className={`${styles.pfScore} ${styles.paraXs}`}>
+      <RiStarFill size={14} aria-hidden="true" />{(stage.ratingsSum / stage.ratingsCount).toFixed(1)}</span></p>
+    <p className={`${styles.paraSm} ${styles.sub}`}>{stage.ratingsCount === 1 ? t("1 donor rating, recorded on Stellar.")
+      : t("{n} donor ratings, recorded on Stellar.", { n: stage.ratingsCount })}</p>
+  </div>] : []);
 
   return <>
     <main className={styles.screen} data-testid="cause-v2-detail">
@@ -297,7 +418,7 @@ export default function CauseV2DetailScreen({ contractId, campaign, display, now
       <CausePageTitle className={styles.title} title={campaign.title} />
 
       {isOwner && <section className={styles.rows}>
-        <Link href={`/manage/v2-${campaign.id}`} className={styles.navRow}>
+        <Link href={`/manage/${routeId}`} className={styles.navRow}>
           <span className={styles.methodBadge} aria-hidden="true"><RiSettings3Line size={20} /></span>
           <span className={styles.navRowText}><span className={styles.labelSm}>{t("Manage cause")}</span>
             <span className={`${styles.paraXs} ${styles.sub}`}>{t("You run this cause")}</span></span>
@@ -341,7 +462,7 @@ export default function CauseV2DetailScreen({ contractId, campaign, display, now
         {tabs.map(item => <button key={item} type="button" role="tab" aria-selected={tab === item} onClick={() => setTab(item)}>{t(item)}</button>)}
       </div>
 
-      {tab === "Activity" && <ActivitySection donorCount={campaign.donorCount} activity={activity} causeId={campaign.id} organizer={organizerName}
+      {tab === "Activity" && <ActivitySection donorCount={campaign.donorCount} activity={activity} causeId={causeStorageId(routeId)} organizer={organizerName}
         refreshing={refreshing} onRefresh={refreshActivity} loadingLabel={t("Loading activity…")} />}
 
       {tab === "Proof" && <section className={styles.card}>
@@ -421,19 +542,16 @@ export default function CauseV2DetailScreen({ contractId, campaign, display, now
           onClick={() => setRating(true)}><RiStarFill size={18} aria-hidden="true" /> {t("Rate this cause")}</button></div>}
       </section>}
 
-      {tab === "Reviews" && finished && <section className={styles.card}>
+      {tab === "Reviews" && reviewsTab && <section className={styles.card}>
         <div className={styles.pfHeader}>
           <h2 className={styles.cardTitle} style={{ margin: 0 }}>{t("Donor reviews")}{ratingTotals.count > 0 && ` · ${ratingTotals.count}`}</h2>
           {ratingTotals.count > 0 && <span className={`${styles.pfScore} ${styles.labelSm}`}><RiStarFill size={16} aria-hidden="true" />{ratingAverage}</span>}
         </div>
         {ratingTotals.count === 0
           ? <p className={`${styles.paraSm} ${styles.sub}`} style={{ marginTop: 8 }}>{t("No reviews yet. Donors who gave can rate the cause once its proof is in.")}</p>
-          : campaign.stages.flatMap((stage, index) => stage.ratingsCount > 0 ? [<div key={index} className={styles.pfRating}>
-            <p className={styles.labelSm}>{staged ? stage.title : t("Proof of delivery")}<span className={`${styles.pfScore} ${styles.paraXs}`}>
-              <RiStarFill size={14} aria-hidden="true" />{(stage.ratingsSum / stage.ratingsCount).toFixed(1)}</span></p>
-            <p className={`${styles.paraSm} ${styles.sub}`}>{stage.ratingsCount === 1 ? t("1 donor rating, recorded on Stellar.")
-              : t("{n} donor ratings, recorded on Stellar.", { n: stage.ratingsCount })}</p>
-          </div>] : [])}
+          : <ReviewsSection reviews={reviews} total={ratingTotals.count} fallback={stageRatingLines} loadingLabel={t("Loading activity…")} />}
+        {reviewOpening && !rateable && <div className={styles.mt3}><button type="button" className={`${styles.btn} ${styles.btnSecondary} ${styles.btnFull}`}
+          data-testid="cause-v2-add-comment" onClick={openComment}>{t("Add a comment to your rating")}</button></div>}
         {rateable && <div className={styles.mt3}><button type="button" className={`${styles.btn} ${styles.btnSecondary} ${styles.btnFull}`}
           onClick={() => setRating(true)}><RiStarFill size={18} aria-hidden="true" /> {t("Rate this cause")}</button></div>}
       </section>}
@@ -441,7 +559,7 @@ export default function CauseV2DetailScreen({ contractId, campaign, display, now
       {campaign.state === "Refundable" && <section className={`${styles.card} ${styles.mt3}`}>
         <h2 className={styles.cardTitle}>{t("Refunds are open")}</h2>
         <p className={`${styles.paraSm} ${styles.sub}`} style={{ marginBottom: 12 }}>{t("Eligible donors can claim their unreleased gross allocations, including fees. Payouts already made remain final.")}</p>
-        <Link className={`${styles.btn} ${styles.btnSecondary} ${styles.btnFull}`} href={`/manage/v2-${campaign.id}/refund`}>{t("Review your refund")}</Link>
+        <Link className={`${styles.btn} ${styles.btnSecondary} ${styles.btnFull}`} href={`/manage/${routeId}/refund`}>{t("Review your refund")}</Link>
       </section>}
 
       <p className="sl-powered-by" style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 6, margin: 0, padding: "16px 0 9px", color: "#5c5c5c", fontSize: 14 }}>
@@ -470,15 +588,25 @@ export default function CauseV2DetailScreen({ contractId, campaign, display, now
     <CauseV1ReportSheet layer={frame} open={reportOpen && !isOwner} causeId={savedId} name={campaign.title}
       onClose={() => setReportOpen(false)} onNotifications={() => router.push("/notifications")} onSubmit={submitCauseV1Report} />
 
-    <CauseSheet open={rating} onClose={() => { if (!ratingBusy) setRating(false); }} title={t("How did this cause do?")} closeLabel={t("Close")}>
+    <CauseSheet open={rating} onClose={closeSheet} title={t("How did this cause do?")} closeLabel={t("Close")}>
       <div className={styles.rtCause}>
         <p className={styles.rtCauseTitle}>{campaign.title}</p>
         <p className={`${styles.paraXs} ${styles.sub} ${styles.tabular}`}>{organizerName} · {t("{amount} raised", { amount: amountWords(campaign.netTotal) })}</p>
       </div>
       <p className={styles.sheetText} style={{ marginBottom: 12 }}>{t("You gave to this cause. Your rating helps release the funds.")}</p>
-      {pendingRating ? <>
+      {commentRetry ? <>
+        <p className={styles.sheetText}>{commentFresh ? t("Add a comment to the rating you sent. You can add one within 24 hours of rating.")
+          : t("Your rating is on Stellar, but your comment was not saved.")}</p>
+        {commentBox}
+        {ratingError && <p className={styles.error} role="alert">{ratingError}</p>}
+        <div className={styles.sheetActions} style={{ marginTop: 12 }}>
+          <button type="button" className={`${styles.btn} ${styles.btnPrimary}`} disabled={ratingBusy} onClick={() => void retryComment()}>{ratingBusy ? t("Sending…") : t("Save comment")}</button>
+          <button type="button" className={`${styles.btn} ${styles.btnSecondary}`} disabled={ratingBusy} onClick={closeSheet}>{commentFresh ? t("Not now") : t("Close")}</button>
+        </div>
+      </> : pendingRating ? <>
         <p className={styles.sheetText}>{t("Your rating is still confirming on Stellar. Check its status before rating again.")}</p>
-        <div className={styles.sheetActions}>
+        {commentBox}
+        <div className={styles.sheetActions} style={{ marginTop: 12 }}>
           <button type="button" className={`${styles.btn} ${styles.btnPrimary}`} disabled={ratingBusy} onClick={() => void checkRating()}>{ratingBusy ? t("Checking…") : t("Check status")}</button>
           {pendingRating.link && <a className={`${styles.btn} ${styles.btnSecondary}`} href={pendingRating.link} target="_blank" rel="noreferrer">{t("View transaction")}</a>}
         </div>
@@ -489,6 +617,7 @@ export default function CauseV2DetailScreen({ contractId, campaign, display, now
             <RiStarFill size={32} aria-hidden="true" /></button>)}
         </div>
         <p className={styles.rtWord} aria-live="polite">{t(RATING_WORDS[ratingStars] as Exclude<typeof RATING_WORDS[number], "">)}</p>
+        {commentBox}
         {ratingError && <p className={styles.error} role="alert">{ratingError}</p>}
         <div className={styles.sheetActions} style={{ marginTop: 12 }}>
           <button type="button" className={`${styles.btn} ${styles.btnPrimary}`} disabled={ratingBusy} onClick={() => void sendRating()}>{ratingBusy ? t("Sending…") : t("Send rating")}</button>
@@ -499,7 +628,7 @@ export default function CauseV2DetailScreen({ contractId, campaign, display, now
 
     <CauseSheet open={options} onClose={() => setOptions(false)} title={t("Cause options")} closeLabel={t("Close")}>
       <section className={styles.rows} style={{ marginBottom: 0 }}>
-        {isOwner && <button type="button" className={styles.navRow} onClick={() => go(`/manage/v2-${campaign.id}`)}>
+        {isOwner && <button type="button" className={styles.navRow} onClick={() => go(`/manage/${routeId}`)}>
           <span className={styles.methodBadge} aria-hidden="true"><RiSettings3Line size={20} /></span>
           <span className={styles.navRowText}><span className={styles.labelSm}>{t("Manage cause")}</span>
             <span className={`${styles.paraXs} ${styles.sub}`}>{t("You run this cause")}</span></span>
@@ -569,4 +698,38 @@ const ActivitySection = memo(function ActivitySection({ activity, loadingLabel, 
 /** The Activity feed once its server read has streamed in. */
 function StreamedActivityFeed({ activity, ...feed }: FeedProps & { activity: PromiseLike<CauseV2Activity> }) {
   return <CauseActivityFeed activity={use(activity)} {...feed} />;
+}
+
+type ReviewsRead = CauseV2ReviewsRead | PromiseLike<CauseV2ReviewsRead>;
+type ReviewListProps = { total: number; fallback: ReactNode; loadingLabel: string };
+const isPendingReviews = (reviews: ReviewsRead): reviews is PromiseLike<CauseV2ReviewsRead> =>
+  typeof (reviews as PromiseLike<CauseV2ReviewsRead>).then === "function";
+
+/** Donor reviews under Reviews: a streamed read gets its own boundary, so only this list shimmers until it arrives. */
+const ReviewsSection = memo(function ReviewsSection({ reviews, ...list }: ReviewListProps & { reviews: ReviewsRead }) {
+  if (!isPendingReviews(reviews)) return <CauseReviewList read={reviews} {...list} />;
+  return <Suspense fallback={<SkeletonRows label={list.loadingLabel} rows={2} />}><StreamedReviews reviews={reviews} {...list} /></Suspense>;
+});
+
+function StreamedReviews({ reviews, ...list }: ReviewListProps & { reviews: PromiseLike<CauseV2ReviewsRead> }) {
+  return <CauseReviewList read={use(reviews)} {...list} />;
+}
+
+/** Prototype CauseReviews rows: @username or Anonymous, the stars, then the comment when there is one. Ratings the
+ *  app did not record (or hidden reviews) are counted in one line; with no rows at all the stage totals stay. */
+function CauseReviewList({ read, total, fallback }: ReviewListProps & { read: CauseV2ReviewsRead }) {
+  const t = useCauseCopy();
+  const checked = parseCauseV2ReviewsRead(read);
+  if (!checked.ok || checked.reviews.length === 0) return <>{fallback}</>;
+  const rest = Math.max(0, total - checked.reviews.length);
+  return <>
+    {checked.reviews.map(review => <div key={review.id} className={styles.pfRating} data-testid="cause-v2-review">
+      <p className={styles.labelSm}>{review.by ?? t("Anonymous")}<span className={`${styles.pfScore} ${styles.paraXs} ${styles.tabular}`}>
+        <RiStarFill size={14} aria-hidden="true" /><span aria-hidden="true">{review.stars}</span>
+        <span className="sr-only">{t("{n} of 5", { n: review.stars })}</span></span></p>
+      {review.text && <p className={`${styles.paraSm} ${styles.sub}`}>{review.text}</p>}
+    </div>)}
+    {rest > 0 && <p className={`${styles.paraSm} ${styles.sub} ${styles.pfRating}`}>{rest === 1
+      ? t("1 more donor rating, recorded on Stellar.") : t("{n} more donor ratings, recorded on Stellar.", { n: rest })}</p>}
+  </>;
 }

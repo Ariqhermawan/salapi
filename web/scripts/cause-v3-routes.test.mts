@@ -1,0 +1,364 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { runInNewContext } from "node:vm";
+import ts from "typescript";
+import * as React from "react";
+import * as jsxRuntime from "react/jsx-runtime";
+import * as routeIds from "../lib/cause-deployment.ts";
+import * as causeV1Route from "../lib/cause-v1-route.ts";
+import { causeV2ReviewKey, readCauseV2Review } from "../lib/cause-v2-donation-review.ts";
+import { causeCatalogListing } from "../lib/cause-v2-catalog.ts";
+import { homeListedCatalogs, readHomeRecentDonations, readPublicHomeCauses, type HomeCause } from "../lib/home-campaigns.ts";
+import { resolveCampaignRouteId } from "../lib/prototype-campaign-route.ts";
+import { IDS, loadRegistry, pinnedRegistry, source, strict, type Registry } from "./usdc-registry-fixture.mts";
+
+// DESIGN.md PR-05: the `v3-` route prefix and the cause-campaign-v3 API namespace. With the rollout off (Production
+// today) v3 is addressable by link only, listed nowhere, and every v2 link, bare id and stored key keeps working.
+
+const compile = (path: string) => ts.transpileModule(source(path), {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX },
+}).outputText;
+
+function load<T>(path: string, modules: Record<string, unknown>, env: Record<string, string | undefined> = {}): T {
+  const exports = {} as T;
+  runInNewContext(compile(path), { exports, URL, Response, Buffer, Error, process: { env }, require(name: string) {
+    if (name === "server-only") return {};
+    if (name === "react/jsx-runtime") return jsxRuntime;
+    if (Object.hasOwn(modules, name)) return modules[name];
+    throw new Error(`Unexpected import ${name} in ${path}`);
+  } });
+  return exports;
+}
+
+test("route ids: a prefix names the deployment, a bare number is returned as { bare } for each caller [C18]", () => {
+  assert.deepEqual(routeIds.parseCauseRouteId("v3-12"), { key: "v3", id: 12n });
+  assert.deepEqual(routeIds.parseCauseRouteId("v2-12"), { key: "v2", id: 12n });
+  assert.deepEqual(routeIds.parseCauseRouteId("v1-12"), { key: "v1", id: 12n });
+  assert.deepEqual(routeIds.parseCauseRouteId("12"), { bare: 12n });
+  assert.deepEqual(routeIds.parseCauseRouteId("18446744073709551615"), { bare: 18446744073709551615n });
+  for (const bad of ["0", "012", "v3-0", "v3-012", "v4-1", "V3-1", "v3-", "v3-18446744073709551616", "v3-1/2", " 1", "", 12, null])
+    assert.equal(routeIds.parseCauseRouteId(bad), null, String(bad));
+  assert.deepEqual(routeIds.causeV2RouteId("v3-12"), { key: "v3", id: "12", routeId: "v3-12" });
+  assert.equal(routeIds.causeV2RouteId("12"), null, "a bare id is never a Cause v2-WASM route by itself");
+  assert.equal(routeIds.causeV2RouteId("v1-12"), null);
+  assert.equal(routeIds.causeRouteId("v3", 12n), "v3-12");
+  assert.equal(routeIds.causeApiNamespace("v3"), "cause-campaign-v3");
+  assert.equal(routeIds.causeApiNamespace("v2"), "cause-campaign-v2");
+  // Link builders: a full id as given, a bare id as Cause v2 (what it always meant to them), malformed ids encoded.
+  assert.equal(routeIds.causeV2LinkId("v3-4"), "v3-4");
+  assert.equal(routeIds.causeV2LinkId("4"), "v2-4");
+  assert.equal(routeIds.causeV2LinkId("v2-0 7"), "v2-0%207");
+});
+
+test("[C2] server actions: the full id, or a bare id as Cause v2 for one grace release; never current, never v3", () => {
+  assert.equal(routeIds.CAUSE_ACTION_BARE_ID_GRACE, true, "this release accepts a bare id; the next sets it to false");
+  assert.deepEqual(routeIds.causeActionRouteId("v3-5"), { key: "v3", id: "5", routeId: "v3-5" });
+  assert.deepEqual(routeIds.causeActionRouteId("v2-5"), { key: "v2", id: "5", routeId: "v2-5" });
+  assert.deepEqual(routeIds.causeActionRouteId("5"), { key: "v2", id: "5", routeId: "v2-5" });
+  assert.equal(routeIds.causeActionRouteId("5", false), null, "after the grace release a bare id is refused");
+  assert.deepEqual(routeIds.causeActionRouteId("v3-5", false), { key: "v3", id: "5", routeId: "v3-5" });
+  for (const bad of ["v1-5", "x", "", "05", 5, null]) assert.equal(routeIds.causeActionRouteId(bad), null, String(bad));
+});
+
+test("[C2] browser keys: Cause v2 keeps its existing keys; v3 keys carry the route id", () => {
+  assert.equal(routeIds.causeStorageId("v2-5"), "5");
+  assert.equal(routeIds.causeStorageId("v3-5"), "v3-5");
+  assert.throws(() => routeIds.causeStorageId("5"), /Invalid cause route id/);
+  assert.equal(causeV2ReviewKey("v2-5"), "salapi.cause-v2-donation-review.5.v1", "the key a tab opened before this deploy saved");
+  assert.equal(causeV2ReviewKey("v3-5"), "salapi.cause-v2-donation-review.v3-5.v1");
+  for (const screen of ["CauseV2ManageScreen", "CauseV2EditScreen", "CauseV2ActivityManageScreen"]) {
+    const code = source(`../components/screens/${screen}.tsx`);
+    assert.match(code, /const storageId = causeStorageId\(routeId\);/, screen);
+    assert.doesNotMatch(code, /flashKey\(campaign\.id\)|setFlash\(campaign\.id|takeFlash\(initialCampaign\.id\)/, screen);
+  }
+  assert.match(source("../components/screens/CauseV2DetailScreen.tsx"), /causeId=\{causeStorageId\(routeId\)\}/);
+  assert.match(source("../components/screens/CauseV2DonationScreen.tsx"), /campaignId: storageId, transactionHash: hash/);
+});
+
+test("[C2] a saved Review is restored only on its own cause: a v2-5 Review never restores on v3-5", () => {
+  const expiresAt = new Date(Date.now() + 600_000).toISOString();
+  const review = { ok: true, intentId: "intent-1", campaignId: "5", amountUsd: "10.00", amountStroops: "400000000", netStroops: "372000000",
+    vaultFeeStroops: "4000000", salapiFeeStroops: "4000000", organizerFeeStroops: "20000000", feeStroops: "100000", expiresAt };
+  const v2 = { campaignId: "5", routeId: "v2-5", contractId: IDS.v2 };
+  const v3 = { campaignId: "5", routeId: "v3-5", contractId: IDS.v3 };
+  // A Review saved by a page from before route ids (no routeId, no contractId): Cause v2 only.
+  assert.equal(readCauseV2Review(JSON.stringify(review), v2)?.intentId, "intent-1");
+  assert.equal(readCauseV2Review(JSON.stringify(review), v3), null);
+  // A Review prepared since: its route and contract must both match.
+  const v2Review = JSON.stringify({ ...review, routeId: "v2-5", contractId: IDS.v2 });
+  assert.equal(readCauseV2Review(v2Review, v2)?.intentId, "intent-1");
+  assert.equal(readCauseV2Review(v2Review, v3), null, "v2-5's Review on /donate/v3-5/review");
+  assert.equal(readCauseV2Review(JSON.stringify({ ...review, routeId: "v3-5", contractId: IDS.v2 }), v3), null, "a mismatched contract");
+  assert.equal(readCauseV2Review(JSON.stringify({ ...review, routeId: "v3-5", contractId: IDS.v3 }), v3)?.intentId, "intent-1");
+  assert.equal(readCauseV2Review(JSON.stringify({ ...review, routeId: "v2-5" }), v2), null, "half a binding is no binding");
+  assert.equal(readCauseV2Review(JSON.stringify({ ...review, campaignId: "6" }), v2), null);
+  assert.equal(readCauseV2Review(JSON.stringify({ ...review, expiresAt: new Date(Date.now() - 1).toISOString() }), v2), null);
+  // Prepare writes both, so every new Review is bound.
+  assert.match(source("../app/cause-v2-actions.ts"), /intentId: intent\.id, campaignId: campaign\.id, routeId: route\.routeId, contractId, title: campaign\.title/);
+});
+
+function cookies(phase?: string) {
+  return { async cookies() { return { get: (name: string) => name === "salapi_e2e_phase" && phase ? { value: phase } : undefined }; } };
+}
+function harness(env: Record<string, string | undefined>, phase?: string) {
+  return load<typeof import("../lib/server/e2eHarness.ts")>("../lib/server/e2eHarness.ts", {
+    "@/lib/cause-deployment": routeIds, "@/lib/wallet-activity": { USDC_TESTNET_SAC: IDS.usdcSac }, "next/headers": cookies(phase),
+  }, env);
+}
+
+test("[C21] the harness: a v3 twin and a phase cookie, on dev and CI servers only", async () => {
+  const off = harness({ NODE_ENV: "production" }, "default");
+  assert.equal(await off.harnessRolloutPhase(), null, "production ignores the cookie");
+  assert.equal(off.causeV2HarnessDetail("v3-90001"), null);
+  assert.equal(off.causeV2HarnessCatalogPage("v3", "default"), null);
+  const ci = harness({ NODE_ENV: "production", SALAPI_E2E_HARNESS: "1" }, "default");
+  assert.equal(await ci.harnessRolloutPhase(), "default");
+  assert.equal(await harness({ SALAPI_E2E_HARNESS: "1" }, "preview").harnessRolloutPhase(), null, "only `default` is honoured");
+  assert.equal(await harness({ SALAPI_E2E_HARNESS: "1" }).harnessRolloutPhase(), null);
+  const v2 = ci.causeV2HarnessDetail("v2-90001"), v3 = ci.causeV2HarnessDetail("v3-90001");
+  assert.equal(v2?.campaign.config.token, IDS.xlmSac);
+  assert.equal(v3?.campaign.config.token, IDS.usdcSac);
+  assert.equal(v3?.routeId, "v3-90001");
+  assert.notEqual(v2?.contractId, v3?.contractId);
+  for (const contractId of [v2?.contractId, v3?.contractId]) assert.ok(!Object.values(IDS).includes(contractId as never), "fixture ids pin nothing");
+  for (const other of ["90001", "v1-90001", "v2-90002"]) assert.equal(ci.causeV2HarnessDetail(other), null, other);
+  // Catalog pages only while a spec sets the cookie.
+  assert.equal(ci.causeV2HarnessCatalogPage("v3", null), null);
+  assert.equal(ci.causeV2HarnessCatalogPage("v3", "default")?.causes[0]?.id, "90001");
+});
+
+type Reads = Array<{ reader: string; key: string | null; id?: unknown }>;
+function publicRoutes(registry: Registry, harnessModule: Record<string, unknown> = { harnessRolloutPhase: async () => null, causeV2HarnessCatalogPage: () => null }) {
+  const reads: Reads = [];
+  const reader = (name: string, answer: unknown) => async (...args: unknown[]) => {
+    // The deployment is passed on its own, or inside the detail options ({ allowUnlisted, deployment }).
+    const named = args.map(arg => arg && typeof arg === "object" && "deployment" in (arg as object) ? (arg as { deployment: unknown }).deployment : arg);
+    const deployment = named.find(arg => arg && typeof arg === "object" && "key" in (arg as object)) as { key: string } | undefined;
+    reads.push({ reader: name, key: deployment?.key ?? null, id: typeof args[0] === "string" ? args[0] : undefined });
+    return answer;
+  };
+  const page = { contractId: "C", now: "1", nextOffset: null, causes: [{ id: "1" }] };
+  const api = load<typeof import("../lib/server/causePublicRoutes.ts")>("../lib/server/causePublicRoutes.ts", {
+    "@/lib/cause-v2-recent-donations": { parseTickerCauseIds: (value: string | null) => value ? value.split(",") : null },
+    "@/lib/server/causeCampaignV2": strict("causeCampaignV2", {
+      publicCauseV2Catalog: reader("catalog", { ok: true, page }), publicCauseV2Detail: reader("detail", { ok: true, contractId: "C", campaign: {} }),
+      publicCauseV2FeaturedDisaster: reader("featured", { ok: true, featured: null }), publicCauseV2Metadata: reader("metadata", { ok: false, error: "x" }),
+      publicCauseV2Proof: reader("proof", { ok: false, error: "x" }), publicCauseV2ProofImage: reader("image", { ok: false, error: "x" }),
+    }),
+    "@/lib/server/causeV2Ticker": { publicCauseV2TickerPage: reader("ticker", { ok: true, page: { now: "1", causes: [] } }) },
+    "@/lib/server/causeDeployments": registry.causes, "@/lib/server/e2eHarness": harnessModule, "@/lib/server/usdcRollout": registry.rollout,
+  }, registry.env);
+  return { api, reads };
+}
+const get = (path: string) => new Request(`https://salapi.app${path}`);
+
+test("[C8] public API with the rollout off: v3 answers unlisted and empty without a Testnet read; v2 is unchanged", async () => {
+  const registry = pinnedRegistry();
+  const { api, reads } = publicRoutes(registry);
+  const v3 = await api.causeCatalogGET(get("/api/public/cause-campaign-v3/catalog?offset=0&scope=browse"), "v3");
+  assert.equal(v3.status, 200);
+  assert.deepEqual(await v3.json(), { ok: true, page: { contractId: registry.causes.requireCauseDeployment("v3").contractId, now: "0",
+    nextOffset: null, causes: [] }, role: "current", listed: false });
+  assert.equal(v3.headers.get("Vercel-CDN-Cache-Control"), "max-age=10, stale-while-revalidate=20", "the same for every visitor");
+  const v2 = await api.causeCatalogGET(get("/api/public/cause-campaign-v2/catalog?offset=0"), "v2");
+  const body = await v2.json() as Record<string, unknown>;
+  assert.deepEqual(body, { ok: true, page: { contractId: "C", now: "1", nextOffset: null, causes: [{ id: "1" }] }, role: "current", listed: true },
+    "the v2 page is today's page plus its role and listing");
+  // The listed surfaces stay empty for v3; nothing is read for them.
+  assert.deepEqual(await (await api.causeFeaturedDisasterGET(get("/x"), "v3")).json(), { ok: true, featured: null });
+  assert.deepEqual(await (await api.causeRecentDonationsGET(get("/x?ids=1,2"), "v3")).json(), { ok: true, page: { deployment: "v3", now: "0", causes: [] } });
+  assert.deepEqual(reads.map(read => `${read.reader}:${read.key}`), ["catalog:v2"]);
+  // Addressable by link: a v3 cause, its proof and its metadata read the v3 deployment.
+  await api.causeDetailGET(get("/api/public/cause-campaign-v3/7"), "7", "v3");
+  await api.causeProofGET(get("/api/public/cause-campaign-v3/7/proof/0"), "7", "0", "v3");
+  await api.causeProofImageGET("7", "0", "v3");
+  await api.causeMetadataGET("00000000-0000-4000-8000-000000000001", "v3");
+  assert.deepEqual(reads.slice(1).map(read => `${read.reader}:${read.key}`), ["detail:v3", "proof:v3", "image:v3", "metadata:v3"]);
+  // The same in `preview`: lists depend on the phase only, never on who asks.
+  registry.env.SALAPI_USDC_ROLLOUT = "preview";
+  registry.env.SALAPI_USDC_ROLLOUT_OWNERS = "11111111-1111-4111-8111-111111111111";
+  assert.equal((await (await api.causeCatalogGET(get("/x"), "v3")).json() as { listed: boolean }).listed, false);
+});
+
+test("[C8] public API in `default`: v3 is the main list and Cause v1/v2 are the earlier causes; unpinned answers 404", async () => {
+  const registry = pinnedRegistry({ env: { SALAPI_USDC_ROLLOUT: "default" } });
+  const { api, reads } = publicRoutes(registry);
+  const v3 = await (await api.causeCatalogGET(get("/x"), "v3")).json() as Record<string, unknown>;
+  const v2 = await (await api.causeCatalogGET(get("/x"), "v2")).json() as Record<string, unknown>;
+  assert.deepEqual([v3.role, v3.listed, v2.role, v2.listed], ["current", true, "archive", true]);
+  assert.deepEqual(reads.map(read => `${read.reader}:${read.key}`), ["catalog:v3", "catalog:v2"]);
+  await api.causeRecentDonationsGET(get("/x?ids=4"), "v3");
+  assert.equal(reads.at(-1)?.key, "v3");
+  // Before PR-06 (no USDC id pinned) the v3 namespace does not exist.
+  const unpinned = publicRoutes(loadRegistry());
+  for (const response of [await unpinned.api.causeCatalogGET(get("/x"), "v3"), await unpinned.api.causeDetailGET(get("/x"), "7", "v3"),
+    await unpinned.api.causeMetadataGET("x", "v3"), await unpinned.api.causeFeaturedDisasterGET(get("/x"), "v3")])
+    assert.equal(response.status, 404);
+  assert.deepEqual(unpinned.reads, []);
+});
+
+test("[C21] the phase cookie lists the harness causes from the server's own rules, before the pin check", async () => {
+  const ci = harness({ SALAPI_E2E_HARNESS: "1" }, "default");
+  const { api, reads } = publicRoutes(loadRegistry(), ci as unknown as Record<string, unknown>);
+  const v3 = await api.causeCatalogGET(get("/x"), "v3");
+  const body = await v3.json() as { role: string; listed: boolean; page: { causes: Array<{ id: string }> } };
+  assert.deepEqual([body.role, body.listed, body.page.causes.map(cause => cause.id)], ["current", true, ["90001"]]);
+  assert.equal(v3.headers.get("Vercel-CDN-Cache-Control"), null, "a harness answer is never kept at the edge");
+  const v2 = await (await api.causeCatalogGET(get("/x"), "v2")).json() as { role: string };
+  assert.equal(v2.role, "archive");
+  assert.deepEqual(reads, [], "no Testnet or database read");
+  // Without the cookie the v3 harness page is not offered.
+  const quiet = publicRoutes(loadRegistry(), harness({ SALAPI_E2E_HARNESS: "1" }) as unknown as Record<string, unknown>);
+  assert.equal((await quiet.api.causeCatalogGET(get("/x"), "v3")).status, 404);
+});
+
+function causePage(registry: Registry, env: Record<string, string | undefined> = {}, phase?: string) {
+  const reads: Array<{ key: string; id: string }> = [];
+  const navigation = { redirect(path: string): never { throw new Error(`redirect ${path}`); }, notFound(): never { throw new Error("not found"); } };
+  const Detail = () => null;
+  const page = load<typeof import("../app/cause/[id]/page.tsx")>("../app/cause/[id]/page.tsx", {
+    react: React, "next/navigation": navigation, "@/lib/local-preview": { isLocalPreview: false },
+    "@/lib/prototype-campaign-route": { resolveCampaignRouteId }, "@/lib/prototype-causes": { PROTOTYPE_CAUSES: [] },
+    "@/lib/cause-v1-route": causeV1Route, "@/lib/cause-deployment": routeIds,
+    "@/lib/server/causeCampaignV1": strict("v1", {}),
+    "@/lib/server/causeCampaignV2": {
+      async publicCauseV2Detail(id: string, options: { deployment: { key: string; contractId: string; tokenSac: string } }) {
+        reads.push({ key: options.deployment.key, id });
+        return { ok: true, contractId: options.deployment.contractId, campaign: { id, title: `Cause ${id}`, config: { token: options.deployment.tokenSac } } };
+      },
+      async publicCauseV2Display() { return undefined; },
+    },
+    "@/lib/server/marketPrices": { async getMarketPrices() { return { status: "unavailable" }; } },
+    "@/lib/server/causeV2Activity": { publicCauseV2Activity: async () => ({}) }, "@/lib/cause-v2-activity": { CAUSE_V2_ACTIVITY_EMPTY: {} },
+    "@/lib/server/causeV2Reviews": { publicCauseV2Reviews: async () => ({}) }, "@/lib/cause-v2-reviews": { CAUSE_V2_REVIEWS_UNAVAILABLE: {} },
+    "@/lib/server/e2eHarness": harness(env, phase), "@/lib/server/causeDeployments": registry.causes,
+    "@/components/screens/CauseV1DetailScreen": { default: () => null }, "@/components/screens/PrototypeCauseDetailScreen": { default: () => null },
+    "@/components/screens/CauseV2DetailScreen": { default: Detail },
+  }, env);
+  const open = (id: string, query: Record<string, string> = {}) =>
+    page.default({ params: Promise.resolve({ id }), searchParams: Promise.resolve(query) }) as Promise<{ type: unknown; props: Record<string, unknown> }>;
+  return { open, reads, Detail, metadata: (id: string) => page.generateMetadata({ params: Promise.resolve({ id }) }) };
+}
+
+test("[C18] `/cause/<n>` stays a D4 campaign redirect; `v2-N` reads Cause v2 and `v3-N` the USDC deployment", async () => {
+  const app = causePage(pinnedRegistry());
+  await assert.rejects(app.open("6"), /redirect \/campaigns\?id=6$/);
+  assert.deepEqual(app.reads, [], "a bare id never reads a Cause v2 contract");
+  const v2 = await app.open("v2-5");
+  assert.equal(v2.type, app.Detail);
+  assert.equal(v2.props.routeId, "v2-5");
+  assert.equal(v2.props.contractId, IDS.v2);
+  const v3 = await app.open("v3-5", { tab: "proof" });
+  assert.equal(v3.props.routeId, "v3-5");
+  assert.equal(v3.props.contractId, pinnedRegistry().causes.requireCauseDeployment("v3").contractId, "addressable by link");
+  // The request cache is keyed by the full id: v2-5 and v3-5 are two reads, never one.
+  assert.deepEqual(app.reads, [{ key: "v2", id: "5" }, { key: "v3", id: "5" }]);
+  await assert.rejects(app.open("v2-5", { donate: "1" }), /redirect \/donate\/v2-5$/);
+  await assert.rejects(app.open("v3-5", { donate: "1" }), /redirect \/donate\/v3-5$/);
+  for (const bad of ["v3-0", "v3-05", "v4-5"]) await assert.rejects(app.open(bad), /not found/, bad);
+  assert.deepEqual(JSON.parse(JSON.stringify(await app.metadata("v3-5"))), { title: "Cause 5 · Salapi" });
+});
+
+test("[C21] an unpinned v3 route is not found, except the harness twin on dev and CI servers", async () => {
+  const unpinned = causePage(loadRegistry());
+  await assert.rejects(unpinned.open("v3-5"), /not found/);
+  assert.deepEqual(unpinned.reads, []);
+  const ci = causePage(loadRegistry(), { SALAPI_E2E_HARNESS: "1" });
+  const twin = await ci.open("v3-90001");
+  assert.equal(twin.props.routeId, "v3-90001");
+  assert.equal((twin.props.campaign as { config: { token: string } }).config.token, IDS.usdcSac);
+  assert.deepEqual(ci.reads, [], "the harness answers before the pin check, with no Testnet read");
+});
+
+const now = 2_000_000;
+const contractId = "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABSC4";
+function homeCause(id: string, createdAt: number): HomeCause {
+  return { id, title: `Cause ${id}`, category: "Medical", coverSrc: null, createdAt: String(createdAt), fundingDeadline: String(now + 86_400),
+    goal: "100000000", netTotal: "1000000", recentDonorCount: 0 };
+}
+async function withFetch<T>(answer: (url: string) => Response | Promise<Response>, run: () => Promise<T>): Promise<T> {
+  const original = globalThis.fetch;
+  globalThis.fetch = (async (input: RequestInfo | URL) => answer(String(input))) as typeof fetch;
+  try { return await run(); } finally { globalThis.fetch = original; }
+}
+
+test("[C8] Home with the rollout off: v1 and v2 exactly as before, the unlisted v3 catalog adds nothing", async () => {
+  const v2Page = (listing: Record<string, unknown> = { role: "current", listed: true }) =>
+    Response.json({ ok: true, ...listing, page: { contractId, now: String(now), nextOffset: null, causes: [homeCause("2", now - 50)] } });
+  // The server's listing for each page: Cause v1 and v2 answer `archive` together in `default`, `current` otherwise.
+  const answer = (v3: () => Response, v2Listing?: Record<string, unknown>) => (url: string) =>
+    url.startsWith("/api/public/cause-campaign-v1/") ? Response.json({ ok: true, ...(v2Listing ?? { role: "current", listed: true }),
+      page: { contractId, now: String(now), nextBefore: null, causes: [homeCause("1", now - 100)] } })
+      : url.startsWith("/api/public/cause-campaign-v3/") ? v3() : v2Page(v2Listing);
+  const unlisted = () => Response.json({ ok: true, role: "current", listed: false, page: { contractId, now: "0", nextOffset: null, causes: [] } });
+  const off = await withFetch(answer(unlisted), () => readPublicHomeCauses(new AbortController().signal));
+  assert.deepEqual(off.causes.map(cause => cause.id), ["v2-2", "1"]);
+  assert.equal(off.now, String(now));
+  // A v3 failure while it is not the main list changes nothing.
+  const failing = await withFetch(answer(() => new Response("{}", { status: 503 })), () => readPublicHomeCauses(new AbortController().signal));
+  assert.deepEqual(failing.causes.map(cause => cause.id), ["v2-2", "1"]);
+  // A v3 page that does not say `listed: true` (an old server, a fixture) is never shown.
+  const silent = await withFetch(answer(() => Response.json({ ok: true, page: { contractId, now: String(now), nextOffset: null,
+    causes: [homeCause("3", now - 10)] } })), () => readPublicHomeCauses(new AbortController().signal));
+  assert.deepEqual(silent.causes.map(cause => cause.id), ["v2-2", "1"]);
+  // In `default` Home keeps the current list only: v3; and its failure is an error then.
+  const listed = () => Response.json({ ok: true, role: "current", listed: true, page: { contractId, now: String(now), nextOffset: null, causes: [homeCause("3", now - 10)] } });
+  const flipped = await withFetch(answer(listed, { role: "archive", listed: true }), () => readPublicHomeCauses(new AbortController().signal));
+  assert.deepEqual(flipped.causes.map(cause => cause.id), ["v3-3"], "Cause v1 and v2 are earlier causes in default");
+  await assert.rejects(withFetch(answer(() => new Response("{}", { status: 503 }), { role: "archive", listed: true }),
+    () => readPublicHomeCauses(new AbortController().signal)));
+  assert.deepEqual(causeCatalogListing({}, "v2"), { role: "current", listed: true });
+  assert.deepEqual(causeCatalogListing({}, "v3"), { role: "current", listed: false });
+  assert.throws(() => homeListedCatalogs({ causes: [], now: "0", listing: { role: "current", listed: true } },
+    { causes: [], now: "0", listing: { role: "archive", listed: true } }, { error: new Error("v3 down") }), /v3 down/);
+});
+
+test("the LIVE strip asks each namespace for its own causes, and ticker rows name the deployment", async () => {
+  const seen: string[] = [];
+  const donations = await withFetch(url => {
+    seen.push(url);
+    const v3 = url.includes("cause-campaign-v3");
+    return Response.json({ ok: true, page: { deployment: v3 ? "v3" : "v2", now: String(now), causes: [{ id: "4", recentDonors: [
+      { id: "1", amountStroops: "50000000", createdAt: String(now - 5), display: { kind: "anonymous" } }] }] } });
+  }, () => readHomeRecentDonations([homeCause("v2-4", now - 1), homeCause("v3-4", now - 2), homeCause("7", now - 3)], new AbortController().signal));
+  assert.deepEqual(seen, ["/api/public/cause-campaign-v2/recent-donations?ids=4", "/api/public/cause-campaign-v3/recent-donations?ids=4"]);
+  assert.deepEqual([...donations.keys()], ["v2-4", "v3-4"], "v2-4 and v3-4 are two causes");
+  // A page from the other namespace is refused.
+  await assert.rejects(withFetch(() => Response.json({ ok: true, page: { deployment: "v2", now: String(now), causes: [] } }),
+    () => readHomeRecentDonations([homeCause("v3-4", now - 1)], new AbortController().signal)), /Recent donations unavailable/);
+});
+
+test("the Causes catalog reads v1, v2 and v3 and orders them by each page's role; v3 rows are keyed v3-N", () => {
+  const screen = source("../components/screens/CauseV1CausesScreen.tsx");
+  assert.match(screen, /readV2Catalog\(signal, "v2"\),\n\s+readV2Catalog\(signal, "v3"\)\.catch\(\(error: unknown\) => \(\{ error \}\)\)/);
+  assert.match(screen, /if \("error" in v3 && v2\.listing\.role === "archive"\) throw v3\.error;/);
+  assert.match(screen, /\.filter\(set => set\.listing\.listed\)/);
+  assert.match(screen, /causes\.sort\(\(a, b\) => rank\(a\) - rank\(b\) \|\|/);
+  assert.match(screen, /id: source === "v1" \? cause\.id : causeRouteId\(source, cause\.id\)/);
+  const browse = source("../components/screens/PrototypeCausesScreen.tsx");
+  assert.match(browse, /return !live \|\| causeV2RouteId\(id\) \? `\/cause\/\$\{id\}` : causeV1DetailPath\(id\);/);
+  assert.match(browse, /fetch\(`\/api\/public\/\$\{causeApiNamespace\(route\?\.key \?\? "v1"\)\}\/\$\{route \? route\.id : id\}`/);
+});
+
+test("every builder and route page names the deployment; the v3 namespace mirrors v2's routes", () => {
+  for (const route of ["catalog", "[id]", "[id]/proof/[stage]", "[id]/proof/[stage]/image", "metadata/[draftId]", "recent-donations", "featured-disaster"]) {
+    const v2 = source(`../app/api/public/cause-campaign-v2/${route}/route.ts`);
+    const v3 = source(`../app/api/public/cause-campaign-v3/${route}/route.ts`);
+    assert.equal(v3.replace(/"v3"/g, '"v2"').replace(/the USDC Cause v2 deployment \(route prefix v3\)/g, "Cause v2 (XLM), bound to CABBME… forever"), v2, route);
+    assert.match(v2, /"v2"\);\n\}\n$/, `${route}: v2 stays bound to Cause v2`);
+  }
+  for (const page of ["app/donate/[id]/page.tsx", "app/donate/[id]/review/page.tsx", "app/donate/[id]/success/page.tsx"])
+    assert.match(source(`../${page}`), /<CauseV2DonationRoute routeId=\{id\}/, page);
+  assert.match(source("../app/create/live/[id]/page.tsx"), /const route = causeActionRouteId\(raw, true\);/, "a bare id there is Cause v2, explicitly");
+  assert.match(source("../app/cause-v2/[id]/page.tsx"), /redirect\(`\/cause\/v2-\$\{id\}/, "the old alias keeps pointing at v2");
+  assert.match(source("../components/screens/CauseV2DonationRoute.tsx"), /const harness = causeV2HarnessDetail\(parsed\.routeId\);\n\s+const route = harness \? null : causeV2Route\(parsed\.routeId\);/);
+  // Proof evidence of a newer deployment lives under its key; Cause v2 keeps its paths.
+  const actions = source("../app/cause-v2-actions.ts");
+  assert.match(actions, /const prefix = route\.deployment\.key === "v2" \? "" : `\$\{route\.deployment\.key\}\/`;/);
+  assert.match(actions, /siteUrl\(`\/api\/public\/\$\{route\.deployment\.apiNamespace\}\/\$\{campaign\.id\}\/proof\/\$\{index\}`\)/);
+  // Expected metadata and proof URIs follow the deployment's namespace.
+  const server = source("../lib/server/causeCampaignV2.ts");
+  assert.match(server, /return siteUrl\(`\/api\/public\/\$\{namespace\}\/metadata\/\$\{draftId\}`\);/);
+  assert.match(server, /const expectedUri = siteUrl\(`\/api\/public\/\$\{deployment\.apiNamespace\}\/\$\{id\}\/proof\/\$\{stageIndex\}`\);/);
+  assert.match(server, /ref\?\.draftId !== record\.draftId \|\| ref\.namespace !== namespace/);
+});

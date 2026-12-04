@@ -1,34 +1,45 @@
 import { inboxCopy, type InboxPhrase } from "./i18n/inbox.ts";
+import { causeRouteId, type CauseV2RouteKey } from "./cause-deployment.ts";
 import type { WalletActivityItem } from "./wallet-activity.ts";
 
 /** One round icon per kind of notice (source `FeedIcon`). */
 export type InboxKind = "report" | "arisan" | "sent" | "received" | "donated" | "vault" | "room" | "topup" | "withdraw" | "payout" | "rate" | "live";
 
-/** A Cause v2 notice read from the chain for this wallet (`app/inbox-actions.ts`). */
+/** A Cause v2-WASM notice read from the chain for this wallet (`app/inbox-actions.ts`), as a { deployment, id } pair. */
 export type CauseNotice =
-  | { kind: "live"; campaignId: string; title: string; at: string }
-  | { kind: "rate"; campaignId: string; title: string; at: string; stage: number; stages: number };
+  | { kind: "live"; deployment: CauseV2RouteKey; campaignId: string; title: string; at: string }
+  | { kind: "rate"; deployment: CauseV2RouteKey; campaignId: string; title: string; at: string; stage: number; stages: number };
 
 /** Its row: "Rate the proof" opens the cause's proof and rating (source n0 → `/cause/<id>/feedback`), "is live" opens
  *  the cause (source `<title> is live` → `/cause/<id>`). */
 export function causeNoticeRow(notice: CauseNotice, locale: string): { title: string; subtitle: string; href: string; kind: InboxKind } {
+  const routeId = causeRouteId(notice.deployment, notice.campaignId);
   if (notice.kind === "rate") return {
     title: inboxCopy(locale, "{title} posted proof. Rate it", { title: notice.title }),
     subtitle: notice.stages > 1 ? inboxCopy(locale, "Stage {stage} of {stages} · You gave to this stage", { stage: String(notice.stage), stages: String(notice.stages) })
       : inboxCopy(locale, "You gave to this cause"),
-    href: `/cause/v2-${notice.campaignId}/feedback`, kind: "rate",
+    href: `/cause/${routeId}/feedback`, kind: "rate",
   };
   return { title: inboxCopy(locale, "{title} is live", { title: notice.title }), subtitle: inboxCopy(locale, "Your cause is open for donations"),
-    href: `/cause/v2-${notice.campaignId}`, kind: "live" };
+    href: `/cause/${routeId}`, kind: "live" };
 }
 
-/** The Cause v2 IDs this account gave to, from its confirmed donations, newest first. */
+/** A notice's row id: Cause v2 keeps the id it had before v3 existed; a v3 notice names its deployment. */
+export function causeNoticeEntryId(notice: CauseNotice): string {
+  const cause = notice.deployment === "v2" ? notice.campaignId : causeRouteId(notice.deployment, notice.campaignId);
+  return `cause:${notice.kind}:${cause}:${notice.kind === "rate" ? notice.stage : 0}`;
+}
+
+/** The Cause v2 route ids (`v2-5`) this account gave to, from its confirmed donations, newest first. Activity names a
+ *  Cause v2 gift by `causeVersion` 2; the USDC deployment's gifts join when Activity classifies them (PR-07). */
 export function donatedCauseV2Ids(items: readonly Pick<WalletActivityItem, "direction" | "context">[]): string[] {
   const ids: string[] = [];
   for (const item of items) {
     const context = item.context;
-    if (item.direction === "sent" && context?.type === "campaign-donation" && context.causeVersion === 2
-      && context.referenceId && /^[1-9]\d{0,19}$/.test(context.referenceId) && !ids.includes(context.referenceId)) ids.push(context.referenceId);
+    if (item.direction !== "sent" || context?.type !== "campaign-donation" || context.causeVersion !== 2
+      || !context.referenceId || !/^[1-9]\d{0,19}$/.test(context.referenceId)) continue;
+    const routeId = causeRouteId("v2", context.referenceId);
+    if (!ids.includes(routeId)) ids.push(routeId);
   }
   return ids;
 }

@@ -34,5 +34,6 @@ export function causeDeploymentsStub({ v1 = null, v2 = null, tokenXlmSac = "toke
     },
     causeDeploymentRole: (deployment: { key: string }) => deployment.key === "v1" ? "archive" : "current",
     causeDeploymentListed: (deployment: { key: string }) => deployment.key !== "v3",
+    causeDeploymentListingRole: () => "current",
   };
 }

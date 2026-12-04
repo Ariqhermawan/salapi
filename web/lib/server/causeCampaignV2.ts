@@ -86,13 +86,18 @@ export async function publicCauseV2Detail(idValue: unknown, options: { allowUnli
   }
 }
 
+/** The metadata link a cause of `namespace` commits on Stellar: `/api/public/<namespace>/metadata/<draftId>`. */
+function metadataUri(namespace: CauseDeployment["apiNamespace"], draftId: string) {
+  return siteUrl(`/api/public/${namespace}/metadata/${draftId}`);
+}
+
 export async function publicCauseV2Metadata(draftIdValue: unknown, deployment: CauseDeployment | null = xlmCauseV2()) {
   try {
     const contractId = await verifiedCauseDeployment(deployment);
     const stored = await readPublishedCauseV1Metadata(draftIdValue, contractId);
-    if (!stored.ok || stored.contractId !== contractId) throw new Error("Cause metadata is unavailable.");
+    if (!stored.ok || stored.contractId !== contractId || !deployment) throw new Error("Cause metadata is unavailable.");
     const metadata = JSON.parse(stored.metadataJson) as Record<string, unknown>;
-    const expectedUri = siteUrl(`/api/public/cause-campaign-v2/metadata/${stored.draftId}`);
+    const expectedUri = metadataUri(deployment.apiNamespace, stored.draftId);
     const detail = await publicCauseV2Detail(stored.campaignId, { allowUnlisted: true, deployment });
     if (!detail.ok || detail.contractId !== contractId || detail.campaign.id !== stored.campaignId
       || detail.campaign.metadataUri !== expectedUri || detail.campaign.metadataHash !== stored.metadataHash
@@ -109,13 +114,15 @@ export async function publicCauseV2Metadata(draftIdValue: unknown, deployment: C
 type CatalogPublication = Awaited<ReturnType<typeof readPublishedCauseV2CatalogMetadata>>["rows"][number];
 
 export function projectCauseV2CatalogCause(campaign: CauseV2Campaign, stored: CatalogPublication, contractId: string): CauseV2CatalogCause | null {
-  if (campaign.id !== stored.campaignId || stored.contractId !== contractId) return null;
+  // The namespace its metadata link must name comes from the pinned deployment of this contract.
+  const deployment = causeDeploymentByContract(contractId);
+  if (campaign.id !== stored.campaignId || stored.contractId !== contractId || deployment?.wasm !== 2) return null;
   const metadata = JSON.parse(stored.metadataJson) as Record<string, unknown>;
   const organizer = record(metadata.organizer) ? metadata.organizer : null;
   const beneficiary = record(metadata.beneficiary) ? metadata.beneficiary : null;
   const goal = publishedGoal(metadata.goal);
   const manifest = metadata.media;
-  const expectedUri = siteUrl(`/api/public/cause-campaign-v2/metadata/${stored.draftId}`);
+  const expectedUri = metadataUri(deployment.apiNamespace, stored.draftId);
   if (metadata.version !== 1 || metadata.draftId !== stored.draftId || metadata.contractId !== contractId
     || metadata.metadataUri !== expectedUri || campaign.metadataUri !== expectedUri
     || campaign.metadataHash !== stored.metadataHash || metadata.title !== campaign.title
@@ -155,8 +162,9 @@ export function projectCauseV2CatalogCause(campaign: CauseV2Campaign, stored: Ca
 
 async function verifiedCauseV2Publication(campaign: CauseV2Campaign, contractId: string) {
   try {
-    const draftId = causeV2DraftIdFromMetadataUri(campaign.metadataUri, siteUrl("/"));
-    const stored = draftId ? await readPublishedCatalogCause(contractId, draftId) : null;
+    const ref = causeV2DraftIdFromMetadataUri(campaign.metadataUri, siteUrl("/"));
+    const namespace = causeDeploymentByContract(contractId)?.apiNamespace;
+    const stored = ref && ref.namespace === namespace ? await readPublishedCatalogCause(contractId, ref.draftId) : null;
     const projected = stored && projectCauseV2CatalogCause(campaign, stored, contractId);
     return projected && stored ? { projected, metadata: JSON.parse(stored.metadataJson) as Record<string, unknown> } : null;
   } catch { return null; }
@@ -260,6 +268,7 @@ export async function publicCauseV2FeaturedDisaster(deployment: CauseDeployment 
   if (isLocalPreview) return { ok: false as const, error: "Local preview does not read the Testnet disaster feed." };
   try {
     const contractId = await verifiedCauseDeployment(deployment);
+    const namespace = deployment!.apiNamespace;
     const now = await readContract(contractId, "clock");
     if (typeof now !== "bigint" || now <= 0n) throw new Error("The Cause v2 clock is unavailable.");
     for (let pageNumber = 0; pageNumber < 20; pageNumber += 1) {
@@ -279,14 +288,14 @@ export async function publicCauseV2FeaturedDisaster(deployment: CauseDeployment 
         if (!isActiveDisasterCause(campaign, now)) continue;
 
         const origin = new URL(process.env.NEXT_PUBLIC_SITE_URL ?? "https://salapi.app").origin;
-        const draftId = causeV2DraftIdFromMetadataUri(campaign.metadataUri, origin);
-        const expectedUri = siteUrl(`/api/public/cause-campaign-v2/metadata/${record.draftId}`);
+        const ref = causeV2DraftIdFromMetadataUri(campaign.metadataUri, origin);
+        const expectedUri = metadataUri(namespace, record.draftId);
         const organizer = metadata.organizer && typeof metadata.organizer === "object" && !Array.isArray(metadata.organizer)
           ? metadata.organizer as Record<string, unknown> : null;
         const beneficiary = metadata.beneficiary && typeof metadata.beneficiary === "object" && !Array.isArray(metadata.beneficiary)
           ? metadata.beneficiary as Record<string, unknown> : null;
         const manifest = metadata.media;
-        if (draftId !== record.draftId || campaign.metadataUri !== expectedUri || campaign.metadataHash !== record.metadataHash
+        if (ref?.draftId !== record.draftId || ref.namespace !== namespace || campaign.metadataUri !== expectedUri || campaign.metadataHash !== record.metadataHash
           || metadata.title !== campaign.title || metadata.category !== campaign.category || metadata.summary !== campaign.summary
           || !organizer || organizer.wallet !== campaign.config.creator || !beneficiary
           || beneficiary.wallet !== campaign.config.beneficiary || typeof beneficiary.location !== "string"
@@ -476,10 +485,11 @@ async function readVerifiedCauseV2Proof(idValue: unknown, stageValue: unknown, d
     if (id === null || typeof stageValue !== "string" || !/^(?:0|[1-5])$/.test(stageValue)) return unavailable;
     const stageIndex = Number(stageValue);
     const result = await publicCauseV2Detail(id.toString(), { allowUnlisted: true, deployment });
-    if (!result.ok) return unavailable;
+    if (!result.ok || !deployment) return unavailable;
     const stage = result.campaign.stages[stageIndex];
-    const expectedUri = siteUrl(`/api/public/cause-campaign-v2/${id}/proof/${stageIndex}`);
-    const expectedImageUrl = siteUrl(`/api/public/cause-campaign-v2/${id}/proof/${stageIndex}/image`);
+    // The proof links this namespace commits on Stellar (`cause-campaign-v3/<id>/proof/<stage>` for a USDC cause).
+    const expectedUri = siteUrl(`/api/public/${deployment.apiNamespace}/${id}/proof/${stageIndex}`);
+    const expectedImageUrl = siteUrl(`/api/public/${deployment.apiNamespace}/${id}/proof/${stageIndex}/image`);
     if (!stage?.proofHash || stage.proofUri !== expectedUri) return unavailable;
 
     const { data, error } = await createSupabaseAdmin().from(PROOF_TABLE)

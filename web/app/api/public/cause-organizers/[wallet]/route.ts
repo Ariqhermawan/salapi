@@ -5,14 +5,19 @@ import { publicCauseOrganizer } from "@/lib/server/causeOrganizer";
 export const dynamic = "force-dynamic";
 const headers = { "Cache-Control": "no-store" };
 // Browsers always ask again (no-store); Vercel's edge may answer from a copy up to 10 s old (30 s while it refreshes),
-// so a burst of visitors does not each wait on the same Testnet reads. Only verified (ok) pages are kept.
+// so a burst of visitors does not each wait on the same Testnet reads. Only verified answers are kept: an
+// "unavailable" one (a failed or timed-out read, or one refused because the bounded reads were full) never is.
 const edge = { ...headers, "Vercel-CDN-Cache-Control": "max-age=10, stale-while-revalidate=20" };
 
+/** No query: the summary a cause page's organizer row reads. `scope=peek`: the same summary for Home's peek, from a
+ *  smaller share of the bounded reads. `scope=profile`: the full profile with written reviews. */
 export async function GET(request: Request, { params }: { params: Promise<{ wallet: string }> }) {
   const { wallet } = await params;
   if (isLocalPreview || !StrKey.isValidEd25519PublicKey(wallet)) return new Response(null, { status: 404, headers });
   const query = new URL(request.url).searchParams;
-  if (query.size > 1 || (query.size === 1 && query.get("scope") !== "profile")) return new Response(null, { status: 400, headers });
-  const { handle, rating, profile, photoUrl = null } = await publicCauseOrganizer(wallet);
-  return Response.json(query.size ? { handle, rating, profile, photoUrl } : { handle, rating, photoUrl }, { headers: profile !== null || !query.size ? edge : headers });
+  const scope = query.get("scope");
+  if (query.size > 1 || (query.size === 1 && scope !== "profile" && scope !== "peek")) return new Response(null, { status: 400, headers });
+  const { handle, rating, profile, photoUrl = null } = await publicCauseOrganizer(wallet, scope === "profile" || scope === "peek" ? scope : "summary");
+  return Response.json(scope === "profile" ? { handle, rating, profile, photoUrl } : { handle, rating, photoUrl },
+    { headers: profile ? edge : headers });
 }

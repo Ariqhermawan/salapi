@@ -707,7 +707,7 @@ test("planFlowExit: arrive, replace and cold cases", () => {
 test("screens end their flows through useExitFlow and sign-in hands over by replacing", () => {
   const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
   const donate = read("../components/screens/CauseV2DonationScreen.tsx");
-  assert.match(donate, /const toCause = \(\) => exitFlow\(FLOW_EXITS\.donate\(campaign\.id\), \{ refresh: true \}\);/);
+  assert.match(donate, /const toCause = \(\) => exitFlow\(FLOW_EXITS\.donate\(routeId\), \{ refresh: true \}\);/);
   assert.match(donate, /data-testid="cause-v2-donation-done" onClick=\{toCause\}/);
   assert.doesNotMatch(donate, /href=\{detailPath\} replace/);
   assert.match(donate, /exitFlow\(FLOW_EXITS\.donateAmount\(id, amountStep\)\)/);

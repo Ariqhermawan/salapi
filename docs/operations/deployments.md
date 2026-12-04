@@ -74,31 +74,106 @@ The [public acceptance archive](../evidence/disaster-v4-testnet-acceptance.json)
 includes the upload/deploy, contribution, assignment, acceptance, approval,
 early-execution rejection, final execution receipts, and final balance reads.
 
-## USDC deployments — Cause v2 · USDC and Disaster Vault v4 · USDC (template, not deployed)
+## USDC deployments — Cause v2 · USDC and Disaster Vault v4 · USDC (deployed 4 Dec 2026, pinned)
 
-**Status: not deployed.** Nothing below is configured in the app. Fill in this
-section from the deploy and read-back output, then pin the ids in a separate
-code change (PR-06). The XLM deployments `CABBME6V…RD6Z` and `CB76BBGX…C4VK`
-stay live and unchanged as read-only archives.
+**Status: deployed on Stellar Testnet on 4 Dec 2026 and pinned in code (PR-06)** as
+`CONTRACTS.disasterV4Usdc` and `CONTRACTS.causeCampaignV3Usdc` (`web/lib/server/stellar.ts`), the registry
+entries `usdc-v4` (`web/lib/server/vaultDeployments.ts`) and `v3` (`web/lib/server/causeDeployments.ts`). No contract
+id comes from the environment. With `SALAPI_USDC_ROLLOUT` unset (`off`) nothing users see or do changes: the USDC
+cause is addressable by link (`/cause/v3-N`, `/api/public/cause-campaign-v3/…`), listed nowhere, and no write path
+selects it (new causes stay on Cause v2, contributions on CB76, a gift or goal edit on a v3 route is refused until
+PR-08/PR-09 add exact USDC amounts). The XLM deployments `CABBME6V…RD6Z` and `CB76BBGX…C4VK` stay live and unchanged
+as the read-only archives.
 
-Both instances reuse the installed, audited bytecode with `--wasm-hash`; nothing
-is rebuilt or uploaded. The constructors have no admin, setter or upgrade, so a
-wrong argument is permanent: a deployment whose read-back has any `FAIL` is
-never pinned. Deploy a fresh instance with the right arguments instead.
-Deploy only with the authority Ariq names (`CLAUDE.md` §0).
+Both instances reuse the installed, audited bytecode with `--wasm-hash`; nothing was rebuilt or uploaded. The
+constructors have no admin, setter or upgrade, so these arguments are permanent. A Testnet reset or any different id
+is a new deployment and a new code change through this same process (design R18).
 
-| Item | Disaster Vault v4 · USDC (deploy first) | Cause Campaign v2 · USDC (deploy second) |
+| Item | Disaster Vault v4 · USDC (deployed first) | Cause Campaign v2 · USDC (deployed second; route prefix `v3`) |
 |---|---|---|
-| Contract | `C…` (fill in) | `C…` (fill in) |
-| WASM hash | `001feb5e6b07183a08a191eba57797c264f1cedf197ef29183960965cb298f74` | `5ac646be1c1d2b263ca231902948d0332fc7399ceaf32c5f365e4a59abc3d851` (same as `CABBME…`) |
-| Deploy transaction | (fill in) | (fill in) |
-| Ledger | (fill in) | (fill in) |
-| Deployer (`STELLAR_SOURCE`, no privilege) | `G…` (fill in) | `G…` (fill in) |
+| Contract | `CCYTNWESB6MJ6U3EJSHQR7YFZ7OIDDX2V6JIVO2BYOWDAFC3EJOLIU75` | `CAJB74NEZWTK5HIDNXIY3R5CCSZQ74IPWRCESQMK2BZCC7JUOV35TLBH` |
+| WASM hash | `001feb5e6b07183a08a191eba57797c264f1cedf197ef29183960965cb298f74` (same as `CB76…`) | `5ac646be1c1d2b263ca231902948d0332fc7399ceaf32c5f365e4a59abc3d851` (same as `CABBME…`) |
+| Deploy transaction | `56ee5ac8f153a42ccd47a24e61de6329e7c34d35fa3a63133d91e41e8c984883` | `cb84e9c9fdb626e5c32e2a78dc9083cf1bfa9c73d0dfdf86939f97fe658cb4ce` |
+| Ledger (close time) | 6069842 (2026-12-04T08:27:37Z) | 6069852 (2026-12-04T08:28:27Z) |
+| Deployer (`STELLAR_SOURCE` alias `salapi-usdc-deployer-20261204`, Friendbot-funded, no privilege) | `GAPEMHMEIJOVXARK3N6SKGSZ26WFAZTEIZT7W3FNSFFVCY5DJRRO2ZHQ` | the same |
 | Token | Circle Testnet USDC SAC `CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA` | the same USDC SAC |
-| Other constructor arguments | `signers` = three guardian `G…` (owner Q1), `cap_bps` = 2000, `timelock_ledgers` = 20 | `vault` = the USDC vault above (never `CB76…`), `salapi` = `G…` with an authorized USDC trustline (owner Q2), `attestor` = 64-hex public key (owner Q3) |
-| Read-back (`verify-usdc-deployments.mts`) | (paste the PASS/FAIL lines) | (paste the PASS/FAIL lines) |
+| Other constructor arguments | `signers` = `GCKPTUOISOI6VOSAJGOX2IWALAKNLL2VSWA3H6HRD4DOVPE3XCPBJUTG`, `GAYGDYJRVVIHTKV67E2IAY2HAO5G77PACNYER3U3E6RRHYDMFLPAE6XS`, `GCCQUSARIYYSRCSDY5IKOX4CPP6MJT3SEQOEOC7Q5X5JPWJTCSWOKMGE` (the three `CB76…` guardians; the owner confirmed the reuse on 4 Dec 2026), `cap_bps` = 2000, `timelock_ledgers` = 20 | `vault` = `CCYTNWESB6MJ6U3EJSHQR7YFZ7OIDDX2V6JIVO2BYOWDAFC3EJOLIU75` (never `CB76…`), `salapi` = `GBNLHGO5OMUC32EQYVU5NQBS5MHTO63VJWZU7UJV4G2R3ZSSLMC47SAT` (the withdraw-fee wallet, authorized USDC trustline), `attestor` = `72e5f78c03a394a88329a2856bb0cd8375bb41e1552921cec8314f939772a1c7` (`GBZOL54M…OBN5`, the same key as `CABBME…`; the app signs with `CAUSE_CAMPAIGN_V2_ATTESTOR_SECRET`) |
+| Read-back at deploy | 17 PASS · 0 FAIL (vault script, ledger 6069842) | 27 PASS · 0 FAIL (cause script, ledger 6069852) |
+| State at deploy | `paused: true`, balance 0, `next_id` 1; unpaused later by two guardians (runbook §3.5, after PR-10) | `NextId` 1 (no cause yet) |
 
-Procedure (runbook §3.1–3.4 of the USDC migration design). Run it from the
+The constructor arguments above were also read back from both deploy transactions on Horizon (the cause's `vault`,
+`token` and `salapi` decode to the values shown).
+
+**Storage lifetimes (TTL).** At deploy the two instances were live only until ledgers 6,190,801 (vault) and 6,190,811
+(cause), about 11 Dec 2026, and the WASM code entries until 6,540,682 and 6,532,958. On 4 Dec 2026 the lead extended
+all four with `stellar contract extend --ledgers-to-extend 500000` (source `salapi-usdc-deployer-20261204`; it pays the
+fee only and gets no privilege):
+
+| Entry | Live until ledger | Extend transaction |
+|---|---|---|
+| Disaster Vault v4 · USDC instance `CCYTNW…LIU75` | 6575455 | `0093a27bfc1f3e97a3b8e1e8387485a6ed20b85aceb023ab420ea8c174c5c7f0` |
+| Cause v2 · USDC instance `CAJB74…TLBH` | 6575456 | `97cf84754e1cc0282f4caf67a7e7ce5c069b662022855f350bf33ae3dd08da29` |
+| Vault v4 WASM `001feb5e…8f74` | 6575457 | `90d86577c13391678ac7b3ee5ede0cdbada700d747d5080f006f6007197f70c4` |
+| Cause v2 WASM `5ac646be…d851` | 6575458 | `eb52e008ff7331c1f6d445a214d87aacf0ecf9d9c28ca373211ecc44606e0127` |
+
+A read-only read-back at ledger 6075491 (2026-12-04T16:18:22Z) shows exactly these four values (27 PASS · 0 FAIL).
+That is about 500,000 ledgers, roughly 28–34 days depending on ledger close time, so early January 2027. **The lead
+extends them again before then.** An archived instance would stop every read and write of the USDC cause and vault
+until it is restored.
+
+Read-back for PR-06, before pinning (read-only: simulation, `getLedgerEntries` and Horizon GETs; nothing signed):
+
+```bash
+(cd web && node --experimental-strip-types scripts/verify-usdc-deployments.mts \
+  --vault CCYTNWESB6MJ6U3EJSHQR7YFZ7OIDDX2V6JIVO2BYOWDAFC3EJOLIU75 \
+  --signers '["GCKPTUOISOI6VOSAJGOX2IWALAKNLL2VSWA3H6HRD4DOVPE3XCPBJUTG","GAYGDYJRVVIHTKV67E2IAY2HAO5G77PACNYER3U3E6RRHYDMFLPAE6XS","GCCQUSARIYYSRCSDY5IKOX4CPP6MJT3SEQOEOC7Q5X5JPWJTCSWOKMGE"]' \
+  --cause CAJB74NEZWTK5HIDNXIY3R5CCSZQ74IPWRCESQMK2BZCC7JUOV35TLBH \
+  --fee-receiver GBNLHGO5OMUC32EQYVU5NQBS5MHTO63VJWZU7UJV4G2R3ZSSLMC47SAT \
+  --attestor 72e5f78c03a394a88329a2856bb0cd8375bb41e1552921cec8314f939772a1c7 --vault-state-info)
+```
+
+```text
+Read-back of the USDC deployments (runbook §3.4) · Stellar Testnet · read-only, nothing is signed or submitted
+PASS  RPC network passphrase is Testnet  ·  Test SDF Network ; September 2015
+PASS  Horizon network passphrase is Testnet  ·  Test SDF Network ; September 2015
+INFO  Latest ledger (Horizon)  ·  6072906 closed 2026-12-04T12:42:57Z
+PASS  Asset(USDC, issuer).contractId(TESTNET) == pinned USDC SAC  ·  CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA
+PASS  USDC SAC decimals() == 7  ·  7
+PASS  USDC issuer auth_required=false  ·  contracts receive USDC without authorization
+PASS  USDC issuer auth_clawback_enabled=false  ·  escrow cannot fall out of step through clawback
+INFO  USDC issuer auth_revocable  ·  true: Circle can freeze any holder, including these contracts
+PASS  Vault v4 WASM code entry is live  ·  live until ledger 6540682 (467776 ledgers, about 27 days)
+PASS  Cause v2 WASM code entry is live  ·  live until ledger 6532958 (460052 ledgers, about 26 days)
+PASS  Fee receiver holds an authorized USDC trustline  ·  GBNLHGO5OMUC32EQYVU5NQBS5MHTO63VJWZU7UJV4G2R3ZSSLMC47SAT · authorized · headroom 922337203685.4775807 USDC (limit 922337203685.4775807, balance 0.0000000, buying liabilities 0.0000000)
+PASS  Attestor account is funded  ·  GBZOL54MAORZJKEDFGRIK25QZWBXLO2B4FKSSIOOZAYU7E4XOKQ4OBN5 · 9999.0000000 XLM spendable (balance 10000.0000000, reserve 1.0000000, selling liabilities 0.0000000)
+PASS  Vault instance runs the audited WASM  ·  001feb5e6b07183a08a191eba57797c264f1cedf197ef29183960965cb298f74
+INFO  Vault instance TTL  ·  live until ledger 6190801
+PASS  Vault version() == 4  ·  4
+PASS  Vault config().token == USDC SAC  ·  CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA
+PASS  Vault config().cap_bps == 2000  ·  2000
+PASS  Vault config().timelock_ledgers == 20  ·  20
+PASS  Vault config().signers are 3 distinct accounts  ·  GCKPTUOISOI6VOSAJGOX2IWALAKNLL2VSWA3H6HRD4DOVPE3XCPBJUTG, GAYGDYJRVVIHTKV67E2IAY2HAO5G77PACNYER3U3E6RRHYDMFLPAE6XS, GCCQUSARIYYSRCSDY5IKOX4CPP6MJT3SEQOEOC7Q5X5JPWJTCSWOKMGE
+PASS  Vault signers == the confirmed guardians  ·  same three addresses
+INFO  Vault status()  ·  paused true · balance 0 · epoch 0 · next_id 1
+PASS  Cause instance runs the audited WASM  ·  5ac646be1c1d2b263ca231902948d0332fc7399ceaf32c5f365e4a59abc3d851
+INFO  Cause instance TTL  ·  live until ledger 6190811
+PASS  Cause version() == 2  ·  2
+PASS  Cause token() == USDC SAC  ·  CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA
+PASS  Cause payout_attestation_key() == attestor  ·  72e5f78c03a394a88329a2856bb0cd8375bb41e1552921cec8314f939772a1c7
+PASS  Cause storage Token == USDC SAC  ·  CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA
+PASS  Cause storage Vault == the given vault  ·  CCYTNWESB6MJ6U3EJSHQR7YFZ7OIDDX2V6JIVO2BYOWDAFC3EJOLIU75
+PASS  Cause storage Salapi == fee receiver  ·  GBNLHGO5OMUC32EQYVU5NQBS5MHTO63VJWZU7UJV4G2R3ZSSLMC47SAT
+PASS  Cause storage Attestor == attestor  ·  72e5f78c03a394a88329a2856bb0cd8375bb41e1552921cec8314f939772a1c7
+PASS  Cause storage NextId == 1 (fresh)  ·  1
+PASS  Cause token == vault token (fees land in a vault that accounts for them)  ·  CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA
+
+Summary: 27 PASS · 0 FAIL · 0 WARN · 5 INFO
+```
+
+Re-run the same read-back with `--skip-fresh-state` once the vault is unpaused or the cause has campaigns: it then
+reports both contracts' state as information instead of expecting a fresh deployment.
+
+How they were deployed, kept for a redeploy after a Testnet reset (runbook §3.1–3.4 of the USDC migration design). Run it from the
 repository root in one shell. Every step before `--execute` is read-only.
 Unlike the runbook's sketch, both scripts are dry runs unless `--execute` is
 given, and they deploy with explicit `--rpc-url`/`--network-passphrase`

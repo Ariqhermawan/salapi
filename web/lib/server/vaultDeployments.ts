@@ -10,7 +10,8 @@ import { usdcForUser } from "@/lib/server/usdcRollout";
  *
  * - `legacy-v4`: CB76… (XLM). It still honors DISASTER_V4_CONTRACT exactly as disasterV4Id() did, so CI keeps
  *   disabling it with `not-a-contract`.
- * - `usdc-v4`: the USDC vault, a pinned constant only (no environment value). Not pinned until PR-06.
+ * - `usdc-v4`: the USDC vault CCYTNW…, a pinned constant only (no environment value), pinned by PR-06. Screens keep
+ *   reading `legacy-v4` until PR-10; a contribution to `usdc-v4` is refused until then.
  *
  * [C3] Every vault action takes a VaultKey and resolves it here; a client never supplies a contract id.
  */
@@ -29,8 +30,7 @@ export type VaultDeployment = Readonly<{
 function vaultDeploymentEntries(): readonly VaultDeployment[] {
   return [
     { key: "legacy-v4", contractId: disasterV4Id(), asset: "XLM", tokenSac: CONTRACTS.tokenXlmSac, causeKey: "v2" },
-    // PR-06 pins CONTRACTS.disasterV4Usdc here.
-    { key: "usdc-v4", contractId: null, asset: "USDC", tokenSac: CONTRACTS.tokenUsdcSac, causeKey: "v3" },
+    { key: "usdc-v4", contractId: CONTRACTS.disasterV4Usdc, asset: "USDC", tokenSac: CONTRACTS.tokenUsdcSac, causeKey: "v3" },
   ];
 }
 

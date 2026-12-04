@@ -8,6 +8,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } f
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { RiArrowRightSLine } from "@remixicon/react";
+import { causeStorageId, causeV2LinkId } from "@/lib/cause-deployment";
 import type { CauseV2Campaign } from "@/lib/cause-campaign-v2";
 import { CAUSE_V2_EDIT_WINDOW_SECONDS, CAUSE_V2_STORY_MAX, CAUSE_V2_STORY_MIN, CAUSE_V2_TITLE_MAX } from "@/lib/cause-v2-edit";
 import { createSupabaseBrowser } from "@/lib/supabase/client";
@@ -67,7 +68,9 @@ function parseCents(text: string): number | null {
   return Number(whole) * 100 + Number(fraction.padEnd(2, "0"));
 }
 
-export default function CauseV2EditScreen({ campaign, section, goalUsdCents, payoutUsername, story, owner }: {
+export default function CauseV2EditScreen({ routeId: routeIdProp, campaign, section, goalUsdCents, payoutUsername, story, owner }: {
+  /** The cause in full (`v2-5`, `v3-5`) for every edit, link and flash note [C2]. */
+  routeId: string;
   campaign: CauseV2Campaign; section: "edit" | "goal"; goalUsdCents: number | null; payoutUsername: string | null; story: string | null;
   owner: boolean;
 }) {
@@ -76,7 +79,9 @@ export default function CauseV2EditScreen({ campaign, section, goalUsdCents, pay
   const c = useMemo(() => causeOrganizerCopy(locale), [locale]);
   const known = (text: string) => causeOrganizerText(locale, text);
   const { prices } = useMarketPrices();
-  const hubPath = `/manage/v2-${campaign.id}`;
+  const routeId = causeV2LinkId(routeIdProp);
+  const storageId = causeStorageId(routeId);
+  const hubPath = `/manage/${routeId}`;
   const back = useGoBack(section === "goal" ? `${hubPath}/edit` : hubPath);
   // A saved goal goes back to Details (source EditGoal32c `back()`), not a second Details on top of the goal form.
   const exitFlow = useExitFlow();
@@ -102,22 +107,22 @@ export default function CauseV2EditScreen({ campaign, section, goalUsdCents, pay
   useEffect(() => { setFrame(document.querySelector<HTMLElement>(".sl-app-frame")); }, []);
   useEffect(() => {
     try {
-      const flash = sessionStorage.getItem(flashKey(campaign.id));
-      sessionStorage.removeItem(flashKey(campaign.id));
+      const flash = sessionStorage.getItem(flashKey(storageId));
+      sessionStorage.removeItem(flashKey(storageId));
       if (flash) toast(flash);
     } catch { /* optional */ }
-  }, [campaign.id, toast]);
+  }, [storageId, toast]);
 
   // An edit left in flight blocks a second one until its ledger result is read back.
   useEffect(() => {
     if (!owner) return;
     let cancelled = false;
-    void causeV2PendingEdit(campaign.id).then(result => {
+    void causeV2PendingEdit(routeId).then(result => {
       if (cancelled || !result.ok || !result.pending) return;
       setPendingHash(result.pending.transactionHash); setPendingLink(result.pending.link);
     }).catch(() => undefined);
     return () => { cancelled = true; };
-  }, [campaign.id, owner]);
+  }, [routeId, owner]);
 
   const done = useCallback((message: string) => { toast(message); router.refresh(); }, [router, toast]);
 
@@ -157,7 +162,7 @@ export default function CauseV2EditScreen({ campaign, section, goalUsdCents, pay
     if (!field || busy || pendingHash) return;
     setBusy(true); setError("");
     try {
-      const prepared = await causeV2PrepareMetadataEdit(campaign.id, field === "title" ? { title: text } : { story: text });
+      const prepared = await causeV2PrepareMetadataEdit(routeId, field === "title" ? { title: text } : { story: text });
       if (!prepared.ok) { setError(known(prepared.error)); return; }
       const result = await causeV2ConfirmMetadataEdit(prepared.intentId);
       if (settle(result, field === "title" ? c("Title updated") : c("Story updated"))) setField(null);
@@ -174,18 +179,18 @@ export default function CauseV2EditScreen({ campaign, section, goalUsdCents, pay
     setBusy(true); setError("");
     let uploaded = "";
     try {
-      const ticket = await causeV2CreateCoverEditTicket(campaign.id, photo.type, photo.size);
+      const ticket = await causeV2CreateCoverEditTicket(routeId, photo.type, photo.size);
       if (!ticket.ok) throw new Error(ticket.error);
       uploaded = ticket.path;
       const sent = await createSupabaseBrowser().storage.from("cause-campaign-v1-media")
         .uploadToSignedUrl(ticket.path, ticket.token, photo, { contentType: photo.type, upsert: false });
       if (sent.error) throw new Error("The cause cover could not be uploaded. Try again.");
-      const prepared = await causeV2PrepareMetadataEdit(campaign.id, {}, { path: ticket.path, type: ticket.type, size: ticket.size });
+      const prepared = await causeV2PrepareMetadataEdit(routeId, {}, { path: ticket.path, type: ticket.type, size: ticket.size });
       uploaded = "";
       if (!prepared.ok) throw new Error(prepared.error);
       settle(await causeV2ConfirmMetadataEdit(prepared.intentId), c("Cover photo updated"));
     } catch (failure) {
-      if (uploaded) await causeV2DiscardCoverEditAsset(campaign.id, uploaded).catch(() => undefined);
+      if (uploaded) await causeV2DiscardCoverEditAsset(routeId, uploaded).catch(() => undefined);
       setError(known(failure instanceof Error ? failure.message : "The cause cover could not be updated."));
     } finally { setBusy(false); }
   }
@@ -202,11 +207,11 @@ export default function CauseV2EditScreen({ campaign, section, goalUsdCents, pay
     if (busy || pendingHash || goalCents === null || goalProblem) return;
     setBusy(true); setError("");
     try {
-      const prepared = await causeV2PrepareGoalEdit(campaign.id, goalText);
+      const prepared = await causeV2PrepareGoalEdit(routeId, goalText);
       if (!prepared.ok) { setError(known(prepared.error)); return; }
       const result = await causeV2ConfirmGoalEdit(prepared.intentId);
       if (result.ok) {
-        try { sessionStorage.setItem(flashKey(campaign.id), c("Goal is now {goal}", { goal: formatUsdCents(prepared.goalUsdCents) })); } catch { /* optional */ }
+        try { sessionStorage.setItem(flashKey(storageId), c("Goal is now {goal}", { goal: formatUsdCents(prepared.goalUsdCents) })); } catch { /* optional */ }
         exitFlow(FLOW_EXITS.step(`${hubPath}/edit`, window.location.pathname), { refresh: true }); return;
       }
       settle(result, "");

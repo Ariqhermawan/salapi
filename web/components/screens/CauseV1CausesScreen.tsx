@@ -5,8 +5,9 @@ import PrototypeCausesScreen from "@/components/screens/PrototypeCausesScreen";
 import { useMarketPrices } from "@/components/MarketPricesProvider";
 import { validateMarketPrices, type MarketPriceResult } from "@/lib/market-prices";
 import type { CauseV1CatalogCause, CauseV1CatalogResult } from "@/lib/cause-v1-catalog";
-import type { CauseV2CatalogCause, CauseV2CatalogResult } from "@/lib/cause-v2-catalog";
-import { CAUSE_V2_CATALOG_PAGE_SIZE } from "@/lib/cause-v2-catalog";
+import type { CauseCatalogListing, CauseV2CatalogCause, CauseV2CatalogResult } from "@/lib/cause-v2-catalog";
+import { CAUSE_V2_CATALOG_PAGE_SIZE, causeCatalogListing } from "@/lib/cause-v2-catalog";
+import { causeApiNamespace, causeRouteId, type CauseV2RouteKey } from "@/lib/cause-deployment";
 import { causeBrowseStatus } from "@/lib/donate-catalog";
 import { causeCardAmounts } from "@/lib/ui/cause-amounts";
 import { organizerRating, type RatingTotals } from "@/lib/organizer-rating";
@@ -16,7 +17,9 @@ import { usePublicAccountPhotos } from "@/lib/ui/usePublicAccountPhotos";
 const MAX_CATALOG_PAGES = 20;
 const MAX_CAUSES = MAX_CATALOG_PAGES * 20 * 2;
 const CAUSE_STATES = new Set(["Funding", "Scheduled", "AwaitingProof", "InReview", "Approved", "Refundable", "Released", "Closed"]);
-type CatalogRow = { source: "v1" | "v2"; cause: CauseV2CatalogCause };
+/** One row of one namespace: rows are keyed `${source}-${id}`, never merged into one id space (v2-5 is not v3-5). */
+type CatalogRow = { source: "v1" | CauseV2RouteKey; role: CauseCatalogListing["role"]; cause: CauseV2CatalogCause };
+type NamespaceCatalog<T> = { causes: T[]; now: string; listing: CauseCatalogListing };
 
 function object(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === "object" && !Array.isArray(value);
@@ -64,12 +67,13 @@ function validV2Page(value: unknown): value is Extract<CauseV2CatalogResult, { o
     && Array.isArray(value.causes) && value.causes.every(cause => catalogCause(cause, true));
 }
 
-async function readV1Catalog(signal: AbortSignal) {
+async function readV1Catalog(signal: AbortSignal): Promise<NamespaceCatalog<CauseV1CatalogCause>> {
   const causes: CauseV1CatalogCause[] = [];
   const seen = new Set<string>();
   let contractId = "";
   let now = "0";
   let before = "0";
+  let listing: CauseCatalogListing | null = null;
   for (let pageNumber = 0; pageNumber < MAX_CATALOG_PAGES; pageNumber++) {
     const response = await fetch(`/api/public/cause-campaign-v1/catalog?before=${before}&scope=browse`, {
       credentials: "same-origin", cache: "no-store", redirect: "error", signal,
@@ -80,6 +84,7 @@ async function readV1Catalog(signal: AbortSignal) {
     if (!object(body) || body.ok !== true || !validPage(body.page))
       throw new Error(object(body) && body.ok === false && typeof body.error === "string"
         ? body.error : "The Causes catalog could not be verified. Refresh and try again.");
+    listing ??= causeCatalogListing(body, "v1");
     const page = body.page;
     if (contractId && page.contractId !== contractId) throw new Error("The Causes catalog changed while loading. Refresh and try again.");
     contractId = page.contractId;
@@ -90,7 +95,7 @@ async function readV1Catalog(signal: AbortSignal) {
       causes.push(cause);
     }
     if (causes.length > MAX_CAUSES) throw new Error("The Causes catalog is larger than the supported page window.");
-    if (page.nextBefore === null) return { causes, now };
+    if (page.nextBefore === null) return { causes, now, listing };
     if (page.nextBefore === "0" || (before !== "0" && BigInt(page.nextBefore) >= BigInt(before)))
       throw new Error("The Causes catalog cursor did not advance.");
     before = page.nextBefore;
@@ -98,19 +103,23 @@ async function readV1Catalog(signal: AbortSignal) {
   throw new Error("The Causes catalog has more pages than can be loaded safely. Narrow your search and retry.");
 }
 
-async function readV2Catalog(signal: AbortSignal) {
+/** One Cause v2-WASM namespace (`v2` XLM, `v3` USDC). An unlisted one answers an empty page that is not read further. */
+async function readV2Catalog(signal: AbortSignal, key: CauseV2RouteKey): Promise<NamespaceCatalog<CauseV2CatalogCause>> {
   const causes: CauseV2CatalogCause[] = [];
   const seen = new Set<string>();
   let contractId = "";
   let now = "0";
   let offset = 0;
+  let listing: CauseCatalogListing | null = null;
   for (let pageNumber = 0; pageNumber < MAX_CATALOG_PAGES; pageNumber++) {
-    const response = await fetch(`/api/public/cause-campaign-v2/catalog?offset=${offset}&scope=browse`, {
+    const response = await fetch(`/api/public/${causeApiNamespace(key)}/catalog?offset=${offset}&scope=browse`, {
       credentials: "same-origin", cache: "no-store", redirect: "error", signal,
       headers: { Accept: "application/json" },
     });
     if (!response.ok) throw new Error("The Causes catalog is unavailable. Refresh and try again.");
     const body: unknown = await response.json();
+    listing ??= causeCatalogListing(body, key);
+    if (!listing.listed && object(body) && body.ok === true) return { causes: [], now: "0", listing };
     if (!object(body) || body.ok !== true || !validV2Page(body.page))
       throw new Error(object(body) && body.ok === false && typeof body.error === "string"
         ? body.error : "The Cause v2 catalog could not be verified. Refresh and try again.");
@@ -124,7 +133,7 @@ async function readV2Catalog(signal: AbortSignal) {
       causes.push(cause);
     }
     if (causes.length > MAX_CAUSES) throw new Error("The Causes catalog is larger than the supported page window.");
-    if (page.nextOffset === null) return { causes, now };
+    if (page.nextOffset === null) return { causes, now, listing };
     const nextOffset = Number(page.nextOffset);
     if (!Number.isSafeInteger(nextOffset) || nextOffset <= offset || nextOffset % CAUSE_V2_CATALOG_PAGE_SIZE !== 0)
       throw new Error("The Cause v2 catalog cursor did not advance.");
@@ -133,15 +142,23 @@ async function readV2Catalog(signal: AbortSignal) {
   throw new Error("The Cause v2 catalog has more pages than can be loaded safely. Narrow your search and retry.");
 }
 
+/**
+ * [C8] Every namespace (v1, v2, v3), ordered by the role each page carries: the main list (`current`) first, then the
+ * earlier causes (`archive`), each newest first. While the USDC catalog is not listed, Cause v1 and v2 are one main list
+ * exactly as before; in `default` the v3 causes come first. The USDC catalog failing to load only matters once it is the
+ * main list (Cause v2 then answers `archive`).
+ */
 async function readCatalog(signal: AbortSignal) {
-  const [v1, v2] = await Promise.all([readV1Catalog(signal), readV2Catalog(signal)]);
-  const causes: CatalogRow[] = [
-    ...v1.causes.map(cause => ({ source: "v1" as const, cause })),
-    ...v2.causes.map(cause => ({ source: "v2" as const, cause })),
-  ];
-  causes.sort((a, b) => BigInt(a.cause.createdAt) > BigInt(b.cause.createdAt) ? -1
-    : BigInt(a.cause.createdAt) < BigInt(b.cause.createdAt) ? 1 : 0);
-  return { causes, now: BigInt(v1.now) >= BigInt(v2.now) ? v1.now : v2.now };
+  const [v1, v2, v3] = await Promise.all([readV1Catalog(signal), readV2Catalog(signal, "v2"),
+    readV2Catalog(signal, "v3").catch((error: unknown) => ({ error }))]);
+  if ("error" in v3 && v2.listing.role === "archive") throw v3.error;
+  const sets = [{ source: "v1" as const, ...v1 }, { source: "v2" as const, ...v2 }, ...("error" in v3 ? [] : [{ source: "v3" as const, ...v3 }])]
+    .filter(set => set.listing.listed);
+  const causes: CatalogRow[] = sets.flatMap(set => set.causes.map(cause => ({ source: set.source, role: set.listing.role, cause })));
+  const rank = (row: CatalogRow) => row.role === "current" ? 0 : 1;
+  causes.sort((a, b) => rank(a) - rank(b) || (BigInt(a.cause.createdAt) > BigInt(b.cause.createdAt) ? -1
+    : BigInt(a.cause.createdAt) < BigInt(b.cause.createdAt) ? 1 : 0));
+  return { causes, now: sets.reduce((latest, set) => BigInt(set.now) > BigInt(latest) ? set.now : latest, "0") };
 }
 
 function shortWallet(wallet: string) { return `${wallet.slice(0, 6)}…${wallet.slice(-4)}`; }
@@ -156,7 +173,8 @@ function toCauseView(cause: CauseV2CatalogCause, now: string, prices: MarketPric
   const daysLeft = remainingSeconds > 0n ? Number(remainingSeconds / 86_400n) : 0;
   const status = causeBrowseStatus(cause, now);
   return {
-    id: source === "v2" ? `v2-${cause.id}` : cause.id,
+    // Cause v1 keeps its bare catalog id (saved causes [C18]); v2 and v3 carry their route prefix.
+    id: source === "v1" ? cause.id : causeRouteId(source, cause.id),
     title: cause.title,
     category: cause.category,
     image: cause.coverSrc,

@@ -8,6 +8,7 @@ import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { RiAddLine, RiArrowLeftDownLine, RiDeleteBinLine, RiEdit2Line, RiMoreFill } from "@remixicon/react";
+import { causeStorageId, causeV2LinkId } from "@/lib/cause-deployment";
 import type { CauseV2Campaign } from "@/lib/cause-campaign-v2";
 import type { CauseV2ActivityDonation, CauseV2ActivityUpdate } from "@/lib/cause-v2-activity";
 import { CAUSE_V2_UPDATE_BODY_MAX, CAUSE_V2_UPDATE_TITLE_MAX } from "@/lib/cause-v2-updates";
@@ -41,8 +42,10 @@ function useClientReady() {
   return ready;
 }
 
-export default function CauseV2ActivityManageScreen({ campaign, section, owner, updates, updatesAvailable, editing,
+export default function CauseV2ActivityManageScreen({ routeId: routeIdProp, campaign, section, owner, updates, updatesAvailable, editing,
   donations, donationsAvailable }: {
+  /** The cause in full (`v2-5`, `v3-5`) for every update, link and flash note [C2]. */
+  routeId: string;
   campaign: CauseV2Campaign; section: ActivitySection; owner: boolean;
   updates: CauseV2ActivityUpdate[]; updatesAvailable: boolean; editing: CauseV2ActivityUpdate | null;
   donations: CauseV2ActivityDonation[]; donationsAvailable: boolean;
@@ -54,7 +57,9 @@ export default function CauseV2ActivityManageScreen({ campaign, section, owner, 
   const tag = causeDateTag(locale);
   const ready = useClientReady();
   const { prices } = useMarketPrices();
-  const hubPath = `/manage/v2-${campaign.id}`;
+  const routeId = causeV2LinkId(routeIdProp);
+  const storageId = causeStorageId(routeId);
+  const hubPath = `/manage/${routeId}`;
   const listPath = `${hubPath}/updates`;
   const back = useGoBack(section === "update-form" ? listPath : hubPath);
   // A saved or deleted update goes back to the list it was opened from (source PostUpdate32f `back()`), so the
@@ -73,11 +78,11 @@ export default function CauseV2ActivityManageScreen({ campaign, section, owner, 
   useEffect(() => { setFrame(document.querySelector<HTMLElement>(".sl-app-frame")); }, []);
   useEffect(() => {
     try {
-      const flash = sessionStorage.getItem(flashKey(campaign.id));
-      sessionStorage.removeItem(flashKey(campaign.id));
+      const flash = sessionStorage.getItem(flashKey(storageId));
+      sessionStorage.removeItem(flashKey(storageId));
       if (flash) toast(flash);
     } catch { /* optional */ }
-  }, [campaign.id, toast]);
+  }, [storageId, toast]);
 
   const amount = (stroops: string) => {
     const usd = estimateUsdc(stroops, prices);
@@ -94,13 +99,13 @@ export default function CauseV2ActivityManageScreen({ campaign, section, owner, 
   };
   const time = (iso: string) => new Date(iso).toLocaleTimeString(tag, { hour: "2-digit", minute: "2-digit" });
 
-  function flash(text: string) { try { sessionStorage.setItem(flashKey(campaign.id), text); } catch { /* optional */ } }
+  function flash(text: string) { try { sessionStorage.setItem(flashKey(storageId), text); } catch { /* optional */ } }
 
   async function save() {
     if (busy || !owner) return;
     setBusy(true); setError("");
     try {
-      const result = await causeV2SaveUpdate(campaign.id, title, body, editing?.id);
+      const result = await causeV2SaveUpdate(routeId, title, body, editing?.id);
       if (!result.ok) { setError(known(result.error)); return; }
       flash(result.edited ? c("Update saved") : c("Update posted"));
       saved();
@@ -112,7 +117,7 @@ export default function CauseV2ActivityManageScreen({ campaign, section, owner, 
     if (busy || !owner) return;
     setBusy(true); setError("");
     try {
-      const result = await causeV2RemoveUpdate(campaign.id, updateId);
+      const result = await causeV2RemoveUpdate(routeId, updateId);
       if (!result.ok) { setError(known(result.error)); return; }
       after();
     } catch { setError(c("The update could not be deleted. Try again.")); }
@@ -120,7 +125,7 @@ export default function CauseV2ActivityManageScreen({ campaign, section, owner, 
   }
 
   async function share() {
-    const result = await shareCauseText(`${campaign.title} · ${window.location.origin}/cause/v2-${campaign.id}`);
+    const result = await shareCauseText(`${campaign.title} · ${window.location.origin}/cause/${routeId}`);
     if (result === "copied") toast(c("Link copied"));
     else if (result === "failed") toast(c("Couldn't copy the link"));
   }

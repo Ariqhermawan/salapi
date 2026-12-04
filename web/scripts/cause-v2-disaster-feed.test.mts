@@ -26,9 +26,16 @@ test("featured response includes only a published, visible, active disaster caus
   assert.equal(isActiveDisasterCause({ ...activeCause, state: "InReview" }, 1000n), true);
 });
 
-test("metadata URI must be the canonical HTTPS v2 metadata route on this site", () => {
+test("metadata URI must be the canonical HTTPS v2/v3 metadata route on this site, and names its namespace", () => {
   const id = "ab0a22a3-446d-4f96-b17d-ced49abcaa83";
-  assert.equal(causeV2DraftIdFromMetadataUri(`https://salapi.app/api/public/cause-campaign-v2/metadata/${id}`, "https://salapi.app"), id);
+  assert.deepEqual(causeV2DraftIdFromMetadataUri(`https://salapi.app/api/public/cause-campaign-v2/metadata/${id}`, "https://salapi.app"),
+    { namespace: "cause-campaign-v2", draftId: id });
+  // A USDC cause commits its metadata under the v3 namespace; the caller compares it with its deployment's namespace.
+  assert.deepEqual(causeV2DraftIdFromMetadataUri(`https://salapi.app/api/public/cause-campaign-v3/metadata/${id}`, "https://salapi.app"),
+    { namespace: "cause-campaign-v3", draftId: id });
+  for (const other of ["cause-campaign-v1", "cause-campaign-v4", "cause-campaign-v2/x"])
+    assert.equal(causeV2DraftIdFromMetadataUri(`https://salapi.app/api/public/${other}/metadata/${id}`, "https://salapi.app"), null, other);
+  assert.equal(causeV2DraftIdFromMetadataUri(`https://salapi.app/api/public/cause-campaign-v3/metadata/not-a-uuid`, "https://salapi.app"), null);
   assert.equal(causeV2DraftIdFromMetadataUri(`https://outside.example/api/public/cause-campaign-v2/metadata/${id}`, "https://salapi.app"), null);
   assert.equal(causeV2DraftIdFromMetadataUri(`https://salapi.app/api/public/cause-campaign-v2/metadata/${id}?next=x`, "https://salapi.app"), null);
   assert.equal(causeV2DraftIdFromMetadataUri(`ipfs://cause/${id}`, "https://salapi.app"), null);

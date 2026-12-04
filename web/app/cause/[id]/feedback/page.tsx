@@ -3,6 +3,7 @@ import { isLocalPreview } from "@/lib/local-preview";
 import { resolveCampaignRouteId } from "@/lib/prototype-campaign-route";
 import { PROTOTYPE_CAUSES } from "@/lib/prototype-causes";
 import { causeV1DetailPath } from "@/lib/cause-v1-route";
+import { causeV2RouteId } from "@/lib/cause-deployment";
 import CauseV2DetailRoute from "@/components/screens/CauseV2DetailRoute";
 import PrototypeCauseDetailScreen from "@/components/screens/PrototypeCauseDetailScreen";
 
@@ -13,7 +14,7 @@ export default async function CauseFeedbackPage({ params }: { params: Promise<{ 
   if (isLocalPreview && PROTOTYPE_CAUSES.some(cause => cause.id === id))
     return <PrototypeCauseDetailScreen id={id} initialTab="Reviews" />;
   // The prototype's feedback link opens Reviews on a finished cause, and the switch otherwise.
-  if (id.startsWith("v2-")) return <CauseV2DetailRoute id={id.slice(3)} initialTab="Proof" feedbackEntry />;
+  if (causeV2RouteId(id)) return <CauseV2DetailRoute routeId={id} initialTab="Proof" feedbackEntry />;
   if (id.startsWith("v1-")) redirect(causeV1DetailPath(id.slice(3), { tab: "reviews" }));
   const campaignId = resolveCampaignRouteId(id, isLocalPreview);
   if (!campaignId) notFound();

@@ -26,6 +26,8 @@ import { topUpHref, useAddMoney } from "@/lib/ui/come-back";
 import { FLOW_EXITS } from "@/lib/flow-exit";
 import { causeDonationCents, causeDonationPart, causeV2FundingOpen } from "@/lib/cause-v2-view";
 import { causeV2DonatePath, type CauseV2DonateStep } from "@/lib/cause-v2-route";
+import { causeStorageId, causeV2LinkId } from "@/lib/cause-deployment";
+import { causeV2ReviewKey, readCauseV2Review } from "@/lib/cause-v2-donation-review";
 import { drawGiftPoster } from "@/lib/cause-gift-poster";
 import { confirmCauseV2Donation, rememberCauseV2Donation } from "@/lib/cause-v2-just-donated";
 import { sessionOwnerId } from "@/lib/ui/session-owner";
@@ -56,22 +58,8 @@ const AMOUNT_DRAFT = /^\d{0,9}(?:\.\d{0,2})?$/;
 const amountCents = (text: string) => /^\d{1,9}(?:\.\d{1,2})?$/.test(text) ? Math.round(Number(text) * 100) : null;
 const usd = (cents: number) => `$${(cents / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const usdShort = (cents: number) => `$${(cents / 100).toLocaleString("en-US", { minimumFractionDigits: cents % 100 ? 2 : 0, maximumFractionDigits: 2 })}`;
-const previewKey = (id: string) => `salapi.cause-v2-donation-review.${id}.v1`;
-
-function readPreview(value: string | null, campaignId: string): DonationPreview | null {
-  if (!value) return null;
-  try {
-    const row: unknown = JSON.parse(value);
-    if (!row || typeof row !== "object" || Array.isArray(row)) return null;
-    const preview = row as Partial<DonationPreview>;
-    if (preview.ok !== true || preview.campaignId !== campaignId || typeof preview.intentId !== "string"
-      || typeof preview.amountUsd !== "string" || !/^\d{1,9}(?:\.\d{1,2})?$/.test(preview.amountUsd)
-      || ![preview.amountStroops, preview.netStroops, preview.vaultFeeStroops, preview.salapiFeeStroops,
-        preview.organizerFeeStroops, preview.feeStroops].every(amount => typeof amount === "string" && /^\d{1,20}$/.test(amount))
-      || typeof preview.expiresAt !== "string" || Date.parse(preview.expiresAt) <= Date.now()) return null;
-    return preview as DonationPreview;
-  } catch { return null; }
-}
+const readCauseV2Preview = (value: string | null, page: { campaignId: string; routeId: string; contractId: string }) =>
+  readCauseV2Review<DonationPreview>(value, page);
 
 function readReceipt(value: unknown, campaignId: string, transactionHash: string): DonationReceipt | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
@@ -101,13 +89,16 @@ function donorStory(t: ReturnType<typeof useCauseCopy>, inStages: boolean): FeeS
 }
 
 /**
- * Figma v4.0 · 31 Donate (Amount), 31b (Review, with 31c the Disaster Vault sheet) and 31d (Success) for a Cause v2
- * record, each on its own route under `/donate/v2-<id>`. Every write is Prepare → Confirm → Reconcile on Stellar
+ * Figma v4.0 · 31 Donate (Amount), 31b (Review, with 31c the Disaster Vault sheet) and 31d (Success) for a Cause v2/v3
+ * record, each on its own route under `/donate/<routeId>`. Every write is Prepare → Confirm → Reconcile on Stellar
  * Testnet: Amount prepares an owner-bound intent, Review confirms it, Success reads the confirmed receipt by hash.
+ * `routeId` (`v2-5`, `v3-5`) and `contractId` name the cause in full for every action, link and stored Review [C2].
+ * `archived`: this viewer's gifts go to current causes now, so the page says so instead of offering a form [C1].
  */
-export default function CauseV2DonationScreen({ campaign, display, step, initialAmount, transactionHash, xlmPriceUsd, quoteFresh, now, harnessBalance = null }: {
-  campaign: CauseV2Campaign; display?: CauseV2Display; step: CauseV2DonateStep; initialAmount?: string; transactionHash?: string;
-  xlmPriceUsd: number | null; quoteFresh: boolean; now: string;
+export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId, campaign, display, step, initialAmount, transactionHash, xlmPriceUsd, quoteFresh, now,
+  archived = false, harnessBalance = null }: {
+  routeId: string; contractId: string; campaign: CauseV2Campaign; display?: CauseV2Display; step: CauseV2DonateStep; initialAmount?: string; transactionHash?: string;
+  xlmPriceUsd: number | null; quoteFresh: boolean; now: string; archived?: boolean;
   /** Dev/CI E2E harness only (routes pass null in production): a set spendable balance instead of the wallet read. */
   harnessBalance?: AvailableBalance | null;
 }) {
@@ -115,15 +106,19 @@ export default function CauseV2DonationScreen({ campaign, display, step, initial
   const t = useCauseCopy();
   const frame = useAppFrame();
   const toast = useCauseToast();
-  const backToCause = useGoBack(`/cause/v2-${campaign.id}`);
+  const routeId = causeV2LinkId(routeIdProp);
+  const backToCause = useGoBack(`/cause/${routeId}`);
   const locale = useCauseLocale();
   // Finishing (Done) or leaving a closed cause collapses every donate step into the cause, so Back from the cause
   // returns to wherever Donate was opened from, never to Amount, Review or Success (prototype `comeBack`).
   const exitFlow = useExitFlow();
-  const toCause = () => exitFlow(FLOW_EXITS.donate(campaign.id), { refresh: true });
+  const toCause = () => exitFlow(FLOW_EXITS.donate(routeId), { refresh: true });
   const spending = useSpendingBalance(step === "success" ? null : "/api/account/spending", harnessBalance);
-  const id = campaign.id;
-  const detailPath = `/cause/v2-${id}`;
+  // Paths and actions name the cause by its route id; storage keys by causeStorageId (Cause v2 keeps its bare keys).
+  const id = routeId;
+  const storageId = causeStorageId(routeId);
+  const page = useMemo(() => ({ campaignId: campaign.id, routeId, contractId }), [campaign.id, routeId, contractId]);
+  const detailPath = `/cause/${id}`;
   const cover = (display?.media ?? []).find(item => item.type === "image" && item.cover)?.url ?? display?.coverSrc ?? null;
   const organizer = display?.organizerUsername ? `@${display.organizerUsername}` : `${campaign.config.creator.slice(0, 6)}…${campaign.config.creator.slice(-4)}`;
   const [amount, setAmount] = useState(() => initialAmount && AMOUNT_DRAFT.test(initialAmount) ? initialAmount : "");
@@ -227,20 +222,20 @@ export default function CauseV2DonationScreen({ campaign, display, step, initial
     if (step === "review") {
       const frameId = window.requestAnimationFrame(() => {
         let saved: string | null = null;
-        try { saved = sessionStorage.getItem(previewKey(id)); } catch { /* A fresh amount step can prepare again. */ }
-        setPreview(readPreview(saved, id));
+        try { saved = sessionStorage.getItem(causeV2ReviewKey(id)); } catch { /* A fresh amount step can prepare again. */ }
+        setPreview(readCauseV2Preview(saved, page));
         setReviewLoaded(true);
       });
       return () => window.cancelAnimationFrame(frameId);
     }
     if (step === "amount") {
       try {
-        const old = readPreview(sessionStorage.getItem(previewKey(id)), id);
+        const old = readCauseV2Preview(sessionStorage.getItem(causeV2ReviewKey(id)), page);
         if (old) void causeV2CancelDonation(old.intentId);
-        sessionStorage.removeItem(previewKey(id));
+        sessionStorage.removeItem(causeV2ReviewKey(id));
       } catch { /* An unused intent expires on the server. */ }
     }
-  }, [id, step]);
+  }, [id, page, step]);
 
   // A donation still confirming blocks a second one: the person is taken to its status instead.
   useEffect(() => {
@@ -269,11 +264,12 @@ export default function CauseV2DonationScreen({ campaign, display, step, initial
     try {
       const result = await causeV2CheckOperation(tx);
       if (result.ok) {
-        const confirmed = readReceipt(result.receipt, id, tx);
+        // [C2] The receipt of this cause only: a v2-5 transaction is never shown under v3-5 (same campaign number).
+        const confirmed = result.routeId === undefined || result.routeId === routeId ? readReceipt(result.receipt, campaign.id, tx) : null;
         if (confirmed) {
           setReceipt(confirmed); setReceiptState("confirmed");
           // The cause page opened next lists this confirmed donation even if it shows a copy from before it.
-          try { confirmCauseV2Donation(sessionStorage, id, tx, { grossStroops: confirmed.grossStroops, amountUsd: confirmed.amountUsd }, new Date()); }
+          try { confirmCauseV2Donation(sessionStorage, storageId, tx, { grossStroops: confirmed.grossStroops, amountUsd: confirmed.amountUsd }, new Date()); }
           catch { /* Storage blocked: the cause page's server read still lists it. */ }
         }
         else { setReceiptState("unavailable"); setReceiptError(t("The confirmed donation receipt could not be read. Check its status again.")); }
@@ -286,7 +282,7 @@ export default function CauseV2DonationScreen({ campaign, display, step, initial
       setReceiptState("unavailable");
       setReceiptError(error instanceof Error ? error.message : t("Donation status could not be checked."));
     } finally { statusLock.current = false; setBusy(false); }
-  }, [id, t, tx]);
+  }, [campaign.id, routeId, storageId, t, tx]);
 
   useEffect(() => {
     if (step !== "success" || auth !== "signedIn") return;
@@ -337,7 +333,7 @@ export default function CauseV2DonationScreen({ campaign, display, step, initial
         else setRecoveryError(balanceMessage(locale, result.error));
         return;
       }
-      try { sessionStorage.setItem(previewKey(id), JSON.stringify(result)); }
+      try { sessionStorage.setItem(causeV2ReviewKey(id), JSON.stringify(result)); }
       catch {
         await causeV2CancelDonation(result.intentId);
         setRecoveryError(t("This browser could not keep the donation review. No transaction was submitted."));
@@ -353,7 +349,7 @@ export default function CauseV2DonationScreen({ campaign, display, step, initial
   const backToAmount = async () => {
     const intentId = preview?.intentId;
     try { if (intentId) await causeV2CancelDonation(intentId); } finally {
-      try { sessionStorage.removeItem(previewKey(id)); } catch { /* The intent still expires on the server. */ }
+      try { sessionStorage.removeItem(causeV2ReviewKey(id)); } catch { /* The intent still expires on the server. */ }
       setPreview(null);
       // Review was opened from Amount: go back to that entry rather than stacking a second Amount on it.
       const amountStep = causeV2DonatePath(id, "amount", { amount: preview?.amountUsd.replace(/\.00$/, "") ?? amount });
@@ -362,10 +358,10 @@ export default function CauseV2DonationScreen({ campaign, display, step, initial
   };
 
   const toSuccess = (hash: string) => {
-    try { sessionStorage.removeItem(previewKey(id)); } catch { /* The hash is now the recovery key. */ }
+    try { sessionStorage.removeItem(causeV2ReviewKey(id)); } catch { /* The hash is now the recovery key. */ }
     // How this donor chose to appear, for the cause page after Success confirms the receipt (lib/cause-v2-just-donated).
     try {
-      if (owner.current) rememberCauseV2Donation(sessionStorage, { ownerId: owner.current, campaignId: id, transactionHash: hash,
+      if (owner.current) rememberCauseV2Donation(sessionStorage, { ownerId: owner.current, campaignId: storageId, transactionHash: hash,
         donor: showName && handle ? `@${handle}` : null, grossStroops: preview?.amountStroops ?? "", amountUsd: preview?.amountUsd ?? null });
     } catch { /* Storage blocked: the cause page's server read still lists it. */ }
     router.replace(causeV2DonatePath(id, "success", { tx: hash }));
@@ -380,7 +376,7 @@ export default function CauseV2DonationScreen({ campaign, display, step, initial
     actionLock.current = true; setBusy(true); setRecoveryError("");
     try {
       try { await causeV2CancelDonation(old.intentId); } catch { /* An unused intent expires on the server. */ }
-      try { sessionStorage.removeItem(previewKey(id)); } catch { /* Replaced below. */ }
+      try { sessionStorage.removeItem(causeV2ReviewKey(id)); } catch { /* Replaced below. */ }
       const result = await prepareDonation(old.amountUsd);
       if (!result.ok) {
         setPreview(null);
@@ -388,7 +384,7 @@ export default function CauseV2DonationScreen({ campaign, display, step, initial
         else setRecoveryError(balanceMessage(locale, result.error));
         return;
       }
-      try { sessionStorage.setItem(previewKey(id), JSON.stringify(result)); }
+      try { sessionStorage.setItem(causeV2ReviewKey(id), JSON.stringify(result)); }
       catch {
         await causeV2CancelDonation(result.intentId);
         setPreview(null); setRecoveryError(t("This browser could not keep the donation review. No transaction was submitted."));
@@ -421,7 +417,7 @@ export default function CauseV2DonationScreen({ campaign, display, step, initial
       if (result.ok) { toSuccess(result.hash); return; }
       if (isInsufficientBalance(result)) {
         // Rejected for the balance: nothing moved, so this is not a receipt. Say why here, with the limit and Add money.
-        try { sessionStorage.removeItem(previewKey(id)); } catch { /* The consumed intent cannot be used again. */ }
+        try { sessionStorage.removeItem(causeV2ReviewKey(id)); } catch { /* The consumed intent cannot be used again. */ }
         setPreview(null); setServerShortfall({ amount, ...figures(result) });
         return;
       }
@@ -430,14 +426,14 @@ export default function CauseV2DonationScreen({ campaign, display, step, initial
       const hash = "hash" in result && typeof result.hash === "string" && /^[a-f0-9]{64}$/.test(result.hash) ? result.hash : null;
       if (hash && "pending" in result && result.pending === true) { toSuccess(hash); return; }
       if (hash) {
-        try { sessionStorage.removeItem(previewKey(id)); } catch { /* The consumed intent cannot be used again. */ }
+        try { sessionStorage.removeItem(causeV2ReviewKey(id)); } catch { /* The consumed intent cannot be used again. */ }
         setPreview(null); setRecoveryError(balanceMessage(locale, result.error));
         return;
       }
       const pending = await causeV2ReadPendingOperation(id, "donate");
       if (pending.ok && pending.pending) toSuccess(pending.pending.transactionHash);
       else {
-        try { sessionStorage.removeItem(previewKey(id)); } catch { /* The consumed intent cannot be used again. */ }
+        try { sessionStorage.removeItem(causeV2ReviewKey(id)); } catch { /* The consumed intent cannot be used again. */ }
         setPreview(null); setRecoveryError(balanceMessage(locale, result.error));
       }
     } catch (error) {
@@ -459,6 +455,17 @@ export default function CauseV2DonationScreen({ campaign, display, step, initial
     <section className={source.middle} style={{ padding: "40px 4px" }}>
       <h2>{campaign.paused && causeV2FundingOpen(campaign, now) ? t("Donations are paused") : t("This cause has ended")}</h2>
       <p>{campaign.paused && causeV2FundingOpen(campaign, now) ? t("The organizer isn't taking donations right now.") : t("It no longer takes donations.")}</p>
+      <div className={source.middleAction}><button type="button" onClick={toCause} className={`${source.btn} ${source.btnPrimary}`}>{t("View cause")}</button></div>
+    </section>
+  </div>;
+
+  // [C1] This viewer's new gifts go to current causes (a preview owner, or everyone once USDC is the default): the
+  // archive keeps its record, refunds and payouts, but takes no gift. Never shown while the USDC rollout is off.
+  if (step !== "success" && archived) return <div className={styles.screen} data-testid="cause-v2-donate-archived">
+    {header(t("Donate"))}
+    <section className={source.middle} style={{ padding: "40px 4px" }}>
+      <h2>{t("This cause is archived")}</h2>
+      <p>{t("It ran on Testnet XLM. New gifts go to current causes.")}</p>
       <div className={source.middleAction}><button type="button" onClick={toCause} className={`${source.btn} ${source.btnPrimary}`}>{t("View cause")}</button></div>
     </section>
   </div>;
@@ -643,7 +650,7 @@ export default function CauseV2DonationScreen({ campaign, display, step, initial
     </CauseSheet>
 
     {receiptSplit && <CausePosterSheet open={sharing} onClose={() => setSharing(false)} draw={() => giftPoster("story")}
-      fileName={`salapi-v2-${id}.png`} text={typeof window === "undefined" ? detailPath : `${window.location.origin}${detailPath}`} onToast={toast.show} />}
+      fileName={`salapi-${id}.png`} text={typeof window === "undefined" ? detailPath : `${window.location.origin}${detailPath}`} onToast={toast.show} />}
     <CauseToast message={toast.message} />
   </>;
 }

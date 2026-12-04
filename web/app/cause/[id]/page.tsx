@@ -10,20 +10,33 @@ import { publicCauseV2Detail, publicCauseV2Display } from "@/lib/server/causeCam
 import { getMarketPrices } from "@/lib/server/marketPrices";
 import { publicCauseV2Activity } from "@/lib/server/causeV2Activity";
 import { CAUSE_V2_ACTIVITY_EMPTY } from "@/lib/cause-v2-activity";
+import { publicCauseV2Reviews } from "@/lib/server/causeV2Reviews";
+import { CAUSE_V2_REVIEWS_UNAVAILABLE } from "@/lib/cause-v2-reviews";
 import { causeV2HarnessDetail } from "@/lib/server/e2eHarness";
+import { causeV2Route } from "@/lib/server/causeDeployments";
+import { causeV2RouteId } from "@/lib/cause-deployment";
 import CauseV1DetailScreen from "@/components/screens/CauseV1DetailScreen";
 import CauseV2DetailScreen from "@/components/screens/CauseV2DetailScreen";
 import PrototypeCauseDetailScreen from "@/components/screens/PrototypeCauseDetailScreen";
 
-/** One verified read per request, shared by the page and its title. */
-// The dev/CI harness record (null in production) lets E2E drive the real route; everything else reads Stellar.
-const readCauseV2 = cache(async (id: string) => causeV2HarnessDetail(id) ?? publicCauseV2Detail(id, { allowUnlisted: true }));
+/**
+ * One verified read per request, shared by the page and its title, keyed by the full route id [C2] so `v2-5` and `v3-5`
+ * are never one entry. The dev/CI harness record (null in production) answers first, before the registry pin check
+ * [C21]; every other `v2-N` / `v3-N` reads its own pinned deployment on Stellar, and an unpinned one is not found.
+ */
+const readCauseV2 = cache(async (routeId: string) => {
+  const harness = causeV2HarnessDetail(routeId);
+  if (harness) return harness;
+  const route = causeV2Route(routeId);
+  return route ? publicCauseV2Detail(route.id, { allowUnlisted: true, deployment: route.deployment })
+    : { ok: false as const, error: "Cause v2 is not available." };
+});
 
 /** The tab and share preview name the cause (`Title · Salapi`). */
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const { id } = await params;
-  if (!id.startsWith("v2-")) return {};
-  const result = await readCauseV2(id.slice(3)).catch(() => null);
+  if (!causeV2RouteId(id)) return {};
+  const result = await readCauseV2(id).catch(() => null);
   return result?.ok ? { title: `${result.campaign.title} · Salapi` } : {};
 }
 
@@ -38,19 +51,22 @@ export default async function CauseAliasPage({ params, searchParams }: { params:
   // Sample causes are a local-preview fixture: production shows no illustrative figures, rating or report as fact.
   if (isLocalPreview && (PROTOTYPE_CAUSES.some(cause => cause.id === id) || /^local-[0-9a-z-]+$/.test(id)))
     return <PrototypeCauseDetailScreen id={id} initialTab={tab === "proof" ? "Proof" : "Story"} />;
-  if (id.startsWith("v2-")) {
+  const route = causeV2RouteId(id);
+  if (route) {
     // Donate is its own route (Amount → Review → Success); the old deep link keeps working for Home and profiles.
     if (donate === "1") redirect(`/donate/${id}`);
-    const result = await readCauseV2(id.slice(3));
+    const result = await readCauseV2(route.routeId);
     if (!result.ok) notFound();
-    const harness = causeV2HarnessDetail(id.slice(3));
+    const harness = causeV2HarnessDetail(route.routeId);
     // Activity (donations and organizer updates) streams in after the page: its section shimmers meanwhile, and the
     // cover, story and figures do not wait for it.
     const activity = publicCauseV2Activity(result.contractId, result.campaign).catch(() => CAUSE_V2_ACTIVITY_EMPTY);
+    // Donor reviews stream the same way (read only for a cause with on-chain ratings).
+    const reviews = publicCauseV2Reviews(result.contractId, result.campaign).catch(() => CAUSE_V2_REVIEWS_UNAVAILABLE);
     const [display, market] = await Promise.all([harness ? harness.display : publicCauseV2Display(result.campaign, result.contractId), getMarketPrices()]);
     const initialTab = tab === "proof" ? "Proof" : tab === "activity" ? "Activity" : tab === "reviews" ? "Reviews" : "Story";
-    return <CauseV2DetailScreen display={display} key={`${id}:${tab ?? "story"}`} initialReport={report === "1"} contractId={result.contractId}
-      campaign={result.campaign} now={nowSeconds()} market={market.status === "unavailable" ? null : market} activity={activity} initialTab={initialTab} />;
+    return <CauseV2DetailScreen display={display} key={`${id}:${tab ?? "story"}`} initialReport={report === "1"} routeId={route.routeId} contractId={result.contractId}
+      campaign={result.campaign} now={nowSeconds()} market={market.status === "unavailable" ? null : market} activity={activity} reviews={reviews} initialTab={initialTab} />;
   }
   if (id.startsWith("v1-")) {
     const result = await publicCauseV1PublishedDetail(id.slice(3));

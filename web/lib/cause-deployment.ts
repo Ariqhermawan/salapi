@@ -1,0 +1,84 @@
+/**
+ * Cause route ids (DESIGN.md §1.2 "Ids and routes"), client-safe and free of imports so pages, screens, server actions
+ * and node tests all read them the same way.
+ *
+ * - `v1-N`: Cause v1 (XLM). `v2-N`: Cause v2 (XLM), forever (saved causes, reports, proof URIs, posters, notices).
+ * - `v3-N`: the USDC Cause v2 deployment. "v3" is a route and API generation only: the contract still reports
+ *   `version() = 2`, and users never see "v3" except in URLs.
+ * - [C18] A bare number is returned as `{ bare }`: each caller keeps its own legacy meaning. In `/cause/<n>` it is a D4
+ *   campaign redirect, in saved-cause and report ids it is Cause v1, and in the Cause v2 server actions it is v2 for one
+ *   grace release ([C2], `causeActionRouteId`). It never resolves to "current".
+ */
+
+export type CauseRouteKey = "v1" | "v2" | "v3";
+/** The route generations the Cause v2 WASM serves (the Cause v2 actions, tables and API handlers). */
+export type CauseV2RouteKey = "v2" | "v3";
+export type ParsedCauseRouteId = { key: CauseRouteKey; id: bigint } | { bare: bigint };
+/** A prefixed Cause v2-WASM route id, split: `{ key: "v3", id: "12", routeId: "v3-12" }`. */
+export type CauseV2RouteId = { key: CauseV2RouteKey; id: string; routeId: string };
+
+const MAX_U64 = (1n << 64n) - 1n;
+const ROUTE_ID = /^(?:(v[123])-)?([1-9]\d{0,19})$/;
+
+/** `"v3-12"` → `{ key: "v3", id: 12n }`; `"12"` → `{ bare: 12n }`; anything else (zero, padding, > u64) → null. */
+export function parseCauseRouteId(value: unknown): ParsedCauseRouteId | null {
+  if (typeof value !== "string") return null;
+  const match = ROUTE_ID.exec(value);
+  if (!match) return null;
+  const id = BigInt(match[2]);
+  if (id > MAX_U64) return null;
+  return match[1] ? { key: match[1] as CauseRouteKey, id } : { bare: id };
+}
+
+/** The route id of a cause: `causeRouteId("v3", "12")` → `"v3-12"`. */
+export function causeRouteId(key: CauseRouteKey, id: string | bigint): string {
+  return `${key}-${id}`;
+}
+
+/** A prefixed `v2-N` / `v3-N` id, or null (bare, Cause v1, malformed). */
+export function causeV2RouteId(value: unknown): CauseV2RouteId | null {
+  const parsed = parseCauseRouteId(value);
+  if (!parsed || "bare" in parsed || parsed.key === "v1") return null;
+  return { key: parsed.key, id: parsed.id.toString(), routeId: causeRouteId(parsed.key, parsed.id) };
+}
+
+/** The public API namespace a route generation is served from: `cause-campaign-v2` stays bound to the XLM contract. */
+export function causeApiNamespace(key: CauseRouteKey): `cause-campaign-${CauseRouteKey}` {
+  return `cause-campaign-${key}`;
+}
+
+/**
+ * [C2] For one release a Cause v2 server action still accepts a bare campaign id, as Cause v2 (its meaning before the
+ * full route id), so tabs opened before the deploy keep working. The release after this one sets it to false, and a
+ * bare id is then refused. It never resolves to "current".
+ */
+export const CAUSE_ACTION_BARE_ID_GRACE = true;
+
+/** The deployment and campaign a Cause v2 server action names: a full `v2-N` / `v3-N` id, or (grace only) a bare v2 id. */
+export function causeActionRouteId(value: unknown, bareGrace: boolean = CAUSE_ACTION_BARE_ID_GRACE): CauseV2RouteId | null {
+  const parsed = parseCauseRouteId(value);
+  if (!parsed) return null;
+  if ("bare" in parsed) return bareGrace ? { key: "v2", id: parsed.bare.toString(), routeId: causeRouteId("v2", parsed.bare) } : null;
+  return parsed.key === "v1" ? null : { key: parsed.key, id: parsed.id.toString(), routeId: causeRouteId(parsed.key, parsed.id) };
+}
+
+/**
+ * The id a cause's browser storage keys carry (the donation review, the manage/edit/updates flash notes). Cause v2 keeps
+ * the bare id its keys had before v3 existed, so a review or note saved by an open tab is still found after the deploy;
+ * v3 keys carry the full route id, so `salapi.cause-v2-donation-review.5.v1` (v2-5) is never read on v3-5.
+ */
+export function causeStorageId(routeId: string): string {
+  const route = causeV2RouteId(routeId);
+  if (!route) throw new Error("Invalid cause route id.");
+  return route.key === "v2" ? route.id : route.routeId;
+}
+
+/**
+ * The route id a Cause v2-WASM link builder writes: a `v2-…` / `v3-…` id as given, and any other id behind `v2-` (a bare
+ * id meant Cause v2 to every builder before v3 existed). The id part is URL-encoded as before, so a malformed id still
+ * lands on "This cause doesn't exist" rather than on another cause.
+ */
+export function causeV2LinkId(value: string): string {
+  if (/^v[23]-/.test(value)) return `${value.slice(0, 3)}${encodeURIComponent(value.slice(3))}`;
+  return `v2-${encodeURIComponent(value)}`;
+}
