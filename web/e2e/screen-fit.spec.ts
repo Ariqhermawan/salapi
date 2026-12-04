@@ -12,9 +12,9 @@ const sizes = [{ width: 393, height: 803 }, { width: 412, height: 811 }, { width
 type Scope = Page | FrameLocator;
 type End = { overflow: number; room: number };
 
-/** The most empty room a screen scrolled to its end may show under its last line: Create keeps 112 px for a bar whose
- *  top is 76 px up (36 px), a tab screen 90 px for a 76 px bar plus its own end space (24 px), Sign in 20 px. The old
- *  second room (90 px more) is far past it. */
+/** The most empty room a screen scrolled to its end may show under its last box: Create keeps 112 px for a bar whose
+ *  top is 76 px up (36 px under "Powered by", 48 under a card with its 12 px margin), a tab screen 90 px for a 76 px
+ *  bar plus its own end space (24 px), Sign in 20 px. The old second room (90 px more) is far past it. */
 const END_ROOM = 64;
 
 /**
@@ -27,6 +27,8 @@ async function scrollToEnd(scope: Scope, bar?: string): Promise<End> {
   return scope.locator("#app-content").evaluate((main, bar) => {
     main.scrollTo({ top: main.scrollHeight, behavior: "instant" });
     const box = main.getBoundingClientRect();
+    // Where the routed screen's boxes end once scrolled to the end: the scroller's bottom less its own end space.
+    const contentEnd = box.bottom - parseFloat(getComputedStyle(main).paddingBottom);
     const route = main.querySelector<HTMLElement>(":scope > .sl-route") ?? main;
     let last = box.top;
     for (const element of route.querySelectorAll<HTMLElement>("*")) {
@@ -37,8 +39,9 @@ async function scrollToEnd(scope: Scope, bar?: string): Promise<End> {
       if (css.visibility === "hidden" || css.position === "fixed") continue;
       let paints = /^(img|svg|input|textarea|button|select|video|canvas)$/i.test(element.tagName)
         || [...element.childNodes].some(node => node.nodeType === Node.TEXT_NODE && node.textContent?.trim());
-      // A box that paints (a card) counts whole; the screen's own full-height wrappers do not.
-      if (!paints && !(rect.height >= box.height * 0.6 && rect.width >= box.width * 0.9))
+      // A box that paints (a card) counts whole, however tall; the screen's own wrappers, which run to the end of the
+      // scroll with the screen's end space inside them, do not.
+      if (!paints && rect.bottom < contentEnd - 1)
         paints = !/^(rgba\(0, 0, 0, 0\)|transparent)$/.test(css.backgroundColor) || css.backgroundImage !== "none"
           || css.boxShadow !== "none" || (parseFloat(css.borderBottomWidth) > 0 && css.borderBottomStyle !== "none");
       if (paints) last = Math.max(last, rect.bottom);
