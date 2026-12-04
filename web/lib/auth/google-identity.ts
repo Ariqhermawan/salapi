@@ -88,7 +88,8 @@ export function loadGoogleIdentity(win: Window = window, src = GIS_SCRIPT_SRC, t
   return loading;
 }
 
-export type GoogleButtonOptions = { clientId: string; locale: string; width?: number };
+/** `theme`: "outline" (white, Light) or "filled_black" (Dark); both are Google's own button themes. */
+export type GoogleButtonOptions = { clientId: string; locale: string; theme?: "outline" | "filled_black"; width?: number };
 export type GoogleButtonHandlers = {
   /** Exchange the token for the session and continue. Resolves once navigation has begun; rejects on failure. */
   exchange(token: string, rawNonce: string): Promise<void>;
@@ -130,7 +131,7 @@ export function createGoogleButton(
     });
     container.replaceChildren();
     api.renderButton(container, {
-      type: "standard", theme: "outline", size: "large", text: "continue_with", shape: "pill", logo_alignment: "left",
+      type: "standard", theme: options.theme ?? "outline", size: "large", text: "continue_with", shape: "pill", logo_alignment: "left",
       locale: options.locale, ...(options.width ? { width: Math.round(Math.min(Math.max(options.width, 200), 400)) } : {}),
     });
     return true;
