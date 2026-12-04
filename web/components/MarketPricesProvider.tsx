@@ -11,7 +11,7 @@ type MarketPricesContextValue = {
 };
 const MarketPricesContext = createContext<MarketPricesContextValue | null>(null);
 const unavailable = (): MarketPriceResult => ({ status: "unavailable", source: "CoinGecko", reason: isLocalPreview ? "preview" : "provider-unavailable" });
-/** A fresh quote due for renewal is asked for again no more often than this while it stays due. */
+/** A quote due for renewal, or already stale, is asked for again no more often than this while it stays that way. */
 const RENEW_RETRY_MS = 10_000;
 
 /** One public quote request and one visibility listener for all wallet widgets. */
@@ -99,10 +99,11 @@ export function MarketPricesProvider({ children }: { children: React.ReactNode }
       currentPrices.current = aged;
       setPrices(aged);
     }
-    // Ask again shortly before a fresh quote would be labelled stale instead of waiting for the next minute's poll.
-    // A quote that is already stale waits for that poll or a manual refresh, so a stalled provider is not hammered.
-    if (aged.status === "fresh" && quoteRenewInMs(aged, now) <= 0 && !document.hidden
-      && now - lastRequestAt.current >= RENEW_RETRY_MS) void refresh();
+    // Ask again shortly before a fresh quote would be labelled stale, and keep asking while it is stale, instead of
+    // waiting for the next minute's poll. This spends no provider credit of its own: the server rereads its data cache
+    // no more often than every 10 s, makes at most one uncached read a minute and backs off a minute after a failure.
+    const due = aged.status === "stale" || (aged.status === "fresh" && quoteRenewInMs(aged, now) <= 0);
+    if (due && !document.hidden && now - lastRequestAt.current >= RENEW_RETRY_MS) void refresh();
   }, [refresh]);
 
   useEffect(() => {

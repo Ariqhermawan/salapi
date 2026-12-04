@@ -72,12 +72,22 @@ kept "Review transfer" disabled with "The CoinGecko quote is stale".
 Current behaviour:
 
 - **Aged data-cache copy.** When the cached read returns a structurally valid
-  quote older than two minutes (stale or expired), the server makes one
-  uncached (`cache: "no-store"`) read within the same four-second deadline and
-  shared in-flight request. Each server instance makes at most one such read a
-  minute. Malformed data, future timestamps, HTTP errors and timeouts never
-  trigger it. An uncached read does not write Next's data cache; the
-  background revalidation that Next started does.
+  quote that is due for renewal (100 seconds old, 20 seconds before the stale
+  label, or older, up to and past expiry), the server makes one uncached
+  (`cache: "no-store"`) read within the same four-second deadline and shared
+  in-flight request. Each server instance makes at most one such read a
+  minute. The threshold is the renewal point, not the stale label, because
+  CoinGecko documents a 60-second cache for the Demo `/simple/price`: its
+  answer can be 40 to 70 seconds old when Next stores it, so rereads of that
+  entry at 100, 110 and 120 seconds all return the same copy, and nothing else
+  would renew it before it turned stale. Malformed data, future timestamps,
+  HTTP errors and timeouts never trigger it. An uncached read does not write
+  Next's data cache; the background revalidation that Next started does.
+- **Failed uncached read.** If that uncached read fails (a 429, a network
+  error, the four-second deadline), the server answers with the valid copy the
+  data cache returned, labelled by its own age (stale past two minutes), rather
+  than unavailable on an instance that holds nothing yet. It then backs off for
+  a minute like any other provider failure.
 - **No downgrade.** Caches answer out of order. On the server and in the
   browser, a quote priced earlier never replaces a newer one that is held.
   The one exception: an older quote that is still fresh may replace a newer
@@ -87,10 +97,12 @@ Current behaviour:
 - **Renewal before the label.** The server reads again 20 seconds before its
   held quote would turn stale, instead of a full minute after it was fetched.
   These rereads go through the data cache and are never closer together than
-  10 seconds. The browser asks again at the same point, at most once every
-  10 seconds while its quote is due but still fresh, and never from a hidden
-  tab. A quote that is already stale waits for the next minute's poll or a
-  manual refresh.
+  10 seconds. The browser asks again at the same point, and keeps asking while
+  its quote is stale, at most once every 10 seconds and never from a hidden
+  tab. Those requests spend no credit of their own: the server limits what
+  reaches CoinGecko (data-cache rereads no closer than 10 seconds, at most one
+  uncached read a minute per instance, a minute's backoff after a failure). An
+  unavailable quote waits for the next minute's poll or a manual refresh.
 - **Manual refresh (`?refresh=1`, "Refresh quote", donation and launch server
   actions).** If this instance already holds a fresh quote with more than 20
   seconds to spare, it is returned without using a credit. Otherwise the
@@ -100,12 +112,17 @@ Current behaviour:
   browser does the same with a refresh tapped during a poll.
 
 Credits: cached reads cost nothing upstream. Next's background revalidation
-uses about one credit a minute while the app is in use, as before. The bypass
-adds at most one credit a minute per instance, and in practice about one per
-visit after more than two idle minutes. CoinGecko returning an old
-`last_updated_at` even when uncached is the only case that repeats it, still
-limited to once a minute per instance. That stays far below the 100
-requests/minute limit.
+uses up to one credit a minute while the app is in use, as before. The
+uncached read adds at most one credit a minute per active instance, and under
+CoinGecko's 60-second Demo cache it is used in steady use, not only after idle
+minutes. A 30-minute simulation of one browser polling continuously (the real
+server module and browser provider, Next's stale-while-revalidate, CoinGecko
+updating every 60 seconds with 0 to 10 seconds of lag) measured about 1.4
+credits a minute in total with one instance and about 1.7 with three instances
+behind the 5-second edge copy, with the quote never labelled stale. Before
+these changes it used about 1.0 credit a minute but showed the stale label for
+roughly 40% of the time. That stays far below the 100 requests/minute limit, but
+it is more than one credit a minute of continuous use.
 
 The free Demo account has 10,000 monthly credits and 100 requests/minute as
 verified during setup. An uninterrupted global request every minute would need
@@ -127,8 +144,10 @@ Run all unit tests, typecheck, lint, the exact-money guard and the production
 build. The market-price unit suites exercise normalization, expiry, deduplication,
 timeouts, failure retention and credential omission. They also use a fake fetch
 that returns an aged data-cache body (230 s, as seen in production) to check the
-uncached recovery, the once-a-minute limit, renewal timing and that an older
-answer never replaces a newer quote, on the server and in the browser provider
+uncached recovery, the once-a-minute limit, renewal timing (including a copy that
+reaches renewal inside the data cache's minute), the fallback to the aged copy when
+the uncached read fails, renewal while stale and that an older answer never
+replaces a newer quote, on the server and in the browser provider
 (`npm run test:market`). Browser pricing tests use
 clearly isolated wallet/price fixtures. They prove rendered state and refresh
 behavior, not deployed Gmail login, real wallet funding or on-chain execution.
