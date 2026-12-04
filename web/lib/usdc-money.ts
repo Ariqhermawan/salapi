@@ -65,7 +65,8 @@ export function usdcUnitsToCentsExact(value: bigint | string): bigint | null {
 
 /**
  * A typed dollar amount ("12", "12.5", "12.50") to cents, exactly. More than two decimals, signs, exponents, grouping
- * and empty text are refused rather than rounded. Null also when the amount would not fit an i128 in units.
+ * and empty text are refused rather than rounded. Null also for zero ("0", "0.00"): a USDC SAC transfer of 0 succeeds
+ * on chain and moves nothing, so a typed amount is never zero. Null when the amount would not fit an i128 in units.
  */
 export function usdTextToCents(input: unknown): bigint | null {
   if (typeof input !== "string") return null;
@@ -73,7 +74,7 @@ export function usdTextToCents(input: unknown): bigint | null {
   if (value.length > 48 || !/^\d+(?:\.\d{1,2})?$/.test(value)) return null;
   const [whole, fraction = ""] = value.split(".");
   const cents = BigInt(whole) * 100n + BigInt(fraction.padEnd(2, "0"));
-  return cents <= MAX_USD_CENTS ? cents : null;
+  return cents > 0n && cents <= MAX_USD_CENTS ? cents : null;
 }
 
 /** A typed dollar amount straight to USDC units, exactly (see `usdTextToCents`). */
@@ -83,13 +84,15 @@ export function usdTextToUsdcUnits(input: unknown): bigint | null {
 }
 
 /**
- * The amount on a list (Activity rows, cards, the ticker, vault rows): "$12.50", rounded half-up to the cent. An amount
- * above zero but below one cent reads "< $0.01", so a real movement never shows as "$0.00".
+ * The amount on a list (Activity rows, cards, the ticker, vault rows, posters and held or raised totals): "$12.50",
+ * rounded toward zero to the cent, so a list never shows more than was sent, held or raised (0.015 USDC reads "$0.01",
+ * $99.995 raised reads "$99.99", never "$100.00"). An amount above zero but below one cent reads "< $0.01", so a real
+ * movement never shows as "$0.00". A receipt shows every unit instead (`formatUsdcExact`).
  */
 export function formatUsdcList(value: bigint | string): string {
   const amount = units(value);
   if (amount > 0n && amount < USDC_UNITS_PER_CENT) return `< ${dollars(1n)}`;
-  return dollars(roundHalfUp(amount, USDC_UNITS_PER_CENT));
+  return dollars(amount / USDC_UNITS_PER_CENT);
 }
 
 /** What is available, and limits: floored to the cent, so it never names an amount that would be refused. */

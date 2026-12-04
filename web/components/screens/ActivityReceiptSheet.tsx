@@ -10,11 +10,13 @@ import type { Locale } from "@/lib/i18n/config";
 import { moneyCopy } from "@/lib/i18n/revamp-money";
 import { activityCopy, activityEstimateLabel } from "@/lib/i18n/wallet-activity";
 import {
+  activityAmountParts,
+  activityAmountText,
   activityContextHref,
-  activityStroopsToXlm,
   type activityUsdcEquivalent,
   type WalletActivityIdentity,
   type WalletActivityItem,
+  XLM_ACTIVITY_ASSET,
 } from "@/lib/wallet-activity";
 import styles from "./ActivityReceiptSheet.module.css";
 
@@ -83,6 +85,10 @@ export default function ActivityReceiptSheet({ receipt, address, identities, loc
   const isVaultGift = !received && context?.type === "disaster-contribution" && asset.code === "XLM";
   const isCampaign = context?.type.startsWith("campaign-");
   const title = context ? h(context.type) : h(received ? "received" : "sent", { asset: asset.code });
+  // The receipt keeps every unit, in the movement's own asset: "12.5 XLM", or "$12.50" for USDC (no unit, no estimate).
+  const amount = activityAmountParts(receipt, "exact");
+  // The network fee is always XLM, whatever the movement's asset.
+  const feeAmount = fee.status === "available" ? activityAmountParts({ amountStroops: fee.amountStroops, asset: XLM_ACTIVITY_ASSET }, "exact") : null;
 
   function participant(wallet: string | null, label: string) {
     const identity = wallet ? identities.get(wallet) : undefined;
@@ -146,7 +152,7 @@ export default function ActivityReceiptSheet({ receipt, address, identities, loc
             <span className={styles.network}>Stellar Testnet</span>
           </div>
           <p className={purposeName ? styles.purpose : styles.amountLabel}>{purposeName ?? h(received ? "amountReceived" : "amountSent")}</p>
-          <p className={styles.amount} data-activity-receipt-amount><bdi>{received ? "+" : "−"}{activityStroopsToXlm(receipt.amountStroops)} {asset.code}</bdi></p>
+          <p className={styles.amount} data-activity-receipt-amount><bdi>{received ? "+" : "−"}{amount.figure}{amount.unit ? " " : null}{amount.unit}</bdi></p>
           {equivalent ? <>
             <p className={styles.estimate} data-activity-receipt-estimate={equivalent.status}>
               <bdi>≈ {activityEstimateLabel(equivalent.amount, locale)} USDC</bdi> · {h("marketEstimate")}
@@ -171,7 +177,7 @@ export default function ActivityReceiptSheet({ receipt, address, identities, loc
             <strong>{h("fee")}</strong>
             <p>{h(fee.status === "available" ? fee.paidByWallet ? "paidByYou" : "paidByOther" : "feeUnavailable")}</p>
           </div>
-          {fee.status === "available" ? <strong className={styles.feeAmount}><bdi>{activityStroopsToXlm(fee.amountStroops)} XLM</bdi></strong> : null}
+          {feeAmount ? <strong className={styles.feeAmount}><bdi>{feeAmount.figure}{` ${feeAmount.unit}`}</bdi></strong> : null}
         </div>
 
         <div className={styles.hash}>
@@ -219,7 +225,7 @@ export default function ActivityReceiptSheet({ receipt, address, identities, loc
       </footer>
     </div>
   </dialog>
-  {giftShareOpen && stellarHref && <VaultGiftShareSheet amount={`${activityStroopsToXlm(receipt.amountStroops)} XLM`} url={stellarHref}
+  {giftShareOpen && stellarHref && <VaultGiftShareSheet amount={activityAmountText(receipt, "exact")} url={stellarHref}
     onClose={() => setGiftShareOpen(false)} />}
   </>;
 }

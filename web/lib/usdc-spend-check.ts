@@ -4,7 +4,7 @@
 // Figures are integer units (USDC units, XLM stroops); nothing here is a float (scripts/check-money-path.mjs).
 
 import type { AvailableBalance } from "./available-balance.ts";
-import { BALANCE_UNAVAILABLE, xlmCeil2, xlmFloor2 } from "./spend-check.ts";
+import { directSacFailure, xlmCeil2, xlmFloor2, type UsdcBalanceRefusedResult, type UsdcTrustlineRefusedResult } from "./spend-check.ts";
 import { formatUsdcAvailable, MAX_I128_UNITS, MAX_I64_UNITS } from "./usdc-money.ts";
 
 /** The signed-in wallet's USDC line: `availableUnits` is balance less selling liabilities, and 0 unless authorized. */
@@ -23,6 +23,7 @@ export type UsdcRecipientLine = { trustline: boolean; authorized: boolean } | nu
 export type UsdcShortfallReason = "no_trustline" | "unauthorized" | "recipient_trustline" | "recipient_unauthorized" | "balance" | "fee";
 
 export type UsdcSpendCheckInput = {
+  /** Above zero: a USDC SAC transfer of 0 succeeds on chain and moves nothing, so it is refused, never "fits". */
   amountUnits: bigint;
   usdc: UsdcSpendingBalance;
   /** XLM available for the fee: native less the reserve (which counts the trustline unless it is sponsored) and liabilities. */
@@ -47,7 +48,7 @@ const amountString = (value: unknown, max: bigint): value is string => typeof va
 /** The USDC spend check: `{ ok: true }` when the amount and the fee both fit, otherwise the first reason that blocks it. */
 export function usdcSpendCheck(input: UsdcSpendCheckInput): { ok: true } | UsdcShortfall {
   const { amountUnits, usdc, xlm, feeStroops, recipient } = input;
-  if (typeof amountUnits !== "bigint" || amountUnits < 0n || amountUnits > MAX_I128_UNITS) throw new RangeError("Invalid USDC amount");
+  if (typeof amountUnits !== "bigint" || amountUnits <= 0n || amountUnits > MAX_I128_UNITS) throw new RangeError("Invalid USDC amount");
   if (typeof feeStroops !== "bigint" || feeStroops < 0n || feeStroops > MAX_I64_UNITS) throw new RangeError("Invalid network fee");
   if (!validUsdcSpending(usdc) || !amountString(xlm?.availableStroops, MAX_I64_UNITS)) throw new Error("Invalid balance");
   const available = BigInt(usdc.availableUnits), xlmAvailable = BigInt(xlm.availableStroops);
@@ -120,11 +121,13 @@ const fill = (template: string, vars: Record<string, string>) =>
   template.replace(/\{(\w+)\}/g, (match, name: string) => Object.prototype.hasOwnProperty.call(vars, name) ? vars[name] : match);
 
 export const USDC_SHORTFALL = "usdc_shortfall" as const;
+/** Its own code: the XLM `balance_unavailable` guard (isBalanceUnavailable) on the XLM screens never catches it. */
+export const USDC_BALANCE_UNAVAILABLE = "usdc_balance_unavailable" as const;
 
 /** What a USDC server action returns instead of a generic failure. `error` is the English line; screens localize it from
  *  `reason` and the figures (lib/ui/shortfall-line.ts `usdcShortfallLine`). */
 export type UsdcShortfallResult = Omit<UsdcShortfall, "ok"> & { ok: false; code: typeof USDC_SHORTFALL; asset: "USDC"; error: string };
-export type UsdcBalanceUnavailableResult = { ok: false; code: typeof BALANCE_UNAVAILABLE; asset: "USDC"; error: string };
+export type UsdcBalanceUnavailableResult = { ok: false; code: typeof USDC_BALANCE_UNAVAILABLE; asset: "USDC"; error: string };
 
 export function usdcShortfallResult(shortfall: UsdcShortfall, recipient?: string): UsdcShortfallResult {
   const { key, vars } = usdcShortfallCopy(shortfall, recipient);
@@ -133,7 +136,47 @@ export function usdcShortfallResult(shortfall: UsdcShortfall, recipient?: string
 }
 
 export function usdcBalanceUnavailableResult(): UsdcBalanceUnavailableResult {
-  return { ok: false, code: BALANCE_UNAVAILABLE, asset: "USDC", error: USDC_BALANCE_MESSAGES.unavailable };
+  return { ok: false, code: USDC_BALANCE_UNAVAILABLE, asset: "USDC", error: USDC_BALANCE_MESSAGES.unavailable };
+}
+
+export function isUsdcBalanceUnavailable(value: unknown): value is UsdcBalanceUnavailableResult {
+  return !!value && typeof value === "object" && (value as { code?: unknown }).code === USDC_BALANCE_UNAVAILABLE
+    && (value as { asset?: unknown }).asset === "USDC";
+}
+
+export type UsdcSubmitFailureInput = {
+  /** The reviewed USDC amount (above zero) and the prepared transaction's exact fee. */
+  amountUnits: bigint;
+  feeStroops: bigint;
+  /** This wallet's lines read again after the failure (readAccountBalances); null when they could not be read. */
+  usdc: UsdcSpendingBalance | null;
+  xlm: Pick<AvailableBalance, "availableStroops"> | null;
+  /** The recipient's line read again (Send), and the username a recipient answer names. */
+  recipient?: UsdcRecipientLine;
+  recipientName?: string;
+};
+
+/**
+ * A direct USDC SAC call (Send) that Stellar rejected or failed. The XLM one-balance rule (lib/spend-check.ts
+ * `submitFailure`) does not apply: the amount is USDC and the fee is XLM. Both lines are read again, and if the reviewed
+ * amount, the fee or a trustline no longer fits, that is the answer, in the design's words (`usdcShortfallResult`: whose
+ * trustline, the USDC limit, or "add XLM"). Otherwise the result codes decide (lib/spend-check.ts `directSacFailure`):
+ * a balance code is `usdc_balance_refused` naming the USDC amount or the XLM fee, never the XLM `insufficient_balance`
+ * answer; SAC #13 and #11 are `usdc_trustline_refused`, never the generic "did not accept" line; raw text never passes.
+ */
+export function usdcSubmitFailure(text: unknown, input: UsdcSubmitFailureInput):
+  UsdcShortfallResult | UsdcBalanceRefusedResult | UsdcTrustlineRefusedResult | { ok: false; error: string } {
+  const { amountUnits, feeStroops, usdc, xlm, recipient, recipientName } = input;
+  const named = typeof recipientName === "string" && recipientName.trim().replace(/^@/, "") !== "";
+  if (validUsdcSpending(usdc) && xlm && amountString(xlm.availableStroops, MAX_I64_UNITS)) {
+    let now: ReturnType<typeof usdcSpendCheck> | null = null;
+    try { now = usdcSpendCheck({ amountUnits, usdc, xlm, feeStroops, ...(recipient !== undefined ? { recipient } : {}) }); }
+    catch { now = null; }
+    // A recipient answer needs the username it names; without one, the result codes below still answer typed.
+    if (now && !now.ok && (named || (now.reason !== "recipient_trustline" && now.reason !== "recipient_unauthorized")))
+      return usdcShortfallResult(now, recipientName);
+  }
+  return directSacFailure(text);
 }
 
 export function isUsdcShortfall(value: unknown): value is UsdcShortfallResult {

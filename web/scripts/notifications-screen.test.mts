@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import test from "node:test";
 import ts from "typescript";
-import { activityStroopsToXlm, walletActivityDetailHref, XLM_ACTIVITY_ASSET, type WalletActivityResult } from "../lib/wallet-activity.ts";
+import { activityAmountText, activityStroopsToXlm, walletActivityDetailHref, USDC_ACTIVITY_ASSET, XLM_ACTIVITY_ASSET, type WalletActivityResult } from "../lib/wallet-activity.ts";
 import { inboxTime } from "../lib/i18n/activity-receipts.ts";
 import * as arisanGatherings from "../lib/arisan-gatherings.ts";
 import { activityCopy } from "../lib/i18n/wallet-activity.ts";
@@ -67,7 +67,7 @@ function setup(options: { activityStatus?: string; reportStatus?: string; arisan
       } };
       if (name === "@remixicon/react") return new Proxy({}, { get: (_, icon) => () => jsx("svg", { "data-icon": String(icon) }) });
       if (name === "@/lib/i18n/activity-receipts") return { inboxTime };
-      if (name === "@/lib/wallet-activity") return { activityStroopsToXlm, walletActivityDetailHref, isWalletActivityCursor: (value: unknown) => typeof value === "string" && /^\d+$/.test(value), USDC_TESTNET_ISSUER: "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5", USDC_TESTNET_SAC: "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA" };
+      if (name === "@/lib/wallet-activity") return { activityAmountText, walletActivityDetailHref, isWalletActivityCursor: (value: unknown) => typeof value === "string" && /^\d+$/.test(value), USDC_TESTNET_ISSUER: "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5", USDC_TESTNET_SAC: "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA" };
       if (name === "@/lib/ui/useGoBack") return { useGoBack: () => () => {} };
       if (name === "@/components/screens/AccountKit") return { ScreenHeader: ({ title, backLabel }: Record<string, unknown>) => jsx("header", { "data-top-bar": "", children: [jsx("button", { "aria-label": backLabel }), jsx("h1", { children: title })] }) };
       if (name === "@/lib/inbox") return inbox;
@@ -160,6 +160,24 @@ test("each confirmed movement writes its own source line, and a plain send names
   assert.match(tagalog, /Natanggap ni @jamamam ang 2\.5 XLM mo/);
   // Every wallet notice opens its own receipt, never the hash-only page.
   for (const node of nodes(tree).filter(node => node.type === "a")) assert.match(String(node.props.href), /^\/activity\//);
+});
+
+test("a USDC movement's notice is exact dollars, as its Activity row ([C30]); XLM notices are unchanged", () => {
+  const at = (n: number) => new Date(Date.now() - n * 60_000).toISOString();
+  const item = (id: number, direction: "sent" | "received", extra: Record<string, unknown> = {}) => ({
+    ...activity.items[0], id: `${25791987282128897 + id}:payment`, createdAt: at(id), direction, ...extra,
+  });
+  const value = { ...activity, items: [
+    item(1, "sent", { asset: USDC_ACTIVITY_ASSET, amountStroops: "102500000", context: { type: "wallet-withdrawal", referenceId: null, title: null } }),
+    item(2, "received", { asset: USDC_ACTIVITY_ASSET, amountStroops: "1000000000", counterparty: `G${"D".repeat(55)}` }),
+    item(3, "sent", { amountStroops: "123456789", context: { type: "wallet-withdrawal", referenceId: null, title: null } }),
+  ] };
+  const rendered = text(setup({ activityValue: value, reportValue: { ...reports, reports: [] }, arisanValue: { ...arisanInbox, notifications: [], unreadCount: 0 } }));
+  assert.ok(rendered.includes("Your withdrawal of $10.25 was confirmed"), rendered);
+  assert.match(rendered, /\$100\.00/);
+  assert.doesNotMatch(rendered, /10\.25 USDC|100 USDC|≈/);
+  // XLM keeps its exact figure and unit.
+  assert.ok(rendered.includes("Your withdrawal of 12.3456789 XLM was confirmed"), rendered);
 });
 
 test("inbox read state: a notice since the last visit is new, and the bell keeps its dot until the inbox is opened", () => {

@@ -11,6 +11,7 @@ import * as walletActivityCopy from "../lib/i18n/wallet-activity.ts";
 import * as receiptCopy from "../lib/i18n/activity-receipts.ts";
 import * as moneyCopy from "../lib/i18n/revamp-money.ts";
 import * as activityReceipt from "../lib/activity-receipt.ts";
+import * as transferShare from "../lib/transfer-share.ts";
 import type { WalletActivityItem } from "../lib/wallet-activity.ts";
 
 // Renders the actual receipt page (TransferActivityDetail) with real React SSR. Market prices, the
@@ -41,6 +42,7 @@ function render(receipt: WalletActivityItem | null, options: { unavailable?: boo
     if (name === "@/lib/donation-gift-poster") return { drawDonationGiftPoster: async () => null };
     if (name === "@/lib/vault-campaign-cover") return { vaultCircleCover: () => null };
     if (name === "@/lib/wallet-activity") return walletActivity;
+    if (name === "@/lib/transfer-share") return transferShare;
     if (name === "./ReceiptMissing") return { default: (props: { unavailable?: boolean }) => React.createElement("section", { "data-receipt-state": props.unavailable ? "unavailable" : "missing" }) };
     if (name === "./ReceiptPosterSheet") return { default: () => null };
     if (name === "@/components/wallet/TransferShareSheet") return { default: (props: Record<string, unknown>) => { options.share?.(props); return null; } };
@@ -123,4 +125,58 @@ test("a plain transfer shares the transfer poster with only the amount, the @use
   render(base({ context: { type: "campaign-donation", contractId: contract, referenceId: "4", title: "Clean water", causeVersion: 2, organizerFeeBps: 500 } }),
     { share: props => shared.push(props) });
   assert.equal(shared.length, 2);
+});
+
+// [C30] and [C16]: a receipt is written from its own asset. XLM receipts read exactly as before; USDC is exact dollars.
+test("an XLM receipt is unchanged: exact XLM with its unit, the split in XLM and the poster in XLM without a quote", () => {
+  const shared: Record<string, unknown>[] = [];
+  const transfer = text(render(base({ counterparty, kind: "payment", amountStroops: "123456789" }), { share: props => shared.push(props) }));
+  assert.match(transfer, /−12\.3456789 XLM/);
+  assert.doesNotMatch(transfer, /\$|≈/, "no quote here (the market read is unavailable in this harness)");
+  assert.equal(shared[0].amount, "12.3456789 XLM");
+  const gift = text(render(base({ context: { type: "campaign-donation", contractId: contract, referenceId: "4", title: "Clean water", causeVersion: 2, organizerFeeBps: 500 } })));
+  assert.match(gift, /Cause receives 9\.3 XLM.*Total 10 XLM/);
+  assert.match(gift, /−10 XLM/);
+});
+
+test("a USDC receipt is exact dollars: every unit, no unit after it, no ≈ and never an XLM figure", () => {
+  const usdc = { asset: walletActivity.USDC_ACTIVITY_ASSET };
+  const shared: Record<string, unknown>[] = [];
+  const identities = [{ address: counterparty, handle: "imam", photoUrl: null }];
+  // A received USDC transfer of 12.3456789 USDC: the receipt keeps every unit, the poster is to the cent.
+  const transfer = render(base({ ...usdc, counterparty, kind: "payment", direction: "received", amountStroops: "123456789" }),
+    { identities, share: props => shared.push(props) });
+  assert.match(text(transfer), /\+\$12\.3456789/);
+  assert.doesNotMatch(text(transfer), /USDC|XLM|≈/, "the amount is dollars; the fee is not shown on this page");
+  assert.equal(shared[0].amount, "$12.34", "the transfer poster is formatUsdcList (toward zero), never \"12.3456789 USDC\"");
+  // The withdrawal and faucet rows people already have ([C30]).
+  assert.match(text(render(base({ ...usdc, kind: "payment", counterparty, amountStroops: "102500000", context: { type: "wallet-withdrawal", referenceId: null, title: null } }))),
+    /−\$10\.25(?!\d)/);
+  assert.match(text(render(base({ ...usdc, kind: "payment", counterparty, direction: "received", amountStroops: "1000000000" }))), /\+\$100\.00(?!\d)/);
+});
+
+test("a USDC gift card never shows more than given, and a sub-cent gift has no sign", () => {
+  const context = { type: "campaign-donation" as const, contractId: contract, referenceId: "4", title: "Clean water", causeVersion: 2 as const };
+  const card = (amountStroops: string) => text(render(base({ asset: walletActivity.USDC_ACTIVITY_ASSET, amountStroops, context })));
+  assert.match(card("150000"), /−\$0\.01(?!\d)/);
+  assert.doesNotMatch(card("150000"), /−\$0\.02/);
+  // React escapes "<" in the markup.
+  assert.match(card("1"), /&lt; \$0\.01/);
+  assert.doesNotMatch(card("1"), /[+−]\s*(?:<|&lt;)/);
+});
+
+test("a USDC Cause donation splits in dollars with the contract's math, and its card and poster are to the cent", () => {
+  const context = { type: "campaign-donation" as const, contractId: contract, referenceId: "4", title: "Clean water", causeVersion: 2 as const, organizerFeeBps: 500 };
+  const html = render(base({ asset: walletActivity.USDC_ACTIVITY_ASSET, amountStroops: "100000000", context }));
+  const words = text(html);
+  assert.match(words, /Cause receives \$9\.30/);
+  assert.match(words, /Organizer fee · 5% \$0\.50/);
+  assert.match(words, /Disaster Vault · 1% \$0\.10/);
+  assert.match(words, /Platform fee · 1% \$0\.10/);
+  assert.match(words, /Total \$10\.00/);
+  assert.doesNotMatch(words, /XLM|USDC|≈/);
+  // The same figures as an XLM donation of the same units: one contract, one split.
+  const xlm = walletActivity.causeDonationSplit(base({ amountStroops: "100000000", context }));
+  const usd = walletActivity.causeDonationSplit(base({ asset: walletActivity.USDC_ACTIVITY_ASSET, amountStroops: "100000000", context }));
+  assert.deepEqual(usd, xlm);
 });

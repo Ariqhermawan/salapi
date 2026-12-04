@@ -18,7 +18,10 @@ function usdcFromAccount(account: unknown): UsdcSpendingBalance | null {
 /**
  * The signed-in owner's balances from one Horizon account read: `balance` is spendable XLM (native less the reserve and
  * liabilities), which the legacy XLM flows spend and every flow pays its network fee from; `usdc` is the Circle USDC
- * line (`null` when it could not be read). The XLM part and its failures are exactly what `readAccountSpending` gave.
+ * line in the design's non-null shape `{ trustline, authorized, availableUnits }` (DESIGN §1.5). When that line cannot
+ * be read, `usdc` is left out (never null and never a made-up "no trustline"), so a USDC flow reads a missing field as
+ * "could not be confirmed" (usdcBalanceUnavailableResult). The XLM part and its failures are exactly what
+ * `readAccountSpending` gave.
  */
 export async function readAccountBalances(expectedAddress?: string) {
   const owner = await readAccountWallet();
@@ -36,7 +39,9 @@ export async function readAccountBalances(expectedAddress?: string) {
     const [account, ledgers] = await Promise.all([read(`accounts/${owner.address}`), read("ledgers?order=desc&limit=1")]);
     const balance = availableBalanceFromHorizon(account, ledgers?._embedded?.records?.[0], owner.address);
     if (!balance) throw Error("Invalid balance");
-    return { ok: true as const, ownerId: owner.ownerId, balance, usdc: usdcFromAccount(account) };
+    const usdc = usdcFromAccount(account);
+    return { ok: true as const, ownerId: owner.ownerId, balance, ...(usdc ? { usdc } : {}) } as
+      { ok: true; ownerId: string; balance: NonNullable<typeof balance>; usdc?: UsdcSpendingBalance };
   } catch { return { ok: false as const, ownerId: owner.ownerId, code: "unavailable" }; }
 }
 

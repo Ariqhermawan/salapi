@@ -21,6 +21,10 @@ const sources = {
   react: pkg("react", "react.production.js"), "react/jsx-runtime": pkg("react", "react-jsx-runtime.production.js"),
   "react-dom": pkg("react-dom", "react-dom.production.js"), "react-dom/client": pkg("react-dom", "react-dom-client.production.js"), scheduler: pkg("scheduler", "scheduler.production.js"),
   "@/lib/wallet-activity": compile("lib/wallet-activity.ts"),
+  // A movement's amount is written from its asset: USDC through the exact USDC formatters (PR-07).
+  "./usdc-money.ts": compile("lib/usdc-money.ts"),
+  "./format-stroops-display.ts": compile("lib/format-stroops-display.ts"),
+  "./market-prices.ts": compile("lib/market-prices.ts"),
   "@/lib/ui/wallet-activity-read": compile("lib/ui/wallet-activity-read.ts"),
   "@/lib/ui/watchWalletActivity": compile("lib/ui/watchWalletActivity.ts"),
   "@/lib/i18n/revamp-money": compile("lib/i18n/revamp-money.ts"),

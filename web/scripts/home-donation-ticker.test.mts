@@ -11,6 +11,7 @@ import { homeCauseHref, homeTickerCauses, parseHomeRecentDonations, type HomeCau
 import { validateMarketPrices, type MarketPriceResult } from "../lib/market-prices.ts";
 import * as stroopsDisplay from "../lib/format-stroops-display.ts";
 import * as marketPrices from "../lib/market-prices.ts";
+import * as usdcMoney from "../lib/usdc-money.ts";
 import * as liveTicker from "../lib/ui/live-ticker.ts";
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
@@ -19,7 +20,7 @@ const transpile = (path: string) => ts.transpileModule(read(path), {
 }).outputText;
 const amounts = {} as typeof import("../lib/ui/cause-amounts.ts");
 runInNewContext(transpile("../lib/ui/cause-amounts.ts"), { exports: amounts,
-  require: (name: string) => name === "@/lib/format-stroops-display" ? stroopsDisplay : name === "@/lib/market-prices" ? marketPrices : (() => { throw new Error(name); })() });
+  require: (name: string) => name === "@/lib/format-stroops-display" ? stroopsDisplay : name === "@/lib/market-prices" ? marketPrices : name === "@/lib/usdc-money" ? usdcMoney : (() => { throw new Error(name); })() });
 const tickerCode = transpile("../components/HomeDonationTicker.tsx");
 const css = read("../components/HomeDonationTicker.module.css");
 const icon = (name: string) => function Icon() { return React.createElement("svg", { "data-icon": name }); };

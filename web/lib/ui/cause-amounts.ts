@@ -1,16 +1,43 @@
 import { formatXlmDisplay } from "@/lib/format-stroops-display";
 import { estimateUsdc, type MarketPriceResult } from "@/lib/market-prices";
+import { formatUsdcList, usdcUnitsToCents } from "@/lib/usdc-money";
 
 /** USD cents written the way every cause surface writes them: "$22,000.00". */
 export function formatUsdCents(cents: number): string {
   return `$${(cents / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
+/** The token a cause's figures are in: its deployment's asset. Left out, a cause is XLM (every cause before USDC). */
+export type CauseAsset = "XLM" | "USDC";
+
 export type CauseAmounts = {
   netTotal: string;
   goal: string;
   goalUsdCents: number | null;
+  /** The deployment's token. A USDC cause's figures are exact dollars and never read the market quote. */
+  asset?: CauseAsset;
 };
+
+const UNITS = /^(?:0|[1-9]\d{0,38})$/;
+/** USDC units as a figure: the units when they are a valid amount, else 0 (a malformed figure never becomes NaN). */
+const usdcUnits = (value: string): bigint => typeof value === "string" && UNITS.test(value) ? BigInt(value) : 0n;
+/** Whole cents of USDC units, rounded toward zero (never more than raised or set), as the number a progress bar or a
+ *  card figure needs: $99.995 raised is 9,999 cents, so it never fills a $100.00 bar. Display only. */
+const usdcCents = (value: string): number => Number(usdcUnitsToCents(usdcUnits(value), "floor"));
+
+/**
+ * A USDC cause, exactly: one USDC is $1, so the figures are the on-chain units in dollars, with no "≈", no market
+ * quote and never an XLM figure in their place. The goal is the on-chain goal itself (units), not a stored estimate.
+ */
+function usdcCauseDisplay(cause: CauseAmounts) {
+  const goal = usdcUnits(cause.goal);
+  return {
+    raisedCents: usdcCents(cause.netTotal),
+    targetCents: goal > 0n ? usdcCents(cause.goal) : 0,
+    raisedDisplay: formatUsdcList(usdcUnits(cause.netTotal)),
+    targetDisplay: goal > 0n ? formatUsdcList(goal) : undefined,
+  };
+}
 
 /**
  * The single way a cause's raised and goal figures are written for a browsing
@@ -23,6 +50,7 @@ export type CauseAmounts = {
  * payout, and a receipt still prints the exact amount via `formatStroops`.
  */
 export function causeAmountDisplay(cause: CauseAmounts, prices: MarketPriceResult | null) {
+  if (cause.asset === "USDC") return usdcCauseDisplay(cause);
   const estimate = prices ? estimateUsdc(cause.netTotal, prices) : null;
   const raisedCents = estimate !== null && Number.isFinite(estimate * 100) ? Math.round(estimate * 100) : 0;
   // A missing or malformed goal reads as "no recorded USD goal", never as $0.00
@@ -60,6 +88,19 @@ function cardFigure(cents: number): string {
  * Display only: stroops stay untouched for donation, refund and payout.
  */
 export function causeCardAmounts(cause: CauseAmounts, prices: MarketPriceResult | null) {
+  if (cause.asset === "USDC") {
+    // The prototype's own cards are USDC causes, so a USDC cause reads exactly as they do ("862.07 USDC", "1,540.00"),
+    // now exact: to the cent, toward zero (never more than raised), "< 0.01 USDC" below a cent, and no estimate to announce.
+    const amounts = usdcCauseDisplay(cause);
+    const raised = usdcUnits(cause.netTotal);
+    return {
+      raisedCents: amounts.raisedCents,
+      targetCents: amounts.targetCents,
+      raisedDisplay: raised === 0n ? "0 USDC" : `${amounts.raisedDisplay.replace("$", "")} USDC`,
+      targetDisplay: amounts.targetDisplay?.replace("$", ""),
+      raisedEstimate: false,
+    };
+  }
   const amounts = causeAmountDisplay(cause, prices);
   const inUsdc = amounts.targetCents > 0;
   const raisedNothing = BigInt(cause.netTotal) === 0n;
@@ -81,7 +122,9 @@ export function causeCardAmounts(cause: CauseAmounts, prices: MarketPriceResult 
  * while the shared quote is usable, never as "≈", and stated to assistive technology (`estimate`). Without a quote
  * the strip says what was given on-chain ("12.50 XLM"). Display only: the stroops are untouched.
  */
-export function causeTickerAmount(stroops: string, prices: MarketPriceResult | null): { text: string; estimate: boolean } {
+export function causeTickerAmount(stroops: string, prices: MarketPriceResult | null, asset: CauseAsset = "XLM"): { text: string; estimate: boolean } {
+  // A USDC gift is dollars exactly: two decimals like every list amount ("$5.00"), never an estimate, never XLM.
+  if (asset === "USDC") return { estimate: false, text: formatUsdcList(usdcUnits(stroops)) };
   const estimate = prices ? estimateUsdc(stroops, prices) : null;
   const cents = estimate !== null && Number.isFinite(estimate * 100) ? Math.round(estimate * 100) : 0;
   if (cents > 0) return { estimate: true, text: cents % 100 === 0

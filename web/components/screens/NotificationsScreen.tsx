@@ -9,7 +9,7 @@ import { activityCopy, activityDayLabel } from "@/lib/i18n/wallet-activity";
 import { inboxTime } from "@/lib/i18n/activity-receipts";
 import { isCauseReportId, isCauseReportStatus, isReportEntityType, isReportUuid, type CauseReportStatus } from "@/lib/cause-reports";
 import { useOwnedAccountRead } from "@/lib/ui/useOwnedAccountRead";
-import { activityStroopsToXlm, isWalletActivityCursor, USDC_TESTNET_ISSUER, USDC_TESTNET_SAC, walletActivityDetailHref, type WalletActivityContext, type WalletActivityIdentity, type WalletActivityItem, type WalletActivityResult } from "@/lib/wallet-activity";
+import { activityAmountText, isWalletActivityCursor, USDC_TESTNET_ISSUER, USDC_TESTNET_SAC, walletActivityDetailHref, type WalletActivityContext, type WalletActivityIdentity, type WalletActivityItem, type WalletActivityResult } from "@/lib/wallet-activity";
 import { ARISAN_GATHERING_UUID, arisanGatheringScope, arisanRoomHref, type ArisanGatheringInboxResult, type ArisanGatheringNotification } from "@/lib/arisan-gatherings";
 import { useGoBack } from "@/lib/ui/useGoBack";
 import { ScreenHeader } from "@/components/screens/AccountKit";
@@ -188,7 +188,8 @@ function inboxEntries(activity: WalletActivityRead | null, reports: CauseReports
   }
   const handles = identityHandles(activity);
   for (const item of activity?.items ?? []) {
-    const amount = `${activityStroopsToXlm(item.amountStroops)} ${item.asset.code}`;
+    // From the movement's own asset, as its Activity row reads: XLM unchanged ("10.5 XLM"), USDC in dollars ("$100.00").
+    const amount = activityAmountText(item, "list");
     const handle = item.counterparty && !item.context ? handles.get(item.counterparty) ?? null : null;
     const notice = walletNotice(item, amount, locale, handle, roomName(item, copy));
     entries.push({
