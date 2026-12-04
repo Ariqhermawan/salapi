@@ -12,6 +12,7 @@ import { createSupabaseAdmin } from "@/lib/supabase/admin";
 import { supabaseAdminConfigured } from "@/lib/supabase/env";
 import { getConfirmationWallet } from "@/lib/server/confirmationIntent";
 import { readCauseV2Campaign } from "@/lib/server/causeCampaignV2";
+import { requireCauseDeployment } from "@/lib/server/causeDeployments";
 
 const UPDATES = "cause_v2_updates";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -24,7 +25,8 @@ function fail(error: unknown) {
 async function organizerOf(campaignIdValue: unknown) {
   if (!supabaseAdminConfigured()) throw new Error("Updates are not available right now.");
   const wallet = await getConfirmationWallet("Sign in to post an update.");
-  const { contractId, campaign } = await readCauseV2Campaign(campaignIdValue);
+  // [C2] A bare campaign id means Cause v2 (XLM), never "current"; updates stay open on an archive [C24].
+  const { contractId, campaign } = await readCauseV2Campaign(requireCauseDeployment("v2"), campaignIdValue);
   if (campaign.config.creator !== wallet.address) throw new Error("Only this cause's organizer can post updates.");
   return { wallet, contractId, campaign };
 }

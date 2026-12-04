@@ -79,7 +79,7 @@ test("Home actions and cause tiles retain the prototype's mobile layout", () => 
   assert.doesNotMatch(css, /transform:\s*scale\(\s*0\./);
   assert.ok(home.includes('href="/vaults"'));
   assert.ok(home.includes('href="/vault"'));
-  assert.match(vaultRoute, /return <TransparencyScreen \/>/);
+  assert.match(vaultRoute, /return <TransparencyScreen vaultKey=\{LEGACY_VAULT_KEY\} \/>/);
   // The Home tile's bare /vault opens Activity (prototype, 2 Dec); the tabs write ?tab= into the address.
   assert.match(vaultScreen, /const activityView = vaultTabFromParams\(searchParams\) === "activity";/);
   assert.match(vaultScreen, /aria-selected=\{activityView === \(tab === "activity"\)\}/);

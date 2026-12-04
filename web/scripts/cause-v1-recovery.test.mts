@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import { createHash, randomUUID } from "node:crypto";
 import ts from "typescript";
+import { causeDeploymentsStub } from "./cause-deployments-stub.mts";
 import { causeV1DraftPath, causeV1DraftReturnPath } from "../lib/cause-v1-route.ts";
 
 const ownerId = "00000000-0000-4000-8000-000000000001";
@@ -79,6 +80,7 @@ test("latest draft recovery queries only the signed-in owner, wallet and configu
     "@/lib/supabase/env": { SUPABASE_URL: "https://fixture.supabase.co", supabaseAdminConfigured: () => true },
     "@/lib/server/confirmationIntent": { getConfirmationWallet: async () => ({ ownerId, address: walletAddress }) },
     "@/lib/server/stellar": { causeCampaignV1Id: () => contractId, causeCampaignV2Id: () => null },
+    "@/lib/server/causeDeployments": causeDeploymentsStub({ v1: contractId }),
   });
   const result = await api.readLatestOwnedCauseV1Draft(ownerId);
   assert.equal(result.ok, true);

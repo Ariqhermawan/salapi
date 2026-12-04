@@ -5,14 +5,16 @@ import { runInNewContext } from "node:vm";
 import ts from "typescript";
 import { organizerRating } from "../lib/organizer-rating.ts";
 import { parseCauseV1Id } from "../lib/cause-v1-route.ts";
+import { causeDeploymentsStub } from "./cause-deployments-stub.mts";
 
 const source = readFileSync(new URL("../lib/server/causeOrganizer.ts", import.meta.url), "utf8");
 const code = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
 
-function harness(rowCount = 1, failFirstRead = false, handle: unknown = "registered_handle") {
+function harness(rowCount = 1, failFirstRead = false, handle: unknown = "registered_handle",
+  options: { failVerify?: "v1" | "v2" | "both"; pinned?: { v1?: string | null; v2?: string | null } } = {}) {
   let release: () => void;
   const gate = new Promise<void>(resolve => { release = resolve; });
-  const count = { username: 0, campaign: 0, publications: 0 };
+  const count = { username: 0, campaign: 0, publications: 0, verify: 0 };
   const projectCatalog = (value: { id: string; metadataHash: string; stages: { ratingsCount: number; ratingsSum: number }[] },
     row: { metadataHash: string }) => value.metadataHash === row.metadataHash
     ? { id: value.id, createdAt: "1800000000", ratings: value.stages.reduce((totals, stage) => ({
@@ -24,8 +26,18 @@ function harness(rowCount = 1, failFirstRead = false, handle: unknown = "registe
     "@/lib/cause-campaign-v2": { parseCauseV2Campaign: (value: unknown) => value },
     "@/lib/cause-v1-route": { parseCauseV1Id },
     "@/lib/organizer-rating": { organizerRating },
-    "@/lib/server/causeCampaignV1": { verifiedCauseV1Deployment: async () => "v1", projectCauseV1CatalogCause: projectCatalog },
-    "@/lib/server/causeCampaignV2": { verifiedCauseV2Deployment: async () => "v2", projectCauseV2CatalogCause: projectCatalog },
+    "@/lib/server/causeCampaignV1": { verifiedCauseV1Deployment: async () => {
+      count.verify++;
+      if (options.failVerify === "v1" || options.failVerify === "both") throw new Error("Temporary Cause v1 RPC error.");
+      return "v1";
+    }, projectCauseV1CatalogCause: projectCatalog },
+    "@/lib/server/causeCampaignV2": { verifiedCauseDeployment: async (deployment: { contractId: string }) => {
+      count.verify++;
+      if (options.failVerify === "v2" || options.failVerify === "both") throw new Error("Temporary Cause v2 RPC error.");
+      return deployment.contractId;
+    }, projectCauseV2CatalogCause: projectCatalog },
+    // Every pinned deployment is read; an unpinned one is skipped (lib/server/causeDeployments.ts).
+    "@/lib/server/causeDeployments": causeDeploymentsStub({ v1: "v1", v2: "v2", tokenXlmSac: "token", ...options.pinned }),
     "@/lib/server/causeV1RatingReviews": { readOrganizerV1Reviews: async () => [] },
     "@/lib/server/publicAccountPhoto": { readPublicAccountPhotos: async (wallets: string[]) => ({ complete: true,
       photos: new Map(wallets.filter(wallet => wallet === "wallet-0").map(wallet => [wallet, `/api/public/account-photo/${wallet}?v=fixture`])) }) },
@@ -38,8 +50,6 @@ function harness(rowCount = 1, failFirstRead = false, handle: unknown = "registe
       },
     },
     "@/lib/server/stellar": {
-      causeCampaignV1Id: () => "v1",
-      causeCampaignV2Id: () => "v2",
       CONTRACTS: { usernameRegistry: "registry", tokenXlmSac: "token" },
       sc: { addr: (value: string) => value, u64: (value: bigint) => value },
       async readContract(contract: string, method: string, args: unknown[]) {
@@ -117,4 +127,40 @@ test("a photo is given only for a person this page shows: a registry name or pub
   organizer.release();
   assert.equal((await creator).handle, null);
   assert.equal((await creator).photoUrl, "/api/public/account-photo/wallet-0?v=fixture", "a cause creator is shown by their causes");
+});
+
+test("one deployment failing on Stellar leaves the others' history, withholds the rating and is never cached", async () => {
+  // [C11] Each deployment is verified on its own: a failed one is left out and marks the profile partial.
+  const { api, count, release } = harness(1, false, "registered_handle", { failVerify: "v2" });
+  const first = api.publicCauseOrganizer("wallet-0");
+  release();
+  const degraded = await first;
+  assert.equal(degraded.profile?.partial, true);
+  assert.equal(degraded.rating, null, "a partial history never shows an overall rating");
+  assert.deepEqual(Array.from(degraded.profile?.causes ?? [], cause => cause.version), ["v1"]);
+  // A degraded profile is not kept: the next visit reads every deployment again.
+  const retry = api.publicCauseOrganizer("wallet-0");
+  assert.notEqual(retry, first);
+  await retry;
+  assert.equal(count.publications, 4);
+});
+
+test("an unpinned deployment is skipped, not counted as a failure", async () => {
+  const { api, count, release } = harness(1, false, "registered_handle", { pinned: { v1: null } });
+  const result = api.publicCauseOrganizer("wallet-0");
+  release();
+  const resolved = await result;
+  assert.equal(resolved.profile?.partial, false);
+  assert.deepEqual(Array.from(resolved.profile?.causes ?? [], cause => cause.version), ["v2"]);
+  assert.deepEqual(resolved.rating, { count: 2, figure: "3.5" });
+  assert.equal(count.publications, 1);
+  assert.equal(count.verify, 1);
+});
+
+test("every deployment failing on Stellar is an unavailable profile, as before, and Retry reads again", async () => {
+  const { api, release } = harness(1, false, "registered_handle", { failVerify: "both" });
+  const first = api.publicCauseOrganizer("wallet-0");
+  release();
+  assert.equal((await first).profile, null);
+  assert.notEqual(api.publicCauseOrganizer("wallet-0"), first);
 });

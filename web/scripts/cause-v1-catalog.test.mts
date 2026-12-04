@@ -15,6 +15,7 @@ import * as causeDetail from "../lib/cause-v1-detail.ts";
 import { resolveCampaignRouteId } from "../lib/prototype-campaign-route.ts";
 import { USERNAME_PATTERN } from "../lib/username-onboarding.ts";
 import * as memoize from "../lib/server/memoize-success.ts";
+import { causeDeploymentsStub } from "./cause-deployments-stub.mts";
 
 const contract = "CBXKHSDDOZPMPXSKVQ6IYWGZFJK44PGOY6MEGAL7Y7NQTZHSMC7CC2WD";
 const usernameRegistry = "CDDINUQXTF6SHZN2ZJ36IT7P4YOJ3OZN3H6LTYHVCQ35YYO7YTAWM4G3";
@@ -98,7 +99,8 @@ function catalogHarness(publications: ReturnType<typeof publication>[], options:
   };
   const drafts = load("../lib/server/causeV1Drafts.ts", { sharp: {}, "@/lib/supabase/admin": { createSupabaseAdmin: () => ({ from(table: string) { assert.equal(table, "cause_campaign_v1_drafts"); return query; } }) },
     "@/lib/supabase/env": { SUPABASE_URL: origin, supabaseAdminConfigured: () => true },
-    "@/lib/server/confirmationIntent": {}, "@/lib/server/stellar": chain });
+    "@/lib/server/confirmationIntent": {}, "@/lib/server/stellar": chain,
+    "@/lib/server/causeDeployments": causeDeploymentsStub({ v1: contract, tokenXlmSac: token }) });
   const api = load<typeof import("../lib/server/causeCampaignV1.ts")>("../lib/server/causeCampaignV1.ts", {
     "@/lib/cause-campaign-v1": { parseCauseV1Campaign: (value: unknown) => value }, "@/lib/local-preview": { isLocalPreview: options.preview ?? false },
     "@/lib/server/stellar": chain, "@/lib/server/causeV1Drafts": drafts,

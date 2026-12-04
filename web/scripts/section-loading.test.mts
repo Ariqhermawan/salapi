@@ -61,13 +61,13 @@ test("a deployment check is shared while in flight, kept for its lifetime, and a
 });
 
 test("only immutable deployment facts are memoized, not balances, totals or campaigns", () => {
-  for (const path of ["../lib/server/causeCampaignV1.ts", "../lib/server/causeCampaignV2.ts"]) {
-    const code = source(path);
-    const memoized = [...code.matchAll(/memoizeSuccess\((\w+)/g)].map(match => match[1]);
-    assert.ok(memoized.length === 1, `${path}: one memoized read`);
-    assert.match(memoized[0], /^readVerifiedCauseV[12]Deployment$/, path);
-  }
+  const v1Memoized = [...source("../lib/server/causeCampaignV1.ts").matchAll(/memoizeSuccess\((\w+)/g)].map(match => match[1]);
+  assert.deepEqual(v1Memoized, ["readVerifiedCauseV1Deployment"], "Cause v1: one memoized read");
   const v2 = source("../lib/server/causeCampaignV2.ts");
+  // [C20] Every Cause v2-WASM deployment (v2, and v3 once pinned) shares ONE keyed memoized reader, keyed by contract id.
+  assert.deepEqual([...v2.matchAll(/memoizeSuccess\((\w+)/g)].map(match => match[1]), [], "Cause v2: no unkeyed memoized read");
+  assert.deepEqual([...v2.matchAll(/memoizeSuccessByKey\((\w+)/g)].map(match => match[1]), ["readVerifiedCauseDeployment"],
+    "Cause v2: one keyed memoized deployment reader");
   // The catalog page's independent reads overlap.
   assert.match(v2, /const \[now, catalog\] = await Promise\.all\(\[readContract\(contractId, "clock"\),\s*readPublishedCauseV2CatalogMetadata/);
   assert.match(v2, /const trendingRead = catalog\.rows\.length \? readCauseV1Trending\(contractId\)\.catch\(\(\) => null\)/);

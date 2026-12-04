@@ -288,7 +288,7 @@ test.describe("v4 local UI and HTTP authorization", () => {
     }
     await review.getByRole("button", { name: "Confirm on Testnet", exact: true }).click();
     await expect(page.getByText("Transaction confirmed.", { exact: false })).toBeVisible();
-    expect(writes).toEqual([{ name: "disasterV4ProposeAssignment", args: ["bantayan-qa-2026", recipient, secondRecipient] }]);
+    expect(writes).toEqual([{ name: "disasterV4ProposeAssignment", args: ["bantayan-qa-2026", recipient, secondRecipient, "legacy-v4"] }]);
   });
 
   test("initially paused vault exposes a reviewed guardian unpause proposal", async ({ page }) => {
@@ -299,7 +299,7 @@ test.describe("v4 local UI and HTTP authorization", () => {
     await expect(page.getByText("Unpause payouts. Contributions remain available.", { exact: true })).toBeVisible();
     await page.getByRole("button", { name: "Confirm control", exact: true }).click();
     await expect(page.getByText("Transaction confirmed.", { exact: false })).toBeVisible();
-    expect(writes).toEqual([{ name: "disasterV4Control", args: ["Unpause"] }]);
+    expect(writes).toEqual([{ name: "disasterV4Control", args: ["Unpause", "legacy-v4"] }]);
   });
 
   test("guardian proposal controls reopen after switching away from and back to Vault", async ({ page }) => {
@@ -346,7 +346,7 @@ test.describe("v4 local UI and HTTP authorization", () => {
     }
     await review.getByRole("button", { name: "Confirm on Testnet", exact: true }).click();
     await expect(page.getByText("Transaction confirmed.", { exact: false })).toBeVisible();
-    expect(writes).toEqual([{ name: "disasterV4AcceptPartner", args: ["bantayan-qa-2026"] }]);
+    expect(writes).toEqual([{ name: "disasterV4AcceptPartner", args: ["bantayan-qa-2026", "legacy-v4"] }]);
   });
 
   test("partner acceptance invite restores its reference through sign-in", async ({ page }) => {
@@ -379,7 +379,7 @@ test.describe("v4 local UI and HTTP authorization", () => {
     }
     await review.getByRole("button", { name: "Confirm on Testnet", exact: true }).click();
     await expect(page.getByText("Transaction confirmed.", { exact: false })).toBeVisible();
-    expect(writes).toEqual([{ name: "disasterV4AcceptPartner", args: ["bantayan-qa-2026"] }]);
+    expect(writes).toEqual([{ name: "disasterV4AcceptPartner", args: ["bantayan-qa-2026", "legacy-v4"] }]);
   });
 
   test("guardian creates a payout proposal only after both exact partner wallets accepted", async ({ page }) => {
@@ -399,7 +399,7 @@ test.describe("v4 local UI and HTTP authorization", () => {
     }
     await review.getByRole("button", { name: "Confirm on Testnet", exact: true }).click();
     await expect(page.getByText("Transaction confirmed.", { exact: false })).toBeVisible();
-    expect(writes).toEqual([{ name: "disasterV4ProposeRelease", args: ["bantayan-qa-2026"] }]);
+    expect(writes).toEqual([{ name: "disasterV4ProposeRelease", args: ["bantayan-qa-2026", "legacy-v4"] }]);
   });
 
   test("guardian cannot propose the full pair payout when the rolling cap allowance is short", async ({ page }) => {
@@ -412,6 +412,7 @@ test.describe("v4 local UI and HTTP authorization", () => {
     expect(writes).toHaveLength(0);
   });
 
+  // Every vault action also names its vault (`legacy-v4` here, [C3]); these calls omit it and are refused at sign-in first.
   for (const name of ["disasterV4ProposeAssignment", "disasterV4ProposeRelease", "disasterV4Control", "disasterV4Approve", "disasterV4Execute", "disasterV4AcceptPartner"]) {
     test(`${name} rejects direct unauthenticated HTTP calls (real server, no mocks)`, async ({ request, baseURL }) => {
       const id = [...actionNames()].find(([, exported]) => exported === name)?.[0];

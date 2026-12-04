@@ -10,6 +10,7 @@ import { disasterVaultCopy } from "@/lib/i18n/disaster-vault";
 import { useUnresolvedSubmission } from "@/lib/ui/useUnresolvedSubmission";
 import SubmissionStatusPanel from "@/components/ui/SubmissionStatusPanel";
 import type { disasterV4State } from "@/app/disaster-v4-actions";
+import type { VaultKey } from "@/lib/vault-key";
 import styles from "./DisasterPartnersV4.module.css";
 
 type Pool = Awaited<ReturnType<typeof disasterV4State>>;
@@ -26,8 +27,9 @@ const validReference = (value: string) => /^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,63}$/.t
  * a partner acceptance link (`/vault?partner=…`), which shows that one
  * reference read-only so an assigned wallet can accept it.
  */
-export default function DisasterPartnersV4({ pool, onRefresh, initialReference, scrollToOnLoad = true, guardian = false }: {
-  pool: Pool; onRefresh: () => Promise<void>; initialReference?: string | null; scrollToOnLoad?: boolean; guardian?: boolean;
+export default function DisasterPartnersV4({ pool, vaultKey, onRefresh, initialReference, scrollToOnLoad = true, guardian = false }: {
+  /** `vaultKey` names the vault every partner read and action targets [C3]. */
+  pool: Pool; vaultKey: VaultKey; onRefresh: () => Promise<void>; initialReference?: string | null; scrollToOnLoad?: boolean; guardian?: boolean;
 }) {
   const { locale } = useT();
   const guard = useUnresolvedSubmission("disaster:v4");
@@ -61,7 +63,7 @@ export default function DisasterPartnersV4({ pool, onRefresh, initialReference, 
     setCopyStatus("");
     setLoading(true); setError(""); setReceipt(null);
     try {
-      const result = await disasterV4PartnerAssignment(reference);
+      const result = await disasterV4PartnerAssignment(reference, vaultKey);
       if (!result.ok) { setError(result.error); setAssignment(null); setChecked(false); }
       else {
         setAssignment(result.assignment);
@@ -71,7 +73,7 @@ export default function DisasterPartnersV4({ pool, onRefresh, initialReference, 
       }
     } catch { setError(copy("Partner assignment could not be loaded. Try again.")); setChecked(false); }
     finally { setLoading(false); }
-  }, [busy]);
+  }, [busy, vaultKey]);
 
   useEffect(() => {
     const reference = initialReference?.trim() ?? "";
@@ -106,10 +108,10 @@ export default function DisasterPartnersV4({ pool, onRefresh, initialReference, 
     setLoading(true); setError(""); setReceipt(null);
     try {
       const result = await guard.run(() => current.kind === "assign"
-        ? disasterV4ProposeAssignment(current.releaseId, current.first, current.second)
+        ? disasterV4ProposeAssignment(current.releaseId, current.first, current.second, vaultKey)
         : current.kind === "release"
-          ? disasterV4ProposeRelease(current.releaseId)
-          : disasterV4AcceptPartner(current.releaseId));
+          ? disasterV4ProposeRelease(current.releaseId, vaultKey)
+          : disasterV4AcceptPartner(current.releaseId, vaultKey));
       if (!result) { setReview(null); return; }
       if (!result.ok) {
         setError(result.error);
@@ -119,7 +121,7 @@ export default function DisasterPartnersV4({ pool, onRefresh, initialReference, 
         setReview(null);
         await onRefresh();
         if (current.kind === "accept") {
-          const refreshed = await disasterV4PartnerAssignment(current.releaseId);
+          const refreshed = await disasterV4PartnerAssignment(current.releaseId, vaultKey);
           if (refreshed.ok) { setAssignment(refreshed.assignment); setViewer(refreshed.viewer); setReleased(refreshed.released); }
         }
       }

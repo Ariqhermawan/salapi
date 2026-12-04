@@ -1,7 +1,8 @@
 "use server";
 
 import { parseCauseV2OwnedCampaignPage } from "@/lib/cause-campaign-v2";
-import { readCauseV2Campaign, verifiedCauseV2Deployment } from "@/lib/server/causeCampaignV2";
+import { readCauseV2Campaign, verifiedCauseDeployment } from "@/lib/server/causeCampaignV2";
+import { requireCauseDeployment } from "@/lib/server/causeDeployments";
 import { getConfirmationWallet } from "@/lib/server/confirmationIntent";
 import { readContract, sc } from "@/lib/server/stellar";
 
@@ -33,12 +34,14 @@ export async function readInboxCauseNotices(donatedIds: unknown): Promise<InboxC
     : [];
   const notices: InboxCauseNotice[] = [];
   try {
-    const contractId = await verifiedCauseV2Deployment();
+    // Cause v2 (XLM): the ids the inbox collects are bare v2 ids. PR-05 reads { deployment, id } pairs (current and archive).
+    const deployment = requireCauseDeployment("v2");
+    const contractId = await verifiedCauseDeployment(deployment);
     const [owned, ...rated] = await Promise.all([
       readContract(contractId, "campaigns", [sc.u64(0n), sc.u32(20)])
         .then(value => parseCauseV2OwnedCampaignPage(value, wallet.address, "0").causes).catch(() => []),
       ...ids.map(async id => {
-        const { campaign } = await readCauseV2Campaign(id);
+        const { campaign } = await readCauseV2Campaign(deployment, id);
         if (campaign.state !== "InReview" || campaign.currentStage >= campaign.stages.length) return null;
         const stage = campaign.stages[campaign.currentStage];
         if (!stage.proofHash) return null;

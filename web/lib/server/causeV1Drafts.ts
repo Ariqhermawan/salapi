@@ -5,7 +5,8 @@ import sharp from "sharp";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
 import { SUPABASE_URL, supabaseAdminConfigured } from "@/lib/supabase/env";
 import { getConfirmationWallet } from "@/lib/server/confirmationIntent";
-import { causeCampaignV1Id, causeCampaignV2Id } from "@/lib/server/stellar";
+import { causeDeploymentByContract } from "@/lib/server/causeDeployments";
+import { causeCampaignV1Id } from "@/lib/server/stellar";
 
 const TABLE = "cause_campaign_v1_drafts";
 const V2_TABLE = "cause_campaign_v2_drafts";
@@ -290,17 +291,17 @@ async function draftRow(draftId: string, ownerId: string, contractId: string): P
   return data as DraftRow;
 }
 
+/** A pinned cause deployment's contract (registry, lib/server/causeDeployments.ts); Cause v1 when none is named. */
 function draftContractId(value?: unknown) {
-  const v1 = causeCampaignV1Id();
-  const v2 = causeCampaignV2Id();
-  const contractId = value === undefined ? v1 : value;
-  if (typeof contractId !== "string" || !contractId || contractId !== v1 && contractId !== v2)
+  const contractId = value === undefined ? causeCampaignV1Id() : value;
+  if (typeof contractId !== "string" || !contractId || !causeDeploymentByContract(contractId))
     throw new Error("Cause deployment is not configured.");
   return contractId;
 }
 
+/** Every Cause v2-WASM deployment (v2, and v3 once pinned) shares the v2 tables; anything else is Cause v1's. */
 function tableFor(contractId: string) {
-  return contractId === causeCampaignV2Id() ? V2_TABLE : TABLE;
+  return causeDeploymentByContract(contractId)?.draftsTable === V2_TABLE ? V2_TABLE : TABLE;
 }
 
 /** The deployment a published cause edit belongs to: Cause v1 unless the caller names the Cause v2 contract. */
@@ -981,7 +982,7 @@ export async function readPublishedCauseV1CatalogMetadata(contractId: string, ca
 
 /** Read bounded pages from the indexed v2 publication catalog; callers still verify each row on-chain. */
 export async function readPublishedCauseV2CatalogMetadata(contractId: string, offset = 0, limit = 40) {
-  if (contractId !== causeCampaignV2Id() || !Number.isSafeInteger(offset) || offset < 0
+  if (tableFor(contractId) !== V2_TABLE || !Number.isSafeInteger(offset) || offset < 0
     || !Number.isSafeInteger(limit) || limit < 1 || limit > 100)
     throw new Error("Invalid Cause v2 catalog scope.");
   const { admin, origin } = adminOrThrow();

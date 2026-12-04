@@ -5,6 +5,7 @@ import { runInNewContext } from "node:vm";
 import { createHash, randomUUID } from "node:crypto";
 import sharp from "sharp";
 import ts from "typescript";
+import { causeDeploymentsStub } from "./cause-deployments-stub.mts";
 
 type TestApiResult = { ok: boolean; error?: string; beneficiaryProofCount?: number;
   beneficiaryProofs?: Array<{ url: string; [key: string]: unknown }>; [key: string]: unknown };
@@ -90,6 +91,7 @@ function harness() {
       if (name === "@/lib/supabase/env") return { SUPABASE_URL: origin, supabaseAdminConfigured: () => true };
       if (name === "@/lib/server/confirmationIntent") return { getConfirmationWallet: async () => ({ ownerId: owner, address: wallet }) };
       if (name === "@/lib/server/stellar") return { causeCampaignV1Id: () => contract, causeCampaignV2Id: () => null };
+      if (name === "@/lib/server/causeDeployments") return causeDeploymentsStub({ v1: contract });
       throw new Error(`Unexpected dependency ${name}`);
     },
   });

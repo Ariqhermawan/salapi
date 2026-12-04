@@ -51,6 +51,7 @@ function actionSetup(read: (source: Source) => Promise<unknown>, preview = false
     "./disaster-v4-actions": { disasterV4State: reader("pool") },
     "@/lib/server/vaultCampaignHistory": { readVaultCampaignHistory: reader("campaigns") },
     "@/lib/local-preview": { isLocalPreview: preview },
+    "@/lib/vault-key": { LEGACY_VAULT_KEY: "legacy-v4" },
   });
   return { api, started };
 }
