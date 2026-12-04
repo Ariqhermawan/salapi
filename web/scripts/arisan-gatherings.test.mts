@@ -183,7 +183,7 @@ test("scheduled names match the isolated contract UTF-8 boundary and legacy norm
   assert.equal((await changed.watchArisanGathering({ kind: "upfront", roomId: 9 })).ok, false); assert.deepEqual(changed.calls.rpcs, []);
 });
 test("database save conflicts and errors never claim a persisted notification", async () => {
-  for (const code of ["40001", "22023", "503"]) {
+  for (const code of ["PT409", "40001", "22023", "503"]) {
     const h = server({ rpcResult: { error: { code } } }); const result = await h.saveArisanGathering(input()); assert.equal(result.ok, false); if (!result.ok) assert.equal(result.code, code === "503" ? "unavailable" : "conflict");
     assert.equal(h.calls.rpcs.length, 1);
   }
@@ -204,6 +204,16 @@ test("RSVP uses canonical wallet and current gathering revision, not caller iden
   assert.equal(h.calls.rpcs[0].args.p_wallet, host); assert.equal(h.calls.rpcs[0].args.p_revision, 3);
   const outsiderH = server({ viewer: outsider }); assert.equal((await outsiderH.rsvpArisanGathering({ kind: "upfront", roomId: 9, revision: 3, response: "yes" })).ok, false); assert.deepEqual(outsiderH.calls.db, []);
   assert.equal((await h.rsvpArisanGathering({ kind: "upfront", roomId: 9, revision: 2, response: "yes" })).ok, false);
+});
+test("RSVP returns a conflict when the meeting changes before the response is recorded", async () => {
+  const h = server({
+    tableResults: { arisan_gatherings: { data: { id: uid, revision: 3 } } },
+    rpcOverrides: { arisan_gathering_rsvp: { error: { code: "PT409" } } },
+  });
+  const result = await h.rsvpArisanGathering({ kind: "upfront", roomId: 9, revision: 3, response: "yes" });
+  assert.equal(result.ok, false);
+  if (!result.ok) assert.equal(result.code, "conflict");
+  assert.equal(h.calls.rpcs.length, 1);
 });
 test("state notifications use stable room/round/deadline event keys and never claim financial receipt", async () => {
   const h = server(), room = await h.readArisanNotificationRoom({ kind: "upfront", roomId: 9 });
