@@ -8,16 +8,20 @@ import { FIRST_RUN_ID, assertLogWallets, assignOrganizers, assignmentCounts, emp
 
 const pack = JSON.parse(readFileSync(new URL("./seed/causes.json", import.meta.url), "utf8")) as CausePack;
 const ORGANIZERS = ["meizasalsabila", "primelendrow", "carlovaldez", "imam", "marioraffael"];
+const PHOTO_SLUGS = ["lombok-solar-lamps", "iloilo-waiting-shed", "tegal-cataract-surgery", "hue-physiotherapy", "garut-flood-cleanup",
+  "guiuan-storm-relief", "kupang-school-kits", "benguet-reading-corner", "medan-twins-support", "quezon-sari-sari-restock",
+  "penjaringan-elderly-meals", "cianjur-toddler-breakfast"];
 const v2 = "CABBME6VEIDBDUKDBRFIUMN7F2SP53LUR5MC5YALRVZVAMZTCEH2RD6Z";
 const imam = Keypair.fromRawEd25519Seed(Buffer.alloc(32, 4)).publicKey();
 const other = Keypair.fromRawEd25519Seed(Buffer.alloc(32, 5)).publicKey();
 const cause = (slug: string, category: string) => ({ slug, title: slug, category });
 
-test("shares are ceil(n/k) in listed order and the last organizer gets the remainder", () => {
+test("shares are as even as possible in listed order, larger shares first", () => {
   assert.deepEqual(assignmentCounts(24, 5), [5, 5, 5, 5, 4]);
+  assert.deepEqual(assignmentCounts(12, 5), [3, 3, 2, 2, 2]);
   assert.deepEqual(assignmentCounts(24, 1), [24]);
-  assert.deepEqual(assignmentCounts(10, 4), [3, 3, 3, 1]);
-  assert.deepEqual(assignmentCounts(5, 4), [2, 2, 1, 0]);
+  assert.deepEqual(assignmentCounts(10, 4), [3, 3, 2, 2]);
+  assert.deepEqual(assignmentCounts(5, 4), [2, 1, 1, 1]);
   assert.throws(() => assignmentCounts(24, 0), /At least one organizer/);
 });
 
@@ -38,6 +42,20 @@ test("the 24-cause pack is spread 5,5,5,5,4 across the five organizers with no c
   assert.deepEqual(assignOrganizers(pack.causes, ["imam"]).map(item => item.organizer), Array(24).fill("imam"), "--organizer keeps the whole pack on one organizer");
 });
 
+test("the 12 photo causes are spread 3,3,2,2,2 with no organizer holding both causes of a category", () => {
+  const photoCauses = pack.causes.filter(item => item.photos?.length);
+  assert.deepEqual(photoCauses.map(item => item.slug), PHOTO_SLUGS);
+  const assignments = assignOrganizers(photoCauses, ORGANIZERS);
+  assert.deepEqual(ORGANIZERS.map(name => assignments.filter(item => item.organizer === name).length), [3, 3, 2, 2, 2]);
+  assert.deepEqual(repeatedCategories(assignments), []);
+  const of = (name: string) => assignments.filter(item => item.organizer === name).map(item => item.slug);
+  assert.deepEqual(of("meizasalsabila"), ["lombok-solar-lamps", "tegal-cataract-surgery", "garut-flood-cleanup"]);
+  assert.deepEqual(of("primelendrow"), ["kupang-school-kits", "medan-twins-support", "penjaringan-elderly-meals"]);
+  assert.deepEqual(of("carlovaldez"), ["iloilo-waiting-shed", "hue-physiotherapy"]);
+  assert.deepEqual(of("imam"), ["guiuan-storm-relief", "benguet-reading-corner"]);
+  assert.deepEqual(of("marioraffael"), ["quezon-sari-sari-restock", "cianjur-toddler-breakfast"]);
+});
+
 test("a share left with a repeated category is repaired by a swap when one exists, and kept when it cannot be avoided", () => {
   const avoidable = [cause("a1", "A"), cause("a2", "A"), cause("a3", "A"), cause("a4", "A"), cause("b", "B"), cause("c", "C"), cause("d", "D"), cause("e", "E")];
   const repaired = assignOrganizers(avoidable, ["w", "x", "y", "z"]);
@@ -52,6 +70,8 @@ test("a share left with a repeated category is repaired by a swap when one exist
 
 test("a --fresh run id is stable for the same organizer list, or given explicitly", () => {
   assert.equal(freshRunId(ORGANIZERS), freshRunId([...ORGANIZERS]));
+  assert.equal(freshRunId(ORGANIZERS, null, PHOTO_SLUGS), freshRunId(ORGANIZERS, null, [...PHOTO_SLUGS]));
+  assert.notEqual(freshRunId(ORGANIZERS, null, PHOTO_SLUGS), freshRunId(ORGANIZERS, null, pack.causes.map(item => item.slug)), "a different cause set is a different run");
   assert.notEqual(freshRunId(ORGANIZERS), freshRunId(["imam"]));
   assert.match(freshRunId(ORGANIZERS), /^spread-[0-9a-f]{8}$/);
   assert.equal(freshRunId(ORGANIZERS, "spread-dec"), "spread-dec");

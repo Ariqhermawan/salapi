@@ -60,9 +60,20 @@ export type SeedCause = {
   organizerFeeBps: number;
   recurring: boolean;
   stages?: SeedStage[];
-  /** Paths relative to scripts/seed/. The first image is the cover. */
+  /** Paths relative to scripts/seed/. The first image is the cover. Code-drawn fallback when there are no photos. */
   images: string[];
+  /** Gemini concept photos (photos/<slug>-{1,2,3}.jpg, 1500x1000 JPEG ≤ 400 KB) with their alt text. When present
+   *  the seed uploads these instead of `images`. Cause metadata has no alt field, so alt stays in the pack. */
+  photos?: SeedPhoto[];
 };
+export type SeedPhoto = { file: string; alt: string };
+
+/** The files the seed uploads for a cause, cover first: its photos when it has them, else the drawn covers. */
+export function causeImageFiles(cause: Pick<SeedCause, "images" | "photos">): string[] {
+  return cause.photos?.length ? cause.photos.map(photo => photo.file) : cause.images;
+}
+/** Seed rule for photos (stricter than the app's 10 MB upload limit). */
+export const SEED_PHOTO_MAX_BYTES = 400 * 1024;
 export type CausePack = { schemaVersion: 1; network: "testnet"; note?: string; causes: SeedCause[] };
 
 /** The draft form `/create` saves (PrototypeCreateCauseScreen `formForSave`), field for field. */
@@ -167,6 +178,15 @@ export function validateCause(cause: SeedCause): string[] {
   if (!Array.isArray(cause.images) || cause.images.length !== SEED_LIMITS.imagesPerCause
     || cause.images.some((image, index) => image !== `covers/${cause.slug}-${index + 1}.webp`))
     at("images must be covers/<slug>-1.webp (cover), -2.webp and -3.webp");
+  if (cause.photos !== undefined) {
+    if (!Array.isArray(cause.photos) || cause.photos.length !== SEED_LIMITS.imagesPerCause
+      || cause.photos.some((photo, index) => photo?.file !== `photos/${cause.slug}-${index + 1}.jpg`))
+      at("photos must be photos/<slug>-1.jpg (cover), -2.jpg and -3.jpg");
+    else cause.photos.forEach((photo, index) => {
+      if (typeof photo.alt !== "string" || photo.alt.length < 40 || photo.alt.length > 400 || !photo.alt.endsWith(" AI concept scene."))
+        at(`photo ${index + 1} needs alt text (40-400 characters) ending "AI concept scene."`);
+    });
+  }
   const text = JSON.stringify(cause);
   if (URL_LIKE.test(text)) at("the cause contains something that looks like a URL or domain");
   return p;

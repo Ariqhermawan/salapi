@@ -24,7 +24,7 @@ import type * as DraftsModule from "../lib/server/causeV1Drafts.ts";
 import type * as StellarModule from "../lib/server/stellar.ts";
 import type * as CauseV2ParseModule from "../lib/cause-campaign-v2.ts";
 import { createAppModuleLoader } from "./seed/app-modules.ts";
-import { causeDraftForm, causeSummaryText, usd, validateCausePack, type CausePack, type SeedCause } from "./seed/cause-pack.ts";
+import { SEED_PHOTO_MAX_BYTES, causeDraftForm, causeImageFiles, causeSummaryText, usd, validateCausePack, type CausePack, type SeedCause } from "./seed/cause-pack.ts";
 import { createSeedIdentity, type SeedOrganizer, type SeedSigner } from "./seed/identity.ts";
 import { createMemorySupabase, type MemorySupabase } from "./seed/memory-supabase.ts";
 import { FIRST_RUN_ID, assertLogWallets, assignOrganizers, emptyLog, ensureRun, finishedInRun, freshRunId, migrateLog, planUnlist,
@@ -140,7 +140,7 @@ export function parseSeedArgs(argv: string[]): SeedOptions | "help" {
   if (!Number.isFinite(options.quoteUsdPerXlm) || options.quoteUsdPerXlm <= 0 || options.quoteUsdPerXlm > 100) throw new Error("--quote must be a positive USD price");
   if (options.network !== null && options.network !== "testnet") throw new Error("Only --network testnet is supported. Salapi never seeds Mainnet.");
   if (options.runId !== null && !options.fresh) throw new Error("--run-id needs --fresh");
-  if (options.fresh && options.organizers) freshRunId(options.organizers, options.runId); // validates --run-id
+  if (options.fresh && options.organizers) freshRunId(options.organizers, options.runId, []); // validates --run-id
   if (options.unlistOld) {
     if (options.organizers?.length !== 1) throw new Error("--unlist-old needs exactly one --organizer <username>");
     if (options.fresh || options.only || options.offline || options.friendbotIfNeeded || quoteGiven)
@@ -158,8 +158,8 @@ export function readSeedPack(path = PACK_PATH): CausePack {
   const pack = JSON.parse(readFileSync(path, "utf8")) as CausePack;
   const problems = validateCausePack(pack);
   if (problems.length) throw new Error(`The seed pack is invalid:\n  ${problems.join("\n  ")}`);
-  for (const cause of pack.causes) for (const image of cause.images)
-    if (!existsSync(resolve(dirname(path), image))) throw new Error(`${cause.slug}: missing image ${image}. Run scripts/seed/render-covers.mts.`);
+  for (const cause of pack.causes) for (const image of [...cause.images, ...cause.photos?.map(photo => photo.file) ?? []])
+    if (!existsSync(resolve(dirname(path), image))) throw new Error(`${cause.slug}: missing image ${image}.`);
   return pack;
 }
 
@@ -170,6 +170,13 @@ export function selectCauses(pack: CausePack, only: string[] | null): SeedCause[
   return pack.causes.filter(cause => only.includes(cause.slug));
 }
 
+/** The run's causes and their organizers: assigned over the selected causes only (--only), in pack order. */
+export function assignCauses(pack: CausePack, organizers: string[], only: string[] | null): Assignment[] {
+  const selected = selectCauses(pack, only);
+  const indexOf = new Map(pack.causes.map((cause, index) => [cause.slug, index]));
+  return assignOrganizers(selected, organizers).map(item => ({ ...item, packIndex: indexOf.get(item.slug)! }));
+}
+
 export function siteOrigin(value = process.env.NEXT_PUBLIC_SITE_URL): string {
   const url = new URL(value || DEFAULT_SITE_URL);
   if (url.protocol !== "https:" || url.username || url.password || url.search || url.hash || url.pathname !== "/"
@@ -178,10 +185,11 @@ export function siteOrigin(value = process.env.NEXT_PUBLIC_SITE_URL): string {
 }
 
 function readImages(cause: SeedCause) {
-  return cause.images.map(image => {
+  return causeImageFiles(cause).map(image => {
     const bytes = readFileSync(resolve(dirname(PACK_PATH), image));
     const type = IMAGE_TYPES[image.split(".").pop()!.toLowerCase()];
     if (!type) throw new Error(`${cause.slug}: unsupported image type ${image}`);
+    if (image.startsWith("photos/") && bytes.byteLength > SEED_PHOTO_MAX_BYTES) throw new Error(`${cause.slug}: ${image} is larger than 400 KB`);
     return { image, bytes, type, size: bytes.byteLength };
   });
 }
@@ -326,7 +334,9 @@ export async function planCause(runtime: SeedRuntime, organizer: SeedOrganizer, 
   return {
     index: index + 1, slug: cause.slug, title: cause.title, category: cause.category, location: cause.location, country: cause.country,
     goalUsd: usd(cause.goalCents), organizerFeeBps: cause.organizerFeeBps, recurring: cause.recurring, fundingDeadline: launch.form.fundingDeadline,
-    stages: launch.form.stages, images: cause.images, draftId: launch.draftId,
+    stages: launch.form.stages, images: causeImageFiles(cause), imageSource: cause.photos?.length ? "photos" as const : "covers" as const,
+    uploads: readImages(cause).map(file => ({ file: file.image, type: file.type, sizeBytes: file.size })), alts: cause.photos?.map(photo => photo.alt) ?? [],
+    draftId: launch.draftId,
     media: launch.media.map(file => ({ mimeType: file.mimeType, sizeBytes: file.sizeBytes, width: file.width, height: file.height, sha256: file.sha256, cover: file.cover === true })),
     metadataUri: decoded.metadataUri, metadataHash: launch.metadataHash, metadataBytes: Buffer.byteLength(metadataJson), metadataJson,
     onChainSummary: decoded.summary, summaryMatchesPack: decoded.summary === causeSummaryText(cause.story),
@@ -520,10 +530,8 @@ function printOrganizer(report: OrganizerReport, friendbotFlag: boolean) {
 async function dryRun(options: SeedOptions, pack: CausePack) {
   process.env.NEXT_PUBLIC_SITE_URL = siteOrigin();
   const organizers = options.organizers ?? ["seed_organizer"];
-  const assignments = assignOrganizers(pack.causes, organizers);
-  const selectedSlugs = new Set(selectCauses(pack, options.only).map(cause => cause.slug));
-  const chosen = assignments.filter(item => selectedSlugs.has(item.slug));
-  const runId = options.fresh ? freshRunId(organizers, options.runId) : FIRST_RUN_ID;
+  const chosen = assignCauses(pack, organizers, options.only);
+  const runId = options.fresh ? freshRunId(organizers, options.runId, chosen.map(item => item.slug)) : FIRST_RUN_ID;
   const base = createAppModuleLoader(WEB_ROOT, {});
   const readOnly = base.load<Stellar>("lib/server/stellar");
   const contractId = readOnly.CONTRACTS.causeCampaignV2;
@@ -609,6 +617,7 @@ async function dryRun(options: SeedOptions, pack: CausePack) {
     contractId, siteOrigin: process.env.NEXT_PUBLIC_SITE_URL, knownMetadataOrigins: origins, runId, fresh: options.fresh,
     organizers: [...reports.values()], assignment: chosen.map(item => ({ slug: item.slug, category: item.category, organizer: item.organizer, plan: status(item) })),
     quoteUsdPerXlm: options.quoteUsdPerXlm, causes: plans.length, recurring: plans.filter(plan => plan.recurring).length,
+    withGeminiPhotos: plans.filter(plan => plan.imageSource === "photos").length, photosUploaded: plans.reduce((sum, plan) => sum + plan.uploads.length, 0),
     catalogAccepted: plans.filter(plan => plan.catalogAccepted).length, inMemoryWrites: writes, networkWrites: 0 };
   const organizersReady = !online || [...reports.values()].every(report => report.resolved && (report.check?.enough ?? false));
   const ok = plans.every(plan => plan.catalogAccepted) && organizersReady;
@@ -619,7 +628,8 @@ async function dryRun(options: SeedOptions, pack: CausePack) {
     console.log(`    title    ${plan.title}`);
     console.log(`    goal     ${plan.goalUsd} → ${c.terms.reduce((sum, term) => sum + BigInt(term.amountStroops), 0n)} stroops at $${options.quoteUsdPerXlm}/XLM · fee ${plan.organizerFeeBps / 100}% · ${plan.recurring ? `recurring, ${c.terms.length} stages` : "one-time"} · funding ends ${plan.fundingDeadline}`);
     if (plan.recurring) for (const term of c.terms) console.log(`             stage "${term.title}" ${term.amountStroops} stroops, due ${new Date(Number(term.dueDate) * 1000).toISOString()}`);
-    console.log(`    photos   ${c.photoCount} (cover ${plan.images[0]}) → ${plan.media.map(file => `${file.width}x${file.height} ${file.mimeType} ${file.sizeBytes} B`).join(", ")}`);
+    console.log(`    photos   ${c.photoCount} ${plan.imageSource === "photos" ? `Gemini photos with alt (${plan.alts.length})` : "drawn covers"} · upload ${plan.uploads.map(file => `${file.file} ${file.type} ${file.sizeBytes} B`).join(", ")}`);
+    console.log(`             app finalize → ${plan.media.map(file => `${file.width}x${file.height} ${file.mimeType} ${file.sizeBytes} B`).join(", ")}`);
     console.log(`    metadata ${plan.metadataUri} · sha256 ${plan.metadataHash} · ${plan.metadataBytes} B`);
     console.log(`    create   creator=beneficiary=${c.config.creator} token=${c.config.token} deadline=${c.config.fundingDeadline} summary=${Buffer.byteLength(c.summary)} B`);
     console.log(`    catalog  ${plan.catalogAccepted ? "accepted by projectCauseV2CatalogCause (simulated campaign)" : "REJECTED"}`);
@@ -640,10 +650,8 @@ async function execute(options: SeedOptions, pack: CausePack) {
   if (process.env.NEXT_PUBLIC_LOCAL_PREVIEW === "1") throw new Error("NEXT_PUBLIC_LOCAL_PREVIEW=1 cannot submit Testnet transactions.");
   process.env.NEXT_PUBLIC_SITE_URL = siteOrigin();
   const organizers = options.organizers!;
-  const assignments = assignOrganizers(pack.causes, organizers);
-  const selectedSlugs = new Set(selectCauses(pack, options.only).map(cause => cause.slug));
-  const chosen = assignments.filter(item => selectedSlugs.has(item.slug));
-  const runId = options.fresh ? freshRunId(organizers, options.runId) : FIRST_RUN_ID;
+  const chosen = assignCauses(pack, organizers, options.only);
+  const runId = options.fresh ? freshRunId(organizers, options.runId, chosen.map(item => item.slug)) : FIRST_RUN_ID;
   const base = createAppModuleLoader(WEB_ROOT, {});
   const stellar = base.load<Stellar>("lib/server/stellar");
   await assertTestnet(stellar);

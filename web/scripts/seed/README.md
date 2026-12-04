@@ -13,6 +13,7 @@ are invented; places are real. Nothing is appended to the stories (owner decisio
 | `app-modules.ts` | Loads `app/` and `lib/` modules into Node with only named modules replaced |
 | `identity.ts` | The replaced request identity: organizer from the registry and custodial wallet row, in-process single-use intents |
 | `memory-supabase.ts` | In-memory Supabase used by the dry run and tests |
+| `photos/` | Gemini concept photos (final exports, retouches included) for the 12 causes that have them |
 | `plan.ts` | Pure rules: organizer assignment, the seed log (schema 2, run ids), skip sets, the unlist plan |
 | `../seed-cause-v2.mts` | The runner |
 
@@ -50,10 +51,15 @@ NEXT_PUBLIC_SITE_URL=https://salapi.app node --env-file=<path> --experimental-st
   --unlist-old --organizer imam [--execute --network testnet]
 ```
 
-- **Assignment** (`assignOrganizers`): causes are ordered by their occurrence within their category (every category's
-  first cause, then every second), then cut into shares of ceil(n/k) in listed order, the last organizer taking the
-  remainder (24 → 5,5,5,5,4). A share left with both causes of a category is fixed by a swap when one exists. The
-  assignment is computed over the whole pack, so `--only` and `--limit` never move a cause to another organizer.
+- **Assignment** (`assignOrganizers` over the `--only` selection): causes are ordered by their occurrence within their
+  category (every category's first cause, then every second), then cut into shares as even as possible in listed order,
+  larger shares first (24 → 5,5,5,5,4; 12 → 3,3,2,2,2). A share left with both causes of a category is fixed by a swap
+  when one exists. `--limit` never moves a cause to another organizer; changing `--only` changes the assignment and,
+  with `--fresh`, the derived run id.
+- **Photos**: a cause with `photos` (Gemini concept photos in `photos/<slug>-{1,2,3}.jpg`, 1500x1000 JPEG ≤ 400 KB,
+  each with alt text ending "AI concept scene.") uploads those instead of its drawn covers; the first is the cover.
+  The dry run runs the app's own upload tickets (type and size limits) and media finalize (signature check, sharp
+  re-encode). Cause metadata has no alt field, so alt text stays in the pack. 12 causes have photos (2026-12-04).
 - **Organizers** are each resolved exactly as before (registry `resolve`/`username_of` → one `public.wallets` row →
   non-anonymous auth user → custodial key opens to that wallet), all of them before any write; the payout username
   of each cause is its organizer. Execute refuses if any organizer is short of XLM, unless `--friendbot-if-needed`

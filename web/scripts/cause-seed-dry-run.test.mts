@@ -111,6 +111,8 @@ test("the dry run builds create() arguments and metadata through the real /creat
       assert.equal(file.width, 1500);
       assert.equal(file.height, 1000);
     }
+    assert.equal(plan.imageSource, cause.photos ? "photos" : "covers");
+    assert.deepEqual(plan.uploads.map(file => file.type), cause.photos ? ["image/jpeg", "image/jpeg", "image/jpeg"] : ["image/webp", "image/webp", "image/webp"]);
     assert.equal(plan.catalogAccepted, true, `${cause.slug} is a verified catalog publication`);
   }
   assert.deepEqual(runtime.prepared.map(call => call.method), ["create", "create", "create"], "only create() is prepared");

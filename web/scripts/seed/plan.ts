@@ -10,11 +10,12 @@ export const FIRST_RUN_ID = "first";
 export type AssignableCause = { slug: string; title: string; category: string };
 export type Assignment = { slug: string; title: string; category: string; organizer: string; packIndex: number };
 
-/** Each organizer's share in listed order: ceil(n / k) each, the last one gets the remainder (24 / 5 → 5,5,5,5,4). */
+/** Each organizer's share in listed order, as even as possible with the larger shares first
+ *  (24 / 5 → 5,5,5,5,4; 12 / 5 → 3,3,2,2,2). */
 export function assignmentCounts(causeCount: number, organizerCount: number): number[] {
   if (!Number.isSafeInteger(organizerCount) || organizerCount < 1) throw new Error("At least one organizer is needed");
-  const size = Math.ceil(causeCount / organizerCount);
-  return Array.from({ length: organizerCount }, (_, index) => Math.max(0, Math.min(size, causeCount - index * size)));
+  const base = Math.floor(causeCount / organizerCount), extra = causeCount % organizerCount;
+  return Array.from({ length: organizerCount }, (_, index) => base + (index < extra ? 1 : 0));
 }
 
 /**
@@ -74,14 +75,14 @@ export function repeatedCategories(assignments: readonly Assignment[]) {
 }
 
 // ── Run ids ────────────────────────────────────────────────────────────────────────────────────────────
-/** A --fresh run's id: given explicitly, or derived from the organizer list so rerunning the same command resumes
- *  the same run instead of creating every cause again. */
-export function freshRunId(organizers: readonly string[], explicit: string | null = null) {
+/** A --fresh run's id: given explicitly, or derived from the organizer list and the run's cause slugs, so rerunning
+ *  the same command resumes the same run instead of creating every cause again. */
+export function freshRunId(organizers: readonly string[], explicit: string | null = null, slugs: readonly string[] = []) {
   if (explicit !== null) {
     if (!/^[a-z0-9][a-z0-9-]{1,47}$/.test(explicit) || explicit === FIRST_RUN_ID) throw new Error(`--run-id must be 2-48 lowercase letters, digits or dashes, and not "${FIRST_RUN_ID}"`);
     return explicit;
   }
-  return `spread-${createHash("sha256").update(organizers.join(",")).digest("hex").slice(0, 8)}`;
+  return `spread-${createHash("sha256").update(slugs.length ? `${organizers.join(",")}|${slugs.join(",")}` : organizers.join(",")).digest("hex").slice(0, 8)}`;
 }
 
 // ── Seed log ───────────────────────────────────────────────────────────────────────────────────────────

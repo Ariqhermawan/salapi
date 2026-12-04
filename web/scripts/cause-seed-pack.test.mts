@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import sharp from "sharp";
 import { CAUSE_CATEGORIES } from "../lib/donate-catalog.ts";
 import { causeCoverSvgs } from "./seed/covers.ts";
-import { ONE_TIME_STAGE_TITLE, SEED_LIMITS, byteLength, causeDraftForm, causeSummaryText, usd, validateCause, validateCausePack,
+import { ONE_TIME_STAGE_TITLE, SEED_LIMITS, SEED_PHOTO_MAX_BYTES, byteLength, causeDraftForm, causeImageFiles, causeSummaryText, usd, validateCause, validateCausePack,
   wordCount, type CausePack, type SeedCause } from "./seed/cause-pack.ts";
 
 const pack = JSON.parse(readFileSync(new URL("./seed/causes.json", import.meta.url), "utf8")) as CausePack;
@@ -95,6 +95,8 @@ test("the validator rejects each kind of broken cause", () => {
     ["url in story", cause => { cause.story = cause.story.replace("Proof:", "Proof at www.example.org:"); }, /looks like a URL/],
     ["short story", cause => { cause.story = cause.summary; }, /120-220 words/],
     ["wrong cover name", cause => { cause.images = [...cause.images].reverse(); }, /images must be/],
+    ["wrong photo name", cause => { cause.photos = [1, 2, 3].map(n => ({ file: `photos/x-${n}.jpg`, alt: "A long enough alt text for a photo of the scene. AI concept scene." })); }, /photos must be/],
+    ["photo without alt", cause => { cause.photos = [1, 2, 3].map(n => ({ file: `photos/${cause.slug}-${n}.jpg`, alt: "short" })); }, /needs alt text/],
     ["stages on one-time", cause => { cause.stages = [{ title: "Extra", amountCents: cause.goalCents, dueDays: 60 }]; }, /one-time cause has no stages/],
   ];
   for (const [label, change, expected] of broken) {
@@ -140,6 +142,25 @@ test("every cause has three 1500x1000 WebP images within the upload limits", asy
       assert.ok(bytes.byteLength > 10_000 && bytes.byteLength < 10 * 1024 * 1024, image);
     }
   }
+});
+
+test("the 12 photo causes carry three 1500x1000 JPEG Gemini photos (≤ 400 KB) with alt text, which the app's upload rules accept", async () => {
+  const withPhotos = pack.causes.filter(cause => cause.photos);
+  assert.equal(withPhotos.length, 12);
+  for (const cause of withPhotos) {
+    assert.deepEqual(causeImageFiles(cause), [1, 2, 3].map(n => `photos/${cause.slug}-${n}.jpg`), "photos replace the drawn covers, cover first");
+    for (const photo of cause.photos!) {
+      const bytes = readFileSync(new URL(`./seed/${photo.file}`, import.meta.url));
+      const meta = await sharp(bytes).metadata();
+      assert.equal(meta.format, "jpeg", photo.file);
+      assert.equal(meta.width, 1500, photo.file);
+      assert.equal(meta.height, 1000, photo.file);
+      assert.ok(bytes.byteLength > 50_000 && bytes.byteLength <= SEED_PHOTO_MAX_BYTES, photo.file);
+      assert.deepEqual([...bytes.subarray(0, 3)], [0xff, 0xd8, 0xff], "JPEG signature the media finalize step checks");
+      assert.match(photo.alt, / AI concept scene\.$/);
+    }
+  }
+  assert.deepEqual(causeImageFiles(pack.causes.find(cause => !cause.photos)!), pack.causes.find(cause => !cause.photos)!.images);
 });
 
 test("cover scenes are code-drawn SVG with no baked-in text, images or links", () => {
