@@ -2,6 +2,7 @@ import "server-only";
 
 import type { CauseV2Campaign } from "@/lib/cause-campaign-v2";
 import type { AvailableBalance } from "@/lib/available-balance";
+import type { UsdcSpendingBalance } from "@/lib/usdc-spend-check";
 import type { CauseV2CatalogCause } from "@/lib/cause-v2-catalog";
 import { causeV2RouteId, type CauseV2RouteKey } from "@/lib/cause-deployment";
 import type { UsdcRolloutPhase } from "@/lib/server/usdcRollout";
@@ -100,6 +101,20 @@ export async function harnessSpendingBalance(): Promise<AvailableBalance | null>
   const reserve = BigInt(match[2] ?? "0");
   return { nativeStroops: native.toString(), reserveStroops: reserve.toString(), liabilitiesStroops: "0",
     availableStroops: (native > reserve ? native - reserve : 0n).toString(), checkedAt: "2026-12-03T00:00:00.000Z" };
+}
+
+/**
+ * The Circle USDC line a harness test sets with the `salapi_e2e_usdc` cookie, as the spending read's `usdc` field
+ * returns it: "<available units>" for an authorized line, "none" for no trustline, "unauthorized" for a line Circle has
+ * not authorized. Null in production and without the cookie. Pair it with `salapi_e2e_balance` for the XLM fee side.
+ */
+export async function harnessUsdcSpending(): Promise<UsdcSpendingBalance | null> {
+  if (!causeV2HarnessEnabled()) return null;
+  const { cookies } = await import("next/headers");
+  const value = (await cookies()).get("salapi_e2e_usdc")?.value ?? "";
+  if (value === "none") return { trustline: false, authorized: false, availableUnits: "0" };
+  if (value === "unauthorized") return { trustline: true, authorized: false, availableUnits: "0" };
+  return /^(?:0|[1-9]\d{0,17})$/.test(value) ? { trustline: true, authorized: true, availableUnits: value } : null;
 }
 
 /**
