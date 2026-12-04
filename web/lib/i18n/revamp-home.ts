@@ -98,6 +98,7 @@ export const HOME_COPY = {
   "Anonymous": ["Hindi nagpakilala", "Anonim", "Ẩn danh"],
   "gave": ["nagbigay ng", "memberi", "đã tặng"],
   "to": ["sa", "untuk", "cho"],
+  "market estimate": ["tantiya sa merkado", "estimasi pasar", "ước tính thị trường"],
   "In D4 escrow": ["Nasa D4 escrow", "Dalam escrow D4", "Đang ký quỹ D4"],
   "Retry": ["Subukan muli", "Coba lagi", "Thử lại"],
   "Wallet actions": ["Mga aksyon sa wallet", "Aksi saldo", "Thao tác ví"],

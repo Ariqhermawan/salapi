@@ -26,6 +26,9 @@ export type HomeListedCauses = boolean | null;
 export type HomePickKind = "trending" | "new" | "almost";
 
 const DAY = 86_400n;
+/** Prototype `LiveTicker`: eight causes at most, two donations each. */
+export const HOME_TICKER_CAUSES = 8;
+export const HOME_TICKER_PER_CAUSE = 2;
 const UNSIGNED = /^(?:0|[1-9]\d{0,19})$/;
 const AMOUNT = /^(?:0|[1-9]\d{0,38})$/;
 const CONTRACT = /^C[A-Z2-7]{55}$/;
@@ -77,6 +80,19 @@ function visibleDonation(value: unknown, now: string): value is HomePublicDonati
     && typeof value.display.handle === "string" && /^[a-z0-9_]{3,32}$/.test(value.display.handle));
 }
 
+/** A cause's shown donations: only the valid ones, newest first, no repeat, two at most. Only the fields the strip
+ *  prints are kept, so nothing else a server might send reaches the screen. */
+function publicDonations(value: unknown, now: string): HomePublicDonation[] {
+  if (!Array.isArray(value)) return [];
+  const added = new Set<string>();
+  return value.filter(item => visibleDonation(item, now))
+    .sort((a, b) => descending(BigInt(a.createdAt), BigInt(b.createdAt)))
+    .filter(item => !added.has(item.id) && added.add(item.id))
+    .slice(0, HOME_TICKER_PER_CAUSE)
+    .map(({ id, amountStroops, createdAt, display }) => ({ id, amountStroops, createdAt,
+      display: display.kind === "public_handle" ? { kind: "public_handle", handle: display.handle } : { kind: "anonymous" } }));
+}
+
 /** Follow the explicit cursor, including verified pages with no discoverable causes. */
 export async function readHomeCausePages(readPage: (before: string) => Promise<unknown>): Promise<HomeCauseCatalog> {
   const causes = new Map<string, HomeCause>();
@@ -94,13 +110,8 @@ export async function readHomeCausePages(readPage: (before: string) => Promise<u
     for (const cause of page.causes) {
       if (causes.has(cause.id)) continue;
       const { recentDonors, ...metadata } = cause;
-      const added = new Set<string>();
-      const publicDonations = Array.isArray(recentDonors) ? recentDonors
-        .filter(item => visibleDonation(item, page.now as string))
-        .sort((a, b) => descending(BigInt(a.createdAt), BigInt(b.createdAt)))
-        .filter(item => !added.has(item.id) && added.add(item.id))
-        .slice(0, 2) : [];
-      causes.set(cause.id, publicDonations.length ? { ...metadata, recentDonors: publicDonations } : metadata);
+      const shown = publicDonations(recentDonors, page.now as string);
+      causes.set(cause.id, shown.length ? { ...metadata, recentDonors: shown } : metadata);
     }
     if (page.nextBefore === null) return { causes: [...causes.values()], now: page.now };
     if (!unsigned(page.nextBefore) || page.nextBefore === "0" || (before !== "0" && BigInt(page.nextBefore) >= BigInt(before)))
@@ -195,7 +206,11 @@ async function readHomeCauseV2Pages(signal: AbortSignal): Promise<HomeCauseCatal
     if (!rows.every(homeCause)) throw new Error("Cause v2 catalog unavailable");
     for (const cause of rows) {
       if (causes.has(cause.id)) throw new Error("Cause v2 catalog contains a duplicate cause");
-      causes.set(cause.id, cause);
+      // The v2 catalog projects no donations (the LIVE strip reads them later, `readHomeRecentDonations`); any it
+      // ever sends pass the same check as v1's.
+      const { recentDonors, ...metadata } = cause;
+      const shown = publicDonations(recentDonors, now);
+      causes.set(cause.id, shown.length ? { ...metadata, recentDonors: shown } : metadata);
     }
     if (page.nextOffset === null) return { causes: [...causes.values()], now };
     const nextOffset = Number(page.nextOffset);
@@ -204,6 +219,42 @@ async function readHomeCauseV2Pages(signal: AbortSignal): Promise<HomeCauseCatal
     offset = nextOffset;
   }
   throw new Error("Cause v2 catalog has more pages than can be loaded safely");
+}
+
+/** The Cause v2 donations Home's LIVE strip shows, by Home cause id ("v2-29"). */
+export type HomeRecentDonations = ReadonlyMap<string, HomePublicDonation[]>;
+
+/** The causes the LIVE strip runs (prototype `Home08` `row`): Home's open causes in Home's order, eight at most. */
+export function homeTickerCauses<T extends { id: string }>(causes: readonly T[]): T[] {
+  return causes.slice(0, HOME_TICKER_CAUSES);
+}
+
+/** Read `/api/public/cause-campaign-v2/recent-donations` strictly: only the causes asked for, only valid donations. */
+export function parseHomeRecentDonations(result: unknown, requested: readonly string[]): Map<string, HomePublicDonation[]> {
+  const page = record(result) && result.ok === true && record(result.page) ? result.page : null;
+  if (!page || !unsigned(page.now) || !Array.isArray(page.causes)) throw new Error("Recent donations unavailable");
+  const wanted = new Set(requested);
+  const donations = new Map<string, HomePublicDonation[]>();
+  for (const item of page.causes) {
+    if (!record(item) || typeof item.id !== "string" || !/^[1-9]\d{0,19}$/.test(item.id)) continue;
+    const id = `v2-${item.id}`;
+    if (!wanted.has(id) || donations.has(id)) continue;
+    const shown = publicDonations(item.recentDonors, page.now);
+    if (shown.length) donations.set(id, shown);
+  }
+  return donations;
+}
+
+/** The LIVE strip's donations for the Cause v2 causes among the first eight open ones; none asked, none read. */
+export async function readHomeRecentDonations(openCauses: readonly HomeCause[], abort: AbortSignal): Promise<HomeRecentDonations> {
+  const ids = homeTickerCauses(openCauses).flatMap(cause => /^v2-[1-9]\d{0,19}$/.test(cause.id) ? [cause.id] : []);
+  if (!ids.length) return new Map();
+  const signal = AbortSignal.any([abort, AbortSignal.timeout(20_000)]);
+  const response = await fetch(`/api/public/cause-campaign-v2/recent-donations?ids=${ids.map(id => id.slice(3)).join(",")}`, {
+    credentials: "same-origin", cache: "no-store", redirect: "error", signal, headers: { Accept: "application/json" },
+  });
+  if (!response.ok) throw new Error("Recent donations unavailable");
+  return parseHomeRecentDonations(await response.json(), ids);
 }
 
 export function homeCauseHref(id: string) {
