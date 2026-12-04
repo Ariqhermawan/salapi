@@ -30,13 +30,14 @@ const registry = "CDDINUQXTF6SHZN2ZJ36IT7P4YOJ3OZN3H6LTYHVCQ35YYO7YTAWM4G3";
 function registryKey(variant: "Owner" | "Name", value: sdk.xdr.ScVal, contract = registry, persistent = true) {
   return sdk.xdr.LedgerKey.contractData(new sdk.xdr.LedgerKeyContractData({
     contract: new sdk.Address(contract).toScAddress(), key: sdk.xdr.ScVal.scvVec([sdk.xdr.ScVal.scvSymbol(variant), value]),
-    durability: persistent ? sdk.xdr.ContractDataDurability.persistent() : sdk.xdr.ContractDataDurability.temporary(),
+    durability: persistent ? sdk.xdr.ContractDataDurability.persistent : sdk.xdr.ContractDataDurability.temporary,
   }));
 }
 function registryEntry(key: sdk.xdr.LedgerKey, value: sdk.xdr.ScVal, bodyKey = key): sdk.rpc.Api.LedgerEntryResult {
-  const data = bodyKey.contractData();
+  assert(bodyKey.type === "contractData");
+  const data = bodyKey.contractData;
   return { key, val: sdk.xdr.LedgerEntryData.contractData(new sdk.xdr.ContractDataEntry({
-    ext: new sdk.xdr.ExtensionPoint(0), contract: data.contract(), key: data.key(), durability: data.durability(), val: value,
+    ext: sdk.xdr.ExtensionPoint.v0(), contract: data.contract, key: data.key, durability: data.durability, val: value,
   })), liveUntilLedgerSeq: 0 };
 }
 
@@ -82,15 +83,18 @@ function harness(options: { rows?: { public_key: string; user_id: string }[]; us
       if (options.ledgerAdvanceMs) now += options.ledgerAdvanceMs;
       if (options.ledgerEntries) return options.ledgerEntries(keys, calls.batches.length);
       return { latestLedger: 500, entries: keys.flatMap(key => {
-        const [variant, value] = sdk.scValToNative(key.contractData().key());
+        assert(key.type === "contractData");
+        const [variant, value] = sdk.scValToNative(key.contractData.key);
         const result = variant === "Owner" ? handles[value] : resolves[value];
         return result ? [registryEntry(key, variant === "Owner" ? sdk.nativeToScVal(result, { type: "string" }) : new sdk.Address(result).toScVal())] : [];
       }) };
     }
     async simulateTransaction(transaction: sdk.Transaction) {
       assert.equal(transaction.signatures.length, 0, "Identity reads must never sign");
-      const invoke = (transaction.operations[0] as sdk.Operation.InvokeHostFunction).func.invokeContract();
-      const method = invoke.functionName().toString(), argument = sdk.scValToNative(invoke.args()[0]);
+      const operation = transaction.operations[0];
+      assert(operation.type === "invokeHostFunction" && operation.func.type === "hostFunctionTypeInvokeContract");
+      const invoke = operation.func.invokeContract;
+      const method = invoke.functionName.toString(), argument = sdk.scValToNative(invoke.args[0]);
       assert.ok(method === "username_of" || method === "resolve");
       calls.registry.push({ method, argument }); calls.active++; calls.maxActive = Math.max(calls.maxActive, calls.active);
       if (options.registryGate) await options.registryGate;
@@ -229,9 +233,10 @@ test("public donors use exactly two canonical registry batches for ten unique wa
   assert.deepEqual(h.calls.batches.map(keys => keys.length), [10, 10]);
   assert.deepEqual(h.calls.registry, [], "Donor pages never fan out to per-wallet simulations");
   for (const [index, keys] of h.calls.batches.entries()) for (const key of keys) {
-    assert.equal(sdk.Address.fromScAddress(key.contractData().contract()).toString(), registry);
-    assert.equal(key.contractData().durability().value, sdk.xdr.ContractDataDurability.persistent().value);
-    assert.equal(sdk.scValToNative(key.contractData().key())[0], index === 0 ? "Owner" : "Name");
+    assert(key.type === "contractData");
+    assert.equal(sdk.Address.fromScAddress(key.contractData.contract).toString(), registry);
+    assert.equal(key.contractData.durability.value, sdk.xdr.ContractDataDurability.persistent.value);
+    assert.equal(sdk.scValToNative(key.contractData.key)[0], index === 0 ? "Owner" : "Name");
   }
   assert.ok(result.every(identity => identity.photoUrl === null));
   assert.deepEqual(h.calls.sign, []);
@@ -260,7 +265,8 @@ test("donor registry batches reject duplicate, unrelated, wrong-contract and mis
       const h = harness({ ledgerEntries: (keys, call) => {
         const key = keys[0], value = call === 1 ? sdk.nativeToScVal("verified_handle", { type: "string" }) : new sdk.Address(other).toScVal();
         if (call !== phase) return { latestLedger: 500, entries: [registryEntry(key, value)] };
-        const [variant] = sdk.scValToNative(key.contractData().key());
+        assert(key.type === "contractData");
+        const [variant] = sdk.scValToNative(key.contractData.key);
         const argument = variant === "Owner" ? new sdk.Address(other).toScVal() : sdk.nativeToScVal("verified_handle", { type: "string" });
         const wrongContract = registryKey(variant, argument, strangerContract);
         const wrongArgument = registryKey(variant, variant === "Owner" ? new sdk.Address(unrelated).toScVal() : sdk.nativeToScVal("other_handle", { type: "string" }));

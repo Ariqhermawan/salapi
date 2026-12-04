@@ -22,7 +22,16 @@ type Result = { ok: boolean; error?: string; hash?: string; value?: unknown };
 type Options = { maxFeeStroops: string; bufferRefundableResourceFee?: boolean };
 type Api = { invokeAs(secret: string, contract: string, method: string, args: SDK.xdr.ScVal[], options?: Options): Promise<Result> };
 
-function body(transaction: SDK.Transaction) { return transaction.toEnvelope().v1().tx(); }
+function body(transaction: SDK.Transaction) {
+  const envelope = transaction.toEnvelope();
+  assert(envelope.type === "envelopeTypeTx");
+  return envelope.v1.tx;
+}
+
+function sorobanData(tx: SDK.xdr.Transaction) {
+  assert(tx.ext.type === "sorobanData");
+  return tx.ext.sorobanData;
+}
 
 function invocation(id: string, method: string, values: SDK.xdr.ScVal[], children: SDK.xdr.SorobanAuthorizedInvocation[] = []) {
   return new SDK.xdr.SorobanAuthorizedInvocation({
@@ -41,20 +50,27 @@ const authorization = new SDK.xdr.SorobanAuthorizationEntry({
 function footprintKey(id: string) {
   return SDK.xdr.LedgerKey.contractData(new SDK.xdr.LedgerKeyContractData({
     contract: new SDK.Address(id).toScAddress(), key: SDK.xdr.ScVal.scvLedgerKeyContractInstance(),
-    durability: SDK.xdr.ContractDataDurability.persistent(),
+    durability: SDK.xdr.ContractDataDurability.persistent,
   }));
 }
 function preparedTransaction(resourceFee: string, extended = false) {
   const data = new SDK.SorobanDataBuilder().setFootprint([footprintKey(token)], [footprintKey(contract)])
     .setResources(10_000, 240, 1_000).setResourceFee(resourceFee).build();
-  const operation = new SDK.Contract(contract).call("deposit_room", ...args);
-  operation.body().invokeHostFunctionOp().auth([authorization]);
+  const operation = SDK.Operation.invokeContractFunction({ contract, function: "deposit_room", args, auth: [authorization] });
   const builder = new SDK.TransactionBuilder(new SDK.Account(publicKey, "10"), {
     fee: SDK.BASE_FEE, networkPassphrase: SDK.Networks.TESTNET, sorobanData: data,
-  }).addOperation(operation).addMemo(SDK.Memo.text("isolated SDK QA")).setTimebounds(1_800_000_000, 1_800_000_060);
+  }).addOperation(operation).setTimebounds(1_800_000_000, 1_800_000_060);
   if (extended) builder.setLedgerbounds(5_000_000, 5_000_010).setMinAccountSequence("8")
-    .setMinAccountSequenceAge(2).setMinAccountSequenceLedgerGap(1).setExtraSigners([otherSigner]);
+    .setMinAccountSequenceAge(2n).setMinAccountSequenceLedgerGap(1).setExtraSigners([otherSigner]);
   return builder.build();
+}
+
+function preparedWithInvalidResourceFee(resourceFee: bigint) {
+  // The SDK builder rejects this fee. Decode an envelope to model a malformed RPC response.
+  const wire = preparedTransaction("0").toEnvelope().toXdrObject();
+  assert(wire.type === 2 && wire.v1.tx.ext.v === 1);
+  wire.v1.tx.ext.sorobanData.resourceFee = resourceFee;
+  return new SDK.Transaction(SDK.xdr.TransactionEnvelope.fromXdrObject(wire), SDK.Networks.TESTNET);
 }
 
 function setup(prepared: SDK.Transaction, options: { preview?: boolean; encodingFails?: boolean } = {}) {
@@ -90,9 +106,11 @@ function setup(prepared: SDK.Transaction, options: { preview?: boolean; encoding
       calls.prepares++; assert.equal(transaction.source, publicKey); assert.equal(transaction.sequence, "11");
       assert.equal(transaction.networkPassphrase, SDK.Networks.TESTNET);
       assert.equal(transaction.signatures.length, 0);
-      const operation = body(transaction).operations()[0].body().invokeHostFunctionOp().hostFunction().invokeContract();
-      assert.equal(operation.functionName().toString(), "deposit_room");
-      assert.deepEqual(operation.args().map(value => value.toXDR("base64")), args.map(value => value.toXDR("base64")));
+      const operation = transaction.operations[0];
+      assert(operation.type === "invokeHostFunction" && operation.func.type === "hostFunctionTypeInvokeContract");
+      const call = operation.func.invokeContract;
+      assert.equal(call.functionName.toString(), "deposit_room");
+      assert.deepEqual(call.args.map(value => value.toXdr("base64")), args.map(value => value.toXdr("base64")));
       return prepared;
     }
     async sendTransaction(transaction: SDK.Transaction) {
@@ -147,7 +165,7 @@ test("production invokeAs uses real SDK clone and counts inclusion plus buffered
       const original = preparedTransaction(resourceFee, extended);
       const envelope = original.toXDR();
       const originalBody = body(original);
-      const data = originalBody.ext().sorobanData();
+      const data = sorobanData(originalBody);
       const harness = setup(original);
       const result = await harness.invoke(policy.FUNDING_INVOKE_OPTIONS);
       assert.equal(result.ok, true, `${resourceFee}, extended=${extended}: ${result.error}`);
@@ -159,19 +177,22 @@ test("production invokeAs uses real SDK clone and counts inclusion plus buffered
       const finalBody = body(final);
       const buffered = policy.bufferedFundingResourceFee(resourceFee)!;
       assert.equal(final.fee, (BigInt(SDK.BASE_FEE) + BigInt(buffered)).toString());
-      assert.equal(finalBody.ext().sorobanData().resourceFee().toString(), buffered);
+      const finalData = sorobanData(finalBody);
+      assert.equal(finalData.resourceFee.toString(), buffered);
       assert.ok(BigInt(final.fee) <= 50_000_000n);
       assert.equal(final.source, original.source); assert.equal(final.sequence, original.sequence);
       assert.equal(final.networkPassphrase, original.networkPassphrase);
-      assert.equal(finalBody.sourceAccount().toXDR("base64"), originalBody.sourceAccount().toXDR("base64"));
-      assert.equal(finalBody.cond().toXDR("base64"), originalBody.cond().toXDR("base64"));
-      assert.equal(finalBody.memo().toXDR("base64"), originalBody.memo().toXDR("base64"));
-      assert.deepEqual(finalBody.operations().map(operation => operation.toXDR("base64")), originalBody.operations().map(operation => operation.toXDR("base64")));
-      const nestedAuth = finalBody.operations()[0].body().invokeHostFunctionOp().auth();
-      assert.equal(nestedAuth.length, 1); assert.equal(nestedAuth[0].rootInvocation().subInvocations().length, 1);
-      assert.equal(nestedAuth[0].toXDR("base64"), authorization.toXDR("base64"));
-      assert.equal(finalBody.ext().sorobanData().resources().toXDR("base64"), data.resources().toXDR("base64"));
-      assert.equal(finalBody.ext().sorobanData().ext().toXDR("base64"), data.ext().toXDR("base64"));
+      assert.equal(finalBody.sourceAccount.toXdr("base64"), originalBody.sourceAccount.toXdr("base64"));
+      assert.equal(finalBody.cond.toXdr("base64"), originalBody.cond.toXdr("base64"));
+      assert.equal(finalBody.memo.toXdr("base64"), originalBody.memo.toXdr("base64"));
+      assert.deepEqual(finalBody.operations.map(operation => operation.toXdr("base64")), originalBody.operations.map(operation => operation.toXdr("base64")));
+      const operation = finalBody.operations[0].body;
+      assert(operation.type === "invokeHostFunction");
+      const nestedAuth = operation.invokeHostFunctionOp.auth;
+      assert.equal(nestedAuth.length, 1); assert.equal(nestedAuth[0].rootInvocation.subInvocations.length, 1);
+      assert.equal(nestedAuth[0].toXdr("base64"), authorization.toXdr("base64"));
+      assert.equal(finalData.resources.toXdr("base64"), data.resources.toXdr("base64"));
+      assert.equal(finalData.ext.toXdr("base64"), data.ext.toXdr("base64"));
       assert.equal(original.toXDR(), envelope, "buffering must not mutate the simulated envelope, resources or original signatures");
       assert.equal(original.signatures.length, 0);
     }
@@ -179,8 +200,8 @@ test("production invokeAs uses real SDK clone and counts inclusion plus buffered
 });
 
 test("the 5 XLM total cap includes classic inclusion fee and rejects even one stroop above it before signing", async () => {
-  for (const resourceFee of ["45454455", "49000000", "50000000", "6105129207"]) {
-    const harness = setup(preparedTransaction(resourceFee));
+  for (const transaction of [...["45454455", "49000000", "50000000"].map(fee => preparedTransaction(fee)), preparedWithInvalidResourceFee(6_105_129_207n)]) {
+    const harness = setup(transaction);
     const result = await harness.invoke(policy.FUNDING_INVOKE_OPTIONS);
     assertNothingSignedOrSent(harness, result);
     assert.equal(result.error, policy.FUNDING_FEE_LIMIT_ERROR);
@@ -217,7 +238,7 @@ test("malformed, negative, zero and overflow prepared fees never reach unsigned 
 });
 
 test("negative resource fees and unsigned serialization failures fail closed before signing", async () => {
-  const negative = setup(preparedTransaction("-1"));
+  const negative = setup(preparedWithInvalidResourceFee(-1n));
   const result = await negative.invoke(policy.FUNDING_INVOKE_OPTIONS);
   assertNothingSignedOrSent(negative, result);
   assert.equal(result.error, policy.FUNDING_FEE_LIMIT_ERROR);
@@ -237,7 +258,7 @@ test("legacy no-options invokeAs preserves its prepared transaction and does not
     assert.equal(harness.sent[0], prepared, "unbuffered invocations should not be cloned or replaced");
     assert.equal(body(harness.sent[0]).toXDR("base64"), originalBody);
     assert.equal(harness.sent[0].fee, "30100");
-    assert.equal(body(harness.sent[0]).ext().sorobanData().resourceFee().toString(), "30000");
+    assert.equal(sorobanData(body(harness.sent[0])).resourceFee.toString(), "30000");
     assert.equal(harness.calls.signs, 1); assert.equal(harness.calls.sends, 1);
   }
 });

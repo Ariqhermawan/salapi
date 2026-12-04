@@ -71,13 +71,13 @@ test("limits are floored in dollars and XLM; fees are rounded up", () => {
 
 /** A real TransactionResult as the RPC returns it (decoded), not a string. */
 function txResult(result: xdr.TransactionResultResult) {
-  return new xdr.TransactionResult({ feeCharged: xdr.Int64.fromString("100"), result, ext: new xdr.TransactionResultExt(0) });
+  return new xdr.TransactionResult({ feeCharged: 100n, result, ext: xdr.TransactionResultExt.v0() });
 }
 const trapped = xdr.OperationResult.opInner(xdr.OperationResultTr.invokeHostFunction(xdr.InvokeHostFunctionResult.invokeHostFunctionTrapped()));
 const refundableFee = xdr.OperationResult.opInner(xdr.OperationResultTr.invokeHostFunction(xdr.InvokeHostFunctionResult.invokeHostFunctionInsufficientRefundableFee()));
 const underfunded = xdr.OperationResult.opInner(xdr.OperationResultTr.payment(xdr.PaymentResult.paymentUnderfunded()));
 const feeBumpInner = (inner: xdr.InnerTransactionResultResult) => xdr.TransactionResultResult.txFeeBumpInnerFailed(new xdr.InnerTransactionResultPair({
-  transactionHash: Buffer.alloc(32), result: new xdr.InnerTransactionResult({ feeCharged: xdr.Int64.fromString("100"), result: inner, ext: new xdr.InnerTransactionResultExt(0) }) }));
+  transactionHash: Buffer.alloc(32), result: new xdr.InnerTransactionResult({ feeCharged: 100n, result: inner, ext: xdr.InnerTransactionResultExt.v0() }) }));
 
 test("decoded Stellar results become result-code names, including fee-bump inner results and each operation's code", () => {
   assert.deepEqual(transactionResultCodes(txResult(xdr.TransactionResultResult.txInsufficientBalance())), ["txInsufficientBalance"]);

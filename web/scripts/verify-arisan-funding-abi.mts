@@ -58,8 +58,8 @@ const stellar = load<{ sc: ScBuilders; CONTRACTS: { tokenXlmSac: string } }>(com
 const decodedSamples: { name: string; decoded: unknown }[] = [];
 function output(name: string, native: unknown): unknown {
   const functionSpec = spec.getFunc(name);
-  const resultType = functionSpec.outputs()[0];
-  const valueType = resultType.switch().name === "scSpecTypeResult" ? resultType.result().okType() : resultType;
+  const resultType = functionSpec.outputs[0];
+  const valueType = resultType.type === "scSpecTypeResult" ? resultType.result.okType : resultType;
   // The production transport uses the SDK's generic decoder; make sure Rust's
   // actual field/enum encodings arrive in the exact form the action reads.
   const decoded = sdk.scValToNative(spec.nativeToScVal(native, valueType));
@@ -122,7 +122,7 @@ for (let index = 0; index < expected.length; index++) {
   const want = expected[index], actual = captured[index];
   assert.equal(actual.method, want.method);
   const encoded = spec.funcArgsToScVals(want.method, want.native);
-  assert.equal(actual.args.length, spec.getFunc(want.method).inputs().length);
+  assert.equal(actual.args.length, spec.getFunc(want.method).inputs.length);
   assert.deepEqual(Array.from(actual.args, value => value.toXDR("base64")), encoded.map(value => value.toXDR("base64")));
 }
 assert.equal(captured.length, 3);

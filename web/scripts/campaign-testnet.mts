@@ -53,7 +53,7 @@ async function transaction(label: string, who: Keypair, operation: xdr.Operation
   entries.push({ label, kind: "transaction", hash: sent.hash, ledger: result.ledger, signer: who.publicKey(),
     envelopeXdr: prepared.toXDR(), resultXdr: result.resultXdr.toXDR("base64"), resultMetaXdr: result.resultMetaXdr.toXDR("base64"), rawRpc: raw }); save();
   console.log(`PASS ${label}: ${sent.hash}`);
-  return { value: result.returnValue ? scValToNative(result.returnValue) : null, fee: BigInt(result.resultXdr.feeCharged().toString()) };
+  return { value: result.returnValue ? scValToNative(result.returnValue) : null, fee: result.resultXdr.feeCharged };
 }
 async function read(method: string, args: xdr.ScVal[] = [], id = contractId): Promise<unknown> {
   const tx = new TransactionBuilder(new Account(a.publicKey(), "0"), { fee: BASE_FEE, networkPassphrase: Networks.TESTNET })

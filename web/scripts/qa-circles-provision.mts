@@ -121,12 +121,14 @@ export function createOperation(plan: QaProvisionPlan, circle: QaProvisionCircle
 export function verifyCreateEnvelope(plan: QaProvisionPlan, circle: QaProvisionCircle, hash: string, envelope: string): Transaction {
   const tx = TransactionBuilder.fromXDR(envelope, Networks.TESTNET);
   assert(tx instanceof Transaction && tx.source === plan.creatorWallet && tx.operations.length === 1, "Unexpected create transaction/source");
-  assert.equal(tx.hash().toString("hex"), hash, "Signed create hash mismatch");
-  assert(tx.signatures.some(signature => Keypair.fromPublicKey(plan.creatorWallet).verify(tx.hash(), signature.signature())), "Missing valid QA creator signature");
+  assert.equal(Buffer.from(tx.hash()).toString("hex"), hash, "Signed create hash mismatch");
+  assert(tx.signatures.some(signature => Keypair.fromPublicKey(plan.creatorWallet).verify(tx.hash(), signature.signature)), "Missing valid QA creator signature");
   const operation = tx.operations[0];
   assert(operation.type === "invokeHostFunction" && (!operation.source || operation.source === plan.creatorWallet), "Unexpected create operation or source");
-  assert.equal(operation.func.toXDR("base64"),
-    createOperation(plan, circle).body().invokeHostFunctionOp().hostFunction().toXDR("base64"), "Signed transaction does not create the exact planned QA terms");
+  const expected = createOperation(plan, circle).body;
+  assert(expected.type === "invokeHostFunction");
+  assert.equal(operation.func.toXdr("base64"),
+    expected.invokeHostFunctionOp.hostFunction.toXdr("base64"), "Signed transaction does not create the exact planned QA terms");
   return tx;
 }
 export type QaJournalEntry = { circleSlug: string; hash: string; envelopeXdr: string; simulationLedger: number;
@@ -137,24 +139,24 @@ export function verifyQaCreateReceipt(plan: QaProvisionPlan, circle: QaProvision
   assert(receipt.hash === expectedHash && Number.isSafeInteger(receipt.ledger) && (receipt.ledger as number) > 0 &&
     [receipt.envelopeXdr, receipt.resultXdr, receipt.resultMetaXdr, receipt.returnValueXdr].every(value => typeof value === "string"), "Incomplete committed create receipt");
   verifyCreateEnvelope(plan, circle, expectedHash, receipt.envelopeXdr as string);
-  const result = xdr.TransactionResult.fromXDR(receipt.resultXdr as string, "base64").result();
-  assert.equal(result.switch().name, "txSuccess", "Create receipt transaction failed");
-  const operations = result.results();
-  assert(operations.length === 1 && operations[0].switch().name === "opInner" && operations[0].tr().switch().name === "invokeHostFunction" &&
-    operations[0].tr().invokeHostFunctionResult().switch().name === "invokeHostFunctionSuccess", "Create receipt host operation failed");
-  const meta = xdr.TransactionMeta.fromXDR(receipt.resultMetaXdr as string, "base64");
-  assert([3, 4].includes(meta.switch()), "Unsupported committed Soroban metadata");
-  const soroban = meta.switch() === 3 ? meta.v3().sorobanMeta() : meta.v4().sorobanMeta();
-  const retval = soroban?.returnValue();
-  assert(retval && retval.switch().name === "scvU64" && retval.toXDR("base64") === receipt.returnValueXdr, "Create ID is not bound to committed return metadata");
+  const result = xdr.TransactionResult.fromXdr(receipt.resultXdr as string, "base64").result;
+  assert(result.type === "txSuccess", "Create receipt transaction failed");
+  const operations = result.results;
+  assert(operations.length === 1 && operations[0].type === "opInner" && operations[0].tr.type === "invokeHostFunction" &&
+    operations[0].tr.invokeHostFunctionResult.type === "invokeHostFunctionSuccess", "Create receipt host operation failed");
+  const meta = xdr.TransactionMeta.fromXdr(receipt.resultMetaXdr as string, "base64");
+  assert(meta.type === "v3" || meta.type === "v4", "Unsupported committed Soroban metadata");
+  const soroban = meta.type === "v3" ? meta.v3.sorobanMeta : meta.v4.sorobanMeta;
+  const retval = soroban?.returnValue;
+  assert(retval && retval.type === "scvU64" && retval.toXdr("base64") === receipt.returnValueXdr, "Create ID is not bound to committed return metadata");
   const id = positiveU64(String(scValToNative(retval)));
-  const events = meta.switch() === 3 ? meta.v3().sorobanMeta()!.events() : meta.v4().operations().flatMap(operation => operation.events());
+  const events = meta.type === "v3" ? meta.v3.sorobanMeta!.events : meta.v4.operations.flatMap(operation => operation.events);
   const matching = events.filter(event => {
-    if (event.type().name !== "contract" || !event.contractId() || Stellar.StrKey.encodeContract(Buffer.from(event.contractId()! as unknown as Uint8Array)) !== plan.contractId || event.body().switch() !== 0) return false;
-    const body = event.body().v0(), topics = body.topics();
-    return topics.length === 2 && topics[0].switch().name === "scvSymbol" && scValToNative(topics[0]) === "created" &&
-      topics[1].switch().name === "scvU64" && String(scValToNative(topics[1])) === id &&
-      !!validators.validatedCircleTestnetCampaign(scValToNative(body.data()), mapping(plan, circle, id), plan.tokenId);
+    if (event.type.name !== "contract" || !event.contractId || Stellar.StrKey.encodeContract(event.contractId.toBytes()) !== plan.contractId || event.body.type !== "v0") return false;
+    const body = event.body.v0, topics = body.topics;
+    return topics.length === 2 && topics[0].type === "scvSymbol" && scValToNative(topics[0]) === "created" &&
+      topics[1].type === "scvU64" && String(scValToNative(topics[1])) === id &&
+      !!validators.validatedCircleTestnetCampaign(scValToNative(body.data), mapping(plan, circle, id), plan.tokenId);
   });
   assert.equal(matching.length, 1, "Receipt does not contain the exact D4 QA campaign creation event");
   return id;
@@ -285,30 +287,13 @@ function outsideRepo(path: string): string {
   return absolute;
 }
 export function createQaRpcServer(): rpc.Server {
-  const server = new rpc.Server(QA_RPC);
-  // In installed SDK 15.1.0 the RPC constructor does not forward opts.timeout.
-  // Every RPC method uses this supported per-instance HTTP client. Add an
-  // absolute cancellation deadline as well as Axios timeout, so a slow body
-  // cannot keep an otherwise active request open indefinitely.
-  server.httpClient.defaults.timeout = QA_RPC_TIMEOUT_MS;
+  const server = new rpc.Server(QA_RPC, { timeout: QA_RPC_TIMEOUT_MS });
+  // The SDK's Fetch transport applies the same deadline to the request and its response body.
   server.httpClient.defaults.maxRedirects = 0;
-  const post = server.httpClient.post.bind(server.httpClient);
-  server.httpClient.post = async (url, data, config) => {
-    assert.equal(new URL(url).href, new URL(QA_RPC).href, "Unexpected QA RPC transport target");
-    const controller = new AbortController();
-    const deadline = setTimeout(() => controller.abort(), QA_RPC_TIMEOUT_MS);
-    try {
-      // One post attempt only. Cancellation can leave a send outcome unknown;
-      // the durable signed hash must then be reconciled without resubmission.
-      // Installed Axios supports AbortSignal; the SDK's narrower config type
-      // omits signal, so retain it in this request object passed to that client.
-      const request = { ...config, timeout: QA_RPC_TIMEOUT_MS, maxRedirects: 0, signal: controller.signal };
-      return await post(url, data, request);
-    } catch (error) {
-      if (controller.signal.aborted) throw new Error(`QA RPC deadline of ${QA_RPC_TIMEOUT_MS}ms exceeded`);
-      throw error;
-    } finally { clearTimeout(deadline); }
-  };
+  server.httpClient.interceptors.request.use(config => {
+    assert.equal(new URL(config.url ?? "").href, new URL(QA_RPC).href, "Unexpected QA RPC transport target");
+    return config;
+  });
   return server;
 }
 function sdkRuntime(plan: QaProvisionPlan, journalPath: string, privateKeyPath?: string): QaProvisionRuntime {
@@ -341,7 +326,7 @@ function sdkRuntime(plan: QaProvisionPlan, journalPath: string, privateKeyPath?:
       const simulation = await server.simulateTransaction(tx);
       assert(!rpc.Api.isSimulationError(simulation) && simulation.result, "QA create simulation failed; nothing submitted");
       const prepared = rpc.assembleTransaction(tx, simulation).build(); prepared.sign(signer);
-      return { hash: prepared.hash().toString("hex"), envelopeXdr: prepared.toXDR(), simulationLedger: simulation.latestLedger };
+      return { hash: Buffer.from(prepared.hash()).toString("hex"), envelopeXdr: prepared.toXDR(), simulationLedger: simulation.latestLedger };
     },
     async send(envelope) {
       const tx = TransactionBuilder.fromXDR(envelope, Networks.TESTNET);
@@ -356,11 +341,11 @@ function sdkRuntime(plan: QaProvisionPlan, journalPath: string, privateKeyPath?:
           assert(result.returnValue, "Committed create has no campaign ID");
           const id = scValToNative(result.returnValue);
           assert(typeof id === "bigint", "Committed create returned a non-u64 ID");
-          verifyCreateEnvelope(plan, circle, entry.hash, result.envelopeXdr.toXDR("base64"));
-          assert.equal(result.resultXdr.result().switch().name, "txSuccess", "Committed create did not succeed");
+          verifyCreateEnvelope(plan, circle, entry.hash, result.envelopeXdr.toXdr("base64"));
+          assert.equal(result.resultXdr.result.type, "txSuccess", "Committed create did not succeed");
           return { status: "SUCCESS", campaignId: positiveU64(id.toString()), receipt: { hash: entry.hash, ledger: result.ledger,
-            envelopeXdr: result.envelopeXdr.toXDR("base64"), resultXdr: result.resultXdr.toXDR("base64"),
-            resultMetaXdr: result.resultMetaXdr.toXDR("base64"), returnValueXdr: result.returnValue.toXDR("base64") } };
+            envelopeXdr: result.envelopeXdr.toXdr("base64"), resultXdr: result.resultXdr.toXdr("base64"),
+            resultMetaXdr: result.resultMetaXdr.toXdr("base64"), returnValueXdr: result.returnValue.toXdr("base64") } };
         }
         if (attempt < 19) await new Promise(done => setTimeout(done, 1500));
       }

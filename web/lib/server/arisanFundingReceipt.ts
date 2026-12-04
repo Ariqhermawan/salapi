@@ -33,41 +33,43 @@ export function verifyArisanFundingCreateReceipt(response: rpc.Api.GetTransactio
       || !/^[a-f0-9]{64}$/.test(hash) || !StrKey.isValidContract(contractId)
       || !StrKey.isValidEd25519PublicKey(wallet) || !Number.isSafeInteger(response.ledger)
       || response.ledger <= 0 || response.ledger > 0xffff_ffff) return null;
-    const outer = TransactionBuilder.fromXDR(response.envelopeXdr.toXDR("base64"), Networks.TESTNET);
-    if (outer.hash().toString("hex") !== hash || response.feeBump !== (outer instanceof FeeBumpTransaction)) return null;
+    const outer = TransactionBuilder.fromXDR(response.envelopeXdr.toXdr("base64"), Networks.TESTNET);
+    if (Buffer.from(outer.hash()).toString("hex") !== hash || response.feeBump !== (outer instanceof FeeBumpTransaction)) return null;
     const tx = outer instanceof FeeBumpTransaction ? outer.innerTransaction : outer;
     if (!(tx instanceof Transaction) || tx.source !== wallet || tx.operations.length !== 1) return null;
-    const result = response.resultXdr.result();
+    const result = response.resultXdr.result;
     if (outer instanceof FeeBumpTransaction) {
-      if (result.switch().name !== "txFeeBumpInnerSuccess"
-        || result.innerResultPair().result().result().switch().name !== "txSuccess"
-        || !Buffer.from(result.innerResultPair().transactionHash() as unknown as Uint8Array).equals(tx.hash())) return null;
-    } else if (result.switch().name !== "txSuccess") return null;
-    const execution = outer instanceof FeeBumpTransaction ? result.innerResultPair().result().result() : result;
-    const operationResults = execution.results();
-    if (operationResults.length !== 1 || operationResults[0].switch().name !== "opInner"
-      || operationResults[0].tr().switch().name !== "invokeHostFunction"
-      || operationResults[0].tr().invokeHostFunctionResult().switch().name !== "invokeHostFunctionSuccess") return null;
+      if (result.type !== "txFeeBumpInnerSuccess"
+        || result.innerResultPair.result.result.type !== "txSuccess"
+        || !Buffer.from(result.innerResultPair.transactionHash.toBytes()).equals(Buffer.from(tx.hash()))) return null;
+    } else if (result.type !== "txSuccess") return null;
+    const executionResult = result.type === "txFeeBumpInnerSuccess" ? result.innerResultPair.result.result : result;
+    if (executionResult.type !== "txSuccess") return null;
+    const execution = executionResult;
+    const operationResults = execution.results;
+    if (operationResults.length !== 1 || operationResults[0].type !== "opInner"
+      || operationResults[0].tr.type !== "invokeHostFunction"
+      || operationResults[0].tr.invokeHostFunctionResult.type !== "invokeHostFunctionSuccess") return null;
     const operation = tx.operations[0];
     if (operation.type !== "invokeHostFunction" || (operation.source && operation.source !== wallet)
-      || operation.func.switch().name !== "hostFunctionTypeInvokeContract") return null;
-    const invocation = operation.func.invokeContract();
-    const method = invocation.functionName().toString();
-    if (Address.fromScAddress(invocation.contractAddress()).toString() !== contractId
+      || operation.func.type !== "hostFunctionTypeInvokeContract") return null;
+    const invocation = operation.func.invokeContract;
+    const method = invocation.functionName.toString();
+    if (Address.fromScAddress(invocation.contractAddress).toString() !== contractId
       || (method !== "create_installment_room" && method !== "create_scheduled_room")) return null;
-    const args = invocation.args();
+    const args = invocation.args;
     const scheduled = method === "create_scheduled_room";
     const expectedTypes = ["scvAddress", "scvSymbol", "scvString", "scvU32", "scvI128",
       ...(scheduled ? ["scvU64", "scvU64", "scvU64"] : ["scvVec", "scvU64"])];
-    if (args.length !== expectedTypes.length || args.some((arg, index) => arg.switch().name !== expectedTypes[index])) return null;
+    if (args.length !== expectedTypes.length || args.some((arg, index) => arg.type !== expectedTypes[index])) return null;
     if (Address.fromScVal(args[0]).toString() !== wallet) return null;
     const code = scValToNative(args[1]), name = scValToNative(args[2]), memberTarget = scValToNative(args[3]);
-    const share = scValToNative(args[4]), rawCadence = scheduled ? null : args[5].vec(), deadline = scValToNative(args[scheduled ? 7 : 6]);
+    const share = scValToNative(args[4]), rawCadence = scheduled || args[5].type !== "scvVec" ? null : args[5].vec, deadline = scValToNative(args[scheduled ? 7 : 6]);
     if (typeof code !== "string" || !/^[A-HJ-NP-Z2-9]{6}$/.test(code) || typeof name !== "string"
       || !name.trim() || Buffer.byteLength(name, "utf8") > 80 || typeof memberTarget !== "number"
       || !Number.isInteger(memberTarget) || memberTarget < 3 || memberTarget > 20
       || typeof share !== "bigint" || share <= 0n || share > BigInt(MAX_FUNDING_SHARE_STROOPS)
-      || (!scheduled && (!rawCadence || rawCadence.length !== 1 || rawCadence[0].switch().name !== "scvSymbol"))
+      || (!scheduled && (!rawCadence || rawCadence.length !== 1 || rawCadence[0].type !== "scvSymbol"))
       || typeof deadline !== "bigint" || deadline <= 0n || deadline > BigInt(Number.MAX_SAFE_INTEGER)) return null;
     if (scheduled) {
       const interval = scValToNative(args[5]), first = scValToNative(args[6]);
