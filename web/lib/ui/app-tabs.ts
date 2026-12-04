@@ -15,8 +15,9 @@ const TASK_FLOW = new RegExp([
   String.raw`^\/(?:cause|create|donate|send|receive|topup|withdraw|username|you\/verify|you\/invite|you\/referrals|signin|wallet-setup|heard)(?:\/|$)`,
   String.raw`^\/vault\/(?:contribute|success)(?:\/|$)`,
   String.raw`^\/vaults\/(?:room|join)(?:\/|$)`,
-  // Organizer editors and composers leave the bar too; the manage hub and its lists keep it.
-  String.raw`^\/manage\/[^/]+\/(?:edit|goal|settings|release|proof|updates\/[^/]+)(?:\/|$)`,
+  // Organizer editors and composers leave the bar too (`claim` is the same Claim screen as `release`, with its own pinned
+  // Claim button); the manage hub and its lists keep it.
+  String.raw`^\/manage\/[^/]+\/(?:edit|goal|settings|release|claim|proof|updates\/[^/]+)(?:\/|$)`,
   // A receipt pins "Done" and "Share" (source review of 2026-11-16, comments 35 to 37).
   String.raw`^\/(?:vaults\/sample\/(?:state\/[^/]+\/)?)?activity\/[^/]+$`,
   // Live names for the same screens, and the pre-auth and standalone pages that have no app nav.
