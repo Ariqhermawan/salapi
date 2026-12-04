@@ -602,11 +602,18 @@ const cronSource = ts.transpileModule(readFileSync(new URL("../app/api/cron/admi
 test("the snapshot cron runs only with the exact bearer secret and no query string", async () => {
   const secret = "s".repeat(40);
   let runs = 0;
+  const health = { mode: "off", treasury: { configured: true, ok: true, usdcAvailableUnits: "160000000000", usdcAuthorized: true, xlmAvailableStroops: "71000000000", numSponsoring: 3 },
+    grants: { ok: true, epoch: 1, open: 0, failed: 0, paid24h: 2 } };
   const load = (env: Record<string, string | undefined>) => {
     const api = {} as { GET(request: Request): Promise<Response> };
     runInNewContext(cronSource, { exports: api, URL, Buffer, Response, console: { error() {} }, process: { env }, require(name: string) {
       if (name === "node:crypto") return { timingSafeEqual: (a: Buffer, b: Buffer) => a.equals(b) };
       if (name === "@/lib/server/adminSnapshot") return { async writeAccountSnapshot() { runs++; return { ok: true, day: "2026-11-20", written: 1, skipped: 0 }; } };
+      // [C30] The shared treasury and the 100 USDC grant counts ride along, read-only; a failed read never fails the snapshot.
+      if (name === "@/lib/server/usdcGrants") return { async readUsdcGrantHealth() {
+        if (env.GRANT_HEALTH_THROWS) throw Error("Fixture Horizon outage");
+        return health;
+      } };
       throw Error(`Unexpected dependency ${name}`);
     } });
     return api.GET;
@@ -619,8 +626,11 @@ test("the snapshot cron runs only with the exact bearer secret and no query stri
   assert.equal(runs, 0);
   const ok = await call(`Bearer ${secret}`);
   assert.equal(ok.status, 200);
-  assert.deepEqual(await ok.json(), { ok: true, day: "2026-11-20", written: 1, skipped: 0 });
+  assert.deepEqual(await ok.json(), { ok: true, day: "2026-11-20", written: 1, skipped: 0, usdcGrants: health });
   assert.equal(runs, 1);
+  const degraded = await load({ CRON_SECRET: secret, GRANT_HEALTH_THROWS: "1" })(new Request("https://salapi.app/api/cron/admin-snapshot", { headers: { authorization: `Bearer ${secret}` } }));
+  assert.equal(degraded.status, 200);
+  assert.deepEqual(await degraded.json(), { ok: true, day: "2026-11-20", written: 1, skipped: 0, usdcGrants: { ok: false } });
   assert.equal((await load({ CRON_SECRET: "short" })(new Request("https://salapi.app/api/cron/admin-snapshot"))).status, 503);
 });
 

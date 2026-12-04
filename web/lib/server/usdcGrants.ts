@@ -1,0 +1,664 @@
+import "server-only";
+
+import { randomUUID } from "node:crypto";
+import { Account, Asset, Horizon, Keypair, Networks, Operation, Transaction, TransactionBuilder } from "@stellar/stellar-sdk";
+import { availableBalanceFromHorizon } from "@/lib/available-balance";
+import { loadCustodialSigner } from "@/lib/server/userWallet";
+import { readTestnetAccount, testnetUsdcBalance, usdcLineHeadroomUnits } from "@/lib/server/usdcWallet";
+import { ensureTestnetAccount } from "@/lib/server/walletReadiness";
+import {
+  acquireTreasuryLease, getJson, latestLedgerRecord, object, releaseTreasuryLease, rpcTransactionStatus, transactionStatus,
+  treasuryConfig, validTreasuryEnvelope, verifyTestnet, withDeadline, TREASURY_HORIZON_URL, TREASURY_USDC_CODE,
+  TREASURY_USDC_ISSUER, type ExpectedTreasuryEnvelope, type TreasuryAdmin,
+} from "@/lib/server/usdcTreasury";
+import { createSupabaseAdmin } from "@/lib/supabase/admin";
+
+/*
+ * The 100 Testnet USDC grant (DESIGN.md §1.6): one treasury-sourced transaction per wallet that adds the Circle USDC
+ * trustline (its 0.5 XLM reserve sponsored by the treasury) and pays 100 USDC, atomically. A wallet that already
+ * has an authorized line with room gets the payment alone. The user's sequence number is never used: the user is
+ * only the source of the trustline operations, so an in-flight Prepare → Confirm intent of theirs stays valid.
+ *
+ * State lives in public.usdc_grants (migration 20261204120100), one row per user and network epoch [C7]:
+ *   pending → preparing (treasury lease held) → submitted (hash + XDR saved BEFORE submission) → paid
+ *   submitted → pending again when the envelope failed or provably can never land [C5] (attempt + 1, hash kept in
+ *   previous_hashes), → failed after 5 envelopes (manual, last hash kept); skipped with a reason.
+ * The state machine is the referral payout's (lib/server/referralPayouts.ts) and shares its treasury lease and
+ * plumbing (lib/server/usdcTreasury.ts): one treasury, one sequence, one lock row.
+ *
+ * Dark by default. USDC_GRANT_MODE unset (or anything but `signup`) is `off`: nothing new is built or submitted.
+ * Reconciling a row already `submitted` still runs in `off` [C5] (the cron sweep and claimUsdcGrant), so a rollback
+ * never freezes a grant in flight; it only ever resubmits that row's identical saved envelope.
+ *
+ * Money stays in 7-decimal integer units (bigint). This file is in the money-path inventory
+ * (scripts/check-money-path.mjs): no floating-point construct appears in it.
+ */
+
+const TABLE = "usdc_grants";
+const COLUMNS = "user_id,network_epoch,wallet_public_key,origin,status,skip_reason,with_trustline,attempt,treasury_public_key,"
+  + "transaction_hash,transaction_xdr,previous_hashes,lease_token,lease_until,submitted_at,created_at";
+/** 100 USDC in seven-decimal units, the amount the usdc_grants row pins. */
+export const USDC_GRANT_UNITS = 1_000_000_000n;
+const GRANT_AMOUNT = "100";
+const ROW_LEASE_MS = 120_000;
+const ENVELOPE_TIMEOUT_SECONDS = 120;
+/** [C29] fee_stats p70 per operation, never above this and never below the base fee. */
+const MAX_FEE_PER_OPERATION = 10_000n;
+const MIN_FEE_PER_OPERATION = 100n;
+const MAX_ENVELOPES = 5;
+const REBUILD_GRACE_SECONDS = 60n;
+const DAY_MS = 86_400_000;
+const STROOPS_PER_XLM = 10_000_000n;
+const UNITS_PER_USDC = 10_000_000n;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** The cron sweep: at most this many wallets per run, and no new one started after this much of the run. */
+const SWEEP_LIMIT = 5;
+const SWEEP_BUDGET_MS = 40_000;
+
+export type UsdcGrantMode = "off" | "signup";
+export type UsdcGrantOrigin = "signup" | "sweep" | "backfill" | "manual";
+type GrantRowStatus = "pending" | "preparing" | "submitted" | "paid" | "failed" | "skipped";
+export type UsdcGrantSkipReason = "trustline_unauthorized" | "line_full" | "ineligible_user" | "wallet_invalid";
+export type UsdcGrantStatus = "off" | "not_eligible" | "no_wallet" | "skipped" | "pending" | "paid" | "failed" | "busy"
+  | "treasury_unconfigured" | "treasury_unfunded" | "daily_cap" | "unavailable";
+export type UsdcGrantResult = { status: UsdcGrantStatus; hash?: string | null; skipReason?: UsdcGrantSkipReason };
+/** What a wallet screen may show: never a hash, an envelope or a treasury detail. */
+export type UsdcGrantPublicStatus = "none" | "pending" | "paid" | "failed" | "skipped";
+
+type GrantRow = {
+  user_id: string; network_epoch: number; wallet_public_key: string; origin: UsdcGrantOrigin; status: GrantRowStatus;
+  skip_reason: UsdcGrantSkipReason | null; with_trustline: boolean | null; attempt: number;
+  treasury_public_key: string | null; transaction_hash: string | null; transaction_xdr: string | null;
+  previous_hashes: string[]; lease_token: string | null; lease_until: string | null; submitted_at: string | null; created_at: string;
+};
+
+type GrantSettings = {
+  mode: UsdcGrantMode;
+  /** USDC_GRANT_SINCE as a time; null grants no wallet from the app (fail closed). */
+  sinceMs: number | null;
+  sinceIso: string | null;
+  epoch: number;
+  dailyCap: bigint;
+  minXlmStroops: bigint;
+  referralReserveUnits: bigint;
+};
+
+/**
+ * `signup` only when set exactly; unset, `off` and any other value are `off`. A Vercel Preview or Development
+ * deployment is always `off` [C6]: its database has its own lock row, which cannot serialize Production's treasury
+ * sequence, so grants never start there even if the variables were copied over by mistake.
+ */
+export function usdcGrantMode(): UsdcGrantMode {
+  const vercel = process.env.VERCEL_ENV;
+  if (vercel !== undefined && vercel !== "production") return "off";
+  return process.env.USDC_GRANT_MODE?.trim() === "signup" ? "signup" : "off";
+}
+
+function whole(raw: string | undefined, fallback: bigint, max: bigint): bigint | null {
+  const value = raw?.trim();
+  if (!value) return fallback;
+  if (!/^(?:0|[1-9]\d{0,11})$/.test(value)) return null;
+  const parsed = BigInt(value);
+  return parsed <= max ? parsed : null;
+}
+
+function validTime(value: unknown): number | null {
+  if (typeof value !== "string") return null;
+  const parsed = Date.parse(value);
+  return parsed > 0 ? parsed : null;
+}
+
+/** Server-only settings, or null when one that is set is malformed (nothing is built or reconciled on a guess). */
+function grantSettings(): GrantSettings | null {
+  const env = process.env;
+  const epochRaw = env.USDC_GRANT_EPOCH?.trim() || "1";
+  if (!/^(?:[1-9]\d?|100)$/.test(epochRaw)) return null;
+  const dailyCap = whole(env.USDC_GRANT_DAILY_CAP, 200n, 100_000n);
+  const minXlm = whole(env.USDC_GRANT_TREASURY_MIN_XLM, 50n, 100_000_000n);
+  const reserve = whole(env.USDC_GRANT_REFERRAL_RESERVE, 200n, 100_000_000n);
+  if (dailyCap === null || minXlm === null || reserve === null) return null;
+  const sinceMs = validTime(env.USDC_GRANT_SINCE?.trim());
+  return {
+    mode: usdcGrantMode(),
+    sinceMs,
+    sinceIso: sinceMs === null ? null : new Date(sinceMs).toISOString(),
+    // The column is a smallint and the regex above admits only 1–100, so this is an exact integer.
+    epoch: JSON.parse(epochRaw) as number,
+    dailyCap,
+    minXlmStroops: minXlm * STROOPS_PER_XLM,
+    referralReserveUnits: reserve * UNITS_PER_USDC,
+  };
+}
+
+const nowSeconds = () => BigInt(Date.now()) / 1000n;
+const hexHash = (transaction: Transaction) => Buffer.from(transaction.hash()).toString("hex");
+
+function parseRow(value: unknown): GrantRow | null {
+  if (!object(value) || typeof value.user_id !== "string" || typeof value.wallet_public_key !== "string"
+    || typeof value.network_epoch !== "number" || typeof value.attempt !== "number" || !Array.isArray(value.previous_hashes)
+    || !["pending", "preparing", "submitted", "paid", "failed", "skipped"].includes(value.status as string)
+    || !["signup", "sweep", "backfill", "manual"].includes(value.origin as string)) return null;
+  return value as unknown as GrantRow;
+}
+
+async function readGrantRow(admin: TreasuryAdmin, userId: string, epoch: number): Promise<GrantRow | null> {
+  const { data, error } = await admin.from(TABLE).select(COLUMNS).eq("user_id", userId).eq("network_epoch", epoch)
+    .abortSignal(AbortSignal.timeout(4000)).maybeSingle();
+  if (error) throw new Error("Grant status unavailable");
+  if (!data) return null;
+  const row = parseRow(data);
+  if (!row) throw new Error("Invalid grant row");
+  return row;
+}
+
+/** Compare-and-set on the row's current status (and lease token or hash): a concurrent writer makes this a no-op. */
+async function updateGrant(admin: TreasuryAdmin, row: GrantRow, patch: Record<string, unknown>,
+  expected: { status: GrantRowStatus; token?: string; hash?: string; leaseUntil?: string | null }): Promise<GrantRow | null> {
+  let query = admin.from(TABLE).update({ ...patch, updated_at: new Date().toISOString() })
+    .eq("user_id", row.user_id).eq("network_epoch", row.network_epoch).eq("status", expected.status);
+  if (expected.token !== undefined) query = query.eq("lease_token", expected.token);
+  if (expected.hash !== undefined) query = query.eq("transaction_hash", expected.hash);
+  if (expected.leaseUntil !== undefined) query = expected.leaseUntil === null ? query.is("lease_until", null) : query.eq("lease_until", expected.leaseUntil);
+  const { data, error } = await query.select(COLUMNS).maybeSingle();
+  return error || !data ? null : parseRow(data);
+}
+
+function settled(row: GrantRow): UsdcGrantResult | null {
+  if (row.status === "paid") return { status: "paid", hash: row.transaction_hash };
+  if (row.status === "failed") return { status: "failed", hash: row.transaction_hash };
+  if (row.status === "skipped") return { status: "skipped", ...(row.skip_reason ? { skipReason: row.skip_reason } : {}) };
+  return null;
+}
+
+// ── Envelopes ────────────────────────────────────────────────────────────────────────────────────────────────────
+
+/** The two grant shapes (DESIGN §1.6): sponsored trustline + payment, or the payment alone. */
+function expectedEnvelope(treasury: string, user: string, withTrustline: boolean, signers: "treasury" | "both"): ExpectedTreasuryEnvelope {
+  const payment = { type: "payment", destination: user, amountUnits: USDC_GRANT_UNITS, source: treasury } as const;
+  if (!withTrustline) return { operations: [payment], signers: [treasury] };
+  return {
+    operations: [
+      { type: "beginSponsoringFutureReserves", sponsoredId: user, source: treasury },
+      { type: "changeTrust", source: user },
+      { type: "endSponsoringFutureReserves", source: user },
+      payment,
+    ],
+    signers: signers === "both" ? [treasury, user] : [treasury],
+  };
+}
+
+function feeWithinCap(transaction: Transaction): boolean {
+  return /^[1-9]\d{0,9}$/.test(transaction.fee)
+    && BigInt(transaction.fee) <= MAX_FEE_PER_OPERATION * BigInt(transaction.operations.length);
+}
+
+/** A fully signed grant envelope of the given shape, or null. Nothing else is ever submitted or resubmitted. */
+export function validGrantEnvelope(envelope: string, hash: string, treasury: string, user: string, withTrustline: boolean): Transaction | null {
+  if (treasury === user) return null;
+  const transaction = validTreasuryEnvelope(envelope, hash, treasury, expectedEnvelope(treasury, user, withTrustline, "both"));
+  return transaction && feeWithinCap(transaction) ? transaction : null;
+}
+
+/**
+ * [C27] The only signature the user's custodial key ever gives: to the exact sponsored four-operation grant
+ * (beginSponsoringFutureReserves by the treasury for this user, the user's own USDC changeTrust at the default limit,
+ * the user's endSponsoringFutureReserves, and 100 USDC from the treasury to the user), already signed by the
+ * treasury, with no memo, a capped fee, and a maxTime no more than 120 s ahead. The payment-only shape, or anything
+ * that differs in one field, gets no user signature (null).
+ */
+export function signSponsoredGrantAsUser(envelope: string, treasury: string, user: { publicKey: string; secret: string },
+  now: bigint = nowSeconds()): Transaction | null {
+  try {
+    if (treasury === user.publicKey) return null;
+    const hash = hexHash(TransactionBuilder.fromXDR(envelope, Networks.TESTNET) as Transaction);
+    const transaction = validTreasuryEnvelope(envelope, hash, treasury, expectedEnvelope(treasury, user.publicKey, true, "treasury"));
+    if (!transaction || !feeWithinCap(transaction) || !transaction.timeBounds
+      || BigInt(transaction.timeBounds.maxTime) > now + BigInt(ENVELOPE_TIMEOUT_SECONDS)) return null;
+    const keypair = Keypair.fromSecret(user.secret);
+    if (keypair.publicKey() !== user.publicKey) return null;
+    transaction.sign(keypair);
+    return transaction;
+  } catch { return null; }
+}
+
+function buildEnvelope(treasury: { publicKey: string; keypair: Keypair }, sequence: string, user: string, withTrustline: boolean,
+  feePerOperation: bigint): Transaction {
+  const usdc = new Asset(TREASURY_USDC_CODE, TREASURY_USDC_ISSUER);
+  const builder = new TransactionBuilder(new Account(treasury.publicKey, sequence), {
+    fee: feePerOperation.toString(), networkPassphrase: Networks.TESTNET,
+  });
+  if (withTrustline) builder
+    .addOperation(Operation.beginSponsoringFutureReserves({ sponsoredId: user }))
+    .addOperation(Operation.changeTrust({ asset: usdc, source: user }))
+    .addOperation(Operation.endSponsoringFutureReserves({ source: user }));
+  builder.addOperation(Operation.payment({ destination: user, asset: usdc, amount: GRANT_AMOUNT }));
+  const transaction = builder.setTimeout(ENVELOPE_TIMEOUT_SECONDS).build();
+  transaction.sign(treasury.keypair);
+  return transaction;
+}
+
+/** [C29] Horizon fee_stats `fee_charged.p70` per operation, capped at 10,000 stroops; null when unreadable. */
+export async function grantFeePerOperation(): Promise<bigint | null> {
+  const { status, body } = await getJson("/fee_stats").catch(() => ({ status: 0, body: null }));
+  if (status !== 200 || !object(body) || !object(body.fee_charged) || typeof body.fee_charged.p70 !== "string"
+    || !/^[1-9]\d{0,11}$/.test(body.fee_charged.p70)) return null;
+  const p70 = BigInt(body.fee_charged.p70);
+  return p70 < MIN_FEE_PER_OPERATION ? MIN_FEE_PER_OPERATION : p70 > MAX_FEE_PER_OPERATION ? MAX_FEE_PER_OPERATION : p70;
+}
+
+/**
+ * [C5] Whether a saved envelope that Horizon does not know can never land, so a new one may replace it. All must hold:
+ * Horizon answers 404, Stellar RPC answers NOT_FOUND over a window that covers the envelope's validity, and either
+ * the treasury's sequence has reached the envelope's (another transaction used it) or the latest ledger closed more
+ * than 60 s after the envelope's maxTime. The treasury sequence is read first: a used sequence Horizon reports comes
+ * from a ledger it has already ingested, so the hash read after it would find our transaction had it landed.
+ * Anything unknown answers false, and the row stays submitted: Horizon lag never pays twice.
+ */
+async function envelopeCannotLand(transaction: Transaction, hash: string, treasury: string): Promise<boolean> {
+  const maxTime = BigInt(transaction.timeBounds?.maxTime ?? "0");
+  if (maxTime <= 0n) return false;
+  let sequenceUsed: boolean;
+  try {
+    const account = await readTestnetAccount(treasury);
+    sequenceUsed = account !== null && BigInt(account.sequence) >= BigInt(transaction.sequence);
+  } catch { return false; }
+  if (await transactionStatus(hash) !== "missing") return false;
+  const rpc = await rpcTransactionStatus(hash);
+  if (!rpc || rpc.status !== "NOT_FOUND") return false;
+  if (rpc.oldestLedgerCloseTime > maxTime - BigInt(ENVELOPE_TIMEOUT_SECONDS)) return false;
+  return sequenceUsed || rpc.latestLedgerCloseTime > maxTime + REBUILD_GRACE_SECONDS;
+}
+
+type Reconciled = { result: UsdcGrantResult; retry: boolean };
+
+async function markPaid(admin: TreasuryAdmin, row: GrantRow, hash: string): Promise<Reconciled> {
+  await updateGrant(admin, row, { status: "paid", lease_token: null, lease_until: null }, { status: "submitted", hash });
+  return { result: { status: "paid", hash }, retry: false };
+}
+
+/**
+ * Retire an envelope that failed on chain or can never land: its hash moves to previous_hashes and costs one attempt
+ * (the schema keeps cardinality(previous_hashes) <= attempt), and the row returns to pending for a new envelope. The
+ * fifth retired envelope makes the row failed (manual), keeping that last hash and XDR.
+ */
+async function retireEnvelope(admin: TreasuryAdmin, row: GrantRow, hash: string): Promise<Reconciled> {
+  const attempt = row.attempt + 1;
+  if (attempt >= MAX_ENVELOPES) {
+    await updateGrant(admin, row, { status: "failed", attempt, lease_token: null, lease_until: null }, { status: "submitted", hash });
+    return { result: { status: "failed", hash }, retry: false };
+  }
+  const updated = await updateGrant(admin, row, {
+    status: "pending", attempt, previous_hashes: [...row.previous_hashes, hash], transaction_hash: null, transaction_xdr: null,
+    treasury_public_key: null, with_trustline: null, lease_token: null, lease_until: null,
+  }, { status: "submitted", hash });
+  return updated ? { result: { status: "pending" }, retry: true } : { result: { status: "pending", hash }, retry: false };
+}
+
+/**
+ * Settle a submitted row by its saved hash, resubmitting only that identical envelope while it is valid. A lease the
+ * caller holds is released once the outcome is final; after an unknown outcome it is left to expire, so nothing new
+ * is built on the treasury sequence while this envelope may still land (as the referral flow does).
+ */
+async function reconcileGrant(admin: TreasuryAdmin, row: GrantRow, heldLease?: string): Promise<Reconciled> {
+  const hash = row.transaction_hash;
+  const pending: Reconciled = { result: { status: "pending", hash }, retry: false };
+  if (!hash || !row.transaction_xdr || !row.treasury_public_key || row.with_trustline === null)
+    return { result: { status: "unavailable", hash }, retry: false };
+  const transaction = validGrantEnvelope(row.transaction_xdr, hash, row.treasury_public_key, row.wallet_public_key, row.with_trustline);
+  if (!transaction) return { result: { status: "unavailable", hash }, retry: false };
+  let lease = heldLease;
+  const finish = async (outcome: Reconciled) => { if (lease) await releaseTreasuryLease(admin, lease); return outcome; };
+
+  let status = await transactionStatus(hash);
+  if (status === "success") return finish(await markPaid(admin, row, hash));
+  if (status === "failed") return finish(await retireEnvelope(admin, row, hash));
+  if (status === "unknown") return pending;
+
+  if (BigInt(transaction.timeBounds!.maxTime) > nowSeconds()) {
+    if (!lease) {
+      const token = randomUUID();
+      if (!(await acquireTreasuryLease(admin, token))) return pending;
+      lease = token;
+    }
+    // Only the identical saved envelope: its hash and sequence make a retry idempotent.
+    try {
+      const horizon = new Horizon.Server(TREASURY_HORIZON_URL, { allowHttp: false });
+      await withDeadline(horizon.submitTransaction(transaction), "Testnet grant submission timed out");
+    } catch { /* A lost response is reconciled by the same hash. */ }
+    status = await transactionStatus(hash);
+    if (status === "success") return finish(await markPaid(admin, row, hash));
+    if (status === "failed") return finish(await retireEnvelope(admin, row, hash));
+    if (status === "unknown") return pending;
+  }
+  if (await envelopeCannotLand(transaction, hash, row.treasury_public_key)) return finish(await retireEnvelope(admin, row, hash));
+  return pending;
+}
+
+// ── Treasury checks ──────────────────────────────────────────────────────────────────────────────────────────────
+
+type TreasuryCheck = { ok: true; sequence: string } | { ok: false; status: "treasury_unfunded" | "daily_cap" | "unavailable" };
+
+/**
+ * [C28][C5] Read under the treasury lease: an authorized treasury USDC line with 100 + the referral reserve available
+ * (balance − selling liabilities), XLM available (its reserve counts num_sponsoring) covering the floor, a new
+ * sponsored reserve and the fee, and fewer than the daily cap of grants submitted or paid in the last 24 h (by
+ * submitted_at). The sequence the envelope is built on is read here too, under the same lease.
+ */
+async function treasuryReady(admin: TreasuryAdmin, treasury: string, withTrustline: boolean, fee: bigint, settings: GrantSettings): Promise<TreasuryCheck> {
+  const [account, ledger] = await Promise.all([readTestnetAccount(treasury), latestLedgerRecord()]);
+  if (!ledger) return { ok: false, status: "unavailable" };
+  if (!account) return { ok: false, status: "treasury_unfunded" };
+  const usdc = testnetUsdcBalance(account);
+  if (!usdc.trustline || !usdc.authorized || BigInt(usdc.balanceUnits) < USDC_GRANT_UNITS + settings.referralReserveUnits)
+    return { ok: false, status: "treasury_unfunded" };
+  const xlm = availableBalanceFromHorizon(account, ledger, treasury);
+  if (!xlm || typeof ledger.base_reserve_in_stroops !== "number") return { ok: false, status: "unavailable" };
+  const sponsoredReserve = withTrustline ? BigInt(ledger.base_reserve_in_stroops) : 0n;
+  if (BigInt(xlm.availableStroops) < settings.minXlmStroops + sponsoredReserve + fee) return { ok: false, status: "treasury_unfunded" };
+  const since = new Date(Date.now() - DAY_MS).toISOString();
+  const counted = await admin.from(TABLE).select("user_id", { count: "exact", head: true })
+    .in("status", ["submitted", "paid"]).gte("submitted_at", since).abortSignal(AbortSignal.timeout(4000));
+  if (counted.error || typeof counted.count !== "number") return { ok: false, status: "unavailable" };
+  if (BigInt(counted.count) >= settings.dailyCap) return { ok: false, status: "daily_cap" };
+  return { ok: true, sequence: account.sequence };
+}
+
+// ── The state machine ────────────────────────────────────────────────────────────────────────────────────────────
+
+async function skip(admin: TreasuryAdmin, row: GrantRow, reason: UsdcGrantSkipReason): Promise<UsdcGrantResult> {
+  const updated = await updateGrant(admin, row, { status: "skipped", skip_reason: reason, lease_token: null, lease_until: null },
+    row.status === "preparing" ? { status: "preparing", leaseUntil: row.lease_until } : { status: "pending" });
+  return updated ? { status: "skipped", skipReason: reason } : { status: "busy" };
+}
+
+/** Auth's record: the user exists, is not anonymous (the accountWallet rule) and is not banned now. */
+async function authEligibility(admin: TreasuryAdmin, userId: string): Promise<"eligible" | "ineligible" | "missing"> {
+  const { data, error } = await admin.auth.admin.getUserById(userId);
+  const user = data?.user;
+  if (error || !user) {
+    if (error && (error as { status?: unknown }).status === 404) return "missing";
+    if (!error && !user) return "missing";
+    throw new Error("Auth is unavailable");
+  }
+  const bannedUntil = validTime((user as { banned_until?: unknown }).banned_until);
+  return user.is_anonymous !== false || (bannedUntil !== null && bannedUntil > Date.now()) ? "ineligible" : "eligible";
+}
+
+/** The app's own origins. A backfill or manual row is driven only by the script that carries the owner's go. */
+const appOrigin = (origin: UsdcGrantOrigin) => origin === "signup" || origin === "sweep";
+
+async function provision(userId: string, origin: UsdcGrantOrigin): Promise<UsdcGrantResult> {
+  const settings = grantSettings();
+  if (!settings) return { status: "unavailable" };
+  if (!UUID.test(userId)) return { status: "not_eligible" };
+  const admin = createSupabaseAdmin();
+  let row = await readGrantRow(admin, userId, settings.epoch);
+
+  // 1. Settle what exists. A submitted row is reconciled in every mode [C5].
+  if (row) {
+    const done = settled(row);
+    if (done) return done;
+    if (row.status === "submitted") {
+      const reconciled = await reconcileGrant(admin, row);
+      if (!reconciled.retry) return reconciled.result;
+      row = await readGrantRow(admin, userId, settings.epoch);
+      if (!row) return { status: "unavailable" };
+      const after = settled(row);
+      if (after) return after;
+      if (row.status === "submitted") return { status: "pending", hash: row.transaction_hash };
+    }
+  }
+
+  // 2. Dark by default: nothing new is built unless USDC_GRANT_MODE=signup.
+  if (settings.mode !== "signup") return row ? { status: "pending" } : { status: "off" };
+  if (row && appOrigin(origin) && !appOrigin(row.origin)) return { status: "pending" };
+
+  // 3. Eligibility and the stored wallet.
+  const eligibility = await authEligibility(admin, userId);
+  if (eligibility === "missing") return { status: "not_eligible" };
+  let wallet: Awaited<ReturnType<typeof loadCustodialSigner>>;
+  try { wallet = await loadCustodialSigner(userId); } catch { return { status: "unavailable" }; }
+  if (!wallet.ok) return { status: wallet.reason === "no_wallet" ? "no_wallet" : "unavailable" };
+  const signer = wallet.signer;
+  if (!row) {
+    // USDC_GRANT_SINCE: the app grants only wallets created at or after it; older ones wait for the backfill.
+    const createdAt = validTime(wallet.createdAt);
+    if (appOrigin(origin) && (settings.sinceMs === null || createdAt === null || createdAt < settings.sinceMs)) return { status: "not_eligible" };
+    const inserted = await admin.from(TABLE).insert({
+      user_id: userId, network_epoch: settings.epoch, wallet_public_key: signer.publicKey, origin,
+      ...(eligibility === "ineligible" ? { status: "skipped", skip_reason: "ineligible_user" } : { status: "pending" }),
+    }).select(COLUMNS).maybeSingle();
+    if (inserted.error && inserted.error.code !== "23505") return { status: "unavailable" };
+    row = (inserted.data ? parseRow(inserted.data) : null) ?? await readGrantRow(admin, userId, settings.epoch);
+    if (!row) return { status: "unavailable" };
+    const done = settled(row);
+    if (done) return done;
+    if (row.status === "submitted") return (await reconcileGrant(admin, row)).result;
+  }
+  if (row.wallet_public_key !== signer.publicKey) return { status: "unavailable" };
+  const now = Date.now();
+  const leaseUntil = validTime(row.lease_until);
+  // Another run holds this row. Once its lease has passed (or it has none) the row is taken over; nothing was sent
+  // from it, because an envelope is saved as submitted before it is ever submitted.
+  if (row.status === "preparing" && leaseUntil !== null && leaseUntil > now) return { status: "pending" };
+  if (eligibility === "ineligible") return skip(admin, row, "ineligible_user");
+
+  // 4. The user's account: Friendbot only for a Horizon 404, here and nowhere else.
+  if (!(await verifyTestnet())) return { status: "unavailable" };
+  let account = await readTestnetAccount(signer.publicKey);
+  if (!account) {
+    await ensureTestnetAccount(signer.publicKey);
+    account = await readTestnetAccount(signer.publicKey);
+    if (!account) return { status: "unavailable" };
+  }
+  const line = testnetUsdcBalance(account);
+  let withTrustline = true;
+  if (line.trustline) {
+    if (!line.authorized) return skip(admin, row, "trustline_unauthorized");
+    const headroom = usdcLineHeadroomUnits(line);
+    if (headroom === null) return { status: "unavailable" };
+    if (headroom < USDC_GRANT_UNITS) return skip(admin, row, "line_full");
+    withTrustline = false;
+  }
+
+  const treasury = treasuryConfig();
+  if (!treasury) return { status: "treasury_unconfigured" };
+  if (treasury.publicKey === signer.publicKey) return { status: "unavailable" };
+
+  // 5. One lease for the treasury sequence, shared with the referral payouts; then the row.
+  const token = randomUUID();
+  if (!(await acquireTreasuryLease(admin, token))) return { status: "busy" };
+  const claimed = await updateGrant(admin, row,
+    { status: "preparing", lease_token: token, lease_until: new Date(now + ROW_LEASE_MS).toISOString() },
+    row.status === "pending" ? { status: "pending" } : { status: "preparing", leaseUntil: row.lease_until });
+  if (!claimed) {
+    await releaseTreasuryLease(admin, token);
+    return { status: "busy" };
+  }
+  const revert = async (status: UsdcGrantStatus): Promise<UsdcGrantResult> => {
+    await updateGrant(admin, claimed, { status: "pending", lease_token: null, lease_until: null }, { status: "preparing", token });
+    await releaseTreasuryLease(admin, token);
+    return { status };
+  };
+
+  // 6. Treasury checks, fee, build and sign. Nothing is saved or sent unless every check passes.
+  let envelope: Transaction;
+  try {
+    const fee = await grantFeePerOperation();
+    if (fee === null) return revert("unavailable");
+    const operations = withTrustline ? 4n : 1n;
+    const check = await treasuryReady(admin, treasury.publicKey, withTrustline, fee * operations, settings);
+    if (!check.ok) return revert(check.status);
+    const built = buildEnvelope(treasury, check.sequence, signer.publicKey, withTrustline, fee);
+    const signed = withTrustline ? signSponsoredGrantAsUser(built.toXDR(), treasury.publicKey, signer) : built;
+    if (!signed || !validGrantEnvelope(signed.toXDR(), hexHash(signed), treasury.publicKey, signer.publicKey, withTrustline))
+      return revert("unavailable");
+    envelope = signed;
+  } catch { return revert("unavailable"); }
+
+  // 7. Save the hash and XDR as submitted BEFORE submitting; from here only this envelope is ever sent.
+  const hash = hexHash(envelope);
+  const saved = await updateGrant(admin, claimed, {
+    status: "submitted", treasury_public_key: treasury.publicKey, transaction_hash: hash, transaction_xdr: envelope.toXDR(),
+    with_trustline: withTrustline, submitted_at: new Date().toISOString(), lease_token: null, lease_until: null,
+  }, { status: "preparing", token });
+  let submitted = saved;
+  if (!submitted) {
+    const current = await readGrantRow(admin, userId, settings.epoch).catch(() => null);
+    if (!current || current.status !== "submitted" || current.transaction_hash !== hash) {
+      await releaseTreasuryLease(admin, token);
+      return { status: "busy" };
+    }
+    submitted = current;
+  }
+  return (await reconcileGrant(admin, submitted, token)).result;
+}
+
+/**
+ * Run the grant for one user once: reconcile a submitted row (every mode), and only while USDC_GRANT_MODE=signup,
+ * build and submit a new one for an eligible wallet. Never throws; every failure is a status.
+ */
+export async function provisionUsdcGrant(userId: string, origin: UsdcGrantOrigin): Promise<UsdcGrantResult> {
+  try { return await provision(userId, origin); } catch { return { status: "unavailable" }; }
+}
+
+function publicStatus(row: GrantRow | null): UsdcGrantPublicStatus {
+  if (!row) return "none";
+  if (row.status === "paid" || row.status === "failed" || row.status === "skipped") return row.status;
+  return "pending";
+}
+
+/** The grant as a wallet screen shows it. In `off` nothing is read and nothing is shown. */
+export async function usdcGrantStatusFor(userId: string): Promise<UsdcGrantPublicStatus> {
+  if (usdcGrantMode() !== "signup") return "none";
+  const settings = grantSettings();
+  if (!settings || !UUID.test(userId)) return "none";
+  try { return publicStatus(await readGrantRow(createSupabaseAdmin(), userId, settings.epoch)); } catch { return "none"; }
+}
+
+/** The Top up retry: run the grant once for this signed-in user, then report the row. */
+export async function claimUsdcGrantFor(userId: string): Promise<UsdcGrantPublicStatus> {
+  await provisionUsdcGrant(userId, "signup");
+  const settings = grantSettings();
+  if (!settings || !UUID.test(userId)) return "none";
+  try { return publicStatus(await readGrantRow(createSupabaseAdmin(), userId, settings.epoch)); } catch { return "none"; }
+}
+
+// ── The cron sweep ───────────────────────────────────────────────────────────────────────────────────────────────
+
+export type UsdcGrantSweep = { ok: true; mode: UsdcGrantMode; processed: number; results: Partial<Record<UsdcGrantStatus, number>> };
+const STOPS: readonly UsdcGrantStatus[] = ["busy", "treasury_unconfigured", "treasury_unfunded", "daily_cap"];
+
+/** Wallets created since USDC_GRANT_SINCE that have no row in this epoch (wallets made lazily outside sign-in). */
+async function walletsWithoutGrant(admin: TreasuryAdmin, settings: GrantSettings, wanted: number): Promise<string[]> {
+  const found: string[] = [];
+  if (!settings.sinceIso || wanted <= 0) return found;
+  const PAGE = 100;
+  for (let page = 0; page < 5 && found.length < wanted; page++) {
+    const { data, error } = await admin.from("wallets").select("user_id,created_at").gte("created_at", settings.sinceIso)
+      .order("created_at").order("user_id").range(page * PAGE, page * PAGE + PAGE - 1).abortSignal(AbortSignal.timeout(4000));
+    if (error || !Array.isArray(data)) throw new Error("Wallets unavailable");
+    const ids = data.map(item => (item as { user_id?: unknown }).user_id).filter((id): id is string => typeof id === "string");
+    if (ids.length) {
+      const existing = await admin.from(TABLE).select("user_id").eq("network_epoch", settings.epoch).in("user_id", ids)
+        .abortSignal(AbortSignal.timeout(4000));
+      if (existing.error || !Array.isArray(existing.data)) throw new Error("Grant rows unavailable");
+      const granted = new Set(existing.data.map(item => (item as { user_id?: unknown }).user_id));
+      for (const id of ids) if (!granted.has(id) && found.length < wanted) found.push(id);
+    }
+    if (data.length < PAGE) break;
+  }
+  return found;
+}
+
+/**
+ * One cron run, at most 5 wallets. In every mode it reconciles submitted rows of this epoch first [C5]. Only in
+ * `signup` does it go on to open app rows and to new wallets created since USDC_GRANT_SINCE. Null when there is
+ * nothing to do (the route answers 204): in `off`, that is whenever no row is submitted.
+ */
+export async function sweepUsdcGrants(): Promise<UsdcGrantSweep | null> {
+  const settings = grantSettings();
+  if (!settings) throw new Error("USDC grant settings are invalid.");
+  const admin = createSupabaseAdmin();
+  const queue: { userId: string; origin: UsdcGrantOrigin }[] = [];
+  const take = (rows: unknown) => {
+    if (!Array.isArray(rows)) throw new Error("Grant rows unavailable");
+    for (const item of rows) {
+      const value = item as { user_id?: unknown; origin?: unknown };
+      if (typeof value.user_id === "string" && typeof value.origin === "string" && queue.length < SWEEP_LIMIT
+        && !queue.some(entry => entry.userId === value.user_id))
+        queue.push({ userId: value.user_id, origin: value.origin as UsdcGrantOrigin });
+    }
+  };
+  const submitted = await admin.from(TABLE).select("user_id,origin").eq("network_epoch", settings.epoch).eq("status", "submitted")
+    .order("updated_at").limit(SWEEP_LIMIT).abortSignal(AbortSignal.timeout(4000));
+  if (submitted.error) throw new Error("Grant rows unavailable");
+  take(submitted.data);
+  if (settings.mode === "signup" && queue.length < SWEEP_LIMIT) {
+    const open = await admin.from(TABLE).select("user_id,origin").eq("network_epoch", settings.epoch)
+      .in("status", ["pending", "preparing"]).in("origin", ["signup", "sweep"]).order("updated_at").limit(SWEEP_LIMIT)
+      .abortSignal(AbortSignal.timeout(4000));
+    if (open.error) throw new Error("Grant rows unavailable");
+    take(open.data);
+    for (const userId of await walletsWithoutGrant(admin, settings, SWEEP_LIMIT - queue.length)) take([{ user_id: userId, origin: "sweep" }]);
+  }
+  if (!queue.length) return null;
+  const started = Date.now();
+  const results: Partial<Record<UsdcGrantStatus, number>> = {};
+  let processed = 0;
+  for (const item of queue) {
+    if (Date.now() - started > SWEEP_BUDGET_MS) break;
+    const result = await provisionUsdcGrant(item.userId, item.origin);
+    processed++;
+    results[result.status] = (results[result.status] ?? 0) + 1;
+    // The treasury is busy, unconfigured, short or at its cap: the rest of the run would only find the same.
+    if (STOPS.includes(result.status)) break;
+  }
+  return { ok: true, mode: settings.mode, processed, results };
+}
+
+// ── Admin snapshot [C30] ─────────────────────────────────────────────────────────────────────────────────────────
+
+export type UsdcGrantHealth = {
+  mode: UsdcGrantMode;
+  treasury: { configured: false } | { configured: true; ok: false }
+    | { configured: true; ok: true; usdcAvailableUnits: string; usdcAuthorized: boolean; xlmAvailableStroops: string; numSponsoring: number };
+  grants: { ok: false } | { ok: true; epoch: number; open: number; failed: number; paid24h: number };
+};
+
+/** Treasury availability and grant counts for the daily admin snapshot (R8). Read-only; never the treasury key. */
+export async function readUsdcGrantHealth(): Promise<UsdcGrantHealth> {
+  const mode = usdcGrantMode();
+  const settings = grantSettings();
+  const config = treasuryConfig();
+  const treasuryPart = async (): Promise<UsdcGrantHealth["treasury"]> => {
+    if (!config) return { configured: false };
+    try {
+      const [account, ledger] = await Promise.all([readTestnetAccount(config.publicKey), latestLedgerRecord()]);
+      const xlm = account && ledger ? availableBalanceFromHorizon(account, ledger, config.publicKey) : null;
+      if (!account || !xlm) return { configured: true, ok: false };
+      const usdc = testnetUsdcBalance(account);
+      return { configured: true, ok: true, usdcAvailableUnits: usdc.balanceUnits, usdcAuthorized: usdc.authorized,
+        xlmAvailableStroops: xlm.availableStroops, numSponsoring: account.num_sponsoring };
+    } catch { return { configured: true, ok: false }; }
+  };
+  const grantsPart = async (): Promise<UsdcGrantHealth["grants"]> => {
+    if (!settings) return { ok: false };
+    try {
+      const admin = createSupabaseAdmin();
+      const counted = (result: { count: number | null; error: unknown }) => {
+        if (result.error || typeof result.count !== "number") throw new Error("Grant count unavailable");
+        return result.count;
+      };
+      const head = () => admin.from(TABLE).select("user_id", { count: "exact", head: true });
+      const [open, failed, paid24h] = (await Promise.all([
+        head().eq("network_epoch", settings.epoch).in("status", ["pending", "preparing", "submitted"]).abortSignal(AbortSignal.timeout(4000)),
+        head().eq("network_epoch", settings.epoch).eq("status", "failed").abortSignal(AbortSignal.timeout(4000)),
+        head().eq("status", "paid").gte("submitted_at", new Date(Date.now() - DAY_MS).toISOString()).abortSignal(AbortSignal.timeout(4000)),
+      ])).map(counted);
+      return { ok: true, epoch: settings.epoch, open, failed, paid24h };
+    } catch { return { ok: false }; }
+  };
+  const [treasury, grants] = await Promise.all([treasuryPart(), grantsPart()]);
+  return { mode, treasury, grants };
+}

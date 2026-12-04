@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync, statSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import React from "react";
 import * as jsxRuntime from "react/jsx-runtime";
@@ -32,7 +32,7 @@ function deferred<T>() { let resolve!: (value: T) => void; let reject!: (reason:
 
 function callbackHarness({ preview = false, configured = true, exchangeError = false, exchangeThrows = false, serverThrows = false, setupFails = false, newAccount = false } = {}) {
   const cookieJar = new Map<string, string>([["existing-session", "fixture-existing-session"]]);
-  const calls = { exchange: [] as string[], prepare: 0, deleted: [] as string[], order: [] as string[] };
+  const calls = { exchange: [] as string[], prepare: 0, deleted: [] as string[], order: [] as string[], grants: [] as unknown[] };
   type Redirect = { status: number; headers: Headers; cookies: { delete: (name: string) => void } };
   const exports = {} as { GET: (request: Request) => Promise<Redirect> };
   // The route and the shared post-login steps it calls (also used by the Google ID-token action).
@@ -70,6 +70,9 @@ function callbackHarness({ preview = false, configured = true, exchangeError = f
           last_sign_in_at: new Date(now - 1_000).toISOString() } }, error: null };
       }, signOut() { throw new Error("Wallet setup must not sign out an exchanged valid session"); } } };
     } };
+    // The 100 USDC grant is handed to the scheduler (which runs it in after(), only while USDC_GRANT_MODE=signup).
+    if (name === "@/lib/server/usdcGrantSchedule") return { scheduleUsdcGrant(userId: unknown) {
+      assert.equal(calls.prepare, 1, "only once the wallet is ready"); calls.grants.push(userId); return true; } };
     if (name === "@/lib/server/userWallet") return { async prepareAuthenticatedWallet() {
       calls.prepare++; calls.order.push("prepare");
       assert.equal(cookieJar.get("access-session"), "fixture-access-session");
@@ -141,6 +144,21 @@ for (const [title, options, path] of [
   ["unconfigured Auth callback", { configured: false }, "/auth/callback?code=fixture&next=%2Fsend"],
 ] as const) test(`${title} never exchanges sessions, provisions wallets or funds accounts`, async () => {
   const h = callbackHarness(options); assert.equal((await h.get(path)).headers.get("location"), "https://salapi.app/send"); assert.equal(h.calls.exchange.length, 0); assert.equal(h.calls.prepare, 0);
+  assert.deepEqual(h.calls.grants, [], "and never schedules the USDC grant");
+});
+test("the USDC grant is scheduled only after a sign-in's wallet is ready: once, for that account, never on setup failure or admin", async () => {
+  const h = callbackHarness();
+  assert.equal((await h.get("/auth/callback?code=fixture-code&next=%2Fsend")).headers.get("location"), "https://salapi.app/send");
+  assert.deepEqual(h.calls.grants, ["00000000-0000-4000-8000-000000000001"]);
+  const failed = callbackHarness({ setupFails: true });
+  await failed.get("/auth/callback?code=fixture-code&next=%2Fsend");
+  assert.deepEqual(failed.calls.grants, []);
+  const admin = callbackHarness();
+  await admin.get("/auth/callback?code=fixture-code&next=%2F", undefined, "admin.salapi.app");
+  assert.deepEqual(admin.calls.grants, []);
+  const rejected = callbackHarness({ exchangeError: true });
+  await rejected.get("/auth/callback?code=bad&next=%2Fsend");
+  assert.deepEqual(rejected.calls.grants, []);
 });
 for (const next of ["https://evil.invalid", "//evil.invalid", "/\\evil.invalid", "/%5Cevil.invalid", "/%2F%2Fevil.invalid", "/%252F%252Fevil.invalid", "/%0Aevil", "/auth/callback?code=private", "/tx/private", "/bad%ZZ"]) {
   test(`OAuth callback rejects unsafe/private destination${JSON.stringify(next)}`, async () => {
@@ -159,13 +177,20 @@ test("a new account's OAuth sign-in goes on to Claim username, then where it was
 });
 
 function actionHarness({ preview = false, fails = false } = {}) {
-  const calls = { prepare: 0 }; const exports = {} as { initializeWallet: () => Promise<{ ok: boolean; address?: string }> };
+  const calls = { prepare: 0, grants: 0 }; const exports = {} as { initializeWallet: () => Promise<{ ok: boolean; address?: string }> };
   runInNewContext(compile("../app/wallet-setup-actions.ts"), { exports, require(name: string) {
     if (name === "@/lib/local-preview") return { isLocalPreview: preview };
     if (name === "@/lib/server/userWallet") return { async prepareAuthenticatedWallet() { calls.prepare++; if (fails) throw new Error(`Fixture verified-auth/setup failure ${secret}`); return { publicKey: address, secret, demo: false }; } };
+    if (name === "@/lib/server/usdcGrantSchedule") return { async scheduleUsdcGrantForCurrentUser() {
+      assert.equal(calls.prepare, 1, "only once the wallet is ready"); calls.grants++; return true; } };
     throw new Error(`Unexpected setup action dependency ${name}`);
   } }); return { calls, invoke: exports.initializeWallet };
 }
+test("the setup POST schedules the USDC grant once its wallet is ready, never on failure or in local preview", async () => {
+  const ok = actionHarness(); assert.equal((await ok.invoke()).ok, true); assert.equal(ok.calls.grants, 1);
+  const failed = actionHarness({ fails: true }); assert.equal((await failed.invoke()).ok, false); assert.equal(failed.calls.grants, 0);
+  const preview = actionHarness({ preview: true }); assert.equal((await preview.invoke()).ok, false); assert.equal(preview.calls.grants, 0);
+});
 test("setup action returns only confirmed public address, no key or signer fields", async () => {
   const h = actionHarness(), result = await h.invoke(); assert.equal(result.ok, true); assert.equal(result.address, address); assert.deepEqual(Object.keys(result).sort(), ["address", "ok"]);
   assert.ok(!JSON.stringify(result).includes(secret)); assert.equal(h.calls.prepare, 1);
@@ -268,6 +293,27 @@ test("truly failing: only after the silent check fails does the existing warning
     assert.equal(h.calls.initializations.length, 1, "no retry loop: the next check waits for the person");
     assert.deepEqual(h.calls.toasts, []); assert.deepEqual(h.calls.replaces, []);
   }
+});
+test("the USDC grant starts only from sign-in, POST actions and the cron: no page, layout or other GET imports it", () => {
+  const root = new URL("../", import.meta.url);
+  const walk = (dir: URL): string[] => readdirSync(dir).flatMap(name => {
+    const entry = new URL(name, dir);
+    return statSync(entry).isDirectory() ? walk(new URL(`${name}/`, dir)) : /\.tsx?$/.test(name) ? [entry.pathname.slice(root.pathname.length)] : [];
+  });
+  const files = ["app/", "lib/", "components/"].flatMap(dir => walk(new URL(dir, root))).sort();
+  const text = (file: string) => readFileSync(new URL(file, root), "utf8");
+  const importers = (module: string) => files.filter(file => text(file).includes(`from "@/lib/server/${module}"`));
+  // The scheduler (after() + provisionUsdcGrant) is called from the sign-in steps and the wallet-setup POST action.
+  assert.deepEqual(importers("usdcGrantSchedule"), ["app/wallet-setup-actions.ts", "lib/server/post-login.ts"]);
+  // The sign-in steps run in the OAuth callback (which already creates the wallet) and the ID-token server action only.
+  assert.deepEqual(importers("post-login"), ["app/auth/callback/route.ts", "app/google-signin-actions.ts"]);
+  // The state machine itself: the cron sweep, the server actions file, the scheduler and the admin snapshot's read.
+  assert.deepEqual(importers("usdcGrants"), ["app/api/cron/admin-snapshot/route.ts", "app/api/cron/usdc-grants/route.ts",
+    "app/usdc-wallet-actions.ts", "lib/server/usdcGrantSchedule.ts"]);
+  for (const file of ["app/usdc-wallet-actions.ts", "app/wallet-setup-actions.ts"]) assert.match(text(file), /^"use server";/, file);
+  assert.match(text("app/api/cron/admin-snapshot/route.ts"), /import \{ readUsdcGrantHealth \} from "@\/lib\/server\/usdcGrants";/,
+    "the snapshot only reads the grant counts");
+  assert.match(text("app/api/cron/usdc-grants/route.ts"), /import \{ sweepUsdcGrants \} from "@\/lib\/server\/usdcGrants";/);
 });
 test("actual wallet setup page awaits URL parameters only, no auth/provision/funding dependency on GET", async () => {
   const exports = {} as { default: (props: { searchParams: Promise<{ next?: string | string[] }> }) => Promise<React.ReactElement<{ nextPath: string }>>; metadata: { title: string } };

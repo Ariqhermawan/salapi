@@ -1,8 +1,11 @@
 // Daily admin snapshot (see lib/server/adminSnapshot.ts), triggered by
 // .github/workflows/admin-snapshot.yml with the same CRON_SECRET bearer as
-// the arisan reminder cron.
+// the arisan reminder cron. The response also carries the shared treasury's
+// availability and the 100 USDC grant counts [C30] (R8), read-only and best
+// effort: a failed read is reported as such and never fails the snapshot.
 import { timingSafeEqual } from "node:crypto";
 import { writeAccountSnapshot } from "@/lib/server/adminSnapshot";
+import { readUsdcGrantHealth } from "@/lib/server/usdcGrants";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -16,7 +19,8 @@ export async function GET(request: Request) {
   if (new URL(request.url).search || actual.length !== expected.length || !timingSafeEqual(actual, expected))
     return Response.json({ ok: false, error: "Unauthorized." }, { status: 401, headers });
   try {
-    return Response.json(await writeAccountSnapshot(), { headers });
+    const [snapshot, usdcGrants] = await Promise.all([writeAccountSnapshot(), readUsdcGrantHealth().catch(() => ({ ok: false as const }))]);
+    return Response.json({ ...snapshot, usdcGrants }, { headers });
   } catch (error) {
     console.error("[admin-snapshot] failed", error instanceof Error ? error.message : "unknown error");
     return Response.json({ ok: false, error: "Snapshot failed." }, { status: 503, headers });

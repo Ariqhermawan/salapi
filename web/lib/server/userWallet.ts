@@ -4,7 +4,7 @@
 //  - no Supabase env / no session → the shared demo signer (unchanged behaviour)
 // SERVER ONLY.
 
-import { Keypair } from "@stellar/stellar-sdk";
+import { Keypair, StrKey } from "@stellar/stellar-sdk";
 import { isAuthSessionMissingError } from "@supabase/supabase-js";
 import { isLocalPreview } from "@/lib/local-preview";
 import { demoPublic } from "@/lib/server/stellar";
@@ -144,6 +144,30 @@ export async function walletBalanceSnapshot(): Promise<{ publicKey: string; nati
   const ready = await resolveReadySigner(false);
   const publicKey = ready.signer.publicKey;
   return { publicKey, nativeBalance: ready.nativeBalance ?? await getTestnetNativeBalance(publicKey) };
+}
+
+export type CustodialSignerResult =
+  | { ok: true; signer: Signer; createdAt: string | null }
+  | { ok: false; reason: "no_wallet" | "invalid" };
+
+/**
+ * A stored wallet's signer by user id, for the server's own jobs (the 100 USDC grant in after() and its cron sweep),
+ * which run without that user's session. Read-only: it never mints, funds or replaces a wallet, and never falls back
+ * to the demo signer. The key is decrypted and must derive the stored public key (savedSigner); a decryption or
+ * identity failure throws, so a configuration problem is never mistaken for a missing wallet. The caller verifies
+ * what the key may sign (lib/server/usdcGrants.ts signs only the validated sponsored grant shape, [C27]).
+ */
+export async function loadCustodialSigner(userId: string): Promise<CustodialSignerResult> {
+  if (isLocalPreview) throw new Error("Local preview cannot use custodial signers.");
+  if (!supabaseAdminConfigured()) throw new Error("Wallet service is unavailable.");
+  const { data, error } = await createSupabaseAdmin().from("wallets")
+    .select("public_key, secret_cipher, created_at").eq("user_id", userId)
+    .abortSignal(AbortSignal.timeout(4_000)).maybeSingle();
+  if (error) throw new Error("Wallet service is unavailable.");
+  if (data == null) return { ok: false, reason: "no_wallet" };
+  if (typeof data.public_key !== "string" || !StrKey.isValidEd25519PublicKey(data.public_key)
+    || typeof data.secret_cipher !== "string") return { ok: false, reason: "invalid" };
+  return { ok: true, signer: savedSigner(data), createdAt: typeof data.created_at === "string" ? data.created_at : null };
 }
 
 /** Current Supabase user id, or null when unauthenticated / not configured. */

@@ -5,10 +5,11 @@ import { fileURLToPath } from "node:url";
 // This is the committed D1 inventory boundary. UI formatting may use numbers,
 // but every value entering a contract must pass through this exact module.
 // The USDC boundary (dollars to USDC units, the USDC spend rule, the USDC
-// amount parser, and USDC Send's tagged amount) is inventoried with it. Later money modules join here too.
+// amount parser, and USDC Send's tagged amount) is inventoried with it, and so is the 100 USDC grant [C31].
+// Later money modules join here too.
 const INVENTORIED_PATHS = ["lib/money.ts", "lib/campaign-money.ts", "lib/server/walletReadiness.ts",
   "lib/circles/donation.ts", "app/circle-donation-actions.ts",
-  "lib/usdc-money.ts", "lib/usdc-spend-check.ts", "lib/usdc.ts", "lib/send-asset.ts"];
+  "lib/usdc-money.ts", "lib/usdc-spend-check.ts", "lib/usdc.ts", "lib/send-asset.ts", "lib/server/usdcGrants.ts"];
 const FORBIDDEN = [
   ["Number or Number.*", /\bNumber\s*(?:\.|\()/g],
   ["parseFloat", /\bparseFloat\s*\(/g],

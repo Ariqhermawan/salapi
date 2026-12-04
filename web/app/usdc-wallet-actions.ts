@@ -6,6 +6,7 @@ import { STELLAR_TESTNET_USDC, USDC_WITHDRAWAL_FEE_WALLET, usdcToUnitsExact, usd
 import { readAccountWallet } from "@/lib/server/accountWallet";
 import { assertStellarTestnet, hasNetworkFeeBalance, readTestnetAccount, readTestnetFeeParameters, testnetUsdcBalance } from "@/lib/server/usdcWallet";
 import { getAuthenticatedSigner } from "@/lib/server/userWallet";
+import { claimUsdcGrantFor, usdcGrantStatusFor, type UsdcGrantPublicStatus } from "@/lib/server/usdcGrants";
 import { prepareUsdcPaymentAs, setupUsdcTrustlineAs, submitPreparedUsdcPaymentAs, txLink } from "@/lib/server/stellar";
 import { recordWalletWithdrawalLabel } from "@/lib/server/walletActivityWithdrawal";
 import {
@@ -68,6 +69,8 @@ export async function walletUsdcState() {
         : "Your Testnet wallet could not be loaded.";
     return { ok: false as const, code: wallet.code, error };
   }
+  // The 100 Testnet USDC grant's status, read alongside the balance. "none" while USDC_GRANT_MODE is off (no read).
+  const grantStatus = usdcGrantStatusFor(wallet.ownerId).catch((): UsdcGrantPublicStatus => "none");
   try {
     await assertStellarTestnet();
     const account = await readTestnetAccount(wallet.address);
@@ -95,13 +98,28 @@ export async function walletUsdcState() {
       withdrawalAvailable,
       withdrawalUnavailable,
       withdrawalFeeUnits: WITHDRAWAL_FEE_UNITS.toString(),
+      // Optional in the type: a screen built before the grant (or a local preview state) has no grant line.
+      ...({ grant: { status: await grantStatus } } as { grant?: { status: UsdcGrantPublicStatus } }),
     };
   } catch {
     return { ok: false as const, code: "unavailable" as const, error: "The Testnet USDC balance is unavailable. Retry before sending or withdrawing." };
   }
 }
 
-/** Add the exact Circle-issued Testnet USDC trustline after the user asks for it. */
+/**
+ * Top up · USDC's "Check again" for the 100 Testnet USDC grant (DESIGN §1.6). It settles a grant already in flight
+ * (in every mode, [C5]) and, only while USDC_GRANT_MODE=signup, starts one for an eligible new wallet. It answers the
+ * grant's status only: never a hash, an envelope, a key or a treasury detail.
+ */
+export async function claimUsdcGrant(): Promise<{ ok: boolean; grant: { status: UsdcGrantPublicStatus } }> {
+  if (isLocalPreview) return { ok: false, grant: { status: "none" } };
+  const wallet = await readAccountWallet();
+  if (!wallet.ok) return { ok: false, grant: { status: "none" } };
+  try { return { ok: true, grant: { status: await claimUsdcGrantFor(wallet.ownerId) } }; }
+  catch { return { ok: false, grant: { status: "none" } }; }
+}
+
+/** Add the exact Circle-issued Testnet USDC trustline when the user asks for it (Enable USDC stays beside the grant). */
 export async function enableWalletUsdc() {
   if (isLocalPreview) return { ok: false as const, error: "Local preview cannot change Testnet wallet settings." };
   try {

@@ -3,54 +3,24 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { Account, Asset, Horizon, Keypair, Networks, Operation, StrKey, Transaction, TransactionBuilder } from "@stellar/stellar-sdk";
 import { readOwnReferral } from "@/lib/server/referrals";
+import {
+  acquireTreasuryLease, accountData, releaseTreasuryLease, transactionStatus, treasuryConfig, validTreasuryEnvelope, verifyTestnet,
+  withDeadline, TREASURY_HORIZON_URL as HORIZON_URL, TREASURY_USDC_CODE as USDC_CODE, TREASURY_USDC_ISSUER as USDC_ISSUER,
+  type TreasuryAccountData as AccountData,
+} from "@/lib/server/usdcTreasury";
 import { currentUserId, getAuthenticatedSigner } from "@/lib/server/userWallet";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
 
-const HORIZON_URL = "https://horizon-testnet.stellar.org";
-const USDC_CODE = "USDC";
-const USDC_ISSUER = "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5";
+// The shared treasury plumbing (config, lease, Horizon reads, envelope check) lives in lib/server/usdcTreasury.ts,
+// which the 100 USDC grant (lib/server/usdcGrants.ts) uses too: both pay from one treasury sequence.
 const REWARD_UNITS = 200_000_000n;
 const REWARD_AMOUNT = "20.0000000";
-const MAX_REQUEST_MS = 10_000;
 const CLAIM_LEASE_MS = 120_000;
 const TABLE = "referral_reward_payouts";
-const LOCK_TABLE = "referral_reward_treasury_lock";
-const TREASURY_LEASE_MS = 180_000;
 
-type Balance = { asset_type?: unknown; asset_code?: unknown; asset_issuer?: unknown; balance?: unknown };
-type AccountData = { account_id: string; sequence: string; balances: Balance[] };
 type RewardRow = { owner_id: string; status: string; treasury_public_key: string | null; recipient_wallet: string | null; transaction_hash: string | null; transaction_xdr: string | null; lease_token: string | null; lease_until: string | null };
 type ActionStatus = "paid" | "pending" | "trustline_pending" | "not_eligible" | "trustline_required" | "trustline_ready" | "wallet_not_ready" | "treasury_unconfigured" | "treasury_unfunded" | "busy" | "failed" | "unavailable" | "unauthenticated";
 export type ReferralRewardActionResult = { status: ActionStatus; hash?: string | null };
-
-function withDeadline<T>(task: PromiseLike<T>, label: string): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  return Promise.race([
-    Promise.resolve(task),
-    new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error(label)), MAX_REQUEST_MS); }),
-  ]).finally(() => { if (timer) clearTimeout(timer); });
-}
-
-async function getJson(path: string): Promise<{ status: number; body: unknown }> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 4_000);
-  try {
-    const response = await fetch(`${HORIZON_URL}${path}`, { cache: "no-store", redirect: "error", signal: controller.signal });
-    const length = Number(response.headers.get("content-length"));
-    if (Number.isFinite(length) && length > 262_144) throw new Error("Horizon response too large");
-    if (response.status === 404) return { status: 404, body: null };
-    if (!response.ok) return { status: response.status, body: null };
-    return { status: response.status, body: await response.json() as unknown };
-  } finally { clearTimeout(timer); }
-}
-
-function object(value: unknown): value is Record<string, unknown> {
-  return !!value && typeof value === "object" && !Array.isArray(value);
-}
-
-function validBalance(value: unknown): value is Balance {
-  return object(value);
-}
 
 function usdcUnits(account: AccountData): bigint | null {
   const row = account.balances.find(balance => balance.asset_type === "credit_alphanum4"
@@ -60,39 +30,10 @@ function usdcUnits(account: AccountData): bigint | null {
   return BigInt(whole) * 10_000_000n + BigInt((fraction + "0000000").slice(0, 7));
 }
 
-function decimalUnits(value: string): bigint | null {
-  if (!/^(?:0|[1-9]\d{0,15})(?:\.\d{1,7})?$/.test(value)) return null;
-  const [whole, fraction = ""] = value.split(".");
-  return BigInt(whole) * 10_000_000n + BigInt((fraction + "0000000").slice(0, 7));
-}
-
-async function accountData(publicKey: string): Promise<AccountData | null> {
-  const { status, body } = await getJson(`/accounts/${encodeURIComponent(publicKey)}`);
-  if (status === 404) return null;
-  if (status !== 200 || !object(body) || body.account_id !== publicKey || typeof body.sequence !== "string"
-    || !/^(?:0|[1-9]\d{0,19})$/.test(body.sequence) || !Array.isArray(body.balances) || body.balances.length > 1000
-    || !body.balances.every(validBalance)) throw new Error("Testnet account lookup failed");
-  return { account_id: publicKey, sequence: body.sequence, balances: body.balances };
-}
-
-async function verifyTestnet(): Promise<boolean> {
-  const { status, body } = await getJson("/");
-  return status === 200 && object(body) && body.network_passphrase === Networks.TESTNET;
-}
-
+/** Any Circle USDC line counts here, authorized or not (the referral rule; the grant reads authorization). */
 function hasUsdcTrustline(account: AccountData): boolean {
   return account.balances.some(balance => balance.asset_type === "credit_alphanum4"
     && balance.asset_code === USDC_CODE && balance.asset_issuer === USDC_ISSUER);
-}
-
-function treasuryConfig(): { publicKey: string; keypair: Keypair } | null {
-  const secret = process.env.REFERRAL_REWARD_TREASURY_SECRET?.trim();
-  const publicKey = process.env.REFERRAL_REWARD_TREASURY_PUBLIC?.trim();
-  if (!secret || !publicKey) return null;
-  try {
-    const keypair = Keypair.fromSecret(secret);
-    return keypair.publicKey() === publicKey ? { publicKey, keypair } : null;
-  } catch { return null; }
 }
 
 async function updateReward(admin: ReturnType<typeof createSupabaseAdmin>, ownerId: string, patch: Record<string, unknown>, expected: { status: string; token?: string | null; hash?: string | null }) {
@@ -112,53 +53,11 @@ async function rewardRow(admin: ReturnType<typeof createSupabaseAdmin>, ownerId:
   return data as RewardRow;
 }
 
-async function acquireTreasuryLease(admin: ReturnType<typeof createSupabaseAdmin>, token: string): Promise<boolean> {
-  const current = await admin.from(LOCK_TABLE).select("lease_token,lease_until").eq("lock_id", 1)
-    .abortSignal(AbortSignal.timeout(4000)).maybeSingle();
-  if (current.error || !current.data) return false;
-  const leaseUntil = current.data.lease_until;
-  if (leaseUntil !== null && (typeof leaseUntil !== "string" || !Number.isFinite(Date.parse(leaseUntil)))) return false;
-  if (leaseUntil && Date.parse(leaseUntil) > Date.now()) return false;
-  let update = admin.from(LOCK_TABLE).update({ lease_token: token,
-    lease_until: new Date(Date.now() + TREASURY_LEASE_MS).toISOString(), updated_at: new Date().toISOString() }).eq("lock_id", 1);
-  if (current.data.lease_token === null) update = update.is("lease_token", null).is("lease_until", null);
-  else if (typeof current.data.lease_token === "string" && leaseUntil) update = update.eq("lease_token", current.data.lease_token).eq("lease_until", leaseUntil);
-  else return false;
-  const result = await update.select("lease_token").maybeSingle();
-  return !result.error && result.data?.lease_token === token;
-}
-
-async function releaseTreasuryLease(admin: ReturnType<typeof createSupabaseAdmin>, token: string) {
-  await admin.from(LOCK_TABLE).update({ lease_token: null, lease_until: null, updated_at: new Date().toISOString() })
-    .eq("lock_id", 1).eq("lease_token", token).abortSignal(AbortSignal.timeout(4000));
-}
-
-async function transactionStatus(hash: string): Promise<"success" | "failed" | "missing" | "unknown"> {
-  try {
-    const { status, body } = await getJson(`/transactions/${hash}`);
-    if (status === 404) return "missing";
-    if (status !== 200 || !object(body) || body.hash !== hash || typeof body.successful !== "boolean") return "unknown";
-    return body.successful ? "success" : "failed";
-  } catch { return "unknown"; }
-}
-
 function validPayoutEnvelope(envelope: string, hash: string, treasury: string, destination: string): Transaction | null {
-  try {
-    const transaction = TransactionBuilder.fromXDR(envelope, Networks.TESTNET);
-    if (!(transaction instanceof Transaction) || transaction.networkPassphrase !== Networks.TESTNET
-      || transaction.source !== treasury || transaction.operations.length !== 1 || transaction.signatures.length !== 1
-      || transaction.memo.type !== "none" || !transaction.timeBounds
-      || !/^(?:0|[1-9]\d{0,15})$/.test(transaction.timeBounds.minTime)
-      || !/^[1-9]\d{0,15}$/.test(transaction.timeBounds.maxTime)
-      || Number(transaction.timeBounds.maxTime) <= Number(transaction.timeBounds.minTime)
-      || Buffer.from(transaction.hash()).toString("hex") !== hash || (transaction.extraSigners?.length ?? 0) !== 0) return null;
-    const signer = Keypair.fromPublicKey(treasury);
-    if (!signer.verify(transaction.hash(), transaction.signatures[0].signature)) return null;
-    const operation = transaction.operations[0];
-    if (operation.type !== "payment" || operation.destination !== destination || decimalUnits(operation.amount) !== REWARD_UNITS
-      || operation.asset.code !== USDC_CODE || operation.asset.issuer !== USDC_ISSUER) return null;
-    return transaction;
-  } catch { return null; }
+  return validTreasuryEnvelope(envelope, hash, treasury, {
+    operations: [{ type: "payment", destination, amountUnits: REWARD_UNITS }],
+    signers: [treasury],
+  });
 }
 
 async function reconcileOrSubmit(
@@ -208,7 +107,9 @@ async function reconcileOrSubmit(
   return { status: "pending", hash: row.transaction_hash };
 }
 
-/** Create the Testnet USDC trustline only after the user explicitly asks for it. */
+/** The referral screen's own step: the user's wallet adds its Testnet USDC trustline when the user asks for it.
+ * The 100 USDC grant (lib/server/usdcGrants.ts, DESIGN §1.6) is the one place the server adds a trustline without that
+ * step, as a treasury-sponsored part of the grant transaction; this referral flow is unchanged. */
 export async function setupReferralUsdcTrustline(): Promise<ReferralRewardActionResult> {
   const ownerId = await currentUserId();
   if (!ownerId) return { status: "unauthenticated" };

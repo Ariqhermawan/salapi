@@ -11,8 +11,9 @@ export type LegalDoc = "terms" | "privacy";
 
 /** The day each text last changed. Both were rewritten for Cause v2 on 2 December 2026; Privacy changed on
  *  4 December 2026, when a donation started showing the donor's @username by default, and again that day for
- *  organizer follows (only the count is public) and written review comments. */
-export const LEGAL_UPDATED: Record<LegalDoc, string> = { terms: "2026-12-02", privacy: "2026-12-04" };
+ *  organizer follows (only the count is public) and written review comments. Both changed on 5 December 2026 for
+ *  the one-time 100 Testnet USDC grant (a server-added Circle trustline; Circle can freeze USDC). */
+export const LEGAL_UPDATED: Record<LegalDoc, string> = { terms: "2026-12-05", privacy: "2026-12-05" };
 
 const UPDATED_LABEL: Record<Locale, string> = {
   en: "Last updated {date}",
@@ -47,6 +48,7 @@ const TERMS: Record<Locale, LegalPage> = {
       ] },
       { heading: "Wallets and receipts", paragraphs: [
         "Salapi manages the signing keys for your wallet. Public receipts confirm network activity, not independent custody, an external audit or a guarantee of safety.",
+        "Salapi can add the Circle Testnet USDC trustline to your wallet and send it 100 Testnet USDC once, from Salapi's Testnet treasury, which also pays that transaction's network costs. Testnet USDC has no real-world value and can be wiped when the Testnet is reset. Circle, its issuer, can freeze any USDC balance.",
         "Review the recipient, amount, deadlines and role before you confirm. Network transactions can be irreversible once accepted. After an interruption, check the receipt before you try again.",
         "Do not submit private documents, credentials or another person's sensitive information as public proof for a cause.",
       ] },
@@ -72,6 +74,7 @@ const TERMS: Record<Locale, LegalPage> = {
       ] },
       { heading: "Mga wallet at resibo", paragraphs: [
         "Pinamamahalaan ng Salapi ang signing keys ng wallet mo. Kinukumpirma ng pampublikong resibo ang aktibidad sa network, hindi independiyenteng custody, external audit o garantiya ng kaligtasan.",
+        "Maaaring idagdag ng Salapi ang Circle Testnet USDC trustline sa wallet mo at magpadala rito ng 100 Testnet USDC nang isang beses, mula sa Testnet treasury ng Salapi, na siya ring nagbabayad ng network cost ng transaksyong iyon. Walang totoong halaga ang Testnet USDC at maaari itong mabura kapag na-reset ang Testnet. Maaaring i-freeze ng Circle, ang issuer nito, ang anumang USDC balance.",
         "Suriin ang recipient, halaga, mga deadline at papel mo bago kumpirmahin. Maaaring hindi na maibalik ang transaksyon sa network kapag natanggap na. Kapag naantala, tingnan muna ang resibo bago sumubok ulit.",
         "Huwag magsumite ng pribadong dokumento, credentials o sensitibong impormasyon ng ibang tao bilang pampublikong proof para sa isang cause.",
       ] },
@@ -97,6 +100,7 @@ const TERMS: Record<Locale, LegalPage> = {
       ] },
       { heading: "Wallet dan bukti transaksi", paragraphs: [
         "Salapi mengelola kunci penandatanganan wallet-mu. Bukti publik mengonfirmasi aktivitas jaringan, bukan kustodi independen, audit eksternal, atau jaminan keamanan.",
+        "Salapi dapat menambahkan trustline USDC Testnet Circle ke wallet kamu dan mengirim 100 USDC Testnet satu kali dari treasury Testnet Salapi, yang juga membayar biaya jaringan transaksi itu. USDC Testnet tidak punya nilai uang sungguhan dan bisa terhapus saat Testnet di-reset. Circle, penerbitnya, dapat membekukan saldo USDC mana pun.",
         "Periksa penerima, jumlah, tenggat, dan peranmu sebelum mengonfirmasi. Transaksi jaringan bisa tidak dapat dibatalkan setelah diterima. Setelah ada gangguan, periksa bukti transaksi sebelum mencoba lagi.",
         "Jangan mengirim dokumen pribadi, kredensial, atau informasi sensitif orang lain sebagai bukti publik untuk galang dana.",
       ] },
@@ -122,6 +126,7 @@ const TERMS: Record<Locale, LegalPage> = {
       ] },
       { heading: "Ví và biên lai", paragraphs: [
         "Salapi quản lý khóa ký cho ví của bạn. Biên lai công khai xác nhận hoạt động trên mạng, không phải lưu ký độc lập, kiểm toán bên ngoài hay bảo đảm an toàn.",
+        "Salapi có thể thêm trustline USDC Testnet của Circle vào ví của bạn và gửi 100 USDC Testnet một lần từ kho Testnet của Salapi, kho này cũng trả phí mạng của giao dịch đó. USDC Testnet không có giá trị thực và có thể bị xóa khi Testnet được đặt lại. Circle, đơn vị phát hành, có thể đóng băng bất kỳ số dư USDC nào.",
         "Hãy kiểm tra người nhận, số tiền, thời hạn và vai trò trước khi xác nhận. Giao dịch trên mạng có thể không đảo ngược được sau khi được chấp nhận. Sau khi bị gián đoạn, hãy kiểm tra biên lai trước khi thử lại.",
         "Không gửi tài liệu riêng tư, thông tin đăng nhập hoặc thông tin nhạy cảm của người khác làm bằng chứng công khai cho một mục đích gây quỹ.",
       ] },
@@ -140,6 +145,7 @@ const PRIVACY: Record<Locale, LegalPage> = {
       { heading: "Account and wallet data", paragraphs: [
         "Salapi uses Supabase for sign-in and account records. Depending on how you sign in, your account data can include an email address, profile information, a user ID and session cookies.",
         "Salapi manages your wallet. A wallet record links its public address to your user ID and keeps an encrypted signing secret on the server, so you do not hold the signing key yourself. No real funds are held in it.",
+        "If Salapi sends your wallet its one-time 100 Testnet USDC, a server-only record links your user ID and wallet address to that transaction, so it is sent only once. The transaction itself is public on the Stellar network.",
         "The app uses cookies for sign-in, browser storage for preferences and some drafts, and a service worker for cached app files. Clearing them can remove preferences and drafts and sign you out.",
       ] },
       { heading: "What becomes public", paragraphs: [
@@ -164,6 +170,7 @@ const PRIVACY: Record<Locale, LegalPage> = {
       { heading: "Data ng account at wallet", paragraphs: [
         "Gumagamit ang Salapi ng Supabase para sa sign-in at mga record ng account. Depende sa paraan ng pag-sign in, maaaring kasama sa data ng account mo ang email address, impormasyon ng profile, user ID at session cookies.",
         "Pinamamahalaan ng Salapi ang wallet mo. Iniuugnay ng wallet record ang pampublikong address nito sa user ID mo at nag-iimbak ng naka-encrypt na signing secret sa server, kaya hindi ikaw ang may hawak ng signing key. Walang totoong pondo rito.",
+        "Kapag ipinadala ng Salapi sa wallet mo ang minsanang 100 Testnet USDC, iniuugnay ng isang record na nasa server lang ang user ID at wallet address mo sa transaksyong iyon, para isang beses lang ito maipadala. Pampubliko sa Stellar network ang mismong transaksyon.",
         "Gumagamit ang app ng cookies para sa sign-in, browser storage para sa preferences at ilang draft, at service worker para sa naka-cache na file ng app. Kapag binura ang mga ito, maaaring mawala ang preferences at draft at ma-sign out ka.",
       ] },
       { heading: "Ano ang nagiging pampubliko", paragraphs: [
@@ -188,6 +195,7 @@ const PRIVACY: Record<Locale, LegalPage> = {
       { heading: "Data akun dan wallet", paragraphs: [
         "Salapi memakai Supabase untuk masuk dan catatan akun. Tergantung cara masuk, data akunmu dapat mencakup alamat email, informasi profil, user ID, dan cookie sesi.",
         "Salapi mengelola wallet-mu. Catatan wallet menghubungkan alamat publiknya dengan user ID-mu dan menyimpan rahasia penandatanganan terenkripsi di server, jadi kamu tidak memegang kunci penandatanganan sendiri. Tidak ada dana sungguhan di dalamnya.",
+        "Jika Salapi mengirim 100 USDC Testnet satu kali ke wallet kamu, catatan yang hanya ada di server menautkan ID pengguna dan alamat wallet kamu ke transaksi itu, agar hanya dikirim sekali. Transaksinya sendiri publik di jaringan Stellar.",
         "Aplikasi memakai cookie untuk masuk, penyimpanan browser untuk preferensi dan sebagian draf, serta service worker untuk file aplikasi yang di-cache. Menghapusnya dapat menghilangkan preferensi dan draf serta membuatmu keluar.",
       ] },
       { heading: "Apa yang menjadi publik", paragraphs: [
@@ -212,6 +220,7 @@ const PRIVACY: Record<Locale, LegalPage> = {
       { heading: "Dữ liệu tài khoản và ví", paragraphs: [
         "Salapi dùng Supabase để đăng nhập và lưu hồ sơ tài khoản. Tùy cách đăng nhập, dữ liệu tài khoản có thể gồm địa chỉ email, thông tin hồ sơ, user ID và cookie phiên.",
         "Salapi quản lý ví của bạn. Hồ sơ ví liên kết địa chỉ công khai với user ID của bạn và lưu một khóa ký đã mã hóa trên máy chủ, nên bạn không tự giữ khóa ký. Ví không chứa tiền thật.",
+        "Nếu Salapi gửi 100 USDC Testnet một lần vào ví của bạn, một bản ghi chỉ lưu trên máy chủ liên kết ID người dùng và địa chỉ ví của bạn với giao dịch đó, để nó chỉ được gửi một lần. Bản thân giao dịch được công khai trên mạng Stellar.",
         "Ứng dụng dùng cookie để đăng nhập, bộ nhớ trình duyệt cho tùy chọn và một số bản nháp, và service worker cho các tệp ứng dụng được lưu đệm. Xóa chúng có thể làm mất tùy chọn, bản nháp và đăng xuất bạn.",
       ] },
       { heading: "Những gì trở thành công khai", paragraphs: [
