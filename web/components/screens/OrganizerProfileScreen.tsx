@@ -17,6 +17,7 @@ import { SkeletonLine, SkeletonRows } from "@/components/ui/LoadingSkeleton";
 import { CauseV1ReportSheet, submitCauseV1Report } from "./CauseV1DetailScreen";
 import { useMarketPrices } from "@/components/MarketPricesProvider";
 import { causeCardAmounts, formatUsdCents } from "@/lib/ui/cause-amounts";
+import { causeUnitsPercent } from "@/lib/cause-trending";
 import { formatXlmDisplay } from "@/lib/format-stroops-display";
 import { estimateUsdc, validateMarketPrices, type MarketPriceResult } from "@/lib/market-prices";
 import { usePublicCauseOrganizer } from "@/lib/ui/usePublicCauseOrganizer";
@@ -88,7 +89,7 @@ function publicCard(cause: OrganizerCause, handle: string, now: string, prices: 
       organizerRating: rating?.figure, organizerRatingCount: rating?.count,
       image: cause.coverSrc, status, raised: amounts.raisedCents, target: amounts.targetCents,
       raisedDisplay: amounts.raisedDisplay, targetDisplay: amounts.targetDisplay, raisedEstimate: amounts.raisedEstimate,
-      progressPercentOverride: goal > 0n ? Number((raised * 10_000n) / goal) / 100 : undefined,
+      progressPercentOverride: goal > 0n ? causeUnitsPercent(cause.netTotal, cause.goal) : undefined,
       donors: cause.donorCount, organizerFeeBps: 0,
     },
   };

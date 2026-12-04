@@ -22,7 +22,7 @@ const address = "GDWYDMY2WDL4MCKMYQ6CWZJP526K6YHLRK3EG6IF2IJTX3EHZU3RRB72";
 const counterparty = "GCBKRBBNTQ2YA7U7SOC2NTZCCACFIIQCLKKO2FJYL5WJP5QVYH6UNDHL";
 const contract = `C${"D".repeat(55)}`;
 
-function render(receipt: WalletActivityItem | null, options: { unavailable?: boolean; locale?: "en" | "id"; identities?: walletActivity.WalletActivityIdentity[]; share?: (props: Record<string, unknown>) => void } = {}) {
+function render(receipt: WalletActivityItem | null, options: { unavailable?: boolean; locale?: "en" | "id"; identities?: walletActivity.WalletActivityIdentity[]; share?: (props: Record<string, unknown>) => void; ownPhoto?: string | null } = {}) {
   const exports = {} as { default: React.ComponentType<Record<string, unknown>> };
   runInNewContext(source, { exports, URL, URLSearchParams, Intl, require(name: string) {
     if (name === "react") return React;
@@ -30,7 +30,7 @@ function render(receipt: WalletActivityItem | null, options: { unavailable?: boo
     if (name === "react-dom") return { createPortal: () => null };
     if (name === "@remixicon/react") return new Proxy({}, { get: (_, icon) => () => React.createElement("svg", { "data-icon": String(icon) }) });
     if (name === "next/link") return { default: (props: { href: string; children: React.ReactNode; className?: string }) => React.createElement("a", { href: props.href, className: props.className }, props.children) };
-    if (name === "@/components/AccountAvatar") return { default: (props: { name: string }) => React.createElement("span", { "data-avatar": props.name }) };
+    if (name === "@/components/AccountAvatar") return { default: (props: { name: string; photoUrl?: string | null }) => React.createElement("span", { "data-avatar": props.name, "data-photo": props.photoUrl ?? undefined }) };
     if (name === "@/components/I18nProvider") return { useT: () => ({ locale: options.locale ?? "en" }) };
     if (name === "@/components/MarketPricesProvider") return { useMarketPrices: () => ({ prices: { status: "unavailable", source: "CoinGecko", reason: "provider-unavailable" } }) };
     if (name === "@/components/ui/VaultGift") return { VaultGiftShareSheet: () => null };
@@ -47,6 +47,9 @@ function render(receipt: WalletActivityItem | null, options: { unavailable?: boo
     if (name === "./ReceiptPosterSheet") return { default: () => null };
     if (name === "@/components/wallet/TransferShareSheet") return { default: (props: Record<string, unknown>) => { options.share?.(props); return null; } };
     if (name === "./AccountKit") return { useToast: () => [null, () => {}] };
+    if (name === "@/lib/ui/useOwnAccountPhoto") return { useReceiptPhotos: (ids: walletActivity.WalletActivityIdentity[], own: string | null, other: string | null) => ({
+      self: ids.find(identity => identity.address === own)?.photoUrl ?? options.ownPhoto ?? null,
+      other: ids.find(identity => identity.address === other)?.photoUrl ?? null }) };
     if (name.endsWith(".module.css")) return { default: new Proxy({}, { get: (_, key) => key }) };
     throw Error(`Unexpected receipt dependency ${name}`);
   } });
@@ -179,4 +182,15 @@ test("a USDC Cause donation splits in dollars with the contract's math, and its 
   const xlm = walletActivity.causeDonationSplit(base({ amountStroops: "100000000", context }));
   const usd = walletActivity.causeDonationSplit(base({ asset: walletActivity.USDC_ACTIVITY_ASSET, amountStroops: "100000000", context }));
   assert.deepEqual(usd, xlm);
+});
+
+// Owner, 5 Dec 2026: a sent transfer's receipt showed the sender's initials ("KI") beside the recipient's photo.
+test("a transfer receipt shows the person's own photo on their end, even when the receipt's identity has none", () => {
+  const own = "https://lh3.googleusercontent.com/a/own-photo";
+  const identities = [{ address, handle: "kingponzi69", photoUrl: null }, { address: counterparty, handle: "nonimaharani", photoUrl: "/api/public/account-photo/nonimaharani?v=AAAAAAAAAAAAAAAA" }];
+  for (const direction of ["sent", "received"] as const) {
+    const html = render(base({ kind: "payment", counterparty, direction }), { identities, ownPhoto: own });
+    assert.match(html, new RegExp(`data-avatar="kingponzi69" data-photo="${own.replaceAll("/", "\\/").replaceAll(".", "\\.")}"`), `${direction}: own photo`);
+    assert.match(html, /data-avatar="nonimaharani" data-photo="\/api\/public\/account-photo\/nonimaharani\?v=AAAAAAAAAAAAAAAA"/);
+  }
 });

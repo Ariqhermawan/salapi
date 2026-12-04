@@ -4,6 +4,7 @@
 // The digits roll when a quick amount changes the figure (DESIGN.md, "Money moves"); the input stays the one
 // value that is read and edited. Amounts here are display strings only; callers convert them exactly.
 import { createContext, useContext, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import AmountTapArea from "@/components/ui/AmountTapArea";
 import styles from "./AmountCard.module.css";
 
 /** True while the amount field has focus. Typing answers at once, so nothing rolls while it is true. */
@@ -75,7 +76,7 @@ export default function AmountCard({ id, label, regionLabel, text, onChange, pre
   return <Typing.Provider value={typing}>
     <section className={styles.card} aria-label={regionLabel ?? label} data-off={off || undefined} inert={off || undefined}>
       <label htmlFor={id} className={styles.label}>{label}</label>
-      <div className={styles.figure} data-amount-row="" onClick={event => { if (event.target !== input.current) input.current?.focus(); }}>
+      <AmountTapArea className={styles.figure} data-amount-row="">
         <span className={styles.dollar} aria-hidden>$</span>
         <span className={styles.field} data-rolling={!typing || undefined}>
           <input ref={input} id={id} className={styles.input} inputMode="decimal" autoComplete="off" value={text} placeholder="0"
@@ -84,7 +85,7 @@ export default function AmountCard({ id, label, regionLabel, text, onChange, pre
             onFocus={() => setTyping(true)} onBlur={() => setTyping(false)} />
           {!typing ? <span className={styles.roll} data-empty={text === "" || undefined} aria-hidden><Money value={text || "0"} /></span> : null}
         </span>
-      </div>
+      </AmountTapArea>
       {sub ? <div className={styles.sub}>{sub}</div> : null}
       <div className={styles.presets} role="group" aria-label={presetsLabel}>
         {presets.map(preset => <button key={preset.label} type="button" className={styles.preset} aria-pressed={text === preset.text}
