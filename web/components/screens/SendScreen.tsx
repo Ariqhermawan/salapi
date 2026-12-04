@@ -6,6 +6,7 @@ import { useT } from "@/components/I18nProvider";
 import { moneyCopy, moneyMessage } from "@/lib/i18n/revamp-money";
 import { T, Ico, Btn } from "@/components/ui/kit";
 import AccountAvatar from "@/components/AccountAvatar";
+import { usePublicAccountPhotos } from "@/lib/ui/usePublicAccountPhotos";
 import { recipientUsername, RECIPIENT_USERNAME_PATTERN } from "@/lib/recipient-review";
 import { useGoBack } from "@/lib/ui/useGoBack";
 import { CURRENCY, formatLocalAmount, pesoFromLocal } from "@/lib/ui/currency";
@@ -148,6 +149,8 @@ export default function SendScreen({ initialTo, harnessBalance = null }: {
   // The verified prefix suggestions are the people list; Review still exact-resolves the registry.
   const suggested = !isLocalPreview && currentSuggestionState?.status === "ready"
     ? currentSuggestionState.items.filter(item => item.username !== mine) : null;
+  // Each suggested person's profile photo (lib/public-account-photo.ts), filled in after the list draws.
+  const suggestionPhotos = usePublicAccountPhotos(suggested?.map(item => item.wallet) ?? []);
   const exactMatch = suggested?.find(item => item.username === clean) ?? null;
   const noOneMatches = w("No one matches “{text}”.", { text: to.trim() });
   const toError = !clean || isLocalPreview ? null
@@ -626,7 +629,7 @@ export default function SendScreen({ initialTo, harnessBalance = null }: {
                   {recentRecipients.map(username => personRow(username, recentWallets[username] ?? null, photos[username] ?? null))}
                 </div> : <p className={`${kit.paraSm} ${kit.sub}`}>{m("No one yet. People you send to show up here.")}</p>}
               </div> : suggested && suggested.length > 0 ? <div className={`${styles.matches} ${styles.suggestions}`} role="group" aria-label="Username suggestions">
-                {suggested.map(item => personRow(item.username, item.wallet, null))}
+                {suggested.map(item => personRow(item.username, item.wallet, suggestionPhotos.get(item.wallet) ?? null))}
               </div> : null}
               {canSuggest && !toError && currentSuggestionState?.status === "loading" ? <p className={styles.suggestionStatus} aria-live="polite">{m("Loading username suggestions…")}</p> : null}
               {canSuggest && currentSuggestionState?.status === "unavailable" ? <p className={styles.suggestionStatus} aria-live="polite">{m("Suggestions are unavailable. Exact username entry still works at review.")}</p> : null}

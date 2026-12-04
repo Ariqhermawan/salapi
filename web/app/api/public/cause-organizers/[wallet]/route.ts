@@ -13,6 +13,6 @@ export async function GET(request: Request, { params }: { params: Promise<{ wall
   if (isLocalPreview || !StrKey.isValidEd25519PublicKey(wallet)) return new Response(null, { status: 404, headers });
   const query = new URL(request.url).searchParams;
   if (query.size > 1 || (query.size === 1 && query.get("scope") !== "profile")) return new Response(null, { status: 400, headers });
-  const { handle, rating, profile } = await publicCauseOrganizer(wallet);
-  return Response.json(query.size ? { handle, rating, profile } : { handle, rating }, { headers: profile !== null || !query.size ? edge : headers });
+  const { handle, rating, profile, photoUrl = null } = await publicCauseOrganizer(wallet);
+  return Response.json(query.size ? { handle, rating, profile, photoUrl } : { handle, rating, photoUrl }, { headers: profile !== null || !query.size ? edge : headers });
 }

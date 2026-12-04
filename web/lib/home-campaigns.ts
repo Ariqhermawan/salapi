@@ -1,9 +1,12 @@
+import { publicAccountPhotoUrl } from "./public-account-photo.ts";
+
 /** The projection used by Home from the verified Cause catalogs. */
 export type HomePublicDonation = {
   id: string;
   amountStroops: string;
   createdAt: string;
-  display: { kind: "anonymous" } | { kind: "public_handle"; handle: string };
+  /** A donor shown by @username may carry their public profile photo (lib/public-account-photo.ts); Anonymous never. */
+  display: { kind: "anonymous" } | { kind: "public_handle"; handle: string; photoUrl?: string };
 };
 
 export type HomeCause = {
@@ -17,7 +20,11 @@ export type HomeCause = {
   netTotal: string;
   recentDonorCount: number | null;
   recentDonors?: HomePublicDonation[];
+  /** Who runs the cause, for the peek's organizer row (prototype `CauseOrganizer`): the verified creator wallet, the
+   *  registry @username (null when none) and the place. Absent when the catalog row does not carry them. */
+  organizer?: HomeCauseOrganizer;
 };
+export type HomeCauseOrganizer = { wallet: string; handle: string | null; place: string };
 
 export type HomeCauseCatalog = { causes: HomeCause[]; now: string };
 /** Whether the Causes catalog ("See all") lists any cause at all, open or not: true or false once known, null when
@@ -71,6 +78,23 @@ function homeCause(value: unknown): value is HomeCause {
       && Number.isSafeInteger(value.recentDonorCount) && value.recentDonorCount >= 0);
 }
 
+/** The organizer fields the catalog row carries, checked, or undefined. */
+function homeOrganizer(value: Record<string, unknown>): HomeCauseOrganizer | undefined {
+  const { creatorWallet: wallet, creatorUsername: handle, location: place } = value;
+  return typeof wallet === "string" && /^G[A-Z2-7]{55}$/.test(wallet)
+    && (handle === null || handle === undefined || typeof handle === "string" && /^[a-z0-9_]{3,32}$/.test(handle))
+    && typeof place === "string" && place.length <= 60 ? { wallet, handle: handle ?? null, place } : undefined;
+}
+
+/** Home keeps only the fields it shows: whatever else a catalog row carries never reaches the screen. */
+function homeCauseView(cause: HomeCause & Record<string, unknown>, now: string): HomeCause {
+  const shown = publicDonations(cause.recentDonors, now);
+  const organizer = homeOrganizer(cause);
+  return { id: cause.id, title: cause.title, category: cause.category, coverSrc: cause.coverSrc, createdAt: cause.createdAt,
+    fundingDeadline: cause.fundingDeadline, goal: cause.goal, netTotal: cause.netTotal, recentDonorCount: cause.recentDonorCount,
+    ...(shown.length ? { recentDonors: shown } : {}), ...(organizer ? { organizer } : {}) };
+}
+
 /** Only a server-projected donation with an explicit public display mode can be shown. */
 function visibleDonation(value: unknown, now: string): value is HomePublicDonation {
   if (!record(value) || typeof value.id !== "string" || !/^[a-z0-9_-]{1,64}$/i.test(value.id)
@@ -89,8 +113,11 @@ function publicDonations(value: unknown, now: string): HomePublicDonation[] {
     .sort((a, b) => descending(BigInt(a.createdAt), BigInt(b.createdAt)))
     .filter(item => !added.has(item.id) && added.add(item.id))
     .slice(0, HOME_TICKER_PER_CAUSE)
-    .map(({ id, amountStroops, createdAt, display }) => ({ id, amountStroops, createdAt,
-      display: display.kind === "public_handle" ? { kind: "public_handle", handle: display.handle } : { kind: "anonymous" } }));
+    .map(({ id, amountStroops, createdAt, display }) => {
+      const photoUrl = display.kind === "public_handle" ? publicAccountPhotoUrl(display.photoUrl, display.handle) : null;
+      return { id, amountStroops, createdAt, display: display.kind === "public_handle"
+        ? { kind: "public_handle", handle: display.handle, ...(photoUrl ? { photoUrl } : {}) } : { kind: "anonymous" } };
+    });
 }
 
 /** Follow the explicit cursor, including verified pages with no discoverable causes. */
@@ -109,9 +136,7 @@ export async function readHomeCausePages(readPage: (before: string) => Promise<u
     contractId = page.contractId;
     for (const cause of page.causes) {
       if (causes.has(cause.id)) continue;
-      const { recentDonors, ...metadata } = cause;
-      const shown = publicDonations(recentDonors, page.now as string);
-      causes.set(cause.id, shown.length ? { ...metadata, recentDonors: shown } : metadata);
+      causes.set(cause.id, homeCauseView(cause as HomeCause & Record<string, unknown>, page.now as string));
     }
     if (page.nextBefore === null) return { causes: [...causes.values()], now: page.now };
     if (!unsigned(page.nextBefore) || page.nextBefore === "0" || (before !== "0" && BigInt(page.nextBefore) >= BigInt(before)))
@@ -208,9 +233,7 @@ async function readHomeCauseV2Pages(signal: AbortSignal): Promise<HomeCauseCatal
       if (causes.has(cause.id)) throw new Error("Cause v2 catalog contains a duplicate cause");
       // The v2 catalog projects no donations (the LIVE strip reads them later, `readHomeRecentDonations`); any it
       // ever sends pass the same check as v1's.
-      const { recentDonors, ...metadata } = cause;
-      const shown = publicDonations(recentDonors, now);
-      causes.set(cause.id, shown.length ? { ...metadata, recentDonors: shown } : metadata);
+      causes.set(cause.id, homeCauseView(cause as HomeCause & Record<string, unknown>, now));
     }
     if (page.nextOffset === null) return { causes: [...causes.values()], now };
     const nextOffset = Number(page.nextOffset);

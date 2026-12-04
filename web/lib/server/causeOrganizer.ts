@@ -9,6 +9,7 @@ import { projectCauseV1CatalogCause, verifiedCauseV1Deployment } from "@/lib/ser
 import { projectCauseV2CatalogCause, verifiedCauseV2Deployment } from "@/lib/server/causeCampaignV2";
 import { readPublishedOrganizerCauses } from "@/lib/server/causeV1Drafts";
 import { readOrganizerV1Reviews } from "@/lib/server/causeV1RatingReviews";
+import { readPublicAccountPhotos } from "@/lib/server/publicAccountPhoto";
 import { causeCampaignV1Id, causeCampaignV2Id, CONTRACTS, readContract, sc } from "@/lib/server/stellar";
 
 const MAX_CAUSES = 32;
@@ -16,7 +17,7 @@ const MAX_PENDING = 4;
 const MAX_CACHED = 128;
 const CACHE_MS = 30_000;
 type Publication = Awaited<ReturnType<typeof readPublishedOrganizerCauses>>["rows"][number];
-const unavailable: PublicCauseOrganizer = { handle: null, rating: null, profile: null };
+const unavailable: PublicCauseOrganizer = { handle: null, rating: null, profile: null, photoUrl: null };
 const cache = new Map<string, { expiresAt: number; result: Promise<PublicCauseOrganizer> }>();
 let pending = 0;
 
@@ -82,14 +83,17 @@ async function readProfile(wallet: string) {
 }
 
 async function readOrganizer(wallet: string): Promise<PublicCauseOrganizer> {
-  const [identity, lookup] = await Promise.allSettled([
+  const [identity, lookup, photo] = await Promise.allSettled([
     readContract(CONTRACTS.usernameRegistry, "username_of", [sc.addr(wallet)]),
     readProfile(wallet),
+    // The organizer's profile photo (custom, else Google; lib/public-account-photo.ts), read beside the rest.
+    (async () => readPublicAccountPhotos([wallet]))(),
   ]);
   const handle = identity.status === "fulfilled" && typeof identity.value === "string" && /^[a-z0-9_]{3,32}$/.test(identity.value)
     ? identity.value : null;
   const profile = lookup.status === "fulfilled" ? lookup.value : null;
-  return { handle, profile, rating: profile && !profile.partial ? organizerRating(profile.causes.map(cause => cause.ratings)) : null };
+  return { handle, profile, rating: profile && !profile.partial ? organizerRating(profile.causes.map(cause => cause.ratings)) : null,
+    photoUrl: photo.status === "fulfilled" ? photo.value.photos.get(wallet) ?? null : null };
 }
 
 /** Bound the public aggregate and share the same read across concurrent visits to an organizer. */

@@ -11,6 +11,7 @@ import { causeBrowseStatus } from "@/lib/donate-catalog";
 import { causeCardAmounts } from "@/lib/ui/cause-amounts";
 import { organizerRating, type RatingTotals } from "@/lib/organizer-rating";
 import type { PrototypeCause } from "@/lib/prototype-causes";
+import { usePublicAccountPhotos } from "@/lib/ui/usePublicAccountPhotos";
 
 const MAX_CATALOG_PAGES = 20;
 const MAX_CAUSES = MAX_CATALOG_PAGES * 20 * 2;
@@ -146,7 +147,7 @@ async function readCatalog(signal: AbortSignal) {
 function shortWallet(wallet: string) { return `${wallet.slice(0, 6)}…${wallet.slice(-4)}`; }
 
 function toCauseView(cause: CauseV2CatalogCause, now: string, prices: MarketPriceResult | null,
-  source: CatalogRow["source"], rating: { figure: string | null; count: number } | null): PrototypeCause {
+  source: CatalogRow["source"], rating: { figure: string | null; count: number } | null, avatar?: string): PrototypeCause {
   const amounts = causeCardAmounts(cause, prices);
   const goal = BigInt(cause.goal);
   const progress = goal > 0n ? Number(BigInt(cause.netTotal) * 10_000n / goal) / 100 : 0;
@@ -160,6 +161,8 @@ function toCauseView(cause: CauseV2CatalogCause, now: string, prices: MarketPric
     category: cause.category,
     image: cause.coverSrc,
     organizer: cause.creatorUsername ? `@${cause.creatorUsername}` : shortWallet(cause.creatorWallet),
+    // The organizer's public profile photo once it is read (initials until then, or for none).
+    avatar,
     place: cause.location,
     organizerRating: rating?.figure,
     organizerRatingCount: rating?.count,
@@ -181,8 +184,10 @@ function toCauseView(cause: CauseV2CatalogCause, now: string, prices: MarketPric
   };
 }
 
-/** Card views from the verified catalog rows at the current quote; the organizer rating sums all of an organizer's causes. */
-export function catalogCauseViews(catalog: { causes: CatalogRow[]; now: string }, prices: MarketPriceResult | null): PrototypeCause[] {
+/** Card views from the verified catalog rows at the current quote; the organizer rating sums all of an organizer's causes,
+ *  and `photos` (wallet → public photo URL) puts each organizer's profile photo on their cards. */
+export function catalogCauseViews(catalog: { causes: CatalogRow[]; now: string }, prices: MarketPriceResult | null,
+  photos: ReadonlyMap<string, string> = new Map()): PrototypeCause[] {
   const ratings = new Map<string, RatingTotals[]>();
   for (const { cause } of catalog.causes) {
     if (!cause.ratings) continue;
@@ -191,7 +196,8 @@ export function catalogCauseViews(catalog: { causes: CatalogRow[]; now: string }
     ratings.set(cause.creatorWallet, previous);
   }
   const figures = new Map(Array.from(ratings, ([wallet, totals]) => [wallet, organizerRating(totals)]));
-  return catalog.causes.map(({ cause, source }) => toCauseView(cause, catalog.now, prices, source, figures.get(cause.creatorWallet) ?? null));
+  return catalog.causes.map(({ cause, source }) => toCauseView(cause, catalog.now, prices, source, figures.get(cause.creatorWallet) ?? null,
+    photos.get(cause.creatorWallet)));
 }
 
 export default function CauseV1CausesScreen({ initialSavedOnly = false, categorySlugParam }: { initialSavedOnly?: boolean; categorySlugParam?: string }) {
@@ -206,7 +212,10 @@ export default function CauseV1CausesScreen({ initialSavedOnly = false, category
     return checked.status === "unavailable" ? null : checked;
   }, [marketPrices]);
   const quoteSettled = prices !== null || !pricesLoading;
-  const causes = useMemo(() => catalog ? catalogCauseViews(catalog, prices) : [], [catalog, prices]);
+  // Organizer photos are read after the catalog has drawn (cards show initials first), so they never delay it.
+  const organizerWallets = useMemo(() => catalog?.causes.map(row => row.cause.creatorWallet) ?? [], [catalog]);
+  const photos = usePublicAccountPhotos(organizerWallets, catalog !== null);
+  const causes = useMemo(() => catalog ? catalogCauseViews(catalog, prices, photos) : [], [catalog, prices, photos]);
   const loading = !error && (catalog === null || !quoteSettled);
 
   const refresh = useCallback(async (signal: AbortSignal) => {

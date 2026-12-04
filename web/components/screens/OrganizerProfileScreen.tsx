@@ -64,7 +64,7 @@ const amount = (stroops: bigint, prices: MarketPriceResult | null) => {
 const previewAmount = (cents: bigint) => ({ text: formatUsdCents(Number(cents)), estimate: false });
 
 function publicCard(cause: OrganizerCause, handle: string, now: string, prices: MarketPriceResult | null,
-  rating?: { figure: string | null; count: number } | null): ProfileCause {
+  rating?: { figure: string | null; count: number } | null, avatar?: string | null): ProfileCause {
   const status = causeBrowseStatus(cause, now);
   const id = cause.version === "v1" ? cause.id : `v2-${cause.id}`;
   const href = cause.version === "v1" ? causeV1DetailPath(id) : `/cause/${id}`;
@@ -79,7 +79,7 @@ function publicCard(cause: OrganizerCause, handle: string, now: string, prices: 
     // when that cause no longer takes donations (v1 is closed to new donations and opens its own page).
     donate: finished ? null : cause.version === "v1" ? causeV1DonationPath(id) : causeV2DonatePath(cause.id),
     card: {
-      id, title: cause.title, category: cause.category, organizer: `@${handle}`, place: cause.location,
+      id, title: cause.title, category: cause.category, organizer: `@${handle}`, place: cause.location, avatar: avatar ?? undefined,
       organizerRating: rating?.figure, organizerRatingCount: rating?.count,
       image: cause.coverSrc, status, raised: amounts.raisedCents, target: amounts.targetCents,
       raisedDisplay: amounts.raisedDisplay, targetDisplay: amounts.targetDisplay, raisedEstimate: amounts.raisedEstimate,
@@ -90,7 +90,7 @@ function publicCard(cause: OrganizerCause, handle: string, now: string, prices: 
 }
 
 function legacyCard(cause: LegacyCampaign, handle: string, now: string, prices: MarketPriceResult | null,
-  rating?: { figure: string | null; count: number } | null): ProfileCause {
+  rating?: { figure: string | null; count: number } | null, avatar?: string | null): ProfileCause {
   const text = d4CampaignStatus(cause, BigInt(now));
   const status = (text === "Ended" || text === "Ready to close" ? "Closed" : text) as PrototypeCause["status"];
   const href = `/campaigns?id=${encodeURIComponent(cause.id)}`;
@@ -101,7 +101,7 @@ function legacyCard(cause: LegacyCampaign, handle: string, now: string, prices: 
     version: "legacy", href, raised, finished,
     proofDocumented: !!cause.proofHash && (cause.approvals.length >= 2 || cause.state === "Released"),
     donate: finished ? null : href,
-    card: { id: `legacy-${cause.id}`, title: cause.title, category: "Testnet cause", organizer: `@${handle}`, place: "",
+    card: { id: `legacy-${cause.id}`, title: cause.title, category: "Testnet cause", organizer: `@${handle}`, place: "", avatar: avatar ?? undefined,
       organizerRating: rating?.figure, organizerRatingCount: rating?.count, status,
       raised: amounts.raisedCents, target: 0, raisedDisplay: amounts.raisedDisplay, donors: 0, organizerFeeBps: 0 },
   };
@@ -253,8 +253,8 @@ export default function OrganizerProfileScreen({ handle, address, preview = fals
   const quote = validateMarketPrices(prices);
   const quoted = quote.status === "unavailable" ? null : quote;
   const causes = preview ? previewCards(handle) : [
-    ...(profile?.causes.map(cause => publicCard(cause, handle, profile.now, quoted, rating)) ?? []),
-    ...legacy.map(cause => legacyCard(cause, handle, legacyClock, quoted, rating)),
+    ...(profile?.causes.map(cause => publicCard(cause, handle, profile.now, quoted, rating, organizer?.photoUrl)) ?? []),
+    ...legacy.map(cause => legacyCard(cause, handle, legacyClock, quoted, rating, organizer?.photoUrl)),
   ];
   const running = causes.filter(cause => !cause.finished);
   const completed = causes.filter(cause => cause.finished);
@@ -368,7 +368,8 @@ export default function OrganizerProfileScreen({ handle, address, preview = fals
 
     <section className={styles.identity} aria-label={c("Organizer profile")}>
       <div className={styles.identityTop}>
-        <AccountAvatar name={handle.replaceAll("_", " ")} photoUrl={preview ? causes.find(cause => cause.card.avatar)?.card.avatar ?? null : null} size={72} alt="" />
+        <AccountAvatar name={handle.replaceAll("_", " ")} photoUrl={preview ? causes.find(cause => cause.card.avatar)?.card.avatar ?? null
+          : organizer?.photoUrl ?? null} size={72} alt="" />
         <div className={styles.identityCopy}>
           <p className={styles.identityBadge}>{preview ? c("Example organizer") : c("Stellar Testnet")}</p>
           <h2>@{handle}</h2>

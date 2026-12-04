@@ -197,6 +197,34 @@ test("the page carries no wallet address, owner id or transaction hash, only wha
   }
 });
 
+test("a donor shown by @username carries their public photo, addressed by @username; Anonymous donors never get one", async () => {
+  const operations = { "29": [donation(1, "29", 1), donation(2, "29", 2)], "26": [donation(3, "26", 3)] };
+  const displays = [1, 3].map(n => ({ transaction_hash: hash(n), owner_id: owner(n), show_username: true }));
+  const wallets = [{ user_id: owner(1), public_key: wallet(1), username: "jamamam" }, { user_id: owner(3), public_key: wallet(3), username: "rina_p" }];
+  const asked: Array<[string, string][]> = [];
+  const { api } = reads({ operations, displays, wallets, registry: { [wallet(1)]: "jamamam", [wallet(3)]: "rina_p" } });
+  api.photos = async named => {
+    asked.push([...named]);
+    // Only @jamamam has a photo; @rina_p reads initials.
+    return new Map(named.has("jamamam") ? [["jamamam", "/api/public/account-photo/jamamam?v=AAAAAAAAAAAAAAAA"]] : []);
+  };
+  const page = await readCauseV2TickerPage(["29", "26"], api);
+  assert.deepEqual(page.causes.flatMap(cause => cause.recentDonors.map(row => row.display)), [
+    { kind: "public_handle", handle: "jamamam", photoUrl: "/api/public/account-photo/jamamam?v=AAAAAAAAAAAAAAAA" },
+    { kind: "anonymous" }, { kind: "public_handle", handle: "rina_p" },
+  ]);
+  // The photo read gets only the named donors' verified wallets (never an Anonymous donor's), and the page itself
+  // still carries no wallet address.
+  assert.deepEqual(asked, [[["jamamam", wallet(1)], ["rina_p", wallet(3)]]]);
+  assert.doesNotMatch(JSON.stringify(page), /G[A-Z2-7]{55}/);
+
+  const failing = reads({ operations, displays, wallets, registry: { [wallet(1)]: "jamamam", [wallet(3)]: "rina_p" } });
+  failing.api.photos = async () => { throw new Error("Photo lookup down"); };
+  const fallback = await readCauseV2TickerPage(["29", "26"], failing.api);
+  assert.deepEqual(fallback.causes.flatMap(cause => cause.recentDonors.map(row => row.display)),
+    [{ kind: "public_handle", handle: "jamamam" }, { kind: "anonymous" }, { kind: "public_handle", handle: "rina_p" }]);
+});
+
 test("a donation confirmed after the ledger clock is dated at the clock, so Home's parser keeps it", async () => {
   const { api } = reads({ operations: { "29": [donation(1, "29", -1)] } });
   const page = await readCauseV2TickerPage(["29"], api);

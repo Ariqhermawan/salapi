@@ -27,6 +27,8 @@ function harness(rowCount = 1, failFirstRead = false) {
     "@/lib/server/causeCampaignV1": { verifiedCauseV1Deployment: async () => "v1", projectCauseV1CatalogCause: projectCatalog },
     "@/lib/server/causeCampaignV2": { verifiedCauseV2Deployment: async () => "v2", projectCauseV2CatalogCause: projectCatalog },
     "@/lib/server/causeV1RatingReviews": { readOrganizerV1Reviews: async () => [] },
+    "@/lib/server/publicAccountPhoto": { readPublicAccountPhotos: async (wallets: string[]) => ({ complete: true,
+      photos: new Map(wallets.filter(wallet => wallet === "wallet-0").map(wallet => [wallet, `/api/public/account-photo/${wallet}?v=fixture`])) }) },
     "@/lib/server/causeV1Drafts": {
       async readPublishedOrganizerCauses(_contract: string, _wallet: string, limit: number) {
         count.publications++;
@@ -70,6 +72,9 @@ test("organizer ratings coalesce and cache lookups with a bounded distinct-walle
   await Promise.all(remaining);
   const result = await first;
   assert.equal(result.handle, "registered_handle");
+  // The organizer's public photo URL is read beside the rest; a wallet with no photo reads null.
+  assert.equal(result.photoUrl, "/api/public/account-photo/wallet-0?v=fixture");
+  assert.equal((await remaining[0]).photoUrl, null);
   assert.deepEqual(result.rating, { count: 4, figure: "4.0" });
   assert.equal(api.publicCauseOrganizer("wallet-0"), first);
   assert.equal(result.profile?.causes.length, 2);

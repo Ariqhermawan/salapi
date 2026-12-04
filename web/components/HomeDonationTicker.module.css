@@ -17,6 +17,7 @@
 .item:focus-visible { outline: 2px solid var(--sl-primary); outline-offset: -2px; border-radius: 8px; }
 .item b { font-weight: 600; }
 .face { flex: none; display: grid; width: 32px; height: 32px; place-items: center; overflow: hidden; border-radius: 999px; background: #ebebeb; color: var(--sl-ink); font-size: 12px; font-weight: 500; line-height: 16px; }
+img.face { display: block; object-fit: cover; }
 .thumb { flex: none; width: 46px; height: 32px; border-radius: 4px; object-fit: cover; }
 .thumbEmpty { display: grid; place-items: center; background: #f7f7f7; color: #a3a3a3; }
 
