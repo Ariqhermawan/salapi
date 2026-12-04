@@ -1146,3 +1146,62 @@ test("transfer motion remains semantic and honors reduced motion without hiding 
   assert.doesNotMatch(pendingSource + successSource, /setTimeout|setInterval/);
   assert.match(successSource, /span className={styles.markWrap}/);
 });
+
+// ── Tip the organizer (lib/organizer-tip.ts, app/organizer-tip-actions.ts) ──────────────────────────────────────────
+// A tip is a username Send whose saved review carries `context`; the intent digest covers the payload, so the context
+// cannot change after review, and Confirm checks it against what the screen reviewed before any signer is read.
+const tipContextFor = (organizerWallet: string, showUsername = true) => ({ kind: "tip", organizerWallet, showUsername });
+
+test("a tip review binds its context (organizer wallet, display choice) into the saved payload, for XLM and USDC", async () => {
+  const xlm = actionsSetup({ recipient: sendRecipient });
+  assert.equal((await xlm.api.prepareUsernameSend("jamamam", "3595427709", sendRecipient, tipContextFor(sendRecipient))).ok, true);
+  assert.deepEqual(plain(xlm.calls.intentPayloads[0]), { network: "Testnet", username: "jamamam", sender: arisanSender, recipient: sendRecipient,
+    amountStroops: "3595427709", context: tipContextFor(sendRecipient) });
+  const usdc = actionsSetup({ recipient: sendRecipient, rollout: usdcPreview() });
+  assert.equal((await usdc.api.prepareUsernameSend("jamamam", { asset: "USDC", usd: "5" }, sendRecipient, tipContextFor(sendRecipient, false))).ok, true);
+  assert.deepEqual(plain(usdc.calls.intentPayloads[0]), { network: "Testnet", username: "jamamam", sender: arisanSender, recipient: sendRecipient,
+    asset: "USDC", amountUnits: "50000000", context: tipContextFor(sendRecipient, false) });
+  // A plain Send's payload is unchanged: no context key at all.
+  const send = actionsSetup({ recipient: sendRecipient });
+  await send.api.prepareUsernameSend("jamamam", "3595427709", sendRecipient);
+  assert.equal("context" in plain(send.calls.intentPayloads[0]), false);
+  // A context for a wallet other than the reviewed recipient, or any other shape, is refused before anything is read.
+  const other = Keypair.fromRawEd25519Seed(Buffer.alloc(32, 37)).publicKey();
+  for (const bad of [tipContextFor(other), { ...tipContextFor(sendRecipient), kind: "donation" }, { ...tipContextFor(sendRecipient), extra: 1 },
+    { kind: "tip", organizerWallet: sendRecipient }, { ...tipContextFor(sendRecipient), showUsername: "yes" }, "tip", null]) {
+    const { api, calls } = actionsSetup({ recipient: sendRecipient });
+    const result = await api.prepareUsernameSend("jamamam", "3595427709", sendRecipient, bad);
+    assert.equal(result.ok, false, JSON.stringify(bad));
+    assert.equal(calls.registryReads + calls.spendingReads + calls.prepared + calls.intentCreates, 0, JSON.stringify(bad));
+  }
+});
+
+test("a tip confirms only as the same tip: never as a plain Send, never with another organizer or display choice", async () => {
+  const other = Keypair.fromRawEd25519Seed(Buffer.alloc(32, 37)).publicKey();
+  const cases: { prepared?: Record<string, unknown>; reviewed?: unknown; ok: boolean }[] = [
+    { prepared: tipContextFor(sendRecipient), reviewed: tipContextFor(sendRecipient), ok: true },
+    { prepared: tipContextFor(sendRecipient), reviewed: undefined, ok: false },
+    { prepared: undefined, reviewed: tipContextFor(sendRecipient), ok: false },
+    { prepared: tipContextFor(sendRecipient, true), reviewed: tipContextFor(sendRecipient, false), ok: false },
+    { prepared: tipContextFor(sendRecipient), reviewed: tipContextFor(other), ok: false },
+    { prepared: undefined, reviewed: undefined, ok: true },
+  ];
+  for (const { prepared, reviewed, ok } of cases) {
+    const label = JSON.stringify({ prepared, reviewed });
+    const { api, calls } = actionsSetup({ recipient: sendRecipient, result: { ok: true, hash } });
+    assert.equal((await api.prepareUsernameSend("jamamam", "3595427709", sendRecipient, prepared)).ok, true, label);
+    const result = await api.confirmUsernameSend(sendIntent, undefined, reviewed);
+    assert.equal(result.ok, ok, label);
+    assert.equal(calls.preparedSubmissions, ok ? 1 : 0, label);
+    if (!ok) { assert.equal(calls.signers, 0, label); assert.equal(result.error, "The saved transfer details are invalid. Review the transaction again.", label); }
+  }
+  // A saved tip whose context was edited after review (as a tampered row would look) no longer matches the reviewed tip.
+  const tampered = actionsSetup({ recipient: sendRecipient, result: { ok: true, hash } });
+  await tampered.api.prepareUsernameSend("jamamam", "100", sendRecipient, tipContextFor(sendRecipient, false));
+  tampered.tamper(payload => { (payload.context as Record<string, unknown>).showUsername = true; });
+  assert.equal((await tampered.api.confirmUsernameSend(sendIntent, undefined, tipContextFor(sendRecipient, false))).ok, false);
+  assert.equal(tampered.calls.preparedSubmissions, 0);
+  // The check runs before the signer is read.
+  const confirm = actionsCode.slice(actionsCode.indexOf("async function confirmUsernameSend"), actionsCode.indexOf("async function cancelUsernameSend"));
+  assert.ok(confirm.indexOf("sendContextMatches") > 0 && confirm.indexOf("sendContextMatches") < confirm.indexOf("getAuthenticatedSigner"));
+});

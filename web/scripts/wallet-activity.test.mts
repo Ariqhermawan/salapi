@@ -132,6 +132,7 @@ function setup(options: Options = {}) {
     "./walletActivityContext": { attachActivityContexts: (items: unknown) => items, readActivityContextTitles: async (items: unknown) => items },
     "./walletActivityMuxed": muxedActivity,
     "./walletActivityWithdrawal": { attachConfirmedWalletWithdrawals: async (_owner: string, _wallet: string, items: unknown) => items },
+    "./organizerTips": { attachOrganizerTips: async (_wallet: string, items: unknown) => ({ items, anonymous: new Set<string>() }) },
     "@/lib/local-preview": { isLocalPreview: options.preview ?? false },
     "@/lib/supabase/env": { supabaseConfigured: () => options.configured ?? true, supabaseAdminConfigured: () => options.adminConfigured ?? true },
     "@/lib/supabase/server": { async createSupabaseServer() { if ("clientThrow" in options) throw options.clientThrow;

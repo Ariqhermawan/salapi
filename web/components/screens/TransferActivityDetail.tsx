@@ -17,7 +17,7 @@ import { useGoBack } from "@/lib/ui/useGoBack";
 import { activityCopy, activityDayLabel } from "@/lib/i18n/wallet-activity";
 import { receiptCopy } from "@/lib/i18n/activity-receipts";
 import { moneyCopy } from "@/lib/i18n/revamp-money";
-import { cardKindLabel, purposeName, receiptKind, receiptTitle } from "@/lib/activity-receipt";
+import { anonymousTip, cardKindLabel, purposeName, receiptKind, receiptTitle } from "@/lib/activity-receipt";
 import { drawDonationGiftPoster } from "@/lib/donation-gift-poster";
 import { transferShareAmount } from "@/lib/transfer-share";
 import { vaultCircleCover } from "@/lib/vault-campaign-cover";
@@ -110,9 +110,11 @@ export default function TransferActivityDetail({ receipt, address, identities, u
   const context = receipt.context;
   const incoming = receipt.direction === "received";
   const self = identities.find(identity => identity.address === address);
-  const other = identities.find(identity => identity.address === receipt.counterparty);
+  // A tip from someone who chose Anonymous: no name, photo, wallet or "Send to" for the tipper (organizer_tips).
+  const hiddenTipper = anonymousTip(receipt);
+  const other = hiddenTipper ? undefined : identities.find(identity => identity.address === receipt.counterparty);
   const purpose = purposeName(receipt, locale);
-  const peer = purpose ?? (other?.handle ? `@${other.handle}` : receipt.counterparty ? shortened(receipt.counterparty) : activityCopy(locale)("wallet"));
+  const peer = purpose ?? (hiddenTipper ? t("anonymousTipper") : other?.handle ? `@${other.handle}` : receipt.counterparty ? shortened(receipt.counterparty) : activityCopy(locale)("wallet"));
   const me = self?.handle ? `@${self.handle}` : t("yourWallet");
   const sign = incoming ? "+" : "−";
   // Every figure is written from the movement's own asset. XLM is unchanged: its exact figure and unit, with the current
@@ -227,7 +229,7 @@ export default function TransferActivityDetail({ receipt, address, identities, u
         <div className={styles.row} data-receipt-split="platform"><span className={styles.label}>{t("platformFee")}</span><span>{splitAmount(split.platform)}</span></div>
         <div className={`${styles.row} ${styles.total}`} data-receipt-split="total"><span>{t("total")}</span><span>{splitAmount(split.gross)}</span></div>
       </> : null}
-      {!context && receipt.counterparty ? <CopyRow label={t(incoming ? "senderWallet" : "recipientWallet")} value={receipt.counterparty}
+      {!context && receipt.counterparty && !hiddenTipper ? <CopyRow label={t(incoming ? "senderWallet" : "recipientWallet")} value={receipt.counterparty}
         copyLabel={t("copy", { what: t(incoming ? "senderWallet" : "recipientWallet").toLowerCase() })} copiedLabel={t("copied")} failedLabel={t("copyFailed")} /> : null}
       {receipt.counterpartyMuxedId !== undefined ? <CopyRow label={t("contractRoutingId")}
         value={receipt.counterpartyMuxedId} copyLabel={t("copy", { what: t("contractRoutingId") })} copiedLabel={t("copied")} failedLabel={t("copyFailed")} /> : null}

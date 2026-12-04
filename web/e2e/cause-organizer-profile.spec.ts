@@ -84,6 +84,16 @@ test("Organizer shows verified public history in the prototype layout", async ({
     campaigns: [{ id: "12", title: "Older Testnet cause", state: "Closed", total: "20000000", approvals: [], proofHash: null,
       config: { creator, funding_deadline: "0", review_deadline: "0" } }],
   } }));
+  // The public tip history (organizer_tips): one named tip and one Anonymous tip, which carries no wallet or hash.
+  await page.route(`**/api/public/organizer-tips/${creator}`, route => route.fulfill({ json: { ok: true, nextCursor: null,
+    totals: { count: 2, xlmStroops: "200000000", usdcUnits: "50000000", partial: false },
+    tips: [
+      { id: "44444444-4444-4444-8444-444444444441", tipper: { username: "reader", wallet: "GBTIPPERTIPPERTIPPERTIPPERTIPPERTIPPERTIPPERTIPPERTIPPER" },
+        asset: "USDC", amountUnits: "50000000", confirmedAt: new Date(Date.now() - 5 * 60_000).toISOString(), transactionHash: "a".repeat(64) },
+      { id: "44444444-4444-4444-8444-444444444442", tipper: null, asset: "XLM", amountUnits: "200000000",
+        confirmedAt: new Date(Date.now() - 2 * 86_400_000).toISOString(), transactionHash: null },
+    ],
+  } }));
   await harness(page, "?surface=organizer");
 
   const panels = page.getByRole("tabpanel");
@@ -94,11 +104,27 @@ test("Organizer shows verified public history in the prototype layout", async ({
   await expect(panels.getByText(/^0\.75 USDC/).first()).toBeVisible();
   await expect(panels.getByText(/raised of 25\.00/).first()).toBeVisible();
   await expect(identity.getByText("Rated 4.6 by 5 donors", { exact: true })).toBeVisible();
-  // Donate opens the Donate amount screen of the cause in view (source #/donate/:id).
-  await expect(identity.getByRole("link", { name: "Donate" })).toHaveAttribute("href", "/donate/v2-9");
+  // Tip (owner request, 5 Dec 2026) sends to the organizer's own wallet: the tip flow, or sign-in first for a guest,
+  // never a cause's donate screen, whichever cause is in view.
+  const tipLink = /^\/organizer\/readers_club\/tip$|^\/signin\?next=%2Forganizer%2Freaders_club$/;
+  await expect(identity.getByRole("link", { name: "Tip", exact: true })).toHaveAttribute("href", tipLink);
+  await expect(identity.getByRole("link", { name: "Donate" })).toHaveCount(0);
   await expect(panels.getByRole("link", { name: /A library for new readers/ })).toHaveAttribute("href", "/cause/v2-9");
   await panels.getByRole("button", { name: "Cause 2 of 2" }).click();
-  await expect(identity.getByRole("link", { name: "Donate" })).toHaveAttribute("href", "/cause/v1-4/donate");
+  await expect(identity.getByRole("link", { name: "Tip", exact: true })).toHaveAttribute("href", tipLink);
+
+  // The transparent tip history: totals per asset, newest first, @username or Anonymous.
+  const tips = page.getByRole("region", { name: "Tips" });
+  await expect(tips.getByRole("heading", { name: "Tips · 2" })).toBeVisible();
+  await expect(tips.getByTestId("organizer-tips-total")).toHaveText("$5.00 + 20 XLM");
+  await expect(tips.getByTestId("organizer-tips-count")).toHaveText("2 tips");
+  const rows = tips.getByRole("listitem");
+  await expect(rows).toHaveCount(2);
+  await expect(rows.nth(0)).toContainText("@reader");
+  await expect(rows.nth(0)).toContainText("$5.00");
+  await expect(rows.nth(1)).toContainText("Anonymous");
+  await expect(rows.nth(1)).toContainText("20 XLM");
+  await expect(rows.nth(1).locator("img")).toHaveCount(0);
 
   await identity.getByRole("button", { name: "How Total raised adds up" }).click();
   const sheet = page.getByRole("dialog", { name: "Total raised" });

@@ -13,6 +13,9 @@ const copy = {
   kindDeposit: ["Deposit", "Deposito", "Setoran", "Tiền góp"],
   kindRefund: ["Refund", "Refund", "Refund", "Hoàn tiền"],
   kindPayout: ["Payout", "Payout", "Pencairan", "Chi trả"],
+  // An organizer tip (organizer_tips): "Tip · to @organizer" for the tipper, "Tip · from @x" (or Anonymous) for the organizer.
+  kindTip: ["Tip", "Tip", "Tip", "Tiền tip"],
+  anonymousTipper: ["Anonymous", "Anonimo", "Anonim", "Ẩn danh"],
   sideTo: ["to", "para sa", "ke", "đến"],
   sideFrom: ["from", "mula sa", "dari", "từ"],
   // Receipt titles (the top bar of a receipt).
@@ -23,6 +26,7 @@ const copy = {
   titleRoomRefund: ["Room refund", "Refund ng room", "Refund room", "Hoàn tiền room"],
   titleRefund: ["Refund", "Refund", "Refund", "Hoàn tiền"],
   titlePayout: ["Payout", "Payout", "Pencairan", "Chi trả"],
+  titleTip: ["Tip", "Tip", "Tip", "Tiền tip"],
   titleTopup: ["Top up", "Top up", "Isi saldo", "Nạp tiền"],
   titleWithdrawal: ["Withdrawal", "Withdrawal", "Penarikan", "Rút tiền"],
   titleSavingsDeposit: ["Savings deposit", "Deposito sa savings", "Setoran tabungan", "Gửi tiết kiệm"],

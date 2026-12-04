@@ -8,6 +8,7 @@ import { createSupabaseAdmin } from "@/lib/supabase/admin";
 import { readActivityIdentities } from "./walletActivityIdentity";
 import { attachActivityContexts, readActivityContextTitles } from "./walletActivityContext";
 import { attachConfirmedWalletWithdrawals } from "./walletActivityWithdrawal";
+import { attachOrganizerTips } from "./organizerTips";
 import { normalizeMuxedContractActivity } from "./walletActivityMuxed";
 import { isWalletActivityCursor, normalizeWalletActivity, normalizeWalletActivityFee, parseWalletActivityDetailId, WALLET_ACTIVITY_PAGE_SIZE, type WalletActivityItem, type WalletActivityPageResult, type WalletActivityResult } from "../wallet-activity";
 
@@ -140,11 +141,14 @@ export async function currentWalletActivity(cursor: unknown = null, detail?: Non
     if (typeof data?.public_key !== "string" || !StrKey.isValidEd25519PublicKey(data.public_key)) return { ok: false, ownerId: userId, address: null, code: "invalid-wallet", error: "Your saved wallet address is invalid." };
     const page = detail ? await readWalletActivityDetail(data.public_key, detail) : await readWalletActivityPage(data.public_key, cursor as string | null ?? null);
     if (!page.ok) return { ...page, ownerId: userId };
-    const annotated = await attachConfirmedWalletWithdrawals(userId, page.address, page.items);
+    const withdrawals = await attachConfirmedWalletWithdrawals(userId, page.address, page.items);
+    // Organizer tips (organizer_tips): "Tip to @organizer" / "Tip from @x"; an Anonymous tipper is never named or
+    // pictured to the organizer, so their identity is left out of this page.
+    const { items: annotated, anonymous } = await attachOrganizerTips(page.address, withdrawals).catch(() => ({ items: withdrawals, anonymous: new Set<string>() }));
     const [identities, items] = await Promise.all([
       readActivityIdentities(page.address, annotated).catch(() => []),
       readActivityContextTitles(annotated, page.address).catch(() => annotated),
     ]);
-    return { ...page, items, ownerId: userId, identities };
+    return { ...page, items, ownerId: userId, identities: identities.filter(identity => !anonymous.has(identity.address)) };
   } catch { return sessionUnavailable(userId); }
 }

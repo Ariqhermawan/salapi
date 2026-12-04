@@ -1,0 +1,235 @@
+/**
+ * Tip the organizer (owner request, 5 Dec 2026; table `organizer_tips`, 20261205120000). "Tip" on an organizer profile
+ * sends money straight to the organizer's personal wallet through the username Send path (app/actions.ts
+ * prepareUsernameSend / confirmUsernameSend: Testnet XLM at today's quote while the USDC rollout is off, exact USDC for a
+ * preview owner). The review binds a `context` into the saved intent payload, so the intent digest covers it and a tip
+ * can never be confirmed as a plain Send (or a plain Send as a tip). A row is written only after the transfer is
+ * confirmed on chain, once per transaction hash.
+ *
+ * Donor display rule (owner, 4 Dec 2026): a tip shows the tipper's @username by default; turned off, or for an account
+ * without a username, the tip is Anonymous: the public history then carries no name, photo, wallet or hash for it.
+ *
+ * Pure and network free, so the client, the server and the tests share it.
+ */
+
+import { activityAmountText } from "./wallet-activity.ts";
+
+export type TipAsset = "XLM" | "USDC";
+
+/** What a tip's saved Send review carries besides the transfer itself. Part of the intent payload and its digest. */
+export type TipContext = { kind: "tip"; organizerWallet: string; showUsername: boolean };
+
+const WALLET = /^G[A-Z2-7]{55}$/;
+const HASH = /^[a-f0-9]{64}$/;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const USERNAME = /^[a-z0-9_]{3,32}$/;
+const UNITS = /^[1-9]\d{0,38}$/;
+// A Postgres timestamptz as PostgREST writes it ("2026-12-05T10:00:00.123456+00:00"), or an ISO string.
+const TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$/;
+
+/** Rows per page of the public history. */
+export const ORGANIZER_TIPS_PAGE_SIZE = 20;
+/** The totals add at most this many rows; more is said as a partial total, never guessed. */
+export const ORGANIZER_TIPS_TOTAL_ROWS = 5000;
+
+const record = (value: unknown): value is Record<string, unknown> => !!value && typeof value === "object" && !Array.isArray(value);
+
+export const tipWallet = (value: unknown): value is string => typeof value === "string" && WALLET.test(value);
+export const tipHash = (value: unknown): value is string => typeof value === "string" && HASH.test(value);
+
+/** The context a tip review binds: the organizer's wallet (the transfer's recipient) and how the tipper appears. */
+export function tipContext(organizerWallet: string, showUsername: boolean): TipContext {
+  if (!tipWallet(organizerWallet) || typeof showUsername !== "boolean") throw new Error("Invalid tip context");
+  return { kind: "tip", organizerWallet, showUsername };
+}
+
+/**
+ * A Send context read strictly: `undefined` for a plain Send, a TipContext, or null for anything else (refused).
+ * Exactly three keys, so nothing unreviewed can ride along in the digest.
+ */
+export function parseSendContext(value: unknown): TipContext | undefined | null {
+  if (value === undefined) return undefined;
+  if (!record(value) || Object.keys(value).sort().join(",") !== "kind,organizerWallet,showUsername") return null;
+  if (value.kind !== "tip" || !tipWallet(value.organizerWallet) || typeof value.showUsername !== "boolean") return null;
+  return { kind: "tip", organizerWallet: value.organizerWallet, showUsername: value.showUsername };
+}
+
+/**
+ * Whether the saved review's context is the one this confirm screen reviewed. A plain Send confirms only a plain Send
+ * intent; a tip confirms only a tip to the same organizer with the same display choice, whose transfer goes to that
+ * organizer. Anything else is refused before a signer is read.
+ */
+export function sendContextMatches(saved: unknown, reviewed: unknown, recipient: string): boolean {
+  const left = parseSendContext(saved);
+  const right = parseSendContext(reviewed);
+  if (left === null || right === null) return false;
+  if (left === undefined || right === undefined) return left === right;
+  return left.organizerWallet === right.organizerWallet && left.showUsername === right.showUsername
+    && left.organizerWallet === recipient;
+}
+
+/** One tip as the public history lists it. `tipper` and `transactionHash` are null for an Anonymous tip. */
+export type OrganizerTipRow = {
+  id: string;
+  tipper: { username: string; wallet: string } | null;
+  asset: TipAsset;
+  amountUnits: string;
+  confirmedAt: string;
+  transactionHash: string | null;
+};
+/** Totals per asset (each in its own seven-decimal units: stroops or USDC units) and the number of tips. */
+export type OrganizerTipTotals = { count: number; xlmStroops: string; usdcUnits: string; partial: boolean };
+export type OrganizerTipsPage =
+  | { ok: true; tips: OrganizerTipRow[]; totals: OrganizerTipTotals; nextCursor: string | null }
+  | { ok: false; code: "invalid" | "unavailable" };
+
+export const tipCursor = (value: unknown): value is string => {
+  if (typeof value !== "string" || value.length > 120) return false;
+  const at = value.lastIndexOf("_");
+  return at > 0 && TIMESTAMP.test(value.slice(0, at)) && UUID.test(value.slice(at + 1));
+};
+export function splitTipCursor(value: string): { confirmedAt: string; id: string } | null {
+  if (!tipCursor(value)) return null;
+  const at = value.lastIndexOf("_");
+  return { confirmedAt: value.slice(0, at), id: value.slice(at + 1) };
+}
+
+/** A row the server stored, as the public sees it. A named tip needs a verified @username for its wallet. */
+export function publicTipRow(row: unknown, handles: ReadonlyMap<string, string>): OrganizerTipRow | null {
+  if (!record(row) || typeof row.id !== "string" || !UUID.test(row.id) || !tipWallet(row.tipper_wallet)
+    || (row.asset !== "XLM" && row.asset !== "USDC") || typeof row.amount_units !== "string" || !UNITS.test(row.amount_units)
+    || typeof row.confirmed_at !== "string" || !TIMESTAMP.test(row.confirmed_at) || typeof row.show_username !== "boolean"
+    || !tipHash(row.transaction_hash)) return null;
+  const handle = handles.get(row.tipper_wallet);
+  // Shown only when the tipper chose it AND the account still has a verified @username; otherwise Anonymous, with
+  // nothing that identifies the tipper or the transaction.
+  const named = row.show_username === true && row.tipper_owner_id !== null && typeof handle === "string" && USERNAME.test(handle);
+  return {
+    id: row.id, asset: row.asset, amountUnits: row.amount_units, confirmedAt: new Date(row.confirmed_at).toISOString(),
+    tipper: named ? { username: handle, wallet: row.tipper_wallet } : null,
+    transactionHash: named ? row.transaction_hash : null,
+  };
+}
+
+/** Sum the stored amounts per asset. Unreadable rows are skipped; `partial` says the cap was reached. */
+export function organizerTipTotals(rows: readonly unknown[], partial = false): OrganizerTipTotals {
+  let xlm = 0n, usdc = 0n, count = 0;
+  for (const row of rows) {
+    if (!record(row) || typeof row.amount_units !== "string" || !UNITS.test(row.amount_units)) continue;
+    if (row.asset === "XLM") xlm += BigInt(row.amount_units);
+    else if (row.asset === "USDC") usdc += BigInt(row.amount_units);
+    else continue;
+    count += 1;
+  }
+  return { count, xlmStroops: xlm.toString(), usdcUnits: usdc.toString(), partial };
+}
+
+/** The public API's answer, checked on the client: anything unexpected reads as unavailable (history hidden). */
+export function parseOrganizerTipsPage(value: unknown): OrganizerTipsPage {
+  const unavailable = { ok: false as const, code: "unavailable" as const };
+  if (!record(value) || value.ok !== true || !Array.isArray(value.tips) || value.tips.length > ORGANIZER_TIPS_PAGE_SIZE
+    || !record(value.totals) || !(value.nextCursor === null || tipCursor(value.nextCursor))) return unavailable;
+  const totals = value.totals;
+  if (typeof totals.count !== "number" || !Number.isSafeInteger(totals.count) || totals.count < 0
+    || typeof totals.xlmStroops !== "string" || !/^(?:0|[1-9]\d{0,45})$/.test(totals.xlmStroops)
+    || typeof totals.usdcUnits !== "string" || !/^(?:0|[1-9]\d{0,45})$/.test(totals.usdcUnits) || typeof totals.partial !== "boolean") return unavailable;
+  const tips: OrganizerTipRow[] = [];
+  for (const tip of value.tips) {
+    if (!record(tip) || typeof tip.id !== "string" || !UUID.test(tip.id) || (tip.asset !== "XLM" && tip.asset !== "USDC")
+      || typeof tip.amountUnits !== "string" || !UNITS.test(tip.amountUnits)
+      || typeof tip.confirmedAt !== "string" || !Number.isFinite(Date.parse(tip.confirmedAt))) return unavailable;
+    let tipper: OrganizerTipRow["tipper"] = null;
+    if (tip.tipper !== null) {
+      if (!record(tip.tipper) || typeof tip.tipper.username !== "string" || !USERNAME.test(tip.tipper.username) || !tipWallet(tip.tipper.wallet))
+        return unavailable;
+      tipper = { username: tip.tipper.username, wallet: tip.tipper.wallet };
+    }
+    // An Anonymous tip never carries a hash; a named one may.
+    if (!(tip.transactionHash === null || (tipper && tipHash(tip.transactionHash)))) return unavailable;
+    tips.push({ id: tip.id, tipper, asset: tip.asset, amountUnits: tip.amountUnits, confirmedAt: tip.confirmedAt,
+      transactionHash: tip.transactionHash as string | null });
+  }
+  return { ok: true, tips, totals: { count: totals.count, xlmStroops: totals.xlmStroops, usdcUnits: totals.usdcUnits, partial: totals.partial },
+    nextCursor: value.nextCursor as string | null };
+}
+
+// ── The tip this tab just made ─────────────────────────────────────────────────────────────────────────────────────
+// As the Cause v2 donation (lib/cause-v2-just-donated.ts, PR #204): the profile shown after Done can be the copy the
+// router kept from before the tip, so the confirmed tip is handed over and listed at once, for the account that tipped
+// only, and the server's rows replace it. Nothing unconfirmed is ever kept; signing out clears it.
+
+export type OrganizerJustTipped = {
+  ownerId: string; organizerWallet: string; transactionHash: string; tipId: string | null;
+  tipper: { username: string; wallet: string } | null; asset: TipAsset; amountUnits: string; confirmedAt: string;
+};
+type SessionStore = Pick<Storage, "getItem" | "setItem" | "removeItem">;
+export const JUST_TIPPED_KEY = "salapi.organizer-just-tipped.v1";
+export const JUST_TIPPED_MAX_AGE_MS = 15 * 60_000;
+
+function parseJustTipped(value: string | null): OrganizerJustTipped | null {
+  if (!value) return null;
+  try {
+    const row: unknown = JSON.parse(value);
+    if (!record(row)) return null;
+    const { ownerId, organizerWallet, transactionHash, tipId, tipper, asset, amountUnits, confirmedAt } = row;
+    if (typeof ownerId !== "string" || !UUID.test(ownerId) || !tipWallet(organizerWallet) || !tipHash(transactionHash)
+      || !(tipId === null || (typeof tipId === "string" && UUID.test(tipId))) || (asset !== "XLM" && asset !== "USDC")
+      || typeof amountUnits !== "string" || !UNITS.test(amountUnits) || typeof confirmedAt !== "string" || !Number.isFinite(Date.parse(confirmedAt)))
+      return null;
+    if (!(tipper === null || (record(tipper) && typeof tipper.username === "string" && USERNAME.test(tipper.username) && tipWallet(tipper.wallet))))
+      return null;
+    return { ownerId, organizerWallet, transactionHash, tipId: tipId as string | null,
+      tipper: tipper === null ? null : { username: (tipper as { username: string }).username, wallet: (tipper as { wallet: string }).wallet },
+      asset, amountUnits, confirmedAt };
+  } catch { return null; }
+}
+
+/** Confirm answered with a confirmed transfer: keep it for the organizer's profile. */
+export function rememberOrganizerTip(storage: SessionStore, entry: OrganizerJustTipped) {
+  const row = parseJustTipped(JSON.stringify(entry));
+  try { if (row) storage.setItem(JUST_TIPPED_KEY, JSON.stringify(row)); } catch { /* Optional: the server read still lists it. */ }
+}
+
+/** The profile takes this organizer's record once, for the account that tipped. Another account's record is dropped. */
+export function takeOrganizerTip(storage: SessionStore, organizerWallet: string, ownerId: string | null, now: number): OrganizerTipRow | null {
+  try {
+    const row = parseJustTipped(storage.getItem(JUST_TIPPED_KEY));
+    if (!row || !ownerId) return null;
+    if (row.ownerId !== ownerId) { storage.removeItem(JUST_TIPPED_KEY); return null; }
+    if (row.organizerWallet !== organizerWallet) return null;
+    storage.removeItem(JUST_TIPPED_KEY);
+    const age = now - Date.parse(row.confirmedAt);
+    if (age < 0 || age > JUST_TIPPED_MAX_AGE_MS) return null;
+    return { id: row.tipId ?? `00000000-0000-4000-8000-${row.transactionHash.slice(0, 12)}`, tipper: row.tipper, asset: row.asset,
+      amountUnits: row.amountUnits, confirmedAt: new Date(row.confirmedAt).toISOString(), transactionHash: row.tipper ? row.transactionHash : null };
+  } catch { return null; }
+}
+
+/** Signing out forgets it (SettingsScreen). */
+export function forgetOrganizerTip(storage: Pick<Storage, "removeItem">) {
+  try { storage.removeItem(JUST_TIPPED_KEY); } catch { /* Nothing to forget. */ }
+}
+
+/** The first page with the just-confirmed tip on top and in the totals, unless the server's rows already have it. */
+export function withJustTipped(page: Extract<OrganizerTipsPage, { ok: true }>, row: OrganizerTipRow | null): Extract<OrganizerTipsPage, { ok: true }> {
+  if (!row || page.tips.some(tip => tip.id === row.id || (tip.transactionHash !== null && tip.transactionHash === row.transactionHash))) return page;
+  const tips = [row, ...page.tips].sort((a, b) => b.confirmedAt.localeCompare(a.confirmedAt));
+  const amount = BigInt(row.amountUnits);
+  return { ...page, tips, totals: { ...page.totals, count: page.totals.count + 1,
+    xlmStroops: row.asset === "XLM" ? (BigInt(page.totals.xlmStroops) + amount).toString() : page.totals.xlmStroops,
+    usdcUnits: row.asset === "USDC" ? (BigInt(page.totals.usdcUnits) + amount).toString() : page.totals.usdcUnits } };
+}
+
+/** One tip's amount in its own asset, as Activity lists it: "$5.00" (USDC, rounded down to the cent), "12.5 XLM". */
+export function tipAmountText(tip: Pick<OrganizerTipRow, "asset" | "amountUnits">): string {
+  return activityAmountText({ amountStroops: tip.amountUnits, asset: { code: tip.asset } }, "list");
+}
+
+/** The totals per asset, joined: "$15.00", "20 XLM" or "$15.00 + 20 XLM" (never converted or added across assets). */
+export function tipTotalText(totals: OrganizerTipTotals): string {
+  const parts = [
+    totals.usdcUnits !== "0" ? tipAmountText({ asset: "USDC", amountUnits: totals.usdcUnits }) : null,
+    totals.xlmStroops !== "0" ? tipAmountText({ asset: "XLM", amountUnits: totals.xlmStroops }) : null,
+  ].filter((part): part is string => part !== null);
+  return parts.length ? parts.join(" + ") : "$0.00";
+}

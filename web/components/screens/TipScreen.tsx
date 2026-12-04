@@ -1,0 +1,397 @@
+"use client";
+
+// Tip the organizer (owner request, 5 Dec 2026). The amount card of Send (AmountCard, $2/$5/$10/$20), then a review
+// sheet (From you with your photo, To @organizer with theirs, amount, network fee, Salapi fee free, and "Show @username
+// on this tip", on by default per the donor display rule of 4 Dec), then Confirm and the receipt. The money moves through
+// the username Send server path (app/organizer-tip-actions.ts): Testnet XLM at today's CoinGecko quote while the USDC
+// rollout is off, exact USDC for a preview owner. The tip context is bound into the saved review on the server.
+import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { RiExternalLinkLine } from "@remixicon/react";
+import { cancelUsernameSend, myHandle } from "@/app/actions";
+import { checkSubmittedOrganizerTip, confirmOrganizerTip, prepareOrganizerTip } from "@/app/organizer-tip-actions";
+import { useT } from "@/components/I18nProvider";
+import AccountAvatar from "@/components/AccountAvatar";
+import AvailableWalletBalance from "@/components/AvailableWalletBalance";
+import { useMarketPrices } from "@/components/MarketPricesProvider";
+import AmountCard, { Equivalent } from "@/components/wallet/AmountCard";
+import { SendingDots, SendingMark, sendingStyles } from "@/components/wallet/SendingMark";
+import TransferShareSheet from "@/components/wallet/TransferShareSheet";
+import WalletReceipt, { ReceiptRoute } from "@/components/wallet/WalletReceipt";
+import { Card, CopyRow, CtaBar, EmptyState, ListRow, PoweredBy, WalletButton, WalletHeader, WalletSheet, walletStyles as kit } from "@/components/wallet/WalletKit";
+import type { AvailableBalance } from "@/lib/available-balance";
+import { formatXlmDisplay } from "@/lib/format-stroops-display";
+import { balanceMessage } from "@/lib/i18n/insufficient-balance";
+import { organizerTipCopy } from "@/lib/i18n/organizer-tip";
+import { moneyMessage } from "@/lib/i18n/revamp-money";
+import { formatMarketValue, validateMarketPrices, type AvailableMarketPrices } from "@/lib/market-prices";
+import { marketUsdToStroops } from "@/lib/money";
+import { rememberOrganizerTip } from "@/lib/organizer-tip";
+import { isSendAssetChanged, usdcSendDraft, USDC_SEND_MAX_UNITS, USDC_SEND_MIN_UNITS, type SendAsset } from "@/lib/send-asset";
+import { isBalanceUnavailable, isInsufficientBalance, limitAmount, NETWORK_FEE_ESTIMATE_STROOPS, spendLimit, spendShortfall } from "@/lib/spend-check";
+import { readAccountPhotoClient } from "@/lib/ui/account-photo-read";
+import { formatLocalAmount } from "@/lib/ui/currency";
+import { usePublicAccountPhotos } from "@/lib/ui/usePublicAccountPhotos";
+import { useGoBack } from "@/lib/ui/useGoBack";
+import { sessionOwnerId } from "@/lib/ui/session-owner";
+import { shortfallLine, usdcShortfallLine, type ShortfallFigures, type UsdcShortfallFigures } from "@/lib/ui/shortfall-line";
+import { formatUsdcAvailable, formatUsdcExact, formatUsdcList } from "@/lib/usdc-money";
+import { isUsdcBalanceUnavailable, isUsdcShortfall, usdcSpendCheck, type UsdcSpendingBalance } from "@/lib/usdc-spend-check";
+import styles from "./TipScreen.module.css";
+
+const PRESETS = ["2", "5", "10", "20"];
+const MAX_XLM_STROOPS = 10_000_000_000_000_000n; // ₱1,000,000,000 at 10,000,000 stroops per XLM: Send's anti-abuse bound.
+const UNRESOLVED_TIP_KEY = "salapi:testnet:unresolved-tip:v1";
+/** A tip whose outcome this tab does not know: `hash` null when Confirm's answer was lost before a hash arrived. */
+type Unresolved = { intentId: string; hash: string | null };
+type Review = {
+  intentId: string; asset: SendAsset; units: string; feeStroops: string; showUsername: boolean; sender: string;
+  input: string; quote: AvailableMarketPrices | null;
+};
+type Done = { hash: string; link: string; asset: SendAsset; units: string; input: string | null; showUsername: boolean; tipId: string | null; at: number };
+
+function readUnresolved(): Unresolved | null {
+  try {
+    const value = JSON.parse(sessionStorage.getItem(UNRESOLVED_TIP_KEY) ?? "null") as Partial<Unresolved> | null;
+    return value && typeof value.intentId === "string" && (value.hash === null || (typeof value.hash === "string" && /^[a-f0-9]{64}$/.test(value.hash)))
+      ? { intentId: value.intentId, hash: value.hash ?? null } : null;
+  } catch { return null; }
+}
+const exactXlm = (stroops: string) => formatXlmDisplay(BigInt(stroops), 7);
+/** "$5" for whole dollars, "$5.50" otherwise: the typed tip, as the Send headings print it. */
+const usd = (text: string) => {
+  const [whole = "0", fraction = ""] = text.split(".");
+  const cents = fraction.replace(/0+$/, "") ? `.${fraction.padEnd(2, "0").slice(0, 2)}` : "";
+  return `$${BigInt(whole || "0").toLocaleString("en-US")}${cents}`;
+};
+
+export default function TipScreen({ handle, address, sendAsset = "XLM", harnessBalance = null, harnessUsdc = null }: {
+  handle: string; address: string; sendAsset?: SendAsset;
+  /** Dev/CI E2E harness only (null in production): a set spendable balance instead of the wallet read. */
+  harnessBalance?: AvailableBalance | null;
+  harnessUsdc?: UsdcSpendingBalance | null;
+}) {
+  const { locale } = useT();
+  const c = useMemo(() => organizerTipCopy(locale), [locale]);
+  const router = useRouter();
+  const profile = `/organizer/${handle}`;
+  const goBack = useGoBack(profile);
+  const usdcMode = sendAsset === "USDC";
+  const { prices, loading: priceLoading, refresh } = useMarketPrices();
+  const [amount, setAmount] = useState("");
+  const [liveBalance, setLiveBalance] = useState<AvailableBalance | null>(null);
+  const [liveUsdc, setLiveUsdc] = useState<UsdcSpendingBalance | null>(null);
+  const [mine, setMine] = useState<string | null>(null);
+  const [mineChecked, setMineChecked] = useState(false);
+  const [myPhoto, setMyPhoto] = useState<string | null>(null);
+  const [showName, setShowName] = useState(true);
+  const [review, setReview] = useState<Review | null>(null);
+  const [done, setDone] = useState<Done | null>(null);
+  const [unresolved, setUnresolved] = useState<Unresolved | null>(null);
+  const [phase, setPhase] = useState<"send" | "check" | null>(null);
+  const [error, setError] = useState("");
+  const [serverGap, setServerGap] = useState<{ amount: string; xlm?: ShortfallFigures; usdc?: UsdcShortfallFigures } | null>(null);
+  const [knownFee, setKnownFee] = useState<bigint | null>(null);
+  const [sharing, setSharing] = useState(false);
+  const [pending, start] = useTransition();
+  const busy = useRef(false);
+  const owner = useRef<string | null>(null);
+  const version = useRef(0);
+  const organizerPhoto = usePublicAccountPhotos([address]).get(address) ?? null;
+
+  useEffect(() => {
+    let active = true;
+    // Restore an unresolved tip after a reload, never in SSR output.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setUnresolved(readUnresolved());
+    void myHandle().then(value => { if (active) setMine(typeof value === "string" && /^[a-z0-9_]{3,32}$/.test(value) ? value : null); })
+      .catch(() => undefined).finally(() => { if (active) setMineChecked(true); });
+    void readAccountPhotoClient().then(result => {
+      if (!active || !result.ok) return;
+      const { source, photoUrl, googlePhotoUrl } = result.profile;
+      setMyPhoto(source === "custom" ? photoUrl : source === "google" ? googlePhotoUrl : null);
+    }).catch(() => undefined);
+    void sessionOwnerId().then(id => { if (active) owner.current = id; });
+    return () => { active = false; };
+  }, []);
+
+  const balance = harnessBalance ?? liveBalance;
+  const usdcLine = usdcMode ? harnessUsdc ?? liveUsdc : null;
+  const usableUsdc = usdcLine?.trustline && usdcLine.authorized ? BigInt(usdcLine.availableUnits) : null;
+  const quote = validateMarketPrices(prices);
+  const freshQuote = quote.status === "fresh" ? quote : null;
+  const usdPerXlm = freshQuote ? freshQuote.assets.xlm.prices.usd : null;
+  const oneDollar = freshQuote ? marketUsdToStroops("1", freshQuote.assets.xlm.prices.usd) : null;
+  const draft = usdcMode ? usdcSendDraft(amount) : null;
+  const units = usdcMode ? draft?.units ?? null : freshQuote ? marketUsdToStroops(amount, freshQuote.assets.xlm.prices.usd) : null;
+  const fee = knownFee ?? NETWORK_FEE_ESTIMATE_STROOPS;
+  const belowMinimum = !!amount && units !== null && (usdcMode ? units < USDC_SEND_MIN_UNITS : oneDollar !== null && units < oneDollar);
+  const tooLarge = units !== null && units > (usdcMode ? USDC_SEND_MAX_UNITS : MAX_XLM_STROOPS);
+  const walletEmpty = usdcMode ? usableUsdc === 0n : balance?.availableStroops === "0";
+  const usableStroops = balance ? spendLimit(balance, fee) : null;
+  const clientXlmGap = !usdcMode && balance && units !== null && units > 0n ? spendShortfall(units, balance, fee) : null;
+  const clientUsdcGap = (() => {
+    if (!usdcMode || !usdcLine || units === null || units <= 0n) return null;
+    try {
+      const result = usdcSpendCheck({ amountUnits: units, usdc: usdcLine, xlm: balance ?? { availableStroops: "0" }, feeStroops: balance ? fee : 0n });
+      return result.ok ? null : result;
+    } catch { return null; }
+  })();
+  const xlmGap = clientXlmGap ?? (serverGap?.amount === amount ? serverGap.xlm ?? null : null);
+  const usdcGap = clientUsdcGap ?? (serverGap?.amount === amount ? serverGap.usdc ?? null : null);
+  const gapLine = usdcMode
+    ? usdcGap ? usdcShortfallLine(locale, usdcGap, { recipient: handle, balanceLine: limit => c("More than your balance of {amount}.", { amount: limit }) }) : null
+    : xlmGap ? shortfallLine(locale, xlmGap, usdPerXlm, limit => c("More than your balance of {amount}.", { amount: limit })) : null;
+  const valid = units !== null && units > 0n && !belowMinimum && !tooLarge && !gapLine && !walletEmpty && (usdcMode || freshQuote !== null);
+  const self = mine === handle;
+  const named = showName && !!mine;
+
+  const captureBalance = useCallback((value: AvailableBalance | null) => setLiveBalance(value), []);
+  const captureUsdc = useCallback((value: UsdcSpendingBalance | null) => setLiveUsdc(value), []);
+
+  function editAmount(value: string) {
+    version.current++;
+    setAmount(value);
+    setError("");
+  }
+
+  function closeReview() {
+    if (busy.current) return;
+    const intentId = review?.intentId;
+    version.current++;
+    setReview(null);
+    if (intentId) void cancelUsernameSend(intentId);
+  }
+
+  /** Prepare the tip. `show` re-prepares an open review with the other display choice: the choice is part of the saved
+   *  review (and its digest), so the old review is cancelled and a new one replaces it. */
+  function reviewTip(show: boolean = named, replacing: Review | null = null) {
+    if (!valid || units === null || (pending && !replacing) || unresolved || !mineChecked) return;
+    if (replacing) void cancelUsernameSend(replacing.intentId);
+    const checked = validateMarketPrices(prices);
+    if (!usdcMode && checked.status !== "fresh") { void refresh(true); return; }
+    const request = ++version.current;
+    const typed = amount;
+    const marketQuote = !usdcMode && checked.status === "fresh" ? checked : null;
+    start(async () => {
+      setError("");
+      try {
+        const prepared = await prepareOrganizerTip(handle, usdcMode ? { asset: "USDC", usd: draft!.usd } : units.toString(), address, show);
+        if (request !== version.current) { if (prepared.ok) void cancelUsernameSend(prepared.intentId); return; }
+        if (!prepared.ok) setReview(null);
+        if (!prepared.ok) {
+          if (isInsufficientBalance(prepared)) {
+            setServerGap({ amount: typed, xlm: prepared });
+            if (prepared.feeStroops) setKnownFee(BigInt(prepared.feeStroops));
+          } else if (isUsdcShortfall(prepared)) setServerGap({ amount: typed, usdc: prepared });
+          else if (isBalanceUnavailable(prepared) || isUsdcBalanceUnavailable(prepared)) setError(balanceMessage(locale, prepared.error));
+          else if (isSendAssetChanged(prepared)) { setError(prepared.error); router.refresh(); }
+          else setError(prepared.error === "Choose someone other than yourself." ? c("You can't tip yourself.") : balanceMessage(locale, moneyMessage(locale, prepared.error)));
+          return;
+        }
+        // [C9] The prepared transfer must be the reviewed one: the same asset and amount, to this organizer.
+        const preparedUnits = "amountUnits" in prepared ? prepared.amountUnits : prepared.amountStroops;
+        const preparedAsset: SendAsset = "amountUnits" in prepared ? "USDC" : "XLM";
+        if (preparedAsset !== sendAsset || preparedUnits !== units.toString() || prepared.recipient !== address) {
+          void cancelUsernameSend(prepared.intentId);
+          setReview(null);
+          setError(c("The prepared tip does not match your review. Nothing was sent."));
+          return;
+        }
+        if (/^[1-9]\d{0,15}$/.test(prepared.feeStroops)) setKnownFee(BigInt(prepared.feeStroops));
+        setReview({ intentId: prepared.intentId, asset: preparedAsset, units: preparedUnits, feeStroops: prepared.feeStroops,
+          showUsername: prepared.showUsername, sender: prepared.sender, input: typed, quote: marketQuote });
+      } catch { if (request === version.current) setError(balanceMessage(locale, "Your available balance could not be confirmed. No transfer was prepared.")); }
+    });
+  }
+
+  function keepUnresolved(value: Unresolved) {
+    try { sessionStorage.setItem(UNRESOLVED_TIP_KEY, JSON.stringify(value)); } catch { /* The screen still shows it. */ }
+    setUnresolved(value);
+  }
+  function clearUnresolved() {
+    try { sessionStorage.removeItem(UNRESOLVED_TIP_KEY); } catch { /* Nothing kept. */ }
+    setUnresolved(null);
+  }
+
+  function finish(result: { hash: string; link: string; tipId: string | null }, reviewed: Review) {
+    const at = Date.now();
+    setDone({ hash: result.hash, link: result.link, asset: reviewed.asset, units: reviewed.units, input: reviewed.input,
+      showUsername: reviewed.showUsername, tipId: result.tipId, at });
+    // Listed on the profile at once for this account (lib/organizer-tip.ts), as the tipper chose to appear.
+    if (owner.current) rememberOrganizerTip(window.sessionStorage, { ownerId: owner.current, organizerWallet: address,
+      transactionHash: result.hash, tipId: result.tipId, tipper: reviewed.showUsername && mine ? { username: mine, wallet: reviewed.sender } : null,
+      asset: reviewed.asset, amountUnits: reviewed.units, confirmedAt: new Date(at).toISOString() });
+  }
+
+  function confirmTip() {
+    const reviewed = review;
+    if (!reviewed || busy.current) return;
+    if (reviewed.quote && validateMarketPrices(reviewed.quote).status !== "fresh") {
+      closeReview();
+      setError(c("The CoinGecko quote expired. Review the tip again."));
+      void refresh(true);
+      return;
+    }
+    busy.current = true;
+    setPhase("send");
+    // As Send: a marker is kept before the server call, so a reload or a lost answer can never quietly become a second
+    // tip. Only a confirmed outcome clears it.
+    keepUnresolved({ intentId: reviewed.intentId, hash: null });
+    start(async () => {
+      try {
+        const result = await confirmOrganizerTip(reviewed.intentId, reviewed.asset, address, reviewed.showUsername);
+        setReview(null);
+        if (!("pending" in result && result.pending === true)) clearUnresolved();
+        if (result.ok) finish(result, reviewed);
+        else if ("pending" in result && result.pending === true && "hash" in result && typeof result.hash === "string") {
+          keepUnresolved({ intentId: reviewed.intentId, hash: result.hash });
+          setError(result.error);
+        }
+        else if (isInsufficientBalance(result)) setServerGap({ amount: reviewed.input, xlm: result });
+        else if (isUsdcShortfall(result)) setServerGap({ amount: reviewed.input, usdc: result });
+        else { setError(balanceMessage(locale, moneyMessage(locale, result.error))); if (isSendAssetChanged(result)) router.refresh(); }
+      } catch {
+        setReview(null);
+        setError(c("The response was lost. Do not tip again. Check your wallet history first."));
+      } finally { busy.current = false; setPhase(null); }
+    });
+  }
+
+  function checkSubmitted() {
+    if (!unresolved?.hash || busy.current) return;
+    const saved = { intentId: unresolved.intentId, hash: unresolved.hash };
+    busy.current = true;
+    setPhase("check");
+    start(async () => {
+      try {
+        const result = await checkSubmittedOrganizerTip(saved.intentId, saved.hash);
+        if (result.ok) {
+          clearUnresolved();
+          setError("");
+          setDone({ hash: saved.hash, link: result.link, asset: sendAsset, units: "0", input: null, showUsername: false, tipId: result.tipId, at: Date.now() });
+        } else if ("pending" in result && result.pending) setError(result.error);
+        else { clearUnresolved(); setError(result.error); }
+      } catch { setError(moneyMessage(locale, "The status check is unavailable. The original transaction remains unresolved; do not submit again.")); }
+      finally { busy.current = false; setPhase(null); }
+    });
+  }
+
+  const reviewedAmount = review ? usdcMode ? formatUsdcExact(review.units) : usd(review.input) : "";
+  const presets = PRESETS.map(text => {
+    const presetUnits = usdcMode ? usdcSendDraft(text)?.units ?? null : freshQuote ? marketUsdToStroops(text, freshQuote.assets.xlm.prices.usd) : null;
+    const limit = usdcMode ? usableUsdc : usableStroops;
+    return { label: formatLocalAmount(Number(text), "en"), text, off: limit !== null && presetUnits !== null && presetUnits > limit };
+  });
+
+  if (phase === "send") return <div className={`${kit.screen} ${styles.screen}`}>
+    <div className={styles.sendingTop}><PoweredBy /></div>
+    <section className={`${styles.sending} ${sendingStyles.sending}`} role="status" aria-live="polite" aria-atomic="true">
+      <SendingMark />
+      <h1 className={kit.h5}>{c("Sending {amount} to @{handle}", { amount: reviewedAmount || usd(amount), handle })}</h1>
+      <p className={`${kit.paraSm} ${kit.sub}`}>{c("Keep this page open.")}</p>
+      <SendingDots />
+    </section>
+  </div>;
+
+  if (done) {
+    const shown = done.asset === "USDC" ? formatUsdcList(done.units) : done.input ? usd(done.input) : null;
+    const heading = shown ? c("You tipped @{handle} {amount}", { handle, amount: shown }) : c("Check submitted tip");
+    return <div className={`${kit.screen} ${styles.screen}`} data-tip-screen="done">
+      <WalletReceipt heading={heading} sub={done.tipId ? c("Thank you. It is on @{handle}’s profile now.", { handle })
+        : c("Thank you. It moved on Stellar; the profile list could not be updated yet.")}
+        rowsLabel={c("Tip receipt details")} shareLabel={c("Share")} doneLabel={c("Back to @{handle}", { handle })}
+        onShare={() => setSharing(true)} onDone={() => router.replace(profile)}>
+        <ReceiptRoute from={{ side: c("From"), name: mine ? `@${mine}` : c("Your wallet"), photoUrl: myPhoto, you: c("You") }}
+          to={{ side: c("To"), name: `@${handle}`, photoUrl: organizerPhoto }} />
+        {done.units !== "0" ? <ListRow label={c("Amount")} value={done.asset === "USDC" ? `${formatUsdcExact(done.units)} (USDC)` : `${exactXlm(done.units)} XLM`} /> : null}
+        {done.units !== "0" ? <ListRow label={c("Shown as")} value={done.showUsername && mine ? `@${mine}` : c("Anonymous")} /> : null}
+        <ListRow label={c("Date")} value={new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(done.at)} />
+        <CopyRow label={c("Receipt ID")} shown={`${done.hash.slice(0, 8)}…${done.hash.slice(-4)}`} text={done.hash}
+          copyLabel={c("Receipt ID")} copiedLabel="✓" failedLabel="—" />
+        <a className={styles.explorer} href={done.link} target="_blank" rel="noopener noreferrer">{c("View on Stellar")}<RiExternalLinkLine size={18} aria-hidden /></a>
+      </WalletReceipt>
+      {shown ? <TransferShareSheet open={sharing} onClose={() => setSharing(false)} direction="sent" amount={shown} name={`@${handle}`}
+        photoUrl={organizerPhoto} at={done.at} /> : null}
+    </div>;
+  }
+
+  return <div className={`${kit.screen} ${styles.screen}`} data-tip-screen="form">
+    <WalletHeader title={phase === "check" ? c("Checking the original transaction…") : c("Tip @{handle}", { handle })} backLabel={c("Back")}
+      onBack={phase ? undefined : goBack} />
+    <div className={styles.content}>
+      <section className={styles.recipient} aria-label={c("To")}>
+        <AccountAvatar name={handle.replaceAll("_", " ")} photoUrl={organizerPhoto} size={48} alt="" />
+        <div><strong>@{handle}</strong><small>{c("Goes straight to @{handle}’s own wallet. It is a thank-you to the organizer, not a donation to a cause.", { handle })}</small></div>
+      </section>
+      {unresolved ? <Card>
+        <p role="status" className={styles.note}>{unresolved.hash ? c("This tip may already have been accepted. Check only this hash; do not tip again.")
+          : c("The response was lost. Do not tip again. Check your wallet history first.")}</p>
+        {unresolved.hash ? <p className={styles.hash}>{unresolved.hash}</p> : null}
+        <div className={styles.stack}>
+          {unresolved.hash ? <WalletButton busy={phase === "check"} disabled={pending} onClick={checkSubmitted}>{c("Check submitted tip")}</WalletButton> : null}
+          <WalletButton kind="secondary" onClick={() => router.push("/activity")}>{c("Open wallet history")}</WalletButton>
+        </div>
+      </Card> : self ? <Card><p role="alert" className={styles.note}>{c("You can't tip yourself.")}</p></Card> : <>
+        {usdcMode ? harnessUsdc === null && harnessBalance === null ? <AvailableWalletBalance headless asset="USDC" onBalance={captureBalance} onUsdc={captureUsdc} /> : null
+          : harnessBalance === null ? <AvailableWalletBalance headless marketPrices={prices} onBalance={captureBalance} /> : null}
+        {walletEmpty ? <Card><EmptyState art="wallet" small title={c("Your wallet is empty")} line={c("Add money to tip.")} /></Card>
+          : <AmountCard id="tip-amount" label={c("Amount · USD")} regionLabel={c("Amount")} text={amount} onChange={editAmount}
+            presets={presets} presetsLabel={c("Quick amounts")} invalid={belowMinimum || !!gapLine || undefined}
+            sub={<>
+              <span className={kit.block}>{usdcMode ? usableUsdc !== null ? c("Available {amount}", { amount: formatUsdcAvailable(usableUsdc) }) : null
+                : usableStroops !== null ? c("Available {amount}", { amount: limitAmount(usableStroops, usdPerXlm) }) : null}</span>
+              {!usdcMode && freshQuote && units !== null && units > 0n ? <span className={kit.block}>≈ <Equivalent value={formatXlmDisplay(units, 2)} /> XLM</span> : null}
+              {!usdcMode && !freshQuote ? <span className={styles.quote} role="status">
+                {priceLoading ? c("Loading the CoinGecko quote…") : c("A fresh CoinGecko quote is unavailable.")}
+                {!priceLoading ? <button type="button" className={kit.link} onClick={() => void refresh(true)}>{c("Refresh quote")}</button> : null}
+              </span> : null}
+              {belowMinimum ? <span className={`${kit.hintError} ${kit.block}`} role="status">{c("Enter $1 or more.")}</span> : null}
+              {gapLine ? <span className={`${kit.hintError} ${kit.block}`} role="status" data-shortfall="">{gapLine}</span> : null}
+            </>} />}
+        <p className={styles.formNote}>{usdcMode ? c("Testnet USDC has no real value. The Stellar network fee is paid in XLM.")
+          : c("Testnet XLM has no real value. The amount is sent at today’s CoinGecko quote.")}</p>
+      </>}
+      {error ? <p role="alert" className={styles.error}>{error}</p> : null}
+    </div>
+    {!unresolved && !self ? <CtaBar>
+      {walletEmpty ? <WalletButton chevron onClick={() => router.push("/topup")}>{c("Add money")}</WalletButton>
+        : <WalletButton chevron disabled={pending || !valid || !mineChecked} busy={pending && !review} onClick={() => reviewTip()}>{c("Review tip")}</WalletButton>}
+    </CtaBar> : null}
+    <WalletSheet open={!!review && !phase} title={c("Review tip")} onClose={closeReview} closeDisabled={pending}>
+      {review ? <div className={styles.review} data-testid="tip-review">
+        <p className={styles.reviewAmount}>{reviewedAmount}</p>
+        <p className={styles.label}>{c("From")}</p>
+        <div className={styles.party}>
+          <AccountAvatar name={mine ?? "you"} photoUrl={myPhoto} size={40} alt="" />
+          <div><strong>{mine ? `@${mine}` : c("Your wallet")} <span className={styles.you}>{c("You")}</span></strong></div>
+        </div>
+        <p className={styles.label}>{c("To")}</p>
+        <div className={styles.party}>
+          <AccountAvatar name={handle} photoUrl={organizerPhoto} size={40} alt="" />
+          <div><strong>@{handle}</strong></div>
+        </div>
+        <dl className={styles.rows}>
+          <div><dt>{c("You send")}</dt><dd>{review.asset === "USDC" ? `${formatUsdcExact(review.units)} (USDC)` : `${exactXlm(review.units)} XLM`}
+            {review.quote ? <small>{formatMarketValue(review.units, review.quote, "en")}</small> : null}</dd></div>
+          <div><dt>{c("Network fee")}</dt><dd>{c("Up to {fee} XLM", { fee: exactXlm(review.feeStroops) })}</dd></div>
+          <div><dt>{c("Salapi fee")}</dt><dd>{c("Free")}</dd></div>
+        </dl>
+        {/* Donor display rule (owner, 4 Dec 2026): on by default; off, or without a username, the tip is Anonymous.
+            The choice is part of the saved review, so changing it prepares the tip again. */}
+        <div className={styles.showName} data-testid="tip-show-username">
+          <input id="tip-show-username" type="checkbox" checked={review.showUsername} disabled={!mine || pending}
+            aria-describedby="tip-show-username-state" onChange={event => { setShowName(event.target.checked); reviewTip(event.target.checked, review); }} />
+          <span><label htmlFor="tip-show-username"><strong>{mine ? c("Show @{name} on this tip", { name: mine }) : c("Show my @username on this tip")}</strong></label>
+            <small id="tip-show-username-state" role="status">{mine ? review.showUsername ? c("On: your @username and profile photo show in @{handle}’s public tips.", { handle })
+              : c("Off: you appear as Anonymous.") : <>{c("You appear as Anonymous.")}{" "}
+              <Link className={styles.claim} href={`/username?${new URLSearchParams({ next: `${profile}/tip` })}`}>{c("Claim a username to show it.")}</Link></>}</small></span>
+        </div>
+        <p className={styles.expiry}>{c("This review expires in 2 minutes. If it expires, review the tip again.")}</p>
+        {error ? <p role="alert" className={styles.error}>{error}</p> : null}
+        <WalletButton busy={pending} disabled={pending || !mineChecked} onClick={confirmTip}>{c("Confirm tip")}</WalletButton>
+      </div> : null}
+    </WalletSheet>
+  </div>;
+}
