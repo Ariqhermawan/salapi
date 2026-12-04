@@ -5,6 +5,9 @@ import { readReferralInviter } from "@/lib/server/referrals";
 import { googleSignInHarness } from "@/lib/server/e2eHarness";
 
 export const metadata = { title: "Sign in · Salapi" };
+// Signing in finishes with the wallet (completeGoogleSignIn, initializeWallet), which may wait up to about 20 s
+// for a new wallet's Testnet funding.
+export const maxDuration = 60;
 
 // SignInScreen uses useSearchParams() to read ?error=oauth from the
 // auth/callback bounce. Next 16 requires a Suspense boundary around any

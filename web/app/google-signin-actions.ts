@@ -20,7 +20,7 @@ export async function completeGoogleSignIn(next: unknown): Promise<{ ok: true; d
     // Never run sign-up or wallet steps for a guest.
     if (error || !data.user) return { ok: false };
     const requested = typeof next === "string" && next.length <= 2048 ? next : null;
-    return { ok: true, destination: await finishSignIn(postLoginTarget(requested, adminHost)) };
+    return { ok: true, destination: await finishSignIn(postLoginTarget(requested, adminHost), data.user) };
   } catch {
     // Provider and cookie failures stay retryable; their messages are never returned.
     return { ok: false };

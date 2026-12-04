@@ -21,8 +21,9 @@ type Options = { preview?: boolean; configured?: boolean; admin?: boolean; user?
 function setup(o: Options = {}) {
   const calls = { auth: 0, reads: 0, signers: 0, invokes: [] as unknown[][], queries: [] as unknown[][], cached: [] as unknown[][] };
   const handles = o.handles ?? [notFound()];
-  const api = {} as { readUsernameStatus(owner: unknown): Promise<UsernameStatus>; saveOnboardingUsername(owner: unknown, value: unknown): Promise<UsernameSaveResult> };
-  runInNewContext(source, { exports: api, Error, require(name: string) {
+  const api = {} as { readUsernameStatus(owner: unknown): Promise<UsernameStatus>; saveOnboardingUsername(owner: unknown, value: unknown): Promise<UsernameSaveResult>;
+    ownerWithoutUsername(owner: unknown, timeoutMs?: number): Promise<boolean> };
+  runInNewContext(source, { exports: api, Error, setTimeout, clearTimeout, require(name: string) {
     if (name === "server-only") return {};
     if (name === "@supabase/supabase-js") return { isAuthSessionMissingError };
     if (name === "@stellar/stellar-sdk") return { StrKey };
@@ -42,7 +43,7 @@ function setup(o: Options = {}) {
     } };
     if (name === "@/lib/server/walletUsernameCache") return { async cacheVerifiedWalletUsername(...args: unknown[]) { calls.cached.push(args); } };
     if (name === "@/lib/server/stellar") return { CONTRACTS: { usernameRegistry: "registry" }, sc: { addr: (x: string) => x, str: (x: string) => x },
-      async readContract() { const value = handles[Math.min(calls.reads++, handles.length - 1)]; if (value instanceof Error) throw value; return value; },
+      async readContract() { const value = handles[Math.min(calls.reads++, handles.length - 1)]; if (value instanceof Error) throw value; if (value === "hang") return new Promise(() => {}); return value; },
       async invokeAs(...args: unknown[]) { calls.invokes.push(args); if (o.invokeThrows) throw Error("Private transport error"); return o.result ?? { ok: true, hash: "a".repeat(64) }; },
     };
     throw Error(`Unexpected dependency ${name}`);
@@ -62,6 +63,19 @@ test("username missing is established only by registry NotFound, never editable 
   const h = setup(); assert.deepEqual(copy(await h.api.readUsernameStatus(ownerId)), { status: "required", ownerId, address });
   assert.deepEqual(h.calls.queries, [["wallets", "public_key", "user_id", ownerId]]);
   assert.equal(h.calls.signers, 0); assert.equal(h.calls.invokes.length, 0);
+});
+test("sign-in offers Claim username only on proof of no name, and never waits long or guesses on doubt", async () => {
+  // Proven: the registry's NotFound, or no wallet yet (one made now cannot hold a name).
+  assert.equal(await setup().api.ownerWithoutUsername(ownerId), true);
+  assert.equal(await setup({ wallet: null }).api.ownerWithoutUsername(ownerId), true);
+  // A name, an outage, another account, a guest or a registry that does not answer in time: not offered.
+  for (const options of [{ handles: ["real_username"] }, { handles: [Error("RPC unavailable")] }, { walletError: { message: "down" } },
+    { user: { id: otherId, is_anonymous: false } }, { user: null }, { authThrows: Error("Auth outage") }, { preview: true }] as Options[])
+    assert.equal(await setup(options).api.ownerWithoutUsername(ownerId), false, JSON.stringify(options));
+  const slow = setup({ handles: ["hang"] }); const started = Date.now();
+  assert.equal(await slow.api.ownerWithoutUsername(ownerId, 30), false);
+  assert.ok(Date.now() - started < 1_000, "bounded by its own deadline");
+  assert.equal(slow.calls.signers, 0); assert.equal(slow.calls.invokes.length, 0);
 });
 test("existing registered owner is ready without signing or registering again", async () => {
   const h = setup({ handles: ["real_username"] });

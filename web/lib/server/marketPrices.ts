@@ -1,16 +1,18 @@
 import "server-only";
 import { isLocalPreview } from "@/lib/local-preview";
 import {
-  MARKET_CURRENCIES, QUOTE_FRESH_AGE_MS, QUOTE_REFRESH_MS, isSupersededQuote, quoteRenewInMs, validateMarketPrices,
+  MARKET_CURRENCIES, QUOTE_FRESH_AGE_MS, QUOTE_REFRESH_MS, QUOTE_RENEW_MARGIN_MS, isSupersededQuote, quoteRenewInMs,
+  validateMarketPrices,
   type AvailableMarketPrices, type AssetQuote, type MarketPriceResult,
 } from "@/lib/market-prices";
 
 const REQUEST_TIMEOUT_MS = 4_000;
 const MANUAL_RETRY_MIN_INTERVAL_MS = 10_000;
 /**
- * Next's data cache answers with an expired copy at once and refreshes it in the background, so a copy can arrive
- * already old enough to be labelled stale. Such a copy gets one uncached read, at most once a minute per instance
- * (the CoinGecko Demo plan allows 100 requests a minute and 10,000 a month).
+ * Next's data cache answers with an expired copy at once and refreshes it in the background, and a copy inside its
+ * minute can already be due for renewal (CoinGecko's own response can be a minute old when Next stores it). Such a
+ * copy gets one uncached read, at most once a minute per instance (the CoinGecko Demo plan allows 100 requests a
+ * minute and 10,000 a month).
  */
 const CACHE_BYPASS_MIN_INTERVAL_MS = 60_000;
 /**
@@ -119,9 +121,10 @@ function normalizedProviderPrices(body: unknown, nowMs: number) {
   if (!xlm || !usdc) throw new Error("Missing quote");
   const timestamps = [xlm.updatedAt, usdc.updatedAt];
   const timestampsValid = timestamps.every(value => Number.isSafeInteger(value) && value > 0 && value * 1000 <= nowMs + 60_000);
-  // Only a structurally valid quote that is already past the fresh window (stale or expired) is "aged". Malformed
-  // or future timestamps never authorize an extra provider request.
-  const aged = timestampsValid && nowMs - Math.min(...timestamps) * 1000 > QUOTE_FRESH_AGE_MS;
+  // Only a structurally valid quote that is already due for renewal (20 s before the stale label, or later) is "aged":
+  // rereading the data cache inside its minute can only return the same copy. Malformed or future timestamps never
+  // authorize an extra provider request.
+  const aged = timestampsValid && nowMs - Math.min(...timestamps) * 1000 >= QUOTE_FRESH_AGE_MS - QUOTE_RENEW_MARGIN_MS;
   const result = validateMarketPrices({ status: "fresh", source: "CoinGecko",
     fetchedAt: Math.floor(nowMs / 1000), assets: { xlm, usdc } }, nowMs);
   return { result, aged };
@@ -130,14 +133,17 @@ function normalizedProviderPrices(body: unknown, nowMs: number) {
 /**
  * One provider read. Automatic reads go through Next's shared data cache; an aged copy from it gets one uncached
  * read when this instance has not made one in the last minute. Returns null when only an expired copy came back and
- * that read is spent, so the caller keeps what it already holds.
+ * that read is spent, so the caller keeps what it already holds. A still-valid aged copy is handed to `keepAged`
+ * before the uncached read, so the caller can answer with it if that read fails or runs out of time.
  */
-async function providerRead(key: string, signal: AbortSignal, uncached: boolean): Promise<AvailableMarketPrices | null> {
+async function providerRead(key: string, signal: AbortSignal, uncached: boolean,
+  keepAged: (quote: AvailableMarketPrices) => void): Promise<AvailableMarketPrices | null> {
   let read = normalizedProviderPrices(await providerPrices(key, signal, uncached), Date.now());
   if (!uncached && read.aged) {
     const now = Date.now();
     if (now - lastBypassAt >= CACHE_BYPASS_MIN_INTERVAL_MS) {
       lastBypassAt = now;
+      if (read.result.status !== "unavailable") keepAged(read.result);
       read = normalizedProviderPrices(await providerPrices(key, signal, true), Date.now());
     } else if (read.result.status === "unavailable") return null;
   }
@@ -149,6 +155,7 @@ async function requestPrices(key: string, uncached = false): Promise<MarketPrice
   const controller = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
   let retryInMs = QUOTE_REFRESH_MS;
+  let agedCopy = null as AvailableMarketPrices | null;
   const deadline = new Promise<never>((_resolve, reject) => {
     timer = setTimeout(() => {
       controller.abort();
@@ -158,7 +165,7 @@ async function requestPrices(key: string, uncached = false): Promise<MarketPrice
   try {
     // The caller's entire read, including the aged-cache bypass, is bounded.
     // Next's internal background cache revalidation has its own lifetime.
-    const read = await Promise.race([providerRead(key, controller.signal, uncached), deadline]);
+    const read = await Promise.race([providerRead(key, controller.signal, uncached, quote => { agedCopy = quote; }), deadline]);
     if (configuredKey !== key) return read ?? unavailable("provider-unavailable");
     const now = Date.now();
     // An older copy (the data cache can lag an uncached read) never replaces a newer quote held here.
@@ -173,7 +180,15 @@ async function requestPrices(key: string, uncached = false): Promise<MarketPrice
   } catch {
     // Never expose provider bodies, credential details, or made-up prices.
     if (configuredKey !== key) return unavailable("provider-unavailable");
-    const result = lastKnown(Date.now(), true);
+    const now = Date.now();
+    // The uncached read after a valid aged copy failed (a 429, the network, the deadline): answer that copy, labelled
+    // by its own age, instead of nothing on an instance that holds no quote yet. Back off for the minute all the same.
+    const aged = agedCopy && validateMarketPrices(agedCopy, now);
+    if (aged && aged.status !== "unavailable") {
+      if (!isSupersededQuote(aged, cached, now)) cached = aged;
+      return lastKnown(now);
+    }
+    const result = lastKnown(now, true);
     if (result.status !== "unavailable") cached = result;
     return result;
   } finally {
