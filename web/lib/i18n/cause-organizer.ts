@@ -571,6 +571,23 @@ export const CAUSE_ORGANIZER_COPY = {
   "This cause doesn't exist": ["Walang ganitong fundraiser", "Galang dana ini tidak ada", "Mục đích này không tồn tại"],
   "Check the link, or look through the causes that are live.": ["Suriin ang link, o tingnan ang mga fundraiser na live.", "Periksa tautannya, atau lihat galang dana yang sedang tayang.", "Hãy kiểm tra liên kết, hoặc xem các mục đích đang hoạt động."],
   "Browse causes": ["Mag-browse ng mga fundraiser", "Jelajahi galang dana", "Khám phá các mục đích"],
+
+  // USDC causes (DESIGN.md PR-08): exact goals in USD, paid in Circle Testnet USDC, with no market quote.
+  "Launch “{title}” for @{payout}. Goal: {goal} net to the cause, in USDC. Organizer fee: {fee}. Network fee: up to {networkFee} XLM.": [
+    "Ilunsad ang “{title}” para kay @{payout}. Layunin: {goal} na net sa fundraiser, sa USDC. Organizer fee: {fee}. Network fee: hanggang {networkFee} XLM.",
+    "Luncurkan “{title}” untuk @{payout}. Target: {goal} bersih untuk galang dana, dalam USDC. Biaya penyelenggara: {fee}. Biaya jaringan: hingga {networkFee} XLM.",
+    "Ra mắt “{title}” cho @{payout}. Mục tiêu: {goal} thực nhận cho mục đích, bằng USDC. Phí người tổ chức: {fee}. Phí mạng: tối đa {networkFee} XLM.",
+  ],
+  "Causes on Testnet XLM are archived. New causes are created in USDC.": [
+    "Naka-archive na ang mga fundraiser sa Testnet XLM. Sa USDC na ginagawa ang mga bagong fundraiser.",
+    "Galang dana di Testnet XLM sudah diarsipkan. Galang dana baru dibuat dalam USDC.",
+    "Các mục đích trên Testnet XLM đã được lưu trữ. Mục đích mới được tạo bằng USDC.",
+  ],
+  "Donors already gave more than this goal. Set a higher goal.": [
+    "Mas malaki na ang naibigay ng mga donor kaysa sa layuning ito. Magtakda ng mas mataas na layunin.",
+    "Donatur sudah memberi lebih dari target ini. Tetapkan target yang lebih tinggi.",
+    "Nhà hảo tâm đã quyên góp nhiều hơn mục tiêu này. Hãy đặt mục tiêu cao hơn.",
+  ],
 } as const satisfies Record<string, readonly [string, string, string]>;
 
 export type CauseOrganizerPhrase = keyof typeof CAUSE_ORGANIZER_COPY;

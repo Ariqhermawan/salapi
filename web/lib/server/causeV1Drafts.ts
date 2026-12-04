@@ -5,7 +5,7 @@ import sharp from "sharp";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
 import { SUPABASE_URL, supabaseAdminConfigured } from "@/lib/supabase/env";
 import { getConfirmationWallet } from "@/lib/server/confirmationIntent";
-import { causeDeploymentByContract } from "@/lib/server/causeDeployments";
+import { causeDeploymentByContract, causeV2DeploymentByContract, pinnedCauseV2ContractIds } from "@/lib/server/causeDeployments";
 import { causeCampaignV1Id } from "@/lib/server/stellar";
 
 const TABLE = "cause_campaign_v1_drafts";
@@ -808,6 +808,113 @@ export async function readLatestOwnedCauseV1Draft(expectedOwnerId: unknown, cont
     return { ok: true as const, draft };
   } catch (error) {
     return { ok: false as const, error: error instanceof Error ? error.message : "The cause draft is unavailable." };
+  }
+}
+
+/**
+ * [C1] The pinned Cause v2-WASM contract (v2 or v3) that holds this owner's draft, so a launch is reconciled on the
+ * contract its own row names, never "current". Both deployments share the v2 drafts table, keyed by draft id.
+ */
+export async function findOwnedCauseV2DraftContract(expectedOwnerId: unknown, draftIdValue: unknown) {
+  try {
+    const wallet = await walletFor(expectedOwnerId);
+    if (typeof draftIdValue !== "string" || !UUID.test(draftIdValue)) throw new Error("The cause draft is invalid.");
+    const contractIds = pinnedCauseV2ContractIds();
+    if (!contractIds.length) throw new Error("Cause deployment is not configured.");
+    const { admin } = adminOrThrow();
+    const { data, error } = await admin.from(V2_TABLE).select("draft_id,contract_id").eq("draft_id", draftIdValue)
+      .eq("owner_id", wallet.ownerId).eq("creator_wallet", wallet.address).in("contract_id", contractIds).maybeSingle();
+    const row = object(data);
+    if (error || !row || typeof row.contract_id !== "string" || !causeV2DeploymentByContract(row.contract_id))
+      throw new Error("There is no pending cause launch to check.");
+    return { ok: true as const, contractId: row.contract_id };
+  } catch (error) {
+    return { ok: false as const, error: error instanceof Error ? error.message : "Cause launch status is unavailable." };
+  }
+}
+
+/** A file's name under its draft folder (`<uuid>.<ext>`), checked before it is copied to another draft's folder. */
+function draftFileName(path: string, prefix: string) {
+  const name = path.startsWith(prefix) ? path.slice(prefix.length) : "";
+  return /^[0-9a-f-]{36}\.[a-z0-9]{3,4}$/i.test(name) ? name : null;
+}
+
+/**
+ * [C23] Copy an unpublished Cause v2 (XLM) draft to a new draft of another Cause v2-WASM deployment (the USDC one) when
+ * its owner resumes after the switch. Nothing is deleted: the old row and its files stay exactly as they are. Only
+ * `draft` and `media_uploaded` rows are copied; a `prepared` or `submitted` row is reconciled on its own contract first.
+ * The form is copied as saved. Verified photos and private proofs of a `media_uploaded` row are copied into the new
+ * draft's own folders (paths are bound to the draft id), byte for byte, so their hashes still hold; if any copy fails,
+ * the copies are removed and the new draft keeps the form only (the wizard asks for the photos again).
+ */
+export async function copyCauseV2DraftToDeployment(expectedOwnerId: unknown, draftIdValue: unknown,
+  fromContractIdValue: unknown, toContractIdValue: unknown) {
+  const copiedPublic: string[] = [];
+  const copiedPrivate: string[] = [];
+  try {
+    const wallet = await walletFor(expectedOwnerId);
+    if (typeof draftIdValue !== "string" || !UUID.test(draftIdValue)) throw new Error("The cause draft is invalid.");
+    const from = causeV2DeploymentByContract(fromContractIdValue);
+    const to = causeV2DeploymentByContract(toContractIdValue);
+    if (!from?.contractId || !to?.contractId || from.contractId === to.contractId) throw new Error("Cause deployment is not configured.");
+    const row = await draftRow(draftIdValue, wallet.ownerId, from.contractId);
+    if (row.creator_wallet !== wallet.address || (row.status !== "draft" && row.status !== "media_uploaded"))
+      throw new Error("This cause draft cannot be continued here.");
+    const formData = sanitizeDraftForm(row.form_data);
+    const { admin, origin } = adminOrThrow();
+    const { data, error } = await admin.from(V2_TABLE).insert({ owner_id: wallet.ownerId, contract_id: to.contractId,
+      creator_wallet: wallet.address, status: "draft", form_data: formData }).select("draft_id").single();
+    if (error || typeof data?.draft_id !== "string" || !UUID.test(data.draft_id)) throw new Error("The cause draft could not be saved.");
+    const draftId = data.draft_id;
+    if (row.status !== "media_uploaded") return { ok: true as const, draftId, media: false };
+    try {
+      const media = publishedMedia(row.public_media, origin, draftIdValue);
+      const proofs = publishedProofs(row.beneficiary_proofs, origin, draftIdValue);
+      if (!media || !proofs) throw new Error("The saved cause files could not be verified.");
+      const publicBucket = admin.storage.from(PUBLIC_BUCKET);
+      const privateBucket = admin.storage.from(PRIVATE_BUCKET);
+      const nextMedia: StoredPublicMedia[] = [];
+      for (const item of media) {
+        const name = draftFileName(item.path, `public/${draftIdValue}/`);
+        if (!name) throw new Error("The saved cause files could not be verified.");
+        const path = `public/${draftId}/${name}`;
+        const copied = await publicBucket.copy(item.path, path);
+        if (copied.error) throw new Error("A cause photo could not be copied.");
+        copiedPublic.push(path);
+        nextMedia.push({ ...item, path, url: publicUrl(origin, path) });
+      }
+      const nextProofs: StoredProof[] = [];
+      for (const proof of proofs) {
+        const publicName = draftFileName(proof.path, `proof/${draftIdValue}/`);
+        const privateName = draftFileName(proof.privatePath, `normalized/${draftIdValue}/`);
+        if (!publicName || !privateName) throw new Error("The saved beneficiary proof could not be verified.");
+        const privatePath = `normalized/${draftId}/${privateName}`;
+        const copied = await privateBucket.copy(proof.privatePath, privatePath);
+        if (copied.error) throw new Error("A beneficiary proof could not be copied.");
+        copiedPrivate.push(privatePath);
+        const path = `proof/${draftId}/${publicName}`;
+        nextProofs.push({ ...proof, path, privatePath, url: publicUrl(origin, path) });
+      }
+      if (!publishedMedia(nextMedia, origin, draftId) || !publishedProofs(nextProofs, origin, draftId))
+        throw new Error("The copied cause files could not be verified.");
+      const updated = await admin.from(V2_TABLE).update({ public_media: nextMedia, beneficiary_proofs: nextProofs,
+        public_acknowledged: true, status: "media_uploaded", updated_at: new Date().toISOString() })
+        .eq("draft_id", draftId).eq("owner_id", wallet.ownerId).eq("creator_wallet", wallet.address)
+        .eq("contract_id", to.contractId).eq("status", "draft").select("draft_id").maybeSingle();
+      if (updated.error || updated.data?.draft_id !== draftId) throw new Error("The copied cause files could not be saved.");
+      copiedPublic.length = 0;
+      copiedPrivate.length = 0;
+      return { ok: true as const, draftId, media: true };
+    } catch {
+      // The new draft keeps the form; its photos are asked for again. Copies no row references are removed.
+      await Promise.all([
+        copiedPublic.length ? admin.storage.from(PUBLIC_BUCKET).remove(copiedPublic) : Promise.resolve(null),
+        copiedPrivate.length ? admin.storage.from(PRIVATE_BUCKET).remove(copiedPrivate) : Promise.resolve(null),
+      ]).catch(() => undefined);
+      return { ok: true as const, draftId, media: false };
+    }
+  } catch (error) {
+    return { ok: false as const, error: error instanceof Error ? error.message : "The cause draft could not be continued." };
   }
 }
 

@@ -10,6 +10,7 @@ import { publicCauseV2Donations, publicCauseV2Updates } from "@/lib/server/cause
 import { publicCauseV2Detail } from "@/lib/server/causeCampaignV2";
 import { causeV2Route } from "@/lib/server/causeDeployments";
 import { causeV2OrganizerDisplay, requireOrganizerSession } from "@/app/manage/_lib/organizer-server";
+import { causePayoutLineWarning } from "@/lib/server/causeUsdcLines";
 
 // Every Cause v2 manage URL resolves to exactly one screen. An unknown section is
 // a 404, never a silent fallback that renders a different screen under its URL.
@@ -36,9 +37,11 @@ export default async function ManageCauseAliasPage({ params }: { params: Promise
     const result = await publicCauseV2Detail(causeId, { allowUnlisted: true, deployment: route.deployment });
     if (!result.ok) notFound();
     const display = await causeV2OrganizerDisplay(result.campaign, route.deployment);
+    // The cause's own asset (its deployment's): a USDC cause's figures are exact and its goal edit reads no quote.
+    const asset = route.deployment.asset;
     if (section === "edit" || section === "goal") return <CauseV2EditScreen key={`${routeId}:${section}`} routeId={routeId} campaign={result.campaign}
       section={section} goalUsdCents={display.goalUsdCents} payoutUsername={display.payoutUsername} story={display.story}
-      owner={!!wallet?.ok && wallet.address === result.campaign.config.creator} />;
+      owner={!!wallet?.ok && wallet.address === result.campaign.config.creator} {...(asset === "USDC" ? { asset } : {})} />;
     if (section === "updates" || section === "update-form" || section === "donations") {
       const owner = !!wallet?.ok && wallet.address === result.campaign.config.creator;
       const [updates, donations] = await Promise.all([
@@ -52,8 +55,12 @@ export default async function ManageCauseAliasPage({ params }: { params: Promise
         updates={updates?.updates ?? []} updatesAvailable={updates?.ok ?? false} editing={editing}
         donations={donations?.donations ?? []} donationsAvailable={donations?.ok ?? false} />;
     }
+    // USDC: warn the organizer early when the payout wallet can't receive USDC yet (DESIGN PR-08; a note, never a block).
+    const payoutUsdcWarning = asset === "USDC" && !!wallet?.ok && wallet.address === result.campaign.config.creator
+      ? await causePayoutLineWarning(route.deployment, result.campaign) : false;
     return <CauseV2ManageScreen key={`${routeId}:${section}`} routeId={routeId} campaign={result.campaign} section={section}
-      goalUsdCents={display.goalUsdCents} payoutUsername={display.payoutUsername} stageUsdCents={display.stageUsdCents} />;
+      goalUsdCents={display.goalUsdCents} payoutUsername={display.payoutUsername} stageUsdCents={display.stageUsdCents}
+      {...(asset === "USDC" ? { asset, payoutUsdcWarning } : {})} />;
   }
   // Cause v1 uses a namespace because its numeric IDs can overlap legacy D4 IDs.
   if (id.startsWith("v1-")) {

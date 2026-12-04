@@ -1,7 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 import { publicCauseV2Detail, publicCauseV2Display } from "@/lib/server/causeCampaignV2";
 import { causeDeployment, causeDeploymentRole, causeV2Route } from "@/lib/server/causeDeployments";
-import { causeV2HarnessDetail, harnessRolloutPhase, harnessSpendingBalance } from "@/lib/server/e2eHarness";
+import { causeV2HarnessDetail, harnessRolloutPhase, harnessSpendingBalance, harnessUsdcSpending } from "@/lib/server/e2eHarness";
 import { getMarketPrices } from "@/lib/server/marketPrices";
 import { readAccountWallet } from "@/lib/server/accountWallet";
 import { usdcRolloutPhase } from "@/lib/server/usdcRollout";
@@ -39,6 +39,13 @@ export default async function CauseV2DonationRoute({ routeId, step, amount, tran
   const deployment = route?.deployment ?? causeDeployment(parsed.key);
   const phase = (await harnessRolloutPhase()) ?? usdcRolloutPhase();
   const archived = !!deployment && causeDeploymentRole(deployment, account.ok ? account.ownerId : null, phase) === "archive";
+  // A USDC cause (PR-09) is exact: its gift needs no market quote, so none is read for it.
+  if (harness ? harness.key === "v3" : deployment?.asset === "USDC") {
+    const display = harness ? harness.display : await publicCauseV2Display(result.campaign, result.contractId);
+    return <CauseV2DonationScreen routeId={parsed.routeId} contractId={result.contractId} campaign={result.campaign} display={display} step={step}
+      initialAmount={amount} transactionHash={transactionHash} now={nowSeconds()} archived={archived} asset="USDC"
+      xlmPriceUsd={null} quoteFresh={false} harnessBalance={await harnessSpendingBalance()} harnessUsdc={await harnessUsdcSpending()} />;
+  }
   const [display, market] = await Promise.all([harness ? harness.display : publicCauseV2Display(result.campaign, result.contractId), getMarketPrices()]);
   return <CauseV2DonationScreen routeId={parsed.routeId} contractId={result.contractId} campaign={result.campaign} display={display} step={step}
     initialAmount={amount} transactionHash={transactionHash} now={nowSeconds()} archived={archived}

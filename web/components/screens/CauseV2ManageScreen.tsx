@@ -22,6 +22,8 @@ import { causeV1ProgressPercent } from "@/lib/cause-v1-detail";
 import { estimateUsdc } from "@/lib/market-prices";
 import { formatStroops } from "@/lib/format-stroops";
 import { formatUsdCents } from "@/lib/ui/cause-amounts";
+import { formatUsdcExact, formatUsdcList } from "@/lib/usdc-money";
+import { CAUSE_USDC_NOTES, causeUsdcLineText, ENABLE_USDC_HREF } from "@/lib/cause-usdc-lines";
 import { shareCauseText } from "@/lib/cause-poster";
 import { causeOrganizerCopy, type CauseOrganizerCopy } from "@/lib/i18n/cause-organizer";
 import { CAUSE_KYC_ACTION, CAUSE_KYC_LABEL, CAUSE_KYC_NOTE, CAUSE_KYC_TONE, CAUSE_V2_RATINGS_NEEDED, causeV2Claimable,
@@ -82,10 +84,15 @@ function Money({ value }: { value: { primary: string; secondary: string | null }
   return <>{value.primary}{value.secondary && <small className={styles.exact}>{value.secondary}</small>}</>;
 }
 
-export default function CauseV2ManageScreen({ routeId: routeIdProp, campaign: initialCampaign, section = "payout", goalUsdCents = null, payoutUsername = null, stageUsdCents = [] }: {
+export default function CauseV2ManageScreen({ routeId: routeIdProp, campaign: initialCampaign, section = "payout", goalUsdCents = null, payoutUsername = null, stageUsdCents = [],
+  asset = "XLM", payoutUsdcWarning = false }: {
   /** The cause in full (`v2-5`, `v3-5`): every action, link and flash note carries it, never the bare number [C2]. */
   routeId: string;
   campaign: CauseV2Campaign; section?: Section; goalUsdCents?: number | null; payoutUsername?: string | null; stageUsdCents?: Array<number | null>;
+  /** The cause's asset, from its deployment (the server's, never a flag): USDC figures are exact `$`, with no quote. */
+  asset?: "XLM" | "USDC";
+  /** USDC: the creator or the payout wallet can't receive USDC yet. Shown as a note with Enable USDC, never a block. */
+  payoutUsdcWarning?: boolean;
 }) {
   const router = useRouter();
   const { locale } = useT();
@@ -138,6 +145,8 @@ export default function CauseV2ManageScreen({ routeId: routeIdProp, campaign: in
   const kycOpen = !!view && (view.kycApproved || !!view.testnetKycWaivedAt || view.testnetKycWaiverEnabled);
 
   const amount = (stroops: string) => {
+    // A USDC cause's amounts are exact dollars (toward zero on lists), never an estimate and never "XLM".
+    if (asset === "USDC") return { primary: formatUsdcList(stroops), secondary: null };
     const usd = estimateUsdc(stroops, prices);
     const exact = `${formatStroops(stroops)} XLM`;
     return usd === null ? { primary: exact, secondary: null } : { primary: `≈ ${formatUsdCents(Math.round(usd * 100))}`, secondary: exact };
@@ -302,7 +311,7 @@ export default function CauseV2ManageScreen({ routeId: routeIdProp, campaign: in
     setLoading(true); setError(null); setReceipt(null);
     const result = await causeV2PrepareRelease(routeId, testnetWaiverOptIn);
     setLoading(false);
-    if (!result.ok) { setError(result.error); return; }
+    if (!result.ok) { setError(causeUsdcLineText(locale, result.error)); return; }
     setReview({ kind: "release", value: result });
   }
 
@@ -310,7 +319,7 @@ export default function CauseV2ManageScreen({ routeId: routeIdProp, campaign: in
     setLoading(true); setError(null); setReceipt(null);
     const result = await causeV2PrepareRefund(routeId);
     setLoading(false);
-    if (!result.ok) { setError(result.error); return; }
+    if (!result.ok) { setError(causeUsdcLineText(locale, result.error)); return; }
     setReview({ kind: "refund", value: result });
   }
 
@@ -371,7 +380,7 @@ export default function CauseV2ManageScreen({ routeId: routeIdProp, campaign: in
       const pending = "pending" in result && result.pending === true;
       setReceipt({ hash, link, pending, message: pending
         ? c("The transaction may still be confirming. Check its on-chain status before trying again.")
-        : result.error });
+        : causeUsdcLineText(locale, result.error) });
       return;
     }
     if (review.kind === "release") setTestnetWaiverOptIn(false);
@@ -406,8 +415,9 @@ export default function CauseV2ManageScreen({ routeId: routeIdProp, campaign: in
     ...(view?.owner ? [{ title: c("Settings"), sub: c("Turn donations off or end the cause"), icon: RiSettings3Line, path: "settings" }] : []),
   ];
   const inEscrow = amount(campaign.escrow);
-  const reviewAmount = review?.kind === "release" ? `${formatStroops(review.value.amountStroops)} XLM`
-    : review?.kind === "refund" ? `${formatStroops(review.value.amountStroops)} XLM` : null;
+  const exactAmount = (stroops: string) => asset === "USDC" ? formatUsdcExact(stroops) : `${formatStroops(stroops)} XLM`;
+  const reviewAmount = review?.kind === "release" ? exactAmount(review.value.amountStroops)
+    : review?.kind === "refund" ? exactAmount(review.value.amountStroops) : null;
   const reviewFee = review?.kind === "proof" ? review.value.feeStroops
     : review?.kind === "release" ? review.value.feeStroops : review?.kind === "refund" ? review.value.feeStroops : "0";
   const missing = causeV2ClaimMissing(campaign, kycOpen);
@@ -422,6 +432,13 @@ export default function CauseV2ManageScreen({ routeId: routeIdProp, campaign: in
   const ownerLine = (text: string) => view && !view.owner ? <p className={styles.hint}>{text}</p> : null;
 
   const cta = (children: ReactNode) => frame ? createPortal(<div className={styles.cta}>{children}</div>, frame) : null;
+  // DESIGN PR-08: a USDC cause whose payout wallet can't receive USDC yet would fail at its first claim. Say so early,
+  // with the way to fix it; creating, donating and managing go on as usual.
+  const usdcWarning = asset === "USDC" && payoutUsdcWarning ? <section className={styles.card} role="status" data-testid="cause-payout-usdc-warning">
+    <h2 className={styles.cardTitle}>{causeUsdcLineText(locale, CAUSE_USDC_NOTES.payoutWarning)}</h2>
+    <p className={styles.intro}>{causeUsdcLineText(locale, CAUSE_USDC_NOTES.payoutWarningBody)}</p>
+    <a className={styles.secondaryButton} href={ENABLE_USDC_HREF}>{causeUsdcLineText(locale, CAUSE_USDC_NOTES.enableUsdc)}</a>
+  </section> : null;
 
   return <>
     <main className={styles.screen}>
@@ -430,12 +447,14 @@ export default function CauseV2ManageScreen({ routeId: routeIdProp, campaign: in
         <section className={styles.card}>
           <h2 className={`${styles.hubTitle} sl-cause-title`}>{campaign.title}</h2>
           <p className={styles.standing}>{c(standing(campaign))}</p>
-          <div className={styles.goalLine}><span>{c("Goal")}</span><span>{goalUsdCents !== null ? `${formatUsdCents(goalUsdCents).slice(1)} USDC` : `${formatStroops(campaign.goal)} XLM`}</span></div>
+          <div className={styles.goalLine}><span>{c("Goal")}</span><span>{goalUsdCents !== null ? `${formatUsdCents(goalUsdCents).slice(1)} USDC`
+            : asset === "USDC" ? `${formatUsdcExact(campaign.goal).slice(1)} USDC` : `${formatStroops(campaign.goal)} XLM`}</span></div>
           <div className={styles.progress} role="img" aria-label={c("{percent} of goal", { percent: `${goalPercent.toFixed(2)}%` })}><span style={{ width: `${goalPercent}%` }} /></div>
           <p className={styles.progressLabel}>{BigInt(campaign.netTotal) === 0n ? c("0 USDC raised · No donors yet")
             : c("{percent} of goal · {raised} raised", { percent: `${goalPercent.toFixed(2)}%`, raised: raised.primary })}</p>
           {BigInt(campaign.netTotal) > 0n && raised.secondary && <p className={styles.exactLine}>{c("{amount} raised", { amount: raised.secondary })}</p>}
         </section>
+        {usdcWarning}
         <div className={styles.shareSlot}><button type="button" className={styles.primaryButton} onClick={() => void share()}>{c("Share")}</button></div>
         <section className={styles.navRows} aria-label={c("Cause management")}>
           {hubRows.map(({ title, sub, detail, info, icon: Icon, path }) => <button key={path} type="button" className={styles.navRow}
@@ -477,6 +496,7 @@ export default function CauseV2ManageScreen({ routeId: routeIdProp, campaign: in
       </>}
 
       {section === "payout" && <>
+        {usdcWarning}
         <section className={styles.card}>
           <h2 className={`${styles.cardTitle} sl-cause-title`}>{campaign.title}</h2>
           <div className={styles.stats}>

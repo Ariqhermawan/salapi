@@ -20,6 +20,7 @@ import { useGoBack } from "@/lib/ui/useGoBack";
 import { useExitFlow } from "@/lib/ui/useExitFlow";
 import { FLOW_EXITS } from "@/lib/flow-exit";
 import { causeOrganizerCopy, causeOrganizerText, type CauseOrganizerCopy } from "@/lib/i18n/cause-organizer";
+import { usdcUnitsToCents, usdcUnitsToCentsExact } from "@/lib/usdc-money";
 import { causeV2CheckEdit, causeV2ConfirmGoalEdit, causeV2ConfirmMetadataEdit, causeV2CreateCoverEditTicket,
   causeV2DiscardCoverEditAsset, causeV2PendingEdit, causeV2PrepareGoalEdit, causeV2PrepareMetadataEdit } from "@/app/cause-v2-edit-actions";
 import PrototypeDoodle from "./PrototypeDoodle";
@@ -68,11 +69,13 @@ function parseCents(text: string): number | null {
   return Number(whole) * 100 + Number(fraction.padEnd(2, "0"));
 }
 
-export default function CauseV2EditScreen({ routeId: routeIdProp, campaign, section, goalUsdCents, payoutUsername, story, owner }: {
+export default function CauseV2EditScreen({ routeId: routeIdProp, campaign, section, goalUsdCents, payoutUsername, story, owner, asset = "XLM" }: {
   /** The cause in full (`v2-5`, `v3-5`) for every edit, link and flash note [C2]. */
   routeId: string;
   campaign: CauseV2Campaign; section: "edit" | "goal"; goalUsdCents: number | null; payoutUsername: string | null; story: string | null;
   owner: boolean;
+  /** The cause's asset (its deployment's). A USDC goal is exact: what donors gave is read in cents, with no quote. */
+  asset?: "XLM" | "USDC";
 }) {
   const router = useRouter();
   const { locale } = useT();
@@ -196,8 +199,10 @@ export default function CauseV2EditScreen({ routeId: routeIdProp, campaign, sect
   }
 
   const goalCents = parseCents(goalText);
-  const raisedUsd = estimateUsdc(campaign.netTotal, prices);
-  const raisedCents = raisedUsd === null ? null : Math.round(raisedUsd * 100);
+  const raisedUsd = asset === "USDC" ? null : estimateUsdc(campaign.netTotal, prices);
+  // USDC: the smallest whole-cent goal that is not under what donors gave (the server checks the exact units again).
+  const raisedCents = asset === "USDC" ? Number(usdcUnitsToCents(campaign.netTotal, "floor")
+    + (usdcUnitsToCentsExact(campaign.netTotal) === null ? 1n : 0n)) : raisedUsd === null ? null : Math.round(raisedUsd * 100);
   const goalProblem = goalText === "" ? null
     : goalCents === null || goalCents < 100 ? c("Enter a goal of at least $1.")
       : raisedCents !== null && goalCents < raisedCents ? c("Donors already gave {amount}. Set the goal at or above that.", { amount: formatUsdCents(raisedCents) })
