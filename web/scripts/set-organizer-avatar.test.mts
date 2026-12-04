@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import sharp from "sharp";
 import { Keypair } from "@stellar/stellar-sdk";
-import { ACCOUNT_AVATAR_BUCKET, ACCOUNT_AVATAR_HIDDEN_KEY, ACCOUNT_AVATAR_METADATA_KEY } from "../lib/account-photo.ts";
+import { ACCOUNT_AVATAR_BUCKET, ACCOUNT_AVATAR_METADATA_KEY } from "../lib/account-photo.ts";
 import { USERNAME_REGISTRY, parseAvatarArgs, runSetOrganizerAvatar, type AvatarAdmin, type AvatarDeps } from "./set-organizer-avatar.mts";
 
 // The admin script's rules with every network boundary replaced (registry, public.wallets, Auth, Storage).
@@ -21,8 +21,8 @@ type Fixture = {
 function harness(fixture: Fixture = {}, withAdmin = true) {
   const calls: string[] = [];
   const logs: string[] = [];
-  let metadata: Record<string, unknown> = { username: "primelendrow", salapi_receipt_photo_consent: false, theme: { mode: "light" },
-    [ACCOUNT_AVATAR_METADATA_KEY]: oldPath, [ACCOUNT_AVATAR_HIDDEN_KEY]: true, ...(fixture.user ?? {}) };
+  let metadata: Record<string, unknown> = { username: "someuser", salapi_receipt_photo_consent: false, theme: { mode: "light" },
+    [ACCOUNT_AVATAR_METADATA_KEY]: oldPath, ...(fixture.user ?? {}) };
   const userRecord = () => fixture.user === null ? null
     : { id: ownerId, email: SECRET_EMAIL, is_anonymous: false, ...(fixture.user ?? {}), user_metadata: structuredClone(metadata) };
   const updates: Record<string, unknown>[] = [];
@@ -58,7 +58,7 @@ function harness(fixture: Fixture = {}, withAdmin = true) {
   };
   const deps: AvatarDeps = {
     async resolveUsername(name) { calls.push(`resolve:${name}`); return fixture.registry ? fixture.registry[name] ?? null : wallet; },
-    async usernameOf(address) { calls.push(`username_of:${address}`); return fixture.back === undefined ? "primelendrow" : fixture.back; },
+    async usernameOf(address) { calls.push(`username_of:${address}`); return fixture.back === undefined ? "someuser" : fixture.back; },
     admin: withAdmin ? admin : null,
     readPhoto: () => photo,
     uuid: () => newUuid,
@@ -73,11 +73,11 @@ test.before(async () => {
     .withMetadata({ exif: { IFD0: { Copyright: "exif-marker" } } }).toBuffer();
 });
 
-const run = (h: ReturnType<typeof harness>, execute: boolean) => runSetOrganizerAvatar({ username: "primelendrow", photo: "./avatar.jpg", execute }, h.deps);
+const run = (h: ReturnType<typeof harness>, execute: boolean) => runSetOrganizerAvatar({ username: "someuser", photo: "./avatar.jpg", execute }, h.deps);
 
 test("arguments: dry run unless --execute, @ and case are normalized, anything else is refused", () => {
-  assert.deepEqual(parseAvatarArgs(["--username", "@PrimeLendrow", "--photo", "a.jpg"]), { username: "primelendrow", photo: "a.jpg", execute: false });
-  assert.equal(parseAvatarArgs(["--execute", "--username", "carlovaldez", "--photo", "b.jpg"]).execute, true);
+  assert.deepEqual(parseAvatarArgs(["--username", "@SomeUser", "--photo", "a.jpg"]), { username: "someuser", photo: "a.jpg", execute: false });
+  assert.equal(parseAvatarArgs(["--execute", "--username", "otheruser", "--photo", "b.jpg"]).execute, true);
   for (const argv of [[], ["--username", "ab", "--photo", "a.jpg"], ["--username", "ok_name"], ["--username", "ok_name", "--photo"],
     ["--username", "ok_name", "--photo", "a.jpg", "--force"], ["--username", "bad-name", "--photo", "a.jpg"]])
     assert.throws(() => parseAvatarArgs(argv), Error, argv.join(" "));
@@ -91,7 +91,7 @@ test("the registry contract is the app's own", () => {
 test("a dry run resolves registry → wallet → account and processes the photo, but writes nothing", async () => {
   const h = harness();
   assert.deepEqual(await run(h, false), { ok: true, executed: false });
-  assert.deepEqual(h.calls, ["resolve:primelendrow", `username_of:${wallet}`, "from:wallets", `getUser:${ownerId}`]);
+  assert.deepEqual(h.calls, ["resolve:someuser", `username_of:${wallet}`, "from:wallets", `getUser:${ownerId}`]);
   assert.deepEqual(h.updates, []); assert.deepEqual(h.uploads, []);
   const out = h.logs.join("\n");
   assert.match(out, /DRY RUN/); assert.match(out, /JPEG 512×512/); assert.match(out, new RegExp(`would upload account-avatars/${ownerId}/${newUuid}\\.jpg`));
@@ -99,7 +99,7 @@ test("a dry run resolves registry → wallet → account and processes the photo
 
   const bare = harness({}, false);
   assert.deepEqual(await run(bare, false), { ok: true, executed: false });
-  assert.deepEqual(bare.calls, ["resolve:primelendrow", `username_of:${wallet}`]);
+  assert.deepEqual(bare.calls, ["resolve:someuser", `username_of:${wallet}`]);
   await assert.rejects(run(harness({}, false), true), /needs NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY/);
 });
 
@@ -108,14 +108,14 @@ test("execute: the app's pipeline, a private owner path, a merge that keeps ever
   const result = await run(h, true);
   const path = `${ownerId}/${newUuid}.jpg`;
   assert.deepEqual(result, { ok: true, executed: true, path });
-  assert.deepEqual(h.calls, ["resolve:primelendrow", `username_of:${wallet}`, "from:wallets", `getUser:${ownerId}`,
+  assert.deepEqual(h.calls, ["resolve:someuser", `username_of:${wallet}`, "from:wallets", `getUser:${ownerId}`,
     `upload:${path}`, `sign:${path}`, `getUser:${ownerId}`, `update:${ownerId}`, `getUser:${ownerId}`, `remove:${oldPath}`]);
   const stored = await sharp(h.uploads[0].body).metadata();
   assert.equal(stored.format, "jpeg"); assert.equal(stored.width, 512); assert.equal(stored.height, 512); assert.equal(stored.exif, undefined);
   assert.ok(h.uploads[0].body.length <= 512 * 1024); assert.equal(h.uploads[0].body.includes(Buffer.from("exif-marker")), false);
-  assert.deepEqual(h.updates, [{ username: "primelendrow", salapi_receipt_photo_consent: false, theme: { mode: "light" },
-    [ACCOUNT_AVATAR_METADATA_KEY]: path, [ACCOUNT_AVATAR_HIDDEN_KEY]: null }]);
-  assert.deepEqual(h.metadata(), { username: "primelendrow", salapi_receipt_photo_consent: false, theme: { mode: "light" }, [ACCOUNT_AVATAR_METADATA_KEY]: path });
+  assert.deepEqual(h.updates, [{ username: "someuser", salapi_receipt_photo_consent: false, theme: { mode: "light" },
+    [ACCOUNT_AVATAR_METADATA_KEY]: path }]);
+  assert.deepEqual(h.metadata(), { username: "someuser", salapi_receipt_photo_consent: false, theme: { mode: "light" }, [ACCOUNT_AVATAR_METADATA_KEY]: path });
   const out = h.logs.join("\n");
   assert.doesNotMatch(out, /private\.invalid|token|secret-token|sign\/account-avatars/);
   assert.match(out, /deleted the previous photo/);

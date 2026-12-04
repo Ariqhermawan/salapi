@@ -238,10 +238,11 @@ test("restore calls the server-bound owner and changes to Google only after pers
   assert.equal(h.render().profile?.source, "google"); assert.equal(h.render().message, "restored"); h.cleanup?.();
 });
 
-test("Remove photo calls the server-bound owner and shows initials only after persistence confirmation", async () => {
-  const h = hookHarness(); await flush(); h.reads[0].resolve({ ok: true, profile: profile() }); await flush();
-  const removed = h.render().remove(); h.render().remove(); assert.deepEqual(h.calls.removes, [ownerId]); assert.equal(h.render().profile?.source, "google");
-  h.remove.resolve({ ok: true, profile: { ...profile(), photoUrl: null, source: "initials" } }); await removed;
+test("Remove photo (an account without a Google photo) calls the server-bound owner and shows initials only after persistence confirmation", async () => {
+  const custom = { ...profile(), googlePhotoUrl: null, source: "custom" as const, photoUrl: "https://project.supabase.co/owned.jpg" };
+  const h = hookHarness(); await flush(); h.reads[0].resolve({ ok: true, profile: custom }); await flush();
+  const removed = h.render().remove(); h.render().remove(); assert.deepEqual(h.calls.removes, [ownerId]); assert.equal(h.render().profile?.source, "custom");
+  h.remove.resolve({ ok: true, profile: { ...custom, photoUrl: null, source: "initials" } }); await removed;
   assert.equal(h.render().profile?.source, "initials"); assert.equal(h.render().profile?.photoUrl, null); assert.equal(h.render().message, "removed"); h.cleanup?.();
 });
 
@@ -280,15 +281,19 @@ for (const locale of LOCALES) {
     const c = accountPhotoCopy(locale);
     const html = renderToStaticMarkup(React.createElement(exports.default, { photo: { profile: { ...profile(), source: "custom" }, status: "ready", pending: false,
       message: "storage_unavailable", code: null, upload: forbidden, restore: forbidden, reload: forbidden } }));
-    assert.ok(html.includes(c.upload)); assert.ok(html.includes(c.restore)); assert.ok(html.includes(c.remove)); assert.ok(html.includes(c.storage_unavailable)); assert.ok(!html.includes(c.saved));
+    assert.ok(html.includes(c.upload)); assert.ok(html.includes(c.restore)); assert.ok(!html.includes(c.remove)); assert.ok(html.includes(c.storage_unavailable)); assert.ok(!html.includes(c.saved));
     assert.ok(html.includes(c.description.replaceAll("'", "&#x27;"))); assert.match(html, /accept="image\/jpeg,image\/png,image\/webp"/); assert.match(html, /role="alert"/);
     const render = (source: photoHelpers.AccountPhoto["source"], googlePhotoUrl: string | null) => renderToStaticMarkup(React.createElement(exports.default, { photo: {
       profile: { ...profile(), source, googlePhotoUrl, photoUrl: source === "initials" ? null : "https://fixture.invalid/p.jpg" }, status: "ready", pending: false,
       message: null, code: null, upload: forbidden, restore: forbidden, remove: forbidden, reload: forbidden } }));
-    // Google in use: no "Use Google photo"; initials: nothing to remove; no Google photo: nothing to restore.
-    assert.ok(!render("google", profile().googlePhotoUrl).includes(c.restore)); assert.ok(render("google", profile().googlePhotoUrl).includes(c.remove));
-    assert.ok(render("initials", profile().googlePhotoUrl).includes(c.restore)); assert.ok(!render("initials", profile().googlePhotoUrl).includes(c.remove));
+    // A photo is always shown (owner decision, 4 Dec 2026), so nothing hides one. A chosen photo is undone by "Use Google
+    // photo" when there is one, otherwise by "Remove photo" (initials, as there is no other photo). Google in use or
+    // initials: nothing to undo.
+    assert.ok(render("custom", profile().googlePhotoUrl).includes(c.restore)); assert.ok(!render("custom", profile().googlePhotoUrl).includes(c.remove));
     assert.ok(!render("custom", null).includes(c.restore)); assert.ok(render("custom", null).includes(c.remove));
+    for (const source of ["google", "initials"] as const) for (const google of [profile().googlePhotoUrl, null]) {
+      assert.ok(!render(source, google).includes(c.restore), `${source} ${google}`); assert.ok(!render(source, google).includes(c.remove), `${source} ${google}`);
+    }
   });
 }
 

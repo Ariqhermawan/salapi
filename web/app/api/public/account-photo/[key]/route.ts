@@ -3,21 +3,26 @@ import { readPublicAccountPhotoImage } from "@/lib/server/publicAccountPhoto";
 
 export const dynamic = "force-dynamic";
 const base = { "X-Content-Type-Options": "nosniff", "Cross-Origin-Resource-Policy": "same-origin" };
-// Brief caches only, so a changed or removed photo is gone within about a minute: the edge keeps a copy 10 s (30 s
-// while it refreshes), a browser 60 s. `v` changes with the photo, so a new photo is a new URL.
-const cached = { "Vercel-CDN-Cache-Control": "max-age=10, stale-while-revalidate=20" };
+/** Exactly `?v=<16 characters>`, spelled one way only, so every viewer of one photo shares one edge copy. */
+const QUERY = /^\?v=[A-Za-z0-9_-]{16}$/;
+// `v` names one exact photo and only the account's current `v` is served (lib/server/publicAccountPhoto.ts): a changed
+// photo is a new URL, and an old or made-up `v` is a 404. The bytes of a URL never change, so a browser keeps them a
+// day and Vercel's edge an hour (after a photo change the old URL's edge copy is gone within the hour).
+const kept = { "Cache-Control": "public, max-age=86400, immutable", "Vercel-CDN-Cache-Control": "max-age=3600" };
+const notKept = { ...base, "Cache-Control": "no-store" };
 
-/** A Salapi account's profile photo, by wallet or registered @username: a re-encoded 256 px JPEG, or 404 for none. */
+/** A Salapi account's profile photo, by wallet or registered @username and its current `v`: a re-encoded 256 px JPEG,
+ *  404 for none (no account, no photo, or not its current `v`), 503 when that cannot be told. */
 export async function GET(request: Request, { params }: { params: Promise<{ key: string }> }) {
   const { key } = await params;
-  const query = new URL(request.url).searchParams;
-  if (!publicAccountPhotoKey(key) || [...query.keys()].some(name => name !== "v") || query.getAll("v").length > 1)
-    return new Response(null, { status: 404, headers: { ...base, "Cache-Control": "no-store" } });
-  const image = await readPublicAccountPhotoImage(key);
+  const { search, searchParams } = new URL(request.url);
+  if (!publicAccountPhotoKey(key) || !QUERY.test(search)) return new Response(null, { status: 404, headers: notKept });
+  const image = await readPublicAccountPhotoImage(key, searchParams.get("v") ?? "");
   if (image.status === "ok") {
-    return new Response(new Uint8Array(image.bytes), { headers: { ...base, ...cached, "Content-Type": "image/jpeg",
-      "Content-Length": String(image.bytes.length), "Cache-Control": "public, max-age=60" } });
+    return new Response(new Uint8Array(image.bytes), { headers: { ...base, "Content-Type": "image/jpeg",
+      "Content-Length": String(image.bytes.length),
+      // A Google photo standing in for a custom photo Storage could not serve: briefly, and never in a shared cache.
+      ...(image.fallback ? { "Cache-Control": "private, max-age=60" } : kept) } });
   }
-  return new Response(null, { status: image.status === "none" ? 404 : 503,
-    headers: { ...base, "Cache-Control": "no-store", ...(image.status === "none" ? cached : {}) } });
+  return new Response(null, { status: image.status === "none" ? 404 : 503, headers: notKept });
 }

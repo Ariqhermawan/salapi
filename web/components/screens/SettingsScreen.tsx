@@ -250,14 +250,16 @@ export default function SettingsScreen({ version }: { version?: string } = {}) {
       {loadError ? <p role="alert" className={styles.loadError}>{c[loadError]}</p> : null}
 
       <section className={styles.profile} data-profile-state={profileStatus} aria-busy={profileStatus === "loading"} aria-label={c.accountDetails}>
-        {profileStatus === "loading" || profileStatus === "error"
-          ? <span className={styles.profileAvatarPlaceholder} aria-hidden="true" />
-          // Tapping the photo changes it (the edit badge says so); only a verified account photo can be edited.
-          : signedIn ? photoEditable ? <button type="button" className={styles.avatarButton} aria-haspopup="dialog"
+        {/* Tapping the photo changes it (the edit badge says so). Only a verified account photo can be edited, and that
+            does not wait for the username registry: a registry outage never locks the photo everyone sees. */}
+        {photoEditable ? <button type="button" className={styles.avatarButton} aria-haspopup="dialog"
             aria-label={accountPhotoCopy(locale).edit} onClick={() => setPhotoOpen(true)} disabled={signOutPending} data-testid="you-photo-edit">
             <AccountAvatar name={avatarName} photoUrl={avatarPhoto} size={44} alt={accountPhotoCopy(locale).alt} />
             <span className={styles.avatarBadge} aria-hidden="true"><RiPencilFill size={11} /></span>
-          </button> : <AccountAvatar name={avatarName} photoUrl={avatarPhoto} size={44} alt={accountPhotoCopy(locale).alt} />
+          </button>
+          : profileStatus === "loading" || profileStatus === "error"
+          ? <span className={styles.profileAvatarPlaceholder} aria-hidden="true" />
+          : signedIn ? <AccountAvatar name={avatarName} photoUrl={avatarPhoto} size={44} alt={accountPhotoCopy(locale).alt} />
             // A guest has no name to take a letter from, so it is a person mark, never an invented initial (You57).
             : <span className={styles.guestMark} data-account-mark="guest" aria-hidden="true"><RiUser3Line size={20} /></span>}
         <span className={styles.profileCopy}>

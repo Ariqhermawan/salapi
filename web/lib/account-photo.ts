@@ -2,8 +2,6 @@ import type { User } from "@supabase/supabase-js";
 
 export const ACCOUNT_AVATAR_BUCKET = "account-avatars";
 export const ACCOUNT_AVATAR_METADATA_KEY = "salapi_avatar_path";
-/** Set (true) only by "Remove photo": the account shows initials, never its custom or Google photo. */
-export const ACCOUNT_AVATAR_HIDDEN_KEY = "salapi_avatar_hidden";
 // Stay below Next's default 1 MB Server Action request limit, including multipart overhead.
 export const ACCOUNT_AVATAR_MAX_BYTES = 512 * 1024;
 export const ACCOUNT_AVATAR_MIME_TYPES = ["image/jpeg", "image/png", "image/webp"] as const;
@@ -34,13 +32,12 @@ export function googleAccountPhoto(user: Pick<User, "identities">): string | nul
   return null;
 }
 
-/** The photo other people see for an account: its custom photo, else its Google photo, else initials. "Remove photo"
- *  (`ACCOUNT_AVATAR_HIDDEN_KEY`) shows initials even when a Google photo exists. Display data only, never an
- *  authorization claim; the custom path is validated against the account's own id. */
+/** The photo other people see for an account: its custom photo, else its Google photo, else initials. A photo is always
+ *  shown (owner decision, 4 Dec 2026): there is no setting that hides it, so initials mean the account has no photo at
+ *  all. Display data only, never an authorization claim; the custom path is validated against the account's own id. */
 export type AccountPhotoSource = { kind: "custom"; path: string; google: string | null } | { kind: "google"; url: string } | { kind: "initials" };
 export function accountPhotoSource(user: Pick<User, "id" | "identities" | "user_metadata">): AccountPhotoSource {
   const metadata: Record<string, unknown> = user.user_metadata ?? {};
-  if (metadata[ACCOUNT_AVATAR_HIDDEN_KEY] === true) return { kind: "initials" };
   const path = ownedAccountPhotoPath(metadata[ACCOUNT_AVATAR_METADATA_KEY], user.id);
   const google = googleAccountPhoto(user);
   return path ? { kind: "custom", path, google } : google ? { kind: "google", url: google } : { kind: "initials" };

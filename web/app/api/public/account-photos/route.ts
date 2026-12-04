@@ -1,5 +1,5 @@
 import { parsePublicAccountPhotoWallets } from "@/lib/public-account-photo";
-import { readPublicAccountPhotos } from "@/lib/server/publicAccountPhoto";
+import { readNamedAccountPhotos } from "@/lib/server/publicAccountPhoto";
 
 export const dynamic = "force-dynamic";
 const headers = { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" };
@@ -8,14 +8,16 @@ const headers = { "Cache-Control": "no-store", "X-Content-Type-Options": "nosnif
 // serves everyone. Only complete answers are kept.
 const edge = { ...headers, "Vercel-CDN-Cache-Control": "max-age=10, stale-while-revalidate=20" };
 
-/** `?wallets=G…,G…` (1–24): which of these wallets' Salapi accounts have a profile photo, and its URL. Read after a
- *  screen's own data (cards draw with initials first), so it never delays the catalog. */
+/** `?wallets=G…,G…` (1–24): which of these wallets' Salapi accounts have a profile photo, and its URL. Only wallets
+ *  the username registry names (organizers, Send's people) are answered: a wallet alone, such as an Anonymous donor's
+ *  read off the chain, never gets a face. Read after a screen's own data (cards draw with initials first), so it never
+ *  delays the catalog. */
 export async function GET(request: Request) {
   const query = new URL(request.url).searchParams;
   const wallets = [...query.keys()].every(key => key === "wallets") && query.getAll("wallets").length === 1
     ? parsePublicAccountPhotoWallets(query.get("wallets")) : null;
   if (!wallets) return Response.json({ ok: false, error: "Invalid account photo request." }, { status: 400, headers });
-  const { complete, photos } = await readPublicAccountPhotos(wallets);
+  const { complete, photos } = await readNamedAccountPhotos(wallets);
   if (!complete) return Response.json({ ok: false, error: "Account photos are unavailable." }, { status: 503, headers });
   return Response.json({ ok: true, photos: Object.fromEntries(photos) }, { headers: edge });
 }

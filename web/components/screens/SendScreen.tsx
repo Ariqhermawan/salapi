@@ -475,7 +475,7 @@ export default function SendScreen({ initialTo, harnessBalance = null }: {
     return () => clearTimeout(timer);
   }, [shareStatus]);
 
-  // A recent recipient shows their photo when they allow it (Send46.tsx row), asked once per person.
+  // A recent recipient shows their profile photo (Send46.tsx row), asked once per person.
   const requestedPhotos = useRef(new Set<string>());
   useEffect(() => {
     if (isLocalPreview) return;
@@ -726,7 +726,7 @@ export default function SendScreen({ initialTo, harnessBalance = null }: {
               </dl>
               <p>{isLocalPreview ? m("This recipient is an example. Confirming shows a local receipt only.") : m("A registered username could still be the wrong person. Match this username and wallet with your recipient before confirming.")}</p>
               {!isLocalPreview ? <small>{m("This review expires in 2 minutes. If it expires, review the transfer again.")}</small> : null}
-              {!isLocalPreview ? <details className={styles.photoNote}><summary>{m("About profile photos")}</summary><p>{photoLoading ? m("Loading the permitted account photo…") : m("Photos appear only when available and permitted by their owner. Otherwise, initials are shown. A photo is not proof of identity.")}</p></details> : null}
+              {!isLocalPreview ? <details className={styles.photoNote}><summary>{m("About profile photos")}</summary><p>{photoLoading ? m("Loading their profile photo…") : m("A Salapi account shows its profile photo; without one, initials are shown. A photo is not proof of identity.")}</p></details> : null}
               </div>
             </details>
             </article>

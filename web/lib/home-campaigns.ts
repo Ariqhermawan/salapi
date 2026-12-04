@@ -1,4 +1,5 @@
 import { publicAccountPhotoUrl } from "./public-account-photo.ts";
+import { organizerRating, type RatingTotals } from "./organizer-rating.ts";
 
 /** The projection used by Home from the verified Cause catalogs. */
 export type HomePublicDonation = {
@@ -21,10 +22,16 @@ export type HomeCause = {
   recentDonorCount: number | null;
   recentDonors?: HomePublicDonation[];
   /** Who runs the cause, for the peek's organizer row (prototype `CauseOrganizer`): the verified creator wallet, the
-   *  registry @username (null when none) and the place. Absent when the catalog row does not carry them. */
+   *  registry @username (null when none), the place and, once Home has the whole catalog, the organizer's rating over
+   *  all of their causes (as Causes cards show it). Absent when the catalog row does not carry them. */
   organizer?: HomeCauseOrganizer;
 };
-export type HomeCauseOrganizer = { wallet: string; handle: string | null; place: string };
+export type HomeCauseOrganizer = {
+  wallet: string; handle: string | null; place: string;
+  /** This cause's own rating totals, summed per organizer into `rating` (`withOrganizerRatings`). */
+  ratings?: RatingTotals;
+  rating?: { figure: string | null; count: number };
+};
 
 export type HomeCauseCatalog = { causes: HomeCause[]; now: string };
 /** Whether the Causes catalog ("See all") lists any cause at all, open or not: true or false once known, null when
@@ -78,12 +85,33 @@ function homeCause(value: unknown): value is HomeCause {
       && Number.isSafeInteger(value.recentDonorCount) && value.recentDonorCount >= 0);
 }
 
+function ratingTotals(value: unknown): RatingTotals | undefined {
+  return record(value) && Number.isSafeInteger(value.count) && Number.isSafeInteger(value.sum)
+    && (value.count as number) >= 0 && (value.sum as number) >= 0 ? { count: value.count as number, sum: value.sum as number } : undefined;
+}
+
 /** The organizer fields the catalog row carries, checked, or undefined. */
 function homeOrganizer(value: Record<string, unknown>): HomeCauseOrganizer | undefined {
   const { creatorWallet: wallet, creatorUsername: handle, location: place } = value;
+  const ratings = ratingTotals(value.ratings);
   return typeof wallet === "string" && /^G[A-Z2-7]{55}$/.test(wallet)
     && (handle === null || handle === undefined || typeof handle === "string" && /^[a-z0-9_]{3,32}$/.test(handle))
-    && typeof place === "string" && place.length <= 60 ? { wallet, handle: handle ?? null, place } : undefined;
+    && typeof place === "string" && place.length <= 60 ? { wallet, handle: handle ?? null, place, ...(ratings ? { ratings } : {}) } : undefined;
+}
+
+/** Each organizer's rating over all of their causes in the catalog (the Causes cards' rule, `catalogCauseViews`). */
+export function withOrganizerRatings(causes: HomeCause[]): HomeCause[] {
+  const totals = new Map<string, RatingTotals[]>();
+  for (const cause of causes) if (cause.organizer?.ratings) {
+    totals.set(cause.organizer.wallet, [...totals.get(cause.organizer.wallet) ?? [], cause.organizer.ratings]);
+  }
+  return causes.map(cause => {
+    if (!cause.organizer) return cause;
+    const { wallet, handle, place } = cause.organizer;
+    const organizer = { wallet, handle, place };
+    const all = totals.get(wallet);
+    return { ...cause, organizer: all ? { ...organizer, rating: organizerRating(all) } : organizer };
+  });
 }
 
 /** Home keeps only the fields it shows: whatever else a catalog row carries never reaches the screen. */
@@ -156,7 +184,7 @@ export function readPublicHomeCauses(abort: AbortSignal) {
   });
   const v2 = readHomeCauseV2Pages(signal);
   return Promise.all([v1, v2]).then(([legacy, current]) => ({
-    causes: [...legacy.causes, ...current.causes]
+    causes: withOrganizerRatings([...legacy.causes, ...current.causes])
       .sort((a, b) => descending(BigInt(a.createdAt), BigInt(b.createdAt))),
     now: BigInt(legacy.now) >= BigInt(current.now) ? legacy.now : current.now,
   }));

@@ -1,4 +1,5 @@
 import { causeV2DonationRows } from "./cause-v2-activity.ts";
+import { publicAccountPhotoPath } from "./public-account-photo.ts";
 
 /**
  * Home's LIVE strip (prototype `LiveTicker`): the most recent confirmed Salapi donations to the open Cause v2 causes
@@ -43,8 +44,9 @@ export type CauseV2TickerReads = {
   wallets(ownerIds: string[]): Promise<unknown[]>;
   /** The username registry's current username for a wallet. */
   usernameOf(wallet: string): Promise<unknown>;
-  /** Public profile photo URLs of donors shown by @username, from @username → their verified wallet. */
-  photos?(named: ReadonlyMap<string, string>): Promise<ReadonlyMap<string, string>>;
+  /** The `v` of each wallet's public profile photo (wallet → v), for the wallets that have one. Asked only about the
+   *  wallets of donors who opted in, beside the registry reads; a `v` is used only for a donor the registry names. */
+  photos?(wallets: readonly string[]): Promise<ReadonlyMap<string, string>>;
 };
 
 const CAMPAIGN_ID = /^[1-9]\d{0,19}$/;
@@ -130,27 +132,33 @@ export async function readCauseV2TickerPage(ids: readonly string[], reads: Cause
   let displays: unknown[] = [];
   let wallets: unknown[] = [];
   const registered = new Map<string, string | null>();
+  let versions: Promise<ReadonlyMap<string, string>> = Promise.resolve(new Map());
   if (hashes.length) {
     displays = await reads.displays(hashes).then(value => Array.isArray(value) ? value : [], () => []);
     const owners = [...new Set(displays.flatMap(row => record(row) && row.show_username === true && typeof row.owner_id === "string"
       ? [row.owner_id] : []))];
     if (owners.length) wallets = await reads.wallets(owners).then(value => Array.isArray(value) ? value : [], () => []);
+    const candidates = namedCandidates(rows, displays, wallets);
+    // The photo lookup needs only these wallets, so it runs beside the registry reads instead of after them.
+    if (candidates.length && reads.photos) versions = reads.photos(candidates).catch(() => new Map<string, string>());
     // The registry is asked only about wallets whose donor opted in, one read per wallet.
-    await Promise.all(namedCandidates(rows, displays, wallets).map(async wallet => {
+    await Promise.all(candidates.map(async wallet => {
       const username = await reads.usernameOf(wallet).catch(() => null);
       registered.set(wallet, typeof username === "string" && USERNAME.test(username) ? username : null);
     }));
   }
   const causes = causeV2TickerCauses(open, operations, displays, wallets, registered, now);
-  // Photos only for donors shown by @username: each handle maps back to the wallet the registry verified above.
+  // Photos only for donors shown by @username: each handle maps back to the wallet the registry verified above, and the
+  // URL names the @username, never the wallet.
+  const photos = await versions;
   const walletOf = new Map([...registered].flatMap(([wallet, handle]) => handle ? [[handle, wallet] as const] : []));
-  const named = new Map(causes.flatMap(cause => cause.recentDonors.flatMap(donation => donation.display.kind === "public_handle"
-    && walletOf.has(donation.display.handle) ? [[donation.display.handle, walletOf.get(donation.display.handle)!] as const] : [])));
-  if (!named.size || !reads.photos) return { now: now.toString(), causes };
-  const photos = await reads.photos(named).catch(() => new Map<string, string>());
   for (const cause of causes) for (const donation of cause.recentDonors) {
-    const photoUrl = donation.display.kind === "public_handle" ? photos.get(donation.display.handle) : undefined;
-    if (photoUrl && donation.display.kind === "public_handle") donation.display = { ...donation.display, photoUrl };
+    if (donation.display.kind !== "public_handle") continue;
+    const wallet = walletOf.get(donation.display.handle);
+    const version = wallet ? photos.get(wallet) : undefined;
+    if (!version) continue;
+    try { donation.display = { ...donation.display, photoUrl: publicAccountPhotoPath(donation.display.handle, version) }; }
+    catch { /* Initials. */ }
   }
   return { now: now.toString(), causes };
 }

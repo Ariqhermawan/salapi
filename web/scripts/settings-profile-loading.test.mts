@@ -62,7 +62,7 @@ const forbidden = () => { throw new Error("Unexpected external or mutation bound
 
 function loadScreen({
   locale = "en", preview = false, configured = true, clientThrows = false, hooks = React,
-  settingsHandle = forbidden, walletState = forbidden, getUser = forbidden, routerPush = forbidden,
+  settingsHandle = forbidden, walletState = forbidden, getUser = forbidden, routerPush = forbidden, accountPhoto,
 }: {
   locale?: Locale;
   preview?: boolean;
@@ -73,6 +73,7 @@ function loadScreen({
   walletState?: () => Promise<WalletResult>;
   getUser?: () => Promise<AuthResult>;
   routerPush?: (path: string) => void;
+  accountPhoto?: { status: string; profile: unknown };
 } = {}) {
   const screen = {} as { default: React.ComponentType };
   const box = (props: Record<string, unknown>) => React.createElement("div", null,
@@ -104,7 +105,7 @@ function loadScreen({
       if (dependency === "@/components/I18nProvider") return { useT: () => ({ locale, currency: "en", currencyPref: "en", t: (key: string) => translate(locale, key) }) };
       if (dependency === "@/components/AccountAvatar") return { default: kit.Avatar };
       if (dependency === "@/components/AccountPhotoEditor") return { default: () => null };
-      if (dependency === "@/components/useAccountPhoto") return { useAccountPhoto: () => ({ profile: null, status: "ready" }) };
+      if (dependency === "@/components/useAccountPhoto") return { useAccountPhoto: () => accountPhoto ?? { profile: null, status: "ready" } };
       if (dependency === "@/lib/i18n/account-photo") return { accountPhotoCopy };
       if (dependency === "@/lib/i18n/revamp-account") return { accountCopy, accountCurrencyName };
       if (dependency === "@/lib/i18n/revamp-campaign-discovery") return { campaignDiscoveryCopy: () => (copy: string) => copy };
@@ -132,8 +133,8 @@ function loadScreen({
 // control root hook state cells and invoke the exact effect callback captured
 // from the actual screen, then SSR its actual JSX. These are unit fixtures,
 // not proof of real Supabase authentication or browser/Android E2E behavior.
-function harness({ locale = "en", preview = false, configured = true, clientThrows = false }:
-  { locale?: Locale; preview?: boolean; configured?: boolean; clientThrows?: boolean } = {}) {
+function harness({ locale = "en", preview = false, configured = true, clientThrows = false, accountPhoto }:
+  { locale?: Locale; preview?: boolean; configured?: boolean; clientThrows?: boolean; accountPhoto?: { status: string; profile: unknown } } = {}) {
   const identity = deferred<HandleResult>();
   const wallet = deferred<WalletResult>();
   const auth = deferred<AuthResult>();
@@ -174,7 +175,7 @@ function harness({ locale = "en", preview = false, configured = true, clientThro
     },
   } as typeof React;
   const Screen = loadScreen({
-    locale, preview, configured, clientThrows, hooks,
+    locale, preview, configured, clientThrows, hooks, accountPhoto,
     settingsHandle: () => { calls.handle++; return identity.promise; },
     walletState: () => { calls.wallet++; return wallet.promise; },
     getUser: () => { calls.auth++; return auth.promise; },
@@ -504,10 +505,33 @@ test("username outage still permits the actual Account Details route, and photo 
   h.wallet.resolve({ address: PREVIEW_WALLET.address });
   await flush(); const html = h.render();
   profileState(html, "error"); assertNoDefaultIdentity(html);
+  // Without a verified account photo there is nothing to edit yet: the neutral placeholder, no edit button.
+  assert.doesNotMatch(html, /data-testid="you-photo-edit"/);
   h.openAccountDetails(); assert.deepEqual(h.routes, ["/you/account"]);
-  // The photo sheet opens from the avatar button (edit badge) once the verified account photo is loaded.
   assert.match(source, /<AccountPhotoEditor photo=\{photo\} name=\{avatarName\} \/>/);
-  assert.match(source, /aria-label=\{accountPhotoCopy\(locale\)\.edit\}/);
+});
+
+test("a username registry outage never locks the photo: the verified account photo still opens the editor", async () => {
+  const email = "fixture@example.invalid";
+  const accountPhoto = { status: "ready", profile: { ownerId: "00000000-0000-4000-8000-000000000001", email, photoUrl: null,
+    googlePhotoUrl: null, source: "initials" } };
+  for (const outcome of ["error", "loading"] as const) {
+    const h = harness({ accountPhoto }); h.render(); h.mount();
+    if (outcome === "error") h.identity.resolve({ ok: false });
+    h.auth.resolve({ data: { user: { email } } });
+    h.wallet.resolve({ address: PREVIEW_WALLET.address });
+    await flush(); const html = h.render();
+    profileState(html, outcome);
+    assert.match(html, /data-testid="you-photo-edit"/, `the avatar button renders while the username is ${outcome}`);
+    assert.ok(html.includes(`aria-label="${accountPhotoCopy("en").edit}"`));
+    assert.ok(!html.includes(`>${translate("en", "settings.claim")}<`));
+    assert.ok(!html.includes(accountCopy("en").guestAccount));
+  }
+  // A photo whose email is not the verified session's is never editable.
+  const other = harness({ accountPhoto: { ...accountPhoto, profile: { ...accountPhoto.profile, email: "someone@example.invalid" } } });
+  other.render(); other.mount(); other.identity.resolve({ ok: false }); other.auth.resolve({ data: { user: { email } } });
+  other.wallet.resolve({ address: PREVIEW_WALLET.address });
+  await flush(); assert.doesNotMatch(other.render(), /data-testid="you-photo-edit"/);
 });
 
 test("wallet failure does not overwrite a verified username or restore generic profile", async () => {

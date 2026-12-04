@@ -7,7 +7,7 @@ import { supabaseConfigured } from "@/lib/supabase/env";
 import { isLocalPreview } from "@/lib/local-preview";
 import { processAccountPhoto } from "@/lib/server/accountPhotoImage";
 import {
-  ACCOUNT_AVATAR_BUCKET, ACCOUNT_AVATAR_HIDDEN_KEY, ACCOUNT_AVATAR_METADATA_KEY,
+  ACCOUNT_AVATAR_BUCKET, ACCOUNT_AVATAR_METADATA_KEY,
   accountPhotoFileAllowed, accountPhotoSource, googleAccountPhoto, ownedAccountPhotoPath,
   type AccountPhoto, type AccountPhotoResult,
 } from "@/lib/account-photo";
@@ -30,12 +30,11 @@ async function requestOwner(expectedOwner?: string): Promise<Owner> {
   } catch (error) { return { ok: false, code: isAuthSessionMissingError(error) ? "unauthenticated" : "unavailable" }; }
 }
 
-/** The Google (or initials) profile. After "Remove photo" it is initials, while the Google photo stays offered. */
+/** The Google (or initials) profile: what everyone sees when the account has no custom photo. */
 function baseProfile(user: User): AccountPhoto {
   const googlePhotoUrl = googleAccountPhoto(user);
-  const shown = user.user_metadata?.[ACCOUNT_AVATAR_HIDDEN_KEY] === true ? null : googlePhotoUrl;
   return { ownerId: user.id, email: typeof user.email === "string" ? user.email.trim() : "",
-    photoUrl: shown, googlePhotoUrl, source: shown ? "google" : "initials" };
+    photoUrl: googlePhotoUrl, googlePhotoUrl, source: googlePhotoUrl ? "google" : "initials" };
 }
 
 async function profileFor(user: User): Promise<AccountPhoto> {
@@ -43,8 +42,7 @@ async function profileFor(user: User): Promise<AccountPhoto> {
   const source = accountPhotoSource(user);
   if (source.kind !== "custom") {
     // A saved path that does not belong to this account is reported, never followed.
-    return user.user_metadata?.[ACCOUNT_AVATAR_HIDDEN_KEY] !== true && user.user_metadata?.[ACCOUNT_AVATAR_METADATA_KEY]
-      ? { ...profile, warning: "storage_unavailable" } : profile;
+    return user.user_metadata?.[ACCOUNT_AVATAR_METADATA_KEY] ? { ...profile, warning: "storage_unavailable" } : profile;
   }
   const path = source.path;
   try {
@@ -102,10 +100,8 @@ export async function uploadAccountPhoto(expectedOwner: string, formData: FormDa
       return { ok: false, code: "storage_unavailable" };
     }
     updateStarted = true;
-    // A new photo also undoes an earlier "Remove photo".
-    const saved = await owner.supabase.auth.updateUser({ data: { [ACCOUNT_AVATAR_METADATA_KEY]: path, [ACCOUNT_AVATAR_HIDDEN_KEY]: null } });
-    if (saved.error || saved.data.user?.id !== owner.user.id || saved.data.user.user_metadata?.[ACCOUNT_AVATAR_METADATA_KEY] !== path
-      || saved.data.user.user_metadata?.[ACCOUNT_AVATAR_HIDDEN_KEY] === true) {
+    const saved = await owner.supabase.auth.updateUser({ data: { [ACCOUNT_AVATAR_METADATA_KEY]: path } });
+    if (saved.error || saved.data.user?.id !== owner.user.id || saved.data.user.user_metadata?.[ACCOUNT_AVATAR_METADATA_KEY] !== path) {
       // An interrupted Auth response can be ambiguous after persistence. Keep
       // this private object until a verified reload confirms the preference;
       // deleting it here could break a change that did reach the Auth server.
@@ -119,19 +115,26 @@ export async function uploadAccountPhoto(expectedOwner: string, formData: FormDa
   }
 }
 
+/** Drops the custom photo, so the account shows what it has without one: its Google photo, else initials. The custom
+ *  file is deleted only after the change is confirmed. No photo is ever hidden: an account with a Google photo always
+ *  shows a photo (owner decision, 4 Dec 2026). */
+async function clearCustomPhoto(owner: Extract<Owner, { ok: true }>): Promise<AccountPhotoResult> {
+  try {
+    const saved = await owner.supabase.auth.updateUser({ data: { [ACCOUNT_AVATAR_METADATA_KEY]: null } });
+    if (saved.error || saved.data.user?.id !== owner.user.id || saved.data.user.user_metadata?.[ACCOUNT_AVATAR_METADATA_KEY])
+      return { ok: false, code: "save_failed" };
+    await removePreviousPhoto(owner.user);
+    return { ok: true, profile: baseProfile(saved.data.user) };
+  } catch { return { ok: false, code: "save_failed" }; }
+}
+
+/** "Use Google photo": back from a custom photo to the account's Google photo. */
 export async function restoreGoogleAccountPhoto(expectedOwner: string): Promise<AccountPhotoResult> {
   if (typeof expectedOwner !== "string" || !expectedOwner) return { ok: false, code: "account_changed" };
   const owner = await requestOwner(expectedOwner);
   if (!owner.ok) return owner;
   if (!googleAccountPhoto(owner.user)) return { ok: false, code: "google_unavailable" };
-  try {
-    const saved = await owner.supabase.auth.updateUser({ data: { [ACCOUNT_AVATAR_METADATA_KEY]: null, [ACCOUNT_AVATAR_HIDDEN_KEY]: null } });
-    if (saved.error || saved.data.user?.id !== owner.user.id || saved.data.user.user_metadata?.[ACCOUNT_AVATAR_METADATA_KEY]
-      || saved.data.user.user_metadata?.[ACCOUNT_AVATAR_HIDDEN_KEY] === true)
-      return { ok: false, code: "save_failed" };
-    await removePreviousPhoto(owner.user);
-    return { ok: true, profile: baseProfile(saved.data.user) };
-  } catch { return { ok: false, code: "save_failed" }; }
+  return clearCustomPhoto(owner);
 }
 
 async function removePreviousPhoto(user: User) {
@@ -141,18 +144,11 @@ async function removePreviousPhoto(user: User) {
   }
 }
 
-/** "Remove photo": the account shows initials to everyone, even when it has a Google photo. The custom file is
- *  deleted after the change is confirmed; a later upload or "Use Google photo" brings a photo back. */
+/** "Remove photo", offered only to an account without a Google photo: deletes the custom upload, so people see the
+ *  initials because there is no other photo. It never hides a photo: with a Google photo the result is that photo. */
 export async function removeAccountPhoto(expectedOwner: string): Promise<AccountPhotoResult> {
   if (typeof expectedOwner !== "string" || !expectedOwner) return { ok: false, code: "account_changed" };
   const owner = await requestOwner(expectedOwner);
   if (!owner.ok) return owner;
-  try {
-    const saved = await owner.supabase.auth.updateUser({ data: { [ACCOUNT_AVATAR_METADATA_KEY]: null, [ACCOUNT_AVATAR_HIDDEN_KEY]: true } });
-    if (saved.error || saved.data.user?.id !== owner.user.id || saved.data.user.user_metadata?.[ACCOUNT_AVATAR_METADATA_KEY]
-      || saved.data.user.user_metadata?.[ACCOUNT_AVATAR_HIDDEN_KEY] !== true)
-      return { ok: false, code: "save_failed" };
-    await removePreviousPhoto(owner.user);
-    return { ok: true, profile: baseProfile(saved.data.user) };
-  } catch { return { ok: false, code: "save_failed" }; }
+  return clearCustomPhoto(owner);
 }

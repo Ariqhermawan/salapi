@@ -5,6 +5,8 @@ import { runInNewContext } from "node:vm";
 import ts from "typescript";
 import * as sdk from "@stellar/stellar-sdk";
 import * as photo from "../lib/account-photo.ts";
+import * as shared from "../lib/public-account-photo.ts";
+import * as version from "../lib/server/accountPhotoVersion.ts";
 import { XLM_ACTIVITY_ASSET, activityUsdcEquivalent, USDC_ACTIVITY_ASSET } from "../lib/wallet-activity.ts";
 import type { WalletActivityIdentity, WalletActivityItem } from "../lib/wallet-activity.ts";
 import type { MarketPriceResult } from "../lib/market-prices.ts";
@@ -13,6 +15,10 @@ const wallet = (index: number) => sdk.StrKey.encodeEd25519PublicKey(Buffer.alloc
 const address = wallet(7), other = wallet(8), unrelated = wallet(9);
 const uid = (index: number) => `00000000-0000-4000-8000-${String(index).padStart(12, "0")}`;
 const googleUrl = "https://lh3.googleusercontent.com/a/fixture=s96-c";
+// Other people only ever get Salapi's same-origin public photo URL (lib/public-account-photo.ts), never a signed Storage
+// URL, a storage path, a user id or the raw Google URL.
+const googlePhoto = (wallet: string) => shared.publicAccountPhotoPath(wallet, version.accountPhotoVersion({ kind: "google", url: googleUrl }));
+const customPhoto = (wallet: string, path: string) => shared.publicAccountPhotoPath(wallet, version.accountPhotoVersion({ kind: "custom", path, google: googleUrl }));
 const user = (id = uid(1), consent: unknown = false, metadata = {}) => ({ id, is_anonymous: false as boolean, email: "nonimaharani@fixture.invalid",
   user_metadata: { salapi_receipt_photo_consent: consent, username: "nonimaharani", ...metadata },
   identities: [{ provider: "google", identity_data: { avatar_url: googleUrl } }] });
@@ -107,6 +113,8 @@ function harness(options: { rows?: { public_key: string; user_id: string }[]; us
       if (dependency === "@/lib/supabase/admin") return { createSupabaseAdmin: () => { if (options.adminThrows) throw Error("Photo database unavailable"); return admin; } };
       if (dependency === "@/lib/supabase/env") return { SUPABASE_URL: "https://project.supabase.co" };
       if (dependency === "@/lib/account-photo") return photo;
+      if (dependency === "@/lib/public-account-photo") return shared;
+      if (dependency === "@/lib/server/accountPhotoVersion") return version;
       if (dependency === "./stellar") return { RPC_URL: "https://soroban-testnet.stellar.org", CONTRACTS: { usernameRegistry: "CDDINUQXTF6SHZN2ZJ36IT7P4YOJ3OZN3H6LTYHVCQ35YYO7YTAWM4G3" } };
       throw Error(`Forbidden identity dependency ${dependency}`);
     },
@@ -119,10 +127,10 @@ test("transfer review shows the exact mapped nonanonymous owner's photo with no 
   for (const metadata of [{}, { salapi_transfer_preview_photo_consent: false }, { salapi_receipt_photo_consent: false }]) {
     const permitted = harness({ users: { [uid(1)]: user(uid(1), false, metadata) } });
     const identity = await permitted.readTransferWalletIdentity(other);
-    assert.equal(identity?.photoUrl, googleUrl); assert.equal(identity?.handle, "verified_handle");
+    assert.equal(identity?.photoUrl, googlePhoto(other)); assert.equal(identity?.handle, "verified_handle");
     assert.equal(permitted.calls.limit, 2); assert.deepEqual(permitted.calls.auth, [uid(1)]);
   }
-  for (const current of [user(uid(2), true), { ...user(uid(1), true), is_anonymous: true }, user(uid(1), true, { salapi_avatar_hidden: true })]) {
+  for (const current of [user(uid(2), true), { ...user(uid(1), true), is_anonymous: true }]) {
     const h = harness({ users: { [uid(1)]: current } });
     assert.equal((await h.readTransferWalletIdentity(other))?.photoUrl, null); assert.deepEqual(h.calls.sign, []);
   }
@@ -134,20 +142,22 @@ test("transfer review shows the exact mapped nonanonymous owner's photo with no 
 test("receipt identity is reverse+forward registry verified, never inferred from email or editable nicknames", async () => {
   const h = harness(); const result = await h.readActivityIdentities(address, [item()]);
   assert.equal(result.find(identity => identity.address === other)?.handle, "verified_handle");
-  assert.equal(result.find(identity => identity.address === other)?.photoUrl, googleUrl);
-  assert.doesNotMatch(JSON.stringify(result), /nonimaharani|email|user_metadata|identities|user_id/);
+  assert.equal(result.find(identity => identity.address === other)?.photoUrl, googlePhoto(other));
+  assert.doesNotMatch(JSON.stringify(result), /nonimaharani|email|user_metadata|identities|user_id|googleusercontent/);
   assert.deepEqual(h.calls.registry.filter(call => call.argument === "verified_handle"), [{ method: "resolve", argument: "verified_handle" }]);
   assert.deepEqual(h.calls.sign, []);
 });
 
-test("saved photo opt-outs are not read, while Remove photo hides both the custom and the Google photo", async () => {
+test("saved photo opt-outs and a leftover hidden flag are not read: the photo always shows, and no Storage URL is signed", async () => {
+  const path = `${uid(1)}/${uid(10)}.jpg`;
   for (const consent of [undefined, false, "true", 1]) {
-    const h = harness({ users: { [uid(1)]: user(uid(1), consent, { salapi_avatar_path: `${uid(1)}/${uid(10)}.jpg` }) } });
+    const h = harness({ users: { [uid(1)]: user(uid(1), consent, { salapi_avatar_path: path }) } });
     const result = await h.readActivityIdentities(address, [item()]);
-    assert.ok(result.find(identity => identity.address === other)?.photoUrl); assert.equal(h.calls.sign.length, 1);
+    assert.equal(result.find(identity => identity.address === other)?.photoUrl, customPhoto(other, path)); assert.deepEqual(h.calls.sign, []);
   }
-  const removed = harness({ users: { [uid(1)]: user(uid(1), true, { salapi_avatar_path: `${uid(1)}/${uid(10)}.jpg`, salapi_avatar_hidden: true }) } });
-  assert.ok((await removed.readActivityIdentities(address, [item()])).every(identity => identity.photoUrl === null)); assert.deepEqual(removed.calls.sign, []);
+  const hidden = harness({ users: { [uid(1)]: user(uid(1), true, { salapi_avatar_path: path, salapi_avatar_hidden: true }) } });
+  assert.equal((await hidden.readActivityIdentities(address, [item()]))[1].photoUrl, customPhoto(other, path));
+  assert.doesNotMatch(source, /createSignedUrl|ACCOUNT_AVATAR_BUCKET|salapi_avatar_hidden/);
 });
 
 test("photos cover both confirmed transfer participants and exact recipient review", async () => {
@@ -155,9 +165,9 @@ test("photos cover both confirmed transfer participants and exact recipient revi
   delete (sender.user_metadata as Record<string, unknown>).salapi_receipt_photo_consent;
   delete (recipient.user_metadata as Record<string, unknown>).salapi_receipt_photo_consent;
   const h = harness({ rows: [{ public_key: address, user_id: uid(1) }, { public_key: other, user_id: uid(2) }], users: { [uid(1)]: sender, [uid(2)]: recipient } });
-  assert.ok((await h.readActivityIdentities(address, [item()])).every(identity => identity.photoUrl === googleUrl));
+  assert.ok((await h.readActivityIdentities(address, [item()])).every(identity => identity.photoUrl === googlePhoto(identity.address)));
   const review = harness({ users: { [uid(1)]: { ...sender } } });
-  assert.equal((await review.readTransferWalletIdentity(other))?.photoUrl, googleUrl);
+  assert.equal((await review.readTransferWalletIdentity(other))?.photoUrl, googlePhoto(other));
 });
 
 test("a receipt photo never overrides an anonymous or non-profile donation grant", async () => {
@@ -170,7 +180,7 @@ test("a receipt photo never overrides an anonymous or non-profile donation grant
 test("a verified Google account returns only the allowlisted actual photo and public identity", async () => {
   const h = harness({ users: { [uid(1)]: user(uid(1), true) } });
   const result = await h.readActivityIdentities(address, [item()]);
-  assert.equal(result.find(identity => identity.address === other)?.photoUrl, googleUrl);
+  assert.equal(result.find(identity => identity.address === other)?.photoUrl, googlePhoto(other));
   assert.deepEqual(h.calls.auth, [uid(1)]); assert.deepEqual(h.calls.sign, []);
   assert.deepEqual(Object.keys(result[1]).sort(), ["address", "handle", "photoUrl"]);
 });
@@ -183,31 +193,28 @@ test("the photo lookup starts without waiting for the optional two-step registry
   const pending = h.readActivityIdentities(address, [item()]);
   for (let index = 0; index < 18; index++) await Promise.resolve();
   assert.deepEqual(h.calls.auth, [uid(1)]);
-  assert.deepEqual(h.calls.sign, [path]);
   assert.equal(h.calls.registry.some(call => call.method === "resolve"), false, "Registry work is still pending");
   release(); const identities = await pending;
   assert.equal(identities[1].handle, "verified_handle");
-  assert.match(identities[1].photoUrl!, /\/storage\/v1\/object\/sign\/account-avatars\//);
+  assert.equal(identities[1].photoUrl, customPhoto(other, path));
 });
 
-test("private custom photo must be owned by the mapped user and signed by configured Supabase origin", async () => {
+test("a custom photo is named only when owned by the mapped user, and only by its public URL (no user id, path or signed URL)", async () => {
   const path = `${uid(1)}/${uid(10)}.jpg`;
   const h = harness({ users: { [uid(1)]: user(uid(1), true, { salapi_avatar_path: path }) } });
   const result = await h.readActivityIdentities(address, [item()]);
-  assert.match(result[1].photoUrl!, /project\.supabase\.co\/storage\/v1\/object\/sign\/account-avatars/);
-  assert.deepEqual(h.calls.sign, [path]);
+  assert.equal(result[1].photoUrl, customPhoto(other, path));
+  assert.doesNotMatch(JSON.stringify(result), new RegExp(`${uid(1)}|${uid(10)}|storage|sign|token|googleusercontent`));
+  assert.deepEqual(h.calls.sign, []);
+  // A saved path under another account's id is never followed: that account shows its Google photo.
   const foreign = harness({ users: { [uid(1)]: user(uid(1), true, { salapi_avatar_path: `${uid(2)}/${uid(10)}.jpg` }) } });
-  await foreign.readActivityIdentities(address, [item()]); assert.deepEqual(foreign.calls.sign, []);
-  for (const signUrl of ["https://evil.invalid/photo.jpg", `https://project.supabase.co/storage/v1/object/sign/account-avatars/${uid(2)}/${uid(10)}.jpg`, "javascript:alert(1)"]) {
-    const bad = harness({ users: { [uid(1)]: user(uid(1), true, { salapi_avatar_path: path }) }, signUrl });
-    assert.equal((await bad.readActivityIdentities(address, [item()]))[1].photoUrl, googleUrl);
-  }
+  assert.equal((await foreign.readActivityIdentities(address, [item()]))[1].photoUrl, googlePhoto(other));
 });
 
 test("a donation shown by @username shows the Google photo", async () => {
   const h = harness();
   const identities = await h.readActivityIdentities(address, [item()], new Map([[other, uid(1)]]));
-  assert.equal(identities[1].photoUrl, googleUrl);
+  assert.equal(identities[1].photoUrl, googlePhoto(other));
   assert.doesNotMatch(JSON.stringify(identities), /email|user_metadata|user_id|nonimaharani/);
 });
 
@@ -289,7 +296,7 @@ test("donor registry outages and the shared twelve-second deadline preserve inde
   for (let index = 0; index < 18; index++) await Promise.resolve();
   assert.deepEqual(h.calls.auth, [uid(1)]);
   release(); const result = await pending;
-  assert.equal(result[0].photoUrl, googleUrl);
+  assert.equal(result[0].photoUrl, googlePhoto(other));
   assert.equal(result[0].handle, "verified_handle");
 });
 
@@ -303,15 +310,12 @@ test("donor photo grants bind the exact account owner and never fall back to a r
   }
 });
 
-test("a named donor uses their custom account photo first and Google when Storage is unavailable", async () => {
+test("a named donor's custom photo is that photo's public URL, keyed by the donor wallet the list already shows", async () => {
   const path = `${uid(1)}/${uid(10)}.jpg`;
-  for (const signError of [false, true]) {
-    const h = harness({ users: { [uid(1)]: user(uid(1), false, { salapi_avatar_path: path }) }, signError });
-    const identities = await h.readActivityIdentities(address, [item()], new Map([[other, uid(1)]]));
-    if (signError) assert.equal(identities[1].photoUrl, googleUrl);
-    else assert.match(identities[1].photoUrl!, /\/storage\/v1\/object\/sign\/account-avatars\//);
-    assert.deepEqual(h.calls.sign, [path]);
-  }
+  const h = harness({ users: { [uid(1)]: user(uid(1), false, { salapi_avatar_path: path }) } });
+  const identities = await h.readActivityIdentities(address, [item()], new Map([[other, uid(1)]]));
+  assert.equal(identities[1].photoUrl, customPhoto(other, path));
+  assert.deepEqual(h.calls.sign, []);
 });
 
 test("stale reverse mapping, malformed handles and arbitrary provider photo URLs fail closed", async () => {
@@ -392,7 +396,7 @@ test("a slow photo DB cannot serialize the remaining receipt username verificati
 test("private Arisan photos bind mapped nonanonymous owners, with no consent setting", async () => {
   for (const consent of [true, false]) {
     const confirmed = harness({ users: { [uid(1)]: user(uid(1), consent) } });
-    assert.equal((await confirmed.readArisanWalletIdentities([other], true))[0].photoUrl, googleUrl);
+    assert.equal((await confirmed.readArisanWalletIdentities([other], true))[0].photoUrl, googlePhoto(other));
   }
   for (const current of [{ ...user(uid(1), true), is_anonymous: true }, { ...user(uid(1), true), is_anonymous: undefined }, user(uid(2), true)]) {
     const h = harness({ users: { [uid(1)]: current as ReturnType<typeof user> } });

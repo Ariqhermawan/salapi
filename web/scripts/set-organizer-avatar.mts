@@ -5,16 +5,15 @@
 //   - the image goes through the SAME pipeline as an upload in the app (lib/server/accountPhotoImage.ts: signature
 //     check, sharp decode with a pixel limit, one still frame, EXIF rotation, 512 × 512 cover crop, JPEG q85, 512 KB);
 //   - it is stored privately at account-avatars/<userId>/<uuid>.jpg, then user_metadata.salapi_avatar_path is set with
-//     admin.updateUserById, merging the account's existing metadata (no other key is dropped or changed) and clearing
-//     an earlier "Remove photo" (salapi_avatar_hidden);
+//     admin.updateUserById, merging the account's existing metadata (no other key is dropped or changed);
 //   - the previous custom photo file is deleted only after a fresh read confirms the change.
 // The photo is then shown wherever that person appears (lib/public-account-photo.ts). Nothing secret is printed:
 // no key, token, signed URL or email.
 //
 //   Dry run (default; reads only, writes nothing):
-//     node --env-file=.env.local --experimental-strip-types scripts/set-organizer-avatar.mts --username @primelendrow --photo ./primelendrow.jpg
+//     node --env-file=.env.local --experimental-strip-types scripts/set-organizer-avatar.mts --username @someuser --photo ./photo.jpg
 //   Execute:
-//     node --env-file=.env.local --experimental-strip-types scripts/set-organizer-avatar.mts --username @primelendrow --photo ./primelendrow.jpg --execute
+//     node --env-file=.env.local --experimental-strip-types scripts/set-organizer-avatar.mts --username @someuser --photo ./photo.jpg --execute
 import { createHash, randomUUID } from "node:crypto";
 import { readFileSync, statSync } from "node:fs";
 import { resolve } from "node:path";
@@ -23,7 +22,7 @@ import { isDeepStrictEqual } from "node:util";
 import { Account, Address, BASE_FEE, Contract, Networks, StrKey, TransactionBuilder, nativeToScVal, rpc, scValToNative, type xdr } from "@stellar/stellar-sdk";
 import { createClient } from "@supabase/supabase-js";
 import sharp from "sharp";
-import { ACCOUNT_AVATAR_BUCKET, ACCOUNT_AVATAR_HIDDEN_KEY, ACCOUNT_AVATAR_METADATA_KEY, ownedAccountPhotoPath } from "../lib/account-photo.ts";
+import { ACCOUNT_AVATAR_BUCKET, ACCOUNT_AVATAR_METADATA_KEY, ownedAccountPhotoPath } from "../lib/account-photo.ts";
 import { processAccountPhoto } from "../lib/server/accountPhotoImage.ts";
 
 /** The Testnet username registry (lib/server/stellar.ts CONTRACTS.usernameRegistry; a unit test keeps them equal). */
@@ -109,8 +108,7 @@ async function readUser(admin: AvatarAdmin, ownerId: string, username: string) {
 
 /** Keys (never values) whose stored value is not what it was before the change. */
 function changedKeys(before: Record<string, unknown>, after: Record<string, unknown>) {
-  return Object.keys(before).filter(key => key !== ACCOUNT_AVATAR_METADATA_KEY && key !== ACCOUNT_AVATAR_HIDDEN_KEY
-    && !isDeepStrictEqual(before[key], after[key]));
+  return Object.keys(before).filter(key => key !== ACCOUNT_AVATAR_METADATA_KEY && !isDeepStrictEqual(before[key], after[key]));
 }
 
 export async function runSetOrganizerAvatar(options: AvatarOptions, deps: AvatarDeps) {
@@ -133,7 +131,7 @@ export async function runSetOrganizerAvatar(options: AvatarOptions, deps: Avatar
   }
   const before = { ...(user.user_metadata ?? {}) };
   const previous = ownedAccountPhotoPath(before[ACCOUNT_AVATAR_METADATA_KEY], user.id);
-  log(`  account: ${user.id} · current photo ${previous ? "custom" : before[ACCOUNT_AVATAR_HIDDEN_KEY] === true ? "removed (initials)" : "Google or initials"}`);
+  log(`  account: ${user.id} · current photo ${previous ? "custom" : "Google or initials"}`);
   const path = `${user.id}/${deps.uuid()}.jpg`;
   if (!ownedAccountPhotoPath(path, user.id)) throw new Error("The new photo path is invalid.");
   if (!options.execute) {
@@ -158,7 +156,7 @@ export async function runSetOrganizerAvatar(options: AvatarOptions, deps: Avatar
   const fresh = await readUser(deps.admin, user.id, options.username);
   const current = { ...(fresh.user_metadata ?? {}) };
   const update = await deps.admin.auth.admin.updateUserById(user.id, {
-    user_metadata: { ...current, [ACCOUNT_AVATAR_METADATA_KEY]: path, [ACCOUNT_AVATAR_HIDDEN_KEY]: null },
+    user_metadata: { ...current, [ACCOUNT_AVATAR_METADATA_KEY]: path },
   }).catch(error => ({ data: { user: null }, error }));
 
   const confirmed = await readUser(deps.admin, user.id, options.username);
@@ -169,11 +167,11 @@ export async function runSetOrganizerAvatar(options: AvatarOptions, deps: Avatar
     await bucket.remove([path]).catch(() => undefined);
     throw new Error(`The account was not updated${failed(update) ? " (Auth refused the change)" : ""}; the uploaded file was removed and the previous photo kept.`);
   }
-  if (after[ACCOUNT_AVATAR_HIDDEN_KEY] === true || changed.length) {
-    throw new Error(`The account now points at the new photo, but its metadata does not match the merge (${changed.length ? `changed: ${changed.join(", ")}` : "still hidden"}). `
+  if (changed.length) {
+    throw new Error(`The account now points at the new photo, but its metadata does not match the merge (changed: ${changed.join(", ")}). `
       + `Nothing was deleted; check the account before running again.`);
   }
-  log(`  account updated: ${ACCOUNT_AVATAR_METADATA_KEY} set, ${Object.keys(current).filter(key => key !== ACCOUNT_AVATAR_METADATA_KEY && key !== ACCOUNT_AVATAR_HIDDEN_KEY).length} other key(s) unchanged`);
+  log(`  account updated: ${ACCOUNT_AVATAR_METADATA_KEY} set, ${Object.keys(current).filter(key => key !== ACCOUNT_AVATAR_METADATA_KEY).length} other key(s) unchanged`);
   if (previous && previous !== path) {
     const removed = await bucket.remove([previous]).catch(error => ({ data: null, error }));
     log(failed(removed) ? `  could not delete the previous photo ${ACCOUNT_AVATAR_BUCKET}/${previous}; it is unused and can be removed later.`

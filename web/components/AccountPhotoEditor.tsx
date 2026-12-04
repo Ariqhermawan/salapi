@@ -8,7 +8,8 @@ import AccountAvatar from "./AccountAvatar";
 import styles from "./AccountPhotoEditor.module.css";
 
 /** The profile photo controls, opened from the avatar on You's account card: choose a photo (the upload rules of
- *  lib/server/accountPhoto.ts), go back to the Google photo, or remove the photo so people see initials. */
+ *  lib/server/accountPhoto.ts), then undo a chosen photo: "Use Google photo" when the account has one, otherwise
+ *  "Remove photo" (initials, as there is no other photo). A photo is always shown: nothing here hides a Google photo. */
 export default function AccountPhotoEditor({ photo, name, disabled = false }: {
   photo: ReturnType<typeof useAccountPhoto>; name?: string; disabled?: boolean;
 }) {
@@ -34,10 +35,9 @@ export default function AccountPhotoEditor({ photo, name, disabled = false }: {
       }} />
     <div className={styles.actions}>
       <button type="button" disabled={busy} onClick={() => input.current?.click()}>{photo.pending ? c.saving : c.upload}</button>
-      {photo.profile.googlePhotoUrl && photo.profile.source !== "google"
-        ? <button type="button" disabled={busy} onClick={() => void photo.restore()}>{c.restore}</button> : null}
-      {photo.profile.source !== "initials"
-        ? <button type="button" className={styles.remove} disabled={busy} onClick={() => void photo.remove()}>{c.remove}</button> : null}
+      {photo.profile.source === "custom" ? photo.profile.googlePhotoUrl
+        ? <button type="button" disabled={busy} onClick={() => void photo.restore()}>{c.restore}</button>
+        : <button type="button" className={styles.remove} disabled={busy} onClick={() => void photo.remove()}>{c.remove}</button> : null}
     </div>
     <p className={styles.hint}>{c.hint}</p>
     {message ? <p className={done ? styles.success : styles.error} role={done ? "status" : "alert"}>{c[message]}</p> : null}

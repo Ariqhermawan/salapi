@@ -92,8 +92,11 @@ async function readOrganizer(wallet: string): Promise<PublicCauseOrganizer> {
   const handle = identity.status === "fulfilled" && typeof identity.value === "string" && /^[a-z0-9_]{3,32}$/.test(identity.value)
     ? identity.value : null;
   const profile = lookup.status === "fulfilled" ? lookup.value : null;
+  // The route takes any wallet: a photo is given only for a person shown by this page, someone the registry names or
+  // who has published causes, never for a wallet alone (such as an Anonymous donor's, read off the chain).
+  const shown = handle !== null || (profile?.causes.length ?? 0) > 0;
   return { handle, profile, rating: profile && !profile.partial ? organizerRating(profile.causes.map(cause => cause.ratings)) : null,
-    photoUrl: photo.status === "fulfilled" ? photo.value.photos.get(wallet) ?? null : null };
+    photoUrl: shown && photo.status === "fulfilled" ? photo.value.photos.get(wallet) ?? null : null };
 }
 
 /** Bound the public aggregate and share the same read across concurrent visits to an organizer. */

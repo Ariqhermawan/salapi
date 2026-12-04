@@ -184,7 +184,8 @@ function PeekCause({ cause, now, photoUrl }: { cause: HomeCause; now: string; ph
     </div>
     <h3 className={styles.causeTitle}>{cause.title}</h3>
     {cause.organizer && <div className={styles.organizer} data-testid="cause-peek-organizer">
-      <OrganizerRowView wallet={cause.organizer.wallet} handle={cause.organizer.handle} place={cause.organizer.place} photoUrl={photoUrl} />
+      <OrganizerRowView wallet={cause.organizer.wallet} handle={cause.organizer.handle} place={cause.organizer.place} photoUrl={photoUrl}
+        rating={cause.organizer.rating} />
     </div>}
     <div className={styles.funding}>
       <p className={styles.raised}>{entryCopy(locale, "{amount} XLM raised", { amount: formatXlmDisplay(cause.netTotal, 2) })}</p>

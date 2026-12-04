@@ -1,8 +1,9 @@
 import "server-only";
 import { Account, Address, BASE_FEE, Contract, nativeToScVal, Networks, rpc, scValToNative, StrKey, TransactionBuilder, xdr } from "@stellar/stellar-sdk";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
-import { SUPABASE_URL } from "@/lib/supabase/env";
-import { ACCOUNT_AVATAR_BUCKET, accountPhotoSource } from "@/lib/account-photo";
+import { accountPhotoSource } from "@/lib/account-photo";
+import { publicAccountPhotoPath } from "@/lib/public-account-photo";
+import { accountPhotoVersion } from "@/lib/server/accountPhotoVersion";
 import { CONTRACTS, RPC_URL } from "./stellar";
 import type { WalletActivityIdentity, WalletActivityItem } from "../wallet-activity";
 
@@ -53,7 +54,7 @@ function usernameLedgerKey(variant: "Owner" | "Name", value: xdr.ScVal): xdr.Led
  * two-way verification could finish. These are read-only canonical registry
  * entries, never account metadata, signing, submission or restoration.
  */
-async function publicDonationHandles(addresses: string[], deadline: number): Promise<Map<string, string>> {
+async function registryHandles(addresses: string[], deadline: number, strict: boolean): Promise<Map<string, string>> {
   try {
     const server = new rpc.Server(RPC_URL, { timeout: Math.max(1, deadline - Date.now()) });
     const read = async (keys: xdr.LedgerKey[], valueType: "scvString" | "scvAddress") => {
@@ -90,16 +91,19 @@ async function publicDonationHandles(addresses: string[], deadline: number): Pro
     const verified = new Map(names.map((handle, index) => [handle, forward.get(forwardKeys[index].toXDR("base64"))]));
     return new Map(candidates.filter(candidate => verified.get(candidate.handle) === candidate.address)
       .map(candidate => [candidate.address, candidate.handle]));
-  } catch { return new Map(); }
+  } catch (error) {
+    if (strict) throw error;
+    return new Map();
+  }
 }
 
-function safeSignedPhoto(value: unknown, path: string): string | null {
-  if (typeof value !== "string" || value.length > 4096) return null;
-  try {
-    const url = new URL(value), configured = new URL(SUPABASE_URL);
-    return url.protocol === "https:" && !url.username && !url.password && url.origin === configured.origin
-      && url.pathname === `/storage/v1/object/sign/${ACCOUNT_AVATAR_BUCKET}/${path}` ? url.href : null;
-  } catch { return null; }
+function publicDonationHandles(addresses: string[], deadline: number): Promise<Map<string, string>> {
+  return registryHandles(addresses, deadline, false);
+}
+
+/** The same two-way registry batch, but a registry that cannot be read throws (the public photo lookup's gate). */
+export function readRegistryHandles(addresses: string[], deadline: number): Promise<Map<string, string>> {
+  return registryHandles(addresses, deadline, true);
 }
 
 /** Called only for confirmed receipt participants. An account's photo is shown
@@ -107,7 +111,9 @@ function safeSignedPhoto(value: unknown, path: string): string | null {
  * donor list: there a photo needs a validated, persisted nonanonymous display
  * row (never request input), each binding the wallet to its account owner, so
  * an Anonymous donor never gets a face. Optional identity failure cannot hide a
- * confirmed financial movement.
+ * confirmed financial movement. A photo is always the same-origin public photo
+ * URL (lib/public-account-photo.ts): other people never get a storage path, a
+ * signed Storage URL, a user id or the raw Google URL.
  */
 export async function readActivityIdentities(viewer: string, items: WalletActivityItem[], donationPhotoOwners?: ReadonlyMap<string, string>): Promise<WalletActivityIdentity[]> {
   if (!validAddress(viewer)) return [];
@@ -124,7 +130,7 @@ export async function readArisanWalletIdentities(addresses: readonly string[], a
 }
 
 /** Called after a signed-in request resolves the exact reviewed username to
- * this address. Public handle verification and permitted photos run in parallel.
+ * this address. Public handle verification and the photo run in parallel.
  * Never use arbitrary request addresses without that registry binding.
  */
 export async function readTransferWalletIdentity(address: string): Promise<WalletActivityIdentity | null> {
@@ -185,14 +191,11 @@ async function readVerifiedIdentities(addresses: string[], limit: number, allowP
           if (nonanonymousOwners && user.is_anonymous !== false) return;
           // A donor list shows a face only for a donation shown by @username; an Anonymous donor never gets one.
           if (donationPhotoOwners !== undefined && donationPhotoOwners.get(identity.address) !== ownerId) return;
-          // The custom photo, else the Google photo; "Remove photo" means initials (lib/account-photo.ts).
+          // The custom photo, else the Google photo (lib/account-photo.ts), served by Salapi's own public photo route
+          // as a re-encoded copy. That route serves only signed-up (nonanonymous) accounts, so no other photo is named.
           const source = accountPhotoSource(user);
-          if (source.kind === "initials") return;
-          if (source.kind === "custom") {
-            const signed = await beforeDeadline(admin.storage.from(ACCOUNT_AVATAR_BUCKET).createSignedUrl(source.path, 300), deadline);
-            if (!signed.error) identity.photoUrl = safeSignedPhoto(signed.data?.signedUrl, source.path);
-          }
-          identity.photoUrl ??= source.kind === "custom" ? source.google : source.url;
+          if (source.kind === "initials" || user.is_anonymous !== false) return;
+          identity.photoUrl = publicAccountPhotoPath(identity.address, accountPhotoVersion(source));
         } catch { /* No readable photo means initials, never a fake face. */ }
     });
   })();

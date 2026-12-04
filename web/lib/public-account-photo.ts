@@ -1,14 +1,17 @@
 /**
- * Public account photos (owner decision, 4 Dec 2026): a Salapi account's photo is shown wherever that person appears
- * to others, including public pages a guest can open (organizer profile, cause cards, the cause organizer row, Home's
- * peek, and a donor shown by @username in the LIVE strip or a cause's Activity). The photo is the account's custom
- * photo, else its Google photo, else initials ("Remove photo" means initials).
+ * Public account photos (owner decision, 4 Dec 2026): a Salapi account's photo is always shown wherever that person
+ * appears to others, including public pages a guest can open (organizer profile, cause cards, the cause organizer row,
+ * Home's peek, and a donor shown by @username in the LIVE strip or a cause's Activity), and in receipts, Send and
+ * Arisan. The photo is the account's custom photo, else its Google photo, else initials. There is no setting that hides
+ * it. An Anonymous donor never gets a photo.
  *
  * Other people never get a storage path, a signed Storage URL, an email or a user id: the photo is served by Salapi's
  * own route, `/api/public/account-photo/<wallet or @username>?v=<version>`, as a re-encoded 256 px JPEG. `v` is an
- * opaque digest that changes when the photo changes (so a browser never keeps an old one) and reveals nothing about
- * the stored file. A donor reached through the LIVE strip is addressed by @username, never by wallet, so the strip
- * still carries no wallet address. Shared by the server and the browser; network free.
+ * opaque digest of the photo (lib/server/accountPhotoVersion.ts) that changes when the photo changes, cannot be
+ * guessed and reveals nothing about the stored file. The route serves only the current `v`, so a URL is something the
+ * server hands out where the person is shown, never something anyone can build from a wallet. A donor reached through
+ * the LIVE strip is addressed by @username, never by wallet, so the strip still carries no wallet address. Shared by
+ * the server and the browser; network free.
  */
 
 export const PUBLIC_ACCOUNT_PHOTO_ROUTE = "/api/public/account-photo";
@@ -18,6 +21,11 @@ export const PUBLIC_ACCOUNT_PHOTO_BATCH = 24;
 const WALLET = /^G[A-Z2-7]{55}$/;
 const HANDLE = /^[a-z0-9_]{3,32}$/;
 const VERSION = /^[A-Za-z0-9_-]{16}$/;
+
+/** A `v` of the exact public shape (16 URL-safe characters). */
+export function publicAccountPhotoVersion(value: unknown): value is string {
+  return typeof value === "string" && VERSION.test(value);
+}
 
 export function publicAccountPhotoWallet(value: unknown): value is string {
   return typeof value === "string" && WALLET.test(value);

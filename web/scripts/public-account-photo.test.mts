@@ -1,19 +1,20 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { createHash } from "node:crypto";
 import { runInNewContext } from "node:vm";
 import ts from "typescript";
 import sharp from "sharp";
 import { Keypair, StrKey } from "@stellar/stellar-sdk";
 import * as photo from "../lib/account-photo.ts";
 import * as image from "../lib/server/accountPhotoImage.ts";
+import * as version from "../lib/server/accountPhotoVersion.ts";
 import * as shared from "../lib/public-account-photo.ts";
 import type * as Server from "../lib/server/publicAccountPhoto.ts";
 
 // The real server module and routes run with every read replaced (public.wallets, Auth, Storage, Google, registry):
-// these prove the projection rules, not a live Supabase. No consent setting exists any more (owner decision,
-// 4 Dec 2026): an account's photo shows wherever that person appears; "Remove photo" means initials.
+// these prove the projection rules, not a live Supabase. No consent or hide setting exists (owner decision,
+// 4 Dec 2026): an account's photo always shows wherever that person appears. A photo URL is served only for the
+// account's current `v`, so a wallet alone never yields a face.
 
 const plain = <T,>(value: T): T => JSON.parse(JSON.stringify(value));
 const compile = (path: string) => ts.transpileModule(readFileSync(new URL(path, import.meta.url), "utf8"), {
@@ -24,35 +25,42 @@ const uid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0"
 const walletN = (n: number) => Keypair.fromRawEd25519Seed(Buffer.alloc(32, n)).publicKey();
 const googleUrl = "https://lh3.googleusercontent.com/a/organizer=s96-c";
 const customPath = (n: number) => `${uid(n)}/${uid(100 + n)}.jpg`;
+const vGoogle = version.accountPhotoVersion({ kind: "google", url: googleUrl });
+const vCustom = (path: string) => version.accountPhotoVersion({ kind: "custom", path, google: googleUrl });
 type User = { id: string; is_anonymous?: boolean; email: string; identities: unknown[]; user_metadata: Record<string, unknown> };
 const user = (n: number, metadata: Record<string, unknown> = {}, google = true): User => ({
   id: uid(n), is_anonymous: false, email: `owner${n}@private.invalid`,
   identities: google ? [{ provider: "google", identity_data: { avatar_url: googleUrl } }] : [], user_metadata: metadata,
 });
 
-async function jpeg(width = 640, height = 480) {
-  return sharp({ create: { width, height, channels: 3, background: "#2563eb" } }).jpeg()
+async function jpeg(width = 640, height = 480, background = "#2563eb") {
+  return sharp({ create: { width, height, channels: 3, background } }).jpeg()
     .withMetadata({ exif: { IFD0: { Copyright: "private-exif-marker" } } }).toBuffer();
 }
 
 type Fixture = {
   rows?: unknown[]; ownersFail?: boolean; users?: Record<string, User | null | Error>;
   stored?: Record<string, Uint8Array | Error>; google?: Uint8Array | Error; registry?: Record<string, string | null>;
-  preview?: boolean; adminConfigured?: boolean;
+  walletOf?: (handle: string) => Promise<string | null>; named?: string[] | Error;
+  preview?: boolean; adminConfigured?: boolean; instantTimers?: boolean;
 };
 function harness(fixture: Fixture = {}) {
-  const calls = { owners: [] as string[][], users: [] as string[], stored: [] as string[], google: [] as string[], registry: [] as string[] };
+  const calls = { owners: [] as string[][], users: [] as string[], stored: [] as string[], google: [] as string[], registry: [] as string[], named: [] as string[][] };
+  const clock = { now: 1_800_000_000_000 };
   const api = {} as typeof Server;
   runInNewContext(serverCode, {
-    exports: api, Buffer, URL, AbortSignal, setTimeout, clearTimeout, Date,
+    exports: api, Buffer, URL, AbortSignal, clearTimeout,
+    setTimeout: fixture.instantTimers ? (callback: () => void) => setTimeout(callback, 0) : setTimeout,
+    Date: class extends Date { static now() { return clock.now; } },
     require(name: string) {
       if (name === "server-only") return {};
-      if (name === "node:crypto") return { createHash };
       if (name === "@stellar/stellar-sdk") return { StrKey };
       if (name === "@/lib/account-photo") return photo;
       if (name === "@/lib/local-preview") return { isLocalPreview: fixture.preview ?? false };
       if (name === "@/lib/public-account-photo") return shared;
       if (name === "@/lib/server/accountPhotoImage") return image;
+      if (name === "@/lib/server/accountPhotoVersion") return version;
+      if (name === "@/lib/server/walletActivityIdentity") return { readRegistryHandles: () => { throw new Error("Use the injected reads"); } };
       if (name === "@/lib/server/stellar") return { CONTRACTS: { usernameRegistry: "registry" }, sc: {}, readContract: () => { throw new Error("Use the injected reads"); } };
       if (name === "@/lib/supabase/admin") return { createSupabaseAdmin: () => { throw new Error("Use the injected reads"); } };
       if (name === "@/lib/supabase/env") return { supabaseAdminConfigured: () => fixture.adminConfigured ?? true };
@@ -63,13 +71,13 @@ function harness(fixture: Fixture = {}) {
     async owners(wallets) {
       calls.owners.push([...wallets]);
       if (fixture.ownersFail) throw new Error("wallets table down");
-      return fixture.rows ?? wallets.map((wallet, index) => ({ public_key: wallet, user_id: uid(index + 1) }));
+      return fixture.rows ?? wallets.map(wallet => ({ public_key: wallet, user_id: uid([...Array(40).keys()].find(n => walletN(n) === wallet) ?? 99) }));
     },
     async user(id) {
       calls.users.push(id);
       const value = fixture.users?.[id];
       if (value instanceof Error) throw value;
-      return value === undefined ? null : value;
+      return value === undefined ? null : structuredClone(value);
     },
     async stored(path) {
       calls.stored.push(path);
@@ -82,9 +90,14 @@ function harness(fixture: Fixture = {}) {
       if (!fixture.google || fixture.google instanceof Error) throw fixture.google ?? new Error("no google");
       return fixture.google;
     },
-    async walletOf(handle) { calls.registry.push(handle); return fixture.registry?.[handle] ?? null; },
+    async walletOf(handle) { calls.registry.push(handle); return fixture.walletOf ? fixture.walletOf(handle) : fixture.registry?.[handle] ?? null; },
+    async named(wallets) {
+      calls.named.push([...wallets]);
+      if (fixture.named instanceof Error) throw fixture.named;
+      return new Set(fixture.named ?? wallets);
+    },
   };
-  return { api, reads, calls };
+  return { api, reads, calls, clock, fixture };
 }
 
 test("the shared rules accept only wallets, registered usernames and the exact public URL shape", () => {
@@ -97,6 +110,8 @@ test("the shared rules accept only wallets, registered usernames and the exact p
   for (const value of [url.replace(wallet, walletN(2)), `${url}&x=1`, `https://evil.example${url}`, "/api/public/account-photo/rina_p?v=short", 7, null])
     assert.equal(shared.publicAccountPhotoUrl(value, wallet), null, String(value));
   assert.throws(() => shared.publicAccountPhotoPath("../etc", "AAAAAAAAAAAAAAAA"));
+  assert.equal(shared.publicAccountPhotoVersion("Ab-_0123456789xY"), true);
+  for (const value of ["", "short", "A".repeat(17), "AAAAAAAAAAAAAAA=", "AAAAAAAAAAAAAAA/", 16, null]) assert.equal(shared.publicAccountPhotoVersion(value), false, String(value));
   assert.deepEqual(shared.parsePublicAccountPhotoWallets(`${walletN(1)},${walletN(2)}`), [walletN(1), walletN(2)]);
   for (const value of [null, "", `${walletN(1)},${walletN(1)}`, "rina_p", Array.from({ length: 25 }, (_, n) => walletN(n + 1)).join(",")])
     assert.equal(shared.parsePublicAccountPhotoWallets(value), null, String(value));
@@ -105,12 +120,13 @@ test("the shared rules accept only wallets, registered usernames and the exact p
   assert.deepEqual([...parsed.keys()], [walletN(1)], "unasked wallets and foreign URLs are dropped");
 });
 
-test("custom photo, else Google photo; no account, removed photo, anonymous or mismatched user means no photo", async () => {
+test("custom photo, else Google photo; no account, anonymous or mismatched user means no photo; nothing hides a photo", async () => {
   const wallets = [1, 2, 3, 4, 5, 6, 7].map(walletN);
   const { api, reads } = harness({ users: {
     [uid(1)]: user(1, { [photo.ACCOUNT_AVATAR_METADATA_KEY]: customPath(1) }),
     [uid(2)]: user(2),
-    [uid(3)]: user(3, { [photo.ACCOUNT_AVATAR_METADATA_KEY]: customPath(3), [photo.ACCOUNT_AVATAR_HIDDEN_KEY]: true }),
+    // A leftover "hidden" flag from an earlier build is ignored: the photo always shows.
+    [uid(3)]: user(3, { [photo.ACCOUNT_AVATAR_METADATA_KEY]: customPath(3), salapi_avatar_hidden: true }),
     [uid(4)]: { ...user(4), is_anonymous: true },
     [uid(5)]: { ...user(5), id: uid(9) },
     [uid(6)]: user(6, {}, false),
@@ -119,7 +135,9 @@ test("custom photo, else Google photo; no account, removed photo, anonymous or m
   } });
   const { complete, photos } = await api.readPublicAccountPhotos(wallets, reads);
   assert.equal(complete, true);
-  assert.deepEqual([...photos.keys()].sort(), [walletN(1), walletN(2), walletN(7)].sort());
+  assert.deepEqual([...photos.keys()].sort(), [walletN(1), walletN(2), walletN(3), walletN(7)].sort());
+  assert.equal(photos.get(walletN(1)), shared.publicAccountPhotoPath(walletN(1), vCustom(customPath(1))));
+  assert.equal(photos.get(walletN(2)), shared.publicAccountPhotoPath(walletN(2), vGoogle));
   for (const [wallet, url] of photos) assert.equal(shared.publicAccountPhotoUrl(url, wallet), url);
   const json = JSON.stringify([...photos]);
   for (const secret of [uid(1), customPath(1), "owner1@private.invalid", googleUrl, "lh3.googleusercontent", "sign"]) assert.equal(json.includes(secret), false, secret);
@@ -163,41 +181,119 @@ test("by @username: only the named donors' wallets are read, and the URL names t
   assert.equal(JSON.stringify([...photos]).includes(walletN(1)), false);
 });
 
-test("the served image is a re-encoded 256 px JPEG without metadata; Storage failure falls back to Google; none is none", async () => {
+test("the served image is a re-encoded 256 px JPEG without metadata, and only for the account's current v", async () => {
   const stored = await jpeg();
   const custom = harness({ users: { [uid(1)]: user(1, { [photo.ACCOUNT_AVATAR_METADATA_KEY]: customPath(1) }) }, stored: { [customPath(1)]: stored } });
-  const served = await custom.api.readPublicAccountPhotoImage(walletN(1), custom.reads);
+  const served = await custom.api.readPublicAccountPhotoImage(walletN(1), vCustom(customPath(1)), custom.reads);
   assert.equal(served.status, "ok"); if (served.status !== "ok") return;
+  assert.equal(served.fallback, false);
   const meta = await sharp(served.bytes).metadata();
   assert.equal(meta.format, "jpeg"); assert.equal(meta.width, 256); assert.equal(meta.height, 256); assert.equal(meta.exif, undefined);
   assert.equal(served.bytes.includes(Buffer.from("private-exif-marker")), false);
   assert.deepEqual(custom.calls.google, []);
 
-  const fallback = harness({ users: { [uid(1)]: user(1, { [photo.ACCOUNT_AVATAR_METADATA_KEY]: customPath(1) }) },
-    stored: { [customPath(1)]: new Error("object gone") }, google: await jpeg(96, 96) });
-  const google = await fallback.api.readPublicAccountPhotoImage(walletN(1), fallback.reads);
-  assert.equal(google.status, "ok"); assert.deepEqual(fallback.calls.google, [googleUrl]);
+  // Any other v (an old photo, the Google photo's, a made-up one) is none, and never downloads anything.
+  for (const v of [vGoogle, "AAAAAAAAAAAAAAAA", vCustom(customPath(2))])
+    assert.deepEqual(plain(await custom.api.readPublicAccountPhotoImage(walletN(1), v, custom.reads)), { status: "none" }, v);
+  assert.deepEqual(custom.calls.stored, [customPath(1)], "the encoded copy is kept: the photo was downloaded once");
+  // A v of the wrong shape never reaches a read.
+  const reads = custom.calls.owners.length + custom.calls.users.length;
+  for (const v of ["", "short", "A".repeat(17), "../../../etc/pas"])
+    assert.deepEqual(plain(await custom.api.readPublicAccountPhotoImage(walletN(1), v, custom.reads)), { status: "none" }, v);
+  assert.equal(custom.calls.owners.length + custom.calls.users.length, reads);
 
-  const removed = harness({ users: { [uid(1)]: user(1, { [photo.ACCOUNT_AVATAR_HIDDEN_KEY]: true }) }, google: await jpeg(96, 96) });
-  assert.deepEqual(plain(await removed.api.readPublicAccountPhotoImage(walletN(1), removed.reads)), { status: "none" });
+  const removed = harness({ users: { [uid(1)]: user(1, {}, false) }, google: await jpeg(96, 96) });
+  assert.deepEqual(plain(await removed.api.readPublicAccountPhotoImage(walletN(1), vGoogle, removed.reads)), { status: "none" });
   assert.deepEqual(removed.calls.google, []);
 
   const svg = harness({ users: { [uid(1)]: user(1, {}, true) }, google: new TextEncoder().encode("<svg onload=alert(1)>") });
-  assert.deepEqual(plain(await svg.api.readPublicAccountPhotoImage(walletN(1), svg.reads)), { status: "unavailable" });
+  assert.deepEqual(plain(await svg.api.readPublicAccountPhotoImage(walletN(1), vGoogle, svg.reads)), { status: "unavailable" });
 
   const down = harness({ ownersFail: true });
-  assert.deepEqual(plain(await down.api.readPublicAccountPhotoImage(walletN(1), down.reads)), { status: "unavailable" });
+  assert.deepEqual(plain(await down.api.readPublicAccountPhotoImage(walletN(1), vGoogle, down.reads)), { status: "unavailable" });
 });
 
-test("an @username key resolves through the registry's two-way check; an unknown name is none", async () => {
-  const { api, reads, calls } = harness({ users: { [uid(1)]: user(1) }, google: await jpeg(96, 96), registry: { jamal_r: walletN(1) } });
-  assert.equal((await api.readPublicAccountPhotoImage("jamal_r", reads)).status, "ok");
-  assert.deepEqual(plain(await api.readPublicAccountPhotoImage("nobody_here", reads)), { status: "none" });
-  assert.deepEqual(plain(await api.readPublicAccountPhotoImage("../../etc", reads)), { status: "none" });
+test("a cold burst for one photo costs one download and one encode; a cache-busting v costs no download", async () => {
+  const h = harness({ users: { [uid(1)]: user(1) }, google: await jpeg(96, 96) });
+  const burst = await Promise.all(Array.from({ length: 10 }, () => h.api.readPublicAccountPhotoImage(walletN(1), vGoogle, h.reads)));
+  assert.ok(burst.every(result => result.status === "ok"));
+  assert.equal(h.calls.google.length, 1); assert.equal(h.calls.owners.length, 1); assert.equal(h.calls.users.length, 1);
+  for (let n = 0; n < 50; n++) await h.api.readPublicAccountPhotoImage(walletN(1), `v${String(n).padStart(15, "0")}`, h.reads);
+  assert.equal(h.calls.google.length, 1, "made-up versions never download or encode");
+  assert.ok(h.calls.users.length <= 2, "a wrong v looks past the cache at most once per 2 s");
+});
+
+test("a photo changed moments ago on another instance shows under its new v; the recheck is bounded", async () => {
+  const account = user(1, { [photo.ACCOUNT_AVATAR_METADATA_KEY]: customPath(1) });
+  const h = harness({ users: { [uid(1)]: account }, stored: { [customPath(1)]: await jpeg(), [customPath(2)]: await jpeg(300, 300, "#16a34a") } });
+  assert.equal((await h.api.readPublicAccountPhotoImage(walletN(1), vCustom(customPath(1)), h.reads)).status, "ok");
+  // The owner uploads a new photo; another instance hands out its v.
+  account.user_metadata[photo.ACCOUNT_AVATAR_METADATA_KEY] = `${uid(1)}/${uid(102)}.jpg`;
+  h.fixture.stored![`${uid(1)}/${uid(102)}.jpg`] = await jpeg(300, 300, "#16a34a");
+  const next = vCustom(`${uid(1)}/${uid(102)}.jpg`);
+  h.clock.now += 1_000;
+  assert.equal((await h.api.readPublicAccountPhotoImage(walletN(1), next, h.reads)).status, "none", "within 2 s the cached answer stands");
+  h.clock.now += 1_500;
+  assert.equal((await h.api.readPublicAccountPhotoImage(walletN(1), next, h.reads)).status, "ok", "after 2 s a new v is checked once more");
+  assert.equal(h.calls.users.length, 2);
+  assert.equal((await h.api.readPublicAccountPhotoImage(walletN(1), vCustom(customPath(1)), h.reads)).status, "none", "the old v is gone");
+});
+
+test("a deleted custom file is never answered with the Google photo from a cached source; a Storage outage falls back", async () => {
+  // Replaced photo: this instance still caches the old source, and the old file is deleted.
+  const account = user(1, { [photo.ACCOUNT_AVATAR_METADATA_KEY]: customPath(1) });
+  const replaced = harness({ users: { [uid(1)]: account }, google: await jpeg(96, 96) });
+  assert.equal((await replaced.api.readPublicAccountPhotos([walletN(1)], replaced.reads)).photos.size, 1);
+  account.user_metadata[photo.ACCOUNT_AVATAR_METADATA_KEY] = `${uid(1)}/${uid(102)}.jpg`;
+  replaced.clock.now += 3_000;
+  assert.deepEqual(plain(await replaced.api.readPublicAccountPhotoImage(walletN(1), vCustom(customPath(1)), replaced.reads)), { status: "none" });
+  assert.deepEqual(replaced.calls.google, []);
+
+  // Removed (no Google photo): initials, never an old file.
+  const bare = user(2, { [photo.ACCOUNT_AVATAR_METADATA_KEY]: customPath(2) }, false);
+  const removed = harness({ users: { [uid(2)]: bare } });
+  await removed.api.readPublicAccountPhotos([walletN(2)], removed.reads);
+  delete bare.user_metadata[photo.ACCOUNT_AVATAR_METADATA_KEY];
+  removed.clock.now += 3_000;
+  assert.deepEqual(plain(await removed.api.readPublicAccountPhotoImage(walletN(2), vCustom(customPath(2)), removed.reads)), { status: "none" });
+
+  // Same photo, Storage down: the Google photo stands in, marked so no shared cache keeps it.
+  const outage = harness({ users: { [uid(1)]: user(1, { [photo.ACCOUNT_AVATAR_METADATA_KEY]: customPath(1) }) },
+    stored: { [customPath(1)]: new Error("storage down") }, google: await jpeg(96, 96) });
+  const fallback = await outage.api.readPublicAccountPhotoImage(walletN(1), vCustom(customPath(1)), outage.reads);
+  assert.equal(fallback.status, "ok"); assert.equal(fallback.status === "ok" && fallback.fallback, true);
+  assert.deepEqual(outage.calls.google, [googleUrl]);
+});
+
+test("an @username key resolves through the registry's two-way check, within the deadline; an unknown name is none", async () => {
+  const { api, reads, calls, clock } = harness({ users: { [uid(1)]: user(1) }, google: await jpeg(96, 96), registry: { jamal_r: walletN(1) } });
+  assert.equal((await api.readPublicAccountPhotoImage("jamal_r", vGoogle, reads)).status, "ok");
+  clock.now += 30_000;
+  assert.equal((await api.readPublicAccountPhotoImage("jamal_r", vGoogle, reads)).status, "ok", "@username → wallet is kept a minute");
+  assert.deepEqual(plain(await api.readPublicAccountPhotoImage("nobody_here", vGoogle, reads)), { status: "none" });
+  assert.deepEqual(plain(await api.readPublicAccountPhotoImage("../../etc", vGoogle, reads)), { status: "none" });
   assert.deepEqual(calls.registry, ["jamal_r", "nobody_here"]);
+  // A hanging registry answers "unavailable" at the deadline instead of holding the request.
+  const slow = harness({ instantTimers: true, walletOf: () => new Promise<string | null>(() => {}) });
+  assert.deepEqual(plain(await slow.api.readPublicAccountPhotoImage("jamal_r", vGoogle, slow.reads)), { status: "unavailable" });
   const source = readFileSync(new URL("../lib/server/publicAccountPhoto.ts", import.meta.url), "utf8");
   assert.match(source, /"resolve", \[sc\.str\(handle\)\]/); assert.match(source, /"username_of", \[sc\.addr\(wallet\)\]\) === handle/);
-  assert.doesNotMatch(source, /createSignedUrl|listUsers|updateUser|consent/i);
+  assert.match(source, /beforeDeadline\(reads\.walletOf\(key\)/);
+  assert.doesNotMatch(source, /createSignedUrl|listUsers|updateUser|consent|salapi_avatar_hidden/i);
+});
+
+test("the batch lookup answers only wallets the username registry names: a wallet alone never yields a face", async () => {
+  const named = harness({ users: { [uid(1)]: user(1), [uid(2)]: user(2) }, named: [walletN(1)] });
+  const result = await named.api.readNamedAccountPhotos([walletN(1), walletN(2)], named.reads);
+  assert.equal(result.complete, true);
+  assert.deepEqual([...result.photos.keys()], [walletN(1)], "an Anonymous donor's username-less wallet gets nothing");
+  assert.deepEqual(named.calls.users, [uid(1)], "an unnamed wallet's account is never even read");
+  await named.api.readNamedAccountPhotos([walletN(1), walletN(2)], named.reads);
+  assert.equal(named.calls.named.length, 1, "the registry answer is kept briefly");
+
+  const down = harness({ users: { [uid(1)]: user(1) }, named: new Error("registry down") });
+  assert.deepEqual(plain({ ...(await down.api.readNamedAccountPhotos([walletN(1)], down.reads)), photos: null }), { complete: false, photos: null });
+  assert.deepEqual(down.calls.owners, []);
 });
 
 function route(path: string, server: Partial<typeof Server>) {
@@ -210,11 +306,11 @@ function route(path: string, server: Partial<typeof Server>) {
   return exports.GET;
 }
 
-test("the batch route answers 1–24 wallets with public URLs only, edge-cached 10 s, and 503 when incomplete", async () => {
+test("the batch route answers 1–24 named wallets with public URLs only, edge-cached 10 s, and 503 when incomplete", async () => {
   const url = shared.publicAccountPhotoPath(walletN(1), "AAAAAAAAAAAAAAAA");
   let complete = true;
   const GET = route("../app/api/public/account-photos/route.ts", {
-    readPublicAccountPhotos: (async (wallets: readonly string[]) => ({ complete, photos: new Map(wallets.includes(walletN(1)) ? [[walletN(1), url]] : []) })) as typeof Server.readPublicAccountPhotos,
+    readNamedAccountPhotos: (async (wallets: readonly string[]) => ({ complete, photos: new Map(wallets.includes(walletN(1)) ? [[walletN(1), url]] : []) })) as typeof Server.readNamedAccountPhotos,
   });
   const ok = await GET(new Request(`https://salapi.test/api/public/account-photos?wallets=${walletN(1)},${walletN(2)}`));
   assert.equal(ok.status, 200); assert.deepEqual(await ok.json(), { ok: true, photos: { [walletN(1)]: url } });
@@ -226,22 +322,31 @@ test("the batch route answers 1–24 wallets with public URLs only, edge-cached 
   assert.equal(down.status, 503); assert.equal(down.headers.get("Vercel-CDN-Cache-Control"), null);
 });
 
-test("the image route serves JPEG bytes same-origin with brief caches, 404 for none or a bad key, 503 when unknown", async () => {
-  let answer: Server.PublicAccountPhotoImage = { status: "ok", bytes: await jpeg(32, 32) };
-  const keys: string[] = [];
+test("the image route serves a version's bytes as immutable, a stand-in briefly and privately, 404 for none or any other query", async () => {
+  let answer: Server.PublicAccountPhotoImage = { status: "ok", bytes: await jpeg(32, 32), fallback: false };
+  const asked: string[][] = [];
   const GET = route("../app/api/public/account-photo/[key]/route.ts", {
-    readPublicAccountPhotoImage: (async (key: string) => { keys.push(key); return answer; }) as typeof Server.readPublicAccountPhotoImage,
+    readPublicAccountPhotoImage: (async (key: string, v: string) => { asked.push([key, v]); return answer; }) as typeof Server.readPublicAccountPhotoImage,
   });
   const call = (key: string, query = "?v=AAAAAAAAAAAAAAAA") => GET(new Request(`https://salapi.test/api/public/account-photo/${key}${query}`), { params: Promise.resolve({ key }) });
   const ok = await call(walletN(1));
   assert.equal(ok.status, 200); assert.equal(ok.headers.get("Content-Type"), "image/jpeg");
-  assert.equal(ok.headers.get("Cache-Control"), "public, max-age=60"); assert.equal(ok.headers.get("Vercel-CDN-Cache-Control"), "max-age=10, stale-while-revalidate=20");
+  assert.equal(ok.headers.get("Cache-Control"), "public, max-age=86400, immutable"); assert.equal(ok.headers.get("Vercel-CDN-Cache-Control"), "max-age=3600");
   assert.equal(ok.headers.get("Cross-Origin-Resource-Policy"), "same-origin"); assert.equal(ok.headers.get("X-Content-Type-Options"), "nosniff");
   assert.equal((await sharp(Buffer.from(await ok.arrayBuffer())).metadata()).format, "jpeg");
+  answer = { status: "ok", bytes: await jpeg(32, 32), fallback: true };
+  const standIn = await call(walletN(1));
+  assert.equal(standIn.headers.get("Cache-Control"), "private, max-age=60"); assert.equal(standIn.headers.get("Vercel-CDN-Cache-Control"), null);
   answer = { status: "none" };
-  assert.equal((await call("rina_p")).status, 404);
+  const none = await call("rina_p");
+  assert.equal(none.status, 404); assert.equal(none.headers.get("Cache-Control"), "no-store"); assert.equal(none.headers.get("Vercel-CDN-Cache-Control"), null);
   answer = { status: "unavailable" };
   const unknown = await call(walletN(1)); assert.equal(unknown.status, 503); assert.equal(unknown.headers.get("Vercel-CDN-Cache-Control"), null);
-  for (const [key, query] of [["../etc", ""], ["Rina", ""], [walletN(1), "?x=1"], [walletN(1), "?v=a&v=b"]] as const) assert.equal((await call(key, query)).status, 404);
-  assert.deepEqual(keys, [walletN(1), "rina_p", walletN(1)], "bad keys never reach the lookup");
+  // Exactly `?v=<16 characters>`, one spelling only: anything else is refused before any lookup.
+  for (const [key, query] of [["../etc", "?v=AAAAAAAAAAAAAAAA"], ["Rina", "?v=AAAAAAAAAAAAAAAA"], [walletN(1), ""], [walletN(1), "?x=1"],
+    [walletN(1), "?v=a&v=b"], [walletN(1), "?v=short"], [walletN(1), "?%76=AAAAAAAAAAAAAAAA"], [walletN(1), "?v=AAAAAAAAAAAAAAA%41"],
+    [walletN(1), "?v=AAAAAAAAAAAAAAAA&x=1"], [walletN(1), "?v=AAAAAAAAAAAAAAAA&v=AAAAAAAAAAAAAAAA"]] as const)
+    assert.equal((await call(key, query)).status, 404, `${key}${query}`);
+  assert.deepEqual(asked, [[walletN(1), "AAAAAAAAAAAAAAAA"], [walletN(1), "AAAAAAAAAAAAAAAA"], ["rina_p", "AAAAAAAAAAAAAAAA"], [walletN(1), "AAAAAAAAAAAAAAAA"]],
+    "bad keys and queries never reach the lookup");
 });
