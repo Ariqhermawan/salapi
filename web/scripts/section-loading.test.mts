@@ -104,7 +104,7 @@ test("a market quote is kept at the edge only when fresh and never for a manual 
   const get = route("../app/api/market-prices/route.ts", { "@/lib/server/marketPrices": { getMarketPrices: async () => quote } });
   const kept = await get(new Request("https://salapi.app/api/market-prices"));
   assert.equal(kept.headers.get("Cache-Control"), "no-store");
-  assert.equal(kept.headers.get("Vercel-CDN-Cache-Control"), "max-age=15, stale-while-revalidate=45");
+  assert.equal(kept.headers.get("Vercel-CDN-Cache-Control"), "max-age=5, stale-while-revalidate=5");
   const manual = await get(new Request("https://salapi.app/api/market-prices?refresh=1"));
   assert.equal(manual.headers.get("Vercel-CDN-Cache-Control"), null);
   for (const status of ["stale", "unavailable"]) {

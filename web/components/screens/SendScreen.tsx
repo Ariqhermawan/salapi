@@ -33,6 +33,7 @@ import { takeKept, useAddMoney } from "@/lib/ui/come-back";
 import AmountCard, { Equivalent } from "@/components/wallet/AmountCard";
 import { SendingDots, SendingMark, sendingStyles } from "@/components/wallet/SendingMark";
 import WalletReceipt, { ReceiptRoute } from "@/components/wallet/WalletReceipt";
+import TransferShareSheet from "@/components/wallet/TransferShareSheet";
 import { Card, CopyRow, CtaBar, EmptyState, FieldHint, ListRow, PoweredBy, WalletButton, WalletHeader, initials, shortAddress as walletShortAddress, walletStyles as kit } from "@/components/wallet/WalletKit";
 
 const QUICK: Record<Locale, string[]> = { en: ["2", "5", "10", "20"], tl: ["100", "500", "1000", "2000"], id: ["20000", "50000", "100000", "200000"], vi: ["50000", "100000", "200000", "500000"] };
@@ -112,9 +113,10 @@ export default function SendScreen({ initialTo, harnessBalance = null }: {
   const [pending, start] = useTransition();
   const [transferPhase, setTransferPhase] = useState<"send" | "check" | null>(null);
   const submitting = useRef(false);
-  const [done, setDone] = useState<{ link?: string; address?: string; hash?: string; feeStroops?: string | null; confirmedAt?: number; statusOnly?: boolean; localReceiptSaved?: boolean; localReceiptId?: string; displayAmount?: string; amount?: ReviewedAmount } | null>(null);
+  const [done, setDone] = useState<{ link?: string; address?: string; hash?: string; feeStroops?: string | null; confirmedAt?: number; statusOnly?: boolean; localReceiptSaved?: boolean; localReceiptId?: string; displayAmount?: string; posterAmount?: string; amount?: ReviewedAmount } | null>(null);
   const [err, setErr] = useState("");
   const [shareStatus, setShareStatus] = useState("");
+  const [sharing, setSharing] = useState(false);
   const addMoney = useAddMoney(() => ({ to, amount }));
   const [unresolved, setUnresolved] = useState<UnresolvedSend | null>(null);
   const unresolvedRef = useRef<UnresolvedSend | null>(null);
@@ -415,7 +417,7 @@ export default function SendScreen({ initialTo, harnessBalance = null }: {
           if (mine) setRecentRecipients(current => [recipient.username, ...current.filter(handle => handle !== recipient.username)].slice(0, 5));
           setDone({ link: r.link, address: r.to, hash: r.hash,
             feeStroops: recipient.feeStroops, confirmedAt: Date.now(),
-            displayAmount: headingAmount(recipient.input),
+            displayAmount: headingAmount(recipient.input), posterAmount: reviewAmount(recipient.input),
             amount: { amountStroops: r.amountStroops, usdEstimate: recipient.usdEstimate } });
         } else if ("pending" in r && r.pending) {
           // If updating storage fails, the existing 'unknown' marker remains.
@@ -452,9 +454,11 @@ export default function SendScreen({ initialTo, harnessBalance = null }: {
     });
   }
 
-  // The receipt shares as one line of text, as the source's ReceiptView does: the share sheet on a touch
+  // A confirmed transfer shares its poster (TransferShareSheet). A status-only check knows neither the amount nor
+  // the recipient, so it still shares one line of text, as the source's ReceiptView does: the share sheet on a touch
   // device, the clipboard elsewhere (src/lib/share.ts shareText and shareMessage).
   async function shareReceipt(heading: string) {
+    if (done && !done.statusOnly && done.posterAmount && done.confirmedAt) { setSharing(true); return; }
     const text = `${heading} · Salapi`;
     const touch = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
     if (touch && typeof navigator.share === "function") {
@@ -545,7 +549,7 @@ export default function SendScreen({ initialTo, harnessBalance = null }: {
           {done.localReceiptId ? <Btn kind="ghost" size="md" onClick={() => router.push(`/send/success/${encodeURIComponent(done.localReceiptId!)}`)}>{m("View local receipt")}</Btn> : null}
           {done.localReceiptSaved ? <Btn kind="ghost" size="md" onClick={() => router.push("/activity")}>{m("View local Activity")}</Btn> : null}
         </div>
-      </div> : done ? <WalletReceipt heading={receiptHeading} rowsLabel={m("Transfer receipt details")} shareLabel={w("Share")} doneLabel={w("Done")}
+      </div> : done ? <><WalletReceipt heading={receiptHeading} rowsLabel={m("Transfer receipt details")} shareLabel={w("Share")} doneLabel={w("Done")}
         onShare={() => void shareReceipt(receiptHeading)} onDone={goBack} status={shareStatus || undefined}>
         {done.statusOnly ? <>
           <ListRow label={m("Network")} value="Stellar Testnet" />
@@ -569,7 +573,10 @@ export default function SendScreen({ initialTo, harnessBalance = null }: {
           </details> : null}
         </>}
         {done.link ? <a className={styles.explorerRow} href={done.link} target="_blank" rel="noopener noreferrer">{w("View on Stellar")}<RiExternalLinkLine size={18} aria-hidden /></a> : null}
-      </WalletReceipt> : <div className={styles.content}>
+      </WalletReceipt>
+      {!done.statusOnly && done.posterAmount && done.confirmedAt ? <TransferShareSheet open={sharing} onClose={() => setSharing(false)} direction="sent"
+        amount={done.posterAmount} name={`@${recipientHandle}`} photoUrl={shownIdentity?.photoUrl ?? null} at={done.confirmedAt} /> : null}
+      </> : <div className={styles.content}>
         {unresolved ? <>
           <article className={styles.ticket} aria-label={m("Unresolved Testnet submission")}>
             <p role="status">{unresolved.hash ? m("This signed transaction may already have been accepted. Check only this hash; do not send it again.") : m("This browser did not receive a transaction hash. Do not send again until the original attempt has been verified in your wallet history.")}</p>

@@ -152,3 +152,10 @@ export async function drawGiftPoster(input: { cover?: string | null; title: stri
   details.forEach((line, index) => c.fillText(line, textX, detailsY + index * 19, textWidth));
   return toBlob(canvas);
 }
+
+// The same canvas, brand and helpers for the other receipt posters (the transfer poster in ./transfer-poster.ts),
+// so every shared receipt is drawn alike.
+export {
+  W as POSTER_WIDTH, H as POSTER_HEIGHT, FONT as POSTER_FONT, MARK as POSTER_MARK, PATTERN as POSTER_PATTERN,
+  load as loadPosterImage, rounded as posterRoundRect, wrap as wrapPosterText, toBlob as posterBlob,
+};

@@ -1,0 +1,200 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import {
+  SHARE_SITE, TRANSFER_POSTER_NETWORK, transferPosterDate, transferShareInitials, transferShareLink, transferShareName,
+  transferShareText, transferShareWords,
+} from "../lib/transfer-share.ts";
+import { LOCALES } from "../lib/i18n/config.ts";
+
+// The shared transfer receipt: the poster's words, the message and the link. Nothing here reads a wallet, a
+// session or the network; the poster is drawn on a recording stand-in for the browser canvas.
+const address = "GCGZVDFYMFKJFPDKMJDNZXU7ZFIPSOZ22367XHIQ32VOH56ELN5ISZND";
+const hash = "c".repeat(64);
+const leaks = new RegExp(`${address}|[GC][A-Z2-7]{55}|[a-f0-9]{64}|stellar\\.expert|/tx/|/activity/|/send/success`, "i");
+const source = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
+
+test("the link is the sender's own invite link when they have a code, and the app's address otherwise", () => {
+  assert.equal(SHARE_SITE, "https://salapi.app");
+  assert.equal(transferShareLink("C0FFEE42"), "https://salapi.app/r/C0FFEE42");
+  assert.equal(transferShareLink(" c0ff ee42 "), "https://salapi.app/r/C0FFEE42");
+  for (const missing of [null, undefined, "", "C0FFEE4", "C0FFEE421", "ZZZZZZZZ", 42, {}, address, hash, "../../tx"])
+    assert.equal(transferShareLink(missing), "https://salapi.app", String(missing));
+  // Never a receipt page, an address or a hash, whatever the code says.
+  for (const code of ["C0FFEE42", null, address, hash]) assert.doesNotMatch(transferShareLink(code), leaks);
+});
+
+test("only a registered @username is a name; an address, a shortened one or a label leaves the sentence unnamed", () => {
+  assert.equal(transferShareName("@imam"), "@imam");
+  assert.equal(transferShareName("maria_s"), "@maria_s");
+  for (const other of [address, "gcgz…isznd", "GCGZ…SZND", "Your wallet", "Stellar wallet · gcgz…sznd", "@ab", "@Imam", "", null, undefined])
+    assert.equal(transferShareName(other), null, String(other));
+  assert.equal(transferShareInitials("@imam"), "IM");
+  assert.equal(transferShareInitials("@maria_santos"), "MS");
+});
+
+test("the poster headline and the shared message say who sent what, in every language", () => {
+  const sent = transferShareWords("en", { direction: "sent", amount: "$10.00", name: "@imam" });
+  assert.deepEqual(sent, { headline: "You sent $10.00 to @imam", message: "You sent $10.00 to @imam on Salapi", name: "@imam", initials: "IM" });
+  const received = transferShareWords("en", { direction: "received", amount: "$10.00", name: "@x_y" });
+  assert.equal(received.headline, "@x_y sent you $10.00");
+  assert.equal(received.message, "@x_y sent you $10.00 on Salapi");
+  assert.equal(transferShareText(sent.message, transferShareLink("C0FFEE42")), "You sent $10.00 to @imam on Salapi\nhttps://salapi.app/r/C0FFEE42");
+
+  const expected = {
+    tl: ["Nagpadala ka ng $10.00 kay @imam sa Salapi", "Pinadalhan ka ni @imam ng $10.00 sa Salapi", "Nagpadala ka ng $10.00 kay @imam"],
+    id: ["Kamu mengirim $10.00 ke @imam di Salapi", "@imam mengirimimu $10.00 di Salapi", "Kamu mengirim $10.00 ke @imam"],
+    vi: ["Bạn đã gửi $10.00 cho @imam trên Salapi", "@imam đã gửi bạn $10.00 trên Salapi", "Bạn đã gửi $10.00 cho @imam"],
+  } as const;
+  for (const locale of ["tl", "id", "vi"] as const) {
+    const out = transferShareWords(locale, { direction: "sent", amount: "$10.00", name: "@imam" });
+    const back = transferShareWords(locale, { direction: "received", amount: "$10.00", name: "@imam" });
+    assert.deepEqual([out.message, back.message, out.headline], expected[locale], locale);
+  }
+  // Every language has every sentence, with the amount and the name filled and no placeholder left.
+  for (const locale of LOCALES) for (const direction of ["sent", "received"] as const) for (const name of ["@imam", null]) {
+    const words = transferShareWords(locale, { direction, amount: "$10.00", name });
+    for (const line of [words.headline, words.message]) {
+      assert.match(line, /\$10\.00/);
+      assert.doesNotMatch(line, /[{}]/);
+      if (name) assert.match(line, /@imam/);
+    }
+    assert.match(words.message, /Salapi/);
+  }
+});
+
+test("no wallet address or hash reaches the words, even when the receipt only knows the address", () => {
+  for (const direction of ["sent", "received"] as const) {
+    const words = transferShareWords("en", { direction, amount: "≈ $10.00", name: address });
+    assert.equal(words.name, null);
+    assert.equal(words.initials, "");
+    assert.equal(words.headline, direction === "sent" ? "You sent ≈ $10.00" : "You received ≈ $10.00");
+    assert.equal(words.message, direction === "sent" ? "You sent ≈ $10.00 on Salapi" : "You received ≈ $10.00 on Salapi");
+    assert.doesNotMatch(transferShareText(words.message, transferShareLink(null)), leaks);
+  }
+});
+
+test("the date line follows the reader's language and an unreadable time draws no date", () => {
+  assert.equal(transferPosterDate("2026-12-04T09:41:00Z", "en"), "Dec 4, 2026");
+  assert.match(transferPosterDate("2026-12-04T09:41:00Z", "id"), /4 Des 2026/);
+  assert.match(transferPosterDate(Date.UTC(2026, 11, 4, 9), "vi"), /2026/);
+  assert.equal(transferPosterDate("not a date", "en"), "");
+  assert.equal(TRANSFER_POSTER_NETWORK, "Stellar Testnet");
+});
+
+/** The written texts with the headline's wrapped lines (after the first `lead` texts, before the last `tail`) joined. */
+function lines(texts: string[], lead: number, tail = 2) {
+  return [...texts.slice(0, lead), texts.slice(lead, texts.length - tail).join(" "), ...texts.slice(texts.length - tail)];
+}
+
+// A stand-in for the browser canvas that records what is written and drawn.
+type Drawn = { texts: string[]; images: string[]; size: [number, number] };
+function browser(options: { photo?: "ok" | "blocked" } = {}) {
+  const drawn: Drawn = { texts: [], images: [], size: [0, 0] };
+  const context = {
+    font: "16px sans-serif", fillStyle: "", textAlign: "left", textBaseline: "top", globalAlpha: 1,
+    shadowColor: "", shadowBlur: 0, shadowOffsetY: 0,
+    measureText(text: string) { const size = Number(/(\d+)px/.exec(this.font)?.[1] ?? 16); return { width: text.length * size * 0.55 }; },
+    fillText(text: string) { drawn.texts.push(text); },
+    drawImage(image: { src: string }) { drawn.images.push(image.src); },
+    createLinearGradient: () => ({ addColorStop() {} }),
+    scale() {}, save() {}, restore() {}, beginPath() {}, roundRect() {}, arc() {}, clip() {}, fill() {}, fillRect() {}, rect() {},
+  };
+  const canvas = {
+    width: 0, height: 0,
+    getContext: () => context,
+    toBlob(done: (blob: Blob) => void) { drawn.size = [canvas.width, canvas.height]; done(new Blob(["poster"], { type: "image/png" })); },
+  };
+  class FakeImage {
+    width = 720; height = 720; crossOrigin = ""; onload?: () => void; onerror?: () => void; #src = "";
+    get src() { return this.#src; }
+    set src(value: string) {
+      this.#src = value;
+      const blocked = value.startsWith("https://photos.example") && options.photo !== "ok";
+      queueMicrotask(() => blocked ? this.onerror?.() : this.onload?.());
+    }
+  }
+  Object.assign(globalThis, {
+    document: { fonts: { ready: Promise.resolve() }, createElement: () => canvas },
+    window: { location: { href: "https://salapi.app/send", origin: "https://salapi.app" } },
+    Image: FakeImage,
+  });
+  return drawn;
+}
+
+test("the story poster draws the brand, the doodle, the avatar, the headline, the date and the Testnet note, and nothing else", async () => {
+  const { drawTransferPoster } = await import("../lib/transfer-poster.ts");
+  const words = transferShareWords("en", { direction: "sent", amount: "$10.00", name: "@imam" });
+  const drawn = browser();
+  const blob = await drawTransferPoster({ headline: words.headline, date: "Dec 4, 2026", network: TRANSFER_POSTER_NETWORK, initials: words.initials, layout: "story" });
+  assert.ok(blob);
+  assert.deepEqual(drawn.size, [1080, 1920]);
+  assert.deepEqual(lines(drawn.texts, 2), ["Salapi", "IM", "You sent $10.00 to @imam", "Dec 4, 2026", "Stellar Testnet"]);
+  assert.deepEqual(drawn.images, ["/illustrations/home-card-pattern.png", "/salapi-mark-prototype.svg", "/prototype-ui/doodle-coins.png"]);
+  for (const text of drawn.texts) assert.doesNotMatch(text, leaks);
+});
+
+test("a received poster names the sender; a consented photo replaces the initials, and a blocked one falls back to them", async () => {
+  const { drawTransferPoster } = await import("../lib/transfer-poster.ts");
+  const words = transferShareWords("en", { direction: "received", amount: "$10.00", name: "@x_y" });
+  const input = { headline: words.headline, date: "Dec 4, 2026", network: TRANSFER_POSTER_NETWORK, initials: words.initials, photoUrl: "https://photos.example/x.png", layout: "story" as const };
+  let drawn = browser({ photo: "ok" });
+  await drawTransferPoster(input);
+  assert.ok(drawn.images.includes("https://photos.example/x.png"));
+  assert.ok(!drawn.texts.includes("XY"));
+  assert.match(drawn.texts.join(" "), /@x_y sent you \$10\.00/);
+  drawn = browser({ photo: "blocked" });
+  await drawTransferPoster(input);
+  assert.ok(!drawn.images.includes("https://photos.example/x.png"));
+  assert.ok(drawn.texts.includes("XY"));
+  // No name: no avatar at all, and the photo is not even asked for.
+  drawn = browser({ photo: "ok" });
+  const anonymous = transferShareWords("en", { direction: "sent", amount: "$10.00", name: address });
+  await drawTransferPoster({ ...input, headline: anonymous.headline, initials: anonymous.initials });
+  assert.ok(!drawn.images.includes("https://photos.example/x.png"));
+  assert.deepEqual(lines(drawn.texts, 1), ["Salapi", "You sent $10.00", "Dec 4, 2026", "Stellar Testnet"]);
+});
+
+test("the compact poster is the card: full width, its own height, the date and network on one line", async () => {
+  const { drawTransferPoster } = await import("../lib/transfer-poster.ts");
+  const drawn = browser();
+  await drawTransferPoster({ headline: "You sent $10.00 to @imam", date: "Dec 4, 2026", network: TRANSFER_POSTER_NETWORK, initials: "IM", layout: "compact" });
+  assert.equal(drawn.size[0], 1080);
+  assert.ok(drawn.size[1] > 300 && drawn.size[1] < 1920, String(drawn.size[1]));
+  assert.deepEqual(lines(drawn.texts, 2, 1), ["Salapi", "IM", "You sent $10.00 to @imam", "Dec 4, 2026 · Stellar Testnet"]);
+  assert.ok(!drawn.images.includes("/prototype-ui/doodle-coins.png"));
+});
+
+test("Send success, its receipt link and Activity transfer receipts open the poster sheet, never a text-only share or a receipt link", () => {
+  const send = source("../components/screens/SendScreen.tsx");
+  assert.match(send, /<TransferShareSheet open=\{sharing\}[\s\S]{0,80}direction="sent"/);
+  assert.match(send, /posterAmount: reviewAmount\(recipient\.input\)/);
+  assert.match(send, /photoUrl=\{shownIdentity\?\.photoUrl \?\? null\}/);
+  const success = source("../components/screens/WalletSuccessScreen.tsx");
+  assert.match(success, /if \(kind === "send"\) \{ setSharing\(true\); return; \}/);
+  assert.match(success, /<TransferShareSheet open=\{sharing\}/);
+  const detail = source("../components/screens/TransferActivityDetail.tsx");
+  assert.match(detail, /const plainTransfer = kind === "transfer" && !context;/);
+  assert.match(detail, /direction=\{incoming \? "received" : "sent"\}/);
+  const sheet = source("../components/wallet/TransferShareSheet.tsx");
+  assert.match(sheet, /ownInviteCode\(\)/);
+  assert.match(sheet, /transferShareLink\(code\)/);
+  // The sheet is handed words, an @username, a consented photo and a date; no hash, address or explorer link.
+  const code = sheet.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+  assert.doesNotMatch(code, /hash|counterparty|address|stellar\.expert|\/tx\//i);
+});
+
+test("the poster sheet shares the picture with the words, then the words and link alone, then the clipboard", () => {
+  const sheet = source("../components/screens/ReceiptPosterSheet.tsx");
+  assert.match(sheet, /navigator\.canShare\?\.\(\{ files: \[picture\] \}\)/);
+  assert.match(sheet, /navigator\.share\(\{ files: \[picture\], text: words \}\)/);
+  assert.match(sheet, /navigator\.share\(\{ text: message, url: link \}\)/);
+  assert.match(sheet, /navigator\.clipboard\.writeText\(words\)/);
+  // From the home screen the picture goes to the phone's sheet ("Save Image"), not a download link.
+  assert.match(sheet, /display-mode: standalone/);
+  // The invite code is read only: the server never creates one for a share.
+  const server = source("../lib/server/referrals.ts");
+  const read = server.slice(server.indexOf("export async function readOwnReferralCode"), server.indexOf("export async function readOwnReferral()"));
+  assert.match(read, /\.from\("referral_codes"\)\.select\("code"\)\.eq\("owner_id", user\.id\)/);
+  assert.doesNotMatch(read, /upsert|insert|update|delete/);
+});

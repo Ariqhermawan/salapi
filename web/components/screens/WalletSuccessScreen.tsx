@@ -13,6 +13,7 @@ import { useGoBack } from "@/lib/ui/useGoBack";
 import { comeBack } from "@/lib/ui/come-back";
 import { activityStroopsToXlm, activityUsdcEquivalent, type WalletActivityIdentity, type WalletActivityItem } from "@/lib/wallet-activity";
 import WalletReceipt, { ReceiptRoute, type ReceiptEnd } from "@/components/wallet/WalletReceipt";
+import TransferShareSheet from "@/components/wallet/TransferShareSheet";
 import { CopyRow, CtaBar, EmptyState, ListRow, WalletButton, WalletHeader, shortAddress, walletStyles as kit } from "@/components/wallet/WalletKit";
 import type { WalletSuccessKind } from "@/lib/server/walletSuccessReceipt";
 
@@ -33,6 +34,7 @@ export default function WalletSuccessScreen(props: Props) {
   const w = walletCopy(locale);
   const { prices } = useMarketPrices();
   const [status, setStatus] = useState("");
+  const [sharing, setSharing] = useState(false);
 
   if (props.status !== "ok") return <div className={kit.screen} data-wallet-receipt="missing" data-wallet-flow="">
     <WalletHeader title={w("Receipt")} backLabel={w("Back")} onBack={goBack} />
@@ -63,7 +65,10 @@ export default function WalletSuccessScreen(props: Props) {
   const stellar = `https://stellar.expert/explorer/testnet/tx/${receipt.hash}`;
   // "Done" returns to where the flow started; a top up goes back to the screen that sent the person to add money.
   const done = () => kind === "topup" ? comeBack(router, "topup", null, "/") : goHome();
+  // A transfer shares its poster with the sender's invite link (TransferShareSheet); a withdrawal or a top up still
+  // shares its one line of text.
   const share = async () => {
+    if (kind === "send") { setSharing(true); return; }
     const text = `${heading} · Salapi`;
     const touch = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
     if (touch && typeof navigator.share === "function") {
@@ -86,5 +91,7 @@ export default function WalletSuccessScreen(props: Props) {
         copyLabel={w("Copy receipt ID")} copiedLabel={w("Copied")} failedLabel={w("Couldn’t copy")} />
       <a className={kit.row} href={stellar} target="_blank" rel="noreferrer" style={{ color: "#335cff", textDecoration: "none" }}><span className={kit.labelSm}>{w("View on Stellar")}</span></a>
     </WalletReceipt>
+    {kind === "send" ? <TransferShareSheet open={sharing} onClose={() => setSharing(false)} direction="sent" amount={amount}
+      name={other?.handle ? `@${other.handle}` : null} photoUrl={other?.photoUrl ?? null} at={receipt.createdAt} /> : null}
   </div>;
 }

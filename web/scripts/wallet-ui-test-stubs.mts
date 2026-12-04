@@ -37,6 +37,7 @@ export function walletUiModules(record: (path: string) => void = () => {}) {
     "@/components/wallet/AmountCard": { __esModule: true, default: "AmountCard", Equivalent: "Equivalent", Money: "Money", isAmountDraft: (text: string) => /^\d{0,6}(\.\d{0,2})?$/.test(text) },
     "@/components/wallet/SendingMark": { SendingMark: "SendingMark", SendingDots: "SendingDots", sendingStyles: {} },
     "@/components/wallet/WalletReceipt": { __esModule: true, default: "WalletReceipt", ReceiptRoute: "ReceiptRoute" },
+    "@/components/wallet/TransferShareSheet": { __esModule: true, default: "TransferShareSheet" },
     "@/components/wallet/BrandMarks": { BrandBadge: "BrandBadge", BrandMarks: "BrandMarks", BrandMark: "BrandMark", E_WALLETS: [], ID_BANKS: [], PH_BANKS: [], CARDS: [] },
   } as Record<string, unknown>;
 }

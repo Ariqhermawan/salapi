@@ -76,6 +76,17 @@ const copy = {
   copyLink: ["Copy link", "Kopyahin ang link", "Salin tautan", "Sao chép liên kết"],
   posterSaved: ["Poster saved", "Na-save ang poster", "Poster disimpan", "Đã lưu poster"],
   posterSavedShare: ["Poster saved. Share it from your photos.", "Na-save ang poster. Ibahagi ito mula sa photos mo.", "Poster disimpan. Bagikan dari galerimu.", "Đã lưu poster. Hãy chia sẻ từ thư viện ảnh."],
+  // The poster of a plain transfer (drawTransferPoster) and the words shared with it. A name is always an @username;
+  // without one the sentence names nobody, so no wallet address reaches the picture or the message.
+  transferPosterSent: ["You sent {amount} to {name}", "Nagpadala ka ng {amount} kay {name}", "Kamu mengirim {amount} ke {name}", "Bạn đã gửi {amount} cho {name}"],
+  transferPosterSentAnon: ["You sent {amount}", "Nagpadala ka ng {amount}", "Kamu mengirim {amount}", "Bạn đã gửi {amount}"],
+  transferPosterReceived: ["{name} sent you {amount}", "Pinadalhan ka ni {name} ng {amount}", "{name} mengirimimu {amount}", "{name} đã gửi bạn {amount}"],
+  transferPosterReceivedAnon: ["You received {amount}", "Nakatanggap ka ng {amount}", "Kamu menerima {amount}", "Bạn đã nhận {amount}"],
+  transferShareSent: ["You sent {amount} to {name} on Salapi", "Nagpadala ka ng {amount} kay {name} sa Salapi", "Kamu mengirim {amount} ke {name} di Salapi", "Bạn đã gửi {amount} cho {name} trên Salapi"],
+  transferShareSentAnon: ["You sent {amount} on Salapi", "Nagpadala ka ng {amount} sa Salapi", "Kamu mengirim {amount} di Salapi", "Bạn đã gửi {amount} trên Salapi"],
+  transferShareReceived: ["{name} sent you {amount} on Salapi", "Pinadalhan ka ni {name} ng {amount} sa Salapi", "{name} mengirimimu {amount} di Salapi", "{name} đã gửi bạn {amount} trên Salapi"],
+  transferShareReceivedAnon: ["You received {amount} on Salapi", "Nakatanggap ka ng {amount} sa Salapi", "Kamu menerima {amount} di Salapi", "Bạn đã nhận {amount} trên Salapi"],
+  messageCopied: ["Message and link copied", "Nakopya ang mensahe at link", "Pesan dan tautan disalin", "Đã sao chép tin nhắn và liên kết"],
   close: ["Close", "Isara", "Tutup", "Đóng"],
   giftAmount: ["I gave {amount}", "Nagbigay ako ng {amount}", "Aku berdonasi {amount}", "Tôi đã góp {amount}"],
   giftTo: ["to {title}", "sa {title}", "untuk {title}", "cho {title}"],
