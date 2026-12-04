@@ -11,7 +11,8 @@ separately addressable; its contract, balances, and refund path are unchanged.
 | Version | 2 |
 | WASM SHA-256 | `5ac646be1c1d2b263ca231902948d0332fc7399ceaf32c5f365e4a59abc3d851` |
 | Native XLM SAC | `CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC` |
-| Deployment transaction | [`3bc0147799c3172c5d72d26ffd20124dba229dabe7a01247b844365bc8047e7`](https://stellar.expert/explorer/testnet/tx/3bc0147799c3172c5d72d26ffd20124dba229dabe7a01247b844365bc8047e7) |
+| WASM upload transaction | [`da47667677c200218b54dabd49bf9a2ffbfad2e81bf1e1fe09aa39f765b06f33`](https://stellar.expert/explorer/testnet/tx/da47667677c200218b54dabd49bf9a2ffbfad2e81bf1e1fe09aa39f765b06f33) |
+| Deployment transaction | [`3bc0147799c3172c5d72d26ffd20124dba229dabea7e01247b844365bc8047e7`](https://stellar.expert/explorer/testnet/tx/3bc0147799c3172c5d72d26ffd20124dba229dabea7e01247b844365bc8047e7) |
 
 ## Payout paths
 

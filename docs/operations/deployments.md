@@ -74,6 +74,64 @@ The [public acceptance archive](../evidence/disaster-v4-testnet-acceptance.json)
 includes the upload/deploy, contribution, assignment, acceptance, approval,
 early-execution rejection, final execution receipts, and final balance reads.
 
+## USDC deployments — Cause v2 · USDC and Disaster Vault v4 · USDC (template, not deployed)
+
+**Status: not deployed.** Nothing below is configured in the app. Fill in this
+section from the deploy and read-back output, then pin the ids in a separate
+code change (PR-06). The XLM deployments `CABBME6V…RD6Z` and `CB76BBGX…C4VK`
+stay live and unchanged as read-only archives.
+
+Both instances reuse the installed, audited bytecode with `--wasm-hash`; nothing
+is rebuilt or uploaded. The constructors have no admin, setter or upgrade, so a
+wrong argument is permanent: a deployment whose read-back has any `FAIL` is
+never pinned. Deploy a fresh instance with the right arguments instead.
+Deploy only with the authority Ariq names (`CLAUDE.md` §0).
+
+| Item | Disaster Vault v4 · USDC (deploy first) | Cause Campaign v2 · USDC (deploy second) |
+|---|---|---|
+| Contract | `C…` (fill in) | `C…` (fill in) |
+| WASM hash | `001feb5e6b07183a08a191eba57797c264f1cedf197ef29183960965cb298f74` | `5ac646be1c1d2b263ca231902948d0332fc7399ceaf32c5f365e4a59abc3d851` (same as `CABBME…`) |
+| Deploy transaction | (fill in) | (fill in) |
+| Ledger | (fill in) | (fill in) |
+| Deployer (`STELLAR_SOURCE`, no privilege) | `G…` (fill in) | `G…` (fill in) |
+| Token | Circle Testnet USDC SAC `CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA` | the same USDC SAC |
+| Other constructor arguments | `signers` = three guardian `G…` (owner Q1), `cap_bps` = 2000, `timelock_ledgers` = 20 | `vault` = the USDC vault above (never `CB76…`), `salapi` = `G…` with an authorized USDC trustline (owner Q2), `attestor` = 64-hex public key (owner Q3) |
+| Read-back (`verify-usdc-deployments.mts`) | (paste the PASS/FAIL lines) | (paste the PASS/FAIL lines) |
+
+Procedure (runbook §3.1–3.4 of the USDC migration design). Every step before
+`--execute` is read-only.
+
+```bash
+# 3.1 Preflight: Testnet passphrase, derived USDC SAC, issuer flags, WASM code TTLs,
+#     fee receiver trustline, attestor account funded.
+cd web && node --experimental-strip-types scripts/verify-usdc-deployments.mts --preflight \
+  --fee-receiver "$USDC_CAUSE_SALAPI_FEE_RECEIVER" --attestor "$USDC_CAUSE_ATTESTOR_HEX"
+
+# 3.2 Vault first. Without --execute the script validates, checks Testnet and prints the command.
+STELLAR_SOURCE=<cli-alias> USDC_VAULT_SIGNERS='["G…","G…","G…"]' ./scripts/deploy-disaster-v4-usdc-testnet.sh
+STELLAR_SOURCE=<cli-alias> USDC_VAULT_SIGNERS='["G…","G…","G…"]' ./scripts/deploy-disaster-v4-usdc-testnet.sh --execute
+# → USDC_VAULT_ID=C…
+
+# 3.3 Cause second. The script simulates the vault's config() and refuses unless token == USDC SAC.
+STELLAR_SOURCE=<cli-alias> USDC_VAULT_ID=C… USDC_CAUSE_SALAPI_FEE_RECEIVER=G… USDC_CAUSE_ATTESTOR_HEX=<hex> \
+  ./scripts/deploy-cause-campaign-v2-usdc-testnet.sh            # dry run, then again with --execute
+# → USDC_CAUSE_ID=C…
+
+# 3.4 Read-back (simulation and getLedgerEntries only): version, token, config, status,
+#     instance storage Vault / Salapi / Attestor / NextId == 1, vault pairing, code TTLs.
+cd web && node --experimental-strip-types scripts/verify-usdc-deployments.mts \
+  --vault "$USDC_VAULT_ID" --cause "$USDC_CAUSE_ID" --signers "$USDC_VAULT_SIGNERS" \
+  --fee-receiver "$USDC_CAUSE_SALAPI_FEE_RECEIVER" --attestor "$USDC_CAUSE_ATTESTOR_HEX"
+```
+
+The vault starts paused. Contributions and Cause fee transfers work while it
+is paused; releases need two guardians to propose, approve and execute
+`Unpause` first. Re-run the read-back later with `--skip-fresh-state`, which
+reports paused, balance and `NextId` as information instead of expecting a
+fresh deployment. Every transfer to a `G…` account needs an authorized Circle
+USDC trustline, or the whole invocation reverts with SAC `Error(Contract, #13)`
+(missing) or `#11` (deauthorized).
+
 ## Prototype-compatible full-deposit Arisan — Testnet deployment on 2026-11-29
 
 The immutable replacement adds the prototype's full-deposit creation terms,
