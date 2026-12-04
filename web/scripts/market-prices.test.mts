@@ -197,6 +197,22 @@ test("manual quote retry bypasses automatic cooldown but is limited to one reque
   assert.equal(fixture.calls.length, 2, "Repeated clicks cannot trigger another provider request during cooldown");
   fixture.advance(9_000);
   assert.equal((await fixture.api.getMarketPrices({ forceRefresh: true })).status, "fresh");
+  assert.equal(fixture.calls.length, 2, "A quote that is already fresh here, with time to spare, spends no credit");
+  fixture.advance(90_000);
+  assert.equal((await fixture.api.getMarketPrices({ forceRefresh: true })).status, "fresh");
+  assert.equal(fixture.calls.length, 3, "A quote due for renewal gets a new uncached read");
+  assert.equal(fixture.calls[2].options.cache, "no-store");
+});
+
+test("a manual refresh that joins an automatic read still reads uncached when that read was not fresh", async () => {
+  // Next's copy and CoinGecko itself are 200 s behind for the automatic read; the user's retry then gets a fresh one.
+  const fixture = service({ responses: [json(providerBody(baseTime - 200_000)), json(providerBody(baseTime - 200_000)), json(providerBody())] });
+  const automatic = fixture.api.getMarketPrices();
+  const manual = fixture.api.getMarketPrices({ forceRefresh: true });
+  assert.equal((await automatic).status, "stale");
+  assert.equal((await manual).status, "fresh");
+  assert.deepEqual(fixture.calls.map(call => call.options.cache ?? "data-cache"), ["data-cache", "no-store", "no-store"]);
+  assert.equal((await fixture.api.getMarketPrices()).status, "fresh", "Later automatic callers get the manual read");
   assert.equal(fixture.calls.length, 3);
 });
 
@@ -242,10 +258,68 @@ test("malformed or future timestamps do not authorize expired-cache bypass", asy
   }
 });
 
-test("a valid stale but usable cache quote stays labelled stale without forced provider calls", async () => {
-  const fixture = service({ responses: [json(providerBody(baseTime - 200_000))] });
-  assert.equal((await fixture.api.getMarketPrices()).status, "stale");
+test("an aged (stale, not expired) Next cache copy gets one uncached read and the server answers fresh", async () => {
+  // Production evidence: the data cache answered with a quote whose provider timestamp was 230 s old. Before this fix
+  // only copies older than 5 minutes were bypassed, so the server kept answering "stale" and Send stayed blocked.
+  const fixture = service({ responses: [json(providerBody(baseTime - 230_000)), json(providerBody(baseTime - 10_000))] });
+  const results = await Promise.all(Array.from({ length: 5 }, () => fixture.api.getMarketPrices()));
+  assert.ok(results.every(result => result.status === "fresh"));
+  const [first] = results;
+  if (first.status === "unavailable") throw new Error("Expected a quote");
+  assert.equal(first.assets.xlm.updatedAt, (baseTime - 10_000) / 1000, "The uncached quote is served, not the aged copy");
+  assert.equal(fixture.calls.length, 2);
+  assert.equal(fixture.calls[0].options.next?.revalidate, 60);
+  assert.equal(fixture.calls[1].options.cache, "no-store");
+  assert.equal(fixture.calls[0].options.signal, fixture.calls[1].options.signal);
+  assert.deepEqual(fixture.deadlines, [4000]);
+});
+
+test("a copy still inside the fresh window is used as is, without an uncached read", async () => {
+  const fixture = service({ responses: [json(providerBody(baseTime - 120_000))] });
+  assert.equal((await fixture.api.getMarketPrices()).status, "fresh");
   assert.equal(fixture.calls.length, 1);
+});
+
+test("when CoinGecko itself is behind, the uncached quote stays labelled stale and nothing more is requested", async () => {
+  const fixture = service({ responses: [json(providerBody(baseTime - 200_000)), json(providerBody(baseTime - 190_000))] });
+  assert.equal((await fixture.api.getMarketPrices()).status, "stale");
+  assert.equal(fixture.calls.length, 2);
+});
+
+test("uncached reads for aged copies are limited to one a minute per instance and never downgrade the held quote", async () => {
+  const fixture = service({ responses: [
+    json(providerBody(baseTime - 230_000)), json(providerBody(baseTime - 80_000)), // aged copy, then the uncached read
+    json(providerBody(baseTime - 230_000)), // still aged 20 s later: the minute's uncached read is spent
+    json(providerBody(baseTime - QUOTE_MAX_AGE_MS - 60_000)), // an expired copy with the read spent
+    json(providerBody(baseTime + 25_000)), // Next has revalidated its copy in the background
+    json(providerBody(baseTime - 230_000)), json(providerBody(baseTime + 85_000)), // a minute on: one uncached read again
+  ] });
+  const xlmTime = (result: MarketPriceResult) => result.status === "unavailable" ? null : result.assets.xlm.updatedAt;
+  let result = await fixture.api.getMarketPrices();
+  assert.equal(result.status, "fresh"); assert.equal(xlmTime(result), (baseTime - 80_000) / 1000);
+  assert.equal(fixture.calls.length, 2);
+
+  // The held quote is 80 s old, so it is read again 20 s later (20 s before it would be labelled stale), not after 60 s.
+  fixture.advance(19_999); await fixture.api.getMarketPrices(); assert.equal(fixture.calls.length, 2);
+  fixture.advance(1); result = await fixture.api.getMarketPrices();
+  assert.equal(fixture.calls.length, 3, "Only the data cache is read; no second uncached read inside the minute");
+  assert.equal(fixture.calls[2].options.next?.revalidate, 60);
+  assert.equal(result.status, "fresh"); assert.equal(xlmTime(result), (baseTime - 80_000) / 1000, "The older copy never replaces the newer held quote");
+
+  // Due for renewal now, so the next read is after the 10-second floor.
+  fixture.advance(9_999); await fixture.api.getMarketPrices(); assert.equal(fixture.calls.length, 3);
+  fixture.advance(1); result = await fixture.api.getMarketPrices();
+  assert.equal(fixture.calls.length, 4); assert.equal(fixture.calls[3].options.next?.revalidate, 60);
+  assert.equal(result.status, "fresh", "An expired copy with the read spent keeps the held quote, without a failure label");
+  assert.equal(xlmTime(result), (baseTime - 80_000) / 1000);
+
+  fixture.advance(10_000); result = await fixture.api.getMarketPrices();
+  assert.equal(fixture.calls.length, 5); assert.equal(xlmTime(result), (baseTime + 25_000) / 1000);
+  assert.equal(result.status, "fresh");
+
+  fixture.advance(QUOTE_REFRESH_MS); result = await fixture.api.getMarketPrices();
+  assert.equal(fixture.calls.length, 7); assert.equal(fixture.calls[6].options.cache, "no-store");
+  assert.equal(result.status, "fresh"); assert.equal(xlmTime(result), (baseTime + 85_000) / 1000);
 });
 
 test("last verified price remains explicitly stale after failed refresh, then expires without fabricated fallback", async () => {
