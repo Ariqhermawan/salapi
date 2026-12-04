@@ -56,10 +56,10 @@ export function Badge({
   children: React.ReactNode;
 }) {
   const map = {
-    neutral: { background: "#eef1f6", color: "var(--color-slate)" },
-    warn: { background: "#fef3c7", color: "var(--color-warn)" },
-    success: { background: "#d1fae5", color: "var(--color-money)" },
-    active: { background: "#fee2e2", color: "#b91c1c" },
+    neutral: { background: "var(--sl-fill)", color: "var(--sl-sub)" },
+    warn: { background: "var(--sl-warning-tint)", color: "var(--sl-warning)" },
+    success: { background: "var(--sl-success-tint)", color: "var(--sl-success)" },
+    active: { background: "color-mix(in srgb, var(--sl-danger) 14%, var(--sl-surface))", color: "var(--sl-danger)" },
   } as const;
   return (
     <span

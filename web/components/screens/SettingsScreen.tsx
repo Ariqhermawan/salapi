@@ -28,7 +28,8 @@ import { accountPhotoCopy } from "@/lib/i18n/account-photo";
 import { campaignDiscoveryCopy } from "@/lib/i18n/revamp-campaign-discovery";
 import { CURRENCY } from "@/lib/ui/currency";
 import { isLocalPreview, PREVIEW_WALLET } from "@/lib/local-preview";
-import { DEFAULT_THEME_CHOICE, themeChoiceName } from "@/lib/ui/theme";
+import { themeChoiceName } from "@/lib/ui/theme";
+import { useThemeChoice } from "@/lib/ui/theme-store";
 import AccountAvatar from "@/components/AccountAvatar";
 import AccountPhotoEditor from "@/components/AccountPhotoEditor";
 import { useAccountPhoto } from "@/components/useAccountPhoto";
@@ -115,6 +116,7 @@ export default function SettingsScreen({ version }: { version?: string } = {}) {
   const photo = useAccountPhoto(() => signOutInFlight.current);
   const counts = useAccountCounts(photo.profile?.ownerId ?? null);
   const [toast, showToast] = useToast();
+  const theme = useThemeChoice();
 
   useEffect(() => {
     let active = true;
@@ -239,7 +241,7 @@ export default function SettingsScreen({ version }: { version?: string } = {}) {
     }
   }
   const quiet = (text: string) => <span className={styles.preferenceValue}>{text}</span>;
-  const chevron = Ico.chev({ size: 20, c: "#a3a3a3" });
+  const chevron = Ico.chev({ size: 20, c: "var(--sl-soft)" });
   const count = (value: number | null) => signedIn && value !== null ? quiet(value > 0 ? String(value) : c.noneYet) : null;
 
   return (
@@ -339,8 +341,8 @@ export default function SettingsScreen({ version }: { version?: string } = {}) {
             icon={<RiContrast2Line size={20} aria-hidden="true" />}
             title={c.appearance}
             onClick={() => router.push("/settings/appearance")}
-            // Light is the only appearance this build offers; see lib/ui/theme.ts.
-            trailing={<>{quiet(c[themeChoiceName(DEFAULT_THEME_CHOICE)])}{chevron}</>}
+            // The look in effect (lib/ui/theme.ts): Device, Light or Dark.
+            trailing={<>{quiet(c[themeChoiceName(theme.choice)])}{chevron}</>}
           />
           <SettingRow
             icon={<RiNotification3Line size={20} aria-hidden="true" />}

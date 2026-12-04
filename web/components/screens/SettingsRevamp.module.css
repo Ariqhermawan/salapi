@@ -6,12 +6,13 @@
 
 /* The account card: the avatar, the name, then the wallet address or the guest's line, and Sign in. */
 .profile { display: flex; align-items: center; gap: 12px; width: 100%; padding: 20px; margin: 0; border: 1px solid var(--sl-line); border-radius: 20px; background: var(--sl-surface); box-shadow: var(--sl-card-shadow); color: inherit; text-align: left; }
-.profileAvatarPlaceholder { display: block; flex: 0 0 44px; width: 44px; height: 44px; border-radius: 999px; background: #476cff1a; }
+.profileAvatarPlaceholder { display: block; flex: 0 0 44px; width: 44px; height: 44px; border-radius: 999px; background: var(--sl-primary-10); }
 .avatarButton { position: relative; display: inline-flex; flex: 0 0 44px; padding: 0; border: 0; border-radius: 999px; background: none; cursor: pointer; transition: transform 150ms ease-out; }
 .avatarButton:active:not(:disabled) { transform: scale(0.96); }
-.avatarButton:focus-visible { outline: 2px solid var(--sl-action, #2563eb); outline-offset: 3px; }
-.avatarBadge { position: absolute; right: -2px; bottom: -2px; display: grid; place-items: center; width: 18px; height: 18px; border: 2px solid var(--sl-surface, #fff); border-radius: 999px; background: var(--sl-ink, #171717); color: #fff; }
-.guestMark { display: grid; place-items: center; flex: 0 0 44px; width: 44px; height: 44px; border-radius: 999px; background: #476cff1a; color: var(--sl-ink); }
+.avatarButton:focus-visible { outline: 2px solid var(--sl-focus); outline-offset: 3px; }
+/* The badge is the text colour with the base colour on it: dark with a white mark in Light, white with a dark mark in Dark. */
+.avatarBadge { position: absolute; right: -2px; bottom: -2px; display: grid; place-items: center; width: 18px; height: 18px; border: 2px solid var(--sl-surface); border-radius: 999px; background: var(--sl-ink); color: var(--sl-base); }
+.guestMark { display: grid; place-items: center; flex: 0 0 44px; width: 44px; height: 44px; border-radius: 999px; background: var(--sl-primary-10); color: var(--sl-ink); }
 .profileCopy { display: block; flex: 1; min-width: 0; }
 .profileName { display: block; font-size: 18px; font-weight: 500; letter-spacing: -.015em; line-height: 24px; overflow-wrap: anywhere; }
 .profileNamePlaceholder { color: var(--sl-sub); }
@@ -35,7 +36,7 @@
 button.row { cursor: pointer; transition: opacity 150ms ease-out; }
 button.row:active { opacity: .7; }
 button.row:disabled { cursor: default; opacity: .6; }
-.rowIcon { flex: 0 0 40px; width: 40px; height: 40px; display: inline-flex; align-items: center; justify-content: center; border-radius: 999px; background: #476cff1a; color: var(--sl-primary); }
+.rowIcon { flex: 0 0 40px; width: 40px; height: 40px; display: inline-flex; align-items: center; justify-content: center; border-radius: 999px; background: var(--sl-primary-10); color: var(--sl-primary); }
 .rowCopy { display: block; flex: 1; min-width: 0; }
 .rowTitle { display: block; font-size: 16px; font-weight: 500; line-height: 24px; letter-spacing: -.011em; overflow-wrap: anywhere; }
 .rowSub { display: block; color: var(--sl-sub); font-size: 14px; line-height: 20px; letter-spacing: -.006em; overflow-wrap: anywhere; }
@@ -45,15 +46,15 @@ button.row:disabled { cursor: default; opacity: .6; }
 .preferenceValue { overflow: hidden; color: var(--sl-sub); font-size: 14px; font-weight: 400; line-height: 20px; letter-spacing: -.006em; text-align: right; text-overflow: ellipsis; white-space: nowrap; }
 
 /* Sign out sits alone after every group, a quiet row in the error tone, and asks first. */
-.signOutRow { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 56px; padding: 10px 0; border: 0; background: none; color: #fa7319; font: 500 14px/20px var(--font-geist-sans), system-ui, sans-serif; letter-spacing: -.006em; cursor: pointer; transition: opacity 150ms ease-out; }
+.signOutRow { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 56px; padding: 10px 0; border: 0; background: none; color: var(--sl-warning-base); font: 500 14px/20px var(--font-geist-sans), system-ui, sans-serif; letter-spacing: -.006em; cursor: pointer; transition: opacity 150ms ease-out; }
 .signOutRow:active { opacity: .7; }
 .signOutActions { display: grid; gap: 8px; }
-.signOutConfirm { display: inline-flex; align-items: center; justify-content: center; width: 100%; height: 52px; padding: 0 14px; border: 1px solid #fa7319; border-radius: 999px; background: var(--sl-surface); color: #fa7319; font: 500 16px/24px var(--font-geist-sans), system-ui, sans-serif; letter-spacing: -.011em; cursor: pointer; transition: scale 150ms ease-out; }
+.signOutConfirm { display: inline-flex; align-items: center; justify-content: center; width: 100%; height: 52px; padding: 0 14px; border: 1px solid var(--sl-warning-base); border-radius: 999px; background: var(--sl-surface); color: var(--sl-warning-base); font: 500 16px/24px var(--font-geist-sans), system-ui, sans-serif; letter-spacing: -.011em; cursor: pointer; transition: scale 150ms ease-out; }
 .signOutConfirm:active:not(:disabled) { scale: .96; }
 .signOutConfirm:disabled { opacity: .45; cursor: not-allowed; }
 .signOutActions :global(.sl-btn) { min-height: 52px !important; border-radius: 999px !important; font-weight: 500 !important; }
 
-.loadError { color: #b91c1c; font-size: 14px; line-height: 20px; padding: 8px 4px; margin: 0 0 12px; }
+.loadError { color: var(--sl-danger); font-size: 14px; line-height: 20px; padding: 8px 4px; margin: 0 0 12px; }
 .footer { display: flex; justify-content: center; padding: 20px 0 0; text-align: center; }
 .version { color: var(--sl-sub); font-size: 14px; line-height: 20px; letter-spacing: -.006em; }
 

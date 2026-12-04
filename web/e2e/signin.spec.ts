@@ -36,7 +36,6 @@ test.describe("sign-in safety", () => {
     for (const viewport of viewports) {
       await page.setViewportSize(viewport);
       await page.goto("/signin?next=%2Fapp");
-      await page.locator("html").evaluate(element => element.setAttribute("data-theme", "dark"));
       await expect(main.getByRole("heading", { name: "Sign in", exact: true })).toBeVisible();
       await expect(main.getByRole("button", { name: "Cancel", exact: true })).toBeVisible();
       // The source's footer: "Explore Salapi on Stellar. Read the terms and privacy information before using an account."
@@ -47,6 +46,14 @@ test.describe("sign-in safety", () => {
       await expect(screen).toHaveCSS("background-color", "rgb(247, 247, 247)");
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width);
     }
+
+    // Sign in follows the look chosen in You › Appearance: the Dark page colour once Dark is kept (lib/ui/theme.ts).
+    await page.context().addCookies([{ name: "salapi-theme", value: "dark", url: new URL(page.url()).origin }]);
+    await page.reload();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+    await expect(screen).toHaveCSS("background-color", "rgb(23, 23, 23)");
+    await page.context().clearCookies({ name: "salapi-theme" });
+    await page.reload();
 
     await page.keyboard.press("Tab");
     await page.keyboard.press("Tab");

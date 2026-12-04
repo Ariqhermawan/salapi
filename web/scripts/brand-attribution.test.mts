@@ -57,7 +57,9 @@ test("desktop marketing footer reuses shared Stellar attribution instead of enla
   const tree = exports.default();
   const footer = nodes(tree).find(element => element.type === "footer")!;
   const brand = nodes(footer).find(element => element.type === "PoweredByStellar")!;
-  assert.equal(brand.props.c, "#171717");
+  assert.equal(brand.props.c, "var(--sl-ink)", "the footer's words follow the theme");
+  assert.match(source("../app/globals.css"), /\[data-theme="dark"\] img\[src="\/stellar\.png"\] \{ content: url\("\/stellar-white\.png"\); \}/, "Dark shows Stellar's white lockup");
+  assert.match(source("../app/globals.css"), /\[data-theme="dark"\] img\[src\*="url=%2Fstellar\.png&"\] \{ content: url\("\/stellar-white\.png"\); \}/, "and in place of a logo drawn through next/image");
   assert.equal(nodes(footer).some(element => element.type === "Image"), false);
   assert.doesNotMatch(source("../app/globals.css"), /\.sl-marketing-footer\s+img\s*\{/);
   assert.equal((source("../components/MarketingAside.tsx").match(/Powered by/g) ?? []).length, 0);
@@ -77,4 +79,12 @@ test("CoinGecko local assets are the unchanged official light and dark SVG locku
   // wordmark paths, not a filename assumption, to prevent invisible attribution.
   assert.match(source("../public/brands/coingecko.svg"), /fill="white"/);
   assert.match(source("../public/brands/coingecko-white.svg"), /fill="#0D1217"/);
+});
+
+test("cause pages draw the Stellar logo unoptimized, so its src stays /stellar.png and Dark swaps in the white lockup", () => {
+  for (const file of ["../components/screens/CauseV1DetailScreen.tsx", "../components/screens/PrototypeCauseDetailScreen.tsx"]) {
+    const logos = source(file).match(/<Image src="\/stellar\.png"[^>]*\/>/g) ?? [];
+    assert.ok(logos.length > 0, file);
+    for (const logo of logos) assert.match(logo, /\bunoptimized\b/, `${file}: ${logo}`);
+  }
 });

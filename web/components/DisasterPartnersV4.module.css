@@ -37,6 +37,6 @@
 :global([data-theme="dark"]) .review a { color:#91a9ff; }
 
 @media (max-width:400px) { .partners { grid-template-columns:1fr; } }
-.readOnlyReference { min-width:0; width:100%; box-sizing:border-box; padding:11px 12px; border:1px solid var(--sl-line,#dedfe3); border-radius:12px; background:#f7f7f7; color:var(--sl-ink,#202124); font:500 14px/20px var(--font-geist-sans),system-ui,sans-serif; }
+.readOnlyReference { min-width:0; width:100%; box-sizing:border-box; padding:11px 12px; border:1px solid var(--sl-field-line); border-radius:12px; background:var(--sl-field); color:var(--sl-ink); font:500 14px/20px var(--font-geist-sans),system-ui,sans-serif; }
 .primary,.secondary { transition: transform 150ms ease-out; }
 .primary:active:not(:disabled),.secondary:active:not(:disabled) { transform: scale(0.98); }

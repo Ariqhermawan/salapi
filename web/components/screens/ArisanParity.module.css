@@ -14,10 +14,10 @@
 .hint { margin: 8px 4px 0; color: #5c5c5c; font-size: 12px; line-height: 16px; }
 
 /* Room list (Vaults35 + RoomCard). */
-.segmented { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; margin: 0 0 12px; padding: 4px; border-radius: 10px; background: #f2f2f2; }
-.segmented button { min-height: 28px; border: 0; border-radius: 6px; background: none; color: #5c5c5c; font: 500 14px/20px var(--font-geist-sans), system-ui, sans-serif; cursor: pointer; transition: transform 150ms ease-out, background-color 150ms ease; }
+.segmented { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; margin: 0 0 12px; padding: 4px; border-radius: 10px; background: var(--sl-fill); }
+.segmented button { min-height: 28px; border: 0; border-radius: 6px; background: none; color: var(--sl-sub); font: 500 14px/20px var(--font-geist-sans), system-ui, sans-serif; cursor: pointer; transition: transform 150ms ease-out, background-color 150ms ease; }
 .segmented button:active { transform: scale(0.96); }
-.segmented button[aria-pressed="true"] { background: #fff; color: #171717; box-shadow: 0 1px 3px rgb(14 18 27 / 0.12); }
+.segmented button[aria-pressed="true"] { background: var(--sl-base); color: var(--sl-ink); box-shadow: var(--sl-segmented-shadow); }
 .roomList { display: grid; gap: 8px; }
 .roomCard { padding: 12px; border: 1px solid #ebebeb; border-radius: 16px; background: #fff; box-shadow: 0 1px 2px rgb(10 13 20 / 0.03); }
 .roomOpen { display: flex; width: 100%; align-items: center; gap: 12px; color: inherit; text-decoration: none; transition: opacity 150ms ease-out; }

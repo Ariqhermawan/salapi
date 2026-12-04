@@ -15,7 +15,8 @@ import { CURRENCY } from "../lib/ui/currency.ts";
 import { PREVIEW_WALLET } from "../lib/local-preview.ts";
 import { accountPhotoCopy } from "../lib/i18n/account-photo.ts";
 import { requireWalletState } from "../lib/wallet-state.ts";
-import { DEFAULT_THEME_CHOICE, themeChoiceName } from "../lib/ui/theme.ts";
+import { themeChoiceName } from "../lib/ui/theme.ts";
+import { useThemeChoice } from "../lib/ui/theme-store.ts";
 import { accountParityCopy } from "../lib/i18n/account-parity.ts";
 
 const source = readFileSync(new URL("../components/screens/SettingsScreen.tsx", import.meta.url), "utf8");
@@ -111,7 +112,8 @@ function loadScreen({
       if (dependency === "@/lib/i18n/revamp-campaign-discovery") return { campaignDiscoveryCopy: () => (copy: string) => copy };
       if (dependency === "@/lib/i18n/config") return { LOCALE_META };
       if (dependency === "@/lib/ui/currency") return { CURRENCY };
-      if (dependency === "@/lib/ui/theme") return { DEFAULT_THEME_CHOICE, themeChoiceName };
+      if (dependency === "@/lib/ui/theme") return { themeChoiceName };
+      if (dependency === "@/lib/ui/theme-store") return { useThemeChoice };
       if (dependency === "@/lib/wallet-state") return { requireWalletState };
       if (dependency === "@/lib/local-preview") return { isLocalPreview: preview, PREVIEW_WALLET };
       if (dependency === "@/components/ui/kit") return kit;

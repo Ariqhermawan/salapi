@@ -280,7 +280,6 @@ const rows = {
   themeDeviceSub: ["Follows your phone's light or dark setting", "Sumusunod sa light o dark setting ng telepono mo", "Mengikuti pengaturan terang atau gelap di ponselmu", "Theo cài đặt sáng hoặc tối của điện thoại"],
   themeLight: ["Light", "Maliwanag", "Terang", "Sáng"],
   themeDark: ["Dark", "Madilim", "Gelap", "Tối"],
-  themeUnavailableNote: ["Device and Dark are not available yet. Salapi stays Light until the dark theme passes its contrast audit.", "Hindi pa available ang Device at Madilim. Mananatiling Maliwanag ang Salapi hangga't hindi pumapasa ang madilim na tema sa contrast audit.", "Perangkat dan Gelap belum tersedia. Salapi tetap Terang sampai tema gelap lulus audit kontras.", "Thiết bị và Tối chưa khả dụng. Salapi vẫn dùng giao diện Sáng cho đến khi chế độ tối qua được kiểm tra độ tương phản."],
   copyWalletAddress: ["Copy wallet address", "Kopyahin ang wallet address", "Salin alamat wallet", "Sao chép địa chỉ ví"],
   walletAddressCopied: ["Wallet address copied", "Nakopya ang wallet address", "Alamat wallet disalin", "Đã sao chép địa chỉ ví"],
   copied: ["Copied", "Nakopya", "Disalin", "Đã sao chép"],
