@@ -10,6 +10,7 @@ import { causeV1SignedInState } from "@/app/cause-v1-actions";
 import { causeV2CancelDonation, causeV2CheckOperation, causeV2ConfirmDonation, causeV2PrepareDonation,
   causeV2ReadPendingOperation } from "@/app/cause-v2-actions";
 import { myHandle } from "@/app/actions";
+import UsernameOnboarding from "@/components/UsernameOnboarding";
 import type { CauseV2Campaign } from "@/lib/cause-campaign-v2";
 import { marketUsdToStroops } from "@/lib/money";
 import { formatXlmDisplay } from "@/lib/format-stroops-display";
@@ -26,6 +27,7 @@ import { FLOW_EXITS } from "@/lib/flow-exit";
 import { causeDonationCents, causeDonationPart, causeV2FundingOpen } from "@/lib/cause-v2-view";
 import { causeV2DonatePath, type CauseV2DonateStep } from "@/lib/cause-v2-route";
 import { drawGiftPoster } from "@/lib/cause-gift-poster";
+import { confirmCauseV2Donation, rememberCauseV2Donation } from "@/lib/cause-v2-just-donated";
 import CausePosterSheet from "@/components/cause/CausePosterSheet";
 import { CauseSheet, CauseToast, useAppFrame, useCauseToast } from "@/components/cause/CauseParts";
 import { useCauseCopy, useCauseLocale } from "@/components/cause/useCauseCopy";
@@ -139,8 +141,12 @@ export default function CauseV2DonationScreen({ campaign, display, step, initial
   const [sharing, setSharing] = useState(false);
   const [handle, setHandle] = useState<string | null>(null);
   const [thanks, setThanks] = useState<string | null>(null);
-  // Owner decision (2 Dec 2026): a donor is Anonymous in the cause's Activity unless they tick this. Off by default.
-  const [showName, setShowName] = useState(false);
+  // Owner decision (4 Dec 2026, reversing 2 Dec): a donor with a Salapi @username is shown by it (and their profile
+  // photo) in the cause's Activity unless they turn this off. Without a username the donor is Anonymous. The server
+  // stores a name only for an explicit `true` (cause-v2-actions), so an explicit off stays Anonymous.
+  const [showName, setShowName] = useState(true);
+  // "Claim a username" opens the claim form in a sheet over Review, so the reviewed amount and intent are kept.
+  const [claiming, setClaiming] = useState(false);
   const actionLock = useRef(false);
   const statusLock = useRef(false);
 
@@ -199,7 +205,8 @@ export default function CauseV2DonationScreen({ campaign, display, step, initial
   useEffect(() => {
     if (step === "amount" || auth !== "signedIn") return;
     let active = true;
-    void myHandle().then(name => { if (active) setHandle(name); }).catch(() => undefined);
+    // A name claimed in the sheet meanwhile is kept if this (earlier) lookup answers without one.
+    void myHandle().then(name => { if (active) setHandle(current => name ?? current); }).catch(() => undefined);
     return () => { active = false; };
   }, [auth, step]);
 
@@ -250,7 +257,12 @@ export default function CauseV2DonationScreen({ campaign, display, step, initial
       const result = await causeV2CheckOperation(tx);
       if (result.ok) {
         const confirmed = readReceipt(result.receipt, id, tx);
-        if (confirmed) { setReceipt(confirmed); setReceiptState("confirmed"); }
+        if (confirmed) {
+          setReceipt(confirmed); setReceiptState("confirmed");
+          // The cause page opened next lists this confirmed donation even if it shows a copy from before it.
+          try { confirmCauseV2Donation(sessionStorage, id, tx, { grossStroops: confirmed.grossStroops, amountUsd: confirmed.amountUsd }, new Date()); }
+          catch { /* Storage blocked: the cause page's server read still lists it. */ }
+        }
         else { setReceiptState("unavailable"); setReceiptError(t("The confirmed donation receipt could not be read. Check its status again.")); }
       } else if ("pending" in result) {
         // The status check answered: still settling, or a terminal failure on Stellar.
@@ -338,6 +350,11 @@ export default function CauseV2DonationScreen({ campaign, display, step, initial
 
   const toSuccess = (hash: string) => {
     try { sessionStorage.removeItem(previewKey(id)); } catch { /* The hash is now the recovery key. */ }
+    // How this donor chose to appear, for the cause page after Success confirms the receipt (lib/cause-v2-just-donated).
+    try {
+      rememberCauseV2Donation(sessionStorage, { campaignId: id, transactionHash: hash, donor: showName && handle ? `@${handle}` : null,
+        grossStroops: preview?.amountStroops ?? "", amountUsd: preview?.amountUsd ?? null });
+    } catch { /* Storage blocked: the cause page's server read still lists it. */ }
     router.replace(causeV2DonatePath(id, "success", { tx: hash }));
   };
 
@@ -472,16 +489,22 @@ export default function CauseV2DonationScreen({ campaign, display, step, initial
           </section>
           <section className={`${styles.breakdown} ${styles.causeReceives}`}><div className={styles.row}>
             <span className={`${styles.rowIcon} ${styles.receiveIcon}`} aria-hidden="true"><RiHandHeartLine size={22} /></span>
-            <span className={styles.rowMain}><strong>{t("Cause receives")}</strong></span>
+            {/* "Arrives instantly." is this row's own line: as a pill floating over the page it sat on top of this row. */}
+            <span className={styles.rowMain}><strong>{t("Cause receives")}</strong><small>{t("Arrives instantly.")}</small></span>
             <strong className={styles.value}>{usd(split.campaignReceives)}<small>{causeDonationPart(split.campaignReceives, split.youPay)}</small></strong>
             <span className={styles.slot}><button type="button" className={styles.info} aria-label={t("What does the cause receive?")} aria-haspopup="dialog"
               onClick={() => setStory("cause")}><RiInformationFill size={18} aria-hidden="true" /></button></span>
           </div></section>
-          <label className={styles.showName} data-testid="cause-v2-show-username">
-            <input type="checkbox" checked={showName && !!handle} disabled={!handle || busy} onChange={event => setShowName(event.target.checked)} />
-            <span><strong>{handle ? t("Show @{name} in this cause's activity", { name: handle }) : t("Show my @username in this cause's activity")}</strong>
-              <small>{handle ? t("Off: you appear as Anonymous.") : t("You appear as Anonymous. Claim a username to show it.")}</small></span>
-          </label>
+          <div className={styles.showName} data-testid="cause-v2-show-username">
+            <input id="cause-v2-show-username" type="checkbox" checked={showName && !!handle} disabled={!handle || busy}
+              aria-describedby="cause-v2-show-username-state" onChange={event => setShowName(event.target.checked)} />
+            <span><label htmlFor="cause-v2-show-username"><strong>{handle ? t("Show @{name} in this cause's activity", { name: handle })
+              : t("Show my @username in this cause's activity")}</strong></label>
+              <small id="cause-v2-show-username-state">{handle ? showName ? t("On: your @username and profile photo show with this donation.")
+                : t("Off: you appear as Anonymous.") : <>{t("You appear as Anonymous.")}{" "}
+                <button type="button" className={styles.claimLink} data-testid="cause-v2-claim-username" aria-haspopup="dialog" disabled={busy}
+                  onClick={() => setClaiming(true)}>{t("Claim a username to show it.")}</button></>}</small></span>
+          </div>
           <p className={styles.escrowNote}>{t("You send {xlm} XLM on Stellar Testnet. Network fee up to {fee} XLM.", {
             xlm: formatXlmDisplay(preview.amountStroops, 7), fee: formatXlmDisplay(preview.feeStroops, 7) })}</p>
         </> : serverShortfall ? <p className={styles.error} role="alert" data-shortfall={serverShortfall.reason}>{lineFor(serverShortfall)}{" "}
@@ -525,7 +548,6 @@ export default function CauseV2DonationScreen({ campaign, display, step, initial
         : step === "review" ? preview ? <>
           <button type="button" className={`${source.btn} ${source.btnPrimary}`} data-testid="cause-v2-confirm-donation"
             disabled={busy || recovery !== "ready" || auth !== "signedIn"} onClick={() => void confirm()}>{busy ? t("Confirming…") : t("Confirm donation")}</button>
-          <p>{t("Arrives instantly.")}</p>
         </> : <button type="button" className={`${source.btn} ${source.btnPrimary}`} disabled={!reviewLoaded} onClick={() => void backToAmount()}>{t("Back to amount")}</button>
           : receiptState === "confirmed" && receipt ? <>
             <button type="button" className={`${source.btn} ${source.btnSecondary}`} disabled={!thanks} onClick={() => setSharing(true)}>
@@ -539,6 +561,11 @@ export default function CauseV2DonationScreen({ campaign, display, step, initial
 
     <CauseSheet open={story !== null} onClose={() => setStory(null)} title={t("Where your donation goes")} bare closeLabel={t("Close")}>
       {story && <PrototypeFeeStory key={story} slides={slides} start={DONOR_AT[story]} ariaLabel={t("Where your donation goes")} onDone={() => setStory(null)} />}
+    </CauseSheet>
+
+    {/* The app's own claim form (/username), in place: a claim turns the opt-in on with the new name; Cancel changes nothing. */}
+    <CauseSheet open={claiming} onClose={() => setClaiming(false)} title={t("Choose a username")} closeLabel={t("Close")}>
+      <UsernameOnboarding sheet={{ onClaimed: name => { setHandle(name); setShowName(true); setClaiming(false); }, onCancel: () => setClaiming(false) }} />
     </CauseSheet>
 
     <CauseSheet open={vaultInfo} onClose={() => setVaultInfo(false)} title={t("Disaster Vault")} closeLabel={t("Close")}>

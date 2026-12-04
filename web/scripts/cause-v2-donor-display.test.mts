@@ -1,0 +1,552 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { runInNewContext } from "node:vm";
+import ts from "typescript";
+import React from "react";
+import * as jsxRuntime from "react/jsx-runtime";
+import { renderToStaticMarkup } from "react-dom/server";
+import * as activity from "../lib/cause-v2-activity.ts";
+import { readCauseV2TickerPage, type CauseV2TickerCampaign } from "../lib/cause-v2-recent-donations.ts";
+import { causeCopy } from "../lib/i18n/cause-v42.ts";
+import * as stroopsDisplay from "../lib/format-stroops-display.ts";
+import * as causeDate from "../lib/cause-date.ts";
+import * as accountPhoto from "../lib/public-account-photo.ts";
+import * as justDonated from "../lib/cause-v2-just-donated.ts";
+import type { Locale } from "../lib/i18n/config.ts";
+
+/*
+ * How a donor appears on a Cause v2 donation (owner decision, 4 Dec 2026, reversing 2 Dec): Review's "Show @name in
+ * this cause's activity" starts ON for a donor with a Salapi @username and is OFF (and disabled, with "Claim a
+ * username") for a donor without one. An explicit OFF is stored as Anonymous, and every donation already stored as
+ * Anonymous stays Anonymous: no name, no photo, and no photo or username lookup for its wallet.
+ *
+ * The real Review component, Activity reader, LIVE strip reader and Activity feed run here with their network, Auth
+ * and Supabase boundaries replaced by in-memory doubles. This is not browser or Testnet evidence.
+ */
+
+const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
+const transpile = (path: string) => ts.transpileModule(read(path), {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true },
+}).outputText;
+/** Values built inside the VM have its own Array and Object, so they are compared as plain data. */
+const plain = (value: unknown) => JSON.parse(JSON.stringify(value));
+async function flush() { for (let n = 0; n < 20; n++) await Promise.resolve(); }
+type Node = React.ReactElement<Record<string, unknown>>;
+type Effect = { callback: () => void | (() => void); deps: readonly unknown[]; cleanup?: () => void };
+const cssModule = { __esModule: true, default: new Proxy({}, { get: (_, key) => key }) };
+const icons = new Proxy({ __esModule: true }, { get: (_, key) => key === "__esModule" ? true : () => null });
+function nodes(value: unknown): Node[] {
+  if (Array.isArray(value)) return value.flatMap(nodes);
+  if (!React.isValidElement<Record<string, unknown>>(value)) return [];
+  return [value, ...nodes(value.props.children)];
+}
+function text(value: unknown): string {
+  if (typeof value === "string" || typeof value === "number") return String(value);
+  if (Array.isArray(value)) return value.map(text).join("");
+  return React.isValidElement<Record<string, unknown>>(value) ? text(value.props.children) : "";
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Review: the real CauseV2DonationScreen with a hooks double.
+// ---------------------------------------------------------------------------------------------------------------
+
+const reviewCode = transpile("../components/screens/CauseV2DonationScreen.tsx");
+const INTENT = "intent-1";
+const PREVIEW = { ok: true, campaignId: "4", intentId: INTENT, title: "Roofs for Bantayan", amountUsd: "10.00", amountStroops: "400000000",
+  netStroops: "372000000", vaultFeeStroops: "4000000", salapiFeeStroops: "4000000", organizerFeeStroops: "20000000", feeStroops: "100000" };
+
+const TX = "c".repeat(64);
+/** The tab's sessionStorage, shared by the donate steps and the cause page opened after them. */
+function sessionStore(entries: Array<[string, string]> = []) {
+  const map = new Map(entries);
+  return { map, getItem: (key: string) => map.get(key) ?? null, setItem: (key: string, value: string) => { map.set(key, value); },
+    removeItem: (key: string) => { map.delete(key); } };
+}
+
+function review({ locale = "en" as Locale, handle = null as string | null, step = "review", session = sessionStore() } = {}) {
+  const cells: unknown[] = [];
+  const setters: ((value: unknown) => void)[] = [];
+  const effects = new Map<number, Effect>();
+  const scheduled = new Map<number, Effect>();
+  let cursor = 0;
+  const memo = (factory: () => unknown, deps: readonly unknown[]) => {
+    const n = cursor++;
+    const previous = cells[n] as { value: unknown; deps: readonly unknown[] } | undefined;
+    if (!previous || deps.some((value, index) => !Object.is(value, previous.deps[index]))) cells[n] = { value: factory(), deps };
+    return (cells[n] as { value: unknown }).value;
+  };
+  const hooks = {
+    useState(initial: unknown) {
+      const n = cursor++;
+      if (!(n in cells)) cells[n] = typeof initial === "function" ? (initial as () => unknown)() : initial;
+      return [cells[n], setters[n] ??= (value: unknown) => { cells[n] = typeof value === "function" ? (value as (old: unknown) => unknown)(cells[n]) : value; }];
+    },
+    useRef(initial: unknown) { const n = cursor++; return cells[n] ?? (cells[n] = { current: initial }); },
+    useMemo: memo,
+    useCallback: (callback: unknown, deps: readonly unknown[]) => memo(() => callback, deps),
+    useEffect(callback: Effect["callback"], deps: readonly unknown[]) {
+      const n = cursor++;
+      const previous = effects.get(n);
+      if (!previous || deps.some((value, index) => !Object.is(value, previous.deps[index]))) scheduled.set(n, { callback, deps });
+    },
+  };
+  const calls = { confirms: [] as unknown[][], handleLookups: 0, routes: [] as string[] };
+  session.setItem("salapi.cause-v2-donation-review.4.v1", JSON.stringify({ ...PREVIEW, expiresAt: new Date(Date.now() + 600_000).toISOString() }));
+  const t = causeCopy(locale);
+  const router = { push: (path: string) => calls.routes.push(path), replace: (path: string) => calls.routes.push(path) };
+  const named = (name: string) => Object.defineProperty(() => null, "name", { value: name });
+  const stubs = { CauseSheet: named("CauseSheet"), UsernameOnboarding: named("UsernameOnboarding") };
+  const exports = {} as { default: (props: Record<string, unknown>) => React.ReactElement };
+  runInNewContext(reviewCode, {
+    exports, Date, JSON, Math, Number, BigInt, Object, Promise,
+    sessionStorage: session, URL: { createObjectURL: () => "blob:poster", revokeObjectURL() {} },
+    window: { requestAnimationFrame(callback: () => void) { callback(); return 1; }, cancelAnimationFrame() {}, history: { state: null, replaceState() {} },
+      location: { origin: "https://salapi.app" } },
+    require(name: string) {
+      if (name === "react") return hooks;
+      if (name === "react/jsx-runtime") return jsxRuntime;
+      if (name === "react-dom") return { createPortal: (node: unknown) => node };
+      if (name === "next/link") return { __esModule: true, default: named("Link") };
+      if (name === "next/navigation") return { useRouter: () => router };
+      if (name === "@remixicon/react") return icons;
+      if (name === "@/app/cause-v1-actions") return { causeV1SignedInState: async () => ({ ok: true, available: true, signedIn: true }) };
+      if (name === "@/app/cause-v2-actions") return {
+        causeV2CancelDonation: async () => ({ ok: true }),
+        // What Success reads for the hash: the confirmed receipt (cause-v2-actions `causeV2CheckOperation`).
+        causeV2CheckOperation: async (hash: string) => ({ ok: true, receipt: { campaignId: "4", action: "donate", transactionHash: hash, amountUsd: "10.00",
+          grossStroops: "400000000", vaultFeeStroops: "4000000", salapiFeeStroops: "4000000", organizerFeeStroops: "20000000", netStroops: "372000000" } }),
+        causeV2PrepareDonation: async () => ({ ok: false, error: "unused" }), causeV2ReadPendingOperation: async () => ({ ok: true, pending: null }),
+        async causeV2ConfirmDonation(...args: unknown[]) { calls.confirms.push(args); return { ok: true, hash: TX }; },
+      };
+      if (name === "@/app/actions") return { async myHandle() { calls.handleLookups++; return handle; } };
+      if (name === "@/components/UsernameOnboarding") return { __esModule: true, default: stubs.UsernameOnboarding };
+      if (name === "@/lib/money") return { marketUsdToStroops: () => 40_000_000n };
+      if (name === "@/lib/format-stroops-display") return { formatXlmDisplay: (value: string) => String(value) };
+      if (name === "@/lib/ui/useSpendingBalance") return { useSpendingBalance: () => ({ status: "ready", value: { balance: { availableStroops: "100000000000" } }, refresh() {} }) };
+      if (name === "@/lib/spend-check") return { isInsufficientBalance: () => false, limitAmount: () => "$250.00", NETWORK_FEE_ESTIMATE_STROOPS: 100_000n,
+        spendLimit: () => 100_000_000_000n, spendShortfall: () => null, usdCentsFloor: () => 2_500_000n };
+      if (name === "@/lib/i18n/insufficient-balance") return { balanceMessage: (_locale: string, error: string) => error };
+      if (name === "@/lib/ui/shortfall-line") return { shortfallLine: () => "" };
+      if (name === "@/lib/ui/useGoBack") return { useGoBack: () => () => {} };
+      if (name === "@/lib/ui/useExitFlow") return { useExitFlow: () => () => {} };
+      if (name === "@/lib/ui/come-back") return { topUpHref: (path: string) => path, useAddMoney: () => () => {} };
+      if (name === "@/lib/flow-exit") return { FLOW_EXITS: { donate: () => ({}), donateAmount: () => ({}) } };
+      if (name === "@/lib/cause-v2-view") return { causeV2FundingOpen: () => true, causeDonationPart: () => "1%",
+        causeDonationCents: () => ({ youPay: 1000, organizerFee: 50, vault: 10, salapi: 10, campaignReceives: 930 }) };
+      if (name === "@/lib/cause-v2-route") return { causeV2DonatePath: (id: string, step = "amount") => `/donate/v2-${id}/${step}` };
+      if (name === "@/lib/cause-gift-poster") return { drawGiftPoster: async () => null };
+      if (name === "@/lib/cause-v2-just-donated") return justDonated;
+      if (name === "@/components/cause/CausePosterSheet") return { __esModule: true, default: named("CausePosterSheet") };
+      if (name === "@/components/cause/CauseParts") return { CauseSheet: stubs.CauseSheet, CauseToast: named("CauseToast"),
+        useAppFrame: () => ({}), useCauseToast: () => ({ show() {}, message: null }) };
+      if (name === "@/components/cause/useCauseCopy") return { useCauseCopy: () => t, useCauseLocale: () => locale };
+      if (name === "./PrototypeFeeStory") return { __esModule: true, default: named("PrototypeFeeStory") };
+      if (name.endsWith(".module.css")) return cssModule;
+      throw Error(`Unexpected dependency ${name}`);
+    },
+  });
+  const props = { step, transactionHash: step === "success" ? TX : undefined, initialAmount: "10", xlmPriceUsd: 0.25, quoteFresh: true, now: "1800000000",
+    display: { organizerUsername: "maria_s", media: [], coverSrc: null, goalUsdCents: null },
+    campaign: { id: "4", title: "Roofs for Bantayan", state: "Funding", paused: false, goal: "0", netTotal: "0", stages: [],
+      config: { creator: "GACDLQK73IU467WJDG62L56OPU7G7MW5O6YFJDMKOX44GTSVEKI5BMCY", organizerFeeBps: 500, recurring: false, fundingDeadline: "1900000000" } } };
+  function render() {
+    cursor = 0;
+    const tree = exports.default(props);
+    const pending = [...scheduled.entries()];
+    scheduled.clear();
+    for (const [n, effect] of pending) { effects.get(n)?.cleanup?.(); effects.set(n, { ...effect, cleanup: effect.callback() || undefined }); }
+    return tree;
+  }
+  async function settle() { for (let n = 0; n < 4; n++) { render(); await flush(); } return nodes(render()); }
+  const find = (all: Node[], test: (node: Node) => boolean, what: string) => { const found = all.find(test); assert.ok(found, what); return found; };
+  const toggle = (all: Node[]) => find(all, node => node.type === "input" && node.props.type === "checkbox", "the Activity toggle");
+  const row = (all: Node[]) => find(all, node => node.props["data-testid"] === "cause-v2-show-username", "the Activity row");
+  const claimLink = (all: Node[]) => all.find(node => node.props["data-testid"] === "cause-v2-claim-username");
+  const claimSheet = (all: Node[]) => find(all, node => node.type === stubs.CauseSheet && node.props.title === t("Choose a username"), "the claim sheet");
+  const claimForm = (all: Node[]) => find(all, node => node.type === stubs.UsernameOnboarding, "the claim form").props.sheet as
+    { onClaimed: (name: string) => void; onCancel: () => void };
+  async function confirm() {
+    const all = await settle();
+    const button = find(all, node => node.props["data-testid"] === "cause-v2-confirm-donation", "Confirm donation");
+    assert.equal(button.props.disabled, false, "Confirm is enabled");
+    await (button.props.onClick as () => Promise<void>)();
+    await flush();
+    return calls.confirms.at(-1);
+  }
+  return { settle, toggle, row, claimLink, claimSheet, claimForm, confirm, calls, t };
+}
+
+test("Review starts ON for a donor with a @username, and Confirm asks for the name", async () => {
+  const ui = review({ handle: "rina_p" });
+  const all = await ui.settle();
+  assert.equal(ui.calls.handleLookups, 1);
+  const box = ui.toggle(all);
+  assert.equal(box.props.checked, true, "the donor's @username shows by default");
+  assert.equal(box.props.disabled, false, "the donor can turn it off");
+  assert.match(text(ui.row(all)), /Show @rina_p in this cause's activity/);
+  assert.match(text(ui.row(all)), /On: your @username and profile photo show with this donation\./);
+  assert.equal(ui.claimLink(all), undefined, "a donor with a username is not asked to claim one");
+  assert.deepEqual(plain(await ui.confirm()), [INTENT, true]);
+});
+
+test("an explicit OFF on Review is sent as Anonymous", async () => {
+  const ui = review({ handle: "rina_p" });
+  let all = await ui.settle();
+  (ui.toggle(all).props.onChange as (event: unknown) => void)({ target: { checked: false } });
+  all = await ui.settle();
+  assert.equal(ui.toggle(all).props.checked, false);
+  assert.match(text(ui.row(all)), /Off: you appear as Anonymous\./);
+  assert.deepEqual(plain(await ui.confirm()), [INTENT, false], "OFF never asks the server to show the name");
+});
+
+test("a donor without a @username is Anonymous: the toggle is OFF and disabled, with Claim a username", async () => {
+  const ui = review({ handle: null });
+  const all = await ui.settle();
+  const box = ui.toggle(all);
+  assert.equal(box.props.checked, false);
+  assert.equal(box.props.disabled, true);
+  assert.match(text(ui.row(all)), /Show my @username in this cause's activity/);
+  assert.match(text(ui.row(all)), /You appear as Anonymous\./);
+  const link = ui.claimLink(all);
+  assert.ok(link, "Claim a username is a button in the row");
+  assert.equal(text(link), "Claim a username to show it.");
+  assert.equal(ui.claimSheet(all).props.open, false);
+  assert.deepEqual(plain(await ui.confirm()), [INTENT, false]);
+});
+
+test("Claim a username opens the claim sheet over Review; Cancel leaves the donor Anonymous", async () => {
+  const ui = review({ handle: null });
+  let all = await ui.settle();
+  (ui.claimLink(all)!.props.onClick as () => void)();
+  all = await ui.settle();
+  assert.equal(ui.claimSheet(all).props.open, true, "the sheet opens in place");
+  assert.ok(all.some(node => node.props["data-testid"] === "cause-v2-donate-review"), "Review stays underneath");
+  ui.claimForm(all).onCancel();
+  all = await ui.settle();
+  assert.equal(ui.claimSheet(all).props.open, false);
+  assert.equal(ui.toggle(all).props.checked, false);
+  assert.equal(ui.toggle(all).props.disabled, true);
+  assert.deepEqual(ui.calls.routes, [], "nothing navigated, so the amount and the reviewed intent are kept");
+  assert.deepEqual(plain(await ui.confirm()), [INTENT, false]);
+});
+
+test("a username claimed in the sheet shows on Review with the toggle ON", async () => {
+  const ui = review({ handle: null });
+  let all = await ui.settle();
+  (ui.claimLink(all)!.props.onClick as () => void)();
+  all = await ui.settle();
+  ui.claimForm(all).onClaimed("new_name");
+  all = await ui.settle();
+  assert.equal(ui.claimSheet(all).props.open, false, "the sheet closes after the claim");
+  assert.equal(ui.toggle(all).props.checked, true);
+  assert.equal(ui.toggle(all).props.disabled, false);
+  assert.match(text(ui.row(all)), /Show @new_name in this cause's activity/);
+  assert.equal(ui.claimLink(all), undefined);
+  assert.deepEqual(ui.calls.routes, []);
+  assert.deepEqual(plain(await ui.confirm()), [INTENT, true]);
+});
+
+test("Indonesian and Tagalog Review: the toggle's states and Claim read in the app language", async () => {
+  for (const [locale, claim, on] of [
+    ["id", "Klaim username untuk menampilkannya.", "Jika dicentang: @username dan foto profilmu tampil bersama donasi ini."],
+    ["tl", "Kumuha ng username para maipakita ito.", "Kapag naka-on: makikita ang @username at larawan ng profile mo kasama ng donasyong ito."],
+  ] as const) {
+    const without = review({ locale, handle: null });
+    assert.equal(text(without.claimLink(await without.settle())), claim);
+    const named = review({ locale, handle: "rina_p" });
+    assert.ok(text(named.row(await named.settle())).includes(on), locale);
+  }
+});
+
+test("Arrives instantly is the Cause receives row's own line, not a pill floating over the page", async () => {
+  const ui = review({ locale: "id", handle: "rina_p" });
+  const all = await ui.settle();
+  const receives = all.find(node => node.props.className === "rowMain" && text(node).startsWith("Diterima galang dana"));
+  assert.ok(receives, "the Cause receives label");
+  assert.deepEqual(plain(nodes(receives.props.children).map(node => [node.type, text(node)])),
+    [["strong", "Diterima galang dana"], ["small", "Tiba seketika."]]);
+  const bar = all.find(node => node.props.className === "ctaBar");
+  assert.ok(bar);
+  assert.ok(!nodes(bar.props.children).some(node => node.type === "p"), "the bar holds no floating note");
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// Stored rows: the real Activity reader (lib/server/causeV2Activity.ts) over an in-memory Supabase.
+// ---------------------------------------------------------------------------------------------------------------
+
+const CONTRACT = "CD6BAEMDNX7DMIGPSVMQTRXB6UHP45JG7BIICBK73P75QESBW6D5TPIA";
+const hash = (n: number) => n.toString(16).padStart(64, "0");
+const owner = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+const WALLETS = ["GBNLHGO5OMUC32EQYVU5NQBS5MHTO63VJWZU7UJV4G2R3ZSSLMC47SAT", "GAKZLTZFGSSM372XUKW2ZIJ5GSHVVIW5BYZIKIXRW2BW4MM6TUI5536Y",
+  "GDWYDMY2WDL4MCKMYQ6CWZJP526K6YHLRK3EG6IF2IJTX3EHZU3RRB72", "GCUBT6T7SMQKJE5L2TJLUQQPSBBU5GVHALGLWWECEJUIV2YFFCSXGHY7"];
+const NOW = 1_796_352_267n;
+function operation(n: number, campaignId: string, minutes: number) {
+  return { contract_id: CONTRACT, owner_id: owner(n), wallet_address: WALLETS[n - 1], campaign_id: campaignId, action: "donate", status: "confirmed",
+    transaction_hash: hash(n), confirmed_at: new Date((Number(NOW) - minutes * 60) * 1000).toISOString(),
+    receipt: { campaignId, action: "donate", amountUsd: "10.00", grossStroops: "400000000" } };
+}
+
+function store() {
+  // Cause 4: donation 1 confirmed today with the toggle turned OFF, donation 2 with it left ON.
+  // Cause 5: donations made before 4 Dec: 3 has no display row at all, 4 was stored with show_username false (old default).
+  const db: Record<string, Record<string, unknown>[]> = {
+    cause_campaign_v2_operations: [operation(1, "4", 1), operation(2, "4", 2), operation(3, "5", 3), operation(4, "5", 4)],
+    cause_v2_donor_display: [{ contract_id: CONTRACT, transaction_hash: hash(4), campaign_id: "5", owner_id: owner(4), show_username: false }],
+    wallets: [1, 2, 3, 4].map(n => ({ user_id: owner(n), public_key: WALLETS[n - 1], username: ["rina_p", "ben_g", "cora_l", "dani_v"][n - 1] })),
+  };
+  const queries: Array<{ table: string; filters: Array<[string, unknown]> }> = [];
+  const photoLookups: Array<Map<string, string>> = [];
+  const admin = {
+    from(table: string) {
+      const filters: Array<[string, (row: Record<string, unknown>) => boolean, unknown]> = [];
+      let order: string | null = null;
+      const answer = () => {
+        queries.push({ table, filters: filters.map(([column, , value]) => [column, value]) });
+        const rows = (db[table] ?? []).filter(row => filters.every(([, keep]) => keep(row)));
+        if (order) rows.sort((a, b) => String(b[order!]).localeCompare(String(a[order!])));
+        return Promise.resolve({ data: rows, error: null });
+      };
+      const builder = {
+        select: () => builder,
+        eq(column: string, value: unknown) { filters.push([column, row => row[column] === value, value]); return builder; },
+        in(column: string, values: unknown[]) { filters.push([column, row => values.includes(row[column]), values]); return builder; },
+        order(column: string) { order = column; return builder; },
+        limit: () => builder,
+        abortSignal: answer,
+        upsert(row: Record<string, unknown>) {
+          const rows = db[table] ??= [];
+          const at = rows.findIndex(old => old.contract_id === row.contract_id && old.transaction_hash === row.transaction_hash);
+          if (at >= 0) rows[at] = row; else rows.push(row);
+          return { abortSignal: () => Promise.resolve({ error: null }) };
+        },
+      };
+      return builder;
+    },
+  };
+  const server = {} as {
+    recordCauseV2DonorDisplay(input: { ownerId: string; contractId: string; campaignId: string; transactionHash: string; showUsername: boolean }): Promise<boolean>;
+    publicCauseV2Donations(contractId: string, campaignId: string): Promise<{ ok: boolean; donations: activity.CauseV2ActivityDonation[] }>;
+  };
+  runInNewContext(transpile("../lib/server/causeV2Activity.ts"), { exports: server, AbortSignal, Promise, Map, Set, Date, JSON, URL,
+    require(name: string) {
+      if (name === "server-only") return {};
+      if (name === "@/lib/cause-v2-activity") return activity;
+      if (name === "@/lib/local-preview") return { isLocalPreview: false };
+      if (name === "@/lib/supabase/admin") return { createSupabaseAdmin: () => admin };
+      if (name === "@/lib/supabase/env") return { SUPABASE_URL: "https://fixture.supabase.co", supabaseAdminConfigured: () => true };
+      if (name === "@/lib/server/publicAccountPhoto") return { async readPublicAccountPhotosByHandle(named: Map<string, string>) {
+        photoLookups.push(new Map(named));
+        return new Map([...named.keys()].map(handle => [handle, `/api/public/account-photo/${handle}?v=AAAAAAAAAAAAAAAA`]));
+      } };
+      throw Error(`Unexpected dependency ${name}`);
+    },
+  });
+  return { db, queries, photoLookups, server };
+}
+
+test("an explicit OFF is stored as Anonymous: no name, no photo, and no username or photo lookup for that donor", async () => {
+  const s = store();
+  // What Confirm stores for each Review answer (cause-v2-actions passes `showUsernameValue === true`).
+  assert.equal(await s.server.recordCauseV2DonorDisplay({ ownerId: owner(1), contractId: CONTRACT, campaignId: "4", transactionHash: hash(1), showUsername: false }), true);
+  assert.equal(await s.server.recordCauseV2DonorDisplay({ ownerId: owner(2), contractId: CONTRACT, campaignId: "4", transactionHash: hash(2), showUsername: true }), true);
+  assert.equal(s.db.cause_v2_donor_display.find(row => row.transaction_hash === hash(1))?.show_username, false);
+
+  const result = await s.server.publicCauseV2Donations(CONTRACT, "4");
+  assert.equal(result.ok, true);
+  assert.deepEqual(plain(result.donations.map(row => [row.transactionHash, row.donor, row.donorPhotoUrl ?? null])), [
+    [hash(1), null, null],
+    [hash(2), "@ben_g", "/api/public/account-photo/ben_g?v=AAAAAAAAAAAAAAAA"],
+  ]);
+  // Only opted-in owners' wallets are read, and only a shown donor's photo is looked up.
+  const walletReads = s.queries.filter(query => query.table === "wallets");
+  assert.deepEqual(plain(walletReads.map(query => query.filters)), [[["user_id", [owner(2)]]]]);
+  assert.deepEqual(plain(s.photoLookups.map(lookup => [...lookup])), [[["ben_g", WALLETS[1]]]]);
+  // The confirm action stores a name only for an explicit true.
+  assert.match(read("../app/cause-v2-actions.ts"), /const showUsername = showUsernameValue === true;/);
+});
+
+test("donations stored as Anonymous before 4 Dec still read Anonymous, with no photo lookup", async () => {
+  const s = store();
+  const result = await s.server.publicCauseV2Donations(CONTRACT, "5");
+  assert.equal(result.ok, true);
+  assert.deepEqual(plain(result.donations.map(row => [row.transactionHash, row.donor, row.donorPhotoUrl ?? null])), [[hash(3), null, null], [hash(4), null, null]]);
+  assert.equal(s.queries.filter(query => query.table === "wallets").length, 0, "no wallet or username is read for Anonymous rows");
+  assert.deepEqual(s.photoLookups, []);
+  // Nothing rewrites stored rows: the migration keeps show_username default false and no code backfills it.
+  assert.match(read("../supabase/migrations/20261203110000_cause_v2_activity.sql"), /show_username boolean not null default false/);
+});
+
+test("Home's LIVE strip shows the @username only for the donation left ON; OFF and older Anonymous rows stay Anonymous", async () => {
+  const s = store();
+  await s.server.recordCauseV2DonorDisplay({ ownerId: owner(1), contractId: CONTRACT, campaignId: "4", transactionHash: hash(1), showUsername: false });
+  await s.server.recordCauseV2DonorDisplay({ ownerId: owner(2), contractId: CONTRACT, campaignId: "4", transactionHash: hash(2), showUsername: true });
+  const asked = { usernameOf: [] as string[], photos: [] as string[][] };
+  const open = (id: string): CauseV2TickerCampaign => ({ id, state: "Funding", paused: false, unlisted: false, createdAt: String(NOW - 86_400n),
+    goal: "100000000000", netTotal: "1000000000", config: { fundingDeadline: String(NOW + 86_400n) } });
+  const page = await readCauseV2TickerPage(["4", "5"], {
+    campaigns: async ids => ({ now: NOW, campaigns: ids.map(open) }),
+    operations: async id => s.db.cause_campaign_v2_operations.filter(row => row.campaign_id === id),
+    // As lib/server/causeV2Ticker.ts asks: only show_username = true rows.
+    displays: async hashes => s.db.cause_v2_donor_display.filter(row => row.show_username === true && hashes.includes(String(row.transaction_hash))),
+    wallets: async owners => s.db.wallets.filter(row => owners.includes(String(row.user_id))),
+    usernameOf: async wallet => { asked.usernameOf.push(wallet); return s.db.wallets.find(row => row.public_key === wallet)?.username ?? null; },
+    photos: async wallets => { asked.photos.push([...wallets]); return new Map(wallets.map(wallet => [wallet, "AAAAAAAAAAAAAAAA"])); },
+  });
+  assert.deepEqual(page.causes.map(cause => [cause.id, cause.recentDonors.map(row => row.display)]), [
+    ["4", [{ kind: "anonymous" }, { kind: "public_handle", handle: "ben_g", photoUrl: "/api/public/account-photo/ben_g?v=AAAAAAAAAAAAAAAA" }]],
+    ["5", [{ kind: "anonymous" }, { kind: "anonymous" }]],
+  ]);
+  assert.deepEqual(asked.usernameOf, [WALLETS[1]]);
+  assert.deepEqual(asked.photos, [[WALLETS[1]]]);
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// The cause page's Activity feed (the real CauseActivityFeed, with a hooks double so its effects run).
+// ---------------------------------------------------------------------------------------------------------------
+
+const feedCode = transpile("../components/cause/CauseActivityFeed.tsx");
+const donation = (n: number, donor: string | null, photo?: string) => ({ id: hash(n), transactionHash: hash(n), donor, grossStroops: "400000000",
+  amountUsd: "10.00", confirmedAt: `2026-12-0${n}T02:30:00.000Z`, ...(photo ? { donorPhotoUrl: photo } : {}) });
+
+function causePage(session: ReturnType<typeof sessionStore>, activityRead: activity.CauseV2Activity, donorCount = 0, causeId = "4") {
+  const cells: unknown[] = [];
+  const effects = new Map<number, Effect>();
+  const scheduled = new Map<number, Effect>();
+  const frames: Array<() => void> = [];
+  let cursor = 0;
+  const refreshes: number[] = [];
+  const router = { refresh: () => refreshes.push(1) };
+  const hooks = {
+    useState(initial: unknown) {
+      const n = cursor++;
+      if (!(n in cells)) cells[n] = initial;
+      return [cells[n], (value: unknown) => { cells[n] = typeof value === "function" ? (value as (old: unknown) => unknown)(cells[n]) : value; }];
+    },
+    useEffect(callback: Effect["callback"], deps: readonly unknown[]) {
+      const n = cursor++;
+      const previous = effects.get(n);
+      if (!previous || deps.some((value, index) => !Object.is(value, previous.deps[index]))) scheduled.set(n, { callback, deps });
+    },
+    startTransition: (callback: () => void) => callback(),
+  };
+  const feed = {} as { default: (props: Record<string, unknown>) => React.ReactElement };
+  runInNewContext(feedCode, { exports: feed, Date, Math, Number,
+    window: { sessionStorage: session, requestAnimationFrame(callback: () => void) { frames.push(callback); return frames.length; }, cancelAnimationFrame() {} },
+    require(name: string) {
+      if (name === "react") return hooks;
+      if (name === "react/jsx-runtime") return jsxRuntime;
+      if (name === "next/navigation") return { useRouter: () => router };
+      if (name === "@remixicon/react") return new Proxy({ __esModule: true }, { get: (_, key) => key === "__esModule" ? true
+        : () => React.createElement("svg", { "data-icon": String(key) }) });
+      if (name === "@/components/AccountAvatar") return { __esModule: true, default: ({ photoUrl, name: who }: { photoUrl: string; name: string }) =>
+        React.createElement("img", { src: photoUrl, "data-avatar": who }) };
+      if (name === "@/lib/public-account-photo") return accountPhoto;
+      if (name === "@/lib/format-stroops-display") return stroopsDisplay;
+      if (name === "@/lib/cause-date") return causeDate;
+      if (name === "@/lib/cause-v2-activity") return activity;
+      if (name === "@/lib/cause-v2-just-donated") return justDonated;
+      if (name === "./CauseParts") return { CauseSheet: () => null, useClientReady: () => true };
+      if (name === "./useCauseCopy") return { useCauseCopy: () => causeCopy("en"), useCauseLocale: () => "en" };
+      if (name.endsWith(".module.css")) return cssModule;
+      throw Error(`Unexpected dependency ${name}`);
+    },
+  });
+  const props = { causeId, donorCount, organizer: "@maria_s", onRefresh() {}, activity: activityRead };
+  function render() {
+    cursor = 0;
+    const tree = feed.default(props);
+    const pending = [...scheduled.entries()];
+    scheduled.clear();
+    for (const [n, effect] of pending) { effects.get(n)?.cleanup?.(); effects.set(n, { ...effect, cleanup: effect.callback() || undefined }); }
+    return tree;
+  }
+  /** The page as it reads once mounted (effects and the next frame have run). */
+  function html() {
+    render();
+    while (frames.length) frames.shift()!();
+    return renderToStaticMarkup(render());
+  }
+  const items = () => html().split('data-testid="cause-activity-donation"').slice(1);
+  return { html, items, refreshes };
+}
+
+const STALE = { donations: [], donationsAvailable: true, updates: [], updatesAvailable: true };
+
+test("the cause Activity feed renders an Anonymous donation as Anonymous with no photo", () => {
+  const page = causePage(sessionStore(), { ...STALE,
+    donations: [donation(3, "@ben_g", "/api/public/account-photo/ben_g?v=AAAAAAAAAAAAAAAA"), donation(2, null)] }, 2);
+  const items = page.items();
+  assert.equal(items.length, 2);
+  assert.match(items[0], /@ben_g/);
+  assert.match(items[0], /<img src="\/api\/public\/account-photo\/ben_g\?v=AAAAAAAAAAAAAAAA"/);
+  assert.match(items[1], />Anonymous</);
+  assert.match(items[1], /data-icon="RiUser3Line"/);
+  assert.doesNotMatch(items[1], /<img|account-photo|ben_g/);
+  assert.deepEqual(page.refreshes, [], "nothing was just donated here: no extra read");
+});
+
+/** Review → Confirm (mocked) → Success reads the confirmed receipt, in one tab. */
+async function donate(session: ReturnType<typeof sessionStore>, { handle, show }: { handle: string | null; show: boolean }) {
+  const ui = review({ handle, session });
+  let all = await ui.settle();
+  if (!show && handle) {
+    (ui.toggle(all).props.onChange as (event: unknown) => void)({ target: { checked: false } });
+    all = await ui.settle();
+  }
+  assert.deepEqual(plain(await ui.confirm()), [INTENT, show && !!handle]);
+  assert.deepEqual(ui.calls.routes, ["/donate/v2-4/success"]);
+  // Success: the receipt for the hash is read and confirmed before anything is listed.
+  const success = review({ handle, step: "success", session });
+  await success.settle();
+}
+
+for (const [label, handle, show, donor] of [
+  ["a donor shown by @username", "rina_p", true, "@rina_p"],
+  ["a donor who turned the toggle off", "rina_p", false, null],
+  ["a donor without a username", null, true, null],
+] as const) test(`right after donating, the cause page lists the new donation (${label})`, async () => {
+  const session = sessionStore();
+  await donate(session, { handle, show });
+  // The cause page the router shows after Done can be its copy from before the donation: no rows, no donors.
+  const page = causePage(session, STALE, 0);
+  const items = page.items();
+  assert.equal(items.length, 1, "the confirmed donation is listed, not \"No donations yet\"");
+  assert.doesNotMatch(page.html(), /No donations yet/);
+  if (donor) {
+    assert.match(items[0], new RegExp(`>${donor}<`));
+  } else {
+    assert.match(items[0], />Anonymous</);
+    assert.doesNotMatch(items[0], /rina_p|<img/);
+  }
+  assert.match(items[0], /40\.00 XLM/);
+  assert.equal(page.refreshes.length, 1, "the page is read again from the server");
+  // Taken once: the next visit shows only the server's rows.
+  assert.equal(causePage(session, STALE, 0).items().length, 0);
+});
+
+test("once the server read has the donation it is listed once, and another cause never shows it", async () => {
+  const session = sessionStore();
+  await donate(session, { handle: "rina_p", show: true });
+  const record = session.map.get(justDonated.JUST_DONATED_KEY);
+  assert.ok(record);
+  // Another cause's page leaves it alone.
+  const other = causePage(session, STALE, 0, "5");
+  assert.equal(other.items().length, 0);
+  assert.deepEqual(other.refreshes, []);
+  assert.equal(session.map.get(justDonated.JUST_DONATED_KEY), record);
+  const fresh = causePage(session, { ...STALE, donations: [{ ...donation(1, "@rina_p"), id: TX, transactionHash: TX }] }, 1);
+  assert.equal(fresh.items().length, 1);
+});
+
+test("a donation that Success has not confirmed is never listed", async () => {
+  const session = sessionStore();
+  const ui = review({ handle: "rina_p", session });
+  await ui.settle();
+  await ui.confirm();
+  // Success has not read a confirmed receipt yet.
+  const page = causePage(session, STALE, 0);
+  assert.equal(page.items().length, 0);
+  assert.deepEqual(page.refreshes, []);
+  assert.match(page.html(), /No donations yet/);
+});

@@ -483,8 +483,10 @@ export async function causeV2PrepareDonation(campaignIdValue: unknown, amountUsd
 }
 
 /**
- * `showUsernameValue` is the Review checkbox "Show my @username in this cause's activity" (default off). Only `true`
- * opts in; it is stored for this donation of the intent's own owner, and never changes what is signed or sent.
+ * `showUsernameValue` is the Review checkbox "Show @name in this cause's activity". Since 4 Dec 2026 it starts on for a
+ * donor with a @username and Review always sends the box's value. Only an explicit `true` shows the name: a missing or
+ * any other value (an older client, a malformed call) stays Anonymous, so no request that asked for Anonymous is ever
+ * named. It is stored for this donation of the intent's own owner, and never changes what is signed or sent.
  */
 export async function causeV2ConfirmDonation(intentId: string, showUsernameValue: unknown = false) {
   try {
