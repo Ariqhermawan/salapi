@@ -93,7 +93,7 @@ test("USDC cause: the exact USDC balance, no quote, the XLM fee apart; Review se
   expect(calls.filter(call => call.name === "causeV2ConfirmDonation")).toHaveLength(1);
 });
 
-test("USDC cause: no trustline offers Enable USDC instead of an amount; a frozen line says Circle has not authorized it", async ({ page, baseURL }) => {
+test("USDC cause: no trustline offers Enable USDC instead of an amount; an unauthorized line says Circle has not authorized it", async ({ page, baseURL }) => {
   await wallet(page, baseURL, "none");
   const calls = await mockActions(page, answers);
   await page.goto("/donate/v3-90001");
@@ -101,7 +101,7 @@ test("USDC cause: no trustline offers Enable USDC instead of an amount; a frozen
   await expect(page.getByRole("heading", { name: "Enable USDC to give to this cause" })).toBeVisible();
   await expect(page.getByTestId("cause-v2-donation-amount")).toHaveCount(0);
   await expect(page.getByTestId("cause-v2-enable-usdc")).toBeVisible();
-  await wallet(page, baseURL, "frozen");
+  await wallet(page, baseURL, "unauthorized");
   await page.goto("/donate/v3-90001");
   await expect(page.getByText("Circle has not authorized this wallet's USDC.")).toBeVisible();
   expect(calls.filter(call => call.name === "causeV2PrepareDonation")).toHaveLength(0);

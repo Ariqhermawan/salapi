@@ -2,10 +2,10 @@ import "server-only";
 
 import type { CauseV2Campaign } from "@/lib/cause-campaign-v2";
 import type { AvailableBalance } from "@/lib/available-balance";
+import type { UsdcSpendingBalance } from "@/lib/usdc-spend-check";
 import type { CauseV2CatalogCause } from "@/lib/cause-v2-catalog";
 import { causeV2RouteId, type CauseV2RouteKey } from "@/lib/cause-deployment";
 import type { UsdcRolloutPhase } from "@/lib/server/usdcRollout";
-import type { UsdcSpendingBalance } from "@/lib/usdc-spend-check";
 import { USDC_TESTNET_SAC } from "@/lib/wallet-activity";
 
 /**
@@ -104,17 +104,17 @@ export async function harnessSpendingBalance(): Promise<AvailableBalance | null>
 }
 
 /**
- * The Circle USDC line a harness test sets with the `salapi_e2e_usdc` cookie (DESIGN PR-09), beside the XLM fee balance of
- * `salapi_e2e_balance`: "<units>" is an authorized line with that many USDC units available, "none" no trustline,
- * "frozen" a line Circle has not authorized. Null in production, and when the cookie is absent or malformed.
+ * The Circle USDC line a harness test sets with the `salapi_e2e_usdc` cookie, as the spending read's `usdc` field
+ * returns it: "<available units>" for an authorized line, "none" for no trustline, "unauthorized" for a line Circle has
+ * not authorized. Null in production and without the cookie. Pair it with `salapi_e2e_balance` for the XLM fee side.
  */
 export async function harnessUsdcSpending(): Promise<UsdcSpendingBalance | null> {
   if (!causeV2HarnessEnabled()) return null;
   const { cookies } = await import("next/headers");
   const value = (await cookies()).get("salapi_e2e_usdc")?.value ?? "";
   if (value === "none") return { trustline: false, authorized: false, availableUnits: "0" };
-  if (value === "frozen") return { trustline: true, authorized: false, availableUnits: "0" };
-  return /^(?:0|[1-9]\d{0,18})$/.test(value) ? { trustline: true, authorized: true, availableUnits: value } : null;
+  if (value === "unauthorized") return { trustline: true, authorized: false, availableUnits: "0" };
+  return /^(?:0|[1-9]\d{0,17})$/.test(value) ? { trustline: true, authorized: true, availableUnits: value } : null;
 }
 
 /**

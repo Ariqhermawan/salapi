@@ -38,8 +38,11 @@ import { arisanRoomPage } from "@/lib/arisan-list";
 import { validArisanMapsUrl } from "@/lib/arisan-gatherings";
 import { recipientReviewError, recipientUsername, RECIPIENT_USERNAME_PATTERN, recipientLookupFailure } from "@/lib/recipient-review";
 import { currentWalletActivity } from "@/lib/server/walletActivity";
-import { readAccountSpending } from "@/lib/server/accountSpending";
-import { balanceUnavailableResult, insufficientBalanceResult, spendShortfall, stellarBalanceFailure, stellarFailure, submitFailure, unknownFeeShortfall } from "@/lib/spend-check";
+import { readAccountBalances, readAccountSpending } from "@/lib/server/accountSpending";
+import { balanceUnavailableResult, insufficientBalanceResult, spendShortfall, stellarBalanceFailure, stellarFailure, submitFailure, unknownFeeShortfall, type SacCall } from "@/lib/spend-check";
+import { usdcBalanceUnavailableResult, usdcShortfallResult, usdcSpendCheck, usdcSubmitFailure } from "@/lib/usdc-spend-check";
+import { parseSendAmountInput, sendAssetChangedResult, usdcSendUnits, USDC_SEND_MAX_UNITS, USDC_SEND_MIN_UNITS, type SendAsset } from "@/lib/send-asset";
+import { readUsdcRecipientLine, sendAssetForUser } from "@/lib/server/usdcSend";
 import type { WalletActivityResult } from "@/lib/wallet-activity";
 import {
   cancelConfirmationIntent,
@@ -257,6 +260,16 @@ type UsernameSendIntentPayload = {
   amountStroops: string;
 };
 
+/** A USDC Send's saved review. `asset` and `amountUnits` are in the payload, so the intent digest binds both. */
+type UsernameSendUsdcIntentPayload = {
+  network: "Testnet";
+  username: string;
+  sender: string;
+  recipient: string;
+  asset: "USDC";
+  amountUnits: string;
+};
+
 function parseUsernameSendIntent(value: unknown): UsernameSendIntentPayload | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   const payload = value as Record<string, unknown>;
@@ -270,19 +283,59 @@ function parseUsernameSendIntent(value: unknown): UsernameSendIntentPayload | nu
   return payload as UsernameSendIntentPayload;
 }
 
-/** Review stage. Stores a prepared, unsigned Testnet transaction for Confirm. */
+/**
+ * The saved Send review and the asset it moves. A payload without `asset` is XLM, as every Send saved before USDC
+ * Send; `asset: "USDC"` must carry exact `amountUnits` (and no stroops). Any other asset is refused.
+ */
+function parseSendIntent(value: unknown):
+  { asset: "XLM"; payload: UsernameSendIntentPayload; amount: bigint }
+  | { asset: "USDC"; payload: UsernameSendUsdcIntentPayload; amount: bigint } | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const payload = value as Record<string, unknown>;
+  if (payload.asset === undefined) {
+    const xlm = parseUsernameSendIntent(value);
+    return xlm ? { asset: "XLM", payload: xlm, amount: BigInt(xlm.amountStroops) } : null;
+  }
+  if (payload.asset !== "USDC" || "amountStroops" in payload || payload.network !== "Testnet"
+    || typeof payload.username !== "string" || !RECIPIENT_USERNAME_PATTERN.test(payload.username)
+    || typeof payload.sender !== "string" || !StrKey.isValidEd25519PublicKey(payload.sender)
+    || typeof payload.recipient !== "string" || !StrKey.isValidEd25519PublicKey(payload.recipient)
+    || typeof payload.amountUnits !== "string" || !/^[1-9]\d{0,18}$/.test(payload.amountUnits))
+    return null;
+  const amount = BigInt(payload.amountUnits);
+  if (amount < USDC_SEND_MIN_UNITS || amount > USDC_SEND_MAX_UNITS) return null;
+  return { asset: "USDC", payload: payload as UsernameSendUsdcIntentPayload, amount };
+}
+
+/** [C9] The Stellar Asset Contract a Send calls, from its asset: a pinned constant, never a contract id from a payload. */
+function sendAssetSac(asset: SendAsset): string {
+  return asset === "USDC" ? CONTRACTS.tokenUsdcSac : CONTRACTS.tokenXlmSac;
+}
+
+/**
+ * Review stage. Stores a prepared, unsigned Testnet transaction for Confirm. `amount` is tagged ([C9]):
+ * `{ asset: "USDC", usd }` is typed dollars, converted here to exact USDC units; `{ asset: "XLM", stroops }`, or a bare
+ * digit string (the XLM screen's form), is the exact XLM amount. A tag other than the user's current Send asset is
+ * refused before anything is read or prepared.
+ */
 export async function prepareUsernameSend(name: string, amount: unknown, expectedAddress: string) {
   if (isLocalPreview) return { ok: false as const, error: "Local preview cannot prepare transfers." };
   const username = recipientUsername(name);
   if (!RECIPIENT_USERNAME_PATTERN.test(username)) return { ok: false as const, error: "Enter a valid username." };
-  if (typeof amount !== "string" || !/^[1-9]\d{0,15}$/.test(amount)
-    || BigInt(amount) > MAX_AMOUNT_STROOPS)
+  const input = parseSendAmountInput(amount);
+  if (input?.asset === "USDC") return prepareUsdcUsernameSend(username, input.usd, expectedAddress);
+  const stroops = input?.stroops;
+  if (typeof stroops !== "string" || !/^[1-9]\d{0,15}$/.test(stroops)
+    || BigInt(stroops) > MAX_AMOUNT_STROOPS)
     return { ok: false as const, error: "Enter a valid amount." };
   if (!StrKey.isValidEd25519PublicKey(expectedAddress))
     return { ok: false as const, error: "Review the recipient again before sending." };
 
   try {
     const wallet = await getConfirmationWallet();
+    // While the rollout is off this is XLM for everyone; a preview owner's XLM amount is refused, never sent as USDC.
+    const current = sendAssetForUser(wallet.ownerId);
+    if (current !== "XLM") return sendAssetChangedResult(current);
     const resolved = await readContract(CONTRACTS.usernameRegistry, "resolve", [sc.str(username)]);
     if (typeof resolved !== "string" || !StrKey.isValidEd25519PublicKey(resolved))
       return { ok: false as const, error: `@${username} is not registered.` };
@@ -294,13 +347,13 @@ export async function prepareUsernameSend(name: string, amount: unknown, expecte
     const spending = await readAccountSpending(wallet.address);
     if (!spending.ok || !/^\d{1,20}$/.test(spending.balance.availableStroops))
       return balanceUnavailableResult();
-    const beforeFee = spendShortfall(BigInt(amount), spending.balance);
+    const beforeFee = spendShortfall(BigInt(stroops), spending.balance);
     if (beforeFee) return insufficientBalanceResult(beforeFee);
 
     const payload: UsernameSendIntentPayload = {
-      network: "Testnet", username, sender: wallet.address, recipient: resolved, amountStroops: amount,
+      network: "Testnet", username, sender: wallet.address, recipient: resolved, amountStroops: stroops,
     };
-    const expectedArgs = [sc.addr(wallet.address), sc.addr(resolved), sc.i128(BigInt(amount))];
+    const expectedArgs = [sc.addr(wallet.address), sc.addr(resolved), sc.i128(BigInt(stroops))];
     let prepared: Awaited<ReturnType<typeof prepareContractCallAs>>;
     try { prepared = await prepareContractCallAs(wallet.address, CONTRACTS.tokenXlmSac, "transfer", expectedArgs); }
     catch (error) {
@@ -309,27 +362,105 @@ export async function prepareUsernameSend(name: string, amount: unknown, expecte
         return insufficientBalanceResult(unknownFeeShortfall(spending.balance));
       throw error;
     }
-    const withFee = spendShortfall(BigInt(amount), spending.balance, BigInt(prepared.feeStroops));
+    const withFee = spendShortfall(BigInt(stroops), spending.balance, BigInt(prepared.feeStroops));
     if (withFee) return insufficientBalanceResult(withFee);
     const intent = await createConfirmationIntent({
       action: "username_send", payload, transactionXdr: prepared.transactionXdr,
       feeStroops: prepared.feeStroops, expectedWallet: wallet,
     });
     return { ok: true as const, intentId: intent.id, sender: wallet.address, username,
-      recipient: resolved, amountStroops: amount, feeStroops: intent.feeStroops, expiresAt: intent.expiresAt };
+      recipient: resolved, amountStroops: stroops, feeStroops: intent.feeStroops, expiresAt: intent.expiresAt };
   } catch (error) {
     return stellarFailure(error instanceof Error ? error.message : "Transfer preparation is unavailable.", { sac: true });
   }
 }
 
-/** Confirm stage. Only accepts the single-use ID created for the reviewed send. */
-export async function confirmUsernameSend(intentId: string) {
+/**
+ * The USDC review (DESIGN.md §1.4, §1.5, §2 PR-11): typed dollars become exact USDC units with no market quote, and the
+ * Circle USDC SAC `transfer` goes through the same Soroban review path as XLM. Both of this wallet's lines (USDC for the
+ * amount, XLM for the network fee) and the recipient's USDC trustline are read from Horizon first, so nothing is
+ * simulated, saved or signed for a recipient who cannot receive USDC ([C26]: an account that never existed counts).
+ */
+async function prepareUsdcUsernameSend(username: string, usd: string, expectedAddress: string) {
+  const amountUnits = usdcSendUnits(usd);
+  if (amountUnits === null) return { ok: false as const, error: "Enter a valid amount." };
+  if (!StrKey.isValidEd25519PublicKey(expectedAddress))
+    return { ok: false as const, error: "Review the recipient again before sending." };
+
+  try {
+    const wallet = await getConfirmationWallet();
+    // [C9] A page rendered before a rollback sends USD to a user who is back on XLM: refused, never read as stroops.
+    const current = sendAssetForUser(wallet.ownerId);
+    if (current !== "USDC") return sendAssetChangedResult(current);
+    const resolved = await readContract(CONTRACTS.usernameRegistry, "resolve", [sc.str(username)]);
+    if (typeof resolved !== "string" || !StrKey.isValidEd25519PublicKey(resolved))
+      return { ok: false as const, error: `@${username} is not registered.` };
+    const reviewError = recipientReviewError(resolved, expectedAddress);
+    if (reviewError) return { ok: false as const, error: reviewError };
+    if (wallet.address === resolved) return { ok: false as const, error: "Choose someone other than yourself." };
+    const [balances, recipientRead] = await Promise.all([
+      readAccountBalances(wallet.address),
+      readUsdcRecipientLine(resolved).then(line => ({ ok: true as const, line }), () => ({ ok: false as const })),
+    ]);
+    const usdc = balances.ok ? balances.usdc : undefined;
+    if (!balances.ok || !usdc) return usdcBalanceUnavailableResult();
+    // An unreadable recipient is never taken for "no trustline": nothing is prepared, and Review can be tried again.
+    if (!recipientRead.ok) return { ok: false as const, error: "The recipient's USDC trustline could not be checked. Nothing was prepared." };
+    const spend = (feeStroops: bigint) => {
+      try { return usdcSpendCheck({ amountUnits, usdc, xlm: balances.balance, feeStroops, recipient: recipientRead.line }); }
+      catch { return null; }
+    };
+    // The trustlines and the USDC amount before the network is asked to simulate; the XLM fee once it is known.
+    const beforeFee = spend(0n);
+    if (!beforeFee) return usdcBalanceUnavailableResult();
+    if (!beforeFee.ok) return usdcShortfallResult(beforeFee, username);
+
+    const payload: UsernameSendUsdcIntentPayload = {
+      network: "Testnet", username, sender: wallet.address, recipient: resolved, asset: "USDC", amountUnits: amountUnits.toString(),
+    };
+    const expectedArgs = [sc.addr(wallet.address), sc.addr(resolved), sc.i128(amountUnits)];
+    const prepared = await prepareContractCallAs(wallet.address, sendAssetSac("USDC"), "transfer", expectedArgs);
+    const withFee = spend(BigInt(prepared.feeStroops));
+    if (!withFee) return usdcBalanceUnavailableResult();
+    if (!withFee.ok) return usdcShortfallResult(withFee, username);
+    const intent = await createConfirmationIntent({
+      action: "username_send", payload, transactionXdr: prepared.transactionXdr,
+      feeStroops: prepared.feeStroops, expectedWallet: wallet,
+    });
+    return { ok: true as const, asset: "USDC" as const, intentId: intent.id, sender: wallet.address, username,
+      recipient: resolved, amountUnits: payload.amountUnits, feeStroops: intent.feeStroops, expiresAt: intent.expiresAt };
+  } catch (error) {
+    // A direct SAC call: a balance code names the USDC amount or the XLM fee, #13/#11 a trustline, never raw text.
+    return stellarFailure(error instanceof Error ? error.message : "Transfer preparation is unavailable.", { sac: "direct" });
+  }
+}
+
+/** What Confirm answers. Written out, so the screen can tell each case apart (a pending hash, a USDC receipt). */
+type UsernameSendConfirmResult =
+  | { ok: true; to: string; hash: string; link: string; amountStroops: string }
+  | { ok: true; asset: "USDC"; to: string; hash: string; link: string; amountUnits: string }
+  | { ok: false; pending: true; hash: string; link: string; error: string }
+  | ReturnType<typeof submitFailure> | ReturnType<typeof usdcSubmitFailure> | ReturnType<typeof sendAssetChangedResult>
+  | { ok: false; error: string };
+
+/**
+ * Confirm stage. Only accepts the single-use ID created for the reviewed send. `reviewedAsset` is the asset the screen
+ * reviewed (left out by the XLM screen, as before USDC Send). The saved payload decides what moves ([C9]): a screen
+ * that reviewed another asset is refused, never converted, and a pending XLM review still confirms as XLM after the flip.
+ */
+export async function confirmUsernameSend(intentId: string, reviewedAsset?: unknown): Promise<UsernameSendConfirmResult> {
   if (isLocalPreview) return { ok: false as const, error: "Local preview cannot submit transfers." };
+  const reviewed: SendAsset | null = reviewedAsset === undefined || reviewedAsset === "XLM" ? "XLM" : reviewedAsset === "USDC" ? "USDC" : null;
+  if (reviewed === null) return { ok: false as const, error: "The saved transfer details are invalid. Review the transaction again." };
+  let sac: SacCall = true;
   try {
     const intent = await consumeConfirmationIntent(intentId, "username_send");
-    const payload = parseUsernameSendIntent(intent.payload);
-    if (!payload || payload.sender !== intent.walletAddress)
+    const saved = parseSendIntent(intent.payload);
+    if (!saved || saved.payload.sender !== intent.walletAddress)
       return { ok: false as const, error: "The saved transfer details are invalid. Review the transaction again." };
+    if (saved.asset !== reviewed) return sendAssetChangedResult(sendAssetForUser(intent.ownerId));
+    if (saved.asset === "USDC") sac = "direct";
+    const payload = saved.payload;
 
     const resolved = await readContract(CONTRACTS.usernameRegistry, "resolve", [sc.str(payload.username)]);
     const reviewError = typeof resolved === "string" ? recipientReviewError(resolved, payload.recipient) : "The username could not be verified.";
@@ -338,22 +469,32 @@ export async function confirmUsernameSend(intentId: string) {
     const signer = await getAuthenticatedSigner(intent.ownerId);
     if (signer.demo || signer.publicKey !== payload.sender)
       return { ok: false as const, error: "Your signed-in wallet changed. Review the transaction again." };
-    const expectedArgs = [sc.addr(payload.sender), sc.addr(payload.recipient), sc.i128(BigInt(payload.amountStroops))];
+    const expectedArgs = [sc.addr(payload.sender), sc.addr(payload.recipient), sc.i128(saved.amount)];
     const result = await submitPreparedContractCallAs(signer.secret, intent.transactionXdr, {
-      source: payload.sender, contractId: CONTRACTS.tokenXlmSac, method: "transfer", args: expectedArgs,
+      source: payload.sender, contractId: sendAssetSac(saved.asset), method: "transfer", args: expectedArgs,
       feeStroops: intent.feeStroops,
     });
-    if (result.ok) return { ok: true as const, to: payload.recipient, hash: result.hash,
-      link: txLink(result.hash), amountStroops: payload.amountStroops };
+    if (result.ok) return saved.asset === "USDC"
+      ? { ok: true as const, asset: "USDC" as const, to: payload.recipient, hash: result.hash, link: txLink(result.hash), amountUnits: saved.payload.amountUnits }
+      : { ok: true as const, to: payload.recipient, hash: result.hash, link: txLink(result.hash), amountStroops: saved.payload.amountStroops };
     if (result.pending) return { ok: false as const, pending: true as const, hash: result.hash,
       link: txLink(result.hash), error: result.error };
+    if (saved.asset === "USDC") {
+      // Both of this wallet's lines and the recipient's are read again: the answer names the USDC limit, the XLM fee or
+      // whose trustline it is, in words; when they cannot be read, the result codes still answer typed.
+      const [fresh, recipient] = await Promise.all([readAccountBalances(payload.sender).catch(() => null),
+        readUsdcRecipientLine(payload.recipient).catch(() => undefined)]);
+      return usdcSubmitFailure(result.error, { amountUnits: saved.amount, feeStroops: BigInt(intent.feeStroops),
+        usdc: fresh?.ok && fresh.usdc ? fresh.usdc : null, xlm: fresh?.ok ? fresh.balance : null,
+        ...(recipient !== undefined ? { recipient } : {}), recipientName: payload.username });
+    }
     // A rejected or failed submission never shows network codes. The wallet is read again: a Soroban balance failure
     // arrives as a trapped call, so "the amount and fee no longer fit" is decided from what is spendable now.
     const fresh = await readAccountSpending(payload.sender).catch(() => null);
-    return submitFailure(result.error, { sac: true, amountStroops: BigInt(payload.amountStroops), feeStroops: BigInt(intent.feeStroops),
+    return submitFailure(result.error, { sac: true, amountStroops: saved.amount, feeStroops: BigInt(intent.feeStroops),
       balance: fresh?.ok ? fresh.balance : null });
   } catch (error) {
-    return stellarFailure(error instanceof Error ? error.message : "Your transfer could not be confirmed.", { sac: true });
+    return stellarFailure(error instanceof Error ? error.message : "Your transfer could not be confirmed.", { sac });
   }
 }
 
