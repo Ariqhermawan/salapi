@@ -26,8 +26,8 @@ test("security headers + CSP present on /", async ({ request, baseURL }) => {
   expect(csp).toContain("connect-src 'self' https://*.supabase.co");
 });
 
-// On-page Google sign-in (NEXT_PUBLIC_GOOGLE_WEB_CLIENT_ID): only the pages with the GIS button get Google's exact
-// sources and a popup-safe opener policy; unset, Sign in keeps today's policy. Nothing else loosens either way.
+// On-page Google sign-in (NEXT_PUBLIC_GOOGLE_WEB_CLIENT_ID): every app page gets Google's exact sources and a
+// popup-safe opener policy (soft navigation keeps the first document's CSP); unset, Sign in keeps today's policy. Nothing else loosens either way.
 test("Sign in allows exactly the GIS origins when enabled and never sends COOP same-origin", async ({ request }) => {
   const directive = (csp: string, name: string) => csp.split("; ").find(source => source.startsWith(name + " ")) ?? "";
   const signin = await request.get("/signin");
@@ -48,10 +48,17 @@ test("Sign in allows exactly the GIS origins when enabled and never sends COOP s
     expect(directive(csp, "frame-src")).toBe("frame-src 'none'");
     expect(h["cross-origin-opener-policy"]).toBeUndefined();
   }
-  for (const path of ["/learn", "/terms"]) {
+  // Next.js keeps the first document's CSP across page changes, so every app page carries the same Google sources.
+  for (const path of ["/learn", "/terms", "/you"]) {
     const other = await request.get(path);
-    expect(other.headers()["content-security-policy"] ?? "", path).not.toContain("accounts.google.com");
-    expect(other.headers()["cross-origin-opener-policy"], path).toBeUndefined();
+    const otherCsp = other.headers()["content-security-policy"] ?? "";
+    if (csp.includes("accounts.google.com")) {
+      expect(directive(otherCsp, "connect-src"), path).toContain(" https://accounts.google.com/gsi/");
+      expect(other.headers()["cross-origin-opener-policy"], path).toBe("same-origin-allow-popups");
+    } else {
+      expect(otherCsp, path).not.toContain("accounts.google.com");
+      expect(other.headers()["cross-origin-opener-policy"], path).toBeUndefined();
+    }
   }
 });
 

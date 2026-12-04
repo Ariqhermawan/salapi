@@ -32,9 +32,11 @@ import { isLocalPreview } from "@/lib/local-preview";
 import { adminHostRoute, hostHeaderName, isAdminHost } from "@/lib/admin-host";
 import { googleWebClientId } from "@/lib/auth/google-identity";
 
-// Pages with the on-page Google button. "/" is Home outside Vercel production (there it is the static landing).
-function googleSignInPage(pathname: string, adminHost: boolean): boolean {
-  return !adminHost && googleWebClientId() !== "" && (pathname === "/signin" || pathname === "/app" || pathname === "/");
+// Every app page on the app host gets the GIS sources once on-page Google sign-in is configured. Next.js moves between
+// pages without reloading the document, and the browser keeps the CSP of the document it first loaded: opening Sign in
+// from You (or any page) must still let Google's FedCM, script, button frame and styles through.
+function googleSignInPage(_pathname: string, adminHost: boolean): boolean {
+  return !adminHost && googleWebClientId() !== "";
 }
 
 function buildCsp(nonce: string, pathname = "", googleSignIn = false): string {
@@ -59,7 +61,7 @@ function buildCsp(nonce: string, pathname = "", googleSignIn = false): string {
     "object-src 'none'",
     // Allow the live app handset on our same-origin landing page only.
     "frame-ancestors 'self'",
-    isKycRoute ? "frame-src https://api.sumsub.com" : googleSignIn ? "frame-src https://accounts.google.com/gsi/" : "frame-src 'none'",
+    isKycRoute ? `frame-src https://api.sumsub.com${gis("")}` : googleSignIn ? "frame-src https://accounts.google.com/gsi/" : "frame-src 'none'",
     "form-action 'self'",
     // 'strict-dynamic' lets the nonce'd Next bootstrap load the app bundles;
     // 'self' is the fallback for browsers without strict-dynamic. 'unsafe-eval'
