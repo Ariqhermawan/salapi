@@ -10,6 +10,9 @@ export const CLIENT_ID = "000000000000-e2eharnessclient00000000000000000.apps.go
 export const AUTH_ORIGIN = "https://e2e-harness.supabase.co";
 export const TOKEN = "mock-google-id-token-for-own-domain-e2e";
 export const sha256 = (value: string) => createHash("sha256").update(value).digest("hex");
+/** lib/auth/google-own-domain: the attempt kept across the trip to Google, and a popup's one-time result. */
+export const PENDING_KEY = "salapi.google-signin.pending.v1";
+export const RESULT_KEY = "salapi.google-signin.result.v1";
 
 // Google's account chooser as far as Salapi uses it: on a press it sends the browser to redirect_uri with the answer in
 // the fragment, as Google's implicit flow does.
@@ -92,6 +95,24 @@ export async function harness(context: BrowserContext, baseURL: string, { answer
     document.addEventListener("DOMContentLoaded", () => (window as unknown as { __e2eCallbackUrl(href: string, opener: boolean): void }).__e2eCallbackUrl(location.href, !!window.opener));
   });
   return { google, tokens, actions, callbackUrls, callbackOpeners };
+}
+
+/**
+ * Every window.open call in any document of the context, and every page opened after this call (the test's own page
+ * is already open). On iOS Google must run full page in the same tab: both stay empty.
+ */
+export async function watchTabs(context: BrowserContext) {
+  const tabs = { opened: [] as string[], pages: 0 };
+  context.on("page", () => { tabs.pages++; });
+  await context.exposeBinding("__e2eWindowOpen", (_source, url: string) => { tabs.opened.push(url); });
+  await context.addInitScript(() => {
+    const open = window.open.bind(window);
+    window.open = (url?: string | URL, target?: string, features?: string) => {
+      void (window as unknown as { __e2eWindowOpen(url: string): Promise<void> }).__e2eWindowOpen(String(url ?? ""));
+      return open(url, target, features);
+    };
+  });
+  return tabs;
 }
 
 export const ownButton = (page: Page) => page.locator('[data-google-signin="own"]').getByRole("button", { name: "Continue with Google" });

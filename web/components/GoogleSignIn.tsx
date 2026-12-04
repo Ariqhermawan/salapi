@@ -63,8 +63,9 @@ type Props = {
  *
  * On Sign in at the canonical origin, Salapi's own button (Option B, lib/auth/google-own-domain) takes over where GIS
  * cannot run (iPhone and iPad, GIS blocked) and behind "Other way to sign in with Google": Google's screen names
- * salapi.app, and the page stays while Google opens in a popup (full page in the iOS home-screen app or when the popup
- * is blocked). /auth/google/callback signs in and tells this page "done"; this page then finishes exactly as below.
+ * salapi.app. On iPhone and iPad (every iOS browser and the home-screen app) and other phones, Google opens full page in
+ * this tab and /auth/google/callback signs in, finishes and replaces itself with the destination. On desktop the page
+ * stays while Google opens in a popup window; the callback tells this page "done" and this page finishes as below.
  */
 export default function GoogleSignIn({ config, next, variant, fallback, onRedirect, onError, onBusyChange, disabled = false, invitedBy = null, className }: Props) {
   const { t, locale } = useT();
@@ -121,13 +122,13 @@ export default function GoogleSignIn({ config, next, variant, fallback, onRedire
       onError() { latest.current.onError(latest.current.failed); },
     });
     ownControl.current = control;
-    // A Sign in tab that iOS reloaded while Google was in front: the popup's stored result still finishes here.
+    // A Sign in tab reloaded while Google's popup was in front: the popup's stored result still finishes here.
     control.resume();
     void control.prepare().then((ready) => { if (alive && ready) setOwnReady(true); });
     return () => { alive = false; control.dispose(); if (ownControl.current === control) ownControl.current = null; };
   }, [ownMode, clientId, ownOrigin, supabase, leave]);
 
-  // Inside the click: no await before the popup opens.
+  // Inside the click: no await before the popup opens (desktop) or Google replaces this page (iOS, phones).
   const startOwn = () => {
     const result = ownControl.current?.start(latest.current.next, latest.current.invitedBy);
     // Storage blocked: the state cannot be checked on return, so the Supabase redirect is the last resort.
