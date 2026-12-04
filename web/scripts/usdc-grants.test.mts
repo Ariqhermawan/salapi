@@ -13,7 +13,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import ts from "typescript";
 import { LOCALES, type Locale } from "../lib/i18n/config.ts";
 import { walletCopy, walletMessage, walletText } from "../lib/i18n/wallet-parity.ts";
-import { Account, Asset, Keypair, Networks, Operation, TransactionBuilder, type Transaction } from "@stellar/stellar-sdk";
+import { Account, Asset, Keypair, Networks, Operation, StrKey, TransactionBuilder, type Transaction } from "@stellar/stellar-sdk";
 import * as money from "../lib/money.ts";
 import {
   createMemorySupabase, createTestnet, FRIENDBOT, loadModule, plain, UNITS, USDC_ISSUER, USDC_SAC,
@@ -55,7 +55,7 @@ function harness(options: { env?: Record<string, string | undefined>; treasuryUs
     ...options.env,
   };
   for (const key of Object.keys(env)) if (env[key] === undefined) delete env[key];
-  const wallets = new Map<string, { keypair: Keypair; createdAt: string }>();
+  const wallets = new Map<string, { keypair: Keypair; createdAt: string; undecryptable?: boolean }>();
   const calls = { signers: 0, friendbot: 0 };
   const globals = { fetch: net.fetch, process: { env } };
   const common = { "server-only": {}, "node:crypto": { randomUUID }, "@stellar/stellar-sdk": net.sdk, "@/lib/supabase/admin": { createSupabaseAdmin: () => db } };
@@ -72,6 +72,7 @@ function harness(options: { env?: Record<string, string | undefined>; treasuryUs
       calls.signers++;
       const wallet = wallets.get(userId);
       if (!wallet) return { ok: false, reason: "no_wallet" };
+      if (wallet.undecryptable) throw new Error("Fixture: the wallet secret could not be decrypted");
       return { ok: true, signer: { publicKey: wallet.keypair.publicKey(), secret: wallet.keypair.secret(), demo: false }, createdAt: wallet.createdAt };
     } },
     "@/lib/server/walletReadiness": { async ensureTestnetAccount(address: string) {
@@ -81,13 +82,13 @@ function harness(options: { env?: Record<string, string | undefined>; treasuryUs
     } },
   }, globals);
 
-  function user(fields: { createdAt?: string; account?: UserAccount; anonymous?: boolean; bannedUntil?: string; wallet?: boolean } = {}) {
+  function user(fields: { createdAt?: string; account?: UserAccount; anonymous?: boolean; bannedUntil?: string; wallet?: boolean; undecryptable?: boolean } = {}) {
     const id = randomUUID();
     const keypair = Keypair.random();
     db.memory.addUser(id, { is_anonymous: fields.anonymous ?? false, banned_until: fields.bannedUntil ?? null });
     if (fields.wallet !== false) {
       const createdAt = fields.createdAt ?? NEW_WALLET;
-      wallets.set(id, { keypair, createdAt });
+      wallets.set(id, { keypair, createdAt, undecryptable: fields.undecryptable });
       db.memory.rows("wallets").push({ user_id: id, public_key: keypair.publicKey(), secret_cipher: "fixture", created_at: createdAt });
     }
     const account = fields.account ?? "native";
@@ -414,7 +415,7 @@ test("[C5] a missing envelope is rebuilt only when Horizon 404s, RPC says NOT_FO
   await scenario("expired, both NOT_FOUND", () => {}, true);
   // Horizon lags but RPC already has it: never a second 100 USDC.
   await scenario("RPC still finds the hash", (h, envelope) => {
-    h.net.accounts.get(h.treasury.publicKey())!.sequence += 1n;
+    h.net.useSequence(h.treasury.publicKey());
     h.net.transactions.set(envelope.hash, { hash: envelope.hash, successful: true, ledger: h.net.state.ledger, closeTime: h.net.state.closeTime, onHorizon: false, onRpc: true });
   }, false);
   // Within 60 s of maxTime on the ledger and the treasury sequence below the envelope's: it could still land.
@@ -422,8 +423,20 @@ test("[C5] a missing envelope is rebuilt only when Horizon 404s, RPC says NOT_FO
   // Another transaction used the envelope's sequence: it can never land, even before maxTime + 60 s.
   await scenario("sequence used by another transaction", (h, envelope) => {
     h.net.state.closeTime = Number(envelope.tx.timeBounds!.maxTime) + 30;
-    h.net.accounts.get(h.treasury.publicKey())!.sequence += 1n;
+    h.net.useSequence(h.treasury.publicKey());
   }, true);
+  // Review round 1: the same used sequence, but the RPC node has not read the ledger that used it. Its NOT_FOUND says
+  // nothing about that ledger, which may hold our own transaction.
+  await scenario("sequence used, RPC behind the ledger that used it", (h, envelope) => {
+    h.net.state.closeTime = Number(envelope.tx.timeBounds!.maxTime) + 30;
+    h.net.useSequence(h.treasury.publicKey());
+    h.net.state.rpcLagLedgers = 1;
+  }, false);
+  await scenario("sequence used, Horizon reports no sequence_ledger", (h, envelope) => {
+    h.net.state.closeTime = Number(envelope.tx.timeBounds!.maxTime) + 30;
+    h.net.useSequence(h.treasury.publicKey());
+    h.net.accounts.get(h.treasury.publicKey())!.sequenceLedger = 0;
+  }, false);
   await scenario("RPC unreachable", h => { h.net.state.rpcDown = true; }, false);
   await scenario("RPC on another network", h => { h.net.state.passphrase = Networks.PUBLIC; }, false);
   await scenario("RPC history starts after the envelope", (h, envelope) => { h.net.state.oldestCloseTime = Number(envelope.tx.timeBounds!.maxTime); }, false);
@@ -732,6 +745,13 @@ test("the workflow is safe without its secret, accepts only 200 or 204, and the 
   assert.match(workflow, /::notice::/);
   assert.match(workflow, /https:\/\/salapi\.app\/api\/cron\/usdc-grants/);
   assert.match(workflow, /204\)/);
+  // Review round 1: the repository is public, so neither cron log prints a response body (counts, balances, statuses).
+  const snapshot = readFileSync(new URL("../../.github/workflows/admin-snapshot.yml", import.meta.url), "utf8");
+  for (const [name, text] of [["usdc-grants.yml", workflow], ["admin-snapshot.yml", snapshot]] as const) {
+    assert.doesNotMatch(text, /cat "\$body"|printf '%s\\n' "\$response"|echo "\$response"|jq -r '\.'|tee /, name);
+    assert.doesNotMatch(text, /usdcAvailableUnits|xlmAvailableStroops|numSponsoring|paid24h|\.processed|\.results/, name);
+  }
+  assert.match(snapshot, /jq -e '\.ok == true'/);
   const inventory = readFileSync(new URL("./check-money-path.mjs", import.meta.url), "utf8");
   assert.match(inventory, /"lib\/server\/usdcGrants\.ts"/);
 });
@@ -840,4 +860,252 @@ test("Check again runs the grant retry once, then reads the wallet again", async
   await button.props.onClick!();
   assert.equal(screen.calls.claims, 1);
   assert.equal(screen.calls.reads, reads + 1);
+});
+
+// ── Review round 1 ───────────────────────────────────────────────────────────────────────────────────────────────
+
+const pendingRow = (h: Harness, id: string, wallet: string, fields: Record<string, unknown> = {}) => {
+  h.db.memory.rows("usdc_grants").push({ user_id: id, network_epoch: 1, wallet_public_key: wallet, network: "testnet",
+    asset_issuer: USDC_ISSUER, amount_units: "1000000000", origin: "signup", status: "pending", skip_reason: null, with_trustline: null, attempt: 0,
+    treasury_public_key: null, transaction_hash: null, transaction_xdr: null, previous_hashes: [], lease_token: null, lease_until: null,
+    submitted_at: null, created_at: new Date().toISOString(), updated_at: new Date().toISOString(), ...fields });
+};
+
+test("[major] right after submitting, a lagging Horizon and RPC never retire the envelope: one 100 USDC, paid once the lag clears", async () => {
+  const h = harness();
+  const u = h.user();
+  // The grant lands, but its response is lost; Horizon's transaction reads and RPC are one ledger behind, while an account
+  // read reaches a node that is current and shows the treasury sequence already used (by this very grant).
+  h.net.state.submitMode = "apply-lose-response";
+  h.net.state.horizonTxLagLedgers = 1;
+  h.net.state.rpcLagLedgers = 1;
+  const first = await h.api.provisionUsdcGrant(u.id, "signup");
+  assert.equal(first.status, "pending");
+  const row = h.grantRow(u.id)!;
+  assert.deepEqual(plain({ status: row.status, attempt: row.attempt, previous: row.previous_hashes }), { status: "submitted", attempt: 0, previous: [] });
+  assert.ok(!h.net.calls.some(call => call === "rpc getTransaction"), "no 'cannot land' judgement in the call that submitted");
+  // A later run while the lag lasts still finds nothing to judge: the lease is held, and nothing is rebuilt.
+  assert.equal((await h.api.provisionUsdcGrant(u.id, "signup")).status, "pending");
+  // Past maxTime, with the nodes still one ledger behind in this fake, the RPC has read the grant's ledger and finds it.
+  h.net.advance(400);
+  h.lock().lease_until = new Date(Date.now() - 1_000).toISOString();
+  h.net.state.horizonTxLagLedgers = 0;
+  const settledRun = await h.api.provisionUsdcGrant(u.id, "signup");
+  assert.equal(settledRun.status, "paid");
+  assert.equal(h.net.submissions.length, 1, "exactly one envelope was ever sent");
+  assert.equal(h.net.accounts.get(u.keypair.publicKey())!.usdc!.balance, 100n * UNITS, "exactly one 100 USDC");
+  assert.equal(h.grantRow(u.id)!.attempt, 0);
+});
+
+test("[major] Horizon's own successful answer to the submission is final, even while its transaction reads lag", async () => {
+  const h = harness();
+  const u = h.user();
+  h.net.state.horizonTxLagLedgers = 1;
+  h.net.state.rpcLagLedgers = 1;
+  const result = await h.api.provisionUsdcGrant(u.id, "signup");
+  assert.equal(result.status, "paid");
+  assert.equal(h.grantRow(u.id)!.status, "paid");
+  assert.equal(h.lock().lease_token, null);
+});
+
+test("[major] before a new envelope, every retired hash is checked again: one that landed after all settles the row as paid", async () => {
+  // A retired hash that did land (the double-pay case): paid with it, no new envelope, the hash leaves previous_hashes.
+  const landed = harness();
+  const u = landed.user();
+  const envelope = craft(landed, u.keypair);
+  landed.net.land(envelope.tx);
+  pendingRow(landed, u.id, u.keypair.publicKey(), { attempt: 1, previous_hashes: [envelope.hash], submitted_at: new Date().toISOString() });
+  assert.deepEqual(plain(await landed.api.provisionUsdcGrant(u.id, "signup")), { status: "paid", hash: envelope.hash });
+  const row = landed.grantRow(u.id)!;
+  assert.deepEqual(plain({ status: row.status, hash: row.transaction_hash, previous: row.previous_hashes, attempt: row.attempt, withTrustline: row.with_trustline,
+    treasury: row.treasury_public_key, xdr: row.transaction_xdr === envelope.xdr }),
+  { status: "paid", hash: envelope.hash, previous: [], attempt: 1, withTrustline: true, treasury: landed.treasury.publicKey(), xdr: true });
+  assert.equal(landed.net.submissions.length, 0);
+  assert.equal(landed.net.accounts.get(u.keypair.publicKey())!.usdc!.balance, 100n * UNITS);
+
+  // Seen only by RPC (Horizon's transaction reads behind): still settles as paid.
+  const rpcOnly = harness();
+  const v = rpcOnly.user();
+  const seen = craft(rpcOnly, v.keypair);
+  rpcOnly.net.land(seen.tx);
+  rpcOnly.net.state.horizonTxLagLedgers = 5;
+  pendingRow(rpcOnly, v.id, v.keypair.publicKey(), { attempt: 1, previous_hashes: [seen.hash], submitted_at: new Date().toISOString() });
+  assert.deepEqual(plain(await rpcOnly.api.provisionUsdcGrant(v.id, "signup")), { status: "paid", hash: seen.hash });
+  assert.equal(rpcOnly.net.submissions.length, 0);
+
+  // Unreadable (Horizon has no record, RPC is down): nothing is built.
+  const unknown = harness();
+  const w = unknown.user();
+  pendingRow(unknown, w.id, w.keypair.publicKey(), { attempt: 1, previous_hashes: ["a".repeat(64)], submitted_at: new Date().toISOString() });
+  unknown.net.state.rpcDown = true;
+  assert.deepEqual(plain(await unknown.api.provisionUsdcGrant(w.id, "signup")), { status: "unavailable" });
+  assert.equal(unknown.net.submissions.length, 0);
+  assert.equal(unknown.grantRow(w.id)!.status, "pending");
+
+  // A retired hash that failed on chain, or that neither witness knows: the new envelope is built and paid.
+  const failed = harness();
+  const x = failed.user();
+  const dud = craft(failed, x.keypair);
+  failed.net.accounts.get(failed.treasury.publicKey())!.usdc!.balance = 0n;
+  failed.net.land(dud.tx);
+  failed.net.accounts.get(failed.treasury.publicKey())!.usdc!.balance = 16_000n * UNITS;
+  pendingRow(failed, x.id, x.keypair.publicKey(), { attempt: 2, previous_hashes: [dud.hash, "b".repeat(64)], submitted_at: new Date().toISOString() });
+  assert.equal((await failed.api.provisionUsdcGrant(x.id, "signup")).status, "paid");
+  assert.deepEqual(plain(failed.grantRow(x.id)!.previous_hashes), [dud.hash, "b".repeat(64)]);
+  assert.equal(failed.net.accounts.get(x.keypair.publicKey())!.usdc!.balance, 100n * UNITS);
+});
+
+test("[major] markPaid checks its compare-and-set: a row moved meanwhile is read again, and a retired hash that landed is paid", async () => {
+  const h = harness();
+  const u = h.user();
+  // While the envelope is being submitted, another run (wrongly) retires it back to pending.
+  h.net.onSubmit(tx => {
+    const row = h.grantRow(u.id)!;
+    Object.assign(row, { status: "pending", attempt: 1, previous_hashes: [hex(tx)], transaction_hash: null, transaction_xdr: null,
+      treasury_public_key: null, with_trustline: null });
+  });
+  const result = await h.api.provisionUsdcGrant(u.id, "signup");
+  assert.equal(result.status, "paid");
+  const row = h.grantRow(u.id)!;
+  assert.deepEqual(plain({ status: row.status, hash: row.transaction_hash, previous: row.previous_hashes }),
+    { status: "paid", hash: h.net.submissions[0].hash, previous: [] });
+  assert.equal(h.net.submissions.length, 1);
+});
+
+test("[minor] rows that cannot progress never hold the front: terminal ones are skipped, transient ones rotate", async () => {
+  const h = harness();
+  // The auth user is gone, and another row's wallet is gone: both end as skipped.
+  const ghost = randomUUID();
+  pendingRow(h, ghost, Keypair.random().publicKey(), { updated_at: "2026-12-01T00:00:00.000Z" });
+  const noWallet = h.user({ wallet: false });
+  pendingRow(h, noWallet.id, noWallet.keypair.publicKey(), { updated_at: "2026-12-01T00:00:01.000Z" });
+  // A wallet whose stored key does not match the row is skipped too.
+  const swapped = h.user();
+  pendingRow(h, swapped.id, Keypair.random().publicKey(), { updated_at: "2026-12-01T00:00:02.000Z" });
+  assert.deepEqual(plain(await h.api.provisionUsdcGrant(ghost, "sweep")), { status: "skipped", skipReason: "ineligible_user" });
+  assert.deepEqual(plain(await h.api.provisionUsdcGrant(noWallet.id, "sweep")), { status: "skipped", skipReason: "wallet_invalid" });
+  assert.deepEqual(plain(await h.api.provisionUsdcGrant(swapped.id, "sweep")), { status: "skipped", skipReason: "wallet_invalid" });
+
+  // Five rows whose keys cannot be decrypted right now are older than a good one; the first run touches all five.
+  const stuck = Array.from({ length: 5 }, (_, index) => {
+    const v = h.user({ undecryptable: true });
+    pendingRow(h, v.id, v.keypair.publicKey(), { updated_at: `2026-12-02T00:00:0${index}.000Z` });
+    return v;
+  });
+  const good = h.user();
+  pendingRow(h, good.id, good.keypair.publicKey(), { updated_at: "2026-12-03T00:00:00.000Z" });
+  assert.deepEqual(plain(await h.api.sweepUsdcGrants()), { ok: true, mode: "signup", processed: 5, results: { unavailable: 5 } });
+  assert.equal(h.grantRow(good.id)!.status, "pending");
+  for (const v of stuck) assert.equal(h.grantRow(v.id)!.status, "pending", "a transient failure is not a skip");
+  // Now they are at the back, and the good row is reached.
+  const second = await h.api.sweepUsdcGrants();
+  assert.equal(second!.results.paid, 1);
+  assert.equal(h.grantRow(good.id)!.status, "paid");
+
+  // A new wallet whose key cannot be decrypted still gets its pending row first, so it rotates like the others.
+  const fresh = harness();
+  const w = fresh.user({ undecryptable: true });
+  assert.equal((await fresh.api.provisionUsdcGrant(w.id, "sweep")).status, "unavailable");
+  assert.equal(fresh.grantRow(w.id)!.status, "pending");
+  assert.equal(fresh.calls.signers, 1);
+});
+
+test("[minor] the sweep finds a new wallet past the first thousand since USDC_GRANT_SINCE (keyset scan, no page cap)", async () => {
+  const h = harness();
+  const base = Date.parse("2026-12-02T00:00:00.000Z");
+  for (let index = 0; index < 1_250; index++) {
+    const id = randomUUID();
+    const wallet = Keypair.random().publicKey();
+    const createdAt = new Date(base + index * 1_000).toISOString();
+    h.db.memory.rows("wallets").push({ user_id: id, public_key: wallet, secret_cipher: "fixture", created_at: createdAt });
+    h.db.memory.rows("usdc_grants").push({ user_id: id, network_epoch: 1, wallet_public_key: wallet, network: "testnet", asset_issuer: USDC_ISSUER,
+      amount_units: "1000000000", origin: "sweep", status: "skipped", skip_reason: "ineligible_user", with_trustline: null, attempt: 0,
+      treasury_public_key: null, transaction_hash: null, transaction_xdr: null, previous_hashes: [], lease_token: null, lease_until: null,
+      submitted_at: null, created_at: createdAt, updated_at: createdAt });
+  }
+  // Two wallets share the boundary timestamp of a page; the newest has no row.
+  const newest = h.user({ createdAt: new Date(base + 2_000_000).toISOString() });
+  const sweep = await h.api.sweepUsdcGrants();
+  assert.deepEqual(plain(sweep), { ok: true, mode: "signup", processed: 1, results: { paid: 1 } });
+  assert.equal(h.grantRow(newest.id)!.origin, "sweep");
+  assert.equal(await h.api.sweepUsdcGrants(), null);
+});
+
+test("[minor][C7] after an epoch bump, a submitted row of the earlier epoch is still reconciled, and blocks a new build until settled", async () => {
+  // Off, epoch 2: the sweep still settles the epoch-1 grant that landed.
+  const off = harness({ env: { USDC_GRANT_MODE: undefined, USDC_GRANT_EPOCH: "2" } });
+  const u = off.user();
+  const landed = craft(off, u.keypair);
+  submittedRow(off, u.id, u.keypair, landed);
+  off.net.land(landed.tx);
+  assert.deepEqual(plain(await off.api.sweepUsdcGrants()), { ok: true, mode: "off", processed: 1, results: { off: 1 } });
+  assert.equal(off.grantRow(u.id, 1)!.status, "paid");
+  assert.equal(off.grantRow(u.id, 2), undefined);
+
+  // Signup, epoch 2: an epoch-1 envelope still in flight blocks a second grant to that user.
+  const on = harness({ env: { USDC_GRANT_EPOCH: "2" } });
+  const v = on.user();
+  const flying = craft(on, v.keypair, { maxTime: now() + 100 });
+  submittedRow(on, v.id, v.keypair, flying);
+  Object.assign(on.lock(), { lease_token: randomUUID(), lease_until: new Date(Date.now() + 60_000).toISOString() });
+  assert.deepEqual(plain(await on.api.provisionUsdcGrant(v.id, "signup")), { status: "pending" });
+  assert.equal(on.grantRow(v.id, 2), undefined, "no epoch-2 row while epoch 1 is in flight");
+  assert.equal(on.net.submissions.length, 0);
+  // Once it settles (it landed), the epoch-2 grant goes ahead.
+  on.net.land(flying.tx);
+  on.lock().lease_until = new Date(Date.now() - 1_000).toISOString();
+  assert.equal((await on.api.provisionUsdcGrant(v.id, "signup")).status, "paid");
+  assert.equal(on.grantRow(v.id, 1)!.status, "paid");
+  assert.equal(on.grantRow(v.id, 2)!.status, "paid");
+});
+
+// ── loadCustodialSigner (userWallet.ts) ──────────────────────────────────────────────────────────────────────────
+
+test("[minor] loadCustodialSigner: the stored wallet only, never the demo signer, throws on a key mismatch, refuses local preview", async () => {
+  const owner = randomUUID();
+  const stored = Keypair.random();
+  const demo = Keypair.random();
+  const load = (options: { preview?: boolean; adminConfigured?: boolean; row?: Record<string, unknown> | null; dbError?: boolean; decrypted?: string; decryptThrows?: boolean }) => {
+    const calls = { reads: 0, decrypts: 0 };
+    const api = loadModule<{ loadCustodialSigner(id: string): Promise<{ ok: boolean; reason?: string; signer?: { publicKey: string; secret: string; demo: boolean }; createdAt?: string | null }> }>(
+      "../lib/server/userWallet.ts", {
+        "@stellar/stellar-sdk": { Keypair, StrKey },
+        "@supabase/supabase-js": { isAuthSessionMissingError: () => false },
+        "@/lib/local-preview": { isLocalPreview: options.preview ?? false },
+        "@/lib/server/stellar": { demoPublic: () => demo.publicKey() },
+        "@/lib/server/walletReadiness": { ensureTestnetAccount() { throw new Error("must not fund"); }, getTestnetNativeBalance() { throw new Error("must not read"); } },
+        "@/lib/supabase/env": { supabaseConfigured: () => true, supabaseAdminConfigured: () => options.adminConfigured ?? true },
+        "@/lib/supabase/server": { createSupabaseServer() { throw new Error("no session is used"); } },
+        "@/lib/supabase/admin": { createSupabaseAdmin: () => ({ from(table: string) {
+          assert.equal(table, "wallets");
+          const builder = { select: () => builder, eq: () => builder, abortSignal: () => builder, upsert() { throw new Error("must not write"); },
+            async maybeSingle() { calls.reads++; return options.dbError ? { data: null, error: { message: "db" } } : { data: options.row === undefined ? null : options.row, error: null }; } };
+          return builder;
+        } }) },
+        "@/lib/server/walletCrypto": { encryptSecret() { throw new Error("must not encrypt"); }, decryptSecret() {
+          calls.decrypts++; if (options.decryptThrows) throw new Error("WALLET_ENC_KEY missing"); return options.decrypted ?? stored.secret(); } },
+      }, { process: { env: { SALAPI_DEMO_SECRET: demo.secret() } } });
+    return { api, calls };
+  };
+  const row = { public_key: stored.publicKey(), secret_cipher: "iv:tag:cipher", created_at: NEW_WALLET };
+  const ok = load({ row });
+  const result = await ok.api.loadCustodialSigner(owner);
+  assert.deepEqual(plain(result), { ok: true, signer: { publicKey: stored.publicKey(), secret: stored.secret(), demo: false }, createdAt: NEW_WALLET });
+  // No wallet: a reason, never the demo signer.
+  const none = await load({ row: null }).api.loadCustodialSigner(owner);
+  assert.deepEqual(plain(none), { ok: false, reason: "no_wallet" });
+  assert.ok(!JSON.stringify(none).includes(demo.secret()) && !JSON.stringify(none).includes(demo.publicKey()));
+  assert.deepEqual(plain(await load({ row: { ...row, public_key: "not-a-key" } }).api.loadCustodialSigner(owner)), { ok: false, reason: "invalid" });
+  assert.deepEqual(plain(await load({ row: { ...row, secret_cipher: null } }).api.loadCustodialSigner(owner)), { ok: false, reason: "invalid" });
+  // A key that decrypts but derives another account, a decryption failure or a database error: thrown, never a fallback.
+  await assert.rejects(load({ row, decrypted: Keypair.random().secret() }).api.loadCustodialSigner(owner), /identity mismatch/);
+  await assert.rejects(load({ row, decryptThrows: true }).api.loadCustodialSigner(owner));
+  await assert.rejects(load({ row, dbError: true }).api.loadCustodialSigner(owner), /unavailable/);
+  // Local preview and an unconfigured admin client refuse before any read.
+  const preview = load({ row, preview: true });
+  await assert.rejects(preview.api.loadCustodialSigner(owner), /Local preview/);
+  assert.deepEqual(preview.calls, { reads: 0, decrypts: 0 });
+  const unconfigured = load({ row, adminConfigured: false });
+  await assert.rejects(unconfigured.api.loadCustodialSigner(owner), /unavailable/);
+  assert.equal(unconfigured.calls.reads, 0);
 });

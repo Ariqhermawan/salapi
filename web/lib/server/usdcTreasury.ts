@@ -123,6 +123,36 @@ export async function transactionStatus(hash: string): Promise<"success" | "fail
   } catch { return "unknown"; }
 }
 
+/**
+ * Horizon's answer for one hash with the envelope it recorded, for flows that must recover a transaction they no longer
+ * hold (the grant's re-check of retired hashes). Same statuses as transactionStatus; the XDR only for success or failed.
+ */
+export async function transactionRecord(hash: string): Promise<{ status: "success" | "failed" | "missing" | "unknown"; envelopeXdr?: string }> {
+  try {
+    const { status, body } = await getJson(`/transactions/${hash}`);
+    if (status === 404) return { status: "missing" };
+    if (status !== 200 || !object(body) || body.hash !== hash || typeof body.successful !== "boolean") return { status: "unknown" };
+    return { status: body.successful ? "success" : "failed",
+      ...(typeof body.envelope_xdr === "string" && body.envelope_xdr.length <= 8192 ? { envelopeXdr: body.envelope_xdr } : {}) };
+  } catch { return { status: "unknown" }; }
+}
+
+/**
+ * The treasury's current sequence number and the ledger in which it last moved (Horizon `sequence_ledger`), or null
+ * when the account cannot be read. The ledger bounds how far another witness must have read before its "not found"
+ * can say anything about a transaction on an earlier sequence.
+ */
+export async function treasurySequence(publicKey: string): Promise<{ sequence: bigint; sequenceLedger: number | null } | null> {
+  try {
+    const { status, body } = await getJson(`/accounts/${encodeURIComponent(publicKey)}`);
+    if (status !== 200 || !object(body) || body.account_id !== publicKey || typeof body.sequence !== "string"
+      || !/^(?:0|[1-9]\d{0,19})$/.test(body.sequence)) return null;
+    const ledger = body.sequence_ledger;
+    return { sequence: BigInt(body.sequence),
+      sequenceLedger: typeof ledger === "number" && Number.isSafeInteger(ledger) && ledger > 0 ? ledger : null };
+  } catch { return null; }
+}
+
 /** The latest closed ledger as Horizon reports it (base reserve, close time), or null when it cannot be read. */
 export async function latestLedgerRecord(): Promise<Record<string, unknown> | null> {
   try {
@@ -135,9 +165,13 @@ export async function latestLedgerRecord(): Promise<Record<string, unknown> | nu
 
 export type RpcTransactionStatus = {
   status: "SUCCESS" | "FAILED" | "NOT_FOUND";
+  /** The newest ledger this RPC node has read: its NOT_FOUND says nothing about any later ledger. */
+  latestLedger: number;
   /** Unix seconds of the newest and the oldest ledger the RPC node holds: the window its NOT_FOUND speaks for. */
   latestLedgerCloseTime: bigint;
   oldestLedgerCloseTime: bigint;
+  /** The recorded envelope, for SUCCESS or FAILED. */
+  envelopeXdr?: string;
 };
 
 async function rpcCall(method: string, params?: Record<string, unknown>): Promise<unknown> {
@@ -167,9 +201,12 @@ export async function rpcTransactionStatus(hash: string): Promise<RpcTransaction
   if (!object(network) || network.passphrase !== Networks.TESTNET) return null;
   const result = await rpcCall("getTransaction", { hash });
   if (!object(result) || (result.status !== "SUCCESS" && result.status !== "FAILED" && result.status !== "NOT_FOUND")
+    || typeof result.latestLedger !== "number" || !Number.isSafeInteger(result.latestLedger) || result.latestLedger < 1
     || typeof result.latestLedgerCloseTime !== "string" || !/^[1-9]\d{0,15}$/.test(result.latestLedgerCloseTime)
     || typeof result.oldestLedgerCloseTime !== "string" || !/^[1-9]\d{0,15}$/.test(result.oldestLedgerCloseTime)) return null;
-  return { status: result.status, latestLedgerCloseTime: BigInt(result.latestLedgerCloseTime), oldestLedgerCloseTime: BigInt(result.oldestLedgerCloseTime) };
+  return { status: result.status, latestLedger: result.latestLedger, latestLedgerCloseTime: BigInt(result.latestLedgerCloseTime),
+    oldestLedgerCloseTime: BigInt(result.oldestLedgerCloseTime),
+    ...(typeof result.envelopeXdr === "string" && result.envelopeXdr.length <= 8192 ? { envelopeXdr: result.envelopeXdr } : {}) };
 }
 
 /**

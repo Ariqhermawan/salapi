@@ -55,7 +55,21 @@ Migration `web/supabase/migrations/20261204120100_usdc_grants.sql` (applied) hol
 
 A wallet whose line is authorized and has 100 USDC of room gets the payment alone. The treasury is the transaction source, so the user's sequence number never moves. The user's custodial key signs only the validated four-operation shape [C27]. The fee is Horizon `fee_stats` p70 per operation, capped at 10,000 stroops [C29].
 
-**States.** `pending` → `preparing` (treasury lease held) → `submitted` (hash and XDR saved before submission) → `paid`. A confirmed failure, or an envelope that provably can never land, goes back to `pending` with `attempt + 1` and its hash in `previous_hashes`. An envelope counts as never landing only when Horizon answers 404, RPC answers NOT_FOUND, and the treasury sequence has passed it or the latest ledger closed more than 60 s after its `maxTime` [C5]. The fifth such envelope makes the row `failed`, which needs a person. `skipped` rows carry a reason: `trustline_unauthorized`, `line_full` or `ineligible_user` (anonymous or banned).
+**States.** `pending` → `preparing` (treasury lease held) → `submitted` (hash and XDR saved before submission) → `paid`.
+
+- **Paid.** Horizon's own successful answer to the submission is final. Otherwise a later read of the hash settles it.
+- **Back to pending.** A confirmed failure, or an envelope that provably can never land, goes back to `pending` with `attempt + 1` and its hash in `previous_hashes`. An envelope counts as never landing only when all of these hold [C5]:
+  - Horizon answers 404 for it;
+  - RPC answers NOT_FOUND, over a history that covers the envelope;
+  - either the treasury sequence has passed it **and** that RPC node has read the ledger where the sequence last moved (Horizon `sequence_ledger`), or the RPC's latest ledger closed more than 60 s after the envelope's `maxTime`.
+- **Never judged right after sending.** That question is never asked in the run that just submitted the envelope, because a node one ledger behind would answer 404 for a transaction that landed.
+- **Retired hashes are checked again.** Before a new envelope is built, every hash in `previous_hashes` is checked on Horizon and RPC. One that landed after all settles the row as `paid`. One that cannot be read stops the build.
+- **Failed.** The fifth retired envelope makes the row `failed`, which needs a person.
+- **Skipped.** `skipped` rows carry a reason:
+  - `trustline_unauthorized`;
+  - `line_full`;
+  - `ineligible_user`: anonymous, banned, or the auth user is gone;
+  - `wallet_invalid`: the stored wallet is gone, malformed, or no longer the row's wallet.
 
 **Treasury checks, under the lease** [C28]. The treasury's USDC line must be authorized, with 100 USDC plus the referral reserve available (balance less selling liabilities). Its available XLM, whose reserve counts `num_sponsoring`, must cover the floor, a new sponsored reserve and the fee. The daily cap must not be reached. Otherwise the row goes back to `pending` and the answer is `treasury_unfunded` or `daily_cap`. No other key is ever used.
 
@@ -74,18 +88,24 @@ Rows created by the backfill script (`origin = backfill`) are left to that scrip
 
 **Turning grants off:** set `USDC_GRANT_MODE=off`, or remove it, and redeploy. Submitted rows keep settling. Never delete or truncate `usdc_grants`: a paid row is the only record of a treasury payment.
 
-**After a Testnet reset:** bump `USDC_GRANT_EPOCH`. New grants are new rows in the new epoch, and earlier rows stay as the audit trail [C7]. The sweep only reads the current epoch.
+**After a Testnet reset:** bump `USDC_GRANT_EPOCH`. New grants are new rows in the new epoch, and earlier rows stay as the audit trail [C7]. A row of another epoch that is still `submitted` keeps being reconciled by the sweep and before any grant to that user. A new grant for that user waits until it settles. An earlier epoch's row that retires stays `pending` in its epoch: the app builds only in the current one.
 
 **Treasury funding** (DESIGN §1.7) is run by the owner, or by an operator with the owner's explicit OK, never by an agent.
 
 ## 4. Treasury health
 
-The daily admin snapshot (`/api/cron/admin-snapshot`, printed in the `Admin account snapshot` workflow log) carries `usdcGrants` [C30]:
+The daily admin snapshot route (`/api/cron/admin-snapshot`) returns `usdcGrants` [C30]:
 
 - `treasury`: USDC available, whether the line is authorized, XLM available, and `num_sponsoring`;
 - `grants`: rows open in this epoch, rows `failed` in this epoch, and grants paid in the last 24 h.
 
 It never includes the treasury key. A failed read is reported as `ok: false` and never fails the snapshot.
+
+The repository is public, so the `Admin account snapshot` and `USDC grant sweep` workflow logs print pass/fail lines only. The snapshot log says whether the treasury could be read, with a warning when it could not or when a grant row is `failed`, and no figures. To see the figures, an operator calls the route with the cron secret:
+
+```bash
+curl -s -H "Authorization: Bearer $CRON_SECRET" https://salapi.app/api/cron/admin-snapshot | jq .usdcGrants
+```
 
 ## 5. Limitations
 
@@ -93,5 +113,5 @@ It never includes the treasury key. A failed read is reported as `ok: false` and
 - Circle can freeze any USDC holder. A frozen treasury line stops both flows with `treasury_unfunded`.
 - Referral qualification uses the current market estimate, so a referred account's qualifying state can change with the XLM/USDC quote.
 - An unknown Horizon outcome stays pending. The treasury lease is then left to expire, about 3 minutes, so nothing else is built on the same sequence meanwhile.
-- A wallet whose custodial key cannot be decrypted gets no row and is retried by each sweep.
+- A wallet whose custodial key cannot be decrypted keeps a `pending` row. Each sweep tries it again and then moves it to the back of the queue (`updated_at`), so it never blocks other wallets.
 - Local development has no treasury, so both paths stay unavailable there.

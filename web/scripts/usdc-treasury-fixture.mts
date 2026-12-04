@@ -240,10 +240,10 @@ export function createMemorySupabase(options: { users?: Record<string, { is_anon
 // ── Fake Testnet ─────────────────────────────────────────────────────────────────────────────────────────────────
 type UsdcLine = { balance: bigint; limit: bigint; authorized: boolean; selling: bigint; buying: bigint; sponsor: string | null };
 export type FakeAccount = {
-  id: string; sequence: bigint; native: bigint; nativeSelling: bigint;
+  id: string; sequence: bigint; sequenceLedger: number; native: bigint; nativeSelling: bigint;
   subentries: number; numSponsoring: number; numSponsored: number; usdc: UsdcLine | null;
 };
-type FakeTransaction = { hash: string; successful: boolean; ledger: number; closeTime: number; onHorizon: boolean; onRpc: boolean };
+type FakeTransaction = { hash: string; successful: boolean; ledger: number; closeTime: number; onHorizon: boolean; onRpc: boolean; xdr?: string };
 /** What the fake Horizon does with a submission. */
 export type SubmitMode = "apply" | "apply-lose-response" | "drop" | "reject";
 
@@ -254,6 +254,9 @@ export function createTestnet() {
     ledger: 5_000, closeTime: Math.floor(Date.now() / 1000), oldestCloseTime: Math.floor(Date.now() / 1000) - 7 * 86_400,
     baseReserve: 5_000_000, baseFee: 100, feeP70: "100" as unknown, passphrase: Networks.TESTNET as string,
     submitMode: "apply" as SubmitMode, horizonLag: false, rpcDown: false, horizonDown: false,
+    /** Load-balanced nodes behind the latest ledger by this many ledgers: Horizon's transaction reads and RPC. Horizon's
+     *  account reads stay current, as when they reach a node that is ahead. */
+    horizonTxLagLedgers: 0, rpcLagLedgers: 0,
   };
   const submissions: { hash: string; xdr: string; at: number }[] = [];
   const calls: string[] = [];
@@ -261,7 +264,7 @@ export function createTestnet() {
   let onSubmit: ((tx: InstanceType<typeof Transaction>) => void) | null = null;
 
   function account(id: string, fields: Partial<Omit<FakeAccount, "id">> = {}) {
-    const value: FakeAccount = { id, sequence: 1_000_000n, native: 10_000n * UNITS, nativeSelling: 0n, subentries: 0,
+    const value: FakeAccount = { id, sequence: 1_000_000n, sequenceLedger: 1, native: 10_000n * UNITS, nativeSelling: 0n, subentries: 0,
       numSponsoring: 0, numSponsored: 0, usdc: null, ...fields };
     accounts.set(id, value);
     return value;
@@ -276,7 +279,7 @@ export function createTestnet() {
       selling_liabilities: amount7(value.usdc.selling), is_authorized: value.usdc.authorized,
       ...(value.usdc.sponsor ? { sponsor: value.usdc.sponsor } : {}) });
     balances.push({ asset_type: "native", balance: amount7(value.native), buying_liabilities: "0.0000000", selling_liabilities: amount7(value.nativeSelling) });
-    return { id: value.id, account_id: value.id, sequence: value.sequence.toString(), subentry_count: value.subentries,
+    return { id: value.id, account_id: value.id, sequence: value.sequence.toString(), sequence_ledger: value.sequenceLedger, subentry_count: value.subentries,
       num_sponsoring: value.numSponsoring, num_sponsored: value.numSponsored, balances };
   }
   const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
@@ -298,7 +301,9 @@ export function createTestnet() {
       const txMatch = url.pathname.match(/^\/transactions\/([a-f0-9]{64})$/);
       if (txMatch) {
         const tx = transactions.get(txMatch[1]);
-        return tx && tx.onHorizon && !state.horizonLag ? json(200, { hash: tx.hash, successful: tx.successful, ledger: tx.ledger }) : json(404, { status: 404 });
+        const visible = tx && tx.onHorizon && !state.horizonLag && tx.ledger <= state.ledger - state.horizonTxLagLedgers;
+        return visible ? json(200, { hash: tx.hash, successful: tx.successful, ledger: tx.ledger, ...(tx.xdr ? { envelope_xdr: tx.xdr } : {}) })
+          : json(404, { status: 404 });
       }
       return json(404, { status: 404 });
     }
@@ -309,10 +314,12 @@ export function createTestnet() {
       if (body.method === "getNetwork") return json(200, { jsonrpc: "2.0", id: body.id, result: { passphrase: state.passphrase, protocolVersion: 23 } });
       if (body.method === "getTransaction") {
         const tx = transactions.get(String(body.params?.hash));
-        const common = { latestLedger: state.ledger, latestLedgerCloseTime: String(state.closeTime),
-          oldestLedger: state.ledger - 120_960, oldestLedgerCloseTime: String(state.oldestCloseTime) };
-        if (!tx || !tx.onRpc) return json(200, { jsonrpc: "2.0", id: body.id, result: { status: "NOT_FOUND", ...common } });
-        return json(200, { jsonrpc: "2.0", id: body.id, result: { status: tx.successful ? "SUCCESS" : "FAILED", ledger: tx.ledger, ...common } });
+        const latest = state.ledger - state.rpcLagLedgers;
+        const common = { latestLedger: latest, latestLedgerCloseTime: String(state.closeTime - 5 * state.rpcLagLedgers),
+          oldestLedger: latest - 120_960, oldestLedgerCloseTime: String(state.oldestCloseTime) };
+        if (!tx || !tx.onRpc || tx.ledger > latest) return json(200, { jsonrpc: "2.0", id: body.id, result: { status: "NOT_FOUND", ...common } });
+        return json(200, { jsonrpc: "2.0", id: body.id, result: { status: tx.successful ? "SUCCESS" : "FAILED", ledger: tx.ledger,
+          ...(tx.xdr ? { envelopeXdr: tx.xdr } : {}), ...common } });
       }
       return json(400, {});
     }
@@ -339,8 +346,9 @@ export function createTestnet() {
     if (maxTime !== 0 && maxTime < state.closeTime) return { applied: false, code: "tx_too_late" };
     const signers = new Set([tx.source, ...tx.operations.map(op => op.source).filter((value): value is string => !!value)]);
     if ([...signers].some(signer => !signedBy(tx, signer))) return { applied: false, code: "tx_bad_auth" };
-    // From here the sequence and fee are consumed, whatever the operations do.
+    // From here the sequence and fee are consumed, whatever the operations do (in the ledger about to close).
     source.sequence += 1n;
+    source.sequenceLedger = state.ledger + 1;
     source.native -= BigInt(tx.fee);
     const work = new Map([...accounts].map(([id, value]) => [id, structuredClone(value)]));
     let sponsoring: { sponsor: string; sponsored: string } | null = null;
@@ -382,10 +390,10 @@ export function createTestnet() {
     function fail(code: string) { return { applied: false, code }; }
   }
 
-  function close(hash: string, successful: boolean) {
+  function close(hash: string, successful: boolean, xdr?: string) {
     state.ledger += 1;
     state.closeTime += 5;
-    transactions.set(hash, { hash, successful, ledger: state.ledger, closeTime: state.closeTime, onHorizon: true, onRpc: true });
+    transactions.set(hash, { hash, successful, ledger: state.ledger, closeTime: state.closeTime, onHorizon: true, onRpc: true, xdr });
   }
 
   class FakeHorizonServer {
@@ -402,7 +410,7 @@ export function createTestnet() {
       const before = accounts.get(tx.source)?.sequence;
       const result = apply(tx);
       // A transaction that consumed its sequence is in a ledger, successful or not.
-      if (result.applied || (before !== undefined && accounts.get(tx.source)?.sequence !== before)) close(hash, result.applied);
+      if (result.applied || (before !== undefined && accounts.get(tx.source)?.sequence !== before)) close(hash, result.applied, tx.toXDR());
       if (state.submitMode === "apply-lose-response") throw new Error("Fixture: response lost after the transaction landed");
       if (!result.applied) throw Object.assign(new Error(`Fixture: ${result.code}`), { response: { status: 400, data: { extras: { result_codes: { transaction: result.code } } } } });
       return { hash, successful: true, ledger: state.ledger };
@@ -416,7 +424,9 @@ export function createTestnet() {
     account, usdcLine, accounts, transactions, state, submissions, calls,
     onSubmit(hook: typeof onSubmit) { onSubmit = hook; },
     /** A transaction that landed in a ledger directly (outside these flows). */
-    land(tx: InstanceType<typeof Transaction>) { const result = apply(tx); close(Buffer.from(tx.hash()).toString("hex"), result.applied); return result; },
+    land(tx: InstanceType<typeof Transaction>) { const result = apply(tx); close(Buffer.from(tx.hash()).toString("hex"), result.applied, tx.toXDR()); return result; },
+    /** Another transaction used the account's next sequence number, in a ledger that just closed. */
+    useSequence(id: string) { state.ledger += 1; state.closeTime += 5; const value = accounts.get(id)!; value.sequence += 1n; value.sequenceLedger = state.ledger; },
     advance(seconds: number) { state.closeTime += seconds; state.ledger += Math.max(1, Math.floor(seconds / 5)); },
     parse: (xdr: string) => TransactionBuilder.fromXDR(xdr, Networks.TESTNET) as InstanceType<typeof Transaction>,
   };
