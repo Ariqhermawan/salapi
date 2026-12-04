@@ -27,6 +27,7 @@ import styles from "./screens/VaultsRevamp.module.css";
 import vault from "./screens/VaultScreen.module.css";
 import { useUnresolvedSubmission } from "@/lib/ui/useUnresolvedSubmission";
 import SubmissionStatusPanel from "@/components/ui/SubmissionStatusPanel";
+import type { VaultKey } from "@/lib/vault-key";
 import { SkeletonRows } from "@/components/ui/LoadingSkeleton";
 
 type Pool = Awaited<ReturnType<typeof disasterV4State>>;
@@ -47,6 +48,7 @@ function shortAddress(address: string | null) {
 
 export default function DisasterControls({
   pool,
+  vaultKey,
   onRefresh,
   publicProof,
   hideTabs = false,
@@ -54,6 +56,8 @@ export default function DisasterControls({
   onContribute,
 }: {
   pool: Pool | null;
+  /** The vault every read and guardian action below names [C3]. */
+  vaultKey: VaultKey;
   onRefresh: () => Promise<void>;
   publicProof?: ReactNode;
   hideTabs?: boolean;
@@ -101,8 +105,8 @@ export default function DisasterControls({
     try {
       // Read only what this tab shows: proposals on the guardian Vault tab, the feed on Activity.
       const results = await Promise.allSettled([
-        tab === "vault" ? disasterV4Proposals(before) : Promise.resolve(null),
-        tab === "activity" ? disasterV4Events() : Promise.resolve(null),
+        tab === "vault" ? disasterV4Proposals(before, vaultKey) : Promise.resolve(null),
+        tab === "activity" ? disasterV4Events(vaultKey) : Promise.resolve(null),
       ]);
       if (tab === "vault") setList(
         results[0].status === "fulfilled" && results[0].value
@@ -117,7 +121,7 @@ export default function DisasterControls({
     } catch {
       setList({ ok: false, error: "Connection lost. Refresh before taking any signer action." });
     }
-  }, [contractId, before, tab]);
+  }, [contractId, before, tab, vaultKey]);
   useEffect(() => {
     const initialLoad = setTimeout(() => void refresh(), 0);
     const interval = setInterval(() => {
@@ -139,10 +143,10 @@ export default function DisasterControls({
     try {
       const result = await submission.run(() =>
         review.method === "control"
-          ? disasterV4Control(review.action)
+          ? disasterV4Control(review.action, vaultKey)
           : review.method === "approve"
-            ? disasterV4Approve(review.id)
-            : disasterV4Execute(review.id));
+            ? disasterV4Approve(review.id, vaultKey)
+            : disasterV4Execute(review.id, vaultKey));
       if (!result) { setReview(null); return; }
       if (!result.ok) { setError(result.error); if ("pending" in result && result.pending) setReview(null); }
       else {

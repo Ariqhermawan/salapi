@@ -2,11 +2,13 @@
 
 import { StrKey } from "@stellar/stellar-sdk";
 import { disasterV4Proposals } from "@/app/disaster-v4-actions";
+import { LEGACY_VAULT_KEY } from "@/lib/vault-key";
 
 /*
- * Every payout the current Disaster Vault (v4) sent to one partner wallet, read from the vault contract's own
+ * Every payout the XLM Disaster Vault (`legacy-v4`) sent to one partner wallet, read from the vault contract's own
  * proposal storage (`proposals`), which keeps executed releases for good. The event feed only covers the RPC's
- * retention window, so an older payout would otherwise never appear on the NGO page.
+ * retention window, so an older payout would otherwise never appear on the NGO page. PR-10 reads both vaults and tags
+ * each payout with its asset.
  */
 const PAGES = 10;
 const PAGE_SIZE = 20;
@@ -22,7 +24,7 @@ export async function ngoVaultPayouts(addressValue: unknown) {
   const payouts: NgoVaultPayout[] = [];
   let before = "0";
   for (let page = 0; page < PAGES; page += 1) {
-    const result = await disasterV4Proposals(before);
+    const result = await disasterV4Proposals(before, LEGACY_VAULT_KEY);
     if (!result.ok) return { ok: false as const, error: result.error, payouts, complete: false };
     for (const proposal of result.proposals) {
       if (proposal.kind !== "Release" || !proposal.executed || !proposal.releaseId || !proposal.first || !proposal.second

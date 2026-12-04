@@ -96,7 +96,7 @@ test("the contribute step follows the source amount screen", () => {
 
 test("the success route reads the receipt from the chain for the contributing wallet only", () => {
   const route = readFileSync(new URL("../app/vault/success/[id]/page.tsx", import.meta.url), "utf8");
-  assert.match(route, /disasterV4ContributionReceipt\(id\)/);
+  assert.match(route, /disasterV4ContributionReceipt\(id, LEGACY_VAULT_KEY\)/);
   assert.doesNotMatch(route, /redirect\(`\/tx\//);
   const receipt = actions.slice(actions.indexOf("export async function disasterV4ContributionReceipt"));
   assert.match(receipt, /invocation\.functionName\(\)\.toString\(\) !== "contribute"/);
@@ -114,8 +114,8 @@ test("v4 groups the vault and activity view while keeping guardian actions and p
   assert.match(controls, /useSearchParams/);
   assert.match(controls, /params\.set\("tab", nextTab\)/);
   // Each tab reads only what it shows, and the poll is slower and pauses in a hidden tab.
-  assert.match(controls, /tab === "vault" \? disasterV4Proposals\(before\) : Promise\.resolve\(null\)/);
-  assert.match(controls, /tab === "activity" \? disasterV4Events\(\) : Promise\.resolve\(null\)/);
+  assert.match(controls, /tab === "vault" \? disasterV4Proposals\(before, vaultKey\) : Promise\.resolve\(null\)/);
+  assert.match(controls, /tab === "activity" \? disasterV4Events\(vaultKey\) : Promise\.resolve\(null\)/);
   assert.match(controls, /if \(document\.hidden\) return;[\s\S]*\}, 30_000\);/);
   assert.match(controls, /aria-label="Filter activity"/);
   assert.match(controls, /event\.kind === "payout"/);
@@ -184,7 +184,7 @@ test("partner acceptance links restore the disaster reference and retain wallet 
   assert.match(screen, /initialReference=\{partnerLink \?\? featured\?\.id \?\? null\}/);
   assert.match(screen, /scrollToOnLoad=\{!!partnerLink\}/);
   assert.match(screen, /const partnerLink = searchParams\.get\("partner"\);/);
-  assert.match(partners, /disasterV4PartnerAssignment\(reference\)/);
+  assert.match(partners, /disasterV4PartnerAssignment\(reference, vaultKey\)/);
   assert.match(partners, /\/vault\?partner=\$\{encodeURIComponent\(releaseId\)\}/);
   assert.match(partners, /Sign in with one of the assigned partner wallets to accept/);
   assert.match(partners, /ledger records wallet addresses; this view does not identify an organization from its wallet/);
@@ -209,8 +209,9 @@ test("the live Vault response comes from the indexed v2 publication catalog and 
 test("Cause v2 Vault activity requires both its release record and matching native transfer to v4", () => {
   const action = readFileSync(new URL("../app/disaster-v4-actions.ts", import.meta.url), "utf8");
   const scanner = readFileSync(new URL("../lib/server/disasterV4Activity.ts", import.meta.url), "utf8");
-  assert.match(action, /causeCampaignV2Id\(\)/);
-  assert.match(action, /readDisasterV4Activity\(new rpc\.Server\(RPC_URL[\s\S]*vaultId: id, causeV2Id: causeV2, sacId: CONTRACTS\.tokenXlmSac/);
+  // One scan per (vault, cause, SAC) triple from the registries: the cause whose fees fund the vault, in its token.
+  assert.match(action, /causeDeployment\(vault\.causeKey\)\?\.contractId/);
+  assert.match(action, /readDisasterV4Activity\(new rpc\.Server\(RPC_URL[\s\S]*vaultId: id, causeV2Id: causeV2, sacId: vault\.tokenSac/);
   assert.doesNotMatch(action, /latestLedger - 720/, "the feed reads the whole RPC window, not the last hour");
   assert.match(scanner, /topics: \[\[sym\("released"\), "\*", "\*"\]\]/);
   assert.match(scanner, /topics: \[\[sym\("transfer"\), addr\(causeV2Id\), addr\(vaultId\), "\*"\]\]/);

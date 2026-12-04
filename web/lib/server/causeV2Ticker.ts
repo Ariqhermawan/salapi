@@ -3,7 +3,8 @@ import "server-only";
 import { parseCauseV2Campaign } from "@/lib/cause-campaign-v2";
 import { readCauseV2TickerPage, type CauseV2TickerPage } from "@/lib/cause-v2-recent-donations";
 import { isLocalPreview } from "@/lib/local-preview";
-import { verifiedCauseV2Deployment } from "@/lib/server/causeCampaignV2";
+import { verifiedCauseDeployment } from "@/lib/server/causeCampaignV2";
+import { causeDeployment, type CauseDeployment } from "@/lib/server/causeDeployments";
 import { readPublicAccountPhotoVersions } from "@/lib/server/publicAccountPhoto";
 import { CONTRACTS, readContract, sc } from "@/lib/server/stellar";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
@@ -18,13 +19,15 @@ export type CauseV2TickerResult = { ok: true; page: CauseV2TickerPage } | { ok: 
 /**
  * Home's LIVE strip for the requested open causes (rules: lib/cause-v2-recent-donations.ts). The causes are checked
  * open on Stellar here, the same way the Home catalog checks them, so a request cannot read the donations of an
- * unlisted, paused or closed cause. Never throws.
+ * unlisted, paused or closed cause. Never throws. `deployment` is the namespace's deployment (Cause v2 for the
+ * cause-campaign-v2 route); each campaign must carry that deployment's token.
  */
-export async function publicCauseV2TickerPage(ids: readonly string[]): Promise<CauseV2TickerResult> {
+export async function publicCauseV2TickerPage(ids: readonly string[],
+  deployment: CauseDeployment | null = causeDeployment("v2")): Promise<CauseV2TickerResult> {
   const unavailable = { ok: false as const, error: "Recent donations are unavailable." };
   if (isLocalPreview || !supabaseAdminConfigured()) return unavailable;
   try {
-    const contractId = await verifiedCauseV2Deployment();
+    const contractId = await verifiedCauseDeployment(deployment);
     const admin = createSupabaseAdmin();
     const page = await readCauseV2TickerPage(ids, {
       async campaigns(wanted) {
@@ -33,7 +36,7 @@ export async function publicCauseV2TickerPage(ids: readonly string[]): Promise<C
           Promise.all(wanted.map(async id => {
             try {
               const campaign = parseCauseV2Campaign(await readContract(contractId, "campaign", [sc.u64(BigInt(id))]));
-              return campaign.config.token === CONTRACTS.tokenXlmSac ? campaign : null;
+              return campaign.config.token === deployment?.tokenSac ? campaign : null;
             } catch { return null; }
           })),
         ]);
