@@ -4,10 +4,12 @@
  * https://salapi.app/auth/google/callback with an ID token in the URL fragment, and that page turns it into the cookie
  * session with `supabase.auth.signInWithIdToken`. Google's screen names salapi.app, never `*.supabase.co`.
  *
- * - In a browser tab Google opens in a popup (a new tab on iPhone) opened inside the click handler; the Sign in page
- *   stays, and the callback tells it "done" (never the token) before closing itself. A blocked popup, and the iOS
- *   home-screen app (whose popups open in Safari, another storage context), go to Google full page instead and the
- *   callback returns to the destination itself.
+ * - On iPhone and iPad (every iOS browser, and the home-screen app) and on other phones and tablets, Google opens full
+ *   page in the same tab: Sign in is replaced by Google, Google returns to the callback, and the callback signs in,
+ *   runs the post-login steps and replaces itself with the destination. A popup there is another tab the person has
+ *   to find their way back from (iOS also refuses to let it close itself), so it is never used.
+ * - On desktop, Google opens in a popup window opened inside the click handler; the Sign in page stays, and the
+ *   callback tells it "done" (never the token) before closing itself. A blocked popup goes full page as above.
  * - The redirect URI is a constant on the canonical origin, never `location.origin`: everywhere else (previews,
  *   localhost, the admin host) this path is off and today's flows stay.
  * - `state` is random and separate from the nonce. The browser that starts the attempt keeps {state, raw nonce, ts,
@@ -161,7 +163,7 @@ export function claimGoogleResult(storage: KeyStore | null, state: string | null
   return result;
 }
 
-/** The iOS home-screen app (or any installed display), where a popup would open in another storage context. */
+/** The iOS home-screen app (or any installed display), where a popup would open in another storage context: full page. */
 export function isStandaloneDisplay(win: { navigator?: Navigator; matchMedia?: (query: string) => MediaQueryList }): boolean {
   try {
     return (win.navigator as Navigator & { standalone?: boolean } | undefined)?.standalone === true
@@ -177,11 +179,15 @@ export type GooglePlan = {
   own: GoogleMode | null;
 };
 
+/** Phones and tablets other than iOS (Android says "Android", most others "Mobi"). */
+const MOBILE = /Android|Mobi/;
+
 /**
  * Which way to Google this page offers (guide section 10). The admin host keeps the Supabase redirect (it always asks
- * which account). iOS/iPadOS (every browser is WebKit, where Google requires redirect mode) gets Option B: a popup tab,
- * or full page in the home-screen app. Everywhere else the GIS button leads, with Option B behind it when GIS is
- * blocked and behind "Other way to sign in with Google". Off the canonical origin, today's flows stay.
+ * which account). iOS/iPadOS (every browser is WebKit, where Google requires redirect mode) gets Option B full page in
+ * the same tab, in a Safari tab and in the home-screen app alike. Everywhere else the GIS button leads, with Option B
+ * behind it when GIS is blocked and behind "Other way to sign in with Google": a popup window on desktop, full page on
+ * a phone or tablet. Off the canonical origin, today's flows stay.
  */
 export function googleSignInPlan(env: GoogleEnvironment, ownOrigin: string = GOOGLE_OWN_ORIGIN): GooglePlan {
   let hostname = "";
@@ -190,7 +196,10 @@ export function googleSignInPlan(env: GoogleEnvironment, ownOrigin: string = GOO
   const path = googleSignInPath(env.userAgent, env.maxTouchPoints);
   if (path === "in-app") return { button: "in-app", own: null };
   const ios = path === "redirect";
-  const own: GoogleMode | null = hostname && env.origin === ownOrigin ? (ios && env.standalone ? "redirect" : "popup") : null;
+  // A popup only where it is a window beside the page (desktop). On iOS it is a new tab that cannot reliably close
+  // itself or bring Sign in back to the front, so the person lands somewhere unexpected: always full page there.
+  const desktop = !ios && !env.standalone && !MOBILE.test(env.userAgent);
+  const own: GoogleMode | null = hostname && env.origin === ownOrigin ? (desktop ? "popup" : "redirect") : null;
   if (ios) return { button: own ? "own" : "fallback", own };
   return { button: "identity", own };
 }
@@ -423,7 +432,7 @@ export function createGoogleOwnDomain(
     const record = (mode: GoogleMode) => savePending(storage, { state: attempt.state, raw: attempt.nonce.raw, ts: now(), next, mode, by: inviter });
     if (options.mode === "popup") {
       if (!record("popup")) return "unavailable";
-      // Synchronously inside the click: the user's activation lets the popup (a new tab on iPhone) open.
+      // Synchronously inside the click: the user's activation lets the popup window open (desktop only).
       let popup: unknown = null;
       try { popup = win.open(url, GOOGLE_POPUP_NAME, GOOGLE_POPUP_FEATURES); } catch { popup = null; }
       if (popup) {
@@ -432,7 +441,9 @@ export function createGoogleOwnDomain(
         return "popup";
       }
     }
-    // Blocked popup, or the home-screen app: the same attempt full page, back to our callback.
+    // iOS, phones and tablets, the home-screen app, or a blocked popup: the same attempt full page in this tab, back to
+    // our callback, which finishes and replaces itself with the destination. The record is in localStorage, so it is
+    // still there when Google sends this tab back.
     if (!record("redirect")) return "unavailable";
     busy = true;
     handlers.onPhase("opening");

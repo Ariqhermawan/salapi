@@ -105,7 +105,7 @@ export default function HomeCausePicks({ causes, listed = null, now, loading, un
   return <section className={styles.causes} aria-labelledby="prototype-home-causes">
     <div className={styles.heading}>
       <h2 id="prototype-home-causes">{copy("Causes")}</h2>
-      {categories.length > 2 && <CategoryPicker categories={categories} value={category} onChange={changeCategory} copy={copy} />}
+      {causes.length > 0 && <CategoryPicker categories={categories} value={category} onChange={changeCategory} copy={copy} />}
       {(causes.length > 0 || listed === true) && <Link prefetch={false} href={browseHref}>{copy("See all")}</Link>}
     </div>
     {loading ? <div className={styles.picks} data-count={3} role="status" aria-busy="true" data-testid="home-cause-picks-loading">
@@ -132,7 +132,9 @@ export default function HomeCausePicks({ causes, listed = null, now, loading, un
           </> : <span className={`${styles.cover} ${styles.noPhoto}`} aria-hidden="true"><CategoryArt name={cause.category} /></span>}
           <span className={styles.tag}><Icon size={14} aria-hidden="true" />{copy(label)}</span>
           <span className={styles.body}>
-            <span className={styles.title}>{cause.title}</span>
+            {/* The title takes the room left between the tag and the bar, in whole lines (CSS); the bar and its figure
+                keep theirs, so they are never cut off. */}
+            <span className={styles.titleBox}><span className={styles.title}>{cause.title}</span></span>
             <span className={styles.foot}>
               <span className={styles.progress} role="img" aria-label={copy("{percent} of goal").replace("{percent}", progressLabel)}><span style={{ width: `${progress}%` }} /></span>
               <span aria-hidden="true">{progressLabel}</span>
@@ -204,7 +206,7 @@ export function CategoryPicker({ categories, value, onChange, copy, look = "pill
         </Popover.Trigger>
         <Popover.Portal container={trigger?.closest<HTMLElement>(".sl-app-frame") ?? undefined}>
           <Popover.Content aria-label={copy("Cause categories")} className={styles.popover} align="start" sideOffset={8}
-            alignOffset={placement?.offset} collisionPadding={16}
+            alignOffset={placement?.offset} collisionPadding={{ top: 16, right: 16, bottom: placement?.bottom ?? 16, left: 16 }}
             collisionBoundary={trigger?.closest<HTMLElement>("#app-content") ?? undefined}
             style={{ width: placement?.width }}>
             <div className={styles.search}>
@@ -226,11 +228,19 @@ export function CategoryPicker({ categories, value, onChange, copy, look = "pill
   </>;
 }
 
-function menuPlace(trigger: HTMLElement | null): { width: number; offset: number } | undefined {
+/** Where the dropdown goes (prototype `CategoryButton` `menuPlace`): the screen's width less 16 px a side, moved to
+ *  16 px from the screen's left edge, in the phone's own pixels. `bottom` is its edge padding at the foot: the tab bar
+ *  floats over the screen's last 76 px (and its round + rises 20 px past it), so the dropdown keeps 16 px clear of the
+ *  bar, never under it, and its grid scrolls in the room that is left (or it opens upward where there is more). */
+function menuPlace(trigger: HTMLElement | null): { width: number; offset: number; bottom: number } | undefined {
   const frame = trigger?.closest<HTMLElement>(".sl-app-frame");
   const main = trigger?.closest<HTMLElement>("#app-content");
   if (!trigger || !frame || !main || !frame.offsetWidth) return undefined;
   const scale = frame.getBoundingClientRect().width / frame.offsetWidth;
   const screen = main.getBoundingClientRect();
-  return { width: screen.width / scale - 32, offset: -((trigger.getBoundingClientRect().left - screen.left) / scale - 16) };
+  const bar = [...frame.querySelectorAll<HTMLElement>(".sl-tabbar, .sl-tabbar-create")]
+    .map(part => part.getBoundingClientRect()).filter(box => box.height > 0);
+  const barTop = bar.length ? Math.min(...bar.map(box => box.top)) : screen.bottom;
+  return { width: screen.width / scale - 32, offset: -((trigger.getBoundingClientRect().left - screen.left) / scale - 16),
+    bottom: 16 + Math.max(0, screen.bottom - barTop) };
 }

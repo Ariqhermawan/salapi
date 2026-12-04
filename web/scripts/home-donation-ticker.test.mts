@@ -12,6 +12,7 @@ import { validateMarketPrices, type MarketPriceResult } from "../lib/market-pric
 import * as stroopsDisplay from "../lib/format-stroops-display.ts";
 import * as marketPrices from "../lib/market-prices.ts";
 import * as usdcMoney from "../lib/usdc-money.ts";
+import * as liveTicker from "../lib/ui/live-ticker.ts";
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
 const transpile = (path: string) => ts.transpileModule(read(path), {
@@ -40,6 +41,7 @@ function render(causes: HomeCause[], donations: Map<string, HomePublicDonation[]
       if (name === "@/lib/home-campaigns") return { homeCauseHref, homeTickerCauses };
       if (name === "@/lib/market-prices") return { validateMarketPrices };
       if (name === "@/lib/ui/cause-amounts") return amounts;
+      if (name === "@/lib/ui/live-ticker") return liveTicker;
       if (name === "./HomeDonationTicker.module.css") return { default: new Proxy({}, { get: (_target, key) => String(key) }) };
       throw new Error(`Unexpected ticker dependency: ${name}`);
     },
@@ -76,7 +78,10 @@ test("the strip pins Live, then each donation as face, name, 'gave $5 to', cause
   const html = render(causes, new Map([["v2-29", [named("1", "jamal_r")]], ["v2-26", [anonymous("1", "262500000")]]]), { prices: quote() });
   assert.match(html, /^<div class="row" role="group" aria-label="Live donations" data-live-ticker="" data-testid="home-donation-ticker">/);
   assert.match(html, /<span class="tag" aria-hidden="true"><span class="dot"><\/span><span class="word">Live<\/span><\/span>/);
-  assert.match(html, /style="--live-time:12s"/, "four seconds a donation, twelve at least (prototype)");
+  // The loop's time is measured from the drawn strip on the client (below), never counted from the donations: the
+  // stylesheet's own time stands until then (owner, 4 Dec 2026: two donations raced past in twelve seconds).
+  assert.match(html, /<div class="track" data-live-track="">/);
+  assert.doesNotMatch(html, /--live-time/);
   const links = items(html);
   assert.equal(links.length, 4, "the two donations, then the same two again");
   assert.match(links[0], /href="\/cause\/v2-29"/);
@@ -129,7 +134,60 @@ test("eight causes at most, in Home's order, two donations each", () => {
   assert.equal(links.length, 8 * 2 * 2);
   assert.deepEqual(links.slice(0, 16).map(link => link.match(/href="([^"]+)"/)?.[1]).filter((href, index, all) => all.indexOf(href) === index),
     causes.slice(0, 8).map(row => `/cause/${row.id}`));
-  assert.match(html, /--live-time:64s/);
+  assert.doesNotMatch(html, /--live-time/, "sixteen donations do not set a time of their own either");
+});
+
+test("the strip slides at one reading speed: its loop's time is one pass's measured width at 32 px a second, 12 s at least", () => {
+  const { liveTickerSeconds, LIVE_TICKER_PX_PER_SECOND, LIVE_TICKER_MIN_SECONDS } = liveTicker;
+  assert.equal(LIVE_TICKER_PX_PER_SECOND, 32);
+  assert.equal(LIVE_TICKER_MIN_SECONDS, 12);
+  // Two long donations (about 1,010 px a pass) take about half a minute, where the old count gave them twelve seconds.
+  assert.equal(liveTickerSeconds(1010), 31.6);
+  assert.equal(liveTickerSeconds(640), 20);
+  // The speed is the same however many donations there are: twice the width, twice the time.
+  assert.equal(liveTickerSeconds(4800), 150);
+  assert.equal(1010 / liveTickerSeconds(1010)!, 1010 / 31.6);
+  for (const width of [480, 1200, 2400, 5000]) assert.ok(Math.abs(width / liveTickerSeconds(width)! - 32) < 0.1, `${width} px`);
+  // A short strip never comes round in under twelve seconds.
+  assert.equal(liveTickerSeconds(120), 12);
+  assert.equal(liveTickerSeconds(384), 12);
+  assert.equal(liveTickerSeconds(385), 12);
+  assert.equal(liveTickerSeconds(400), 12.5);
+  // Nothing laid out yet: no time.
+  for (const width of [0, -5, Number.NaN, Number.POSITIVE_INFINITY]) assert.equal(liveTickerSeconds(width), null);
+});
+
+test("the strip measures half its doubled track now and again on every resize, and stops watching when it goes", () => {
+  const observers: { callback: () => void; targets: unknown[]; disconnected: boolean }[] = [];
+  class FakeObserver {
+    record: { callback: () => void; targets: unknown[]; disconnected: boolean };
+    constructor(callback: () => void) { this.record = { callback, targets: [], disconnected: false }; observers.push(this.record); }
+    observe(target: unknown) { this.record.targets.push(target); }
+    disconnect() { this.record.disconnected = true; }
+  }
+  const track = { scrollWidth: 2 * 1010 };
+  const reports: (number | null)[] = [];
+  const stop = liveTicker.watchLiveTicker(track, seconds => reports.push(seconds), FakeObserver);
+  assert.deepEqual(reports, [31.6], "measured at once, before the first paint");
+  assert.equal(observers.length, 1);
+  assert.deepEqual(observers[0].targets, [track]);
+  // Another language, or the short phone's smaller type: the track's width changes and the time follows.
+  track.scrollWidth = 2 * 1280;
+  observers[0].callback();
+  track.scrollWidth = 2 * 200;
+  observers[0].callback();
+  assert.deepEqual(reports, [31.6, 40, 12]);
+  stop();
+  assert.equal(observers[0].disconnected, true);
+  // Without ResizeObserver the first measure stands.
+  const once: (number | null)[] = [];
+  liveTicker.watchLiveTicker({ scrollWidth: 2 * 640 }, seconds => once.push(seconds), undefined)();
+  assert.deepEqual(once, [20]);
+  // The component measures before paint, again for other donations or another language, and keeps no count-based time.
+  const source = read("../components/HomeDonationTicker.tsx");
+  assert.match(source, /useLayoutEffect\(\(\) => \{\s*const element = track\.current;\s*if \(!element\) return;\s*return watchLiveTicker\(element, setSeconds\);\s*\}, \[shown, locale\]\);/);
+  assert.match(source, /<div ref=\{track\} className=\{styles\.track\} style=\{style\} data-live-track="">/);
+  assert.doesNotMatch(source, /items\.length \* 4|Math\.max\(12,/);
 });
 
 test("every word on the strip is translated: Live, Anonymous, gave, to, the estimate note and the group label", () => {

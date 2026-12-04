@@ -20,10 +20,18 @@ const TOKEN = "fixture-google-id-token.for-option-b.never-logged";
 const UA = {
   iphoneSafari: "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1",
   iphoneChrome: "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/131.0 Mobile/15E148 Safari/604.1",
+  iphoneFirefox: "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) FxiOS/133.0 Mobile/15E148 Safari/605.1.15",
+  iphoneEdge: "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 EdgiOS/131.0.2903.68 Mobile/15E148 Safari/605.1.15",
+  // The home-screen app's own user agent: no "Safari/" token.
+  iphoneHomeScreen: "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148",
   ipad: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Safari/605.1.15",
+  // Chrome on an iPad asking for the desktop site: a Mac that still names CriOS.
+  ipadChromeDesktop: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/131.0 Safari/604.1",
   androidChrome: "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36",
+  androidTablet: "Mozilla/5.0 (Linux; Android 14; SM-X710) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
   desktopChrome: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
   desktopFirefox: "Mozilla/5.0 (X11; Linux x86_64; rv:133.0) Gecko/20100101 Firefox/133.0",
+  desktopSafari: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Safari/605.1.15",
   instagram: "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Instagram 350.0.0",
 };
 
@@ -357,7 +365,7 @@ function openerHarness(options: { mode?: "popup" | "redirect"; popup?: boolean; 
   const attempts: GoogleAttempt[] = [];
   const win = {
     open(url: string, target: string, features: string) { order.push("open"); calls.open.push({ url, target, features }); return options.popup === false ? null : {}; },
-    location: { replace(url: string) { calls.replace.push(url); } },
+    location: { replace(url: string) { order.push("replace"); calls.replace.push(url); } },
     top: null as { location: { replace(url: string): void } } | null,
     document: {
       visibilityState: "visible",
@@ -438,14 +446,48 @@ test("a blocked popup goes to Google full page with the same attempt, replacing 
   assert.equal(framed.calls.topReplace.length, 1, "the landing's phone frame hands Google the top window");
 });
 
-test("the iOS home-screen app goes full page without trying a popup", async () => {
+test("iOS (a Safari tab or the home-screen app) goes full page in the same tab without trying a popup", async () => {
   const h = openerHarness({ mode: "redirect" });
   await h.control.prepare();
-  assert.equal(h.control.start("/send", null), "redirect");
-  assert.deepEqual(h.calls.open, []);
+  assert.equal(h.control.start("/send", "rina_p"), "redirect");
+  assert.deepEqual(h.calls.open, [], "window.open is never called");
   assert.equal(h.calls.replace.length, 1);
-  assert.equal(new URL(h.calls.replace[0]).searchParams.get("redirect_uri"), "https://salapi.app/auth/google/callback");
-  assert.equal(stored(h.storage).mode, "redirect");
+  assert.deepEqual(h.order, ["store", "replace"], "the attempt is stored before Google replaces Sign in");
+  const params = new URL(h.calls.replace[0]).searchParams;
+  assert.equal(params.get("redirect_uri"), "https://salapi.app/auth/google/callback");
+  assert.equal(params.get("state"), h.attempts[0].state);
+  assert.equal(params.get("nonce"), h.attempts[0].nonce.hashed);
+  assert.ok(!h.calls.replace[0].includes(h.attempts[0].nonce.raw), "Google never sees the raw nonce");
+  assert.deepEqual(stored(h.storage), { state: h.attempts[0].state, raw: h.attempts[0].nonce.raw, ts: 1_800_000_000_000, next: "/send", mode: "redirect", by: "rina_p" });
+  assert.deepEqual(h.calls.phases, ["opening"]);
+  // Nothing on this page waits for a popup: no signal or stored result makes it run the post-login steps.
+  h.broadcast(googleSignal("done", h.attempts[0].state));
+  h.popupResult("signed-in");
+  h.returnToTab();
+  await settle();
+  assert.deepEqual(h.calls.complete, [], "the callback finishes a full-page attempt, never this page");
+});
+
+test("iOS full page: the record stored before Google is what the callback finds after it, and `next` is honoured and guarded", async () => {
+  for (const [next, expected] of [["/learn", "/learn"], ["/send?to=ariq", "/send?to=ariq"], ["https://evil.example/steal", "/app"], ["//evil.example", "/app"]] as const) {
+    const h = openerHarness({ mode: "redirect" });
+    await h.control.prepare();
+    assert.equal(h.control.start(next, null), "redirect");
+    const sent = new URL(h.calls.replace[0]).searchParams;
+    // Google sends the same tab back to the callback; its storage is this page's localStorage.
+    const signIns: [string, string][] = [];
+    const outcome = await finishGoogleReturn({
+      fragment: returnFragment({ state: sent.get("state")!, id_token: TOKEN }), storage: h.storage, now: 1_800_000_000_000 + 30_000,
+      async signIn(token, raw) { signIns.push([token, raw]); return true; },
+    });
+    assert.equal(outcome.kind, "signed-in", next);
+    assert.ok(outcome.kind === "signed-in");
+    assert.equal(outcome.pending.mode, "redirect", "the callback finishes and replaces itself with the destination");
+    assert.equal(outcome.pending.next, expected, next);
+    assert.deepEqual(signIns, [[TOKEN, h.attempts[0].nonce.raw]]);
+    assert.equal(sha256(signIns[0][1]), sent.get("nonce"));
+    assert.equal(h.storage.data.has(GOOGLE_PENDING_KEY), false, "one attempt, one record");
+  }
 });
 
 test("blocked storage cannot check the state on return, so Option B steps aside", async () => {
@@ -677,18 +719,35 @@ test("a removed button stops listening", async () => {
 });
 
 // ── Which way to Google ─────────────────────────────────────────────────────────────────────────────────────────
-test("the path: iPhone tab popup, home-screen app full page, GIS first elsewhere, today's flows off the canonical origin", () => {
+test("the path: every iOS browser and the home-screen app full page, GIS first elsewhere with a popup only on desktop, today's flows off the canonical origin", () => {
   const plan = (userAgent: string, origin: string, standalone = false, maxTouchPoints = 5) => googleSignInPlan({ userAgent, maxTouchPoints, origin, standalone });
   const app = "https://salapi.app";
-  assert.deepEqual(plan(UA.iphoneSafari, app), { button: "own", own: "popup" }, "iPhone Safari tab: the page stays, Google opens in a tab");
-  assert.deepEqual(plan(UA.iphoneChrome, app), { button: "own", own: "popup" });
-  assert.deepEqual(plan(UA.ipad, app), { button: "own", own: "popup" }, "iPadOS asks for the desktop site");
-  assert.deepEqual(plan(UA.iphoneSafari, app, true), { button: "own", own: "redirect" }, "iOS home-screen app: full page");
-  assert.deepEqual(plan(UA.androidChrome, app), { button: "identity", own: "popup" }, "Android Chrome: GIS/FedCM, Option B behind it");
-  assert.deepEqual(plan(UA.androidChrome, app, true), { button: "identity", own: "popup" }, "an installed Android app shares Chrome's storage");
-  assert.deepEqual(plan(UA.desktopChrome, app, false, 0), { button: "identity", own: "popup" });
-  assert.deepEqual(plan(UA.desktopFirefox, app, false, 0), { button: "identity", own: "popup" });
-  assert.deepEqual(plan(UA.ipad, app, false, 0), { button: "identity", own: "popup" }, "a real Mac");
+  // iOS/iPadOS: Salapi's own button, full page in the same tab. Never a popup tab (it cannot close itself, and Sign in
+  // only finishes once it is back in front).
+  const ios: [string, string, boolean, number][] = [
+    ["iPhone Safari tab", UA.iphoneSafari, false, 5],
+    ["Chrome on iPhone (CriOS)", UA.iphoneChrome, false, 5],
+    ["Firefox on iPhone (FxiOS)", UA.iphoneFirefox, false, 5],
+    ["Edge on iPhone (EdgiOS)", UA.iphoneEdge, false, 5],
+    ["iPad Safari asking for the desktop site (a Mac with touch)", UA.ipad, false, 5],
+    ["Chrome on iPad asking for the desktop site", UA.ipadChromeDesktop, false, 5],
+    ["Chrome on iPad even with no touch points reported", UA.ipadChromeDesktop, false, 0],
+    ["iOS home-screen app", UA.iphoneHomeScreen, true, 5],
+    ["iOS home-screen app with Safari's user agent", UA.iphoneSafari, true, 5],
+    ["iPad home-screen app", UA.ipad, true, 5],
+  ];
+  for (const [name, userAgent, standalone, touch] of ios) assert.deepEqual(plan(userAgent, app, standalone, touch), { button: "own", own: "redirect" }, name);
+  // Desktop browsers: GIS leads; where it is blocked (and behind "Other way to sign in with Google") Option B opens a
+  // popup window beside the page, which closes itself.
+  for (const [name, userAgent] of [["desktop Chrome", UA.desktopChrome], ["desktop Firefox", UA.desktopFirefox], ["desktop Safari", UA.desktopSafari], ["a real Mac", UA.ipad]]) {
+    assert.deepEqual(plan(userAgent, app, false, 0), { button: "identity", own: "popup" }, name);
+  }
+  // Android and other phones and tablets keep GIS first; Option B behind it goes full page, like iOS.
+  assert.deepEqual(plan(UA.androidChrome, app), { button: "identity", own: "redirect" }, "Android Chrome: GIS/FedCM, Option B full page behind it");
+  assert.deepEqual(plan(UA.androidTablet, app), { button: "identity", own: "redirect" }, "an Android tablet");
+  assert.deepEqual(plan(UA.androidChrome, app, true), { button: "identity", own: "redirect" }, "an installed Android app");
+  // An installed desktop app (a Safari web app keeps its own storage): full page, never a popup into another context.
+  assert.deepEqual(plan(UA.desktopSafari, app, true, 0), { button: "identity", own: "redirect" }, "an installed desktop app");
   assert.deepEqual(plan(UA.instagram, app), { button: "in-app", own: null }, "Google refuses app browsers");
   for (const origin of ["https://salapi-git-feature-ariq.vercel.app", "http://localhost:3000", "http://salapi.app", "https://www.salapi.app", "https://salapi.app.evil.example", "not a url"]) {
     assert.deepEqual(plan(UA.iphoneSafari, origin), { button: "fallback", own: null }, origin);
@@ -701,7 +760,8 @@ test("the path: iPhone tab popup, home-screen app full page, GIS first elsewhere
     assert.deepEqual(googleSignInPlan({ userAgent: UA.desktopChrome, maxTouchPoints: 0, origin, standalone: false }, origin), { button: "fallback", own: null });
   }
   // The local/CI harness stands in for the canonical origin.
-  assert.deepEqual(googleSignInPlan({ userAgent: UA.iphoneSafari, maxTouchPoints: 5, origin: "http://localhost:4747", standalone: false }, "http://localhost:4747"), { button: "own", own: "popup" });
+  assert.deepEqual(googleSignInPlan({ userAgent: UA.iphoneSafari, maxTouchPoints: 5, origin: "http://localhost:4747", standalone: false }, "http://localhost:4747"), { button: "own", own: "redirect" });
+  assert.deepEqual(googleSignInPlan({ userAgent: UA.desktopSafari, maxTouchPoints: 0, origin: "http://localhost:4747", standalone: false }, "http://localhost:4747"), { button: "identity", own: "popup" });
 });
 
 test("the home-screen app is recognised by navigator.standalone or display-mode", () => {
