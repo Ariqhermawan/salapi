@@ -4,7 +4,7 @@ import { vaultFlowOrigin } from "@/lib/vault-flow";
 import { PrototypeDisasterVaultSuccessScreen } from "@/components/screens/PrototypeDisasterVaultScreen";
 import { disasterV4ContributionReceipt, disasterV4State } from "@/app/disaster-v4-actions";
 import VaultContributionReceiptScreen from "@/components/screens/VaultContributionReceiptScreen";
-import { LEGACY_VAULT_KEY } from "@/lib/vault-key";
+import { ANY_PINNED_VAULT } from "@/lib/vault-key";
 
 export const metadata = { title: "Vault contribution · Salapi" };
 export const dynamic = "force-dynamic";
@@ -17,11 +17,12 @@ export default async function DisasterVaultReceiptPage({ params, searchParams }:
   const [{ id }, query] = await Promise.all([params, searchParams]);
   if (isLocalPreview) return <PrototypeDisasterVaultSuccessScreen id={id} />;
   const from = vaultFlowOrigin(query.from);
-  // The XLM vault's receipts; PR-10 matches the receipt's contract against every pinned vault [C3].
-  const receipt = await disasterV4ContributionReceipt(id, LEGACY_VAULT_KEY);
+  // [C3] The receipt's own contract is matched against every pinned vault: an XLM receipt link keeps working after the
+  // flip, and the pool shown is that vault's (never the USDC pool under an XLM receipt).
+  const receipt = await disasterV4ContributionReceipt(id, ANY_PINNED_VAULT);
   if (!receipt.ok && receipt.code === "unauthenticated")
     redirect(`/signin?${new URLSearchParams({ next: `/vault/success/${encodeURIComponent(id)}` })}`);
-  const pool = receipt.ok ? await disasterV4State(LEGACY_VAULT_KEY) : null;
+  const pool = receipt.ok ? await disasterV4State(receipt.vaultKey) : null;
   return <VaultContributionReceiptScreen receipt={receipt.ok ? receipt : null} unavailable={!receipt.ok && receipt.code === "unavailable"}
     vaultBalanceStroops={pool?.ok ? pool.status.balance : null} from={from} />;
 }

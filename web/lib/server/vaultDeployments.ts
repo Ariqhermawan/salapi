@@ -3,15 +3,16 @@ import "server-only";
 import { StrKey } from "@stellar/stellar-sdk";
 import { isVaultKey, type VaultKey } from "@/lib/vault-key";
 import { CONTRACTS, disasterV4Id } from "@/lib/server/stellar";
-import { usdcForUser } from "@/lib/server/usdcRollout";
+import { usdcForUser, usdcListedPublicly, usdcRolloutPhase, type UsdcRolloutPhase } from "@/lib/server/usdcRollout";
 
 /*
  * The Disaster Vault v4 registry (DESIGN.md §1.2), server-only, the vault counterpart of causeDeployments.ts.
  *
  * - `legacy-v4`: CB76… (XLM). It still honors DISASTER_V4_CONTRACT exactly as disasterV4Id() did, so CI keeps
  *   disabling it with `not-a-contract`.
- * - `usdc-v4`: the USDC vault CCYTNW…, a pinned constant only (no environment value), pinned by PR-06. Screens keep
- *   reading `legacy-v4` until PR-10; a contribution to `usdc-v4` is refused until then.
+ * - `usdc-v4`: the USDC vault CCYTNW…, a pinned constant only (no environment value), pinned by PR-06. PR-10 makes it
+ *   the current vault for the viewers usdcForUser() picks (none while SALAPI_USDC_ROLLOUT is off); for them CB76 is the
+ *   archive at `/vault/legacy-v4`, which keeps its guardian, partner and history paths.
  *
  * [C3] Every vault action takes a VaultKey and resolves it here; a client never supplies a contract id.
  */
@@ -63,7 +64,20 @@ export function vaultDeploymentForAction(key: unknown): VaultDeployment {
   return entry;
 }
 
-/** The vault this user contributes to: `usdc-v4` only when usdcForUser(userId) and it is pinned. */
-export function currentVaultKey(userId: string | null): VaultKey {
-  return usdcForUser(userId) && vaultDeployment("usdc-v4") ? "usdc-v4" : "legacy-v4";
+/**
+ * The vault this user's `/vault` shows and contributes to: `usdc-v4` only when usdcForUser(userId) and it is pinned,
+ * otherwise `legacy-v4` (CB76), exactly as before PR-10. `phase` is the switch unless the dev/CI E2E harness passes
+ * one [C21]. Per user: never call it from app/api/public/** [C8].
+ */
+export function currentVaultKey(userId: string | null, phase: UsdcRolloutPhase = usdcRolloutPhase()): VaultKey {
+  return usdcForUser(userId, phase) && vaultDeployment("usdc-v4") ? "usdc-v4" : "legacy-v4";
+}
+
+/**
+ * [C8] The vault a public, edge-cached answer shows (Home's Disaster Vault tile): phase only, never per user, so one
+ * CDN copy serves everyone. CB76 until the USDC catalog is listed (`default`); in `preview` an owner's Home tile still
+ * shows CB76 while their `/vault`, a dynamic page, shows the USDC vault.
+ */
+export function publicVaultKey(phase: UsdcRolloutPhase = usdcRolloutPhase()): VaultKey {
+  return usdcListedPublicly(phase) && vaultDeployment("usdc-v4") ? "usdc-v4" : "legacy-v4";
 }

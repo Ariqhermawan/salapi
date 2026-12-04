@@ -96,7 +96,9 @@ test("the contribute step follows the source amount screen", () => {
 
 test("the success route reads the receipt from the chain for the contributing wallet only", () => {
   const route = readFileSync(new URL("../app/vault/success/[id]/page.tsx", import.meta.url), "utf8");
-  assert.match(route, /disasterV4ContributionReceipt\(id, LEGACY_VAULT_KEY\)/);
+  // [C3] Any pinned vault: the receipt's own contract picks the vault, and the pool shown is that vault's.
+  assert.match(route, /disasterV4ContributionReceipt\(id, ANY_PINNED_VAULT\)/);
+  assert.match(route, /disasterV4State\(receipt\.vaultKey\)/);
   assert.doesNotMatch(route, /redirect\(`\/tx\//);
   const receipt = actions.slice(actions.indexOf("export async function disasterV4ContributionReceipt"));
   assert.match(receipt, /invocation\.functionName\.toString\(\) !== "contribute"/);
@@ -185,7 +187,10 @@ test("partner acceptance links restore the disaster reference and retain wallet 
   assert.match(screen, /scrollToOnLoad=\{!!partnerLink\}/);
   assert.match(screen, /const partnerLink = searchParams\.get\("partner"\);/);
   assert.match(partners, /disasterV4PartnerAssignment\(reference, vaultKey\)/);
-  assert.match(partners, /\/vault\?partner=\$\{encodeURIComponent\(releaseId\)\}/);
+  // The acceptance link names the vault's own partner path; the XLM vault keeps `/vault?partner=` while it is current.
+  assert.match(partners, /\$\{partnerPath\}\$\{encodeURIComponent\(releaseId\)\}/);
+  assert.match(partners, /partnerPath = "\/vault\?partner="/);
+  assert.match(screen, /partnerPath=\{vaultPartnerPath\(vaultKey, archive\)\}/);
   assert.match(partners, /Sign in with one of the assigned partner wallets to accept/);
   assert.match(partners, /ledger records wallet addresses; this view does not identify an organization from its wallet/);
 });
@@ -196,8 +201,9 @@ test("the live Vault response comes from the indexed v2 publication catalog and 
   const cause = readFileSync(new URL("../lib/server/causeCampaignV2.ts", import.meta.url), "utf8");
   // The running disaster is a public GET beside the pool's Server Action (Server Actions run one at a time).
   const route = readFileSync(new URL("../app/api/public/cause-campaign-v2/featured-disaster/route.ts", import.meta.url), "utf8");
-  assert.match(screen, /readFeaturedDisaster\(\)/);
-  assert.match(screen, /href=\{`\/cause\/v2-\$\{featured\.id\}`\}/);
+  // [C19] The feed and the cause link follow the vault's own cause deployment (v2 for CB76, v3 for the USDC vault).
+  assert.match(screen, /readFeaturedDisaster\(causeKey\)/);
+  assert.match(screen, /href=\{`\/cause\/\$\{causeKey\}-\$\{featured\.id\}`\}/);
   assert.match(action, /publicCauseV2FeaturedDisaster\(\)/);
   // The route names its namespace; the shared handler reads that deployment's featured disaster ([C19]: the vault its fees fund).
   assert.match(route, /causeFeaturedDisasterGET\(request, "v2"\)/);

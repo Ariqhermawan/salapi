@@ -140,6 +140,8 @@ export type PrototypeHomeLiveData = {
   walletLoading: boolean;
   walletError: string;
   vaultBalanceStroops: string | null;
+  /** The USDC vault's pool, already exact dollars ("$12.34"; phase only, [C8]). Null for the XLM vault, which reads "≈ $". */
+  vaultExactLabel?: string | null;
   vaultLoading: boolean;
   catalog: HomeCauseCatalog & { status: "loading" | "ready" | "unavailable"; listed?: HomeListedCauses };
   /** The LIVE strip's confirmed Cause v2 donations, read after Home's own data has settled; null until then. */
@@ -384,7 +386,7 @@ export default function PrototypeHomeScreen({ liveData }: { liveData?: Prototype
       </Link>}
       <Link prefetch={false} href="/vault" className={styles.tile}>
         <span className={styles.vaultPig} aria-hidden="true"><img src="/prototype-ui/disaster-vault-funded.webp" alt="" /></span>
-        <strong>{copy("Disaster Vault")}</strong><span>{liveData ? <HomeVaultValue balance={liveData.vaultBalanceStroops} loading={liveData.vaultLoading} fallback={copy("View vault")} /> : "$1,284.20"}</span>
+        <strong>{copy("Disaster Vault")}</strong><span>{liveData ? <HomeVaultValue balance={liveData.vaultBalanceStroops} exact={liveData.vaultExactLabel ?? null} loading={liveData.vaultLoading} fallback={copy("View vault")} /> : "$1,284.20"}</span>
       </Link>
       <button type="button" className={styles.tile} data-coming-soon data-testid={liveData ? "social-feed-coming-soon" : undefined} aria-disabled="true" onClick={showComingSoon}>
         <Image src="/illustrations/tile-feed.png" alt="" width={44} height={32} />
@@ -448,9 +450,11 @@ function Action({ href, label, children, disabled = false }: { href: string; lab
     : <Link prefetch={false} href={href} className={styles.action} aria-label={label}>{content}</Link>;
 }
 
-function HomeVaultValue({ balance, loading, fallback }: { balance: string | null; loading: boolean; fallback: string }) {
+function HomeVaultValue({ balance, exact, loading, fallback }: { balance: string | null; exact: string | null; loading: boolean; fallback: string }) {
   const { locale } = useT();
   const { prices } = useMarketPrices();
+  // The USDC vault is dollars, exactly (no quote, no "≈"); the XLM vault is a market estimate, as before.
+  if (exact !== null && !loading) return <>{exact}</>;
   const value = balance === null ? null : formatMarketValue(balance, prices, locale);
   // While the pool is read, the figure's own place shimmers; a figure that cannot be read becomes the plain link text.
   if (loading) return <span className={styles.tileValueLoading} role="status" aria-busy="true" data-home-vault-loading>

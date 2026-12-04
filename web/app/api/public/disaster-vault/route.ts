@@ -1,4 +1,5 @@
 import { readDisasterV4PublicBalance } from "@/lib/server/disasterV4Pool";
+import { harnessRolloutPhase } from "@/lib/server/e2eHarness";
 
 export const dynamic = "force-dynamic";
 const headers = { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" };
@@ -6,10 +7,15 @@ const headers = { "Cache-Control": "no-store", "X-Content-Type-Options": "nosnif
 // Home shows this figure as "≈ value" on the Vault tile; the Vault screen itself reads the pool fresh.
 const edge = { ...headers, "Vercel-CDN-Cache-Control": "max-age=10, stale-while-revalidate=20" };
 
-/** The Disaster Vault pool's public balance, for Home's tile: a GET beside Home's account reads, not queued behind them. */
+/**
+ * The Disaster Vault pool's public balance and its asset, for Home's tile: a GET beside Home's account reads, not queued
+ * behind them. [C8] Phase only (CB76 until the USDC catalog is listed); a dev/CI harness phase [C21] is never offered to
+ * the edge cache.
+ */
 export async function GET(request: Request) {
   if (new URL(request.url).searchParams.size > 0)
     return Response.json({ ok: false }, { status: 400, headers });
-  const result = await readDisasterV4PublicBalance();
-  return Response.json(result, { status: result.ok ? 200 : 503, headers: result.ok ? edge : headers });
+  const harness = await harnessRolloutPhase();
+  const result = await readDisasterV4PublicBalance(harness ?? undefined);
+  return Response.json(result, { status: result.ok ? 200 : 503, headers: result.ok && !harness ? edge : headers });
 }

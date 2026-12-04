@@ -9,7 +9,8 @@ import { useGoBack } from "@/lib/ui/useGoBack";
 import { disasterEvents } from "@/app/disaster-actions";
 import { disasterV4Events } from "@/app/disaster-v4-actions";
 import { ngoVaultPayouts } from "@/app/ngo-actions";
-import type { VaultKey } from "@/lib/vault-key";
+import { VAULT_FACTS, type VaultKey } from "@/lib/vault-key";
+import { formatUsdcExact, formatUsdcList } from "@/lib/usdc-money";
 import { organizerProfileCopy } from "@/lib/i18n/organizer-profile";
 import { CauseScreenHeader } from "./CauseOrganizerParts";
 import { RiFlagLine, RiTimeLine } from "@remixicon/react";
@@ -23,12 +24,16 @@ import { DISASTER_NGO_CATEGORIES, findDisasterNgo } from "@/lib/disaster-ngos";
 import { Ico, PoweredByStellar } from "@/components/ui/kit";
 import styles from "./DisasterRecipientScreen.module.css";
 
-type Payout = { id: string; amount: string; link: string; time: string | null; reference?: string };
-type Feed = { ok: true; payouts: Payout[]; complete: boolean } | { ok: false; error: string };
+/** `amount` is in the paying vault's own units: stroops for XLM, USDC units for the USDC vault. */
+type Payout = { id: string; amount: string; link: string; time: string | null; reference?: string; asset: "XLM" | "USDC" };
+type UsdcLine = { state: string; own: boolean } | null;
+type Feed = { ok: true; payouts: Payout[]; complete: boolean; usdcLine: UsdcLine } | { ok: false; error: string; usdcLine?: UsdcLine };
+type PairEvent = { id: string; link: string; time: string | null; recipients: { wallet: string; amount: string }[] };
 const EXPLORER = "https://stellar.expert/explorer/testnet";
 
 export default function DisasterRecipientScreen({ address, slug, vaultKey }: { address?: string; slug?: string;
-  /** The v4 vault whose event feed adds links and dates to the payouts [C3]. */
+  /** The v4 vault whose event feed adds links and dates to the payouts [C3]; a vault that paid this wallet too is read
+   *  as well once its stored payouts show it. */
   vaultKey: VaultKey }) {
   // Source Ngo: Back with no history returns to the vault's Activity, where the NGO payouts are listed.
   const back = useGoBack("/vault?tab=activity");
@@ -42,41 +47,56 @@ export default function DisasterRecipientScreen({ address, slug, vaultKey }: { a
   useEffect(() => {
     if (!address) return;
     let active = true;
-    // The vault's own proposal storage lists every v4 pair payout for good; the event feed adds the transaction
-    // link and the date for the ones still inside the RPC window. The original D3 contract paid one recipient.
-    void Promise.allSettled([ngoVaultPayouts(address), disasterV4Events(vaultKey), disasterEvents()]).then(([stored, v4, d3]) => {
+    // Each vault's own proposal storage lists every v4 pair payout for good ([C3]: CB76 in XLM and the USDC vault, each
+    // payout tagged with its asset); its event feed adds the transaction link and the date for the ones still inside
+    // the RPC window. The viewer's vault feed is read beside the proposals, as before; another vault's feed only when
+    // its stored payouts show it paid this wallet. The original D3 contract paid one recipient.
+    const feeds = new Map<VaultKey, ReturnType<typeof disasterV4Events>>([[vaultKey, disasterV4Events(vaultKey)]]);
+    void Promise.allSettled([ngoVaultPayouts(address), feeds.get(vaultKey)!, disasterEvents()]).then(async ([stored, , d3]) => {
+      if (!active) return;
+      const storedPayouts = stored.status === "fulfilled" ? stored.value.payouts : [];
+      for (const key of new Set(storedPayouts.map(payout => payout.vaultKey)))
+        if (!feeds.has(key)) feeds.set(key, disasterV4Events(key));
+      const v4 = new Map<VaultKey, Awaited<ReturnType<typeof disasterV4Events>> | null>();
+      for (const [key, read] of feeds) v4.set(key, await read.catch(() => null));
       if (!active) return;
       const rows: Payout[] = [];
-      type PairEvent = { id: string; link: string; time: string | null; recipients: { wallet: string; amount: string }[] };
-      const pairs: PairEvent[] = [];
-      if (v4.status === "fulfilled" && v4.value.ok) for (const event of v4.value.events) {
-        if (event.kind !== "payout") continue;
-        const recipients = "recipients" in event && Array.isArray(event.recipients) ? event.recipients as { wallet: string; amount: string }[] : [];
-        if (recipients.length === 2) pairs.push({ id: event.id, link: event.link, time: event.time ?? null, recipients });
-        else if (event.counterparty === address && event.amount)
-          rows.push({ id: event.id, amount: event.amount, link: event.link, time: event.time ?? null });
+      const pairs = new Map<VaultKey, PairEvent[]>();
+      for (const [key, feedResult] of v4) {
+        const own: PairEvent[] = [];
+        if (feedResult?.ok) for (const event of feedResult.events) {
+          if (event.kind !== "payout") continue;
+          const recipients = "recipients" in event && Array.isArray(event.recipients) ? event.recipients as { wallet: string; amount: string }[] : [];
+          if (recipients.length === 2) own.push({ id: event.id, link: event.link, time: event.time ?? null, recipients });
+          else if (event.counterparty === address && event.amount)
+            rows.push({ id: event.id, amount: event.amount, link: event.link, time: event.time ?? null, asset: VAULT_FACTS[key].asset });
+        }
+        pairs.set(key, own);
       }
       const used = new Set<string>();
-      const storedPayouts = stored.status === "fulfilled" ? stored.value.payouts : [];
       for (const payout of storedPayouts) {
-        const event = pairs.find(item => !used.has(item.id)
+        const event = (pairs.get(payout.vaultKey) ?? []).find(item => !used.has(item.id)
           && item.recipients[0].wallet === payout.first && item.recipients[0].amount === payout.firstAmount
           && item.recipients[1].wallet === payout.second && item.recipients[1].amount === payout.secondAmount);
         if (event) used.add(event.id);
-        rows.push({ id: `v4:${payout.proposalId}`, amount: payout.amount, reference: payout.releaseId,
+        // The XLM vault's ids stay `v4:<proposal>` as before; the USDC vault's are its own, since its proposals restart at 1.
+        rows.push({ id: payout.vaultKey === "legacy-v4" ? `v4:${payout.proposalId}` : `${payout.vaultKey}:${payout.proposalId}`,
+          amount: payout.amount, reference: payout.releaseId, asset: payout.asset,
           link: event?.link ?? `${EXPLORER}/account/${address}`, time: event?.time ?? null });
       }
       // A pair payout the proposal read missed (it failed or stopped early) still shows from the event feed.
-      for (const event of pairs) if (!used.has(event.id)) for (const partner of event.recipients)
+      for (const [key, own] of pairs) for (const event of own) if (!used.has(event.id)) for (const partner of event.recipients)
         if (partner.wallet === address && /^\d{1,30}$/.test(partner.amount))
-          rows.push({ id: `${event.id}:${partner.wallet}`, amount: partner.amount, link: event.link, time: event.time });
+          rows.push({ id: `${event.id}:${partner.wallet}`, amount: partner.amount, link: event.link, time: event.time, asset: VAULT_FACTS[key].asset });
       if (d3.status === "fulfilled" && d3.value.ok) for (const event of d3.value.events)
         if (event.kind === "payout" && event.counterparty === address && event.amount)
-          rows.push({ id: `d3:${event.id}`, amount: event.amount, link: event.link, time: event.time ?? null });
-      const failed = (stored.status === "rejected" || !stored.value.ok) && (v4.status === "rejected" || !v4.value.ok)
+          rows.push({ id: `d3:${event.id}`, amount: event.amount, link: event.link, time: event.time ?? null, asset: "XLM" });
+      const failed = (stored.status === "rejected" || !stored.value.ok) && [...v4.values()].every(result => !result?.ok)
         && (d3.status === "rejected" || !d3.value.ok);
       const complete = stored.status === "fulfilled" && stored.value.ok && stored.value.complete;
-      setFeed(failed && rows.length === 0 ? { ok: false, error: "Recent activity could not be loaded." } : { ok: true, payouts: rows, complete });
+      const usdcLine: UsdcLine = stored.status === "fulfilled" && stored.value.usdcLine
+        ? { state: stored.value.usdcLine, own: stored.value.viewerIsWallet } : null;
+      setFeed(failed && rows.length === 0 ? { ok: false, error: "Recent activity could not be loaded." } : { ok: true, payouts: rows, complete, usdcLine });
     });
     return () => { active = false; };
   }, [address, vaultKey]);
@@ -121,8 +141,12 @@ export default function DisasterRecipientScreen({ address, slug, vaultKey }: { a
   </main>;
   }
 
-  const received = payouts.reduce((sum, event) => sum + BigInt(event.amount), 0n);
-  const receivedEstimate = formatMarketValue(received.toString(), prices, currency);
+  // Per asset: XLM stroops and USDC units never add up into one figure.
+  const received = payouts.filter(event => event.asset === "XLM").reduce((sum, event) => sum + BigInt(event.amount), 0n);
+  const receivedUsdc = payouts.filter(event => event.asset === "USDC").reduce((sum, event) => sum + BigInt(event.amount), 0n);
+  const hasUsdc = payouts.some(event => event.asset === "USDC");
+  const receivedEstimate = hasUsdc ? null : formatMarketValue(received.toString(), prices, currency);
+  const usdcLine = feed?.usdcLine ?? null;
   const contributeHref = address ? `/vault/contribute?${new URLSearchParams({ from: `/ngo/${address}` })}` : "/vault/contribute";
   return <main className={styles.screen}>
     <CauseScreenHeader title={c("NGO")} onBack={back} backLabel={copy("Back to Disaster Vault")} />
@@ -143,11 +167,17 @@ export default function DisasterRecipientScreen({ address, slug, vaultKey }: { a
       </div>
       <p className={styles.ogNote}>{copy("Donations go to the shared Disaster Vault.")}</p>
       <div className={styles.ogFigs}>
-        <div className={styles.ogFigWide}><span>{copy("From the vault")}</span><strong>{feed === null ? "…" : receivedEstimate ? `≈ ${receivedEstimate}` : `${formatXlmDisplay(received.toString())} XLM`}</strong>{receivedEstimate ? <small>{formatStroops(received.toString())} XLM</small> : null}</div>
+        {hasUsdc
+          ? <div className={styles.ogFigWide}><span>{copy("From the vault")}</span><strong>{formatUsdcList(receivedUsdc)}</strong>
+            {received > 0n ? <small>{copy("Also {amount} from the earlier XLM vault").replace("{amount}", `${formatXlmDisplay(received.toString())} XLM`)}</small> : null}</div>
+          : <div className={styles.ogFigWide}><span>{copy("From the vault")}</span><strong>{feed === null ? "…" : receivedEstimate ? `≈ ${receivedEstimate}` : `${formatXlmDisplay(received.toString())} XLM`}</strong>{receivedEstimate ? <small>{formatStroops(received.toString())} XLM</small> : null}</div>}
         <div><span>{copy("Payouts")}</span><strong>{feed === null ? "…" : payouts.length}</strong></div>
         <div><span>{copy("People reached")}</span><strong className={styles.ogNotTracked}>{copy("Not tracked")}</strong></div>
       </div>
       {address ? <a className={styles.ogWallet} href={`${EXPLORER}/account/${address}`} target="_blank" rel="noopener noreferrer">{copy("View wallet on Stellar")} {Ico.link({ size: 14 })}</a> : null}
+      {usdcLine && usdcLine.state !== "ok" ? <p className={styles.ogNote} role="status" data-testid="ngo-enable-usdc">
+        {usdcLine.own ? copy("Enable USDC for this wallet so Disaster Vault payouts can reach it.") : copy("This partner wallet can't receive USDC payouts from the Disaster Vault yet.")}
+        {usdcLine.own && usdcLine.state !== "unauthorized" ? <> <Link href="/receive">{copy("Enable USDC")}</Link></> : null}</p> : null}
     </section>
 
     <header className={styles.ogSec}><h2 id="recipient-activity-title">{copy("Vault activity")}{payouts.length > 0 ? ` · ${payouts.length}` : ""}</h2></header>
@@ -159,7 +189,7 @@ export default function DisasterRecipientScreen({ address, slug, vaultKey }: { a
               <span><strong>{copy("Pair payout")}</strong><small>{[event.reference ? c("Release {reference}", { reference: event.reference }) : null,
                 event.time ? new Date(event.time).toLocaleDateString(({ en: "en-GB", tl: "fil-PH", id: "id-ID", vi: "vi-VN" } as const)[locale], { day: "numeric", month: "short", year: "numeric" }) : null]
                 .filter(Boolean).join(" · ") || copy("Paid from the Disaster Vault")}</small></span>
-              <b>{formatStroops(event.amount)} XLM</b>
+              <b>{event.asset === "USDC" ? formatUsdcExact(event.amount) : `${formatStroops(event.amount)} XLM`}</b>
             </a>
           </li>)}</ul>}
     <p className={styles.note}>{feed?.ok && feed.complete

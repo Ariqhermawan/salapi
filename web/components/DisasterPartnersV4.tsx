@@ -10,7 +10,9 @@ import { disasterVaultCopy } from "@/lib/i18n/disaster-vault";
 import { useUnresolvedSubmission } from "@/lib/ui/useUnresolvedSubmission";
 import SubmissionStatusPanel from "@/components/ui/SubmissionStatusPanel";
 import type { disasterV4State } from "@/app/disaster-v4-actions";
-import type { VaultKey } from "@/lib/vault-key";
+import { VAULT_FACTS, type VaultKey } from "@/lib/vault-key";
+import { formatUsdcExact } from "@/lib/usdc-money";
+import { isVaultUsdcLineRefusal, vaultUsdcLineText } from "@/lib/vault-usdc";
 import styles from "./DisasterPartnersV4.module.css";
 
 type Pool = Awaited<ReturnType<typeof disasterV4State>>;
@@ -26,11 +28,17 @@ const validReference = (value: string) => /^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,63}$/.t
  * configured guardian (`guardian`). Everyone else reaches this panel only from
  * a partner acceptance link (`/vault?partner=…`), which shows that one
  * reference read-only so an assigned wallet can accept it.
+ * On the USDC vault every figure is exact dollars, and an assigned partner whose wallet cannot receive USDC yet is
+ * offered Enable USDC before accepting ([C19]; the server refuses the acceptance and both guardian proposals too).
  */
-export default function DisasterPartnersV4({ pool, vaultKey, onRefresh, initialReference, scrollToOnLoad = true, guardian = false }: {
+export default function DisasterPartnersV4({ pool, vaultKey, onRefresh, initialReference, scrollToOnLoad = true, guardian = false,
+  partnerPath = "/vault?partner=" }: {
   /** `vaultKey` names the vault every partner read and action targets [C3]. */
   pool: Pool; vaultKey: VaultKey; onRefresh: () => Promise<void>; initialReference?: string | null; scrollToOnLoad?: boolean; guardian?: boolean;
+  /** Where a partner opens this vault's acceptance (lib/vault-key.ts `vaultPartnerPath`), ending in `partner=`. */
+  partnerPath?: string;
 }) {
+  const usdc = VAULT_FACTS[vaultKey].asset === "USDC";
   const { locale } = useT();
   const guard = useUnresolvedSubmission("disaster:v4");
   const [releaseId, setReleaseId] = useState(initialReference ?? "");
@@ -39,6 +47,8 @@ export default function DisasterPartnersV4({ pool, vaultKey, onRefresh, initialR
   const [assignment, setAssignment] = useState<Assignment | null>(null);
   const [viewer, setViewer] = useState<string | null>(null);
   const [released, setReleased] = useState(false);
+  /** The viewer's own USDC line, on the USDC vault, when the viewer is one of the assigned partners. */
+  const [viewerLine, setViewerLine] = useState<string | null>(null);
   const [checked, setChecked] = useState(false);
   const [loading, setLoading] = useState(false);
   const [review, setReview] = useState<Review | null>(null);
@@ -69,6 +79,7 @@ export default function DisasterPartnersV4({ pool, vaultKey, onRefresh, initialR
         setAssignment(result.assignment);
         setViewer(result.viewer);
         setReleased(result.released);
+        setViewerLine("viewerLine" in result && typeof result.viewerLine === "string" ? result.viewerLine : null);
         setChecked(true);
       }
     } catch { setError(copy("Partner assignment could not be loaded. Try again.")); setChecked(false); }
@@ -87,7 +98,7 @@ export default function DisasterPartnersV4({ pool, vaultKey, onRefresh, initialR
   }, [checked, initialReference, scrollToOnLoad]);
 
   async function copyAcceptanceLink() {
-    const invite = `${window.location.origin}/vault?partner=${encodeURIComponent(releaseId)}`;
+    const invite = `${window.location.origin}${partnerPath}${encodeURIComponent(releaseId)}`;
     try {
       await navigator.clipboard.writeText(invite);
       setCopyStatus(copy("Acceptance link copied."));
@@ -114,7 +125,8 @@ export default function DisasterPartnersV4({ pool, vaultKey, onRefresh, initialR
           : disasterV4AcceptPartner(current.releaseId, vaultKey));
       if (!result) { setReview(null); return; }
       if (!result.ok) {
-        setError(result.error);
+        // [C19] A USDC partner line refusal is typed, so it reads in the viewer's language.
+        setError(isVaultUsdcLineRefusal(result) ? vaultUsdcLineText(copy, result) : result.error);
         if ("pending" in result && result.pending) setReview(null);
       } else {
         setReceipt(result.link);
@@ -122,7 +134,10 @@ export default function DisasterPartnersV4({ pool, vaultKey, onRefresh, initialR
         await onRefresh();
         if (current.kind === "accept") {
           const refreshed = await disasterV4PartnerAssignment(current.releaseId, vaultKey);
-          if (refreshed.ok) { setAssignment(refreshed.assignment); setViewer(refreshed.viewer); setReleased(refreshed.released); }
+          if (refreshed.ok) {
+            setAssignment(refreshed.assignment); setViewer(refreshed.viewer); setReleased(refreshed.released);
+            setViewerLine("viewerLine" in refreshed && typeof refreshed.viewerLine === "string" ? refreshed.viewerLine : null);
+          }
         }
       }
     } catch { setError(copy("The connection ended without a definitive result. Check the transaction before retrying.")); }
@@ -131,6 +146,8 @@ export default function DisasterPartnersV4({ pool, vaultKey, onRefresh, initialR
 
   function showAddress(wallet: string, accepted: boolean) {
     const isMine = viewer === wallet;
+    // The USDC payout reaches this wallet only through an authorized USDC trustline: enable it first.
+    const needsUsdc = usdc && isMine && !accepted && viewerLine !== null && viewerLine !== "ok";
     return <article className={styles.partner} key={wallet}>
       <div className={styles.partnerTop}>
       <span className={styles.partnerMark} aria-hidden="true">P</span>
@@ -138,7 +155,11 @@ export default function DisasterPartnersV4({ pool, vaultKey, onRefresh, initialR
       </div>
       <span className={styles.partnerLabel}>{copy("Partner wallet")}{isMine ? ` · ${copy("your wallet")}` : ""}</span>
       <Link className={styles.wallet} href={`/ngo/${wallet}`}>{wallet}</Link>
-      {!accepted && isMine && <button type="button" className={styles.secondary} disabled={busy} onClick={() => setReview({ kind: "accept", releaseId })}>{copy("Accept this assignment")}</button>}
+      {needsUsdc && <p className={styles.note} role="status" data-testid="vault-partner-enable-usdc">
+        {copy(viewerLine === "unauthorized" ? "Circle has not authorized this wallet's USDC, so the payout could not reach it."
+          : "This wallet can't receive USDC yet. Enable USDC before you accept, so the payout can reach it.")}
+        {viewerLine !== "unauthorized" ? <> <Link href="/receive">{copy("Enable USDC")}</Link></> : null}</p>}
+      {!accepted && isMine && <button type="button" className={styles.secondary} disabled={busy || needsUsdc} onClick={() => setReview({ kind: "accept", releaseId })}>{copy("Accept this assignment")}</button>}
     </article>;
   }
 
@@ -171,7 +192,7 @@ export default function DisasterPartnersV4({ pool, vaultKey, onRefresh, initialR
       </div>
       {released && <p className={styles.note} role="status">{copy("This disaster reference already has a completed release.")}</p>}
       {!released && !(assignment.first_accepted && assignment.second_accepted) && !(viewer === assignment.first || viewer === assignment.second) && <p className={styles.note}>
-        {copy("Sign in with one of the assigned partner wallets to accept.")} <Link href={`/signin?next=${encodeURIComponent(`/vault?partner=${encodeURIComponent(releaseId)}`)}`}>{copy("Sign in for partner access")}</Link>
+        {copy("Sign in with one of the assigned partner wallets to accept.")} <Link href={`/signin?next=${encodeURIComponent(`${partnerPath}${encodeURIComponent(releaseId)}`)}`}>{copy("Sign in for partner access")}</Link>
       </p>}
       {guardian && !released && !(assignment.first_accepted && assignment.second_accepted) && <button type="button" className={styles.secondary} disabled={busy} onClick={() => void copyAcceptanceLink()}>
         {copy("Copy partner acceptance link")}
@@ -211,6 +232,11 @@ export default function DisasterPartnersV4({ pool, vaultKey, onRefresh, initialR
         <p>{copy("Both wallets will be stored on-chain after two guardians approve this assignment.")}</p>
         <p><a href={`https://stellar.expert/explorer/testnet/account/${review.first}`} target="_blank" rel="noopener noreferrer">{review.first}</a></p>
         <p><a href={`https://stellar.expert/explorer/testnet/account/${review.second}`} target="_blank" rel="noopener noreferrer">{review.second}</a></p>
+      </> : review.kind === "release" && usdc ? <>
+        <p>{t("Latest pool estimate at ledger {ledger}: total {total} (20%). The contract fixes the final amount when you submit the proposal.", { ledger: review.ledger, total: formatUsdcExact(review.total) })}</p>
+        <p>{copy("First wallet")}: <a href={`https://stellar.expert/explorer/testnet/account/${review.first}`} target="_blank" rel="noopener noreferrer">{review.first}</a> · {formatUsdcExact(review.firstAmount)}<br />
+          {copy("Second wallet")}: <a href={`https://stellar.expert/explorer/testnet/account/${review.second}`} target="_blank" rel="noopener noreferrer">{review.second}</a> · {formatUsdcExact(review.secondAmount)}. {copy("Any odd unit (0.0000001 USDC) goes to the second wallet.")}</p>
+        <p>{copy("Review the on-chain proposal before either guardian approval.")}</p>
       </> : review.kind === "release" ? <>
         <p>{t("Latest pool estimate at ledger {ledger}: total {total} XLM (20%). The contract fixes the final amount when you submit the proposal.", { ledger: review.ledger, total: formatStroops(review.total) })}</p>
         <p>{copy("First wallet")}: <a href={`https://stellar.expert/explorer/testnet/account/${review.first}`} target="_blank" rel="noopener noreferrer">{review.first}</a> · {formatStroops(review.firstAmount)} XLM<br />

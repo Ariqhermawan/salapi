@@ -7,7 +7,8 @@ import { VaultContributionReceipt, VaultReceiptMissing } from "@/components/Vaul
 import { useExitFlow } from "@/lib/ui/useExitFlow";
 import { FLOW_EXITS } from "@/lib/flow-exit";
 
-type Receipt = { hash: string; link: string; amountStroops: string };
+/** `amountStroops` is the contribution in the vault's own units (stroops for XLM, units for USDC), named by `asset`. */
+type Receipt = { hash: string; link: string; amountStroops: string; asset?: "XLM" | "USDC" };
 
 /** `/vault/success/:id`: the same success receipt the contribute flow ends on. */
 export default function VaultContributionReceiptScreen({ receipt, unavailable, vaultBalanceStroops, from }: {
@@ -21,6 +22,6 @@ export default function VaultContributionReceiptScreen({ receipt, unavailable, v
     line={unavailable ? copy("The Testnet receipt could not be read right now. Try again in a moment.") : copy("This link may be old, or the contribution was made from another wallet.")}
     action={copy("Open the vault")} onAction={() => router.replace("/vault")} />;
   // Done collapses the receipt into the vault (or the screen that opened Contribute), popping back when it is there.
-  return <VaultContributionReceipt hash={receipt.hash} link={receipt.link} amountStroops={receipt.amountStroops}
+  return <VaultContributionReceipt hash={receipt.hash} link={receipt.link} amountStroops={receipt.amountStroops} asset={receipt.asset}
     vaultBalanceStroops={vaultBalanceStroops} onDone={() => exitFlow(FLOW_EXITS.vault(from ?? "/vault?tab=activity"), { refresh: true })} />;
 }

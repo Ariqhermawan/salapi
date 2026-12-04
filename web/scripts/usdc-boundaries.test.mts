@@ -8,6 +8,9 @@ import * as manage from "../lib/cause-v2-manage.ts";
 import * as edit from "../lib/cause-v2-edit.ts";
 import * as disaster from "../lib/disaster.ts";
 import * as money from "../lib/money.ts";
+import * as usdcMoneyModule from "../lib/usdc-money.ts";
+import * as usdcSpendModule from "../lib/usdc-spend-check.ts";
+import * as vaultUsdcModule from "../lib/vault-usdc.ts";
 import { IDS, loadRegistry, source, strict, transpiled, type Registry } from "./usdc-registry-fixture.mts";
 
 // DESIGN.md PR-04 boundary tests ([C31]): phase-only public routes [C8], confirm and reconcile bound to the saved data
@@ -299,7 +302,11 @@ function vaultActions(registry: Registry, signer = guardians[0], configs: Record
     "@/lib/disaster": disaster, "@/lib/money": money, "@/lib/server/disasterV4Activity": strict("activity", {}),
     "@/lib/server/marketPrices": strict("prices", {}), "@/lib/server/accountSpending": strict("spending", {}),
     "@/lib/spend-check": strict("spend", { stellarFailure: (message: string) => ({ ok: false, error: message }) }),
-    "@/lib/server/causeCampaignV2": strict("causeCampaignV2", {}), "@/lib/server/causeDeployments": registry.causes });
+    "@/lib/server/causeCampaignV2": strict("causeCampaignV2", {}), "@/lib/server/causeDeployments": registry.causes,
+    // PR-10: the viewer's current vault from the real registry (no harness phase), and USDC partner lines that can receive.
+    "@/lib/server/vaultViewer": { viewerVaultKey: async () => registry.vaults.currentVaultKey(ownerId) },
+    "@/lib/server/vaultUsdcLines": { usdcLineState: async () => "ok", vaultOwnLineRefusal: async () => null, vaultPartnerLineRefusal: async () => null },
+    "@/lib/vault-usdc": vaultUsdcModule, "@/lib/usdc-money": usdcMoneyModule, "@/lib/usdc-spend-check": usdcSpendModule });
   return { api, calls };
 }
 
@@ -331,8 +338,11 @@ test("[C3] a vault action without a vault key is refused; the key resolves to a 
   assert.equal(state.contractId, IDS.legacyVault);
   assert.equal((await api.disasterV4Approve("1", "legacy-v4")).ok, true);
   assert.deepEqual(calls.invokes, [[IDS.legacyVault, "approve"]]);
-  // The USDC vault takes no contribution until PR-10 adds exact USDC amounts.
-  assert.match(String((await api.disasterV4Contribute({ amountUsd: "5", vaultKey: "usdc-v4" })).error), /does not take contributions yet/);
+  // [C9] Contribute names its vault: CB76 is not this viewer's current vault any more, so it is refused before any read
+  // (PR-10; scripts/usdc-vault.test.mts covers the USDC contribution itself).
+  const reads = calls.reads.length;
+  assert.equal((await api.disasterV4Contribute({ amountUsd: "5", vaultKey: "legacy-v4" })).error, "The Disaster Vault changed. Review again.");
+  assert.equal(calls.reads.length, reads, "a stale vault key reads nothing");
 
   // Membership is checked against the named vault's own config.
   const split = vaultActions(registry, guardians[0], { [IDS.usdcVault]: [guardians[1], guardians[2], sdk.Keypair.random().publicKey()] });

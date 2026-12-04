@@ -2,18 +2,25 @@
 
 import { Address, FeeBumpTransaction, Networks, StrKey, Transaction, TransactionBuilder, nativeToScVal, rpc, scValToNative, xdr } from "@stellar/stellar-sdk";
 import { disasterId, readContract, invokeAs, prepareContractCallAs, submitPreparedContractCallAs, sc, txLink, stroopsToPesos, fmtPeso, RPC_URL } from "@/lib/server/stellar";
-import { currentWalletPublicKey, getAuthenticatedSigner } from "@/lib/server/userWallet";
+import { currentWalletPublicKey, getAuthenticatedSigner, type Signer } from "@/lib/server/userWallet";
 import { disasterError, disasterProposalId, requireDisasterMembership } from "@/lib/disaster";
 import { readDisasterV4Activity } from "@/lib/server/disasterV4Activity";
 import { marketUsdToStroops, pesosToStroopsExact } from "@/lib/money";
 import { getMarketPrices } from "@/lib/server/marketPrices";
-import { readAccountSpending } from "@/lib/server/accountSpending";
+import { readAccountBalances, readAccountSpending } from "@/lib/server/accountSpending";
 import { insufficientBalanceResult, spendShortfall, stellarBalanceFailure, stellarFailure, submitFailure, unknownFeeShortfall } from "@/lib/spend-check";
 import { isLocalPreview } from "@/lib/local-preview";
 import { publicCauseV2FeaturedDisaster } from "@/lib/server/causeCampaignV2";
 import { disasterV4Deployment, validDisasterV4Status } from "@/lib/server/disasterV4Pool";
 import { causeDeployment } from "@/lib/server/causeDeployments";
-import { vaultDeploymentForAction } from "@/lib/server/vaultDeployments";
+import { pinnedVaultDeployments, vaultDeploymentForAction, type VaultDeployment } from "@/lib/server/vaultDeployments";
+import { viewerVaultKey } from "@/lib/server/vaultViewer";
+import { usdcLineState, vaultOwnLineRefusal, vaultPartnerLineRefusal } from "@/lib/server/vaultUsdcLines";
+import { ANY_PINNED_VAULT } from "@/lib/vault-key";
+import { MAX_CONTRIBUTION_CENTS, MAX_USDC_CONTRIBUTION_UNITS, MIN_CONTRIBUTION_CENTS, VAULT_CHANGED, vaultUsdcFailure, vaultUsdcLineRefusal,
+  type VaultUsdcLineRefusal } from "@/lib/vault-usdc";
+import { usdCentsToUsdcUnits } from "@/lib/usdc-money";
+import { usdcBalanceUnavailableResult, usdcShortfallResult, usdcSpendCheck } from "@/lib/usdc-spend-check";
 
 type Assignment = { first: string; second: string; first_accepted: boolean; second_accepted: boolean };
 type Proposal = { id: bigint; proposer: string; action: unknown; approvals: string[]; ready_ledger: number | null; executed: boolean; epoch: bigint };
@@ -44,8 +51,10 @@ export async function disasterV4State(vaultKey: unknown) {
     // guardian write re-checks membership on the server.
     const [raw, viewer] = await Promise.all([readContract(id, "status"), currentWalletPublicKey().catch(() => null)]);
     if (!validStatus(raw)) throw new Error("Disaster Vault state is unavailable");
-    const pesos = stroopsToPesos(raw.balance);
-    return { ok: true as const, vaultKey: vault.key, contractId: id, legacyContractId: disasterId(), config: cfg, viewer, pesos, pesoLabel: fmtPeso(pesos), active: !raw.paused,
+    // The cosmetic peso figure belongs to the XLM vault only; a USDC pool is dollars, exactly (PR-10).
+    const pesos = vault.asset === "XLM" ? stroopsToPesos(raw.balance) : null;
+    return { ok: true as const, vaultKey: vault.key, asset: vault.asset, contractId: id, legacyContractId: disasterId(), config: cfg, viewer,
+      ...(pesos === null ? {} : { pesos, pesoLabel: fmtPeso(pesos) }), active: !raw.paused,
       status: { ...raw, balance: raw.balance.toString(), spent_24h: raw.spent_24h.toString(), cap: raw.cap.toString(),
         allowance: raw.allowance.toString(), epoch: raw.epoch.toString(), next_id: raw.next_id.toString() } };
   } catch (error) { return { ok: false as const, error: error instanceof Error ? error.message : "Disaster Vault v4 is unavailable" }; }
@@ -105,7 +114,7 @@ export async function disasterV4PartnerAssignment(releaseId: string, vaultKey: u
   if (!validReleaseId(releaseId)) return { ok: false as const, error: "Enter a valid disaster reference." };
   if (isLocalPreview) return { ok: false as const, error: "Local preview does not read live partner assignments." };
   try {
-    const { id } = await deployment(vaultKey);
+    const { id, vault } = await deployment(vaultKey);
     const [raw, viewer, released] = await Promise.all([readContract(id, "partner_assignment", [sc.str(releaseId)]),
       currentWalletPublicKey(), readContract(id, "was_released", [sc.str(releaseId)])]);
     if (typeof released !== "boolean") throw new Error("Disaster Vault assignment is unavailable");
@@ -114,7 +123,10 @@ export async function disasterV4PartnerAssignment(releaseId: string, vaultKey: u
     if (!assignment || !address(assignment.first) || !address(assignment.second) || assignment.first === assignment.second
       || typeof assignment.first_accepted !== "boolean" || typeof assignment.second_accepted !== "boolean")
       throw new Error("Disaster Vault assignment is unavailable");
-    return { ok: true as const, assignment, viewer, released };
+    // [C19] On the USDC vault an assigned partner sees whether its own wallet can receive the payout (Enable USDC).
+    const viewerLine = vault.asset === "USDC" && viewer && (assignment.first === viewer || assignment.second === viewer)
+      ? await usdcLineState(viewer).catch(() => "unavailable" as const) : null;
+    return { ok: true as const, assignment, viewer, released, ...(viewerLine ? { viewerLine } : {}) };
   } catch (error) {
     const message = error instanceof Error ? error.message : "Partner assignments unavailable";
     if (/Error\(Contract,\s*#19\)/.test(message))
@@ -133,12 +145,10 @@ export async function disasterV4Events(vaultKey: unknown) {
     // The whole RPC retention window (seven days on Testnet), not the last hour.
     const activity = await readDisasterV4Activity(new rpc.Server(RPC_URL, { timeout: 15000 }),
       { vaultId: id, causeV2Id: causeV2, sacId: vault.tokenSac });
-    return { ok: true as const, ...activity };
+    return { ok: true as const, ...activity, asset: vault.asset, causeKey: vault.causeKey };
   } catch { return { ok: false as const, error: "Recent event feed is unavailable. Contract/proposal state remains authoritative." }; }
 }
 
-const MIN_CONTRIBUTION_CENTS = 100n;
-const MAX_CONTRIBUTION_CENTS = 100_000_000_00n;
 
 /** "5", "5.5" or "5.50" dollars as integer cents, without floating point. */
 function contributionCents(value: unknown): bigint | null {
@@ -148,11 +158,47 @@ function contributionCents(value: unknown): bigint | null {
 }
 
 /**
+ * A USDC contribution (DESIGN.md PR-10, §1.4, §1.5): the dollars typed are exact units (`cents × 100,000`), with no
+ * market quote. The amount draws on the wallet's USDC line and the network fee on its XLM, each checked on its own
+ * (usdcSpendCheck), first without the fee, then with the exact fee of the transaction that is signed. A simulation or
+ * submission failure never goes through the guardian copy (`disasterError`) [R5]: both lines are read again
+ * (vaultUsdcFailure). No peso figure is returned.
+ */
+async function contributeUsdc(signer: Signer, id: string, cents: bigint, amountUsd: string) {
+  const amount = usdCentsToUsdcUnits(cents);
+  if (amount <= 0n || amount > MAX_USDC_CONTRIBUTION_UNITS) return { ok: false as const, error: "Enter $1 or more." };
+  const balances = await readAccountBalances(signer.publicKey);
+  if (!balances.ok || !balances.usdc || !/^\d{1,20}$/.test(balances.balance.availableStroops)) return usdcBalanceUnavailableResult();
+  const beforeFee = usdcSpendCheck({ amountUnits: amount, usdc: balances.usdc, xlm: balances.balance, feeStroops: 0n });
+  if (!beforeFee.ok) return usdcShortfallResult(beforeFee);
+  const args = [sc.addr(signer.publicKey), sc.i128(amount)];
+  const reread = async () => {
+    const fresh = await readAccountBalances(signer.publicKey).catch(() => null);
+    return fresh?.ok ? { usdc: fresh.usdc ?? null, xlm: fresh.balance } : { usdc: null, xlm: null };
+  };
+  let prepared: Awaited<ReturnType<typeof prepareContractCallAs>>;
+  try { prepared = await prepareContractCallAs(signer.publicKey, id, "contribute", args); }
+  catch (error) {
+    return vaultUsdcFailure(error instanceof Error ? error.message : "", { amountUnits: amount, feeStroops: 0n, ...await reread() });
+  }
+  const feeStroops = BigInt(prepared.feeStroops);
+  const withFee = usdcSpendCheck({ amountUnits: amount, usdc: balances.usdc, xlm: balances.balance, feeStroops });
+  if (!withFee.ok) return usdcShortfallResult(withFee);
+  const sent = await submitPreparedContractCallAs(signer.secret, prepared.transactionXdr,
+    { source: signer.publicKey, contractId: id, method: "contribute", args, feeStroops: prepared.feeStroops });
+  if (sent.ok) return { ok: true as const, asset: "USDC" as const, hash: sent.hash, link: txLink(sent.hash), amountUnits: amount.toString(), amountUsd };
+  if (sent.pending) return { ok: false as const, pending: true as const, hash: sent.hash, link: txLink(sent.hash), error: sent.error };
+  return vaultUsdcFailure(sent.error, { amountUnits: amount, feeStroops, ...await reread() });
+}
+
+/**
  * A personal contribution, signed only by the signed-in owner's own wallet.
  * Guests never fall back to the shared demo signer (plan-v42: personal
  * contributions are bound to the owner's wallet). The USD amount the person
  * typed is converted with a fresh market quote on the server, and the result
  * is checked against their available balance before anything is signed.
+ * [C9] The page names its vault: one that is no longer this viewer's current vault is refused before anything is read,
+ * never converted. The USDC vault takes exact USDC (contributeUsdc); the XLM vault is exactly as before.
  */
 export async function disasterV4Contribute(input: { amountUsd: string; vaultKey: unknown }) {
   if (isLocalPreview) return { ok: false as const, error: "Local preview cannot submit contributions." };
@@ -163,9 +209,10 @@ export async function disasterV4Contribute(input: { amountUsd: string; vaultKey:
       return { ok: false as const, error: "Enter $1 or more." };
     // Authenticated only: a missing session is refused, never signed as a guest.
     const signer = await getAuthenticatedSigner();
-    const { id, vault } = await deployment(input?.vaultKey);
-    // The amount below is converted to XLM stroops; the USDC vault takes contributions once PR-10 adds exact USDC.
-    if (vault.asset !== "XLM") return { ok: false as const, error: "This vault does not take contributions yet. No contribution was submitted." };
+    const named = vaultDeploymentForAction(input?.vaultKey);
+    if (named.key !== await viewerVaultKey()) return { ok: false as const, error: VAULT_CHANGED };
+    const { id, vault } = await disasterV4Deployment(named);
+    if (vault.asset === "USDC") return await contributeUsdc(signer, id, cents, amountUsd);
     const quote = await getMarketPrices({ forceRefresh: true });
     if (quote.status !== "fresh")
       return { ok: false as const, error: "A current XLM/USD quote is unavailable. No contribution was submitted." };
@@ -207,6 +254,8 @@ export async function disasterV4Contribute(input: { amountUsd: string; vaultKey:
  * Read-only receipt for one confirmed Vault contribution. It decodes the
  * original envelope and returns it only when the signed-in owner's wallet is
  * the contributor, so a receipt link never shows someone else's gift as theirs.
+ * [C3] `vaultKey` names one vault, or ANY_PINNED_VAULT: the envelope's own contract is matched against every pinned
+ * vault, so an XLM receipt link keeps working after the flip, and the answer carries that vault's key and asset.
  */
 export async function disasterV4ContributionReceipt(hash: string, vaultKey: unknown) {
   if (isLocalPreview || typeof hash !== "string" || !/^[a-f0-9]{64}$/.test(hash))
@@ -214,7 +263,7 @@ export async function disasterV4ContributionReceipt(hash: string, vaultKey: unkn
   const viewer = await currentWalletPublicKey().catch(() => null);
   if (!viewer) return { ok: false as const, code: "unauthenticated" as const };
   try {
-    const { id } = await deployment(vaultKey);
+    const candidates: VaultDeployment[] = vaultKey === ANY_PINNED_VAULT ? pinnedVaultDeployments() : [vaultDeploymentForAction(vaultKey)];
     const response = await new rpc.Server(RPC_URL, { timeout: 15000 }).getTransaction(hash);
     if (response.status !== "SUCCESS" || response.txHash !== hash) return { ok: false as const, code: "not-found" as const };
     const outer = TransactionBuilder.fromXDR(response.envelopeXdr.toXdr("base64"), Networks.TESTNET);
@@ -226,27 +275,39 @@ export async function disasterV4ContributionReceipt(hash: string, vaultKey: unkn
       return { ok: false as const, code: "not-found" as const };
     const invocation = operation.func.invokeContract;
     const args = invocation.args;
-    if (Address.fromScAddress(invocation.contractAddress).toString() !== id
-      || invocation.functionName.toString() !== "contribute" || args.length !== 2)
+    const contractId = Address.fromScAddress(invocation.contractAddress).toString();
+    const match = candidates.find(entry => entry.contractId === contractId);
+    if (!match || invocation.functionName.toString() !== "contribute" || args.length !== 2)
       return { ok: false as const, code: "not-found" as const };
+    // The matched vault is checked against its Testnet controls, as the single-vault read always did.
+    const { vault } = await disasterV4Deployment(match);
     const from = scValToNative(args[0]);
     const amount = scValToNative(args[1]);
     if (typeof from !== "string" || from !== viewer || (operation.source && operation.source !== from)
       || tx.source !== from || typeof amount !== "bigint" || amount <= 0n)
       return { ok: false as const, code: "not-found" as const };
     const time = typeof response.createdAt === "number" ? response.createdAt : Number(response.createdAt);
-    return { ok: true as const, hash, link: txLink(hash), amountStroops: amount.toString(),
+    return { ok: true as const, hash, link: txLink(hash), vaultKey: vault.key, asset: vault.asset, amountStroops: amount.toString(),
       ledger: response.ledger, time: Number.isFinite(time) ? time : null };
   } catch { return { ok: false as const, code: "unavailable" as const }; }
 }
 
-async function guardianAction(method: "propose" | "propose_release" | "approve" | "execute", args: xdr.ScVal[], vaultKey: unknown) {
+type PartnerPrecheck = (id: string, vault: VaultDeployment) => Promise<VaultUsdcLineRefusal | null>;
+
+async function guardianAction(method: "propose" | "propose_release" | "approve" | "execute", args: xdr.ScVal[], vaultKey: unknown,
+  precheck?: PartnerPrecheck) {
   if (isLocalPreview) return { ok: false as const, error: "Local preview cannot submit signer actions." };
   try {
     const signer = await getAuthenticatedSigner();
     // Membership is checked against the named vault's own signers.
-    const { id, cfg } = await deployment(vaultKey);
+    const { id, cfg, vault } = await deployment(vaultKey);
     requireDisasterMembership(signer.publicKey, cfg.signers, signer.demo);
+    // [C19] On the USDC vault, both partner wallets must be able to receive USDC before a guardian signs (typed copy,
+    // nothing traps). The XLM vault pays native XLM and is never checked.
+    if (precheck && vault.asset === "USDC") {
+      const refused = await precheck(id, vault);
+      if (refused) return refused;
+    }
     const result = await invokeAs(signer.secret, id, method, [sc.addr(signer.publicKey), ...args]);
     return result.ok ? { ok: true as const, hash: result.hash, link: txLink(result.hash) }
       : result.pending ? { ok: false as const, pending: true as const, hash: result.hash, link: txLink(result.hash), error: result.error }
@@ -258,11 +319,22 @@ export async function disasterV4ProposeAssignment(releaseId: string, first: stri
   if (!validReleaseId(releaseId) || !address(first) || !address(second) || first === second)
     return { ok: false as const, error: "Enter a disaster reference and two distinct Stellar wallets." };
   const action = xdr.ScVal.scvVec([sc.sym("AssignPartners"), sc.str(releaseId), sc.addr(first), sc.addr(second)]);
-  return guardianAction("propose", [action], vaultKey);
+  return guardianAction("propose", [action], vaultKey, (_id, vault) => vaultPartnerLineRefusal(vault, [first, second]));
 }
 export async function disasterV4ProposeRelease(releaseId: string, vaultKey: unknown) {
   if (!validReleaseId(releaseId)) return { ok: false as const, error: "Enter a valid disaster reference." };
-  return guardianAction("propose_release", [sc.str(releaseId)], vaultKey);
+  return guardianAction("propose_release", [sc.str(releaseId)], vaultKey, async (id, vault) => {
+    let raw: unknown;
+    try { raw = await readContract(id, "partner_assignment", [sc.str(releaseId)]); }
+    catch (error) {
+      // No assignment (#19): the contract answers that itself. Anything else could not be checked.
+      if (error instanceof Error && /Error\(Contract,\s*#19\)/.test(error.message)) return null;
+      return vaultUsdcLineRefusal("partner", "unavailable", null);
+    }
+    const assignment = raw as Partial<Assignment> | null;
+    if (!assignment || !address(assignment.first) || !address(assignment.second)) return vaultUsdcLineRefusal("partner", "unavailable", null);
+    return vaultPartnerLineRefusal(vault, [assignment.first, assignment.second]);
+  });
 }
 export async function disasterV4Control(action: "Pause" | "Unpause", vaultKey: unknown) {
   if (action !== "Pause" && action !== "Unpause") return { ok: false as const, error: "Invalid vault control action" };
@@ -272,8 +344,22 @@ export async function disasterV4Approve(id: string, vaultKey: unknown) {
   try { return await guardianAction("approve", [sc.u64(disasterProposalId(id))], vaultKey); }
   catch { return { ok: false as const, error: "Invalid proposal ID" }; }
 }
+/** [C19] A pair payout on the USDC vault pays both partners: each must hold an authorized USDC line when it executes. */
+const releasePartnerPrecheck = (proposalId: bigint): PartnerPrecheck => async (contractId, vault) => {
+  let raw: unknown;
+  try { raw = await readContract(contractId, "proposal", [sc.u64(proposalId)]); }
+  catch { return vaultUsdcLineRefusal("partner", "unavailable", null); }
+  const action = (raw as Partial<Proposal> | null)?.action;
+  if (!Array.isArray(action)) return vaultUsdcLineRefusal("partner", "unavailable", null);
+  if (action[0] !== "Release") return null;
+  if (action.length !== 6 || !address(action[2]) || !address(action[4])) return vaultUsdcLineRefusal("partner", "unavailable", null);
+  return vaultPartnerLineRefusal(vault, [action[2], action[4]]);
+};
 export async function disasterV4Execute(id: string, vaultKey: unknown) {
-  try { return await guardianAction("execute", [sc.u64(disasterProposalId(id))], vaultKey); }
+  let proposalId: bigint;
+  try { proposalId = disasterProposalId(id); }
+  catch { return { ok: false as const, error: "Invalid proposal ID" }; }
+  try { return await guardianAction("execute", [sc.u64(proposalId)], vaultKey, releasePartnerPrecheck(proposalId)); }
   catch { return { ok: false as const, error: "Invalid proposal ID" }; }
 }
 export async function disasterV4AcceptPartner(releaseId: string, vaultKey: unknown) {
@@ -281,7 +367,10 @@ export async function disasterV4AcceptPartner(releaseId: string, vaultKey: unkno
   if (isLocalPreview) return { ok: false as const, error: "Local preview cannot submit partner acceptance." };
   try {
     const signer = await getAuthenticatedSigner();
-    const { id } = await deployment(vaultKey);
+    const { id, vault } = await deployment(vaultKey);
+    // [C19] On the USDC vault a partner accepts only with a wallet that can receive the payout (Enable USDC first).
+    const refused = await vaultOwnLineRefusal(vault, signer.publicKey);
+    if (refused) return refused;
     const result = await invokeAs(signer.secret, id, "accept_partner", [sc.addr(signer.publicKey), sc.str(releaseId)]);
     return result.ok ? { ok: true as const, hash: result.hash, link: txLink(result.hash) }
       : result.pending ? { ok: false as const, pending: true as const, hash: result.hash, link: txLink(result.hash), error: result.error }

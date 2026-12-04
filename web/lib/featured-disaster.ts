@@ -1,4 +1,4 @@
-/** The Disaster Vault's running disaster as the public feed returns it (`/api/public/cause-campaign-v2/featured-disaster`). */
+/** The Disaster Vault's running disaster as the public feed returns it (`/api/public/cause-campaign-v{2,3}/featured-disaster`). */
 export type FeaturedDisaster = {
   id: string;
   title: string;
@@ -60,10 +60,14 @@ export function validFeaturedDisaster(value: unknown): FeaturedDisasterResult {
   } };
 }
 
-/** One public GET, so the feed loads beside the pool's Server Action instead of queueing behind it. */
-export async function readFeaturedDisaster(signal?: AbortSignal): Promise<FeaturedDisasterResult> {
+/**
+ * One public GET, so the feed loads beside the pool's Server Action instead of queueing behind it. [C19] `causeKey` is
+ * the cause deployment whose fees fund the vault on screen: the XLM vault features Cause v2 (`v2`, the default), the
+ * USDC vault features the USDC deployment (`v3`).
+ */
+export async function readFeaturedDisaster(causeKey: "v2" | "v3" = "v2", signal?: AbortSignal): Promise<FeaturedDisasterResult> {
   try {
-    const response = await fetch("/api/public/cause-campaign-v2/featured-disaster", {
+    const response = await fetch(`/api/public/cause-campaign-${causeKey}/featured-disaster`, {
       credentials: "same-origin", cache: "no-store", redirect: "error", headers: { Accept: "application/json" },
       signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(20_000)]) : AbortSignal.timeout(20_000),
     });
