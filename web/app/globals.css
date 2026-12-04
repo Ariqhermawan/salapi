@@ -391,7 +391,12 @@ input:disabled,button:disabled { cursor:not-allowed; }
 }
 .sl-tabbar-tab[aria-current="page"] { color:var(--sl-primary); background:#476cff1a; }
 .sl-tabbar-tab:focus-visible { outline:2px solid var(--sl-primary); outline-offset:2px; }
-.sl-tabbar-tab[data-create] { justify-content:flex-end; padding-bottom:1px; color:var(--sl-primary); background:none; }
+/* The centre word stays on one line (source `.tab-campaign { white-space: nowrap }`): a two-word label such as
+   Indonesian "Galang dana" must not wrap, or its first word rises under the round + button. */
+.sl-tabbar-tab[data-create] { justify-content:flex-end; padding-bottom:1px; color:var(--sl-primary); background:none; white-space:nowrap; }
+/* The four other words stay on one line too; a word longer than its tab ends in an ellipsis inside the tab
+   (source ariq-review.css `.tab-label`). */
+.sl-tabbar-tab:not([data-create]) { white-space:nowrap; }
 @media(max-width:379px) { .sl-tabbar-tab { font-size:12px; line-height:16px; } }
 @media(max-width:339px) { .sl-tabbar-tab { font-size:11px; letter-spacing:-.01em; } }
 .sl-tabbar-create {
