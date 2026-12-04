@@ -48,11 +48,14 @@ function cardGeometry(page: Page) {
     const hit = document.elementFromPoint(f.left + f.width / 2, f.top + f.height / 2);
     const titleStyle = getComputedStyle(title);
     const borders = getComputedStyle(card);
+    // A narrow phone draws Home smaller (CSS zoom, lib/home-fit.ts): boxes are measured zoomed, styles are not.
+    const zoom = Number(getComputedStyle(card.closest('[data-testid="home-dashboard"]')!).zoom) || 1;
     return {
       kind: card.getAttribute("data-pick"), card: box(card), figure: box(figure), bar: box(card.querySelector('[role="img"]')),
       tag: box(card.querySelector('[class*="tag"]')), title: titleStyle.display === "none" ? null : box(title),
-      titleLine: parseFloat(titleStyle.lineHeight), figureText: figure.textContent, figureSize: getComputedStyle(figure).fontSize,
-      figureOnTop: !!hit && figure.contains(hit), border: parseFloat(borders.borderBottomWidth),
+      titleLine: parseFloat(titleStyle.lineHeight) * zoom, figureLine: parseFloat(getComputedStyle(figure).lineHeight) * zoom,
+      figureText: figure.textContent, figureSize: getComputedStyle(figure).fontSize,
+      figureOnTop: !!hit && figure.contains(hit), border: parseFloat(borders.borderBottomWidth) * zoom,
     };
   }));
 }
@@ -85,7 +88,7 @@ for (const { viewport, locale, theme } of looks) {
         expect(part.left, `${card.kind}: left`).toBeGreaterThanOrEqual(inner.left - 0.5);
         expect(part.right, `${card.kind}: right`).toBeLessThanOrEqual(inner.right + 0.5);
       }
-      expect(card.figure!.height, `${card.kind}: the figure's whole line`).toBeGreaterThanOrEqual(12);
+      expect(card.figure!.height, `${card.kind}: the figure's whole line`).toBeGreaterThanOrEqual(card.figureLine - 0.5);
       expect(card.figureOnTop, `${card.kind}: the figure is not covered or clipped`).toBe(true);
       expect(card.figureSize).toBe(fit === "short" ? "11px" : "14px");
       // The title shows whole lines only, sits under the tag and above the bar.
@@ -124,9 +127,9 @@ test("Home's Category picker shows every category, scrolls above the tab bar, an
   const tall = await placement();
   expect(tall.bottom, "the dropdown ends above the tab bar and its round +").toBeLessThanOrEqual(tall.barTop - 8);
   // The last tile is reached by scrolling the grid, inside the dropdown.
-  await picker.getByRole("radio", { name: "Clean water" }).scrollIntoViewIfNeeded();
-  await expect(picker.getByRole("radio", { name: "Clean water" })).toBeInViewport();
+  await picker.getByRole("radiogroup", { name: "Cause categories" }).evaluate(grid => grid.scrollTo({ top: grid.scrollHeight, behavior: "instant" }));
   const water = await picker.getByRole("radio", { name: "Clean water" }).boundingBox();
+  expect(water!.y).toBeGreaterThanOrEqual(tall.top - 0.5);
   expect(water!.y + water!.height).toBeLessThanOrEqual(tall.bottom + 0.5);
 
   // A category with no cause: its pick is kept and Home shows its empty state; See all keeps it.
@@ -154,12 +157,15 @@ const wallet = "GAKZLTZFGSSM372XUKW2ZIJ5GSHVVIW5BYZIKIXRW2BW4MM6TUI5536Y";
 const NOW = 1_800_000_000;
 const browseCause = (id: string, title: string, category: string) => ({
   id, title, category, summary: `${title} summary.`, creatorWallet: wallet, creatorUsername: "readers_club", location: "Jakarta, ID",
-  coverSrc: null, media: [], createdAt: String(NOW - 40 * DAY), fundingDeadline: String(NOW + DAY), goal: "1000000000000", goalUsdCents: 20_000,
+  coverSrc: "https://media.example/cause.jpg", media: [{ url: "https://media.example/cause.jpg", type: "image", sha256: "a".repeat(64), cover: true }],
+  createdAt: String(NOW - 40 * DAY), fundingDeadline: String(NOW + DAY), goal: "1000000000000", goalUsdCents: 20_000,
   total: "50000000", netTotal: "50000000", donorCount: 2, recentDonorCount: 2, ratings: { count: 0, sum: 0 }, state: "Funding", paused: false, recurring: false,
 });
 
 test("Causes' Category picker offers the same list, and an empty category shows its empty state", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
+  await page.route("https://media.example/**", route => route.fulfill({ status: 404, body: "" }));
+  await page.route("**/api/market-prices*", route => route.fulfill({ json: { status: "unavailable", source: "CoinGecko", reason: "provider-unavailable" } }));
   await page.route("**/api/public/cause-campaign-v1/catalog*", route => route.fulfill({ json: {
     ok: true, page: { contractId, now: String(NOW), nextBefore: null, trendingAsOf: null, causes: [] } } }));
   await page.route("**/api/public/cause-campaign-v2/catalog*", route => route.fulfill({ json: {
