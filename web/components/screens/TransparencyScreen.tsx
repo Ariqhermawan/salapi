@@ -36,6 +36,7 @@ import styles from "./VaultsRevamp.module.css";
 import vault from "./VaultScreen.module.css";
 import { useUnresolvedSubmission } from "@/lib/ui/useUnresolvedSubmission";
 import SubmissionStatusPanel from "@/components/ui/SubmissionStatusPanel";
+import AmountTapArea from "@/components/ui/AmountTapArea";
 import { SkeletonLine } from "@/components/ui/LoadingSkeleton";
 
 // The D4 evidence appendix lives in the Cause archive screen, which carries the Stellar SDK and reads its own event
@@ -296,12 +297,12 @@ export default function TransparencyScreen({ vaultKey, initialPhase = "view", fr
             </div>
           </div> : <section className={`${parts.card} ${parts.amountCard}`} aria-label={copy("Contribution amount")}>
             <label htmlFor="disaster-contribution">{copy("Amount · USD")}</label>
-            <div className={parts.amountInput}>
+            <AmountTapArea className={parts.amountInput}>
               <span aria-hidden="true">$</span>
               <input id="disaster-contribution" inputMode="decimal" autoComplete="off" placeholder="0" value={amount} disabled={pending}
                 style={{ width: `${Math.max(1, amount.length) + 0.4}ch` }}
                 onChange={event => { if (/^\d{0,6}(?:\.\d{0,2})?$/.test(event.target.value)) { setAmount(event.target.value); setErr(""); } }} />
-            </div>
+            </AmountTapArea>
             <span className={parts.amountSub}>
               {amountStroops !== null ? <>≈ {formatXlmDisplay(amountStroops.toString(), 2)} XLM</> : null}
               {amountError ? <span className={parts.amountError} role="status" data-shortfall={shortfall?.reason}>{amountError === "insufficient"

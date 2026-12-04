@@ -129,7 +129,10 @@ test("a refreshed USD quote keeps reviewed XLM and its receipt exact", async ({ 
   await expect(review.locator('[class*="summaryNative"]')).toHaveCount(0);
   await expect(review.locator('[class*="summaryAmount"]')).toContainText("$1.00");
   await expect(review).toContainText("Test money only. It has no real value.");
-  await expect(review).toContainText("Salapi balance");
+  // The From row names the sender with their photo (or initials), and the balance on the line under it.
+  const from = review.getByTestId("send-review-from");
+  await expect(from.locator("[data-account-avatar]")).toBeVisible();
+  await expect(review).not.toContainText("Salapi balance");
   await expect(review).toContainText("Free");
   await expect(review.getByText("Maximum network fee", { exact: true })).toBeHidden();
   await page.screenshot({ path: testInfo.outputPath("send-review-390.png") });

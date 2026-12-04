@@ -155,7 +155,9 @@ async function readVerifiedIdentities(addresses: string[], limit: number, allowP
         const duplicates = new Set<string>();
         for (const row of data) {
           if (!addresses.includes(row.public_key) || typeof row.user_id !== "string" || !UUID.test(row.user_id)) continue;
-          if (owners.has(row.public_key)) duplicates.add(row.public_key);
+          // A wallet two accounts claim shows no photo; the same account listed twice is still that account (as the
+          // public photo route reads it, lib/server/publicAccountPhoto.ts).
+          if (owners.has(row.public_key) && owners.get(row.public_key) !== row.user_id) duplicates.add(row.public_key);
           owners.set(row.public_key, row.user_id);
         }
         for (const duplicate of duplicates) owners.delete(duplicate);

@@ -49,6 +49,9 @@ export function browseCauseRows(causes: PrototypeCause[], categories: string[]) 
     .filter(row => row.causes.length);
 }
 
+/** The Causes page's picks card: only causes whose contract still takes gifts (status Funding, short of the goal in
+ *  on-chain units), each tag in its own rule's order (lib/home-campaigns.ts `rankHomeCauses`). A tag nothing qualifies
+ *  for is left out, so there is never an empty Trending. */
 export function donatePicks(causes: PrototypeCause[]) {
   const now = causes.find(cause => cause.pick)?.pick?.now ?? String(31 * DAY);
   const open = causes.filter(cause => cause.status === "Funding"
@@ -62,6 +65,10 @@ export function donatePicks(causes: PrototypeCause[]) {
       goal: cause.pick?.goal ?? String(cause.target),
       netTotal: cause.pick?.netTotal ?? String(cause.raised),
       recentDonorCount: cause.pick ? cause.pick.recentDonorCount : cause.donors * Math.min(1, 7 / Math.max(1, days)),
+      recentDonors72h: cause.pick?.recentDonors72h ?? null,
+      recentNetTotal: cause.pick?.recentNetTotal ?? null,
+      donorCount: cause.donors,
+      fundingDeadline: cause.pick?.fundingDeadline ?? String(Number(now) + (cause.daysLeft ?? 0) * DAY),
       cause,
     };
   }), now);

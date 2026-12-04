@@ -31,6 +31,58 @@ test("Cause v2 amount step validates before Review and keeps the field at 56px",
   await expect(page).toHaveURL(/\/donate\/v2-90001\?amount=5$/);
 });
 
+// Owner, 5 Dec 2026: the amount only took a tap just left of its "0", and a blue box framed the digits on focus.
+test("a tap anywhere on the amount row focuses it at 375px: typing 25 gives $25, with no focus box", async ({ page, baseURL }) => {
+  test.skip(!local(baseURL), "The development-only Cause visual harness never targets a live deployment");
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto("/qa-cause-v1-detail?surface=donate");
+  const field = page.getByTestId("cause-v2-donation-amount");
+  await expect(field).toHaveValue("");
+  await expect(field).toHaveAttribute("placeholder", "0");
+  await expect(field).toHaveAttribute("inputmode", "decimal");
+  const row = page.locator("[data-amount-tap]").filter({ has: field });
+  const box = (await row.boundingBox())!;
+  const digits = (await field.boundingBox())!;
+  // Well right of the "0", where the field itself is not.
+  const x = Math.min(box.x + box.width - 8, digits.x + digits.width + 60);
+  expect(x).toBeGreaterThan(digits.x + digits.width);
+  await page.mouse.click(x, box.y + box.height / 2);
+  await expect(field).toBeFocused();
+  await page.keyboard.type("25");
+  await expect(field).toHaveValue("25");
+  await expect(page).toHaveURL(/\/donate\/v2-90001\?amount=25$/);
+  expect(await field.evaluate(element => getComputedStyle(element).outlineStyle)).toBe("none");
+  // A tap on the "$" also lands the caret at the end, so the next digit is appended.
+  await field.blur();
+  await page.getByText("$", { exact: true }).first().click();
+  await expect(field).toBeFocused();
+  await page.keyboard.type("0");
+  await expect(field).toHaveValue("250");
+  // The quick amounts still set the figure.
+  await page.getByRole("button", { name: "$5", exact: true }).click();
+  await expect(field).toHaveValue("5");
+  // Typing over the whole amount replaces it, every time (the caret move never collapses a selection: "5" + "20" ≠ "520").
+  for (let round = 0; round < 5; round++) {
+    await field.fill("20");
+    await expect(field).toHaveValue("20");
+    await field.blur();
+    await field.fill("5");
+    await expect(field).toHaveValue("5");
+    await field.blur();
+  }
+  // A tap shows no underline; a keyboard focus underlines the number (2px, primary), still with no box.
+  await page.mouse.click(x, box.y + box.height / 2);
+  await expect(field).toBeFocused();
+  expect(await field.evaluate(element => getComputedStyle(element).boxShadow)).toBe("none");
+  await field.blur();
+  await page.keyboard.press("Shift");
+  await field.focus();
+  const keyboard = await field.evaluate(element => ({ shadow: getComputedStyle(element).boxShadow, outline: getComputedStyle(element).outlineStyle }));
+  expect(keyboard.shadow).toMatch(/inset/);
+  expect(keyboard.shadow).toMatch(/-2px/);
+  expect(keyboard.outline).toBe("none");
+});
+
 test("a paused Cause v2 says why instead of showing a donation form", async ({ page, baseURL }) => {
   test.skip(!local(baseURL), "The development-only Cause visual harness never targets a live deployment");
   await page.goto("/qa-cause-v1-detail?surface=donate&paused=1");

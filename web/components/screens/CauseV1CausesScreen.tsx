@@ -10,6 +10,7 @@ import { CAUSE_V2_CATALOG_PAGE_SIZE, causeCatalogListing } from "@/lib/cause-v2-
 import { causeApiNamespace, causeRouteId, type CauseV2RouteKey } from "@/lib/cause-deployment";
 import { causeBrowseStatus } from "@/lib/donate-catalog";
 import { causeCardAmounts } from "@/lib/ui/cause-amounts";
+import { causeUnitsPercent } from "@/lib/cause-trending";
 import { organizerRating, type RatingTotals } from "@/lib/organizer-rating";
 import type { PrototypeCause } from "@/lib/prototype-causes";
 import { usePublicAccountPhotos } from "@/lib/ui/usePublicAccountPhotos";
@@ -51,6 +52,9 @@ function catalogCause(value: unknown, v2 = false): value is CauseV2CatalogCause 
     && (value.recentDonorCount === null || typeof value.recentDonorCount === "number"
       && Number.isSafeInteger(value.recentDonorCount) && value.recentDonorCount >= 0)
     && (value.ratings === undefined || validRatings(value.ratings))
+    && (value.recentDonors72h === undefined || value.recentDonors72h === null || typeof value.recentDonors72h === "number"
+      && Number.isSafeInteger(value.recentDonors72h) && value.recentDonors72h >= 0)
+    && (value.recentNetTotal === undefined || value.recentNetTotal === null || unsigned(value.recentNetTotal))
     && CAUSE_STATES.has(String(value.state)) && typeof value.paused === "boolean" && typeof value.recurring === "boolean";
 }
 
@@ -166,8 +170,8 @@ function shortWallet(wallet: string) { return `${wallet.slice(0, 6)}…${wallet.
 function toCauseView(cause: CauseV2CatalogCause, now: string, prices: MarketPriceResult | null,
   source: CatalogRow["source"], rating: { figure: string | null; count: number } | null, avatar?: string): PrototypeCause {
   const amounts = causeCardAmounts(cause, prices);
-  const goal = BigInt(cause.goal);
-  const progress = goal > 0n ? Number(BigInt(cause.netTotal) * 10_000n / goal) / 100 : 0;
+  // The bar and % come from on-chain units (net raised ÷ goal), capped at 100; the USDC figures stay estimates.
+  const progress = causeUnitsPercent(cause.netTotal, cause.goal);
   const remainingSeconds = BigInt(cause.fundingDeadline) - BigInt(now);
   // Whole days left; 0 while funding is still open is the prototype's "Last day", never a rounded-up "1 day left".
   const daysLeft = remainingSeconds > 0n ? Number(remainingSeconds / 86_400n) : 0;
@@ -184,14 +188,15 @@ function toCauseView(cause: CauseV2CatalogCause, now: string, prices: MarketPric
     place: cause.location,
     organizerRating: rating?.figure,
     organizerRatingCount: rating?.count,
-    pick: { createdAt: cause.createdAt, now, goal: cause.goal, netTotal: cause.netTotal, recentDonorCount: cause.recentDonorCount },
+    pick: { createdAt: cause.createdAt, now, goal: cause.goal, netTotal: cause.netTotal, recentDonorCount: cause.recentDonorCount,
+      recentDonors72h: cause.recentDonors72h ?? null, recentNetTotal: cause.recentNetTotal ?? null, fundingDeadline: cause.fundingDeadline },
     summary: cause.summary,
     raised: amounts.raisedCents,
     target: amounts.targetCents,
     raisedDisplay: amounts.raisedDisplay,
     targetDisplay: amounts.targetDisplay,
     raisedEstimate: amounts.raisedEstimate,
-    progressPercentOverride: Math.min(100, progress),
+    progressPercentOverride: progress,
     donors: cause.donorCount,
     daysLeft,
     organizerFeeBps: 0,

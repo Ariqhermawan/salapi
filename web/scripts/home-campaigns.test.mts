@@ -51,7 +51,8 @@ test("Home ranks recent verified donors, new causes, then closest net goal witho
   assert.deepEqual(homeCausePicks(list, "All", String(now)).map(({ kind, cause }) => [kind, cause.id]), [
     ["trending", "4"], ["new", "3"], ["almost", "2"],
   ]);
-  assert.deepEqual(homeCausePicks(list, "Education", String(now)).map(({ kind, cause }) => [kind, cause.id]), [["trending", "3"]]);
+  // One donor in 7 days is not Trending (lib/cause-trending.ts): the Education cause is only New.
+  assert.deepEqual(homeCausePicks(list, "Education", String(now)).map(({ kind, cause }) => [kind, cause.id]), [["new", "3"]]);
   assert.deepEqual(homeCausePicks([almost], "All", String(now)).map(({ kind }) => kind), ["almost"]);
   assert.equal(homeCauseProgress(almost), 88.12);
 });

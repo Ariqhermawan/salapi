@@ -14,6 +14,7 @@ import { useMarketPrices } from "@/components/MarketPricesProvider";
 import { VaultGiftShareSheet } from "@/components/ui/VaultGift";
 import TransferShareSheet from "@/components/wallet/TransferShareSheet";
 import { useGoBack } from "@/lib/ui/useGoBack";
+import { useReceiptPhotos } from "@/lib/ui/useOwnAccountPhoto";
 import { activityCopy, activityDayLabel } from "@/lib/i18n/wallet-activity";
 import { receiptCopy } from "@/lib/i18n/activity-receipts";
 import { moneyCopy } from "@/lib/i18n/revamp-money";
@@ -89,6 +90,8 @@ export default function TransferActivityDetail({ receipt, address, identities, u
   const [scrolled, setScrolled] = useState(false);
   const [sharing, setSharing] = useState<"poster" | "vault" | "transfer" | null>(null);
   const [toast, showToast] = useToast();
+  // The person's own photo and the other side's, with the fallbacks a receipt needs (lib/ui/useOwnAccountPhoto.ts).
+  const pictures = useReceiptPhotos(identities, address, receipt?.counterparty ?? null, !!receipt);
   useEffect(() => {
     const scroller = document.getElementById("app-content");
     const track = () => setScrolled((scroller?.scrollTop ?? 0) > 2);
@@ -149,12 +152,12 @@ export default function TransferActivityDetail({ receipt, address, identities, u
   const otherPic: ReactNode = gift ? <span className={`${styles.endMark} ${styles.causeMark}`} aria-hidden><CategoryMark category={context?.category} /></span>
     : kind === "vault" || context?.type === "disaster-payout" ? <span className={styles.endMark} aria-hidden><RiSafe2Line size={16} /></span>
       : context && context.type !== "wallet-withdrawal" ? <span className={styles.endMark} aria-hidden><RiGroupLine size={16} /></span>
-        : other?.photoUrl ? <AccountAvatar name={other.handle ?? peer} photoUrl={other.photoUrl} size={32} alt="" />
+        : pictures.other ? <AccountAvatar name={other?.handle ?? peer} photoUrl={pictures.other} size={32} alt="" />
           : <span className={styles.endMark} aria-hidden>{other?.handle ? initials(other.handle) : kind === "withdrawal" || kind === "topup" ? <RiWalletLine size={16} /> : <RiUser3Line size={16} />}</span>;
   const otherEnd: End = { name: peer, pic: otherPic };
   const selfEnd: End = {
     name: me, you: Boolean(self?.handle),
-    pic: self?.photoUrl ? <AccountAvatar name={self.handle ?? me} photoUrl={self.photoUrl} size={32} alt="" />
+    pic: pictures.self ? <AccountAvatar name={self?.handle ?? me} photoUrl={pictures.self} size={32} alt="" />
       : <span className={styles.endMark} aria-hidden>{self?.handle ? initials(self.handle) : <RiUser3Line size={16} />}</span>,
   };
 
@@ -253,7 +256,7 @@ export default function TransferActivityDetail({ receipt, address, identities, u
         details: split ? [t("giftVault", { amount: posterAmount(split.vault) })] : [],
       }, "story")} /> : null}
     {plainTransfer ? <TransferShareSheet open={sharing === "transfer"} onClose={() => setSharing(null)} direction={incoming ? "received" : "sent"}
-      amount={transferShareAmount(receipt, marketAmount)} name={other?.handle ? `@${other.handle}` : null} photoUrl={other?.photoUrl ?? null}
+      amount={transferShareAmount(receipt, marketAmount)} name={other?.handle ? `@${other.handle}` : null} photoUrl={pictures.other}
       at={receipt.createdAt} /> : null}
     {sharing === "vault" ? <VaultGiftShareSheet amount={native} url={stellar} onClose={() => setSharing(null)} /> : null}
     {toast}

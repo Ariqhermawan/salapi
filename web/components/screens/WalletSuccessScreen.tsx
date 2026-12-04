@@ -10,6 +10,7 @@ import { useT } from "@/components/I18nProvider";
 import { useMarketPrices } from "@/components/MarketPricesProvider";
 import { walletCopy } from "@/lib/i18n/wallet-parity";
 import { useGoBack } from "@/lib/ui/useGoBack";
+import { useReceiptPhotos } from "@/lib/ui/useOwnAccountPhoto";
 import { comeBack } from "@/lib/ui/come-back";
 import { activityAmountText, activityStroopsToXlm, activityUsdcEquivalent, type WalletActivityIdentity, type WalletActivityItem } from "@/lib/wallet-activity";
 import { transferShareAmount } from "@/lib/transfer-share";
@@ -31,6 +32,8 @@ export default function WalletSuccessScreen(props: Props) {
   const { prices } = useMarketPrices();
   const [status, setStatus] = useState("");
   const [sharing, setSharing] = useState(false);
+  const ok = props.status === "ok";
+  const pictures = useReceiptPhotos(ok ? props.identities : [], ok ? props.address : null, ok ? props.receipt.counterparty : null, ok);
 
   if (props.status !== "ok") return <div className={kit.screen} data-wallet-receipt="missing" data-wallet-flow="">
     <WalletHeader title={w("Receipt")} backLabel={w("Back")} onBack={goBack} />
@@ -53,10 +56,10 @@ export default function WalletSuccessScreen(props: Props) {
   const amount = receipt.asset.code === "USDC" ? activityAmountText(receipt, "exact")
     : marketAmount ? `≈ ${marketAmount}` : `${exact} XLM`;
   const me: ReceiptEnd = { side: kind === "topup" ? w("To") : w("From"), name: self?.handle ? `@${self.handle}` : w("Your wallet"),
-    photoUrl: self?.photoUrl ?? null, you: self?.handle ? w("You") : undefined, mark: self?.handle ? undefined : <RiWalletLine size={16} /> };
+    photoUrl: pictures.self, you: self?.handle ? w("You") : undefined, mark: self?.handle ? undefined : <RiWalletLine size={16} /> };
   const them: ReceiptEnd = kind === "withdraw"
     ? { side: w("To"), name: `${w("Stellar wallet")} · ${receipt.counterparty ? shortAddress(receipt.counterparty) : ""}`, mark: <RiWalletLine size={16} /> }
-    : { side: kind === "topup" ? w("From") : w("To"), name: peer, photoUrl: other?.photoUrl ?? null };
+    : { side: kind === "topup" ? w("From") : w("To"), name: peer, photoUrl: pictures.other };
   const heading = kind === "send" ? w("You sent {amount} to {name}", { amount, name: peer })
     : kind === "withdraw" ? w("Withdrawal on its way") : w("You added {amount}", { amount });
   const date = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(new Date(receipt.createdAt));
@@ -90,6 +93,6 @@ export default function WalletSuccessScreen(props: Props) {
       <a className={kit.row} href={stellar} target="_blank" rel="noreferrer" style={{ color: "#335cff", textDecoration: "none" }}><span className={kit.labelSm}>{w("View on Stellar")}</span></a>
     </WalletReceipt>
     {kind === "send" ? <TransferShareSheet open={sharing} onClose={() => setSharing(false)} direction="sent" amount={transferShareAmount(receipt, marketAmount)}
-      name={other?.handle ? `@${other.handle}` : null} photoUrl={other?.photoUrl ?? null} at={receipt.createdAt} /> : null}
+      name={other?.handle ? `@${other.handle}` : null} photoUrl={pictures.other} at={receipt.createdAt} /> : null}
   </div>;
 }
