@@ -12,8 +12,11 @@
  *   localhost, the admin host) this path is off and today's flows stay.
  * - `state` is random and separate from the nonce. The browser that starts the attempt keeps {state, raw nonce, ts,
  *   next, mode} in localStorage; the callback signs in only when the returned state matches that record and it is
- *   fresh, and removes it whatever happens (one attempt, one record). Google receives the SHA-256 of the raw nonce,
- *   Supabase the raw value.
+ *   fresh, and then removes it (one attempt, one record). An answer for another state leaves the waiting record alone.
+ *   Google receives the SHA-256 of the raw nonce, Supabase the raw value.
+ * - A popup also leaves a one-time result {state, outcome, next, by, ts} (never the token) for the Sign in page. The
+ *   window that finishes claims it first, so the post-login steps run once, and a Sign in tab that was reloaded while
+ *   Google was in front still finishes from it. A session alone never counts as this attempt's success.
  * - The ID token leaves the address bar and history before any app code runs (GOOGLE_RETURN_BOOT_SCRIPT), and goes
  *   only to signInWithIdToken: never stored, logged, posted to another window or sent anywhere else.
  */
@@ -29,6 +32,9 @@ export const GOOGLE_CALLBACK_URL = "https://salapi.app/auth/google/callback";
 export const GOOGLE_AUTHORIZE_ENDPOINT = "https://accounts.google.com/o/oauth2/v2/auth";
 export const GOOGLE_PENDING_KEY = "salapi.google-signin.pending.v1";
 export const GOOGLE_PENDING_MAX_AGE_MS = 15 * 60_000;
+export const GOOGLE_RESULT_KEY = "salapi.google-signin.result.v1";
+/** The popup closes (or is left) seconds after it writes the result: five minutes is ample and keeps it short-lived. */
+export const GOOGLE_RESULT_MAX_AGE_MS = 5 * 60_000;
 export const GOOGLE_SIGNIN_CHANNEL = "salapi-google-signin";
 export const GOOGLE_POPUP_NAME = "salapi-google-signin";
 const GOOGLE_POPUP_FEATURES = "popup,width=480,height=640";
@@ -81,6 +87,10 @@ export function savePending(storage: KeyStore | null, pending: GooglePending): b
   } catch { return false; }
 }
 
+// Open-redirect guard: only a same-origin path is carried; the server action guards it again.
+const safeNext = (value: unknown) => typeof value === "string" && value.length <= 2048 && authRedirectPath(value) === value ? value : "/app";
+const safeBy = (value: unknown) => typeof value === "string" && HANDLE.test(value) ? value : null;
+
 function readPending(storage: KeyStore | null): GooglePending | null {
   let text: string | null = null;
   try { text = storage?.getItem(GOOGLE_PENDING_KEY) ?? null; } catch { return null; }
@@ -89,29 +99,66 @@ function readPending(storage: KeyStore | null): GooglePending | null {
     const value = JSON.parse(text) as Record<string, unknown>;
     if (typeof value.state !== "string" || !STATE.test(value.state) || typeof value.raw !== "string" || !RAW.test(value.raw)
       || typeof value.ts !== "number" || !Number.isFinite(value.ts) || (value.mode !== "popup" && value.mode !== "redirect")) return null;
-    // Open-redirect guard: only a same-origin path is carried; the server action guards it again.
-    const next = typeof value.next === "string" && value.next.length <= 2048 && authRedirectPath(value.next) === value.next ? value.next : "/app";
-    const by = typeof value.by === "string" && HANDLE.test(value.by) ? value.by : null;
-    return { state: value.state, raw: value.raw, ts: value.ts, next, mode: value.mode, by };
+    return { state: value.state, raw: value.raw, ts: value.ts, next: safeNext(value.next), mode: value.mode, by: safeBy(value.by) };
   } catch { return null; }
 }
 
-/** The state of the attempt still waiting for Google in this browser, or null once the callback has taken it. */
-export function pendingState(storage: KeyStore | null): string | null {
-  return readPending(storage)?.state ?? null;
-}
+const fresh = (ts: number, now: number, maxAge: number) => now - ts >= 0 && now - ts <= maxAge;
+const remove = (storage: KeyStore | null, key: string) => { try { storage?.removeItem(key); } catch { /* Nothing stored, or storage is gone. */ } };
 
 /**
- * The callback's one look at the record: it is removed whatever happens, and returned only for the same state,
- * well formed and at most 15 minutes old. A state in a URL proves nothing (anyone can build Google's URL with any
- * state); only a match with what this browser stored does.
+ * The callback's one look at the record: returned (and removed) only for the same state, well formed and at most 15
+ * minutes old. A state in a URL proves nothing (anyone can build Google's URL with any state); only a match with what
+ * this browser stored does. Another state, or none (a reload, a second Google tab, a forged link), leaves the attempt
+ * that is still waiting for Google untouched; a malformed or stale record is cleared.
  */
 export function takePending(storage: KeyStore | null, state: string | null, now = Date.now()): GooglePending | null {
   const pending = readPending(storage);
-  try { storage?.removeItem(GOOGLE_PENDING_KEY); } catch { /* Nothing stored, or storage is gone. */ }
-  if (!pending || !state || pending.state !== state) return null;
-  const age = now - pending.ts;
-  return age >= 0 && age <= GOOGLE_PENDING_MAX_AGE_MS ? pending : null;
+  if (!pending || !fresh(pending.ts, now, GOOGLE_PENDING_MAX_AGE_MS)) { remove(storage, GOOGLE_PENDING_KEY); return null; }
+  if (!state || pending.state !== state) return null;
+  remove(storage, GOOGLE_PENDING_KEY);
+  return pending;
+}
+
+export type GoogleResultOutcome = "signed-in" | "cancelled" | "failed";
+export type GoogleResult = { state: string; outcome: GoogleResultOutcome; next: string; by: string | null; ts: number };
+
+/** The popup's one-time note of what happened to its attempt, for the Sign in page. Never the token or nonce. */
+export function saveGoogleResult(storage: KeyStore | null, result: GoogleResult): boolean {
+  if (!storage) return false;
+  try {
+    const { state, outcome, next, by, ts } = result;
+    storage.setItem(GOOGLE_RESULT_KEY, JSON.stringify({ state, outcome, next, by, ts }));
+    return true;
+  } catch { return false; }
+}
+
+/** A well-formed result at most five minutes old; a malformed or stale one is cleared. */
+export function readGoogleResult(storage: KeyStore | null, now = Date.now()): GoogleResult | null {
+  let text: string | null = null;
+  try { text = storage?.getItem(GOOGLE_RESULT_KEY) ?? null; } catch { return null; }
+  if (!text) return null;
+  let result: GoogleResult | null = null;
+  try {
+    const value = JSON.parse(text) as Record<string, unknown>;
+    if (typeof value.state === "string" && STATE.test(value.state) && typeof value.ts === "number" && Number.isFinite(value.ts)
+      && (value.outcome === "signed-in" || value.outcome === "cancelled" || value.outcome === "failed")) {
+      result = { state: value.state, outcome: value.outcome, next: safeNext(value.next), by: safeBy(value.by), ts: value.ts };
+    }
+  } catch { result = null; }
+  if (!result || !fresh(result.ts, now, GOOGLE_RESULT_MAX_AGE_MS)) { remove(storage, GOOGLE_RESULT_KEY); return null; }
+  return result;
+}
+
+/**
+ * Take the result for `state` (any state when null), so no other window acts on it. Whoever claims it finishes; a
+ * popup that finds it already claimed knows the Sign in page took over.
+ */
+export function claimGoogleResult(storage: KeyStore | null, state: string | null, now = Date.now()): GoogleResult | null {
+  const result = readGoogleResult(storage, now);
+  if (!result || (state !== null && result.state !== state)) return null;
+  remove(storage, GOOGLE_RESULT_KEY);
+  return result;
 }
 
 /** The iOS home-screen app (or any installed display), where a popup would open in another storage context. */
@@ -179,8 +226,8 @@ export type GoogleOutcome =
   | { kind: "unknown" };
 
 /**
- * The callback's decision. The pending record is taken (and so removed) first, whatever Google sent. Only a matching
- * fresh state with an ID token reaches `signIn`, once, with the raw nonce; the token goes nowhere else.
+ * The callback's decision. The pending record is taken first, and only for the returned state. Only a matching fresh
+ * state with an ID token reaches `signIn`, once, with the raw nonce; the token goes nowhere else.
  */
 export async function finishGoogleReturn({ fragment, storage, now = Date.now(), signIn }: {
   fragment: string;
@@ -218,8 +265,9 @@ type ChannelConstructor = new (name: string) => ChannelLike;
 const defaultChannel = (): ChannelConstructor | undefined => (globalThis as { BroadcastChannel?: ChannelConstructor }).BroadcastChannel;
 
 /**
- * Tell the window that started the attempt. postMessage goes only to the locked origin while the opener survives;
- * Google's opener policy can sever it, so a same-origin BroadcastChannel carries the same signal too.
+ * Tell the window that started the attempt. The callback sends COOP like every app page, so arriving from Google
+ * normally severs the opener: the same-origin BroadcastChannel is the main signal, postMessage to the locked origin a
+ * best effort, and the stored result (saveGoogleResult) covers a Sign in tab that missed both.
  */
 export function announceGoogleResult(win: { opener?: unknown }, ownOrigin: string, signal: GoogleSignal, Channel: ChannelConstructor | undefined = defaultChannel()) {
   const message = googleSignal(signal.type, signal.state);
@@ -283,11 +331,15 @@ export function createGoogleOwnDomain(
     } catch { return false; }
   }
 
-  async function finish() {
-    const attempt = current;
-    if (!attempt || busy || disposed) return;
+  /**
+   * The post-login steps for an attempt that signed in. The popup's result is claimed first, so a popup that cannot
+   * close leaves them to this window instead of running them again.
+   */
+  async function finish(attempt: { state: string; next: string; by: string | null }) {
+    if (busy || disposed) return;
     current = null;
     busy = true;
+    claimGoogleResult(storage, attempt.state, now());
     handlers.onPhase("signing");
     try {
       if (!await handlers.hasSession()) throw new Error("No session after Google");
@@ -302,25 +354,42 @@ export function createGoogleOwnDomain(
   }
 
   function signal(type: GoogleSignalType) {
-    if (!current || busy) return;
-    if (type === "done") { void finish(); return; }
+    const attempt = current;
+    if (!attempt || busy || disposed) return;
+    if (type === "done") { void finish(attempt); return; }
     // Closing Google or saying no is not an error; the popup says what happened.
     current = null;
+    claimGoogleResult(storage, attempt.state, now());
     if (type === "failed") handlers.onError();
   }
 
+  /**
+   * Back on this tab with no signal heard (the opener was cut off and the channel missed while this tab was frozen,
+   * or this tab was reloaded while Google was in front): act only on the result the popup stored for this attempt.
+   * With no attempt of our own (a reloaded Sign in), a fresh signed-in result plus a real session still finishes.
+   */
+  function check() {
+    if (busy || disposed || win.document.visibilityState === "hidden") return;
+    const attempt = current;
+    const result = readGoogleResult(storage, now());
+    if (!result) return;
+    if (attempt) {
+      if (result.state === attempt.state) signal(result.outcome === "signed-in" ? "done" : result.outcome);
+      return;
+    }
+    if (result.outcome === "signed-in") void finish({ state: result.state, next: result.next, by: result.by });
+  }
+
+  const onSignal = (data: unknown) => {
+    const type = readGoogleSignal(data, current?.state ?? null);
+    if (type) signal(type);
+    else if (!current) check();
+  };
   const onMessage = (event: MessageEvent) => {
     if (event.origin !== options.ownOrigin) return;
-    const type = readGoogleSignal(event.data, current?.state ?? null);
-    if (type) signal(type);
+    onSignal(event.data);
   };
-  // Back from the Google tab without a signal (a dropped channel): once the callback has taken our record and a
-  // session is here, finish as the signal would have.
-  const onReturn = () => {
-    const attempt = current;
-    if (!attempt || busy || disposed || win.document.visibilityState === "hidden" || pendingState(storage) === attempt.state) return;
-    void handlers.hasSession().then((ok) => { if (ok && current === attempt) void finish(); }).catch(() => {});
-  };
+  const onReturn = () => check();
   win.addEventListener("message", onMessage as EventListener);
   win.addEventListener("focus", onReturn);
   win.document.addEventListener("visibilitychange", onReturn);
@@ -330,8 +399,7 @@ export function createGoogleOwnDomain(
       channel = new Channel(GOOGLE_SIGNIN_CHANNEL);
       channel.onmessage = (event) => {
         if (event.origin && event.origin !== options.ownOrigin) return;
-        const type = readGoogleSignal(event.data, current?.state ?? null);
-        if (type) signal(type);
+        onSignal(event.data);
       };
     }
   } catch { channel = null; }
@@ -367,8 +435,8 @@ export function createGoogleOwnDomain(
   return {
     prepare,
     start,
-    /** Test seam: what a 'done' signal or the return check runs. */
-    finish,
+    /** On mount: a Sign in tab reloaded while Google was in front finishes from the popup's stored result. */
+    resume: check,
     dispose() {
       disposed = true;
       generation++;

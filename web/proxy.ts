@@ -18,8 +18,9 @@
 // accounts.google.com/gsi) and send Cross-Origin-Opener-Policy:
 // same-origin-allow-popups so its popup can report back. Every other page, the
 // admin host, and every page when the variable is unset, keep today's policy.
-// /auth/google/callback (Salapi's own Google button returns there) sends no COOP,
-// so a popup coming back from accounts.google.com keeps its opener.
+// /auth/google/callback (Salapi's own Google button returns there, holding the ID
+// token for a moment) sends the same COOP: arriving from accounts.google.com puts it
+// in its own browsing context group, and it reports back over BroadcastChannel.
 //
 // The public account photo routes (/api/public/account-photo/<key>, /api/public/account-photos) skip both jobs.
 //
@@ -35,7 +36,6 @@ import { SUPABASE_URL, SUPABASE_ANON, supabaseConfigured } from "@/lib/supabase/
 import { isLocalPreview } from "@/lib/local-preview";
 import { adminHostRoute, hostHeaderName, isAdminHost } from "@/lib/admin-host";
 import { googleWebClientId } from "@/lib/auth/google-identity";
-import { GOOGLE_CALLBACK_PATH } from "@/lib/auth/google-own-domain";
 
 // Every app page on the app host gets the GIS sources once on-page Google sign-in is configured. Next.js moves between
 // pages without reloading the document, and the browser keeps the CSP of the document it first loaded: opening Sign in
@@ -130,11 +130,11 @@ export async function proxy(request: NextRequest) {
         ? 'camera=(self "https://api.sumsub.com"), microphone=(self "https://api.sumsub.com"), geolocation=()'
         : "camera=(), microphone=(), geolocation=()");
     }
-    // The GIS popup (browsers without FedCM) must be able to reach this page; never "same-origin" here. Salapi's own
-    // Google popup comes back to /auth/google/callback from accounts.google.com: any COOP there would differ from
-    // Google's page and cut the popup off from Sign in, so that one page sends none (it still reports over a
-    // same-origin BroadcastChannel if Google's page already cut it off).
-    if (googleSignIn && request.nextUrl.pathname !== GOOGLE_CALLBACK_PATH) res.headers.set("Cross-Origin-Opener-Policy", "same-origin-allow-popups");
+    // The GIS popup (browsers without FedCM) must be able to reach this page; never "same-origin" here. The callback
+    // of Salapi's own Google popup keeps it too: it holds a reusable ID token for a moment, so it must not share a
+    // browsing context group with whoever opened Google. That cuts the popup off from Sign in, which hears it over
+    // BroadcastChannel and the stored result instead (lib/auth/google-own-domain).
+    if (googleSignIn) res.headers.set("Cross-Origin-Opener-Policy", "same-origin-allow-popups");
     return res;
   };
   const forward = () => {

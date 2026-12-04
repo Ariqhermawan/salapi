@@ -50,6 +50,11 @@ export const ENTRY_COPY = {
     "Không nhận ra yêu cầu đăng nhập này. Hãy bắt đầu lại từ Salapi.",
   ],
   "Back to sign in": ["Bumalik sa pag-sign in", "Kembali ke halaman masuk", "Quay lại trang đăng nhập"],
+  "You can close this tab and return to Salapi.": [
+    "Maaari mo nang isara ang tab na ito at bumalik sa Salapi.",
+    "Kamu bisa menutup tab ini dan kembali ke Salapi.",
+    "Bạn có thể đóng thẻ này và quay lại Salapi.",
+  ],
   // Wallet setup (source `Arrive.tsx`, `WalletSetup07`)
   "Finish wallet setup": ["Tapusin ang setup ng wallet", "Selesaikan penyiapan wallet", "Hoàn tất thiết lập ví"],
   "Your account needs a confirmed Stellar wallet before you can transact.": ["Kailangan ng account mo ng kumpirmadong Stellar wallet bago mag-transaksyon.", "Akunmu perlu wallet Stellar yang terkonfirmasi sebelum bisa bertransaksi.", "Tài khoản cần một ví Stellar đã xác nhận trước khi giao dịch."],

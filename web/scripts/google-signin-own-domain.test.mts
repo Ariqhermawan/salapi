@@ -5,10 +5,11 @@ import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import {
   GOOGLE_AUTHORIZE_ENDPOINT, GOOGLE_CALLBACK_PATH, GOOGLE_CALLBACK_URL, GOOGLE_OWN_ORIGIN, GOOGLE_PENDING_KEY, GOOGLE_PENDING_MAX_AGE_MS,
-  GOOGLE_POPUP_NAME, GOOGLE_RETURN_BOOT_SCRIPT, GOOGLE_SIGNIN_CHANNEL,
-  announceGoogleResult, createGoogleOwnDomain, finishGoogleReturn, googleAuthorizeUrl, googleCallbackUrl, googlePendingStorage, googleSignInPlan,
-  googleSignal, isStandaloneDisplay, pendingState, prepareGoogleAttempt, readGoogleSignal, savePending, takeGoogleReturnFragment, takePending,
-  type GoogleAttempt, type GooglePending, type GooglePhase,
+  GOOGLE_POPUP_NAME, GOOGLE_RESULT_KEY, GOOGLE_RESULT_MAX_AGE_MS, GOOGLE_RETURN_BOOT_SCRIPT, GOOGLE_SIGNIN_CHANNEL,
+  announceGoogleResult, claimGoogleResult, createGoogleOwnDomain, finishGoogleReturn, googleAuthorizeUrl, googleCallbackUrl, googlePendingStorage,
+  googleSignInPlan, googleSignal, isStandaloneDisplay, prepareGoogleAttempt, readGoogleResult, readGoogleSignal, saveGoogleResult, savePending,
+  takeGoogleReturnFragment, takePending,
+  type GoogleAttempt, type GooglePending, type GooglePhase, type GoogleResult,
 } from "../lib/auth/google-own-domain.ts";
 
 // Sign in with Google with salapi.app on Google's screen (owner guide, Option B). No Google, Supabase or network:
@@ -95,20 +96,27 @@ test("the callback takes the record once, only for the same state, fresh and wel
   assert.equal(ok.data.has(GOOGLE_PENDING_KEY), false, "removed at once");
   assert.equal(takePending(ok, pending.state, now), null, "one-time: a replay finds nothing");
 
+  // Another state or none (a reload of the callback, a second Google tab, a forged link): refused, and the attempt
+  // still waiting for Google is left alone, so its real answer still signs in.
+  for (const [name, state] of [["another state", "0".repeat(32)], ["no state", null], ["a prefix of the state", pending.state.slice(0, 31)]] as const) {
+    const storage = stored(pending);
+    assert.equal(takePending(storage, state, now), null, name);
+    assert.equal(storage.data.get(GOOGLE_PENDING_KEY), JSON.stringify(pending), `${name}: kept`);
+    assert.deepEqual(takePending(storage, pending.state, now), pending, `${name}: the real answer still matches`);
+  }
+  // A record that can never match is cleared.
   const cases: [string, ReturnType<typeof memoryStorage>, string | null][] = [
-    ["another state", stored(pending), "0".repeat(32)],
-    ["no state", stored(pending), null],
-    ["a prefix of the state", stored(pending), pending.state.slice(0, 31)],
     ["expired", stored({ ...pending, ts: now - GOOGLE_PENDING_MAX_AGE_MS - 1 }), pending.state],
+    ["expired, another state", stored({ ...pending, ts: now - GOOGLE_PENDING_MAX_AGE_MS - 1 }), "0".repeat(32)],
     ["from the future", stored({ ...pending, ts: now + 60_000 }), pending.state],
     ["malformed JSON", memoryStorage({ [GOOGLE_PENDING_KEY]: "{not json" }), pending.state],
     ["a short raw nonce", stored({ ...pending, raw: "abc" }), pending.state],
-    ["an unknown mode", stored({ ...pending, mode: "iframe" }), pending.state],
+    ["an unknown mode", stored({ ...pending, mode: "iframe" }), null],
     ["no record", memoryStorage(), pending.state],
   ];
   for (const [name, storage, state] of cases) {
     assert.equal(takePending(storage, state, now), null, name);
-    assert.equal(storage.data.has(GOOGLE_PENDING_KEY), false, `${name}: removed whatever happens`);
+    assert.equal(storage.data.has(GOOGLE_PENDING_KEY), false, `${name}: cleared`);
   }
   // At the limit, still fresh.
   assert.ok(takePending(stored({ ...pending, ts: now - GOOGLE_PENDING_MAX_AGE_MS }), pending.state, now));
@@ -159,25 +167,71 @@ test("the callback signs in only for this browser's fresh attempt, once, with th
   assert.equal(signIns.length, 1);
 });
 
-test("a forged, stale or tokenless return never signs in", async () => {
+test("a forged, stale or tokenless return never signs in, and a stray one leaves the waiting attempt alone", async () => {
   const now = 1_800_000_000_000;
   const pending = pendingFixture({ ts: now - 5000 });
   let signIns = 0;
   const signIn = async () => { signIns++; return true; };
-  const cases: [string, string, GooglePending | null][] = [
-    ["someone else's state", returnFragment({ state: "f".repeat(32), id_token: TOKEN }), pending],
-    ["no state", returnFragment({ id_token: TOKEN }), pending],
-    ["expired", returnFragment({ state: pending.state, id_token: TOKEN }), { ...pending, ts: now - GOOGLE_PENDING_MAX_AGE_MS - 1 }],
-    ["nothing started here", returnFragment({ state: pending.state, id_token: TOKEN }), null],
-    ["no token", returnFragment({ state: pending.state }), pending],
-    ["empty", "", pending],
+  const cases: [string, string, GooglePending | null, boolean][] = [
+    ["someone else's state", returnFragment({ state: "f".repeat(32), id_token: TOKEN }), pending, true],
+    ["no state", returnFragment({ id_token: TOKEN }), pending, true],
+    ["a reload with no fragment", "", pending, true],
+    ["expired", returnFragment({ state: pending.state, id_token: TOKEN }), { ...pending, ts: now - GOOGLE_PENDING_MAX_AGE_MS - 1 }, false],
+    ["nothing started here", returnFragment({ state: pending.state, id_token: TOKEN }), null, false],
+    ["no token", returnFragment({ state: pending.state }), pending, false],
   ];
-  for (const [name, fragment, stored] of cases) {
+  for (const [name, fragment, stored, kept] of cases) {
     const storage = memoryStorage(stored ? { [GOOGLE_PENDING_KEY]: JSON.stringify(stored) } : {});
     assert.deepEqual(await finishGoogleReturn({ fragment, storage, now, signIn }), { kind: "unknown" }, name);
-    assert.equal(storage.data.has(GOOGLE_PENDING_KEY), false, name);
+    assert.equal(storage.data.has(GOOGLE_PENDING_KEY), kept, name);
   }
   assert.equal(signIns, 0);
+  // A forged "cancel" for another attempt does not end the one waiting for Google.
+  const storage = memoryStorage({ [GOOGLE_PENDING_KEY]: JSON.stringify(pending) });
+  assert.deepEqual(await finishGoogleReturn({ fragment: returnFragment({ state: "f".repeat(32), error: "access_denied" }), storage, now, signIn }), { kind: "cancelled", pending: null });
+  assert.equal((await finishGoogleReturn({ fragment: returnFragment({ state: pending.state, id_token: TOKEN }), storage, now, signIn })).kind, "signed-in");
+});
+
+// ── The popup's stored result ───────────────────────────────────────────────────────────────────────────────────
+test("the popup's result is one-time, short-lived, guarded, and never carries the token or nonce", () => {
+  const now = 1_800_000_000_000;
+  const pending = pendingFixture();
+  const result: GoogleResult = { state: pending.state, outcome: "signed-in", next: "/learn", by: "rina_p", ts: now - 1000 };
+  const storage = memoryStorage();
+  assert.equal(saveGoogleResult(storage, { ...result, token: TOKEN, raw: pending.raw } as GoogleResult), true);
+  const wire = storage.data.get(GOOGLE_RESULT_KEY)!;
+  assert.deepEqual(Object.keys(JSON.parse(wire)), ["state", "outcome", "next", "by", "ts"]);
+  for (const secret of [TOKEN, pending.raw]) assert.ok(!wire.includes(secret));
+
+  assert.deepEqual(readGoogleResult(storage, now), result, "reading does not take it");
+  assert.equal(claimGoogleResult(storage, "0".repeat(32), now), null, "another attempt's result is not ours");
+  assert.ok(storage.data.has(GOOGLE_RESULT_KEY));
+  assert.deepEqual(claimGoogleResult(storage, pending.state, now), result);
+  assert.equal(storage.data.has(GOOGLE_RESULT_KEY), false);
+  assert.equal(claimGoogleResult(storage, pending.state, now), null, "claimed once: the other window knows it was taken");
+  // A reloaded Sign in has no attempt of its own and takes any fresh result.
+  saveGoogleResult(storage, result);
+  assert.deepEqual(claimGoogleResult(storage, null, now), result);
+
+  const stored = (value: unknown) => memoryStorage({ [GOOGLE_RESULT_KEY]: JSON.stringify(value) });
+  for (const [name, value] of [
+    ["stale", { ...result, ts: now - GOOGLE_RESULT_MAX_AGE_MS - 1 }],
+    ["from the future", { ...result, ts: now + 60_000 }],
+    ["an unknown outcome", { ...result, outcome: "maybe" }],
+    ["a bad state", { ...result, state: "x" }],
+  ] as const) {
+    const bad = stored(value);
+    assert.equal(readGoogleResult(bad, now), null, name);
+    assert.equal(bad.data.has(GOOGLE_RESULT_KEY), false, `${name}: cleared`);
+  }
+  assert.ok(readGoogleResult(stored({ ...result, ts: now - GOOGLE_RESULT_MAX_AGE_MS }), now), "at the limit, still fresh");
+  assert.equal(readGoogleResult(stored({ ...result, next: "https://evil.example" }), now)?.next, "/app", "open-redirect guard");
+  assert.equal(readGoogleResult(stored({ ...result, by: "<b>" }), now)?.by, null);
+  assert.equal(readGoogleResult(memoryStorage({ [GOOGLE_RESULT_KEY]: "{" }), now), null);
+  const blocked = { getItem() { throw new Error("SecurityError"); }, setItem() { throw new Error("SecurityError"); }, removeItem() { throw new Error("SecurityError"); } };
+  assert.equal(saveGoogleResult(blocked, result), false);
+  assert.equal(saveGoogleResult(null, result), false);
+  assert.equal(claimGoogleResult(blocked, pending.state, now), null);
 });
 
 test("cancelling at Google is quiet, other Google errors and refused tokens fail, and none of them sign in", async () => {
@@ -291,13 +345,13 @@ test("the callback tells the opener and the channel what happened, never the tok
 });
 
 // ── The Sign in page (opener) ───────────────────────────────────────────────────────────────────────────────────
-function openerHarness(options: { mode?: "popup" | "redirect"; popup?: boolean; session?: boolean; completeFails?: boolean; channel?: boolean; ownOrigin?: string; framed?: boolean } = {}) {
+function openerHarness(options: { mode?: "popup" | "redirect"; popup?: boolean; session?: boolean; completeFails?: boolean; channel?: boolean; ownOrigin?: string; framed?: boolean; storage?: ReturnType<typeof memoryStorage> } = {}) {
   const ownOrigin = options.ownOrigin ?? GOOGLE_OWN_ORIGIN;
   const listeners = new Map<string, Set<EventListener>>();
   const documentListeners = new Map<string, Set<() => void>>();
   const calls = { open: [] as { url: string; target: string; features: string }[], replace: [] as string[], topReplace: [] as string[],
     phases: [] as GooglePhase[], errors: 0, complete: [] as { next: string; by: string | null }[], sessions: 0 };
-  const storage = memoryStorage();
+  const storage = options.storage ?? memoryStorage();
   const order: string[] = [];
   storage.setItem = ((original) => (key: string, value: string) => { order.push("store"); original(key, value); })(storage.setItem);
   const attempts: GoogleAttempt[] = [];
@@ -328,7 +382,10 @@ function openerHarness(options: { mode?: "popup" | "redirect"; popup?: boolean; 
   const message = (data: unknown, origin = ownOrigin) => { for (const listener of listeners.get("message") ?? []) listener({ data, origin } as MessageEvent); };
   const broadcast = (data: unknown) => { const sender = new bus.FakeChannel(GOOGLE_SIGNIN_CHANNEL); sender.postMessage(data); sender.close(); };
   const returnToTab = () => { for (const listener of listeners.get("focus") ?? []) listener(new Event("focus")); };
-  return { control, calls, storage, attempts, order, message, broadcast, returnToTab, listeners, documentListeners, bus, win };
+  // What the callback stores in popup mode before it signals (GoogleSignInCallback).
+  const popupResult = (outcome: GoogleResult["outcome"], state = attempts[0].state, next = "/learn", by: string | null = null) =>
+    saveGoogleResult(storage, { state, outcome, next, by, ts: 1_800_000_000_000 });
+  return { control, calls, storage, attempts, order, message, broadcast, returnToTab, popupResult, listeners, documentListeners, bus, win };
 }
 const settle = async () => { for (let i = 0; i < 10; i++) await new Promise(resolve => setImmediate(resolve)); };
 const stored = (storage: ReturnType<typeof memoryStorage>) => JSON.parse(storage.data.get(GOOGLE_PENDING_KEY)!) as GooglePending;
@@ -409,13 +466,18 @@ test("'done' for this attempt finishes once, however many ways it arrives; anyth
   h.broadcast({ type: "done", state: "1".repeat(32) });
   await settle();
   assert.equal(h.calls.complete.length, 0);
+  h.popupResult("signed-in", state, "/learn", "rina_p");
   h.message({ type: "done", state });
   h.broadcast({ type: "done", state });
+  h.returnToTab();
   await settle();
   assert.deepEqual(h.calls.complete, [{ next: "/learn", by: "rina_p" }]);
   assert.equal(h.calls.sessions, 1, "the session is checked before the post-login steps");
   assert.deepEqual(h.calls.phases, ["signing"]);
   assert.equal(h.calls.errors, 0);
+  // Sign in claimed the popup's result, so a popup that cannot close knows not to run the post-login steps again.
+  assert.equal(h.storage.data.has(GOOGLE_RESULT_KEY), false);
+  assert.equal(claimGoogleResult(h.storage, state, 1_800_000_000_000), null);
 });
 
 test("the channel alone finishes when Google's opener policy cut the popup off", async () => {
@@ -456,26 +518,98 @@ test("no session after 'done', or post-login steps that fail, unlock with one er
   }
 });
 
-test("back on the tab without a signal: finish only once the callback took the record and a session is here", async () => {
+test("back on the tab without a signal: finish only on this attempt's stored signed-in result, never on a session alone", async () => {
   const h = openerHarness({ channel: false });
   await h.control.prepare();
   h.control.start("/learn", null);
   h.returnToTab();
   await settle();
-  assert.equal(h.calls.sessions, 0, "Google is still open: the record is ours");
-  assert.equal(pendingState(h.storage), h.attempts[0].state);
+  assert.equal(h.calls.sessions, 0, "Google is still open");
+  // The callback took the record but has not signed in yet (or failed, or was a forged visit), and an older session
+  // is in the cookies: nothing shows this attempt succeeded, so nothing happens.
   takePending(h.storage, h.attempts[0].state, 1_800_000_000_000);
   h.returnToTab();
   await settle();
-  assert.deepEqual(h.calls.complete, [{ next: "/learn", by: null }]);
-
-  const none = openerHarness({ channel: false, session: false });
-  await none.control.prepare();
-  none.control.start("/learn", null);
-  takePending(none.storage, none.attempts[0].state, 1_800_000_000_000);
-  none.returnToTab();
+  assert.deepEqual([h.calls.sessions, h.calls.complete.length, h.calls.errors], [0, 0, 0]);
+  // Another attempt's result is not ours.
+  h.popupResult("signed-in", "0".repeat(32));
+  h.returnToTab();
   await settle();
-  assert.deepEqual([none.calls.complete.length, none.calls.errors], [0, 0], "cancelled or failed in the popup: it says so there");
+  assert.deepEqual(h.calls.complete, []);
+  h.popupResult("signed-in", h.attempts[0].state, "/learn", "rina_p");
+  h.returnToTab();
+  await settle();
+  assert.deepEqual(h.calls.complete, [{ next: "/learn", by: null }], "the attempt's own destination");
+  assert.equal(h.storage.data.has(GOOGLE_RESULT_KEY), false, "claimed");
+
+  // Cancelled or failed in the popup, with the signal lost: as the signal would have been, never a finish.
+  for (const [outcome, errors] of [["cancelled", 0], ["failed", 1]] as const) {
+    const lost = openerHarness({ channel: false });
+    await lost.control.prepare();
+    lost.control.start("/learn", null);
+    lost.popupResult(outcome);
+    lost.returnToTab();
+    await settle();
+    assert.deepEqual([lost.calls.sessions, lost.calls.complete.length, lost.calls.errors], [0, 0, errors], outcome);
+    assert.equal(lost.storage.data.has(GOOGLE_RESULT_KEY), false, `${outcome}: claimed`);
+    assert.equal(lost.control.start("/learn", null), "popup", `${outcome}: the button works again`);
+  }
+
+  // A hidden tab waits until it is shown.
+  const hidden = openerHarness({ channel: false });
+  await hidden.control.prepare();
+  hidden.control.start("/learn", null);
+  hidden.popupResult("signed-in");
+  hidden.win.document.visibilityState = "hidden";
+  hidden.returnToTab();
+  await settle();
+  assert.deepEqual(hidden.calls.complete, []);
+  hidden.win.document.visibilityState = "visible";
+  for (const listener of hidden.documentListeners.get("visibilitychange") ?? []) listener();
+  await settle();
+  assert.equal(hidden.calls.complete.length, 1);
+});
+
+test("a Sign in tab reloaded while Google was in front finishes from the popup's result, once", async () => {
+  // iOS evicted the Sign in tab; the popup signed in, stored its result, signalled nobody and closed.
+  const storage = memoryStorage();
+  const state = "a".repeat(32);
+  saveGoogleResult(storage, { state, outcome: "signed-in", next: "/send?to=ariq", by: "rina_p", ts: 1_800_000_000_000 });
+  const h = openerHarness({ storage });
+  h.control.resume();
+  h.control.resume();
+  await settle();
+  assert.deepEqual(h.calls.complete, [{ next: "/send?to=ariq", by: "rina_p" }]);
+  assert.equal(h.calls.sessions, 1, "a real session is required");
+  assert.equal(storage.data.has(GOOGLE_RESULT_KEY), false);
+
+  // Reloaded while Google was still open: the 'done' signal names a state this page never saw; the stored result
+  // still finishes it.
+  const later = openerHarness();
+  later.broadcast({ type: "done", state });
+  await settle();
+  assert.deepEqual(later.calls.complete, [], "a bare signal is not enough");
+  saveGoogleResult(later.storage, { state, outcome: "signed-in", next: "/learn", by: null, ts: 1_800_000_000_000 });
+  later.broadcast({ type: "done", state });
+  await settle();
+  assert.deepEqual(later.calls.complete, [{ next: "/learn", by: null }]);
+
+  // Only a signed-in result finishes a page with no attempt of its own; a lost cancel or failure leaves it idle.
+  for (const outcome of ["cancelled", "failed"] as const) {
+    const idle = memoryStorage();
+    saveGoogleResult(idle, { state, outcome, next: "/learn", by: null, ts: 1_800_000_000_000 });
+    const page = openerHarness({ storage: idle });
+    page.control.resume();
+    await settle();
+    assert.deepEqual([page.calls.sessions, page.calls.complete.length, page.calls.errors], [0, 0, 0], outcome);
+  }
+  // No session (signed out since): one friendly error, never the post-login steps.
+  const signedOut = memoryStorage();
+  saveGoogleResult(signedOut, { state, outcome: "signed-in", next: "/learn", by: null, ts: 1_800_000_000_000 });
+  const none = openerHarness({ storage: signedOut, session: false });
+  none.control.resume();
+  await settle();
+  assert.deepEqual([none.calls.complete.length, none.calls.errors], [0, 1]);
 });
 
 test("a removed button stops listening", async () => {
@@ -532,6 +666,13 @@ const code = (path: string) => read(path).replace(/\/\*[\s\S]*?\*\//g, "").repla
 
 test("the callback page hands the token only to signInWithIdToken on the cookie client, and is never indexed", () => {
   const source = code("../components/GoogleSignInCallback.tsx");
+  // Popup: the result (no token) is stored before the signal, and a popup that cannot close carries on only when no
+  // Sign in tab claimed it, so the post-login steps never run twice.
+  assert.match(source, /saveGoogleResult\(googlePendingStorage\(window\), \{ state: pending\.state, outcome: outcome\.kind, next: pending\.next, by: pending\.by, ts: Date\.now\(\) \}\);\s*announceGoogleResult\(/);
+  assert.match(source, /const unclaimed = pending \? claimGoogleResult\(googlePendingStorage\(window\), pending\.state\) : null;\s*if \(!unclaimed\) \{ setView\("handed-over"\); return; \}\s*if \(unclaimed\.outcome === "signed-in" && pending\) void continueHere\(pending\);/);
+  // Full page: "Back to sign in" replaces the callback entry, as the cancelled path does.
+  assert.match(source, /<a className=\{styles\.action\} href=\{back\} onClick=\{backToSignIn\}>/);
+  assert.match(source, /function backToSignIn\(event: MouseEvent<HTMLAnchorElement>\) \{\s*event\.preventDefault\(\);\s*window\.location\.replace\(back\);/);
   assert.match(source, /createSupabaseBrowser\(supabase\)\.auth\.signInWithIdToken\(\{ provider: "google", token, nonce: rawNonce \}\)/);
   assert.equal((source.match(/\btoken\b/g) ?? []).length, 2, "named once as a parameter and once in the call");
   assert.doesNotMatch(source, /console\.|localStorage|sessionStorage|id_token|location\.hash|postMessage|fetch\(|location\.assign|router\.push/);
@@ -561,6 +702,7 @@ test("Sign in's own button and 'Other way to sign in with Google' run Option B w
   assert.match(source, /if \(status === "unavailable"\) return ownRoot \?\? <>\{fallback\}<\/>;/);
   assert.match(source, /variant === "signin" && own !== "none"/, "Home's card leads to Sign in");
   assert.match(source, /data\.session\.user\.is_anonymous !== true/);
+  assert.match(source, /ownControl\.current = control;[\s\S]*control\.resume\(\);\s*void control\.prepare\(\)/, "a reloaded Sign in finishes from the popup's result");
   // The click handler starts Option B with no await before it.
   assert.match(source, /const startOwn = \(\) => \{\s*const result = ownControl\.current\?\.start\(latest\.current\.next, latest\.current\.invitedBy\);/);
   assert.doesNotMatch(source, /localStorage|sessionStorage|id_token/);

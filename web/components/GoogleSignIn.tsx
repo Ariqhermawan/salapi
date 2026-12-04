@@ -121,6 +121,8 @@ export default function GoogleSignIn({ config, next, variant, fallback, onRedire
       onError() { latest.current.onError(latest.current.failed); },
     });
     ownControl.current = control;
+    // A Sign in tab that iOS reloaded while Google was in front: the popup's stored result still finishes here.
+    control.resume();
     void control.prepare().then((ready) => { if (alive && ready) setOwnReady(true); });
     return () => { alive = false; control.dispose(); if (ownControl.current === control) ownControl.current = null; };
   }, [ownMode, clientId, ownOrigin, supabase, leave]);
