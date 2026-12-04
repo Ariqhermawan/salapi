@@ -138,7 +138,7 @@ async function owner(): Promise<{ ok: true; ownerId: string; publicKey: string }
   return result.ok ? result : { ok: false, code: "unauthorized", error: "Sign in with your saved Testnet wallet to use room coordination." };
 }
 function dbFailure(error: { code?: string; message?: string } | null): ArisanGatheringFailure {
-  if (error?.code === "40001" || error?.code === "22023") return { ok: false, code: "conflict", error: "Meeting changed or this save ID was already used. Refresh the room before saving again." };
+  if (error?.code === "PT409" || error?.code === "40001" || error?.code === "22023") return { ok: false, code: "conflict", error: "Meeting changed or this save ID was already used. Refresh the room before saving again." };
   if (error?.code === "P0001" && error.message === "Wait 30 seconds between meeting updates") return invalid(error.message);
   return unavailable();
 }

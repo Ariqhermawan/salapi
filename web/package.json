@@ -2,6 +2,9 @@
   "name": "web",
   "version": "0.1.0",
   "private": true,
+  "engines": {
+    "node": ">=22.12.0"
+  },
   "scripts": {
     "dev": "next dev",
     "build": "next build",
@@ -20,6 +23,7 @@
     "test:activity": "node --experimental-strip-types --test scripts/wallet-activity.test.mts scripts/wallet-activity-context.test.mts scripts/wallet-activity-ui.test.mts scripts/wallet-activity-identity.test.mts scripts/wallet-activity-live.test.mts scripts/wallet-activity-withdrawal.test.mts scripts/activity-receipt-page.test.mts scripts/notifications-screen.test.mts",
     "test:wallet": "node --experimental-strip-types --test scripts/wallet-readiness.test.mts scripts/wallet-setup-flow.test.mts scripts/server-action-safety.test.mts scripts/spend-check.test.mts",
     "test:week1-d1": "node --experimental-strip-types --test scripts/confirmation-intent.test.mts scripts/prepared-contract-transaction.test.mts scripts/campaign-confirmation.test.mts scripts/server-action-safety.test.mts scripts/feature-submission-actions.test.mts scripts/send-preview-receipt.test.mts scripts/revamp-money-localization.test.mts scripts/wallet-activity-ui.test.mts",
+    "test:week2-d2": "node --experimental-strip-types --test scripts/stellar-federation.test.mts scripts/wallet-activity-muxed.test.mts",
     "test:market": "node --experimental-strip-types --test scripts/market-prices.test.mts scripts/market-price-ui.test.mts scripts/market-usdc-display.test.mts scripts/brand-attribution.test.mts",
     "test:admin": "node --experimental-strip-types --test scripts/admin-panel.test.mts",
     "test:cause-reports": "node --experimental-strip-types --test scripts/cause-reports.test.mts scripts/cause-report-routes.test.mts",
@@ -48,7 +52,7 @@
     "@phosphor-icons/react": "^2.1.10",
     "@radix-ui/react-popover": "^1.3.1",
     "@remixicon/react": "^4.9.0",
-    "@stellar/stellar-sdk": "^15.1.0",
+    "@stellar/stellar-sdk": "17.3.0",
     "@sumsub/websdk": "^2.10.1",
     "@sumsub/websdk-react": "^2.10.1",
     "@supabase/ssr": "^0.10.3",

@@ -173,17 +173,17 @@ function donation(id: bigint, donor: string, ledger: number, time = now - 30, op
   const money = (value: bigint) => sdk.nativeToScVal(value, { type: "i128" });
   const topic = [sdk.nativeToScVal("donated", { type: "symbol" }), causeId, address];
   const value = xdr.ScVal.scvVec([10n, 9n, 1n, 0n, 0n].map(money));
-  const declared = new xdr.ContractEvent({ ext: new xdr.ExtensionPoint(0), contractId: sdk.StrKey.decodeContract(contract) as unknown as sdk.xdr.Hash,
-    type: xdr.ContractEventType.contract(), body: new xdr.ContractEventBody(0, new xdr.ContractEventV0({ topics: topic, data: value })) });
+  const declared = new xdr.ContractEvent({ ext: xdr.ExtensionPoint.v0(), contractId: xdr.ContractId.fromXdrObject(sdk.StrKey.decodeContract(contract)),
+    type: xdr.ContractEventType.contract, body: xdr.ContractEventBody.v0(new xdr.ContractEventV0({ topics: topic, data: value })) });
   const inner = new sdk.TransactionBuilder(new sdk.Account(wallet(9), String(ledger)), { fee: "100", networkPassphrase: options.network ?? sdk.Networks.TESTNET })
     .addOperation(new sdk.Contract(contract).call("donate", causeId, address, money(10n))).setTimeout(30).build();
   const envelope = options.feeBump ? sdk.TransactionBuilder.buildFeeBumpTransaction(wallet(8), "200", inner, sdk.Networks.TESTNET) : inner;
-  const hash = envelope.hash().toString("hex");
+  const hash = Buffer.from(envelope.hash()).toString("hex");
   const operations = [xdr.OperationResult.opInner(xdr.OperationResultTr.invokeHostFunction(xdr.InvokeHostFunctionResult.invokeHostFunctionSuccess(Buffer.alloc(32))))];
-  const ext = new xdr.ExtensionPoint(0);
-  const feeCharged = xdr.Int64.fromString("100");
+  const ext = xdr.ExtensionPoint.v0();
+  const feeCharged = 100n;
   const result = options.feeBump ? xdr.TransactionResultResult.txFeeBumpInnerSuccess(new xdr.InnerTransactionResultPair({
-    transactionHash: inner.hash(), result: new xdr.InnerTransactionResult({ feeCharged, ext: new xdr.InnerTransactionResultExt(0),
+    transactionHash: inner.hash(), result: new xdr.InnerTransactionResult({ feeCharged, ext: xdr.InnerTransactionResultExt.v0(),
       result: xdr.InnerTransactionResultResult.txSuccess(operations) }),
   })) : xdr.TransactionResultResult.txSuccess(operations);
   const event = { id: cursor(ledger, 4096), type: "contract" as const, ledger, ledgerClosedAt: new Date(time * 1000).toISOString(),
@@ -192,8 +192,8 @@ function donation(id: bigint, donor: string, ledger: number, time = now - 30, op
   const receipt = { status: sdk.rpc.Api.GetTransactionStatus.SUCCESS, txHash: hash, ledger, createdAt: time, applicationOrder: 1,
     feeBump: options.feeBump ?? false, envelopeXdr: envelope.toEnvelope(),
     latestLedger: 400, oldestLedger: 100, latestLedgerCloseTime: now, oldestLedgerCloseTime: cutoff,
-    resultXdr: new xdr.TransactionResult({ feeCharged, result, ext: new xdr.TransactionResultExt(0) }),
-    resultMetaXdr: new xdr.TransactionMeta(4, new xdr.TransactionMetaV4({ ext, txChangesBefore: [], txChangesAfter: [],
+    resultXdr: new xdr.TransactionResult({ feeCharged, result, ext: xdr.TransactionResultExt.v0() }),
+    resultMetaXdr: xdr.TransactionMeta.v4(new xdr.TransactionMetaV4({ ext, txChangesBefore: [], txChangesAfter: [],
       sorobanMeta: null, diagnosticEvents, events: [], operations: [new xdr.OperationMetaV2({ ext, changes: [], events: options.diagnosticOnly ? [] : [declared] })] })),
     events: { contractEventsXdr: [[declared]], transactionEventsXdr: [] } } satisfies sdk.rpc.Api.GetTransactionResponse;
   return { event, receipt };

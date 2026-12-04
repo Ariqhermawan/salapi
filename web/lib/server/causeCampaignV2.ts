@@ -381,7 +381,7 @@ export async function attestCauseV2KycPass(input: { walletAddress: unknown; veri
       readContract(contractId, "kyc_passed", [sc.addr(walletAddress)]),
     ]);
     if (!(pinnedKey instanceof Uint8Array) || pinnedKey.length !== 32
-      || signer.rawPublicKey().toString("hex") !== Buffer.from(pinnedKey).toString("hex"))
+      || Buffer.from(signer.rawPublicKey()).toString("hex") !== Buffer.from(pinnedKey).toString("hex"))
       throw new Error("Cause v2 KYC attestation key does not match this deployment.");
     if (typeof nowValue !== "bigint" || nowValue <= 0n || verifiedAt > nowValue)
       throw new Error("The Sumsub approval time is not valid for the Testnet ledger.");
@@ -448,7 +448,7 @@ export async function attestCauseV2TestnetKycWaiver(input: {
     if (!secret || secret !== secret.trim()) throw new Error("Cause v2 Testnet waiver attestation is not configured.");
     const signer = Keypair.fromSecret(secret);
     if (!(pinnedKey instanceof Uint8Array) || pinnedKey.length !== 32
-      || signer.rawPublicKey().toString("hex") !== Buffer.from(pinnedKey).toString("hex"))
+      || Buffer.from(signer.rawPublicKey()).toString("hex") !== Buffer.from(pinnedKey).toString("hex"))
       throw new Error("Cause v2 attestation key does not match this deployment.");
     const networkId = createHash("sha256").update(Networks.TESTNET).digest();
     const issuedAt = now;

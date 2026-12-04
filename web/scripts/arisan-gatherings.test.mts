@@ -26,9 +26,11 @@ function server(options: Options = {}) {
     constructor(_url: string, config: { timeout: number }) { assert.equal(config.timeout, 4000); }
     async simulateTransaction(transaction: sdk.Transaction) {
       assert.equal(transaction.source, wallet(0)); assert.equal(transaction.signatures.length, 0, "Social reads never sign or borrow demo custody");
-      const op = (transaction.operations[0] as sdk.Operation.InvokeHostFunction).func.invokeContract(), method = op.functionName().toString();
+      const operation = transaction.operations[0];
+      assert(operation.type === "invokeHostFunction" && operation.func.type === "hostFunctionTypeInvokeContract");
+      const op = operation.func.invokeContract, method = op.functionName.toString();
       assert.ok(["get_room", "get_members", "funding_state", "kocok_at", "reveal_at", "draw_phase", "room_count", "scheduled_only"].includes(method));
-      calls.simulations.push({ method, roomId: op.args().length === 0 ? 0 : sdk.scValToNative(op.args()[0]), contractId: sdk.Address.fromScAddress(op.contractAddress()).toString() });
+      calls.simulations.push({ method, roomId: op.args.length === 0 ? 0 : sdk.scValToNative(op.args[0]), contractId: sdk.Address.fromScAddress(op.contractAddress).toString() });
       if (options.readFails) throw Error("RPC failed");
       const value = method === "scheduled_only" ? Object.hasOwn(options, "scheduledOnly") ? options.scheduledOnly : true : method === "room_count" ? options.count ?? 3 : method === "get_room" ? calls.simulations.filter(call => call.method === "get_room").length > 1 && Object.hasOwn(options, "rawAfter") ? options.rawAfter : Object.hasOwn(options, "raw") ? options.raw : { host, name: "Community circle", member_target: 3, member_count: 3, status: ["Open"], round: 0, join_deadline: BigInt(now / 1000 + 86400) }
         : method === "get_members" ? options.members ?? [host, member, third]
@@ -181,7 +183,7 @@ test("scheduled names match the isolated contract UTF-8 boundary and legacy norm
   assert.equal((await changed.watchArisanGathering({ kind: "upfront", roomId: 9 })).ok, false); assert.deepEqual(changed.calls.rpcs, []);
 });
 test("database save conflicts and errors never claim a persisted notification", async () => {
-  for (const code of ["40001", "22023", "503"]) {
+  for (const code of ["PT409", "40001", "22023", "503"]) {
     const h = server({ rpcResult: { error: { code } } }); const result = await h.saveArisanGathering(input()); assert.equal(result.ok, false); if (!result.ok) assert.equal(result.code, code === "503" ? "unavailable" : "conflict");
     assert.equal(h.calls.rpcs.length, 1);
   }
@@ -202,6 +204,16 @@ test("RSVP uses canonical wallet and current gathering revision, not caller iden
   assert.equal(h.calls.rpcs[0].args.p_wallet, host); assert.equal(h.calls.rpcs[0].args.p_revision, 3);
   const outsiderH = server({ viewer: outsider }); assert.equal((await outsiderH.rsvpArisanGathering({ kind: "upfront", roomId: 9, revision: 3, response: "yes" })).ok, false); assert.deepEqual(outsiderH.calls.db, []);
   assert.equal((await h.rsvpArisanGathering({ kind: "upfront", roomId: 9, revision: 2, response: "yes" })).ok, false);
+});
+test("RSVP returns a conflict when the meeting changes before the response is recorded", async () => {
+  const h = server({
+    tableResults: { arisan_gatherings: { data: { id: uid, revision: 3 } } },
+    rpcOverrides: { arisan_gathering_rsvp: { error: { code: "PT409" } } },
+  });
+  const result = await h.rsvpArisanGathering({ kind: "upfront", roomId: 9, revision: 3, response: "yes" });
+  assert.equal(result.ok, false);
+  if (!result.ok) assert.equal(result.code, "conflict");
+  assert.equal(h.calls.rpcs.length, 1);
 });
 test("state notifications use stable room/round/deadline event keys and never claim financial receipt", async () => {
   const h = server(), room = await h.readArisanNotificationRoom({ kind: "upfront", roomId: 9 });

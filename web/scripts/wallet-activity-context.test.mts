@@ -27,18 +27,19 @@ function harness(options: { fail?: boolean; wrongId?: boolean; gate?: Promise<vo
     constructor(url: string, config: { timeout: number }) { assert.equal(url, "https://soroban-testnet.stellar.org"); assert.ok(config.timeout > 0 && config.timeout <= 2000); }
     async simulateTransaction(tx: sdk.Transaction) {
       assert.equal(tx.signatures.length, 0);
-      const op = tx.operations[0] as sdk.Operation.InvokeHostFunction;
-      const call = op.func.invokeContract(), method = call.functionName().toString(), id = sdk.scValToNative(call.args()[0]);
+      const op = tx.operations[0];
+      assert(op.type === "invokeHostFunction" && op.func.type === "hostFunctionTypeInvokeContract");
+      const call = op.func.invokeContract, method = call.functionName.toString(), id = sdk.scValToNative(call.args[0]);
       calls.push({ method, id }); active++; maxActive = Math.max(maxActive, active);
       if (options.gate) await options.gate;
       else await Promise.resolve(); active--;
       if (options.fail) throw Error("Title unavailable");
       if (options.cause && method === "campaign") return { result: { retval: sdk.nativeToScVal({ id: options.wrongId ? 99n : id, title: "Clean water for Barangay 7", category: "Clean water",
-        config: { organizer_fee_bps: 250 }, total: 50000000n }, { type: { id: [null, "u64"], config: [null, { organizer_fee_bps: [null, "u32"] }] } }) } };
+        config: { organizer_fee_bps: sc(250, "u32") }, total: 50000000n }, { type: { id: [null, "u64"] } }) } };
       const value = method === "campaign" ? { id: options.wrongId ? 99n : id, title: options.linked ? mapping.campaignTitle : "Dialysis - 12 sessions",
-        config: { creator: options.wrongConfig ? other : wallet, beneficiary: other, token: contract(14), creator_cut_bps: 500, funding_deadline: 1800000000n, review_deadline: 1800000100n, approvers: mapping.approverWallets },
+        config: { creator: options.wrongConfig ? other : wallet, beneficiary: other, token: contract(14), creator_cut_bps: sc(500, "u32"), funding_deadline: 1800000000n, review_deadline: 1800000100n, approvers: mapping.approverWallets },
         state: ["Funding"], total: 100000000n, escrow: 100000000n, approvals: [], proof_hash: null, proof_url: "" } : { host: wallet, name: "ARIQ IMAM NONI" };
-      return { result: { retval: sdk.nativeToScVal(value, { type: { config: [null, { creator_cut_bps: [null, "u32"] }] } }) } };
+      return { result: { retval: sdk.nativeToScVal(value) } };
     }
   }
   const exports = {} as {
@@ -63,12 +64,12 @@ function harness(options: { fail?: boolean; wrongId?: boolean; gate?: Promise<vo
   } });
   return { ...exports, calls, get maxActive() { return maxActive; } };
 }
-const sc = (value: unknown, type: string) => sdk.nativeToScVal(value, { type });
+const sc = (value: unknown, type: "u32" | "u64" | "i128" | "symbol") => sdk.nativeToScVal(value, { type });
 const addr = (value = wallet) => new sdk.Address(value).toScVal();
 function receipt(target: string, method: string, args: sdk.xdr.ScVal[], direction: "sent" | "received" = "sent", source = wallet) {
   const tx = new sdk.TransactionBuilder(new sdk.Account(source, "1"), { networkPassphrase: sdk.Networks.TESTNET, fee: sdk.BASE_FEE })
     .addOperation(new sdk.Contract(target).call(method, ...args)).setTimeout(30).build();
-  const hash = tx.hash().toString("hex");
+  const hash = Buffer.from(tx.hash()).toString("hex");
   const record = { id: "100", paging_token: "100", transaction_hash: hash, transaction_successful: true, source_account: source,
     type: "invoke_host_function", created_at: "2026-10-08T05:35:12Z",
     transaction: { hash, successful: true, envelope_xdr: tx.toXDR() },

@@ -8,18 +8,16 @@ import type { xdr } from "@stellar/stellar-sdk";
 export function transactionResultCodes(result: xdr.TransactionResult | null | undefined): string[] {
   if (!result) return [];
   try {
-    const outer = result.result();
-    const codes: string[] = [outer.switch().name];
-    const inner = outer.switch().name === "txFeeBumpInnerSuccess" || outer.switch().name === "txFeeBumpInnerFailed"
-      ? outer.innerResultPair().result().result() : null;
-    if (inner) codes.push(inner.switch().name);
+    const outer = result.result;
+    const codes: string[] = [outer.type];
+    const inner = outer.type === "txFeeBumpInnerSuccess" || outer.type === "txFeeBumpInnerFailed"
+      ? outer.innerResultPair.result.result : null;
+    if (inner) codes.push(inner.type);
     const holder = inner ?? outer;
-    const name = holder.switch().name;
-    if (name === "txFailed" || name === "txSuccess") {
-      for (const operation of holder.results()) {
-        const code = operation.switch().name;
+    if (holder.type === "txFailed" || holder.type === "txSuccess") {
+      for (const operation of holder.results) {
         // opInner wraps the operation's own result union, whose arm name is the specific code.
-        codes.push(code === "opInner" ? (operation.tr().value() as { switch(): { name: string } }).switch().name : code);
+        codes.push(operation.type === "opInner" ? operation.tr.value.type : operation.type);
       }
     }
     return codes;

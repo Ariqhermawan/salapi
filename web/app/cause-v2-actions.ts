@@ -158,7 +158,7 @@ function checkedKycSecret(deployment: CauseDeployment, pinned: unknown) {
   if (!secret || secret !== secret.trim()) throw new Error("Cause v2 payout attestation is not configured.");
   const key = Keypair.fromSecret(secret);
   if (!(pinned instanceof Uint8Array) || pinned.length !== 32
-    || key.rawPublicKey().toString("hex") !== Buffer.from(pinned).toString("hex"))
+    || Buffer.from(key.rawPublicKey()).toString("hex") !== Buffer.from(pinned).toString("hex"))
     throw new Error("Cause v2 payout attestation key does not match this deployment.");
   return { secret, key };
 }
@@ -194,7 +194,7 @@ function makePayoutAttestation(input: { contractId: string; campaignId: string; 
     domain: "salapi:cause:v2:payout:1", networkId: createHash("sha256").update(Networks.TESTNET).digest("hex"),
     contractId: input.contractId, campaignId: input.campaignId, stageIndex: input.stageIndex,
     payoutWallet: input.wallet, issuedAt: input.now.toString(), expiresAt: (input.now + 300n).toString(),
-    nonce: nonce.toString("hex"), signature: signature.toString("hex"),
+    nonce: nonce.toString("hex"), signature: Buffer.from(signature).toString("hex"),
   } };
 }
 
@@ -223,7 +223,7 @@ function parsePayoutAttestation(value: unknown, pinned: unknown, deployment: Cau
   };
   const attestation = causeV2Struct(fields);
   const signature = Buffer.from(value.signature, "hex");
-  if (!signer.key.sign(attestation.toXDR()).equals(signature)) throw new Error("The payout attestation signature changed.");
+  if (!Buffer.from(signer.key.sign(attestation.toXDR())).equals(signature)) throw new Error("The payout attestation signature changed.");
   return { attestation, signature };
 }
 
