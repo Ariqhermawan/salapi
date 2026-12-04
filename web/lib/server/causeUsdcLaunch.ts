@@ -12,6 +12,8 @@ import { usdCentsToUsdcUnits } from "@/lib/usdc-money";
 
 /** The Create refusal on an archive deployment (the Cause v2 XLM one once this account creates in USDC). */
 export const ARCHIVED_CREATE = CAUSE_USDC_NOTES.archivedCreate;
+/** The Create refusal on the USDC deployment for an account that no longer creates there (out of preview, a rollback). */
+export const USDC_CREATE_CLOSED = CAUSE_USDC_NOTES.usdcCreateClosed;
 
 /** One USDC stage amount, exactly: `cents × 100,000` units. No quote is read. */
 export function usdcStageUnits(cents: number, max: bigint): bigint {

@@ -512,6 +512,34 @@ test("PR-08 [C1]: archive closure — a preview owner's Cause v2 launch is refus
   assert.match(String((await offWrites.api.causeV2SaveDraft(ownerId, null, {}, IDS.v3)).error), /Cause deployment is not configured\./);
 });
 
+test("PR-08 [C1]: the phase decides where new causes are created: a v3 launch from an old draft or tab is refused once the account no longer creates in USDC", async () => {
+  const closed = /New causes in USDC aren't open for this account right now\. Start the cause again from Create cause\./;
+  const createIntent = (owner: string) => ({ ownerId: owner, walletAddress: wallet, transactionXdr: "AAAA", feeStroops: "100",
+    payload: { kind: "cause_v2_create", contractId: IDS.v3, draftId } });
+  for (const [label, registry, owner] of [
+    ["rollout off (or rolled back), USDC still pinned", off(), ownerId],
+    ["preview, but this account is not (or no longer) an owner", preview(), otherOwner],
+  ] as const) {
+    const prepare = causeV1Actions({ registry, owner });
+    assert.match(String((await prepare.api.causeV2PreparePublish(owner, draftId, IDS.v3)).error), closed, `${label}: prepare`);
+    assert.deepEqual(prepare.calls.draftReads, [], `${label}: nothing read`);
+    assert.deepEqual(prepare.calls.intents, [], label);
+    const confirm = causeV1Actions({ registry, owner, intent: createIntent(owner) });
+    assert.match(String((await confirm.api.causeV2ConfirmPublish("intent-1")).error), closed, `${label}: confirm`);
+    assert.deepEqual(confirm.calls.draftReads, [], `${label}: nothing read or signed at confirm`);
+  }
+  // A preview owner still launches on v3, at prepare and at confirm.
+  assert.equal((await causeV1Actions({ registry: preview() }).api.causeV2PreparePublish(ownerId, draftId, IDS.v3)).ok, true);
+  const owner = causeV1Actions({ registry: preview(), intent: createIntent(ownerId) });
+  await owner.api.causeV2ConfirmPublish("intent-1");
+  assert.equal(owner.calls.draftReads[0]?.[2], IDS.v3);
+  // The same gate is in both steps; the deployment itself still comes from the draft or the review [C1].
+  const actions = source("../app/cause-v1-actions.ts");
+  assert.match(actions, /if \(deployment\) refuseCreateElsewhere\(deployment, wallet\.ownerId\);/);
+  assert.match(actions, /const deployment = causeV2DeploymentByContract\(p\?\.contractId\);\n\s+if \(!deployment\?\.contractId\) throw new Error\("The saved cause launch is invalid\."\);\n\s+refuseCreateElsewhere\(deployment, intent\.ownerId\);/);
+  assert.match(actions, /const current = currentCauseDeployment\(ownerId\);\n\s+if \(current\.contractId === deployment\.contractId && causeDeploymentRole\(deployment, ownerId\) === "current"\) return;/);
+});
+
 test("PR-08 [C1]: a launch is reconciled on the contract its own draft row names", async () => {
   for (const contractId of [IDS.v2, IDS.v3]) {
     const reads: unknown[][] = [];
@@ -524,32 +552,35 @@ test("PR-08 [C1]: a launch is reconciled on the contract its own draft row names
   }
 });
 
-test("PR-08 [C23]: resuming after the switch copies a draft / media_uploaded Cause v2 draft to v3, returns a submitted one as is, and leaves prepared alone", async () => {
-  const resumed = (status: string, extra: Record<string, unknown> = {}) => causeV1Actions({ registry: preview(), drafts: {
-    readLatestOwnedCauseV1Draft: async (_owner: unknown, contractId: unknown) => contractId === IDS.v3 ? { ok: true, draft: null }
-      : { ok: true, draft: { ok: true, draftId: "old-draft", status, formData: {}, campaignId: null } },
-    copyCauseV2DraftToDeployment: async (...args: unknown[]) => { copies.push(args); return { ok: true, draftId: "new-draft", media: true }; },
-    readOwnedCauseV1Draft: async (_owner: unknown, id: unknown, contractId: unknown) => ({ ok: true, draftId: id, contractId, status: "media_uploaded" }),
-    ...extra,
-  } });
+test("PR-08 [C23]: resuming after the switch copies a draft, media_uploaded, prepared or failed Cause v2 draft to v3 and returns a submitted one as is", async () => {
+  const resumed = (status: string, copy: Record<string, unknown> = { ok: true, draftId: "new-draft", media: true, existing: false, status: "media_uploaded" }) =>
+    causeV1Actions({ registry: preview(), drafts: {
+      readLatestOwnedCauseV1Draft: async (_owner: unknown, contractId: unknown) => contractId === IDS.v3 ? { ok: true, draft: null }
+        : { ok: true, draft: { ok: true, draftId: "old-draft", status, formData: {}, campaignId: null } },
+      copyCauseV2DraftToDeployment: async (...args: unknown[]) => { copies.push(args); return copy; },
+      readOwnedCauseV1Draft: async (_owner: unknown, id: unknown, contractId: unknown) => id === "old-draft"
+        ? contractId === IDS.v2 ? { ok: true, draftId: id, contractId, status } : { ok: false, error: "The cause draft could not be found. Start again." }
+        : { ok: true, draftId: id, contractId, status: copy.status, ...(copy.status === "published" ? { campaignId: "1" } : {}) },
+    } });
   let copies: unknown[][] = [];
-  for (const status of ["draft", "media_uploaded"]) {
+  // [C1] refuses a prepared Cause v2 review or a failed launch on the archive, so those move on with the copy too.
+  for (const status of ["draft", "media_uploaded", "prepared", "failed"]) {
     copies = [];
     const latest = await resumed(status).api.causeV2ReadLatestDraft(ownerId, IDS.v3);
     assert.deepEqual(plain(copies), [[ownerId, "old-draft", IDS.v2, IDS.v3]], status);
-    assert.deepEqual((latest.draft as Record<string, unknown>).draftId, "new-draft");
+    assert.deepEqual((latest.draft as Record<string, unknown>).draftId, "new-draft", status);
   }
   copies = [];
   const submitted = await resumed("submitted").api.causeV2ReadLatestDraft(ownerId, IDS.v3);
   assert.deepEqual(copies, [], "a launch in flight is never duplicated on v3");
   assert.equal((submitted.draft as Record<string, unknown>).routeKey, "v2");
   assert.equal((submitted.draft as Record<string, unknown>).contractId, IDS.v2);
-  for (const status of ["prepared", "failed"]) {
-    copies = [];
-    const fresh = await resumed(status).api.causeV2ReadLatestDraft(ownerId, IDS.v3);
-    assert.deepEqual(copies, [], status);
-    assert.equal(fresh.draft, null, `${status}: the wizard starts a new USDC draft; the old row stays`);
-  }
+  // Its copy already launched: the latest-draft resume starts fresh, and a link to the old draft opens the launched cause.
+  const launched = { ok: true, draftId: "new-draft", media: false, existing: true, status: "published" };
+  assert.deepEqual(plain(await resumed("media_uploaded", launched).api.causeV2ReadLatestDraft(ownerId, IDS.v3)), { ok: true, draft: null });
+  const linked = await resumed("media_uploaded", launched).api.causeV2ReadDraft(ownerId, "old-draft", IDS.v3);
+  assert.equal(linked.status, "published");
+  assert.equal(linked.draftId, "new-draft");
   // While the rollout is off (or for anyone on Cause v2) nothing is copied or looked up on another deployment.
   copies = [];
   const offRead = causeV1Actions({ drafts: { readLatestOwnedCauseV1Draft: async () => ({ ok: true, draft: null }),
@@ -558,68 +589,161 @@ test("PR-08 [C23]: resuming after the switch copies a draft / media_uploaded Cau
   assert.deepEqual(copies, []);
 });
 
-test("PR-08 [C23]: the copy keeps the old row and files, rebinds verified files to the new draft, and falls back to the form", async () => {
-  const oldId = "44444444-4444-4444-8444-444444444444";
-  const newId = "55555555-5555-4555-8555-555555555555";
-  const origin = "https://x.supabase.co";
-  const url = (path: string) => `${origin}/storage/v1/object/public/cause-campaign-v1-media/${path}`;
-  const file = (n: number) => `0000000${n}-0000-4000-8000-000000000000.jpg`;
-  const row = { draft_id: oldId, owner_id: ownerId, contract_id: IDS.v2, creator_wallet: wallet, status: "media_uploaded", public_acknowledged: true,
+const origin = "https://x.supabase.co";
+const publicUrl = (path: string) => `${origin}/storage/v1/object/public/cause-campaign-v1-media/${path}`;
+const fileName = (n: number) => `0000000${n}-0000-4000-8000-000000000000.jpg`;
+
+/** A Cause v2 draft row with verified photos and one private proof, as finalizeCauseV1Media leaves it. */
+function draftWithFiles(id: string, status: string, contractId: string = IDS.v2): Record<string, unknown> {
+  return { draft_id: id, owner_id: ownerId, contract_id: contractId, creator_wallet: wallet, status, public_acknowledged: true,
+    campaign_id: null, beneficiary_wallet: status === "prepared" || status === "failed" ? wallet : null,
+    metadata_json: status === "prepared" || status === "failed" ? "{}" : null,
+    metadata_hash: status === "prepared" || status === "failed" ? "e".repeat(64) : null, transaction_hash: null,
     form_data: { title: "Water for Leyte" },
-    public_media: [1, 2, 3].map(n => ({ path: `public/${oldId}/${file(n)}`, url: url(`public/${oldId}/${file(n)}`), type: "image", mimeType: "image/jpeg",
-      sizeBytes: 100, sha256: String(n).repeat(64), cover: n === 1 })),
-    beneficiary_proofs: [{ path: `proof/${oldId}/${file(4)}`, privatePath: `normalized/${oldId}/${file(5)}`, url: url(`proof/${oldId}/${file(4)}`),
+    public_media: [1, 2, 3].map(n => ({ path: `public/${id}/${fileName(n)}`, url: publicUrl(`public/${id}/${fileName(n)}`), type: "image",
+      mimeType: "image/jpeg", sizeBytes: 100, sha256: String(n).repeat(64), cover: n === 1 })),
+    beneficiary_proofs: [{ path: `proof/${id}/${fileName(4)}`, privatePath: `normalized/${id}/${fileName(5)}`, url: publicUrl(`proof/${id}/${fileName(4)}`),
       mimeType: "image/jpeg", sizeBytes: 50, sha256: "4".repeat(64) }] };
-  const run = (failCopy = false) => {
-    const log: Array<[string, ...unknown[]]> = [];
-    const storage = { copies: [] as Array<[string, string, string]>, removed: [] as Array<[string, string[]]> };
-    let mode = "";
-    const chain: Record<string, unknown> = new Proxy({}, { get(_target, key) {
-      if (key === "single") return async () => ({ data: { draft_id: newId }, error: null });
-      if (key === "maybeSingle") return async () => mode === "update" ? { data: { draft_id: newId }, error: null } : { data: row, error: null };
-      return (...args: unknown[]) => { if (key === "insert" || key === "update" || key === "delete") mode = String(key); log.push([String(key), ...args]); return chain; };
-    } });
-    const admin = { from(table: string) { log.push(["from", table]); mode = ""; return chain; }, storage: { from: (bucket: string) => ({
-      async copy(from: string, to: string) { storage.copies.push([bucket, from, to]); return failCopy && storage.copies.length > 1 ? { error: new Error("x") } : { data: { path: to }, error: null }; },
+}
+
+/**
+ * An in-memory `cause_campaign_v2_drafts` table and storage, with the query shapes lib/server/causeV1Drafts.ts uses:
+ * eq / in filters, insert (the primary key refuses a second row with the same draft_id, as Postgres does with 23505),
+ * update, and awaited lists. `race` inserts that row just before the next insert, as a concurrent resume would.
+ */
+function memoryDrafts(initial: Array<Record<string, unknown>>, options: { failCopyAfter?: number; race?: Record<string, unknown> } = {}) {
+  const rows = initial.map(row => structuredClone(row));
+  const log: Array<[string, ...unknown[]]> = [];
+  const storage = { copies: [] as Array<[string, string, string]>, removed: [] as Array<[string, string[]]> };
+  let race = options.race;
+  const admin = {
+    from(table: string) {
+      log.push(["from", table]);
+      const filters: Array<(row: Record<string, unknown>) => boolean> = [];
+      let op: { kind: "select" | "insert" | "update"; value?: Record<string, unknown> } = { kind: "select" };
+      const run = () => {
+        if (op.kind === "insert") {
+          if (race) { rows.push(structuredClone(race)); race = undefined; }
+          if (rows.some(row => row.draft_id === op.value!.draft_id)) return { data: null, error: { code: "23505", message: "duplicate key value" } };
+          const row = { draft_id: crypto.randomUUID(), campaign_id: null, public_media: [], beneficiary_proofs: [], public_acknowledged: false,
+            metadata_json: null, metadata_hash: null, transaction_hash: null, beneficiary_wallet: null, ...op.value };
+          rows.push(row);
+          return { data: row, error: null };
+        }
+        const found = rows.filter(row => filters.every(filter => filter(row)));
+        if (op.kind === "update") for (const row of found) Object.assign(row, op.value);
+        return { data: found, error: null };
+      };
+      const builder: Record<string, unknown> = {
+        select() { return builder; },
+        insert(value: Record<string, unknown>) { op = { kind: "insert", value }; log.push(["insert", value]); return builder; },
+        update(value: Record<string, unknown>) { op = { kind: "update", value }; log.push(["update", value]); return builder; },
+        delete() { log.push(["delete"]); throw new Error("Nothing may be deleted."); },
+        eq(key: string, value: unknown) { filters.push(row => row[key] === value); log.push(["eq", key, value]); return builder; },
+        in(key: string, values: unknown[]) { filters.push(row => values.includes(row[key])); return builder; },
+        order() { return builder; }, limit() { return builder; }, abortSignal() { return builder; },
+        async single() { const result = run(); return Array.isArray(result.data) ? { data: result.data[0] ?? null, error: result.error } : result; },
+        async maybeSingle() { const result = run(); return Array.isArray(result.data) ? { data: result.data[0] ?? null, error: result.error } : result; },
+        then(resolve: (value: unknown) => void) { const result = run(); resolve({ data: Array.isArray(result.data) ? [...result.data].reverse() : result.data, error: result.error }); },
+      };
+      return builder;
+    },
+    storage: { from: (bucket: string) => ({
+      async copy(from: string, to: string) {
+        storage.copies.push([bucket, from, to]);
+        return options.failCopyAfter !== undefined && storage.copies.length > options.failCopyAfter ? { error: new Error("copy failed") } : { data: { path: to }, error: null };
+      },
       async remove(paths: string[]) { storage.removed.push([bucket, paths]); return { error: null }; },
-    }) } };
-    const drafts = load("../lib/server/causeV1Drafts.ts", {
-      sharp: {}, "@/lib/supabase/admin": { createSupabaseAdmin: () => admin },
-      "@/lib/supabase/env": { SUPABASE_URL: origin, supabaseAdminConfigured: () => true },
-      "@/lib/server/confirmationIntent": { getConfirmationWallet: async () => ({ ownerId, address: wallet }) },
-      "@/lib/server/causeDeployments": preview().causes, "@/lib/server/stellar": { causeCampaignV1Id: () => IDS.v1 },
-    });
-    return { drafts, log, storage };
+      async createSignedUrl(path: string) { return { data: { signedUrl: `${origin}/signed/${path}` }, error: null }; },
+    }) },
   };
-  const ok = run();
-  const copied = await ok.drafts.copyCauseV2DraftToDeployment(ownerId, oldId, IDS.v2, IDS.v3);
-  assert.deepEqual(plain(copied), { ok: true, draftId: newId, media: true });
-  assert.deepEqual(ok.storage.copies, [
-    ...[1, 2, 3].map(n => ["cause-campaign-v1-media", `public/${oldId}/${file(n)}`, `public/${newId}/${file(n)}`]),
-    ["cause-campaign-v1-beneficiary-proof", `normalized/${oldId}/${file(5)}`, `normalized/${newId}/${file(5)}`],
-  ]);
-  assert.deepEqual(ok.storage.removed, [], "the old files stay");
-  const inserted = ok.log.find(entry => entry[0] === "insert")?.[1] as Record<string, unknown>;
-  assert.equal(inserted.contract_id, IDS.v3);
-  assert.equal(inserted.status, "draft");
-  const update = ok.log.find(entry => entry[0] === "update")?.[1] as Record<string, unknown>;
-  assert.equal(update.status, "media_uploaded");
-  assert.ok((update.public_media as Array<{ path: string }>).every(item => item.path.startsWith(`public/${newId}/`)));
-  // Only the new row is ever updated; nothing is deleted.
-  const updateIndex = ok.log.findIndex(entry => entry[0] === "update");
-  assert.deepEqual(ok.log.slice(updateIndex).filter(entry => entry[0] === "eq" && entry[1] === "draft_id"), [["eq", "draft_id", newId]]);
-  assert.ok(!ok.log.some(entry => entry[0] === "delete"));
-  // A copy that fails midway removes what it copied and keeps the form only.
-  const failed = run(true);
-  assert.deepEqual(plain(await failed.drafts.copyCauseV2DraftToDeployment(ownerId, oldId, IDS.v2, IDS.v3)), { ok: true, draftId: newId, media: false });
-  assert.deepEqual(plain(failed.storage.removed), [["cause-campaign-v1-media", [`public/${newId}/${file(1)}`]]]);
-  assert.ok(!failed.log.some(entry => entry[0] === "update"));
-  // A prepared row is never copied.
-  const prepared = run();
-  row.status = "prepared";
-  assert.equal((await prepared.drafts.copyCauseV2DraftToDeployment(ownerId, oldId, IDS.v2, IDS.v3)).ok, false);
-  assert.ok(!prepared.log.some(entry => entry[0] === "insert"));
-  row.status = "media_uploaded";
+  const drafts = load("../lib/server/causeV1Drafts.ts", {
+    sharp: {}, "@/lib/supabase/admin": { createSupabaseAdmin: () => admin },
+    "@/lib/supabase/env": { SUPABASE_URL: origin, supabaseAdminConfigured: () => true },
+    "@/lib/server/confirmationIntent": { getConfirmationWallet: async () => ({ ownerId, address: wallet }) },
+    "@/lib/server/causeDeployments": preview().causes, "@/lib/server/stellar": { causeCampaignV1Id: () => IDS.v1 },
+  });
+  return { drafts, rows, log, storage };
+}
+
+test("PR-08 [C23]: resume after publish never copies the same Cause v2 draft again (no duplicate cause)", async () => {
+  const oldId = "44444444-4444-4444-8444-444444444444";
+  const table = memoryDrafts([draftWithFiles(oldId, "media_uploaded")]);
+  // The wizard, on the real draft module: the preview owner opens Create on v3 with no USDC draft yet.
+  const { api } = causeV1Actions({ registry: preview(), drafts: table.drafts });
+  const first = await api.causeV2ReadLatestDraft(ownerId, IDS.v3);
+  const copy = first.draft as Record<string, unknown>;
+  assert.equal(first.ok, true);
+  assert.equal(copy.status, "media_uploaded");
+  const copyId = String(copy.draftId);
+  assert.notEqual(copyId, oldId);
+  assert.equal(table.rows.length, 2);
+  // The copy launches on v3.
+  Object.assign(table.rows.find(row => row.draft_id === copyId)!, { status: "published", campaign_id: "1", transaction_hash: "f".repeat(64) });
+  // Back on Create: the old draft is not offered again, so no second copy and no second launch of the same cause.
+  const again = await api.causeV2ReadLatestDraft(ownerId, IDS.v3);
+  assert.deepEqual(plain(again), { ok: true, draft: null }, "the wizard starts a new draft");
+  assert.equal(table.rows.length, 2, "nothing was copied again");
+  assert.equal(table.log.filter(entry => entry[0] === "insert").length, 1);
+  assert.equal(table.storage.copies.length, 4, "the files were copied once");
+  // A link that names the old draft opens the launched cause instead.
+  const linked = await api.causeV2ReadDraft(ownerId, oldId, IDS.v3);
+  assert.equal(linked.status, "published");
+  assert.equal(linked.campaignId, "1");
+  assert.equal(table.rows.length, 2);
+  // The old row is exactly as it was.
+  assert.deepEqual(plain(table.rows.find(row => row.draft_id === oldId)), draftWithFiles(oldId, "media_uploaded"));
+});
+
+test("PR-08 [C23]: the copy keeps the old row and files, rebinds verified files to the new draft, is made once, and falls back to the form", async () => {
+  const oldId = "44444444-4444-4444-8444-444444444444";
+  const copy = (table: ReturnType<typeof memoryDrafts>) => (table.drafts.copyCauseV2DraftToDeployment as (...args: unknown[]) => Promise<Record<string, unknown>>)(
+    ownerId, oldId, IDS.v2, IDS.v3).then(plain);
+  const copyId = (memoryDrafts([]).drafts.causeV2DraftCopyId as unknown as (source: string, to: string) => string)(oldId, IDS.v3);
+  // A UUID every draft check accepts (version 8, RFC variant), derived from the source and the target only.
+  assert.match(copyId, /^[0-9a-f]{8}-[0-9a-f]{4}-8[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+  assert.notEqual(copyId, (memoryDrafts([]).drafts.causeV2DraftCopyId as unknown as (source: string, to: string) => string)(oldId, IDS.v2));
+  for (const status of ["media_uploaded", "prepared", "failed"]) {
+    const table = memoryDrafts([draftWithFiles(oldId, status)]);
+    assert.deepEqual(await copy(table), { ok: true, draftId: copyId, media: true, existing: false, status: "media_uploaded" }, status);
+    assert.deepEqual(table.storage.copies, [
+      ...[1, 2, 3].map(n => ["cause-campaign-v1-media", `public/${oldId}/${fileName(n)}`, `public/${copyId}/${fileName(n)}`]),
+      ["cause-campaign-v1-beneficiary-proof", `normalized/${oldId}/${fileName(5)}`, `normalized/${copyId}/${fileName(5)}`],
+    ], status);
+    assert.deepEqual(table.storage.removed, [], `${status}: the old files stay`);
+    const made = table.rows.find(row => row.draft_id === copyId)!;
+    assert.equal(made.contract_id, IDS.v3);
+    assert.equal(made.status, "media_uploaded");
+    assert.equal(made.metadata_json, null, `${status}: launch metadata is prepared again for v3, never copied`);
+    assert.ok((made.public_media as Array<{ path: string }>).every(item => item.path.startsWith(`public/${copyId}/`)));
+    assert.deepEqual(plain(table.rows.find(row => row.draft_id === oldId)), draftWithFiles(oldId, status), `${status}: the old row is untouched`);
+    // Asked again (any status of the copy): the same copy, nothing inserted or copied.
+    assert.deepEqual(await copy(table), { ok: true, draftId: copyId, media: false, existing: true, status: "media_uploaded" }, status);
+    assert.equal(table.rows.length, 2, status);
+    assert.equal(table.storage.copies.length, 4, status);
+    assert.ok(!table.log.some(entry => entry[0] === "delete"));
+  }
+  // A plain draft copies its form only.
+  const plainDraft = memoryDrafts([{ ...draftWithFiles(oldId, "draft"), public_media: [], beneficiary_proofs: [] }]);
+  assert.deepEqual(await copy(plainDraft), { ok: true, draftId: copyId, media: false, existing: false, status: "draft" });
+  assert.deepEqual(plainDraft.storage.copies, []);
+  // Two resumes at once: the second insert hits the primary key and uses the copy the first one made.
+  const raced = memoryDrafts([draftWithFiles(oldId, "media_uploaded")], { race: { draft_id: copyId, owner_id: ownerId, contract_id: IDS.v3,
+    creator_wallet: wallet, status: "draft", form_data: {} } });
+  assert.deepEqual(await copy(raced), { ok: true, draftId: copyId, media: false, existing: true, status: "draft" });
+  assert.equal(raced.rows.length, 2);
+  assert.deepEqual(raced.storage.copies, []);
+  // A file copy that fails midway removes what it copied and keeps the form only.
+  const failed = memoryDrafts([draftWithFiles(oldId, "media_uploaded")], { failCopyAfter: 1 });
+  assert.deepEqual(await copy(failed), { ok: true, draftId: copyId, media: false, existing: false, status: "draft" });
+  assert.deepEqual(plain(failed.storage.removed), [["cause-campaign-v1-media", [`public/${copyId}/${fileName(1)}`]]]);
+  assert.equal(failed.rows.find(row => row.draft_id === copyId)?.status, "draft");
+  // A launch in flight (submitted) or a published cause is never copied.
+  for (const status of ["submitted", "published"]) {
+    const refused = memoryDrafts([draftWithFiles(oldId, status)]);
+    assert.equal((await copy(refused)).ok, false, status);
+    assert.ok(!refused.log.some(entry => entry[0] === "insert"), status);
+  }
 });
 
 test("PR-08: the catalog projection takes the USDC goal shape only for the USDC deployment, exactly; XLM keeps netStroops", () => {
@@ -709,6 +833,18 @@ test("PR-08/PR-09: the screens take the asset from the server and keep XLM cause
   assert.match(screen, /t\("You send \{usdc\} USDC on Stellar Testnet\. Network fee up to \{fee\} XLM\."/);
   // The XLM review line is still the XLM one.
   assert.match(screen, /t\("You send \{xlm\} XLM on Stellar Testnet\. Network fee up to \{fee\} XLM\.", \{\n\s+xlm: formatXlmDisplay\(preview\.amountStroops, 7\)/);
+  // Every place that renders the cause detail passes the cause's asset, including the feedback and report sub-routes
+  // (where donors rate stages), so a USDC cause never falls back to XLM figures.
+  const detailRoute = source("../components/screens/CauseV2DetailRoute.tsx");
+  assert.match(detailRoute, /\{\.\.\.\(route\.deployment\.asset === "USDC" \? \{ asset: "USDC" as const \} : \{\}\)\}/);
+  for (const page of ["../app/cause/[id]/feedback/page.tsx", "../app/cause/[id]/report/page.tsx"])
+    assert.match(source(page), /return <CauseV2DetailRoute routeId=\{id\}/, page);
+  for (const path of ["../app/cause/[id]/page.tsx", "../components/screens/CauseV2DetailRoute.tsx", "../app/qa-cause-v1-detail/page.tsx"]) {
+    const code = source(path);
+    const elements = [...code.matchAll(/<CauseV2DetailScreen\b[\s\S]*?\/>/g)].map(match => match[0]);
+    assert.ok(elements.length > 0, path);
+    for (const element of elements) assert.match(element, /\basset[=:]|asset: "USDC"/, `${path} passes the asset`);
+  }
   const manage = source("../app/manage/[id]/[[...parts]]/page.tsx");
   assert.match(manage, /\{\.\.\.\(asset === "USDC" \? \{ asset, payoutUsdcWarning \} : \{\}\)\}/, "XLM manage screens get exactly the props they had");
   // #209's guards are replaced, not left behind.

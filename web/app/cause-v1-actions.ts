@@ -26,7 +26,7 @@ import { readCauseV1Operation, readPendingCauseV1Donation, readPendingCauseV1Ope
 import { publicCauseV1PublishedDetail } from "@/lib/server/causeCampaignV1";
 import { causeDeployment, causeDeploymentRole, causeV2DeploymentByContract, currentCauseDeployment,
   type CauseDeployment } from "@/lib/server/causeDeployments";
-import { ARCHIVED_CREATE, usdcGoalMatches, usdcLaunchSummary, usdcPayoutNote, usdcStageUnits } from "@/lib/server/causeUsdcLaunch";
+import { ARCHIVED_CREATE, USDC_CREATE_CLOSED, usdcGoalMatches, usdcLaunchSummary, usdcPayoutNote, usdcStageUnits } from "@/lib/server/causeUsdcLaunch";
 import type { CauseV1Campaign } from "@/lib/cause-campaign-v1";
 
 const MAX_DONATION_STROOPS = 9_223_372_036_854_775_807n;
@@ -223,12 +223,18 @@ export async function causeV1FinalizeMedia(ownerId: unknown, draftId: unknown, c
 }
 
 /**
- * [C1] Archive closure for new causes: a Cause v2-WASM deployment takes a new cause only while it is where this account
- * creates (`causeDeploymentRole` "current"). Checked at prepare and again at confirm, so a Cause v2 launch reviewed
- * before the switch is refused once this account creates in USDC. Never fires while the rollout is off.
+ * [C1] DESIGN §1.2: the rollout phase decides where new causes are created. A Cause v2-WASM launch goes ahead only on the
+ * deployment this account creates on right now (`currentCauseDeployment(ownerId)`), checked at prepare and again at
+ * confirm. So a Cause v2 launch reviewed before the switch is refused once this account creates in USDC, and a USDC
+ * launch from an old draft or tab is refused once the account is out of preview, or after a rollback. The deployment
+ * itself always comes from the draft or the review, never from "current"; current is only compared. While the rollout
+ * is off this is Cause v2 for everyone, so nothing changes there.
  */
-function refuseArchivedCreate(deployment: CauseDeployment, ownerId: string) {
-  if (causeDeploymentRole(deployment, ownerId) === "archive") throw new Error(ARCHIVED_CREATE);
+function refuseCreateElsewhere(deployment: CauseDeployment, ownerId: string) {
+  // In `default` with no USDC deployment this throws "Causes are temporarily unavailable." (no XLM fallback).
+  const current = currentCauseDeployment(ownerId);
+  if (current.contractId === deployment.contractId && causeDeploymentRole(deployment, ownerId) === "current") return;
+  throw new Error(deployment.asset === "XLM" ? ARCHIVED_CREATE : USDC_CREATE_CLOSED);
 }
 
 export async function causeV1PreparePublish(ownerId: unknown, draftId: unknown, contractIdValue?: unknown) {
@@ -240,7 +246,7 @@ export async function causeV1PreparePublish(ownerId: unknown, draftId: unknown, 
     const deployment = contractId === causeCampaignV1Id() ? null : causeV2DeploymentByContract(contractId);
     const version = deployment ? 2 : contractId === causeCampaignV1Id() ? 1 : 0;
     if (version === 0 || typeof contractId !== "string") throw new Error("Cause deployment is not configured.");
-    if (deployment) refuseArchivedCreate(deployment, wallet.ownerId);
+    if (deployment) refuseCreateElsewhere(deployment, wallet.ownerId);
     const target = deployment ? deploymentTarget(deployment) : causeV1Target();
     const usdc = target.asset === "USDC";
     const draft = await readCauseV1PublishDraft(wallet.ownerId, draftId, contractId);
@@ -1431,7 +1437,7 @@ export async function causeV2ConfirmPublish(intentId: string): Promise<PublishRe
       ? intent.payload as Record<string, unknown> : null;
     const deployment = causeV2DeploymentByContract(p?.contractId);
     if (!deployment?.contractId) throw new Error("The saved cause launch is invalid.");
-    refuseArchivedCreate(deployment, intent.ownerId);
+    refuseCreateElsewhere(deployment, intent.ownerId);
     return await submitPublish(intent, deployment.contractId, deploymentTarget(deployment));
   } catch (error) { return fail(error); }
 }
@@ -1449,12 +1455,17 @@ export async function causeV2CancelPublish(intentId: string) {
 }
 
 /**
- * [C23] Resume after this account starts creating in USDC: its Cause v2 (XLM) draft is never deleted. A `draft` or
- * `media_uploaded` one is copied to a new draft of the current deployment (the old row stays as it is), and that copy
- * is what the wizard continues. A `submitted` one is returned as it is, so the screen reconciles it on its own contract
- * first (causeV2ReconcilePublish uses the row's contract): a launch in flight is never duplicated on the new deployment.
- * `prepared` and `failed` rows are left alone (their review can no longer confirm on an archive) and the wizard starts
- * a new draft. Null when there is nothing to resume, or when `contractId` is not this account's USDC deployment.
+ * [C23] Resume after this account starts creating in USDC: its Cause v2 (XLM) draft is never deleted. A `draft`,
+ * `media_uploaded`, `prepared` or `failed` one is copied to a draft of the current deployment (the old row stays as it
+ * is), and that copy is what the wizard continues. A `prepared` review or a failed launch on Cause v2 can no longer be
+ * confirmed there ([C1] refuses it), so its form and verified files move on with the copy. A `submitted` one is returned
+ * as it is, so the screen reconciles it on its own contract first (causeV2ReconcilePublish uses the row's contract): a
+ * launch in flight is never duplicated on the new deployment.
+ *
+ * One copy per source, ever: the copy's draft id is derived from the source's (copyCauseV2DraftToDeployment), so once
+ * the copy exists it is found again instead of made again. When that copy has launched (published), the old draft is
+ * not offered any more and the wizard starts a new draft (or, for a link that names the old draft, opens the launched
+ * cause). Null when there is nothing to resume, or when `contractId` is not this account's USDC deployment.
  */
 async function resumedCauseV2Draft(ownerId: unknown, contractId: unknown, draftId: unknown) {
   try {
@@ -1467,9 +1478,11 @@ async function resumedCauseV2Draft(ownerId: unknown, contractId: unknown, draftI
     const found = !old.ok ? null : "draft" in old ? old.draft : old;
     if (!found) return null;
     if (found.status === "submitted") return { ...found, contractId: legacy.contractId, routeKey: legacy.key };
-    if (found.status !== "draft" && found.status !== "media_uploaded") return null;
+    if (!["draft", "media_uploaded", "prepared", "failed"].includes(String(found.status))) return null;
     const copied = await copyCauseV2DraftToDeployment(ownerId, found.draftId, legacy.contractId, target.contractId);
     if (!copied.ok) return null;
+    // Its copy already launched: the latest-draft resume starts fresh instead of offering the same cause again.
+    if (copied.existing && copied.status === "published" && draftId === null) return null;
     const draft = await readOwnedCauseV1Draft(ownerId, copied.draftId, target.contractId);
     return draft.ok ? draft : null;
   } catch { return null; }

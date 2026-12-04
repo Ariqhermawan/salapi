@@ -583,6 +583,11 @@ export const CAUSE_ORGANIZER_COPY = {
     "Galang dana di Testnet XLM sudah diarsipkan. Galang dana baru dibuat dalam USDC.",
     "Các mục đích trên Testnet XLM đã được lưu trữ. Mục đích mới được tạo bằng USDC.",
   ],
+  "New causes in USDC aren't open for this account right now. Start the cause again from Create cause.": [
+    "Hindi pa bukas para sa account na ito ang mga bagong fundraiser sa USDC. Simulan ulit ang fundraiser mula sa Gumawa ng fundraiser.",
+    "Galang dana baru dalam USDC belum dibuka untuk akun ini. Mulai lagi galang dananya dari Buat galang dana.",
+    "Hiện chưa mở tạo mục đích mới bằng USDC cho tài khoản này. Hãy bắt đầu lại mục đích từ Tạo mục đích.",
+  ],
   "Donors already gave more than this goal. Set a higher goal.": [
     "Mas malaki na ang naibigay ng mga donor kaysa sa layuning ito. Magtakda ng mas mataas na layunin.",
     "Donatur sudah memberi lebih dari target ini. Tetapkan target yang lebih tinggi.",

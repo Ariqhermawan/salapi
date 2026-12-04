@@ -45,6 +45,7 @@ export const CAUSE_USDC_NOTES = {
   enableUsdc: "Enable USDC",
   missingAccount: "Your payout wallet isn't on Stellar Testnet yet. Fund it and enable USDC before your first payout.",
   archivedCreate: "Causes on Testnet XLM are archived. New causes are created in USDC.",
+  usdcCreateClosed: "New causes in USDC aren't open for this account right now. Start the cause again from Create cause.",
 } as const;
 
 export const CAUSE_USDC_LINE_COPY = {

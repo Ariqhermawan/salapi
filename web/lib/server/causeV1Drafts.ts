@@ -840,12 +840,42 @@ function draftFileName(path: string, prefix: string) {
 }
 
 /**
- * [C23] Copy an unpublished Cause v2 (XLM) draft to a new draft of another Cause v2-WASM deployment (the USDC one) when
- * its owner resumes after the switch. Nothing is deleted: the old row and its files stay exactly as they are. Only
- * `draft` and `media_uploaded` rows are copied; a `prepared` or `submitted` row is reconciled on its own contract first.
- * The form is copied as saved. Verified photos and private proofs of a `media_uploaded` row are copied into the new
- * draft's own folders (paths are bound to the draft id), byte for byte, so their hashes still hold; if any copy fails,
- * the copies are removed and the new draft keeps the form only (the wizard asks for the photos again).
+ * [C23] The draft id the copy of `sourceDraftId` gets on `toContractId`: derived from both (a UUIDv8 of their SHA-256),
+ * so a source has at most one copy per deployment, ever. It is the record of the copy: no column marks the old row, and
+ * the primary key refuses a second copy even when two resumes race.
+ */
+export function causeV2DraftCopyId(sourceDraftId: string, toContractId: string) {
+  const bytes = createHash("sha256").update(`salapi:cause-draft-copy:1:${sourceDraftId.toLowerCase()}:${toContractId}`).digest().subarray(0, 16);
+  bytes[6] = (bytes[6] & 0x0f) | 0x80;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = bytes.toString("hex");
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
+/** The copy of a source draft on `toContractId`, when it exists (any status, including launched). */
+async function existingDraftCopy(admin: ReturnType<typeof createSupabaseAdmin>, copyId: string, ownerId: string, toContractId: string) {
+  const { data, error } = await admin.from(V2_TABLE).select("draft_id,status").eq("draft_id", copyId).eq("owner_id", ownerId)
+    .eq("contract_id", toContractId).maybeSingle();
+  if (error) throw new Error("The cause draft could not be read.");
+  const row = object(data);
+  return row && row.draft_id === copyId && typeof row.status === "string" ? { draftId: copyId, status: row.status } : null;
+}
+
+/**
+ * [C23] Copy an unpublished Cause v2 (XLM) draft to a draft of another Cause v2-WASM deployment (the USDC one) when its
+ * owner resumes after the switch. Nothing is deleted: the old row and its files stay exactly as they are. `draft`,
+ * `media_uploaded`, `prepared` and `failed` rows are copied (a Cause v2 review or failed launch can no longer confirm
+ * there, [C1]); a `submitted` row is in flight and is reconciled on its own contract instead, never copied.
+ *
+ * Copied once: the copy's id is `causeV2DraftCopyId(source, target)`. When it already exists, in any status, it is
+ * returned with `existing: true` and nothing is inserted or copied again, so a launched copy can never be followed by a
+ * second copy of the same source (a duplicate cause).
+ *
+ * The form is copied as saved. Verified photos and private proofs (any status past `draft`) are copied into the new
+ * draft's own folders (paths are bound to the draft id), byte for byte, so their hashes still hold, and the copy starts
+ * at `media_uploaded`; launch metadata is never copied (Create prepares it again for the new deployment). If any file
+ * copy fails, the files copied so far are removed and the new draft keeps the form only (the wizard asks for the photos
+ * again).
  */
 export async function copyCauseV2DraftToDeployment(expectedOwnerId: unknown, draftIdValue: unknown,
   fromContractIdValue: unknown, toContractIdValue: unknown) {
@@ -858,15 +888,24 @@ export async function copyCauseV2DraftToDeployment(expectedOwnerId: unknown, dra
     const to = causeV2DeploymentByContract(toContractIdValue);
     if (!from?.contractId || !to?.contractId || from.contractId === to.contractId) throw new Error("Cause deployment is not configured.");
     const row = await draftRow(draftIdValue, wallet.ownerId, from.contractId);
-    if (row.creator_wallet !== wallet.address || (row.status !== "draft" && row.status !== "media_uploaded"))
+    if (row.creator_wallet !== wallet.address || !["draft", "media_uploaded", "prepared", "failed"].includes(String(row.status)))
       throw new Error("This cause draft cannot be continued here.");
-    const formData = sanitizeDraftForm(row.form_data);
     const { admin, origin } = adminOrThrow();
-    const { data, error } = await admin.from(V2_TABLE).insert({ owner_id: wallet.ownerId, contract_id: to.contractId,
+    const copyId = causeV2DraftCopyId(draftIdValue, to.contractId);
+    const earlier = await existingDraftCopy(admin, copyId, wallet.ownerId, to.contractId);
+    if (earlier) return { ok: true as const, draftId: copyId, media: false, existing: true as const, status: earlier.status };
+    const formData = sanitizeDraftForm(row.form_data);
+    const { data, error } = await admin.from(V2_TABLE).insert({ draft_id: copyId, owner_id: wallet.ownerId, contract_id: to.contractId,
       creator_wallet: wallet.address, status: "draft", form_data: formData }).select("draft_id").single();
-    if (error || typeof data?.draft_id !== "string" || !UUID.test(data.draft_id)) throw new Error("The cause draft could not be saved.");
-    const draftId = data.draft_id;
-    if (row.status !== "media_uploaded") return { ok: true as const, draftId, media: false };
+    if (error) {
+      // Another resume made the copy first (primary key): use it, never a second one.
+      const raced = (error as { code?: unknown }).code === "23505" ? await existingDraftCopy(admin, copyId, wallet.ownerId, to.contractId) : null;
+      if (raced) return { ok: true as const, draftId: copyId, media: false, existing: true as const, status: raced.status };
+      throw new Error("The cause draft could not be saved.");
+    }
+    if (data?.draft_id !== copyId) throw new Error("The cause draft could not be saved.");
+    const draftId = copyId;
+    if (row.status === "draft") return { ok: true as const, draftId, media: false, existing: false as const, status: "draft" };
     try {
       const media = publishedMedia(row.public_media, origin, draftIdValue);
       const proofs = publishedProofs(row.beneficiary_proofs, origin, draftIdValue);
@@ -904,14 +943,14 @@ export async function copyCauseV2DraftToDeployment(expectedOwnerId: unknown, dra
       if (updated.error || updated.data?.draft_id !== draftId) throw new Error("The copied cause files could not be saved.");
       copiedPublic.length = 0;
       copiedPrivate.length = 0;
-      return { ok: true as const, draftId, media: true };
+      return { ok: true as const, draftId, media: true, existing: false as const, status: "media_uploaded" };
     } catch {
       // The new draft keeps the form; its photos are asked for again. Copies no row references are removed.
       await Promise.all([
         copiedPublic.length ? admin.storage.from(PUBLIC_BUCKET).remove(copiedPublic) : Promise.resolve(null),
         copiedPrivate.length ? admin.storage.from(PRIVATE_BUCKET).remove(copiedPrivate) : Promise.resolve(null),
       ]).catch(() => undefined);
-      return { ok: true as const, draftId, media: false };
+      return { ok: true as const, draftId, media: false, existing: false as const, status: "draft" };
     }
   } catch (error) {
     return { ok: false as const, error: error instanceof Error ? error.message : "The cause draft could not be continued." };
