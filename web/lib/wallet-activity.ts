@@ -167,10 +167,12 @@ export function activityStroopsToXlm(value: string): string {
 
 /** A movement's amount as a person reads it, from its own asset, split into the figure and the unit written after it.
  *  - USDC is dollars ("$" is one Circle Testnet USDC, owner rule): exact, with no "≈", no unit after it and never an
- *    XLM figure or a market quote. `"list"` (Activity rows, the Inbox, cards, posters) is to the cent, half-up, always
- *    two decimals ("$12.50", "< $0.01" for less than a cent); `"exact"` (receipts) keeps every unit ("$0.0000001").
+ *    XLM figure or a market quote. `"list"` (Activity rows, the Inbox, cards, posters) is to the cent, toward zero
+ *    (never more than moved), always two decimals ("$12.50", "< $0.01" for less than a cent); `"exact"` (receipts)
+ *    keeps every unit ("$0.0000001").
  *  - XLM is unchanged: the exact figure and its unit ("12.5", "XLM"), on lists and receipts alike.
- *  The sign is the caller's ("+" received, "−" sent). Display only; the units stay an integer string. */
+ *  The sign is the caller's ("+" received, "−" sent), through `signedAmountFigure`. Display only; the units stay an
+ *  integer string. */
 export type ActivityAmountParts = { figure: string; unit: string | null };
 export function activityAmountParts(item: { amountStroops: string; asset: Pick<WalletActivityAsset, "code"> },
   mode: "list" | "exact" = "list"): ActivityAmountParts {
@@ -181,6 +183,18 @@ export function activityAmountParts(item: { amountStroops: string; asset: Pick<W
     catch { return { figure: mode === "exact" ? formatUsdcExact(0n) : formatUsdcList(0n), unit: null }; }
   }
   return { figure: activityStroopsToXlm(item.amountStroops), unit: item.asset.code };
+}
+
+/** A figure with its direction sign: "+$12.50", "−10.5". A sub-cent list figure ("< $0.01") takes no sign, because
+ *  "+< $0.01" does not read as an amount; the row's kind ("Received", "Sent") already says the direction. */
+export function signedAmountFigure(sign: "+" | "−", figure: string): string {
+  return figure.startsWith("<") ? figure : `${sign}${figure}`;
+}
+
+/** A sub-cent figure ("< $0.01") as words for a screen reader, given the locale's "less than {amount}"; any other
+ *  figure is returned as it is. */
+export function spokenAmountFigure(figure: string, lessThan: (amount: string) => string): string {
+  return figure.startsWith("< ") ? lessThan(figure.slice(2)) : figure;
 }
 
 /** `activityAmountParts` as one string: "$12.50" for USDC, "12.5 XLM" for XLM. */

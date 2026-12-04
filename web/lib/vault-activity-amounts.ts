@@ -7,8 +7,9 @@ import { formatUsdcExact, formatUsdcList } from "./usdc-money.ts";
 // integer strings and BigInt the whole way.
 //
 // Every figure is written from the vault's own asset. XLM (the legacy vault, the default) reads "205.23 XLM" as it
-// always has. USDC (the USDC vault) is dollars, exactly: "$205.23" on a row, every unit on the tooltip, with no "≈"
-// and never an XLM figure or a market quote in its place ("$" is one Circle Testnet USDC, owner rule).
+// always has. USDC (the USDC vault) is dollars, exactly: "$205.23" on a row and a partner share, to the cent toward
+// zero (never more than moved or held), every unit on the tooltip, with no "≈" and never an XLM figure or a market
+// quote in its place ("$" is one Circle Testnet USDC, owner rule).
 
 const STROOPS = /^(?:0|[1-9]\d{0,38})$/;
 
@@ -20,11 +21,12 @@ function rowFigure(amount: string | bigint, asset: VaultAsset): string {
   return asset === "USDC" ? formatUsdcList(amount) : `${formatXlmDisplay(amount)} XLM`;
 }
 
-/** "+205.23 XLM" or "−2.00 XLM" (USDC: "+$205.23", "−$2.00") for an Activity row; null when the amount is not an
- *  integer amount of seven-decimal units. */
+/** "+205.23 XLM" or "−2.00 XLM" (USDC: "+$205.23", "−$2.00", and "< $0.01" with no sign below a cent) for an Activity
+ *  row; null when the amount is not an integer amount of seven-decimal units. */
 export function vaultRowAmount(stroops: string | null | undefined, direction: "in" | "out", asset: VaultAsset = "XLM"): string | null {
   if (typeof stroops !== "string" || !STROOPS.test(stroops)) return null;
-  return `${direction === "in" ? "+" : "−"}${rowFigure(stroops, asset)}`;
+  const figure = rowFigure(stroops, asset);
+  return figure.startsWith("<") ? figure : `${direction === "in" ? "+" : "−"}${figure}`;
 }
 
 /** The exact figure behind a rounded row, for its tooltip: "2.0000001 XLM" (USDC: "$2.0000001"). */

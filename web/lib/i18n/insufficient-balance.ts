@@ -57,6 +57,16 @@ export const INSUFFICIENT_BALANCE_COPY = {
     "Stellar Testnet tidak menerima transaksi ini. Tinjau lalu coba lagi.",
     "Stellar Testnet không chấp nhận giao dịch này. Hãy xem lại và thử lại.",
   ],
+  "Your USDC balance was too low when this was submitted. Nothing was moved.": [
+    "Kulang ang USDC balance mo nang ipadala ito. Walang nailipat.",
+    "Saldo USDC kamu tidak cukup saat ini dikirim. Tidak ada yang berpindah.",
+    "Số dư USDC của bạn không đủ khi gửi giao dịch này. Chưa có gì được chuyển.",
+  ],
+  "Your XLM did not cover the Stellar network fee when this was submitted. Nothing was moved. Add XLM to continue.": [
+    "Hindi sapat ang XLM mo para sa Stellar network fee nang ipadala ito. Walang nailipat. Magdagdag ng XLM para magpatuloy.",
+    "XLM kamu tidak cukup untuk biaya jaringan Stellar saat ini dikirim. Tidak ada yang berpindah. Tambahkan XLM untuk melanjutkan.",
+    "XLM của bạn không đủ trả phí mạng Stellar khi gửi giao dịch này. Chưa có gì được chuyển. Hãy thêm XLM để tiếp tục.",
+  ],
   "A USDC trustline this transfer needs is missing or not authorized. Nothing was moved.": [
     "Wala o hindi awtorisado ang USDC trustline na kailangan ng transfer na ito. Walang nailipat.",
     "Trustline USDC yang dibutuhkan transfer ini tidak ada atau belum diotorisasi. Tidak ada yang berpindah.",

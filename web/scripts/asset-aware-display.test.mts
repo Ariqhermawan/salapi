@@ -8,7 +8,7 @@ import * as marketPrices from "../lib/market-prices.ts";
 import * as usdcMoney from "../lib/usdc-money.ts";
 import {
   USDC_ACTIVITY_ASSET, XLM_ACTIVITY_ASSET, activityAmountParts, activityAmountText, activityStroopsToXlm, activityUsdcEquivalent,
-  causeDonationSplit, type WalletActivityItem,
+  causeDonationSplit, signedAmountFigure, spokenAmountFigure, type WalletActivityItem,
 } from "../lib/wallet-activity.ts";
 import { sumStroops, vaultExactAmount, vaultRowAmount, vaultShareLabel } from "../lib/vault-activity-amounts.ts";
 import { transferShareAmount } from "../lib/transfer-share.ts";
@@ -49,11 +49,14 @@ test("an XLM movement reads exactly as before: the exact figure and its unit, on
 
 test("a USDC movement is exact dollars: to the cent on lists, every unit on receipts, never a unit, an estimate or XLM", () => {
   const usdc = (amountStroops: string, mode: "list" | "exact") => activityAmountText({ amountStroops, asset: USDC_ACTIVITY_ASSET }, mode);
-  // Lists: two decimals, half-up, grouped; "< $0.01" for a real movement below a cent (never "$0.00").
+  // Lists: two decimals, toward zero (never more than moved), grouped; "< $0.01" for a real movement below a cent.
   assert.equal(usdc("1000000000", "list"), "$100.00");
   assert.equal(usdc("102500000", "list"), "$10.25");
   assert.equal(usdc("4461538462", "list"), "$446.15");
-  assert.equal(usdc("4461550000", "list"), "$446.16", "half a cent rounds up");
+  assert.equal(usdc("4461550000", "list"), "$446.15", "half a cent is not rounded up");
+  assert.equal(usdc("4461599999", "list"), "$446.15");
+  // Receiving 0.015 USDC shows $0.01, never $0.02.
+  assert.equal(usdc("150000", "list"), "$0.01");
   assert.equal(usdc("12345678900000", "list"), "$1,234,567.89");
   assert.equal(usdc("1", "list"), "< $0.01");
   assert.equal(usdc("99999", "list"), "< $0.01");
@@ -72,7 +75,8 @@ test("a USDC movement is exact dollars: to the cent on lists, every unit on rece
   for (const bad of ["", "-1", "1.5", "abc", "1".repeat(41)]) assert.equal(usdc(bad, "list"), "$0.00", bad);
   // The poster is the list figure, never "10 USDC", and never reads a quote.
   assert.equal(transferShareAmount({ amountStroops: "100000000", asset: USDC_ACTIVITY_ASSET }, "$9.99"), "$10.00");
-  assert.equal(transferShareAmount({ amountStroops: "123456789", asset: USDC_ACTIVITY_ASSET }, null), "$12.35");
+  assert.equal(transferShareAmount({ amountStroops: "123456789", asset: USDC_ACTIVITY_ASSET }, null), "$12.34", "never more than moved");
+  assert.equal(transferShareAmount({ amountStroops: "150000", asset: USDC_ACTIVITY_ASSET }, null), "$0.01");
   // No current equivalent is ever made for a USDC movement.
   assert.equal(activityUsdcEquivalent("100000000", USDC_ACTIVITY_ASSET, fresh as never), null);
 });
@@ -116,6 +120,32 @@ test("a cause with no asset (every cause today) or with XLM reads exactly as bef
   assert.deepEqual(plain(amounts.causeTickerAmount("250000000", null)), { text: "25.00 XLM", estimate: false });
 });
 
+test("held and raised USDC totals round toward zero: $99.995 raised is $99.99 and never a full $100.00 bar", () => {
+  const cause = { netTotal: "999950000", goal: "1000000000", goalUsdCents: 10_000, asset: "USDC" as const };
+  const detail = plain(amounts.causeAmountDisplay(cause, null));
+  assert.deepEqual(detail, { raisedCents: 9_999, targetCents: 10_000, raisedDisplay: "$99.99", targetDisplay: "$100.00" });
+  assert.ok(detail.raisedCents < detail.targetCents, "the bar is not full");
+  const card = plain(amounts.causeCardAmounts(cause, null));
+  assert.equal(card.raisedDisplay, "99.99 USDC"); assert.equal(card.raisedCents, 9_999); assert.equal(card.targetDisplay, "100.00");
+  // Exactly the goal is the goal.
+  assert.equal(amounts.causeAmountDisplay({ ...cause, netTotal: "1000000000" }, null).raisedCents, 10_000);
+});
+
+test("a sub-cent list figure takes no sign, and is spoken as \"less than $0.01\"", () => {
+  assert.equal(signedAmountFigure("+", "< $0.01"), "< $0.01");
+  assert.equal(signedAmountFigure("−", "< $0.01"), "< $0.01");
+  assert.equal(signedAmountFigure("+", "$0.01"), "+$0.01");
+  assert.equal(signedAmountFigure("−", "12.5"), "−12.5", "XLM figures keep their sign");
+  const lessThan = (amount: string) => `less than ${amount}`;
+  assert.equal(spokenAmountFigure("< $0.01", lessThan), "less than $0.01");
+  assert.equal(spokenAmountFigure("+$12.50", lessThan), "+$12.50");
+  // Every XLM figure on a row keeps its sign exactly as before.
+  for (const amount of AMOUNTS) {
+    const figure = activityAmountParts({ amountStroops: amount, asset: XLM_ACTIVITY_ASSET }).figure;
+    assert.equal(signedAmountFigure("+", figure), `+${figure}`, amount);
+  }
+});
+
 test("a USDC cause is exact dollars: no ≈, raisedEstimate false, never an XLM fallback, and the quote is never read", () => {
   const cause = { netTotal: "8620700000", goal: "15400000000", goalUsdCents: 154_000, asset: "USDC" as const };
   for (const prices of [fresh, stale, null, untouchable]) {
@@ -125,6 +155,7 @@ test("a USDC cause is exact dollars: no ≈, raisedEstimate false, never an XLM 
     // The prototype's own cards are USDC causes: "862.07 USDC" raised of "1,540.00", now exact.
     assert.deepEqual(card, { raisedCents: 86_207, targetCents: 154_000, raisedDisplay: "862.07 USDC", targetDisplay: "1,540.00", raisedEstimate: false });
     assert.deepEqual(plain(amounts.causeTickerAmount("52500000", prices as never, "USDC")), { text: "$5.25", estimate: false });
+    assert.deepEqual(plain(amounts.causeTickerAmount("52599999", prices as never, "USDC")), { text: "$5.25", estimate: false }, "toward zero");
     assert.deepEqual(plain(amounts.causeTickerAmount("50000000", prices as never, "USDC")), { text: "$5.00", estimate: false }, "two decimals on a list");
     for (const figure of [detail.raisedDisplay, detail.targetDisplay, card.raisedDisplay, card.targetDisplay]) assert.doesNotMatch(String(figure), /≈|XLM/);
   }
@@ -149,10 +180,17 @@ test("Disaster Vault rows: XLM by default exactly as before, USDC in exact dolla
   // USDC: the row to the cent, the tooltip exact, the share in dollars; no unit, no estimate.
   assert.equal(vaultRowAmount("2052307692", "in", "USDC"), "+$205.23");
   assert.equal(vaultRowAmount("20000001", "out", "USDC"), "−$2.00");
-  assert.equal(vaultRowAmount("1", "in", "USDC"), "+< $0.01");
+  // Below a cent: no sign in front of "< $0.01".
+  assert.equal(vaultRowAmount("1", "in", "USDC"), "< $0.01");
+  assert.equal(vaultRowAmount("99999", "out", "USDC"), "< $0.01");
+  // Toward zero, never more than moved or held: a row and a partner share.
+  assert.equal(vaultRowAmount("150000", "in", "USDC"), "+$0.01");
+  assert.equal(vaultShareLabel(999950000n, 999950000n, "and", "USDC"), "$99.99");
   assert.equal(vaultExactAmount("20000001", "USDC"), "$2.0000001");
-  assert.equal(vaultShareLabel(15650156846n, 15650156847n, "and", "USDC"), "$1,565.02");
-  assert.equal(vaultShareLabel(10000000n, 10050001n, "dan", "USDC"), "$1.00 dan $1.01");
+  // Shares round toward zero: 1,565.0156846 USDC each is $1,565.01, never more than the partner receives.
+  assert.equal(vaultShareLabel(15650156846n, 15650156847n, "and", "USDC"), "$1,565.01");
+  assert.equal(vaultShareLabel(10000000n, 10050001n, "dan", "USDC"), "$1.00", "1.0050001 is $1.00, the same figure");
+  assert.equal(vaultShareLabel(10000000n, 10100000n, "dan", "USDC"), "$1.00 dan $1.01");
   for (const bad of [null, undefined, "", "-1", "1.5", "01"]) assert.equal(vaultRowAmount(bad as string | null, "in", "USDC"), null);
   assert.equal(sumStroops(["10000000", "10000001", null, "bad"]), "20000001");
 });

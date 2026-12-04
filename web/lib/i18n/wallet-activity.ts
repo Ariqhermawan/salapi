@@ -98,6 +98,8 @@ const copy = {
   noTopups: ["No top ups yet", "Wala pang top up", "Belum ada isi saldo", "Chưa có lần nạp nào"],
   noWithdrawals: ["No withdrawals yet", "Wala pang withdrawal", "Belum ada penarikan", "Chưa có khoản rút nào"],
   showAllActivity: ["Show all activity", "Ipakita ang lahat ng activity", "Tampilkan semua aktivitas", "Hiện tất cả hoạt động"],
+  // Spoken form of a sub-cent amount ("< $0.01") on an Activity card.
+  lessThan: ["less than {amount}", "mas mababa sa {amount}", "kurang dari {amount}", "dưới {amount}"],
 } as const;
 
 export function activityCopy(locale: Locale | undefined) {

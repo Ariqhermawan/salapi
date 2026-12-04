@@ -7,7 +7,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { RiArrowDownLine, RiArrowLeftDownLine, RiArrowUpLine, RiDoorLockBoxLine, RiGroupLine, RiHandHeartLine, RiSafe2Line, RiSendPlaneLine, RiWalletLine } from "@remixicon/react";
 import { readWalletActivity } from "@/lib/ui/wallet-activity-read";
 import { watchWalletActivity } from "@/lib/ui/watchWalletActivity";
-import { activityAmountParts, activityUsdcEquivalent, filterWalletActivity, walletActivityDetailHref, type WalletActivityFilter, type WalletActivityIdentity, type WalletActivityItem } from "@/lib/wallet-activity";
+import { activityAmountParts, activityUsdcEquivalent, filterWalletActivity, signedAmountFigure, spokenAmountFigure, walletActivityDetailHref, type WalletActivityFilter, type WalletActivityIdentity, type WalletActivityItem } from "@/lib/wallet-activity";
 import { newestNotice, noteInboxLatest } from "@/lib/inbox";
 import { cardKindLabel, cardSide, purposeName, receiptKind } from "@/lib/activity-receipt";
 import { receiptCopy } from "@/lib/i18n/activity-receipts";
@@ -466,12 +466,14 @@ export default function ActivityScreen() {
                           const identityName = purpose ?? (counterparty ? counterpartName : m("On-chain wallet activity"));
                           // From the row's own asset: XLM keeps its exact figure and unit ("−10.5 XLM"), USDC is
                           // dollars to the cent ("+$100.00") with no unit after it and no market estimate.
+                          // A sub-cent figure ("< $0.01") takes no sign, and is spoken as "less than $0.01".
                           const amountParts = activityAmountParts(receipt, "list");
-                          const native = `${amountSign}${amountParts.figure}`;
+                          const native = signedAmountFigure(amountSign, amountParts.figure);
+                          const spoken = spokenAmountFigure(native, amount => h("lessThan", { amount }));
                           const detailHref = walletActivityDetailHref(receipt);
                           const cardProps = {
                             className: `${styles.receiptButton} ${styles.transferButton} ${styles.activityCard}`,
-                            "aria-label": `${kindLabel}. ${identitySide ? `${identitySide} ` : ""}${identityName}. ${freshUsd ? `≈ ${amountSign}${freshUsd}, ` : ""}${native}${amountParts.unit ? ` ${amountParts.unit}` : ""}. ${h("viewDetails")}`,
+                            "aria-label": `${kindLabel}. ${identitySide ? `${identitySide} ` : ""}${identityName}. ${freshUsd ? `≈ ${amountSign}${freshUsd}, ` : ""}${spoken}${amountParts.unit ? ` ${amountParts.unit}` : ""}. ${h("viewDetails")}`,
                             "data-activity-receipt-trigger": receipt.id,
                             "data-cover": campaignCover ? "" : undefined,
                             style: campaignCover ? { backgroundImage: `linear-gradient(90deg, color-mix(in srgb, var(--sl-surface) 92%, transparent), color-mix(in srgb, var(--sl-surface) 78%, transparent)), url("${campaignCover}")` } : undefined,

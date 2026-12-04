@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { xdr } from "@stellar/stellar-sdk";
 import { BALANCE_MESSAGES, BALANCE_UNAVAILABLE, INSUFFICIENT_BALANCE, NETWORK_FEE_ESTIMATE_STROOPS, balanceUnavailableResult, insufficientBalanceResult,
   isBalanceUnavailable, isInsufficientBalance, limitAmount, limitLabel, rawStellarText, spendLimit, spendShortfall, stellarBalanceFailure,
-  stellarFailure, submitFailure, unknownFeeShortfall, usdCentsFloor, USDC_TRUSTLINE_REFUSED, isUsdcTrustlineRefused, xlmCeil2, xlmFloor2 } from "../lib/spend-check.ts";
+  stellarFailure, submitFailure, unknownFeeShortfall, usdCentsFloor, USDC_BALANCE_REFUSED, USDC_TRUSTLINE_REFUSED, isUsdcBalanceRefused, isUsdcTrustlineRefused,
+  xlmCeil2, xlmFloor2 } from "../lib/spend-check.ts";
 import { transactionResultCodes } from "../lib/stellar-result-codes.ts";
 import { INSUFFICIENT_BALANCE_COPY, balanceMessage, balanceText } from "../lib/i18n/insufficient-balance.ts";
 
@@ -132,7 +133,39 @@ test("a direct Stellar Asset Contract call (USDC Send) also names a missing trus
     assert.deepEqual(stellarFailure(text, { sac: true }), { ok: false, error: BALANCE_MESSAGES.rejected });
     assert.deepEqual(stellarFailure(text), { ok: false, error: BALANCE_MESSAGES.rejected });
   }
-  assert.ok(isInsufficientBalance(stellarFailure("HostError: Error(Contract, #10)", { sac: "direct" })));
+  // #10 is the SAC's own balance error: on a direct call that is the USDC amount, typed as USDC, never the XLM answer.
+  assert.deepEqual(stellarFailure("HostError: Error(Contract, #10)", { sac: "direct" }),
+    { ok: false, code: USDC_BALANCE_REFUSED, asset: "USDC", reason: "balance", error: BALANCE_MESSAGES.usdcBalance });
+  assert.ok(isInsufficientBalance(stellarFailure("HostError: Error(Contract, #10)", { sac: true })), "the native SAC keeps the XLM answer");
+});
+
+test("a direct SAC call never gets the XLM insufficient_balance answer: USDC names the asset that was short", () => {
+  // The USDC amount: the SAC's balance error, an underfunded operation, or the host's balance text.
+  for (const text of ["HostError: Error(Contract, #10)", "op_underfunded", "paymentUnderfunded",
+    "HostError: resulting balance is not within the allowed range", failed(xdr.TransactionResultResult.txFailed([underfunded]))]) {
+    for (const result of [stellarFailure(text, { sac: "direct" }), submitFailure(text, { sac: "direct", amountStroops: XLM, feeStroops: FEE, balance })]) {
+      assert.ok(isUsdcBalanceRefused(result), text);
+      assert.equal(isInsufficientBalance(result), false, text);
+      assert.equal(result.reason, "balance", text);
+      assert.equal(result.error, BALANCE_MESSAGES.usdcBalance, text);
+    }
+  }
+  // The XLM side: the transaction could not pay its fee, or a reserve. Never "Your balance was too low".
+  for (const text of ["tx_insufficient_balance", "txInsufficientBalance", failed(xdr.TransactionResultResult.txInsufficientBalance()), "op_low_reserve"]) {
+    for (const result of [stellarFailure(text, { sac: "direct" }), submitFailure(text, { sac: "direct", amountStroops: XLM, feeStroops: FEE, balance: null })]) {
+      assert.ok(isUsdcBalanceRefused(result), text);
+      assert.equal(isInsufficientBalance(result), false, text);
+      assert.equal(result.reason, "fee", text);
+      assert.equal(result.error, BALANCE_MESSAGES.usdcFee, text);
+      assert.notEqual(result.error, BALANCE_MESSAGES.submitted);
+      assert.match(result.error, /XLM.*network fee.*Add XLM/);
+    }
+  }
+  // The XLM flows are unchanged: the same texts on the native SAC or a contract are the XLM answers.
+  assert.ok(isInsufficientBalance(stellarFailure("txInsufficientBalance", { sac: true })));
+  const reserve = stellarFailure("op_low_reserve");
+  assert.ok(isInsufficientBalance(reserve) && reserve.reason === "reserve");
+  assert.equal(isUsdcBalanceRefused(stellarFailure("HostError: Error(Contract, #10)", { sac: true })), false);
 });
 
 test("a failed direct SAC call never runs the one-balance XLM rule: its amount is USDC, not stroops", () => {

@@ -21,8 +21,9 @@ export type CauseAmounts = {
 const UNITS = /^(?:0|[1-9]\d{0,38})$/;
 /** USDC units as a figure: the units when they are a valid amount, else 0 (a malformed figure never becomes NaN). */
 const usdcUnits = (value: string): bigint => typeof value === "string" && UNITS.test(value) ? BigInt(value) : 0n;
-/** Whole cents of USDC units, half-up, as the number a progress bar or a card figure needs. Display only. */
-const usdcCents = (value: string): number => Number(usdcUnitsToCents(usdcUnits(value), "half-up"));
+/** Whole cents of USDC units, rounded toward zero (never more than raised or set), as the number a progress bar or a
+ *  card figure needs: $99.995 raised is 9,999 cents, so it never fills a $100.00 bar. Display only. */
+const usdcCents = (value: string): number => Number(usdcUnitsToCents(usdcUnits(value), "floor"));
 
 /**
  * A USDC cause, exactly: one USDC is $1, so the figures are the on-chain units in dollars, with no "≈", no market
@@ -89,7 +90,7 @@ function cardFigure(cents: number): string {
 export function causeCardAmounts(cause: CauseAmounts, prices: MarketPriceResult | null) {
   if (cause.asset === "USDC") {
     // The prototype's own cards are USDC causes, so a USDC cause reads exactly as they do ("862.07 USDC", "1,540.00"),
-    // now exact: to the cent, half-up, "< 0.01 USDC" below a cent, and no estimate to announce.
+    // now exact: to the cent, toward zero (never more than raised), "< 0.01 USDC" below a cent, and no estimate to announce.
     const amounts = usdcCauseDisplay(cause);
     const raised = usdcUnits(cause.netTotal);
     return {

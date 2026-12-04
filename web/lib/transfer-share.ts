@@ -35,7 +35,7 @@ export function transferShareInitials(name: string): string {
 
 /**
  * The amount a transfer poster and its message show, from the movement's own asset ([C16]):
- * - USDC is dollars to the cent, exactly ("$10.00", formatUsdcList): never "10 USDC" and never an estimate;
+ * - USDC is dollars to the cent, toward zero ("$10.00", formatUsdcList): never "10 USDC", never an estimate, never more than moved;
  * - XLM is unchanged: the receipt's current market estimate ("≈ $10.00") when it has one, else the exact XLM.
  * `marketAmount` is the XLM receipt's formatted USD estimate ("$10.00") or null; a USDC movement never reads it.
  */

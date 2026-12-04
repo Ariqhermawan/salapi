@@ -9,8 +9,8 @@ import * as usdcSpend from "../lib/usdc-spend-check.ts";
 import * as balanceCopy from "../lib/i18n/insufficient-balance.ts";
 import type { Locale } from "../lib/i18n/config.ts";
 
-const { BALANCE_MESSAGES, BALANCE_UNAVAILABLE, NETWORK_FEE_ESTIMATE_STROOPS, USDC_TRUSTLINE_REFUSED, isBalanceUnavailable, isInsufficientBalance,
-  isUsdcTrustlineRefused } = spendCheck;
+const { BALANCE_MESSAGES, BALANCE_UNAVAILABLE, NETWORK_FEE_ESTIMATE_STROOPS, USDC_BALANCE_REFUSED, USDC_TRUSTLINE_REFUSED, isBalanceUnavailable,
+  isInsufficientBalance, isUsdcBalanceRefused, isUsdcTrustlineRefused } = spendCheck;
 const { USDC_BALANCE_MESSAGES, USDC_BALANCE_UNAVAILABLE, USDC_SHORTFALL, isUsdcBalanceUnavailable, isUsdcShortfall, usdcBalanceUnavailableResult,
   usdcShortfallCopy, usdcShortfallResult, usdcSpendCheck, usdcSpendingFromResponse, usdcSubmitFailure, validUsdcSpending } = usdcSpend;
 const { INSUFFICIENT_BALANCE_COPY, balanceText } = balanceCopy;
@@ -198,6 +198,31 @@ test("when the lines cannot be read again, a direct SAC #13 or #11 is still type
     { ok: false, error: BALANCE_MESSAGES.rejected });
   assert.deepEqual(usdcSubmitFailure("tx_insufficient_fee", { amountUnits: 10n * USDC, feeStroops: FEE, usdc, xlm }),
     { ok: false, error: BALANCE_MESSAGES.feeTooLow });
+});
+
+test("a failed USDC transfer never answers with the XLM insufficient_balance code, read again or not", () => {
+  const input = (overrides: Partial<usdcSpend.UsdcSubmitFailureInput> = {}): usdcSpend.UsdcSubmitFailureInput =>
+    ({ amountUnits: 10n * USDC, feeStroops: FEE, usdc, xlm, recipient: { trustline: true, authorized: true }, recipientName: "maria", ...overrides });
+  // The re-read could not run (null lines), or it ran and everything fits now (a race): the result codes decide.
+  for (const reread of [{ usdc: null, xlm: null }, { usdc: null }, { xlm: null }, {}] as Partial<usdcSpend.UsdcSubmitFailureInput>[]) {
+    for (const text of ["HostError: Error(Contract, #10)", "op_underfunded", "HostError: resulting balance is not within the allowed range"]) {
+      const result = usdcSubmitFailure(text, input(reread));
+      assert.deepEqual(result, { ok: false, code: USDC_BALANCE_REFUSED, asset: "USDC", reason: "balance", error: BALANCE_MESSAGES.usdcBalance },
+        `${text} ${JSON.stringify(reread)}`);
+      assert.equal(isInsufficientBalance(result), false);
+    }
+    for (const text of ["txInsufficientBalance", "tx_insufficient_balance", "op_low_reserve"]) {
+      const result = usdcSubmitFailure(text, input(reread));
+      assert.ok(isUsdcBalanceRefused(result), `${text} ${JSON.stringify(reread)}`);
+      assert.equal(isInsufficientBalance(result), false);
+      // The shortage is the XLM fee: never "Your balance was too low".
+      assert.deepEqual(result, { ok: false, code: USDC_BALANCE_REFUSED, asset: "USDC", reason: "fee", error: BALANCE_MESSAGES.usdcFee });
+      assert.notEqual(result.ok === false && "error" in result ? result.error : "", BALANCE_MESSAGES.submitted);
+    }
+  }
+  // When the re-read explains it, the figures come back instead (the USDC limit, or "add XLM" with both figures).
+  assert.ok(isUsdcShortfall(usdcSubmitFailure("txInsufficientBalance", input({ xlm: { availableStroops: "0" } }))));
+  assert.equal((usdcSubmitFailure("txInsufficientBalance", input({ xlm: { availableStroops: "0" } })) as usdcSpend.UsdcShortfallResult).reason, "fee");
 });
 
 test("every USDC line has Tagalog, Indonesian and Vietnamese with the same placeholders", () => {

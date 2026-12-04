@@ -84,13 +84,15 @@ export function usdTextToUsdcUnits(input: unknown): bigint | null {
 }
 
 /**
- * The amount on a list (Activity rows, cards, the ticker, vault rows): "$12.50", rounded half-up to the cent. An amount
- * above zero but below one cent reads "< $0.01", so a real movement never shows as "$0.00".
+ * The amount on a list (Activity rows, cards, the ticker, vault rows, posters and held or raised totals): "$12.50",
+ * rounded toward zero to the cent, so a list never shows more than was sent, held or raised (0.015 USDC reads "$0.01",
+ * $99.995 raised reads "$99.99", never "$100.00"). An amount above zero but below one cent reads "< $0.01", so a real
+ * movement never shows as "$0.00". A receipt shows every unit instead (`formatUsdcExact`).
  */
 export function formatUsdcList(value: bigint | string): string {
   const amount = units(value);
   if (amount > 0n && amount < USDC_UNITS_PER_CENT) return `< ${dollars(1n)}`;
-  return dollars(roundHalfUp(amount, USDC_UNITS_PER_CENT));
+  return dollars(amount / USDC_UNITS_PER_CENT);
 }
 
 /** What is available, and limits: floored to the cent, so it never names an amount that would be refused. */

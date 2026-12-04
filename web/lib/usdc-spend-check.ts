@@ -4,7 +4,7 @@
 // Figures are integer units (USDC units, XLM stroops); nothing here is a float (scripts/check-money-path.mjs).
 
 import type { AvailableBalance } from "./available-balance.ts";
-import { stellarFailure, xlmCeil2, xlmFloor2, type InsufficientBalanceResult, type UsdcTrustlineRefusedResult } from "./spend-check.ts";
+import { directSacFailure, xlmCeil2, xlmFloor2, type UsdcBalanceRefusedResult, type UsdcTrustlineRefusedResult } from "./spend-check.ts";
 import { formatUsdcAvailable, MAX_I128_UNITS, MAX_I64_UNITS } from "./usdc-money.ts";
 
 /** The signed-in wallet's USDC line: `availableUnits` is balance less selling liabilities, and 0 unless authorized. */
@@ -160,11 +160,12 @@ export type UsdcSubmitFailureInput = {
  * A direct USDC SAC call (Send) that Stellar rejected or failed. The XLM one-balance rule (lib/spend-check.ts
  * `submitFailure`) does not apply: the amount is USDC and the fee is XLM. Both lines are read again, and if the reviewed
  * amount, the fee or a trustline no longer fits, that is the answer, in the design's words (`usdcShortfallResult`: whose
- * trustline, the USDC limit, or "add XLM"). Otherwise the result codes decide: SAC #13 and #11 come back typed
- * (`usdc_trustline_refused`), never as the generic "did not accept" line, and raw network text never passes.
+ * trustline, the USDC limit, or "add XLM"). Otherwise the result codes decide (lib/spend-check.ts `directSacFailure`):
+ * a balance code is `usdc_balance_refused` naming the USDC amount or the XLM fee, never the XLM `insufficient_balance`
+ * answer; SAC #13 and #11 are `usdc_trustline_refused`, never the generic "did not accept" line; raw text never passes.
  */
 export function usdcSubmitFailure(text: unknown, input: UsdcSubmitFailureInput):
-  UsdcShortfallResult | InsufficientBalanceResult | UsdcTrustlineRefusedResult | { ok: false; error: string } {
+  UsdcShortfallResult | UsdcBalanceRefusedResult | UsdcTrustlineRefusedResult | { ok: false; error: string } {
   const { amountUnits, feeStroops, usdc, xlm, recipient, recipientName } = input;
   const named = typeof recipientName === "string" && recipientName.trim().replace(/^@/, "") !== "";
   if (validUsdcSpending(usdc) && xlm && amountString(xlm.availableStroops, MAX_I64_UNITS)) {
@@ -175,7 +176,7 @@ export function usdcSubmitFailure(text: unknown, input: UsdcSubmitFailureInput):
     if (now && !now.ok && (named || (now.reason !== "recipient_trustline" && now.reason !== "recipient_unauthorized")))
       return usdcShortfallResult(now, recipientName);
   }
-  return stellarFailure(text, { sac: "direct" });
+  return directSacFailure(text);
 }
 
 export function isUsdcShortfall(value: unknown): value is UsdcShortfallResult {

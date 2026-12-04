@@ -148,11 +148,21 @@ test("a USDC receipt is exact dollars: every unit, no unit after it, no ≈ and 
     { identities, share: props => shared.push(props) });
   assert.match(text(transfer), /\+\$12\.3456789/);
   assert.doesNotMatch(text(transfer), /USDC|XLM|≈/, "the amount is dollars; the fee is not shown on this page");
-  assert.equal(shared[0].amount, "$12.35", "the transfer poster is formatUsdcList, never \"12.3456789 USDC\"");
+  assert.equal(shared[0].amount, "$12.34", "the transfer poster is formatUsdcList (toward zero), never \"12.3456789 USDC\"");
   // The withdrawal and faucet rows people already have ([C30]).
   assert.match(text(render(base({ ...usdc, kind: "payment", counterparty, amountStroops: "102500000", context: { type: "wallet-withdrawal", referenceId: null, title: null } }))),
     /−\$10\.25(?!\d)/);
   assert.match(text(render(base({ ...usdc, kind: "payment", counterparty, direction: "received", amountStroops: "1000000000" }))), /\+\$100\.00(?!\d)/);
+});
+
+test("a USDC gift card never shows more than given, and a sub-cent gift has no sign", () => {
+  const context = { type: "campaign-donation" as const, contractId: contract, referenceId: "4", title: "Clean water", causeVersion: 2 as const };
+  const card = (amountStroops: string) => text(render(base({ asset: walletActivity.USDC_ACTIVITY_ASSET, amountStroops, context })));
+  assert.match(card("150000"), /−\$0\.01(?!\d)/);
+  assert.doesNotMatch(card("150000"), /−\$0\.02/);
+  // React escapes "<" in the markup.
+  assert.match(card("1"), /&lt; \$0\.01/);
+  assert.doesNotMatch(card("1"), /[+−]\s*(?:<|&lt;)/);
 });
 
 test("a USDC Cause donation splits in dollars with the contract's math, and its card and poster are to the cent", () => {

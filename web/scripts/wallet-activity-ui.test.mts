@@ -6,7 +6,7 @@ import ts from "typescript";
 import * as copy from "../lib/i18n/revamp-money.ts";
 import { activityCopy, activityDayLabel, activityEstimateLabel } from "../lib/i18n/wallet-activity.ts";
 import * as contentCopy from "../lib/i18n/circles-content.ts";
-import { XLM_ACTIVITY_ASSET, USDC_ACTIVITY_ASSET, activityAmountParts, activityAmountText, activityContextHref, activityStroopsToXlm, activityUsdcEquivalent, filterWalletActivity, walletActivityDetailHref } from "../lib/wallet-activity.ts";
+import { XLM_ACTIVITY_ASSET, USDC_ACTIVITY_ASSET, activityAmountParts, activityAmountText, activityContextHref, activityStroopsToXlm, activityUsdcEquivalent, filterWalletActivity, signedAmountFigure, spokenAmountFigure, walletActivityDetailHref } from "../lib/wallet-activity.ts";
 import type { MarketPriceResult } from "../lib/market-prices.ts";
 import { PREVIEW_WALLET } from "../lib/local-preview.ts";
 import { formatLocal } from "../lib/ui/currency.ts";
@@ -138,7 +138,7 @@ function mount(options: { preview?: boolean; configured?: boolean; locale?: "en"
       if (dependency === "@/components/I18nProvider") return { useT: () => ({ currency: "en", locale: options.locale ?? "en" }) };
       if (dependency === "@/components/AccountAvatar") return { default: "AccountAvatar" };
       if (dependency === "@/components/MarketPricesProvider") return { useMarketPrices: () => ({ prices: options.prices ?? { status: "unavailable", source: "CoinGecko", reason: "provider-unavailable" } }) };
-      if (dependency === "@/lib/wallet-activity") return { activityAmountParts, activityAmountText, activityContextHref, activityStroopsToXlm, activityUsdcEquivalent, filterWalletActivity, walletActivityDetailHref, XLM_ACTIVITY_ASSET };
+      if (dependency === "@/lib/wallet-activity") return { activityAmountParts, activityAmountText, activityContextHref, activityStroopsToXlm, activityUsdcEquivalent, filterWalletActivity, signedAmountFigure, spokenAmountFigure, walletActivityDetailHref, XLM_ACTIVITY_ASSET };
       if (dependency === "@/lib/i18n/revamp-money") return copy;
       if (dependency === "@/lib/i18n/wallet-activity") return { activityCopy, activityDayLabel, activityEstimateLabel };
       if (dependency === "@/lib/vault-campaign-cover") return { vaultCircleCover: () => null };
@@ -470,6 +470,24 @@ test("mixed-asset history writes actual USDC in exact dollars without relabeling
   assert.match(text(h.tree), /−\$50\.0000001/);
   assert.doesNotMatch(text(h.tree), /50\.0000001 USDC/);
   h.unmount();
+});
+
+test("USDC rows never show more than moved, and a sub-cent row has no sign and is spoken as less than $0.01", async () => {
+  for (const locale of ["en", "id"] as const) {
+    const h = mount({ locale }); h.emitAuth("owner-a"); await h.flush();
+    const cent = { ...item("98:payment", "received", "150000"), asset: USDC_ACTIVITY_ASSET };
+    const dust = { ...item("97:payment", "sent", "1"), asset: USDC_ACTIVITY_ASSET };
+    h.historyRequests[0].deferred.resolve(pageResult([cent, dust])); await h.flush();
+    const amounts = nodes(h.tree).filter(node => node.props["data-activity-native-amount"] !== undefined).map(node => text(node));
+    // Receiving 0.015 USDC is +$0.01, never +$0.02; less than a cent is "< $0.01" with no "+" or "−" in front.
+    assert.deepEqual(amounts, ["+$0.01", "< $0.01"], locale);
+    assert.doesNotMatch(text(h.tree), /[+−]<|\$0\.02/);
+    const label = (id: string) => String(nodes(h.tree).find(node => node.props["data-activity-receipt-trigger"] === id)?.props["aria-label"]);
+    assert.match(label("97:payment"), new RegExp(`${activityCopy(locale)("lessThan", { amount: "\\$0\\.01" })}\\. `), locale);
+    assert.doesNotMatch(label("97:payment"), /<|[+−]</);
+    assert.match(label("98:payment"), /\+\$0\.01\. /);
+    h.unmount();
+  }
 });
 
 test("network fee is separately stated in XLM with its actual payer, not deducted from token amount", async () => {
