@@ -42,13 +42,13 @@ function avatar(c: CanvasRenderingContext2D, cx: number, cy: number, size: numbe
   c.beginPath();
   c.arc(cx, cy, r, 0, Math.PI * 2);
   c.clip();
+  c.fillStyle = "#fff";
+  c.fillRect(cx - r, cy - r, size, size);
   if (photo) {
     const scale = Math.max(size / photo.width, size / photo.height);
     c.drawImage(photo, cx - photo.width * scale / 2, cy - photo.height * scale / 2, photo.width * scale, photo.height * scale);
   } else {
     // The receipt's initials mark: the brand blue at 10% on white, dark letters.
-    c.fillStyle = "#fff";
-    c.fillRect(cx - r, cy - r, size, size);
     c.fillStyle = "#476cff1a";
     c.fillRect(cx - r, cy - r, size, size);
     c.fillStyle = "#171717";
