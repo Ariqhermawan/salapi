@@ -21,9 +21,9 @@ const address = "GDWYDMY2WDL4MCKMYQ6CWZJP526K6YHLRK3EG6IF2IJTX3EHZU3RRB72";
 const counterparty = "GCBKRBBNTQ2YA7U7SOC2NTZCCACFIIQCLKKO2FJYL5WJP5QVYH6UNDHL";
 const contract = `C${"D".repeat(55)}`;
 
-function render(receipt: WalletActivityItem | null, options: { unavailable?: boolean; locale?: "en" | "id" } = {}) {
+function render(receipt: WalletActivityItem | null, options: { unavailable?: boolean; locale?: "en" | "id"; identities?: walletActivity.WalletActivityIdentity[]; share?: (props: Record<string, unknown>) => void } = {}) {
   const exports = {} as { default: React.ComponentType<Record<string, unknown>> };
-  runInNewContext(source, { exports, URL, Intl, require(name: string) {
+  runInNewContext(source, { exports, URL, URLSearchParams, Intl, require(name: string) {
     if (name === "react") return React;
     if (name === "react/jsx-runtime") return jsxRuntime;
     if (name === "react-dom") return { createPortal: () => null };
@@ -43,11 +43,12 @@ function render(receipt: WalletActivityItem | null, options: { unavailable?: boo
     if (name === "@/lib/wallet-activity") return walletActivity;
     if (name === "./ReceiptMissing") return { default: (props: { unavailable?: boolean }) => React.createElement("section", { "data-receipt-state": props.unavailable ? "unavailable" : "missing" }) };
     if (name === "./ReceiptPosterSheet") return { default: () => null };
+    if (name === "@/components/wallet/TransferShareSheet") return { default: (props: Record<string, unknown>) => { options.share?.(props); return null; } };
     if (name === "./AccountKit") return { useToast: () => [null, () => {}] };
     if (name.endsWith(".module.css")) return { default: new Proxy({}, { get: (_, key) => key }) };
     throw Error(`Unexpected receipt dependency ${name}`);
   } });
-  return renderToStaticMarkup(React.createElement(exports.default, { receipt, address, identities: [], unavailable: options.unavailable ?? false }));
+  return renderToStaticMarkup(React.createElement(exports.default, { receipt, address, identities: options.identities ?? [], unavailable: options.unavailable ?? false }));
 }
 
 const base = (overrides: Partial<WalletActivityItem> = {}): WalletActivityItem => ({
@@ -105,4 +106,21 @@ test("receipt words follow the language", () => {
   assert.match(words, /Donasi/);
   assert.match(words, /Diterima galang dana 9\.8 XLM/);
   assert.match(words, /Biaya penggalang · 0% 0 XLM/);
+});
+
+test("a plain transfer shares the transfer poster with only the amount, the @username, a consented photo and the date", () => {
+  const shared: Record<string, unknown>[] = [];
+  const identities = [{ address: counterparty, handle: "imam", photoUrl: "https://photos.example/imam.png" }];
+  render(base({ counterparty, kind: "payment", direction: "received" }), { identities, share: props => shared.push(props) });
+  assert.equal(shared.length, 1);
+  assert.deepEqual({ direction: shared[0].direction, amount: shared[0].amount, name: shared[0].name, photoUrl: shared[0].photoUrl, at: shared[0].at, open: shared[0].open },
+    { direction: "received", amount: "10 XLM", name: "@imam", photoUrl: "https://photos.example/imam.png", at: "2026-11-28T09:41:00Z", open: false });
+  // No address or hash is handed to the poster, and a wallet with no username or no consented photo stays unnamed and drawn as initials.
+  assert.doesNotMatch(JSON.stringify(shared[0]), new RegExp(`${counterparty}|${"a".repeat(64)}`));
+  render(base({ counterparty, kind: "payment" }), { share: props => shared.push(props) });
+  assert.deepEqual({ direction: shared[1].direction, name: shared[1].name, photoUrl: shared[1].photoUrl }, { direction: "sent", name: null, photoUrl: null });
+  // A donation keeps its own poster; only plain transfers get this one.
+  render(base({ context: { type: "campaign-donation", contractId: contract, referenceId: "4", title: "Clean water", causeVersion: 2, organizerFeeBps: 500 } }),
+    { share: props => shared.push(props) });
+  assert.equal(shared.length, 2);
 });
