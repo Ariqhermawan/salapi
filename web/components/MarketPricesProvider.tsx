@@ -2,7 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { isLocalPreview } from "@/lib/local-preview";
-import { QUOTE_REFRESH_MS, validateMarketPrices, type MarketPriceResult } from "@/lib/market-prices";
+import { QUOTE_REFRESH_MS, isSupersededQuote, quoteRenewInMs, validateMarketPrices, type MarketPriceResult } from "@/lib/market-prices";
 
 type MarketPricesContextValue = {
   prices: MarketPriceResult;
@@ -11,6 +11,8 @@ type MarketPricesContextValue = {
 };
 const MarketPricesContext = createContext<MarketPricesContextValue | null>(null);
 const unavailable = (): MarketPriceResult => ({ status: "unavailable", source: "CoinGecko", reason: isLocalPreview ? "preview" : "provider-unavailable" });
+/** A fresh quote due for renewal is asked for again no more often than this while it stays due. */
+const RENEW_RETRY_MS = 10_000;
 
 /** One public quote request and one visibility listener for all wallet widgets. */
 export function MarketPricesProvider({ children }: { children: React.ReactNode }) {
@@ -21,21 +23,16 @@ export function MarketPricesProvider({ children }: { children: React.ReactNode }
   const request = useRef<AbortController | null>(null);
   const mounted = useRef(false);
   const refreshFailed = useRef(false);
+  const inFlightForced = useRef(false);
+  const lastRequestAt = useRef(0);
 
-  const updateAge = useCallback(() => {
-    let aged = validateMarketPrices(currentPrices.current, Date.now());
-    if (refreshFailed.current && aged.status !== "unavailable") aged = { ...aged, status: "stale" };
-    if (aged.status !== currentPrices.current.status) {
-      currentPrices.current = aged;
-      setPrices(aged);
-    }
-  }, []);
-
-  const refresh = useCallback((forceRefresh = false): Promise<void> => {
+  const requestQuote = useCallback((forceRefresh: boolean): Promise<void> => {
     if (isLocalPreview || !mounted.current) return Promise.resolve();
     if (inFlight.current) return inFlight.current;
     const controller = new AbortController();
     request.current = controller;
+    inFlightForced.current = forceRefresh;
+    lastRequestAt.current = Date.now();
     setLoading(true);
     const timeout = setTimeout(() => controller.abort(), 8000);
     const task = (async () => {
@@ -57,6 +54,8 @@ export function MarketPricesProvider({ children }: { children: React.ReactNode }
           return;
         }
         if (mounted.current && request.current === controller) {
+          // Another server instance or the edge can answer with an older copy: keep the newer quote held here.
+          if (isSupersededQuote(incoming, currentPrices.current, Date.now())) return;
           refreshFailed.current = incoming.status === "stale";
           currentPrices.current = incoming;
           setPrices(incoming);
@@ -81,6 +80,30 @@ export function MarketPricesProvider({ children }: { children: React.ReactNode }
     inFlight.current = task;
     return task;
   }, []);
+
+  const refresh = useCallback((forceRefresh = false): Promise<void> => {
+    const pending = inFlight.current;
+    // A manual refresh never settles for an automatic answer that left the quote short of fresh.
+    if (pending && forceRefresh && !inFlightForced.current) {
+      return pending.then(() => validateMarketPrices(currentPrices.current, Date.now()).status === "fresh"
+        ? undefined : requestQuote(true));
+    }
+    return requestQuote(forceRefresh);
+  }, [requestQuote]);
+
+  const updateAge = useCallback(() => {
+    const now = Date.now();
+    let aged = validateMarketPrices(currentPrices.current, now);
+    if (refreshFailed.current && aged.status !== "unavailable") aged = { ...aged, status: "stale" };
+    if (aged.status !== currentPrices.current.status) {
+      currentPrices.current = aged;
+      setPrices(aged);
+    }
+    // Ask again shortly before a fresh quote would be labelled stale instead of waiting for the next minute's poll.
+    // A quote that is already stale waits for that poll or a manual refresh, so a stalled provider is not hammered.
+    if (aged.status === "fresh" && quoteRenewInMs(aged, now) <= 0 && !document.hidden
+      && now - lastRequestAt.current >= RENEW_RETRY_MS) void refresh();
+  }, [refresh]);
 
   useEffect(() => {
     mounted.current = true;
