@@ -274,10 +274,53 @@ test("an aged (stale, not expired) Next cache copy gets one uncached read and th
   assert.deepEqual(fixture.deadlines, [4000]);
 });
 
-test("a copy still inside the fresh window is used as is, without an uncached read", async () => {
-  const fixture = service({ responses: [json(providerBody(baseTime - 120_000))] });
+test("a copy not yet due for renewal is used as is, without an uncached read", async () => {
+  const fixture = service({ responses: [json(providerBody(baseTime - 99_000))] });
   assert.equal((await fixture.api.getMarketPrices()).status, "fresh");
   assert.equal(fixture.calls.length, 1);
+});
+
+test("a copy that reaches renewal inside the data cache's minute gets the uncached read before it turns stale", async () => {
+  // CoinGecko's own response can be up to a minute old when Next stores it, so rereads of that entry at 100, 110 and
+  // 120 s return the same copy. Waiting for it to pass the 2-minute mark left Send blocked as stale until the next poll.
+  for (const storedAge of [40_000, 55_000, 70_000]) {
+    const priced = baseTime - storedAge;
+    const fixture = service({ responses: [
+      json(providerBody(priced)), // stored by Next at this age
+      json(providerBody(priced)), // the same copy again at 100 s: due for renewal
+      json(providerBody(priced + 90_000)), // the uncached read: CoinGecko's current quote
+    ] });
+    const xlmTime = (result: MarketPriceResult) => result.status === "unavailable" ? null : result.assets.xlm.updatedAt;
+    assert.equal((await fixture.api.getMarketPrices()).status, "fresh");
+    fixture.setTime(priced + 99_999); await fixture.api.getMarketPrices();
+    assert.equal(fixture.calls.length, 1, `stored at ${storedAge} ms: not read again before renewal is due`);
+    fixture.setTime(priced + 100_000); let result = await fixture.api.getMarketPrices();
+    assert.deepEqual(fixture.calls.map(call => call.options.cache ?? "data-cache"), ["data-cache", "data-cache", "no-store"]);
+    assert.equal(result.status, "fresh"); assert.equal(xlmTime(result), (priced + 90_000) / 1000);
+    for (const age of [110_000, 120_000, 130_000]) {
+      fixture.setTime(priced + age); result = await fixture.api.getMarketPrices();
+      assert.equal(result.status, "fresh", `still fresh at ${age} ms`);
+    }
+    assert.equal(fixture.calls.length, 3, "The renewed quote is not read again for a while");
+  }
+});
+
+test("a failed uncached read after a valid aged copy answers that copy, not unavailable, and backs off a minute", async () => {
+  // A 429 is realistic once the Demo quota is reached; a cold instance used to answer stale here, not unavailable.
+  for (const recovery of [json({}, 429), new Error(fakeKey), "hang"] as const) {
+    const fixture = service({ responses: [json(providerBody(baseTime - 230_000)), recovery], timeoutOnRecovery: recovery === "hang" });
+    const result = await fixture.api.getMarketPrices();
+    assert.ok(!JSON.stringify(result).includes(fakeKey));
+    if (result.status === "unavailable") throw new Error("Expected the aged copy, not unavailable");
+    assert.equal(result.status, "stale"); assert.equal(result.assets.xlm.updatedAt, (baseTime - 230_000) / 1000);
+    assert.equal(fixture.calls.length, 2); assert.deepEqual(fixture.deadlines, [4000]);
+    fixture.advance(QUOTE_REFRESH_MS - 1); assert.equal((await fixture.api.getMarketPrices()).status, "stale");
+    assert.equal(fixture.calls.length, 2, "Automatic reads back off for the minute after a provider failure");
+  }
+  // A copy that is due for renewal but still inside the fresh window keeps its own label.
+  const due = service({ responses: [json(providerBody(baseTime - 105_000)), json({}, 429)] });
+  assert.equal((await due.api.getMarketPrices()).status, "fresh");
+  assert.equal(due.calls.length, 2);
 });
 
 test("when CoinGecko itself is behind, the uncached quote stays labelled stale and nothing more is requested", async () => {
