@@ -7,7 +7,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { RiArrowDownLine, RiArrowLeftDownLine, RiArrowUpLine, RiDoorLockBoxLine, RiGroupLine, RiHandHeartLine, RiSafe2Line, RiSendPlaneLine, RiWalletLine } from "@remixicon/react";
 import { readWalletActivity } from "@/lib/ui/wallet-activity-read";
 import { watchWalletActivity } from "@/lib/ui/watchWalletActivity";
-import { activityAmountParts, activityUsdcEquivalent, filterWalletActivity, signedAmountFigure, spokenAmountFigure, walletActivityDetailHref, type WalletActivityFilter, type WalletActivityIdentity, type WalletActivityItem } from "@/lib/wallet-activity";
+import { activityAmountParts, activityUsdcEquivalent, activityValueAtTime, approximateSignedFigure, filterWalletActivity, signedAmountFigure, spokenAmountFigure, walletActivityDetailHref, type WalletActivityFilter, type WalletActivityIdentity, type WalletActivityItem } from "@/lib/wallet-activity";
 import { newestNotice, noteInboxLatest } from "@/lib/inbox";
 import { anonymousTip, cardKindLabel, cardSide, purposeName, receiptKind } from "@/lib/activity-receipt";
 import { receiptCopy } from "@/lib/i18n/activity-receipts";
@@ -408,7 +408,9 @@ export default function ActivityScreen() {
                       <p>{h("confirmed")}</p>
                       <p>{h("identityScope")}</p>
                       {personal.items.some(item => item.asset.code === "XLM") ? <p>
-                        {h("equivalentScope")} {h("attribution")} <a href="https://www.coingecko.com" target="_blank" rel="noopener noreferrer">CoinGecko</a>.
+                        {/* PR-13: once the server values XLM rows at their transaction time (`default` phase only),
+                            the note says so; until then it reads exactly as before. */}
+                        {h(personal.items.some(item => activityValueAtTime(item) !== undefined) ? "valueAtTimeScope" : "equivalentScope")} {h("attribution")} <a href="https://www.coingecko.com" target="_blank" rel="noopener noreferrer">CoinGecko</a>.
                       </p> : null}
                     </details>
                   ) : null}
@@ -454,9 +456,15 @@ export default function ActivityScreen() {
                         const counterpartName = hiddenTipper ? r("anonymousTipper") : counterpartIdentity?.handle ? `@${counterpartIdentity.handle}` : receipt.counterparty === address
                           ? h("you") : receipt.counterparty?.startsWith("C") ? h("contractWallet") : h("wallet");
                         const purpose = purposeName(receipt, locale);
-                        const equivalent = activityUsdcEquivalent(receipt.amountStroops, receipt.asset, prices);
+                        // PR-13 ([C16]): in the `default` rollout phase the server values an XLM row at its transaction
+                        // time, and the row never reads today's quote: "≈ −$1.23" then at the time, over "−12.35 XLM", or
+                        // XLM only. Until then (no `usdAtTime`), the row reads exactly as before.
+                        const atTime = activityValueAtTime(receipt);
+                        const equivalent = atTime ? null : activityUsdcEquivalent(receipt.amountStroops, receipt.asset, prices);
                         const freshUsd = equivalent?.status === "fresh" ? new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(equivalent.amount) : null;
                         const amountSign = received ? "+" : "−";
+                        const usdLine = atTime ? atTime.usd ? approximateSignedFigure(amountSign, atTime.usd) : null
+                          : freshUsd ? `≈ ${amountSign}${freshUsd}` : null;
                         const selected = expanded === receipt.id;
                         const ActivityIcon = kind === "donation" ? RiHandHeartLine : kind === "vault" ? RiDoorLockBoxLine
                           : kind === "roomDeposit" || kind === "roomRefund" ? RiGroupLine
@@ -469,18 +477,18 @@ export default function ActivityScreen() {
                           // From the row's own asset: XLM keeps its exact figure and unit ("−10.5 XLM"), USDC is
                           // dollars to the cent ("+$100.00") with no unit after it and no market estimate.
                           // A sub-cent figure ("< $0.01") takes no sign, and is spoken as "less than $0.01".
-                          const amountParts = activityAmountParts(receipt, "list");
+                          const amountParts = atTime ? atTime.xlm : activityAmountParts(receipt, "list");
                           const native = signedAmountFigure(amountSign, amountParts.figure);
                           const spoken = spokenAmountFigure(native, amount => h("lessThan", { amount }));
                           const detailHref = walletActivityDetailHref(receipt);
                           const cardProps = {
                             className: `${styles.receiptButton} ${styles.transferButton} ${styles.activityCard}`,
-                            "aria-label": `${kindLabel}. ${identitySide ? `${identitySide} ` : ""}${identityName}. ${freshUsd ? `≈ ${amountSign}${freshUsd}, ` : ""}${spoken}${amountParts.unit ? ` ${amountParts.unit}` : ""}. ${h("viewDetails")}`,
+                            "aria-label": `${kindLabel}. ${identitySide ? `${identitySide} ` : ""}${identityName}. ${usdLine ? `${spokenAmountFigure(usdLine, amount => h("lessThan", { amount }))}, ` : ""}${spoken}${amountParts.unit ? ` ${amountParts.unit}` : ""}. ${h("viewDetails")}`,
                             "data-activity-receipt-trigger": receipt.id,
                             "data-cover": campaignCover ? "" : undefined,
                             style: campaignCover ? { backgroundImage: `linear-gradient(90deg, color-mix(in srgb, var(--sl-surface) 92%, transparent), color-mix(in srgb, var(--sl-surface) 78%, transparent)), url("${campaignCover}")` } : undefined,
                           };
-                          const nativeAmount = <strong className={`${styles.activityAmount} ${received ? styles.activityReceivedAmount : ""} ${freshUsd ? styles.activityNativeSecondary : ""}`} data-activity-native-amount>
+                          const nativeAmount = <strong className={`${styles.activityAmount} ${received ? styles.activityReceivedAmount : ""} ${usdLine ? styles.activityNativeSecondary : ""}`} data-activity-native-amount>
                             {native}{amountParts.unit ? <small> {amountParts.unit}</small> : null}
                           </strong>;
                           const card = <>
@@ -499,8 +507,8 @@ export default function ActivityScreen() {
                                   </span>
                                 </span>
                                 <span className={styles.activityBottom}>
-                                  {freshUsd ? <span className={styles.activityAmountGroup}>
-                                    <strong className={`${styles.activityAmount} ${received ? styles.activityReceivedAmount : ""}`} data-activity-equivalent="fresh">≈ {amountSign}{freshUsd}</strong>
+                                  {usdLine ? <span className={styles.activityAmountGroup}>
+                                    <strong className={`${styles.activityAmount} ${received ? styles.activityReceivedAmount : ""}`} data-activity-equivalent={atTime ? "at-time" : "fresh"}>{usdLine}</strong>
                                     {nativeAmount}
                                   </span> : nativeAmount}
                                   <span className={styles.activityEnd}>

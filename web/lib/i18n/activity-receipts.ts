@@ -96,6 +96,8 @@ const copy = {
   giftAmount: ["I gave {amount}", "Nagbigay ako ng {amount}", "Aku berdonasi {amount}", "Tôi đã góp {amount}"],
   giftTo: ["to {title}", "sa {title}", "untuk {title}", "cho {title}"],
   giftVault: ["Includes {amount} for the Disaster Vault", "Kasama ang {amount} para sa Disaster Vault", "Termasuk {amount} untuk Disaster Vault", "Gồm {amount} cho Disaster Vault"],
+  // An XLM receipt's dollars at its transaction time (PR-13, DESIGN.md §1.4), never today's price. CoinGecko is a name.
+  valueOnDate: ["Value on {date} · CoinGecko", "Halaga noong {date} · CoinGecko", "Nilai pada {date} · CoinGecko", "Giá trị ngày {date} · CoinGecko"],
   // Activity guest state (Activity55).
   signInTitle: ["Sign in to see your activity", "Mag-sign in para makita ang activity mo", "Masuk untuk melihat aktivitasmu", "Đăng nhập để xem hoạt động của bạn"],
   signIn: ["Sign in", "Mag-sign in", "Masuk", "Đăng nhập"],
@@ -114,6 +116,13 @@ export function receiptCopy(locale: Locale | undefined) {
   const i = index(locale);
   return (key: ActivityReceiptKey, variables?: Record<string, string | number>) =>
     copy[key][i].replace(/\{(\w+)\}/g, (match, name: string) => variables?.[name] === undefined ? match : String(variables[name]));
+}
+
+/** The date of a value at the time, in the reader's language: "Dec 3, 2026" (the transaction's own day). */
+export function valueDate(value: string, locale: Locale | undefined): string {
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) return "";
+  return new Intl.DateTimeFormat(locale === "tl" ? "fil" : locale ?? "en", { day: "numeric", month: "short", year: "numeric" }).format(date);
 }
 
 /** The prototype's inbox time: "Just now", "2m", "1h" today; "Yesterday", "3d" this week; then the date. */

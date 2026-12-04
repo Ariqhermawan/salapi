@@ -10,6 +10,7 @@ import * as muxedActivity from "../lib/server/walletActivityMuxed.ts";
 import * as money from "../lib/money.ts";
 import type { WalletActivityItem, WalletActivityPageResult, WalletActivityResult } from "../lib/wallet-activity.ts";
 import * as spendCheck from "../lib/spend-check.ts";
+import * as priceHistory from "../lib/market-price-history.ts";
 
 const address = StrKey.encodeEd25519PublicKey(Buffer.alloc(32, 7));
 const other = StrKey.encodeEd25519PublicKey(Buffer.alloc(32, 8));
@@ -115,11 +116,28 @@ test("malformed provider receipts are errors, not an apparently empty wallet", (
 });
 
 type Options = { preview?: boolean; configured?: boolean; adminConfigured?: boolean; authResult?: unknown; authThrow?: unknown;
-  clientThrow?: unknown; dbResult?: unknown; dbThrow?: unknown; fetchThrow?: unknown; response?: Response; records?: unknown[]; feeReceipts?: Record<string, unknown> };
+  clientThrow?: unknown; dbResult?: unknown; dbThrow?: unknown; fetchThrow?: unknown; response?: Response; records?: unknown[]; feeReceipts?: Record<string, unknown>;
+  phase?: "off" | "preview" | "default"; valuationThrow?: unknown };
 const serverCode = code("../lib/server/walletActivity.ts");
+/** The real PR-13 valuation module, with its own Supabase admin unconfigured (no price or receipt read is reachable
+ *  here; lib/server/marketPriceHistory.ts has its own suite in market-price-history.test.mts). */
+function valuationModule(calls: { valuations: unknown[] }, options: Options) {
+  const real = isolated<{ activityValuesAtTime(...args: unknown[]): Promise<unknown>; withValuesAtTime(...args: unknown[]): unknown }>(
+    code("../lib/server/marketPriceHistory.ts"), {
+      "server-only": {}, "next/server": { after() { throw Error("No fill is reachable without Supabase"); } },
+      "@/lib/local-preview": { isLocalPreview: false }, "@/lib/supabase/env": { supabaseAdminConfigured: () => false },
+      "@/lib/supabase/admin": { createSupabaseAdmin() { throw Error("Forbidden price history read"); } },
+      "@/lib/market-price-history": priceHistory,
+    }, { process: { env: {} }, Date, Math, Number, Set, Map, Promise, String });
+  return { ...real, async activityValuesAtTime(...args: unknown[]) {
+    calls.valuations.push(args[3]);
+    if ("valuationThrow" in options) throw options.valuationThrow;
+    return real.activityValuesAtTime(...args);
+  } };
+}
 function setup(options: Options = {}) {
   const verifiedOwner = (options.authResult as { data?: { user?: { id?: string } } } | undefined)?.data?.user?.id ?? "authenticated-a";
-  const calls = { auth: 0, admin: 0, tables: [] as string[], columns: [] as string[], filters: [] as unknown[], network: [] as { url: URL; init: RequestInit }[], forbidden: [] as string[] };
+  const calls = { auth: 0, admin: 0, tables: [] as string[], columns: [] as string[], filters: [] as unknown[], network: [] as { url: URL; init: RequestInit }[], forbidden: [] as string[], valuations: [] as unknown[] };
   const forbid = (name: string): never => { calls.forbidden.push(name); throw Error(`Forbidden ${name}`); };
   const guard = <T extends object>(value: T, label: string): T => new Proxy(value, { get(target, property, receiver) {
     return Reflect.has(target, property) ? Reflect.get(target, property, receiver) : forbid(`${label}.${String(property)}`);
@@ -133,6 +151,7 @@ function setup(options: Options = {}) {
     "./walletActivityMuxed": muxedActivity,
     "./walletActivityWithdrawal": { attachConfirmedWalletWithdrawals: async (_owner: string, _wallet: string, items: unknown) => items },
     "./organizerTips": { attachOrganizerTips: async (_wallet: string, items: unknown) => ({ items, withheld: new Set<string>() }) },
+    "./marketPriceHistory": valuationModule(calls, options), "./usdcRollout": { usdcRolloutPhase: () => options.phase ?? "off" },
     "@/lib/local-preview": { isLocalPreview: options.preview ?? false },
     "@/lib/supabase/env": { supabaseConfigured: () => options.configured ?? true, supabaseAdminConfigured: () => options.adminConfigured ?? true },
     "@/lib/supabase/server": { async createSupabaseServer() { if ("clientThrow" in options) throw options.clientThrow;
@@ -164,6 +183,29 @@ test("actual current-wallet function authorizes verified getUser identity and se
   assert.equal(url.searchParams.get("join"), "transactions");
   assert.equal(init.method, "GET"); assert.equal(init.redirect, "error"); assert.equal(init.cache, "no-store"); assert.ok(init.signal);
   assert.deepEqual({ ...init.headers }, { Accept: "application/json" });
+});
+
+test("PR-13 stays dark: off and preview attach nothing and read no price; default values XLM rows, and a failure is XLM only", async () => {
+  const usdcRecord = sacRecord([{ asset_type: "credit_alphanum4", asset_code: "USDC", asset_issuer: activity.USDC_TESTNET_ISSUER, type: "transfer", from: address, to: other, amount: "5.0000000" }], { id: "101", paging_token: "99" });
+  for (const phase of ["off", "preview"] as const) {
+    const screen = setup({ phase, records: [sacRecord(), usdcRecord] }); const result = await screen.invoke();
+    assert.equal(result.ok, true); if (!result.ok) continue;
+    // The rows are exactly as before: no `usdAtTime` key at all, so every screen keeps today's display.
+    assert.ok(result.items.length === 2 && result.items.every(item => !("usdAtTime" in item)));
+    assert.deepEqual(screen.calls.valuations, [phase]);
+  }
+  // `default`: every XLM row gets a verdict (here null: no price is readable, so XLM only); a USDC row never does.
+  const valued = setup({ phase: "default", records: [sacRecord(), usdcRecord] }); const result = await valued.invoke();
+  assert.equal(result.ok, true);
+  if (result.ok) {
+    assert.deepEqual(result.items.map(item => [item.asset.code, item.usdAtTime]), [["XLM", null], ["USDC", undefined]]);
+    assert.ok(!("usdAtTime" in result.items[1]));
+  }
+  // A valuation that throws never fails the page or hides a movement: its XLM rows read XLM only.
+  const failing = setup({ phase: "default", valuationThrow: Error("price history offline") }); const fallback = await failing.invoke();
+  assert.equal(fallback.ok, true); if (fallback.ok) assert.deepEqual(fallback.items.map(item => item.usdAtTime), [null]);
+  // The page's own reads are unchanged: wallets only, by the verified owner.
+  for (const screen of [valued, failing]) assert.ok(screen.calls.tables.every(table => table === "wallets"));
 });
 
 test("guest and confirmed missing auth sessions never query custody, demo accounts or Horizon", async () => {

@@ -12,7 +12,8 @@ import { walletCopy } from "@/lib/i18n/wallet-parity";
 import { useGoBack } from "@/lib/ui/useGoBack";
 import { useReceiptPhotos } from "@/lib/ui/useOwnAccountPhoto";
 import { comeBack } from "@/lib/ui/come-back";
-import { activityAmountText, activityStroopsToXlm, activityUsdcEquivalent, type WalletActivityIdentity, type WalletActivityItem } from "@/lib/wallet-activity";
+import { activityAmountText, activityStroopsToXlm, activityUsdcEquivalent, activityValueAtTime, type WalletActivityIdentity, type WalletActivityItem } from "@/lib/wallet-activity";
+import { receiptCopy, valueDate } from "@/lib/i18n/activity-receipts";
 import { transferShareAmount } from "@/lib/transfer-share";
 import WalletReceipt, { ReceiptRoute, type ReceiptEnd } from "@/components/wallet/WalletReceipt";
 import TransferShareSheet from "@/components/wallet/TransferShareSheet";
@@ -51,10 +52,15 @@ export default function WalletSuccessScreen(props: Props) {
   const exact = activityStroopsToXlm(receipt.amountStroops);
   // A dollar wallet shows dollars: USDC is its own figure, exact ("$12.50", every unit kept); XLM shows its current USD
   // estimate, or the exact XLM. The transfer poster uses the list figure for USDC ("$12.50", transferShareAmount).
-  const estimate = receipt.asset.code === "XLM" ? activityUsdcEquivalent(receipt.amountStroops, receipt.asset, prices) : null;
-  const marketAmount = estimate?.status === "fresh" ? new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(estimate.amount) : null;
+  // PR-13 ([C16]): in the `default` rollout phase an XLM receipt shows its dollars at the transaction time, or the XLM
+  // alone, and never today's quote; until then (no `usdAtTime`) it reads exactly as before.
+  const atTime = activityValueAtTime(receipt);
+  const estimate = receipt.asset.code === "XLM" && !atTime ? activityUsdcEquivalent(receipt.amountStroops, receipt.asset, prices) : null;
+  const marketAmount = atTime ? atTime.usd
+    : estimate?.status === "fresh" ? new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(estimate.amount) : null;
   const amount = receipt.asset.code === "USDC" ? activityAmountText(receipt, "exact")
-    : marketAmount ? `≈ ${marketAmount}` : `${exact} XLM`;
+    : marketAmount ? marketAmount.startsWith("<") ? marketAmount : `≈ ${marketAmount}` : `${exact} XLM`;
+  const valueLine = atTime?.usd ? receiptCopy(locale)("valueOnDate", { date: valueDate(receipt.createdAt, locale) }) : undefined;
   const me: ReceiptEnd = { side: kind === "topup" ? w("To") : w("From"), name: self?.handle ? `@${self.handle}` : w("Your wallet"),
     photoUrl: pictures.self, you: self?.handle ? w("You") : undefined, mark: self?.handle ? undefined : <RiWalletLine size={16} /> };
   const them: ReceiptEnd = kind === "withdraw"
@@ -81,7 +87,7 @@ export default function WalletSuccessScreen(props: Props) {
   };
 
   return <div className={kit.screen} data-wallet-receipt-kind={kind} data-wallet-flow="">
-    <WalletReceipt heading={heading} sub={kind === "withdraw" ? w("Usually arrives within 5 minutes") : undefined} pending={kind === "withdraw"}
+    <WalletReceipt heading={heading} sub={kind === "withdraw" ? w("Usually arrives within 5 minutes") : valueLine} pending={kind === "withdraw"}
       rowsLabel={w("Receipt details")} shareLabel={w("Share")} doneLabel={w("Done")} onShare={() => void share()} onDone={done} status={status || undefined}>
       <ReceiptRoute from={kind === "topup" ? them : me} to={kind === "topup" ? me : them} />
       <ListRow label={w("Date")} value={<time dateTime={receipt.createdAt}>{date}</time>} />

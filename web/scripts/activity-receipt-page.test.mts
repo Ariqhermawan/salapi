@@ -22,7 +22,9 @@ const address = "GDWYDMY2WDL4MCKMYQ6CWZJP526K6YHLRK3EG6IF2IJTX3EHZU3RRB72";
 const counterparty = "GCBKRBBNTQ2YA7U7SOC2NTZCCACFIIQCLKKO2FJYL5WJP5QVYH6UNDHL";
 const contract = `C${"D".repeat(55)}`;
 
-function render(receipt: WalletActivityItem | null, options: { unavailable?: boolean; locale?: "en" | "id"; identities?: walletActivity.WalletActivityIdentity[]; share?: (props: Record<string, unknown>) => void; ownPhoto?: string | null } = {}) {
+type Prices = { status: "unavailable"; source: "CoinGecko"; reason: string } | { status: "fresh"; source: "CoinGecko"; fetchedAt: number;
+  assets: { xlm: { updatedAt: number; prices: Record<string, number> }; usdc: { updatedAt: number; prices: Record<string, number> } } };
+function render(receipt: WalletActivityItem | null, options: { unavailable?: boolean; locale?: "en" | "id"; identities?: walletActivity.WalletActivityIdentity[]; share?: (props: Record<string, unknown>) => void; ownPhoto?: string | null; prices?: Prices } = {}) {
   const exports = {} as { default: React.ComponentType<Record<string, unknown>> };
   runInNewContext(source, { exports, URL, URLSearchParams, Intl, require(name: string) {
     if (name === "react") return React;
@@ -32,7 +34,7 @@ function render(receipt: WalletActivityItem | null, options: { unavailable?: boo
     if (name === "next/link") return { default: (props: { href: string; children: React.ReactNode; className?: string }) => React.createElement("a", { href: props.href, className: props.className }, props.children) };
     if (name === "@/components/AccountAvatar") return { default: (props: { name: string; photoUrl?: string | null }) => React.createElement("span", { "data-avatar": props.name, "data-photo": props.photoUrl ?? undefined }) };
     if (name === "@/components/I18nProvider") return { useT: () => ({ locale: options.locale ?? "en" }) };
-    if (name === "@/components/MarketPricesProvider") return { useMarketPrices: () => ({ prices: { status: "unavailable", source: "CoinGecko", reason: "provider-unavailable" } }) };
+    if (name === "@/components/MarketPricesProvider") return { useMarketPrices: () => ({ prices: options.prices ?? { status: "unavailable", source: "CoinGecko", reason: "provider-unavailable" } }) };
     if (name === "@/components/ui/VaultGift") return { VaultGiftShareSheet: () => null };
     if (name === "@/lib/ui/useGoBack") return { useGoBack: () => () => {} };
     if (name === "@/lib/i18n/wallet-activity") return walletActivityCopy;
@@ -193,4 +195,41 @@ test("a transfer receipt shows the person's own photo on their end, even when th
     assert.match(html, new RegExp(`data-avatar="kingponzi69" data-photo="${own.replaceAll("/", "\\/").replaceAll(".", "\\.")}"`), `${direction}: own photo`);
     assert.match(html, /data-avatar="nonimaharani" data-photo="\/api\/public\/account-photo\/nonimaharani\?v=AAAAAAAAAAAAAAAA"/);
   }
+});
+
+// PR-13 [C16]: in the `default` rollout phase the server attaches `usdAtTime`, and the receipt, its card and the historic
+// transfer poster use only that, or the XLM alone; today's fresh quote is never read. Without it, unchanged.
+const freshQuote = (): Prices => {
+  const updatedAt = Math.floor(Date.now() / 1000);
+  return { status: "fresh", source: "CoinGecko", fetchedAt: updatedAt, assets: {
+    xlm: { updatedAt, prices: { usd: 0.5, php: 28, idr: 8000, vnd: 13000 } }, usdc: { updatedAt, prices: { usd: 1, php: 58, idr: 16000, vnd: 26000 } } } };
+};
+
+test("[C16] a historic XLM transfer: the receipt and poster show its value at the time, or XLM only, never today's quote", () => {
+  const identities = [{ address: counterparty, handle: "imam", photoUrl: null }];
+  const transfer = base({ counterparty, kind: "payment", amountStroops: "123456789" });
+  // Before the flip (no `usdAtTime`): exactly as today, the current estimate (12.3456789 XLM × $0.50).
+  const shared: Record<string, unknown>[] = [];
+  const today = text(render(transfer, { identities, prices: freshQuote(), share: props => shared.push(props) }));
+  assert.match(today, /≈ −\$6\.17/); assert.equal(shared[0].amount, "≈ $6.17"); assert.doesNotMatch(today, /Value on/);
+  // After it, with a price at the time ($0.25 that hour): "≈ −$3.08", the exact XLM, and the day it is for.
+  const valued = { ...transfer, usdAtTime: { usdUnits: "30864197", source: "market" as const, pricedAt: "2026-11-28T09:00:00.000Z" } };
+  const atTime = text(render(valued, { identities, prices: freshQuote(), share: props => shared.push(props) }));
+  assert.match(atTime, /≈ −\$3\.08 −12\.3456789 XLM Value on Nov 28, 2026 · CoinGecko/);
+  assert.doesNotMatch(atTime, /6\.17/);
+  assert.equal(shared[1].amount, "≈ $3.08");
+  // With no price from that time: the exact XLM alone, even with a fresh quote at hand.
+  const unpriced = text(render({ ...transfer, usdAtTime: null }, { identities, prices: freshQuote(), share: props => shared.push(props) }));
+  assert.match(unpriced, /−12\.3456789 XLM/); assert.doesNotMatch(unpriced, /\$|≈|Value on/);
+  assert.equal(shared[2].amount, "12.3456789 XLM");
+});
+
+test("[C16] a historic XLM gift card reads its value at the time over its own card figure; Indonesian words follow", () => {
+  const gift = base({ usdAtTime: { usdUnits: "25000000", source: "receipt", pricedAt: "2026-11-28T09:41:00Z" },
+    context: { type: "campaign-donation", contractId: contract, referenceId: "4", title: "Clean water", causeVersion: 2, organizerFeeBps: 500 } });
+  const html = text(render(gift, { prices: freshQuote() }));
+  assert.match(html, /≈ −\$2\.50/); assert.doesNotMatch(html, /≈ −\$5\.00/, "today's $0.50 quote is not read");
+  assert.match(html, /Cause receives 9\.3 XLM.*Total 10 XLM/, "the split stays exact XLM");
+  assert.match(text(render({ ...gift, usdAtTime: null }, { prices: freshQuote() })), /−10\.00 XLM/, "the card is a list figure: two decimals");
+  assert.match(text(render(gift, { locale: "id" })), /Nilai pada 28 Nov 2026 · CoinGecko/);
 });

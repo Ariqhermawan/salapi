@@ -138,6 +138,46 @@ failures degrade to stale/unavailable display without blocking transaction rails
 Visible linked attribution next to the price follows CoinGecko's attribution
 guide. Do not remove it or imply endorsement.
 
+## Historic XLM values in Activity (USDC migration PR-13)
+
+Once the USDC rollout phase is `default` (`SALAPI_USDC_ROLLOUT=default`), an XLM
+row in Activity, its receipt and its transfer poster show the dollars **at the
+transaction time**, never today's quote: `≈ $1.23` over `12.35 XLM`, with the
+receipt line "Value on Dec 3, 2026 · CoinGecko". In `off` and `preview` nothing
+changes and nothing is read. The price comes from, in order:
+
+1. Salapi's own receipt for that transaction (Cause v1/v2 donations keep
+   `amountUsd` and `quoteUsdPerXlm`);
+2. `market_price_history`: one row per UTC hour, the earliest CoinGecko
+   `coins/stellar/market_chart/range` point inside that hour;
+3. otherwise XLM only, with no `$`.
+
+The conversion is stroops × the stored `numeric` price in bigint math
+(`web/lib/market-price-history.ts`, on the money-path inventory).
+
+Filling the table:
+
+- **Daily cron** `GET /api/cron/market-price-history` (bearer `CRON_SECRET`),
+  run by `.github/workflows/market-price-history.yml` at 00:40 WIB. Each run
+  reads the last two days, then at most two older incomplete windows of the
+  readable year (the Demo plan reads 365 days), so an empty table completes in
+  a few days for a handful of credits a day. Without the cron secret, or before
+  the server has `COINGECKO_DEMO_API_KEY`, the workflow skips with a notice.
+- **Lazy fill**: an Activity page whose rows miss an hour schedules one fill in
+  `after()`, outside the request; those rows show XLM only until it lands. At
+  most one fill a minute per instance, and an hour tried once waits ten minutes.
+- Every provider request covers a window of **90 days or less**, because the
+  range endpoint answers daily points for longer ranges. A stored hour is never
+  rewritten.
+
+After the flip, addendum PR-19 removes CoinGecko. Before that, run a one-time
+backfill over Salapi's Testnet history with `fillMarketPriceHistory(from)` in
+`web/lib/server/marketPriceHistory.ts`. The table is keyed by hour, not by row,
+so a complete table values every historic XLM row (Activity, archive causes, the
+archive vault pool, organizer totals). The read path needs only Supabase, and
+the fill does nothing without the key; an hour the backfill could not price
+shows XLM only. Do not drop the table after that.
+
 ## Verification
 
 Run all unit tests, typecheck, lint, the exact-money guard and the production
