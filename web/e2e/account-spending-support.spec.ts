@@ -24,6 +24,14 @@ const sources = {
   "@/lib/market-prices": compile("lib/market-prices.ts"),
   "@/lib/campaign-support": compile("lib/campaign-support.ts"),
   "@/lib/ui/useOwnedAccountRead": compile("lib/ui/useOwnedAccountRead.ts"),
+  // AvailableWalletBalance's USDC mode (USDC Send) formats exact dollars and parses the USDC line; the XLM render here
+  // never calls them, but the component imports them. Their own runtime imports use relative paths.
+  "@/lib/usdc-money": compile("lib/usdc-money.ts"),
+  "@/lib/usdc-spend-check": compile("lib/usdc-spend-check.ts"),
+  "./usdc-money.ts": compile("lib/usdc-money.ts"),
+  "./spend-check.ts": compile("lib/spend-check.ts"),
+  "./format-stroops-display.ts": compile("lib/format-stroops-display.ts"),
+  "./market-prices.ts": compile("lib/market-prices.ts"),
   balance: compile("components/AvailableWalletBalance.tsx"),
   badge: compile("components/CampaignDonationBadge.tsx"),
 };
