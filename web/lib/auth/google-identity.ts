@@ -29,14 +29,17 @@ export function gisLocale(locale: Locale): string {
 
 const IN_APP_BROWSER = /FBAN|FBAV|FB_IAB|FBIOS|Instagram|MessengerForiOS|MicroMessenger|\bLine\/|Snapchat|LinkedInApp|musical_ly|BytedanceWebview|TikTok|Twitter|Zalo|KAKAOTALK/;
 const ANDROID_WEBVIEW = /Android[^)]*;\s*wv\)/;
+// Chrome, Firefox, Edge and Opera for iOS name themselves even when they ask for the desktop site.
+const IOS_BROWSER = /\b(?:CriOS|FxiOS|EdgiOS|OPiOS)\//;
 
 /**
  * Which Google path this browser can use. Google does not support sign-in inside app browsers and WebViews
- * ("Open in Chrome or Safari"), and requires redirect mode on iOS/iPadOS, where every browser is WebKit.
+ * ("Open in Chrome or Safari"), and requires redirect mode on iOS/iPadOS, where every browser is WebKit (an iPad, or
+ * an iPhone asking for the desktop site, says Macintosh but has touch points).
  */
 export function googleSignInPath(userAgent: string, maxTouchPoints = 0): "identity" | "redirect" | "in-app" {
   if (IN_APP_BROWSER.test(userAgent) || ANDROID_WEBVIEW.test(userAgent)) return "in-app";
-  if (/iP(?:hone|ad|od)/.test(userAgent) || (/Macintosh/.test(userAgent) && maxTouchPoints > 1)) return "redirect";
+  if (/iP(?:hone|ad|od)/.test(userAgent) || IOS_BROWSER.test(userAgent) || (/Macintosh/.test(userAgent) && maxTouchPoints > 1)) return "redirect";
   return "identity";
 }
 

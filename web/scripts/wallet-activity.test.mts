@@ -6,6 +6,7 @@ import ts from "typescript";
 import { Asset, Networks, StrKey } from "@stellar/stellar-sdk";
 import { AuthSessionMissingError, isAuthSessionMissingError } from "@supabase/supabase-js";
 import * as activity from "../lib/wallet-activity.ts";
+import * as muxedActivity from "../lib/server/walletActivityMuxed.ts";
 import * as money from "../lib/money.ts";
 import type { WalletActivityItem, WalletActivityPageResult, WalletActivityResult } from "../lib/wallet-activity.ts";
 import * as spendCheck from "../lib/spend-check.ts";
@@ -129,6 +130,7 @@ function setup(options: Options = {}) {
     "server-only": {}, "@stellar/stellar-sdk": { StrKey }, "@supabase/supabase-js": { isAuthSessionMissingError }, "../wallet-activity": activity,
     "./walletActivityIdentity": { readActivityIdentities: async () => [] },
     "./walletActivityContext": { attachActivityContexts: (items: unknown) => items, readActivityContextTitles: async (items: unknown) => items },
+    "./walletActivityMuxed": muxedActivity,
     "./walletActivityWithdrawal": { attachConfirmedWalletWithdrawals: async (_owner: string, _wallet: string, items: unknown) => items },
     "@/lib/local-preview": { isLocalPreview: options.preview ?? false },
     "@/lib/supabase/env": { supabaseConfigured: () => options.configured ?? true, supabaseAdminConfigured: () => options.adminConfigured ?? true },

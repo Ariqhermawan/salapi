@@ -8,6 +8,7 @@ import { createSupabaseAdmin } from "@/lib/supabase/admin";
 import { readActivityIdentities } from "./walletActivityIdentity";
 import { attachActivityContexts, readActivityContextTitles } from "./walletActivityContext";
 import { attachConfirmedWalletWithdrawals } from "./walletActivityWithdrawal";
+import { normalizeMuxedContractActivity } from "./walletActivityMuxed";
 import { isWalletActivityCursor, normalizeWalletActivity, normalizeWalletActivityFee, parseWalletActivityDetailId, WALLET_ACTIVITY_PAGE_SIZE, type WalletActivityItem, type WalletActivityPageResult, type WalletActivityResult } from "../wallet-activity";
 
 const HORIZON_ACTIVITY = "https://horizon-testnet.stellar.org";
@@ -86,7 +87,7 @@ export async function readWalletActivityPage(address: string, cursor: string | n
       if (previous !== null && current >= previous) return unavailable(address);
       previous = current;
     }
-    const items = attachActivityContexts(await attachOuterFees(normalizeWalletActivity(records, address), records, address), records, address);
+    const items = attachActivityContexts(await attachOuterFees(normalizeWalletActivity(normalizeMuxedContractActivity(records), address), records, address), records, address);
     const nextCursor = records.length === WALLET_ACTIVITY_PAGE_SIZE ? records.at(-1).paging_token as string : null;
     return { ok: true, address, items, nextCursor };
   } catch { return unavailable(address); }
@@ -103,7 +104,7 @@ async function readWalletActivityDetail(address: string, detail: NonNullable<Ret
     if (!response.ok) return unavailable(address);
     const record = await limitedJson(response, 512_000) as Record<string, unknown>;
     if (!record || record.id !== detail.operationId || record.transaction_hash !== detail.hash) return empty;
-    const matches = normalizeWalletActivity([record], address).filter(item => item.id === detail.itemId);
+    const matches = normalizeWalletActivity(normalizeMuxedContractActivity([record]), address).filter(item => item.id === detail.itemId);
     const items = attachActivityContexts(await attachOuterFees(matches, [record], address), [record], address);
     return { ...empty, items };
   } catch { return unavailable(address); }

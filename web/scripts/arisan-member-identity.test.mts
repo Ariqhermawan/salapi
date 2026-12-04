@@ -32,10 +32,12 @@ function server(options: { preview?: boolean; legacy?: string; v42?: string; ins
     async simulateTransaction(transaction: sdk.Transaction) {
       assert.equal(transaction.signatures.length, 0, "Room display must never sign");
       assert.equal(transaction.source, wallet(0), "The simulation source is not an account's managed signer");
-      const invocation = (transaction.operations[0] as sdk.Operation.InvokeHostFunction).func.invokeContract();
-      const method = invocation.functionName().toString();
+      const func = (transaction.operations[0] as sdk.Operation.InvokeHostFunction).func;
+      if (func.type !== "hostFunctionTypeInvokeContract") throw new Error("Expected a contract invocation");
+      const invocation = func.invokeContract;
+      const method = invocation.functionName.toString();
       assert.ok(method === "get_room" || method === "get_members", "Only authoritative readonly membership methods are allowed");
-      calls.simulations.push({ method, id: sdk.scValToNative(invocation.args()[0]), contract: sdk.Address.fromScAddress(invocation.contractAddress()).toString() });
+      calls.simulations.push({ method, id: sdk.scValToNative(invocation.args[0]), contract: sdk.Address.fromScAddress(invocation.contractAddress).toString() });
       if (options.readFails) throw Error("RPC unavailable");
       const value = method === "get_room" ? options.rawRoom ?? { member_target: 3, member_count: 2 } : options.rawMembers ?? [member, other];
       return { result: { retval: sdk.nativeToScVal(value) } };

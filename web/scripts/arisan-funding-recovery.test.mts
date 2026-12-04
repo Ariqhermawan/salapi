@@ -26,9 +26,8 @@ function fixture(options: FixtureOptions = {}) {
     sdk.nativeToScVal(options.memberTarget ?? 3, { type: "u32" }), sdk.nativeToScVal(options.share ?? 10_000_000n, { type: "i128" }),
     sdk.xdr.ScVal.scvVec([sdk.nativeToScVal(options.cadence ?? "Weekly", { type: "symbol" })]),
     sdk.nativeToScVal(options.deadline ?? BigInt(now + 86400), { type: "u64" })];
-  let operation = new sdk.Contract(target).call(options.method ?? "create_installment_room", ...args);
-  if (options.operationSource) operation = sdk.Operation.invokeHostFunction({
-    func: operation.body().invokeHostFunctionOp().hostFunction(), source: options.operationSource });
+  const operation = sdk.Operation.invokeContractFunction({
+    contract: target, function: options.method ?? "create_installment_room", args, source: options.operationSource });
   const builder = new sdk.TransactionBuilder(new sdk.Account(options.source ?? wallet, "1"), {
     fee: "100", networkPassphrase: options.network ?? sdk.Networks.TESTNET }).addOperation(operation);
   if (options.extraOperation) builder.addOperation(new sdk.Contract(target).call("room_count"));
@@ -40,15 +39,15 @@ function fixture(options: FixtureOptions = {}) {
   const success = sdk.xdr.TransactionResultResult.txSuccess([operationResult]);
   const result = options.wrongResult ? sdk.xdr.TransactionResultResult.txFailed([])
     : options.feeBump ? sdk.xdr.TransactionResultResult.txFeeBumpInnerSuccess(new sdk.xdr.InnerTransactionResultPair({
-      transactionHash: tx.hash(), result: new sdk.xdr.InnerTransactionResult({ feeCharged: sdk.xdr.Int64.fromString("100"),
-        result: sdk.xdr.InnerTransactionResultResult.txSuccess([operationResult]), ext: new sdk.xdr.InnerTransactionResultExt(0) }),
+      transactionHash: tx.hash(), result: new sdk.xdr.InnerTransactionResult({ feeCharged: 100n,
+        result: sdk.xdr.InnerTransactionResultResult.txSuccess([operationResult]), ext: sdk.xdr.InnerTransactionResultExt.v0() }),
     })) : success;
-  const hash = outer.hash().toString("hex");
+  const hash = Buffer.from(outer.hash()).toString("hex");
   const response = { status: options.status ?? "SUCCESS", txHash: options.wrongReceiptHash ? "b".repeat(64) : hash,
     ledger: options.ledger ?? 99, latestLedger: 100, latestLedgerCloseTime: now, oldestLedger: 1, oldestLedgerCloseTime: now - 100,
     createdAt: now, applicationOrder: 1, feeBump: options.feeBump ?? false,
-    envelopeXdr: outer.toEnvelope(), resultXdr: new sdk.xdr.TransactionResult({ feeCharged: sdk.xdr.Int64.fromString("100"),
-      result, ext: new sdk.xdr.TransactionResultExt(0) }),
+    envelopeXdr: outer.toEnvelope(), resultXdr: new sdk.xdr.TransactionResult({ feeCharged: 100n,
+      result, ext: sdk.xdr.TransactionResultExt.v0() }),
   } as unknown as sdk.rpc.Api.GetTransactionResponse;
   return { hash, response, args };
 }

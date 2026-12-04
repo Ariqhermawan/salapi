@@ -217,17 +217,17 @@ export async function disasterV4ContributionReceipt(hash: string, vaultKey: unkn
     const { id } = await deployment(vaultKey);
     const response = await new rpc.Server(RPC_URL, { timeout: 15000 }).getTransaction(hash);
     if (response.status !== "SUCCESS" || response.txHash !== hash) return { ok: false as const, code: "not-found" as const };
-    const outer = TransactionBuilder.fromXDR(response.envelopeXdr.toXDR("base64"), Networks.TESTNET);
-    if (outer.hash().toString("hex") !== hash) return { ok: false as const, code: "not-found" as const };
+    const outer = TransactionBuilder.fromXDR(response.envelopeXdr.toXdr("base64"), Networks.TESTNET);
+    if (Buffer.from(outer.hash()).toString("hex") !== hash) return { ok: false as const, code: "not-found" as const };
     const tx = outer instanceof FeeBumpTransaction ? outer.innerTransaction : outer;
     if (!(tx instanceof Transaction) || tx.operations.length !== 1) return { ok: false as const, code: "not-found" as const };
     const operation = tx.operations[0];
-    if (operation.type !== "invokeHostFunction" || operation.func.switch().name !== "hostFunctionTypeInvokeContract")
+    if (operation.type !== "invokeHostFunction" || operation.func.type !== "hostFunctionTypeInvokeContract")
       return { ok: false as const, code: "not-found" as const };
-    const invocation = operation.func.invokeContract();
-    const args = invocation.args();
-    if (Address.fromScAddress(invocation.contractAddress()).toString() !== id
-      || invocation.functionName().toString() !== "contribute" || args.length !== 2)
+    const invocation = operation.func.invokeContract;
+    const args = invocation.args;
+    if (Address.fromScAddress(invocation.contractAddress).toString() !== id
+      || invocation.functionName.toString() !== "contribute" || args.length !== 2)
       return { ok: false as const, code: "not-found" as const };
     const from = scValToNative(args[0]);
     const amount = scValToNative(args[1]);
