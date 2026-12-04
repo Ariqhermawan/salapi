@@ -26,12 +26,12 @@ function actionNames() {
 
 /** Answers the named Server Actions and records each call with its arguments; any other action gets an error result. */
 async function mockActions(page: Page, answers: Record<string, unknown>) {
-  const names = actionNames();
   const calls: Array<{ name: string; args: unknown }> = [];
   await page.route("**/*", async route => {
     const request = route.request();
     if (request.method() !== "POST" || !request.headers()["next-action"]) return route.fallback();
-    const name = names.get(request.headers()["next-action"]) ?? "unknown";
+    // Read per request: a development server adds each action to the manifest when its route first compiles.
+    const name = actionNames().get(request.headers()["next-action"]) ?? "unknown";
     let args: unknown = null;
     try { args = JSON.parse(request.postData() ?? "null"); } catch { args = request.postData(); }
     calls.push({ name, args });
