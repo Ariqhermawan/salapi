@@ -87,19 +87,21 @@ function instance(contractId: string): Promise<Read<InstanceRead | null>> {
     const key = xdr.LedgerKey.contractData(new xdr.LedgerKeyContractData({
       contract: new Address(contractId).toScAddress(),
       key: xdr.ScVal.scvLedgerKeyContractInstance(),
-      durability: xdr.ContractDataDurability.persistent(),
+      durability: xdr.ContractDataDurability.persistent,
     }));
     const response = await server.getLedgerEntries(key);
     const entry = response.entries[0];
     if (!entry) return null;
-    const value = entry.val.contractData().val().instance();
-    const executable = value.executable();
-    const wasmHash = executable.switch().name === "contractExecutableWasm" ? Buffer.from(executable.wasmHash()).toString("hex") : null;
+    if (entry.val.type !== "contractData" || entry.val.contractData.val.type !== "scvContractInstance")
+      throw new Error("Unexpected contract instance ledger entry");
+    const value = entry.val.contractData.val.instance;
+    const executable = value.executable;
+    const wasmHash = executable.type === "contractExecutableWasm" ? Buffer.from(executable.wasmHash.toBytes()).toString("hex") : null;
     const storage: Record<string, unknown> = {};
-    for (const item of value.storage() ?? []) {
-      const name = scValToNative(item.key());
+    for (const item of value.storage ?? []) {
+      const name = scValToNative(item.key);
       const label = Array.isArray(name) && name.length === 1 && typeof name[0] === "string" ? name[0] : JSON.stringify(name);
-      storage[label] = scValToNative(item.val());
+      storage[label] = scValToNative(item.val);
     }
     return { wasmHash, liveUntil: entry.liveUntilLedgerSeq ?? null, storage };
   });

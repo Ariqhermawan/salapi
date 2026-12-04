@@ -26,23 +26,30 @@ function rawCampaign(value: QaProvisionPlan, circle: QaProvisionCircle, id: bigi
       creator_cut_bps: circle.creatorCutBps, funding_deadline: BigInt(value.fundingDeadline),
       review_deadline: BigInt(value.reviewDeadline), approvers: [...value.approverWallets] } };
 }
+function createInvocation(value: QaProvisionPlan, circle: QaProvisionCircle) {
+  const body = createOperation(value, circle).body;
+  assert(body.type === "invokeHostFunction");
+  const func = body.invokeHostFunctionOp.hostFunction;
+  assert(func.type === "hostFunctionTypeInvokeContract");
+  return func.invokeContract;
+}
 function committedReceipt(value: QaProvisionPlan, circle: QaProvisionCircle, entry: { hash: string; envelopeXdr: string }, id: bigint) {
   const raw = rawCampaign(value, circle, id), retval = nativeToScVal(id, { type: "u64" });
   const data = campaignStruct({ id: retval, title: nativeToScVal(raw.title, { type: "string" }),
-    config: createOperation(value, circle).body().invokeHostFunctionOp().hostFunction().invokeContract().args()[0],
+    config: createInvocation(value, circle).args[0],
     state: nativeToScVal(["Funding"], { type: ["symbol"] }), total: nativeToScVal(0n, { type: "i128" }),
     escrow: nativeToScVal(0n, { type: "i128" }), proof_hash: xdr.ScVal.scvVoid(), proof_url: nativeToScVal("", { type: "string" }),
     approvals: nativeToScVal([]),
   });
-  const created = new xdr.ContractEvent({ ext: new xdr.ExtensionPoint(0), contractId: StrKey.decodeContract(value.contractId) as unknown as xdr.Hash,
-    type: xdr.ContractEventType.contract(), body: new xdr.ContractEventBody(0, new xdr.ContractEventV0({
+  const created = new xdr.ContractEvent({ ext: xdr.ExtensionPoint.v0(), contractId: xdr.ContractId.fromXdrObject(StrKey.decodeContract(value.contractId)),
+    type: xdr.ContractEventType.contract, body: xdr.ContractEventBody.v0(new xdr.ContractEventV0({
       topics: [nativeToScVal("created", { type: "symbol" }), retval], data,
     })) });
-  const meta = new xdr.TransactionMeta(4, new xdr.TransactionMetaV4({ ext: new xdr.ExtensionPoint(0), txChangesBefore: [], txChangesAfter: [],
-    sorobanMeta: new xdr.SorobanTransactionMetaV2({ ext: new xdr.SorobanTransactionMetaExt(0), returnValue: retval }), events: [], diagnosticEvents: [],
-    operations: [new xdr.OperationMetaV2({ ext: new xdr.ExtensionPoint(0), changes: [], events: [created] })],
+  const meta = xdr.TransactionMeta.v4(new xdr.TransactionMetaV4({ ext: xdr.ExtensionPoint.v0(), txChangesBefore: [], txChangesAfter: [],
+    sorobanMeta: new xdr.SorobanTransactionMetaV2({ ext: xdr.SorobanTransactionMetaExt.v0(), returnValue: retval }), events: [], diagnosticEvents: [],
+    operations: [new xdr.OperationMetaV2({ ext: xdr.ExtensionPoint.v0(), changes: [], events: [created] })],
   }));
-  const result = new xdr.TransactionResult({ feeCharged: xdr.Int64.fromString("100"), ext: new xdr.TransactionResultExt(0),
+  const result = new xdr.TransactionResult({ feeCharged: 100n, ext: xdr.TransactionResultExt.v0(),
     result: xdr.TransactionResultResult.txSuccess([xdr.OperationResult.opInner(
       xdr.OperationResultTr.invokeHostFunction(xdr.InvokeHostFunctionResult.invokeHostFunctionSuccess(Buffer.alloc(32))),
     )]),
@@ -74,12 +81,12 @@ function fakeRuntime(value: QaProvisionPlan, initial: ReturnType<typeof rawCampa
       counts.prepare++; trace.push("prepare:" + circle.circleSlug);
       const tx = new TransactionBuilder(new Account(value.creatorWallet, String(sequence++)), { fee: BASE_FEE, networkPassphrase: Networks.TESTNET })
         .addOperation(createOperation(value, circle)).setTimeout(180).build(); tx.sign(keys[0]);
-      const hash = tx.hash().toString("hex"); pending.set(hash, { circle });
+      const hash = Buffer.from(tx.hash()).toString("hex"); pending.set(hash, { circle });
       return { hash, envelopeXdr: tx.toXDR(), simulationLedger: 900 };
     },
     async send(envelope) {
       counts.send++;
-      const tx = TransactionBuilder.fromXDR(envelope, Networks.TESTNET), hash = tx.hash().toString("hex");
+      const tx = TransactionBuilder.fromXDR(envelope, Networks.TESTNET), hash = Buffer.from(tx.hash()).toString("hex");
       const previous = journals.at(-1)!.entries.find(entry => entry.hash === hash);
       assert(previous && previous.state === "prepared" && previous.envelopeXdr === envelope, "Signed hash and envelope must be durably saved before send");
       trace.push("send:" + hash);
@@ -126,15 +133,16 @@ test("invalid target, role overlap, noncanonical deadlines and extra secret fiel
 
 test("SDK encodes exact D4 Symbol-key config, cut, deadlines and title", () => {
   const value = plan(), circle = value.circles.find(item => item.creatorCutBps === 700)!;
-  const invoke = createOperation(value, circle).body().invokeHostFunctionOp().hostFunction().invokeContract();
-  assert.equal(Address.fromScAddress(invoke.contractAddress()).toString(), value.contractId);
-  assert.equal(invoke.functionName().toString(), "create");
-  assert.equal(scValToNative(invoke.args()[1]), circle.title);
-  const config = scValToNative(invoke.args()[0]);
+  const invoke = createInvocation(value, circle);
+  assert.equal(Address.fromScAddress(invoke.contractAddress).toString(), value.contractId);
+  assert.equal(invoke.functionName.toString(), "create");
+  assert.equal(scValToNative(invoke.args[1]), circle.title);
+  const configArg = invoke.args[0];
+  const config = scValToNative(configArg);
   assert.equal(config.creator, value.creatorWallet); assert.equal(config.beneficiary, value.beneficiaryWallet);
   assert.equal(config.token, QA_XLM_SAC); assert.equal(config.creator_cut_bps, 700);
   assert.equal(config.funding_deadline, BigInt(value.fundingDeadline)); assert.deepEqual(config.approvers, value.approverWallets);
-  assert(invoke.args()[0].map()!.every(entry => entry.key().switch().name === "scvSymbol"));
+  assert(configArg.type === "scvMap" && configArg.map?.every(entry => entry.key.type === "scvSymbol"));
 });
 
 test("signed create envelope binds target, exact terms, creator signature and hash", async () => {
@@ -145,7 +153,7 @@ test("signed create envelope binds target, exact terms, creator signature and ha
   assert.throws(() => verifyCreateEnvelope(value, circle, "0".repeat(64), signed.envelopeXdr), /hash mismatch/);
   const unsigned = new TransactionBuilder(new Account(value.creatorWallet, "0"), { fee: BASE_FEE, networkPassphrase: Networks.TESTNET })
     .addOperation(createOperation(value, circle)).setTimeout(180).build();
-  assert.throws(() => verifyCreateEnvelope(value, circle, unsigned.hash().toString("hex"), unsigned.toXDR()), /signature/);
+  assert.throws(() => verifyCreateEnvelope(value, circle, Buffer.from(unsigned.hash()).toString("hex"), unsigned.toXDR()), /signature/);
 });
 
 test("committed receipt binds exact return metadata and creation event to the planned campaign", async () => {
@@ -168,30 +176,34 @@ test("wrong network and wrong version stop before preparation or sends", async (
   assert.equal(mock.counts.send, 0); assert.equal(mock.counts.prepare, 0);
 });
 
-test("every used SDK RPC method has a 10-second body/request timeout, refuses redirects and never retries send", async () => {
+test("every used SDK RPC method has a 10-second body/request timeout, refuses redirects and never retries send", async context => {
   const server = createQaRpcServer();
   assert.equal(new URL(server.serverURL.toString()).href, new URL(QA_RPC).href);
   assert.equal(server.httpClient.defaults.timeout, 10_000);
   assert.equal(server.httpClient.defaults.maxRedirects, 0);
-  const requests: { url: string | undefined; timeout: number | undefined; redirects: number | undefined; method: string }[] = [];
-  const rejected = new Error("Injected transport failure; no network request");
-  server.httpClient.defaults.adapter = async config => {
-    const body = JSON.parse(String(config.data)) as { method: string };
-    requests.push({ url: config.url, timeout: config.timeout, redirects: config.maxRedirects, method: body.method });
-    throw rejected;
-  };
+  const requests: { url: string; redirect?: RequestRedirect; method: string }[] = [];
+  const timeouts: number[] = [];
+  context.mock.method(AbortSignal, "timeout", (ms: number) => {
+    timeouts.push(ms);
+    return new AbortController().signal;
+  });
+  context.mock.method(globalThis, "fetch", async (url: string, init?: RequestInit) => {
+    const body = JSON.parse(String(init?.body)) as { method: string };
+    requests.push({ url, redirect: init?.redirect, method: body.method });
+    return new Response(null, { status: 302, headers: { Location: "https://redirect.invalid" } });
+  });
   const value = plan();
   const transaction = new TransactionBuilder(new Account(value.creatorWallet, "0"), { fee: BASE_FEE, networkPassphrase: Networks.TESTNET })
     .addOperation(createOperation(value, value.circles[0])).setTimeout(180).build();
   for (const call of [() => server.getNetwork(), () => server.getAccount(value.creatorWallet),
     () => server.simulateTransaction(transaction), () => server.sendTransaction(transaction), () => server.getTransaction("0".repeat(64))]) {
-    // getAccount intentionally wraps transport errors as Account not found;
-    // the captured adapter attempts below establish that no fallback was sent.
+    // getAccount wraps transport errors; the captured requests establish that no fallback was sent.
     await assert.rejects(call());
   }
   assert.equal(requests.length, 5, "Each method must make exactly one transport attempt");
   assert.deepEqual(requests.map(request => request.method), ["getNetwork", "getLedgerEntries", "simulateTransaction", "sendTransaction", "getTransaction"]);
-  assert(requests.every(request => new URL(request.url!).href === new URL(QA_RPC).href && request.timeout === QA_RPC_TIMEOUT_MS && request.redirects === 0));
+  assert.deepEqual(timeouts, Array(5).fill(QA_RPC_TIMEOUT_MS));
+  assert(requests.every(request => new URL(request.url).href === new URL(QA_RPC).href && request.redirect === "manual"));
   assert.equal(requests.filter(request => request.method === "sendTransaction").length, 1);
 });
 
@@ -200,14 +212,24 @@ test("absolute RPC deadline cancels a stalled response body without another tran
   try {
     const server = createQaRpcServer(); let attempts = 0, bodyStarted!: () => void;
     const started = new Promise<void>(done => { bodyStarted = done; });
-    server.httpClient.defaults.adapter = config => {
-      const request = config as typeof config & { signal?: AbortSignal };
-      attempts++; assert(request.signal); bodyStarted();
-      return new Promise((_, reject) => {
-        request.signal!.addEventListener("abort", () => reject(new Error("Injected interrupted body reception")), { once: true });
-      });
-    };
-    const rejection = assert.rejects(server.getNetwork(), /QA RPC deadline of 10000ms exceeded/);
+    context.mock.method(AbortSignal, "timeout", (ms: number) => {
+      assert.equal(ms, QA_RPC_TIMEOUT_MS);
+      const controller = new AbortController();
+      setTimeout(() => controller.abort(new DOMException("Injected response body timeout", "TimeoutError")), ms);
+      return controller.signal;
+    });
+    context.mock.method(globalThis, "fetch", async (_url: string, init?: RequestInit) => {
+      attempts++;
+      const signal = init?.signal;
+      assert(signal);
+      return new Response(new ReadableStream({
+        start(controller) {
+          signal.addEventListener("abort", () => controller.error(signal.reason), { once: true });
+          bodyStarted();
+        },
+      }));
+    });
+    const rejection = assert.rejects(server.getNetwork(), { name: "TimeoutError" });
     await started; context.mock.timers.tick(QA_RPC_TIMEOUT_MS); await rejection;
     assert.equal(attempts, 1);
   } finally { context.mock.timers.reset(); }

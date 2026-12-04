@@ -42,7 +42,8 @@ test("D4 configuration and proof validation fail closed", () => {
 test("D4 SDK map encoding retains typed addresses and integer amounts", () => {
   const account = Keypair.random().publicKey();
   const map = campaignStruct({ creator: new Address(account).toScVal(), amount: nativeToScVal(10000001n, { type: "i128" }) });
-  for (const entry of map.map()!) assert.equal(entry.key().switch().name, "scvSymbol");
+  assert(map.type === "scvMap" && map.map);
+  for (const entry of map.map) assert.equal(entry.key.type, "scvSymbol");
   assert.deepEqual(scValToNative(map), { amount: 10000001n, creator: account });
 });
 test("D4 public acceptance archive verifies signatures, hashes and exact outcomes", () => {
@@ -52,9 +53,9 @@ test("D4 public acceptance archive verifies signatures, hashes and exact outcome
   const transactions = evidence.entries.filter((e: { kind: string }) => e.kind === "transaction");
   for (const entry of transactions) {
     const tx = TransactionBuilder.fromXDR(entry.envelopeXdr, Networks.TESTNET);
-    assert.equal(tx.hash().toString("hex"), entry.hash);
-    assert(tx.signatures.some(sig => Keypair.fromPublicKey(entry.signer).verify(tx.hash(), sig.signature())));
-    assert.equal(xdr.TransactionResult.fromXDR(entry.resultXdr, "base64").result().switch().name, "txSuccess");
+    assert.equal(Buffer.from(tx.hash()).toString("hex"), entry.hash);
+    assert(tx.signatures.some(sig => Keypair.fromPublicKey(entry.signer).verify(tx.hash(), sig.signature)));
+    assert.equal(xdr.TransactionResult.fromXdr(entry.resultXdr, "base64").result.type, "txSuccess");
     assert.equal(entry.rawRpc.result.status, "SUCCESS");
     assert.equal(entry.rawRpc.result.txHash, entry.hash);
   }
@@ -78,10 +79,10 @@ test("D4 live-browser archive verifies both full refunds without claiming releas
   for (const entry of evidence.transactions) {
     const result = entry.rawRpc.result;
     const tx = TransactionBuilder.fromXDR(result.envelopeXdr, Networks.TESTNET);
-    assert.equal(tx.hash().toString("hex"), entry.hash);
-    assert(tx.signatures.some(sig => Keypair.fromPublicKey(entry.signer).verify(tx.hash(), sig.signature())));
+    assert.equal(Buffer.from(tx.hash()).toString("hex"), entry.hash);
+    assert(tx.signatures.some(sig => Keypair.fromPublicKey(entry.signer).verify(tx.hash(), sig.signature)));
     assert.equal(result.status, "SUCCESS");
-    assert.equal(xdr.TransactionResult.fromXDR(result.resultXdr, "base64").result().switch().name, "txSuccess");
+    assert.equal(xdr.TransactionResult.fromXdr(result.resultXdr, "base64").result.type, "txSuccess");
   }
   for (const [index, total] of ["100000001", "10000000"].entries()) {
     const { campaign, contribution } = evidence.finalStates[index];

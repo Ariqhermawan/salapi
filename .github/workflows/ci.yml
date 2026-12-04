@@ -88,6 +88,9 @@ jobs:
       - name: D1 transaction confirmation and signer checks
         run: npm run test:week1-d1
 
+      - name: D2 Stellar federation and muxed contract receipts
+        run: npm run test:week2-d2
+
       - name: Disaster Vault amounts, signer rules and v4 UI guards
         run: npm run test:disaster
 

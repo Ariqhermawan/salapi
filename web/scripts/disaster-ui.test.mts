@@ -99,7 +99,7 @@ test("the success route reads the receipt from the chain for the contributing wa
   assert.match(route, /disasterV4ContributionReceipt\(id, LEGACY_VAULT_KEY\)/);
   assert.doesNotMatch(route, /redirect\(`\/tx\//);
   const receipt = actions.slice(actions.indexOf("export async function disasterV4ContributionReceipt"));
-  assert.match(receipt, /invocation\.functionName\(\)\.toString\(\) !== "contribute"/);
+  assert.match(receipt, /invocation\.functionName\.toString\(\) !== "contribute"/);
   assert.match(receipt, /from !== viewer/);
   assert.match(receipt, /tx\.source !== from/);
 });
