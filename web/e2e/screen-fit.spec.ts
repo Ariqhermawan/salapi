@@ -1,28 +1,84 @@
 import { test, expect, type FrameLocator, type Page } from "@playwright/test";
 
-// The app scrolls in one place, #app-content. A screen that fits the phone must not scroll there, and a long one must
-// still scroll to its last line above its pinned bar. The shell keeps a pinned bar's room once, and only while that bar
-// is drawn (owner's report, 4 Dec 2026, Android Chrome at salapi.app/?view=app#/create: Create step 1 fit, yet scrolled
-// about 50 px over the tab bar's room kept for a bar that was not there, on top of Create's own room for its Continue bar).
+// The app scrolls in one place, #app-content. Scrolling it to the end must never reveal empty room past the screen's
+// own end space: a screen that fits does not scroll, and a long one stops with its last line just above its pinned bar.
+// The shell keeps a pinned bar's room once, and only while that bar is drawn (owner's report, 4 Dec 2026, Android
+// Chrome at salapi.app/?view=app#/create: Create step 1 fit, yet scrolled about 50 px over the tab bar's 90 px, kept
+// for a bar that was not there, on top of Create's own 112 px for its Continue bar).
 // The sizes are the landing's app frame on the phones measured (the window less the landing's 48 px bar: 393x851 → 803,
 // 412x859 → 811) and an iPhone 15 without the landing.
 const sizes = [{ width: 393, height: 803 }, { width: 412, height: 811 }, { width: 393, height: 852 }];
 
 type Scope = Page | FrameLocator;
+type End = { overflow: number; room: number };
 
-/** How far #app-content scrolls (0 when its screen fits). */
-const overflow = (scope: Scope) => scope.locator("#app-content").evaluate(main => main.scrollHeight - main.clientHeight);
+/** The most empty room a screen scrolled to its end may show under its last line: Create keeps 112 px for a bar whose
+ *  top is 76 px up (36 px), a tab screen 90 px for a 76 px bar plus its own end space (24 px), Sign in 20 px. The old
+ *  second room (90 px more) is far past it. */
+const END_ROOM = 64;
 
-/** Scrolls #app-content to its end and returns the gap between `last`'s bottom and the pinned bar's top. */
-async function clearance(scope: Scope, last: string, bar: string) {
-  await scope.locator("#app-content").evaluate(main => main.scrollTo({ top: main.scrollHeight, behavior: "instant" }));
-  const lastBottom = await scope.locator(last).last().evaluate(element => element.getBoundingClientRect().bottom);
-  const barTop = await scope.locator(bar).first().evaluate(element => element.getBoundingClientRect().top);
-  return barTop - lastBottom;
+/**
+ * Scrolls #app-content to its end. Returns how far it scrolls and the room between the bottom of the screen's last
+ * painted box (text, a control, an image, a card) and the top of `bar` (the scroller's bottom edge with no bar).
+ * Only the routed screen is read: a hidden copy elsewhere in the document (React's streamed segment, before it is
+ * revealed) neither scrolls nor counts.
+ */
+async function scrollToEnd(scope: Scope, bar?: string): Promise<End> {
+  return scope.locator("#app-content").evaluate((main, bar) => {
+    main.scrollTo({ top: main.scrollHeight, behavior: "instant" });
+    const box = main.getBoundingClientRect();
+    const route = main.querySelector<HTMLElement>(":scope > .sl-route") ?? main;
+    let last = box.top;
+    for (const element of route.querySelectorAll<HTMLElement>("*")) {
+      if (element.closest("svg") && element.tagName.toLowerCase() !== "svg") continue;
+      const rect = element.getBoundingClientRect();
+      if (rect.width < 1 || rect.height < 1) continue;
+      const css = getComputedStyle(element);
+      if (css.visibility === "hidden" || css.position === "fixed") continue;
+      let paints = /^(img|svg|input|textarea|button|select|video|canvas)$/i.test(element.tagName)
+        || [...element.childNodes].some(node => node.nodeType === Node.TEXT_NODE && node.textContent?.trim());
+      // A box that paints (a card) counts whole; the screen's own full-height wrappers do not.
+      if (!paints && !(rect.height >= box.height * 0.6 && rect.width >= box.width * 0.9))
+        paints = !/^(rgba\(0, 0, 0, 0\)|transparent)$/.test(css.backgroundColor) || css.backgroundImage !== "none"
+          || css.boxShadow !== "none" || (parseFloat(css.borderBottomWidth) > 0 && css.borderBottomStyle !== "none");
+      if (paints) last = Math.max(last, rect.bottom);
+    }
+    const edge = bar ? document.querySelector(bar)!.getBoundingClientRect().top : box.bottom;
+    return { overflow: main.scrollHeight - main.clientHeight, room: Math.round(edge - last) };
+  }, bar);
+}
+
+/** "ok" when scrolling reveals no room past END_ROOM (the screen fits, or its scroll ends on its content); else the
+ *  measurement, so a failure shows it. */
+async function noSpareRoom(scope: Scope, bar?: string) {
+  const end = await scrollToEnd(scope, bar);
+  return end.overflow <= 0 || end.room <= END_ROOM ? "ok" : JSON.stringify(end);
 }
 
 const createCta = ".sl-app-frame > [class*='cta']";
 const stellar = '#app-content [data-brand-attribution="stellar"]';
+
+/** Create has settled: its session read is done, so any notice it shows is on screen before it is measured. */
+async function createSettled(scope: Scope) {
+  await expect(scope.locator(createCta).getByRole("button", { name: /^(Continue|Save)$/ })).toBeVisible({ timeout: 20_000 });
+  await expect(scope.getByText("Connecting your Salapi wallet…")).toHaveCount(0, { timeout: 20_000 });
+}
+
+/**
+ * Create step 1: nothing past END_ROOM shows when it scrolls, and "Powered by" ends clear of Continue. With only its
+ * form on screen it fits outright. The CI server has no Supabase, so there Create also shows the notice that the wallet
+ * could not be verified, is taller than the phone, and must scroll exactly to its last line.
+ */
+async function expectCreateStepOneFits(scope: Scope) {
+  await createSettled(scope);
+  await expect(scope.locator(stellar)).toBeVisible();
+  await expect.poll(() => noSpareRoom(scope, createCta), { message: "/create step 1" }).toBe("ok");
+  const end = await scrollToEnd(scope, createCta);
+  const notice = await scope.locator('#app-content [role="alert"]').allInnerTexts();
+  console.log(`Create step 1: scrolls ${end.overflow} px, ends ${end.room} px above Continue; notice: ${notice.join(" / ") || "none"}`);
+  expect(end.room, "Powered by ends above Continue").toBeGreaterThanOrEqual(8);
+  if (notice.length === 0) expect(end.overflow, "step 1 with only its form fits the phone").toBeLessThanOrEqual(0);
+}
 
 const shortScreens: { path: string; ready: (page: Page) => ReturnType<Page["getByRole"]>; tabBar: boolean }[] = [
   // Create step 1: title, story, category and "Powered by" fit above Continue.
@@ -41,13 +97,11 @@ for (const size of sizes) {
       await page.goto(screen.path, { waitUntil: "domcontentloaded", timeout: 45_000 });
       await expect(screen.ready(page)).toBeVisible({ timeout: 20_000 });
       await expect(page.locator(".sl-tabbar")).toHaveCount(screen.tabBar ? 1 : 0);
-      if (screen.path === "/create") {
-        await expect(page.locator(createCta).getByRole("button", { name: "Continue" })).toBeVisible({ timeout: 20_000 });
-        await expect(page.locator(stellar)).toBeVisible();
-      }
+      if (screen.path === "/create") { await expectCreateStepOneFits(page); continue; }
+      const bar = screen.tabBar ? ".sl-tabbar" : undefined;
       // Polled, so a late redirect or reload while the screen settles is retried rather than read mid-navigation.
-      await expect.poll(() => overflow(page), { message: screen.path }).toBeLessThanOrEqual(0);
-      if (screen.path === "/create") expect(await clearance(page, stellar, createCta)).toBeGreaterThanOrEqual(8);
+      await expect.poll(() => noSpareRoom(page, bar), { message: screen.path }).toBe("ok");
+      if (bar) expect((await scrollToEnd(page, bar)).room, `${screen.path} ends above the tab bar`).toBeGreaterThanOrEqual(8);
     }
   });
 }
@@ -55,19 +109,55 @@ for (const size of sizes) {
 test("long screens still scroll to their last line above the pinned bar", async ({ page }) => {
   await page.setViewportSize({ width: 393, height: 803 });
   await page.emulateMedia({ reducedMotion: "reduce" });
-  // Create step 2 is longer than the phone; its last card ends above Continue.
-  await page.goto("/create?step=2", { waitUntil: "domcontentloaded", timeout: 45_000 });
-  await expect(page.locator('section[data-step="2"]')).toBeVisible({ timeout: 20_000 });
-  await expect(page.locator(createCta).getByRole("button", { name: "Continue" })).toBeVisible({ timeout: 20_000 });
-  expect(await overflow(page)).toBeGreaterThan(0);
-  expect(await clearance(page, 'section[data-step="2"]', createCta)).toBeGreaterThanOrEqual(8);
+  // Create steps 2 to 4 end just above Continue: their last line clears it, with no room past the screen's own.
+  for (const step of [2, 3, 4]) {
+    await page.goto(`/create?step=${step}`, { waitUntil: "domcontentloaded", timeout: 45_000 });
+    await expect(page.locator(`#app-content section[data-step="${step}"]`)).toBeVisible({ timeout: 20_000 });
+    await createSettled(page);
+    await expect.poll(() => noSpareRoom(page, createCta), { message: `/create step ${step}` }).toBe("ok");
+    const end = await scrollToEnd(page, createCta);
+    // Step 2 (who it is for, payout, proof) is longer than the phone.
+    if (step === 2) expect(end.overflow).toBeGreaterThan(0);
+    expect(end.room, `step ${step} ends above Continue`).toBeGreaterThanOrEqual(8);
+  }
 
-  // A cause page (the E2E harness's cause): its "Powered by" line ends above the Donate bar.
+  // A cause page (the E2E harness's cause): its last line ends above the Donate bar.
   await page.goto("/cause/v2-90001", { waitUntil: "domcontentloaded", timeout: 45_000 });
-  const bar = '[data-cause][class*="ctaBar"]';
-  await expect(page.locator(bar)).toBeVisible({ timeout: 30_000 });
-  expect(await overflow(page)).toBeGreaterThan(0);
-  expect(await clearance(page, "#app-content .sl-powered-by", bar)).toBeGreaterThanOrEqual(8);
+  const donate = '[data-cause][class*="ctaBar"]';
+  await expect(page.locator(donate)).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator("#app-content .sl-powered-by")).toBeVisible();
+  await expect.poll(async () => (await scrollToEnd(page, donate)).overflow).toBeGreaterThan(0);
+  expect((await scrollToEnd(page, donate)).room, "the cause page ends above Donate").toBeGreaterThanOrEqual(8);
+
+  // The donation amount step (the dev/CI harness) ends above its Review bar.
+  await page.goto("/qa-cause-v1-donation", { waitUntil: "domcontentloaded", timeout: 45_000 });
+  await expect(page.getByTestId("cause-v1-review-donation")).toBeVisible({ timeout: 20_000 });
+  const review = '[class*="actionBar"]';
+  expect((await scrollToEnd(page, review)).room, "the amount step ends above Review").toBeGreaterThanOrEqual(8);
+});
+
+test("the routed Create step is its only copy once React reveals it", async ({ page }) => {
+  await page.setViewportSize({ width: 393, height: 803 });
+  // Create streams in after the shell, so React holds its HTML in a hidden <div id="S:…"> at the end of <body> until it
+  // reveals it (up to ~300 ms later) and may render the step itself first. That copy sits outside #app-content, takes no
+  // room and must then go: where each copy lives is the failure message.
+  await page.goto("/create?step=2", { waitUntil: "domcontentloaded", timeout: 45_000 });
+  await expect(page.locator('#app-content section[data-step="2"]')).toBeVisible({ timeout: 20_000 });
+  await expect.poll(() => page.locator('section[data-step="2"]').evaluateAll(copies => copies.map(copy =>
+    copy.closest("#app-content") ? "#app-content" : `outside #app-content in ${copy.closest("[hidden]")?.outerHTML.slice(0, 40) ?? "a shown box"}`
+  ).join(" | ")), { timeout: 5_000 }).toBe("#app-content");
+});
+
+test("tab screens keep their last line above the tab bar", async ({ page }) => {
+  await page.setViewportSize({ width: 393, height: 803 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  for (const path of ["/", "/causes", "/activity", "/you"]) {
+    await page.goto(path, { waitUntil: "domcontentloaded", timeout: 45_000 });
+    await expect(page.locator(".sl-tabbar")).toBeVisible({ timeout: 20_000 });
+    await expect(page.locator("#app-content .sl-route")).toBeVisible();
+    // Polled: sections fill as their reads finish, and the end must clear the bar once they have.
+    await expect.poll(async () => (await scrollToEnd(page, ".sl-tabbar")).room, { message: path }).toBeGreaterThanOrEqual(8);
+  }
 });
 
 test("Create step 1 fits the landing's phone page without scrolling", async ({ page }) => {
@@ -76,11 +166,8 @@ test("Create step 1 fits the landing's phone page without scrolling", async ({ p
   await page.goto("/landing?view=app#/create", { waitUntil: "domcontentloaded" });
   const app = page.frameLocator('iframe[title="Interactive Salapi app preview"]');
   await expect(app.getByRole("heading", { name: "Create cause", exact: true })).toBeVisible({ timeout: 30_000 });
-  await expect(app.locator(createCta).getByRole("button", { name: "Continue" })).toBeVisible({ timeout: 20_000 });
-  await expect(app.locator(stellar)).toBeVisible();
-  // The app frame is the window less the landing's bar, and neither the landing nor the app scrolls.
+  // The app frame is the window less the landing's bar, and the landing itself does not scroll.
   expect(await page.locator("iframe.live-app").evaluate(frame => frame.clientHeight)).toBe(851 - 48);
   expect(await page.evaluate(() => document.scrollingElement!.scrollHeight - document.scrollingElement!.clientHeight)).toBeLessThanOrEqual(0);
-  await expect.poll(() => overflow(app)).toBeLessThanOrEqual(0);
-  expect(await clearance(app, stellar, createCta)).toBeGreaterThanOrEqual(8);
+  await expectCreateStepOneFits(app);
 });
