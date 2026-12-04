@@ -170,3 +170,36 @@ export function causeDonationCents(amountCents: number, split: { gross: string; 
 export function causeDonationPart(cents: number, total: number) {
   return total > 0 ? `${Math.round((cents / total) * 100)}%` : "0%";
 }
+
+/** The contract's cap on a cause summary, in UTF-8 bytes; Create fills it with the start of the story. */
+const CAUSE_SUMMARY_MAX_BYTES = 280;
+// The cut drops a split character (up to 3 bytes) and trailing space, so a cut summary lands just under the cap.
+const CAUSE_SUMMARY_CUT_BYTES = CAUSE_SUMMARY_MAX_BYTES - 3;
+const SENTENCE_END = /[.!?…](?:["'”’»)\]]*)$/u;
+const SENTENCE_BREAK = /[.!?…](?:["'”’»)\]]*)(?=\s)/gu;
+
+/**
+ * The text of the cause page's Story card. Prototype `CauseStory` sets a summary line above the story only for a
+ * hand-written summary, and a cause made in Create has none (`launchCause`: `summary: ''`). Cause v2's on-chain summary
+ * is not written by anyone: it is the story's first 280 bytes, cut for the contract. So the card shows the published
+ * story alone, and the summary stands in only when that story can't be read, ending on a whole word or sentence.
+ */
+export function causeV2StoryText(story: string | null | undefined, summary: string) {
+  return story?.trim() || causeSummaryExcerpt(summary);
+}
+
+/**
+ * An on-chain summary as readable text. One cut at the byte cap ends mid-sentence, often mid-word ("…and go back"), so
+ * it is ended at the last sentence when that is near the end, or else at the last whole word with an ellipsis. Every
+ * app language (EN, TL, ID, VI) puts spaces between words, so the last space is the last word boundary.
+ */
+export function causeSummaryExcerpt(summary: string) {
+  const text = summary.trim();
+  if (new TextEncoder().encode(text).length < CAUSE_SUMMARY_CUT_BYTES || SENTENCE_END.test(text)) return text;
+  const sentence = [...text.matchAll(SENTENCE_BREAK)].at(-1);
+  if (sentence?.index !== undefined && sentence.index + sentence[0].length >= text.length * 0.75)
+    return text.slice(0, sentence.index + sentence[0].length);
+  const space = text.search(/\s\S*$/u);
+  const words = space > 0 ? text.slice(0, space).replace(/[\s,;:–—-]+$/u, "") : text;
+  return `${words}…`;
+}

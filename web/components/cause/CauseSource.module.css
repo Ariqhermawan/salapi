@@ -83,7 +83,6 @@ a.organizer:active { scale: 0.98; }
 
 /* ---- Story ---- */
 .story { margin-top: 12px; }
-.storySummary { margin: 0 0 12px; font: 500 16px/24px var(--font-sans); letter-spacing: -0.011em; }
 .storyBody { margin: 0; color: #5c5c5c; font: 400 16px/24px var(--font-sans); letter-spacing: -0.011em; white-space: pre-line; overflow-wrap: anywhere; }
 .storyMeta { margin: 12px 0 0; color: #5c5c5c; font: 400 14px/20px var(--font-sans); }
 
