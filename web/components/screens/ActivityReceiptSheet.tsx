@@ -9,10 +9,12 @@ import { Ico } from "@/components/ui/icons";
 import type { Locale } from "@/lib/i18n/config";
 import { moneyCopy } from "@/lib/i18n/revamp-money";
 import { activityCopy, activityEstimateLabel } from "@/lib/i18n/wallet-activity";
+import { receiptCopy, valueDate } from "@/lib/i18n/activity-receipts";
 import {
   activityAmountParts,
   activityAmountText,
   activityContextHref,
+  activityValueAtTime,
   type activityUsdcEquivalent,
   type WalletActivityIdentity,
   type WalletActivityItem,
@@ -89,6 +91,9 @@ export default function ActivityReceiptSheet({ receipt, address, identities, loc
   const title = context ? h(context.type) : h(received ? "received" : "sent", { asset: asset.code });
   // The receipt keeps every unit, in the movement's own asset: "12.5 XLM", or "$12.50" for USDC (no unit, no estimate).
   const amount = activityAmountParts(receipt, "exact");
+  // PR-13 ([C16]): an XLM movement the server valued at its transaction time (`default` rollout phase) shows those dollars
+  // and their day, or nothing more than its XLM; never the current quote (the caller then passes no `equivalent`).
+  const atTime = activityValueAtTime(receipt);
   // The network fee is always XLM, whatever the movement's asset.
   const feeAmount = fee.status === "available" ? activityAmountParts({ amountStroops: fee.amountStroops, asset: XLM_ACTIVITY_ASSET }, "exact") : null;
 
@@ -155,7 +160,9 @@ export default function ActivityReceiptSheet({ receipt, address, identities, loc
           </div>
           <p className={purposeName ? styles.purpose : styles.amountLabel}>{purposeName ?? h(received ? "amountReceived" : "amountSent")}</p>
           <p className={styles.amount} data-activity-receipt-amount><bdi>{received ? "+" : "−"}{amount.figure}{amount.unit ? " " : null}{amount.unit}</bdi></p>
-          {equivalent ? <>
+          {atTime ? atTime.usd ? <p className={styles.estimate} data-activity-receipt-estimate="at-time">
+            <bdi>{atTime.usd.startsWith("<") ? atTime.usd : `≈ ${atTime.usd}`}</bdi> · {receiptCopy(locale)("valueOnDate", { date: valueDate(receipt.createdAt, locale) })}
+          </p> : null : equivalent ? <>
             <p className={styles.estimate} data-activity-receipt-estimate={equivalent.status}>
               <bdi>≈ {activityEstimateLabel(equivalent.amount, locale)} USDC</bdi> · {h("marketEstimate")}
             </p>

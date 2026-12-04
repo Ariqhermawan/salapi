@@ -9,6 +9,8 @@ import { readActivityIdentities } from "./walletActivityIdentity";
 import { attachActivityContexts, readActivityContextTitles } from "./walletActivityContext";
 import { attachConfirmedWalletWithdrawals } from "./walletActivityWithdrawal";
 import { attachOrganizerTips } from "./organizerTips";
+import { activityValuesAtTime, withValuesAtTime } from "./marketPriceHistory";
+import { usdcRolloutPhase } from "./usdcRollout";
 import { normalizeMuxedContractActivity } from "./walletActivityMuxed";
 import { isWalletActivityCursor, normalizeWalletActivity, normalizeWalletActivityFee, parseWalletActivityDetailId, WALLET_ACTIVITY_PAGE_SIZE, type WalletActivityItem, type WalletActivityPageResult, type WalletActivityResult } from "../wallet-activity";
 
@@ -146,10 +148,14 @@ export async function currentWalletActivity(cursor: unknown = null, detail?: Non
     // no surface can name it; when tips cannot be told apart, incoming senders' names and photos are withheld.
     const { items: annotated, withheld } = await attachOrganizerTips(page.address, withdrawals, userId)
       .catch(() => ({ items: withdrawals, withheld: new Set(withdrawals.filter(item => item.direction === "received" && !item.context && item.counterparty).map(item => item.counterparty as string)) }));
-    const [identities, items] = await Promise.all([
+    // PR-13: XLM rows valued at their transaction time, read beside the names (no added wait). Only in the `default`
+    // rollout phase; otherwise nothing is read and the rows are returned as they are. A failure here never fails the
+    // page: the XLM rows then show XLM only.
+    const [identities, items, values] = await Promise.all([
       readActivityIdentities(page.address, annotated).catch(() => []),
       readActivityContextTitles(annotated, page.address).catch(() => annotated),
+      activityValuesAtTime(userId, page.address, annotated, usdcRolloutPhase()).catch(() => null),
     ]);
-    return { ...page, items, ownerId: userId, identities: identities.filter(identity => !withheld.has(identity.address)) };
+    return { ...page, items: withValuesAtTime(items, values), ownerId: userId, identities: identities.filter(identity => !withheld.has(identity.address)) };
   } catch { return sessionUnavailable(userId); }
 }

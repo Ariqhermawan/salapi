@@ -9,7 +9,7 @@ import * as copy from "../lib/i18n/revamp-money.ts";
 import * as activityCopyModule from "../lib/i18n/wallet-activity.ts";
 import * as activityReceipt from "../lib/activity-receipt.ts";
 import * as receiptCopyModule from "../lib/i18n/activity-receipts.ts";
-import { activityAmountParts, activityUsdcEquivalent, filterWalletActivity, signedAmountFigure, spokenAmountFigure } from "../lib/wallet-activity.ts";
+import { activityAmountParts, activityUsdcEquivalent, activityValueAtTime, approximateSignedFigure, filterWalletActivity, signedAmountFigure, spokenAmountFigure } from "../lib/wallet-activity.ts";
 import * as money from "../lib/money.ts";
 import * as market from "../lib/market-prices.ts";
 import * as recipientReview from "../lib/recipient-review.ts";
@@ -138,7 +138,7 @@ function mount(name: typeof names[number], locale: Locale, options: { preview?: 
       if (dependency === "@/lib/i18n/circles-content") return contentCopy;
       if (dependency === "@/lib/activity-receipt") return activityReceipt;
       if (dependency === "@/lib/i18n/activity-receipts") return receiptCopyModule;
-      if (dependency === "@/lib/wallet-activity") return { activityAmountParts, activityUsdcEquivalent, filterWalletActivity, signedAmountFigure, spokenAmountFigure };
+      if (dependency === "@/lib/wallet-activity") return { activityAmountParts, activityUsdcEquivalent, activityValueAtTime, approximateSignedFigure, filterWalletActivity, signedAmountFigure, spokenAmountFigure };
       if (dependency === "@/components/AccountAvatar") return { default: "AccountAvatar" };
       if (dependency === "@/lib/ui/usePublicAccountPhotos") return { usePublicAccountPhotos: () => new Map() };
       if (dependency === "@/lib/vault-campaign-cover") return { vaultCircleCover: () => null };

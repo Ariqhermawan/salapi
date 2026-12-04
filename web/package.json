@@ -24,7 +24,7 @@
     "test:wallet": "node --experimental-strip-types --test scripts/wallet-readiness.test.mts scripts/wallet-setup-flow.test.mts scripts/server-action-safety.test.mts scripts/spend-check.test.mts",
     "test:week1-d1": "node --experimental-strip-types --test scripts/confirmation-intent.test.mts scripts/prepared-contract-transaction.test.mts scripts/campaign-confirmation.test.mts scripts/server-action-safety.test.mts scripts/feature-submission-actions.test.mts scripts/send-preview-receipt.test.mts scripts/revamp-money-localization.test.mts scripts/wallet-activity-ui.test.mts",
     "test:week2-d2": "node --experimental-strip-types --test scripts/stellar-federation.test.mts scripts/wallet-activity-muxed.test.mts",
-    "test:market": "node --experimental-strip-types --test scripts/market-prices.test.mts scripts/market-price-ui.test.mts scripts/market-usdc-display.test.mts scripts/brand-attribution.test.mts",
+    "test:market": "node --experimental-strip-types --test scripts/market-prices.test.mts scripts/market-price-ui.test.mts scripts/market-usdc-display.test.mts scripts/brand-attribution.test.mts scripts/market-price-history.test.mts",
     "test:admin": "node --experimental-strip-types --test scripts/admin-panel.test.mts",
     "test:organizer": "node --experimental-strip-types --test scripts/organizer-follows.test.mts scripts/cause-v2-reviews.test.mts scripts/organizer-follows-reviews-migrations.test.mts scripts/cause-organizer-lookup.test.mts scripts/organizer-tip.test.mts scripts/organizer-tips-migration.test.mts",
     "test:cause-reports": "node --experimental-strip-types --test scripts/cause-reports.test.mts scripts/cause-report-routes.test.mts",

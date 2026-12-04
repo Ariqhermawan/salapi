@@ -138,6 +138,59 @@ failures degrade to stale/unavailable display without blocking transaction rails
 Visible linked attribution next to the price follows CoinGecko's attribution
 guide. Do not remove it or imply endorsement.
 
+## Historic XLM values in Activity (USDC migration PR-13)
+
+Once the USDC rollout phase is `default` (`SALAPI_USDC_ROLLOUT=default`), an XLM
+row in Activity, its receipt and its transfer poster show the dollars **at the
+transaction time**, never today's quote: `≈ $1.23` over `12.35 XLM`, with the
+receipt line "Value on Dec 3, 2026 · CoinGecko". In `off` and `preview` nothing
+changes and nothing is read. The price comes from, in order:
+
+1. Salapi's own receipt for that transaction (Cause v1/v2 donations keep
+   `amountUsd` and `quoteUsdPerXlm`);
+2. `market_price_history`: one row per UTC hour, the earliest CoinGecko
+   `coins/stellar/market_chart/range` point inside that hour;
+3. otherwise XLM only, with no `$`.
+
+The conversion is stroops × the stored `numeric` price in bigint math
+(`web/lib/market-price-history.ts`, on the money-path inventory).
+
+Filling the table:
+
+- **Daily cron** `GET /api/cron/market-price-history` (bearer `CRON_SECRET`),
+  run by `.github/workflows/market-price-history.yml` at 00:40 WIB. Each run
+  reads the last two days, then at most two older incomplete windows of the
+  readable year (the Demo plan reads 365 days), so an empty table completes in
+  a few days for a handful of credits a day. Without the GitHub cron secret the
+  workflow skips with a notice; when the server answers `not-configured` (no
+  `CRON_SECRET`, `COINGECKO_DEMO_API_KEY` or Supabase service role) it fails red.
+- **Lazy fill**: an Activity page whose rows of the **last 48 hours** miss an
+  hour schedules one fill in `after()`, outside the request; those rows show XLM
+  only until it lands. Older hours are left to the cron. A provider answer is
+  final for every hour it covered, so an hour CoinGecko skipped is never asked
+  for again (at most once per server instance); only a failed request, or an
+  hour still running when asked, is retried after ten minutes. At most one fill
+  a minute per instance.
+- Every provider request covers a window of **90 days or less**, because the
+  range endpoint answers daily points for longer ranges. A stored hour is never
+  rewritten.
+
+After the flip, addendum PR-19 removes CoinGecko. **Check before removal:** run
+the workflow (or wait for its daily run) until the cron answers
+`"ok": true, "backlog": 0`. `backlog` counts the older 90-day windows of the
+readable year that were not yet stored when the run started, and each run fills
+two of them, so an empty table reaches `backlog: 0` in a few days. The workflow
+prints it as a notice and fails red when the server answers `not-configured`.
+From then on historic XLM Activity rows are read from the table; the read path
+needs only Supabase, the fill does nothing without the key, and an hour that was
+never priced shows XLM only. Do not drop the table after that.
+
+These hourly prices value single Activity movements only. Totals do not use
+them: an archive cause, the archive vault pool, organizer totals and the landing
+show "≈ $" only under [C22], when every confirmed donation to that cause has a
+receipt quote and nothing was refunded (Σ receipt `amountUsd` × net/gross), and
+XLM with two decimals otherwise.
+
 ## Verification
 
 Run all unit tests, typecheck, lint, the exact-money guard and the production
