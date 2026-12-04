@@ -76,6 +76,41 @@ test("Vault activity scans the whole RPC window by cursor and lists contribution
   assert.deepEqual(transferCalls.map(call => [call.startLedger, call.endLedger]), [[95_000, 95_001], [90_000, 90_001]]);
 });
 
+test("the USDC vault's activity: its own events and the USDC cause's paid fees, matched on the USDC SAC transfer (PR-10)", async () => {
+  // The registry's (usdc-v4, v3, USDC SAC) triple; the SAC transfer's fourth topic names the asset "USDC:GBBD47…".
+  const usdcVault = "CCYTNWESB6MJ6U3EJSHQR7YFZ7OIDDX2V6JIVO2BYOWDAFC3EJOLIU75";
+  const usdcCause = "CAJB74NEZWTK5HIDNXIY3R5CCSZQ74IPWRCESQMK2BZCC7JUOV35TLBH";
+  const usdcSac = "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA";
+  const asset = sdk.nativeToScVal("USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5", { type: "string" });
+  const own = [event(usdcVault, 2_000, [sym("init")], sdk.xdr.ScVal.scvVoid(), hash("a")),
+    event(usdcVault, 40_000, [sym("contrib"), new sdk.Address(wallet(1)).toScVal()], i128(50_000_000n), hash("b"))];
+  const fee = event(usdcCause, 90_000, [sym("released"), sdk.nativeToScVal(3n, { type: "u64" }), sdk.nativeToScVal(0, { type: "u32" })],
+    sdk.xdr.ScVal.scvVec([i128(100n), i128(1_000_000n), i128(0n), i128(0n)]), hash("c"));
+  const moved = event(usdcSac, 90_000, [sym("transfer"), new sdk.Address(usdcCause).toScVal(), new sdk.Address(usdcVault).toScVal(), asset], i128(1_000_000n), hash("c"));
+  const calls: sdk.rpc.Api.GetEventsRequest[] = [];
+  const provider = {
+    async getHealth() { return { status: "healthy" as const, oldestLedger: OLDEST, latestLedger: LATEST, ledgerRetentionWindow: LATEST - OLDEST }; },
+    async getEvents(request: sdk.rpc.Api.GetEventsRequest) {
+      calls.push(request);
+      const id = request.filters[0].contractIds?.[0];
+      const from = request.cursor ? Number(BigInt(request.cursor.split("-")[0]) >> 32n) + 1 : request.startLedger!;
+      const to = Math.min(request.endLedger ? request.endLedger - 1 : LATEST, from + 9_999, LATEST);
+      const pool = id === usdcVault ? own : id === usdcCause ? [fee] : [moved];
+      return { events: pool.filter(item => item.ledger >= from && item.ledger <= to), cursor: cursor(to),
+        oldestLedger: OLDEST, latestLedger: LATEST, oldestLedgerCloseTime: "1800000000", latestLedgerCloseTime: String(1_800_000_000 + 7 * 86_400) };
+    },
+  };
+  const result = await scanDisasterV4Activity(provider, { vaultId: usdcVault, causeV2Id: usdcCause, sacId: usdcSac });
+  assert.deepEqual(result.events.map(item => [item.kind, item.action, item.amount, item.causeId ?? null]), [
+    ["contribution", "Cause donation fee", "1000000", "3"],
+    ["contribution", "Contribution", "50000000", null],
+  ]);
+  assert.equal(result.complete, true);
+  const transfers = calls.filter(call => call.filters[0].contractIds?.[0] === usdcSac);
+  assert.equal(transfers.length, 1, "one fee check, on the USDC SAC");
+  assert.deepEqual(transfers[0].filters[0].topics?.[0].slice(1, 3), [new sdk.Address(usdcCause).toScVal().toXDR("base64"), new sdk.Address(usdcVault).toScVal().toXDR("base64")]);
+});
+
 test("Vault activity says when the window no longer reaches the vault's start", async () => {
   const h = provider([contribution, payout], [], []);
   const result = await scanDisasterV4Activity(h.provider, { vaultId, causeV2Id, sacId });

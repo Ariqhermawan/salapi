@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { homeWalletOverview } from "@/app/home-read-actions";
-import { readHomeVaultBalance } from "@/lib/home-vault";
+import { readHomeVaultBalance, type HomeVaultFigure } from "@/lib/home-vault";
+import { formatUsdcList } from "@/lib/usdc-money";
 import { requireWalletState } from "@/lib/wallet-state";
 import {
   openHomeCauses, readHomeListedCauses, readHomeRecentDonations, readPublicHomeCauses,
@@ -25,7 +26,7 @@ function LiveHome() {
   const [wallet, setWallet] = useState<PrototypeHomeLiveData["wallet"]>(null);
   const [handle, setHandle] = useState<string | null>(null);
   const [walletError, setWalletError] = useState("");
-  const [vaultBalanceStroops, setVaultBalanceStroops] = useState<string | null>(null);
+  const [vaultFigure, setVaultFigure] = useState<HomeVaultFigure | null>(null);
   const [vaultLoading, setVaultLoading] = useState(true);
   const [catalog, setCatalog] = useState<HomeCauseCatalog & { status: "loading" | "ready" | "unavailable"; listed?: HomeListedCauses }>({
     status: "loading", causes: [], now: "0",
@@ -77,10 +78,10 @@ function LiveHome() {
     vaultRequest.current = request;
     setVaultLoading(true);
     try {
-      const balance = await readHomeVaultBalance(request.signal);
-      if (!request.signal.aborted) setVaultBalanceStroops(balance);
+      const figure = await readHomeVaultBalance(request.signal);
+      if (!request.signal.aborted) setVaultFigure(figure);
     } catch {
-      if (!request.signal.aborted) setVaultBalanceStroops(null);
+      if (!request.signal.aborted) setVaultFigure(null);
     } finally {
       if (!request.signal.aborted) setVaultLoading(false);
     }
@@ -118,7 +119,9 @@ function LiveHome() {
     wallet,
     walletLoading: wallet === null && !walletError,
     walletError,
-    vaultBalanceStroops,
+    vaultBalanceStroops: vaultFigure?.balance ?? null,
+    // The USDC vault is exact dollars on a list (rounded toward zero); the XLM vault stays a market estimate.
+    vaultExactLabel: vaultFigure?.asset === "USDC" ? formatUsdcList(vaultFigure.balance) : null,
     vaultLoading,
     catalog,
     recentDonations: recent?.catalog === catalog ? recent.donations : null,

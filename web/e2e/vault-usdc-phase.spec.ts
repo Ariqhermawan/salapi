@@ -1,0 +1,195 @@
+import { existsSync, readFileSync } from "node:fs";
+import { expect, test, type Page } from "@playwright/test";
+
+// DESIGN.md PR-10: the USDC Disaster Vault becomes current, CB76 the archive. The CI E2E server sets no rollout variable,
+// so without the cookie these specs see Production (`off`): /vault and contribute are CB76 in XLM exactly as before.
+// The harness-only `salapi_e2e_phase=default` cookie drives the flip [C21]. Server Actions are answered by fixtures
+// (as in disaster.spec.ts); what a spec checks is which vault the server chose (the key every action names) and what
+// the screen renders from it. Nothing here signs or reads Testnet.
+
+test.beforeEach(({ baseURL }) => {
+  test.skip(!["localhost", "127.0.0.1", "[::1]"].includes(new URL(baseURL!).hostname),
+    "Local build action IDs, fixture interception and the rollout harness must not target a remote deployment");
+});
+
+type ActionInfo = { exportedName: string };
+function actionNames() {
+  const paths = [".next/server/server-reference-manifest.json", ".next/dev/server/server-reference-manifest.json"].filter(existsSync);
+  const names = new Map<string, string>();
+  for (const path of paths) {
+    const manifest = JSON.parse(readFileSync(path, "utf8"));
+    for (const [id, info] of Object.entries(manifest.node as Record<string, ActionInfo>)) names.set(id, info.exportedName);
+  }
+  if (!names.size) throw new Error("No Next.js Server Action manifest is available");
+  return names;
+}
+
+const signers = [
+  "GBYKBA4V3TN3L6LOAM5KWXHAWUGZD6C2NVOJC7NKGSZDOGJT46FUMOTT",
+  "GAQFNAT4GDSYMSO56C45QPHUTB6SSLIA7YZVI2ARKBKGOJM5BI4F7FR3",
+  "GCI3WTODXAKGEQV56IO4VBPWHCFWSSDTAM6QKLJYJ7LN36ZRLNY73TDK",
+];
+const CONTRACT = { "legacy-v4": "CB76BBGXPLCIFI2B6A5CTP2RHXARQY3YY77Q3K3OHXTR77UYDI4ZC4VK", "usdc-v4": "CCYTNWESB6MJ6U3EJSHQR7YFZ7OIDDX2V6JIVO2BYOWDAFC3EJOLIU75" } as const;
+const causeFee = { id: "fee-42", ledger: 100, hash: "abcdef0123456789", link: "https://stellar.expert/explorer/testnet/tx/abcdef0123456789",
+  action: "Cause donation fee", kind: "contribution", counterparty: null, amount: "100000", time: "2026-12-04T00:00:00Z", causeId: "42", stageIndex: 1 };
+
+/** Answers every Disaster Vault action and the featured feeds; records each call with its arguments. */
+async function fixture(page: Page, path: string, options: { viewer?: string; phase?: "default"; baseURL?: string } = {}) {
+  const names = actionNames();
+  const calls: { name: string; args: unknown[] }[] = [];
+  const feeds: string[] = [];
+  if (options.phase) await page.context().addCookies([{ name: "salapi_e2e_phase", value: options.phase, url: options.baseURL! }]);
+  await page.route("**/api/market-prices", route => route.fulfill({ json: { status: "unavailable", source: "CoinGecko", reason: "provider-unavailable" } }));
+  await page.route("**/*", async route => {
+    const request = route.request();
+    const pathname = new URL(request.url()).pathname;
+    const feed = /^\/api\/public\/(cause-campaign-v[23])\/featured-disaster$/.exec(pathname);
+    if (feed) { feeds.push(feed[1]); return route.fulfill({ json: { ok: true, featured: null } }); }
+    const name = names.get(request.headers()["next-action"]);
+    if (!name?.startsWith("disaster")) return route.continue();
+    const args = JSON.parse(request.postData() ?? "[]") as unknown[];
+    calls.push({ name, args });
+    const vaultKey = (name === "disasterV4Proposals" || name === "disasterV4PartnerAssignment" ? args[1] : args.at(-1)) as keyof typeof CONTRACT;
+    let value: unknown;
+    if (name === "disasterV4State") value = { ok: true, vaultKey, asset: vaultKey === "usdc-v4" ? "USDC" : "XLM", contractId: CONTRACT[vaultKey] ?? CONTRACT["legacy-v4"],
+      legacyContractId: null, active: false, viewer: options.viewer ?? null, config: { signers, cap_bps: 2000, timelock_ledgers: 20 },
+      status: { balance: "80307692", cap: "16061538", allowance: "16061538", spent_24h: "0", paused: true, epoch: "0", ledger: 100, next_id: "1" } };
+    else if (name === "disasterV4Proposals") value = { ok: true, viewer: options.viewer ?? null, proposals: [] };
+    else if (name === "disasterV4Events") value = { ok: true, events: [causeFee], complete: true, windowDays: 7, counts: { contributions: 1, payouts: 0 } };
+    else if (name === "disasterV4PartnerAssignment") value = { ok: true, assignment: null, viewer: options.viewer ?? null, released: false };
+    else value = { ok: true, link: "https://stellar.expert/explorer/testnet/tx/ui-fixture-only" };
+    await route.fulfill({ contentType: "text/x-component", body: `0:{"a":"$@1","f":"","i":false}\n1:${JSON.stringify(value)}\n` });
+  });
+  await page.goto(path);
+  return { calls, feeds };
+}
+
+const keysOf = (calls: { name: string; args: unknown[] }[], name: string) =>
+  calls.filter(call => call.name === name).map(call => name === "disasterV4Proposals" ? call.args[1] : call.args.at(-1));
+
+test("rollout off: /vault is CB76 in Testnet XLM exactly as before; every action names legacy-v4", async ({ page }) => {
+  const { calls, feeds } = await fixture(page, "/vault?tab=activity&filter=in");
+  const panel = page.getByRole("tabpanel").filter({ has: page.getByRole("heading", { name: "Activity", exact: true }) });
+  const pool = panel.getByRole("region", { name: "Shared pool balance" });
+  await expect(pool).toContainText("≈ 8.03 XLM");
+  await expect(panel.getByText("Direct deposits and Cause v2 fees", { exact: true })).toBeVisible();
+  // #209 → PR-10: the cause fee row keeps "Cause v2 #N" while the rollout is off.
+  const row = panel.getByRole("link", { name: /Cause v2 #42/ });
+  await expect(row).toHaveAttribute("href", "/cause/v2-42");
+  await expect(row).toContainText("+0.01 XLM");
+  await expect(panel.getByRole("button", { name: "Contribute", exact: true })).toBeEnabled();
+  expect(new Set(keysOf(calls, "disasterV4State"))).toEqual(new Set(["legacy-v4"]));
+  expect(new Set(keysOf(calls, "disasterV4Events"))).toEqual(new Set(["legacy-v4"]));
+  expect(feeds.every(feed => feed === "cause-campaign-v2")).toBe(true);
+  await page.getByText("On-chain records and technical documentation", { exact: true }).click();
+  await expect(page.getByRole("link", { name: /Review the earlier XLM vault/ })).toHaveCount(0);
+});
+
+test("rollout off: the archive route and the explicit USDC key leave a guest on CB76", async ({ page }) => {
+  const legacy = await fixture(page, "/vault/legacy-v4?tab=activity");
+  await expect(page).toHaveURL(/\/vault\?tab=activity$/);
+  await expect(page.getByRole("heading", { name: "Disaster Vault", exact: true })).toBeVisible();
+  await expect(page.getByTestId("vault-archive-note")).toHaveCount(0);
+  await expect.poll(() => keysOf(legacy.calls, "disasterV4State").length).toBeGreaterThan(0);
+  expect(new Set(keysOf(legacy.calls, "disasterV4State"))).toEqual(new Set(["legacy-v4"]));
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+  // [C30] `?vault=usdc-v4` opens the USDC vault only to its guardians and its assigned partners (signed in); the CI
+  // server has no sign-in, so a guest keeps CB76 (where sign-in exists a guest is sent to it first).
+  const explicit = await fixture(page, "/vault?vault=usdc-v4&tab=activity");
+  await expect(page.getByRole("tabpanel").getByRole("region", { name: "Shared pool balance" })).toContainText("≈ 8.03 XLM");
+  expect(new Set(keysOf(explicit.calls, "disasterV4State"))).toEqual(new Set(["legacy-v4"]));
+});
+
+test("rollout off: a guest with `?vault=usdc-v4&partner=x` never sees the USDC vault; a tab switch keeps the key with its reference", async ({ page }) => {
+  const { calls, feeds } = await fixture(page, "/vault?vault=usdc-v4&partner=x");
+  // The partner reference's format alone opens nothing: CB76, in XLM, current (no "archived" panel), no partner panel.
+  await expect(page.getByRole("heading", { name: "Disaster Vault", exact: true })).toBeVisible();
+  await expect(page.getByRole("tab", { name: "Vault", exact: true })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("heading", { name: "How the vault pays out", exact: true })).toBeVisible();
+  await expect.poll(() => keysOf(calls, "disasterV4State").length).toBeGreaterThan(0);
+  expect(new Set(keysOf(calls, "disasterV4State"))).toEqual(new Set(["legacy-v4"]));
+  expect(calls.filter(call => call.args.includes("usdc-v4"))).toEqual([]);
+  expect(feeds.every(feed => feed === "cause-campaign-v2")).toBe(true);
+  await expect(page.getByTestId("vault-archive-note")).toHaveCount(0);
+  await page.getByRole("tab", { name: "Activity", exact: true }).click();
+  await expect(page).toHaveURL(/\/vault\?vault=usdc-v4&partner=x&tab=activity$/);
+  const panel = page.getByRole("tabpanel").filter({ has: page.getByRole("heading", { name: "Activity", exact: true }) });
+  await expect(panel.getByRole("region", { name: "Shared pool balance" })).toContainText("≈ 8.03 XLM");
+  await page.getByText("On-chain records and technical documentation", { exact: true }).click();
+  await expect(page.getByRole("link", { name: /Review the earlier XLM vault/ })).toHaveCount(0);
+  expect(calls.filter(call => call.args.includes("usdc-v4"))).toEqual([]);
+});
+
+test("rollout off: contribute is the XLM amount step, unchanged (quote notice, signed in first)", async ({ page }) => {
+  const { calls } = await fixture(page, "/vault/contribute");
+  await expect(page.getByRole("heading", { name: "Contribute", exact: true })).toBeVisible();
+  await expect(page.getByText("A current XLM/USD quote is unavailable. Try again shortly.", { exact: true })).toBeVisible();
+  await expect(page.getByTestId("vault-usdc-fee-hint")).toHaveCount(0);
+  await expect.poll(() => keysOf(calls, "disasterV4State").length).toBeGreaterThan(0);
+  expect(new Set(keysOf(calls, "disasterV4State"))).toEqual(new Set(["legacy-v4"]));
+});
+
+test("phase `default` (harness cookie): /vault is the USDC vault in exact dollars, and CB76 is linked as the archive", async ({ page, baseURL }) => {
+  const { calls, feeds } = await fixture(page, "/vault?tab=activity&filter=in", { phase: "default", baseURL });
+  const panel = page.getByRole("tabpanel").filter({ has: page.getByRole("heading", { name: "Activity", exact: true }) });
+  const pool = panel.getByRole("region", { name: "Shared pool balance" });
+  await expect(pool).toContainText("$8.03");
+  await expect(pool).toContainText("Testnet USDC");
+  await expect(pool).not.toContainText("XLM");
+  await expect(panel.getByText("Direct deposits and cause fees", { exact: true })).toBeVisible();
+  const row = panel.getByRole("link", { name: /Cause #42/ });
+  await expect(row).toHaveAttribute("href", "/cause/v3-42");
+  await expect(row).toContainText("+$0.01");
+  await expect(row).not.toContainText("≈");
+  expect(new Set(keysOf(calls, "disasterV4State"))).toEqual(new Set(["usdc-v4"]));
+  expect(new Set(keysOf(calls, "disasterV4Events"))).toEqual(new Set(["usdc-v4"]));
+  // [C19] The USDC vault features only USDC (v3) disaster causes.
+  await expect.poll(() => feeds.length).toBeGreaterThan(0);
+  expect(feeds.every(feed => feed === "cause-campaign-v3")).toBe(true);
+  await page.getByText("On-chain records and technical documentation", { exact: true }).click();
+  await expect(page.getByRole("link", { name: /Review the earlier XLM vault, its proposals and guardian controls/ })).toHaveAttribute("href", "/vault/legacy-v4");
+});
+
+test("phase `default`: a guardian's control on /vault names usdc-v4", async ({ page, baseURL }) => {
+  const { calls } = await fixture(page, "/vault?tab=vault", { phase: "default", viewer: signers[0], baseURL });
+  await page.getByText("On-chain approvals and guardian controls", { exact: true }).click();
+  const controls = page.getByRole("region", { name: "Disaster Vault controls" });
+  await expect(controls.getByText("$8.0307692", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Propose unpause", exact: true }).click();
+  await page.getByRole("button", { name: "Confirm control", exact: true }).click();
+  await expect(page.getByText("Transaction confirmed.", { exact: false })).toBeVisible();
+  expect(calls.filter(call => call.name === "disasterV4Control").map(call => call.args)).toEqual([["Unpause", "usdc-v4"]]);
+});
+
+test("phase `default`: /vault/legacy-v4 is CB76's archive in XLM, takes no contribution, and its guardians still act on it", async ({ page, baseURL }) => {
+  const { calls, feeds } = await fixture(page, "/vault/legacy-v4?tab=activity", { phase: "default", viewer: signers[0], baseURL });
+  await expect(page.getByRole("heading", { name: "Earlier Disaster Vault", exact: true })).toBeVisible();
+  await expect(page.getByTestId("vault-archive-note")).toBeVisible();
+  const panel = page.getByRole("tabpanel").filter({ has: page.getByRole("heading", { name: "Activity", exact: true }) });
+  await expect(panel.getByRole("region", { name: "Shared pool balance" })).toContainText("8.03 XLM");
+  // Under the rollout the archive's cause fee row reads "Cause #N" and still opens the Cause v2 (XLM) cause.
+  await expect(panel.getByRole("link", { name: /Cause #42/ })).toHaveAttribute("href", "/cause/v2-42");
+  await expect(panel.getByRole("button", { name: "Contribute", exact: true })).toBeDisabled();
+  expect(new Set(keysOf(calls, "disasterV4State"))).toEqual(new Set(["legacy-v4"]));
+  expect(feeds.every(feed => feed === "cause-campaign-v2")).toBe(true);
+  // Tabs stay on the archive route.
+  await page.getByRole("tab", { name: "Vault", exact: true }).click();
+  await expect(page).toHaveURL(/\/vault\/legacy-v4\?tab=vault$/);
+  await page.getByText("On-chain approvals and guardian controls", { exact: true }).click();
+  await page.getByRole("button", { name: "Propose unpause", exact: true }).click();
+  await page.getByRole("button", { name: "Confirm control", exact: true }).click();
+  await expect(page.getByText("Transaction confirmed.", { exact: false })).toBeVisible();
+  expect(calls.filter(call => call.name === "disasterV4Control").map(call => call.args)).toEqual([["Unpause", "legacy-v4"]]);
+});
+
+test("phase `default`: contribute is the USDC amount step: exact dollars, no quote notice, no XLM estimate, a separate XLM fee line", async ({ page, baseURL }) => {
+  const { calls } = await fixture(page, "/vault/contribute", { phase: "default", baseURL });
+  await expect(page.getByRole("heading", { name: "Contribute", exact: true })).toBeVisible();
+  await page.getByLabel("Amount · USD").fill("5");
+  await expect(page.getByTestId("vault-usdc-fee-hint")).toHaveText("Network fee up to 0.10 XLM, paid from your XLM balance.");
+  await expect(page.getByText("A current XLM/USD quote is unavailable. Try again shortly.", { exact: true })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Contribution amount" })).not.toContainText("≈");
+  await expect.poll(() => keysOf(calls, "disasterV4State").length).toBeGreaterThan(0);
+  expect(new Set(keysOf(calls, "disasterV4State"))).toEqual(new Set(["usdc-v4"]));
+  expect(calls.filter(call => call.name === "disasterV4Contribute")).toHaveLength(0);
+});

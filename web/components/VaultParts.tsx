@@ -9,6 +9,7 @@ import { formatMarketValue } from "@/lib/market-prices";
 import { formatStroops } from "@/lib/format-stroops";
 import { formatXlmDisplay } from "@/lib/format-stroops-display";
 import { disasterVaultCopy } from "@/lib/i18n/disaster-vault";
+import { formatUsdcExact, formatUsdcList } from "@/lib/usdc-money";
 import { VaultGiftCard, VaultGiftShareSheet } from "@/components/ui/VaultGift";
 import styles from "./VaultParts.module.css";
 
@@ -138,14 +139,19 @@ export function usdLabel(amountUsd: string) {
  * "Vault contribution"): a check, one heading, the vault's new balance, the gift
  * card, the receipt rows, then Share beside Done on the pinned bar. Shown only
  * for a confirmed Testnet transaction: the caller passes its verified hash.
+ * `asset` is the vault's token: the USDC vault's receipt is dollars, exactly (every unit, no "≈", no XLM line, no
+ * quote); the XLM vault's is unchanged.
  */
-export function VaultContributionReceipt({ hash, link, amountStroops, amountUsd, vaultBalanceStroops, onDone }: {
+export function VaultContributionReceipt({ hash, link, amountStroops, amountUsd, vaultBalanceStroops, onDone, asset = "XLM" }: {
   hash: string; link: string; amountStroops: string; amountUsd?: string | null; vaultBalanceStroops: string | null; onDone: () => void;
+  asset?: "XLM" | "USDC";
 }) {
   const { locale, currency } = useT();
   const copy = disasterVaultCopy(locale);
   const { prices } = useMarketPrices();
   const [shareUrl, setShareUrl] = useState<string | null>(null);
+  if (asset === "USDC") return <UsdcContributionReceipt hash={hash} link={link} amountUnits={amountStroops} amountUsd={amountUsd}
+    vaultBalanceUnits={vaultBalanceStroops} onDone={onDone} shareUrl={shareUrl} setShareUrl={setShareUrl} copy={copy} />;
   const exactXlm = `${formatStroops(amountStroops)} XLM`;
   const roundedXlm = `${formatXlmDisplay(amountStroops)} XLM`;
   const amountLabel = amountUsd ? usdShortLabel(amountUsd) : roundedXlm;
@@ -163,6 +169,43 @@ export function VaultContributionReceipt({ hash, link, amountStroops, amountUsd,
     <Rows>
       <ListRow label={copy("To")} value={copy("Disaster Vault")} />
       <ListRow label={copy("Amount")} value={<TwoLine main={amountUsd ? usdLabel(amountUsd) : exactXlm} sub={amountUsd ? exactXlm : usdEstimate ? `≈ ${usdEstimate}` : undefined} />} />
+      <ListRow label={copy("Network")} value="Stellar Testnet" />
+      <ListRow label={copy("Status")} value={copy("Confirmed")} />
+      <CopyRow label={copy("Receipt ID")} shown={`${hash.slice(0, 8)}…${hash.slice(-4)}`} text={hash} copyLabel={copy("Copy receipt ID")} copiedLabel={copy("Copied")} />
+      <a className={styles.row} href={link} target="_blank" rel="noopener noreferrer">
+        <span className={styles.rowValue} style={{ color: "var(--sl-primary)" }}>{copy("View on Stellar")}</span>
+        <RiExternalLinkLine size={18} color="var(--sl-primary)" aria-hidden="true" />
+      </a>
+    </Rows>
+    <div className={styles.successDoodle} aria-hidden="true">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src="/prototype-ui/doodle-coins.png" alt="" />
+    </div>
+    <PinnedBar>
+      <button type="button" className={`${styles.button} ${styles.secondary}`} onClick={() => setShareUrl(`${window.location.origin}/vault`)}><RiShareLine size={18} aria-hidden="true" />{copy("Share")}</button>
+      <button type="button" className={`${styles.button} ${styles.primary}`} onClick={onDone}>{copy("Done")}</button>
+    </PinnedBar>
+    {shareUrl ? <VaultGiftShareSheet amount={amountLabel} url={shareUrl} onClose={() => setShareUrl(null)} /> : null}
+  </div>;
+}
+
+/** The USDC vault's receipt: the same rows as the XLM one, every figure in exact dollars of Testnet USDC. */
+function UsdcContributionReceipt({ hash, link, amountUnits, amountUsd, vaultBalanceUnits, onDone, shareUrl, setShareUrl, copy }: {
+  hash: string; link: string; amountUnits: string; amountUsd?: string | null; vaultBalanceUnits: string | null; onDone: () => void;
+  shareUrl: string | null; setShareUrl: (url: string | null) => void; copy: (phrase: string) => string;
+}) {
+  const amountLabel = amountUsd ? usdShortLabel(amountUsd) : formatUsdcList(amountUnits);
+  const vaultLine = vaultBalanceUnits === null ? null : copy("The vault now holds {amount}").replace("{amount}", formatUsdcList(vaultBalanceUnits));
+  return <div className={styles.success}>
+    <div className={styles.successHead}>
+      <span className={styles.successMark} aria-hidden="true"><RiCheckLine size={28} /></span>
+      <h1>{copy("You gave {amount} to the Disaster Vault").replace("{amount}", amountLabel)}</h1>
+      {vaultLine ? <p>{vaultLine}</p> : null}
+    </div>
+    <div className={styles.gift}><VaultGiftCard amount={amountLabel} /></div>
+    <Rows>
+      <ListRow label={copy("To")} value={copy("Disaster Vault")} />
+      <ListRow label={copy("Amount")} value={<TwoLine main={formatUsdcExact(amountUnits)} sub={copy("Testnet USDC")} />} />
       <ListRow label={copy("Network")} value="Stellar Testnet" />
       <ListRow label={copy("Status")} value={copy("Confirmed")} />
       <CopyRow label={copy("Receipt ID")} shown={`${hash.slice(0, 8)}…${hash.slice(-4)}`} text={hash} copyLabel={copy("Copy receipt ID")} copiedLabel={copy("Copied")} />

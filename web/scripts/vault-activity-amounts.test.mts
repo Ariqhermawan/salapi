@@ -24,19 +24,21 @@ test("each partner's share is one figure unless the halves read differently at t
 test("Activity rows and the payout card use the rounded figures; guardian reviews stay exact", () => {
   const controls = readFileSync(new URL("../components/DisasterControls.tsx", import.meta.url), "utf8");
   const screen = readFileSync(new URL("../components/screens/TransparencyScreen.tsx", import.meta.url), "utf8");
-  assert.match(controls, /vaultRowAmount\(event\.amount, "out"\)/);
-  assert.match(controls, /vaultRowAmount\(event\.amount, "in"\)/);
-  assert.match(controls, /title=\{vaultExactAmount\(event\.amount\) \?\? undefined\}/);
+  // Every row is formatted from the vault's own asset (XLM on CB76, exact dollars on the USDC vault, PR-10).
+  assert.match(controls, /vaultRowAmount\(event\.amount, "out", asset\)/);
+  assert.match(controls, /vaultRowAmount\(event\.amount, "in", asset\)/);
+  assert.match(controls, /title=\{vaultExactAmount\(event\.amount, asset\) \?\? undefined\}/);
   assert.doesNotMatch(controls, /`[−+]\$\{formatStroops\(event\.amount\)\} XLM`/, "no seven-decimal row amounts");
-  assert.match(controls, /To \{wallet\}", \{ wallet: shortAddress\(partner\.wallet\) \?\? "" \}\)\} · \{formatXlmDisplay\(partner\.amount\)\} XLM/);
+  assert.match(controls, /To \{wallet\}", \{ wallet: shortAddress\(partner\.wallet\) \?\? "" \}\)\} · \{usdc \? formatUsdcList\(partner\.amount\) : `\$\{formatXlmDisplay\(partner\.amount\)\} XLM`\}/);
   // A market estimate appears only where a fresh quote formats one, marked with ≈.
   assert.match(controls, /\{estimate \? <small className=\{vault\.rowEstimate\}>≈ \{estimate\}<\/small> : null\}/);
   // Guardian proposals and the custody figures are reviews of specific amounts: still exact.
-  assert.match(controls, /\{formatStroops\(proposal\.firstAmount\)\} XLM →/);
-  assert.match(controls, /<dd>\{formatStroops\(state\.balance\)\} XLM<\/dd>/);
+  assert.match(controls, /const exact = \(units: string\) => usdc \? formatUsdcExact\(units\) : `\$\{formatStroops\(units\)\} XLM`;/);
+  assert.match(controls, /\{exact\(proposal\.firstAmount\)\} →/);
+  assert.match(controls, /<dd>\{exact\(state\.balance\)\}<\/dd>/);
   assert.match(screen, /vaultShareLabel\(equalShares\[0\], equalShares\[1\], copy\("and"\)\)/);
   // Source .vault-payout: label and line on the left, the amount over its date on the right, at the source's type sizes.
-  assert.match(controls, /<span className=\{vault\.payoutAmount\}><b title=\{vaultExactAmount\(event\.amount\) \?\? undefined\}>\{amount\}<\/b><small>\{dayOf\(event\)\}<\/small><\/span>/);
+  assert.match(controls, /<span className=\{vault\.payoutAmount\}><b title=\{vaultExactAmount\(event\.amount, asset\) \?\? undefined\}>\{amount\}<\/b><small>\{dayOf\(event\)\}<\/small><\/span>/);
   const css = readFileSync(new URL("../components/screens/VaultScreen.module.css", import.meta.url), "utf8");
   const revamp = readFileSync(new URL("../components/screens/VaultsRevamp.module.css", import.meta.url), "utf8");
   assert.match(css, /\.payoutHead strong \{[^}]*font-size: 16px; font-weight: 500; line-height: 24px/);

@@ -148,7 +148,8 @@ test("the Vault's running disaster and Home's pool balance are public GETs, kept
   assert.equal((await feed(new Request("https://fixture.invalid/api/public/cause-campaign-v2/featured-disaster?x=1"))).status, 400);
 
   let balance: unknown = { ok: true, balance: "156501600000" };
-  const pool = route("../app/api/public/disaster-vault/route.ts", { "@/lib/server/disasterV4Pool": { readDisasterV4PublicBalance: async () => balance } });
+  const pool = route("../app/api/public/disaster-vault/route.ts", { "@/lib/server/disasterV4Pool": { readDisasterV4PublicBalance: async () => balance },
+    "@/lib/server/e2eHarness": { harnessRolloutPhase: async () => null } });
   const read = await pool(new Request("https://fixture.invalid/api/public/disaster-vault"));
   assert.deepEqual(await read.json(), { ok: true, balance: "156501600000" });
   assert.equal(read.headers.get("Vercel-CDN-Cache-Control"), "max-age=10, stale-while-revalidate=20");
@@ -184,7 +185,7 @@ test("Home reads its wallet in one Server Action and its Vault tile with a GET, 
   assert.match(action, /^"use server";/);
   assert.match(action, /await Promise\.allSettled\(\[walletState\(\), myHandle\(\)\]\)/);
   const vault = source("../components/screens/TransparencyScreen.tsx");
-  assert.match(vault, /readFeaturedDisaster\(\)\.then\(setFeaturedResponse/);
+  assert.match(vault, /readFeaturedDisaster\(causeKey\)\.then\(setFeaturedResponse/);
   assert.doesNotMatch(vault, /disasterV4FeaturedResponse/);
 });
 

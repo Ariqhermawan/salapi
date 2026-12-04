@@ -2,8 +2,8 @@ import "server-only";
 import { StrKey } from "@stellar/stellar-sdk";
 import { readContract } from "@/lib/server/stellar";
 import { isLocalPreview } from "@/lib/local-preview";
-import { LEGACY_VAULT_KEY } from "@/lib/vault-key";
-import { vaultDeployment, type VaultDeployment } from "@/lib/server/vaultDeployments";
+import { publicVaultKey, vaultDeployment, type VaultDeployment } from "@/lib/server/vaultDeployments";
+import type { UsdcRolloutPhase } from "@/lib/server/usdcRollout";
 
 export type DisasterV4Config = { signers: string[]; token: string; cap_bps: number; timelock_ledgers: number };
 export type DisasterV4Status = { balance: bigint; spent_24h: bigint; cap: bigint; allowance: bigint; paused: boolean; epoch: bigint; ledger: number; next_id: bigint };
@@ -38,16 +38,17 @@ export function validDisasterV4Status(raw: unknown): raw is DisasterV4Status {
 }
 
 /**
- * The pool's public balance (no viewer, no session): what Home's Disaster Vault tile shows. The XLM vault; PR-10 picks
- * the vault from the phase only ([C8], a public cached route) and returns its asset.
+ * The pool's public balance (no viewer, no session): what Home's Disaster Vault tile shows, with the vault's asset so
+ * the tile formats it ("≈ $" from XLM, or exact "$" for USDC). [C8] The vault is chosen by the phase only
+ * (publicVaultKey), never per user, because the route is cached at the edge: CB76 until the USDC catalog is listed.
  */
-export async function readDisasterV4PublicBalance(): Promise<{ ok: true; balance: string } | { ok: false }> {
+export async function readDisasterV4PublicBalance(phase?: UsdcRolloutPhase): Promise<{ ok: true; balance: string; asset: VaultDeployment["asset"] } | { ok: false }> {
   if (isLocalPreview) return { ok: false };
   try {
-    const { id } = await disasterV4Deployment(vaultDeployment(LEGACY_VAULT_KEY));
+    const { id, vault } = await disasterV4Deployment(vaultDeployment(publicVaultKey(phase)));
     const raw = await readContract(id, "status");
     if (!validDisasterV4Status(raw)) return { ok: false };
-    return { ok: true, balance: raw.balance.toString() };
+    return { ok: true, balance: raw.balance.toString(), asset: vault.asset };
   } catch {
     return { ok: false };
   }
