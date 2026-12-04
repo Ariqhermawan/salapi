@@ -96,6 +96,38 @@ test("Home runs the LIVE strip from confirmed donations after its picks, and a d
   await expect(page).toHaveURL(/\/cause\/v2-26$/, { timeout: 30_000 });
 });
 
+// Owner, 4 Dec 2026: the strip "feels like a drag race". Its loop took four seconds a donation (twelve at least), so two
+// long donations crossed in twelve seconds, over 80 px a second. It now slides at one reading speed, 32 px a second,
+// measured from the drawn strip, and measures again when its size changes (here: the short phone's smaller type).
+test("the LIVE strip slides at one reading speed, about 32 px a second, and keeps it when its size changes", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await mockHome(page, tickerPage);
+  await page.goto("/app");
+  const track = page.getByTestId("home-donation-ticker").locator("[data-live-track]");
+  await expect(track).toHaveAttribute("style", /--live-time:\s*[\d.]+s/, { timeout: 15_000 });
+  await page.evaluate(() => document.fonts.ready);
+  const loop = () => track.evaluate(element => {
+    const seconds = parseFloat(getComputedStyle(element).animationDuration);
+    const pass = element.scrollWidth / 2;
+    return { seconds, pass, speed: pass / seconds };
+  });
+  await expect.poll(async () => Math.abs((await loop()).speed - 32), { timeout: 5_000 }).toBeLessThan(0.5);
+  const tall = await loop();
+  // Two donations no longer race past in twelve seconds.
+  expect(tall.seconds).toBeGreaterThan(20);
+  expect(tall.pass).toBeGreaterThan(640);
+
+  // A short phone draws the strip in smaller type: the strip is narrower, the loop shorter, the speed the same.
+  await page.setViewportSize({ width: 320, height: 568 });
+  await expect(page.getByTestId("home-dashboard")).toHaveAttribute("data-fit", "short");
+  await expect.poll(async () => (await loop()).pass, { timeout: 5_000 }).toBeLessThan(tall.pass - 20);
+  await expect.poll(async () => Math.abs((await loop()).speed - 32), { timeout: 5_000 }).toBeLessThan(0.5);
+  expect((await loop()).seconds).toBeLessThan(tall.seconds);
+  // Hover and focus still pause it.
+  await track.locator("a").first().focus();
+  await expect(track).toHaveCSS("animation-play-state", "paused");
+});
+
 test("Home leaves the LIVE strip out when no confirmed donation is shown, or the read fails", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const seen: { url: string; afterPicks: boolean }[] = [];
