@@ -40,8 +40,12 @@ import { googleWebClientId } from "@/lib/auth/google-identity";
 // Every app page on the app host gets the GIS sources once on-page Google sign-in is configured. Next.js moves between
 // pages without reloading the document, and the browser keeps the CSP of the document it first loaded: opening Sign in
 // from You (or any page) must still let Google's FedCM, script, button frame and styles through.
-function googleSignInPage(_pathname: string, adminHost: boolean): boolean {
-  return !adminHost && googleWebClientId() !== "";
+// The development and CI E2E servers have no client id; the Google sign-in harness (`salapi_e2e_google=1`,
+// lib/server/e2eHarness) gets production's headers instead, so the E2E specs run under the real COOP and CSP. Never
+// in production: neither variable is set there, and the cookie alone does nothing.
+function googleSignInPage(_pathname: string, adminHost: boolean, harnessCookie = false): boolean {
+  const harness = harnessCookie && (process.env.NODE_ENV === "development" || process.env.SALAPI_E2E_HARNESS === "1");
+  return !adminHost && (googleWebClientId() !== "" || harness);
 }
 
 function buildCsp(nonce: string, pathname = "", googleSignIn = false): string {
@@ -109,7 +113,8 @@ export async function proxy(request: NextRequest) {
   if (/^\/api\/public\/account-photo(?:s$|\/)/.test(request.nextUrl.pathname)) return NextResponse.next();
 
   const wantsCsp = shouldSetCsp(request.nextUrl.pathname);
-  const googleSignIn = wantsCsp && googleSignInPage(request.nextUrl.pathname, isAdminHost(hostHeaderName(request.headers.get("host"))));
+  const googleSignIn = wantsCsp && googleSignInPage(request.nextUrl.pathname, isAdminHost(hostHeaderName(request.headers.get("host"))),
+    request.cookies?.get("salapi_e2e_google")?.value === "1");
   const nonce = wantsCsp
     ? Buffer.from(crypto.randomUUID()).toString("base64")
     : "";

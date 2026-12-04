@@ -40,8 +40,8 @@ export type HarnessOptions = {
 
 /**
  * Turns the harness on for every page of the context (the Google tab too) and mocks Google, Auth and Server Actions.
- * App documents get the COOP production sends once Google sign-in is configured (proxy.ts), so the callback, which
- * keeps it, lands in its own browsing context group and reports back over BroadcastChannel as on salapi.app.
+ * With the harness cookie, proxy.ts sends production's Google headers, COOP included: the callback, which keeps it,
+ * lands in its own browsing context group and reports back over BroadcastChannel as on salapi.app.
  */
 export async function harness(context: BrowserContext, baseURL: string, { answers = {}, googleCoop }: HarnessOptions = {}) {
   const origin = new URL(baseURL).origin;
@@ -72,15 +72,6 @@ export async function harness(context: BrowserContext, baseURL: string, { answer
       user: { id: "00000000-0000-4000-8000-0000000000e3", aud: "authenticated", role: "authenticated", email: "e2e@example.invalid",
         app_metadata: { provider: "google" }, user_metadata: {}, is_anonymous: false, created_at: "2026-12-04T00:00:00Z" },
     } });
-  });
-  // Production's COOP on app documents (the dev/CI server has no Google client id, so it sends none itself).
-  await context.route(url => url.origin === origin, async route => {
-    if (route.request().resourceType() !== "document" || route.request().method() !== "GET") return route.fallback();
-    const response = await route.fetch();
-    const headers = { ...response.headers(), "cross-origin-opener-policy": "same-origin-allow-popups" };
-    delete headers["content-encoding"];
-    delete headers["content-length"];
-    return route.fulfill({ response, headers });
   });
   // Registered last, so it sees every request first and passes everything but Server Actions on.
   const actions: { name: string; body: string }[] = [];

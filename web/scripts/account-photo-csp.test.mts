@@ -12,10 +12,10 @@ const code = ts.transpileModule(readFileSync(new URL("../proxy.ts", import.meta.
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
 }).outputText;
 type Response = { headers: Headers; request: { headers: Headers } };
-function loadProxy(url: string, mode = "production", googleClientId = "", auth?: { refreshes: number }) {
+function loadProxy(url: string, mode = "production", googleClientId = "", auth?: { refreshes: number }, env: Record<string, string> = {}) {
   const exported = {} as { proxy(request: unknown): Promise<Response> };
   runInNewContext(code, {
-    exports: exported, URL, Headers, Buffer, crypto: { randomUUID }, process: { env: { NODE_ENV: mode } },
+    exports: exported, URL, Headers, Buffer, crypto: { randomUUID }, process: { env: { NODE_ENV: mode, ...env } },
     require(name: string) {
       if (name === "next/server") return { NextResponse: { next: (options?: { request: { headers: Headers } }) => ({ headers: new Headers(), ...options }) } };
       if (name === "@supabase/ssr") return { createServerClient: () => {
@@ -31,7 +31,10 @@ function loadProxy(url: string, mode = "production", googleClientId = "", auth?:
   });
   return exported.proxy;
 }
-const request = (path = "/settings", host?: string) => ({ nextUrl: { pathname: path }, headers: new Headers(host ? { host } : {}) });
+const request = (path = "/settings", host?: string, cookies: Record<string, string> = {}) => ({
+  nextUrl: { pathname: path }, headers: new Headers(host ? { host } : {}),
+  cookies: { get: (name: string) => name in cookies ? { name, value: cookies[name] } : undefined },
+});
 
 test("avatar CSP permits only Google image domains and the configured storage origin", async () => {
   const response = await loadProxy("https://project-id.supabase.co/storage/v1?ignored=yes")(request());
@@ -149,6 +152,25 @@ test("on-page Google sign-in adds exactly the GIS sources and popup-safe COOP to
   const admin = await proxy(request("/signin", "admin.salapi.app"));
   assert.doesNotMatch(admin.headers.get("Content-Security-Policy")!, /accounts\.google\.com/);
   assert.equal(admin.headers.get("Cross-Origin-Opener-Policy"), null);
+});
+
+test("the Google sign-in E2E harness gets production's Google headers on dev and CI servers only", async () => {
+  const harness = { salapi_e2e_google: "1" };
+  for (const proxy of [loadProxy("https://project-id.supabase.co", "development"), loadProxy("https://project-id.supabase.co", "production", "", undefined, { SALAPI_E2E_HARNESS: "1" })]) {
+    for (const path of ["/signin", "/auth/google/callback", "/terms"]) {
+      const response = await proxy(request(path, undefined, harness));
+      assert.equal(response.headers.get("Cross-Origin-Opener-Policy"), "same-origin-allow-popups", path);
+      assert.match(directive(response.headers.get("Content-Security-Policy")!, "script-src"), / https:\/\/accounts\.google\.com\/gsi\/client(?: 'unsafe-eval')?$/, path);
+    }
+    // Without the cookie, or on the admin host, nothing changes.
+    assert.equal((await proxy(request("/signin"))).headers.get("Cross-Origin-Opener-Policy"), null);
+    assert.equal((await proxy(request("/signin", undefined, { salapi_e2e_google: "0" }))).headers.get("Cross-Origin-Opener-Policy"), null);
+    assert.equal((await proxy(request("/signin", "admin.salapi.app", harness))).headers.get("Cross-Origin-Opener-Policy"), null);
+  }
+  // Production: the cookie alone does nothing.
+  const production = await loadProxy("https://project-id.supabase.co", "production")(request("/signin", undefined, harness));
+  assert.equal(production.headers.get("Cross-Origin-Opener-Policy"), null);
+  assert.doesNotMatch(production.headers.get("Content-Security-Policy")!, /accounts\.google\.com/);
 });
 
 test("without a Google Web client id every page keeps today's policy and no COOP", async () => {
