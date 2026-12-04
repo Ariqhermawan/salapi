@@ -49,15 +49,15 @@
   padding: 0 40px 0 46px;
   border: 0;
   border-radius: 8px;
-  background: var(--sl-tint);
+  background: var(--sl-field-tint);
   color: var(--sl-ink);
   font: 500 16px/24px var(--font-sans);
   letter-spacing: -.011em;
   text-overflow: ellipsis;
 }
-.search input::placeholder { color: var(--sl-primary); opacity: 1; }
+.search input::placeholder { color: var(--sl-primary-ink); opacity: 1; }
 .search input::-webkit-search-cancel-button { appearance: none; }
-.search .searchClear { position: absolute; top: 2px; right: 2px; display: grid; width: 36px; height: 36px; place-items: center; padding: 0; border-radius: 8px; color: #a3a3a3; }
+.search .searchClear { position: absolute; top: 2px; right: 2px; display: grid; width: 36px; height: 36px; place-items: center; padding: 0; border-radius: 8px; color: var(--sl-soft); }
 .search .searchClear::after { position: absolute; inset: -4px; content: ""; }
 .statusPicker {
   display: inline-flex;
@@ -68,8 +68,8 @@
   gap: 8px;
   padding: 0 14px 0 18px;
   border-radius: 8px;
-  background: var(--sl-tint);
-  color: var(--sl-primary);
+  background: var(--sl-field-tint);
+  color: var(--sl-primary-ink);
   font-weight: 500;
   line-height: 24px;
 }
@@ -90,11 +90,13 @@
   box-shadow: var(--sl-glass-shadow);
 }
 .statusMenuOption { display: flex; min-height: 44px; align-items: center; justify-content: space-between; gap: 8px; padding: 8px; border-radius: 8px; text-align: left; font-size: 14px; line-height: 20px; }
-.statusMenuOption[aria-checked="true"] { background: var(--sl-tint); color: var(--sl-primary); }
+/* The chosen and the hovered option are a weak fill with the text colour, the check in the sub colour (source
+   ariq-review.css `.pick-option[data-highlighted]`). */
+.statusMenuOption[aria-checked="true"] { background: var(--sl-surface-alt); color: var(--sl-ink); }
 @media (hover: hover) and (pointer: fine) {
-  .statusMenuOption:hover { background: var(--sl-tint); color: var(--sl-primary); }
+  .statusMenuOption:hover { background: var(--sl-surface-alt); color: var(--sl-ink); }
 }
-.statusMenuOption > svg { flex: none; }
+.statusMenuOption > svg { flex: none; color: var(--sl-sub); }
 
 .picks { min-width: 0; overflow: hidden; border: 1px solid var(--sl-line); border-radius: 20px; background: var(--sl-surface); box-shadow: var(--sl-card-shadow); }
 .pickTabs { display: flex; gap: 4px; margin: 12px; padding: 4px; border-radius: 10px; background: var(--sl-surface-alt); }

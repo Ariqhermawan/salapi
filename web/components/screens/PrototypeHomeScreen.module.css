@@ -47,7 +47,7 @@
 .action + .action::before { position:absolute; top:8px; bottom:8px; left:0; width:1px; background:var(--sl-line); content:""; }
 .action > span { display:grid; width:48px; height:48px; place-items:center; border-radius:50%; background:var(--sl-surface-alt); color:var(--sl-primary); }
 .ticker { flex:none; display:flex; align-items:center; gap:8px; min-width:0; height:32px; margin-top:12px; overflow:hidden; border-radius:999px; background:var(--sl-tint); }
-.live { z-index:1; display:flex; flex:none; align-items:center; gap:6px; height:100%; padding:0 8px 0 12px; background:var(--sl-tint); color:#ef5260; font-size:11px; font-weight:650; letter-spacing:.04em; }
+.live { z-index:1; display:flex; flex:none; align-items:center; gap:6px; height:100%; padding:0 8px 0 12px; background:var(--sl-tint); color:var(--sl-danger); font-size:11px; font-weight:650; letter-spacing:.04em; }
 .live i { width:8px; height:8px; border-radius:50%; background:#ef5260; }
 .tickerWindow { min-width:0; flex:1; overflow:hidden; }
 .tickerTrack { display:flex; width:max-content; animation:ticker 76s linear infinite; }
@@ -57,7 +57,7 @@
 .causes { display:flex; flex:3 1 0; min-width:0; min-height:0; flex-direction:column; margin-top:0; }
 .sectionHeading { display:flex; align-items:center; justify-content:space-between; min-height:38px; margin:0 2px 1px; }
 .sectionHeading h2 { margin:0; color:var(--sl-ink); font-size:22px; font-weight:550; line-height:28px; letter-spacing:-.025em; }
-.sectionHeading a { display:inline-flex; align-items:center; min-height:40px; color:#3155dc; font-size:18px; line-height:24px; text-decoration:none; }
+.sectionHeading a { display:inline-flex; align-items:center; min-height:40px; color:var(--sl-primary); font-size:18px; line-height:24px; text-decoration:none; }
 .causeRow { display:flex; flex:1 1 0; align-items:stretch; gap:10px; min-height:132px; margin:-2px -16px -8px; padding:2px 16px 12px; overflow-x:auto; scroll-snap-type:x proximity; scrollbar-width:none; }
 .causeRow::-webkit-scrollbar { display:none; }
 .causeCard { display:flex; flex:none; width:156px; height:100%; flex-direction:column; overflow:hidden; border:1px solid var(--sl-line); border-radius:16px; background:var(--sl-surface); color:var(--sl-ink); box-shadow:var(--sl-card-shadow); scroll-snap-align:start; text-decoration:none; transition:scale .15s ease-out; }
@@ -74,7 +74,7 @@
 .cardBody > strong { display:-webkit-box; min-height:48px; overflow:hidden; color:var(--sl-ink); font-size:16px; font-weight:500; line-height:24px; letter-spacing:-.011em; -webkit-box-orient:vertical; -webkit-line-clamp:2; }
 .progress { display:block; height:4px; margin-top:4px; overflow:hidden; border-radius:99px; background:var(--sl-surface-alt); }
 .progress i { display:block; height:100%; border-radius:inherit; background:#335cff; }
-.raised { margin-top:4px; overflow:hidden; color:#18254a; font-size:14px; font-weight:500; line-height:20px; text-overflow:ellipsis; white-space:nowrap; }
+.raised { margin-top:4px; overflow:hidden; color:var(--sl-ink); font-size:14px; font-weight:500; line-height:20px; text-overflow:ellipsis; white-space:nowrap; }
 .goal { color:var(--sl-sub); font-size:14px; line-height:20px; }
 .tiles { flex:none; display:grid; height:92px; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; margin-top:6px; padding-bottom:2px; }
 .tile { display:flex; min-width:0; min-height:44px; flex-direction:column; align-items:center; justify-content:flex-start; gap:4px; padding:8px 4px; border:0; border-radius:16px; background:var(--sl-tint); color:var(--sl-ink); font:inherit; text-align:center; text-decoration:none; }
@@ -96,7 +96,7 @@
 .featuredProgress,.featuredRow i,.causeTileCopy > span > i { display:block; height:4px; overflow:hidden; border-radius:99px; background:var(--sl-surface-alt); }
 .featuredProgress { margin-top:auto; }
 .featuredProgress i,.featuredRow i b,.causeTileCopy > span > i b { display:block; height:100%; border-radius:inherit; background:#335cff; }
-.featuredMoney { margin-top:2px; color:#18254a; font-size:12px; font-weight:550; line-height:15px; }
+.featuredMoney { margin-top:2px; color:var(--sl-ink); font-size:12px; font-weight:550; line-height:15px; }
 .featuredBody small { overflow:hidden; color:var(--sl-sub); font-size:11px; line-height:14px; text-overflow:ellipsis; white-space:nowrap; }
 .featuredList { display:grid; flex:none; min-height:0; padding:0 12px; overflow:hidden; border:1px solid var(--sl-line); border-radius:16px; background:var(--sl-surface); box-shadow:var(--sl-card-shadow); }
 .featuredRow { display:flex; height:43px; min-width:0; align-items:center; gap:9px; color:var(--sl-ink); text-decoration:none; }
@@ -200,16 +200,6 @@
 .home[data-fit="short"] .vaultPig img { height:38px; }
 
 :global(html[data-theme="light"]) .home { background:linear-gradient(180deg,#fff,var(--sl-canvas) 360px); }
-
-:global([data-theme="dark"]) .tickerItem strong,
-:global([data-theme="dark"]) .sectionHeading h2,
-:global([data-theme="dark"]) .cardBody > strong,
-:global([data-theme="dark"]) .featuredRow { color:var(--sl-ink); }
-:global([data-theme="dark"]) .sectionHeading a { color:#a9baff; }
-:global([data-theme="dark"]) .live { color:#ffb4bb; }
-:global([data-theme="dark"]) .tile[data-coming-soon] { opacity:1; background:#262626; }
-:global([data-theme="dark"]) .raised,
-:global([data-theme="dark"]) .featuredMoney { color:#d8e0ff; }
 
 @media (prefers-reduced-motion:reduce) { .tickerTrack { animation:none; } .causeCard, .action, .round, .tile, .currency, .liveGuest a { transition:none; } }
 
