@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 
 // The Dark theme's foundation (app/globals.css): every --sl-* token carries a Light and a Dark value, the Dark values
 // are the v4.2 source's (salapi-prototype src/tokens.css, read 2026-12-04), the tab bar's glass keeps its grey labels
@@ -159,6 +159,26 @@ test("text on the page, the card and a field keeps 4.5 to 1 in Dark", () => {
   assert.ok(danger >= 4.5, `error text on a card: ${danger.toFixed(2)}`);
 });
 
+test("Dark: blue text on the blue tints (--sl-primary-ink) keeps 4.5 to 1 over the card, the page and the weak fill", () => {
+  const ink = parse(dark.get("--sl-primary-ink")!)[0];
+  for (const tint of ["--sl-tint", "--sl-primary-10", "--sl-field-tint"]) {
+    for (const ground of ["--sl-surface", "--sl-canvas", "--sl-surface-alt"]) {
+      const ratio = contrast(ink, over(dark.get(tint)!, parse(dark.get(ground)!)[0]));
+      assert.ok(ratio >= 4.5, `Dark ${tint} over ${ground}: ${ratio.toFixed(2)}`);
+    }
+  }
+  // Light keeps the blue it had: on the opaque tint it holds 4.5 (#335cff on #ebf1ff).
+  const lightRatio = contrast(parse(light.get("--sl-primary-ink")!)[0], parse(light.get("--sl-field-tint")!)[0]);
+  assert.ok(lightRatio >= 4.5, `Light field tint: ${lightRatio.toFixed(2)}`);
+  assert.equal(light.get("--sl-field-tint"), light.get("--sl-tint"), "Light's controls keep the tint they had");
+  assert.equal(dark.get("--sl-field-tint"), "#476cff1a", "Dark draws them at the source's --alpha-primary-10");
+});
+
+test("Light's text blue is the primary itself, so nothing changes for anyone who never picked Dark", () => {
+  assert.equal(light.get("--sl-primary-ink"), light.get("--sl-primary"));
+  assert.equal(dark.get("--sl-primary-ink"), "#82a6ff");
+});
+
 // The shell and its shared parts: a colour typed into one of these would hold in one theme only. White text and
 // marks on the blue gradient, the glass's inner shading (the same in both themes, DESIGN.md "Glass") and mask
 // gradients are not theme colours.
@@ -178,6 +198,11 @@ const SHARED = [
   "../components/ui/LoadingSkeleton.module.css",
   "../components/ui/CauseOrganizerRow.module.css",
   "../components/route-loading/RouteLoading.module.css",
+  // Send, Receive and identity check: their cards became the Dark card colour, so their text follows the tokens too.
+  "../components/screens/SendRevamp.module.css",
+  "../components/screens/ReceiveScreen.module.css",
+  "../components/screens/KycTierRevamp.module.css",
+  "../components/VaultParts.module.css",
 ];
 const NOT_THEME = [
   /#fff(?:fff)?\b/gi, /#000\b/g, /rgb\(14 18 27 \/ [\d.]+\)/g,
@@ -221,4 +246,68 @@ test("each empty-state drawing has its -dark file, and Dark swaps every one", ()
   }
   const sw = read("../public/sw.js");
   assert.match(sw, /empty-offline-dark\.png/, "the offline screen has its Dark drawing offline too");
+});
+
+test("each doodle line drawing has its light-ink -dark file, and Dark swaps every one (sign-in, wallet, vault, manage)", () => {
+  for (const [dir, name] of [["prototype-causes", "doodle-people"], ["prototype-ui", "doodle-coins"], ["prototype-ui", "doodle-vault"]]) {
+    assert.ok(existsSync(new URL(`../public/${dir}/${name}-dark.png`, import.meta.url)), `${name}-dark.png`);
+    assert.ok(css.includes(`[data-theme="dark"] img[src*="${name}.png"] { content: url("/${dir}/${name}-dark.png"); }`), name);
+  }
+  // The substring also matches next/image's encoded src, and never the -dark file itself.
+  assert.ok("/_next/image?url=%2Fprototype-causes%2Fdoodle-people.png&w=640&q=75".includes("doodle-people.png"));
+  assert.ok(!"/prototype-causes/doodle-people-dark.png".includes("doodle-people.png"));
+});
+
+// Screen modules swept for Dark: every theme colour is a token; each names the few fixed colours it keeps on purpose.
+const SWEPT: Record<string, RegExp[]> = {
+  "../components/cause/CauseSource.module.css": [
+    /#335cff|#fa7319|#fb3748|#fb4ba3|#22d3bb|#7d52f4|#f6b51e|#47c2ff|#1fc16b/g, // the category colours on the cover
+    /#c0273c/g, // the Light last-day red (Dark takes --sl-danger, as the source's .last-day)
+    /#f5a524/g, // the lit star
+    /rgb\(8 10 14\)|rgb\(255 255 255 \/ 0\.35\)/g, // the photo gallery's black room and its dots
+  ],
+  "../components/screens/CauseOrganizerParts.module.css": [/#335cff/g], // the solid blue badge under white text
+  "../components/screens/VaultScreen.module.css": [/#e6890b/g], // the LIVE orange, readable on both pages
+};
+test("swept screen modules type no theme colour", () => {
+  for (const [file, kept] of Object.entries(SWEPT)) {
+    let body = read(file).replace(/\/\*[\s\S]*?\*\//g, "");
+    for (const allowed of [...NOT_THEME, ...kept]) body = body.replace(allowed, "");
+    const left = body.match(/#[0-9a-f]{3,8}\b|rgba?\([^)]*\)/gi) ?? [];
+    assert.deepEqual(left, [], file);
+  }
+});
+
+// A rule that pairs a theme colour with a fixed one flips half of itself in Dark: token text on a fixed light fill
+// turns white on white, a fixed dark text on a token fill turns dark on dark. Every CSS file under app/ and
+// components/ is held to this, except selectors that a [data-theme="dark"] rule in the same file redraws.
+function cssFiles(dir: URL): URL[] {
+  return readdirSync(dir).flatMap(name => {
+    const url = new URL(name, dir);
+    if (statSync(url).isDirectory()) return name === "node_modules" ? [] : cssFiles(new URL(`${name}/`, dir));
+    return name.endsWith(".css") ? [url] : [];
+  });
+}
+const FLIP_BG = /var\(--sl-(surface|surface-alt|canvas|base|well|fill|field|page-top|stage)\b|var\(--color-(surface|canvas)\b/;
+const FLIP_FG = /var\(--sl-(ink|sub|soft|title-end)\b|var\(--color-(ink|slate)\b/;
+const LIGHT_FILL = /^(#fff\b|#ffffff\b|white\b|#f7f7f7|#fafafa|#f5f5f5|#f5f7fa|#f8fafc|#f9fafb|#fbfbfb|#f3f4f6|#ebf1ff|#eef1f6|#f2f4f8|#fcfcfc|#fefefe|rgb\(255 255 255\))/i;
+const DARK_TEXT = /^(#171717|#0e1730|#0e121b|#111|#111111|#1f2937|#0f172a|#262626|#333|#333333|#404040|#525866|#475467|#5c5c5c|#101828|#344054|#1d2939|#000|#000000|#0a0d14|#222|#222222|#18181b|#27272a|#3f3f46|#667085)\b/i;
+test("no rule pairs a theme colour with a fixed one that stays in Light", () => {
+  const found: string[] = [];
+  for (const url of [...cssFiles(new URL("../app/", import.meta.url)), ...cssFiles(new URL("../components/", import.meta.url))]) {
+    const src = readFileSync(url, "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    const redrawn = new Set([...src.matchAll(/\[data-theme=["']?dark["']?\]\)?\s*([^{,]+)/g)].map(m => m[1].trim()));
+    for (const [, rawSelector, body] of src.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+      const selector = rawSelector.trim();
+      if (selector.startsWith("@") || selector.includes("data-theme") || selector.split(",").some(part => redrawn.has(part.trim()))) continue;
+      const decl = new Map(body.split(";").map(d => [d.slice(0, d.indexOf(":")).trim(), d.slice(d.indexOf(":") + 1).replace(/!important/, "").trim()] as const));
+      const bg = decl.get("background") ?? decl.get("background-color");
+      const fg = decl.get("color");
+      if (!bg || !fg) continue;
+      if ((FLIP_FG.test(fg) && LIGHT_FILL.test(bg)) || (FLIP_BG.test(bg) && DARK_TEXT.test(fg))) {
+        found.push(`${url.pathname.split("/web/")[1]}: ${selector.replace(/\s+/g, " ")} (background ${bg}, color ${fg})`);
+      }
+    }
+  }
+  assert.deepEqual(found, []);
 });
