@@ -4,6 +4,8 @@ import type { Locale } from "@/lib/i18n/config";
 export const QUOTE_REFRESH_MS = 60_000;
 export const QUOTE_FRESH_AGE_MS = 120_000;
 export const QUOTE_MAX_AGE_MS = 300_000;
+/** A held quote is renewed this long before it would be labelled stale, so the label rarely shows in normal use. */
+export const QUOTE_RENEW_MARGIN_MS = 20_000;
 const MAX_FUTURE_SKEW_MS = 60_000;
 export const MARKET_CURRENCIES = ["usd", "php", "idr", "vnd"] as const;
 export type MarketCurrency = (typeof MARKET_CURRENCIES)[number];
@@ -62,6 +64,27 @@ export function validateMarketPrices(input: unknown, nowMs = Date.now()): Market
   if (age > QUOTE_MAX_AGE_MS) return unavailable;
   return { status: input.status === "stale" || age > QUOTE_FRESH_AGE_MS ? "stale" : "fresh",
     source: "CoinGecko", fetchedAt: input.fetchedAt, assets: { xlm, usdc } };
+}
+
+/** When a quote was priced, in Unix seconds: its oldest timestamp. Its age, and so its label, counts from here. */
+export function quoteTime(quote: AvailableMarketPrices): number {
+  return Math.min(quote.assets.xlm.updatedAt, quote.assets.usdc.updatedAt, quote.fetchedAt);
+}
+
+/** Milliseconds until a quote is due for renewal (QUOTE_RENEW_MARGIN_MS before it turns stale); 0 or less is now. */
+export function quoteRenewInMs(quote: AvailableMarketPrices, nowMs = Date.now()): number {
+  return quoteTime(quote) * 1000 + QUOTE_FRESH_AGE_MS - QUOTE_RENEW_MARGIN_MS - nowMs;
+}
+
+/**
+ * Caches answer out of order (Next's data cache, another server instance, the edge). True when `incoming` was priced
+ * before the quote already held and must not replace it. The one exception: an older quote that is still fresh may
+ * stand in for a newer one that is only labelled stale (after a failed refresh).
+ */
+export function isSupersededQuote(incoming: AvailableMarketPrices, held: unknown, nowMs = Date.now()): boolean {
+  const current = validateMarketPrices(held, nowMs);
+  if (current.status === "unavailable" || quoteTime(incoming) >= quoteTime(current)) return false;
+  return !(incoming.status === "fresh" && current.status !== "fresh");
 }
 
 export function marketCurrency(locale: Locale): MarketCurrency {
