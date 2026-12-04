@@ -16,6 +16,7 @@ import { ScreenHeader } from "@/components/screens/AccountKit";
 import { causeNoticeEntryId, causeNoticeRow, donatedCauseV2Ids, isNewNotice, markInboxSeen, newestNotice, readInboxMark, walletNotice, type CauseNotice, type InboxKind } from "@/lib/inbox";
 import { readInboxCauseNotices } from "@/app/inbox-actions";
 import { inboxCopy } from "@/lib/i18n/inbox";
+import { anonymousTip } from "@/lib/activity-receipt";
 import styles from "./NotificationsScreen.module.css";
 
 const labels = {
@@ -97,7 +98,8 @@ function validActivityItem(value: unknown): value is WalletActivityItem {
     && validTimestamp(value.createdAt) && (value.direction === "sent" || value.direction === "received")
     && typeof value.amountStroops === "string" && /^\d{1,40}$/.test(value.amountStroops)
     && knownAsset && ["payment", "soroban-transfer", "account-created", "path-payment"].includes(String(value.kind))
-    && (context === undefined || validActivityContext(context));
+    && (context === undefined || validActivityContext(context))
+    && (value.tip === undefined || isRecord(value.tip) && typeof value.tip.anonymous === "boolean");
 }
 
 function validWalletActivity(value: unknown): value is WalletActivityRead {
@@ -149,6 +151,7 @@ function roomName(item: WalletActivityItem, copy: ReturnType<typeof activityCopy
 
 function activitySubtitle(item: WalletActivityItem, copy: ReturnType<typeof activityCopy>, labelsForLocale: (typeof labels)[Locale], locale: Locale, handle: string | null) {
   const context = item.context;
+  if (item.tip && !context) return handle ? inboxCopy(locale, "Tip · @{name}", { name: handle }) : inboxCopy(locale, "Tip · Anonymous");
   // The line under the title names the transaction (source Notifications12: "Sent · @jamamam").
   if (!context) return handle ? inboxCopy(locale, item.direction === "sent" ? "Sent · @{name}" : "Received · @{name}", { name: handle }) : labelsForLocale.recorded;
   if (context.title) return context.title;
@@ -190,7 +193,8 @@ function inboxEntries(activity: WalletActivityRead | null, reports: CauseReports
   for (const item of activity?.items ?? []) {
     // From the movement's own asset, as its Activity row reads: XLM unchanged ("10.5 XLM"), USDC in dollars ("$100.00").
     const amount = activityAmountText(item, "list");
-    const handle = item.counterparty && !item.context ? handles.get(item.counterparty) ?? null : null;
+    // Decided per row: an Anonymous tip received never takes a name, even one this page knows from another row.
+    const handle = item.counterparty && !item.context && !anonymousTip(item) ? handles.get(item.counterparty) ?? null : null;
     const notice = walletNotice(item, amount, locale, handle, roomName(item, copy));
     entries.push({
       id: `activity:${item.id}`,

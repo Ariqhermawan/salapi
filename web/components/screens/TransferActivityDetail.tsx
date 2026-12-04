@@ -18,7 +18,7 @@ import { useReceiptPhotos } from "@/lib/ui/useOwnAccountPhoto";
 import { activityCopy, activityDayLabel } from "@/lib/i18n/wallet-activity";
 import { receiptCopy } from "@/lib/i18n/activity-receipts";
 import { moneyCopy } from "@/lib/i18n/revamp-money";
-import { cardKindLabel, purposeName, receiptKind, receiptTitle } from "@/lib/activity-receipt";
+import { anonymousTip, cardKindLabel, purposeName, receiptKind, receiptTitle } from "@/lib/activity-receipt";
 import { drawDonationGiftPoster } from "@/lib/donation-gift-poster";
 import { transferShareAmount } from "@/lib/transfer-share";
 import { vaultCircleCover } from "@/lib/vault-campaign-cover";
@@ -113,9 +113,11 @@ export default function TransferActivityDetail({ receipt, address, identities, u
   const context = receipt.context;
   const incoming = receipt.direction === "received";
   const self = identities.find(identity => identity.address === address);
-  const other = identities.find(identity => identity.address === receipt.counterparty);
+  // A tip from someone who chose Anonymous: no name, photo, wallet or "Send to" for the tipper (organizer_tips).
+  const hiddenTipper = anonymousTip(receipt);
+  const other = hiddenTipper ? undefined : identities.find(identity => identity.address === receipt.counterparty);
   const purpose = purposeName(receipt, locale);
-  const peer = purpose ?? (other?.handle ? `@${other.handle}` : receipt.counterparty ? shortened(receipt.counterparty) : activityCopy(locale)("wallet"));
+  const peer = purpose ?? (hiddenTipper ? t("anonymousTipper") : other?.handle ? `@${other.handle}` : receipt.counterparty ? shortened(receipt.counterparty) : activityCopy(locale)("wallet"));
   const me = self?.handle ? `@${self.handle}` : t("yourWallet");
   const sign = incoming ? "+" : "−";
   // Every figure is written from the movement's own asset. XLM is unchanged: its exact figure and unit, with the current
@@ -177,7 +179,7 @@ export default function TransferActivityDetail({ receipt, address, identities, u
     if (plainTransfer) { setSharing("transfer"); return; }
     if (kind === "vault" && receipt?.asset.code === "XLM") { setSharing("vault"); return; }
     try {
-      if (navigator.share) await navigator.share({ text: `${receiptTitle(receipt!, locale)} · ${sign}${native} · Salapi`, url: stellar });
+      if (navigator.share) await navigator.share({ text: `${receiptTitle(receipt!, locale)} · ${sign}${native} · Salapi`, ...(hiddenTipper ? {} : { url: stellar }) });
       else { await navigator.clipboard.writeText(stellar); showToast(t("linkCopied")); }
     } catch (error) {
       if (!(error instanceof DOMException) || error.name !== "AbortError") showToast(t("shareFailed"));
@@ -230,16 +232,19 @@ export default function TransferActivityDetail({ receipt, address, identities, u
         <div className={styles.row} data-receipt-split="platform"><span className={styles.label}>{t("platformFee")}</span><span>{splitAmount(split.platform)}</span></div>
         <div className={`${styles.row} ${styles.total}`} data-receipt-split="total"><span>{t("total")}</span><span>{splitAmount(split.gross)}</span></div>
       </> : null}
-      {!context && receipt.counterparty ? <CopyRow label={t(incoming ? "senderWallet" : "recipientWallet")} value={receipt.counterparty}
+      {!context && receipt.counterparty && !hiddenTipper ? <CopyRow label={t(incoming ? "senderWallet" : "recipientWallet")} value={receipt.counterparty}
         copyLabel={t("copy", { what: t(incoming ? "senderWallet" : "recipientWallet").toLowerCase() })} copiedLabel={t("copied")} failedLabel={t("copyFailed")} /> : null}
       {receipt.counterpartyMuxedId !== undefined ? <CopyRow label={t("contractRoutingId")}
         value={receipt.counterpartyMuxedId} copyLabel={t("copy", { what: t("contractRoutingId") })} copiedLabel={t("copied")} failedLabel={t("copyFailed")} /> : null}
-      <CopyRow label={t("receiptId")} value={receipt.hash} copyLabel={t("copy", { what: t("receiptId") })} copiedLabel={t("copied")} failedLabel={t("copyFailed")} />
+      {/* The organizer's view of an Anonymous tip shows no transaction to look the tipper up by (the tipper's own receipt
+          keeps it). Stellar transactions are public; Salapi only shows the tipper as Anonymous. */}
+      {!hiddenTipper ? <CopyRow label={t("receiptId")} value={receipt.hash} copyLabel={t("copy", { what: t("receiptId") })} copiedLabel={t("copied")} failedLabel={t("copyFailed")} /> : null}
     </section>
+    {hiddenTipper ? <p className={styles.note} data-anonymous-tip-note="">{t("anonymousTipNote")}</p> : null}
     {split ? <p className={styles.note}>{t("feeHeld")}</p> : null}
     <section className={`${styles.rows} ${styles.links}`}>
       {about ? <Link href={about.href} className={styles.row}>{about.label}<RiArrowRightSLine size={20} aria-hidden /></Link> : null}
-      <a className={`${styles.row} ${styles.stellar}`} href={stellar} target="_blank" rel="noreferrer">{t("viewOnStellar")}<RiExternalLinkLine size={18} aria-hidden /></a>
+      {!hiddenTipper ? <a className={`${styles.row} ${styles.stellar}`} href={stellar} target="_blank" rel="noreferrer">{t("viewOnStellar")}<RiExternalLinkLine size={18} aria-hidden /></a> : null}
       <Link className={styles.row} href="/learn">{t("getHelp")}<RiArrowRightSLine size={20} aria-hidden /></Link>
     </section>
     {gift && context ? <ReceiptPosterSheet open={sharing === "poster"} onClose={() => setSharing(null)} onToast={showToast}

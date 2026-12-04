@@ -250,11 +250,12 @@ test("Status offers the prototype's folds: Paused counts as Funding, Proof appro
   assert.match(read("../components/screens/CauseV1CausesScreen.tsx"), /source === "v1" && \(status === "Funding" \|\| status === "Paused"\) \? "Closed"/);
 });
 
-test("the organizer page follows the prototype's Donate rule and Total raised format", () => {
+test("the organizer page tips the organizer (not a cause) and keeps the Total raised format", () => {
   const screen = read("../components/screens/OrganizerProfileScreen.tsx");
-  // Organizer30: Donate gives to the running cause in view, whatever its stage; hidden only when nothing runs.
-  assert.match(screen, /donate: finished \? null : cause\.version === "v1" \? causeV1DonationPath\(id\) : causeV2DonatePath\(cause\.id\)/);
-  assert.match(screen, /donate: finished \? null : href,/);
+  // Owner request (5 Dec 2026): the button between Follow and the flag is Tip, to the organizer's own wallet; it no
+  // longer opens the donate screen of one of the organizer's causes.
+  assert.doesNotMatch(screen, /causeV2DonatePath|causeV1DonationPath|current\?\.donate/);
+  assert.match(screen, /\{tipHref && <Link className=\{styles\.donate\} href=\{tipHref\} data-testid="organizer-tip">\{c\("Tip"\)\}<\/Link>\}/);
   // usd(raised): "$3,872.53", no "≈" and no "USDC"; the estimate is said to assistive technology.
   assert.match(screen, /text: formatUsdCents\(Math\.round\(estimate \* 100\)\), estimate: stroops > 0n/);
   assert.doesNotMatch(screen, /`≈ \$\{formatUsdCents/);

@@ -79,6 +79,9 @@ export type WalletActivityItem = {
   counterpartyMuxedId?: string;
   kind: "payment" | "soroban-transfer" | "account-created" | "path-payment";
   context?: WalletActivityContext;
+  /** A confirmed organizer tip (organizer_tips, matched to both ends of this movement). `anonymous`: the tipper chose
+   *  not to be named, so the organizer's view names and pictures nobody. */
+  tip?: { anonymous: boolean };
 };
 
 export type WalletActivityFilter = "all" | "donated" | "sent" | "received" | "topup" | "withdraw";

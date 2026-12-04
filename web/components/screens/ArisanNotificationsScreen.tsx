@@ -19,7 +19,7 @@ const labels = {
   vi: { title: "Thông báo", disclosure: "Giao dịch XLM và USDC Testnet của Circle đã xác nhận cho ví đã lưu. Token Testnet không có giá trị tiền tệ.", roomDisclosure: "Cập nhật phòng chỉ có trong hộp thư ứng dụng. Đây không phải bằng chứng gửi email, SMS hoặc push.", today: "Hôm nay", earlier: "Trước đó", refresh: "Làm mới", loading: "Đang kiểm tra thông báo...", activityLoading: "Đang kiểm tra hoạt động ví đã xác nhận...", activityError: "Hoạt động ví tạm thời không khả dụng.", allActivity: "Xem toàn bộ hoạt động", donation: "Khoản quyên góp {amount} đã xác nhận", sent: "Bạn đã gửi {amount}", received: "Bạn đã nhận {amount}", empty: "Chưa có thông báo.", emptyHelp: "Giao dịch đã xác nhận và cập nhật phòng sẽ xuất hiện tại đây.", signIn: "Đăng nhập bằng ví đã lưu", unread: "Chưa đọc", read: "Đã đọc", mark: "Đánh dấu đã đọc", markAll: "Đánh dấu các cập nhật đã tải", open: "Mở phòng", failure: "Chưa xác minh được thông báo. Hãy làm mới.", unknown: "Chưa xác nhận trạng thái đọc. Làm mới trước khi thử lại.", saved: "Đã lưu trạng thái đọc.", local: "Không có hộp thư lưu trữ trong bản xem trước. Không mô phỏng gửi thông báo.", roomBound: "Hiển thị tối đa 50 cập nhật phòng gần nhất. Số chưa đọc có thể gồm cập nhật cũ hơn.", activityBound: "Hiển thị tối đa 30 giao dịch đã xác nhận. Xem hoạt động để biết lịch sử đầy đủ.", back: "Trở lại arisan" },
 } as const;
 
-type NotificationActivityItem = Pick<WalletActivityItem, "id" | "hash" | "createdAt" | "direction" | "amountStroops" | "asset" | "counterparty"> & { context?: Pick<WalletActivityContext, "type" | "referenceId" | "title"> };
+type NotificationActivityItem = Pick<WalletActivityItem, "id" | "hash" | "createdAt" | "direction" | "amountStroops" | "asset" | "counterparty" | "tip"> & { context?: Pick<WalletActivityContext, "type" | "referenceId" | "title"> };
 type WalletActivity = { ok: true; ownerId: string; address: string | null; items: NotificationActivityItem[]; identities?: { address: string; handle: string | null }[] };
 type NotificationEntry =
   | { kind: "room"; id: string; createdAt: string; notification: ArisanGatheringNotification }
@@ -210,7 +210,7 @@ export default function ArisanNotificationsScreen() {
               <span className={styles.icon} aria-hidden="true">{entry.item.direction === "sent" ? Ico.send({ size: 20 }) : Ico.arrowDown({ size: 20 })}</span>
               <span className={styles.itemText}>
                 <strong className={styles.title}>{activityTitle(entry.item, copy)}</strong>
-                <span className={styles.subtitle}>{activityContextName(entry.item, activityText) ?? (entry.item.counterparty && activityIdentities.get(entry.item.counterparty)?.handle ? `@${activityIdentities.get(entry.item.counterparty)!.handle}` : activityText("recordedOnStellar"))}</span>
+                <span className={styles.subtitle}>{activityContextName(entry.item, activityText) ?? (entry.item.counterparty && !(entry.item.direction === "received" && entry.item.tip?.anonymous) && activityIdentities.get(entry.item.counterparty)?.handle ? `@${activityIdentities.get(entry.item.counterparty)!.handle}` : activityText("recordedOnStellar"))}</span>
               </span>
               <span className={styles.time}><time dateTime={entry.createdAt}>{formatNotificationTime(entry.createdAt)}</time></span>
               <span className={styles.chev} aria-hidden="true">›</span>

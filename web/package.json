@@ -26,7 +26,7 @@
     "test:week2-d2": "node --experimental-strip-types --test scripts/stellar-federation.test.mts scripts/wallet-activity-muxed.test.mts",
     "test:market": "node --experimental-strip-types --test scripts/market-prices.test.mts scripts/market-price-ui.test.mts scripts/market-usdc-display.test.mts scripts/brand-attribution.test.mts",
     "test:admin": "node --experimental-strip-types --test scripts/admin-panel.test.mts",
-    "test:organizer": "node --experimental-strip-types --test scripts/organizer-follows.test.mts scripts/cause-v2-reviews.test.mts scripts/organizer-follows-reviews-migrations.test.mts scripts/cause-organizer-lookup.test.mts",
+    "test:organizer": "node --experimental-strip-types --test scripts/organizer-follows.test.mts scripts/cause-v2-reviews.test.mts scripts/organizer-follows-reviews-migrations.test.mts scripts/cause-organizer-lookup.test.mts scripts/organizer-tip.test.mts scripts/organizer-tips-migration.test.mts",
     "test:cause-reports": "node --experimental-strip-types --test scripts/cause-reports.test.mts scripts/cause-report-routes.test.mts",
     "test:arisan": "node --experimental-strip-types --test scripts/arisan-commitment.test.mts scripts/arisan-v42-secrets.test.mts scripts/arisan-authorization.test.mts scripts/arisan-invitation-ui.test.mts scripts/arisan-preview-storage.test.mts scripts/arisan-preview-random.test.mts scripts/arisan-room-guidance.test.mts scripts/arisan-room-deposits.test.mts scripts/privileged-signer-auth.test.mts scripts/arisan-member-identity.test.mts scripts/arisan-closed.test.mts",
     "test:arisan-funding": "node --experimental-strip-types --test scripts/arisan-funding*.test.mts",

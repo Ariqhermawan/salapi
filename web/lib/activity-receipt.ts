@@ -40,13 +40,20 @@ const TITLE: Record<ReceiptKind, ActivityReceiptKey> = {
 export function cardKindLabel(receipt: WalletActivityItem, locale: Locale): string {
   const kind = receiptKind(receipt);
   const t = receiptCopy(locale);
+  if (kind === "transfer" && receipt.tip) return t("kindTip");
   if (kind === "transfer") return t(receipt.direction === "received" ? "kindReceived" : "kindSent");
   return t(CARD_KIND[kind]);
 }
 
 /** The receipt's top bar: "Donation", "Transfer", "Vault contribution", "Room deposit", … */
 export function receiptTitle(receipt: WalletActivityItem, locale: Locale): string {
-  return receiptCopy(locale)(TITLE[receiptKind(receipt)]);
+  const kind = receiptKind(receipt);
+  return receiptCopy(locale)(kind === "transfer" && receipt.tip ? "titleTip" : TITLE[kind]);
+}
+
+/** A tip received from someone who chose Anonymous: the organizer's view names and pictures nobody. */
+export function anonymousTip(receipt: Pick<WalletActivityItem, "direction" | "tip">): boolean {
+  return receipt.direction === "received" && receipt.tip?.anonymous === true;
 }
 
 /** The cause, vault, room or pool a movement is about, or null for a plain transfer, top up or

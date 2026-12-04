@@ -9,6 +9,7 @@ import { RiGroupLine } from "@remixicon/react";
 import { causeV1SignedInState } from "@/app/cause-v1-actions";
 import { readOrganizerFollow, setOrganizerFollowing } from "@/app/organizer-follow-actions";
 import AccountAvatar from "@/components/AccountAvatar";
+import OrganizerTipsSection from "@/components/organizer/OrganizerTipsSection";
 import OrganizerRating from "@/components/ui/OrganizerRating";
 import { Btn, PoweredByStellar } from "@/components/ui/kit";
 import { CatalogSkeleton, FeaturedCard, SmallCard } from "./PrototypeCausesScreen";
@@ -22,7 +23,7 @@ import { estimateUsdc, validateMarketPrices, type MarketPriceResult } from "@/li
 import { usePublicCauseOrganizer } from "@/lib/ui/usePublicCauseOrganizer";
 import { readPublicCampaigns } from "@/lib/ui/public-read";
 import { useGoBack } from "@/lib/ui/useGoBack";
-import { causeV1DetailPath, causeV1DonationPath } from "@/lib/cause-v1-route";
+import { causeV1DetailPath } from "@/lib/cause-v1-route";
 import type { OrganizerCause, OrganizerReview } from "@/lib/cause-organizer";
 import { clearLegacyOrganizerFollow, legacyFollowOffer, readLegacyOrganizerFollow, type OrganizerFollowCode,
   type OrganizerFollowRead } from "@/lib/organizer-follows";
@@ -32,7 +33,6 @@ import { causeBrowseStatus } from "@/lib/donate-catalog";
 import { PROTOTYPE_CAUSES, sampleOrganizerRating, type PrototypeCause } from "@/lib/prototype-causes";
 import { useT } from "@/components/I18nProvider";
 import { organizerProfileCopy, type OrganizerProfileCopy, type OrganizerProfilePhrase } from "@/lib/i18n/organizer-profile";
-import { causeV2DonatePath } from "@/lib/cause-v2-route";
 import { useSavedCauses, type SavedCauseToggle } from "@/lib/ui/useSavedCauses";
 import { CauseScreenHeader, useCauseToast } from "./CauseOrganizerParts";
 import styles from "./OrganizerProfileScreen.module.css";
@@ -41,7 +41,6 @@ type LegacyCampaign = Omit<Campaign, "contribution">;
 type ProfileCause = {
   card: PrototypeCause;
   href: string;
-  donate: string | null;
   raised: bigint;
   finished: boolean;
   proofDocumented: boolean;
@@ -85,9 +84,6 @@ function publicCard(cause: OrganizerCause, handle: string, now: string, prices: 
   return {
     version: cause.version, href, raised, finished, proofDocumented: cause.proofDocumented,
     reportId: cause.version === "v2" ? `v2-${cause.id}` : cause.version === "v1" ? cause.id : undefined,
-    // Prototype Organizer30: Donate gives to the running cause in view, whatever its stage; the donate page says
-    // when that cause no longer takes donations (v1 is closed to new donations and opens its own page).
-    donate: finished ? null : cause.version === "v1" ? causeV1DonationPath(id) : causeV2DonatePath(cause.id),
     card: {
       id, title: cause.title, category: cause.category, organizer: `@${handle}`, place: cause.location, avatar: avatar ?? undefined,
       organizerRating: rating?.figure, organizerRatingCount: rating?.count,
@@ -110,7 +106,6 @@ function legacyCard(cause: LegacyCampaign, handle: string, now: string, prices: 
   return {
     version: "legacy", href, raised, finished,
     proofDocumented: !!cause.proofHash && (cause.approvals.length >= 2 || cause.state === "Released"),
-    donate: finished ? null : href,
     card: { id: `legacy-${cause.id}`, title: cause.title, category: "Testnet cause", organizer: `@${handle}`, place: "", avatar: avatar ?? undefined,
       organizerRating: rating?.figure, organizerRatingCount: rating?.count, status,
       raised: amounts.raisedCents, target: 0, raisedDisplay: amounts.raisedDisplay, donors: 0, organizerFeeBps: 0 },
@@ -122,7 +117,6 @@ function previewCards(handle: string): ProfileCause[] {
     version: "preview",
     card: cause,
     href: `/cause/${cause.id}`,
-    donate: cause.status === "Released" ? null : `/donate/${cause.id}`,
     raised: BigInt(cause.raised),
     finished: cause.status === "Released",
     proofDocumented: cause.status === "Released" && !!cause.proofNote,
@@ -274,6 +268,15 @@ export default function OrganizerProfileScreen({ handle, address, preview = fals
   const followers = follow?.ok ? follow.followers : null;
   const following = preview ? previewFollowing : follow?.ok === true && follow.following;
   const ownProfile = follow?.ok === true && follow.viewer === "self";
+  // Tip is offered only while tips can be told apart (the public tips read answered): until the tips table and the
+  // saved reviews are readable, an Anonymous choice could not be kept, so neither the button nor the history shows.
+  const [tipsWallet, setTipsWallet] = useState<string | null>(null);
+  const tipsReady = !!address && tipsWallet === address;
+  const onTipsAvailability = useCallback((ready: boolean) => setTipsWallet(ready ? address : null), [address]);
+  // Tip (owner request, 5 Dec 2026): straight to the organizer's own wallet, never a cause. Hidden on your own profile
+  // and for an organizer without a wallet; a guest signs in first and comes back to this profile.
+  const tipHref = preview || !address || ownProfile || !tipsReady ? null
+    : follow?.ok === true && follow.viewer === "guest" ? `/signin?${new URLSearchParams({ next: `/organizer/${handle}` })}` : `/organizer/${handle}/tip`;
   const profile = organizer?.profile;
   const quote = validateMarketPrices(prices);
   const quoted = quote.status === "unavailable" ? null : quote;
@@ -444,7 +447,7 @@ export default function OrganizerProfileScreen({ handle, address, preview = fals
       <div className={styles.actions}>
         {!ownProfile && <button type="button" className={styles.follow} aria-pressed={following} aria-busy={followBusy || undefined}
           disabled={followBusy} onClick={() => void toggleFollow()}>{following ? c("Following") : c("Follow")}</button>}
-        {current?.donate && <Link className={styles.donate} href={current.donate}>{c("Donate")}</Link>}
+        {tipHref && <Link className={styles.donate} href={tipHref} data-testid="organizer-tip">{c("Tip")}</Link>}
         {reportId && address && <button type="button" className={styles.flag} aria-label={c("Report this organizer")} aria-haspopup="dialog"
           aria-busy={reportChecking} disabled={reportChecking} onClick={() => void openReport(reportId)}><Flag size={18} aria-hidden="true" /></button>}
       </div>
@@ -533,6 +536,8 @@ export default function OrganizerProfileScreen({ handle, address, preview = fals
       {organizer && !profile && <div className={styles.notice} role="status">{c("Published cause history is temporarily unavailable.")} <button type="button" onClick={() => setAttempt(value => value + 1)}>{c("Retry")}</button></div>}
       {legacyError && <div className={styles.notice} role="status">{c("Earlier Testnet causes could not be loaded.")} <button type="button" onClick={() => void loadLegacy()}>{c("Retry")}</button></div>}
       {legacyLoading && !loading && <p className={`${styles.notice} sl-pulse`} role="status">{c("Loading earlier Testnet causes…")}</p>}
+
+      {!preview && address && <OrganizerTipsSection wallet={address} handle={handle} onAvailability={onTipsAvailability} />}
 
       <section className={styles.reviews} aria-label={c("Reviews")}>
         <h2>{reviewCount ? c("Reviews · {count}", { count: reviewCount }) : c("Reviews")}</h2>
