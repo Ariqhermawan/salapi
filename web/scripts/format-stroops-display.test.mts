@@ -112,7 +112,14 @@ test("rounded browse figures and exact confirmation figures stay in their own sc
   // The odd stroop to the second wallet stays exact in the guardian review (DisasterPartnersV4).
   assert.match(read("../components/screens/TransparencyScreen.tsx"), /vaultShareLabel\(equalShares\[0\], equalShares\[1\], copy\("and"\)\)/);
   assert.match(read("../components/DisasterPartnersV4.tsx"), /formatStroops\(review\.firstAmount\)/);
+  // Activity, its receipts and the Inbox write a movement's amount from its own asset through the one shared path
+  // (activityAmountParts / activityAmountText), which keeps XLM's exact figure (activityStroopsToXlm) and never writes
+  // a hard-coded " XLM" after a USDC amount.
   for (const path of ["../components/screens/ActivityReceiptSheet.tsx", "../components/screens/TransferActivityDetail.tsx",
-    "../components/screens/ActivityScreen.tsx", "../components/screens/NotificationsScreen.tsx"])
-    assert.match(read(path), /activityStroopsToXlm/, path);
+    "../components/screens/ActivityScreen.tsx", "../components/screens/NotificationsScreen.tsx"]) {
+    assert.match(read(path), /activityAmount(?:Parts|Text)\(receipt|activityAmount(?:Parts|Text)\(item/, path);
+    assert.doesNotMatch(read(path), /activityStroopsToXlm\(receipt\.amountStroops\)\}?\s*\$?\{?\s*(?:XLM|receipt\.asset\.code)/, path);
+  }
+  const shared = read("../lib/wallet-activity.ts");
+  assert.match(shared, /return \{ figure: activityStroopsToXlm\(item\.amountStroops\), unit: item\.asset\.code \};/);
 });

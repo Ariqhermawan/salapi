@@ -6,7 +6,7 @@ import ts from "typescript";
 import * as copy from "../lib/i18n/revamp-money.ts";
 import { activityCopy, activityDayLabel, activityEstimateLabel } from "../lib/i18n/wallet-activity.ts";
 import * as contentCopy from "../lib/i18n/circles-content.ts";
-import { XLM_ACTIVITY_ASSET, USDC_ACTIVITY_ASSET, activityContextHref, activityStroopsToXlm, activityUsdcEquivalent, filterWalletActivity, walletActivityDetailHref } from "../lib/wallet-activity.ts";
+import { XLM_ACTIVITY_ASSET, USDC_ACTIVITY_ASSET, activityAmountParts, activityAmountText, activityContextHref, activityStroopsToXlm, activityUsdcEquivalent, filterWalletActivity, walletActivityDetailHref } from "../lib/wallet-activity.ts";
 import type { MarketPriceResult } from "../lib/market-prices.ts";
 import { PREVIEW_WALLET } from "../lib/local-preview.ts";
 import { formatLocal } from "../lib/ui/currency.ts";
@@ -138,7 +138,7 @@ function mount(options: { preview?: boolean; configured?: boolean; locale?: "en"
       if (dependency === "@/components/I18nProvider") return { useT: () => ({ currency: "en", locale: options.locale ?? "en" }) };
       if (dependency === "@/components/AccountAvatar") return { default: "AccountAvatar" };
       if (dependency === "@/components/MarketPricesProvider") return { useMarketPrices: () => ({ prices: options.prices ?? { status: "unavailable", source: "CoinGecko", reason: "provider-unavailable" } }) };
-      if (dependency === "@/lib/wallet-activity") return { activityContextHref, activityStroopsToXlm, activityUsdcEquivalent, filterWalletActivity, walletActivityDetailHref };
+      if (dependency === "@/lib/wallet-activity") return { activityAmountParts, activityAmountText, activityContextHref, activityStroopsToXlm, activityUsdcEquivalent, filterWalletActivity, walletActivityDetailHref, XLM_ACTIVITY_ASSET };
       if (dependency === "@/lib/i18n/revamp-money") return copy;
       if (dependency === "@/lib/i18n/wallet-activity") return { activityCopy, activityDayLabel, activityEstimateLabel };
       if (dependency === "@/lib/vault-campaign-cover") return { vaultCircleCover: () => null };
@@ -454,17 +454,21 @@ test("Indonesian incoming history and error states are localized independently o
   h.unmount();
 });
 
-test("mixed-asset history labels actual USDC without relabeling the previous XLM movement", async () => {
+test("mixed-asset history writes actual USDC in exact dollars without relabeling the previous XLM movement", async () => {
   const h = mount(); h.emitAuth("owner-a"); await h.flush();
   const usdc = { ...item("99:payment", "sent", "500000001"), asset: USDC_ACTIVITY_ASSET };
   h.historyRequests[0].deferred.resolve(pageResult([item(), usdc])); await h.flush();
-  assert.match(text(h.tree), /Received.*\+446\.1538462/);
-  assert.match(text(h.tree), /Sent.*−50\.0000001 USDC/);
-  assert.doesNotMatch(text(h.tree), /\$50|50 Testnet XLM/);
+  // XLM is unchanged: its exact figure and unit. USDC is "$" to the cent on the row ([C30]: "−50.0000001 USDC" becomes
+  // "−$50.00"), with no unit after it, no "≈" and no XLM figure.
+  assert.match(text(h.tree), /Received.*\+446\.1538462 XLM/);
+  assert.match(text(h.tree), /Sent.*−\$50\.00(?!\d)/);
+  assert.doesNotMatch(text(h.tree), /50\.0000001 USDC|−50 USDC|≈ −\$50|50 Testnet XLM/);
   openReceipt(h.tree, "99:payment"); h.render();
   assert.ok(text(h.tree).includes(USDC_ACTIVITY_ASSET.issuer!));
   assert.ok(text(h.tree).includes(USDC_ACTIVITY_ASSET.contractId!));
-  assert.match(text(h.tree), /−50\.0000001 USDC/);
+  // The receipt keeps every unit, still in dollars.
+  assert.match(text(h.tree), /−\$50\.0000001/);
+  assert.doesNotMatch(text(h.tree), /50\.0000001 USDC/);
   h.unmount();
 });
 
@@ -473,7 +477,7 @@ test("network fee is separately stated in XLM with its actual payer, not deducte
   const receipt = { ...item("99:payment", "sent", "500000000"), asset: USDC_ACTIVITY_ASSET,
     fee: { status: "available" as const, amountStroops: "321", payer: counterparty, paidByWallet: false, transactionHash: "b".repeat(64), feeBump: true } };
   h.historyRequests[0].deferred.resolve(pageResult([receipt])); await h.flush();
-  assert.match(text(h.tree), /Sent.*−50 USDC/);
+  assert.match(text(h.tree), /Sent.*−\$50\.00(?!\d)/);
   assert.doesNotMatch(text(h.tree), /Network fee|Paid by another wallet/);
   openReceipt(h.tree, "99:payment"); h.render();
   assert.match(text(h.tree), /Network feePaid by another wallet0\.0000321 XLM/);
@@ -618,7 +622,9 @@ test("stale estimate is timestamped, expired/missing estimate is unavailable, ne
 test("actual USDC rows have no fabricated XLM conversion or current-equivalent badge", async () => {
   const receipt = item(); receipt.asset = USDC_ACTIVITY_ASSET;
   const h = mount({ prices: marketQuote() }); h.emitAuth("owner-a"); await h.flush(); h.historyRequests[0].deferred.resolve(pageResult([receipt])); await h.flush();
-  assert.match(text(h.tree), /\+446\.1538462 USDC/); assert.equal(nodes(h.tree).filter(node => node.props["data-activity-equivalent"]).length, 0); h.unmount();
+  // Exact dollars to the cent, half-up ([C30]: was "+446.1538462 USDC"); no quote is read for a USDC row.
+  assert.match(text(h.tree), /\+\$446\.15(?!\d)/); assert.doesNotMatch(text(h.tree), /446\.1538462|USDC estimate|≈/);
+  assert.equal(nodes(h.tree).filter(node => node.props["data-activity-equivalent"]).length, 0); h.unmount();
 });
 
 test("account switch clears receipt identities and late old-owner photos cannot be restored", async () => {

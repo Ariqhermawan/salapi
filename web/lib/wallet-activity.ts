@@ -1,5 +1,6 @@
 import type { MarketPriceResult } from "./market-prices";
 import { isLocalPreview } from "./local-preview.ts";
+import { formatUsdcExact, formatUsdcList } from "./usdc-money.ts";
 
 /** Network-specific identities, verified against Circle's issuer documentation.
  * The SAC is Asset("USDC", issuer).contractId(Networks.TESTNET), not a code-only
@@ -125,12 +126,15 @@ export function walletActivityDetailHref(receipt: WalletActivityItem): string | 
 const MAX_CURSOR = 18_446_744_073_709_551_615n;
 
 /** Cause v1/v2 donation split, computed exactly as the contracts do (`rounded_fee`: amount × bps,
- * plus 5,000, divided by 10,000, in stroops): 1% Vault, 1% Salapi, the campaign's locked organizer
- * fee, and the rest for the cause. Only a donation whose campaign config was read has a split. */
+ * plus 5,000, divided by 10,000, in the token's seven-decimal units): 1% Vault, 1% Salapi, the campaign's
+ * locked organizer fee, and the rest for the cause. The figures are in the donation's own asset (XLM stroops
+ * or USDC units; the USDC Cause deployment runs the same contract). Only a donation whose campaign config
+ * was read has a split. */
 export type CauseDonationSplit = { gross: bigint; cause: bigint; organizer: bigint; vault: bigint; platform: bigint; organizerFeeBps: number };
 export function causeDonationSplit(receipt: WalletActivityItem): CauseDonationSplit | null {
   const context = receipt.context;
-  if (receipt.direction !== "sent" || receipt.asset.code !== "XLM" || context?.type !== "campaign-donation" || !context.causeVersion) return null;
+  if (receipt.direction !== "sent" || (receipt.asset.code !== "XLM" && receipt.asset.code !== "USDC")
+    || context?.type !== "campaign-donation" || !context.causeVersion) return null;
   const bps = context.organizerFeeBps;
   if (bps === undefined || !Number.isInteger(bps) || bps < 0 || bps > 500 || bps % 50 !== 0 || !/^[1-9]\d{0,39}$/.test(receipt.amountStroops)) return null;
   const gross = BigInt(receipt.amountStroops);
@@ -159,6 +163,31 @@ export function activityStroopsToXlm(value: string): string {
   const amount = BigInt(value), whole = amount / 10_000_000n;
   const fraction = (amount % 10_000_000n).toString().padStart(7, "0").replace(/0+$/, "");
   return fraction ? `${whole}.${fraction}` : whole.toString();
+}
+
+/** A movement's amount as a person reads it, from its own asset, split into the figure and the unit written after it.
+ *  - USDC is dollars ("$" is one Circle Testnet USDC, owner rule): exact, with no "≈", no unit after it and never an
+ *    XLM figure or a market quote. `"list"` (Activity rows, the Inbox, cards, posters) is to the cent, half-up, always
+ *    two decimals ("$12.50", "< $0.01" for less than a cent); `"exact"` (receipts) keeps every unit ("$0.0000001").
+ *  - XLM is unchanged: the exact figure and its unit ("12.5", "XLM"), on lists and receipts alike.
+ *  The sign is the caller's ("+" received, "−" sent). Display only; the units stay an integer string. */
+export type ActivityAmountParts = { figure: string; unit: string | null };
+export function activityAmountParts(item: { amountStroops: string; asset: Pick<WalletActivityAsset, "code"> },
+  mode: "list" | "exact" = "list"): ActivityAmountParts {
+  if (item.asset.code === "USDC") {
+    // An unreadable amount reads as nothing moved, as activityStroopsToXlm does ("0"); it never falls back to XLM.
+    const units = /^\d{1,40}$/.test(item.amountStroops) ? BigInt(item.amountStroops) : 0n;
+    try { return { figure: mode === "exact" ? formatUsdcExact(units) : formatUsdcList(units), unit: null }; }
+    catch { return { figure: mode === "exact" ? formatUsdcExact(0n) : formatUsdcList(0n), unit: null }; }
+  }
+  return { figure: activityStroopsToXlm(item.amountStroops), unit: item.asset.code };
+}
+
+/** `activityAmountParts` as one string: "$12.50" for USDC, "12.5 XLM" for XLM. */
+export function activityAmountText(item: { amountStroops: string; asset: Pick<WalletActivityAsset, "code"> },
+  mode: "list" | "exact" = "list"): string {
+  const { figure, unit } = activityAmountParts(item, mode);
+  return unit ? `${figure} ${unit}` : figure;
 }
 
 /** Display-only current XLM/USDC equivalent. Never used to send/convert tokens.

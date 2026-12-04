@@ -6,6 +6,7 @@ import ts from "typescript";
 import * as savedCauses from "../lib/saved-causes.ts";
 import * as stroopsDisplay from "../lib/format-stroops-display.ts";
 import * as marketPrices from "../lib/market-prices.ts";
+import * as usdcMoney from "../lib/usdc-money.ts";
 import { ALL, browseStatuses, filterBrowseCauses } from "../lib/donate-catalog.ts";
 import { PROTOTYPE_CAUSES } from "../lib/prototype-causes.ts";
 import { CAUSES_CATALOG_COPY } from "../lib/i18n/causes-catalog.ts";
@@ -183,7 +184,7 @@ test("live Saved and the bookmark use the account list; guests are sent to sign-
 test("raised and goal read in one unit, and the figure never disappears without a market price", () => {
   const amounts = {} as typeof import("../lib/ui/cause-amounts.ts");
   runInNewContext(ts.transpileModule(read("../lib/ui/cause-amounts.ts"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText,
-    { exports: amounts, require: (name: string) => name === "@/lib/format-stroops-display" ? stroopsDisplay : name === "@/lib/market-prices" ? marketPrices : (() => { throw new Error(name); })() });
+    { exports: amounts, require: (name: string) => name === "@/lib/format-stroops-display" ? stroopsDisplay : name === "@/lib/market-prices" ? marketPrices : name === "@/lib/usdc-money" ? usdcMoney : (() => { throw new Error(name); })() });
   const { causeAmountDisplay } = amounts;
   const at = Math.floor(Date.now() / 1000);
   const fresh = { status: "fresh", source: "CoinGecko", fetchedAt: at, assets: {

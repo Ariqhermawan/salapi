@@ -19,9 +19,10 @@ import { receiptCopy } from "@/lib/i18n/activity-receipts";
 import { moneyCopy } from "@/lib/i18n/revamp-money";
 import { cardKindLabel, purposeName, receiptKind, receiptTitle } from "@/lib/activity-receipt";
 import { drawDonationGiftPoster } from "@/lib/donation-gift-poster";
+import { transferShareAmount } from "@/lib/transfer-share";
 import { vaultCircleCover } from "@/lib/vault-campaign-cover";
 import {
-  activityContextHref, activityStroopsToXlm, activityUsdcEquivalent, causeDonationSplit,
+  activityAmountText, activityContextHref, activityUsdcEquivalent, causeDonationSplit,
   type WalletActivityIdentity, type WalletActivityItem,
 } from "@/lib/wallet-activity";
 import ReceiptMissing from "./ReceiptMissing";
@@ -114,10 +115,15 @@ export default function TransferActivityDetail({ receipt, address, identities, u
   const peer = purpose ?? (other?.handle ? `@${other.handle}` : receipt.counterparty ? shortened(receipt.counterparty) : activityCopy(locale)("wallet"));
   const me = self?.handle ? `@${self.handle}` : t("yourWallet");
   const sign = incoming ? "+" : "−";
-  const native = `${activityStroopsToXlm(receipt.amountStroops)} ${receipt.asset.code}`;
+  // Every figure is written from the movement's own asset. XLM is unchanged: its exact figure and unit, with the current
+  // USD estimate above it when the quote is fresh. USDC is dollars, exactly ("$" is one USDC): every unit on the receipt,
+  // to the cent on the card and the posters, never an estimate and never an XLM figure.
+  const native = activityAmountText(receipt, "exact");
+  const listed = activityAmountText(receipt, "list");
   const equivalent = activityUsdcEquivalent(receipt.amountStroops, receipt.asset, prices);
   const marketAmount = equivalent?.status === "fresh" ? new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(equivalent.amount) : null;
   const signedAmount = marketAmount ? `≈ ${sign}${marketAmount}` : `${sign}${native}`;
+  const cardAmount = marketAmount ? signedAmount : `${sign}${listed}`;
   const time = new Intl.DateTimeFormat(locale, { hour: "numeric", minute: "2-digit", hourCycle: "h23" }).format(new Date(receipt.createdAt));
   const date = `${activityDayLabel(receipt.createdAt, locale)}, ${time}`;
   const stellar = `https://stellar.expert/explorer/testnet/tx/${receipt.hash}`;
@@ -130,7 +136,11 @@ export default function TransferActivityDetail({ receipt, address, identities, u
     ? { href: purposeHref, label: t(kind === "vault" || context?.type === "disaster-payout" ? "viewVault" : context?.type.startsWith("campaign-") ? "viewCause"
       : context?.type.startsWith("savings-") ? "viewSavings" : "viewRoom") }
     : sendAgain ? { href: sendAgain, label: incoming ? t("sendTo", { name: peer }) : t("sendAgain") } : null;
-  const xlm = (stroops: bigint) => `${activityStroopsToXlm(stroops.toString())} XLM`;
+  // The donation split is in the donation's own asset (the same contract math for XLM and USDC causes).
+  const splitAmount = (units: bigint) => activityAmountText({ amountStroops: units.toString(), asset: receipt.asset }, "exact");
+  // A poster is a list figure for USDC ("$10.00", formatUsdcList); XLM keeps the receipt's exact figure, as before.
+  const posterAmount = (units: bigint | string) => activityAmountText({ amountStroops: units.toString(), asset: receipt.asset },
+    receipt.asset.code === "USDC" ? "list" : "exact");
 
   const otherPic: ReactNode = gift ? <span className={`${styles.endMark} ${styles.causeMark}`} aria-hidden><CategoryMark category={context?.category} /></span>
     : kind === "vault" || context?.type === "disaster-payout" ? <span className={styles.endMark} aria-hidden><RiSafe2Line size={16} /></span>
@@ -196,7 +206,7 @@ export default function TransferActivityDetail({ receipt, address, identities, u
           <span className={styles.giftWho}><span className={styles.giftMark} aria-hidden><CategoryMark category={context?.category} /></span><span>{peer}</span></span>
         </span>
         <span className={styles.giftRow}>
-          <span className={styles.giftAmount}>{signedAmount}</span>
+          <span className={styles.giftAmount}>{cardAmount}</span>
           <span className={styles.giftEnd}><time dateTime={receipt.createdAt}>{date}</time><RiArrowRightSLine size={20} aria-hidden /></span>
         </span>
       </Link>
@@ -209,11 +219,11 @@ export default function TransferActivityDetail({ receipt, address, identities, u
       </div>
       <div className={styles.row}><span className={styles.label}>{t("date")}</span><time dateTime={receipt.createdAt}>{date}</time></div>
       {split ? <>
-        <div className={styles.row} data-receipt-split="cause"><span className={styles.label}>{t("causeReceives")}</span><span>{xlm(split.cause)}</span></div>
-        <div className={styles.row} data-receipt-split="organizer"><span className={styles.label}>{t("organizerFee", { percent: `${split.organizerFeeBps / 100}%` })}</span><span>{xlm(split.organizer)}</span></div>
-        <div className={styles.row} data-receipt-split="vault"><span className={styles.label}>{t("vaultFee")}</span><span>{xlm(split.vault)}</span></div>
-        <div className={styles.row} data-receipt-split="platform"><span className={styles.label}>{t("platformFee")}</span><span>{xlm(split.platform)}</span></div>
-        <div className={`${styles.row} ${styles.total}`} data-receipt-split="total"><span>{t("total")}</span><span>{xlm(split.gross)}</span></div>
+        <div className={styles.row} data-receipt-split="cause"><span className={styles.label}>{t("causeReceives")}</span><span>{splitAmount(split.cause)}</span></div>
+        <div className={styles.row} data-receipt-split="organizer"><span className={styles.label}>{t("organizerFee", { percent: `${split.organizerFeeBps / 100}%` })}</span><span>{splitAmount(split.organizer)}</span></div>
+        <div className={styles.row} data-receipt-split="vault"><span className={styles.label}>{t("vaultFee")}</span><span>{splitAmount(split.vault)}</span></div>
+        <div className={styles.row} data-receipt-split="platform"><span className={styles.label}>{t("platformFee")}</span><span>{splitAmount(split.platform)}</span></div>
+        <div className={`${styles.row} ${styles.total}`} data-receipt-split="total"><span>{t("total")}</span><span>{splitAmount(split.gross)}</span></div>
       </> : null}
       {!context && receipt.counterparty ? <CopyRow label={t(incoming ? "senderWallet" : "recipientWallet")} value={receipt.counterparty}
         copyLabel={t("copy", { what: t(incoming ? "senderWallet" : "recipientWallet").toLowerCase() })} copiedLabel={t("copied")} failedLabel={t("copyFailed")} /> : null}
@@ -232,12 +242,12 @@ export default function TransferActivityDetail({ receipt, address, identities, u
       fileName={`salapi-${context.causeVersion ? `v${context.causeVersion}-` : ""}${context.referenceId ?? "cause"}.png`}
       link={purposeHref ? new URL(purposeHref, typeof window === "undefined" ? "https://salapi.app" : window.location.origin).href : stellar}
       poster={() => drawDonationGiftPoster(cover, {
-        amountLine: t("giftAmount", { amount: native }),
+        amountLine: t("giftAmount", { amount: posterAmount(receipt.amountStroops) }),
         destination: t("giftTo", { title: peer }),
-        details: split ? [t("giftVault", { amount: xlm(split.vault) })] : [],
+        details: split ? [t("giftVault", { amount: posterAmount(split.vault) })] : [],
       }, "story")} /> : null}
     {plainTransfer ? <TransferShareSheet open={sharing === "transfer"} onClose={() => setSharing(null)} direction={incoming ? "received" : "sent"}
-      amount={marketAmount ? `≈ ${marketAmount}` : native} name={other?.handle ? `@${other.handle}` : null} photoUrl={other?.photoUrl ?? null}
+      amount={transferShareAmount(receipt, marketAmount)} name={other?.handle ? `@${other.handle}` : null} photoUrl={other?.photoUrl ?? null}
       at={receipt.createdAt} /> : null}
     {sharing === "vault" ? <VaultGiftShareSheet amount={native} url={stellar} onClose={() => setSharing(null)} /> : null}
     {toast}

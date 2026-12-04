@@ -7,7 +7,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { RiArrowDownLine, RiArrowLeftDownLine, RiArrowUpLine, RiDoorLockBoxLine, RiGroupLine, RiHandHeartLine, RiSafe2Line, RiSendPlaneLine, RiWalletLine } from "@remixicon/react";
 import { readWalletActivity } from "@/lib/ui/wallet-activity-read";
 import { watchWalletActivity } from "@/lib/ui/watchWalletActivity";
-import { activityStroopsToXlm, activityUsdcEquivalent, filterWalletActivity, walletActivityDetailHref, type WalletActivityFilter, type WalletActivityIdentity, type WalletActivityItem } from "@/lib/wallet-activity";
+import { activityAmountParts, activityUsdcEquivalent, filterWalletActivity, walletActivityDetailHref, type WalletActivityFilter, type WalletActivityIdentity, type WalletActivityItem } from "@/lib/wallet-activity";
 import { newestNotice, noteInboxLatest } from "@/lib/inbox";
 import { cardKindLabel, cardSide, purposeName, receiptKind } from "@/lib/activity-receipt";
 import { receiptCopy } from "@/lib/i18n/activity-receipts";
@@ -464,17 +464,20 @@ export default function ActivityScreen() {
                           const side = cardSide(receipt);
                           const identitySide = side && (purpose || counterparty) ? r(side === "to" ? "sideTo" : "sideFrom") : null;
                           const identityName = purpose ?? (counterparty ? counterpartName : m("On-chain wallet activity"));
-                          const native = `${amountSign}${activityStroopsToXlm(receipt.amountStroops)}`;
+                          // From the row's own asset: XLM keeps its exact figure and unit ("−10.5 XLM"), USDC is
+                          // dollars to the cent ("+$100.00") with no unit after it and no market estimate.
+                          const amountParts = activityAmountParts(receipt, "list");
+                          const native = `${amountSign}${amountParts.figure}`;
                           const detailHref = walletActivityDetailHref(receipt);
                           const cardProps = {
                             className: `${styles.receiptButton} ${styles.transferButton} ${styles.activityCard}`,
-                            "aria-label": `${kindLabel}. ${identitySide ? `${identitySide} ` : ""}${identityName}. ${freshUsd ? `≈ ${amountSign}${freshUsd}, ` : ""}${native} ${receipt.asset.code}. ${h("viewDetails")}`,
+                            "aria-label": `${kindLabel}. ${identitySide ? `${identitySide} ` : ""}${identityName}. ${freshUsd ? `≈ ${amountSign}${freshUsd}, ` : ""}${native}${amountParts.unit ? ` ${amountParts.unit}` : ""}. ${h("viewDetails")}`,
                             "data-activity-receipt-trigger": receipt.id,
                             "data-cover": campaignCover ? "" : undefined,
                             style: campaignCover ? { backgroundImage: `linear-gradient(90deg, color-mix(in srgb, var(--sl-surface) 92%, transparent), color-mix(in srgb, var(--sl-surface) 78%, transparent)), url("${campaignCover}")` } : undefined,
                           };
                           const nativeAmount = <strong className={`${styles.activityAmount} ${received ? styles.activityReceivedAmount : ""} ${freshUsd ? styles.activityNativeSecondary : ""}`} data-activity-native-amount>
-                            {native}<small> {receipt.asset.code}</small>
+                            {native}{amountParts.unit ? <small> {amountParts.unit}</small> : null}
                           </strong>;
                           const card = <>
                                 <span className={styles.activityIcon} aria-hidden="true">

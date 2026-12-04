@@ -7,6 +7,7 @@
 import type { Locale } from "./i18n/config";
 import { receiptCopy } from "./i18n/activity-receipts.ts";
 import { referralCode } from "./referral.ts";
+import { activityAmountText, type WalletActivityAsset } from "./wallet-activity.ts";
 
 export const SHARE_SITE = "https://salapi.app";
 /** The small network line under the date. A proper name, the same in every language. */
@@ -30,6 +31,17 @@ export function transferShareName(name: string | null | undefined): string | nul
 export function transferShareInitials(name: string): string {
   const words = name.replace(/^@/, "").split(/[\s_.]+/).filter(Boolean);
   return (words.length > 1 ? words.map(word => word[0]).join("") : words[0] ?? "").slice(0, 2).toUpperCase();
+}
+
+/**
+ * The amount a transfer poster and its message show, from the movement's own asset ([C16]):
+ * - USDC is dollars to the cent, exactly ("$10.00", formatUsdcList): never "10 USDC" and never an estimate;
+ * - XLM is unchanged: the receipt's current market estimate ("≈ $10.00") when it has one, else the exact XLM.
+ * `marketAmount` is the XLM receipt's formatted USD estimate ("$10.00") or null; a USDC movement never reads it.
+ */
+export function transferShareAmount(item: { amountStroops: string; asset: Pick<WalletActivityAsset, "code"> }, marketAmount: string | null): string {
+  if (item.asset.code === "USDC") return activityAmountText(item, "list");
+  return marketAmount ? `≈ ${marketAmount}` : activityAmountText(item, "exact");
 }
 
 export type TransferShareInput = {

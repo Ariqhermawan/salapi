@@ -11,7 +11,8 @@ import { useMarketPrices } from "@/components/MarketPricesProvider";
 import { walletCopy } from "@/lib/i18n/wallet-parity";
 import { useGoBack } from "@/lib/ui/useGoBack";
 import { comeBack } from "@/lib/ui/come-back";
-import { activityStroopsToXlm, activityUsdcEquivalent, type WalletActivityIdentity, type WalletActivityItem } from "@/lib/wallet-activity";
+import { activityAmountText, activityStroopsToXlm, activityUsdcEquivalent, type WalletActivityIdentity, type WalletActivityItem } from "@/lib/wallet-activity";
+import { transferShareAmount } from "@/lib/transfer-share";
 import WalletReceipt, { ReceiptRoute, type ReceiptEnd } from "@/components/wallet/WalletReceipt";
 import TransferShareSheet from "@/components/wallet/TransferShareSheet";
 import { CopyRow, CtaBar, EmptyState, ListRow, WalletButton, WalletHeader, shortAddress, walletStyles as kit } from "@/components/wallet/WalletKit";
@@ -20,11 +21,6 @@ import type { WalletSuccessKind } from "@/lib/server/walletSuccessReceipt";
 type Props =
   | { kind: WalletSuccessKind; status: "ok"; receipt: WalletActivityItem; address: string | null; identities: WalletActivityIdentity[] }
   | { kind: WalletSuccessKind; status: "missing" | "unavailable" };
-
-function grouped(exact: string) {
-  const [whole, fraction = ""] = exact.split(".");
-  return `${whole.replace(/\B(?=(\d{3})+(?!\d))/g, ",")}.${fraction.padEnd(2, "0")}`;
-}
 
 export default function WalletSuccessScreen(props: Props) {
   const router = useRouter();
@@ -50,10 +46,12 @@ export default function WalletSuccessScreen(props: Props) {
   const other = identities.find(identity => identity.address === receipt.counterparty);
   const peer = other?.handle ? `@${other.handle}` : receipt.counterparty ? shortAddress(receipt.counterparty) : w("Stellar wallet");
   const exact = activityStroopsToXlm(receipt.amountStroops);
-  // A dollar wallet shows dollars: USDC is its own figure; XLM shows its current USD estimate, or the exact XLM.
+  // A dollar wallet shows dollars: USDC is its own figure, exact ("$12.50", every unit kept); XLM shows its current USD
+  // estimate, or the exact XLM. The transfer poster uses the list figure for USDC ("$12.50", transferShareAmount).
   const estimate = receipt.asset.code === "XLM" ? activityUsdcEquivalent(receipt.amountStroops, receipt.asset, prices) : null;
-  const amount = receipt.asset.code === "USDC" ? `$${grouped(exact)}`
-    : estimate?.status === "fresh" ? `≈ ${new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(estimate.amount)}` : `${exact} XLM`;
+  const marketAmount = estimate?.status === "fresh" ? new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(estimate.amount) : null;
+  const amount = receipt.asset.code === "USDC" ? activityAmountText(receipt, "exact")
+    : marketAmount ? `≈ ${marketAmount}` : `${exact} XLM`;
   const me: ReceiptEnd = { side: kind === "topup" ? w("To") : w("From"), name: self?.handle ? `@${self.handle}` : w("Your wallet"),
     photoUrl: self?.photoUrl ?? null, you: self?.handle ? w("You") : undefined, mark: self?.handle ? undefined : <RiWalletLine size={16} /> };
   const them: ReceiptEnd = kind === "withdraw"
@@ -91,7 +89,7 @@ export default function WalletSuccessScreen(props: Props) {
         copyLabel={w("Copy receipt ID")} copiedLabel={w("Copied")} failedLabel={w("Couldn’t copy")} />
       <a className={kit.row} href={stellar} target="_blank" rel="noreferrer" style={{ color: "#335cff", textDecoration: "none" }}><span className={kit.labelSm}>{w("View on Stellar")}</span></a>
     </WalletReceipt>
-    {kind === "send" ? <TransferShareSheet open={sharing} onClose={() => setSharing(false)} direction="sent" amount={amount}
+    {kind === "send" ? <TransferShareSheet open={sharing} onClose={() => setSharing(false)} direction="sent" amount={transferShareAmount(receipt, marketAmount)}
       name={other?.handle ? `@${other.handle}` : null} photoUrl={other?.photoUrl ?? null} at={receipt.createdAt} /> : null}
   </div>;
 }

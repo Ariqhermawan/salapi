@@ -9,6 +9,7 @@ import {
 } from "../lib/cause-v2-recent-donations.ts";
 import * as stroopsDisplay from "../lib/format-stroops-display.ts";
 import * as marketPrices from "../lib/market-prices.ts";
+import * as usdcMoney from "../lib/usdc-money.ts";
 
 const source = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
 const NOW = 1_796_352_267n;
@@ -263,7 +264,7 @@ test("the route accepts one to eight distinct Cause v2 ids and nothing else", ()
 test("the strip's figure is the prototype's usdShort from the shared quote, or the XLM given without one", () => {
   const amounts = {} as typeof import("../lib/ui/cause-amounts.ts");
   runInNewContext(ts.transpileModule(source("../lib/ui/cause-amounts.ts"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText,
-    { exports: amounts, require: (name: string) => name === "@/lib/format-stroops-display" ? stroopsDisplay : name === "@/lib/market-prices" ? marketPrices : (() => { throw new Error(name); })() });
+    { exports: amounts, require: (name: string) => name === "@/lib/format-stroops-display" ? stroopsDisplay : name === "@/lib/market-prices" ? marketPrices : name === "@/lib/usdc-money" ? usdcMoney : (() => { throw new Error(name); })() });
   const at = Math.floor(Date.now() / 1000);
   const quote = (age = 0, usd = 0.2) => ({ status: "fresh", source: "CoinGecko", fetchedAt: at - age, assets: {
     xlm: { prices: { usd, php: 11, idr: 3200, vnd: 5000 }, updatedAt: at - age },
