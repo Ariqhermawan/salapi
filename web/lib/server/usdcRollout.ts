@@ -30,14 +30,16 @@ export function usdcRolloutPhase(): UsdcRolloutPhase {
   return "off";
 }
 
-/** Whether this signed-in user's new causes, Contribute and Send use USDC. A guest (null) only in `default`. */
-export function usdcForUser(userId: string | null): boolean {
-  const phase = usdcRolloutPhase();
+/**
+ * Whether this signed-in user's new causes, Contribute and Send use USDC. A guest (null) only in `default`. `phase` is
+ * the switch by default; only the dev/CI E2E harness passes another (lib/server/e2eHarness.ts, [C21]).
+ */
+export function usdcForUser(userId: string | null, phase: UsdcRolloutPhase = usdcRolloutPhase()): boolean {
   if (phase === "default") return true;
   return phase === "preview" && typeof userId === "string" && userId.length > 0 && usdcRolloutOwners().has(userId);
 }
 
 /** Whether public lists (catalog, Home, ticker, landing) include the USDC deployments. Phase only. */
-export function usdcListedPublicly(): boolean {
-  return usdcRolloutPhase() === "default";
+export function usdcListedPublicly(phase: UsdcRolloutPhase = usdcRolloutPhase()): boolean {
+  return phase === "default";
 }

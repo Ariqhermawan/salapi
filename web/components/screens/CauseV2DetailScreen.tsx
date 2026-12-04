@@ -28,6 +28,7 @@ import { useGoBack } from "@/lib/ui/useGoBack";
 import CauseActivityFeed from "@/components/cause/CauseActivityFeed";
 import { SkeletonRows } from "@/components/ui/LoadingSkeleton";
 import { CAUSE_V2_ACTIVITY_EMPTY, type CauseV2Activity } from "@/lib/cause-v2-activity";
+import { causeApiNamespace, causeStorageId, causeV2LinkId } from "@/lib/cause-deployment";
 import CausePosterSheet from "@/components/cause/CausePosterSheet";
 import { CauseGallery, CauseSheet, CauseToast, LastDayClock, LocalDate, useAppFrame, useCauseToast } from "@/components/cause/CauseParts";
 import { useCauseCopy, useCauseLocale } from "@/components/cause/useCauseCopy";
@@ -48,11 +49,12 @@ export type CauseV2Display = {
 /**
  * Figma v4.2 · 27 Cause page for a verified Cause v2 record (prototype `Campaign27` + `CauseParts`): cover with its
  * category chips, thumbnails, title, organizer, figures, the story, then the Activity | Proof switch (Reviews once
- * finished). Donate opens the separate Amount → Review → Success routes under `/donate/v2-<id>`.
+ * finished). Donate opens the separate Amount → Review → Success routes under `/donate/<routeId>`. `routeId` names the
+ * cause in full (`v2-5`, `v3-5`): every action, link, saved id and storage key carries it, never the bare number [C2].
  */
-export default function CauseV2DetailScreen({ contractId, campaign, display, now, market = null, initialTab = "Activity",
+export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, campaign, display, now, market = null, initialTab = "Activity",
   initialReport = false, feedbackEntry = false, activity = CAUSE_V2_ACTIVITY_EMPTY }: {
-  contractId: string; campaign: CauseV2Campaign; display?: CauseV2Display; now: string; market?: MarketPriceResult | null;
+  routeId: string; contractId: string; campaign: CauseV2Campaign; display?: CauseV2Display; now: string; market?: MarketPriceResult | null;
   initialTab?: Tab | "Story"; initialReport?: boolean; feedbackEntry?: boolean;
   /** Confirmed donations (Anonymous unless opted in) and organizer updates, read on the server beside the campaign. A
    *  promise streams in after the page: the Activity section shimmers until it arrives, nothing else waits for it. */
@@ -102,7 +104,9 @@ export default function CauseV2DetailScreen({ contractId, campaign, display, now
   const [pendingRating, setPendingRating] = useState<{ hash: string; link: string } | null>(null);
   const [proofs, setProofs] = useState<Record<number, Proof | "loading" | "unavailable">>({});
   const handledInitialReport = useRef(false);
-  const savedId = `v2-${campaign.id}`;
+  const routeId = causeV2LinkId(routeIdProp);
+  const namespace = causeApiNamespace(routeId.startsWith("v3-") ? "v3" : "v2");
+  const savedId = routeId;
   const saved = savedCauses.ids.includes(savedId);
 
   const media = useMemo(() => {
@@ -141,21 +145,21 @@ export default function CauseV2DetailScreen({ contractId, campaign, display, now
 
   useEffect(() => {
     let cancelled = false;
-    void causeV2IsOrganizer(campaign.id).then(result => { if (!cancelled) setIsOwner(result.ok && result.owner); });
+    void causeV2IsOrganizer(routeId).then(result => { if (!cancelled) setIsOwner(result.ok && result.owner); });
     return () => { cancelled = true; };
-  }, [campaign.id]);
+  }, [routeId]);
 
   // A donor is asked to rate once the proof is in review (prototype comment 76): the sheet opens by itself once, and
   // stays one tap away under Proof and in the options. Only a wallet that gave to this stage may rate it.
   useEffect(() => {
     if (campaign.state !== "InReview") return;
     let cancelled = false;
-    void causeV2ReadRatingStatus(campaign.id).then(result => { if (!cancelled) setCanRate(result.ok && result.eligible); });
-    void causeV2ReadPendingOperation(campaign.id, "rate").then(result => {
+    void causeV2ReadRatingStatus(routeId).then(result => { if (!cancelled) setCanRate(result.ok && result.eligible); });
+    void causeV2ReadPendingOperation(routeId, "rate").then(result => {
       if (!cancelled && result.ok && result.pending) setPendingRating({ hash: result.pending.transactionHash, link: result.pending.link });
     });
     return () => { cancelled = true; };
-  }, [campaign.id, campaign.state, contractId]);
+  }, [routeId, campaign.state, contractId]);
   const rateable = canRate && !isOwner;
   useEffect(() => {
     if (!rateable || initialReport) return;
@@ -167,7 +171,7 @@ export default function CauseV2DetailScreen({ contractId, campaign, display, now
     if (tab !== "Proof" || stagesWithProof.length === 0) return;
     let cancelled = false;
     for (const stageIndex of stagesWithProof) {
-      void fetch(`/api/public/cause-campaign-v2/${campaign.id}/proof/${stageIndex}`, { cache: "no-store" })
+      void fetch(`/api/public/${namespace}/${campaign.id}/proof/${stageIndex}`, { cache: "no-store" })
         .then(response => response.json()).then((value: unknown) => {
           if (cancelled) return;
           const data = value && typeof value === "object" && (value as Record<string, unknown>).ok === true
@@ -179,7 +183,7 @@ export default function CauseV2DetailScreen({ contractId, campaign, display, now
         }).catch(() => { if (!cancelled) setProofs(current => ({ ...current, [stageIndex]: "unavailable" })); });
     }
     return () => { cancelled = true; };
-  }, [tab, campaign.id, stagesWithProof]);
+  }, [tab, campaign.id, namespace, stagesWithProof]);
 
   const openReport = useCallback(async (returning = false) => {
     setReportChecking(true);
@@ -223,7 +227,7 @@ export default function CauseV2DetailScreen({ contractId, campaign, display, now
     if (ratingBusy) return;
     setRatingBusy(true); setRatingError("");
     try {
-      const prepared = await causeV2PrepareRating(campaign.id, ratingStars);
+      const prepared = await causeV2PrepareRating(routeId, ratingStars);
       if (!prepared.ok) { setRatingError(prepared.error); return; }
       const result = await causeV2ConfirmRating(prepared.intentId);
       if (!result.ok) {
@@ -297,7 +301,7 @@ export default function CauseV2DetailScreen({ contractId, campaign, display, now
       <CausePageTitle className={styles.title} title={campaign.title} />
 
       {isOwner && <section className={styles.rows}>
-        <Link href={`/manage/v2-${campaign.id}`} className={styles.navRow}>
+        <Link href={`/manage/${routeId}`} className={styles.navRow}>
           <span className={styles.methodBadge} aria-hidden="true"><RiSettings3Line size={20} /></span>
           <span className={styles.navRowText}><span className={styles.labelSm}>{t("Manage cause")}</span>
             <span className={`${styles.paraXs} ${styles.sub}`}>{t("You run this cause")}</span></span>
@@ -341,7 +345,7 @@ export default function CauseV2DetailScreen({ contractId, campaign, display, now
         {tabs.map(item => <button key={item} type="button" role="tab" aria-selected={tab === item} onClick={() => setTab(item)}>{t(item)}</button>)}
       </div>
 
-      {tab === "Activity" && <ActivitySection donorCount={campaign.donorCount} activity={activity} causeId={campaign.id} organizer={organizerName}
+      {tab === "Activity" && <ActivitySection donorCount={campaign.donorCount} activity={activity} causeId={causeStorageId(routeId)} organizer={organizerName}
         refreshing={refreshing} onRefresh={refreshActivity} loadingLabel={t("Loading activity…")} />}
 
       {tab === "Proof" && <section className={styles.card}>
@@ -441,7 +445,7 @@ export default function CauseV2DetailScreen({ contractId, campaign, display, now
       {campaign.state === "Refundable" && <section className={`${styles.card} ${styles.mt3}`}>
         <h2 className={styles.cardTitle}>{t("Refunds are open")}</h2>
         <p className={`${styles.paraSm} ${styles.sub}`} style={{ marginBottom: 12 }}>{t("Eligible donors can claim their unreleased gross allocations, including fees. Payouts already made remain final.")}</p>
-        <Link className={`${styles.btn} ${styles.btnSecondary} ${styles.btnFull}`} href={`/manage/v2-${campaign.id}/refund`}>{t("Review your refund")}</Link>
+        <Link className={`${styles.btn} ${styles.btnSecondary} ${styles.btnFull}`} href={`/manage/${routeId}/refund`}>{t("Review your refund")}</Link>
       </section>}
 
       <p className="sl-powered-by" style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 6, margin: 0, padding: "16px 0 9px", color: "#5c5c5c", fontSize: 14 }}>
@@ -499,7 +503,7 @@ export default function CauseV2DetailScreen({ contractId, campaign, display, now
 
     <CauseSheet open={options} onClose={() => setOptions(false)} title={t("Cause options")} closeLabel={t("Close")}>
       <section className={styles.rows} style={{ marginBottom: 0 }}>
-        {isOwner && <button type="button" className={styles.navRow} onClick={() => go(`/manage/v2-${campaign.id}`)}>
+        {isOwner && <button type="button" className={styles.navRow} onClick={() => go(`/manage/${routeId}`)}>
           <span className={styles.methodBadge} aria-hidden="true"><RiSettings3Line size={20} /></span>
           <span className={styles.navRowText}><span className={styles.labelSm}>{t("Manage cause")}</span>
             <span className={`${styles.paraXs} ${styles.sub}`}>{t("You run this cause")}</span></span>

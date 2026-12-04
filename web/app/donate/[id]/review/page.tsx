@@ -14,8 +14,8 @@ export default async function DonateReviewAliasPage({ params, searchParams }: { 
   const { amount, tx } = await searchParams;
   if (isLocalPreview && PROTOTYPE_CAUSES.some(cause => cause.id === id))
     return <PrototypeDonationScreen id={id} step="review" amount={typeof amount === "string" ? amount : ""} />;
-  if (id.startsWith("v2-"))
-    return <CauseV2DonationRoute id={id.slice(3)} step="review" amount={causeV2DonateAmount(amount)} transactionHash={typeof tx === "string" ? tx : undefined} />;
+  if (/^v[23]-/.test(id))
+    return <CauseV2DonationRoute routeId={id} step="review" amount={causeV2DonateAmount(amount)} transactionHash={typeof tx === "string" ? tx : undefined} />;
   // Cause v1 is closed to new donations (2 Dec 2026): its page keeps the record, refunds and payouts.
   if (id.startsWith("v1-")) redirect(causeV1DetailPath(id.slice(3)));
   const campaignId = resolveCampaignRouteId(id, isLocalPreview);

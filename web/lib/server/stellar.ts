@@ -47,6 +47,17 @@ export const CONTRACTS = {
   tokenXlmSac: "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
   /** Circle Testnet USDC SAC (CBIELTK6…DAMA), the token of the USDC deployments. Re-exported, never a second literal. */
   tokenUsdcSac: USDC_TESTNET_SAC,
+  /**
+   * Cause v2 · USDC (WASM 5ac646be…d851, the CABBME… bytecode; route prefix and API namespace `v3`). Deployed 4 Dec 2026
+   * in tx cb84e9c9…b4ce with token = the USDC SAC, vault = disasterV4Usdc, salapi = GBNLHGO5…7SAT and the CABBME…
+   * attestor key; read back 27 PASS (docs/operations/deployments.md). Immutable: a different id is a new code change.
+   */
+  causeCampaignV3Usdc: "CAJB74NEZWTK5HIDNXIY3R5CCSZQ74IPWRCESQMK2BZCC7JUOV35TLBH",
+  /**
+   * Disaster Vault v4 · USDC (WASM 001feb5e…8f74). Deployed 4 Dec 2026 in tx 56ee5ac8…4883 with the three CB76 guardians,
+   * token = the USDC SAC, cap_bps 2000, timelock_ledgers 20; starts paused (docs/operations/deployments.md).
+   */
+  disasterV4Usdc: "CCYTNWESB6MJ6U3EJSHQR7YFZ7OIDDX2V6JIVO2BYOWDAFC3EJOLIU75",
 } as const;
 
 // Cosmetic peso framing, testnet XLM has no value (crypto invisible UX).

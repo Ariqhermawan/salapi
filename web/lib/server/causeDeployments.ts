@@ -2,8 +2,9 @@ import "server-only";
 
 import { StrKey } from "@stellar/stellar-sdk";
 import type { VaultKey } from "@/lib/vault-key";
+import { causeActionRouteId, causeV2RouteId, type CauseV2RouteId } from "@/lib/cause-deployment";
 import { causeCampaignV1Id, causeCampaignV2Id, CONTRACTS } from "@/lib/server/stellar";
-import { usdcForUser, usdcListedPublicly, usdcRolloutPhase } from "@/lib/server/usdcRollout";
+import { usdcForUser, usdcListedPublicly, usdcRolloutPhase, type UsdcRolloutPhase } from "@/lib/server/usdcRollout";
 
 /*
  * The cause deployment registry (DESIGN.md §1.2), server-only. An immutable, code-pinned list: no contract id ever
@@ -13,8 +14,9 @@ import { usdcForUser, usdcListedPublicly, usdcRolloutPhase } from "@/lib/server/
  *
  * - `v1`: CBXK… (XLM, WASM version 1).
  * - `v2`: CABBME… (XLM, WASM version 2). `v2-N` means this contract forever (saved causes, reports, proof URIs).
- * - `v3`: the USDC Cause v2 deployment (WASM version 2; "v3" is a route and API generation only). Not pinned until
- *   PR-06, so it is unreachable: every lookup below returns only pinned deployments.
+ * - `v3`: the USDC Cause v2 deployment CAJB74… (WASM version 2; "v3" is a route and API generation only), pinned by
+ *   PR-06 after its read-back passed. Pinned means addressable by link; whether it is listed, and whether new causes
+ *   and gifts go to it, is the rollout switch's choice below (all off while SALAPI_USDC_ROLLOUT is unset).
  */
 
 export type CauseDeploymentKey = "v1" | "v2" | "v3";
@@ -52,9 +54,9 @@ function causeDeploymentEntries(): readonly CauseDeployment[] {
     { key: "v2", contractId: causeCampaignV2Id(), wasm: 2, asset: "XLM", tokenSac: CONTRACTS.tokenXlmSac,
       apiNamespace: "cause-campaign-v2", draftsTable: "cause_campaign_v2_drafts", opsTable: "cause_campaign_v2_operations",
       vaultKey: "legacy-v4", attestorEnv: "CAUSE_CAMPAIGN_V2_ATTESTOR_SECRET", testnetKycWaiverDefault: true },
-    // PR-06 pins CONTRACTS.causeCampaignV3Usdc here. The owner chose to reuse the Cause v2 attestor key for it
-    // (the USDC contract's constructor pins the same public key), so its records are signed by the same seed.
-    { key: "v3", contractId: null, wasm: 2, asset: "USDC", tokenSac: CONTRACTS.tokenUsdcSac,
+    // The owner chose to reuse the Cause v2 attestor key for it (the USDC contract's constructor pins the same public
+    // key), so its records are signed by the same seed. Its 1% fee funds the USDC vault (`usdc-v4`), never CB76.
+    { key: "v3", contractId: CONTRACTS.causeCampaignV3Usdc, wasm: 2, asset: "USDC", tokenSac: CONTRACTS.tokenUsdcSac,
       apiNamespace: "cause-campaign-v3", draftsTable: "cause_campaign_v2_drafts", opsTable: "cause_campaign_v2_operations",
       vaultKey: "usdc-v4", attestorEnv: "CAUSE_CAMPAIGN_V2_ATTESTOR_SECRET", testnetKycWaiverDefault: true },
   ];
@@ -114,17 +116,30 @@ export function currentCauseDeployment(userId: string | null): CauseDeployment {
  * archive once this user's current deployment is v3. Archives keep refund, release, rate, proof, updates and the
  * settings that move no money [C24]. As in currentCauseDeployment, a pinned v3 stands for a verified one: while it
  * fails verification in `preview`, an owner's v2 causes stay archived (and creating on v3 fails closed). That reaches
- * only the preview owners, never the public, and nothing calls this while the phase is `off`.
+ * only the preview owners, never the public. While the phase is `off` every Cause v2 cause is `current` for everyone
+ * (the donate route asks at render, PR-05). `phase` is the switch unless the dev/CI E2E harness passes one [C21].
  */
-export function causeDeploymentRole(deployment: CauseDeployment, userId: string | null): CauseDeploymentRole {
+export function causeDeploymentRole(deployment: CauseDeployment, userId: string | null,
+  phase: UsdcRolloutPhase = usdcRolloutPhase()): CauseDeploymentRole {
   if (deployment.key === "v1") return "archive";
   if (deployment.key === "v3") return "current";
-  return usdcForUser(userId) && (usdcRolloutPhase() === "default" || causeDeployment("v3") !== null) ? "archive" : "current";
+  return usdcForUser(userId, phase) && (phase === "default" || causeDeployment("v3") !== null) ? "archive" : "current";
 }
 
 /** [C8] Whether public lists show this deployment. Phase only, never per user: v3 is listed only in `default`. */
-export function causeDeploymentListed(deployment: CauseDeployment): boolean {
-  return deployment.key !== "v3" || usdcListedPublicly();
+export function causeDeploymentListed(deployment: Pick<CauseDeployment, "key">, phase: UsdcRolloutPhase = usdcRolloutPhase()): boolean {
+  return deployment.key !== "v3" || usdcListedPublicly(phase);
+}
+
+/**
+ * [C8] The section a public catalog page belongs to, by phase only (never per user), so one CDN copy serves everyone.
+ * `current` is the main list (Home keeps only it); `archive` is "Earlier causes · Testnet XLM". While the USDC
+ * catalog is not listed, Cause v1 and v2 stay one main list exactly as today; in `default` v3 is the main list and v1
+ * and v2 are the earlier causes. Unrelated to causeDeploymentRole, which decides where new money may go.
+ */
+export function causeDeploymentListingRole(deployment: Pick<CauseDeployment, "key">,
+  phase: UsdcRolloutPhase = usdcRolloutPhase()): CauseDeploymentRole {
+  return deployment.key === "v3" || !usdcListedPublicly(phase) ? "current" : "archive";
 }
 
 /** A pinned deployment that must exist, e.g. Cause v2 for a bare campaign id [C2]; throws "Cause vN is not configured." */
@@ -132,4 +147,23 @@ export function requireCauseDeployment(key: CauseDeploymentKey): CauseDeployment
   const deployment = causeDeployment(key);
   if (!deployment) throw new Error(`Cause ${key} is not configured.`);
   return deployment;
+}
+
+/** A pinned Cause v2-WASM deployment and campaign for a prefixed route id (`v2-N`, `v3-N`); null for a bare or Cause v1
+ *  id, a malformed one, or a deployment that is not pinned. Pages call this after the dev/CI harness check [C21]. */
+export function causeV2Route(value: unknown): (CauseV2RouteId & { deployment: CauseDeployment }) | null {
+  const route = causeV2RouteId(value);
+  const deployment = route ? causeDeployment(route.key) : null;
+  return route && deployment?.wasm === 2 ? { ...route, deployment } : null;
+}
+
+/**
+ * [C2] The deployment and campaign a Cause v2 server action names: the full route id (`v2-5`, `v3-5`), or for one grace
+ * release a bare id as Cause v2. Never "current". An invalid id is refused; an unpinned deployment throws
+ * "Cause vN is not configured.".
+ */
+export function causeActionDeployment(value: unknown): CauseV2RouteId & { deployment: CauseDeployment } {
+  const route = causeActionRouteId(value);
+  if (!route) throw new Error("Invalid cause ID.");
+  return { ...route, deployment: requireCauseDeployment(route.key) };
 }

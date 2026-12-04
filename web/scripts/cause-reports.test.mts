@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
   canTransitionCauseReport, causeReportEvidencePurgeDue, causeReportReason, purgeCauseReportCandidates,
-  causeReportCampaignId, isCauseReportId, isCauseV2ReportId, ownCauseReportsEnvelope, validCauseReportEvidencePath,
+  causeReportCampaignId, causeReportDeployment, isCauseReportId, isCauseV2ReportId, ownCauseReportsEnvelope, validCauseReportEvidencePath,
 } from "../lib/cause-reports.ts";
 import { adminHostRoute, isAdminHost } from "../lib/admin-host.ts";
 import { renderCauseReportsInbox, type AdminCauseReport } from "../lib/admin-cause-reports-view.ts";
@@ -27,6 +27,14 @@ test("report reasons and cause IDs stay within the accepted report vocabulary", 
   assert.equal(isCauseReportId("0"), false);
   assert.equal(isCauseReportId("18446744073709551616"), false);
   assert.equal(isCauseReportId("v2-18446744073709551616"), false);
+  // A USDC cause is reported as `v3-N` (migration 20261204120000 widens the database check); a bare id stays Cause v1 [C18].
+  assert.equal(isCauseReportId("v3-42"), true);
+  assert.equal(isCauseV2ReportId("v3-42"), true, "a Cause v2-WASM report, verified against its own deployment");
+  assert.equal(causeReportCampaignId("v3-42"), "42");
+  assert.deepEqual(["42", "v2-42", "v3-42"].map(causeReportDeployment), ["v1", "v2", "v3"]);
+  for (const bad of ["v1-42", "v4-42", "v3-0", "v3-042", "v3-18446744073709551616"]) assert.equal(isCauseReportId(bad), false, bad);
+  assert.match(readFileSync(new URL("../lib/server/causeReports.ts", import.meta.url), "utf8"),
+    /publicCauseV2ReportTarget\(campaignId, causeDeployment\(causeReportDeployment\(causeId\)\)\)/);
 });
 
 test("moderation allows only the decided status lifecycle", () => {
@@ -44,6 +52,8 @@ test("evidence paths are bound to the reporter and cause", () => {
   assert.equal(validCauseReportEvidencePath(reporterId + "/v2-" + causeId + "/00000000-0000-4000-8000-000000000002.jpg", reporterId, "v2-" + causeId), true);
   assert.equal(validCauseReportEvidencePath(evidencePath, "00000000-0000-4000-8000-000000000003", causeId), false);
   assert.equal(validCauseReportEvidencePath(evidencePath, reporterId, "43"), false);
+  assert.equal(validCauseReportEvidencePath(reporterId + "/v3-" + causeId + "/00000000-0000-4000-8000-000000000002.jpg", reporterId, "v3-" + causeId), true);
+  assert.equal(validCauseReportEvidencePath(reporterId + "/v2-" + causeId + "/00000000-0000-4000-8000-000000000002.jpg", reporterId, "v3-" + causeId), false);
   assert.equal(validCauseReportEvidencePath(reporterId + "/" + causeId + "/../private.jpg", reporterId, causeId), false);
 });
 

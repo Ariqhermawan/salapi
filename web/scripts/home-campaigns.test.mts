@@ -84,8 +84,9 @@ test("Home's Category picker offers every category in the prototype's order, wit
   assert.deepEqual(causePickerCategories(["Education", "Medical"]), CAUSE_CATEGORIES);
 });
 
-test("Home routes v2 causes to their versioned detail page and keeps v1 links stable", () => {
+test("Home routes v2 and v3 causes to their versioned detail page and keeps v1 links stable", () => {
   assert.equal(homeCauseHref("v2-12"), "/cause/v2-12");
+  assert.equal(homeCauseHref("v3-12"), "/cause/v3-12");
   assert.equal(homeCauseHref("12"), "/cause-v1/12");
 });
 

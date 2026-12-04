@@ -1,6 +1,8 @@
 import { publicAccountPhotoUrl } from "./public-account-photo.ts";
 import { organizerRating, type RatingTotals } from "./organizer-rating.ts";
 import { causePickerCategories } from "./cause-categories.ts";
+import { causeApiNamespace, type CauseV2RouteKey } from "./cause-deployment.ts";
+import { causeCatalogListing, type CauseCatalogListing } from "./cause-v2-catalog.ts";
 
 /** The projection used by Home from the verified Cause catalogs. */
 export type HomePublicDonation = {
@@ -35,6 +37,8 @@ export type HomeCauseOrganizer = {
 };
 
 export type HomeCauseCatalog = { causes: HomeCause[]; now: string };
+/** One namespace's catalog as read, with its phase-only listing [C8]: Home keeps only listed `current` namespaces. */
+type HomeNamespaceCatalog = HomeCauseCatalog & { listing: CauseCatalogListing };
 /** Whether the Causes catalog ("See all") lists any cause at all, open or not: true or false once known, null when
  *  it could not be read. Home's picks are only the open causes; this tells "none open" apart from "none yet". */
 export type HomeListedCauses = boolean | null;
@@ -77,7 +81,7 @@ function cover(value: unknown): value is string | null {
 
 function homeCause(value: unknown): value is HomeCause {
   return record(value) && (unsigned(value.id) && value.id !== "0"
-    || typeof value.id === "string" && /^v2-[1-9]\d{0,19}$/.test(value.id))
+    || typeof value.id === "string" && /^v[23]-[1-9]\d{0,19}$/.test(value.id))
     && typeof value.title === "string" && value.title.trim().length > 0
     && typeof value.category === "string" && value.category.trim().length > 0
     && cover(value.coverSrc) && unsigned(value.createdAt) && unsigned(value.fundingDeadline)
@@ -150,12 +154,14 @@ function publicDonations(value: unknown, now: string): HomePublicDonation[] {
 }
 
 /** Follow the explicit cursor, including verified pages with no discoverable causes. */
-export async function readHomeCausePages(readPage: (before: string) => Promise<unknown>): Promise<HomeCauseCatalog> {
+export async function readHomeCausePages(readPage: (before: string) => Promise<unknown>): Promise<HomeNamespaceCatalog> {
   const causes = new Map<string, HomeCause>();
   let contractId: string | null = null;
   let before = "0";
+  let listing: CauseCatalogListing | null = null;
   for (;;) {
     const result = await readPage(before);
+    listing ??= causeCatalogListing(result, "v1");
     const page = record(result) && result.ok === true ? result.page : null;
     if (!record(page) || typeof page.contractId !== "string" || !CONTRACT.test(page.contractId)
       || (contractId !== null && page.contractId !== contractId) || !unsigned(page.now)
@@ -167,11 +173,22 @@ export async function readHomeCausePages(readPage: (before: string) => Promise<u
       if (causes.has(cause.id)) continue;
       causes.set(cause.id, homeCauseView(cause as HomeCause & Record<string, unknown>, page.now as string));
     }
-    if (page.nextBefore === null) return { causes: [...causes.values()], now: page.now };
+    if (page.nextBefore === null) return { causes: [...causes.values()], now: page.now, listing };
     if (!unsigned(page.nextBefore) || page.nextBefore === "0" || (before !== "0" && BigInt(page.nextBefore) >= BigInt(before)))
       throw new Error("Cause catalog cursor did not advance");
     before = page.nextBefore;
   }
+}
+
+/**
+ * [C8] The catalogs Home shows: every namespace is read (v1, v2, v3) and only the listed `current` ones are kept, so the
+ * phase alone decides (Cause v1 and v2 while the USDC catalog is not listed, exactly as before; v3 once it is). The USDC
+ * catalog failing to load only matters once it is the main list (Cause v2 then answers `archive`).
+ */
+export function homeListedCatalogs(v1: HomeNamespaceCatalog, v2: HomeNamespaceCatalog,
+  v3: HomeNamespaceCatalog | { error: unknown }): HomeNamespaceCatalog[] {
+  if ("error" in v3 && v2.listing.role === "archive") throw v3.error;
+  return [v1, v2, ...("error" in v3 ? [] : [v3])].filter(catalog => catalog.listing.listed);
 }
 
 export function readPublicHomeCauses(abort: AbortSignal) {
@@ -183,12 +200,17 @@ export function readPublicHomeCauses(abort: AbortSignal) {
     if (!response.ok) throw new Error("Cause catalog unavailable");
     return response.json();
   });
-  const v2 = readHomeCauseV2Pages(signal);
-  return Promise.all([v1, v2]).then(([legacy, current]) => ({
-    causes: withOrganizerRatings([...legacy.causes, ...current.causes])
-      .sort((a, b) => descending(BigInt(a.createdAt), BigInt(b.createdAt))),
-    now: BigInt(legacy.now) >= BigInt(current.now) ? legacy.now : current.now,
-  }));
+  const v2 = readHomeCauseV2Pages(signal, "v2");
+  const v3 = readHomeCauseV2Pages(signal, "v3").catch((error: unknown) => ({ error }));
+  return Promise.all([v1, v2, v3]).then(([legacy, xlm, usdc]) => {
+    const listed = homeListedCatalogs(legacy, xlm, usdc);
+    const current = listed.filter(catalog => catalog.listing.role === "current");
+    return {
+      causes: withOrganizerRatings(current.flatMap(catalog => catalog.causes))
+        .sort((a, b) => descending(BigInt(a.createdAt), BigInt(b.createdAt))),
+      now: listed.reduce((latest, catalog) => BigInt(catalog.now) > BigInt(latest) ? catalog.now : latest, "0"),
+    };
+  });
 }
 
 async function readCatalogPage(url: string, signal: AbortSignal): Promise<Record<string, unknown>> {
@@ -202,10 +224,12 @@ async function readCatalogPage(url: string, signal: AbortSignal): Promise<Record
   return page;
 }
 
-/** True as soon as either catalog's browse scope (what "See all" lists: every listed cause that is not closed and
- *  empty) has a cause, false when both have none, and an error when that cannot be told. */
+/** True as soon as any listed catalog's browse scope (what "See all" lists: every listed cause that is not closed and
+ *  empty) has a cause, false when all have none, and an error when that cannot be told. An unlisted namespace (the USDC
+ *  catalog while it is not listed) counts as none; its failure counts only once Cause v2 answers `archive` [C8]. */
 export async function readHomeListedCauses(abort: AbortSignal): Promise<boolean> {
   const signal = AbortSignal.any([abort, AbortSignal.timeout(20_000)]);
+  let xlmRole: CauseCatalogListing["role"] | null = null;
   const v1 = async () => {
     let before = "0";
     for (let pageNumber = 0; pageNumber < V2_MAX_PAGES; pageNumber += 1) {
@@ -218,10 +242,12 @@ export async function readHomeListedCauses(abort: AbortSignal): Promise<boolean>
     }
     throw new Error("Cause catalog has more pages than can be checked");
   };
-  const v2 = async () => {
+  const v2 = async (key: CauseV2RouteKey) => {
     let offset = 0;
     for (let pageNumber = 0; pageNumber < V2_MAX_PAGES; pageNumber += 1) {
-      const page = await readCatalogPage(`/api/public/cause-campaign-v2/catalog?offset=${offset}&scope=browse`, signal);
+      const { page, listing } = await readCatalogPageListing(`/api/public/${causeApiNamespace(key)}/catalog?offset=${offset}&scope=browse`, signal, key);
+      if (key === "v2" && pageNumber === 0) xlmRole = listing.role;
+      if (!listing.listed) return false;
       if ((page.causes as unknown[]).length) return true;
       if (page.nextOffset === null) return false;
       const nextOffset = Number(page.nextOffset);
@@ -231,23 +257,39 @@ export async function readHomeListedCauses(abort: AbortSignal): Promise<boolean>
     }
     throw new Error("Cause v2 catalog has more pages than can be checked");
   };
-  const results = await Promise.allSettled([v1(), v2()]);
+  const results = await Promise.allSettled([v1(), v2("v2"), v2("v3")]);
   if (results.some(result => result.status === "fulfilled" && result.value)) return true;
-  if (results.every(result => result.status === "fulfilled")) return false;
+  // The USDC catalog's failure leaves the answer unknown only once it is the main list.
+  if (results.every((result, index) => result.status === "fulfilled" || index === 2 && xlmRole === "current")) return false;
   throw new Error("Cause catalog unavailable");
 }
 
-async function readHomeCauseV2Pages(signal: AbortSignal): Promise<HomeCauseCatalog> {
+async function readCatalogPageListing(url: string, signal: AbortSignal, key: CauseV2RouteKey) {
+  const response = await fetch(url, {
+    credentials: "same-origin", cache: "no-store", redirect: "error", signal, headers: { Accept: "application/json" },
+  });
+  if (!response.ok) throw new Error("Cause catalog unavailable");
+  const result: unknown = await response.json();
+  const page = record(result) && result.ok === true && record(result.page) ? result.page : null;
+  if (!page || !Array.isArray(page.causes)) throw new Error("Cause catalog unavailable");
+  return { page, listing: causeCatalogListing(result, key) };
+}
+
+async function readHomeCauseV2Pages(signal: AbortSignal, key: CauseV2RouteKey): Promise<HomeNamespaceCatalog> {
   const causes = new Map<string, HomeCause>();
   let contractId = "";
   let now = "0";
   let offset = 0;
+  let listing: CauseCatalogListing | null = null;
   for (let pageNumber = 0; pageNumber < V2_MAX_PAGES; pageNumber += 1) {
-    const response = await fetch(`/api/public/cause-campaign-v2/catalog?offset=${offset}`, {
+    const response = await fetch(`/api/public/${causeApiNamespace(key)}/catalog?offset=${offset}`, {
       credentials: "same-origin", cache: "no-store", redirect: "error", signal, headers: { Accept: "application/json" },
     });
     if (!response.ok) throw new Error("Cause v2 catalog unavailable");
     const result: unknown = await response.json();
+    listing ??= causeCatalogListing(result, key);
+    // An unlisted namespace shows nothing anywhere: its (empty) page is not read further.
+    if (!listing.listed && record(result) && result.ok === true) return { causes: [], now: "0", listing };
     const page = record(result) && result.ok === true && record(result.page) ? result.page : null;
     if (!page || typeof page.contractId !== "string" || !CONTRACT.test(page.contractId)
       || contractId && page.contractId !== contractId || !unsigned(page.now)
@@ -255,8 +297,9 @@ async function readHomeCauseV2Pages(signal: AbortSignal): Promise<HomeCauseCatal
       throw new Error("Cause v2 catalog unavailable");
     contractId = page.contractId;
     now = page.now;
+    // Rows keyed by their deployment, never merged into one id space: v2-5 and v3-5 are different causes.
     const rows = page.causes.map(value => record(value) && typeof value.id === "string"
-      ? { ...value, id: `v2-${value.id}` } : value);
+      ? { ...value, id: `${key}-${value.id}` } : value);
     if (!rows.every(homeCause)) throw new Error("Cause v2 catalog unavailable");
     for (const cause of rows) {
       if (causes.has(cause.id)) throw new Error("Cause v2 catalog contains a duplicate cause");
@@ -264,7 +307,7 @@ async function readHomeCauseV2Pages(signal: AbortSignal): Promise<HomeCauseCatal
       // ever sends pass the same check as v1's.
       causes.set(cause.id, homeCauseView(cause as HomeCause & Record<string, unknown>, now));
     }
-    if (page.nextOffset === null) return { causes: [...causes.values()], now };
+    if (page.nextOffset === null) return { causes: [...causes.values()], now, listing };
     const nextOffset = Number(page.nextOffset);
     if (!Number.isSafeInteger(nextOffset) || nextOffset <= offset || nextOffset % V2_PAGE_SIZE !== 0)
       throw new Error("Cause v2 catalog cursor did not advance");
@@ -273,7 +316,7 @@ async function readHomeCauseV2Pages(signal: AbortSignal): Promise<HomeCauseCatal
   throw new Error("Cause v2 catalog has more pages than can be loaded safely");
 }
 
-/** The Cause v2 donations Home's LIVE strip shows, by Home cause id ("v2-29"). */
+/** The Cause v2/v3 donations Home's LIVE strip shows, by Home cause id ("v2-29", "v3-4"). */
 export type HomeRecentDonations = ReadonlyMap<string, HomePublicDonation[]>;
 
 /** The causes the LIVE strip runs (prototype `Home08` `row`): Home's open causes in Home's order, eight at most. */
@@ -281,15 +324,17 @@ export function homeTickerCauses<T extends { id: string }>(causes: readonly T[])
   return causes.slice(0, HOME_TICKER_CAUSES);
 }
 
-/** Read `/api/public/cause-campaign-v2/recent-donations` strictly: only the causes asked for, only valid donations. */
-export function parseHomeRecentDonations(result: unknown, requested: readonly string[]): Map<string, HomePublicDonation[]> {
+/** Read `/api/public/cause-campaign-v2|v3/recent-donations` strictly: only the causes asked for, only valid donations.
+ *  `key` is the namespace that answered; a page that names another deployment is refused. */
+export function parseHomeRecentDonations(result: unknown, requested: readonly string[], key: CauseV2RouteKey = "v2"): Map<string, HomePublicDonation[]> {
   const page = record(result) && result.ok === true && record(result.page) ? result.page : null;
-  if (!page || !unsigned(page.now) || !Array.isArray(page.causes)) throw new Error("Recent donations unavailable");
+  if (!page || !unsigned(page.now) || !Array.isArray(page.causes) || page.deployment !== undefined && page.deployment !== key)
+    throw new Error("Recent donations unavailable");
   const wanted = new Set(requested);
   const donations = new Map<string, HomePublicDonation[]>();
   for (const item of page.causes) {
     if (!record(item) || typeof item.id !== "string" || !/^[1-9]\d{0,19}$/.test(item.id)) continue;
-    const id = `v2-${item.id}`;
+    const id = `${key}-${item.id}`;
     if (!wanted.has(id) || donations.has(id)) continue;
     const shown = publicDonations(item.recentDonors, page.now);
     if (shown.length) donations.set(id, shown);
@@ -297,20 +342,26 @@ export function parseHomeRecentDonations(result: unknown, requested: readonly st
   return donations;
 }
 
-/** The LIVE strip's donations for the Cause v2 causes among the first eight open ones; none asked, none read. */
+/** The LIVE strip's donations for the Cause v2/v3 causes among the first eight open ones, one read per namespace that
+ *  has any; none asked, none read. */
 export async function readHomeRecentDonations(openCauses: readonly HomeCause[], abort: AbortSignal): Promise<HomeRecentDonations> {
-  const ids = homeTickerCauses(openCauses).flatMap(cause => /^v2-[1-9]\d{0,19}$/.test(cause.id) ? [cause.id] : []);
-  if (!ids.length) return new Map();
+  const ticker = homeTickerCauses(openCauses);
+  const groups = (["v2", "v3"] as const).map(key => ({ key,
+    ids: ticker.flatMap(cause => new RegExp(`^${key}-[1-9]\\d{0,19}$`).test(cause.id) ? [cause.id] : []) })).filter(group => group.ids.length);
+  if (!groups.length) return new Map();
   const signal = AbortSignal.any([abort, AbortSignal.timeout(20_000)]);
-  const response = await fetch(`/api/public/cause-campaign-v2/recent-donations?ids=${ids.map(id => id.slice(3)).join(",")}`, {
-    credentials: "same-origin", cache: "no-store", redirect: "error", signal, headers: { Accept: "application/json" },
-  });
-  if (!response.ok) throw new Error("Recent donations unavailable");
-  return parseHomeRecentDonations(await response.json(), ids);
+  const pages = await Promise.all(groups.map(async ({ key, ids }) => {
+    const response = await fetch(`/api/public/${causeApiNamespace(key)}/recent-donations?ids=${ids.map(id => id.slice(3)).join(",")}`, {
+      credentials: "same-origin", cache: "no-store", redirect: "error", signal, headers: { Accept: "application/json" },
+    });
+    if (!response.ok) throw new Error("Recent donations unavailable");
+    return parseHomeRecentDonations(await response.json(), ids, key);
+  }));
+  return new Map(pages.flatMap(page => [...page]));
 }
 
 export function homeCauseHref(id: string) {
-  return id.startsWith("v2-") ? `/cause/${id}` : `/cause-v1/${id}`;
+  return /^v[23]-/.test(id) ? `/cause/${id}` : `/cause-v1/${id}`;
 }
 
 export function openHomeCauses({ causes, now }: HomeCauseCatalog): HomeCause[] {

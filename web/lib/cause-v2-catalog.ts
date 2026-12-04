@@ -13,3 +13,20 @@ export type CauseV2CatalogResult = {
     causes: CauseV2CatalogCause[];
   };
 } | { ok: false; error: string };
+
+/**
+ * [C8] What every public catalog page (`/api/public/cause-campaign-v1|v2|v3/catalog`) says about its namespace, from the
+ * rollout phase only: `listed` false means the namespace is not shown anywhere (its page is empty), and `role` puts it
+ * in the main list (`current`, the only one Home shows) or under the earlier causes (`archive`).
+ */
+export type CauseCatalogListing = { role: "current" | "archive"; listed: boolean };
+
+/**
+ * A Cause v1 or v2 page without the fields (a server from before them, or a fixture) is a listed main-list page, as it
+ * always was. The USDC (v3) catalog is listed only when its page says so, so nothing but an explicit `listed: true`
+ * from the server ever shows it.
+ */
+export function causeCatalogListing(body: unknown, key: "v1" | "v2" | "v3"): CauseCatalogListing {
+  const value = body && typeof body === "object" && !Array.isArray(body) ? body as Record<string, unknown> : {};
+  return { role: value.role === "archive" ? "archive" : "current", listed: key === "v3" ? value.listed === true : value.listed !== false };
+}

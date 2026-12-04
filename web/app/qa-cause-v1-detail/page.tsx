@@ -60,7 +60,8 @@ export default async function CauseV1DetailQaPage({ searchParams }: {
   const v2Display = { place: "Jakarta, ID", coverSrc: "/cause-v1-qa-assets/cover.jpg", story: "This is the full V2 story. ".repeat(20),
     media: metadata.media.map(({ url, type, cover }) => ({ url, type, cover })), goalUsdCents: null, organizerUsername: null };
   // The `salapi_e2e_balance` cookie (lib/server/e2eHarness) gives the amount step a set spendable balance.
-  if (query.surface === "donate") return <CauseV2DonationScreen campaign={{ ...v2Campaign, paused: query.paused === "1" }} display={v2Display}
+  if (query.surface === "donate") return <CauseV2DonationScreen routeId="v2-90001" contractId="CD6BAEMDNX7DMIGPSVMQTRXB6UHP45JG7BIICBK73P75QESBW6D5TPIA"
+    campaign={{ ...v2Campaign, paused: query.paused === "1" }} display={v2Display}
     step={query.step === "review" ? "review" : "amount"} initialAmount={query.amount} xlmPriceUsd={0.25} quoteFresh now={now}
     harnessBalance={await harnessSpendingBalance()} />;
   // Activity fixture: one opted-in donor (with their public profile photo), one Anonymous donor and one organizer update
@@ -75,7 +76,7 @@ export default async function CauseV1DetailQaPage({ searchParams }: {
     updates: [{ id: "00000000-0000-4000-8000-000000000001", title: "First supplies delivered", body: "We bought rice and medicine for the first week.",
       media: [{ url: "/cause-v1-qa-assets/cover.jpg", type: "image" as const }], createdAt: "2027-01-15T05:00:00.000Z" }],
   } : undefined;
-  if (query.version === "v2") return <CauseV2DetailScreen activity={v2Activity}
+  if (query.version === "v2") return <CauseV2DetailScreen activity={v2Activity} routeId="v2-90001"
     contractId="CD6BAEMDNX7DMIGPSVMQTRXB6UHP45JG7BIICBK73P75QESBW6D5TPIA" campaign={v2Campaign} display={v2Display} now={now} market={null}
     initialTab={query.tab === "proof" ? "Proof" : query.tab === "activity" ? "Activity" : "Story"} initialReport={query.report === "1"} />;
   const tabs = { story: "Story", activity: "Activity", proof: "Proof", reviews: "Reviews" } as const;

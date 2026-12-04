@@ -109,9 +109,10 @@ test("ordinary create and donation routes use Cause v2 while V1 stays addressabl
   assert.doesNotMatch(createPage, /causeCampaignV1Id/);
   assert.match(createScreen, /version === 2 \? causeV2PreparePublish/);
   assert.match(createScreen, /version === 1 \? `\$\{path\}&version=v1` : path/);
-  assert.match(causeAlias, /id\.startsWith\("v2-"\)/);
+  // [C2] `v2-N` and `v3-N` name their deployment (lib/cause-deployment.ts); `v1-N` stays Cause v1.
+  assert.match(causeAlias, /const route = causeV2RouteId\(id\);/);
   assert.match(causeAlias, /id\.startsWith\("v1-"\)/);
-  assert.match(manageAlias, /id\.startsWith\("v2-"\)/);
+  assert.match(manageAlias, /if \(\/\^v\[23\]-\/\.test\(id\)\) \{\n[\s\S]*?const route = causeV2Route\(id\);\n\s+if \(!route\) notFound\(\);/);
   assert.match(manageAlias, /id\.startsWith\("v1-"\)/);
   for (const action of ["donate", "submit_proof", "rate", "release", "refund"])
     assert.match(actions + source("../app/cause-v2-actions.ts"), new RegExp(`cause_v2_${action}`));
@@ -127,7 +128,9 @@ test("Cause v2 stays pinned to its verified Testnet payout deployment", () => {
   // USDC rollout switch only selects among pinned ids (runtime checks in cause-deployments.test.mts).
   const registry = source("../lib/server/causeDeployments.ts");
   assert.match(registry, /key: "v2", contractId: causeCampaignV2Id\(\)/);
-  assert.match(registry, /key: "v3", contractId: null,/, "the USDC deployment stays unpinned until PR-06");
+  // PR-06 pinned the USDC deployment to a read-back-verified constant (usdc-pins.test.mts), never an environment value.
+  assert.match(registry, /key: "v3", contractId: CONTRACTS\.causeCampaignV3Usdc,/);
+  assert.match(stellar, /causeCampaignV3Usdc: "CAJB74NEZWTK5HIDNXIY3R5CCSZQ74IPWRCESQMK2BZCC7JUOV35TLBH"/);
   assert.doesNotMatch(registry, /process\.env/);
 });
 
@@ -147,7 +150,8 @@ test("Cause v2 detail and profiles reuse verified story and signed-in reporting"
   const causeAlias = source("../app/cause/[id]/page.tsx");
   assert.match(server, /story: typeof publication\.metadata\.story === "string" \? publication\.metadata\.story : campaign\.summary/);
   assert.match(server, /publicCauseV2ReportTarget/);
-  assert.match(detail, /const savedId = `v2-\$\{campaign\.id\}`/);
+  // [C2] The saved id is the full route id (`v2-5`, `v3-5`), the same id the route page passes down.
+  assert.match(detail, /const routeId = causeV2LinkId\(routeIdProp\);[\s\S]*?const savedId = routeId;/);
   assert.match(detail, /CauseV1ReportSheet[\s\S]+causeId=\{savedId\}/);
   assert.match(detail, /causeV1SignedInState\(\)/);
   // Share opens the generated poster sheet (prototype PosterSheet): Download, Share and Copy link.
@@ -156,7 +160,7 @@ test("Cause v2 detail and profiles reuse verified story and signed-in reporting"
   assert.match(posterSheet, /shareCausePoster\(blob\.current, fileName, text\)/);
   assert.match(source("../lib/cause-poster.ts"), /navigator\.share/);
   assert.match(organizer, /reportId: cause\.version === "v2" \? `v2-\$\{cause\.id\}`/);
-  assert.match(reports, /publicCauseV2ReportTarget\(campaignId\)/);
+  assert.match(reports, /publicCauseV2ReportTarget\(campaignId, causeDeployment\(causeReportDeployment\(causeId\)\)\)/);
   assert.match(reports, /publicCauseV1PublishedDetail\(campaignId\)/);
   assert.match(v1Detail, /export function CauseV1Sheet/);
   assert.match(v2Alias, /query\.report === "1"/);
@@ -511,7 +515,7 @@ test("organizer Updates are checked to the source limits and written only by the
   const action = source("../app/cause-v2-updates-actions.ts");
   // The creator is read from Stellar at the moment of every write, then pinned in the row and in each later match.
   assert.match(action, /campaign\.config\.creator !== wallet\.address\) throw new Error\("Only this cause's organizer can post updates\."\)/);
-  assert.equal(action.match(/await organizerOf\(campaignIdValue\)/g)?.length, 2);
+  assert.equal(action.match(/await organizerOf\(routeIdValue\)/g)?.length, 2);
   assert.equal(action.match(/\.eq\("owner_id", wallet\.ownerId\)\.eq\("author_wallet", wallet\.address\)/g)?.length, 2);
   assert.match(action, /author_wallet: wallet\.address/);
   // Removing marks the row; nothing is deleted.

@@ -19,7 +19,7 @@ import { getAuthenticatedSigner } from "@/lib/server/userWallet";
 import { readApprovedSumsubPassForWallet } from "@/lib/server/sumsub";
 import { attestCauseV2KycPass, causeV2TestnetKycWaiverEnabled,
   readCauseV2Campaign, verifiedCauseDeployment } from "@/lib/server/causeCampaignV2";
-import { causeDeploymentRole, causeV2DeploymentByContract, pinnedCauseV2ContractIds, requireCauseDeployment,
+import { causeActionDeployment, causeDeploymentRole, causeV2DeploymentByContract, pinnedCauseV2ContractIds, requireCauseDeployment,
   type CauseDeployment } from "@/lib/server/causeDeployments";
 import { readContract, sc, prepareContractCallAs,
   preparedContractCallHashAs, submitPreparedContractCallAs, submittedTransactionStatus, txLink } from "@/lib/server/stellar";
@@ -39,11 +39,17 @@ function fail(error: unknown) {
 }
 
 /**
- * [C2] The deployment a bare campaign id names: Cause v2 (XLM), which is what it means to these actions today. It
- * never resolves to "current". PR-05 moves the actions to the full route id (`v2-5`, `v3-5`).
+ * [C2] Every action that names a cause takes its full route id (`v2-5`, `v3-5`) and reads that deployment, never
+ * "current". For one grace release a bare id still means Cause v2, as it did before (lib/cause-deployment.ts).
  */
-function routeDeployment() {
-  return requireCauseDeployment("v2");
+const routeCause = causeActionDeployment;
+
+/**
+ * The USDC deployment takes no gift through these XLM-quoted steps: PR-09 adds exact USDC amounts and the trustline
+ * checks. Until then nothing is prepared, so a USD figure can never be sent as USDC units at an XLM quote.
+ */
+function refuseUnsupportedGift(deployment: CauseDeployment) {
+  if (deployment.asset !== "XLM") throw new Error("This cause does not take gifts yet. No donation was prepared.");
 }
 
 /**
@@ -222,7 +228,7 @@ function parsePayoutAttestation(value: unknown, pinned: unknown, deployment: Cau
 }
 
 /** Prepare a signed-in organizer's proof upload; evidence stays private until its hash is on chain. */
-export async function causeV2PrepareProof(campaignIdValue: unknown, noteValue: unknown, fileValue: unknown) {
+export async function causeV2PrepareProof(routeIdValue: unknown, noteValue: unknown, fileValue: unknown) {
   try {
     if (typeof noteValue !== "string" || !noteValue.trim() || noteValue.trim().length > 200 || !(fileValue instanceof File))
       throw new Error("Add a receipt photo and a short note before sending proof.");
@@ -232,7 +238,8 @@ export async function causeV2PrepareProof(campaignIdValue: unknown, noteValue: u
     const mimeType = proofImageType(bytes);
     if (!mimeType || file.type !== mimeType) throw new Error("Choose a valid JPEG, PNG, or WebP receipt photo.");
     const wallet = await getConfirmationWallet();
-    const { contractId, campaign, now } = await readCauseV2Campaign(routeDeployment(), campaignIdValue);
+    const route = routeCause(routeIdValue);
+    const { contractId, campaign, now } = await readCauseV2Campaign(route.deployment, route.id);
     await requireOrganizer(campaign, wallet.address);
     const { index, stage } = safeStage(campaign);
     const baseStart = campaign.currentStage === 0
@@ -244,16 +251,18 @@ export async function causeV2PrepareProof(campaignIdValue: unknown, noteValue: u
       || now < eligibleAt || now >= deadline) throw new Error("Proof upload is not open for this payout stage.");
 
     const proofHash = createHash("sha256").update(bytes).digest("hex");
-    const storagePath = `${campaign.id}/${index}/${randomUUID()}.${mimeType === "image/jpeg" ? "jpg" : mimeType === "image/png" ? "png" : "webp"}`;
+    // Cause v2 keeps its unprefixed paths; a newer deployment's evidence lives under its key (`v3/<id>/<stage>/…`).
+    const prefix = route.deployment.key === "v2" ? "" : `${route.deployment.key}/`;
+    const storagePath = `${prefix}${campaign.id}/${index}/${randomUUID()}.${mimeType === "image/jpeg" ? "jpg" : mimeType === "image/png" ? "png" : "webp"}`;
     const storage = createSupabaseAdmin().storage.from(PROOF_BUCKET);
     const uploaded = await storage.upload(storagePath, Buffer.from(bytes), { contentType: mimeType, cacheControl: "31536000", upsert: false });
     if (uploaded.error) throw new Error("Receipt photo could not be saved. Try again.");
-    const imageUrl = siteUrl(`/api/public/cause-campaign-v2/${campaign.id}/proof/${index}/image`);
+    const imageUrl = siteUrl(`/api/public/${route.deployment.apiNamespace}/${campaign.id}/proof/${index}/image`);
     const metadata = { version: 1, contractId, campaignId: campaign.id, stageIndex: index,
       note: noteValue.trim(), image: { url: imageUrl, mimeType, sizeBytes: bytes.byteLength, sha256: proofHash } };
     const metadataJson = JSON.stringify(metadata);
     const anchorHash = createHash("sha256").update(metadataJson).digest("hex");
-    const proofUri = siteUrl(`/api/public/cause-campaign-v2/${campaign.id}/proof/${index}`);
+    const proofUri = siteUrl(`/api/public/${route.deployment.apiNamespace}/${campaign.id}/proof/${index}`);
     const { error: rowError } = await createSupabaseAdmin().from(PROOF_TABLE).insert({ owner_id: wallet.ownerId,
       wallet_address: wallet.address, contract_id: contractId, campaign_id: campaign.id, stage_index: index,
       proof_hash: anchorHash, proof_uri: proofUri, storage_path: storagePath, metadata_json: metadataJson, status: "prepared" });
@@ -358,19 +367,21 @@ async function ratingEligibility(deployment: CauseDeployment, campaignIdValue: u
   return { contractId, campaign, stageIndex: campaign.currentStage, stage };
 }
 
-export async function causeV2ReadRatingStatus(campaignIdValue: unknown) {
+export async function causeV2ReadRatingStatus(routeIdValue: unknown) {
   try {
     const wallet = await getConfirmationWallet();
-    const result = await ratingEligibility(routeDeployment(), campaignIdValue, wallet.address);
+    const route = routeCause(routeIdValue);
+    const result = await ratingEligibility(route.deployment, route.id, wallet.address);
     return { ok: true as const, eligible: true as const, stageIndex: result.stageIndex };
   } catch (error) { return { ok: false as const, eligible: false as const, error: error instanceof Error ? error.message : "Rating eligibility is unavailable." }; }
 }
 
-export async function causeV2PrepareRating(campaignIdValue: unknown, starsValue: unknown) {
+export async function causeV2PrepareRating(routeIdValue: unknown, starsValue: unknown) {
   try {
     if (!Number.isInteger(starsValue) || Number(starsValue) < 1 || Number(starsValue) > 5) throw new Error("Choose a rating from 1 to 5.");
     const wallet = await getConfirmationWallet();
-    const { contractId, campaign, stageIndex } = await ratingEligibility(routeDeployment(), campaignIdValue, wallet.address);
+    const route = routeCause(routeIdValue);
+    const { contractId, campaign, stageIndex } = await ratingEligibility(route.deployment, route.id, wallet.address);
     const args = [sc.u64(BigInt(campaign.id)), sc.addr(wallet.address), sc.u32(Number(starsValue)), xdr.ScVal.scvVoid()];
     const prepared = await prepareContractCallAs(wallet.address, contractId, "rate", args);
     const intent = await createConfirmationIntent({ action: "cause_v2_rate",
@@ -413,10 +424,10 @@ export async function causeV2ConfirmRating(intentId: string) {
   } catch (error) { return fail(error); }
 }
 
-export async function causeV2ReadPayout(campaignIdValue: unknown) {
+export async function causeV2ReadPayout(routeIdValue: unknown) {
   try {
-    const deployment = routeDeployment();
-    const { contractId, campaign, now } = await readCauseV2Campaign(deployment, campaignIdValue);
+    const { deployment, id } = routeCause(routeIdValue);
+    const { contractId, campaign, now } = await readCauseV2Campaign(deployment, id);
     const wallet = await getConfirmationWallet().catch(() => null);
     const owner = wallet?.address === campaign.config.creator;
     if (!owner) return { ok: true as const, campaign, contractId, now: now.toString(), owner: false,
@@ -442,35 +453,38 @@ export async function causeV2ReadOwnedCauses(beforeValue: unknown = "0") {
     if (typeof beforeValue !== "string" || !/^(?:0|[1-9]\d{0,19})$/.test(beforeValue)
       || BigInt(beforeValue) > MAX_U64) throw new Error("Cause history is unavailable.");
     const wallet = await getConfirmationWallet("Sign in to see your causes.");
-    const contractId = await verifiedCauseDeployment(routeDeployment());
+    // The organizer's Cause v2 (XLM) causes; the owner lists read v3 beside them once it can create causes (PR-08).
+    const contractId = await verifiedCauseDeployment(requireCauseDeployment("v2"));
     const rawValue = await readContract(contractId, "campaigns", [sc.u64(BigInt(beforeValue)), sc.u32(20)]);
     return { ok: true as const, ...parseCauseV2OwnedCampaignPage(rawValue, wallet.address, beforeValue) };
   } catch (error) { return { ...fail(error), guest: (error as { code?: unknown } | null)?.code === "guest" }; }
 }
 
-export async function causeV2IsOrganizer(campaignIdValue: unknown) {
+export async function causeV2IsOrganizer(routeIdValue: unknown) {
   try {
     const wallet = await getConfirmationWallet();
-    const { campaign } = await readCauseV2Campaign(routeDeployment(), campaignIdValue);
+    const route = routeCause(routeIdValue);
+    const { campaign } = await readCauseV2Campaign(route.deployment, route.id);
     return { ok: true as const, owner: campaign.config.creator === wallet.address };
   } catch {
     return { ok: true as const, owner: false };
   }
 }
 
-export async function causeV2PrepareDonation(campaignIdValue: unknown, amountUsdValue: unknown) {
+export async function causeV2PrepareDonation(routeIdValue: unknown, amountUsdValue: unknown) {
   try {
-    if (typeof campaignIdValue !== "string" || !/^[1-9]\d{0,19}$/.test(campaignIdValue)
-      || BigInt(campaignIdValue) > MAX_U64 || typeof amountUsdValue !== "string"
+    const route = routeCause(routeIdValue);
+    if (typeof amountUsdValue !== "string"
       || !/^\d{1,9}(?:\.\d{1,2})?$/.test(amountUsdValue.trim())) throw new Error("Enter a valid donation amount in USD.");
     const amountUsd = amountUsdValue.trim();
     const [wholeUsd, fractionUsd = ""] = amountUsd.split(".");
     const cents = BigInt(wholeUsd) * 100n + BigInt(fractionUsd.padEnd(2, "0"));
     if (cents < 100n || cents > 100_000_000_00n) throw new Error("Enter a donation of at least $1.");
     const wallet = await getConfirmationWallet();
-    const deployment = routeDeployment();
+    const { deployment } = route;
     refuseArchivedGift(deployment, wallet.ownerId);
-    const { contractId, campaign, now } = await readCauseV2Campaign(deployment, campaignIdValue);
+    refuseUnsupportedGift(deployment);
+    const { contractId, campaign, now } = await readCauseV2Campaign(deployment, route.id);
     if (campaign.state !== "Funding" || campaign.paused || now >= BigInt(campaign.config.fundingDeadline))
       throw new Error("Cause funding is closed. Refresh before donating.");
     const { data: pending, error: pendingError } = await createSupabaseAdmin().from(OP_TABLE).select("transaction_hash")
@@ -510,7 +524,8 @@ export async function causeV2PrepareDonation(campaignIdValue: unknown, amountUsd
         organizer: split.organizer.toString(), net: split.net.toString() } };
     const intent = await createConfirmationIntent({ action: "cause_v2_donate", payload,
       transactionXdr: prepared.transactionXdr, feeStroops: prepared.feeStroops, expectedWallet: wallet });
-    return { ok: true as const, intentId: intent.id, campaignId: campaign.id, title: campaign.title,
+    // [C2] The saved review names its cause in full, so a v2-5 review is never restored or confirmed on v3-5.
+    return { ok: true as const, intentId: intent.id, campaignId: campaign.id, routeId: route.routeId, contractId, title: campaign.title,
       amountUsd, amountStroops: split.gross.toString(), netStroops: split.net.toString(),
       vaultFeeStroops: split.vault.toString(), salapiFeeStroops: split.salapi.toString(),
       organizerFeeStroops: split.organizer.toString(), feeStroops: intent.feeStroops, expiresAt: intent.expiresAt };
@@ -581,11 +596,11 @@ export async function causeV2ConfirmDonation(intentId: string, showUsernameValue
   } catch (error) { return fail(error); }
 }
 
-export async function causeV2PrepareRelease(campaignIdValue: unknown, waiverOptIn: unknown = false) {
+export async function causeV2PrepareRelease(routeIdValue: unknown, waiverOptIn: unknown = false) {
   try {
     const wallet = await getConfirmationWallet();
-    const deployment = routeDeployment();
-    const { contractId, campaign } = await readCauseV2Campaign(deployment, campaignIdValue);
+    const { deployment, id } = routeCause(routeIdValue);
+    const { contractId, campaign } = await readCauseV2Campaign(deployment, id);
     await requireOrganizer(campaign, wallet.address);
     if (campaign.state !== "Approved" && campaign.state !== "TestnetWaived") throw new Error(campaign.state === "Refundable"
       ? "Refunds are open for this stage." : "Three donor ratings are required before claim.");
@@ -695,10 +710,11 @@ export async function causeV2ConfirmRelease(intentId: string) {
   } catch (error) { return fail(error); }
 }
 
-export async function causeV2PrepareRefund(campaignIdValue: unknown) {
+export async function causeV2PrepareRefund(routeIdValue: unknown) {
   try {
     const wallet = await getConfirmationWallet();
-    const { contractId, campaign } = await readCauseV2Campaign(routeDeployment(), campaignIdValue);
+    const route = routeCause(routeIdValue);
+    const { contractId, campaign } = await readCauseV2Campaign(route.deployment, route.id);
     if (campaign.state !== "Refundable") throw new Error("Donor refunds are not open for this cause.");
     const contribution = await readContract(contractId, "contribution", [sc.u64(BigInt(campaign.id)), sc.addr(wallet.address)]);
     if (!record(contribution) || contribution.refunded !== false || !Array.isArray(contribution.gross_stages)
@@ -767,7 +783,9 @@ export async function causeV2CheckOperation(transactionHashValue: unknown) {
     // [C1] The row's own contract, never "current": a v2 hash still resolves while another deployment is current.
     const deployment = causeV2DeploymentByContract(data.contract_id);
     const contractId = await verifiedCauseDeployment(deployment);
-    if (data.status === "confirmed") return { ok: true as const, receipt: data.receipt, hash: data.transaction_hash, link: txLink(String(data.transaction_hash)) };
+    // [C2] The cause the row belongs to, in full: a screen shows a receipt only under that same cause (v2-5 is not v3-5).
+    const routeId = `${deployment!.key}-${String(data.campaign_id)}`;
+    if (data.status === "confirmed") return { ok: true as const, routeId, receipt: data.receipt, hash: data.transaction_hash, link: txLink(String(data.transaction_hash)) };
     if (data.status === "failed") return { ok: false as const, error: "This cause transaction failed. Review and try again.", hash: data.transaction_hash };
     const status = await submittedTransactionStatus(String(data.transaction_hash));
     if (!status.ok) {
@@ -823,16 +841,17 @@ export async function causeV2CheckOperation(transactionHashValue: unknown) {
       receipt = { campaignId, amountStroops: payload.amountStroops, action: "refund", transactionHash: status.hash, transactionLink: txLink(status.hash) };
     } else throw new Error("This transaction is not a Cause v2 operation.");
     await updateOperation(wallet.ownerId, wallet.address, contractId, status.hash, "confirmed", receipt);
-    return { ok: true as const, receipt, hash: status.hash, link: txLink(status.hash) };
+    return { ok: true as const, routeId, receipt, hash: status.hash, link: txLink(status.hash) };
   } catch (error) { return fail(error); }
 }
 
-export async function causeV2ReadPendingOperation(campaignIdValue: unknown, actionValue: unknown) {
+export async function causeV2ReadPendingOperation(routeIdValue: unknown, actionValue: unknown) {
   try {
     if (typeof actionValue !== "string" || !["donate", "submit_proof", "rate", "release", "refund"].includes(actionValue))
       throw new Error("Invalid Cause v2 operation.");
     const wallet = await getConfirmationWallet();
-    const { contractId, campaign } = await readCauseV2Campaign(routeDeployment(), campaignIdValue);
+    const route = routeCause(routeIdValue);
+    const { contractId, campaign } = await readCauseV2Campaign(route.deployment, route.id);
     const { data, error } = await createSupabaseAdmin().from(OP_TABLE).select("campaign_id,action,status,transaction_hash")
       .eq("owner_id", wallet.ownerId).eq("wallet_address", wallet.address).eq("contract_id", contractId)
       .eq("campaign_id", campaign.id).eq("action", actionValue).in("status", ["submitting", "pending"])
@@ -879,10 +898,11 @@ async function pendingCauseV2ManageRow(wallet: { ownerId: string; address: strin
 }
 
 /** Any settings transaction this organizer left in flight, so the screen can block a second submission. */
-export async function causeV2PendingManageAction(campaignIdValue: unknown) {
+export async function causeV2PendingManageAction(routeIdValue: unknown) {
   try {
     const wallet = await getConfirmationWallet();
-    const { contractId, campaign } = await readCauseV2Campaign(routeDeployment(), campaignIdValue);
+    const route = routeCause(routeIdValue);
+    const { contractId, campaign } = await readCauseV2Campaign(route.deployment, route.id);
     if (campaign.config.creator !== wallet.address) throw new Error("This account cannot manage this cause.");
     for (const action of CAUSE_V2_MANAGE_METHODS) {
       const pending = await pendingCauseV2ManageRow(wallet, contractId, campaign.id, action);
@@ -892,12 +912,13 @@ export async function causeV2PendingManageAction(campaignIdValue: unknown) {
   } catch (error) { return fail(error); }
 }
 
-export async function causeV2PrepareManageAction(campaignIdValue: unknown, actionValue: unknown, value: unknown) {
+export async function causeV2PrepareManageAction(routeIdValue: unknown, actionValue: unknown, value: unknown) {
   try {
     const wallet = await getConfirmationWallet();
     const action = parseCauseV2ManageAction(actionValue);
     const operation = CAUSE_V2_MANAGE_OPERATION[action];
-    const { contractId, campaign } = await readCauseV2Campaign(routeDeployment(), campaignIdValue);
+    const route = routeCause(routeIdValue);
+    const { contractId, campaign } = await readCauseV2Campaign(route.deployment, route.id);
     const checked = checkCauseV2ManageAction(campaign, wallet.address, action, value);
     if (await pendingCauseV2ManageRow(wallet, contractId, campaign.id, operation.action))
       throw new Error("A cause setting is still being confirmed. Check its transaction before changing settings again.");
@@ -963,10 +984,11 @@ export async function causeV2CheckManageAction(transactionHashValue: unknown) {
     // [C1] The row's own contract, never "current".
     const deployment = causeV2DeploymentByContract(data.contract_id);
     const contractId = await verifiedCauseDeployment(deployment);
+    const routeId = `${deployment!.key}-${String(data.campaign_id)}`;
     const stored = String(data.transaction_hash);
     if (!CAUSE_V2_MANAGE_METHODS.some(action => action === data.action))
       throw new Error("This transaction is not a cause setting.");
-    if (data.status === "confirmed") return { ok: true as const, receipt: data.receipt, hash: stored, link: txLink(stored) };
+    if (data.status === "confirmed") return { ok: true as const, routeId, receipt: data.receipt, hash: stored, link: txLink(stored) };
     if (data.status === "failed") return { ok: false as const, failed: true as const, hash: stored,
       error: "The cause setting transaction failed. Refresh settings before retrying." };
     const status = await submittedTransactionStatus(stored);
@@ -983,7 +1005,7 @@ export async function causeV2CheckManageAction(transactionHashValue: unknown) {
     const receipt = { campaignId: String(data.campaign_id), action: String(data.action), value: payload.value ?? null,
       transactionHash: status.hash, transactionLink: txLink(status.hash) };
     await updateOperation(wallet.ownerId, wallet.address, contractId, stored, "confirmed", receipt);
-    return { ok: true as const, receipt, hash: status.hash, link: txLink(status.hash) };
+    return { ok: true as const, routeId, receipt, hash: status.hash, link: txLink(status.hash) };
   } catch (error) { return fail(error); }
 }
 

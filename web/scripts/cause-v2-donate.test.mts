@@ -43,15 +43,19 @@ test("donate steps live on their own routes and a guest signs in before the amou
   assert.equal(causeV2DonateAmount(["10"]), undefined);
 
   const route = source("../components/screens/CauseV2DonationRoute.tsx");
-  assert.match(route, /const account = await readAccountWallet\(\);\n\s+if \(!account\.ok && account\.code === "guest"\)\n\s+redirect\(`\/signin\?\$\{new URLSearchParams\(\{ next: causeV2DonateGatePath\(id, step/);
+  assert.match(route, /const account = await readAccountWallet\(\);\n\s+if \(!account\.ok && account\.code === "guest"\)\n\s+redirect\(`\/signin\?\$\{new URLSearchParams\(\{ next: causeV2DonateGatePath\(parsed\.routeId, step/);
   // The gate runs before the cause is read, so a guest never sees the amount form first.
   assert.ok(route.indexOf("readAccountWallet()") < route.indexOf("publicCauseV2Detail("));
   const detailAlias = source("../app/cause/[id]/page.tsx");
   assert.match(detailAlias, /if \(donate === "1"\) redirect\(`\/donate\/\$\{id\}`\);/);
   for (const step of ["donate/[id]/page.tsx", "donate/[id]/review/page.tsx", "donate/[id]/success/page.tsx"])
-    assert.match(source(`../app/${step}`), /if \(id\.startsWith\("v2-"\)\)\n\s+return <CauseV2DonationRoute id=\{id\.slice\(3\)\}/, step);
-  assert.match(source("../app/cause/[id]/donate/page.tsx"), /redirect\(causeV2DonatePath\(id\.slice\(3\), "amount"/);
-  assert.match(source("../app/cause/[id]/donate/[step]/page.tsx"), /redirect\(causeV2DonatePath\(id\.slice\(3\), value,/);
+    assert.match(source(`../app/${step}`), /if \(\/\^v\[23\]-\/\.test\(id\)\)\n\s+return <CauseV2DonationRoute routeId=\{id\}/, step);
+  assert.match(source("../app/cause/[id]/donate/page.tsx"), /redirect\(causeV2DonatePath\(id, "amount"/);
+  assert.match(source("../app/cause/[id]/donate/[step]/page.tsx"), /redirect\(causeV2DonatePath\(id, value,/);
+  // [C2] A full route id builds its own deployment's steps; a bare id keeps meaning Cause v2.
+  assert.equal(causeV2DonatePath("v3-4", "review", { amount: "5" }), "/donate/v3-4/review?amount=5");
+  assert.equal(causeV2DonateGatePath("v3-4", "review", { amount: "5" }), "/donate/v3-4?amount=5");
+  assert.equal(causeV2DonatePath("v2-4"), "/donate/v2-4");
   // The detail page's Donate opens the flow instead of scrolling to an inline form.
   const detail = source("../components/screens/CauseV2DetailScreen.tsx");
   assert.match(detail, /href=\{`\/donate\/\$\{savedId\}`\} data-testid="cause-v2-donate"/);
@@ -175,7 +179,7 @@ test("a Donate confirm rejected with a hash but not pending (tx_insufficient_fee
   const toSuccess = confirm.match(/toSuccess\([^)]*\)/g) ?? [];
   assert.deepEqual(toSuccess, ["toSuccess(result.hash)", "toSuccess(hash)", "toSuccess(pending.pending.transactionHash)", "toSuccess(pending.pending.transactionHash)"]);
   assert.match(confirm, /if \(hash && "pending" in result && result\.pending === true\) \{ toSuccess\(hash\); return; \}/);
-  assert.match(confirm, /if \(hash\) \{\n\s*try \{ sessionStorage\.removeItem\(previewKey\(id\)\); \}[^\n]*\n\s*setPreview\(null\); setRecoveryError\(balanceMessage\(locale, result\.error\)\);\n\s*return;/);
+  assert.match(confirm, /if \(hash\) \{\n\s*try \{ sessionStorage\.removeItem\(causeV2ReviewKey\(id\)\); \}[^\n]*\n\s*setPreview\(null\); setRecoveryError\(balanceMessage\(locale, result\.error\)\);\n\s*return;/);
   // The server answers tx_insufficient_fee with a sentence, pending false, and its hash.
   const actions = source("../app/cause-v2-actions.ts");
   const submit = actions.slice(actions.indexOf("export async function causeV2ConfirmDonation"), actions.indexOf("export async function causeV2PrepareRelease"));

@@ -25,6 +25,26 @@ function route(path: string, dependencies: Record<string, unknown>) {
   });
   return exports.GET;
 }
+/**
+ * The Cause v2-WASM routes are thin wrappers over lib/server/causePublicRoutes.ts: that module runs for real here, with
+ * Cause v2 pinned and listed (the rollout off) and only the named reader stubbed.
+ */
+function causeRoute(path: string, reader: string, read: () => Promise<unknown>) {
+  const handlers = {} as Record<string, unknown>;
+  const v2 = { key: "v2", contractId: "CABBME6VEIDBDUKDBRFIUMN7F2SP53LUR5MC5YALRVZVAMZTCEH2RD6Z" };
+  const dependencies: Record<string, unknown> = {
+    "server-only": {}, "@/lib/cause-v2-recent-donations": { parseTickerCauseIds: (value: string | null) => value ? value.split(",") : null },
+    "@/lib/server/causeCampaignV2": new Proxy({}, { get: (_target, name) => name === reader ? read : () => { throw new Error(`Unexpected ${String(name)}`); } }),
+    "@/lib/server/causeDeployments": { causeDeployment: (key: string) => key === "v2" ? v2 : null,
+      causeDeploymentListed: (deployment: { key: string }) => deployment.key !== "v3", causeDeploymentListingRole: () => "current" },
+    "@/lib/server/e2eHarness": { harnessRolloutPhase: async () => null, causeV2HarnessCatalogPage: () => null },
+    "@/lib/server/causeV2Ticker": { publicCauseV2TickerPage: read }, "@/lib/server/usdcRollout": { usdcRolloutPhase: () => "off" },
+  };
+  runInNewContext(compile("../lib/server/causePublicRoutes.ts"), { exports: handlers, URL, Response, Buffer,
+    require(name: string) { if (!(name in dependencies)) throw new Error(`Unexpected dependency ${name}`); return dependencies[name]; },
+  });
+  return route(path, { "@/lib/server/causePublicRoutes": handlers });
+}
 function deferred<T>() {
   let resolve!: (value: T) => void, reject!: (error: Error) => void;
   const promise = new Promise<T>((yes, no) => { resolve = yes; reject = no; });
@@ -82,7 +102,10 @@ test("public reads let Vercel's edge keep only verified answers, and browsers al
     ["../app/api/public/cause-campaign-v1/catalog/route.ts", "@/lib/server/causeCampaignV1", "publicCauseV1Catalog"],
   ] as const) {
     let result: unknown = ok;
-    const get = route(path, { [module]: { [name]: async () => result } });
+    const get = module === "@/lib/server/causeCampaignV2" ? causeRoute(path, name, async () => result)
+      : route(path, { [module]: { [name]: async () => result }, "@/lib/server/causeDeployments": { causeDeploymentListed: () => true,
+        causeDeploymentListingRole: () => "current" }, "@/lib/server/e2eHarness": { harnessRolloutPhase: async () => null },
+      "@/lib/server/usdcRollout": { usdcRolloutPhase: () => "off" } });
     const good = await get(new Request("https://fixture.invalid/api/catalog"));
     assert.equal(good.status, 200);
     assert.equal(good.headers.get("Cache-Control"), "no-store");
@@ -116,9 +139,7 @@ test("a market quote is kept at the edge only when fresh and never for a manual 
 
 test("the Vault's running disaster and Home's pool balance are public GETs, kept at the edge only when verified", async () => {
   let featured: unknown = { ok: true, featured: null };
-  const feed = route("../app/api/public/cause-campaign-v2/featured-disaster/route.ts", {
-    "@/lib/server/causeCampaignV2": { publicCauseV2FeaturedDisaster: async () => featured },
-  });
+  const feed = causeRoute("../app/api/public/cause-campaign-v2/featured-disaster/route.ts", "publicCauseV2FeaturedDisaster", async () => featured);
   const good = await feed(new Request("https://fixture.invalid/api/public/cause-campaign-v2/featured-disaster"));
   assert.equal(good.status, 200); assert.equal(good.headers.get("Vercel-CDN-Cache-Control"), "max-age=10, stale-while-revalidate=20");
   featured = { ok: false, error: FEATURED_DISASTER_UNAVAILABLE };

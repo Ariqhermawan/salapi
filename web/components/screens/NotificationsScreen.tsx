@@ -13,7 +13,7 @@ import { activityStroopsToXlm, isWalletActivityCursor, USDC_TESTNET_ISSUER, USDC
 import { ARISAN_GATHERING_UUID, arisanGatheringScope, arisanRoomHref, type ArisanGatheringInboxResult, type ArisanGatheringNotification } from "@/lib/arisan-gatherings";
 import { useGoBack } from "@/lib/ui/useGoBack";
 import { ScreenHeader } from "@/components/screens/AccountKit";
-import { causeNoticeRow, donatedCauseV2Ids, isNewNotice, markInboxSeen, newestNotice, readInboxMark, walletNotice, type CauseNotice, type InboxKind } from "@/lib/inbox";
+import { causeNoticeEntryId, causeNoticeRow, donatedCauseV2Ids, isNewNotice, markInboxSeen, newestNotice, readInboxMark, walletNotice, type CauseNotice, type InboxKind } from "@/lib/inbox";
 import { readInboxCauseNotices } from "@/app/inbox-actions";
 import { inboxCopy } from "@/lib/i18n/inbox";
 import styles from "./NotificationsScreen.module.css";
@@ -164,7 +164,7 @@ function inboxEntries(activity: WalletActivityRead | null, reports: CauseReports
   const copy = activityCopy(locale);
   const text = labels[locale];
   const entries: InboxEntry[] = [];
-  for (const notice of causes) entries.push({ id: `cause:${notice.kind}:${notice.campaignId}:${notice.kind === "rate" ? notice.stage : 0}`, createdAt: notice.at, ...causeNoticeRow(notice, locale) });
+  for (const notice of causes) entries.push({ id: causeNoticeEntryId(notice), createdAt: notice.at, ...causeNoticeRow(notice, locale) });
   for (const report of reports?.reports ?? []) entries.push({
     id: `report:${report.id}`,
     createdAt: report.statusUpdatedAt,

@@ -5,7 +5,7 @@ import sharp from "sharp";
 import { isAuthSessionMissingError } from "@supabase/supabase-js";
 import { campaignMediaSignatureAllowed } from "@/lib/campaign-media";
 import {
-  causeReportCampaignId, causeReportReason, isCauseReportId, isCauseReportStatus, isCauseV2ReportId, isReportEntityType,
+  causeReportCampaignId, causeReportDeployment, causeReportReason, isCauseReportId, isCauseReportStatus, isCauseV2ReportId, isReportEntityType,
   isReportUuid, reportDetails, ownCauseReportsEnvelope, validCauseReportEvidencePath,
   purgeCauseReportCandidates, type CauseReportStatus,
 } from "@/lib/cause-reports";
@@ -15,6 +15,7 @@ import { createSupabaseAdmin } from "@/lib/supabase/admin";
 import { createSupabaseServer } from "@/lib/supabase/server";
 import { publicCauseV1PublishedDetail } from "@/lib/server/causeCampaignV1";
 import { publicCauseV2ReportTarget } from "@/lib/server/causeCampaignV2";
+import { causeDeployment } from "@/lib/server/causeDeployments";
 
 const TABLE = "cause_reports";
 export const CAUSE_REPORT_EVIDENCE_BUCKET = "campaign-report-evidence";
@@ -161,7 +162,8 @@ export async function submitCauseReport(reporterId: string, form: FormData) {
   if (!campaignId) return { ok: false as const, code: "invalid_input" as const, error: "Check the report details and try again." };
   let metadata: unknown;
   if (isCauseV2ReportId(causeId)) {
-    const published = await publicCauseV2ReportTarget(campaignId);
+    // `v2-N` reports the XLM contract and `v3-N` the USDC one: the id's own deployment, never "current".
+    const published = await publicCauseV2ReportTarget(campaignId, causeDeployment(causeReportDeployment(causeId)));
     if (!published.ok) return { ok: false as const, code: "cause_unavailable" as const, error: "This cause could not be verified. Nothing was saved." };
     metadata = { organizer: { wallet: published.organizerWallet }, beneficiary: { wallet: published.beneficiaryWallet } };
   } else {

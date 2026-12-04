@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { publicCauseV2Detail, publicCauseV2Display } from "@/lib/server/causeCampaignV2";
+import { causeV2Route } from "@/lib/server/causeDeployments";
 import { getMarketPrices } from "@/lib/server/marketPrices";
 import { publicCauseV2Activity } from "@/lib/server/causeV2Activity";
 import { CAUSE_V2_ACTIVITY_EMPTY } from "@/lib/cause-v2-activity";
@@ -9,16 +10,19 @@ function nowSeconds() {
   return String(Math.floor(Date.now() / 1000));
 }
 
-/** Resolves a `v2-<id>` route to the verified Cause v2 detail screen in the state the route asks for.
- *  Sub-routes (report, feedback) share it so every `v2-` link lands on the same screen. */
-export default async function CauseV2DetailRoute({ id, initialTab = "Story", initialReport = false, feedbackEntry = false }: {
-  id: string; initialTab?: "Story" | "Activity" | "Proof" | "Reviews"; initialReport?: boolean; feedbackEntry?: boolean;
+/** Resolves a `v2-<id>` or `v3-<id>` route to the verified detail screen of that deployment, in the state the route asks
+ *  for. Sub-routes (report, feedback) share it so every link lands on the same screen. An unpinned deployment is not
+ *  found. */
+export default async function CauseV2DetailRoute({ routeId, initialTab = "Story", initialReport = false, feedbackEntry = false }: {
+  routeId: string; initialTab?: "Story" | "Activity" | "Proof" | "Reviews"; initialReport?: boolean; feedbackEntry?: boolean;
 }) {
-  const result = await publicCauseV2Detail(id, { allowUnlisted: true });
+  const route = causeV2Route(routeId);
+  if (!route) notFound();
+  const result = await publicCauseV2Detail(route.id, { allowUnlisted: true, deployment: route.deployment });
   if (!result.ok) notFound();
   // Activity streams in after the page (its section shimmers meanwhile); the rest does not wait for it.
   const activity = publicCauseV2Activity(result.contractId, result.campaign).catch(() => CAUSE_V2_ACTIVITY_EMPTY);
   const [display, market] = await Promise.all([publicCauseV2Display(result.campaign, result.contractId), getMarketPrices()]);
-  return <CauseV2DetailScreen display={display} contractId={result.contractId} campaign={result.campaign} now={nowSeconds()}
+  return <CauseV2DetailScreen display={display} routeId={route.routeId} contractId={result.contractId} campaign={result.campaign} now={nowSeconds()}
     market={market.status === "unavailable" ? null : market} activity={activity} initialTab={initialTab} initialReport={initialReport} feedbackEntry={feedbackEntry} />;
 }

@@ -195,16 +195,29 @@ test("the inbox copy exists in all four languages with the same placeholders", (
 });
 
 test("Cause v2 news reads as the source's lines and opens the proof or the cause", () => {
-  const rate = inbox.causeNoticeRow({ kind: "rate", campaignId: "5", title: "Santos family roof", at: latest, stage: 2, stages: 3 }, "en");
+  const rate = inbox.causeNoticeRow({ kind: "rate", deployment: "v2", campaignId: "5", title: "Santos family roof", at: latest, stage: 2, stages: 3 }, "en");
   assert.deepEqual(rate, { title: "Santos family roof posted proof. Rate it", subtitle: "Stage 2 of 3 · You gave to this stage", href: "/cause/v2-5/feedback", kind: "rate" });
-  assert.equal(inbox.causeNoticeRow({ kind: "rate", campaignId: "5", title: "Roof", at: latest, stage: 1, stages: 1 }, "en").subtitle, "You gave to this cause");
-  const live = inbox.causeNoticeRow({ kind: "live", campaignId: "9", title: "Reading room", at: latest }, "tl");
+  assert.equal(inbox.causeNoticeRow({ kind: "rate", deployment: "v2", campaignId: "5", title: "Roof", at: latest, stage: 1, stages: 1 }, "en").subtitle, "You gave to this cause");
+  const live = inbox.causeNoticeRow({ kind: "live", deployment: "v2", campaignId: "9", title: "Reading room", at: latest }, "tl");
   assert.equal(live.title, "Live na ang Reading room");
   assert.equal(live.href, "/cause/v2-9");
+  // [C2] Notices are { deployment, id } pairs: a v3 notice opens the v3 cause, and its row id never collides with v2's.
+  const usdc = { kind: "rate" as const, deployment: "v3" as const, campaignId: "5", title: "Roof", at: latest, stage: 1, stages: 1 };
+  assert.equal(inbox.causeNoticeRow(usdc, "en").href, "/cause/v3-5/feedback");
+  assert.equal(inbox.causeNoticeRow({ kind: "live", deployment: "v3", campaignId: "9", title: "Reading room", at: latest }, "en").href, "/cause/v3-9");
+  assert.equal(inbox.causeNoticeEntryId({ ...usdc, deployment: "v2" }), "cause:rate:5:1", "a Cause v2 notice keeps the row id it had");
+  assert.equal(inbox.causeNoticeEntryId(usdc), "cause:rate:v3-5:1");
   const contract = `C${"B".repeat(55)}`;
   const donation = (referenceId: string, causeVersion?: 1 | 2) => ({ direction: "sent" as const, context: { type: "campaign-donation" as const, contractId: contract, referenceId, title: null, ...(causeVersion ? { causeVersion } : {}) } });
-  assert.deepEqual(inbox.donatedCauseV2Ids([donation("5", 2), donation("5", 2), donation("4", 1), donation("7"), donation("9", 2)]), ["5", "9"], "only Cause v2 gifts, once each");
+  assert.deepEqual(inbox.donatedCauseV2Ids([donation("5", 2), donation("5", 2), donation("4", 1), donation("7"), donation("9", 2)]), ["v2-5", "v2-9"],
+    "only Cause v2 gifts, once each, as full route ids");
   const action = readFileSync(new URL("../app/inbox-actions.ts", import.meta.url), "utf8");
+  // Each donated id resolves to its own deployment (a bare id from an older page means Cause v2 for one release);
+  // "live" notices come from the deployment this account creates on, never from a fixed id.
+  assert.match(action, /const route = causeActionRouteId\(value\);/);
+  assert.match(action, /const deployment = causeDeployment\(key\);/);
+  assert.match(action, /const current = currentCauseDeployment\(wallet\.ownerId\);/);
+  assert.doesNotMatch(action, /requireCauseDeployment\("v2"\)/);
   assert.match(action, /getConfirmationWallet\(\)/, "notices are for the signed-in wallet only");
   assert.match(action, /"contribution", \[sc\.u64\(BigInt\(campaign\.id\)\), sc\.addr\(wallet\.address\)\]/, "a rating notice needs this wallet's gift to the stage");
   assert.match(action, /"rating", \[/, "and no rating from it yet");

@@ -1,4 +1,6 @@
 import test from "node:test";
+import * as causeDeploymentIds from "../lib/cause-deployment.ts";
+import * as donationReview from "../lib/cause-v2-donation-review.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
@@ -173,7 +175,9 @@ function review({ locale = "en" as Locale, handle = null as string | null | Prom
       if (name === "@/lib/flow-exit") return { FLOW_EXITS: { donate: () => ({}), donateAmount: () => ({}) } };
       if (name === "@/lib/cause-v2-view") return { causeV2FundingOpen: () => true, causeDonationPart: () => "1%",
         causeDonationCents: () => ({ youPay: 1000, organizerFee: 50, vault: 10, salapi: 10, campaignReceives: 930 }) };
-      if (name === "@/lib/cause-v2-route") return { causeV2DonatePath: (id: string, step = "amount") => `/donate/v2-${id}/${step}` };
+      if (name === "@/lib/cause-v2-route") return { causeV2DonatePath: (id: string, step = "amount") => `/donate/${id}/${step}` };
+      if (name === "@/lib/cause-deployment") return causeDeploymentIds;
+      if (name === "@/lib/cause-v2-donation-review") return donationReview;
       if (name === "@/lib/cause-gift-poster") return { drawGiftPoster: async () => null };
       if (name === "@/lib/cause-v2-just-donated") return justDonated;
       if (name === "@/lib/ui/session-owner") return { sessionOwnerId: async () => owner };
@@ -186,7 +190,9 @@ function review({ locale = "en" as Locale, handle = null as string | null | Prom
       throw Error(`Unexpected dependency ${name}`);
     },
   });
-  const props = { step, transactionHash: step === "success" ? TX : undefined, initialAmount: "10", xlmPriceUsd: 0.25, quoteFresh: true, now: "1800000000",
+  // The route id and contract the donate route passes down [C2]; the saved Review above predates them (legacy shape).
+  const props = { routeId: "v2-4", contractId: "CABBME6VEIDBDUKDBRFIUMN7F2SP53LUR5MC5YALRVZVAMZTCEH2RD6Z",
+    step, transactionHash: step === "success" ? TX : undefined, initialAmount: "10", xlmPriceUsd: 0.25, quoteFresh: true, now: "1800000000",
     display: { organizerUsername: "maria_s", media: [], coverSrc: null, goalUsdCents: null },
     campaign: { id: "4", title: "Roofs for Bantayan", state: "Funding", paused: false, goal: "0", netTotal: "0", stages: [],
       config: { creator: "GACDLQK73IU467WJDG62L56OPU7G7MW5O6YFJDMKOX44GTSVEKI5BMCY", organizerFeeBps: 500, recurring: false, fundingDeadline: "1900000000" } } };
