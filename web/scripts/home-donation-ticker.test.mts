@@ -1,0 +1,163 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { runInNewContext } from "node:vm";
+import React from "react";
+import * as jsxRuntime from "react/jsx-runtime";
+import { renderToStaticMarkup } from "react-dom/server";
+import ts from "typescript";
+import { homeCopy } from "../lib/i18n/revamp-home.ts";
+import { homeCauseHref, homeTickerCauses, type HomeCause, type HomePublicDonation } from "../lib/home-campaigns.ts";
+import { validateMarketPrices, type MarketPriceResult } from "../lib/market-prices.ts";
+import * as stroopsDisplay from "../lib/format-stroops-display.ts";
+import * as marketPrices from "../lib/market-prices.ts";
+
+const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
+const transpile = (path: string) => ts.transpileModule(read(path), {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX },
+}).outputText;
+const amounts = {} as typeof import("../lib/ui/cause-amounts.ts");
+runInNewContext(transpile("../lib/ui/cause-amounts.ts"), { exports: amounts,
+  require: (name: string) => name === "@/lib/format-stroops-display" ? stroopsDisplay : name === "@/lib/market-prices" ? marketPrices : (() => { throw new Error(name); })() });
+const tickerCode = transpile("../components/HomeDonationTicker.tsx");
+const css = read("../components/HomeDonationTicker.module.css");
+const icon = (name: string) => function Icon() { return React.createElement("svg", { "data-icon": name }); };
+
+function render(causes: HomeCause[], donations: Map<string, HomePublicDonation[]> | null, { locale = "en", prices = null as MarketPriceResult | null } = {}) {
+  const ticker = {} as { default: React.ComponentType<{ causes: HomeCause[]; donations?: Map<string, HomePublicDonation[]> | null }> };
+  runInNewContext(tickerCode, {
+    exports: ticker,
+    require(name: string) {
+      if (name === "react") return React;
+      if (name === "react/jsx-runtime") return jsxRuntime;
+      if (name === "next/link") return { default: ({ href, children, prefetch, ...props }: Record<string, unknown>) =>
+        React.createElement("a", { href, "data-prefetch": String(prefetch), ...props }, children as React.ReactNode) };
+      if (name === "@remixicon/react") return { RiImageLine: icon("image"), RiUser3Line: icon("person") };
+      if (name === "@/components/I18nProvider") return { useT: () => ({ locale }) };
+      if (name === "@/components/MarketPricesProvider") return { useMarketPrices: () => ({ prices: prices ?? { status: "unavailable" } }) };
+      if (name === "@/lib/i18n/revamp-home") return { homeCopy };
+      if (name === "@/lib/home-campaigns") return { homeCauseHref, homeTickerCauses };
+      if (name === "@/lib/market-prices") return { validateMarketPrices };
+      if (name === "@/lib/ui/cause-amounts") return amounts;
+      if (name === "./HomeDonationTicker.module.css") return { default: new Proxy({}, { get: (_target, key) => String(key) }) };
+      throw new Error(`Unexpected ticker dependency: ${name}`);
+    },
+  });
+  // React may lead with a preload hint for the first cause photo; only the strip's own markup is checked.
+  return renderToStaticMarkup(React.createElement(ticker.default, { causes, donations })).replace(/^(?:<link [^>]*\/>)+/, "");
+}
+
+const NOW = 1_796_352_267;
+function cause(id: string, title: string, coverSrc: string | null = null): HomeCause {
+  return { id, title, category: "Education", coverSrc, createdAt: String(NOW - 86_400), fundingDeadline: String(NOW + 86_400),
+    goal: "100000000000", netTotal: "1000000000", recentDonorCount: 1 };
+}
+const anonymous = (id: string, stroops = "250000000"): HomePublicDonation => ({ id, amountStroops: stroops, createdAt: String(NOW - 60), display: { kind: "anonymous" } });
+const named = (id: string, handle: string, stroops = "250000000"): HomePublicDonation =>
+  ({ id, amountStroops: stroops, createdAt: String(NOW - 30), display: { kind: "public_handle", handle } });
+function quote(): MarketPriceResult {
+  const at = Math.floor(Date.now() / 1000);
+  return { status: "fresh", source: "CoinGecko", fetchedAt: at, assets: {
+    xlm: { prices: { usd: 0.2, php: 11, idr: 3200, vnd: 5000 }, updatedAt: at },
+    usdc: { prices: { usd: 1, php: 56, idr: 16000, vnd: 25000 }, updatedAt: at } } };
+}
+const items = (html: string): string[] => [...html.matchAll(/<a [^>]*>.*?<\/a>/g)].map(match => match[0]);
+
+test("with no donation to show, the strip is left out (prototype: nothing rendered, no sample rows)", () => {
+  const causes = [cause("v2-29", "A water tank"), cause("v2-26", "Compost bins")];
+  assert.equal(render(causes, null), "");
+  assert.equal(render(causes, new Map()), "");
+  assert.equal(render([], new Map([["v2-29", [anonymous("1")]]])), "", "a donation for a cause Home does not show is not shown");
+});
+
+test("the strip pins Live, then each donation as face, name, 'gave $5 to', cause photo and title, drawn twice for the loop", () => {
+  const causes = [cause("v2-29", "A water tank and pipe", "https://media.example/tank.jpg"), cause("v2-26", "Compost bins")];
+  const html = render(causes, new Map([["v2-29", [named("1", "jamal_r")]], ["v2-26", [anonymous("1", "262500000")]]]), { prices: quote() });
+  assert.match(html, /^<div class="row" role="group" aria-label="Live donations" data-live-ticker="" data-testid="home-donation-ticker">/);
+  assert.match(html, /<span class="tag" aria-hidden="true"><span class="dot"><\/span><span class="word">Live<\/span><\/span>/);
+  assert.match(html, /style="--live-time:12s"/, "four seconds a donation, twelve at least (prototype)");
+  const links = items(html);
+  assert.equal(links.length, 4, "the two donations, then the same two again");
+  assert.match(links[0], /href="\/cause\/v2-29"/);
+  assert.match(links[0], /data-prefetch="false"/);
+  assert.match(links[0], /<span class="face" aria-hidden="true">JR<\/span><b>@jamal_r<\/b><span>gave \$5<span class="sr-only">, market estimate,<\/span> to<\/span>/);
+  assert.match(links[0], /<img src="https:\/\/media\.example\/tank\.jpg" alt="" class="thumb" width="46" height="32"/);
+  assert.match(links[0], /<span>A water tank and pipe<\/span><\/a>$/);
+  assert.match(links[1], /href="\/cause\/v2-26"/);
+  assert.match(links[1], /<span class="face" aria-hidden="true"><svg data-icon="person"><\/svg><\/span><b>Anonymous<\/b><span>gave \$5\.25/);
+  assert.match(links[1], /<span class="thumb thumbEmpty"><svg data-icon="image"><\/svg><\/span><span>Compost bins<\/span>/);
+  assert.doesNotMatch(html, /@Anonymous|Testnet|≈|undefined|null/);
+  // The copy is hidden from screen readers and from the keyboard; the first pass is not.
+  for (const link of links.slice(0, 2)) { assert.doesNotMatch(link, /aria-hidden="true" tabindex/); assert.match(link, /data-testid="home-donation-ticker-item"/); }
+  for (const link of links.slice(2)) { assert.match(link, /aria-hidden="true"/); assert.match(link, /tabindex="-1"/); assert.doesNotMatch(link, /data-testid/); }
+});
+
+test("without a usable quote the strip says the XLM given, with no estimate note", () => {
+  const html = render([cause("v2-29", "A water tank")], new Map([["v2-29", [anonymous("1")]]]));
+  assert.match(items(html)[0], /<span>gave 25\.00 XLM to<\/span>/);
+  assert.doesNotMatch(html, /market estimate|\$/);
+});
+
+test("eight causes at most, in Home's order, two donations each", () => {
+  const causes = Array.from({ length: 10 }, (_, index) => cause(`v2-${40 - index}`, `Cause ${40 - index}`));
+  const donations = new Map(causes.map(row => [row.id, [anonymous("1"), anonymous("2"), anonymous("3")]]));
+  const html = render(causes, donations);
+  const links = items(html);
+  assert.equal(links.length, 8 * 2 * 2);
+  assert.deepEqual(links.slice(0, 16).map(link => link.match(/href="([^"]+)"/)?.[1]).filter((href, index, all) => all.indexOf(href) === index),
+    causes.slice(0, 8).map(row => `/cause/${row.id}`));
+  assert.match(html, /--live-time:64s/);
+});
+
+test("every word on the strip is translated: Live, Anonymous, gave, to, the estimate note and the group label", () => {
+  const causes = [cause("v2-29", "A water tank")];
+  const donations = new Map([["v2-29", [anonymous("1")]]]);
+  const expected = {
+    tl: ["Mga live na donasyon", "Live na", "Hindi nagpakilala", "nagbigay ng $5", "tantiya sa merkado", " sa<"],
+    id: ["Donasi langsung", "Langsung", "Anonim", "memberi $5", "estimasi pasar", " untuk<"],
+    vi: ["Quyên góp trực tiếp", "Trực tiếp", "Ẩn danh", "đã tặng $5", "ước tính thị trường", " cho<"],
+  };
+  for (const [locale, words] of Object.entries(expected)) {
+    const html = render(causes, donations, { locale, prices: quote() });
+    for (const word of words) assert.ok(html.includes(word), `${locale}: ${word}`);
+    assert.doesNotMatch(html, />Live<|Anonymous|gave|market estimate|Live donations/, locale);
+  }
+});
+
+test("the strip's styles follow the prototype: 48 px strip, 32 px face, 46 x 32 thumbnail, short-phone sizes, motion rules", () => {
+  assert.match(css, /\.row \{[^}]*height: 48px;[^}]*margin: 12px 0 0;[^}]*border-radius: 24px;[^}]*background: #476cff1a;/);
+  assert.match(css, /\.dot \{[^}]*width: 8px; height: 8px;[^}]*background: #fb3748; animation: liveDot 1600ms ease-in-out infinite;/);
+  assert.match(css, /\.word \{[^}]*color: #fb3748; font-size: 11px; font-weight: 600; line-height: 16px; letter-spacing: \.04em; text-transform: uppercase;/);
+  assert.match(css, /\.window \{[^}]*mask-image: linear-gradient\(90deg, transparent, #000 14px, #000 calc\(100% - 28px\), transparent\);/);
+  assert.match(css, /\.track \{ display: flex; width: max-content; animation: liveSlide var\(--live-time, 24s\) linear infinite; \}/);
+  assert.match(css, /@keyframes liveSlide \{ to \{ transform: translateX\(-50%\); \} \}/);
+  assert.match(css, /\.item \{[^}]*height: 48px;[^}]*gap: 8px; padding: 0 0 0 14px;[^}]*font-size: 14px;[^}]*line-height: 20px;[^}]*transition: scale 150ms ease-out;/);
+  assert.match(css, /\.item:active \{ scale: \.96; \}/);
+  assert.match(css, /\.face \{[^}]*width: 32px; height: 32px;[^}]*border-radius: 999px; background: #ebebeb;/);
+  assert.match(css, /\.thumb \{ flex: none; width: 46px; height: 32px; border-radius: 4px; object-fit: cover; \}/);
+  assert.match(css, /:global\(\[data-fit="short"\]\) > \.row \{ height: 42px; margin-top: 8px; border-radius: 21px; \}/);
+  assert.match(css, /:global\(\[data-fit="short"\]\) > \.row \.item \{ height: 42px; gap: 6px; font-size: 13px; line-height: 18px; \}/);
+  assert.match(css, /:global\(\[data-fit="short"\]\) > \.row \.face \{ width: 28px; height: 28px; font-size: 11px; \}/);
+  assert.match(css, /:global\(\[data-fit="short"\]\) > \.row \.thumb \{ width: 40px; height: 28px; \}/);
+  // Hover pauses only where a pointer hovers; focus pauses everywhere.
+  assert.match(css, /\.row:focus-within \.track \{ animation-play-state: paused; \}/);
+  assert.match(css, /@media \(hover: hover\) and \(pointer: fine\) \{ \.row:hover \.track \{ animation-play-state: paused; \} \}/);
+  assert.doesNotMatch(css.replace(/@media \(hover: hover\) and \(pointer: fine\) \{[^\n]*\n/, ""), /:hover/);
+  const reduced = css.slice(css.indexOf("@media (prefers-reduced-motion: reduce)"));
+  assert.match(reduced, /\.dot, \.track \{ animation: none; \}/);
+  assert.match(reduced, /\.window \{ overflow-x: auto; scrollbar-width: none; \}/);
+  assert.match(reduced, /\.item\[aria-hidden="true"\] \{ display: none; \}/);
+  assert.match(reduced, /\.item \{ transition: none; \}/);
+});
+
+test("Home reads the strip only after its own data has settled, and keeps it with the catalog it was read for", () => {
+  const page = read("../app/page.tsx");
+  const effect = page.slice(page.indexOf("useEffect(() => {\n    if (catalog.status"), page.indexOf("return <PrototypeHomeScreen liveData"));
+  assert.match(effect, /if \(catalog\.status !== "ready"\) return;/);
+  assert.match(effect, /const cancel = whenScreenSettled\(\(\) => \{\s*readHomeRecentDonations\(open, request\.signal\)/);
+  assert.match(effect, /return \(\) => \{ cancel\(\); request\.abort\(\); \};/);
+  assert.match(page, /recentDonations: recent\?\.catalog === catalog \? recent\.donations : null,/);
+  // The first reads still start together, before anything else.
+  assert.match(page, /setTimeout\(\(\) => \{ void loadWallet\(\); void loadCatalog\(\); void loadVault\(\); \}, 0\)/);
+  assert.match(read("../components/screens/PrototypeHomeScreen.tsx"), /<HomeDonationTicker causes=\{openCauses\} donations=\{liveData\?\.recentDonations\} \/>/);
+});

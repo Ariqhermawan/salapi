@@ -1,0 +1,65 @@
+import "server-only";
+
+import { parseCauseV2Campaign } from "@/lib/cause-campaign-v2";
+import { readCauseV2TickerPage, type CauseV2TickerPage } from "@/lib/cause-v2-recent-donations";
+import { isLocalPreview } from "@/lib/local-preview";
+import { verifiedCauseV2Deployment } from "@/lib/server/causeCampaignV2";
+import { CONTRACTS, readContract, sc } from "@/lib/server/stellar";
+import { createSupabaseAdmin } from "@/lib/supabase/admin";
+import { supabaseAdminConfigured } from "@/lib/supabase/env";
+
+const OPERATIONS = "cause_campaign_v2_operations";
+const DISPLAY = "cause_v2_donor_display";
+const timeout = () => AbortSignal.timeout(4_000);
+
+export type CauseV2TickerResult = { ok: true; page: CauseV2TickerPage } | { ok: false; error: string };
+
+/**
+ * Home's LIVE strip for the requested open causes (rules: lib/cause-v2-recent-donations.ts). The causes are checked
+ * open on Stellar here, the same way the Home catalog checks them, so a request cannot read the donations of an
+ * unlisted, paused or closed cause. Never throws.
+ */
+export async function publicCauseV2TickerPage(ids: readonly string[]): Promise<CauseV2TickerResult> {
+  const unavailable = { ok: false as const, error: "Recent donations are unavailable." };
+  if (isLocalPreview || !supabaseAdminConfigured()) return unavailable;
+  try {
+    const contractId = await verifiedCauseV2Deployment();
+    const admin = createSupabaseAdmin();
+    const page = await readCauseV2TickerPage(ids, {
+      async campaigns(wanted) {
+        const [now, campaigns] = await Promise.all([
+          readContract(contractId, "clock"),
+          Promise.all(wanted.map(async id => {
+            try {
+              const campaign = parseCauseV2Campaign(await readContract(contractId, "campaign", [sc.u64(BigInt(id))]));
+              return campaign.config.token === CONTRACTS.tokenXlmSac ? campaign : null;
+            } catch { return null; }
+          })),
+        ]);
+        return { now: typeof now === "bigint" ? now : 0n, campaigns };
+      },
+      async operations(campaignId, limit) {
+        const { data, error } = await admin.from(OPERATIONS)
+          .select("owner_id,wallet_address,campaign_id,action,status,transaction_hash,receipt,confirmed_at")
+          .eq("contract_id", contractId).eq("campaign_id", campaignId).eq("action", "donate").eq("status", "confirmed")
+          .order("confirmed_at", { ascending: false }).limit(limit).abortSignal(timeout());
+        if (error || !Array.isArray(data)) throw new Error("Cause v2 donations are unavailable.");
+        return data;
+      },
+      async displays(hashes) {
+        const { data, error } = await admin.from(DISPLAY).select("transaction_hash,owner_id,show_username")
+          .eq("contract_id", contractId).eq("show_username", true).in("transaction_hash", hashes).abortSignal(timeout());
+        return !error && Array.isArray(data) ? data : [];
+      },
+      async wallets(ownerIds) {
+        const { data, error } = await admin.from("wallets").select("user_id,public_key,username")
+          .in("user_id", ownerIds).abortSignal(timeout());
+        return !error && Array.isArray(data) ? data : [];
+      },
+      usernameOf: wallet => readContract(CONTRACTS.usernameRegistry, "username_of", [sc.addr(wallet)]),
+    });
+    return { ok: true, page };
+  } catch {
+    return unavailable;
+  }
+}

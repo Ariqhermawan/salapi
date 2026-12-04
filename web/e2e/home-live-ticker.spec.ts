@@ -1,0 +1,131 @@
+import { expect, test, type Page } from "@playwright/test";
+
+// Home's LIVE strip (prototype `LiveTicker`, owner request 4 Dec 2026): confirmed Cause v2 donations, Anonymous unless
+// the donor opted in to show their @username. Every read is mocked; the strip reads only after Home's own data.
+
+test.beforeEach(({ baseURL }) => {
+  test.skip(!["localhost", "127.0.0.1", "[::1]"].includes(new URL(baseURL!).hostname), "Mocked Testnet reads never target a live deployment");
+});
+
+const contractId = "CBXKHSDDOZPMPXSKVQ6IYWGZFJK44PGOY6MEGAL7Y7NQTZHSMC7CC2WD";
+const wallet = "GAKZLTZFGSSM372XUKW2ZIJ5GSHVVIW5BYZIKIXRW2BW4MM6TUI5536Y";
+const NOW = 1_800_000_000;
+const catalogCause = (id: string, title: string, createdAt: number, coverSrc: string | null = "https://media.example/cause.jpg") => ({
+  id, title, category: "Education", summary: `${title} summary.`, creatorWallet: wallet, creatorUsername: "readers_club",
+  location: "Jakarta, ID", coverSrc, media: coverSrc ? [{ url: coverSrc, type: "image", sha256: "a".repeat(64), cover: true }] : [],
+  createdAt: String(createdAt), fundingDeadline: String(NOW + 86_400), goal: "1000000000000", goalUsdCents: 20_000,
+  total: "50000000", netTotal: "50000000", donorCount: 2, recentDonorCount: 2, ratings: { count: 0, sum: 0 }, state: "Funding", paused: false, recurring: false,
+});
+const v2Page = { ok: true, page: { contractId, now: String(NOW), nextOffset: null, causes: [
+  catalogCause("29", "A water tank and pipe for a primary school", NOW - 100),
+  catalogCause("26", "Compost bins for 50 homes", NOW - 200, null),
+] } };
+const v1Page = { ok: true, page: { contractId, now: String(NOW), nextBefore: null, trendingAsOf: null, causes: [] } };
+const tickerPage = { ok: true, page: { now: String(NOW), causes: [
+  { id: "29", recentDonors: [{ id: "1", amountStroops: "250000000", createdAt: String(NOW - 60), display: { kind: "public_handle", handle: "ana_reyes" } }] },
+  { id: "26", recentDonors: [{ id: "1", amountStroops: "262500000", createdAt: String(NOW - 120), display: { kind: "anonymous" } }] },
+] } };
+
+async function mockHome(page: Page, ticker: unknown, seen: { url: string; afterPicks: boolean }[] = []) {
+  await page.route("**/api/market-prices*", route => {
+    const updatedAt = Math.floor(Date.now() / 1000);
+    return route.fulfill({ json: { status: "fresh", source: "CoinGecko", fetchedAt: updatedAt, assets: {
+      xlm: { prices: { usd: 0.2, php: 11, idr: 3_200, vnd: 5_200 }, updatedAt },
+      usdc: { prices: { usd: 1, php: 56, idr: 16_000, vnd: 26_000 }, updatedAt },
+    } } });
+  });
+  await page.route("https://media.example/**", route => route.fulfill({ status: 404, body: "" }));
+  await page.route("**/api/public/cause-campaign-v1/catalog*", route => route.fulfill({ json: v1Page }));
+  await page.route("**/api/public/cause-campaign-v2/catalog*", route => route.fulfill({ json: v2Page }));
+  await page.route("**/api/public/disaster-vault", route => route.fulfill({ json: { ok: true, balance: "156501600000" } }));
+  await page.route("**/api/public/cause-campaign-v2/recent-donations*", async route => {
+    seen.push({ url: route.request().url(), afterPicks: await page.getByTestId("home-cause-pick").count() > 0 });
+    await route.fulfill({ json: ticker });
+  });
+}
+
+test("Home runs the LIVE strip from confirmed donations after its picks, and a donation opens its cause", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const seen: { url: string; afterPicks: boolean }[] = [];
+  await mockHome(page, tickerPage, seen);
+  await page.goto("/app");
+
+  const ticker = page.getByRole("group", { name: "Live donations" });
+  await expect(ticker).toBeVisible({ timeout: 15_000 });
+  expect(seen).toHaveLength(1);
+  expect(new URL(seen[0].url).search).toBe("?ids=29,26");
+  expect(seen[0].afterPicks, "the strip is read after Home's picks are drawn").toBe(true);
+
+  await expect(ticker.locator(":scope > span")).toHaveText(/^live$/i);
+  const items = ticker.getByTestId("home-donation-ticker-item");
+  await expect(items).toHaveCount(2);
+  await expect(items.nth(0)).toContainText("@ana_reyes");
+  // "gave $5 to" on screen; the estimate note is read out between the figure and "to".
+  await expect(items.nth(0)).toContainText(/gave \$5, market estimate, to/);
+  await expect(items.nth(0)).toContainText("A water tank and pipe for a primary school");
+  await expect(items.nth(0)).toHaveAttribute("href", "/cause/v2-29");
+  await expect(items.nth(1)).toContainText("Anonymous");
+  await expect(items.nth(1)).toContainText(/gave \$5\.25, market estimate, to/);
+  await expect(items.nth(1)).not.toContainText("@Anonymous");
+  await expect(ticker).not.toContainText(/G[A-Z2-7]{55}|Testnet/);
+  // The loop's second copy is out of the keyboard and screen-reader order.
+  await expect(ticker.locator('a[aria-hidden="true"][tabindex="-1"]')).toHaveCount(2);
+  await expect(ticker.locator(".sr-only").first()).toHaveText(", market estimate,");
+
+  // Home still fits the phone with the strip above the picks (no page scroll).
+  const geometry = await page.evaluate(() => {
+    const home = document.querySelector<HTMLElement>('[data-testid="home-dashboard"]')!;
+    const main = document.querySelector<HTMLElement>("#app-content")!;
+    const strip = document.querySelector<HTMLElement>("[data-live-ticker]")!.getBoundingClientRect();
+    const actions = document.querySelector<HTMLElement>('[aria-label="Wallet actions"]')!.getBoundingClientRect();
+    const heading = document.querySelector<HTMLElement>("#prototype-home-causes")!.getBoundingClientRect();
+    return { fit: home.dataset.fit, zoom: Number(getComputedStyle(home).zoom) || 1,
+      overflow: main.scrollHeight - main.clientHeight, stripTop: strip.top, stripBottom: strip.bottom, stripHeight: strip.height,
+      actionsBottom: actions.bottom, headingTop: heading.top };
+  });
+  expect(geometry.overflow).toBeLessThanOrEqual(1);
+  // The prototype's 48 px strip (42 on a short phone), at Home's zoom.
+  expect(geometry.stripHeight).toBeCloseTo((geometry.fit === "short" ? 42 : 48) * geometry.zoom, 0);
+  expect(geometry.stripTop).toBeGreaterThan(geometry.actionsBottom);
+  expect(geometry.headingTop).toBeGreaterThan(geometry.stripBottom);
+
+  // Focus stops the slide (as hover does where a pointer hovers), so the tap lands on a still donation.
+  await items.nth(1).focus();
+  await expect(ticker.locator("[style*='--live-time']")).toHaveCSS("animation-play-state", "paused");
+  await items.nth(1).click();
+  await expect(page).toHaveURL(/\/cause\/v2-26$/, { timeout: 30_000 });
+});
+
+test("Home leaves the LIVE strip out when no confirmed donation is shown, or the read fails", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const seen: { url: string; afterPicks: boolean }[] = [];
+  await mockHome(page, { ok: true, page: { now: String(NOW), causes: [] } }, seen);
+  await page.goto("/app");
+  await expect(page.getByTestId("home-cause-pick").first()).toBeVisible();
+  await expect.poll(() => seen.length, { timeout: 15_000 }).toBe(1);
+  await page.waitForTimeout(500);
+  await expect(page.getByTestId("home-donation-ticker")).toHaveCount(0);
+  await expect(page.getByText("Live donations")).toHaveCount(0);
+
+  await page.unroute("**/api/public/cause-campaign-v2/recent-donations*");
+  let failed = 0;
+  await page.route("**/api/public/cause-campaign-v2/recent-donations*", route => { failed += 1; return route.fulfill({ status: 503, json: { ok: false } }); });
+  await page.reload();
+  await expect(page.getByTestId("home-cause-pick").first()).toBeVisible();
+  await expect.poll(() => failed, { timeout: 15_000 }).toBe(1);
+  await page.waitForTimeout(500);
+  await expect(page.getByTestId("home-donation-ticker")).toHaveCount(0);
+  await expect(page.getByTestId("home-cause-pick").first()).toBeVisible();
+});
+
+test("under reduced motion the strip stands still and scrolls by hand, with its repeated copy gone", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await mockHome(page, tickerPage);
+  await page.goto("/app");
+  const ticker = page.getByTestId("home-donation-ticker");
+  await expect(ticker).toBeVisible({ timeout: 15_000 });
+  const track = ticker.locator("[style*='--live-time']");
+  await expect(track).toHaveCSS("animation-name", "none");
+  await expect(ticker.locator('a[aria-hidden="true"]').first()).toBeHidden();
+});

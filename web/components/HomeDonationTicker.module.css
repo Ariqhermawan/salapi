@@ -1,63 +1,37 @@
-.ticker {
-  flex: none;
-  display: flex;
-  align-items: center;
-  min-width: 0;
-  height: 40px;
-  margin: 12px 0 0;
-  overflow: hidden;
-  border: 0;
-  border-radius: 20px;
-  background: var(--sl-tint);
-}
+/* Prototype `LiveTicker` with photos (Home layout C): ariq-review.css `.live-*` and home-causes.css
+   `.live-row[data-photos]`, `.live-face`, `.live-thumb`. A 48 px strip on the tint, "Live" pinned at the left, each
+   donation led by the donor's round face (32 px) with the cause's thumbnail (46 x 32, radius 4) before its title, the
+   words 14/20. On a short phone (Home's `data-fit="short"`) the strip is 42 px, the face 28, the thumbnail 40 x 28,
+   the words 13/18. The cause's title keeps its weight here: it is part of a sentence, not a title (DESIGN.md). */
+.row { flex: none; display: flex; align-items: center; height: 48px; margin: 12px 0 0; overflow: hidden; border-radius: 24px; background: #476cff1a; color: var(--sl-ink); }
+.tag { flex: none; display: inline-flex; align-items: center; gap: 6px; padding: 0 4px 0 12px; }
+.dot { flex: none; width: 8px; height: 8px; border-radius: 999px; background: #fb3748; animation: liveDot 1600ms ease-in-out infinite; }
+.word { flex: none; color: #fb3748; font-size: 11px; font-weight: 600; line-height: 16px; letter-spacing: .04em; text-transform: uppercase; }
+.window { flex: 1; min-width: 0; overflow: hidden; mask-image: linear-gradient(90deg, transparent, #000 14px, #000 calc(100% - 28px), transparent); }
+.track { display: flex; width: max-content; animation: liveSlide var(--live-time, 24s) linear infinite; }
+.row:focus-within .track { animation-play-state: paused; }
+@media (hover: hover) and (pointer: fine) { .row:hover .track { animation-play-state: paused; } }
 
-.live {
-  z-index: 1;
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 100%;
-  padding: 0 4px 0 12px;
-  background: inherit;
-  color: #b73643;
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: .04em;
-  text-transform: uppercase;
-}
+.item { flex: none; display: inline-flex; height: 48px; align-items: center; gap: 8px; padding: 0 0 0 14px; color: inherit; font-size: 14px; font-weight: 400; line-height: 20px; text-decoration: none; white-space: nowrap; transition: scale 150ms ease-out; }
+.item:active { scale: .96; }
+.item:focus-visible { outline: 2px solid var(--sl-primary); outline-offset: -2px; border-radius: 8px; }
+.item b { font-weight: 600; }
+.face { flex: none; display: grid; width: 32px; height: 32px; place-items: center; overflow: hidden; border-radius: 999px; background: #ebebeb; color: var(--sl-ink); font-size: 12px; font-weight: 500; line-height: 16px; }
+.thumb { flex: none; width: 46px; height: 32px; border-radius: 4px; object-fit: cover; }
+.thumbEmpty { display: grid; place-items: center; background: #f7f7f7; color: #a3a3a3; }
 
-.live::before {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: #ed6868;
-  content: "";
-  animation: homeTickerDot 1600ms ease-in-out infinite;
-}
+@keyframes liveSlide { to { transform: translateX(-50%); } }
+@keyframes liveDot { 50% { opacity: .35; } }
 
-.viewport { min-width: 0; flex: 1; overflow: hidden; mask-image: linear-gradient(90deg, transparent, #000 14px, #000 calc(100% - 28px), transparent); }
-.track { display: flex; width: max-content; animation: homeTicker var(--ticker-duration, 24s) linear infinite; }
-.item { flex: none; display: inline-flex; height: 40px; align-items: center; gap: 8px; padding-left: 14px; color: var(--sl-ink); font-size: 13px; line-height: 18px; text-decoration: none; white-space: nowrap; }
-.donor { flex: none; display: inline-flex; width: 24px; height: 24px; align-items: center; justify-content: center; overflow: hidden; border-radius: 50%; background: var(--sl-surface); color: var(--sl-sub); }
-.donor [data-account-avatar] { width: 24px !important; height: 24px !important; }
-.itemText { display: inline-flex; align-items: center; gap: 4px; }
-.causeImage { flex: none; border-radius: 6px !important; object-fit: cover; }
-.causePlaceholder { flex: none; display: inline-flex; width: 24px; height: 24px; align-items: center; justify-content: center; border-radius: 6px; background: var(--sl-surface); color: var(--sl-sub); }
-.item strong { font-weight: 600; }
-.ticker:focus-within .track, .ticker:hover .track { animation-play-state: paused; }
+:global([data-fit="short"]) > .row { height: 42px; margin-top: 8px; border-radius: 21px; }
+:global([data-fit="short"]) > .row .item { height: 42px; gap: 6px; font-size: 13px; line-height: 18px; }
+:global([data-fit="short"]) > .row .face { width: 28px; height: 28px; font-size: 11px; }
+:global([data-fit="short"]) > .row .thumb { width: 40px; height: 28px; }
 
-@keyframes homeTicker { to { transform: translateX(-50%); } }
-@keyframes homeTickerDot { 50% { opacity: .35; } }
-
-@media (max-height: 760px) {
-  .ticker, .item { height: 34px; }
-  .item { gap: 6px; font-size: 12px; line-height: 16px; }
-  .donor, .donor [data-account-avatar] { width: 20px !important; height: 20px !important; }
-  .causeImage, .causePlaceholder { width: 20px; height: 20px; }
-}
+/* Reduced motion: nothing slides or blinks; the strip scrolls by hand instead, with the repeated copy gone. */
 @media (prefers-reduced-motion: reduce) {
-  .track, .live::before { animation: none; }
-  .viewport { overflow-x: auto; scrollbar-width: none; }
+  .dot, .track { animation: none; }
+  .window { overflow-x: auto; scrollbar-width: none; }
+  .item { transition: none; }
   .item[aria-hidden="true"] { display: none; }
 }

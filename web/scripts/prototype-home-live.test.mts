@@ -25,6 +25,7 @@ type HomeLiveData = {
   vaultBalanceStroops: string | null;
   vaultLoading: boolean;
   catalog: HomeCauseCatalog & { status: "loading" | "ready" | "unavailable" };
+  recentDonations?: Map<string, unknown[]> | null;
   onRetryWallet: () => void;
   onRetryCatalog: () => void;
 };
@@ -72,7 +73,8 @@ function render(liveData?: HomeLiveData) {
       if (name === "@/lib/market-prices") return { estimateUsdc, formatMarketValue, validateMarketPrices };
       if (name === "@/components/HomeDonationTicker") return { default: (props: Record<string, unknown>) => {
         const causes = props.causes as { id: string; recentDonors?: unknown[] }[];
-        const live = causes.filter(cause => cause.recentDonors?.length);
+        const donations = props.donations as Map<string, unknown[]> | null | undefined;
+        const live = causes.filter(cause => (donations?.get(cause.id) ?? cause.recentDonors)?.length);
         if (!live.length) return null;
         return React.createElement("div", {
           "data-testid": "home-donation-ticker",
@@ -255,6 +257,22 @@ test("live Home passes only open verified Cause v1 data and retains the Testnet 
     assert.match(html, /data-testid="home-cause-picks"><a href="\/cause-v1\/103">Bantayan Testnet relief/);
   assert.doesNotMatch(html, /Expired cause|Fully funded cause|campaigns\?id=/);
   assert.doesNotMatch(html, /SAMPLE/);
+});
+
+test("live Home hands the LIVE strip the Cause v2 donations read after it settled, for the open causes only", () => {
+  const baseCause = { category: "Medical", coverSrc: null, createdAt: "1", fundingDeadline: "200", goal: "100000000", netTotal: "25000000", recentDonorCount: 0 };
+  const data = (recentDonations: Map<string, unknown[]> | null) => render({
+    guest: true, handle: null, wallet: null, walletLoading: false, walletError: "", vaultBalanceStroops: null, vaultLoading: false,
+    catalog: { status: "ready", now: "100", causes: [
+      { ...baseCause, id: "v2-29", title: "A water tank" },
+      { ...baseCause, id: "v2-28", title: "Closed cause", fundingDeadline: "99" },
+    ] },
+    recentDonations, onRetryWallet() {}, onRetryCatalog() {},
+  });
+  const anonymous = { id: "1", amountStroops: "50000000", createdAt: "99", display: { kind: "anonymous" } };
+  assert.doesNotMatch(data(null), /data-testid="home-donation-ticker"/, "nothing until the strip's read lands");
+  assert.match(data(new Map([["v2-29", [anonymous]], ["v2-28", [anonymous]]])), /data-testid="home-donation-ticker"[^>]*data-cause-ids="v2-29"/);
+  assert.doesNotMatch(data(new Map([["v2-28", [anonymous]]])), /data-testid="home-donation-ticker"/, "a cause Home does not show never runs on the strip");
 });
 
 test("guest wallet actions route through sign in and never render a wallet value", () => {

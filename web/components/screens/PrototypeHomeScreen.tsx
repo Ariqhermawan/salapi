@@ -31,7 +31,7 @@ import { useMarketPrices } from "@/components/MarketPricesProvider";
 import HomeDonationTicker from "@/components/HomeDonationTicker";
 import HomeCausePicks from "@/components/HomeCausePicks";
 import GoogleSignIn, { googleSignInConfig } from "@/components/GoogleSignIn";
-import { openHomeCauses, type HomeCauseCatalog, type HomeListedCauses } from "@/lib/home-campaigns";
+import { openHomeCauses, type HomeCauseCatalog, type HomeListedCauses, type HomeRecentDonations } from "@/lib/home-campaigns";
 import { estimateUsdc, formatMarketValue, validateMarketPrices, type MarketPriceResult } from "@/lib/market-prices";
 import type { Locale } from "@/lib/i18n/config";
 import styles from "./PrototypeHomeScreen.module.css";
@@ -142,6 +142,8 @@ export type PrototypeHomeLiveData = {
   vaultBalanceStroops: string | null;
   vaultLoading: boolean;
   catalog: HomeCauseCatalog & { status: "loading" | "ready" | "unavailable"; listed?: HomeListedCauses };
+  /** The LIVE strip's confirmed Cause v2 donations, read after Home's own data has settled; null until then. */
+  recentDonations?: HomeRecentDonations | null;
   onRetryWallet: () => void;
   onRetryCatalog: () => void;
 };
@@ -330,7 +332,7 @@ export default function PrototypeHomeScreen({ liveData }: { liveData?: Prototype
       <Action href={walletHref("/receive")} label={copy("Receive")}><RiQrCodeLine size={20} aria-hidden="true" /></Action>
     </nav>
 
-    {catalog ? <HomeDonationTicker causes={openCauses} /> :
+    {catalog ? <HomeDonationTicker causes={openCauses} donations={liveData?.recentDonations} /> :
       <section className={styles.ticker} aria-label="Sample donation activity">
         <span className={styles.live}><i />SAMPLE</span>
         <div className={styles.tickerWindow}>
