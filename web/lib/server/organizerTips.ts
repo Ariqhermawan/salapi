@@ -5,25 +5,35 @@ import { createSupabaseAdmin } from "@/lib/supabase/admin";
 import { supabaseAdminConfigured } from "@/lib/supabase/env";
 import { readRegistryHandles } from "@/lib/server/walletActivityIdentity";
 import {
-  ORGANIZER_TIPS_PAGE_SIZE, ORGANIZER_TIPS_TOTAL_ROWS, organizerTipTotals, publicTipRow, splitTipCursor, tipHash, tipWallet,
+  ORGANIZER_TIPS_PAGE_SIZE, ORGANIZER_TIPS_TOTAL_ROWS, organizerTipTotals, parseSendContext, publicTipRow, splitTipCursor, tipHash, tipWallet,
   type OrganizerTipsPage, type TipAsset,
 } from "@/lib/organizer-tip";
 import type { WalletActivityItem } from "@/lib/wallet-activity";
 
 /*
  * Organizer tips (20261205120000_organizer_tips.sql, lib/organizer-tip.ts). The service role writes a row only after the
- * reviewed tip transfer is confirmed on chain, once per transaction hash, and reads rows for the public history and for
- * the tipper's and the organizer's own Activity. Until the migration is applied every read answers "unavailable" (the
- * profile hides the history; Activity shows a plain transfer) and every write answers false: a tip still moves.
+ * reviewed tip transfer is confirmed on chain, once per transaction hash, with the reviewed confirmation intent's id as
+ * the row id; it reads rows for the public history and for the tipper's and the organizer's own Activity.
+ *
+ * Anonymity never depends on that row existing. Every tip's consumed confirmation intent (wallet_confirmation_intents)
+ * holds its reviewed `context: { kind: "tip", organizerWallet, showUsername }` and its transaction, so Activity reads the
+ * intent as well: a confirmed movement whose hash is a saved tip's own transaction is that tip, with that display choice,
+ * whether or not its row was written (and the missing row is written then: the server-side reconcile). When even the
+ * intents cannot be read, incoming plain transfers on that page carry no name or photo at all.
  */
 
 const TABLE = "organizer_tips";
+const INTENTS = "wallet_confirmation_intents";
 const OWNER = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const UNITS = /^[1-9]\d{0,38}$/;
 const timeout = () => AbortSignal.timeout(4_000);
 const HANDLE_DEADLINE_MS = 4_000;
+/** Missing rows written per Activity page, at most (the rest are written on a later read). */
+const MAX_RECONCILES = 5;
 
 export type OrganizerTipRecord = {
+  /** The reviewed confirmation intent: also the row id, so the tipper's screen knows the tip's public id. */
+  intentId: string;
   ownerId: string; tipperWallet: string; organizerWallet: string; asset: TipAsset; amountUnits: string; showUsername: boolean;
   transactionHash: string; confirmedAt?: Date;
 };
@@ -37,18 +47,36 @@ export function preparedTransactionHash(transactionXdr: string): string | null {
 }
 
 /**
+ * Whether tips can be offered with their privacy kept: both the tips table and the saved reviews must be readable. While
+ * either is not (the migration is not applied yet, or the database does not answer), the Tip button, the tip flow and
+ * the history are hidden.
+ */
+export async function organizerTipsReady(): Promise<boolean> {
+  if (isLocalPreview || !supabaseAdminConfigured()) return false;
+  try {
+    const admin = createSupabaseAdmin();
+    const [tips, intents] = await Promise.all([
+      admin.from(TABLE).select("id", { head: true, count: "exact" }).limit(1).abortSignal(timeout()),
+      admin.from(INTENTS).select("id", { head: true, count: "exact" }).eq("id", "00000000-0000-4000-8000-000000000000").abortSignal(timeout()),
+    ]);
+    return !tips.error && !intents.error;
+  } catch { return false; }
+}
+
+/**
  * Record one confirmed tip. Idempotent by transaction hash (on conflict do nothing), so a repeated confirm or reconcile
  * never writes a second row. Answers the row id (the existing one on a repeat), or null when nothing could be recorded.
  */
 export async function recordOrganizerTip(input: OrganizerTipRecord): Promise<{ id: string } | null> {
-  if (isLocalPreview || !supabaseAdminConfigured() || !input || typeof input.ownerId !== "string" || !OWNER.test(input.ownerId)
+  if (isLocalPreview || !supabaseAdminConfigured() || !input || typeof input.intentId !== "string" || !OWNER.test(input.intentId)
+    || typeof input.ownerId !== "string" || !OWNER.test(input.ownerId)
     || !tipWallet(input.tipperWallet) || !tipWallet(input.organizerWallet) || input.tipperWallet === input.organizerWallet
     || (input.asset !== "XLM" && input.asset !== "USDC") || typeof input.amountUnits !== "string" || !UNITS.test(input.amountUnits)
     || typeof input.showUsername !== "boolean" || !tipHash(input.transactionHash)) return null;
   try {
     const admin = createSupabaseAdmin();
     const { error } = await admin.from(TABLE).upsert({
-      organizer_wallet: input.organizerWallet, tipper_owner_id: input.ownerId, tipper_wallet: input.tipperWallet,
+      id: input.intentId, organizer_wallet: input.organizerWallet, tipper_owner_id: input.ownerId, tipper_wallet: input.tipperWallet,
       asset: input.asset, amount_units: input.amountUnits, show_username: input.showUsername,
       transaction_hash: input.transactionHash, confirmed_at: (input.confirmedAt ?? new Date()).toISOString(),
     }, { onConflict: "transaction_hash", ignoreDuplicates: true }).abortSignal(timeout());
@@ -74,13 +102,15 @@ export async function readOrganizerTipsPage(walletValue: unknown, before: string
       .eq("organizer_wallet", walletValue);
     // Values are checked (timestamp and uuid patterns) and double-quoted for PostgREST, so "+" and ":" stay literal.
     if (cursor) query = query.or(`confirmed_at.lt."${cursor.confirmedAt}",and(confirmed_at.eq."${cursor.confirmedAt}",id.lt.${cursor.id})`);
-    const [page, all] = await Promise.all([
+    // The saved reviews are read too: while they cannot be, no tip can be told apart, so no history is shown.
+    const [page, all, intents] = await Promise.all([
       query.order("confirmed_at", { ascending: false }).order("id", { ascending: false })
         .limit(ORGANIZER_TIPS_PAGE_SIZE + 1).abortSignal(timeout()),
       admin.from(TABLE).select("asset, amount_units").eq("organizer_wallet", walletValue)
         .limit(ORGANIZER_TIPS_TOTAL_ROWS + 1).abortSignal(timeout()),
+      admin.from(INTENTS).select("id", { head: true, count: "exact" }).eq("id", "00000000-0000-4000-8000-000000000000").abortSignal(timeout()),
     ]);
-    if (page.error || all.error || !Array.isArray(page.data) || !Array.isArray(all.data)) return { ok: false, code: "unavailable" };
+    if (page.error || all.error || intents.error || !Array.isArray(page.data) || !Array.isArray(all.data)) return { ok: false, code: "unavailable" };
     const rows = page.data.slice(0, ORGANIZER_TIPS_PAGE_SIZE) as Record<string, unknown>[];
     // A name is looked up only for a tipper who chose to be shown; the registry is asked for nobody else.
     const named = [...new Set(rows.filter(row => row.show_username === true && row.tipper_owner_id !== null && tipWallet(row.tipper_wallet))
@@ -96,37 +126,109 @@ export async function readOrganizerTipsPage(walletValue: unknown, before: string
   } catch { return { ok: false, code: "unavailable" }; }
 }
 
+type TipFact = { anonymous: boolean; intent: SavedTip | null; recorded: boolean };
+type SavedTip = { id: string; ownerId: string; tipper: string; organizer: string; asset: TipAsset; amountUnits: string; showUsername: boolean; hash: string };
+
+/** A consumed username Send review that was a tip, read strictly, with the hash of its own transaction. */
+function savedTip(row: unknown): SavedTip | null {
+  if (!row || typeof row !== "object") return null;
+  const value = row as Record<string, unknown>;
+  const payload = value.payload as Record<string, unknown> | null;
+  if (typeof value.id !== "string" || !OWNER.test(value.id) || typeof value.owner_id !== "string" || !OWNER.test(value.owner_id)
+    || !tipWallet(value.wallet_address) || !payload || typeof payload !== "object" || typeof value.transaction_xdr !== "string") return null;
+  const context = parseSendContext(payload.context);
+  if (!context || payload.sender !== value.wallet_address || payload.recipient !== context.organizerWallet) return null;
+  const asset: TipAsset | null = payload.asset === "USDC" ? "USDC" : payload.asset === undefined ? "XLM" : null;
+  const amountUnits = asset === "USDC" ? payload.amountUnits : payload.amountStroops;
+  const hash = preparedTransactionHash(value.transaction_xdr);
+  if (!asset || typeof amountUnits !== "string" || !UNITS.test(amountUnits) || !hash) return null;
+  return { id: value.id, ownerId: value.owner_id, tipper: value.wallet_address, organizer: context.organizerWallet, asset, amountUnits,
+    showUsername: context.showUsername, hash };
+}
+
 /**
- * Mark this wallet's confirmed tips in its own Activity: a tip it sent ("Tip to @organizer") or received ("Tip from @x",
- * or Anonymous). Only a row whose tipper and organizer are this movement's two ends counts. The addresses of tippers who
- * chose Anonymous are returned, so the organizer's view never names them or shows their photo.
+ * Mark this wallet's confirmed tips in its own Activity, decided per row: a tip it sent ("Tip to @organizer") or received
+ * ("Tip from @x", or Anonymous). A movement is a tip when a tips row or the saved tip review names exactly its two ends,
+ * asset, amount and transaction. A received Anonymous tip leaves the page with no sender wallet and no fee payer, so no
+ * surface (Activity, receipt, notifications, inbox, posters) can name or picture its tipper, even one this page knows
+ * from another row. A tip found only in its saved review is recorded then (the server-side reconcile).
+ *
+ * `withheld`: wallets whose name and photo must be left out of this page, because the saved reviews could not be read and
+ * an incoming plain transfer from them might be an Anonymous tip.
  */
-export async function attachOrganizerTips(walletAddress: string, items: WalletActivityItem[]): Promise<{ items: WalletActivityItem[]; anonymous: Set<string> }> {
-  const anonymous = new Set<string>();
-  if (isLocalPreview || !supabaseAdminConfigured() || !tipWallet(walletAddress) || !items.length) return { items, anonymous };
-  const candidates = items.filter(item => !item.context && tipWallet(item.counterparty) && tipHash(item.hash));
-  const hashes = [...new Set(candidates.map(item => item.hash))].slice(0, 30);
-  if (!hashes.length) return { items, anonymous };
-  try {
-    const { data, error } = await createSupabaseAdmin().from(TABLE)
-      .select("transaction_hash, organizer_wallet, tipper_wallet, asset, amount_units, show_username")
-      .in("transaction_hash", hashes).abortSignal(timeout());
-    if (error || !Array.isArray(data)) return { items, anonymous };
-    const rows = new Map(data.flatMap(row => row && typeof row === "object" && tipHash((row as { transaction_hash?: unknown }).transaction_hash)
-      ? [[(row as { transaction_hash: string }).transaction_hash, row as Record<string, unknown>] as const] : []));
-    const marked = items.map(item => {
-      const row = rows.get(item.hash);
-      if (!row || item.context || row.asset !== item.asset.code || row.amount_units !== item.amountStroops) return item;
-      const sent = item.direction === "sent" && row.tipper_wallet === walletAddress && row.organizer_wallet === item.counterparty;
-      const received = item.direction === "received" && row.organizer_wallet === walletAddress && row.tipper_wallet === item.counterparty;
-      if (!sent && !received) return item;
-      const hidden = row.show_username !== true;
-      if (received && hidden && item.counterparty) anonymous.add(item.counterparty);
-      return { ...item, tip: { anonymous: hidden } };
-    });
-    // A tipper who also appears in this page by name elsewhere (a plain transfer) keeps that name there.
-    for (const item of marked) if (item.counterparty && anonymous.has(item.counterparty) && !(item.tip?.anonymous && item.direction === "received"))
-      anonymous.delete(item.counterparty);
-    return { items: marked, anonymous };
-  } catch { return { items, anonymous }; }
+export async function attachOrganizerTips(walletAddress: string, items: WalletActivityItem[], ownerId?: string | null): Promise<{ items: WalletActivityItem[]; withheld: Set<string> }> {
+  const withheld = new Set<string>();
+  if (isLocalPreview || !supabaseAdminConfigured() || !tipWallet(walletAddress) || !items.length) return { items, withheld };
+  const candidates = items.filter(item => !item.context && tipWallet(item.counterparty) && tipHash(item.hash)).slice(0, 30);
+  if (!candidates.length) return { items, withheld };
+  const hashes = [...new Set(candidates.map(item => item.hash))];
+  const sentTo = [...new Set(candidates.filter(item => item.direction === "sent").map(item => item.counterparty as string))];
+  const receivedFrom = [...new Set(candidates.filter(item => item.direction === "received").map(item => item.counterparty as string))];
+  const facts = new Map<string, TipFact>();
+  let intentsRead = false;
+  let tipsRead = false;
+  let admin: ReturnType<typeof createSupabaseAdmin>;
+  try { admin = createSupabaseAdmin(); }
+  catch { for (const wallet of receivedFrom) withheld.add(wallet); return { items, withheld }; }
+  const consumedTips = () => admin.from(INTENTS).select("id, owner_id, wallet_address, payload, transaction_xdr")
+    .eq("action", "username_send").not("consumed_at", "is", null).eq("payload->context->>kind", "tip");
+  const [rowsRead, sentRead, receivedRead] = await Promise.all([
+    Promise.resolve(admin.from(TABLE).select("id, transaction_hash, organizer_wallet, tipper_wallet, asset, amount_units, show_username")
+      .in("transaction_hash", hashes).abortSignal(timeout())).catch(() => ({ data: null, error: { code: "unavailable" } })),
+    sentTo.length && OWNER.test(ownerId ?? "") ? Promise.resolve(consumedTips().eq("owner_id", ownerId as string).eq("wallet_address", walletAddress)
+      .in("payload->>recipient", sentTo).limit(100).abortSignal(timeout())).catch(() => ({ data: null, error: { code: "unavailable" } }))
+      : Promise.resolve({ data: [], error: null }),
+    receivedFrom.length ? Promise.resolve(consumedTips().eq("payload->>recipient", walletAddress).in("wallet_address", receivedFrom)
+      .limit(100).abortSignal(timeout())).catch(() => ({ data: null, error: { code: "unavailable" } }))
+      : Promise.resolve({ data: [], error: null }),
+  ]);
+  const matches = (item: WalletActivityItem, tipper: unknown, organizer: unknown, asset: unknown, amount: unknown) =>
+    asset === item.asset.code && amount === item.amountStroops
+    && (item.direction === "sent" ? tipper === walletAddress && organizer === item.counterparty
+      : organizer === walletAddress && tipper === item.counterparty);
+  if (!sentRead.error && !receivedRead.error && Array.isArray(sentRead.data) && Array.isArray(receivedRead.data)) {
+    intentsRead = true;
+    for (const tip of [...sentRead.data, ...receivedRead.data].flatMap(row => savedTip(row) ?? [])) {
+      const item = candidates.find(candidate => candidate.hash === tip.hash);
+      if (item && matches(item, tip.tipper, tip.organizer, tip.asset, tip.amountUnits))
+        facts.set(item.hash, { anonymous: !tip.showUsername, intent: tip, recorded: false });
+    }
+  }
+  if (!rowsRead.error && Array.isArray(rowsRead.data)) {
+    tipsRead = true;
+    for (const row of rowsRead.data as Record<string, unknown>[]) {
+      const item = typeof row?.transaction_hash === "string" ? candidates.find(candidate => candidate.hash === row.transaction_hash) : undefined;
+      if (!item || !matches(item, row.tipper_wallet, row.organizer_wallet, row.asset, row.amount_units)) continue;
+      const known = facts.get(item.hash);
+      // Either source saying Anonymous wins: a name is shown only when nothing says otherwise.
+      facts.set(item.hash, { anonymous: row.show_username !== true || (known?.anonymous ?? false), intent: known?.intent ?? null, recorded: true });
+    }
+  }
+  // The server-side reconcile: Horizon lists this movement as confirmed and its hash is a saved tip's own transaction,
+  // so the missing row is written now (keyed by that hash, idempotent).
+  if (tipsRead) {
+    const missing = [...facts.entries()].filter(([, fact]) => !fact.recorded && fact.intent).slice(0, MAX_RECONCILES);
+    await Promise.all(missing.map(async ([hash, fact]) => {
+      const tip = fact.intent!;
+      const item = candidates.find(candidate => candidate.hash === hash)!;
+      const createdAt = new Date(item.createdAt);
+      await recordOrganizerTip({ intentId: tip.id, ownerId: tip.ownerId, tipperWallet: tip.tipper, organizerWallet: tip.organizer,
+        asset: tip.asset, amountUnits: tip.amountUnits, showUsername: tip.showUsername, transactionHash: hash,
+        confirmedAt: Number.isFinite(createdAt.getTime()) ? createdAt : undefined }).catch(() => null);
+    }));
+  }
+  // Without the saved reviews an Anonymous tip whose row is missing cannot be told apart: no incoming plain transfer on
+  // this page is named or pictured.
+  if (!intentsRead) for (const item of candidates) if (item.direction === "received" && !facts.has(item.hash)) withheld.add(item.counterparty as string);
+  const marked = items.map(item => {
+    const fact = item.context ? undefined : facts.get(item.hash);
+    if (!fact) return item;
+    if (item.direction === "received" && fact.anonymous) {
+      const { counterpartyMuxedId: _routing, ...rest } = item;
+      void _routing;
+      return { ...rest, counterparty: null, fee: { status: "unavailable" as const }, tip: { anonymous: true } };
+    }
+    return { ...item, tip: { anonymous: fact.anonymous } };
+  });
+  return { items: marked, withheld };
 }

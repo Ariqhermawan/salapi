@@ -16,6 +16,7 @@ const copy = {
   // An organizer tip (organizer_tips): "Tip · to @organizer" for the tipper, "Tip · from @x" (or Anonymous) for the organizer.
   kindTip: ["Tip", "Tip", "Tip", "Tiền tip"],
   anonymousTipper: ["Anonymous", "Anonimo", "Anonim", "Ẩn danh"],
+  anonymousTipNote: ["Shown as Anonymous in Salapi. Stellar transactions are public.", "Ipinapakita bilang Anonimo sa Salapi. Pampubliko ang mga transaksyon sa Stellar.", "Ditampilkan sebagai Anonim di Salapi. Transaksi Stellar bersifat publik.", "Hiển thị là Ẩn danh trong Salapi. Giao dịch trên Stellar là công khai."],
   sideTo: ["to", "para sa", "ke", "đến"],
   sideFrom: ["from", "mula sa", "dari", "từ"],
   // Receipt titles (the top bar of a receipt).

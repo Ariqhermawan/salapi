@@ -59,13 +59,14 @@ const KINDS: Record<string, RegExp> = {
   commit: /^commit$/,
   createTable: /^create table if not exists public\.organizer_tips \(.+\)$/,
   createIndex: /^create index if not exists organizer_tips_organizer_idx on public\.organizer_tips \(organizer_wallet, confirmed_at desc, id desc\)$/,
+  createIntentIndex: /^create index if not exists wallet_confirmation_intents_tip_recipient_idx on public\.wallet_confirmation_intents \(\(payload ->> 'recipient'\)\) where action = 'username_send' and consumed_at is not null$/,
   enableRls: /^alter table public\.organizer_tips enable row level security$/,
   revoke: /^revoke all on public\.organizer_tips from public, anon, authenticated, service_role$/,
   grantWrite: /^grant select, insert on public\.organizer_tips to service_role$/,
   dropPolicy: /^drop policy if exists "organizer_tips_no_client_access" on public\.organizer_tips$/,
   restrictive: /^create policy "organizer_tips_no_client_access" on public\.organizer_tips as restrictive for all to anon, authenticated using \(false\) with check \(false\)$/,
 };
-const SEQUENCE = ["begin", "createTable", "createIndex", "enableRls", "revoke", "grantWrite", "dropPolicy", "restrictive", "commit"];
+const SEQUENCE = ["begin", "createTable", "createIndex", "createIntentIndex", "enableRls", "revoke", "grantWrite", "dropPolicy", "restrictive", "commit"];
 const kindOf = (statement: string) => {
   const kinds = Object.keys(KINDS).filter(kind => KINDS[kind].test(statement));
   assert.equal(kinds.length, 1, `exactly one allowed kind: ${statement.slice(0, 160)}`);
@@ -94,6 +95,9 @@ test("the file is a tracked migration with its own version, sorted after every e
 test("additive only: every statement is on the allowlist, in order, and nothing destructive runs", () => {
   const statements = statementsOf(read(TIPS));
   assert.deepEqual(statements.map(kindOf), SEQUENCE);
+  // The only statement on an existing table is a new partial index (create index if not exists): nothing is altered.
+  for (const statement of statements.filter(statement => statement.includes("wallet_confirmation_intents")))
+    assert.equal(kindOf(statement), "createIntentIndex");
   for (const statement of statements) for (const pattern of DESTRUCTIVE)
     assert.doesNotMatch(statement, pattern, statement.slice(0, 160));
 });
@@ -101,7 +105,7 @@ test("additive only: every statement is on the allowlist, in order, and nothing 
 test("one row per confirmed tip transaction, exact amounts as text, and the display choice stored", () => {
   const table = statementsOf(read(TIPS))[1];
   assert.equal(table, normalize(`create table if not exists public.organizer_tips (
-    id uuid primary key default gen_random_uuid(),
+    id uuid primary key,
     organizer_wallet text not null check (organizer_wallet ~ '^G[A-Z2-7]{55}$'),
     tipper_owner_id uuid references auth.users (id) on delete set null,
     tipper_wallet text not null check (tipper_wallet ~ '^G[A-Z2-7]{55}$'),
@@ -135,5 +139,6 @@ test("the migration carries its rollback (down) notes as comments, never as SQL 
   const notes = sql.slice(start, sql.indexOf("\nbegin;"));
   for (const line of notes.trim().split("\n")) assert.match(line, /^--/);
   assert.match(notes, /drop table if exists public\.organizer_tips;/);
+  assert.match(notes, /drop index if exists public\.wallet_confirmation_intents_tip_recipient_idx;/);
   assert.doesNotMatch(statementsOf(sql).join("\n"), /\bdrop table\b/);
 });

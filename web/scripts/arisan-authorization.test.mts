@@ -157,7 +157,7 @@ function setup(options: Options = {}) {
     "@/lib/spend-check": spendCheck,
     "@/lib/server/accountSpending": { readAccountSpending: async () => ({ ok: false, balance: { availableStroops: "0" } }) },
     // USDC Send (app/actions.ts, PR-11) loads these; nothing here sends.
-    "@/lib/usdc-spend-check": {}, "@/lib/send-asset": {}, "@/lib/server/usdcSend": {},
+    "@/lib/usdc-spend-check": {}, "@/lib/send-asset": {}, "@/lib/server/usdcSend": {}, "@/lib/server/organizerTips": {},
     "@/lib/server/arisanCommitment": { deriveArisanSecret: () => new Uint8Array(32), createArisanCommitment: () => new Uint8Array(32) },
   }, { Date: class extends Date { static now() { return now * 1000; } }, crypto: { getRandomValues: (value: Uint8Array) => value.fill(2) } });
   return { authorization, actions, calls };

@@ -43,6 +43,7 @@ import { balanceUnavailableResult, insufficientBalanceResult, spendShortfall, st
 import { usdcBalanceUnavailableResult, usdcShortfallResult, usdcSpendCheck, usdcSubmitFailure } from "@/lib/usdc-spend-check";
 import { parseSendAmountInput, parseSendContext, sendAssetChangedResult, sendContextMatches, usdcSendUnits, USDC_SEND_MAX_UNITS, USDC_SEND_MIN_UNITS, type SendAsset, type TipContext } from "@/lib/send-asset";
 import { readUsdcRecipientLine, sendAssetForUser } from "@/lib/server/usdcSend";
+import { recordOrganizerTip } from "@/lib/server/organizerTips";
 import type { WalletActivityResult } from "@/lib/wallet-activity";
 import {
   cancelConfirmationIntent,
@@ -447,8 +448,8 @@ async function prepareUsdcUsernameSend(username: string, usd: string, expectedAd
 
 /** What Confirm answers. Written out, so the screen can tell each case apart (a pending hash, a USDC receipt). */
 type UsernameSendConfirmResult =
-  | { ok: true; to: string; hash: string; link: string; amountStroops: string }
-  | { ok: true; asset: "USDC"; to: string; hash: string; link: string; amountUnits: string }
+  | { ok: true; to: string; hash: string; link: string; amountStroops: string; tipId?: string | null }
+  | { ok: true; asset: "USDC"; to: string; hash: string; link: string; amountUnits: string; tipId?: string | null }
   | { ok: false; pending: true; hash: string; link: string; error: string }
   | ReturnType<typeof submitFailure> | ReturnType<typeof usdcSubmitFailure> | ReturnType<typeof sendAssetChangedResult>
   | { ok: false; error: string };
@@ -488,9 +489,17 @@ export async function confirmUsernameSend(intentId: string, reviewedAsset?: unkn
       source: payload.sender, contractId: sendAssetSac(saved.asset), method: "transfer", args: expectedArgs,
       feeStroops: intent.feeStroops,
     });
-    if (result.ok) return saved.asset === "USDC"
-      ? { ok: true as const, asset: "USDC" as const, to: payload.recipient, hash: result.hash, link: txLink(result.hash), amountUnits: saved.payload.amountUnits }
-      : { ok: true as const, to: payload.recipient, hash: result.hash, link: txLink(result.hash), amountStroops: saved.payload.amountStroops };
+    if (result.ok) {
+      // A confirmed tip is recorded here, on the server, inside Confirm: once per hash, under the reviewed intent's id.
+      // Its saved review keeps the display choice whether or not this write lands (lib/server/organizerTips.ts).
+      const tip = payload.context ? await recordOrganizerTip({ intentId: intent.id, ownerId: intent.ownerId, tipperWallet: payload.sender,
+        organizerWallet: payload.context.organizerWallet, asset: saved.asset, amountUnits: saved.amount.toString(),
+        showUsername: payload.context.showUsername, transactionHash: result.hash }).catch(() => null) : undefined;
+      const tipField = payload.context ? { tipId: tip?.id ?? null } : {};
+      return saved.asset === "USDC"
+        ? { ok: true as const, asset: "USDC" as const, to: payload.recipient, hash: result.hash, link: txLink(result.hash), amountUnits: saved.payload.amountUnits, ...tipField }
+        : { ok: true as const, to: payload.recipient, hash: result.hash, link: txLink(result.hash), amountStroops: saved.payload.amountStroops, ...tipField };
+    }
     if (result.pending) return { ok: false as const, pending: true as const, hash: result.hash,
       link: txLink(result.hash), error: result.error };
     if (saved.asset === "USDC") {

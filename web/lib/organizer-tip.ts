@@ -158,7 +158,27 @@ export function parseOrganizerTipsPage(value: unknown): OrganizerTipsPage {
 // router kept from before the tip, so the confirmed tip is handed over and listed at once, for the account that tipped
 // only, and the server's rows replace it. Nothing unconfirmed is ever kept; signing out clears it.
 
+/** A tip whose outcome the tab does not know is kept per account and organizer (`<prefix><owner>:<organizer wallet>`),
+ *  so another account, or a tip to another organizer, is never blocked by it; signing out clears every one. */
+export const UNRESOLVED_TIP_PREFIX = "salapi:testnet:unresolved-tip:v2:";
+export function unresolvedTipKey(ownerId: string | null, organizerWallet: string): string {
+  return `${UNRESOLVED_TIP_PREFIX}${ownerId && UUID.test(ownerId) ? ownerId : "unknown"}:${organizerWallet}`;
+}
+/** Signing out forgets every unresolved tip marker in this tab. */
+export function forgetUnresolvedTips(storage: Pick<Storage, "length" | "key" | "removeItem">) {
+  try {
+    const keys: string[] = [];
+    for (let index = 0; index < storage.length; index += 1) {
+      const key = storage.key(index);
+      if (key?.startsWith(UNRESOLVED_TIP_PREFIX)) keys.push(key);
+    }
+    for (const key of keys) storage.removeItem(key);
+  } catch { /* Nothing kept. */ }
+}
+
 export type OrganizerJustTipped = {
+  /** The reviewed confirmation intent: the server writes the tip under this id, so the two are matched by it. */
+  intentId: string;
   ownerId: string; organizerWallet: string; transactionHash: string; tipId: string | null;
   tipper: { username: string; wallet: string } | null; asset: TipAsset; amountUnits: string; confirmedAt: string;
 };
@@ -171,14 +191,14 @@ function parseJustTipped(value: string | null): OrganizerJustTipped | null {
   try {
     const row: unknown = JSON.parse(value);
     if (!record(row)) return null;
-    const { ownerId, organizerWallet, transactionHash, tipId, tipper, asset, amountUnits, confirmedAt } = row;
-    if (typeof ownerId !== "string" || !UUID.test(ownerId) || !tipWallet(organizerWallet) || !tipHash(transactionHash)
+    const { intentId, ownerId, organizerWallet, transactionHash, tipId, tipper, asset, amountUnits, confirmedAt } = row;
+    if (typeof intentId !== "string" || !UUID.test(intentId) || typeof ownerId !== "string" || !UUID.test(ownerId) || !tipWallet(organizerWallet) || !tipHash(transactionHash)
       || !(tipId === null || (typeof tipId === "string" && UUID.test(tipId))) || (asset !== "XLM" && asset !== "USDC")
       || typeof amountUnits !== "string" || !UNITS.test(amountUnits) || typeof confirmedAt !== "string" || !Number.isFinite(Date.parse(confirmedAt)))
       return null;
     if (!(tipper === null || (record(tipper) && typeof tipper.username === "string" && USERNAME.test(tipper.username) && tipWallet(tipper.wallet))))
       return null;
-    return { ownerId, organizerWallet, transactionHash, tipId: tipId as string | null,
+    return { intentId, ownerId, organizerWallet, transactionHash, tipId: tipId as string | null,
       tipper: tipper === null ? null : { username: (tipper as { username: string }).username, wallet: (tipper as { wallet: string }).wallet },
       asset, amountUnits, confirmedAt };
   } catch { return null; }
@@ -200,7 +220,7 @@ export function takeOrganizerTip(storage: SessionStore, organizerWallet: string,
     storage.removeItem(JUST_TIPPED_KEY);
     const age = now - Date.parse(row.confirmedAt);
     if (age < 0 || age > JUST_TIPPED_MAX_AGE_MS) return null;
-    return { id: row.tipId ?? `00000000-0000-4000-8000-${row.transactionHash.slice(0, 12)}`, tipper: row.tipper, asset: row.asset,
+    return { id: row.tipId ?? row.intentId, tipper: row.tipper, asset: row.asset,
       amountUnits: row.amountUnits, confirmedAt: new Date(row.confirmedAt).toISOString(), transactionHash: row.tipper ? row.transactionHash : null };
   } catch { return null; }
 }
@@ -210,7 +230,9 @@ export function forgetOrganizerTip(storage: Pick<Storage, "removeItem">) {
   try { storage.removeItem(JUST_TIPPED_KEY); } catch { /* Nothing to forget. */ }
 }
 
-/** The first page with the just-confirmed tip on top and in the totals, unless the server's rows already have it. */
+/** The first page with the just-confirmed tip on top and in the totals, unless the server's rows already have it: matched
+ *  by id (the server writes a tip under its review's id, which this row carries even when Confirm's write failed), or by
+ *  hash for a named tip. An Anonymous server row has no hash, so the id is what keeps it from being counted twice. */
 export function withJustTipped(page: Extract<OrganizerTipsPage, { ok: true }>, row: OrganizerTipRow | null): Extract<OrganizerTipsPage, { ok: true }> {
   if (!row || page.tips.some(tip => tip.id === row.id || (tip.transactionHash !== null && tip.transactionHash === row.transactionHash))) return page;
   const tips = [row, ...page.tips].sort((a, b) => b.confirmedAt.localeCompare(a.confirmedAt));

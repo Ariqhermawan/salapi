@@ -27,7 +27,7 @@ import { organizerTipCopy } from "@/lib/i18n/organizer-tip";
 import { moneyMessage } from "@/lib/i18n/revamp-money";
 import { formatMarketValue, validateMarketPrices, type AvailableMarketPrices } from "@/lib/market-prices";
 import { marketUsdToStroops } from "@/lib/money";
-import { rememberOrganizerTip } from "@/lib/organizer-tip";
+import { rememberOrganizerTip, unresolvedTipKey } from "@/lib/organizer-tip";
 import { isSendAssetChanged, usdcSendDraft, USDC_SEND_MAX_UNITS, USDC_SEND_MIN_UNITS, type SendAsset } from "@/lib/send-asset";
 import { isBalanceUnavailable, isInsufficientBalance, limitAmount, NETWORK_FEE_ESTIMATE_STROOPS, spendLimit, spendShortfall } from "@/lib/spend-check";
 import { readAccountPhotoClient } from "@/lib/ui/account-photo-read";
@@ -42,7 +42,6 @@ import styles from "./TipScreen.module.css";
 
 const PRESETS = ["2", "5", "10", "20"];
 const MAX_XLM_STROOPS = 10_000_000_000_000_000n; // ₱1,000,000,000 at 10,000,000 stroops per XLM: Send's anti-abuse bound.
-const UNRESOLVED_TIP_KEY = "salapi:testnet:unresolved-tip:v1";
 /** A tip whose outcome this tab does not know: `hash` null when Confirm's answer was lost before a hash arrived. */
 type Unresolved = { intentId: string; hash: string | null };
 type Review = {
@@ -51,9 +50,9 @@ type Review = {
 };
 type Done = { hash: string; link: string; asset: SendAsset; units: string; input: string | null; showUsername: boolean; tipId: string | null; at: number };
 
-function readUnresolved(): Unresolved | null {
+function readUnresolved(key: string): Unresolved | null {
   try {
-    const value = JSON.parse(sessionStorage.getItem(UNRESOLVED_TIP_KEY) ?? "null") as Partial<Unresolved> | null;
+    const value = JSON.parse(sessionStorage.getItem(key) ?? "null") as Partial<Unresolved> | null;
     return value && typeof value.intentId === "string" && (value.hash === null || (typeof value.hash === "string" && /^[a-f0-9]{64}$/.test(value.hash)))
       ? { intentId: value.intentId, hash: value.hash ?? null } : null;
   } catch { return null; }
@@ -66,8 +65,10 @@ const usd = (text: string) => {
   return `$${BigInt(whole || "0").toLocaleString("en-US")}${cents}`;
 };
 
-export default function TipScreen({ handle, address, sendAsset = "XLM", harnessBalance = null, harnessUsdc = null }: {
+export default function TipScreen({ handle, address, sendAsset = "XLM", harnessBalance = null, harnessUsdc = null, unavailable: tipsUnavailable = false }: {
   handle: string; address: string; sendAsset?: SendAsset;
+  /** The tips table or the saved reviews cannot be read: no tip is offered, so an Anonymous choice is never at risk. */
+  unavailable?: boolean;
   /** Dev/CI E2E harness only (null in production): a set spendable balance instead of the wallet read. */
   harnessBalance?: AvailableBalance | null;
   harnessUsdc?: UsdcSpendingBalance | null;
@@ -97,14 +98,13 @@ export default function TipScreen({ handle, address, sendAsset = "XLM", harnessB
   const [pending, start] = useTransition();
   const busy = useRef(false);
   const owner = useRef<string | null>(null);
+  const unresolvedKey = useRef<string | null>(null);
+  const [ownerChecked, setOwnerChecked] = useState(false);
   const version = useRef(0);
   const organizerPhoto = usePublicAccountPhotos([address]).get(address) ?? null;
 
   useEffect(() => {
     let active = true;
-    // Restore an unresolved tip after a reload, never in SSR output.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setUnresolved(readUnresolved());
     void myHandle().then(value => { if (active) setMine(typeof value === "string" && /^[a-z0-9_]{3,32}$/.test(value) ? value : null); })
       .catch(() => undefined).finally(() => { if (active) setMineChecked(true); });
     void readAccountPhotoClient().then(result => {
@@ -112,9 +112,16 @@ export default function TipScreen({ handle, address, sendAsset = "XLM", harnessB
       const { source, photoUrl, googlePhotoUrl } = result.profile;
       setMyPhoto(source === "custom" ? photoUrl : source === "google" ? googlePhotoUrl : null);
     }).catch(() => undefined);
-    void sessionOwnerId().then(id => { if (active) owner.current = id; });
+    // The account first: an unresolved tip is kept per account and organizer, and restored after a reload.
+    void sessionOwnerId().then(id => {
+      if (!active) return;
+      owner.current = id;
+      unresolvedKey.current = unresolvedTipKey(id, address);
+      setUnresolved(readUnresolved(unresolvedKey.current));
+      setOwnerChecked(true);
+    });
     return () => { active = false; };
-  }, []);
+  }, [address]);
 
   const balance = harnessBalance ?? liveBalance;
   const usdcLine = usdcMode ? harnessUsdc ?? liveUsdc : null;
@@ -167,7 +174,7 @@ export default function TipScreen({ handle, address, sendAsset = "XLM", harnessB
   /** Prepare the tip. `show` re-prepares an open review with the other display choice: the choice is part of the saved
    *  review (and its digest), so the old review is cancelled and a new one replaces it. */
   function reviewTip(show: boolean = named, replacing: Review | null = null) {
-    if (!valid || units === null || (pending && !replacing) || unresolved || !mineChecked) return;
+    if (!valid || units === null || (pending && !replacing) || unresolved || !mineChecked || !ownerChecked || tipsUnavailable) return;
     if (replacing) void cancelUsernameSend(replacing.intentId);
     const checked = validateMarketPrices(prices);
     if (!usdcMode && checked.status !== "fresh") { void refresh(true); return; }
@@ -207,11 +214,11 @@ export default function TipScreen({ handle, address, sendAsset = "XLM", harnessB
   }
 
   function keepUnresolved(value: Unresolved) {
-    try { sessionStorage.setItem(UNRESOLVED_TIP_KEY, JSON.stringify(value)); } catch { /* The screen still shows it. */ }
+    try { if (unresolvedKey.current) sessionStorage.setItem(unresolvedKey.current, JSON.stringify(value)); } catch { /* The screen still shows it. */ }
     setUnresolved(value);
   }
   function clearUnresolved() {
-    try { sessionStorage.removeItem(UNRESOLVED_TIP_KEY); } catch { /* Nothing kept. */ }
+    try { if (unresolvedKey.current) sessionStorage.removeItem(unresolvedKey.current); } catch { /* Nothing kept. */ }
     setUnresolved(null);
   }
 
@@ -220,7 +227,7 @@ export default function TipScreen({ handle, address, sendAsset = "XLM", harnessB
     setDone({ hash: result.hash, link: result.link, asset: reviewed.asset, units: reviewed.units, input: reviewed.input,
       showUsername: reviewed.showUsername, tipId: result.tipId, at });
     // Listed on the profile at once for this account (lib/organizer-tip.ts), as the tipper chose to appear.
-    if (owner.current) rememberOrganizerTip(window.sessionStorage, { ownerId: owner.current, organizerWallet: address,
+    if (owner.current) rememberOrganizerTip(window.sessionStorage, { intentId: reviewed.intentId, ownerId: owner.current, organizerWallet: address,
       transactionHash: result.hash, tipId: result.tipId, tipper: reviewed.showUsername && mine ? { username: mine, wallet: reviewed.sender } : null,
       asset: reviewed.asset, amountUnits: reviewed.units, confirmedAt: new Date(at).toISOString() });
   }
@@ -332,8 +339,11 @@ export default function TipScreen({ handle, address, sendAsset = "XLM", harnessB
         <div className={styles.stack}>
           {unresolved.hash ? <WalletButton busy={phase === "check"} disabled={pending} onClick={checkSubmitted}>{c("Check submitted tip")}</WalletButton> : null}
           <WalletButton kind="secondary" onClick={() => router.push("/activity")}>{c("Open wallet history")}</WalletButton>
+          {/* Never blocked for good: once the wallet history has been checked, the notice can be cleared. */}
+          <WalletButton kind="secondary" disabled={pending} onClick={() => { clearUnresolved(); setError(""); }}>{c("I checked my wallet history. Clear this notice")}</WalletButton>
         </div>
-      </Card> : self ? <Card><p role="alert" className={styles.note}>{c("You can't tip yourself.")}</p></Card> : <>
+      </Card> : tipsUnavailable ? <Card><p role="status" className={styles.note}>{c("Tips are unavailable right now. Try again later.")}</p></Card>
+        : self ? <Card><p role="alert" className={styles.note}>{c("You can't tip yourself.")}</p></Card> : <>
         {usdcMode ? harnessUsdc === null && harnessBalance === null ? <AvailableWalletBalance headless asset="USDC" onBalance={captureBalance} onUsdc={captureUsdc} /> : null
           : harnessBalance === null ? <AvailableWalletBalance headless marketPrices={prices} onBalance={captureBalance} /> : null}
         {walletEmpty ? <Card><EmptyState art="wallet" small title={c("Your wallet is empty")} line={c("Add money to tip.")} /></Card>
@@ -355,9 +365,9 @@ export default function TipScreen({ handle, address, sendAsset = "XLM", harnessB
       </>}
       {error ? <p role="alert" className={styles.error}>{error}</p> : null}
     </div>
-    {!unresolved && !self ? <CtaBar>
+    {!unresolved && !self && !tipsUnavailable ? <CtaBar>
       {walletEmpty ? <WalletButton chevron onClick={() => router.push("/topup")}>{c("Add money")}</WalletButton>
-        : <WalletButton chevron disabled={pending || !valid || !mineChecked} busy={pending && !review} onClick={() => reviewTip()}>{c("Review tip")}</WalletButton>}
+        : <WalletButton chevron disabled={pending || !valid || !mineChecked || !ownerChecked} busy={pending && !review} onClick={() => reviewTip()}>{c("Review tip")}</WalletButton>}
     </CtaBar> : null}
     <WalletSheet open={!!review && !phase} title={c("Review tip")} onClose={closeReview} closeDisabled={pending}>
       {review ? <div className={styles.review} data-testid="tip-review">
@@ -385,7 +395,7 @@ export default function TipScreen({ handle, address, sendAsset = "XLM", harnessB
             aria-describedby="tip-show-username-state" onChange={event => { setShowName(event.target.checked); reviewTip(event.target.checked, review); }} />
           <span><label htmlFor="tip-show-username"><strong>{mine ? c("Show @{name} on this tip", { name: mine }) : c("Show my @username on this tip")}</strong></label>
             <small id="tip-show-username-state" role="status">{mine ? review.showUsername ? c("On: your @username and profile photo show in @{handle}’s public tips.", { handle })
-              : c("Off: you appear as Anonymous.") : <>{c("You appear as Anonymous.")}{" "}
+              : c("Shown as Anonymous in Salapi. Stellar transactions are public.") : <>{c("Shown as Anonymous in Salapi. Stellar transactions are public.")}{" "}
               <Link className={styles.claim} href={`/username?${new URLSearchParams({ next: `${profile}/tip` })}`}>{c("Claim a username to show it.")}</Link></>}</small></span>
         </div>
         <p className={styles.expiry}>{c("This review expires in 2 minutes. If it expires, review the tip again.")}</p>

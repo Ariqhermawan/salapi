@@ -27,7 +27,8 @@ async function readTips(wallet: string, before: string | null): Promise<Organize
   return parseOrganizerTipsPage(await response.json());
 }
 
-export default function OrganizerTipsSection({ wallet, handle }: { wallet: string; handle: string }) {
+/** `onAvailability`: whether tips can be told apart now (the history read answered). The profile offers Tip only then. */
+export default function OrganizerTipsSection({ wallet, handle, onAvailability }: { wallet: string; handle: string; onAvailability?: (ready: boolean) => void }) {
   const { locale } = useT();
   const c = organizerProfileCopy(locale);
   const [page, setPage] = useState<Loaded | null | "hidden">(null);
@@ -39,6 +40,7 @@ export default function OrganizerTipsSection({ wallet, handle }: { wallet: strin
     let active = true;
     void Promise.all([readTips(wallet, null).catch((): OrganizerTipsPage => ({ ok: false, code: "unavailable" })), sessionOwnerId()]).then(([first, owner]) => {
       if (!active) return;
+      onAvailability?.(first.ok);
       if (!first.ok) { setPage("hidden"); return; }
       // The tip this tab just confirmed is listed at once, for the account that made it (PR #204's pattern).
       let just: OrganizerTipRow | null = null;
@@ -46,7 +48,7 @@ export default function OrganizerTipsSection({ wallet, handle }: { wallet: strin
       setPage(withJustTipped(first, just));
     });
     return () => { active = false; };
-  }, [wallet]);
+  }, [wallet, onAvailability]);
 
   const loadMore = useCallback(async () => {
     if (!page || page === "hidden" || !page.nextCursor || loadingMore) return;

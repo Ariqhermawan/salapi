@@ -33,8 +33,10 @@ export const ORGANIZER_TIP_COPY = {
   "Show @{name} on this tip": ["Ipakita ang @{name} sa tip na ito", "Tampilkan @{name} di tip ini", "Hiện @{name} trên lượt tip này"],
   "Show my @username on this tip": ["Ipakita ang @username ko sa tip na ito", "Tampilkan @username-ku di tip ini", "Hiện @username của tôi trên lượt tip này"],
   "On: your @username and profile photo show in @{handle}’s public tips.": ["Kapag naka-on: makikita ang @username at larawan ng profile mo sa mga pampublikong tip ni @{handle}.", "Jika dicentang: @username dan foto profilmu tampil di daftar tip publik @{handle}.", "Khi bật: @username và ảnh hồ sơ của bạn hiện trong danh sách tip công khai của @{handle}."],
-  "Off: you appear as Anonymous.": ["Kapag naka-off: lalabas kang Anonimo.", "Jika tidak dicentang: kamu tampil sebagai Anonim.", "Khi tắt: bạn hiện là Ẩn danh."],
-  "You appear as Anonymous.": ["Lalabas kang Anonimo.", "Kamu tampil sebagai Anonim.", "Bạn hiện là Ẩn danh."],
+  // Honest about what Anonymous means: Salapi names nobody, but the transfer itself is public on Stellar.
+  "Shown as Anonymous in Salapi. Stellar transactions are public.": ["Ipinapakita bilang Anonimo sa Salapi. Pampubliko ang mga transaksyon sa Stellar.", "Ditampilkan sebagai Anonim di Salapi. Transaksi Stellar bersifat publik.", "Hiển thị là Ẩn danh trong Salapi. Giao dịch trên Stellar là công khai."],
+  "Tips are unavailable right now. Try again later.": ["Hindi available ang mga tip ngayon. Subukan muli mamaya.", "Tip sedang tidak tersedia. Coba lagi nanti.", "Hiện chưa thể tặng tip. Hãy thử lại sau."],
+  "I checked my wallet history. Clear this notice": ["Nasuri ko na ang history ng wallet ko. Alisin ang paalalang ito", "Saya sudah memeriksa riwayat dompet. Hapus pemberitahuan ini", "Tôi đã kiểm tra lịch sử ví. Xóa thông báo này"],
   "Claim a username to show it.": ["Kumuha ng username para maipakita ito.", "Klaim username untuk menampilkannya.", "Hãy nhận tên người dùng để hiển thị."],
   "Checking your username…": ["Sinusuri ang username mo…", "Memeriksa username-mu…", "Đang kiểm tra tên người dùng của bạn…"],
   "Close": ["Isara", "Tutup", "Đóng"],

@@ -20,7 +20,7 @@ import * as usdcSpend from "../lib/usdc-spend-check.ts";
 import * as sendAsset from "../lib/send-asset.ts";
 import { confirmationIntentDigest } from "../lib/confirmation-intent.ts";
 
-type Result = { ok: boolean; error?: string; hash?: string; pending?: boolean; value?: unknown; amountStroops?: string; recipient?: string; feeStroops?: string; link?: string; notificationSaved?: boolean; code?: string; reason?: string; spendableStroops?: string | null; reserveStroops?: string | null; limitStroops?: string | null; asset?: string; amountUnits?: string; availableUnits?: string; intentId?: string };
+type Result = { ok: boolean; error?: string; hash?: string; pending?: boolean; value?: unknown; amountStroops?: string; recipient?: string; feeStroops?: string; link?: string; notificationSaved?: boolean; code?: string; reason?: string; spendableStroops?: string | null; reserveStroops?: string | null; limitStroops?: string | null; asset?: string; amountUnits?: string; availableUnits?: string; intentId?: string; tipId?: string | null };
 type Signer = { publicKey: string; secret: string; demo: boolean };
 type Row = { public_key: string; secret_cipher?: string };
 type Read = { data: Row | null; error?: object | null };
@@ -347,12 +347,15 @@ function actionsSetup(options: { result?: Result; preview?: boolean; reveal?: bo
   /** This wallet's USDC line on each balance read (null: the line could not be read, so the field is left out). */
   usdcSequence?: (UsdcLine | null)[];
   /** The recipient's USDC line on each Horizon read (null: 404, the account never existed). */
-  recipientSequence?: RecipientLine[] } = {}) {
+  recipientSequence?: RecipientLine[];
+  /** Organizer tips: the row write fails (a missing table or a database error). */
+  tipRecordFails?: boolean } = {}) {
   const calls = { signers: 0, sends: 0, status: 0, transferArgs: null as unknown[] | null,
     intentCreates: 0, intentConsumes: 0, prepared: 0, preparedSubmissions: 0,
     preparedXdr: null as string | null, preparedArgs: null as unknown[] | null, submittedArgs: null as unknown[] | null,
     invocations: [] as { contract: string; method: string; args: unknown[] }[], spendingReads: 0,
-    usernameCache: [] as unknown[][], registryReads: 0, balanceReads: 0, recipientReads: 0, intentPayloads: [] as unknown[] };
+    usernameCache: [] as unknown[][], registryReads: 0, balanceReads: 0, recipientReads: 0, intentPayloads: [] as unknown[],
+    tipRecords: [] as unknown[] };
   const confirmationId = "11111111-1111-4111-8111-111111111111";
   const ownerId = "00000000-0000-4000-8000-000000000001";
   const confirmationWallet = { ownerId, address: arisanSender };
@@ -459,6 +462,7 @@ function actionsSetup(options: { result?: Result; preview?: boolean; reveal?: bo
       },
     }),
     "@/lib/spend-check": spendCheck,
+    "@/lib/server/organizerTips": { async recordOrganizerTip(input: unknown) { calls.tipRecords.push(input); if (options.tipRecordFails) throw Error("relation \"organizer_tips\" does not exist"); return { id: confirmationId }; } },
     "@/lib/server/arisanGatherings": { saveArisanGathering: async () => ({ ok: true }), notifyArisanScheduleUpdate: async () => ({ ok: true, notifiedMembers: 2 }) },
     "@/lib/money": money, "@/lib/arisan-gatherings": { validArisanMapsUrl: () => true }, "./disaster-actions": {}, "@/lib/supabase/env": { supabaseConfigured: () => options.supabase ?? true }, "@/lib/supabase/admin": {},
     // Arisan open reproduces the dormant create/join path; production closes it (3 Dec 2026).
@@ -1195,6 +1199,27 @@ test("a tip confirms only as the same tip: never as a plain Send, never with ano
     assert.equal(calls.preparedSubmissions, ok ? 1 : 0, label);
     if (!ok) { assert.equal(calls.signers, 0, label); assert.equal(result.error, "The saved transfer details are invalid. Review the transaction again.", label); }
   }
+  // Confirm records a confirmed tip on the server, under the reviewed intent's id; a plain Send records nothing.
+  const recorded = actionsSetup({ recipient: sendRecipient, result: { ok: true, hash } });
+  await recorded.api.prepareUsernameSend("jamamam", "3595427709", sendRecipient, tipContextFor(sendRecipient, false));
+  const tipped = await recorded.api.confirmUsernameSend(sendIntent, undefined, tipContextFor(sendRecipient, false));
+  assert.equal(tipped.tipId, sendIntent);
+  assert.deepEqual(plain(recorded.calls.tipRecords), [{ intentId: sendIntent, ownerId: "00000000-0000-4000-8000-000000000001", tipperWallet: arisanSender,
+    organizerWallet: sendRecipient, asset: "XLM", amountUnits: "3595427709", showUsername: false, transactionHash: hash }]);
+  // The row write failing (the migration missing, an insert error) never fails the confirmed tip.
+  const failing = actionsSetup({ recipient: sendRecipient, result: { ok: true, hash }, tipRecordFails: true });
+  await failing.api.prepareUsernameSend("jamamam", "100", sendRecipient, tipContextFor(sendRecipient));
+  const kept = await failing.api.confirmUsernameSend(sendIntent, undefined, tipContextFor(sendRecipient));
+  assert.equal(kept.ok, true); assert.equal(kept.tipId, null);
+  // Pending: nothing is recorded here (the reconcile does it once Stellar confirms the reviewed hash).
+  const pending = actionsSetup({ recipient: sendRecipient });
+  await pending.api.prepareUsernameSend("jamamam", "100", sendRecipient, tipContextFor(sendRecipient));
+  assert.equal((await pending.api.confirmUsernameSend(sendIntent, undefined, tipContextFor(sendRecipient))).pending, true);
+  assert.deepEqual(pending.calls.tipRecords, []);
+  const sendOnly = actionsSetup({ recipient: sendRecipient, result: { ok: true, hash } });
+  await sendOnly.api.prepareUsernameSend("jamamam", "100", sendRecipient);
+  const sent = await sendOnly.api.confirmUsernameSend(sendIntent);
+  assert.equal("tipId" in plain(sent), false); assert.deepEqual(sendOnly.calls.tipRecords, []);
   // A saved tip whose context was edited after review (as a tampered row would look) no longer matches the reviewed tip.
   const tampered = actionsSetup({ recipient: sendRecipient, result: { ok: true, hash } });
   await tampered.api.prepareUsernameSend("jamamam", "100", sendRecipient, tipContextFor(sendRecipient, false));

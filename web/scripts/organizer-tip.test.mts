@@ -40,7 +40,7 @@ const intentId = "11111111-1111-4111-8111-111111111111";
 test("the organizer profile's button is Tip, opens the tip flow (not a cause), and is hidden on your own profile and without a wallet", () => {
   const screen = read("../components/screens/OrganizerProfileScreen.tsx");
   assert.match(screen, /\{tipHref && <Link className=\{styles\.donate\} href=\{tipHref\} data-testid="organizer-tip">\{c\("Tip"\)\}<\/Link>\}/);
-  assert.match(screen, /const tipHref = preview \|\| !address \|\| ownProfile \? null/);
+  assert.match(screen, /const tipHref = preview \|\| !address \|\| ownProfile \|\| !tipsReady \? null/);
   // A guest goes to sign-in and comes back to this profile; everyone else opens /organizer/<handle>/tip.
   assert.match(screen, /follow\.viewer === "guest" \? `\/signin\?\$\{new URLSearchParams\(\{ next: `\/organizer\/\$\{handle\}` \}\)\}` : `\/organizer\/\$\{handle\}\/tip`/);
   assert.doesNotMatch(screen, /c\("Donate"\)|causeV2DonatePath|causeV1DonationPath|current\?\.donate/);
@@ -104,7 +104,7 @@ test("the tip context is exactly a kind, the organizer wallet and the display ch
 });
 
 type ActionCalls = { prepare: unknown[][]; confirm: unknown[][]; record: unknown[]; status: string[]; consumed: unknown[][] };
-function tipActions(options: { handle?: string | null; confirm?: unknown; status?: unknown; intent?: unknown; preparedHash?: string | null; record?: unknown } = {}) {
+function tipActions(options: { handle?: string | null; confirm?: unknown; status?: unknown; intent?: unknown; preparedHash?: string | null; record?: unknown; ready?: boolean } = {}) {
   const calls: ActionCalls = { prepare: [], confirm: [], record: [], status: [], consumed: [] };
   const api = load<{
     prepareOrganizerTip(...args: unknown[]): Promise<Record<string, unknown>>;
@@ -114,19 +114,19 @@ function tipActions(options: { handle?: string | null; confirm?: unknown; status
     "./actions": {
       async myHandle() { return options.handle === undefined ? "reader" : options.handle; },
       async prepareUsernameSend(...args: unknown[]) { calls.prepare.push(args); return { ok: true, intentId, recipient: organizer, amountStroops: "50000000", feeStroops: "100", sender: tipper }; },
-      async confirmUsernameSend(...args: unknown[]) { calls.confirm.push(args); return options.confirm ?? { ok: true, to: organizer, hash, link: `https://x/${hash}`, amountStroops: "50000000" }; },
+      async confirmUsernameSend(...args: unknown[]) { calls.confirm.push(args); return options.confirm ?? { ok: true, to: organizer, hash, link: `https://x/${hash}`, amountStroops: "50000000", tipId: intentId }; },
       async checkSubmittedTransaction(value: string) { calls.status.push(value); return options.status ?? { ok: true, hash: value, link: `https://x/${value}` }; },
     },
     "@/lib/server/confirmationIntent": {
-      async getConfirmationWallet() { return { ownerId: owner, address: tipper }; },
       async readConsumedConfirmationIntent(...args: unknown[]) { calls.consumed.push(args); return options.intent === undefined ? {
         id: intentId, ownerId: owner, walletAddress: tipper, transactionXdr: "saved-xdr", feeStroops: "100",
         payload: { network: "Testnet", username: "readers_club", sender: tipper, recipient: organizer, amountStroops: "50000000", context: tip.tipContext(organizer, false) },
       } : options.intent; },
     },
     "@/lib/server/organizerTips": {
+      async organizerTipsReady() { return options.ready ?? true; },
       preparedTransactionHash: (xdr: string) => xdr === "saved-xdr" ? (options.preparedHash === undefined ? hash : options.preparedHash) : null,
-      async recordOrganizerTip(input: unknown) { calls.record.push(input); return options.record === undefined ? { id: "22222222-2222-4222-8222-222222222222" } : options.record; },
+      async recordOrganizerTip(input: unknown) { calls.record.push(input); return options.record === undefined ? { id: intentId } : options.record; },
     },
     "@/lib/organizer-tip": tip,
   });
@@ -142,6 +142,10 @@ test("a tip review passes the tip context, with the organizer as the reviewed re
   const nameless = tipActions({ handle: null });
   assert.equal((await nameless.api.prepareOrganizerTip("readers_club", "50000000", organizer, true)).showUsername, false);
   assert.deepEqual(plain(nameless.calls.prepare[0][3]), { kind: "tip", organizerWallet: organizer, showUsername: false });
+  // While tips cannot be told apart (the migration missing, the saved reviews unreadable), no tip is prepared at all.
+  const closed = tipActions({ ready: false });
+  assert.equal((await closed.api.prepareOrganizerTip("readers_club", "50000000", organizer, false)).code, "tips_unavailable");
+  assert.deepEqual(closed.calls.prepare, []);
   // Bad input prepares nothing.
   for (const args of [["readers_club", "1", "G-not", true], ["readers_club", "1", organizer, "yes"], [null, "1", organizer, true]]) {
     const bad = tipActions();
@@ -150,32 +154,22 @@ test("a tip review passes the tip context, with the organizer as the reviewed re
   }
 });
 
-test("a tip row is written only after the transfer is confirmed, from the confirmed transfer, once per hash", async () => {
+test("Confirm records the tip on the server (app/actions.ts): this action only checks the tip and passes its id through", async () => {
   const { api, calls } = tipActions();
   const result = await api.confirmOrganizerTip(intentId, "XLM", organizer, false);
   assert.deepEqual(plain(calls.confirm), [[intentId, "XLM", { kind: "tip", organizerWallet: organizer, showUsername: false }]]);
-  assert.deepEqual(plain(calls.record), [{ ownerId: owner, tipperWallet: tipper, organizerWallet: organizer, asset: "XLM", amountUnits: "50000000",
-    showUsername: false, transactionHash: hash }]);
-  assert.equal(result.tipId, "22222222-2222-4222-8222-222222222222");
-  // USDC: the exact units, as USDC.
-  const usdc = tipActions({ confirm: { ok: true, asset: "USDC", to: organizer, hash, link: "x", amountUnits: "50000000" } });
-  await usdc.api.confirmOrganizerTip(intentId, "USDC", organizer, true);
-  assert.equal((usdc.calls.record[0] as { asset: string }).asset, "USDC");
-  // Pending, refused or failed: nothing is recorded.
-  for (const answer of [{ ok: false, pending: true, hash, link: "x", error: "Pending" }, { ok: false, error: "Rejected" },
-    { ok: false, code: "insufficient_balance", error: "Low" }]) {
-    const h = tipActions({ confirm: answer });
-    assert.equal((await h.api.confirmOrganizerTip(intentId, "XLM", organizer, true)).ok, false);
-    assert.deepEqual(h.calls.record, [], JSON.stringify(answer));
-  }
-  // A transfer that went somewhere else is never recorded as this organizer's tip.
-  const elsewhere = tipActions({ confirm: { ok: true, to: tipper, hash, link: "x", amountStroops: "1" } });
+  assert.equal(result.tipId, intentId);
+  assert.deepEqual(calls.record, [], "never a second write from the client-facing action");
+  // The record lives inside confirmUsernameSend, after a confirmed submission only.
+  const actions = read("../app/actions.ts");
+  const confirm = actions.slice(actions.indexOf("export async function confirmUsernameSend"), actions.indexOf("export async function cancelUsernameSend"));
+  assert.ok(confirm.indexOf("if (result.ok) {") < confirm.indexOf("recordOrganizerTip("));
+  assert.match(confirm, /recordOrganizerTip\(\{ intentId: intent\.id, ownerId: intent\.ownerId/);
+  // A transfer that went somewhere else never carries a tip id; failures pass through untouched.
+  const elsewhere = tipActions({ confirm: { ok: true, to: tipper, hash, link: "x", amountStroops: "1", tipId: intentId } });
   assert.equal((await elsewhere.api.confirmOrganizerTip(intentId, "XLM", organizer, true)).tipId, null);
-  assert.deepEqual(elsewhere.calls.record, []);
-  // A record that fails leaves the confirmed transfer confirmed.
-  const failed = tipActions({ record: null });
-  const kept = await failed.api.confirmOrganizerTip(intentId, "XLM", organizer, true);
-  assert.equal(kept.ok, true); assert.equal(kept.tipId, null);
+  const pending = tipActions({ confirm: { ok: false, pending: true, hash, link: "x", error: "Pending" } });
+  assert.equal((await pending.api.confirmOrganizerTip(intentId, "XLM", organizer, true)).pending, true);
   for (const args of [[intentId, "EURC", organizer, true], [intentId, "XLM", "G", true], [intentId, "XLM", organizer, "no"]]) {
     const bad = tipActions();
     assert.equal((await bad.api.confirmOrganizerTip(...args)).ok, false);
@@ -186,9 +180,9 @@ test("a tip row is written only after the transfer is confirmed, from the confir
 test("a pending tip is recorded by the read-only reconcile only when Stellar confirms the exact reviewed transaction", async () => {
   const { api, calls } = tipActions();
   const result = await api.checkSubmittedOrganizerTip(intentId, hash);
-  assert.equal(result.ok, true); assert.equal(result.tipId, "22222222-2222-4222-8222-222222222222");
+  assert.equal(result.ok, true); assert.equal(result.tipId, intentId);
   assert.deepEqual(plain(calls.consumed), [[intentId, "username_send"]]);
-  assert.deepEqual(plain(calls.record), [{ ownerId: owner, tipperWallet: tipper, organizerWallet: organizer, asset: "XLM", amountUnits: "50000000",
+  assert.deepEqual(plain(calls.record), [{ intentId, ownerId: owner, tipperWallet: tipper, organizerWallet: organizer, asset: "XLM", amountUnits: "50000000",
     showUsername: false, transactionHash: hash }]);
   // Still pending, or failed: nothing recorded.
   for (const status of [{ ok: false, pending: true, hash, error: "Pending" }, { ok: false, error: "Failed" }]) {
@@ -213,31 +207,45 @@ test("a pending tip is recorded by the read-only reconcile only when Stellar con
 // ── The server module: records, the public history and Activity ────────────────────────────────────────────────────
 
 type Row = Record<string, unknown>;
-function tipServer(options: { rows?: Row[]; totals?: Row[]; error?: boolean; existing?: Row | null; handles?: Map<string, string>; configured?: boolean } = {}) {
-  const calls = { upserts: [] as unknown[][], filters: [] as unknown[][], or: [] as string[], handleReads: [] as string[][], selects: [] as string[] };
+type ServerOptions = { rows?: Row[]; totals?: Row[]; error?: boolean; tipsError?: boolean; intentsError?: boolean; upsertError?: boolean;
+  intents?: Row[]; existing?: Row | null; handles?: Map<string, string>; configured?: boolean };
+/** The value of a PostgREST column path ("wallet_address", "payload->>recipient", "payload->context->>kind") in a row. */
+function column(row: Row, path: string): unknown {
+  return path.split(/->>?/).reduce<unknown>((value, key) => value && typeof value === "object" ? (value as Row)[key] : undefined, row);
+}
+function tipServer(options: ServerOptions = {}) {
+  const calls = { upserts: [] as unknown[][], filters: [] as unknown[][], or: [] as string[], handleReads: [] as string[][], selects: [] as string[], intentReads: 0 };
   const admin = {
     from(table: string) {
-      assert.equal(table, "organizer_tips");
-      const filters: unknown[] = [];
+      assert.ok(table === "organizer_tips" || table === "wallet_confirmation_intents", table);
+      const intents = table === "wallet_confirmation_intents";
+      const filters: unknown[][] = [];
       let columns = "";
       const answer = () => {
         calls.filters.push(filters);
-        if (options.error) return { data: null, error: { code: "42P01" } };
+        if (intents) {
+          calls.intentReads++;
+          if (options.error || options.intentsError) return { data: null, error: { code: "unavailable" } };
+          const data = (options.intents ?? []).filter(row => filters.every(([kind, path, value]) => kind === "eq" ? column(row, path as string) === value
+            : kind === "in" ? (value as unknown[]).includes(column(row, path as string)) : kind === "not" ? column(row, path as string) !== null : true));
+          return { data, error: null, count: data.length };
+        }
+        if (options.error || options.tipsError) return { data: null, error: { code: "42P01" } };
         if (columns === "asset, amount_units") return { data: options.totals ?? options.rows ?? [], error: null };
-        if (filters.some(filter => Array.isArray(filter) && filter[0] === "in")) return { data: options.rows ?? [], error: null };
         return { data: options.rows ?? [], error: null };
       };
       const chain: Record<string, unknown> = {
         select(value: string) { columns = value; calls.selects.push(value); return chain; },
-        eq(column: string, value: unknown) { filters.push([column, value]); return chain; },
-        in(column: string, value: unknown) { filters.push(["in", column, value]); return chain; },
+        eq(path: string, value: unknown) { filters.push(["eq", path, value]); return chain; },
+        in(path: string, value: unknown) { filters.push(["in", path, value]); return chain; },
+        not(path: string) { filters.push(["not", path]); return chain; },
         or(value: string) { calls.or.push(value); return chain; },
         order() { return chain; },
         limit(value: number) { filters.push(["limit", value]); return chain; },
         abortSignal() { return chain; },
         then(resolve: (value: unknown) => unknown, reject: (error: unknown) => unknown) { return Promise.resolve(answer()).then(resolve, reject); },
-        async maybeSingle() { return options.error ? { data: null, error: { code: "x" } } : { data: options.existing === undefined ? { id: "33333333-3333-4333-8333-333333333333", organizer_wallet: organizer, tipper_wallet: tipper } : options.existing, error: null }; },
-        upsert(row: unknown, opts: unknown) { calls.upserts.push([row, opts]); return { abortSignal: async () => options.error ? { error: { code: "42P01" } } : { error: null } }; },
+        async maybeSingle() { return options.error || options.tipsError ? { data: null, error: { code: "x" } } : { data: options.existing === undefined ? { id: "33333333-3333-4333-8333-333333333333", organizer_wallet: organizer, tipper_wallet: tipper } : options.existing, error: null }; },
+        upsert(row: unknown, opts: unknown) { calls.upserts.push([row, opts]); return { abortSignal: async () => options.error || options.tipsError || options.upsertError ? { error: { code: "42P01" } } : { error: null } }; },
       };
       return chain;
     },
@@ -245,7 +253,8 @@ function tipServer(options: { rows?: Row[]; totals?: Row[]; error?: boolean; exi
   const api = load<{
     recordOrganizerTip(input: unknown): Promise<{ id: string } | null>;
     readOrganizerTipsPage(wallet: unknown, before?: string | null): Promise<tip.OrganizerTipsPage>;
-    attachOrganizerTips(wallet: string, items: WalletActivityItem[]): Promise<{ items: WalletActivityItem[]; anonymous: Set<string> }>;
+    organizerTipsReady(): Promise<boolean>;
+    attachOrganizerTips(wallet: string, items: WalletActivityItem[], ownerId?: string | null): Promise<{ items: WalletActivityItem[]; withheld: Set<string> }>;
     preparedTransactionHash(xdr: string): string | null;
   }>("../lib/server/organizerTips.ts", {
     "server-only": {}, "@stellar/stellar-sdk": sdk, "@/lib/local-preview": { isLocalPreview: false },
@@ -256,25 +265,39 @@ function tipServer(options: { rows?: Row[]; totals?: Row[]; error?: boolean; exi
   return { api, calls };
 }
 
-const record = { ownerId: owner, tipperWallet: tipper, organizerWallet: organizer, asset: "XLM", amountUnits: "50000000", showUsername: true, transactionHash: hash };
+const record = { intentId, ownerId: owner, tipperWallet: tipper, organizerWallet: organizer, asset: "XLM", amountUnits: "50000000", showUsername: true, transactionHash: hash };
 
-test("a confirmed tip is written once per transaction hash (on conflict do nothing), and a missing table only answers null", async () => {
+test("a confirmed tip is written once per transaction hash (on conflict do nothing) under its review's id, and a missing table only answers null", async () => {
   const { api, calls } = tipServer();
   assert.deepEqual(plain(await api.recordOrganizerTip(record)), { id: "33333333-3333-4333-8333-333333333333" });
   const [row, opts] = calls.upserts[0] as [Row, Row];
   assert.deepEqual(plain(opts), { onConflict: "transaction_hash", ignoreDuplicates: true });
+  assert.equal(row.id, intentId, "the row id is the reviewed intent's id");
   assert.equal(row.transaction_hash, hash); assert.equal(row.tipper_owner_id, owner); assert.equal(row.show_username, true);
   assert.equal(row.amount_units, "50000000"); assert.equal(row.asset, "XLM"); assert.equal(row.organizer_wallet, organizer);
   // A repeat answers the existing row; a row for another tip under this hash is never claimed.
   assert.equal(await tipServer({ existing: { id: "x", organizer_wallet: tipper, tipper_wallet: organizer } }).api.recordOrganizerTip(record), null);
-  assert.equal(await tipServer({ error: true }).api.recordOrganizerTip(record), null, "until the migration is applied");
+  assert.equal(await tipServer({ tipsError: true }).api.recordOrganizerTip(record), null, "until the migration is applied");
+  assert.equal(await tipServer({ upsertError: true }).api.recordOrganizerTip(record), null, "an insert failure");
   assert.equal(await tipServer({ configured: false }).api.recordOrganizerTip(record), null);
-  for (const bad of [{ ...record, transactionHash: "x" }, { ...record, tipperWallet: organizer }, { ...record, asset: "EURC" },
+  for (const bad of [{ ...record, transactionHash: "x" }, { ...record, tipperWallet: organizer }, { ...record, asset: "EURC" }, { ...record, intentId: "x" },
     { ...record, amountUnits: "0" }, { ...record, amountUnits: "1.5" }, { ...record, ownerId: "me" }, { ...record, showUsername: "yes" }]) {
     const h = tipServer();
     assert.equal(await h.api.recordOrganizerTip(bad), null, JSON.stringify(bad));
     assert.deepEqual(h.calls.upserts, []);
   }
+});
+
+test("tips are offered only while both the tips table and the saved reviews can be read", async () => {
+  assert.equal(await tipServer().api.organizerTipsReady(), true);
+  assert.equal(await tipServer({ tipsError: true }).api.organizerTipsReady(), false, "migration missing");
+  assert.equal(await tipServer({ intentsError: true }).api.organizerTipsReady(), false, "saved reviews unreadable");
+  assert.equal(await tipServer({ configured: false }).api.organizerTipsReady(), false);
+  // The history (and with it the profile's Tip button) needs both too.
+  assert.deepEqual(plain(await tipServer({ intentsError: true }).api.readOrganizerTipsPage(organizer)), { ok: false, code: "unavailable" });
+  const profile = read("../components/screens/OrganizerProfileScreen.tsx");
+  assert.match(profile, /const tipHref = preview \|\| !address \|\| ownProfile \|\| !tipsReady \? null/);
+  assert.match(read("../app/organizer/[username]/tip/page.tsx"), /if \(!await organizerTipsReady\(\)\) return <TipScreen handle=\{handle\} address=\{resolved\} unavailable \/>;/);
 });
 
 const storedRows: Row[] = [
@@ -327,7 +350,7 @@ test("the history is newest first, paginated by a checked cursor, and hidden (un
   for (const bad of ["x", "2026-12-05_nope", `${at.confirmed_at}_${at.id}),or(id.gt.0`, "1".repeat(200)])
     assert.deepEqual(plain(await tipServer().api.readOrganizerTipsPage(organizer, bad)), { ok: false, code: "invalid" }, bad);
   assert.deepEqual(plain(await tipServer().api.readOrganizerTipsPage("not-a-wallet")), { ok: false, code: "invalid" });
-  assert.deepEqual(plain(await tipServer({ error: true }).api.readOrganizerTipsPage(organizer)), { ok: false, code: "unavailable" });
+  assert.deepEqual(plain(await tipServer({ tipsError: true }).api.readOrganizerTipsPage(organizer)), { ok: false, code: "unavailable" });
   // The public route answers 503 for "unavailable", 400 for bad input, and accepts no other query.
   const route = read("../app/api/public/organizer-tips/[wallet]/route.ts");
   assert.match(route, /status: page\.code === "invalid" \? 400 : 503/);
@@ -349,7 +372,7 @@ test("totals add up per asset, and the tip just made is listed at once for its a
   const storage = { getItem: (key: string) => store.get(key) ?? null, setItem: (key: string, value: string) => { store.set(key, value); },
     removeItem: (key: string) => { store.delete(key); } };
   const now = Date.parse("2026-12-05T10:05:00Z");
-  const entry = { ownerId: owner, organizerWallet: organizer, transactionHash: hash, tipId: "66666666-6666-4666-8666-666666666666",
+  const entry = { intentId: "66666666-6666-4666-8666-666666666666", ownerId: owner, organizerWallet: organizer, transactionHash: hash, tipId: "66666666-6666-4666-8666-666666666666",
     tipper: null, asset: "USDC" as const, amountUnits: "50000000", confirmedAt: "2026-12-05T10:04:00.000Z" };
   tip.rememberOrganizerTip(storage, entry);
   assert.equal(tip.takeOrganizerTip(storage, organizer, "00000000-0000-4000-8000-000000000009", now), null, "another account never sees it");
@@ -364,6 +387,14 @@ test("totals add up per asset, and the tip just made is listed at once for its a
   assert.deepEqual(shown.totals, { count: 2, xlmStroops: "10", usdcUnits: "50000000", partial: false });
   assert.equal(shown.tips[0].id, entry.tipId);
   assert.equal(tip.withJustTipped(shown, row), shown, "the server's row (same id) is never counted twice");
+  // An Anonymous server row has no hash: the review id (the row id) is what matches it, even when Confirm's write failed.
+  const unrecorded = { ...entry, tipId: null };
+  tip.rememberOrganizerTip(storage, unrecorded);
+  const local = tip.takeOrganizerTip(storage, organizer, owner, now)!;
+  assert.equal(local.id, entry.intentId);
+  const serverRow = { id: entry.intentId, tipper: null, asset: "USDC" as const, amountUnits: "50000000", confirmedAt: entry.confirmedAt, transactionHash: null };
+  const withServer = { ...page, tips: [serverRow], totals: { ...page.totals, count: 2, usdcUnits: "50000000" } };
+  assert.equal(tip.withJustTipped(withServer, local), withServer, "never counted twice");
   // Too old: not listed.
   tip.rememberOrganizerTip(storage, entry);
   assert.equal(tip.takeOrganizerTip(storage, organizer, owner, now + tip.JUST_TIPPED_MAX_AGE_MS + 120_000), null);
@@ -374,23 +405,34 @@ test("totals add up per asset, and the tip just made is listed at once for its a
 const item = (overrides: Partial<WalletActivityItem>): WalletActivityItem => ({ id: "1:sac-0", hash, createdAt: "2026-12-05T10:00:00Z", direction: "sent",
   amountStroops: "50000000", asset: XLM_ACTIVITY_ASSET, fee: { status: "unavailable" }, counterparty: organizer, kind: "soroban-transfer", ...overrides });
 
+/** A real prepared transaction from `source`, so the server computes the same hash Horizon reports for it. */
+function preparedFrom(source: string, sequence: string) {
+  const transaction = new sdk.TransactionBuilder(new sdk.Account(source, sequence), { fee: "100", networkPassphrase: sdk.Networks.TESTNET })
+    .addOperation(sdk.Operation.payment({ destination: organizer, asset: sdk.Asset.native(), amount: "1" })).setTimeout(0).build();
+  return { xdr: transaction.toXDR(), hash: Buffer.from(transaction.hash()).toString("hex") };
+}
+const shyTx = preparedFrom(shy, "7");
+const shyIntentId = "77777777-7777-4777-8777-777777777777";
+const shyOwner = "00000000-0000-4000-8000-000000000007";
+/** The consumed review of shy's Anonymous $7 USDC tip to the organizer. */
+const shyIntent = { id: shyIntentId, owner_id: shyOwner, wallet_address: shy, action: "username_send", consumed_at: "2026-12-05T09:59:00Z",
+  transaction_xdr: shyTx.xdr, payload: { network: "Testnet", username: "readers_club", sender: shy, recipient: organizer, asset: "USDC",
+    amountUnits: "70000000", context: { kind: "tip", organizerWallet: organizer, showUsername: false } } };
+const shyTip = item({ id: "2:sac-0", hash: shyTx.hash, direction: "received", counterparty: shy, asset: USDC_ACTIVITY_ASSET, amountStroops: "70000000",
+  fee: { status: "available", amountStroops: "100", payer: shy, paidByWallet: false, transactionHash: shyTx.hash, feeBump: false } });
+/** A plain transfer from the same person, on the same page: their name may show there, never on the tip. */
+const shyPlain = item({ id: "3:sac-0", hash: otherHash, direction: "received", counterparty: shy, amountStroops: "1" });
+const shyRow = { id: shyIntentId, transaction_hash: shyTx.hash, organizer_wallet: organizer, tipper_wallet: shy, asset: "USDC", amount_units: "70000000", show_username: false };
+
 test("Activity says Tip to @organizer for the tipper and Tip from @x or Anonymous for the organizer", async () => {
-  const rows = [{ transaction_hash: hash, organizer_wallet: organizer, tipper_wallet: tipper, asset: "XLM", amount_units: "50000000", show_username: true },
-    { transaction_hash: otherHash, organizer_wallet: organizer, tipper_wallet: shy, asset: "USDC", amount_units: "70000000", show_username: false }];
-  const sent = await tipServer({ rows }).api.attachOrganizerTips(tipper, [item({}), item({ id: "2:sac-0", hash: otherHash })]);
+  const rows = [{ transaction_hash: hash, organizer_wallet: organizer, tipper_wallet: tipper, asset: "XLM", amount_units: "50000000", show_username: true }, shyRow];
+  const sent = await tipServer({ rows }).api.attachOrganizerTips(tipper, [item({}), item({ id: "2:sac-0", hash: otherHash })], owner);
   assert.deepEqual(plain(sent.items.map(row => row.tip ?? null)), [{ anonymous: false }, null], "only this wallet's own tip is marked");
-  const received = await tipServer({ rows }).api.attachOrganizerTips(organizer, [
-    item({ direction: "received", counterparty: tipper }),
-    item({ id: "2:sac-0", hash: otherHash, direction: "received", counterparty: shy, asset: USDC_ACTIVITY_ASSET, amountStroops: "70000000" }),
-    item({ id: "3:sac-0", hash: otherHash, direction: "received", counterparty: shy, amountStroops: "1" }),
-  ]);
+  assert.equal(sent.items[0].counterparty, organizer, "the tipper still sees @organizer");
+  const received = await tipServer({ rows, intents: [shyIntent] }).api.attachOrganizerTips(organizer, [
+    item({ direction: "received", counterparty: tipper }), shyTip, shyPlain]);
   assert.deepEqual(plain(received.items.map(row => row.tip ?? null)), [{ anonymous: false }, { anonymous: true }, null]);
-  // The Anonymous tipper's identity is left out of the organizer's page, unless they are named elsewhere on it.
-  assert.deepEqual([...received.anonymous], []);
-  const onlyTip = await tipServer({ rows }).api.attachOrganizerTips(organizer, [item({ id: "2:sac-0", hash: otherHash, direction: "received",
-    counterparty: shy, asset: USDC_ACTIVITY_ASSET, amountStroops: "70000000" })]);
-  assert.deepEqual([...onlyTip.anonymous], [shy]);
-  assert.deepEqual(plain((await tipServer({ error: true }).api.attachOrganizerTips(organizer, [item({})])).items[0].tip ?? null), null);
+  assert.deepEqual([...received.withheld], []);
 
   const tipped = item({ tip: { anonymous: false } });
   assert.equal(cardKindLabel(tipped, "en"), "Tip"); assert.equal(receiptTitle(tipped, "en"), "Tip");
@@ -398,12 +440,110 @@ test("Activity says Tip to @organizer for the tipper and Tip from @x or Anonymou
   assert.equal(cardKindLabel(item({}), "en"), "Sent", "a plain transfer is unchanged");
   assert.equal(anonymousTip(item({ direction: "received", tip: { anonymous: true } })), true);
   assert.equal(anonymousTip(item({ direction: "sent", tip: { anonymous: true } })), false, "the tipper still sees @organizer");
+});
+
+test("an Anonymous tip row carries no tipper wallet or fee payer, even when the same person is named elsewhere on the page", async () => {
+  const { items, withheld } = await tipServer({ rows: [shyRow], intents: [shyIntent] }).api.attachOrganizerTips(organizer, [shyTip, shyPlain]);
+  const [anonymous, plainRow] = items;
+  // Decided per row: the tip row has no address to look a name or photo up by, on any surface.
+  assert.equal(anonymous.counterparty, null);
+  assert.deepEqual(plain(anonymous.fee), { status: "unavailable" });
+  assert.ok(!JSON.stringify(anonymous).includes(shy));
+  // The plain transfer from the same wallet keeps it, so their name can show there and only there.
+  assert.equal(plainRow.counterparty, shy);
+  assert.deepEqual([...withheld], []);
+  // Every surface also checks the row itself, so a row that still carried the wallet would not be named either.
   const activity = read("../components/screens/ActivityScreen.tsx");
-  assert.match(activity, /const counterpartName = hiddenTipper \? r\("anonymousTipper"\)/);
+  assert.match(activity, /const counterpartIdentity = receipt\.counterparty && !hiddenTipper \?/);
   const detail = read("../components/screens/TransferActivityDetail.tsx");
   assert.match(detail, /const other = hiddenTipper \? undefined :/);
   assert.match(detail, /!context && receipt\.counterparty && !hiddenTipper \? <CopyRow/);
-  assert.match(read("../lib/server/walletActivity.ts"), /identities: identities\.filter\(identity => !anonymous\.has\(identity\.address\)\)/);
+  // The organizer's receipt of an Anonymous tip shows no Receipt ID and no View on Stellar, and says honestly why.
+  assert.match(detail, /\{!hiddenTipper \? <CopyRow label=\{t\("receiptId"\)\}/);
+  assert.match(detail, /\{!hiddenTipper \? <a className=\{`\$\{styles\.row\} \$\{styles\.stellar\}`\}/);
+  assert.match(detail, /t\("anonymousTipNote"\)/);
+  assert.match(read("../components/screens/ActivityReceiptSheet.tsx"), /const stellarHref = hiddenTipper \? null : explorerUrl\(receipt\.hash\);/);
+  assert.match(read("../components/screens/NotificationsScreen.tsx"), /!item\.context && !anonymousTip\(item\) \? handles\.get/);
+  assert.match(read("../components/screens/ArisanNotificationsScreen.tsx"), /!\(entry\.item\.direction === "received" && entry\.item\.tip\?\.anonymous\)/);
+});
+
+test("migration missing: the saved review alone keeps an Anonymous tip anonymous, and nothing is written", async () => {
+  const h = tipServer({ tipsError: true, intents: [shyIntent] });
+  const { items, withheld } = await h.api.attachOrganizerTips(organizer, [shyTip, shyPlain]);
+  assert.equal(items[0].counterparty, null); assert.deepEqual(plain(items[0].tip), { anonymous: true });
+  assert.equal(items[1].counterparty, shy);
+  assert.deepEqual([...withheld], []);
+  assert.deepEqual(h.calls.upserts, [], "no reconcile into a table that cannot be read");
+});
+
+test("insert failure: the row is missing, the saved review keeps the tip anonymous, and the server reconciles the row by its hash", async () => {
+  const h = tipServer({ rows: [], intents: [shyIntent] });
+  const { items } = await h.api.attachOrganizerTips(organizer, [shyTip]);
+  assert.equal(items[0].counterparty, null); assert.deepEqual(plain(items[0].tip), { anonymous: true });
+  assert.equal(h.calls.upserts.length, 1);
+  const [row, opts] = h.calls.upserts[0] as [Row, Row];
+  assert.deepEqual(plain(opts), { onConflict: "transaction_hash", ignoreDuplicates: true });
+  assert.deepEqual(plain(row), { id: shyIntentId, organizer_wallet: organizer, tipper_owner_id: shyOwner, tipper_wallet: shy, asset: "USDC",
+    amount_units: "70000000", show_username: false, transaction_hash: shyTx.hash, confirmed_at: "2026-12-05T10:00:00.000Z" });
+  // The reconcile write failing again changes nothing on screen.
+  const failing = tipServer({ rows: [], intents: [shyIntent], upsertError: true });
+  const again = await failing.api.attachOrganizerTips(organizer, [shyTip]);
+  assert.equal(again.items[0].counterparty, null);
+  // A row that says "shown" never overrides a review that says Anonymous.
+  const conflict = await tipServer({ rows: [{ ...shyRow, show_username: true }], intents: [shyIntent] }).api.attachOrganizerTips(organizer, [shyTip]);
+  assert.equal(conflict.items[0].counterparty, null);
+});
+
+test("pending reconcile: a tip Confirm left pending is recorded once Horizon lists the confirmed movement with the reviewed hash", async () => {
+  // The tipper's Activity: their own consumed review, matched by owner, wallet and hash.
+  const sentTip = item({ id: "4:sac-0", hash: shyTx.hash, direction: "sent", counterparty: organizer, asset: USDC_ACTIVITY_ASSET, amountStroops: "70000000" });
+  const h = tipServer({ rows: [], intents: [shyIntent] });
+  const { items } = await h.api.attachOrganizerTips(shy, [sentTip], shyOwner);
+  assert.deepEqual(plain(items[0].tip), { anonymous: true });
+  assert.equal(items[0].counterparty, organizer, "the tipper's own row keeps @organizer");
+  assert.equal((h.calls.upserts[0] as [Row])[0].transaction_hash, shyTx.hash);
+  // Another account's review is never read for this wallet.
+  const stranger = tipServer({ rows: [], intents: [shyIntent] });
+  const other = await stranger.api.attachOrganizerTips(shy, [sentTip], owner);
+  assert.equal(other.items[0].tip, undefined); assert.deepEqual(stranger.calls.upserts, []);
+  // A review whose transaction is not this movement (another hash, amount or recipient) is not this tip.
+  for (const movement of [{ ...shyTip, hash: otherHash }, { ...shyTip, amountStroops: "1" }, { ...shyTip, asset: XLM_ACTIVITY_ASSET }]) {
+    const mismatch = await tipServer({ rows: [], intents: [shyIntent] }).api.attachOrganizerTips(organizer, [movement]);
+    assert.equal(mismatch.items[0].tip, undefined, JSON.stringify(movement).slice(0, 80));
+    assert.equal(mismatch.items[0].counterparty, shy);
+  }
+});
+
+test("when the saved reviews cannot be read, no incoming sender on the page is named or pictured", async () => {
+  const { items, withheld } = await tipServer({ rows: [], intentsError: true }).api.attachOrganizerTips(organizer, [shyTip, shyPlain,
+    item({ id: "5:sac-0", hash: "c".repeat(64), direction: "sent", counterparty: tipper })]);
+  assert.deepEqual([...withheld], [shy], "incoming senders only; the organizer's own sends are unaffected");
+  assert.ok(items.every(row => row.tip === undefined));
+  // A tip row that is readable still decides its own row.
+  const named = await tipServer({ rows: [{ ...shyRow, show_username: false }], intentsError: true }).api.attachOrganizerTips(organizer, [shyTip]);
+  assert.equal(named.items[0].counterparty, null);
+  // walletActivity.ts drops withheld identities, and fails closed if the whole tip read throws.
+  const server = read("../lib/server/walletActivity.ts");
+  assert.match(server, /identities: identities\.filter\(identity => !withheld\.has\(identity\.address\)\)/);
+  assert.match(server, /\.catch\(\(\) => \(\{ items: withdrawals, withheld: new Set\(withdrawals\.filter\(item => item\.direction === "received"/);
+});
+
+test("the unresolved-tip lock is per account and organizer, can be cleared, and sign-out forgets it", () => {
+  const a = tip.unresolvedTipKey(owner, organizer);
+  assert.equal(a, `${tip.UNRESOLVED_TIP_PREFIX}${owner}:${organizer}`);
+  assert.notEqual(a, tip.unresolvedTipKey("00000000-0000-4000-8000-000000000009", organizer));
+  assert.notEqual(a, tip.unresolvedTipKey(owner, tipper));
+  const store = new Map([[a, "{}"], [tip.unresolvedTipKey(owner, tipper), "{}"], ["other", "1"]]);
+  const storage = { get length() { return store.size; }, key: (index: number) => [...store.keys()][index] ?? null, removeItem: (key: string) => { store.delete(key); } };
+  tip.forgetUnresolvedTips(storage);
+  assert.deepEqual([...store.keys()], ["other"]);
+  const settings = read("../components/screens/SettingsScreen.tsx");
+  assert.match(settings, /key\?\.startsWith\("salapi:testnet:unresolved-tip:"\)/);
+  assert.ok(tip.UNRESOLVED_TIP_PREFIX.startsWith("salapi:testnet:unresolved-tip:"));
+  const screen = read("../components/screens/TipScreen.tsx");
+  assert.match(screen, /unresolvedKey\.current = unresolvedTipKey\(id, address\);/);
+  assert.match(screen, /onClick=\{\(\) => \{ clearUnresolved\(\); setError\(""\); \}\}>\{c\("I checked my wallet history\. Clear this notice"\)\}/);
+  assert.match(screen, /c\("Shown as Anonymous in Salapi\. Stellar transactions are public\."\)/);
 });
 
 test("the hash bound on reconcile is the prepared transaction's own: signing does not change it", () => {

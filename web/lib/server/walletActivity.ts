@@ -142,13 +142,14 @@ export async function currentWalletActivity(cursor: unknown = null, detail?: Non
     const page = detail ? await readWalletActivityDetail(data.public_key, detail) : await readWalletActivityPage(data.public_key, cursor as string | null ?? null);
     if (!page.ok) return { ...page, ownerId: userId };
     const withdrawals = await attachConfirmedWalletWithdrawals(userId, page.address, page.items);
-    // Organizer tips (organizer_tips): "Tip to @organizer" / "Tip from @x"; an Anonymous tipper is never named or
-    // pictured to the organizer, so their identity is left out of this page.
-    const { items: annotated, anonymous } = await attachOrganizerTips(page.address, withdrawals).catch(() => ({ items: withdrawals, anonymous: new Set<string>() }));
+    // Organizer tips: "Tip to @organizer" / "Tip from @x". A received Anonymous tip comes back with no sender wallet, so
+    // no surface can name it; when tips cannot be told apart, incoming senders' names and photos are withheld.
+    const { items: annotated, withheld } = await attachOrganizerTips(page.address, withdrawals, userId)
+      .catch(() => ({ items: withdrawals, withheld: new Set(withdrawals.filter(item => item.direction === "received" && !item.context && item.counterparty).map(item => item.counterparty as string)) }));
     const [identities, items] = await Promise.all([
       readActivityIdentities(page.address, annotated).catch(() => []),
       readActivityContextTitles(annotated, page.address).catch(() => annotated),
     ]);
-    return { ...page, items, ownerId: userId, identities: identities.filter(identity => !anonymous.has(identity.address)) };
+    return { ...page, items, ownerId: userId, identities: identities.filter(identity => !withheld.has(identity.address)) };
   } catch { return sessionUnavailable(userId); }
 }

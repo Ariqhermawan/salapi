@@ -176,7 +176,7 @@ export default function TransferActivityDetail({ receipt, address, identities, u
     if (plainTransfer) { setSharing("transfer"); return; }
     if (kind === "vault" && receipt?.asset.code === "XLM") { setSharing("vault"); return; }
     try {
-      if (navigator.share) await navigator.share({ text: `${receiptTitle(receipt!, locale)} · ${sign}${native} · Salapi`, url: stellar });
+      if (navigator.share) await navigator.share({ text: `${receiptTitle(receipt!, locale)} · ${sign}${native} · Salapi`, ...(hiddenTipper ? {} : { url: stellar }) });
       else { await navigator.clipboard.writeText(stellar); showToast(t("linkCopied")); }
     } catch (error) {
       if (!(error instanceof DOMException) || error.name !== "AbortError") showToast(t("shareFailed"));
@@ -233,12 +233,15 @@ export default function TransferActivityDetail({ receipt, address, identities, u
         copyLabel={t("copy", { what: t(incoming ? "senderWallet" : "recipientWallet").toLowerCase() })} copiedLabel={t("copied")} failedLabel={t("copyFailed")} /> : null}
       {receipt.counterpartyMuxedId !== undefined ? <CopyRow label={t("contractRoutingId")}
         value={receipt.counterpartyMuxedId} copyLabel={t("copy", { what: t("contractRoutingId") })} copiedLabel={t("copied")} failedLabel={t("copyFailed")} /> : null}
-      <CopyRow label={t("receiptId")} value={receipt.hash} copyLabel={t("copy", { what: t("receiptId") })} copiedLabel={t("copied")} failedLabel={t("copyFailed")} />
+      {/* The organizer's view of an Anonymous tip shows no transaction to look the tipper up by (the tipper's own receipt
+          keeps it). Stellar transactions are public; Salapi only shows the tipper as Anonymous. */}
+      {!hiddenTipper ? <CopyRow label={t("receiptId")} value={receipt.hash} copyLabel={t("copy", { what: t("receiptId") })} copiedLabel={t("copied")} failedLabel={t("copyFailed")} /> : null}
     </section>
+    {hiddenTipper ? <p className={styles.note} data-anonymous-tip-note="">{t("anonymousTipNote")}</p> : null}
     {split ? <p className={styles.note}>{t("feeHeld")}</p> : null}
     <section className={`${styles.rows} ${styles.links}`}>
       {about ? <Link href={about.href} className={styles.row}>{about.label}<RiArrowRightSLine size={20} aria-hidden /></Link> : null}
-      <a className={`${styles.row} ${styles.stellar}`} href={stellar} target="_blank" rel="noreferrer">{t("viewOnStellar")}<RiExternalLinkLine size={18} aria-hidden /></a>
+      {!hiddenTipper ? <a className={`${styles.row} ${styles.stellar}`} href={stellar} target="_blank" rel="noreferrer">{t("viewOnStellar")}<RiExternalLinkLine size={18} aria-hidden /></a> : null}
       <Link className={styles.row} href="/learn">{t("getHelp")}<RiArrowRightSLine size={20} aria-hidden /></Link>
     </section>
     {gift && context ? <ReceiptPosterSheet open={sharing === "poster"} onClose={() => setSharing(null)} onToast={showToast}

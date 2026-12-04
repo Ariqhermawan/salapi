@@ -465,7 +465,7 @@ export default function ActivityScreen() {
                           const kindLabel = cardKindLabel(receipt, locale);
                           const side = cardSide(receipt);
                           const identitySide = side && (purpose || counterparty) ? r(side === "to" ? "sideTo" : "sideFrom") : null;
-                          const identityName = purpose ?? (counterparty ? counterpartName : m("On-chain wallet activity"));
+                          const identityName = purpose ?? (hiddenTipper ? counterpartName : counterparty ? counterpartName : m("On-chain wallet activity"));
                           // From the row's own asset: XLM keeps its exact figure and unit ("−10.5 XLM"), USDC is
                           // dollars to the cent ("+$100.00") with no unit after it and no market estimate.
                           // A sub-cent figure ("< $0.01") takes no sign, and is spoken as "less than $0.01".

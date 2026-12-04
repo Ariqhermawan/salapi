@@ -1,52 +1,43 @@
 "use server";
 
 import { checkSubmittedTransaction, confirmUsernameSend, myHandle, prepareUsernameSend } from "./actions";
-import { getConfirmationWallet, readConsumedConfirmationIntent } from "@/lib/server/confirmationIntent";
-import { preparedTransactionHash, recordOrganizerTip } from "@/lib/server/organizerTips";
+import { readConsumedConfirmationIntent } from "@/lib/server/confirmationIntent";
+import { organizerTipsReady, preparedTransactionHash, recordOrganizerTip } from "@/lib/server/organizerTips";
 import { parseSendContext, tipContext, tipHash, tipWallet, type TipAsset } from "@/lib/organizer-tip";
 
 /*
  * Tip the organizer (lib/organizer-tip.ts). A tip is a username Send to the organizer's personal wallet: the same server
  * path, asset rule ([C9]: Testnet XLM at today's quote while the USDC rollout is off, exact USDC for a preview owner),
  * balance checks and single-use review. The tip context (organizer wallet, display choice) is bound into the saved
- * intent payload, and a row in organizer_tips is written only once the transfer is confirmed on chain: here after
- * Confirm, or by the read-only reconcile of a pending hash. Nothing in this file signs anything itself.
+ * intent payload. Confirm (app/actions.ts) records a confirmed tip on the server; a pending one is recorded by the
+ * reconcile below or by the next Activity read of either side (lib/server/organizerTips.ts). Nothing here signs anything.
  */
 
 const invalid = { ok: false as const, error: "The tip details are invalid. Review the tip again." };
+const unavailable = { ok: false as const, code: "tips_unavailable" as const, error: "Tips are unavailable right now. Nothing was prepared." };
 
 /**
  * Review a tip. `showUsername` is the tipper's choice (on by default on the screen); an account without a verified
- * @username is Anonymous whatever was asked, and the answer says which the review saved.
+ * @username is Anonymous whatever was asked, and the answer says which the review saved. While tips cannot be told apart
+ * (the tips table or the saved reviews unreadable), no tip is prepared, so an Anonymous choice is never at risk.
  */
 export async function prepareOrganizerTip(handle: string, amount: unknown, organizerWallet: string, showUsername: unknown) {
   if (typeof handle !== "string" || !tipWallet(organizerWallet) || typeof showUsername !== "boolean") return invalid;
+  if (!await organizerTipsReady()) return unavailable;
   const shown = showUsername && typeof await myHandle().catch(() => null) === "string";
   const prepared = await prepareUsernameSend(handle, amount, organizerWallet, tipContext(organizerWallet, shown));
   return prepared.ok ? { ...prepared, showUsername: shown } : prepared;
 }
 
-/** Record a confirmed tip for the signed-in tipper. Never throws: a tip that moved stays moved if the record fails. */
-async function recordConfirmed(input: { organizerWallet: string; showUsername: boolean; asset: TipAsset; amountUnits: string; hash: string }) {
-  try {
-    const wallet = await getConfirmationWallet();
-    return await recordOrganizerTip({ ownerId: wallet.ownerId, tipperWallet: wallet.address, organizerWallet: input.organizerWallet,
-      asset: input.asset, amountUnits: input.amountUnits, showUsername: input.showUsername, transactionHash: input.hash });
-  } catch { return null; }
-}
-
 /**
  * Confirm the reviewed tip. The saved review must be this tip (same organizer, same display choice, same asset) or
- * nothing is signed. A confirmed transfer is recorded once (by hash); a pending one is recorded by the reconcile below.
+ * nothing is signed; Confirm records the confirmed tip itself, under the review's id.
  */
 export async function confirmOrganizerTip(intentId: string, asset: unknown, organizerWallet: string, showUsername: unknown) {
   if ((asset !== "XLM" && asset !== "USDC") || !tipWallet(organizerWallet) || typeof showUsername !== "boolean") return invalid;
   const result = await confirmUsernameSend(intentId, asset, tipContext(organizerWallet, showUsername));
   if (!result.ok) return result;
-  if (result.to !== organizerWallet) return { ...result, tipId: null };
-  const amountUnits = "amountUnits" in result ? result.amountUnits : result.amountStroops;
-  const recorded = await recordConfirmed({ organizerWallet, showUsername, asset: "amountUnits" in result ? "USDC" : "XLM", amountUnits, hash: result.hash });
-  return { ...result, tipId: recorded?.id ?? null };
+  return { ...result, tipId: result.to === organizerWallet ? result.tipId ?? null : null };
 }
 
 /**
@@ -66,10 +57,15 @@ export async function checkSubmittedOrganizerTip(intentId: string, hash: string)
     const amountUnits = asset === "USDC" ? payload?.amountUnits : payload?.amountStroops;
     if (intent && context && asset && typeof amountUnits === "string" && payload?.sender === intent.walletAddress
       && payload?.recipient === context.organizerWallet && preparedTransactionHash(intent.transactionXdr) === hash) {
-      const recorded = await recordOrganizerTip({ ownerId: intent.ownerId, tipperWallet: intent.walletAddress,
+      const recorded = await recordOrganizerTip({ intentId: intent.id, ownerId: intent.ownerId, tipperWallet: intent.walletAddress,
         organizerWallet: context.organizerWallet, asset, amountUnits, showUsername: context.showUsername, transactionHash: hash });
       tipId = recorded?.id ?? null;
     }
-  } catch { /* The transfer is confirmed either way; only the tip record is missing. */ }
+  } catch { /* The transfer is confirmed either way; Activity's reconcile writes the record later. */ }
   return { ...status, tipId };
+}
+
+/** Whether the Tip button and flow may be offered now (both the tips table and the saved reviews are readable). */
+export async function organizerTipsAvailable(): Promise<boolean> {
+  return organizerTipsReady();
 }

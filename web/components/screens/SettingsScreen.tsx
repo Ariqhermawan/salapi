@@ -204,6 +204,16 @@ export default function SettingsScreen({ version }: { version?: string } = {}) {
       try { window.sessionStorage?.removeItem("salapi.cause-v2-just-donated.v1"); } catch { /* Nothing kept. */ }
       // So does the tip it just made (lib/organizer-tip.ts JUST_TIPPED_KEY).
       try { window.sessionStorage?.removeItem("salapi.organizer-just-tipped.v1"); } catch { /* Nothing kept. */ }
+      // And any tip whose outcome this tab was still checking (lib/organizer-tip.ts UNRESOLVED_TIP_PREFIX).
+      try {
+        const store = window.sessionStorage;
+        const keys = [];
+        for (let index = 0; index < (store?.length ?? 0); index += 1) {
+          const key = store.key(index);
+          if (key?.startsWith("salapi:testnet:unresolved-tip:")) keys.push(key);
+        }
+        for (const key of keys) store.removeItem(key);
+      } catch { /* Nothing kept. */ }
       // Reload the document after auth cookies are cleared, discarding private
       // client-router state. The guest You page is where the prototype lands.
       window.location.href = new URL("/you", window.location.origin).href;

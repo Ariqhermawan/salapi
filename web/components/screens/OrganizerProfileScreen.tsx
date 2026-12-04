@@ -267,9 +267,14 @@ export default function OrganizerProfileScreen({ handle, address, preview = fals
   const followers = follow?.ok ? follow.followers : null;
   const following = preview ? previewFollowing : follow?.ok === true && follow.following;
   const ownProfile = follow?.ok === true && follow.viewer === "self";
+  // Tip is offered only while tips can be told apart (the public tips read answered): until the tips table and the
+  // saved reviews are readable, an Anonymous choice could not be kept, so neither the button nor the history shows.
+  const [tipsWallet, setTipsWallet] = useState<string | null>(null);
+  const tipsReady = !!address && tipsWallet === address;
+  const onTipsAvailability = useCallback((ready: boolean) => setTipsWallet(ready ? address : null), [address]);
   // Tip (owner request, 5 Dec 2026): straight to the organizer's own wallet, never a cause. Hidden on your own profile
   // and for an organizer without a wallet; a guest signs in first and comes back to this profile.
-  const tipHref = preview || !address || ownProfile ? null
+  const tipHref = preview || !address || ownProfile || !tipsReady ? null
     : follow?.ok === true && follow.viewer === "guest" ? `/signin?${new URLSearchParams({ next: `/organizer/${handle}` })}` : `/organizer/${handle}/tip`;
   const profile = organizer?.profile;
   const quote = validateMarketPrices(prices);
@@ -531,7 +536,7 @@ export default function OrganizerProfileScreen({ handle, address, preview = fals
       {legacyError && <div className={styles.notice} role="status">{c("Earlier Testnet causes could not be loaded.")} <button type="button" onClick={() => void loadLegacy()}>{c("Retry")}</button></div>}
       {legacyLoading && !loading && <p className={`${styles.notice} sl-pulse`} role="status">{c("Loading earlier Testnet causes…")}</p>}
 
-      {!preview && address && <OrganizerTipsSection wallet={address} handle={handle} />}
+      {!preview && address && <OrganizerTipsSection wallet={address} handle={handle} onAvailability={onTipsAvailability} />}
 
       <section className={styles.reviews} aria-label={c("Reviews")}>
         <h2>{reviewCount ? c("Reviews · {count}", { count: reviewCount }) : c("Reviews")}</h2>
