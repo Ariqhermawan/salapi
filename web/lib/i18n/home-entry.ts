@@ -39,6 +39,22 @@ export const ENTRY_COPY = {
     "Login Google tidak berfungsi di browser aplikasi ini. Buka Salapi di Chrome atau Safari.",
     "Đăng nhập Google không hoạt động trong trình duyệt của ứng dụng này. Hãy mở Salapi bằng Chrome hoặc Safari.",
   ],
+  // Salapi's own Google button and its return page (/auth/google/callback)
+  "Opening Google…": ["Binubuksan ang Google…", "Membuka Google…", "Đang mở Google…"],
+  "Signed in — return to Salapi": ["Naka-sign in na — bumalik sa Salapi", "Berhasil masuk — kembali ke Salapi", "Đã đăng nhập — quay lại Salapi"],
+  "Return to Salapi": ["Bumalik sa Salapi", "Kembali ke Salapi", "Quay lại Salapi"],
+  "Sign-in cancelled": ["Kinansela ang pag-sign in", "Login dibatalkan", "Đã hủy đăng nhập"],
+  "This sign-in request wasn't recognized. Start again from Salapi.": [
+    "Hindi nakilala ang kahilingang ito na mag-sign in. Magsimula muli mula sa Salapi.",
+    "Permintaan login ini tidak dikenali. Mulai lagi dari Salapi.",
+    "Không nhận ra yêu cầu đăng nhập này. Hãy bắt đầu lại từ Salapi.",
+  ],
+  "Back to sign in": ["Bumalik sa pag-sign in", "Kembali ke halaman masuk", "Quay lại trang đăng nhập"],
+  "You can close this tab and return to Salapi.": [
+    "Maaari mo nang isara ang tab na ito at bumalik sa Salapi.",
+    "Kamu bisa menutup tab ini dan kembali ke Salapi.",
+    "Bạn có thể đóng thẻ này và quay lại Salapi.",
+  ],
   // Wallet setup (source `Arrive.tsx`, `WalletSetup07`)
   "Finish wallet setup": ["Tapusin ang setup ng wallet", "Selesaikan penyiapan wallet", "Hoàn tất thiết lập ví"],
   "Your account needs a confirmed Stellar wallet before you can transact.": ["Kailangan ng account mo ng kumpirmadong Stellar wallet bago mag-transaksyon.", "Akunmu perlu wallet Stellar yang terkonfirmasi sebelum bisa bertransaksi.", "Tài khoản cần một ví Stellar đã xác nhận trước khi giao dịch."],

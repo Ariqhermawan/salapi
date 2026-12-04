@@ -459,7 +459,9 @@ test("the component hands the token only to signInWithIdToken and leaves Sign in
   const source = readFileSync(new URL("../components/GoogleSignIn.tsx", import.meta.url), "utf8");
   assert.match(source, /auth\.signInWithIdToken\(\{ provider: "google", token, nonce: rawNonce \}\)/);
   assert.match(source, /createSupabaseBrowser\(supabase\)/, "the cookie client from @supabase/ssr, so the server reads the session");
-  assert.match(source, /await completeGoogleSignIn\(latest\.current\.next\)/);
+  // GIS and Salapi's own button (Option B) end alike: the post-login action, then the destination replaces Sign in.
+  assert.match(source, /await leave\(latest\.current\.next, latest\.current\.invitedBy\)/);
+  assert.match(source, /const leave = useCallback\(async \(next: string, by: string \| null\) => \{\s*const result = await completeGoogleSignIn\(next\);/);
   assert.match(source, /top\.location\.replace\(result\.destination\)/);
   assert.doesNotMatch(source, /location\.assign|router\.push|localStorage|sessionStorage|console\.|id_token|credential=/);
   const code = source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");

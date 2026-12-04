@@ -287,7 +287,7 @@ test("Google's script loads at once only on Sign in; elsewhere after settle or o
   assert.match(code, /const deferred = variant !== "signin";/);
   assert.match(code, /const \[armed, setArmed\] = useState\(!deferred\);/);
   assert.match(code, /return whenScreenSettled\(arm\);/);
-  assert.match(code, /if \(path !== "identity" \|\| !container \|\| !armed\) return;/, "no script before it is armed");
+  assert.match(code, /if \(button !== "identity" \|\| !container \|\| !armed\) return;/, "no script before it is armed");
   assert.match(code, /onPointerOver=\{arm\} onPointerDown=\{arm\} onFocus=\{arm\}/);
   assert.match(code, /\{offstage \? fallback : null\}/, "the redirect link is the control until Google's button is drawn");
   assert.match(code, /if \(!deferred\) return root;/, "Sign in renders exactly as before");

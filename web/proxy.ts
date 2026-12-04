@@ -18,6 +18,9 @@
 // accounts.google.com/gsi) and send Cross-Origin-Opener-Policy:
 // same-origin-allow-popups so its popup can report back. Every other page, the
 // admin host, and every page when the variable is unset, keep today's policy.
+// /auth/google/callback (Salapi's own Google button returns there, holding the ID
+// token for a moment) sends the same COOP: arriving from accounts.google.com puts it
+// in its own browsing context group, and it reports back over BroadcastChannel.
 //
 // The public account photo routes (/api/public/account-photo/<key>, /api/public/account-photos) skip both jobs.
 //
@@ -37,8 +40,12 @@ import { googleWebClientId } from "@/lib/auth/google-identity";
 // Every app page on the app host gets the GIS sources once on-page Google sign-in is configured. Next.js moves between
 // pages without reloading the document, and the browser keeps the CSP of the document it first loaded: opening Sign in
 // from You (or any page) must still let Google's FedCM, script, button frame and styles through.
-function googleSignInPage(_pathname: string, adminHost: boolean): boolean {
-  return !adminHost && googleWebClientId() !== "";
+// The development and CI E2E servers have no client id; the Google sign-in harness (`salapi_e2e_google=1`,
+// lib/server/e2eHarness) gets production's headers instead, so the E2E specs run under the real COOP and CSP. Never
+// in production: neither variable is set there, and the cookie alone does nothing.
+function googleSignInPage(_pathname: string, adminHost: boolean, harnessCookie = false): boolean {
+  const harness = harnessCookie && (process.env.NODE_ENV === "development" || process.env.SALAPI_E2E_HARNESS === "1");
+  return !adminHost && (googleWebClientId() !== "" || harness);
 }
 
 function buildCsp(nonce: string, pathname = "", googleSignIn = false): string {
@@ -106,7 +113,8 @@ export async function proxy(request: NextRequest) {
   if (/^\/api\/public\/account-photo(?:s$|\/)/.test(request.nextUrl.pathname)) return NextResponse.next();
 
   const wantsCsp = shouldSetCsp(request.nextUrl.pathname);
-  const googleSignIn = wantsCsp && googleSignInPage(request.nextUrl.pathname, isAdminHost(hostHeaderName(request.headers.get("host"))));
+  const googleSignIn = wantsCsp && googleSignInPage(request.nextUrl.pathname, isAdminHost(hostHeaderName(request.headers.get("host"))),
+    request.cookies?.get("salapi_e2e_google")?.value === "1");
   const nonce = wantsCsp
     ? Buffer.from(crypto.randomUUID()).toString("base64")
     : "";
@@ -127,7 +135,10 @@ export async function proxy(request: NextRequest) {
         ? 'camera=(self "https://api.sumsub.com"), microphone=(self "https://api.sumsub.com"), geolocation=()'
         : "camera=(), microphone=(), geolocation=()");
     }
-    // The GIS popup (browsers without FedCM) must be able to reach this page; never "same-origin" here.
+    // The GIS popup (browsers without FedCM) must be able to reach this page; never "same-origin" here. The callback
+    // of Salapi's own Google popup keeps it too: it holds a reusable ID token for a moment, so it must not share a
+    // browsing context group with whoever opened Google. That cuts the popup off from Sign in, which hears it over
+    // BroadcastChannel and the stored result instead (lib/auth/google-own-domain).
     if (googleSignIn) res.headers.set("Cross-Origin-Opener-Policy", "same-origin-allow-popups");
     return res;
   };

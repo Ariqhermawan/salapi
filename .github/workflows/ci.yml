@@ -197,8 +197,9 @@ jobs:
           appendFileSync(process.env.GITHUB_ENV, `SALAPI_DEMO_PUBLIC=${kp.publicKey()}\nSALAPI_DEMO_SECRET=${kp.secret()}\n`);
           NODE
 
-      - name: Install Playwright browser
-        run: npx playwright install --with-deps chromium
+      # WebKit runs the iPhone 15 spec for Salapi's own Google button (e2e/google-signin-own-domain.spec.ts).
+      - name: Install Playwright browsers
+        run: npx playwright install --with-deps chromium webkit
 
       - name: Build production bundle
         run: npm run build

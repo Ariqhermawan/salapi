@@ -1,0 +1,27 @@
+/* /auth/google/callback: a short stop on the way back from Google, in Sign in's look (logo top, message centred). */
+.screen {
+  --font: var(--font-geist-sans), Outfit, system-ui, sans-serif;
+  box-sizing: border-box; display: flex; flex: 1 0 auto; min-height: 100%; flex-direction: column; padding: 16px 16px 20px;
+  background: var(--sl-canvas); color: var(--sl-ink); font-family: var(--font);
+}
+:global(.sl-main):has(> :global(.sl-state-enter) > .screen) { display: flex; flex-direction: column; }
+:global(.sl-main) > :global(.sl-state-enter):has(> .screen) { display: flex; flex: 1 0 auto; flex-direction: column; }
+.brand { display: flex; flex: 0 0 auto; align-items: center; gap: 10px; padding: 0 4px; }
+.brand img { display: block; width: 28px; height: 28px; }
+.wordmark { font: 500 24px/28px var(--font); letter-spacing: -0.01em; }
+.wordmark > span { color: var(--sl-primary); }
+.middle { display: flex; flex: 1 0 auto; flex-direction: column; align-items: center; justify-content: center; gap: 16px; text-align: center; }
+.title { margin: 0; font: 500 24px/32px var(--font); letter-spacing: -0.01em; text-wrap: balance; }
+.status { display: inline-flex; align-items: center; gap: 10px; margin: 0; color: var(--sl-sub); font: 400 16px/24px var(--font); }
+.spinner { width: 18px; height: 18px; border: 2px solid currentColor; border-top-color: transparent; border-radius: 999px; animation: spin 0.8s linear infinite; }
+@keyframes spin { to { rotate: 360deg; } }
+.alert {
+  box-sizing: border-box; width: 100%; margin: 0; padding: 10px 12px; border: 1px solid color-mix(in srgb, var(--sl-danger) 30%, var(--sl-surface));
+  border-radius: 12px; background: color-mix(in srgb, var(--sl-danger) 8%, var(--sl-surface)); color: var(--sl-danger); font-size: 14px; line-height: 20px;
+}
+.action {
+  box-sizing: border-box; display: inline-flex; width: 100%; min-height: 52px; align-items: center; justify-content: center; padding: 0 14px;
+  border: 0; border-radius: 999px; background: var(--sl-primary-10); color: var(--sl-primary); font: 500 16px/24px var(--font); text-decoration: none; cursor: pointer;
+}
+.action:focus-visible { outline: 2px solid var(--sl-primary); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .spinner { animation: none; } }
