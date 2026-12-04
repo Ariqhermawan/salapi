@@ -7,6 +7,8 @@ export const CAMPAIGN_DISCOVERY_COPY = {
   "Your causes": ["Mga fundraiser mo", "Galang danamu", "Các mục đích của bạn"],
   "Saved causes": ["Mga naka-save na fundraiser", "Galang dana tersimpan", "Mục đích đã lưu"],
   "Browse causes": ["Mag-browse ng mga fundraiser", "Jelajahi galang dana", "Khám phá các mục đích"],
+  // The archive's first tab: the live Cause catalog. Distinct from "Browse causes" and the nav's own label.
+  "Current causes": ["Mga kasalukuyang fundraiser", "Galang dana saat ini", "Các mục đích hiện tại"],
   "Cause search": ["Maghanap ng fundraiser", "Pencarian galang dana", "Tìm mục đích"],
   "Search causes": ["Maghanap ng fundraiser", "Cari galang dana", "Tìm mục đích"],
   "Clear search": ["I-clear ang paghahanap", "Hapus pencarian", "Xóa tìm kiếm"],
@@ -59,6 +61,7 @@ export const CAMPAIGN_DISCOVERY_COPY = {
   "Home": ["Home", "Beranda", "Trang chủ"],
   "Categories, organizer profiles and updates. Fictional examples, no payments.": ["Mga kategorya, profile ng organizer at update. Mga kathang-isip na halimbawa, walang bayad.", "Kategori, profil organizer, dan pembaruan. Contoh fiktif, tanpa pembayaran.", "Danh mục, hồ sơ nhà tổ chức và cập nhật. Ví dụ hư cấu, không thanh toán."],
   "Separate D4 escrow in valueless Testnet XLM. Circles example totals are not contract balances.": ["Hiwalay na D4 escrow gamit ang Testnet XLM na walang halaga. Hindi balanse ng kontrata ang kabuuan ng mga halimbawa ng Circles.", "Escrow D4 terpisah dengan XLM Testnet tanpa nilai uang. Total contoh Circles bukan saldo kontrak.", "Ký quỹ D4 riêng bằng XLM Testnet không có giá trị tiền tệ. Tổng ví dụ Circles không phải số dư hợp đồng."],
+  "Earlier D4 causes in valueless Testnet XLM. Refunds and releases follow each cause's original terms.": ["Mga naunang D4 fundraiser gamit ang Testnet XLM na walang halaga. Sinusunod ng refund at release ang orihinal na tuntunin ng bawat fundraiser.", "Galang dana D4 sebelumnya dengan XLM Testnet tanpa nilai uang. Refund dan pencairan mengikuti ketentuan awal tiap galang dana.", "Các mục đích D4 trước đây bằng XLM Testnet không có giá trị tiền tệ. Hoàn tiền và giải ngân theo điều khoản ban đầu của từng mục đích."],
   "Illustrative cause photo": ["Larawang halimbawa ng fundraiser", "Foto ilustrasi galang dana", "Ảnh minh họa mục đích"],
   "Example only": ["Halimbawa lamang", "Hanya contoh", "Chỉ là mẫu"],
   "Fictional organizer example": ["Halimbawang kathang-isip na organizer", "Contoh penyelenggara fiktif", "Nhà tổ chức hư cấu mẫu"],

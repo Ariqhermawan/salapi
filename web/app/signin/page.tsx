@@ -1,15 +1,28 @@
 import { Suspense } from "react";
 import SignInScreen from "@/components/screens/SignInScreen";
+import { referralCodeFromNext } from "@/lib/referral";
+import { readReferralInviter } from "@/lib/server/referrals";
+import { googleSignInHarness } from "@/lib/server/e2eHarness";
 
 export const metadata = { title: "Sign in · Salapi" };
+// Signing in finishes with the wallet (completeGoogleSignIn, initializeWallet), which may wait up to about 20 s
+// for a new wallet's Testnet funding.
+export const maxDuration = 60;
 
 // SignInScreen uses useSearchParams() to read ?error=oauth from the
 // auth/callback bounce. Next 16 requires a Suspense boundary around any
 // client component that reads search params during prerender.
-export default function SignInPage() {
+export default async function SignInPage({ searchParams }: { searchParams: Promise<{ next?: string | string[] }> }) {
+  const { next } = await searchParams;
+  // A referral link (`/r/CODE`) opened Sign in: it says who invited the person (source 01b). Read only.
+  const code = typeof next === "string" ? referralCodeFromNext(next) : null;
+  const inviter = code ? await readReferralInviter(code) : null;
+  const invitedBy = inviter?.status === "found" ? inviter.username : null;
+  // Development and CI E2E only (null in production): on-page Google sign-in against mocked Google and Auth.
+  const googleHarness = await googleSignInHarness();
   return (
     <Suspense fallback={null}>
-      <SignInScreen />
+      <SignInScreen invitedBy={invitedBy} googleHarness={googleHarness} />
     </Suspense>
   );
 }

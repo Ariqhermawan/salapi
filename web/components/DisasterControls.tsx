@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import Link from "next/link";
-import { Info } from "@phosphor-icons/react/dist/csr/Info";
+import { RiArrowRightSLine, RiBankLine, RiInformationFill } from "@remixicon/react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   disasterV4Approve,
@@ -13,13 +13,22 @@ import {
   type disasterV4State,
 } from "@/app/disaster-v4-actions";
 import { formatStroops } from "@/lib/format-stroops";
+import { formatXlmDisplay } from "@/lib/format-stroops-display";
+import { sumStroops, vaultExactAmount, vaultRowAmount } from "@/lib/vault-activity-amounts";
 import { useT } from "@/components/I18nProvider";
 import { useMarketPrices } from "@/components/MarketPricesProvider";
 import { formatMarketValue } from "@/lib/market-prices";
+import { splitStroopsEqually } from "@/lib/split-stroops";
+import { disasterVaultCopy } from "@/lib/i18n/disaster-vault";
+import { vaultTabFromParams } from "@/lib/vault-flow";
 import { Btn, Ico, T } from "@/components/ui/kit";
+import { VaultSheet, vaultPartStyles as parts } from "@/components/VaultParts";
 import styles from "./screens/VaultsRevamp.module.css";
+import vault from "./screens/VaultScreen.module.css";
 import { useUnresolvedSubmission } from "@/lib/ui/useUnresolvedSubmission";
 import SubmissionStatusPanel from "@/components/ui/SubmissionStatusPanel";
+import type { VaultKey } from "@/lib/vault-key";
+import { SkeletonRows } from "@/components/ui/LoadingSkeleton";
 
 type Pool = Awaited<ReturnType<typeof disasterV4State>>;
 type Proposals = Awaited<ReturnType<typeof disasterV4Proposals>>;
@@ -39,24 +48,33 @@ function shortAddress(address: string | null) {
 
 export default function DisasterControls({
   pool,
+  vaultKey,
   onRefresh,
   publicProof,
   hideTabs = false,
+  tab: shownTab,
   onContribute,
 }: {
   pool: Pool | null;
+  /** The vault every read and guardian action below names [C3]. */
+  vaultKey: VaultKey;
   onRefresh: () => Promise<void>;
   publicProof?: ReactNode;
   hideTabs?: boolean;
+  /** The tab this instance renders; defaults to the address's tab. */
+  tab?: Tab;
   onContribute?: () => void;
 }) {
   const submission = useUnresolvedSubmission("disaster:v4");
-  const { currency } = useT();
+  const { currency, locale } = useT();
+  const copy = disasterVaultCopy(locale);
+  const t = (phrase: string, vars: Record<string, string | number> = {}) =>
+    Object.entries(vars).reduce((text, [key, value]) => text.replaceAll(`{${key}}`, String(value)), copy(phrase));
   const { prices } = useMarketPrices();
   const pathname = usePathname();
   const router = useRouter();
   const searchParams = useSearchParams();
-  const tab: Tab = searchParams.get("tab") === "activity" ? "activity" : "vault";
+  const tab: Tab = shownTab ?? vaultTabFromParams(searchParams);
   const requestedFilter = searchParams.get("filter");
   const activityFilter: ActivityFilter = requestedFilter === "in" || requestedFilter === "contributions"
     ? "in"
@@ -68,6 +86,7 @@ export default function DisasterControls({
   const [before, setBefore] = useState("0");
   const [review, setReview] = useState<Review | null>(null);
   const [submittingBusy, setBusy] = useState(false);
+  const [infoOpen, setInfoOpen] = useState(false);
   const busy = submittingBusy || submission.locked;
   const [error, setError] = useState("");
   const [receipt, setReceipt] = useState<string | null>(null);
@@ -76,50 +95,40 @@ export default function DisasterControls({
     const params = new URLSearchParams(searchParams.toString());
     params.delete("tab");
     params.delete("filter");
-    if (nextTab === "activity") {
-      params.set("tab", "activity");
-      if (nextFilter !== "all") params.set("filter", nextFilter);
-    }
+    params.set("tab", nextTab);
+    if (nextTab === "activity" && nextFilter !== "all") params.set("filter", nextFilter);
     const query = params.toString();
     router.replace(`${pathname}${query ? `?${query}` : ""}`, { scroll: false });
   }
   const refresh = useCallback(async () => {
     if (!contractId) return;
     try {
+      // Read only what this tab shows: proposals on the guardian Vault tab, the feed on Activity.
       const results = await Promise.allSettled([
-        disasterV4Proposals(before),
-        disasterV4Events(),
+        tab === "vault" ? disasterV4Proposals(before, vaultKey) : Promise.resolve(null),
+        tab === "activity" ? disasterV4Events(vaultKey) : Promise.resolve(null),
       ]);
-      setList(
-        results[0].status === "fulfilled"
+      if (tab === "vault") setList(
+        results[0].status === "fulfilled" && results[0].value
           ? results[0].value
-          : {
-              ok: false,
-              error:
-                "Connection lost. Refresh before taking any signer action.",
-            },
+          : { ok: false, error: "Connection lost. Refresh before taking any signer action." },
       );
-      setFeed(
-        results[1].status === "fulfilled"
+      if (tab === "activity") setFeed(
+        results[1].status === "fulfilled" && results[1].value
           ? results[1].value
-          : {
-              ok: false,
-              error: "Recent transactions are temporarily unavailable.",
-            },
+          : { ok: false, error: "Recent transactions are temporarily unavailable." },
       );
     } catch {
-      setList({
-        ok: false,
-        error: "Connection lost. Refresh before taking any signer action.",
-      });
+      setList({ ok: false, error: "Connection lost. Refresh before taking any signer action." });
     }
-  }, [contractId, before]);
+  }, [contractId, before, tab, vaultKey]);
   useEffect(() => {
     const initialLoad = setTimeout(() => void refresh(), 0);
     const interval = setInterval(() => {
+      if (document.hidden) return;
       void refresh();
       void onRefresh();
-    }, 10_000);
+    }, 30_000);
     return () => {
       clearTimeout(initialLoad);
       clearInterval(interval);
@@ -134,10 +143,10 @@ export default function DisasterControls({
     try {
       const result = await submission.run(() =>
         review.method === "control"
-          ? disasterV4Control(review.action)
+          ? disasterV4Control(review.action, vaultKey)
           : review.method === "approve"
-            ? disasterV4Approve(review.id)
-            : disasterV4Execute(review.id));
+            ? disasterV4Approve(review.id, vaultKey)
+            : disasterV4Execute(review.id, vaultKey));
       if (!result) { setReview(null); return; }
       if (!result.ok) { setError(result.error); if ("pending" in result && result.pending) setReview(null); }
       else {
@@ -146,21 +155,36 @@ export default function DisasterControls({
       }
       await Promise.all([refresh(), onRefresh()]);
     } catch {
-      setError(
-        "Connection interrupted. Refresh and check the proposal before retrying; the transaction may have been submitted.",
-      );
+      setError(copy("Connection interrupted. Refresh and check the proposal before retrying; the transaction may have been submitted."));
     } finally {
       setBusy(false);
     }
   }
 
+  const activityHeader = <>
+    <div className={styles.vaultActivityHeading}><h2 id="vault-activity-heading">{copy("Activity")}</h2></div>
+    <div className={vault.segmented} role="tablist" aria-label="Filter activity">
+      {([["all", copy("All")], ["in", copy("Contributions")], ["out", copy("Partner payouts")]] as const).map(([value, label]) => (
+        <button key={value} type="button" role="tab" aria-selected={activityFilter === value} onClick={() => setView("activity", value)}>{label}</button>
+      ))}
+    </div>
+  </>;
+  const payoutsHeader = (total?: string) => <header>
+    <span className={styles.vaultPayoutsMark} aria-hidden="true"><RiBankLine size={18} /></span>
+    <span className={styles.vaultPayoutsTitle}><strong>{copy("Partner payouts")}</strong><small>{copy("Testnet XLM sent to the assigned partner wallets")}</small></span>
+    {total ? <b>{total}</b> : null}
+  </header>;
+  const contributionsHeader = <div className={styles.vaultContributionHeading}><h3>{copy("Contributions")}</h3><span>{copy("Direct deposits and Cause v2 fees")}</span></div>;
+
   if ((!pool || !pool.ok) && tab === "activity") {
-    const unavailableReason = pool ? pool.error : "Reading the configured Testnet contract…";
+    // Loading is not a failure: a first read shows a placeholder, and only a
+    // completed read that failed says the pool is unavailable.
+    const loading = !pool;
     return (
       <section aria-label="Disaster Vault controls">
         <SubmissionStatusPanel guard={submission} onRefresh={onRefresh} />
         <div role="tabpanel" id="disaster-panel-activity" aria-labelledby="disaster-tab-activity" className={`${styles.panel} ${styles.activityPanel}`}>
-          <section className={styles.vaultBank} aria-label="Shared pool balance">
+          <section className={styles.vaultBank} aria-label="Shared pool balance" aria-busy={loading || undefined}>
             <div className={styles.vaultScene} aria-hidden="true">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img className={styles.vaultArt} src="/illustrations/disaster-vault-empty.webp" alt="" width={720} height={480} />
@@ -168,44 +192,39 @@ export default function DisasterControls({
               <div className={styles.vaultTwinkles}><i /><i /><i /></div>
             </div>
             <div className={styles.vaultSummary}>
-              <div className={styles.activitySummaryHeading}>
-                <span className={styles.eyebrow}>Shared pool balance</span>
-                <details className={styles.inlinePayoutInfo}>
-                  <summary aria-label="Why the pool balance is unavailable"><Info size={16} aria-hidden="true" /></summary>
-                  <p>The v4 Testnet pool has not been verified in this environment yet. Its balance and activity will appear here when the contract configuration is available.</p>
-                </details>
-              </div>
-              <p className={styles.vaultMarketValue}>—</p>
-              <p className={styles.vaultNativeValue}>Testnet balance unavailable</p>
-              <p className={styles.activityContributionMeta}>Waiting for verified pool activity</p>
-              <button type="button" className={styles.activityContribute} disabled={!pool?.ok || !onContribute} onClick={onContribute}>Contribute</button>
+              <p className={vault.poolCaption}>{copy("Shared pool balance")}</p>
+              {loading ? <>
+                <span className={vault.loadingLine} aria-hidden="true" />
+                <p className={styles.vaultNativeValue} role="status">{copy("Reading the configured v4 Testnet pool…")}</p>
+              </> : <>
+                <p className={styles.vaultMarketValue}>—</p>
+                <p className={styles.vaultNativeValue}>{copy("Testnet balance unavailable")}</p>
+                <p className={styles.activityContributionMeta}>{copy("Waiting for verified pool activity")}</p>
+              </>}
+              <button type="button" className={`${parts.button} ${parts.primary}`} style={{ marginTop: 16 }} disabled={!pool?.ok || !onContribute} onClick={onContribute}>{copy("Contribute")}</button>
             </div>
           </section>
-          <div className={styles.vaultActivityHeading}><h2 id="vault-activity-heading">Activity</h2></div>
-          <div className={styles.vaultActivityFilters} role="tablist" aria-label="Filter activity">
-            {([ ["all", "All"], ["in", "Contributions"], ["out", "Partner payouts"] ] as const).map(([value, label]) => (
-              <button key={value} type="button" role="tab" aria-selected={activityFilter === value} onClick={() => setView("activity", value)}>{label}</button>
-            ))}
-          </div>
+          {activityHeader}
           {(activityFilter === "all" || activityFilter === "out") && (
-            <section className={styles.vaultPayouts} aria-label="Partner payouts">
-              <header><span className={styles.vaultPayoutsMark} aria-hidden="true">↗</span><span className={styles.vaultPayoutsTitle}><strong>Partner payouts</strong><small>Testnet XLM sent to the assigned partner wallets</small></span></header>
-              <p className={styles.activityEmpty}>Payout history is unavailable until the Testnet pool is verified.</p>
+            <section className={styles.vaultPayouts} aria-label={copy("Partner payouts")}>
+              {payoutsHeader()}
+              {loading ? <SkeletonRows label={copy("Loading activity…")} rows={1} /> : <p className={styles.activityEmpty}>{copy("Payout history is unavailable until the Testnet pool is verified.")}</p>}
             </section>
           )}
           {(activityFilter === "all" || activityFilter === "in") && (
             <>
-              <div className={styles.vaultContributionHeading}><h3>Contributions</h3><span>Direct deposits and Cause v2 fees</span></div>
-              <section className={styles.vaultContributions} aria-label="Contributions">
-                <p className={styles.activityEmpty}>Contribution history is unavailable until the Testnet pool is verified.</p>
+              {contributionsHeader}
+              <section className={styles.vaultContributions} aria-label={copy("Contributions")}>
+                {loading ? <SkeletonRows label={copy("Loading activity…")} rows={3} /> : <p className={styles.activityEmpty}>{copy("Contribution history is unavailable until the Testnet pool is verified.")}</p>}
               </section>
             </>
           )}
-          <details className={styles.technicalDetails}>
-            <summary>On-chain records and technical documentation</summary>
-            <p role="status" className={styles.activityFeedback}>{unavailableReason}</p>
-            <Link className={styles.receiptLink} href="/docs">Read the public technical documentation {Ico.link({ size: 17, c: T.action })}</Link>
-          </details>
+          {!loading ? <details className={styles.technicalDetails}>
+            <summary>{copy("On-chain records and technical documentation")}</summary>
+            <p role="status" className={styles.activityFeedback}>{pool.error}</p>
+            <Link className={styles.receiptLink} href="/docs">{copy("Read the public technical documentation")} {Ico.link({ size: 17, c: T.action })}</Link>
+            {publicProof}
+          </details> : null}
         </div>
       </section>
     );
@@ -213,25 +232,12 @@ export default function DisasterControls({
 
   if (!pool || !pool.ok)
     return (
-      <section
-        aria-label="Disaster Vault controls"
-        className={styles.detailCard}
-        style={{ marginTop: 20 }}
-      >
+      <section aria-label="Disaster Vault controls" className={styles.detailCard} style={{ marginTop: 20 }}>
         <SubmissionStatusPanel guard={submission} onRefresh={onRefresh} />
-        <h3>Checking the public pool</h3>
-        <p role="status">
-          {pool ? pool.error : "Reading the configured Testnet contract…"}
-        </p>
-        <p>
-          Guardian actions are available after the v4 contract configuration has
-          been verified.
-        </p>
-        {pool && (
-          <Btn kind="quiet" size="sm" onClick={() => void onRefresh()}>
-            Try again
-          </Btn>
-        )}
+        <h3>{copy("Checking the public pool")}</h3>
+        <p role="status">{pool ? pool.error : copy("Reading the configured Testnet contract…")}</p>
+        <p>{copy("Guardian actions are available after the v4 contract configuration has been verified.")}</p>
+        {pool && <Btn kind="quiet" size="sm" onClick={() => void onRefresh()}>{copy("Try again")}</Btn>}
       </section>
     );
   const viewer = list?.ok ? list.viewer : null;
@@ -242,6 +248,17 @@ export default function DisasterControls({
   const marketEstimate = formatMarketValue(state.balance, prices, currency);
   const contributionEvents = feed?.ok ? feed.events.filter(event => event.kind === "contribution") : [];
   const payoutEvents = feed?.ok ? feed.events.filter(event => event.kind === "payout") : [];
+  const shares = splitStroopsEqually(state.cap) ?? [0n, 0n] as const;
+  const releaseEstimate = formatMarketValue(state.cap, prices, currency);
+  const shareEstimate = formatMarketValue(shares[0].toString(), prices, currency);
+  const even = shares[0] === shares[1];
+  const today = state.cap === "0" ? "" : even
+    ? ` ${t("Today that is {total}, or {each} for each partner.", { total: releaseEstimate ? `≈ ${releaseEstimate}` : `${formatXlmDisplay(state.cap)} XLM`, each: shareEstimate ? `≈ ${shareEstimate}` : `${formatXlmDisplay(shares[0])} XLM` })}`
+    : ` ${t("Today that is {total}: {first} for one partner and {second} for the other.", { total: releaseEstimate ? `≈ ${releaseEstimate}` : `${formatXlmDisplay(state.cap)} XLM`, first: `${formatXlmDisplay(shares[0])} XLM`, second: `${formatXlmDisplay(shares[1])} XLM` })}`;
+  // Source payout rows carry their date ("12 Oct 2026"); contribution rows do not.
+  const dayOf = (event: { time?: string | null; ledger: number }) => event.time
+    ? new Date(event.time).toLocaleDateString(({ en: "en-GB", tl: "fil-PH", id: "id-ID", vi: "vi-VN" } as const)[locale], { day: "numeric", month: "short", year: "numeric" })
+    : t("Ledger {n}", { n: event.ledger });
   const tabs: { id: Tab; label: string }[] = [
     { id: "vault", label: "Vault" },
     { id: "activity", label: "Activity" },
@@ -253,19 +270,14 @@ export default function DisasterControls({
       {!hideTabs && <div
         role="tablist"
         aria-label="Disaster Vault details"
-        className={styles.tabs}
+        className={vault.segmented}
         onKeyDown={(event) => {
           const i = tabs.findIndex((item) => item.id === tab);
           const next =
-            event.key === "ArrowRight"
-              ? (i + 1) % tabs.length
-              : event.key === "ArrowLeft"
-                ? (i + tabs.length - 1) % tabs.length
-                : event.key === "Home"
-                  ? 0
-                  : event.key === "End"
-                    ? tabs.length - 1
-                    : null;
+            event.key === "ArrowRight" ? (i + 1) % tabs.length
+              : event.key === "ArrowLeft" ? (i + tabs.length - 1) % tabs.length
+                : event.key === "Home" ? 0
+                  : event.key === "End" ? tabs.length - 1 : null;
           if (next !== null) {
             event.preventDefault();
             setView(tabs[next].id);
@@ -274,102 +286,64 @@ export default function DisasterControls({
         }}
       >
         {tabs.map((item) => (
-          <button
-            key={item.id}
-            id={`disaster-tab-${item.id}`}
-            type="button"
-            role="tab"
-            aria-selected={tab === item.id}
-            aria-controls={`disaster-panel-${item.id}`}
-            tabIndex={tab === item.id ? 0 : -1}
-            className={styles.tab}
-            onClick={() => setView(item.id)}
-          >
-            {item.label}
+          <button key={item.id} id={`disaster-tab-${item.id}`} type="button" role="tab" aria-selected={tab === item.id}
+            aria-controls={`disaster-panel-${item.id}`} tabIndex={tab === item.id ? 0 : -1} onClick={() => setView(item.id)}>
+            {copy(item.label)}
           </button>
         ))}
       </div>}
       {tab === "vault" && (
-        <div
-          role="tabpanel"
-          id="disaster-panel-vault"
-          aria-labelledby="disaster-tab-vault"
-          className={styles.panel}
-        >
+        <div role="tabpanel" id="disaster-panel-vault" aria-labelledby="disaster-tab-vault" className={styles.panel}>
           <section className={styles.rulesSection}>
-            <h2>How this vault works</h2>
+            <h2>{copy("How this vault works")}</h2>
             <ol className={styles.vaultSteps}>
               <li>
-                <strong>Pool contributions</strong>
-                <p>Contributions gather in one shared Testnet fund, separate from personal wallets.</p>
+                <strong>{copy("Pool contributions")}</strong>
+                <p>{copy("Contributions gather in one shared Testnet fund, separate from personal wallets.")}</p>
               </li>
               <li>
-                <strong>Review a payout</strong>
-                <p>A configured signer requests a payment. Two of the three different signer wallets must approve it.</p>
+                <strong>{copy("Review a payout")}</strong>
+                <p>{copy("A configured signer requests a payment. Two of the three different signer wallets must approve it.")}</p>
               </li>
               <li>
-                <strong>Wait, then pay</strong>
-                <p>After the second approval, wait {pool.config.timelock_ledgers} ledgers. Execution must fit the {pool.config.cap_bps / 100}% rolling 24h spending cap.</p>
+                <strong>{copy("Wait, then pay")}</strong>
+                <p>{t("After the second approval, wait {ledgers} ledgers. Execution must fit the {cap}% rolling 24h spending cap.", { ledgers: pool.config.timelock_ledgers, cap: pool.config.cap_bps / 100 })}</p>
               </li>
             </ol>
-            <p className={styles.pauseNote}>
-              Two approvals can pause or resume payouts. Contributions stay open.
-            </p>
+            <p className={styles.pauseNote}>{copy("Two approvals can pause or resume payouts. Contributions stay open.")}</p>
           </section>
           <div className={styles.detailCard}>
-            <h3>Available for payouts</h3>
-            <p>
-              The allowance is recalculated at execution. Approving a request
-              does not reserve it.
-            </p>
+            <h3>{copy("Available for payouts")}</h3>
+            <p>{copy("The allowance is recalculated at execution. Approving a request does not reserve it.")}</p>
             <dl className={styles.statList}>
-              <dt>Vault balance</dt>
+              <dt>{copy("Vault balance")}</dt>
               <dd>{formatStroops(state.balance)} XLM</dd>
-              <dt>Paid out in the last 24h</dt>
+              <dt>{copy("Paid out in the last 24h")}</dt>
               <dd>{formatStroops(state.spent_24h)} XLM</dd>
-              <dt>{pool.config.cap_bps / 100}% of the current balance</dt>
+              <dt>{t("{cap}% of the current balance", { cap: pool.config.cap_bps / 100 })}</dt>
               <dd>{formatStroops(state.cap)} XLM</dd>
-              <dt>Remaining allowance now</dt>
+              <dt>{copy("Remaining allowance now")}</dt>
               <dd>{formatStroops(state.allowance)} XLM</dd>
             </dl>
-            <p>
-              Contributions remain open while payouts are paused. The wait is
-              measured in ledgers, not fixed seconds.
-            </p>
+            <p>{copy("Contributions remain open while payouts are paused. The wait is measured in ledgers, not fixed seconds.")}</p>
           </div>
           <div className={styles.readOnlyNotice}>
             {member
-              ? "Your wallet is a configured guardian. Review partner assignments and payout proposals below."
-              : "Public view. Everyone can review the pool; guardian actions are limited to the three configured wallets."}
-            {!viewer && (
-              <Link href="/signin?next=%2Fvault">
-                Sign in for signer access
-              </Link>
-            )}
+              ? copy("Your wallet is a configured guardian. Review partner assignments and payout proposals below.")
+              : copy("Public view. Everyone can review the pool; guardian actions are limited to the three configured wallets.")}
+            {!viewer && <Link href="/signin?next=%2Fvault">{copy("Sign in for signer access")}</Link>}
           </div>
           <details className={styles.technicalDetails}>
-            <summary>The three signer wallets and custody details</summary>
+            <summary>{copy("The three signer wallets and custody details")}</summary>
             <ol>
               {pool.config.signers.map((signer, i) => (
                 <li key={signer}>
-                  Signer {i + 1}
-                  {signer === viewer ? " · your wallet" : ""}
-                  <a
-                    href={`https://stellar.expert/explorer/testnet/account/${signer}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    style={{ display: "block" }}
-                  >
-                    {signer}
-                  </a>
+                  {t("Signer {n}", { n: i + 1 })}{signer === viewer ? ` · ${copy("your wallet")}` : ""}
+                  <a href={`https://stellar.expert/explorer/testnet/account/${signer}`} target="_blank" rel="noopener noreferrer" style={{ display: "block" }}>{signer}</a>
                 </li>
               ))}
             </ol>
-            <p className={styles.amountNote}>
-              Current wallets are custodial Testnet wallets. Three wallet
-              approvals do not mean independent key custody or an external
-              audit.
-            </p>
+            <p className={styles.amountNote}>{copy("Current wallets are custodial Testnet wallets. Three wallet approvals do not mean independent key custody or an external audit.")}</p>
           </details>
         </div>
       )}
@@ -377,85 +351,49 @@ export default function DisasterControls({
       {tab === "vault" && (
         <section aria-label="Payout requests" className={styles.panel}>
           {member && <section className={styles.detailCard}>
-            <h3>Guardian controls</h3>
-            <p>Partner assignment and release proposals are created above. Control actions need two approvals and take effect without a payout timelock.</p>
+            <h3>{copy("Guardian controls")}</h3>
+            <p>{copy("Partner assignment and release proposals are created above. Control actions need two approvals and take effect without a payout timelock.")}</p>
             <Btn kind="secondary" size="sm" disabled={busy} onClick={() => setReview({
               method: "control", action: state.paused ? "Unpause" : "Pause",
-              summary: `${state.paused ? "Unpause" : "Pause"} payouts. Contributions remain available.`,
-            })}>Propose {state.paused ? "unpause" : "pause"}</Btn>
+              summary: copy(state.paused ? "Unpause payouts. Contributions remain available." : "Pause payouts. Contributions remain available."),
+            })}>{copy(state.paused ? "Propose unpause" : "Propose pause")}</Btn>
           </section>}
-          {!member && (
-            <div className={styles.readOnlyNotice}>
-              You can inspect every request and its approvals here. Only
-              configured signers can take action.
-            </div>
-          )}
+          {!member && <div className={styles.readOnlyNotice}>{copy("You can inspect every request and its approvals here. Only configured signers can take action.")}</div>}
           {review && (
             <div className={styles.reviewCard}>
-              <h3>Confirm {review.method}</h3>
+              <h3>{copy(review.method === "control" ? "Confirm control" : review.method === "approve" ? "Confirm approve" : "Confirm execute")}</h3>
               <p>{review.summary}</p>
               <div className={styles.actionPair}>
-                <Btn
-                  size="sm"
-                  disabled={busy || !member}
-                  loading={busy}
-                  onClick={confirm}
-                >
-                  Confirm {review.method}
+                <Btn size="sm" disabled={busy || !member} loading={busy} onClick={confirm}>
+                  {copy(review.method === "control" ? "Confirm control" : review.method === "approve" ? "Confirm approve" : "Confirm execute")}
                 </Btn>
-                <Btn
-                  kind="ghost"
-                  size="sm"
-                  disabled={busy}
-                  onClick={() => setReview(null)}
-                >
-                  Cancel
-                </Btn>
+                <Btn kind="ghost" size="sm" disabled={busy} onClick={() => setReview(null)}>{copy("Cancel")}</Btn>
               </div>
             </div>
           )}
-          {error && (
-            <div role="alert" className={styles.errorText}>
-              {error}
-            </div>
-          )}
+          {error && <div role="alert" className={styles.errorText}>{error}</div>}
           {receipt && (
             <p role="status" className={styles.readOnlyNotice}>
-              Transaction confirmed.{" "}
-              <a href={receipt} target="_blank" rel="noopener noreferrer">
-                View the receipt on Stellar Expert
-              </a>
+              {copy("Transaction confirmed.")}{" "}
+              <a href={receipt} target="_blank" rel="noopener noreferrer">{copy("View the receipt on Stellar Expert")}</a>
             </p>
           )}
           <section className={styles.detailCard}>
             <div className={styles.sectionHeading}>
-              <h3>On-chain requests</h3>
-              <button
-                type="button"
-                className={styles.textButton}
-                disabled={busy}
-                onClick={() => void Promise.all([refresh(), onRefresh()])}
-              >
-                Refresh {Ico.refresh({ size: 13, c: T.action })}
+              <h3>{copy("On-chain requests")}</h3>
+              <button type="button" className={styles.textButton} disabled={busy} onClick={() => void Promise.all([refresh(), onRefresh()])}>
+                {copy("Refresh")} {Ico.refresh({ size: 13, c: T.action })}
               </button>
             </div>
             {!list ? (
-              <p role="status">Loading requests…</p>
+              <p role="status">{copy("Loading requests…")}</p>
             ) : !list.ok ? (
-              <div role="alert" className={styles.errorText}>
-                {list.error}
-              </div>
+              <div role="alert" className={styles.errorText}>{list.error}</div>
             ) : list.proposals.length === 0 ? (
-              <p>
-                No requests yet. Approved payouts will appear here with their
-                review status.
-              </p>
+              <p>{copy("No requests yet. Approved payouts will appear here with their review status.")}</p>
             ) : (
               list.proposals.map((proposal) => {
-                const remaining =
-                  proposal.readyLedger === null
-                    ? null
-                    : Math.max(0, proposal.readyLedger - state.ledger);
+                const remaining = proposal.readyLedger === null ? null : Math.max(0, proposal.readyLedger - state.ledger);
                 const stale = proposal.kind !== "Release" && proposal.epoch !== state.epoch;
                 const canExecute =
                   !proposal.executed &&
@@ -466,92 +404,56 @@ export default function DisasterControls({
                     (!state.paused &&
                       BigInt(proposal.amount!) <= BigInt(state.allowance)));
                 const status = proposal.executed
-                  ? "Executed"
+                  ? copy("Executed")
                   : stale
-                    ? "Stale control request"
+                    ? copy("Stale control request")
                     : remaining === null
-                      ? "Awaiting two approvals"
+                      ? copy("Awaiting two approvals")
                       : remaining > 0
-                        ? `Wait ${remaining} ledgers`
+                        ? t("Wait {n} ledgers", { n: remaining })
                         : proposal.kind === "Release" && state.paused
-                          ? "Blocked: payouts paused"
-                          : proposal.kind === "Release" &&
-                              BigInt(proposal.amount!) > BigInt(state.allowance)
-                            ? "Blocked: exceeds allowance"
-                            : "Ready to execute";
+                          ? copy("Blocked: payouts paused")
+                          : proposal.kind === "Release" && BigInt(proposal.amount!) > BigInt(state.allowance)
+                            ? copy("Blocked: exceeds allowance")
+                            : copy("Ready to execute");
                 const summary = proposal.kind === "Release"
-                  ? `Proposal #${proposal.id}: release ${formatStroops(proposal.amount!)} Testnet XLM for ${proposal.releaseId} to ${proposal.first} and ${proposal.second}.`
+                  ? t("Proposal #{id}: release {amount} Testnet XLM for {reference} to {first} and {second}.", { id: proposal.id, amount: formatStroops(proposal.amount!), reference: proposal.releaseId ?? "", first: proposal.first ?? "", second: proposal.second ?? "" })
                   : proposal.kind === "AssignPartners"
-                    ? `Proposal #${proposal.id}: assign ${proposal.first} and ${proposal.second} to ${proposal.releaseId}.`
-                    : `Proposal #${proposal.id}: ${proposal.kind}.`;
+                    ? t("Proposal #{id}: assign {first} and {second} to {reference}.", { id: proposal.id, first: proposal.first ?? "", second: proposal.second ?? "", reference: proposal.releaseId ?? "" })
+                    : t("Proposal #{id}: {kind}.", { id: proposal.id, kind: proposal.kind });
                 return (
                   <article key={proposal.id} className={styles.proposal}>
                     <div className={styles.proposalHeader}>
-                      <h4>
-                        #{proposal.id} ·{" "}
-                        {proposal.kind === "Release" ? "Pair payout" : proposal.kind === "AssignPartners" ? "Assign partners" : proposal.kind}
-                      </h4>
+                      <h4>#{proposal.id} · {proposal.kind === "Release" ? copy("Pair payout") : proposal.kind === "AssignPartners" ? copy("Assign partners") : proposal.kind}</h4>
                       <span className={styles.proposalStatus}>{status}</span>
                     </div>
                     {proposal.kind === "Release" && proposal.first && proposal.second && proposal.firstAmount && proposal.secondAmount && (
                       <div>
                         <p>{formatStroops(proposal.amount!)} Testnet XLM · {proposal.releaseId}</p>
-                        <p>{formatStroops(proposal.firstAmount)} XLM to <a href={`https://stellar.expert/explorer/testnet/account/${proposal.first}`} target="_blank" rel="noopener noreferrer" style={{ color: T.action, overflowWrap: "anywhere" }}>{shortAddress(proposal.first)}</a></p>
-                        <p>{formatStroops(proposal.secondAmount)} XLM to <a href={`https://stellar.expert/explorer/testnet/account/${proposal.second}`} target="_blank" rel="noopener noreferrer" style={{ color: T.action, overflowWrap: "anywhere" }}>{shortAddress(proposal.second)}</a></p>
+                        <p>{formatStroops(proposal.firstAmount)} XLM → <Link href={`/ngo/${proposal.first}`} style={{ color: T.action, overflowWrap: "anywhere" }}>{shortAddress(proposal.first)}</Link></p>
+                        <p>{formatStroops(proposal.secondAmount)} XLM → <Link href={`/ngo/${proposal.second}`} style={{ color: T.action, overflowWrap: "anywhere" }}>{shortAddress(proposal.second)}</Link></p>
                       </div>
                     )}
                     {proposal.kind === "AssignPartners" && proposal.first && proposal.second && <div>
                       <p>{proposal.releaseId}</p>
-                      <p>Partner wallets: <a href={`https://stellar.expert/explorer/testnet/account/${proposal.first}`} target="_blank" rel="noopener noreferrer">{shortAddress(proposal.first)}</a> and <a href={`https://stellar.expert/explorer/testnet/account/${proposal.second}`} target="_blank" rel="noopener noreferrer">{shortAddress(proposal.second)}</a></p>
+                      <p>{copy("Partner wallets")}: <Link href={`/ngo/${proposal.first}`}>{shortAddress(proposal.first)}</Link> · <Link href={`/ngo/${proposal.second}`}>{shortAddress(proposal.second)}</Link></p>
                     </div>}
-                    <div
-                      className={styles.approvalTrack}
-                      aria-label={`${proposal.approvals.length} of 3 wallet approvals`}
-                    >
+                    <div className={styles.approvalTrack} aria-label={t("{n} of 3 wallet approvals", { n: proposal.approvals.length })}>
                       {pool.config.signers.map((signer, i) => (
-                        <span
-                          key={signer}
-                          className={styles.approvalChip}
-                          data-approved={proposal.approvals.includes(signer)}
-                        >
-                          {proposal.approvals.includes(signer) ? "✓" : "○"}{" "}
-                          Signer {i + 1}
+                        <span key={signer} className={styles.approvalChip} data-approved={proposal.approvals.includes(signer)}>
+                          {proposal.approvals.includes(signer) ? "✓" : "○"} {t("Signer {n}", { n: i + 1 })}
                         </span>
                       ))}
                     </div>
-                    <p>
-                      {proposal.approvals.length}/3 approvals · {status}
-                    </p>
+                    <p>{t("{n}/3 approvals", { n: proposal.approvals.length })} · {status}</p>
                     {member && !proposal.executed && !stale && (
                       <div className={styles.actionPair}>
-                        <Btn
-                          size="sm"
-                          kind="secondary"
-                          disabled={
-                            busy || proposal.approvals.includes(viewer!)
-                          }
-                          onClick={() =>
-                            setReview({
-                              method: "approve",
-                              id: proposal.id,
-                              summary,
-                            })
-                          }
-                        >
-                          Approve #{proposal.id}
+                        <Btn size="sm" kind="secondary" disabled={busy || proposal.approvals.includes(viewer!)}
+                          onClick={() => setReview({ method: "approve", id: proposal.id, summary })}>
+                          {t("Approve #{id}", { id: proposal.id })}
                         </Btn>
-                        <Btn
-                          size="sm"
-                          disabled={busy || !canExecute}
-                          onClick={() =>
-                            setReview({
-                              method: "execute",
-                              id: proposal.id,
-                              summary,
-                            })
-                          }
-                        >
-                          Execute #{proposal.id}
+                        <Btn size="sm" disabled={busy || !canExecute} onClick={() => setReview({ method: "execute", id: proposal.id, summary })}>
+                          {t("Execute #{id}", { id: proposal.id })}
                         </Btn>
                       </div>
                     )}
@@ -560,40 +462,17 @@ export default function DisasterControls({
               })
             )}
             <div className={styles.actionPair}>
-              {before !== "0" && (
-                <Btn
-                  kind="ghost"
-                  size="sm"
-                  disabled={busy}
-                  onClick={() => setBefore("0")}
-                >
-                  Newest requests
-                </Btn>
+              {before !== "0" && <Btn kind="ghost" size="sm" disabled={busy} onClick={() => setBefore("0")}>{copy("Newest requests")}</Btn>}
+              {list?.ok && list.proposals.length > 0 && BigInt(list.proposals.at(-1)!.id) > 1n && (
+                <Btn kind="ghost" size="sm" disabled={busy} onClick={() => setBefore(list.proposals.at(-1)!.id)}>{copy("Earlier requests")}</Btn>
               )}
-              {list?.ok &&
-                list.proposals.length > 0 &&
-                BigInt(list.proposals.at(-1)!.id) > 1n && (
-                  <Btn
-                    kind="ghost"
-                    size="sm"
-                    disabled={busy}
-                    onClick={() => setBefore(list.proposals.at(-1)!.id)}
-                  >
-                    Earlier requests
-                  </Btn>
-                )}
             </div>
           </section>
         </section>
       )}
 
       {tab === "activity" && (
-        <div
-          role="tabpanel"
-          id="disaster-panel-activity"
-          aria-labelledby="disaster-tab-activity"
-          className={`${styles.panel} ${styles.activityPanel}`}
-        >
+        <div role="tabpanel" id="disaster-panel-activity" aria-labelledby="disaster-tab-activity" className={`${styles.panel} ${styles.activityPanel}`}>
           <section className={styles.vaultBank} aria-label="Shared pool balance">
             <div className={styles.vaultScene} aria-hidden="true">
               <svg width="0" height="0" className={styles.vaultOptics} aria-hidden="true">
@@ -607,172 +486,141 @@ export default function DisasterControls({
               {funded && (
                 <div className={styles.vaultNotes}>
                   {VAULT_NOTES.map((left, index) => (
-                    <span
-                      key={index}
-                      className={styles.vaultBanknote}
-                      style={{
-                        left: `${left}%`,
-                        "--delay": `${-index * 210}ms`,
-                        "--drift": `${(left - 46) * 13}%`,
-                        "--tilt": `${(index % 5 - 2) * 8}deg`,
-                      } as CSSProperties}
-                    />
+                    <span key={index} className={styles.vaultBanknote} style={{
+                      left: `${left}%`,
+                      "--delay": `${-index * 210}ms`,
+                      "--drift": `${(left - 46) * 13}%`,
+                      "--tilt": `${(index % 5 - 2) * 8}deg`,
+                    } as CSSProperties} />
                   ))}
                 </div>
               )}
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                className={styles.vaultArt}
-                src={vaultPoster}
-                alt=""
-                width={720}
-                height={480}
-              />
-              {!funded && (
-                <>
-                  <div className={styles.vaultGlassShimmer} />
-                  <div className={styles.vaultTwinkles}><i /><i /><i /></div>
-                </>
-              )}
-              {funded && (
-                <>
-                  <div className={styles.vaultCashHighlights} style={{ backgroundImage: `url("${vaultPoster}")` }} />
-                  <div className={styles.vaultTwinkles}><i /><i /><i /></div>
-                </>
-              )}
+              <img className={styles.vaultArt} src={vaultPoster} alt="" width={720} height={480} />
+              {!funded && <><div className={styles.vaultGlassShimmer} /><div className={styles.vaultTwinkles}><i /><i /><i /></div></>}
+              {funded && <><div className={styles.vaultCashHighlights} style={{ backgroundImage: `url("${vaultPoster}")` }} /><div className={styles.vaultTwinkles}><i /><i /><i /></div></>}
             </div>
             <div className={styles.vaultSummary}>
-              <div className={styles.activitySummaryHeading}>
-                <span className={styles.eyebrow}>Shared pool balance</span>
-                <details className={styles.inlinePayoutInfo}>
-                  <summary aria-label="How the vault pays out"><Info size={16} aria-hidden="true" /></summary>
-                  <p>{state.paused ? "Payouts are paused. " : "Payouts are active. "}Two of three configured signers approve. Payouts wait 20 ledgers and stay within a {pool.config.cap_bps / 100}% rolling 24-hour cap. Cause v2 donations include a 1% Vault fee in the entered total; it stays refundable in Cause escrow until an approved stage is released. Any displayed fiat value is a market estimate; Testnet XLM has no cash value.</p>
-                </details>
+              <div className={vault.poolCaption}>
+                {copy("Shared pool balance")}
+                <button type="button" className={vault.info} aria-label={copy("How the vault pays out")} aria-haspopup="dialog" onClick={() => setInfoOpen(true)}>
+                  <RiInformationFill size={16} aria-hidden="true" />
+                </button>
               </div>
               <p className={marketEstimate ? styles.vaultMarketValue : `${styles.vaultMarketValue} ${styles.vaultMarketUnavailable}`} aria-live="polite">
-                {marketEstimate ? `≈ ${marketEstimate}` : "Market estimate unavailable"}
+                {marketEstimate ? `≈ ${marketEstimate}` : copy("Market estimate unavailable")}
               </p>
-              <p className={styles.vaultNativeValue}>≈ {formatStroops(state.balance)} XLM</p>
+              {/* Pool summary, so the source's rounded XLM applies. The guardian
+                  controls, proposals and activity rows below stay exact. */}
+              <p className={styles.vaultNativeValue}>{funded ? "≈ " : ""}{formatXlmDisplay(state.balance)} XLM</p>
               <p className={styles.activityContributionMeta}>
-                {feed?.ok ? `From ${contributionEvents.length} recent contributions` : "Contribution history unavailable"}
+                {!feed ? copy("Checking contributions…")
+                  : !feed.ok ? copy("Contribution history unavailable")
+                    : feed.complete
+                      ? feed.counts.contributions === 0 ? copy("Nothing has come in yet")
+                        : t(feed.counts.contributions === 1 ? "From {n} contribution" : "From {n} contributions", { n: feed.counts.contributions })
+                      // The RPC keeps a few days of events; never call an older balance "nothing".
+                      : feed.counts.contributions === 0 ? t("No contributions in the last {days} days", { days: feed.windowDays })
+                        : t(feed.counts.contributions === 1 ? "{n} contribution in the last {days} days" : "{n} contributions in the last {days} days", { n: feed.counts.contributions, days: feed.windowDays })}
               </p>
               {!funded && <div className={styles.vaultEmptyState}>
-                <strong>Unfortunately, the vault is empty right now.</strong>
-                <p>Nothing can be released from it today. If people need help now, start an urgent cause and donors can give to it directly.</p>
-                <Link className={styles.activityContribute} href="/create?category=Disaster%20relief">Create an urgent cause</Link>
+                <strong>{copy("Unfortunately, the vault is empty right now.")}</strong>
+                <p>{copy("Nothing can be released from it today. If people need help now, start an urgent cause and donors can give to it directly.")}</p>
               </div>}
-              <button type="button" className={`${styles.activityContribute} ${!funded ? styles.activityContributeSecondary : ""}`} disabled={!onContribute} onClick={onContribute}>Contribute</button>
+              <div className={vault.poolStack}>
+                {!funded && <Link className={`${parts.button} ${parts.primary}`} href="/create?category=Disaster%20relief">{copy("Create an urgent cause")}<RiArrowRightSLine size={18} aria-hidden="true" /></Link>}
+                <button type="button" className={`${parts.button} ${funded ? parts.primary : parts.secondary}`} disabled={!onContribute} onClick={onContribute}>{copy("Contribute")}</button>
+              </div>
             </div>
           </section>
-          <div className={styles.vaultActivityHeading}><h2 id="vault-activity-heading">Activity</h2></div>
-          <div className={styles.vaultActivityFilters} role="tablist" aria-label="Filter activity">
-            {([ ["all", "All"], ["in", "Contributions"], ["out", "Partner payouts"] ] as const).map(([value, label]) => (
-              <button key={value} type="button" role="tab" aria-selected={activityFilter === value} onClick={() => setView("activity", value)}>
-                {label}
-              </button>
-            ))}
-          </div>
-          {!feed ? <p role="status" className={styles.activityFeedback}>Loading activity…</p> : !feed.ok ? (
-            <p role="alert" className={styles.activityFeedback}>{feed.error}</p>
+          {activityHeader}
+          {!feed ? <SkeletonRows label={copy("Loading activity…")} rows={3} testId="vault-activity-loading" /> : !feed.ok ? (
+            <p role="alert" className={styles.activityFeedback}>{copy(feed.error)}</p>
           ) : (
             <>
               {(activityFilter === "all" || activityFilter === "out") && (
-                <section className={styles.vaultPayouts} aria-label="Partner payouts">
-                  <header>
-                    <span className={styles.vaultPayoutsMark} aria-hidden="true">↗</span>
-                    <span className={styles.vaultPayoutsTitle}>
-                      <strong>Partner payouts</strong>
-                      <small>Testnet XLM sent to the assigned partner wallets</small>
-                    </span>
-                    {payoutEvents.length > 0 && <b>{payoutEvents.length}</b>}
-                  </header>
-                  {payoutEvents.length === 0 ? <p className={styles.activityEmpty}>No payouts yet</p> : payoutEvents.map(event => {
-                    const recipient = shortAddress(event.counterparty);
-                    const recipients = "recipients" in event ? event.recipients : undefined;
-                    const detail = recipients?.length ? "Two assigned partner wallets" : recipient ? `To ${recipient}` : `Ledger ${event.ledger}`;
-                    const amount = event.amount === null ? `${event.hash.slice(0, 9)}…` : `−${formatStroops(event.amount)} XLM`;
-                    const content = <><span><strong>Pair payout</strong><small>{detail}</small>{recipients?.map((partner, index) => <small key={partner.wallet}>{`Partner ${index + 1} · ${shortAddress(partner.wallet)} · ${formatStroops(partner.amount)} XLM`}</small>)}</span><b>{amount}</b></>;
-                    return event.link
-                      ? <a key={event.id} className={styles.vaultActivityRow} href={event.link} target="_blank" rel="noopener noreferrer" aria-label={`Payout. ${detail}. ${amount}.`}>{content}</a>
-                      : <div key={event.id} className={styles.vaultActivityRow} aria-label={`Payout. ${detail}. ${amount}.`}>{content}</div>;
+                <section className={styles.vaultPayouts} aria-label={copy("Partner payouts")}>
+                  {payoutsHeader(payoutEvents.length ? `${formatXlmDisplay(sumStroops(payoutEvents.map(event => event.amount)))} XLM` : undefined)}
+                  {payoutEvents.length === 0 ? <p className={styles.activityEmpty}>{feed.complete ? copy("No payouts yet") : t("No payouts in the last {days} days", { days: feed.windowDays })}</p> : payoutEvents.map(event => {
+                    const recipients = "recipients" in event && event.recipients?.length ? event.recipients
+                      : event.counterparty ? [{ wallet: event.counterparty, amount: event.amount ?? "0" }] : [];
+                    // A list row reads like money (two decimals); the exact amount is on Stellar Expert.
+                    const amount = vaultRowAmount(event.amount, "out") ?? `${event.hash.slice(0, 9)}…`;
+                    // Source .vault-payout: the label and its line on the left, the amount over its date on the right.
+                    return <div key={event.id} className={vault.payoutRow} aria-label={t("Payout. Two assigned partner wallets. {amount}.", { amount })}>
+                      <div className={vault.payoutHead}>
+                        <span><strong>{copy("Pair payout")}</strong><small>{copy("Two assigned partner wallets")}</small></span>
+                        <span className={vault.payoutAmount}><b title={vaultExactAmount(event.amount) ?? undefined}>{amount}</b><small>{dayOf(event)}</small></span>
+                      </div>
+                      {recipients.map((partner, index) => <Link key={partner.wallet} className={vault.payoutPartner} href={`/ngo/${partner.wallet}`}
+                        aria-label={t("Partner {n} · {wallet} · {amount} XLM", { n: index + 1, wallet: shortAddress(partner.wallet) ?? "", amount: formatXlmDisplay(partner.amount) })}>
+                        <em>{copy("Partner")}</em><span>{t("To {wallet}", { wallet: shortAddress(partner.wallet) ?? "" })} · {formatXlmDisplay(partner.amount)} XLM</span>
+                        <RiArrowRightSLine size={16} className={vault.chev} aria-hidden="true" />
+                      </Link>)}
+                    </div>;
                   })}
                 </section>
               )}
               {(activityFilter === "all" || activityFilter === "in") && (
                 <>
-                  <div className={styles.vaultContributionHeading}>
-                    <h3>Contributions</h3><span>Direct deposits and Cause v2 fees</span>
-                  </div>
-                  <section className={styles.vaultContributions} aria-label="Contributions">
-                    {contributionEvents.length === 0 ? <p className={styles.activityEmpty}>No contributions yet</p> : contributionEvents.map(event => {
+                  {contributionsHeader}
+                  <section className={styles.vaultContributions} aria-label={copy("Contributions")}>
+                    {contributionEvents.length === 0 ? <p className={styles.activityEmpty}>{feed.complete ? copy("No contributions yet") : t("No contributions in the last {days} days", { days: feed.windowDays })}</p> : contributionEvents.map(event => {
                       const causeFee = "causeId" in event && typeof event.causeId === "string";
-                      const donor = causeFee ? `Cause v2 #${event.causeId}` : shortAddress(event.counterparty) ?? `Ledger ${event.ledger}`;
+                      const donor = causeFee ? `Cause v2 #${event.causeId}` : shortAddress(event.counterparty) ?? t("Ledger {n}", { n: event.ledger });
                       const detail = causeFee
-                        ? `1% fee · Stage ${event.stageIndex + 1} released to the Vault`
-                        : "Direct contribution to the Disaster Vault";
-                      const amount = event.amount === null ? `${event.hash.slice(0, 9)}…` : `+${formatStroops(event.amount)} XLM`;
-                      const content = <><span><strong>{donor}</strong><small>{detail}</small></span><b>{amount}</b></>;
+                        ? t("1% fee · Stage {n} released to the Vault", { n: (event.stageIndex ?? 0) + 1 })
+                        : copy("Direct contribution to the Disaster Vault");
+                      const amount = vaultRowAmount(event.amount, "in") ?? `${event.hash.slice(0, 9)}…`;
+                      const estimate = event.amount ? formatMarketValue(event.amount, prices, currency) : null;
+                      const content = <><span><strong>{donor}</strong><small>{detail}</small></span><b title={vaultExactAmount(event.amount) ?? undefined}>{amount}{estimate ? <small className={vault.rowEstimate}>≈ {estimate}</small> : null}</b></>;
                       const causeLink = causeFee ? `/cause/v2-${event.causeId}` : null;
                       return causeLink
                         ? <Link key={event.id} className={styles.vaultActivityRow} href={causeLink} aria-label={`${donor}. ${detail}. ${amount}.`}>{content}</Link>
                         : event.link
-                          ? <a key={event.id} className={styles.vaultActivityRow} href={event.link} target="_blank" rel="noopener noreferrer" aria-label={`Contribution from ${donor}. ${detail}. ${amount}.`}>{content}</a>
-                          : <div key={event.id} className={styles.vaultActivityRow} aria-label={`Contribution from ${donor}. ${detail}. ${amount}.`}>{content}</div>;
+                          ? <a key={event.id} className={styles.vaultActivityRow} href={event.link} target="_blank" rel="noopener noreferrer" aria-label={t("Contribution from {donor}. {detail}. {amount}.", { donor, detail, amount })}>{content}</a>
+                          : <div key={event.id} className={styles.vaultActivityRow} aria-label={t("Contribution from {donor}. {detail}. {amount}.", { donor, detail, amount })}>{content}</div>;
                     })}
                   </section>
                 </>
               )}
+              {!feed.complete ? <p className={styles.activityWindow}>
+                {t("Activity shows the last {days} days.", { days: feed.windowDays })}{" "}
+                <a href={`https://stellar.expert/explorer/testnet/contract/${pool.contractId}`} target="_blank" rel="noopener noreferrer">{copy("See the full record on Stellar Expert")}</a>
+              </p> : null}
             </>
           )}
           <details className={styles.technicalDetails}>
-            <summary>On-chain records and technical documentation</summary>
-          <a
-            className={styles.receiptLink}
-            href={`https://stellar.expert/explorer/testnet/contract/${pool.contractId}`}
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <div>
-              <strong>Active v4 pair-payout contract</strong>
-              <span>
-                {pool.contractId.slice(0, 12)}…{pool.contractId.slice(-7)}
-              </span>
-            </div>
-            {Ico.link({ size: 17, c: T.action })}
-          </a>
-          {pool.legacyContractId && <a className={styles.receiptLink}
-            href={`https://stellar.expert/explorer/testnet/contract/${pool.legacyContractId}`} target="_blank" rel="noopener noreferrer">
-            <div><strong>Original D3 balance, proposals and receipts</strong><span>{pool.legacyContractId.slice(0, 12)}…{pool.legacyContractId.slice(-7)}</span></div>
-            {Ico.link({ size: 17, c: T.action })}
-          </a>}
-          <details className={styles.technicalDetails}>
-            <summary>Technical documentation and implementation</summary>
-            <ul>
-              <li>
-                <a href={REPORT} target="_blank" rel="noopener noreferrer">
-                  D3 report, controls and acceptance evidence
-                </a>
-              </li>
-              <li>
-                <a
-                  href="https://github.com/Ariqhermawan/salapi/pull/10"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  Implementation review · PR #10
-                </a>
-              </li>
-              <li>
-                <Link href="/docs">All Salapi Testnet contracts</Link>
-              </li>
-            </ul>
-            <p className={styles.amountNote}>
-              Pair payouts use the separate v4 contract. Cause donations
-              use separate campaign escrow and proof rules. The original D3 contract remains on Testnet with its own balance and history.
-            </p>
+            <summary>{copy("On-chain records and technical documentation")}</summary>
+            <a className={styles.receiptLink} href={`https://stellar.expert/explorer/testnet/contract/${pool.contractId}`} target="_blank" rel="noopener noreferrer">
+              <div>
+                <strong>{copy("Active v4 pair-payout contract")}</strong>
+                <span>{pool.contractId.slice(0, 12)}…{pool.contractId.slice(-7)}</span>
+              </div>
+              {Ico.link({ size: 17, c: T.action })}
+            </a>
+            {pool.legacyContractId && <a className={styles.receiptLink}
+              href={`https://stellar.expert/explorer/testnet/contract/${pool.legacyContractId}`} target="_blank" rel="noopener noreferrer">
+              <div><strong>{copy("Original D3 balance, proposals and receipts")}</strong><span>{pool.legacyContractId.slice(0, 12)}…{pool.legacyContractId.slice(-7)}</span></div>
+              {Ico.link({ size: 17, c: T.action })}
+            </a>}
+            <details className={styles.technicalDetails}>
+              <summary>{copy("Technical documentation and implementation")}</summary>
+              <ul>
+                <li><a href={REPORT} target="_blank" rel="noopener noreferrer">{copy("D3 report, controls and acceptance evidence")}</a></li>
+                <li><a href="https://github.com/Ariqhermawan/salapi/pull/10" target="_blank" rel="noopener noreferrer">{copy("Implementation review · PR #10")}</a></li>
+                <li><Link href="/docs">{copy("All Salapi Testnet contracts")}</Link></li>
+              </ul>
+              <p className={styles.amountNote}>{copy("Pair payouts use the separate v4 contract. Cause donations use separate campaign escrow and proof rules. The original D3 contract remains on Testnet with its own balance and history.")}</p>
+            </details>
+            {publicProof}
           </details>
-          {publicProof}
-          </details>
+          <VaultSheet open={infoOpen} onClose={() => setInfoOpen(false)} title={copy("How the vault pays out")}>
+            <p className={parts.sheetText}>{copy("When a disaster strikes, 20% of the pool goes to two partners working on that disaster, half to each.")}{today} {copy("The rest stays in the vault for the next one.")}</p>
+            <p className={parts.sheetText}>{copy("Once two assigned partner wallets accept, a guardian can create a release proposal. The contract snapshots 20% of the current pool balance, splits it equally between those wallets, and locks the destinations and amounts into one proposal. Two of the three configured guardians approve; execution waits 20 Stellar ledgers.")}</p>
+            <p className={parts.sheetText}>{state.paused ? copy("Payouts are paused.") : copy("Payouts are active.")} {t("Two of three configured guardians approve. Payouts wait {ledgers} ledgers and stay within a {cap}% rolling 24-hour cap.", { ledgers: pool.config.timelock_ledgers, cap: pool.config.cap_bps / 100 })} {copy("Cause v2 donations include a 1% Vault fee in the entered total; it stays refundable in Cause escrow until an approved stage is released.")} {copy("Any displayed fiat value is a market estimate; Testnet XLM has no cash value.")}</p>
+            <div className={parts.sheetActions}><button type="button" className={`${parts.button} ${parts.primary}`} onClick={() => setInfoOpen(false)}>{copy("Got it")}</button></div>
+          </VaultSheet>
         </div>
       )}
     </section>

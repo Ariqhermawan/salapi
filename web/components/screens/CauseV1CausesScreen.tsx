@@ -1,15 +1,17 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import PrototypeCausesScreen from "@/components/screens/PrototypeCausesScreen";
-import { estimateUsdc, validateMarketPrices, type MarketPriceResult } from "@/lib/market-prices";
+import { useMarketPrices } from "@/components/MarketPricesProvider";
+import { validateMarketPrices, type MarketPriceResult } from "@/lib/market-prices";
 import type { CauseV1CatalogCause, CauseV1CatalogResult } from "@/lib/cause-v1-catalog";
 import type { CauseV2CatalogCause, CauseV2CatalogResult } from "@/lib/cause-v2-catalog";
 import { CAUSE_V2_CATALOG_PAGE_SIZE } from "@/lib/cause-v2-catalog";
 import { causeBrowseStatus } from "@/lib/donate-catalog";
+import { causeCardAmounts } from "@/lib/ui/cause-amounts";
 import { organizerRating, type RatingTotals } from "@/lib/organizer-rating";
 import type { PrototypeCause } from "@/lib/prototype-causes";
-import { activityStroopsToXlm } from "@/lib/wallet-activity";
+import { usePublicAccountPhotos } from "@/lib/ui/usePublicAccountPhotos";
 
 const MAX_CATALOG_PAGES = 20;
 const MAX_CAUSES = MAX_CATALOG_PAGES * 20 * 2;
@@ -142,70 +144,85 @@ async function readCatalog(signal: AbortSignal) {
   return { causes, now: BigInt(v1.now) >= BigInt(v2.now) ? v1.now : v2.now };
 }
 
-function formatUsdCents(cents: number) {
-  return `$${(cents / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-}
-
 function shortWallet(wallet: string) { return `${wallet.slice(0, 6)}…${wallet.slice(-4)}`; }
 
 function toCauseView(cause: CauseV2CatalogCause, now: string, prices: MarketPriceResult | null,
-  source: CatalogRow["source"], rating: { figure: string | null; count: number } | null): PrototypeCause {
-  const estimate = prices ? estimateUsdc(cause.netTotal, prices) : null;
-  const raisedCents = estimate !== null && Number.isFinite(estimate * 100) ? Math.round(estimate * 100) : 0;
+  source: CatalogRow["source"], rating: { figure: string | null; count: number } | null, avatar?: string): PrototypeCause {
+  const amounts = causeCardAmounts(cause, prices);
   const goal = BigInt(cause.goal);
   const progress = goal > 0n ? Number(BigInt(cause.netTotal) * 10_000n / goal) / 100 : 0;
   const remainingSeconds = BigInt(cause.fundingDeadline) - BigInt(now);
-  const daysLeft = Math.max(0, Number((remainingSeconds + 86_399n) / 86_400n));
+  // Whole days left; 0 while funding is still open is the prototype's "Last day", never a rounded-up "1 day left".
+  const daysLeft = remainingSeconds > 0n ? Number(remainingSeconds / 86_400n) : 0;
+  const status = causeBrowseStatus(cause, now);
   return {
     id: source === "v2" ? `v2-${cause.id}` : cause.id,
     title: cause.title,
     category: cause.category,
     image: cause.coverSrc,
     organizer: cause.creatorUsername ? `@${cause.creatorUsername}` : shortWallet(cause.creatorWallet),
+    // The organizer's public profile photo once it is read (initials until then, or for none).
+    avatar,
     place: cause.location,
     organizerRating: rating?.figure,
     organizerRatingCount: rating?.count,
     pick: { createdAt: cause.createdAt, now, goal: cause.goal, netTotal: cause.netTotal, recentDonorCount: cause.recentDonorCount },
     summary: cause.summary,
-    raised: raisedCents,
-    target: cause.goalUsdCents ?? 0,
-    raisedDisplay: estimate === null ? "Market estimate unavailable" : `≈ ${formatUsdCents(raisedCents)} USDC`,
-    targetDisplay: cause.goalUsdCents === null ? `${activityStroopsToXlm(cause.goal)} XLM` : formatUsdCents(cause.goalUsdCents),
+    raised: amounts.raisedCents,
+    target: amounts.targetCents,
+    raisedDisplay: amounts.raisedDisplay,
+    targetDisplay: amounts.targetDisplay,
+    raisedEstimate: amounts.raisedEstimate,
     progressPercentOverride: Math.min(100, progress),
     donors: cause.donorCount,
     daysLeft,
     organizerFeeBps: 0,
     recurring: cause.recurring,
-    status: causeBrowseStatus(cause, now),
+    // Cause v1 no longer takes new donations (its page says so), so browse never offers one as open:
+    // no Funding chip and no place in Trending, Almost there or New.
+    status: source === "v1" && (status === "Funding" || status === "Paused") ? "Closed" : status,
   };
 }
 
+/** Card views from the verified catalog rows at the current quote; the organizer rating sums all of an organizer's causes,
+ *  and `photos` (wallet → public photo URL) puts each organizer's profile photo on their cards. */
+export function catalogCauseViews(catalog: { causes: CatalogRow[]; now: string }, prices: MarketPriceResult | null,
+  photos: ReadonlyMap<string, string> = new Map()): PrototypeCause[] {
+  const ratings = new Map<string, RatingTotals[]>();
+  for (const { cause } of catalog.causes) {
+    if (!cause.ratings) continue;
+    const previous = ratings.get(cause.creatorWallet) ?? [];
+    previous.push(cause.ratings);
+    ratings.set(cause.creatorWallet, previous);
+  }
+  const figures = new Map(Array.from(ratings, ([wallet, totals]) => [wallet, organizerRating(totals)]));
+  return catalog.causes.map(({ cause, source }) => toCauseView(cause, catalog.now, prices, source, figures.get(cause.creatorWallet) ?? null,
+    photos.get(cause.creatorWallet)));
+}
+
 export default function CauseV1CausesScreen({ initialSavedOnly = false, categorySlugParam }: { initialSavedOnly?: boolean; categorySlugParam?: string }) {
-  const [causes, setCauses] = useState<PrototypeCause[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [catalog, setCatalog] = useState<{ causes: CatalogRow[]; now: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
+  // The app's one shared quote (MarketPricesProvider), not a second request: the cards wait for its first answer so
+  // a figure never switches unit under the reader, then follow it as it refreshes or ages.
+  const { prices: marketPrices, loading: pricesLoading } = useMarketPrices();
+  const prices = useMemo(() => {
+    const checked = validateMarketPrices(marketPrices);
+    return checked.status === "unavailable" ? null : checked;
+  }, [marketPrices]);
+  const quoteSettled = prices !== null || !pricesLoading;
+  // Organizer photos are read after the catalog has drawn (cards show initials first), so they never delay it.
+  const organizerWallets = useMemo(() => catalog?.causes.map(row => row.cause.creatorWallet) ?? [], [catalog]);
+  const photos = usePublicAccountPhotos(organizerWallets, catalog !== null);
+  const causes = useMemo(() => catalog ? catalogCauseViews(catalog, prices, photos) : [], [catalog, prices, photos]);
+  const loading = !error && (catalog === null || !quoteSettled);
 
   const refresh = useCallback(async (signal: AbortSignal) => {
-    const [catalog, market] = await Promise.all([
-      readCatalog(signal),
-      fetch("/api/market-prices", { credentials: "same-origin", cache: "no-store", signal })
-        .then(async response => response.ok ? validateMarketPrices(await response.json()) : null)
-        .catch(() => null),
-    ]);
-    const prices = market?.status === "unavailable" ? null : market;
+    const result = await readCatalog(signal);
     if (signal.aborted) return;
-    const ratings = new Map<string, RatingTotals[]>();
-    for (const { cause } of catalog.causes) {
-      if (!cause.ratings) continue;
-      const previous = ratings.get(cause.creatorWallet) ?? [];
-      previous.push(cause.ratings);
-      ratings.set(cause.creatorWallet, previous);
-    }
-    const figures = new Map(Array.from(ratings, ([wallet, totals]) => [wallet, organizerRating(totals)]));
-    setCauses(catalog.causes.map(({ cause, source }) => toCauseView(cause, catalog.now, prices, source, figures.get(cause.creatorWallet) ?? null)));
+    setCatalog(result);
     setError(null);
-    setLoading(false);
   }, []);
 
   useEffect(() => {
@@ -215,12 +232,11 @@ export default function CauseV1CausesScreen({ initialSavedOnly = false, category
       void refresh(signal).catch(cause => {
         if (controller.signal.aborted) return;
         setError(cause instanceof Error ? cause.message : "The Causes catalog is unavailable. Refresh and try again.");
-        setLoading(false);
       });
     }, 0);
     return () => { window.clearTimeout(timer); controller.abort(); };
   }, [attempt, refresh]);
 
   return <PrototypeCausesScreen live initialSavedOnly={initialSavedOnly} categorySlugParam={categorySlugParam} causes={causes}
-    loading={loading} loadError={error} onRetry={() => { setLoading(true); setError(null); setAttempt(value => value + 1); }} />;
+    loading={loading} loadError={error} onRetry={() => { setCatalog(null); setError(null); setAttempt(value => value + 1); }} />;
 }

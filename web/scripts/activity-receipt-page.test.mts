@@ -1,0 +1,126 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { runInNewContext } from "node:vm";
+import React from "react";
+import * as jsxRuntime from "react/jsx-runtime";
+import { renderToStaticMarkup } from "react-dom/server";
+import ts from "typescript";
+import * as walletActivity from "../lib/wallet-activity.ts";
+import * as walletActivityCopy from "../lib/i18n/wallet-activity.ts";
+import * as receiptCopy from "../lib/i18n/activity-receipts.ts";
+import * as moneyCopy from "../lib/i18n/revamp-money.ts";
+import * as activityReceipt from "../lib/activity-receipt.ts";
+import type { WalletActivityItem } from "../lib/wallet-activity.ts";
+
+// Renders the actual receipt page (TransferActivityDetail) with real React SSR. Market prices, the
+// poster canvas and the phone-layer portal are isolated; no network, auth or chain call is reachable.
+const source = ts.transpileModule(readFileSync(new URL("../components/screens/TransferActivityDetail.tsx", import.meta.url), "utf8"),
+  { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX } }).outputText;
+const address = "GDWYDMY2WDL4MCKMYQ6CWZJP526K6YHLRK3EG6IF2IJTX3EHZU3RRB72";
+const counterparty = "GCBKRBBNTQ2YA7U7SOC2NTZCCACFIIQCLKKO2FJYL5WJP5QVYH6UNDHL";
+const contract = `C${"D".repeat(55)}`;
+
+function render(receipt: WalletActivityItem | null, options: { unavailable?: boolean; locale?: "en" | "id"; identities?: walletActivity.WalletActivityIdentity[]; share?: (props: Record<string, unknown>) => void } = {}) {
+  const exports = {} as { default: React.ComponentType<Record<string, unknown>> };
+  runInNewContext(source, { exports, URL, URLSearchParams, Intl, require(name: string) {
+    if (name === "react") return React;
+    if (name === "react/jsx-runtime") return jsxRuntime;
+    if (name === "react-dom") return { createPortal: () => null };
+    if (name === "@remixicon/react") return new Proxy({}, { get: (_, icon) => () => React.createElement("svg", { "data-icon": String(icon) }) });
+    if (name === "next/link") return { default: (props: { href: string; children: React.ReactNode; className?: string }) => React.createElement("a", { href: props.href, className: props.className }, props.children) };
+    if (name === "@/components/AccountAvatar") return { default: (props: { name: string }) => React.createElement("span", { "data-avatar": props.name }) };
+    if (name === "@/components/I18nProvider") return { useT: () => ({ locale: options.locale ?? "en" }) };
+    if (name === "@/components/MarketPricesProvider") return { useMarketPrices: () => ({ prices: { status: "unavailable", source: "CoinGecko", reason: "provider-unavailable" } }) };
+    if (name === "@/components/ui/VaultGift") return { VaultGiftShareSheet: () => null };
+    if (name === "@/lib/ui/useGoBack") return { useGoBack: () => () => {} };
+    if (name === "@/lib/i18n/wallet-activity") return walletActivityCopy;
+    if (name === "@/lib/i18n/activity-receipts") return receiptCopy;
+    if (name === "@/lib/i18n/revamp-money") return moneyCopy;
+    if (name === "@/lib/activity-receipt") return activityReceipt;
+    if (name === "@/lib/donation-gift-poster") return { drawDonationGiftPoster: async () => null };
+    if (name === "@/lib/vault-campaign-cover") return { vaultCircleCover: () => null };
+    if (name === "@/lib/wallet-activity") return walletActivity;
+    if (name === "./ReceiptMissing") return { default: (props: { unavailable?: boolean }) => React.createElement("section", { "data-receipt-state": props.unavailable ? "unavailable" : "missing" }) };
+    if (name === "./ReceiptPosterSheet") return { default: () => null };
+    if (name === "@/components/wallet/TransferShareSheet") return { default: (props: Record<string, unknown>) => { options.share?.(props); return null; } };
+    if (name === "./AccountKit") return { useToast: () => [null, () => {}] };
+    if (name.endsWith(".module.css")) return { default: new Proxy({}, { get: (_, key) => key }) };
+    throw Error(`Unexpected receipt dependency ${name}`);
+  } });
+  return renderToStaticMarkup(React.createElement(exports.default, { receipt, address, identities: options.identities ?? [], unavailable: options.unavailable ?? false }));
+}
+
+const base = (overrides: Partial<WalletActivityItem> = {}): WalletActivityItem => ({
+  id: "25791987282128897:sac-0", hash: "a".repeat(64), createdAt: "2026-11-28T09:41:00Z", direction: "sent", amountStroops: "100000000",
+  counterparty: contract, kind: "soroban-transfer", asset: walletActivity.XLM_ACTIVITY_ASSET, fee: { status: "unavailable" }, ...overrides,
+});
+const text = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+
+test("a Cause v2 donation is a full Donation receipt with the contract's exact fee split and its cause link", () => {
+  const html = render(base({ context: { type: "campaign-donation", contractId: contract, referenceId: "4", title: "Clean water for Barangay 7", causeVersion: 2, organizerFeeBps: 500 } }));
+  const words = text(html);
+  assert.match(html, /data-receipt-kind="donation"/);
+  assert.match(words, /<?Donation/);
+  assert.match(words, /Cause receives 9\.3 XLM/);
+  assert.match(words, /Organizer fee · 5% 0\.5 XLM/);
+  assert.match(words, /Disaster Vault · 1% 0\.1 XLM/);
+  assert.match(words, /Platform fee · 1% 0\.1 XLM/);
+  assert.match(words, /Total 10 XLM/);
+  assert.match(html, /href="\/cause\/v2-4"/);
+  assert.match(words, /View cause/);
+  assert.match(words, /View on Stellar/);
+  assert.match(html, /href="https:\/\/stellar\.expert\/explorer\/testnet\/tx\/a{64}"/);
+  assert.doesNotMatch(words, /Stellar contract|Sent/);
+});
+
+test("a donation whose fee terms were not read, or a legacy D4 gift, shows no invented split", () => {
+  for (const context of [
+    { type: "campaign-donation" as const, contractId: contract, referenceId: "4", title: "Clean water", causeVersion: 2 as const },
+    { type: "campaign-donation" as const, contractId: contract, referenceId: "7", title: null },
+  ]) {
+    const words = text(render(base({ context })));
+    assert.doesNotMatch(words, /Cause receives|Organizer fee|Platform fee/);
+    assert.match(words, /Donation/);
+  }
+});
+
+test("Vault, room and withdrawal receipts take their own titles and links; a transfer offers Send again", () => {
+  assert.match(text(render(base({ context: { type: "disaster-contribution", contractId: contract, referenceId: null, title: null } }))), /Vault contribution.*View Disaster Vault/);
+  assert.match(render(base({ context: { type: "disaster-contribution", contractId: contract, referenceId: null, title: null } })), /href="\/vault"/);
+  const room = render(base({ context: { type: "arisan-funding", contractId: contract, referenceId: "9", title: "Neighborhood circle" } }));
+  assert.match(text(room), /Room deposit.*Neighborhood circle.*View room/);
+  assert.match(room, /href="\/arisan\/9"/);
+  assert.match(text(render(base({ kind: "payment", counterparty, context: { type: "wallet-withdrawal", referenceId: null, title: null } }))), /Withdrawal/);
+  const transfer = render(base({ kind: "payment", counterparty }));
+  assert.match(text(transfer), /Transfer.*Recipient wallet/);
+});
+
+test("a missing receipt and an unavailable read are different honest states", () => {
+  assert.match(render(null), /data-receipt-state="missing"/);
+  assert.match(render(null, { unavailable: true }), /data-receipt-state="unavailable"/);
+});
+
+test("receipt words follow the language", () => {
+  const words = text(render(base({ context: { type: "campaign-donation", contractId: contract, referenceId: "4", title: "Air bersih", causeVersion: 2, organizerFeeBps: 0 } }), { locale: "id" }));
+  assert.match(words, /Donasi/);
+  assert.match(words, /Diterima galang dana 9\.8 XLM/);
+  assert.match(words, /Biaya penggalang · 0% 0 XLM/);
+});
+
+test("a plain transfer shares the transfer poster with only the amount, the @username, a consented photo and the date", () => {
+  const shared: Record<string, unknown>[] = [];
+  const identities = [{ address: counterparty, handle: "imam", photoUrl: "https://photos.example/imam.png" }];
+  render(base({ counterparty, kind: "payment", direction: "received" }), { identities, share: props => shared.push(props) });
+  assert.equal(shared.length, 1);
+  assert.deepEqual({ direction: shared[0].direction, amount: shared[0].amount, name: shared[0].name, photoUrl: shared[0].photoUrl, at: shared[0].at, open: shared[0].open },
+    { direction: "received", amount: "10 XLM", name: "@imam", photoUrl: "https://photos.example/imam.png", at: "2026-11-28T09:41:00Z", open: false });
+  // No address or hash is handed to the poster, and a wallet with no username or no consented photo stays unnamed and drawn as initials.
+  assert.doesNotMatch(JSON.stringify(shared[0]), new RegExp(`${counterparty}|${"a".repeat(64)}`));
+  render(base({ counterparty, kind: "payment" }), { share: props => shared.push(props) });
+  assert.deepEqual({ direction: shared[1].direction, name: shared[1].name, photoUrl: shared[1].photoUrl }, { direction: "sent", name: null, photoUrl: null });
+  // A donation keeps its own poster; only plain transfers get this one.
+  render(base({ context: { type: "campaign-donation", contractId: contract, referenceId: "4", title: "Clean water", causeVersion: 2, organizerFeeBps: 500 } }),
+    { share: props => shared.push(props) });
+  assert.equal(shared.length, 2);
+});

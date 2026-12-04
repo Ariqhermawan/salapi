@@ -4,6 +4,8 @@ import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import ts from "typescript";
 import { formatStroops } from "../lib/format-stroops.ts";
+import * as appTabs from "../lib/ui/app-tabs.ts";
+import * as screenSettled from "../lib/ui/screen-settled.ts";
 
 type Element = { type: unknown; props: Record<string, unknown> };
 const source = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
@@ -17,6 +19,16 @@ function nodes(value: unknown): Element[] {
   const element = value as Element;
   return [element, ...nodes(element.props.children)];
 }
+
+test("rounded display formatter loads with a throwing require, like the exact one", () => {
+  const exports = {} as { formatXlmDisplay(amount: string | bigint, digits?: number, locale?: string): string };
+  runInNewContext(compile("../lib/format-stroops-display.ts"), {
+    exports, require(name: string) { throw Error(`Display formatter cannot load a runtime dependency: ${name}`); },
+  });
+  for (const [input, digits, output] of [["113052379262", 2, "11,305.24"], ["892307692", 2, "89.23"],
+    ["16006000", 0, "2"], ["0", 2, "0.00"]] as const)
+    assert.equal(exports.formatXlmDisplay(input, digits), output);
+});
 
 test("exact formatter has no SDK, provider, auth or other runtime imports", () => {
   assert.doesNotMatch(source("../lib/format-stroops.ts"), /^\s*import\b/m);
@@ -37,12 +49,16 @@ test("exact formatter has no SDK, provider, auth or other runtime imports", () =
 test("display-only UI imports the pure formatter instead of the SDK-backed validator", () => {
   for (const path of [
     "../components/HomeCircleFundingProgress.tsx", "../components/screens/VaultsScreen.tsx", "../components/screens/CampaignScreen.tsx",
-    "../components/screens/TransparencyScreen.tsx", "../components/CircleTestnetDonate.tsx",
+    "../components/CircleTestnetDonate.tsx",
   ]) {
     const code = source(path);
     assert.match(code, /import \{ formatStroops \} from "@\/lib\/format-stroops";/, path);
     assert.doesNotMatch(code, /import \{[^}]*formatStroops[^}]*\} from "@\/lib\/disaster";/, path);
   }
+  // The Vault screen now shows only rounded summary figures, through the pure display helpers.
+  const vaultScreen = source("../components/screens/TransparencyScreen.tsx");
+  assert.match(vaultScreen, /from "@\/lib\/vault-activity-amounts";/);
+  assert.doesNotMatch(vaultScreen, /import \{[^}]*formatStroops[^}]*\} from "@\/lib\/disaster";/);
   const catalog = source("../components/HomeCirclesCatalog.tsx");
   assert.match(catalog, /import HomeCircleFundingProgress, \{ ConfirmedFundingProgress \} from "@\/components\/HomeCircleFundingProgress";/);
   assert.doesNotMatch(catalog, /import\s+(?!type\b)[^;]*from\s+["'][^"']*(?:stellar-sdk|\/lib\/disaster)["']/,
@@ -51,8 +67,11 @@ test("display-only UI imports the pure formatter instead of the SDK-backed valid
   assert.match(source("../lib/disaster.ts"), /StrKey\.isValidEd25519PublicKey/, "The transaction validator is not weakened");
 });
 
-function mountNavigation(initialHref = "/") {
+type PageState = { connection?: { saveData?: boolean; effectiveType?: string }; readyState: string; busy: number; now: number; lastResponse: number };
+function mountNavigation(initialHref = "/", pageState: Partial<PageState> = {}) {
   const initial = new URL(initialHref, "https://isolated.invalid");
+  // The page the bar sits on: loaded, no busy section, last response long ago — unless a test says otherwise.
+  const page: PageState = { readyState: "complete", busy: 0, now: 20_000, lastResponse: 1_000, ...pageState };
   let path = initial.pathname;
   const location = { pathname: path, search: initial.search, hash: initial.hash };
   const pushes: string[] = [], prefetched: string[] = [];
@@ -67,13 +86,21 @@ function mountNavigation(initialHref = "/") {
     location.hash = next.hash;
   }
   const invalidations = new Map<string, () => void>();
-  const ref = { current: new Set<string>() };
+  const refs = [{ current: new Set<string>() }, { current: new Set<string>() }];
+  let refIndex = 0;
+  const effects: (() => void | (() => void))[] = [];
+  const timers: (() => void)[] = [];
+  const warmed: string[] = [];
   const exports = {} as { default(): Element | null };
   runInNewContext(compile("../components/BottomNav.tsx"), {
-    window: { location },
+    window: { location, setTimeout: (run: () => void) => timers.push(run), clearTimeout() {} },
+    navigator: { get connection() { return page.connection; } },
+    document: { get readyState() { return page.readyState; }, getElementById: () => ({ querySelectorAll: () => ({ length: page.busy }) }) },
+    performance: { now: () => page.now, getEntriesByType: () => [{ responseEnd: page.lastResponse }] },
+    Date,
     exports, require(name: string) {
       if (name === "react/jsx-runtime") return { jsx, jsxs: jsx };
-      if (name === "react") return { useRef: () => ref };
+      if (name === "react") return { useRef: () => refs[refIndex++ % refs.length], useEffect: (effect: () => void | (() => void)) => { effects.push(effect); } };
       if (name === "@remixicon/react") return new Proxy({}, { get: () => () => null });
       if (name === "@phosphor-icons/react") return new Proxy({}, { get: () => () => null });
       if (name === "next/navigation") return {
@@ -85,17 +112,24 @@ function mountNavigation(initialHref = "/") {
             updateLocation(id);
           },
           replace(id: string) { replacements.push(id); history[historyIndex] = id; updateLocation(id); },
-          prefetch: (id: string, options: { kind: string; onInvalidate(): void }) => { assert.equal(options.kind, "auto"); prefetched.push(id); invalidations.set(id, options.onInvalidate); },
+          prefetch: (id: string, options: { kind: string; onInvalidate(): void }) => {
+            if (options.kind === "full") { warmed.push(id); invalidations.set(`full:${id}`, options.onInvalidate); return; }
+            assert.equal(options.kind, "auto"); prefetched.push(id); invalidations.set(id, options.onInvalidate);
+          },
         }),
       };
       if (name === "@/components/ui/kit") return { TabBar: "TabBar", Ico: new Proxy({}, { get: () => () => null }) };
       if (name === "@/components/I18nProvider") return { useT: () => ({ t: (key: string) => key, locale: "en" }) };
       if (name === "@/lib/i18n/revamp-home") return { homeCopy: (_locale: string, key: string) => key };
+      if (name === "@/lib/ui/app-tabs") return appTabs;
+      if (name === "@/lib/ui/screen-settled") return screenSettled;
       throw Error(`Unexpected navigation dependency: ${name}`);
     },
   });
   return {
-    render: () => exports.default(), pushes, replacements, prefetched, invalidations, location, history,
+    render: () => { refIndex = 0; effects.length = 0; return exports.default(); }, pushes, replacements, prefetched, invalidations, location, history,
+    warmed, page, runEffects: () => { for (const effect of effects.splice(0)) effect(); },
+    runTimers: (rounds = 1) => { for (let round = 0; round < rounds; round++) for (const run of timers.splice(0)) run(); },
     setPath: updateLocation,
     back() { if (historyIndex > 0) updateLocation(history[--historyIndex]); },
   };
@@ -123,6 +157,69 @@ test("tab prefetch follows intent only, deduplicates, refreshes after invalidati
   assert.deepEqual(ui.pushes, [], "Clicking the current tab must not remount its reads");
   (tree.props.onNav as (id: string) => void)("/you");
   assert.deepEqual(ui.pushes, ["/you"]);
+});
+
+test("after the screen's own reads go out, the other data-free tab screens are warmed in full once", () => {
+  const ui = mountNavigation("/app");
+  ui.render();
+  assert.deepEqual(ui.warmed, [], "Rendering warms nothing");
+  ui.runEffects();
+  assert.deepEqual(ui.warmed, [], "Mounting waits before warming, so the screen's reads go first");
+  ui.runTimers(2);
+  assert.deepEqual(ui.warmed, ["/causes", "/activity", "/you"], "Create (a session-checked screen) and the current tab are never warmed");
+  assert.deepEqual(ui.prefetched, []);
+  // A tab already warmed is not prefetched again on intent or on the next screen.
+  const tree = ui.render()!;
+  (tree.props.onPrefetch as (id: string) => void)("/causes");
+  assert.deepEqual(ui.prefetched, []);
+  (tree.props.onPrefetch as (id: string) => void)("/create");
+  assert.deepEqual(ui.prefetched, ["/create"]);
+  ui.setPath("/causes");
+  ui.render(); ui.runEffects(); ui.runTimers(2);
+  assert.deepEqual(ui.warmed, ["/causes", "/activity", "/you", "/app"]);
+  // When Next drops a warmed entry it is warmed again on the next screen.
+  ui.invalidations.get("full:/you")!();
+  ui.setPath("/activity");
+  ui.render(); ui.runEffects(); ui.runTimers(2);
+  assert.deepEqual(ui.warmed.slice(4), ["/you"]);
+});
+
+test("the warm-up waits until the screen's own sections and responses have settled", () => {
+  const ui = mountNavigation("/app", { busy: 2 });
+  ui.render(); ui.runEffects(); ui.runTimers(4);
+  assert.deepEqual(ui.warmed, [], "Never while a section is still marked busy");
+  ui.page.busy = 0; ui.page.lastResponse = ui.page.now - 200;
+  ui.runTimers(2);
+  assert.deepEqual(ui.warmed, [], "Nor while responses are still arriving");
+  ui.page.readyState = "interactive"; ui.page.lastResponse = 1_000;
+  ui.runTimers(2);
+  assert.deepEqual(ui.warmed, [], "Nor before the page has loaded");
+  ui.page.readyState = "complete";
+  ui.runTimers(2);
+  assert.deepEqual(ui.warmed, ["/causes", "/activity", "/you"]);
+});
+
+test("Data Saver and 2G/3G-class connections skip the warm-up entirely", () => {
+  for (const connection of [{ saveData: true, effectiveType: "4g" }, { effectiveType: "3g" }, { effectiveType: "2g" }, { effectiveType: "slow-2g" }]) {
+    const ui = mountNavigation("/app", { connection });
+    ui.render(); ui.runEffects(); ui.runTimers(4);
+    assert.deepEqual(ui.warmed, [], JSON.stringify(connection));
+  }
+  const fast = mountNavigation("/app", { connection: { saveData: false, effectiveType: "4g" } });
+  fast.render(); fast.runEffects(); fast.runTimers(2);
+  assert.deepEqual(fast.warmed, ["/causes", "/activity", "/you"]);
+  assert.equal(appTabs.canWarmTabs(undefined), true, "A browser that does not report its connection warms");
+  assert.equal(appTabs.screenSettled({ loaded: true, busySections: 0, msSinceLastResponse: 999 }), false);
+  assert.equal(appTabs.screenSettled({ loaded: true, busySections: 0, msSinceLastResponse: 1_000 }), true);
+});
+
+test("screens without the tab bar warm nothing", () => {
+  for (const path of ["/signin", "/cause/v2-6", "/send"]) {
+    const ui = mountNavigation(path);
+    assert.equal(ui.render(), null);
+    ui.runEffects(); ui.runTimers(3);
+    assert.deepEqual(ui.warmed, []);
+  }
 });
 
 test("same-path Home click clears an entry query via push without replacing its prior history entry", () => {

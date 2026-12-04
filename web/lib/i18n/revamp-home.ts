@@ -10,7 +10,7 @@ export const HOME_COPY = {
   "Search causes": ["Maghanap ng fundraiser", "Cari galang dana", "Tìm mục đích"],
   "Status": ["Katayuan", "Status", "Trạng thái"],
   "All": ["Lahat", "Semua", "Tất cả"],
-  "Funding": ["Tumatanggap ng ambag", "Menerima donasi", "Đang gây quỹ"],
+  "Funding": ["Pangangalap", "Penggalangan", "Đang gây quỹ"],
   "Paused": ["Naka-pause", "Dijeda", "Tạm dừng"],
   "Scheduled": ["Naka-iskedyul", "Terjadwal", "Đã lên lịch"],
   "Awaiting proof": ["Naghihintay ng patunay", "Menunggu bukti", "Chờ minh chứng"],
@@ -35,25 +35,34 @@ export const HOME_COPY = {
   "No category matches “{search}”.": ["Walang kategoryang tugma sa “{search}”.", "Tidak ada kategori yang cocok dengan “{search}”.", "Không có danh mục khớp với “{search}”."],
   "No picks in this category.": ["Walang napiling fundraiser sa kategoryang ito.", "Belum ada pilihan di kategori ini.", "Chưa có mục đích nổi bật trong danh mục này."],
   "Start the first one.": ["Simulan ang una.", "Mulai yang pertama.", "Hãy tạo mục đích đầu tiên."],
+  "No causes open right now": ["Walang bukas na fundraiser ngayon", "Belum ada galang dana yang dibuka", "Chưa có mục đích nào đang mở"],
+  "Causes taking donations show here.": ["Dito lalabas ang bukas sa donasyon.", "Yang menerima donasi tampil di sini.", "Mục đích đang nhận quyên góp hiện ở đây."],
+  "See all causes": ["Tingnan lahat ng fundraiser", "Lihat semua galang dana", "Xem tất cả mục đích"],
+  "No causes in this category yet": ["Wala pang fundraiser sa kategoryang ito", "Belum ada galang dana di kategori ini", "Chưa có mục đích nào trong danh mục này"],
+  "Browse causes": ["Mag-browse ng fundraiser", "Jelajahi galang dana", "Xem các mục đích"],
   "Create cause": ["Gumawa ng fundraiser", "Buat galang dana", "Tạo mục đích"],
   "{percent} of goal": ["{percent} ng target", "{percent} dari target", "{percent} mục tiêu"],
   "Disaster relief": ["Tulong sa sakuna", "Bantuan bencana", "Cứu trợ thiên tai"],
-  "Medical": ["Medikal", "Kesehatan", "Y tế"],
+  "Medical": ["Medikal", "Medis", "Y tế"],
   "Education": ["Edukasyon", "Pendidikan", "Giáo dục"],
   "Family": ["Pamilya", "Keluarga", "Gia đình"],
   "Creator support": ["Suporta sa creator", "Dukungan kreator", "Hỗ trợ nhà sáng tạo"],
   "Community": ["Komunidad", "Komunitas", "Cộng đồng"],
   "Care & meals": ["Pag-aalaga at pagkain", "Perawatan & makanan", "Chăm sóc và suất ăn"],
   "Volunteer action": ["Boluntaryong pagkilos", "Aksi relawan", "Hoạt động tình nguyện"],
-  "Animal care": ["Pag-aalaga sa hayop", "Perawatan hewan", "Chăm sóc động vật"],
-  "Send": ["Ipadala", "Kirim", "Gửi"],
+  "Animal care": ["Pangangalaga sa hayop", "Perawatan hewan", "Chăm sóc động vật"],
+  "Housing": ["Pabahay", "Perumahan", "Nhà ở"],
+  "Environment": ["Kapaligiran", "Lingkungan", "Môi trường"],
+  "Clean water": ["Malinis na tubig", "Air bersih", "Nước sạch"],
+  "Send": ["Magpadala", "Kirim", "Gửi"],
   "Receive": ["Tumanggap", "Terima", "Nhận"],
   "Dark theme": ["Madilim na tema", "Tema gelap", "Giao diện tối"],
   "Light theme": ["Maliwanag na tema", "Tema terang", "Giao diện sáng"],
   "Your Testnet wallet": ["Ang iyong Testnet wallet", "Wallet Testnet kamu", "Ví Testnet của bạn"],
   "Total balance": ["Kabuuang balanse", "Total saldo", "Tổng số dư"],
-  "Wallet": ["Ang wallet mo", "Dompet", "Ví"],
-  "Guest account": ["Bisita", "Akun tamu", "Tài khoản khách"],
+  "Wallet": ["Wallet", "Dompet", "Ví"],
+  "Guest account": ["Account ng bisita", "Akun tamu", "Tài khoản khách"],
+  "Sign in with Google": ["Mag-sign in gamit ang Google", "Masuk dengan Google", "Đăng nhập bằng Google"],
   "Sign in to see your balance": ["Mag-sign in para makita ang balanse", "Masuk untuk melihat saldo", "Đăng nhập để xem số dư"],
   "Notifications": ["Mga abiso", "Notifikasi", "Thông báo"],
   "Your account": ["Ang iyong account", "Akun kamu", "Tài khoản của bạn"],
@@ -61,6 +70,7 @@ export const HOME_COPY = {
   "Welcome to Salapi": ["Maligayang pagdating sa Salapi", "Selamat datang di Salapi", "Chào mừng đến với Salapi"],
   "Welcome, {username}": ["Maligayang pagdating, {username}", "Selamat datang, {username}", "Chào mừng, {username}"],
   "Social feed is coming soon": ["Malapit na ang feed ng komunidad", "Feed komunitas segera hadir", "Bảng tin cộng đồng sắp ra mắt"],
+  "Arisan is coming soon": ["Malapit na ang Arisan", "Arisan segera hadir", "Hụi sắp ra mắt"],
   "Your community money, together.": ["Pera ng komunidad, sama-sama.", "Dana komunitas, bersama-sama.", "Tiền cộng đồng, cùng nhau."],
   "Help and learning": ["Tulong at pag-aaral", "Bantuan dan panduan", "Trợ giúp và hướng dẫn"],
   "Receive by QR": ["Tumanggap gamit ang QR", "Terima lewat QR", "Nhận bằng QR"],
@@ -74,6 +84,14 @@ export const HOME_COPY = {
   "Loading Testnet causes…": ["Nilo-load ang mga fundraiser sa Testnet…", "Memuat galang dana Testnet…", "Đang tải các mục đích Testnet…"],
   "Open Testnet causes": ["Mga bukas na fundraiser sa Testnet", "Galang dana Testnet yang terbuka", "Các mục đích Testnet đang mở"],
   "raised": ["naipon", "terkumpul", "đã quyên góp"],
+  // The card line is one clipped row 130px wide, so id and vi use their short
+  // "out of" form ("2,763 dari 3,000", "2,763 trên 3,000") instead of repeating the verb.
+  "raised of {goal}": ["nalikom sa {goal}", "dari {goal}", "trên {goal}"],
+  // English inflects a count; tl, id and vi keep one form, so each pair reads the same in them.
+  "{count} donor": ["{count} donor", "{count} donatur", "{count} người ủng hộ"],
+  "{count} donors": ["{count} donor", "{count} donatur", "{count} người ủng hộ"],
+  "{count} day left": ["{count} araw na lang", "sisa {count} hari", "còn {count} ngày"],
+  "{count} days left": ["{count} araw na lang", "sisa {count} hari", "còn {count} ngày"],
   "No cause photo shared": ["Wala pang ibinahaging larawan ng fundraiser", "Belum ada foto galang dana yang dibagikan", "Chưa có ảnh mục đích nào được chia sẻ"],
   "Loading recent donations…": ["Nilo-load ang mga kumpirmadong donasyon…", "Memuat donasi terkonfirmasi…", "Đang tải các khoản quyên góp đã xác nhận…"],
   "Recent donations unavailable": ["Hindi available ang mga kumpirmadong donasyon", "Aktivitas donasi belum tersedia", "Chưa thể tải hoạt động quyên góp"],
@@ -83,6 +101,7 @@ export const HOME_COPY = {
   "Anonymous": ["Hindi nagpakilala", "Anonim", "Ẩn danh"],
   "gave": ["nagbigay ng", "memberi", "đã tặng"],
   "to": ["sa", "untuk", "cho"],
+  "market estimate": ["tantiya sa merkado", "estimasi pasar", "ước tính thị trường"],
   "In D4 escrow": ["Nasa D4 escrow", "Dalam escrow D4", "Đang ký quỹ D4"],
   "Retry": ["Subukan muli", "Coba lagi", "Thử lại"],
   "Wallet actions": ["Mga aksyon sa wallet", "Aksi saldo", "Thao tác ví"],
@@ -121,7 +140,7 @@ export const HOME_COPY = {
   "Shared payout approvals": ["Sabay na pag-apruba sa payout", "Persetujuan pencairan bersama", "Cùng phê duyệt chi trả"],
   "Local demo": ["Lokal na demo", "Simulasi lokal", "Mô phỏng cục bộ"],
   "Coming soon": ["Malapit na", "Segera hadir", "Sắp ra mắt"],
-  "Social feed": ["Feed ng komunidad", "Linimasa komunitas", "Bảng tin cộng đồng"],
+  // "Social feed" stays in English, as in the source (its `tl.ts`/`id.ts` have no row); only "Coming soon" is translated.
   "Back to Vaults": ["Bumalik sa Vaults", "Kembali ke Vaults", "Quay lại Vaults"],
   "Vaults": ["Mga Vault", "Vault", "Kho quỹ"],
   "Explore vaults": ["Tuklasin ang mga vault", "Jelajahi vault", "Khám phá các kho quỹ"],
@@ -139,4 +158,9 @@ export const HOME_COPY = {
 export function homeCopy(locale: Locale | undefined, phrase: string): string {
   const row = HOME_COPY[phrase as keyof typeof HOME_COPY];
   return row ? locale === "tl" ? row[0] : locale === "id" ? row[1] : locale === "vi" ? row[2] : phrase : phrase;
+}
+
+/** A counted phrase. English picks the singular or plural row; the other languages keep one form. */
+export function homeCount(locale: Locale | undefined, count: number, one: string, many: string): string {
+  return homeCopy(locale, count === 1 ? one : many).replace("{count}", String(count));
 }

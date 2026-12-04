@@ -1,0 +1,7 @@
+/* Route loading screens: the page's own frame (header, cover, cards) with shimmering blocks where its Testnet data goes. */
+.cover { height: 270px; }
+.causeTitle { display: grid; gap: 10px; margin: 16px 4px; }
+.causeCard { display: grid; gap: 12px; margin-top: 12px; }
+.organizerIdentity { padding-bottom: 16px; }
+.avatar { display: block; width: 72px; height: 72px; flex: none; border-radius: 50%; }
+.lines { display: grid; gap: 8px; margin-top: 8px; }

@@ -93,7 +93,7 @@
 .editRow > span { flex:none; color:#737985; font-size:11px; }
 .editRow > strong { overflow:hidden; flex:1; font-size:11px; font-weight:550; text-align:right; text-overflow:ellipsis; white-space:nowrap; }
 .editRow > svg { flex:none; color:#a3a7af; }
-.proofSheet > input,.proofSheet > textarea { width:100%; min-height:40px; padding:9px 11px; border:1px solid #e6e8ec; border-radius:12px; background:#f7f7f7; color:var(--sl-ink); font-size:13px; }
+.proofSheet > input,.proofSheet > textarea { width:100%; min-height:40px; padding:9px 11px; border:1px solid var(--sl-field-line); border-radius:12px; background:var(--sl-field); color:var(--sl-ink); font-size:13px; }
 .proofSheet > textarea { min-height:140px; resize:vertical; }
 .proofSheet > input[aria-invalid="true"],.proofSheet > textarea[aria-invalid="true"] { border-color:#d64545; }
 .editError { margin:0; color:#c23636; font-size:10px; line-height:14px; }
@@ -145,7 +145,7 @@
 .updateFormCard { display:grid; gap:0; margin:0 14px 10px; padding:16px; border:1px solid #e5e7eb; border-radius:19px; background:var(--sl-surface); box-shadow:0 2px 5px #1118270d,0 5px 10px -8px #11182722; }
 .updateFormCard h2 { margin:0; font-size:15px; font-weight:650; }
 .updateFormCard > label:not(.uploadTile) { display:block; margin:4px 0 6px; font-size:12px; font-weight:550; }
-.updateFormCard > input:not([type=file]),.updateFormCard > textarea { width:100%; min-height:40px; padding:9px 11px; border:1px solid #e6e8ec; border-radius:12px; background:#f7f7f7; color:var(--sl-ink); font-size:13px; }
+.updateFormCard > input:not([type=file]),.updateFormCard > textarea { width:100%; min-height:40px; padding:9px 11px; border:1px solid var(--sl-field-line); border-radius:12px; background:var(--sl-field); color:var(--sl-ink); font-size:13px; }
 .updateFormCard > label[for="update-story"] { margin-top:14px !important; }
 .updateFormCard > textarea { min-height:110px; resize:vertical; }
 .uploadLabel,.receiptLabel { margin:12px 0 6px; color:#2a2d34; font-size:11px; font-weight:550; }
@@ -191,3 +191,17 @@
 [data-theme="dark"] .stageList .stagePaid em { background:#173627; color:#7cd69b; }
 [data-theme="dark"] .stageList .stageReview em { background:#222b4c; color:#9ab1ff; }
 @media(max-width:350px) { .card,.rows { margin-inline:10px; } .card { padding:14px; } .rowCopy small { font-size:8px; } }
+
+/* v4.2 parity (2 Dec): Your causes (Manage32 YourCauses24) and the source EmptyState, Light only. */
+.emptyState { display:flex; min-height:calc(100svh - 260px); flex-direction:column; align-items:center; justify-content:center; padding:40px 4px; text-align:center; }
+.emptyArt { display:block; width:96px; height:96px; margin:0 auto 12px; }
+.emptyArt img { display:block; width:100%; height:100%; opacity:.32; }
+.emptyState h2 { margin:0; color:#171717; font-size:18px; font-weight:500; line-height:24px; letter-spacing:-.015em; }
+.emptyState p { margin:4px 0 0; color:#5c5c5c; font-size:16px; line-height:24px; letter-spacing:-.011em; }
+.emptyAction { height:52px; margin-top:16px; padding:0 20px; border:0; border-radius:999px; background:linear-gradient(180deg,#2547d0,#4d82ff); color:#fff; font:500 16px/24px var(--font-geist-sans),system-ui,sans-serif; transition:scale 150ms ease-out; }
+.emptyAction:active { scale:.96; }
+.emptyLink { margin-top:4px; padding:8px; border:0; background:none; color:#335cff; font:500 18px/24px var(--font-geist-sans),system-ui,sans-serif; }
+.listStatus { flex:none; color:#5c5c5c; font-size:14px; line-height:20px; }
+.exactSmall { color:#a3a3a3 !important; font-size:12px !important; line-height:16px !important; overflow-wrap:anywhere; }
+.listAction { margin-top:12px; }
+.info { display:inline-block; margin-left:8px; vertical-align:-2px; color:#5c5c5c; }

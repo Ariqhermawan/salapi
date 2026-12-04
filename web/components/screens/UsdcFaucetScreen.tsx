@@ -1,10 +1,16 @@
 "use client";
 
+// Top up · USDC · Faucet (src/screens/TopUp51.tsx, the Faucet method). The source credits a sample balance; Salapi
+// cannot, so this step opens Circle's public Testnet faucet for the person's own wallet and reads the balance only
+// after Horizon confirms it. Nothing is marked complete before that read.
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import { RiCheckLine, RiExternalLinkLine, RiFileCopyLine } from "@remixicon/react";
 import { enableWalletUsdc, walletUsdcState } from "@/app/usdc-wallet-actions";
-import { AppBar, Btn, Ico, IconButton } from "@/components/ui/kit";
+import { useT } from "@/components/I18nProvider";
+import { walletCopy, walletMessage } from "@/lib/i18n/wallet-parity";
 import { useGoBack } from "@/lib/ui/useGoBack";
+import { Card, FieldHint, MethodCard, SwapIcon, WalletButton, WalletHeader, walletStyles as kit } from "@/components/wallet/WalletKit";
 import styles from "./PrototypeTopUpScreen.module.css";
 
 type WalletState = Awaited<ReturnType<typeof walletUsdcState>>;
@@ -15,18 +21,22 @@ export default function UsdcFaucetScreen({ localPreview = false }: { localPrevie
 
 function LocalPreviewFaucetScreen() {
   const goBack = useGoBack("/");
-  return <div className={styles.screen}>
-    <AppBar leading={<IconButton ariaLabel="Back" onClick={goBack}>{Ico.back({})}</IconButton>} title="Add money" />
-    <section className={styles.currencyChooser}>
-      <h1>Testnet USDC faucet</h1>
-      <p className={styles.intro}>Local preview only. This preview has no Testnet wallet connection and does not create or change a USDC balance.</p>
-      <p className={styles.instruction}>Use a signed-in account to open your personal wallet and the Circle Testnet faucet.</p>
-    </section>
+  const { locale } = useT();
+  const w = walletCopy(locale);
+  return <div className={kit.screen}>
+    <WalletHeader title={w("Add money")} backLabel={w("Back")} onBack={goBack} />
+    <Card>
+      <h2 className={kit.labelMd}>{w("Testnet USDC faucet")}</h2>
+      <p className={styles.faucetNote}>{w("Local preview only. This preview has no Testnet wallet connection and does not create or change a USDC balance.")}</p>
+      <p className={styles.faucetNote}>{w("Use a signed-in account to open your personal wallet and the Circle Testnet faucet.")}</p>
+    </Card>
   </div>;
 }
 
 function LiveUsdcFaucetScreen() {
   const goBack = useGoBack("/");
+  const { locale } = useT();
+  const w = walletCopy(locale);
   const [wallet, setWallet] = useState<WalletState | null>(null);
   const [loading, setLoading] = useState(true);
   const [settingUp, setSettingUp] = useState(false);
@@ -45,7 +55,7 @@ function LiveUsdcFaucetScreen() {
     if (!wallet?.ok) return;
     setError("");
     try { await navigator.clipboard.writeText(wallet.address); setCopied(true); }
-    catch { setError("Could not copy the wallet address. Select it and copy it manually."); }
+    catch { setError(w("Could not copy the wallet address. Select it and copy it manually.")); }
   }
 
   async function enable() {
@@ -58,35 +68,41 @@ function LiveUsdcFaucetScreen() {
     finally { setSettingUp(false); }
   }
 
-  return <div className={styles.screen}>
-    <AppBar leading={<IconButton ariaLabel="Back" onClick={goBack}>{Ico.back({})}</IconButton>} title="Add money" />
-    <section className={styles.currencyChooser}>
-      <h1>Get Testnet USDC</h1>
-      <p className={styles.intro}>Circle’s public faucet sends 20 USDC to a Stellar Testnet wallet every 2 hours. This is a real Testnet claim; the balance below changes only after Horizon confirms the transfer.</p>
-      {loading ? <p role="status" className={styles.instruction}>Checking your USDC wallet…</p> : null}
-      {wallet && !wallet.ok ? <section className={styles.stateCard} aria-label="USDC wallet unavailable">
-        <p role="status">{wallet.error}</p>
-        {wallet.code === "guest" ? <Link href="/signin?next=%2Ftopup%3Fmethod%3Dusdc-faucet%26cur%3Dusdc">Sign in</Link> : <button className={styles.refresh} type="button" onClick={() => void refresh()}>Refresh wallet</button>}
-      </section> : null}
-      {wallet?.ok ? <>
-        <section className={styles.stateCard} aria-label="Testnet USDC wallet">
-          <span className={styles.badge}><img width="30" height="30" src="/prototype-money/usdc.svg" alt="" /></span>
-          <h2>{wallet.trustlineAuthorizationBlocked ? "USDC unavailable for this wallet" : wallet.trustlineEnabled ? `${wallet.balance} USDC available` : "Enable USDC for this wallet"}</h2>
-          <p>{wallet.trustlineAuthorizationBlocked ? "Circle has not authorized this wallet’s USDC trustline. Use another wallet or contact support." : wallet.trustlineEnabled ? "Circle-issued USDC · Stellar Testnet" : "Your wallet needs a Circle USDC trustline before it can receive the asset."}</p>
-          <code className={styles.address}>{wallet.address}</code>
-          <button className={styles.copyAddress} type="button" onClick={copyAddress}>{copied ? "Address copied" : "Copy wallet address"}</button>
-          {wallet.trustlineAuthorizationBlocked ? <button className={styles.refresh} disabled={loading} type="button" onClick={() => void refresh()}>Refresh wallet status</button>
-            : !wallet.trustlineEnabled ? <>
-            {!wallet.trustlineSetupReady ? <p className={styles.instruction}>More Testnet balance is required to cover Stellar’s reserve for this trustline and its network fee.</p> : null}
-            <Btn disabled={!wallet.trustlineSetupReady} loading={settingUp} onClick={enable}>Enable USDC</Btn>
-          </> : <a className={styles.method} href="https://faucet.circle.com/" target="_blank" rel="noopener noreferrer">
-            <span className={styles.badge} aria-hidden="true">↗</span><span className={styles.copy}><span className={styles.name}>Open Circle Testnet faucet</span><span className={styles.note}>Choose Stellar Testnet and paste the copied wallet address</span></span>
-          </a>}
-          {wallet.trustlineEnabled ? <button className={styles.refresh} disabled={loading} type="button" onClick={() => void refresh()}>Refresh USDC balance</button> : null}
-        </section>
-        {wallet.trustlineEnabled ? <p className={styles.instruction}>After the faucet confirms, refresh here to read the on-chain balance. Salapi does not mark a claim complete or add a balance before that read.</p> : null}
-      </> : null}
-      {error ? <p className={styles.error} role="alert">{error}</p> : null}
-    </section>
+  return <div className={kit.screen} data-faucet-screen="true">
+    <WalletHeader title={w("Add money")} backLabel={w("Back")} onBack={goBack} />
+    <Card>
+      <h2 className={kit.labelMd}>{w("Get Testnet USDC")}</h2>
+      <p className={styles.faucetNote}>{w("Circle’s public faucet sends 20 USDC to a Stellar Testnet wallet every 2 hours. This is a real Testnet claim; your balance changes only after Horizon confirms the transfer.")}</p>
+    </Card>
+    {loading ? <p role="status" className={styles.faucetStatus}>{w("Checking your USDC wallet…")}</p> : null}
+    {wallet && !wallet.ok ? <Card className={styles.faucetCard}>
+      <p role="status" className={styles.faucetNote}>{walletMessage(locale, wallet.error)}</p>
+      {wallet.code === "guest" ? <Link className={kit.link} href="/signin?next=%2Ftopup%3Fmethod%3Dusdc-faucet%26cur%3Dusdc">{w("Sign in")}</Link>
+        : <button className={kit.link} type="button" onClick={() => void refresh()}>{w("Refresh wallet status")}</button>}
+    </Card> : null}
+    {wallet?.ok ? <Card className={styles.faucetCard}>
+      <span className={styles.faucetHead}>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img width="32" height="32" src="/prototype-money/usdc.svg" alt="" />
+        <h2 className={kit.labelMd}>{wallet.trustlineAuthorizationBlocked ? w("USDC unavailable for this wallet") : wallet.trustlineEnabled ? w("{amount} USDC available", { amount: wallet.balance }) : w("Enable USDC for this wallet")}</h2>
+      </span>
+      <p className={styles.faucetNote}>{wallet.trustlineAuthorizationBlocked ? w("Circle has not authorized this wallet’s USDC trustline. Use another wallet or contact support.") : wallet.trustlineEnabled ? w("Circle-issued USDC · Stellar Testnet") : w("Your wallet needs a Circle USDC trustline before it can receive USDC. Enabling it makes no transfer.")}</p>
+      <div className={styles.faucetAddress}>
+        <code>{wallet.address.toLowerCase()}</code>
+        <button type="button" className={styles.faucetCopy} aria-label={copied ? w("Address copied") : w("Copy wallet address")} onClick={copyAddress}>
+          <SwapIcon on={copied} from={<RiFileCopyLine size={18} />} to={<RiCheckLine size={18} />} />
+        </button>
+      </div>
+      {wallet.trustlineAuthorizationBlocked ? <button className={kit.link} disabled={loading} type="button" onClick={() => void refresh()}>{w("Refresh wallet status")}</button>
+        : !wallet.trustlineEnabled ? <>
+          {!wallet.trustlineSetupReady ? <FieldHint>{w("More Testnet balance is required to cover Stellar’s reserve for this trustline and its network fee.")}</FieldHint> : null}
+          <WalletButton kind="secondary" disabled={!wallet.trustlineSetupReady} busy={settingUp} onClick={enable}>{w("Enable USDC")}</WalletButton>
+        </> : <>
+          <MethodCard href="https://faucet.circle.com/" badge={<RiExternalLinkLine size={18} aria-hidden />} name={w("Open Circle Testnet faucet")} note={w("Choose Stellar Testnet and paste the copied wallet address")} />
+          <button className={kit.link} disabled={loading} type="button" onClick={() => void refresh()}>{w("Refresh USDC balance")}</button>
+          <FieldHint>{w("After the faucet confirms, refresh here to read the on-chain balance. Salapi does not mark a claim complete or add a balance before that read.")}</FieldHint>
+        </>}
+    </Card> : null}
+    {error ? <FieldHint tone="error">{walletMessage(locale, error)}</FieldHint> : null}
   </div>;
 }

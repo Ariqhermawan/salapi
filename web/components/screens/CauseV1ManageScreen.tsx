@@ -1,11 +1,23 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type ChangeEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import { useRouter } from "next/navigation";
 import PrototypeDoodle from "@/components/screens/PrototypeDoodle";
-import { ArrowRight, HandHeart, Info, Megaphone, PencilSimple, ShieldCheck, SlidersHorizontal } from "@phosphor-icons/react";
+import { ArrowRight } from "@phosphor-icons/react";
+import { RiAddLine, RiArrowRightSLine, RiEdit2Line, RiHandHeartLine, RiInformationFill, RiSettings3Line, RiShieldCheckLine } from "@remixicon/react";
 import { AppBar, Btn, Ico, IconButton, PoweredByStellar } from "@/components/ui/kit";
 import { useGoBack } from "@/lib/ui/useGoBack";
+import { useExitFlow } from "@/lib/ui/useExitFlow";
+import { FLOW_EXITS } from "@/lib/flow-exit";
+import { useT } from "@/components/I18nProvider";
+import { useMarketPrices } from "@/components/MarketPricesProvider";
+import { estimateUsdc } from "@/lib/market-prices";
+import { formatStroops } from "@/lib/format-stroops";
+import { formatUsdCents } from "@/lib/ui/cause-amounts";
+import { shareCauseText } from "@/lib/cause-poster";
+import { causeOrganizerCopy, causeOrganizerText, type CauseOrganizerCopy } from "@/lib/i18n/cause-organizer";
+import { CauseScreenHeader, useCauseToast } from "./CauseOrganizerParts";
+import hub from "./CauseV2ManageScreen.module.css";
 import { createSupabaseBrowser } from "@/lib/supabase/client";
 import { causeV1ProgressPercent, causeV1StatusLabel } from "@/lib/cause-v1-detail";
 import type { CauseV1Campaign } from "@/lib/cause-campaign-v1";
@@ -65,14 +77,29 @@ function parseUsdCents(value: string) {
 
 function isUsdAmountDraft(value: string) { return /^\d{0,6}(?:\.\d{0,2})?$/.test(value); }
 
+/** Where a cause stands, in the source's words (Manage32 `standing`), for every chain state. */
 function labelFor(campaign: CauseV1Campaign | CauseV2Campaign) {
-  if (campaign.state === "TestnetWaived") return "Released";
-  if (campaign.state !== "Funding") return causeV1StatusLabel(campaign as CauseV1Campaign);
-  return campaign.paused ? "Paused" : "Live";
+  if (campaign.state === "TestnetWaived" || campaign.state === "Approved") return "Proof approved" as const;
+  if (campaign.state === "AwaitingProof") return "Awaiting proof" as const;
+  if (campaign.state === "InReview") return "In review" as const;
+  if (campaign.state === "Scheduled") return "Next stage scheduled" as const;
+  if (campaign.state === "Refundable") return "Refunds open" as const;
+  if (campaign.state === "Released") return "Released" as const;
+  if (campaign.state === "Closed") return "Ended" as const;
+  if (campaign.paused) return "Paused" as const;
+  return campaign.unlisted ? "Hidden from search" as const : "Live" as const;
 }
 
-function ManageCard({ campaign, onShare, onBack, shareLabel }: { campaign: CauseV1Campaign; onShare: () => void; onBack: () => void; shareLabel: string }) {
+/** A stroop amount USD first (market estimate), with the exact XLM under it. */
+function usdFirst(stroops: string, prices: Parameters<typeof estimateUsdc>[1]) {
+  const usd = estimateUsdc(stroops, prices);
+  const exact = `${formatStroops(stroops)} XLM`;
+  return usd === null ? { primary: exact, secondary: null } : { primary: `≈ ${formatUsdCents(Math.round(usd * 100))}`, secondary: exact };
+}
+
+function ManageCard({ campaign, onShare, onBack, c, goalCents }: { campaign: CauseV1Campaign; onShare: () => void; onBack: () => void; c: CauseOrganizerCopy; goalCents: number | null }) {
   const router = useRouter();
+  const { prices } = useMarketPrices();
   const [now, setNow] = useState(() => Date.now());
   const editLeft = campaign.state === "Funding" ? Math.max(0, Number(BigInt(campaign.createdAt) * 1000n + BigInt(EDIT_WINDOW_MS)) - now) : 0;
   const editing = editLeft > 0;
@@ -82,49 +109,60 @@ function ManageCard({ campaign, onShare, onBack, shareLabel }: { campaign: Cause
     return () => clearInterval(timer);
   }, [editing]);
   const editSeconds = Math.ceil(editLeft / 1000);
-  const editStatus = editLeft > 0 ? `Time left to edit: ${Math.floor(editSeconds / 60)}:${String(editSeconds % 60).padStart(2, "0")}`
-    : "Closed 15 minutes after launch";
+  const editStatus = editLeft > 0 ? c("Time left to edit: {time}", { time: `${Math.floor(editSeconds / 60)}:${String(editSeconds % 60).padStart(2, "0")}` })
+    : c("Closed 15 minutes after launch");
   const alias = `v1-${campaign.id}`;
   const percent = causeV1ProgressPercent(campaign.netTotal, campaign.goal);
+  const raised = usdFirst(campaign.netTotal, prices);
   const rows = [
-    { title: "Edit cause", sub: campaign.config.recurring
-      ? "You can edit the title, story and photos for 15 minutes after you launch your cause."
-      : "You can edit the title, goal, story and photos for 15 minutes after you launch your cause.",
-      detail: editStatus, icon: PencilSimple, path: "edit", info: true },
-    { title: "Updates", sub: "Post news for your donors", icon: Megaphone, path: "updates" },
-    { title: "Donations", sub: "See who gave and how much", icon: HandHeart, path: "donations" },
-    { title: "Payout", sub: "Proof, review and release", icon: ShieldCheck, path: "payout" },
-    { title: "Settings", sub: "Turn donations off or end the cause", icon: SlidersHorizontal, path: "settings" },
+    { title: c("Edit cause"), sub: campaign.config.recurring
+      ? c("You can edit the title, story and photos for 15 minutes after you launch your cause.")
+      : c("You can edit the title, goal, story and photos for 15 minutes after you launch your cause."),
+      detail: editStatus, icon: RiEdit2Line, path: "edit", info: true },
+    // Cause v1 has no organizer Updates or donor list behind it (new v1 donations are closed), so the hub offers
+    // only the rows with a working screen.
+    { title: c("Payout"), sub: c("Proof, review and release"), icon: RiShieldCheckLine, path: "payout" },
+    { title: c("Settings"), sub: c("Turn donations off or end the cause"), icon: RiSettings3Line, path: "settings" },
   ];
-  return <div className={styles.screen}>
-    <AppBar leading={<IconButton ariaLabel="Back" onClick={onBack}>{Ico.back({})}</IconButton>} title="Manage cause" />
-    <section className={styles.card}>
-      <h1 className="sl-cause-title">{campaign.title}</h1><p className={styles.live}>{labelFor(campaign)}</p>
-      <div className={styles.goalLine}><strong>Goal</strong><strong>{xlm(campaign.goal)} XLM</strong></div>
-      <div className={styles.progress}><span style={{ width: `${percent}%` }} /></div>
-      <p className={styles.progressLabel}>{percent.toFixed(2)}% of goal · {xlm(campaign.netTotal)} XLM raised</p>
+  return <div className={hub.screen}>
+    <CauseScreenHeader title={c("Manage cause")} onBack={onBack} backLabel={c("Back")} />
+    <section className={hub.card}>
+      <h2 className={`${hub.hubTitle} sl-cause-title`}>{campaign.title}</h2>
+      <p className={hub.standing}>{c(labelFor(campaign))}</p>
+      <div className={hub.goalLine}><span>{c("Goal")}</span><span>{goalCents !== null ? `${formatUsdCents(goalCents).slice(1)} USDC` : `${formatStroops(campaign.goal)} XLM`}</span></div>
+      <div className={hub.progress} role="img" aria-label={c("{percent} of goal", { percent: `${percent.toFixed(2)}%` })}><span style={{ width: `${percent}%` }} /></div>
+      <p className={hub.progressLabel}>{BigInt(campaign.netTotal) === 0n ? c("0 USDC raised · No donors yet")
+        : c("{percent} of goal · {raised} raised", { percent: `${percent.toFixed(2)}%`, raised: raised.primary })}</p>
+      {BigInt(campaign.netTotal) > 0n && raised.secondary && <p className={hub.exactLine}>{c("{amount} raised", { amount: raised.secondary })}</p>}
     </section>
-    <div className={styles.share}><Btn onClick={onShare}>{shareLabel}</Btn></div>
-    <section className={styles.rows} aria-label="Cause management">
-      {rows.map(({ title, sub, detail, icon: Icon, path, info }) => <button key={path} type="button" onClick={() => router.push(`/manage/${alias}/${path}`)}>
-        <span className={styles.rowIcon}><Icon size={19} weight="regular" /></span>
-        <span className={styles.rowCopy}><strong>{title}{info && <Info size={14} className={styles.info} aria-hidden />}</strong><small>{sub}</small>{detail && <small>{detail}</small>}</span>
-        <ArrowRight size={18} className={styles.arrow} />
+    <div className={hub.shareSlot}><button type="button" className={hub.primaryButton} onClick={onShare}>{c("Share")}</button></div>
+    <section className={hub.navRows} aria-label={c("Cause management")}>
+      {rows.map(({ title, sub, detail, icon: Icon, path, info }) => <button key={path} type="button" className={hub.navRow} onClick={() => router.push(`/manage/${alias}/${path}`)}>
+        <span className={hub.methodBadge} aria-hidden="true"><Icon size={20} /></span>
+        <span className={hub.navCopy}><strong>{title}{info && <RiInformationFill size={16} className={styles.info} aria-hidden="true" />}</strong><small>{sub}</small>{detail && <small>{detail}</small>}</span>
+        <RiArrowRightSLine size={20} aria-hidden="true" />
       </button>)}
     </section>
-    <div className={styles.powered}><PoweredByStellar /></div>
+    <div className={hub.powered}><PoweredByStellar /></div>
   </div>;
 }
 
 export default function CauseV1ManageScreen({ mode = "list", id = "", section = "" }: { mode?: Mode; id?: string; section?: string }) {
   const router = useRouter();
+  const { locale } = useT();
+  const c = useMemo(() => causeOrganizerCopy(locale), [locale]);
+  const known = (text: string) => causeOrganizerText(locale, text);
+  const { prices } = useMarketPrices();
+  const [toastNode, toast] = useCauseToast();
   const listMode = mode === "list";
   const back = useGoBack(listMode ? "/you" : mode === "hub" ? "/manage"
     : section === "goal" ? `/manage/v1-${id}/edit` : `/manage/v1-${id}`);
+  const exitFlow = useExitFlow();
   const [list, setList] = useState<{ causes: CauseV1Campaign[]; nextBefore: string | null } | null>(null);
   const [v2List, setV2List] = useState<{ causes: CauseV2Campaign[]; nextBefore: string | null } | null>(null);
   const [cause, setCause] = useState<ManageCause | null>(null);
   const [error, setError] = useState("");
+  const [signedOut, setSignedOut] = useState(false);
   const [historyWarning, setHistoryWarning] = useState("");
   const [loading, setLoading] = useState(true);
   const [olderLoading, setOlderLoading] = useState(false);
@@ -151,10 +189,14 @@ export default function CauseV1ManageScreen({ mode = "list", id = "", section = 
       if (!active) return;
       setList(result.ok ? { causes: result.causes, nextBefore: result.nextBefore } : null);
       setV2List(v2Result.ok ? { causes: v2Result.causes, nextBefore: v2Result.nextBefore } : null);
-      setError(!result.ok && !v2Result.ok ? `${result.error} ${v2Result.error}` : "");
+      // Not being signed in is not a load failure: it gets the empty sign-in state, not Try again.
+      const guest = !result.ok && !v2Result.ok && result.guest && v2Result.guest;
+      setSignedOut(guest);
+      // Both reads can fail for the same reason, and one reason is shown once.
+      setError(!result.ok && !v2Result.ok && !guest ? [...new Set([result.error, v2Result.error])].join(" ") : "");
       setHistoryWarning(result.ok === v2Result.ok ? "" : "Some cause history could not be loaded. Try again.");
       setLoading(false);
-    }).catch(() => { if (active) { setError("Cause history is unavailable. Refresh and try again."); setList(null); setV2List(null); setLoading(false); } });
+    }).catch(() => { if (active) { setError("Cause history is unavailable. Refresh and try again."); setSignedOut(false); setList(null); setV2List(null); setLoading(false); } });
     return () => { active = false; };
   }, [listMode, refreshKey]);
 
@@ -210,7 +252,7 @@ export default function CauseV1ManageScreen({ mode = "list", id = "", section = 
           : causeV1CheckManageAction(pendingHash)).catch(() => null);
       if (!active) return;
       if (!result) {
-        setPendingError("Transaction status is temporarily unavailable. Do not submit again.");
+        setPendingError(c("Transaction status is temporarily unavailable. Do not submit again."));
         timer = setTimeout(check, 5000);
         return;
       }
@@ -243,12 +285,12 @@ export default function CauseV1ManageScreen({ mode = "list", id = "", section = 
       || metadataGoalCents(cause.metadata) === null) router.replace(`/manage/v1-${id}/edit`);
   }, [cause, id, listMode, mode, now, router, section]);
 
+  /** Source `useShareCause`: the share sheet on a phone, the clipboard elsewhere, and a toast that says which. */
   const share = async () => {
     const url = `${window.location.origin}/cause/v1-${id}`;
-    try {
-      if (navigator.share) await navigator.share({ title: cause?.campaign.title, url });
-      else await navigator.clipboard.writeText(url);
-    } catch { /* The share sheet may be dismissed. */ }
+    const result = await shareCauseText(`${cause?.campaign.title ?? ""} · ${url}`);
+    if (result === "copied") toast(c("Link copied"));
+    else if (result === "failed") toast(c("Couldn't copy the link"));
   };
 
   const ownedRows = [
@@ -265,8 +307,8 @@ export default function CauseV1ManageScreen({ mode = "list", id = "", section = 
       if (!prepared.ok) { setError(prepared.error); return; }
       const submitted = await causeV1ConfirmManageAction(prepared.intentId, action);
       if (submitted.ok) {
-        setNotice(action === "pause" ? value ? "Donations are off" : "Donations are on"
-          : action === "unlist" ? value ? "Hidden from search" : "Showing in search" : "Cause ended");
+        setNotice(action === "pause" ? value ? c("Donations are off") : c("Donations are on")
+          : action === "unlist" ? value ? c("Hidden from search") : c("Showing in search") : c("Cause ended"));
         refresh(); return;
       }
       if ("pending" in submitted && submitted.pending) { setPendingHash(submitted.hash); setPendingLink(submitted.link); setPendingKind("settings"); setPendingError(submitted.error); return; }
@@ -282,8 +324,8 @@ export default function CauseV1ManageScreen({ mode = "list", id = "", section = 
       const unresolved = await causeV1PendingManageAction(id).catch(() => null);
       if (unresolved?.ok && unresolved.pending) {
         setPendingHash(unresolved.pending.transactionHash); setPendingLink(unresolved.link ?? "");
-        setPendingError("The confirmation response was interrupted. Checking the saved transaction.");
-      } else setError("The cause setting could not be confirmed. Check settings before trying again.");
+        setPendingError(c("The confirmation response was interrupted. Checking the saved transaction."));
+      } else setError(c("The cause setting could not be confirmed. Check settings before trying again."));
     }
     finally { setBusyAction(null); setConfirmEnd(false); }
   };
@@ -298,7 +340,7 @@ export default function CauseV1ManageScreen({ mode = "list", id = "", section = 
       if (!prepared.ok) { setError(prepared.error); return; }
       const submitted = await causeV1ConfirmMetadataEdit(prepared.intentId);
       if (submitted.ok) {
-        setNotice(editField === "title" ? "Title updated" : "Story updated");
+        setNotice(editField === "title" ? c("Title updated") : c("Story updated"));
         setEditField(null); refresh(); return;
       }
       if ("pending" in submitted && submitted.pending) {
@@ -307,7 +349,7 @@ export default function CauseV1ManageScreen({ mode = "list", id = "", section = 
       }
       setError(submitted.error);
     } catch {
-      setError("Cause details could not be updated. Refresh and try again.");
+      setError(c("Cause details could not be updated. Refresh and try again."));
     } finally { setEditBusy(false); }
   };
 
@@ -319,8 +361,9 @@ export default function CauseV1ManageScreen({ mode = "list", id = "", section = 
       if (!prepared.ok) { setError(prepared.error); return; }
       const submitted = await causeV1ConfirmGoalEdit(prepared.intentId);
       if (submitted.ok) {
-        setNotice(`Goal is now ${usdCents(submitted.goalUsdCents)}`);
-        router.replace(`/manage/v1-${id}/edit`); refresh(); return;
+        setNotice(c("Goal is now {goal}", { goal: usdCents(submitted.goalUsdCents) }));
+        // Back to Details, which opened the goal form, rather than a second Details on top of it.
+        exitFlow(FLOW_EXITS.step(`/manage/v1-${id}/edit`, window.location.pathname)); refresh(); return;
       }
       if ("pending" in submitted && submitted.pending) {
         setPendingHash(submitted.hash); setPendingLink(submitted.link); setPendingKind("update_goal");
@@ -331,8 +374,8 @@ export default function CauseV1ManageScreen({ mode = "list", id = "", section = 
       const unresolved = await causeV1PendingManageAction(id).catch(() => null);
       if (unresolved?.ok && unresolved.pending?.action === "update_goal") {
         setPendingHash(unresolved.pending.transactionHash); setPendingLink(unresolved.link ?? "");
-        setPendingKind("update_goal"); setPendingError("The confirmation response was interrupted. Checking the saved transaction.");
-      } else setError("The cause goal could not be updated. Refresh and check its status before trying again.");
+        setPendingKind("update_goal"); setPendingError(c("The confirmation response was interrupted. Checking the saved transaction."));
+      } else setError(c("The cause goal could not be updated. Refresh and check its status before trying again."));
     } finally { setEditBusy(false); }
   };
 
@@ -342,7 +385,7 @@ export default function CauseV1ManageScreen({ mode = "list", id = "", section = 
     if (!file || !cause || editBusy || pendingHash) return;
     if (cause.campaign.state !== "Funding"
       || Date.now() >= Number(BigInt(cause.campaign.createdAt) * 1000n + BigInt(EDIT_WINDOW_MS))) {
-      setError("This cause can only be edited for 15 minutes after launch."); return;
+      setError(c("This cause can only be edited for 15 minutes after launch.")); return;
     }
     setEditBusy(true); setError(""); setPendingError("");
     let ticketPath = "";
@@ -352,14 +395,14 @@ export default function CauseV1ManageScreen({ mode = "list", id = "", section = 
       ticketPath = ticket.path;
       const uploaded = await createSupabaseBrowser().storage.from("cause-campaign-v1-media")
         .uploadToSignedUrl(ticket.path, ticket.token, file, { contentType: file.type, upsert: false });
-      if (uploaded.error) throw new Error("The cause cover could not be uploaded. Try again.");
+      if (uploaded.error) throw new Error(c("The cause cover could not be uploaded. Try again."));
       const prepared = await causeV1PrepareMetadataEdit(id, cause.campaign.title,
         metadataText(cause.metadata, "story", cause.campaign.summary),
         { path: ticket.path, type: ticket.type, size: ticket.size });
       if (!prepared.ok) throw new Error(prepared.error);
       ticketPath = "";
       const submitted = await causeV1ConfirmMetadataEdit(prepared.intentId);
-      if (submitted.ok) { setNotice("Cover photo updated"); refresh(); return; }
+      if (submitted.ok) { setNotice(c("Cover photo updated")); refresh(); return; }
       if ("pending" in submitted && submitted.pending) {
         setPendingHash(submitted.hash); setPendingLink(submitted.link); setPendingKind("edit_metadata");
         setPendingError(submitted.error); return;
@@ -367,40 +410,62 @@ export default function CauseV1ManageScreen({ mode = "list", id = "", section = 
       setError(submitted.error);
     } catch (error) {
       if (ticketPath) await causeV1DiscardCoverEditAsset(cause.ownerId, id, ticketPath);
-      setError(error instanceof Error ? error.message : "The cause cover could not be updated.");
+      setError(error instanceof Error ? error.message : c("The cause cover could not be updated."));
     } finally { setEditBusy(false); }
   };
 
-  if (loading) return <div className={styles.screen}><AppBar leading={<IconButton ariaLabel="Back" onClick={back}>{Ico.back({})}</IconButton>} title={listMode ? "Your causes" : "Manage cause"} /><p className={styles.reason} role="status">Loading your causes…</p></div>;
+  if (loading) return <div className={hub.screen}><CauseScreenHeader title={listMode ? c("Your causes") : c("Manage cause")} onBack={back} backLabel={c("Back")} /><p className={hub.reason} role="status">{listMode ? c("Loading your causes…") : c("Loading this cause…")}</p></div>;
 
-  if (listMode) return <div className={styles.screen}>
-    <AppBar leading={<IconButton ariaLabel="Back" onClick={back}>{Ico.back({})}</IconButton>} title="Your causes" />
-    {error ? <section className={styles.empty} role="alert"><HandHeart size={28} /><h1>Couldn’t load your causes</h1><p>{error}</p><Btn size="md" full={false} onClick={refresh}>Try again</Btn></section>
-      : ownedRows.length ? <section className={styles.createdList} aria-label="Your causes">
-        {historyWarning && <p className={styles.reason} role="status">{historyWarning}</p>}
-        {ownedRows.map(({ source, campaign }) => <button key={`${source}-${campaign.id}`} type="button"
-          onClick={() => router.push(`/manage/${source}-${campaign.id}`)}>
-          <span className={styles.causeIcon}><HandHeart size={20} /></span>
-          <span><strong className="sl-cause-title">{campaign.title}</strong><small>{xlm(campaign.netTotal)} XLM raised</small></span>
-          <em>{labelFor(campaign)}</em><ArrowRight size={18} />
-        </button>)}
-        {(list?.nextBefore || v2List?.nextBefore) && <Btn kind="secondary" loading={olderLoading} onClick={() => void loadOlderCauses()}>Load older causes</Btn>}
-        <Btn kind="secondary" onClick={() => router.push("/create")}>Create cause</Btn>
-      </section> : <section className={styles.empty}>
-        <HandHeart size={36} color="#3155dc" />
-        <h1>No causes yet</h1><p>Start one and manage it here.</p>
-        <Btn size="md" full={false} onClick={() => router.push("/create")}>Create cause</Btn>
-        {historyWarning && <p className={styles.reason} role="status">{historyWarning}</p>}
-        {(list?.nextBefore || v2List?.nextBefore) && <button type="button" className={styles.reason} disabled={olderLoading} onClick={() => void loadOlderCauses()}>
-          {olderLoading ? "Loading…" : "Load older causes"}
+  if (listMode) return <div className={hub.screen}>
+    <CauseScreenHeader title={c("Your causes")} onBack={back} backLabel={c("Back")} />
+    {error ? <section className={styles.emptyState} role="alert">
+        <span className={styles.emptyArt} aria-hidden="true"><img src="/illustrations/empty-causes.png" alt="" /></span>
+        <h2>{c("Couldn't load your causes")}</h2><p>{known(error)}</p>
+        <button type="button" className={styles.emptyAction} onClick={refresh}>{c("Try again")}</button>
+      </section>
+      : signedOut ? <section className={styles.emptyState}>
+        <span className={styles.emptyArt} aria-hidden="true"><img src="/illustrations/empty-causes.png" alt="" /></span>
+        <h2>{c("Sign in to see your causes")}</h2><p>{c("Causes you start show here.")}</p>
+        <button type="button" className={styles.emptyAction} onClick={() => router.push("/signin?next=%2Fmanage")}>{c("Sign in")}</button>
+      </section>
+      : ownedRows.length ? <>
+        {historyWarning && <p className={hub.reason} role="status">{known(historyWarning)}</p>}
+        <section className={hub.navRows} aria-label={c("Your causes")}>
+          {ownedRows.map(({ source, campaign }) => {
+            const raised = usdFirst(campaign.netTotal, prices);
+            return <button key={`${source}-${campaign.id}`} type="button" className={hub.navRow}
+              onClick={() => router.push(`/manage/${source}-${campaign.id}`)}>
+              <span className={hub.methodBadge} aria-hidden="true"><RiHandHeartLine size={20} /></span>
+              <span className={hub.navCopy}><strong className="sl-cause-title">{campaign.title}</strong>
+                <small>{BigInt(campaign.netTotal) === 0n ? c("0 USDC raised") : c("{amount} raised", { amount: raised.secondary ? `${raised.primary} USDC` : raised.primary })}</small>
+                {BigInt(campaign.netTotal) > 0n && raised.secondary && <small className={styles.exactSmall}>{raised.secondary}</small>}</span>
+              <span className={styles.listStatus}>{c(labelFor(campaign))}</span>
+              <RiArrowRightSLine size={20} aria-hidden="true" />
+            </button>;
+          })}
+        </section>
+        {(list?.nextBefore || v2List?.nextBefore) && <button type="button" className={`${hub.secondaryButton} ${styles.listAction}`} disabled={olderLoading} onClick={() => void loadOlderCauses()}>{olderLoading ? c("Loading…") : c("Load older causes")}</button>}
+        <button type="button" className={`${hub.secondaryButton} ${styles.listAction}`} onClick={() => router.push("/create")}><RiAddLine size={18} aria-hidden="true" />{c("Create cause")}</button>
+      </> : <section className={styles.emptyState}>
+        <span className={styles.emptyArt} aria-hidden="true"><img src="/illustrations/empty-causes.png" alt="" /></span>
+        <h2>{c("No causes yet")}</h2><p>{c("Start one and manage it here.")}</p>
+        <button type="button" className={styles.emptyAction} onClick={() => router.push("/create")}>{c("Create cause")}</button>
+        {historyWarning && <p className={hub.reason} role="status">{known(historyWarning)}</p>}
+        {(list?.nextBefore || v2List?.nextBefore) && <button type="button" className={styles.emptyLink} disabled={olderLoading} onClick={() => void loadOlderCauses()}>
+          {olderLoading ? c("Loading…") : c("Load older causes")}
         </button>}
       </section>}
-    <div className={styles.powered}><PoweredByStellar /></div>
+    <div className={hub.powered}><PoweredByStellar /></div>
   </div>;
 
-  if (!cause) return <div className={styles.screen}><AppBar leading={<IconButton ariaLabel="Back" onClick={back}>{Ico.back({})}</IconButton>} title="Manage cause" /><section className={styles.empty} role="alert"><h1>Cause unavailable</h1><p>{error || "This account cannot manage this cause."}</p><Btn size="md" full={false} onClick={() => router.push("/manage")}>Your causes</Btn></section></div>;
+  if (!cause) return <div className={hub.screen}><CauseScreenHeader title={c("Manage cause")} onBack={back} backLabel={c("Back")} />
+    <section className={styles.emptyState} role="alert">
+      <span className={styles.emptyArt} aria-hidden="true"><img src="/illustrations/empty-missing.png" alt="" /></span>
+      <h2>{c("This cause can't be managed here")}</h2><p>{error ? known(error) : c("This account cannot manage this cause.")}</p>
+      <button type="button" className={styles.emptyAction} onClick={() => router.push("/manage")}>{c("Your causes")}</button>
+    </section></div>;
 
-  if (mode === "hub") return <ManageCard campaign={cause.campaign} onShare={() => void share()} onBack={back} shareLabel="Share" />;
+  if (mode === "hub") return <><ManageCard campaign={cause.campaign} onShare={() => void share()} onBack={back} c={c} goalCents={metadataGoalCents(cause.metadata)} />{toastNode}</>;
 
   const { campaign } = cause;
   const alias = `v1-${id}`;
@@ -408,111 +473,111 @@ export default function CauseV1ManageScreen({ mode = "list", id = "", section = 
   const editLocked = campaign.state !== "Funding" || now >= Number(BigInt(campaign.createdAt) * 1000n + BigInt(EDIT_WINDOW_MS));
   const editValue = editText.trim();
   const editProblem = editField === "title"
-    ? editValue.length < 3 ? "Add a title." : editValue.length > 90 ? "Use 90 characters or fewer." : null
-    : editField === "story" ? editValue.length < 40 ? "Write at least 40 characters."
-      : editValue.length > 1500 ? "Use 1,500 characters or fewer." : null : null;
-  const sectionTitle: Record<string, string> = { edit: "Edit cause", goal: "Edit goal", settings: "Edit cause", updates: "Updates", "updates/new": "Post an update", donations: "Donations", payout: "Payout", proof: "Upload proof", release: "Claim benefit" };
+    ? editValue.length === 0 ? c("Add a title.") : editValue.length < 3 ? c("Use at least 3 characters.") : editValue.length > 90 ? c("Use 90 characters or fewer.") : null
+    : editField === "story" ? editValue.length < 40 ? c("Write at least {min} characters.", { min: 40 })
+      : editValue.length > 1500 ? c("Use 1,500 characters or fewer.") : null : null;
+  const sectionTitle: Record<string, string> = { edit: c("Edit cause"), goal: c("Edit goal"), settings: c("Edit cause"), updates: c("Updates"),
+    "updates/new": c("Post an update"), donations: c("Donations"), payout: c("Payout"), proof: c("Upload proof"), release: c("Claim benefit") };
   const currentGoalCents = metadataGoalCents(cause.metadata);
   const goalAmountCents = parseUsdCents(goalText);
-  const goalProblem = goalText === "" ? null : goalAmountCents === null ? "Enter a goal of $1 or more, up to $999,999.99." : null;
+  const goalProblem = goalText === "" ? null : goalAmountCents === null ? c("Enter a goal of $1 or more, up to $999,999.99.") : null;
   const goalEditable = !campaign.config.recurring && !editLocked && currentGoalCents !== null;
   const tabs = <div className={styles.segmented}>
-    <button type="button" aria-current={section === "settings" ? undefined : "page"} onClick={() => router.replace(`/manage/${alias}/edit`)}>Details</button>
-    <button type="button" aria-current={section === "settings" ? "page" : undefined} onClick={() => router.replace(`/manage/${alias}/settings`)}>Settings</button>
+    <button type="button" aria-current={section === "settings" ? undefined : "page"} onClick={() => router.replace(`/manage/${alias}/edit`)}>{c("Details")}</button>
+    <button type="button" aria-current={section === "settings" ? "page" : undefined} onClick={() => router.replace(`/manage/${alias}/settings`)}>{c("Settings")}</button>
   </div>;
 
   return <div className={styles.screen}>
-    <AppBar leading={<IconButton ariaLabel="Back" onClick={back}>{Ico.back({})}</IconButton>} title={sectionTitle[section] ?? "Manage cause"} />
+    <AppBar leading={<IconButton ariaLabel={c("Back")} onClick={back}>{Ico.back({})}</IconButton>} title={sectionTitle[section] ?? c("Manage cause")} />
     {section === "goal" ? <div className={styles.goalScreen}>
       <div className={styles.goalShortBody}>
         <section className={styles.card}>
-          <label htmlFor="cause-goal-target">Goal amount · USD</label>
+          <label htmlFor="cause-goal-target">{c("Goal amount · USD")}</label>
           <input id="cause-goal-target" inputMode="decimal" autoComplete="off" value={goalText}
             aria-invalid={!!goalProblem || undefined}
             onChange={event => { if (isUsdAmountDraft(event.target.value)) setGoalText(event.target.value); }} />
           <p className={goalProblem ? styles.editError : undefined}>
-            {goalProblem ?? "Donors see the new goal right away. Money already given stays in escrow."}
+            {goalProblem ?? c("Donors see the new goal right away. Money already given stays in escrow.")}
           </p>
           {!goalEditable && <p role="alert">{campaign.config.recurring
-            ? "A recurring cause’s goal is fixed by its payout stages."
-            : currentGoalCents === null ? "The saved USD goal could not be verified."
-              : "This cause can only be edited for 15 minutes after launch."}</p>}
-          {error && <p className={styles.editError} role="alert">{error}</p>}
-          {pendingHash && <p className={styles.reason} role="status">{pendingError || "Cause goal edit is being confirmed."} Do not submit again. {pendingLink && <a href={pendingLink} target="_blank" rel="noreferrer">Check transaction</a>}</p>}
+            ? c("A recurring cause's goal is fixed by its payout stages.")
+            : currentGoalCents === null ? c("The saved USD goal could not be verified.")
+              : c("This cause can only be edited for 15 minutes after launch.")}</p>}
+          {error && <p className={styles.editError} role="alert">{known(error)}</p>}
+          {pendingHash && <p className={styles.reason} role="status">{pendingError ? known(pendingError) : c("Cause goal edit is being confirmed.")} {c("Do not submit again.")} {pendingLink && <a href={pendingLink} target="_blank" rel="noreferrer">{c("Check transaction")}</a>}</p>}
         </section>
         <PrototypeDoodle kind="coins" />
       </div>
       <div className={styles.goalActions}>
         <Btn disabled={!goalEditable || goalAmountCents === null || !!goalProblem || editBusy || !!pendingHash}
-          onClick={() => void saveGoal()}>{editBusy ? "Saving…" : "Save"}</Btn>
+          onClick={() => void saveGoal()}>{editBusy ? c("Saving…") : c("Save")}</Btn>
       </div>
     </div> : null}
     {section === "edit" ? <>
       <section className={styles.card}>
-        {tabs}<h1>What donors see</h1>
-        {editLocked && <p className={styles.reason}>{campaign.state === "Funding" ? "Closed 15 minutes after launch" : "This cause has ended, so it can no longer be edited."}</p>}
+        {tabs}<h1>{c("What donors see")}</h1>
+        {editLocked && <p className={styles.reason}>{campaign.state === "Funding" ? c("Closed 15 minutes after launch") : c("This cause has ended, so it can no longer be edited.")}</p>}
         <div className={styles.endedRows}>
-          {editLocked ? <ReadonlyRow label="Title" value={campaign.title} /> : <EditRow label="Title" value={campaign.title} onClick={() => { setEditText(campaign.title); setEditField("title"); }} />}
-          {!campaign.config.recurring && (editLocked ? <ReadonlyRow label="Target" value={currentGoalCents === null ? "USD goal unavailable" : usdCents(currentGoalCents)} />
-            : <EditRow label="Target" value={currentGoalCents === null ? "USD goal unavailable" : usdCents(currentGoalCents)} onClick={() => router.push(`/manage/${alias}/goal`)} />)}
-          {editLocked ? <ReadonlyRow label="Story" value={story} /> : <EditRow label="Story" value={story} onClick={() => { setEditText(story); setEditField("story"); }} />}
-          {editLocked ? <ReadonlyRow label="Cover" value={`${campaign.photoCount} photos`} />
-            : <EditRow label="Cover" value={`${campaign.photoCount} photos`} onClick={() => coverInput.current?.click()} />}
+          {editLocked ? <ReadonlyRow label={c("Title")} value={campaign.title} /> : <EditRow label={c("Title")} value={campaign.title} onClick={() => { setEditText(campaign.title); setEditField("title"); }} />}
+          {!campaign.config.recurring && (editLocked ? <ReadonlyRow label={c("Target")} value={currentGoalCents === null ? c("USD goal unavailable") : usdCents(currentGoalCents)} />
+            : <EditRow label={c("Target")} value={currentGoalCents === null ? c("USD goal unavailable") : usdCents(currentGoalCents)} onClick={() => router.push(`/manage/${alias}/goal`)} />)}
+          {editLocked ? <ReadonlyRow label={c("Story")} value={story} /> : <EditRow label={c("Story")} value={story} onClick={() => { setEditText(story); setEditField("story"); }} />}
+          {editLocked ? <ReadonlyRow label={c("Cover")} value={c("{count} photos", { count: campaign.photoCount })} />
+            : <EditRow label={c("Cover")} value={c("{count} photos", { count: campaign.photoCount })} onClick={() => coverInput.current?.click()} />}
         </div>
         <input ref={coverInput} type="file" accept="image/jpeg,image/png" hidden onChange={event => void pickCover(event)} />
-        {error && <p className={styles.reason} role="alert">{error}</p>}
+        {error && <p className={styles.reason} role="alert">{known(error)}</p>}
         {notice && <p className={styles.reason} role="status">{notice}</p>}
-        {pendingHash && <p className={styles.reason} role="status">{pendingError || "Cause edit is being confirmed."} Do not submit again. {pendingLink && <a href={pendingLink} target="_blank" rel="noreferrer">Check transaction</a>}</p>}
+        {pendingHash && <p className={styles.reason} role="status">{pendingError ? known(pendingError) : c("Cause edit is being confirmed.")} {c("Do not submit again.")} {pendingLink && <a href={pendingLink} target="_blank" rel="noreferrer">{c("Check transaction")}</a>}</p>}
       </section>
-      <section className={styles.card}><h2>Terms</h2><div className={styles.endedRows}>
-        {campaign.config.recurring && <ReadonlyRow label="Target" value={`${xlm(campaign.goal)} XLM`} />}
-        {campaign.config.recurring && <ReadonlyRow label="Payout" value={`${campaign.stages.length} stages`} />}
-        <ReadonlyRow label="Receives" value={metadataText(cause.metadata && typeof cause.metadata === "object"
+      <section className={styles.card}><h2>{c("Terms")}</h2><div className={styles.endedRows}>
+        {campaign.config.recurring && <ReadonlyRow label={c("Target")} value={`${xlm(campaign.goal)} XLM`} />}
+        {campaign.config.recurring && <ReadonlyRow label={c("Payout")} value={c("{count} stages", { count: campaign.stages.length })} />}
+        <ReadonlyRow label={c("Receives")} value={metadataText(cause.metadata && typeof cause.metadata === "object"
           ? (cause.metadata as Record<string, unknown>).beneficiary : null, "name", campaign.config.beneficiary)} />
-        <ReadonlyRow label="Organizer fee" value={`${(campaign.config.organizerFeeBps / 100).toFixed(campaign.config.organizerFeeBps % 100 ? 1 : 0)}%`} />
-        <ReadonlyRow label="Release" value="By the on-chain payout stages" />
+        <ReadonlyRow label={c("Organizer fee")} value={`${(campaign.config.organizerFeeBps / 100).toFixed(campaign.config.organizerFeeBps % 100 ? 1 : 0)}%`} />
+        <ReadonlyRow label={c("Release")} value={c("By the on-chain payout stages")} />
       </div></section>
     </> : null}
 
     {editField && <div className={styles.proofBackdrop} role="presentation" onClick={event => { if (event.target === event.currentTarget && !editBusy) setEditField(null); }}>
       <section className={styles.proofSheet} role="dialog" aria-modal="true" aria-labelledby="cause-edit-title">
         <span className={styles.proofHandle} />
-        <header><h2 id="cause-edit-title">{editField === "story" ? "Edit story" : "Edit title"}</h2><button type="button" aria-label="Close" disabled={editBusy} onClick={() => setEditField(null)}>×</button></header>
-        {editField === "story" ? <textarea aria-label="Story" maxLength={1500} value={editText} aria-invalid={!!editProblem} onChange={event => setEditText(event.target.value)} />
-          : <input aria-label="Title" maxLength={90} value={editText} aria-invalid={!!editProblem} onChange={event => setEditText(event.target.value)} />}
-        <p className={editProblem ? styles.editError : styles.reason}>{editProblem ?? `${editValue.length} / ${editField === "story" ? 1500 : 90} characters`}</p>
-        <div className={styles.updateFormActions}><Btn kind="secondary" disabled={editBusy} onClick={() => setEditField(null)}>Cancel</Btn><Btn disabled={!!editProblem || editBusy || !!pendingHash} onClick={() => void editCause()}>{editBusy ? "Saving…" : "Save"}</Btn></div>
+        <header><h2 id="cause-edit-title">{editField === "story" ? c("Edit story") : c("Edit title")}</h2><button type="button" aria-label={c("Close")} disabled={editBusy} onClick={() => setEditField(null)}>×</button></header>
+        {editField === "story" ? <textarea aria-label={c("Story")} maxLength={1500} value={editText} aria-invalid={!!editProblem} onChange={event => setEditText(event.target.value)} />
+          : <input aria-label={c("Title")} maxLength={90} value={editText} aria-invalid={!!editProblem} onChange={event => setEditText(event.target.value)} />}
+        <p className={editProblem ? styles.editError : styles.reason}>{editProblem ?? c("{count} / {max} characters", { count: editValue.length, max: editField === "story" ? "1,500" : 90 })}</p>
+        <div className={styles.updateFormActions}><Btn kind="secondary" disabled={editBusy} onClick={() => setEditField(null)}>{c("Cancel")}</Btn><Btn disabled={!!editProblem || editBusy || !!pendingHash} onClick={() => void editCause()}>{editBusy ? c("Saving…") : c("Save")}</Btn></div>
       </section>
     </div>}
 
     {section === "settings" ? <>
       <section className={styles.card}>{tabs}
         <button type="button" className={styles.settingRow} role="switch" aria-checked={!campaign.paused} disabled={!!busyAction || !!pendingHash || campaign.state !== "Funding"} onClick={() => void perform("pause", !campaign.paused)}>
-          <span><strong>Accept donations</strong><small>Donors can give to this cause.</small></span><span className={styles.toggle} data-on={!campaign.paused} />
+          <span><strong>{c("Accept donations")}</strong><small>{c("Donors can give to this cause.")}</small></span><span className={styles.toggle} data-on={!campaign.paused} />
         </button>
         <button type="button" className={styles.settingRow} role="switch" aria-checked={!campaign.unlisted} disabled={!!busyAction || !!pendingHash || campaign.state === "Released" || campaign.state === "Closed"} onClick={() => void perform("unlist", !campaign.unlisted)}>
-          <span><strong>Appear in search</strong><small>The cause appears in lists and search.</small></span><span className={styles.toggle} data-on={!campaign.unlisted} />
+          <span><strong>{c("Appear in search")}</strong><small>{c("The cause appears in lists and search.")}</small></span><span className={styles.toggle} data-on={!campaign.unlisted} />
         </button>
-        {error && <p className={styles.reason} role="alert">{error}</p>}
+        {error && <p className={styles.reason} role="alert">{known(error)}</p>}
         {notice && <p className={styles.reason} role="status">{notice}</p>}
-        {!pendingHash && pendingError && <p className={styles.reason} role="alert">{pendingError} <button type="button" onClick={() => { setPendingError(""); refresh(); }}>Retry status</button></p>}
-        {pendingHash && <p className={styles.reason} role="status">{pendingError || "Cause setting is being confirmed."} Do not submit again. {pendingLink && <a href={pendingLink} target="_blank" rel="noreferrer">Check transaction</a>}</p>}
+        {!pendingHash && pendingError && <p className={styles.reason} role="alert">{known(pendingError)} <button type="button" onClick={() => { setPendingError(""); refresh(); }}>{c("Retry status")}</button></p>}
+        {pendingHash && <p className={styles.reason} role="status">{pendingError ? known(pendingError) : c("Cause setting is being confirmed.")} {c("Do not submit again.")} {pendingLink && <a href={pendingLink} target="_blank" rel="noreferrer">{c("Check transaction")}</a>}</p>}
       </section>
-      <h2 className={styles.sectionHeading}>End this cause</h2>
-      <p className={styles.reason}>{campaign.state === "Funding" ? "Ending stops all donations for good. To pause, turn off Accept donations." : "This cause is no longer taking donations. Existing funds remain subject to the payout steps."}</p>
-      {campaign.state === "Funding" && <Btn kind="danger" disabled={!!busyAction || !!pendingHash} onClick={() => setConfirmEnd(true)}>End this cause</Btn>}
+      <h2 className={styles.sectionHeading}>{c("End this cause")}</h2>
+      <p className={styles.reason}>{campaign.state === "Funding" ? c("Ending stops all donations for good. To pause, turn off Accept donations.") : c("This cause has ended. Money in escrow still follows the payout steps.")}</p>
+      {campaign.state === "Funding" && <Btn kind="danger" disabled={!!busyAction || !!pendingHash} onClick={() => setConfirmEnd(true)}>{c("End this cause")}</Btn>}
       {confirmEnd && <div className={styles.proofBackdrop} role="presentation" onClick={event => { if (event.target === event.currentTarget) setConfirmEnd(false); }}>
         <section className={styles.proofSheet} role="dialog" aria-modal="true" aria-labelledby="end-cause-title">
-          <header><h2 id="end-cause-title">End this cause?</h2></header>
-          <p>Donors can no longer give, and the cause can’t be reopened. The page and its receipts stay public.{BigInt(campaign.escrow) > 0n ? ` ${xlm(campaign.escrow)} XLM in escrow still follows the payout steps.` : ""}</p>
-          <button className={styles.proofClose} type="button" disabled={!!busyAction} onClick={() => void perform("end", null)}>End cause</button>
-          <button className={styles.secondaryAction} type="button" onClick={() => setConfirmEnd(false)}>Keep it live</button>
+          <header><h2 id="end-cause-title">{c("End this cause?")}</h2></header>
+          <p>{c("Donors can no longer give, and the cause can't be reopened. The page and its receipts stay public.")}{BigInt(campaign.escrow) > 0n ? ` ${c("{amount} in escrow still follows the payout steps.", { amount: `${xlm(campaign.escrow)} XLM` })}` : ""}</p>
+          <button className={styles.proofClose} type="button" disabled={!!busyAction} onClick={() => void perform("end", null)}>{c("End cause")}</button>
+          <button className={styles.secondaryAction} type="button" onClick={() => setConfirmEnd(false)}>{c("Keep it live")}</button>
         </section>
       </div>}
     </> : null}
 
     {section === "updates" ? <>
-      <div className={styles.updatesIntro}><p>Updates show on your cause page and reach your donors as a notification.</p><Btn size="md" leading={<ArrowRight size={17} />} onClick={() => router.push(`/manage/${alias}/updates/new`)}>New update</Btn></div>
       <section className={styles.card}><h2>Updates aren’t available yet</h2><p>Cause v1 update history and publishing are not connected to the organizer tools. No updates can be read or published from this screen.</p><Btn disabled>New update</Btn></section>
     </> : null}
     {section === "updates/new" ? <section className={styles.updateFormCard}>
@@ -520,7 +585,7 @@ export default function CauseV1ManageScreen({ mode = "list", id = "", section = 
       <label htmlFor="update-story">Your update</label><textarea id="update-story" maxLength={500} disabled />
       <div className={styles.uploadLabel}>Photos and videos · 0 of 5</div>
       <p className={styles.formHint}>Organizer updates and media publishing are not connected to Cause v1.</p>
-      <div className={styles.updateFormActions}><Btn disabled>Post update</Btn></div>
+      <div className={styles.updateFormActions} data-dock><Btn disabled>Post update</Btn></div>
     </section> : null}
     {section === "donations" ? <>
       <div className={styles.donationStats}><article><span>Raised</span><strong>{xlm(campaign.netTotal)} XLM</strong></article><article><span>In escrow</span><strong>{xlm(campaign.escrow)} XLM</strong></article></div>
@@ -537,7 +602,7 @@ export default function CauseV1ManageScreen({ mode = "list", id = "", section = 
         <Btn kind="secondary" disabled>Upload proof</Btn><Btn kind="secondary" disabled>Claim your benefit</Btn>
       </section>
     </> : null}
-    {!["edit", "settings", "updates", "updates/new", "donations", "payout"].includes(section) && <section className={styles.empty} role="alert"><h1>Manage section unavailable</h1><Btn size="md" full={false} onClick={() => router.push(`/manage/${alias}`)}>Manage cause</Btn></section>}
+    {!["edit", "goal", "settings", "updates", "updates/new", "donations", "payout"].includes(section) && <section className={styles.empty} role="alert"><h1>{c("Manage section unavailable")}</h1><Btn size="md" full={false} onClick={() => router.push(`/manage/${alias}`)}>{c("Manage cause")}</Btn></section>}
     <div className={styles.powered}><PoweredByStellar /></div>
   </div>;
 }

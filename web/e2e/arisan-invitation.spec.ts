@@ -18,7 +18,7 @@ async function review(page: import("@playwright/test").Page) {
   await expect(page).toHaveURL(/\/arisan\/join$/);
   await expect(page).toHaveTitle(/Salapi/);
   await expect(page.getByText("Use FAM234 to try the local join flow. Example data only.", { exact: true })).toBeVisible();
-  const input = page.locator('input[placeholder="FAM234"]');
+  const input = page.locator('#room-code');
   await expect(input).toBeEnabled();
   await input.fill("FAM234");
   await page.getByRole("button", { name: "Continue", exact: true }).click();
@@ -37,10 +37,13 @@ for (const width of [320, 390, 1280]) test(`invitation review discloses exact XL
   const invitation = page.getByRole("dialog", { name: "Review invitation", exact: true });
   const terms = invitation.locator("dl");
   await expect(terms).toContainText("Share per round");
-  await expect(terms).toContainText("22.3076923 Testnet XLM");
-  await expect(terms).toContainText("89.2307692 Testnet XLM");
-  await expect(terms).toContainText("604800 seconds between rounds (local example)");
-  await expect(page.getByText(/Illustrative display only: share/)).toBeVisible();
+  // The host's dollars (the create screen's fixed Testnet equivalent) with the exact XLM beside them.
+  await expect(terms).toContainText("$2.50");
+  await expect(terms).toContainText("22.3076923 XLM");
+  await expect(terms).toContainText("$10.00");
+  await expect(terms).toContainText("89.2307692 XLM");
+  await expect(terms).toContainText("Weekly");
+  await expect(page.getByText(/Illustrative display only: share/)).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
   expect(await terms.evaluate(node => node.scrollWidth <= node.clientWidth + 1)).toBe(true);
   await page.screenshot({ path: testInfo.outputPath(`invitation-${width}.png`), fullPage: true });
@@ -58,14 +61,14 @@ test("back invalidates accepted invite, invalid code cannot join, and confirmed 
   page.on("console", message => { if (message.type() === "error") errors.push(message.text()); });
   page.on("request", request => { if (["POST", "PUT", "PATCH", "DELETE"].includes(request.method())) financialRequests.push(request.url()); });
   await review(page);
-  await page.getByRole("button", { name: "Use another invite", exact: true }).click();
-  await expect(page.locator('input[placeholder="FAM234"]')).toBeVisible();
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(page.locator('#room-code')).toBeVisible();
   await expect(page.getByRole("dialog", { name: "Review invitation", exact: true })).toHaveCount(0);
-  await page.locator('input[placeholder="FAM234"]').fill("BAD234");
+  await page.locator('#room-code').fill("BAD234");
   await page.getByRole("button", { name: "Continue", exact: true }).click();
   await expect(page.getByText("This local example uses invite code FAM234.", { exact: true })).toBeVisible();
   await expect(page.getByRole("dialog", { name: "Review invitation", exact: true })).toHaveCount(0);
-  await page.locator('input[placeholder="FAM234"]').fill("FAM234");
+  await page.locator('#room-code').fill("FAM234");
   await page.getByRole("button", { name: "Continue", exact: true }).click();
   await page.getByRole("dialog", { name: "Review invitation", exact: true }).getByRole("button", { name: "Continue", exact: true }).click();
   await page.getByRole("button", { name: "Join local example", exact: true }).click();

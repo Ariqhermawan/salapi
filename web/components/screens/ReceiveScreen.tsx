@@ -1,71 +1,43 @@
 "use client";
 
-// Live Receive QR codes request exact Circle-issued Testnet USDC; username sharing stays separate.
+// Figma v4.2 · 49 Receive + Deposit and 49c Before you send: src/screens/Receive49.tsx. A signed-in wallet always
+// shows its address, QR and Share: native XLM needs no trustline. The QR holds the plain address, as the source's.
+// USDC needs the Circle trustline first, so "Enable USDC" is a card of its own under the address card. Production
+// gives every account its own wallet, so no memo is required (the source's shared address needed one).
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import Image from "next/image";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { QRCodeCanvas, QRCodeSVG } from "qrcode.react";
+import { RiCheckLine, RiDownloadLine, RiFileCopyLine, RiInformationLine, RiShareLine } from "@remixicon/react";
 import { accountDetails } from "@/app/account-details-actions";
 import { enableWalletUsdc, walletUsdcState } from "@/app/usdc-wallet-actions";
 import { createSupabaseBrowser } from "@/lib/supabase/client";
 import { supabaseConfigured } from "@/lib/supabase/env";
-import { receiveDestination, receiveShareData, type ReceiveDestination } from "@/lib/receive";
+import { receiveDestination, type ReceiveDestination } from "@/lib/receive";
 import { drawReceivePoster } from "@/lib/receive-poster";
 import { receiveCopy } from "@/lib/i18n/receive";
 import { usdcDepositCopy } from "@/lib/i18n/usdc-deposit";
-import { usdcPaymentRequestUri } from "@/lib/usdc";
+import { walletCopy, walletMessage } from "@/lib/i18n/wallet-parity";
 import { useT } from "@/components/I18nProvider";
 import { moneyCopy, moneyMessage } from "@/lib/i18n/revamp-money";
-import {
-  T,
-  Ico,
-  AppBar,
-  IconButton,
-  Btn,
-} from "@/components/ui/kit";
 import { useGoBack } from "@/lib/ui/useGoBack";
 import { isLocalPreview, localPreviewUsername, PREVIEW_WALLET } from "@/lib/local-preview";
+import { Card, CtaBar, Doodle, StepsList, SwapIcon, WalletButton, WalletHeader, WalletSheet, walletStyles as kit } from "@/components/wallet/WalletKit";
 import styles from "./ReceiveScreen.module.css";
-import PrototypeDoodle from "./PrototypeDoodle";
 
 const SITE = "https://salapi.app";
 type UsdcWalletState = Awaited<ReturnType<typeof walletUsdcState>>;
-
-// Share glyph (upload tray + up arrow), matched to the kit's stroke style.
-function ShareGlyph({ c = "#fff", size = 18 }: { c?: string; size?: number }) {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      width={size}
-      height={size}
-      fill="none"
-      stroke={c}
-      strokeWidth={1.7}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden
-    >
-      <path d="M12 3v12" />
-      <path d="m8 7 4-4 4 4" />
-      <path d="M5 12v7a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-7" />
-    </svg>
-  );
-}
-
-function CopyGlyph({ size = 16 }: { size?: number }) {
-  return <svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-    <rect x="8" y="8" width="12" height="12" rx="2" />
-    <path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3" />
-  </svg>;
-}
 
 export default function ReceiveScreen({ previewUsername }: { previewUsername?: string } = {}) {
   const { t, locale } = useT();
   const m = moneyCopy(locale);
   const c = receiveCopy(locale);
+  const w = walletCopy(locale);
   const deposit = usdcDepositCopy(locale);
   const goBack = useGoBack("/");
-  const [identity, setIdentity] = useState<{ address: string | null; username: string | null }>(isLocalPreview
+  const router = useRouter();
+  const [identity, setIdentity] = useState<{ address: string | null; username: string | null; identityUnavailable?: boolean }>(isLocalPreview
     ? { address: PREVIEW_WALLET.address, username: previewUsername ?? PREVIEW_WALLET.handle } : { address: null, username: null });
   const [walletState, setWalletState] = useState<UsdcWalletState | null>(isLocalPreview
     ? { ok: true, address: PREVIEW_WALLET.address, trustlineEnabled: true, trustlineAuthorizationBlocked: false, balance: "0", balanceUnits: "0", networkFeeReady: false, trustlineSetupReady: false, withdrawalAvailable: false, withdrawalUnavailable: "", withdrawalFeeUnits: "2500000" }
@@ -73,9 +45,7 @@ export default function ReceiveScreen({ previewUsername }: { previewUsername?: s
   const [settingUpUsdc, setSettingUpUsdc] = useState(false);
   const [status, setStatus] = useState<"loading" | "ready" | "guest" | "error">(isLocalPreview ? "ready" : "loading");
   const [copied, setCopied] = useState(false);
-  // v4.2 uses a shared sample address plus a required memo. Production has a
-  // dedicated wallet per signed-in account, so the address identifies the
-  // recipient and a required memo would be redundant and misleading.
+  // The source's switch over the code shows the memo's own code. Production has no memo, so the Memo side says so.
   const [code, setCode] = useState<"address" | "memo">("address");
   const [guidanceOpen, setGuidanceOpen] = useState(false);
   const [posterOpen, setPosterOpen] = useState(false);
@@ -112,6 +82,7 @@ export default function ReceiveScreen({ previewUsername }: { previewUsername?: s
       setCode("address");
       setCopied(false);
       setPosterOpen(false);
+      setGuidanceOpen(false);
       setShareError("");
       setStatus(nextOwner ? "loading" : "guest");
       if (timer.current !== null) clearTimeout(timer.current);
@@ -128,13 +99,21 @@ export default function ReceiveScreen({ previewUsername }: { previewUsername?: s
           if (!address) { setIdentity({ address: null, username }); setStatus("ready"); return; }
           const usdc = await walletUsdcState();
           if (!alive || !active.current || request !== revision.current || owner.current !== nextOwner) return;
+          // A saved wallet Horizon does not know yet still shows its own verified address, with the way to activate it
+          // (Receive49.tsx "Before you send": activate the account first). The address is the account's, not the read's.
+          if (!usdc.ok && usdc.code === "wallet-not-ready") {
+            setIdentity({ address, username, identityUnavailable });
+            setWalletState(usdc);
+            setStatus("ready");
+            return;
+          }
           if (!usdc.ok || usdc.address !== address) {
             setWalletState(usdc);
             setStatus("error");
             setShareError(usdc.ok ? "Your signed-in wallet changed. Reload this page before sharing a receive link." : usdc.error);
             return;
           }
-          setIdentity({ address, username });
+          setIdentity({ address, username, identityUnavailable });
           setWalletState(usdc);
           setStatus("ready");
         } catch { if (alive && active.current && request === revision.current) unavailable(); }
@@ -172,10 +151,26 @@ export default function ReceiveScreen({ previewUsername }: { previewUsername?: s
   const usernameLink = status === "ready" && identity.username
     ? receiveDestination(identity.address, identity.username, base)
     : null;
-  const destination = status === "ready" && (isLocalPreview || walletState?.ok && walletState.trustlineEnabled)
-    ? receiveDestination(identity.address, null, base) : null;
-  const qrValue = destination && identity.address ? usdcPaymentRequestUri(identity.address) : "";
-  const qrLabel = deposit.scan;
+  // A saved wallet Horizon has no account for yet: its address shows, but it is not shared until setup activates it.
+  const inactive = !isLocalPreview && status === "ready" && walletState?.ok === false && walletState.code === "wallet-not-ready";
+  // The address is shown, coded and shared for every verified signed-in wallet, whatever its USDC state.
+  const destination = status === "ready" && (isLocalPreview || walletState?.ok || inactive) ? receiveDestination(identity.address, null, base) : null;
+  // Server and client messages, in the chosen language when either dictionary knows them.
+  const message = (text: string) => {
+    const wallet = walletMessage(locale, text);
+    return wallet !== text ? wallet : moneyMessage(locale, text);
+  };
+  const qrValue = destination && identity.address ? identity.address : "";
+  const handle = usernameLink?.kind === "username" ? identity.username : null;
+  // A wallet needs its @username first (Figma 06): the claim opens and comes back here.
+  const needsUsername = !isLocalPreview && status === "ready" && !!identity.address && !identity.username && !identity.identityUnavailable;
+  useEffect(() => { if (needsUsername) router.replace("/username?next=/receive"); }, [needsUsername, router]);
+  const usdcReady = isLocalPreview || (walletState?.ok === true && walletState.trustlineEnabled);
+  const usdcBlocked = !isLocalPreview && walletState?.ok === true && walletState.trustlineAuthorizationBlocked;
+  const note = inactive ? w("This wallet is not active on Stellar Testnet yet. Finish wallet setup before sharing this address.")
+    : usdcReady ? w("Send only XLM or USDC on Stellar Testnet to this address.")
+    : usdcBlocked ? w("Send only XLM on Stellar Testnet to this address.")
+      : w("Send only XLM on Stellar Testnet to this address. Enable USDC below to receive USDC.");
 
   async function setupUsdc() {
     if (isLocalPreview || !active.current) return;
@@ -201,35 +196,25 @@ export default function ReceiveScreen({ previewUsername }: { previewUsername?: s
     }
   }
 
-  async function shareDestination(target: ReceiveDestination | null, copyOnly = false) {
+  async function copyDestination(target: ReceiveDestination | null) {
     if (!target || !active.current) return;
     const request = revision.current;
     const current = () => active.current && revision.current === request;
     setShareError("");
-    const data = receiveShareData(target, target.kind === "username" ? c.usernameCaption : c.addressCaption);
-    try {
-      if (!copyOnly && typeof navigator !== "undefined" && navigator.share) {
-        await navigator.share(data);
-        return;
-      }
-    } catch (error) {
-      if (error instanceof DOMException && error.name === "AbortError") return;
-      // Unsupported sharing falls back to copying the exact destination.
-    }
-    if (!current()) return;
     try {
       await navigator.clipboard.writeText(target.value);
       if (!current()) return;
       setCopied(true);
       if (copyTimer.current !== null) clearTimeout(copyTimer.current);
-      copyTimer.current = setTimeout(() => { if (current()) setCopied(false); }, 1800);
+      copyTimer.current = setTimeout(() => { if (current()) setCopied(false); }, 1600);
     } catch {
-      if (current()) setShareError(c.shareUnavailable);
+      // The copy failed, so the line says the copy failed (Receive49.tsx: "Couldn't copy the address").
+      if (current()) setShareError("Couldn’t copy the address");
     }
   }
 
   function copyAddress() {
-    return shareDestination(identity.address ? { kind: "address", value: identity.address, display: identity.address } : null, true);
+    return copyDestination(identity.address ? { kind: "address", value: identity.address, display: identity.address } : null);
   }
 
   function moveCode(event: KeyboardEvent<HTMLButtonElement>) {
@@ -241,175 +226,109 @@ export default function ReceiveScreen({ previewUsername }: { previewUsername?: s
     document.getElementById(`receive-tab-${next}`)?.focus();
   }
 
+  const lower = identity.address?.toLowerCase() ?? "";
   return (
-    <div className={styles.screen}>
-      <AppBar
-        leading={<IconButton ariaLabel={m("Back")} onClick={goBack}>{Ico.back({})}</IconButton>}
-        title={t("receive.title")}
-      />
-      <section className={styles.card} aria-label={code === "address" ? qrLabel : deposit.memo}>
-        {status === "ready" && identity.address && walletState?.ok && walletState.trustlineAuthorizationBlocked && !isLocalPreview ? <>
-          <h2>USDC unavailable for this wallet</h2>
-          <p className={styles.note}>{deposit.authorizationBlocked}</p>
-        </> : status === "ready" && identity.address && walletState?.ok && !walletState.trustlineEnabled && !isLocalPreview ? <>
-          <h2>{deposit.enable}</h2>
-          <p className={styles.note}>{deposit.inactive}</p>
-          {walletState.trustlineSetupReady
-            ? <p className={styles.note}>Your wallet has enough Testnet balance for Stellar’s reserve and trustline setup fee.</p>
-            : <p className={styles.note}>More Testnet balance is required to cover Stellar’s reserve for this trustline and its network fee.</p>}
-          <Btn kind="primary" disabled={!walletState.trustlineSetupReady} loading={settingUpUsdc} onClick={() => void setupUsdc()}>{settingUpUsdc ? deposit.enabling : deposit.enable}</Btn>
-          <button className={styles.link} type="button" onClick={() => void setupUsdc()} disabled={settingUpUsdc || !walletState.trustlineSetupReady}>{deposit.retry}</button>
-        </> : destination && identity.address ? <>
-          <div className={styles.segmented} role="tablist" aria-label={deposit.codeTitle}>
-            <button id="receive-tab-address" type="button" role="tab" aria-selected={code === "address"}
-              aria-controls="receive-code-panel" tabIndex={code === "address" ? 0 : -1} onKeyDown={moveCode}
-              onClick={() => setCode("address")}>{deposit.addressTab}</button>
-            <button id="receive-tab-memo" type="button" role="tab" aria-selected={code === "memo"}
-              aria-controls="receive-code-panel" tabIndex={code === "memo" ? 0 : -1} onKeyDown={moveCode}
-              onClick={() => setCode("memo")}>{deposit.memo}</button>
-          </div>
-          <div id="receive-code-panel" className={styles.codePanel} role="tabpanel" aria-labelledby={`receive-tab-${code}`}>
-            {code === "address" ? <>
-              <div className={styles.qr}>
-                <QRCodeSVG
-                  value={qrValue}
-                  size={232}
-                  level="M"
-                  marginSize={4}
-                  fgColor={T.ink}
-                  bgColor="#ffffff"
-                  title={qrLabel}
-                />
-              </div>
-              {usernameLink?.kind === "username" && <h2>{usernameLink.display}</h2>}
-            </> : <p className={styles.memoEmpty} role="status">{deposit.memoHint}</p>}
-          </div>
-          <div className={styles.receiveRows}>
-            <div className={styles.receiveRow}>
-              <span className={styles.receiveValue}>
-                <span className={styles.receiveLabel}>{deposit.address}</span>
-                <span className={styles.fullAddress} aria-label={identity.address.toLowerCase()}>
-                  <span aria-hidden>{identity.address.toLowerCase().slice(0, 28)}</span>
-                  <span aria-hidden>{identity.address.toLowerCase().slice(28)}</span>
+    <div className={kit.screen} data-receive-screen="true">
+      <WalletHeader title={t("receive.title")} backLabel={m("Back")} onBack={goBack} />
+      <div className={kit.shortBody}>
+        <Card center>
+          {destination && identity.address && !needsUsername ? <>
+            {/* The kit's segmented control over the code: Address or Memo. */}
+            <div className={`${kit.segmented} ${styles.segmented}`} role="tablist" aria-label={deposit.codeTitle}>
+              <button id="receive-tab-address" type="button" role="tab" aria-selected={code === "address"}
+                aria-controls="receive-code-panel" tabIndex={code === "address" ? 0 : -1} onKeyDown={moveCode}
+                onClick={() => setCode("address")}>{deposit.addressTab}</button>
+              <button id="receive-tab-memo" type="button" role="tab" aria-selected={code === "memo"}
+                aria-controls="receive-code-panel" tabIndex={code === "memo" ? 0 : -1} onKeyDown={moveCode}
+                onClick={() => setCode("memo")}>{deposit.memo}</button>
+            </div>
+            <div id="receive-code-panel" className={styles.codePanel} role="tabpanel" aria-labelledby={`receive-tab-${code}`}>
+              {code === "address" ? <>
+                <div className={styles.qr}>
+                  <QRCodeSVG value={qrValue} size={232} level="M" marginSize={4} fgColor="#0e121b" bgColor="#ffffff"
+                    title={handle ? w("QR code for @{username}", { username: handle }) : c.addressScan} />
+                </div>
+                {handle ? <h2 className={kit.h5}>@{handle}</h2> : null}
+              </> : <p className={styles.memoEmpty} role="status">{deposit.memoHint}</p>}
+            </div>
+            {/* The address is read in full and copies where it is read; the memo row sits under it. */}
+            <div className={styles.rows}>
+              <div className={styles.row}>
+                <span className={styles.value}>
+                  <span className={styles.label}>{w("Stellar address")}</span>
+                  {/* 56 characters, as two lines of 28, so it never ends on a stray character. */}
+                  <span className={styles.fullAddress} aria-label={lower}>
+                    <span aria-hidden>{lower.slice(0, 28)}</span>
+                    <span aria-hidden>{lower.slice(28)}</span>
+                  </span>
                 </span>
-              </span>
-              <button className={styles.rowCopy} type="button" aria-label={deposit.copy} title={deposit.copy} onClick={copyAddress}>
-                {copied ? Ico.check({ size: 18 }) : <CopyGlyph size={18} />}
-              </button>
+                <button className={styles.copy} type="button" aria-label={deposit.copy} title={deposit.copy} onClick={copyAddress}>
+                  <SwapIcon on={copied} from={<RiFileCopyLine size={18} />} to={<RiCheckLine size={18} />} />
+                </button>
+              </div>
+              <div className={styles.row}>
+                <span className={styles.value}>
+                  <span className={styles.label}>{deposit.memo} · {deposit.memoNotRequired}</span>
+                  <span className={styles.memoValue}>{deposit.memoValue}</span>
+                </span>
+              </div>
               <span className="sr-only" aria-live="polite">{copied ? t("receive.copied") : ""}</span>
             </div>
-            <div className={styles.receiveRow}>
-              <span className={styles.receiveValue}>
-                <span className={styles.receiveLabel}>{deposit.memo} · {deposit.memoNotRequired}</span>
-                <span className={styles.memoValue}>{deposit.memoValue}</span>
-              </span>
-            </div>
-          </div>
-          <p className={styles.note}>{isLocalPreview ? <><strong>{deposit.previewTitle}.</strong> {deposit.previewBody}</> : deposit.warning}</p>
-          {!isLocalPreview && walletState?.ok ? <p className={styles.note}>{deposit.qrHint} · {walletState.balance} USDC available</p> : null}
-          {!identity.username && !isLocalPreview && <p className={styles.note}>{c.addressHint}</p>}
-          <button className={styles.link} type="button" aria-haspopup="dialog"
-            onClick={() => setGuidanceOpen(true)}>{deposit.stepsTitle}</button>
-          {!isLocalPreview && usernameLink?.kind === "username" && <button className={styles.link} type="button"
-            onClick={() => shareDestination(usernameLink)}>{c.shareUsername}</button>}
-        </> : <>
-          <p className={styles.status} role="status">{status === "loading" ? m("Loading receive code…") : m("Receive code unavailable")}</p>
-          {status === "guest" && <p className={styles.note}>{c.guest} <Link href="/signin?next=%2Freceive">{c.signIn}</Link></p>}
-          {status === "ready" && !identity.address && <p className={styles.note}>{c.noWallet}</p>}
-        </>}
-        {!isLocalPreview && !destination && <p className={styles.note}>{m("Testnet only · no real money")}</p>}
-        {shareError && <p className={styles.error} role="alert">{moneyMessage(locale, shareError)}</p>}
-      </section>
-      {isLocalPreview ? <PrototypeDoodle variant="receive" /> : <div className={styles.pattern} aria-hidden="true" />}
-      <div className={styles.actions}>
-        <Btn kind="secondary" onClick={goBack}>{t("send.done")}</Btn>
-        <Btn kind="primary" disabled={!destination} onClick={() => setPosterOpen(true)}
-          leading={copied ? Ico.check({ c: "#fff" }) : <ShareGlyph />}>
-          {t("receive.share")}
-        </Btn>
+            <p className={styles.note} role={inactive ? "status" : undefined}>{isLocalPreview ? <><strong>{deposit.previewTitle}.</strong> {deposit.previewBody}</> : note}</p>
+            {inactive ? <p className={styles.note}><Link href="/wallet/setup?next=%2Freceive">{w("Finish wallet setup")}</Link></p> : null}
+            {!isLocalPreview ? <p className={styles.note}>{m("Testnet only · no real money")}</p> : null}
+            {!handle && !isLocalPreview ? <p className={styles.note}>{c.addressHint}</p> : null}
+            {/* The info icon says the line opens something to read. */}
+            <button className={`${kit.link} ${styles.before}`} type="button" aria-haspopup="dialog" onClick={() => setGuidanceOpen(true)}>
+              <RiInformationLine size={16} aria-hidden /><span>{deposit.stepsTitle}</span>
+            </button>
+          </> : <>
+            <p className={styles.status} role="status">{status === "loading" || needsUsername ? m("Loading receive code…") : m("Receive code unavailable")}</p>
+            {status === "guest" && <p className={styles.note}>{c.guest} <Link href="/signin?next=%2Freceive">{c.signIn}</Link></p>}
+            {status === "ready" && !identity.address && <p className={styles.note}>{c.noWallet}</p>}
+            {!isLocalPreview && <p className={styles.note}>{m("Testnet only · no real money")}</p>}
+          </>}
+          {shareError && <p className={styles.error} role="alert">{message(shareError)}</p>}
+        </Card>
+        {!isLocalPreview && destination && walletState?.ok && !walletState.trustlineEnabled ? <Card className={styles.usdcCard}>
+          {walletState.trustlineAuthorizationBlocked ? <>
+            <h2 className={kit.labelMd}>{w("USDC unavailable for this wallet")}</h2>
+            <p className={styles.cardNote}>{deposit.authorizationBlocked}</p>
+          </> : <>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <span className={styles.usdcHead}><img src="/prototype-money/usdc.svg" alt="" width={32} height={32} /><h2 className={kit.labelMd}>{deposit.enable}</h2></span>
+            <p className={styles.cardNote}>{deposit.inactive}</p>
+            <p className={styles.cardNote}>{walletState.trustlineSetupReady ? w("Your wallet has enough Testnet balance for Stellar’s reserve and trustline setup fee.")
+              : w("More Testnet balance is required to cover Stellar’s reserve for this trustline and its network fee.")}</p>
+            <WalletButton kind="secondary" disabled={!walletState.trustlineSetupReady} busy={settingUpUsdc} onClick={() => void setupUsdc()}>{settingUpUsdc ? deposit.enabling : deposit.enable}</WalletButton>
+          </>}
+        </Card> : null}
+        <Doodle />
       </div>
-      {guidanceOpen && <ReceiveGuidanceSheet copy={deposit} closeLabel={c.close} onClose={() => setGuidanceOpen(false)} />}
+      {/* "Done" and "Share". Share opens a poster to send or save. */}
+      <CtaBar>
+        <WalletButton kind="secondary" onClick={goBack}>{w("Done")}</WalletButton>
+        <WalletButton disabled={!destination || needsUsername || inactive} onClick={() => setPosterOpen(true)} leading={<RiShareLine size={18} aria-hidden />}>{w("Share")}</WalletButton>
+      </CtaBar>
+      <WalletSheet open={guidanceOpen} title={deposit.stepsTitle} labelledBy="receive-guidance-title" onClose={() => setGuidanceOpen(false)}>
+        <StepsList items={[deposit.step1, deposit.memoHint, deposit.step2, deposit.step3, deposit.inactive]} />
+        <WalletButton onClick={() => setGuidanceOpen(false)}>{deposit.gotIt}</WalletButton>
+      </WalletSheet>
       {posterOpen && destination && identity.address && <ReceivePosterSheet
         address={identity.address}
         qrValue={qrValue}
-        username={usernameLink?.kind === "username" ? identity.username : null}
+        username={handle}
         preview={isLocalPreview}
         memo={null}
         copy={c}
         copiedLabel={t("receive.copied")}
-        closeLabel={c.close}
         onClose={() => setPosterOpen(false)}
       />}
     </div>
   );
 }
 
-function ReceiveGuidanceSheet({ copy, closeLabel, onClose }: {
-  copy: ReturnType<typeof usdcDepositCopy>;
-  closeLabel: string;
-  onClose: () => void;
-}) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  const closeButton = useRef<HTMLButtonElement>(null);
-  const clickedBackdrop = useRef(false);
-
-  useEffect(() => {
-    const node = dialog.current;
-    if (!node) return;
-    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const frame = node.closest(".sl-app-frame");
-    const align = () => {
-      const bounds = frame?.getBoundingClientRect();
-      if (!bounds) return;
-      node.style.setProperty("--guidance-center", `${bounds.left + bounds.width / 2}px`);
-      node.style.setProperty("--guidance-bottom", `${Math.max(0, window.innerHeight - bounds.bottom)}px`);
-      node.style.setProperty("--guidance-frame-width", `${bounds.width}px`);
-      node.style.setProperty("--guidance-frame-height", `${bounds.height}px`);
-    };
-    align();
-    window.addEventListener("resize", align);
-    node.showModal();
-    closeButton.current?.focus({ preventScroll: true });
-    return () => {
-      window.removeEventListener("resize", align);
-      node.close();
-      if (opener?.isConnected) opener.focus({ preventScroll: true });
-    };
-  }, []);
-
-  return <dialog
-    ref={dialog}
-    className={styles.guidanceDialog}
-    aria-labelledby="receive-guidance-title"
-    onCancel={event => { event.preventDefault(); onClose(); }}
-    onPointerDown={event => { clickedBackdrop.current = event.target === event.currentTarget; }}
-    onClick={event => {
-      if (clickedBackdrop.current && event.target === event.currentTarget) onClose();
-      clickedBackdrop.current = false;
-    }}
-  >
-    <div className={styles.guidanceSheet}>
-      <header className={styles.guidanceHeader}>
-        <h2 id="receive-guidance-title">{copy.stepsTitle}</h2>
-        <button ref={closeButton} className={styles.guidanceClose} type="button" aria-label={closeLabel} onClick={onClose}>
-          {Ico.x({ size: 20 })}
-        </button>
-      </header>
-      <ol className={styles.guidanceSteps}>
-        <li>{copy.step1}</li>
-        <li>{copy.memoHint}</li>
-        <li>{copy.step2}</li>
-        <li>{copy.step3}</li>
-        <li>{copy.inactive}</li>
-      </ol>
-      <footer className={styles.guidanceFooter}>
-        <Btn kind="primary" onClick={onClose}>{copy.gotIt}</Btn>
-      </footer>
-    </div>
-  </dialog>;
-}
-
-function ReceivePosterSheet({ address, qrValue, username, preview, memo, copy, copiedLabel, closeLabel, onClose }: {
+function ReceivePosterSheet({ address, qrValue, username, preview, memo, copy, copiedLabel, onClose }: {
   address: string;
   qrValue: string;
   username: string | null;
@@ -417,13 +336,9 @@ function ReceivePosterSheet({ address, qrValue, username, preview, memo, copy, c
   memo: string | null;
   copy: ReturnType<typeof receiveCopy>;
   copiedLabel: string;
-  closeLabel: string;
   onClose: () => void;
 }) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  const closeButton = useRef<HTMLButtonElement>(null);
   const qr = useRef<HTMLCanvasElement>(null);
-  const clickedBackdrop = useRef(false);
   const [posterUrl, setPosterUrl] = useState<string | null>(null);
   const [poster, setPoster] = useState<Blob | null>(null);
   const [status, setStatus] = useState<"making" | "ready" | "error" | "saved" | "fallback" | "copied" | "copyFailed">("making");
@@ -448,30 +363,6 @@ function ReceivePosterSheet({ address, qrValue, username, preview, memo, copy, c
     };
   }, [address, copy, memo, preview, username]);
 
-  useEffect(() => {
-    const node = dialog.current;
-    if (!node) return;
-    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const frame = node.closest(".sl-app-frame");
-    const align = () => {
-      const bounds = frame?.getBoundingClientRect();
-      if (!bounds) return;
-      node.style.setProperty("--poster-center", `${bounds.left + bounds.width / 2}px`);
-      node.style.setProperty("--poster-bottom", `${Math.max(0, window.innerHeight - bounds.bottom)}px`);
-      node.style.setProperty("--poster-frame-width", `${bounds.width}px`);
-      node.style.setProperty("--poster-frame-height", `${bounds.height}px`);
-    };
-    align();
-    window.addEventListener("resize", align);
-    node.showModal();
-    closeButton.current?.focus({ preventScroll: true });
-    return () => {
-      window.removeEventListener("resize", align);
-      node.close();
-      if (opener?.isConnected) opener.focus({ preventScroll: true });
-    };
-  }, []);
-
   function download() {
     if (!poster || !posterUrl) return;
     const link = document.createElement("a");
@@ -484,7 +375,8 @@ function ReceivePosterSheet({ address, qrValue, username, preview, memo, copy, c
   async function share() {
     if (!poster) return;
     const file = new File([poster], filename, { type: "image/png" });
-    const shareData: ShareData = { files: [file], title: copy.posterEyebrow, text: username ? `@${username}` : address };
+    // What goes with the picture is the address, as on the source's poster sheet.
+    const shareData: ShareData = { files: [file], text: address };
     try {
       if (navigator.share && navigator.canShare?.({ files: [file] })) {
         await navigator.share(shareData);
@@ -513,43 +405,24 @@ function ReceivePosterSheet({ address, qrValue, username, preview, memo, copy, c
           : status === "copied" ? copiedLabel
             : status === "copyFailed" ? copy.copyFailed : "";
 
-  return <dialog
-    ref={dialog}
-    className={styles.posterDialog}
-    aria-labelledby="receive-poster-title"
-    onCancel={event => { event.preventDefault(); onClose(); }}
-    onPointerDown={event => { clickedBackdrop.current = event.target === event.currentTarget; }}
-    onClick={event => {
-      if (clickedBackdrop.current && event.target === event.currentTarget) onClose();
-      clickedBackdrop.current = false;
-    }}
-  >
-    <div className={styles.posterSheet}>
-      <header className={styles.posterHeader}>
-        <h2 id="receive-poster-title">{copy.sharePoster}</h2>
-        <button ref={closeButton} className={styles.guidanceClose} type="button" aria-label={closeLabel} onClick={onClose}>
-          {Ico.x({ size: 20 })}
-        </button>
-      </header>
-      <div className={styles.posterContent}>
-        <div className={styles.posterPreview}>
-          {posterUrl ? <Image src={posterUrl} alt={`${copy.posterEyebrow} ${username ? `@${username}` : copy.addressPosterTitle}`} width={270} height={480} unoptimized />
-            : <p role="status">{statusText}</p>}
-        </div>
-        {status === "error" ? <p className={styles.error} role="alert">{statusText}</p> : null}
-        <p className={styles.posterStatus} role="status" aria-live="polite">{status !== "making" && status !== "ready" && status !== "error" ? statusText : ""}</p>
-        <div className={styles.posterActions}>
-          <Btn kind="secondary" disabled={!poster} onClick={download}>{copy.downloadPoster}</Btn>
-          <Btn kind="primary" disabled={!poster} leading={<ShareGlyph />} onClick={() => void share()}>{copy.sharePoster}</Btn>
-        </div>
-        <div className={styles.posterCopies}>
-          {username ? <Btn kind="secondary" onClick={() => void copyValue(`@${username}`)}>{copy.copyUsername}</Btn> : null}
-          <Btn kind="secondary" onClick={() => void copyValue(address)}>{copy.copyAddress}</Btn>
-        </div>
-      </div>
-      <div className={styles.qrSource} aria-hidden="true">
-        <QRCodeCanvas ref={qr} value={qrValue} size={680} level="M" marginSize={4} />
-      </div>
+  return <WalletSheet open title={copy.sharePoster} labelledBy="receive-poster-title" onClose={onClose}>
+    <div className={styles.posterFrame}>
+      {posterUrl ? <Image src={posterUrl} alt={`${copy.posterEyebrow} ${username ? `@${username}` : copy.addressPosterTitle}`} width={270} height={480} unoptimized />
+        : <p role="status">{statusText}</p>}
     </div>
-  </dialog>;
+    {status === "error" ? <p className={styles.error} role="alert">{statusText}</p> : null}
+    <p className={styles.posterStatus} role="status" aria-live="polite">{status !== "making" && status !== "ready" && status !== "error" ? statusText : ""}</p>
+    <div className={styles.posterActions}>
+      <WalletButton kind="secondary" disabled={!poster} onClick={download} leading={<RiDownloadLine size={18} aria-hidden />}>{copy.downloadPoster}</WalletButton>
+      <WalletButton disabled={!poster} onClick={() => void share()} leading={<RiShareLine size={18} aria-hidden />}>{copy.sharePoster}</WalletButton>
+    </div>
+    {/* Buttons like their neighbours: the username and the address each copy from here. */}
+    <div className={styles.posterActions}>
+      {username ? <WalletButton kind="secondary" onClick={() => void copyValue(`@${username}`)} leading={<RiFileCopyLine size={18} aria-hidden />}>{copy.copyUsername}</WalletButton> : null}
+      <WalletButton kind="secondary" onClick={() => void copyValue(address)} leading={<RiFileCopyLine size={18} aria-hidden />}>{copy.copyAddress}</WalletButton>
+    </div>
+    <div className={styles.qrSource} aria-hidden="true">
+      <QRCodeCanvas ref={qr} value={qrValue} size={680} level="M" marginSize={4} />
+    </div>
+  </WalletSheet>;
 }

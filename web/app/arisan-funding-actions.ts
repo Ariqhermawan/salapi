@@ -7,7 +7,7 @@ import { authenticatedArisanWallet } from "@/lib/server/arisanAuthorization";
 import { getAuthenticatedSigner, type Signer } from "@/lib/server/userWallet";
 import { createArisanCommitment, deriveArisanSecret } from "@/lib/server/arisanCommitment";
 import { readArisanFundingReceipt, verifyArisanFundingCreateReceipt } from "@/lib/server/arisanFundingReceipt";
-import { isLocalPreview } from "@/lib/local-preview";
+import { arisanNewRoomsOpen, isLocalPreview } from "@/lib/local-preview";
 import { arisanRoomPage } from "@/lib/arisan-list";
 import { FUNDING_FEE_LIMIT_ERROR, FUNDING_INVOKE_OPTIONS } from "@/lib/arisan-funding-fees";
 import {
@@ -293,7 +293,14 @@ export async function fundingResolveCode(rawCode: string, kind: FundingContractK
   } catch { return failure("This installment invitation could not be loaded. Check the code or retry."); }
 }
 
+/** Owner decision, 3 Dec 2026: no new Arisan rooms or memberships in production.
+ * Deposits, leaving, cancelling, the draw and recovery on existing rooms stay open. */
+const FUNDING_NEW_ROOMS_CLOSED: FundingFailure = {
+  ok: false, error: "Arisan is closed to new rooms for now. Existing rooms stay open to their members.", code: "arisan-closed",
+};
+
 export async function fundingCreate(input: FundingCreateReview): Promise<({ ok: true; id: number; code: string; hash: string; link: string }) | FundingFailure> {
+  if (!arisanNewRoomsOpen) return FUNDING_NEW_ROOMS_CLOSED;
   const id = reviewedContractId(input?.contractId);
   if (isLocalPreview || !id) return failure();
   if (!input || typeof input !== "object" || typeof input.name !== "string"
@@ -422,7 +429,10 @@ async function reviewedMutation(review: FundingJoinReview, purpose: "join" | "de
     return result.ok && purpose === "join" ? { ...result, id: review.roomId } : result;
   } catch { return failure(); }
 }
-export async function fundingJoin(review: FundingJoinReview): Promise<FundingMutation> { return reviewedMutation(review, "join"); }
+export async function fundingJoin(review: FundingJoinReview): Promise<FundingMutation> {
+  if (!arisanNewRoomsOpen) return FUNDING_NEW_ROOMS_CLOSED;
+  return reviewedMutation(review, "join");
+}
 export async function fundingDeposit(review: FundingDepositReview): Promise<FundingMutation> { return reviewedMutation(review, "deposit"); }
 
 type RoomOperation = "start" | "leave" | "cancel" | "commit" | "reveal" | "finalize" | "postpone";

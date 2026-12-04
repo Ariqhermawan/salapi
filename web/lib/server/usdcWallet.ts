@@ -8,12 +8,14 @@ const HORIZON_TESTNET = "https://horizon-testnet.stellar.org";
 const REQUEST_TIMEOUT_MS = 4_000;
 const MAX_RESPONSE_BYTES = 262_144;
 const MAX_ACCOUNT_SUBENTRIES = 1_000_000;
+const MAX_LEDGER_STROOPS = 1_000_000_000_000;
 
 type HorizonBalance = {
   asset_type?: unknown;
   asset_code?: unknown;
   asset_issuer?: unknown;
   balance?: unknown;
+  limit?: unknown;
   selling_liabilities?: unknown;
   is_authorized?: unknown;
 };
@@ -38,6 +40,11 @@ function validBalances(value: unknown): value is HorizonBalance[] {
 
 function accountCount(value: unknown): value is number {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 && value <= MAX_ACCOUNT_SUBENTRIES;
+}
+
+/** Horizon reports ledger stroop amounts as JSON numbers, not strings. */
+function ledgerStroops(value: unknown): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 1 && value <= MAX_LEDGER_STROOPS;
 }
 
 /** Read only the fixed Stellar Testnet Horizon host; this never provisions a wallet. */
@@ -82,7 +89,7 @@ export async function readTestnetFeeParameters(): Promise<TestnetFeeParameters> 
     if (!object(value) || !object(value._embedded) || !Array.isArray(value._embedded.records) || value._embedded.records.length !== 1)
       throw new Error("Invalid Stellar Testnet ledger response");
     const ledger = value._embedded.records[0];
-    if (!object(ledger) || typeof ledger.base_reserve_in_stroops !== "string" || !/^[1-9]\d{0,11}$/.test(ledger.base_reserve_in_stroops)
+    if (!object(ledger) || !ledgerStroops(ledger.base_reserve_in_stroops)
       || typeof ledger.base_fee_in_stroops !== "number" || !Number.isSafeInteger(ledger.base_fee_in_stroops)
       || ledger.base_fee_in_stroops < 1 || ledger.base_fee_in_stroops > 1_000_000)
       throw new Error("Invalid Stellar Testnet fee parameters");
@@ -92,11 +99,20 @@ export async function readTestnetFeeParameters(): Promise<TestnetFeeParameters> 
   }
 }
 
-export function testnetUsdcBalance(account: TestnetAccount): { trustline: boolean; authorized: boolean; balanceUnits: string } {
+export type TestnetUsdcBalance = {
+  trustline: boolean;
+  authorized: boolean;
+  /** Spendable: balance less selling liabilities, and 0 unless Circle has authorized the line. */
+  balanceUnits: string;
+  /** The trustline limit in units, or null when there is no line or Horizon reported no readable limit. */
+  limitUnits: string | null;
+};
+
+export function testnetUsdcBalance(account: TestnetAccount): TestnetUsdcBalance {
   const trustlines = account.balances.filter(balance => balance.asset_type === "credit_alphanum4"
     && balance.asset_code === STELLAR_TESTNET_USDC.code && balance.asset_issuer === STELLAR_TESTNET_USDC.issuer);
   if (trustlines.length > 1) throw new Error("Duplicate Circle USDC trustline");
-  if (!trustlines.length) return { trustline: false, authorized: false, balanceUnits: "0" };
+  if (!trustlines.length) return { trustline: false, authorized: false, balanceUnits: "0", limitUnits: null };
   const line = trustlines[0];
   if (typeof line.balance !== "string") throw new Error("Invalid Circle USDC balance");
   const balance = usdcToUnitsExact(line.balance);
@@ -106,7 +122,10 @@ export function testnetUsdcBalance(account: TestnetAccount): { trustline: boolea
     throw new Error("Invalid Circle USDC available balance");
   const authorized = line.is_authorized === true;
   const available = authorized ? balance - sellingLiabilities : 0n;
-  return { trustline: true, authorized, balanceUnits: available.toString() };
+  // The limit only informs headroom checks (the USDC grant); an unreadable one is reported as unknown, never as a
+  // failure of the balance read the wallet screens depend on.
+  const limit = typeof line.limit === "string" ? usdcToUnitsExact(line.limit) : null;
+  return { trustline: true, authorized, balanceUnits: available.toString(), limitUnits: limit === null ? null : limit.toString() };
 }
 
 /** Native balance, sponsored reserves, and operation fees are checked server-side only. */

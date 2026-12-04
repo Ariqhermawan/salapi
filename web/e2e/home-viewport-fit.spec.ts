@@ -71,7 +71,9 @@ for (const viewport of viewports) {
     const causes = home.locator('section[aria-labelledby="prototype-home-causes"]');
     const cards = causes.getByTestId("home-cause-pick");
     await expect(cards).toHaveCount(1);
-    await expect(cards.first()).toHaveAttribute("href", "/cause-v1/20");
+    // A pick opens the cause peek over Home (source `CausePeek`); its "Full page" goes to this address.
+    await expect(cards.first()).toHaveAttribute("data-cause-href", "/cause-v1/20");
+    await expect(cards.first()).toHaveAttribute("aria-haspopup", "dialog");
     await expect(cards.first()).toContainText("QA Testnet cause");
     await expect(cards.first()).toHaveAttribute("data-photo", "none");
     await expect(causes.getByRole("link", { name: "See all", exact: true })).toHaveAttribute("href", "/causes");
@@ -146,7 +148,7 @@ test("Home shows a wide Trending pick above New and Almost there and searches ca
   await expect(picker).toHaveCount(0);
   await expect(page).toHaveURL(/\/app\?cat=Education&update=none$/);
   await expect(picks).toHaveCount(1);
-  await expect(picks).toHaveAttribute("href", "/cause-v1/2");
+  await expect(picks).toHaveAttribute("data-cause-href", "/cause-v1/2");
   await expect(seeAll).toHaveAttribute("href", "/causes?c=Education");
   const selected = page.getByRole("button", { name: "Category: Education. Change" });
   await expect(selected).toBeFocused();
@@ -187,7 +189,8 @@ test("Home distinguishes an unavailable verified catalog from an empty one and r
   await expect(art).toHaveCSS("opacity", "0.45");
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(art).toBeVisible();
-  expect((await art.boundingBox())?.width).toBe(128);
+  // The source's empty drawing is 96 px (`.empty-art`, EmptyState pad={false}); it goes on a short phone.
+  expect((await art.boundingBox())?.width).toBe(96);
   await page.setViewportSize({ width: 320, height: 568 });
   await expect(art).toBeHidden();
   await page.setViewportSize({ width: 390, height: 844 });
@@ -195,13 +198,102 @@ test("Home distinguishes an unavailable verified catalog from an empty one and r
   await expect(page).toHaveURL(/\/create$/);
 });
 
+// Live bug (3 Dec 2026): both Testnet Cause v2 causes were past funding (one awaiting proof, one scheduled), so Home had
+// no open pick and said "No causes yet" while Causes listed both. Home says none is open and links to them; and on a
+// short phone the empty card holds its buttons clear of the tiles and Home leaves no band above the tab bar.
+for (const viewport of [{ width: 393, height: 659 }, { width: 320, height: 568 }, { width: 393, height: 852 }]) {
+  test(`Home with no open cause links to the listed causes and keeps Create cause clear at ${viewport.width}x${viewport.height}`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await mockHomeCauses(page, [], { listed: [homeCause("4", "Cause waiting for proof"), homeCause("5", "Scheduled cause")] });
+    await page.goto("/app", { waitUntil: "domcontentloaded", timeout: 45000 });
+    const causes = page.getByRole("region", { name: "Causes", exact: true });
+    const empty = page.getByTestId("home-causes-empty");
+    await expect(empty).toHaveAttribute("data-listed", "some", { timeout: 20000 });
+    await expect(causes.getByRole("status")).toContainText("No causes open right now");
+    await expect(causes.getByRole("status")).toContainText("Causes taking donations show here.");
+    await expect(causes.getByRole("heading", { name: "No causes yet" })).toHaveCount(0);
+    await expect(empty.getByRole("link", { name: "See all causes", exact: true })).toHaveAttribute("href", "/causes");
+    const create = empty.getByRole("button", { name: "Create cause", exact: true });
+    await expect(create).toBeVisible();
+    const geometry = await page.evaluate(() => {
+      const box = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
+      const create = [...document.querySelectorAll<HTMLElement>('[data-testid="home-causes-empty"] button')].find(button => button.textContent === "Create cause")!;
+      const point = create.getBoundingClientRect();
+      const hit = document.elementFromPoint(point.left + point.width / 2, point.top + point.height / 2);
+      return {
+        card: box('[data-testid="home-causes-empty"]'), create: point, tiles: box('[data-testid="home-shortcuts"]'),
+        nav: box('[aria-label="Main navigation"]'), createOnTop: !!hit && create.contains(hit),
+      };
+    });
+    // The button is inside its card, the card ends above the tiles, and nothing is drawn over the button.
+    expect(geometry.create.bottom).toBeLessThanOrEqual(geometry.card.bottom);
+    expect(geometry.card.bottom).toBeLessThanOrEqual(geometry.tiles.top);
+    expect(geometry.createOnTop).toBe(true);
+    // No empty band above the tab bar (it was about 100 px at 393x659).
+    expect(geometry.nav.top - geometry.tiles.bottom).toBeLessThanOrEqual(viewport.height > 760 ? 32 : 16);
+    await empty.getByRole("link", { name: "See all causes", exact: true }).click();
+    await expect(page).toHaveURL(/\/causes$/, { timeout: 20000 });
+  });
+}
+
+test("Home says No causes yet only when Causes lists nothing, with Create cause clear of the tiles on a short phone", async ({ page }) => {
+  await page.setViewportSize({ width: 393, height: 659 });
+  await mockHomeCauses(page, []);
+  await page.goto("/app", { waitUntil: "domcontentloaded", timeout: 45000 });
+  const empty = page.getByTestId("home-causes-empty");
+  await expect(empty).toHaveAttribute("data-listed", "none", { timeout: 20000 });
+  await expect(empty.getByRole("heading", { name: "No causes yet" })).toBeVisible();
+  await expect(empty.getByRole("link", { name: "See all causes" })).toHaveCount(0);
+  const create = empty.getByRole("button", { name: "Create cause", exact: true });
+  const covered = await create.evaluate(button => {
+    const box = button.getBoundingClientRect();
+    const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+    const tiles = document.querySelector('[data-testid="home-shortcuts"]')!.getBoundingClientRect();
+    return { onTop: !!hit && button.contains(hit), below: box.bottom <= tiles.top };
+  });
+  expect(covered).toEqual({ onTop: true, below: true });
+});
+
+// The Causes title is exactly the source's: t-h5, 24/32 weight 500, on a tall phone (full fit), and its short-fit
+// 20/24 (ariq-review.css) on a short one at every width (owner, 3 Dec: what fits on mobile = the prototype). The longest
+// row (Tagalog) still holds the category button and "See all" without overlap.
+for (const [viewport, size] of [
+  [{ width: 393, height: 659 }, "20px"], [{ width: 393, height: 852 }, "24px"], [{ width: 375, height: 667 }, "20px"], [{ width: 320, height: 568 }, "20px"],
+] as const) {
+  test(`Causes title is ${size} and its row fits in Tagalog at ${viewport.width}x${viewport.height}`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await page.addInitScript(() => localStorage.setItem("salapi_locale", "tl"));
+    await mockHomeCauses(page, [
+      homeCause("21", "Trending", { recentDonorCount: 3, createdAt: String(HOME_CATALOG_NOW - 40 * 86_400) }),
+      homeCause("20", "New", { category: "Animal care" }),
+      homeCause("19", "Almost", { category: "Clean water", netTotal: "67000000", createdAt: String(HOME_CATALOG_NOW - 40 * 86_400) }),
+    ]);
+    await page.goto("/app", { waitUntil: "domcontentloaded", timeout: 45000 });
+    await expect(page.getByTestId("home-cause-pick")).toHaveCount(3);
+    const title = page.locator("#prototype-home-causes");
+    await expect(title).toHaveCSS("font-size", size);
+    await expect(title).toHaveCSS("line-height", size === "24px" ? "32px" : "24px");
+    await expect(title).toHaveCSS("font-weight", "500");
+    const row = await title.evaluate(element => {
+      const heading = element.parentElement!;
+      const pill = heading.querySelector("button")!.getBoundingClientRect();
+      const see = heading.querySelector("a")!.getBoundingClientRect();
+      const tiles = document.querySelector('[data-testid="home-shortcuts"]')!.getBoundingClientRect();
+      const cards = [...document.querySelectorAll('[data-testid="home-cause-pick"]')].map(card => card.getBoundingClientRect().bottom);
+      return { overflow: heading.scrollWidth - heading.clientWidth, gap: see.left - pill.right, titleClipped: element.scrollWidth > element.clientWidth,
+        cardsAboveTiles: Math.max(...cards) <= tiles.top };
+    });
+    expect(row).toEqual({ overflow: 0, gap: expect.any(Number), titleClipped: false, cardsAboveTiles: true });
+    expect(row.gap).toBeGreaterThanOrEqual(0);
+  });
+}
+
 test("Home empty state matches the source 390x844 Light frame", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 916 });
   await mockHomeCauses(page, []);
   await page.goto("/", { waitUntil: "domcontentloaded", timeout: 45000 });
-  const frame = page.locator(".sl-app-frame-preview");
   const home = homeLocator(page);
-  await expect(frame).toHaveAttribute("data-theme", "light");
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
   await expect(home).toHaveAttribute("data-fit", "full");
   await expect(home.getByText("Guest account", { exact: true })).toBeVisible();
   await expect(home.getByRole("heading", { name: "No causes yet" })).toBeVisible();
@@ -230,8 +322,10 @@ test("Home empty state matches the source 390x844 Light frame", async ({ page })
   expect(geometry.greeting.y).toBe(62);
   expect(Math.abs(geometry.greeting.width - 158.83)).toBeLessThan(5);
   expect(geometry.balance.y).toBe(106);
-  expect(geometry.card).toMatchObject({ x: 16, y: 394, width: 358, height: 270 });
-  expect(geometry.art).toMatchObject({ width: 96, height: 96 });
+  // Full fit: the Causes title is the source's t-h5, 24/32 (owner, 3 Dec), 4 px taller than before: the card starts 4 px
+  // lower and its drawing, which takes only the room left over (at most the source's 96 px), is 92 px in this frame.
+  expect(geometry.card).toMatchObject({ x: 16, y: 398, width: 358, height: 266 });
+  expect(geometry.art).toMatchObject({ width: 92, height: 92 });
   expect(Math.abs(geometry.heading.width - 105.25)).toBeLessThan(5);
   expect(geometry.button.y).toBe(591);
   expect(Math.abs(geometry.button.width - 121.11)).toBeLessThan(5);
@@ -308,24 +402,26 @@ test("landing handset fits beside the copy and opens the live Salapi app from th
   await expect(app.getByRole("heading", { name: "Welcome to Salapi" })).toBeVisible({ timeout: 20000 });
 });
 
-test.describe("light app theme", () => {
+test.describe("app theme on desktop", () => {
   test.use({ isMobile: false, hasTouch: false, viewport: { width: 1440, height: 900 } });
 
-  test("keeps the app frame in Light mode on desktop and handset", async ({ page }) => {
+  test("opens the app frame in Light for someone who never chose, on desktop and handset", async ({ page }) => {
     await page.goto("/", { waitUntil: "domcontentloaded", timeout: 45000 });
     const frame = page.locator(".sl-app-frame-preview");
-    await expect(frame).toHaveAttribute("data-theme", "light", { timeout: 15000 });
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "light", { timeout: 15000 });
     expect(await frame.evaluate(element => getComputedStyle(element).backgroundColor)).toBe("rgb(247, 247, 247)");
     const home = homeLocator(page);
     await expect(home).toHaveAttribute("data-fit", "full");
     expect(Number(await home.evaluate(element => getComputedStyle(element).zoom))).toBe(1);
     await page.setViewportSize({ width: 390, height: 844 });
-    await expect(frame).toHaveAttribute("data-theme", "light");
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
     expect(await frame.evaluate(element => getComputedStyle(element).backgroundColor)).toBe("rgb(247, 247, 247)");
   });
 });
 
-test("Home stays in light mode when the saved cookie and system preference request dark", async ({ page }) => {
+// The look is the person's choice (You › Appearance, lib/ui/theme.ts): Light for anyone who never chose, whatever the
+// phone says; Dark once picked, from the first byte (the cookie) with no flash; Device follows the phone.
+test("Home opens Light for someone who never chose, and in the kept look once one is picked", async ({ page }) => {
   await page.context().clearCookies();
   await page.emulateMedia({ colorScheme: "dark" });
   await page.goto("/", { waitUntil: "domcontentloaded", timeout: 45000 });
@@ -335,9 +431,43 @@ test("Home stays in light mode when the saved cookie and system preference reque
   await page.context().addCookies([{ name: "salapi-theme", value: "dark", url: page.url() }]);
   await page.evaluate(() => localStorage.setItem("salapi-theme", "dark"));
   await page.reload({ waitUntil: "domcontentloaded" });
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute("content", "#171717");
+  await expect(page.locator('meta[name="color-scheme"]')).toHaveAttribute("content", "dark");
+  expect(await page.locator(".sl-app-frame").evaluate(element => getComputedStyle(element).backgroundColor)).toBe("rgb(23, 23, 23)");
+  // The server already rendered Dark: the response itself carries it, so nothing flashes Light first.
+  const html = await (await page.request.get("/", { headers: { cookie: "salapi-theme=dark" } })).text();
+  expect(html).toMatch(/<html[^>]*data-theme="dark"/);
+  await page.context().addCookies([{ name: "salapi-theme", value: "device", url: page.url() }]);
+  await page.evaluate(() => localStorage.setItem("salapi-theme", "device"));
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await page.emulateMedia({ colorScheme: "light" });
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
-  await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute("content", "#f7f7f7");
-  await expect(page.locator('meta[name="color-scheme"]')).toHaveAttribute("content", "light");
+});
+
+test("Appearance offers Device, Light and Dark, and a tap applies at once", async ({ page }) => {
+  await page.context().clearCookies();
+  await page.goto("/settings/appearance", { waitUntil: "domcontentloaded", timeout: 45000 });
+  const options = page.getByRole("radiogroup", { name: "Appearance", exact: true }).getByRole("radio");
+  await expect(options).toHaveText([/Device/, /Light/, /Dark/]);
+  await expect(page.getByText("Not available")).toHaveCount(0);
+  await expect(options.nth(1)).toHaveAttribute("aria-checked", "true");
+  // A tap before hydration does nothing, so tap until the app is live.
+  await expect(async () => {
+    await options.nth(2).click();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "dark", { timeout: 1000 });
+  }).toPass({ timeout: 20000 });
+  await expect(options.nth(2)).toHaveAttribute("aria-checked", "true");
+  expect(await page.evaluate(() => localStorage.getItem("salapi-theme"))).toBe("dark");
+  expect((await page.context().cookies()).find(cookie => cookie.name === "salapi-theme")?.value).toBe("dark");
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await expect(options.nth(2)).toHaveAttribute("aria-checked", "true");
+  await expect(async () => {
+    await options.nth(1).click();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "light", { timeout: 1000 });
+  }).toPass({ timeout: 20000 });
 });
 
 for (const viewport of [
@@ -346,7 +476,7 @@ for (const viewport of [
   { width: 390, height: 844 },
   { width: 1280, height: 800 },
 ]) {
-  test(`You/Preferences stays light without a dark-mode control at ${viewport.width}px`, async ({ page }) => {
+  test(`You/Preferences keeps the kept Dark look and names it, without a dark-mode switch, at ${viewport.width}px`, async ({ page }) => {
     await page.setViewportSize(viewport);
     await page.emulateMedia({ colorScheme: "dark" });
     await page.goto("/you", { waitUntil: "domcontentloaded", timeout: 45000 });
@@ -356,9 +486,10 @@ for (const viewport of [
     const preferences = page.getByRole("region", { name: "Preferences", exact: true });
     await expect(preferences).toBeVisible();
     await expect(preferences.getByRole("switch", { name: "Dark mode", exact: true })).toHaveCount(0);
-    await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
-    await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute("content", "#f7f7f7");
-    await expect(page.locator('meta[name="color-scheme"]')).toHaveAttribute("content", "light");
+    await expect(preferences.getByRole("button", { name: /Appearance/ })).toContainText("Dark");
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+    await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute("content", "#171717");
+    await expect(page.locator('meta[name="color-scheme"]')).toHaveAttribute("content", "dark");
     const geometry = await page.evaluate(() => ({
       width: document.documentElement.scrollWidth,
       frame: document.querySelector(".sl-app-frame")!.getBoundingClientRect().toJSON(),

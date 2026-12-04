@@ -7,25 +7,53 @@ export type ReceivePosterCopy = {
   poweredBy: string;
 };
 
+// Port of the v4.2 source's `drawPoster` (src/lib/poster.ts) with Receive's poster (src/screens/Receive49.tsx):
+// the brand gradient with Home's wave mesh, Salapi's mark beside its name, the eyebrow as the poster's heading,
+// a white card with the QR, the @username, the full address in lower case over two lines, the network line,
+// and "Powered by" with Stellar's logo. Light only. The QR is drawn from the same canvas Receive shows.
+const W = 1080;
+const H = 1920;
+const FONT = '"Outfit Variable", system-ui, sans-serif';
+const MONO = 'ui-monospace, "SF Mono", Menlo, Consolas, monospace';
+const MARK = "/prototype-ui/salapi-mark.svg";
+const MESH = "/illustrations/home-card-pattern.png";
+const STELLAR = "/prototype-ui/stellar.png";
+
+function load(src: string): Promise<HTMLImageElement | null> {
+  if (typeof Image === "undefined") return Promise.resolve(null);
+  return new Promise(resolve => {
+    const image = new Image();
+    image.onload = () => resolve(image);
+    image.onerror = () => resolve(null);
+    image.src = src;
+  });
+}
+
 function roundedRect(context: CanvasRenderingContext2D, x: number, y: number, width: number, height: number, radius: number) {
   context.beginPath();
   context.roundRect(x, y, width, height, radius);
 }
 
-function wrappedLines(context: CanvasRenderingContext2D, value: string, maxWidth: number) {
-  const lines: string[] = [];
+/** Breaks `text` into lines no wider than `max`, at most `limit` of them; the last one ends in an ellipsis. */
+function wrap(context: CanvasRenderingContext2D, text: string, max: number, limit: number) {
+  const out: string[] = [];
   let line = "";
-  for (const word of value.split(/\s+/)) {
+  for (const word of text.split(/\s+/)) {
     const next = line ? `${line} ${word}` : word;
-    if (!line || context.measureText(next).width <= maxWidth) line = next;
-    else { lines.push(line); line = word; }
+    if (!line || context.measureText(next).width <= max) line = next;
+    else { out.push(line); line = word; }
   }
-  if (line) lines.push(line);
-  return lines;
+  if (line) out.push(line);
+  if (out.length <= limit) return out;
+  const kept = out.slice(0, limit);
+  let last = kept[limit - 1];
+  while (last.length > 1 && context.measureText(`${last}…`).width > max) last = last.slice(0, -1);
+  kept[limit - 1] = `${last}…`;
+  return kept;
 }
 
 /** Draws a downloadable poster from the same QR canvas shown on Receive. */
-export function drawReceivePoster(
+export async function drawReceivePoster(
   qr: HTMLCanvasElement,
   address: string,
   username: string | null,
@@ -33,69 +61,104 @@ export function drawReceivePoster(
   copy: ReceivePosterCopy,
   memo: string | null = null,
 ): Promise<Blob | null> {
+  await (typeof document !== "undefined" ? document.fonts?.ready : undefined);
   const canvas = document.createElement("canvas");
-  canvas.width = 1080;
-  canvas.height = 1920;
+  canvas.width = W;
+  canvas.height = H;
   const context = canvas.getContext("2d");
-  if (!context) return Promise.resolve(null);
+  if (!context) return null;
+  const [logo, mesh, stellar] = await Promise.all([load(MARK), load(MESH), load(STELLAR)]);
+  const ink = "#0e121b";
+  const soft = "#525866";
 
-  const dark = document.documentElement.dataset.theme === "dark";
-  const ink = dark ? "#fff" : "#111827";
-  const soft = dark ? "#a3a3a3" : "#586579";
-  const background = context.createLinearGradient(0, 0, 0, canvas.height);
-  background.addColorStop(0, "#2546c8");
-  background.addColorStop(1, "#365eff");
-  context.fillStyle = background;
-  context.fillRect(0, 0, canvas.width, canvas.height);
-  context.fillStyle = "#ffffff14";
-  context.beginPath(); context.arc(890, 450, 320, 0, Math.PI * 2); context.fill();
-  context.beginPath(); context.arc(170, 1450, 420, 0, Math.PI * 2); context.fill();
+  // The brand gradient with the wave mesh of Home's balance card over it.
+  const sky = context.createLinearGradient(0, 0, 0, H);
+  sky.addColorStop(0, "#2547d0");
+  sky.addColorStop(1, "#4d82ff");
+  context.fillStyle = sky;
+  context.fillRect(0, 0, W, H);
+  if (mesh) context.drawImage(mesh, 0, 0, W, H);
 
+  // Salapi's own mark beside its name, under the eyebrow that is the poster's heading.
   context.fillStyle = "#fff";
+  context.textBaseline = "alphabetic";
   context.textAlign = "left";
-  context.font = "700 64px system-ui, sans-serif";
-  context.fillText("Salapi", 90, 150);
-  context.textAlign = "center";
-  context.font = "600 66px system-ui, sans-serif";
-  for (const [index, line] of wrappedLines(context, copy.posterEyebrow, 900).entries())
-    context.fillText(line, 540, 266 + index * 78);
+  if (logo) context.drawImage(logo, 90, 150, 74, 74);
+  context.font = `600 48px ${FONT}`;
+  context.fillText("Salapi", logo ? 182 : 90, 204);
+  let eyebrowSize = 72;
+  context.font = `600 ${eyebrowSize}px ${FONT}`;
+  // A longer translation steps down so the heading stays one line over the card.
+  while (eyebrowSize > 44 && context.measureText(copy.posterEyebrow).width > W - 180) {
+    eyebrowSize -= 2;
+    context.font = `600 ${eyebrowSize}px ${FONT}`;
+  }
+  context.fillText(copy.posterEyebrow, 90, 300);
 
-  const x = 90, y = 390, width = 900, height = 1290;
-  context.shadowColor = "#07143b55";
-  context.shadowBlur = 54;
-  context.shadowOffsetY = 18;
-  context.fillStyle = dark ? "#171717" : "#fff";
-  roundedRect(context, x, y, width, height, 54);
+  const x = 90, y = 360, width = W - 180, height = 1330, inner = width - 120;
+  context.shadowColor = "#00000040";
+  context.shadowBlur = 60;
+  context.shadowOffsetY = 20;
+  context.fillStyle = "#fff";
+  roundedRect(context, x, y, width, height, 56);
   context.fill();
   context.shadowColor = "transparent";
   context.shadowBlur = 0;
   context.shadowOffsetY = 0;
 
+  let at = y + 120;
   const qrSize = 680;
-  const qrX = (canvas.width - qrSize) / 2;
-  const qrY = y + 80;
-  context.fillStyle = "#fff";
-  roundedRect(context, qrX - 14, qrY - 14, qrSize + 28, qrSize + 28, 28);
-  context.fill();
-  context.drawImage(qr, qrX, qrY, qrSize, qrSize);
+  context.drawImage(qr, x + (width - qrSize) / 2, at, qrSize, qrSize);
+  at += qrSize + 90;
 
   context.fillStyle = ink;
   context.textAlign = "center";
-  context.font = "650 58px system-ui, sans-serif";
-  context.fillText(username ? `@${username}` : copy.addressPosterTitle, 540, y + 866);
+  context.font = `600 60px ${FONT}`;
+  for (const line of wrap(context, username ? `@${username}` : copy.addressPosterTitle, inner, 2)) {
+    context.fillText(line, W / 2, at);
+    at += 74;
+  }
+  at += 6;
+  // Two equal halves in a fixed-width face, so the 56 characters line up and none is dropped. Never shortened.
+  const shown = address.toLowerCase();
+  const half = Math.ceil(shown.length / 2);
+  context.font = `500 34px ${MONO}`;
+  for (const part of [shown.slice(0, half), shown.slice(half)]) {
+    context.fillText(part, W / 2, at);
+    at += 46;
+  }
+  at += 12;
   context.fillStyle = soft;
-  context.font = "500 28px ui-monospace, SFMono-Regular, Menlo, monospace";
-  const midpoint = Math.ceil(address.length / 2);
-  context.fillText(address.slice(0, midpoint), 540, y + 940);
-  context.fillText(address.slice(midpoint), 540, y + 986);
-  context.font = "400 32px system-ui, sans-serif";
-  const note = [preview ? copy.previewPosterWarning : copy.posterNetworkNote, !preview && !memo ? copy.memoPosterNote : "", memo ? `Memo (required): ${memo}` : ""]
-    .filter(Boolean).join(" ");
-  for (const [index, line] of wrappedLines(context, note, 760).entries())
-    context.fillText(line, 540, y + 1060 + index * 44);
-  context.fillStyle = soft;
-  context.font = "500 25px system-ui, sans-serif";
-  context.fillText(copy.poweredBy, 540, y + 1210);
+  context.font = `400 36px ${FONT}`;
+  const lines = preview ? [copy.previewPosterWarning]
+    : [memo ? `Memo (required): ${memo}` : copy.memoPosterNote, copy.posterNetworkNote];
+  for (const text of lines) {
+    for (const line of wrap(context, text, inner, 2)) {
+      context.fillText(line, W / 2, at);
+      at += 50;
+    }
+    at += 8;
+  }
 
-  return new Promise((resolve) => canvas.toBlob((blob) => resolve(blob), "image/png"));
+  // "Powered by" and Stellar's own logo, as at the foot of every screen.
+  context.fillStyle = "#fff";
+  context.globalAlpha = 0.9;
+  context.font = `400 34px ${FONT}`;
+  const named = /^(.*)\bStellar$/.exec(copy.poweredBy);
+  if (named && stellar) {
+    const lead = named[1].trimEnd();
+    const lh = 44;
+    const lw = (stellar.width / stellar.height) * lh;
+    const tw = context.measureText(lead).width;
+    const from = (W - (tw + 18 + lw)) / 2;
+    context.textAlign = "left";
+    context.fillText(lead, from, H - 80);
+    context.drawImage(stellar, from + tw + 18, H - 80 - 12 - lh / 2, lw, lh);
+  } else {
+    context.textAlign = "center";
+    context.fillText(copy.poweredBy, W / 2, H - 80);
+  }
+  context.globalAlpha = 1;
+
+  return new Promise(resolve => canvas.toBlob(blob => resolve(blob), "image/png"));
 }

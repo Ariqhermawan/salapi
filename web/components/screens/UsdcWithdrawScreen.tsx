@@ -1,12 +1,23 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+// Figma v4.2 · 52a Withdraw, choose a currency; 52 (IDR), 52d (PHP), 52e (USDC); 54 review sheet; 54b processing:
+// src/screens/Withdraw52.tsx and the success mode of src/components/ReceiptView.tsx. Bank payouts are not
+// connected, so IDR and PHP show the bank method greyed and collect no bank details. USDC leaves to a Stellar
+// wallet as a real Testnet payment, reviewed through Prepare → Confirm → Reconcile on the server.
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { RiBankLine, RiWalletLine } from "@remixicon/react";
+import { myHandle } from "@/app/actions";
 import { cancelWalletUsdcWithdrawal, confirmWalletUsdcWithdrawal, enableWalletUsdc, prepareWalletUsdcWithdrawal, walletUsdcState } from "@/app/usdc-wallet-actions";
 import { STELLAR_TESTNET_USDC, usdcToUnitsExact, usdcUnitsToAmount } from "@/lib/usdc";
-import { AppBar, Btn, Ico, IconButton } from "@/components/ui/kit";
+import { useT } from "@/components/I18nProvider";
+import { walletCopy, walletMessage } from "@/lib/i18n/wallet-parity";
 import { useGoBack } from "@/lib/ui/useGoBack";
+import { useAddMoney } from "@/lib/ui/come-back";
+import AmountCard from "@/components/wallet/AmountCard";
+import WalletReceipt, { ReceiptRoute } from "@/components/wallet/WalletReceipt";
+import { Card, CopyRow, CtaBar, CurrencyChoice, Doodle, EmptyState, FieldHint, ListRow, MethodCard, Rows, WalletButton, WalletHeader, WalletSheet, shortAddress, walletStyles as kit } from "@/components/wallet/WalletKit";
 import styles from "./PrototypeWithdrawScreen.module.css";
 
 type Currency = "IDR" | "PHP" | "USDC";
@@ -15,14 +26,23 @@ type Prepared = Extract<Awaited<ReturnType<typeof prepareWalletUsdcWithdrawal>>,
 type Receipt = Awaited<ReturnType<typeof confirmWalletUsdcWithdrawal>> | { ok: false; pending: true; error: string };
 const MINIMUM_UNITS = 10_000_000n;
 const WITHDRAWAL_FEE_UNITS = 2_500_000n;
+const CENT_UNITS = 100_000n;
+const SHARES = [["25%", 25n], ["50%", 50n], ["75%", 75n], ["Max", 100n]] as const;
+const STELLAR_ADDRESS = /^G[A-Z2-7]{55}$/;
 
-function formatAmount(units: bigint | string): string {
-  return usdcUnitsToAmount(units).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+/** USDC units as dollars, the way the source prints a dollar wallet: 12500000 -> "$1.25", 125000000000 -> "$12,500.00". */
+function dollars(units: bigint | string): string {
+  const exact = usdcUnitsToAmount(units);
+  const [whole, fraction = ""] = exact.split(".");
+  return `$${whole.replace(/\B(?=(\d{3})+(?!\d))/g, ",")}.${fraction.padEnd(2, "0")}`;
 }
 
 export default function UsdcWithdrawScreen({ initialCurrency }: { initialCurrency?: Currency } = {}) {
   const router = useRouter();
   const goBack = useGoBack("/");
+  const addMoney = useAddMoney();
+  const { locale } = useT();
+  const w = walletCopy(locale);
   const currency = initialCurrency ?? null;
   const [wallet, setWallet] = useState<WalletState | null>(null);
   const [loading, setLoading] = useState(true);
@@ -33,8 +53,14 @@ export default function UsdcWithdrawScreen({ initialCurrency }: { initialCurrenc
   const [amountText, setAmountText] = useState("");
   const [prepared, setPrepared] = useState<Prepared | null>(null);
   const [receipt, setReceipt] = useState<Receipt | null>(null);
+  const [confirmedAt, setConfirmedAt] = useState<number | null>(null);
+  const [sentTo, setSentTo] = useState<string | null>(null);
+  const [sentMemo, setSentMemo] = useState("");
+  // The receipt names the sender as the source does ("@you" and "You"); read once the review opens, never written.
+  const [handle, setHandle] = useState<string | null | undefined>(undefined);
   const [busy, setBusy] = useState<"prepare" | "confirm" | "cancel" | null>(null);
   const [error, setError] = useState("");
+  const [shareStatus, setShareStatus] = useState("");
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -43,24 +69,41 @@ export default function UsdcWithdrawScreen({ initialCurrency }: { initialCurrenc
     setLoading(false);
   }, []);
   useEffect(() => { void refresh(); }, [refresh]);
+  useEffect(() => {
+    if (!shareStatus) return;
+    const timer = setTimeout(() => setShareStatus(""), 2400);
+    return () => clearTimeout(timer);
+  }, [shareStatus]);
 
+  const usdcReady = wallet?.ok === true && wallet.trustlineEnabled;
+  const balanceUnits = usdcReady ? BigInt(wallet.balanceUnits) : 0n;
   const recipient = recipientInput.trim().toUpperCase();
-  const recipientOk = /^G[A-Z2-7]{55}$/.test(recipient) && (!wallet?.ok || recipient !== wallet.address);
+  const ownAddress = wallet?.ok === true && recipient === wallet.address;
+  const recipientOk = STELLAR_ADDRESS.test(recipient) && !ownAddress;
   const amountUnits = usdcToUnitsExact(amountText);
-  const balanceUnits = wallet?.ok && wallet.trustlineEnabled ? BigInt(wallet.balanceUnits) : 0n;
+  const tooSmall = amountText !== "" && (amountUnits === null || amountUnits < MINIMUM_UNITS);
+  const overBalance = amountText !== "" && amountUnits !== null && amountUnits > balanceUnits;
   const amountOk = amountUnits !== null && amountUnits >= MINIMUM_UNITS && amountUnits > WITHDRAWAL_FEE_UNITS && amountUnits <= balanceUnits;
   const memoValue = memo.trim();
   const memoBytes = typeof TextEncoder === "undefined" ? memoValue.length : new TextEncoder().encode(memoValue).length;
   const memoOk = !memoValue || (memoType === "text"
     ? memoBytes <= 28
     : /^(?:0|[1-9]\d{0,19})$/.test(memoValue) && BigInt(memoValue) <= 18_446_744_073_709_551_615n);
-  const amountError = useMemo(() => amountText !== "" && !amountOk, [amountText, amountOk]);
-
+  // Under the $1 minimum there is nothing to take out: no account to name and no amount to type.
+  const short = wallet?.ok === true && !wallet.trustlineAuthorizationBlocked && balanceUnits < MINIMUM_UNITS;
+  const ready = usdcReady && wallet.networkFeeReady && wallet.withdrawalAvailable;
+  const options = [
+    { id: "IDR" as const, name: w("Indonesian rupiah"), description: w("To an Indonesian bank account") },
+    { id: "PHP" as const, name: w("Philippine peso"), description: w("To a Philippine bank account") },
+    { id: "USDC" as const, name: "USDC", description: w("To a crypto wallet on Stellar") },
+  ];
   const choose = (next: Currency) => router.replace(`/withdraw?cur=${next.toLowerCase()}`);
-  const setPreset = (percent: 25 | 50 | 75 | 100) => {
-    if (balanceUnits <= 0n) return;
-    setAmountText(usdcUnitsToAmount(balanceUnits * BigInt(percent) / 100n));
-  };
+  const presets = SHARES.map(([label, percent]) => {
+    // A share of the balance, cut to whole cents; Max takes the whole balance so the wallet can be emptied.
+    const units = percent === 100n ? balanceUnits : balanceUnits * percent / 100n / CENT_UNITS * CENT_UNITS;
+    return { label: label === "Max" ? w("Max") : label, text: usdcUnitsToAmount(units), off: units < MINIMUM_UNITS };
+  });
+
   const prepare = async () => {
     if (!amountOk || !recipientOk || !memoOk) return;
     setBusy("prepare"); setError("");
@@ -68,16 +111,19 @@ export default function UsdcWithdrawScreen({ initialCurrency }: { initialCurrenc
       const result = await prepareWalletUsdcWithdrawal({ recipient, amountUsdc: amountText.trim(), memoType, memo: memoValue });
       if (!result.ok) { setError(result.error); return; }
       setPrepared(result);
+      if (handle === undefined) void myHandle().then(value => setHandle(typeof value === "string" && /^[a-z0-9_]{3,32}$/.test(value) ? value : null)).catch(() => setHandle(null));
     } catch { setError("Testnet could not prepare this withdrawal. Nothing was sent; try again."); }
     finally { setBusy(null); }
   };
   const confirm = async () => {
     if (!prepared) return;
     setBusy("confirm"); setError("");
+    setSentTo(prepared.recipient);
+    setSentMemo(memoValue);
     try {
       const result = await confirmWalletUsdcWithdrawal(prepared.intentId);
       setReceipt(result);
-      if (result.ok) await refresh();
+      if (result.ok) { setConfirmedAt(Date.now()); void refresh(); }
     } catch {
       setReceipt({ ok: false, pending: true, error: "The confirmation response was interrupted. Don’t submit again; check wallet activity for the Testnet transfer." });
     } finally { setBusy(null); setPrepared(null); }
@@ -97,107 +143,133 @@ export default function UsdcWithdrawScreen({ initialCurrency }: { initialCurrenc
     } catch { setError("USDC setup could not be confirmed. Refresh the wallet state before trying again."); }
     finally { setLoadingTrustline(false); }
   };
+  const share = async (heading: string) => {
+    const text = `${heading} · Salapi`;
+    const touch = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
+    if (touch && typeof navigator.share === "function") {
+      try { await navigator.share({ text }); return; }
+      catch (cause) { if (cause instanceof DOMException && cause.name === "AbortError") return; }
+    }
+    try { await navigator.clipboard.writeText(text); setShareStatus(w("Receipt copied")); }
+    catch { setShareStatus(w("Couldn’t copy the receipt")); }
+  };
 
-  return <div className={styles.screen}>
-    <AppBar leading={<IconButton ariaLabel="Back" onClick={prepared ? cancel : goBack}>{Ico.back({})}</IconButton>} title="Withdraw" />
-    {!currency ? <section className={styles.currencyChooser}>
-      <h2>Choose a currency</h2>
-      <div role="radiogroup" aria-label="Currency">
-        {([
-          ["IDR", "Indonesian rupiah", "To an Indonesian bank account"],
-          ["PHP", "Philippine peso", "To a Philippine bank account"],
-          ["USDC", "USDC", "To a crypto wallet on Stellar"],
-        ] as const).map(([id, name, description]) => <button key={id} type="button" role="radio" aria-checked={false} className={styles.currencyOption} onClick={() => choose(id)}>
-          <img src={`/prototype-money/${id.toLowerCase()}.svg`} alt="" width="32" height="32" />
-          <span><strong>{id} · {name}</strong><small>{description}</small></span><i />
-        </button>)}
-      </div>
-    </section> : <>
-      <nav className={styles.currencyTabs} role="tablist" aria-label="Currency">
-        {(["IDR", "PHP", "USDC"] as const).map(id => <button key={id} type="button" role="tab" aria-selected={currency === id} onClick={() => choose(id)}>{id}</button>)}
-      </nav>
+  // 54b: the withdrawal is on its way. Only a confirmed Testnet payment reaches this screen.
+  if (receipt?.ok && "amountUsdc" in receipt) {
+    const heading = w("Withdrawal on its way");
+    const destination = usdcToUnitsExact(receipt.amountUsdc);
+    const fee = usdcToUnitsExact(receipt.feeUsdc);
+    return <div className={kit.screen} data-withdraw-screen="success">
+      <WalletReceipt heading={heading} sub={w("Usually arrives within 5 minutes")} pending rowsLabel={w("Withdrawal receipt details")}
+        shareLabel={w("Share")} doneLabel={w("Done")} onShare={() => void share(heading)} onDone={goBack} status={shareStatus || undefined}>
+        {/* From @you with "You", the arrow, then the wallet it went to with its memo (ReceiptView Route). */}
+        <ReceiptRoute from={handle ? { side: w("From"), name: `@${handle}`, you: w("You") } : { side: w("From"), name: w("Your wallet"), mark: <RiWalletLine size={16} /> }}
+          to={{ side: w("To"), name: `${w("Stellar wallet")} · ${shortAddress(sentTo ?? recipient)}${sentMemo ? ` · ${w("Memo").toLowerCase()} ${sentMemo}` : ""}`, mark: <RiWalletLine size={16} /> }} />
+        <ListRow label={w("Date")} value={confirmedAt ? new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(confirmedAt) : w("Just now")} />
+        <ListRow label={w("Amount")} value={destination !== null ? dollars(destination) : `${receipt.amountUsdc} USDC`} />
+        <div className={kit.row}><span className={kit.rowLabel}>{w("Salapi withdrawal fee")}</span><strong className={kit.rowValue}>{fee !== null ? dollars(fee) : `${receipt.feeUsdc} USDC`}</strong></div>
+        {/* The fee wallet in the short form every other wallet row uses; the full address copies. */}
+        <CopyRow label={w("Fee destination")} shown={shortAddress(receipt.feeDestination)} text={receipt.feeDestination} copyLabel={w("Copy wallet address")} copiedLabel={w("Copied")} failedLabel={w("Couldn’t copy")} />
+        <CopyRow label={w("Receipt ID")} shown={`${receipt.hash.slice(0, 8)}…${receipt.hash.slice(-4)}`} text={receipt.hash} copyLabel={w("Copy receipt ID")} copiedLabel={w("Copied")} failedLabel={w("Couldn’t copy")} />
+        {!receipt.activityLabelSaved ? <p className={styles.receiptNote} role="status">{w("The transfer is confirmed. Its withdrawal label could not be saved, so it may appear under Sent in Activity.")}</p> : null}
+        {receipt.link ? <a className={styles.explorerRow} href={receipt.link} target="_blank" rel="noreferrer">{w("View on Stellar")}</a> : null}
+      </WalletReceipt>
+    </div>;
+  }
+
+  return <div className={kit.screen} data-withdraw-screen="true">
+    <WalletHeader title={w("Withdraw")} backLabel={w("Back")} onBack={prepared ? cancel : goBack} />
+    {receipt ? <>
+      {/* A submission whose result is not known, or that failed, is said plainly: no success is shown. */}
+      <EmptyState art="missing" title={"pending" in receipt && receipt.pending ? w("Withdrawal status unknown") : w("Withdrawal not confirmed")}
+        line={!receipt.ok ? walletMessage(locale, receipt.error) : undefined}>
+        {"link" in receipt && receipt.link ? <a className={kit.link} href={receipt.link} target="_blank" rel="noreferrer">{w("View on Stellar")}</a> : null}
+      </EmptyState>
+      <CtaBar>
+        {!("pending" in receipt && receipt.pending) ? <WalletButton kind="secondary" onClick={() => { setReceipt(null); setAmountText(""); setError(""); }}>{w("Try again")}</WalletButton> : null}
+        <WalletButton onClick={() => router.push("/activity")}>{w("Open Activity")}</WalletButton>
+      </CtaBar>
+    </> : short ? <>
+      <EmptyState art="wallet" title={w("Nothing to withdraw")}
+        line={balanceUnits === 0n ? w("Your wallet has no USDC yet.") : w("Withdrawals start at $1. Your USDC balance is {amount}.", { amount: dollars(balanceUnits) })}>
+        <WalletButton full={false} onClick={addMoney}>{w("Add money")}</WalletButton>
+      </EmptyState>
+    </> : currency === null ? <div className={kit.shortBody}>
+      <CurrencyChoice value={null} options={options} onChange={choose} title={w("Choose a currency")} groupLabel={w("Currency")} />
+      <Doodle />
+    </div> : <>
+      <CurrencyChoice value={currency} options={options} onChange={choose} title={w("Choose a currency")} groupLabel={w("Currency")} />
       {currency !== "USDC" ? <>
-        <section className={styles.done} aria-label="Bank payout availability">
-          <span className={styles.badge} aria-hidden="true">ⓘ</span>
-          <h1>Bank payout is not connected</h1>
-          <p>Salapi can’t send funds to a bank account yet. No bank details are collected or stored here.</p>
-        </section>
-        <div className={styles.actions}><Btn onClick={() => choose("USDC")}>Withdraw USDC</Btn></div>
-      </> : receipt ? <>
-        <section className={styles.done} aria-label="Testnet USDC withdrawal status">
-          <span className={styles.badge} aria-hidden="true">{receipt.ok ? "✓" : "pending" in receipt && receipt.pending ? "…" : "!"}</span>
-          <h1>{receipt.ok ? "USDC sent" : "pending" in receipt && receipt.pending ? "Withdrawal status unknown" : "Withdrawal not confirmed"}</h1>
-          <p>{receipt.ok ? "The Circle-issued USDC Testnet payment was confirmed on Stellar." : receipt.error}</p>
-          {receipt.ok && "amountUsdc" in receipt ? <>
-            <div className={styles.row}><span>Amount</span><strong>{receipt.amountUsdc} USDC</strong></div>
-            <div className={styles.row}><span>Salapi withdrawal fee</span><strong>{receipt.feeUsdc} USDC</strong></div>
-            <div className={styles.row}><span>Fee destination</span><strong className={styles.feeAddress}>{receipt.feeDestination}</strong></div>
-            <div className={styles.row}><span>You&apos;ll receive</span><strong>{receipt.receiveUsdc} USDC</strong></div>
-          </> : null}
-          {receipt.ok && "activityLabelSaved" in receipt && !receipt.activityLabelSaved ? <p role="status">The transfer is confirmed. Its withdrawal label could not be saved, so it may appear under Sent in Activity.</p> : null}
-          {"link" in receipt && receipt.link ? <a href={receipt.link} target="_blank" rel="noreferrer">View transaction on Stellar Explorer</a> : null}
-        </section>
-        <div className={styles.actions}>
-          <Btn onClick={() => router.push("/app")}>Home</Btn>
-          {!(("pending" in receipt && receipt.pending)) ? <Btn kind="ghost" onClick={() => { setReceipt(null); setAmountText(""); setError(""); }}>Make another withdrawal</Btn> : null}
-        </div>
+        {/* Bank payouts are not connected: the method is visible and greyed, and no bank details are asked for. */}
+        <MethodCard badge={<RiBankLine size={18} aria-hidden />} name={w("Bank account")} note={w("Payout provider not connected yet")} tag={w("Coming soon")} disabled />
+        <p className={styles.bankNote}>{w("No bank details are collected or stored here.")} <button type="button" className={kit.link} onClick={() => choose("USDC")}>{w("Withdraw USDC instead")}</button></p>
+        <Doodle />
+        <CtaBar><WalletButton chevron disabled>{w("Continue")}</WalletButton></CtaBar>
       </> : <>
-        <div className={styles.method}>
-          <span className={styles.badge}><img width="30" height="30" src="/prototype-money/xlm.svg" alt="" /></span>
-          <span className={styles.methodCopy}><span className={styles.methodName}>Stellar wallet</span><span className={styles.methodNote}>Circle-issued USDC · Stellar Testnet</span></span>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <MethodCard badge={<img src="/prototype-money/xlm.svg" alt="" />} bare name={w("Stellar wallet")} note={w("Stellar network only · $0.25 Salapi fee")} />
+        {loading ? <p className={styles.status} role="status">{w("Checking your USDC balance…")}</p> : null}
+        {wallet && !wallet.ok ? <Card className={styles.stateCard}><p aria-live="polite">{walletMessage(locale, wallet.error)}</p>
+          {wallet.code === "guest" ? <Link className={kit.link} href="/signin?next=%2Fwithdraw%3Fcur%3Dusdc">{w("Sign in")}</Link>
+            : <button className={kit.link} type="button" onClick={() => void refresh()}>{w("Retry")}</button>}
+        </Card> : null}
+        {wallet?.ok && wallet.trustlineAuthorizationBlocked ? <Card className={styles.stateCard}>
+          <h2 className={kit.labelMd}>{w("USDC is unavailable for this wallet")}</h2>
+          <p>{w("Circle has not authorized this wallet’s USDC trustline. This wallet cannot withdraw Circle USDC on Testnet. Use another wallet or contact support.")}</p>
+          <button className={kit.link} type="button" onClick={() => void refresh()}>{w("Refresh wallet status")}</button>
+        </Card> : null}
+        {wallet?.ok && !wallet.trustlineEnabled && !wallet.trustlineAuthorizationBlocked ? <Card className={styles.stateCard}>
+          <h2 className={kit.labelMd}>{w("Enable USDC for this wallet")}</h2><p>{w("This adds Circle-issued USDC support to your wallet. It does not move funds.")}</p>
+          <WalletButton kind="secondary" busy={loadingTrustline} onClick={enableUsdc}>{w("Enable USDC")}</WalletButton>
+        </Card> : null}
+        {usdcReady && !wallet.networkFeeReady ? <FieldHint tone="error">{w("Your wallet needs enough Testnet balance to cover Stellar’s minimum reserve and the two-payment network fee.")}</FieldHint> : null}
+        {usdcReady && wallet.networkFeeReady && !wallet.withdrawalAvailable ? <FieldHint tone="error">{walletMessage(locale, wallet.withdrawalUnavailable)}</FieldHint> : null}
+        <Card className={styles.fields}>
+          <label htmlFor="usdc-withdraw-address" className={kit.fieldLabel}>{w("Wallet address")}</label>
+          <input id="usdc-withdraw-address" className={kit.input} autoComplete="off" autoCapitalize="none" spellCheck={false} placeholder={w("Starts with G, 56 characters")}
+            value={recipientInput} onChange={event => setRecipientInput(event.target.value)} aria-invalid={recipientInput.trim() !== "" && !recipientOk || undefined} disabled={!usdcReady} />
+          {recipientInput.trim() !== "" && !recipientOk ? <FieldHint tone="error">{ownAddress ? w("Choose a wallet other than your own.") : w("A Stellar address starts with G and has 56 characters.")}</FieldHint> : null}
+          <label htmlFor="usdc-withdraw-memo" className={`${kit.fieldLabel} ${styles.fieldGap}`}>{w("Memo")}</label>
+          <input id="usdc-withdraw-memo" className={kit.input} autoComplete="off" maxLength={28} placeholder={w("Only if the receiving wallet asks for one")}
+            value={memo} onChange={event => setMemo(event.target.value)} disabled={!usdcReady} />
+          {memoValue ? <div className={`${kit.segmented} ${styles.memoType}`} role="group" aria-label={w("Memo type")}>
+            <button type="button" aria-pressed={memoType === "text"} onClick={() => setMemoType("text")}>{w("Text memo")}</button>
+            <button type="button" aria-pressed={memoType === "id"} onClick={() => setMemoType("id")}>{w("Numeric ID")}</button>
+          </div> : null}
+          {!memoOk ? <FieldHint tone="error">{memoType === "text" ? w("The memo must be 28 bytes or fewer.") : w("Enter a valid numeric Stellar memo ID.")}</FieldHint> : null}
+          <FieldHint>{w("Check the address and the memo. A withdrawal can’t be reversed.")}</FieldHint>
+        </Card>
+        {/* The amount stays off until the address is in. */}
+        <div className={styles.wdAmount}>
+          {/* While the balance loads, the line above the card says so once; the card keeps its plain label. */}
+          <AmountCard id="usdc-withdraw-amount" label={loading ? w("Amount · USD") : usdcReady ? w("Amount · USD · {amount} available", { amount: dollars(balanceUnits) }) : w("USDC balance unavailable")}
+            text={amountText} onChange={setAmountText} presets={presets} presetsLabel={w("Withdrawal amounts")} off={!recipientOk || !usdcReady}
+            invalid={tooSmall || overBalance || undefined} accept={text => /^\d{0,9}(\.\d{0,7})?$/.test(text)}
+            sub={tooSmall ? <span className={kit.hintError} role="status">{w("Enter $1 or more.")}</span>
+              : overBalance ? <span className={kit.hintError} role="status">{w("That is more than the {amount} you have available.", { amount: dollars(balanceUnits) })}</span> : undefined} />
         </div>
-        {loading ? <p className={styles.instruction} role="status">Checking your USDC balance…</p> : wallet?.ok && wallet.trustlineAuthorizationBlocked ? <section className={styles.done} aria-label="USDC authorization unavailable">
-          <h1>USDC is unavailable for this wallet</h1><p>Circle has not authorized this wallet’s USDC trustline. This wallet cannot withdraw Circle USDC on Testnet. Use another wallet or contact support.</p>
-          <button className={styles.preset} type="button" onClick={() => void refresh()}>Refresh wallet status</button>
-        </section> : wallet?.ok && !wallet.trustlineEnabled ? <section className={styles.done}>
-          <h1>Enable USDC for this wallet</h1><p>This adds Circle-issued USDC support to your wallet. It does not move funds.</p>
-          <Btn loading={loadingTrustline} onClick={enableUsdc}>Enable USDC</Btn>
-        </section> : null}
-        {wallet && !wallet.ok ? <section className={styles.done} aria-live="polite"><p>{wallet.error}</p>{wallet.code === "guest" ? <Link href="/signin?next=%2Fwithdraw%3Fcur%3Dusdc">Sign in</Link> : <button className={styles.preset} type="button" onClick={() => void refresh()}>Retry</button>}</section> : null}
-        {wallet?.ok && wallet.trustlineEnabled && !wallet.networkFeeReady ? <section className={styles.done} aria-label="USDC withdrawal network balance">
-          <h1>More Testnet balance is required</h1><p>Your wallet needs enough balance to cover Stellar’s minimum reserve and the two-payment network fee.</p>
-        </section> : null}
-        {wallet?.ok && wallet.trustlineEnabled && wallet.networkFeeReady && !wallet.withdrawalAvailable ? <section className={styles.done} aria-label="USDC withdrawal availability">
-          <h1>USDC withdrawals aren’t ready yet</h1><p>{wallet.withdrawalUnavailable}</p>
-        </section> : null}
-        <section className={styles.form} aria-label="USDC wallet details">
-          <div className={styles.field}><label htmlFor="usdc-withdraw-address">Wallet address</label><input id="usdc-withdraw-address" autoComplete="off" autoCapitalize="none" spellCheck={false} placeholder="Starts with G, 56 characters" value={recipientInput} onChange={event => setRecipientInput(event.target.value)} aria-invalid={recipientInput.trim() !== "" && !recipientOk || undefined} disabled={!wallet?.ok || !wallet.trustlineEnabled} /></div>
-          {recipientInput.trim() !== "" && !recipientOk ? <p className={styles.error}>Enter a valid Stellar public address.</p> : null}
-          <div className={styles.field}><label htmlFor="usdc-withdraw-memo">Memo <span>(optional)</span></label><input id="usdc-withdraw-memo" autoComplete="off" maxLength={28} placeholder="Only if the receiving wallet asks for one" value={memo} onChange={event => setMemo(event.target.value)} disabled={!wallet?.ok || !wallet.trustlineEnabled} /></div>
-          {memoValue ? <div className={styles.presets} role="group" aria-label="Memo type"><button className={styles.preset} type="button" aria-pressed={memoType === "text"} onClick={() => setMemoType("text")}>Text memo</button><button className={styles.preset} type="button" aria-pressed={memoType === "id"} onClick={() => setMemoType("id")}>Numeric ID</button></div> : null}
-          {!memoOk ? <p className={styles.error}>{memoType === "text" ? "The memo must be 28 bytes or fewer." : "Enter a valid numeric Stellar memo ID."}</p> : null}
-          <p className={styles.hint}>Check the address and memo. A confirmed transfer can’t be reversed.</p>
-        </section>
-        <section className={styles.amount} data-disabled={!recipientOk || loading || !wallet?.ok || !wallet.trustlineEnabled} aria-label="USDC withdrawal amount">
-          <label htmlFor="usdc-withdraw-amount" className={styles.amountLabel}>{loading ? "Checking your USDC balance…" : wallet?.ok && wallet.trustlineEnabled ? `Amount · USDC · ${formatAmount(balanceUnits)} available` : "USDC balance unavailable"}</label>
-          <input id="usdc-withdraw-amount" className={styles.amountInput} inputMode="decimal" value={amountText} onChange={event => setAmountText(event.target.value)} placeholder="0" disabled={!recipientOk || loading || !wallet?.ok || !wallet.trustlineEnabled} aria-invalid={amountError || undefined} />
-          <div className={styles.presets} aria-label="Withdrawal amounts">{([25, 50, 75, 100] as const).map(percent => <button className={styles.preset} key={percent} type="button" disabled={!recipientOk || !wallet?.ok || !wallet.trustlineEnabled || balanceUnits < MINIMUM_UNITS} onClick={() => setPreset(percent)}>{percent === 100 ? "Max" : `${percent}%`}</button>)}</div>
-          {amountError ? <p className={styles.error}>Enter at least 1 USDC, up to your available balance.</p> : null}
-          <p className={styles.hint}>The USDC withdrawal fee is 0.25 USDC. Stellar transaction costs are handled separately by your wallet’s network balance.</p>
-        </section>
-        {!recipientOk ? <p className={styles.instruction}>Enter the receiving wallet address to set an amount.</p> : null}
-        {wallet?.ok && wallet.trustlineEnabled && balanceUnits < MINIMUM_UNITS ? <p className={styles.instruction}>You need at least 1 USDC to withdraw. <Link href="/topup?cur=usdc">Add USDC</Link></p> : null}
-        {error ? <p className={styles.error} role="alert">{error}</p> : null}
-        {wallet?.ok && !wallet.trustlineEnabled && !wallet.trustlineAuthorizationBlocked && !loading ? <div className={styles.actions}><Btn loading={loadingTrustline} onClick={enableUsdc}>Enable USDC</Btn><Link className={styles.instruction} href="/topup?cur=usdc">Add money</Link></div> : null}
-        <div className={styles.cta}><Btn disabled={!recipientOk || !amountOk || !memoOk || !wallet?.ok || !wallet.trustlineEnabled || !wallet.networkFeeReady || !wallet.withdrawalAvailable} loading={busy === "prepare"} onClick={prepare}>Review withdrawal</Btn></div>
+        {!recipientOk ? <p className={styles.status}>{w("Enter the wallet address to set an amount.")}</p> : null}
+        {error ? <FieldHint tone="error">{walletMessage(locale, error)}</FieldHint> : null}
+        <CtaBar>
+          <WalletButton chevron disabled={!recipientOk || !amountOk || !memoOk || !ready} busy={busy === "prepare"} onClick={prepare}>{w("Continue")}</WalletButton>
+        </CtaBar>
       </>}
     </>}
-    {error && !receipt ? <p className={styles.error} role="alert">{error}</p> : null}
-    {prepared ? <div className={styles.backdrop} role="presentation" onClick={event => { if (event.target === event.currentTarget) void cancel(); }}>
-      <section className={styles.sheet} role="dialog" aria-modal="true" aria-labelledby="usdc-withdraw-review-title">
-        <div className={styles.handle} aria-hidden="true" /><h2 id="usdc-withdraw-review-title">Review USDC withdrawal</h2>
-        <div className={styles.row}><span>To</span><strong>{prepared.recipient.slice(0, 7)}…{prepared.recipient.slice(-5)}</strong></div>
-        <div className={styles.row}><span>Asset</span><strong>Circle-issued USDC</strong></div>
-        <div className={styles.row}><span>Network</span><strong>{STELLAR_TESTNET_USDC.network}</strong></div>
-        {memoValue ? <div className={styles.row}><span>Memo · {memoType === "id" ? "Numeric ID" : "Text"}</span><strong>{memoValue}</strong></div> : null}
-        <div className={styles.row}><span>Amount</span><strong>{prepared.amountUsdc} USDC</strong></div>
-        <div className={styles.row}><span>Salapi withdrawal fee</span><strong>{prepared.feeUsdc} USDC</strong></div>
-        <div className={styles.row}><span>Fee destination</span><strong className={styles.feeAddress}>{prepared.feeDestination}</strong></div>
-        <div className={styles.row}><span>You&apos;ll receive</span><strong>{prepared.receiveUsdc} USDC</strong></div>
-        <p className={styles.sheetNote}>The Salapi withdrawal fee is sent to the fee destination above. Stellar transaction costs are separate. This sends a real USDC Testnet payment; confirmed transfers can’t be reversed.</p>
-        <Btn loading={busy === "confirm"} onClick={confirm}>Confirm withdrawal</Btn>
-        <Btn kind="ghost" disabled={busy !== null} onClick={cancel}>Cancel</Btn>
-      </section>
-    </div> : null}
+    <WalletSheet open={!!prepared} title={w("Review withdrawal")} labelledBy="usdc-withdraw-review-title" closeDisabled={busy !== null} onClose={() => void cancel()}>
+      {prepared ? <>
+        <Rows label={w("Review withdrawal")}>
+          <ListRow label={w("To")} value={shortAddress(prepared.recipient)} />
+          <ListRow label={w("Network")} value={STELLAR_TESTNET_USDC.network} />
+          {memoValue ? <ListRow label={`${w("Memo")} · ${memoType === "id" ? w("Numeric ID") : w("Text memo")}`} value={memoValue} /> : null}
+          <ListRow label={w("Amount")} value={dollars(prepared.amountUnits)} />
+          <div className={kit.row}><span className={kit.rowLabel}>{w("Salapi withdrawal fee")}</span><strong className={kit.rowValue}>{dollars(usdcToUnitsExact(prepared.feeUsdc) ?? WITHDRAWAL_FEE_UNITS)}</strong></div>
+          <ListRow label={w("Fee destination")} value={shortAddress(prepared.feeDestination)} />
+          <ListRow label={w("You’ll receive")} value={dollars(usdcToUnitsExact(prepared.receiveUsdc) ?? 0n)} />
+          <ListRow label={w("Arrives")} value={w("Within minutes")} />
+        </Rows>
+        <p className={styles.sheetNote}>{w("The Salapi withdrawal fee goes to the fee destination above. This sends a real USDC Testnet payment; a confirmed transfer can’t be reversed.")}</p>
+        <WalletButton busy={busy === "confirm"} disabled={busy === "cancel"} onClick={confirm}>{busy === "confirm" ? w("Withdrawing…") : w("Withdraw")}</WalletButton>
+      </> : null}
+    </WalletSheet>
   </div>;
 }

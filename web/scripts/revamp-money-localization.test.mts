@@ -7,6 +7,8 @@ import { LOCALES, type Locale } from "../lib/i18n/config.ts";
 import { DICTS } from "../lib/i18n/dictionaries.ts";
 import * as copy from "../lib/i18n/revamp-money.ts";
 import * as activityCopyModule from "../lib/i18n/wallet-activity.ts";
+import * as activityReceipt from "../lib/activity-receipt.ts";
+import * as receiptCopyModule from "../lib/i18n/activity-receipts.ts";
 import { activityUsdcEquivalent, filterWalletActivity } from "../lib/wallet-activity.ts";
 import * as money from "../lib/money.ts";
 import * as market from "../lib/market-prices.ts";
@@ -24,6 +26,9 @@ import { receiveDestination, receiveShareData } from "../lib/receive.ts";
 import type { AccountDetailsResult } from "../lib/account-details.ts";
 import * as contentCopy from "../lib/i18n/circles-content.ts";
 import * as adminHost from "../lib/admin-host.ts";
+import { entryCopy } from "../lib/i18n/home-entry.ts";
+import { walletUiModules } from "./wallet-ui-test-stubs.mts";
+import { walletCopy } from "../lib/i18n/wallet-parity.ts";
 
 type Element = { type: unknown; props: Record<string, unknown> };
 type Handler = (...args: unknown[]) => unknown;
@@ -47,7 +52,8 @@ const nodes = (value: unknown): Element[] => {
   if (Array.isArray(value)) return value.flatMap(nodes);
   if (!value || typeof value !== "object" || !("props" in value)) return [];
   const node = value as Element;
-  return [node, ...nodes(node.props.children), ...nodes(node.props.leading), ...nodes(node.props.trailing)];
+  // `sub` is the line under the v4.2 AmountCard's figure (quote state, balance, errors).
+  return [node, ...nodes(node.props.children), ...nodes(node.props.leading), ...nodes(node.props.trailing), ...nodes(node.props.sub)];
 };
 const text = (value: unknown): string => {
   if (typeof value === "string" || typeof value === "number") return String(value);
@@ -61,7 +67,7 @@ function dictionary(locale: Locale, key: string, vars?: Record<string, string | 
 }
 
 // Executes real component functions and local helpers, not browser/SDK APIs.
-function mount(name: typeof names[number], locale: Locale, options: { preview?: boolean; supabase?: boolean; currency?: Locale; next?: string | null; framed?: boolean; hash?: string; denied?: boolean; walletState?: () => Promise<{ ok: false; error: string }>; myHandle?: () => Promise<string | null>; recentRecipients?: string[]; receiveAccount?: () => Promise<AccountDetailsResult> } = {}) {
+function mount(name: typeof names[number], locale: Locale, options: { preview?: boolean; supabase?: boolean; currency?: Locale; next?: string | null; framed?: boolean; gis?: boolean; hash?: string; denied?: boolean; walletState?: () => Promise<{ ok: false; error: string }>; myHandle?: () => Promise<string | null>; recentRecipients?: string[]; receiveAccount?: () => Promise<AccountDetailsResult> } = {}) {
   const preview = options.preview ?? true;
   const memory = new Map<string, string>();
   const storage = { getItem(key: string) { if (options.denied) throw Error("Isolated denied storage"); return memory.get(key) ?? null; }, setItem(key: string, value: string) { if (options.denied) throw Error("Isolated denied storage"); memory.set(key, value); }, removeItem(key: string) { memory.delete(key); } };
@@ -70,9 +76,9 @@ function mount(name: typeof names[number], locale: Locale, options: { preview?: 
   let activityQuery = "";
   const localPreview = { isLocalPreview: preview, PREVIEW_WALLET, PREVIEW_RECIPIENT, localPreviewUsername: () => PREVIEW_WALLET.handle, previewUsdcBalanceCents: () => 241_226 };
   let id = 0;
-  const topWindow = { location: { assign: (value: string) => calls.topNavigations.push(value) } };
+  const topWindow = { location: { assign: (value: string) => calls.topNavigations.push(value), replace: (value: string) => calls.topNavigations.push(value) } };
   const currentWindow: Record<string, unknown> = {
-      location: { origin: "http://localhost:3000", hostname: "localhost", assign: (value: string) => calls.navigations.push(value) },
+      location: { origin: "http://localhost:3000", hostname: "localhost", assign: (value: string) => calls.navigations.push(value), replace: (value: string) => calls.navigations.push(value) },
       localStorage: storage, sessionStorage: storage,
       crypto: { randomUUID: () => `00000000-0000-0000-0000-${String(++id).padStart(12, "0")}` },
       addEventListener() {}, removeEventListener() {},
@@ -103,12 +109,14 @@ function mount(name: typeof names[number], locale: Locale, options: { preview?: 
   const kit = new Proxy({ T: {}, Ico: icons }, { get(target, key: string) { return key in target ? target[key as keyof typeof target] : key; } });
   const document = { visibilityState: "visible", addEventListener() {}, removeEventListener() {}, get cookie() { return ""; }, set cookie(value: string) { calls.cookies++; calls.cookieValues.push(value); }, getElementById: () => ({ focus() {} }) };
   const component = {} as { default(props?: object): Element };
+  const walletUi = walletUiModules(path => calls.navigations.push(path));
   runInNewContext(screens[name], { ...base, exports: component, console, Promise, Intl, document, queueMicrotask,
     navigator: { clipboard: { async writeText(value: string) { calls.clipboard.push(value); } } },
     setTimeout(fn: Handler) { timers.push(fn); return timers.length; }, clearTimeout() {},
     require(dependency: string) {
       if (dependency === "react/jsx-runtime") return { jsx, jsxs: jsx, Fragment: "Fragment" };
       if (dependency === "@remixicon/react") return icons;
+      if (dependency in walletUi) return walletUi[dependency];
       if (dependency === "react") return {
         useState(initial: unknown) { const index = cursor++; if (!(index in slots)) slots[index] = typeof initial === "function" ? initial() : initial; return [slots[index], (value: unknown) => { slots[index] = typeof value === "function" ? value(slots[index]) : value; }]; },
         useRef(initial: unknown) { const index = cursor++; if (!(index in slots)) slots[index] = { current: initial }; return slots[index]; },
@@ -128,8 +136,11 @@ function mount(name: typeof names[number], locale: Locale, options: { preview?: 
       if (dependency === "@/app/account-details-actions") return { accountDetails() { calls.receiveReads++; if (!options.receiveAccount) throw Error("Unexpected receive identity read"); return options.receiveAccount(); } };
       if (dependency === "@/lib/i18n/wallet-activity") return activityCopyModule;
       if (dependency === "@/lib/i18n/circles-content") return contentCopy;
+      if (dependency === "@/lib/activity-receipt") return activityReceipt;
+      if (dependency === "@/lib/i18n/activity-receipts") return receiptCopyModule;
       if (dependency === "@/lib/wallet-activity") return { activityUsdcEquivalent, filterWalletActivity };
       if (dependency === "@/components/AccountAvatar") return { default: "AccountAvatar" };
+      if (dependency === "@/lib/ui/usePublicAccountPhotos") return { usePublicAccountPhotos: () => new Map() };
       if (dependency === "@/lib/vault-campaign-cover") return { vaultCircleCover: () => null };
       if (dependency === "./ActivityReceiptSheet") return { default: "ActivityReceiptSheet" };
       if (dependency === "./PrototypeDoodle") return { default: "PrototypeDoodle" };
@@ -147,7 +158,7 @@ function mount(name: typeof names[number], locale: Locale, options: { preview?: 
       if (dependency === "@/components/ui/mascot") return { SalapiMascot: "SalapiMascot" };
       if (dependency === "@/components/ui/SuccessMotion" || dependency === "@/components/ui/TransferMotion" || dependency === "@/components/ui/SubmissionStatusPanel") return { default: dependency };
       if (dependency === "@/lib/ui/useGoBack") return { useGoBack: () => () => calls.navigations.push("back") };
-      if (dependency === "@/lib/ui/recent-send-recipients") return { listRecentSendRecipients: () => options.recentRecipients ?? [], rememberRecentSendRecipient() {} };
+      if (dependency === "@/lib/ui/recent-send-recipients") return { listRecentSendRecipients: () => options.recentRecipients ?? [], listRecentSendRecipientWallets: () => ({}), rememberRecentSendRecipient() {} };
       if (dependency === "@/components/AvailableWalletBalance") return { __esModule: true, default: () => null };
       if (dependency === "@/lib/ui/useUnresolvedSubmission") return { useUnresolvedSubmission: () => ({ locked: false, state: { kind: "clear" }, run() { throw Error("Real submission forbidden"); } }) };
       if (dependency === "@/lib/ui/currency") return { CURRENCY, formatLocal, formatLocalAmount, pesoFromLocal };
@@ -162,11 +173,19 @@ function mount(name: typeof names[number], locale: Locale, options: { preview?: 
       if (dependency === "@/lib/savings") return { loadGoals() { throw Error("Legacy goal store forbidden"); } };
       if (dependency === "@/lib/authRedirect") return { authRedirectPath };
       if (dependency === "@/lib/ui/app-navigation") return { safeAppFallback };
+      if (dependency === "@/lib/inbox") return { newestNotice: () => null, noteInboxLatest() {} };
       if (dependency === "@/lib/admin-host") return adminHost;
       if (dependency === "@/lib/supabase/env") return { supabaseConfigured: () => options.supabase ?? true };
       if (dependency === "@/app/wallet-setup-actions") return { initializeWallet() { calls.serverWrites++; throw Error("Write forbidden"); } };
       if (dependency === "@/app/referral-actions") return { async applySignInReferral() { return null; } };
       if (dependency === "@/lib/referral") return { signupReturnPath };
+      if (dependency === "@/lib/i18n/home-entry") return { entryCopy };
+      if (dependency === "@/lib/entry-toast") return { markSignInPending: () => undefined };
+      // On-page Google sign-in is a separate component (scripts/google-signin.test.mts); here only its wiring.
+      if (dependency === "@/components/GoogleSignIn") return {
+        default: (props: Record<string, unknown>) => ({ type: "GoogleSignIn", props }),
+        googleSignInConfig: () => options.gis ? { clientId: "123456789012-abcdefghijklmnopqrstuvwxyz012345.apps.googleusercontent.com" } : null,
+      };
       if (dependency === "@/lib/supabase/client") return { createSupabaseBrowser() {
         calls.auth++;
         if (name === "SignInScreen") return { auth: { async signInWithOAuth(input: { options: Record<string, unknown> }) {
@@ -194,7 +213,8 @@ function mount(name: typeof names[number], locale: Locale, options: { preview?: 
   async function flush() { while (timers.length) timers.shift()!(); while (transitions.length) await Promise.all(transitions.splice(0)); await Promise.resolve(); await new Promise(resolve => setImmediate(resolve)); return render(); }
   function find(label: string) { const node = nodes(tree).find(item => text(item.props.children).trim() === label || item.props.title === label); assert.ok(node, `Missing ${name} ${locale} label: ${label}`); return node; }
   function click(label: string) { const node = nodes(tree).find(item => typeof item.props.onClick === "function" && (text(item.props.children).trim() === label || item.props.title === label)); assert.ok(node, `Missing actionable ${name} ${locale} label: ${label}`); assert.notEqual(node.props.disabled, true, `Unexpected disabled ${label}`); (node.props.onClick as Handler)(); return render(); }
-  function change(label: string, value: string) { const node = nodes(tree).find(item => item.props["aria-label"] === label || item.props.id === label); assert.ok(node, `Missing field ${label}`); (node.props.onChange as Handler)({ target: { value } }); return render(); }
+  // The v4.2 AmountCard reports its text; a plain input reports an event.
+  function change(label: string, value: string) { const node = nodes(tree).find(item => item.props["aria-label"] === label || item.props.id === label); assert.ok(node, `Missing field ${label}`); (node.props.onChange as Handler)(node.type === "AmountCard" ? value : { target: { value } }); return render(); }
   return { calls, memory, local, flush, render, find, click, change, get tree() { return tree!; } };
 }
 
@@ -214,7 +234,9 @@ test("owned Send accessibility and example username labels cannot regress to fix
     assert.equal(source.includes(`ariaLabel="${phrase}"`) || source.includes(`aria-label="${phrase}"`), false);
   }
   assert.equal(source.includes('={m("Receive")}'), false);
-  for (const phrase of ["e.g. jamamam", "your_username"]) assert.ok(source.includes(`placeholder={m("${phrase}")}`));
+  assert.ok(source.includes('placeholder={m("e.g. jamamam")}'));
+  // Send has no username claim of its own: a username is claimed on /username by a signed-in account.
+  assert.equal(source.includes("your_username"), false);
 });
 
 test("Send shows real recent handles scoped to the signed-in account and fills only the username", async () => {
@@ -223,14 +245,15 @@ test("Send shows real recent handles scoped to the signed-in account and fills o
   ui.change("send-recipient", "");
   assert.ok(nodes(ui.tree).some(node => node.props["aria-label"] === "Recent recipients" && node.props.role === "group"));
   assert.ok(text(ui.tree).includes(copy.moneyCopy("en")("Recent")));
-  ui.click("@maria_s");
+  const recent = nodes(ui.tree).find(node => node.props["aria-label"] === "@maria_s" && typeof node.props.onClick === "function");
+  assert.ok(recent); (recent.props.onClick as Handler)(); ui.render();
   assert.equal(nodes(ui.tree).find(node => node.props.id === "send-recipient")?.props.value, "maria_s");
   assert.equal(ui.calls.serverWrites, 0);
 });
 
 test("USD-first Send omits direct XLM entry and keeps an unavailable quote from opening Review", async () => {
   const ui = mount("SendScreen", "en", { preview: false, currency: "en", myHandle: async () => null });
-  const reviewButton = () => nodes(ui.tree).find(node => node.type === "Btn" && text(node.props.children) === "Review transfer")!;
+  const reviewButton = () => nodes(ui.tree).find(node => (node.type === "Btn" || node.type === "WalletButton") && text(node.props.children) === "Review transfer")!;
   await ui.flush();
   ui.change("send-amount", "5");
   assert.equal(reviewButton().props.disabled, true);
@@ -243,12 +266,13 @@ test("USD-first Send omits direct XLM entry and keeps an unavailable quote from 
 test("production Send keeps the prototype USD contract despite another display-currency preference", async () => {
   const ui = mount("SendScreen", "id", { preview: false, currency: "id", myHandle: async () => "owner_01" });
   await ui.flush();
-  assert.ok(text(ui.tree).includes(`${copy.moneyCopy("id")("Amount ·")} USD`));
-  assert.ok(text(ui.tree).includes("$2$5$10$20"));
+  const amountCard = nodes(ui.tree).find(node => node.type === "AmountCard");
+  assert.ok(amountCard); assert.equal(amountCard.props.label, `${copy.moneyCopy("id")("Amount ·")} USD`);
+  assert.equal((amountCard.props.presets as { label: string }[]).map(preset => preset.label).join(""), "$2$5$10$20");
   assert.equal(text(ui.tree).includes("IDR"), false);
   ui.change("send-amount", "5");
   ui.find(copy.moneyCopy("id")("A fresh CoinGecko quote is unavailable."));
-  assert.equal(nodes(ui.tree).find(node => node.type === "Btn" && text(node.props.children) === copy.moneyCopy("id")("Review transfer"))?.props.disabled, true);
+  assert.equal(nodes(ui.tree).find(node => (node.type === "Btn" || node.type === "WalletButton") && text(node.props.children) === copy.moneyCopy("id")("Review transfer"))?.props.disabled, true);
   assert.equal(ui.calls.serverWrites, 0);
 });
 
@@ -256,8 +280,8 @@ for (const locale of LOCALES) {
   const m = copy.moneyCopy(locale);
   test(`${locale}: Send review/confirmation localizes independently of PHP display and never transfers`, async () => {
     const ui = mount("SendScreen", locale); await ui.flush(); ui.find(dictionary(locale, "send.title"));
-    assert.ok(nodes(ui.tree).some(item => item.props.ariaLabel === m("Back")));
-    assert.equal(nodes(ui.tree).some(item => item.props.ariaLabel === m("Receive")), false);
+    assert.ok(nodes(ui.tree).some(item => item.props.backLabel === m("Back")));
+    assert.equal(nodes(ui.tree).some(item => item.props.ariaLabel === m("Receive") || item.props.backLabel === m("Receive")), false);
     for (const label of [m("Transfer details"), m("Quick amounts")]) assert.ok(nodes(ui.tree).some(item => item.props["aria-label"] === label));
     assert.ok(nodes(ui.tree).some(item => item.props.id === "send-recipient" && item.props.placeholder === m("e.g. jamamam")));
     ui.change("send-amount", "100.25"); ui.click(m("Review transfer")); await ui.flush();
@@ -272,8 +296,9 @@ for (const locale of LOCALES) {
     const ui = mount("ReceiveScreen", locale); await ui.flush();
     const deposit = usdcDepositCopy(locale);
     assert.ok(text(ui.tree).includes(`${deposit.previewTitle}. ${deposit.previewBody}`));
-    const qr = nodes(ui.tree).find(item => item.type === "QRCodeSVG"); assert.equal(qr?.props.value, usdcPaymentRequestUri(PREVIEW_WALLET.address));
-    ui.click(dictionary(locale, "receive.share")); await ui.flush();
+    // Receive49.tsx 73: the code holds the plain address.
+    const qr = nodes(ui.tree).find(item => item.type === "QRCodeSVG"); assert.equal(qr?.props.value, PREVIEW_WALLET.address);
+    ui.click(walletCopy(locale)("Share")); await ui.flush();
     ui.find(receiveCopy(locale).sharePoster); ui.find(receiveCopy(locale).downloadPoster);
     assert.deepEqual(ui.calls.clipboard, []); assert.equal(ui.calls.auth, 0);
   });
@@ -283,7 +308,7 @@ for (const locale of LOCALES) {
     ui.find(m("Your wallet could not be loaded. Reload this page before sharing a receive link."));
     assert.equal(nodes(ui.tree).some(item => item.type === "QRCodeSVG"), false);
     assert.equal(text(ui.tree).includes(m("Loading receive code…")), false);
-    assert.equal(ui.find(dictionary(locale, "receive.share")).props.disabled, true);
+    assert.equal(ui.find(walletCopy(locale)("Share")).props.disabled, true);
     assert.equal(text(ui.tree).includes(PREVIEW_WALLET.address), false);
     assert.equal(ui.calls.walletReads, 0); assert.equal(ui.calls.handleReads, 0); assert.equal(ui.calls.receiveReads, 1);
     assert.equal(ui.calls.auth, 1); assert.equal(ui.calls.serverWrites, 0);
@@ -295,8 +320,9 @@ for (const locale of LOCALES) {
   });
   test(`${locale}: Activity tabs, empty help and public archive remain localized and separated`, async () => {
     const ui = mount("ActivityScreen", locale); await ui.flush(); ui.find(m("Activity")); ui.find(activityCopyModule.activityCopy(locale)("empty"));
-    ui.click(m("Public proof")); await ui.flush(); ui.find(m("Project receipts, not your transactions.")); ui.find(m("Technical details · all 6 receipts"));
-    assert.equal(nodes(ui.tree).filter(item => String(item.props.href ?? "").includes("/tx/")).length, 10);
+    ui.click(m("Public proof")); await ui.flush(); ui.find(m("Project receipts, not your transactions.")); ui.find(m("Deploy disaster vault"));
+    // Source Activity55: four plain rows, none tappable.
+    assert.equal(nodes(ui.tree).filter(item => String(item.props.href ?? "").includes("/tx/")).length, 0);
     assert.equal(ui.calls.serverWrites, 0);
   });
   test(`${locale}: Paluwagan review/confirm labels retain exact browser-only contributions`, async () => {
@@ -337,4 +363,26 @@ test("Google sign-in from the landing phone frame navigates the top window and r
   assert.equal(ui.calls.oauthOptions[0].skipBrowserRedirect, true);
   assert.deepEqual(ui.calls.topNavigations, ["https://gtfgmlfjvahslxhxomac.supabase.co/auth/v1/authorize?provider=google"]);
   assert.deepEqual(ui.calls.navigations, []);
+});
+
+test("without a Google Web client id Sign in keeps the redirect button exactly; with one it offers it as the fallback", async () => {
+  const plain = mount("SignInScreen", "en", { preview: false, next: "/send" }); await plain.flush();
+  assert.equal(nodes(plain.tree).some(node => node.type === "GoogleSignIn"), false);
+  assert.equal(plain.find("Continue with Google").type, "button");
+
+  const ui = mount("SignInScreen", "en", { preview: false, gis: true, next: "/send?to=receiver" }); await ui.flush();
+  const gis = nodes(ui.tree).find(node => node.type === "GoogleSignIn");
+  assert.ok(gis);
+  assert.equal(gis.props.next, "/send?to=receiver");
+  assert.equal(gis.props.variant, "signin");
+  assert.equal(text((gis.props.fallback as Element).props.children).trim(), "Continue with Google");
+  assert.equal(nodes(ui.tree).some(node => text(node.props.children).trim() === "Continue with Google"), false, "the redirect button is only the fallback");
+  // "Other way to sign in with Google" is the unchanged redirect flow.
+  (gis.props.onRedirect as Handler)(); await ui.flush();
+  assert.equal(ui.calls.oauthOptions.length, 1);
+  assert.equal(ui.calls.oauthOptions[0].redirectTo, "http://localhost:3000/auth/callback");
+  assert.match(ui.calls.cookieValues[0], /^salapi_auth_next=%2Fsend%3Fto%3Dreceiver;/);
+
+  const unsafe = mount("SignInScreen", "en", { preview: false, gis: true, next: "//evil.example" }); await unsafe.flush();
+  assert.equal(nodes(unsafe.tree).find(node => node.type === "GoogleSignIn")!.props.next, "/app");
 });

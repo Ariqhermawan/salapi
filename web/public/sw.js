@@ -1,7 +1,38 @@
 // Minimal, conservative service worker — enables PWA install + an offline
 // fallback without interfering with Next.js RSC/navigation.
-const CACHE = "salapi-v3";
-const ASSETS = ["/icon.svg", "/icon-maskable.svg", "/manifest.webmanifest"];
+const CACHE = "salapi-v4";
+// The offline screen's drawing is cached too, in its Light and Dark files: it is needed exactly when the network is not there.
+const ASSETS = ["/icon.svg", "/icon-maskable.svg", "/manifest.webmanifest", "/illustrations/empty-offline.png", "/illustrations/empty-offline-dark.png"];
+
+// Figma 17 (source `Offline17`), for a page opened with no connection at all. The app's own offline screen covers
+// a page that loses the connection later. Self-contained: no network, no account data. It follows the look chosen in
+// You › Appearance, as the app does: one inline script (the same reading as THEME_BOOT_SCRIPT in lib/ui/theme.ts:
+// localStorage, then the cookie, Light for anyone who never chose, Device read from the phone) sets data-theme before
+// the first paint, and Dark swaps in the dark page, text, browser bar colour and drawing. This Response carries no CSP
+// header, so the script runs; without it the page stays Light.
+const OFFLINE_THEME_SCRIPT =
+  "(function(){try{var k='salapi-theme',s=null;try{s=localStorage.getItem(k)}catch(e){}" +
+  "var m=/(?:^|;\\s*)salapi-theme=([^;]*)/.exec(document.cookie),v=m?m[1].trim():null," +
+  "ok=function(x){return x==='device'||x==='light'||x==='dark'},c=ok(s)?s:ok(v)?v:'light'," +
+  "t=c==='device'?(self.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):c;" +
+  "if(t==='dark'){document.documentElement.setAttribute('data-theme','dark');" +
+  "var b=document.querySelector('meta[name=theme-color]');if(b)b.setAttribute('content','#171717')}}catch(e){}})()";
+const OFFLINE_HTML =
+  "<!doctype html><html lang=en><meta charset=utf-8>" +
+  "<meta name=viewport content='width=device-width,initial-scale=1,viewport-fit=cover'>" +
+  "<meta name=theme-color content='#f7f7f7'><title>Salapi</title>" +
+  "<script>" + OFFLINE_THEME_SCRIPT + "</script>" +
+  "<style>html{color-scheme:light}html,body{height:100%;margin:0}body{display:grid;place-items:center;padding:0 24px;background:#f7f7f7;" +
+  "color:#171717;font:400 16px/24px 'Outfit Variable',Outfit,ui-sans-serif,system-ui,sans-serif;text-align:center}" +
+  "h1{margin:0;font-size:16px;line-height:24px;font-weight:500}p{margin:4px 0 0;color:#5c5c5c;font-size:14px;line-height:20px}" +
+  "a{display:inline-flex;align-items:center;justify-content:center;min-height:52px;margin-top:16px;padding:0 24px;" +
+  "border-radius:999px;background:linear-gradient(180deg,#2547d0,#4d82ff);color:#fff;font-weight:500;text-decoration:none}" +
+  "a:active{scale:.96}" +
+  "html[data-theme=dark]{color-scheme:dark}html[data-theme=dark] body{background:#171717;color:#fff}" +
+  "html[data-theme=dark] p{color:#a3a3a3}html[data-theme=dark] img{content:url('/illustrations/empty-offline-dark.png')}</style>" +
+  "<main><img src='/illustrations/empty-offline.png' width=240 height=240 alt='' style='display:block;margin:0 auto 16px;opacity:.32'>" +
+  "<h1>You're offline</h1><p>Reconnect to use Salapi. Your money is safe on-chain.</p>" +
+  "<a href=''>Try again</a></main></html>";
 
 self.addEventListener("install", (e) => {
   self.skipWaiting();
@@ -65,12 +96,9 @@ self.addEventListener("fetch", (event) => {
     event.respondWith(
       fetch(request).catch(
         () =>
-          new Response(
-            "<!doctype html><meta charset=utf-8><title>Salapi — offline</title>" +
-              "<body style='font-family:system-ui;padding:2rem;text-align:center'>" +
-              "<h1>You're offline</h1><p>Reconnect to use Salapi.</p>",
-            { headers: { "Content-Type": "text/html" } }
-          )
+          new Response(OFFLINE_HTML, {
+            headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" },
+          })
       )
     );
     return;

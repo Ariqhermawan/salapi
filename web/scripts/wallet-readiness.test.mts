@@ -8,6 +8,8 @@ import { Keypair, StrKey } from "@stellar/stellar-sdk";
 import { AuthSessionMissingError, isAuthSessionMissingError } from "@supabase/supabase-js";
 import * as money from "../lib/money.ts";
 import * as feePolicy from "../lib/arisan-funding-fees.ts";
+import * as spendCheck from "../lib/spend-check.ts";
+import * as stellarResultCodes from "../lib/stellar-result-codes.ts";
 
 // Deterministic isolated fixtures only. No request below may use the network.
 const saved = Keypair.fromRawEd25519Seed(Buffer.alloc(32, 1));
@@ -41,34 +43,75 @@ function account(address = saved.publicKey(), balance = "100.0000000") {
 }
 function http(status: number) { return new Response("{}", { status }); }
 
-function network(responses: FixtureResponse[], abortImmediately = false) {
-  const queue = [...responses];
+/** Horizon and Friendbot answers, each in request order. `thenHorizon` answers every Horizon read after the list. */
+type Script = FixtureResponse[] | { horizon: FixtureResponse[]; friendbot?: FixtureResponse[]; thenHorizon?: () => FixtureResponse };
+const HORIZON = "https://horizon-testnet.stellar.org/accounts/";
+const FRIENDBOT = "https://friendbot.stellar.org/?addr=";
+
+/**
+ * Isolated network on a virtual clock: no request leaves the process and no test waits in real time. A plain list
+ * answers requests in order (either host); a script routes Horizon and Friendbot separately. `settle` runs a call,
+ * advancing the clock to the next timer whenever everything else is idle.
+ */
+function network(script: Script, abortImmediately = false) {
+  const routed = !Array.isArray(script);
+  const queue = Array.isArray(script) ? [...script] : [];
+  const horizon = routed ? [...script.horizon] : [];
+  const friendbot = routed ? [...(script.friendbot ?? [])] : [];
   const calls: { url: string; options: RequestInit }[] = [];
   const deadlines: number[] = [];
-  let clears = 0;
+  const timers = new Map<number, { at: number; callback: () => void }>();
+  let clears = 0, now = 1_790_000_000_000, ids = 0;
   const readiness = load<ReadinessApi>("../lib/server/walletReadiness.ts", {
     "@stellar/stellar-sdk": { StrKey }, "@/lib/money": money,
   }, {
+    Date: { now: () => now },
     fetch: async (url: string, options: RequestInit) => {
       calls.push({ url, options });
       assert.ok(options.signal); assert.equal(options.cache, "no-store"); assert.equal(options.redirect, "error");
-      assert.ok(url.startsWith("https://horizon-testnet.stellar.org/accounts/") || url.startsWith("https://friendbot.stellar.org/?addr="));
-      assert.ok(queue.length, `Unexpected request ${url}`);
-      const result = queue.shift()!;
+      assert.ok(url.startsWith(HORIZON) || url.startsWith(FRIENDBOT));
+      let result: FixtureResponse | undefined;
+      if (!routed) { assert.ok(queue.length, `Unexpected request ${url}`); result = queue.shift(); }
+      else if (url.startsWith(FRIENDBOT)) { assert.ok(friendbot.length, `Unexpected Friendbot request ${url}`); result = friendbot.shift(); }
+      else {
+        result = horizon.shift() ?? (!Array.isArray(script) ? script.thenHorizon?.() : undefined);
+        assert.ok(result, `Unexpected Horizon request ${url}`);
+      }
       if (result instanceof Error) throw result;
       if (result === "hang") return new Promise<Response>((_resolve, reject) => {
         options.signal!.addEventListener("abort", () => reject(new Error("Isolated timeout")), { once: true });
       });
-      return result;
+      return result!;
     },
     setTimeout: (callback: () => void, ms: number) => {
       deadlines.push(ms);
-      if (abortImmediately) { queueMicrotask(callback); return 1; }
-      return setTimeout(callback, ms);
+      if (abortImmediately) { queueMicrotask(callback); return 0; }
+      const id = ++ids; timers.set(id, { at: now + ms, callback }); return id;
     },
-    clearTimeout: (timer: ReturnType<typeof setTimeout>) => { clears++; clearTimeout(timer); },
+    clearTimeout: (timer: number) => { clears++; timers.delete(timer); },
   });
-  return { readiness, calls, deadlines, get clears() { return clears; }, get remaining() { return queue.length; } };
+  async function settle<T>(work: Promise<T>): Promise<T> {
+    let done = false;
+    const tracked = work.finally(() => { done = true; });
+    tracked.catch(() => {});
+    const started = now;
+    while (!done) {
+      for (let turn = 0; turn < 25 && !done; turn++) await new Promise(resolve => setImmediate(resolve));
+      if (done) break;
+      const next = [...timers].sort((a, b) => a[1].at - b[1].at)[0];
+      assert.ok(next, "Readiness is waiting on nothing");
+      timers.delete(next[0]); now = Math.max(now, next[1].at); next[1].callback();
+      assert.ok(now - started <= 60_000, "Readiness must stay bounded");
+    }
+    // Let cleanups the call started on its way out (the faucet request it let go) finish first.
+    for (let turn = 0; turn < 5; turn++) await new Promise(resolve => setImmediate(resolve));
+    return tracked;
+  }
+  return { readiness, calls, deadlines, settle,
+    get clears() { return clears; }, get remaining() { return queue.length + horizon.length + friendbot.length; },
+    get now() { return now; }, get pendingTimers() { return timers.size; },
+    horizonReads: () => calls.filter(call => call.url.startsWith(HORIZON)).length,
+    faucetCalls: () => calls.filter(call => call.url.startsWith(FRIENDBOT)) };
 }
 
 test("existing Testnet accounts, including actual zero/low balance, never call Friendbot", async () => {
@@ -80,14 +123,16 @@ test("existing Testnet accounts, including actual zero/low balance, never call F
 });
 
 test("only explicit Horizon404 permits funding, then readiness is confirmed on the same address", async () => {
-  const fixture = network([http(404), http(200), account()]);
-  assert.equal(await fixture.readiness.ensureTestnetAccount(saved.publicKey()), 1_000_000_000n);
+  const fixture = network({ horizon: [http(404), account()], friendbot: [http(200)] });
+  assert.equal(await fixture.settle(fixture.readiness.ensureTestnetAccount(saved.publicKey())), 1_000_000_000n);
   assert.deepEqual(fixture.calls.map(call => call.url), [
     `https://horizon-testnet.stellar.org/accounts/${saved.publicKey()}`,
     `https://friendbot.stellar.org/?addr=${saved.publicKey()}`,
     `https://horizon-testnet.stellar.org/accounts/${saved.publicKey()}`,
   ]);
-  assert.equal(fixture.remaining, 0); assert.equal(fixture.clears, 3); assert.deepEqual(fixture.deadlines, [4000, 4000, 4000]);
+  // Read (4 s), faucet (15 s: it answers only once its transaction is in a ledger), one 1 s pause, read (4 s).
+  assert.equal(fixture.remaining, 0); assert.equal(fixture.clears, 3); assert.deepEqual(fixture.deadlines, [4000, 15000, 1000, 4000]);
+  assert.equal(fixture.pendingTimers, 0);
 });
 
 test("Horizon outages, rejection and malformed successes never authorize funding or fabricate zero", async () => {
@@ -124,7 +169,7 @@ test("stellar native-balance wrapper preserves true zero and propagates missing/
     const fixture = network([response]);
     const stellar = load<{ getNativeBalance(address: string): Promise<bigint> }>("../lib/server/stellar.ts", {
       "@stellar/stellar-sdk": stellarSdk, "@/lib/money": money, "@/lib/local-preview": { isLocalPreview: false },
-      "@/lib/arisan-funding-fees": feePolicy, "@/lib/disaster-v4-contract": { disasterV4ContractId: () => null },
+      "@/lib/stellar-result-codes": stellarResultCodes, "@/lib/arisan-funding-fees": feePolicy, "@/lib/disaster-v4-contract": { disasterV4ContractId: () => null },
       "@/lib/usdc": {
         STELLAR_TESTNET_USDC: { code: "USDC", issuer: "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5" },
         usdcToUnitsExact: () => null,
@@ -140,20 +185,90 @@ test("stellar native-balance wrapper preserves true zero and propagates missing/
 
 test("faucet HTTP rejection or lost result is accepted only after canonical-account verification", async () => {
   for (const result of [http(400), http(429), http(503), new Error("Isolated ambiguous faucet response")]) {
-    const fixture = network([http(404), result, account()]);
-    assert.equal(await fixture.readiness.ensureTestnetAccount(saved.publicKey()), 1_000_000_000n);
+    const fixture = network({ horizon: [http(404), account()], friendbot: [result] });
+    assert.equal(await fixture.settle(fixture.readiness.ensureTestnetAccount(saved.publicKey())), 1_000_000_000n);
     assert.equal(fixture.calls.length, 3);
   }
 });
 
 test("faucet success alone never claims ready, rejected/unconfirmed funding is actionable", async () => {
-  for (const result of [http(200), http(400), http(429), new Error("Isolated faucet timeout")]) {
-    const fixture = network([http(404), result, http(404)]);
-    await assert.rejects(fixture.readiness.ensureTestnetAccount(saved.publicKey()), /funding.*not.*confirmed|funding could not be confirmed/);
-    assert.equal(fixture.calls.length, 3);
+  for (const [result, message] of [[http(200), /funding is not confirmed yet/], [http(400), /funding could not be confirmed/],
+    [http(429), /funding could not be confirmed/], [new Error("Isolated faucet timeout"), /funding could not be confirmed/]] as const) {
+    const fixture = network({ horizon: [http(404)], friendbot: [result], thenHorizon: () => http(404) });
+    await assert.rejects(fixture.settle(fixture.readiness.ensureTestnetAccount(saved.publicKey())), message);
+    assert.equal(fixture.faucetCalls().length, 1, "one faucet request per setup, never a second funding");
   }
-  const fixture = network([http(404), http(200), http(503)]);
-  await assert.rejects(fixture.readiness.ensureTestnetAccount(saved.publicKey()), /balance is unavailable/);
+  const fixture = network({ horizon: [http(404)], friendbot: [http(200)], thenHorizon: () => http(503) });
+  await assert.rejects(fixture.settle(fixture.readiness.ensureTestnetAccount(saved.publicKey())), /balance is unavailable/);
+});
+
+// ── Funding confirmed late (2026-12-04, a new Google account landed on Wallet setup while Friendbot's funding was
+// still closing: its wallet row and funding both succeeded, the single Horizon read 4 s later did not see it yet).
+test("funded late: Horizon is read with backoff until the new account shows up funded", async () => {
+  const fixture = network({ horizon: [http(404), http(404), http(404), http(404), account(saved.publicKey(), "10000.0000000")], friendbot: [http(200)] });
+  const started = fixture.now;
+  assert.equal(await fixture.settle(fixture.readiness.ensureTestnetAccount(saved.publicKey())), 100_000_000_000n);
+  assert.equal(fixture.faucetCalls().length, 1); assert.equal(fixture.horizonReads(), 5);
+  // Pauses of 1, 1, 2 and 2 s: confirmed 6 s after the faucet request, well inside the 20 s budget.
+  assert.equal(fixture.now - started, 6_000);
+  assert.equal(fixture.pendingTimers, 0);
+});
+
+test("Friendbot's own reply timing out is not a failure when the account turns up funded", async () => {
+  const fixture = network({ horizon: [http(404), http(404), http(404), account()], friendbot: ["hang"] });
+  const started = fixture.now;
+  assert.equal(await fixture.settle(fixture.readiness.ensureTestnetAccount(saved.publicKey())), 1_000_000_000n);
+  assert.equal(fixture.now - started, 4_000, "confirmed by Horizon while the faucet reply was still outstanding");
+  const [faucet] = fixture.faucetCalls();
+  assert.equal(faucet.options.signal!.aborted, true, "the outstanding faucet request is let go once Horizon confirms");
+  assert.equal(fixture.pendingTimers, 0);
+
+  // The faucet's own 15 s deadline passing first changes nothing either: reads at 1, 2, 4, 6, 9, 12 and 16 s.
+  let reads = 0;
+  const late = network({ horizon: [http(404)], friendbot: ["hang"], thenHorizon: () => ++reads === 7 ? account() : http(404) });
+  const lateStart = late.now;
+  assert.equal(await late.settle(late.readiness.ensureTestnetAccount(saved.publicKey())), 1_000_000_000n);
+  assert.equal(late.now - lateStart, 16_000);
+  assert.equal(late.faucetCalls().length, 1);
+});
+
+test("truly failing: an account that never shows up stops at the bounded deadline with the existing error", async () => {
+  for (const faucet of ["hang", http(503), new Error("Isolated lost faucet response")] as const) {
+    const fixture = network({ horizon: [http(404)], friendbot: [faucet], thenHorizon: () => http(404) });
+    const started = fixture.now;
+    await assert.rejects(fixture.settle(fixture.readiness.ensureTestnetAccount(saved.publicKey())),
+      /Testnet funding could not be confirmed\. Your wallet address is saved\. Retry wallet setup\./);
+    const waited = fixture.now - started;
+    assert.ok(waited >= 20_000 && waited <= 21_500, `bounded wait, got ${waited} ms`);
+    assert.ok(fixture.horizonReads() <= 12, `backoff, not a hot loop: ${fixture.horizonReads()} reads`);
+    assert.equal(fixture.faucetCalls().length, 1);
+    assert.equal(fixture.pendingTimers, 0);
+  }
+});
+
+test("a definite faucet refusal ends the wait early, after a grace for another setup's funding", async () => {
+  const refused = network({ horizon: [http(404)], friendbot: [http(429)], thenHorizon: () => http(404) });
+  const started = refused.now;
+  await assert.rejects(refused.settle(refused.readiness.ensureTestnetAccount(saved.publicKey())), /funding could not be confirmed/);
+  assert.ok(refused.now - started <= 6_000, `refusal does not hold the person for the whole budget: ${refused.now - started} ms`);
+
+  // "Already funded" (a concurrent or earlier setup of the same address won): confirmed inside the grace.
+  const concurrent = network({ horizon: [http(404), http(404), account()], friendbot: [http(400)] });
+  assert.equal(await concurrent.settle(concurrent.readiness.ensureTestnetAccount(saved.publicKey())), 1_000_000_000n);
+  assert.equal(concurrent.faucetCalls().length, 1);
+});
+
+test("a Horizon outage while funding is in flight is read through, and stays bounded when it lasts", async () => {
+  const blip = network({ horizon: [http(404), http(503), new Error("Isolated reset"), "hang", account()], friendbot: [http(200)] });
+  const started = blip.now;
+  assert.equal(await blip.settle(blip.readiness.ensureTestnetAccount(saved.publicKey())), 1_000_000_000n);
+  assert.ok(blip.now - started <= 20_000);
+
+  const hung = network({ horizon: [http(404)], friendbot: [http(200)], thenHorizon: () => "hang" });
+  const hungStart = hung.now;
+  await assert.rejects(hung.settle(hung.readiness.ensureTestnetAccount(saved.publicKey())), /balance is unavailable/);
+  assert.ok(hung.now - hungStart <= 21_500, `each read has a deadline inside the budget: ${hung.now - hungStart} ms`);
+  assert.equal(hung.pendingTimers, 0);
 });
 
 test("invalid or caller-shaped addresses fail before network access", async () => {
@@ -170,7 +285,7 @@ test("network timeout is bounded and cannot be interpreted as missing/zero", asy
   assert.deepEqual(fixture.deadlines, [4000]); assert.equal(fixture.calls.length, 1); assert.equal(fixture.clears, 1);
 });
 
-function walletFixture(options: { initial?: Row | null; raceWinner?: Row; responses?: FixtureResponse[];
+function walletFixture(options: { initial?: Row | null; raceWinner?: Row; responses?: Script;
   user?: unknown; authError?: Error; authThrows?: Error; clientThrows?: Error;
   configured?: boolean; adminConfigured?: boolean; preview?: boolean; readError?: boolean; saveError?: boolean; demoPublicKey?: string } = {}) {
   let row = options.initial === undefined ? { public_key: saved.publicKey(), secret_cipher: `cipher:${saved.secret()}` } : options.initial;
@@ -232,7 +347,7 @@ test("existing canonical identities/ciphers survive readiness and zero balance w
 
 test("new authenticated wallet is persisted before funding and uses canonical identity", async () => {
   const fixture = walletFixture({ initial: null, responses: [http(404), http(200), account(generated.publicKey())] });
-  const result = await fixture.api.prepareAuthenticatedWallet();
+  const result = await fixture.net.settle(fixture.api.prepareAuthenticatedWallet());
   assert.equal(result.publicKey, generated.publicKey()); assert.equal(fixture.row!.public_key, result.publicKey);
   assert.equal(fixture.calls.mints, 1); assert.equal(fixture.calls.upserts, 1); assert.equal(fixture.calls.reads, 2);
   assert.ok(fixture.net.calls.every(call => call.url.includes(generated.publicKey())));
@@ -241,7 +356,7 @@ test("new authenticated wallet is persisted before funding and uses canonical id
 test("first-use race loser verifies/funds only persisted winner, never discarded key", async () => {
   const fixture = walletFixture({ initial: null, raceWinner: { public_key: winner.publicKey(), secret_cipher: `cipher:${winner.secret()}` },
     responses: [http(404), http(400), account(winner.publicKey())] });
-  assert.equal((await fixture.api.prepareAuthenticatedWallet()).publicKey, winner.publicKey());
+  assert.equal((await fixture.net.settle(fixture.api.prepareAuthenticatedWallet())).publicKey, winner.publicKey());
   assert.ok(fixture.net.calls.every(call => call.url.includes(winner.publicKey())));
   assert.equal(fixture.row!.public_key, winner.publicKey()); assert.equal(fixture.calls.mints, 1);
 });
@@ -256,12 +371,30 @@ test("parallel first-use requests resolve one canonical wallet, not their two ge
 });
 
 test("failed funding retry preserves exact saved key/cipher and does not mint or replace it", async () => {
-  const fixture = walletFixture({ initial: null, responses: [http(404), http(503), http(404), http(404), http(200), account(generated.publicKey())] });
-  await assert.rejects(fixture.api.prepareAuthenticatedWallet(), /funding/);
+  let funded = false;
+  const fixture = walletFixture({ initial: null, responses: { horizon: [http(404)], friendbot: [http(503)],
+    thenHorizon: () => funded ? account(generated.publicKey()) : http(404) } });
+  await assert.rejects(fixture.net.settle(fixture.api.prepareAuthenticatedWallet()), /funding/);
   const preserved = { ...fixture.row! };
-  assert.equal((await fixture.api.prepareAuthenticatedWallet()).publicKey, preserved.public_key);
+  // The faucet's transaction lands after the first setup gave up: a retry reads the same saved address.
+  funded = true;
+  assert.equal((await fixture.net.settle(fixture.api.prepareAuthenticatedWallet())).publicKey, preserved.public_key);
   assert.deepEqual(fixture.row, preserved); assert.equal(fixture.calls.upserts, 1); assert.equal(fixture.calls.mints, 1);
   assert.equal(fixture.calls.encrypted, 1); assert.ok(fixture.net.calls.every(call => call.url.includes(preserved.public_key)));
+  assert.equal(fixture.net.faucetCalls().length, 1, "an account found on retry is never funded again");
+});
+
+test("no duplicate wallet: a user with a saved row whose funding lands late gets that row back, never a new key", async () => {
+  // Sign-in while the faucet is still closing, then the setup screen's check, then a transaction: one row throughout.
+  const existing = { public_key: saved.publicKey(), secret_cipher: `cipher:${saved.secret()}` };
+  let reads = 0;
+  const fixture = walletFixture({ initial: existing, responses: { horizon: [http(404)], friendbot: ["hang"],
+    thenHorizon: () => ++reads >= 3 ? account(saved.publicKey(), "10000.0000000") : http(404) } });
+  for (let attempt = 0; attempt < 3; attempt++)
+    assert.equal((await fixture.net.settle(fixture.api.prepareAuthenticatedWallet())).publicKey, saved.publicKey());
+  assert.deepEqual(fixture.row, existing);
+  assert.equal(fixture.calls.mints, 0); assert.equal(fixture.calls.upserts, 0); assert.equal(fixture.calls.encrypted, 0);
+  assert.equal(fixture.net.faucetCalls().length, 1, "only the first, still-missing read asked the faucet");
 });
 
 test("signed-in getSigner verifies readiness, no false wallet success on Horizon failure", async () => {
@@ -290,7 +423,7 @@ test("confirmed guest balance uses one Horizon read without provisioning a walle
 test("wallet balance snapshot preserves first-use canonical winner and confirmed post-faucet balance", async () => {
   const fixture = walletFixture({ initial: null, raceWinner: { public_key: winner.publicKey(), secret_cipher: `cipher:${winner.secret()}` },
     responses: [http(404), http(200), account(winner.publicKey(), "987.6543210")] });
-  const result = await fixture.api.walletBalanceSnapshot();
+  const result = await fixture.net.settle(fixture.api.walletBalanceSnapshot());
   assert.equal(result.publicKey, winner.publicKey()); assert.equal(result.nativeBalance, 9_876_543_210n);
   assert.equal(fixture.net.calls.length, 3); assert.ok(fixture.net.calls.every(call => call.url.includes(winner.publicKey())));
   assert.equal(fixture.calls.reads, 2); assert.equal(fixture.calls.upserts, 1); assert.equal(fixture.calls.mints, 1);
@@ -366,6 +499,7 @@ function walletStateFixture(options: { wallet?: ReturnType<typeof walletFixture>
     "@/lib/arisan-list": {}, "@/lib/recipient-review": {}, "@/lib/server/xlmDeposit": {},
     "@/lib/server/walletActivity": {}, "@/lib/server/arisanCommitment": {}, "@/lib/server/confirmationIntent": {},
     "@/lib/arisan-gatherings": { validArisanMapsUrl: () => { throw new Error("Unexpected Maps validation in wallet readiness action"); } },
+    "@/lib/spend-check": spendCheck,
     "@/lib/server/accountSpending": { readAccountSpending: async () => { throw new Error("Unexpected spending read in wallet readiness action"); } },
     "@/lib/server/walletUsernameCache": { cacheVerifiedWalletUsername: async () => {} },
     "@stellar/stellar-sdk": { StrKey }, "@/lib/server/arisanAuthorization": { authenticatedArisanWallet: prohibited },
@@ -415,10 +549,10 @@ test("actual walletState action returns expected fault envelope without rejectin
 });
 
 test("actual walletState readiness failure is a structured retry state, never a successful balance", async () => {
-  for (const responses of [[http(503)], [http(404), http(429), http(404)]]) {
+  for (const responses of [[http(503)], { horizon: [http(404)], friendbot: [http(429)], thenHorizon: () => http(404) }] as Script[]) {
     const wallet = walletFixture({ responses });
     const fixture = walletStateFixture({ wallet });
-    const result = await fixture.api.walletState();
+    const result = await wallet.net.settle(fixture.api.walletState());
     assert.deepEqual(JSON.parse(JSON.stringify(result)), { ok: false, error: "Your wallet balance is unavailable." });
     assert.equal(fixture.calls.balances, 0); assert.equal(fixture.calls.submissions, 0);
     assert.equal(wallet.calls.mints, 0); assert.equal(wallet.calls.upserts, 0);

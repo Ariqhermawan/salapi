@@ -9,6 +9,7 @@ import * as activity from "../lib/wallet-activity.ts";
 import * as muxedActivity from "../lib/server/walletActivityMuxed.ts";
 import * as money from "../lib/money.ts";
 import type { WalletActivityItem, WalletActivityPageResult, WalletActivityResult } from "../lib/wallet-activity.ts";
+import * as spendCheck from "../lib/spend-check.ts";
 
 const address = StrKey.encodeEd25519PublicKey(Buffer.alloc(32, 7));
 const other = StrKey.encodeEd25519PublicKey(Buffer.alloc(32, 8));
@@ -250,6 +251,7 @@ test("exported Server Action accepts only the cursor and delegates to the curren
     "@/lib/server/xlmDeposit": forbidden, "@/lib/server/arisanCommitment": forbidden, "@/lib/server/confirmationIntent": forbidden,
     "@/lib/server/walletUsernameCache": { cacheVerifiedWalletUsername: async () => {} },
     "@/lib/arisan-gatherings": { validArisanMapsUrl: () => { throw Error("Unexpected Maps validation in wallet history action"); } },
+    "@/lib/spend-check": spendCheck,
     "@/lib/server/accountSpending": { readAccountSpending: async () => { throw Error("Unexpected spending read in wallet history action"); } },
     "@stellar/stellar-sdk": { StrKey }, "@/lib/server/arisanAuthorization": forbidden,
   });
@@ -268,6 +270,7 @@ test("direct unauthenticated exported Server Action reaches actual authorization
       "@/lib/server/xlmDeposit": forbidden, "@/lib/server/arisanCommitment": forbidden, "@/lib/server/confirmationIntent": forbidden,
       "@/lib/server/walletUsernameCache": { cacheVerifiedWalletUsername: async () => {} },
       "@/lib/arisan-gatherings": { validArisanMapsUrl: () => { throw Error("Unexpected Maps validation in wallet history action"); } },
+      "@/lib/spend-check": spendCheck,
       "@/lib/server/accountSpending": { readAccountSpending: async () => { throw Error("Unexpected spending read in wallet history action"); } },
       "@stellar/stellar-sdk": { StrKey }, "@/lib/server/arisanAuthorization": forbidden,
     });
@@ -287,6 +290,7 @@ test("cookie-switch race binds returned history to server-verified owner B, neve
     "@/lib/server/xlmDeposit": forbidden, "@/lib/server/arisanCommitment": forbidden, "@/lib/server/confirmationIntent": forbidden,
     "@/lib/server/walletUsernameCache": { cacheVerifiedWalletUsername: async () => {} },
     "@/lib/arisan-gatherings": { validArisanMapsUrl: () => { throw Error("Unexpected Maps validation in wallet history action"); } },
+    "@/lib/spend-check": spendCheck,
     "@/lib/server/accountSpending": { readAccountSpending: async () => { throw Error("Unexpected spending read in wallet history action"); } },
     "@stellar/stellar-sdk": { StrKey }, "@/lib/server/arisanAuthorization": forbidden,
   });

@@ -1,11 +1,15 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { myHandle, walletState } from "@/app/actions";
-import { disasterV4State } from "@/app/disaster-v4-actions";
+import { homeWalletOverview } from "@/app/home-read-actions";
+import { readHomeVaultBalance } from "@/lib/home-vault";
 import { requireWalletState } from "@/lib/wallet-state";
-import { readPublicHomeCauses, type HomeCauseCatalog } from "@/lib/home-campaigns";
+import {
+  openHomeCauses, readHomeListedCauses, readHomeRecentDonations, readPublicHomeCauses,
+  type HomeCauseCatalog, type HomeListedCauses, type HomeRecentDonations,
+} from "@/lib/home-campaigns";
 import { isLocalPreview } from "@/lib/local-preview";
+import { whenScreenSettled } from "@/lib/ui/screen-settled";
 import { useAccountPhoto } from "@/components/useAccountPhoto";
 import { supabaseConfigured } from "@/lib/supabase/env";
 import PrototypeHomeScreen, { type PrototypeHomeLiveData } from "@/components/screens/PrototypeHomeScreen";
@@ -23,33 +27,31 @@ function LiveHome() {
   const [walletError, setWalletError] = useState("");
   const [vaultBalanceStroops, setVaultBalanceStroops] = useState<string | null>(null);
   const [vaultLoading, setVaultLoading] = useState(true);
-  const [catalog, setCatalog] = useState<HomeCauseCatalog & { status: "loading" | "ready" | "unavailable" }>({
+  const [catalog, setCatalog] = useState<HomeCauseCatalog & { status: "loading" | "ready" | "unavailable"; listed?: HomeListedCauses }>({
     status: "loading", causes: [], now: "0",
   });
+  // The LIVE strip's donations, kept with the catalog they were read for, so a reloaded catalog never shows old ones.
+  const [recent, setRecent] = useState<{ catalog: HomeCauseCatalog; donations: HomeRecentDonations } | null>(null);
   const walletRequest = useRef(0);
-  const vaultRequest = useRef(0);
+  const vaultRequest = useRef<AbortController | null>(null);
   const catalogRequest = useRef<AbortController | null>(null);
 
+  // Each section reads on its own and fills when its read finishes: the wallet card (one Server Action for balance and
+  // @username), the cause picks and the Vault tile (public GETs). None waits for another.
   const loadWallet = useCallback(async () => {
     const request = ++walletRequest.current;
     setWalletError("");
-    const balance = async () => {
-      try {
-        const state = requireWalletState(await walletState());
-        if (request === walletRequest.current) setWallet(state);
-      } catch {
-        if (request === walletRequest.current) setWalletError("Your wallet balance is unavailable.");
-      }
-    };
-    const identity = async () => {
-      try {
-        const name = await myHandle();
-        if (request === walletRequest.current) setHandle(name);
-      } catch {
-        if (request === walletRequest.current) setHandle(null);
-      }
-    };
-    await Promise.all([balance(), identity()]);
+    try {
+      const { wallet: state, handle: name } = await homeWalletOverview();
+      if (request !== walletRequest.current) return;
+      setHandle(name);
+      try { setWallet(requireWalletState(state)); }
+      catch { setWalletError("Your wallet balance is unavailable."); }
+    } catch {
+      if (request !== walletRequest.current) return;
+      setHandle(null);
+      setWalletError("Your wallet balance is unavailable.");
+    }
   }, []);
 
   const loadCatalog = useCallback(async () => {
@@ -59,22 +61,28 @@ function LiveHome() {
     setCatalog({ status: "loading", causes: [], now: "0" });
     try {
       const result = await readPublicHomeCauses(request.signal);
-      if (!request.signal.aborted) setCatalog({ status: "ready", ...result });
+      // No cause is open for donations: ask the Causes catalog whether any cause is listed at all, so Home says
+      // "none open right now" rather than "no causes yet" while causes wait for proof or payout.
+      const listed: HomeListedCauses = result.causes.length > 0 || openHomeCauses(result).length > 0 ? true
+        : await readHomeListedCauses(request.signal).catch(() => null);
+      if (!request.signal.aborted) setCatalog({ status: "ready", ...result, listed });
     } catch {
       if (!request.signal.aborted) setCatalog({ status: "unavailable", causes: [], now: "0" });
     }
   }, []);
 
   const loadVault = useCallback(async () => {
-    const request = ++vaultRequest.current;
+    vaultRequest.current?.abort();
+    const request = new AbortController();
+    vaultRequest.current = request;
     setVaultLoading(true);
     try {
-      const state = await disasterV4State();
-      if (request === vaultRequest.current) setVaultBalanceStroops(state.ok ? state.status.balance : null);
+      const balance = await readHomeVaultBalance(request.signal);
+      if (!request.signal.aborted) setVaultBalanceStroops(balance);
     } catch {
-      if (request === vaultRequest.current) setVaultBalanceStroops(null);
+      if (!request.signal.aborted) setVaultBalanceStroops(null);
     } finally {
-      if (request === vaultRequest.current) setVaultLoading(false);
+      if (!request.signal.aborted) setVaultLoading(false);
     }
   }, []);
 
@@ -83,10 +91,26 @@ function LiveHome() {
     return () => {
       clearTimeout(task);
       walletRequest.current++;
-      vaultRequest.current++;
+      vaultRequest.current?.abort();
       catalogRequest.current?.abort();
     };
   }, [loadWallet, loadCatalog, loadVault]);
+
+  // The LIVE strip is optional and reads last: only once the picks are drawn and the screen has settled (no section
+  // loading, no response for a second, the browser idle), so it never delays Home's own data. A failed read leaves
+  // the strip out, as the prototype does with no donations.
+  useEffect(() => {
+    if (catalog.status !== "ready") return;
+    const open = openHomeCauses(catalog);
+    if (!open.length) return;
+    const request = new AbortController();
+    const cancel = whenScreenSettled(() => {
+      readHomeRecentDonations(open, request.signal)
+        .then(donations => { if (!request.signal.aborted) setRecent({ catalog, donations }); })
+        .catch(() => { /* No strip. */ });
+    });
+    return () => { cancel(); request.abort(); };
+  }, [catalog]);
 
   return <PrototypeHomeScreen liveData={{
     guest,
@@ -97,6 +121,7 @@ function LiveHome() {
     vaultBalanceStroops,
     vaultLoading,
     catalog,
+    recentDonations: recent?.catalog === catalog ? recent.donations : null,
     onRetryWallet: () => { void loadWallet(); },
     onRetryCatalog: () => { void loadCatalog(); },
   }} />;

@@ -28,7 +28,7 @@ function browserCanvas(context: CanvasRenderingContext2D | null) {
   };
 }
 
-test("receive poster draws the verified QR, full address and Testnet-only warning", async () => {
+test("receive poster draws the verified QR, the full lower-case address and the Testnet-only network line", async () => {
   const calls: { name: string; args: unknown[] }[] = [];
   const context = new Proxy({}, {
     get(_target, key) {
@@ -49,9 +49,13 @@ test("receive poster draws the verified QR, full address and Testnet-only warnin
     assert.equal(image?.args[0], qr);
     const labels = calls.filter(call => call.name === "fillText").map(call => call.args[0]);
     assert.ok(labels.includes("@fixture_user"));
-    assert.ok(labels.includes(address.slice(0, 28)));
-    assert.ok(labels.includes(address.slice(28)));
+    // poster.ts writes the address in full, in lower case, as two halves of a fixed-width face.
+    assert.ok(labels.includes(address.toLowerCase().slice(0, 28)));
+    assert.ok(labels.includes(address.toLowerCase().slice(28)));
     assert.ok(labels.some(label => String(label).includes("Stellar Testnet")));
+    assert.ok(labels.includes(receiveCopy("en").posterNetworkNote));
+    assert.match(receiveCopy("en").posterNetworkNote, /XLM or USDC/);
+    assert.ok(labels.includes(receiveCopy("en").posterEyebrow));
     assert.ok(labels.join(" ").includes(receiveCopy("en").memoPosterNote));
   } finally { env.restore(); }
 });

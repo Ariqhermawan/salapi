@@ -90,7 +90,9 @@
     <div class="device-slot">
       <div class="device">
         <div class="phone">
-          <iframe class="live-app" src="/app" title="Interactive Salapi app preview" loading="eager" referrerpolicy="strict-origin-when-cross-origin" allow="clipboard-write"></iframe>
+          <!-- landing.js loads the app here when the phone is on screen: once on the phone page (at the screen its
+               address names), and on the hero only from 640 px wide, where the hand shows it. -->
+          <iframe class="live-app" data-src="/app" title="Interactive Salapi app preview" loading="eager" referrerpolicy="strict-origin-when-cross-origin" allow="clipboard-write"></iframe>
         </div>
         <span class="device-btn device-btn-action" aria-hidden="true"></span>
         <span class="device-btn device-btn-up" aria-hidden="true"></span>
@@ -156,14 +158,20 @@
           <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M16.0037 9.41421L7.39712 18.0208L5.98291 16.6066L14.5895 8H7.00373V6H18.0037V17H16.0037V9.41421Z"/></svg>
         </a>
       </nav>
-      <section class="lp-stats" aria-label="Salapi in numbers" data-copy-aria="statsLabel">
+      <!-- Real Stellar Testnet counts, filled by landing.js from /api/public/landing-stats. -->
+      <section class="lp-stats" aria-label="Salapi in numbers" data-copy-aria="statsLabel" data-state="loading">
         <dl>
-          <div><dt data-copy="statOrganizers">Registered organizers</dt><dd>128</dd></div>
-          <div><dt data-copy="statCauses">Causes</dt><dd>342</dd></div>
-          <div><dt data-copy="statRaised">Total raised</dt><dd>$186,420</dd></div>
-          <div><dt data-copy="statDonors">Donors</dt><dd>4,816</dd></div>
+          <div data-stat="organizers"><dt data-copy="statOrganizers">Registered organizers</dt><dd>&nbsp;</dd></div>
+          <div data-stat="causes"><dt data-copy="statCauses">Causes</dt><dd>&nbsp;</dd></div>
+          <div data-stat="raised"><dt data-copy="statRaised">Total raised</dt><dd>&nbsp;</dd></div>
+          <div data-stat="donors"><dt data-copy="statDonors">Donors</dt><dd>&nbsp;</dd></div>
         </dl>
-        <p class="lp-stats-note" data-copy="statsNote">Sample figures</p>
+        <!-- The hero's switch from 1280 px wide, beside the hand; narrower, lp.css hides it and the bar's one shows. -->
+        <div class="lp-lang" role="group" aria-label="Language" data-copy-aria="language">
+          <button type="button" lang="en" aria-label="English" aria-pressed="true" data-language="en">EN</button>
+          <button type="button" lang="id" aria-label="Bahasa Indonesia" aria-pressed="false" data-language="id">ID</button>
+          <button type="button" lang="tl" aria-label="Filipino" aria-pressed="false" data-language="tl">PH</button>
+        </div>
       </section>
       <span class="lp-space" aria-hidden="true"></span>
     </section>

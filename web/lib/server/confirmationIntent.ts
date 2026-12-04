@@ -28,16 +28,25 @@ function canonicalExpiry(value: unknown): string {
   return new Date(value).toISOString();
 }
 
-async function confirmationWallet(): Promise<ConfirmationWallet> {
-  const result = await readAccountWallet();
-  if (result.ok) return result;
-  if (result.code === "guest") throw new Error("Sign in with your Salapi account before confirming this transaction.");
-  if (result.code === "no_wallet") throw new Error("Your personal Testnet wallet is not ready. Set it up before confirming a transaction.");
-  throw new Error("Your authenticated wallet could not be verified. No transaction was prepared.");
+/** The guest guard runs on reads as well as on money writes, so a caller that is not confirming a
+ *  transaction passes the sentence that fits its screen. The thrown error carries `code`, so a caller
+ *  can tell "not signed in" apart from a real failure without matching on the sentence. */
+const GUEST_SIGN_IN_MESSAGE = "Sign in with your Salapi account before confirming this transaction.";
+
+function walletError(code: "guest" | "no_wallet" | "unavailable", message: string) {
+  return Object.assign(new Error(message), { code });
 }
 
-export async function getConfirmationWallet(): Promise<ConfirmationWallet> {
-  return confirmationWallet();
+async function confirmationWallet(guestMessage = GUEST_SIGN_IN_MESSAGE): Promise<ConfirmationWallet> {
+  const result = await readAccountWallet();
+  if (result.ok) return result;
+  if (result.code === "guest") throw walletError("guest", guestMessage);
+  if (result.code === "no_wallet") throw walletError("no_wallet", "Your personal Testnet wallet is not ready. Set it up before confirming a transaction.");
+  throw walletError("unavailable", "Your authenticated wallet could not be verified. No transaction was prepared.");
+}
+
+export async function getConfirmationWallet(guestMessage?: string): Promise<ConfirmationWallet> {
+  return confirmationWallet(guestMessage);
 }
 
 export async function createConfirmationIntent(input: {

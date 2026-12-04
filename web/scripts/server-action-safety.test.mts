@@ -12,9 +12,12 @@ import { CURRENCY, formatLocalAmount, pesoFromLocal } from "../lib/ui/currency.t
 import * as stroops from "../lib/format-stroops.ts";
 import { AuthSessionMissingError, isAuthSessionMissingError } from "@supabase/supabase-js";
 import { arisanRoomPage } from "../lib/arisan-list.ts";
-import { Keypair, StrKey } from "@stellar/stellar-sdk";
+import { Keypair, StrKey, xdr } from "@stellar/stellar-sdk";
+import { walletUiModules } from "./wallet-ui-test-stubs.mts";
+import * as spendCheck from "../lib/spend-check.ts";
+import * as stellarResultCodes from "../lib/stellar-result-codes.ts";
 
-type Result = { ok: boolean; error?: string; hash?: string; pending?: boolean; value?: unknown; amountStroops?: string; recipient?: string; feeStroops?: string; link?: string; notificationSaved?: boolean };
+type Result = { ok: boolean; error?: string; hash?: string; pending?: boolean; value?: unknown; amountStroops?: string; recipient?: string; feeStroops?: string; link?: string; notificationSaved?: boolean; code?: string; reason?: string; spendableStroops?: string | null; reserveStroops?: string | null; limitStroops?: string | null };
 type Signer = { publicKey: string; secret: string; demo: boolean };
 type Row = { public_key: string; secret_cipher?: string };
 type Read = { data: Row | null; error?: object | null };
@@ -263,7 +266,7 @@ function stellarSetup(options: { status?: "SUCCESS" | "FAILED" | "NOT_FOUND"; se
       Address: { fromScAddress: () => ({ toString: () => "contract-address-xdr" }) },
       Networks: { TESTNET: "isolated-network" }, BASE_FEE: "100", scValToNative: (value: unknown) => value },
     "@/lib/money": money, "@/lib/local-preview": { isLocalPreview: options.preview ?? false },
-    "@/lib/arisan-funding-fees": feePolicy,
+    "@/lib/stellar-result-codes": stellarResultCodes, "@/lib/arisan-funding-fees": feePolicy,
     "@/lib/disaster-v4-contract": { disasterV4ContractId: () => null },
     "@/lib/usdc": {
       STELLAR_TESTNET_USDC: { code: "USDC", issuer: "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5" },
@@ -330,7 +333,7 @@ test("prepared signing rechecks Testnet, exact call arguments, expiry and review
   }
 });
 
-function actionsSetup(options: { result?: Result; preview?: boolean; reveal?: boolean; viewer?: string | null; viewerResolver?: () => Promise<string | null>; members?: string[]; roomByCode?: number; recipient?: string; signerPublicKey?: string; availableStroops?: string; prototypeToken?: string; v42Contract?: string | null } = {}) {
+function actionsSetup(options: { result?: Result; preview?: boolean; reveal?: boolean; viewer?: string | null; viewerResolver?: () => Promise<string | null>; members?: string[]; roomByCode?: number; recipient?: string; signerPublicKey?: string; availableStroops?: string; nativeStroops?: string; spendingSequence?: string[]; spendingUnavailable?: boolean; prototypeToken?: string; v42Contract?: string | null; demoSigner?: boolean; supabase?: boolean } = {}) {
   const calls = { signers: 0, sends: 0, status: 0, transferArgs: null as unknown[] | null,
     intentCreates: 0, intentConsumes: 0, prepared: 0, preparedSubmissions: 0,
     preparedXdr: null as string | null, preparedArgs: null as unknown[] | null, submittedArgs: null as unknown[] | null,
@@ -384,7 +387,7 @@ function actionsSetup(options: { result?: Result; preview?: boolean; reveal?: bo
       },
       submittedTransactionStatus: async () => { calls.status++; return options.result ?? { ok: false, pending: true, hash, error: "Isolated unknown" }; } },
     "@/lib/server/userWallet": {
-      getSigner: async () => { calls.signers++; return { publicKey: "sender-public", secret: "isolated-secret", demo: false }; },
+      getSigner: async () => { calls.signers++; return { publicKey: "sender-public", secret: "isolated-secret", demo: options.demoSigner ?? false }; },
       getAuthenticatedSigner: async (expectedOwnerId?: string) => { if (expectedOwnerId !== undefined) assert.equal(expectedOwnerId, ownerId); calls.signers++; return { publicKey: options.signerPublicKey ?? arisanSender, secret: "isolated-authenticated-secret", demo: false }; },
       currentArisanPublicKey: options.viewerResolver ?? (async () => options.viewer === undefined ? "sender-public" : options.viewer),
     },
@@ -404,10 +407,18 @@ function actionsSetup(options: { result?: Result; preview?: boolean; reveal?: bo
       },
       cancelConfirmationIntent: async () => true,
     },
-    "@/lib/server/accountSpending": { readAccountSpending: async () => { calls.spendingReads++; return { ok: true, ownerId, balance: { availableStroops: options.availableStroops ?? "999999999999999999" } }; } },
+    "@/lib/server/accountSpending": { readAccountSpending: async () => {
+      calls.spendingReads++;
+      if (options.spendingUnavailable) return { ok: false, ownerId, code: "unavailable" };
+      // A later read (after a failed submit) may see a lower balance: the fee was charged.
+      const available = options.spendingSequence?.[calls.spendingReads - 1] ?? options.availableStroops ?? "999999999999999999";
+      return { ok: true, ownerId, balance: { availableStroops: available,
+        nativeStroops: options.nativeStroops ?? available, reserveStroops: "10000000", liabilitiesStroops: "0" } }; } },
+    "@/lib/spend-check": spendCheck,
     "@/lib/server/arisanGatherings": { saveArisanGathering: async () => ({ ok: true }), notifyArisanScheduleUpdate: async () => ({ ok: true, notifiedMembers: 2 }) },
-    "@/lib/money": money, "@/lib/arisan-gatherings": { validArisanMapsUrl: () => true }, "./disaster-actions": {}, "@/lib/supabase/env": {}, "@/lib/supabase/admin": {},
-    "@/lib/local-preview": { isLocalPreview: options.preview ?? false }, "@/lib/arisan-list": { arisanRoomPage },
+    "@/lib/money": money, "@/lib/arisan-gatherings": { validArisanMapsUrl: () => true }, "./disaster-actions": {}, "@/lib/supabase/env": { supabaseConfigured: () => options.supabase ?? true }, "@/lib/supabase/admin": {},
+    // Arisan open reproduces the dormant create/join path; production closes it (3 Dec 2026).
+    "@/lib/local-preview": { isLocalPreview: options.preview ?? false, arisanNewRoomsOpen: true }, "@/lib/arisan-list": { arisanRoomPage },
     "@/lib/recipient-review": { ...recipientReview, recipientReviewError: (resolved: string, expected?: string) => expected !== undefined && resolved !== expected ? "Recipient changed" : null },
     "@/lib/server/arisanCommitment": { deriveArisanSecret: () => new Uint8Array(32), createArisanCommitment: () => new Uint8Array(32) },
     "@/lib/server/xlmDeposit": {},
@@ -416,11 +427,87 @@ function actionsSetup(options: { result?: Result; preview?: boolean; reveal?: bo
   const api = moduleFrom<Record<string, (...args: unknown[]) => Promise<Result>>>(actionsCode, dependencies, { crypto: { getRandomValues: (value: Uint8Array) => value.fill(2), randomUUID: () => "11111111-1111-4111-8111-111111111111" } });
   return { api, calls, setRecipient: (value: string) => { currentRecipient = value; } };
 }
+test("a visitor without a session never registers or renames a username on the shared demo signer", async () => {
+  const { api, calls } = actionsSetup({ result: { ok: true, hash }, demoSigner: true });
+  for (const method of ["registerUsername", "renameUsername"]) {
+    const result = await api[method]("jamal_r");
+    assert.equal(result.ok, false, method); assert.equal(result.error, "Sign in to claim a username.", method);
+  }
+  assert.equal(calls.sends, 0); assert.deepEqual(calls.usernameCache, []);
+  // Only a deployment without accounts (offline demo) keeps the demo signer's username path.
+  const offline = actionsSetup({ result: { ok: true, hash }, demoSigner: true, supabase: false });
+  assert.equal((await offline.api.registerUsername("jamal_r")).ok, true);
+});
 test("confirmed username claims and renames refresh the suggestion cache", async () => {
   const { api, calls } = actionsSetup({ result: { ok: true, hash } });
   await api.registerUsername("jamal_r");
   await api.renameUsername("jamal_s");
   assert.deepEqual(calls.usernameCache, [["sender-public", "jamal_r"], ["sender-public", "jamal_s"]]);
+});
+test("Send review refuses an amount over the spendable balance with a typed code, before and after the network fee", async () => {
+  const recipient = Keypair.fromRawEd25519Seed(Buffer.alloc(32, 36)).publicKey();
+  // Over everything the wallet holds: a balance shortfall, refused before the network is asked to simulate.
+  const over = actionsSetup({ recipient, availableStroops: "1000", nativeStroops: "10001000" });
+  const balance = await over.api.prepareUsernameSend("jamamam", "20000000", recipient);
+  assert.equal(balance.ok, false); assert.equal(balance.code, "insufficient_balance"); assert.equal(balance.reason, "balance");
+  assert.equal(balance.spendableStroops, "1000"); assert.equal(over.calls.prepared, 0); assert.equal(over.calls.intentCreates, 0);
+  // Enough in total, but Stellar's reserve keeps it out of reach.
+  const reserve = actionsSetup({ recipient, availableStroops: "1000", nativeStroops: "10001000" });
+  const kept = await reserve.api.prepareUsernameSend("jamamam", "5000", recipient);
+  assert.equal(kept.code, "insufficient_balance"); assert.equal(kept.reason, "reserve"); assert.equal(kept.reserveStroops, "10000000");
+  // The amount fits but the amount plus the 100-stroop fee does not: refused after prepare, with no intent saved.
+  const fee = actionsSetup({ recipient, availableStroops: "1000", nativeStroops: "1000" });
+  const withFee = await fee.api.prepareUsernameSend("jamamam", "950", recipient);
+  assert.equal(withFee.code, "insufficient_balance"); assert.equal(fee.calls.prepared, 1); assert.equal(fee.calls.intentCreates, 0);
+  // It is the fee that does not fit: named, with a limit below the amount refused.
+  assert.equal(withFee.reason, "fee"); assert.equal(withFee.feeStroops, "100"); assert.equal(withFee.limitStroops, "900");
+  // Exactly the amount plus the fee fits.
+  const exact = actionsSetup({ recipient, availableStroops: "1050", nativeStroops: "1050" });
+  assert.equal((await exact.api.prepareUsernameSend("jamamam", "950", recipient)).ok, true);
+});
+/** A decoded Stellar result, as lib/server/stellar.ts turns it into text: result-code names, never XDR. */
+function failedSubmission(result: xdr.TransactionResultResult, verb = "failed") {
+  const decoded = new xdr.TransactionResult({ feeCharged: 100n, result, ext: xdr.TransactionResultExt.v0() });
+  return `Transaction ${verb} on Testnet (${stellarResultCodes.transactionResultCodes(decoded).join(", ")}). hash=${hash}`;
+}
+test("a Send rejected for its balance at submit says so in words, from the decoded result or a fresh balance read", async () => {
+  const recipient = Keypair.fromRawEd25519Seed(Buffer.alloc(32, 36)).publicKey();
+  const trapped = xdr.OperationResult.opInner(xdr.OperationResultTr.invokeHostFunction(xdr.InvokeHostFunctionResult.invokeHostFunctionTrapped()));
+  // The network said so: txInsufficientBalance (also inside a fee bump).
+  const innerShort = xdr.TransactionResultResult.txFeeBumpInnerFailed(new xdr.InnerTransactionResultPair({ transactionHash: Buffer.alloc(32),
+    result: new xdr.InnerTransactionResult({ feeCharged: 100n, result: xdr.InnerTransactionResultResult.txInsufficientBalance(), ext: xdr.InnerTransactionResultExt.v0() }) }));
+  for (const error of [failedSubmission(xdr.TransactionResultResult.txInsufficientBalance(), "rejected by"), failedSubmission(innerShort)]) {
+    const { api } = actionsSetup({ recipient, result: { ok: false, error } });
+    assert.equal((await api.prepareUsernameSend("jamamam", "100", recipient)).ok, true);
+    const result = await api.confirmUsernameSend("11111111-1111-4111-8111-111111111111");
+    assert.equal(result.ok, false); assert.equal(result.code, "insufficient_balance");
+    assert.equal(result.error, "Your balance was too low when this was submitted. Nothing was moved.");
+    assert.doesNotMatch(JSON.stringify(result), /resultXdr|tx[A-Z]|op_|invokeHostFunction/);
+  }
+  // A Soroban balance failure arrives as a trapped call: the balance read after it decides, with today's limit.
+  const dropped = actionsSetup({ recipient, result: { ok: false, error: failedSubmission(xdr.TransactionResultResult.txFailed([trapped])) },
+    spendingSequence: ["1000", "150"] });
+  assert.equal((await dropped.api.prepareUsernameSend("jamamam", "100", recipient)).ok, true);
+  const trappedShort = await dropped.api.confirmUsernameSend("11111111-1111-4111-8111-111111111111");
+  assert.equal(trappedShort.code, "insufficient_balance"); assert.equal(trappedShort.reason, "fee");
+  assert.equal(trappedShort.limitStroops, "50"); assert.equal(trappedShort.spendableStroops, "150");
+  // A trapped call while the balance still fits is not a balance answer, and shows no network code.
+  const other = actionsSetup({ recipient, result: { ok: false, error: failedSubmission(xdr.TransactionResultResult.txFailed([trapped])) } });
+  await other.api.prepareUsernameSend("jamamam", "100", recipient);
+  const rejected = await other.api.confirmUsernameSend("11111111-1111-4111-8111-111111111111");
+  assert.equal(rejected.code, undefined);
+  assert.equal(rejected.error, "Stellar Testnet did not accept this transaction. Review it and try again.");
+  const lowFee = actionsSetup({ recipient, result: { ok: false, error: failedSubmission(xdr.TransactionResultResult.txInsufficientFee(), "rejected by") } });
+  await lowFee.api.prepareUsernameSend("jamamam", "100", recipient);
+  assert.equal((await lowFee.api.confirmUsernameSend("11111111-1111-4111-8111-111111111111")).error, "The Stellar network fee was too low. Nothing was moved; review it again.");
+});
+test("Send review answers an unreadable balance with a typed code, not a recipient error", async () => {
+  const recipient = Keypair.fromRawEd25519Seed(Buffer.alloc(32, 36)).publicKey();
+  const { api, calls } = actionsSetup({ recipient, spendingUnavailable: true });
+  const result = await api.prepareUsernameSend("jamamam", "100", recipient);
+  assert.equal(result.ok, false); assert.equal(result.code, "balance_unavailable");
+  assert.equal(result.error, "Your available balance could not be confirmed. No transfer was prepared.");
+  assert.equal(calls.prepared, 0); assert.equal(calls.intentCreates, 0);
 });
 test("Send review prepares one exact transaction without signing and rejects recipient rebinding", async () => {
   const recipient = Keypair.fromRawEd25519Seed(Buffer.alloc(32, 36)).publicKey();
@@ -645,7 +732,8 @@ function sendSetup(options: { storage?: Map<string, string>; unavailable?: boole
     "@/lib/ui/useGoBack": { useGoBack: () => () => {} }, "@/lib/ui/currency": { CURRENCY, formatLocalAmount, pesoFromLocal }, "@/lib/money": money, "@/lib/format-stroops": stroops,
     "@/lib/local-preview": { isLocalPreview: preview, PREVIEW_WALLET: { handle: "ariqhermawan", address: "preview-public" }, localPreviewUsername: () => "ariqhermawan", previewUsdcBalanceCents: () => 241_226 },
     "@/lib/local-preview-history": { recordPreviewTransfer: () => { calls.localRecords++; return {}; } },
-    "@/lib/ui/recent-send-recipients": { listRecentSendRecipients: () => [], rememberRecentSendRecipient() {} },
+    "@/lib/ui/recent-send-recipients": { listRecentSendRecipients: () => [], listRecentSendRecipientWallets: () => ({}), rememberRecentSendRecipient() {} },
+    ...walletUiModules(),
     "@/app/actions": { myHandle: async () => "sender", registerUsername: async () => { throw Error("Unexpected registration"); },
       lookupRecipient: async (username: string) => ({ ok: true, username, address: "recipient-public" }),
       prepareUsernameSend: async (username: string, amountStroops: string, address: string) => ({ ok: true, intentId: "11111111-1111-4111-8111-111111111111", username, recipient: address, amountStroops, feeStroops: "100", expiresAt: "2099-01-01T00:00:00.000Z" }),
@@ -654,7 +742,8 @@ function sendSetup(options: { storage?: Map<string, string>; unavailable?: boole
       checkSubmittedTransfer: async (value: string) => { calls.statuses++; assert.equal(value, hash); if (options.status === "throw") throw Error("Isolated read error"); return options.status ?? { ok: false, pending: true, hash, error: "Still unknown" }; },
     },
   }, { AbortController, AbortSignal, URLSearchParams, fetch: async (input: string) => {
-    if (input.startsWith("/api/transfers/recipient-suggestions?")) return { ok: true, json: async () => ({ suggestions: [] }) };
+    // The verified prefix list knows the typed recipient exactly, as Review needs (Send46.tsx: a known person).
+    if (input.startsWith("/api/transfers/recipient-suggestions?")) return { ok: true, json: async () => ({ ok: true, suggestions: [{ username: new URLSearchParams(input.split("?")[1]).get("prefix"), wallet: arisanSender }] }) };
     if (input.startsWith("/api/transfers/recipient-identity?")) return { ok: true, json: async () => ({ profile: null }) };
     throw new Error("No external request is authorized");
   }, window: {}, sessionStorage: {
@@ -664,13 +753,15 @@ function sendSetup(options: { storage?: Map<string, string>; unavailable?: boole
   } });
   function render() { cursor = 0; return component.default({ initialTo: "jamamam" }); }
   let tree = render(); for (const effect of effects.splice(0)) effect(); tree = render();
-  async function settle() { while (transitions.length) await Promise.all(transitions.splice(0)); await Promise.resolve(); tree = render(); }
-  function button(label: string) { return nodes(tree).find(n => n.type === "Btn" && text(n) === label); }
+  async function settle() { while (transitions.length) await Promise.all(transitions.splice(0)); await new Promise(resolve => setImmediate(resolve)); tree = render(); }
+  // The kit's Btn and the v4.2 WalletButton are both buttons; the receipt's Share and Done are its own props.
+  function button(label: string) { return nodes(tree).find(n => (n.type === "Btn" || n.type === "WalletButton") && text(n) === label); }
   return { calls, storage, get tree() { return tree; }, button, settle,
     begin(handler: () => void) { handler(); tree = render(); },
     async invoke(handler: () => void) { handler(); await settle(); },
-    async click(label: string) { const current = button(label); assert.ok(current, `Missing button ${label}`); (current.props.onClick as () => void)(); await settle(); },
-    amount(value: string) { const input = nodes(tree).find(n => n.props.id === "send-amount"); assert.ok(input); (input.props.onChange as (event: unknown) => void)({ target: { value } }); tree = render(); },
+    async click(label: string) { await settle(); const current = button(label); assert.ok(current, `Missing button ${label}`); (current.props.onClick as () => void)(); await settle(); },
+    // The v4.2 AmountCard reports its text; a plain input reports an event.
+    amount(value: string) { const input = nodes(tree).find(n => n.props.id === "send-amount"); assert.ok(input); (input.props.onChange as (event: unknown) => void)(input.type === "AmountCard" ? value : { target: { value } }); tree = render(); },
   };
 }
 
@@ -694,13 +785,14 @@ test("status checks never transfer and unknown or unavailable results keep Send 
 test("confirmed success removes the lock and shows generic receipt without trusting stored amount or recipient", async () => {
   const screen = sendSetup({ storage: new Map([[unresolvedKey, hash]]), status: { ok: true, hash, link: `https://stellar.expert/explorer/testnet/tx/${hash}` } as Result });
   await screen.click("Check submitted transaction"); assert.equal(screen.storage.has(unresolvedKey), false); assert.equal(screen.calls.transfers, 0);
-  assert.ok(screen.button("Share")); assert.ok(screen.button("Done")); assert.match(text(screen.tree), /No new transfer was submitted by this check/);
+  const receipt = nodes(screen.tree).find(n => n.type === "WalletReceipt");
+  assert.ok(receipt); assert.equal(receipt.props.shareLabel, "Share"); assert.equal(receipt.props.doneLabel, "Done"); assert.match(text(screen.tree), /No new transfer was submitted by this check/);
   assert.doesNotMatch(text(screen.tree), /To@jamamam/);
 });
 test("confirmed failure clears the lock and unlocks amount entry instead of showing success", async () => {
   const screen = sendSetup({ storage: new Map([[unresolvedKey, hash]]), status: { ok: false, error: "Confirmed Testnet failure" } });
   await screen.click("Check submitted transaction"); assert.equal(screen.storage.has(unresolvedKey), false); assert.ok(screen.button("Review transfer"));
-  assert.equal(nodes(screen.tree).some(n => n.type === "SuccessMotion"), false); assert.equal(screen.calls.transfers, 0);
+  assert.equal(nodes(screen.tree).some(n => n.type === "SuccessMotion" || n.type === "WalletReceipt"), false); assert.equal(screen.calls.transfers, 0);
 });
 test("lost action response leaves a session marker with no fabricated hash or retry control", async () => {
   const screen = sendSetup({ transfer: "throw" }); screen.amount("100"); await screen.click("Review transfer"); await screen.click("Send");
@@ -713,7 +805,7 @@ test("Send fails before submission when session retention is unavailable", async
 });
 test("definitive Send failures clear the marker and remain retryable without saved-success claims", async () => {
   const screen = sendSetup({ transfer: { ok: false, error: "Definitive rejection" } }); screen.amount("100"); await screen.click("Review transfer"); await screen.click("Send");
-  assert.equal(screen.storage.has(unresolvedKey), false); assert.ok(screen.button("Review transfer")); assert.equal(nodes(screen.tree).some(n => n.type === "SuccessMotion"), false);
+  assert.equal(screen.storage.has(unresolvedKey), false); assert.ok(screen.button("Review transfer")); assert.equal(nodes(screen.tree).some(n => n.type === "SuccessMotion" || n.type === "WalletReceipt"), false);
 });
 test("local preview ignores real unresolved markers and performs no status lookup or marker write", async () => {
   const screen = sendSetup({ preview: true, storage: new Map([[unresolvedKey, otherHash]]) }); screen.amount("100"); await screen.click("Review transfer"); await screen.click("Confirm local demo");
@@ -728,18 +820,20 @@ test("an in-flight transfer animates waiting, blocks a duplicate, and shows succ
   screen.begin(submit);
   const wait = nodes(screen.tree).find(n => n.props.role === "status" && /Sending/.test(text(n)));
   assert.ok(wait); assert.match(text(wait), /Keep this page open/);
-  assert.equal(nodes(screen.tree).some(n => n.type === "SuccessMotion"), false);
+  assert.ok(nodes(wait).some(n => n.type === "SendingMark")); assert.ok(nodes(wait).some(n => n.type === "SendingDots"));
+  assert.equal(nodes(screen.tree).some(n => n.type === "SuccessMotion" || n.type === "WalletReceipt"), false);
   assert.equal(screen.storage.get(unresolvedKey), "unknown");
   assert.equal(screen.button("Send"), undefined);
   screen.begin(submit); assert.equal(screen.calls.transfers, 1);
   confirm({ ok: true, link: `https://stellar.expert/explorer/testnet/tx/${hash}`, to: "recipient-public", amountStroops: "153846154" } as Result);
   await screen.settle();
   assert.equal(nodes(screen.tree).some(n => n.type === "TransferMotion"), false);
-  const success = nodes(screen.tree).find(n => n.type === "SuccessMotion");
-  assert.ok(success); assert.equal(success.props.variant, "transfer");
+  // The v4.2 success screen (ReceiptView success mode): heading, rows, Share and Done.
+  const success = nodes(screen.tree).find(n => n.type === "WalletReceipt");
+  assert.ok(success); assert.equal(success.props.shareLabel, "Share"); assert.equal(success.props.doneLabel, "Done");
   assert.equal(screen.storage.has(unresolvedKey), false);
   assert.match(text(screen.tree), /15\.3846154\s*Testnet XLM/);
-  assert.ok(screen.button("Share")); assert.ok(screen.button("Done")); assert.equal(screen.calls.transfers, 1);
+  assert.ok(nodes(screen.tree).some(n => n.type === "ReceiptRoute")); assert.equal(screen.calls.transfers, 1);
 });
 
 test("a pending result or lost response stops waiting without ever showing a successful animation", async () => {
@@ -752,7 +846,7 @@ test("a pending result or lost response stops waiting without ever showing a suc
     screen.begin(submit);
     if (outcome !== "throw") complete(outcome);
     await screen.settle();
-    assert.equal(nodes(screen.tree).some(n => n.type === "TransferMotion" || n.type === "SuccessMotion"), false);
+    assert.equal(nodes(screen.tree).some(n => n.type === "TransferMotion" || n.type === "SuccessMotion" || n.type === "WalletReceipt"), false);
     assert.equal(screen.button("Send"), undefined);
     assert.equal(screen.storage.get(unresolvedKey), outcome === "throw" ? "unknown" : hash);
     screen.begin(submit); assert.equal(screen.calls.transfers, 1);
@@ -766,17 +860,19 @@ test("status reconciliation animates a read-only check, not a new transfer", asy
   const check = screen.button("Check submitted transaction")!.props.onClick as () => void;
   screen.begin(check);
   assert.equal(nodes(screen.tree).find(n => n.type === "TransferMotion")?.props.title, "Checking the original transaction…");
-  assert.equal(nodes(screen.tree).some(n => n.type === "SuccessMotion"), false);
+  assert.equal(nodes(screen.tree).some(n => n.type === "SuccessMotion" || n.type === "WalletReceipt"), false);
   screen.begin(check); assert.equal(screen.calls.statuses, 1); assert.equal(screen.calls.transfers, 0);
   complete({ ok: true, link: `https://stellar.expert/explorer/testnet/tx/${hash}` } as Result);
   await screen.settle();
-  assert.equal(nodes(screen.tree).some(n => n.type === "SuccessMotion"), true);
-  assert.ok(screen.button("Share")); assert.ok(screen.button("Done")); assert.equal(screen.calls.transfers, 0);
+  const receipt = nodes(screen.tree).find(n => n.type === "WalletReceipt");
+  assert.ok(receipt); assert.equal(receipt.props.shareLabel, "Share"); assert.equal(receipt.props.doneLabel, "Done"); assert.equal(screen.calls.transfers, 0);
 });
 
 test("transfer motion remains semantic and honors reduced motion without hiding confirmation", () => {
   const sendSource = readFileSync(new URL("../components/screens/SendScreen.tsx", import.meta.url), "utf8");
   const sendCss = readFileSync(new URL("../components/screens/SendRevamp.module.css", import.meta.url), "utf8");
+  const sendingSource = readFileSync(new URL("../components/wallet/SendingMark.tsx", import.meta.url), "utf8");
+  const sendingCss = readFileSync(new URL("../components/wallet/SendingMark.module.css", import.meta.url), "utf8");
   const pendingSource = readFileSync(new URL("../components/ui/TransferMotion.tsx", import.meta.url), "utf8");
   const pendingCss = readFileSync(new URL("../components/ui/TransferMotion.module.css", import.meta.url), "utf8");
   const successSource = readFileSync(new URL("../components/ui/SuccessMotion.tsx", import.meta.url), "utf8");
@@ -784,7 +880,10 @@ test("transfer motion remains semantic and honors reduced motion without hiding 
   assert.match(pendingSource, /role="status" aria-live="polite"/);
   assert.match(pendingCss, /prefers-reduced-motion:reduce/); assert.match(successCss, /prefers-reduced-motion:reduce/);
   assert.match(sendSource, /role="status" aria-live="polite" aria-atomic="true"/);
-  assert.match(sendSource, /sending\.gif/); assert.match(sendSource, /sending-still\.png/);
+  // The Sending mark (src/components/SendingMark.tsx) carries the plane and its still drawing for reduced motion.
+  assert.match(sendSource, /<SendingMark \/>/); assert.match(sendSource, /<SendingDots \/>/);
+  assert.match(sendingSource, /sending\.gif/); assert.match(sendingSource, /sending-still\.png/);
+  assert.match(sendingSource, /prefers-reduced-motion: reduce/); assert.match(sendingCss, /prefers-reduced-motion: reduce/);
   assert.match(sendCss, /prefers-reduced-motion/);
   assert.match(successSource, /role="status"/); assert.match(successCss, /stroke-dashoffset:0/);
   assert.doesNotMatch(pendingSource + successSource, /setTimeout|setInterval/);

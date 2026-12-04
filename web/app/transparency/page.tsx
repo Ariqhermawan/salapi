@@ -1,11 +1,7 @@
-import TransparencyScreen from "@/components/screens/TransparencyScreen";
+import { redirect } from "next/navigation";
 
-export const metadata = {
-  title: "Disaster Relief, Public Transparency · Salapi",
-  description:
-    "Every peso in the Salapi disaster-relief pool, traceable on Stellar.",
-};
-
+// One Disaster Vault route (source has no /transparency). Older "Public proof"
+// links land on the Vault, which lights the Home tab like the source.
 export default function TransparencyPage() {
-  return <TransparencyScreen />;
+  redirect("/vault");
 }

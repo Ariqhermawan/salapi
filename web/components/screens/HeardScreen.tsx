@@ -1,45 +1,74 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
-import Image from "next/image";
-import Link from "next/link";
+import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
+import { RiArrowRightSLine, RiInformationFill } from "@remixicon/react";
 import { submitSignupSource } from "@/app/referral-actions";
+import { lookupReferralCode } from "@/app/you/heard/actions";
 import { useT } from "@/components/I18nProvider";
-import { Btn } from "@/components/ui/kit";
 import { signupSourceCopy } from "@/lib/i18n/signup-source";
+import { entryCopy } from "@/lib/i18n/home-entry";
 import { SIGNUP_SOURCE_CHOICES, referralCode, type SignupSourceChoice } from "@/lib/referral";
 import type { readSignupSource } from "@/lib/server/referrals";
-import styles from "./InviteScreen.module.css";
+import styles from "./EntryFlow.module.css";
 
+type CodeCheck = { code: string; result: "checking" | "unknown" | "unavailable" | { username: string | null } };
+/** A code is read in two groups of four. */
+const grouped = (code: string) => code.replace(/^(.{4})(.+)$/, "$1 $2");
+
+/** Figma v4.2 · 02 How did you hear, 02b with a referral code (source `Referral.tsx`, `Heard02`). Asked once, after
+ *  the first sign-in, and never after a referral link, which answers it by itself. The code is checked as it is
+ *  typed; "Continue" goes on to the screen the sign-in was for. Opened again, it shows the answer already given. */
 export default function HeardScreen({ signup, destination }: {
   signup: Awaited<ReturnType<typeof readSignupSource>>;
   destination: string;
 }) {
   const router = useRouter();
-  const { locale, t } = useT();
+  const { locale } = useT();
   const c = signupSourceCopy[locale];
-  const [choice, setChoice] = useState<SignupSourceChoice | null>(null);
-  const [code, setCode] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<"invalid" | "unavailable" | null>(null);
+  const e = (phrase: Parameters<typeof entryCopy>[1], vars?: Record<string, string>) => entryCopy(locale, phrase, vars);
   const source = signup.status === "ready" ? signup.source : null;
+  const saved: SignupSourceChoice | null = source === "invite_link" ? "referral" : source && source !== "unanswered" ? source : null;
   const preview = signup.status === "preview";
   const canAnswer = source === "unanswered";
-  const groupedCode = code.replace(/^(.{4})(.+)$/, "$1 $2");
-  const codeInvalid = error === "invalid" || (code.length === 8 && !referralCode(code));
+  const [choice, setChoice] = useState<SignupSourceChoice | null>(saved);
+  const [text, setText] = useState("");
+  const [check, setCheck] = useState<CodeCheck | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<"invalid" | "unavailable" | null>(null);
+  const [layer, setLayer] = useState<HTMLElement | null>(null);
+  useEffect(() => { setLayer(document.getElementById("phone-layer")); }, []);
 
-  async function continueToApp(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!canAnswer || !choice || busy) return;
-    setBusy(true);
-    setError(null);
+  const code = text.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 8);
+  const full = code.length === 8 ? referralCode(code) : null;
+  // A full code is looked up as it is typed; the answer shows under the field (source 02b).
+  useEffect(() => {
+    if (!canAnswer || choice !== "referral" || !full) return;
+    let alive = true;
+    setCheck({ code: full, result: "checking" });
+    const timer = window.setTimeout(() => {
+      void lookupReferralCode(full).then(result => {
+        if (alive) setCheck({ code: full, result: result.status === "found" ? { username: result.username } : result.status });
+      }, () => { if (alive) setCheck({ code: full, result: "unavailable" }); });
+    }, 250);
+    return () => { alive = false; window.clearTimeout(timer); };
+  }, [canAnswer, choice, full]);
+  const lookup = check && check.code === full ? check.result : null;
+  // The code is optional. A full code that no one has is the only mistake; a shorter one is still being typed.
+  const unknown = choice === "referral" && code.length === 8 && (!full || lookup === "unknown" || error === "invalid");
+  const partial = choice === "referral" && code.length > 0 && code.length < 8;
+  const by = lookup && typeof lookup === "object" ? lookup.username : null;
+  // An account that answered already (or whose answer cannot be read) only goes on; it is never asked twice.
+  const ok = canAnswer ? choice !== null && !unknown && !partial && lookup !== "checking" && !busy : !preview;
+
+  async function next() {
+    if (!ok) return;
+    if (!canAnswer) { router.replace(destination); return; }
+    setBusy(true); setError(null);
     try {
       const result = await submitSignupSource(choice, choice === "referral" ? code : "");
-      if (result === "saved" || result === "alreadyAnswered") {
-        router.replace(destination);
-        return;
-      }
+      if (result === "saved" || result === "alreadyAnswered") { router.replace(destination); return; }
       setError(result);
     } catch {
       setError("unavailable");
@@ -48,42 +77,45 @@ export default function HeardScreen({ signup, destination }: {
     }
   }
 
-  return (
-    <form className={`${styles.screen} ${preview ? styles.sourcePreview : ""}`} onSubmit={continueToApp}>
-      <div className={styles.body}>
-        <h1 className={styles.question}>{c.title}</h1>
-        {canAnswer || preview ? <>
-          <fieldset className={styles.options} disabled={busy}>
-            <legend className="sr-only">{c.title}</legend>
-            {SIGNUP_SOURCE_CHOICES.map(option => (
-              <label key={option} className={styles.option}>
-                <span><strong>{c[option]}</strong><small>{c[`${option}Note`]}</small></span>
-                <input type="radio" name="signup-source" value={option} checked={choice === option}
-                  onChange={() => { setChoice(option); setError(null); }} />
-              </label>
-            ))}
-          </fieldset>
-          {choice === "referral" && <div className={`${styles.card} ${styles.manualCode}`}>
-            <label htmlFor="signup-code">{c.code}</label>
-            <input id="signup-code" autoComplete="off" autoCapitalize="characters" spellCheck={false} value={groupedCode}
-              aria-describedby="signup-code-hint" aria-invalid={codeInvalid} disabled={busy}
-              onChange={event => { setCode(event.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 8)); setError(null); }} />
-            <p id="signup-code-hint" role={codeInvalid ? "alert" : undefined}>{codeInvalid ? c.codeInvalid : c.codeHint}</p>
-          </div>}
-          {preview && <p className={`${styles.note} ${styles.previewNotice}`}>{c.preview}</p>}
-          {error === "unavailable" && <p role="alert" className={styles.note}>{c.unavailable}</p>}
-        </> : <div className={styles.card}>
-          {signup.status === "guest" ? <Link href="/signin">{t("signin.signIn")}</Link>
-            : signup.status === "unavailable" ? <p role="alert">{c.unavailable}</p>
-            : source ? <><p>{c.saved}</p><strong>{source === "invite_link" ? c.inviteLink : c[source]}</strong></>
-            : <p>{c.noSource}</p>}
-        </div>}
-        <Image className={styles.art} src={preview ? "/prototype-causes/doodle-people.png" : "/illustrations/referral-people.png"} alt="" width={230} height={230} unoptimized />
+  const hint = (tone: "error" | "ok" | undefined, words: string) => <p className={styles.hint} data-tone={tone} role={tone === "error" ? "alert" : undefined}>
+    <RiInformationFill size={16} aria-hidden="true" /><span>{words}</span>
+  </p>;
+
+  return <section className={styles.screen} data-pinned aria-labelledby="heard-title">
+    <div className={styles.shortBody}>
+      <h1 id="heard-title" className={styles.title}>{c.title}</h1>
+      <div className={styles.options} role="radiogroup" aria-labelledby="heard-title" aria-readonly={!canAnswer && !preview || undefined}>
+        {SIGNUP_SOURCE_CHOICES.map(option => <button key={option} type="button" role="radio" aria-checked={choice === option} className={styles.option}
+          disabled={busy || (!canAnswer && !preview)} style={!canAnswer && !preview ? { opacity: 1, cursor: "default" } : undefined}
+          onClick={() => { setChoice(option); setError(null); }}>
+          <span style={{ minWidth: 0 }}>
+            <span className={styles.optionName}>{c[option]}</span>
+            <span className={styles.optionNote}>{c[`${option}Note`]}</span>
+          </span>
+          <span className={styles.optionDot} aria-hidden="true" />
+        </button>)}
       </div>
-      <div className={`${styles.actions} ${styles.single}`}>
-        {canAnswer || preview ? <Btn type="submit" disabled={preview || !choice || (choice === "referral" && code !== "" && !referralCode(code)) || busy} loading={busy}>{c.continue}</Btn>
-          : <Btn type="button" onClick={() => router.replace(destination)}>{c.continue}</Btn>}
+      {choice === "referral" && canAnswer && <div className={styles.card} style={{ marginTop: 12 }}>
+        <label htmlFor="referral" className={styles.fieldLabel}>{c.code}</label>
+        <input id="referral" className={styles.input} placeholder={e("8 characters")} autoComplete="off" autoCapitalize="characters" spellCheck={false}
+          value={grouped(code)} aria-invalid={unknown} disabled={busy} onChange={event => { setText(event.target.value); setError(null); }} />
+        {unknown ? hint("error", error === "invalid" && lookup !== "unknown" ? c.codeInvalid : e("No one has this code. Check it and try again."))
+          : by ? hint("ok", e("@{name} invited you", { name: by }))
+          : lookup === "checking" ? hint(undefined, e("Checking the code…"))
+          : hint(undefined, c.codeHint)}
+      </div>}
+      {preview && <p className={styles.status} style={{ marginTop: 12 }}>{c.preview}</p>}
+      {signup.status === "unavailable" && <p className={styles.status} role="status" style={{ marginTop: 12 }}>{e("We couldn't load your answer. You can continue.")}</p>}
+      {error === "unavailable" && <p className={styles.status} role="alert" style={{ marginTop: 12 }}>{c.unavailable}</p>}
+      <div className={styles.shortDoodle} aria-hidden="true">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <div><img src="/prototype-causes/doodle-people.png" alt="" /></div>
       </div>
-    </form>
-  );
+    </div>
+    {layer && createPortal(<div className={styles.ctaBar} data-dock>
+      <button type="button" className={`${styles.btn} ${styles.btnPrimary}`} disabled={!ok} aria-busy={busy || undefined} onClick={() => void next()}>
+        {busy ? <span className={styles.spinner} aria-hidden="true" /> : <>{c.continue}<RiArrowRightSLine size={20} aria-hidden="true" /></>}
+      </button>
+    </div>, layer)}
+  </section>;
 }

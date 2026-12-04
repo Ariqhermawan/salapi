@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import ts from "typescript";
 import { createAppNavigationTracker, safeAppFallback } from "../lib/ui/app-navigation.ts";
+import { FLOW_EXITS, planFlowExit, type FlowExit } from "../lib/flow-exit.ts";
 
 const ORIGIN = "https://salapi.example";
 const NEXT_STATE = { __NA: true, __PRIVATE_NEXTJS_INTERNALS_TREE: { tree: ["app", "test"] }, custom: "keep" };
@@ -555,4 +556,172 @@ test("actual AppScrollReset stops waiting restoration on wheel/touch/key/pointer
     assert.equal(component.frames.size, 0); assert.equal(component.timers.size, 0);
     component.unmount();
   }
+});
+
+// ---- Leaving a finished flow (prototype `replace: true` hand-offs, `comeBack`, `useBack`) ----
+// The test drives the real tracker over a fake History and runs `planFlowExit` exactly as `useExitFlow` does: pop
+// `back` entries, then replace when the plan says so. Back is `claimBack` + go(-1), as `useGoBack` does.
+function exitFlow(context: ReturnType<typeof fakeWindow>, tracker: ReturnType<typeof createAppNavigationTracker>, exit: FlowExit) {
+  const plan = planFlowExit(tracker.ancestors(), exit);
+  if (plan.back > 0) { assert.equal(tracker.claimBack(), "back"); context.win.history.go(-plan.back); }
+  const wanted = new URL(exit.dest, ORIGIN);
+  if (plan.then === "replace" || wanted.search && wanted.search !== context.win.location.search)
+    context.win.history.replaceState(NEXT_STATE, "", exit.dest);
+  return plan;
+}
+function back(context: ReturnType<typeof fakeWindow>, tracker: ReturnType<typeof createAppNavigationTracker>) {
+  const decision = tracker.claimBack();
+  if (decision === "back") context.win.history.go(-1);
+  return decision;
+}
+const where = (context: ReturnType<typeof fakeWindow>) => context.win.location.pathname + context.win.location.search;
+const tx = "a".repeat(64);
+
+test("donate Done collapses Amount, Review and Success into the cause; Back returns to where Donate was opened", () => {
+  const context = fakeWindow("/causes"); const tracker = context.tracker(); const stop = tracker.start(); commit(context, tracker);
+  navigate(context, tracker, "/cause/v2-4");
+  navigate(context, tracker, "/donate/v2-4");
+  context.win.history.replaceState(NEXT_STATE, "", "/donate/v2-4?amount=5"); // typing keeps one Amount entry
+  navigate(context, tracker, "/donate/v2-4/review?amount=5");
+  context.win.history.replaceState(NEXT_STATE, "", `/donate/v2-4/success?tx=${tx}`); // Review → Success replaces
+  assert.deepEqual(tracker.ancestors(), ["/donate/v2-4", "/cause/v2-4", "/causes"]);
+  assert.deepEqual(exitFlow(context, tracker, FLOW_EXITS.donate("4")), { back: 2, then: "arrive" });
+  assert.equal(where(context), "/cause/v2-4");
+  assert.equal(back(context, tracker), "back");
+  assert.equal(where(context), "/causes");
+  assert.equal(context.entries.length, 4); // the popped steps stay only as forward entries until the next push
+  stop();
+});
+
+test("before the fix, replacing Success with the cause left Amount behind the cause", () => {
+  const context = fakeWindow("/causes"); const tracker = context.tracker(); const stop = tracker.start(); commit(context, tracker);
+  navigate(context, tracker, "/cause/v2-4"); navigate(context, tracker, "/donate/v2-4"); navigate(context, tracker, "/donate/v2-4/review");
+  context.win.history.replaceState(NEXT_STATE, "", `/donate/v2-4/success?tx=${tx}`);
+  context.win.history.replaceState(NEXT_STATE, "", "/cause/v2-4"); // the old <Link href=cause replace>
+  back(context, tracker);
+  assert.equal(where(context), "/donate/v2-4");
+  stop();
+});
+
+test("donate opened from Home (or a peek) ends on the cause, and Back from the cause returns Home", () => {
+  const context = fakeWindow("/app"); const tracker = context.tracker(); const stop = tracker.start(); commit(context, tracker);
+  navigate(context, tracker, "/donate/v2-4");
+  navigate(context, tracker, "/donate/v2-4/review");
+  context.win.history.replaceState(NEXT_STATE, "", `/donate/v2-4/success?tx=${tx}`);
+  assert.deepEqual(exitFlow(context, tracker, FLOW_EXITS.donate("4")), { back: 1, then: "replace" });
+  assert.equal(where(context), "/cause/v2-4");
+  back(context, tracker);
+  assert.equal(where(context), "/app");
+  stop();
+});
+
+test("a guest's sign-in detour and a cold donate link never stay behind the cause", () => {
+  // The gate replaced Donate with Sign in; signing in replaced Sign in with Amount (router/location replace).
+  const context = fakeWindow("/causes"); const tracker = context.tracker(); const stop = tracker.start(); commit(context, tracker);
+  navigate(context, tracker, "/cause/v2-4");
+  navigate(context, tracker, "/signin");
+  context.win.history.replaceState(NEXT_STATE, "", "/donate/v2-4");
+  navigate(context, tracker, "/donate/v2-4/review");
+  context.win.history.replaceState(NEXT_STATE, "", `/donate/v2-4/success?tx=${tx}`);
+  exitFlow(context, tracker, FLOW_EXITS.donate("4"));
+  assert.equal(where(context), "/cause/v2-4");
+  back(context, tracker);
+  assert.equal(where(context), "/causes");
+  stop();
+
+  const cold = fakeWindow("/donate/v2-4"); const coldTracker = cold.tracker(); const stopCold = coldTracker.start(); commit(cold, coldTracker);
+  navigate(cold, coldTracker, "/donate/v2-4/review");
+  cold.win.history.replaceState(NEXT_STATE, "", `/donate/v2-4/success?tx=${tx}`);
+  assert.deepEqual(exitFlow(cold, coldTracker, FLOW_EXITS.donate("4")), { back: 1, then: "replace" });
+  assert.equal(where(cold), "/cause/v2-4");
+  assert.equal(coldTracker.canGoBack(), false); // Back then uses the cause's own fallback (/causes)
+  stopCold();
+});
+
+test("Review → Amount goes back to the amount entry instead of stacking a second Amount", () => {
+  const context = fakeWindow("/cause/v2-4"); const tracker = context.tracker(); const stop = tracker.start(); commit(context, tracker);
+  navigate(context, tracker, "/donate/v2-4");
+  context.win.history.replaceState(NEXT_STATE, "", "/donate/v2-4?amount=5");
+  navigate(context, tracker, "/donate/v2-4/review?amount=5");
+  assert.deepEqual(exitFlow(context, tracker, FLOW_EXITS.donateAmount("4", "/donate/v2-4?amount=5")), { back: 1, then: "arrive" });
+  assert.equal(where(context), "/donate/v2-4?amount=5");
+  back(context, tracker);
+  assert.equal(where(context), "/cause/v2-4");
+  stop();
+});
+
+test("vault Contribute Done pops back to the vault (Activity tab) and Back leaves the vault", () => {
+  const context = fakeWindow("/app"); const tracker = context.tracker(); const stop = tracker.start(); commit(context, tracker);
+  navigate(context, tracker, "/vault");
+  navigate(context, tracker, "/vault/contribute");
+  assert.deepEqual(exitFlow(context, tracker, FLOW_EXITS.vault("/vault?tab=activity")), { back: 1, then: "arrive" });
+  assert.equal(where(context), "/vault?tab=activity");
+  back(context, tracker);
+  assert.equal(where(context), "/app");
+  stop();
+  // Opened from an NGO page: Done returns there.
+  const ngo = fakeWindow("/ngo/GABC"); const ngoTracker = ngo.tracker(); const stopNgo = ngoTracker.start(); commit(ngo, ngoTracker);
+  navigate(ngo, ngoTracker, "/vault/contribute?from=%2Fngo%2FGABC");
+  exitFlow(ngo, ngoTracker, FLOW_EXITS.vault("/ngo/GABC"));
+  assert.equal(where(ngo), "/ngo/GABC");
+  assert.equal(ngoTracker.canGoBack(), false);
+  stopNgo();
+});
+
+test("Manage saves and the identity check return to the screen that opened them", () => {
+  const context = fakeWindow("/manage/v2-4"); const tracker = context.tracker(); const stop = tracker.start(); commit(context, tracker);
+  navigate(context, tracker, "/manage/v2-4/updates");
+  navigate(context, tracker, "/manage/v2-4/updates/new");
+  exitFlow(context, tracker, FLOW_EXITS.step("/manage/v2-4/updates", "/manage/v2-4/updates/new"));
+  assert.equal(where(context), "/manage/v2-4/updates");
+  back(context, tracker);
+  assert.equal(where(context), "/manage/v2-4");
+  navigate(context, tracker, "/manage/v2-4/edit");
+  navigate(context, tracker, "/manage/v2-4/goal");
+  exitFlow(context, tracker, FLOW_EXITS.step("/manage/v2-4/edit", "/manage/v2-4/goal"));
+  assert.equal(where(context), "/manage/v2-4/edit");
+  back(context, tracker);
+  assert.equal(where(context), "/manage/v2-4");
+  navigate(context, tracker, "/manage/v2-4/payout");
+  navigate(context, tracker, "/you/kyc-tier");
+  exitFlow(context, tracker, FLOW_EXITS.verify("/manage/v2-4/payout"));
+  assert.equal(where(context), "/manage/v2-4/payout");
+  back(context, tracker);
+  assert.equal(where(context), "/manage/v2-4");
+  stop();
+});
+
+test("planFlowExit: arrive, replace and cold cases", () => {
+  const donate = FLOW_EXITS.donate("4");
+  assert.deepEqual(planFlowExit([], donate), { back: 0, then: "replace" });
+  assert.deepEqual(planFlowExit(["/cause/v2-4"], donate), { back: 1, then: "arrive" });
+  assert.deepEqual(planFlowExit(["/donate/v2-4", "/signin", "/cause/v2-4", "/app"], donate), { back: 3, then: "arrive" });
+  assert.deepEqual(planFlowExit(["/donate/v2-4", "/app"], donate), { back: 1, then: "replace" });
+  assert.deepEqual(planFlowExit(["/donate/v2-4"], donate), { back: 1, then: "replace" });
+  assert.deepEqual(planFlowExit(["/donate/v2-40", "/cause/v2-4"], donate), { back: 0, then: "replace" }); // another cause's steps
+  assert.equal(donate.inFlow("/donate/v2-4/review"), true);
+  assert.equal(donate.inFlow("/topup"), true);
+  assert.equal(donate.inFlow("/causes"), false);
+});
+
+test("screens end their flows through useExitFlow and sign-in hands over by replacing", () => {
+  const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
+  const donate = read("../components/screens/CauseV2DonationScreen.tsx");
+  assert.match(donate, /const toCause = \(\) => exitFlow\(FLOW_EXITS\.donate\(campaign\.id\), \{ refresh: true \}\);/);
+  assert.match(donate, /data-testid="cause-v2-donation-done" onClick=\{toCause\}/);
+  assert.doesNotMatch(donate, /href=\{detailPath\} replace/);
+  assert.match(donate, /exitFlow\(FLOW_EXITS\.donateAmount\(id, amountStep\)\)/);
+  assert.match(donate, /const addMoney = useAddMoney\(\);/);
+  const vault = read("../components/screens/TransparencyScreen.tsx");
+  assert.match(vault, /exitFlow\(FLOW_EXITS\.vault\(from \?\? "\/vault\?tab=activity"\), \{ refresh: true \}\)/);
+  assert.match(read("../components/screens/VaultContributionReceiptScreen.tsx"), /exitFlow\(FLOW_EXITS\.vault\(/);
+  assert.match(read("../components/screens/KycTierScreen.tsx"), /const done = \(\) => exitFlow\(FLOW_EXITS\.verify\(returnTo \?\? "\/you"\), \{ refresh: true \}\);/);
+  assert.match(read("../components/screens/CauseV2ActivityManageScreen.tsx"), /exitFlow\(FLOW_EXITS\.step\(listPath, window\.location\.pathname\), \{ refresh: true \}\)/);
+  assert.match(read("../components/screens/CauseV2EditScreen.tsx"), /exitFlow\(FLOW_EXITS\.step\(`\$\{hubPath\}\/edit`, window\.location\.pathname\), \{ refresh: true \}\)/);
+  assert.match(read("../components/screens/CauseV2ManageScreen.tsx"), /exitFlow\(FLOW_EXITS\.step\(payoutPath, window\.location\.pathname\), \{ refresh: true \}\)/);
+  const signIn = read("../components/screens/SignInScreen.tsx");
+  assert.match(signIn, /router\.replace\(next\)/);
+  assert.match(signIn, /window\.location\.replace\(destination\)/);
+  assert.match(signIn, /target\.location\.replace\(data\.url\)/);
+  assert.doesNotMatch(signIn, /router\.push\(next\)|location\.assign\(/);
 });

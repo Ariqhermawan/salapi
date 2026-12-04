@@ -14,6 +14,8 @@ import * as causeRoutes from "../lib/cause-v1-route.ts";
 import * as causeDetail from "../lib/cause-v1-detail.ts";
 import { resolveCampaignRouteId } from "../lib/prototype-campaign-route.ts";
 import { USERNAME_PATTERN } from "../lib/username-onboarding.ts";
+import * as memoize from "../lib/server/memoize-success.ts";
+import { causeDeploymentsStub } from "./cause-deployments-stub.mts";
 
 const contract = "CBXKHSDDOZPMPXSKVQ6IYWGZFJK44PGOY6MEGAL7Y7NQTZHSMC7CC2WD";
 const usernameRegistry = "CDDINUQXTF6SHZN2ZJ36IT7P4YOJ3OZN3H6LTYHVCQ35YYO7YTAWM4G3";
@@ -36,6 +38,7 @@ function load<T>(path: string, imports: Record<string, unknown>): T {
     if (name === "react/jsx-runtime") return jsxRuntime;
     if (name === "@/lib/cause-v1-route") return causeRoutes;
     if (name === "@/lib/cause-v1-detail") return causeDetail;
+    if (name === "@/lib/server/memoize-success") return memoize;
     if (Object.hasOwn(imports, name)) return imports[name];
     throw new Error(`Unexpected import ${name}`);
   } });
@@ -96,7 +99,8 @@ function catalogHarness(publications: ReturnType<typeof publication>[], options:
   };
   const drafts = load("../lib/server/causeV1Drafts.ts", { sharp: {}, "@/lib/supabase/admin": { createSupabaseAdmin: () => ({ from(table: string) { assert.equal(table, "cause_campaign_v1_drafts"); return query; } }) },
     "@/lib/supabase/env": { SUPABASE_URL: origin, supabaseAdminConfigured: () => true },
-    "@/lib/server/confirmationIntent": {}, "@/lib/server/stellar": chain });
+    "@/lib/server/confirmationIntent": {}, "@/lib/server/stellar": chain,
+    "@/lib/server/causeDeployments": causeDeploymentsStub({ v1: contract, tokenXlmSac: token }) });
   const api = load<typeof import("../lib/server/causeCampaignV1.ts")>("../lib/server/causeCampaignV1.ts", {
     "@/lib/cause-campaign-v1": { parseCauseV1Campaign: (value: unknown) => value }, "@/lib/local-preview": { isLocalPreview: options.preview ?? false },
     "@/lib/server/stellar": chain, "@/lib/server/causeV1Drafts": drafts,
@@ -168,17 +172,17 @@ function donation(id: bigint, donor: string, ledger: number, time = now - 30, op
   const money = (value: bigint) => sdk.nativeToScVal(value, { type: "i128" });
   const topic = [sdk.nativeToScVal("donated", { type: "symbol" }), causeId, address];
   const value = xdr.ScVal.scvVec([10n, 9n, 1n, 0n, 0n].map(money));
-  const declared = new xdr.ContractEvent({ ext: new xdr.ExtensionPoint(0), contractId: sdk.StrKey.decodeContract(contract) as unknown as sdk.xdr.Hash,
-    type: xdr.ContractEventType.contract(), body: new xdr.ContractEventBody(0, new xdr.ContractEventV0({ topics: topic, data: value })) });
+  const declared = new xdr.ContractEvent({ ext: xdr.ExtensionPoint.v0(), contractId: xdr.ContractId.fromXdrObject(sdk.StrKey.decodeContract(contract)),
+    type: xdr.ContractEventType.contract, body: xdr.ContractEventBody.v0(new xdr.ContractEventV0({ topics: topic, data: value })) });
   const inner = new sdk.TransactionBuilder(new sdk.Account(wallet(9), String(ledger)), { fee: "100", networkPassphrase: options.network ?? sdk.Networks.TESTNET })
     .addOperation(new sdk.Contract(contract).call("donate", causeId, address, money(10n))).setTimeout(30).build();
   const envelope = options.feeBump ? sdk.TransactionBuilder.buildFeeBumpTransaction(wallet(8), "200", inner, sdk.Networks.TESTNET) : inner;
-  const hash = envelope.hash().toString("hex");
+  const hash = Buffer.from(envelope.hash()).toString("hex");
   const operations = [xdr.OperationResult.opInner(xdr.OperationResultTr.invokeHostFunction(xdr.InvokeHostFunctionResult.invokeHostFunctionSuccess(Buffer.alloc(32))))];
-  const ext = new xdr.ExtensionPoint(0);
-  const feeCharged = xdr.Int64.fromString("100");
+  const ext = xdr.ExtensionPoint.v0();
+  const feeCharged = 100n;
   const result = options.feeBump ? xdr.TransactionResultResult.txFeeBumpInnerSuccess(new xdr.InnerTransactionResultPair({
-    transactionHash: inner.hash(), result: new xdr.InnerTransactionResult({ feeCharged, ext: new xdr.InnerTransactionResultExt(0),
+    transactionHash: inner.hash(), result: new xdr.InnerTransactionResult({ feeCharged, ext: xdr.InnerTransactionResultExt.v0(),
       result: xdr.InnerTransactionResultResult.txSuccess(operations) }),
   })) : xdr.TransactionResultResult.txSuccess(operations);
   const event = { id: cursor(ledger, 4096), type: "contract" as const, ledger, ledgerClosedAt: new Date(time * 1000).toISOString(),
@@ -187,8 +191,8 @@ function donation(id: bigint, donor: string, ledger: number, time = now - 30, op
   const receipt = { status: sdk.rpc.Api.GetTransactionStatus.SUCCESS, txHash: hash, ledger, createdAt: time, applicationOrder: 1,
     feeBump: options.feeBump ?? false, envelopeXdr: envelope.toEnvelope(),
     latestLedger: 400, oldestLedger: 100, latestLedgerCloseTime: now, oldestLedgerCloseTime: cutoff,
-    resultXdr: new xdr.TransactionResult({ feeCharged, result, ext: new xdr.TransactionResultExt(0) }),
-    resultMetaXdr: new xdr.TransactionMeta(4, new xdr.TransactionMetaV4({ ext, txChangesBefore: [], txChangesAfter: [],
+    resultXdr: new xdr.TransactionResult({ feeCharged, result, ext: xdr.TransactionResultExt.v0() }),
+    resultMetaXdr: xdr.TransactionMeta.v4(new xdr.TransactionMetaV4({ ext, txChangesBefore: [], txChangesAfter: [],
       sorobanMeta: null, diagnosticEvents, events: [], operations: [new xdr.OperationMetaV2({ ext, changes: [], events: options.diagnosticOnly ? [] : [declared] })] })),
     events: { contractEventsXdr: [[declared]], transactionEventsXdr: [] } } satisfies sdk.rpc.Api.GetTransactionResponse;
   return { event, receipt };
@@ -271,10 +275,13 @@ function routes(h: ReturnType<typeof catalogHarness>, preview = false) {
   const Prototype = () => null;
   const Published = () => null;
   const alias = load<typeof import("../app/cause-v1/[id]/page.tsx")>("../app/cause-v1/[id]/page.tsx", shared);
-  const canonical = load<typeof import("../app/cause/[id]/page.tsx")>("../app/cause/[id]/page.tsx", { ...shared,
+  const canonical = load<typeof import("../app/cause/[id]/page.tsx")>("../app/cause/[id]/page.tsx", { ...shared, react: React,
     "@/lib/prototype-campaign-route": { resolveCampaignRouteId }, "@/lib/prototype-causes": { PROTOTYPE_CAUSES: [{ id: "mei" }] },
     "@/lib/server/causeCampaignV1": h.api, "@/lib/server/marketPrices": { async getMarketPrices() { market.reads++; return { status: "unavailable" }; } },
     "@/lib/server/causeCampaignV2": { publicCauseV2Detail: async () => ({ ok: false }) },
+    "@/lib/server/e2eHarness": { causeV2HarnessDetail: () => null },
+    "@/lib/server/causeV2Activity": { publicCauseV2Activity: async () => ({ donations: [], donationsAvailable: false, updates: [], updatesAvailable: false }) },
+    "@/lib/cause-v2-activity": { CAUSE_V2_ACTIVITY_EMPTY: { donations: [], donationsAvailable: false, updates: [], updatesAvailable: false } },
     "@/components/screens/CauseV1DetailScreen": { default: Published }, "@/components/screens/PrototypeCauseDetailScreen": { default: Prototype },
     "@/components/screens/CauseV2DetailScreen": { default: () => null },
   });
@@ -346,6 +353,8 @@ test("published route renders the actual detail screen with the selected proof t
     "@/components/ui/FloatingCauseHeader": { default: () => null, CausePageTitle: ({ title }: { title: string }) => React.createElement("h1", null, title) },
     "@/components/ui/CauseOrganizerRow": { default: () => null },
     "@/app/cause-v1-actions": {}, "@/lib/ui/useGoBack": { useGoBack: () => () => {} },
+    // Bookmarks belong to the account; a server render starts with none saved.
+    "@/lib/ui/useSavedCauses": { useSavedCauses: () => ({ status: "loading", ids: [], pending: null, toggle: async () => "busy", retry: () => {} }) },
     "@/lib/cause-v1-detail": causeDetail,
     "./CauseV1DetailSource.module.css": { default: {} },
     "./PrototypeCauseDetailScreen.module.css": { default: {} },

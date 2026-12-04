@@ -1,4 +1,5 @@
 import type { MarketPriceResult } from "./market-prices";
+import { isLocalPreview } from "./local-preview.ts";
 
 /** Network-specific identities, verified against Circle's issuer documentation.
  * The SAC is Asset("USDC", issuer).contractId(Networks.TESTNET), not a code-only
@@ -22,6 +23,12 @@ export type WalletActivityContext = {
   referenceId: string | null;
   title: string | null;
   circleId?: string;
+  /** Cause v1/v2 deployment of the campaign, from the verified invocation's contract. */
+  causeVersion?: 1 | 2;
+  /** Immutable organizer fee read from that campaign's on-chain config (0–500 bps). */
+  organizerFeeBps?: number;
+  /** The campaign's on-chain category, for its mark on the card. */
+  category?: string;
 } | {
   /** Set from a reviewed Testnet submission hash; the activity feed still requires Horizon confirmation. */
   type: "wallet-withdrawal";
@@ -29,19 +36,30 @@ export type WalletActivityContext = {
   referenceId: null;
   title: null;
   circleId?: undefined;
+  causeVersion?: undefined;
+  organizerFeeBps?: undefined;
+  category?: undefined;
 };
 
-/** Internal routes are constructed from typed purposes, never provider URLs. */
-export function activityContextHref(context: WalletActivityContext | undefined): string | null {
+/** Internal routes are constructed from typed purposes, never provider URLs.
+ * D4/D5 campaigns open their archive page (`/campaigns?id=N`), where a donor can still claim a refund.
+ * The Circles examples are closed outside local preview, so a mapped Circles slug only names the
+ * title and cover there; local preview still opens the example screen. */
+export function activityContextHref(context: WalletActivityContext | undefined, preview: boolean = isLocalPreview): string | null {
   if (!context) return null;
   if (context.type === "wallet-withdrawal") return null;
   const recurringId = context.referenceId && /^r[1-9]\d{0,19}$/.test(context.referenceId) ? context.referenceId : null;
   const id = context.referenceId && /^[1-9]\d{0,19}$/.test(context.referenceId) ? context.referenceId : null;
-  if (context.type.startsWith("campaign-")) return context.circleId && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(context.circleId) && context.circleId.length <= 80
-    ? `/circles/${context.circleId}` : recurringId ? `/campaigns?id=${recurringId}` : id ? `/campaigns?id=${id}` : "/campaigns";
-  if (context.type.startsWith("arisan-")) return id ? `/arisan/${id}` : "/arisan";
-  if (context.type.startsWith("disaster-")) return "/transparency";
-  if (context.type.startsWith("paluwagan-")) return "/paluwagan";
+  if (context.type.startsWith("campaign-") && context.causeVersion) return id ? `/cause/v${context.causeVersion}-${id}` : "/causes";
+  if (context.type.startsWith("campaign-")) {
+    if (preview && context.circleId && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(context.circleId) && context.circleId.length <= 80)
+      return `/circles/${context.circleId}`;
+    return recurringId ? `/campaigns?id=${recurringId}` : id ? `/campaigns?id=${id}` : preview ? "/campaigns" : "/campaigns?mode=testnet";
+  }
+  // Arisan is closed to new rooms in production: a room id still opens its room; the bare fallback is Activity.
+  if (context.type.startsWith("arisan-")) return id ? `/arisan/${id}` : preview ? "/arisan" : "/activity";
+  if (context.type.startsWith("disaster-")) return "/vault";
+  if (context.type.startsWith("paluwagan-")) return preview ? "/paluwagan" : "/activity";
   if (context.type.startsWith("savings-")) return "/savings";
   return null;
 }
@@ -78,7 +96,7 @@ export function filterWalletActivity(items: WalletActivityItem[], filter: Wallet
 }
 
 export type WalletActivityErrorCode = "unauthenticated" | "unavailable" | "invalid-cursor" | "invalid-wallet" | "local-preview";
-/** Only verified public handles and explicitly consented receipt photos. */
+/** Only verified public handles and the participants' profile photos (custom, else Google), as same-origin public photo URLs. */
 export type WalletActivityIdentity = { address: string; handle: string | null; photoUrl: string | null };
 /** Public provider output cannot establish a Supabase session identity. */
 export type WalletActivityPageResult =
@@ -100,13 +118,29 @@ export function parseWalletActivityDetailId(id: string) {
   return { hash, operationId, itemId: `${operationId}:${suffix}` };
 }
 
-/** Use the operation and the movement index as well as the transaction hash. */
+/** Use the operation and the movement index as well as the transaction hash. Every confirmed
+ * movement, a donation or a room deposit as much as a transfer, opens its own receipt page. */
 export function walletActivityDetailHref(receipt: WalletActivityItem): string | null {
-  if (receipt.context) return null;
   const id = `${receipt.hash}.${receipt.id.replace(":", ".")}`;
   return parseWalletActivityDetailId(id) ? `/activity/${id}` : null;
 }
 const MAX_CURSOR = 18_446_744_073_709_551_615n;
+
+/** Cause v1/v2 donation split, computed exactly as the contracts do (`rounded_fee`: amount × bps,
+ * plus 5,000, divided by 10,000, in stroops): 1% Vault, 1% Salapi, the campaign's locked organizer
+ * fee, and the rest for the cause. Only a donation whose campaign config was read has a split. */
+export type CauseDonationSplit = { gross: bigint; cause: bigint; organizer: bigint; vault: bigint; platform: bigint; organizerFeeBps: number };
+export function causeDonationSplit(receipt: WalletActivityItem): CauseDonationSplit | null {
+  const context = receipt.context;
+  if (receipt.direction !== "sent" || receipt.asset.code !== "XLM" || context?.type !== "campaign-donation" || !context.causeVersion) return null;
+  const bps = context.organizerFeeBps;
+  if (bps === undefined || !Number.isInteger(bps) || bps < 0 || bps > 500 || bps % 50 !== 0 || !/^[1-9]\d{0,39}$/.test(receipt.amountStroops)) return null;
+  const gross = BigInt(receipt.amountStroops);
+  const fee = (share: number) => (gross * BigInt(share) + 5_000n) / 10_000n;
+  const vault = fee(100), platform = fee(100), organizer = fee(bps);
+  const cause = gross - vault - platform - organizer;
+  return cause > 0n ? { gross, cause, organizer, vault, platform, organizerFeeBps: bps } : null;
+}
 
 /** Cursors are data, never caller-supplied URLs or additional query strings. */
 export function isWalletActivityCursor(value: unknown): value is string {
@@ -226,9 +260,10 @@ export function normalizeWalletActivity(records: unknown, address: string): Wall
       if (seen.has(itemId)) return;
       seen.add(itemId);
       const direction = selfSwap && suffix === "destination" ? "received" : from === address ? "sent" : "received";
-      const counterpartyMuxedId = muxedId(direction === "sent" ? toMuxedId : fromMuxedId);
+      const counterparty = direction === "sent" ? to : from;
+      const counterpartyMuxedId = counterparty.startsWith("C") ? muxedId(direction === "sent" ? toMuxedId : fromMuxedId) : undefined;
       items.push({ id: itemId, hash: (hash as string).toLowerCase(), createdAt: createdAt as string, direction, amountStroops,
-        counterparty: direction === "sent" ? to : from, ...(counterpartyMuxedId === undefined ? {} : { counterpartyMuxedId }), kind, asset, fee });
+        counterparty, ...(counterpartyMuxedId === undefined ? {} : { counterpartyMuxedId }), kind, asset, fee });
     }
     if (raw.type === "payment") {
       const asset = assetOf(raw);

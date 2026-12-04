@@ -15,19 +15,18 @@ for (const width of [320, 390, 1280]) {
     const main = page.locator("#app-content");
     await expect(main.getByRole("heading", { level: 1, name: "Activity", exact: true })).toBeVisible();
     await expect(main.locator('[data-personal-history-state="signed-out"]')).toBeVisible({ timeout: 20000 });
-    await expect(main.getByRole("heading", { name: "Sign in to see your transfers.", exact: true })).toBeVisible();
+    await expect(main.getByRole("heading", { name: "Sign in to see your activity", exact: true })).toBeVisible();
     await expect(main.getByText("Your history is in the explorer.", { exact: true })).toHaveCount(0);
     await expect(main.locator('a[href*="stellar.expert/explorer/testnet/tx/"]')).toHaveCount(0);
     await expect(main.getByRole("button", { name: "Refresh activity", exact: true })).toHaveCount(0);
     expect(await main.evaluate((element) => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
     await main.getByRole("tab", { name: "Public proof", exact: true }).click();
     await expect(main.getByRole("tabpanel")).toContainText("Project receipts, not your transactions.");
-    const archives = main.locator('a[href*="stellar.expert/explorer/testnet/tx/"]');
-    await expect(archives).toHaveCount(10);
-    for (const archive of await archives.all()) {
-      await expect(archive).toHaveAttribute("href", /^https:\/\/stellar\.expert\/explorer\/testnet\/tx\/[a-f0-9]{64}$/);
-      await expect(archive).toHaveAttribute("rel", "noopener noreferrer");
-    }
+    // Source Activity55: one card of four plain rows, none tappable, then How Salapi works.
+    await expect(main.getByRole("tabpanel").getByRole("listitem")).toHaveCount(4);
+    await expect(main.getByRole("tabpanel").getByText("Deploy disaster vault", { exact: true })).toBeVisible();
+    await expect(main.locator('a[href*="stellar.expert/explorer/testnet/tx/"]')).toHaveCount(0);
+    await expect(main.getByRole("tabpanel").getByRole("link", { name: /How Salapi works/ })).toHaveAttribute("href", "/learn");
     await main.getByRole("tab", { name: "My activity", exact: true }).click();
     await expect(main.locator('[data-personal-history-state="signed-out"]')).toBeVisible();
     await expect(main.locator('a[href*="stellar.expert/explorer/testnet/tx/"]')).toHaveCount(0);
@@ -52,4 +51,16 @@ test("Activity sign-in preserves the intended destination without inventing pers
   } else {
     await expect(signin.getByRole("button", { name: /Continue with Google/ })).toBeVisible();
   }
+});
+
+test("A receipt link that points at nothing says so and offers Activity", async ({ page }) => {
+  for (const id of ["not-a-receipt", "a1", "referral-reward"]) {
+    const response = await page.goto(`/activity/${id}`, { waitUntil: "domcontentloaded", timeout: 45000 });
+    expect(response?.status()).toBe(404);
+    const main = page.locator("#app-content");
+    await expect(main.getByRole("heading", { name: "This receipt doesn't exist", exact: true })).toBeVisible();
+    await expect(main.getByText("Ate Mei needs dialysis")).toHaveCount(0);
+  }
+  await page.locator("#app-content").getByRole("button", { name: "Open Activity", exact: true }).click();
+  await expect(page).toHaveURL(/\/activity$/);
 });

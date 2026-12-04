@@ -1,8 +1,9 @@
-import { redirect } from "next/navigation";
+import { Suspense } from "react";
+import UsernameOnboarding from "@/components/UsernameOnboarding";
 
-export default async function UsernameAliasPage({ searchParams }: { searchParams: Promise<{ next?: string | string[] }> }) {
-  const { next } = await searchParams;
-  const destination = Array.isArray(next) ? next[0] : next;
-  const safeNext = destination && /^\/[a-z0-9/_-]*$/.test(destination) ? destination : null;
-  redirect(safeNext ? `/onboarding/username?next=${encodeURIComponent(safeNext)}` : "/onboarding/username");
+export const metadata = { title: "Choose a username · Salapi" };
+
+// The screen reads ?next with useSearchParams(), which needs a Suspense boundary in Next 16.
+export default function UsernamePage() {
+  return <Suspense fallback={null}><UsernameOnboarding /></Suspense>;
 }

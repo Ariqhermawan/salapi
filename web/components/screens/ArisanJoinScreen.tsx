@@ -3,29 +3,48 @@ import { announceSuccessMotion } from "@/lib/ui/success-feedback";
 
 import { useEffect, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import Image from "next/image";
 import { arisanJoin, arisanResolveCode, arisanRoomState } from "@/app/actions";
 import { useT } from "@/components/I18nProvider";
-import { T, Ico, AppBar, Card, Btn } from "@/components/ui/kit";
+import { T, Ico, Card, Btn } from "@/components/ui/kit";
 import { useGoBack } from "@/lib/ui/useGoBack";
 import { isLocalPreview } from "@/lib/local-preview";
 import { useUnresolvedSubmission } from "@/lib/ui/useUnresolvedSubmission";
 import SubmissionStatusPanel from "@/components/ui/SubmissionStatusPanel";
-import { formatLocal } from "@/lib/ui/currency";
 import styles from "./CampaignArisan.module.css";
 import { commitPreviewArisanSession, readPreviewArisanRoom, savePreviewArisanRoom } from "./arisan-preview";
 import { PREVIEW_WALLET } from "@/lib/local-preview";
 import type { ArisanReviewedInvitation } from "@/lib/arisan-invitation";
-import { pesosToStroopsExact } from "@/lib/money";
+import { formatIllustrativeUsd, pesosToStroopsExact } from "@/lib/money";
 import { formatArisanScheduleTime } from "@/lib/arisan-schedule";
+import { useOwnedAccountRead } from "@/lib/ui/useOwnedAccountRead";
+import { arisanCopy } from "@/lib/i18n/arisan-parity";
+import { FieldHint, PinnedBar, ScreenHeaderBar, ShortDoodle, TwoLine, VaultSheet } from "@/components/VaultParts";
+import type { AvailableBalance } from "@/lib/available-balance";
+import parity from "./ArisanParity.module.css";
 
-// Invite codes are 6 chars from {digits 2–9, A–Z minus O/I}.
-const INVITE_CODE = /^[A-HJ-NP-Z2-9]{6}$/;
+// Source ROOM_CODE (store.ts): six uppercase letters or digits, with no O or I.
+const INVITE_CODE = /^[A-HJ-NP-Z0-9]{6}$/;
+/** Source `often`: an interval shown by its name ("Weekly"), never as seconds. */
+function cadenceName(cadence: string, cadenceSecs: number | undefined, copy: (phrase: string) => string): string {
+  const days = cadenceSecs && cadenceSecs % 86400 === 0 ? cadenceSecs / 86400 : null;
+  if (days === 7 || (!cadenceSecs && cadence === "Weekly")) return copy("Weekly");
+  if (days === 14 || (!cadenceSecs && cadence === "Biweekly")) return copy("Every 2 weeks");
+  if (days === 30 || (!cadenceSecs && cadence === "Monthly")) return copy("Monthly");
+  // Only an old fast-demo room has a non-standard interval; say exactly what it is.
+  return cadenceSecs ? `${cadenceSecs} seconds between rounds (${isLocalPreview ? "local example" : "Testnet"})` : cadence;
+}
 const subscribeHydration = () => () => {};
 const clientHydrationSnapshot = () => true;
 const serverHydrationSnapshot = () => false;
 type JoinRoom = { id: number; contractId?: string; name: string; memberTarget: number; memberCount: number; sharePesos: number; cadence: string; cadenceSecs?: number; status: string; isMember: boolean; joinDeadline: number; firstKocok?: number; timeZone?: string | null; shareStroops?: string; depositStroops?: string; viewer?: string | null };
 type ReviewedInvite = Readonly<{ room: Readonly<JoinRoom>; invitation: Readonly<ArisanReviewedInvitation> }>;
+type SpendingResponse = { ok: true; ownerId: string; balance: AvailableBalance };
+function validSpendingResponse(value: unknown): value is SpendingResponse {
+  if (!value || typeof value !== "object") return false;
+  const response = value as SpendingResponse;
+  return response.ok === true && typeof response.ownerId === "string" && !!response.balance
+    && typeof response.balance.availableStroops === "string" && /^\d{1,20}$/.test(response.balance.availableStroops);
+}
 function formatXlm(stroops: string) {
   const value = BigInt(stroops);
   return `${value / 10_000_000n}.${(value % 10_000_000n).toString().padStart(7, "0")}`;
@@ -33,11 +52,12 @@ function formatXlm(stroops: string) {
 
 export default function ArisanJoinScreen() {
   const submission = useUnresolvedSubmission("arisan:rooms");
-  const { t, currency, locale } = useT();
+  const { t, locale } = useT();
   const router = useRouter();
   const goBack = useGoBack("/arisan");
   const hydrated = useSyncExternalStore(subscribeHydration, clientHydrationSnapshot, serverHydrationSnapshot);
   const [code, setCode] = useState("");
+  const reopened = useRef(false);
   const [, start] = useTransition();
   const [activeOperation, setActiveOperation] = useState<"review" | "join" | null>(null);
   const [confirming, setConfirming] = useState(false);
@@ -52,11 +72,27 @@ export default function ArisanJoinScreen() {
   const room = reviewed?.room ?? null;
 
   const canSubmit = INVITE_CODE.test(code);
+  const copy = arisanCopy(locale);
+  const spending = useOwnedAccountRead(isLocalPreview ? null : "/api/account/spending", validSpendingResponse);
+  const availableStroops = spending.status === "ready" && spending.value ? BigInt(spending.value.balance.availableStroops) : null;
+  const balanceShort = !!reviewed && availableStroops !== null && BigInt(reviewed.invitation.depositStroops) > availableStroops;
+  // Live, as the source: a character a code can never hold shows at once; the rest once all six are typed.
+  const codeProblem = code.length > 0 && (/[^A-HJ-NP-Z0-9]/.test(code) || (code.length === 6 && !INVITE_CODE.test(code)));
 
   useEffect(() => {
     mounted.current = true;
     return () => { mounted.current = false; operation.current = null; reviewedRef.current = null; };
   }, []);
+  // Add money keeps the code: the top-up returns to /arisan/join?code=…, which reopens the invitation once.
+  useEffect(() => {
+    if (!hydrated || reopened.current || typeof window === "undefined") return;
+    reopened.current = true;
+    const kept = /[?&]code=([A-HJ-NP-Z0-9]{6})(?:&|$)/.exec(window.location?.search ?? "")?.[1];
+    if (!kept) return;
+    const timer = setTimeout(() => { setCode(kept); review(kept); }, 0);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hydrated]);
 
   useEffect(() => {
     if (!room || room.joinDeadline <= reviewClock) return;
@@ -84,11 +120,7 @@ export default function ArisanJoinScreen() {
   }
 
   function clean(s: string): string {
-    return s
-      .toUpperCase()
-      .replace(/[^A-Z0-9]/g, "")
-      .replace(/[OI01]/g, "")
-      .slice(0, 6);
+    return s.toUpperCase().replace(/\s+/g, "").slice(0, 6);
   }
 
   function submit() {
@@ -140,13 +172,12 @@ export default function ArisanJoinScreen() {
   }
   function continueToConfirm() {
     if (!mounted.current || pending || !reviewed || reviewedRef.current !== reviewed) return;
-    if (reviewed.room.isMember) return;
+    if (reviewed.room.isMember || balanceShort) return;
     setError(null);
     setConfirming(true);
   }
-  function review() {
-    if (!mounted.current || operation.current || submission.locked || !canSubmit) return;
-    const requestedCode = code;
+  function review(requestedCode: string = code) {
+    if (!mounted.current || operation.current || submission.locked || !INVITE_CODE.test(requestedCode)) return;
     const request = ++reviewRequest.current;
     const isCurrent = () => mounted.current && reviewRequest.current === request && operation.current === "review";
     operation.current = "review";
@@ -194,107 +225,83 @@ export default function ArisanJoinScreen() {
     });
   }
 
+  const when = (seconds?: number, zone?: string | null) => seconds && zone ? formatArisanScheduleTime(seconds, zone, ({ en: "en-GB", id: "id-ID", tl: "fil-PH", vi: "vi-VN" } as const)[locale]) : seconds ? new Date(seconds * 1000).toLocaleString() : copy("See the room schedule");
+  const addMoney = () => router.push(`/topup?next=${encodeURIComponent(`/arisan/join?code=${code}`)}`);
+  // The share the host set, in the same dollars the create screen showed (its fixed Testnet
+  // equivalent), with the exact XLM the contract locks beside it.
+  const usd = (stroops: string) => formatIllustrativeUsd(stroops);
+  const amount = (stroops: string) => <TwoLine main={usd(stroops)} sub={`${formatXlm(stroops)} XLM`} />;
+  const closedReason = !room || room.isMember ? null
+    : room.status !== "Open" ? copy("This room is no longer open to join.")
+      : room.memberCount >= room.memberTarget ? copy("This room is full.")
+        : room.joinDeadline <= reviewClock ? copy("The join deadline has passed.") : null;
   return (
-    <div style={{ fontFamily: T.fontSans, color: T.ink, minHeight: "100%", paddingBottom: 24 }}>
+    <div className={parity.screen}>
       <SubmissionStatusPanel guard={submission} />
-      <AppBar
-        leading={
-          <button type="button" aria-label="Back to arisan rooms" onClick={back} disabled={activeOperation === "join" || submission.locked} style={{ width: 44, height: 44, borderRadius: 22, border: "none", background: "rgba(11,18,32,.04)", color: T.ink, display: "inline-flex", alignItems: "center", justifyContent: "center" }}>{Ico.back({})}</button>
-        }
-        title={confirming ? "Confirm" : t("arisan.join.title")}
-      />
+      <ScreenHeaderBar title={confirming ? copy("Confirm") : copy("Join a room")} backLabel="Back to arisan rooms" onBack={back} disabled={activeOperation === "join" || submission.locked} />
 
       {confirming && room && reviewed ? <div className={styles.body}>
-        <header className={styles.confirmIntro}><span>Joining {room.name}</span><h1>Lock your deposit.</h1><p>This is the last step. Your deposit leaves your wallet when you confirm.</p></header>
+        <header className={styles.confirmIntro}><span>{copy("Joining {name}").replace("{name}", room.name)}</span><h1>{copy("Lock your deposit.")}</h1><p>{copy("This is the last step. Your deposit leaves your balance when you confirm.")}</p></header>
         <section className={styles.lockCard} aria-label="Deposit to lock">
           <span className={styles.lockIcon} aria-hidden="true">{Ico.lock({ size: 19, c: T.action })}</span>
-          <div><p className={styles.eyebrow}>You will lock</p><p className={styles.lockAmount}><strong>{formatXlm(reviewed.invitation.depositStroops)} Testnet XLM</strong><span>({room.memberTarget} × {formatXlm(reviewed.invitation.shareStroops)} XLM)</span></p><p className={styles.lockCopy}>This covers your share across all {room.memberTarget} rounds. No additional deposit is due each round.</p></div>
+          <div><p className={styles.eyebrow}>{copy("You will lock")}</p><p className={styles.lockAmount}><strong>{usd(reviewed.invitation.depositStroops)}</strong><span>({room.memberTarget} × {usd(reviewed.invitation.shareStroops)}) · {formatXlm(reviewed.invitation.depositStroops)} Testnet XLM</span></p><p className={styles.lockCopy}>{copy("This covers your share across all {n} rounds. No additional deposit is due each round.").replace("{n}", String(room.memberTarget))}</p></div>
         </section>
         <dl className={styles.confirmRows}>
-          <div><dt>Room</dt><dd>{room.name}</dd></div>
-          <div><dt>Members</dt><dd>{room.memberCount} of {room.memberTarget} joined</dd></div>
-          <div><dt>First draw</dt><dd>{room.firstKocok && room.timeZone ? formatArisanScheduleTime(room.firstKocok, room.timeZone, ({ en: "en-US", id: "id-ID", tl: "fil-PH", vi: "vi-VN" } as const)[locale]) : room.firstKocok ? new Date(room.firstKocok * 1000).toLocaleString() : "See the room schedule"}</dd></div>
-          <div><dt>If the room is cancelled</dt><dd>Your deposit is returned before the room starts.</dd></div>
+          <div><dt>{copy("Room")}</dt><dd>{room.name}</dd></div>
+          <div><dt>{copy("First draw")}</dt><dd>{when(room.firstKocok, room.timeZone)}</dd></div>
+          <div><dt>{copy("If the room is cancelled")}</dt><dd>{copy("Deposit returned")}</dd></div>
         </dl>
-        <p className={styles.confirmHint}>The contract runs each draw after the entry and reveal windows close. If no member reveals, the contract uses a predictable fallback rather than a fresh random draw. Testnet XLM has no monetary value.</p>
+        <p className={styles.confirmHint}>{copy("The contract runs each draw after the entry and reveal windows close. If no member reveals, the contract uses a predictable fallback rather than a fresh random draw. Testnet XLM has no monetary value.")}</p>
+        {closedReason ? <FieldHint tone="error">{closedReason}</FieldHint> : null}
         {error && <p role="alert" className={styles.error}>{error}</p>}
-        <div className={styles.confirmActions}><Btn kind="secondary" onClick={back} disabled={pending}>Back</Btn><Btn onClick={submit} disabled={pending || room.status !== "Open" || room.memberCount >= room.memberTarget || room.joinDeadline <= reviewClock} loading={pending}>{isLocalPreview ? "Join local example" : "Confirm and join"}</Btn></div>
-        <p className={styles.muted}>Illustrative display only: share {formatLocal(room.sharePesos,currency)}; upfront deposit {formatLocal(room.memberTarget*room.sharePesos,currency)}.</p>
+        <PinnedBar><Btn kind="secondary" onClick={back} disabled={pending}>{copy("Back")}</Btn><Btn onClick={submit} disabled={pending || !!closedReason} loading={pending}>{isLocalPreview ? "Join local example" : copy("Confirm and join")}</Btn></PinnedBar>
       </div> : <>
-      <header className={styles.formIntro}><div><span className={styles.eyebrow}>Join a circle · Testnet</span><h1>Your circle is waiting.</h1><p>{isLocalPreview ? "Use FAM234 to try the local join flow. Example data only." : "Enter an invite code from someone you know. Review the deposit before joining."}</p></div><Image width={112} height={112} src="/illustrations/arisan.png" className={styles.doodle} alt="A small community sharing a money pool" /></header>
-      <div style={{ padding: "24px 16px 0" }}>
-        <Card p={24} style={{ background: "#F2EFE7" }}>
-          <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: "0.12em", textTransform: "uppercase", color: T.slate }}>
-            {t("arisan.join.codeLabel")}
-          </div>
+      <div className={parity.shortBody}>
+        <Card p={20}>
+          <label htmlFor="room-code" className={parity.fieldLabel}>{t("arisan.join.codeLabel")}</label>
           <input
+            id="room-code"
+            className={parity.codeInput}
             value={code}
             autoCapitalize="characters"
+            autoComplete="off"
             spellCheck={false}
-            placeholder="FAM234"
-            aria-label={t("arisan.join.codeLabel")}
+            maxLength={6}
+            placeholder={copy("Enter code")}
+            aria-invalid={codeProblem}
             disabled={!hydrated || pending || !!reviewed}
             onChange={(e) => { if (!mounted.current || operation.current || submission.locked) return; reviewRequest.current++; reviewedRef.current = null; setReviewed(null); setCode(clean(e.target.value)); setError(null); }}
-            style={{
-              width: "100%",
-              border: "none",
-              outline: "none",
-              background: "transparent",
-              fontFamily: T.fontMono,
-              fontSize: 32,
-              fontWeight: 600,
-              color: T.ink,
-              letterSpacing: "0.18em",
-              padding: "12px 0",
-              textAlign: "center",
-            }}
+            onKeyDown={event => { if (event.key === "Enter") review(); }}
           />
-          <div style={{ marginTop: 4, fontSize: 12, color: T.slate, textAlign: "center" }}>
-            {t("arisan.join.codeHint")}
-          </div>
+          {codeProblem ? <FieldHint tone="error">{copy("Enter 6 uppercase letters or digits. No O or I.")}</FieldHint> : null}
+          {isLocalPreview ? <p className={parity.hint}>Use FAM234 to try the local join flow. Example data only.</p> : null}
+          {error && !reviewed ? <FieldHint tone="error">{error}</FieldHint> : null}
         </Card>
+        <ShortDoodle kind="people" />
       </div>
-
-      {error && (
-        <div style={{ padding: "12px 16px 0" }}>
-          <div style={{ padding: "10px 12px", borderRadius: 10, background: T.warnTint, color: T.warn, fontSize: 13 }}>
-            {error}
-          </div>
-        </div>
-      )}
-
-      <div style={{ padding: "20px 16px 0" }}>
-        <Btn
-          kind="primary"
-          onClick={review}
-          disabled={!hydrated || !canSubmit || pending || !!reviewed}
-          loading={pending}
-        >
-          Continue
-        </Btn>
-      </div>
-
-      <div style={{ padding: "16px 24px 0", fontSize: 12, color: T.slate, lineHeight: 1.5, textAlign: "center" }}>
-        {isLocalPreview ? "No funds are locked in this local demonstration." : t("arisan.join.footer")}
-      </div>
-      {room && reviewed ? <div className={styles.reviewBackdrop} role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) resetReview(); }}>
-        <section className={styles.reviewSheet} role="dialog" aria-modal="true" aria-label="Review invitation">
-          <header><h2>Review invitation</h2><button type="button" aria-label="Close invitation review" onClick={resetReview}>×</button></header>
+      <PinnedBar>
+        <Btn kind="primary" onClick={() => review()} disabled={!hydrated || !canSubmit || codeProblem || pending || !!reviewed} loading={pending}>{copy("Continue")}</Btn>
+      </PinnedBar>
+      <VaultSheet open={!!(room && reviewed)} onClose={resetReview} title={copy("Review invitation")}>
+        {room && reviewed ? <>
           <dl className={styles.confirmRows}>
-            <div><dt>Room</dt><dd>{room.name}</dd></div>
-            <div><dt>Members</dt><dd>{room.memberCount} of {room.memberTarget} joined</dd></div>
-            <div><dt>Share per round</dt><dd>{formatXlm(reviewed.invitation.shareStroops)} Testnet XLM</dd></div>
-            <div><dt>First draw</dt><dd>{room.firstKocok && room.timeZone ? formatArisanScheduleTime(room.firstKocok, room.timeZone, ({ en: "en-US", id: "id-ID", tl: "fil-PH", vi: "vi-VN" } as const)[locale]) : room.firstKocok ? new Date(room.firstKocok * 1000).toLocaleString() : "See the room schedule"}</dd></div>
-            <div><dt>How often</dt><dd>{room.cadenceSecs ? `${room.cadenceSecs} seconds between rounds (${isLocalPreview ? "local example" : "Testnet"})` : t("arisan.cadence." + room.cadence)}</dd></div>
-            <div><dt>Join deadline</dt><dd>{room.joinDeadline ? new Date(room.joinDeadline * 1000).toLocaleString() : "See the room schedule"}</dd></div>
-            <div><dt>Your deposit</dt><dd>{formatXlm(reviewed.invitation.depositStroops)} Testnet XLM</dd></div>
+            <div><dt>{copy("Room")}</dt><dd>{room.name}</dd></div>
+            <div><dt>{copy("Members")}</dt><dd>{copy("{joined} of {members} joined").replace("{joined}", String(room.memberCount)).replace("{members}", String(room.memberTarget))}</dd></div>
+            <div><dt>{copy("Share per round")}</dt><dd>{amount(reviewed.invitation.shareStroops)}</dd></div>
+            <div><dt>{copy("First draw")}</dt><dd>{when(room.firstKocok, room.timeZone)}</dd></div>
+            <div><dt>{copy("How often")}</dt><dd>{cadenceName(room.cadence, room.cadenceSecs, copy)}</dd></div>
+            <div><dt>{copy("Join deadline")}</dt><dd>{when(room.joinDeadline, room.timeZone)}</dd></div>
+            <div><dt>{copy("Your deposit")}</dt><dd>{amount(reviewed.invitation.depositStroops)}</dd></div>
           </dl>
-          <p className={styles.confirmHint}>Illustrative display only: share {formatLocal(room.sharePesos,currency)}; upfront deposit {formatLocal(room.memberTarget*room.sharePesos,currency)}.</p>
-          <p className={styles.confirmHint}>Joining locks the full deposit. It is returned if the room is cancelled before it starts. Testnet XLM has no monetary value.</p>
-          <div className={styles.reviewActions}>{room.isMember ? <Btn onClick={() => router.push(`/arisan/${room.id}`)}>View your room</Btn> : <Btn onClick={continueToConfirm} disabled={pending || room.status !== "Open" || room.memberCount >= room.memberTarget || room.joinDeadline <= reviewClock}>Continue</Btn>}<Btn kind="secondary" onClick={resetReview} disabled={pending}>Use another invite</Btn></div>
+          {closedReason ? <FieldHint tone="error">{closedReason}</FieldHint>
+            : balanceShort ? <FieldHint tone="error">{copy("That is more than your balance of {amount}.").replace("{amount}", usd(availableStroops!.toString()))}</FieldHint>
+            : <FieldHint>{copy("Joining locks your full deposit, {deposit} from your Salapi balance. You get it back if the room is cancelled before it starts.").replace("{deposit}", usd(reviewed.invitation.depositStroops))}</FieldHint>}
+          <div className={styles.reviewActions}>{room.isMember ? <Btn onClick={() => router.push(`/arisan/${room.id}`)}>{copy("View your room")}</Btn>
+            : balanceShort && !closedReason ? <Btn onClick={addMoney}>{copy("Add money")}</Btn>
+              : <Btn onClick={continueToConfirm} disabled={pending || !!closedReason}>{copy("Continue")}</Btn>}<Btn kind="secondary" onClick={resetReview} disabled={pending}>{copy("Cancel")}</Btn></div>
           {error && <p role="alert" className={styles.error}>{error}</p>}
-        </section>
-      </div> : null}
+        </> : null}
+      </VaultSheet>
       </>}
     </div>
   );

@@ -391,6 +391,7 @@ const en = {
     somethingWrong: "Something went wrong",
     loadingGoal: "Loading your goal…",
     notConfigured: "The savings vault is not configured on this deployment yet.",
+    signInFirst: "Sign in to use Smart Savings.",
     viewOnStellar: "View on Stellar",
     goalNameLabel: "Goal name",
     goalNamePh: "e.g. Bali trip, new laptop",
@@ -858,11 +859,12 @@ const en = {
   },
   arisan: {
     title: "Arisan Rooms",
+    closedNotice: "Arisan is closed to new rooms for now. Existing rooms stay open to their members.",
     previewBadge: "Preview",
     kicker: "Roomed prefund · invite-only",
     heroTitle: "An arisan that picks fairly, on-chain.",
     heroBody:
-      "Lock your share up front. Each round the contract draws a random winner from members who haven't won yet. After N rounds the balance is exactly zero.",
+      "Lock your share up front. Each round the contract draws a random winner from members who haven't won yet. After the last round the balance is exactly zero.",
     createCta: "Create room",
     joinCta: "Join with code",
     myRooms: "Your rooms",
@@ -934,7 +936,7 @@ const en = {
       cadenceLabel: "How often",
       lockedKicker: "You will lock",
       lockedBody:
-        "Every member locks N × share up front. The contract holds it and releases the pot each round to a different random winner. After N rounds the balance is zero.",
+        "Every member locks their share for all of the rounds up front. The contract holds it and releases the pot each round to a different random winner. After the last round the balance is zero.",
       cta: "Create room",
       footer:
         "The locked share is refundable until you start the room. After that, the cycle runs to completion.",
@@ -949,7 +951,7 @@ const en = {
       codeHint: "Uppercase letters and digits. No O or I.",
       cta: "Join",
       footer:
-        "Joining locks N × share into the contract. Refunded if the room cancels before start.",
+        "Joining locks your share for every round into the contract at once. Refunded if the room cancels before start.",
     },
     room: {
       title: "Arisan room",
@@ -1388,6 +1390,7 @@ const tl: Dict = {
     somethingWrong: "May nangyaring mali",
     loadingGoal: "Nilo-load ang goal mo…",
     notConfigured: "Hindi pa naka-configure ang savings vault sa deployment na ito.",
+    signInFirst: "Mag-sign in para gamitin ang Matalinong Ipon.",
     viewOnStellar: "Tingnan sa Stellar",
     goalNameLabel: "Pangalan ng goal",
     goalNamePh: "hal. Bali trip, bagong laptop",
@@ -1847,11 +1850,12 @@ const tl: Dict = {
   },
   arisan: {
     title: "Paluwagan Rooms",
+    closedNotice: "Sarado muna ang Arisan sa mga bagong room. Bukas pa rin ang mga dati nang room para sa mga miyembro nito.",
     previewBadge: "Preview",
     kicker: "Naka-room na prefund · invite lamang",
     heroTitle: "Paluwagan na patas, on-chain ang pagpili.",
     heroBody:
-      "Ilock ang iyong bahagi nang maaga. Sa bawat round, ang kontrata ang pipili ng random na manalo mula sa mga miyembrong hindi pa nananalo. Pagkatapos ng N round, eksaktong sero ang natitira.",
+      "Ilock ang iyong bahagi nang maaga. Sa bawat round, ang kontrata ang pipili ng random na manalo mula sa mga miyembrong hindi pa nananalo. Pagkatapos ng huling round, eksaktong sero ang natitira.",
     createCta: "Gumawa ng room",
     joinCta: "Sumali gamit ang code",
     myRooms: "Mga room mo",
@@ -1923,7 +1927,7 @@ const tl: Dict = {
       cadenceLabel: "Gaano kadalas",
       lockedKicker: "Ilo-lock mo",
       lockedBody:
-        "Ilo-lock ng bawat miyembro ang N × bahagi nang maaga. Ang kontrata ang humahawak nito at nagrereliase ng pot sa bawat round sa ibang random na manalo. Pagkatapos ng N round ay sero na ang balanse.",
+        "Ilo-lock ng bawat miyembro ang bahagi niya para sa lahat ng round nang maaga. Ang kontrata ang humahawak nito at naglalabas ng pot sa bawat round sa ibang random na manalo. Pagkatapos ng huling round ay sero na ang balanse.",
       cta: "Gumawa ng room",
       footer:
         "Marerefund ang naka-lock na bahagi hanggang sa simulan mo ang room. Pagkatapos nito, tatakbo na hanggang sa katapusan.",
@@ -1938,7 +1942,7 @@ const tl: Dict = {
       codeHint: "Malalaking titik at numero. Walang O o I.",
       cta: "Sumali",
       footer:
-        "Ang pagsali ay magla-lock ng N × bahagi sa kontrata. Marerefund kung makansela ang room bago magsimula.",
+        "Ang pagsali ay magla-lock sa kontrata ng bahagi mo para sa bawat round nang sabay-sabay. Marerefund kung makansela ang room bago magsimula.",
     },
     room: {
       title: "Paluwagan room",
@@ -2248,7 +2252,7 @@ const id: Dict = {
   },
   settings: {
     title: "Pengaturan",
-    you: "Kamu",
+    you: "Akun",
     youSub: "Profil dan preferensimu",
     salapiUser: "Pengguna Salapi",
     username: "Username",
@@ -2373,6 +2377,7 @@ const id: Dict = {
     somethingWrong: "Ada yang salah",
     loadingGoal: "Memuat tujuanmu…",
     notConfigured: "Savings vault belum dikonfigurasi di deployment ini.",
+    signInFirst: "Masuk untuk memakai Tabungan Pintar.",
     viewOnStellar: "Lihat di Stellar",
     goalNameLabel: "Nama tujuan",
     goalNamePh: "mis. Liburan Bali, laptop baru",
@@ -2832,11 +2837,12 @@ const id: Dict = {
   },
   arisan: {
     title: "Ruang Arisan",
+    closedNotice: "Arisan ditutup untuk room baru untuk sementara. Room yang sudah ada tetap terbuka bagi anggotanya.",
     previewBadge: "Pratinjau",
     kicker: "Prefund per ruang · undangan saja",
     heroTitle: "Arisan yang adil, pemenang dipilih on-chain.",
     heroBody:
-      "Kunci iuranmu di muka. Setiap putaran, kontrak menarik pemenang acak dari anggota yang belum menang. Setelah N putaran, saldo tepat nol.",
+      "Kunci iuranmu di muka. Setiap putaran, kontrak menarik pemenang acak dari anggota yang belum menang. Setelah putaran terakhir, saldo tepat nol.",
     createCta: "Buat ruang",
     joinCta: "Gabung pakai kode",
     myRooms: "Ruangmu",
@@ -2908,7 +2914,7 @@ const id: Dict = {
       cadenceLabel: "Seberapa sering",
       lockedKicker: "Kamu akan mengunci",
       lockedBody:
-        "Setiap anggota mengunci N × iuran di muka. Kontrak menyimpan dana, lalu melepas pot tiap putaran ke pemenang acak yang berbeda. Setelah N putaran, saldo nol.",
+        "Setiap anggota mengunci iurannya untuk semua putaran di muka. Kontrak menyimpan dana, lalu melepas pot tiap putaran ke pemenang acak yang berbeda. Setelah putaran terakhir, saldo nol.",
       cta: "Buat ruang",
       footer:
         "Iuran terkunci masih bisa direfund sampai ruang dimulai. Setelah itu, siklus berjalan sampai selesai.",
@@ -2923,7 +2929,7 @@ const id: Dict = {
       codeHint: "Huruf besar dan angka. Tanpa O atau I.",
       cta: "Gabung",
       footer:
-        "Bergabung akan mengunci N × iuran ke kontrak. Direfund jika ruang dibatalkan sebelum dimulai.",
+        "Bergabung akan mengunci iuranmu untuk setiap putaran ke kontrak sekaligus. Direfund jika ruang dibatalkan sebelum dimulai.",
     },
     room: {
       title: "Ruang arisan",
@@ -3359,6 +3365,7 @@ const vi: Dict = {
     somethingWrong: "Có lỗi xảy ra",
     loadingGoal: "Đang tải mục tiêu của bạn…",
     notConfigured: "Két tiết kiệm chưa được cấu hình trên bản triển khai này.",
+    signInFirst: "Đăng nhập để dùng Tiết kiệm thông minh.",
     viewOnStellar: "Xem trên Stellar",
     goalNameLabel: "Tên mục tiêu",
     goalNamePh: "vd. Chuyến đi Bali, laptop mới",
@@ -3818,11 +3825,12 @@ const vi: Dict = {
   },
   arisan: {
     title: "Phòng Hụi",
+    closedNotice: "Hụi tạm dừng nhận phòng mới. Các phòng đang có vẫn mở cho thành viên.",
     previewBadge: "Bản xem trước",
     kicker: "Hụi gửi trước · chỉ mời",
     heroTitle: "Hụi công bằng, người trúng chọn on-chain.",
     heroBody:
-      "Gửi phần đóng góp của bạn trước. Mỗi vòng, hợp đồng rút ngẫu nhiên một người chưa trúng. Sau N vòng, số dư đúng bằng không.",
+      "Gửi phần đóng góp của bạn trước. Mỗi vòng, hợp đồng rút ngẫu nhiên một người chưa trúng. Sau vòng cuối, số dư đúng bằng không.",
     createCta: "Tạo phòng",
     joinCta: "Tham gia bằng mã",
     myRooms: "Phòng của bạn",
@@ -3894,7 +3902,7 @@ const vi: Dict = {
       cadenceLabel: "Tần suất",
       lockedKicker: "Bạn sẽ khóa",
       lockedBody:
-        "Mỗi thành viên khóa N × phần trước. Hợp đồng giữ và trả tổng mỗi vòng cho một người trúng ngẫu nhiên khác. Sau N vòng, số dư bằng không.",
+        "Mỗi thành viên khóa trước phần của mình cho tất cả các vòng. Hợp đồng giữ và trả tổng mỗi vòng cho một người trúng ngẫu nhiên khác. Sau vòng cuối, số dư bằng không.",
       cta: "Tạo phòng",
       footer:
         "Phần đã khóa có thể hoàn lại cho đến khi bạn bắt đầu phòng. Sau đó, chu kỳ chạy đến hết.",
@@ -3909,7 +3917,7 @@ const vi: Dict = {
       codeHint: "Chữ hoa và số. Không có O hay I.",
       cta: "Tham gia",
       footer:
-        "Tham gia sẽ khóa N × phần vào hợp đồng. Hoàn lại nếu phòng bị huỷ trước khi bắt đầu.",
+        "Tham gia sẽ khóa một lần phần của bạn cho mọi vòng vào hợp đồng. Hoàn lại nếu phòng bị huỷ trước khi bắt đầu.",
     },
     room: {
       title: "Phòng hụi",

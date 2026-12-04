@@ -98,6 +98,12 @@ function expectVisibleReviewDock(geometry: Awaited<ReturnType<typeof reviewDockG
     expect(button.hit, "Review action must not be covered by content or navigation").toBe(true);
   }
 }
+// Owner decision, 2 Dec 2026: the Circles Testnet donation UI no longer
+// renders anywhere. Production redirects every /circles route to /causes and
+// local preview shows the no-payment example instead. These tests stay as the
+// record of that UI; the redirect and the D4 archive at /campaigns?id=N are
+// asserted in circles.spec.ts and smoke.spec.ts.
+const CIRCLES_TESTNET_UI_CLOSED = "Circles Testnet donation UI closed on 2 Dec 2026; see circles.spec.ts for the redirect and D4 archive checks";
 test.beforeEach(async ({ page, baseURL }) => {
   test.skip(!["localhost", "127.0.0.1"].includes(new URL(baseURL!).hostname), "Candidate screenshots and action allowlist only run locally");
   const manifest = JSON.parse(readFileSync(".next/server/server-reference-manifest.json", "utf8"));
@@ -132,6 +138,7 @@ test.afterEach(({ page }, testInfo) => {
 for (const locale of ["en", "id", "tl", "vi"] as const) for (const viewport of [
   { width: 320, height: 568 }, { width: 390, height: 844 }, { width: 1280, height: 800 },
 ]) test(`isolated ${locale} donation review keeps confirm visible without scrolling at ${viewport.width}x${viewport.height}`, async ({ page }, testInfo) => {
+  test.skip(true, CIRCLES_TESTNET_UI_CLOSED);
   // Geometry only: actual review JSX/CSS inside the real app frame and nav.
   // This is not authenticated/hydrated payment acceptance. No Auth session is
   // invented and no confirm handler is clicked. All external writes are denied.
@@ -196,6 +203,7 @@ for (const locale of ["en", "id", "tl", "vi"] as const) for (const viewport of [
 });
 
 for (const code of ["not_configured", "unmapped"] as const) for (const width of [320, 390, 1280]) test(`public proof ${code} keeps mock evidence separate at ${width}px`, async ({ page }, testInfo) => {
+  test.skip(true, CIRCLES_TESTNET_UI_CLOSED);
   // Explicit read-only response fixtures distinguish an unverified setup from
   // a confirmed missing association. Neither branch is live chain evidence.
   await readFixture(page, { readCircleTestnetCampaign: mappingFailure(code) });
@@ -242,10 +250,13 @@ test("guest account details does not fabricate an identity or expose an upload",
   await expect(page.getByRole("link", { name: "Sign in", exact: true })).toHaveAttribute("href", "/signin");
   await expect(page.locator('input[type="file"]')).toHaveCount(0);
   await expect(page.locator('input[type="checkbox"]')).toHaveCount(0);
-  await expect(page.getByText("Separate demo flow. This does not verify your account or enable real-money payments.", { exact: true })).toBeVisible();
+  // Account details is the prototype's four rows only: no Identity verification card and no photo controls.
+  await expect(page.getByRole("heading", { name: "Identity verification", exact: true })).toHaveCount(0);
+  await expect(page.getByText("Separate demo flow. This does not verify your account or enable real-money payments.", { exact: true })).toHaveCount(0);
 });
 
 test("native QA donation with missing setup neither offers payment nor the old manual-email waitlist", async ({ page }) => {
+  test.skip(true, CIRCLES_TESTNET_UI_CLOSED);
   await readFixture(page, { readCircleTestnetCampaign: mappingFailure("not_configured") });
   await page.goto("/circles/tino-relief/donate", { waitUntil: "domcontentloaded" });
   await expect(page.getByRole("heading", { name: "Test a donation", exact: true })).toBeVisible();
@@ -261,6 +272,7 @@ test("native QA donation with missing setup neither offers payment nor the old m
 });
 
 for (const width of [320, 390, 1280]) test(`new donation defaults to public profile, respects anonymity and denies unverified payment at ${width}px`, async ({ page }, testInfo) => {
+  test.skip(true, CIRCLES_TESTNET_UI_CLOSED);
   await readFixture(page, { readCircleTestnetCampaign: openMappingFixture(),
     campaignDonorActivity: { ok: false, campaignId: "100", code: "not_configured" } });
   await page.setViewportSize({ width, height: width === 1280 ? 800 : 844 });
@@ -314,6 +326,7 @@ for (const width of [320, 390, 1280]) test(`new donation defaults to public prof
 });
 
 for (const width of [320, 390, 1280]) test(`donor feed distinguishes public usernames, unavailable usernames and anonymous entries at ${width}px`, async ({ page }, testInfo) => {
+  test.skip(true, CIRCLES_TESTNET_UI_CLOSED);
   await page.setViewportSize({ width, height: width === 1280 ? 800 : 844 });
   const mapping = openMappingFixture();
   const address = mapping.mapping.creatorWallet;
@@ -357,6 +370,7 @@ for (const width of [320, 390, 1280]) test(`donor feed distinguishes public user
 });
 
 for (const width of [320, 390, 1280]) test(`Story precedes confirmed donor amounts and market progress updates at ${width}px`, async ({ page }, testInfo) => {
+  test.skip(true, CIRCLES_TESTNET_UI_CLOSED);
   // Isolated public read fixtures, not a donation, real donor or wallet balance.
   let now = Date.now(), price = .25;
   await page.clock.install({ time: new Date(now) });
@@ -380,7 +394,7 @@ for (const width of [320, 390, 1280]) test(`Story precedes confirmed donor amoun
   const story = page.getByRole("tabpanel", { name: "Story", exact: true });
   const summary = page.getByTestId("circle-testnet-summary");
   const donors = page.getByRole("region", { name: "Donor activity", exact: true });
-  await expect(summary.getByText("100 XLM", { exact: true })).toHaveCount(2);
+  await expect(summary.getByText("100.00 XLM", { exact: true })).toHaveCount(2);
   await expect(summary.getByText("≈ $11.21", { exact: true })).toHaveCount(2);
   await expect(summary.getByText("Market reference: ≈ 25.00 USDC", { exact: true })).toHaveCount(2);
   await expect(summary.getByRole("progressbar")).toHaveAttribute("aria-valuetext", "0.58% of goal");
@@ -406,7 +420,7 @@ for (const width of [320, 390, 1280]) test(`Story precedes confirmed donor amoun
   await expect(donors.getByText(mapping.mapping.creatorWallet, { exact: true })).toBeVisible();
   await address.click();
   now += 61_000; price = .5; await page.clock.fastForward(61_000);
-  await expect(summary.getByText("100 XLM", { exact: true })).toHaveCount(2);
+  await expect(summary.getByText("100.00 XLM", { exact: true })).toHaveCount(2);
   await expect(summary.getByText("≈ $11.21", { exact: true })).toHaveCount(2);
   await expect(summary.getByText("Market reference: ≈ 50.00 USDC", { exact: true })).toHaveCount(2);
   await expect(summary.getByRole("progressbar")).toHaveAttribute("aria-valuetext", "1.16% of goal");

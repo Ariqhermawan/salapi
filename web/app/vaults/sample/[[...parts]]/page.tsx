@@ -5,10 +5,13 @@ import PrototypeArisanRoomScreen from "@/components/screens/PrototypeArisanRoomS
 import PrototypeArisanStateScreen from "@/components/screens/PrototypeArisanStateScreen";
 import PrototypeSampleNotice from "@/components/PrototypeSampleNotice";
 import { isLocalPreview } from "@/lib/local-preview";
+import { ARISAN_CLOSED_HOME, arisanClosed } from "@/lib/arisan-availability";
 
 const scenarios = new Set(["countdown", "draw-member", "draw-master", "master-away"]);
 
 export default async function ArisanSampleAliasPage({ params }: { params: Promise<{ parts?: string[] }> }) {
+  // Arisan is closed to new rooms in production (owner, 3 Dec 2026).
+  if (arisanClosed) redirect(ARISAN_CLOSED_HOME);
   const { parts = [] } = await params;
   if (parts.length === 0) return <><PrototypeSampleNotice kind="arisan-list" /><PrototypeArisanListScreen mode="rooms" /></>;
   const scenario = parts[0] === "state" ? parts[1] : undefined;

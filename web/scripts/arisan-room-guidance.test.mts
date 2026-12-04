@@ -11,6 +11,7 @@ import { arisanDrawRecovery, arisanRoomCopy, arisanViewerIdentity, arisanViewerR
 import { PREVIEW_WALLET } from "../lib/local-preview.ts";
 import * as arisanSchedule from "../lib/arisan-schedule.ts";
 import * as memberIdentity from "../lib/arisan-member-identity.ts";
+import { arisanAvailability } from "../lib/arisan-availability.ts";
 
 const now = 1_800_000_000;
 const room = (overrides: Record<string, unknown> = {}) => ({ ready: true, id: 1, viewer: PREVIEW_WALLET.address, viewerIdentity: "personal", name: "QA room", host: PREVIEW_WALLET.address, hostLabel: "You", cadence: "Weekly", cadenceSecs: 60, memberTarget: 3, memberCount: 3, sharePesos: 100, shareStroops: "10000000", depositStroops: "30000000", potPesos: 300, status: "Active", round: 1, drawPhase: "Reveal", firstKocok: now - 60, joinDeadline: now - 90, commitAt: now - 30, revealAt: now + 10, nextActionAt: now + 10, commitCount: 3, revealCount: 0, eligibleCount: 3, seats: [{ addr: PREVIEW_WALLET.address, label: "You", isYou: true, won: false, committed: true, revealed: false }], winners: [], isHost: true, isMember: true, canUseDemoFriends: false, canCommit: false, canReveal: true, canFinalize: false, ...overrides });
@@ -83,11 +84,15 @@ function setup() {
       if (name === "./arisan-preview") return {};
       if (name === "./ArisanGatheringPanel") return { __esModule: true, default: () => null };
       if (name === "@/components/ArisanInboxLink") return { __esModule: true, default: () => null };
+      if (name === "next/navigation") return { useRouter: () => ({ replace() {}, push() {} }) };
+      if (name === "@/lib/i18n/arisan-parity") return { arisanCopy: () => (phrase: string) => phrase };
+      if (name === "@/components/VaultParts") return { VaultSheet: ({ open, title, children }: { open: boolean; title: string; children: React.ReactNode }) => open ? React.createElement("section", { role: "dialog", "aria-label": title }, children) : null };
       if (name === "@/app/actions") return new Proxy({}, { get: (_, method: string) => () => {
         if (method === "arisanRoomState") { const result = deferred<Room | { ready: false }>(); reads.push(result); return result.promise; }
         const result = deferred<{ ok: boolean; error?: string; errorKey?: string; pending?: boolean }>(); actions.push({ name: method, result }); return result.promise;
       } });
       if (name.endsWith(".module.css")) return { __esModule: true, default: {} };
+      if (name === "@/lib/arisan-availability") return arisanAvailability(true);
       throw Error(`Unexpected room dependency ${name}`);
     },
   });
@@ -202,4 +207,39 @@ test("a refunded zero deposit is an after-refund record, never proof of zero ori
   assert.match(html, /0\.0000000 XLM/);
   assert.match(html, /Zero does not prove that a member originally contributed nothing/);
   assert.doesNotMatch(html, /Upfront deposit recorded/);
+});
+
+test("Cancel room and Leave room each open a confirmation sheet before any Testnet transaction", () => {
+  const raw = readFileSync(new URL("../components/screens/ArisanRoomScreen.tsx", import.meta.url), "utf8");
+  assert.match(raw, /onClick=\{\(\) => setConfirmCancel\(true\)\}/);
+  assert.match(raw, /onClick=\{\(\) => setConfirmLeave\(true\)\}/);
+  // The only calls that send the transactions sit behind the sheets' confirm buttons.
+  assert.equal((raw.match(/run\(\(\) => arisanCancel\(/g) ?? []).length, 1);
+  assert.equal((raw.match(/run\(\(\) => arisanLeave\(/g) ?? []).length, 1);
+  assert.match(raw, /setConfirmCancel\(false\); run\(\(\) => arisanCancel\(/);
+  assert.match(raw, /setConfirmLeave\(false\); run\(\(\) => arisanLeave\(/);
+  assert.match(raw, /title=\{copy\("Leave this room\?"\)\}/);
+  assert.match(raw, /copy\("Stay in room"\)/);
+});
+
+test("Create room follows the source: translated, Every 2 weeks, one maps hint, sticky header, pinned CTA and Add money that keeps the form", () => {
+  const raw = readFileSync(new URL("../components/screens/ArisanCreateScreen.tsx", import.meta.url), "utf8");
+  const css = readFileSync(new URL("../components/screens/PrototypeArisanCreateScreen.module.css", import.meta.url), "utf8");
+  assert.match(raw, /const copy = arisanCopy\(locale\)/);
+  assert.match(raw, /INTERVAL_LABELS = \["Weekly", "Every 2 weeks", "Monthly"\]/);
+  // No error before the person has typed; one maps hint under the field, then the preview card.
+  assert.match(raw, /\{shareText !== "" && !shareOk \?/);
+  assert.doesNotMatch(raw, /name\.length > 0 && !nameOk/);
+  assert.match(raw, /\{mapsUrl !== "" && !mapsLinkOk \?/);
+  assert.match(raw, /\{mapsLinkOk \? <MapPreview/);
+  assert.doesNotMatch(raw, /Paste a supported Google Maps link starting with https:\/\/\./);
+  // Short balance: same unit as the deposit, Add money replaces Create room and the form comes back on the review.
+  assert.match(raw, /useAddMoney\(\(\) => \(\{/);
+  assert.match(raw, /useState<Step>\(kept \? 3 : 1\)/);
+  assert.match(raw, /balanceShort\s*\? <Btn onClick=\{addMoney\}/);
+  assert.doesNotMatch(raw, /href="\/receive"/);
+  assert.match(raw, /<PinnedBar>/);
+  assert.doesNotMatch(raw, /PoweredByStellar/);
+  assert.match(css, /\.header \{\s*\/\*|\.header \{\s*position: sticky;/);
+  assert.match(css, /\.intro h2 \{[^}]*font-size: 24px/);
 });

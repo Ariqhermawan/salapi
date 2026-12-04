@@ -1,19 +1,17 @@
 "use client";
 import { requireWalletState } from "@/lib/wallet-state";
 
-// Profile and settings share one compact account sheet. Unavailable features
-// remain explicitly labelled instead of resembling enabled security controls.
+// You, ported from the prototype's You57 (src/screens/You57.tsx): the account card, then Account,
+// Fundraising and Preferences groups, the help rows and a lone Sign out row that asks first.
+// Unavailable features stay labelled instead of resembling enabled controls.
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { BookmarkSimple } from "@phosphor-icons/react/dist/csr/BookmarkSimple";
+import {
+  RiAtLine, RiBookmarkLine, RiContrast2Line, RiFeedbackLine, RiFileList3Line, RiHandHeartLine, RiLockLine,
+  RiMoneyDollarCircleLine, RiNotification3Line, RiPencilFill, RiQuestionLine, RiShieldKeyholeLine, RiTranslate2, RiUser3Line, RiUserAddLine,
+} from "@remixicon/react";
 import { CopySimple } from "@phosphor-icons/react/dist/csr/CopySimple";
-import { UserPlus } from "@phosphor-icons/react/dist/csr/UserPlus";
-import { At } from "@phosphor-icons/react/dist/csr/At";
-import { HandHeart } from "@phosphor-icons/react/dist/csr/HandHeart";
-import { Question } from "@phosphor-icons/react/dist/csr/Question";
-import { ChatCircle } from "@phosphor-icons/react/dist/csr/ChatCircle";
-import { FileText } from "@phosphor-icons/react/dist/csr/FileText";
 import type { ReactNode } from "react";
 import { isAuthSessionMissingError } from "@supabase/supabase-js";
 import {
@@ -24,20 +22,31 @@ import { createSupabaseBrowser } from "@/lib/supabase/client";
 import { supabaseConfigured } from "@/lib/supabase/env";
 import { useT } from "@/components/I18nProvider";
 import { LOCALE_META } from "@/lib/i18n/config";
-import { accountCopy, accountCurrencyName, type AccountCopyKey } from "@/lib/i18n/revamp-account";
+import { accountCopy, type AccountCopyKey } from "@/lib/i18n/revamp-account";
+import { accountParityCopy } from "@/lib/i18n/account-parity";
 import { accountPhotoCopy } from "@/lib/i18n/account-photo";
 import { campaignDiscoveryCopy } from "@/lib/i18n/revamp-campaign-discovery";
 import { CURRENCY } from "@/lib/ui/currency";
 import { isLocalPreview, PREVIEW_WALLET } from "@/lib/local-preview";
+import { themeChoiceName } from "@/lib/ui/theme";
+import { useThemeChoice } from "@/lib/ui/theme-store";
 import AccountAvatar from "@/components/AccountAvatar";
+import AccountPhotoEditor from "@/components/AccountPhotoEditor";
 import { useAccountPhoto } from "@/components/useAccountPhoto";
 import {
   T,
   Ico,
   Btn,
 } from "@/components/ui/kit";
+import { BottomSheet, useToast } from "./AccountKit";
+import { useAccountCounts } from "./useAccountCounts";
+import { appUpdate, useAppUpdate } from "@/lib/app-update";
+import { shellCopy } from "@/lib/i18n/app-shell";
 import styles from "./SettingsRevamp.module.css";
 
+/** Set just before the sign-out reload, so You can say "Signed out" once the page is back. */
+const SIGNED_OUT_NOTICE = "salapi.signed-out";
+const YOU_NOTICE = "salapi.you-notice";
 
 function SettingRow({
   icon,
@@ -83,9 +92,10 @@ function SectionLabel({ children, id }: { children: ReactNode; id: string }) {
   );
 }
 
-export default function SettingsScreen() {
+export default function SettingsScreen({ version }: { version?: string } = {}) {
   const { t, locale, currency } = useT();
   const c = accountCopy(locale);
+  const p = accountParityCopy(locale);
   const router = useRouter();
   const configured = !isLocalPreview && supabaseConfigured();
   const [name, setName] = useState<string | null>(isLocalPreview ? PREVIEW_WALLET.handle : null);
@@ -98,9 +108,15 @@ export default function SettingsScreen() {
   const [signOutPending, setSignOutPending] = useState(false);
   const [signOutError, setSignOutError] = useState(false);
   const [copiedAddress, setCopiedAddress] = useState(false);
-  const [updateMessage, setUpdateMessage] = useState("");
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const update = useAppUpdate();
+  const [leaving, setLeaving] = useState(false);
+  const [photoOpen, setPhotoOpen] = useState(false);
   const signOutInFlight = useRef(false);
   const photo = useAccountPhoto(() => signOutInFlight.current);
+  const counts = useAccountCounts(photo.profile?.ownerId ?? null);
+  const [toast, showToast] = useToast();
+  const theme = useThemeChoice();
 
   useEffect(() => {
     let active = true;
@@ -157,6 +173,19 @@ export default function SettingsScreen() {
     return () => { active = false; };
   }, [configured]);
 
+  // The page reloads after sign-out to drop private client state; the toast says it once it is back.
+  // Send feedback hands its thanks over the same way when it closes back to You.
+  useEffect(() => {
+    try {
+      const storage = window.sessionStorage;
+      const notice = storage?.getItem(YOU_NOTICE);
+      if (notice) { storage.removeItem(YOU_NOTICE); showToast(notice.slice(0, 160)); return; }
+      if (storage?.getItem(SIGNED_OUT_NOTICE) !== "1") return;
+      storage.removeItem(SIGNED_OUT_NOTICE);
+      showToast(p.signedOut);
+    } catch { /* Storage can be unavailable; the guest card already shows the result. */ }
+  }, [showToast, p.signedOut]);
+
   async function signOut() {
     if (isLocalPreview) { router.push("/signin"); return; }
     if (signOutInFlight.current) return;
@@ -170,9 +199,12 @@ export default function SettingsScreen() {
         setSignOutError(true);
         return;
       }
+      try { window.sessionStorage?.setItem("salapi.signed-out", "1"); } catch { /* Only the toast depends on it. */ }
+      // The donation this tab just made belongs to this account (lib/cause-v2-just-donated.ts JUST_DONATED_KEY).
+      try { window.sessionStorage?.removeItem("salapi.cause-v2-just-donated.v1"); } catch { /* Nothing kept. */ }
       // Reload the document after auth cookies are cleared, discarding private
-      // client-router state. The destination is bound to the current origin.
-      window.location.href = new URL("/signin", window.location.origin).href;
+      // client-router state. The guest You page is where the prototype lands.
+      window.location.href = new URL("/you", window.location.origin).href;
       redirecting = true;
     } catch {
       setSignOutError(true);
@@ -184,6 +216,7 @@ export default function SettingsScreen() {
       }
     }
   }
+  const closeSignOut = () => { if (!signOutInFlight.current) setLeaving(false); };
 
   // A known registry handle has precedence. Without a handle, wait for the
   // verified account email instead of briefly presenting a generic identity.
@@ -196,6 +229,7 @@ export default function SettingsScreen() {
   const avatarName = name ?? supaEmail ?? c.guestAccount;
   const avatarPhoto = signedIn && supaEmail && photo.status === "ready" && photo.profile?.email === supaEmail
     ? photo.profile.photoUrl : null;
+  const photoEditable = !isLocalPreview && signedIn && Boolean(supaEmail) && photo.status === "ready" && photo.profile?.email === supaEmail;
   const shortAddr = addr ? `${addr.slice(0, 4)}…${addr.slice(-4)}` : "-";
   async function copyAddress() {
     if (!addr) return;
@@ -205,62 +239,68 @@ export default function SettingsScreen() {
       window.setTimeout(() => setCopiedAddress(false), 1600);
     } catch {
       setCopiedAddress(false);
+      showToast(p.copyAddressFailed);
     }
   }
-  const value = (text: string) => (
-    <span className={styles.preferenceValue}>
-      <span>{text}</span>
-      {Ico.chev({ size: 15, c: T.slate })}
-    </span>
-  );
+  const quiet = (text: string) => <span className={styles.preferenceValue}>{text}</span>;
+  const chevron = Ico.chev({ size: 20, c: "var(--sl-soft)" });
+  const count = (value: number | null) => signedIn && value !== null ? quiet(value > 0 ? String(value) : c.noneYet) : null;
 
   return (
     <div className={styles.screen}>
-      <header className={styles.header}>
-        <h1>{t("settings.you")}</h1>
-      </header>
+      {/* No drawn title: the lit You tab already names the page (DESIGN.md, "You and the Causes tab show no
+          page title"). The heading stays for screen readers. */}
+      <h1 className={styles.srOnly}>{t("settings.you")}</h1>
       {loadError ? <p role="alert" className={styles.loadError}>{c[loadError]}</p> : null}
 
       <section className={styles.profile} data-profile-state={profileStatus} aria-busy={profileStatus === "loading"} aria-label={c.accountDetails}>
-        {profileStatus === "loading" || profileStatus === "error"
+        {/* Tapping the photo changes it (the edit badge says so). Only a verified account photo can be edited, and that
+            does not wait for the username registry: a registry outage never locks the photo everyone sees. */}
+        {photoEditable ? <button type="button" className={styles.avatarButton} aria-haspopup="dialog"
+            aria-label={accountPhotoCopy(locale).edit} onClick={() => setPhotoOpen(true)} disabled={signOutPending} data-testid="you-photo-edit">
+            <AccountAvatar name={avatarName} photoUrl={avatarPhoto} size={44} alt={accountPhotoCopy(locale).alt} />
+            <span className={styles.avatarBadge} aria-hidden="true"><RiPencilFill size={11} /></span>
+          </button>
+          : profileStatus === "loading" || profileStatus === "error"
           ? <span className={styles.profileAvatarPlaceholder} aria-hidden="true" />
-          : <AccountAvatar name={avatarName} photoUrl={avatarPhoto} size={44} alt={accountPhotoCopy(locale).alt} />}
+          : signedIn ? <AccountAvatar name={avatarName} photoUrl={avatarPhoto} size={44} alt={accountPhotoCopy(locale).alt} />
+            // A guest has no name to take a letter from, so it is a person mark, never an invented initial (You57).
+            : <span className={styles.guestMark} data-account-mark="guest" aria-hidden="true"><RiUser3Line size={20} /></span>}
         <span className={styles.profileCopy}>
           <span className={`${styles.profileName}${profileStatus === "loading" ? ` ${styles.profileNamePlaceholder}` : ""}`}>{display}</span>
           {profileStatus !== "ready" ? null : signedIn ? <>
-            <span className={styles.profileSub}>{c.managedWallet}</span>
             <button type="button" className={styles.walletCopy} onClick={copyAddress} disabled={!addr || signOutPending} aria-label={copiedAddress ? c.walletAddressCopied : c.copyWalletAddress}>
               <span>{copiedAddress ? c.copied : shortAddr}</span>
               {copiedAddress ? Ico.check({ size: 14, c: T.action }) : <CopySimple size={14} aria-hidden="true" />}
             </button>
-          </> : <span className={styles.profileSub}>{c.sharedDemoWallet}</span>}
+          </> : <span className={styles.profileSub}>{c.guestAccountDetails}</span>}
         </span>
-        {profileStatus === "ready" && !signedIn ? <Btn kind="secondary" size="sm" full={false} onClick={() => router.push("/signin")}>{t("signin.signIn")}</Btn> : null}
+        {profileStatus === "ready" && !signedIn ? <Btn kind="primary" full={false} className={styles.profileSignIn} onClick={() => router.push("/signin?next=%2Fyou")}>{t("signin.signIn")}</Btn> : null}
       </section>
 
-      <SectionLabel id="account-title">{c.accountDetails}</SectionLabel>
+      <SectionLabel id="account-title">{p.account}</SectionLabel>
       <section className={styles.sheet} aria-labelledby="account-title">
         <div className={styles.rows}>
+          {/* A claimed name is read-only (You57): it shows, it does not open a rename. */}
           <SettingRow
-            icon={isLocalPreview ? <At size={21} aria-hidden="true" /> : Ico.user({ size: 21, c: T.action })}
+            icon={<RiAtLine size={20} aria-hidden="true" />}
             title={t("settings.username")}
-            sub={!isLocalPreview && name ? `@${name}` : undefined}
-            onClick={profileStatus !== "ready" || (isLocalPreview && name) ? undefined : () => router.push("/username")}
-            trailing={isLocalPreview && name ? <span className={styles.muted}>@{name}</span> : !isLocalPreview && name ? <span className={styles.textAction}>{t("settings.change")}</span> : profileStatus === "ready" ? <span className={styles.textAction}>{t("settings.claim")}</span> : undefined}
+            onClick={profileStatus !== "ready" || name ? undefined : () => router.push("/username")}
+            trailing={name ? quiet(`@${name}`) : profileStatus === "ready" ? <span className={styles.textAction}>{t("settings.claim")}</span> : undefined}
           />
           {signedIn ? <>
             <SettingRow
-              icon={Ico.user({ size: 21, c: T.action })}
+              icon={<RiUser3Line size={20} aria-hidden="true" />}
               title={c.accountDetails}
               sub={supaEmail ?? undefined}
               onClick={() => router.push("/you/account")}
-              trailing={Ico.chev({ size: 15, c: T.slate })}
+              trailing={chevron}
             />
             <SettingRow
-              icon={<UserPlus size={21} aria-hidden="true" />}
+              icon={<RiUserAddLine size={20} aria-hidden="true" />}
               title={c.inviteFriends}
               onClick={() => router.push("/you/invite")}
-              trailing={Ico.chev({ size: 15, c: T.slate })}
+              trailing={chevron}
             />
           </> : null}
         </div>
@@ -270,16 +310,16 @@ export default function SettingsScreen() {
       <section className={styles.sheet} aria-labelledby="fundraising-title">
         <div className={styles.rows}>
           <SettingRow
-            icon={<HandHeart size={21} aria-hidden="true" />}
+            icon={<RiHandHeartLine size={20} aria-hidden="true" />}
             title={c.yourCauses}
             onClick={() => router.push("/manage")}
-            trailing={isLocalPreview ? value(c.noneYet) : Ico.chev({ size: 15, c: T.slate })}
+            trailing={<>{isLocalPreview ? quiet(c.noneYet) : count(counts.causes)}{chevron}</>}
           />
           <SettingRow
-            icon={<BookmarkSimple size={21} aria-hidden="true" />}
+            icon={<RiBookmarkLine size={20} aria-hidden="true" />}
             title={campaignDiscoveryCopy(locale)("Saved causes")}
             onClick={() => router.push("/you/saved")}
-            trailing={isLocalPreview ? value(c.noneYet) : Ico.chev({ size: 15, c: T.slate })}
+            trailing={<>{isLocalPreview ? quiet(c.noneYet) : count(counts.saved)}{chevron}</>}
           />
         </div>
       </section>
@@ -288,81 +328,103 @@ export default function SettingsScreen() {
       <section className={styles.sheet} aria-labelledby="preferences-title">
         <div className={styles.rows}>
           <SettingRow
-            icon={Ico.globe({ size: 21, c: T.action })}
+            icon={<RiTranslate2 size={20} aria-hidden="true" />}
             title={t("settings.language")}
             onClick={() => router.push("/settings/language")}
-            trailing={value(LOCALE_META[locale].native)}
+            trailing={<>{quiet(LOCALE_META[locale].native)}{chevron}</>}
           />
           <SettingRow
-            icon={<span className={styles.currencySymbol}>{CURRENCY[currency].symbol.trim()}</span>}
-            title={isLocalPreview ? "Currency" : t("settings.currency")}
+            icon={<RiMoneyDollarCircleLine size={20} aria-hidden="true" />}
+            title={p.currency}
             onClick={() => router.push("/settings/currency")}
-            trailing={value(isLocalPreview ? "USD" : accountCurrencyName(locale, currency))}
+            trailing={<>{quiet(CURRENCY[currency].code)}{chevron}</>}
           />
           <SettingRow
-            icon={Ico.bell({ size: 21, c: T.action })}
+            icon={<RiContrast2Line size={20} aria-hidden="true" />}
+            title={c.appearance}
+            onClick={() => router.push("/settings/appearance")}
+            // The look in effect (lib/ui/theme.ts): Device, Light or Dark.
+            trailing={<>{quiet(c[themeChoiceName(theme.choice)])}{chevron}</>}
+          />
+          <SettingRow
+            icon={<RiNotification3Line size={20} aria-hidden="true" />}
             title={t("settings.notifications")}
             onClick={() => router.push("/notifications")}
-            trailing={Ico.chev({ size: 15, c: T.slate })}
+            trailing={chevron}
           />
           <SettingRow
-            icon={Ico.shield({ size: 21, c: T.action })}
+            icon={<RiShieldKeyholeLine size={20} aria-hidden="true" />}
             title={t("settings.security")}
             onClick={() => router.push("/you/security")}
-            trailing={Ico.chev({ size: 15, c: T.slate })}
+            trailing={chevron}
           />
         </div>
       </section>
 
       <section className={styles.support} aria-label={c.featuresSupport}>
         <SettingRow
-          icon={<Question size={21} aria-hidden="true" />}
+          icon={<RiQuestionLine size={20} aria-hidden="true" />}
           title={c.helpCenter}
           onClick={() => router.push("/learn")}
-          trailing={Ico.chev({ size: 16, c: T.slate })}
+          trailing={chevron}
         />
         <SettingRow
-          icon={<ChatCircle size={21} aria-hidden="true" />}
+          icon={<RiFeedbackLine size={20} aria-hidden="true" />}
           title={c.sendFeedback}
           sub={c.feedbackDescription}
           onClick={() => router.push("/you/feedback")}
-          trailing={Ico.chev({ size: 16, c: T.slate })}
+          trailing={chevron}
         />
         <SettingRow
-          icon={Ico.lock({ size: 21, c: T.action })}
+          icon={<RiLockLine size={20} aria-hidden="true" />}
           title={c.privacy}
-          onClick={() => router.push("/you/privacy")}
-          trailing={Ico.chev({ size: 16, c: T.slate })}
+          onClick={() => router.push("/privacy")}
+          trailing={chevron}
         />
         <SettingRow
-          icon={<FileText size={21} aria-hidden="true" />}
+          icon={<RiFileList3Line size={20} aria-hidden="true" />}
           title={c.terms}
-          onClick={() => router.push("/you/terms")}
-          trailing={Ico.chev({ size: 16, c: T.slate })}
+          onClick={() => router.push("/terms")}
+          trailing={chevron}
         />
+        {/* "Check update" (source You57, review of 2026-11-16, comment 17): asks this deployment's /version.json. */}
         <SettingRow
           icon={Ico.refresh({ size: 21, c: T.action })}
           title={c.checkForUpdates}
-          sub={updateMessage || `${c.version} 4.2.0 · ${c.upToDate}`}
-          onClick={() => setUpdateMessage(c.salapiUpToDate)}
+          sub={checkingUpdate ? shellCopy(locale, "Checking…")
+            : shellCopy(locale, update === "none" ? "Version {version} · Up to date" : "Version {version} · An update is ready", { version: version ?? "4.2.0" })}
+          trailing={update !== "none" && !checkingUpdate ? <span className={styles.textAction}>{shellCopy(locale, "Update")}</span> : chevron}
+          busy={checkingUpdate}
+          onClick={() => {
+            if (checkingUpdate) return;
+            if (update !== "none") return appUpdate.apply();
+            setCheckingUpdate(true);
+            void appUpdate.check().then(found => {
+              setCheckingUpdate(false);
+              if (found === "none") showToast(shellCopy(locale, "Salapi is up to date"));
+              if (found === "offline") showToast(shellCopy(locale, "Could not check. Try again when you are online."));
+            });
+          }}
         />
       </section>
 
       {signedIn ? <section className={styles.support} aria-label={t("settings.signOut")}>
-        {isLocalPreview ? (
-          <button type="button" className={styles.signOutPreview} onClick={signOut} disabled={signOutPending} aria-busy={signOutPending}>{signOutPending ? c.signingOut : t("settings.signOut")}</button>
-        ) : <SettingRow
-          icon={Ico.back({ size: 21, c: T.action })}
-          title={signOutPending ? c.signingOut : t("settings.signOut")}
-          onClick={signOut}
-          disabled={signOutPending}
-          busy={signOutPending}
-          trailing={Ico.chev({ size: 16, c: T.slate })}
-        />}
-        {signOutError ? <p role="alert" className={styles.loadError}>{c.signOutError}</p> : null}
+        <button type="button" className={styles.signOutRow} onClick={() => { setSignOutError(false); setLeaving(true); }} aria-haspopup="dialog">{t("settings.signOut")}</button>
       </section> : null}
 
-      <footer className={styles.footer}><span className={styles.version}>{`Salapi ${c.version} 4.2.0`}</span></footer>
+      <footer className={styles.footer}><span className={styles.version}>{`Salapi ${version ?? "4.2.0"}`}</span></footer>
+
+      <BottomSheet open={photoOpen && photoEditable} onClose={() => setPhotoOpen(false)} title={accountPhotoCopy(locale).title} closeLabel={accountPhotoCopy(locale).cancel}>
+        <AccountPhotoEditor photo={photo} name={avatarName} />
+      </BottomSheet>
+      <BottomSheet open={leaving} onClose={closeSignOut} title={p.signOutQuestion} closeLabel={p.cancel}>
+        <div className={styles.signOutActions}>
+          <button type="button" className={styles.signOutConfirm} onClick={signOut} disabled={signOutPending} aria-busy={signOutPending}>{signOutPending ? c.signingOut : t("settings.signOut")}</button>
+          <Btn kind="secondary" disabled={signOutPending} onClick={closeSignOut}>{p.cancel}</Btn>
+          {signOutError ? <p role="alert" className={styles.loadError}>{c.signOutError}</p> : null}
+        </div>
+      </BottomSheet>
+      {toast}
     </div>
   );
 }

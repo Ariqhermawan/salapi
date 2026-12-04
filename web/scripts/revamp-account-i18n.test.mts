@@ -1,4 +1,5 @@
 import test from "node:test";
+import * as appShell from "../lib/i18n/app-shell.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
@@ -21,8 +22,13 @@ import { demoAmountMinor, nextDemoPaymentStatus } from "../lib/provider-demo.ts"
 import * as paymentChannels from "../lib/payment-channels.ts";
 import { paymentChannelText } from "../lib/i18n/payment-channels.ts";
 import { requireWalletState } from "../lib/wallet-state.ts";
+import { THEME_CHOICES, themeChoiceName } from "../lib/ui/theme.ts";
+import { setThemeChoice, useThemeChoice } from "../lib/ui/theme-store.ts";
+import { accountParityCopy } from "../lib/i18n/account-parity.ts";
+import { walletUiModules } from "./wallet-ui-test-stubs.mts";
+import { walletCopy } from "../lib/i18n/wallet-parity.ts";
 
-const files = ["PaymentProviderDemo", "TopUpScreen", "WithdrawScreen", "KycTierScreen", "SettingsScreen", "LanguagePickerScreen", "CurrencyPickerScreen"] as const;
+const files = ["PaymentProviderDemo", "TopUpScreen", "WithdrawScreen", "KycTierScreen", "SettingsScreen", "LanguagePickerScreen", "CurrencyPickerScreen", "AppearancePickerScreen"] as const;
 type ScreenName = typeof files[number] | "UsdcWithdrawScreen";
 const runtimeFiles: readonly ScreenName[] = [...files, "UsdcWithdrawScreen"];
 const sources = Object.fromEntries(runtimeFiles.map(name => [name, readFileSync(new URL(`../components/screens/${name}.tsx`, import.meta.url), "utf8")])) as Record<ScreenName, string>;
@@ -45,10 +51,17 @@ function render(name: ScreenName, locale: Locale, preview = true, props: Record<
   const forbidden = () => { throw new Error("Unexpected external boundary"); };
   const box = (props: Record<string, unknown>) => React.createElement("div", null, props.leading as React.ReactNode, props.title as React.ReactNode, props.sub as React.ReactNode, props.children as React.ReactNode, props.trailing as React.ReactNode);
   const kit = new Proxy({ T: {}, Ico: new Proxy({}, { get: () => () => null }), Money: (props: Record<string, unknown>) => React.createElement("span", { "data-money-value": String(props.value) }) }, { get(target, key) { return Reflect.get(target, key) ?? box; } });
+  // v4.2 wallet pieces render as their own boxes: children and their label-like props, so text stays checkable.
+  const walletBox = (props: Record<string, unknown>) => React.createElement("div", null, ...["title", "label", "note", "line", "sub", "heading"].map(key => typeof props[key] === "string" || React.isValidElement(props[key]) ? props[key] as React.ReactNode : null), props.children as React.ReactNode);
+  const walletUi = walletUiModules();
+  walletUi["@/components/wallet/WalletKit"] = new Proxy(walletUi["@/components/wallet/WalletKit"] as Record<string, unknown>, { get(target, key) { const value = Reflect.get(target, key); return typeof value === "string" ? walletBox : value; } });
+  walletUi["@/components/wallet/AmountCard"] = { __esModule: true, default: (props: Record<string, unknown>) => React.createElement("section", null, props.label as string, React.createElement("input", { disabled: !!props.off, readOnly: true, value: String(props.text ?? "") }), props.sub as React.ReactNode), Equivalent: walletBox };
+  walletUi["@/components/wallet/WalletReceipt"] = { __esModule: true, default: walletBox, ReceiptRoute: walletBox };
   runInNewContext(codes[name], {
     exports: screen, fetch: forbidden, window: { location: {}, sessionStorage: { getItem: forbidden, setItem: forbidden } },
     require(dependency: string) {
       if (dependency === "react") return mounted?.hooks ?? React;
+      if (dependency in walletUi) return walletUi[dependency];
       if (dependency === "react/jsx-runtime") return jsxRuntime;
       if (dependency === "@remixicon/react") return new Proxy({}, { get: () => () => null });
       if (dependency === "@supabase/supabase-js") return { isAuthSessionMissingError };
@@ -69,12 +82,27 @@ function render(name: ScreenName, locale: Locale, preview = true, props: Record<
       if (dependency === "@/lib/i18n/revamp-home") return { homeCopy };
       if (dependency === "@/lib/i18n/revamp-campaign-discovery") return campaignDiscoveryCopy;
       if (dependency === "@/lib/i18n/signup-source") return { signupSourceCopy };
+      if (dependency === "@/lib/i18n/account-parity") return { accountParityCopy };
+      // The v4.2 account primitives: the bar renders its title, a sheet only its open content.
+      if (dependency === "./AccountKit") return {
+        accountKitStyles: new Proxy({}, { get: (_, key) => key }),
+        ScreenHeader: (props: { title: string }) => React.createElement("header", null, React.createElement("h1", null, props.title)),
+        BottomSheet: (props: { open: boolean; children: React.ReactNode }) => props.open ? React.createElement("div", { role: "dialog" }, props.children) : null,
+        useToast: () => [null, () => {}],
+      };
+      if (dependency === "./useAccountCounts") return { useAccountCounts: () => ({ causes: null, saved: null }) };
       if (dependency === "./UsdcFaucetScreen") return { default: () => React.createElement("span", null, "USDC faucet") };
       if (["./PrototypeTopUpScreen", "./PrototypeTopUpFlowScreen", "./PrototypeWithdrawScreen", "./UsdcWithdrawScreen"].includes(dependency)) return { default: () => React.createElement("span", null, dependency.slice(2)) };
       if (dependency === "@/lib/i18n/config") return { LOCALES, LOCALE_META };
       if (dependency === "@/lib/ui/currency") return { CURRENCY, localAmount, formatLocalAmount, pesoFromLocal };
+      if (dependency === "@/lib/ui/theme") return { THEME_CHOICES, themeChoiceName };
+      if (dependency === "@/lib/ui/theme-store") return { setThemeChoice, useThemeChoice };
       if (dependency === "@/lib/wallet-state") return { requireWalletState };
       if (dependency === "@/lib/ui/useGoBack") return { useGoBack: () => forbidden };
+      if (dependency === "@/lib/ui/useExitFlow") return { useExitFlow: () => forbidden };
+      if (dependency === "@/lib/flow-exit") return { FLOW_EXITS: { verify: (dest: string) => ({ dest, inFlow: () => false }) } };
+      if (dependency === "@/lib/i18n/app-shell") return appShell;
+      if (dependency === "@/lib/app-update") return { appUpdate: { apply: forbidden, check: forbidden }, useAppUpdate: () => "none" };
       if (dependency === "@/components/ui/kit") return kit;
       if (dependency === "@/components/ui/flags") return { Flag: () => null };
       if (dependency === "@/components/ui/SuccessMotion") return { default: box };
@@ -132,14 +160,24 @@ for (const locale of LOCALES) {
     const settings = render("SettingsScreen", locale);
     assert.ok(settings.includes(`@${PREVIEW_WALLET.handle}`));
     for (const key of ["accountDetails", "fundraising", "yourCauses", "helpCenter", "sendFeedback", "feedbackDescription", "privacy", "terms", "checkForUpdates"] as const) assert.ok(settings.includes(c[key]), key);
-    assert.ok(!settings.includes(c.darkMode), "the dark-mode control stays hidden during the contrast audit");
+    assert.ok(!settings.includes(c.darkMode), "the look is picked on Appearance, never by a dark-mode switch");
     assert.ok(!settings.includes('role="switch"'), "Preferences exposes no theme switch");
     const signedOutSettings = render("SettingsScreen", locale, false);
     assert.ok(signedOutSettings.includes(c.profileLoading));
     assert.ok(signedOutSettings.includes('data-profile-state="loading"'));
     assert.ok(!signedOutSettings.includes(c.guestAccountDetails));
     assert.ok(settings.includes("USD"));
-    assert.ok(signedOutSettings.includes(accountCurrencyName(locale, "en")));
+    // You57 shows the display currency's code ("USD") beside Currency, in every state.
+    assert.ok(signedOutSettings.includes(">USD<"));
+    assert.ok(settings.includes(c.appearance) && settings.includes(c.themeLight), "You lists Appearance with the appearance in effect");
+    const appearance = render("AppearancePickerScreen", locale);
+    // renderToStaticMarkup escapes the apostrophes these sentences contain.
+    for (const key of ["appearance", "themeDevice", "themeDeviceSub", "themeLight", "themeDark"] as const) assert.ok(appearance.includes(c[key].replaceAll("'", "&#x27;")), key);
+    assert.equal([...appearance.matchAll(/<button[^>]*role="radio"/g)].length, 3, "Device, Light and Dark can all be picked");
+    // Server render and hydration show the default, Light, as chosen; the kept choice follows after hydration.
+    assert.match(appearance, /role="radio" aria-checked="true"[^>]*data-theme-option="light"/);
+    assert.equal([...appearance.matchAll(/aria-checked="true"/g)].length, 1);
+    assert.ok(!appearance.includes(c.notAvailable), "no look is marked not available");
     const languages = render("LanguagePickerScreen", locale);
     for (const language of LOCALES) assert.ok(languages.includes(accountLanguageName(locale, language)));
     const currencies = render("CurrencyPickerScreen", locale);
@@ -182,11 +220,14 @@ for (const locale of LOCALES) {
     } as unknown as typeof React;
     const runtime = { hooks, walletState: async () => { reads++; return { ok: false as const, error: "Isolated unavailable wallet" }; } };
     const draw = () => { cursor = 0; return render("UsdcWithdrawScreen", locale, false, { initialCurrency: "USDC" }, runtime); };
-    assert.ok(draw().includes("Checking your USDC balance…")); mountedOnce = true;
+    const w = walletCopy(locale);
+    assert.ok(draw().includes(w("Checking your USDC balance…"))); mountedOnce = true;
     for (const effect of effects) effect(); await new Promise(resolve => setImmediate(resolve));
     const html = draw(); assert.ok(html.includes("Isolated unavailable wallet")); assert.match(html, /aria-live="polite"/);
     assert.equal(html.includes("Reading your signed-in Testnet wallet."), false); assert.doesNotMatch(html, /Wallet balance: /);
-    assert.ok(html.includes("USDC balance unavailable")); assert.match(html, /disabled=""/); assert.equal(reads, 1);
+    // A failed read is not an empty wallet: no "Nothing to withdraw", and the amount stays off.
+    assert.equal(html.includes(w("Nothing to withdraw")), false);
+    assert.ok(html.includes(w("USDC balance unavailable"))); assert.match(html, /disabled=""/); assert.equal(reads, 1);
   });
   test(`${locale}: actual KYC surface localizes live checklist and sandbox warnings`, () => {
     const kyc = render("KycTierScreen", locale);

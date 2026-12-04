@@ -1,16 +1,40 @@
 "use client";
 
-import Image from "next/image";
-import { useEffect, useRef, useState, type ChangeEvent } from "react";
-import { useRouter } from "next/navigation";
-import type { CauseV2Campaign } from "@/lib/cause-campaign-v2";
-import { AppBar, Btn, Ico, IconButton, PoweredByStellar } from "@/components/ui/kit";
-import { useGoBack } from "@/lib/ui/useGoBack";
-import { causeV2CheckOperation, causeV2ConfirmProof, causeV2ConfirmRefund, causeV2ConfirmRelease,
-  causeV2PrepareProof, causeV2PrepareRefund, causeV2PrepareRelease, causeV2ReadPendingOperation, causeV2ReadPayout } from "@/app/cause-v2-actions";
-import styles from "./CauseV2Screens.module.css";
+// v4.2 source Manage32 (hub, settings) and Manage33 (payout, proof upload, claim) for a Cause v2 campaign.
+// The adapter reads the campaign from Stellar and runs every write as Prepare → Confirm → Reconcile; a saved
+// hash is never resubmitted. Amounts read USD first (market estimate or the published USD terms) with the
+// exact XLM under them.
 
-type Section = "payout" | "proof" | "claim" | "refund";
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import { useRouter } from "next/navigation";
+import { RiArrowRightSLine, RiEdit2Line, RiHandHeartLine, RiImageAddLine, RiImageEditLine, RiInformationFill, RiMegaphoneLine, RiSettings3Line,
+  RiShieldCheckLine } from "@remixicon/react";
+import type { CauseV2Campaign } from "@/lib/cause-campaign-v2";
+import { Btn, PoweredByStellar } from "@/components/ui/kit";
+import { useT } from "@/components/I18nProvider";
+import { useMarketPrices } from "@/components/MarketPricesProvider";
+import { useGoBack } from "@/lib/ui/useGoBack";
+import { useExitFlow } from "@/lib/ui/useExitFlow";
+import { FLOW_EXITS } from "@/lib/flow-exit";
+import { causeV1ProgressPercent } from "@/lib/cause-v1-detail";
+import { estimateUsdc } from "@/lib/market-prices";
+import { formatStroops } from "@/lib/format-stroops";
+import { formatUsdCents } from "@/lib/ui/cause-amounts";
+import { shareCauseText } from "@/lib/cause-poster";
+import { causeOrganizerCopy, type CauseOrganizerCopy } from "@/lib/i18n/cause-organizer";
+import { CAUSE_KYC_ACTION, CAUSE_KYC_LABEL, CAUSE_KYC_NOTE, CAUSE_KYC_TONE, CAUSE_V2_RATINGS_NEEDED, causeV2Claimable,
+  causeV2ClaimMissing, causeV2EscrowEmpty, causeV2Proof, causeV2ProofOpen, causeV2StageViews, causeV2Turn,
+  readCauseKyc, type CauseKycView } from "@/lib/cause-v2-manage";
+import { causeV2CheckManageAction, causeV2CheckOperation, causeV2ConfirmManageAction, causeV2ConfirmProof,
+  causeV2ConfirmRefund, causeV2ConfirmRelease, causeV2PendingManageAction, causeV2PrepareManageAction,
+  causeV2PrepareProof, causeV2PrepareRefund, causeV2PrepareRelease, causeV2ReadPendingOperation, causeV2ReadPayout } from "@/app/cause-v2-actions";
+import { CauseChip, CauseScreenHeader, CauseSheet, CauseStageList, CauseStageRow, causeDateTag, causeDay, useCauseToast } from "./CauseOrganizerParts";
+import { CauseV2EditTabs, causeV2EditStatus, useCauseV2EditLeft } from "./CauseV2EditScreen";
+import styles from "./CauseV2ManageScreen.module.css";
+
+export type Section = "hub" | "payout" | "proof" | "claim" | "refund" | "settings";
+type ManageAction = "pause" | "unlist" | "end";
 type PayoutView = Extract<Awaited<ReturnType<typeof causeV2ReadPayout>>, { ok: true }>;
 type ProofReview = Extract<Awaited<ReturnType<typeof causeV2PrepareProof>>, { ok: true }>;
 type ReleaseReview = Extract<Awaited<ReturnType<typeof causeV2PrepareRelease>>, { ok: true }>;
@@ -19,38 +43,61 @@ type Review = { kind: "proof"; value: ProofReview } | { kind: "release"; value: 
 type Receipt = { hash: string; link: string; pending?: boolean; message: string };
 type Proof = { stageIndex: number; note: string; imageUrl: string; transactionHash: string; proofHash: string };
 
-function xlm(stroops: string) {
-  const amount = BigInt(stroops);
-  const whole = amount / 10_000_000n;
-  const cents = (amount % 10_000_000n) / 100_000n;
-  return `${whole.toLocaleString("en-US")}.${String(cents).padStart(2, "0")} XLM`;
+/** A confirmation that survives the move back to Payout (the source's toast after `back()`). */
+const flashKey = (id: string) => `salapi:cause-v2-manage-flash:${id}`;
+function setFlash(id: string, text: string) { try { sessionStorage.setItem(flashKey(id), text); } catch { /* optional */ } }
+function takeFlash(id: string) {
+  try { const text = sessionStorage.getItem(flashKey(id)); sessionStorage.removeItem(flashKey(id)); return text; } catch { return null; }
 }
 
-function dateLabel(seconds: string | null | undefined) {
-  if (!seconds) return "Not set";
+function dateLabel(seconds: string | null | undefined, tag: string, notSet: string) {
+  if (!seconds || seconds === "0") return notSet;
   const date = new Date(Number(BigInt(seconds) * 1000n));
-  return Number.isNaN(date.valueOf()) ? "Not set" : date.toLocaleString();
+  return Number.isNaN(date.valueOf()) ? notSet : causeDay(date, tag);
 }
 
-function label(campaign: CauseV2Campaign, index: number) {
-  const stage = campaign.stages[index];
-  if (stage.released) return "Paid";
-  if (campaign.currentStage === index && campaign.state === "Refundable") return "Refunds open";
-  if (campaign.currentStage === index && stage.approved) return "Rated";
-  if (campaign.currentStage === index && stage.proofHash) return "In review";
-  if (campaign.currentStage === index && campaign.state === "AwaitingProof") return "Awaiting proof";
-  if (BigInt(stage.grossFunded) > 0n) return "Waiting";
-  return "Not funded";
+/** Where the cause stands, in one phrase, as the prototype's Manage hub shows it. */
+function standing(campaign: CauseV2Campaign) {
+  if (campaign.state === "TestnetWaived") return "Proof approved" as const;
+  if (campaign.state === "AwaitingProof") return "Awaiting proof" as const;
+  if (campaign.state === "InReview") return "In review" as const;
+  if (campaign.state === "Approved") return "Proof approved" as const;
+  if (campaign.state === "Scheduled") return "Next stage scheduled" as const;
+  if (campaign.state === "Refundable") return "Refunds open" as const;
+  if (campaign.state === "Released") return "Released" as const;
+  if (campaign.state === "Closed") return "Ended" as const;
+  if (campaign.paused) return "Paused" as const;
+  return campaign.unlisted ? "Hidden from search" as const : "Live" as const;
 }
 
-export default function CauseV2ManageScreen({ campaign: initialCampaign, section = "payout" }: {
-  campaign: CauseV2Campaign; section?: Section;
+const STEP_NAMES = ["Proof uploaded", "Donor ratings", "Benefit claimed"] as const;
+const STEPS = {
+  none: ["Waiting", "Waiting", "Waiting"], review: ["Done", "In review", "Waiting"],
+  approved: ["Done", "Done", "Waiting"], released: ["Done", "Done", "Done"],
+} as const;
+const STEP_TONE = { Done: "success", "In review": "info", Waiting: "faded" } as const;
+
+function Money({ value }: { value: { primary: string; secondary: string | null } }) {
+  return <>{value.primary}{value.secondary && <small className={styles.exact}>{value.secondary}</small>}</>;
+}
+
+export default function CauseV2ManageScreen({ campaign: initialCampaign, section = "payout", goalUsdCents = null, payoutUsername = null, stageUsdCents = [] }: {
+  campaign: CauseV2Campaign; section?: Section; goalUsdCents?: number | null; payoutUsername?: string | null; stageUsdCents?: Array<number | null>;
 }) {
   const router = useRouter();
-  const fallback = `/manage/v2-${initialCampaign.id}/payout`;
-  const back = useGoBack(fallback);
+  const { locale } = useT();
+  const c: CauseOrganizerCopy = useMemo(() => causeOrganizerCopy(locale), [locale]);
+  const tag = causeDateTag(locale);
+  const { prices } = useMarketPrices();
+  const hubPath = `/manage/v2-${initialCampaign.id}`;
+  const payoutPath = `${hubPath}/payout`;
+  const back = useGoBack(section === "hub" ? "/manage" : section === "payout" || section === "settings"
+    ? hubPath : payoutPath);
+  // Proof sent, a stage claimed or a refund confirmed: back to Payout, which opened the step (source `back()`).
+  const exitFlow = useExitFlow();
   const fileRef = useRef<HTMLInputElement>(null);
   const [view, setView] = useState<PayoutView | null>(null);
+  const [viewLoaded, setViewLoaded] = useState(false);
   const [loading, setLoading] = useState(false);
   const [note, setNote] = useState("");
   const [file, setFile] = useState<File | null>(null);
@@ -61,10 +108,42 @@ export default function CauseV2ManageScreen({ campaign: initialCampaign, section
   const [testnetWaiverOptIn, setTestnetWaiverOptIn] = useState(false);
   const [proof, setProof] = useState<Proof | null>(null);
   const [proofLoading, setProofLoading] = useState(false);
+  const [proofSheet, setProofSheet] = useState(false);
+  const [busyAction, setBusyAction] = useState<ManageAction | null>(null);
+  const [confirmEnd, setConfirmEnd] = useState(false);
+  const [pendingHash, setPendingHash] = useState("");
+  const [pendingLink, setPendingLink] = useState("");
+  const [pendingError, setPendingError] = useState("");
+  const [kyc, setKyc] = useState<CauseKycView>("loading");
+  const [sent, setSent] = useState(false);
+  const [frame, setFrame] = useState<HTMLElement | null>(null);
+  const [toastNode, toast] = useCauseToast();
 
   const campaign = view?.campaign ?? initialCampaign;
+  const { left: editLeft } = useCauseV2EditLeft(campaign);
   const currentStage = campaign.stages[campaign.currentStage];
-  const stageName = currentStage ? `Stage ${campaign.currentStage + 1} of ${campaign.stages.length}` : "Payout complete";
+  const turn = causeV2Turn(campaign);
+  const proofState = causeV2Proof(campaign);
+  const staged = campaign.config.recurring && turn >= 0 && proofState !== "released";
+  const stageName = staged ? c("Stage {n} of {total}", { n: turn + 1, total: campaign.stages.length }) : "";
+  const empty = causeV2EscrowEmpty(campaign);
+  const proofOpen = causeV2ProofOpen(campaign);
+  const claimable = causeV2Claimable(campaign);
+  const kycOpen = !!view && (view.kycApproved || !!view.testnetKycWaivedAt || view.testnetKycWaiverEnabled);
+
+  const amount = (stroops: string) => {
+    const usd = estimateUsdc(stroops, prices);
+    const exact = `${formatStroops(stroops)} XLM`;
+    return usd === null ? { primary: exact, secondary: null } : { primary: `≈ ${formatUsdCents(Math.round(usd * 100))}`, secondary: exact };
+  };
+  const stageTarget = (index: number) => {
+    const usd = stageUsdCents[index];
+    return typeof usd === "number" ? formatUsdCents(usd) : amount(campaign.stages[index].amount).primary;
+  };
+  const due = (index: number) => {
+    const value = campaign.stages[index]?.dueDate;
+    return value && value !== "0" ? causeDay(new Date(Number(BigInt(value) * 1000n)), tag) : null;
+  };
 
   async function refreshView() {
     const result = await causeV2ReadPayout(campaign.id);
@@ -72,26 +151,44 @@ export default function CauseV2ManageScreen({ campaign: initialCampaign, section
     else setError(result.error);
   }
 
+  useEffect(() => { setFrame(document.querySelector<HTMLElement>(".sl-app-frame")); }, []);
   useEffect(() => {
     let cancelled = false;
-    void causeV2ReadPayout(initialCampaign.id).then(result => { if (!cancelled && result.ok) setView(result); });
+    void causeV2ReadPayout(initialCampaign.id).then(result => {
+      if (cancelled) return;
+      if (result.ok) setView(result);
+      setViewLoaded(true);
+    });
     return () => { cancelled = true; };
   }, [initialCampaign.id]);
+  useEffect(() => {
+    const flash = takeFlash(initialCampaign.id);
+    if (flash) toast(flash);
+  }, [initialCampaign.id, toast]);
+  useEffect(() => {
+    if (section !== "payout" && section !== "claim") return;
+    const controller = new AbortController();
+    void readCauseKyc(fetch, controller.signal).then(result => {
+      if (!controller.signal.aborted) setKyc(result === "guest" ? "unavailable" : result);
+    });
+    return () => controller.abort();
+  }, [section]);
   useEffect(() => {
     const action = section === "proof" ? "submit_proof" : section === "claim" ? "release" : section === "refund" ? "refund" : null;
     if (!action) return;
     let cancelled = false;
     void causeV2ReadPendingOperation(initialCampaign.id, action).then(result => {
       if (!cancelled && result.ok && result.pending) setReceipt({ hash: result.pending.transactionHash,
-        link: result.pending.link, pending: true, message: "This transaction may still be confirming. Check its status before trying again." });
+        link: result.pending.link, pending: true, message: c("This transaction may still be confirming. Check its status before trying again.") });
     });
     return () => { cancelled = true; };
-  }, [initialCampaign.id, section]);
+  }, [initialCampaign.id, section, c]);
   useEffect(() => {
     if (!localPhoto) return;
     return () => URL.revokeObjectURL(localPhoto);
   }, [localPhoto]);
   useEffect(() => {
+    if (section !== "payout") return;
     const stageIndex = campaign.currentStage;
     const stage = campaign.stages[stageIndex];
     if (!stage?.proofHash) return;
@@ -111,18 +208,75 @@ export default function CauseV2ManageScreen({ campaign: initialCampaign, section
       }).catch(() => undefined)
       .finally(() => { if (!cancelled) setProofLoading(false); });
     return () => { cancelled = true; };
-  }, [campaign.id, campaign.stages, campaign.currentStage]);
+  }, [campaign.id, campaign.stages, campaign.currentStage, section]);
 
-  const pageTitle = section === "proof" ? "Upload proof" : section === "claim" ? "Claim your benefit"
-    : section === "refund" ? "Claim a refund" : "Payout";
-  const currentProofOpen = campaign.state === "AwaitingProof" && !currentStage?.proofHash;
+  // Proof is for a stage that has none yet, and a claim for a stage that can be claimed. Anything else goes
+  // back to Payout, which says where the cause stands (source ProofUpload34 / Release33b).
+  const inFlight = !!review || !!receipt || loading || sent;
+  useEffect(() => {
+    if (!viewLoaded || inFlight) return;
+    if (section === "proof" && !proofOpen) router.replace(payoutPath);
+    if (section === "claim" && !claimable) router.replace(payoutPath);
+  }, [section, viewLoaded, inFlight, proofOpen, claimable, router, payoutPath]);
+
+  // A settings transaction left in flight blocks a second submission until its ledger result is read back.
+  useEffect(() => {
+    if (section !== "settings" || !view?.owner) return;
+    let cancelled = false;
+    void causeV2PendingManageAction(initialCampaign.id).then(result => {
+      if (cancelled) return;
+      if (result.ok && result.pending) { setPendingHash(result.pending.transactionHash); setPendingLink(result.link); }
+      else if (!result.ok) setPendingError(result.error);
+    }).catch(() => undefined);
+    return () => { cancelled = true; };
+  }, [initialCampaign.id, section, view?.owner]);
+
+  useEffect(() => {
+    if (!pendingHash) return;
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout>;
+    const check = async () => {
+      const result = await causeV2CheckManageAction(pendingHash).catch(() => null);
+      if (cancelled) return;
+      if (!result) {
+        setPendingError(c("Transaction status is temporarily unavailable. Do not submit again."));
+        timer = setTimeout(() => void check(), 5000);
+        return;
+      }
+      if (result.ok || "failed" in result && result.failed) {
+        setPendingHash(""); setPendingLink(""); setPendingError("");
+        if (!result.ok) setError(result.error);
+        await refreshView();
+        return;
+      }
+      if ("link" in result && result.link) setPendingLink(result.link);
+      setPendingError(result.error);
+      timer = setTimeout(() => void check(), 5000);
+    };
+    void check();
+    return () => { cancelled = true; clearTimeout(timer); };
+    // refreshView reads the latest campaign for the same id; it is stable for this screen.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pendingHash]);
+
+  const pageTitle = section === "hub" ? c("Manage cause") : section === "proof" ? c("Upload proof")
+    : section === "claim" ? c("Claim your benefit") : section === "refund" ? c("Claim a refund")
+      : section === "settings" ? c("Edit cause") : c("Payout");
   const released = campaign.stages.reduce((sum, stage) => sum + (stage.released ? BigInt(stage.grossFunded) : 0n), 0n);
+  const benefitStroops = campaign.stages.reduce((sum, stage) => sum + BigInt(stage.organizerFee), 0n).toString();
+  const feePercent = `${(campaign.config.organizerFeeBps / 100).toLocaleString("en-US", { maximumFractionDigits: 1 })}%`;
+  const payTo = payoutUsername ? `@${payoutUsername}` : `${campaign.config.beneficiary.slice(0, 4)}…${campaign.config.beneficiary.slice(-4)}`;
+  // What this claim pays out of escrow: the stage's net to the payout account, and the organizer's share
+  // when the organizer is that account. Salapi 1% and the Disaster Vault 1% leave in the same transaction.
+  const toYouStroops = currentStage ? (BigInt(currentStage.funded)
+    + (campaign.config.beneficiary === campaign.config.creator ? BigInt(currentStage.organizerFee) : 0n)).toString() : "0";
+  const serviceStroops = currentStage ? (BigInt(currentStage.vaultFee) + BigInt(currentStage.salapiFee)).toString() : "0";
 
   function choosePhoto(event: ChangeEvent<HTMLInputElement>) {
     const chosen = event.target.files?.[0] ?? null;
     event.target.value = "";
     if (!chosen) return;
-    if (chosen.size > 10 * 1024 * 1024) { setError("Proof photos must be 10 MB or smaller."); return; }
+    if (chosen.size > 10 * 1024 * 1024) { setError(c("Proof photos must be 10 MB or smaller.")); return; }
     if (localPhoto) URL.revokeObjectURL(localPhoto);
     setFile(chosen);
     setLocalPhoto(URL.createObjectURL(chosen));
@@ -130,7 +284,7 @@ export default function CauseV2ManageScreen({ campaign: initialCampaign, section
   }
 
   async function prepareProof() {
-    if (!file) { setError("Add a receipt photo first."); return; }
+    if (!file) { setError(c("Add a receipt photo first.")); return; }
     setLoading(true); setError(null); setReceipt(null);
     const result = await causeV2PrepareProof(campaign.id, note, file);
     setLoading(false);
@@ -154,6 +308,49 @@ export default function CauseV2ManageScreen({ campaign: initialCampaign, section
     setReview({ kind: "refund", value: result });
   }
 
+  /** Prepare -> Confirm -> Reconcile for one organizer setting. A saved hash is never resubmitted. */
+  async function perform(action: ManageAction, value: boolean | null) {
+    if (busyAction || pendingHash) return;
+    setBusyAction(action); setError(null); setPendingError("");
+    try {
+      const prepared = await causeV2PrepareManageAction(campaign.id, action, value);
+      if (!prepared.ok) { setError(prepared.error); return; }
+      const submitted = await causeV2ConfirmManageAction(prepared.intentId, action);
+      if (submitted.ok) {
+        toast(action === "pause" ? value ? c("Donations are off") : c("Donations are on")
+          : action === "unlist" ? value ? c("Hidden from search") : c("Showing in search") : c("Cause ended"));
+        await refreshView(); router.refresh(); return;
+      }
+      if ("hash" in submitted && submitted.hash) {
+        setPendingHash(submitted.hash); setPendingLink(submitted.link); setPendingError(submitted.error); return;
+      }
+      setError(submitted.error);
+    } catch {
+      const unresolved = await causeV2PendingManageAction(campaign.id).catch(() => null);
+      if (unresolved?.ok && unresolved.pending) {
+        setPendingHash(unresolved.pending.transactionHash); setPendingLink(unresolved.link);
+        setPendingError(c("The confirmation response was interrupted. Checking the saved transaction."));
+      } else setError(c("The cause setting could not be confirmed. Check settings before trying again."));
+    } finally { setBusyAction(null); setConfirmEnd(false); }
+  }
+
+  /** Source `useShareCause`: the share sheet on a phone, the clipboard elsewhere, and a toast that says which. */
+  async function share() {
+    const url = `${window.location.origin}/cause/v2-${campaign.id}`;
+    const result = await shareCauseText(`${campaign.title} · ${url}`);
+    if (result === "copied") toast(c("Link copied"));
+    else if (result === "failed") toast(c("Couldn't copy the link"));
+  }
+
+  function finished(kind: Review["kind"]) {
+    setSent(true);
+    if (kind === "proof") setFlash(campaign.id, c("Proof sent for review"));
+    else if (kind === "release") setFlash(campaign.id, c("Released {amount} to {to}", { amount: amount(toYouStroops).primary, to: payTo }));
+    else setFlash(campaign.id, c("Refund confirmed"));
+    setReview(null);
+    exitFlow(FLOW_EXITS.step(payoutPath, window.location.pathname), { refresh: true });
+  }
+
   async function confirm() {
     if (!review) return;
     setLoading(true); setError(null);
@@ -167,15 +364,12 @@ export default function CauseV2ManageScreen({ campaign: initialCampaign, section
         : hash ? `https://stellar.expert/explorer/testnet/tx/${hash}` : "";
       const pending = "pending" in result && result.pending === true;
       setReceipt({ hash, link, pending, message: pending
-        ? "The transaction may still be confirming. Check its on-chain status before trying again."
+        ? c("The transaction may still be confirming. Check its on-chain status before trying again.")
         : result.error });
       return;
     }
-    setReceipt({ hash: result.hash, link: result.link, message: "Confirmed on Stellar." });
     if (review.kind === "release") setTestnetWaiverOptIn(false);
-    setReview(null);
-    await refreshView();
-    router.refresh();
+    finished(review.kind);
   }
 
   async function checkReceipt() {
@@ -187,165 +381,281 @@ export default function CauseV2ManageScreen({ campaign: initialCampaign, section
       setReceipt({ ...receipt, pending: "pending" in result && result.pending === true, message: result.error });
       return;
     }
-    setReceipt({ hash: result.hash, link: result.link, message: "Confirmed on Stellar." });
-    setReview(null);
-    await refreshView();
-    router.refresh();
+    setReceipt({ hash: result.hash, link: result.link, message: c("Confirmed on Stellar.") });
+    if (review) finished(review.kind);
+    else { await refreshView(); router.refresh(); }
   }
 
-  const inEscrow = xlm(campaign.escrow);
-  const benefit = xlm(campaign.stages.reduce((sum, stage) => sum + BigInt(stage.organizerFee), 0n).toString());
-  const reviewAmount = review?.kind === "release" ? xlm(review.value.amountStroops)
-    : review?.kind === "refund" ? xlm(review.value.amountStroops) : null;
+  const goalPercent = causeV1ProgressPercent(campaign.netTotal, campaign.goal);
+  const raised = amount(campaign.netTotal);
+  // Every organizer action on the cause, in the source's order (manageActions).
+  const hubRows: Array<{ title: string; sub: string; detail?: string; info?: boolean; icon: typeof RiShieldCheckLine; path: string }> = [
+    ...(view?.owner ? [{ title: c("Edit cause"), sub: campaign.config.recurring
+      ? c("You can edit the title, story and photos for 15 minutes after you launch your cause.")
+      : c("You can edit the title, goal, story and photos for 15 minutes after you launch your cause."),
+      detail: causeV2EditStatus(editLeft, c), info: true, icon: RiEdit2Line, path: "edit" },
+    { title: c("Updates"), sub: c("Post news for your donors"), icon: RiMegaphoneLine, path: "updates" },
+    { title: c("Donations"), sub: c("See who gave and how much"), icon: RiHandHeartLine, path: "donations" }] : []),
+    { title: c("Payout"), sub: c("Proof, review and release"), icon: RiShieldCheckLine, path: "payout" },
+    ...(view?.owner ? [{ title: c("Settings"), sub: c("Turn donations off or end the cause"), icon: RiSettings3Line, path: "settings" }] : []),
+  ];
+  const inEscrow = amount(campaign.escrow);
+  const reviewAmount = review?.kind === "release" ? `${formatStroops(review.value.amountStroops)} XLM`
+    : review?.kind === "refund" ? `${formatStroops(review.value.amountStroops)} XLM` : null;
   const reviewFee = review?.kind === "proof" ? review.value.feeStroops
     : review?.kind === "release" ? review.value.feeStroops : review?.kind === "refund" ? review.value.feeStroops : "0";
+  const missing = causeV2ClaimMissing(campaign, kycOpen);
+  const missingText = missing === null ? "" : "due" in missing
+    ? c(missing.key, { n: missing.stage, date: due(missing.stage - 1) ?? "" })
+    : "rated" in missing ? c(missing.key, { rated: missing.rated, needed: CAUSE_V2_RATINGS_NEEDED })
+      : "stage" in missing ? c(missing.key, { n: missing.stage }) : c(missing.key);
+  const ratings = Math.min(currentStage?.ratingsCount ?? 0, CAUSE_V2_RATINGS_NEEDED);
+  const verify = () => router.push(`/you/kyc-tier?returnTo=${encodeURIComponent(`/manage/v2-${campaign.id}/${section === "claim" ? "release" : "payout"}`)}`);
+  const uploadedAt = currentStage?.reviewDeadline && currentStage.reviewDeadline !== "0"
+    ? new Date(Number((BigInt(currentStage.reviewDeadline) - 7n * 86_400n) * 1000n)) : null;
+  const ownerLine = (text: string) => view && !view.owner ? <p className={styles.hint}>{text}</p> : null;
+
+  const cta = (children: ReactNode) => frame ? createPortal(<div className={styles.cta}>{children}</div>, frame) : null;
 
   return <>
-    <AppBar title={pageTitle} leading={<IconButton ariaLabel="Back" onClick={back}>{Ico.back({ size: 19 })}</IconButton>} />
     <main className={styles.screen}>
-      {section === "payout" && <>
+      <CauseScreenHeader title={pageTitle} onBack={back} backLabel={c("Back")} />
+      {section === "hub" && <>
         <section className={styles.card}>
-          <h1 className="sl-cause-title">{campaign.title}</h1>
-          <div className={styles.stats}>
-            <div className={styles.stat}><span>Raised</span><strong>{xlm(campaign.total)}</strong></div>
-            <div className={styles.stat}><span>Your benefit</span><strong>{benefit}</strong><small>{campaign.config.organizerFeeBps / 100}% of eligible donations</small></div>
-          </div>
-          <p className={styles.balanceNote}>{xlm(released.toString())} released so far · {inEscrow} in escrow</p>
+          <h2 className={`${styles.hubTitle} sl-cause-title`}>{campaign.title}</h2>
+          <p className={styles.standing}>{c(standing(campaign))}</p>
+          <div className={styles.goalLine}><span>{c("Goal")}</span><span>{goalUsdCents !== null ? `${formatUsdCents(goalUsdCents).slice(1)} USDC` : `${formatStroops(campaign.goal)} XLM`}</span></div>
+          <div className={styles.progress} role="img" aria-label={c("{percent} of goal", { percent: `${goalPercent.toFixed(2)}%` })}><span style={{ width: `${goalPercent}%` }} /></div>
+          <p className={styles.progressLabel}>{BigInt(campaign.netTotal) === 0n ? c("0 USDC raised · No donors yet")
+            : c("{percent} of goal · {raised} raised", { percent: `${goalPercent.toFixed(2)}%`, raised: raised.primary })}</p>
+          {BigInt(campaign.netTotal) > 0n && raised.secondary && <p className={styles.exactLine}>{c("{amount} raised", { amount: raised.secondary })}</p>}
         </section>
-        {campaign.config.recurring && <section className={styles.card}>
-          <h2>Payout stages</h2>
-          <p className={styles.intro}>Funds leave escrow one stage at a time, after three distinct donors rate its proof.</p>
-          <ol className={styles.stageList}>{campaign.stages.map((stage, index) => <li key={index} className={styles.stageRow} data-current={campaign.currentStage === index}>
-            <span className={styles.number}>{index + 1}</span><span className={styles.stageCopy}><strong>{stage.title}</strong>
-              <small>{xlm(stage.grossFunded)} · {stage.ratingsCount} of 3 ratings</small></span>
-            <span className={styles.chip} data-tone={stage.released ? "success" : campaign.currentStage === index ? "active" : undefined}>{label(campaign,index)}</span>
-          </li>)}</ol>
-        </section>}
-        <section className={styles.card}>
-          <h2>{currentStage ? `${stageName} · ${currentStage.title}` : "Payout steps"}</h2>
-          <p className={styles.intro}>{currentStage ? `${xlm(currentStage.grossFunded)} remains in escrow for this stage.` : "No payout stage remains."}</p>
-          <ol className={styles.steps}>
-            <li className={styles.step}><span className={styles.stepCopy}><strong>Proof uploaded</strong><small>Organizer uploads a receipt within 7 days of stage eligibility.</small></span>
-              <span className={styles.chip} data-tone={currentStage?.proofHash ? "success" : "undefined"}>{currentStage?.proofHash ? "Done" : "Waiting"}</span></li>
-            <li className={styles.step}><span className={styles.stepCopy}><strong>Donor ratings</strong><small>Three distinct donors have 7 days from upload.</small></span>
-              <span className={styles.chip} data-tone={currentStage?.approved ? "success" : campaign.state === "InReview" ? "active" : undefined}>{currentStage?.approved ? "3 of 3" : `${currentStage?.ratingsCount ?? 0} of 3`}</span></li>
-            <li className={styles.step}><span className={styles.stepCopy}><strong>Benefit claimed</strong><small>Claim after approval and Sumsub verification, or an explicit Testnet-only waiver.</small></span>
-              <span className={styles.chip} data-tone={currentStage?.released ? "success" : undefined}>{currentStage?.released ? "Paid" : "Waiting"}</span></li>
-          </ol>
-          {view?.owner && currentStage && campaign.state !== "Released" && <section className={styles.identity}>
-            <div className={styles.identityHead}>Identity check (KYC)
-              <span className={styles.chip} data-tone={view.kycApproved || view.testnetKycWaivedAt ? "success" : undefined}>
-                {view.kycApproved ? "Sumsub approved" : view.testnetKycWaivedAt ? "Testnet waiver" : "Not verified"}</span>
-            </div>
-            <p className={styles.hint}>{view.kycApproved
-              ? view.kycMarkedAt ? `Sumsub Sandbox pass recorded on Stellar at ${dateLabel(view.kycMarkedAt)}.`
-                : "Sumsub Sandbox approved this payout wallet. Its pass will be recorded on Stellar before claim."
-              : view.testnetKycWaivedAt ? `Testnet-only waiver recorded on Stellar at ${dateLabel(view.testnetKycWaivedAt)}. This is not a Sumsub approval.`
-                : "Pass Sumsub verification before claiming. Without an on-time pass or Testnet waiver, donors can refund after 30 days from approval."}</p>
-            {!view.kycApproved && <Btn kind="secondary" size="md" onClick={() => router.push(`/you/kyc-tier?returnTo=${encodeURIComponent(`/manage/v2-${campaign.id}/claim`)}`)}>Verify identity</Btn>}
-          </section>}
-          <div className={styles.buttonStack}>
-            {view?.owner && currentProofOpen && <Btn kind="secondary" onClick={() => router.push(`/manage/v2-${campaign.id}/proof`)}>Upload proof</Btn>}
-            {view?.owner && (campaign.state === "Approved" || campaign.state === "TestnetWaived") && <Btn onClick={() => router.push(`/manage/v2-${campaign.id}/claim`)}>Claim {currentStage?.title ?? "payout"}</Btn>}
-            {campaign.state === "Refundable" && <Btn kind="secondary" onClick={() => router.push(`/manage/v2-${campaign.id}/refund`)}>Claim a refund</Btn>}
-            {campaign.state === "InReview" && <p className={styles.notice}>Waiting for donor ratings · {currentStage?.ratingsCount ?? 0} of 3. Donors have 7 days after proof upload.</p>}
-          </div>
+        <div className={styles.shareSlot}><button type="button" className={styles.primaryButton} onClick={() => void share()}>{c("Share")}</button></div>
+        <section className={styles.navRows} aria-label={c("Cause management")}>
+          {hubRows.map(({ title, sub, detail, info, icon: Icon, path }) => <button key={path} type="button" className={styles.navRow}
+            onClick={() => router.push(`${hubPath}/${path}`)}>
+            <span className={styles.methodBadge} aria-hidden="true"><Icon size={20} /></span>
+            <span className={styles.navCopy}><strong>{title}{info && <RiInformationFill size={16} className={styles.infoIcon} aria-hidden="true" />}</strong>
+              <small>{sub}</small>{detail && <small>{detail}</small>}</span>
+            <RiArrowRightSLine size={20} aria-hidden="true" />
+          </button>)}
         </section>
-        {currentStage?.proofHash && <section className={styles.card}>
-          <div className={styles.toolbar}><h2>Proof of delivery</h2><span className={styles.chip} data-tone={currentStage.approved ? "success" : "active"}>{currentStage.approved ? "Rated" : "In review"}</span></div>
-          {proofLoading ? <p className={styles.hint}>Loading proof…</p> : proof?.stageIndex === campaign.currentStage ? <div className={styles.proof}>
-            <Image src={proof.imageUrl} width={760} height={520} unoptimized alt="Organizer's receipt proof" />
-            <p className={styles.proofNote}>{proof.note}</p><span className={styles.hash}>Ledger proof · {proof.proofHash}</span>
-            <span className={styles.hash}>Transaction · {proof.transactionHash}</span>
-          </div> : <p className={styles.hint}>Proof is anchored on Stellar and its public evidence is syncing.</p>}
-        </section>}
+        {error && <p className={styles.error} role="alert">{error}</p>}
       </>}
 
-      {section === "proof" && <section className={styles.card}>
-        {currentStage && <div className={styles.notice}><strong>{stageName} · {currentStage.title}</strong><br />{xlm(currentStage.grossFunded)} · due {dateLabel(currentStage.dueDate)}</div>}
-        <label className={styles.fieldLabel} htmlFor="cause-v2-receipt">Receipt photo</label>
-        <input ref={fileRef} id="cause-v2-receipt" className={styles.fileInput} type="file" accept="image/jpeg,image/png,image/webp" onChange={choosePhoto} />
-        <button type="button" className={styles.photo} onClick={() => fileRef.current?.click()}>
-          {localPhoto ? <Image src={localPhoto} width={760} height={520} unoptimized alt="Receipt photo preview" /> : "Add a receipt photo"}
-        </button>
-        {file && <p className={styles.hint}>{file.name} · {(file.size / 1024 / 1024).toFixed(1)} MB</p>}
-        <label className={styles.fieldLabel} htmlFor="cause-v2-note">What the money paid for</label>
-        <textarea id="cause-v2-note" className={styles.textarea} maxLength={200} value={note} onChange={event => setNote(event.target.value)}
-          placeholder="Clinic receipts for sessions 1 to 4" />
-        <p className={styles.hint}>Donors can see the photo and note after the proof hash is confirmed on Stellar.</p>
-        {error && <p className={styles.error} role="alert">{error}</p>}
-        <div className={styles.buttonStack}><Btn onClick={prepareProof} loading={loading} disabled={!file || !note.trim() || !view?.owner || !currentProofOpen}>Review proof submission</Btn>
-          {!view?.owner && <p className={styles.hint}>Only this cause&apos;s organizer can upload proof.</p>}
-          {view?.owner && !currentProofOpen && <p className={styles.hint}>Proof upload is not open for this payout stage.</p>}
-          <p className={styles.hint}>{xlm(campaign.escrow)} stays in escrow until the proof is rated and claimed.</p></div>
-      </section>}
-
-      {section === "claim" && <section className={styles.card}>
-        <h2>Claim stage payout</h2>
-        {currentStage ? <>
-          <p className={styles.intro}>Review the current stage&apos;s approved proof and the destination before signing.</p>
-          <dl className={styles.steps}>
-            <div className={styles.step}><dt>Cause</dt><dd>{campaign.title}</dd></div>
-            <div className={styles.step}><dt>Stage</dt><dd>{stageName} · {currentStage.title}</dd></div>
-            <div className={styles.step}><dt>Raised</dt><dd>{xlm(campaign.total)}</dd></div>
-            <div className={styles.step}><dt>In escrow</dt><dd>{xlm(campaign.escrow)}</dd></div>
-            <div className={styles.step}><dt>Stage allocation · gross</dt><dd>{xlm(currentStage.grossFunded)}</dd></div>
-            <div className={styles.step}><dt>Donor ratings</dt><dd>{currentStage.ratingsCount} of 3</dd></div>
-            <div className={styles.step}><dt>Goes to</dt><dd>{campaign.config.beneficiary.slice(0, 7)}…{campaign.config.beneficiary.slice(-5)}</dd></div>
-          </dl>
-          <p className={styles.notice}>Gross allocation includes the organizer and service fee shares. The contract transfers the beneficiary amount and the fixed fee destinations atomically.</p>
-          {!view?.kycApproved && <p className={styles.notice}>Sumsub Sandbox approval keeps claims open after 30 days when recorded by the cutoff. Without an on-time pass or waiver, donors can refund unreleased funds at day 30.</p>}
-          {view?.owner && view.testnetKycWaiverEnabled && !view.kycApproved && <label className={styles.waiverOption}>
-            <input type="checkbox" checked={testnetWaiverOptIn} onChange={event => setTestnetWaiverOptIn(event.target.checked)} />
-            <span><strong>Use Testnet-only KYC waiver for this claim</strong><small>Confirming records the waiver on Testnet and sends this stage payout. This is not identity verification.</small></span>
-          </label>}
-          {view?.owner && !view.kycApproved && !view.testnetKycWaiverEnabled && <p className={styles.hint}>The Testnet-only waiver is disabled. Complete Sumsub verification to claim.</p>}
-          {error && <p className={styles.error} role="alert">{error}</p>}
-          <div className={styles.buttonStack}><Btn onClick={prepareRelease} loading={loading}
-            disabled={!view?.owner || (campaign.state !== "Approved" && campaign.state !== "TestnetWaived")
-              || (!view.kycApproved && !(view.testnetKycWaiverEnabled && testnetWaiverOptIn))}>Review claim</Btn>
-            {!view?.owner && <p className={styles.hint}>Only this cause&apos;s organizer can claim the payout.</p>}
-            {view?.owner && !view.kycApproved && <Btn kind="secondary" onClick={() => router.push(`/you/kyc-tier?returnTo=${encodeURIComponent(`/manage/v2-${campaign.id}/claim`)}`)}>Verify identity</Btn>}
+      {section === "settings" && <>
+        <CauseV2EditTabs hubPath={hubPath} active="settings" c={c} />
+        <section className={styles.navRows}>
+          <div className={styles.switchRow}>
+            <span><strong>{c("Accept donations")}</strong><small>{c("Donors can give to this cause.")}</small></span>
+            <button type="button" className={styles.switch} role="switch" aria-checked={!campaign.paused} aria-label={c("Accept donations")}
+              disabled={!view?.owner || !!busyAction || !!pendingHash || campaign.state !== "Funding"}
+              onClick={() => void perform("pause", !campaign.paused)} />
           </div>
-        </> : <p className={styles.empty}>All payout stages are complete.</p>}
-      </section>}
+          <div className={styles.switchRow}>
+            <span><strong>{c("Appear in search")}</strong><small>{c("The cause appears in lists and search.")}</small></span>
+            <button type="button" className={styles.switch} role="switch" aria-checked={!campaign.unlisted} aria-label={c("Appear in search")}
+              disabled={!view?.owner || !!busyAction || !!pendingHash || campaign.state === "Released" || campaign.state === "Closed"}
+              onClick={() => void perform("unlist", !campaign.unlisted)} />
+          </div>
+        </section>
+        {view && !view.owner && <p className={styles.reason} role="status">{c("Only this cause's organizer can change these settings.")}</p>}
+        {error && <p className={styles.error} role="alert">{error}</p>}
+        {!pendingHash && pendingError && <p className={styles.error} role="alert">{pendingError}</p>}
+        {pendingHash && <p className={styles.reason} role="status">{pendingError || c("Cause setting is being confirmed.")} {c("Do not submit again.")} {pendingLink && <a href={pendingLink} target="_blank" rel="noreferrer">{c("Check transaction")}</a>}</p>}
+        <h2 className={styles.sectionHeading}>{c("End this cause")}</h2>
+        <p className={styles.sectionLine}>{campaign.state === "Funding"
+          ? c("Ending stops all donations for good. To pause, turn off Accept donations.")
+          : c("This cause has ended. Money in escrow still follows the payout steps.")}</p>
+        {campaign.state === "Funding" && <button type="button" className={styles.dangerButton} disabled={!view?.owner || !!busyAction || !!pendingHash} onClick={() => setConfirmEnd(true)}>{c("End this cause")}</button>}
+      </>}
+
+      {section === "payout" && <>
+        <section className={styles.card}>
+          <h2 className={`${styles.cardTitle} sl-cause-title`}>{campaign.title}</h2>
+          <div className={styles.stats}>
+            <div className={styles.stat}><p>{c("Raised")}</p><strong><Money value={raised} /></strong></div>
+            <div className={styles.stat}><p>{c("Your benefit")}</p><strong><Money value={amount(benefitStroops)} /></strong>
+              <p className={styles.statNote}>{campaign.config.organizerFeeBps ? c("{percent} of what is raised", { percent: feePercent }) : c("You take no fee on this cause")}</p></div>
+          </div>
+          {released > 0n && <p className={styles.balanceNote}>{c("{released} released so far · {escrow} in escrow", { released: amount(released.toString()).primary, escrow: inEscrow.primary })}</p>}
+        </section>
+
+        {campaign.config.recurring && <section className={styles.card}>
+          <h2 className={styles.cardTitle}>{c("Payout stages")}</h2>
+          <p className={styles.intro}>{c("Funds leave escrow one stage at a time, each after donors rate its proof.")}</p>
+          <CauseStageList>{causeV2StageViews(campaign).map(stageView => {
+            const stage = campaign.stages[stageView.index];
+            const sub = stage.released ? c("{amount} · Paid", { amount: amount(stage.grossFunded).primary })
+              : due(stageView.index) ? c("{amount} · Due {date}", { amount: stageTarget(stageView.index), date: due(stageView.index)! }) : stageTarget(stageView.index);
+            return <CauseStageRow key={stageView.index} title={stage.title} sub={sub} current={staged && stageView.current}
+              note={stageView.state === "In review" ? c("Donors are rating the proof: {rated} of {needed}.", { rated: stageView.ratings ?? 0, needed: CAUSE_V2_RATINGS_NEEDED }) : undefined}
+              right={<CauseChip tone={stageView.tone}>{c(stageView.state)}</CauseChip>} />;
+          })}</CauseStageList>
+        </section>}
+
+        <section className={styles.card}>
+          <h2 className={styles.cardTitle}>{staged ? `${stageName} · ${campaign.stages[turn].title}` : c("Payout steps")}</h2>
+          <p className={styles.intro}>{!staged ? c("Funds stay in escrow until every step is done.")
+            : campaign.state === "Funding" || empty ? c("The first stage opens after the goal is reached or the deadline passes.")
+              : turn < campaign.stages.length - 1
+                ? c("{amount} stays in escrow until these steps are done. Then the next stage opens.", { amount: amount(campaign.stages[turn].grossFunded).primary })
+                : c("{amount} stays in escrow until these steps are done.", { amount: amount(campaign.stages[turn].grossFunded).primary })}</p>
+          <div className={styles.stepStack}>
+            <ol className={styles.steps}>
+              {STEP_NAMES.map((name, index) => {
+                const status = STEPS[proofState][index];
+                const noteText = index === 0 ? staged && turn > 0 ? c("After stage {n} is paid.", { n: turn }) : c("After the goal is reached or the deadline passes.")
+                  : index === 1 ? c("3 ratings minimum, from donors.") : "";
+                return <li key={name} className={styles.step}>
+                  <span className={styles.stepMain}><span><span className={styles.stepName}>{c(name)}</span>{noteText && <span className={styles.stepNote}>{noteText}</span>}</span></span>
+                  <CauseChip tone={STEP_TONE[status]}>{index === 1 && proofState === "review" ? c("{rated} of {needed}", { rated: ratings, needed: CAUSE_V2_RATINGS_NEEDED }) : c(status)}</CauseChip>
+                </li>;
+              })}
+            </ol>
+            {proofState !== "released" && <div className={styles.kycRow} data-kyc={kyc}>
+              <span className={styles.kycCopy}>
+                <span className={styles.kycTitle}>{c("Identity check (KYC)")} <CauseChip tone={view?.kycApproved ? "success" : CAUSE_KYC_TONE[kyc]}>{view?.kycApproved ? c(CAUSE_KYC_LABEL.approved) : c(CAUSE_KYC_LABEL[kyc])}</CauseChip></span>
+                <span className={styles.kycNote}>{view?.kycApproved ? c(CAUSE_KYC_NOTE.approved) : c(CAUSE_KYC_NOTE[kyc])}</span>
+                {view?.testnetKycWaivedAt && <span className={styles.kycNote}>{c("Testnet-only waiver recorded on Stellar at {date}. This is not a Sumsub approval.", { date: dateLabel(view.testnetKycWaivedAt, tag, c("Not set")) })}</span>}
+              </span>
+              {!view?.kycApproved && kyc !== "approved" && <button type="button" className={styles.secondaryButton} disabled={kyc === "loading"} onClick={verify}>{c(CAUSE_KYC_ACTION[kyc])}</button>}
+            </div>}
+            {proofState === "none" && <button type="button" className={styles.secondaryButton} disabled={!view?.owner || !proofOpen}
+              onClick={() => router.push(`/manage/v2-${campaign.id}/proof`)}>{c("Upload proof")}<RiArrowRightSLine size={20} aria-hidden="true" /></button>}
+            {proofState === "review" && <button type="button" className={styles.tintButton} onClick={() => setProofSheet(true)}>{c("View proof")}</button>}
+            {proofState === "released" ? <p className={styles.centerNote}>{c("Claimed to {to}. Nothing is left in escrow.", { to: payTo })}</p> : <>
+              <button type="button" className={styles.primaryButton} disabled={!view?.owner || !claimable || !kycOpen}
+                onClick={() => router.push(`/manage/v2-${campaign.id}/release`)}>{staged ? c("Claim stage {n}", { n: turn + 1 }) : c("Claim your benefit")}<RiArrowRightSLine size={20} aria-hidden="true" /></button>
+              {missingText && <p className={styles.centerNote}>{missingText}</p>}
+            </>}
+            {campaign.state === "Refundable" && <button type="button" className={styles.secondaryButton} onClick={() => router.push(`/manage/v2-${campaign.id}/refund`)}>{c("Claim a refund")}</button>}
+            {ownerLine(c("Only this cause's organizer can upload proof or claim the payout."))}
+          </div>
+        </section>
+      </>}
+
+      {section === "proof" && <>
+        <section className={styles.card}>
+          {staged && currentStage && <div className={styles.stageFor}>
+            <p className={styles.stageForN}>{stageName}</p>
+            <p className={styles.stageForTitle}>{currentStage.title}</p>
+            <p className={styles.stageForSub}>{due(turn) ? c("{amount} · Due {date}", { amount: amount(currentStage.grossFunded).primary, date: due(turn)! }) : amount(currentStage.grossFunded).primary}</p>
+          </div>}
+          <p className={styles.fieldLabel}>{c("Receipt photo")}</p>
+          <input ref={fileRef} id="cause-v2-receipt" className={styles.fileInput} type="file" accept="image/jpeg,image/png,image/webp" onChange={choosePhoto} />
+          {localPhoto ? <>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={localPhoto} alt={c("Receipt preview")} className={styles.coverPick} />
+            <button type="button" className={`${styles.secondaryButton} ${styles.replace}`} onClick={() => fileRef.current?.click()}><RiImageEditLine size={18} aria-hidden="true" />{c("Replace photo")}</button>
+          </> : <button type="button" className={`${styles.coverPick} ${styles.coverAdd}`} onClick={() => fileRef.current?.click()}>
+            <RiImageAddLine size={28} aria-hidden="true" /><span>{c("Add a photo")}</span>
+          </button>}
+          <label className={styles.fieldLabel} htmlFor="cause-v2-note">{c("What the money paid for")}</label>
+          <textarea id="cause-v2-note" className={styles.textarea} maxLength={200} value={note} onChange={event => setNote(event.target.value)}
+            placeholder={c("Clinic receipts for sessions 1 to 4")} />
+          <p className={styles.fieldHint}>{c("Donors see the photo and the note on your cause page once its proof is confirmed on Stellar.")}</p>
+          {error && <p className={styles.error} role="alert">{error}</p>}
+          {ownerLine(c("Only this cause's organizer can upload proof."))}
+        </section>
+        {cta(<>
+          <button type="button" className={styles.primaryButton} disabled={!file || !note.trim() || !view?.owner || !proofOpen || loading} onClick={() => void prepareProof()}>{loading ? c("Preparing…") : c("Send for review")}</button>
+          <p className={styles.ctaHint}>{c("{amount} stays in escrow until the proof is reviewed.", { amount: amount(staged && currentStage ? currentStage.grossFunded : campaign.escrow).primary })}</p>
+        </>)}
+      </>}
+
+      {section === "claim" && currentStage && <>
+        <div className={styles.shortBody}>
+          <section className={styles.rows}>
+            <div className={styles.row}><span>{c("Cause")}</span><strong>{campaign.title}</strong></div>
+            <div className={styles.row}><span>{c("Raised")}</span><strong><Money value={raised} /></strong></div>
+            <div className={styles.row}><span>{c("In escrow")}</span><strong><Money value={inEscrow} /></strong></div>
+            {staged && <div className={styles.row}><span>{stageName}</span><strong>{currentStage.title}</strong></div>}
+            <div className={styles.row}><span>{c("This claim")}</span><strong><Money value={amount(toYouStroops)} /></strong></div>
+            <div className={styles.row}><span>{c("Proof")}</span><strong>{c("Rated by {count} donors", { count: currentStage.ratingsCount })}</strong></div>
+            {campaign.config.organizerFeeBps > 0 && <div className={styles.row}><span>{c("Your benefit · {percent}", { percent: feePercent })}</span><strong><Money value={amount(currentStage.organizerFee)} /></strong></div>}
+            <div className={styles.row}><span>{c("Goes to")}</span><strong>{payTo}</strong></div>
+            <div className={styles.row}><span>{c("Arrives")}</span><strong>{c("Instantly")}</strong></div>
+          </section>
+          <p className={styles.footnote}>{c("Salapi 1% and Disaster Vault 1% ({amount}) leave escrow in the same transaction.", { amount: amount(serviceStroops).primary })}</p>
+          {!view?.kycApproved && view?.testnetKycWaiverEnabled && <label className={styles.waiverOption}>
+            <input type="checkbox" checked={testnetWaiverOptIn} onChange={event => setTestnetWaiverOptIn(event.target.checked)} />
+            <span><strong>{c("Use Testnet-only KYC waiver for this claim")}</strong><small>{c("Confirming records the waiver on Testnet and sends this stage payout. This is not identity verification.")}</small></span>
+          </label>}
+          {view && !view.kycApproved && !view.testnetKycWaiverEnabled && <p className={styles.hint}>{c("The Testnet-only waiver is disabled. Complete Sumsub verification to claim.")}</p>}
+          {view && !view.kycApproved && <button type="button" className={styles.secondaryButton} onClick={verify}>{c(CAUSE_KYC_ACTION[kyc === "approved" ? "none" : kyc])}</button>}
+          {error && <p className={styles.error} role="alert">{error}</p>}
+          {ownerLine(c("Only this cause's organizer can claim the payout."))}
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <div className={styles.doodle} aria-hidden="true"><img src="/prototype-ui/doodle-coins.png" alt="" /></div>
+        </div>
+        {cta(<>
+          <button type="button" className={styles.primaryButton} disabled={loading || !view?.owner || !claimable
+            || (!view.kycApproved && !(view.testnetKycWaiverEnabled && testnetWaiverOptIn))} onClick={() => void prepareRelease()}>
+            {loading ? c("Claiming…") : c("Claim {amount}", { amount: amount(toYouStroops).primary })}</button>
+          <p className={styles.ctaHint}>{c("Claimed funds can't be pulled back.")}</p>
+        </>)}
+      </>}
 
       {section === "refund" && <section className={styles.card}>
-        <h2>Refund your cause allocation</h2>
-        <p className={styles.intro}>After a stage&apos;s deadline, eligible donors can return unreleased gross allocations, including fees. Any stage already paid stays final.</p>
-        <p className={styles.notice}>The first confirmed refund closes the organizer&apos;s payout path. A late KYC result cannot reopen released funds.</p>
+        <h2 className={styles.cardTitle}>{c("Refund your cause allocation")}</h2>
+        <p className={styles.intro}>{c("After a stage's deadline, eligible donors can return unreleased gross allocations, including fees. Any stage already paid stays final.")}</p>
+        <p className={styles.notice}>{c("The first confirmed refund closes the organizer's payout path. A late KYC result cannot reopen released funds.")}</p>
         {error && <p className={styles.error} role="alert">{error}</p>}
-        <div className={styles.buttonStack}><Btn onClick={prepareRefund} loading={loading} disabled={campaign.state !== "Refundable"}>Review refund</Btn>
-          {campaign.state !== "Refundable" && <p className={styles.hint}>Refunds are not open yet for this cause.</p>}
+        <div className={styles.stepStack}><Btn onClick={prepareRefund} loading={loading} disabled={campaign.state !== "Refundable"}>{c("Review refund")}</Btn>
+          {campaign.state !== "Refundable" && <p className={styles.hint}>{c("Refunds are not open yet for this cause.")}</p>}
         </div>
       </section>}
 
-      {receipt && <section className={styles.card} role="status">
-        <h2>{receipt.pending ? "Transaction is confirming" : receipt.hash ? "Transaction status" : "Action could not be completed"}</h2>
-        <p>{receipt.message}</p>
+      {receipt && !review && <section className={styles.card} role="status">
+        <h2 className={styles.cardTitle}>{receipt.pending ? c("Transaction is confirming") : receipt.hash ? c("Transaction status") : c("Action could not be completed")}</h2>
+        <p className={styles.intro}>{receipt.message}</p>
         {receipt.hash && <p className={styles.hash}>{receipt.hash}</p>}
-        {receipt.pending && <Btn kind="secondary" loading={loading} onClick={checkReceipt}>Check transaction status</Btn>}
-        {receipt.link && <a href={receipt.link} className={styles.hash} target="_blank" rel="noreferrer">View Stellar transaction</a>}
+        {receipt.pending && <button type="button" className={styles.secondaryButton} disabled={loading} onClick={() => void checkReceipt()}>{c("Check transaction status")}</button>}
+        {receipt.link && <a href={receipt.link} className={styles.link} target="_blank" rel="noreferrer">{c("View Stellar transaction")}</a>}
       </section>}
       <div className={styles.powered}><PoweredByStellar /></div>
     </main>
 
-    {review && <div className={styles.overlay} role="presentation">
-      <section className={styles.dialog} role="dialog" aria-modal="true" aria-labelledby="cause-v2-review-title">
-        <h2 id="cause-v2-review-title">{review.kind === "proof" ? "Review proof submission" : review.kind === "release" ? "Review claim" : "Review refund"}</h2>
-        {review.kind === "proof" ? <p>{review.value.title} · stage {review.value.stageIndex + 1}. The photo hash and note will be anchored on Stellar.</p>
-          : <p>{reviewAmount} {review.kind === "release" ? `to ${review.value.beneficiary.slice(0,7)}…${review.value.beneficiary.slice(-5)}` : "to your donor wallet"}.</p>}
-        {review.kind === "release" && review.value.kycMode === "testnet_waiver" &&
-          <p className={styles.notice}>Testnet-only KYC waiver selected. Confirming records it on Testnet and releases this stage. It is not Sumsub approval or identity verification.</p>}
-        <p>Maximum network fee · {xlm(reviewFee)}</p>
-        {error && <p className={styles.error} role="alert">{error}</p>}
-        {receipt?.pending && <p className={styles.notice}>{receipt.message}</p>}
-        <div className={styles.dialogActions}>
-          {!receipt?.pending && !receipt?.hash && <Btn onClick={confirm} loading={loading}>Confirm Testnet transaction</Btn>}
-          {receipt?.pending && <Btn onClick={checkReceipt} loading={loading}>Check transaction status</Btn>}
-          <Btn kind="secondary" onClick={() => { setReview(null); setReceipt(null); }} disabled={loading}>Cancel</Btn>
-        </div>
+    <CauseSheet open={proofSheet} onClose={() => setProofSheet(false)} title={c("Proof of delivery")} closeLabel={c("Close")}>
+      {proofLoading ? <p className={styles.intro}>{c("Loading proof…")}</p> : proof?.stageIndex === campaign.currentStage ? <>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={proof.imageUrl} alt={c("Receipt photo")} className={styles.coverPick} />
+        <p className={styles.proofNote}>{proof.note}</p>
+      </> : <p className={styles.intro}>{c("Proof is anchored on Stellar and its public evidence is syncing.")}</p>}
+      <section className={styles.rows}>
+        <div className={styles.row}><span>{c("Uploaded")}</span><strong>{uploadedAt ? causeDay(uploadedAt, tag) : c("Not set")}</strong></div>
+        <div className={styles.row}><span>{c("Rated by")}</span><strong>{c("{rated} of {needed} donors", { rated: ratings, needed: CAUSE_V2_RATINGS_NEEDED })}</strong></div>
+        <div className={styles.row}><span>{c("Status")}</span><strong>{proofState === "review" ? c("Waiting for ratings") : c("Rated")}</strong></div>
       </section>
-    </div>}
+      <button type="button" className={`${styles.secondaryButton} ${styles.sheetAction}`} onClick={() => setProofSheet(false)}>{c("Close")}</button>
+    </CauseSheet>
+
+    <CauseSheet open={confirmEnd} onClose={() => { if (!busyAction) setConfirmEnd(false); }} title={c("End this cause?")} closeLabel={c("Close")}>
+      <p className={styles.sheetLine}>{c("Donors can no longer give, and the cause can't be reopened. The page and its receipts stay public.")}
+        {BigInt(campaign.escrow) > 0n ? ` ${c("{amount} in escrow still follows the payout steps.", { amount: inEscrow.primary })}` : ""}</p>
+      <div className={styles.sheetStack}>
+        <button type="button" className={styles.dangerButton} disabled={!!busyAction} onClick={() => void perform("end", null)}>{busyAction === "end" ? c("Ending…") : c("End cause")}</button>
+        <button type="button" className={styles.secondaryButton} disabled={!!busyAction} onClick={() => setConfirmEnd(false)}>{c("Keep it live")}</button>
+      </div>
+    </CauseSheet>
+
+    <CauseSheet open={!!review} onClose={() => { if (!loading) { setReview(null); setReceipt(null); } }}
+      title={review?.kind === "proof" ? c("Send proof for review?") : review?.kind === "release" ? c("Claim this payout?") : c("Review refund")} closeLabel={c("Close")}>
+      {review?.kind === "proof" ? <p className={styles.sheetLine}>{c("{title} · stage {n}. The photo hash and note will be anchored on Stellar.", { title: review.value.title, n: review.value.stageIndex + 1 })}</p>
+        : review?.kind === "release" ? <p className={styles.sheetLine}>{c("{amount} leaves escrow: {toYou} to {to}, {service} to Salapi and the Disaster Vault.", { amount: reviewAmount ?? "", toYou: `${formatStroops(toYouStroops)} XLM`, to: payTo, service: `${formatStroops(serviceStroops)} XLM` })}</p>
+          : review ? <p className={styles.sheetLine}>{c("{amount} to your donor wallet.", { amount: reviewAmount ?? "" })}</p> : null}
+      {review?.kind === "release" && review.value.kycMode === "testnet_waiver" &&
+        <p className={styles.notice}>{c("Testnet-only KYC waiver selected. Confirming records it on Testnet and releases this stage. It is not Sumsub approval or identity verification.")}</p>}
+      <p className={styles.sheetLine}>{c("Maximum network fee · {fee}", { fee: `${formatStroops(reviewFee)} XLM` })}</p>
+      {error && <p className={styles.error} role="alert">{error}</p>}
+      {receipt && <p className={styles.notice}>{receipt.message}</p>}
+      <div className={styles.sheetStack}>
+        {!receipt?.pending && !receipt?.hash && <Btn onClick={confirm} loading={loading}>{c("Confirm Testnet transaction")}</Btn>}
+        {receipt?.pending && <Btn onClick={checkReceipt} loading={loading}>{c("Check transaction status")}</Btn>}
+        <button type="button" className={styles.secondaryButton} onClick={() => { setReview(null); setReceipt(null); }} disabled={loading}>{c("Cancel")}</button>
+      </div>
+    </CauseSheet>
+    {toastNode}
   </>;
 }

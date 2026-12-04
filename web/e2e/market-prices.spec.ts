@@ -88,7 +88,7 @@ test.describe("CoinGecko wallet estimates, isolated browser QA", () => {
     const fixture = await setup(page, () => quote(Date.now(), price));
     const { estimate, priceDetails } = await openHome(page);
     await expect(priceDetails).toHaveAttribute("data-price-status", "fresh");
-    await expect(estimate).toHaveText("≈ $2,500.50");
+    await expect(estimate).toHaveText("≈ 2,500.50");
     await expect(priceDetails).toContainText("10000 XLM");
     await priceDetails.click();
     const prices = page.getByRole("dialog", { name: "Prices", exact: true });
@@ -101,7 +101,7 @@ test.describe("CoinGecko wallet estimates, isolated browser QA", () => {
     for (const label of ["Top up", "Withdraw", "Send", "Receive"]) await expect(actions.getByRole("link", { name: label, exact: true })).toBeVisible();
     price = 0.3;
     await prices.getByRole("button", { name: "Refresh prices", exact: true }).click();
-    await expect(estimate).toHaveText("≈ $3,000.60");
+    await expect(estimate).toHaveText("≈ 3,000.60");
     expect(fixture.calls.quotes).toBe(2);
     expect(fixture.calls.walletFailuresVerified).toBe(1);
     expect(fixture.calls.forbidden).toEqual([]);
@@ -114,11 +114,11 @@ test.describe("CoinGecko wallet estimates, isolated browser QA", () => {
     await page.clock.install({ time: new Date(now) });
     const fixture = await setup(page, () => quote(now, price));
     const { estimate } = await openHome(page);
-    await expect(estimate).toHaveText("≈ $2,500.50");
+    await expect(estimate).toHaveText("≈ 2,500.50");
     now += 61_000;
     price = 0.4;
     await page.clock.fastForward(61_000);
-    await expect(estimate).toHaveText("≈ $4,000.80");
+    await expect(estimate).toHaveText("≈ 4,000.80");
     expect(fixture.calls.quotes).toBe(2);
     expect(fixture.calls.walletFailuresVerified).toBe(1);
     expect(fixture.calls.forbidden).toEqual([]);
@@ -132,7 +132,7 @@ test.describe("CoinGecko wallet estimates, isolated browser QA", () => {
     const fixture = await setup(page, () => body);
     const { estimate, priceDetails } = await openHome(page);
     await expect(priceDetails).toHaveAttribute("data-price-status", "stale");
-    await expect(estimate).toHaveText("≈ $2,500.50");
+    await expect(estimate).toHaveText("≈ 2,500.50");
     await priceDetails.click();
     const prices = page.getByRole("dialog", { name: "Prices", exact: true });
     await expect(prices).toContainText("Last known prices · stale");

@@ -50,6 +50,22 @@ test("keeps a W sender's base contract and routing ID on an incoming movement", 
   assert.equal(item.direction, "received");
 });
 
+test("uses the full W address ID when its numeric copy was rounded", () => {
+  const destination = muxedAddress(contractId, maxId);
+  const raw = normalizeMuxedContractActivity(activity(sender, destination, { to_muxed_id: Number(maxId) }));
+  assert.equal(normalizeWalletActivity(raw, sender)[0].counterpartyMuxedId, maxId.toString());
+  assert.throws(() => normalizeMuxedContractActivity(activity(sender, destination, {
+    to_muxed_id: Number(maxId / 2n),
+  })), /Mismatched muxed contract ID/);
+});
+
+test("does not label an account muxed ID as a contract routing ID", () => {
+  const raw = normalizeMuxedContractActivity(activity(sender, receiver, { to_muxed_id: "42" }));
+  const [item] = normalizeWalletActivity(raw, sender);
+  assert.equal(item.counterparty, receiver);
+  assert.equal(item.counterpartyMuxedId, undefined);
+});
+
 test("retains Horizon contract_muxed fields when Horizon already supplies the C address", () => {
   const raw = normalizeMuxedContractActivity(activity(sender, contractId, {
     contract_muxed: contractId,

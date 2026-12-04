@@ -5,12 +5,18 @@ import SumsubWebSdk from "@sumsub/websdk-react";
 import type { ErrorHandler, MessageHandler } from "@sumsub/websdk";
 import Image from "next/image";
 import { useRouter, useSearchParams } from "next/navigation";
-import { RiArrowLeftSLine } from "@remixicon/react";
+import { RiArrowLeftSLine, RiArrowRightSLine, RiStairsLine, RiTimeLine } from "@remixicon/react";
 import { useT } from "@/components/I18nProvider";
 import { Ico } from "@/components/ui/kit";
 import { causeV1DraftReturnPath } from "@/lib/cause-v1-route";
 import { accountCopy, accountText, type AccountCopyKey } from "@/lib/i18n/revamp-account";
+import { accountParityCopy } from "@/lib/i18n/account-parity";
+import { shellCopy } from "@/lib/i18n/app-shell";
 import { useGoBack } from "@/lib/ui/useGoBack";
+import { useExitFlow } from "@/lib/ui/useExitFlow";
+import { FLOW_EXITS } from "@/lib/flow-exit";
+import { createSupabaseBrowser } from "@/lib/supabase/client";
+import { supabaseConfigured } from "@/lib/supabase/env";
 import styles from "./KycTierRevamp.module.css";
 
 type ApplicantKind = "individual" | "company";
@@ -49,17 +55,36 @@ const checkCopy: Record<CheckId, { title: AccountCopyKey; body: AccountCopyKey }
   registration: { title: "registration", body: "registrationBody" },
   representative: { title: "representative", body: "representativeBody" },
 };
-const terminalStatuses: Status[] = ["approved", "retry", "rejected"];
+// Verify63: a submitted check that is still under review is the step-3 result, as each final one is.
+const terminalStatuses: Status[] = ["pending", "approved", "retry", "rejected"];
 const validStatus = (value: unknown): value is Status =>
   value === "not_started" || value === "pending" || value === "approved" || value === "retry" || value === "rejected";
+
+/** The screens that open the check and take the person back when it ends: Limits, and a Cause's payout or claim. */
+export function kycFlowReturnPath(value: string | null): string | null {
+  if (value === "/you/tiers") return value;
+  return value && /^\/manage\/v[12]-[1-9]\d{0,19}\/(?:release|payout|claim)$/.test(value) ? value : null;
+}
+
+/** Whether this browser holds a signed-in session, read locally with no request. */
+async function hasSession(): Promise<boolean> {
+  if (!supabaseConfigured()) return true;
+  try { return Boolean((await createSupabaseBrowser().auth.getSession()).data.session?.user); } catch { return true; }
+}
 
 export default function KycTierScreen() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const goBack = useGoBack("/you");
+  // A cold open goes back to Limits, where the check is offered (source Verify63, `useBack('/you/tiers')`).
+  const goBack = useGoBack("/you/tiers");
+  const exitFlow = useExitFlow();
   const { locale } = useT();
   const c = accountCopy(locale);
-  const returnTo = causeV1DraftReturnPath(searchParams.get("returnTo"));
+  const p = accountParityCopy(locale);
+  const draftReturn = causeV1DraftReturnPath(searchParams.get("returnTo"));
+  // Opened from Limits, a cause's payout or its claim, the check ends back there (source Verify63, comment 63).
+  const flowReturn = draftReturn ? null : kycFlowReturnPath(searchParams.get("returnTo"));
+  const returnTo = draftReturn ?? flowReturn;
   const doodleRef = useRef<HTMLSpanElement>(null);
   const [kind, setKind] = useState<ApplicantKind>("individual");
   const [acknowledged, setAcknowledged] = useState<CheckId[]>([]);
@@ -78,12 +103,14 @@ export default function KycTierScreen() {
   const checks = checksByKind[kind];
   const ready = checks.every((id) => acknowledged.includes(id));
   const step = retrying ? 2 : terminalStatuses.includes(status as Status) ? 3
-    : status === "pending" || stage === "handoff" ? 2 : 1;
+    : stage === "handoff" ? 2 : 1;
   const stepName = step === 1 ? c.prepare : step === 2 ? c.providerReview : c.result;
   const stepLabel = accountText(locale, "kycStep", { step, total: 3 });
 
   const readStatus = useCallback(async (applicantType: ApplicantKind, signal?: AbortSignal) => {
     try {
+      // No session on this device: the guest state, without a status call that can only answer 401.
+      if (!await hasSession()) { setFailure("auth"); return null; }
       const response = await fetch(`/api/verification/sumsub/status?applicantType=${applicantType}`, {
         cache: "no-store",
         signal,
@@ -232,14 +259,15 @@ export default function KycTierScreen() {
   const onError: ErrorHandler = useCallback(() => setSdkError(true), []);
 
   const back = () => {
-    if (returnTo) { router.replace(returnTo); return; }
+    // Back to the screen that asked for the check (Create, Manage payout): pop to it rather than stack it again.
+    if (returnTo) { exitFlow(FLOW_EXITS.verify(returnTo), { refresh: true }); return; }
     goBack();
   };
   const signIn = () => {
     const next = `${window.location.pathname}${window.location.search}`;
     router.push(`/signin?next=${encodeURIComponent(next)}`);
   };
-  const done = () => router.replace(returnTo ?? "/you");
+  const done = () => exitFlow(FLOW_EXITS.verify(returnTo ?? "/you"), { refresh: true });
   const selectKind = (next: ApplicantKind) => {
     if (next === kind) return;
     setKind(next);
@@ -295,19 +323,29 @@ export default function KycTierScreen() {
         <h2>{c.beforeBegin}</h2>
         <p>{accountText(locale, "previewChecks", { kind: kind === "company" ? c.ngo : c.individual })}</p>
         <div className={styles.checks}>
-          {checks.map((id) => <button key={id} type="button" role="checkbox" aria-checked={acknowledged.includes(id)} className={styles.checkRow} onClick={() => toggleCheck(id)}>
+          {checks.map((id) => <button key={id} type="button" role="checkbox" aria-checked={acknowledged.includes(id)} className={styles.checkRow} disabled={failure === "auth"} onClick={() => toggleCheck(id)}>
             <span className={styles.checkBox} aria-hidden="true" />
             <span><strong>{c[checkCopy[id].title]}</strong><small>{c[checkCopy[id].body]}</small></span>
           </button>)}
         </div>
       </section>
-      <button type="button" className={styles.primary} disabled={!ready || statusLoading} onClick={() => setStage("handoff")}>
+      {/* A guest is asked to sign in first (source: Gated); the check cannot start without an account. */}
+      <button type="button" className={styles.primary} disabled={!ready || statusLoading || failure === "auth"} onClick={() => setStage("handoff")}>
         {c.continueAction}
       </button>
       <span ref={doodleRef} className={styles.roomDoodle} aria-hidden="true" hidden><Image src="/prototype-causes/doodle-people.png" alt="" width={280} height={280} priority unoptimized /></span>
     </> : null}
 
     {step === 2 ? <>
+      {/* Verify63's "What you send", before the provider step: the parts the check asks for, captured
+          in the Sumsub step itself. Nothing is captured or sent by this screen. */}
+      <section className={styles.sent} aria-label={p.whatYouSend}>
+        <h2>{p.whatYouSend}</h2>
+        <dl>
+          <div><dt>{p.sendDocument}</dt><dd>{kind === "company" ? p.sendCompanyDocument : p.sendDocumentValue}</dd></div>
+          <div><dt>{kind === "company" ? p.sendRepresentative : p.sendSelfie}</dt><dd>{kind === "company" ? p.sendRepresentativeValue : p.sendSelfieValue}</dd></div>
+        </dl>
+      </section>
       <section className={styles.handoff} aria-label={c.connectionStatus}>
         <div>
           <h2>{c.sumsubHandoff}</h2>
@@ -327,12 +365,7 @@ export default function KycTierScreen() {
           className={styles.sdk}
         />
       </div> : null}
-      {status === "pending" ? <section className={styles.statusCard} role="status">
-        <h2>{c.underReview}</h2>
-        <p>{c.kycPendingBody}</p>
-        <button type="button" className={styles.secondary} disabled={statusLoading} onClick={() => void readStatus(kind)}>{statusLoading ? c.loading : c.kycRefresh}</button>
-      </section> : null}
-      {accessToken && status !== "pending" ? <button type="button" className={styles.secondary} disabled={statusLoading} onClick={() => void readStatus(kind)}>{statusLoading ? c.loading : c.kycRefresh}</button> : null}
+      {accessToken ? <button type="button" className={styles.secondary} disabled={statusLoading} onClick={() => void readStatus(kind)}>{statusLoading ? c.loading : c.kycRefresh}</button> : null}
       <p className={styles.sandboxNote}>{c.kycSandboxWarning}</p>
       {!accessToken ? <button type="button" className={styles.primary} disabled={starting} onClick={() => void startVerification()}>
         {starting ? c.kycConnecting : c.kycOpenSumsub}
@@ -341,13 +374,19 @@ export default function KycTierScreen() {
     </> : null}
 
     {step === 3 && status ? <section className={styles.outcome} role="status" data-status={status}>
-      <span className={styles.outcomeIcon} aria-hidden="true">{status === "approved" ? Ico.check({ size: 28, c: "#2563eb" }) : status === "retry" ? Ico.refresh({ size: 28, c: "#8a6422" }) : Ico.x({ size: 28, c: "#bb3939" })}</span>
-      <h2>{status === "approved" ? c.kycSandboxApproved : status === "retry" ? c.retryRequired : c.notApproved}</h2>
-      <p>{status === "approved" ? c.kycSandboxResult : status === "retry" ? c.kycRetryBody : c.kycRejectedBody}</p>
+      <span className={styles.outcomeIcon} aria-hidden="true">{status === "pending" ? <RiTimeLine size={28} /> : status === "approved" ? Ico.check({ size: 28, c: "#2563eb" }) : status === "retry" ? Ico.refresh({ size: 28, c: "#8a6422" }) : Ico.x({ size: 28, c: "#bb3939" })}</span>
+      <h2>{status === "pending" ? c.underReview : status === "approved" ? c.kycSandboxApproved : status === "retry" ? c.retryRequired : c.notApproved}</h2>
+      <p>{status === "pending" ? c.kycPendingBody : status === "approved" ? c.kycSandboxResult : status === "retry" ? c.kycRetryBody : c.kycRejectedBody}</p>
+      <button type="button" className={styles.tierRow} onClick={() => router.push("/you/tiers")}>
+        <span className={styles.tierIcon} aria-hidden="true"><RiStairsLine size={20} /></span>
+        <span className={styles.tierCopy}><strong>{p.tierLadder}</strong><small>{p.tierLadderSub}</small></span>
+        <RiArrowRightSLine size={20} aria-hidden="true" />
+      </button>
+      {status === "pending" ? <button type="button" className={styles.secondary} disabled={statusLoading} onClick={() => void readStatus(kind)}>{statusLoading ? c.loading : c.kycRefresh}</button> : null}
       {status === "retry" ? <button type="button" className={styles.primary} disabled={starting} onClick={() => {
         setStage("handoff"); setRetrying(true); setAccessToken(""); setSubmitted(false); void startVerification();
       }}>{starting ? c.kycConnecting : c.kycTryAgain}</button> : null}
-      <button type="button" className={styles.secondary} onClick={done}>{returnTo ? c.kycReturnToDraft : c.returnSettings}</button>
+      <button type="button" className={styles.secondary} onClick={done}>{draftReturn ? c.kycReturnToDraft : flowReturn ? shellCopy(locale, "Done") : c.returnSettings}</button>
     </section> : null}
 
     {step !== 1 ? <footer className={styles.footer}><span>{c.kycSandboxFooter}</span></footer> : null}

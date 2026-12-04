@@ -24,10 +24,11 @@ import {
   RiSearchLine,
   RiSparkling2Fill,
 } from "@remixicon/react";
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useT } from "@/components/I18nProvider";
-import { homeCauseHref, homeCausePicks, homeCauseProgress, homePickCategories, type HomeCause } from "@/lib/home-campaigns";
+import { homeCauseHref, homeCausePickList, homeCausePicks, homeCauseProgress, homePickCategories, type HomeCause, type HomeListedCauses, type HomePickKind } from "@/lib/home-campaigns";
+import CausePeek from "@/components/CausePeek";
 import { homeCopy } from "@/lib/i18n/revamp-home";
 import { PROTOTYPE_CATEGORY_ASSETS } from "@/lib/prototype-causes";
 import styles from "./HomeCausePicks.module.css";
@@ -38,8 +39,12 @@ const PICKS = {
   almost: { label: "Almost there", Icon: RiFlag2Fill },
 };
 
-export default function HomeCausePicks({ causes, now, loading, unavailable, onRetry }: {
-  causes: HomeCause[]; now: string; loading: boolean; unavailable: boolean; onRetry: () => void;
+export default function HomeCausePicks({ causes, listed = null, now, loading, unavailable, onRetry }: {
+  /** The open causes (funding, not paused, before the deadline, under the goal): only these are picks. */
+  causes: HomeCause[];
+  /** Whether "See all" lists any cause at all (open or not): false only when the catalog is known to be empty. */
+  listed?: HomeListedCauses;
+  now: string; loading: boolean; unavailable: boolean; onRetry: () => void;
 }) {
   const { locale } = useT();
   const copy = (phrase: string) => homeCopy(locale, phrase);
@@ -51,6 +56,43 @@ export default function HomeCausePicks({ causes, now, loading, unavailable, onRe
   const category = requested && categories.includes(requested) ? requested : "All";
   const picks = homeCausePicks(causes, category, now);
   const browseHref = category === "All" ? "/causes" : `/causes?c=${encodeURIComponent(category)}`;
+  // With no open cause, "No causes yet" is said only when the catalog is known to list none; otherwise causes exist
+  // (waiting for proof, in review, paying out) and Home says none is open for donations right now.
+  const noneListed = causes.length === 0 && listed === false;
+  // A tap on a card opens the peek over Home with that tag's causes (source `Home08`). It is kept in the address,
+  // pushed as an entry of its own: the phone's back closes it and leaves Home where it was.
+  const requestedPick = search.get("pick");
+  const peek = (["trending", "new", "almost"] as HomePickKind[]).find(kind => kind === requestedPick) ?? null;
+  const peekList = peek ? homeCausePickList(causes, peek, category, now) : [];
+  const openedHere = useRef(false);
+  const closing = useRef(false);
+  useEffect(() => { if (!peek) closing.current = false; }, [peek]);
+
+  function openPeek(kind: HomePickKind, id: string) {
+    const params = new URLSearchParams(search);
+    params.set("pick", kind);
+    params.set("cause", id);
+    openedHere.current = true;
+    window.history.pushState(null, "", `${pathname}?${params}${window.location.hash}`);
+  }
+  const closePeek = useCallback(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (!params.has("pick") || closing.current) return;
+    closing.current = true;
+    if (openedHere.current) { openedHere.current = false; window.history.back(); return; }
+    // Opened from a link: the popup goes, with no step back past Home.
+    params.delete("pick"); params.delete("cause");
+    const query = params.toString();
+    window.history.replaceState(null, "", `${pathname}${query ? `?${query}` : ""}${window.location.hash}`);
+  }, [pathname]);
+  const movePeek = useCallback((id: string) => {
+    const params = new URLSearchParams(window.location.search);
+    if (!params.has("pick") || closing.current || params.get("cause") === id) return;
+    params.set("cause", id);
+    window.history.replaceState(window.history.state, "", `${pathname}?${params}${window.location.hash}`);
+  }, [pathname]);
+  // Focus comes back to the card that opened it.
+  const peekCard = () => document.querySelector<HTMLElement>(`[data-testid="home-cause-pick"][data-pick="${peek}"]`);
 
   function changeCategory(next: string) {
     const params = new URLSearchParams(search);
@@ -63,47 +105,58 @@ export default function HomeCausePicks({ causes, now, loading, unavailable, onRe
   return <section className={styles.causes} aria-labelledby="prototype-home-causes">
     <div className={styles.heading}>
       <h2 id="prototype-home-causes">{copy("Causes")}</h2>
-      {categories.length > 2 && <CategoryPicker categories={categories} value={category} onChange={changeCategory} copy={copy} />}
-      {causes.length > 0 && <Link href={browseHref}>{copy("See all")}</Link>}
+      {causes.length > 0 && <CategoryPicker categories={categories} value={category} onChange={changeCategory} copy={copy} />}
+      {(causes.length > 0 || listed === true) && <Link prefetch={false} href={browseHref}>{copy("See all")}</Link>}
     </div>
-    {loading || unavailable ? <section className={styles.state} aria-labelledby="prototype-home-causes">
-      <div role="status">{copy(loading ? "Loading Testnet causes…" : "Causes could not be loaded. Please try again.")}</div>
-      {unavailable && <button type="button" onClick={onRetry}>{copy("Retry")}</button>}
+    {loading ? <div className={styles.picks} data-count={3} role="status" aria-busy="true" data-testid="home-cause-picks-loading">
+      {/* The three pick tiles shimmer in their places while the Testnet catalog is read. */}
+      <span className="sr-only">{copy("Loading Testnet causes…")}</span>
+      {[0, 1, 2].map(key => <span key={key} className={`${styles.tileSkeleton} sl-skel`} aria-hidden="true" />)}
+    </div> : unavailable ? <section className={styles.state} aria-labelledby="prototype-home-causes">
+      <div role="status">{copy("Causes could not be loaded. Please try again.")}</div>
+      <button type="button" onClick={onRetry}>{copy("Retry")}</button>
     </section> : picks.length > 0 ? <div className={styles.picks} data-count={picks.length} data-testid="home-cause-picks">
-      {picks.map(({ kind, cause }) => {
+      {picks.map(({ kind, cause }, index) => {
         const { label, Icon } = PICKS[kind];
         const progress = homeCauseProgress(cause);
         const progressLabel = new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 2 }).format(progress / 100);
-        return <Link key={cause.id} href={homeCauseHref(cause.id)} className={styles.tile} data-pick={kind}
-          data-photo={cause.coverSrc ? undefined : "none"} data-testid="home-cause-pick">
+        return <button key={cause.id} type="button" className={styles.tile} data-pick={kind} aria-haspopup="dialog"
+          data-photo={cause.coverSrc ? undefined : "none"} data-testid="home-cause-pick" data-cause-href={homeCauseHref(cause.id)}
+          onClick={() => openPeek(kind, cause.id)}>
           {cause.coverSrc ? <>
             {/* Catalog covers are validated public media on the configured origin. */}
+            {/* The first (largest) tile is usually Home's largest paint: fetch its cover first. */}
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img className={styles.cover} src={cause.coverSrc} alt="" />
+            <img className={styles.cover} src={cause.coverSrc} alt="" fetchPriority={index === 0 ? "high" : undefined} />
             <span className={styles.shade} aria-hidden="true" />
           </> : <span className={`${styles.cover} ${styles.noPhoto}`} aria-hidden="true"><CategoryArt name={cause.category} /></span>}
           <span className={styles.tag}><Icon size={14} aria-hidden="true" />{copy(label)}</span>
           <span className={styles.body}>
-            <span className={styles.title}>{cause.title}</span>
+            {/* The title takes the room left between the tag and the bar, in whole lines (CSS); the bar and its figure
+                keep theirs, so they are never cut off. */}
+            <span className={styles.titleBox}><span className={styles.title}>{cause.title}</span></span>
             <span className={styles.foot}>
               <span className={styles.progress} role="img" aria-label={copy("{percent} of goal").replace("{percent}", progressLabel)}><span style={{ width: `${progress}%` }} /></span>
               <span aria-hidden="true">{progressLabel}</span>
             </span>
           </span>
-        </Link>;
+        </button>;
       })}
-    </div> : <section className={styles.state} aria-labelledby="prototype-home-causes" data-empty={!causes.length || undefined}>
+    </div> : <section className={styles.state} aria-labelledby="prototype-home-causes" data-empty={!causes.length || undefined}
+      data-testid={causes.length ? undefined : "home-causes-empty"} data-listed={causes.length ? undefined : noneListed ? "none" : "some"}>
       <div className={styles.emptyContent}>
         {!causes.length && <span className={styles.emptyArt}><Image src="/illustrations/empty-causes.png" alt="" width={128} height={128} unoptimized /></span>}
         <div className={styles.emptyMessage} role="status">
-          <h2>{copy(causes.length ? "No picks in this category." : "No causes yet")}</h2>
-          {!causes.length && <p>{copy("Start the first one.")}</p>}
+          <h2>{copy(causes.length ? "No picks in this category." : noneListed ? "No causes yet" : "No causes open right now")}</h2>
+          {!causes.length && <p>{copy(noneListed ? "Start the first one." : "Causes taking donations show here.")}</p>}
         </div>
         {!causes.length && <div className={styles.createSlot}>
           <button type="button" className={styles.create} onClick={() => router.push("/create")}>{copy("Create cause")}</button>
+          {!noneListed && <Link prefetch={false} href="/causes" className={styles.seeAllCauses}>{copy("See all causes")}</Link>}
         </div>}
       </div>
     </section>}
+    <CausePeek kind={peek} causes={peekList} start={search.get("cause")} now={now} onClose={closePeek} onMove={movePeek} returnFocus={peekCard} />
   </section>;
 }
 
@@ -153,7 +206,7 @@ export function CategoryPicker({ categories, value, onChange, copy, look = "pill
         </Popover.Trigger>
         <Popover.Portal container={trigger?.closest<HTMLElement>(".sl-app-frame") ?? undefined}>
           <Popover.Content aria-label={copy("Cause categories")} className={styles.popover} align="start" sideOffset={8}
-            alignOffset={placement?.offset} collisionPadding={16}
+            alignOffset={placement?.offset} collisionPadding={{ top: 16, right: 16, bottom: placement?.bottom ?? 16, left: 16 }}
             collisionBoundary={trigger?.closest<HTMLElement>("#app-content") ?? undefined}
             style={{ width: placement?.width }}>
             <div className={styles.search}>
@@ -175,11 +228,19 @@ export function CategoryPicker({ categories, value, onChange, copy, look = "pill
   </>;
 }
 
-function menuPlace(trigger: HTMLElement | null): { width: number; offset: number } | undefined {
+/** Where the dropdown goes (prototype `CategoryButton` `menuPlace`): the screen's width less 16 px a side, moved to
+ *  16 px from the screen's left edge, in the phone's own pixels. `bottom` is its edge padding at the foot: the tab bar
+ *  floats over the screen's last 76 px (and its round + rises 20 px past it), so the dropdown keeps 16 px clear of the
+ *  bar, never under it, and its grid scrolls in the room that is left (or it opens upward where there is more). */
+function menuPlace(trigger: HTMLElement | null): { width: number; offset: number; bottom: number } | undefined {
   const frame = trigger?.closest<HTMLElement>(".sl-app-frame");
   const main = trigger?.closest<HTMLElement>("#app-content");
   if (!trigger || !frame || !main || !frame.offsetWidth) return undefined;
   const scale = frame.getBoundingClientRect().width / frame.offsetWidth;
   const screen = main.getBoundingClientRect();
-  return { width: screen.width / scale - 32, offset: -((trigger.getBoundingClientRect().left - screen.left) / scale - 16) };
+  const bar = [...frame.querySelectorAll<HTMLElement>(".sl-tabbar, .sl-tabbar-create")]
+    .map(part => part.getBoundingClientRect()).filter(box => box.height > 0);
+  const barTop = bar.length ? Math.min(...bar.map(box => box.top)) : screen.bottom;
+  return { width: screen.width / scale - 32, offset: -((trigger.getBoundingClientRect().left - screen.left) / scale - 16),
+    bottom: 16 + Math.max(0, screen.bottom - barTop) };
 }

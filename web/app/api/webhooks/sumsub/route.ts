@@ -1,6 +1,7 @@
 import { processSumsubWebhook } from "@/lib/server/sumsub";
 import { readApprovedSumsubPassForExternalUserId } from "@/lib/server/sumsub";
 import { attestCauseV2KycPass } from "@/lib/server/causeCampaignV2";
+import { causeDeployment } from "@/lib/server/causeDeployments";
 import { readRequestBodyUpTo } from "@/lib/server/readRequestBodyUpTo";
 
 const headers = { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" };
@@ -25,7 +26,7 @@ export async function POST(request: Request) {
       if (event.type === "applicantReviewed" && event.reviewStatus === "completed" && review?.reviewAnswer === "GREEN") {
         const pass = await readApprovedSumsubPassForExternalUserId(event.externalUserId);
         if (pass) {
-          const attested = await attestCauseV2KycPass(pass);
+          const attested = await attestCauseV2KycPass(pass, causeDeployment("v2"));
           if (!attested.ok && attested.configured) return Response.json({ ok: false }, { status: 503, headers });
         }
       }

@@ -1,0 +1,52 @@
+/* Arisan source parts (prototype v4.2 Vaults35, vaults.css, ariq-review .ar-*). Light only.
+   Press: scale .96 small / .98 wide over 150 ms ease-out; hover only on fine pointers. */
+.screen { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 100%; padding: 0 16px 24px; color: var(--sl-ink, #171717); font-family: var(--font-geist-sans), system-ui, sans-serif; }
+:global(.sl-main):has(.screen) > :global(.sl-state-enter) { display: flex; min-height: 100%; flex-direction: column; }
+.screen :global(.sl-appbar) { margin: 0 -16px; }
+.back { display: grid; width: 40px; height: 40px; place-items: center; padding: 0; border: 1px solid var(--sl-glass-line, #ebebeb); border-radius: 999px; background: var(--sl-surface, #fff); color: var(--sl-ink, #171717); cursor: pointer; transition: transform 150ms ease-out; }
+.back:active:not(:disabled) { transform: scale(0.96); }
+.shortBody { display: flex; flex: 1 1 0%; min-height: min-content; flex-direction: column; justify-content: center; }
+.fieldLabel { display: block; margin-bottom: 8px; color: #171717; font-size: 14px; font-weight: 500; line-height: 20px; }
+.codeInput { width: 100%; box-sizing: border-box; height: 48px; padding: 0 14px; border: 1px solid #ebebeb; border-radius: 12px; background: #f7f7f7; color: #171717; font: 600 20px/28px var(--font-geist-sans), system-ui, sans-serif; letter-spacing: 0.12em; text-align: center; text-transform: uppercase; outline: 0; }
+.codeInput::placeholder { color: #a3a3a3; font-size: 14px; font-weight: 400; letter-spacing: normal; text-transform: none; }
+.codeInput:focus { border-color: var(--sl-primary, #335cff); box-shadow: 0 0 0 3px #476cff1a; }
+.codeInput[aria-invalid="true"] { border-color: #fb3748; }
+.hint { margin: 8px 4px 0; color: #5c5c5c; font-size: 12px; line-height: 16px; }
+
+/* Room list (Vaults35 + RoomCard). */
+.segmented { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; margin: 0 0 12px; padding: 4px; border-radius: 10px; background: var(--sl-fill); }
+.segmented button { min-height: 28px; border: 0; border-radius: 6px; background: none; color: var(--sl-sub); font: 500 14px/20px var(--font-geist-sans), system-ui, sans-serif; cursor: pointer; transition: transform 150ms ease-out, background-color 150ms ease; }
+.segmented button:active { transform: scale(0.96); }
+.segmented button[aria-pressed="true"] { background: var(--sl-base); color: var(--sl-ink); box-shadow: var(--sl-segmented-shadow); }
+.roomList { display: grid; gap: 8px; }
+.roomCard { padding: 12px; border: 1px solid #ebebeb; border-radius: 16px; background: #fff; box-shadow: 0 1px 2px rgb(10 13 20 / 0.03); }
+.roomOpen { display: flex; width: 100%; align-items: center; gap: 12px; color: inherit; text-decoration: none; transition: opacity 150ms ease-out; }
+.roomOpen:active { opacity: 0.7; }
+.roomOpen > svg:last-child { flex: none; color: #a3a3a3; }
+.badge { display: grid; width: 40px; height: 40px; flex: none; place-items: center; border-radius: 12px; background: #476cff1a; color: var(--sl-primary, #335cff); }
+.roomText { display: grid; min-width: 0; flex: 1; gap: 2px; }
+.roomText strong { overflow: hidden; font-size: 14px; font-weight: 500; line-height: 20px; text-overflow: ellipsis; white-space: nowrap; }
+.roomText small { color: #5c5c5c; font-size: 12px; line-height: 16px; font-variant-numeric: tabular-nums; }
+.chip { flex: none; padding: 2px 8px; border-radius: 999px; background: #f2f2f2; color: #5c5c5c; font-size: 12px; font-weight: 500; line-height: 16px; }
+.chip[data-tone="success"] { background: #e0faec; color: #178c4e; }
+.code { display: flex; align-items: center; gap: 8px; margin-top: 12px; padding-top: 10px; border-top: 1px solid #ebebeb; }
+.code > span:first-child { color: #5c5c5c; font-size: 12px; line-height: 16px; }
+.code > strong { font-size: 14px; font-weight: 500; letter-spacing: 0.12em; font-variant-numeric: tabular-nums; }
+.share { display: inline-flex; align-items: center; gap: 4px; min-height: 32px; margin-left: auto; padding: 0; border: 0; background: none; color: var(--sl-primary, #335cff); font: 500 14px/20px var(--font-geist-sans), system-ui, sans-serif; cursor: pointer; transition: transform 150ms ease-out; }
+.share:active { transform: scale(0.96); }
+.ways { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
+.empty { display: grid; justify-items: center; gap: 4px; padding: 32px 4px; text-align: center; }
+.empty img { width: 160px; height: 160px; object-fit: contain; }
+.empty h2 { margin: 0; font-size: 16px; font-weight: 500; line-height: 24px; }
+.empty p { margin: 0; color: #5c5c5c; font-size: 14px; line-height: 20px; }
+.status { margin: 8px 4px 0; color: #5c5c5c; font-size: 12px; line-height: 16px; text-align: center; }
+.statusError { color: #d02533; }
+.toast { position: absolute; z-index: 30; right: 16px; bottom: 120px; left: 16px; padding: 10px 14px; border-radius: 12px; background: #171717; color: #fff; font: 500 14px/20px var(--font-geist-sans), system-ui, sans-serif; text-align: center; pointer-events: none; }
+@media (hover: hover) and (pointer: fine) { .share:hover { text-decoration: underline; } .roomCard:hover { border-color: #dcdcdc; } }
+.sheetText { margin: 0 0 16px; color: #5c5c5c; font-size: 14px; line-height: 20px; }
+.sheetActions { display: grid; gap: 8px; }
+.dangerButton { display: inline-flex; width: 100%; height: 52px; align-items: center; justify-content: center; border: 1px solid #fa7319; border-radius: 999px; background: #fff; color: #fa7319; font: 500 16px/24px var(--font-geist-sans), system-ui, sans-serif; cursor: pointer; transition: transform 150ms ease-out; }
+.dangerButton:active:not(:disabled) { transform: scale(0.98); }
+.dangerButton:disabled { opacity: 0.5; cursor: not-allowed; }
+@media (hover: hover) and (pointer: fine) { .dangerButton:hover:not(:disabled) { background: #fff7f2; } }
+.title { margin: 0; font-size: 20px; font-weight: 500; line-height: 28px; letter-spacing: -0.015em; }

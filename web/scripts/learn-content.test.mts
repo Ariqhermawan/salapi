@@ -25,7 +25,7 @@ test("upfront room creation matches prototype terms and stores its selected sche
   assert.match(route, /ArisanCreateScreen/);
   const newRoute = readFileSync(new URL("../app/arisan/new/page.tsx", import.meta.url), "utf8");
   assert.match(newRoute, /ArisanCreateScreen/);
-  assert.match(source, /Step \$\{step\} \/ 3/);
+  assert.match(source, /copy\("Step \{n\} \/ 3"\)/);
   assert.match(source, /share <= 1000/);
   assert.match(source, /INTERVAL_DAYS = \[7, 14, 30\]/);
   assert.match(source, /memberTarget: members/);

@@ -564,9 +564,11 @@ function LiveSavingsScreen() {
           <div style={{ width: 72, height: 72, margin: "0 auto", borderRadius: 18, background: T.actionTint, color: T.action, display: "flex", alignItems: "center", justifyContent: "center" }}>
             {Ico.lock({ size: 32, c: T.action })}
           </div>
-          <div style={{ marginTop: 18, fontSize: 20, fontWeight: 600 }}>{t("savings.title")}</div>
-          <div style={{ marginTop: 8, fontSize: 14, color: T.slate, lineHeight: 1.5 }}>
-            {st.error ?? t("savings.notConfigured")}
+          {/* The app bar already shows the screen's name, so the heading here is for assistive
+              technology only: one visible "Smart Savings" per screen. */}
+          <h1 className="sr-only">{t("savings.title")}</h1>
+          <div style={{ marginTop: 18, fontSize: 14, color: T.slate, lineHeight: 1.5 }}>
+            {"guest" in st && st.guest ? t("savings.signInFirst") : st.error ?? t("savings.notConfigured")}
           </div>
         </div>
         {toast}

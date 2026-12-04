@@ -9,6 +9,7 @@ import * as market from "../lib/market-prices.ts";
 import { CURRENCY, formatLocal, formatLocalAmount, pesoFromLocal } from "../lib/ui/currency.ts";
 import * as stroops from "../lib/format-stroops.ts";
 import * as recipientReview from "../lib/recipient-review.ts";
+import { walletUiModules } from "./wallet-ui-test-stubs.mts";
 import type { PreviewTransferInput } from "../lib/local-preview-history.ts";
 
 type Element = { type: string; props: Record<string, unknown> };
@@ -35,7 +36,7 @@ function setup(options: { preview?: boolean; storageUnavailable?: boolean } = {}
   const preview = options.preview ?? true;
   const storage = new Map<string, string>();
   const calls = { writes: 0, records: 0, lookups: 0, transfers: 0, routes: [] as string[] };
-  const localPreview = { isLocalPreview: preview, PREVIEW_WALLET: { address: wallet, handle: "ariqhermawan" } };
+  const localPreview = { isLocalPreview: preview, PREVIEW_WALLET: { address: wallet, handle: "ariqhermawan" }, localPreviewUsername: () => "ariqhermawan", previewUsdcBalanceCents: () => 241_226 };
   const history = {} as History;
   runInNewContext(historyCode, {
     exports: history,
@@ -64,19 +65,34 @@ function setup(options: { preview?: boolean; storageUnavailable?: boolean } = {}
   });
 
   const state: unknown[] = [];
+  const effects: (() => void)[] = [];
   let cursor = 0;
   const transitions: Promise<unknown>[] = [];
   const component = {} as { default(props: { initialTo: string }): Element };
   const jsx = (type: string, props: Record<string, unknown>) => ({ type, props });
   const icons = new Proxy({}, { get: () => () => null });
   const ui = Object.fromEntries(["AppBar", "IconButton", "Card", "Row", "Btn", "Chip", "Avatar", "PoweredByStellar"].map(name => [name, name]));
+  const walletUi = walletUiModules(path => calls.routes.push(path));
+  // The unresolved-send marker lives in its own session store, apart from the local receipt storage.
+  const sessionValues = new Map<string, string>();
+  const session = { getItem: (key: string) => sessionValues.get(key) ?? null, setItem(key: string, value: string) { sessionValues.set(key, value); }, removeItem(key: string) { sessionValues.delete(key); } };
   runInNewContext(componentCode, {
     exports: component,
+    AbortController, AbortSignal, URLSearchParams, setTimeout: (callback: () => void) => { callback(); return 1; }, clearTimeout() {},
+    window: { sessionStorage: session },
+    sessionStorage: session,
+    // The verified prefix list knows the typed recipient exactly, as Review needs (Send46.tsx: a known person).
+    fetch: async (input: string) => {
+      if (!input.startsWith("/api/transfers/recipient-suggestions?")) throw new Error("No external request is authorized");
+      return { ok: true, json: async () => ({ ok: true, suggestions: [{ username: new URLSearchParams(input.split("?")[1]).get("prefix"), wallet: recipient }] }) };
+    },
     require(name: string) {
+      if (name in walletUi) return walletUi[name];
       if (name === "react/jsx-runtime") return { jsx, jsxs: jsx, Fragment: "Fragment" };
       if (name === "@/lib/i18n/revamp-money") return revampMoney;
       if (name === "@/lib/recipient-review") return recipientReview;
       if (name === "@/components/AccountAvatar") return { default: "AccountAvatar" };
+      if (name === "@/lib/ui/usePublicAccountPhotos") return { usePublicAccountPhotos: () => new Map() };
       if (name === "@/components/useAccountPhoto") return { useAccountPhoto: () => ({ profile: null }) };
       if (name === "react") return {
         useState(initial: unknown) {
@@ -93,7 +109,8 @@ function setup(options: { preview?: boolean; storageUnavailable?: boolean } = {}
         },
         useId: () => "isolated-send-review-title",
         useCallback: (callback: unknown) => callback,
-        useEffect() {},
+        // Mount effects run once, as in the browser, so the live form reads its verified recipient list.
+        useEffect(effect: () => void) { const index = cursor++; if (!(index in state)) { state[index] = true; effects.push(effect); } },
         useTransition: () => [false, (action: () => Promise<unknown>) => transitions.push(action())],
       };
       if (name === "next/navigation") return { useRouter: () => ({ push(path: string) { calls.routes.push(path); } }) };
@@ -123,7 +140,7 @@ function setup(options: { preview?: boolean; storageUnavailable?: boolean } = {}
           return history.recordPreviewTransfer(input);
         },
       };
-      if (name === "@/lib/ui/recent-send-recipients") return { listRecentSendRecipients: () => [], rememberRecentSendRecipient() {} };
+      if (name === "@/lib/ui/recent-send-recipients") return { listRecentSendRecipients: () => [], listRecentSendRecipientWallets: () => ({}), rememberRecentSendRecipient() {} };
       if (name === "@/app/actions") return {
         myHandle: async () => null,
         registerUsername: async () => { throw new Error("Unexpected username write"); },
@@ -147,12 +164,16 @@ function setup(options: { preview?: boolean; storageUnavailable?: boolean } = {}
   });
   const render = () => { cursor = 0; return component.default({ initialTo: "jamamam" }); };
   let tree = render();
+  for (const effect of effects.splice(0)) effect();
+  tree = render();
+  const settle = async () => { while (transitions.length) await Promise.all(transitions.splice(0)); await new Promise(resolve => setImmediate(resolve)); tree = render(); };
   return {
     calls, storage,
     get tree() { return tree; },
     amount(value: string) {
       const input = nodes(tree).find(node => node.props.id === "send-amount")!;
-      (input.props.onChange as (event: unknown) => void)({ target: { value } });
+      // The v4.2 AmountCard reports its text; the local preview's plain input reports an event.
+      (input.props.onChange as (event: unknown) => void)(input.type === "AmountCard" ? value : { target: { value } });
       tree = render();
     },
     balance(availableStroops: string) {
@@ -162,11 +183,11 @@ function setup(options: { preview?: boolean; storageUnavailable?: boolean } = {}
       tree = render();
     },
     async click(label: string) {
-      const button = nodes(tree).find(node => node.type === "Btn" && text(node) === label);
+      await settle();
+      const button = nodes(tree).find(node => isButton(node) && text(node) === label);
       assert.ok(button, `Missing button: ${label}`);
       (button.props.onClick as () => void)();
-      while (transitions.length) await Promise.all(transitions.splice(0));
-      tree = render();
+      await settle();
     },
   };
 }
@@ -182,8 +203,10 @@ function text(value: unknown): string {
   if (value && typeof value === "object" && "props" in value) return text((value as Element).props.children);
   return "";
 }
+// The kit's Btn and the v4.2 WalletButton are both buttons.
+function isButton(node: Element) { return node.type === "Btn" || node.type === "WalletButton"; }
 function hasButton(tree: Element, label: string) {
-  return nodes(tree).some(node => node.type === "Btn" && text(node) === label);
+  return nodes(tree).some(node => isButton(node) && text(node) === label);
 }
 
 test("editing and recipient review do not write; explicit local confirmation saves one receipt", async () => {
@@ -238,7 +261,7 @@ test("oversize PHP values disable review, including a decimal lost by Number rou
   for (const amount of ["1000000001", "1000000000.00000005", "1e309"]) {
     const screen = setup();
     screen.amount(amount);
-    const review = nodes(screen.tree).find(node => node.type === "Btn" && text(node) === "Review transfer")!;
+    const review = nodes(screen.tree).find(node => isButton(node) && text(node) === "Review transfer")!;
     assert.equal(review.props.disabled, true, `Must disable review for ${amount}`);
     await screen.click("Review transfer");
     assert.equal(screen.calls.lookups, 0);
@@ -250,7 +273,7 @@ test("oversize PHP values disable review, including a decimal lost by Number rou
 test("the exact PHP maximum remains usable", async () => {
   const screen = setup();
   screen.amount("1000000000");
-  const review = nodes(screen.tree).find(node => node.type === "Btn" && text(node) === "Review transfer")!;
+  const review = nodes(screen.tree).find(node => isButton(node) && text(node) === "Review transfer")!;
   assert.equal(review.props.disabled, false);
   await screen.click("Review transfer");
   await screen.click("Confirm local demo");
@@ -272,8 +295,9 @@ test("an empty live wallet switches to the Add money state without preparing a s
   const screen = setup({ preview: false });
   screen.amount("5");
   screen.balance("0");
-  assert.ok(nodes(screen.tree).some(node => node.type === "h2" && text(node) === "Your wallet is empty"));
+  assert.ok(nodes(screen.tree).some(node => node.type === "EmptyState" && node.props.title === "Your wallet is empty"));
   assert.equal(hasButton(screen.tree, "Add money"), true);
   await screen.click("Add money");
-  assert.deepEqual(screen.calls, { writes: 0, records: 0, lookups: 0, transfers: 0, routes: ["/topup"] });
+  // Add money keeps the form and comes back to Send afterwards (src/lib/comeBack.ts useAddMoney).
+  assert.deepEqual(screen.calls, { writes: 0, records: 0, lookups: 0, transfers: 0, routes: ["/topup?next=%2Fsend"] });
 });

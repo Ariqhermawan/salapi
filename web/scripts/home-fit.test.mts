@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { HOME_MIN_ZOOM, homeFit, homeGreetingWraps } from "../lib/home-fit.ts";
 
 test("Home fits compact and primary phone frames", () => {
@@ -16,4 +17,31 @@ test("long greetings may wrap only below the 390 px Home frame", () => {
   assert.equal(homeGreetingWraps(360), true);
   assert.equal(homeGreetingWraps(390), false);
   assert.equal(homeGreetingWraps(0), false);
+});
+
+// iPhone Safari with its toolbars (393x659) and 320x568: Home's box already stops at the tab bar, so it keeps none of
+// the 90 px reserved for the bar (it left a ~100 px empty band), and the causes section and its empty card are never
+// shorter than their content, so the Create cause button cannot slide under the tiles.
+test("short Home fills the room to the tab bar and its empty card holds its buttons", () => {
+  const globals = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
+  const picks = readFileSync(new URL("../components/HomeCausePicks.module.css", import.meta.url), "utf8");
+  const short = /@media \(max-height:760px\) \{\s*\.sl-main:has\(\[data-testid="prototype-home"\]\),\s*\.sl-main:has\(\[data-testid="home-dashboard"\]\) \{([^}]*)\}/.exec(globals);
+  assert.ok(short, "missing the short Home rule");
+  assert.match(short[1], /height:calc\(100svh - 76px - env\(safe-area-inset-bottom,0px\)\)/);
+  assert.match(short[1], /padding-bottom:0;/);
+  assert.match(picks, /^\.causes \{[^}]*min-height:auto;/m);
+  assert.match(picks, /^\.state\[data-empty\] \{[^}]*min-height:auto;/m);
+  assert.doesNotMatch(picks, /^\.emptyContent \{[^}]*max-height/m);
+  // The drawing takes only the room left over (flex basis 0), never the words' or buttons' room.
+  assert.match(picks, /^\.emptyArt \{[^}]*flex:1 1 0; min-height:0; max-height:96px;/m);
+  assert.match(picks, /\[data-fit="short"\]\) \.state\[data-empty\] \.create \{ height:44px;/);
+});
+
+// The Causes title follows the source exactly: t-h5 (500 24px/32px, no letter-spacing) at the full fit, and the short
+// fit's 20/24 (ariq-review.css `[data-fit='short'] > :has(> h2) > h2`) at every width.
+test("the Causes title is t-h5 24/32 on a tall phone and 20/24 at the short fit", () => {
+  const picks = readFileSync(new URL("../components/HomeCausePicks.module.css", import.meta.url), "utf8");
+  assert.match(picks, /^\.heading h2 \{[^}]*font-size: 24px; font-weight: 500; line-height: 32px; letter-spacing: normal;/m);
+  assert.match(picks, /\[data-fit="short"\]\) \.heading h2 \{ font-size:20px; line-height:24px; \}/);
+  assert.doesNotMatch(picks, /@container \(max-width: 330px\)/);
 });

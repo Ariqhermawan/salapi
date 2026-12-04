@@ -7,9 +7,14 @@ import * as jsxRuntime from "react/jsx-runtime";
 import { renderToStaticMarkup } from "react-dom/server";
 import ts from "typescript";
 import { homeCopy } from "../lib/i18n/revamp-home.ts";
+import { entryCopy } from "../lib/i18n/home-entry.ts";
+import { formatXlmDisplay } from "../lib/format-stroops-display.ts";
+
+const homeToasts: string[] = [];
 import { PROTOTYPE_CAUSES } from "../lib/prototype-causes.ts";
 import { openHomeCauses, type HomeCauseCatalog } from "../lib/home-campaigns.ts";
 import { estimateUsdc, formatMarketValue, validateMarketPrices, type MarketPriceResult } from "../lib/market-prices.ts";
+import { arisanAvailability } from "../lib/arisan-availability.ts";
 
 type HomeLiveData = {
   guest: boolean;
@@ -20,11 +25,19 @@ type HomeLiveData = {
   vaultBalanceStroops: string | null;
   vaultLoading: boolean;
   catalog: HomeCauseCatalog & { status: "loading" | "ready" | "unavailable" };
+  recentDonations?: Map<string, unknown[]> | null;
   onRetryWallet: () => void;
   onRetryCatalog: () => void;
 };
 
 const source = readFileSync(new URL("../components/screens/PrototypeHomeScreen.tsx", import.meta.url), "utf8");
+// On-page Google sign-in (its own tests: scripts/google-signin.test.mts); Home only places it on the guest card.
+let googleConfig: { clientId: string } | null = null;
+const googleSignInModule = {
+  default: (props: { variant: string; next: string; fallback: React.ReactNode }) =>
+    React.createElement("div", { "data-google-signin": props.variant, "data-next": props.next }, props.fallback),
+  googleSignInConfig: () => googleConfig,
+};
 const code = ts.transpileModule(source, {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX },
 }).outputText;
@@ -38,6 +51,7 @@ function render(liveData?: HomeLiveData) {
     require(name: string) {
       if (name === "react") return React;
       if (name === "react/jsx-runtime") return jsxRuntime;
+      if (name === "react-dom") return { createPortal: (node: React.ReactNode) => node };
       if (name === "next/link") return { default: ({ href, children, ...props }: Record<string, unknown>) => React.createElement("a", { href, ...props }, children as React.ReactNode) };
       if (name === "next/image") return { default: (props: Record<string, unknown>) => {
         const { src, alt, width, height, fill, priority, sizes, ...imageProps } = props;
@@ -50,22 +64,28 @@ function render(liveData?: HomeLiveData) {
       if (name === "@/lib/local-preview") return { previewReferralNoticeIsNew: () => false, previewUsdcBalanceCents: () => 241_226 };
       if (name === "@/components/I18nProvider") return { useT: () => ({ locale: "en" }) };
       if (name === "@/lib/i18n/revamp-home") return { homeCopy };
+      if (name === "@/lib/i18n/home-entry") return { entryCopy };
+      if (name === "@/lib/entry-toast") return { showToast: (text: string) => homeToasts.push(text) };
+      if (name === "@/lib/format-stroops-display") return { formatXlmDisplay };
       if (name === "@/lib/home-fit") return { homeFit: () => ({ tier: "full", zoom: 1 }), homeGreetingWraps: () => false };
       if (name === "@/lib/home-campaigns") return { openHomeCauses };
       if (name === "@/components/MarketPricesProvider") return { useMarketPrices: () => ({ prices: { status: "unavailable" } }) };
       if (name === "@/lib/market-prices") return { estimateUsdc, formatMarketValue, validateMarketPrices };
       if (name === "@/components/HomeDonationTicker") return { default: (props: Record<string, unknown>) => {
         const causes = props.causes as { id: string; recentDonors?: unknown[] }[];
-        const live = causes.filter(cause => cause.recentDonors?.length);
+        const donations = props.donations as Map<string, unknown[]> | null | undefined;
+        const live = causes.filter(cause => (donations?.get(cause.id) ?? cause.recentDonors)?.length);
         if (!live.length) return null;
         return React.createElement("div", {
           "data-testid": "home-donation-ticker",
           "data-cause-ids": live.map(cause => cause.id).join(","),
         }, "Recent campaign activity");
       } };
+      if (name === "@/components/GoogleSignIn") return googleSignInModule;
       if (name === "@/components/HomeCausePicks") return { default: ({ causes }: { causes: { id: string; title: string }[] }) => React.createElement("div",
         { "data-testid": "home-cause-picks" }, causes.map(cause => React.createElement("a", { key: cause.id, href: `/cause-v1/${cause.id}` }, cause.title))) };
       if (name === "./PrototypeHomeScreen.module.css") return { default: new Proxy({}, { get: (_target, key) => String(key) }) };
+      if (name === "@/lib/arisan-availability") return arisanAvailability(true);
       throw new Error(`Unexpected Home dependency: ${name}`);
     },
   });
@@ -125,6 +145,7 @@ function renderInteractive(data: HomeLiveData, options: LiveHomeOptions = {}) {
     require(name: string) {
       if (name === "react") return react;
       if (name === "react/jsx-runtime") return { jsx, jsxs: jsx, Fragment: "Fragment" };
+      if (name === "react-dom") return { createPortal: (node: unknown) => node };
       if (name === "next/link") return { default: (props: Record<string, unknown>) => jsx("a", props) };
       if (name === "next/image") return { default: (props: Record<string, unknown>) => jsx("img", props) };
       if (name === "next/navigation") return { usePathname: () => "/", useSearchParams: () => new URLSearchParams() };
@@ -133,6 +154,9 @@ function renderInteractive(data: HomeLiveData, options: LiveHomeOptions = {}) {
       if (name === "@/lib/local-preview") return { previewReferralNoticeIsNew: () => false, previewUsdcBalanceCents: () => 241_226 };
       if (name === "@/components/I18nProvider") return { useT: () => ({ locale: "en" }) };
       if (name === "@/lib/i18n/revamp-home") return { homeCopy };
+      if (name === "@/lib/i18n/home-entry") return { entryCopy };
+      if (name === "@/lib/entry-toast") return { showToast: (text: string) => homeToasts.push(text) };
+      if (name === "@/lib/format-stroops-display") return { formatXlmDisplay };
       if (name === "@/lib/home-fit") return { homeFit: () => ({ tier: "full", zoom: 1 }), homeGreetingWraps: () => false };
       if (name === "@/lib/home-campaigns") return { openHomeCauses };
       if (name === "@/components/MarketPricesProvider") return { useMarketPrices: () => ({
@@ -142,7 +166,9 @@ function renderInteractive(data: HomeLiveData, options: LiveHomeOptions = {}) {
       }) };
       if (name === "@/lib/market-prices") return { estimateUsdc, formatMarketValue, validateMarketPrices };
       if (name === "@/components/HomeDonationTicker" || name === "@/components/HomeCausePicks") return { default: () => null };
+      if (name === "@/components/GoogleSignIn") return googleSignInModule;
       if (name === "./PrototypeHomeScreen.module.css") return { default: new Proxy({}, { get: (_target, key) => String(key) }) };
+      if (name === "@/lib/arisan-availability") return arisanAvailability(true);
       throw new Error(`Unexpected Home dependency: ${name}`);
     },
     window: {
@@ -233,6 +259,22 @@ test("live Home passes only open verified Cause v1 data and retains the Testnet 
   assert.doesNotMatch(html, /SAMPLE/);
 });
 
+test("live Home hands the LIVE strip the Cause v2 donations read after it settled, for the open causes only", () => {
+  const baseCause = { category: "Medical", coverSrc: null, createdAt: "1", fundingDeadline: "200", goal: "100000000", netTotal: "25000000", recentDonorCount: 0 };
+  const data = (recentDonations: Map<string, unknown[]> | null) => render({
+    guest: true, handle: null, wallet: null, walletLoading: false, walletError: "", vaultBalanceStroops: null, vaultLoading: false,
+    catalog: { status: "ready", now: "100", causes: [
+      { ...baseCause, id: "v2-29", title: "A water tank" },
+      { ...baseCause, id: "v2-28", title: "Closed cause", fundingDeadline: "99" },
+    ] },
+    recentDonations, onRetryWallet() {}, onRetryCatalog() {},
+  });
+  const anonymous = { id: "1", amountStroops: "50000000", createdAt: "99", display: { kind: "anonymous" } };
+  assert.doesNotMatch(data(null), /data-testid="home-donation-ticker"/, "nothing until the strip's read lands");
+  assert.match(data(new Map([["v2-29", [anonymous]], ["v2-28", [anonymous]]])), /data-testid="home-donation-ticker"[^>]*data-cause-ids="v2-29"/);
+  assert.doesNotMatch(data(new Map([["v2-28", [anonymous]]])), /data-testid="home-donation-ticker"/, "a cause Home does not show never runs on the strip");
+});
+
 test("guest wallet actions route through sign in and never render a wallet value", () => {
   const html = render({
     guest: true,
@@ -253,12 +295,32 @@ test("guest wallet actions route through sign in and never render a wallet value
   assert.doesNotMatch(html, /data-testid="home-donation-ticker"/);
 });
 
+test("guest card offers on-page Google sign-in only when it is configured, with the Sign in link as fallback", () => {
+  const guest = { guest: true, handle: null, wallet: null, walletLoading: false, walletError: "", vaultBalanceStroops: null, vaultLoading: false,
+    catalog: { status: "loading" as const, now: "0", causes: [] }, onRetryWallet() {}, onRetryCatalog() {} };
+  const link = /<a href="\/signin\?next=%2Fapp"[^>]*>Sign in with Google<\/a>/;
+  try {
+    googleConfig = null;
+    const plain = render(guest);
+    assert.match(plain, link);
+    assert.doesNotMatch(plain, /data-google-signin/);
+    googleConfig = { clientId: "123456789012-abcdefghijklmnopqrstuvwxyz012345.apps.googleusercontent.com" };
+    const gis = render(guest);
+    assert.match(gis, /<div data-google-signin="home" data-next="\/app">/);
+    assert.match(gis, link, "the Sign in link stays the fallback");
+    assert.doesNotMatch(render(liveData()), /data-google-signin|Guest account/);
+  } finally {
+    googleConfig = null;
+  }
+});
+
 test("signed-in Home uses exact wallet stroops, live USDC estimates, and the source price sheet", () => {
   const h = renderInteractive(liveData(), { prices: quote() });
   let root = h.render();
   const balance = findNode(root, node => node.props["data-home-balance"] !== undefined);
   assert.equal(balance?.props["data-balance-currency"], "USDC");
-  assert.equal(nodeText(balance), "≈ $0.30");
+  // The figure stands beside its USDC chip with no "$": the chip names the unit (source `Home08`).
+  assert.equal(nodeText(balance), "≈ 0.30");
   assert.equal(findNode(root, node => node.props["data-native-stroops"] === "15000000")?.props["data-native-stroops"], "15000000");
   assert.ok(findNode(root, node => node.props["aria-label"] === "Balance shown in USDC. Change"));
 
@@ -282,7 +344,7 @@ test("signed-in Home uses exact wallet stroops, live USDC estimates, and the sou
 test("zero balance keeps a real zero and the empty balance caption", () => {
   const root = renderInteractive(liveData("0")).render();
   const balance = findNode(root, node => node.props["data-home-balance"] !== undefined);
-  assert.equal(nodeText(balance), "≈ $0.00");
+  assert.equal(nodeText(balance), "≈ 0.00");
   assert.match(nodeText(root), /Add money to send or withdraw\./);
   assert.equal(findNode(root, node => node.type === "button" && node.props["aria-label"] === "Price details"), undefined);
   const html = render(liveData("0"));
@@ -357,7 +419,7 @@ test("live currency selector offers all five source currencies and changes displ
     root = h.render();
     const balance = findNode(root, node => node.props["data-home-balance"] !== undefined);
     assert.equal(balance?.props["data-balance-currency"], currency);
-    if (currency === "XLM") assert.equal(nodeText(balance), "1.5");
+    if (currency === "XLM") assert.equal(nodeText(balance), "1.50", "two XLM decimals on a browse surface (source xlm(cents, 2))");
     else assert.match(nodeText(balance), /^≈ /);
   }
 });

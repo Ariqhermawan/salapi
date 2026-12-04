@@ -82,39 +82,40 @@ function setup(options: { offline?: boolean; status?: number; cacheFailure?: boo
   };
 }
 
-test("v3 precaches only the three public install assets and takes over the worker", async () => {
+test("v4 precaches only the three public install assets and the offline drawing (Light and Dark), and takes over the worker", async () => {
   const sw = setup();
   await sw.runLifecycle("install");
-  assert.deepEqual(sw.precaches, [{ cache: "salapi-v3", urls: ["/icon.svg", "/icon-maskable.svg", "/manifest.webmanifest"] }]);
+  assert.deepEqual(sw.precaches, [{ cache: "salapi-v4", urls: ["/icon.svg", "/icon-maskable.svg", "/manifest.webmanifest", "/illustrations/empty-offline.png", "/illustrations/empty-offline-dark.png"] }]);
   assert.deepEqual(sw.lifecycle, ["skipWaiting"]);
 });
 
-test("activation retires old Salapi cache versions and keeps v3", async () => {
+test("activation retires old Salapi cache versions and keeps v4", async () => {
   const sw = setup();
   sw.seed("salapi-v1", "/manifest.webmanifest", "old v1");
   sw.seed("salapi-v2", "/manifest.webmanifest", "old v2");
-  sw.seed("salapi-v3", "/icon.svg", "current icon");
+  sw.seed("salapi-v3", "/manifest.webmanifest", "old v3");
+  sw.seed("salapi-v4", "/icon.svg", "current icon");
   await sw.runLifecycle("activate");
-  assert.deepEqual(sw.deleted, ["salapi-v1", "salapi-v2"]);
-  assert.deepEqual(Array.from(sw.stores.keys()), ["salapi-v3"]);
+  assert.deepEqual(sw.deleted, ["salapi-v1", "salapi-v2", "salapi-v3"]);
+  assert.deepEqual(Array.from(sw.stores.keys()), ["salapi-v4"]);
   assert.deepEqual(sw.lifecycle, ["claim"]);
 });
 
 test("a cached manifest cannot mask fresh install metadata", async () => {
   const sw = setup();
-  sw.seed("salapi-v3", "/manifest.webmanifest", "older description");
+  sw.seed("salapi-v4", "/manifest.webmanifest", "older description");
   const response = await sw.fetchEvent("/manifest.webmanifest");
   assert.ok(response);
   assert.equal(await response.text(), "fresh public response");
   assert.deepEqual(sw.fetches, [{ url: ORIGIN + "/manifest.webmanifest", cache: "no-store" }]);
-  assert.deepEqual(sw.writes, [{ cache: "salapi-v3", url: ORIGIN + "/manifest.webmanifest" }]);
+  assert.deepEqual(sw.writes, [{ cache: "salapi-v4", url: ORIGIN + "/manifest.webmanifest" }]);
   sw.setOffline(true);
   assert.equal(await (await sw.fetchEvent("/manifest.webmanifest"))!.text(), "fresh public response");
 });
 
 test("offline manifest fallback uses only the cached public response", async () => {
   const sw = setup({ offline: true });
-  sw.seed("salapi-v3", "/manifest.webmanifest", "cached public metadata");
+  sw.seed("salapi-v4", "/manifest.webmanifest", "cached public metadata");
   assert.equal(await (await sw.fetchEvent("/manifest.webmanifest"))!.text(), "cached public metadata");
   assert.deepEqual(sw.writes, []);
 });
@@ -127,7 +128,7 @@ test("a manifest without a cached fallback honestly rejects when offline", async
 
 test("server errors do not become successful cached manifests", async () => {
   const sw = setup({ status: 503 });
-  sw.seed("salapi-v3", "/manifest.webmanifest", "older description");
+  sw.seed("salapi-v4", "/manifest.webmanifest", "older description");
   assert.equal((await sw.fetchEvent("/manifest.webmanifest"))!.status, 503);
   assert.deepEqual(sw.writes, []);
 });
@@ -172,7 +173,7 @@ test("offline navigation is a truthful reconnect shell, not a cached account or 
 
 test("the remaining static icons retain cache-first behavior", async () => {
   const sw = setup();
-  sw.seed("salapi-v3", "/icon.svg", "cached public icon");
+  sw.seed("salapi-v4", "/icon.svg", "cached public icon");
   assert.equal(await (await sw.fetchEvent("/icon.svg"))!.text(), "cached public icon");
   assert.deepEqual(sw.fetches, []);
   assert.deepEqual(sw.writes, []);
@@ -184,4 +185,50 @@ test("foreign or query-bearing manifest URLs cannot enter the public manifest ca
   assert.equal(await sw.fetchEvent("/manifest.webmanifest?extra=1"), null);
   assert.deepEqual(sw.fetches, []);
   assert.deepEqual(sw.writes, []);
+});
+
+// The offline page follows the look chosen in You › Appearance (lib/ui/theme.ts): its one inline script reads the
+// choice as THEME_BOOT_SCRIPT does and turns the page, the browser bar and the drawing Dark before the first paint.
+async function offlinePage() {
+  const response = await setup({ offline: true }).fetchEvent("/", { mode: "navigate" });
+  assert.ok(response);
+  return response.text();
+}
+function runOfflineScript(body: string, env: { stored?: string | null; cookie?: string; deviceDark?: boolean }) {
+  const script = body.match(/<script>([\s\S]*?)<\/script>/)?.[1];
+  assert.ok(script, "one inline script");
+  const attrs: Record<string, string> = {};
+  const meta = { content: "#f7f7f7", setAttribute(_name: string, value: string) { meta.content = value; } };
+  const matchMedia = (query: string) => ({ matches: query === "(prefers-color-scheme: dark)" && !!env.deviceDark });
+  runInNewContext(script, {
+    self: { matchMedia }, matchMedia,
+    localStorage: { getItem: (key: string) => (key === "salapi-theme" ? env.stored ?? null : null) },
+    document: {
+      cookie: env.cookie ?? "",
+      documentElement: { setAttribute(name: string, value: string) { attrs[name] = value; } },
+      querySelector: (selector: string) => (selector === "meta[name=theme-color]" ? meta : null),
+    },
+  });
+  return { theme: attrs["data-theme"] ?? "light", bar: meta.content };
+}
+
+test("the offline page carries Dark colours and the Dark drawing, keyed on data-theme", async () => {
+  const body = await offlinePage();
+  assert.match(body, /<meta name=theme-color content='#f7f7f7'>/, "Light is the page's own default");
+  assert.match(body, /html\[data-theme=dark\] body\{background:#171717;color:#fff\}/);
+  assert.match(body, /html\[data-theme=dark\] p\{color:#a3a3a3\}/);
+  assert.match(body, /html\[data-theme=dark\] img\{content:url\('\/illustrations\/empty-offline-dark\.png'\)\}/);
+  assert.ok(body.indexOf("<script>") < body.indexOf("<style>") && body.indexOf("<script>") < body.indexOf("<main>"), "the theme is set before anything paints");
+  assert.doesNotMatch(body, /<script[^>]*\bsrc=/, "no network");
+});
+
+test("the offline page turns Dark for Dark, and for Device on a dark phone, and stays Light otherwise", async () => {
+  const body = await offlinePage();
+  assert.deepEqual(runOfflineScript(body, { stored: "dark" }), { theme: "dark", bar: "#171717" });
+  assert.deepEqual(runOfflineScript(body, { cookie: "a=1; salapi-theme=dark" }), { theme: "dark", bar: "#171717" }, "the cookie when storage is empty");
+  assert.deepEqual(runOfflineScript(body, { stored: "device", deviceDark: true }), { theme: "dark", bar: "#171717" });
+  assert.deepEqual(runOfflineScript(body, { stored: "device", deviceDark: false }), { theme: "light", bar: "#f7f7f7" });
+  assert.deepEqual(runOfflineScript(body, { stored: "light", cookie: "salapi-theme=dark", deviceDark: true }), { theme: "light", bar: "#f7f7f7" }, "the stored choice wins");
+  assert.deepEqual(runOfflineScript(body, { deviceDark: true }), { theme: "light", bar: "#f7f7f7" }, "someone who never chose keeps Light");
+  assert.deepEqual(runOfflineScript(body, { stored: "purple" }), { theme: "light", bar: "#f7f7f7" });
 });

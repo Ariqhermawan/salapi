@@ -23,9 +23,10 @@ import {
 } from "@stellar/stellar-sdk";
 import { bufferedFundingResourceFee, FUNDING_FEE_LIMIT_ERROR, transactionFeeWithinCap, validTransactionFee } from "@/lib/arisan-funding-fees";
 import { pesosToStroopsExact } from "@/lib/money";
-import { STELLAR_TESTNET_USDC, usdcToUnitsExact, usdcUnitsToAmount } from "@/lib/usdc";
+import { STELLAR_TESTNET_USDC, USDC_TESTNET_SAC, usdcToUnitsExact, usdcUnitsToAmount } from "@/lib/usdc";
 import { disasterV4ContractId } from "@/lib/disaster-v4-contract";
 import { isLocalPreview } from "@/lib/local-preview";
+import { transactionResultCodes } from "@/lib/stellar-result-codes";
 import { getTestnetNativeBalance } from "@/lib/server/walletReadiness";
 
 export const RPC_URL =
@@ -44,6 +45,8 @@ export const CONTRACTS = {
   scheduledArisan: "CC6FH4DNOCXAZM5Z6BTZ7G6IJKPLACXUZRW4I5QCZEHRNRYRNLYYEMAL",
   arisanRoomsPrototype: "CAMVA5XVOO4ZXYHI7JDOV3G6YEHBVWN4XJPQBQJDQE2PC4V3NQWNCSTM",
   tokenXlmSac: "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+  /** Circle Testnet USDC SAC (CBIELTK6…DAMA), the token of the USDC deployments. Re-exported, never a second literal. */
+  tokenUsdcSac: USDC_TESTNET_SAC,
 } as const;
 
 // Cosmetic peso framing, testnet XLM has no value (crypto invisible UX).
@@ -580,8 +583,9 @@ function unconfirmedTransaction(hash: string): TxResult {
 function confirmedTransaction(hash: string, result: rpc.Api.GetTransactionResponse): TxResult {
   if (result.status === "SUCCESS")
     return { ok: true, hash, value: result.returnValue != null ? scValToNative(result.returnValue) : null };
+  // Result-code names only (txFailed, opUnderfunded, invokeHostFunctionTrapped…), never the raw XDR; callers map them.
   if (result.status === "FAILED")
-    return { ok: false, hash, error: `Transaction failed on Testnet. hash=${hash} resultXdr=${result.resultXdr.toXdr("base64").slice(0, 200)}` };
+    return { ok: false, hash, error: `Transaction failed on Testnet (${transactionResultCodes(result.resultXdr).join(", ") || "unknown"}). hash=${hash}` };
   return unconfirmedTransaction(hash);
 }
 
@@ -607,7 +611,7 @@ async function submitAndConfirm(
   try {
     const sent = await srv.sendTransaction(transaction);
     if (sent.status === "ERROR")
-      return { ok: false, hash, error: JSON.stringify(sent.errorResult ?? sent) };
+      return { ok: false, hash, error: `Transaction rejected by Testnet (${transactionResultCodes(sent.errorResult).join(", ") || "unknown"}). hash=${hash}` };
     let result = await srv.getTransaction(hash);
     for (let i = 0; i < 30 && result.status === "NOT_FOUND"; i++) {
       await new Promise((resolve) => setTimeout(resolve, 1000));

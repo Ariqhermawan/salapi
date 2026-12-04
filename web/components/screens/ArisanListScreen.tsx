@@ -1,15 +1,18 @@
 "use client";
 
 import { useEffect, useRef, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { RiArrowRightSLine, RiGroupLine, RiShareLine } from "@remixicon/react";
+import { useGoBack } from "@/lib/ui/useGoBack";
+import { arisanCopy } from "@/lib/i18n/arisan-parity";
+import { ScreenHeaderBar, vaultPartStyles as parts } from "@/components/VaultParts";
+import parity from "./ArisanParity.module.css";
 import { arisanList } from "@/app/actions";
 import { useT } from "@/components/I18nProvider";
 import {
   T,
-  Ico,
   Card,
   Btn,
-  Chip,
   PoweredByStellar,
 } from "@/components/ui/kit";
 import { formatLocal } from "@/lib/ui/currency";
@@ -26,17 +29,29 @@ const previewRooms: Extract<State, { ready: true }> = { ready: true, total: 2, n
   { id: 2, name: "Kapitbahay Circle", status: "Active", memberCount: 5, memberTarget: 5, sharePeso: "290", potPeso: "1,450", sharePesos: 290, potPesos: 1450, cadence: "Biweekly", firstKocok: 1791321600, round: 2, isMember: true, isHost: false, code: "DRW789" },
 ] };
 
-const STATUS_TONE = {
-  Open: "action" as const,
-  Active: "success" as const,
-  Done: "neutral" as const,
-  Dissolved: "warn" as const,
-};
 export default function ArisanListScreen({ emptyPreview = false }: { emptyPreview?: boolean }) {
-  const { t, currency } = useT();
+  const { t, currency, locale } = useT();
+  const copy = arisanCopy(locale);
   const router = useRouter();
+  const pathname = usePathname();
+  const params = useSearchParams();
+  const goBack = useGoBack("/app");
   const [st, setSt] = useState<State | null>(null);
-  const [filter, setFilter] = useState("All");
+  // The filter is in the address (`?s=`), so coming back from a room finds the list as it was left.
+  const requested = params.get("s");
+  const filter = requested === "Open" || requested === "Active" || requested === "Done" ? requested : "All";
+  const setFilter = (next: string) => router.replace(next === "All" ? pathname : `${pathname}?${new URLSearchParams({ s: next })}`, { scroll: false });
+  const [shareNote, setShareNote] = useState("");
+  async function shareRoom(name: string, code: string) {
+    const text = copy("Join {name} on Salapi with code {code}").replace("{name}", name).replace("{code}", code);
+    try {
+      if (navigator.share) { await navigator.share({ text }); return; }
+      await navigator.clipboard?.writeText(text);
+      setShareNote(copy("Code copied"));
+    } catch (error) {
+      if (!(error instanceof DOMException && error.name === "AbortError")) setShareNote(copy("Could not share. Copy the code instead."));
+    }
+  }
   const [loadError, setLoadError] = useState("");
   const [loading, startLoad] = useTransition();
   const loadingRef = useRef(false);
@@ -101,20 +116,20 @@ export default function ArisanListScreen({ emptyPreview = false }: { emptyPrevie
   if ((st?.ready && st.mine.length === 0) || contractUnavailable) {
     return (
       <div className={`${prototypeStyles.page} ${prototypeStyles.emptyPage}`} data-testid="arisan-empty">
-        <header className={prototypeStyles.heading}><h1>Arisan</h1></header>
+        <ScreenHeaderBar title="Arisan" backLabel={copy("Back")} onBack={goBack} />
         <section className={prototypeStyles.emptyState} aria-labelledby="arisan-empty-title">
           <Image src="/illustrations/empty-rooms.png" width={240} height={240} alt="" priority />
-          <h2 id="arisan-empty-title">No rooms yet</h2>
-          <p>Start a room or join one with a code.</p>
+          <h2 id="arisan-empty-title">{copy("No rooms yet")}</h2>
+          <p>{copy("Start a room or join one with a code.")}</p>
           {contractUnavailable ? <p className="sr-only" role="status">Arisan rooms are not deployed to this Testnet environment yet.</p> : null}
           {loadError && !contractUnavailable ? <p role="alert" className={prototypeStyles.unavailable}>{loadError}</p> : null}
           <nav className={`${prototypeStyles.ways} ${prototypeStyles.emptyWays}`} aria-label="Create or join an Arisan room">
-            <Link className={prototypeStyles.create} href="/arisan/new">Create a room</Link>
-            <Link className={prototypeStyles.join} href="/arisan/join">Join with a code</Link>
+            <Link className={prototypeStyles.create} href="/arisan/new">{copy("Create a room")}</Link>
+            <Link className={prototypeStyles.join} href="/arisan/join">{copy("Join with a code")}</Link>
           </nav>
           {st?.ready && st.nextCursor !== null ? <div className={prototypeStyles.olderRooms}>
-            <button type="button" onClick={loadOlder} disabled={loading}>Load older rooms</button>
-            <p role="status">Each request checks up to 50 older rooms. Only your memberships are listed.</p>
+            <button type="button" onClick={loadOlder} disabled={loading}>{copy("Load older rooms")}</button>
+            <p role="status">{copy("Each request checks up to 50 older rooms. Only your memberships are listed.")}</p>
           </div> : null}
         </section>
         <footer className={prototypeStyles.emptyFooter}><PoweredByStellar /></footer>
@@ -122,118 +137,63 @@ export default function ArisanListScreen({ emptyPreview = false }: { emptyPrevie
     );
   }
 
-  const shell: React.CSSProperties = {
-    fontFamily: T.fontSans,
-    color: T.ink,
-    minHeight: "100%",
-    paddingBottom: 130,
-  };
+  const STATUSES = ["All", "Open", "Active", "Done"] as const;
   const listedRooms = st?.ready ? st.mine : [];
   const visibleRooms = filter === "All" ? listedRooms : listedRooms.filter(room => room.status === filter);
-  const allRoomGroups = [
-    { key: "in-progress", title: `${t("arisan.status.Open")} / ${t("arisan.status.Active")}`, rooms: listedRooms.filter(room => room.status === "Open" || room.status === "Active") },
-    { key: "done", title: t("arisan.status.Done"), rooms: listedRooms.filter(room => room.status === "Done") },
-    { key: "dissolved", title: t("arisan.status.Dissolved"), rooms: listedRooms.filter(room => room.status === "Dissolved") },
-  ].filter(group => group.rooms.length > 0);
-  const roomCard = (r: typeof listedRooms[number]) => <Link key={`${r.contractId ?? "legacy"}:${r.id}`} className={styles.roomLink} href={`/arisan/${r.id}${r.contractId ? `?contract=${encodeURIComponent(r.contractId)}` : ""}`}>
-    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
-      <div style={{ minWidth: 0 }}>
-        <h2>{r.name}</h2>
-        <div style={{ marginTop: 4, fontSize: 12, color: T.slate, display: "flex", gap: 6, flexWrap: "wrap" }}>
-          <span>{r.memberCount}/{r.memberTarget} {t("arisan.members")}</span>
-          <span>·</span>
-          <span>{t("arisan.cadence." + r.cadence)}</span>
-          {r.isHost && <><span>·</span><span style={{ color: T.action, fontWeight: 600 }}>{t("arisan.youHost")}</span></>}
-        </div>
-      </div>
-      <div style={{ flexShrink: 0, textAlign: "right" }}>
-        <Chip kind={STATUS_TONE[r.status]}>{t("arisan.status." + r.status)}</Chip>
-      </div>
-    </div>
-    <div className={styles.progress}><span style={{ width: `${Math.min(100,r.memberCount/r.memberTarget*100)}%` }} /></div>
-    <div className={styles.roomFooter}><span>Per draw <strong>{formatLocal(r.potPesos, currency)}</strong></span><span style={{ color: T.action }}>View room →</span></div>
-  </Link>;
+  const ways = <div className={parity.ways}>
+    <Link className={`${parts.button} ${parts.primary}`} href="/arisan/new">{copy("Create a room")}</Link>
+    <Link className={`${parts.button} ${parts.secondary}`} href="/arisan/join">{copy("Join with a code")}</Link>
+  </div>;
+  // Source RoomCard: the row opens the room; the code line under it shares the invitation.
+  const roomCard = (r: typeof listedRooms[number]) => <div key={`${r.contractId ?? "legacy"}:${r.id}`} className={parity.roomCard}>
+    <Link className={parity.roomOpen} aria-label={copy("Open {name}").replace("{name}", r.name)} href={`/arisan/${r.id}${r.contractId ? `?contract=${encodeURIComponent(r.contractId)}` : ""}`}>
+      <span className={parity.badge} aria-hidden="true"><RiGroupLine size={20} /></span>
+      <span className={parity.roomText}>
+        <strong>{r.name}</strong>
+        <small>{copy("{joined} of {members} joined · {share} per round").replace("{joined}", String(r.memberCount)).replace("{members}", String(r.memberTarget)).replace("{share}", formatLocal(r.sharePesos, currency))}</small>
+      </span>
+      <span className={parity.chip} data-tone={r.status === "Open" ? "success" : undefined}>{t("arisan.status." + r.status)}</span>
+      <RiArrowRightSLine size={20} aria-hidden="true" />
+    </Link>
+    {r.code ? <div className={parity.code}>
+      <span>{copy("Code")}</span>
+      <strong>{r.code}</strong>
+      <button type="button" className={parity.share} aria-label={copy("Share code {code}").replace("{code}", r.code)} onClick={() => void shareRoom(r.name, r.code!)}><RiShareLine size={16} aria-hidden="true" /> {copy("Share")}</button>
+    </div> : null}
+  </div>;
 
   return (
-    <div className={styles.arisanScreen} style={shell}>
-      <h1 className={styles.srOnly}>Arisan</h1>
+    <div className={parity.screen}>
+      <ScreenHeaderBar title="Arisan" backLabel={copy("Back")} onBack={goBack} />
+      {st?.ready && st.mine.length > 0 && <div className={parity.segmented} role="group" aria-label={copy("Room status")}>{STATUSES.map(label => <button key={label} type="button" aria-pressed={filter === label} onClick={() => setFilter(label)}>{label === "All" ? copy("All") : t("arisan.status." + label)}</button>)}</div>}
 
-      <div className={styles.arisanActions}>
-        <Btn
-          kind="primary"
-          size="md"
-          style={{ paddingInline: 10, fontSize: 13, whiteSpace: "nowrap" }}
-          onClick={() => router.push("/arisan/new")}
-          leading={Ico.plus({ size: 16, c: "#fff" })}
-        >
-          Create a room
-        </Btn>
-        <Btn
-          kind="secondary"
-          size="md"
-          style={{ paddingInline: 10, fontSize: 13, whiteSpace: "nowrap" }}
-          onClick={() => router.push("/arisan/join")}
-          leading={Ico.qr({ size: 16, c: T.ink })}
-        >
-          Join with a code
-        </Btn>
-      </div>
-      <div className={styles.arisanContent}>
-        {st?.ready && st.mine.length > 0 && <nav className={styles.arisanFilters} aria-label="Filter rooms">{["All", "Open", "Active", "Done"].map(label => <button key={label} className={`${styles.filter} ${filter === label ? styles.filterActive : ""}`} aria-pressed={filter === label} onClick={() => setFilter(label)}>{label}</button>)}</nav>}
+      {st === null && <div className={styles.skeleton} aria-label={t("common.loading")} style={{ marginTop: 15 }} />}
 
-        {st === null && (
-          <div className={styles.skeleton} aria-label={t("common.loading")} style={{ marginTop: 15 }} />
-        )}
+      {st && !st.ready && !contractUnavailable && (
+        <Card p={18} style={{ marginTop: 15 }}>
+          <div style={{ fontSize: 14, fontWeight: 600 }}>{t("arisan.notConfiguredTitle")}</div>
+          <div style={{ marginTop: 4, fontSize: 13, color: T.slate, lineHeight: 1.5 }}>{t("arisan.notConfiguredBody")}</div>
+          <button className={styles.textButton} onClick={refresh} disabled={loading}>{copy("Try again")}</button>
+        </Card>
+      )}
 
-        {st && st.ready && st.mine.length === 0 && (
-          <section className={styles.arisanEmpty}>
-            <Image src="/illustrations/empty-rooms.png" width={120} height={120} alt="" />
-            <h2>{t("arisan.noneTitle")}</h2>
-            <p>{st.nextCursor !== null ? "No memberships were found in the rooms checked so far. Older rooms are still available below." : t("arisan.noneBody")}</p>
-          </section>
-        )}
-
-        {st && !st.ready && contractUnavailable && (
-          <section className={styles.arisanEmpty}>
-            <Image src="/illustrations/empty-rooms.png" width={120} height={120} alt="" />
-            <h2>No rooms yet</h2>
-            <p>Start a room or join one with a code.</p>
-            <p className={styles.arisanUnavailable}>Arisan rooms are not deployed to this Testnet environment yet.</p>
-            <button className={styles.textButton} onClick={refresh} disabled={loading}>Try again</button>
-          </section>
-        )}
-
-        {st && !st.ready && !contractUnavailable && (
-          <Card p={18} style={{ marginTop: 15 }}>
-            <div style={{ fontSize: 14, fontWeight: 600 }}>{t("arisan.notConfiguredTitle")}</div>
-            <div style={{ marginTop: 4, fontSize: 13, color: T.slate, lineHeight: 1.5 }}>
-              {t("arisan.notConfiguredBody")}
-            </div>
-            <button className={styles.textButton} onClick={refresh} disabled={loading}>Try again</button>
-          </Card>
-        )}
-
-        {st && st.ready && st.mine.length > 0 && (
-          <div className={styles.roomList} style={{ marginTop: 15 }}>
-            {filter === "All" ? allRoomGroups.map(group => <section key={group.key} className={styles.roomGroup}
-              aria-labelledby={`arisan-room-group-${group.key}`} data-room-group={group.key}>
-              <h2 id={`arisan-room-group-${group.key}`} className={styles.roomGroupTitle}>{group.title}</h2>
-              <div className={styles.roomGroupCards}>{group.rooms.map(roomCard)}</div>
-            </section>) : visibleRooms.map(roomCard)}
-            {visibleRooms.length === 0 && <div className={styles.empty}><h2>No {filter.toLowerCase()} rooms</h2><p className={styles.muted}>Choose another status to see your rooms.</p></div>}
-          </div>
-        )}
-        {loadError && !contractUnavailable ? <p className={styles.error} role="alert">{loadError}</p> : null}
-        {st?.ready ? <button type="button" className={styles.textButton} onClick={refresh} disabled={loading}>Refresh</button> : null}
-        {st?.ready && st.nextCursor !== null ? <div style={{ marginTop: 16 }}>
-          <Btn kind="secondary" disabled={loading} loading={loading} onClick={loadOlder}>Load older rooms</Btn>
-          <p className={styles.muted} role="status" style={{ marginTop: 8 }}>Each request checks up to 50 older rooms. Only your memberships are listed.</p>
-        </div> : null}
-      </div>
-
-      <div style={{ padding: "30px 16px 0", display: "flex", justifyContent: "center" }}>
-        <PoweredByStellar />
-      </div>
+      {st && st.ready && st.mine.length > 0 && (visibleRooms.length === 0
+        ? <section className={parity.empty}>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/illustrations/empty-search.png" alt="" />
+          <h2>{copy("No {status} rooms").replace("{status}", t("arisan.status." + filter).toLowerCase())}</h2>
+          <button type="button" className={`${parts.button} ${parts.secondary} ${parts.compact}`} onClick={() => setFilter("All")}>{copy("Show all rooms")}</button>
+        </section>
+        : <div className={parity.roomList}>{visibleRooms.map(roomCard)}</div>)}
+      {st?.ready && st.mine.length > 0 ? ways : null}
+      {loadError && !contractUnavailable ? <p className={`${parity.status} ${parity.statusError}`} role="alert">{loadError}</p> : null}
+      {st?.ready ? <button type="button" className={styles.textButton} onClick={refresh} disabled={loading}>{copy("Refresh")}</button> : null}
+      {st?.ready && st.nextCursor !== null ? <div style={{ marginTop: 16 }}>
+        <Btn kind="secondary" disabled={loading} loading={loading} onClick={loadOlder}>{copy("Load older rooms")}</Btn>
+        <p className={parity.status} role="status">{copy("Each request checks up to 50 older rooms. Only your memberships are listed.")}</p>
+      </div> : null}
+      {shareNote ? <p className={parity.toast} role="status">{shareNote}</p> : null}
+      <div style={{ padding: "30px 16px 0", display: "flex", justifyContent: "center" }}><PoweredByStellar /></div>
     </div>
   );
 }

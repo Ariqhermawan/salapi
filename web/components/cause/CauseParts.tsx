@@ -1,0 +1,194 @@
+"use client";
+
+/**
+ * Shared pieces of the v4.2 cause page and donate flow, ported from the prototype (`BottomSheet`, `Gallery`,
+ * `LastDayClock`, the toast) with thin adapters for the Next shell: sheets and the gallery portal into
+ * `#phone-layer`, so they lie over the pinned bar inside the handset frame.
+ */
+
+import { RiArrowLeftSLine, RiArrowRightSLine, RiCloseLine } from "@remixicon/react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import type { Locale } from "@/lib/i18n/config";
+import { formatCauseDate } from "@/lib/cause-date";
+import styles from "./CauseSource.module.css";
+
+const subscribeNothing = () => () => {};
+/** False while the server markup hydrates, true after: a date or a clock that depends on the viewer is written then. */
+export function useClientReady() {
+  return useSyncExternalStore(subscribeNothing, () => true, () => false);
+}
+
+/** The portal host for overlays: the handset's own layer, or the page when there is none. */
+export function usePhoneLayer() {
+  const ready = useClientReady();
+  return ready ? document.getElementById("phone-layer") ?? document.body : null;
+}
+
+/** The pinned bar's host: the app frame, so it sits where the tab bar sits. */
+export function useAppFrame() {
+  const ready = useClientReady();
+  return ready ? document.querySelector<HTMLElement>(".sl-app-frame") ?? document.body : null;
+}
+
+/** A ledger time in the viewer's own time zone and language ("1 Dec 2026"). */
+export function formatLocalDate(seconds: string | number, locale: Locale, withYear = true) {
+  return formatCauseDate(seconds, locale, { withYear });
+}
+
+/**
+ * A date written after hydration in the viewer's time zone. The server does not know the viewer's zone, so it
+ * writes nothing here and the browser fills it in once mounted: no hydration mismatch, no UTC date for a cause
+ * created early in the morning in Manila or Jakarta.
+ */
+export function LocalDate({ seconds, locale, withYear = true }: { seconds: string | number; locale: Locale; withYear?: boolean }) {
+  const ready = useClientReady();
+  return <time dateTime={ready ? new Date(Number(seconds) * 1000).toISOString() : undefined}>{ready ? formatLocalDate(seconds, locale, withYear) : ""}</time>;
+}
+
+/** Under a day left, the time left ticks like a clock (prototype `LastDayClock`). The first frame uses the server's
+ *  seconds so the markup matches; the clock runs from the browser's own time after that. */
+export function LastDayClock({ seconds, label }: { seconds: number; label: (hours: number, minutes: number, clock: string) => { text: string; aria: string } }) {
+  const [end] = useState(() => Date.now() + seconds * 1000);
+  const ready = useClientReady();
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+  const left = ready ? Math.max(0, Math.round((end - now) / 1000)) : Math.max(0, seconds);
+  const two = (value: number) => String(value).padStart(2, "0");
+  const words = label(Math.floor(left / 3600), Math.floor(left / 60) % 60,
+    `${two(Math.floor(left / 3600))}:${two(Math.floor(left / 60) % 60)}:${two(left % 60)}`);
+  return <span className={styles.lastDay} role="timer" aria-label={words.aria}>
+    <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
+      <circle cx="8" cy="8" r="6.5" /><path d="M8 8h2.6" /><path className={styles.lastDayHand} d="M8 8V4.2" />
+    </svg>
+    {words.text}
+  </span>;
+}
+
+/** Slides up inside the phone frame (prototype `BottomSheet`). Closes on the overlay and on Escape. */
+export function CauseSheet({ open, onClose, title, bare = false, children, closeLabel = "Close" }: {
+  open: boolean; onClose: () => void; title: string; bare?: boolean; children: ReactNode; closeLabel?: string;
+}) {
+  const layer = usePhoneLayer();
+  const sheet = useRef<HTMLDivElement>(null);
+  const returnTo = useRef<HTMLElement | null>(null);
+  // The latest onClose, read when Escape is pressed. The open effect depends on `open` only: a caller's inline
+  // onClose is a new function on every render, and re-running the effect moved focus to the sheet on each one
+  // (a username being typed lost its field and the phone keyboard).
+  const close = useRef(onClose);
+  useEffect(() => { close.current = onClose; });
+  useEffect(() => {
+    if (!open) return;
+    returnTo.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const frame = window.requestAnimationFrame(() => sheet.current?.focus({ preventScroll: true }));
+    const onKey = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || (event.key !== "Escape" && event.key !== "Tab")) return;
+      const sheets = document.querySelectorAll("[data-cause-sheet]");
+      const box = sheet.current;
+      if (!box || !sheets[sheets.length - 1]?.contains(box)) return;
+      if (event.key === "Escape") { close.current(); return; }
+      // Tab stays inside the top sheet, so nothing behind it (such as Confirm donation) can be reached.
+      const items = [...box.querySelectorAll<HTMLElement>("a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex='-1'])")]
+        .filter(item => item.getClientRects().length > 0);
+      const active = document.activeElement;
+      if (!items.length) { event.preventDefault(); box.focus({ preventScroll: true }); return; }
+      const first = items[0], last = items[items.length - 1];
+      if (event.shiftKey ? active === first || active === box || !box.contains(active) : active === last || !box.contains(active)) {
+        event.preventDefault();
+        (event.shiftKey ? last : first).focus({ preventScroll: true });
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      window.removeEventListener("keydown", onKey);
+      // Back to the control that opened the sheet while it is still on the page (a Claim link is gone after a claim).
+      if (returnTo.current?.isConnected) returnTo.current.focus({ preventScroll: true });
+    };
+  }, [open]);
+  if (!open || !layer) return null;
+  return createPortal(<div className={styles.sheetLayer} data-cause-sheet="">
+    <button type="button" className={styles.sheetOverlay} aria-label={closeLabel} onClick={onClose} />
+    <div ref={sheet} className={styles.sheet} role="dialog" aria-modal="true" aria-label={title} tabIndex={-1}>
+      <div className={styles.sheetHandle} aria-hidden="true" />
+      <h2 className={bare ? styles.srOnly : styles.sheetTitle}>{title}</h2>
+      {children}
+    </div>
+  </div>, layer);
+}
+
+/** The cause's photos, one per swipe, over the whole phone (prototype `Gallery`). */
+export function CauseGallery({ photos, at, onClose, labels }: {
+  photos: string[]; at: number | null; onClose: () => void;
+  labels: { dialog: string; close: string; previous: string; next: string; count: (current: number, total: number) => string; photo: (current: number, total: number) => string };
+}) {
+  const layer = usePhoneLayer();
+  const strip = useRef<HTMLDivElement>(null);
+  const [current, setCurrent] = useState(at ?? 0);
+  const open = at !== null && photos.length > 0;
+  const go = useCallback((index: number, smooth = true) => {
+    const element = strip.current;
+    if (!element) return;
+    const next = Math.max(0, Math.min(photos.length - 1, index));
+    element.scrollTo({ left: next * element.clientWidth, behavior: smooth ? "smooth" : "instant" });
+  }, [photos.length]);
+  useEffect(() => {
+    if (at === null) return;
+    const frame = window.requestAnimationFrame(() => { setCurrent(at); go(at, false); });
+    return () => window.cancelAnimationFrame(frame);
+  }, [at, go]);
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+      if (event.key === "ArrowRight") go(current + 1);
+      if (event.key === "ArrowLeft") go(current - 1);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, current, onClose, go]);
+  if (!open || !layer) return null;
+  return createPortal(<div className={styles.gallery} role="dialog" aria-modal="true" aria-label={labels.dialog}>
+    <div className={styles.galleryBar}>
+      <button type="button" className={styles.iconBtn} aria-label={labels.close} onClick={onClose}><RiCloseLine size={20} aria-hidden="true" /></button>
+      <p aria-live="polite">{labels.count(current + 1, photos.length)}</p>
+      <span style={{ width: 40, height: 40 }} aria-hidden="true" />
+    </div>
+    <div ref={strip} className={styles.galleryStrip}
+      onScroll={event => { const width = event.currentTarget.clientWidth; if (width) setCurrent(Math.round(event.currentTarget.scrollLeft / width)); }}>
+      {photos.map((src, index) => <div key={`${src}-${index}`}>
+        {/* eslint-disable-next-line @next/next/no-img-element -- verified public media, shown at its own aspect */}
+        <img src={src} alt={labels.photo(index + 1, photos.length)} />
+      </div>)}
+    </div>
+    {current > 0 && <button type="button" className={`${styles.iconBtn} ${styles.galleryNav}`} data-side="prev" aria-label={labels.previous}
+      onClick={() => go(current - 1)}><RiArrowLeftSLine size={20} aria-hidden="true" /></button>}
+    {current < photos.length - 1 && <button type="button" className={`${styles.iconBtn} ${styles.galleryNav}`} data-side="next" aria-label={labels.next}
+      onClick={() => go(current + 1)}><RiArrowRightSLine size={20} aria-hidden="true" /></button>}
+    {photos.length > 1 && <div className={styles.galleryDots} aria-hidden="true">
+      {photos.map((src, index) => <span key={`${src}-${index}`} data-on={index === current} />)}
+    </div>}
+  </div>, layer);
+}
+
+/** A short line at the bottom of the phone that leaves by itself (prototype `useToast`). */
+export function useCauseToast() {
+  const [message, setMessage] = useState<string | null>(null);
+  const timer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  const show = useCallback((text: string) => {
+    window.clearTimeout(timer.current);
+    setMessage(text);
+    timer.current = window.setTimeout(() => setMessage(null), 2400);
+  }, []);
+  return { message, show };
+}
+
+export function CauseToast({ message }: { message: string | null }) {
+  const layer = usePhoneLayer();
+  if (!message || !layer) return null;
+  return createPortal(<p className={styles.toast} role="status" aria-live="polite">{message}</p>, layer);
+}

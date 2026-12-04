@@ -1,0 +1,121 @@
+import { inboxCopy, type InboxPhrase } from "./i18n/inbox.ts";
+import type { WalletActivityItem } from "./wallet-activity.ts";
+
+/** One round icon per kind of notice (source `FeedIcon`). */
+export type InboxKind = "report" | "arisan" | "sent" | "received" | "donated" | "vault" | "room" | "topup" | "withdraw" | "payout" | "rate" | "live";
+
+/** A Cause v2 notice read from the chain for this wallet (`app/inbox-actions.ts`). */
+export type CauseNotice =
+  | { kind: "live"; campaignId: string; title: string; at: string }
+  | { kind: "rate"; campaignId: string; title: string; at: string; stage: number; stages: number };
+
+/** Its row: "Rate the proof" opens the cause's proof and rating (source n0 → `/cause/<id>/feedback`), "is live" opens
+ *  the cause (source `<title> is live` → `/cause/<id>`). */
+export function causeNoticeRow(notice: CauseNotice, locale: string): { title: string; subtitle: string; href: string; kind: InboxKind } {
+  if (notice.kind === "rate") return {
+    title: inboxCopy(locale, "{title} posted proof. Rate it", { title: notice.title }),
+    subtitle: notice.stages > 1 ? inboxCopy(locale, "Stage {stage} of {stages} · You gave to this stage", { stage: String(notice.stage), stages: String(notice.stages) })
+      : inboxCopy(locale, "You gave to this cause"),
+    href: `/cause/v2-${notice.campaignId}/feedback`, kind: "rate",
+  };
+  return { title: inboxCopy(locale, "{title} is live", { title: notice.title }), subtitle: inboxCopy(locale, "Your cause is open for donations"),
+    href: `/cause/v2-${notice.campaignId}`, kind: "live" };
+}
+
+/** The Cause v2 IDs this account gave to, from its confirmed donations, newest first. */
+export function donatedCauseV2Ids(items: readonly Pick<WalletActivityItem, "direction" | "context">[]): string[] {
+  const ids: string[] = [];
+  for (const item of items) {
+    const context = item.context;
+    if (item.direction === "sent" && context?.type === "campaign-donation" && context.causeVersion === 2
+      && context.referenceId && /^[1-9]\d{0,19}$/.test(context.referenceId) && !ids.includes(context.referenceId)) ids.push(context.referenceId);
+  }
+  return ids;
+}
+
+/** The notice line a confirmed wallet movement writes (source `state/store.ts`, `record`): what happened, in the
+ *  movement's own words. Only verified contract context changes the words; anything else is a plain send or
+ *  receipt. `amount` is the exact on-chain amount, already formatted; `handle` is the other side's username. */
+export function walletNotice(item: Pick<WalletActivityItem, "direction" | "kind" | "context">, amount: string, locale: string, handle: string | null, room: string | null): { title: string; kind: InboxKind } {
+  const line = (phrase: InboxPhrase, kind: InboxKind, vars: Record<string, string> = {}) => ({ title: inboxCopy(locale, phrase, { amount, ...vars }), kind });
+  const type = item.context?.type;
+  if (item.direction === "sent") {
+    if (type === "campaign-donation") return line("Your {amount} donation was confirmed", "donated");
+    if (type === "disaster-contribution") return line("Your {amount} reached the Disaster Vault", "vault");
+    if ((type === "arisan-funding" || type === "paluwagan-funding") && room) return line("Your {amount} deposit is locked in {room}", "room", { room });
+    if (type === "wallet-withdrawal") return line("Your withdrawal of {amount} was confirmed", "withdraw");
+    return handle ? line("@{name} received your {amount}", "sent", { name: handle }) : line("You sent {amount}", "sent");
+  }
+  if (type === "arisan-refund") return line("Your {amount} deposit is back in your balance", "room");
+  if (type === "arisan-win" || type === "paluwagan-payout") return line("You received the {amount} pot", "room");
+  if (type === "campaign-refund") return line("Your {amount} refund arrived", "payout");
+  if (type === "campaign-payout") return line("{amount} released to you", "payout");
+  if (type === "disaster-payout") return line("You received {amount} from the Disaster Vault", "vault");
+  // A new wallet is funded by the Testnet faucet: the source's "Top up" (the Top up filter reads the same record).
+  if (item.kind === "account-created") return line("Top up of {amount} credited", "topup");
+  return handle ? line("@{name} sent you {amount}", "received", { name: handle }) : line("You received {amount}", "received");
+}
+
+/** "A notice that arrived since the last visit carries a dot" (DESIGN.md "History and inbox rows"). The inbox
+ *  remembers, per signed-in account and on this device, when it was last opened and the newest notice it has seen
+ *  anywhere in the app, so the Home bell can keep its dot until Notifications is opened. Timestamps only: no
+ *  notice text, amount or address is stored. */
+export const INBOX_KEY = "salapi.inbox.v1";
+/** On a first visit only the last week's notices count as new, not the whole history. */
+export const FIRST_VISIT_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
+const OWNER = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+export type InboxMark = { owner: string; seenAt: number | null; latestAt: number | null };
+type Storage = Pick<globalThis.Storage, "getItem" | "setItem">;
+function storage(): Storage | null {
+  try { return typeof window === "undefined" ? null : window.localStorage; } catch { return null; }
+}
+const time = (value: unknown) => typeof value === "number" && Number.isFinite(value) && value > 0 ? value : null;
+
+export function readInboxMark(owner: string, from: Storage | null = storage()): InboxMark {
+  const empty = { owner, seenAt: null, latestAt: null };
+  if (!OWNER.test(owner)) return empty;
+  try {
+    const value = JSON.parse(from?.getItem(INBOX_KEY) ?? "null") as Partial<InboxMark> | null;
+    return value && value.owner === owner ? { owner, seenAt: time(value.seenAt), latestAt: time(value.latestAt) } : empty;
+  } catch { return empty; }
+}
+
+function writeInboxMark(mark: InboxMark, to: Storage | null) {
+  if (!OWNER.test(mark.owner)) return;
+  try { to?.setItem(INBOX_KEY, JSON.stringify(mark)); } catch { /* The dot then shows again next time. */ }
+}
+
+/** Whether a notice is new for an inbox last opened at `seenAt` (null: never opened on this device). */
+export function isNewNotice(createdAt: string, seenAt: number | null, now = Date.now()): boolean {
+  const at = Date.parse(createdAt);
+  if (!Number.isFinite(at)) return false;
+  return seenAt === null ? now - at <= FIRST_VISIT_WINDOW_MS : at > seenAt;
+}
+
+/** The newest notice time from a list of ISO timestamps, or null. */
+export function newestNotice(createdAt: readonly string[]): number | null {
+  let newest: number | null = null;
+  for (const value of createdAt) { const at = Date.parse(value); if (Number.isFinite(at) && (newest === null || at > newest)) newest = at; }
+  return newest;
+}
+
+/** Notifications was opened and showed everything up to `latestAt`. */
+export function markInboxSeen(owner: string, latestAt: number | null, now = Date.now(), to: Storage | null = storage()) {
+  const current = readInboxMark(owner, to);
+  writeInboxMark({ owner, seenAt: Math.max(now, latestAt ?? 0), latestAt: Math.max(current.latestAt ?? 0, latestAt ?? 0) || null }, to);
+}
+
+/** Another screen (Activity) read confirmed movements; the newest one may be a notice the inbox has not shown. */
+export function noteInboxLatest(owner: string, latestAt: number | null, to: Storage | null = storage()) {
+  if (latestAt === null) return;
+  const current = readInboxMark(owner, to);
+  if ((current.latestAt ?? 0) >= latestAt) return;
+  writeInboxMark({ ...current, latestAt }, to);
+}
+
+/** The Home bell's dot: a notice newer than the last time Notifications was opened. */
+export function inboxHasNew(mark: InboxMark, now = Date.now()): boolean {
+  if (mark.latestAt === null) return false;
+  return mark.seenAt === null ? now - mark.latestAt <= FIRST_VISIT_WINDOW_MS : mark.latestAt > mark.seenAt;
+}

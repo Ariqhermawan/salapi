@@ -28,9 +28,8 @@ function normalizeMuxedId(value: unknown): string | null {
 function matchesMuxedId(value: unknown, expected: string): boolean {
   const normalized = normalizeMuxedId(value);
   if (normalized !== null) return normalized === expected;
-  // Horizon may serialize a uint64 as a JavaScript number. If it exceeds
-  // Number's exact range, trust the full-width ID embedded in the W address.
-  return typeof value === "number" && Number.isInteger(value) && value >= 0 && !Number.isSafeInteger(value);
+  // An imprecise JSON number must still agree with the rounded W address ID.
+  return typeof value === "number" && value === Number(expected);
 }
 
 function normalizeEvent(event: RecordValue): RecordValue {
@@ -46,7 +45,7 @@ function normalizeEvent(event: RecordValue): RecordValue {
       }
       normalized[field] = decoded.contractId;
       normalized[`${field}_muxed_id`] = decoded.muxedId;
-    } else if (normalized[`${field}_muxed_id`] !== undefined) {
+    } else if (typeof address === "string" && address.startsWith("C") && normalized[`${field}_muxed_id`] !== undefined) {
       const id = normalizeMuxedId(normalized[`${field}_muxed_id`]);
       if (id === null) throw new Error("Invalid muxed contract ID in Stellar activity");
       normalized[`${field}_muxed_id`] = id;
@@ -66,6 +65,9 @@ function normalizeEvent(event: RecordValue): RecordValue {
     if (hasReportedId && id === null) throw new Error("Invalid muxed contract ID in Stellar activity");
     const contract = decoded?.contractId ?? muxed;
     if (id !== null && StrKey.isValidContract(contract) && (normalized.to === undefined || normalized.to === contract)) {
+      if (normalized.to_muxed_id !== undefined && !matchesMuxedId(normalized.to_muxed_id, id)) {
+        throw new Error("Mismatched muxed contract ID in Stellar activity");
+      }
       normalized.to = contract;
       normalized.to_muxed_id = id;
     }

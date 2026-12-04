@@ -9,7 +9,9 @@ import ts from "typescript";
 import { walletSetupCopy } from "../lib/i18n/wallet-setup.ts";
 import { LOCALES, type Locale } from "../lib/i18n/config.ts";
 import * as adminHost from "../lib/admin-host.ts";
-import { signupReturnPath } from "../lib/referral.ts";
+import { referralSignupEligible, signupReturnPath } from "../lib/referral.ts";
+import { signInClaimPath } from "../lib/username-onboarding.ts";
+import { entryCopy } from "../lib/i18n/home-entry.ts";
 
 // Actual callback/action/screen code, isolated at SDK, funding and router
 // boundaries. No real Auth, cookie exchange, database, Friendbot or signing.
@@ -28,12 +30,20 @@ function pureModule(path: string): Record<string, (...args: never[]) => unknown>
 const redirects = pureModule("../lib/authRedirect.ts");
 function deferred<T>() { let resolve!: (value: T) => void; let reject!: (reason: unknown) => void; const promise = new Promise<T>((done, fail) => { resolve = done; reject = fail; }); return { promise, resolve, reject }; }
 
-function callbackHarness({ preview = false, configured = true, exchangeError = false, exchangeThrows = false, serverThrows = false, setupFails = false } = {}) {
+function callbackHarness({ preview = false, configured = true, exchangeError = false, exchangeThrows = false, serverThrows = false, setupFails = false, newAccount = false } = {}) {
   const cookieJar = new Map<string, string>([["existing-session", "fixture-existing-session"]]);
   const calls = { exchange: [] as string[], prepare: 0, deleted: [] as string[], order: [] as string[] };
   type Redirect = { status: number; headers: Headers; cookies: { delete: (name: string) => void } };
   const exports = {} as { GET: (request: Request) => Promise<Redirect> };
-  runInNewContext(compile("../app/auth/callback/route.ts"), { exports, URL, console: { error: () => {} }, require(name: string) {
+  // The route and the shared post-login steps it calls (also used by the Google ID-token action).
+  const postLogin = {} as Record<string, unknown>;
+  runInNewContext(compile("../app/auth/callback/route.ts"), { exports, URL, console: { error: () => {} }, require: callbackRequire });
+  function callbackRequire(name: string): unknown {
+    if (name === "server-only") return {};
+    if (name === "@/lib/server/post-login") {
+      if (!Object.keys(postLogin).length) runInNewContext(compile("../lib/server/post-login.ts"), { exports: postLogin, URL, require: callbackRequire });
+      return postLogin;
+    }
     if (name === "next/server") return { NextResponse: { redirect(location: string) {
       return { status: 307, headers: new Headers({ location }), cookies: { delete(name: string) { calls.deleted.push(name); cookieJar.delete(name); } } };
     } } };
@@ -43,7 +53,10 @@ function callbackHarness({ preview = false, configured = true, exchangeError = f
     if (name === "@/lib/ui/app-navigation") return pureModule("../lib/ui/app-navigation.ts");
     if (name === "@/lib/admin-host") return adminHost;
     if (name === "@/lib/server/referrals") return { async prepareSignupSource() { return null; } };
-    if (name === "@/lib/referral") return { signupReturnPath };
+    if (name === "@/lib/referral") return { referralSignupEligible, signupReturnPath };
+    if (name === "@/lib/username-onboarding") return { signInClaimPath };
+    // Only a new account (below) is offered Claim username here; the registry answers "has a name" for anyone else.
+    if (name === "@/lib/server/usernameOnboarding") return { async ownerWithoutUsername() { return false; } };
     if (name === "@/lib/supabase/server") return { async createSupabaseServer() {
       if (serverThrows) throw new Error("Fixture cookie/Auth creation outage");
       return { auth: { async exchangeCodeForSession(code: string) {
@@ -51,7 +64,10 @@ function callbackHarness({ preview = false, configured = true, exchangeError = f
         if (exchangeThrows) throw new Error("Fixture Auth connection outage");
         if (exchangeError) return { error: { message: "Fixture PKCE exchange rejected" } };
         cookieJar.set("access-session", "fixture-access-session"); cookieJar.set("refresh-session", "fixture-refresh-session");
-        return { error: null };
+        const now = Date.now();
+        return { data: { user: { id: "00000000-0000-4000-8000-000000000001",
+          created_at: new Date(newAccount ? now - 5_000 : Date.parse("2026-11-01T00:00:00.000Z")).toISOString(),
+          last_sign_in_at: new Date(now - 1_000).toISOString() } }, error: null };
       }, signOut() { throw new Error("Wallet setup must not sign out an exchanged valid session"); } } };
     } };
     if (name === "@/lib/server/userWallet") return { async prepareAuthenticatedWallet() {
@@ -61,7 +77,7 @@ function callbackHarness({ preview = false, configured = true, exchangeError = f
       return { publicKey: address, secret, demo: false };
     } };
     throw new Error(`Unexpected callback dependency ${name}`);
-  } });
+  }
   return { calls, cookieJar, get: (path: string, cookie?: string, host?: string) =>
     exports.GET(new Request(`https://${host ?? "salapi.app"}${path}`, { headers: { ...(cookie ? { cookie } : {}), ...(host ? { host } : {}) } })) };
 }
@@ -132,6 +148,16 @@ for (const next of ["https://evil.invalid", "//evil.invalid", "/\\evil.invalid",
   });
 }
 
+test("a new account's OAuth sign-in goes on to Claim username, then where it was going; setup recovery keeps it", async () => {
+  const h = callbackHarness({ newAccount: true });
+  const response = await h.get("/auth/callback?code=fixture-code&next=%2Fdonate%2Fv2-5");
+  assert.equal(response.headers.get("location"), "https://salapi.app/username?next=%2Fdonate%2Fv2-5&signin=1");
+  assert.deepEqual(h.calls.order, ["exchange", "prepare"]);
+  const recovery = callbackHarness({ newAccount: true, setupFails: true });
+  assert.equal((await recovery.get("/auth/callback?code=fixture-code&next=%2Fdonate%2Fv2-5")).headers.get("location"),
+    `https://salapi.app/wallet/setup?next=${encodeURIComponent("/username?next=%2Fdonate%2Fv2-5&signin=1")}`);
+});
+
 function actionHarness({ preview = false, fails = false } = {}) {
   const calls = { prepare: 0 }; const exports = {} as { initializeWallet: () => Promise<{ ok: boolean; address?: string }> };
   runInNewContext(compile("../app/wallet-setup-actions.ts"), { exports, require(name: string) {
@@ -153,39 +179,95 @@ test("local preview setup action fails closed before authenticated helper/networ
 
 function screenHarness({ locale = "en" as Locale, preview = false, nextPath = "/send" } = {}) {
   const states: unknown[] = [], refs: { current: unknown }[] = [];
-  let stateCursor = 0, refCursor = 0;
-  const calls = { initializations: [] as ReturnType<typeof deferred<{ ok: boolean; address?: string }>>[], replaces: [] as string[] };
+  // Effects as React commits them: one with no deps runs after every render, one with deps only when they change.
+  const effects: { run: () => void; deps?: unknown[] }[] = [], committed: (unknown[] | undefined | null)[] = [];
+  let stateCursor = 0, refCursor = 0, effectCursor = 0;
+  const calls = { initializations: [] as ReturnType<typeof deferred<{ ok: boolean; address?: string }>>[], replaces: [] as string[], toasts: [] as string[] };
   const exports = {} as { default: (props: { nextPath: string }) => React.ReactElement };
   runInNewContext(compile("../components/screens/WalletSetupScreen.tsx"), { exports, navigator: { onLine: true },
     require(name: string) {
-      if (name === "react") return { ...React, useState(initial: unknown) { const index = stateCursor++; if (index >= states.length) states[index] = initial; return [states[index], (value: unknown) => { states[index] = typeof value === "function" ? value(states[index]) : value; }]; }, useRef(initial: unknown) { const index = refCursor++; return refs[index] ?? (refs[index] = { current: initial }); } };
+      if (name === "react") return { ...React, useState(initial: unknown) { const index = stateCursor++; if (index >= states.length) states[index] = initial; return [states[index], (value: unknown) => { states[index] = typeof value === "function" ? value(states[index]) : value; }]; }, useRef(initial: unknown) { const index = refCursor++; return refs[index] ?? (refs[index] = { current: initial }); },
+        useEffect(run: () => void, deps?: unknown[]) { effects[effectCursor++] = { run, deps }; } };
       if (name === "react/jsx-runtime") return jsxRuntime;
       if (name === "next/link") return { __esModule: true, default: (props: { href: string; children: React.ReactNode }) => React.createElement("a", { href: props.href }, props.children) };
-      if (name === "next/image") return { __esModule: true, default: (props: Record<string, unknown>) => React.createElement("img", props) };
       if (name === "next/navigation") return { useRouter: () => ({ replace: (destination: string) => calls.replaces.push(destination) }) };
+      if (name === "@remixicon/react") return new Proxy({}, { get: () => () => null });
       if (name === "@/components/I18nProvider") return { useT: () => ({ locale }) };
       if (name === "@/lib/i18n/wallet-setup") return { walletSetupCopy };
+      if (name === "@/lib/i18n/home-entry") return { entryCopy };
+      if (name === "@/lib/entry-toast") return { showToast: (text: string) => calls.toasts.push(text) };
       if (name === "@/lib/local-preview") return { isLocalPreview: preview };
       if (name === "@/lib/authRedirect") return redirects;
       if (name === "@/lib/ui/app-navigation") return pureModule("../lib/ui/app-navigation.ts");
       if (name === "@/app/wallet-setup-actions") return { initializeWallet() { const response = deferred<{ ok: boolean; address?: string }>(); calls.initializations.push(response); return response.promise; } };
-      if (name === "@/components/ui/TransferMotion") return { __esModule: true, default: (props: { title: string; description: string }) => React.createElement("section", { role: "status" }, props.title, props.description) };
-      if (name === "@/components/ui/SuccessMotion") return { __esModule: true, default: (props: { title: string; children: React.ReactNode }) => React.createElement("section", { role: "status" }, props.title, props.children) };
       if (name.endsWith(".module.css")) return { __esModule: true, default: new Proxy({}, { get: (_, key) => key }) };
       throw new Error(`Unexpected setup screen dependency ${name}`);
     },
   });
-  const render = () => { stateCursor = refCursor = 0; return exports.default({ nextPath }); };
-  return { calls, render, copy: (key: Parameters<typeof walletSetupCopy>[1]) => walletSetupCopy(locale, key) };
+  const render = () => { stateCursor = refCursor = effectCursor = 0; return exports.default({ nextPath }); };
+  /** Render, then commit: run the effects this render scheduled, as React would after painting. */
+  const mount = () => {
+    const tree = render();
+    effects.slice(0, effectCursor).forEach((effect, index) => {
+      const before = committed[index];
+      if (before !== undefined && effect.deps && before && effect.deps.length === before.length && effect.deps.every((dep, i) => Object.is(dep, before[i]))) return;
+      committed[index] = effect.deps ?? null; effect.run();
+    });
+    return tree;
+  };
+  return { calls, render, mount, copy: (key: Parameters<typeof walletSetupCopy>[1]) => walletSetupCopy(locale, key), entry: (phrase: Parameters<typeof entryCopy>[1]) => entryCopy(locale, phrase) };
 }
 function nodes(tree: unknown): React.ReactElement<Record<string, unknown>>[] {
   if (!React.isValidElement<Record<string, unknown>>(tree)) return Array.isArray(tree) ? tree.flatMap(nodes) : [];
   return [tree, ...nodes(tree.props.children)];
 }
-function button(h: ReturnType<typeof screenHarness>, key: "retry" | "continue") { return nodes(h.render()).find(node => node.type === "button" && node.props.children === h.copy(key))!; }
+function words(tree: unknown): string {
+  if (typeof tree === "string" || typeof tree === "number") return String(tree);
+  if (Array.isArray(tree)) return tree.map(words).join("");
+  return React.isValidElement<Record<string, unknown>>(tree) ? words(tree.props.children) : "";
+}
+function button(h: ReturnType<typeof screenHarness>, key: "retry") { return nodes(h.render()).find(node => node.type === "button" && words(node) === h.copy(key))!; }
+/** Opens the screen and lets its own silent first check fail, which is when Retry and "Sign in again" appear. */
+async function afterFailedCheck(options: Parameters<typeof screenHarness>[0] = {}, failure: "false" | "throw" = "false") {
+  const h = screenHarness(options); h.mount();
+  assert.equal(h.calls.initializations.length, 1, "the screen checks once by itself on opening");
+  if (failure === "throw") h.calls.initializations[0].reject(new Error(`Fixture outage ${secret}`)); else h.calls.initializations[0].resolve({ ok: false });
+  await flushScreen();
+  return h;
+}
+const flushScreen = () => new Promise(resolve => setImmediate(resolve));
 
-test("visiting/setup rendering never calls initialization until explicit retry", () => {
-  const h = screenHarness(); const html = renderToStaticMarkup(h.render()); assert.ok(html.includes(h.copy("title"))); assert.ok(html.includes(h.copy("unavailable"))); assert.equal(h.calls.initializations.length, 0); assert.equal(h.calls.replaces.length, 0);
+test("opening the screen shows only a calm check and starts one silent wallet check, never two", () => {
+  const h = screenHarness(); const html = renderToStaticMarkup(h.mount());
+  assert.ok(html.includes(h.entry("Finish wallet setup"))); assert.ok(html.includes(h.copy("waiting"))); assert.ok(html.includes(h.entry("Checking your wallet…")));
+  assert.ok(html.includes('aria-busy="true"')); assert.ok(html.includes("wallet-setup-checking"));
+  // No warning, no Retry, no "Sign in again" while the first check runs.
+  assert.ok(!html.includes(h.entry("Wallet setup is not confirmed yet"))); assert.ok(!html.includes(h.copy("retry"))); assert.ok(!html.includes(h.copy("signin")));
+  assert.ok(!html.includes('role="alert"'));
+  assert.equal(h.calls.initializations.length, 1);
+  h.mount(); h.mount();
+  assert.equal(h.calls.initializations.length, 1, "re-renders never start another check");
+  assert.equal(h.calls.replaces.length, 0); assert.deepEqual(h.calls.toasts, []);
+});
+test("funded late: the silent check confirms the wallet and goes straight on, with no warning ever shown", async () => {
+  for (const next of ["/username?next=%2Fdonate%2Fv2-5&signin=1", "/you/heard?next=%2Fsend&claim=1", "/send"]) {
+    const h = screenHarness({ nextPath: next }); h.mount();
+    h.calls.initializations[0].resolve({ ok: true, address }); await flushScreen();
+    assert.deepEqual(h.calls.toasts, [h.entry("Wallet ready")]); assert.deepEqual(h.calls.replaces, [next], "a sign-in's Claim username or heard step continues");
+    const html = renderToStaticMarkup(h.render());
+    assert.ok(!html.includes(h.entry("Wallet setup is not confirmed yet")), "still calm while it leaves"); assert.ok(!html.includes(address));
+  }
+});
+test("truly failing: only after the silent check fails does the existing warning appear, with Retry and Sign in again", async () => {
+  for (const failure of ["false", "throw"] as const) {
+    const h = await afterFailedCheck({}, failure); const html = renderToStaticMarkup(h.render());
+    assert.ok(html.includes(h.entry("Wallet setup is not confirmed yet")));
+    assert.ok(html.includes(h.entry("Check your connection and retry, or sign in again. Your saved wallet will not be replaced.")));
+    assert.match(html, /role="alert"/); assert.ok(html.includes(h.copy("retry"))); assert.ok(html.includes(h.copy("signin")));
+    assert.equal(button(h, "retry").props.disabled, false); assert.ok(!html.includes(secret));
+    assert.equal(h.calls.initializations.length, 1, "no retry loop: the next check waits for the person");
+    assert.deepEqual(h.calls.toasts, []); assert.deepEqual(h.calls.replaces, []);
+  }
 });
 test("actual wallet setup page awaits URL parameters only, no auth/provision/funding dependency on GET", async () => {
   const exports = {} as { default: (props: { searchParams: Promise<{ next?: string | string[] }> }) => Promise<React.ReactElement<{ nextPath: string }>>; metadata: { title: string } };
@@ -201,40 +283,50 @@ test("actual wallet setup page awaits URL parameters only, no auth/provision/fun
   }
 });
 test("rapid retry clicks start one preparation, disable controls and never claim ready while pending", async () => {
-  const h = screenHarness(); const click = button(h, "retry").props.onClick as () => Promise<void>; const first = click(), second = click();
-  assert.equal(h.calls.initializations.length, 1); assert.equal(button(h, "retry").props.disabled, true);
-  const html = renderToStaticMarkup(h.render()); assert.ok(html.includes(h.copy("waiting"))); assert.ok(html.includes(h.copy("checking"))); assert.ok(!html.includes(h.copy("ready"))); assert.equal(button(h, "continue"), undefined);
-  h.calls.initializations[0].resolve({ ok: false }); await Promise.all([first, second]); assert.equal(button(h, "retry").props.disabled, false); assert.equal(h.calls.replaces.length, 0);
-  assert.match(renderToStaticMarkup(h.render()), /role="alert"/);
+  const h = await afterFailedCheck(); const click = button(h, "retry").props.onClick as () => Promise<void>; const first = click(), second = click();
+  assert.equal(h.calls.initializations.length, 2); assert.equal(button(h, "retry").props.disabled, true); assert.equal(button(h, "retry").props["aria-busy"], true);
+  const html = renderToStaticMarkup(h.render()); assert.ok(html.includes(h.entry("Checking your wallet…"))); assert.ok(!html.includes(h.entry("Wallet ready")));
+  assert.deepEqual(h.calls.toasts, []); assert.equal(h.calls.replaces.length, 0);
+  h.calls.initializations[1].resolve({ ok: false }); await Promise.all([first, second]); assert.equal(button(h, "retry").props.disabled, false); assert.equal(h.calls.replaces.length, 0);
+  assert.match(renderToStaticMarkup(h.render()), /role="alert"/); assert.deepEqual(h.calls.toasts, []);
 });
-for (const failsWithThrow of [false, true]) test(`failed retry does not claim wallet ready, then successful retry enables continuation${failsWithThrow ? " after throw" : ""}`, async () => {
-  const h = screenHarness({ nextPath: "/campaigns?create=1" }); const first = (button(h, "retry").props.onClick as () => Promise<void>)();
-  if (failsWithThrow) h.calls.initializations[0].reject(new Error(`Fixture outage ${secret}`)); else h.calls.initializations[0].resolve({ ok: false }); await first;
-  const failed = renderToStaticMarkup(h.render()); assert.ok(failed.includes(h.copy("unavailable"))); assert.ok(!failed.includes(h.copy("ready"))); assert.ok(!failed.includes(secret)); assert.equal(button(h, "continue"), undefined);
-  const second = (button(h, "retry").props.onClick as () => Promise<void>)(); h.calls.initializations[1].resolve({ ok: true, address }); await second;
-  const html = renderToStaticMarkup(h.render()); assert.ok(html.includes(h.copy("ready"))); assert.ok(html.includes(address)); assert.equal(button(h, "retry"), undefined);
-  (button(h, "continue").props.onClick as () => void)(); assert.deepEqual(h.calls.replaces, ["/campaigns?create=1"]);
+for (const failsWithThrow of [false, true]) test(`failed retry does not claim wallet ready, then a confirmed retry says so and continues${failsWithThrow ? " after throw" : ""}`, async () => {
+  const h = await afterFailedCheck({ nextPath: "/campaigns?create=1" }); const first = (button(h, "retry").props.onClick as () => Promise<void>)();
+  if (failsWithThrow) h.calls.initializations[1].reject(new Error(`Fixture outage ${secret}`)); else h.calls.initializations[1].resolve({ ok: false }); await first;
+  const failed = renderToStaticMarkup(h.render()); assert.ok(failed.includes(h.entry("Wallet setup is not confirmed yet"))); assert.ok(!failed.includes(secret));
+  assert.deepEqual(h.calls.toasts, []); assert.deepEqual(h.calls.replaces, []);
+  const second = (button(h, "retry").props.onClick as () => Promise<void>)(); h.calls.initializations[2].resolve({ ok: true, address }); await second;
+  // No extra step (source WalletSetup07): a toast says it, and the sign-in goes on to what was asked for.
+  assert.deepEqual(h.calls.toasts, [h.entry("Wallet ready")]); assert.deepEqual(h.calls.replaces, ["/campaigns?create=1"]);
+  assert.ok(!renderToStaticMarkup(h.render()).includes(address), "the wallet address is not a success screen");
 });
-for (const next of ["/send", "/campaigns?create=1", "/circles/tino-relief?tab=updates#latest"]) test(`sign-in and confirmed Continue preserve original destination${next}`, async () => {
-  const h = screenHarness({ nextPath: next }); const link = nodes(h.render()).find(node => typeof node.props.href === "string")!; assert.equal(link.props.href, `/signin?next=${encodeURIComponent(next)}`);
-  const save = (button(h, "retry").props.onClick as () => Promise<void>)(); h.calls.initializations[0].resolve({ ok: true, address }); await save;
-  (button(h, "continue").props.onClick as () => void)(); assert.deepEqual(h.calls.replaces, [next]);
+for (const next of ["/send", "/campaigns?create=1", "/circles/tino-relief?tab=updates#latest"]) test(`sign-in and confirmed setup preserve original destination${next}`, async () => {
+  const h = await afterFailedCheck({ nextPath: next }); const link = nodes(h.render()).find(node => typeof node.props.href === "string")!; assert.equal(link.props.href, `/signin?next=${encodeURIComponent(next)}`);
+  const save = (button(h, "retry").props.onClick as () => Promise<void>)(); h.calls.initializations[1].resolve({ ok: true, address }); await save;
+  assert.deepEqual(h.calls.replaces, [next]);
 });
 for (const next of ["https://evil.invalid", "//evil.invalid", "/\\evil.invalid", "/%5Cevil.invalid", "/%2F%2Fevil.invalid", "/%252F%252Fevil.invalid", "/wallet/setup", "/wallet/setup?next=/send", "/wallet/setup#again", "/wallet/setup/", "/x/../wallet/setup?next=/send", "/%77allet/setup"]) test(`setup rejects unsafe or self-target${JSON.stringify(next)}`, async () => {
-  const h = screenHarness({ nextPath: next }); const link = nodes(h.render()).find(node => typeof node.props.href === "string")!; assert.equal(link.props.href, "/signin?next=%2Fapp");
-  const save = (button(h, "retry").props.onClick as () => Promise<void>)(); h.calls.initializations[0].resolve({ ok: true, address }); await save;
-  (button(h, "continue").props.onClick as () => void)(); assert.deepEqual(h.calls.replaces, ["/app"]);
+  const h = await afterFailedCheck({ nextPath: next }); const link = nodes(h.render()).find(node => typeof node.props.href === "string")!; assert.equal(link.props.href, "/signin?next=%2Fapp");
+  const save = (button(h, "retry").props.onClick as () => Promise<void>)(); h.calls.initializations[1].resolve({ ok: true, address }); await save;
+  assert.deepEqual(h.calls.replaces, ["/app"]);
+  // The silent check is held to the same guard.
+  const quiet = screenHarness({ nextPath: next }); quiet.mount(); quiet.calls.initializations[0].resolve({ ok: true, address }); await flushScreen();
+  assert.deepEqual(quiet.calls.replaces, ["/app"]);
 });
-test("preview retry only forwards to source questions and never initializes a wallet", async () => {
-  const h = screenHarness({ preview: true });
+test("preview retry is disabled and never initializes a wallet", async () => {
+  const h = screenHarness({ preview: true }); h.mount();
+  assert.equal(h.calls.initializations.length, 0, "no silent check in local preview either");
+  assert.equal(button(h, "retry").props.disabled, true);
   await (button(h, "retry").props.onClick as () => Promise<void>)();
-  assert.equal(h.calls.initializations.length, 0); assert.deepEqual(h.calls.replaces, ["/heard"]);
-  assert.ok(renderToStaticMarkup(h.render()).includes("Wallet setup is not confirmed yet"));
+  assert.equal(h.calls.initializations.length, 0); assert.deepEqual(h.calls.replaces, []);
+  const html = renderToStaticMarkup(h.render()); assert.ok(html.includes("Wallet setup is not confirmed yet")); assert.ok(html.includes(h.copy("preview")));
 });
 for (const locale of LOCALES) test(`${locale}: initial, waiting, failed and ready copy stay localized`, async () => {
-  const h = screenHarness({ locale }); assert.ok(renderToStaticMarkup(h.render()).includes(h.copy("title")));
-  const save = (button(h, "retry").props.onClick as () => Promise<void>)(); assert.ok(renderToStaticMarkup(h.render()).includes(h.copy("waiting")));
-  h.calls.initializations[0].resolve({ ok: false }); await save; assert.ok(renderToStaticMarkup(h.render()).includes(h.copy("unavailable")));
-  const retry = (button(h, "retry").props.onClick as () => Promise<void>)(); h.calls.initializations[1].resolve({ ok: true, address }); await retry;
-  assert.ok(renderToStaticMarkup(h.render()).includes(h.copy("ready"))); assert.ok(renderToStaticMarkup(h.render()).includes(h.copy("testnet")));
+  const opening = screenHarness({ locale }); const calm = renderToStaticMarkup(opening.mount());
+  assert.ok(calm.includes(opening.entry("Finish wallet setup"))); assert.ok(calm.includes(opening.copy("waiting"))); assert.ok(calm.includes(opening.entry("Checking your wallet…")));
+  const h = await afterFailedCheck({ locale }); assert.ok(renderToStaticMarkup(h.render()).includes(h.entry("Wallet setup is not confirmed yet")));
+  const save = (button(h, "retry").props.onClick as () => Promise<void>)(); assert.ok(renderToStaticMarkup(h.render()).includes(h.entry("Checking your wallet…")));
+  h.calls.initializations[1].resolve({ ok: false }); await save; assert.ok(renderToStaticMarkup(h.render()).includes(h.entry("Wallet setup is not confirmed yet")));
+  const retry = (button(h, "retry").props.onClick as () => Promise<void>)(); h.calls.initializations[2].resolve({ ok: true, address }); await retry;
+  assert.deepEqual(h.calls.toasts, [h.entry("Wallet ready")]); assert.ok(renderToStaticMarkup(h.render()).includes(h.copy("signin")));
 });

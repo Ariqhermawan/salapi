@@ -1,0 +1,114 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { activeTab, routeEnter, routeRank, tabBarHidden } from "../lib/ui/app-tabs.ts";
+import { compareStamp } from "../lib/app-update.ts";
+import { SHELL_COPY, shellCopy } from "../lib/i18n/app-shell.ts";
+
+const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
+
+test("the tab bar leaves every task flow, cause page and receipt the source's `inFlow` names", () => {
+  const hidden = [
+    "/cause/v2-4", "/cause/v2-4/donate", "/create", "/create/live/9", "/donate/v2-4", "/donate/v2-4/review", "/donate/v2-4/success",
+    "/send", "/send/success/abc", "/receive", "/topup", "/topup/qris/pay", "/topup/success/abc", "/withdraw", "/withdraw/success/abc",
+    "/username", "/onboarding/username", "/you/verify", "/you/verify/preview/approved", "/you/kyc-tier", "/you/invite", "/signin",
+    "/wallet-setup", "/wallet/setup", "/heard", "/you/heard", "/vault/contribute", "/vault/success/abc", "/vaults/room", "/vaults/join",
+    "/arisan/new", "/arisan/join", "/arisan/funding", "/manage/v2-4/edit", "/manage/v2-4/release", "/manage/v2-4/updates/new",
+    `/activity/${"a".repeat(64)}.25791987282128897.payment`, "/vaults/sample/activity/a1", "/onboarding", "/offline", "/docs", "/circles/mei",
+  ];
+  for (const path of hidden) assert.equal(tabBarHidden(path, null, false), true, path);
+  const shown = ["/", "/app", "/causes", "/causes/medical", "/activity", "/notifications", "/learn", "/learn/fund", "/you", "/you/feedback",
+    "/settings/language", "/terms", "/privacy", "/manage", "/manage/v2-4", "/manage/v2-4/payout", "/vault", "/vaults", "/vaults/rooms/3",
+    "/arisan", "/arisan/7", "/organizer/jamamam", `/tx/${"a".repeat(64)}`, "/campaigns", "/saved"];
+  for (const path of shown) assert.equal(tabBarHidden(path, null, false), false, path);
+  assert.equal(tabBarHidden("/campaigns", new URLSearchParams("id=4"), false), true);
+  assert.equal(tabBarHidden("/vaults/rooms/3", null, true), true, "the preview's sample room pins its own bar");
+  // The per-screen CSS that used to hide the bar is gone: BottomNav owns the rule.
+  for (const path of ["../components/screens/CauseCreateLiveScreen.module.css", "../components/screens/PrototypeCreateCauseScreen.module.css", "../components/wallet/WalletKit.module.css"])
+    assert.doesNotMatch(read(path), /sl-tabbar/, path);
+});
+
+test("the scroller keeps a pinned bar's room once, and only while that bar is drawn", () => {
+  // The owner's report (4 Dec 2026): Create step 1 fit the phone yet scrolled, over 90 px kept for a tab bar it hides.
+  const main = read("../app/layout.tsx").match(/<main id="app-content"[^>]*>/)?.[0] ?? "";
+  assert.ok(main, "the shell's scroller");
+  assert.doesNotMatch(main, /\bpb-|padding/, "no bottom room on every screen");
+  const css = read("../app/globals.css");
+  assert.match(css, /\n\.sl-main \{ padding-bottom:env\(safe-area-inset-bottom,0px\); \}/);
+  assert.match(css, /\n:where\(\.sl-app-frame:has\(> \.sl-tabbar, \[data-dock\]\)\) > \.sl-main \{ padding-bottom:calc\(env\(safe-area-inset-bottom,0px\) \+ 90px\); \}/);
+  // Bars whose screens keep less than the bar's room are marked, so the shell keeps it for them.
+  for (const path of ["../components/UsernameOnboarding.tsx", "../components/screens/HeardScreen.tsx", "../components/VaultParts.tsx"])
+    assert.match(read(path), /createPortal\(<div className=\{styles\.(?:ctaBar|cta)\} data-dock>/, path);
+  // Create keeps its own 112 px for Continue, so its bar is not marked and the room is kept once.
+  assert.match(read("../components/screens/PrototypeCreateCauseScreen.module.css"), /\n\.screen \{[^}]*padding:16px 16px 112px;/);
+  assert.doesNotMatch(read("../components/screens/PrototypeCreateCauseScreen.tsx"), /data-dock/);
+  // Under the tab bar the shell already keeps the bar's room, so Notifications adds only its end space.
+  assert.match(read("../components/screens/NotificationsScreen.module.css"), /\n\.screen \{ min-height: 100%; padding: 0 16px 24px;/);
+});
+
+test("a pushed screen keeps its parent tab lit; no screen with the bar has nothing selected", () => {
+  const expected: Record<string, string> = {
+    "/": "/app", "/app": "/app", "/learn": "/app", "/learn/fund": "/app", "/docs": "/app", "/notifications": "/app", "/vault": "/app",
+    "/vaults": "/app", "/arisan/7": "/app", "/ngo/tulong": "/app", "/causes": "/causes", "/causes/medical": "/causes",
+    "/organizer/jamamam": "/causes", "/activity": "/activity", [`/tx/${"a".repeat(64)}`]: "/activity", "/you": "/you",
+    "/you/feedback": "/you", "/settings/language": "/you", "/terms": "/you", "/privacy": "/you", "/manage": "/you",
+    "/manage/v2-4/payout": "/you", "/saved": "/you", "/campaigns": "/create", "/no-such-page": "/app", "/r/JAM4X7QP": "/app",
+  };
+  for (const [path, tab] of Object.entries(expected)) assert.equal(activeTab(path), tab, path);
+});
+
+test("screen changes slide forward into deeper screens, back out of them, and fade between tabs", () => {
+  assert.equal(routeRank("/app"), 0);
+  assert.equal(routeRank("/you"), 0);
+  assert.equal(routeEnter("/you", "/settings/language"), "forward");
+  assert.equal(routeEnter("/settings/language", "/you"), "back");
+  assert.equal(routeEnter("/app", "/activity"), "fade");
+  assert.equal(routeEnter("/donate/v2-4/review", "/donate/v2-4/success"), "forward", "a success screen sits one deeper");
+  const route = read("../components/RouteMotion.tsx");
+  assert.match(route, /useRef<"forward" \| "back" \| "fade" \| undefined>\(undefined\)/, "nothing animates on a direct load");
+});
+
+test("the update check compares this build's stamp with the deployment's /version.json", () => {
+  const running = { version: "4.2.0 · abc1234", build: "dpl_old123" };
+  assert.equal(compareStamp(running, { version: "4.2.0 · abc1234", build: "dpl_old123" }), "none");
+  assert.equal(compareStamp(running, { version: "4.2.0 · def5678", build: "dpl_new456" }), "ready");
+  for (const bad of [null, "", {}, { build: 1, version: "4.2.0" }, { build: "<script>", version: "4.2.0" }, { build: "x".repeat(65), version: "4" }])
+    assert.equal(compareStamp(running, bad), "offline", JSON.stringify(bad));
+  const route = read("../app/version.json/route.ts");
+  assert.match(route, /Cache-Control": "no-store/);
+  assert.match(route, /appBuild\(\)/);
+  assert.match(read("../proxy.ts"), /version\\\\\.json\$/, "the public stamp skips the session refresh");
+  // The You row asks the server; it never claims "up to date" without a check.
+  const settings = read("../components/screens/SettingsScreen.tsx");
+  assert.match(settings, /appUpdate\.check\(\)/);
+  assert.doesNotMatch(settings, /4\.2\.0 · \$\{c\.upToDate\}|setUpdateMessage\(c\.salapiUpToDate\)/);
+});
+
+test("offline, update and not-found lines exist in all four languages", () => {
+  for (const [en, row] of Object.entries(SHELL_COPY)) {
+    assert.equal(row.length, 3, en);
+    const holes = (value: string) => [...value.matchAll(/\{(\w+)\}/g)].map(match => match[1]).sort().join(",");
+    for (const text of row) { assert.ok(text.trim().length > 0, en); assert.equal(holes(text), holes(en), `${en} → ${text}`); }
+  }
+  assert.equal(shellCopy("tl", "You're offline"), "Offline ka");
+  assert.equal(shellCopy("id", "Updated to version {version}", { version: "4.2.0" }), "Diperbarui ke versi 4.2.0");
+  assert.match(read("../app/not-found.tsx"), /NotFoundScreen/, "an unknown path gets the translated page, not Next's English default");
+});
+
+test("the shell mounts the offline screen, the update strip and the top fade in the phone frame", () => {
+  const layout = read("../app/layout.tsx");
+  for (const part of ["<TopFade />", "<UpdateStrip stamp=", "<OfflineOverlay />"]) assert.ok(layout.includes(part), part);
+  const shell = read("../components/AppShell.tsx");
+  assert.match(shell, /role="alertdialog"/);
+  assert.match(shell, /Still offline\. Check your connection\./);
+  assert.match(shell, /pathname === "\/app" \|\| pathname === "\/"/, "the update strip shows on Home only");
+  const css = read("../app/globals.css");
+  assert.match(css, /\.sl-tabbar \{[^}]*background:var\(--sl-nav-fill\)/, "the tab bar's glass has its tint");
+  assert.match(css, /--sl-nav-fill: #ffffffd9;/, "85% white in Light");
+  assert.match(css, /--sl-nav-fill: #1c1c1ce0;/, "the card colour at 88% in Dark");
+  // Hover only where a pointer hovers (DESIGN.md "Motion").
+  const outside = css.replace(/@media \(hover:hover\) and \(pointer:fine\) \{[\s\S]*?\n\}/g, "").replace(/@media \(hover: hover\) and \(pointer: fine\) \{[\s\S]*?\n  \}/g, "");
+  assert.doesNotMatch(outside, /:hover/);
+  assert.match(css, /\.sl-btn:active:not\(:disabled\) \{ scale:\.96; \}/);
+  assert.match(css, /\.sl-row\[role=button\]:active \{ opacity:\.7; \}/);
+});

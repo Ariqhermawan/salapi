@@ -12,6 +12,18 @@
 //      app/layout.tsx forces dynamic rendering (connection()) so the nonce is
 //      always present.
 //
+// With NEXT_PUBLIC_GOOGLE_WEB_CLIENT_ID set, the pages that render the Google
+// Identity Services button (Sign in, and Home's guest card) also allow exactly the
+// GIS origins Google lists (script, frame, connect, style under
+// accounts.google.com/gsi) and send Cross-Origin-Opener-Policy:
+// same-origin-allow-popups so its popup can report back. Every other page, the
+// admin host, and every page when the variable is unset, keep today's policy.
+// /auth/google/callback (Salapi's own Google button returns there, holding the ID
+// token for a moment) sends the same COOP: arriving from accounts.google.com puts it
+// in its own browsing context group, and it reports back over BroadcastChannel.
+//
+// The public account photo routes (/api/public/account-photo/<key>, /api/public/account-photos) skip both jobs.
+//
 // CSP is applied conditionally (shouldSetCsp): NOT to /landing (a static file in
 // public/ whose two inline scripts cannot be nonced — it keeps the 'unsafe-inline'
 // CSP from next.config.ts), NOT to /api (no HTML), and NOT to static assets.
@@ -22,11 +34,24 @@ import { NextResponse, type NextRequest } from "next/server";
 import { createServerClient } from "@supabase/ssr";
 import { SUPABASE_URL, SUPABASE_ANON, supabaseConfigured } from "@/lib/supabase/env";
 import { isLocalPreview } from "@/lib/local-preview";
-import { adminHostRoute, hostHeaderName } from "@/lib/admin-host";
+import { adminHostRoute, hostHeaderName, isAdminHost } from "@/lib/admin-host";
+import { googleWebClientId } from "@/lib/auth/google-identity";
 
-function buildCsp(nonce: string, pathname = ""): string {
+// Every app page on the app host gets the GIS sources once on-page Google sign-in is configured. Next.js moves between
+// pages without reloading the document, and the browser keeps the CSP of the document it first loaded: opening Sign in
+// from You (or any page) must still let Google's FedCM, script, button frame and styles through.
+// The development and CI E2E servers have no client id; the Google sign-in harness (`salapi_e2e_google=1`,
+// lib/server/e2eHarness) gets production's headers instead, so the E2E specs run under the real COOP and CSP. Never
+// in production: neither variable is set there, and the cookie alone does nothing.
+function googleSignInPage(_pathname: string, adminHost: boolean, harnessCookie = false): boolean {
+  const harness = harnessCookie && (process.env.NODE_ENV === "development" || process.env.SALAPI_E2E_HARNESS === "1");
+  return !adminHost && (googleWebClientId() !== "" || harness);
+}
+
+function buildCsp(nonce: string, pathname = "", googleSignIn = false): string {
   const isDev = process.env.NODE_ENV === "development";
   const isKycRoute = pathname === "/you/kyc-tier";
+  const gis = (source: string) => googleSignIn ? ` https://accounts.google.com/gsi/${source}` : "";
   // Permit only the configured storage origin, not every Supabase tenant.
   // URL parsing keeps credentials/paths/query text out of the CSP source list.
   let storageOrigin = "";
@@ -45,17 +70,17 @@ function buildCsp(nonce: string, pathname = ""): string {
     "object-src 'none'",
     // Allow the live app handset on our same-origin landing page only.
     "frame-ancestors 'self'",
-    isKycRoute ? "frame-src https://api.sumsub.com" : "frame-src 'none'",
+    isKycRoute ? `frame-src https://api.sumsub.com${gis("")}` : googleSignIn ? "frame-src https://accounts.google.com/gsi/" : "frame-src 'none'",
     "form-action 'self'",
     // 'strict-dynamic' lets the nonce'd Next bootstrap load the app bundles;
     // 'self' is the fallback for browsers without strict-dynamic. 'unsafe-eval'
     // is dev-only (React's error overlay uses eval); production never gets it,
     // matching the previous policy.
-    `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${isDev ? " 'unsafe-eval'" : ""}`,
-    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+    `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${gis("client")}${isDev ? " 'unsafe-eval'" : ""}`,
+    `style-src 'self' 'unsafe-inline' https://fonts.googleapis.com${gis("style")}`,
     `img-src 'self' data: blob: https://googleusercontent.com https://*.googleusercontent.com${storageOrigin ? " " + storageOrigin : ""}`,
     "font-src 'self' https://fonts.gstatic.com",
-    `connect-src 'self' https://*.supabase.co wss://*.supabase.co https://*.stellar.org https://stellar.expert${isKycRoute ? " https://api.sumsub.com" : ""}${localApiOrigin ? " " + localApiOrigin : ""}`,
+    `connect-src 'self' https://*.supabase.co wss://*.supabase.co https://*.stellar.org https://stellar.expert${isKycRoute ? " https://api.sumsub.com" : ""}${gis("")}${localApiOrigin ? " " + localApiOrigin : ""}`,
     "worker-src 'self' blob:",
     "manifest-src 'self'",
   ].join("; ");
@@ -83,12 +108,17 @@ export async function proxy(request: NextRequest) {
     && request.nextUrl.pathname === "/"
     && adminRoute !== "admin";
   if (/^\/landing(?:\/|$)/.test(request.nextUrl.pathname) || isProductionLandingRoot) return NextResponse.next();
+  // Public account photos (the image and the batch lookup) read no cookie and render no HTML: no session refresh (an
+  // Auth round trip in front of every avatar, even one the edge has cached) and no CSP.
+  if (/^\/api\/public\/account-photo(?:s$|\/)/.test(request.nextUrl.pathname)) return NextResponse.next();
 
   const wantsCsp = shouldSetCsp(request.nextUrl.pathname);
+  const googleSignIn = wantsCsp && googleSignInPage(request.nextUrl.pathname, isAdminHost(hostHeaderName(request.headers.get("host"))),
+    request.cookies?.get("salapi_e2e_google")?.value === "1");
   const nonce = wantsCsp
     ? Buffer.from(crypto.randomUUID()).toString("base64")
     : "";
-  const csp = wantsCsp ? buildCsp(nonce, request.nextUrl.pathname) : "";
+  const csp = wantsCsp ? buildCsp(nonce, request.nextUrl.pathname, googleSignIn) : "";
 
   // Headers forwarded to the renderer. Carry the nonce + CSP so Next can stamp
   // the nonce onto its <script> tags during SSR.
@@ -105,6 +135,11 @@ export async function proxy(request: NextRequest) {
         ? 'camera=(self "https://api.sumsub.com"), microphone=(self "https://api.sumsub.com"), geolocation=()'
         : "camera=(), microphone=(), geolocation=()");
     }
+    // The GIS popup (browsers without FedCM) must be able to reach this page; never "same-origin" here. The callback
+    // of Salapi's own Google popup keeps it too: it holds a reusable ID token for a moment, so it must not share a
+    // browsing context group with whoever opened Google. That cuts the popup off from Sign in, which hears it over
+    // BroadcastChannel and the stored result instead (lib/auth/google-own-domain).
+    if (googleSignIn) res.headers.set("Cross-Origin-Opener-Policy", "same-origin-allow-popups");
     return res;
   };
   const forward = () => {
@@ -173,6 +208,6 @@ export const config = {
     // service worker serves its own inline offline HTML, never the /offline
     // route), so it gets the nonce CSP like every other page. CSP is further
     // narrowed per-request by shouldSetCsp(); session refresh runs on the rest.
-    "/((?!_next/static|_next/image|favicon\\.ico$|manifest\\.webmanifest$|sw\\.js$|icon\\.svg$|icon-maskable\\.svg$).*)",
+    "/((?!_next/static|_next/image|favicon\\.ico$|manifest\\.webmanifest$|sw\\.js$|icon\\.svg$|icon-maskable\\.svg$|version\\.json$).*)",
   ],
 };

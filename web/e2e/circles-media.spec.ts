@@ -4,6 +4,10 @@ import { HOME_CATALOG_NOW, homeCause, mockHomeCauses } from "./helpers/home-camp
 // Candidate UI coverage. Guest contexts only; all mutation HTTP methods are
 // intercepted. No auth session, signup, transfer, campaign or database write.
 // Expected to run against an approved candidate Preview, not an older release.
+// Owner decision, 2 Dec 2026: the Circles example screens render only in
+// local preview (build and runner both set NEXT_PUBLIC_LOCAL_PREVIEW=1).
+const CIRCLES_PREVIEW = process.env.NEXT_PUBLIC_LOCAL_PREVIEW === "1";
+const CIRCLES_CLOSED = "The Circles examples render only in local preview";
 test.use({ serviceWorkers: "block" });
 test.beforeEach(async ({ page }) => {
   await page.route("**/*", async route => {
@@ -16,6 +20,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 test("a cold gallery waits for real React handlers and the first permitted Next click changes the photo", async ({ page }) => {
+  test.skip(!CIRCLES_PREVIEW, CIRCLES_CLOSED);
   await page.setViewportSize({ width: 390, height: 844 });
   let release!: () => void;
   const gate = new Promise<void>(resolve => { release = resolve; });
@@ -54,6 +59,7 @@ async function noHorizontalOverflow(page: Page) {
 }
 
 for (const width of [320, 390, 1280]) test(`gallery and fictional donor feed are usable at ${width}px`, async ({ page }) => {
+  test.skip(!CIRCLES_PREVIEW, CIRCLES_CLOSED);
   await page.setViewportSize({ width, height: width === 1280 ? 800 : 844 });
   await page.goto("/circles/tino-relief", { waitUntil: "domcontentloaded", timeout: 45000 });
   const gallery = page.getByRole("region", { name: "Fictional cause photo gallery", exact: true });
@@ -97,6 +103,7 @@ for (const width of [320, 390, 1280]) test(`gallery and fictional donor feed are
 });
 
 test("organizer identities show a fictional individual portrait or NGO logo with disclaimers", async ({ page }) => {
+  test.skip(!CIRCLES_PREVIEW, CIRCLES_CLOSED);
   for (const [cause, expectedPath] of [["tino-relief", /face-1\.png/], ["cats-recovery", /organizers(?:%2F|\/)paws-home\.svg/]] as const) {
     await page.goto(`/circles/${cause}/organizer`, { waitUntil: "domcontentloaded", timeout: 45000 });
     const identity = page.locator('section[aria-labelledby="organizer-name"]');
@@ -123,9 +130,9 @@ test("Home ranks open verified causes and uses category art only when the cover 
   const causes = home.locator('section[aria-labelledby="prototype-home-causes"]');
   const cards = causes.getByTestId("home-cause-pick");
   await expect(cards).toHaveCount(2);
-  await expect(cards.nth(0)).toHaveAttribute("href", "/cause-v1/7");
+  await expect(cards.nth(0)).toHaveAttribute("data-cause-href", "/cause-v1/7");
   await expect(cards.nth(0).locator("img")).toHaveAttribute("src", cover);
-  await expect(cards.nth(1)).toHaveAttribute("href", "/cause-v1/9");
+  await expect(cards.nth(1)).toHaveAttribute("data-cause-href", "/cause-v1/9");
   await expect(cards.nth(1)).toHaveAttribute("data-photo", "none");
   await expect(cards.nth(1).locator("img")).toHaveAttribute("src", "/prototype-causes/cat-medical.png");
   await expect(causes).not.toContainText("Fully funded cause");

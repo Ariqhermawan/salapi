@@ -5,6 +5,7 @@ import { assertLocalArisanFixtureTarget, isLocalArisanFixtureTarget } from "./he
 // No invite lookup, membership, signer, or financial action is submitted.
 test("invite input waits for hydration and retains the first accepted code", async ({ page, baseURL }, testInfo) => {
   test.skip(!isLocalArisanFixtureTarget(baseURL), "Isolated hydration QA must not target a live deployment");
+  test.skip(process.env.NEXT_PUBLIC_LOCAL_PREVIEW !== "1", "Arisan is closed to new rooms in production (owner, 3 Dec 2026)");
   assertLocalArisanFixtureTarget(baseURL);
   await page.setViewportSize({ width: 390, height: 844 });
   let release!: () => void;
@@ -27,13 +28,14 @@ test("invite input waits for hydration and retains the first accepted code", asy
   });
   try {
     await page.goto("/arisan/join", { waitUntil: "commit" });
-    const input = page.locator('input[placeholder="FAM234"]');
+    const input = page.locator('#room-code');
     await expect(input).toBeVisible();
     await expect.poll(() => heldScripts).toBeGreaterThan(0);
     // This is the critical old-build failure: SSR previously exposed an enabled
     // field whose input events could be lost before the handlers were installed.
     await expect(input).toBeDisabled();
-    await expect(page.getByRole("button", { name: "Continue", exact: true })).toBeDisabled();
+    // The pinned Continue bar mounts with the client (source CtaBar portal): never an enabled control before hydration.
+    await expect(page.getByRole("button", { name: "Continue", exact: true, disabled: false })).toHaveCount(0);
     const serverInputStyle = await input.getAttribute("style");
     // Playwright's default caret hiding rewrites input inline styles. Before
     // hydration that would introduce a synthetic React attribute mismatch.

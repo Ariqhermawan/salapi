@@ -9,6 +9,11 @@ import ts from "typescript";
 import { parse, type Declaration, type Rule } from "postcss";
 import { LOCALES, type Locale } from "../lib/i18n/config.ts";
 import { homeCopy } from "../lib/i18n/revamp-home.ts";
+import { entryCopy } from "../lib/i18n/home-entry.ts";
+import { formatXlmDisplay } from "../lib/format-stroops-display.ts";
+import { arisanAvailability } from "../lib/arisan-availability.ts";
+
+const homeToasts: string[] = [];
 
 type LiveData = {
   guest: boolean;
@@ -37,6 +42,7 @@ function render(locale: Locale, liveData?: LiveData) {
     require(name: string) {
       if (name === "react") return React;
       if (name === "react/jsx-runtime") return jsxRuntime;
+      if (name === "react-dom") return { createPortal: (node: unknown) => node };
       if (name === "next/link") return { default: ({ href, children, ...props }: Record<string, unknown>) => React.createElement("a", { href, ...props }, children as React.ReactNode) };
       if (name === "next/image") return { default: (props: Record<string, unknown>) => {
         const { src, alt, width, height, fill, priority, sizes, ...imageProps } = props;
@@ -50,6 +56,9 @@ function render(locale: Locale, liveData?: LiveData) {
       if (name === "@/lib/home-campaigns") return { openHomeCauses: () => [] };
       if (name === "@/components/I18nProvider") return { useT: () => ({ locale }) };
       if (name === "@/lib/i18n/revamp-home") return { homeCopy };
+      if (name === "@/lib/i18n/home-entry") return { entryCopy };
+      if (name === "@/lib/entry-toast") return { showToast: (text: string) => homeToasts.push(text) };
+      if (name === "@/lib/format-stroops-display") return { formatXlmDisplay };
       if (name === "@/lib/home-fit") return { homeFit: () => ({ tier: "full", zoom: 1 }), homeGreetingWraps: () => false };
       if (name === "@/components/MarketPricesProvider") return { useMarketPrices: () => ({ prices: { status: "unavailable" } }) };
       if (name === "@/lib/market-prices") return {
@@ -59,7 +68,9 @@ function render(locale: Locale, liveData?: LiveData) {
       };
       if (name === "@/components/HomeDonationTicker") return { default: () => React.createElement("div") };
       if (name === "@/components/HomeCausePicks") return { default: () => React.createElement("div") };
+      if (name === "@/components/GoogleSignIn") return { default: () => null, googleSignInConfig: () => null };
       if (name === "./PrototypeHomeScreen.module.css") return { default: new Proxy({}, { get: (_target, key) => String(key) }) };
+      if (name === "@/lib/arisan-availability") return arisanAvailability(true);
       throw new Error(`Unexpected Home dependency: ${name}`);
     },
   });

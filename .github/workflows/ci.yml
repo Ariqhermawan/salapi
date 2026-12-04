@@ -88,8 +88,14 @@ jobs:
       - name: D1 transaction confirmation and signer checks
         run: npm run test:week1-d1
 
+      - name: D2 Stellar federation and muxed contract receipts
+        run: npm run test:week2-d2
+
       - name: Disaster Vault amounts, signer rules and v4 UI guards
         run: npm run test:disaster
+
+      - name: USDC deploy tooling argument validation, read-back checks and dry-run guards
+        run: npm run test:usdc-deploy
 
       - name: D4 exact split, configuration and proof validation
         run: npm run test:campaign
@@ -109,6 +115,12 @@ jobs:
       - name: Revamp parity, four-language UI, storage failures and submission guards
         run: npm run test:revamp
 
+      - name: Home fit on short phones
+        run: npm run test:home-fit
+
+      - name: Landing figures from Testnet and the landing's page bar
+        run: npm run test:landing
+
       - name: Exact transfer recipient lookup and authenticated preview identity guards
         run: node --experimental-strip-types --test scripts/transfer-recipient.test.mts
 
@@ -117,6 +129,9 @@ jobs:
 
       - name: Sign-out failure, retry and duplicate-request guards
         run: npm run test:signout
+
+      - name: On-page Google sign-in nonce, post-login parity with the OAuth callback and GIS CSP
+        run: npm run test:google-signin
 
       - name: Profile loading, verified identity and stale response guards
         run: npm run test:profile
@@ -141,6 +156,9 @@ jobs:
 
       - name: CoinGecko quote validation, credential omission and market display guards
         run: npm run test:market
+
+      - name: USDC exact amounts, the two-balance spend rule and the private balance read
+        run: npm run test:usdc
 
       - name: Admin panel user-ID gate, account segments and escaped HTML
         run: npm run test:admin
@@ -182,8 +200,9 @@ jobs:
           appendFileSync(process.env.GITHUB_ENV, `SALAPI_DEMO_PUBLIC=${kp.publicKey()}\nSALAPI_DEMO_SECRET=${kp.secret()}\n`);
           NODE
 
-      - name: Install Playwright browser
-        run: npx playwright install --with-deps chromium
+      # WebKit runs the iPhone 15 (same-tab redirect) and desktop Safari (popup) specs for Salapi's own Google button.
+      - name: Install Playwright browsers
+        run: npx playwright install --with-deps chromium webkit
 
       - name: Build production bundle
         run: npm run build

@@ -24,7 +24,7 @@ const createInput = { contractId: contract, expectedViewer: caller,
 type Core = { status?: string; memberCount?: number; members?: string[]; paid?: bigint[];
   deadline?: number; mode?: string; share?: bigint; code?: string; host?: string; round?: number;
   firstKocok?: number; pooled?: bigint; fullyFundedCount?: number; name?: string };
-type Options = { preview?: boolean; env?: string; scheduled?: boolean; scheduledEnv?: string; scheduledOnly?: unknown;
+type Options = { preview?: boolean; arisanOpen?: boolean; env?: string; scheduled?: boolean; scheduledEnv?: string; scheduledOnly?: unknown;
   scheduleReadThrows?: boolean; intervalDays?: number; scheduleVersion?: number; legacyEnv?: string; auth?: boolean; authSequence?: boolean[];
   viewer?: string; signerViewer?: string; signerDemo?: boolean; signerThrows?: boolean; infoToken?: string;
   infoVersion?: number; readThrows?: boolean; cores?: Core[]; core?: Core; resolvedIds?: number[];
@@ -45,7 +45,7 @@ function setup(options: Options = {}) {
     "@/lib/arisan-funding": domain,
     "@/lib/arisan-funding-fees": feePolicy,
     "@/lib/arisan-list": { arisanRoomPage },
-    "@/lib/local-preview": { isLocalPreview: options.preview ?? false },
+    "@/lib/local-preview": { isLocalPreview: options.preview ?? false, arisanNewRoomsOpen: options.arisanOpen ?? true },
     "@/lib/server/arisanAuthorization": { authenticatedArisanWallet: async () => {
       const index = calls.auth++;
       const authorized = options.authSequence?.[Math.min(index, options.authSequence.length - 1)] ?? options.auth ?? true;
@@ -253,6 +253,20 @@ test("join reserves membership only and never includes a payment amount", async 
   const { api, calls } = setup(); assert.equal((await api.fundingJoin(review)).ok, true);
   assert.equal(calls.signers, 1); assert.equal(calls.core, 2); assert.equal(calls.sends[0].method, "join_room");
   assert.deepEqual(Array.from(calls.sends[0].args), [1, "FAM234", caller]);
+});
+test("production takes no new installment rooms or members, and leaves deposits to existing rooms open", async () => {
+  const { api, calls } = setup({ arisanOpen: false });
+  for (const result of [await api.fundingCreate(createInput), await api.fundingJoin(review)] as { ok: boolean; error?: string; code?: string }[]) {
+    assert.equal(result.ok, false);
+    assert.equal(result.code, "arisan-closed");
+    assert.equal(result.error, "Arisan is closed to new rooms for now. Existing rooms stay open to their members.");
+  }
+  assert.equal(calls.signers, 0); assert.equal(calls.sends.length, 0);
+  const source = readFileSync(new URL("../app/arisan-funding-actions.ts", import.meta.url), "utf8");
+  for (const kept of ["fundingDeposit", "fundingLeave", "fundingCancel", "fundingStart", "fundingCommit", "fundingReveal", "fundingFinalize", "fundingRecoverCreate"]) {
+    const body = source.slice(source.indexOf(`export async function ${kept}(`)).split("\nexport ")[0];
+    assert.doesNotMatch(body, /FUNDING_NEW_ROOMS_CLOSED/, `${kept} stays open for existing rooms`);
+  }
 });
 test("join rejects exact-deadline, full, already-member or legacy-mode rooms before signer", async () => {
   for (const core of [{ deadline: now }, { members: [caller] }, { members: [other, third, caller] }, { mode: "LegacyFull" }]) {
@@ -484,7 +498,7 @@ test("confirmed create with unreadable room remains retry-locked even after RPC 
       require(name: string) { assert.ok(name in dependencies, `Unexpected dependency ${name}`); return dependencies[name]; } });
     return sandboxModule.exports;
   }
-  const preview = { isLocalPreview: false };
+  const preview = { isLocalPreview: false, arisanNewRoomsOpen: true };
   const helper = load("../lib/ui/unresolved-submission.ts", { "../local-preview": preview });
   type Guard = { locked: boolean; run(action: () => Promise<Record<string, unknown>>): Promise<unknown>;
     check(): Promise<boolean>; clearVerified(hash: string): boolean };

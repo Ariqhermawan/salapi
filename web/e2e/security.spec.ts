@@ -26,6 +26,43 @@ test("security headers + CSP present on /", async ({ request, baseURL }) => {
   expect(csp).toContain("connect-src 'self' https://*.supabase.co");
 });
 
+// On-page Google sign-in (NEXT_PUBLIC_GOOGLE_WEB_CLIENT_ID): every app page gets Google's exact sources and a
+// popup-safe opener policy (soft navigation keeps the first document's CSP); unset, Sign in keeps today's policy. Nothing else loosens either way.
+test("Sign in allows exactly the GIS origins when enabled and never sends COOP same-origin", async ({ request }) => {
+  const directive = (csp: string, name: string) => csp.split("; ").find(source => source.startsWith(name + " ")) ?? "";
+  const signin = await request.get("/signin");
+  const h = signin.headers();
+  const csp = h["content-security-policy"] ?? "";
+  expect(h["cross-origin-opener-policy"] ?? "").not.toBe("same-origin");
+  expect(directive(csp, "connect-src")).toContain("'self' https://*.supabase.co");
+  expect(csp).toContain("frame-ancestors 'self'");
+  expect(csp).toContain("object-src 'none'");
+  expect(directive(csp, "script-src")).not.toContain("unsafe-inline");
+  if (csp.includes("accounts.google.com")) {
+    expect(directive(csp, "script-src")).toMatch(/ https:\/\/accounts\.google\.com\/gsi\/client(?: |$)/);
+    expect(directive(csp, "frame-src")).toBe("frame-src https://accounts.google.com/gsi/");
+    expect(directive(csp, "connect-src")).toContain(" https://accounts.google.com/gsi/");
+    expect(directive(csp, "style-src")).toContain(" https://accounts.google.com/gsi/style");
+    expect(h["cross-origin-opener-policy"]).toBe("same-origin-allow-popups");
+  } else {
+    expect(directive(csp, "frame-src")).toBe("frame-src 'none'");
+    expect(h["cross-origin-opener-policy"]).toBeUndefined();
+  }
+  // Next.js keeps the first document's CSP across page changes, so every app page carries the same Google sources.
+  // /auth/google/callback (Salapi's own Google button) holds the ID token for a moment: it keeps the COOP too.
+  for (const path of ["/learn", "/terms", "/you", "/auth/google/callback"]) {
+    const other = await request.get(path);
+    const otherCsp = other.headers()["content-security-policy"] ?? "";
+    if (csp.includes("accounts.google.com")) {
+      expect(directive(otherCsp, "connect-src"), path).toContain(" https://accounts.google.com/gsi/");
+      expect(other.headers()["cross-origin-opener-policy"], path).toBe("same-origin-allow-popups");
+    } else {
+      expect(otherCsp, path).not.toContain("accounts.google.com");
+      expect(other.headers()["cross-origin-opener-policy"], path).toBeUndefined();
+    }
+  }
+});
+
 test("landing separates the still hero handset from the interactive app page", async ({ page, request, baseURL }) => {
   const landing = await request.get(`${baseURL!}/landing`);
   const landingHeaders = landing.headers();
@@ -38,12 +75,14 @@ test("landing separates the still hero handset from the interactive app page", a
   const pages = page.getByRole("navigation", { name: "Pages", exact: true });
   await expect(page.locator(".lp-try")).toHaveCount(0);
   await expect(pages.getByRole("link", { name: "Home", exact: true })).toHaveAttribute("aria-current", "page");
-  await expect(page.locator(".lp-lang")).toBeVisible();
-  await expect(page.locator('iframe[title="Interactive Salapi app preview"]')).toHaveAttribute("src", "/app");
+  // From 1280 wide the hero's switch leaves the bar and stands beside the hand, at the figures' end.
+  await expect(page.locator(".lp-bar .lp-lang")).toBeHidden();
+  await expect(page.locator(".lp-stats .lp-lang")).toBeVisible();
+  await expect(page.locator('iframe[title="Interactive Salapi app preview"]')).toHaveAttribute("src", "/app", { timeout: 12000 });
   await expect(page.locator(".device")).toHaveAttribute("inert", "");
   const app = page.frameLocator('iframe[title="Interactive Salapi app preview"]');
   await expect(app.locator(".sl-app-frame")).toBeVisible({ timeout: 20000 });
-  await expect(app.locator("html")).toHaveAttribute("data-landing-embed", "true", { timeout: 20000 });
+  await expect(app.locator("html")).toHaveAttribute("data-landing-embed", "framed", { timeout: 20000 });
   await expect(app.locator(".sl-prototype-statusbar")).toHaveCSS("display", "flex");
   const frameFit = await page.locator(".phone").evaluate(screen => {
     const frame = screen.querySelector<HTMLIFrameElement>("iframe.live-app")!;
@@ -60,7 +99,7 @@ test("landing separates the still hero handset from the interactive app page", a
   await expect(page.locator("html")).toHaveAttribute("data-lp", "app");
   await expect(page.locator(".device")).not.toHaveAttribute("inert", "");
   await expect(app.getByRole("heading", { name: "Welcome to Salapi" })).toBeVisible({ timeout: 20000 });
-  const languages = page.locator(".lp-lang");
+  const languages = page.locator(".lp-bar .lp-lang");
   for (const [name, lang] of [["Bahasa Indonesia", "id"], ["Filipino", "tl"], ["English", "en"]]) {
     const choice = languages.getByRole("button", { name, exact: true });
     await choice.click();
@@ -114,7 +153,8 @@ test("mobile landing routes to the visible interactive handset", async ({ page }
   await expect(page.locator(".lp-try")).toHaveCount(0);
   await expect(page.locator(".device-slot")).toHaveCSS("display", "none");
   await expect(page.locator(".lp-bar")).toBeVisible();
-  await expect(page.locator(".lp-lang")).toBeVisible();
+  await expect(page.locator(".lp-bar .lp-lang")).toBeVisible();
+  await expect(page.locator(".lp-stats .lp-lang")).toBeHidden();
   await expect(pages.getByRole("link", { name: "Try the App", exact: true })).toBeVisible();
   await expect(page.locator('iframe[title="Interactive Salapi app preview"]')).not.toBeVisible();
 
@@ -126,8 +166,13 @@ test("mobile landing routes to the visible interactive handset", async ({ page }
   const app = page.frameLocator('iframe[title="Interactive Salapi app preview"]');
   await expect(app.locator(".sl-app-frame")).toBeVisible({ timeout: 20000 });
   await expect(app.locator("html")).toHaveAttribute("data-theme", "light");
-  await expect(app.locator("html")).toHaveAttribute("data-landing-embed", "true", { timeout: 20000 });
-  await expect(app.locator(".sl-prototype-statusbar")).toHaveCSS("display", "flex");
+  await expect(app.locator("html")).toHaveAttribute("data-landing-embed", "fullscreen", { timeout: 20000 });
+  await expect(app.locator(".sl-prototype-statusbar")).toBeHidden();
+  await expect(app.locator(".sl-preview-island")).toBeHidden();
+  await expect(app.locator(".sl-preview-status-spacer")).toHaveCSS("height", "0px");
+  // No drawn device on a phone: no home indicator, and the tab bar keeps its own place (not lifted for one).
+  await expect(app.locator(".sl-preview-home-indicator")).toBeHidden();
+  await expect(app.locator(".sl-tabbar")).toHaveCSS("bottom", "12px");
   await app.getByRole("navigation", { name: "Main navigation", exact: true }).getByRole("button", { name: "Donate", exact: true }).click();
   await expect(app.getByRole("heading", { name: "Causes", exact: true })).toBeVisible({ timeout: 20000 });
   await app.getByRole("navigation", { name: "Main navigation", exact: true }).getByRole("button", { name: "Home", exact: true }).click();

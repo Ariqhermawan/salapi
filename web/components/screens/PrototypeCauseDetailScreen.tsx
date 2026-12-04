@@ -209,7 +209,7 @@ export default function PrototypeCauseDetailScreen({ id, initialTab = "Story", i
       <section className={styles.funding} aria-label="Cause funding">
         <div className={styles.amountLine}><span><strong>≈ {money(cause.raised)} USDC</strong> raised</span><span>of {money(cause.target)} USDC</span></div>
         <Progress cause={cause} />
-        <p>{days && <span>{days}</span>}{days && cause.donors ? <span aria-hidden="true"> · </span> : null}{cause.donors > 0 ? <span>{cause.donors} donors</span> : <span>No donors yet</span>}</p>
+        <p>{days && <span>{days}</span>}{days && cause.donors ? <span aria-hidden="true"> · </span> : null}{cause.donors > 0 ? <span>{cause.donors} {cause.donors === 1 ? "donor" : "donors"}</span> : <span>No donors yet</span>}</p>
         {cause.stages?.length && cause.status === "Funding" ? <p className={styles.stageFundingNote}>{statusCopy}</p> : null}
         {cause.status !== "Funding" && cause.status !== "Paused" ? <div className={styles.statusLine}><StatusPill cause={cause} /><span>{statusCopy}</span></div> : null}
       </section>
@@ -285,13 +285,13 @@ export default function PrototypeCauseDetailScreen({ id, initialTab = "Story", i
         {canRate && <button className={styles.rateButton} type="button" onClick={() => setRatingOpen(true)}><Star size={18} weight="fill" />Rate this cause</button>}
       </section>}
 
-      <p className={styles.powered}>Powered by <Image src="/stellar.png" width={63} height={18} alt="Stellar" /></p>
+      <p className={styles.powered}>Powered by <Image src="/stellar.png" width={63} height={18} alt="Stellar" unoptimized /></p>
     </div>
 
     {layer ? createPortal(<div className={styles.actionBar}>
       <button type="button" className={styles.saveButton} aria-label={saved ? "Remove from saved causes" : "Save this cause"} aria-pressed={saved} onClick={toggleSaved}><BookmarkSimple size={20} weight={saved ? "fill" : "regular"} /></button>
       <button type="button" className={styles.shareButton} onClick={() => void share()}>{copied ? "Copied" : "Share"}</button>
-      {isExample && (!isLocalPreview || !finished) && <Link href={isLocalPreview ? `/donate/${id}` : "/campaigns?mode=testnet"} className={styles.donateButton} aria-disabled={(isLocalPreview && cause.status === "Paused") || undefined} onClick={isLocalPreview && cause.status === "Paused" ? event => event.preventDefault() : undefined}>{isLocalPreview ? "Preview donation" : "See Testnet causes"} <span>›</span></Link>}
+      {isExample && (!isLocalPreview || !finished) && <Link href={isLocalPreview ? `/donate/${id}` : "/causes"} className={styles.donateButton} aria-disabled={(isLocalPreview && cause.status === "Paused") || undefined} onClick={isLocalPreview && cause.status === "Paused" ? event => event.preventDefault() : undefined}>{isLocalPreview ? "Preview donation" : "Browse causes"} <span>›</span></Link>}
       {cause.status === "Paused" && <p>Donations are paused.</p>}
     </div>, layer) : null}
 

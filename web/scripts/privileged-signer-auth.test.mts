@@ -7,6 +7,7 @@ import { Keypair, StrKey } from "@stellar/stellar-sdk";
 import { isAuthSessionMissingError } from "@supabase/supabase-js";
 import * as arisanGatherings from "../lib/arisan-gatherings.ts";
 import * as money from "../lib/money.ts";
+import * as spendCheck from "../lib/spend-check.ts";
 
 const ownerId = "11111111-1111-4111-8111-111111111111";
 const publicKey = Keypair.fromRawEd25519Seed(Buffer.alloc(32, 41)).publicKey();
@@ -61,6 +62,7 @@ function setup(replies: Reply[]) {
     "@stellar/stellar-sdk": { StrKey },
     "@/lib/server/userWallet": wallet, "@/lib/server/arisanAuthorization": authorization,
     "@/lib/server/walletUsernameCache": { cacheVerifiedWalletUsername: async () => {} },
+    "@/lib/supabase/env": { supabaseConfigured: () => true, supabaseAdminConfigured: () => true },
     "@/lib/server/stellar": { arisanRoomsId: () => "isolated-room",
       sc: { u32: (value: unknown) => value, addr: (value: unknown) => value },
       invokeAs: async () => { calls.invokes++; return { ok: false, pending: true, hash: "a".repeat(64), error: "Pending" }; },
@@ -68,6 +70,7 @@ function setup(replies: Reply[]) {
     },
     "@/lib/money": money, "@/lib/arisan-gatherings": arisanGatherings, "./disaster-actions": {}, "@/lib/local-preview": { isLocalPreview: false },
     "@/lib/arisan-list": {}, "@/lib/recipient-review": {}, "@/lib/server/xlmDeposit": {},
+    "@/lib/spend-check": spendCheck,
     "@/lib/server/accountSpending": { readAccountSpending: async () => ({ ok: false, balance: { availableStroops: "0" } }) },
     "@/lib/server/walletActivity": {}, "@/lib/server/arisanCommitment": {}, "@/lib/server/confirmationIntent": {},
   });

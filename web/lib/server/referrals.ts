@@ -115,6 +115,21 @@ export async function saveSignupSource(choice: unknown, rawCode: unknown) {
   }
 }
 
+/** Read only: the signed-in account's invite code when it already has one, for the link a shared receipt carries.
+ *  It never creates a code (only You → Invite does) and answers null for a guest, a preview or any failure. */
+export async function readOwnReferralCode(): Promise<string | null> {
+  if (!configured()) return null;
+  try {
+    const user = await account();
+    if (!user) return null;
+    const { data, error } = await createSupabaseAdmin().from("referral_codes").select("code").eq("owner_id", user.id)
+      .abortSignal(AbortSignal.timeout(4000)).maybeSingle();
+    return !error && typeof data?.code === "string" ? referralCode(data.code) : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function readOwnReferral() {
   if (isLocalPreview) return { status: "preview" as const };
   if (!configured()) return { status: "unavailable" as const };
@@ -271,5 +286,55 @@ async function referralUsdcTrustline(publicKey: string): Promise<boolean | null>
     return null;
   } finally {
     clearTimeout(timer);
+  }
+}
+
+/** The public username of the account that owns `ownerId`'s wallet, read from the registry. Null when unknown. */
+async function ownerUsername(admin: Admin, ownerId: unknown): Promise<string | null> {
+  if (typeof ownerId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(ownerId)) return null;
+  const { data, error } = await admin.from("wallets").select("public_key").eq("user_id", ownerId)
+    .abortSignal(AbortSignal.timeout(4000)).maybeSingle();
+  if (error || typeof data?.public_key !== "string" || !StrKey.isValidEd25519PublicKey(data.public_key)) return null;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const handle = await Promise.race([
+      readContract(CONTRACTS.usernameRegistry, "username_of", [sc.addr(data.public_key)]),
+      new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error("timeout")), 3500); }),
+    ]);
+    return typeof handle === "string" && REFERRAL_USERNAME.test(handle) ? handle : null;
+  } catch { return null; } finally { if (timer) clearTimeout(timer); }
+}
+
+/** Who owns a referral code, for "@name invited you" (source `Arrive.tsx` 01b, `Referral.tsx` 02b). Read only:
+ *  `found` with a null username is a real code whose owner has not claimed a name yet. */
+export async function readReferralInviter(raw: unknown): Promise<{ status: "found"; username: string | null } | { status: "unknown" | "unavailable" }> {
+  const code = typeof raw === "string" ? referralCode(raw) : null;
+  if (!code) return { status: "unknown" };
+  if (!configured()) return { status: "unavailable" };
+  try {
+    const admin = createSupabaseAdmin();
+    const { data, error } = await admin.from("referral_codes").select("owner_id").eq("code", code)
+      .abortSignal(AbortSignal.timeout(4000)).maybeSingle();
+    if (error) return { status: "unavailable" };
+    if (!data) return { status: "unknown" };
+    return { status: "found", username: await ownerUsername(admin, data.owner_id) };
+  } catch {
+    return { status: "unavailable" };
+  }
+}
+
+/** The inviter of the signed-in account, only when its saved source is the referral link it joined with. */
+export async function readJoinedReferralInviter(): Promise<string | null> {
+  if (!configured()) return null;
+  try {
+    const user = await account();
+    if (!user) return null;
+    const admin = createSupabaseAdmin();
+    const { data, error } = await admin.from("referral_attributions").select("source,inviter_id").eq("invited_id", user.id)
+      .abortSignal(AbortSignal.timeout(4000)).maybeSingle();
+    if (error || data?.source !== "invite_link" || !data.inviter_id) return null;
+    return await ownerUsername(admin, data.inviter_id);
+  } catch {
+    return null;
   }
 }

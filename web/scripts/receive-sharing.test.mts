@@ -12,6 +12,7 @@ import { PREVIEW_WALLET } from "../lib/local-preview.ts";
 import { receiveCopy } from "../lib/i18n/receive.ts";
 import { usdcDepositCopy } from "../lib/i18n/usdc-deposit.ts";
 import { moneyCopy, moneyMessage } from "../lib/i18n/revamp-money.ts";
+import { walletCopy, walletMessage } from "../lib/i18n/wallet-parity.ts";
 import { DICTS } from "../lib/i18n/dictionaries.ts";
 import { LOCALES, type Locale } from "../lib/i18n/config.ts";
 import type { AccountDetailsResult } from "../lib/account-details.ts";
@@ -20,8 +21,8 @@ const ownerId = "00000000-0000-4000-8000-000000000001";
 const otherId = "00000000-0000-4000-8000-000000000002";
 const address = "GCUBT6T7SMQKJE5L2TJLUQQPSBBU5GVHALGLWWECEJUIV2YFFCSXGHY7";
 const otherAddress = "GAVWJIZ45MHV2KWBHNBBB7YHU5CPTIDD3YONC4ZNP7IGE6Z3C777OV4H";
-const account = (handle: string | null = "fixture_user", id = ownerId, publicKey: string | null = address): AccountDetailsResult => ({ ok: true,
-  account: { ownerId: id, email: "private@example.invalid", address: publicKey, handle, receiptPhotoConsent: false, transferPreviewPhotoConsent: false, identityUnavailable: false } });
+const account = (handle: string | null = "fixture_user", id = ownerId, publicKey: string | null = address, identityUnavailable = false): AccountDetailsResult => ({ ok: true,
+  account: { ownerId: id, email: "private@example.invalid", address: publicKey, handle, identityUnavailable } });
 const usdcModule = {} as { STELLAR_TESTNET_USDC: { issuer: string }; usdcPaymentRequestUri(address: string): string };
 runInNewContext(ts.transpileModule(readFileSync(new URL("../lib/usdc.ts", import.meta.url), "utf8"), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
@@ -43,14 +44,14 @@ type Share = (data: ShareData) => Promise<void>;
 
 // Execute the actual screen handlers/effects and render returned JSX through
 // React. Auth, server reads and browser APIs alone are isolated fixtures.
-function setup(options: { locale?: Locale; configured?: boolean; localPreview?: boolean; share?: Share; copy?: (value: string) => Promise<void>; trustlineEnabled?: boolean; trustlineAuthorizationBlocked?: boolean; trustlineSetupReady?: boolean } = {}) {
+function setup(options: { locale?: Locale; configured?: boolean; localPreview?: boolean; share?: Share; copy?: (value: string) => Promise<void>; trustlineEnabled?: boolean; trustlineAuthorizationBlocked?: boolean; trustlineSetupReady?: boolean; usdcState?: Record<string, unknown> } = {}) {
   const locale = options.locale ?? "en";
   const cells: unknown[] = [];
   const effects = new Map<number, Effect>();
   const scheduled = new Map<number, Effect>();
   const reads: { owner: string; result: ReturnType<typeof deferred<AccountDetailsResult>> }[] = [];
   const user = deferred<{ data: { user: { id: string } | null }; error: { name: string } | null }>();
-  const calls = { shares: [] as ShareData[], copies: [] as string[], focuses: [] as string[], auth: 0, unsubscribed: 0, usdcReads: 0 };
+  const calls = { shares: [] as ShareData[], copies: [] as string[], focuses: [] as string[], auth: 0, unsubscribed: 0, usdcReads: 0, navigations: [] as string[] };
   let trustlineEnabled = options.trustlineEnabled ?? true;
   let activeAddress = address;
   let listener: AuthListener = () => {};
@@ -98,6 +99,7 @@ function setup(options: { locale?: Locale; configured?: boolean; localPreview?: 
       if (name === "@/app/usdc-wallet-actions") return {
         async walletUsdcState() {
           calls.usdcReads++;
+          if (options.usdcState) return options.usdcState;
           return { ok: true as const, address: activeAddress, trustlineEnabled, trustlineAuthorizationBlocked: options.trustlineAuthorizationBlocked ?? false, balance: "12.5", balanceUnits: "125000000", networkFeeReady: true, trustlineSetupReady: options.trustlineSetupReady ?? true, withdrawalAvailable: true, withdrawalUnavailable: "", withdrawalFeeUnits: "2500000" };
         }, enableWalletUsdc: async () => { trustlineEnabled = true; return { ok: true as const, alreadyEnabled: false as const }; },
       };
@@ -116,11 +118,19 @@ function setup(options: { locale?: Locale; configured?: boolean; localPreview?: 
       if (name === "./PrototypeDoodle") return { __esModule: true, default: () => null };
       if (name === "@/lib/ui/useGoBack") return { useGoBack: () => () => {} };
       if (name === "@/lib/local-preview") return { isLocalPreview: options.localPreview ?? false, localPreviewUsername: () => null, PREVIEW_WALLET };
-      if (name === "@/components/ui/kit") return {
-        T: {}, Ico: { back: () => null, check: () => null, link: () => null, x: () => null },
-        AppBar: (props: { title: string }) => React.createElement("h1", {}, props.title),
-        IconButton: (props: { ariaLabel: string }) => React.createElement("button", { "aria-label": props.ariaLabel }),
-        Btn: (props: { children: React.ReactNode; disabled: boolean; onClick: () => void }) => React.createElement("button", { disabled: props.disabled, onClick: props.onClick }, props.children),
+      if (name === "next/navigation") return { useRouter: () => ({ replace(path: string) { calls.navigations.push(path); }, push(path: string) { calls.navigations.push(path); } }) };
+      if (name === "@remixicon/react") return new Proxy({}, { get: () => () => null });
+      if (name === "@/lib/i18n/wallet-parity") return { walletCopy, walletMessage };
+      if (name === "@/components/wallet/WalletKit") return {
+        walletStyles: new Proxy({}, { get: (_target, key) => String(key) }),
+        WalletHeader: (props: { title: string; backLabel: string }) => React.createElement("header", {}, React.createElement("button", { "aria-label": props.backLabel }), React.createElement("h1", {}, props.title)),
+        Card: (props: { children: React.ReactNode }) => React.createElement("div", {}, props.children),
+        CtaBar: (props: { children: React.ReactNode }) => React.createElement("div", { "data-cta": "" }, props.children),
+        Doodle: () => null,
+        SwapIcon: () => null,
+        StepsList: (props: { items: string[] }) => React.createElement("ol", {}, props.items.map(item => React.createElement("li", { key: item }, item))),
+        WalletButton: (props: { children: React.ReactNode; disabled?: boolean; busy?: boolean; onClick?: () => void }) => React.createElement("button", { disabled: props.disabled || props.busy, onClick: props.onClick }, props.children),
+        WalletSheet: (props: { open: boolean; title: string; children: React.ReactNode }) => props.open ? React.createElement("dialog", { open: true }, React.createElement("h2", {}, props.title), props.children) : null,
       };
       if (name.endsWith(".module.css")) return {};
       throw Error(`Unexpected Receive dependency ${name}`);
@@ -138,10 +148,15 @@ function setup(options: { locale?: Locale; configured?: boolean; localPreview?: 
     if (!React.isValidElement<Record<string, unknown>>(node)) return [];
     return [node, ...nodes(node.props.children as React.ReactNode)];
   }
+  function text(node: React.ReactNode): string {
+    if (typeof node === "string" || typeof node === "number") return String(node);
+    if (Array.isArray(node)) return node.map(text).join("");
+    return React.isValidElement<Record<string, unknown>>(node) ? text(node.props.children as React.ReactNode) : "";
+  }
   function button(label: string) { return nodes(render()).find(node => node.props.children === label && typeof node.props.onClick === "function"); }
-  function shareButton() { const button = nodes(render()).find(node => node.props.onClick && node.props.kind === "primary"); assert.ok(button); return button; }
+  function shareButton() { const button = nodes(render()).find(node => node.props.onClick && text(node.props.children as React.ReactNode) === walletCopy(locale)("Share")); assert.ok(button); return button; }
   async function openGuidance() {
-    const button = nodes(render()).find(node => node.type === "button" && node.props.children === usdcDepositCopy(locale).stepsTitle);
+    const button = nodes(render()).find(node => node.type === "button" && text(node.props.children as React.ReactNode) === usdcDepositCopy(locale).stepsTitle);
     assert.ok(button, "verified Receive screen should offer the safety guidance sheet");
     (button.props.onClick as () => void)();
     return render();
@@ -173,12 +188,7 @@ function setup(options: { locale?: Locale; configured?: boolean; localPreview?: 
     selectMemo,
     selectedTab,
     pressTabKey,
-    async share() { const button = shareButton(); assert.equal(button.props.disabled, false); await (button.props.onClick as () => Promise<void>)(); },
-    async shareUsername() {
-      const button = nodes(render()).find(node => node.type === "button" && node.props.children === receiveCopy(locale).shareUsername);
-      assert.ok(button);
-      await (button.props.onClick as () => Promise<void>)();
-    },
+    async share() { const button = shareButton(); assert.ok(!button.props.disabled); await (button.props.onClick as () => Promise<void>)(); },
     auth(event: string, id: string | null) { listener(event, id ? { user: { id } } : null); },
     timers,
     cleanup() { for (const effect of effects.values()) effect.cleanup?.(); },
@@ -215,15 +225,18 @@ test("USDC payment QR binds only Circle-issued Testnet USDC and a verified desti
 });
 
 for (const locale of LOCALES) {
-  test(`${locale}: the address QR and separate Salapi link use the verified wallet identity`, async () => {
+  test(`${locale}: the plain-address QR, @username and full lower-case address use the verified wallet identity`, async () => {
     const h = setup({ locale, share: async () => {} }); await ready(h); const html = h.html();
-    assert.ok(html.includes(usdcPaymentRequestUri(address).replaceAll("&", "&amp;")));
+    // Receive49.tsx 73: the code holds the address itself, so native XLM and USDC senders scan the same code.
+    assert.ok(html.includes(`data-qr-value="${address}"`));
+    assert.doesNotMatch(html, /web\+stellar:pay/);
     assert.ok(html.includes("@fixture_user"));
     assert.ok(html.includes(address.toLowerCase().slice(0, 28)));
     assert.ok(html.includes(address.toLowerCase().slice(28)));
-    assert.doesNotMatch(html, /private@example|peso/i); await h.shareUsername();
-    assert.deepEqual(h.calls.shares, [{ title: "Salapi", text: receiveCopy(locale).usernameCaption, url: "https://salapi.app/send?to=fixture_user" }]);
-    assert.deepEqual(h.calls.copies, []); h.cleanup();
+    assert.ok(html.includes(walletCopy(locale)("Send only XLM or USDC on Stellar Testnet to this address.")));
+    assert.ok(html.includes(moneyCopy(locale)("Testnet only · no real money")));
+    assert.doesNotMatch(html, /private@example|peso/i); await h.copyMainAddress();
+    assert.deepEqual(h.calls.copies, [address]); assert.deepEqual(h.calls.shares, []); h.cleanup();
   });
   test(`${locale}: verified Receive opens the localized pre-send safety sheet`, async () => {
     const h = setup({ locale }); await ready(h);
@@ -235,10 +248,16 @@ for (const locale of LOCALES) {
     assert.doesNotMatch(html, /<details/);
     h.cleanup();
   });
-  test(`${locale}: no-handle share opens a poster with its verified address and copy action`, async () => {
+  test(`${locale}: a wallet without its @username claims one first and comes back to Receive`, async () => {
     const h = setup({ locale, share: async () => {} }); await ready(h, account(null)); const html = h.html();
-    assert.ok(html.includes(address)); assert.ok(html.includes(receiveCopy(locale).addressHint));
-    assert.ok(html.includes(usdcDepositCopy(locale).scan)); assert.ok(html.includes(usdcPaymentRequestUri(address).replaceAll("&", "&amp;")));
+    assert.deepEqual(h.calls.navigations, ["/username?next=/receive"]);
+    assert.doesNotMatch(html, /data-qr-value/); assert.equal(h.shareButton().props.disabled, true); h.cleanup();
+  });
+  test(`${locale}: an unreadable username still shares the verified address by poster and copy`, async () => {
+    const h = setup({ locale, share: async () => {} }); await ready(h, account(null, ownerId, address, true)); const html = h.html();
+    assert.deepEqual(h.calls.navigations, []);
+    assert.ok(html.includes(address.toLowerCase().slice(0, 28))); assert.ok(html.includes(receiveCopy(locale).addressHint));
+    assert.ok(html.includes(`data-qr-value="${address}"`));
     assert.doesNotMatch(html, /send\?to=|salapi\.app\/[A-Z2-7]{56}/); await h.share();
     const posterHtml = h.html();
     assert.match(posterHtml, /<dialog/);
@@ -248,12 +267,11 @@ for (const locale of LOCALES) {
   });
 }
 
-test("clipboard fallback matches the selected share action", async () => {
-  for (const handle of ["fixture_user", null]) {
-    const h = setup(); await ready(h, account(handle));
-    if (handle) await h.shareUsername();
-    else await h.copyMainAddress();
-    assert.deepEqual(h.calls.copies, [handle ? "https://salapi.app/send?to=fixture_user" : address]);
+test("address copy shows its copied state for a named and an unnamed wallet", async () => {
+  for (const value of [account(), account(null, ownerId, address, true)]) {
+    const h = setup(); await ready(h, value);
+    await h.copyMainAddress();
+    assert.deepEqual(h.calls.copies, [address]);
     assert.ok(h.html().includes("Copied")); h.cleanup();
   }
 });
@@ -283,48 +301,59 @@ test("the Receive code tabs follow keyboard arrow and Home navigation", async ()
 test("local preview QR holds the example wallet address and warns against deposits", () => {
   const h = setup({ localPreview: true });
   const html = h.html();
-  assert.ok(html.includes(usdcPaymentRequestUri(PREVIEW_WALLET.address).replaceAll("&", "&amp;")));
+  assert.ok(html.includes(`data-qr-value="${PREVIEW_WALLET.address}"`));
   assert.ok(html.includes(usdcDepositCopy("en").previewTitle));
   assert.ok(html.includes(usdcDepositCopy("en").previewBody));
   assert.doesNotMatch(html, /send\?to=/);
   assert.equal(h.reads.length, 0);
   h.cleanup();
 });
-test("Receive withholds the USDC payment QR until the exact trustline is active", async () => {
+test("Receive shows the address QR before USDC is enabled and keeps Enable USDC as its own card", async () => {
   const h = setup({ trustlineEnabled: false }); await ready(h);
   let html = h.html();
-  assert.doesNotMatch(html, /web\+stellar:pay|data-qr-value/);
+  // Native XLM needs no trustline: the address, its QR and Share are there from the start.
+  assert.ok(html.includes(`data-qr-value="${address}"`));
+  assert.equal(h.shareButton().props.disabled, false);
+  assert.ok(html.includes(walletCopy("en")("Send only XLM on Stellar Testnet to this address. Enable USDC below to receive USDC.")));
+  assert.doesNotMatch(html, /web\+stellar:pay/);
   const enable = h.button(usdcDepositCopy("en").enable);
   assert.ok(enable, html); (enable.props.onClick as () => void)(); await flush();
   html = h.html();
-  assert.ok(html.includes(usdcPaymentRequestUri(address).replaceAll("&", "&amp;")));
+  assert.ok(html.includes(`data-qr-value="${address}"`));
+  assert.equal(h.button(usdcDepositCopy("en").enable), undefined);
+  assert.ok(html.includes(walletCopy("en")("Send only XLM or USDC on Stellar Testnet to this address.")));
   h.cleanup();
 });
 test("Receive trustline setup stays disabled when Horizon reserve and fee checks fail", async () => {
   const h = setup({ trustlineEnabled: false, trustlineSetupReady: false }); await ready(h);
   const html = h.html();
-  assert.doesNotMatch(html, /web\+stellar:pay|data-qr-value/);
+  assert.doesNotMatch(html, /web\+stellar:pay/);
   assert.ok(html.includes("More Testnet balance is required"));
   const enable = h.button(usdcDepositCopy("en").enable);
   assert.ok(enable, html); assert.equal(enable.props.disabled, true); h.cleanup();
 });
-test("Receive blocks unauthorized USDC trustlines without offering impossible setup or a QR", async () => {
+test("Receive blocks unauthorized USDC trustlines without offering impossible setup, and keeps the XLM address", async () => {
   const h = setup({ trustlineEnabled: false, trustlineAuthorizationBlocked: true }); await ready(h);
   const html = h.html();
-  assert.doesNotMatch(html, /web\+stellar:pay|data-qr-value/);
+  assert.doesNotMatch(html, /web\+stellar:pay/);
+  assert.ok(html.includes(`data-qr-value="${address}"`));
+  assert.ok(html.includes(walletCopy("en")("Send only XLM on Stellar Testnet to this address.")));
   assert.ok(html.includes(usdcDepositCopy("en").authorizationBlocked));
   assert.equal(h.button(usdcDepositCopy("en").enable), undefined);
   h.cleanup();
 });
-test("unsupported share falls back to clipboard; cancellation does not copy", async () => {
-  const failed = setup({ share: async () => { throw new DOMException("Unsupported", "NotSupportedError"); } });
-  await ready(failed); await failed.shareUsername(); assert.deepEqual(failed.calls.copies, ["https://salapi.app/send?to=fixture_user"]); failed.cleanup();
-  const cancelled = setup({ share: async () => { throw new DOMException("Cancelled", "AbortError"); } });
-  await ready(cancelled); await cancelled.shareUsername(); assert.deepEqual(cancelled.calls.copies, []); assert.equal(cancelled.timers.size, 0); cancelled.cleanup();
+test("poster sharing waits for its picture and never shares a guessed destination", async () => {
+  const h = setup({ share: async () => { throw new DOMException("Unsupported", "NotSupportedError"); } });
+  await ready(h); await h.share();
+  const html = h.html();
+  assert.match(html, /<dialog/);
+  assert.ok(html.includes(receiveCopy("en").copyUsername)); assert.ok(html.includes(receiveCopy("en").copyAddress));
+  assert.deepEqual(h.calls.shares, []); assert.deepEqual(h.calls.copies, []); h.cleanup();
 });
 test("clipboard failure renders an honest localized alert without claiming success", async () => {
-  const h = setup({ locale: "id", copy: async () => { throw Error("Denied"); } }); await ready(h, account(null)); await h.copyMainAddress();
-  assert.ok(h.html().includes(receiveCopy("id").shareUnavailable)); assert.match(h.html(), /role="alert"/); assert.equal(h.timers.size, 0); h.cleanup();
+  const h = setup({ locale: "id", copy: async () => { throw Error("Denied"); } }); await ready(h); await h.copyMainAddress();
+  assert.ok(h.html().includes(walletCopy("id")("Couldn’t copy the address"))); assert.doesNotMatch(h.html(), /Berbagi tidak tersedia/);
+  assert.match(h.html(), /role="alert"/); assert.equal(h.timers.size, 0); h.cleanup();
 });
 test("guests and unconfigured sessions have no wallet read, QR or enabled share and preserve sign-in return path", async () => {
   for (const configured of [true, false]) {
@@ -342,7 +371,7 @@ test("unavailable auth and wallet reads never invent a guest or a public receive
 });
 test("a verified owner without a saved wallet sees preparation guidance and no fabricated destination", async () => {
   const h = setup(); await ready(h, account(null, ownerId, null)); assert.ok(h.html().includes(receiveCopy("en").noWallet));
-  assert.doesNotMatch(h.html(), /data-qr-value/); assert.equal(h.shareButton().props.disabled, true); h.cleanup();
+  assert.doesNotMatch(h.html(), /data-qr-value/); assert.equal(h.shareButton().props.disabled, true); assert.deepEqual(h.calls.navigations, []); h.cleanup();
 });
 test("sign-out and account switch immediately erase the old destination and ignore old reads", async () => {
   const h = setup(); h.render(); h.user.resolve({ data: { user: { id: ownerId } }, error: null }); await flush();
@@ -357,10 +386,40 @@ test("late initial auth and unmounted reads do not restore a previous wallet", a
   const pending = setup(); pending.render(); pending.user.resolve({ data: { user: { id: ownerId } }, error: null }); await flush(); pending.cleanup();
   pending.reads[0].result.resolve(account()); await flush(); assert.doesNotMatch(pending.html(), /data-qr-value|fixture_user/); assert.equal(pending.calls.unsubscribed, 1);
 });
-test("an account switch during sharing prevents stale clipboard fallback and copied state", async () => {
-  const shared = deferred<void>(); const h = setup({ share: () => shared.promise }); await ready(h);
-  const attempt = h.shareUsername(); h.auth("SIGNED_OUT", null); shared.reject(new DOMException("Unsupported", "NotSupportedError")); await attempt;
-  assert.deepEqual(h.calls.copies, []); assert.equal(h.timers.size, 0); assert.doesNotMatch(h.html(), /Copied|fixture_user/); h.cleanup();
-  const copied = deferred<void>(); const h2 = setup({ copy: () => copied.promise }); await ready(h2); const copyAttempt = h2.shareUsername();
+test("an account switch during copying prevents stale copied state or error", async () => {
+  const failed = deferred<void>(); const h = setup({ copy: () => failed.promise }); await ready(h);
+  const attempt = h.copyMainAddress(); h.auth("SIGNED_OUT", null); failed.reject(Error("Denied")); await attempt;
+  assert.equal(h.timers.size, 0); assert.doesNotMatch(h.html(), /Copied|fixture_user|role="alert"/); h.cleanup();
+  const copied = deferred<void>(); const h2 = setup({ copy: () => copied.promise }); await ready(h2); const copyAttempt = h2.copyMainAddress();
   h2.auth("SIGNED_OUT", null); copied.resolve(); await copyAttempt; assert.doesNotMatch(h2.html(), /Copied|fixture_user/); assert.equal(h2.timers.size, 0); h2.cleanup();
+});
+
+for (const locale of LOCALES) test(`${locale}: a saved wallet Horizon has not activated still shows its own address, with the way to set it up`, async () => {
+  const h = setup({ locale, share: async () => {}, usdcState: { ok: false, code: "wallet-not-ready", error: "Your Testnet wallet is not active yet." } });
+  await ready(h); const html = h.html(); const w = walletCopy(locale);
+  assert.ok(html.includes(`data-qr-value="${address}"`));
+  assert.ok(html.includes(address.toLowerCase().slice(0, 28)));
+  assert.ok(html.includes(w("This wallet is not active on Stellar Testnet yet. Finish wallet setup before sharing this address.")));
+  assert.match(html, /href="\/wallet\/setup\?next=%2Freceive"/);
+  assert.ok(html.includes(w("Finish wallet setup")));
+  // Not shared until it is active, and no USDC setup is offered for an account Horizon does not know.
+  assert.equal(h.shareButton().props.disabled, true);
+  assert.equal(h.button(usdcDepositCopy(locale).enable), undefined);
+  assert.doesNotMatch(html, /role="alert"/);
+  h.cleanup();
+});
+test("a failed wallet read never shows an address, and its message is in the chosen language", async () => {
+  const message = "The Testnet USDC balance is unavailable. Retry before sending or withdrawing.";
+  const h = setup({ locale: "id", usdcState: { ok: false, code: "unavailable", error: message } });
+  await ready(h); const html = h.html();
+  assert.doesNotMatch(html, /data-qr-value/);
+  assert.notEqual(walletMessage("id", message), message);
+  assert.ok(html.includes(walletMessage("id", message)));
+  assert.equal(h.shareButton().props.disabled, true); h.cleanup();
+});
+test("wallet server messages shown on Receive, Withdraw and the faucet are translated", () => {
+  for (const message of ["Your Testnet wallet is not active yet.", "The Testnet USDC balance is unavailable. Retry before sending or withdrawing.",
+    "USDC setup could not be confirmed. Refresh the wallet state before trying again.", "Your signed-in wallet changed. Reload this page before sharing a receive link.",
+    "Sign in to use your personal Testnet wallet."])
+    for (const locale of ["tl", "id", "vi"] as const) assert.notEqual(walletMessage(locale, message), message, `${locale}: ${message}`);
 });

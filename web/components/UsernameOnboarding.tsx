@@ -1,70 +1,89 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
-import Image from "next/image";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
+import { RiArrowLeftSLine, RiInformationFill } from "@remixicon/react";
 import { completeUsername } from "@/app/username-onboarding-actions";
+import { checkUsernameAvailability } from "@/app/username/actions";
 import { checkSubmittedTransaction } from "@/app/actions";
 import { createSupabaseBrowser } from "@/lib/supabase/client";
 import { supabaseConfigured } from "@/lib/supabase/env";
 import { isLocalPreview, PREVIEW_USERNAME_KEY } from "@/lib/local-preview";
-import { normalizedUsername, usernameGateExempt, type UsernameStatus } from "@/lib/username-onboarding";
+import { normalizedUsername, usernameNextPath, type UsernameStatus } from "@/lib/username-onboarding";
 import { usernameOnboardingReader } from "@/lib/username-onboarding-client";
 import { usernameOnboardingCopy } from "@/lib/i18n/username-onboarding";
+import { entryCopy } from "@/lib/i18n/home-entry";
+import { showToast } from "@/lib/entry-toast";
+import { useGoBack } from "@/lib/ui/useGoBack";
 import { useT } from "@/components/I18nProvider";
-import styles from "./UsernameOnboarding.module.css";
-import { AppBar, Btn, Ico, IconButton } from "@/components/ui/kit";
+import styles from "./screens/EntryFlow.module.css";
 
-type State = "idle" | "checking" | "ready" | "required" | "wallet_missing" | "unavailable";
-const subscribeReady = () => () => {};
-const clientReady = () => true;
-const serverReady = () => false;
+type State = "idle" | "checking" | "ready" | "required" | "wallet_missing" | "unavailable" | "guest";
+type Availability = "idle" | "checking" | "available" | "taken" | "invalid" | "unavailable";
 
-/** One owner-bound check per document/login, not another RPC on every click. */
-export default function UsernameOnboarding() {
-  const pathname = usePathname() ?? "/";
+/** The handle as typed: no spaces at the ends, one "@" taken off, lower case (source `cleanHandle`). */
+export const cleanHandle = (text: string) => text.trim().replace(/^@/, "").toLowerCase();
+
+/** In a sheet over another flow (Cause donate Review): the same claim, in place, drawn without the screen around it.
+ *  Nothing navigates, and a guest is not sent to Sign in from a sheet. */
+export type UsernameClaimSheet = {
+  /** The registry's name for this owner. `submitted`: this sheet sent a registration from the account (its Stellar
+   *  sequence moved, so a transaction prepared before it can no longer be sent); false when the account had it already. */
+  onClaimed: (handle: string, submitted: boolean) => void;
+  /** Cancel: the sheet closes with nothing claimed. `submitted` as above (a pending or failed claim may still have moved it). */
+  onCancel: (submitted: boolean) => void;
+  /** True while a claim is being written or checked: the flow underneath keeps the sheet open until the answer. */
+  onBusy?: (busy: boolean) => void;
+};
+
+/** Figma v4.0 · 06 Claim username, at `/username` (source `Username06.tsx`). Optional: a signed-in account
+ *  without a name uses the app as it is, and comes here from You, from Receive, or at the end of a sign-in
+ *  (owner's call, 2026-12-04: unnamed donors showed as "Anonymous"). Claim registers the name on
+ *  the existing registry, says "@x is yours" and goes on to `next` or back; a name already claimed is shown
+ *  read-only. A guest is sent to Sign in. Every result is read back from the registry for this owner. */
+export default function UsernameOnboarding({ sheet }: { sheet?: UsernameClaimSheet } = {}) {
   const searchParams = useSearchParams();
-  const destination = `${pathname}${searchParams?.size ? `?${searchParams.toString()}` : ""}`;
   const router = useRouter();
   const { locale } = useT();
   const c = usernameOnboardingCopy(locale);
-  const preview = isLocalPreview && pathname === "/onboarding/username";
-  const hydrated = useSyncExternalStore(subscribeReady, clientReady, serverReady);
+  const e = (phrase: Parameters<typeof entryCopy>[1], vars?: Record<string, string>) => entryCopy(locale, phrase, vars);
+  const requestedNext = searchParams?.get("next") ?? null;
+  const next = usernameNextPath(requestedNext);
+  // Offered at the end of a sign-in (`signin`): Back skips the claim and goes on to `next`, where the sign-in
+  // was going. Elsewhere Back keeps its fallback, Home (a screen that needs a name, such as
+  // Receive, would only send the person back here).
+  const back = useGoBack(searchParams?.get("signin") === "1" && next ? next : "/app");
   const enabled = !isLocalPreview && supabaseConfigured();
-  const [state, setState] = useState<State>(preview ? "required" : "idle");
-  const [value, setValue] = useState("");
-  const [claimedPreviewUsername, setClaimedPreviewUsername] = useState<string | null>(null);
-  const [previewFrame, setPreviewFrame] = useState<HTMLElement | null>(null);
+  const [state, setState] = useState<State>(isLocalPreview ? "required" : "idle");
+  const [handle, setHandle] = useState<string | null>(null);
+  const [text, setText] = useState("");
+  const [availability, setAvailability] = useState<Availability>("idle");
   const [busy, setBusy] = useState(false);
   const [uncertain, setUncertain] = useState(false);
   const [error, setError] = useState<"invalid" | "taken" | "failed" | null>(null);
+  const [layer, setLayer] = useState<HTMLElement | null>(null);
   const owner = useRef<string | null>(null);
   const version = useRef(0);
   const alive = useRef(false);
   const locked = useRef(false);
   const pendingHash = useRef<string | null>(null);
-  const dialog = useRef<HTMLDialogElement>(null);
-  const input = useRef<HTMLInputElement>(null);
-  const currentState = preview && state === "idle" ? "required" : state;
-  // An outstanding read is not evidence that a registered user needs to claim.
-  // Only confirmed missing/recovery states open a modal. Unknown submissions stay locked.
-  const claimRequired = currentState === "required" || uncertain;
-  const blocked = hydrated && (enabled || preview) && !usernameGateExempt(pathname)
-    && (uncertain || !["idle", "ready", "checking"].includes(currentState));
+  const lookup = useRef(0);
+  const redirected = useRef(false);
+  const reported = useRef(false);
+  const submitted = useRef(false);
+  const inSheet = sheet !== undefined;
 
+  useEffect(() => { setLayer(document.getElementById("phone-layer")); }, []);
+
+  // Local review: the name lives in this browser only and nothing reaches Auth or the registry.
   useEffect(() => {
-    if (!preview) return;
-    setPreviewFrame(document.querySelector<HTMLElement>(".sl-app-frame"));
+    if (!isLocalPreview) return;
     try {
-      const saved = window.localStorage.getItem(PREVIEW_USERNAME_KEY);
-      if (saved && normalizedUsername(saved)) {
-        setClaimedPreviewUsername(saved);
-        setValue(saved);
-      }
-    } catch { /* The claim form remains available when preview storage is blocked. */ }
-  }, [preview]);
+      const saved = normalizedUsername(window.localStorage.getItem(PREVIEW_USERNAME_KEY));
+      if (saved) { setHandle(saved); setText(saved); setState("ready"); }
+    } catch { /* The claim form stays available when preview storage is blocked. */ }
+  }, []);
 
   const check = useCallback(async (refresh = false) => {
     const expected = owner.current;
@@ -76,87 +95,104 @@ export default function UsernameOnboarding() {
       if (!alive.current || request !== version.current || owner.current !== expected) return;
       if (!("ownerId" in result) || result.ownerId !== expected) { setState("unavailable"); return; }
       if (result.status === "ready" && normalizedUsername(result.handle)) {
-        setUncertain(false); pendingHash.current = null; setState("ready");
+        setUncertain(false); pendingHash.current = null; setHandle(result.handle); setText(result.handle); setState("ready");
         return result;
       } else if (result.status === "required" || result.status === "wallet_missing") setState(result.status);
       else setState("unavailable");
     } catch {
       if (alive.current && request === version.current && owner.current === expected) setState("unavailable");
     }
-  }, []);
+  }, [setText]);
 
   useEffect(() => {
     alive.current = true;
     const invalidate = () => { alive.current = false; version.current++; };
-    if (!enabled) return invalidate;
+    if (isLocalPreview) return invalidate;
+    if (!enabled) { setState("guest"); return invalidate; }
     let unsubscribe = () => {};
     try {
       const { data } = createSupabaseBrowser().auth.onAuthStateChange((event, session) => {
         if (!alive.current) return;
         const nextOwner = event === "SIGNED_OUT" || session?.user.is_anonymous !== false ? null : session.user.id;
         usernameOnboardingReader.setOwner(nextOwner);
-        if (nextOwner === owner.current) return; // Token refresh/focus does not repeat registry work.
-        owner.current = nextOwner; version.current++;
-        setValue(""); setError(null); setUncertain(false); setBusy(false); pendingHash.current = null;
-        if (!nextOwner) { setState("idle"); return; }
+        // Token refresh/focus does not repeat registry work; the first answer always settles the screen.
+        if (nextOwner === owner.current && !(event === "INITIAL_SESSION" && nextOwner === null)) return;
+        owner.current = nextOwner; version.current++; lookup.current++;
+        setText(""); setHandle(null); setError(null); setUncertain(false); setBusy(false); setAvailability("idle"); pendingHash.current = null;
+        if (!nextOwner) { setState("guest"); return; }
         setState("checking");
         // Never await inside Supabase's Auth callback.
         queueMicrotask(() => { if (alive.current && owner.current === nextOwner) void check(); });
       });
       unsubscribe = () => data.subscription.unsubscribe();
-    } catch { /* No established Auth owner: existing sign-in recovery owns the error. */ }
+    } catch { setState("unavailable"); }
     return () => { invalidate(); owner.current = null; unsubscribe(); };
   }, [enabled, check]);
 
+  // The sign-in gate (source `Gated`): a guest gets Sign in in this screen's place, and comes back here.
+  // In a sheet the flow underneath stays: the sheet says the account could not be read instead of leaving.
   useEffect(() => {
-    const node = dialog.current;
-    if (!blocked || !node) return;
-    // Native modal makes the rest of the app inert and traps keyboard focus.
-    const preventCancel = (event: Event) => event.preventDefault();
-    const preventEscape = (event: KeyboardEvent) => { if (event.key === "Escape") event.preventDefault(); };
-    const reopen = () => { if (node.isConnected && !node.open) node.showModal(); };
-    node.addEventListener("cancel", preventCancel);
-    node.addEventListener("keydown", preventEscape);
-    node.addEventListener("close", reopen);
-    if (!node.open) node.showModal();
-    if (currentState === "required" && !uncertain) input.current?.focus();
-    return () => {
-      node.removeEventListener("cancel", preventCancel);
-      node.removeEventListener("keydown", preventEscape);
-      node.removeEventListener("close", reopen);
-      if (node.open) node.close();
-    };
-  }, [blocked, currentState, uncertain]);
+    if (inSheet || state !== "guest" || redirected.current) return;
+    redirected.current = true;
+    const here = `/username${next ? `?next=${encodeURIComponent(next)}` : ""}`;
+    router.replace(`/signin?next=${encodeURIComponent(here)}`);
+  }, [inSheet, state, router, next]);
 
-  async function save(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (locked.current || uncertain || currentState !== "required") return;
-    const name = normalizedUsername(value);
-    if (!name) { setError("invalid"); return; }
-    if (preview) {
+  // In a sheet, the registry's name for this owner (just claimed, or already theirs) goes back to the flow, once.
+  useEffect(() => {
+    if (!sheet || reported.current || state !== "ready" || !handle) return;
+    reported.current = true;
+    sheet.onClaimed(handle, submitted.current);
+  }, [sheet, state, handle]);
+  // The flow underneath does not close the sheet over a claim that is still being written: its answer would be lost.
+  useEffect(() => { sheet?.onBusy?.(busy); }, [sheet, busy]);
+
+  const name = cleanHandle(text);
+  const valid = normalizedUsername(name);
+  // Nothing shows until something is typed, while one or two allowed characters are still being typed,
+  // or when the field holds the name already claimed (source).
+  const typing = /^[a-z0-9_]{0,2}$/.test(name) || (handle !== null && name === handle);
+
+  // "Available" and "taken" are read from the registry as the person types; the claim checks again.
+  useEffect(() => {
+    const request = ++lookup.current;
+    if (state !== "required" || typing || !valid) { setAvailability(typing || state !== "required" ? "idle" : "invalid"); return; }
+    setAvailability("checking");
+    const timer = window.setTimeout(() => {
+      if (isLocalPreview) { if (request === lookup.current) setAvailability("available"); return; }
+      void checkUsernameAvailability(valid).then(result => {
+        if (alive.current && request === lookup.current) setAvailability(result);
+      }, () => { if (alive.current && request === lookup.current) setAvailability("unavailable"); });
+    }, 350);
+    return () => window.clearTimeout(timer);
+  }, [state, typing, valid]);
+
+  async function claim(event?: FormEvent<HTMLFormElement>) {
+    event?.preventDefault();
+    if (locked.current || uncertain || state !== "required") return;
+    if (!valid) { setError("invalid"); return; }
+    if (isLocalPreview) {
       try {
-        window.localStorage.setItem(PREVIEW_USERNAME_KEY, name);
-        if (window.localStorage.getItem(PREVIEW_USERNAME_KEY) !== name) throw new Error("Preview username could not be saved.");
+        window.localStorage.setItem(PREVIEW_USERNAME_KEY, valid);
+        if (window.localStorage.getItem(PREVIEW_USERNAME_KEY) !== valid) throw new Error("Preview username could not be saved.");
       } catch { setError("failed"); return; }
-      setState("ready");
-      const next = searchParams?.get("next");
-      router.replace(next && /^\/[a-z0-9/_-]*$/.test(next) ? next : "/app");
+      finish(valid);
       return;
     }
     const expected = owner.current;
     if (!expected) return;
     locked.current = true; setBusy(true); setError(null);
+    sheet?.onBusy?.(true);
+    submitted.current = true;
     const request = ++version.current;
     try {
-      const result = await completeUsername(expected, name);
+      const result = await completeUsername(expected, valid);
       if (!alive.current || request !== version.current || owner.current !== expected) return;
-      if (result.ok && result.ownerId === expected && normalizedUsername(result.handle)) {
-        // Refresh all mounted wallet/handle readers, keep the original deep link.
-        window.location.reload();
-      } else if (!result.ok && result.code === "pending") {
-        pendingHash.current = result.hash ?? null; setUncertain(true);
-      } else if (!result.ok && ["invalid", "taken", "failed"].includes(result.code)) {
-        setError(result.code as "invalid" | "taken" | "failed");
+      if (result.ok && result.ownerId === expected && normalizedUsername(result.handle)) finish(result.handle);
+      else if (!result.ok && result.code === "pending") { pendingHash.current = result.hash ?? null; setUncertain(true); }
+      else if (!result.ok && (result.code === "invalid" || result.code === "taken" || result.code === "failed")) {
+        setError(result.code);
+        if (result.code === "taken") setAvailability("taken");
       } else setState("unavailable");
     } catch {
       // Transport failure cannot prove that registration was not submitted.
@@ -164,68 +200,103 @@ export default function UsernameOnboarding() {
     } finally {
       locked.current = false;
       if (alive.current && request === version.current) setBusy(false);
+      sheet?.onBusy?.(false);
     }
+  }
+
+  // No "ready" screen (06b, removed 2026-11-16): a toast says it, and the claim goes back where it began.
+  // `next` is set only when a screen asked for the claim (Receive), and that screen opens instead.
+  // In a sheet, the "ready" state hands the name back (effect above) and the flow underneath stays.
+  function finish(claimed: string) {
+    setHandle(claimed); setText(claimed); setState("ready"); setUncertain(false); pendingHash.current = null;
+    showToast(e("@{name} is yours", { name: claimed }));
+    if (inSheet) return;
+    if (next) router.replace(next);
+    else back();
   }
 
   async function retry() {
     if (locked.current) return;
     locked.current = true; setBusy(true);
+    sheet?.onBusy?.(true);
     const expected = owner.current;
     try {
       if (pendingHash.current) {
         const result = await checkSubmittedTransaction(pendingHash.current);
         if (!alive.current || owner.current !== expected) return;
-        if (!result.ok && !("pending" in result && result.pending)) {
-          setUncertain(false); pendingHash.current = null;
-        }
+        if (!result.ok && !("pending" in result && result.pending)) { setUncertain(false); pendingHash.current = null; }
       }
       const confirmed = await check(true);
-      if (confirmed?.status === "ready" && alive.current && owner.current === expected) window.location.reload();
+      if (confirmed?.status === "ready" && alive.current && owner.current === expected) finish(confirmed.handle);
     } catch {
       if (alive.current && owner.current === expected) setState("unavailable");
-    } finally { locked.current = false; if (alive.current && owner.current === expected) setBusy(false); }
+    } finally { locked.current = false; if (alive.current && owner.current === expected) setBusy(false); sheet?.onBusy?.(false); }
   }
 
-  if (!blocked) return null;
-  if (preview && previewFrame) {
-    const previewName = normalizedUsername(value);
-    const previewTyping = /^[a-z0-9_]{0,2}$/.test(value);
-    const previewAlreadyClaimed = !!previewName && previewName === claimedPreviewUsername;
-    return createPortal(<section className={styles.prototypeGate} aria-label={c.title}>
-      <AppBar leading={<IconButton ariaLabel="Back" onClick={() => router.replace("/app")}>{Ico.back({})}</IconButton>} title="Choose a username" />
-      <div className={styles.prototypeBody}>
-        <p>{searchParams?.get("next") === "/receive" ? "You need a username to receive money. People send to it by name." : "People send you money by this name."} <span id="preview-username-notice">You can&apos;t change your username after you claim it.</span></p>
-        <div className={styles.prototypeCard}>
-          <label className="sr-only" htmlFor="required-username">Username</label>
-          <div className={styles.prototypeField}><span aria-hidden="true">@</span><input ref={input} id="required-username" value={value} onChange={event => { setValue(event.target.value.replace(/^@/, "").toLowerCase()); setError(null); }} minLength={3} maxLength={32} pattern="[a-z0-9_]{3,32}" required autoComplete="username" autoCapitalize="none" spellCheck={false} placeholder="username" readOnly={!!claimedPreviewUsername} disabled={busy} aria-describedby="preview-username-hint" /></div>
-          <p id="preview-username-hint" className={error ? styles.prototypeError : ""} role={error ? "alert" : undefined}>{error ? c[error] : previewAlreadyClaimed ? `@${previewName} is your username.` : previewTyping ? "3 to 32 letters, numbers or underscores." : previewName ? `@${previewName} is available` : "Use 3–32 letters, numbers or underscores."}</p>
-        </div>
-        <Image className={styles.prototypeDoodle} src="/prototype-causes/doodle-people.png" alt="" width={280} height={280} priority unoptimized />
-      </div>
-      <form className={styles.prototypeCta} onSubmit={save}>
-        <Btn type="submit" disabled={busy || !previewName || previewAlreadyClaimed}>{busy ? c.saving : "Claim"}</Btn>
-      </form>
-    </section>, previewFrame);
-  }
-  return <dialog ref={dialog} className={styles.dialog} aria-labelledby="username-title" aria-describedby="username-intro" onCancel={event => event.preventDefault()}>
-    <div className={styles.content} aria-busy={busy || currentState === "checking"}>
-      <span className={styles.mark} aria-hidden="true">@</span>
-      <p className={styles.step}>{claimRequired ? c.step : c.verifyStep}</p>
-      <h2 id="username-title">{claimRequired ? c.title : c.verifyTitle}</h2>
-      <p id="username-intro" className={styles.intro}>{claimRequired ? c.intro : c.verifyIntro}</p>
-      {currentState === "checking" ? <p className={styles.status} role="status">{c.checking}</p>
-        : currentState === "required" && !uncertain ? <form onSubmit={save}>
-          <label className={styles.label} htmlFor="required-username">{c.label}</label>
-          <div className={styles.field}><span aria-hidden="true">@</span><input ref={input} id="required-username" value={value} onChange={event => { setValue(event.target.value.replace(/^@/, "").toLowerCase()); setError(null); }} minLength={3} maxLength={32} pattern="[a-z0-9_]{3,32}" required autoComplete="username" autoCapitalize="none" spellCheck={false} placeholder="your_username" disabled={busy} aria-describedby="username-hint" /></div>
-          <p id="username-hint" className={styles.hint}>{c.hint}</p>
-          {error ? <p className={styles.error} role="alert">{c[error]}</p> : null}
-          <button className={styles.primary} type="submit" disabled={busy || !normalizedUsername(value)}>{busy ? c.saving : c.claim}</button>
-        </form>
-        : <><p role="alert" className={styles.status}>{uncertain ? c.pending : state === "wallet_missing" ? c.wallet : c.unavailable}</p>
-          {state === "wallet_missing" ? <Link className={styles.primary} href={`/wallet/setup?next=${encodeURIComponent(destination)}`}>{c.setup}</Link>
-            : <button type="button" className={styles.primary} disabled={busy} onClick={() => void retry()}>{c.retry}</button>}</>}
-      <p className={styles.note}>{preview ? c.preview : c.testnet}</p>
-      {!preview ? <Link className={styles.switchAccount} href={`/signin?next=${encodeURIComponent(destination)}`}>{c.switchAccount}</Link> : null}
+  const hint = (tone: "error" | "ok" | undefined, words: string) =>
+    <p id="username-hint" className={styles.hint} data-tone={tone} role={tone === "error" ? "alert" : undefined}>
+      <RiInformationFill size={16} aria-hidden="true" /><span>{words}</span>
+    </p>;
+  const fieldHint = error ? hint("error", error === "taken" && valid ? e("@{name} is taken. Try another.", { name: valid }) : c[error])
+    : typing ? hint(undefined, handle !== null && name === handle ? e("@{name} is your username.", { name }) : e("3 to 32 letters, numbers or underscores."))
+    : availability === "invalid" || !valid ? hint("error", e("Use 3–32 letters, numbers or underscores."))
+    : availability === "taken" ? hint("error", e("@{name} is taken. Try another.", { name: valid }))
+    : availability === "available" ? hint("ok", e("@{name} is available", { name: valid }))
+    : availability === "checking" ? hint(undefined, e("Checking @{name}…", { name: valid }))
+    : hint(undefined, e("3 to 32 letters, numbers or underscores."));
+  const canClaim = state === "required" && !uncertain && !busy && !!valid && !typing
+    && (availability === "available" || availability === "unavailable");
+  const recovering = uncertain || state === "unavailable" || state === "wallet_missing" || (inSheet && state === "guest");
+
+  if (state === "guest" && !inSheet) return null;
+  const lead = <p className={styles.lead} style={{ marginBottom: 12 }}>
+    {requestedNext === "/receive" && !inSheet ? e("You need a username to receive money. People send to it by name.") : e("People send you money by this name.")}
+    {" "}<span id="username-notice">{e("You can't change your username after you claim it.")}</span>
+  </p>;
+  const card = <div className={styles.card}>
+        {recovering ? <>
+          <p className={styles.status} role="alert">{uncertain ? c.pending : state === "wallet_missing" ? c.wallet : c.unavailable}</p>
+          {state === "wallet_missing" && !uncertain
+            ? <a className={`${styles.btn} ${styles.btnTint} ${styles.btnFull}`} style={{ marginTop: 12 }} href={`/wallet/setup?next=${encodeURIComponent("/username")}`}>{c.setup}</a>
+            : <button type="button" className={`${styles.btn} ${styles.btnTint} ${styles.btnFull}`} style={{ marginTop: 12 }} disabled={busy} onClick={() => void retry()}>{c.retry}</button>}
+        </> : state === "checking" || state === "idle" ? <p className={styles.status} role="status">{c.checking}</p> : <>
+          <div className={styles.atField}>
+            <span className={styles.at} aria-hidden="true">@</span>
+            <input id="username" className={styles.input} aria-label={e("Username")} aria-describedby="username-notice username-hint"
+              readOnly={state === "ready"} placeholder={e("username")} autoComplete="off" autoCapitalize="none" spellCheck={false}
+              maxLength={33} disabled={busy} value={text.replace(/^@/, "")} aria-invalid={!typing && (availability === "taken" || availability === "invalid" || !!error)}
+              onChange={event => { setText(event.target.value); setError(null); }} />
+          </div>
+          {fieldHint}
+        </>}
+      </div>;
+  if (sheet) return <form id="username-form" className={styles.sheetForm} data-testid="username-sheet" onSubmit={claim} aria-busy={busy || state === "checking"}>
+    {lead}
+    {card}
+    <div className={styles.sheetActions}>
+      <button type="submit" className={`${styles.btn} ${styles.btnPrimary} ${styles.btnFull}`} disabled={!canClaim} aria-busy={busy || undefined}>
+        {busy ? <span className={styles.spinner} aria-label={c.saving} /> : e("Claim")}</button>
+      <button type="button" className={`${styles.btn} ${styles.btnSecondary} ${styles.btnFull}`} disabled={busy} onClick={() => sheet.onCancel(submitted.current)}>{e("Cancel")}</button>
     </div>
-  </dialog>;
+  </form>;
+  return <form id="username-form" className={styles.screen} data-pinned data-testid="username-screen" onSubmit={claim} aria-busy={busy || state === "checking"}>
+    <header className={styles.header}>
+      <button type="button" className={styles.back} aria-label={e("Back")} onClick={back}><RiArrowLeftSLine size={24} aria-hidden="true" /></button>
+      <h1 className={styles.headerTitle}>{e("Choose a username")}</h1>
+    </header>
+    <div className={styles.shortBody}>
+      {lead}
+      {card}
+      <div className={styles.shortDoodle} aria-hidden="true">
+        {/* The people doodle, as on the source's short screens. */}
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <div><img src="/prototype-causes/doodle-people.png" alt="" /></div>
+      </div>
+    </div>
+    {layer && createPortal(<div className={styles.ctaBar} data-dock>
+      <button type="submit" form="username-form" className={`${styles.btn} ${styles.btnPrimary}`} disabled={!canClaim} aria-busy={busy || undefined}>
+        {busy ? <span className={styles.spinner} aria-label={c.saving} /> : e("Claim")}
+      </button>
+    </div>, layer)}
+  </form>;
 }

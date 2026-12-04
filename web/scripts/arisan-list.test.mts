@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import ts from "typescript";
 import * as money from "../lib/money.ts";
+import * as spendCheck from "../lib/spend-check.ts";
 
 test("Arisan discovery includes newest IDs beyond the 50 room cap", () => {
   const ids = newestRoomIds(73);
@@ -84,6 +85,7 @@ function actionSetup(options: { count?: number; memberIds?: number[]; failId?: n
     "./disaster-actions": {}, "@/lib/supabase/env": {}, "@/lib/supabase/admin": {}, "@/lib/recipient-review": {}, "@/lib/server/arisanCommitment": {}, "@/lib/server/xlmDeposit": {},
     "@/lib/server/walletActivity": { currentWalletActivity: async () => { throw Error("Unexpected activity access in isolated discovery tests"); } },
     "@/lib/server/confirmationIntent": {},
+    "@/lib/spend-check": spendCheck,
     "@/lib/server/accountSpending": { readAccountSpending: async () => { throw new Error("Unexpected spending read in room discovery"); } },
     "@/lib/server/walletUsernameCache": { cacheVerifiedWalletUsername: async () => {} },
     "@stellar/stellar-sdk": new Proxy({}, { get() { throw Error("Discovery must not validate signing input"); } }),
@@ -143,6 +145,8 @@ function text(value: unknown): string {
 function room(id: number, name = `Room ${id}`, status = "Open"): Room { return { id, name, status, memberCount: 1, memberTarget: 3, sharePesos: 6.5, potPesos: 19.5, cadence: "Weekly", isHost: false }; }
 function screenSetup(fetchPage: (cursor?: number) => Promise<Page>, preview = false, scheduled = false) {
   const state: unknown[] = []; const effects: (() => void)[] = []; const transitions: Promise<unknown>[] = []; const cursors: (number | undefined)[] = []; let index = 0;
+  // The status filter lives in the address (`?s=`), as in the source.
+  let search = "";
   const jsx = (type: string, props: Record<string, unknown>) => ({ type, props });
   const api = loadModule<{ default(props: { emptyPreview?: boolean }): Element }>(componentCode, {
     "react/jsx-runtime": { jsx, jsxs: jsx, Fragment: "Fragment" },
@@ -152,7 +156,12 @@ function screenSetup(fetchPage: (cursor?: number) => Promise<Page>, preview = fa
       useEffect: (effect: () => void) => { const i = index++; if (!(i in state)) { state[i] = true; effects.push(effect); } },
       useTransition: () => [false, (action: () => Promise<unknown>) => transitions.push(action())],
     },
-    "next/navigation": { useRouter: () => ({ push() {} }) }, "next/link": { default: "Link" }, "next/image": { default: "Image" },
+    "next/navigation": { useRouter: () => ({ push() {}, replace(url: string) { search = url.includes("?") ? url.slice(url.indexOf("?")) : ""; } }), usePathname: () => "/arisan", useSearchParams: () => new URLSearchParams(search) },
+    "next/link": { default: "Link" }, "next/image": { default: "Image" },
+    "@remixicon/react": new Proxy({}, { get: (_target, name) => String(name) }),
+    "@/lib/i18n/arisan-parity": { arisanCopy: () => (phrase: string) => phrase },
+    "@/components/VaultParts": { ScreenHeaderBar: (props: { title: string }) => jsx("h1", { children: props.title }), vaultPartStyles: new Proxy({}, { get: (_target, name) => String(name) }) },
+    "./ArisanParity.module.css": { default: new Proxy({}, { get: (_target, name) => String(name) }) },
     "@/lib/ui/useGoBack": { useGoBack: () => () => {} }, "@/components/I18nProvider": { useT: () => ({ locale: "en", currency: "tl", t: (value: string) => value }) },
     "@/components/ui/kit": { ...Object.fromEntries(["AppBar", "IconButton", "Card", "Btn", "Chip", "PoweredByStellar"].map(name => [name, name])), T: {}, Ico: new Proxy({}, { get: () => () => null }) },
     "@/lib/ui/currency": { formatLocal: (value: number) => String(value) }, "@/lib/local-preview": { isLocalPreview: preview },
@@ -161,7 +170,7 @@ function screenSetup(fetchPage: (cursor?: number) => Promise<Page>, preview = fa
     "./arisan-preview": { readPreviewArisanRoom: () => null },
     "@/components/ArisanInboxLink": { default: "InboxLink" },
     "@/app/actions": { arisanList: async (cursor?: number) => { cursors.push(cursor); return fetchPage(cursor); } },
-  }, { sessionStorage: { getItem: () => null }, process: { env: { NEXT_PUBLIC_ARISAN_SCHEDULED: scheduled ? "1" : "0" } } });
+  }, { sessionStorage: { getItem: () => null }, URLSearchParams, process: { env: { NEXT_PUBLIC_ARISAN_SCHEDULED: scheduled ? "1" : "0" } } });
   const render = () => { index = 0; return api.default({}); }; let tree = render(); for (const effect of effects.splice(0)) effect();
   async function settle() { while (transitions.length) await Promise.all(transitions.splice(0)); tree = render(); }
   function button(label: string) { return nodes(tree).find(node => ["button", "Btn"].includes(node.type) && text(node) === label); }
@@ -181,17 +190,18 @@ test("All separates running, done, and dissolved rooms while filters keep exact 
   const rooms = [room(8, "Open room", "Open"), room(7, "Done room", "Done"), room(6, "Active room", "Active"), room(5, "Dissolved room", "Dissolved")];
   const screen = screenSetup(async () => ({ ready: true, total: rooms.length, nextCursor: null, mine: rooms }));
   await screen.settle();
+  // Source Vaults35: All is one list in the order the rooms load, newest first; there are no status groups.
   const groups = nodes(screen.tree).filter(node => typeof node.props["data-room-group"] === "string");
-  assert.deepEqual(groups.map(group => group.props["data-room-group"]), ["in-progress", "done", "dissolved"]);
-  assert.deepEqual(roomLinks(screen.tree).map(node => node.props.href), ["/arisan/8", "/arisan/6", "/arisan/7", "/arisan/5"]);
-  const accessibleHeading = nodes(screen.tree).find(node => node.type === "h1");
-  assert.equal(accessibleHeading?.props.className, "srOnly");
-  await screen.click("Done");
+  assert.deepEqual(groups.map(group => group.props["data-room-group"]), []);
+  assert.deepEqual(roomLinks(screen.tree).map(node => node.props.href), ["/arisan/8", "/arisan/7", "/arisan/6", "/arisan/5"]);
+  const accessibleHeading = nodes(screen.tree).find(node => node.props.title === "Arisan" && typeof node.props.onBack === "function");
+  assert.equal(accessibleHeading?.props.title, "Arisan", "a visible Arisan heading with a back button, as the source ScreenHeader");
+  await screen.click("arisan.status.Done");
   assert.deepEqual(roomLinks(screen.tree).map(node => node.props.href), ["/arisan/7"]);
   assert.equal(nodes(screen.tree).some(node => typeof node.props["data-room-group"] === "string"), false);
-  await screen.click("Active");
+  await screen.click("arisan.status.Active");
   assert.deepEqual(roomLinks(screen.tree).map(node => node.props.href), ["/arisan/6"]);
-  await screen.click("Open");
+  await screen.click("arisan.status.Open");
   assert.deepEqual(roomLinks(screen.tree).map(node => node.props.href), ["/arisan/8"]);
 });
 test("the real list UI continues through empty membership pages until an older member is reachable", async () => {
@@ -231,4 +241,27 @@ test("a failed Refresh preserves loaded older rooms and the previous cursor", as
 test("local preview has a terminal cursor and does not request live room pages", async () => {
   const screen = screenSetup(async () => { throw new Error("Preview cannot call live discovery"); }, true); await screen.settle();
   assert.equal(screen.cursors.length, 0); assert.equal(roomLinks(screen.tree).length, 2); assert.equal(screen.button("Load older rooms"), undefined);
+});
+
+test("example Arisan rooms are dated from today and follow the source states", async () => {
+  const { sampleDay, sampleShortDay, sampleMoment, withSampleDates } = await import("../components/screens/arisan-sample-dates.ts");
+  const now = Date.UTC(2026, 11, 2, 20, 30); // 3 Dec 2026, 04:30 in Manila
+  assert.equal(sampleDay(0, "Asia/Manila", now), "3 Dec 2026");
+  assert.equal(sampleDay(5, "Asia/Manila", now), "8 Dec 2026");
+  assert.equal(sampleDay(0, "UTC", now), "2 Dec 2026");
+  assert.equal(sampleShortDay(30, "Asia/Manila", now), "2 Jan");
+  assert.equal(withSampleDates("{d5}, 19:00 · {s3}", "Asia/Manila", now), "8 Dec 2026, 19:00 · 6 Dec");
+  assert.ok(sampleMoment(5, 19, 0, 8, "Asia/Manila", now) > now, "the countdown never sits at zero");
+  const state = readFileSync(new URL("../components/screens/PrototypeArisanStateScreen.tsx", import.meta.url), "utf8");
+  const room = readFileSync(new URL("../components/screens/PrototypeArisanRoomScreen.tsx", import.meta.url), "utf8");
+  const list = readFileSync(new URL("../components/screens/PrototypeArisanListScreen.tsx", import.meta.url), "utf8");
+  assert.doesNotMatch(state, /2026-12-02T19:00|27 Nov 2026, 23:30/);
+  assert.doesNotMatch(state, /runs the room/, "no 'You runs the room' or an away Master running it");
+  assert.match(state, /isAway && signatureCount >= requiredSignatures \? <button type="button" onClick=\{startDraw\}>Start the draw<\/button>/);
+  assert.match(room, /navigator\.clipboard\.writeText\(room\.code\)/);
+  assert.doesNotMatch(room, /Copying/);
+  assert.doesNotMatch(room, /▦/);
+  assert.doesNotMatch(list, /Open \/ Active/, "one flat list");
+  assert.match(list, /useSearchParams\(\)\.get\("s"\)/);
+  assert.match(list, /<ScreenHeaderBar title="Arisan"/);
 });

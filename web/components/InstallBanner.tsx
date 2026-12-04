@@ -20,9 +20,8 @@ function subscribeDismissal(notify: () => void) {
 }
 function serverDismissalSnapshot() { return true; }
 
-// The primary bottom-nav tabs (Home, Vault, Activity) are deliberately
-// single-screen, no-scroll layouts, so the install promo would push their
-// content off-screen. The banner still appears on every other route.
+// The banner is an overlay (source DESIGN.md, "Overlays sit in front and never move the page"): it lies over the
+// top of the screen and never pushes it. Home, Arisan and Activity keep their single-screen layouts clear of it.
 const HIDDEN_ROUTES = ["/", "/app", "/vaults", "/activity"];
 
 export default function InstallBanner() {
@@ -36,7 +35,8 @@ export default function InstallBanner() {
   if (HIDDEN_ROUTES.includes(pathname) || !canInstall || dismissed) return null;
 
   return (
-    <div className="s-anim-up mx-5 mt-3 flex items-center gap-3 rounded-xl border border-[var(--color-hairline)] bg-white p-3 shadow-sm">
+    <div role="region" aria-label={t("install.title")} data-testid="install-banner"
+      className="s-anim-up absolute inset-x-4 top-[calc(8px+env(safe-area-inset-top,0px))] sm:top-[62px] z-40 flex items-center gap-3 rounded-xl border border-[var(--sl-line)] bg-[var(--sl-surface)] p-3 shadow-[var(--sl-glass-shadow)]">
       <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-[var(--color-action)]">
         <SalapiMark size={22} c="#fff" />
       </span>

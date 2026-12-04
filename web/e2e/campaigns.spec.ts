@@ -454,8 +454,42 @@ test.describe("D4 isolated local UI and HTTP authorization", () => {
   }
 });
 test("D4 is reachable from Circles without using preview cause data", async ({ page }) => {
+  test.skip(process.env.NEXT_PUBLIC_LOCAL_PREVIEW !== "1", "The Circles examples render only in local preview");
   await page.goto("/circles");
   await expect(page.getByRole("link", { name: /^Open donation causes/ })).toHaveAttribute("href", "/campaigns?mode=testnet");
+});
+test("D4 stays reachable from the live catalog after the Circles examples closed", async ({ page, baseURL }) => {
+  test.skip(process.env.NEXT_PUBLIC_LOCAL_PREVIEW === "1", "Local preview keeps the Circles examples");
+  const contractId = "CBXKHSDDOZPMPXSKVQ6IYWGZFJK44PGOY6MEGAL7Y7NQTZHSMC7CC2WD";
+  const wallet = "GAKZLTZFGSSM372XUKW2ZIJ5GSHVVIW5BYZIKIXRW2BW4MM6TUI5536Y";
+  // A live, non-empty Cause v2 catalog: the archive link must not depend on the catalog being empty.
+  const cause = { id: "12", title: "Community meals in Jakarta", category: "Care & meals", summary: "Meals.", creatorWallet: wallet,
+    creatorUsername: "readers_club", location: "Jakarta, ID", coverSrc: "https://media.example/cause.jpg",
+    media: [{ url: "https://media.example/cause.jpg", type: "image", sha256: "a".repeat(64), cover: true }],
+    createdAt: "1799990000", fundingDeadline: "1800086400", goal: "100000000", goalUsdCents: 20_000, total: "25000000",
+    netTotal: "25000000", donorCount: 3, recentDonorCount: 1, state: "Funding", paused: false, recurring: false };
+  await page.route("**/api/public/cause-campaign-v1/catalog*", route => route.fulfill({ json: { ok: true, page: {
+    contractId, now: "1800000000", nextBefore: null, trendingAsOf: null, causes: [] } } }));
+  await page.route("**/api/public/cause-campaign-v2/catalog*", route => route.fulfill({ json: { ok: true, page: {
+    contractId, now: "1800000000", nextOffset: null, causes: [cause] } } }));
+  await page.route("**/api/market-prices", route => route.fulfill({ json: { status: "unavailable", source: "CoinGecko", reason: "provider-unavailable" } }));
+  await page.route("https://media.example/**", route => route.fulfill({ status: 404, body: "" }));
+  await page.goto("/circles");
+  await expect(page).toHaveURL(/\/causes$/);
+  await expect(page.getByRole("tabpanel").getByRole("link", { name: /Community meals in Jakarta/ })).toBeVisible();
+  await expect(page.getByRole("link", { name: "View earlier Testnet campaigns", exact: true })).toHaveAttribute("href", "/campaigns?mode=testnet");
+  // Translated, and still there in another language.
+  await page.context().addCookies([{ name: "salapi_locale", value: "id", url: new URL(baseURL!).origin }]);
+  await page.addInitScript(() => localStorage.setItem("salapi_locale", "id"));
+  await page.goto("/causes");
+  await expect(page.getByRole("tabpanel").getByRole("link", { name: /Community meals in Jakarta/ })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Lihat galang dana Testnet sebelumnya", exact: true })).toHaveAttribute("href", "/campaigns?mode=testnet");
+  // A catalog that fails to load still offers the archive.
+  await page.unroute("**/api/public/cause-campaign-v2/catalog*");
+  await page.route("**/api/public/cause-campaign-v2/catalog*", route => route.fulfill({ status: 503, json: { ok: false, error: "The Causes catalog is unavailable. Refresh and try again." } }));
+  await page.goto("/causes");
+  await expect(page.locator("#app-content").getByRole("alert")).toContainText("Galang dana tidak dapat dimuat");
+  await expect(page.getByRole("link", { name: "Lihat galang dana Testnet sebelumnya", exact: true })).toHaveAttribute("href", "/campaigns?mode=testnet");
 });
 test("D4 live deployment identity and real on-chain reads (opt-in, no mocks)", async ({ page }) => {
   const expected = process.env.D4_E2E_CONTRACT;

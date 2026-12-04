@@ -18,9 +18,9 @@ import { causeV1IsFinished, causeV1ProgressPercent, causeV1RatingAverage, causeV
 import { causeV1CancelRating, causeV1CheckRating, causeV1ConfirmRating, causeV1PendingDonation,
   causeV1PendingRating, causeV1PrepareRating, causeV1SignedInState, causeV1ViewerState } from "@/app/cause-v1-actions";
 import { useGoBack } from "@/lib/ui/useGoBack";
+import { useSavedCauses } from "@/lib/ui/useSavedCauses";
 import styles from "./CauseV1DetailSource.module.css";
 
-const SAVED_KEY = "salapi.cause-v1.saved.v1";
 type DetailTab = "Story" | "Activity" | "Proof" | "Reviews";
 type Metadata = {
   title?: string; category?: string; summary?: string; story?: string;
@@ -243,7 +243,9 @@ export default function CauseV1DetailScreen({ campaign, metadata: metadataValue,
   const [reportOpen, setReportOpen] = useState(false);
   const [infoType, setInfoType] = useState<"confirmed" | "escrow" | null>(null);
   const openedOptions = useRef(false);
-  const [saved, setSaved] = useState(false);
+  // Bookmarks belong to the signed-in account; a guest's tap goes to sign-in and comes back (useSavedCauses).
+  const savedCauses = useSavedCauses(true);
+  const saved = savedCauses.ids.includes(campaign.id);
   const [copyState, setCopyState] = useState("");
   const [viewer, setViewer] = useState<Viewer | null>(null);
   const [viewerLoaded, setViewerLoaded] = useState(false);
@@ -303,10 +305,6 @@ export default function CauseV1DetailScreen({ campaign, metadata: metadataValue,
     let active = true;
     const frame = window.requestAnimationFrame(() => {
       setLayer(document.querySelector<HTMLElement>(".sl-app-frame"));
-      try {
-        const raw: unknown = JSON.parse(localStorage.getItem(SAVED_KEY) || "[]");
-        setSaved(Array.isArray(raw) && raw.includes(campaign.id));
-      } catch { setSaved(false); }
     });
     void causeV1ViewerState(campaign.id).then(result => {
       if (!active) return;
@@ -435,17 +433,7 @@ export default function CauseV1DetailScreen({ campaign, metadata: metadataValue,
     return () => { active = false; controller.abort(); window.cancelAnimationFrame(frame); };
   }, [campaign.id, campaign.stages.length, isFinished, ratingReviewsAttempt, tab]);
 
-  function toggleSaved() {
-    const next = (() => {
-      try {
-        const raw: unknown = JSON.parse(localStorage.getItem(SAVED_KEY) || "[]");
-        const list = Array.isArray(raw) ? raw.filter((value): value is string => typeof value === "string") : [];
-        return list.includes(campaign.id) ? list.filter(value => value !== campaign.id) : [campaign.id, ...list];
-      } catch { return [campaign.id]; }
-    })();
-    try { localStorage.setItem(SAVED_KEY, JSON.stringify(next)); } catch { /* Saved causes are an optional convenience. */ }
-    setSaved(next.includes(campaign.id));
-  }
+  function toggleSaved() { void savedCauses.toggle(campaign.id); }
 
   function openShare() { setOptionsOpen(false); setCopyState(""); setShareOpen(true); }
   function openReport() {
@@ -739,7 +727,7 @@ export default function CauseV1DetailScreen({ campaign, metadata: metadataValue,
         {viewer?.canRate && <button type="button" className={styles.rateButton} onClick={beginRating}><Star size={18} weight="fill" />Rate this payout</button>}
       </section>}
 
-      <p className={styles.powered}>Powered by <Image src="/stellar.png" width={63} height={18} alt="Stellar" /></p>
+      <p className={styles.powered}>Powered by <Image src="/stellar.png" width={63} height={18} alt="Stellar" unoptimized /></p>
     </div>
 
     {layer && createPortal(<div className={styles.actionBar} data-closed={!fundingPhase || undefined}>

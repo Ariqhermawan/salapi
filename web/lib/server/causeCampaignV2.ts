@@ -12,7 +12,9 @@ import { causeV2DraftIdFromMetadataUri, isActiveDisasterCause } from "@/lib/caus
 import { CAUSE_V2_CATALOG_PAGE_SIZE, type CauseV2CatalogCause, type CauseV2CatalogResult } from "@/lib/cause-v2-catalog";
 import { readPublishedCatalogCause, readPublishedCauseV1Metadata, readPublishedCauseV2CatalogMetadata } from "@/lib/server/causeV1Drafts";
 import { readCauseV1Trending } from "@/lib/server/causeV1Trending";
-import { causeCampaignV1Id, causeCampaignV2Id, CONTRACTS, invokeAs, readContract, sc, txLink } from "@/lib/server/stellar";
+import { causeDeployment, causeDeploymentByContract, type CauseDeployment } from "@/lib/server/causeDeployments";
+import { memoizeSuccessByKey } from "@/lib/server/memoize-success";
+import { causeCampaignV1Id, CONTRACTS, invokeAs, readContract, sc, txLink } from "@/lib/server/stellar";
 
 const PROOF_BUCKET = "cause-campaign-v2-proof";
 const PROOF_TABLE = "cause_campaign_v2_proofs";
@@ -32,32 +34,51 @@ function siteUrl(path: string) {
   return new URL(path, process.env.NEXT_PUBLIC_SITE_URL ?? "https://salapi.app").href;
 }
 
-export async function verifiedCauseV2Deployment() {
-  const contractId = causeCampaignV2Id();
-  if (!contractId || !StrKey.isValidContract(contractId) || contractId === causeCampaignV1Id())
+/**
+ * ONE keyed reader for every Cause v2-WASM deployment (v2 and, once pinned, v3) [C20]. A contract id's deployment facts
+ * (version, token, attestation key) are fixed, so each is verified once a minute per instance, keyed by contract id.
+ */
+const verifiedCauseDeploymentRead = memoizeSuccessByKey(readVerifiedCauseDeployment, 60_000);
+
+/** The deployment's contract id once its version, token and attestation key match its registry entry. */
+export function verifiedCauseDeployment(deployment: CauseDeployment | null): Promise<string> {
+  if (!deployment?.contractId || deployment.wasm !== 2) return Promise.reject(new Error("Cause v2 is not configured."));
+  return verifiedCauseDeploymentRead(deployment.contractId);
+}
+
+async function readVerifiedCauseDeployment(contractId: string) {
+  const deployment = causeDeploymentByContract(contractId);
+  if (!deployment || deployment.wasm !== 2 || !StrKey.isValidContract(contractId) || contractId === causeCampaignV1Id())
     throw new Error("Cause v2 is not configured.");
   const [version, token, attestor] = await Promise.all([
     readContract(contractId, "version"), readContract(contractId, "token"), readContract(contractId, "payout_attestation_key"),
   ]);
-  if (version !== 2 || token !== CONTRACTS.tokenXlmSac || !(attestor instanceof Uint8Array)
+  if (version !== deployment.wasm || token !== deployment.tokenSac || !(attestor instanceof Uint8Array)
     || attestor.length !== 32 || attestor.every(byte => byte === 0)) throw new Error("Cause v2 deployment is invalid.");
   return contractId;
 }
 
-/** Enabled by default for the Testnet-only release method; the contract rejects it off Testnet. */
-export function causeV2TestnetKycWaiverEnabled() {
-  const setting = process.env.CAUSE_V2_TESTNET_KYC_WAIVER;
-  return setting === "1" || (setting === undefined && causeCampaignV2Id() === CONTRACTS.causeCampaignV2);
+/** The Cause v2 (XLM) deployment the cause-campaign-v2 API namespace serves forever, or null when it is not pinned. */
+function xlmCauseV2(): CauseDeployment | null {
+  return causeDeployment("v2");
 }
 
-export async function publicCauseV2Detail(idValue: unknown, options: { allowUnlisted?: boolean } = {}) {
+/** Enabled by default for the Testnet-only release method on a deployment that defaults it on; the contract rejects it off Testnet. */
+export function causeV2TestnetKycWaiverEnabled(deployment: CauseDeployment | null) {
+  const setting = process.env.CAUSE_V2_TESTNET_KYC_WAIVER;
+  return setting === "1" || (setting === undefined && !!deployment?.contractId && deployment.testnetKycWaiverDefault);
+}
+
+/** One published cause of `deployment` (the route's deployment; the cause-campaign-v2 namespace when not given). */
+export async function publicCauseV2Detail(idValue: unknown, options: { allowUnlisted?: boolean; deployment?: CauseDeployment | null } = {}) {
   if (isLocalPreview) return unavailable;
   try {
     const id = parseCauseV1Id(idValue);
     if (id === null) throw new Error("Invalid cause ID.");
-    const contractId = await verifiedCauseV2Deployment();
+    const deployment = options.deployment === undefined ? xlmCauseV2() : options.deployment;
+    const contractId = await verifiedCauseDeployment(deployment);
     const campaign = parseCauseV2Campaign(await readContract(contractId, "campaign", [sc.u64(id)]));
-    if (campaign.id !== id.toString() || campaign.config.token !== CONTRACTS.tokenXlmSac
+    if (campaign.id !== id.toString() || campaign.config.token !== deployment?.tokenSac
       || campaign.unlisted && !options.allowUnlisted) return unavailable;
     return { ok: true as const, contractId, campaign };
   } catch {
@@ -65,14 +86,14 @@ export async function publicCauseV2Detail(idValue: unknown, options: { allowUnli
   }
 }
 
-export async function publicCauseV2Metadata(draftIdValue: unknown) {
+export async function publicCauseV2Metadata(draftIdValue: unknown, deployment: CauseDeployment | null = xlmCauseV2()) {
   try {
-    const contractId = await verifiedCauseV2Deployment();
+    const contractId = await verifiedCauseDeployment(deployment);
     const stored = await readPublishedCauseV1Metadata(draftIdValue, contractId);
     if (!stored.ok || stored.contractId !== contractId) throw new Error("Cause metadata is unavailable.");
     const metadata = JSON.parse(stored.metadataJson) as Record<string, unknown>;
     const expectedUri = siteUrl(`/api/public/cause-campaign-v2/metadata/${stored.draftId}`);
-    const detail = await publicCauseV2Detail(stored.campaignId, { allowUnlisted: true });
+    const detail = await publicCauseV2Detail(stored.campaignId, { allowUnlisted: true, deployment });
     if (!detail.ok || detail.contractId !== contractId || detail.campaign.id !== stored.campaignId
       || detail.campaign.metadataUri !== expectedUri || detail.campaign.metadataHash !== stored.metadataHash
       || metadata.version !== 1 || metadata.draftId !== stored.draftId || metadata.contractId !== contractId
@@ -142,14 +163,24 @@ async function verifiedCauseV2Publication(campaign: CauseV2Campaign, contractId:
 }
 
 export async function publicCauseV2Display(campaign: CauseV2Campaign, contractId: string) {
+  // The organizer's registered @username, read the way the catalog reads it (beside the publication check, not after
+  // it); the wallet stays the identity on failure.
+  const usernameRead = readContract(CONTRACTS.usernameRegistry, "username_of", [sc.addr(campaign.config.creator)]).catch(() => null);
   const publication = await verifiedCauseV2Publication(campaign, contractId);
-  return publication ? { place: publication.projected.location, coverSrc: publication.projected.coverSrc,
-    story: typeof publication.metadata.story === "string" ? publication.metadata.story : campaign.summary } : undefined;
+  if (!publication) return undefined;
+  let organizerUsername: string | null = null;
+  const username = await usernameRead;
+  if (typeof username === "string" && /^[a-z0-9_]{3,32}$/.test(username)) organizerUsername = username;
+  return { place: publication.projected.location, coverSrc: publication.projected.coverSrc,
+    story: typeof publication.metadata.story === "string" ? publication.metadata.story : campaign.summary,
+    // The verified public media manifest (cover first) and the published USD goal, as the catalog card reads them.
+    media: publication.projected.media.map(({ url, type, cover }) => ({ url, type, cover })),
+    goalUsdCents: publication.projected.goalUsdCents, organizerUsername };
 }
 
 /** A report can target only a verified published v2 cause and its on-chain organizer/beneficiary. */
-export async function publicCauseV2ReportTarget(idValue: unknown) {
-  const detail = await publicCauseV2Detail(idValue, { allowUnlisted: true });
+export async function publicCauseV2ReportTarget(idValue: unknown, deployment: CauseDeployment | null = xlmCauseV2()) {
+  const detail = await publicCauseV2Detail(idValue, { allowUnlisted: true, deployment });
   if (!detail.ok) return { ok: false as const };
   const publication = await verifiedCauseV2Publication(detail.campaign, detail.contractId);
   if (!publication) return { ok: false as const };
@@ -158,36 +189,47 @@ export async function publicCauseV2ReportTarget(idValue: unknown) {
 }
 
 /** Home reads active funding; Donate also follows verified published causes through payout. */
-export async function publicCauseV2Catalog(offsetValue: unknown = 0, browse = false): Promise<CauseV2CatalogResult> {
+export async function publicCauseV2Catalog(offsetValue: unknown = 0, browse = false,
+  deployment: CauseDeployment | null = xlmCauseV2()): Promise<CauseV2CatalogResult> {
   if (isLocalPreview) return { ok: false, error: "Local preview does not read the Testnet Cause catalog." };
   if (typeof offsetValue !== "number" || !Number.isSafeInteger(offsetValue)
     || offsetValue < 0 || offsetValue > MAX_CATALOG_OFFSET)
     return { ok: false, error: "Invalid Cause v2 catalog cursor." };
   try {
-    const contractId = await verifiedCauseV2Deployment();
-    const now = await readContract(contractId, "clock");
+    const contractId = await verifiedCauseDeployment(deployment);
+    // The ledger clock and the published page do not depend on each other: one round trip, not two.
+    const [now, catalog] = await Promise.all([readContract(contractId, "clock"),
+      readPublishedCauseV2CatalogMetadata(contractId, offsetValue, CAUSE_V2_CATALOG_PAGE_SIZE)]);
     if (typeof now !== "bigint" || now <= 0n) throw new Error("Cause v2 clock is unavailable.");
-    const catalog = await readPublishedCauseV2CatalogMetadata(contractId, offsetValue, CAUSE_V2_CATALOG_PAGE_SIZE);
+    // Trending is read beside the campaigns (it keeps its own short cache) and used only when a cause is funding.
+    const trendingRead = catalog.rows.length ? readCauseV1Trending(contractId).catch(() => null) : Promise.resolve(null);
+    // One registry read per organizer on the page, however many of their causes it lists.
+    const usernames = new Map<string, Promise<unknown>>();
+    const usernameOf = (creator: string) => {
+      let read = usernames.get(creator);
+      if (!read) { read = readContract(CONTRACTS.usernameRegistry, "username_of", [sc.addr(creator)]); usernames.set(creator, read); read.catch(() => undefined); }
+      return read;
+    };
     const causeRows: Array<CauseV2CatalogCause | null> = await Promise.all(catalog.rows.map(async stored => {
       try {
         const id = parseCauseV1Id(stored.campaignId);
         if (id === null) return null;
         const campaign = parseCauseV2Campaign(await readContract(contractId, "campaign", [sc.u64(id)]));
-        if (campaign.id !== id.toString() || campaign.config.token !== CONTRACTS.tokenXlmSac || campaign.unlisted) return null;
+        if (campaign.id !== id.toString() || campaign.config.token !== deployment?.tokenSac || campaign.unlisted) return null;
         if (browse ? campaign.state === "Closed" && campaign.total === "0"
           : campaign.state !== "Funding" || campaign.paused || BigInt(campaign.config.fundingDeadline) <= now) return null;
 
         const projected = projectCauseV2CatalogCause(campaign, stored, contractId);
         if (!projected) return null;
         try {
-          const username = await readContract(CONTRACTS.usernameRegistry, "username_of", [sc.addr(campaign.config.creator)]);
+          const username = await usernameOf(campaign.config.creator);
           if (typeof username === "string" && /^[a-z0-9_]{3,32}$/.test(username)) projected.creatorUsername = username;
         } catch { /* The verified wallet remains a usable organizer identity. */ }
         return projected;
       } catch { return null; }
     }));
     const causes = causeRows.filter((cause): cause is CauseV2CatalogCause => cause !== null);
-    const trending = causes.some(cause => cause.state === "Funding" && !cause.paused) ? await readCauseV1Trending(contractId) : null;
+    const trending = causes.some(cause => cause.state === "Funding" && !cause.paused) ? await trendingRead : null;
     if (trending) for (const cause of causes) cause.recentDonorCount = trending.counts.get(cause.id) ?? 0;
     return { ok: true, page: { contractId, now: now.toString(),
       nextOffset: catalog.hasMore ? String(offsetValue + CAUSE_V2_CATALOG_PAGE_SIZE) : null, causes } };
@@ -210,11 +252,14 @@ export type CauseV2FeaturedDisaster = {
   state: string;
 };
 
-/** The Vault only features a public, active Disaster relief cause with metadata committed on-chain. */
-export async function publicCauseV2FeaturedDisaster() {
+/**
+ * The Vault only features a public, active Disaster relief cause with metadata committed on-chain. `deployment` is the
+ * cause deployment whose fees fund the vault shown ([C19]; Cause v2 for the XLM vault).
+ */
+export async function publicCauseV2FeaturedDisaster(deployment: CauseDeployment | null = xlmCauseV2()) {
   if (isLocalPreview) return { ok: false as const, error: "Local preview does not read the Testnet disaster feed." };
   try {
-    const contractId = await verifiedCauseV2Deployment();
+    const contractId = await verifiedCauseDeployment(deployment);
     const now = await readContract(contractId, "clock");
     if (typeof now !== "bigint" || now <= 0n) throw new Error("The Cause v2 clock is unavailable.");
     for (let pageNumber = 0; pageNumber < 20; pageNumber += 1) {
@@ -228,7 +273,7 @@ export async function publicCauseV2FeaturedDisaster() {
           || typeof metadata.title !== "string" || typeof metadata.summary !== "string")
           throw new Error("Published disaster cause metadata is invalid.");
 
-        const detail = await publicCauseV2Detail(record.campaignId, { allowUnlisted: true });
+        const detail = await publicCauseV2Detail(record.campaignId, { allowUnlisted: true, deployment });
         if (!detail.ok || detail.contractId !== contractId) throw new Error("A published disaster cause could not be read from Stellar.");
         const campaign = detail.campaign;
         if (!isActiveDisasterCause(campaign, now)) continue;
@@ -282,17 +327,26 @@ export async function publicCauseV2FeaturedDisaster() {
   }
 }
 
-export async function readCauseV2Campaign(idValue: unknown) {
+/**
+ * One campaign of an explicit deployment [C2]: the route's, or for confirm and reconcile the one the intent payload or
+ * operation row names [C1]. Never "current".
+ */
+export async function readCauseV2Campaign(deployment: CauseDeployment | null, idValue: unknown) {
   const id = parseCauseV1Id(idValue);
   if (id === null) throw new Error("Invalid cause ID.");
-  const contractId = await verifiedCauseV2Deployment();
+  const contractId = await verifiedCauseDeployment(deployment);
   const [raw, nowValue] = await Promise.all([
     readContract(contractId, "campaign", [sc.u64(id)]), readContract(contractId, "clock"),
   ]);
   const campaign = parseCauseV2Campaign(raw);
-  if (campaign.id !== id.toString() || campaign.config.token !== CONTRACTS.tokenXlmSac
+  if (campaign.id !== id.toString() || campaign.config.token !== deployment?.tokenSac
     || typeof nowValue !== "bigint") throw new Error("Cause v2 is unavailable.");
   return { contractId, campaign, now: nowValue };
+}
+
+/** The server-only seed that signs this deployment's attestations, or undefined when it is not configured. */
+function attestorSecret(deployment: CauseDeployment) {
+  return deployment.attestorEnv ? process.env[deployment.attestorEnv] : undefined;
 }
 
 /**
@@ -300,8 +354,8 @@ export async function readCauseV2Campaign(idValue: unknown) {
  * payout wallet. The dedicated key is checked against the immutable contract
  * key before signing; it is never returned or logged.
  */
-export async function attestCauseV2KycPass(input: { walletAddress: unknown; verifiedAt: unknown }) {
-  if (!causeCampaignV2Id()) return { ok: true as const, configured: false as const };
+export async function attestCauseV2KycPass(input: { walletAddress: unknown; verifiedAt: unknown }, deployment: CauseDeployment | null) {
+  if (!deployment?.contractId) return { ok: true as const, configured: false as const };
   if (isLocalPreview) return { ok: false as const, configured: true as const, error: "Local preview cannot write Testnet KYC attestations." };
   try {
     const walletAddress = input.walletAddress;
@@ -309,8 +363,8 @@ export async function attestCauseV2KycPass(input: { walletAddress: unknown; veri
     if (typeof walletAddress !== "string" || !StrKey.isValidEd25519PublicKey(walletAddress)
       || !Number.isFinite(verifiedAtMs) || verifiedAtMs <= 0) throw new Error("The verified wallet binding is invalid.");
     const verifiedAt = BigInt(Math.floor(verifiedAtMs / 1000));
-    const contractId = await verifiedCauseV2Deployment();
-    const secret = process.env.CAUSE_CAMPAIGN_V2_ATTESTOR_SECRET;
+    const contractId = await verifiedCauseDeployment(deployment);
+    const secret = attestorSecret(deployment);
     if (!secret || secret !== secret.trim()) throw new Error("Cause v2 KYC attestation is not configured.");
     const signer = Keypair.fromSecret(secret);
     const [pinnedKey, nowValue, existing] = await Promise.all([
@@ -353,10 +407,10 @@ export async function attestCauseV2KycPass(input: { walletAddress: unknown; veri
 /** Record a separately labeled Testnet waiver for a single approved stage. */
 export async function attestCauseV2TestnetKycWaiver(input: {
   campaignId: unknown; stageIndex: unknown; walletAddress: unknown;
-}) {
-  if (!causeV2TestnetKycWaiverEnabled())
+}, deployment: CauseDeployment | null) {
+  if (!causeV2TestnetKycWaiverEnabled(deployment))
     return { ok: false as const, configured: false as const, error: "The Testnet-only KYC waiver is disabled." };
-  if (!causeCampaignV2Id()) return { ok: false as const, configured: false as const, error: "Cause v2 is not configured." };
+  if (!deployment?.contractId) return { ok: false as const, configured: false as const, error: "Cause v2 is not configured." };
   if (isLocalPreview) return { ok: false as const, configured: true as const, error: "Local preview cannot write Testnet KYC waivers." };
   try {
     const walletAddress = input.walletAddress;
@@ -367,8 +421,8 @@ export async function attestCauseV2TestnetKycWaiver(input: {
       throw new Error("The Testnet waiver binding is invalid.");
     const campaignId = input.campaignId;
     const stageIndex = Number(input.stageIndex);
-    const contractId = await verifiedCauseV2Deployment();
-    const { campaign, now } = await readCauseV2Campaign(campaignId);
+    const contractId = await verifiedCauseDeployment(deployment);
+    const { campaign, now } = await readCauseV2Campaign(deployment, campaignId);
     const stage = campaign.stages[stageIndex];
     if (!stage || campaign.currentStage !== stageIndex || !stage.approved || !stage.approvedAt
       || campaign.config.beneficiary !== walletAddress || campaign.refundStarted)
@@ -381,7 +435,7 @@ export async function attestCauseV2TestnetKycWaiver(input: {
     if (typeof existing === "bigint" && existing <= deadline)
       return { ok: true as const, configured: true as const, recordedAt: existing.toString() };
     if (now > deadline) throw new Error("The Testnet waiver window has closed; donor refunds are available.");
-    const secret = process.env.CAUSE_CAMPAIGN_V2_ATTESTOR_SECRET;
+    const secret = attestorSecret(deployment);
     if (!secret || secret !== secret.trim()) throw new Error("Cause v2 Testnet waiver attestation is not configured.");
     const signer = Keypair.fromSecret(secret);
     if (!(pinnedKey instanceof Uint8Array) || pinnedKey.length !== 32
@@ -416,12 +470,12 @@ export async function attestCauseV2TestnetKycWaiver(input: {
   }
 }
 
-async function readVerifiedCauseV2Proof(idValue: unknown, stageValue: unknown) {
+async function readVerifiedCauseV2Proof(idValue: unknown, stageValue: unknown, deployment: CauseDeployment | null) {
   try {
     const id = parseCauseV1Id(idValue);
     if (id === null || typeof stageValue !== "string" || !/^(?:0|[1-5])$/.test(stageValue)) return unavailable;
     const stageIndex = Number(stageValue);
-    const result = await publicCauseV2Detail(id.toString(), { allowUnlisted: true });
+    const result = await publicCauseV2Detail(id.toString(), { allowUnlisted: true, deployment });
     if (!result.ok) return unavailable;
     const stage = result.campaign.stages[stageIndex];
     const expectedUri = siteUrl(`/api/public/cause-campaign-v2/${id}/proof/${stageIndex}`);
@@ -465,13 +519,13 @@ async function readVerifiedCauseV2Proof(idValue: unknown, stageValue: unknown) {
   }
 }
 
-export async function publicCauseV2Proof(idValue: unknown, stageValue: unknown) {
-  const verified = await readVerifiedCauseV2Proof(idValue, stageValue);
+export async function publicCauseV2Proof(idValue: unknown, stageValue: unknown, deployment: CauseDeployment | null = xlmCauseV2()) {
+  const verified = await readVerifiedCauseV2Proof(idValue, stageValue, deployment);
   return verified.ok ? { ok: true as const, proof: verified.proof } : unavailable;
 }
 
-export async function publicCauseV2ProofImage(idValue: unknown, stageValue: unknown) {
-  const verified = await readVerifiedCauseV2Proof(idValue, stageValue);
+export async function publicCauseV2ProofImage(idValue: unknown, stageValue: unknown, deployment: CauseDeployment | null = xlmCauseV2()) {
+  const verified = await readVerifiedCauseV2Proof(idValue, stageValue, deployment);
   return verified.ok ? { ok: true as const, bytes: verified.bytes, mimeType: verified.mimeType,
     sha256: verified.proof.imageSha256 } : unavailable;
 }

@@ -6,15 +6,21 @@ import type { CampaignDiscoveryView } from "@/lib/campaign-discovery";
 import { campaignDiscoveryCopy } from "@/lib/i18n/revamp-campaign-discovery";
 import styles from "./CampaignDiscoveryNav.module.css";
 
-export default function CampaignDiscoveryNav({ view }: { view: CampaignDiscoveryView }) {
+// `examples` is true only where the fictional Circles catalog still renders
+// (local preview). Elsewhere the first tab opens the live Cause catalog.
+export default function CampaignDiscoveryNav({ view, examples }: { view: CampaignDiscoveryView; examples: boolean }) {
   const { locale } = useT();
   const c = campaignDiscoveryCopy(locale);
   return <div className={styles.discovery}>
     <nav aria-label={c("Cause discovery")} className={styles.modes}>
-      <Link href="/campaigns?mode=examples" aria-current={view === "examples" ? "page" : undefined}>{c("Browse examples")}</Link>
+      {examples
+        ? <Link href="/campaigns?mode=examples" aria-current={view === "examples" ? "page" : undefined}>{c("Browse examples")}</Link>
+        : <Link href="/causes">{c("Current causes")}</Link>}
       <Link href="/campaigns?mode=testnet" aria-current={view === "testnet" ? "page" : undefined}>{c("Testnet causes")}</Link>
       <Link href="/campaigns?mode=recurring">{c("Recurring causes")}</Link>
     </nav>
-    <p>{c(view === "examples" ? "Categories, organizer profiles and updates. Fictional examples, no payments." : "Separate D4 escrow in valueless Testnet XLM. Circles example totals are not contract balances.")}</p>
+    <p>{c(view === "examples" ? "Categories, organizer profiles and updates. Fictional examples, no payments."
+      : examples ? "Separate D4 escrow in valueless Testnet XLM. Circles example totals are not contract balances."
+        : "Earlier D4 causes in valueless Testnet XLM. Refunds and releases follow each cause's original terms.")}</p>
   </div>;
 }

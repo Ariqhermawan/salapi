@@ -3,6 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
   RiArrowDownLine,
@@ -21,11 +22,16 @@ import { PROTOTYPE_CAUSES, type PrototypeCause } from "@/lib/prototype-causes";
 import { previewReferralNoticeIsNew, previewUsdcBalanceCents } from "@/lib/local-preview";
 import { useT } from "@/components/I18nProvider";
 import { homeCopy } from "@/lib/i18n/revamp-home";
+import { entryCopy } from "@/lib/i18n/home-entry";
+import { arisanClosed } from "@/lib/arisan-availability";
+import { showToast } from "@/lib/entry-toast";
+import { formatXlmDisplay } from "@/lib/format-stroops-display";
 import { homeFit, homeGreetingWraps } from "@/lib/home-fit";
 import { useMarketPrices } from "@/components/MarketPricesProvider";
 import HomeDonationTicker from "@/components/HomeDonationTicker";
 import HomeCausePicks from "@/components/HomeCausePicks";
-import { openHomeCauses, type HomeCauseCatalog } from "@/lib/home-campaigns";
+import GoogleSignIn, { googleSignInConfig } from "@/components/GoogleSignIn";
+import { openHomeCauses, type HomeCauseCatalog, type HomeListedCauses, type HomeRecentDonations } from "@/lib/home-campaigns";
 import { estimateUsdc, formatMarketValue, validateMarketPrices, type MarketPriceResult } from "@/lib/market-prices";
 import type { Locale } from "@/lib/i18n/config";
 import styles from "./PrototypeHomeScreen.module.css";
@@ -39,7 +45,6 @@ const DONORS = [
 const CAMPAIGN_ORDER = ["bantayan", "mei", "jakarta-kitchen", "bohol-library", "tita-ana", "baybayin-zines", "water-point", "river-cleanup"];
 const USD = (cents: number) => (cents / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const XLM_PER_USD = 8.92307692;
-const STROOPS_PER_XLM = 10_000_000n;
 const MAX_STROOPS = 9_223_372_036_854_775_807n;
 type BalanceCurrency = "USDC" | "XLM" | "PHP" | "IDR" | "VND";
 const BALANCE_CURRENCIES: { id: BalanceCurrency; name: string }[] = [
@@ -97,28 +102,25 @@ function nativeStroops(value: string | undefined): bigint | null {
   return amount <= MAX_STROOPS ? amount : null;
 }
 
-function exactXlm(amount: bigint): string {
-  const fraction = (amount % STROOPS_PER_XLM).toString().padStart(7, "0").replace(/0+$/, "");
-  return `${amount / STROOPS_PER_XLM}${fraction ? `.${fraction}` : ""}`;
-}
-
-function formatUsdc(amount: number): string {
-  return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(amount);
+/** A USDC figure as the source prints it beside its USDC chip: grouped, two decimals, no "$" (the chip names the unit). */
+function formatUsdcFigure(amount: number): string {
+  return new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(amount);
 }
 
 function zeroDisplay(currency: BalanceCurrency): string {
   if (currency === "XLM") return "0";
-  if (currency === "USDC") return formatUsdc(0);
+  if (currency === "USDC") return formatUsdcFigure(0);
   const details = currency === "PHP" ? { locale: "en-PH", digits: 2 } : currency === "IDR" ? { locale: "id-ID", digits: 0 } : { locale: "vi-VN", digits: 0 };
   return new Intl.NumberFormat(details.locale, { style: "currency", currency, minimumFractionDigits: details.digits, maximumFractionDigits: details.digits }).format(0);
 }
 
 function displayEstimate(stroops: string, amount: bigint, currency: BalanceCurrency, prices: MarketPriceResult): string | null {
-  if (currency === "XLM") return exactXlm(amount);
+  // A browse surface never prints more than two XLM decimals (source `xlm(cents, 2)`; lib/format-stroops-display.ts).
+  if (currency === "XLM") return formatXlmDisplay(amount, 2);
   if (amount === 0n) return zeroDisplay(currency);
   if (currency === "USDC") {
     const estimate = estimateUsdc(stroops, prices);
-    return estimate === null ? null : formatUsdc(estimate);
+    return estimate === null ? null : formatUsdcFigure(estimate);
   }
   return formatMarketValue(stroops, prices, FIAT_LOCALES[currency]);
 }
@@ -139,7 +141,9 @@ export type PrototypeHomeLiveData = {
   walletError: string;
   vaultBalanceStroops: string | null;
   vaultLoading: boolean;
-  catalog: HomeCauseCatalog & { status: "loading" | "ready" | "unavailable" };
+  catalog: HomeCauseCatalog & { status: "loading" | "ready" | "unavailable"; listed?: HomeListedCauses };
+  /** The LIVE strip's confirmed Cause v2 donations, read after Home's own data has settled; null until then. */
+  recentDonations?: HomeRecentDonations | null;
   onRetryWallet: () => void;
   onRetryCatalog: () => void;
 };
@@ -246,47 +250,64 @@ export default function PrototypeHomeScreen({ liveData }: { liveData?: Prototype
     catch { /* The visibility control still works for this visit. */ }
     return next;
   });
-  const showComingSoon = () => window.dispatchEvent(new CustomEvent("salapi:success-motion", { detail: copy("Social feed is coming soon") }));
+  // A plain toast, as the source's (`state/toast.tsx`): nothing succeeded, so no success check.
+  const showComingSoon = () => showToast(copy("Social feed is coming soon"));
+  // Arisan is closed to new rooms in production (owner, 3 Dec 2026): the tile reads Coming soon, like Social feed.
+  const showArisanComingSoon = () => showToast(copy("Arisan is coming soon"));
+  const entry = (phrase: Parameters<typeof entryCopy>[1], vars?: Record<string, string>) => entryCopy(locale, phrase, vars);
   const walletHref = (href: string) => liveData?.guest ? `/signin?next=${encodeURIComponent(href)}` : href;
+  // A guest signs in with Google right on the card when GIS is configured; otherwise (and where GIS cannot run)
+  // the card links to Sign in, as before.
+  const googleSignIn = liveData?.guest ? googleSignInConfig() : null;
+  const guestSignIn = <Link prefetch={false} href={`/signin?next=${encodeURIComponent("/app")}`}><RiGoogleFill size={16} aria-hidden="true" />{copy("Sign in with Google")}</Link>;
 
   return <div ref={homeRef} className={`${styles.home}${liveData ? ` ${styles.liveHome}` : ""}`} data-fit="full" data-testid={liveData ? "home-dashboard" : "prototype-home"}>
     <header className={styles.greeting}>
-      <Link href="/you" className={styles.mark} aria-label={copy("Your account")}>
-        <Image src="/salapi-mark-prototype.svg" alt="Salapi" width={28} height={28} priority />
-      </Link>
+      {/* The mark is a picture, not a control (source `Home08`). */}
+      <span className={styles.mark}><Image src="/salapi-mark-prototype.svg" alt="Salapi" width={28} height={28} priority /></span>
       <div className={styles.greetingTitle}><h1 ref={greetingRef} title={greeting}>{greeting}</h1></div>
-      <Link href="/learn" className={styles.round} aria-label={copy("Help")}><RiQuestionLine size={24} aria-hidden="true" /></Link>
-      <Link href="/notifications" className={`${styles.round} ${newNotification ? styles.hasNotification : ""}`} aria-label={copy("Notifications")}>
+      <Link prefetch={false} href="/learn" className={styles.round} aria-label={copy("Help")}><RiQuestionLine size={24} aria-hidden="true" /></Link>
+      <Link prefetch={false} href="/notifications" className={`${styles.round} ${newNotification ? styles.hasNotification : ""}`} aria-label={copy("Notifications")}>
         <RiNotification3Line size={24} aria-hidden="true" />{newNotification && <span className={styles.notificationDot} aria-hidden="true" />}
       </Link>
     </header>
 
-    <section className={styles.balance} aria-label={liveData ? "Your Testnet wallet" : "Total balance"}>
+    <section className={styles.balance} aria-label={liveData ? entry("Your Testnet wallet") : "Total balance"}>
       <div className={styles.balanceHeader}>
         <span><span className={styles.balanceLabel}>{liveData?.guest ? copy("Wallet") : copy("Total balance")}</span><span className={styles.testnet}>Testnet</span></span>
         <span className={styles.stellar} role="img" aria-label="Powered by Stellar" />
       </div>
       {liveData ? liveData.guest ? <div className={styles.liveGuest}>
-        <strong>{copy("Guest account")}</strong><Link href="/signin"><RiGoogleFill size={16} aria-hidden="true" />{copy("Sign in with Google")}</Link>
+        <strong>{copy("Guest account")}</strong>{googleSignIn ? <GoogleSignIn config={googleSignIn} next="/app" variant="home" className={styles.guestGoogle}
+          fallback={guestSignIn} onError={showToast} /> : guestSignIn}
       </div> : <div className={styles.liveBalance}>
-        {hidden ? <Link href="/you/security" className={styles.priceLine}>{copy("Hidden. Show it in Security")}</Link> :
+        {hidden ? <>
+          {/* "Hide balance" (Figma 59) is on: no figure, the currency it would be in, and the way back to the switch. */}
+          <div className={styles.balanceAmount}>
+            <strong aria-label={entry("Balance hidden")} data-home-balance-hidden>••••••</strong>
+            <button type="button" className={styles.currency} aria-label={entry("Balance shown in {name}. Change", { name: currency })} onClick={() => setCurrencyOpen(true)}>
+              {currency}<RiArrowDownSLine size={18} aria-hidden="true" />
+            </button>
+          </div>
+          <Link prefetch={false} href="/you/security" className={styles.priceLine}>{copy("Hidden. Show it in Security")}</Link>
+        </> :
           liveData.walletError ? <div role="status"><button type="button" className={styles.walletRetry} onClick={liveData.onRetryWallet}>{liveData.walletError} {copy("Retry")}</button></div> :
-            liveData.walletLoading ? <div className={styles.balanceLoading} role="status" aria-label="Loading wallet balance"><span className={styles.balanceSkeleton} aria-hidden="true" /></div> :
+            liveData.walletLoading ? <div className={styles.balanceLoading} role="status" aria-busy="true" aria-label={entry("Loading wallet balance")}><span className={styles.balanceSkeleton} aria-hidden="true" /></div> :
               !walletHasBalance || walletStroops === null ? <p className={styles.liveBalanceState} role="status">{copy("Your wallet balance is unavailable.")}</p> : <>
                 <div className={styles.balanceAmount} data-native-stroops={walletStroops.toString()}>
                   <strong data-home-balance data-balance-currency={currency} aria-live="polite">
-                    {currency === "XLM" ? displayBalance : displayBalance === null ? pricesLoading ? "Loading price…" : "Market price unavailable" : `≈ ${displayBalance}`}
+                    {currency === "XLM" ? displayBalance : displayBalance === null ? pricesLoading ? entry("Loading price…") : entry("Market price unavailable") : `≈ ${displayBalance}`}
                   </strong>
-                  <button type="button" className={styles.currency} aria-label={`Balance shown in ${currency}. Change`} onClick={() => setCurrencyOpen(true)}>
+                  <button type="button" className={styles.currency} aria-label={entry("Balance shown in {name}. Change", { name: currency })} onClick={() => setCurrencyOpen(true)}>
                     {currency}<RiArrowDownSLine size={18} aria-hidden="true" />
                   </button>
                 </div>
-                {walletStroops === 0n ? <p className={styles.priceLine}>Add money to send or withdraw.</p> :
+                {walletStroops === 0n ? <p className={styles.priceLine}>{entry("Add money to send or withdraw.")}</p> :
                   <button type="button" className={styles.priceLine} aria-label={copy("Price details")} data-price-status={checkedPrices.status}
                     onClick={() => setPricesOpen(true)}>
                     <span>{currency === "USDC"
-                      ? `≈ ${exactXlm(walletStroops)} XLM`
-                      : usdcEstimate === null ? pricesLoading ? "Loading market price…" : "Market price unavailable" : `≈ ${formatUsdc(usdcEstimate)} USDC`}</span>
+                      ? `≈ ${formatXlmDisplay(walletStroops, 2)} XLM`
+                      : usdcEstimate === null ? pricesLoading ? entry("Loading market price…") : entry("Market price unavailable") : `≈ ${formatUsdcFigure(usdcEstimate)} USDC`}</span>
                     <RiInformationLine size={16} aria-hidden="true" />
                   </button>}
               </>}
@@ -311,14 +332,14 @@ export default function PrototypeHomeScreen({ liveData }: { liveData?: Prototype
       <Action href={walletHref("/receive")} label={copy("Receive")}><RiQrCodeLine size={20} aria-hidden="true" /></Action>
     </nav>
 
-    {catalog ? <HomeDonationTicker causes={openCauses} /> :
+    {catalog ? <HomeDonationTicker causes={openCauses} donations={liveData?.recentDonations} /> :
       <section className={styles.ticker} aria-label="Sample donation activity">
         <span className={styles.live}><i />SAMPLE</span>
         <div className={styles.tickerWindow}>
           <div className={styles.tickerTrack}>
             {[...causes, ...causes].flatMap((cause, index) => DONORS.map((donor, donorIndex) => {
               const copy = index >= causes.length;
-              return <Link key={`${index}-${cause.id}-${donorIndex}`} href={`/cause/${cause.id}`} className={styles.tickerItem} aria-hidden={copy || undefined} tabIndex={copy ? -1 : undefined}>
+              return <Link prefetch={false} key={`${index}-${cause.id}-${donorIndex}`} href={`/cause/${cause.id}`} className={styles.tickerItem} aria-hidden={copy || undefined} tabIndex={copy ? -1 : undefined}>
                 <strong>{donor.handle}</strong><span>gave</span><strong>{donor.amount}</strong><span>to</span><span>{cause.id === "bantayan" ? "Bantayan Island school roofs" : cause.id === "mei" ? "Ate Mei needs dialysis" : cause.id === "jakarta-kitchen" ? "North Jakarta community kitchen" : cause.id === "bohol-library" ? "Barangay library in Bohol" : cause.title}</span>
               </Link>;
             }))}
@@ -326,24 +347,24 @@ export default function PrototypeHomeScreen({ liveData }: { liveData?: Prototype
         </div>
       </section>}
 
-    {liveData ? <HomeCausePicks causes={openCauses} now={liveData.catalog.now} loading={liveData.catalog.status === "loading"}
+    {liveData ? <HomeCausePicks causes={openCauses} listed={liveData.catalog.listed ?? null} now={liveData.catalog.now} loading={liveData.catalog.status === "loading"}
       unavailable={liveData.catalog.status === "unavailable"} onRetry={liveData.onRetryCatalog} /> : <section className={styles.causes} aria-labelledby="prototype-home-causes">
       <div className={styles.sectionHeading}>
         <h2 id="prototype-home-causes">{copy("Causes")}</h2>
-        <Link href="/causes">{copy("See all")}</Link>
+        <Link prefetch={false} href="/causes">{copy("See all")}</Link>
       </div>
       {causesLayout === "b" ? <div className={styles.causeLayoutB} aria-label="Featured cause and more causes">
-        {causes.slice(0, 3).map((cause, index) => index === 0 ? <Link key={cause.id} href={`/cause/${cause.id}`} className={styles.featuredCause}>
+        {causes.slice(0, 3).map((cause, index) => index === 0 ? <Link prefetch={false} key={cause.id} href={`/cause/${cause.id}`} className={styles.featuredCause}>
           <span className={styles.featuredPhoto}>{cause.image ? <Image src={cause.image} alt="" fill sizes="150px" /> : <span className={styles.coverFallback}>♡</span>}{index === 0 && <span className={styles.ribbon}>FEATURED</span>}</span>
           <span className={styles.featuredBody}><strong>{cause.title}</strong><span className={styles.featuredProgress}><i style={{ width: `${Math.min(100, Math.round(cause.raised / cause.target * 100))}%` }} /></span><span className={styles.featuredMoney}>≈ {USD(cause.raised)} USDC</span><small>raised of {USD(cause.target)}</small></span>
         </Link> : null)}
-        <div className={styles.featuredList}>{causes.slice(1, 3).map(cause => <Link key={cause.id} href={`/cause/${cause.id}`} className={styles.featuredRow}>
+        <div className={styles.featuredList}>{causes.slice(1, 3).map(cause => <Link prefetch={false} key={cause.id} href={`/cause/${cause.id}`} className={styles.featuredRow}>
           {cause.image ? <Image src={cause.image} alt="" width={32} height={32} /> : <span className={styles.rowFallback}>♡</span>}
           <span><strong>{cause.title}</strong><i><b style={{ width: `${Math.min(100, Math.round(cause.raised / cause.target * 100))}%` }} /></i></span>
           <small>{Math.round(cause.raised / cause.target * 100)}%</small>
         </Link>)}</div>
       </div> : causesLayout === "c" ? <div className={styles.causeLayoutC} aria-label="Causes grid">
-        {causes.slice(0, 4).map((cause, index) => <Link key={cause.id} href={`/cause/${cause.id}`} className={styles.causeTile} data-featured={index === 0 || undefined}>
+        {causes.slice(0, 4).map((cause, index) => <Link prefetch={false} key={cause.id} href={`/cause/${cause.id}`} className={styles.causeTile} data-featured={index === 0 || undefined}>
           {cause.image ? <Image src={cause.image} alt="" fill sizes="156px" /> : <span className={styles.coverFallback}>♡</span>}
           <span className={styles.causeTileShade} />{index === 0 ? <span className={styles.ribbon}>FEATURED</span> : null}
           <span className={styles.causeTileCopy}><strong>{cause.title}</strong><span><i><b style={{ width: `${Math.min(100, Math.round(cause.raised / cause.target * 100))}%` }} /></i><small>{Math.round(cause.raised / cause.target * 100)}%</small></span></span>
@@ -354,11 +375,14 @@ export default function PrototypeHomeScreen({ liveData }: { liveData?: Prototype
     </section>}
 
     <section className={styles.tiles} aria-label="More from Salapi" data-testid="home-shortcuts">
-      <Link href="/vaults" className={styles.tile}>
+      {arisanClosed ? <button type="button" className={styles.tile} data-coming-soon data-testid="arisan-coming-soon" aria-disabled="true" onClick={showArisanComingSoon}>
+        <Image src="/illustrations/tile-arisan.png" alt="" width={44} height={32} />
+        <strong>{copy("Arisan")}</strong><span>{copy("Coming soon")}</span>
+      </button> : <Link prefetch={false} href="/vaults" className={styles.tile}>
         <Image src="/illustrations/tile-arisan.png" alt="" width={44} height={32} />
         <strong>{copy("Arisan")}</strong>
-      </Link>
-      <Link href="/vault" className={styles.tile}>
+      </Link>}
+      <Link prefetch={false} href="/vault" className={styles.tile}>
         <span className={styles.vaultPig} aria-hidden="true"><img src="/prototype-ui/disaster-vault-funded.webp" alt="" /></span>
         <strong>{copy("Disaster Vault")}</strong><span>{liveData ? <HomeVaultValue balance={liveData.vaultBalanceStroops} loading={liveData.vaultLoading} fallback={copy("View vault")} /> : "$1,284.20"}</span>
       </Link>
@@ -374,33 +398,33 @@ export default function PrototypeHomeScreen({ liveData }: { liveData?: Prototype
       <button type="button" aria-label="Dismiss update notice" onClick={() => window.history.replaceState(null, "", "/app")}>×</button>
     </div> : null}
 
-    {(!liveData || !liveData.guest) && currencyOpen ? <BottomSheet title="Show balance in" onClose={() => setCurrencyOpen(false)}>
-      <div className={styles.currencyOptions} role="radiogroup" aria-label="Balance currency">
+    {(!liveData || !liveData.guest) && currencyOpen ? <BottomSheet title={entry("Show balance in")} onClose={() => setCurrencyOpen(false)}>
+      <div className={styles.currencyOptions} role="radiogroup" aria-label={entry("Balance currency")}>
         {(liveData ? BALANCE_CURRENCIES : BALANCE_CURRENCIES.slice(0, 2)).map(option => <button key={option.id} type="button" role="radio" aria-checked={currency === option.id} onClick={() => { saveBalanceCurrency(option.id); setCurrencyOpen(false); }}>
           <span><Image src={`/home-money/${option.id.toLowerCase()}.svg`} alt="" width={24} height={24} className={styles.currencyIcon} />{option.id} · {option.name}</span><i className={styles.radio} />
         </button>)}
       </div>
     </BottomSheet> : null}
 
-    {(!liveData || !liveData.guest) && pricesOpen ? <BottomSheet title="Prices" onClose={() => setPricesOpen(false)}>
+    {(!liveData || !liveData.guest) && pricesOpen ? <BottomSheet title={entry("Prices")} onClose={() => setPricesOpen(false)}>
       {liveData ? <>
         <p className={styles.priceStatus} role="status" data-price-status={checkedPrices.status}>
-          {pricesLoading ? checkedPrices.status === "stale" ? "Refreshing · showing last known prices" : checkedPrices.status === "unavailable" ? "Loading market prices…" : "Refreshing prices…" : checkedPrices.status === "unavailable" ? "Market prices unavailable" : checkedPrices.status === "stale" ? "Last known prices · stale" : "Current market prices"}
+          {entry(pricesLoading ? checkedPrices.status === "stale" ? "Refreshing · showing last known prices" : checkedPrices.status === "unavailable" ? "Loading market prices…" : "Refreshing prices…" : checkedPrices.status === "unavailable" ? "Market prices unavailable" : checkedPrices.status === "stale" ? "Last known prices · stale" : "Current market prices")}
         </p>
         <dl className={styles.priceRows}>
-          <div><dt><Image src="/home-money/xlm.svg" alt="" width={20} height={20} className={styles.moneyIcon} />XLM</dt><dd>{checkedPrices.status === "unavailable" ? "Unavailable" : formatUsdQuote(checkedPrices.assets.xlm.prices.usd)}</dd></div>
-          <div><dt><Image src="/home-money/usdc.svg" alt="" width={20} height={20} className={styles.moneyIcon} />USDC</dt><dd>{checkedPrices.status === "unavailable" ? "Unavailable" : formatUsdQuote(checkedPrices.assets.usdc.prices.usd)}</dd></div>
-          <div><dt>Updated</dt><dd>{quoteTimeText ?? "Unavailable"}</dd></div>
+          <div><dt><Image src="/home-money/xlm.svg" alt="" width={20} height={20} className={styles.moneyIcon} />XLM</dt><dd>{checkedPrices.status === "unavailable" ? entry("Unavailable") : formatUsdQuote(checkedPrices.assets.xlm.prices.usd)}</dd></div>
+          <div><dt><Image src="/home-money/usdc.svg" alt="" width={20} height={20} className={styles.moneyIcon} />USDC</dt><dd>{checkedPrices.status === "unavailable" ? entry("Unavailable") : formatUsdQuote(checkedPrices.assets.usdc.prices.usd)}</dd></div>
+          <div><dt>{entry("Updated")}</dt><dd>{quoteTimeText ?? entry("Unavailable")}</dd></div>
         </dl>
-        <p className={styles.priceSource}>Prices by <a href="https://www.coingecko.com" target="_blank" rel="noopener noreferrer">
+        <p className={styles.priceSource}>{entry("Prices by")} <a href="https://www.coingecko.com" target="_blank" rel="noopener noreferrer">
           <span className={styles.coingeckoLockup} role="img" aria-label="CoinGecko">
             <Image src="/home-money/coingecko-mark.png" alt="" width={16} height={16} className={styles.coingeckoMark} />
             <span className={styles.coingeckoWord} aria-hidden="true" />
           </span>
         </a></p>
-        <p className={styles.quoteNote}>USDC and local currency values are estimates. This wallet holds Testnet XLM, not USDC; Testnet XLM has no monetary value. Quotes refresh every 60 seconds while this app is visible.</p>
+        <p className={styles.quoteNote}>{entry("USDC and local currency values are estimates. This wallet holds Testnet XLM, not USDC; Testnet XLM has no monetary value. Quotes refresh every 60 seconds while this app is visible.")}</p>
         <button className={styles.refresh} type="button" disabled={pricesLoading} onClick={() => { void refreshPrices(true); }}>
-          {!pricesLoading && <RiRefreshLine size={18} aria-hidden="true" />}{pricesLoading ? "Refreshing prices…" : "Refresh prices"}
+          {!pricesLoading && <RiRefreshLine size={18} aria-hidden="true" />}{entry(pricesLoading ? "Refreshing prices…" : "Refresh prices")}
         </button>
       </> : <>
         <dl className={styles.priceRows}>
@@ -421,14 +445,18 @@ function Action({ href, label, children, disabled = false }: { href: string; lab
   const content = <><span>{children}</span>{label}</>;
   return disabled
     ? <button type="button" className={styles.action} aria-label={label} disabled>{content}</button>
-    : <Link href={href} className={styles.action} aria-label={label}>{content}</Link>;
+    : <Link prefetch={false} href={href} className={styles.action} aria-label={label}>{content}</Link>;
 }
 
 function HomeVaultValue({ balance, loading, fallback }: { balance: string | null; loading: boolean; fallback: string }) {
   const { locale } = useT();
   const { prices } = useMarketPrices();
   const value = balance === null ? null : formatMarketValue(balance, prices, locale);
-  return <>{loading ? fallback : value ? `≈ ${value}` : fallback}</>;
+  // While the pool is read, the figure's own place shimmers; a figure that cannot be read becomes the plain link text.
+  if (loading) return <span className={styles.tileValueLoading} role="status" aria-busy="true" data-home-vault-loading>
+    <span className="sr-only">{entryCopy(locale, "Loading vault balance")}</span><span className={`${styles.tileValueSkeleton} sl-skel`} aria-hidden="true" />
+  </span>;
+  return <>{value ? `≈ ${value}` : fallback}</>;
 }
 
 function CauseCard({ cause, featured }: { cause: PrototypeCause; featured: boolean }) {
@@ -436,7 +464,7 @@ function CauseCard({ cause, featured }: { cause: PrototypeCause; featured: boole
   const category = cause.category;
   const raised = USD(cause.raised);
   const target = USD(cause.target);
-  return <Link href={`/cause/${cause.id}`} className={styles.causeCard} aria-label={`${category} ${featured ? "Featured " : ""}${cause.title} ${progress}% of goal, ${raised} USDC raised of ${target}`} data-featured={featured || undefined}>
+  return <Link prefetch={false} href={`/cause/${cause.id}`} className={styles.causeCard} aria-label={`${category} ${featured ? "Featured " : ""}${cause.title} ${progress}% of goal, ${raised} USDC raised of ${target}`} data-featured={featured || undefined}>
     <span className={styles.cover}>
       {cause.image ? <Image src={cause.image} alt="" fill sizes="156px" /> : <span className={styles.coverFallback} aria-hidden="true">♡</span>}
       <span className={styles.category}>{category}</span>
@@ -453,12 +481,17 @@ function CauseCard({ cause, featured }: { cause: PrototypeCause; featured: boole
   </Link>;
 }
 
+/** A bottom sheet over the whole phone, tab bar included (source `BottomSheet`): it is drawn in the phone layer,
+ *  not inside Home's own box, so its foot is the phone's foot and the dimmed page covers everything behind it. */
 function BottomSheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
-  return <div className={styles.backdrop} role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) onClose(); }}>
+  const [host, setHost] = useState<HTMLElement | null>(null);
+  useEffect(() => { setHost(document.getElementById("phone-layer")); }, []);
+  const sheet = <div className={styles.backdrop} role="presentation" data-testid="home-sheet" onMouseDown={event => { if (event.target === event.currentTarget) onClose(); }}>
     <section className={styles.sheet} role="dialog" aria-modal="true" aria-label={title}>
       <div className={styles.sheetHandle} aria-hidden="true" />
       <h2>{title}</h2>
       {children}
     </section>
   </div>;
+  return host ? createPortal(sheet, host) : null;
 }

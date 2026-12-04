@@ -1,0 +1,142 @@
+// The USDC spend rule. The amount draws on the wallet's Circle USDC trustline and the Stellar network fee on its XLM.
+// They are different assets, so each is checked on its own: the fee never lowers the USDC limit, and a smaller USDC
+// amount never frees XLM for the fee. lib/spend-check.ts stays the one-balance rule for the legacy XLM flows.
+// Figures are integer units (USDC units, XLM stroops); nothing here is a float (scripts/check-money-path.mjs).
+
+import type { AvailableBalance } from "./available-balance.ts";
+import { BALANCE_UNAVAILABLE, xlmCeil2, xlmFloor2 } from "./spend-check.ts";
+import { formatUsdcAvailable, MAX_I128_UNITS, MAX_I64_UNITS } from "./usdc-money.ts";
+
+/** The signed-in wallet's USDC line: `availableUnits` is balance less selling liabilities, and 0 unless authorized. */
+export type UsdcSpendingBalance = { trustline: boolean; authorized: boolean; availableUnits: string };
+/** A recipient's USDC line. `null` means Horizon answered 404: the account never existed on chain. */
+export type UsdcRecipientLine = { trustline: boolean; authorized: boolean } | null;
+
+/**
+ * Why a USDC amount cannot be spent, in the order they are checked:
+ * - "no_trustline" / "unauthorized": this wallet has no USDC line, or Circle has not authorized (or has frozen) it;
+ * - "recipient_trustline" / "recipient_unauthorized": the recipient cannot receive USDC (a missing account counts as
+ *   no trustline);
+ * - "balance": the amount is more than the USDC available;
+ * - "fee": the network fee is more than the XLM available, whatever the amount.
+ */
+export type UsdcShortfallReason = "no_trustline" | "unauthorized" | "recipient_trustline" | "recipient_unauthorized" | "balance" | "fee";
+
+export type UsdcSpendCheckInput = {
+  amountUnits: bigint;
+  usdc: UsdcSpendingBalance;
+  /** XLM available for the fee: native less the reserve (which counts the trustline unless it is sponsored) and liabilities. */
+  xlm: Pick<AvailableBalance, "availableStroops">;
+  /** The exact fee of a prepared transaction, or the screen's ceiling before Review (NETWORK_FEE_ESTIMATE_STROOPS). */
+  feeStroops: bigint;
+  /** Only for transfers to a person (Send). Leave it out for contracts, which need no trustline. */
+  recipient?: UsdcRecipientLine;
+};
+
+export type UsdcShortfall = {
+  ok: false; reason: UsdcShortfallReason;
+  /** USDC available now; the limit for the amount, never less the fee. */
+  availableUnits: string;
+  xlmAvailableStroops: string;
+  feeStroops: string;
+};
+
+const UNITS = /^(?:0|[1-9]\d{0,38})$/;
+const amountString = (value: unknown, max: bigint): value is string => typeof value === "string" && UNITS.test(value) && BigInt(value) <= max;
+
+/** The USDC spend check: `{ ok: true }` when the amount and the fee both fit, otherwise the first reason that blocks it. */
+export function usdcSpendCheck(input: UsdcSpendCheckInput): { ok: true } | UsdcShortfall {
+  const { amountUnits, usdc, xlm, feeStroops, recipient } = input;
+  if (typeof amountUnits !== "bigint" || amountUnits < 0n || amountUnits > MAX_I128_UNITS) throw new RangeError("Invalid USDC amount");
+  if (typeof feeStroops !== "bigint" || feeStroops < 0n || feeStroops > MAX_I64_UNITS) throw new RangeError("Invalid network fee");
+  if (!validUsdcSpending(usdc) || !amountString(xlm?.availableStroops, MAX_I64_UNITS)) throw new Error("Invalid balance");
+  const available = BigInt(usdc.availableUnits), xlmAvailable = BigInt(xlm.availableStroops);
+  const shortfall = (reason: UsdcShortfallReason): UsdcShortfall => ({ ok: false, reason, availableUnits: usdc.availableUnits,
+    xlmAvailableStroops: xlm.availableStroops, feeStroops: feeStroops.toString() });
+  if (!usdc.trustline) return shortfall("no_trustline");
+  if (!usdc.authorized) return shortfall("unauthorized");
+  if (recipient !== undefined) {
+    if (recipient === null || recipient.trustline !== true) return shortfall("recipient_trustline");
+    if (recipient.authorized !== true) return shortfall("recipient_unauthorized");
+  }
+  if (amountUnits > available) return shortfall("balance");
+  if (feeStroops > xlmAvailable) return shortfall("fee");
+  return { ok: true };
+}
+
+/**
+ * A USDC line as the server reports it. It fails closed: no line or no authorization must come with 0 available, so a
+ * malformed or contradictory answer never becomes usable money.
+ */
+export function validUsdcSpending(value: unknown): value is UsdcSpendingBalance {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const line = value as Record<string, unknown>;
+  if (typeof line.trustline !== "boolean" || typeof line.authorized !== "boolean" || !amountString(line.availableUnits, MAX_I64_UNITS)) return false;
+  if (!line.trustline && line.authorized) return false;
+  return line.trustline && line.authorized ? true : line.availableUnits === "0";
+}
+
+/** The optional `usdc` field of `/api/account/spending`, or null when it is absent or malformed. */
+export function usdcSpendingFromResponse(response: unknown): UsdcSpendingBalance | null {
+  if (!response || typeof response !== "object") return null;
+  const usdc = (response as { usdc?: unknown }).usdc;
+  return validUsdcSpending(usdc) ? { trustline: usdc.trustline, authorized: usdc.authorized, availableUnits: usdc.availableUnits } : null;
+}
+
+/** The English lines for the USDC answers. Each is a key of lib/i18n/insufficient-balance.ts (a test keeps them in step). */
+export const USDC_BALANCE_MESSAGES = {
+  balance: "That is more than your USDC balance of {balance}.",
+  fee: "You need up to {fee} XLM for the Stellar network fee, and your wallet has {xlm} XLM available. Add XLM to continue.",
+  noTrustline: "Enable USDC for this wallet first.",
+  unauthorized: "Circle has not authorized this wallet's USDC.",
+  recipient: "@{user} can't receive USDC yet.",
+  unavailable: "Your USDC balance could not be confirmed. Nothing was prepared.",
+} as const;
+export type UsdcBalanceMessage = (typeof USDC_BALANCE_MESSAGES)[keyof typeof USDC_BALANCE_MESSAGES];
+
+/**
+ * The line for a shortfall and its figures: the USDC limit floored to the cent, the fee rounded up and the XLM floored
+ * to two decimals, so "up to" never names an amount that is refused. A recipient reason needs the recipient's username.
+ */
+export function usdcShortfallCopy(shortfall: Pick<UsdcShortfall, "reason" | "availableUnits" | "xlmAvailableStroops" | "feeStroops">,
+  recipient?: string): { key: UsdcBalanceMessage; vars: Record<string, string> } {
+  switch (shortfall.reason) {
+    case "no_trustline": return { key: USDC_BALANCE_MESSAGES.noTrustline, vars: {} };
+    case "unauthorized": return { key: USDC_BALANCE_MESSAGES.unauthorized, vars: {} };
+    case "recipient_trustline":
+    case "recipient_unauthorized": {
+      const user = typeof recipient === "string" ? recipient.trim().replace(/^@/, "") : "";
+      if (!user) throw new Error("A recipient username is required for this line");
+      return { key: USDC_BALANCE_MESSAGES.recipient, vars: { user } };
+    }
+    case "balance": return { key: USDC_BALANCE_MESSAGES.balance, vars: { balance: formatUsdcAvailable(shortfall.availableUnits) } };
+    case "fee": return { key: USDC_BALANCE_MESSAGES.fee,
+      vars: { fee: xlmCeil2(BigInt(shortfall.feeStroops)), xlm: xlmFloor2(BigInt(shortfall.xlmAvailableStroops)) } };
+  }
+  throw new Error("Unknown USDC shortfall reason");
+}
+
+const fill = (template: string, vars: Record<string, string>) =>
+  template.replace(/\{(\w+)\}/g, (match, name: string) => Object.prototype.hasOwnProperty.call(vars, name) ? vars[name] : match);
+
+export const USDC_SHORTFALL = "usdc_shortfall" as const;
+
+/** What a USDC server action returns instead of a generic failure. `error` is the English line; screens localize it from
+ *  `reason` and the figures (lib/ui/shortfall-line.ts `usdcShortfallLine`). */
+export type UsdcShortfallResult = Omit<UsdcShortfall, "ok"> & { ok: false; code: typeof USDC_SHORTFALL; asset: "USDC"; error: string };
+export type UsdcBalanceUnavailableResult = { ok: false; code: typeof BALANCE_UNAVAILABLE; asset: "USDC"; error: string };
+
+export function usdcShortfallResult(shortfall: UsdcShortfall, recipient?: string): UsdcShortfallResult {
+  const { key, vars } = usdcShortfallCopy(shortfall, recipient);
+  return { ok: false, code: USDC_SHORTFALL, asset: "USDC", reason: shortfall.reason, availableUnits: shortfall.availableUnits,
+    xlmAvailableStroops: shortfall.xlmAvailableStroops, feeStroops: shortfall.feeStroops, error: fill(key, vars) };
+}
+
+export function usdcBalanceUnavailableResult(): UsdcBalanceUnavailableResult {
+  return { ok: false, code: BALANCE_UNAVAILABLE, asset: "USDC", error: USDC_BALANCE_MESSAGES.unavailable };
+}
+
+export function isUsdcShortfall(value: unknown): value is UsdcShortfallResult {
+  return !!value && typeof value === "object" && (value as { code?: unknown }).code === USDC_SHORTFALL
+    && (value as { asset?: unknown }).asset === "USDC";
+}

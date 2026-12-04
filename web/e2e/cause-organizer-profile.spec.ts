@@ -45,18 +45,28 @@ for (const version of ["v1", "v2"]) {
   });
 }
 
-test("a direct Cause v2 donate link opens the existing amount field", async ({ page }) => {
+test("a Cause v2 Donate opens the donate flow, whose amount field fits the viewport", async ({ page }) => {
   await harness(page, "?version=v2&donate=1");
-  const amount = page.getByLabel("Donation amount (USD)");
-  await expect(amount).toBeFocused();
+  await expect(page.getByTestId("cause-v2-donate")).toHaveAttribute("href", "/donate/v2-90001");
+  await harness(page, "?surface=donate&amount=5");
+  const amount = page.getByLabel("Amount · USD");
+  await expect(amount).toHaveValue("5");
   await expect(amount).toBeInViewport();
-  await expect(page.getByRole("button", { name: "Review donation" })).toBeVisible();
+  await expect(page.getByTestId("cause-v2-review-donation")).toBeVisible();
 });
 
 test("Organizer shows verified public history in the prototype layout", async ({ page }) => {
   const base = { category: "Education", location: "Jakarta, ID", coverSrc: cover, createdAt: "1799991000",
-    paused: false, goal: "100000000", fundingDeadline: "1800086400", donorCount: 5, proofDocumented: false,
-    ratings: { count: 0, sum: 0 }, state: "Funding", netTotal: "30000000" };
+    paused: false, goal: "100000000", goalUsdCents: 2_500, fundingDeadline: "1800086400", donorCount: 5,
+    proofDocumented: false, ratings: { count: 0, sum: 0 }, state: "Funding", netTotal: "30000000" };
+  // A cause reads in USDC on this profile exactly as it does in the catalog, so
+  // the profile needs the same market quote the catalog uses. 1 XLM = $0.25 here.
+  await page.route("**/api/market-prices", route => route.fulfill({ json: {
+    status: "fresh", source: "CoinGecko", fetchedAt: Math.floor(Date.now() / 1000), assets: {
+      xlm: { prices: { usd: .25, php: 14.5, idr: 4000, vnd: 6250 }, updatedAt: Math.floor(Date.now() / 1000) },
+      usdc: { prices: { usd: 1, php: 58, idr: 16000, vnd: 25000 }, updatedAt: Math.floor(Date.now() / 1000) },
+    },
+  } }));
   await page.route("**/api/public/cause-organizers/*?scope=profile", route => route.fulfill({ json: {
     handle: "readers_club", rating: { count: 5, figure: "4.6" },
     profile: { partial: false, now, causes: [
@@ -78,9 +88,14 @@ test("Organizer shows verified public history in the prototype layout", async ({
 
   const panels = page.getByRole("tabpanel");
   const identity = page.getByRole("region", { name: "Organizer profile" });
-  await expect(identity.getByText("20 XLM", { exact: true })).toBeVisible();
+  // 18 XLM across the four published causes plus 2 XLM of legacy D4 history, converted once from the summed
+  // stroops and written as the prototype writes it ("$5.00"); the estimate is said to assistive technology.
+  await expect(identity.locator("dd").first()).toHaveText("$5.00, market estimate");
+  await expect(panels.getByText(/^0\.75 USDC/).first()).toBeVisible();
+  await expect(panels.getByText(/raised of 25\.00/).first()).toBeVisible();
   await expect(identity.getByText("Rated 4.6 by 5 donors", { exact: true })).toBeVisible();
-  await expect(identity.getByRole("link", { name: "Donate" })).toHaveAttribute("href", "/cause/v2-9?donate=1");
+  // Donate opens the Donate amount screen of the cause in view (source #/donate/:id).
+  await expect(identity.getByRole("link", { name: "Donate" })).toHaveAttribute("href", "/donate/v2-9");
   await expect(panels.getByRole("link", { name: /A library for new readers/ })).toHaveAttribute("href", "/cause/v2-9");
   await panels.getByRole("button", { name: "Cause 2 of 2" }).click();
   await expect(identity.getByRole("link", { name: "Donate" })).toHaveAttribute("href", "/cause/v1-4/donate");
@@ -88,7 +103,8 @@ test("Organizer shows verified public history in the prototype layout", async ({
   await identity.getByRole("button", { name: "How Total raised adds up" }).click();
   const sheet = page.getByRole("dialog", { name: "Total raised" });
   await expect(sheet.getByText("Total · 5 causes")).toBeVisible();
-  await expect(sheet.getByText("20 XLM", { exact: true })).toBeVisible();
+  await expect(sheet.getByText(/^\$5\.00/).first()).toBeVisible();
+  await expect(sheet).not.toContainText("≈");
   await expect(sheet.locator("img")).toHaveCount(4);
   await sheet.getByRole("button", { name: "Got it" }).click();
 
@@ -114,19 +130,24 @@ test("Cause v2 keeps the full story and prototype share, save, and report action
   await page.getByRole("button", { name: "Read more" }).click();
   await expect(story).toContainText(fullStory);
 
+  // Bookmarks belong to the account (useSavedCauses). This harness has no account service: the tap is refused
+  // honestly and nothing is kept in the browser.
   const save = page.getByRole("button", { name: "Save this cause" });
   await save.click();
-  const saved = page.getByRole("button", { name: "Remove from saved causes" });
-  await expect(saved).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByText("Saved causes could not be updated. Try again.", { exact: true })).toBeVisible();
+  await expect(save).toHaveAttribute("aria-pressed", "false");
   await page.getByRole("button", { name: "Share", exact: true }).click();
+  // Share opens the generated poster with Download, Share and Copy link (prototype PosterSheet).
   const share = page.getByRole("dialog", { name: "Share" });
-  await expect(share.getByText("Verified public cause with a longer title to exercise the floating header")).toBeVisible();
-  await share.getByRole("button", { name: "Close" }).click();
+  await expect(share.getByRole("button", { name: "Download" })).toBeVisible();
+  await expect(share.getByRole("button", { name: "Copy link" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(share).toHaveCount(0);
 
   await page.getByRole("button", { name: "Cause options" }).click();
   const options = page.getByRole("dialog", { name: "Cause options" });
   await expect(options.getByRole("button", { name: "Report this cause" })).toBeVisible();
-  await expect(options.getByRole("button", { name: "Remove from saved" })).toBeVisible();
+  await expect(options.getByRole("button", { name: "Save this cause" })).toBeVisible();
 });
 
 test("a V2-only organizer profile keeps its report action", async ({ page }) => {

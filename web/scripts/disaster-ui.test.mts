@@ -5,20 +5,28 @@ import { readFileSync, statSync } from "node:fs";
 const screen = readFileSync(new URL("../components/screens/TransparencyScreen.tsx", import.meta.url), "utf8");
 const controls = readFileSync(new URL("../components/DisasterControls.tsx", import.meta.url), "utf8");
 const css = readFileSync(new URL("../components/screens/VaultsRevamp.module.css", import.meta.url), "utf8");
+const parts = readFileSync(new URL("../components/VaultParts.tsx", import.meta.url), "utf8");
+const partsCss = readFileSync(new URL("../components/VaultParts.module.css", import.meta.url), "utf8");
+const actions = readFileSync(new URL("../app/disaster-v4-actions.ts", import.meta.url), "utf8");
 
 test("v4 every contribution phase uses the single-navigation-reserve layout", () => {
-  assert.equal((screen.match(/styles\.disasterScreen/g) ?? []).length, 4);
+  // The Vault/Activity view keeps the shared screen layout; the amount and
+  // receipt steps are source short screens that fill the frame (`.short-body`).
+  assert.equal((screen.match(/styles\.disasterScreen/g) ?? []).length, 1);
   assert.match(css, /\.disasterScreen\s*\{\s*padding: 16px 20px;/);
+  assert.match(screen, /<div className=\{parts\.flow\}>/);
+  assert.match(screen, /<div className=\{parts\.flowHost\}>/);
+  assert.match(partsCss, /:global\(\.sl-main\):has\(\.flow\) > :global\(\.sl-state-enter\)/);
 });
 
 test("v4 explains the shared fund with a small safe illustration and live contract rules", () => {
   assert.match(screen, /<h1>Disaster Vault<\/h1>/);
   assert.match(controls, /Contributions gather in one shared Testnet fund, separate from personal wallets/);
-  assert.match(screen, /New Cause v2 donations include a 1% Vault fee in the amount entered/);
+  assert.match(screen, /Cause donations add a 1% fee to this pool\. When a disaster strikes, 20% of it goes to two partners working on that disaster\./);
   assert.match(controls, /Cause v2 donations include a 1% Vault fee in the entered total/);
   assert.match(controls, /Create an urgent cause/);
   assert.match(controls, /Direct deposits and Cause v2 fees/);
-  assert.match(screen, /<h1>Contribute<\/h1>/);
+  assert.match(screen, /<ScreenHeaderBar title=\{copy\("Contribute"\)\}/);
   assert.match(screen, /aria-label="Contribution destination"/);
   assert.match(controls, /disaster-vault-empty\.webp/);
   assert.ok(statSync(new URL("../public/illustrations/disaster-vault-empty.webp", import.meta.url)).size < 250_000);
@@ -33,28 +41,95 @@ test("v4 explains the shared fund with a small safe illustration and live contra
 
 test("v4 success receipt requires a verified Testnet hash and refreshes the pool before showing its balance", () => {
   assert.match(screen, /result\.ok && \/\^\[a-f0-9\]\{64\}\$\/i\.test\(result\.hash\)/);
-  assert.match(screen, /await refresh\(\);\s*setDone\(\{ link: result\.link, hash: result\.hash, amount: .*?amountLabel: label \}\);\s*setPhase\("done"\)/);
-  assert.match(screen, /<code className=\{styles\.receiptHash\}>\{done\.hash\}<\/code>/);
-  assert.match(screen, /done\.amountLabel/);
-  assert.match(screen, /<VaultGiftCard amount=\{done\.amount\}/);
-  assert.match(screen, /<VaultGiftShareSheet amount=\{done\.amount\} url=\{done\.link\}/);
+  assert.match(screen, /await refresh\(\);\s*setDone\(\{ link: result\.link, hash: result\.hash, amountStroops: result\.amountStroops, amountUsd: result\.amountUsd \}\);\s*setPhase\("done"\)/);
+  assert.match(screen, /<VaultContributionReceipt hash=\{done\.hash\} link=\{done\.link\} amountStroops=\{done\.amountStroops\} amountUsd=\{done\.amountUsd\}/);
+  assert.match(screen, /vaultBalanceStroops=\{pool\?\.ok \? pool\.status\.balance : null\}/);
+  // The receipt carries the source heading, gift card, rows and a share sheet.
+  assert.match(parts, /You gave \{amount\} to the Disaster Vault/);
+  assert.match(parts, /The vault now holds \{amount\}/);
+  assert.match(parts, /<VaultGiftCard amount=\{amountLabel\} \/>/);
+  assert.match(parts, /<VaultGiftShareSheet amount=\{amountLabel\}/);
+  for (const row of ["To", "Amount", "Network", "Status", "Receipt ID"]) assert.match(parts, new RegExp(`label=\\{copy\\("${row}"\\)\\}`));
+  assert.match(parts, /formatStroops\(amountStroops\)/, "the receipt keeps the exact stroop amount");
+});
+
+test("guests sign in before contributing; the server signs only with the owner's own wallet", () => {
+  const page = readFileSync(new URL("../app/vault/contribute/page.tsx", import.meta.url), "utf8");
+  assert.match(page, /if \(supabaseConfigured\(\) && !\(await currentUserId\(\)\)\) redirect\(`\/signin\?\$\{new URLSearchParams\(\{ next: here \}\)\}`\)/);
+  const contribute = actions.slice(actions.indexOf("export async function disasterV4Contribute"), actions.indexOf("export async function disasterV4ContributionReceipt"));
+  assert.match(contribute, /await getAuthenticatedSigner\(\)/);
+  assert.doesNotMatch(contribute, /getSigner\(\)/, "no shared demo signer fallback for a guest");
+  assert.match(contribute, /getMarketPrices\(\{ forceRefresh: true \}\)/);
+  assert.match(contribute, /marketUsdToStroops\(amountUsd/);
+  assert.match(contribute, /readAccountSpending\(signer\.publicKey\)/);
+  assert.doesNotMatch(actions, /import \{[^}]*\bgetSigner\b[^}]*\} from "@\/lib\/server\/userWallet"/);
+});
+
+test("the contribute step follows the source amount screen", () => {
+  assert.match(screen, /const PRESETS = \["2", "5", "10", "20"\]/);
+  // The amount starts empty; back from adding money it is the amount that was left (useKept).
+  assert.match(screen, /const \[amount, setAmount\] = useState\(\(\) => initialPhase === "amount" \? takeKept\("\/vault\/contribute"\)\?\.amount \?\? "" : ""\)/);
+  assert.match(screen, /useAddMoney\(\(\) => \(\{ amount \}\)\)/);
+  assert.match(screen, /copy\("Amount · USD"\)/);
+  assert.match(screen, /copy\("From your balance"\)/);
+  assert.match(screen, /copy\("Enter \$1 or more\."\)/);
+  assert.match(screen, /That is more than your Salapi balance of \{amount\}\./);
+  assert.match(screen, /copy\("Your balance is under \$1"\)/);
+  // Add money goes through the Top up mark (this path with its query), so Top up comes back by popping to it, and the
+  // typed amount is handed back once (useKept).
+  assert.match(screen, /const addMoney = useAddMoney\(\(\) => \(\{ amount \}\)\);/);
+  assert.match(screen, /takeKept\("\/vault\/contribute"\)\?\.amount/);
+  assert.match(screen, /pending \? copy\("Contributing…"\) : copy\("Contribute"\)/);
+  // The spendable balance comes from the shared read, or the dev/CI harness balance (null in production).
+  assert.match(screen, /useSpendingBalance\(initialPhase === "amount" \? "\/api\/account\/spending" : null, harnessBalance\)/);
+  // Over the spendable balance: the reserve, the fee or the balance is named, with the limit; quick amounts above it are off.
+  assert.match(screen, /spendShortfall\(amountStroops, spendable, feeAllowance\)/);
+  // Quick amounts and the limit leave room for the network fee: a fixed ceiling until the server names the exact fee.
+  assert.match(screen, /const feeAllowance = serverShortfall\?\.feeStroops \? BigInt\(serverShortfall\.feeStroops\) : NETWORK_FEE_ESTIMATE_STROOPS;/);
+  assert.match(screen, /> usableStroops;/);
+  assert.match(screen, /lineForShortfall\(locale, shortfall, usdPerXlm,/);
+  assert.match(screen, /disabled=\{pending \|\| presetOff\(value\)\}/);
+  assert.match(screen, /isInsufficientBalance\(result\)/);
+  assert.match(screen, /<ShortDoodle kind="vault" \/>/);
+  assert.doesNotMatch(screen, /Contribute anonymously/, "no identity to anonymise yet");
+});
+
+test("the success route reads the receipt from the chain for the contributing wallet only", () => {
+  const route = readFileSync(new URL("../app/vault/success/[id]/page.tsx", import.meta.url), "utf8");
+  assert.match(route, /disasterV4ContributionReceipt\(id, LEGACY_VAULT_KEY\)/);
+  assert.doesNotMatch(route, /redirect\(`\/tx\//);
+  const receipt = actions.slice(actions.indexOf("export async function disasterV4ContributionReceipt"));
+  assert.match(receipt, /invocation\.functionName\.toString\(\) !== "contribute"/);
+  assert.match(receipt, /from !== viewer/);
+  assert.match(receipt, /tx\.source !== from/);
 });
 
 test("v4 groups the vault and activity view while keeping guardian actions and proof intact", () => {
   assert.match(controls, /\{ id: "vault", label: "Vault" \}/);
+  assert.doesNotMatch(screen, /This local preview/, "no local-preview wording in production");
   assert.match(controls, /\{ id: "activity", label: "Activity" \}/);
-  assert.equal((controls.match(/tab === "vault"/g) ?? []).length, 2);
+  assert.equal((controls.match(/\{tab === "vault" && \(/g) ?? []).length, 2);
   assert.match(controls, /tab === "activity"/);
   assert.match(controls, /aria-label="Payout requests"/);
   assert.match(controls, /useSearchParams/);
-  assert.match(controls, /params\.set\("tab", "activity"\)/);
+  assert.match(controls, /params\.set\("tab", nextTab\)/);
+  // Each tab reads only what it shows, and the poll is slower and pauses in a hidden tab.
+  assert.match(controls, /tab === "vault" \? disasterV4Proposals\(before, vaultKey\) : Promise\.resolve\(null\)/);
+  assert.match(controls, /tab === "activity" \? disasterV4Events\(vaultKey\) : Promise\.resolve\(null\)/);
+  assert.match(controls, /if \(document\.hidden\) return;[\s\S]*\}, 30_000\);/);
   assert.match(controls, /aria-label="Filter activity"/);
   assert.match(controls, /event\.kind === "payout"/);
   assert.match(controls, /Two of the three different signer wallets must approve it/);
-  assert.match(controls, /wait \{pool\.config\.timelock_ledgers\}/);
-  assert.match(controls, /<h2 id="vault-activity-heading">Activity<\/h2>/);
-  assert.match(controls, /<strong>Partner payouts<\/strong>/);
-  assert.match(controls, /<h3>Contributions<\/h3>/);
+  assert.match(controls, /wait \{ledgers\} ledgers[\s\S]*ledgers: pool\.config\.timelock_ledgers/);
+  assert.match(controls, /<h2 id="vault-activity-heading">\{copy\("Activity"\)\}<\/h2>/);
+  assert.match(controls, /<strong>\{copy\("Partner payouts"\)\}<\/strong>/);
+  assert.match(controls, /<h3>\{copy\("Contributions"\)\}<\/h3>/);
+  // Loading is not a failure, and the pool info opens the source sheet.
+  assert.match(controls, /const loading = !pool;/);
+  assert.match(controls, /<VaultSheet open=\{infoOpen\}/);
+  assert.match(controls, /copy\("Got it"\)/);
+  assert.match(controls, /"From \{n\} contribution" : "From \{n\} contributions"/);
+  assert.match(controls, /href=\{`\/ngo\/\$\{partner\.wallet\}`\}/, "payout rows open the partner wallet page");
   assert.match(controls, /D3 report, controls and acceptance evidence/);
 });
 
@@ -77,9 +152,10 @@ test("Disaster Vault never presents preview balances, events, NGO assignments, o
   for (const source of [screen, controls]) {
     assert.doesNotMatch(source, /previewPool|PREVIEW_DISASTER|PREVIEW_EVENT_COPY|sample-contribution|sample-payout|Preview contribution/);
   }
-  assert.match(screen, /Once two assigned partner wallets accept/);
-  assert.match(screen, /locks the destinations and amounts into one proposal/);
-  assert.match(screen, /odd stroop to second wallet/);
+  assert.match(controls, /Once two assigned partner wallets accept/);
+  assert.match(controls, /locks the destinations and amounts into one proposal/);
+  // The payout card rounds to two decimals; the guardian review states where the odd stroop goes, exactly.
+  assert.match(readFileSync(new URL("../components/DisasterPartnersV4.tsx", import.meta.url), "utf8"), /Any odd stroop goes to the second wallet\./);
   assert.match(controls, /disabled=\{!pool\?\.ok \|\| !onContribute\}/);
 });
 
@@ -105,9 +181,10 @@ test("the Vault route keeps the source NGO directory with no unverified catalog 
 test("partner acceptance links restore the disaster reference and retain wallet identity boundaries", () => {
   const partners = readFileSync(new URL("../components/DisasterPartnersV4.tsx", import.meta.url), "utf8");
   const screen = readFileSync(new URL("../components/screens/TransparencyScreen.tsx", import.meta.url), "utf8");
-  assert.match(screen, /initialReference=\{searchParams\.get\("partner"\) \?\? featured\?\.id \?\? null\}/);
-  assert.match(screen, /scrollToOnLoad=\{!!searchParams\.get\("partner"\)\}/);
-  assert.match(partners, /disasterV4PartnerAssignment\(reference\)/);
+  assert.match(screen, /initialReference=\{partnerLink \?\? featured\?\.id \?\? null\}/);
+  assert.match(screen, /scrollToOnLoad=\{!!partnerLink\}/);
+  assert.match(screen, /const partnerLink = searchParams\.get\("partner"\);/);
+  assert.match(partners, /disasterV4PartnerAssignment\(reference, vaultKey\)/);
   assert.match(partners, /\/vault\?partner=\$\{encodeURIComponent\(releaseId\)\}/);
   assert.match(partners, /Sign in with one of the assigned partner wallets to accept/);
   assert.match(partners, /ledger records wallet addresses; this view does not identify an organization from its wallet/);
@@ -117,9 +194,12 @@ test("the live Vault response comes from the indexed v2 publication catalog and 
   const screen = readFileSync(new URL("../components/screens/TransparencyScreen.tsx", import.meta.url), "utf8");
   const action = readFileSync(new URL("../app/disaster-v4-actions.ts", import.meta.url), "utf8");
   const cause = readFileSync(new URL("../lib/server/causeCampaignV2.ts", import.meta.url), "utf8");
-  assert.match(screen, /disasterV4FeaturedResponse\(\)/);
+  // The running disaster is a public GET beside the pool's Server Action (Server Actions run one at a time).
+  const route = readFileSync(new URL("../app/api/public/cause-campaign-v2/featured-disaster/route.ts", import.meta.url), "utf8");
+  assert.match(screen, /readFeaturedDisaster\(\)/);
   assert.match(screen, /href=\{`\/cause\/v2-\$\{featured\.id\}`\}/);
   assert.match(action, /publicCauseV2FeaturedDisaster\(\)/);
+  assert.match(route, /publicCauseV2FeaturedDisaster\(\)/);
   assert.match(cause, /readPublishedCauseV2CatalogMetadata\(contractId/);
   assert.match(cause, /campaign\.metadataHash !== record\.metadataHash/);
   assert.match(cause, /photo\.sha256 === file\.sha256/);
@@ -128,9 +208,39 @@ test("the live Vault response comes from the indexed v2 publication catalog and 
 
 test("Cause v2 Vault activity requires both its release record and matching native transfer to v4", () => {
   const action = readFileSync(new URL("../app/disaster-v4-actions.ts", import.meta.url), "utf8");
-  assert.match(action, /causeCampaignV2Id\(\)/);
-  assert.match(action, /topics: \[\[sc\.sym\("released"\)/);
-  assert.match(action, /sc\.addr\(causeV2\)[\s\S]*sc\.addr\(id\)[\s\S]*sc\.sym\("native"\)/);
-  assert.match(action, /amount\.toString\(\) !== description\.amount/);
-  assert.match(action, /describeCauseVaultRelease/);
+  const scanner = readFileSync(new URL("../lib/server/disasterV4Activity.ts", import.meta.url), "utf8");
+  // One scan per (vault, cause, SAC) triple from the registries: the cause whose fees fund the vault, in its token.
+  assert.match(action, /causeDeployment\(vault\.causeKey\)\?\.contractId/);
+  assert.match(action, /readDisasterV4Activity\(new rpc\.Server\(RPC_URL[\s\S]*vaultId: id, causeV2Id: causeV2, sacId: vault\.tokenSac/);
+  assert.doesNotMatch(action, /latestLedger - 720/, "the feed reads the whole RPC window, not the last hour");
+  assert.match(scanner, /topics: \[\[sym\("released"\), "\*", "\*"\]\]/);
+  assert.match(scanner, /topics: \[\[sym\("transfer"\), addr\(causeV2Id\), addr\(vaultId\), "\*"\]\]/);
+  assert.match(scanner, /amount\.toString\(\) === description\.amount/);
+  assert.match(scanner, /describeCauseVaultRelease/);
+});
+
+test("ops and guardian controls render only for a configured guardian", () => {
+  const partners = readFileSync(new URL("../components/DisasterPartnersV4.tsx", import.meta.url), "utf8");
+  assert.match(screen, /export function isGuardian\(pool: Pool \| null\)/);
+  assert.match(screen, /pool\.config\.signers\.includes\(pool\.viewer\)/);
+  assert.match(screen, /\{pool\?\.ok && \(guardian \|\| partnerLink\) \? <div className=\{vault\.guardian\}>/);
+  assert.match(screen, /\{guardian \? <details className=\{`\$\{styles\.controlsDisclosure\}/);
+  assert.match(partners, /\{guardian \? <form className=\{styles\.referenceForm\}/);
+  assert.match(partners, /readOnly aria-readonly="true"/);
+  assert.match(actions, /currentWalletPublicKey\(\)\.catch\(\(\) => null\)\]\);/);
+  assert.doesNotMatch(partners, /QA partner wallets/);
+});
+
+test("a contribution checks the amount and then the amount with its network fee, and answers a shortfall with a typed code", () => {
+  const contribute = actions.slice(actions.indexOf("export async function disasterV4Contribute"), actions.indexOf("export async function disasterV4ContributionReceipt"));
+  assert.match(contribute, /const beforeFee = spendShortfall\(amount, spending\.balance\);\n\s*if \(beforeFee\) return insufficientBalanceResult\(beforeFee\);/);
+  assert.match(contribute, /spendShortfall\(amount, spending\.balance, BigInt\(prepared\.feeStroops\)\)/);
+  // A simulation that fails after the amount fitted names the fee, with no limit at or above the amount.
+  assert.match(contribute, /insufficientBalanceResult\(unknownFeeShortfall\(spending\.balance\)\)/);
+  // The transaction whose fee was checked is the one signed.
+  assert.match(contribute, /submitPreparedContractCallAs\(signer\.secret, prepared\.transactionXdr,/);
+  assert.doesNotMatch(contribute, /invokeAs\(/);
+  // A failed submit rereads the wallet and maps decoded result codes; a trapped call that no longer fits is a balance answer.
+  assert.match(contribute, /submitFailure\(result\.error, \{ amountStroops: amount, feeStroops: BigInt\(prepared\.feeStroops\), balance: fresh\?\.ok \? fresh\.balance : null \}\)/);
+  assert.doesNotMatch(contribute, /\{ ok: false as const, error: result\.error \}/, "a rejected submission is never passed through raw");
 });

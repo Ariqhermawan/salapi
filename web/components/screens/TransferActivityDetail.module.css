@@ -39,3 +39,48 @@
 @keyframes trace { from { stroke-dashoffset:1; } to { stroke-dashoffset:0; } }
 @media (min-width:640px) { .dock { bottom:22px; } }
 @media (prefers-reduced-motion:reduce) { .checkCircle,.drawCheck { animation:none; } }
+
+/* v4.2 ReceiptView, every kind (ariq-review.css "Send review and the receipt", activity-receipts.css):
+   a donation's amount sits on the page with its gift card under it; the other kinds keep the blue hero. */
+.screen { color: var(--sl-ink); font-family: var(--font-geist-sans), system-ui, sans-serif; }
+.header h1 { font-size: 24px; line-height: 32px; }
+.back { position: relative; transition: scale 150ms ease-out; }
+.back::after { content: ''; position: absolute; inset: -2px; }
+.back:active { scale: .96; }
+.amount { font-size: 36px; line-height: 44px; }
+.native { margin: 2px 0 0; color: rgb(255 255 255 / .86); font-size: 14px; line-height: 20px; font-variant-numeric: tabular-nums; }
+.amountPlain { margin-bottom: 12px; padding: 4px 20px 0; text-align: center; }
+.amountPlain .checkCircle { background: var(--sl-success-tint); box-shadow: none; }
+.amountPlain .native { color: var(--sl-sub); }
+.amountPlain .heroLine { color: var(--sl-sub); }
+.heroLine { font-size: 18px; line-height: 24px; }
+.causeMark { border-radius: 6px; color: var(--sl-primary); background: #476cff1a; }
+.endMark { color: var(--sl-ink); }
+.endMark svg { width: 16px; height: 16px; }
+.total > span { font-size: 18px; line-height: 24px; font-weight: 500; color: var(--sl-ink); }
+.row > span:last-child:not(.label):not(.participant) { text-align: right; font-variant-numeric: tabular-nums; }
+.note { margin: 8px 4px 0; color: var(--sl-sub); font-size: 14px; line-height: 20px; }
+a.row, .links .row { transition: opacity 150ms ease-out; }
+a.row:active { opacity: .7; }
+.links svg { color: #a3a3a3; }
+.stellar svg { color: var(--sl-primary) !important; }
+.dock button { transition: scale 150ms ease-out; }
+.dock button:active { scale: .98; }
+
+/* The gift's own small card, as Activity lists it, on the cause's cover when there is one. */
+.gift { margin-bottom: 12px; }
+.giftCard { display: grid; grid-template-columns: 40px minmax(0, 1fr); column-gap: 12px; row-gap: 8px; align-items: center; width: 100%; padding: 16px; border: 1px solid var(--sl-line); border-radius: 20px; background: var(--sl-surface); background-position: center; background-size: cover; box-shadow: var(--sl-card-shadow); color: var(--sl-ink); text-decoration: none; transition: scale 150ms ease-out; }
+.giftCard:active { scale: .98; }
+.giftIcon { grid-column: 1; grid-row: 1 / span 2; align-self: start; display: grid; width: 40px; height: 40px; place-items: center; border-radius: 999px; background: #ebebeb; color: var(--sl-sub); }
+.giftCard[data-cover] .giftIcon { background: var(--sl-surface); box-shadow: 0 0 0 1px var(--sl-line); }
+.giftTop { grid-column: 2; grid-row: 1; display: flex; align-items: baseline; gap: 6px; min-width: 0; }
+.giftKind { flex: none; font-size: 18px; font-weight: 500; line-height: 24px; letter-spacing: -.015em; }
+.giftWho { display: flex; align-items: center; gap: 8px; min-width: 0; color: var(--sl-sub); font-size: 16px; font-weight: 500; line-height: 24px; letter-spacing: -.011em; }
+.giftWho > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.giftMark { display: grid; flex: none; width: 24px; height: 24px; place-items: center; border-radius: 6px; background: #476cff1a; color: var(--sl-primary); }
+.giftRow { grid-column: 2; grid-row: 2; display: flex; flex-wrap: wrap; align-items: center; column-gap: 12px; min-width: 0; }
+.giftAmount { font-size: 24px; font-weight: 500; line-height: 32px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.giftEnd { display: flex; align-items: center; gap: 4px; margin-left: auto; color: #a3a3a3; font-size: 14px; line-height: 20px; white-space: nowrap; }
+.posterFrame { display: grid; place-items: center; width: min(100%, 270px, 31.5dvh); aspect-ratio: 9 / 16; margin-inline: auto; border-radius: 16px; overflow: hidden; background: var(--sl-surface-alt); color: var(--sl-sub); font-size: 14px; }
+.posterFrame > img { display: block; width: 100%; height: auto; }
+@media (prefers-reduced-motion: reduce) { .back, .giftCard, .dock button, a.row { transition: none; } }

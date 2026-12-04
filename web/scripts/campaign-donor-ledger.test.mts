@@ -29,17 +29,18 @@ type FixtureOptions = { method?: string; contract?: string; campaign?: bigint; s
   feeBump?: boolean; status?: "SUCCESS" | "NOT_FOUND" | "FAILED"; createdAt?: unknown; wrongResult?: boolean };
 function fixture(options: FixtureOptions = {}) {
   const c = options.contract ?? contract, campaign = options.campaign ?? 1n, address = options.donorWallet ?? wallet, amount = options.amount ?? 10_000_001n;
-  let operation = new sdk.Contract(c).call(options.method ?? "donate", ...(options.args ?? [
+  const args = options.args ?? [
     sdk.nativeToScVal(campaign, { type: "u64" }), new sdk.Address(address).toScVal(), sdk.nativeToScVal(amount, { type: "i128" }),
-  ]));
-  if (options.operationSource) operation = sdk.Operation.invokeHostFunction({ func: operation.body().invokeHostFunctionOp().hostFunction(), source: options.operationSource });
+  ];
+  const operation = sdk.Operation.invokeContractFunction({ contract: c, function: options.method ?? "donate",
+    args, source: options.operationSource });
   const builder = new sdk.TransactionBuilder(new sdk.Account(options.source ?? wallet, "1"), { fee: "100", networkPassphrase: options.sourceNetwork ?? sdk.Networks.TESTNET }).addOperation(operation);
   if (options.extraOperation) builder.addOperation(new sdk.Contract(c).call("clock"));
   const inner = builder.setTimeout(30).build(); inner.sign(pair);
   const outer = options.feeBump ? sdk.TransactionBuilder.buildFeeBumpTransaction(otherPair, "200", inner, sdk.Networks.TESTNET) : inner;
   if (options.feeBump) outer.sign(otherPair);
-  const event = new sdk.xdr.ContractEvent({ ext: new sdk.xdr.ExtensionPoint(0), contractId: sdk.StrKey.decodeContract(options.eventContract ?? c) as unknown as sdk.xdr.Hash,
-    type: options.eventType ?? sdk.xdr.ContractEventType.contract(), body: new sdk.xdr.ContractEventBody(0, new sdk.xdr.ContractEventV0({
+  const event = new sdk.xdr.ContractEvent({ ext: sdk.xdr.ExtensionPoint.v0(), contractId: sdk.xdr.ContractId.fromXdrObject(sdk.StrKey.decodeContract(options.eventContract ?? c)),
+    type: options.eventType ?? sdk.xdr.ContractEventType.contract, body: sdk.xdr.ContractEventBody.v0(new sdk.xdr.ContractEventV0({
       topics: [sdk.nativeToScVal(options.eventName ?? "donated", { type: "symbol" }), sdk.nativeToScVal(options.eventCampaign ?? campaign, { type: "u64" }), new sdk.Address(options.eventWallet ?? address).toScVal()],
       data: sdk.nativeToScVal(options.eventAmount ?? amount, { type: "i128" }),
     })) });
@@ -50,20 +51,20 @@ function fixture(options: FixtureOptions = {}) {
     sdk.xdr.OperationResult.opInner(sdk.xdr.OperationResultTr.invokeHostFunction(sdk.xdr.InvokeHostFunctionResult.invokeHostFunctionSuccess(Buffer.alloc(32)))),
   ]);
   const outerResult = options.feeBump ? sdk.xdr.TransactionResultResult.txFeeBumpInnerSuccess(new sdk.xdr.InnerTransactionResultPair({
-    transactionHash: inner.hash(), result: new sdk.xdr.InnerTransactionResult({ feeCharged: sdk.xdr.Int64.fromString("100"),
-      result: sdk.xdr.InnerTransactionResultResult.txSuccess(result.results()), ext: new sdk.xdr.InnerTransactionResultExt(0) }),
+    transactionHash: inner.hash(), result: new sdk.xdr.InnerTransactionResult({ feeCharged: 100n,
+      result: sdk.xdr.InnerTransactionResultResult.txSuccess(result.results), ext: sdk.xdr.InnerTransactionResultExt.v0() }),
   })) : result;
-  const meta = options.metaVersion === 4 ? new sdk.xdr.TransactionMeta(4, new sdk.xdr.TransactionMetaV4({
-    ext: new sdk.xdr.ExtensionPoint(0), txChangesBefore: [], txChangesAfter: [], sorobanMeta: null, events: [], diagnosticEvents: diagnostic,
-    operations: [new sdk.xdr.OperationMetaV2({ ext: new sdk.xdr.ExtensionPoint(0), changes: [], events: committed })],
-  })) : new sdk.xdr.TransactionMeta(3, new sdk.xdr.TransactionMetaV3({ ext: new sdk.xdr.ExtensionPoint(0), txChangesBefore: [], operations: [], txChangesAfter: [],
-    sorobanMeta: new sdk.xdr.SorobanTransactionMeta({ ext: new sdk.xdr.SorobanTransactionMetaExt(0), events: committed, returnValue: sdk.xdr.ScVal.scvVoid(), diagnosticEvents: diagnostic }),
+  const meta = options.metaVersion === 4 ? sdk.xdr.TransactionMeta.v4(new sdk.xdr.TransactionMetaV4({
+    ext: sdk.xdr.ExtensionPoint.v0(), txChangesBefore: [], txChangesAfter: [], sorobanMeta: null, events: [], diagnosticEvents: diagnostic,
+    operations: [new sdk.xdr.OperationMetaV2({ ext: sdk.xdr.ExtensionPoint.v0(), changes: [], events: committed })],
+  })) : sdk.xdr.TransactionMeta.v3(new sdk.xdr.TransactionMetaV3({ ext: sdk.xdr.ExtensionPoint.v0(), txChangesBefore: [], operations: [], txChangesAfter: [],
+    sorobanMeta: new sdk.xdr.SorobanTransactionMeta({ ext: sdk.xdr.SorobanTransactionMetaExt.v0(), events: committed, returnValue: sdk.xdr.ScVal.scvVoid(), diagnosticEvents: diagnostic }),
   }));
-  const hash = outer.hash().toString("hex");
+  const hash = Buffer.from(outer.hash()).toString("hex");
   const response = { status: options.status ?? "SUCCESS", txHash: hash, latestLedger: 100, latestLedgerCloseTime: 1_791_333_600,
     oldestLedger: 1, oldestLedgerCloseTime: 1_791_330_000, ledger: 99, createdAt: Object.hasOwn(options, "createdAt") ? options.createdAt : 1_791_333_600,
     applicationOrder: 1, feeBump: options.feeBump ?? false, envelopeXdr: outer.toEnvelope(), resultMetaXdr: meta,
-    resultXdr: new sdk.xdr.TransactionResult({ feeCharged: sdk.xdr.Int64.fromString("100"), result: outerResult, ext: new sdk.xdr.TransactionResultExt(0) }),
+    resultXdr: new sdk.xdr.TransactionResult({ feeCharged: 100n, result: outerResult, ext: sdk.xdr.TransactionResultExt.v0() }),
     events: { transactionEventsXdr: [], contractEventsXdr: [events] },
   } as sdk.rpc.Api.GetTransactionResponse;
   return { hash, response };

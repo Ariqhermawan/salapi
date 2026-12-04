@@ -30,7 +30,7 @@ const usdc = moduleFrom<{
 }>(compile("../lib/usdc.ts"), { "./wallet-activity": walletActivity }, { URLSearchParams });
 const money = moduleFrom<{ nativeBalanceToStroops(balance: string): bigint | null }>(compile("../lib/money.ts"), {});
 const server = moduleFrom<{
-  testnetUsdcBalance(account: Record<string, unknown>): { trustline: boolean; authorized: boolean; balanceUnits: string };
+  testnetUsdcBalance(account: Record<string, unknown>): { trustline: boolean; authorized: boolean; balanceUnits: string; limitUnits: string | null };
   hasNetworkFeeBalance(account: Record<string, unknown>, params: { baseReserveStroops: bigint; baseFeeStroops: bigint }, operationCount: number, additionalSubentries?: number): boolean;
   readTestnetFeeParameters(): Promise<{ baseReserveStroops: bigint; baseFeeStroops: bigint }>;
 }>(compile("../lib/server/usdcWallet.ts"), {
@@ -86,10 +86,26 @@ test("only the exact authorized Circle trustline balance net of selling liabilit
       balance: "20.1234567", selling_liabilities: "2.1234567", is_authorized: true },
     { asset_type: "credit_alphanum4", asset_code: "USDC", asset_issuer: address, balance: "999" },
   ] }));
-  assert.deepEqual(JSON.parse(JSON.stringify(exact)), { trustline: true, authorized: true, balanceUnits: "180000000" });
+  assert.deepEqual(JSON.parse(JSON.stringify(exact)), { trustline: true, authorized: true, balanceUnits: "180000000", limitUnits: null });
   assert.deepEqual(JSON.parse(JSON.stringify(server.testnetUsdcBalance(account({ balances: [
     { asset_type: "credit_alphanum4", asset_code: "USDC", asset_issuer: address, balance: "999" },
-  ] })))), { trustline: false, authorized: false, balanceUnits: "0" });
+  ] })))), { trustline: false, authorized: false, balanceUnits: "0", limitUnits: null });
+});
+
+test("the trustline limit is reported in exact units for headroom checks, and an unreadable limit is unknown, not a failure", () => {
+  const line = (limit: unknown) => server.testnetUsdcBalance(account({ balances: [
+    { asset_type: "credit_alphanum4", asset_code: "USDC", asset_issuer: walletActivity.USDC_TESTNET_ISSUER,
+      balance: "20", selling_liabilities: "0", is_authorized: true, ...(limit === undefined ? {} : { limit }) },
+  ] }));
+  // Horizon's default limit is i64::MAX units.
+  assert.equal(line("922337203685.4775807").limitUnits, "9223372036854775807");
+  assert.equal(line("1000").limitUnits, "10000000000");
+  assert.equal(line("0.0000001").limitUnits, "1");
+  for (const unreadable of [undefined, null, 1000, "", "1e3", "-1", "922337203685.4775808", "1.00000001"]) {
+    const result = line(unreadable);
+    assert.equal(result.limitUnits, null, String(unreadable));
+    assert.equal(result.balanceUnits, "200000000", "the balance read is unchanged by the limit");
+  }
 });
 
 test("unauthorized and encumbered Circle USDC trustlines never produce spendable balance", () => {
@@ -97,12 +113,12 @@ test("unauthorized and encumbered Circle USDC trustlines never produce spendable
     { asset_type: "credit_alphanum4", asset_code: "USDC", asset_issuer: walletActivity.USDC_TESTNET_ISSUER,
       balance: "20", selling_liabilities: "0", is_authorized: false },
   ] }));
-  assert.deepEqual(JSON.parse(JSON.stringify(unauthorized)), { trustline: true, authorized: false, balanceUnits: "0" });
+  assert.deepEqual(JSON.parse(JSON.stringify(unauthorized)), { trustline: true, authorized: false, balanceUnits: "0", limitUnits: null });
 
   const noAuthorizationFlag = server.testnetUsdcBalance(account({ balances: [
     { asset_type: "credit_alphanum4", asset_code: "USDC", asset_issuer: walletActivity.USDC_TESTNET_ISSUER, balance: "20" },
   ] }));
-  assert.deepEqual(JSON.parse(JSON.stringify(noAuthorizationFlag)), { trustline: true, authorized: false, balanceUnits: "0" });
+  assert.deepEqual(JSON.parse(JSON.stringify(noAuthorizationFlag)), { trustline: true, authorized: false, balanceUnits: "0", limitUnits: null });
 
   assert.throws(() => server.testnetUsdcBalance(account({ balances: [
     { asset_type: "credit_alphanum4", asset_code: "USDC", asset_issuer: walletActivity.USDC_TESTNET_ISSUER,
@@ -125,7 +141,7 @@ test("wallet readiness includes minimum reserve, sponsored subentries and each o
   assert.equal(server.hasNetworkFeeBalance(account(), params, 0), false);
 });
 
-test("the fee reserve calculation reads current Testnet ledger parameters from Horizon", async () => {
+function feeParametersApi(ledger: unknown) {
   const globals = {
     AbortController,
     setTimeout,
@@ -134,20 +150,35 @@ test("the fee reserve calculation reads current Testnet ledger parameters from H
     fetch: async (url: string, options: { cache: string; redirect: string; signal: AbortSignal }) => {
       assert.equal(url, "https://horizon-testnet.stellar.org/ledgers?order=desc&limit=1");
       assert.equal(options.cache, "no-store"); assert.equal(options.redirect, "error");
-      return { ok: true, headers: { get: () => "128" }, json: async () => ({ _embedded: { records: [{ base_reserve_in_stroops: "5000000", base_fee_in_stroops: 100 }] } }) };
+      return { ok: true, headers: { get: () => "128" }, json: async () => ({ _embedded: { records: [ledger] } }) };
     },
   };
-  const api = moduleFrom<{ readTestnetFeeParameters(): Promise<{ baseReserveStroops: bigint; baseFeeStroops: bigint }> }>(compile("../lib/server/usdcWallet.ts"), {
+  return moduleFrom<{ readTestnetFeeParameters(): Promise<{ baseReserveStroops: bigint; baseFeeStroops: bigint }> }>(compile("../lib/server/usdcWallet.ts"), {
     "server-only": {}, "@stellar/stellar-sdk": { Networks, StrKey }, "@/lib/money": money, "@/lib/usdc": usdc,
   }, globals);
+}
+
+// Horizon reports both stroop amounts as JSON numbers; a string reserve rejected every live ledger read.
+test("the fee reserve calculation reads current Testnet ledger parameters from Horizon", async () => {
+  const api = feeParametersApi({ base_reserve_in_stroops: 5_000_000, base_fee_in_stroops: 100 });
   assert.deepEqual(JSON.parse(JSON.stringify(await api.readTestnetFeeParameters(), (_key, value) => typeof value === "bigint" ? value.toString() : value)), {
     baseReserveStroops: "5000000", baseFeeStroops: "100",
   });
 });
 
-test("scoped Add money, Receive and Withdraw screens contain no native-XLM token label or legacy XLM deposit path", () => {
+test("fee parameters reject ledger reserves that are not positive safe integers", async () => {
+  for (const reserve of ["5000000", 0, -1, 1.5, 1_000_000_000_001, null, undefined]) {
+    await assert.rejects(feeParametersApi({ base_reserve_in_stroops: reserve, base_fee_in_stroops: 100 }).readTestnetFeeParameters(),
+      /Invalid Stellar Testnet fee parameters/);
+  }
+});
+
+test("scoped Add money and Withdraw screens contain no native-XLM token label; Receive names exactly XLM and USDC; no legacy XLM deposit path", () => {
+  // Receive49.tsx 55 and 106: the address takes XLM and USDC on Stellar (native XLM needs no trustline).
+  const receive = source("../components/screens/ReceiveScreen.tsx");
+  assert.match(receive, /w\("Send only XLM or USDC on Stellar Testnet to this address\."\)/);
+  assert.doesNotMatch(receive, /XlmDepositPanel|walletDepositAddress|xlmDepositDetails/);
   const paths = [
-    "../components/screens/ReceiveScreen.tsx",
     "../components/screens/TopUpScreen.tsx",
     "../components/screens/UsdcFaucetScreen.tsx",
     "../components/screens/UsdcWithdrawScreen.tsx",
@@ -161,8 +192,9 @@ test("scoped Add money, Receive and Withdraw screens contain no native-XLM token
 
 test("USDC withdrawal review and receipt disclose the Salapi fee and fee wallet", () => {
   const withdraw = source("../components/screens/UsdcWithdrawScreen.tsx");
-  assert.match(withdraw, /<span>Salapi withdrawal fee<\/span>/);
-  assert.match(withdraw, /<span>Fee destination<\/span><strong className=\{styles\.feeAddress\}>\{prepared\.feeDestination\}<\/strong>/);
-  assert.match(withdraw, /<span>Fee destination<\/span><strong className=\{styles\.feeAddress\}>\{receipt\.feeDestination\}<\/strong>/);
-  assert.doesNotMatch(withdraw, /<span>Network fee<\/span><strong>\{(?:prepared|receipt)\.feeUsdc\}/);
+  assert.match(withdraw, /<span className=\{kit\.rowLabel\}>\{w\("Salapi withdrawal fee"\)\}<\/span>/);
+  // The fee wallet stays disclosed on the review and the receipt, in the short form, and copies in full from the receipt.
+  assert.match(withdraw, /<ListRow label=\{w\("Fee destination"\)\} value=\{shortAddress\(prepared\.feeDestination\)\} \/>/);
+  assert.match(withdraw, /<CopyRow label=\{w\("Fee destination"\)\} shown=\{shortAddress\(receipt\.feeDestination\)\} text=\{receipt\.feeDestination\}/);
+  assert.doesNotMatch(withdraw, /w\("Network fee"\)[^\n]*(?:prepared|receipt)\.feeUsdc/);
 });

@@ -2,7 +2,10 @@ import { test, expect, type Page } from "@playwright/test";
 
 // Guest candidate coverage only. Browser-local drafts are the only writes.
 // Every server mutation is intercepted, including accidental optional signup.
+// Owner decision, 2 Dec 2026: the Circles example screens render only in
+// local preview (build and runner both set NEXT_PUBLIC_LOCAL_PREVIEW=1).
 test.beforeEach(async ({ page }) => {
+  test.skip(process.env.NEXT_PUBLIC_LOCAL_PREVIEW !== "1", "The Circles examples render only in local preview");
   await page.route("**/*", async route => {
     if (["POST", "PUT", "PATCH", "DELETE"].includes(route.request().method())) {
       await route.fulfill({ status: 403, contentType: "application/json", body: JSON.stringify({ error: "Read-only draft QA: server mutation blocked" }) });

@@ -1,108 +1,143 @@
 "use client";
 
-import Image from "next/image";
+import {
+  RiArrowRightSLine, RiBookmarkFill, RiBookmarkLine, RiFlagLine, RiInformationFill, RiMoreFill, RiSettings3Line,
+  RiShareLine, RiStarFill, RiStarLine,
+} from "@remixicon/react";
 import { createPortal } from "react-dom";
-import { BookmarkSimple, Copy, DotsThree, Flag, ShareNetwork } from "@phosphor-icons/react";
+import Link from "next/link";
 import FloatingCauseHeader, { CausePageTitle } from "@/components/ui/FloatingCauseHeader";
 import CauseOrganizerRow from "@/components/ui/CauseOrganizerRow";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { memo, Suspense, use, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import type { CauseV2Campaign } from "@/lib/cause-campaign-v2";
+import type { MarketPriceResult } from "@/lib/market-prices";
+import { estimateUsdc } from "@/lib/market-prices";
+import { formatXlmDisplay } from "@/lib/format-stroops-display";
+import { causeAmountDisplay } from "@/lib/ui/cause-amounts";
+import { categorySlug } from "@/lib/donate-catalog";
+import { drawCausePoster } from "@/lib/cause-poster";
+import {
+  CAUSE_STATUS_TONE, type StatusLine, causeV2Finished, causeV2FundingOpen, causeV2PayoutSteps, causeV2ProgressPercent, causeV2Reach,
+  causeV2ReleasedStroops, causeV2StageViews, causeV2StatusLine, causeV2StatusWord, causeV2StoryText,
+} from "@/lib/cause-v2-view";
 import { causeV1SignedInState } from "@/app/cause-v1-actions";
-import { causeV2ConfirmDonation, causeV2ConfirmRating, causeV2IsOrganizer, causeV2PrepareDonation,
-  causeV2PrepareRating, causeV2ReadPendingOperation, causeV2ReadRatingStatus, causeV2CheckOperation } from "@/app/cause-v2-actions";
-import { Btn, PoweredByStellar } from "@/components/ui/kit";
+import { causeV2CheckOperation, causeV2ConfirmRating, causeV2IsOrganizer, causeV2PrepareRating,
+  causeV2ReadPendingOperation, causeV2ReadRatingStatus } from "@/app/cause-v2-actions";
 import { useGoBack } from "@/lib/ui/useGoBack";
-import { CauseV1ReportSheet, CauseV1Sheet, submitCauseV1Report } from "./CauseV1DetailScreen";
-import actionStyles from "./CauseV1DetailSource.module.css";
-import styles from "./CauseV2Screens.module.css";
+import CauseActivityFeed from "@/components/cause/CauseActivityFeed";
+import { SkeletonRows } from "@/components/ui/LoadingSkeleton";
+import { CAUSE_V2_ACTIVITY_EMPTY, type CauseV2Activity } from "@/lib/cause-v2-activity";
+import CausePosterSheet from "@/components/cause/CausePosterSheet";
+import { CauseGallery, CauseSheet, CauseToast, LastDayClock, LocalDate, useAppFrame, useCauseToast } from "@/components/cause/CauseParts";
+import { useCauseCopy, useCauseLocale } from "@/components/cause/useCauseCopy";
+import { useSavedCauses } from "@/lib/ui/useSavedCauses";
+import { CauseV1ReportSheet, submitCauseV1Report } from "./CauseV1DetailScreen";
+import styles from "@/components/cause/CauseSource.module.css";
 
-const SAVED_KEY = "salapi.cause-v1.saved.v1";
+const RATING_WORDS = ["", "Poor", "Below what was promised", "Fine", "Good", "Delivered as promised"] as const;
 
-type Tab = "Story" | "Proof";
-type RatingReview = Extract<Awaited<ReturnType<typeof causeV2PrepareRating>>, { ok: true }>;
-type DonationReview = Extract<Awaited<ReturnType<typeof causeV2PrepareDonation>>, { ok: true }>;
+type Tab = "Activity" | "Proof" | "Reviews";
 type Proof = { stageIndex: number; note: string; imageUrl: string; transactionHash: string; proofHash: string };
+export type CauseV2Display = {
+  place: string; coverSrc: string; story?: string;
+  media?: Array<{ url: string; type: string; cover: boolean }>;
+  goalUsdCents?: number | null; organizerUsername?: string | null;
+};
 
-function xlm(stroops: string) {
-  const amount = BigInt(stroops);
-  const whole = amount / 10_000_000n;
-  const cents = (amount % 10_000_000n) / 100_000n;
-  return `${whole.toLocaleString("en-US")}.${String(cents).padStart(2, "0")} XLM`;
-}
-
-function stateLabel(state: CauseV2Campaign["state"]) {
-  return ({ Funding: "Funding", Scheduled: "Scheduled", AwaitingProof: "Awaiting proof", InReview: "In review",
-    Approved: "Ready to claim", Refundable: "Refunds open", Released: "Paid out", Closed: "Closed",
-    TestnetWaived: "Testnet waiver" } as const)[state];
-}
-
-function stageLabel(campaign: CauseV2Campaign, index: number) {
-  const stage = campaign.stages[index];
-  if (stage.released) return "Paid";
-  if (campaign.currentStage === index && stage.proofHash) return stage.approved ? "Rated" : "In review";
-  if (campaign.currentStage === index && campaign.state === "Refundable") return "Refunds open";
-  if (campaign.currentStage === index && campaign.state === "AwaitingProof") return "Awaiting proof";
-  if (BigInt(stage.grossFunded) === 0n) return "Not funded";
-  return "Waiting";
-}
-
-export default function CauseV2DetailScreen({ contractId, campaign, display, initialTab = "Story", initialDonate = false, initialReport = false }: {
-  contractId: string; campaign: CauseV2Campaign; display?: { place: string; coverSrc: string; story?: string };
-  initialTab?: Tab; initialDonate?: boolean; initialReport?: boolean;
+/**
+ * Figma v4.2 · 27 Cause page for a verified Cause v2 record (prototype `Campaign27` + `CauseParts`): cover with its
+ * category chips, thumbnails, title, organizer, figures, the story, then the Activity | Proof switch (Reviews once
+ * finished). Donate opens the separate Amount → Review → Success routes under `/donate/v2-<id>`.
+ */
+export default function CauseV2DetailScreen({ contractId, campaign, display, now, market = null, initialTab = "Activity",
+  initialReport = false, feedbackEntry = false, activity = CAUSE_V2_ACTIVITY_EMPTY }: {
+  contractId: string; campaign: CauseV2Campaign; display?: CauseV2Display; now: string; market?: MarketPriceResult | null;
+  initialTab?: Tab | "Story"; initialReport?: boolean; feedbackEntry?: boolean;
+  /** Confirmed donations (Anonymous unless opted in) and organizer updates, read on the server beside the campaign. A
+   *  promise streams in after the page: the Activity section shimmers until it arrives, nothing else waits for it. */
+  activity?: CauseV2Activity | PromiseLike<CauseV2Activity>;
 }) {
   const router = useRouter();
+  const [refreshing, startRefresh] = useTransition();
+  const t = useCauseCopy();
+  const locale = useCauseLocale();
   const back = useGoBack("/causes");
-  const donateFirst = initialDonate && campaign.state === "Funding" && !campaign.paused;
+  const frame = useAppFrame();
+  const toast = useCauseToast();
+  // Refresh re-reads the verified campaign and its Activity on the server; the toast follows the new data.
+  const refreshAsked = useRef(false);
+  const refreshActivity = useCallback(() => { refreshAsked.current = true; startRefresh(() => router.refresh()); }, [router]);
   useEffect(() => {
-    if (!donateFirst) return;
-    const frame = window.requestAnimationFrame(() => {
-      document.getElementById("cause-v2-donation-usd")?.focus({ preventScroll: true });
-    });
-    return () => window.cancelAnimationFrame(frame);
-  }, [donateFirst]);
-  const [tab, setTab] = useState<Tab>(initialTab);
-  const [rating, setRating] = useState<{ stageIndex: number; eligible: boolean; error?: string } | null>(null);
-  const [ratingStars, setRatingStars] = useState(5);
-  const [ratingReview, setRatingReview] = useState<RatingReview | null>(null);
-  const [ratingResult, setRatingResult] = useState<string | null>(null);
-  const [ratingError, setRatingError] = useState<string | null>(null);
-  const [pendingRating, setPendingRating] = useState<{ hash: string; link: string } | null>(null);
-  const [donationUsd, setDonationUsd] = useState("25.00");
-  const [donationReview, setDonationReview] = useState<DonationReview | null>(null);
-  const [donationError, setDonationError] = useState<string | null>(null);
-  const [donationResult, setDonationResult] = useState<string | null>(null);
-  const [pendingDonation, setPendingDonation] = useState<{ hash: string; link: string } | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [selectedProofStage, setSelectedProofStage] = useState(Math.min(campaign.currentStage, campaign.stages.length - 1));
-  const [proof, setProof] = useState<Proof | null>(null);
-  const [proofLoading, setProofLoading] = useState(false);
-  const [isOwner, setIsOwner] = useState(false);
-  const [layer, setLayer] = useState<HTMLElement | null>(null);
-  const [saved, setSaved] = useState(false);
-  const [optionsOpen, setOptionsOpen] = useState(false);
-  const [shareOpen, setShareOpen] = useState(false);
+    if (refreshing || !refreshAsked.current) return;
+    refreshAsked.current = false;
+    toast.show(t("Activity is up to date"));
+  }, [refreshing, toast, t]);
+  const finished = causeV2Finished(campaign, now);
+  const fundingOpen = causeV2FundingOpen(campaign, now);
+  const asked = initialTab === "Story" ? null : initialTab;
+  const openReviews = feedbackEntry && finished;
+  const [tab, setTab] = useState<Tab>(openReviews ? "Reviews" : asked === "Reviews" && !finished ? "Activity" : asked ?? "Activity");
+  const tabsRef = useRef<HTMLDivElement>(null);
+  const toTabs = openReviews || !!asked;
+  useLayoutEffect(() => { if (toTabs) tabsRef.current?.scrollIntoView({ block: "start" }); }, [toTabs]);
+
+  const [photo, setPhoto] = useState<number | null>(null);
+  // Bookmarks belong to the signed-in account; a guest's tap goes to sign-in and comes back (useSavedCauses).
+  const savedCauses = useSavedCauses(true);
+  const [options, setOptions] = useState(false);
+  const openedOptions = useRef(false);
+  const [sharing, setSharing] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
   const [reportChecking, setReportChecking] = useState(false);
   const [reportAccessError, setReportAccessError] = useState("");
-  const [copyState, setCopyState] = useState("");
-  const [readMore, setReadMore] = useState(false);
+  const [info, setInfo] = useState<"confirmed" | "escrow" | null>(null);
+  const [isOwner, setIsOwner] = useState(false);
+  const [more, setMore] = useState(false);
+  const [canRate, setCanRate] = useState(false);
+  const [rating, setRating] = useState(false);
+  const [ratingStars, setRatingStars] = useState(5);
+  const [ratingBusy, setRatingBusy] = useState(false);
+  const [ratingError, setRatingError] = useState("");
+  const [pendingRating, setPendingRating] = useState<{ hash: string; link: string } | null>(null);
+  const [proofs, setProofs] = useState<Record<number, Proof | "loading" | "unavailable">>({});
   const handledInitialReport = useRef(false);
   const savedId = `v2-${campaign.id}`;
-  const story = display?.story?.trim() || campaign.summary;
-  const storyIsLong = story.length > 360;
-  const storyBody = !readMore && storyIsLong ? `${story.slice(0, 360).trimEnd()}…` : story;
+  const saved = savedCauses.ids.includes(savedId);
 
-  useEffect(() => {
-    const frame = window.requestAnimationFrame(() => {
-      setLayer(document.querySelector<HTMLElement>(".sl-app-frame"));
-      try {
-        const raw: unknown = JSON.parse(localStorage.getItem(SAVED_KEY) || "[]");
-        setSaved(Array.isArray(raw) && raw.includes(savedId));
-      } catch { setSaved(false); }
-    });
-    return () => window.cancelAnimationFrame(frame);
-  }, [savedId]);
+  const media = useMemo(() => {
+    const images = (display?.media ?? []).filter(item => item.type === "image" && typeof item.url === "string");
+    const cover = images.find(item => item.cover)?.url ?? display?.coverSrc;
+    return { cover, photos: cover ? [cover, ...images.filter(item => item.url !== cover).map(item => item.url)] : images.map(item => item.url) };
+  }, [display?.media, display?.coverSrc]);
+  const thumbs = media.cover ? media.photos.slice(1) : media.photos;
+  const first = media.cover ? 1 : 0;
+  // The story alone, as prototype `CauseStory` shows a cause made in Create: the on-chain summary is its first 280
+  // bytes, not a line of its own, so it is not repeated above it.
+  const story = causeV2StoryText(display?.story, campaign.summary);
+  const storyIsLong = story.length > 360;
+  const storyBody = !more && storyIsLong ? `${story.slice(0, 360).trimEnd()}…` : story;
+  const amounts = causeAmountDisplay({ netTotal: campaign.netTotal, goal: campaign.goal, goalUsdCents: display?.goalUsdCents ?? null }, market);
+  const usdc = useCallback((stroops: string) => {
+    const estimate = market ? estimateUsdc(stroops, market) : null;
+    return estimate === null ? null : estimate.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }, [market]);
+  const amountWords = useCallback((stroops: string) => {
+    const value = usdc(stroops);
+    return value === null ? `${formatXlmDisplay(stroops)} XLM` : `${value} USDC`;
+  }, [usdc]);
+  const raisedFigure = usdc(campaign.netTotal);
+  const progress = causeV2ProgressPercent(campaign);
+  const reach = causeV2Reach(campaign, now);
+  const status = causeV2StatusWord(campaign, now);
+  const released = causeV2ReleasedStroops(campaign);
+  const standing = causeV2StatusLine(campaign, now, { escrow: amountWords(campaign.escrow), released: amountWords(released) });
+  const categories = [campaign.category];
+  const paused = fundingOpen && campaign.paused;
+  const organizerFee = campaign.stages.reduce((sum, stage) => sum + BigInt(stage.organizerFee), 0n).toString();
+  const stagesWithProof = useMemo(() => campaign.stages.flatMap((stage, index) => stage.proofHash ? [index] : []), [campaign.stages]);
+  const ratingTotals = campaign.stages.reduce((sum, stage) => ({ count: sum.count + stage.ratingsCount, total: sum.total + stage.ratingsSum }), { count: 0, total: 0 });
+  const ratingAverage = ratingTotals.count ? (ratingTotals.total / ratingTotals.count).toFixed(1) : "";
 
   useEffect(() => {
     let cancelled = false;
@@ -110,30 +145,65 @@ export default function CauseV2DetailScreen({ contractId, campaign, display, ini
     return () => { cancelled = true; };
   }, [campaign.id]);
 
+  // A donor is asked to rate once the proof is in review (prototype comment 76): the sheet opens by itself once, and
+  // stays one tap away under Proof and in the options. Only a wallet that gave to this stage may rate it.
+  useEffect(() => {
+    if (campaign.state !== "InReview") return;
+    let cancelled = false;
+    void causeV2ReadRatingStatus(campaign.id).then(result => { if (!cancelled) setCanRate(result.ok && result.eligible); });
+    void causeV2ReadPendingOperation(campaign.id, "rate").then(result => {
+      if (!cancelled && result.ok && result.pending) setPendingRating({ hash: result.pending.transactionHash, link: result.pending.link });
+    });
+    return () => { cancelled = true; };
+  }, [campaign.id, campaign.state, contractId]);
+  const rateable = canRate && !isOwner;
+  useEffect(() => {
+    if (!rateable || initialReport) return;
+    const timer = window.setTimeout(() => { if (!openedOptions.current) setRating(true); }, 600);
+    return () => window.clearTimeout(timer);
+  }, [rateable, initialReport]);
+
+  useEffect(() => {
+    if (tab !== "Proof" || stagesWithProof.length === 0) return;
+    let cancelled = false;
+    for (const stageIndex of stagesWithProof) {
+      void fetch(`/api/public/cause-campaign-v2/${campaign.id}/proof/${stageIndex}`, { cache: "no-store" })
+        .then(response => response.json()).then((value: unknown) => {
+          if (cancelled) return;
+          const data = value && typeof value === "object" && (value as Record<string, unknown>).ok === true
+            ? (value as Record<string, unknown>).proof as Record<string, unknown> : null;
+          setProofs(current => ({ ...current, [stageIndex]: data && typeof data.note === "string" && typeof data.imageUrl === "string"
+            && typeof data.transactionHash === "string" && typeof data.proofHash === "string"
+            ? { stageIndex, note: data.note, imageUrl: data.imageUrl, transactionHash: data.transactionHash, proofHash: data.proofHash }
+            : "unavailable" }));
+        }).catch(() => { if (!cancelled) setProofs(current => ({ ...current, [stageIndex]: "unavailable" })); });
+    }
+    return () => { cancelled = true; };
+  }, [tab, campaign.id, stagesWithProof]);
+
   const openReport = useCallback(async (returning = false) => {
     setReportChecking(true);
     setReportAccessError("");
     try {
       const auth = await causeV1SignedInState();
-      if (!auth.ok || !auth.available) throw new Error("Sign-in status could not be verified. Try opening the report again.");
+      if (!auth.ok || !auth.available) throw new Error(t("Sign-in status could not be verified. Try opening the report again."));
       const next = new URLSearchParams(window.location.search);
       if (!auth.signedIn) {
         next.set("report", "1");
-        const destination = `${window.location.pathname}?${next}`;
-        const signIn = `/signin?next=${encodeURIComponent(destination)}`;
+        const signIn = `/signin?next=${encodeURIComponent(`${window.location.pathname}?${next}`)}`;
         if (returning) router.replace(signIn);
         else router.push(signIn);
         return;
       }
-      setOptionsOpen(false);
+      setOptions(false);
       setReportOpen(true);
       next.delete("report");
       window.history.replaceState(null, "", `${window.location.pathname}${next.size ? `?${next}` : ""}`);
     } catch (error) {
-      setReportAccessError(error instanceof Error ? error.message : "The report form could not be opened.");
-      setOptionsOpen(true);
+      setReportAccessError(error instanceof Error ? error.message : t("The report form could not be opened."));
+      setOptions(true);
     } finally { setReportChecking(false); }
-  }, [router]);
+  }, [router, t]);
 
   useEffect(() => {
     if (!initialReport || handledInitialReport.current) return;
@@ -141,334 +211,362 @@ export default function CauseV2DetailScreen({ contractId, campaign, display, ini
     void openReport(true);
   }, [initialReport, openReport]);
 
-  useEffect(() => {
-    let cancelled = false;
-    void causeV2ReadPendingOperation(campaign.id, "donate").then(result => {
-      if (!cancelled && result.ok && result.pending) setPendingDonation({ hash: result.pending.transactionHash, link: result.pending.link });
-    });
-    void causeV2ReadPendingOperation(campaign.id, "rate").then(result => {
-      if (!cancelled && result.ok && result.pending) setPendingRating({ hash: result.pending.transactionHash, link: result.pending.link });
-    });
-    return () => { cancelled = true; };
-  }, [campaign.id]);
-
-  useEffect(() => {
-    if (tab !== "Proof" || campaign.state !== "InReview") return;
-    let cancelled = false;
-    void causeV2ReadRatingStatus(campaign.id).then(result => {
-      if (!cancelled) setRating({ stageIndex: campaign.currentStage, eligible: result.ok && result.eligible, error: result.ok ? undefined : result.error });
-    });
-    return () => { cancelled = true; };
-  }, [tab, campaign.id, campaign.state, campaign.currentStage, contractId]);
-
-  useEffect(() => {
-    const stage = campaign.stages[selectedProofStage];
-    if (tab !== "Proof" || !stage?.proofHash) return;
-    let cancelled = false;
-    void Promise.resolve().then(() => {
-      if (!cancelled) setProofLoading(true);
-      return fetch(`/api/public/cause-campaign-v2/${campaign.id}/proof/${selectedProofStage}`, { cache: "no-store" });
-    })
-      .then(response => response.json()).then((value: unknown) => {
-        if (cancelled) return;
-        if (value && typeof value === "object" && !Array.isArray(value) && (value as Record<string, unknown>).ok === true) {
-          const data = (value as Record<string, unknown>).proof as Record<string, unknown>;
-          if (data && typeof data.note === "string" && typeof data.imageUrl === "string"
-            && typeof data.transactionHash === "string" && typeof data.proofHash === "string")
-            setProof({ stageIndex: selectedProofStage, note: data.note, imageUrl: data.imageUrl, transactionHash: data.transactionHash, proofHash: data.proofHash });
-        }
-      }).catch(() => undefined)
-      .finally(() => { if (!cancelled) setProofLoading(false); });
-    return () => { cancelled = true; };
-  }, [tab, campaign.id, campaign.stages, selectedProofStage]);
-
-  async function prepareRating() {
-    setBusy(true); setRatingError(null); setRatingResult(null);
-    const prepared = await causeV2PrepareRating(campaign.id, ratingStars);
-    setBusy(false);
-    if (!prepared.ok) { setRatingError(prepared.error); return; }
-    setRatingReview(prepared);
+  async function toggleSaved() {
+    const result = await savedCauses.toggle(savedId);
+    if (result === "saved") toast.show(t("Saved. It is in You, Saved causes"));
+    else if (result === "removed") toast.show(t("Removed from saved"));
+    else if (result === "unverified") toast.show(t("Verify your account email to save causes."));
+    else if (result === "error") toast.show(t("Saved causes could not be updated. Try again."));
   }
 
-  async function confirmRating() {
-    if (!ratingReview) return;
-    setBusy(true); setRatingError(null);
-    const result = await causeV2ConfirmRating(ratingReview.intentId);
-    setBusy(false);
-    if (!result.ok) {
-      setRatingReview(null);
-      setRatingError(result.error);
-      const pending = "pending" in result && result.pending;
-      const link = "link" in result && typeof result.link === "string" ? result.link
-        : "hash" in result && typeof result.hash === "string" ? result.hash : "";
-      if (pending && typeof result.hash === "string" && link) setPendingRating({ hash: result.hash, link });
-      setRatingResult(pending ? `Still confirming on Stellar: ${link}` : null);
-      return;
-    }
-    setRatingResult(`Your rating is on Stellar. Transaction ${result.hash.slice(0, 12)}…`);
-    setRatingReview(null);
-    router.refresh();
-  }
-
-  async function prepareDonation() {
-    setBusy(true); setDonationError(null); setDonationResult(null);
-    const prepared = await causeV2PrepareDonation(campaign.id, donationUsd);
-    setBusy(false);
-    if (!prepared.ok) { setDonationError(prepared.error); return; }
-    setDonationReview(prepared);
-  }
-
-  async function confirmDonation() {
-    if (!donationReview) return;
-    setBusy(true); setDonationError(null);
-    const result = await causeV2ConfirmDonation(donationReview.intentId);
-    setBusy(false);
-    if (!result.ok) {
-      setDonationReview(null);
-      setDonationError(result.error);
-      const pending = "pending" in result && result.pending;
-      const link = "link" in result && typeof result.link === "string" ? result.link
-        : "hash" in result && typeof result.hash === "string" ? result.hash : "";
-      if (pending && typeof result.hash === "string" && link) setPendingDonation({ hash: result.hash, link });
-      setDonationResult(pending ? `Still confirming on Stellar: ${link}` : null);
-      return;
-    }
-    setDonationResult(`Donation confirmed on Stellar. Transaction ${result.hash.slice(0, 12)}…`);
-    setDonationReview(null);
-    router.refresh();
-  }
-
-  async function checkPending(action: "donate" | "rate", hash: string) {
-    setBusy(true);
-    const result = await causeV2CheckOperation(hash);
-    setBusy(false);
-    if (!result.ok) {
-      if (!("pending" in result && result.pending)) {
-        if (action === "donate") { setPendingDonation(null); setDonationError(result.error); }
-        else { setPendingRating(null); setRatingError(result.error); }
+  async function sendRating() {
+    if (ratingBusy) return;
+    setRatingBusy(true); setRatingError("");
+    try {
+      const prepared = await causeV2PrepareRating(campaign.id, ratingStars);
+      if (!prepared.ok) { setRatingError(prepared.error); return; }
+      const result = await causeV2ConfirmRating(prepared.intentId);
+      if (!result.ok) {
+        const pending = "pending" in result && result.pending && typeof result.hash === "string";
+        if (pending) setPendingRating({ hash: String(result.hash), link: "link" in result && typeof result.link === "string" ? result.link : "" });
+        setRatingError(pending ? t("Your rating is still confirming on Stellar. Check its status before rating again.") : result.error);
+        return;
       }
-      return;
-    }
-    if (action === "donate") { setPendingDonation(null); setDonationResult("Donation confirmed on Stellar."); }
-    else { setPendingRating(null); setRatingResult("Your rating is on Stellar."); }
-    router.refresh();
+      setRating(false); setCanRate(false);
+      toast.show(t("Thanks for rating"));
+      router.refresh();
+    } finally { setRatingBusy(false); }
   }
 
-  function toggleSaved() {
-    const raw: unknown = (() => {
-      try { return JSON.parse(localStorage.getItem(SAVED_KEY) || "[]"); } catch { return []; }
-    })();
-    const current = Array.isArray(raw) ? raw.filter((value): value is string => typeof value === "string") : [];
-    const next = saved ? current.filter(value => value !== savedId) : [savedId, ...current.filter(value => value !== savedId)];
-    try { localStorage.setItem(SAVED_KEY, JSON.stringify(next)); } catch { /* Saved causes remain available for this visit. */ }
-    setSaved(!saved);
-  }
-
-  function openShare() {
-    setOptionsOpen(false);
-    setCopyState("");
-    setShareOpen(true);
-  }
-
-  async function copyCauseLink() {
+  async function checkRating() {
+    if (!pendingRating || ratingBusy) return;
+    setRatingBusy(true);
     try {
-      await navigator.clipboard.writeText(`${window.location.origin}/cause/v2-${campaign.id}`);
-      setCopyState("Copied");
-    } catch { setCopyState("Couldn't copy link"); }
+      const result = await causeV2CheckOperation(pendingRating.hash);
+      if (result.ok) { setPendingRating(null); setRating(false); setCanRate(false); toast.show(t("Thanks for rating")); router.refresh(); }
+      else if (!("pending" in result && result.pending)) { setPendingRating(null); setRatingError(result.error); }
+      else setRatingError(t("Your rating is still confirming on Stellar. Check its status before rating again."));
+    } finally { setRatingBusy(false); }
   }
 
-  async function shareCause() {
-    const url = `${window.location.origin}/cause/v2-${campaign.id}`;
-    try {
-      if (navigator.share) await navigator.share({ title: campaign.title, text: campaign.summary, url });
-      else await navigator.clipboard.writeText(url);
-      setCopyState("Shared");
-    } catch (error) {
-      if (error instanceof DOMException && error.name === "AbortError") return;
-      setCopyState("Couldn't share this cause");
-    }
-  }
+  const go = (to: string) => { setOptions(false); router.push(to); };
+  const link = typeof window === "undefined" ? `/cause/${savedId}` : `${window.location.origin}/cause/${savedId}`;
+  const organizerName = display?.organizerUsername ? `@${display.organizerUsername}` : `${campaign.config.creator.slice(0, 6)}…${campaign.config.creator.slice(-4)}`;
+  const reachNote = [reach.donors > 0 ? (reach.donors === 1 ? t("1 donor") : t("{n} donors", { n: reach.donors.toLocaleString("en-US") })) : t("No donors yet"),
+    reach.daysLeft && reach.daysLeft > 0 ? (reach.daysLeft === 1 ? t("1 day left") : t("{n} days left", { n: reach.daysLeft })) : ""].filter(Boolean).join(" · ");
+  const drawPoster = useCallback(() => drawCausePoster({
+    eyebrow: t("Organized by {name}", { name: organizerName }), cover: media.cover, title: campaign.title,
+    lines: [story.slice(0, 160)].filter(Boolean),
+    progress: BigInt(campaign.goal) > 0n ? { part: progress / 100,
+      text: t("{raised} raised of {goal}", { raised: raisedFigure ? `$${raisedFigure}` : amountWords(campaign.netTotal), goal: amounts.targetDisplay ?? "" }),
+      note: reachNote } : undefined,
+    footer: t("Give on Salapi · Powered by Stellar"),
+  }), [t, organizerName, media.cover, campaign.title, campaign.goal, campaign.netTotal, story, progress, raisedFigure, amountWords, amounts.targetDisplay, reachNote]);
 
-  function goDonate() {
-    if (campaign.paused) return;
-    document.getElementById("cause-v2-donation-usd")?.scrollIntoView({ behavior: "smooth", block: "center" });
-    document.getElementById("cause-v2-donation-usd")?.focus({ preventScroll: true });
-  }
-
-  const released = campaign.stages.reduce((sum, stage) => sum + (stage.released ? BigInt(stage.grossFunded) : 0n), 0n);
-  const beneficiaryLabel = `${campaign.config.beneficiary.slice(0, 7)}…${campaign.config.beneficiary.slice(-5)}`;
-  const organizerLabel = `${campaign.config.creator.slice(0, 7)}…${campaign.config.creator.slice(-5)}`;
-  const selectedStage = campaign.stages[selectedProofStage];
-
-  const donationForm = campaign.state === "Funding" && <section className={styles.card} id="donate">
-    <h2>Support this cause</h2>
-    <p className={styles.intro}>Your donation is split between escrow, the platform and the organizer fee shown for this cause.</p>
-    <label className={styles.fieldLabel} htmlFor="cause-v2-donation-usd">Donation amount (USD)</label>
-    <input id="cause-v2-donation-usd" className={styles.textInput} type="number" min="1" step="0.01"
-      inputMode="decimal" value={donationUsd} onChange={event => setDonationUsd(event.target.value)} />
-    <div className={styles.buttonStack}><Btn onClick={prepareDonation} loading={busy} disabled={!!pendingDonation}>Review donation</Btn></div>
-    {pendingDonation && <p className={styles.notice} role="status">A donation is still confirming. Check its status before submitting another.{" "}
-      <button type="button" disabled={busy} onClick={() => void checkPending("donate", pendingDonation.hash)}>Check transaction</button>{" "}
-      <a href={pendingDonation.link} target="_blank" rel="noreferrer">View Stellar transaction</a></p>}
-    {donationResult && <p className={styles.notice} role="status">{donationResult}</p>}
-    {donationError && <p className={styles.error} role="alert">{donationError}</p>}
-  </section>;
+  const steps = causeV2PayoutSteps(campaign, now);
+  const stageViews = causeV2StageViews(campaign);
+  const staged = campaign.config.recurring && campaign.stages.length > 1;
+  const escrowPart = BigInt(campaign.total) > 0n ? Number(BigInt(campaign.escrow) * 100n / BigInt(campaign.total)) : 0;
+  const tabs: Tab[] = finished ? ["Activity", "Proof", "Reviews"] : ["Activity", "Proof"];
 
   return <>
-    <main className={styles.screen}>
-      <FloatingCauseHeader title={campaign.title} onBack={back} overlay={!donateFirst && Boolean(display?.coverSrc)}
-        trailing={isOwner ? <Btn size="sm" kind="quiet" full={false} onClick={() => router.push(`/manage/v2-${campaign.id}/payout`)}>Manage</Btn>
-          : <button type="button" className={styles.optionsButton} aria-label="Cause options" aria-haspopup="dialog"
-            aria-busy={reportChecking} onClick={() => setOptionsOpen(true)}><DotsThree size={22} aria-hidden="true" /></button>} />
-      {donateFirst && <CausePageTitle title={campaign.title} />}
-      {donateFirst && donationForm}
-      {!donateFirst && display?.coverSrc && <div className={styles.causeCover}>
-        <Image src={display.coverSrc} alt="" fill priority unoptimized sizes="100vw" />
-      </div>}
-      <section className={styles.card}>
-        <div className={styles.toolbar}>{!donateFirst && <CausePageTitle title={campaign.title} />}<span className={styles.chip} data-tone={campaign.state === "Released" ? "success" : "active"}>{stateLabel(campaign.state)}</span></div>
-        <p className={styles.intro}>{campaign.summary}</p>
-        <div className={styles.stats}>
-          <div className={styles.stat}><span>Raised</span><strong>{xlm(campaign.total)}</strong></div>
-          <div className={styles.stat}><span>In escrow</span><strong>{xlm(campaign.escrow)}</strong><small>{xlm(released.toString())} released so far</small></div>
+    <main className={styles.screen} data-testid="cause-v2-detail">
+      <FloatingCauseHeader title={campaign.title} onBack={back} overlay backLabel={t("Back")}
+        trailing={<button type="button" className={styles.iconBtn} aria-label={t("Cause options")} aria-haspopup="dialog"
+          aria-busy={reportChecking} onClick={() => { openedOptions.current = true; setOptions(true); }}><RiMoreFill size={20} aria-hidden="true" /></button>} />
+
+      <div className={styles.hero}>
+        {media.cover ? <>
+          {/* eslint-disable-next-line @next/next/no-img-element -- verified public cover from the published manifest */}
+          <img className={styles.heroImage} src={media.cover} alt="" fetchPriority="high" />
+          <button type="button" className={styles.heroOpen} aria-label={t("Open photos, {n} in total", { n: media.photos.length })} onClick={() => setPhoto(0)} />
+        </> : <div className={styles.coverEmpty} />}
+        <div className={styles.heroBadges}>
+          {categories.map(name => <span key={name} className={`${styles.badge} ${styles.cat}`} data-cat={categorySlug(name)}>{t.text(name)}</span>)}
         </div>
-        <p className={styles.balanceNote}>Payout wallet · {beneficiaryLabel}</p>
-      </section>
+      </div>
+
+      {thumbs.length > 0 && <div className={styles.thumbs}>
+        {thumbs.map((src, index) => <button key={`${src}-${index}`} type="button"
+          aria-label={t("Open photo {n} of {total}", { n: index + first + 1, total: media.photos.length })} onClick={() => setPhoto(index + first)}>
+          {/* eslint-disable-next-line @next/next/no-img-element -- verified public thumbnail */}
+          <img src={src} alt="" loading="lazy" />
+        </button>)}
+      </div>}
+
+      <CausePageTitle className={styles.title} title={campaign.title} />
+
+      {isOwner && <section className={styles.rows}>
+        <Link href={`/manage/v2-${campaign.id}`} className={styles.navRow}>
+          <span className={styles.methodBadge} aria-hidden="true"><RiSettings3Line size={20} /></span>
+          <span className={styles.navRowText}><span className={styles.labelSm}>{t("Manage cause")}</span>
+            <span className={`${styles.paraXs} ${styles.sub}`}>{t("You run this cause")}</span></span>
+          <RiArrowRightSLine size={20} aria-hidden="true" />
+        </Link>
+      </section>}
 
       <CauseOrganizerRow wallet={campaign.config.creator} place={display?.place} />
 
-      <nav className={styles.tabs} aria-label="Cause details">
-        {(["Story", "Proof"] as const).map(value => <button key={value} type="button" aria-pressed={tab === value} onClick={() => setTab(value)}>{value}</button>)}
-      </nav>
+      <section className={`${styles.card} ${styles.funding}`} aria-label={t("Cause funding")}>
+        <div className={styles.fundingAmounts}>
+          <p className={styles.raised}>{raisedFigure ? `≈ ${raisedFigure} USDC` : `${formatXlmDisplay(campaign.netTotal)} XLM`} <span>{t("raised")}</span></p>
+          {amounts.targetDisplay && <p className={styles.goal}>{t("of {goal}", { goal: amounts.targetCents > 0
+            ? `${(amounts.targetCents / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USDC` : amounts.targetDisplay })}</p>}
+        </div>
+        {BigInt(campaign.goal) > 0n && <div className={styles.progress} role="img" aria-label={t("{n}% of goal", { n: progress })}>
+          <span style={{ width: `${progress}%` }} /></div>}
+        <p className={styles.reach}>
+          {reach.lastDaySeconds !== null ? <LastDayClock seconds={reach.lastDaySeconds} label={(hours, minutes, clock) => ({
+            text: t("{clock} left", { clock }), aria: t("{hours} hours {minutes} minutes left", { hours, minutes }) })} />
+            : reach.daysLeft ? <span>{reach.daysLeft === 1 ? t("1 day left") : t("{n} days left", { n: reach.daysLeft })}</span>
+              : reach.closedAt ? <span>{t("Closed")} <LocalDate seconds={reach.closedAt} locale={locale} withYear={false} /></span> : null}
+          <span aria-hidden="true">·</span>
+          <span>{reach.donors > 0 ? reach.donors === 1 ? t("1 donor") : t("{n} donors", { n: reach.donors.toLocaleString("en-US") }) : t("No donors yet")}</span>
+        </p>
+        {!standing && staged && <p className={`${styles.reach}`}>{t("Paid out in {n} stages, each after donors rate its proof.", { n: campaign.stages.length })}</p>}
+        {standing && <div className={styles.standing} role="status">
+          <span className={`${styles.badge} ${styles.chip}`} data-tone={CAUSE_STATUS_TONE[status]}>{t(status)}</span>
+          <p className={`${styles.paraXs} ${styles.sub} ${styles.tabular}`}><StandingLine line={standing} /></p>
+        </div>}
+      </section>
 
-      {tab === "Story" ? <>
-        <section className={`${styles.card} ${styles.story}`}>
-          <h2>Story</h2>
-          {campaign.summary && <p className={styles.storySummary}>{campaign.summary}</p>}
-          <p className={styles.storyBody}>{storyBody}</p>
-          {storyIsLong && <button type="button" className={styles.storyLink} onClick={() => setReadMore(value => !value)}>{readMore ? "Read less" : "Read more"}</button>}
-          <p className={styles.hint}>Created {new Date(Number(BigInt(campaign.createdAt) * 1000n)).toLocaleDateString()} · {campaign.donorCount} donors</p>
-        </section>
-        {campaign.config.recurring && <section className={styles.card}>
-          <h2>Payout stages</h2>
-          <p className={styles.intro}>Funds leave escrow one stage at a time, after proof is rated by three distinct stage donors.</p>
-          <ol className={styles.stageList}>{campaign.stages.map((stage, index) => <li key={index} className={styles.stageRow} data-current={campaign.currentStage === index}>
-            <span className={styles.number}>{index + 1}</span><span className={styles.stageCopy}><strong>{stage.title}</strong>
-              <small>{xlm(stage.grossFunded)} · {stage.ratingsCount} of 3 ratings</small></span>
-            <span className={styles.chip} data-tone={stage.released ? "success" : campaign.currentStage === index ? "active" : undefined}>{stageLabel(campaign, index)}</span>
-          </li>)}</ol>
-        </section>}
-      </> : <>
-        <section className={styles.card}>
-          <h2>{campaign.config.recurring ? "Payout stages" : "Payout proof"}</h2>
-          <p className={styles.intro}>Three distinct donors who contributed to a stage can rate its proof. There is no average score requirement.</p>
-          <ol className={styles.stageList}>{campaign.stages.map((stage, index) => <li key={index}>
-            <button className={styles.stageRow} type="button" data-current={selectedProofStage === index}
-              onClick={() => setSelectedProofStage(index)} aria-label={`View proof for stage ${index + 1}`}>
-              <span className={styles.number}>{index + 1}</span><span className={styles.stageCopy}><strong>{stage.title}</strong>
-                <small>{xlm(stage.grossFunded)} · {stage.ratingsCount} of 3 ratings</small></span>
-              <span className={styles.chip} data-tone={stage.released ? "success" : campaign.currentStage === index ? "active" : undefined}>{stageLabel(campaign, index)}</span>
-            </button>
-          </li>)}</ol>
-          {selectedStage?.proofHash ? <div className={styles.proof}>
-            {proofLoading ? <p className={styles.hint}>Loading proof…</p> : proof ? <>
-              {proof.stageIndex !== selectedProofStage ? <p className={styles.hint}>Loading proof…</p> : <>
-              <Image src={proof.imageUrl} width={760} height={520} unoptimized alt="Organizer's receipt proof" />
-              <p className={styles.proofNote}>{proof.note}</p>
-              <span className={styles.hash}>Proof hash · {proof.proofHash}</span>
-              <span className={styles.hash}>Stellar transaction · {proof.transactionHash}</span>
-              </>}
-            </> : <p className={styles.hint}>Proof is anchored on Stellar and its public image is syncing.</p>}
-          </div> : <p className={styles.empty}>No proof has been submitted for this stage.</p>}
-        </section>
-        {campaign.state === "InReview" && selectedProofStage === campaign.currentStage && <section className={styles.card}>
-          <h2>Rate this proof</h2>
-          <p className={styles.intro}>Only donors with an allocation in this stage can rate. Three ratings open the organizer’s claim.</p>
-          {rating?.stageIndex === campaign.currentStage && rating.eligible ? <>
-            <div className={styles.stars} role="group" aria-label="Rate proof from 1 to 5">
-              {[1,2,3,4,5].map(value => <button key={value} type="button" aria-label={`${value} stars`} aria-pressed={ratingStars === value}
-                onClick={() => setRatingStars(value)}>{value <= ratingStars ? "★" : "☆"}</button>)}
-            </div>
-            <Btn onClick={prepareRating} loading={busy} disabled={!!pendingRating}>Review rating</Btn>
-          </> : <p className={styles.hint}>{rating?.stageIndex === campaign.currentStage ? rating.error : "Checking whether this wallet gave to this stage…"}</p>}
-          {pendingRating && <p className={styles.notice} role="status">Your rating is still confirming. Check its status before rating again.{" "}
-            <button type="button" disabled={busy} onClick={() => void checkPending("rate", pendingRating.hash)}>Check transaction</button>{" "}
-            <a href={pendingRating.link} target="_blank" rel="noreferrer">View Stellar transaction</a></p>}
-          {ratingResult && <p className={styles.notice} role="status">{ratingResult}</p>}
-          {ratingError && <p className={styles.error} role="alert">{ratingError}</p>}
-        </section>}
-      </>}
-      {!donateFirst && donationForm}
-      {campaign.state === "Refundable" && <section className={styles.card}>
-        <h2>Refunds are open</h2>
-        <p className={styles.intro}>Eligible donors can claim their unreleased gross allocations, including fees. Payouts already made remain final.</p>
-        <Btn kind="secondary" onClick={() => router.push(`/manage/v2-${campaign.id}/refund`)}>Review your refund</Btn>
+      <section className={`${styles.card} ${styles.story}`}>
+        <h2 className={styles.cardTitle}>{t("Story")}</h2>
+        <p className={styles.storyBody}>{storyBody}</p>
+        {storyIsLong && <button type="button" className={`${styles.link} ${styles.mt3}`} onClick={() => setMore(value => !value)}>{more ? t("Read less") : t("Read more")}</button>}
+        <p className={styles.storyMeta}><CreatedLine seconds={campaign.createdAt} /></p>
+      </section>
+
+      <div ref={tabsRef} className={`${styles.segmented} ${styles.causeTabs}`} role="tablist" aria-label={t("Cause details")}>
+        {tabs.map(item => <button key={item} type="button" role="tab" aria-selected={tab === item} onClick={() => setTab(item)}>{t(item)}</button>)}
+      </div>
+
+      {tab === "Activity" && <ActivitySection donorCount={campaign.donorCount} activity={activity} causeId={campaign.id} organizer={organizerName}
+        refreshing={refreshing} onRefresh={refreshActivity} loadingLabel={t("Loading activity…")} />}
+
+      {tab === "Proof" && <section className={styles.card}>
+        <div className={styles.proofStats}>
+          {([["confirmed", campaign.netTotal], ["escrow", campaign.escrow]] as const).map(([kind, stroops]) => <div key={kind} className={styles.stat}>
+            <p className={styles.statLabel}>{kind === "escrow" ? t("Held in escrow") : t("Confirmed contributions")}
+              <button type="button" className={styles.info} aria-haspopup="dialog"
+                aria-label={kind === "escrow" ? t("What is escrow?") : t("What is a confirmed contribution?")} onClick={() => setInfo(kind)}>
+                <RiInformationFill size={16} aria-hidden="true" /></button></p>
+            <p className={styles.statTotal}>{usdc(stroops) ?? formatXlmDisplay(stroops)} <small>{usdc(stroops) ? "USDC" : "XLM"}</small></p>
+            <p className={styles.statLine}>{formatXlmDisplay(stroops)} XLM</p>
+            {kind === "confirmed" && BigInt(campaign.netTotal) > 0n && <p className={styles.statNote}>
+              {t("Organizer fee ({percent}) · {amount}", { percent: `${campaign.config.organizerFeeBps / 100}%`,
+                amount: usdc(organizerFee) ? `$${usdc(organizerFee)}` : `${formatXlmDisplay(organizerFee)} XLM` })}</p>}
+            {kind === "escrow" && BigInt(campaign.total) > 0n && <p className={styles.statNote}>{t("{n}% of what was raised", { n: escrowPart })}</p>}
+          </div>)}
+        </div>
+        {(BigInt(campaign.netTotal) > 0n || BigInt(campaign.escrow) > 0n) && raisedFigure && <p className={styles.priceNote}>{t("USDC at the last known price.")}</p>}
       </section>}
-      <div className={styles.powered}><PoweredByStellar /></div>
+
+      {tab === "Proof" && staged && <section className={`${styles.card} ${styles.mt3}`}>
+        <h2 className={styles.cardTitle}>{t("Payout stages")}</h2>
+        <p className={`${styles.paraSm} ${styles.sub}`} style={{ marginBottom: 12 }}>{t("Funds leave escrow one stage at a time, each after three donors to that stage rate its proof.")}</p>
+        <ol className={styles.steps}>{stageViews.map(view => <li key={view.index} className={styles.step} data-current={view.current || undefined}>
+          <span><span className={styles.stepCopy}>
+            <span className={styles.stepTop}><span className={styles.labelSm}>{view.title}</span>
+              <span className={`${styles.badge} ${styles.chip}`} data-tone={view.tone}>{view.state === "Paid" ? t("Paid") : view.state === "Waiting" ? t("Waiting") : t(view.state)}</span></span>
+            <span className={`${styles.paraXs} ${styles.sub} ${styles.tabular}`} style={{ display: "block" }}>
+              {amountWords(view.amount)}{view.dueDate !== "0" && <> · {t("due")} <LocalDate seconds={view.dueDate} locale={locale} /></>}</span>
+            {(view.current && view.state === "In review") && <span className={`${styles.paraXs} ${styles.sub}`} style={{ display: "block" }}>
+              {t("{n} of 3 donor ratings", { n: Math.min(view.ratings, 3) })}</span>}
+          </span></span>
+        </li>)}</ol>
+      </section>}
+
+      {tab === "Proof" && !staged && <section className={`${styles.card} ${styles.mt3}`}>
+        <h2 className={styles.cardTitle}>{t("Payout steps")}</h2>
+        <p className={`${styles.paraSm} ${styles.sub}`} style={{ marginBottom: 12 }}>{t("Funds stay in escrow until every step is done.")}</p>
+        <ol className={styles.steps}>{steps.map(step => <li key={step.name} className={styles.step}>
+          <span><span className={styles.stepCopy}>
+            <span className={`${styles.labelSm}`} style={{ display: "block" }}>{t(step.name)}</span>
+            {step.note && <span className={`${styles.paraXs} ${styles.sub}`} style={{ display: "block" }}>{t(step.note)}</span>}
+          </span></span>
+          <span className={`${styles.badge} ${styles.chip}`} data-tone={step.tone}>{typeof step.state === "object"
+            ? t("{n} of 3", { n: step.state.ratings }) : t(step.state)}</span>
+        </li>)}</ol>
+      </section>}
+
+      {tab === "Proof" && <section className={`${styles.card} ${styles.mt3}`}>
+        <div className={styles.pfHeader}>
+          <h2 className={styles.cardTitle} style={{ margin: 0 }}>{t("Proof of delivery")}</h2>
+          {ratingTotals.count > 0 && <span className={`${styles.pfScore} ${styles.labelSm}`}><RiStarFill size={16} aria-hidden="true" />{ratingAverage}
+            <span className={styles.sub}>({ratingTotals.count})</span></span>}
+        </div>
+        {stagesWithProof.length === 0 ? <p className={`${styles.paraSm} ${styles.sub}`} style={{ marginTop: 8 }}>{staged
+          ? t("No proof yet. The organizer sends proof for each stage, starting after the goal is reached or the deadline passes.")
+          : t("No proof yet. The organizer sends it after the goal is reached or the deadline passes.")}</p>
+          : <ol className={styles.pfLine}>{stagesWithProof.map(index => {
+            const stage = campaign.stages[index];
+            const proof = proofs[index];
+            return <li key={index}>
+              <p className={styles.labelSm}>{staged ? t("Stage {n} · Proof uploaded", { n: index + 1 }) : t("Proof uploaded")}</p>
+              {proof && typeof proof === "object" ? <>
+                <p className={`${styles.paraSm} ${styles.sub}`}>{proof.note}</p>
+                <div className={styles.pfPhotos}>
+                  {/* eslint-disable-next-line @next/next/no-img-element -- proof image verified against its on-chain hash */}
+                  <img src={proof.imageUrl} alt={t("Proof photo")} loading="lazy" /></div>
+                <a className={styles.hash} href={`https://stellar.expert/explorer/testnet/tx/${proof.transactionHash}`} target="_blank" rel="noreferrer">
+                  {t("Proof hash")} · {proof.proofHash}</a>
+              </> : <p className={`${styles.paraSm} ${styles.sub}`}>{proof === "unavailable"
+                ? t("The proof is anchored on Stellar and its public image is syncing.") : t("Loading proof…")}</p>}
+              <p className={`${styles.paraXs} ${styles.sub}`} style={{ marginTop: 6 }}>{stage.released ? t("Funds released")
+                : stage.approved ? t("Donors approved this proof") : t("{n} of 3 donor ratings", { n: Math.min(stage.ratingsCount, 3) })}</p>
+            </li>;
+          })}</ol>}
+        {rateable && tab === "Proof" && <div className={styles.mt3}><button type="button" className={`${styles.btn} ${styles.btnSecondary} ${styles.btnFull}`}
+          onClick={() => setRating(true)}><RiStarFill size={18} aria-hidden="true" /> {t("Rate this cause")}</button></div>}
+      </section>}
+
+      {tab === "Reviews" && finished && <section className={styles.card}>
+        <div className={styles.pfHeader}>
+          <h2 className={styles.cardTitle} style={{ margin: 0 }}>{t("Donor reviews")}{ratingTotals.count > 0 && ` · ${ratingTotals.count}`}</h2>
+          {ratingTotals.count > 0 && <span className={`${styles.pfScore} ${styles.labelSm}`}><RiStarFill size={16} aria-hidden="true" />{ratingAverage}</span>}
+        </div>
+        {ratingTotals.count === 0
+          ? <p className={`${styles.paraSm} ${styles.sub}`} style={{ marginTop: 8 }}>{t("No reviews yet. Donors who gave can rate the cause once its proof is in.")}</p>
+          : campaign.stages.flatMap((stage, index) => stage.ratingsCount > 0 ? [<div key={index} className={styles.pfRating}>
+            <p className={styles.labelSm}>{staged ? stage.title : t("Proof of delivery")}<span className={`${styles.pfScore} ${styles.paraXs}`}>
+              <RiStarFill size={14} aria-hidden="true" />{(stage.ratingsSum / stage.ratingsCount).toFixed(1)}</span></p>
+            <p className={`${styles.paraSm} ${styles.sub}`}>{stage.ratingsCount === 1 ? t("1 donor rating, recorded on Stellar.")
+              : t("{n} donor ratings, recorded on Stellar.", { n: stage.ratingsCount })}</p>
+          </div>] : [])}
+        {rateable && <div className={styles.mt3}><button type="button" className={`${styles.btn} ${styles.btnSecondary} ${styles.btnFull}`}
+          onClick={() => setRating(true)}><RiStarFill size={18} aria-hidden="true" /> {t("Rate this cause")}</button></div>}
+      </section>}
+
+      {campaign.state === "Refundable" && <section className={`${styles.card} ${styles.mt3}`}>
+        <h2 className={styles.cardTitle}>{t("Refunds are open")}</h2>
+        <p className={`${styles.paraSm} ${styles.sub}`} style={{ marginBottom: 12 }}>{t("Eligible donors can claim their unreleased gross allocations, including fees. Payouts already made remain final.")}</p>
+        <Link className={`${styles.btn} ${styles.btnSecondary} ${styles.btnFull}`} href={`/manage/v2-${campaign.id}/refund`}>{t("Review your refund")}</Link>
+      </section>}
+
+      <p className="sl-powered-by" style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 6, margin: 0, padding: "16px 0 9px", color: "#5c5c5c", fontSize: 14 }}>
+        {t("Powered by")} {/* eslint-disable-next-line @next/next/no-img-element -- static brand mark */}
+        <img src="/stellar.png" width={70} height={18} alt="Stellar" style={{ objectFit: "contain" }} /></p>
     </main>
 
-    {layer && createPortal(<div className={actionStyles.actionBar} data-closed={campaign.state !== "Funding" || undefined}>
-      <button type="button" className={actionStyles.actionButton} aria-label={saved ? "Remove from saved causes" : "Save this cause"}
-        aria-pressed={saved} onClick={toggleSaved}><BookmarkSimple size={20} weight={saved ? "fill" : "regular"} /></button>
-      <button type="button" className={actionStyles.actionButton} onClick={openShare}>Share</button>
-      {campaign.state === "Funding" && <button type="button" className={`${actionStyles.actionButton} ${actionStyles.actionPrimary}`}
-        disabled={campaign.paused} aria-disabled={campaign.paused || undefined} onClick={goDonate}>Donate<span aria-hidden="true">›</span></button>}
-      {campaign.paused && campaign.state === "Funding" && <p className={actionStyles.actionHint}>Donations are paused.</p>}
-    </div>, layer)}
+    {frame && createPortal(<div className={styles.ctaBar} data-cause="" data-closed={!fundingOpen || undefined}>
+      <button type="button" className={`${styles.btn} ${styles.btnSecondary} ${styles.btnSave}`}
+        aria-label={saved ? t("Remove from saved causes") : t("Save this cause")} aria-pressed={saved} aria-busy={savedCauses.pending === savedId || undefined} onClick={() => void toggleSaved()}>
+        {saved ? <RiBookmarkFill size={20} aria-hidden="true" /> : <RiBookmarkLine size={20} aria-hidden="true" />}</button>
+      <button type="button" className={`${styles.btn} ${styles.btnSecondary}`} onClick={() => setSharing(true)}>{t("Share")}</button>
+      {fundingOpen && (paused
+        ? <button type="button" className={`${styles.btn} ${styles.btnPrimary}`} disabled>{t("Donate")}<RiArrowRightSLine size={20} aria-hidden="true" /></button>
+        : <Link className={`${styles.btn} ${styles.btnPrimary}`} href={`/donate/${savedId}`} data-testid="cause-v2-donate">
+          {t("Donate")}<RiArrowRightSLine size={20} aria-hidden="true" /></Link>)}
+      {paused && <p>{t("Donations are paused.")}</p>}
+    </div>, frame)}
 
-    <CauseV1Sheet layer={layer} open={optionsOpen} id="cause-v2-options" title="Cause options" onClose={() => setOptionsOpen(false)}>
-      <section className={styles.optionsList}>
-        {isOwner && <button type="button" className={styles.optionRow} onClick={() => router.push(`/manage/v2-${campaign.id}/payout`)}>
-          <span>Manage cause</span><small>Open your organizer controls.</small>
-        </button>}
-        <button type="button" className={styles.optionRow} onClick={openShare}><ShareNetwork size={20} aria-hidden="true" /><span>Share</span></button>
-        <button type="button" className={styles.optionRow} onClick={() => { setOptionsOpen(false); toggleSaved(); }}>
-          <BookmarkSimple size={20} weight={saved ? "fill" : "regular"} aria-hidden="true" /><span>{saved ? "Remove from saved" : "Save this cause"}</span>
-        </button>
-        {!isOwner && <button type="button" className={styles.optionRow} aria-busy={reportChecking} disabled={reportChecking} onClick={() => void openReport()}>
-          <Flag size={20} aria-hidden="true" /><span>Report this cause</span>
-        </button>}
-      </section>
-      {reportAccessError && <p className={styles.reportError} role="status">{reportAccessError}</p>}
-    </CauseV1Sheet>
+    <CauseGallery photos={media.photos} at={photo} onClose={() => setPhoto(null)} labels={{ dialog: t("Photos"), close: t("Close photos"),
+      previous: t("Previous photo"), next: t("Next photo"), count: (current, total) => t("{n} of {total}", { n: current, total }),
+      photo: (current, total) => t("Photo {n} of {total}", { n: current, total }) }} />
 
-    <CauseV1Sheet layer={layer} open={shareOpen} id="cause-v2-share" title="Share" onClose={() => setShareOpen(false)}>
-      <div className={styles.shareCard}>
-        <div className={styles.shareCover}>{display?.coverSrc && <Image src={display.coverSrc} fill sizes="100vw" alt="" unoptimized />}</div>
-        <div className={styles.shareCopy}><small>Organized by {organizerLabel}</small><strong>{campaign.title}</strong><p>{story}</p></div>
-      </div>
-      <div className={styles.shareActions}>
-        <button type="button" className={styles.shareButton} onClick={() => void shareCause()}><ShareNetwork size={18} aria-hidden="true" />Share</button>
-        <button type="button" className={styles.shareButton} onClick={() => void copyCauseLink()}><Copy size={18} aria-hidden="true" />Copy link</button>
-      </div>
-      <p className={styles.hint} aria-live="polite">{copyState}</p>
-    </CauseV1Sheet>
+    <CausePosterSheet open={sharing} onClose={() => setSharing(false)} draw={drawPoster} fileName={`salapi-${savedId}.png`} text={link} onToast={toast.show} />
 
-    <CauseV1ReportSheet layer={layer} open={reportOpen} causeId={savedId} name={campaign.title}
+    <CauseV1ReportSheet layer={frame} open={reportOpen && !isOwner} causeId={savedId} name={campaign.title}
       onClose={() => setReportOpen(false)} onNotifications={() => router.push("/notifications")} onSubmit={submitCauseV1Report} />
 
-    {ratingReview && <div className={styles.overlay} role="presentation">
-      <section className={styles.dialog} role="dialog" aria-modal="true" aria-labelledby="cause-v2-rate-title">
-        <h2 id="cause-v2-rate-title">Review your rating</h2>
-        <p>Stage {ratingReview.stageIndex + 1} · {ratingReview.stars} of 5 stars. Your wallet signs this Testnet transaction.</p>
-        <p>Maximum network fee · {ratingReview.feeStroops} stroops</p>
+    <CauseSheet open={rating} onClose={() => { if (!ratingBusy) setRating(false); }} title={t("How did this cause do?")} closeLabel={t("Close")}>
+      <div className={styles.rtCause}>
+        <p className={styles.rtCauseTitle}>{campaign.title}</p>
+        <p className={`${styles.paraXs} ${styles.sub} ${styles.tabular}`}>{organizerName} · {t("{amount} raised", { amount: amountWords(campaign.netTotal) })}</p>
+      </div>
+      <p className={styles.sheetText} style={{ marginBottom: 12 }}>{t("You gave to this cause. Your rating helps release the funds.")}</p>
+      {pendingRating ? <>
+        <p className={styles.sheetText}>{t("Your rating is still confirming on Stellar. Check its status before rating again.")}</p>
+        <div className={styles.sheetActions}>
+          <button type="button" className={`${styles.btn} ${styles.btnPrimary}`} disabled={ratingBusy} onClick={() => void checkRating()}>{ratingBusy ? t("Checking…") : t("Check status")}</button>
+          {pendingRating.link && <a className={`${styles.btn} ${styles.btnSecondary}`} href={pendingRating.link} target="_blank" rel="noreferrer">{t("View transaction")}</a>}
+        </div>
+      </> : <>
+        <div className={styles.rtStars} role="radiogroup" aria-label={t("Rating")}>
+          {[1, 2, 3, 4, 5].map(value => <button key={value} type="button" role="radio" aria-checked={ratingStars === value}
+            aria-label={t("{n} of 5", { n: value })} data-on={value <= ratingStars} disabled={ratingBusy} onClick={() => setRatingStars(value)}>
+            <RiStarFill size={32} aria-hidden="true" /></button>)}
+        </div>
+        <p className={styles.rtWord} aria-live="polite">{t(RATING_WORDS[ratingStars] as Exclude<typeof RATING_WORDS[number], "">)}</p>
         {ratingError && <p className={styles.error} role="alert">{ratingError}</p>}
-        <div className={styles.dialogActions}><Btn onClick={confirmRating} loading={busy}>Confirm rating</Btn>
-          <Btn kind="secondary" onClick={() => setRatingReview(null)} disabled={busy}>Cancel</Btn></div>
+        <div className={styles.sheetActions} style={{ marginTop: 12 }}>
+          <button type="button" className={`${styles.btn} ${styles.btnPrimary}`} disabled={ratingBusy} onClick={() => void sendRating()}>{ratingBusy ? t("Sending…") : t("Send rating")}</button>
+          <button type="button" className={`${styles.btn} ${styles.btnSecondary}`} disabled={ratingBusy} onClick={() => setRating(false)}>{t("Not now")}</button>
+        </div>
+      </>}
+    </CauseSheet>
+
+    <CauseSheet open={options} onClose={() => setOptions(false)} title={t("Cause options")} closeLabel={t("Close")}>
+      <section className={styles.rows} style={{ marginBottom: 0 }}>
+        {isOwner && <button type="button" className={styles.navRow} onClick={() => go(`/manage/v2-${campaign.id}`)}>
+          <span className={styles.methodBadge} aria-hidden="true"><RiSettings3Line size={20} /></span>
+          <span className={styles.navRowText}><span className={styles.labelSm}>{t("Manage cause")}</span>
+            <span className={`${styles.paraXs} ${styles.sub}`}>{t("You run this cause")}</span></span>
+          <RiArrowRightSLine size={20} aria-hidden="true" />
+        </button>}
+        <button type="button" className={styles.navRow} onClick={() => { setOptions(false); setSharing(true); }}>
+          <span className={styles.methodBadge} aria-hidden="true"><RiShareLine size={20} /></span><span className={styles.labelSm}>{t("Share")}</span>
+        </button>
+        <button type="button" className={styles.navRow} onClick={() => { setOptions(false); void toggleSaved(); }}>
+          <span className={styles.methodBadge} aria-hidden="true">{saved ? <RiBookmarkFill size={20} /> : <RiBookmarkLine size={20} />}</span>
+          <span className={styles.labelSm}>{saved ? t("Remove from saved") : t("Save this cause")}</span>
+        </button>
+        {rateable && <button type="button" className={styles.navRow} onClick={() => { setOptions(false); if (finished) setTab("Reviews"); setRating(true); }}>
+          <span className={styles.methodBadge} aria-hidden="true"><RiStarLine size={20} /></span><span className={styles.labelSm}>{t("Rate this cause")}</span>
+        </button>}
+        {!isOwner && <button type="button" className={styles.navRow} aria-busy={reportChecking} disabled={reportChecking} onClick={() => void openReport()}>
+          <span className={styles.methodBadge} aria-hidden="true"><RiFlagLine size={20} /></span><span className={styles.labelSm}>{t("Report this cause")}</span>
+        </button>}
       </section>
-    </div>}
-    {donationReview && <div className={styles.overlay} role="presentation">
-      <section className={styles.dialog} role="dialog" aria-modal="true" aria-labelledby="cause-v2-donate-title">
-        <h2 id="cause-v2-donate-title">Review your donation</h2>
-        <p>Donation · ${donationReview.amountUsd} USD · {donationReview.amountStroops} XLM stroops gross.</p>
-        <p>Cause receives · {donationReview.netStroops} stroops after fees.</p>
-        <p>Vault fee · {donationReview.vaultFeeStroops} · Salapi fee · {donationReview.salapiFeeStroops} · Organizer · {donationReview.organizerFeeStroops}.</p>
-        <p>The Vault’s 1% fee is included in the amount entered, not added on top. It remains refundable in Cause escrow until an approved payout stage is released.</p>
-        <p>Maximum network fee · {donationReview.feeStroops} stroops. Your wallet signs the Testnet donation.</p>
-        {donationError && <p className={styles.error} role="alert">{donationError}</p>}
-        <div className={styles.dialogActions}><Btn onClick={confirmDonation} loading={busy}>Confirm donation</Btn>
-          <Btn kind="secondary" onClick={() => setDonationReview(null)} disabled={busy}>Cancel</Btn></div>
-      </section>
-    </div>}
+      {reportAccessError && <p className={styles.error} role="status">{reportAccessError}</p>}
+    </CauseSheet>
+
+    <CauseSheet open={info !== null} onClose={() => setInfo(null)} title={info === "escrow" ? t("Held in escrow") : t("Confirmed contributions")} closeLabel={t("Close")}>
+      <p className={styles.sheetText}>{info === "escrow"
+        ? t("Donations are not paid to the organizer at once. They wait in escrow on Stellar until the organizer uploads proof of delivery and donors rate it. The percentage is the part of everything raised that is still waiting.")
+        : t("Every donation that has settled on Stellar. A donation still on its way is not counted yet. The organizer fee under it is the part the organizer keeps for running the cause, at the rate donors saw before they gave.")}</p>
+      <button type="button" className={`${styles.btn} ${styles.btnPrimary} ${styles.btnFull}`} onClick={() => setInfo(null)}>{t("Got it")}</button>
+    </CauseSheet>
+
+    <CauseToast message={toast.message} />
   </>;
+}
+
+/** "Created 1 Dec 2026", written in the viewer's own time zone once the page has hydrated. */
+function CreatedLine({ seconds }: { seconds: string }) {
+  const t = useCauseCopy();
+  const locale = useCauseLocale();
+  return <>{Number(seconds) > 0 ? <>{t("Created")} <LocalDate seconds={seconds} locale={locale} /></> : null}</>;
+}
+
+/** The status sentence under the figures. A ledger date in it is written in the viewer's zone after hydration. */
+function StandingLine({ line }: { line: StatusLine }) {
+  const t = useCauseCopy();
+  const locale = useCauseLocale();
+  const { key, ...values } = line;
+  const vars: Record<string, string | number> = { ...values };
+  if (!("date" in values)) return <>{t(key, vars)}</>;
+  const [before, after] = t(key, { ...vars, date: "\u0000" }).split("\u0000");
+  return <>{before}<LocalDate seconds={values.date} locale={locale} withYear={false} />{after ?? ""}</>;
+}
+
+type FeedProps = Omit<Parameters<typeof CauseActivityFeed>[0], "activity">;
+type ActivityRead = CauseV2Activity | PromiseLike<CauseV2Activity>;
+const isPending = (activity: ActivityRead): activity is PromiseLike<CauseV2Activity> =>
+  typeof (activity as PromiseLike<CauseV2Activity>).then === "function";
+
+/** The Activity section. A streamed read gets its own boundary, so only this section shimmers until it arrives; a
+ *  value renders the feed directly. Memoized so the page's own re-renders (save state, owner check) never reach the
+ *  boundary while it is still being hydrated. */
+const ActivitySection = memo(function ActivitySection({ activity, loadingLabel, ...feed }: FeedProps & { activity: ActivityRead; loadingLabel: string }) {
+  if (!isPending(activity)) return <CauseActivityFeed activity={activity} {...feed} />;
+  return <Suspense fallback={<SkeletonRows label={loadingLabel} rows={3} testId="cause-activity-loading" />}>
+    <StreamedActivityFeed activity={activity} {...feed} />
+  </Suspense>;
+});
+
+/** The Activity feed once its server read has streamed in. */
+function StreamedActivityFeed({ activity, ...feed }: FeedProps & { activity: PromiseLike<CauseV2Activity> }) {
+  return <CauseActivityFeed activity={use(activity)} {...feed} />;
 }

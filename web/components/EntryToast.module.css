@@ -1,0 +1,10 @@
+/* Source `.toast` (index.css): over the page, 120 px up from the phone's foot, above the tab bar and any pinned bar.
+   Light inverts the text colour; Dark is a raised dark surface (ariq-review.css), both from --sl-toast. */
+.toast {
+  position: absolute; left: 16px; right: 16px; bottom: 120px; z-index: 30; padding: 10px 14px; border-radius: 12px;
+  background: var(--sl-toast); color: var(--sl-toast-ink); box-shadow: var(--sl-toast-shadow); font: 500 14px/20px var(--font-geist-sans), Outfit, system-ui, sans-serif;
+  letter-spacing: -0.006em; text-align: center; pointer-events: none;
+  opacity: 1; transform: translateY(0); transition: opacity 220ms cubic-bezier(0.23, 1, 0.32, 1), transform 220ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+.toast[data-open="false"] { opacity: 0; transform: translateY(8px); transition-duration: 150ms; }
+@media (prefers-reduced-motion: reduce) { .toast { transition: none; } }

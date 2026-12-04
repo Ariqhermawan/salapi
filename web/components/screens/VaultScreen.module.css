@@ -1,0 +1,88 @@
+/* Disaster Vault source styles (prototype v4.2 Vault44, DisasterPartners, NgoProfile),
+   layered over VaultsRevamp.module.css. Motion follows DESIGN.md:
+   press scale .96 small / .98 wide, 150 ms ease-out, hover only on fine pointers. */
+
+/* Segmented control (.segmented): 28 px buttons, 14 px label. */
+.segmented { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; margin: 0 0 12px; padding: 4px; border-radius: 10px; background: var(--sl-fill); }
+.segmented button { min-height: 28px; padding: 0 4px; border: 0; border-radius: 6px; background: none; color: var(--sl-sub); font: 500 16px/24px var(--font-geist-sans), system-ui, sans-serif; letter-spacing: -0.006em; white-space: nowrap; cursor: pointer; transition: background-color 150ms ease, color 150ms ease, transform 150ms ease-out; }
+.segmented button:active { transform: scale(0.96); }
+.segmented button:is([aria-selected="true"], [aria-pressed="true"]) { background: var(--sl-base); color: var(--sl-ink); box-shadow: var(--sl-segmented-shadow); }
+.segmented button:focus-visible { outline: 2px solid var(--sl-focus); outline-offset: 2px; }
+
+/* Ongoing-disaster card (.vault-disaster). */
+.disasterCard { margin-bottom: 12px; }
+.disasterBody { padding: 20px; }
+.disasterBody h2 { margin: 8px 0 0; font-size: 20px; font-weight: 500; line-height: 28px; letter-spacing: -0.015em; }
+.live { display: inline-flex; align-items: center; gap: 6px; margin: 0; color: #e6890b; font: 500 12px/16px var(--font-geist-sans), system-ui, sans-serif; letter-spacing: 0.04em; text-transform: uppercase; }
+.live > span { width: 8px; height: 8px; border-radius: 50%; background: currentColor; animation: vault-pulse 1.6s ease-in-out infinite; }
+@keyframes vault-pulse { 50% { opacity: 0.35; } }
+.place { margin: 0; color: var(--sl-sub); font-size: 12px; line-height: 16px; }
+.progress { height: 6px; margin: 8px 0; overflow: hidden; border-radius: 999px; background: var(--sl-fill); }
+.progress > span { display: block; height: 100%; border-radius: inherit; background: var(--sl-primary); transition: width 400ms ease-out; }
+.raised { margin: 0; color: var(--sl-sub); font-size: 12px; line-height: 16px; font-variant-numeric: tabular-nums; }
+.viewCause { margin-top: 12px; }
+
+/* Assigned partners (.vault-partners, .vault-partner-cols). */
+.partners { display: grid; gap: 8px; margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--sl-line); }
+.partners h3 { margin: 0; font-size: 16px; font-weight: 500; line-height: 24px; letter-spacing: -0.011em; }
+.partners > p { margin: 0; color: var(--sl-sub); font-size: 14px; line-height: 20px; }
+.partnerCols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.partnerCol { display: flex; min-width: 0; flex-direction: column; gap: 2px; padding: 12px; border-radius: 12px; background: var(--sl-well); box-shadow: inset 0 0 0 1px var(--sl-line); color: var(--sl-ink); text-decoration: none; transition: transform 150ms ease-out; }
+.partnerCol:active { transform: scale(0.98); }
+.partnerColTop { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.partnerColTop > svg { flex: none; color: var(--sl-sub); }
+.partnerMark { display: grid; width: 44px; height: 44px; place-items: center; border-radius: 12px; background: var(--sl-tint); color: var(--sl-primary-ink); font-size: 16px; font-weight: 600; }
+.partnerCol strong { display: -webkit-box; overflow: hidden; font-size: 14px; font-weight: 500; line-height: 20px; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
+.partnerCol small { overflow: hidden; color: var(--sl-sub); font-size: 12px; line-height: 16px; text-overflow: ellipsis; white-space: nowrap; }
+.partnerCol b { font-size: 12px; font-weight: 500; line-height: 16px; color: var(--sl-warning); }
+.partnerCol b[data-accepted="true"] { color: color-mix(in srgb, var(--sl-success) 62%, var(--sl-ink)); }
+@media (prefers-reduced-motion: reduce) { .partnerCol, .live > span { transition: none; animation: none; } }
+
+/* "How the vault pays out" card. */
+.payCard { margin-top: 12px; padding: 16px 20px 4px; }
+.payCard > h2 { margin: 0; color: var(--sl-ink); font-size: 16px; font-weight: 500; line-height: 24px; letter-spacing: -0.011em; }
+.payCard > p { margin: 4px 0 12px; color: var(--sl-sub); font-size: 14px; line-height: 20px; letter-spacing: -0.006em; }
+.payRows { display: grid; }
+.payRows > div { display: flex; min-height: 44px; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 0; border-top: 1px solid var(--sl-line); }
+.payRows span { color: var(--sl-sub); font-size: 14px; line-height: 20px; }
+.payRows strong { display: grid; justify-items: end; color: var(--sl-ink); font-size: 14px; font-weight: 500; line-height: 20px; text-align: right; font-variant-numeric: tabular-nums; }
+.payRows small { color: var(--sl-sub); font-size: 12px; font-weight: 400; line-height: 16px; }
+
+/* Shared pool card info button (.dr-info). */
+.info { display: grid; width: 24px; height: 24px; margin: -4px; padding: 4px; place-items: center; border: 0; border-radius: 50%; background: transparent; color: var(--sl-sub); cursor: pointer; transition: transform 150ms ease-out; }
+.info { position: relative; }
+.info::after { content: ""; position: absolute; inset: -10px; }
+.info:active { transform: scale(0.96); }
+.poolCaption { display: flex; align-items: center; justify-content: center; gap: 8px; color: var(--sl-sub); font-size: 12px; line-height: 16px; }
+.poolStack { display: grid; gap: 8px; width: 100%; margin-top: 16px; }
+.poolStack > :is(a, button) { margin-top: 0 !important; }
+.loadingLine { display: block; width: 140px; height: 32px; margin: 4px auto 0; border-radius: 8px; background: linear-gradient(90deg, var(--sl-skel) 25%, var(--sl-skel-shine) 50%, var(--sl-skel) 75%); background-size: 200% 100%; animation: sl-shimmer 1.4s linear infinite; }
+@media (prefers-reduced-motion: reduce) { .loadingLine { animation: none; } }
+
+/* Payout recipient links inside a pair payout row. */
+.payoutPartner { display: flex; min-width: 0; align-items: center; gap: 6px; color: var(--sl-ink); font-size: 14px; line-height: 20px; letter-spacing: -0.006em; text-decoration: none; transition: opacity 150ms ease-out; }
+.payoutPartner:active { opacity: 0.7; }
+.payoutPartner > em { flex: none; padding: 0 6px; border-radius: 6px; background: color-mix(in srgb, var(--sl-primary) 12%, transparent); color: var(--sl-primary); font: 500 11px/16px var(--font-geist-sans), system-ui, sans-serif; font-style: normal; }
+.payoutPartner > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.payoutRow { display: grid; gap: 6px; padding: 12px 16px; border-top: 1px solid color-mix(in srgb, var(--sl-primary) 22%, transparent); }
+.payoutHead { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.payoutHead > span { display: grid; min-width: 0; }
+.payoutHead strong { overflow: hidden; color: var(--sl-ink); font-size: 16px; font-weight: 500; line-height: 24px; letter-spacing: -0.011em; text-overflow: ellipsis; white-space: nowrap; }
+.payoutHead b { color: var(--sl-ink); font-size: 16px; font-weight: 500; line-height: 24px; letter-spacing: -0.011em; font-variant-numeric: tabular-nums; }
+.payoutHead small { color: var(--sl-sub); font-size: 14px; line-height: 20px; letter-spacing: -0.006em; }
+.payoutAmount { flex: none; justify-items: end; text-align: right; }
+/* A list row's market estimate under its XLM figure ("≈ $0.24"), only when a fresh quote exists. */
+.rowEstimate { display: block; color: var(--sl-sub); font-size: 12px; font-weight: 400; line-height: 16px; text-align: right; white-space: nowrap; }
+
+/* Guardian-only operations. */
+.guardian { margin-top: 12px; }
+.guardian > p { margin: 0 4px 8px; color: var(--sl-sub); font-size: 12px; line-height: 16px; }
+.footer { display: flex; justify-content: center; margin: 20px 0 8px; }
+
+/* Activity row with a chevron (a row that opens a cause or partner). */
+.chev { flex: none; color: var(--sl-soft); }
+@media (hover: hover) and (pointer: fine) {
+  .partnerCol:hover { background: color-mix(in srgb, var(--sl-ink) 4%, var(--sl-well)); }
+  .payoutPartner:hover > span { text-decoration: underline; }
+}
+.valueLoading { display: inline-flex; justify-content: flex-end; }

@@ -5,20 +5,14 @@ import { collectCspViolations } from "./helpers";
 // violations (proves the Content-Security-Policy doesn't break a real asset).
 const ROUTES = [
   "/",
-  "/vaults",
   "/send",
   "/activity",
   "/settings",
-  "/circles",
-  "/circles/tino-relief",
-  "/circles/tino-relief/donate",
-  "/circles/tino-relief/organizer",
-  "/circles/supported",
-  "/campaigns",
+  "/causes",
+  "/campaigns?mode=testnet",
+  "/campaigns?mode=recurring",
   "/receive",
   "/transparency",
-  "/paluwagan",
-  "/arisan",
   "/savings",
   "/topup",
   "/withdraw",
@@ -28,6 +22,21 @@ const ROUTES = [
   "/learn/grow",
 ];
 
+// Owner decision, 3 Dec 2026: Arisan is closed to new rooms in production. The list and
+// every way to create or join a room redirect to the app's Home before any form renders.
+for (const route of ["/arisan", "/arisan/new", "/arisan/join", "/arisan/funding", "/arisan/scheduled", "/arisan/upfront",
+  "/vaults", "/vaults/room", "/vaults/join", "/vaults/empty", "/vaults/sample", "/paluwagan"]) {
+  // Checked over HTTP without rendering Home: leaving Home mid-load aborts its image requests,
+  // which later Home tests in the same server run would then wait on.
+  test(`production closes ${route} and sends it Home`, async ({ request }) => {
+    test.skip(process.env.NEXT_PUBLIC_LOCAL_PREVIEW === "1", "Local preview keeps Arisan");
+    const response = await request.get(route, { maxRedirects: 0 });
+    expect(response.status(), `HTTP status for ${route}`).toBe(307);
+    expect(new URL(response.headers().location ?? "", "http://app.invalid").pathname).toBe("/app");
+    expect(await response.text()).not.toMatch(/id="room-code"|id="arisan-room-name"/);
+  });
+}
+
 for (const route of ROUTES) {
   test(`renders ${route} with no CSP violations`, async ({ page }) => {
     const csp = collectCspViolations(page);
@@ -35,8 +44,15 @@ for (const route of ROUTES) {
     expect(resp?.status(), `HTTP status for ${route}`).toBeLessThan(400);
     if (route === "/" && await page.locator("iframe.live-app").count()) {
       await expect(page.getByRole("heading", { name: /Money for everyone\..*Technology, invisible\./ })).toBeVisible({ timeout: 12000 });
+      // The hero drops the handset below 640px (landing/lp.css), matching the
+      // prototype: at 430px the slot is display:none, at 700px it is 386x808.
+      // Assert both sides of that breakpoint so neither can regress silently.
+      // A phone never loads the app behind the hidden handset; it loads once the handset shows (landing.js).
+      await expect(page.locator(".device-slot")).toBeHidden({ timeout: 12000 });
+      await expect(page.locator("iframe.live-app")).not.toHaveAttribute("src", /./);
+      await page.setViewportSize({ width: 900, height: 900 });
+      await expect(page.locator("iframe.live-app")).toHaveAttribute("src", "/app", { timeout: 12000 });
       await expect(page.locator("iframe.live-app")).toBeVisible({ timeout: 12000 });
-      await expect(page.locator("iframe.live-app")).toHaveAttribute("src", "/app");
       await expect(page.frameLocator("iframe.live-app").locator("#app-content")).toBeVisible({ timeout: 12000 });
     } else if (route === "/docs") {
       await expect(page.getByRole("heading", { name: /Rules you can read\.\s*Proof you can check\./ })).toBeVisible({ timeout: 12000 });
@@ -50,6 +66,36 @@ for (const route of ROUTES) {
     }
     await page.waitForTimeout(600);
     expect(csp, `CSP violations on ${route}:\n${csp.join("\n")}`).toHaveLength(0);
+  });
+}
+
+// Owner decision, 2 Dec 2026: the fictional Circles catalog is closed in
+// production. Each route must answer with a real HTTP redirect to the live
+// Cause catalog, then render it with no CSP violations. Local preview keeps
+// the examples, so this check only applies to production-mode builds.
+const CLOSED_EXAMPLE_ROUTES = [
+  "/circles",
+  "/circles/tino-relief",
+  "/circles/tino-relief/donate",
+  "/circles/tino-relief/organizer",
+  "/circles/supported",
+  "/campaigns",
+  "/campaigns?mode=examples",
+];
+
+for (const route of CLOSED_EXAMPLE_ROUTES) {
+  test(`redirects closed example route ${route} to /causes with no CSP violations`, async ({ page, request }) => {
+    test.skip(process.env.NEXT_PUBLIC_LOCAL_PREVIEW === "1", "Local preview keeps the Circles examples");
+    const direct = await request.get(route, { maxRedirects: 0 });
+    expect(direct.status(), `redirect status for ${route}`).toBe(307);
+    expect(new URL(direct.headers().location ?? "", "http://salapi.invalid").pathname, `redirect target for ${route}`).toBe("/causes");
+    const csp = collectCspViolations(page);
+    const resp = await page.goto(route, { waitUntil: "domcontentloaded", timeout: 45000 });
+    expect(resp?.status(), `HTTP status after ${route}`).toBeLessThan(400);
+    await expect(page).toHaveURL(/\/causes$/);
+    await expect(page.locator("#app-content")).toBeVisible({ timeout: 12000 });
+    await page.waitForTimeout(600);
+    expect(csp, `CSP violations after ${route}:\n${csp.join("\n")}`).toHaveLength(0);
   });
 }
 

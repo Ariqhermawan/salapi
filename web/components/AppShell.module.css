@@ -1,0 +1,59 @@
+/* Figma 17 (source `.offline`): it covers the phone, tab bar and every sheet and toast included. */
+.offline { position: absolute; inset: 0; z-index: 110; display: grid; place-items: center; padding: 0 24px; background: var(--sl-canvas); }
+.offlineBody { width: 100%; text-align: center; font-family: var(--font-geist-sans), "Outfit Variable", system-ui, sans-serif; }
+.offlineArt { display: block; width: 240px; height: 240px; margin: 0 auto 16px; opacity: .32; }
+.offlineTitle { margin: 0; color: var(--sl-ink); font: 500 16px/24px var(--font-geist-sans), "Outfit Variable", system-ui, sans-serif; letter-spacing: -.011em; }
+.offlineText { margin: 4px 0 0; color: var(--sl-sub); font: 400 14px/20px var(--font-geist-sans), "Outfit Variable", system-ui, sans-serif; letter-spacing: -.006em; }
+.offlineRetry {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 52px; min-height: 52px; margin-top: 16px; padding: 0 24px;
+  border: 1px solid transparent; border-radius: 999px; background: linear-gradient(180deg, var(--sl-grad-top), var(--sl-grad-bottom)); color: #fff;
+  font: 500 16px/24px var(--font-geist-sans), "Outfit Variable", system-ui, sans-serif; letter-spacing: -.011em; white-space: nowrap;
+  transition: scale 150ms ease-out;
+}
+.offlineRetry:active:not(:disabled) { scale: .96; }
+.offlineRetry:disabled { cursor: progress; }
+.offlineHint { min-height: 16px; margin: 12px 0 0; color: var(--sl-sub); font: 400 12px/16px var(--font-geist-sans), "Outfit Variable", system-ui, sans-serif; }
+.spinner { width: 16px; height: 16px; border: 2px solid #ffffff66; border-top-color: #fff; border-radius: 50%; animation: spin 700ms linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+/* The /offline page: the same screen, in the page instead of over it. */
+.offlinePage { display: grid; place-items: center; min-height: calc(100svh - 160px); padding: 0 24px; }
+
+/* Source `.up-strip`: an overlay 8 px above the tab bar, on Home only. It never moves Home. It is the text colour
+   with the base colour on it: a dark strip in Light, a white one in Dark (ariq-review.css). */
+.strip {
+  position: absolute; z-index: 19; left: 16px; right: 16px; bottom: calc(12px + 64px + 14px + 8px + env(safe-area-inset-bottom, 0px));
+  display: flex; align-items: center; gap: 10px; min-height: 64px; padding: 6px 8px 6px 14px; border-radius: 32px;
+  background: var(--sl-ink); color: var(--sl-base); box-shadow: 0 8px 24px rgb(14 18 27 / .18);
+  font-family: var(--font-geist-sans), "Outfit Variable", system-ui, sans-serif;
+  animation: stripIn 300ms cubic-bezier(.32, .72, 0, 1) backwards;
+}
+@media (min-width: 640px) { .strip { bottom: calc(22px + 64px + 14px + 8px); } }
+@keyframes stripIn { from { opacity: 0; transform: translateY(8px); } }
+.strip > svg { flex: none; }
+.stripText { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: inherit; font-size: 14px; font-weight: 500; line-height: 20px; letter-spacing: -.006em; }
+.stripGo {
+  flex: none; height: 36px; min-height: 36px; padding: 0 16px; border: 0; border-radius: 999px;
+  background: linear-gradient(180deg, var(--sl-grad-top), var(--sl-grad-bottom)); color: #fff; font-family: inherit; font-size: 14px; font-weight: 500; line-height: 20px; letter-spacing: -.006em;
+  transition: scale 150ms ease-out;
+}
+.stripGo:active { scale: .96; }
+.stripX { position: relative; flex: none; width: 32px; height: 32px; display: grid; place-items: center; border: 0; border-radius: 999px; background: none; color: inherit; opacity: .7; transition: scale 150ms ease-out; }
+.stripX::after { content: ""; position: absolute; inset: -6px; }
+.stripX:active { scale: .96; }
+
+/* Source `.top-fade`: a 0-high anchor in the frame's column, right where the scroller starts, so the blur lies over
+   the top of the page under any status bar or banner; it grows once a top bar has scrolled (the rule naming
+   `.sl-top-fade` is in globals.css). Height moves here, the motion rules' one exception: a scale would stretch the
+   blur and a clip would cut its ramp off. */
+.fadeAnchor { position: relative; z-index: 1; flex: none; height: 0; pointer-events: none; }
+.fade { position: absolute; inset: 0 0 auto; height: 0; pointer-events: none; transition: height 220ms cubic-bezier(.23, 1, .32, 1); }
+.fade > div { position: absolute; inset: 0; }
+/* A browser that cannot blur what is behind gets a soft wash instead, so the bar stays readable. */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .fade { background: linear-gradient(to bottom, color-mix(in srgb, var(--sl-canvas) 92%, transparent) 55%, transparent); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .strip, .spinner { animation: none; }
+  .offlineRetry, .stripGo, .stripX, .fade { transition: none; }
+}

@@ -1,4 +1,5 @@
 import test from "node:test";
+import * as appShell from "../lib/i18n/app-shell.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
@@ -14,6 +15,9 @@ import { CURRENCY } from "../lib/ui/currency.ts";
 import { PREVIEW_WALLET } from "../lib/local-preview.ts";
 import { accountPhotoCopy } from "../lib/i18n/account-photo.ts";
 import { requireWalletState } from "../lib/wallet-state.ts";
+import { themeChoiceName } from "../lib/ui/theme.ts";
+import { useThemeChoice } from "../lib/ui/theme-store.ts";
+import { accountParityCopy } from "../lib/i18n/account-parity.ts";
 
 const source = readFileSync(new URL("../components/screens/SettingsScreen.tsx", import.meta.url), "utf8");
 const compiled = ts.transpileModule(source, {
@@ -59,7 +63,7 @@ const forbidden = () => { throw new Error("Unexpected external or mutation bound
 
 function loadScreen({
   locale = "en", preview = false, configured = true, clientThrows = false, hooks = React,
-  settingsHandle = forbidden, walletState = forbidden, getUser = forbidden, routerPush = forbidden,
+  settingsHandle = forbidden, walletState = forbidden, getUser = forbidden, routerPush = forbidden, accountPhoto,
 }: {
   locale?: Locale;
   preview?: boolean;
@@ -70,6 +74,7 @@ function loadScreen({
   walletState?: () => Promise<WalletResult>;
   getUser?: () => Promise<AuthResult>;
   routerPush?: (path: string) => void;
+  accountPhoto?: { status: string; profile: unknown };
 } = {}) {
   const screen = {} as { default: React.ComponentType };
   const box = (props: Record<string, unknown>) => React.createElement("div", null,
@@ -85,18 +90,30 @@ function loadScreen({
       if (dependency === "react") return hooks;
       if (dependency === "react/jsx-runtime") return jsxRuntime;
       if (dependency.startsWith("@phosphor-icons/react/")) return new Proxy({}, { get: () => () => null });
+      if (dependency === "@remixicon/react") return new Proxy({}, { get: () => () => null });
+      if (dependency === "@/lib/i18n/account-parity") return { accountParityCopy };
+      // The sheet and toast are portals into the phone frame; SSR shows the sheet's content only while open.
+      if (dependency === "./AccountKit") return {
+        BottomSheet: (props: { open: boolean; title: string; children: React.ReactNode }) => props.open ? React.createElement("div", { role: "dialog", "aria-label": props.title }, props.children) : null,
+        useToast: () => [null, () => {}],
+      };
+      if (dependency === "./useAccountCounts") return { useAccountCounts: () => ({ causes: null, saved: null }) };
+      if (dependency === "@/lib/app-update") return { appUpdate: { apply: forbidden, check: forbidden }, useAppUpdate: () => "none" };
+      if (dependency === "@/lib/i18n/app-shell") return appShell;
       if (dependency === "@supabase/supabase-js") return { isAuthSessionMissingError };
       if (dependency === "next/image") return { default: (props: { alt: string }) => React.createElement("span", null, props.alt) };
       if (dependency === "next/navigation") return { useRouter: () => ({ push: routerPush }) };
       if (dependency === "@/components/I18nProvider") return { useT: () => ({ locale, currency: "en", currencyPref: "en", t: (key: string) => translate(locale, key) }) };
       if (dependency === "@/components/AccountAvatar") return { default: kit.Avatar };
       if (dependency === "@/components/AccountPhotoEditor") return { default: () => null };
-      if (dependency === "@/components/useAccountPhoto") return { useAccountPhoto: () => ({ profile: null, status: "ready" }) };
+      if (dependency === "@/components/useAccountPhoto") return { useAccountPhoto: () => accountPhoto ?? { profile: null, status: "ready" } };
       if (dependency === "@/lib/i18n/account-photo") return { accountPhotoCopy };
       if (dependency === "@/lib/i18n/revamp-account") return { accountCopy, accountCurrencyName };
       if (dependency === "@/lib/i18n/revamp-campaign-discovery") return { campaignDiscoveryCopy: () => (copy: string) => copy };
       if (dependency === "@/lib/i18n/config") return { LOCALE_META };
       if (dependency === "@/lib/ui/currency") return { CURRENCY };
+      if (dependency === "@/lib/ui/theme") return { themeChoiceName };
+      if (dependency === "@/lib/ui/theme-store") return { useThemeChoice };
       if (dependency === "@/lib/wallet-state") return { requireWalletState };
       if (dependency === "@/lib/local-preview") return { isLocalPreview: preview, PREVIEW_WALLET };
       if (dependency === "@/components/ui/kit") return kit;
@@ -118,8 +135,8 @@ function loadScreen({
 // control root hook state cells and invoke the exact effect callback captured
 // from the actual screen, then SSR its actual JSX. These are unit fixtures,
 // not proof of real Supabase authentication or browser/Android E2E behavior.
-function harness({ locale = "en", preview = false, configured = true, clientThrows = false }:
-  { locale?: Locale; preview?: boolean; configured?: boolean; clientThrows?: boolean } = {}) {
+function harness({ locale = "en", preview = false, configured = true, clientThrows = false, accountPhoto }:
+  { locale?: Locale; preview?: boolean; configured?: boolean; clientThrows?: boolean; accountPhoto?: { status: string; profile: unknown } } = {}) {
   const identity = deferred<HandleResult>();
   const wallet = deferred<WalletResult>();
   const auth = deferred<AuthResult>();
@@ -160,7 +177,7 @@ function harness({ locale = "en", preview = false, configured = true, clientThro
     },
   } as typeof React;
   const Screen = loadScreen({
-    locale, preview, configured, clientThrows, hooks,
+    locale, preview, configured, clientThrows, hooks, accountPhoto,
     settingsHandle: () => { calls.handle++; return identity.promise; },
     walletState: () => { calls.wallet++; return wallet.promise; },
     getUser: () => { calls.auth++; return auth.promise; },
@@ -272,8 +289,10 @@ test("verified handle replaces the placeholder without ever offering Claim", asy
   profileState(html, "ready");
   assert.ok(html.includes("@ariqhermawan"));
   assert.match(html, /data-avatar-name="ariqhermawan"/);
-  assert.ok(html.includes(`>${translate("en", "settings.change")}<`));
+  // A claimed name is read-only (You57): it is shown, with no Change and no Claim.
+  assert.ok(!html.includes(`>${translate("en", "settings.change")}<`));
   assert.ok(!html.includes(`>${translate("en", "settings.claim")}<`));
+  assert.match(html, /class="preferenceValue">@ariqhermawan<\/span>/);
   assert.deepEqual(h.snapshot().name, "ariqhermawan");
 });
 
@@ -291,14 +310,14 @@ test("a confirmed no-handle result waits for auth before showing identity or Cla
   const html = h.render();
   profileState(html, "ready");
   assert.ok(html.includes(accountCopy("en").guestAccount));
-  assert.ok(html.includes(accountCopy("en").sharedDemoWallet));
+  assert.ok(html.includes(accountCopy("en").guestAccountDetails));
   assert.ok(!html.includes(accountCopy("en").managedWallet));
   assert.ok(html.includes(`>${translate("en", "settings.claim")}<`));
-  assert.ok(html.includes(`data-avatar-name="${accountCopy("en").guestAccount}"`));
+  assert.ok(html.includes(`data-account-mark="guest"`), "A guest gets the person mark, not an invented initial");
 });
 
 for (const locale of LOCALES) {
-  test(`${locale}: a confirmed live guest is explicitly guest with a shared demo Testnet wallet`, async () => {
+  test(`${locale}: a confirmed live guest is explicitly guest and told what signing in shows`, async () => {
     const h = harness({ locale }); h.render(); h.mount();
     h.identity.resolve({ ok: true, handle: null });
     h.auth.resolve({ data: { user: null }, error: null });
@@ -307,8 +326,9 @@ for (const locale of LOCALES) {
     profileState(html, "ready", locale);
     const c = accountCopy(locale);
     assert.ok(html.includes(`class="profileName">${c.guestAccount}</span>`));
-    assert.ok(html.includes(`class="profileSub">${c.sharedDemoWallet}</span>`));
-    assert.ok(html.includes(`data-avatar-name="${c.guestAccount}"`));
+    assert.ok(html.includes(`class="profileSub">${c.guestAccountDetails}</span>`));
+    assert.ok(html.includes(`data-account-mark="guest"`), "A guest gets the person mark, not an invented initial");
+    assert.ok(!html.includes(`data-avatar-name="${c.guestAccount}"`));
     assert.ok(!html.includes(translate(locale, "settings.salapiUser")));
     assert.ok(!html.includes(c.managedWallet));
     assert.ok(html.includes(`>${translate(locale, "signin.signIn")}<`));
@@ -326,8 +346,8 @@ for (const locale of LOCALES) {
     assert.match(html, /class="profileName">fixture@example\.invalid<\/span>/);
     assert.match(html, /data-avatar-name="fixture@example\.invalid"/);
     assert.ok(!html.includes(translate(locale, "settings.salapiUser")));
-    assert.ok(html.includes(accountCopy(locale).managedWallet));
-    assert.ok(!html.includes(accountCopy(locale).sharedDemoWallet));
+    assert.ok(html.includes(`aria-label="${accountCopy(locale).copyWalletAddress}"`), "A signed-in card offers the wallet address, as You57 does");
+    assert.ok(!html.includes(accountCopy(locale).guestAccountDetails));
     assert.ok(!html.includes(accountCopy(locale).guestAccount));
     assert.ok(html.includes(`>${translate(locale, "settings.claim")}<`));
     assert.ok(!html.includes(`>${translate(locale, "signin.signIn")}<`));
@@ -433,7 +453,7 @@ for (const missingMode of ["error result", "rejected request"] as const) {
     await flush();
     profileState(h.render(), "ready");
     assert.ok(h.render().includes(accountCopy("en").guestAccount));
-    assert.ok(h.render().includes(accountCopy("en").sharedDemoWallet));
+    assert.ok(h.render().includes(accountCopy("en").guestAccountDetails));
     assert.ok(!h.render().includes(accountCopy("en").managedWallet));
     assert.ok(h.render().includes(`>${translate("en", "signin.signIn")}<`));
     assert.equal(h.snapshot().authFailed, false);
@@ -480,15 +500,40 @@ test("rejected identity lookup leaves an explicit error and no Claim action", as
   assert.equal(h.snapshot().loadError, "usernameLoad");
 });
 
-test("username outage still permits the actual Account Details route for photo editing and privacy opt-out", async () => {
+test("username outage still permits the actual Account Details route, and photo editing opens from the You avatar", async () => {
   const h = harness(); h.render(); h.mount();
   h.identity.resolve({ ok: false });
   h.auth.resolve({ data: { user: { email: "fixture@example.invalid" } } });
   h.wallet.resolve({ address: PREVIEW_WALLET.address });
   await flush(); const html = h.render();
   profileState(html, "error"); assertNoDefaultIdentity(html);
+  // Without a verified account photo there is nothing to edit yet: the neutral placeholder, no edit button.
+  assert.doesNotMatch(html, /data-testid="you-photo-edit"/);
   h.openAccountDetails(); assert.deepEqual(h.routes, ["/you/account"]);
-  assert.doesNotMatch(source, /<AccountPhotoEditor\b|import AccountPhotoEditor/);
+  assert.match(source, /<AccountPhotoEditor photo=\{photo\} name=\{avatarName\} \/>/);
+});
+
+test("a username registry outage never locks the photo: the verified account photo still opens the editor", async () => {
+  const email = "fixture@example.invalid";
+  const accountPhoto = { status: "ready", profile: { ownerId: "00000000-0000-4000-8000-000000000001", email, photoUrl: null,
+    googlePhotoUrl: null, source: "initials" } };
+  for (const outcome of ["error", "loading"] as const) {
+    const h = harness({ accountPhoto }); h.render(); h.mount();
+    if (outcome === "error") h.identity.resolve({ ok: false });
+    h.auth.resolve({ data: { user: { email } } });
+    h.wallet.resolve({ address: PREVIEW_WALLET.address });
+    await flush(); const html = h.render();
+    profileState(html, outcome);
+    assert.match(html, /data-testid="you-photo-edit"/, `the avatar button renders while the username is ${outcome}`);
+    assert.ok(html.includes(`aria-label="${accountPhotoCopy("en").edit}"`));
+    assert.ok(!html.includes(`>${translate("en", "settings.claim")}<`));
+    assert.ok(!html.includes(accountCopy("en").guestAccount));
+  }
+  // A photo whose email is not the verified session's is never editable.
+  const other = harness({ accountPhoto: { ...accountPhoto, profile: { ...accountPhoto.profile, email: "someone@example.invalid" } } });
+  other.render(); other.mount(); other.identity.resolve({ ok: false }); other.auth.resolve({ data: { user: { email } } });
+  other.wallet.resolve({ address: PREVIEW_WALLET.address });
+  await flush(); assert.doesNotMatch(other.render(), /data-testid="you-photo-edit"/);
 });
 
 test("wallet failure does not overwrite a verified username or restore generic profile", async () => {

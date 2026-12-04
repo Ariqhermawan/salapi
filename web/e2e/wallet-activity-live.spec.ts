@@ -25,8 +25,12 @@ const sources = {
   "@/lib/ui/watchWalletActivity": compile("lib/ui/watchWalletActivity.ts"),
   "@/lib/i18n/revamp-money": compile("lib/i18n/revamp-money.ts"),
   "@/lib/i18n/wallet-activity": compile("lib/i18n/wallet-activity.ts"),
+  "@/lib/i18n/activity-receipts": compile("lib/i18n/activity-receipts.ts"),
+  "@/lib/activity-receipt": compile("lib/activity-receipt.ts"),
   "@/lib/i18n/circles-content": compile("lib/i18n/circles-content.ts"),
   "@/lib/vault-campaign-cover": compile("lib/vault-campaign-cover.ts"),
+  "@/lib/inbox": compile("lib/inbox.ts"),
+  "@/lib/i18n/inbox": compile("lib/i18n/inbox.ts"),
   "./circles/seed": compile("lib/circles/seed.ts"),
   "./organizers": compile("lib/circles/organizers.ts"),
   "./ActivityReceiptSheet": compile("components/screens/ActivityReceiptSheet.tsx"),
@@ -51,7 +55,11 @@ async function mount(page: Page, width = 390, stream = true, withQuote = false) 
     function require(id){if(id in stubs)return stubs[id];if(cache[id])return cache[id].exports;if(!modules[id])throw Error('Unexpected dependency '+id);const m=cache[id]={exports:{}};modules[id](m,m.exports,require);return m.exports;}
     const React=()=>require('react');
     const stubs={
-      '@remixicon/react':{RiArrowDownLine:()=>null,RiArrowLeftDownLine:()=>null,RiArrowUpLine:()=>null,RiHandHeartLine:()=>null,RiSendPlaneLine:()=>null},
+      '@remixicon/react':new Proxy({},{get:()=>()=>null}),
+      get './i18n/wallet-activity.ts'(){return require('@/lib/i18n/wallet-activity')},
+      get './i18n/activity-receipts.ts'(){return require('@/lib/i18n/activity-receipts')},
+      get './i18n/circles-content.ts'(){return require('@/lib/i18n/circles-content')},
+      get './i18n/inbox.ts'(){return require('@/lib/i18n/inbox')},
       'next/link':{__esModule:true,default:p=>React().createElement('a',p,p.children)},
       'next/image':{__esModule:true,default:({fill,unoptimized,style,...p})=>React().createElement('img',{...p,style:fill?{position:'absolute',inset:0,width:'100%',height:'100%',...style}:style})},
       'next/navigation':{useRouter:()=>({replace(){},push(){}}),useSearchParams:()=>new URLSearchParams()},
@@ -62,6 +70,7 @@ async function mount(page: Page, width = 390, stream = true, withQuote = false) 
       '@/lib/ui/useGoBack':{useGoBack:()=>()=>{}},
       '@/lib/ui/currency':{formatLocal:String},
       '@/lib/local-preview':{isLocalPreview:false,PREVIEW_WALLET:{}},
+      get './local-preview.ts'(){return stubs['@/lib/local-preview']},
       '@/lib/local-preview-history':{listPreviewTransfers:()=>{throw Error('No preview records')}},
       '@/lib/supabase/env':{supabaseConfigured:()=>true},
       '@/lib/supabase/client':{createSupabaseBrowser:()=>({auth:{getUser:async()=>({data:{user:f.owner?{id:f.owner}:null}}),onAuthStateChange(cb){auths.add(cb);return {data:{subscription:{unsubscribe:()=>auths.delete(cb)}}}}}})},
@@ -88,7 +97,9 @@ async function mount(page: Page, width = 390, stream = true, withQuote = false) 
   ` });
   await expect(page.getByRole("heading", { name: "Activity", exact: true })).toBeVisible();
   await page.clock.runFor(250);
-  await expect(page.locator("[data-activity-auto-update]")).toHaveText("Updates automatically while this page is open.");
+  // No headline or refresh line over the list (DESIGN.md, "History and inbox rows"): the ready list is the signal.
+  await expect(page.locator('[data-personal-history-state="ready"]')).toBeVisible();
+  await expect(page.locator("[data-activity-auto-update]")).toHaveCount(0);
 }
 async function incoming(page: Page) {
   await page.evaluate(() => (window as unknown as { fixture: { incoming(): void } }).fixture.incoming());
@@ -97,20 +108,23 @@ async function incoming(page: Page) {
 for (const width of [375, 1280]) test(`compact Activity and open receipt survive a background transfer at ${width}px`, async ({ page }, testInfo) => {
   const errors: string[] = []; page.on("pageerror", e => errors.push(e.message));
   await mount(page, width, true, true);
-  const first = page.locator("[data-activity-native-amount]").first(); await expect(first).toHaveText("+1Testnet XLM");
+  const first = page.locator("[data-activity-native-amount]").first(); await expect(first).toHaveText("+1 XLM");
   const firstReceipt = page.locator("[data-activity-receipt-trigger]").first();
-  const amountBounds = await first.boundingBox();
+  // A fresh quote shows the card in dollars (ActivityCard), the exact XLM under it, the date beside the amount.
+  const firstDollars = firstReceipt.locator('[data-activity-equivalent="fresh"]');
+  await expect(firstDollars).toHaveText("≈ +$0.20");
+  const amountBounds = await firstDollars.boundingBox();
   const dateBounds = await firstReceipt.locator("time").boundingBox();
   expect(amountBounds && dateBounds && Math.abs(amountBounds.y + amountBounds.height / 2 - dateBounds.y - dateBounds.height / 2)).toBeLessThan(12);
   const primary = await first.boundingBox();
   expect(primary && primary.width > 0 && primary.height > 0).toBe(true);
-  await expect(page.locator('[data-activity-equivalent="fresh"]')).toHaveCount(0);
+  await expect(page.locator('[data-activity-equivalent="fresh"]')).toHaveCount(12);
 
   const campaigns = page.locator('[data-activity-purpose="campaign-donation"]');
   const linked = campaigns.first();
   await expect(linked).toContainText(campaignTitle);
-  await expect(linked.locator("[data-activity-native-amount]")).toHaveText("−1Testnet XLM");
-  await expect(linked.locator('[data-activity-equivalent="fresh"]')).toHaveCount(0);
+  await expect(linked.locator("[data-activity-native-amount]")).toHaveText("−1 XLM");
+  await expect(linked.locator('[data-activity-equivalent="fresh"]')).toHaveText("≈ −$0.20");
   const cover = linked.locator(`img[src="${coverPath}"]`);
   await expect(cover).toBeVisible();
   await expect.poll(() => cover.evaluate(image => (image as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
@@ -159,7 +173,7 @@ for (const width of [375, 1280]) test(`compact Activity and open receipt survive
   await expect(details.getByText(counterparty, { exact: true })).toBeVisible();
   await expect(stellarLink).toBeVisible();
   const scrollPosition = await page.locator("#app-content").evaluate(e => e.scrollTop);
-  await incoming(page); await expect(first).toHaveText("+7Testnet XLM");
+  await incoming(page); await expect(first).toHaveText("+7 XLM");
   await expect(page.locator("[data-activity-native-amount]")).toHaveCount(13);
   await expect(dialog).toBeVisible();
   await expect(details).toHaveAttribute("open", "");
@@ -174,7 +188,8 @@ for (const width of [375, 1280]) test(`compact Activity and open receipt survive
   await expect(dialog.locator("[data-activity-receipt-amount]")).toHaveText("−1 XLM");
   await expect(dialog.locator('[data-activity-receipt-estimate="fresh"]')).toHaveText("≈ 0.20 USDC · Market estimate");
   await expect(dialog.locator(`img[src="${coverPath}"]`)).toBeVisible();
-  await expect(dialog.getByRole("link", { name: "View cause", exact: true })).toHaveAttribute("href", "/circles/tino-relief");
+  // The mapped Circles slug keeps the title and cover; the link opens the D4 campaign, where refunds stay claimable.
+  await expect(dialog.getByRole("link", { name: "View cause", exact: true })).toHaveAttribute("href", "/campaigns?id=9");
   await page.screenshot({ path: testInfo.outputPath(`donation-receipt-${width}.png`) });
   await close.click();
   await expect(dialog).toBeHidden();
@@ -185,9 +200,9 @@ for (const width of [375, 1280]) test(`compact Activity and open receipt survive
 });
 test("periodic fallback catches an incoming transfer without a functioning ledger stream", async ({ page }) => {
   await mount(page, 390, false); await incoming(page);
-  await expect(page.locator("[data-activity-native-amount]").first()).toHaveText("+1Testnet XLM");
+  await expect(page.locator("[data-activity-native-amount]").first()).toHaveText("+1 XLM");
   await page.clock.fastForward(15_000); await page.clock.runFor(250);
-  await expect(page.locator("[data-activity-native-amount]").first()).toHaveText("+7Testnet XLM");
+  await expect(page.locator("[data-activity-native-amount]").first()).toHaveText("+7 XLM");
 });
 test("hidden/public-proof pages stop reads, foreground resumes and logout rejects a late private response", async ({ page }) => {
   await mount(page);
@@ -198,14 +213,16 @@ test("hidden/public-proof pages stop reads, foreground resumes and logout reject
   await page.getByRole("tab", { name: "My activity", exact: true }).click(); await page.clock.runFor(250);
   await page.evaluate(() => { const f=(window as unknown as {fixture:{visibility:string}}).fixture;f.visibility='hidden';document.dispatchEvent(new Event('visibilitychange')); });
   await incoming(page); await page.clock.fastForward(30_000);
-  await expect(page.locator("[data-activity-native-amount]").first()).toHaveText("+1Testnet XLM");
+  await expect(page.locator("[data-activity-native-amount]").first()).toHaveText("+1 XLM");
   await page.evaluate(() => { const f=(window as unknown as {fixture:{visibility:string}}).fixture;f.visibility='visible';document.dispatchEvent(new Event('visibilitychange')); });
-  await page.clock.runFor(250); await expect(page.locator("[data-activity-native-amount]").first()).toHaveText("+7Testnet XLM");
+  await page.clock.runFor(250); await expect(page.locator("[data-activity-native-amount]").first()).toHaveText("+7 XLM");
   await page.evaluate(() => { (window as unknown as {fixture:{hold:boolean}}).fixture.hold=true; });
-  await page.getByRole("button", { name: "Refresh activity", exact: true }).click();
-  await expect(page.locator("[data-activity-native-amount]").first()).toHaveText("+7Testnet XLM");
+  // There is no refresh button (DESIGN.md); a ledger signal starts the background read that is held here.
+  await expect(page.getByRole("button", { name: "Refresh activity", exact: true })).toHaveCount(0);
+  await incoming(page);
+  await expect(page.locator("[data-activity-native-amount]").first()).toHaveText("+7 XLM");
   await page.evaluate(() => { const f=(window as unknown as {fixture:{auth(id:null):void;pending:(()=>void)[]}}).fixture;f.auth(null);for(const reply of f.pending)reply(); });
-  await expect(page.getByRole("heading", { name: "Sign in to see your transfers." })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Sign in to see your activity" })).toBeVisible();
   await expect(page.locator("[data-activity-native-amount]")).toHaveCount(0);
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.getByText("From @counterparty_handle", { exact: true })).toHaveCount(0);

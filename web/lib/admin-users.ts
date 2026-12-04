@@ -4,7 +4,8 @@
 export type AdminSegment = "real" | "team" | "simulation" | "load_test" | "qa";
 export type AdminSegmentFilter = AdminSegment | "all";
 /** Directory order: newest signup, most recent sign-in, or most sent transactions (snapshot). */
-export type AdminSort = "daftar" | "masuk" | "tx";
+/** "lama" = oldest signup first, reached from the Daftar column header. */
+export type AdminSort = "daftar" | "masuk" | "tx" | "lama";
 
 export interface AdminAuthUser {
   id: string;
@@ -60,7 +61,9 @@ export interface AdminAccountRow {
 export const ADMIN_PAGE_SIZE = 25;
 export const SEGMENT_FILTERS: readonly AdminSegmentFilter[] = ["real", "all", "team", "simulation", "load_test", "qa"];
 export const SEGMENT_LABEL: Record<AdminSegmentFilter, string> = { all: "Semua", real: "Asli", team: "Tim", simulation: "Simulasi", load_test: "Load test", qa: "QA" };
+/** The sort pills; "lama" is offered by the Daftar column header instead. */
 export const SORTS: readonly AdminSort[] = ["daftar", "masuk", "tx"];
+const SORT_KEYS: readonly string[] = [...SORTS, "lama"];
 
 export function providerLabel(user: AdminAuthUser): string {
   const provider = user.app_metadata?.provider;
@@ -173,7 +176,7 @@ export function parseAdminQuery(params: URLSearchParams): AdminQuery {
     q: (params.get("q") ?? "").trim().slice(0, MAX_QUERY_LENGTH),
     page: Number.isSafeInteger(page) && page > 0 ? page : 1,
     month: /^[0-9]{4}-(0[1-9]|1[0-2])$/.test(month) ? month : "",
-    sort: (SORTS as readonly string[]).includes(sort) ? sort as AdminSort : "daftar",
+    sort: SORT_KEYS.includes(sort) ? sort as AdminSort : "daftar",
     from,
     to,
   };
@@ -213,6 +216,8 @@ const time = (iso: string | null | undefined): number => {
 export function filterUsers(users: readonly AdminAuthUser[], query: AdminQuery, txById?: ReadonlyMap<string, number>): AdminAuthUser[] {
   const needle = query.q.toLowerCase();
   const key = (user: AdminAuthUser) => query.sort === "tx" ? txById?.get(user.id) ?? -Infinity
+    // Oldest first; an undated account still goes last.
+    : query.sort === "lama" ? (Number.isFinite(time(user.created_at)) ? -time(user.created_at) : -Infinity)
     : time(query.sort === "masuk" ? user.last_sign_in_at : user.created_at);
   return inPeriod(users, query)
     .filter(user => query.segment === "all" || accountSegment(user) === query.segment)
