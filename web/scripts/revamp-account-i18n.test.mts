@@ -22,7 +22,8 @@ import { demoAmountMinor, nextDemoPaymentStatus } from "../lib/provider-demo.ts"
 import * as paymentChannels from "../lib/payment-channels.ts";
 import { paymentChannelText } from "../lib/i18n/payment-channels.ts";
 import { requireWalletState } from "../lib/wallet-state.ts";
-import { THEME_CHOICES, setThemeChoice, themeChoiceName, useThemeChoice } from "../lib/ui/theme.ts";
+import { THEME_CHOICES, themeChoiceName } from "../lib/ui/theme.ts";
+import { setThemeChoice, useThemeChoice } from "../lib/ui/theme-store.ts";
 import { accountParityCopy } from "../lib/i18n/account-parity.ts";
 import { walletUiModules } from "./wallet-ui-test-stubs.mts";
 import { walletCopy } from "../lib/i18n/wallet-parity.ts";
@@ -94,7 +95,8 @@ function render(name: ScreenName, locale: Locale, preview = true, props: Record<
       if (["./PrototypeTopUpScreen", "./PrototypeTopUpFlowScreen", "./PrototypeWithdrawScreen", "./UsdcWithdrawScreen"].includes(dependency)) return { default: () => React.createElement("span", null, dependency.slice(2)) };
       if (dependency === "@/lib/i18n/config") return { LOCALES, LOCALE_META };
       if (dependency === "@/lib/ui/currency") return { CURRENCY, localAmount, formatLocalAmount, pesoFromLocal };
-      if (dependency === "@/lib/ui/theme") return { THEME_CHOICES, setThemeChoice, themeChoiceName, useThemeChoice };
+      if (dependency === "@/lib/ui/theme") return { THEME_CHOICES, themeChoiceName };
+      if (dependency === "@/lib/ui/theme-store") return { setThemeChoice, useThemeChoice };
       if (dependency === "@/lib/wallet-state") return { requireWalletState };
       if (dependency === "@/lib/ui/useGoBack") return { useGoBack: () => forbidden };
       if (dependency === "@/lib/ui/useExitFlow") return { useExitFlow: () => forbidden };

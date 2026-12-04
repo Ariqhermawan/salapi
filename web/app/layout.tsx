@@ -82,7 +82,7 @@ export default async function RootLayout({
   await connection();
   // The theme from the cookie, so the server's HTML is already in it; the boot script below settles Device (and a
   // choice kept only in localStorage) before the first paint. It runs under the request's CSP nonce (proxy.ts).
-  const { theme } = serverTheme((await cookies()).get(THEME_KEY)?.value);
+  const { choice: themeChoice, theme } = serverTheme((await cookies()).get(THEME_KEY)?.value);
   const nonce = (await headers()).get("x-nonce") ?? undefined;
   // Vercel serves these same-origin endpoints only after observability is
   // enabled for the project. Keep them explicitly opt-in so local builds and
@@ -105,7 +105,7 @@ export default async function RootLayout({
       </head>
       <body className="min-h-dvh">
         <a className="sl-skip" href="#app-content">Skip to content</a>
-        <ThemeController />
+        <ThemeController choice={themeChoice}>
         <PwaRegister />
         <InboxBell />
         <I18nProvider>
@@ -143,6 +143,7 @@ export default async function RootLayout({
           </div>
           </MarketPricesProvider>
         </I18nProvider>
+        </ThemeController>
         {/* Vercel Web Analytics (traffic) + Speed Insights (Core Web Vitals).
             Same-origin (/_vercel/insights/*), so the nonce CSP + strict-dynamic
             in proxy.ts cover them with no policy change. Data appears once

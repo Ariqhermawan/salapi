@@ -1,14 +1,15 @@
 /* The entry flows' parts, ported from the v4.2 source (`index.css`, `ariq-review.css`, `you-manage.css`):
    the screen and its short body, the glass back button, the card, the "@" field, the field hint, the option
-   rows, the warning banner, the doodle and the pinned glass bar. Light only; tokens are the source's Light ones. */
-/* The source's Light tokens, on the screen and on the pinned bar drawn outside it (in `#phone-layer`). */
+   rows, the warning banner, the doodle and the pinned glass bar. The source's token names point at the app's --sl-*
+   tokens, so the flow follows Light and Dark (app/globals.css). */
+/* The source's token names, on the screen and on the pinned bar drawn outside it (in `#phone-layer`). */
 .screen, .ctaBar {
-  --primary-base: #335cff; --alpha-primary-10: #476cff1a; --text-strong-950: #171717; --text-sub-600: #5c5c5c;
-  --text-soft-400: #a3a3a3; --stroke-soft-200: #ebebeb; --icon-disabled-300: #d1d1d1; --card: #fff;
-  --card-shadow: 0 0 0 1px rgb(23 23 23 / 0.02), 0 1px 1px -0.5px rgb(23 23 23 / 0.04), 0 3px 3px -1.5px rgb(23 23 23 / 0.04), 0 6px 6px -3px rgb(23 23 23 / 0.04), 0 10px 10px -5px rgb(23 23 23 / 0.02);
-  --xs-shadow: 0 1px 2px rgb(10 13 20 / 0.03); --warning-base: #fa7319; --success-base: #1fc16b;
-  --grad-top: #2547d0; --grad-bottom: #4d82ff; --glass-fill: #ffffffa6; --glass-hair: #ebebeb; --glass-rim: #ffffff29;
-  --nav-fill: #ffffffd9; --nav-border: #1717170f; --nav-shadow: 0 10px 28px -10px rgb(23 23 23 / 0.22), 0 2px 6px rgb(23 23 23 / 0.06);
+  --primary-base: var(--sl-primary); --alpha-primary-10: var(--sl-primary-10); --text-strong-950: var(--sl-ink); --text-sub-600: var(--sl-sub);
+  --text-soft-400: var(--sl-soft); --stroke-soft-200: var(--sl-line); --icon-disabled-300: var(--sl-disabled); --card: var(--sl-surface);
+  --card-shadow: var(--sl-card-shadow);
+  --xs-shadow: var(--sl-shadow-sm); --warning-base: var(--sl-warning-base); --success-base: var(--sl-success);
+  --grad-top: var(--sl-grad-top); --grad-bottom: var(--sl-grad-bottom); --glass-fill: var(--sl-glass-fill); --glass-hair: var(--sl-glass-hair); --glass-rim: var(--sl-glass-rim);
+  --nav-fill: var(--sl-nav-fill); --nav-border: var(--sl-glass-line); --nav-shadow: var(--sl-glass-shadow);
   --font: var(--font-geist-sans), Outfit, system-ui, sans-serif;
 }
 /* The source screen is its own scroller and fills the phone; here the route wrapper is, so it is let fill too. */
@@ -36,7 +37,7 @@
 .headerTitle { min-width: 0; overflow: hidden; font: 500 24px/32px var(--font); text-overflow: ellipsis; white-space: nowrap; }
 .title { padding: 0 4px; font: 500 24px/32px var(--font); text-wrap: wrap; }
 /* Titles carry the cover headline's gradient (source `index.css`, v4.0). */
-.headerTitle, .title { width: fit-content; max-width: 100%; box-sizing: border-box; background: linear-gradient(90deg, var(--text-sub-600), var(--text-strong-950) 45%, var(--text-strong-950) 70%, #404040); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
+.headerTitle, .title { width: fit-content; max-width: 100%; box-sizing: border-box; background: linear-gradient(90deg, var(--text-sub-600), var(--text-strong-950) 45%, var(--text-strong-950) 70%, var(--sl-title-end)); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
 .lead { padding: 0 4px; color: var(--text-sub-600); font: 400 16px/24px var(--font); letter-spacing: -0.011em; }
 
 /* A short screen sits in the middle of the page, with a doodle in the room left over. */
@@ -62,7 +63,7 @@
 .input::placeholder { color: var(--text-soft-400); }
 .input:focus-visible { border-color: var(--primary-base); box-shadow: 0 0 0 3px var(--alpha-primary-10); }
 .input[aria-invalid="true"] { border-color: var(--warning-base); }
-.input[readonly] { background: #f7f7f7; }
+.input[readonly] { background: var(--sl-well); }
 .atField { position: relative; }
 .atField > .at { position: absolute; top: 0; bottom: 0; left: 12px; display: grid; place-items: center; color: var(--text-sub-600); font: 500 16px/24px var(--font); pointer-events: none; }
 .atField > .input { padding-left: 30px; }
@@ -124,7 +125,7 @@
 .status { padding: 0 4px; color: var(--text-sub-600); font: 400 14px/20px var(--font); }
 
 @media (hover: hover) and (pointer: fine) {
-  .option:hover:not([aria-checked="true"]) { border-color: #d1d1d1; }
+  .option:hover:not([aria-checked="true"]) { border-color: var(--sl-disabled); }
   .link:hover { text-decoration: underline; }
 }
 @media (prefers-reduced-motion: reduce) {

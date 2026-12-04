@@ -28,7 +28,8 @@ import { accountPhotoCopy } from "@/lib/i18n/account-photo";
 import { campaignDiscoveryCopy } from "@/lib/i18n/revamp-campaign-discovery";
 import { CURRENCY } from "@/lib/ui/currency";
 import { isLocalPreview, PREVIEW_WALLET } from "@/lib/local-preview";
-import { themeChoiceName, useThemeChoice } from "@/lib/ui/theme";
+import { themeChoiceName } from "@/lib/ui/theme";
+import { useThemeChoice } from "@/lib/ui/theme-store";
 import AccountAvatar from "@/components/AccountAvatar";
 import { useAccountPhoto } from "@/components/useAccountPhoto";
 import {

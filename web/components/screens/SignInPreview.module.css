@@ -1,15 +1,15 @@
 /* Figma v4.0 · 01 Sign in, ported from the source (`Arrive.tsx`, `index.css`, `ariq-review.css`). The logo stays at
    the top, "Powered by" at the bottom, and the sign-in itself sits in the middle of the height between them. */
 .screen {
-  --primary-base: #335cff; --alpha-primary-10: #476cff1a; --text-strong-950: #171717; --text-sub-600: #5c5c5c; --stroke-soft-200: #ebebeb;
+  --primary-base: var(--sl-primary); --alpha-primary-10: var(--sl-primary-10); --text-strong-950: var(--sl-ink); --text-sub-600: var(--sl-sub); --stroke-soft-200: var(--sl-line);
   --font: var(--font-geist-sans), Outfit, system-ui, sans-serif;
   box-sizing: border-box; display: flex; flex: 1 0 auto; min-height: 100%; flex-direction: column; padding: 16px 16px 20px;
-  position: relative; isolation: isolate; color-scheme: light; background: #f7f7f7; color: var(--text-strong-950); font-family: var(--font);
+  position: relative; isolation: isolate; background: var(--sl-canvas); color: var(--text-strong-950); font-family: var(--font);
 }
-/* The screen paints its own Light ground (it stays light whatever the frame's theme), so it also draws the
-   frame's wave pattern at its top, as the source's sign-in does (`.sl-app-frame-preview::before`). */
+/* The screen paints its own ground in the page colour of the theme, so it also draws the frame's wave pattern at its
+   top, as the source's sign-in does (`.sl-app-frame-preview::before`). */
 .screen::before {
-  content: ""; position: absolute; z-index: -1; inset: 0 0 auto; height: 320px; pointer-events: none; background: #335cff;
+  content: ""; position: absolute; z-index: -1; inset: 0 0 auto; height: 320px; pointer-events: none; background: var(--sl-pattern);
   -webkit-mask: url("/illustrations/home-card-pattern.png") center / 100% 100% no-repeat, linear-gradient(180deg, #000 20%, transparent);
   -webkit-mask-composite: source-in;
   mask: url("/illustrations/home-card-pattern.png") center / 100% 100% no-repeat, linear-gradient(180deg, #000 20%, transparent);
@@ -26,13 +26,13 @@
 .copy { text-align: center; }
 .copy h1 { width: fit-content; max-width: 100%; margin: 0 auto; font: 500 32px/40px var(--font); letter-spacing: -0.005em;
   /* Titles carry the cover headline's gradient (source `index.css`, v4.0). */
-  background: linear-gradient(90deg, var(--text-sub-600), var(--text-strong-950) 45%, var(--text-strong-950) 70%, #404040); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
+  background: linear-gradient(90deg, var(--text-sub-600), var(--text-strong-950) 45%, var(--text-strong-950) 70%, var(--sl-title-end)); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
 .copy > p:last-child { margin: 6px 0 0; color: var(--text-sub-600); font: 400 16px/24px var(--font); letter-spacing: -0.011em; text-wrap: pretty; }
 .invited {
   display: inline-flex; align-items: center; gap: 6px; margin: 0 0 12px; padding: 4px 12px 4px 10px; border-radius: 999px;
   background: var(--alpha-primary-10); color: var(--primary-base); font: 500 14px/20px var(--font);
 }
-.alert { box-sizing: border-box; margin-top: 12px; padding: 10px 12px; border: 1px solid #fecaca; border-radius: 12px; background: #fef2f2; color: #b42318; font-size: 14px; line-height: 20px; text-align: center; }
+.alert { box-sizing: border-box; margin-top: 12px; padding: 10px 12px; border: 1px solid color-mix(in srgb, var(--sl-danger) 30%, var(--sl-surface)); border-radius: 12px; background: color-mix(in srgb, var(--sl-danger) 8%, var(--sl-surface)); color: var(--sl-danger); font-size: 14px; line-height: 20px; text-align: center; }
 .actions { display: grid; gap: 16px; margin-top: 20px; }
 .btn {
   box-sizing: border-box; display: inline-flex; width: 100%; height: 52px; min-height: 52px; align-items: center; justify-content: center; gap: 6px; padding: 0 14px;
@@ -43,8 +43,8 @@
 .btn:disabled { cursor: not-allowed; opacity: 0.45; }
 .btn[aria-busy="true"] { cursor: wait; opacity: 1; }
 .btn:focus-visible, .emailToggle:focus-visible, .smallPrint a:focus-visible { outline: 2px solid var(--primary-base); outline-offset: 2px; }
-.google { border-color: var(--stroke-soft-200); background: #fff; color: var(--text-sub-600); }
-.primary { background: linear-gradient(180deg, #2547d0, #4d82ff); color: #fff; }
+.google { border-color: var(--stroke-soft-200); background: var(--sl-surface); color: var(--text-sub-600); }
+.primary { background: linear-gradient(180deg, var(--sl-grad-top), var(--sl-grad-bottom)); color: #fff; }
 .tint { background: var(--alpha-primary-10); color: var(--primary-base); }
 .spinner { width: 18px; height: 18px; border: 2px solid currentColor; border-top-color: transparent; border-radius: 999px; animation: spin 0.8s linear infinite; }
 @keyframes spin { to { rotate: 360deg; } }
@@ -52,13 +52,13 @@
   align-self: center; min-height: 44px; margin-top: 4px; padding: 4px 8px; border: 0; background: transparent; color: var(--text-sub-600);
   font: 400 14px/20px var(--font); text-decoration: underline; text-underline-offset: 2px; cursor: pointer;
 }
-.emailToggle:disabled { color: #a3a3a3; cursor: not-allowed; }
+.emailToggle:disabled { color: var(--sl-soft); cursor: not-allowed; }
 .emailForm { display: grid; gap: 10px; margin-top: 4px; }
 .emailHelp { color: var(--text-sub-600); font-size: 14px; line-height: 20px; }
 .emailForm label { display: grid; gap: 6px; font: 500 14px/20px var(--font); }
-.emailForm input { box-sizing: border-box; width: 100%; height: 44px; padding: 0 12px; border: 1px solid var(--stroke-soft-200); border-radius: 10px; background: #fff; color: var(--text-strong-950); font: 400 16px/24px var(--font); }
+.emailForm input { box-sizing: border-box; width: 100%; height: 44px; padding: 0 12px; border: 1px solid var(--sl-field-line); border-radius: 10px; background: var(--sl-field); color: var(--text-strong-950); font: 400 16px/24px var(--font); }
 .emailForm input:focus-visible { border-color: var(--primary-base); outline: none; box-shadow: 0 0 0 3px var(--alpha-primary-10); }
-.emailForm > button { height: 52px; border: 0; border-radius: 999px; background: linear-gradient(180deg, #2547d0, #4d82ff); color: #fff; font: 500 16px/24px var(--font); cursor: pointer; }
+.emailForm > button { height: 52px; border: 0; border-radius: 999px; background: linear-gradient(180deg, var(--sl-grad-top), var(--sl-grad-bottom)); color: #fff; font: 500 16px/24px var(--font); cursor: pointer; }
 .emailForm > button:disabled { cursor: wait; opacity: 0.55; }
 .smallPrint { margin: 16px 0 0; color: var(--text-sub-600); font: 400 14px/20px var(--font); letter-spacing: -0.006em; text-align: center; }
 .smallPrint a { color: var(--primary-base); font-weight: 500; text-decoration: underline; text-underline-offset: 2px; }
@@ -83,5 +83,5 @@
   .sandboxNote { margin-top: 4px; font-size: 11px; line-height: 14px; }
   .footer { margin-top: 8px; }
 }
-@media (hover: hover) and (pointer: fine) { .google:hover:not(:disabled) { background: #fafafa; } .tint:hover:not(:disabled) { background: #476cff26; } }
+@media (hover: hover) and (pointer: fine) { .google:hover:not(:disabled) { background: var(--sl-surface-alt); } .tint:hover:not(:disabled) { background: #476cff26; } }
 @media (prefers-reduced-motion: reduce) { .btn { transition: none; } .spinner { animation: none; } }

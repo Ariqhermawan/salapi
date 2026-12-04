@@ -4,7 +4,7 @@
 .heading { position: relative; display: flex; flex: none; min-height: 28px; align-items: center; justify-content: space-between; gap: 8px; margin: 10px 0; padding: 0 4px; }
 /* The Causes title is the source's t-h5 (`Home08`: `<h2 className="t-h5">`, index.css `font: 500 24px/32px`, no
    letter-spacing) on a tall phone; the short fit takes the source's 20/24 (below). */
-.heading h2 { width: fit-content; max-width: 100%; margin: 0; color: var(--sl-ink); font-size: 24px; font-weight: 500; line-height: 32px; letter-spacing: normal; background: linear-gradient(90deg,var(--sl-sub),var(--sl-ink) 45%,var(--sl-ink) 70%,#404040); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
+.heading h2 { width: fit-content; max-width: 100%; margin: 0; color: var(--sl-ink); font-size: 24px; font-weight: 500; line-height: 32px; letter-spacing: normal; background: linear-gradient(90deg,var(--sl-sub),var(--sl-ink) 45%,var(--sl-ink) 70%,var(--sl-title-end)); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
 .heading a { flex: none; display: inline-flex; align-items: center; min-height: 28px; color: #3155dc; font-size: 18px; font-weight: 500; line-height: 24px; text-decoration: none; }
 .heading a:focus-visible { text-decoration: underline; }
 @media (hover: hover) and (pointer: fine) { .heading a:hover { text-decoration: underline; } }
