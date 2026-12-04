@@ -35,8 +35,9 @@ const PROVIDER_TIMEOUT_MS = 8_000;
 const MAX_RESPONSE_BYTES = 1_500_000;
 const UPSERT_CHUNK = 500;
 /**
- * The lazy fill shares the CoinGecko Demo plan (per-minute and monthly credits) with the quote reads: one fill at a time
- * per instance, at most once a minute, at most two windows each, and an hour asked for once waits ten minutes.
+ * The lazy fill shares the CoinGecko Demo plan (per-minute and monthly credits) with the quote reads: at most one fill a
+ * minute per instance (a fill is two bounded requests, so it is over well before the next), at most two windows each,
+ * and an hour asked for once waits ten minutes.
  */
 const LAZY_MIN_INTERVAL_MS = 60_000;
 const LAZY_MAX_WINDOWS = 2;
@@ -156,7 +157,6 @@ async function readStoredPrices(admin: Admin, buckets: number[], signal: AbortSi
   return prices;
 }
 
-let lazyRunning = false;
 let lazyLastAt = -Infinity;
 const lazyTried = new Map<number, number>();
 
@@ -167,24 +167,21 @@ const lazyTried = new Map<number, number>();
  */
 export function scheduleMarketPriceFill(buckets: readonly number[], nowMs = Date.now()): boolean {
   const key = providerKey();
-  if (!key || !supabaseAdminConfigured() || lazyRunning || nowMs - lazyLastAt < LAZY_MIN_INTERVAL_MS) return false;
+  if (!key || !supabaseAdminConfigured() || nowMs - lazyLastAt < LAZY_MIN_INTERVAL_MS) return false;
   for (const [bucket, at] of lazyTried) if (nowMs - at >= LAZY_RETRY_MS) lazyTried.delete(bucket);
   const windows = fillWindows(buckets.filter(bucket => !lazyTried.has(bucket)), nowMs, LAZY_MAX_WINDOWS);
   if (!windows.length) return false;
   if (lazyTried.size > LAZY_MEMORY) lazyTried.clear();
   for (const bucket of buckets) if (windows.some(window => bucket >= window.fromMs && bucket < window.toMs)) lazyTried.set(bucket, nowMs);
-  lazyRunning = true;
   lazyLastAt = nowMs;
   try {
     after(async () => {
       try { await fillMarketPriceWindows(windows, key); }
       catch { /* best effort */ }
-      finally { lazyRunning = false; }
     });
     return true;
   } catch {
     // Outside a request (a script, a test) there is no after(): nothing is filled here.
-    lazyRunning = false;
     return false;
   }
 }
