@@ -3,7 +3,11 @@ import { createSupabaseServer } from "@/lib/supabase/server";
 import { supabaseConfigured } from "@/lib/supabase/env";
 import { isLocalPreview } from "@/lib/local-preview";
 import { hostHeaderName, isAdminHost } from "@/lib/admin-host";
-import { finishSignIn, postLoginTarget, storedAuthNext } from "@/lib/server/post-login";
+import { finishSignIn, postLoginTarget, storedAuthNext, type SignedInAccount } from "@/lib/server/post-login";
+
+// A first sign-in waits here while the new wallet's Testnet funding is confirmed (up to about 20 s on a slow
+// faucet), on top of the code exchange and the sign-up source steps. The platform must not cut that short.
+export const maxDuration = 60;
 
 // OAuth redirect target: exchange the ?code for a session, then go to the app.
 // The Google ID-token path (completeGoogleSignIn) runs the same post-login steps.
@@ -30,15 +34,18 @@ export async function GET(request: Request) {
   }
 
   if (!isLocalPreview && code && supabaseConfigured()) {
+    let account: SignedInAccount = null;
     try {
       const supabase = await createSupabaseServer();
-      const { error } = await supabase.auth.exchangeCodeForSession(code);
+      const { data, error } = await supabase.auth.exchangeCodeForSession(code);
       if (error) return redirect(`/signin?error=oauth&next=${encodeURIComponent(next)}`);
+      // The Auth server's record of who just signed in (a new account is offered Claim username at the end).
+      account = data?.user ?? null;
     } catch {
       // Provider/cookie failures must remain retryable without exposing codes.
       return redirect(`/signin?error=oauth&next=${encodeURIComponent(next)}`);
     }
-    return redirect(await finishSignIn(target));
+    return redirect(await finishSignIn(target, account));
   }
 
   return redirect(next);
