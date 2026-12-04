@@ -273,6 +273,8 @@ export const CAUSE_V42_COPY = {
   "You appear as Anonymous.": ["Lalabas kang Anonimo.", "Kamu tampil sebagai Anonim.", "Bạn hiện là Ẩn danh."],
   "Claim a username to show it.": ["Kumuha ng username para maipakita ito.", "Klaim username untuk menampilkannya.", "Hãy nhận tên người dùng để hiển thị."],
   "Choose a username": ["Pumili ng username", "Pilih username", "Chọn tên người dùng"],
+  "Checking your username…": ["Sinusuri ang username mo…", "Memeriksa username-mu…", "Đang kiểm tra tên người dùng của bạn…"],
+  "Review updated after your username claim.": ["Na-update ang review matapos mong kunin ang username.", "Tinjauan diperbarui setelah kamu klaim username.", "Đã cập nhật bản xem lại sau khi bạn nhận tên người dùng."],
   "Anonymous": ["Anonimo", "Anonim", "Ẩn danh"],
   "Donor activity": ["Aktibidad ng mga donor", "Aktivitas donatur", "Hoạt động của nhà hảo tâm"],
   "Confirmed app donations · Testnet": ["Kumpirmadong donasyon sa app · Testnet", "Donasi aplikasi terkonfirmasi · Testnet", "Khoản quyên góp qua ứng dụng đã xác nhận · Testnet"],

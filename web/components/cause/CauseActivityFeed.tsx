@@ -9,6 +9,7 @@ import { formatXlmDisplay } from "@/lib/format-stroops-display";
 import { formatCauseDate } from "@/lib/cause-date";
 import { causeV2ActivityDays, type CauseV2Activity, type CauseV2ActivityDonation } from "@/lib/cause-v2-activity";
 import { takeCauseV2Donation, withJustDonated } from "@/lib/cause-v2-just-donated";
+import { sessionOwnerId } from "@/lib/ui/session-owner";
 import { CauseSheet, useClientReady } from "./CauseParts";
 import { useCauseCopy, useCauseLocale } from "./useCauseCopy";
 import styles from "./CauseSource.module.css";
@@ -45,14 +46,18 @@ export default function CauseActivityFeed({ causeId, donorCount, activity, organ
   // development (Strict Mode) does not lose it.
   useEffect(() => {
     if (!causeId) return;
+    let active = true;
     const frame = window.requestAnimationFrame(() => {
-      let row: CauseV2ActivityDonation | null = null;
-      try { row = takeCauseV2Donation(window.sessionStorage, causeId, Date.now()); } catch { /* Storage blocked: the server read decides. */ }
-      if (!row) return;
-      setJustDonated(row);
-      startTransition(() => router.refresh());
+      void sessionOwnerId().then(ownerId => {
+        if (!active) return;
+        let row: CauseV2ActivityDonation | null = null;
+        try { row = takeCauseV2Donation(window.sessionStorage, causeId, ownerId, Date.now()); } catch { /* Storage blocked: the server read decides. */ }
+        if (!row) return;
+        setJustDonated(row);
+        startTransition(() => router.refresh());
+      });
     });
-    return () => window.cancelAnimationFrame(frame);
+    return () => { active = false; window.cancelAnimationFrame(frame); };
   }, [causeId, router]);
   const { donations, updates } = withJustDonated(activity, justDonated);
   const time = (iso: string) => new Date(iso).toLocaleTimeString(locale === "en" ? "en-GB" : locale === "tl" ? "fil-PH" : locale === "id" ? "id-ID" : "vi-VN",
@@ -137,8 +142,9 @@ export default function CauseActivityFeed({ causeId, donorCount, activity, organ
         <div><dt>{t("When")}</dt><dd>{formatCauseDate(seconds(detail.confirmedAt), locale)}, {time(detail.confirmedAt)}</dd></div>
         <div><dt>{t("Status")}</dt><dd>{t("Confirmed")}</dd></div>
         <div><dt>{t("Network")}</dt><dd>Stellar Testnet</dd></div>
-        <div><dt>{t("Transaction")}</dt><dd><a href={`https://stellar.expert/explorer/testnet/tx/${detail.transactionHash}`} target="_blank" rel="noreferrer">
-          {`${detail.transactionHash.slice(0, 6)}…${detail.transactionHash.slice(-4)}`}</a></dd></div>
+        {/* An Anonymous donation has no receipt link here (Privacy): only a donor shown by @username links to Stellar. */}
+        {detail.donor && <div><dt>{t("Transaction")}</dt><dd><a href={`https://stellar.expert/explorer/testnet/tx/${detail.transactionHash}`} target="_blank" rel="noreferrer">
+          {`${detail.transactionHash.slice(0, 6)}…${detail.transactionHash.slice(-4)}`}</a></dd></div>}
       </dl>}
     </CauseSheet>
   </>;

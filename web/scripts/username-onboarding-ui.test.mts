@@ -242,34 +242,51 @@ test("local demonstration cannot hit Auth or registry mutations", async () => {
 
 // Claim in place (Cause donate Review, owner request 4 Dec 2026): the same form in a sheet hands the name back.
 function sheetSetup() {
-  const handed: string[] = []; let cancelled = 0;
-  const h = setup("en", false, true, { sheet: { onClaimed: (name: string) => handed.push(name), onCancel: () => { cancelled++; } } });
-  return { h, handed, cancelled: () => cancelled };
+  const handed: Array<[string, boolean]> = []; const cancels: boolean[] = []; const busy: boolean[] = [];
+  const h = setup("en", false, true, { sheet: { onClaimed: (name: string, submitted: boolean) => handed.push([name, submitted]),
+    onCancel: (submitted: boolean) => cancels.push(submitted), onBusy: (value: boolean) => busy.push(value) } });
+  return { h, handed, cancels, busy };
 }
 const sheetSubmit = (h: ReturnType<typeof setup>) => { const found = h.all().find(x => x.type === "button" && x.props.type === "submit"); assert.ok(found); return found; };
+const sheetCancel = (h: ReturnType<typeof setup>) => { const found = h.all().find(x => x.type === "button" && x.props.children === entryCopy("en", "Cancel")); assert.ok(found); return found; };
 
-test("in a sheet, a claim hands the registry's name back and never navigates", async () => {
-  const { h, handed } = sheetSetup(); await load(h); await available(h);
+test("in a sheet, a claim hands the registry's name back as sent from the account, and never navigates", async () => {
+  const { h, handed, busy } = sheetSetup(); await load(h); await available(h);
   const html = h.html();
   assert.match(html, /data-testid="username-sheet"/); assert.doesNotMatch(html, /data-testid="username-screen"/);
   assert.doesNotMatch(html, new RegExp(`aria-label="${entryCopy("en", "Back")}"`), "the sheet has no screen header");
   assert.equal(sheetSubmit(h).props.disabled, false);
-  const promise = h.submit(); h.writes[0].result.resolve({ ok: true, ownerId, handle: "fixture_user" }); await promise; h.render();
-  assert.deepEqual(handed, ["fixture_user"]);
+  const promise = h.submit();
+  assert.equal(busy.at(-1), true, "the flow underneath knows a claim is being written");
+  h.writes[0].result.resolve({ ok: true, ownerId, handle: "fixture_user" }); await promise; h.render();
+  assert.deepEqual(handed, [["fixture_user", true]], "a registration was sent from the account");
+  assert.equal(busy.at(-1), false);
   assert.deepEqual(h.calls.toasts, [entryCopy("en", "@{name} is yours", { name: "fixture_user" })]);
   assert.deepEqual(h.calls.replacements, []); assert.equal(h.calls.backs, 0);
-  h.render(); assert.deepEqual(handed, ["fixture_user"], "handed back once");
+  h.render(); assert.equal(handed.length, 1, "handed back once");
 });
-test("in a sheet, an account that already has a username hands it back without a write or a toast", async () => {
+test("in a sheet, an account that already has a username hands it back as not sent, without a write or a toast", async () => {
   const { h, handed } = sheetSetup(); await load(h, ready()); h.render();
-  assert.deepEqual(handed, ["fixture_user"]); assert.equal(h.writes.length, 0); assert.deepEqual(h.calls.toasts, []);
+  assert.deepEqual(handed, [["fixture_user", false]]); assert.equal(h.writes.length, 0); assert.deepEqual(h.calls.toasts, []);
   assert.deepEqual(h.calls.replacements, []); assert.equal(h.calls.backs, 0);
 });
-test("in a sheet, Cancel closes with nothing claimed", async () => {
-  const { h, handed, cancelled } = sheetSetup(); await load(h);
-  const cancel = h.all().find(x => x.type === "button" && x.props.children === entryCopy("en", "Cancel")); assert.ok(cancel);
-  (cancel.props.onClick as () => void)();
-  assert.equal(cancelled(), 1); assert.deepEqual(handed, []); assert.equal(h.writes.length, 0); assert.deepEqual(h.calls.replacements, []);
+test("in a sheet, Cancel closes with nothing claimed, and says whether a claim was already sent", async () => {
+  const { h, handed, cancels } = sheetSetup(); await load(h);
+  (sheetCancel(h).props.onClick as () => void)();
+  assert.deepEqual(cancels, [false]); assert.deepEqual(handed, []); assert.equal(h.writes.length, 0); assert.deepEqual(h.calls.replacements, []);
+  // A claim left pending was sent from the account: Cancel says so, so the flow can prepare its own transaction again.
+  const pending = sheetSetup(); await load(pending.h); await available(pending.h);
+  const promise = pending.h.submit(); pending.h.writes[0].result.resolve({ ok: false, code: "pending", hash: "a".repeat(64) }); await promise;
+  assert.equal(sheetCancel(pending.h).props.disabled, false);
+  (sheetCancel(pending.h).props.onClick as () => void)();
+  assert.deepEqual(pending.cancels, [true]); assert.deepEqual(pending.handed, []);
+});
+test("in a sheet, Cancel is disabled while a claim is being written", async () => {
+  const { h } = sheetSetup(); await load(h); await available(h);
+  const promise = h.submit();
+  assert.equal(sheetCancel(h).props.disabled, true);
+  h.writes[0].result.resolve({ ok: false, code: "taken" }); await promise;
+  assert.equal(sheetCancel(h).props.disabled, false);
 });
 test("in a sheet, a guest is not sent to Sign in: the flow underneath stays", async () => {
   const { h, handed } = sheetSetup(); h.render(); h.auth(null); await flush(); h.render();

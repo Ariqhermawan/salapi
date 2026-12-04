@@ -26,9 +26,16 @@ type Availability = "idle" | "checking" | "available" | "taken" | "invalid" | "u
 export const cleanHandle = (text: string) => text.trim().replace(/^@/, "").toLowerCase();
 
 /** In a sheet over another flow (Cause donate Review): the same claim, in place, drawn without the screen around it.
- *  `onClaimed` gets the registry's name, claimed now or already this account's; nothing navigates. A guest is not sent
- *  to Sign in from a sheet. `onCancel` closes the sheet with nothing changed. */
-export type UsernameClaimSheet = { onClaimed: (handle: string) => void; onCancel: () => void };
+ *  Nothing navigates, and a guest is not sent to Sign in from a sheet. */
+export type UsernameClaimSheet = {
+  /** The registry's name for this owner. `submitted`: this sheet sent a registration from the account (its Stellar
+   *  sequence moved, so a transaction prepared before it can no longer be sent); false when the account had it already. */
+  onClaimed: (handle: string, submitted: boolean) => void;
+  /** Cancel: the sheet closes with nothing claimed. `submitted` as above (a pending or failed claim may still have moved it). */
+  onCancel: (submitted: boolean) => void;
+  /** True while a claim is being written or checked: the flow underneath keeps the sheet open until the answer. */
+  onBusy?: (busy: boolean) => void;
+};
 
 /** Figma v4.0 · 06 Claim username, at `/username` (source `Username06.tsx`). Optional: a signed-in account
  *  without a name uses the app as it is, and comes here from You or from Receive. Claim registers the name on
@@ -60,6 +67,7 @@ export default function UsernameOnboarding({ sheet }: { sheet?: UsernameClaimShe
   const lookup = useRef(0);
   const redirected = useRef(false);
   const reported = useRef(false);
+  const submitted = useRef(false);
   const inSheet = sheet !== undefined;
 
   useEffect(() => { setLayer(document.getElementById("phone-layer")); }, []);
@@ -130,8 +138,10 @@ export default function UsernameOnboarding({ sheet }: { sheet?: UsernameClaimShe
   useEffect(() => {
     if (!sheet || reported.current || state !== "ready" || !handle) return;
     reported.current = true;
-    sheet.onClaimed(handle);
+    sheet.onClaimed(handle, submitted.current);
   }, [sheet, state, handle]);
+  // The flow underneath does not close the sheet over a claim that is still being written: its answer would be lost.
+  useEffect(() => { sheet?.onBusy?.(busy); }, [sheet, busy]);
 
   const name = cleanHandle(text);
   const valid = normalizedUsername(name);
@@ -168,6 +178,8 @@ export default function UsernameOnboarding({ sheet }: { sheet?: UsernameClaimShe
     const expected = owner.current;
     if (!expected) return;
     locked.current = true; setBusy(true); setError(null);
+    sheet?.onBusy?.(true);
+    submitted.current = true;
     const request = ++version.current;
     try {
       const result = await completeUsername(expected, valid);
@@ -184,6 +196,7 @@ export default function UsernameOnboarding({ sheet }: { sheet?: UsernameClaimShe
     } finally {
       locked.current = false;
       if (alive.current && request === version.current) setBusy(false);
+      sheet?.onBusy?.(false);
     }
   }
 
@@ -201,6 +214,7 @@ export default function UsernameOnboarding({ sheet }: { sheet?: UsernameClaimShe
   async function retry() {
     if (locked.current) return;
     locked.current = true; setBusy(true);
+    sheet?.onBusy?.(true);
     const expected = owner.current;
     try {
       if (pendingHash.current) {
@@ -212,7 +226,7 @@ export default function UsernameOnboarding({ sheet }: { sheet?: UsernameClaimShe
       if (confirmed?.status === "ready" && alive.current && owner.current === expected) finish(confirmed.handle);
     } catch {
       if (alive.current && owner.current === expected) setState("unavailable");
-    } finally { locked.current = false; if (alive.current && owner.current === expected) setBusy(false); }
+    } finally { locked.current = false; if (alive.current && owner.current === expected) setBusy(false); sheet?.onBusy?.(false); }
   }
 
   const hint = (tone: "error" | "ok" | undefined, words: string) =>
@@ -258,7 +272,7 @@ export default function UsernameOnboarding({ sheet }: { sheet?: UsernameClaimShe
     <div className={styles.sheetActions}>
       <button type="submit" className={`${styles.btn} ${styles.btnPrimary} ${styles.btnFull}`} disabled={!canClaim} aria-busy={busy || undefined}>
         {busy ? <span className={styles.spinner} aria-label={c.saving} /> : e("Claim")}</button>
-      <button type="button" className={`${styles.btn} ${styles.btnSecondary} ${styles.btnFull}`} disabled={busy} onClick={sheet.onCancel}>{e("Cancel")}</button>
+      <button type="button" className={`${styles.btn} ${styles.btnSecondary} ${styles.btnFull}`} disabled={busy} onClick={() => sheet.onCancel(submitted.current)}>{e("Cancel")}</button>
     </div>
   </form>;
   return <form id="username-form" className={styles.screen} data-pinned data-testid="username-screen" onSubmit={claim} aria-busy={busy || state === "checking"}>

@@ -62,10 +62,18 @@ test("Cause v2 Activity lists donors as Anonymous unless they opted in, and the 
   await expect(donations.nth(0)).toContainText("@rina_p");
   await expect(donations.nth(0)).toContainText("40.00 XLM");
   await expect(donations.nth(1)).toContainText("Anonymous");
+  // A donor shown by @username links to the Stellar receipt; an Anonymous donation has no receipt link (Privacy).
+  await donations.nth(0).getByRole("button", { name: "Details" }).click();
+  const shown = page.getByRole("dialog", { name: "Donation" });
+  await expect(shown).toContainText("@rina_p");
+  await expect(shown.getByRole("link", { name: "aaaaaa…aaaa" })).toHaveAttribute("href", `https://stellar.expert/explorer/testnet/tx/${"a".repeat(64)}`);
+  await page.keyboard.press("Escape");
+  await expect(shown).toHaveCount(0);
   await donations.nth(1).getByRole("button", { name: "Details" }).click();
   const sheet = page.getByRole("dialog", { name: "Donation" });
   await expect(sheet).toContainText("Anonymous");
-  await expect(sheet.getByRole("link", { name: "bbbbbb…bbbb" })).toHaveAttribute("href", `https://stellar.expert/explorer/testnet/tx/${"b".repeat(64)}`);
+  await expect(sheet.getByRole("link")).toHaveCount(0);
+  await expect(sheet).not.toContainText("bbbbbb");
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Organizer", exact: true }).click();
   await expect(feed.getByTestId("cause-activity-update")).toContainText("First supplies delivered");
@@ -80,7 +88,7 @@ const reviewPreview = (times = 1) => {
 };
 
 /** Answers the Review's Server Actions in the browser; `confirms` collects what Confirm sent. */
-async function mockReviewActions(page: import("@playwright/test").Page, handle: string | null) {
+async function mockReviewActions(page: import("@playwright/test").Page, handle: string | null, { handleDelayMs = 0 } = {}) {
   const manifestPath = process.env.E2E_SERVER_ACTION_MANIFEST ?? ".next/server/server-reference-manifest.json";
   const names = new Map(Object.entries(JSON.parse(readFileSync(manifestPath, "utf8")).node as Record<string, { exportedName: string }>)
     .map(([id, value]) => [id, value.exportedName]));
@@ -99,6 +107,7 @@ async function mockReviewActions(page: import("@playwright/test").Page, handle: 
         error: "The Stellar network fee was too low. Nothing was moved; review it again." },
     };
     if (name === "causeV2ConfirmDonation") confirms.push(JSON.parse(request.postData() ?? "[]"));
+    if (name === "myHandle" && handleDelayMs) await new Promise(done => setTimeout(done, handleDelayMs));
     const result = name in results ? results[name] : { ok: false, error: `Unexpected Server Action ${name}` };
     return route.fulfill({ contentType: "text/x-component", body: `0:{"a":"$@1","f":"","i":false}\n1:${JSON.stringify(result)}\n` });
   });
@@ -138,22 +147,61 @@ for (const keep of [true, false]) test(`Review starts with the donor's @username
   expect(confirms).toEqual([["intent-1", keep]]);
 });
 
-test("Claim a username opens the claim form in a sheet over Review; Cancel keeps Review and the donor Anonymous", async ({ page, baseURL }) => {
+test("while the username lookup answers, Review says it is checking and Confirm waits; then the toggle is ON", async ({ page, baseURL }) => {
   test.skip(!local(baseURL), "The development-only Cause visual harness never targets a live deployment");
-  await mockReviewActions(page, null);
+  await mockReviewActions(page, "rina_p", { handleDelayMs: 2_500 });
+  await page.addInitScript(value => sessionStorage.setItem("salapi.cause-v2-donation-review.90001.v1", JSON.stringify(value)), reviewPreview());
+  await page.goto("/qa-cause-v1-detail?surface=donate&step=review&amount=10");
+  const row = page.getByTestId("cause-v2-show-username");
+  await expect(row).toContainText("Checking your username…");
+  await expect(row).not.toContainText("Anonymous");
+  await expect(page.getByRole("button", { name: "Claim a username to show it." })).toHaveCount(0);
+  await expect(row.getByRole("checkbox")).toBeDisabled();
+  await expect(page.getByTestId("cause-v2-confirm-donation")).toBeDisabled();
+  await expect(row.getByRole("checkbox", { name: "Show @rina_p in this cause's activity" })).toBeChecked({ timeout: 10_000 });
+  await expect(row).toContainText("On: your @username and profile photo show with this donation.");
+  await expect(page.getByTestId("cause-v2-confirm-donation")).toBeEnabled();
+});
+
+test("Claim a username opens the claim form in a sheet over Review: focus stays in it, Escape and Cancel keep Review and the donor Anonymous", async ({ page, baseURL }) => {
+  test.skip(!local(baseURL), "The development-only Cause visual harness never targets a live deployment");
+  const confirms = await mockReviewActions(page, null);
   await page.addInitScript(value => sessionStorage.setItem("salapi.cause-v2-donation-review.90001.v1", JSON.stringify(value)), reviewPreview());
   await page.goto("/qa-cause-v1-detail?surface=donate&step=review&amount=10");
   const url = page.url();
-  await page.getByRole("button", { name: "Claim a username to show it." }).click();
+  const claim = page.getByRole("button", { name: "Claim a username to show it." });
+  await claim.focus();
+  await page.keyboard.press("Enter");
   const sheet = page.getByRole("dialog", { name: "Choose a username" });
   await expect(sheet).toBeVisible();
   await expect(sheet.getByTestId("username-sheet")).toBeVisible();
   expect(page.url()).toBe(url);
+  // Tab never leaves the sheet, so Confirm donation behind it cannot be reached.
+  for (let step = 0; step < 6; step++) {
+    await page.keyboard.press(step % 3 === 2 ? "Shift+Tab" : "Tab");
+    expect(await page.evaluate(() => !!document.activeElement?.closest("[role='dialog']")), `focus after key ${step + 1}`).toBe(true);
+    await expect(page.getByTestId("cause-v2-confirm-donation")).not.toBeFocused();
+  }
+  // Escape closes it in place, and focus returns to Claim a username.
+  await page.keyboard.press("Escape");
+  await expect(sheet).toHaveCount(0);
+  await expect(claim).toBeFocused();
+  expect(page.url()).toBe(url);
+  // The overlay closes it too; Cancel as well.
+  await claim.click();
+  await expect(sheet).toBeVisible();
+  await page.locator("[data-cause-sheet] > button").first().click({ position: { x: 10, y: 10 } });
+  await expect(sheet).toHaveCount(0);
+  await claim.click();
   await sheet.getByRole("button", { name: "Cancel" }).click();
   await expect(sheet).toHaveCount(0);
   expect(page.url()).toBe(url);
+  // Nothing was claimed: the reviewed donation is unchanged and Confirm sends it, still Anonymous.
   await expect(page.getByText("$9.30")).toBeVisible();
   await expect(page.getByTestId("cause-v2-show-username").getByRole("checkbox")).not.toBeChecked();
+  await page.getByTestId("cause-v2-confirm-donation").click();
+  await expect(page.getByRole("alert").filter({ hasText: "The Stellar network fee was too low." })).toBeVisible();
+  expect(confirms).toEqual([["intent-1", false]]);
 });
 
 // Owner report (4 Dec 2026, iPhone, Indonesian): "Diterima galang dana" ran into "$490.00" and the "Tiba seketika." note sat

@@ -200,6 +200,8 @@ export default function SettingsScreen({ version }: { version?: string } = {}) {
         return;
       }
       try { window.sessionStorage?.setItem("salapi.signed-out", "1"); } catch { /* Only the toast depends on it. */ }
+      // The donation this tab just made belongs to this account (lib/cause-v2-just-donated.ts JUST_DONATED_KEY).
+      try { window.sessionStorage?.removeItem("salapi.cause-v2-just-donated.v1"); } catch { /* Nothing kept. */ }
       // Reload the document after auth cookies are cleared, discarding private
       // client-router state. The guest You page is where the prototype lands.
       window.location.href = new URL("/you", window.location.origin).href;
