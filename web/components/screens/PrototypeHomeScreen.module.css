@@ -3,7 +3,7 @@
 .mark { display:grid; flex:none; width:28px; height:28px; place-items:center; overflow:hidden; border-radius:8px; }
 .mark img { display:block; width:28px; height:28px; }
 .greetingTitle { flex:1; min-width:0; }
-.greeting h1 { width:fit-content; max-width:100%; min-width:0; overflow:hidden; margin:0; font-size:20px; font-weight:500; line-height:28px; letter-spacing:-.015em; text-overflow:ellipsis; white-space:nowrap; background:linear-gradient(90deg,var(--sl-sub),var(--sl-ink) 45%,var(--sl-ink) 70%,#404040); -webkit-background-clip:text; background-clip:text; -webkit-text-fill-color:transparent; }
+.greeting h1 { width:fit-content; max-width:100%; min-width:0; overflow:hidden; margin:0; font-size:20px; font-weight:500; line-height:28px; letter-spacing:-.015em; text-overflow:ellipsis; white-space:nowrap; background:linear-gradient(90deg,var(--sl-sub),var(--sl-ink) 45%,var(--sl-ink) 70%,var(--sl-title-end)); -webkit-background-clip:text; background-clip:text; -webkit-text-fill-color:transparent; }
 .greeting h1[data-lines="2"] { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; line-clamp:2; line-height:18px; text-wrap:balance; white-space:normal; }
 .round + .round { margin-left:-8px; }
 .round { display:grid; flex:none; width:40px; height:40px; place-items:center; border:0; border-radius:10px; background:transparent; color:var(--sl-ink); }
@@ -47,7 +47,7 @@
 .action + .action::before { position:absolute; top:8px; bottom:8px; left:0; width:1px; background:var(--sl-line); content:""; }
 .action > span { display:grid; width:48px; height:48px; place-items:center; border-radius:50%; background:var(--sl-surface-alt); color:var(--sl-primary); }
 .ticker { flex:none; display:flex; align-items:center; gap:8px; min-width:0; height:32px; margin-top:12px; overflow:hidden; border-radius:999px; background:var(--sl-tint); }
-.live { z-index:1; display:flex; flex:none; align-items:center; gap:6px; height:100%; padding:0 8px 0 12px; background:var(--sl-tint); color:#ef5260; font-size:11px; font-weight:650; letter-spacing:.04em; }
+.live { z-index:1; display:flex; flex:none; align-items:center; gap:6px; height:100%; padding:0 8px 0 12px; background:var(--sl-tint); color:var(--sl-danger); font-size:11px; font-weight:650; letter-spacing:.04em; }
 .live i { width:8px; height:8px; border-radius:50%; background:#ef5260; }
 .tickerWindow { min-width:0; flex:1; overflow:hidden; }
 .tickerTrack { display:flex; width:max-content; animation:ticker 76s linear infinite; }
@@ -57,7 +57,7 @@
 .causes { display:flex; flex:3 1 0; min-width:0; min-height:0; flex-direction:column; margin-top:0; }
 .sectionHeading { display:flex; align-items:center; justify-content:space-between; min-height:38px; margin:0 2px 1px; }
 .sectionHeading h2 { margin:0; color:var(--sl-ink); font-size:22px; font-weight:550; line-height:28px; letter-spacing:-.025em; }
-.sectionHeading a { display:inline-flex; align-items:center; min-height:40px; color:#3155dc; font-size:18px; line-height:24px; text-decoration:none; }
+.sectionHeading a { display:inline-flex; align-items:center; min-height:40px; color:var(--sl-primary); font-size:18px; line-height:24px; text-decoration:none; }
 .causeRow { display:flex; flex:1 1 0; align-items:stretch; gap:10px; min-height:132px; margin:-2px -16px -8px; padding:2px 16px 12px; overflow-x:auto; scroll-snap-type:x proximity; scrollbar-width:none; }
 .causeRow::-webkit-scrollbar { display:none; }
 .causeCard { display:flex; flex:none; width:156px; height:100%; flex-direction:column; overflow:hidden; border:1px solid var(--sl-line); border-radius:16px; background:var(--sl-surface); color:var(--sl-ink); box-shadow:var(--sl-card-shadow); scroll-snap-align:start; text-decoration:none; transition:scale .15s ease-out; }
@@ -74,7 +74,7 @@
 .cardBody > strong { display:-webkit-box; min-height:48px; overflow:hidden; color:var(--sl-ink); font-size:16px; font-weight:500; line-height:24px; letter-spacing:-.011em; -webkit-box-orient:vertical; -webkit-line-clamp:2; }
 .progress { display:block; height:4px; margin-top:4px; overflow:hidden; border-radius:99px; background:var(--sl-surface-alt); }
 .progress i { display:block; height:100%; border-radius:inherit; background:#335cff; }
-.raised { margin-top:4px; overflow:hidden; color:#18254a; font-size:14px; font-weight:500; line-height:20px; text-overflow:ellipsis; white-space:nowrap; }
+.raised { margin-top:4px; overflow:hidden; color:var(--sl-ink); font-size:14px; font-weight:500; line-height:20px; text-overflow:ellipsis; white-space:nowrap; }
 .goal { color:var(--sl-sub); font-size:14px; line-height:20px; }
 .tiles { flex:none; display:grid; height:92px; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; margin-top:6px; padding-bottom:2px; }
 .tile { display:flex; min-width:0; min-height:44px; flex-direction:column; align-items:center; justify-content:flex-start; gap:4px; padding:8px 4px; border:0; border-radius:16px; background:var(--sl-tint); color:var(--sl-ink); font:inherit; text-align:center; text-decoration:none; }
@@ -96,7 +96,7 @@
 .featuredProgress,.featuredRow i,.causeTileCopy > span > i { display:block; height:4px; overflow:hidden; border-radius:99px; background:var(--sl-surface-alt); }
 .featuredProgress { margin-top:auto; }
 .featuredProgress i,.featuredRow i b,.causeTileCopy > span > i b { display:block; height:100%; border-radius:inherit; background:#335cff; }
-.featuredMoney { margin-top:2px; color:#18254a; font-size:12px; font-weight:550; line-height:15px; }
+.featuredMoney { margin-top:2px; color:var(--sl-ink); font-size:12px; font-weight:550; line-height:15px; }
 .featuredBody small { overflow:hidden; color:var(--sl-sub); font-size:11px; line-height:14px; text-overflow:ellipsis; white-space:nowrap; }
 .featuredList { display:grid; flex:none; min-height:0; padding:0 12px; overflow:hidden; border:1px solid var(--sl-line); border-radius:16px; background:var(--sl-surface); box-shadow:var(--sl-card-shadow); }
 .featuredRow { display:flex; height:43px; min-width:0; align-items:center; gap:9px; color:var(--sl-ink); text-decoration:none; }
@@ -120,9 +120,9 @@
 .update strong { flex:1; font-size:13px; font-weight:600; }
 .update button { min-height:38px; padding:0 14px; border:0; border-radius:999px; background:#335cff; color:#fff; font:600 12px/18px var(--font-geist-sans), Outfit, system-ui, sans-serif; }
 .update button:last-child { width:36px; padding:0; background:transparent; color:#646b79; font-size:21px; }
-.backdrop { position:absolute; z-index:90; inset:0; display:flex; align-items:flex-end; background:#08101d70; pointer-events:auto; }
-.sheet { display:grid; width:100%; gap:12px; padding:19px 20px max(23px,env(safe-area-inset-bottom,0px)); border-radius:22px 22px 0 0; background:var(--sl-surface); color:var(--sl-ink); box-shadow:0 -8px 28px #07152d30; }
-.sheetHandle { width:36px; height:4px; margin:0 auto 4px; border-radius:999px; background:var(--sl-line); }
+.backdrop { position:absolute; z-index:90; inset:0; display:flex; align-items:flex-end; background:var(--sl-overlay); pointer-events:auto; }
+.sheet { display:grid; width:100%; gap:12px; padding:19px 20px max(23px,env(safe-area-inset-bottom,0px)); border-top:1px solid var(--sl-line); border-radius:22px 22px 0 0; background:var(--sl-surface); color:var(--sl-ink); }
+.sheetHandle { width:36px; height:4px; margin:0 auto 4px; border-radius:999px; background:var(--sl-fill); }
 .sheet > header { display:flex; align-items:center; justify-content:space-between; min-height:32px; }
 .sheet h2 { margin:0; font-size:18px; font-weight:600; line-height:24px; }
 .sheet header button { display:grid; width:36px; height:36px; place-items:center; border:0; border-radius:50%; background:var(--sl-surface-alt); color:var(--sl-sub); }
@@ -200,16 +200,6 @@
 .home[data-fit="short"] .vaultPig img { height:38px; }
 
 :global(html[data-theme="light"]) .home { background:linear-gradient(180deg,#fff,var(--sl-canvas) 360px); }
-
-:global([data-theme="dark"]) .tickerItem strong,
-:global([data-theme="dark"]) .sectionHeading h2,
-:global([data-theme="dark"]) .cardBody > strong,
-:global([data-theme="dark"]) .featuredRow { color:var(--sl-ink); }
-:global([data-theme="dark"]) .sectionHeading a { color:#a9baff; }
-:global([data-theme="dark"]) .live { color:#ffb4bb; }
-:global([data-theme="dark"]) .tile[data-coming-soon] { opacity:1; background:#262626; }
-:global([data-theme="dark"]) .raised,
-:global([data-theme="dark"]) .featuredMoney { color:#d8e0ff; }
 
 @media (prefers-reduced-motion:reduce) { .tickerTrack { animation:none; } .causeCard, .action, .round, .tile, .currency, .liveGuest a { transition:none; } }
 

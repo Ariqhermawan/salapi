@@ -36,7 +36,7 @@ export default function InstallBanner() {
 
   return (
     <div role="region" aria-label={t("install.title")} data-testid="install-banner"
-      className="s-anim-up absolute inset-x-4 top-[calc(8px+env(safe-area-inset-top,0px))] sm:top-[62px] z-40 flex items-center gap-3 rounded-xl border border-[var(--color-hairline)] bg-white p-3 shadow-[0_10px_28px_-10px_rgb(23_23_23/0.22),0_2px_6px_rgb(23_23_23/0.06)]">
+      className="s-anim-up absolute inset-x-4 top-[calc(8px+env(safe-area-inset-top,0px))] sm:top-[62px] z-40 flex items-center gap-3 rounded-xl border border-[var(--sl-line)] bg-[var(--sl-surface)] p-3 shadow-[var(--sl-glass-shadow)]">
       <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-[var(--color-action)]">
         <SalapiMark size={22} c="#fff" />
       </span>

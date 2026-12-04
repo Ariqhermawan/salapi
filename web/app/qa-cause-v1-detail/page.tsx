@@ -63,11 +63,13 @@ export default async function CauseV1DetailQaPage({ searchParams }: {
   if (query.surface === "donate") return <CauseV2DonationScreen campaign={{ ...v2Campaign, paused: query.paused === "1" }} display={v2Display}
     step={query.step === "review" ? "review" : "amount"} initialAmount={query.amount} xlmPriceUsd={0.25} quoteFresh now={now}
     harnessBalance={await harnessSpendingBalance()} />;
-  // Activity fixture: one opted-in donor, one Anonymous donor and one organizer update (the page's read rules are unit-tested).
+  // Activity fixture: one opted-in donor (with their public profile photo), one Anonymous donor and one organizer update
+  // (the page's read rules are unit-tested).
   const v2Activity = query.activity === "1" ? {
     donationsAvailable: true, updatesAvailable: true,
     donations: [
-      { id: "a".repeat(64), transactionHash: "a".repeat(64), donor: "@rina_p", grossStroops: "400000000", amountUsd: "10.00", confirmedAt: "2027-01-15T02:30:00.000Z" },
+      { id: "a".repeat(64), transactionHash: "a".repeat(64), donor: "@rina_p", grossStroops: "400000000", amountUsd: "10.00", confirmedAt: "2027-01-15T02:30:00.000Z",
+        donorPhotoUrl: "/api/public/account-photo/rina_p?v=AAAAAAAAAAAAAAAA" },
       { id: "b".repeat(64), transactionHash: "b".repeat(64), donor: null, grossStroops: "200000000", amountUsd: "5.00", confirmedAt: "2027-01-14T09:10:00.000Z" },
     ],
     updates: [{ id: "00000000-0000-4000-8000-000000000001", title: "First supplies delivered", body: "We bought rice and medicine for the first week.",

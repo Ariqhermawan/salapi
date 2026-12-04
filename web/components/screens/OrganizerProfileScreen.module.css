@@ -46,11 +46,11 @@
 .figures dd :global(.sl-organizer-rating) > svg { width: 18px; height: 18px; margin-right: 4px; color: #f5a524; }
 .figures dd :global(.sl-organizer-rating) > span[aria-hidden]:nth-of-type(2) { margin-left: 4px; color: var(--sl-sub); font-size: 14px; font-weight: 400; line-height: 20px; letter-spacing: 0; }
 
-.tabs, .layout { display: flex; gap: 4px; padding: 4px; border-radius: 10px; background: #ebebeb; }
+.tabs, .layout { display: flex; gap: 4px; padding: 4px; border-radius: 10px; background: var(--sl-fill); }
 .tabs { margin-top: 4px; }
 .tabs button, .layout button { min-height: 36px; border-radius: 6px; color: var(--sl-sub); }
 .tabs button { flex: 1 1 0; min-width: max-content; padding-inline: 4px; white-space: nowrap; font-size: 16px; font-weight: 500; line-height: 24px; }
-.tabs button[aria-selected="true"], .layout button[aria-pressed="true"] { background: var(--sl-surface); color: var(--sl-ink); box-shadow: var(--sl-shadow-sm); }
+.tabs button[aria-selected="true"], .layout button[aria-pressed="true"] { background: var(--sl-base); color: var(--sl-ink); box-shadow: var(--sl-segmented-shadow); }
 .layout { width: fit-content; margin: 0 0 8px auto; }
 .layout button { display: grid; width: 40px; place-items: center; }
 .sectionHeader { margin: 8px 4px 12px; }
@@ -111,7 +111,7 @@
 }
 .totalDialog::backdrop { background: #101a2b66; }
 .totalSheet { display: grid; gap: 12px; padding: 8px 16px calc(16px + env(safe-area-inset-bottom, 0px)); outline: none; }
-.totalHandle { justify-self: center; width: 36px; height: 4px; border-radius: 999px; background: #d1d1d1; }
+.totalHandle { justify-self: center; width: 36px; height: 4px; border-radius: 999px; background: var(--sl-fill); }
 .totalSheet h2 { margin: 0; font-size: 20px; font-weight: 500; line-height: 28px; }
 .totalSheet p { margin: 0; color: var(--sl-sub); font-size: 14px; line-height: 20px; }
 .totalCard { padding: 4px 20px; border: 1px solid var(--sl-line); border-radius: 20px; background: var(--sl-surface); box-shadow: var(--sl-card-shadow); }
@@ -135,5 +135,5 @@
 .leadFigure dt button:active, .emptyAction:active { scale: .96; }
 .slide > *:active { scale: .98; }
 .totalRows a:active { opacity: .7; }
-@media (hover: hover) and (pointer: fine) { .donate:hover, .flag:hover:not(:disabled), .emptyAction:hover { background: #f7f7f7; } }
+@media (hover: hover) and (pointer: fine) { .donate:hover, .flag:hover:not(:disabled), .emptyAction:hover { background: var(--sl-surface-alt); } }
 @media (prefers-reduced-motion: reduce) { .follow, .donate, .flag, .tabs button, .layout button, .dots button, .leadFigure dt button, .emptyAction, .slide > *, .totalRows a { transition: none; } }

@@ -14,13 +14,13 @@
 .stageList,.steps { display:grid; gap:8px; margin:12px 0 0; padding:0; list-style:none; }
 .stageRow { display:grid; grid-template-columns:24px minmax(0,1fr) auto; align-items:center; gap:10px; min-width:0; padding:10px; border:1px solid var(--sl-line); border-radius:14px; }
 .stageRow[data-current="true"] { border-color:var(--sl-primary); }
-.number { display:grid; width:22px; height:22px; place-items:center; border-radius:50%; background:var(--sl-tint); color:var(--sl-primary); font-size:12px; }
+.number { display:grid; width:22px; height:22px; place-items:center; border-radius:50%; background:var(--sl-tint); color:var(--sl-primary-ink); font-size:12px; }
 .stageCopy { display:grid; min-width:0; gap:4px; }
 .stageCopy strong { overflow:hidden; font-size:13px; font-weight:600; text-overflow:ellipsis; white-space:nowrap; }
 .stageCopy small { color:var(--sl-sub); font-size:11px; line-height:16px; }
 .chip { flex:none; padding:4px 9px; border-radius:999px; background:var(--sl-surface-alt); color:var(--sl-sub); font-size:11px; white-space:nowrap; }
 .chip[data-tone="success"] { background:var(--sl-success-tint); color:var(--sl-success); }
-.chip[data-tone="active"] { background:var(--sl-tint); color:var(--sl-primary); }
+.chip[data-tone="active"] { background:var(--sl-tint); color:var(--sl-primary-ink); }
 .step { display:flex; align-items:center; justify-content:space-between; gap:10px; min-height:48px; padding:10px 14px; border:1px solid var(--sl-line); border-radius:14px; }
 .stepCopy { display:grid; min-width:0; gap:3px; }
 .stepCopy strong { font-size:13px; font-weight:550; }

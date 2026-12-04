@@ -2,14 +2,13 @@
 
 import { useLayoutEffect } from "react";
 
-/** Salapi v4.2 ships in Light mode at every viewport size. */
+/** The landing page embeds the app in an iframe (`iframe.live-app`): inside its desktop handset the app draws the
+ *  handset's status bar, home indicator and lifted tab bar; full screen on a phone it draws none. The look itself is
+ *  the person's choice on <html> (lib/ui/theme.ts), the same inside the handset as anywhere else. */
 export default function ResponsiveFrameTheme() {
   useLayoutEffect(() => {
-    const frame = document.querySelector<HTMLElement>(".sl-app-frame-preview");
-    if (!frame) return;
     const parentFrame = window.frameElement;
     const landingEmbed = parentFrame?.tagName === "IFRAME" && parentFrame.classList.contains("live-app");
-    frame.setAttribute("data-theme", "light");
     if (!landingEmbed) return;
 
     // The desktop handset is also 390px wide inside the iframe.

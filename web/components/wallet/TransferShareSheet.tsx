@@ -22,7 +22,7 @@ export default function TransferShareSheet({ open, onClose, direction, amount, n
   amount: string;
   /** The other person's @username; anything else is left out of the poster and the words. */
   name: string | null;
-  /** Only the photo the receipt already shows (the owner's consent); otherwise the initials are drawn. */
+  /** Only the profile photo the receipt already shows; otherwise the initials are drawn. */
   photoUrl: string | null;
   at: string | number;
 }) {

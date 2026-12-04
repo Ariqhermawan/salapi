@@ -22,7 +22,8 @@ import { demoAmountMinor, nextDemoPaymentStatus } from "../lib/provider-demo.ts"
 import * as paymentChannels from "../lib/payment-channels.ts";
 import { paymentChannelText } from "../lib/i18n/payment-channels.ts";
 import { requireWalletState } from "../lib/wallet-state.ts";
-import { DEFAULT_THEME_CHOICE, THEME_CHOICES, readThemeChoice, saveThemeChoice, themeChoiceName } from "../lib/ui/theme.ts";
+import { THEME_CHOICES, themeChoiceName } from "../lib/ui/theme.ts";
+import { setThemeChoice, useThemeChoice } from "../lib/ui/theme-store.ts";
 import { accountParityCopy } from "../lib/i18n/account-parity.ts";
 import { walletUiModules } from "./wallet-ui-test-stubs.mts";
 import { walletCopy } from "../lib/i18n/wallet-parity.ts";
@@ -94,7 +95,8 @@ function render(name: ScreenName, locale: Locale, preview = true, props: Record<
       if (["./PrototypeTopUpScreen", "./PrototypeTopUpFlowScreen", "./PrototypeWithdrawScreen", "./UsdcWithdrawScreen"].includes(dependency)) return { default: () => React.createElement("span", null, dependency.slice(2)) };
       if (dependency === "@/lib/i18n/config") return { LOCALES, LOCALE_META };
       if (dependency === "@/lib/ui/currency") return { CURRENCY, localAmount, formatLocalAmount, pesoFromLocal };
-      if (dependency === "@/lib/ui/theme") return { DEFAULT_THEME_CHOICE, THEME_CHOICES, readThemeChoice, saveThemeChoice, themeChoiceName };
+      if (dependency === "@/lib/ui/theme") return { THEME_CHOICES, themeChoiceName };
+      if (dependency === "@/lib/ui/theme-store") return { setThemeChoice, useThemeChoice };
       if (dependency === "@/lib/wallet-state") return { requireWalletState };
       if (dependency === "@/lib/ui/useGoBack") return { useGoBack: () => forbidden };
       if (dependency === "@/lib/ui/useExitFlow") return { useExitFlow: () => forbidden };
@@ -158,7 +160,7 @@ for (const locale of LOCALES) {
     const settings = render("SettingsScreen", locale);
     assert.ok(settings.includes(`@${PREVIEW_WALLET.handle}`));
     for (const key of ["accountDetails", "fundraising", "yourCauses", "helpCenter", "sendFeedback", "feedbackDescription", "privacy", "terms", "checkForUpdates"] as const) assert.ok(settings.includes(c[key]), key);
-    assert.ok(!settings.includes(c.darkMode), "the dark-mode control stays hidden during the contrast audit");
+    assert.ok(!settings.includes(c.darkMode), "the look is picked on Appearance, never by a dark-mode switch");
     assert.ok(!settings.includes('role="switch"'), "Preferences exposes no theme switch");
     const signedOutSettings = render("SettingsScreen", locale, false);
     assert.ok(signedOutSettings.includes(c.profileLoading));
@@ -170,10 +172,12 @@ for (const locale of LOCALES) {
     assert.ok(settings.includes(c.appearance) && settings.includes(c.themeLight), "You lists Appearance with the appearance in effect");
     const appearance = render("AppearancePickerScreen", locale);
     // renderToStaticMarkup escapes the apostrophes these sentences contain.
-    for (const key of ["appearance", "themeDevice", "themeDeviceSub", "themeLight", "themeDark", "themeUnavailableNote"] as const) assert.ok(appearance.includes(c[key].replaceAll("'", "&#x27;")), key);
-    assert.equal([...appearance.matchAll(/<button/g)].length, 1, "only Light is selectable while the contrast audit is open");
-    assert.match(appearance, /role="radio" aria-checked="true"/);
-    assert.equal(appearance.split(c.notAvailable).length - 1, 2, "Device and Dark are both marked not available");
+    for (const key of ["appearance", "themeDevice", "themeDeviceSub", "themeLight", "themeDark"] as const) assert.ok(appearance.includes(c[key].replaceAll("'", "&#x27;")), key);
+    assert.equal([...appearance.matchAll(/<button[^>]*role="radio"/g)].length, 3, "Device, Light and Dark can all be picked");
+    // Server render and hydration show the default, Light, as chosen; the kept choice follows after hydration.
+    assert.match(appearance, /role="radio" aria-checked="true"[^>]*data-theme-option="light"/);
+    assert.equal([...appearance.matchAll(/aria-checked="true"/g)].length, 1);
+    assert.ok(!appearance.includes(c.notAvailable), "no look is marked not available");
     const languages = render("LanguagePickerScreen", locale);
     for (const language of LOCALES) assert.ok(languages.includes(accountLanguageName(locale, language)));
     const currencies = render("CurrencyPickerScreen", locale);

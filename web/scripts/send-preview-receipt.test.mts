@@ -92,6 +92,7 @@ function setup(options: { preview?: boolean; storageUnavailable?: boolean } = {}
       if (name === "@/lib/i18n/revamp-money") return revampMoney;
       if (name === "@/lib/recipient-review") return recipientReview;
       if (name === "@/components/AccountAvatar") return { default: "AccountAvatar" };
+      if (name === "@/lib/ui/usePublicAccountPhotos") return { usePublicAccountPhotos: () => new Map() };
       if (name === "@/components/useAccountPhoto") return { useAccountPhoto: () => ({ profile: null }) };
       if (name === "react") return {
         useState(initial: unknown) {

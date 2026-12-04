@@ -3,6 +3,7 @@ import test from "node:test";
 import {
   HOME_TICKER_CAUSES, homeCauseHref, homeCausePicks, homeCauseProgress, homePickCategories, homeTickerCauses, openHomeCauses,
   parseHomeRecentDonations, readHomeCausePages, readHomeListedCauses, readHomeRecentDonations, readPublicHomeCauses, type HomeCause,
+  withOrganizerRatings,
 } from "../lib/home-campaigns.ts";
 
 const now = 2_000_000;
@@ -206,4 +207,22 @@ test("a Cause v2 catalog row's donations, if ever sent, pass the same check as C
   } finally {
     globalThis.fetch = originalFetch;
   }
+});
+
+test("the peek's organizer row carries the organizer's rating over all of their causes, as Causes cards do", async () => {
+  const organizer = `G${"B".repeat(55)}`, other = `G${"C".repeat(55)}`;
+  const row = (id: string, wallet: string, ratings: unknown) => ({ ...cause(id), creatorWallet: wallet, creatorUsername: "readers_club",
+    location: "Jakarta, ID", ratings });
+  const catalog = await readHomeCausePages(async () => page([
+    row("3", organizer, { count: 3, sum: 12 }), row("2", organizer, { count: 1, sum: 4 }), row("1", other, { count: 0, sum: 0 }),
+    row("4", other, { count: -1, sum: 2 }) as never,
+  ] as HomeCause[], null));
+  const rated = withOrganizerRatings(catalog.causes);
+  assert.deepEqual(rated.map(item => item.organizer), [
+    { wallet: organizer, handle: "readers_club", place: "Jakarta, ID", rating: { count: 4, figure: "4.0" } },
+    { wallet: organizer, handle: "readers_club", place: "Jakarta, ID", rating: { count: 4, figure: "4.0" } },
+    { wallet: other, handle: "readers_club", place: "Jakarta, ID", rating: { count: 0, figure: null } },
+    { wallet: other, handle: "readers_club", place: "Jakarta, ID", rating: { count: 0, figure: null } },
+  ]);
+  assert.ok(rated.every(item => !("ratings" in (item.organizer ?? {}))), "only the summed rating reaches the screen");
 });

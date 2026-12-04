@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import type { PublicCauseOrganizer } from "@/lib/cause-organizer";
+import { publicAccountPhotoUrl } from "@/lib/public-account-photo";
 
 export function usePublicCauseOrganizer(wallet: string | null, scope: "summary" | "profile" = "summary", attempt = 0) {
   const [result, setResult] = useState<{ key: string; organizer: PublicCauseOrganizer } | null>(null);
@@ -13,7 +14,8 @@ export function usePublicCauseOrganizer(wallet: string | null, scope: "summary" 
       .then(async response => {
         if (!response.ok) throw new Error("Organizer could not be loaded.");
         const organizer = await response.json() as PublicCauseOrganizer;
-        if (!controller.signal.aborted) setResult({ key, organizer });
+        // Only the exact public photo URL for this organizer's wallet is ever shown.
+        if (!controller.signal.aborted) setResult({ key, organizer: { ...organizer, photoUrl: publicAccountPhotoUrl(organizer.photoUrl, wallet) } });
       }).catch(() => {
         if (!controller.signal.aborted) setResult({ key, organizer: { handle: null, rating: null, profile: null } });
       });

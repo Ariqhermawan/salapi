@@ -4,22 +4,23 @@
 .intro { margin: 0 0 12px; color: var(--sl-sub); font-size: 16px; line-height: 24px; letter-spacing: -.011em; }
 .kinds { display: flex; align-items: center; gap: 6px; overflow-x: auto; scrollbar-width: none; }
 .kinds::-webkit-scrollbar { display: none; }
-.kindBack { display: grid; flex: none; width: 32px; height: 32px; place-items: center; border: 0; border-radius: 999px; background: #f7f7f7; color: var(--sl-sub); cursor: pointer; transition: scale 150ms ease-out; }
-.kind { flex: none; height: 32px; padding: 0 12px; border: 0; border-radius: 999px; background: #f7f7f7; color: var(--sl-sub); font-size: 13px; font-weight: 500; white-space: nowrap; cursor: pointer; transition: background-color 150ms ease-out, color 150ms ease-out, scale 150ms ease-out; }
-.kind[aria-selected='true'] { background: var(--sl-primary); color: #fff; }
+.kindBack { display: grid; flex: none; width: 32px; height: 32px; place-items: center; border: 0; border-radius: 999px; background: var(--sl-surface-alt); color: var(--sl-sub); cursor: pointer; transition: scale 150ms ease-out; }
+.kind { flex: none; height: 32px; padding: 0 12px; border: 0; border-radius: 999px; background: var(--sl-surface-alt); color: var(--sl-sub); font-size: 13px; font-weight: 500; white-space: nowrap; cursor: pointer; transition: background-color 150ms ease-out, color 150ms ease-out, scale 150ms ease-out; }
+/* White on the Light blue in both themes: Dark's lighter --sl-primary would hold white at 3.5:1 only. */
+.kind[aria-selected='true'] { background: #335cff; color: #fff; }
 .kind:active, .kindBack:active { scale: .96; }
 .stars { display: flex; justify-content: center; gap: 4px; margin-top: 12px; }
-.stars > button { display: grid; width: 48px; height: 48px; place-items: center; border: 0; background: none; color: #ebebeb; cursor: pointer; transition: color 150ms ease-out, scale 150ms ease-out; }
+.stars > button { display: grid; width: 48px; height: 48px; place-items: center; border: 0; background: none; color: var(--sl-fill); cursor: pointer; transition: color 150ms ease-out, scale 150ms ease-out; }
 .stars > button[data-on='true'] { color: #f5a524; }
 .stars > button:active { scale: .92; }
 .word { margin: 4px 0 0; text-align: center; font-size: 16px; font-weight: 500; line-height: 24px; letter-spacing: -.011em; }
 .label { display: block; margin: 12px 0 6px; font-size: 16px; font-weight: 500; line-height: 24px; letter-spacing: -.011em; }
 .textarea { display: block; width: 100%; height: 132px; padding: 10px 12px; border: 1px solid var(--sl-line); border-radius: 10px; outline: none; background: var(--sl-surface); color: var(--sl-ink); resize: none; font: 400 16px/24px var(--font-geist-sans), system-ui, sans-serif; letter-spacing: -.011em; transition: border-color 150ms ease, box-shadow 150ms ease; }
 .textareaShort { height: 88px; }
-.textarea::placeholder { color: #a3a3a3; }
-.textarea:focus-visible { border-color: var(--sl-primary); box-shadow: 0 0 0 3px #476cff1a; }
+.textarea::placeholder { color: var(--sl-soft); }
+.textarea:focus-visible { border-color: var(--sl-primary); box-shadow: 0 0 0 3px var(--sl-primary-10); }
 .count { margin: 4px 0 0; color: var(--sl-sub); font-size: 14px; line-height: 20px; text-align: right; font-variant-numeric: tabular-nums; }
-.tech { margin-top: 12px; padding: 10px 12px; border-radius: 12px; background: #f7f7f7; font-size: 14px; line-height: 20px; }
+.tech { margin-top: 12px; padding: 10px 12px; border-radius: 12px; background: var(--sl-surface-alt); font-size: 14px; line-height: 20px; }
 .tech > summary { color: var(--sl-sub); cursor: pointer; }
 .tech > dl { display: grid; gap: 4px; margin: 8px 0 0; font-variant-numeric: tabular-nums; }
 .tech > dl > div { display: flex; justify-content: space-between; gap: 12px; }

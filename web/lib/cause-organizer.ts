@@ -16,4 +16,6 @@ export type PublicCauseOrganizer = {
   handle: string | null;
   rating: { figure: string | null; count: number } | null;
   profile?: { partial: boolean; now: string; causes: OrganizerCause[]; reviews: OrganizerReview[] | null } | null;
+  /** The organizer's public profile photo (`/api/public/account-photo/<wallet>?v=…`), or null for initials. */
+  photoUrl?: string | null;
 };

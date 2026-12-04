@@ -9,7 +9,7 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   RiAtLine, RiBookmarkLine, RiContrast2Line, RiFeedbackLine, RiFileList3Line, RiHandHeartLine, RiLockLine,
-  RiMoneyDollarCircleLine, RiNotification3Line, RiQuestionLine, RiShieldKeyholeLine, RiTranslate2, RiUser3Line, RiUserAddLine,
+  RiMoneyDollarCircleLine, RiNotification3Line, RiPencilFill, RiQuestionLine, RiShieldKeyholeLine, RiTranslate2, RiUser3Line, RiUserAddLine,
 } from "@remixicon/react";
 import { CopySimple } from "@phosphor-icons/react/dist/csr/CopySimple";
 import type { ReactNode } from "react";
@@ -28,8 +28,10 @@ import { accountPhotoCopy } from "@/lib/i18n/account-photo";
 import { campaignDiscoveryCopy } from "@/lib/i18n/revamp-campaign-discovery";
 import { CURRENCY } from "@/lib/ui/currency";
 import { isLocalPreview, PREVIEW_WALLET } from "@/lib/local-preview";
-import { DEFAULT_THEME_CHOICE, themeChoiceName } from "@/lib/ui/theme";
+import { themeChoiceName } from "@/lib/ui/theme";
+import { useThemeChoice } from "@/lib/ui/theme-store";
 import AccountAvatar from "@/components/AccountAvatar";
+import AccountPhotoEditor from "@/components/AccountPhotoEditor";
 import { useAccountPhoto } from "@/components/useAccountPhoto";
 import {
   T,
@@ -109,10 +111,12 @@ export default function SettingsScreen({ version }: { version?: string } = {}) {
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const update = useAppUpdate();
   const [leaving, setLeaving] = useState(false);
+  const [photoOpen, setPhotoOpen] = useState(false);
   const signOutInFlight = useRef(false);
   const photo = useAccountPhoto(() => signOutInFlight.current);
   const counts = useAccountCounts(photo.profile?.ownerId ?? null);
   const [toast, showToast] = useToast();
+  const theme = useThemeChoice();
 
   useEffect(() => {
     let active = true;
@@ -223,6 +227,7 @@ export default function SettingsScreen({ version }: { version?: string } = {}) {
   const avatarName = name ?? supaEmail ?? c.guestAccount;
   const avatarPhoto = signedIn && supaEmail && photo.status === "ready" && photo.profile?.email === supaEmail
     ? photo.profile.photoUrl : null;
+  const photoEditable = !isLocalPreview && signedIn && Boolean(supaEmail) && photo.status === "ready" && photo.profile?.email === supaEmail;
   const shortAddr = addr ? `${addr.slice(0, 4)}…${addr.slice(-4)}` : "-";
   async function copyAddress() {
     if (!addr) return;
@@ -236,7 +241,7 @@ export default function SettingsScreen({ version }: { version?: string } = {}) {
     }
   }
   const quiet = (text: string) => <span className={styles.preferenceValue}>{text}</span>;
-  const chevron = Ico.chev({ size: 20, c: "#a3a3a3" });
+  const chevron = Ico.chev({ size: 20, c: "var(--sl-soft)" });
   const count = (value: number | null) => signedIn && value !== null ? quiet(value > 0 ? String(value) : c.noneYet) : null;
 
   return (
@@ -247,7 +252,14 @@ export default function SettingsScreen({ version }: { version?: string } = {}) {
       {loadError ? <p role="alert" className={styles.loadError}>{c[loadError]}</p> : null}
 
       <section className={styles.profile} data-profile-state={profileStatus} aria-busy={profileStatus === "loading"} aria-label={c.accountDetails}>
-        {profileStatus === "loading" || profileStatus === "error"
+        {/* Tapping the photo changes it (the edit badge says so). Only a verified account photo can be edited, and that
+            does not wait for the username registry: a registry outage never locks the photo everyone sees. */}
+        {photoEditable ? <button type="button" className={styles.avatarButton} aria-haspopup="dialog"
+            aria-label={accountPhotoCopy(locale).edit} onClick={() => setPhotoOpen(true)} disabled={signOutPending} data-testid="you-photo-edit">
+            <AccountAvatar name={avatarName} photoUrl={avatarPhoto} size={44} alt={accountPhotoCopy(locale).alt} />
+            <span className={styles.avatarBadge} aria-hidden="true"><RiPencilFill size={11} /></span>
+          </button>
+          : profileStatus === "loading" || profileStatus === "error"
           ? <span className={styles.profileAvatarPlaceholder} aria-hidden="true" />
           : signedIn ? <AccountAvatar name={avatarName} photoUrl={avatarPhoto} size={44} alt={accountPhotoCopy(locale).alt} />
             // A guest has no name to take a letter from, so it is a person mark, never an invented initial (You57).
@@ -329,8 +341,8 @@ export default function SettingsScreen({ version }: { version?: string } = {}) {
             icon={<RiContrast2Line size={20} aria-hidden="true" />}
             title={c.appearance}
             onClick={() => router.push("/settings/appearance")}
-            // Light is the only appearance this build offers; see lib/ui/theme.ts.
-            trailing={<>{quiet(c[themeChoiceName(DEFAULT_THEME_CHOICE)])}{chevron}</>}
+            // The look in effect (lib/ui/theme.ts): Device, Light or Dark.
+            trailing={<>{quiet(c[themeChoiceName(theme.choice)])}{chevron}</>}
           />
           <SettingRow
             icon={<RiNotification3Line size={20} aria-hidden="true" />}
@@ -400,6 +412,9 @@ export default function SettingsScreen({ version }: { version?: string } = {}) {
 
       <footer className={styles.footer}><span className={styles.version}>{`Salapi ${version ?? "4.2.0"}`}</span></footer>
 
+      <BottomSheet open={photoOpen && photoEditable} onClose={() => setPhotoOpen(false)} title={accountPhotoCopy(locale).title} closeLabel={accountPhotoCopy(locale).cancel}>
+        <AccountPhotoEditor photo={photo} name={avatarName} />
+      </BottomSheet>
       <BottomSheet open={leaving} onClose={closeSignOut} title={p.signOutQuestion} closeLabel={p.cancel}>
         <div className={styles.signOutActions}>
           <button type="button" className={styles.signOutConfirm} onClick={signOut} disabled={signOutPending} aria-busy={signOutPending}>{signOutPending ? c.signingOut : t("settings.signOut")}</button>

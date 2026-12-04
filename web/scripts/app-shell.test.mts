@@ -85,7 +85,9 @@ test("the shell mounts the offline screen, the update strip and the top fade in 
   assert.match(shell, /Still offline\. Check your connection\./);
   assert.match(shell, /pathname === "\/app" \|\| pathname === "\/"/, "the update strip shows on Home only");
   const css = read("../app/globals.css");
-  assert.match(css, /\.sl-tabbar \{[^}]*background:#ffffffd9/, "the tab bar's glass has its 85% tint");
+  assert.match(css, /\.sl-tabbar \{[^}]*background:var\(--sl-nav-fill\)/, "the tab bar's glass has its tint");
+  assert.match(css, /--sl-nav-fill: #ffffffd9;/, "85% white in Light");
+  assert.match(css, /--sl-nav-fill: #1c1c1ce0;/, "the card colour at 88% in Dark");
   // Hover only where a pointer hovers (DESIGN.md "Motion").
   const outside = css.replace(/@media \(hover:hover\) and \(pointer:fine\) \{[\s\S]*?\n\}/g, "").replace(/@media \(hover: hover\) and \(pointer: fine\) \{[\s\S]*?\n  \}/g, "");
   assert.doesNotMatch(outside, /:hover/);

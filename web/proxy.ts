@@ -19,6 +19,8 @@
 // same-origin-allow-popups so its popup can report back. Every other page, the
 // admin host, and every page when the variable is unset, keep today's policy.
 //
+// The public account photo routes (/api/public/account-photo/<key>, /api/public/account-photos) skip both jobs.
+//
 // CSP is applied conditionally (shouldSetCsp): NOT to /landing (a static file in
 // public/ whose two inline scripts cannot be nonced — it keeps the 'unsafe-inline'
 // CSP from next.config.ts), NOT to /api (no HTML), and NOT to static assets.
@@ -99,6 +101,9 @@ export async function proxy(request: NextRequest) {
     && request.nextUrl.pathname === "/"
     && adminRoute !== "admin";
   if (/^\/landing(?:\/|$)/.test(request.nextUrl.pathname) || isProductionLandingRoot) return NextResponse.next();
+  // Public account photos (the image and the batch lookup) read no cookie and render no HTML: no session refresh (an
+  // Auth round trip in front of every avatar, even one the edge has cached) and no CSP.
+  if (/^\/api\/public\/account-photo(?:s$|\/)/.test(request.nextUrl.pathname)) return NextResponse.next();
 
   const wantsCsp = shouldSetCsp(request.nextUrl.pathname);
   const googleSignIn = wantsCsp && googleSignInPage(request.nextUrl.pathname, isAdminHost(hostHeaderName(request.headers.get("host"))));
