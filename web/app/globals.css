@@ -14,7 +14,7 @@
 .sl-state-enter:has([aria-modal="true"]){animation:none}
 @keyframes sl-section-in{from{opacity:.6}to{opacity:1}}
 .sl-success-feedback{position:absolute;left:14px;right:14px;bottom:110px;z-index:70;filter:drop-shadow(0 8px 16px #102b5120)}
-.sl-success-feedback>button{position:absolute;right:0;top:0;min-width:44px;min-height:44px;border:0;border-radius:12px;background:transparent;color:#115d4c;font-size:22px;cursor:pointer}
+.sl-success-feedback>button{position:absolute;right:0;top:0;min-width:44px;min-height:44px;border:0;border-radius:12px;background:transparent;color:color-mix(in srgb,var(--sl-success) 45%,var(--sl-ink));font-size:22px;cursor:pointer}
 .sl-success-feedback>div{padding-right:44px}
 html[data-local-preview="true"] .sl-appbar-row{justify-content:flex-start!important;gap:8px}
 html[data-local-preview="true"] .sl-appbar-title{flex:1;text-align:left}
@@ -191,6 +191,9 @@ html[data-local-preview="true"] .sl-appbar-trailing{margin-left:auto}
 [data-theme="dark"] img[src*="empty-search.png"] { content: url("/illustrations/empty-search-dark.png"); }
 [data-theme="dark"] img[src*="empty-updates.png"] { content: url("/illustrations/empty-updates-dark.png"); }
 [data-theme="dark"] img[src*="empty-wallet.png"] { content: url("/illustrations/empty-wallet-dark.png"); }
+/* Stellar's attribution (components/ui/brand.tsx) is black on light and white on dark, per Stellar's brand guidelines:
+   under Dark the official white lockup takes the black one's place, unmodified. */
+[data-theme="dark"] img[src="/stellar.png"] { content: url("/stellar-white.png"); }
 /* A theme switch should not fire every colour transition on the page (source index.css; lib/ui/theme.ts). */
 [data-switching] *, [data-switching] *::before, [data-switching] *::after { transition: none !important; }
 @layer base {

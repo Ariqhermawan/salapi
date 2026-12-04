@@ -237,7 +237,7 @@ export default function SettingsScreen({ version }: { version?: string } = {}) {
     }
   }
   const quiet = (text: string) => <span className={styles.preferenceValue}>{text}</span>;
-  const chevron = Ico.chev({ size: 20, c: "#a3a3a3" });
+  const chevron = Ico.chev({ size: 20, c: "var(--sl-soft)" });
   const count = (value: number | null) => signedIn && value !== null ? quiet(value > 0 ? String(value) : c.noneYet) : null;
 
   return (

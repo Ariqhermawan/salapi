@@ -49,7 +49,7 @@ export function IconButton({ children, onClick, size = 40, ariaLabel }: { childr
   // never fails on an icon-only button; screens should pass a more
   // descriptive label (back / activity / settings / etc) when available.
   return (
-      <button onClick={onClick} aria-label={ariaLabel ?? "button"} style={{ width: size, height: size, borderRadius: size / 2, border: "1px solid var(--sl-glass-line)", background: "var(--sl-glass-fill)", color: T.ink, boxShadow: "inset 0 1px 0 var(--sl-glass-rim, #ffffff29), 0 1px 2px rgba(14,18,27,.06), 0 4px 12px -4px rgba(14,18,27,.12)", display: "inline-flex", alignItems: "center", justifyContent: "center" }}>
+      <button onClick={onClick} aria-label={ariaLabel ?? "button"} style={{ width: size, height: size, borderRadius: size / 2, border: "1px solid var(--sl-glass-hair)", background: "var(--sl-glass-fill)", color: T.ink, boxShadow: "inset 0 1px 0 var(--sl-glass-rim), 0 1px 2px rgba(14,18,27,.06), 0 4px 12px -4px rgba(14,18,27,.12)", display: "inline-flex", alignItems: "center", justifyContent: "center" }}>
       {children}
     </button>
   );
@@ -78,11 +78,11 @@ export function Btn({ children, type = "button", kind = "primary", size = "lg", 
   const h = size === "lg" ? 52 : size === "md" ? 44 : 36;
   const fs = size === "lg" ? 16 : size === "md" ? 15 : 14;
   const kinds: Record<BtnKind, CSSProperties> = {
-    primary: { background: "linear-gradient(180deg, #2547d0, #4d82ff)", color: "#fff", boxShadow: "0 6px 14px -4px rgba(37,71,208,.5)" },
+    primary: { background: "linear-gradient(180deg, var(--sl-grad-top), var(--sl-grad-bottom))", color: "#fff", boxShadow: "0 6px 14px -4px rgba(37,71,208,.5)" },
     secondary: { background: T.surface, color: T.ink, boxShadow: "inset 0 0 0 1px " + T.hairline },
     ghost: { background: "transparent", color: T.ink },
     success: { background: T.moneyIn, color: "#fff" },
-    danger: { background: T.danger, color: "#fff" },
+    danger: { background: T.danger, color: "var(--sl-on-danger)" },
     quiet: { background: T.actionTint, color: T.action },
   };
   return (
@@ -203,7 +203,7 @@ export function Money({
 
 export function Progress({ pct = 0, h = 6, color = T.action }: { pct?: number; h?: number; color?: string }) {
   return (
-    <div style={{ height: h, width: "100%", background: T.hairline, borderRadius: 99, overflow: "hidden" }}>
+    <div style={{ height: h, width: "100%", background: "var(--sl-fill)", borderRadius: 99, overflow: "hidden" }}>
       <div style={{ width: Math.min(100, Math.max(0, pct)) + "%", height: "100%", background: color, borderRadius: 99, transition: "width .4s cubic-bezier(.2,.7,.3,1)" }} />
     </div>
   );
@@ -212,7 +212,7 @@ export function Progress({ pct = 0, h = 6, color = T.action }: { pct?: number; h
 type ChipKind = "neutral" | "success" | "action" | "warn";
 export function Chip({ children, kind = "neutral", size = "md", leading }: { children: ReactNode; kind?: ChipKind; size?: "sm" | "md"; leading?: ReactNode }) {
   const map: Record<ChipKind, { bg: string; fg: string }> = {
-    neutral: { bg: T.hairline, fg: T.ink },
+    neutral: { bg: "var(--sl-fill)", fg: T.ink },
     success: { bg: T.moneyInTint, fg: T.moneyIn },
     action: { bg: T.actionTint, fg: T.action },
     warn: { bg: T.warnTint, fg: T.warn },
@@ -228,7 +228,7 @@ export function Chip({ children, kind = "neutral", size = "md", leading }: { chi
 export function SheetHandle() {
   return (
     <div style={{ display: "flex", justifyContent: "center", padding: "8px 0 4px" }}>
-      <div style={{ width: 36, height: 4, borderRadius: 99, background: "#D5D9E2" }} />
+      <div style={{ width: 36, height: 4, borderRadius: 99, background: "var(--sl-fill)" }} />
     </div>
   );
 }

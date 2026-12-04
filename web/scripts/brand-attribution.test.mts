@@ -57,7 +57,8 @@ test("desktop marketing footer reuses shared Stellar attribution instead of enla
   const tree = exports.default();
   const footer = nodes(tree).find(element => element.type === "footer")!;
   const brand = nodes(footer).find(element => element.type === "PoweredByStellar")!;
-  assert.equal(brand.props.c, "#171717");
+  assert.equal(brand.props.c, "var(--sl-ink)", "the footer's words follow the theme");
+  assert.match(source("../app/globals.css"), /\[data-theme="dark"\] img\[src="\/stellar\.png"\] \{ content: url\("\/stellar-white\.png"\); \}/, "Dark shows Stellar's white lockup");
   assert.equal(nodes(footer).some(element => element.type === "Image"), false);
   assert.doesNotMatch(source("../app/globals.css"), /\.sl-marketing-footer\s+img\s*\{/);
   assert.equal((source("../components/MarketingAside.tsx").match(/Powered by/g) ?? []).length, 0);
