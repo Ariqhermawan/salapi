@@ -26,6 +26,7 @@ function loadProxy(url: string, mode = "production", googleClientId = "", auth?:
       if (name === "@/lib/local-preview") return { isLocalPreview: !auth };
       if (name === "@/lib/admin-host") return adminHost;
       if (name === "@/lib/auth/google-identity") return { googleWebClientId: () => googleClientId };
+      if (name === "@/lib/auth/google-own-domain") return { GOOGLE_CALLBACK_PATH: "/auth/google/callback" };
       throw new Error("Unexpected proxy dependency: " + name);
     },
   });
@@ -128,6 +129,15 @@ test("on-page Google sign-in adds exactly the GIS sources and popup-safe COOP to
     assert.equal(directive(csp, "img-src"), "img-src 'self' data: blob: https://googleusercontent.com https://*.googleusercontent.com https://project-id.supabase.co");
     assert.doesNotMatch(csp, /unsafe-eval|accounts\.google\.com(?!\/gsi\/)/);
     assert.equal(response.headers.get("Cross-Origin-Opener-Policy"), "same-origin-allow-popups");
+  }
+  // Salapi's own Google popup returns to /auth/google/callback from accounts.google.com: the same policy, but no COOP,
+  // so the popup keeps its opener.
+  const callback = await proxy(request("/auth/google/callback"));
+  assert.equal(callback.headers.get("Content-Security-Policy"), callback.request.headers.get("Content-Security-Policy"));
+  assert.match(directive(callback.headers.get("Content-Security-Policy")!, "script-src"), /^script-src 'self' 'nonce-[^']+' 'strict-dynamic' https:\/\/accounts\.google\.com\/gsi\/client$/);
+  assert.equal(callback.headers.get("Cross-Origin-Opener-Policy"), null);
+  for (const path of ["/auth/google/callbackx", "/auth/google", "/auth/callback"]) {
+    assert.equal((await proxy(request(path))).headers.get("Cross-Origin-Opener-Policy"), "same-origin-allow-popups", path);
   }
   // KYC keeps its Sumsub frame and adds Google's.
   assert.match((await proxy(request("/you/kyc-tier"))).headers.get("Content-Security-Policy")!, /frame-src https:\/\/api\.sumsub\.com https:\/\/accounts\.google\.com\/gsi\/;/);

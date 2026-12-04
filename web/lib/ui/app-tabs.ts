@@ -20,7 +20,7 @@ const TASK_FLOW = new RegExp([
   // A receipt pins "Done" and "Share" (source review of 2026-11-16, comments 35 to 37).
   String.raw`^\/(?:vaults\/sample\/(?:state\/[^/]+\/)?)?activity\/[^/]+$`,
   // Live names for the same screens, and the pre-auth and standalone pages that have no app nav.
-  String.raw`^\/(?:onboarding|offline|docs|you\/kyc-tier|you\/heard|wallet\/setup|cause-v1|cause-v2|qa-cause-v1-detail|qa-cause-v1-donation)(?:\/|$)`,
+  String.raw`^\/(?:onboarding|offline|docs|you\/kyc-tier|you\/heard|wallet\/setup|cause-v1|cause-v2|qa-cause-v1-detail|qa-cause-v1-donation|auth\/google)(?:\/|$)`,
   String.raw`^\/arisan\/(?:new|join|funding)(?:\/|$)`,
   String.raw`^\/circles\/`,
 ].join("|"));
