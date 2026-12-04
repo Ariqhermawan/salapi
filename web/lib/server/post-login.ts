@@ -4,6 +4,7 @@ import { authRedirectPath } from "@/lib/authRedirect";
 import { safeAppFallback } from "@/lib/ui/app-navigation";
 import { prepareAuthenticatedWallet } from "@/lib/server/userWallet";
 import { prepareSignupSource } from "@/lib/server/referrals";
+import { scheduleUsdcGrant } from "@/lib/server/usdcGrantSchedule";
 import { ownerWithoutUsername } from "@/lib/server/usernameOnboarding";
 import { referralSignupEligible, signupReturnPath } from "@/lib/referral";
 import { signInClaimPath } from "@/lib/username-onboarding";
@@ -49,7 +50,8 @@ export function isNewAccount(account: SignedInAccount, now = Date.now()): boolea
 }
 
 /**
- * Referral attribution and the "How did you hear" question, then the person's own Testnet wallet. Never throws:
+ * Referral attribution and the "How did you hear" question, then the person's own Testnet wallet (and, once it is
+ * ready and only while USDC_GRANT_MODE=signup, the 100 Testnet USDC grant, scheduled for after the response). Never throws:
  * the session is valid even if wallet setup is briefly unavailable, so that case goes to /wallet/setup with the
  * original destination, never to demo keys.
  *
@@ -75,5 +77,7 @@ export async function finishSignIn(target: PostLoginTarget, account?: SignedInAc
   } catch {
     return `/wallet/setup?next=${encodeURIComponent(route(fresh || await unnamed))}`;
   }
+  // The 100 Testnet USDC grant runs after the response, only while USDC_GRANT_MODE=signup; it never changes the redirect.
+  scheduleUsdcGrant(account?.id);
   return route(fresh || await unnamed);
 }

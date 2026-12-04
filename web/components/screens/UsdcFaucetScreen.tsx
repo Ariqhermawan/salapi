@@ -6,7 +6,7 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { RiCheckLine, RiExternalLinkLine, RiFileCopyLine } from "@remixicon/react";
-import { enableWalletUsdc, walletUsdcState } from "@/app/usdc-wallet-actions";
+import { claimUsdcGrant, enableWalletUsdc, walletUsdcState } from "@/app/usdc-wallet-actions";
 import { useT } from "@/components/I18nProvider";
 import { walletCopy, walletMessage } from "@/lib/i18n/wallet-parity";
 import { useGoBack } from "@/lib/ui/useGoBack";
@@ -40,6 +40,7 @@ function LiveUsdcFaucetScreen() {
   const [wallet, setWallet] = useState<WalletState | null>(null);
   const [loading, setLoading] = useState(true);
   const [settingUp, setSettingUp] = useState(false);
+  const [checkingGrant, setCheckingGrant] = useState(false);
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState("");
 
@@ -68,6 +69,15 @@ function LiveUsdcFaucetScreen() {
     finally { setSettingUp(false); }
   }
 
+  // The 100 Testnet USDC grant. Nothing shows unless the server reports one for this wallet (never while grants are off).
+  async function checkGrant() {
+    setCheckingGrant(true); setError("");
+    try { await claimUsdcGrant(); await refresh(); }
+    catch { await refresh(); }
+    finally { setCheckingGrant(false); }
+  }
+  const grant = wallet?.ok ? wallet.grant?.status : undefined;
+
   return <div className={kit.screen} data-faucet-screen="true">
     <WalletHeader title={w("Add money")} backLabel={w("Back")} onBack={goBack} />
     <Card>
@@ -79,6 +89,13 @@ function LiveUsdcFaucetScreen() {
       <p role="status" className={styles.faucetNote}>{walletMessage(locale, wallet.error)}</p>
       {wallet.code === "guest" ? <Link className={kit.link} href="/signin?next=%2Ftopup%3Fmethod%3Dusdc-faucet%26cur%3Dusdc">{w("Sign in")}</Link>
         : <button className={kit.link} type="button" onClick={() => void refresh()}>{w("Refresh wallet status")}</button>}
+    </Card> : null}
+    {grant === "pending" || grant === "paid" || grant === "failed" ? <Card className={styles.faucetCard}>
+      <h2 className={kit.labelMd}>{w("100 Testnet USDC from Salapi")}</h2>
+      <p role="status" className={styles.faucetNote}>{grant === "paid" ? w("Salapi added 100 Testnet USDC to your wallet. Testnet USDC has no real-world value.")
+        : grant === "failed" ? w("Salapi could not add the 100 Testnet USDC to this wallet. You can still use the Circle faucet.")
+          : w("Salapi is adding 100 Testnet USDC to your wallet. It shows here once Stellar Testnet confirms it.")}</p>
+      {grant === "pending" ? <WalletButton kind="secondary" disabled={loading} busy={checkingGrant} onClick={checkGrant}>{w("Check again")}</WalletButton> : null}
     </Card> : null}
     {wallet?.ok ? <Card className={styles.faucetCard}>
       <span className={styles.faucetHead}>

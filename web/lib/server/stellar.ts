@@ -400,7 +400,9 @@ export async function prepareUsdcPaymentAs(
   return { transactionXdr: preparedXdr, feeStroops: verified.fee, maxTime: verified.timeBounds!.maxTime };
 }
 
-/** Add the Circle USDC trustline after an explicit user action. */
+/** Add the Circle USDC trustline when the user asks for it (Enable USDC), signed and paid by their own wallet. The
+ *  100 USDC grant adds the same trustline server-side, sponsored by the treasury inside the grant transaction
+ *  (lib/server/usdcGrants.ts, DESIGN §1.6); Enable USDC stays for every wallet the grant does not reach. */
 export async function setupUsdcTrustlineAs(secret: string, source: string): Promise<TxResult> {
   if (isLocalPreview) return { ok: false, error: "Local preview cannot set up Testnet trustlines." };
   if (!StrKey.isValidEd25519PublicKey(source)) return { ok: false, error: "The saved wallet is invalid." };

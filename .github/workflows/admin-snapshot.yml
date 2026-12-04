@@ -26,5 +26,16 @@ jobs:
           response=$(curl --fail --silent --show-error --max-time 75 \
             -H "Authorization: Bearer ${CRON_SECRET}" \
             https://salapi.app/api/cron/admin-snapshot)
-          printf '%s\n' "$response"
-          printf '%s' "$response" | jq -e '.ok == true' >/dev/null
+          # The repository is public: the log shows pass/fail lines only, never the response (account counts, the
+          # treasury's balances or the USDC grant counts). Read the full snapshot from the route with the secret.
+          if ! printf '%s' "$response" | jq -e '.ok == true' >/dev/null; then
+            echo "::error::The admin snapshot did not report ok."
+            exit 1
+          fi
+          echo "Snapshot: ok"
+          treasury=$(printf '%s' "$response" | jq -r '.usdcGrants.treasury // {} | if .configured == false then "not configured" elif .ok == true then "readable" elif .ok == false then "unreadable" else "unknown" end')
+          echo "Shared treasury: $treasury"
+          if [ "$treasury" = "unreadable" ]; then echo "::warning::The shared treasury could not be read."; fi
+          if printf '%s' "$response" | jq -e '(.usdcGrants.grants.failed // 0) > 0' >/dev/null; then
+            echo "::warning::A USDC grant row is failed and needs a person (see the runbook)."
+          fi

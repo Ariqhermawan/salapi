@@ -279,6 +279,8 @@ const justCreated = (): Account => ({ id: OWNER, created_at: new Date(Date.now()
 const returning = (): Account => ({ id: OWNER, created_at: "2026-11-01T00:00:00.000Z", last_sign_in_at: new Date(Date.now() - 1_000).toISOString() });
 function postLogin(options: { heard?: string | null; signupThrows?: boolean; walletFails?: boolean; unnamed?: boolean | "throws" } = {}) {
   const calls: string[] = [];
+  /** Who the 100 USDC grant was handed to (the scheduler itself decides, from USDC_GRANT_MODE, whether to run it). */
+  const grants: unknown[] = [];
   const exports = {} as PostLogin;
   runInNewContext(compile("../lib/server/post-login.ts"), { exports, URL, require(name: string) {
     if (name === "server-only") return {};
@@ -301,9 +303,10 @@ function postLogin(options: { heard?: string | null; signupThrows?: boolean; wal
       if (options.walletFails) throw new Error("Fixture provisioning failure S-SECRET");
       return { publicKey: "GFIXTURE", secret: "S-SECRET", demo: false };
     } };
+    if (name === "@/lib/server/usdcGrantSchedule") return { scheduleUsdcGrant(userId: unknown) { grants.push(userId); return false; } };
     throw new Error(`Unexpected post-login dependency ${name}`);
   } });
-  return { ...exports, calls };
+  return { ...exports, calls, grants };
 }
 
 test("the destination guard keeps only same-origin app paths and the explicit landing root", () => {
@@ -352,6 +355,22 @@ test("finishing sign-in attributes the signup, then prepares the wallet, and lan
   const admin = postLogin({ walletFails: true });
   assert.equal(await admin.finishSignIn(admin.postLoginTarget("/", true)), "/");
   assert.deepEqual(admin.calls, [], "the admin host needs only the session");
+});
+
+test("the 100 USDC grant is handed over once the wallet is ready, never before it, on a failed setup or on the admin host", async () => {
+  const ready = postLogin();
+  assert.equal(await ready.finishSignIn(ready.postLoginTarget("/send", false), returning()), "/send");
+  assert.deepEqual(ready.grants, [OWNER]);
+  const failed = postLogin({ walletFails: true });
+  assert.match(await failed.finishSignIn(failed.postLoginTarget("/send", false), returning()), /^\/wallet\/setup\?next=/);
+  assert.deepEqual(failed.grants, [], "no wallet, no grant: the cron sweep picks the wallet up later");
+  const admin = postLogin();
+  await admin.finishSignIn(admin.postLoginTarget("/", true), returning());
+  assert.deepEqual(admin.grants, []);
+  // Without an Auth record the scheduler gets nothing it could use, and refuses it.
+  const unknown = postLogin();
+  await unknown.finishSignIn(unknown.postLoginTarget("/app", false));
+  assert.deepEqual(unknown.grants, [undefined]);
 });
 
 // ── Claim username at the end of sign-in (2026-12-04: people who skipped it donated as "Anonymous") ───────────

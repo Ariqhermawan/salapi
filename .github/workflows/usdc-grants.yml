@@ -1,0 +1,50 @@
+name: USDC grant sweep
+
+# The 100 Testnet USDC grant sweep (web/app/api/cron/usdc-grants/route.ts, DESIGN §1.6). Every 10 minutes it asks
+# Production to settle grants already submitted and, only while USDC_GRANT_MODE=signup, to grant up to 5 new
+# wallets. With grants off the route builds nothing and answers 204 when no grant is in flight.
+#
+# Safe without the secret: a fork, or a repository where ARISAN_CRON_SECRET is not set, skips with a notice and
+# sends nothing.
+
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+permissions: {}
+concurrency:
+  group: usdc-grant-sweep
+  cancel-in-progress: false
+
+jobs:
+  sweep:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Settle and send USDC grants
+        env:
+          CRON_SECRET: ${{ secrets.ARISAN_CRON_SECRET }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          CRON_SECRET=$(printf '%s' "${CRON_SECRET:-}" | tr -d '\r\n')
+          if [ -z "$CRON_SECRET" ]; then
+            echo "::notice::ARISAN_CRON_SECRET is not set; the USDC grant sweep was skipped."
+            exit 0
+          fi
+          test "${#CRON_SECRET}" -ge 32
+          body=$(mktemp)
+          status=$(curl --silent --show-error --max-time 75 --output "$body" --write-out '%{http_code}' \
+            -H "Authorization: Bearer ${CRON_SECRET}" \
+            https://salapi.app/api/cron/usdc-grants)
+          # The repository is public: pass/fail lines only, never the response body.
+          case "$status" in
+            204)
+              echo "Sweep: nothing to do" ;;
+            200)
+              if jq -e '.ok == true' "$body" >/dev/null; then echo "Sweep: ok"; else echo "::error::The USDC grant sweep did not report ok."; exit 1; fi ;;
+            *)
+              echo "::error::The USDC grant sweep answered HTTP $status."
+              exit 1 ;;
+          esac

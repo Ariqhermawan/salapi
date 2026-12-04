@@ -55,8 +55,11 @@ test("unknown Learn topics return 404, and Terms state Cause v2 with legacy rule
   const main = page.locator("#app-content");
   await expect(main.getByRole("heading", { level: 1, name: "Terms", exact: true })).toBeVisible();
   await expect(main.getByRole("button", { name: "Back", exact: true })).toBeVisible();
-  await expect(main.getByText(/^Last updated 2 December 2026$/)).toBeVisible();
+  await expect(main.getByText(/^Last updated 5 December 2026$/)).toBeVisible();
   await expect(main.getByText(/New causes run on Cause v2/)).toBeVisible();
+  // The one-time 100 Testnet USDC grant (PR-14): a server-added Circle trustline, and Circle can freeze USDC.
+  await expect(main.getByText(/Salapi can add the Circle Testnet USDC trustline to your wallet and send it 100 Testnet USDC once/)).toBeVisible();
+  await expect(main.getByText(/Circle, its issuer, can freeze any USDC balance/)).toBeVisible();
   await expect(main.getByText(/New Cause v2 donations include a 1% Vault fee in the amount entered/i)).toBeVisible();
   await expect(main.getByText(/Salapi no longer prepares new donations for legacy Cause v1/i)).toBeVisible();
   await expect(main.getByText(/Causes started before Cause v2 settle under their own original rules/i)).toBeVisible();
@@ -71,6 +74,8 @@ test("unknown Learn topics return 404, and Terms state Cause v2 with legacy rule
   await expect(main.getByRole("heading", { level: 1, name: "Privacy", exact: true })).toBeVisible();
   await expect(main.getByText(/Informational draft/)).toBeVisible();
   await expect(main.getByText(/This draft does not promise a deletion deadline/)).toBeVisible();
+  await expect(main.getByText(/^Last updated 5 December 2026$/)).toBeVisible();
+  await expect(main.getByText(/a server-only record links your user ID and wallet address to that transaction, so it is sent only once/)).toBeVisible();
 });
 
 test("Smart Savings Learn CTA opens the guest savings screen", async ({ page }) => {
