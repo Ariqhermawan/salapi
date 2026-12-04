@@ -341,7 +341,7 @@ export default function CauseV2DetailScreen({ contractId, campaign, display, now
         {tabs.map(item => <button key={item} type="button" role="tab" aria-selected={tab === item} onClick={() => setTab(item)}>{t(item)}</button>)}
       </div>
 
-      {tab === "Activity" && <ActivitySection donorCount={campaign.donorCount} activity={activity} organizer={organizerName}
+      {tab === "Activity" && <ActivitySection donorCount={campaign.donorCount} activity={activity} causeId={campaign.id} organizer={organizerName}
         refreshing={refreshing} onRefresh={refreshActivity} loadingLabel={t("Loading activity…")} />}
 
       {tab === "Proof" && <section className={styles.card}>

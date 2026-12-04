@@ -25,12 +25,24 @@ type Availability = "idle" | "checking" | "available" | "taken" | "invalid" | "u
 /** The handle as typed: no spaces at the ends, one "@" taken off, lower case (source `cleanHandle`). */
 export const cleanHandle = (text: string) => text.trim().replace(/^@/, "").toLowerCase();
 
+/** In a sheet over another flow (Cause donate Review): the same claim, in place, drawn without the screen around it.
+ *  Nothing navigates, and a guest is not sent to Sign in from a sheet. */
+export type UsernameClaimSheet = {
+  /** The registry's name for this owner. `submitted`: this sheet sent a registration from the account (its Stellar
+   *  sequence moved, so a transaction prepared before it can no longer be sent); false when the account had it already. */
+  onClaimed: (handle: string, submitted: boolean) => void;
+  /** Cancel: the sheet closes with nothing claimed. `submitted` as above (a pending or failed claim may still have moved it). */
+  onCancel: (submitted: boolean) => void;
+  /** True while a claim is being written or checked: the flow underneath keeps the sheet open until the answer. */
+  onBusy?: (busy: boolean) => void;
+};
+
 /** Figma v4.0 · 06 Claim username, at `/username` (source `Username06.tsx`). Optional: a signed-in account
  *  without a name uses the app as it is, and comes here from You, from Receive, or at the end of a sign-in
  *  (owner's call, 2026-12-04: unnamed donors showed as "Anonymous"). Claim registers the name on
  *  the existing registry, says "@x is yours" and goes on to `next` or back; a name already claimed is shown
  *  read-only. A guest is sent to Sign in. Every result is read back from the registry for this owner. */
-export default function UsernameOnboarding() {
+export default function UsernameOnboarding({ sheet }: { sheet?: UsernameClaimSheet } = {}) {
   const searchParams = useSearchParams();
   const router = useRouter();
   const { locale } = useT();
@@ -58,6 +70,9 @@ export default function UsernameOnboarding() {
   const pendingHash = useRef<string | null>(null);
   const lookup = useRef(0);
   const redirected = useRef(false);
+  const reported = useRef(false);
+  const submitted = useRef(false);
+  const inSheet = sheet !== undefined;
 
   useEffect(() => { setLayer(document.getElementById("phone-layer")); }, []);
 
@@ -115,12 +130,22 @@ export default function UsernameOnboarding() {
   }, [enabled, check]);
 
   // The sign-in gate (source `Gated`): a guest gets Sign in in this screen's place, and comes back here.
+  // In a sheet the flow underneath stays: the sheet says the account could not be read instead of leaving.
   useEffect(() => {
-    if (state !== "guest" || redirected.current) return;
+    if (inSheet || state !== "guest" || redirected.current) return;
     redirected.current = true;
     const here = `/username${next ? `?next=${encodeURIComponent(next)}` : ""}`;
     router.replace(`/signin?next=${encodeURIComponent(here)}`);
-  }, [state, router, next]);
+  }, [inSheet, state, router, next]);
+
+  // In a sheet, the registry's name for this owner (just claimed, or already theirs) goes back to the flow, once.
+  useEffect(() => {
+    if (!sheet || reported.current || state !== "ready" || !handle) return;
+    reported.current = true;
+    sheet.onClaimed(handle, submitted.current);
+  }, [sheet, state, handle]);
+  // The flow underneath does not close the sheet over a claim that is still being written: its answer would be lost.
+  useEffect(() => { sheet?.onBusy?.(busy); }, [sheet, busy]);
 
   const name = cleanHandle(text);
   const valid = normalizedUsername(name);
@@ -157,6 +182,8 @@ export default function UsernameOnboarding() {
     const expected = owner.current;
     if (!expected) return;
     locked.current = true; setBusy(true); setError(null);
+    sheet?.onBusy?.(true);
+    submitted.current = true;
     const request = ++version.current;
     try {
       const result = await completeUsername(expected, valid);
@@ -173,14 +200,17 @@ export default function UsernameOnboarding() {
     } finally {
       locked.current = false;
       if (alive.current && request === version.current) setBusy(false);
+      sheet?.onBusy?.(false);
     }
   }
 
   // No "ready" screen (06b, removed 2026-11-16): a toast says it, and the claim goes back where it began.
   // `next` is set only when a screen asked for the claim (Receive), and that screen opens instead.
+  // In a sheet, the "ready" state hands the name back (effect above) and the flow underneath stays.
   function finish(claimed: string) {
     setHandle(claimed); setText(claimed); setState("ready"); setUncertain(false); pendingHash.current = null;
     showToast(e("@{name} is yours", { name: claimed }));
+    if (inSheet) return;
     if (next) router.replace(next);
     else back();
   }
@@ -188,6 +218,7 @@ export default function UsernameOnboarding() {
   async function retry() {
     if (locked.current) return;
     locked.current = true; setBusy(true);
+    sheet?.onBusy?.(true);
     const expected = owner.current;
     try {
       if (pendingHash.current) {
@@ -199,7 +230,7 @@ export default function UsernameOnboarding() {
       if (confirmed?.status === "ready" && alive.current && owner.current === expected) finish(confirmed.handle);
     } catch {
       if (alive.current && owner.current === expected) setState("unavailable");
-    } finally { locked.current = false; if (alive.current && owner.current === expected) setBusy(false); }
+    } finally { locked.current = false; if (alive.current && owner.current === expected) setBusy(false); sheet?.onBusy?.(false); }
   }
 
   const hint = (tone: "error" | "ok" | undefined, words: string) =>
@@ -215,20 +246,14 @@ export default function UsernameOnboarding() {
     : hint(undefined, e("3 to 32 letters, numbers or underscores."));
   const canClaim = state === "required" && !uncertain && !busy && !!valid && !typing
     && (availability === "available" || availability === "unavailable");
-  const recovering = uncertain || state === "unavailable" || state === "wallet_missing";
+  const recovering = uncertain || state === "unavailable" || state === "wallet_missing" || (inSheet && state === "guest");
 
-  if (state === "guest") return null;
-  return <form id="username-form" className={styles.screen} data-pinned data-testid="username-screen" onSubmit={claim} aria-busy={busy || state === "checking"}>
-    <header className={styles.header}>
-      <button type="button" className={styles.back} aria-label={e("Back")} onClick={back}><RiArrowLeftSLine size={24} aria-hidden="true" /></button>
-      <h1 className={styles.headerTitle}>{e("Choose a username")}</h1>
-    </header>
-    <div className={styles.shortBody}>
-      <p className={styles.lead} style={{ marginBottom: 12 }}>
-        {requestedNext === "/receive" ? e("You need a username to receive money. People send to it by name.") : e("People send you money by this name.")}
-        {" "}<span id="username-notice">{e("You can't change your username after you claim it.")}</span>
-      </p>
-      <div className={styles.card}>
+  if (state === "guest" && !inSheet) return null;
+  const lead = <p className={styles.lead} style={{ marginBottom: 12 }}>
+    {requestedNext === "/receive" && !inSheet ? e("You need a username to receive money. People send to it by name.") : e("People send you money by this name.")}
+    {" "}<span id="username-notice">{e("You can't change your username after you claim it.")}</span>
+  </p>;
+  const card = <div className={styles.card}>
         {recovering ? <>
           <p className={styles.status} role="alert">{uncertain ? c.pending : state === "wallet_missing" ? c.wallet : c.unavailable}</p>
           {state === "wallet_missing" && !uncertain
@@ -244,7 +269,24 @@ export default function UsernameOnboarding() {
           </div>
           {fieldHint}
         </>}
-      </div>
+      </div>;
+  if (sheet) return <form id="username-form" className={styles.sheetForm} data-testid="username-sheet" onSubmit={claim} aria-busy={busy || state === "checking"}>
+    {lead}
+    {card}
+    <div className={styles.sheetActions}>
+      <button type="submit" className={`${styles.btn} ${styles.btnPrimary} ${styles.btnFull}`} disabled={!canClaim} aria-busy={busy || undefined}>
+        {busy ? <span className={styles.spinner} aria-label={c.saving} /> : e("Claim")}</button>
+      <button type="button" className={`${styles.btn} ${styles.btnSecondary} ${styles.btnFull}`} disabled={busy} onClick={() => sheet.onCancel(submitted.current)}>{e("Cancel")}</button>
+    </div>
+  </form>;
+  return <form id="username-form" className={styles.screen} data-pinned data-testid="username-screen" onSubmit={claim} aria-busy={busy || state === "checking"}>
+    <header className={styles.header}>
+      <button type="button" className={styles.back} aria-label={e("Back")} onClick={back}><RiArrowLeftSLine size={24} aria-hidden="true" /></button>
+      <h1 className={styles.headerTitle}>{e("Choose a username")}</h1>
+    </header>
+    <div className={styles.shortBody}>
+      {lead}
+      {card}
       <div className={styles.shortDoodle} aria-hidden="true">
         {/* The people doodle, as on the source's short screens. */}
         {/* eslint-disable-next-line @next/next/no-img-element */}

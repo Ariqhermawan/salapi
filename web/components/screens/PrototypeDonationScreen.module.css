@@ -45,9 +45,12 @@
 .person { overflow: hidden; border-radius: 50%; background: #ebebeb; color: #171717; font-size: 16px; font-weight: 500; }
 .person img { width: 100%; height: 100%; object-fit: cover; }
 .rowMain { display: block; min-width: 0; flex: 1; }
-.rowMain strong { overflow: hidden; color: var(--sl-ink); font-size: 16px; font-weight: 500; line-height: 24px; letter-spacing: -.011em; text-overflow: ellipsis; white-space: nowrap; }
-.rowMain small { display: block; color: var(--sl-sub); font-size: 14px; line-height: 20px; letter-spacing: -.006em; }
+/* A label wraps inside its own column (source `.dr-main`), so a long one ("Diterima galang dana", "Matatanggap ng
+   fundraiser") or larger text never runs under the amount; only a name in `.rowName` is cut with an ellipsis. */
+.rowMain strong { display: block; color: var(--sl-ink); font-size: 16px; font-weight: 500; line-height: 24px; letter-spacing: -.011em; overflow-wrap: break-word; hyphens: auto; }
+.rowMain small { display: block; color: var(--sl-sub); font-size: 14px; line-height: 20px; letter-spacing: -.006em; overflow-wrap: break-word; }
 .rowName { display: flex; min-width: 0; align-items: center; gap: 6px; }
+.rowName > strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .verified { flex: none; padding: 2px 8px; border-radius: 999px; background: #e4f6ec; color: #16834b; font-size: 12px; line-height: 16px; }
 .value { display: grid; flex: none; gap: 0; color: var(--sl-ink); font-size: 16px; font-weight: 500; line-height: 24px; letter-spacing: -.011em; text-align: right; font-variant-numeric: tabular-nums; }
 .value small { color: var(--sl-sub); font-size: 12px; line-height: 16px; font-weight: 400; }
@@ -128,10 +131,14 @@
 .thanks > figcaption { padding: 16px; background: #203eaf; color: #fff; font-size: 16px; line-height: 24px; text-align: left; }
 @media (prefers-reduced-motion: reduce) { .checkCircle { animation: none; } }
 .screen.review { padding-bottom: 148px; }
-/* Activity opt-in on Review: off by default, the donor reads "Anonymous" in the cause's donor list. */
-.showName { display: flex; align-items: flex-start; gap: 12px; margin-top: 12px; padding: 14px 16px; border: 1px solid var(--sl-line); border-radius: 20px; background: var(--sl-surface); box-shadow: var(--sl-card-shadow); cursor: pointer; }
-.showName input { flex: none; width: 20px; height: 20px; margin: 2px 0 0; accent-color: #335cff; }
-.showName input:disabled { opacity: 0.45; }
+/* Activity opt-in on Review: on by default for a donor with a @username (owner decision, 4 Dec 2026); off, or without
+   a username, the donor reads "Anonymous" in the cause's donor list. */
+.showName { display: flex; align-items: flex-start; gap: 12px; margin-top: 12px; padding: 14px 16px; border: 1px solid var(--sl-line); border-radius: 20px; background: var(--sl-surface); box-shadow: var(--sl-card-shadow); }
+.showName input { flex: none; width: 20px; height: 20px; margin: 2px 0 0; accent-color: #335cff; cursor: pointer; }
+.showName label { cursor: pointer; }
+.showName input:disabled { opacity: 0.45; cursor: default; }
 .showName > span { display: grid; min-width: 0; gap: 2px; }
 .showName strong { color: var(--sl-ink); font-size: 16px; font-weight: 500; line-height: 24px; letter-spacing: -.011em; overflow-wrap: anywhere; }
-.showName small { color: var(--sl-sub); font-size: 14px; line-height: 20px; letter-spacing: -.006em; }
+.showName small { color: var(--sl-sub); font-size: 14px; line-height: 20px; letter-spacing: -.006em; overflow-wrap: break-word; }
+.claimLink { display: inline; padding: 0; border: 0; background: none; color: var(--sl-primary, #335cff); font: inherit; font-weight: 500; text-align: start; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.claimLink:disabled { opacity: .45; cursor: default; }

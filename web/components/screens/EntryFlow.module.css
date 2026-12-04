@@ -2,8 +2,9 @@
    the screen and its short body, the glass back button, the card, the "@" field, the field hint, the option
    rows, the warning banner, the doodle and the pinned glass bar. The source's token names point at the app's --sl-*
    tokens, so the flow follows Light and Dark (app/globals.css). */
-/* The source's token names, on the screen and on the pinned bar drawn outside it (in `#phone-layer`). */
-.screen, .ctaBar {
+/* The source's token names, on the screen and on the pinned bar drawn outside it (in `#phone-layer`), and on the
+   claim form when it opens in a sheet over another flow (UsernameOnboarding `sheet`). */
+.screen, .ctaBar, .sheetForm {
   --primary-base: var(--sl-primary); --alpha-primary-10: var(--sl-primary-10); --text-strong-950: var(--sl-ink); --text-sub-600: var(--sl-sub);
   --text-soft-400: var(--sl-soft); --stroke-soft-200: var(--sl-line); --icon-disabled-300: var(--sl-disabled); --card: var(--sl-surface);
   --card-shadow: var(--sl-card-shadow);
@@ -19,6 +20,11 @@
   position: relative; box-sizing: border-box; display: flex; flex: 1 0 auto; flex-direction: column;
   padding: 16px 16px 24px; color: var(--text-strong-950); font-family: var(--font);
 }
+/* The claim form in a sheet: the same card and field, its actions under them instead of in a pinned bar. */
+.sheetForm { display: grid; gap: 12px; color: var(--text-strong-950); font-family: var(--font); }
+.sheetForm :is(h1, h2, p) { margin: 0; }
+.sheetForm .lead { margin-bottom: 0 !important; }
+.sheetActions { display: grid; gap: 8px; }
 /* The page keeps 112 px for the pinned bar (source); the app's main keeps 90 of them while the bar (`data-dock`) is drawn. */
 .screen[data-pinned] { padding-bottom: 22px; }
 .screen :is(h1, h2, p) { margin: 0; }
