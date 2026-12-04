@@ -6,6 +6,7 @@ import { useT } from "@/components/I18nProvider";
 import { moneyCopy, moneyMessage } from "@/lib/i18n/revamp-money";
 import { T, Ico, Btn } from "@/components/ui/kit";
 import AccountAvatar from "@/components/AccountAvatar";
+import { usePublicAccountPhotos } from "@/lib/ui/usePublicAccountPhotos";
 import { recipientUsername, RECIPIENT_USERNAME_PATTERN } from "@/lib/recipient-review";
 import { useGoBack } from "@/lib/ui/useGoBack";
 import { CURRENCY, formatLocalAmount, pesoFromLocal } from "@/lib/ui/currency";
@@ -150,6 +151,8 @@ export default function SendScreen({ initialTo, harnessBalance = null }: {
   // The verified prefix suggestions are the people list; Review still exact-resolves the registry.
   const suggested = !isLocalPreview && currentSuggestionState?.status === "ready"
     ? currentSuggestionState.items.filter(item => item.username !== mine) : null;
+  // Each suggested person's profile photo (lib/public-account-photo.ts), filled in after the list draws.
+  const suggestionPhotos = usePublicAccountPhotos(suggested?.map(item => item.wallet) ?? []);
   const exactMatch = suggested?.find(item => item.username === clean) ?? null;
   const noOneMatches = w("No one matches “{text}”.", { text: to.trim() });
   const toError = !clean || isLocalPreview ? null
@@ -472,7 +475,7 @@ export default function SendScreen({ initialTo, harnessBalance = null }: {
     return () => clearTimeout(timer);
   }, [shareStatus]);
 
-  // A recent recipient shows their photo when they allow it (Send46.tsx row), asked once per person.
+  // A recent recipient shows their profile photo (Send46.tsx row), asked once per person.
   const requestedPhotos = useRef(new Set<string>());
   useEffect(() => {
     if (isLocalPreview) return;
@@ -633,7 +636,7 @@ export default function SendScreen({ initialTo, harnessBalance = null }: {
                   {recentRecipients.map(username => personRow(username, recentWallets[username] ?? null, photos[username] ?? null))}
                 </div> : <p className={`${kit.paraSm} ${kit.sub}`}>{m("No one yet. People you send to show up here.")}</p>}
               </div> : suggested && suggested.length > 0 ? <div className={`${styles.matches} ${styles.suggestions}`} role="group" aria-label="Username suggestions">
-                {suggested.map(item => personRow(item.username, item.wallet, null))}
+                {suggested.map(item => personRow(item.username, item.wallet, suggestionPhotos.get(item.wallet) ?? null))}
               </div> : null}
               {canSuggest && !toError && currentSuggestionState?.status === "loading" ? <p className={styles.suggestionStatus} aria-live="polite">{m("Loading username suggestions…")}</p> : null}
               {canSuggest && currentSuggestionState?.status === "unavailable" ? <p className={styles.suggestionStatus} aria-live="polite">{m("Suggestions are unavailable. Exact username entry still works at review.")}</p> : null}
@@ -723,7 +726,7 @@ export default function SendScreen({ initialTo, harnessBalance = null }: {
               </dl>
               <p>{isLocalPreview ? m("This recipient is an example. Confirming shows a local receipt only.") : m("A registered username could still be the wrong person. Match this username and wallet with your recipient before confirming.")}</p>
               {!isLocalPreview ? <small>{m("This review expires in 2 minutes. If it expires, review the transfer again.")}</small> : null}
-              {!isLocalPreview ? <details className={styles.photoNote}><summary>{m("About profile photos")}</summary><p>{photoLoading ? m("Loading the permitted account photo…") : m("Photos appear only when available and permitted by their owner. Otherwise, initials are shown. A photo is not proof of identity.")}</p></details> : null}
+              {!isLocalPreview ? <details className={styles.photoNote}><summary>{m("About profile photos")}</summary><p>{photoLoading ? m("Loading their profile photo…") : m("A Salapi account shows its profile photo; without one, initials are shown. A photo is not proof of identity.")}</p></details> : null}
               </div>
             </details>
             </article>

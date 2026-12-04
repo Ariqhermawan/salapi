@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { saveAccountPhoto, restoreGooglePhoto } from "@/app/account-photo-actions";
+import { saveAccountPhoto, restoreGooglePhoto, removePhoto } from "@/app/account-photo-actions";
 import { readAccountPhotoClient } from "@/lib/ui/account-photo-read";
 import { createSupabaseBrowser } from "@/lib/supabase/client";
 import { supabaseConfigured } from "@/lib/supabase/env";
@@ -15,7 +15,7 @@ export function useAccountPhoto(isSignOutPending?: () => boolean) {
   const enabled = !isLocalPreview && supabaseConfigured();
   const [state, setState] = useState<PhotoState>({ status: enabled ? "loading" : "ready", profile: null, code: null });
   const [pending, setPending] = useState(false);
-  const [message, setMessage] = useState<"saved" | "restored" | AccountPhotoCode | null>(null);
+  const [message, setMessage] = useState<"saved" | "restored" | "removed" | AccountPhotoCode | null>(null);
   const version = useRef(0);
   const active = useRef(false);
   const inFlight = useRef(false);
@@ -129,7 +129,7 @@ export function useAccountPhoto(isSignOutPending?: () => boolean) {
     };
   }, [enabled, reload]);
 
-  async function mutate(kind: "saved" | "restored", file?: File) {
+  async function mutate(kind: "saved" | "restored" | "removed", file?: File) {
     const expectedOwner = owner.current;
     if (!enabled || !expectedOwner || inFlight.current) return;
     if (kind === "saved" && (!file || !accountPhotoFileAllowed(file))) { setMessage("invalid_file"); return; }
@@ -142,7 +142,7 @@ export function useAccountPhoto(isSignOutPending?: () => boolean) {
       if (kind === "saved") {
         const data = new FormData(); data.set("photo", file!);
         result = await saveAccountPhoto(expectedOwner, data);
-      } else result = await restoreGooglePhoto(expectedOwner);
+      } else result = await (kind === "restored" ? restoreGooglePhoto : removePhoto)(expectedOwner);
       if (!active.current || request !== version.current || owner.current !== expectedOwner || authOwner.current !== expectedOwner) return;
       if (!result.ok) {
         if (result.code === "account_changed" || result.code === "unauthenticated") {
@@ -171,5 +171,6 @@ export function useAccountPhoto(isSignOutPending?: () => boolean) {
       if (active.current && request === version.current) setPending(false);
     }
   }
-  return { ...state, pending, message, reload, upload: (file: File) => mutate("saved", file), restore: () => mutate("restored") };
+  return { ...state, pending, message, reload, upload: (file: File) => mutate("saved", file), restore: () => mutate("restored"),
+    remove: () => mutate("removed") };
 }

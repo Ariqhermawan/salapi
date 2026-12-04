@@ -7,7 +7,7 @@ import * as jsxRuntime from "react/jsx-runtime";
 import { renderToStaticMarkup } from "react-dom/server";
 import ts from "typescript";
 import { homeCopy } from "../lib/i18n/revamp-home.ts";
-import { homeCauseHref, homeTickerCauses, type HomeCause, type HomePublicDonation } from "../lib/home-campaigns.ts";
+import { homeCauseHref, homeTickerCauses, parseHomeRecentDonations, type HomeCause, type HomePublicDonation } from "../lib/home-campaigns.ts";
 import { validateMarketPrices, type MarketPriceResult } from "../lib/market-prices.ts";
 import * as stroopsDisplay from "../lib/format-stroops-display.ts";
 import * as marketPrices from "../lib/market-prices.ts";
@@ -90,6 +90,28 @@ test("the strip pins Live, then each donation as face, name, 'gave $5 to', cause
   // The copy is hidden from screen readers and from the keyboard; the first pass is not.
   for (const link of links.slice(0, 2)) { assert.doesNotMatch(link, /aria-hidden="true" tabindex/); assert.match(link, /data-testid="home-donation-ticker-item"/); }
   for (const link of links.slice(2)) { assert.match(link, /aria-hidden="true"/); assert.match(link, /tabindex="-1"/); assert.doesNotMatch(link, /data-testid/); }
+});
+
+test("a donor shown by @username shows their profile photo; without one their initials; Anonymous never a photo", () => {
+  const photo = "/api/public/account-photo/jamal_r?v=AAAAAAAAAAAAAAAA";
+  const withPhoto: HomePublicDonation = { ...named("1", "jamal_r"), display: { kind: "public_handle", handle: "jamal_r", photoUrl: photo } };
+  const html = render([cause("v2-1", "Water tank"), cause("v2-2", "Compost bins")],
+    new Map([["v2-1", [withPhoto, named("2", "rina_p")]], ["v2-2", [anonymous("1")]]]));
+  // Each donation is drawn twice for the loop.
+  assert.equal((html.match(/<img[^>]*data-testid="home-donation-ticker-photo"/g) ?? []).length, 2);
+  assert.match(html, new RegExp(`<img src="${photo.replace(/[?]/g, "\\?")}" alt="" class="face"`));
+  assert.match(html, />RP</); assert.match(html, /data-icon="person"/);
+
+  // Only the exact public URL for that @username passes Home's parser; anything else is dropped.
+  const parsed = parseHomeRecentDonations({ ok: true, page: { now: String(NOW), causes: [{ id: "1", recentDonors: [
+    { id: "1", amountStroops: "10", createdAt: String(NOW - 9), display: { kind: "public_handle", handle: "jamal_r", photoUrl: photo } },
+    { id: "2", amountStroops: "10", createdAt: String(NOW - 8), display: { kind: "public_handle", handle: "rina_p", photoUrl: photo } },
+  ] }, { id: "2", recentDonors: [
+    { id: "1", amountStroops: "10", createdAt: String(NOW - 7), display: { kind: "anonymous", photoUrl: photo } },
+    { id: "2", amountStroops: "10", createdAt: String(NOW - 6), display: { kind: "public_handle", handle: "ana", photoUrl: "https://evil.example/a.jpg" } },
+  ] }] } }, ["v2-1", "v2-2"]);
+  assert.deepEqual(parsed.get("v2-1")?.map(row => row.display), [{ kind: "public_handle", handle: "rina_p" }, { kind: "public_handle", handle: "jamal_r", photoUrl: photo }]);
+  assert.deepEqual(parsed.get("v2-2")?.map(row => row.display), [{ kind: "public_handle", handle: "ana" }, { kind: "anonymous" }]);
 });
 
 test("without a usable quote the strip says the XLM given, with no estimate note", () => {

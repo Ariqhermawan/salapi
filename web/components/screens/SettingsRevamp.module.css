@@ -7,6 +7,10 @@
 /* The account card: the avatar, the name, then the wallet address or the guest's line, and Sign in. */
 .profile { display: flex; align-items: center; gap: 12px; width: 100%; padding: 20px; margin: 0; border: 1px solid var(--sl-line); border-radius: 20px; background: var(--sl-surface); box-shadow: var(--sl-card-shadow); color: inherit; text-align: left; }
 .profileAvatarPlaceholder { display: block; flex: 0 0 44px; width: 44px; height: 44px; border-radius: 999px; background: #476cff1a; }
+.avatarButton { position: relative; display: inline-flex; flex: 0 0 44px; padding: 0; border: 0; border-radius: 999px; background: none; cursor: pointer; transition: transform 150ms ease-out; }
+.avatarButton:active:not(:disabled) { transform: scale(0.96); }
+.avatarButton:focus-visible { outline: 2px solid var(--sl-action, #2563eb); outline-offset: 3px; }
+.avatarBadge { position: absolute; right: -2px; bottom: -2px; display: grid; place-items: center; width: 18px; height: 18px; border: 2px solid var(--sl-surface, #fff); border-radius: 999px; background: var(--sl-ink, #171717); color: #fff; }
 .guestMark { display: grid; place-items: center; flex: 0 0 44px; width: 44px; height: 44px; border-radius: 999px; background: #476cff1a; color: var(--sl-ink); }
 .profileCopy { display: block; flex: 1; min-width: 0; }
 .profileName { display: block; font-size: 18px; font-weight: 500; letter-spacing: -.015em; line-height: 24px; overflow-wrap: anywhere; }

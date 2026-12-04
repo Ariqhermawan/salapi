@@ -4,6 +4,7 @@ import { parseCauseV2Campaign } from "@/lib/cause-campaign-v2";
 import { readCauseV2TickerPage, type CauseV2TickerPage } from "@/lib/cause-v2-recent-donations";
 import { isLocalPreview } from "@/lib/local-preview";
 import { verifiedCauseV2Deployment } from "@/lib/server/causeCampaignV2";
+import { readPublicAccountPhotoVersions } from "@/lib/server/publicAccountPhoto";
 import { CONTRACTS, readContract, sc } from "@/lib/server/stellar";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
 import { supabaseAdminConfigured } from "@/lib/supabase/env";
@@ -57,6 +58,7 @@ export async function publicCauseV2TickerPage(ids: readonly string[]): Promise<C
         return !error && Array.isArray(data) ? data : [];
       },
       usernameOf: wallet => readContract(CONTRACTS.usernameRegistry, "username_of", [sc.addr(wallet)]),
+      photos: candidates => readPublicAccountPhotoVersions(candidates),
     });
     return { ok: true, page };
   } catch {

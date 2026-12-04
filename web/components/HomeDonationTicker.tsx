@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { RiImageLine, RiUser3Line } from "@remixicon/react";
 import type { CSSProperties } from "react";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { useT } from "@/components/I18nProvider";
 import { useMarketPrices } from "@/components/MarketPricesProvider";
 import { homeCopy } from "@/lib/i18n/revamp-home";
@@ -18,12 +18,24 @@ function initials(handle: string) {
   return (words.length > 1 ? words.map(word => word[0]).join("") : words[0] ?? "").slice(0, 2).toUpperCase();
 }
 
+/** The donor's face (prototype `.live-face`): their profile photo when they are shown by @username and have one, else
+ *  their initials on the grey circle; an Anonymous gift gets the person mark. A photo that fails to load falls back. */
+function TickerFace({ handle, photoUrl }: { handle: string | null; photoUrl: string | null }) {
+  const [failed, setFailed] = useState<string | null>(null);
+  return handle && photoUrl && failed !== photoUrl
+    // A same-origin public photo (lib/public-account-photo.ts), sized by the strip's own CSS.
+    // eslint-disable-next-line @next/next/no-img-element
+    ? <img src={photoUrl} alt="" className={styles.face} width={32} height={32} decoding="async" referrerPolicy="no-referrer"
+      onError={() => setFailed(photoUrl)} data-testid="home-donation-ticker-photo" />
+    : <span className={styles.face} aria-hidden="true">{handle ? initials(handle) : <RiUser3Line size={16} />}</span>;
+}
+
 /**
  * Home's LIVE strip, the prototype's `LiveTicker` (Home layout C, `photos`): "Live" pinned at the left, then the
  * donations sliding past from right to left, each "<face> @name gave $5 to <cause photo> <cause title>", and a tap
  * opens that cause. The causes are Home's open ones in Home's order, eight at most, two donations each, newest first;
  * with none the strip is left out. A donor reads "Anonymous" with the person mark unless they opted in to show their
- * @username (then their initials on the grey circle: the opt-in covers the name only, not a photo). The list is drawn
+ * @username (then their profile photo, or their initials on the grey circle). The list is drawn
  * twice and slides by half its width, so the loop has no seam; the copy is hidden from screen readers and the keyboard.
  */
 export default function HomeDonationTicker({ causes, donations }: {
@@ -40,6 +52,7 @@ export default function HomeDonationTicker({ causes, donations }: {
   const copy = (phrase: string) => homeCopy(locale, phrase);
   const items = homeTickerCauses(causes).flatMap(cause => (donations?.get(cause.id) ?? cause.recentDonors ?? []).slice(0, 2)
     .map(donation => ({ cause, donation, handle: donation.display.kind === "public_handle" ? donation.display.handle : null,
+      photoUrl: donation.display.kind === "public_handle" ? donation.display.photoUrl ?? null : null,
       amount: causeTickerAmount(donation.amountStroops, prices) })));
   if (!items.length) return null;
 
@@ -51,11 +64,11 @@ export default function HomeDonationTicker({ causes, donations }: {
     </span>
     <div className={styles.window}>
       <div className={styles.track} style={style}>
-        {[...items, ...items].map(({ cause, donation, handle, amount }, index) => {
+        {[...items, ...items].map(({ cause, donation, handle, photoUrl, amount }, index) => {
           const repeat = index >= items.length;
           return <Link prefetch={false} key={`${cause.id}:${donation.id}:${index}`} className={styles.item} href={homeCauseHref(cause.id)}
             aria-hidden={repeat || undefined} tabIndex={repeat ? -1 : undefined} data-testid={repeat ? undefined : "home-donation-ticker-item"}>
-            <span className={styles.face} aria-hidden="true">{handle ? initials(handle) : <RiUser3Line size={16} />}</span>
+            <TickerFace handle={handle} photoUrl={photoUrl} />
             <b>{handle ? `@${handle}` : copy("Anonymous")}</b>
             <span>{copy("gave")} {amount.text}{amount.estimate && <span className="sr-only">, {copy("market estimate")},</span>} {copy("to")}</span>
             {cause.coverSrc

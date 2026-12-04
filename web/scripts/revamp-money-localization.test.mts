@@ -140,6 +140,7 @@ function mount(name: typeof names[number], locale: Locale, options: { preview?: 
       if (dependency === "@/lib/i18n/activity-receipts") return receiptCopyModule;
       if (dependency === "@/lib/wallet-activity") return { activityUsdcEquivalent, filterWalletActivity };
       if (dependency === "@/components/AccountAvatar") return { default: "AccountAvatar" };
+      if (dependency === "@/lib/ui/usePublicAccountPhotos") return { usePublicAccountPhotos: () => new Map() };
       if (dependency === "@/lib/vault-campaign-cover") return { vaultCircleCover: () => null };
       if (dependency === "./ActivityReceiptSheet") return { default: "ActivityReceiptSheet" };
       if (dependency === "./PrototypeDoodle") return { default: "PrototypeDoodle" };

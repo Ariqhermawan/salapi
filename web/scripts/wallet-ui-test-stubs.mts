@@ -38,6 +38,8 @@ export function walletUiModules(record: (path: string) => void = () => {}) {
     "@/components/wallet/SendingMark": { SendingMark: "SendingMark", SendingDots: "SendingDots", sendingStyles: {} },
     "@/components/wallet/WalletReceipt": { __esModule: true, default: "WalletReceipt", ReceiptRoute: "ReceiptRoute" },
     "@/components/wallet/TransferShareSheet": { __esModule: true, default: "TransferShareSheet" },
+    // Public profile photos (lib/ui/usePublicAccountPhotos): no photo is read in the isolated harnesses.
+    "@/lib/ui/usePublicAccountPhotos": { usePublicAccountPhotos: () => new Map() },
     "@/components/wallet/BrandMarks": { BrandBadge: "BrandBadge", BrandMarks: "BrandMarks", BrandMark: "BrandMark", E_WALLETS: [], ID_BANKS: [], PH_BANKS: [], CARDS: [] },
   } as Record<string, unknown>;
 }

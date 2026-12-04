@@ -10,6 +10,8 @@
 
 export type CauseV2ActivityDonation = {
   id: string; donor: string | null; grossStroops: string; amountUsd: string | null; confirmedAt: string; transactionHash: string;
+  /** The public profile photo of a donor shown by @username (lib/public-account-photo.ts); never for Anonymous. */
+  donorPhotoUrl?: string;
 };
 export type CauseV2ActivityMedia = { url: string; type: "image" | "video" };
 export type CauseV2ActivityUpdate = { id: string; title: string; body: string; media: CauseV2ActivityMedia[]; createdAt: string };

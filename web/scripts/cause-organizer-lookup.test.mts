@@ -9,7 +9,7 @@ import { parseCauseV1Id } from "../lib/cause-v1-route.ts";
 const source = readFileSync(new URL("../lib/server/causeOrganizer.ts", import.meta.url), "utf8");
 const code = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
 
-function harness(rowCount = 1, failFirstRead = false) {
+function harness(rowCount = 1, failFirstRead = false, handle: unknown = "registered_handle") {
   let release: () => void;
   const gate = new Promise<void>(resolve => { release = resolve; });
   const count = { username: 0, campaign: 0, publications: 0 };
@@ -27,6 +27,8 @@ function harness(rowCount = 1, failFirstRead = false) {
     "@/lib/server/causeCampaignV1": { verifiedCauseV1Deployment: async () => "v1", projectCauseV1CatalogCause: projectCatalog },
     "@/lib/server/causeCampaignV2": { verifiedCauseV2Deployment: async () => "v2", projectCauseV2CatalogCause: projectCatalog },
     "@/lib/server/causeV1RatingReviews": { readOrganizerV1Reviews: async () => [] },
+    "@/lib/server/publicAccountPhoto": { readPublicAccountPhotos: async (wallets: string[]) => ({ complete: true,
+      photos: new Map(wallets.filter(wallet => wallet === "wallet-0").map(wallet => [wallet, `/api/public/account-photo/${wallet}?v=fixture`])) }) },
     "@/lib/server/causeV1Drafts": {
       async readPublishedOrganizerCauses(_contract: string, _wallet: string, limit: number) {
         count.publications++;
@@ -44,7 +46,7 @@ function harness(rowCount = 1, failFirstRead = false) {
         if (method === "username_of") {
           count.username++;
           await gate;
-          return "registered_handle";
+          return handle;
         }
         if (method === "clock") return 1_800_000_000n;
         count.campaign++;
@@ -70,6 +72,9 @@ test("organizer ratings coalesce and cache lookups with a bounded distinct-walle
   await Promise.all(remaining);
   const result = await first;
   assert.equal(result.handle, "registered_handle");
+  // The organizer's public photo URL is read beside the rest; a wallet with no photo reads null.
+  assert.equal(result.photoUrl, "/api/public/account-photo/wallet-0?v=fixture");
+  assert.equal((await remaining[0]).photoUrl, null);
   assert.deepEqual(result.rating, { count: 4, figure: "4.0" });
   assert.equal(api.publicCauseOrganizer("wallet-0"), first);
   assert.equal(result.profile?.causes.length, 2);
@@ -98,4 +103,18 @@ test("Retry after a temporary profile failure issues a new verified read", async
   assert.notEqual(retry, first);
   assert.equal((await retry).rating?.figure, "4.0");
   assert.equal(count.username, 2);
+});
+
+test("a photo is given only for a person this page shows: a registry name or published causes, never a wallet alone", async () => {
+  // wallet-0 has a photo in the fixture. Without a @username and without published causes it reads no photo.
+  const bare = harness(0, false, null);
+  const unknown = bare.api.publicCauseOrganizer("wallet-0");
+  bare.release();
+  assert.equal((await unknown).handle, null); assert.equal((await unknown).photoUrl, null);
+
+  const organizer = harness(1, false, null);
+  const creator = organizer.api.publicCauseOrganizer("wallet-0");
+  organizer.release();
+  assert.equal((await creator).handle, null);
+  assert.equal((await creator).photoUrl, "/api/public/account-photo/wallet-0?v=fixture", "a cause creator is shown by their causes");
 });

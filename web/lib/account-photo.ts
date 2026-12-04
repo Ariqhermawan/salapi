@@ -32,6 +32,17 @@ export function googleAccountPhoto(user: Pick<User, "identities">): string | nul
   return null;
 }
 
+/** The photo other people see for an account: its custom photo, else its Google photo, else initials. A photo is always
+ *  shown (owner decision, 4 Dec 2026): there is no setting that hides it, so initials mean the account has no photo at
+ *  all. Display data only, never an authorization claim; the custom path is validated against the account's own id. */
+export type AccountPhotoSource = { kind: "custom"; path: string; google: string | null } | { kind: "google"; url: string } | { kind: "initials" };
+export function accountPhotoSource(user: Pick<User, "id" | "identities" | "user_metadata">): AccountPhotoSource {
+  const metadata: Record<string, unknown> = user.user_metadata ?? {};
+  const path = ownedAccountPhotoPath(metadata[ACCOUNT_AVATAR_METADATA_KEY], user.id);
+  const google = googleAccountPhoto(user);
+  return path ? { kind: "custom", path, google } : google ? { kind: "google", url: google } : { kind: "initials" };
+}
+
 /** Auth metadata is editable. Validate the path against the verified request owner. */
 export function ownedAccountPhotoPath(value: unknown, ownerId: string): string | null {
   if (typeof value !== "string" || !UUID.test(ownerId)) return null;
