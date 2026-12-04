@@ -256,7 +256,8 @@ test("the route accepts one to eight distinct Cause v2 ids and nothing else", ()
   assert.match(server, /\.eq\("action", "donate"\)\.eq\("status", "confirmed"\)/);
   assert.match(server, /\.eq\("show_username", true\)/);
   assert.match(server, /readContract\(CONTRACTS\.usernameRegistry, "username_of", \[sc\.addr\(wallet\)\]\)/);
-  assert.match(server, /campaign\.config\.token === CONTRACTS\.tokenXlmSac/);
+  // The namespace's deployment token (Cause v2: the XLM SAC, lib/server/causeDeployments.ts).
+  assert.match(server, /campaign\.config\.token === deployment\?\.tokenSac/);
 });
 
 test("the strip's figure is the prototype's usdShort from the shared quote, or the XLM given without one", () => {

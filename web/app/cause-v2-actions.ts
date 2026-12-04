@@ -18,10 +18,11 @@ import { recordCauseV2DonorDisplay } from "@/lib/server/causeV2Activity";
 import { getAuthenticatedSigner } from "@/lib/server/userWallet";
 import { readApprovedSumsubPassForWallet } from "@/lib/server/sumsub";
 import { attestCauseV2KycPass, causeV2TestnetKycWaiverEnabled,
-  readCauseV2Campaign, verifiedCauseV2Deployment } from "@/lib/server/causeCampaignV2";
-import { causeCampaignV2Id, readContract, sc, prepareContractCallAs,
+  readCauseV2Campaign, verifiedCauseDeployment } from "@/lib/server/causeCampaignV2";
+import { causeDeploymentRole, causeV2DeploymentByContract, pinnedCauseV2ContractIds, requireCauseDeployment,
+  type CauseDeployment } from "@/lib/server/causeDeployments";
+import { readContract, sc, prepareContractCallAs,
   preparedContractCallHashAs, submitPreparedContractCallAs, submittedTransactionStatus, txLink } from "@/lib/server/stellar";
-import { CONTRACTS } from "@/lib/server/stellar";
 
 const PROOF_BUCKET = "cause-campaign-v2-proof";
 const PROOF_TABLE = "cause_campaign_v2_proofs";
@@ -35,6 +36,23 @@ type CauseV2OperationAction = "donate" | "submit_proof" | "rate" | "release" | "
 
 function fail(error: unknown) {
   return { ok: false as const, error: error instanceof Error ? error.message : "Cause action could not be completed." };
+}
+
+/**
+ * [C2] The deployment a bare campaign id names: Cause v2 (XLM), which is what it means to these actions today. It
+ * never resolves to "current". PR-05 moves the actions to the full route id (`v2-5`, `v3-5`).
+ */
+function routeDeployment() {
+  return requireCauseDeployment("v2");
+}
+
+/**
+ * [C1] Role rules, checked at prepare and again at confirm against the deployment the intent names: an archive
+ * deployment takes no new gifts. Refund, release, rate, proof and the settings that move no money stay open.
+ */
+function refuseArchivedGift(deployment: CauseDeployment, ownerId: string) {
+  if (causeDeploymentRole(deployment, ownerId) === "archive")
+    throw new Error("This cause is archived (Testnet XLM). New gifts go to current causes.");
 }
 
 function record(value: unknown): value is Record<string, unknown> {
@@ -119,8 +137,18 @@ async function updateOperation(ownerId: string, walletAddress: string, contractI
   if (error || !data) throw new Error("The cause operation result could not be saved.");
 }
 
-function checkedKycSecret(contractId: string, pinned: unknown) {
-  const secret = process.env.CAUSE_CAMPAIGN_V2_ATTESTOR_SECRET;
+/**
+ * [C1] Every pinned Cause v2-WASM contract (v2 now, v3 once pinned): a saved transaction hash is looked up on any of
+ * them, and the caller then uses that row's own contract, never "current".
+ */
+function operationContractIds() {
+  const contractIds = pinnedCauseV2ContractIds();
+  if (!contractIds.length) throw new Error("Cause v2 is not configured.");
+  return contractIds;
+}
+
+function checkedKycSecret(deployment: CauseDeployment, pinned: unknown) {
+  const secret = deployment.attestorEnv ? process.env[deployment.attestorEnv] : undefined;
   if (!secret || secret !== secret.trim()) throw new Error("Cause v2 payout attestation is not configured.");
   const key = Keypair.fromSecret(secret);
   if (!(pinned instanceof Uint8Array) || pinned.length !== 32
@@ -129,13 +157,13 @@ function checkedKycSecret(contractId: string, pinned: unknown) {
   return { secret, key };
 }
 
-async function payoutKycMode(campaign: CauseV2Campaign, stageIndex: number, waiverOptIn: unknown) {
+async function payoutKycMode(campaign: CauseV2Campaign, stageIndex: number, waiverOptIn: unknown, deployment: CauseDeployment) {
   return selectCauseV2PayoutKycMode({
     waiverOptIn,
-    waiverEnabled: causeV2TestnetKycWaiverEnabled(),
+    waiverEnabled: causeV2TestnetKycWaiverEnabled(deployment),
     readSumsubPass: () => readApprovedSumsubPassForWallet(campaign.config.beneficiary),
     recordSumsubPass: async pass => {
-      const marked = await attestCauseV2KycPass(pass);
+      const marked = await attestCauseV2KycPass(pass, deployment);
       if (!marked.ok) throw new Error(marked.error);
     },
   });
@@ -164,7 +192,7 @@ function makePayoutAttestation(input: { contractId: string; campaignId: string; 
   } };
 }
 
-function parsePayoutAttestation(value: unknown, pinned: unknown) {
+function parsePayoutAttestation(value: unknown, pinned: unknown, deployment: CauseDeployment) {
   if (!record(value) || value.domain !== "salapi:cause:v2:payout:1"
     || typeof value.contractId !== "string" || !StrKey.isValidContract(value.contractId)
     || typeof value.campaignId !== "string" || !/^[1-9]\d{0,19}$/.test(value.campaignId) || BigInt(value.campaignId) > MAX_U64
@@ -176,7 +204,8 @@ function parsePayoutAttestation(value: unknown, pinned: unknown) {
     || typeof value.nonce !== "string" || !/^[a-f0-9]{64}$/.test(value.nonce)
     || typeof value.signature !== "string" || !/^[a-f0-9]{128}$/.test(value.signature))
     throw new Error("The payout attestation is invalid.");
-  const signer = checkedKycSecret(value.contractId, pinned);
+  if (value.contractId !== deployment.contractId) throw new Error("The payout attestation is invalid.");
+  const signer = checkedKycSecret(deployment, pinned);
   if (BigInt(value.expiresAt) <= BigInt(value.issuedAt)
     || BigInt(value.expiresAt) > BigInt(value.issuedAt) + 300n) throw new Error("The payout attestation expired or changed.");
   const fields = {
@@ -203,7 +232,7 @@ export async function causeV2PrepareProof(campaignIdValue: unknown, noteValue: u
     const mimeType = proofImageType(bytes);
     if (!mimeType || file.type !== mimeType) throw new Error("Choose a valid JPEG, PNG, or WebP receipt photo.");
     const wallet = await getConfirmationWallet();
-    const { contractId, campaign, now } = await readCauseV2Campaign(campaignIdValue);
+    const { contractId, campaign, now } = await readCauseV2Campaign(routeDeployment(), campaignIdValue);
     await requireOrganizer(campaign, wallet.address);
     const { index, stage } = safeStage(campaign);
     const baseStart = campaign.currentStage === 0
@@ -257,16 +286,18 @@ export async function causeV2ConfirmProof(intentId: string) {
     ownerId = intent.ownerId;
     walletAddress = signer.publicKey;
     const p = record(intent.payload) ? intent.payload : null;
+    // [C1] The contract the intent was prepared on, never "current".
+    const deployment = causeV2DeploymentByContract(p?.contractId);
     if (p?.kind !== "cause_v2_submit_proof" || p.creator !== signer.publicKey || typeof p.campaignId !== "string"
       || !/^[1-9]\d{0,19}$/.test(p.campaignId) || BigInt(p.campaignId) > MAX_U64
       || !Number.isInteger(p.stageIndex) || typeof p.proofHash !== "string" || !/^[a-f0-9]{64}$/.test(p.proofHash)
       || typeof p.proofUri !== "string" || typeof p.storagePath !== "string" || typeof p.metadataJson !== "string"
-      || typeof p.proofId !== "string" || p.contractId !== causeCampaignV2Id()
+      || typeof p.proofId !== "string" || !deployment
       || createHash("sha256").update(p.metadataJson).digest("hex") !== p.proofHash)
       throw new Error("The saved proof review is invalid.");
-    const contractId = await verifiedCauseV2Deployment();
+    const contractId = await verifiedCauseDeployment(deployment);
     usedContractId = contractId;
-    const { campaign } = await readCauseV2Campaign(p.campaignId);
+    const { campaign } = await readCauseV2Campaign(deployment, p.campaignId);
     await requireOrganizer(campaign, signer.publicKey);
     const stageIndex = Number(p.stageIndex);
     if (!sameSnapshot(p.snapshot, campaign, stageIndex) || campaign.state !== "AwaitingProof" || campaign.stages[stageIndex]?.proofHash)
@@ -293,7 +324,7 @@ export async function causeV2ConfirmProof(intentId: string) {
       if (!result.pending) await createSupabaseAdmin().from(PROOF_TABLE).update({ status: "failed" }).eq("proof_id", p.proofId);
       return { ok: false as const, pending: result.pending, hash, link: txLink(hash), error: result.error };
     }
-    const current = await readCauseV2Campaign(campaign.id);
+    const current = await readCauseV2Campaign(deployment, campaign.id);
     const stage = current.campaign.stages[stageIndex];
     if (stage?.proofHash !== p.proofHash || stage.proofUri !== p.proofUri)
       throw new Error("Proof confirmed; public ledger evidence is still syncing.");
@@ -312,8 +343,8 @@ export async function causeV2ConfirmProof(intentId: string) {
   }
 }
 
-async function ratingEligibility(campaignIdValue: unknown, walletAddress: string) {
-  const { contractId, campaign } = await readCauseV2Campaign(campaignIdValue);
+async function ratingEligibility(deployment: CauseDeployment, campaignIdValue: unknown, walletAddress: string) {
+  const { contractId, campaign } = await readCauseV2Campaign(deployment, campaignIdValue);
   if (campaign.state !== "InReview" || campaign.currentStage >= campaign.stages.length)
     throw new Error("This payout is not open for donor ratings.");
   const stage = campaign.stages[campaign.currentStage];
@@ -330,7 +361,7 @@ async function ratingEligibility(campaignIdValue: unknown, walletAddress: string
 export async function causeV2ReadRatingStatus(campaignIdValue: unknown) {
   try {
     const wallet = await getConfirmationWallet();
-    const result = await ratingEligibility(campaignIdValue, wallet.address);
+    const result = await ratingEligibility(routeDeployment(), campaignIdValue, wallet.address);
     return { ok: true as const, eligible: true as const, stageIndex: result.stageIndex };
   } catch (error) { return { ok: false as const, eligible: false as const, error: error instanceof Error ? error.message : "Rating eligibility is unavailable." }; }
 }
@@ -339,7 +370,7 @@ export async function causeV2PrepareRating(campaignIdValue: unknown, starsValue:
   try {
     if (!Number.isInteger(starsValue) || Number(starsValue) < 1 || Number(starsValue) > 5) throw new Error("Choose a rating from 1 to 5.");
     const wallet = await getConfirmationWallet();
-    const { contractId, campaign, stageIndex } = await ratingEligibility(campaignIdValue, wallet.address);
+    const { contractId, campaign, stageIndex } = await ratingEligibility(routeDeployment(), campaignIdValue, wallet.address);
     const args = [sc.u64(BigInt(campaign.id)), sc.addr(wallet.address), sc.u32(Number(starsValue)), xdr.ScVal.scvVoid()];
     const prepared = await prepareContractCallAs(wallet.address, contractId, "rate", args);
     const intent = await createConfirmationIntent({ action: "cause_v2_rate",
@@ -355,10 +386,11 @@ export async function causeV2ConfirmRating(intentId: string) {
     const intent = await consumeConfirmationIntent(intentId, "cause_v2_rate");
     const signer = await getAuthenticatedSigner(intent.ownerId);
     const p = record(intent.payload) ? intent.payload : null;
+    const deployment = causeV2DeploymentByContract(p?.contractId);
     if (signer.demo || signer.publicKey !== intent.walletAddress || p?.kind !== "cause_v2_rate"
-      || p.donor !== signer.publicKey || p.contractId !== causeCampaignV2Id() || typeof p.campaignId !== "string"
+      || p.donor !== signer.publicKey || !deployment || typeof p.campaignId !== "string"
       || !Number.isInteger(p.stageIndex) || !Number.isInteger(p.stars)) throw new Error("The saved rating review is invalid.");
-    const { contractId, campaign, stageIndex } = await ratingEligibility(p.campaignId, signer.publicKey);
+    const { contractId, campaign, stageIndex } = await ratingEligibility(deployment, p.campaignId, signer.publicKey);
     if (stageIndex !== p.stageIndex || !sameSnapshot(p.snapshot, campaign, stageIndex))
       throw new Error("Payout stage changed. Refresh and review your rating again.");
     const args = [sc.u64(BigInt(campaign.id)), sc.addr(signer.publicKey), sc.u32(Number(p.stars)), xdr.ScVal.scvVoid()];
@@ -383,7 +415,8 @@ export async function causeV2ConfirmRating(intentId: string) {
 
 export async function causeV2ReadPayout(campaignIdValue: unknown) {
   try {
-    const { contractId, campaign, now } = await readCauseV2Campaign(campaignIdValue);
+    const deployment = routeDeployment();
+    const { contractId, campaign, now } = await readCauseV2Campaign(deployment, campaignIdValue);
     const wallet = await getConfirmationWallet().catch(() => null);
     const owner = wallet?.address === campaign.config.creator;
     if (!owner) return { ok: true as const, campaign, contractId, now: now.toString(), owner: false,
@@ -398,7 +431,7 @@ export async function causeV2ReadPayout(campaignIdValue: unknown) {
     return { ok: true as const, campaign, contractId, now: now.toString(), owner,
       kycApproved: !!beneficiaryKyc, kycVerifiedAt: beneficiaryKyc?.verifiedAt ?? null,
       kycMarkedAt: typeof marker === "bigint" ? marker.toString() : null,
-      testnetKycWaiverEnabled: causeV2TestnetKycWaiverEnabled(),
+      testnetKycWaiverEnabled: causeV2TestnetKycWaiverEnabled(deployment),
       testnetKycWaivedAt: typeof waiverMarker === "bigint" ? waiverMarker.toString() : null };
   } catch (error) { return fail(error); }
 }
@@ -409,7 +442,7 @@ export async function causeV2ReadOwnedCauses(beforeValue: unknown = "0") {
     if (typeof beforeValue !== "string" || !/^(?:0|[1-9]\d{0,19})$/.test(beforeValue)
       || BigInt(beforeValue) > MAX_U64) throw new Error("Cause history is unavailable.");
     const wallet = await getConfirmationWallet("Sign in to see your causes.");
-    const contractId = await verifiedCauseV2Deployment();
+    const contractId = await verifiedCauseDeployment(routeDeployment());
     const rawValue = await readContract(contractId, "campaigns", [sc.u64(BigInt(beforeValue)), sc.u32(20)]);
     return { ok: true as const, ...parseCauseV2OwnedCampaignPage(rawValue, wallet.address, beforeValue) };
   } catch (error) { return { ...fail(error), guest: (error as { code?: unknown } | null)?.code === "guest" }; }
@@ -418,7 +451,7 @@ export async function causeV2ReadOwnedCauses(beforeValue: unknown = "0") {
 export async function causeV2IsOrganizer(campaignIdValue: unknown) {
   try {
     const wallet = await getConfirmationWallet();
-    const { campaign } = await readCauseV2Campaign(campaignIdValue);
+    const { campaign } = await readCauseV2Campaign(routeDeployment(), campaignIdValue);
     return { ok: true as const, owner: campaign.config.creator === wallet.address };
   } catch {
     return { ok: true as const, owner: false };
@@ -435,7 +468,9 @@ export async function causeV2PrepareDonation(campaignIdValue: unknown, amountUsd
     const cents = BigInt(wholeUsd) * 100n + BigInt(fractionUsd.padEnd(2, "0"));
     if (cents < 100n || cents > 100_000_000_00n) throw new Error("Enter a donation of at least $1.");
     const wallet = await getConfirmationWallet();
-    const { contractId, campaign, now } = await readCauseV2Campaign(campaignIdValue);
+    const deployment = routeDeployment();
+    refuseArchivedGift(deployment, wallet.ownerId);
+    const { contractId, campaign, now } = await readCauseV2Campaign(deployment, campaignIdValue);
     if (campaign.state !== "Funding" || campaign.paused || now >= BigInt(campaign.config.fundingDeadline))
       throw new Error("Cause funding is closed. Refresh before donating.");
     const { data: pending, error: pendingError } = await createSupabaseAdmin().from(OP_TABLE).select("transaction_hash")
@@ -494,14 +529,17 @@ export async function causeV2ConfirmDonation(intentId: string, showUsernameValue
     const intent = await consumeConfirmationIntent(intentId, "cause_v2_donate");
     const signer = await getAuthenticatedSigner(intent.ownerId);
     const p = record(intent.payload) ? intent.payload : null;
-    const contractId = await verifiedCauseV2Deployment();
+    // [C1] The contract the review was prepared on, never "current"; its role is checked again here.
+    const deployment = causeV2DeploymentByContract(p?.contractId);
     if (signer.demo || signer.publicKey !== intent.walletAddress || !p || p.kind !== "cause_v2_donate"
-      || p.contractId !== contractId || p.donor !== signer.publicKey || p.token !== CONTRACTS.tokenXlmSac
+      || !deployment || p.donor !== signer.publicKey || p.token !== deployment.tokenSac
       || typeof p.campaignId !== "string" || !/^[1-9]\d{0,19}$/.test(p.campaignId)
       || typeof p.amountStroops !== "string" || !/^[1-9]\d{0,18}$/.test(p.amountStroops)
       || !p.split || !record(p.split) || !Number.isInteger(p.organizerFeeBps))
       throw new Error("The saved donation review is invalid.");
-    const { campaign, now } = await readCauseV2Campaign(p.campaignId);
+    refuseArchivedGift(deployment, intent.ownerId);
+    const contractId = await verifiedCauseDeployment(deployment);
+    const { campaign, now } = await readCauseV2Campaign(deployment, p.campaignId);
     if (campaign.state !== "Funding" || campaign.paused || now >= BigInt(campaign.config.fundingDeadline)
       || campaign.config.token !== p.token || campaign.config.organizerFeeBps !== p.organizerFeeBps)
       throw new Error("Cause funding changed. Review the donation again.");
@@ -546,15 +584,16 @@ export async function causeV2ConfirmDonation(intentId: string, showUsernameValue
 export async function causeV2PrepareRelease(campaignIdValue: unknown, waiverOptIn: unknown = false) {
   try {
     const wallet = await getConfirmationWallet();
-    const { contractId, campaign } = await readCauseV2Campaign(campaignIdValue);
+    const deployment = routeDeployment();
+    const { contractId, campaign } = await readCauseV2Campaign(deployment, campaignIdValue);
     await requireOrganizer(campaign, wallet.address);
     if (campaign.state !== "Approved" && campaign.state !== "TestnetWaived") throw new Error(campaign.state === "Refundable"
       ? "Refunds are open for this stage." : "Three donor ratings are required before claim.");
     const { index, stage } = safeStage(campaign);
     if (!stage.approved || stage.ratingsCount < 3 || stage.released || BigInt(stage.grossFunded) <= 0n)
       throw new Error("This payout stage is not ready to claim.");
-    const kycMode = await payoutKycMode(campaign, index, waiverOptIn);
-    const refreshed = await readCauseV2Campaign(campaign.id);
+    const kycMode = await payoutKycMode(campaign, index, waiverOptIn, deployment);
+    const refreshed = await readCauseV2Campaign(deployment, campaign.id);
     const claimCampaign = refreshed.campaign;
     const claimStage = claimCampaign.stages[index];
     if (claimCampaign.currentStage !== index || !claimStage || claimStage.grossFunded !== stage.grossFunded
@@ -569,7 +608,7 @@ export async function causeV2PrepareRelease(campaignIdValue: unknown, waiverOptI
       args = [sc.u64(BigInt(campaign.id))];
     } else {
       const pinned = await readContract(contractId, "payout_attestation_key");
-      const { key } = checkedKycSecret(contractId, pinned);
+      const { key } = checkedKycSecret(deployment, pinned);
       const now = await readContract(contractId, "clock");
       if (typeof now !== "bigint" || now <= 0n) throw new Error("The Testnet clock is unavailable.");
       const claim = makePayoutAttestation({ contractId, campaignId: claimCampaign.id, stageIndex: index,
@@ -597,12 +636,13 @@ export async function causeV2ConfirmRelease(intentId: string) {
     const intent = await consumeConfirmationIntent(intentId, "cause_v2_release");
     const signer = await getAuthenticatedSigner(intent.ownerId);
     const p = record(intent.payload) ? intent.payload : null;
+    const deployment = causeV2DeploymentByContract(p?.contractId);
     if (signer.demo || signer.publicKey !== intent.walletAddress || p?.kind !== "cause_v2_release"
-      || p.contractId !== causeCampaignV2Id() || p.creator !== signer.publicKey || typeof p.campaignId !== "string"
+      || !deployment || p.creator !== signer.publicKey || typeof p.campaignId !== "string"
       || !Number.isInteger(p.stageIndex) || typeof p.amountStroops !== "string"
       || (p.kycMode !== "sumsub" && p.kycMode !== "testnet_waiver")
       || p.testnetWaiverOptIn !== (p.kycMode === "testnet_waiver")) throw new Error("The saved claim review is invalid.");
-    const { contractId, campaign } = await readCauseV2Campaign(p.campaignId);
+    const { contractId, campaign } = await readCauseV2Campaign(deployment, p.campaignId);
     await requireOrganizer(campaign, signer.publicKey);
     const stageIndex = Number(p.stageIndex);
     if ((campaign.state !== "Approved" && campaign.state !== "TestnetWaived") || !sameSnapshot(p.snapshot, campaign, stageIndex)
@@ -610,13 +650,13 @@ export async function causeV2ConfirmRelease(intentId: string) {
       throw new Error("Payout stage changed. Refresh and review your claim again.");
     const expected = await (async () => {
       if (p.kycMode === "testnet_waiver") {
-        if (!causeV2TestnetKycWaiverEnabled()) throw new Error("The Testnet-only KYC waiver is disabled.");
+        if (!causeV2TestnetKycWaiverEnabled(deployment)) throw new Error("The Testnet-only KYC waiver is disabled.");
         return { source: signer.publicKey, contractId, method: "release_testnet",
           args: [sc.u64(BigInt(campaign.id))], feeStroops: intent.feeStroops };
       }
-      await payoutKycMode(campaign, stageIndex, false);
+      await payoutKycMode(campaign, stageIndex, false, deployment);
       const pinned = await readContract(contractId, "payout_attestation_key");
-      const { key } = checkedKycSecret(contractId, pinned);
+      const { key } = checkedKycSecret(deployment, pinned);
       const now = await readContract(contractId, "clock");
       if (typeof now !== "bigint") throw new Error("The Testnet clock is unavailable.");
       if (!record(p.attestation) || p.attestation.contractId !== contractId
@@ -626,7 +666,7 @@ export async function causeV2ConfirmRelease(intentId: string) {
         || BigInt(String(p.attestation.expiresAt)) <= now
         || createHash("sha256").update(key.rawPublicKey()).digest("hex") !== p.signerCheck)
         throw new Error("The payout attestation expired. Review the claim again.");
-      const { attestation, signature } = parsePayoutAttestation(p.attestation, pinned);
+      const { attestation, signature } = parsePayoutAttestation(p.attestation, pinned, deployment);
       return { source: signer.publicKey, contractId, method: "release",
         args: [sc.u64(BigInt(campaign.id)), attestation, sc.bytes(signature)], feeStroops: intent.feeStroops };
     })();
@@ -639,7 +679,7 @@ export async function causeV2ConfirmRelease(intentId: string) {
       await updateOperation(intent.ownerId, signer.publicKey, contractId, hash, result.pending ? "pending" : "failed");
       return { ok: false as const, pending: result.pending, hash, link: txLink(hash), error: result.error };
     }
-    const after = await readCauseV2Campaign(campaign.id);
+    const after = await readCauseV2Campaign(deployment, campaign.id);
     if (!after.campaign.stages[stageIndex]?.released || after.campaign.currentStage <= stageIndex)
       throw new Error("Claim confirmed; ledger state is still syncing.");
     if (p.kycMode === "testnet_waiver") {
@@ -658,7 +698,7 @@ export async function causeV2ConfirmRelease(intentId: string) {
 export async function causeV2PrepareRefund(campaignIdValue: unknown) {
   try {
     const wallet = await getConfirmationWallet();
-    const { contractId, campaign } = await readCauseV2Campaign(campaignIdValue);
+    const { contractId, campaign } = await readCauseV2Campaign(routeDeployment(), campaignIdValue);
     if (campaign.state !== "Refundable") throw new Error("Donor refunds are not open for this cause.");
     const contribution = await readContract(contractId, "contribution", [sc.u64(BigInt(campaign.id)), sc.addr(wallet.address)]);
     if (!record(contribution) || contribution.refunded !== false || !Array.isArray(contribution.gross_stages)
@@ -682,10 +722,11 @@ export async function causeV2ConfirmRefund(intentId: string) {
     const intent = await consumeConfirmationIntent(intentId, "cause_v2_refund");
     const signer = await getAuthenticatedSigner(intent.ownerId);
     const p = record(intent.payload) ? intent.payload : null;
+    const deployment = causeV2DeploymentByContract(p?.contractId);
     if (signer.demo || signer.publicKey !== intent.walletAddress || p?.kind !== "cause_v2_refund"
-      || p.donor !== signer.publicKey || p.contractId !== causeCampaignV2Id() || typeof p.campaignId !== "string"
+      || p.donor !== signer.publicKey || !deployment || typeof p.campaignId !== "string"
       || typeof p.amountStroops !== "string" || !Number.isInteger(p.stageIndex)) throw new Error("The saved refund review is invalid.");
-    const { contractId, campaign } = await readCauseV2Campaign(p.campaignId);
+    const { contractId, campaign } = await readCauseV2Campaign(deployment, p.campaignId);
     const stageIndex = Number(p.stageIndex);
     if (campaign.state !== "Refundable" || campaign.currentStage !== stageIndex
       || !sameSnapshot(p.snapshot, campaign, stageIndex)) throw new Error("Refund eligibility changed. Refresh and review again.");
@@ -718,12 +759,14 @@ export async function causeV2CheckOperation(transactionHashValue: unknown) {
   try {
     const wallet = await getConfirmationWallet();
     if (typeof transactionHashValue !== "string" || !/^[a-f0-9]{64}$/.test(transactionHashValue)) throw new Error("Invalid cause transaction hash.");
-    const contractId = await verifiedCauseV2Deployment();
     const { data, error } = await createSupabaseAdmin().from(OP_TABLE)
       .select("owner_id,wallet_address,contract_id,campaign_id,action,status,transaction_hash,payload,receipt")
-      .eq("owner_id", wallet.ownerId).eq("wallet_address", wallet.address).eq("contract_id", contractId)
+      .eq("owner_id", wallet.ownerId).eq("wallet_address", wallet.address).in("contract_id", operationContractIds())
       .eq("transaction_hash", transactionHashValue).maybeSingle();
     if (error || !record(data)) throw new Error("Cause transaction could not be found for this account.");
+    // [C1] The row's own contract, never "current": a v2 hash still resolves while another deployment is current.
+    const deployment = causeV2DeploymentByContract(data.contract_id);
+    const contractId = await verifiedCauseDeployment(deployment);
     if (data.status === "confirmed") return { ok: true as const, receipt: data.receipt, hash: data.transaction_hash, link: txLink(String(data.transaction_hash)) };
     if (data.status === "failed") return { ok: false as const, error: "This cause transaction failed. Review and try again.", hash: data.transaction_hash };
     const status = await submittedTransactionStatus(String(data.transaction_hash));
@@ -732,7 +775,7 @@ export async function causeV2CheckOperation(transactionHashValue: unknown) {
       return { ok: false as const, pending: status.pending, error: status.error, hash: data.transaction_hash, link: txLink(String(data.transaction_hash)) };
     }
     const campaignId = String(data.campaign_id);
-    const { campaign } = await readCauseV2Campaign(campaignId);
+    const { campaign } = await readCauseV2Campaign(deployment, campaignId);
     const payload = record(data.payload) ? data.payload : {};
     let receipt: Record<string, unknown>;
     if (data.action === "donate") {
@@ -789,7 +832,7 @@ export async function causeV2ReadPendingOperation(campaignIdValue: unknown, acti
     if (typeof actionValue !== "string" || !["donate", "submit_proof", "rate", "release", "refund"].includes(actionValue))
       throw new Error("Invalid Cause v2 operation.");
     const wallet = await getConfirmationWallet();
-    const { contractId, campaign } = await readCauseV2Campaign(campaignIdValue);
+    const { contractId, campaign } = await readCauseV2Campaign(routeDeployment(), campaignIdValue);
     const { data, error } = await createSupabaseAdmin().from(OP_TABLE).select("campaign_id,action,status,transaction_hash")
       .eq("owner_id", wallet.ownerId).eq("wallet_address", wallet.address).eq("contract_id", contractId)
       .eq("campaign_id", campaign.id).eq("action", actionValue).in("status", ["submitting", "pending"])
@@ -839,7 +882,7 @@ async function pendingCauseV2ManageRow(wallet: { ownerId: string; address: strin
 export async function causeV2PendingManageAction(campaignIdValue: unknown) {
   try {
     const wallet = await getConfirmationWallet();
-    const { contractId, campaign } = await readCauseV2Campaign(campaignIdValue);
+    const { contractId, campaign } = await readCauseV2Campaign(routeDeployment(), campaignIdValue);
     if (campaign.config.creator !== wallet.address) throw new Error("This account cannot manage this cause.");
     for (const action of CAUSE_V2_MANAGE_METHODS) {
       const pending = await pendingCauseV2ManageRow(wallet, contractId, campaign.id, action);
@@ -854,7 +897,7 @@ export async function causeV2PrepareManageAction(campaignIdValue: unknown, actio
     const wallet = await getConfirmationWallet();
     const action = parseCauseV2ManageAction(actionValue);
     const operation = CAUSE_V2_MANAGE_OPERATION[action];
-    const { contractId, campaign } = await readCauseV2Campaign(campaignIdValue);
+    const { contractId, campaign } = await readCauseV2Campaign(routeDeployment(), campaignIdValue);
     const checked = checkCauseV2ManageAction(campaign, wallet.address, action, value);
     if (await pendingCauseV2ManageRow(wallet, contractId, campaign.id, operation.action))
       throw new Error("A cause setting is still being confirmed. Check its transaction before changing settings again.");
@@ -876,10 +919,11 @@ export async function causeV2ConfirmManageAction(intentId: string, actionValue: 
     const intent = await consumeConfirmationIntent(intentId, operation.intent);
     const signer = await getAuthenticatedSigner(intent.ownerId);
     const p = record(intent.payload) ? intent.payload : null;
+    const deployment = causeV2DeploymentByContract(p?.contractId);
     if (signer.demo || signer.publicKey !== intent.walletAddress || p?.kind !== "cause_v2_manage"
-      || p.action !== action || p.contractId !== causeCampaignV2Id() || p.creator !== signer.publicKey
+      || p.action !== action || !deployment || p.creator !== signer.publicKey
       || typeof p.campaignId !== "string") throw new Error("The saved setting could not be verified.");
-    const { contractId, campaign } = await readCauseV2Campaign(p.campaignId);
+    const { contractId, campaign } = await readCauseV2Campaign(deployment, p.campaignId);
     if (canonicalJson(causeV2ManageSnapshot(campaign)) !== canonicalJson(p.snapshot))
       throw new Error("Cause details changed. Refresh and review the setting again.");
     const checked = checkCauseV2ManageAction(campaign, signer.publicKey, action, p.value);
@@ -895,7 +939,7 @@ export async function causeV2ConfirmManageAction(intentId: string, actionValue: 
       await updateOperation(intent.ownerId, signer.publicKey, contractId, hash, result.pending ? "pending" : "failed");
       return { ok: false as const, pending: result.pending, hash, link: txLink(hash), error: result.error };
     }
-    const after = await readCauseV2Campaign(campaign.id);
+    const after = await readCauseV2Campaign(deployment, campaign.id);
     if (!causeV2ManageApplied(after.campaign, action, checked.value))
       throw new Error("Cause setting confirmed; ledger state is still syncing.");
     const receipt = { campaignId: campaign.id, action: operation.action, value: checked.value,
@@ -911,12 +955,14 @@ export async function causeV2CheckManageAction(transactionHashValue: unknown) {
     const wallet = await getConfirmationWallet();
     if (typeof transactionHashValue !== "string" || !TX_HASH.test(transactionHashValue))
       throw new Error("Invalid cause transaction hash.");
-    const contractId = await verifiedCauseV2Deployment();
     const { data, error } = await createSupabaseAdmin().from(OP_TABLE)
-      .select("campaign_id,action,status,transaction_hash,payload,receipt")
-      .eq("owner_id", wallet.ownerId).eq("wallet_address", wallet.address).eq("contract_id", contractId)
+      .select("contract_id,campaign_id,action,status,transaction_hash,payload,receipt")
+      .eq("owner_id", wallet.ownerId).eq("wallet_address", wallet.address).in("contract_id", operationContractIds())
       .eq("transaction_hash", transactionHashValue).maybeSingle();
     if (error || !record(data)) throw new Error("Cause transaction could not be found for this account.");
+    // [C1] The row's own contract, never "current".
+    const deployment = causeV2DeploymentByContract(data.contract_id);
+    const contractId = await verifiedCauseDeployment(deployment);
     const stored = String(data.transaction_hash);
     if (!CAUSE_V2_MANAGE_METHODS.some(action => action === data.action))
       throw new Error("This transaction is not a cause setting.");
@@ -931,7 +977,7 @@ export async function causeV2CheckManageAction(transactionHashValue: unknown) {
       return { ok: false as const, failed: true as const, error: status.error, hash: stored };
     }
     const payload = record(data.payload) ? data.payload : {};
-    const { campaign } = await readCauseV2Campaign(String(data.campaign_id));
+    const { campaign } = await readCauseV2Campaign(deployment, String(data.campaign_id));
     if (!causeV2ManageApplied(campaign, parseCauseV2ManageAction(payload.action), payload.value ?? null))
       throw new Error("Cause setting transaction is still syncing.");
     const receipt = { campaignId: String(data.campaign_id), action: String(data.action), value: payload.value ?? null,

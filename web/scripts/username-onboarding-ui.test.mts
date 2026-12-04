@@ -35,7 +35,7 @@ function setup(locale: Locale = "en", preview = false, configured = true, props?
   const writes: { owner: string; name: string; result: ReturnType<typeof deferred<UsernameSaveResult>> }[] = [];
   const lookups: { name: string; result: ReturnType<typeof deferred<Availability>> }[] = [];
   const timers: (() => void)[] = [];
-  const calls = { replacements: [] as string[], backs: 0, toasts: [] as string[], subscriptions: 0, unsubscriptions: 0, statusChecks: [] as string[] };
+  const calls = { replacements: [] as string[], backs: 0, toasts: [] as string[], subscriptions: 0, unsubscriptions: 0, statusChecks: [] as string[], backFallbacks: [] as string[] };
   const localStorage = new Map<string, string>();
   let transactionResult: unknown = { ok: false, pending: true, hash: "a".repeat(64), error: "Still pending" };
   const hooks = {
@@ -78,7 +78,7 @@ function setup(locale: Locale = "en", preview = false, configured = true, props?
       if (name === "@/lib/i18n/username-onboarding") return { usernameOnboardingCopy };
       if (name === "@/lib/i18n/home-entry") return { entryCopy };
       if (name === "@/lib/entry-toast") return { showToast: (text: string) => calls.toasts.push(text) };
-      if (name === "@/lib/ui/useGoBack") return { useGoBack: () => () => { calls.backs++; } };
+      if (name === "@/lib/ui/useGoBack") return { useGoBack: (fallback: string) => { calls.backFallbacks.push(fallback); return () => { calls.backs++; }; } };
       if (name === "@/components/I18nProvider") return { useT: () => ({ locale }) };
       if (name.endsWith(".module.css")) return { __esModule: true, default: new Proxy({}, { get: (_, key) => key }) };
       throw Error(`Unexpected dependency ${name}`);
@@ -116,6 +116,17 @@ test("guest and anonymous visitors are sent to Sign in and never claim or read a
   assert.deepEqual(h.calls.replacements, ["/signin?next=%2Fusername"]); assert.equal(h.html(), "");
   const anonymous = setup(); anonymous.render(); anonymous.auth(ownerId, "INITIAL_SESSION", true); await flush(); anonymous.render();
   assert.deepEqual(anonymous.calls.replacements, ["/signin?next=%2Fusername"]); assert.equal(anonymous.reads.length, 0); assert.equal(anonymous.writes.length, 0);
+});
+test("the claim offered at sign-in lets Back skip on to where the sign-in was going; elsewhere Back keeps Home", async () => {
+  for (const [query, fallback] of [["next=%2Fdonate%2Fv2-5&signin=1", "/donate/v2-5"], ["next=%2Fapp&signin=1", "/app"],
+    ["next=/receive", "/app"], ["", "/app"], ["signin=1", "/app"], ["next=%2Fsend%3Fto%3Dx&signin=1", "/app"]] as const) {
+    const h = setup(); h.query(query); h.render();
+    assert.equal(h.calls.backFallbacks.at(-1), fallback, query);
+  }
+  // Claiming there still goes on to `next`, with the usual toast.
+  const h = setup(); h.query("next=%2Fdonate%2Fv2-5&signin=1"); await load(h); await available(h);
+  const claimed = h.claim(); h.writes[0].result.resolve({ ok: true, ownerId, handle: "fixture_user" }); await claimed; await flush();
+  assert.deepEqual(h.calls.replacements, ["/donate/v2-5"]); assert.equal(h.calls.backs, 0);
 });
 test("a guest keeps a safe next through Sign in, and an unsafe next is dropped", async () => {
   const h = setup(); h.query("next=/receive"); h.render(); h.auth(null); await flush(); h.render();

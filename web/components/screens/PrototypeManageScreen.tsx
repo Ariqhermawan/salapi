@@ -98,7 +98,7 @@ export default function PrototypeManageScreen({ mode = "list", id = "mei", secti
         <p className={styles.formHint}>Donors get a notification when you post.</p>
       </section>
       <section className={styles.updateFormCard}><h2>Receipts</h2><p className={styles.receiptLabel}>Photos of what you paid for · {receiptCount} of 5</p><label className={styles.uploadTile} htmlFor="update-receipts"><Plus size={17} /><span>Photo</span></label><input className={styles.hiddenFile} id="update-receipts" type="file" accept="image/*" multiple onChange={event => setReceiptCount(Math.min(event.target.files?.length ?? 0, 5))} /><p className={styles.formHint}>Donors see receipts on the Proof tab. Cover card numbers and addresses before you take the photo.</p></section>
-      <div className={styles.updateFormActions}><Btn disabled={!draftTitle.trim() || !draftUpdate.trim()} onClick={() => setUpdatePosted(true)}>{updatePosted ? "Saved locally" : "Post update"}</Btn></div>
+      <div className={styles.updateFormActions} data-dock><Btn disabled={!draftTitle.trim() || !draftUpdate.trim()} onClick={() => setUpdatePosted(true)}>{updatePosted ? "Saved locally" : "Post update"}</Btn></div>
     </> : null}
     {section === "donations" ? <>
       <div className={styles.donationStats}><article><span>Raised</span><strong>$862.07</strong></article><article><span>In escrow</span><strong>$862.07</strong></article></div>

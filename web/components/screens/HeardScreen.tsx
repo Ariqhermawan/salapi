@@ -112,7 +112,7 @@ export default function HeardScreen({ signup, destination }: {
         <div><img src="/prototype-causes/doodle-people.png" alt="" /></div>
       </div>
     </div>
-    {layer && createPortal(<div className={styles.ctaBar}>
+    {layer && createPortal(<div className={styles.ctaBar} data-dock>
       <button type="button" className={`${styles.btn} ${styles.btnPrimary}`} disabled={!ok} aria-busy={busy || undefined} onClick={() => void next()}>
         {busy ? <span className={styles.spinner} aria-hidden="true" /> : <>{c.continue}<RiArrowRightSLine size={20} aria-hidden="true" /></>}
       </button>

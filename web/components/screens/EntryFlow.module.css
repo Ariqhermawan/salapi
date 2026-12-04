@@ -25,7 +25,7 @@
 .sheetForm :is(h1, h2, p) { margin: 0; }
 .sheetForm .lead { margin-bottom: 0 !important; }
 .sheetActions { display: grid; gap: 8px; }
-/* The page keeps 112 px for the pinned bar (source); the app's main already keeps 90 of them. */
+/* The page keeps 112 px for the pinned bar (source); the app's main keeps 90 of them while the bar (`data-dock`) is drawn. */
 .screen[data-pinned] { padding-bottom: 22px; }
 .screen :is(h1, h2, p) { margin: 0; }
 .screen p { text-wrap: pretty; }

@@ -38,7 +38,8 @@ export type UsernameClaimSheet = {
 };
 
 /** Figma v4.0 · 06 Claim username, at `/username` (source `Username06.tsx`). Optional: a signed-in account
- *  without a name uses the app as it is, and comes here from You or from Receive. Claim registers the name on
+ *  without a name uses the app as it is, and comes here from You, from Receive, or at the end of a sign-in
+ *  (owner's call, 2026-12-04: unnamed donors showed as "Anonymous"). Claim registers the name on
  *  the existing registry, says "@x is yours" and goes on to `next` or back; a name already claimed is shown
  *  read-only. A guest is sent to Sign in. Every result is read back from the registry for this owner. */
 export default function UsernameOnboarding({ sheet }: { sheet?: UsernameClaimSheet } = {}) {
@@ -49,7 +50,10 @@ export default function UsernameOnboarding({ sheet }: { sheet?: UsernameClaimShe
   const e = (phrase: Parameters<typeof entryCopy>[1], vars?: Record<string, string>) => entryCopy(locale, phrase, vars);
   const requestedNext = searchParams?.get("next") ?? null;
   const next = usernameNextPath(requestedNext);
-  const back = useGoBack("/app");
+  // Offered at the end of a sign-in (`signin`): Back skips the claim and goes on to `next`, where the sign-in
+  // was going. Elsewhere Back keeps its fallback, Home (a screen that needs a name, such as
+  // Receive, would only send the person back here).
+  const back = useGoBack(searchParams?.get("signin") === "1" && next ? next : "/app");
   const enabled = !isLocalPreview && supabaseConfigured();
   const [state, setState] = useState<State>(isLocalPreview ? "required" : "idle");
   const [handle, setHandle] = useState<string | null>(null);
@@ -289,7 +293,7 @@ export default function UsernameOnboarding({ sheet }: { sheet?: UsernameClaimShe
         <div><img src="/prototype-causes/doodle-people.png" alt="" /></div>
       </div>
     </div>
-    {layer && createPortal(<div className={styles.ctaBar}>
+    {layer && createPortal(<div className={styles.ctaBar} data-dock>
       <button type="submit" form="username-form" className={`${styles.btn} ${styles.btnPrimary}`} disabled={!canClaim} aria-busy={busy || undefined}>
         {busy ? <span className={styles.spinner} aria-label={c.saving} /> : e("Claim")}
       </button>
