@@ -91,6 +91,9 @@ jobs:
       - name: Disaster Vault amounts, signer rules and v4 UI guards
         run: npm run test:disaster
 
+      - name: USDC deploy tooling argument validation, read-back checks and dry-run guards
+        run: npm run test:usdc-deploy
+
       - name: D4 exact split, configuration and proof validation
         run: npm run test:campaign
 
@@ -150,6 +153,9 @@ jobs:
 
       - name: CoinGecko quote validation, credential omission and market display guards
         run: npm run test:market
+
+      - name: USDC exact amounts, the two-balance spend rule and the private balance read
+        run: npm run test:usdc
 
       - name: Admin panel user-ID gate, account segments and escaped HTML
         run: npm run test:admin

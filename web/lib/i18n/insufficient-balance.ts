@@ -4,6 +4,8 @@ import type { Locale } from "./config";
 // English output; each row is [Tagalog, Indonesian, Vietnamese]. Each screen keeps its prototype line for "more than
 // your balance"; these are the lines the prototype has no state for (the reserve, and the server's answers).
 // The server messages are the values of BALANCE_MESSAGES in lib/spend-check.ts (a test keeps the two in step).
+// The USDC lines are the values of USDC_BALANCE_MESSAGES in lib/usdc-spend-check.ts: the amount draws on USDC and the
+// network fee on XLM, so the fee line says to add XLM instead of "try a smaller amount".
 export const INSUFFICIENT_BALANCE_COPY = {
   "Stellar keeps {reserve} XLM in your wallet as a minimum reserve, so you can use up to {limit}.": [
     "Nagtatabi ang Stellar ng {reserve} XLM sa wallet mo bilang minimum reserve, kaya hanggang {limit} lang ang magagamit mo.",
@@ -54,6 +56,36 @@ export const INSUFFICIENT_BALANCE_COPY = {
     "Hindi tinanggap ng Stellar Testnet ang transaksyong ito. Suriin ito at subukan muli.",
     "Stellar Testnet tidak menerima transaksi ini. Tinjau lalu coba lagi.",
     "Stellar Testnet không chấp nhận giao dịch này. Hãy xem lại và thử lại.",
+  ],
+  "That is more than your USDC balance of {balance}.": [
+    "Higit ito sa USDC balance mo na {balance}.",
+    "Nominal ini melebihi saldo USDC kamu sebesar {balance}.",
+    "Số tiền này vượt quá số dư USDC của bạn là {balance}.",
+  ],
+  "You need up to {fee} XLM for the Stellar network fee, and your wallet has {xlm} XLM available. Add XLM to continue.": [
+    "Kailangan mo ng hanggang {fee} XLM para sa Stellar network fee, at {xlm} XLM ang available sa wallet mo. Magdagdag ng XLM para magpatuloy.",
+    "Kamu butuh hingga {fee} XLM untuk biaya jaringan Stellar, dan wallet kamu punya {xlm} XLM yang tersedia. Tambahkan XLM untuk melanjutkan.",
+    "Bạn cần tối đa {fee} XLM cho phí mạng Stellar, và ví của bạn có {xlm} XLM khả dụng. Hãy thêm XLM để tiếp tục.",
+  ],
+  "Enable USDC for this wallet first.": [
+    "I-enable muna ang USDC para sa wallet na ito.",
+    "Aktifkan USDC untuk wallet ini terlebih dahulu.",
+    "Hãy bật USDC cho ví này trước.",
+  ],
+  "Circle has not authorized this wallet's USDC.": [
+    "Hindi pa inaawtorisa ng Circle ang USDC ng wallet na ito.",
+    "Circle belum mengotorisasi USDC di wallet ini.",
+    "Circle chưa cấp quyền USDC cho ví này.",
+  ],
+  "@{user} can't receive USDC yet.": [
+    "Hindi pa makakatanggap ng USDC si @{user}.",
+    "@{user} belum bisa menerima USDC.",
+    "@{user} chưa thể nhận USDC.",
+  ],
+  "Your USDC balance could not be confirmed. Nothing was prepared.": [
+    "Hindi makumpirma ang USDC balance mo. Walang inihanda.",
+    "Saldo USDC kamu tidak dapat dikonfirmasi. Tidak ada yang disiapkan.",
+    "Không xác nhận được số dư USDC của bạn. Chưa có gì được chuẩn bị.",
   ],
 } as const satisfies Record<string, readonly [string, string, string]>;
 

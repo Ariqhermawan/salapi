@@ -30,7 +30,7 @@ const usdc = moduleFrom<{
 }>(compile("../lib/usdc.ts"), { "./wallet-activity": walletActivity }, { URLSearchParams });
 const money = moduleFrom<{ nativeBalanceToStroops(balance: string): bigint | null }>(compile("../lib/money.ts"), {});
 const server = moduleFrom<{
-  testnetUsdcBalance(account: Record<string, unknown>): { trustline: boolean; authorized: boolean; balanceUnits: string };
+  testnetUsdcBalance(account: Record<string, unknown>): { trustline: boolean; authorized: boolean; balanceUnits: string; limitUnits: string | null };
   hasNetworkFeeBalance(account: Record<string, unknown>, params: { baseReserveStroops: bigint; baseFeeStroops: bigint }, operationCount: number, additionalSubentries?: number): boolean;
   readTestnetFeeParameters(): Promise<{ baseReserveStroops: bigint; baseFeeStroops: bigint }>;
 }>(compile("../lib/server/usdcWallet.ts"), {
@@ -86,10 +86,26 @@ test("only the exact authorized Circle trustline balance net of selling liabilit
       balance: "20.1234567", selling_liabilities: "2.1234567", is_authorized: true },
     { asset_type: "credit_alphanum4", asset_code: "USDC", asset_issuer: address, balance: "999" },
   ] }));
-  assert.deepEqual(JSON.parse(JSON.stringify(exact)), { trustline: true, authorized: true, balanceUnits: "180000000" });
+  assert.deepEqual(JSON.parse(JSON.stringify(exact)), { trustline: true, authorized: true, balanceUnits: "180000000", limitUnits: null });
   assert.deepEqual(JSON.parse(JSON.stringify(server.testnetUsdcBalance(account({ balances: [
     { asset_type: "credit_alphanum4", asset_code: "USDC", asset_issuer: address, balance: "999" },
-  ] })))), { trustline: false, authorized: false, balanceUnits: "0" });
+  ] })))), { trustline: false, authorized: false, balanceUnits: "0", limitUnits: null });
+});
+
+test("the trustline limit is reported in exact units for headroom checks, and an unreadable limit is unknown, not a failure", () => {
+  const line = (limit: unknown) => server.testnetUsdcBalance(account({ balances: [
+    { asset_type: "credit_alphanum4", asset_code: "USDC", asset_issuer: walletActivity.USDC_TESTNET_ISSUER,
+      balance: "20", selling_liabilities: "0", is_authorized: true, ...(limit === undefined ? {} : { limit }) },
+  ] }));
+  // Horizon's default limit is i64::MAX units.
+  assert.equal(line("922337203685.4775807").limitUnits, "9223372036854775807");
+  assert.equal(line("1000").limitUnits, "10000000000");
+  assert.equal(line("0.0000001").limitUnits, "1");
+  for (const unreadable of [undefined, null, 1000, "", "1e3", "-1", "922337203685.4775808", "1.00000001"]) {
+    const result = line(unreadable);
+    assert.equal(result.limitUnits, null, String(unreadable));
+    assert.equal(result.balanceUnits, "200000000", "the balance read is unchanged by the limit");
+  }
 });
 
 test("unauthorized and encumbered Circle USDC trustlines never produce spendable balance", () => {
@@ -97,12 +113,12 @@ test("unauthorized and encumbered Circle USDC trustlines never produce spendable
     { asset_type: "credit_alphanum4", asset_code: "USDC", asset_issuer: walletActivity.USDC_TESTNET_ISSUER,
       balance: "20", selling_liabilities: "0", is_authorized: false },
   ] }));
-  assert.deepEqual(JSON.parse(JSON.stringify(unauthorized)), { trustline: true, authorized: false, balanceUnits: "0" });
+  assert.deepEqual(JSON.parse(JSON.stringify(unauthorized)), { trustline: true, authorized: false, balanceUnits: "0", limitUnits: null });
 
   const noAuthorizationFlag = server.testnetUsdcBalance(account({ balances: [
     { asset_type: "credit_alphanum4", asset_code: "USDC", asset_issuer: walletActivity.USDC_TESTNET_ISSUER, balance: "20" },
   ] }));
-  assert.deepEqual(JSON.parse(JSON.stringify(noAuthorizationFlag)), { trustline: true, authorized: false, balanceUnits: "0" });
+  assert.deepEqual(JSON.parse(JSON.stringify(noAuthorizationFlag)), { trustline: true, authorized: false, balanceUnits: "0", limitUnits: null });
 
   assert.throws(() => server.testnetUsdcBalance(account({ balances: [
     { asset_type: "credit_alphanum4", asset_code: "USDC", asset_issuer: walletActivity.USDC_TESTNET_ISSUER,
