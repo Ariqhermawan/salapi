@@ -91,6 +91,9 @@ jobs:
       - name: Disaster Vault amounts, signer rules and v4 UI guards
         run: npm run test:disaster
 
+      - name: USDC deploy tooling argument validation, read-back checks and dry-run guards
+        run: npm run test:usdc-deploy
+
       - name: D4 exact split, configuration and proof validation
         run: npm run test:campaign
 
