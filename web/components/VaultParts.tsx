@@ -25,7 +25,7 @@ export function usePhoneLayer() {
 /** Source `CtaBar`: the step's one action, pinned where the tab bar sits. */
 export function PinnedBar({ children }: { children: ReactNode }) {
   const layer = usePhoneLayer();
-  return layer ? createPortal(<div className={styles.cta}>{children}</div>, layer) : null;
+  return layer ? createPortal(<div className={styles.cta} data-dock>{children}</div>, layer) : null;
 }
 
 /** Source `ScreenHeader`: a round back button and the screen title. */

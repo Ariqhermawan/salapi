@@ -251,7 +251,7 @@ export default function UsernameOnboarding() {
         <div><img src="/prototype-causes/doodle-people.png" alt="" /></div>
       </div>
     </div>
-    {layer && createPortal(<div className={styles.ctaBar}>
+    {layer && createPortal(<div className={styles.ctaBar} data-dock>
       <button type="submit" form="username-form" className={`${styles.btn} ${styles.btnPrimary}`} disabled={!canClaim} aria-busy={busy || undefined}>
         {busy ? <span className={styles.spinner} aria-label={c.saving} /> : e("Claim")}
       </button>
