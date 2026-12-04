@@ -19,11 +19,14 @@ import { markCauseV1Failed, markCauseV1Published, markCauseV1Submitted, readCaus
   savePreparedCauseV1Metadata, createCauseV1UploadTickets, finalizeCauseV1Media,
   publishCauseV1BeneficiaryProofs, readOwnedPublishedCauseV1Metadata,
   saveEditedPublishedCauseV1Metadata, createCauseV1CoverEditTicket,
-  finalizeCauseV1CoverEdit, discardCauseV1CoverEditAsset } from "@/lib/server/causeV1Drafts";
+  finalizeCauseV1CoverEdit, discardCauseV1CoverEditAsset, copyCauseV2DraftToDeployment,
+  findOwnedCauseV2DraftContract } from "@/lib/server/causeV1Drafts";
 import { readCauseV1Operation, readPendingCauseV1Donation, readPendingCauseV1Operation,
   saveCauseV1Operation, setCauseV1OperationStatus } from "@/lib/server/causeV1Operations";
 import { publicCauseV1PublishedDetail } from "@/lib/server/causeCampaignV1";
-import { currentCauseDeployment } from "@/lib/server/causeDeployments";
+import { causeDeployment, causeDeploymentRole, causeV2DeploymentByContract, currentCauseDeployment,
+  type CauseDeployment } from "@/lib/server/causeDeployments";
+import { ARCHIVED_CREATE, USDC_CREATE_CLOSED, usdcGoalMatches, usdcLaunchSummary, usdcPayoutNote, usdcStageUnits } from "@/lib/server/causeUsdcLaunch";
 import type { CauseV1Campaign } from "@/lib/cause-campaign-v1";
 
 const MAX_DONATION_STROOPS = 9_223_372_036_854_775_807n;
@@ -71,11 +74,28 @@ function siteUrl(path: string) {
   return new URL(path, `${APP_ORIGIN.origin}/`).href;
 }
 
+/**
+ * What a launch is checked against: Cause v1, or a pinned Cause v2-WASM deployment (v2 XLM, v3 USDC). Its contract,
+ * metadata namespace, token and asset all come from the registry, never from the client.
+ */
+type PublishTarget = { version: 1 | 2; contractId: string | null; namespace: CauseDeployment["apiNamespace"];
+  tokenSac: string; asset: CauseDeployment["asset"] };
+
+function causeV1Target(): PublishTarget {
+  return { version: 1, contractId: causeCampaignV1Id(), namespace: "cause-campaign-v1", tokenSac: CONTRACTS.tokenXlmSac, asset: "XLM" };
+}
+
+function deploymentTarget(deployment: CauseDeployment): PublishTarget {
+  return { version: 2, contractId: deployment.contractId, namespace: deployment.apiNamespace, tokenSac: deployment.tokenSac,
+    asset: deployment.asset };
+}
+
 function checkedPayload(value: unknown, walletAddress: string, contractId: string, draft: {
   draftId: string; creatorWallet: string; metadataJson: string | null; metadataHash: string | null;
   beneficiaryWallet: string | null;
   proofs: Array<{ url: string; mimeType: string; sizeBytes: number; sha256: string }>;
-}, version: 1 | 2 = 1) {
+}, target: PublishTarget = causeV1Target()) {
+  const version = target.version;
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("The saved cause launch is invalid.");
   const p = value as Record<string, unknown>;
   const str = (key: string, max = 512) => {
@@ -83,15 +103,14 @@ function checkedPayload(value: unknown, walletAddress: string, contractId: strin
     if (typeof field !== "string" || !field || field.length > max) throw new Error("The saved cause launch is invalid.");
     return field;
   };
-  const expectedContractId = version === 1 ? causeCampaignV1Id() : causeCampaignV2Id();
+  const expectedContractId = target.contractId;
   if (p.kind !== `cause_v${version}_create` || str("draftId") !== draft.draftId || str("creator") !== walletAddress
     || draft.creatorWallet !== walletAddress || str("contractId") !== contractId || contractId !== expectedContractId
     || !draft.metadataJson || !draft.metadataHash || str("metadataHash", 64) !== draft.metadataHash
     || createHash("sha256").update(draft.metadataJson).digest("hex") !== draft.metadataHash)
     throw new Error("Cause launch details changed. Review the launch again.");
   const metadataUri = str("metadataUri");
-  const metadataPath = version === 2 ? "cause-campaign-v2" : "cause-campaign-v1";
-  if (metadataUri !== siteUrl(`/api/public/${metadataPath}/metadata/${draft.draftId}`))
+  if (metadataUri !== siteUrl(`/api/public/${target.namespace}/metadata/${draft.draftId}`))
     throw new Error("The cause metadata URL changed. Review the launch again.");
   const title = str("title", 90), category = str("category", 40), summary = str("summary", 280);
   const token = str("token", 56), beneficiary = str("beneficiary", 56);
@@ -99,7 +118,9 @@ function checkedPayload(value: unknown, walletAddress: string, contractId: strin
     || Buffer.byteLength(title, "utf8") < 3 || Buffer.byteLength(title, "utf8") > 90
     || Buffer.byteLength(category, "utf8") < 1 || Buffer.byteLength(category, "utf8") > 40
     || Buffer.byteLength(summary, "utf8") < 40 || Buffer.byteLength(summary, "utf8") > 280
-    || token !== CONTRACTS.tokenXlmSac || draft.beneficiaryWallet !== beneficiary
+    || token !== target.tokenSac || draft.beneficiaryWallet !== beneficiary
+    // A USDC launch says so; an XLM launch (every launch before USDC) carries no asset. A mismatch is never converted.
+    || (target.asset === "USDC" ? p.asset !== "USDC" : p.asset !== undefined)
     || p.photoCount !== 3 && p.photoCount !== 4 && p.photoCount !== 5 && p.photoCount !== 6 && p.photoCount !== 7
     || !Number.isInteger(p.organizerFeeBps) || Number(p.organizerFeeBps) < 0 || Number(p.organizerFeeBps) > 500 || Number(p.organizerFeeBps) % 50 !== 0
     || typeof p.recurring !== "boolean" || typeof p.fundingDeadline !== "string" || !/^[1-9]\d{0,19}$/.test(p.fundingDeadline)
@@ -124,11 +145,16 @@ function checkedPayload(value: unknown, walletAddress: string, contractId: strin
   const metaTerms = metadata.stages;
   const proofManifest = metadata.beneficiaryProofs;
   const totalGoal = parsedTerms.reduce((sum, term) => sum + term.amount, 0n).toString();
+  // USDC: the published goal is `{ asset: "USDC", units, usdCents }` with units = cents × 100,000 exactly, and each stage
+  // names `amountUnits`. XLM keeps `netStroops` (with its quote) and `amountStroops`, exactly as before.
+  const usdcGoal = target.asset === "USDC";
+  const stageAmountKey = usdcGoal ? "amountUnits" : "amountStroops";
+  const goalMatches = usdcGoal ? usdcGoalMatches(metaGoal, totalGoal) : metaGoal?.netStroops === totalGoal;
   if (metadata.version !== 1 || metadata.draftId !== draft.draftId || metadata.title !== title
     || metadata.category !== category || metadata.summary !== summary || metadata.metadataUri !== metadataUri
     || metaBeneficiary?.wallet !== beneficiary || metadata.organizerFeeBps !== p.organizerFeeBps
     || metadata.fundingDeadline !== p.fundingDeadline || metadata.recurring !== p.recurring
-    || metaGoal?.netStroops !== totalGoal || p.goalStroops !== totalGoal
+    || !goalMatches || p.goalStroops !== totalGoal
     || !Array.isArray(proofManifest) || proofManifest.length !== draft.proofs.length
     || proofManifest.some((item, index) => !item || typeof item !== "object"
       || (item as Record<string, unknown>).url !== draft.proofs[index].url
@@ -138,7 +164,7 @@ function checkedPayload(value: unknown, walletAddress: string, contractId: strin
     || !Array.isArray(metaTerms) || metaTerms.length !== parsedTerms.length
     || metaTerms.some((item, index) => !item || typeof item !== "object"
       || (item as Record<string, unknown>).title !== parsedTerms[index].title
-      || (item as Record<string, unknown>).amountStroops !== parsedTerms[index].amount.toString()
+      || (item as Record<string, unknown>)[stageAmountKey] !== parsedTerms[index].amount.toString()
       || (item as Record<string, unknown>).dueDate !== parsedTerms[index].dueDate.toString()))
     throw new Error("The saved cause metadata changed. Review the launch again.");
   const config = causeV1Struct({ creator: sc.addr(walletAddress), beneficiary: sc.addr(beneficiary), token: sc.addr(token),
@@ -196,24 +222,45 @@ export async function causeV1FinalizeMedia(ownerId: unknown, draftId: unknown, c
   return finalizeCauseV1Media(ownerId, draftId, coverIndex, contractIdValue);
 }
 
+/**
+ * [C1] DESIGN §1.2: the rollout phase decides where new causes are created. A Cause v2-WASM launch goes ahead only on the
+ * deployment this account creates on right now (`currentCauseDeployment(ownerId)`), checked at prepare and again at
+ * confirm. So a Cause v2 launch reviewed before the switch is refused once this account creates in USDC, and a USDC
+ * launch from an old draft or tab is refused once the account is out of preview, or after a rollback. The deployment
+ * itself always comes from the draft or the review, never from "current"; current is only compared. While the rollout
+ * is off this is Cause v2 for everyone, so nothing changes there.
+ */
+function refuseCreateElsewhere(deployment: CauseDeployment, ownerId: string) {
+  // In `default` with no USDC deployment this throws "Causes are temporarily unavailable." (no XLM fallback).
+  const current = currentCauseDeployment(ownerId);
+  if (current.contractId === deployment.contractId && causeDeploymentRole(deployment, ownerId) === "current") return;
+  throw new Error(deployment.asset === "XLM" ? ARCHIVED_CREATE : USDC_CREATE_CLOSED);
+}
+
 export async function causeV1PreparePublish(ownerId: unknown, draftId: unknown, contractIdValue?: unknown) {
   try {
     const wallet = await getConfirmationWallet();
     if (typeof ownerId !== "string" || ownerId !== wallet.ownerId) throw new Error("Your account changed. Refresh and try again.");
     const contractId = contractIdValue === undefined ? causeCampaignV1Id() : contractIdValue;
-    const version = contractId === causeCampaignV2Id() ? 2 : contractId === causeCampaignV1Id() ? 1 : 0;
+    // Cause v1, or the pinned Cause v2-WASM deployment (v2 XLM, v3 USDC) the draft names; anything else is refused.
+    const deployment = contractId === causeCampaignV1Id() ? null : causeV2DeploymentByContract(contractId);
+    const version = deployment ? 2 : contractId === causeCampaignV1Id() ? 1 : 0;
     if (version === 0 || typeof contractId !== "string") throw new Error("Cause deployment is not configured.");
+    if (deployment) refuseCreateElsewhere(deployment, wallet.ownerId);
+    const target = deployment ? deploymentTarget(deployment) : causeV1Target();
+    const usdc = target.asset === "USDC";
     const draft = await readCauseV1PublishDraft(wallet.ownerId, draftId, contractId);
     if (!draft.ok) throw new Error(draft.error);
     if (draft.contractId !== contractId || draft.creatorWallet !== wallet.address) throw new Error("This wallet cannot publish the saved cause draft.");
+    // A USDC goal is exact USD, so no market quote is read for it (DESIGN §1.4); XLM goals keep the forced fresh quote.
     const [onChainVersion, token, nowValue, quote] = await Promise.all([
       readContract(draft.contractId, "version"), readContract(draft.contractId, "token"),
-      readContract(draft.contractId, "clock"), getMarketPrices({ forceRefresh: true }),
+      readContract(draft.contractId, "clock"), usdc ? Promise.resolve(null) : getMarketPrices({ forceRefresh: true }),
     ]);
-    if (onChainVersion !== version || token !== CONTRACTS.tokenXlmSac || typeof nowValue !== "bigint" || nowValue <= 0n)
+    if (onChainVersion !== version || token !== target.tokenSac || typeof nowValue !== "bigint" || nowValue <= 0n)
       throw new Error("Cause deployment is unavailable. No transaction was prepared.");
-    if (quote.status !== "fresh") throw new Error("A current XLM/USD quote is unavailable. Try again before launch.");
-    const usdPerXlm = quote.assets.xlm.prices.usd;
+    if (!usdc && quote?.status !== "fresh") throw new Error("A current XLM/USD quote is unavailable. Try again before launch.");
+    const usdPerXlm = quote?.status === "fresh" ? quote.assets.xlm.prices.usd : 0;
     const fundingDeadline = unixSeconds(draft.formData.fundingDeadline, "funding end time");
     if (fundingDeadline < nowValue + 86_400n || fundingDeadline > nowValue + 365n * 86_400n)
       throw new Error("The funding end time must be 1–365 days from now. Choose a later date.");
@@ -228,13 +275,13 @@ export async function causeV1PreparePublish(ownerId: unknown, draftId: unknown, 
       const dueDate = recurring ? unixSeconds(stage.dueAt, "stage payout date") : 0n;
       if (recurring && (dueDate < nowValue + 86_400n || dueDate > nowValue + 730n * 86_400n))
         throw new Error("Each payout stage must be due within 1–730 days. Update the stage date.");
-      return { title: stage.title, amount: amountStroops(stage.amountCents, usdPerXlm), dueDate };
+      return { title: stage.title, amount: usdc ? usdcStageUnits(stage.amountCents, MAX_DONATION_STROOPS) : amountStroops(stage.amountCents, usdPerXlm), dueDate };
     });
     if (terms.reduce((sum, term) => sum + term.amount, 0n) > MAX_DONATION_STROOPS)
       throw new Error("The total payout goal exceeds the supported Testnet range.");
     const summary = summaryText(draft.formData.story);
-    const metadataRoute = version === 2 ? "cause-campaign-v2" : "cause-campaign-v1";
-    const metadataUri = siteUrl(`/api/public/${metadataRoute}/metadata/${draft.draftId}`);
+    const metadataUri = siteUrl(`/api/public/${target.namespace}/metadata/${draft.draftId}`);
+    const totalGoal = terms.reduce((sum, term) => sum + term.amount, 0n).toString();
     const metadata = {
       version: 1,
       draftId: draft.draftId,
@@ -248,11 +295,11 @@ export async function causeV1PreparePublish(ownerId: unknown, draftId: unknown, 
       beneficiary: { kind: draft.formData.beneficiaryKind, name: draft.formData.beneficiaryName,
         location: draft.formData.location, about: draft.formData.about, links: draft.formData.links,
         username: draft.formData.payout, wallet: payoutWallet },
-      goal: { usdCents: draft.formData.goalCents, netStroops: terms.reduce((sum, term) => sum + term.amount, 0n).toString(),
-        quoteUsdPerXlm: usdPerXlm, quoteAt: quote.assets.xlm.updatedAt },
+      goal: usdc ? { asset: "USDC", units: totalGoal, usdCents: draft.formData.goalCents }
+        : { usdCents: draft.formData.goalCents, netStroops: totalGoal, quoteUsdPerXlm: usdPerXlm, quoteAt: quote?.status === "fresh" ? quote.assets.xlm.updatedAt : 0 },
       fundingDeadline: fundingDeadline.toString(), organizerFeeBps: draft.formData.organizerFeeBps,
-      recurring, stages: terms.map(term => ({ title: term.title, amountStroops: term.amount.toString(),
-        dueDate: term.dueDate.toString() })),
+      recurring, stages: terms.map(term => usdc ? { title: term.title, amountUnits: term.amount.toString(), dueDate: term.dueDate.toString() }
+        : { title: term.title, amountStroops: term.amount.toString(), dueDate: term.dueDate.toString() }),
       media: draft.media.map(item => ({ url: item.url, type: item.type, mimeType: item.mimeType,
         sizeBytes: item.sizeBytes, sha256: item.sha256, cover: item.cover === true,
         ...(item.width ? { width: item.width } : {}), ...(item.height ? { height: item.height } : {}) })),
@@ -264,18 +311,29 @@ export async function causeV1PreparePublish(ownerId: unknown, draftId: unknown, 
     const metadataHash = createHash("sha256").update(metadataJson).digest("hex");
     const saved = await savePreparedCauseV1Metadata(wallet.ownerId, draft.draftId, payoutWallet, metadataJson, metadataHash, contractId);
     if (!saved.ok) throw new Error(saved.error);
+    // `goalStroops` and `terms[].amountStroops` are the deployment's 7-decimal base units (USDC units when `asset` is USDC).
     const payload = { kind: `cause_v${version}_create`, draftId: draft.draftId, contractId: draft.contractId,
-      creator: draft.creatorWallet, beneficiary: payoutWallet, token: CONTRACTS.tokenXlmSac,
+      creator: draft.creatorWallet, beneficiary: payoutWallet, token: target.tokenSac, ...(usdc ? { asset: "USDC" as const } : {}),
       title: draft.formData.title, category: draft.formData.category, summary, metadataUri, metadataHash,
       photoCount: draft.media.filter(item => item.type === "image").length,
       organizerFeeBps: draft.formData.organizerFeeBps, fundingDeadline: fundingDeadline.toString(), recurring,
-      goalStroops: terms.reduce((sum, term) => sum + term.amount, 0n).toString(),
+      goalStroops: totalGoal,
       terms: terms.map(term => ({ title: term.title, amountStroops: term.amount.toString(), dueDate: term.dueDate.toString() })) };
     const checked = checkedPayload(payload, wallet.address, draft.contractId, { draftId: draft.draftId,
-      creatorWallet: draft.creatorWallet, metadataJson, metadataHash, beneficiaryWallet: payoutWallet, proofs: draft.proofs }, version);
+      creatorWallet: draft.creatorWallet, metadataJson, metadataHash, beneficiaryWallet: payoutWallet, proofs: draft.proofs }, target);
     const prepared = await prepareContractCallAs(wallet.address, draft.contractId, "create", checked.args);
     const intent = await createConfirmationIntent({ action: version === 2 ? "cause_v2_create" : "cause_v1_create", payload,
       transactionXdr: prepared.transactionXdr, feeStroops: prepared.feeStroops, expectedWallet: wallet });
+    if (usdc) {
+      // The screen words this in the reader's language from `launch`; the English line is kept for older screens.
+      const launch = { asset: "USDC" as const, title: draft.formData.title, payout: draft.formData.payout,
+        goalCents: draft.formData.goalCents, organizerFeeBps: draft.formData.organizerFeeBps, networkFeeStroops: intent.feeStroops,
+        payoutNote: await usdcPayoutNote(payoutWallet) };
+      return { ok: true as const, intentId: intent.id, draftId: draft.draftId, launch,
+        summary: usdcLaunchSummary({ title: draft.formData.title, payout: draft.formData.payout, goalCents: draft.formData.goalCents,
+          organizerFeeBps: draft.formData.organizerFeeBps, feeStroops: intent.feeStroops }),
+        feeStroops: intent.feeStroops, expiresAt: intent.expiresAt, metadataHash };
+    }
     return { ok: true as const, intentId: intent.id, draftId: draft.draftId,
       summary: `Launch “${draft.formData.title}” for @${draft.formData.payout}. Goal: $${amountUsd(draft.formData.goalCents)} net to the cause (${payload.goalStroops} XLM stroops). Organizer fee: ${draft.formData.organizerFeeBps / 100}%. XLM/USD quote: $${usdPerXlm.toFixed(4)}. Network fee: ${intent.feeStroops} stroops.`,
       feeStroops: intent.feeStroops, expiresAt: intent.expiresAt, metadataHash };
@@ -286,9 +344,10 @@ async function completePublishedCause(ownerId: string, contractId: string, draft
   draftId: string; creatorWallet: string; metadataHash: string; beneficiaryWallet: string | null;
 }, campaignId: string, transactionHash: string) {
   const raw = await readContract(contractId, "campaign", [sc.u64(BigInt(campaignId))]);
-  const version = contractId === causeCampaignV2Id() ? 2 : 1;
-  const campaign = version === 2 ? parseCauseV2Campaign(raw) : parseCauseV1Campaign(raw);
-  const metadataRoute = version === 2 ? "cause-campaign-v2" : "cause-campaign-v1";
+  // The deployment the launch was submitted on (Cause v1, or a pinned Cause v2-WASM one), never "current".
+  const deployment = contractId === causeCampaignV1Id() ? null : causeV2DeploymentByContract(contractId);
+  const campaign = deployment ? parseCauseV2Campaign(raw) : parseCauseV1Campaign(raw);
+  const metadataRoute = deployment ? deployment.apiNamespace : "cause-campaign-v1";
   const metadataUri = siteUrl(`/api/public/${metadataRoute}/metadata/${draft.draftId}`);
   if (campaign.id !== campaignId || campaign.config.creator !== draft.creatorWallet
     || campaign.config.beneficiary !== draft.beneficiaryWallet || campaign.metadataUri !== metadataUri
@@ -347,43 +406,63 @@ function causeV1RatingArgs(campaignId: string, walletAddress: string, stars: num
   return [sc.u64(BigInt(campaignId)), sc.addr(walletAddress), sc.u32(stars), xdr.ScVal.scvVec([])];
 }
 
-export async function causeV1ConfirmPublish(intentId: string, contractIdValue?: unknown) {
+/** What a launch confirm or reconcile answers: launched (with its `routeId` for a Cause v2-WASM cause), still pending
+ *  on its saved hash, or refused / failed (nothing to follow). */
+type PublishResult =
+  | { ok: true; campaignId: string; routeId?: string; hash: string; link: string; draftId: string; pending?: undefined }
+  | { ok: false; pending: true; hash: string; link: string; error: string }
+  | { ok: false; pending?: undefined; error: string; hash?: string; link?: string };
+
+export async function causeV1ConfirmPublish(intentId: string, contractIdValue?: unknown): Promise<PublishResult> {
+  const contractId = contractIdValue === undefined ? causeCampaignV1Id() : contractIdValue;
+  // A Cause v2-WASM launch is confirmed on the contract its own review names [C1] (causeV2ConfirmPublish).
+  if (contractId !== causeCampaignV1Id() && causeV2DeploymentByContract(contractId)) return causeV2ConfirmPublish(intentId);
   try {
-    const contractId = contractIdValue === undefined ? causeCampaignV1Id() : contractIdValue;
-    const version = contractId === causeCampaignV2Id() ? 2 : contractId === causeCampaignV1Id() ? 1 : 0;
-    if (version === 0 || typeof contractId !== "string") throw new Error("Cause deployment is not configured.");
-    const intent = await consumeConfirmationIntent(intentId, version === 2 ? "cause_v2_create" : "cause_v1_create");
-    const signer = await getAuthenticatedSigner(intent.ownerId);
-    if (signer.demo || signer.publicKey !== intent.walletAddress) throw new Error("Your signed-in wallet changed. Review the cause launch again.");
-    const p = intent.payload as Record<string, unknown>;
-    const draft = await readCauseV1PublishDraft(intent.ownerId, p.draftId, contractId);
-    if (!draft.ok) throw new Error(draft.error);
-    const checked = checkedPayload(intent.payload, signer.publicKey, contractId, {
-      draftId: draft.draftId, creatorWallet: draft.creatorWallet, metadataJson: draft.metadataJson,
-      metadataHash: draft.metadataHash, beneficiaryWallet: draft.beneficiaryWallet, proofs: draft.proofs,
-    }, version);
-    const hashOnly = await preparedContractCallHashAs(signer.secret, intent.transactionXdr,
-      { source: signer.publicKey, contractId, method: "create", args: checked.args, feeStroops: intent.feeStroops });
-    const marked = await markCauseV1Submitted(intent.ownerId, draft.draftId, checked.metadataHash, hashOnly, contractId);
-    if (!marked.ok) throw new Error(marked.error);
-    const result = await submitPreparedContractCallAs(signer.secret, intent.transactionXdr, {
-      source: signer.publicKey, contractId, method: "create", args: checked.args, feeStroops: intent.feeStroops,
-    });
-    if (!result.ok) {
-      if (result.pending) return { ok: false as const, pending: true as const, hash: result.hash,
-        link: txLink(result.hash), error: "Cause launch is still being confirmed. Do not submit it again." };
-      await markCauseV1Failed(intent.ownerId, draft.draftId, result.hash ?? hashOnly, contractId);
-      return { ok: false as const, error: result.error, hash: result.hash, link: result.hash ? txLink(result.hash) : undefined };
-    }
-    const campaignId = String(result.value);
-    const published = await completePublishedCause(intent.ownerId, contractId, {
-      draftId: draft.draftId, creatorWallet: draft.creatorWallet, metadataHash: checked.metadataHash,
-      beneficiaryWallet: draft.beneficiaryWallet,
-    }, campaignId, result.hash);
-    if (!published.ok) return { ok: false as const, pending: true as const, hash: result.hash,
-      link: txLink(result.hash), error: published.error };
-    return { ok: true as const, campaignId, hash: result.hash, link: txLink(result.hash), draftId: draft.draftId };
+    if (contractId !== causeCampaignV1Id() || typeof contractId !== "string") throw new Error("Cause deployment is not configured.");
+    const intent = await consumeConfirmationIntent(intentId, "cause_v1_create");
+    return await submitPublish(intent, contractId, causeV1Target());
   } catch (error) { return fail(error); }
+}
+
+/** Sign, save the hash, submit and complete one reviewed launch on `contractId` (the one its payload names). */
+async function submitPublish(intent: Awaited<ReturnType<typeof consumeConfirmationIntent>>, contractId: string,
+  target: PublishTarget): Promise<PublishResult> {
+  const signer = await getAuthenticatedSigner(intent.ownerId);
+  if (signer.demo || signer.publicKey !== intent.walletAddress) throw new Error("Your signed-in wallet changed. Review the cause launch again.");
+  const p = intent.payload as Record<string, unknown>;
+  const draft = await readCauseV1PublishDraft(intent.ownerId, p.draftId, contractId);
+  if (!draft.ok) throw new Error(draft.error);
+  const checked = checkedPayload(intent.payload, signer.publicKey, contractId, {
+    draftId: draft.draftId, creatorWallet: draft.creatorWallet, metadataJson: draft.metadataJson,
+    metadataHash: draft.metadataHash, beneficiaryWallet: draft.beneficiaryWallet, proofs: draft.proofs,
+  }, target);
+  const hashOnly = await preparedContractCallHashAs(signer.secret, intent.transactionXdr,
+    { source: signer.publicKey, contractId, method: "create", args: checked.args, feeStroops: intent.feeStroops });
+  const marked = await markCauseV1Submitted(intent.ownerId, draft.draftId, checked.metadataHash, hashOnly, contractId);
+  if (!marked.ok) throw new Error(marked.error);
+  const result = await submitPreparedContractCallAs(signer.secret, intent.transactionXdr, {
+    source: signer.publicKey, contractId, method: "create", args: checked.args, feeStroops: intent.feeStroops,
+  });
+  if (!result.ok) {
+    if (result.pending) return { ok: false as const, pending: true as const, hash: result.hash,
+      link: txLink(result.hash), error: "Cause launch is still being confirmed. Do not submit it again." };
+    await markCauseV1Failed(intent.ownerId, draft.draftId, result.hash ?? hashOnly, contractId);
+    return { ok: false as const, error: result.error, hash: result.hash, link: result.hash ? txLink(result.hash) : undefined };
+  }
+  const campaignId = String(result.value);
+  const published = await completePublishedCause(intent.ownerId, contractId, {
+    draftId: draft.draftId, creatorWallet: draft.creatorWallet, metadataHash: checked.metadataHash,
+    beneficiaryWallet: draft.beneficiaryWallet,
+  }, campaignId, result.hash);
+  if (!published.ok) return { ok: false as const, pending: true as const, hash: result.hash,
+    link: txLink(result.hash), error: published.error };
+  return { ok: true as const, campaignId, ...launchedRoute(contractId, campaignId), hash: result.hash, link: txLink(result.hash), draftId: draft.draftId };
+}
+
+/** `routeId` (`v2-5`, `v3-5`) of a Cause v2-WASM launch, so the screen opens the launched cause of that deployment. */
+function launchedRoute(contractId: string, campaignId: string) {
+  const deployment = contractId === causeCampaignV1Id() ? null : causeV2DeploymentByContract(contractId);
+  return deployment ? { routeId: `${deployment.key}-${campaignId}` } : {};
 }
 
 export async function causeV1PrepareDonation(campaignIdValue: unknown, amountUsdValue: unknown): Promise<CauseV1DonationPreview> {
@@ -1269,66 +1348,142 @@ export async function causeV1SignedInState() {
     available: account.ok || account.code === "no_wallet" || account.code === "guest" };
 }
 
-export async function causeV1ReconcilePublish(ownerId: unknown, draftId: unknown, contractIdValue?: unknown) {
+export async function causeV1ReconcilePublish(ownerId: unknown, draftId: unknown, contractIdValue?: unknown): Promise<PublishResult> {
+  const contractId = contractIdValue === undefined ? causeCampaignV1Id() : contractIdValue;
+  // A Cause v2-WASM launch is reconciled on the contract its own draft row names [C1] (causeV2ReconcilePublish).
+  if (contractId !== causeCampaignV1Id() && causeV2DeploymentByContract(contractId)) return causeV2ReconcilePublish(ownerId, draftId);
   try {
-    const contractId = contractIdValue === undefined ? causeCampaignV1Id() : contractIdValue;
-    if (typeof contractId !== "string" || contractId !== causeCampaignV1Id() && contractId !== causeCampaignV2Id())
-      throw new Error("Cause deployment is not configured.");
-    const draft = await readSubmittedCauseV1Draft(ownerId, draftId, contractId);
-    if (!draft.ok) throw new Error(draft.error);
-    const result = await submittedTransactionStatus(draft.transactionHash);
-    if (!result.ok) {
-      if (!result.pending) await markCauseV1Failed(draft.ownerId, draft.draftId, draft.transactionHash, contractId);
-      return result.pending
-        ? { ok: false as const, pending: true as const, hash: result.hash, link: txLink(result.hash), error: "Cause launch is still being confirmed. Do not submit it again." }
-        : { ok: false as const, error: result.error, hash: result.hash, link: result.hash ? txLink(result.hash) : undefined };
-    }
-    const published = await completePublishedCause(draft.ownerId, draft.contractId, {
-      draftId: draft.draftId, creatorWallet: draft.creatorWallet, metadataHash: draft.metadataHash,
-      beneficiaryWallet: typeof draft.beneficiaryWallet === "string" ? draft.beneficiaryWallet : null,
-    }, String(result.value), result.hash);
-    if (!published.ok) return { ok: false as const, pending: true as const, hash: result.hash,
-      link: txLink(result.hash), error: published.error };
-    return { ok: true as const, campaignId: String(result.value), hash: result.hash,
-      link: txLink(result.hash), draftId: draft.draftId };
+    if (typeof contractId !== "string" || contractId !== causeCampaignV1Id()) throw new Error("Cause deployment is not configured.");
+    return await reconcilePublishOn(ownerId, draftId, contractId);
   } catch (error) { return fail(error); }
+}
+
+/** Reconcile a submitted launch by its saved hash on `contractId`, the draft row's own. Never resubmits. */
+async function reconcilePublishOn(ownerId: unknown, draftId: unknown, contractId: string): Promise<PublishResult> {
+  const draft = await readSubmittedCauseV1Draft(ownerId, draftId, contractId);
+  if (!draft.ok) throw new Error(draft.error);
+  const result = await submittedTransactionStatus(draft.transactionHash);
+  if (!result.ok) {
+    if (!result.pending) await markCauseV1Failed(draft.ownerId, draft.draftId, draft.transactionHash, contractId);
+    return result.pending
+      ? { ok: false as const, pending: true as const, hash: result.hash, link: txLink(result.hash), error: "Cause launch is still being confirmed. Do not submit it again." }
+      : { ok: false as const, error: result.error, hash: result.hash, link: result.hash ? txLink(result.hash) : undefined };
+  }
+  const published = await completePublishedCause(draft.ownerId, draft.contractId, {
+    draftId: draft.draftId, creatorWallet: draft.creatorWallet, metadataHash: draft.metadataHash,
+    beneficiaryWallet: typeof draft.beneficiaryWallet === "string" ? draft.beneficiaryWallet : null,
+  }, String(result.value), result.hash);
+  if (!published.ok) return { ok: false as const, pending: true as const, hash: result.hash,
+    link: txLink(result.hash), error: published.error };
+  return { ok: true as const, campaignId: String(result.value), ...launchedRoute(draft.contractId, String(result.value)), hash: result.hash,
+    link: txLink(result.hash), draftId: draft.draftId };
 }
 
 export async function causeV1CancelPublish(intentId: string, contractIdValue?: unknown) {
   const contractId = contractIdValue === undefined ? causeCampaignV1Id() : contractIdValue;
-  const action = contractId === causeCampaignV2Id() ? "cause_v2_create" : "cause_v1_create";
+  const action = contractId !== causeCampaignV1Id() && causeV2DeploymentByContract(contractId) ? "cause_v2_create" : "cause_v1_create";
   try { return { ok: await cancelConfirmationIntent(intentId, action) }; }
   catch { return { ok: false as const }; }
 }
 
-// Versioned v2 names keep the client adapter explicit while sharing the exact
-// organizer wizard and confirmation behavior with the legacy v1 flow.
+// Versioned v2 names keep the client adapter explicit while sharing the exact organizer wizard and confirmation
+// behavior with the legacy v1 flow. They serve every Cause v2-WASM deployment: `contractIdValue` is the deployment the
+// /create page resolved for this account (currentCauseDeployment: Cause v2 while the USDC rollout is off, v3 for a
+// preview owner). Left out (an older open page), it is Cause v2, as before. Draft writes go only to the deployment this
+// account creates on (draftWriteRefused, DESIGN §1.3); reads accept any pinned deployment the owner has a draft on.
+const causeV2Contract = (value: unknown) => value === undefined ? causeCampaignV2Id() : value;
+
 export async function causeV2Session() { return causeV1Session(); }
-export async function causeV2SaveDraft(ownerId: unknown, draftId: unknown, form: unknown) {
-  return saveCauseV1Draft(ownerId, draftId, form, causeCampaignV2Id());
+export async function causeV2SaveDraft(ownerId: unknown, draftId: unknown, form: unknown, contractIdValue?: unknown) {
+  const contractId = causeV2Contract(contractIdValue);
+  return draftWriteRefused(ownerId, contractId) ?? saveCauseV1Draft(ownerId, draftId, form, contractId);
 }
-export async function causeV2ReadDraft(ownerId: unknown, draftId: unknown) {
-  return readOwnedCauseV1Draft(ownerId, draftId, causeCampaignV2Id());
+export async function causeV2ReadDraft(ownerId: unknown, draftId: unknown, contractIdValue?: unknown) {
+  const contractId = causeV2Contract(contractIdValue);
+  const draft = await readOwnedCauseV1Draft(ownerId, draftId, contractId);
+  if (draft.ok) return draft;
+  // The link may name a Cause v2 (XLM) draft started before this account created in USDC [C23].
+  return (await resumedCauseV2Draft(ownerId, contractId, draftId)) ?? draft;
 }
-export async function causeV2ReadLatestDraft(ownerId: unknown) {
-  return readLatestOwnedCauseV1Draft(ownerId, causeCampaignV2Id());
+export async function causeV2ReadLatestDraft(ownerId: unknown, contractIdValue?: unknown) {
+  const contractId = causeV2Contract(contractIdValue);
+  const latest = await readLatestOwnedCauseV1Draft(ownerId, contractId);
+  if (!latest.ok || latest.draft) return latest;
+  const resumed = await resumedCauseV2Draft(ownerId, contractId, null);
+  return resumed ? { ok: true as const, draft: resumed } : latest;
 }
 export async function causeV2CreateUploadTickets(ownerId: unknown, draftId: unknown,
-  publicFiles: unknown, proofFiles: unknown, publicAcknowledged: unknown) {
-  return createCauseV1UploadTickets(ownerId, draftId, publicFiles, proofFiles, publicAcknowledged, causeCampaignV2Id());
+  publicFiles: unknown, proofFiles: unknown, publicAcknowledged: unknown, contractIdValue?: unknown) {
+  const contractId = causeV2Contract(contractIdValue);
+  return draftWriteRefused(ownerId, contractId)
+    ?? createCauseV1UploadTickets(ownerId, draftId, publicFiles, proofFiles, publicAcknowledged, contractId);
 }
-export async function causeV2FinalizeMedia(ownerId: unknown, draftId: unknown, coverIndex: unknown) {
-  return finalizeCauseV1Media(ownerId, draftId, coverIndex, causeCampaignV2Id());
+export async function causeV2FinalizeMedia(ownerId: unknown, draftId: unknown, coverIndex: unknown, contractIdValue?: unknown) {
+  const contractId = causeV2Contract(contractIdValue);
+  return draftWriteRefused(ownerId, contractId) ?? finalizeCauseV1Media(ownerId, draftId, coverIndex, contractId);
 }
-export async function causeV2PreparePublish(ownerId: unknown, draftId: unknown) {
-  return causeV1PreparePublish(ownerId, draftId, causeCampaignV2Id());
+export async function causeV2PreparePublish(ownerId: unknown, draftId: unknown, contractIdValue?: unknown) {
+  return causeV1PreparePublish(ownerId, draftId, causeV2Contract(contractIdValue));
 }
-export async function causeV2ConfirmPublish(intentId: string) {
-  return causeV1ConfirmPublish(intentId, causeCampaignV2Id());
+/**
+ * [C1] Confirm a Cause v2-WASM launch on the contract its own review names (`causeV2DeploymentByContract(p?.contractId)`),
+ * never "current" or the page's, with the archive closure checked again: a Cause v2 launch reviewed before this account
+ * switched to USDC is refused, and a USDC one goes to the USDC contract.
+ */
+export async function causeV2ConfirmPublish(intentId: string): Promise<PublishResult> {
+  try {
+    const intent = await consumeConfirmationIntent(intentId, "cause_v2_create");
+    const p = intent.payload && typeof intent.payload === "object" && !Array.isArray(intent.payload)
+      ? intent.payload as Record<string, unknown> : null;
+    const deployment = causeV2DeploymentByContract(p?.contractId);
+    if (!deployment?.contractId) throw new Error("The saved cause launch is invalid.");
+    refuseCreateElsewhere(deployment, intent.ownerId);
+    return await submitPublish(intent, deployment.contractId, deploymentTarget(deployment));
+  } catch (error) { return fail(error); }
 }
-export async function causeV2ReconcilePublish(ownerId: unknown, draftId: unknown) {
-  return causeV1ReconcilePublish(ownerId, draftId, causeCampaignV2Id());
+/** [C1] Reconcile on the contract the owner's draft row names (any pinned Cause v2-WASM one), never "current". */
+export async function causeV2ReconcilePublish(ownerId: unknown, draftId: unknown): Promise<PublishResult> {
+  try {
+    const contractId = await findOwnedCauseV2DraftContract(ownerId, draftId);
+    if (!contractId.ok) throw new Error(contractId.error);
+    return await reconcilePublishOn(ownerId, draftId, contractId.contractId);
+  } catch (error) { return fail(error); }
 }
 export async function causeV2CancelPublish(intentId: string) {
-  return causeV1CancelPublish(intentId, causeCampaignV2Id());
+  try { return { ok: await cancelConfirmationIntent(intentId, "cause_v2_create") }; }
+  catch { return { ok: false as const }; }
+}
+
+/**
+ * [C23] Resume after this account starts creating in USDC: its Cause v2 (XLM) draft is never deleted. A `draft`,
+ * `media_uploaded`, `prepared` or `failed` one is copied to a draft of the current deployment (the old row stays as it
+ * is), and that copy is what the wizard continues. A `prepared` review or a failed launch on Cause v2 can no longer be
+ * confirmed there ([C1] refuses it), so its form and verified files move on with the copy. A `submitted` one is returned
+ * as it is, so the screen reconciles it on its own contract first (causeV2ReconcilePublish uses the row's contract): a
+ * launch in flight is never duplicated on the new deployment.
+ *
+ * One copy per source, ever: the copy's draft id is derived from the source's (copyCauseV2DraftToDeployment), so once
+ * the copy exists it is found again instead of made again. When that copy has launched (published), the old draft is
+ * not offered any more and the wizard starts a new draft (or, for a link that names the old draft, opens the launched
+ * cause). Null when there is nothing to resume, or when `contractId` is not this account's USDC deployment.
+ */
+async function resumedCauseV2Draft(ownerId: unknown, contractId: unknown, draftId: unknown) {
+  try {
+    const target = causeV2DeploymentByContract(contractId);
+    const legacy = causeDeployment("v2");
+    if (!target || !legacy?.contractId || target.key === "v2" || typeof ownerId !== "string"
+      || currentCauseDeployment(ownerId).contractId !== target.contractId) return null;
+    const old = draftId === null ? await readLatestOwnedCauseV1Draft(ownerId, legacy.contractId)
+      : await readOwnedCauseV1Draft(ownerId, draftId, legacy.contractId);
+    const found = !old.ok ? null : "draft" in old ? old.draft : old;
+    if (!found) return null;
+    if (found.status === "submitted") return { ...found, contractId: legacy.contractId, routeKey: legacy.key };
+    if (!["draft", "media_uploaded", "prepared", "failed"].includes(String(found.status))) return null;
+    const copied = await copyCauseV2DraftToDeployment(ownerId, found.draftId, legacy.contractId, target.contractId);
+    if (!copied.ok) return null;
+    // Its copy already launched: the latest-draft resume starts fresh instead of offering the same cause again.
+    if (copied.existing && copied.status === "published" && draftId === null) return null;
+    const draft = await readOwnedCauseV1Draft(ownerId, copied.draftId, target.contractId);
+    return draft.ok ? draft : null;
+  } catch { return null; }
 }

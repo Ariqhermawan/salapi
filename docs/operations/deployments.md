@@ -81,9 +81,12 @@ early-execution rejection, final execution receipts, and final balance reads.
 entries `usdc-v4` (`web/lib/server/vaultDeployments.ts`) and `v3` (`web/lib/server/causeDeployments.ts`). No contract
 id comes from the environment. With `SALAPI_USDC_ROLLOUT` unset (`off`) nothing users see or do changes: the USDC
 cause is addressable by link (`/cause/v3-N`, `/api/public/cause-campaign-v3/…`), listed nowhere, and no write path
-selects it (new causes stay on Cause v2, contributions on CB76, a gift or goal edit on a v3 route is refused until
-PR-08/PR-09 add exact USDC amounts). The XLM deployments `CABBME6V…RD6Z` and `CB76BBGX…C4VK` stay live and unchanged
-as the read-only archives.
+selects it (new causes stay on Cause v2, contributions on CB76). Since PR-08/PR-09 a preview owner
+(`SALAPI_USDC_ROLLOUT=preview` with their id in `SALAPI_USDC_ROLLOUT_OWNERS`) creates causes on v3, and a gift or a goal
+edit on a v3 cause is exact USDC (`cents × 100,000` units, no market quote). A gift follows the cause, not the phase
+(DESIGN [C10]): an existing v3 cause takes gifts by link in every phase. Release and refund on v3 first check that every
+paid `G…` account (beneficiary, organizer, the Salapi receiver read from instance storage) holds an authorized USDC line.
+The XLM deployments `CABBME6V…RD6Z` and `CB76BBGX…C4VK` stay live and unchanged as the read-only archives.
 
 Both instances reuse the installed, audited bytecode with `--wasm-hash`; nothing was rebuilt or uploaded. The
 constructors have no admin, setter or upgrade, so these arguments are permanent. A Testnet reset or any different id

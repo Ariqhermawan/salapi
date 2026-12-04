@@ -193,6 +193,23 @@ test.describe("with a Google Web client id (harness)", () => {
     await expect(page.locator("#app-content").getByRole("button", { name: /^(Continue with Google|Explore demo)$/ })).toBeVisible();
     await expect(page.locator("[data-google-signin]")).toHaveCount(0);
   });
+
+  test("Home never draws Google's button or loads its script; the guest pill leads to Sign in, where it is", async ({ page, baseURL }) => {
+    await harness(page, baseURL!);
+    const google: string[] = [];
+    page.on("request", item => { if (new URL(item.url()).hostname === "accounts.google.com") google.push(item.url()); });
+    await page.goto("/app");
+    await expect(page.getByRole("heading", { name: "Welcome to Salapi" })).toBeVisible({ timeout: 20000 });
+    await page.waitForTimeout(1500); // Past the screen settling, when Home used to load GIS for its card.
+    await expect(page.locator("[data-google-signin]")).toHaveCount(0);
+    expect(google).toEqual([]);
+    const pill = page.getByRole("link", { name: "Sign in with Google" });
+    if (!await page.getByText("Guest account", { exact: true }).count()) return; // No Auth on this server: no guest card.
+    await expect(pill).toHaveAttribute("href", "/signin?next=%2Fapp");
+    await pill.click();
+    await expect(page).toHaveURL(/\/signin\?next=%2Fapp$/);
+    await expect(page.getByRole("button", { name: "Mock: choose Google account" })).toBeVisible();
+  });
 });
 
 for (const [name, userAgent, hint] of [

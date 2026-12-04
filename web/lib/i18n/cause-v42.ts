@@ -177,6 +177,12 @@ export const CAUSE_V42_COPY = {
   "Cause receives": ["Matatanggap ng fundraiser", "Diterima galang dana", "Mục đích nhận được"],
   "What does the cause receive?": ["Ano ang matatanggap ng fundraiser?", "Apa yang diterima galang dana?", "Mục đích nhận được gì?"],
   "You send {xlm} XLM on Stellar Testnet. Network fee up to {fee} XLM.": ["Magpapadala ka ng {xlm} XLM sa Stellar Testnet. Network fee hanggang {fee} XLM.", "Kamu mengirim {xlm} XLM di Stellar Testnet. Biaya jaringan hingga {fee} XLM.", "Bạn gửi {xlm} XLM trên Stellar Testnet. Phí mạng tối đa {fee} XLM."],
+  // A USDC cause (DESIGN.md PR-09): the gift is exact Testnet USDC; the Stellar network fee is paid apart, in XLM.
+  "You send {usdc} USDC on Stellar Testnet. Network fee up to {fee} XLM.": ["Magpapadala ka ng {usdc} USDC sa Stellar Testnet. Network fee hanggang {fee} XLM.", "Kamu mengirim {usdc} USDC di Stellar Testnet. Biaya jaringan hingga {fee} XLM.", "Bạn gửi {usdc} USDC trên Stellar Testnet. Phí mạng tối đa {fee} XLM."],
+  "Network fee up to {fee} XLM, paid from your XLM balance.": ["Network fee hanggang {fee} XLM, babayaran mula sa XLM balance mo.", "Biaya jaringan hingga {fee} XLM, dibayar dari saldo XLM kamu.", "Phí mạng tối đa {fee} XLM, trả từ số dư XLM của bạn."],
+  "Enable USDC to give to this cause": ["I-enable ang USDC para makapag-donate sa fundraiser na ito", "Aktifkan USDC untuk berdonasi ke galang dana ini", "Bật USDC để quyên góp cho mục đích này"],
+  "This cause takes Testnet USDC. Enable USDC for your wallet, then come back to donate.": ["Testnet USDC ang tinatanggap ng fundraiser na ito. I-enable ang USDC sa wallet mo, saka bumalik para mag-donate.", "Galang dana ini menerima Testnet USDC. Aktifkan USDC di wallet kamu, lalu kembali untuk berdonasi.", "Mục đích này nhận Testnet USDC. Hãy bật USDC cho ví của bạn rồi quay lại để quyên góp."],
+  "Enable USDC": ["I-enable ang USDC", "Aktifkan USDC", "Bật USDC"],
   "This review expired": ["Nag-expire ang review na ito", "Tinjauan ini kedaluwarsa", "Bước xem lại đã hết hạn"],
   "Loading donation review…": ["Nilo-load ang review ng donasyon…", "Memuat tinjauan donasi…", "Đang tải bước xem lại…"],
   "Go back and review the amount again. No donation was submitted.": ["Bumalik at suriin muli ang halaga. Walang naipadalang donasyon.", "Kembali dan tinjau jumlahnya lagi. Tidak ada donasi yang dikirim.", "Quay lại và xem lại số tiền. Chưa có khoản quyên góp nào được gửi."],

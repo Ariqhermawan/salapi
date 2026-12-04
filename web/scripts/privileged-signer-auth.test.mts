@@ -72,6 +72,8 @@ function setup(replies: Reply[]) {
     "@/lib/arisan-list": {}, "@/lib/recipient-review": {}, "@/lib/server/xlmDeposit": {},
     "@/lib/spend-check": spendCheck,
     "@/lib/server/accountSpending": { readAccountSpending: async () => ({ ok: false, balance: { availableStroops: "0" } }) },
+    // USDC Send (app/actions.ts, PR-11) loads these; nothing here sends.
+    "@/lib/usdc-spend-check": {}, "@/lib/send-asset": {}, "@/lib/server/usdcSend": {},
     "@/lib/server/walletActivity": {}, "@/lib/server/arisanCommitment": {}, "@/lib/server/confirmationIntent": {},
   });
   return { calls, wallet, actions };

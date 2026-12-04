@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import CauseCreateLiveScreen from "@/components/screens/CauseCreateLiveScreen";
 import { causeActionRouteId } from "@/lib/cause-deployment";
 import { formatStroops } from "@/lib/format-stroops";
+import { formatUsdcExact } from "@/lib/usdc-money";
 import { isLocalPreview } from "@/lib/local-preview";
 import { publicCauseV2Detail, publicCauseV2Display } from "@/lib/server/causeCampaignV2";
 import { causeV2OrganizerDisplay, requireOrganizerSession } from "@/app/manage/_lib/organizer-server";
@@ -28,6 +29,6 @@ export default async function CreatedCausePage({ params }: { params: Promise<{ i
   return <CauseCreateLiveScreen causeHref={causeHref} link={new URL(causeHref, site.origin).href}
     title={campaign.title} category={campaign.category} coverSrc={display?.coverSrc ?? null} summary={campaign.summary}
     organizer={organizer.payoutUsername ? `@${organizer.payoutUsername}` : null} goalCents={organizer.goalUsdCents}
-    goalFallback={`${formatStroops(campaign.goal)} XLM`}
+    goalFallback={deployment.asset === "USDC" ? formatUsdcExact(campaign.goal) : `${formatStroops(campaign.goal)} XLM`}
     endsAt={Number.isFinite(deadline.getTime()) ? deadline.toISOString() : null} />;
 }

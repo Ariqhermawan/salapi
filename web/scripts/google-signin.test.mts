@@ -95,11 +95,11 @@ function fakeGis() {
   return { api, container, configs, buttons, order, callback, cancelled: () => cancelled };
 }
 
-function harness(options: { exchange?: (token: string, raw: string) => Promise<void>; width?: number } = {}) {
+function harness(options: { exchange?: (token: string, raw: string) => Promise<void>; width?: number; theme?: "outline" | "filled_black" } = {}) {
   const gis = fakeGis();
   const nonces: GoogleNonce[] = [];
   const calls = { exchange: [] as { token: string; raw: string }[], busy: [] as boolean[], errors: 0 };
-  const button = createGoogleButton(gis.api, gis.container, { clientId: CLIENT_ID, locale: "fil", width: options.width }, {
+  const button = createGoogleButton(gis.api, gis.container, { clientId: CLIENT_ID, locale: "fil", width: options.width, theme: options.theme }, {
     async exchange(token, raw) { calls.exchange.push({ token, raw }); await (options.exchange?.(token, raw)); },
     onBusy(value) { calls.busy.push(value); },
     onError() { calls.errors++; },
@@ -134,6 +134,17 @@ test("the button is drawn only after GIS holds the hash of a ready nonce, with t
     await other.button.render();
     assert.equal(other.gis.buttons[0].width, drawn);
   }
+});
+
+test("in Dark, Google's button uses its own filled_black theme, so a personalised 'Continue as' box is never a white slab", async () => {
+  const dark = harness({ width: 358, theme: "filled_black" });
+  await dark.button.render();
+  assert.equal(dark.gis.buttons[0].theme, "filled_black");
+  const source = readFileSync(new URL("../components/GoogleSignIn.tsx", import.meta.url), "utf8");
+  assert.match(source, /getAttribute\("data-theme"\) === "dark" \? "filled_black" : "outline"/);
+  assert.match(source, /attributeFilter: \["data-theme"\]/, "a theme change while on Sign in redraws the button");
+  const css = readFileSync(new URL("../components/GoogleSignIn.module.css", import.meta.url), "utf8");
+  assert.match(css, /:global\(\[data-theme="dark"\]\) \.cover \{ border-color: #8e918f; background: #131314; color: #e3e3e3; \}/);
 });
 
 test("a credential goes to Supabase with the raw nonce, once, and the button stays locked while navigating", async () => {
@@ -472,7 +483,7 @@ test("the component hands the token only to signInWithIdToken and leaves Sign in
   const code = source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
   assert.equal((code.match(/\btoken\b/g) ?? []).length, 2, "named once as a parameter and once in the call");
   const signIn = readFileSync(new URL("../components/screens/SignInScreen.tsx", import.meta.url), "utf8");
-  assert.match(signIn, /gis \? <GoogleSignIn config=\{gis\} next=\{next\} variant="signin" fallback=\{redirectButton\}/);
+  assert.match(signIn, /gis \? <GoogleSignIn config=\{gis\} next=\{next\} fallback=\{redirectButton\}/);
   assert.match(signIn, /onRedirect=\{configured \? google : undefined\}/);
   assert.match(signIn, /supabase\.auth\.signInWithOAuth\(/, "the redirect flow stays as the fallback");
 });

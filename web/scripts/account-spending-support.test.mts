@@ -15,6 +15,11 @@ import { formatMarketValue, validateMarketPrices, type MarketPriceResult } from 
 import * as support from "../lib/campaign-support.ts";
 import type { AvailableBalance } from "../lib/available-balance.ts";
 import type { Locale } from "../lib/i18n/config.ts";
+import * as usdcMoney from "../lib/usdc-money.ts";
+import * as usdcSpend from "../lib/usdc-spend-check.ts";
+
+/** AvailableWalletBalance's USDC mode (USDC Send) reads the same response's Circle USDC line and prints exact dollars. */
+const usdcBalanceModules = { "@/lib/usdc-money": usdcMoney, "@/lib/usdc-spend-check": usdcSpend };
 
 const ownerId = "00000000-0000-4000-8000-000000000001";
 const address = StrKey.encodeEd25519PublicKey(Buffer.alloc(32, 7));
@@ -126,7 +131,7 @@ test("actual balance component shows exact XLM, reserve and over-limit warning, 
   const component = load<{ default: React.FC<{ amountStroops: bigint }> }>("../components/AvailableWalletBalance.tsx", {
     "react/jsx-runtime": jsx, "@/components/I18nProvider": { useT: () => ({ locale: "id" }) },
     "@/lib/ui/useOwnedAccountRead": { useOwnedAccountRead: () => ({ status: "ready", value: { ok: true, ownerId, balance } }) },
-    "@/lib/format-stroops": { formatStroops }, "@/lib/format-stroops-display": { formatXlmDisplay }, react: React, "@/lib/market-prices": { formatMarketValue, validateMarketPrices }, "@/lib/local-preview": { isLocalPreview: false }, "./AvailableWalletBalance.module.css": { default: {} },
+    "@/lib/format-stroops": { formatStroops }, "@/lib/format-stroops-display": { formatXlmDisplay }, react: React, "@/lib/market-prices": { formatMarketValue, validateMarketPrices }, "@/lib/local-preview": { isLocalPreview: false }, "./AvailableWalletBalance.module.css": { default: {} }, ...usdcBalanceModules,
   }).default;
   const html = renderToStaticMarkup(React.createElement(component, { amountStroops: 1_000_000_000n }));
   assert.match(html, /Saldo tersedia/); assert.match(html, /99.1234567/); assert.match(html, /Cadangan jaringan/); assert.match(html, /melebihi XLM/); assert.doesNotMatch(html, /USD|\$/);
@@ -139,7 +144,7 @@ function balanceUi(options: { locale?: Locale; status?: "ready" | "loading" | "u
   const component = load<{ default: React.FC<{ amountStroops?: bigint | null; compact?: boolean; detailsOpen?: boolean; marketPrices?: MarketPriceResult; showUsdEstimate?: boolean; sendForm?: boolean }> }>("../components/AvailableWalletBalance.tsx", {
     "react/jsx-runtime": jsx, "@/components/I18nProvider": { useT: () => ({ locale: options.locale ?? "en" }) },
     "@/lib/ui/useOwnedAccountRead": { useOwnedAccountRead: () => ({ status, value: balance ? { ok: true, ownerId, balance } : null, refresh: () => { refreshes++; } }) },
-    "@/lib/format-stroops": { formatStroops }, "@/lib/format-stroops-display": { formatXlmDisplay }, react: React, "@/lib/market-prices": { formatMarketValue, validateMarketPrices }, "@/lib/local-preview": { isLocalPreview: false }, "./AvailableWalletBalance.module.css": { default: {} },
+    "@/lib/format-stroops": { formatStroops }, "@/lib/format-stroops-display": { formatXlmDisplay }, react: React, "@/lib/market-prices": { formatMarketValue, validateMarketPrices }, "@/lib/local-preview": { isLocalPreview: false }, "./AvailableWalletBalance.module.css": { default: {} }, ...usdcBalanceModules,
   }).default;
   return { component, refreshes: () => refreshes, html: (compact = false, amountStroops: bigint | null = null, detailsOpen = false) => renderToStaticMarkup(React.createElement(component, { compact, amountStroops, detailsOpen, marketPrices: options.marketPrices, showUsdEstimate: options.showUsdEstimate, sendForm: options.sendForm })) };
 }
@@ -205,4 +210,51 @@ test("private display routes are cookie-scoped, no-store, and expose no user sel
     const code = readFileSync(new URL(`../app/api/account/${path}/route.ts`, import.meta.url), "utf8");
     assert.match(code, /private, no-store/); assert.match(code, /Vary: "Cookie"/); assert.doesNotMatch(code, /query.get\("(?:owner|address|wallet|user)/);
   }
+});
+
+// USDC Send (DESIGN.md §2 PR-11): the same read's Circle USDC line, in exact dollars; the XLM callers keep the default.
+function usdcBalanceUi(options: { locale?: Locale; status?: "ready" | "loading" | "unavailable" | "guest"; usdc?: unknown } = {}) {
+  const status = options.status ?? "ready", balance = balanceModule.availableBalanceFromHorizon(account(), ledger, address)!;
+  const value = status === "ready" ? { ok: true, ownerId, balance, ...(options.usdc === undefined ? {} : { usdc: options.usdc }) } : null;
+  const modules = (react: unknown) => ({
+    "react/jsx-runtime": jsx, "@/components/I18nProvider": { useT: () => ({ locale: options.locale ?? "en" }) },
+    "@/lib/ui/useOwnedAccountRead": { useOwnedAccountRead: () => ({ status, value, refresh() {} }) },
+    "@/lib/format-stroops": { formatStroops }, "@/lib/format-stroops-display": { formatXlmDisplay }, react, "@/lib/market-prices": { formatMarketValue, validateMarketPrices },
+    "@/lib/local-preview": { isLocalPreview: false }, "./AvailableWalletBalance.module.css": { default: {} }, ...usdcBalanceModules,
+  });
+  type Props = { asset?: "XLM" | "USDC"; headless?: boolean; onUsdc?: (usdc: unknown) => void; onBalance?: (balance: unknown) => void };
+  const component = load<{ default: React.FC<Props> }>("../components/AvailableWalletBalance.tsx", modules(React)).default;
+  // Effects run at once here, so the reported lines can be read without a browser.
+  const eager = load<{ default: (props: Props) => unknown }>("../components/AvailableWalletBalance.tsx", modules({ useEffect: (effect: () => void) => effect() })).default;
+  return { html: (props: Props = { asset: "USDC" }) => renderToStaticMarkup(React.createElement(component, props)), eager };
+}
+
+test("USDC mode shows the USDC available as exact dollars, floored to the cent, and says the fee is paid in XLM", () => {
+  const html = usdcBalanceUi({ usdc: { trustline: true, authorized: true, availableUnits: "123456789" } }).html();
+  assert.match(html, /data-balance-asset="USDC"/); assert.match(html, /Available balance/); assert.match(html, /\$12\.34/);
+  assert.match(html, /Testnet USDC you can send\. The Stellar network fee is paid from your XLM\./);
+  assert.doesNotMatch(html, /99\.1234567|Network reserve|XLM, after reserve/);
+  for (const [locale, note] of [["id", "Biaya jaringan Stellar dibayar dari XLM kamu."], ["tl", "Sa XLM mo kinukuha ang Stellar network fee."],
+    ["vi", "Phí mạng Stellar trả từ XLM của bạn."]] as const)
+    assert.ok(usdcBalanceUi({ locale, usdc: { trustline: true, authorized: true, availableUnits: "1" } }).html().includes(note), locale);
+  // A line that could not be read is "unavailable", never $0.00 or "no trustline"; a guest sees nothing.
+  assert.match(usdcBalanceUi().html(), /Balance unavailable/); assert.doesNotMatch(usdcBalanceUi().html(), /\$0\.00/);
+  assert.match(usdcBalanceUi({ status: "loading" }).html(), /Checking your wallet…/);
+  assert.equal(usdcBalanceUi({ status: "guest" }).html(), "");
+  // Without `asset`, the same read renders the XLM balance exactly as before.
+  assert.match(usdcBalanceUi({ usdc: { trustline: true, authorized: true, availableUnits: "1" } }).html({}), /99\.1234567/);
+});
+
+test("USDC mode reports the parsed USDC line (or null) beside the XLM balance; the XLM default never reports one", () => {
+  const seen: unknown[] = [];
+  const ui = usdcBalanceUi({ usdc: { trustline: true, authorized: true, availableUnits: "50000000" } });
+  assert.equal(ui.eager({ headless: true, asset: "USDC", onUsdc: usdc => seen.push(JSON.parse(JSON.stringify(usdc))) }), null);
+  assert.deepEqual(seen, [{ trustline: true, authorized: true, availableUnits: "50000000" }]);
+  // A malformed line fails closed to null, so the screen says "could not be confirmed".
+  const malformed: unknown[] = [];
+  usdcBalanceUi({ usdc: { trustline: false, authorized: true, availableUnits: "5" } }).eager({ headless: true, asset: "USDC", onUsdc: usdc => malformed.push(usdc) });
+  assert.deepEqual(malformed, [null]);
+  const xlm: unknown[] = [];
+  ui.eager({ headless: true, onUsdc: usdc => xlm.push(usdc) });
+  assert.deepEqual(xlm, []);
 });

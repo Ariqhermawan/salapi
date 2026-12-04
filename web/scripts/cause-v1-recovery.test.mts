@@ -162,6 +162,7 @@ test("legacy v1 donation recovery remains read-only while new preparation and co
       saveCauseV1Operation() {} },
     "@/lib/server/causeCampaignV1": { publicCauseV1PublishedDetail: async () => null },
     "@/lib/server/causeDeployments": { currentCauseDeployment: () => ({ key: "v2", contractId: null }) },
+    "@/lib/server/causeUsdcLaunch": {},
   });
   const pending = await api.causeV1PendingDonation("7");
   assert.equal(pending.ok, true);
@@ -281,6 +282,7 @@ test("cause metadata edit binds the updated story and title to the current campa
     "@/lib/server/causeV1Operations": { readPendingCauseV1Operation: async () => null },
     "@/lib/server/causeCampaignV1": { publicCauseV1PublishedDetail: async () => ({ ok: true, campaign, metadata: oldMetadata }) },
     "@/lib/server/causeDeployments": { currentCauseDeployment: () => ({ key: "v2", contractId: null }) },
+    "@/lib/server/causeUsdcLaunch": {},
   });
   const nextStory = "This updated cause story keeps the original details and gives donors a clear progress note. ".repeat(6).trim();
   const result = await api.causeV1PrepareMetadataEdit(campaignId, "Updated title", nextStory);

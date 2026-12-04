@@ -14,12 +14,15 @@ import UsernameOnboarding from "@/components/UsernameOnboarding";
 import type { CauseV2Campaign } from "@/lib/cause-campaign-v2";
 import { marketUsdToStroops } from "@/lib/money";
 import { formatXlmDisplay } from "@/lib/format-stroops-display";
-import { useSpendingBalance } from "@/lib/ui/useSpendingBalance";
+import { spendingUsdc, useSpendingBalance } from "@/lib/ui/useSpendingBalance";
 import type { AvailableBalance } from "@/lib/available-balance";
-import { isInsufficientBalance, limitAmount, NETWORK_FEE_ESTIMATE_STROOPS, spendLimit, spendShortfall, usdCentsFloor,
+import { isInsufficientBalance, limitAmount, NETWORK_FEE_ESTIMATE_STROOPS, spendLimit, spendShortfall, usdCentsFloor, xlmCeil2,
   type InsufficientBalanceResult } from "@/lib/spend-check";
-import { balanceMessage } from "@/lib/i18n/insufficient-balance";
-import { shortfallLine as lineForShortfall, type ShortfallFigures } from "@/lib/ui/shortfall-line";
+import { balanceMessage, balanceText } from "@/lib/i18n/insufficient-balance";
+import { shortfallLine as lineForShortfall, usdcShortfallLine, type ShortfallFigures, type UsdcShortfallFigures } from "@/lib/ui/shortfall-line";
+import { isUsdcShortfall, USDC_BALANCE_MESSAGES, usdcSpendCheck, type UsdcShortfallResult, type UsdcSpendingBalance } from "@/lib/usdc-spend-check";
+import { formatUsdcAvailable, formatUsdcExact, usdCentsToUsdcUnits, USDC_UNITS_PER_DOLLAR } from "@/lib/usdc-money";
+import { ENABLE_USDC_HREF } from "@/lib/cause-usdc-lines";
 import { useGoBack } from "@/lib/ui/useGoBack";
 import { useExitFlow } from "@/lib/ui/useExitFlow";
 import { topUpHref, useAddMoney } from "@/lib/ui/come-back";
@@ -50,6 +53,10 @@ type StoryKey = "organizer" | "platform" | "cause";
 type ServerShortfall = ShortfallFigures & { amount: string };
 const figures = (result: InsufficientBalanceResult): ShortfallFigures => ({ reason: result.reason, spendableStroops: result.spendableStroops,
   limitStroops: result.limitStroops, reserveStroops: result.reserveStroops, feeStroops: result.feeStroops });
+/** The server's USDC answer for one amount (USDC available, XLM for the fee, the prepared fee). */
+type ServerUsdcShortfall = UsdcShortfallFigures & { amount: string };
+const usdcFigures = (result: UsdcShortfallResult): UsdcShortfallFigures => ({ reason: result.reason, availableUnits: result.availableUnits,
+  xlmAvailableStroops: result.xlmAvailableStroops, feeStroops: result.feeStroops });
 
 const PRESETS = [200, 500, 1000, 2000];
 /** Where each info button on Review opens the donor story (prototype `DONOR_AT`). */
@@ -96,11 +103,18 @@ function donorStory(t: ReturnType<typeof useCauseCopy>, inStages: boolean): FeeS
  * `archived`: this viewer's gifts go to current causes now, so the page says so instead of offering a form [C1].
  */
 export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId, campaign, display, step, initialAmount, transactionHash, xlmPriceUsd, quoteFresh, now,
-  archived = false, harnessBalance = null }: {
+  archived = false, harnessBalance = null, asset = "XLM", harnessUsdc = null }: {
   routeId: string; contractId: string; campaign: CauseV2Campaign; display?: CauseV2Display; step: CauseV2DonateStep; initialAmount?: string; transactionHash?: string;
   xlmPriceUsd: number | null; quoteFresh: boolean; now: string; archived?: boolean;
   /** Dev/CI E2E harness only (routes pass null in production): a set spendable balance instead of the wallet read. */
   harnessBalance?: AvailableBalance | null;
+  /**
+   * The cause's asset, from its deployment (PR-09). USDC: the typed dollars are the gift exactly, checked against the USDC
+   * line, with the network fee on XLM apart; no market quote is needed or read.
+   */
+  asset?: "XLM" | "USDC";
+  /** Dev/CI E2E harness only: a set USDC line (`salapi_e2e_usdc`) beside `harnessBalance`, the XLM fee balance. */
+  harnessUsdc?: UsdcSpendingBalance | null;
 }) {
   const router = useRouter();
   const t = useCauseCopy();
@@ -126,6 +140,7 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId
   const [recovery, setRecovery] = useState<"checking" | "ready" | "blocked">("checking");
   const [recoveryError, setRecoveryError] = useState("");
   const [serverShortfall, setServerShortfall] = useState<ServerShortfall | null>(null);
+  const [serverUsdcShortfall, setServerUsdcShortfall] = useState<ServerUsdcShortfall | null>(null);
   const [preview, setPreview] = useState<DonationPreview | null>(null);
   const [reviewLoaded, setReviewLoaded] = useState(step !== "review");
   const [busy, setBusy] = useState(false);
@@ -164,19 +179,39 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId
   // Dollars for display from bigint stroops (floored to whole cents, lib/spend-check usdCentsFloor).
   const balanceCents = availableStroops !== null && price ? Number(usdCentsFloor(BigInt(availableStroops), price) ?? 0n) : null;
   const minimumStroops = price ? marketUsdToStroops("1.00", price) : null;
-  const short = availableStroops !== null && minimumStroops !== null && BigInt(availableStroops) < minimumStroops;
+  const xlmShort = availableStroops !== null && minimumStroops !== null && BigInt(availableStroops) < minimumStroops;
   const estimatedStroops = cents !== null && price ? marketUsdToStroops((cents / 100).toFixed(2), price) : null;
   // The amount and the network fee on top must fit: the reviewed fee when there is one, else a fixed ceiling.
   const feeAllowance = preview?.feeStroops && /^[1-9]\d{0,15}$/.test(preview.feeStroops) ? BigInt(preview.feeStroops)
-    : serverShortfall?.feeStroops ? BigInt(serverShortfall.feeStroops) : NETWORK_FEE_ESTIMATE_STROOPS;
+    : serverShortfall?.feeStroops ? BigInt(serverShortfall.feeStroops)
+      : serverUsdcShortfall?.feeStroops ? BigInt(serverUsdcShortfall.feeStroops) : NETWORK_FEE_ESTIMATE_STROOPS;
   const usableStroops = spendable ? spendLimit(spendable, feeAllowance) : null;
+  // USDC (PR-09): exact. The USDC line is the limit for the amount, XLM pays the fee, and no quote is read.
+  const usdcCause = asset === "USDC";
+  const usdcLine = usdcCause ? (harnessBalance ? harnessUsdc : spendingUsdc(spending.value)) : null;
+  const usdcReady = !!usdcLine && usdcLine.trustline && usdcLine.authorized;
+  const usdcAvailable = usdcLine ? BigInt(usdcLine.availableUnits) : null;
+  const usdcAmount = usdcCause && cents !== null && cents > 0 ? usdCentsToUsdcUnits(BigInt(cents)) : null;
+  const usdcGap: UsdcShortfallFigures | null = (() => {
+    if (!usdcCause || !usdcLine || !spendable || usdcAmount === null) return null;
+    try { const check = usdcSpendCheck({ amountUnits: usdcAmount, usdc: usdcLine, xlm: spendable, feeStroops: feeAllowance }); return check.ok ? null : check; }
+    catch { return null; }
+  })() ?? (serverUsdcShortfall?.amount === amount ? serverUsdcShortfall : null);
+  const usdcLineFor = (gap: UsdcShortfallFigures) => usdcShortfallLine(locale, gap,
+    { balanceLine: limit => t("That is more than your Salapi balance of {balance}.", { balance: limit }) });
+  const usdcShort = usdcReady && usdcAvailable !== null && usdcAvailable < USDC_UNITS_PER_DOLLAR;
   const shortfall: ShortfallFigures | null = (spendable && estimatedStroops !== null ? spendShortfall(estimatedStroops, spendable, feeAllowance) : null)
     ?? (serverShortfall?.amount === amount ? serverShortfall : null);
-  const insufficient = !!shortfall;
+  const insufficient = usdcCause ? !!usdcGap : !!shortfall;
+  // Under $1 to give: XLM against the quote; USDC against the exact USDC line.
+  const short = usdcCause ? usdcShort : xlmShort;
+  // USDC needs an authorized Circle line before any amount: no line, or one Circle has frozen.
+  const usdcBlocked = usdcCause && !!usdcLine && !usdcReady;
   // "That is more than your Salapi balance of $X (≈ Y XLM).", or the reserve or the fee when that keeps it out of reach.
   const lineFor = (gap: ShortfallFigures) => lineForShortfall(locale, gap, price, limit => t("That is more than your Salapi balance of {balance}.", { balance: limit }));
   // A quick amount above what can be spent with the fee is off (AmountCard max).
-  const presetOff = (value: number) => usableStroops !== null && !!price
+  const presetOff = (value: number) => usdcCause ? usdcAvailable !== null && usdCentsToUsdcUnits(BigInt(value)) > usdcAvailable
+    : usableStroops !== null && !!price
     && (marketUsdToStroops((value / 100).toFixed(2), price) ?? 0n) > usableStroops;
   const tooSmall = cents === null || cents < 100;
   const fundingOpen = causeV2FundingOpen(campaign, now) && !campaign.paused;
@@ -322,14 +357,17 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId
   const prepareDonation = (amountUsd: string) => causeV2PrepareDonation(id, amountUsd);
 
   const startReview = async () => {
-    if (tooSmall || busy || recovery !== "ready" || auth !== "signedIn" || short || insufficient || cents === null) return;
+    if (tooSmall || busy || recovery !== "ready" || auth !== "signedIn" || short || insufficient || usdcBlocked || cents === null) return;
     if (spending.status !== "ready") { setRecoveryError(t("Your available Testnet XLM balance could not be confirmed. Try again before donating.")); return; }
+    if (usdcCause && !usdcLine) { setRecoveryError(balanceMessage(locale, USDC_BALANCE_MESSAGES.unavailable)); return; }
     setBusy(true); setRecoveryError("");
     try {
       const result = await prepareDonation((cents / 100).toFixed(2));
       if (!result.ok) {
+        // A USDC answer names the asset that is short (USDC for the amount, XLM for the fee), with its own limit.
+        if (isUsdcShortfall(result)) { setServerUsdcShortfall({ amount, ...usdcFigures(result) }); spending.refresh(); }
         // The server's check includes the network fee: its answer, with its limit, goes under the amount.
-        if (isInsufficientBalance(result)) { setServerShortfall({ amount, ...figures(result) }); spending.refresh(); }
+        else if (isInsufficientBalance(result)) { setServerShortfall({ amount, ...figures(result) }); spending.refresh(); }
         else setRecoveryError(balanceMessage(locale, result.error));
         return;
       }
@@ -380,7 +418,8 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId
       const result = await prepareDonation(old.amountUsd);
       if (!result.ok) {
         setPreview(null);
-        if (isInsufficientBalance(result)) { setServerShortfall({ amount, ...figures(result) }); spending.refresh(); }
+        if (isUsdcShortfall(result)) { setServerUsdcShortfall({ amount, ...usdcFigures(result) }); spending.refresh(); }
+        else if (isInsufficientBalance(result)) { setServerShortfall({ amount, ...figures(result) }); spending.refresh(); }
         else setRecoveryError(balanceMessage(locale, result.error));
         return;
       }
@@ -415,6 +454,12 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId
     try {
       const result = await causeV2ConfirmDonation(preview.intentId, showName && !!handle);
       if (result.ok) { toSuccess(result.hash); return; }
+      if (isUsdcShortfall(result)) {
+        // Rejected because a USDC line, the USDC amount or the XLM fee no longer fits: nothing moved, so no receipt.
+        try { sessionStorage.removeItem(causeV2ReviewKey(id)); } catch { /* The consumed intent cannot be used again. */ }
+        setPreview(null); setServerUsdcShortfall({ amount, ...usdcFigures(result) });
+        return;
+      }
       if (isInsufficientBalance(result)) {
         // Rejected for the balance: nothing moved, so this is not a receipt. Say why here, with the limit and Add money.
         try { sessionStorage.removeItem(causeV2ReviewKey(id)); } catch { /* The consumed intent cannot be used again. */ }
@@ -470,9 +515,12 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId
     </section>
   </div>;
 
-  const gross = BigInt(campaign.goal) > 0n && price;
-  const raisedCents = price ? Math.round(Number(BigInt(campaign.netTotal)) / 10_000_000 * price * 100) : null;
-  const goalCents = display?.goalUsdCents ?? (price ? Math.round(Number(BigInt(campaign.goal)) / 10_000_000 * price * 100) : null);
+  // A USDC cause's figures are exact dollars (toward zero), with no quote; an XLM cause's are estimates at the quote.
+  const gross = BigInt(campaign.goal) > 0n && (usdcCause || price);
+  const raisedCents = usdcCause ? Number(BigInt(campaign.netTotal) / 100_000n)
+    : price ? Math.round(Number(BigInt(campaign.netTotal)) / 10_000_000 * price * 100) : null;
+  const goalCents = display?.goalUsdCents ?? (usdcCause ? Number(BigInt(campaign.goal) / 100_000n)
+    : price ? Math.round(Number(BigInt(campaign.goal)) / 10_000_000 * price * 100) : null);
 
   return <>
     <div className={`${styles.screen} ${step === "review" ? styles.review : ""}`} data-testid={`cause-v2-donate-${step}`}>
@@ -492,18 +540,25 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId
             </>}
           </div>
         </section>
-        {short ? <section className={styles.empty} data-testid="cause-v2-low-balance">
+        {usdcBlocked ? <section className={styles.empty} data-testid="cause-v2-usdc-blocked">
           {/* eslint-disable-next-line @next/next/no-img-element -- the prototype's empty wallet drawing */}
           <img src="/illustrations/empty-wallet.png" width={128} height={128} alt="" />
-          <h2>{BigInt(availableStroops ?? "0") === 0n ? t("Your wallet is empty") : t("Your balance is under $1")}</h2>
-          <p>{BigInt(availableStroops ?? "0") === 0n ? t("Add money to donate to this cause.") : t("Donations start at $1. Add money to give to this cause.")}</p>
+          <h2>{t("Enable USDC to give to this cause")}</h2>
+          <p>{usdcLine?.trustline ? balanceText(locale, USDC_BALANCE_MESSAGES.unauthorized)
+            : t("This cause takes Testnet USDC. Enable USDC for your wallet, then come back to donate.")}</p>
+        </section> : short ? <section className={styles.empty} data-testid="cause-v2-low-balance">
+          {/* eslint-disable-next-line @next/next/no-img-element -- the prototype's empty wallet drawing */}
+          <img src="/illustrations/empty-wallet.png" width={128} height={128} alt="" />
+          <h2>{(usdcCause ? usdcAvailable === 0n : BigInt(availableStroops ?? "0") === 0n) ? t("Your wallet is empty") : t("Your balance is under $1")}</h2>
+          <p>{(usdcCause ? usdcAvailable === 0n : BigInt(availableStroops ?? "0") === 0n) ? t("Add money to donate to this cause.") : t("Donations start at $1. Add money to give to this cause.")}</p>
         </section> : <section className={styles.amountCard}>
           <label htmlFor="cause-donation-amount">{t("Amount · USD")}</label>
           <div className={styles.amountInput}><span>$</span><input id="cause-donation-amount" data-testid="cause-v2-donation-amount"
             inputMode="decimal" autoComplete="off" placeholder="0" value={amount} style={{ width: `${Math.max(1, amount.length)}ch` }}
             aria-invalid={(amount !== "" && (tooSmall || insufficient)) || undefined} onChange={event => update(event.target.value)} /></div>
           <p>{cents && cents > 0 && price ? `≈ ${(cents / 100 / price).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} XLM` : ""}</p>
-          {amount !== "" && (tooSmall || insufficient) && <small className={styles.error} role="status" data-shortfall={shortfall?.reason}>{insufficient && shortfall
+          {amount !== "" && (tooSmall || insufficient) && <small className={styles.error} role="status"
+            data-shortfall={usdcCause ? usdcGap?.reason : shortfall?.reason}>{insufficient && usdcGap ? usdcLineFor(usdcGap) : insufficient && shortfall
             ? lineFor(shortfall) : t("Enter $1 or more.")}</small>}
           {amount !== "" && insufficient && <button type="button" className={styles.v1Link} onClick={addMoney}>{t("Add money")}</button>}
           <div className={styles.presets}>{PRESETS.map(value => <button type="button" key={value} aria-pressed={cents === value}
@@ -511,8 +566,12 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId
         </section>}
         <section className={styles.payFrom}><span>{t("Pay from")}</span><strong>{auth === "signedIn" && spending.status === "loading" ? t("Checking your wallet…")
           : spending.status === "unavailable" ? t("Balance unavailable")
+            : usdcCause ? usdcLine ? t("Salapi balance · {balance}", { balance: formatUsdcAvailable(usdcLine.availableUnits) }) : t("Balance unavailable")
             : balanceCents !== null ? t("Salapi balance · {balance}", { balance: usd(balanceCents) })
               : availableStroops !== null ? t("Salapi balance · {balance}", { balance: `${formatXlmDisplay(availableStroops)} XLM` }) : t("Salapi balance")}</strong></section>
+        {/* USDC pays the gift; the Stellar network fee is paid apart, in XLM (DESIGN §1.5). */}
+        {usdcCause && <p className={styles.escrowNote} data-testid="cause-v2-usdc-fee-hint">{t("Network fee up to {fee} XLM, paid from your XLM balance.",
+          { fee: xlmCeil2(NETWORK_FEE_ESTIMATE_STROOPS) })}</p>}
         {spending.status === "unavailable" && auth === "signedIn" && <p className={styles.error} role="alert">
           {t("Your balance could not be verified.")} <button type="button" className={styles.v1Link} onClick={spending.refresh}>{t("Try again")}</button></p>}
         {recoveryError && <p className={styles.error} role="alert">{recoveryError}</p>}
@@ -525,7 +584,8 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId
           <section className={styles.breakdown}><div className={styles.row}>
             <span className={styles.rowIcon} aria-hidden="true"><RiWallet3Line size={20} /></span>
             <span className={styles.rowMain}><strong>{t("Salapi balance")}</strong>
-              <small>{usableStroops !== null && price ? t("{balance} available", { balance: limitAmount(usableStroops, price) }) : t("Stellar Testnet wallet")}</small></span>
+              <small>{usdcCause ? usdcLine ? t("{balance} available", { balance: formatUsdcAvailable(usdcLine.availableUnits) }) : t("Stellar Testnet wallet")
+                : usableStroops !== null && price ? t("{balance} available", { balance: limitAmount(usableStroops, price) }) : t("Stellar Testnet wallet")}</small></span>
           </div></section>
           <h2 className={styles.groupLabel}>{t("To")}</h2>
           <section className={styles.breakdown}><div className={styles.row}>
@@ -567,9 +627,13 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId
                 <button type="button" id="cause-v2-claim-username" className={styles.claimLink} data-testid="cause-v2-claim-username" aria-haspopup="dialog"
                   disabled={busy} onClick={openClaim}>{t("Claim a username to show it.")}</button></>}</small></span>
           </div>
-          <p className={styles.escrowNote}>{t("You send {xlm} XLM on Stellar Testnet. Network fee up to {fee} XLM.", {
+          <p className={styles.escrowNote}>{usdcCause ? t("You send {usdc} USDC on Stellar Testnet. Network fee up to {fee} XLM.", {
+            usdc: formatUsdcExact(preview.amountStroops).slice(1), fee: formatXlmDisplay(preview.feeStroops, 7) })
+            : t("You send {xlm} XLM on Stellar Testnet. Network fee up to {fee} XLM.", {
             xlm: formatXlmDisplay(preview.amountStroops, 7), fee: formatXlmDisplay(preview.feeStroops, 7) })}</p>
-        </> : serverShortfall ? <p className={styles.error} role="alert" data-shortfall={serverShortfall.reason}>{lineFor(serverShortfall)}{" "}
+        </> : serverUsdcShortfall ? <p className={styles.error} role="alert" data-shortfall={serverUsdcShortfall.reason}>{usdcLineFor(serverUsdcShortfall)}{" "}
+          <button type="button" className={styles.v1Link} onClick={() => router.push(topUpHref(causeV2DonatePath(id, "amount", { amount })))}>{t("Add money")}</button></p>
+        : serverShortfall ? <p className={styles.error} role="alert" data-shortfall={serverShortfall.reason}>{lineFor(serverShortfall)}{" "}
           {/* The intent is spent, so Top up comes back to Amount with the amount kept, not to this expired Review. */}
           <button type="button" className={styles.v1Link} onClick={() => router.push(topUpHref(causeV2DonatePath(id, "amount", { amount })))}>{t("Add money")}</button></p>
           : <section className={styles.empty}>
@@ -603,9 +667,11 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId
     </div>
 
     {frame && createPortal(<div className={source.ctaBar} data-solo="">
-      {step === "amount" ? short ? <button type="button" className={`${source.btn} ${source.btnPrimary}`} onClick={addMoney}>{t("Add money")}<RiArrowRightSLine size={20} aria-hidden="true" /></button>
+      {step === "amount" ? usdcBlocked ? <button type="button" className={`${source.btn} ${source.btnPrimary}`} data-testid="cause-v2-enable-usdc"
+        onClick={() => router.push(ENABLE_USDC_HREF)}>{t("Enable USDC")}<RiArrowRightSLine size={20} aria-hidden="true" /></button>
+        : short ? <button type="button" className={`${source.btn} ${source.btnPrimary}`} onClick={addMoney}>{t("Add money")}<RiArrowRightSLine size={20} aria-hidden="true" /></button>
         : <button type="button" className={`${source.btn} ${source.btnPrimary}`} data-testid="cause-v2-review-donation"
-          disabled={tooSmall || insufficient || busy || recovery !== "ready" || auth !== "signedIn" || spending.status !== "ready"}
+          disabled={tooSmall || insufficient || busy || recovery !== "ready" || auth !== "signedIn" || spending.status !== "ready" || (usdcCause && !usdcLine)}
           onClick={() => void startReview()}>{busy ? t("Preparing…") : t("Review donation")}<RiArrowRightSLine size={20} aria-hidden="true" /></button>
         : step === "review" ? preview ? <>
           <button type="button" className={`${source.btn} ${source.btnPrimary}`} data-testid="cause-v2-confirm-donation"

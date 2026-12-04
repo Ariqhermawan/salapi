@@ -17,6 +17,7 @@ import { CAUSE_V2_EDIT_METHODS, causeV2EditSnapshot, causeV2GoalCents, checkCaus
   type CauseV2EditMethod } from "@/lib/cause-v2-edit";
 import { causeV2SummaryText, checkedCauseV2GoalEdit, checkedCauseV2MetadataEdit, checkedCauseV2Text } from "@/lib/server/causeV2Edit";
 import { marketUsdToStroops } from "@/lib/money";
+import { usdCentsToUsdcUnits } from "@/lib/usdc-money";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
 import { consumeConfirmationIntent, createConfirmationIntent, getConfirmationWallet } from "@/lib/server/confirmationIntent";
 import { getMarketPrices } from "@/lib/server/marketPrices";
@@ -57,11 +58,6 @@ const isAccount = (value: string) => StrKey.isValidEd25519PublicKey(value);
  * one grace release a bare id still means Cause v2 (lib/cause-deployment.ts).
  */
 const routeCause = causeActionDeployment;
-
-/** A USDC goal is exact USD (PR-08); this XLM-quoted edit never prepares one, so no quote turns into USDC units. */
-function refuseUnsupportedGoal(deployment: CauseDeployment) {
-  if (deployment.asset !== "XLM") throw new Error("This cause's goal can't be edited yet.");
-}
 
 /** [C1] Role rules, at prepare and again at confirm: an archive deployment's goal and details no longer change. */
 function refuseArchivedEdit(deployment: CauseDeployment, ownerId: string) {
@@ -282,7 +278,8 @@ export async function causeV2PrepareGoalEdit(routeIdValue: unknown, goalValue: u
     const cents = causeV2GoalCents(goalValue);
     const { deployment, id } = routeCause(routeIdValue);
     refuseArchivedEdit(deployment, wallet.ownerId);
-    refuseUnsupportedGoal(deployment);
+    // A USDC goal is exact USD: no quote is read and none is kept (PR-08).
+    if (deployment.asset === "USDC") return await prepareUsdcGoalEdit(wallet, deployment, id, cents);
     const [{ contractId, campaign, now }, quote] = await Promise.all([
       readCauseV2Campaign(deployment, id), getMarketPrices({ forceRefresh: true }),
     ]);
@@ -320,9 +317,45 @@ export async function causeV2PrepareGoalEdit(routeIdValue: unknown, goalValue: u
   } catch (error) { return fail(error); }
 }
 
+/**
+ * Edit goal on a USDC cause (DESIGN PR-08): the typed dollars become the on-chain goal exactly (`cents × 100,000` USDC
+ * units), with no market quote and no quote copy. The published goal `{ asset: "USDC", units, usdCents }` and the one
+ * stage's `amountUnits` follow it. As on XLM, the goal can't go under what donors already gave.
+ */
+async function prepareUsdcGoalEdit(wallet: { ownerId: string; address: string }, deployment: CauseDeployment, id: string, cents: number) {
+  const { contractId, campaign, now } = await readCauseV2Campaign(deployment, id);
+  checkCauseV2EditAllowed(campaign, wallet.address, now, "update_goal");
+  const goal = usdCentsToUsdcUnits(BigInt(cents));
+  if (goal <= 0n || goal > MAX_GOAL_STROOPS) throw new Error("The USD goal is outside the supported Testnet range.");
+  if (goal < BigInt(campaign.netTotal)) throw new Error("Donors already gave more than this goal. Set a higher goal.");
+  if (await pendingEdit(wallet, contractId, campaign.id)) throw new Error(EDIT_PENDING);
+  const { metadata } = await verifiedMetadata(wallet.ownerId, campaign, contractId);
+  const currentGoal = record(metadata.goal) ? metadata.goal : null;
+  const stages = Array.isArray(metadata.stages) ? metadata.stages : [];
+  if (metadata.recurring !== false || currentGoal?.asset !== "USDC" || currentGoal.units !== campaign.goal
+    || stages.length !== 1 || !record(stages[0]) || stages[0].amountUnits !== campaign.goal)
+    throw new Error("Published cause goal could not be verified.");
+  if (currentGoal.usdCents === cents) throw new Error("Nothing changed.");
+  const updated = { ...metadata, goal: { asset: "USDC", units: goal.toString(), usdCents: cents },
+    stages: [{ ...stages[0], amountUnits: goal.toString() }] };
+  const metadataJson = JSON.stringify(updated);
+  if (Buffer.byteLength(metadataJson, "utf8") > 24_000) throw new Error("Cause details exceed the published content limit.");
+  const metadataHash = createHash("sha256").update(metadataJson).digest("hex");
+  // `goalStroops` is the goal in the deployment's 7-decimal base units: USDC units here, as `asset` says.
+  const payload = { kind: "cause_v2_update_goal", contractId, campaignId: campaign.id, creator: wallet.address, asset: "USDC" as const,
+    oldHash: campaign.metadataHash, metadataHash, metadataJson, goalUsdCents: cents, goalStroops: goal.toString(),
+    title: campaign.title, category: campaign.category, summary: campaign.summary, metadataUri: campaign.metadataUri,
+    photoCount: campaign.photoCount, snapshot: causeV2EditSnapshot(campaign) };
+  const prepared = await prepareContractCallsAs(wallet.address, contractId, goalCalls(payload));
+  const intent = await createConfirmationIntent({ action: "cause_v2_update_goal", payload,
+    transactionXdr: prepared.transactionXdr, feeStroops: prepared.feeStroops, expectedWallet: wallet });
+  return { ok: true as const, intentId: intent.id, expiresAt: intent.expiresAt, feeStroops: intent.feeStroops,
+    goalStroops: goal.toString(), goalUsdCents: cents };
+}
+
 async function persistConfirmedGoalEdit(ownerId: string, deployment: CauseDeployment, contractId: string, operationHash: string,
   payloadValue: unknown, confirmedHash: string) {
-  const payload = checkedCauseV2GoalEdit(payloadValue, contractId, isAccount);
+  const payload = checkedCauseV2GoalEdit(payloadValue, contractId, isAccount, deployment.asset);
   const { campaign } = await readCauseV2Campaign(deployment, payload.campaignId);
   if (campaign.config.creator !== payload.creator || campaign.metadataHash !== payload.metadataHash
     || campaign.goal !== payload.goalStroops || campaign.stages[0]?.amount !== payload.goalStroops)
@@ -348,7 +381,7 @@ export async function causeV2ConfirmGoalEdit(intentId: string) {
     if (!deployment || !record(intent.payload)) throw new Error("The saved goal edit could not be verified.");
     refuseArchivedEdit(deployment, intent.ownerId);
     const contractId = await verifiedCauseDeployment(deployment);
-    const payload = checkedCauseV2GoalEdit(intent.payload, contractId, isAccount);
+    const payload = checkedCauseV2GoalEdit(intent.payload, contractId, isAccount, deployment.asset);
     if (payload.creator !== signer.publicKey) throw new Error("The saved goal edit could not be verified.");
     const { campaign, now } = await readCauseV2Campaign(deployment, payload.campaignId);
     checkCauseV2EditAllowed(campaign, signer.publicKey, now, "update_goal");

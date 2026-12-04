@@ -7,12 +7,14 @@ import { formatStroops } from "@/lib/format-stroops";
 import { formatXlmDisplay } from "@/lib/format-stroops-display";
 import { formatMarketValue, validateMarketPrices, type MarketPriceResult } from "@/lib/market-prices";
 import { isLocalPreview } from "@/lib/local-preview";
+import { formatUsdcAvailable } from "@/lib/usdc-money";
+import { usdcSpendingFromResponse, type UsdcSpendingBalance } from "@/lib/usdc-spend-check";
 import styles from "./AvailableWalletBalance.module.css";
 const COPY = {
-  en: { title: "Available balance", available: "Available", estimated: "Estimated amount", loading: "Checking your wallet…", unavailable: "Balance unavailable", retry: "Refresh balance", note: "Testnet XLM, after reserve and liabilities. Leave room for network fees.", compactNote: "After reserve and liabilities. Network fees extra.", reserve: "Network reserve", details: "Balance details", over: "This amount exceeds your available XLM.", demo: "Local demo, no live wallet balance." },
-  id: { title: "Saldo tersedia", available: "Tersedia", estimated: "Perkiraan nominal", loading: "Memeriksa wallet kamu…", unavailable: "Saldo belum tersedia", retry: "Muat ulang saldo", note: "XLM Testnet, setelah cadangan dan kewajiban. Sisakan saldo untuk biaya jaringan.", compactNote: "Setelah cadangan dan kewajiban. Biaya jaringan terpisah.", reserve: "Cadangan jaringan", details: "Detail saldo", over: "Nominal ini melebihi XLM yang tersedia.", demo: "Simulasi lokal, bukan saldo wallet live." },
-  tl: { title: "Available na balanse", available: "Available", estimated: "Tinatayang halaga", loading: "Sinusuri ang wallet mo…", unavailable: "Hindi available ang balanse", retry: "I-refresh ang balanse", note: "Testnet XLM, matapos ang reserve at liabilities. Magtira para sa network fees.", compactNote: "Matapos ang reserve at liabilities. Hiwalay ang network fees.", reserve: "Network reserve", details: "Mga detalye ng balanse", over: "Higit ang halaga sa available mong XLM.", demo: "Lokal na demo, hindi live wallet balance." },
-  vi: { title: "Số dư khả dụng", available: "Khả dụng", estimated: "Số tiền ước tính", loading: "Đang kiểm tra ví…", unavailable: "Chưa có số dư", retry: "Tải lại số dư", note: "XLM Testnet sau dự trữ và nghĩa vụ. Giữ lại tiền cho phí mạng.", compactNote: "Sau dự trữ và nghĩa vụ. Phí mạng tính riêng.", reserve: "Dự trữ mạng", details: "Chi tiết số dư", over: "Số tiền vượt quá XLM khả dụng.", demo: "Mô phỏng cục bộ, không phải số dư ví thật." },
+  en: { title: "Available balance", available: "Available", estimated: "Estimated amount", loading: "Checking your wallet…", unavailable: "Balance unavailable", retry: "Refresh balance", note: "Testnet XLM, after reserve and liabilities. Leave room for network fees.", compactNote: "After reserve and liabilities. Network fees extra.", reserve: "Network reserve", details: "Balance details", over: "This amount exceeds your available XLM.", demo: "Local demo, no live wallet balance.", usdcNote: "Testnet USDC you can send. The Stellar network fee is paid from your XLM." },
+  id: { title: "Saldo tersedia", available: "Tersedia", estimated: "Perkiraan nominal", loading: "Memeriksa wallet kamu…", unavailable: "Saldo belum tersedia", retry: "Muat ulang saldo", note: "XLM Testnet, setelah cadangan dan kewajiban. Sisakan saldo untuk biaya jaringan.", compactNote: "Setelah cadangan dan kewajiban. Biaya jaringan terpisah.", reserve: "Cadangan jaringan", details: "Detail saldo", over: "Nominal ini melebihi XLM yang tersedia.", demo: "Simulasi lokal, bukan saldo wallet live.", usdcNote: "Testnet USDC yang bisa kamu kirim. Biaya jaringan Stellar dibayar dari XLM kamu." },
+  tl: { title: "Available na balanse", available: "Available", estimated: "Tinatayang halaga", loading: "Sinusuri ang wallet mo…", unavailable: "Hindi available ang balanse", retry: "I-refresh ang balanse", note: "Testnet XLM, matapos ang reserve at liabilities. Magtira para sa network fees.", compactNote: "Matapos ang reserve at liabilities. Hiwalay ang network fees.", reserve: "Network reserve", details: "Mga detalye ng balanse", over: "Higit ang halaga sa available mong XLM.", demo: "Lokal na demo, hindi live wallet balance.", usdcNote: "Testnet USDC na maipapadala mo. Sa XLM mo kinukuha ang Stellar network fee." },
+  vi: { title: "Số dư khả dụng", available: "Khả dụng", estimated: "Số tiền ước tính", loading: "Đang kiểm tra ví…", unavailable: "Chưa có số dư", retry: "Tải lại số dư", note: "XLM Testnet sau dự trữ và nghĩa vụ. Giữ lại tiền cho phí mạng.", compactNote: "Sau dự trữ và nghĩa vụ. Phí mạng tính riêng.", reserve: "Dự trữ mạng", details: "Chi tiết số dư", over: "Số tiền vượt quá XLM khả dụng.", demo: "Mô phỏng cục bộ, không phải số dư ví thật.", usdcNote: "Testnet USDC bạn có thể gửi. Phí mạng Stellar trả từ XLM của bạn." },
 };
 type Response = { ok: true; ownerId: string; balance: AvailableBalance };
 function valid(value: unknown): value is Response {
@@ -20,13 +22,31 @@ function valid(value: unknown): value is Response {
   const v = value as Response;
   return v.ok === true && typeof v.ownerId === "string" && !!v.balance && [v.balance.availableStroops, v.balance.nativeStroops, v.balance.reserveStroops, v.balance.liabilitiesStroops].every(x => typeof x === "string" && /^\d{1,20}$/.test(x));
 }
-export default function AvailableWalletBalance({ headless = false, amountStroops, compact = false, detailsOpen = false, marketPrices, sendForm = false, showUsdEstimate = false, review = false, showAmountEstimate = true, hideRefresh = false, onBalance }: { headless?: boolean; amountStroops?: bigint | null; compact?: boolean; detailsOpen?: boolean; marketPrices?: MarketPriceResult; sendForm?: boolean; showUsdEstimate?: boolean; review?: boolean; showAmountEstimate?: boolean; hideRefresh?: boolean; onBalance?: (balance: AvailableBalance | null) => void }) {
+export default function AvailableWalletBalance({ headless = false, amountStroops, compact = false, detailsOpen = false, marketPrices, sendForm = false, showUsdEstimate = false, review = false, showAmountEstimate = true, hideRefresh = false, onBalance, asset = "XLM", onUsdc }: { headless?: boolean; amountStroops?: bigint | null; compact?: boolean; detailsOpen?: boolean; marketPrices?: MarketPriceResult; sendForm?: boolean; showUsdEstimate?: boolean; review?: boolean; showAmountEstimate?: boolean; hideRefresh?: boolean; onBalance?: (balance: AvailableBalance | null) => void;
+  /** "USDC" (USDC Send): the same read's Circle USDC line is reported to `onUsdc` and shown as exact dollars. The XLM
+   *  callers leave it out and keep the default, unchanged. */
+  asset?: "XLM" | "USDC"; onUsdc?: (usdc: UsdcSpendingBalance | null) => void }) {
   const { locale } = useT(), c = COPY[locale];
   const state = useOwnedAccountRead("/api/account/spending", valid);
   useEffect(() => { onBalance?.(state.value?.balance ?? null); }, [onBalance, state.value?.balance]);
+  // A missing or malformed USDC line is reported as null ("could not be confirmed"), never as "no trustline".
+  useEffect(() => { if (asset === "USDC") onUsdc?.(usdcSpendingFromResponse(state.value)); }, [asset, onUsdc, state.value]);
   // `headless` only reads the owned balance for a screen that draws it in its own place (Send's amount card).
   if (headless) return null;
   if (isLocalPreview) return <p className={styles.demo}>{c.demo}</p>;
+  if (asset === "USDC") {
+    // USDC available is exact dollars ("$" is one USDC), floored to the cent; the network fee stays XLM.
+    if (state.status === "guest") return null;
+    const usdc = usdcSpendingFromResponse(state.value);
+    return <aside className={styles.balance} data-testid="available-wallet-balance" data-balance-asset="USDC" aria-label={c.title}>
+      <div className={review ? styles.reviewBalance : undefined} data-balance-mode={review ? "review" : "default"}>
+        <span>{c.title}</span>
+        {usdc ? <strong>{formatUsdcAvailable(usdc.availableUnits)}</strong>
+          : <span role="status">{state.status === "loading" ? c.loading : c.unavailable}</span>}
+        {!hideRefresh ? <button type="button" onClick={state.refresh} disabled={state.status === "loading"} aria-label={c.retry}>↻</button> : null}</div>
+      {usdc ? <p>{c.usdcNote}</p> : null}
+    </aside>;
+  }
   const balance = state.value?.balance;
   const checkedPrices = marketPrices ? validateMarketPrices(marketPrices) : null;
   const usdEstimate = showUsdEstimate && balance && checkedPrices?.status === "fresh"

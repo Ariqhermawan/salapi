@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import PrototypeCreateCauseScreen from "@/components/screens/PrototypeCreateCauseScreen";
 import { isLocalPreview } from "@/lib/local-preview";
-import { causeCampaignV2Id } from "@/lib/server/stellar";
+import { currentCauseDeployment, type CauseDeployment } from "@/lib/server/causeDeployments";
 import { requireOrganizerSession } from "@/app/manage/_lib/organizer-server";
 
 export const metadata = { title: "Create a cause · Salapi", description: "Create a one-time or staged cause on Stellar Testnet." };
@@ -23,9 +23,15 @@ export default async function CreateCausePage({ searchParams }: { searchParams: 
   // Create is a signed-in screen in the source (`Gated`): a guest signs in first and comes back here.
   const next = new URLSearchParams(Object.entries(query).filter((entry): entry is [string, string] =>
     ["kind", "version", "category", "draft", "step"].includes(entry[0]) && typeof entry[1] === "string")).toString();
-  await requireOrganizerSession(next ? `/create?${next}` : "/create");
+  const wallet = await requireOrganizerSession(next ? `/create?${next}` : "/create");
   const version = 2;
-  const contractId = causeCampaignV2Id();
+  // Where this account creates (DESIGN §1.2): Cause v2 (XLM) while the USDC rollout is off, the USDC deployment for a
+  // preview owner or once USDC is the default. `default` with no USDC deployment fails closed (no XLM fallback): the
+  // wizard then says the deployment is not configured. The actions check the same rule again before any write.
+  let deployment: CauseDeployment | null = null;
+  const ownerId = "ownerId" in wallet && typeof wallet.ownerId === "string" ? wallet.ownerId : null;
+  try { deployment = currentCauseDeployment(ownerId); } catch { deployment = null; }
+  const contractId = deployment?.contractId ?? null;
   return <Suspense fallback={null}><PrototypeCreateCauseScreen live initialRecurring={kind === "recurring"}
-    contractId={contractId} version={version} initialCategory={category} /></Suspense>;
+    contractId={contractId} version={version} initialCategory={category} deploymentKey={deployment?.key === "v3" ? "v3" : "v2"} /></Suspense>;
 }

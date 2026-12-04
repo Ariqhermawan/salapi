@@ -228,7 +228,8 @@ test("recurring fixtures stay local and the live create route opens the staged C
   const recurringTestnetRoute = createRoute.indexOf("const version = 2;");
   assert.ok(localPreviewRoute >= 0 && localPreviewRoute < recurringTestnetRoute, "local fixture states must be dispatched before the live Testnet wizard");
   assert.match(createRoute, /version=\{version\}/);
-  assert.match(createRoute, /const contractId = causeCampaignV2Id\(\);/);
-  assert.match(createScreen, /preparePublish: version === 2 \? causeV2PreparePublish/);
+  // PR-08: the live wizard opens on the deployment this account creates on (Cause v2 while the USDC rollout is off).
+  assert.match(createRoute, /const contractId = deployment\?\.contractId \?\? null;/);
+  assert.match(createScreen, /preparePublish: version === 2 \? \(ownerId: unknown, draftId: unknown\) => causeV2PreparePublish\(ownerId, draftId, v2Contract\)/);
   assert.match(createScreen, /: \(ownerId: unknown, draftId: unknown\) => causeV1PreparePublish/);
 });

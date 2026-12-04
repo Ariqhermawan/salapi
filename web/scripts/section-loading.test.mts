@@ -304,18 +304,12 @@ test("optional loads wait for the screen to settle, then for idle, and give up o
   assert.equal(connectionAllowsExtras({}), true);
 });
 
-test("Google's script loads at once only on Sign in; elsewhere after settle or on intent, with the redirect link meanwhile", () => {
+test("Google's script loads only on Sign in; Home's guest card is Salapi's own link and loads none", () => {
   const code = source("../components/GoogleSignIn.tsx");
-  assert.match(code, /const deferred = variant !== "signin";/);
-  assert.match(code, /const \[armed, setArmed\] = useState\(!deferred\);/);
-  assert.match(code, /return whenScreenSettled\(arm\);/);
-  assert.match(code, /if \(button !== "identity" \|\| !container \|\| !armed\) return;/, "no script before it is armed");
-  assert.match(code, /onPointerOver=\{arm\} onPointerDown=\{arm\} onFocus=\{arm\}/);
-  assert.match(code, /\{offstage \? fallback : null\}/, "the redirect link is the control until Google's button is drawn");
-  assert.match(code, /if \(!deferred\) return root;/, "Sign in renders exactly as before");
-  assert.match(code, /status !== "ready" && !deferred \? <span className=\{styles\.cover\}/);
-  assert.match(source("../components/screens/PrototypeHomeScreen.tsx"), /<GoogleSignIn config=\{googleSignIn\} next="\/app" variant="home"/);
-  assert.match(source("../components/screens/SignInScreen.tsx"), /<GoogleSignIn config=\{gis\} next=\{next\} variant="signin"/);
+  assert.doesNotMatch(code, /variant|deferred|offstage|whenScreenSettled/, "no Home variant drawn off-stage any more");
+  assert.match(code, /if \(button !== "identity" \|\| !container\) return;/);
+  assert.doesNotMatch(source("../components/screens/PrototypeHomeScreen.tsx"), /GoogleSignIn|googleSignInConfig/);
+  assert.match(source("../components/screens/SignInScreen.tsx"), /<GoogleSignIn config=\{gis\} next=\{next\} fallback/);
 });
 
 test("cause cards prefetch their loading frame except with Data Saver or on a 2G/3G-class connection", () => {

@@ -31,11 +31,12 @@ type HomeLiveData = {
 };
 
 const source = readFileSync(new URL("../components/screens/PrototypeHomeScreen.tsx", import.meta.url), "utf8");
-// On-page Google sign-in (its own tests: scripts/google-signin.test.mts); Home only places it on the guest card.
+// Google's button (its own tests: scripts/google-signin.test.mts) belongs to Sign in only. Stubbed so a Home that drew
+// it on the guest card again would show up as data-google-signin in the guest-card test, not as a load error.
 let googleConfig: { clientId: string } | null = null;
 const googleSignInModule = {
-  default: (props: { variant: string; next: string; fallback: React.ReactNode }) =>
-    React.createElement("div", { "data-google-signin": props.variant, "data-next": props.next }, props.fallback),
+  default: (props: { next: string; fallback: React.ReactNode }) =>
+    React.createElement("div", { "data-google-signin": "gis", "data-next": props.next }, props.fallback),
   googleSignInConfig: () => googleConfig,
 };
 const code = ts.transpileModule(source, {
@@ -295,23 +296,26 @@ test("guest wallet actions route through sign in and never render a wallet value
   assert.doesNotMatch(html, /data-testid="home-donation-ticker"/);
 });
 
-test("guest card offers on-page Google sign-in only when it is configured, with the Sign in link as fallback", () => {
+test("guest card always shows Salapi's own Sign in with Google pill, never Google's button, configured or not", () => {
   const guest = { guest: true, handle: null, wallet: null, walletLoading: false, walletError: "", vaultBalanceStroops: null, vaultLoading: false,
     catalog: { status: "loading" as const, now: "0", causes: [] }, onRetryWallet() {}, onRetryCatalog() {} };
-  const link = /<a href="\/signin\?next=%2Fapp"[^>]*>Sign in with Google<\/a>/;
+  const pill = /<a href="\/signin\?next=%2Fapp"[^>]*>Sign in with Google<\/a>/;
   try {
-    googleConfig = null;
-    const plain = render(guest);
-    assert.match(plain, link);
-    assert.doesNotMatch(plain, /data-google-signin/);
-    googleConfig = { clientId: "123456789012-abcdefghijklmnopqrstuvwxyz012345.apps.googleusercontent.com" };
-    const gis = render(guest);
-    assert.match(gis, /<div data-google-signin="home" data-next="\/app">/);
-    assert.match(gis, link, "the Sign in link stays the fallback");
+    for (const config of [null, { clientId: "123456789012-abcdefghijklmnopqrstuvwxyz012345.apps.googleusercontent.com" }]) {
+      googleConfig = config;
+      const html = render(guest);
+      assert.match(html, /<strong>Guest account<\/strong><a href="\/signin\?next=%2Fapp"/, "the pill sits right under Guest account");
+      assert.match(html, pill);
+      // GIS draws a personalised "Continue as <name> · <email>" box for a returning browser: never on Home.
+      assert.doesNotMatch(html, /data-google-signin|Continue as|Continue with Google/);
+    }
     assert.doesNotMatch(render(liveData()), /data-google-signin|Guest account/);
   } finally {
     googleConfig = null;
   }
+  // Home neither imports the GIS component nor loads Google's script, so first paint stays as light as before.
+  assert.doesNotMatch(source, /@\/components\/GoogleSignIn|google-identity|accounts\.google\.com|renderButton/);
+  for (const locale of ["tl", "id", "vi"] as const) assert.notEqual(homeCopy(locale, "Sign in with Google"), "Sign in with Google", locale);
 });
 
 test("signed-in Home uses exact wallet stroops, live USDC estimates, and the source price sheet", () => {

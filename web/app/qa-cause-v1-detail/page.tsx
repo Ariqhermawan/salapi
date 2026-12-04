@@ -76,7 +76,7 @@ export default async function CauseV1DetailQaPage({ searchParams }: {
     updates: [{ id: "00000000-0000-4000-8000-000000000001", title: "First supplies delivered", body: "We bought rice and medicine for the first week.",
       media: [{ url: "/cause-v1-qa-assets/cover.jpg", type: "image" as const }], createdAt: "2027-01-15T05:00:00.000Z" }],
   } : undefined;
-  if (query.version === "v2") return <CauseV2DetailScreen activity={v2Activity} routeId="v2-90001"
+  if (query.version === "v2") return <CauseV2DetailScreen asset="XLM" activity={v2Activity} routeId="v2-90001"
     contractId="CD6BAEMDNX7DMIGPSVMQTRXB6UHP45JG7BIICBK73P75QESBW6D5TPIA" campaign={v2Campaign} display={v2Display} now={now} market={null}
     initialTab={query.tab === "proof" ? "Proof" : query.tab === "activity" ? "Activity" : "Story"} initialReport={query.report === "1"} />;
   const tabs = { story: "Story", activity: "Activity", proof: "Proof", reviews: "Reviews" } as const;

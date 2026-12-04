@@ -8,8 +8,8 @@ import * as manage from "../lib/cause-v2-manage.ts";
 import * as edit from "../lib/cause-v2-edit.ts";
 import * as disaster from "../lib/disaster.ts";
 import * as money from "../lib/money.ts";
-import * as usdcMoneyModule from "../lib/usdc-money.ts";
-import * as usdcSpendModule from "../lib/usdc-spend-check.ts";
+import * as usdcMoney from "../lib/usdc-money.ts";
+import * as usdcSpend from "../lib/usdc-spend-check.ts";
 import * as vaultUsdcModule from "../lib/vault-usdc.ts";
 import { IDS, loadRegistry, source, strict, transpiled, type Registry } from "./usdc-registry-fixture.mts";
 
@@ -86,8 +86,8 @@ function flipped() {
 type Intent = { ownerId: string; walletAddress: string; payload: unknown; transactionXdr: string; feeStroops: string };
 
 function causeActions(path: string, registry: Registry, intent: Intent | null, row: Record<string, unknown> | null = null,
-  stellar: Record<string, unknown> = {}) {
-  const calls = { reads: [] as string[], verified: [] as string[], queries: [] as Array<[string, ...unknown[]]> };
+  stellar: Record<string, unknown> = {}, extra: Record<string, unknown> = {}) {
+  const calls = { reads: [] as string[], verified: [] as string[], queries: [] as Array<[string, ...unknown[]]>, prices: 0, lines: [] as string[] };
   const query = {
     select(columns: string) { calls.queries.push(["select", columns]); return query; },
     eq(key: string, value: unknown) { calls.queries.push(["eq", key, value]); return query; },
@@ -103,11 +103,18 @@ function causeActions(path: string, registry: Registry, intent: Intent | null, r
       async consumeConfirmationIntent() { if (!intent) throw new Error("No intent."); return intent; },
       async getConfirmationWallet() { return { ownerId, address: wallet }; },
     }),
-    "@/lib/server/marketPrices": strict("prices", { async getMarketPrices() { return { status: "stale" }; } }),
+    "@/lib/server/marketPrices": strict("prices", { async getMarketPrices() { calls.prices += 1; return { status: "stale" }; } }),
     "@/lib/cause-v1-money": strict("split", {}),
     "@/lib/server/accountSpending": strict("spending", {}), "@/lib/spend-check": strict("spend", {
+      NETWORK_FEE_ESTIMATE_STROOPS: 1_000_000n,
       // A prepare's catch maps its error to the same result shape.
       stellarFailure: (message: string) => ({ ok: false, error: message }) }),
+    "@/lib/usdc-money": usdcMoney, "@/lib/usdc-spend-check": usdcSpend, "@/lib/server/usdcRollout": registry.rollout,
+    // USDC trustline pre-checks: an XLM deployment has nothing to check (the real module returns null without a read).
+    "@/lib/server/causeUsdcLines": {
+      async causeReleaseLineRefusal(deployment: { asset: string; key: string }) { calls.lines.push(`release:${deployment.key}`); return null; },
+      async causeRefundLineRefusal(deployment: { asset: string; key: string }) { calls.lines.push(`refund:${deployment.key}`); return null; },
+    },
     "@/lib/server/causeV2Activity": strict("activity", {}), "@/lib/server/sumsub": strict("sumsub", {}),
     "@/lib/server/userWallet": { async getAuthenticatedSigner() { return { demo: false, publicKey: wallet, secret: "fixture" }; } },
     "@/lib/server/causeV2Edit": { checkedCauseV2MetadataEdit: (payload: unknown) => payload, checkedCauseV2GoalEdit: (payload: unknown) => payload,
@@ -127,6 +134,7 @@ function causeActions(path: string, registry: Registry, intent: Intent | null, r
     }),
     "@/lib/server/causeDeployments": registry.causes,
     "@/lib/server/stellar": strict("stellar", { txLink: (hash: string) => `https://stellar.expert/explorer/testnet/tx/${hash}`, ...stellar }),
+    ...extra,
   };
   const exports = {} as Record<string, (...args: unknown[]) => Promise<Record<string, unknown>>>;
   // Errors share this realm's Error, so `error instanceof Error` in the action keeps each message.
@@ -153,17 +161,14 @@ const confirms: Array<{ path: string; name: string; args?: unknown[]; payload: (
     payload: contractId => ({ kind: "cause_v2_manage", action: "pause", contractId, creator: wallet, campaignId: "5" }) },
   { path: "../app/cause-v2-actions.ts", name: "causeV2ConfirmDonation", invalid: /The saved donation review is invalid\./,
     payload: (contractId, token) => ({ kind: "cause_v2_donate", contractId, donor: wallet, token, campaignId: "5",
-      amountStroops: "10", split: {}, organizerFeeBps: 0 }) },
+      ...(token === IDS.usdcSac ? { asset: "USDC" } : {}), amountStroops: "10", split: {}, organizerFeeBps: 0 }) },
   { path: "../app/cause-v2-edit-actions.ts", name: "causeV2ConfirmMetadataEdit", invalid: /The saved cause edit could not be verified\./,
     payload: contractId => ({ kind: "cause_v2_edit_metadata", contractId, creator: wallet, campaignId: "5" }) },
   { path: "../app/cause-v2-edit-actions.ts", name: "causeV2ConfirmGoalEdit", invalid: /The saved goal edit could not be verified\./,
     payload: contractId => ({ kind: "cause_v2_update_goal", contractId, creator: wallet, campaignId: "5" }) },
 ];
-/** Publish confirm and reconcile, left on causeCampaignV2Id() until PR-08 (see the PR #203 body). */
-const DEFERRED_TO_PR08: Record<string, RegExp> = {
-  causeV2ConfirmPublish: /return causeV1ConfirmPublish\(intentId, causeCampaignV2Id\(\)\);/,
-  causeV1ReconcilePublish: /contractId !== causeCampaignV1Id\(\) && contractId !== causeCampaignV2Id\(\)/,
-};
+/** The launch confirm (cause-v1-actions.ts) is covered by its own run below (PR-08 moved it onto the review's contract). */
+const PUBLISH_CONFIRMS = new Set(["causeV2ConfirmPublish"]);
 
 const NEW_MONEY = new Set(["causeV2ConfirmDonation", "causeV2ConfirmMetadataEdit", "causeV2ConfirmGoalEdit"]);
 
@@ -200,19 +205,19 @@ test("[C1] each confirm resolves the contract its intent names (causeDeploymentB
   const bodies = ["../app/cause-v2-actions.ts", "../app/cause-v2-edit-actions.ts", "../app/cause-v1-actions.ts"].flatMap(path =>
     [...source(path).matchAll(/export async function (causeV[12](?:Confirm|Reconcile)\w+)\([\s\S]*?\n\}\n/g)]
       .map(match => ({ name: match[1], body: match[0] })));
-  const checked = bodies.filter(entry => !(entry.name in DEFERRED_TO_PR08) && entry.name.startsWith("causeV2Confirm"));
-  assert.deepEqual(checked.map(entry => entry.name).sort(), confirms.map(entry => entry.name).sort(), "every confirm is covered above");
+  const checked = bodies.filter(entry => entry.name.startsWith("causeV2Confirm"));
+  assert.deepEqual(checked.map(entry => entry.name).filter(name => !PUBLISH_CONFIRMS.has(name)).sort(),
+    confirms.map(entry => entry.name).sort(), "every confirm is covered above");
+  assert.deepEqual(checked.map(entry => entry.name).filter(name => PUBLISH_CONFIRMS.has(name)), [...PUBLISH_CONFIRMS]);
   for (const { name, body } of checked) {
     assert.match(body, /causeV2DeploymentByContract\((p\?\.|intent\.payload\.)contractId\)/, name);
-    assert.doesNotMatch(body, /routeDeployment\(\)|requireCauseDeployment\(|currentCauseDeployment\(/, name);
+    assert.doesNotMatch(body, /routeDeployment\(\)|requireCauseDeployment\(|currentCauseDeployment\(|causeCampaignV2Id\(/, name);
   }
-  // Create and publish still bind to the one Cause v2 id. PR-08 moves them to the payload's contract (DESIGN PR-08 [C1]
-  // [C23]) and must delete these entries: each fails once its body changes.
-  for (const [name, pattern] of Object.entries(DEFERRED_TO_PR08)) {
-    const entry = bodies.find(candidate => candidate.name === name);
-    assert.ok(entry, `${name} still exists`);
-    assert.match(entry.body, pattern, `${name}: PR-08 changed it, so remove it from DEFERRED_TO_PR08 and cover it above`);
-  }
+  // PR-08: the launch reconcile reads the contract from the owner's own draft row, never "current" or one pinned id.
+  const reconcile = bodies.find(entry => entry.name === "causeV2ReconcilePublish");
+  assert.ok(reconcile, "causeV2ReconcilePublish exists");
+  assert.match(reconcile.body, /findOwnedCauseV2DraftContract\(ownerId, draftId\)/);
+  assert.doesNotMatch(reconcile.body, /currentCauseDeployment\(|causeCampaignV2Id\(/);
 });
 
 test("[C1] check-operation finds a v2 hash while v3 is current, on any pinned Cause v2 contract, and uses that row's contract", async () => {
@@ -306,7 +311,7 @@ function vaultActions(registry: Registry, signer = guardians[0], configs: Record
     // PR-10: the viewer's current vault from the real registry (no harness phase), and USDC partner lines that can receive.
     "@/lib/server/vaultViewer": { viewerVaultKey: async () => registry.vaults.currentVaultKey(ownerId) },
     "@/lib/server/vaultUsdcLines": { usdcLineState: async () => "ok", vaultOwnLineRefusal: async () => null, vaultPartnerLineRefusal: async () => null },
-    "@/lib/vault-usdc": vaultUsdcModule, "@/lib/usdc-money": usdcMoneyModule, "@/lib/usdc-spend-check": usdcSpendModule });
+    "@/lib/vault-usdc": vaultUsdcModule, "@/lib/usdc-money": usdcMoney, "@/lib/usdc-spend-check": usdcSpend });
   return { api, calls };
 }
 
@@ -379,11 +384,6 @@ const ROUTED_ACTIONS: Array<[string, string, unknown[]]> = [
   ["../app/cause-v2-edit-actions.ts", "causeV2CreateCoverEditTicket", ["image/jpeg", 1024]],
   ["../app/cause-v2-edit-actions.ts", "causeV2PendingEdit", []],
 ];
-/** USDC money that still needs exact amounts (PR-08 goal, PR-09 gift): refused before anything is read. */
-const USDC_REFUSED: Record<string, RegExp> = {
-  causeV2PrepareDonation: /This cause does not take gifts yet\. No donation was prepared\./,
-  causeV2PrepareGoalEdit: /This cause's goal can't be edited yet\./,
-};
 
 test("[C2] every Cause v2/v3 action reads the deployment its full route id names, never current", async () => {
   // USDC pinned, rollout off: v2 and v3 are both addressable, so only the id can tell them apart.
@@ -391,12 +391,8 @@ test("[C2] every Cause v2/v3 action reads the deployment its full route id names
   for (const [path, name, rest] of ROUTED_ACTIONS) {
     for (const [id, key] of [["v2-5", "v2"], ["v3-5", "v3"], ["5", "v2"]] as const) {
       const { api, calls } = causeActions(path, registry(), null);
-      const result = await api[name](id, ...rest);
-      if (key === "v3" && name in USDC_REFUSED) {
-        assert.match(String(result.error), USDC_REFUSED[name], `${name} ${id}`);
-        assert.deepEqual(calls.reads, [], `${name} ${id}: nothing is read or prepared`);
-        continue;
-      }
+      await api[name](id, ...rest);
+      // PR-08/PR-09 replaced #209's v3 refusals: a gift and a goal edit on v3 now read the USDC cause (exact amounts).
       assert.deepEqual(calls.reads, [key], `${name} ${id} reads ${key}`);
     }
     // Cause v1 ids, malformed ids and padding never reach a Cause v2 contract.
@@ -463,17 +459,20 @@ test("no write path selects the USDC deployment while SALAPI_USDC_ROLLOUT is uns
     assert.equal(registry.causes.causeDeploymentListed(registry.causes.requireCauseDeployment("v3")), false, `${label}: v3 listed nowhere`);
     for (const key of ["v1", "v2"] as const)
       assert.equal(registry.causes.causeDeploymentListingRole(registry.causes.requireCauseDeployment(key)), "current", `${label}: one main list`);
-    // A gift prepared on a v3 route is refused before any read: PR-09 adds exact USDC amounts.
+    // [C10] A gift follows the cause, not the phase: a v3 link reads the USDC cause (no USDC cause exists while off, so
+    // the read finds none), with no market quote. PR-09 replaced #209's "does not take gifts yet" refusal.
     const gift = causeActions("../app/cause-v2-actions.ts", registry, null);
-    assert.match(String((await gift.api.causeV2PrepareDonation("v3-1", "5.00")).error), /does not take gifts yet/);
-    assert.deepEqual(gift.calls.reads, []);
+    assert.equal((await gift.api.causeV2PrepareDonation("v3-1", "5.00")).error, "STOP:v3");
+    assert.deepEqual(gift.calls.reads, ["v3"]);
+    assert.equal(gift.calls.prices, 0, "a USDC gift reads no quote");
     // A Cause v2 gift goes on exactly as before.
     const legacy = causeActions("../app/cause-v2-actions.ts", registry, null);
     await legacy.api.causeV2PrepareDonation("v2-1", "5.00");
     assert.deepEqual(legacy.calls.reads, ["v2"]);
   }
-  // Create and publish stay bound to the Cause v2 id until PR-08 (DEFERRED_TO_PR08 above).
-  assert.match(source("../app/cause-v1-actions.ts"), /return causeV1ConfirmPublish\(intentId, causeCampaignV2Id\(\)\);/);
+  // Create resolves where this account creates (Cause v2 while off) and every draft write is checked against it.
+  assert.match(source("../app/create/page.tsx"), /deployment = currentCauseDeployment\(ownerId\);/);
+  assert.match(source("../app/cause-v1-actions.ts"), /return draftWriteRefused\(ownerId, contractId\) \?\? saveCauseV1Draft\(ownerId, draftId, form, contractId\);/);
 });
 
 test("DESIGN §1.3: a new draft write is accepted only for the deployment this account creates on (never a client-named USDC id)", async () => {

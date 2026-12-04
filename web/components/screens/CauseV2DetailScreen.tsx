@@ -15,6 +15,7 @@ import type { MarketPriceResult } from "@/lib/market-prices";
 import { estimateUsdc } from "@/lib/market-prices";
 import { formatXlmDisplay } from "@/lib/format-stroops-display";
 import { causeAmountDisplay } from "@/lib/ui/cause-amounts";
+import { formatUsdcList } from "@/lib/usdc-money";
 import { categorySlug } from "@/lib/donate-catalog";
 import { drawCausePoster } from "@/lib/cause-poster";
 import {
@@ -69,7 +70,7 @@ export type CauseV2Display = {
  * cause in full (`v2-5`, `v3-5`): every action, link, saved id and storage key carries it, never the bare number [C2].
  */
 export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, campaign, display, now, market = null, initialTab = "Activity",
-  initialReport = false, feedbackEntry = false, activity = CAUSE_V2_ACTIVITY_EMPTY, reviews = CAUSE_V2_REVIEWS_UNAVAILABLE }: {
+  initialReport = false, feedbackEntry = false, activity = CAUSE_V2_ACTIVITY_EMPTY, reviews = CAUSE_V2_REVIEWS_UNAVAILABLE, asset = "XLM" }: {
   routeId: string; contractId: string; campaign: CauseV2Campaign; display?: CauseV2Display; now: string; market?: MarketPriceResult | null;
   initialTab?: Tab | "Story"; initialReport?: boolean; feedbackEntry?: boolean;
   /** Confirmed donations (Anonymous unless opted in) and organizer updates, read on the server beside the campaign. A
@@ -78,6 +79,8 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
   /** Donor reviews (each app-confirmed rating with its optional comment, lib/cause-v2-reviews.ts), streamed like
    *  Activity. Unavailable keeps the on-chain rating totals per stage. */
   reviews?: CauseV2ReviewsRead | PromiseLike<CauseV2ReviewsRead>;
+  /** The cause's asset, from its deployment. A USDC cause's figures are exact (toward zero), never an XLM estimate. */
+  asset?: "XLM" | "USDC";
 }) {
   const router = useRouter();
   const [refreshing, startRefresh] = useTransition();
@@ -151,11 +154,15 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
   const story = causeV2StoryText(display?.story, campaign.summary);
   const storyIsLong = story.length > 360;
   const storyBody = !more && storyIsLong ? `${story.slice(0, 360).trimEnd()}…` : story;
-  const amounts = causeAmountDisplay({ netTotal: campaign.netTotal, goal: campaign.goal, goalUsdCents: display?.goalUsdCents ?? null }, market);
+  const usdcCause = asset === "USDC";
+  const amounts = causeAmountDisplay({ netTotal: campaign.netTotal, goal: campaign.goal, goalUsdCents: display?.goalUsdCents ?? null,
+    ...(usdcCause ? { asset: "USDC" as const } : {}) }, market);
   const usdc = useCallback((stroops: string) => {
+    // USDC units are dollars exactly: the list figure ("10.00", "< 0.01"), with no quote.
+    if (usdcCause) return formatUsdcList(stroops).replace("$", "");
     const estimate = market ? estimateUsdc(stroops, market) : null;
     return estimate === null ? null : estimate.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  }, [market]);
+  }, [market, usdcCause]);
   const amountWords = useCallback((stroops: string) => {
     const value = usdc(stroops);
     return value === null ? `${formatXlmDisplay(stroops)} XLM` : `${value} USDC`;
@@ -430,7 +437,7 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
 
       <section className={`${styles.card} ${styles.funding}`} aria-label={t("Cause funding")}>
         <div className={styles.fundingAmounts}>
-          <p className={styles.raised}>{raisedFigure ? `≈ ${raisedFigure} USDC` : `${formatXlmDisplay(campaign.netTotal)} XLM`} <span>{t("raised")}</span></p>
+          <p className={styles.raised}>{raisedFigure ? `${usdcCause ? "" : "≈ "}${raisedFigure} USDC` : `${formatXlmDisplay(campaign.netTotal)} XLM`} <span>{t("raised")}</span></p>
           {amounts.targetDisplay && <p className={styles.goal}>{t("of {goal}", { goal: amounts.targetCents > 0
             ? `${(amounts.targetCents / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USDC` : amounts.targetDisplay })}</p>}
         </div>
@@ -473,14 +480,14 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
                 aria-label={kind === "escrow" ? t("What is escrow?") : t("What is a confirmed contribution?")} onClick={() => setInfo(kind)}>
                 <RiInformationFill size={16} aria-hidden="true" /></button></p>
             <p className={styles.statTotal}>{usdc(stroops) ?? formatXlmDisplay(stroops)} <small>{usdc(stroops) ? "USDC" : "XLM"}</small></p>
-            <p className={styles.statLine}>{formatXlmDisplay(stroops)} XLM</p>
+            {!usdcCause && <p className={styles.statLine}>{formatXlmDisplay(stroops)} XLM</p>}
             {kind === "confirmed" && BigInt(campaign.netTotal) > 0n && <p className={styles.statNote}>
               {t("Organizer fee ({percent}) · {amount}", { percent: `${campaign.config.organizerFeeBps / 100}%`,
                 amount: usdc(organizerFee) ? `$${usdc(organizerFee)}` : `${formatXlmDisplay(organizerFee)} XLM` })}</p>}
             {kind === "escrow" && BigInt(campaign.total) > 0n && <p className={styles.statNote}>{t("{n}% of what was raised", { n: escrowPart })}</p>}
           </div>)}
         </div>
-        {(BigInt(campaign.netTotal) > 0n || BigInt(campaign.escrow) > 0n) && raisedFigure && <p className={styles.priceNote}>{t("USDC at the last known price.")}</p>}
+        {(BigInt(campaign.netTotal) > 0n || BigInt(campaign.escrow) > 0n) && raisedFigure && !usdcCause && <p className={styles.priceNote}>{t("USDC at the last known price.")}</p>}
       </section>}
 
       {tab === "Proof" && staged && <section className={`${styles.card} ${styles.mt3}`}>
