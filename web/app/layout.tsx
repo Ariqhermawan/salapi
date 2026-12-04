@@ -121,7 +121,7 @@ export default async function RootLayout({
                   <div className="sl-preview-status-spacer" />
                   {!isLocalPreview && <InstallBanner />}
                   <TopFade />
-                  <main id="app-content" tabIndex={-1} className="sl-main flex-1 overflow-y-auto pb-[calc(env(safe-area-inset-bottom,0px)+90px)]">
+                  <main id="app-content" tabIndex={-1} className="sl-main flex-1 overflow-y-auto">
                     <RouteMotion>{children}</RouteMotion>
                     <PrototypeRoomFill />
                   </main>

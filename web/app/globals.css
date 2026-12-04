@@ -409,6 +409,12 @@ html[data-local-preview="true"] .sl-appbar-trailing{margin-left:auto}
    or the desktop marketing viewport. Container queries alone do not do this. */
 .sl-app-frame { position:relative; isolation:isolate; background:var(--sl-canvas); color:var(--sl-ink); box-shadow:0 28px 80px -30px rgb(0 7 20 / .65); container-type:inline-size; contain:layout; }
 .sl-main { position:relative; scrollbar-width: thin; scrollbar-color: var(--sl-fill) transparent; scroll-behavior: smooth; background:var(--sl-canvas); }
+/* The scroller keeps the home indicator's room, and the 90 px of the pinned bar only while a bar that leaves its room
+   to the shell is drawn: the tab bar, or a screen's bar marked `data-dock` (its screen keeps less of its own). A task
+   flow with no bar, or one whose screen already clears its bar (Create keeps 112 px), gets no second room, so a screen
+   that fits does not scroll. `:where` keeps this as weak as `.sl-main`, so a screen's own override still wins. */
+.sl-main { padding-bottom:env(safe-area-inset-bottom,0px); }
+:where(.sl-app-frame:has(> .sl-tabbar, [data-dock])) > .sl-main { padding-bottom:calc(env(safe-area-inset-bottom,0px) + 90px); }
 .sl-app-frame:has(> .sl-preview-banner)::before {
   content:""; position:absolute; z-index:0; inset:0 0 auto; height:320px; pointer-events:none;
   background:var(--sl-pattern);

@@ -1,6 +1,8 @@
 /* Notifications12 (prototype Activity55.tsx): the pushed-screen top bar, Today then Earlier, one `.rows`
    card per day of two-line feed rows with the time on the right, and the page-level empty states. */
-.screen { min-height: 100%; padding: 0 16px calc(112px + env(safe-area-inset-bottom, 0px)); color: var(--sl-ink); font-family: var(--font-geist-sans), system-ui, sans-serif; }
+/* The tab bar stays on this screen and the app's main keeps its room (and the home indicator's), so the page adds only
+   its own end space: 112 px more made the empty state scroll. */
+.screen { min-height: 100%; padding: 0 16px 24px; color: var(--sl-ink); font-family: var(--font-geist-sans), system-ui, sans-serif; }
 .body { display: block; }
 .group { margin-bottom: 16px; }
 .group > h2 { margin: 0 4px 8px; color: var(--sl-sub); font-size: 14px; font-weight: 500; line-height: 20px; letter-spacing: -.006em; }
