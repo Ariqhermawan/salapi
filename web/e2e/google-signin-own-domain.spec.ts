@@ -123,6 +123,42 @@ test("iPhone Safari tab: a Sign in tab reloaded while Google was in front still 
   expect(mocks.actions[0].body).toContain("/learn");
 });
 
+test("iPhone Safari tab: a reloaded Sign in tab that hears 'done' before the popup's result reaches its storage still finishes", async ({ page, context, baseURL }) => {
+  // The callback runs in another process (its COOP), and browsers carry localStorage between processes apart from
+  // BroadcastChannel: the signal can reach Sign in before the stored result does. Hold the popup's result back (and
+  // its close until it is written) so the signal always comes first, and record what Sign in could read on hearing it.
+  const heard: boolean[] = [];
+  await context.exposeBinding("__e2eSignalHeard", (_source, resultReadable: boolean) => { heard.push(resultReadable); });
+  await context.addInitScript((key) => {
+    if (location.pathname === "/signin") {
+      const channel = new BroadcastChannel("salapi-google-signin");
+      channel.onmessage = () => (window as unknown as { __e2eSignalHeard(readable: boolean): void }).__e2eSignalHeard(localStorage.getItem(key) !== null);
+      return;
+    }
+    if (location.pathname !== "/auth/google/callback") return;
+    const setItem = Storage.prototype.setItem;
+    let written = Promise.resolve();
+    Storage.prototype.setItem = function (name: string, value: string) {
+      if (name !== key) return setItem.call(this, name, value);
+      written = new Promise(resolve => setTimeout(() => { setItem.call(this, name, value); resolve(); }, 750));
+    };
+    const close = window.close.bind(window);
+    window.close = () => { void written.then(close); };
+  }, "salapi.google-signin.result.v1");
+  const mocks = await harness(context, baseURL!, { answers: { completeGoogleSignIn: { ok: true, destination: "/privacy" } } });
+  await page.goto("/signin?next=%2Flearn");
+  const [popup] = await Promise.all([page.waitForEvent("popup"), ownButton(page).click()]);
+  await page.reload();
+  await expect(ownButton(page)).toBeEnabled();
+  const closed = popup.waitForEvent("close");
+  await popup.getByRole("button", { name: "Mock Google: choose account" }).click();
+  await closed;
+  await expect(page).toHaveURL(/\/privacy$/);
+  expect(heard).toEqual([false]);
+  expect(mocks.actions.map(call => call.name)).toEqual(["completeGoogleSignIn"]);
+  expect(mocks.actions[0].body).toContain("/learn");
+});
+
 test("iPhone Safari tab: a blocked popup goes to Google full page and back; Back never shows Sign in or the token", async ({ page, context, baseURL }) => {
   const origin = new URL(baseURL!).origin;
   await context.addInitScript(() => { window.open = () => null; });

@@ -382,10 +382,12 @@ function openerHarness(options: { mode?: "popup" | "redirect"; popup?: boolean; 
   const message = (data: unknown, origin = ownOrigin) => { for (const listener of listeners.get("message") ?? []) listener({ data, origin } as MessageEvent); };
   const broadcast = (data: unknown) => { const sender = new bus.FakeChannel(GOOGLE_SIGNIN_CHANNEL); sender.postMessage(data); sender.close(); };
   const returnToTab = () => { for (const listener of listeners.get("focus") ?? []) listener(new Event("focus")); };
+  // Another window's localStorage write reaching this tab (the browser's "storage" event).
+  const storageEvent = (key: string | null, newValue: string | null) => { for (const listener of listeners.get("storage") ?? []) listener({ type: "storage", key, newValue } as unknown as Event); };
   // What the callback stores in popup mode before it signals (GoogleSignInCallback).
   const popupResult = (outcome: GoogleResult["outcome"], state = attempts[0].state, next = "/learn", by: string | null = null) =>
     saveGoogleResult(storage, { state, outcome, next, by, ts: 1_800_000_000_000 });
-  return { control, calls, storage, attempts, order, message, broadcast, returnToTab, popupResult, listeners, documentListeners, bus, win };
+  return { control, calls, storage, attempts, order, message, broadcast, returnToTab, storageEvent, popupResult, listeners, documentListeners, bus, win };
 }
 const settle = async () => { for (let i = 0; i < 10; i++) await new Promise(resolve => setImmediate(resolve)); };
 const stored = (storage: ReturnType<typeof memoryStorage>) => JSON.parse(storage.data.get(GOOGLE_PENDING_KEY)!) as GooglePending;
@@ -612,6 +614,55 @@ test("a Sign in tab reloaded while Google was in front finishes from the popup's
   assert.deepEqual([none.calls.complete.length, none.calls.errors], [0, 1]);
 });
 
+test("'done' heard before the popup's result is readable here: the result reaching this tab's storage finishes, once", async () => {
+  // The callback runs in another process (its COOP); localStorage reaches this tab apart from the channel, and a tab
+  // that stays in front gets no focus or visibility event. A reloaded Sign in (no attempt of its own) first:
+  const state = "a".repeat(32);
+  const reloaded = openerHarness();
+  reloaded.control.resume();
+  reloaded.broadcast({ type: "done", state });
+  await settle();
+  assert.deepEqual(reloaded.calls.complete, [], "nothing readable yet");
+  // The callback taking its record, or a result being removed, is no reason to look.
+  reloaded.storageEvent(GOOGLE_PENDING_KEY, null);
+  reloaded.storageEvent(GOOGLE_RESULT_KEY, null);
+  await settle();
+  assert.equal(reloaded.storage.log.filter(entry => entry === `get:${GOOGLE_RESULT_KEY}`).length, 2, "only resume and the signal looked");
+  saveGoogleResult(reloaded.storage, { state, outcome: "signed-in", next: "/learn", by: "rina_p", ts: 1_800_000_000_000 });
+  const wire = reloaded.storage.data.get(GOOGLE_RESULT_KEY)!;
+  reloaded.storageEvent(GOOGLE_RESULT_KEY, wire);
+  reloaded.storageEvent(GOOGLE_RESULT_KEY, wire);
+  await settle();
+  assert.deepEqual(reloaded.calls.complete, [{ next: "/learn", by: "rina_p" }]);
+  assert.equal(reloaded.calls.sessions, 1, "a real session is still required");
+  assert.equal(reloaded.storage.data.has(GOOGLE_RESULT_KEY), false, "claimed");
+
+  // The tab that started the attempt, with the signal lost: its own result finishes it as it lands; another's does not.
+  const opener = openerHarness({ channel: false });
+  await opener.control.prepare();
+  opener.control.start("/learn", null);
+  opener.popupResult("signed-in", "0".repeat(32));
+  opener.storageEvent(GOOGLE_RESULT_KEY, opener.storage.data.get(GOOGLE_RESULT_KEY)!);
+  await settle();
+  assert.deepEqual(opener.calls.complete, []);
+  opener.popupResult("signed-in");
+  opener.storageEvent(GOOGLE_RESULT_KEY, opener.storage.data.get(GOOGLE_RESULT_KEY)!);
+  await settle();
+  assert.deepEqual(opener.calls.complete, [{ next: "/learn", by: null }]);
+
+  // A hidden tab still waits until it is shown.
+  const hidden = openerHarness();
+  hidden.win.document.visibilityState = "hidden";
+  saveGoogleResult(hidden.storage, { state, outcome: "signed-in", next: "/learn", by: null, ts: 1_800_000_000_000 });
+  hidden.storageEvent(GOOGLE_RESULT_KEY, hidden.storage.data.get(GOOGLE_RESULT_KEY)!);
+  await settle();
+  assert.deepEqual(hidden.calls.complete, []);
+  hidden.win.document.visibilityState = "visible";
+  for (const listener of hidden.documentListeners.get("visibilitychange") ?? []) listener();
+  await settle();
+  assert.equal(hidden.calls.complete.length, 1);
+});
+
 test("a removed button stops listening", async () => {
   const h = openerHarness();
   await h.control.prepare();
@@ -619,6 +670,7 @@ test("a removed button stops listening", async () => {
   h.control.dispose();
   assert.equal(h.listeners.get("message")?.size, 0);
   assert.equal(h.listeners.get("focus")?.size, 0);
+  assert.equal(h.listeners.get("storage")?.size, 0);
   assert.equal(h.documentListeners.get("visibilitychange")?.size, 0);
   assert.equal(h.bus.open.size, 0);
   assert.equal(await h.control.prepare(), false);

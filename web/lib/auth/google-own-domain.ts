@@ -367,6 +367,9 @@ export function createGoogleOwnDomain(
    * Back on this tab with no signal heard (the opener was cut off and the channel missed while this tab was frozen,
    * or this tab was reloaded while Google was in front): act only on the result the popup stored for this attempt.
    * With no attempt of our own (a reloaded Sign in), a fresh signed-in result plus a real session still finishes.
+   * Also run when the popup's result reaches this tab's storage: the callback runs in another process (its COOP), and
+   * browsers carry localStorage between processes apart from BroadcastChannel, so "done" can arrive before the result
+   * can be read here (WebKit, iPhone Safari). A tab that stays in front gets no focus or visibility event to look again.
    */
   function check() {
     if (busy || disposed || win.document.visibilityState === "hidden") return;
@@ -390,8 +393,14 @@ export function createGoogleOwnDomain(
     onSignal(event.data);
   };
   const onReturn = () => check();
+  // Fired in this tab once another window's write is readable here; only a stored result is worth a look.
+  const onStorage = (event: Event) => {
+    const { key, newValue } = event as StorageEvent;
+    if (key === GOOGLE_RESULT_KEY && newValue) check();
+  };
   win.addEventListener("message", onMessage as EventListener);
   win.addEventListener("focus", onReturn);
+  win.addEventListener("storage", onStorage);
   win.document.addEventListener("visibilitychange", onReturn);
   let channel: ChannelLike | null = null;
   try {
@@ -442,6 +451,7 @@ export function createGoogleOwnDomain(
       generation++;
       win.removeEventListener("message", onMessage as EventListener);
       win.removeEventListener("focus", onReturn);
+      win.removeEventListener("storage", onStorage);
       win.document.removeEventListener("visibilitychange", onReturn);
       try { channel?.close(); } catch { /* Already closed. */ }
     },
