@@ -39,3 +39,10 @@ test("a keyboard focus underlines the number in the primary colour; a tap shows 
   assert.doesNotMatch(globals, /\[data-amount-tap\][^{]*input:focus-visible \{[^}]*outline: *[1-9]/);
   assert.equal((globals.match(/--sl-primary:/g) ?? []).length >= 2, true, "--sl-primary has a dark-mode value");
 });
+
+// CI, 5 Dec 2026: a fill over "5" read "520": the deferred caret move collapsed the select-all made after focus.
+test("the deferred caret move never collapses a selection, so typing over a selected amount replaces it", () => {
+  const tap = read("../components/ui/AmountTapArea.tsx");
+  assert.match(tap, /requestAnimationFrame\(\(\) => \{ if \(document\.activeElement === input\) collapsedCaretToEnd\(input\); \}\)/);
+  assert.match(tap, /if \(input\.selectionStart !== input\.selectionEnd\) return;/);
+});

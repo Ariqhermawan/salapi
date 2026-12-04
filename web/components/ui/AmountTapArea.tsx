@@ -18,6 +18,13 @@ export function caretToEnd(input: HTMLInputElement) {
   try { input.setSelectionRange(end, end); } catch { /* A type without selection keeps the browser's caret. */ }
 }
 
+/** Only a bare caret is moved to the end. A selection (Tab's select-all, a double tap, select-all then type) is the
+ *  person's own and is kept, so what they type next replaces it rather than being appended ("5" + "20" is never "520"). */
+export function collapsedCaretToEnd(input: HTMLInputElement) {
+  try { if (input.selectionStart !== input.selectionEnd) return; } catch { return; }
+  caretToEnd(input);
+}
+
 /**
  * The big amount row ("$ 0") on Send, Donate and Vault contribute. The field itself is only as wide as its text, one
  * "0" on an empty amount, so a tap anywhere on the row (the "$", the space either side of the digits) focuses it, and
@@ -33,13 +40,14 @@ export default function AmountTapArea({ onClick, onFocus, onBlur, ...props }: HT
     input.focus();
     caretToEnd(input);
   };
-  // A tap on the field's own text can put the caret before the digits; the next frame puts it back at the end.
+  // A tap on the field's own text can put the caret before the digits; the next frame puts that caret back at the end,
+  // and leaves any selection made in between alone.
   const focus = (event: FocusEvent<HTMLDivElement>) => {
     onFocus?.(event);
     const input = event.target;
     // No box ever (owner, 5 Dec 2026); a keyboard focus alone gets the underline under the number (CSS).
     if (input instanceof HTMLInputElement) event.currentTarget.dataset.focus = keyboardModality ? "keyboard" : "pointer";
-    if (input instanceof HTMLInputElement) requestAnimationFrame(() => { if (document.activeElement === input) caretToEnd(input); });
+    if (input instanceof HTMLInputElement) requestAnimationFrame(() => { if (document.activeElement === input) collapsedCaretToEnd(input); });
   };
   const blur = (event: FocusEvent<HTMLDivElement>) => {
     onBlur?.(event);

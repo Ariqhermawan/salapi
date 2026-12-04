@@ -61,6 +61,15 @@ test("a tap anywhere on the amount row focuses it at 375px: typing 25 gives $25,
   // The quick amounts still set the figure.
   await page.getByRole("button", { name: "$5", exact: true }).click();
   await expect(field).toHaveValue("5");
+  // Typing over the whole amount replaces it, every time (the caret move never collapses a selection: "5" + "20" ≠ "520").
+  for (let round = 0; round < 5; round++) {
+    await field.fill("20");
+    await expect(field).toHaveValue("20");
+    await field.blur();
+    await field.fill("5");
+    await expect(field).toHaveValue("5");
+    await field.blur();
+  }
   // A tap shows no underline; a keyboard focus underlines the number (2px, primary), still with no box.
   await page.mouse.click(x, box.y + box.height / 2);
   await expect(field).toBeFocused();
