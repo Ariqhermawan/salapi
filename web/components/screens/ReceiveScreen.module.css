@@ -1,38 +1,39 @@
 /* Receive (Figma 49, src/screens/Receive49.tsx): the card's code, the address and memo rows (.rc-rows, .ref-row,
-   .ref-copy), the network line and the "Before you send" link. Shared pieces are in components/wallet/WalletKit. */
+   .ref-copy), the network line and the "Before you send" link. Shared pieces are in components/wallet/WalletKit.
+   Colours are --sl-* tokens; the code keeps its white quiet zone in both themes. */
 .segmented { margin-bottom: 16px; }
 .codePanel { display: grid; justify-items: center; }
 .codePanel h2 { margin-top: 16px; }
 .qr { width: min(100%, 232px); margin-inline: auto; overflow: hidden; border-radius: 16px; background: #fff; }
 .qr svg { display: block; width: 100%; height: auto; }
-.memoEmpty { min-height: 120px; display: grid; place-items: center; margin: 0; color: #5c5c5c; font: 400 16px/24px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; }
-.rows { margin-top: 12px; padding: 12px; border: 1px solid #ebebeb; border-radius: 12px; background: #f7f7f7; text-align: left; }
+.memoEmpty { min-height: 120px; display: grid; place-items: center; margin: 0; color: var(--sl-sub); font: 400 16px/24px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; }
+.rows { margin-top: 12px; padding: 12px; border: 1px solid var(--sl-line); border-radius: 12px; background: var(--sl-well); text-align: left; }
 .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.row + .row { margin-top: 12px; padding-top: 12px; border-top: 1px solid #ebebeb; }
+.row + .row { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--sl-line); }
 .value { display: grid; min-width: 0; flex: 1; gap: 2px; }
-.label { color: #5c5c5c; font: 400 14px/20px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; letter-spacing: -0.006em; }
-.fullAddress { display: grid; color: #171717; font: 500 13px/20px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; letter-spacing: 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.memoValue { color: #171717; font: 500 16px/24px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; letter-spacing: -0.011em; }
+.label { color: var(--sl-sub); font: 400 14px/20px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; letter-spacing: -0.006em; }
+.fullAddress { display: grid; color: var(--sl-ink); font: 500 13px/20px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; letter-spacing: 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.memoValue { color: var(--sl-ink); font: 500 16px/24px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; letter-spacing: -0.011em; }
 /* .ref-copy: a 40 px white round button with a hairline; the hit area reaches 44 px. */
-.copy { position: relative; display: grid; width: 40px; height: 40px; flex: none; place-items: center; padding: 0; border: 1px solid #ebebeb; border-radius: 999px; background: #fff; color: #5c5c5c; transition: scale 150ms ease-out; }
+.copy { position: relative; display: grid; width: 40px; height: 40px; flex: none; place-items: center; padding: 0; border: 1px solid var(--sl-line); border-radius: 999px; background: var(--sl-surface); color: var(--sl-sub); transition: scale 150ms ease-out; }
 .copy::after { content: ''; position: absolute; inset: -3px; }
 .copy:active { scale: 0.96; }
-.note { margin: 12px 0 0; color: #5c5c5c; font: 400 14px/20px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; letter-spacing: -0.006em; }
+.note { margin: 12px 0 0; color: var(--sl-sub); font: 400 14px/20px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; letter-spacing: -0.006em; }
 .note + .note { margin-top: 4px; }
-.note a { color: #335cff; font-weight: 500; }
+.note a { color: var(--sl-primary); font-weight: 500; }
 .before { margin-top: 8px; }
-.status { min-height: 200px; display: grid; place-items: center; margin: 0; color: #5c5c5c; font: 400 16px/24px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; }
-.error { margin: 8px 0 0; color: #b42318; font: 400 14px/20px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; }
+.status { min-height: 200px; display: grid; place-items: center; margin: 0; color: var(--sl-sub); font: 400 16px/24px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; }
+.error { margin: 8px 0 0; color: var(--sl-danger); font: 400 14px/20px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; }
 /* "Enable USDC" is its own card under the address card. */
 .usdcCard { display: grid; gap: 8px; margin-top: 12px; text-align: left; }
 .usdcHead { display: flex; align-items: center; gap: 10px; }
 .usdcHead h2 { margin: 0; }
-.cardNote { margin: 0; color: #5c5c5c; font: 400 14px/20px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; letter-spacing: -0.006em; }
+.cardNote { margin: 0; color: var(--sl-sub); font: 400 14px/20px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; letter-spacing: -0.006em; }
 /* The share poster (PosterSheet, .poster-frame): the complete Story above the sharing actions. */
-.posterFrame { display: grid; place-items: center; width: min(100%, 270px, 31.5dvh); aspect-ratio: 9 / 16; margin-inline: auto; overflow: hidden; border-radius: 16px; background: #f7f7f7; }
+.posterFrame { display: grid; place-items: center; width: min(100%, 270px, 31.5dvh); aspect-ratio: 9 / 16; margin-inline: auto; overflow: hidden; border-radius: 16px; background: var(--sl-well); }
 .posterFrame img { display: block; width: 100%; height: auto; }
-.posterFrame p { padding: 16px; color: #5c5c5c; font: 400 16px/24px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; text-align: center; }
-.posterStatus { min-height: 20px; margin: 8px 0 0; color: #5c5c5c; font: 400 14px/20px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; text-align: center; }
+.posterFrame p { padding: 16px; color: var(--sl-sub); font: 400 16px/24px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; text-align: center; }
+.posterStatus { min-height: 20px; margin: 8px 0 0; color: var(--sl-sub); font: 400 14px/20px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; text-align: center; }
 .posterActions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }
 .posterActions > button:only-child { grid-column: 1 / -1; }
 .qrSource { position: absolute; top: 0; left: -10000px; width: 680px; height: 680px; overflow: hidden; visibility: hidden; pointer-events: none; }

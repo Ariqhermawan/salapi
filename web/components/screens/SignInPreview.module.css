@@ -56,7 +56,9 @@
 .emailForm { display: grid; gap: 10px; margin-top: 4px; }
 .emailHelp { color: var(--text-sub-600); font-size: 14px; line-height: 20px; }
 .emailForm label { display: grid; gap: 6px; font: 500 14px/20px var(--font); }
-.emailForm input { box-sizing: border-box; width: 100%; height: 44px; padding: 0 12px; border: 1px solid var(--sl-field-line); border-radius: 10px; background: var(--sl-field); color: var(--text-strong-950); font: 400 16px/24px var(--font); }
+/* The form sits right on the page, with no card behind it: a field takes the card colour (white in Light, as before;
+   one step above the page in Dark). --sl-field is for a field inside a card. */
+.emailForm input { box-sizing: border-box; width: 100%; height: 44px; padding: 0 12px; border: 1px solid var(--sl-field-line); border-radius: 10px; background: var(--sl-surface); color: var(--text-strong-950); font: 400 16px/24px var(--font); }
 .emailForm input:focus-visible { border-color: var(--primary-base); outline: none; box-shadow: 0 0 0 3px var(--alpha-primary-10); }
 .emailForm > button { height: 52px; border: 0; border-radius: 999px; background: linear-gradient(180deg, var(--sl-grad-top), var(--sl-grad-bottom)); color: #fff; font: 500 16px/24px var(--font); cursor: pointer; }
 .emailForm > button:disabled { cursor: wait; opacity: 0.55; }
