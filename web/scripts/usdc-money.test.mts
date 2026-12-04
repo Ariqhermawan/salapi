@@ -1,0 +1,226 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import {
+  MAX_I128_UNITS, MAX_I64_UNITS, MAX_USD_CENTS, USDC_UNITS_PER_CENT, USDC_UNITS_PER_DOLLAR,
+  formatUsdcAvailable, formatUsdcExact, formatUsdcList, formatUsdcLocal, formatXlmList,
+  usdCentsToUsdcUnits, usdTextToCents, usdTextToUsdcUnits, usdcUnitsToCents, usdcUnitsToCentsExact,
+} from "../lib/usdc-money.ts";
+import type { MarketPriceResult } from "../lib/market-prices.ts";
+
+// money-path-integrity runs this suite on a bare checkout with no node_modules (test:money), so nothing here may
+// import a package. Amounts are bigint units: one cent is 100,000 USDC units, one dollar 10,000,000.
+
+const MAX_LIST = "$17,014,118,346,046,923,173,168,730,371,588.41";
+const MAX_EXACT = "$17,014,118,346,046,923,173,168,730,371,588.4105727";
+
+test("the unit constants are USDC's seven decimals and the Soroban/Stellar integer ranges", () => {
+  assert.equal(USDC_UNITS_PER_CENT, 100_000n);
+  assert.equal(USDC_UNITS_PER_DOLLAR, 10_000_000n);
+  assert.equal(MAX_I128_UNITS, 2n ** 127n - 1n);
+  assert.equal(MAX_I64_UNITS, 2n ** 63n - 1n);
+  assert.equal(MAX_USD_CENTS, (2n ** 127n - 1n) / 100_000n);
+});
+
+test("USD cents become USDC units exactly, with no quote: cents × 100,000", () => {
+  assert.equal(usdCentsToUsdcUnits(0n), 0n);
+  assert.equal(usdCentsToUsdcUnits(1n), 100_000n);
+  assert.equal(usdCentsToUsdcUnits(100n), 10_000_000n);
+  assert.equal(usdCentsToUsdcUnits(1_250n), 125_000_000n);
+  // $100M, the largest donation and contribution the actions accept.
+  assert.equal(usdCentsToUsdcUnits(10_000_000_000n), 1_000_000_000_000_000n);
+  // Past Number.MAX_SAFE_INTEGER the value stays exact.
+  assert.equal(usdCentsToUsdcUnits(9_007_199_254_740_993n), 900_719_925_474_099_300_000n);
+  assert.equal(usdCentsToUsdcUnits(MAX_USD_CENTS), MAX_USD_CENTS * 100_000n);
+  assert.ok(usdCentsToUsdcUnits(MAX_USD_CENTS) <= MAX_I128_UNITS);
+});
+
+test("negative, past-i128 and non-bigint cents are refused, never clamped", () => {
+  for (const bad of [-1n, -100n, MAX_USD_CENTS + 1n]) assert.throws(() => usdCentsToUsdcUnits(bad), RangeError, String(bad));
+  for (const bad of [1, 1.5, "100", null, undefined]) assert.throws(() => usdCentsToUsdcUnits(bad as never), RangeError, String(bad));
+});
+
+test("cents and units round-trip exactly for whole cents", () => {
+  for (const cents of [0n, 1n, 99n, 100n, 101n, 1_250n, 123_456_789n, 10_000_000_000n, 9_007_199_254_740_993n, MAX_USD_CENTS]) {
+    const units = usdCentsToUsdcUnits(cents);
+    assert.equal(usdcUnitsToCentsExact(units), cents);
+    assert.equal(usdcUnitsToCents(units, "floor"), cents);
+    assert.equal(usdcUnitsToCents(units, "half-up"), cents);
+    assert.equal(usdcUnitsToCents(units.toString(), "half-up"), cents);
+  }
+});
+
+test("units to cents: floor never rounds up, half-up rounds at exactly half a cent", () => {
+  const cases: [bigint, bigint, bigint][] = [
+    // units, floor, half-up
+    [0n, 0n, 0n], [1n, 0n, 0n], [49_999n, 0n, 0n], [50_000n, 0n, 1n], [99_999n, 0n, 1n], [100_000n, 1n, 1n],
+    [149_999n, 1n, 1n], [150_000n, 1n, 2n], [12_345_678n, 123n, 123n], [12_350_000n, 123n, 124n],
+    [124_949_999n, 1_249n, 1_249n], [124_950_000n, 1_249n, 1_250n],
+    // 2^127 - 1 ends in …05727 units: below half a cent, so both modes agree.
+    [MAX_I128_UNITS, MAX_I128_UNITS / 100_000n, MAX_I128_UNITS / 100_000n],
+  ];
+  for (const [units, floor, halfUp] of cases) {
+    assert.equal(usdcUnitsToCents(units, "floor"), floor, `floor ${units}`);
+    assert.equal(usdcUnitsToCents(units, "half-up"), halfUp, `half-up ${units}`);
+  }
+  assert.equal(usdcUnitsToCentsExact(100_001n), null);
+  assert.equal(usdcUnitsToCentsExact(1n), null);
+  assert.throws(() => usdcUnitsToCents(1n, "ceil" as never), RangeError);
+});
+
+test("units are digits or a bigint in [0, i128 max]; anything else is refused", () => {
+  for (const bad of [-1n, MAX_I128_UNITS + 1n, "-1", "01", "1.5", "1e3", " 1", "", "0x10", (MAX_I128_UNITS + 1n).toString(), 5, null]) {
+    assert.throws(() => usdcUnitsToCents(bad as never, "floor"), RangeError, String(bad));
+    assert.throws(() => usdcUnitsToCentsExact(bad as never), RangeError, String(bad));
+    assert.throws(() => formatUsdcList(bad as never), RangeError, String(bad));
+    assert.throws(() => formatUsdcAvailable(bad as never), RangeError, String(bad));
+    assert.throws(() => formatUsdcExact(bad as never), RangeError, String(bad));
+    assert.throws(() => formatXlmList(bad as never), RangeError, String(bad));
+  }
+});
+
+test("typed dollar text becomes cents and units exactly; precision is refused, never rounded", () => {
+  assert.equal(usdTextToCents("12"), 1_200n);
+  assert.equal(usdTextToCents("12.5"), 1_250n);
+  assert.equal(usdTextToCents("12.50"), 1_250n);
+  assert.equal(usdTextToCents(" 1.00 "), 100n);
+  assert.equal(usdTextToCents("0"), 0n);
+  assert.equal(usdTextToCents("0.01"), 1n);
+  assert.equal(usdTextToCents("007"), 700n);
+  assert.equal(usdTextToCents("90071992547409.93"), 9_007_199_254_740_993n);
+  const max = `${MAX_USD_CENTS / 100n}.${(MAX_USD_CENTS % 100n).toString().padStart(2, "0")}`;
+  assert.equal(usdTextToCents(max), MAX_USD_CENTS);
+  assert.equal(usdTextToCents(`${MAX_USD_CENTS / 100n + 1n}`), null);
+  for (const bad of ["", " ", "1.", ".5", "1.234", "0.001", "-1", "+1", "1e2", "1,000", "1 000", "$1", "NaN", "Infinity", "１", "1".repeat(49), 12, null, undefined, {}]) {
+    assert.equal(usdTextToCents(bad), null, String(bad));
+    assert.equal(usdTextToUsdcUnits(bad), null, String(bad));
+  }
+  assert.equal(usdTextToUsdcUnits("1"), 10_000_000n);
+  assert.equal(usdTextToUsdcUnits("0.01"), 100_000n);
+  assert.equal(usdTextToUsdcUnits("12.34"), 123_400_000n);
+  assert.equal(usdTextToUsdcUnits(max), MAX_USD_CENTS * 100_000n);
+});
+
+test("list amounts are half-up to the cent, and a movement below one cent reads < $0.01, never $0.00", () => {
+  assert.equal(formatUsdcList(0n), "$0.00");
+  assert.equal(formatUsdcList(1n), "< $0.01");
+  assert.equal(formatUsdcList(50_000n), "< $0.01");
+  assert.equal(formatUsdcList(99_999n), "< $0.01");
+  assert.equal(formatUsdcList(100_000n), "$0.01");
+  assert.equal(formatUsdcList(149_999n), "$0.01");
+  assert.equal(formatUsdcList(150_000n), "$0.02");
+  assert.equal(formatUsdcList(125_000_000n), "$12.50");
+  assert.equal(formatUsdcList("125000000"), "$12.50");
+  assert.equal(formatUsdcList(124_950_000n), "$12.50");
+  assert.equal(formatUsdcList(124_949_999n), "$12.49");
+  assert.equal(formatUsdcList(9_999_950_000n), "$1,000.00");
+  assert.equal(formatUsdcList(12_345_678_900_000n), "$1,234,567.89");
+  assert.equal(formatUsdcList(900_719_925_474_099_300_000n), "$90,071,992,547,409.93");
+  assert.equal(formatUsdcList(MAX_I128_UNITS), MAX_LIST);
+});
+
+test("available amounts are floored to the cent, so a limit never names more than is held", () => {
+  assert.equal(formatUsdcAvailable(0n), "$0.00");
+  assert.equal(formatUsdcAvailable(1n), "$0.00");
+  assert.equal(formatUsdcAvailable(99_999n), "$0.00");
+  assert.equal(formatUsdcAvailable(100_000n), "$0.01");
+  assert.equal(formatUsdcAvailable(124_999_999n), "$12.49");
+  assert.equal(formatUsdcAvailable(125_000_000n), "$12.50");
+  assert.equal(formatUsdcAvailable("1234567899999999"), "$123,456,789.99");
+  // The same figure on a list rounds half-up; available floors.
+  assert.equal(formatUsdcList(199_999n), "$0.02");
+  assert.equal(formatUsdcAvailable(199_999n), "$0.01");
+  assert.equal(formatUsdcAvailable(MAX_I128_UNITS), MAX_LIST);
+});
+
+test("exact amounts keep every significant unit, at least two decimals and at most seven", () => {
+  assert.equal(formatUsdcExact(0n), "$0.00");
+  assert.equal(formatUsdcExact(1n), "$0.0000001");
+  assert.equal(formatUsdcExact(30_000n), "$0.003");
+  assert.equal(formatUsdcExact(100_000n), "$0.01");
+  assert.equal(formatUsdcExact(10_000_000n), "$1.00");
+  assert.equal(formatUsdcExact(125_000_000n), "$12.50");
+  assert.equal(formatUsdcExact("123456789"), "$12.3456789");
+  assert.equal(formatUsdcExact(1_234_567_890_000_000n), "$123,456,789.00");
+  assert.equal(formatUsdcExact(MAX_I64_UNITS), "$922,337,203,685.4775807");
+  assert.equal(formatUsdcExact(MAX_I128_UNITS), MAX_EXACT);
+});
+
+test("the secondary XLM line on lists has two decimals, half-up, and < 0.01 XLM below a hundredth", () => {
+  assert.equal(formatXlmList(0n), "0.00 XLM");
+  assert.equal(formatXlmList(1n), "< 0.01 XLM");
+  assert.equal(formatXlmList(99_999n), "< 0.01 XLM");
+  assert.equal(formatXlmList(100_000n), "0.01 XLM");
+  assert.equal(formatXlmList(123_456_789n), "12.35 XLM");
+  assert.equal(formatXlmList("123449999"), "12.34 XLM");
+  assert.equal(formatXlmList(12_345_678_901n), "1,234.57 XLM");
+});
+
+const nowSeconds = 1_800_000_000;
+function quote(usdc: Partial<Record<"usd" | "php" | "idr" | "vnd", number>>, status: "fresh" | "stale" = "fresh", age = 0): MarketPriceResult {
+  const at = nowSeconds - age;
+  return { status, source: "CoinGecko", fetchedAt: at, assets: {
+    xlm: { prices: { usd: 0.25, php: 14.5, idr: 4_000, vnd: 6_375 }, updatedAt: at },
+    usdc: { prices: { usd: 1, php: 58, idr: 16_000, vnd: 25_500, ...usdc }, updatedAt: at },
+  } };
+}
+const nowMs = nowSeconds * 1000;
+const intl = (locale: string, currency: string, decimals: number, value: string) => new Intl.NumberFormat(locale,
+  { style: "currency", currency, minimumFractionDigits: decimals, maximumFractionDigits: decimals }).format(value as `${number}`);
+
+test("local currency is an estimate through the USDC quote, always marked ≈, in that currency's decimals", () => {
+  const prices = quote({});
+  assert.equal(formatUsdcLocal(125_000_000n, prices, "tl", nowMs), `≈ ${intl("en-PH", "PHP", 2, "725.00")}`);
+  assert.equal(formatUsdcLocal(125_000_000n, prices, "id", nowMs), `≈ ${intl("id-ID", "IDR", 0, "200000")}`);
+  assert.equal(formatUsdcLocal(125_000_000n, prices, "vi", nowMs), `≈ ${intl("vi-VN", "VND", 0, "318750")}`);
+  assert.match(formatUsdcLocal(125_000_000n, prices, "tl", nowMs)!, /^≈ ₱725\.00$/);
+  // A stale quote (under five minutes) still gives an estimate; it is marked ≈ either way.
+  assert.equal(formatUsdcLocal(10_000_000n, quote({}, "stale", 200), "tl", nowMs), `≈ ${intl("en-PH", "PHP", 2, "58.00")}`);
+});
+
+test("local estimates round half-up in bigint math from the quote's exact decimal spelling", () => {
+  // $12.50 × 58.123 = 726.5375 → 726.54
+  assert.equal(formatUsdcLocal(125_000_000n, quote({ php: 58.123 }), "tl", nowMs), `≈ ${intl("en-PH", "PHP", 2, "726.54")}`);
+  // $12.50 × 25,412.6 = 317,657.5 → 317,658 (exactly half rounds up)
+  assert.equal(formatUsdcLocal(125_000_000n, quote({ vnd: 25_412.6 }), "vi", nowMs), `≈ ${intl("vi-VN", "VND", 0, "317658")}`);
+  // $12.50 × 15,999.96 = 199,999.5 → 200,000
+  assert.equal(formatUsdcLocal(125_000_000n, quote({ idr: 15_999.96 }), "id", nowMs), `≈ ${intl("id-ID", "IDR", 0, "200000")}`);
+  // Exponent spellings: 1e-7 PHP per USDC, and 1e21 VND per USDC.
+  assert.equal(formatUsdcLocal(10_000_000n, quote({ php: 1e-7 }), "tl", nowMs), `≈ ${intl("en-PH", "PHP", 2, "0.00")}`);
+  assert.equal(formatUsdcLocal(10_000_000n, quote({ vnd: 1e21 }), "vi", nowMs), `≈ ${intl("vi-VN", "VND", 0, "1000000000000000000000")}`);
+  // One unit and zero.
+  assert.equal(formatUsdcLocal(1n, quote({}), "id", nowMs), `≈ ${intl("id-ID", "IDR", 0, "0")}`);
+  assert.equal(formatUsdcLocal(0n, quote({}), "tl", nowMs), `≈ ${intl("en-PH", "PHP", 2, "0.00")}`);
+});
+
+test("a huge local estimate keeps every digit (no float on the way to Intl)", () => {
+  const formatted = formatUsdcLocal(MAX_I128_UNITS, quote({}), "vi", nowMs)!;
+  const expected = (MAX_I128_UNITS * 25_500n * 2n + 10_000_000n) / (10_000_000n * 2n);
+  assert.equal(formatted.replace(/\D/g, ""), expected.toString());
+  assert.equal(formatted, `≈ ${intl("vi-VN", "VND", 0, expected.toString())}`);
+});
+
+test("English shows $ (exact), so it has no local estimate; an unavailable or old quote gives none either", () => {
+  assert.equal(formatUsdcLocal(125_000_000n, quote({}), "en", nowMs), null);
+  assert.equal(formatUsdcLocal(125_000_000n, { status: "unavailable", source: "CoinGecko", reason: "provider-unavailable" }, "tl", nowMs), null);
+  assert.equal(formatUsdcLocal(125_000_000n, quote({}, "fresh", 301), "tl", nowMs), null);
+  assert.equal(formatUsdcLocal(125_000_000n, quote({ php: 0 }), "tl", nowMs), null);
+  assert.equal(formatUsdcLocal(125_000_000n, quote({ php: -1 }), "tl", nowMs), null);
+  assert.equal(formatUsdcLocal(125_000_000n, quote({ php: Number.NaN }), "tl", nowMs), null);
+  // Units are checked before anything else: a negative amount is refused even in English.
+  assert.throws(() => formatUsdcLocal(-1n, quote({}), "en", nowMs), RangeError);
+  assert.throws(() => formatUsdcLocal("1.5", quote({}), "tl", nowMs), RangeError);
+});
+
+test("the USDC money module runs on a bare checkout: its only runtime imports are package-free local modules", () => {
+  const runtimeImports = (path: string) => [...readFileSync(new URL(path, import.meta.url), "utf8")
+    .matchAll(/^import\s+(?!type\b)[^;]*?from\s+"([^"]+)"/gm)].map(match => match[1]);
+  assert.deepEqual(runtimeImports("../lib/usdc-money.ts"), ["./format-stroops-display.ts", "./market-prices.ts"]);
+  assert.deepEqual(runtimeImports("../lib/format-stroops-display.ts"), []);
+  assert.deepEqual(runtimeImports("../lib/market-prices.ts"), []);
+});
+
+test("the USDC money modules are inventoried by the money-path guard", () => {
+  const guard = readFileSync(new URL("./check-money-path.mjs", import.meta.url), "utf8");
+  for (const path of ["lib/usdc-money.ts", "lib/usdc-spend-check.ts", "lib/usdc.ts"]) assert.ok(guard.includes(`"${path}"`), path);
+});

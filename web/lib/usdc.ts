@@ -1,5 +1,9 @@
 import { USDC_TESTNET_ISSUER } from "./wallet-activity";
 
+/** Circle Testnet USDC's Stellar Asset Contract, Asset("USDC", issuer).contractId(Networks.TESTNET). One literal, in
+ *  lib/wallet-activity.ts; server code reads it as CONTRACTS.tokenUsdcSac. */
+export { USDC_TESTNET_SAC } from "./wallet-activity";
+
 export const USDC_DECIMALS = 7;
 export const USDC_UNITS_PER_TOKEN = 10_000_000n;
 export const STELLAR_TESTNET_USDC = {

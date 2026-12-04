@@ -106,6 +106,30 @@ test("decoded balance, reserve and fee codes are recognised; other codes are not
   assert.equal(stellarBalanceFailure(failed(xdr.TransactionResultResult.txBadSeq())), null);
 });
 
+test("a direct Stellar Asset Contract call (USDC Send) also names a missing trustline (#13) and a deauthorized balance (#11)", () => {
+  assert.equal(stellarBalanceFailure("HostError: Error(Contract, #13)", { sac: "direct" }), "trustline_missing");
+  assert.equal(stellarBalanceFailure("HostError: Error(Contract, #11)", { sac: "direct" }), "trustline_unauthorized");
+  assert.equal(stellarBalanceFailure("HostError: Error(Contract, #10)", { sac: "direct" }), "insufficient_balance");
+  // Other numbers, and look-alikes, are not SAC answers.
+  for (const text of ["HostError: Error(Contract, #130)", "HostError: Error(Contract, #1)", "HostError: Error(Contract, #3)"])
+    assert.equal(stellarBalanceFailure(text, { sac: "direct" }), null, text);
+  // Only for direct calls: through Cause v2 (#13 BelowThreshold, #10 NotDonor) or Vault v4 (guardian errors) they mean
+  // nothing, and the native-SAC flag keeps today's #10-only reading.
+  for (const options of [{}, { sac: false }, { sac: true }]) {
+    assert.equal(stellarBalanceFailure("HostError: Error(Contract, #13)", options), null, JSON.stringify(options));
+    assert.equal(stellarBalanceFailure("HostError: Error(Contract, #11)", options), null, JSON.stringify(options));
+  }
+  // Whose trustline it is cannot be read from the code, so the person-facing answer stays the generic one, exactly as
+  // for any other raw host error; USDC flows read both lines again to name it (lib/usdc-spend-check.ts).
+  for (const code of ["#11", "#13"]) {
+    const text = `HostError: Error(Contract, ${code})`;
+    assert.deepEqual(stellarFailure(text, { sac: "direct" }), { ok: false, error: BALANCE_MESSAGES.rejected });
+    assert.deepEqual(stellarFailure(text, { sac: true }), stellarFailure(text, { sac: "direct" }));
+    assert.deepEqual(submitFailure(text, { sac: "direct", amountStroops: XLM, feeStroops: FEE, balance }), { ok: false, error: BALANCE_MESSAGES.rejected });
+  }
+  assert.ok(isInsufficientBalance(stellarFailure("HostError: Error(Contract, #10)", { sac: "direct" })));
+});
+
 test("a failed submission rereads the wallet: a trapped Soroban call that no longer fits is a balance answer with today's limit", () => {
   // The fee was charged and the balance moved: now 19.99 XLM spendable, and 20 XLM + fee no longer fits.
   const after = { ...balance, availableStroops: (20n * XLM - 100_000n).toString(), nativeStroops: (21n * XLM - 100_000n).toString() };
