@@ -84,7 +84,6 @@ test("typed dollar text becomes cents and units exactly; precision is refused, n
   assert.equal(usdTextToCents("12.5"), 1_250n);
   assert.equal(usdTextToCents("12.50"), 1_250n);
   assert.equal(usdTextToCents(" 1.00 "), 100n);
-  assert.equal(usdTextToCents("0"), 0n);
   assert.equal(usdTextToCents("0.01"), 1n);
   assert.equal(usdTextToCents("007"), 700n);
   assert.equal(usdTextToCents("90071992547409.93"), 9_007_199_254_740_993n);
@@ -99,6 +98,16 @@ test("typed dollar text becomes cents and units exactly; precision is refused, n
   assert.equal(usdTextToUsdcUnits("0.01"), 100_000n);
   assert.equal(usdTextToUsdcUnits("12.34"), 123_400_000n);
   assert.equal(usdTextToUsdcUnits(max), MAX_USD_CENTS * 100_000n);
+});
+
+test("a typed amount of zero is refused: a USDC SAC transfer of 0 succeeds on chain and moves nothing", () => {
+  for (const zero of ["0", "0.0", "0.00", "00", " 0 ", "000.00"]) {
+    assert.equal(usdTextToCents(zero), null, zero);
+    assert.equal(usdTextToUsdcUnits(zero), null, zero);
+  }
+  // The smallest typed amount is one cent.
+  assert.equal(usdTextToCents("0.01"), 1n);
+  assert.equal(usdTextToUsdcUnits("0.01"), 100_000n);
 });
 
 test("list amounts are half-up to the cent, and a movement below one cent reads < $0.01, never $0.00", () => {

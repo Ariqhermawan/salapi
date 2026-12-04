@@ -29,8 +29,11 @@ const usdc = moduleFrom<{
   usdcPaymentRequestUri(destination: string): string;
 }>(compile("../lib/usdc.ts"), { "./wallet-activity": walletActivity }, { URLSearchParams });
 const money = moduleFrom<{ nativeBalanceToStroops(balance: string): bigint | null }>(compile("../lib/money.ts"), {});
+type UsdcLine = { trustline: boolean; authorized: boolean; balanceUnits: string; heldUnits: string;
+  buyingLiabilitiesUnits: string | null; limitUnits: string | null };
 const server = moduleFrom<{
-  testnetUsdcBalance(account: Record<string, unknown>): { trustline: boolean; authorized: boolean; balanceUnits: string; limitUnits: string | null };
+  testnetUsdcBalance(account: Record<string, unknown>): UsdcLine;
+  usdcLineHeadroomUnits(line: UsdcLine): bigint | null;
   hasNetworkFeeBalance(account: Record<string, unknown>, params: { baseReserveStroops: bigint; baseFeeStroops: bigint }, operationCount: number, additionalSubentries?: number): boolean;
   readTestnetFeeParameters(): Promise<{ baseReserveStroops: bigint; baseFeeStroops: bigint }>;
 }>(compile("../lib/server/usdcWallet.ts"), {
@@ -86,10 +89,11 @@ test("only the exact authorized Circle trustline balance net of selling liabilit
       balance: "20.1234567", selling_liabilities: "2.1234567", is_authorized: true },
     { asset_type: "credit_alphanum4", asset_code: "USDC", asset_issuer: address, balance: "999" },
   ] }));
-  assert.deepEqual(JSON.parse(JSON.stringify(exact)), { trustline: true, authorized: true, balanceUnits: "180000000", limitUnits: null });
+  assert.deepEqual(JSON.parse(JSON.stringify(exact)), { trustline: true, authorized: true, balanceUnits: "180000000", heldUnits: "201234567",
+    buyingLiabilitiesUnits: "0", limitUnits: null });
   assert.deepEqual(JSON.parse(JSON.stringify(server.testnetUsdcBalance(account({ balances: [
     { asset_type: "credit_alphanum4", asset_code: "USDC", asset_issuer: address, balance: "999" },
-  ] })))), { trustline: false, authorized: false, balanceUnits: "0", limitUnits: null });
+  ] })))), { trustline: false, authorized: false, balanceUnits: "0", heldUnits: "0", buyingLiabilitiesUnits: "0", limitUnits: null });
 });
 
 test("the trustline limit is reported in exact units for headroom checks, and an unreadable limit is unknown, not a failure", () => {
@@ -108,17 +112,52 @@ test("the trustline limit is reported in exact units for headroom checks, and an
   }
 });
 
+test("the grant headroom is limit − raw balance − buying liabilities, never limit − spendable (DESIGN §1.6 step 5)", () => {
+  const USDC = 10_000_000n;
+  const line = (fields: Record<string, unknown>) => server.testnetUsdcBalance(account({ balances: [
+    { asset_type: "credit_alphanum4", asset_code: "USDC", asset_issuer: walletActivity.USDC_TESTNET_ISSUER, ...fields },
+  ] }));
+  // 100 held, 50 promised away by an offer (selling) and 20 promised in (buying), limit 200: 50 spendable, but Stellar
+  // credits at most 200 − 100 − 20 = 80 more. "limit − spendable" would read 150 and pay a grant that is refused.
+  const encumbered = line({ balance: "100", selling_liabilities: "50", buying_liabilities: "20", limit: "200", is_authorized: true });
+  assert.equal(encumbered.balanceUnits, (50n * USDC).toString());
+  assert.equal(encumbered.heldUnits, (100n * USDC).toString());
+  assert.equal(encumbered.buyingLiabilitiesUnits, (20n * USDC).toString());
+  assert.equal(server.usdcLineHeadroomUnits(encumbered), 80n * USDC);
+  assert.ok(server.usdcLineHeadroomUnits(encumbered)! < 100n * USDC, "a 100 USDC grant does not fit");
+  // An unauthorized line spends 0 but still holds its balance against the limit.
+  const frozen = line({ balance: "150", limit: "200", is_authorized: false });
+  assert.equal(frozen.balanceUnits, "0");
+  assert.equal(server.usdcLineHeadroomUnits(frozen), 50n * USDC);
+  // Exactly room for 100, and the default i64::MAX limit.
+  assert.equal(server.usdcLineHeadroomUnits(line({ balance: "100", buying_liabilities: "0", limit: "200", is_authorized: true })), 100n * USDC);
+  assert.equal(server.usdcLineHeadroomUnits(line({ balance: "0", limit: "922337203685.4775807", is_authorized: true })), 9_223_372_036_854_775_807n);
+  // Over the limit (Horizon never reports it, but a check must not go negative) is no room.
+  assert.equal(server.usdcLineHeadroomUnits(line({ balance: "200", buying_liabilities: "1", limit: "200", is_authorized: true })), 0n);
+  // No line, an unknown limit or unknown buying liabilities: unknown, never a guess that passes the check.
+  assert.equal(server.usdcLineHeadroomUnits(server.testnetUsdcBalance(account())), null);
+  assert.equal(server.usdcLineHeadroomUnits(line({ balance: "1", is_authorized: true })), null);
+  for (const unreadable of [null, 20, "", "-1", "1e3", "1.00000001"]) {
+    const result = line({ balance: "1", buying_liabilities: unreadable, limit: "200", is_authorized: true });
+    assert.equal(result.buyingLiabilitiesUnits, null, String(unreadable));
+    assert.equal(result.balanceUnits, (1n * USDC).toString(), "the balance read is unchanged by the buying liabilities");
+    assert.equal(server.usdcLineHeadroomUnits(result), null, String(unreadable));
+  }
+});
+
 test("unauthorized and encumbered Circle USDC trustlines never produce spendable balance", () => {
   const unauthorized = server.testnetUsdcBalance(account({ balances: [
     { asset_type: "credit_alphanum4", asset_code: "USDC", asset_issuer: walletActivity.USDC_TESTNET_ISSUER,
       balance: "20", selling_liabilities: "0", is_authorized: false },
   ] }));
-  assert.deepEqual(JSON.parse(JSON.stringify(unauthorized)), { trustline: true, authorized: false, balanceUnits: "0", limitUnits: null });
+  assert.deepEqual(JSON.parse(JSON.stringify(unauthorized)), { trustline: true, authorized: false, balanceUnits: "0", heldUnits: "200000000",
+    buyingLiabilitiesUnits: "0", limitUnits: null });
 
   const noAuthorizationFlag = server.testnetUsdcBalance(account({ balances: [
     { asset_type: "credit_alphanum4", asset_code: "USDC", asset_issuer: walletActivity.USDC_TESTNET_ISSUER, balance: "20" },
   ] }));
-  assert.deepEqual(JSON.parse(JSON.stringify(noAuthorizationFlag)), { trustline: true, authorized: false, balanceUnits: "0", limitUnits: null });
+  assert.deepEqual(JSON.parse(JSON.stringify(noAuthorizationFlag)), { trustline: true, authorized: false, balanceUnits: "0", heldUnits: "200000000",
+    buyingLiabilitiesUnits: "0", limitUnits: null });
 
   assert.throws(() => server.testnetUsdcBalance(account({ balances: [
     { asset_type: "credit_alphanum4", asset_code: "USDC", asset_issuer: walletActivity.USDC_TESTNET_ISSUER,

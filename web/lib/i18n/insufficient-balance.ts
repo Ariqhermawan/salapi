@@ -57,6 +57,11 @@ export const INSUFFICIENT_BALANCE_COPY = {
     "Stellar Testnet tidak menerima transaksi ini. Tinjau lalu coba lagi.",
     "Stellar Testnet không chấp nhận giao dịch này. Hãy xem lại và thử lại.",
   ],
+  "A USDC trustline this transfer needs is missing or not authorized. Nothing was moved.": [
+    "Wala o hindi awtorisado ang USDC trustline na kailangan ng transfer na ito. Walang nailipat.",
+    "Trustline USDC yang dibutuhkan transfer ini tidak ada atau belum diotorisasi. Tidak ada yang berpindah.",
+    "Trustline USDC mà giao dịch này cần chưa có hoặc chưa được cấp quyền. Chưa có gì được chuyển.",
+  ],
   "That is more than your USDC balance of {balance}.": [
     "Higit ito sa USDC balance mo na {balance}.",
     "Nominal ini melebihi saldo USDC kamu sebesar {balance}.",

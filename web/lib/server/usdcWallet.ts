@@ -16,6 +16,7 @@ type HorizonBalance = {
   asset_issuer?: unknown;
   balance?: unknown;
   limit?: unknown;
+  buying_liabilities?: unknown;
   selling_liabilities?: unknown;
   is_authorized?: unknown;
 };
@@ -104,6 +105,11 @@ export type TestnetUsdcBalance = {
   authorized: boolean;
   /** Spendable: balance less selling liabilities, and 0 unless Circle has authorized the line. */
   balanceUnits: string;
+  /** The raw line balance, authorized or not and before liabilities: what counts against the limit. "0" with no line. */
+  heldUnits: string;
+  /** Units already promised to arrive by open offers, which also count against the limit. "0" with no line or none
+   *  reported; null when Horizon reported an unreadable figure. */
+  buyingLiabilitiesUnits: string | null;
   /** The trustline limit in units, or null when there is no line or Horizon reported no readable limit. */
   limitUnits: string | null;
 };
@@ -112,7 +118,7 @@ export function testnetUsdcBalance(account: TestnetAccount): TestnetUsdcBalance 
   const trustlines = account.balances.filter(balance => balance.asset_type === "credit_alphanum4"
     && balance.asset_code === STELLAR_TESTNET_USDC.code && balance.asset_issuer === STELLAR_TESTNET_USDC.issuer);
   if (trustlines.length > 1) throw new Error("Duplicate Circle USDC trustline");
-  if (!trustlines.length) return { trustline: false, authorized: false, balanceUnits: "0", limitUnits: null };
+  if (!trustlines.length) return { trustline: false, authorized: false, balanceUnits: "0", heldUnits: "0", buyingLiabilitiesUnits: "0", limitUnits: null };
   const line = trustlines[0];
   if (typeof line.balance !== "string") throw new Error("Invalid Circle USDC balance");
   const balance = usdcToUnitsExact(line.balance);
@@ -122,10 +128,25 @@ export function testnetUsdcBalance(account: TestnetAccount): TestnetUsdcBalance 
     throw new Error("Invalid Circle USDC available balance");
   const authorized = line.is_authorized === true;
   const available = authorized ? balance - sellingLiabilities : 0n;
-  // The limit only informs headroom checks (the USDC grant); an unreadable one is reported as unknown, never as a
-  // failure of the balance read the wallet screens depend on.
+  // The limit and the buying liabilities only inform headroom checks (the USDC grant); an unreadable one is reported as
+  // unknown, never as a failure of the balance read the wallet screens depend on.
   const limit = typeof line.limit === "string" ? usdcToUnitsExact(line.limit) : null;
-  return { trustline: true, authorized, balanceUnits: available.toString(), limitUnits: limit === null ? null : limit.toString() };
+  const buying = line.buying_liabilities === undefined ? 0n
+    : typeof line.buying_liabilities === "string" ? usdcToUnitsExact(line.buying_liabilities) : null;
+  return { trustline: true, authorized, balanceUnits: available.toString(), heldUnits: balance.toString(),
+    buyingLiabilitiesUnits: buying === null ? null : buying.toString(), limitUnits: limit === null ? null : limit.toString() };
+}
+
+/**
+ * How much more this USDC line can receive: limit − balance − buying liabilities, the room Stellar checks before it
+ * credits a payment. The raw balance counts, not what is spendable: selling liabilities and a missing authorization
+ * lower what can be spent, never what the line holds. Null when there is no line or the limit or the buying liabilities
+ * are unknown, so a headroom check (the grant's `≥ 100 USDC`, DESIGN §1.6 step 5) never passes on a guess.
+ */
+export function usdcLineHeadroomUnits(line: TestnetUsdcBalance): bigint | null {
+  if (!line.trustline || line.limitUnits === null || line.buyingLiabilitiesUnits === null) return null;
+  const room = BigInt(line.limitUnits) - BigInt(line.heldUnits) - BigInt(line.buyingLiabilitiesUnits);
+  return room > 0n ? room : 0n;
 }
 
 /** Native balance, sponsored reserves, and operation fees are checked server-side only. */

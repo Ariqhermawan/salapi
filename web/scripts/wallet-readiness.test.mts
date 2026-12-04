@@ -172,6 +172,7 @@ test("stellar native-balance wrapper preserves true zero and propagates missing/
       "@/lib/stellar-result-codes": stellarResultCodes, "@/lib/arisan-funding-fees": feePolicy, "@/lib/disaster-v4-contract": { disasterV4ContractId: () => null },
       "@/lib/usdc": {
         STELLAR_TESTNET_USDC: { code: "USDC", issuer: "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5" },
+        USDC_TESTNET_SAC: "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA",
         usdcToUnitsExact: () => null,
         usdcUnitsToAmount() { throw Error("Unexpected USDC amount conversion"); },
       },

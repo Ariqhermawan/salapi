@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { xdr } from "@stellar/stellar-sdk";
 import { BALANCE_MESSAGES, BALANCE_UNAVAILABLE, INSUFFICIENT_BALANCE, NETWORK_FEE_ESTIMATE_STROOPS, balanceUnavailableResult, insufficientBalanceResult,
   isBalanceUnavailable, isInsufficientBalance, limitAmount, limitLabel, rawStellarText, spendLimit, spendShortfall, stellarBalanceFailure,
-  stellarFailure, submitFailure, unknownFeeShortfall, usdCentsFloor, xlmCeil2, xlmFloor2 } from "../lib/spend-check.ts";
+  stellarFailure, submitFailure, unknownFeeShortfall, usdCentsFloor, USDC_TRUSTLINE_REFUSED, isUsdcTrustlineRefused, xlmCeil2, xlmFloor2 } from "../lib/spend-check.ts";
 import { transactionResultCodes } from "../lib/stellar-result-codes.ts";
 import { INSUFFICIENT_BALANCE_COPY, balanceMessage, balanceText } from "../lib/i18n/insufficient-balance.ts";
 
@@ -119,15 +119,38 @@ test("a direct Stellar Asset Contract call (USDC Send) also names a missing trus
     assert.equal(stellarBalanceFailure("HostError: Error(Contract, #13)", options), null, JSON.stringify(options));
     assert.equal(stellarBalanceFailure("HostError: Error(Contract, #11)", options), null, JSON.stringify(options));
   }
-  // Whose trustline it is cannot be read from the code, so the person-facing answer stays the generic one, exactly as
-  // for any other raw host error; USDC flows read both lines again to name it (lib/usdc-spend-check.ts).
-  for (const code of ["#11", "#13"]) {
+  // On a direct call they come back typed, with their own code and the trustline line, never the generic rejection.
+  // Whose line it is cannot be read from the code: USDC Send reads both lines again (usdcSubmitFailure) to name it.
+  for (const [code, reason] of [["#13", "trustline_missing"], ["#11", "trustline_unauthorized"]] as const) {
     const text = `HostError: Error(Contract, ${code})`;
-    assert.deepEqual(stellarFailure(text, { sac: "direct" }), { ok: false, error: BALANCE_MESSAGES.rejected });
-    assert.deepEqual(stellarFailure(text, { sac: true }), stellarFailure(text, { sac: "direct" }));
-    assert.deepEqual(submitFailure(text, { sac: "direct", amountStroops: XLM, feeStroops: FEE, balance }), { ok: false, error: BALANCE_MESSAGES.rejected });
+    const typed = { ok: false, code: USDC_TRUSTLINE_REFUSED, asset: "USDC", reason, error: BALANCE_MESSAGES.trustline };
+    assert.deepEqual(stellarFailure(text, { sac: "direct" }), typed);
+    assert.deepEqual(submitFailure(text, { sac: "direct", amountStroops: XLM, feeStroops: FEE, balance }), typed);
+    assert.ok(isUsdcTrustlineRefused(stellarFailure(text, { sac: "direct" })));
+    assert.equal(isInsufficientBalance(stellarFailure(text, { sac: "direct" })), false);
+    // Through any other contract the numbers mean nothing: the generic answer, as before.
+    assert.deepEqual(stellarFailure(text, { sac: true }), { ok: false, error: BALANCE_MESSAGES.rejected });
+    assert.deepEqual(stellarFailure(text), { ok: false, error: BALANCE_MESSAGES.rejected });
   }
   assert.ok(isInsufficientBalance(stellarFailure("HostError: Error(Contract, #10)", { sac: "direct" })));
+});
+
+test("a failed direct SAC call never runs the one-balance XLM rule: its amount is USDC, not stroops", () => {
+  // 20 USDC (200,000,000 units) against 10 XLM spendable: as stroops it would "not fit", but the units are USDC.
+  const poorInXlm = { ...balance, availableStroops: (10n * XLM).toString() };
+  const usdcUnits = 20n * 10_000_000n;
+  const trapped = "HostError: Error(WasmVm, InvalidAction)";
+  assert.deepEqual(submitFailure(trapped, { sac: "direct", amountStroops: usdcUnits, feeStroops: FEE, balance: poorInXlm }),
+    { ok: false, error: BALANCE_MESSAGES.rejected });
+  for (const code of ["#13", "#11"]) {
+    const result = submitFailure(`HostError: Error(Contract, ${code})`, { sac: "direct", amountStroops: usdcUnits, feeStroops: FEE, balance: poorInXlm });
+    assert.equal(isInsufficientBalance(result), false, code);
+    assert.ok(isUsdcTrustlineRefused(result), code);
+  }
+  // The XLM flows keep the reread: the same figures on the native SAC are a balance answer with today's limit.
+  const xlmResult = submitFailure(trapped, { sac: true, amountStroops: usdcUnits, feeStroops: FEE, balance: poorInXlm });
+  assert.ok(isInsufficientBalance(xlmResult));
+  assert.equal(xlmResult.limitStroops, (10n * XLM - FEE).toString());
 });
 
 test("a failed submission rereads the wallet: a trapped Soroban call that no longer fits is a balance answer with today's limit", () => {

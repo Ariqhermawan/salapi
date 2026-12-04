@@ -79,6 +79,7 @@ export const BALANCE_MESSAGES = {
   feeTooLow: "The Stellar network fee was too low. Nothing was moved; review it again.",
   rejected: "Stellar Testnet did not accept this transaction. Review it and try again.",
   unavailable: "Your available balance could not be confirmed. No transfer was prepared.",
+  trustline: "A USDC trustline this transfer needs is missing or not authorized. Nothing was moved.",
 } as const;
 const REASON_MESSAGE: Record<ShortfallReason, string> = { balance: BALANCE_MESSAGES.balance, reserve: BALANCE_MESSAGES.reserve, fee: BALANCE_MESSAGES.feeShort };
 
@@ -94,6 +95,18 @@ export function balanceUnavailableResult(): BalanceUnavailableResult {
 }
 
 export type StellarBalanceFailure = "insufficient_balance" | "low_reserve" | "insufficient_fee" | "trustline_missing" | "trustline_unauthorized";
+
+export const USDC_TRUSTLINE_REFUSED = "usdc_trustline_refused" as const;
+/** A direct Stellar Asset Contract call (USDC Send) refused for a trustline: #13 (missing) or #11 (not authorized). Its
+ *  own code, so no XLM screen reads it as a balance answer. The code does not say whose line it is: USDC Send reads both
+ *  lines again (lib/usdc-spend-check.ts `usdcSubmitFailure`) and names it; this is the answer when it cannot. */
+export type UsdcTrustlineRefusedResult = { ok: false; code: typeof USDC_TRUSTLINE_REFUSED; asset: "USDC";
+  reason: "trustline_missing" | "trustline_unauthorized"; error: string };
+
+export function isUsdcTrustlineRefused(value: unknown): value is UsdcTrustlineRefusedResult {
+  return !!value && typeof value === "object" && (value as { code?: unknown }).code === USDC_TRUSTLINE_REFUSED
+    && (value as { asset?: unknown }).asset === "USDC";
+}
 /** `true`: a call made on the native XLM Stellar Asset Contract itself. `"direct"`: a call made on any Stellar Asset
  *  Contract itself (the USDC SAC in Send), whose #11 and #13 also mean something. */
 export type SacCall = boolean | "direct";
@@ -129,13 +142,16 @@ export function rawStellarText(text: unknown): boolean {
  * The failure a person sees for a prepared or simulated transaction: a typed shortfall for balance cases, the English
  * fallback for any other raw network text, or the message as written when it is already a sentence for people.
  */
-export function stellarFailure(text: unknown, options: { sac?: SacCall } = {}): InsufficientBalanceResult | { ok: false; error: string } {
+export function stellarFailure(text: unknown, options: { sac?: SacCall } = {}):
+  InsufficientBalanceResult | UsdcTrustlineRefusedResult | { ok: false; error: string } {
   const failure = stellarBalanceFailure(text, options);
   if (failure === "insufficient_balance" || failure === "low_reserve")
     return insufficientBalanceResult(null, failure === "low_reserve" ? "reserve" : "balance", BALANCE_MESSAGES.submitted);
   if (failure === "insufficient_fee") return { ok: false, error: BALANCE_MESSAGES.feeTooLow };
-  // The code does not say whose trustline it is. USDC flows read both lines again (lib/usdc-spend-check.ts) to name it.
-  if (failure === "trustline_missing" || failure === "trustline_unauthorized") return { ok: false, error: BALANCE_MESSAGES.rejected };
+  // Only a direct SAC call names these (stellarBalanceFailure). Typed, never the generic "did not accept" line; USDC Send
+  // reads both lines again (lib/usdc-spend-check.ts usdcSubmitFailure) to say whose it is.
+  if (failure === "trustline_missing" || failure === "trustline_unauthorized")
+    return { ok: false, code: USDC_TRUSTLINE_REFUSED, asset: "USDC", reason: failure, error: BALANCE_MESSAGES.trustline };
   if (typeof text !== "string" || !text || rawStellarText(text)) return { ok: false, error: BALANCE_MESSAGES.rejected };
   return { ok: false, error: text };
 }
@@ -144,10 +160,12 @@ export function stellarFailure(text: unknown, options: { sac?: SacCall } = {}): 
  * A submission Stellar rejected or failed (not pending). Soroban balance failures usually arrive as a trapped host
  * function, not a balance code, so the wallet is read again: if the reviewed amount and fee no longer fit what is
  * spendable now, that is the answer, with today's limit. Otherwise the result codes decide, and raw text never passes.
+ * A direct SAC call (`sac: "direct"`, USDC Send) moves another asset than its XLM fee, so the one-balance XLM rule is
+ * never applied to it: only the result codes decide here, and USDC Send uses `usdcSubmitFailure`, which rereads both.
  */
 export function submitFailure(text: unknown, options: { sac?: SacCall; amountStroops: bigint; feeStroops: bigint; balance: BalanceRead | null }):
-  InsufficientBalanceResult | { ok: false; error: string } {
-  const fresh = options.balance && valid(options.balance.availableStroops) ? options.balance : null;
+  InsufficientBalanceResult | UsdcTrustlineRefusedResult | { ok: false; error: string } {
+  const fresh = options.sac !== "direct" && options.balance && valid(options.balance.availableStroops) ? options.balance : null;
   const now = fresh ? spendShortfall(options.amountStroops, fresh, options.feeStroops) : null;
   if (now) return insufficientBalanceResult(now, now.reason, BALANCE_MESSAGES.submitted);
   return stellarFailure(text, options);

@@ -65,7 +65,8 @@ export function usdcUnitsToCentsExact(value: bigint | string): bigint | null {
 
 /**
  * A typed dollar amount ("12", "12.5", "12.50") to cents, exactly. More than two decimals, signs, exponents, grouping
- * and empty text are refused rather than rounded. Null also when the amount would not fit an i128 in units.
+ * and empty text are refused rather than rounded. Null also for zero ("0", "0.00"): a USDC SAC transfer of 0 succeeds
+ * on chain and moves nothing, so a typed amount is never zero. Null when the amount would not fit an i128 in units.
  */
 export function usdTextToCents(input: unknown): bigint | null {
   if (typeof input !== "string") return null;
@@ -73,7 +74,7 @@ export function usdTextToCents(input: unknown): bigint | null {
   if (value.length > 48 || !/^\d+(?:\.\d{1,2})?$/.test(value)) return null;
   const [whole, fraction = ""] = value.split(".");
   const cents = BigInt(whole) * 100n + BigInt(fraction.padEnd(2, "0"));
-  return cents <= MAX_USD_CENTS ? cents : null;
+  return cents > 0n && cents <= MAX_USD_CENTS ? cents : null;
 }
 
 /** A typed dollar amount straight to USDC units, exactly (see `usdTextToCents`). */

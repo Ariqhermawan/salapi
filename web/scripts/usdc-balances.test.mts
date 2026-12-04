@@ -110,7 +110,7 @@ test("no trustline, an unauthorized line and selling liabilities follow testnetU
   assert.deepEqual(await read([native, usdcLine({ asset_issuer: owner.address })]), { trustline: false, authorized: false, availableUnits: "0" });
 });
 
-test("an unreadable USDC line is null and never fails the XLM read the legacy flows depend on", async () => {
+test("an unreadable USDC line is left out (the design's usdc is never null) and never fails the XLM read", async () => {
   for (const balances of [
     [native, usdcLine(), usdcLine()], // duplicate Circle lines
     [native, usdcLine({ balance: "1e3" })],
@@ -119,9 +119,43 @@ test("an unreadable USDC line is null and never fails the XLM read the legacy fl
   ]) {
     const result = await balancesHarness({ account: horizonAccount(balances) }).api.readAccountBalances();
     assert.equal(result.ok, true, JSON.stringify(balances));
-    assert.equal(result.usdc, null, JSON.stringify(balances));
+    // DESIGN §1.5: `usdc: { trustline, authorized, availableUnits }`, non-null. Unreadable is no field at all, which the
+    // client parser reads as "could not be confirmed"; it is never null and never a made-up "no trustline".
+    assert.equal("usdc" in result, false, JSON.stringify(balances));
+    assert.equal("usdc" in JSON.parse(JSON.stringify(result)), false, JSON.stringify(balances));
     assert.equal((result.balance as AvailableBalance).availableStroops, "986234567");
+    assert.equal(usdcSpend.usdcSpendingFromResponse(JSON.parse(JSON.stringify(result))), null);
   }
+  // Every readable answer carries the non-null shape, "no trustline" included.
+  for (const balances of [[native], [native, usdcLine()], [native, usdcLine({ is_authorized: false })]]) {
+    const result = JSON.parse(JSON.stringify(await balancesHarness({ account: horizonAccount(balances) }).api.readAccountBalances()));
+    assert.ok(usdcSpend.validUsdcSpending(result.usdc), JSON.stringify(balances));
+    assert.deepEqual(Object.keys(result.usdc).sort(), ["authorized", "availableUnits", "trustline"]);
+  }
+});
+
+test("harnesses that stub @/lib/usdc to load lib/server/stellar.ts give it USDC_TESTNET_SAC (CONTRACTS.tokenUsdcSac)", () => {
+  // Without the export, CONTRACTS.tokenUsdcSac is undefined inside those suites, and a USDC check they run passes on
+  // undefined === undefined. Each inline stub of @/lib/usdc next to a stellar.ts load must carry the SAC.
+  // This suite loads stellar.ts with the real lib/usdc.ts (and spells the stub key in its scan), so it is not scanned.
+  const files = readdirSync(new URL(".", import.meta.url)).filter(name => /\.(?:mts|mjs)$/.test(name) && name !== "usdc-balances.test.mts");
+  const checked: string[] = [];
+  for (const name of files) {
+    const code = source(`./${name}`);
+    if (!/lib\/server\/stellar\.ts/.test(code)) continue;
+    for (let at = code.indexOf('"@/lib/usdc": {'); at !== -1; at = code.indexOf('"@/lib/usdc": {', at + 1)) {
+      let depth = 0, end = at;
+      for (let index = code.indexOf("{", at); index < code.length; index += 1) {
+        if (code[index] === "{") depth += 1;
+        else if (code[index] === "}" && --depth === 0) { end = index; break; }
+      }
+      const stub = code.slice(at, end + 1);
+      assert.match(stub, new RegExp(`USDC_TESTNET_SAC: "${USDC_SAC}"`), `${name}: the @/lib/usdc stub is missing USDC_TESTNET_SAC`);
+      checked.push(name);
+    }
+  }
+  for (const name of ["server-action-safety.test.mts", "prepared-contract-transaction.test.mts", "wallet-readiness.test.mts",
+    "arisan-funding-fees-sdk.test.mts", "verify-arisan-funding-abi.mts"]) assert.ok(checked.includes(name), name);
 });
 
 test("the XLM failures are exactly as before: wallet changed, owner missing, Horizon or balance unavailable", async () => {
@@ -197,7 +231,10 @@ test("the client accepts the spending response with or without usdc, and a bad u
   assert.equal(hook.validSpendingResponse({ ...legacy, usdc: { trustline: "yes" } }), true);
   assert.equal(hook.validSpendingResponse({ ...legacy, balance: { ...balance, availableStroops: "-1" } }), false);
   assert.deepEqual(hook.spendingUsdc({ ...legacy, usdc: line }), line);
-  assert.equal(hook.spendingUsdc(legacy), null);
+  assert.equal(hook.spendingUsdc(legacy), null, "no field: the server could not read the line");
+  assert.equal(hook.spendingUsdc({ ...legacy, usdc: null }), null);
+  assert.deepEqual(hook.spendingUsdc({ ...legacy, usdc: { trustline: false, authorized: false, availableUnits: "0" } }),
+    { trustline: false, authorized: false, availableUnits: "0" }, "only an explicit line says there is no trustline");
   assert.equal(hook.spendingUsdc({ ...legacy, usdc: { trustline: false, authorized: false, availableUnits: "7" } }), null);
   assert.equal(hook.spendingUsdc(null), null);
   // The hook still reads the same path with the same validator, and the E2E harness balance is unchanged.
