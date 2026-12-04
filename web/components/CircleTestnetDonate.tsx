@@ -196,7 +196,7 @@ export default function CircleTestnetDonate({ circle }: { circle: Circle }) {
       <p>{text("Two configured reviewers must approve the exact proof before release. No timely approval means the contract's refund rules apply. No real-world delivery is guaranteed.")}</p>
       {review.comment && <blockquote>{review.comment}</blockquote>}
       </div></details>
-      <div className={styles.reviewActions} data-testid="donation-review-actions">
+      <div className={styles.reviewActions} data-testid="donation-review-actions" data-dock>
       <button type="button" className={styles.primary} disabled={busy || guard.locked || identity.status !== "verified" || identity.ownerId !== review.ownerId} aria-busy={busy} onClick={send}>{busy ? text("Waiting for Testnet…") : text("Confirm Testnet donation")}</button>
       <button type="button" className={styles.secondary} disabled={busy} onClick={() => setReview(null)}>{text("Change amount")}</button>
       </div>
@@ -227,7 +227,7 @@ export default function CircleTestnetDonate({ circle }: { circle: Circle }) {
       <p className={styles.hint}>{text("Fixed Testnet conversion, not a live price. Only valueless XLM moves; no USD or USDC payment occurs.")}</p>
       <p className={styles.hint}>{anonymous ? text("Your donor entry will be anonymous. Stellar transactions remain public.") : publicProfileOk ? text("Your wallet, available @username and permitted profile photo will be public. Choose anonymous below to hide them from this feed.") : text("Only your wallet and receipt link will appear in this feed. Your name and photo will not be published.")}</p>
       </div></details>
-      <div className={styles.amountActions} data-testid="donation-amount-actions">
+      <div className={styles.amountActions} data-testid="donation-amount-actions" data-dock>
       <button type="button" className={styles.primary} disabled={!native || !commentValid || busy || guard.locked || identity.status !== "verified"} onClick={() => {
         if (identity.status !== "verified" || !mapping.result?.ok || !mapping.result.donationOpen || !native || !commentValid) return;
         setError(""); setReview({ terms: mapping.result, amount, amountStroops: native, ownerId: identity.ownerId, ownerRevision: captureOwnerRevision(), comment: campaignDonorComment(comment)!, anonymous, publicProfileOk: !anonymous && publicProfileOk });

@@ -28,6 +28,24 @@ test("the tab bar leaves every task flow, cause page and receipt the source's `i
     assert.doesNotMatch(read(path), /sl-tabbar/, path);
 });
 
+test("the scroller keeps a pinned bar's room once, and only while that bar is drawn", () => {
+  // The owner's report (4 Dec 2026): Create step 1 fit the phone yet scrolled, over 90 px kept for a tab bar it hides.
+  const main = read("../app/layout.tsx").match(/<main id="app-content"[^>]*>/)?.[0] ?? "";
+  assert.ok(main, "the shell's scroller");
+  assert.doesNotMatch(main, /\bpb-|padding/, "no bottom room on every screen");
+  const css = read("../app/globals.css");
+  assert.match(css, /\n\.sl-main \{ padding-bottom:env\(safe-area-inset-bottom,0px\); \}/);
+  assert.match(css, /\n:where\(\.sl-app-frame:has\(> \.sl-tabbar, \[data-dock\]\)\) > \.sl-main \{ padding-bottom:calc\(env\(safe-area-inset-bottom,0px\) \+ 90px\); \}/);
+  // Bars whose screens keep less than the bar's room are marked, so the shell keeps it for them.
+  for (const path of ["../components/UsernameOnboarding.tsx", "../components/screens/HeardScreen.tsx", "../components/VaultParts.tsx"])
+    assert.match(read(path), /createPortal\(<div className=\{styles\.(?:ctaBar|cta)\} data-dock>/, path);
+  // Create keeps its own 112 px for Continue, so its bar is not marked and the room is kept once.
+  assert.match(read("../components/screens/PrototypeCreateCauseScreen.module.css"), /\n\.screen \{[^}]*padding:16px 16px 112px;/);
+  assert.doesNotMatch(read("../components/screens/PrototypeCreateCauseScreen.tsx"), /data-dock/);
+  // Under the tab bar the shell already keeps the bar's room, so Notifications adds only its end space.
+  assert.match(read("../components/screens/NotificationsScreen.module.css"), /\n\.screen \{ min-height: 100%; padding: 0 16px 24px;/);
+});
+
 test("a pushed screen keeps its parent tab lit; no screen with the bar has nothing selected", () => {
   const expected: Record<string, string> = {
     "/": "/app", "/app": "/app", "/learn": "/app", "/learn/fund": "/app", "/docs": "/app", "/notifications": "/app", "/vault": "/app",
