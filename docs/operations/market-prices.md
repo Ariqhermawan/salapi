@@ -161,22 +161,35 @@ Filling the table:
   run by `.github/workflows/market-price-history.yml` at 00:40 WIB. Each run
   reads the last two days, then at most two older incomplete windows of the
   readable year (the Demo plan reads 365 days), so an empty table completes in
-  a few days for a handful of credits a day. Without the cron secret, or before
-  the server has `COINGECKO_DEMO_API_KEY`, the workflow skips with a notice.
-- **Lazy fill**: an Activity page whose rows miss an hour schedules one fill in
-  `after()`, outside the request; those rows show XLM only until it lands. At
-  most one fill a minute per instance, and an hour tried once waits ten minutes.
+  a few days for a handful of credits a day. Without the GitHub cron secret the
+  workflow skips with a notice; when the server answers `not-configured` (no
+  `CRON_SECRET`, `COINGECKO_DEMO_API_KEY` or Supabase service role) it fails red.
+- **Lazy fill**: an Activity page whose rows of the **last 48 hours** miss an
+  hour schedules one fill in `after()`, outside the request; those rows show XLM
+  only until it lands. Older hours are left to the cron. A provider answer is
+  final for every hour it covered, so an hour CoinGecko skipped is never asked
+  for again (at most once per server instance); only a failed request, or an
+  hour still running when asked, is retried after ten minutes. At most one fill
+  a minute per instance.
 - Every provider request covers a window of **90 days or less**, because the
   range endpoint answers daily points for longer ranges. A stored hour is never
   rewritten.
 
-After the flip, addendum PR-19 removes CoinGecko. Before that, run a one-time
-backfill over Salapi's Testnet history with `fillMarketPriceHistory(from)` in
-`web/lib/server/marketPriceHistory.ts`. The table is keyed by hour, not by row,
-so a complete table values every historic XLM row (Activity, archive causes, the
-archive vault pool, organizer totals). The read path needs only Supabase, and
-the fill does nothing without the key; an hour the backfill could not price
-shows XLM only. Do not drop the table after that.
+After the flip, addendum PR-19 removes CoinGecko. **Check before removal:** run
+the workflow (or wait for its daily run) until the cron answers
+`"ok": true, "backlog": 0`. `backlog` counts the older 90-day windows of the
+readable year that were not yet stored when the run started, and each run fills
+two of them, so an empty table reaches `backlog: 0` in a few days. The workflow
+prints it as a notice and fails red when the server answers `not-configured`.
+From then on historic XLM Activity rows are read from the table; the read path
+needs only Supabase, the fill does nothing without the key, and an hour that was
+never priced shows XLM only. Do not drop the table after that.
+
+These hourly prices value single Activity movements only. Totals do not use
+them: an archive cause, the archive vault pool, organizer totals and the landing
+show "≈ $" only under [C22], when every confirmed donation to that cause has a
+receipt quote and nothing was refunded (Σ receipt `amountUsd` × net/gross), and
+XLM with two decimals otherwise.
 
 ## Verification
 

@@ -12,9 +12,11 @@
 // in seven-decimal dollar units ("$" is one USDC, so lib/usdc-money.ts formats the result). No floating-point operation
 // belongs in this module; scripts/check-money-path.mjs scans it.
 //
-// The table is keyed by hour, not by row, so filling every hour of Salapi's Testnet history once (the PR-19 one-time
-// backfill before CoinGecko is removed) values every historic XLM row, past and future readers alike: Activity, archive
-// causes, the archive vault pool and organizer totals all multiply their own stroops by the same stored hour.
+// The table is keyed by hour, not by row, so once every hour of the readable year is stored (the daily cron answers
+// `ok: true, backlog: 0`, the check before addendum PR-19 removes CoinGecko), every historic XLM Activity row keeps its
+// value. These hourly prices value single movements only. Totals do not take them: an archive cause, the archive vault
+// pool, organizer totals and the landing show "≈ $" only under [C22] (every confirmed donation has a receipt quote and
+// nothing was refunded: Σ receipt amountUsd × net/gross), and XLM with two decimals otherwise.
 
 import type { WalletActivityUsdAtTime } from "./wallet-activity.ts";
 import { usdTextToUsdcUnits } from "./usdc-money.ts";

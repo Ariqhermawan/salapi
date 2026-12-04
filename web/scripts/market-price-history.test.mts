@@ -10,8 +10,15 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { runInNewContext } from "node:vm";
 import { timingSafeEqual } from "node:crypto";
+import React from "react";
+import * as jsxRuntime from "react/jsx-runtime";
+import { renderToStaticMarkup } from "react-dom/server";
 import ts from "typescript";
 import * as priceHistory from "../lib/market-price-history.ts";
+import * as walletActivity from "../lib/wallet-activity.ts";
+import * as walletParity from "../lib/i18n/wallet-parity.ts";
+import * as receiptCopyModule from "../lib/i18n/activity-receipts.ts";
+import * as transferShare from "../lib/transfer-share.ts";
 import {
   DAY_MS, HOUR_MS, MAX_FILL_WINDOW_MS, PROVIDER_HISTORY_MS, bucketProviderPrices, fillWindows, historyWindows, hourBucketIso,
   hourBucketMs, marketUsdAtTime, parseUsdPerXlm, priceDecimal, receiptUsdAtTime, stroopsToUsdUnits, windowHours,
@@ -21,7 +28,7 @@ import { transferShareAmount } from "../lib/transfer-share.ts";
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
 const compile = (path: string) => ts.transpileModule(read(path), {
-  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX },
 }).outputText;
 
 const NOW = Date.parse("2026-12-05T12:20:00Z");
@@ -122,6 +129,7 @@ function hourlyProvider(price: (ms: number) => number = () => 0.25, offsetMs = 4
 function priceServer(options: { key?: string | null; adminConfigured?: boolean; preview?: boolean; seed?: Record<string, Row[]>; failing?: string[];
   provider?: Provider; afterThrows?: boolean } = {}) {
   const db = memoryDb(options.seed, options.failing);
+  const required: string[] = [];
   const scheduled: (() => Promise<void>)[] = [];
   const requests: { url: URL; init: RequestInit }[] = [];
   const env: Record<string, string | undefined> = { COINGECKO_DEMO_API_KEY: options.key === undefined ? KEY : options.key ?? undefined };
@@ -135,6 +143,7 @@ function priceServer(options: { key?: string | null; adminConfigured?: boolean; 
       return (options.provider ?? hourlyProvider())(parsed, init);
     },
     require(name: string) {
+      required.push(name);
       if (name === "server-only") return {};
       if (name === "next/server") return { after(callback: () => Promise<void>) { if (options.afterThrows) throw Error("after() outside a request"); scheduled.push(callback); } };
       if (name === "@/lib/local-preview") return { isLocalPreview: options.preview ?? false };
@@ -144,8 +153,47 @@ function priceServer(options: { key?: string | null; adminConfigured?: boolean; 
       throw Error(`Unexpected price history dependency: ${name}`);
     },
   });
-  return { api: sandbox.exports, db, scheduled, requests, env,
+  return { api: sandbox.exports, db, scheduled, requests, env, required,
     async runAfter() { for (const callback of scheduled.splice(0)) await callback(); } };
+}
+
+/** The real Send receipt link screen (WalletSuccessScreen) through React SSR, with a fresh live quote of $0.50 per XLM
+ *  at hand; the receipt frame, the kit rows and the poster sheet are stand-ins that show what they are handed. */
+function renderWalletSuccess(receipt: WalletActivityItem, locale: "en" | "id" = "en") {
+  const updatedAt = Math.floor(Date.now() / 1000);
+  const prices = { status: "fresh", source: "CoinGecko", fetchedAt: updatedAt, assets: {
+    xlm: { updatedAt, prices: { usd: 0.5, php: 28, idr: 8000, vnd: 13000 } }, usdc: { updatedAt, prices: { usd: 1, php: 58, idr: 16000, vnd: 26000 } } } };
+  const posters: Record<string, unknown>[] = [];
+  const exports = {} as { default: React.ComponentType<Record<string, unknown>> };
+  const h = React.createElement;
+  runInNewContext(compile("../components/screens/WalletSuccessScreen.tsx"), { exports, Intl, require(name: string) {
+    if (name === "react") return React;
+    if (name === "react/jsx-runtime") return jsxRuntime;
+    if (name === "next/navigation") return { useRouter: () => ({ replace() {} }) };
+    if (name === "@remixicon/react") return new Proxy({}, { get: () => () => null });
+    if (name === "@/components/I18nProvider") return { useT: () => ({ locale }) };
+    if (name === "@/components/MarketPricesProvider") return { useMarketPrices: () => ({ prices }) };
+    if (name === "@/lib/i18n/wallet-parity") return walletParity;
+    if (name === "@/lib/ui/useGoBack") return { useGoBack: () => () => {} };
+    if (name === "@/lib/ui/useOwnAccountPhoto") return { useReceiptPhotos: () => ({ self: null, other: null }) };
+    if (name === "@/lib/ui/come-back") return { comeBack() {} };
+    if (name === "@/lib/wallet-activity") return walletActivity;
+    if (name === "@/lib/i18n/activity-receipts") return receiptCopyModule;
+    if (name === "@/lib/transfer-share") return transferShare;
+    if (name === "@/components/wallet/WalletReceipt") return {
+      default: (props: { heading: string; sub?: string; children: React.ReactNode }) =>
+        h("section", { "data-heading": props.heading }, props.heading, props.sub ? h("p", { "data-sub": "" }, props.sub) : null, props.children),
+      ReceiptRoute: () => null };
+    if (name === "@/components/wallet/TransferShareSheet") return { default: (props: Record<string, unknown>) => { posters.push(props); return null; } };
+    if (name === "@/components/wallet/WalletKit") return { CopyRow: () => null, CtaBar: () => null, EmptyState: () => null, WalletButton: () => null,
+      WalletHeader: () => null, ListRow: (props: { label: string; value: React.ReactNode }) => h("div", null, props.label, " ", props.value),
+      shortAddress: (value: string) => `${value.slice(0, 4)}…`, walletStyles: new Proxy({}, { get: (_, key) => String(key) }) };
+    throw Error(`Unexpected wallet receipt dependency: ${name}`);
+  } });
+  const html = renderToStaticMarkup(h(exports.default, { kind: "send", status: "ok", receipt, address: ADDRESS,
+    identities: [{ address: OTHER, handle: "imam", photoUrl: null }] }));
+  assert.equal(posters.length, 1);
+  return { html, poster: posters[0].amount as string };
 }
 
 const donationReceipt = (overrides: Row = {}): Row => ({
@@ -306,11 +354,11 @@ test("receipt quote first: when the receipts cannot be read, a sent row shows XL
 // ---------------------------------------------------------------------------------------------------------------
 // Never today's price
 
-test("never today's price: an old row with no stored hour is XLM only, and a fill with only today's points keeps it so", async () => {
-  const old = item({ id: "1:sac-0", direction: "received", hash: hash("e"), createdAt: "2026-11-20T08:15:00Z", amountStroops: "100000000" });
+test("never today's price: a row with no stored hour is XLM only, and an answer holding only today's points never fills it", async () => {
+  // 28 hours ago: inside the lazy fill's 48 hours.
+  const old = item({ id: "1:sac-0", direction: "received", hash: hash("e"), createdAt: "2026-12-04T08:15:00Z", amountStroops: "100000000" });
   const today = at("2026-12-05T12:00:00Z");
-  let provider: Provider = () => Response.json({ prices: [[today + 60_000, 0.9], [today + 6 * 60_000, 0.91]] });
-  const server = priceServer({ provider: (url, init) => provider(url, init),
+  const server = priceServer({ provider: () => Response.json({ prices: [[today + 60_000, 0.9], [today + 6 * 60_000, 0.91]] }),
     seed: { market_price_history: [storedHour("2026-12-05T11:00:00Z", "0.9"), storedHour("2026-12-05T12:00:00Z", "0.9")] } });
   assert.equal((await server.api.activityValuesAtTime(OWNER, ADDRESS, [old], "default", NOW))!.get("1:sac-0"), null);
   // The miss is filled after the response, for that hour's window only (an hour before, two after).
@@ -318,36 +366,64 @@ test("never today's price: an old row with no stored hour is XLM only, and a fil
   await server.runAfter();
   assert.equal(server.requests.length, 1);
   const asked = server.requests[0].url;
-  assert.equal(Number(asked.searchParams.get("from")) * 1000, at("2026-11-20T07:00:00Z"));
-  assert.equal(Number(asked.searchParams.get("to")) * 1000, at("2026-11-20T10:00:00Z"));
-  // The provider answered with today's price only: it lands in today's hours, never in 20 Nov.
-  assert.equal(server.db.rows("market_price_history").filter(row => String(row.bucket_start).startsWith("2026-11-20")).length, 0);
-  const again = priceServer({ seed: { market_price_history: server.db.rows("market_price_history") } });
-  assert.equal((await again.api.activityValuesAtTime(OWNER, ADDRESS, [old], "default", NOW + 11 * 60_000))!.get("1:sac-0"), null);
-  // Once the provider has a point inside that hour, that point is the value.
-  provider = hourlyProvider(ms => ms < today - DAY_MS ? 0.21 : 0.9);
-  const later = priceServer({ provider, seed: { market_price_history: server.db.rows("market_price_history") } });
-  await later.api.activityValuesAtTime(OWNER, ADDRESS, [old], "default", NOW + 11 * 60_000);
-  await later.runAfter();
-  const filled = priceServer({ seed: { market_price_history: later.db.rows("market_price_history") } });
+  assert.equal(Number(asked.searchParams.get("from")) * 1000, at("2026-12-04T07:00:00Z"));
+  assert.equal(Number(asked.searchParams.get("to")) * 1000, at("2026-12-04T10:00:00Z"));
+  // The provider answered with today's price only: it lands nowhere near 4 Dec, and the row stays XLM only.
+  assert.equal(server.db.rows("market_price_history").filter(row => String(row.bucket_start).startsWith("2026-12-04")).length, 0);
+  for (const later of [NOW + 11 * 60_000, NOW + 3 * HOUR_MS])
+    assert.equal((await server.api.activityValuesAtTime(OWNER, ADDRESS, [old], "default", later))!.get("1:sac-0"), null);
+  assert.equal(server.requests.length, 1, "that answer was final: the hour is not asked for again");
+  // Once the provider has a point inside that hour (another instance), that point is the value.
+  const fresh = priceServer({ provider: hourlyProvider(ms => ms < today - 2 * HOUR_MS ? 0.21 : 0.9),
+    seed: { market_price_history: server.db.rows("market_price_history") } });
+  await fresh.api.activityValuesAtTime(OWNER, ADDRESS, [old], "default", NOW + 11 * 60_000);
+  await fresh.runAfter();
+  const filled = priceServer({ seed: { market_price_history: fresh.db.rows("market_price_history") } });
   assert.deepEqual((await filled.api.activityValuesAtTime(OWNER, ADDRESS, [old], "default", NOW + 20 * 60_000))!.get("1:sac-0"),
-    { usdUnits: "21000000", source: "market", pricedAt: "2026-11-20T08:00:00.000Z" });
+    { usdUnits: "21000000", source: "market", pricedAt: "2026-12-04T08:00:00.000Z" });
 });
 
-test("never today's price: the server never reads the live quote, and the UI drops it once a row has a verdict", () => {
-  const server = read("../lib/server/marketPriceHistory.ts");
-  assert.doesNotMatch(server, /getMarketPrices|marketPrices"|simple\/price|activityUsdcEquivalent/);
-  const pure = read("../lib/market-price-history.ts");
-  assert.doesNotMatch(pure, /market-prices|MarketPrice|Date\.now|new Date\(\)/);
-  // Every screen that shows an XLM dollar figure skips the current estimate when the row has `usdAtTime` ([C16]).
-  assert.match(read("../components/screens/ActivityScreen.tsx"), /const equivalent = atTime \? null : activityUsdcEquivalent\(/);
-  assert.match(read("../components/screens/TransferActivityDetail.tsx"), /const equivalent = atTime \? null : activityUsdcEquivalent\(/);
-  assert.match(read("../components/screens/WalletSuccessScreen.tsx"), /receipt\.asset\.code === "XLM" && !atTime \? activityUsdcEquivalent\(/);
+test("never today's price: across a page, its lazy fill and a cron run, the only provider call is the hourly range", async () => {
+  // The module is loaded with exactly these dependencies (the stand-in throws for any other, the live quote module
+  // included), and every request it makes is recorded.
+  const server = priceServer({ seed: { market_price_history: [] } });
+  const rows = [item({ direction: "received", hash: hash("f"), createdAt: "2026-12-05T08:15:00Z" }),
+    item({ id: "2:sac-0", direction: "received", hash: hash("f"), createdAt: "2026-11-20T08:15:00Z" })];
+  const values = await server.api.activityValuesAtTime(OWNER, ADDRESS, rows, "default", NOW);
+  assert.deepEqual([...values!.values()], [null, null], "nothing stored yet: XLM only, never a current figure");
+  await server.runAfter();
+  await server.api.runMarketPriceHistoryCron(NOW);
+  assert.deepEqual(server.required.sort(), ["@/lib/local-preview", "@/lib/market-price-history", "@/lib/supabase/admin",
+    "@/lib/supabase/env", "next/server", "server-only"]);
+  assert.ok(server.requests.length > 1);
+  for (const { url } of server.requests) {
+    assert.equal(url.origin + url.pathname, "https://api.coingecko.com/api/v3/coins/stellar/market_chart/range");
+    assert.ok((Number(url.searchParams.get("to")) - Number(url.searchParams.get("from"))) * 1000 <= MAX_FILL_WINDOW_MS);
+  }
   // The historic poster: the value at the time, else the exact XLM; never "≈" without a figure from that time.
   const xlm = { amountStroops: "123456789", asset: XLM_ACTIVITY_ASSET };
   assert.equal(transferShareAmount(xlm, "$1.23"), "≈ $1.23");
   assert.equal(transferShareAmount(xlm, "< $0.01"), "< $0.01");
   assert.equal(transferShareAmount(xlm, null), "12.3456789 XLM");
+});
+
+test("never today's price: the Send receipt link shows the value at the time, or XLM only, with a fresh quote at hand", () => {
+  const transfer = item({ id: "25791987282128897:payment", kind: "payment", createdAt: "2026-11-28T09:41:00Z", amountStroops: "123456789" });
+  // Before the flip (no `usdAtTime`): exactly as today, the current estimate (12.3456789 XLM × $0.50 = $6.17).
+  const today = renderWalletSuccess(transfer);
+  assert.match(today.html, /You sent ≈ \$6\.17 to @imam/); assert.equal(today.poster, "≈ $6.17"); assert.doesNotMatch(today.html, /Value on/);
+  // After it, with a price at the time ($0.25 that hour): "≈ $3.08", the day it is for, and the same figure on the poster.
+  const valued = renderWalletSuccess({ ...transfer, usdAtTime: { usdUnits: "30864197", source: "market", pricedAt: "2026-11-28T09:00:00.000Z" } });
+  assert.match(valued.html, /You sent ≈ \$3\.08 to @imam/);
+  assert.match(valued.html, /data-sub="">Value on Nov 28, 2026 · CoinGecko</);
+  assert.equal(valued.poster, "≈ $3.08"); assert.doesNotMatch(valued.html, /6\.17/);
+  // With no price from that time: the exact XLM alone, no line, no "$".
+  const unpriced = renderWalletSuccess({ ...transfer, usdAtTime: null });
+  assert.match(unpriced.html, /You sent 12\.3456789 XLM to @imam/); assert.doesNotMatch(unpriced.html, /\$|≈|Value on/);
+  assert.equal(unpriced.poster, "12.3456789 XLM");
+  // The line follows the language.
+  assert.match(renderWalletSuccess({ ...transfer, usdAtTime: { usdUnits: "30864197", source: "market", pricedAt: "x" } }, "id").html,
+    /Kamu mengirim ≈ \$3\.08 ke @imam[\s\S]*Nilai pada 28 Nov 2026 · CoinGecko/);
 });
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -374,11 +450,50 @@ test("[C29] fill windows are 90 days or less, newest first, inside CoinGecko's r
   for (let index = 1; index < year.length; index++) assert.equal(year[index].toMs, year[index - 1].fromMs, "contiguous");
 });
 
-test("[C29] a miss is filled in after(), throttled, one batched request a window, and a provider failure breaks nothing", async () => {
+/** CoinGecko's hourly series with one hour it does not have (no point falls inside it), as it sometimes answers. */
+function providerSkipping(hourMs: number, offsetMs = 4 * 60_000): Provider {
+  return (url, init) => {
+    const response = hourlyProvider(() => 0.25, offsetMs)(url, init) as Response;
+    return response.json().then((body: { prices: [number, number][] }) =>
+      Response.json({ ...body, prices: body.prices.filter(([ms]) => hourBucketMs(ms) !== hourMs) }));
+  };
+}
+
+test("lazy fill: an hour CoinGecko skipped is asked for once and never again, and an hour older than 48 hours is the cron's", async () => {
+  const skipped = at("2026-12-05T08:00:00Z");
+  const server = priceServer({ provider: providerSkipping(skipped) });
+  const gap = item({ direction: "received", hash: hash("f"), createdAt: "2026-12-05T08:15:00Z" });
+  assert.equal((await server.api.activityValuesAtTime(OWNER, ADDRESS, [gap], "default", NOW))!.get("1:sac-0"), null);
+  assert.equal(server.scheduled.length, 1); await server.runAfter();
+  assert.equal(server.requests.length, 1);
+  const stored = server.db.rows("market_price_history").map(row => hourBucketMs(row.bucket_start));
+  assert.ok(stored.includes(skipped - HOUR_MS) && stored.includes(skipped + HOUR_MS) && !stored.includes(skipped), "the answer skipped 08:00");
+  // Activity reads again every 15 s while it is open: past the throttle and the ten-minute retry, for two days, nothing
+  // is asked again. The answer was final for every hour it covered.
+  for (const later of [NOW + 61_000, NOW + 11 * 60_000, NOW + 3 * HOUR_MS, NOW + 20 * HOUR_MS, NOW + 40 * HOUR_MS, NOW + 49 * HOUR_MS]) {
+    assert.equal((await server.api.activityValuesAtTime(OWNER, ADDRESS, [gap], "default", later))!.get("1:sac-0"), null);
+    assert.equal(server.scheduled.length, 0, `nothing scheduled at +${(later - NOW) / 60_000} min`);
+  }
+  assert.equal(server.requests.length, 1);
+  // A cold start (a new instance with the same table) may ask once more, and then never again.
+  const cold = priceServer({ provider: providerSkipping(skipped), seed: { market_price_history: server.db.rows("market_price_history") } });
+  for (const later of [NOW + HOUR_MS, NOW + 2 * HOUR_MS, NOW + 30 * HOUR_MS]) {
+    await cold.api.activityValuesAtTime(OWNER, ADDRESS, [gap], "default", later); await cold.runAfter();
+  }
+  assert.equal(cold.requests.length, 1);
+  // Older than 48 hours: no lazy request at all; the daily cron reads those hours and tolerates CoinGecko's gaps.
+  const older = priceServer();
+  const old = item({ direction: "received", hash: hash("f"), createdAt: "2026-12-02T10:15:00Z" });
+  assert.equal((await older.api.activityValuesAtTime(OWNER, ADDRESS, [old], "default", NOW))!.get("1:sac-0"), null);
+  assert.equal(older.scheduled.length, 0); assert.equal(older.requests.length, 0);
+});
+
+test("lazy fill: only a failed request, or an hour still running when asked, is asked again after ten minutes", async () => {
   let fail = true;
   const server = priceServer({ provider: (url, init) => fail ? new Response("rate limited", { status: 429 }) : hourlyProvider()(url, init) });
+  // 30 rows over the last 40 hours, the newest in the running hour.
   const rows = Array.from({ length: 30 }, (_, index) => item({ id: `${index + 1}:sac-0`, direction: "received", hash: hash("f"),
-    createdAt: new Date(at("2026-11-01T00:30:00Z") + index * 7 * HOUR_MS).toISOString() }));
+    createdAt: new Date(NOW - 10 * 60_000 - index * 80 * 60_000).toISOString() }));
   const values = await server.api.activityValuesAtTime(OWNER, ADDRESS, rows, "default", NOW);
   assert.equal(values!.size, 30); assert.ok([...values!.values()].every(value => value === null));
   // The page answered before any provider call; one fill was scheduled for the 30 rows' hours, as one window.
@@ -392,16 +507,16 @@ test("[C29] a miss is filled in after(), throttled, one batched request a window
   assert.equal((request.init.headers as Record<string, string>)["x-cg-demo-api-key"], KEY);
   assert.equal(request.init.cache, "no-store"); assert.equal(request.init.redirect, "error"); assert.ok(request.init.signal);
   assert.equal(server.db.rows("market_price_history").length, 0, "a 429 stores nothing and throws nothing");
-  // Throttled: another page inside the minute schedules nothing; the same hours wait ten minutes after an attempt.
+  // No answer came back, so these hours may be asked again, but not inside the minute, and not before ten minutes.
   await server.api.activityValuesAtTime(OWNER, ADDRESS, rows, "default", NOW + 30_000);
-  assert.equal(server.scheduled.length, 0);
+  assert.equal(server.scheduled.length, 0, "one fill a minute per instance");
   await server.api.activityValuesAtTime(OWNER, ADDRESS, rows, "default", NOW + 5 * 60_000);
-  assert.equal(server.scheduled.length, 0, "already tried within ten minutes");
+  assert.equal(server.scheduled.length, 0, "a failed request waits ten minutes");
   fail = false;
   await server.api.activityValuesAtTime(OWNER, ADDRESS, rows, "default", NOW + 11 * 60_000);
   assert.equal(server.scheduled.length, 1); await server.runAfter();
   const stored = server.db.rows("market_price_history");
-  assert.ok(stored.length > 30);
+  assert.ok(stored.length >= 30);
   for (const row of stored) {
     // What the migration's checks require: XLM, coingecko, a whole UTC hour, a positive numeric(20, 10).
     assert.equal(row.asset, "XLM"); assert.equal(row.source, "coingecko");
@@ -412,10 +527,21 @@ test("[C29] a miss is filled in after(), throttled, one batched request a window
   assert.deepEqual(plain(upsert.options), { onConflict: "asset,bucket_start", ignoreDuplicates: true });
   const after = await priceServer({ seed: { market_price_history: stored } }).api.activityValuesAtTime(OWNER, ADDRESS, rows, "default", NOW + 12 * 60_000);
   assert.ok([...after!.values()].every(value => (value as { source?: string })?.source === "market"));
+  // An hour still running when it was asked has no point yet (here the provider's point sits at half past): the answer
+  // is not final for it, so it is asked again ten minutes later and then stored.
+  const running = priceServer({ provider: hourlyProvider(() => 0.3, 30 * 60_000) });
+  const recent = item({ direction: "received", hash: hash("f"), createdAt: "2026-12-05T12:18:00Z", amountStroops: "100000000" });
+  await running.api.activityValuesAtTime(OWNER, ADDRESS, [recent], "default", NOW); await running.runAfter();
+  assert.equal((await running.api.activityValuesAtTime(OWNER, ADDRESS, [recent], "default", NOW + 5 * 60_000))!.get("1:sac-0"), null);
+  assert.equal(running.scheduled.length, 0);
+  await running.api.activityValuesAtTime(OWNER, ADDRESS, [recent], "default", NOW + 11 * 60_000); await running.runAfter();
+  assert.equal(running.requests.length, 2);
+  assert.deepEqual((await running.api.activityValuesAtTime(OWNER, ADDRESS, [recent], "default", NOW + 12 * 60_000))!.get("1:sac-0"),
+    { usdUnits: "30000000", source: "market", pricedAt: "2026-12-05T12:00:00.000Z" });
 });
 
 test("[C29] without a CoinGecko key, outside a request, or with Supabase down, nothing is filled and the page still renders", async () => {
-  const miss = [item({ direction: "received", hash: hash("f") })];
+  const miss = [item({ direction: "received", hash: hash("f"), createdAt: "2026-12-05T08:15:00Z" })];
   const keyless = priceServer({ key: null });
   assert.deepEqual([...(await keyless.api.activityValuesAtTime(OWNER, ADDRESS, miss, "default", NOW))!.values()], [null]);
   assert.equal(keyless.scheduled.length, 0, "after PR-19 removes CoinGecko the stored hours are still read, and nothing is fetched");
@@ -464,18 +590,22 @@ test("dark: in off and preview nothing is read, filled or attached, and the rows
 // ---------------------------------------------------------------------------------------------------------------
 // The daily cron, its route and its workflow
 
-test("cron: the last two days every run plus two older incomplete windows, until the readable year is stored", async () => {
+test("cron: the last two days every run plus two older incomplete windows; backlog 0 only once the readable year is stored", async () => {
   const server = priceServer({ provider: hourlyProvider(ms => 0.2 + (ms % 7) / 1e6) });
   const first = await server.api.runMarketPriceHistoryCron(NOW);
-  assert.equal(first.ok, true); assert.equal(first.requested, 3); assert.equal(first.failed, 0); assert.equal(first.backlog, 3);
+  // `backlog` counts every older window still incomplete when the run started (five 90-day windows of an empty year).
+  assert.equal(first.ok, true); assert.equal(first.requested, 3); assert.equal(first.failed, 0); assert.equal(first.backlog, 5);
   const windows = server.requests.map(({ url }) => ({ from: Number(url.searchParams.get("from")) * 1000, to: Number(url.searchParams.get("to")) * 1000 }));
   assert.ok(windows.every(window => window.to - window.from <= MAX_FILL_WINDOW_MS && window.from >= NOW - PROVIDER_HISTORY_MS));
   assert.equal(windows[0].to, NOW - (NOW % 1000)); assert.equal(windows[0].from, hourBucketMs(NOW - 2 * DAY_MS));
   const second = await server.api.runMarketPriceHistoryCron(NOW + DAY_MS);
   const third = await server.api.runMarketPriceHistoryCron(NOW + 2 * DAY_MS);
-  assert.equal(second.backlog, 1); assert.equal(third.backlog, 0);
+  assert.equal(second.backlog, 3); assert.equal(third.backlog, 1);
   const fourth = await server.api.runMarketPriceHistoryCron(NOW + 3 * DAY_MS);
   assert.equal(fourth.requested, 1, "a stored year costs one provider request a day");
+  // The pre-removal check (addendum PR-19): ok with nothing left, and it stays so.
+  assert.equal(fourth.ok, true); assert.equal(fourth.backlog, 0);
+  assert.equal((await server.api.runMarketPriceHistoryCron(NOW + 4 * DAY_MS)).backlog, 0);
   // Stored hours are never rewritten: the first price read for an hour stays.
   const sample = server.db.rows("market_price_history")[0];
   const before = sample.usd;
@@ -532,7 +662,7 @@ test("cron route: CRON_SECRET bearer by name, no query string, no detail leaked,
   assert.equal(thrown.status, 503); assert.doesNotMatch(await thrown.text(), new RegExp(KEY));
 });
 
-test("workflow: daily, no permissions, skips with a notice when the secret is missing, and never prints it", () => {
+test("workflow: daily, no permissions, skips when the secret is missing, fails when the server is not configured, never prints it", () => {
   const workflow = read("../../.github/workflows/market-price-history.yml");
   assert.match(workflow, /schedule:\n\s+- cron: '40 17 \* \* \*'/);
   assert.match(workflow, /\npermissions: \{\}\n/);
@@ -560,9 +690,12 @@ printf '%s' "$FAKE_BODY" > "$out"; printf '%s' "$FAKE_STATUS"
   const missing = run({ CRON_SECRET: "" });
   assert.equal(missing.code, 0); assert.match(missing.output, /::notice::/); assert.equal(calls(), 0);
   const secret = "z".repeat(40);
-  assert.equal(run({ CRON_SECRET: secret, FAKE_STATUS: "503", FAKE_BODY: '{"ok":false,"reason":"not-configured"}' }).code, 0);
+  // The server says it cannot fill (no CRON_SECRET, CoinGecko key or service role there): red, so an empty table is seen.
+  const unconfigured = run({ CRON_SECRET: secret, FAKE_STATUS: "503", FAKE_BODY: '{"ok":false,"reason":"not-configured"}' });
+  assert.notEqual(unconfigured.code, 0); assert.match(unconfigured.output, /::error::.*not configured/);
   assert.notEqual(run({ CRON_SECRET: secret, FAKE_STATUS: "503", FAKE_BODY: '{"ok":false,"failed":3}' }).code, 0);
-  const green = run({ CRON_SECRET: secret, FAKE_STATUS: "200", FAKE_BODY: '{"ok":true,"requested":1}' });
+  const green = run({ CRON_SECRET: secret, FAKE_STATUS: "200", FAKE_BODY: '{"ok":true,"requested":1,"points":48,"failed":0,"backlog":0}' });
+  assert.match(green.output, /::notice::Market price history: 48 hourly points read, backlog 0 older window\(s\) not yet stored/);
   assert.equal(green.code, 0); assert.doesNotMatch(green.output, new RegExp(secret));
   assert.equal(calls(), 3);
 });

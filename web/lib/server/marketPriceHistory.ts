@@ -19,9 +19,9 @@ import type { UsdcRolloutPhase } from "./usdcRollout";
  * every phase, from public CoinGecko prices only.
  *
  * After the flip, addendum PR-19 removes CoinGecko. The read path below needs only Supabase (receipts and the stored
- * hours); the fill needs COINGECKO_DEMO_API_KEY and does nothing without it. So the one-time backfill before removal is
- * `fillMarketPriceHistory` over Salapi's whole Testnet history, after which every historic XLM row is read from the
- * table, and an hour the backfill could not price shows XLM only.
+ * hours); the fill needs COINGECKO_DEMO_API_KEY and does nothing without it. Before removal, the cron must answer
+ * `ok: true, backlog: 0` (every window of the readable year already stored); from then on historic XLM Activity rows
+ * are read from the table, and an hour it could not price shows XLM only. Totals are not priced here ([C22]).
  */
 
 const TABLE = "market_price_history";
@@ -35,10 +35,17 @@ const PROVIDER_TIMEOUT_MS = 8_000;
 const MAX_RESPONSE_BYTES = 1_500_000;
 const UPSERT_CHUNK = 500;
 /**
- * The lazy fill shares the CoinGecko Demo plan (per-minute and monthly credits) with the quote reads: at most one fill a
- * minute per instance (a fill is two bounded requests, so it is over well before the next), at most two windows each,
- * and an hour asked for once waits ten minutes.
+ * The lazy fill shares the CoinGecko Demo plan (per-minute and monthly credits) with the quote reads, and Activity reads
+ * again every 15 s while it is open, so it must never repeat a request for an hour the provider does not have:
+ * - it asks only for the last 48 hours. Older hours belong to the daily cron, which reads the last two days on every run
+ *   and tolerates the odd hour CoinGecko skips;
+ * - a provider answer is final for every hour it fully covered: an hour it skipped is not asked for again;
+ * - an hour still running when asked, or a request that failed, may be asked again after ten minutes;
+ * - at most one fill a minute per instance (a fill is two bounded requests), at most two windows each.
+ * So an hour CoinGecko never has costs at most one request per instance (a cold start included), and none once it is
+ * 48 hours old.
  */
+const LAZY_HORIZON_MS = 48 * HOUR_MS;
 const LAZY_MIN_INTERVAL_MS = 60_000;
 const LAZY_MAX_WINDOWS = 2;
 const LAZY_RETRY_MS = 10 * 60_000;
@@ -51,6 +58,8 @@ const CRON_BACKLOG_WINDOWS = 2;
 /** Each XLM row's dollars at its transaction time, by item id; null when no price from that time is known. */
 export type ActivityValues = Map<string, WalletActivityUsdAtTime | null>;
 export type FillResult = { requested: number; points: number; failed: number };
+/** `backlog`: the older windows of the readable year that were not yet stored when the run started (at most two of them
+ *  are read per run). `ok: true, backlog: 0` means the whole readable year was already stored: the pre-removal check. */
 export type MarketPriceHistoryCronResult =
   | { ok: false; reason: "not-configured" }
   | ({ ok: boolean; backlog: number } & FillResult);
@@ -158,26 +167,39 @@ async function readStoredPrices(admin: Admin, buckets: number[], signal: AbortSi
 }
 
 let lazyLastAt = -Infinity;
+/** Hours asked for, and when: an ask that failed, or found its hour still running, may be repeated after LAZY_RETRY_MS. */
 const lazyTried = new Map<number, number>();
+/** Hours a stored provider answer fully covered: never asked for again (they leave with the 48-hour horizon). */
+const lazyAnswered = new Set<number>();
 
 /**
- * [C29] Fill a page's missing hours after the response is sent (`after()`), never inside the request. Throttled per
- * instance (see LAZY_*), batched into windows of 90 days or less, and a no-op without a CoinGecko key. Returns whether
- * a fill was scheduled. Any failure is swallowed: the rows stay XLM only and the daily cron fills them.
+ * [C29] Fill a page's missing hours of the last 48 hours after the response is sent (`after()`), never inside the
+ * request. Throttled per instance (see LAZY_*), batched into windows of 90 days or less, final for every hour a provider
+ * answer covered, and a no-op without a CoinGecko key. Returns whether a fill was scheduled. Any failure is swallowed:
+ * the rows stay XLM only and the daily cron fills them.
  */
 export function scheduleMarketPriceFill(buckets: readonly number[], nowMs = Date.now()): boolean {
   const key = providerKey();
-  if (!key || !supabaseAdminConfigured() || nowMs - lazyLastAt < LAZY_MIN_INTERVAL_MS) return false;
-  for (const [bucket, at] of lazyTried) if (nowMs - at >= LAZY_RETRY_MS) lazyTried.delete(bucket);
-  const windows = fillWindows(buckets.filter(bucket => !lazyTried.has(bucket)), nowMs, LAZY_MAX_WINDOWS);
+  const horizon = hourBucketMs(nowMs - LAZY_HORIZON_MS);
+  if (!key || !supabaseAdminConfigured() || horizon === null || nowMs - lazyLastAt < LAZY_MIN_INTERVAL_MS) return false;
+  for (const [bucket, at] of lazyTried) if (nowMs - at >= LAZY_RETRY_MS || bucket < horizon) lazyTried.delete(bucket);
+  for (const bucket of lazyAnswered) if (bucket < horizon) lazyAnswered.delete(bucket);
+  const due = buckets.filter(bucket => bucket >= horizon && !lazyTried.has(bucket) && !lazyAnswered.has(bucket));
+  const windows = fillWindows(due, nowMs, LAZY_MAX_WINDOWS);
   if (!windows.length) return false;
   if (lazyTried.size > LAZY_MEMORY) lazyTried.clear();
-  for (const bucket of buckets) if (windows.some(window => bucket >= window.fromMs && bucket < window.toMs)) lazyTried.set(bucket, nowMs);
+  for (const bucket of due) if (windows.some(window => bucket >= window.fromMs && bucket < window.toMs)) lazyTried.set(bucket, nowMs);
   lazyLastAt = nowMs;
   try {
     after(async () => {
-      try { await fillMarketPriceWindows(windows, key); }
-      catch { /* best effort */ }
+      try {
+        await fillMarketPriceWindows(windows, key, window => {
+          // The answer is final for the hours it fully covered, whether it held a point for them or not. An hour still
+          // running at the window's end is not covered, so it may be asked again once it has a point.
+          const { startMs, endMs } = windowHours(window);
+          for (let bucket = startMs; bucket < endMs; bucket += HOUR_MS) lazyAnswered.add(bucket);
+        });
+      } catch { /* best effort */ }
     });
     return true;
   } catch {
@@ -234,26 +256,23 @@ async function storePrices(admin: Admin, buckets: Map<number, string>): Promise<
   return rows.length;
 }
 
-/** Read and store whole windows, one provider request each, one after another (no burst on the shared credits). */
-export async function fillMarketPriceWindows(windows: readonly FillWindow[], key = providerKey()): Promise<FillResult> {
+/**
+ * Read and store whole windows, one provider request each, one after another (no burst on the shared credits).
+ * `answered` is told about each window whose answer was read and stored.
+ */
+export async function fillMarketPriceWindows(windows: readonly FillWindow[], key = providerKey(),
+  answered?: (window: FillWindow) => void): Promise<FillResult> {
   const result: FillResult = { requested: 0, points: 0, failed: 0 };
   if (!key || !supabaseAdminConfigured()) return { ...result, failed: windows.length };
   const admin = createSupabaseAdmin();
   for (const window of windows) {
     result.requested++;
-    try { result.points += await storePrices(admin, bucketProviderPrices(await providerHistory(key, window), window)); }
-    catch { result.failed++; }
+    try {
+      result.points += await storePrices(admin, bucketProviderPrices(await providerHistory(key, window), window));
+      answered?.(window);
+    } catch { result.failed++; }
   }
   return result;
-}
-
-/**
- * Fill every readable hour from `fromMs` to `toMs`, in windows of 90 days or less. For a one-time backfill (addendum
- * PR-19, before CoinGecko is removed): run it over Salapi's Testnet history; stored hours are kept as they are.
- */
-export async function fillMarketPriceHistory(fromMs: number, toMs = Date.now()): Promise<FillResult> {
-  const oldest = (hourBucketMs(toMs - PROVIDER_HISTORY_MS) ?? toMs) + HOUR_MS;
-  return fillMarketPriceWindows(historyWindows(Math.max(fromMs, oldest), toMs));
 }
 
 /** Whether a window's settled hours are already stored. CoinGecko's hourly series skips the odd hour, so a window
@@ -270,6 +289,8 @@ async function windowStored(admin: Admin, window: FillWindow): Promise<boolean> 
 /**
  * The daily cron: the last two days on every run (yesterday's hours settle, today's so far), then the older windows of
  * the readable year, newest first, at most two incomplete ones per run. Public prices only; writes only this table.
+ * Its `backlog` counts every older window that was incomplete when the run started, so `ok: true, backlog: 0` is the
+ * proof that the readable year is stored (the check before addendum PR-19 removes CoinGecko).
  */
 export async function runMarketPriceHistoryCron(nowMs = Date.now()): Promise<MarketPriceHistoryCronResult> {
   const key = providerKey();
@@ -282,8 +303,8 @@ export async function runMarketPriceHistoryCron(nowMs = Date.now()): Promise<Mar
     const stored = await windowStored(admin, window).catch(() => null);
     if (stored === null) unchecked++;
     else if (!stored) {
+      backlog++;
       if (windows.length <= CRON_BACKLOG_WINDOWS) windows.push(window);
-      else backlog++;
     }
   }
   const filled = await fillMarketPriceWindows(windows, key);
