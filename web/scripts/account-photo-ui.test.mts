@@ -35,7 +35,8 @@ function hookHarness({ preview = false, configured = true, initialOwner = ownerI
   const reads: ReturnType<typeof deferred<photoHelpers.AccountPhotoResult>>[] = [];
   const upload = deferred<photoHelpers.AccountPhotoResult>();
   const restore = deferred<photoHelpers.AccountPhotoResult>();
-  const calls = { uploads: [] as { owner: string; data: FormData }[], restores: [] as string[], unsubscribed: 0, reloads: 0 };
+  const remove = deferred<photoHelpers.AccountPhotoResult>();
+  const calls = { uploads: [] as { owner: string; data: FormData }[], restores: [] as string[], removes: [] as string[], unsubscribed: 0, reloads: 0 };
   const listeners = new Map<string, () => void>();
   const reloadTasks = new Map<number, () => void>();
   const location = { pathname: "/settings", reload: () => { calls.reloads++; } };
@@ -75,6 +76,7 @@ function hookHarness({ preview = false, configured = true, initialOwner = ownerI
       if (dependency === "@/app/account-photo-actions") return {
         saveAccountPhoto(owner: string, data: FormData) { calls.uploads.push({ owner, data }); return upload.promise; },
         restoreGooglePhoto(owner: string) { calls.restores.push(owner); return restore.promise; },
+        removePhoto(owner: string) { calls.removes.push(owner); return remove.promise; },
       };
       if (dependency === "@/lib/arisan-availability") return arisanAvailability(true);
       throw new Error(`Unexpected dependency ${dependency}`);
@@ -83,7 +85,7 @@ function hookHarness({ preview = false, configured = true, initialOwner = ownerI
   const render = () => { stateCursor = refCursor = 0; return exports.useAccountPhoto(signOutPending); };
   render(); const cleanup = effect!();
   const runReloads = () => { const tasks = [...reloadTasks.values()]; reloadTasks.clear(); for (const callback of tasks) callback(); };
-  return { render, reads, upload, restore, calls, auth: (event: string, session: AuthSession = event === "SIGNED_OUT" ? null : { user: { id: ownerId } }) => authEvent!(event, session), cleanup, remountEffect: () => effect!(), focus: () => listeners.get("focus")?.(), listeners, reloadTasks, runReloads, location };
+  return { render, reads, upload, restore, remove, calls, auth: (event: string, session: AuthSession = event === "SIGNED_OUT" ? null : { user: { id: ownerId } }) => authEvent!(event, session), cleanup, remountEffect: () => effect!(), focus: () => listeners.get("focus")?.(), listeners, reloadTasks, runReloads, location };
 }
 
 test("hook starts neutral, reads the verified owner, and uploads once even with two immediate clicks", async () => {
@@ -236,6 +238,13 @@ test("restore calls the server-bound owner and changes to Google only after pers
   assert.equal(h.render().profile?.source, "google"); assert.equal(h.render().message, "restored"); h.cleanup?.();
 });
 
+test("Remove photo calls the server-bound owner and shows initials only after persistence confirmation", async () => {
+  const h = hookHarness(); await flush(); h.reads[0].resolve({ ok: true, profile: profile() }); await flush();
+  const removed = h.render().remove(); h.render().remove(); assert.deepEqual(h.calls.removes, [ownerId]); assert.equal(h.render().profile?.source, "google");
+  h.remove.resolve({ ok: true, profile: { ...profile(), photoUrl: null, source: "initials" } }); await removed;
+  assert.equal(h.render().profile?.source, "initials"); assert.equal(h.render().profile?.photoUrl, null); assert.equal(h.render().message, "removed"); h.cleanup?.();
+});
+
 test("unmount cancels stale reads and removes all auth/window listeners", async () => {
   const h = hookHarness(); await flush(); h.cleanup?.(); h.reads[0].resolve({ ok: true, profile: profile() }); await flush();
   assert.equal(h.render().profile, null); assert.equal(h.calls.unsubscribed, 1); assert.equal(h.listeners.size, 0);
@@ -271,8 +280,15 @@ for (const locale of LOCALES) {
     const c = accountPhotoCopy(locale);
     const html = renderToStaticMarkup(React.createElement(exports.default, { photo: { profile: { ...profile(), source: "custom" }, status: "ready", pending: false,
       message: "storage_unavailable", code: null, upload: forbidden, restore: forbidden, reload: forbidden } }));
-    assert.ok(html.includes(c.upload)); assert.ok(html.includes(c.restore)); assert.ok(html.includes(c.storage_unavailable)); assert.ok(!html.includes(c.saved));
-    assert.match(html, /accept="image\/jpeg,image\/png,image\/webp"/); assert.match(html, /role="alert"/);
+    assert.ok(html.includes(c.upload)); assert.ok(html.includes(c.restore)); assert.ok(html.includes(c.remove)); assert.ok(html.includes(c.storage_unavailable)); assert.ok(!html.includes(c.saved));
+    assert.ok(html.includes(c.description.replaceAll("'", "&#x27;"))); assert.match(html, /accept="image\/jpeg,image\/png,image\/webp"/); assert.match(html, /role="alert"/);
+    const render = (source: photoHelpers.AccountPhoto["source"], googlePhotoUrl: string | null) => renderToStaticMarkup(React.createElement(exports.default, { photo: {
+      profile: { ...profile(), source, googlePhotoUrl, photoUrl: source === "initials" ? null : "https://fixture.invalid/p.jpg" }, status: "ready", pending: false,
+      message: null, code: null, upload: forbidden, restore: forbidden, remove: forbidden, reload: forbidden } }));
+    // Google in use: no "Use Google photo"; initials: nothing to remove; no Google photo: nothing to restore.
+    assert.ok(!render("google", profile().googlePhotoUrl).includes(c.restore)); assert.ok(render("google", profile().googlePhotoUrl).includes(c.remove));
+    assert.ok(render("initials", profile().googlePhotoUrl).includes(c.restore)); assert.ok(!render("initials", profile().googlePhotoUrl).includes(c.remove));
+    assert.ok(!render("custom", null).includes(c.restore)); assert.ok(render("custom", null).includes(c.remove));
   });
 }
 

@@ -5,7 +5,6 @@ import { runInNewContext } from "node:vm";
 import ts from "typescript";
 import * as sdk from "@stellar/stellar-sdk";
 import * as photo from "../lib/account-photo.ts";
-import * as details from "../lib/account-details.ts";
 import { XLM_ACTIVITY_ASSET, activityUsdcEquivalent, USDC_ACTIVITY_ASSET } from "../lib/wallet-activity.ts";
 import type { WalletActivityIdentity, WalletActivityItem } from "../lib/wallet-activity.ts";
 import type { MarketPriceResult } from "../lib/market-prices.ts";
@@ -108,7 +107,6 @@ function harness(options: { rows?: { public_key: string; user_id: string }[]; us
       if (dependency === "@/lib/supabase/admin") return { createSupabaseAdmin: () => { if (options.adminThrows) throw Error("Photo database unavailable"); return admin; } };
       if (dependency === "@/lib/supabase/env") return { SUPABASE_URL: "https://project.supabase.co" };
       if (dependency === "@/lib/account-photo") return photo;
-      if (dependency === "@/lib/account-details") return details;
       if (dependency === "./stellar") return { RPC_URL: "https://soroban-testnet.stellar.org", CONTRACTS: { usernameRegistry: "CDDINUQXTF6SHZN2ZJ36IT7P4YOJ3OZN3H6LTYHVCQ35YYO7YTAWM4G3" } };
       throw Error(`Forbidden identity dependency ${dependency}`);
     },
@@ -116,12 +114,15 @@ function harness(options: { rows?: { public_key: string; user_id: string }[]; us
   return { ...exports, calls };
 }
 
-test("transfer review photos require an exact mapped nonanonymous owner's consent, with a public verified handle fallback", async () => {
-  const permitted = harness({ users: { [uid(1)]: user(uid(1), false, { salapi_transfer_preview_photo_consent: true }) } });
-  const identity = await permitted.readTransferWalletIdentity(other);
-  assert.equal(identity?.photoUrl, googleUrl); assert.equal(identity?.handle, "verified_handle");
-  assert.equal(permitted.calls.limit, 2); assert.deepEqual(permitted.calls.auth, [uid(1)]);
-  for (const current of [user(uid(1), true, { salapi_transfer_preview_photo_consent: false }), user(uid(1), false, { salapi_transfer_preview_photo_consent: false }), user(uid(1), false, { salapi_transfer_preview_photo_consent: "true" }), user(uid(2), true, { salapi_transfer_preview_photo_consent: true }), { ...user(uid(1), true, { salapi_transfer_preview_photo_consent: true }), is_anonymous: true }]) {
+test("transfer review shows the exact mapped nonanonymous owner's photo with no consent setting, with a public verified handle fallback", async () => {
+  // Old stored opt-outs are no longer read (owner decision, 4 Dec 2026): the photo shows wherever the person appears.
+  for (const metadata of [{}, { salapi_transfer_preview_photo_consent: false }, { salapi_receipt_photo_consent: false }]) {
+    const permitted = harness({ users: { [uid(1)]: user(uid(1), false, metadata) } });
+    const identity = await permitted.readTransferWalletIdentity(other);
+    assert.equal(identity?.photoUrl, googleUrl); assert.equal(identity?.handle, "verified_handle");
+    assert.equal(permitted.calls.limit, 2); assert.deepEqual(permitted.calls.auth, [uid(1)]);
+  }
+  for (const current of [user(uid(2), true), { ...user(uid(1), true), is_anonymous: true }, user(uid(1), true, { salapi_avatar_hidden: true })]) {
     const h = harness({ users: { [uid(1)]: current } });
     assert.equal((await h.readTransferWalletIdentity(other))?.photoUrl, null); assert.deepEqual(h.calls.sign, []);
   }
@@ -133,21 +134,23 @@ test("transfer review photos require an exact mapped nonanonymous owner's consen
 test("receipt identity is reverse+forward registry verified, never inferred from email or editable nicknames", async () => {
   const h = harness(); const result = await h.readActivityIdentities(address, [item()]);
   assert.equal(result.find(identity => identity.address === other)?.handle, "verified_handle");
-  assert.equal(result.find(identity => identity.address === other)?.photoUrl, null);
+  assert.equal(result.find(identity => identity.address === other)?.photoUrl, googleUrl);
   assert.doesNotMatch(JSON.stringify(result), /nonimaharani|email|user_metadata|identities|user_id/);
   assert.deepEqual(h.calls.registry.filter(call => call.argument === "verified_handle"), [{ method: "resolve", argument: "verified_handle" }]);
   assert.deepEqual(h.calls.sign, []);
 });
 
-test("saved false and malformed photo preferences expose no photo or signed Storage URL", async () => {
+test("saved photo opt-outs are not read, while Remove photo hides both the custom and the Google photo", async () => {
   for (const consent of [undefined, false, "true", 1]) {
     const h = harness({ users: { [uid(1)]: user(uid(1), consent, { salapi_avatar_path: `${uid(1)}/${uid(10)}.jpg` }) } });
     const result = await h.readActivityIdentities(address, [item()]);
-    assert.ok(result.every(identity => identity.photoUrl === null)); assert.deepEqual(h.calls.sign, []);
+    assert.ok(result.find(identity => identity.address === other)?.photoUrl); assert.equal(h.calls.sign.length, 1);
   }
+  const removed = harness({ users: { [uid(1)]: user(uid(1), true, { salapi_avatar_path: `${uid(1)}/${uid(10)}.jpg`, salapi_avatar_hidden: true }) } });
+  assert.ok((await removed.readActivityIdentities(address, [item()])).every(identity => identity.photoUrl === null)); assert.deepEqual(removed.calls.sign, []);
 });
 
-test("default photo sharing covers both confirmed transfer participants and exact recipient review", async () => {
+test("photos cover both confirmed transfer participants and exact recipient review", async () => {
   const sender = user(uid(1)), recipient = user(uid(2));
   delete (sender.user_metadata as Record<string, unknown>).salapi_receipt_photo_consent;
   delete (recipient.user_metadata as Record<string, unknown>).salapi_receipt_photo_consent;
@@ -157,14 +160,14 @@ test("default photo sharing covers both confirmed transfer participants and exac
   assert.equal((await review.readTransferWalletIdentity(other))?.photoUrl, googleUrl);
 });
 
-test("default receipt sharing never overrides an anonymous or non-profile donation grant", async () => {
+test("a receipt photo never overrides an anonymous or non-profile donation grant", async () => {
   const donor = user(); delete (donor.user_metadata as Record<string, unknown>).salapi_receipt_photo_consent;
   const h = harness({ users: { [uid(1)]: donor } });
   assert.ok((await h.readActivityIdentities(address, [item()], new Map())).every(identity => identity.photoUrl === null));
   assert.deepEqual(h.calls.sign, []);
 });
 
-test("consented verified Google account returns only the allowlisted actual photo and public identity", async () => {
+test("a verified Google account returns only the allowlisted actual photo and public identity", async () => {
   const h = harness({ users: { [uid(1)]: user(uid(1), true) } });
   const result = await h.readActivityIdentities(address, [item()]);
   assert.equal(result.find(identity => identity.address === other)?.photoUrl, googleUrl);
@@ -172,7 +175,7 @@ test("consented verified Google account returns only the allowlisted actual phot
   assert.deepEqual(Object.keys(result[1]).sort(), ["address", "handle", "photoUrl"]);
 });
 
-test("consent-bound photo lookup starts without waiting for the optional two-step registry handle", async () => {
+test("the photo lookup starts without waiting for the optional two-step registry handle", async () => {
   let release!: () => void;
   const gate = new Promise<void>(resolve => { release = resolve; });
   const path = `${uid(1)}/${uid(10)}.jpg`;
@@ -201,7 +204,7 @@ test("private custom photo must be owned by the mapped user and signed by config
   }
 });
 
-test("persisted donor photo consent shows Google photo independently of private receipt preference", async () => {
+test("a donation shown by @username shows the Google photo", async () => {
   const h = harness();
   const identities = await h.readActivityIdentities(address, [item()], new Map([[other, uid(1)]]));
   assert.equal(identities[1].photoUrl, googleUrl);
@@ -290,7 +293,7 @@ test("donor registry outages and the shared twelve-second deadline preserve inde
   assert.equal(result[0].handle, "verified_handle");
 });
 
-test("donor photo grants bind the exact account owner and cannot fall back to receipt consent", async () => {
+test("donor photo grants bind the exact account owner and never fall back to a receipt photo", async () => {
   for (const grants of [new Map<string, string>(), new Map([[other, uid(2)]]), new Map([[unrelated, uid(1)]])]) {
     const h = harness({ users: { [uid(1)]: user(uid(1), true) } });
     const identities = await h.readActivityIdentities(address, [item()], grants);
@@ -300,7 +303,7 @@ test("donor photo grants bind the exact account owner and cannot fall back to re
   }
 });
 
-test("consenting donor uses their custom account photo first and Google when Storage is unavailable", async () => {
+test("a named donor uses their custom account photo first and Google when Storage is unavailable", async () => {
   const path = `${uid(1)}/${uid(10)}.jpg`;
   for (const signError of [false, true]) {
     const h = harness({ users: { [uid(1)]: user(uid(1), false, { salapi_avatar_path: path }) }, signError });
@@ -386,10 +389,12 @@ test("a slow photo DB cannot serialize the remaining receipt username verificati
   release(); const result = await pending; assert.equal(result.filter(identity => identity.handle).length, 5);
 });
 
-test("private Arisan photos bind mapped nonanonymous owners and preserve their existing photo consent", async () => {
-  const confirmed = harness({ users: { [uid(1)]: user(uid(1), true) } });
-  assert.equal((await confirmed.readArisanWalletIdentities([other], true))[0].photoUrl, googleUrl);
-  for (const current of [user(uid(1), false), { ...user(uid(1), true), is_anonymous: true }, { ...user(uid(1), true), is_anonymous: undefined }, user(uid(2), true)]) {
+test("private Arisan photos bind mapped nonanonymous owners, with no consent setting", async () => {
+  for (const consent of [true, false]) {
+    const confirmed = harness({ users: { [uid(1)]: user(uid(1), consent) } });
+    assert.equal((await confirmed.readArisanWalletIdentities([other], true))[0].photoUrl, googleUrl);
+  }
+  for (const current of [{ ...user(uid(1), true), is_anonymous: true }, { ...user(uid(1), true), is_anonymous: undefined }, user(uid(2), true)]) {
     const h = harness({ users: { [uid(1)]: current as ReturnType<typeof user> } });
     assert.equal((await h.readArisanWalletIdentities([other], true))[0].photoUrl, null);
     assert.deepEqual(h.calls.sign, []);

@@ -1,14 +1,14 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
-import sharp from "sharp";
 import { isAuthSessionMissingError, type SupabaseClient, type User } from "@supabase/supabase-js";
 import { createSupabaseServer } from "@/lib/supabase/server";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
 import { supabaseConfigured } from "@/lib/supabase/env";
 import { isLocalPreview } from "@/lib/local-preview";
+import { processAccountPhoto } from "@/lib/server/accountPhotoImage";
 import {
-  ACCOUNT_AVATAR_BUCKET, ACCOUNT_AVATAR_METADATA_KEY, ACCOUNT_AVATAR_MAX_BYTES,
-  accountPhotoFileAllowed, accountPhotoSignatureAllowed, googleAccountPhoto, ownedAccountPhotoPath,
+  ACCOUNT_AVATAR_BUCKET, ACCOUNT_AVATAR_HIDDEN_KEY, ACCOUNT_AVATAR_METADATA_KEY,
+  accountPhotoFileAllowed, accountPhotoSource, googleAccountPhoto, ownedAccountPhotoPath,
   type AccountPhoto, type AccountPhotoResult,
 } from "@/lib/account-photo";
 
@@ -30,18 +30,23 @@ async function requestOwner(expectedOwner?: string): Promise<Owner> {
   } catch (error) { return { ok: false, code: isAuthSessionMissingError(error) ? "unauthenticated" : "unavailable" }; }
 }
 
+/** The Google (or initials) profile. After "Remove photo" it is initials, while the Google photo stays offered. */
 function baseProfile(user: User): AccountPhoto {
   const googlePhotoUrl = googleAccountPhoto(user);
+  const shown = user.user_metadata?.[ACCOUNT_AVATAR_HIDDEN_KEY] === true ? null : googlePhotoUrl;
   return { ownerId: user.id, email: typeof user.email === "string" ? user.email.trim() : "",
-    photoUrl: googlePhotoUrl, googlePhotoUrl, source: googlePhotoUrl ? "google" : "initials" };
+    photoUrl: shown, googlePhotoUrl, source: shown ? "google" : "initials" };
 }
 
 async function profileFor(user: User): Promise<AccountPhoto> {
   const profile = baseProfile(user);
-  const rawPath = user.user_metadata?.[ACCOUNT_AVATAR_METADATA_KEY];
-  if (!rawPath) return profile;
-  const path = ownedAccountPhotoPath(rawPath, user.id);
-  if (!path) return { ...profile, warning: "storage_unavailable" };
+  const source = accountPhotoSource(user);
+  if (source.kind !== "custom") {
+    // A saved path that does not belong to this account is reported, never followed.
+    return user.user_metadata?.[ACCOUNT_AVATAR_HIDDEN_KEY] !== true && user.user_metadata?.[ACCOUNT_AVATAR_METADATA_KEY]
+      ? { ...profile, warning: "storage_unavailable" } : profile;
+  }
+  const path = source.path;
   try {
     // Private, server-managed storage. The session and exact owner-prefixed
     // path are verified before privileged storage is accessed.
@@ -71,19 +76,13 @@ export async function uploadAccountPhoto(expectedOwner: string, formData: FormDa
   if (!(formData instanceof FormData)) return { ok: false, code: "invalid_file" };
   const file = formData.get("photo");
   if (!(file instanceof File) || !accountPhotoFileAllowed(file)) return { ok: false, code: "invalid_file" };
-  let image: Buffer;
+  let image: Buffer | null;
   try {
-    // Decode, constrain pixels and re-encode raster data. No SVG, animation,
-    // executable payload or embedded EXIF/GPS metadata is retained.
-    const input = Buffer.from(await file.arrayBuffer());
-    if (!accountPhotoSignatureAllowed(input)) return { ok: false, code: "invalid_file" };
-    const decoder = sharp(input, { limitInputPixels: 16_777_216, failOn: "warning", animated: false });
-    const metadata = await decoder.metadata();
-    if (!metadata.format || !["jpeg", "png", "webp"].includes(metadata.format) || (metadata.pages ?? 1) !== 1)
-      return { ok: false, code: "invalid_file" };
-    image = await decoder.rotate().resize(512, 512, { fit: "cover", withoutEnlargement: true }).jpeg({ quality: 85 }).toBuffer();
-    if (!image.length || image.length > ACCOUNT_AVATAR_MAX_BYTES) return { ok: false, code: "invalid_file" };
-  } catch { return { ok: false, code: "invalid_file" }; }
+    // Decode, constrain pixels and re-encode raster data (lib/server/accountPhotoImage.ts, shared with the admin
+    // script). No SVG, animation, executable payload or embedded EXIF/GPS metadata is retained.
+    image = await processAccountPhoto(Buffer.from(await file.arrayBuffer()));
+  } catch { image = null; }
+  if (!image) return { ok: false, code: "invalid_file" };
 
   const path = `${owner.user.id}/${randomUUID()}.jpg`;
   let updateStarted = false;
@@ -103,8 +102,10 @@ export async function uploadAccountPhoto(expectedOwner: string, formData: FormDa
       return { ok: false, code: "storage_unavailable" };
     }
     updateStarted = true;
-    const saved = await owner.supabase.auth.updateUser({ data: { [ACCOUNT_AVATAR_METADATA_KEY]: path } });
-    if (saved.error || saved.data.user?.id !== owner.user.id || saved.data.user.user_metadata?.[ACCOUNT_AVATAR_METADATA_KEY] !== path) {
+    // A new photo also undoes an earlier "Remove photo".
+    const saved = await owner.supabase.auth.updateUser({ data: { [ACCOUNT_AVATAR_METADATA_KEY]: path, [ACCOUNT_AVATAR_HIDDEN_KEY]: null } });
+    if (saved.error || saved.data.user?.id !== owner.user.id || saved.data.user.user_metadata?.[ACCOUNT_AVATAR_METADATA_KEY] !== path
+      || saved.data.user.user_metadata?.[ACCOUNT_AVATAR_HIDDEN_KEY] === true) {
       // An interrupted Auth response can be ambiguous after persistence. Keep
       // this private object until a verified reload confirms the preference;
       // deleting it here could break a change that did reach the Auth server.
@@ -124,13 +125,34 @@ export async function restoreGoogleAccountPhoto(expectedOwner: string): Promise<
   if (!owner.ok) return owner;
   if (!googleAccountPhoto(owner.user)) return { ok: false, code: "google_unavailable" };
   try {
-    const saved = await owner.supabase.auth.updateUser({ data: { [ACCOUNT_AVATAR_METADATA_KEY]: null } });
-    if (saved.error || saved.data.user?.id !== owner.user.id || saved.data.user.user_metadata?.[ACCOUNT_AVATAR_METADATA_KEY])
+    const saved = await owner.supabase.auth.updateUser({ data: { [ACCOUNT_AVATAR_METADATA_KEY]: null, [ACCOUNT_AVATAR_HIDDEN_KEY]: null } });
+    if (saved.error || saved.data.user?.id !== owner.user.id || saved.data.user.user_metadata?.[ACCOUNT_AVATAR_METADATA_KEY]
+      || saved.data.user.user_metadata?.[ACCOUNT_AVATAR_HIDDEN_KEY] === true)
       return { ok: false, code: "save_failed" };
-    const previous = ownedAccountPhotoPath(owner.user.user_metadata?.[ACCOUNT_AVATAR_METADATA_KEY], owner.user.id);
-    if (previous) {
-      try { await removeOwnedPhoto(createSupabaseAdmin(), previous); } catch { /* Private orphan cleanup is best effort. */ }
-    }
+    await removePreviousPhoto(owner.user);
+    return { ok: true, profile: baseProfile(saved.data.user) };
+  } catch { return { ok: false, code: "save_failed" }; }
+}
+
+async function removePreviousPhoto(user: User) {
+  const previous = ownedAccountPhotoPath(user.user_metadata?.[ACCOUNT_AVATAR_METADATA_KEY], user.id);
+  if (previous) {
+    try { await removeOwnedPhoto(createSupabaseAdmin(), previous); } catch { /* Private orphan cleanup is best effort. */ }
+  }
+}
+
+/** "Remove photo": the account shows initials to everyone, even when it has a Google photo. The custom file is
+ *  deleted after the change is confirmed; a later upload or "Use Google photo" brings a photo back. */
+export async function removeAccountPhoto(expectedOwner: string): Promise<AccountPhotoResult> {
+  if (typeof expectedOwner !== "string" || !expectedOwner) return { ok: false, code: "account_changed" };
+  const owner = await requestOwner(expectedOwner);
+  if (!owner.ok) return owner;
+  try {
+    const saved = await owner.supabase.auth.updateUser({ data: { [ACCOUNT_AVATAR_METADATA_KEY]: null, [ACCOUNT_AVATAR_HIDDEN_KEY]: true } });
+    if (saved.error || saved.data.user?.id !== owner.user.id || saved.data.user.user_metadata?.[ACCOUNT_AVATAR_METADATA_KEY]
+      || saved.data.user.user_metadata?.[ACCOUNT_AVATAR_HIDDEN_KEY] !== true)
+      return { ok: false, code: "save_failed" };
+    await removePreviousPhoto(owner.user);
     return { ok: true, profile: baseProfile(saved.data.user) };
   } catch { return { ok: false, code: "save_failed" }; }
 }

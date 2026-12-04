@@ -12,7 +12,7 @@ export function ArisanMemberAvatar({ address, identity, previewLabel, size = 30 
   const photo = identity?.address === address ? identity.photoUrl : null;
   const name = arisanMemberName(address, identity, previewLabel).replace(/^@/, "");
   if (!photo || photo === failedUrl) return <Avatar name={name} size={size} />;
-  // The server returns only consented, owner-bound, allowlisted account photos.
+  // The server returns only owner-bound, allowlisted account photos.
   // eslint-disable-next-line @next/next/no-img-element
   return <img className={styles.avatar} src={photo} width={size} height={size} alt={`${name} profile photo`} loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={() => setFailedUrl(photo)} />;
 }

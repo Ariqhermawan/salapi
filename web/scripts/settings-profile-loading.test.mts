@@ -497,7 +497,7 @@ test("rejected identity lookup leaves an explicit error and no Claim action", as
   assert.equal(h.snapshot().loadError, "usernameLoad");
 });
 
-test("username outage still permits the actual Account Details route for photo editing and privacy opt-out", async () => {
+test("username outage still permits the actual Account Details route, and photo editing opens from the You avatar", async () => {
   const h = harness(); h.render(); h.mount();
   h.identity.resolve({ ok: false });
   h.auth.resolve({ data: { user: { email: "fixture@example.invalid" } } });
@@ -505,7 +505,9 @@ test("username outage still permits the actual Account Details route for photo e
   await flush(); const html = h.render();
   profileState(html, "error"); assertNoDefaultIdentity(html);
   h.openAccountDetails(); assert.deepEqual(h.routes, ["/you/account"]);
-  assert.doesNotMatch(source, /<AccountPhotoEditor\b|import AccountPhotoEditor/);
+  // The photo sheet opens from the avatar button (edit badge) once the verified account photo is loaded.
+  assert.match(source, /<AccountPhotoEditor photo=\{photo\} name=\{avatarName\} \/>/);
+  assert.match(source, /aria-label=\{accountPhotoCopy\(locale\)\.edit\}/);
 });
 
 test("wallet failure does not overwrite a verified username or restore generic profile", async () => {

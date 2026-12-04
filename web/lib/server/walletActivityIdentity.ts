@@ -2,8 +2,7 @@ import "server-only";
 import { Account, Address, BASE_FEE, Contract, nativeToScVal, Networks, rpc, scValToNative, StrKey, TransactionBuilder, xdr } from "@stellar/stellar-sdk";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
 import { SUPABASE_URL } from "@/lib/supabase/env";
-import { ACCOUNT_AVATAR_BUCKET, ACCOUNT_AVATAR_METADATA_KEY, googleAccountPhoto, ownedAccountPhotoPath } from "@/lib/account-photo";
-import { accountPhotoSharingEnabled, RECEIPT_PHOTO_CONSENT, TRANSFER_PREVIEW_PHOTO_CONSENT } from "@/lib/account-details";
+import { ACCOUNT_AVATAR_BUCKET, accountPhotoSource } from "@/lib/account-photo";
 import { CONTRACTS, RPC_URL } from "./stellar";
 import type { WalletActivityIdentity, WalletActivityItem } from "../wallet-activity";
 
@@ -103,11 +102,12 @@ function safeSignedPhoto(value: unknown, path: string): string | null {
   } catch { return null; }
 }
 
-/** Called only for confirmed receipt participants. Donation photo grants must
- * come from validated, persisted nonanonymous public-profile opt-ins, never
- * request input. Each grant binds the wallet to its consenting account owner.
- * Without donation grants, the private receipt photo preference still applies.
- * Optional identity failure cannot hide a confirmed financial movement.
+/** Called only for confirmed receipt participants. An account's photo is shown
+ * wherever that person appears to others (owner decision, 4 Dec 2026), except a
+ * donor list: there a photo needs a validated, persisted nonanonymous display
+ * row (never request input), each binding the wallet to its account owner, so
+ * an Anonymous donor never gets a face. Optional identity failure cannot hide a
+ * confirmed financial movement.
  */
 export async function readActivityIdentities(viewer: string, items: WalletActivityItem[], donationPhotoOwners?: ReadonlyMap<string, string>): Promise<WalletActivityIdentity[]> {
   if (!validAddress(viewer)) return [];
@@ -116,8 +116,7 @@ export async function readActivityIdentities(viewer: string, items: WalletActivi
 }
 
 /** Addresses must be derived from a validated contract membership read, never
- * caller input. Private receipt photos are available only to a verified member
- * of that room, and each photo still requires its owner's existing consent.
+ * caller input. Member photos are read only for a verified member of that room.
  */
 export async function readArisanWalletIdentities(addresses: readonly string[], allowPhotos: boolean): Promise<WalletActivityIdentity[]> {
   if (addresses.length > 20 || addresses.some(address => !validAddress(address)) || new Set(addresses).size !== addresses.length) return [];
@@ -130,10 +129,10 @@ export async function readArisanWalletIdentities(addresses: readonly string[], a
  */
 export async function readTransferWalletIdentity(address: string): Promise<WalletActivityIdentity | null> {
   if (!validAddress(address)) return null;
-  return (await readVerifiedIdentities([address], 1, true, undefined, true, true, true))[0] ?? null;
+  return (await readVerifiedIdentities([address], 1, true, undefined, true, true))[0] ?? null;
 }
 
-async function readVerifiedIdentities(addresses: string[], limit: number, allowPhotos: boolean, donationPhotoOwners?: ReadonlyMap<string, string>, nonanonymousOwners = false, publicFallbackOnPhotoFailure = false, previewPhotos = false): Promise<WalletActivityIdentity[]> {
+async function readVerifiedIdentities(addresses: string[], limit: number, allowPhotos: boolean, donationPhotoOwners?: ReadonlyMap<string, string>, nonanonymousOwners = false, publicFallbackOnPhotoFailure = false): Promise<WalletActivityIdentity[]> {
   const result = addresses.map(address => ({ address, handle: null, photoUrl: null } as WalletActivityIdentity));
   const deadline = Date.now() + (donationPhotoOwners !== undefined ? DONATION_IDENTITY_DEADLINE_MS : DEADLINE_MS);
   const owners = new Map<string, string>();
@@ -184,17 +183,17 @@ async function readVerifiedIdentities(addresses: string[], limit: number, allowP
           const user = data.user;
           if (error || !user || user.id !== ownerId || Date.now() >= deadline) return;
           if (nonanonymousOwners && user.is_anonymous !== false) return;
-          const photoAllowed = donationPhotoOwners !== undefined
-            ? donationPhotoOwners.get(identity.address) === ownerId
-            : accountPhotoSharingEnabled(user.user_metadata, previewPhotos ? TRANSFER_PREVIEW_PHOTO_CONSENT : RECEIPT_PHOTO_CONSENT);
-          if (!photoAllowed) return;
-          const path = ownedAccountPhotoPath(user.user_metadata?.[ACCOUNT_AVATAR_METADATA_KEY], ownerId);
-          if (path) {
-            const signed = await beforeDeadline(admin.storage.from(ACCOUNT_AVATAR_BUCKET).createSignedUrl(path, 300), deadline);
-            if (!signed.error) identity.photoUrl = safeSignedPhoto(signed.data?.signedUrl, path);
+          // A donor list shows a face only for a donation shown by @username; an Anonymous donor never gets one.
+          if (donationPhotoOwners !== undefined && donationPhotoOwners.get(identity.address) !== ownerId) return;
+          // The custom photo, else the Google photo; "Remove photo" means initials (lib/account-photo.ts).
+          const source = accountPhotoSource(user);
+          if (source.kind === "initials") return;
+          if (source.kind === "custom") {
+            const signed = await beforeDeadline(admin.storage.from(ACCOUNT_AVATAR_BUCKET).createSignedUrl(source.path, 300), deadline);
+            if (!signed.error) identity.photoUrl = safeSignedPhoto(signed.data?.signedUrl, source.path);
           }
-          identity.photoUrl ??= googleAccountPhoto(user);
-        } catch { /* No consent/readable photo means initials, never a fake face. */ }
+          identity.photoUrl ??= source.kind === "custom" ? source.google : source.url;
+        } catch { /* No readable photo means initials, never a fake face. */ }
     });
   })();
   // Separate bounded queues: a slow photo service cannot hold up registry
