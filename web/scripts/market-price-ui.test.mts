@@ -186,11 +186,28 @@ test("a quote is renewed shortly before it would be labelled stale, not a minute
   assert.equal(h.requests.length, 3, "Hidden tabs do not renew, even when the fresh quote is due");
   h.unmount();
 
+  // An already stale quote keeps being asked for (the server bounds what that costs upstream), not left for the poll.
   const stale = mountProvider(); stale.start(); stale.resolve(0, quote(stale.now() - 130_000)); await stale.flush();
   assert.equal(stale.value().prices.status, "stale");
-  stale.advance(30_000); stale.tick(1000);
-  assert.equal(stale.requests.length, 1, "An already stale quote waits for the minute's poll or a manual refresh");
+  stale.advance(9_000); stale.tick(1000); assert.equal(stale.requests.length, 1, "At most one request per 10 s while stale");
+  stale.advance(1_000); stale.tick(1000); assert.equal(stale.requests.length, 2, "A stale quote is renewed within 10 s");
+  assert.equal(stale.requests[1].url, "/api/market-prices", "Automatic renewal never spends the manual uncached read");
+  stale.resolve(1, quote(stale.now() - 20_000)); await stale.flush(); assert.equal(stale.value().prices.status, "fresh");
   stale.unmount();
+
+  // The same after a failed request, but never from a hidden tab and never once the quote has expired.
+  const failed = mountProvider(); failed.start(); failed.resolve(0, quote(failed.now())); await failed.flush();
+  failed.tick(QUOTE_REFRESH_MS); failed.reject(1); await failed.flush(); assert.equal(failed.value().prices.status, "stale");
+  failed.advance(10_000); failed.tick(1000); assert.equal(failed.requests.length, 3, "A failed refresh is retried within 10 s");
+  failed.reject(2); await failed.flush(); assert.equal(failed.value().prices.status, "stale");
+  failed.visibility(true); failed.advance(10_000); failed.tick(1000);
+  assert.equal(failed.requests.length, 3, "Hidden tabs do not renew a stale quote");
+  failed.advance(300_000); failed.tick(1000); assert.equal(failed.value().prices.status, "unavailable");
+  failed.visibility(false); assert.equal(failed.requests.length, 4, "Showing the tab asks once, as before");
+  failed.resolve(3, unavailable); await failed.flush(); assert.equal(failed.value().prices.status, "unavailable");
+  failed.advance(10_000); failed.tick(1000);
+  assert.equal(failed.requests.length, 4, "An unavailable quote waits for the minute's poll or a manual refresh");
+  failed.unmount();
 });
 
 test("unavailable provider never produces a fake zero and aborted unmount discards late response", async () => {
