@@ -9,6 +9,7 @@ import { isLocalPreview } from "@/lib/local-preview";
 import { causeCampaignV1Id, CONTRACTS, readContract, sc } from "@/lib/server/stellar";
 import { readPublishedCauseV1CatalogMetadata, readPublishedCauseV1Metadata } from "@/lib/server/causeV1Drafts";
 import { readCauseV1Trending } from "@/lib/server/causeV1Trending";
+import { memoizeSuccess } from "@/lib/server/memoize-success";
 
 const PAGE_SIZE = 20;
 
@@ -25,7 +26,14 @@ export function causeV1Id(value: unknown, allowZero = false): bigint {
   return id;
 }
 
-export async function verifiedCauseV1Deployment(): Promise<string> {
+/** Version and token are fixed for a contract ID; verified once a minute per instance. */
+const verifiedCauseV1DeploymentRead = memoizeSuccess(readVerifiedCauseV1Deployment, 60_000);
+
+export function verifiedCauseV1Deployment(): Promise<string> {
+  return verifiedCauseV1DeploymentRead();
+}
+
+async function readVerifiedCauseV1Deployment(): Promise<string> {
   const contractId = causeCampaignV1Id();
   if (!contractId || !StrKey.isValidContract(contractId)) throw new Error("Cause v1 is not configured.");
   const [version, token] = await Promise.all([

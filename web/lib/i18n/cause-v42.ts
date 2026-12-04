@@ -65,6 +65,7 @@ export const CAUSE_V42_COPY = {
   "Proof hash": ["Hash ng patunay", "Hash bukti", "Mã băm bằng chứng"],
   "The proof is anchored on Stellar and its public image is syncing.": ["Nakatala sa Stellar ang patunay at sini-sync pa ang pampublikong larawan nito.", "Bukti tercatat di Stellar dan gambar publiknya sedang disinkronkan.", "Bằng chứng đã được ghi trên Stellar và ảnh công khai đang đồng bộ."],
   "Loading proof…": ["Nilo-load ang patunay…", "Memuat bukti…", "Đang tải bằng chứng…"],
+  "Loading activity…": ["Nilo-load ang aktibidad…", "Memuat aktivitas…", "Đang tải hoạt động…"],
   "Funds released": ["Nailabas ang pondo", "Dana dicairkan", "Đã giải ngân"],
   "Donors approved this proof": ["Inaprubahan ng mga donor ang patunay na ito", "Donatur menyetujui bukti ini", "Nhà hảo tâm đã duyệt bằng chứng này"],
   "Rate this cause": ["I-rate ang fundraiser na ito", "Nilai galang dana ini", "Đánh giá mục đích này"],

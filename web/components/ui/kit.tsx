@@ -119,7 +119,10 @@ export function Row({ leading, title, sub, trailing, onClick, divider = true, st
 export type Tab = { id: string; label: string; icon: (p?: { size?: number; c?: string; active?: boolean }) => ReactNode; fab?: boolean };
 export function TabBar({ active = "home", items, onNav, onPrefetch }: { active?: string; items: Tab[]; onNav?: (id: string) => void; onPrefetch?: (id: string) => void }) {
   return (
-    <nav aria-label="Main navigation" className="sl-tabbar" style={{ gridTemplateColumns: `repeat(${items.length},minmax(0,1fr))` }}>
+    <nav aria-label="Main navigation" className="sl-tabbar"
+      /* The centre (+) column is at least as wide as its one-line word and the other tabs share what is left, as in the
+         source (`.tab-campaign` keeps its content width while `.tab:not(.tab-campaign)` may shrink). */
+      style={{ gridTemplateColumns: items.map(it => it.fab ? "minmax(max-content,1fr)" : "minmax(0,1fr)").join(" ") }}>
       {items.map((it) => {
         const isActive = it.id === active;
         const prefetch = () => onPrefetch?.(it.id);

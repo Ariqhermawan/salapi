@@ -140,9 +140,23 @@
   if (frame && appPage) {
     frame.addEventListener("load", watchFrame);
     // One load, at the screen the address names (the HTML carries no src, so nothing is loaded and then cancelled).
+    // The veil lifts as soon as the app's own screen is drawn inside the frame (its styled shell: the scroll area with
+    // the app's CSS applied), not at the frame's \`load\`, which waits for every script and image of the app (seconds
+    // on a slow phone). From there the app shows its own loading: its sections shimmer until their data arrives.
     frameReady = new Promise((resolve) => {
-      frame.addEventListener("load", resolve, { once: true });
+      let done = false;
+      const finish = () => { if (!done) { done = true; resolve(); } };
+      frame.addEventListener("load", finish, { once: true });
+      const drawn = () => {
+        try {
+          const doc = frame.contentDocument;
+          const main = doc && doc.location.href !== "about:blank" ? doc.getElementById("app-content") : null;
+          return !!main && doc.defaultView.getComputedStyle(main).overflowY === "auto";
+        } catch { return false; }
+      };
+      const watch = () => { if (done) return; if (drawn()) finish(); else setTimeout(watch, 50); };
       frame.src = appRouteFromHash();
+      watch();
     });
     // A screen change the history hooks miss (the app may replace them after load) is still caught within a second.
     setInterval(() => { if (!document.hidden) followFrame(); }, 1000);
@@ -199,7 +213,7 @@
     });
     statsRow.dataset.state = shown ? "ready" : "off";
   }
-  const statsReady = !statsRow || appPage ? Promise.resolve() : fetch("/api/public/landing-stats", {
+  if (statsRow && !appPage) fetch("/api/public/landing-stats", {
     headers: { Accept: "application/json" }, credentials: "omit", signal: AbortSignal.timeout?.(8000),
   }).then((response) => (response.ok ? response.json() : null)).then((body) => {
     stats = body?.ok === true && body.stats && typeof body.stats === "object" ? body.stats : {};
@@ -280,9 +294,10 @@
       rest();
     });
   }
+  // The veil waits for what the hero draws (fonts, artwork), not for the Testnet figures: those fill their own row,
+  // shimmering in place until /api/public/landing-stats answers, so a slow count never holds the whole page.
   const heroReady = Promise.all([
     document.fonts?.ready ?? Promise.resolve(),
-    statsReady,
     decoded("/landing/assets/heart-art-line.png"),
     ...(window.matchMedia("(min-width: 640px)").matches ? [decoded("/landing/assets/hand-blue.webp")] : []),
   ]);

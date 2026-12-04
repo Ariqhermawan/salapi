@@ -257,15 +257,15 @@ export default function PrototypeHomeScreen({ liveData }: { liveData?: Prototype
   // A guest signs in with Google right on the card when GIS is configured; otherwise (and where GIS cannot run)
   // the card links to Sign in, as before.
   const googleSignIn = liveData?.guest ? googleSignInConfig() : null;
-  const guestSignIn = <Link href={`/signin?next=${encodeURIComponent("/app")}`}><RiGoogleFill size={16} aria-hidden="true" />{copy("Sign in with Google")}</Link>;
+  const guestSignIn = <Link prefetch={false} href={`/signin?next=${encodeURIComponent("/app")}`}><RiGoogleFill size={16} aria-hidden="true" />{copy("Sign in with Google")}</Link>;
 
   return <div ref={homeRef} className={`${styles.home}${liveData ? ` ${styles.liveHome}` : ""}`} data-fit="full" data-testid={liveData ? "home-dashboard" : "prototype-home"}>
     <header className={styles.greeting}>
       {/* The mark is a picture, not a control (source `Home08`). */}
       <span className={styles.mark}><Image src="/salapi-mark-prototype.svg" alt="Salapi" width={28} height={28} priority /></span>
       <div className={styles.greetingTitle}><h1 ref={greetingRef} title={greeting}>{greeting}</h1></div>
-      <Link href="/learn" className={styles.round} aria-label={copy("Help")}><RiQuestionLine size={24} aria-hidden="true" /></Link>
-      <Link href="/notifications" className={`${styles.round} ${newNotification ? styles.hasNotification : ""}`} aria-label={copy("Notifications")}>
+      <Link prefetch={false} href="/learn" className={styles.round} aria-label={copy("Help")}><RiQuestionLine size={24} aria-hidden="true" /></Link>
+      <Link prefetch={false} href="/notifications" className={`${styles.round} ${newNotification ? styles.hasNotification : ""}`} aria-label={copy("Notifications")}>
         <RiNotification3Line size={24} aria-hidden="true" />{newNotification && <span className={styles.notificationDot} aria-hidden="true" />}
       </Link>
     </header>
@@ -287,10 +287,10 @@ export default function PrototypeHomeScreen({ liveData }: { liveData?: Prototype
               {currency}<RiArrowDownSLine size={18} aria-hidden="true" />
             </button>
           </div>
-          <Link href="/you/security" className={styles.priceLine}>{copy("Hidden. Show it in Security")}</Link>
+          <Link prefetch={false} href="/you/security" className={styles.priceLine}>{copy("Hidden. Show it in Security")}</Link>
         </> :
           liveData.walletError ? <div role="status"><button type="button" className={styles.walletRetry} onClick={liveData.onRetryWallet}>{liveData.walletError} {copy("Retry")}</button></div> :
-            liveData.walletLoading ? <div className={styles.balanceLoading} role="status" aria-label={entry("Loading wallet balance")}><span className={styles.balanceSkeleton} aria-hidden="true" /></div> :
+            liveData.walletLoading ? <div className={styles.balanceLoading} role="status" aria-busy="true" aria-label={entry("Loading wallet balance")}><span className={styles.balanceSkeleton} aria-hidden="true" /></div> :
               !walletHasBalance || walletStroops === null ? <p className={styles.liveBalanceState} role="status">{copy("Your wallet balance is unavailable.")}</p> : <>
                 <div className={styles.balanceAmount} data-native-stroops={walletStroops.toString()}>
                   <strong data-home-balance data-balance-currency={currency} aria-live="polite">
@@ -337,7 +337,7 @@ export default function PrototypeHomeScreen({ liveData }: { liveData?: Prototype
           <div className={styles.tickerTrack}>
             {[...causes, ...causes].flatMap((cause, index) => DONORS.map((donor, donorIndex) => {
               const copy = index >= causes.length;
-              return <Link key={`${index}-${cause.id}-${donorIndex}`} href={`/cause/${cause.id}`} className={styles.tickerItem} aria-hidden={copy || undefined} tabIndex={copy ? -1 : undefined}>
+              return <Link prefetch={false} key={`${index}-${cause.id}-${donorIndex}`} href={`/cause/${cause.id}`} className={styles.tickerItem} aria-hidden={copy || undefined} tabIndex={copy ? -1 : undefined}>
                 <strong>{donor.handle}</strong><span>gave</span><strong>{donor.amount}</strong><span>to</span><span>{cause.id === "bantayan" ? "Bantayan Island school roofs" : cause.id === "mei" ? "Ate Mei needs dialysis" : cause.id === "jakarta-kitchen" ? "North Jakarta community kitchen" : cause.id === "bohol-library" ? "Barangay library in Bohol" : cause.title}</span>
               </Link>;
             }))}
@@ -349,20 +349,20 @@ export default function PrototypeHomeScreen({ liveData }: { liveData?: Prototype
       unavailable={liveData.catalog.status === "unavailable"} onRetry={liveData.onRetryCatalog} /> : <section className={styles.causes} aria-labelledby="prototype-home-causes">
       <div className={styles.sectionHeading}>
         <h2 id="prototype-home-causes">{copy("Causes")}</h2>
-        <Link href="/causes">{copy("See all")}</Link>
+        <Link prefetch={false} href="/causes">{copy("See all")}</Link>
       </div>
       {causesLayout === "b" ? <div className={styles.causeLayoutB} aria-label="Featured cause and more causes">
-        {causes.slice(0, 3).map((cause, index) => index === 0 ? <Link key={cause.id} href={`/cause/${cause.id}`} className={styles.featuredCause}>
+        {causes.slice(0, 3).map((cause, index) => index === 0 ? <Link prefetch={false} key={cause.id} href={`/cause/${cause.id}`} className={styles.featuredCause}>
           <span className={styles.featuredPhoto}>{cause.image ? <Image src={cause.image} alt="" fill sizes="150px" /> : <span className={styles.coverFallback}>♡</span>}{index === 0 && <span className={styles.ribbon}>FEATURED</span>}</span>
           <span className={styles.featuredBody}><strong>{cause.title}</strong><span className={styles.featuredProgress}><i style={{ width: `${Math.min(100, Math.round(cause.raised / cause.target * 100))}%` }} /></span><span className={styles.featuredMoney}>≈ {USD(cause.raised)} USDC</span><small>raised of {USD(cause.target)}</small></span>
         </Link> : null)}
-        <div className={styles.featuredList}>{causes.slice(1, 3).map(cause => <Link key={cause.id} href={`/cause/${cause.id}`} className={styles.featuredRow}>
+        <div className={styles.featuredList}>{causes.slice(1, 3).map(cause => <Link prefetch={false} key={cause.id} href={`/cause/${cause.id}`} className={styles.featuredRow}>
           {cause.image ? <Image src={cause.image} alt="" width={32} height={32} /> : <span className={styles.rowFallback}>♡</span>}
           <span><strong>{cause.title}</strong><i><b style={{ width: `${Math.min(100, Math.round(cause.raised / cause.target * 100))}%` }} /></i></span>
           <small>{Math.round(cause.raised / cause.target * 100)}%</small>
         </Link>)}</div>
       </div> : causesLayout === "c" ? <div className={styles.causeLayoutC} aria-label="Causes grid">
-        {causes.slice(0, 4).map((cause, index) => <Link key={cause.id} href={`/cause/${cause.id}`} className={styles.causeTile} data-featured={index === 0 || undefined}>
+        {causes.slice(0, 4).map((cause, index) => <Link prefetch={false} key={cause.id} href={`/cause/${cause.id}`} className={styles.causeTile} data-featured={index === 0 || undefined}>
           {cause.image ? <Image src={cause.image} alt="" fill sizes="156px" /> : <span className={styles.coverFallback}>♡</span>}
           <span className={styles.causeTileShade} />{index === 0 ? <span className={styles.ribbon}>FEATURED</span> : null}
           <span className={styles.causeTileCopy}><strong>{cause.title}</strong><span><i><b style={{ width: `${Math.min(100, Math.round(cause.raised / cause.target * 100))}%` }} /></i><small>{Math.round(cause.raised / cause.target * 100)}%</small></span></span>
@@ -376,11 +376,11 @@ export default function PrototypeHomeScreen({ liveData }: { liveData?: Prototype
       {arisanClosed ? <button type="button" className={styles.tile} data-coming-soon data-testid="arisan-coming-soon" aria-disabled="true" onClick={showArisanComingSoon}>
         <Image src="/illustrations/tile-arisan.png" alt="" width={44} height={32} />
         <strong>{copy("Arisan")}</strong><span>{copy("Coming soon")}</span>
-      </button> : <Link href="/vaults" className={styles.tile}>
+      </button> : <Link prefetch={false} href="/vaults" className={styles.tile}>
         <Image src="/illustrations/tile-arisan.png" alt="" width={44} height={32} />
         <strong>{copy("Arisan")}</strong>
       </Link>}
-      <Link href="/vault" className={styles.tile}>
+      <Link prefetch={false} href="/vault" className={styles.tile}>
         <span className={styles.vaultPig} aria-hidden="true"><img src="/prototype-ui/disaster-vault-funded.webp" alt="" /></span>
         <strong>{copy("Disaster Vault")}</strong><span>{liveData ? <HomeVaultValue balance={liveData.vaultBalanceStroops} loading={liveData.vaultLoading} fallback={copy("View vault")} /> : "$1,284.20"}</span>
       </Link>
@@ -443,14 +443,18 @@ function Action({ href, label, children, disabled = false }: { href: string; lab
   const content = <><span>{children}</span>{label}</>;
   return disabled
     ? <button type="button" className={styles.action} aria-label={label} disabled>{content}</button>
-    : <Link href={href} className={styles.action} aria-label={label}>{content}</Link>;
+    : <Link prefetch={false} href={href} className={styles.action} aria-label={label}>{content}</Link>;
 }
 
 function HomeVaultValue({ balance, loading, fallback }: { balance: string | null; loading: boolean; fallback: string }) {
   const { locale } = useT();
   const { prices } = useMarketPrices();
   const value = balance === null ? null : formatMarketValue(balance, prices, locale);
-  return <>{loading ? fallback : value ? `≈ ${value}` : fallback}</>;
+  // While the pool is read, the figure's own place shimmers; a figure that cannot be read becomes the plain link text.
+  if (loading) return <span className={styles.tileValueLoading} role="status" aria-busy="true" data-home-vault-loading>
+    <span className="sr-only">{entryCopy(locale, "Loading vault balance")}</span><span className={`${styles.tileValueSkeleton} sl-skel`} aria-hidden="true" />
+  </span>;
+  return <>{value ? `≈ ${value}` : fallback}</>;
 }
 
 function CauseCard({ cause, featured }: { cause: PrototypeCause; featured: boolean }) {
@@ -458,7 +462,7 @@ function CauseCard({ cause, featured }: { cause: PrototypeCause; featured: boole
   const category = cause.category;
   const raised = USD(cause.raised);
   const target = USD(cause.target);
-  return <Link href={`/cause/${cause.id}`} className={styles.causeCard} aria-label={`${category} ${featured ? "Featured " : ""}${cause.title} ${progress}% of goal, ${raised} USDC raised of ${target}`} data-featured={featured || undefined}>
+  return <Link prefetch={false} href={`/cause/${cause.id}`} className={styles.causeCard} aria-label={`${category} ${featured ? "Featured " : ""}${cause.title} ${progress}% of goal, ${raised} USDC raised of ${target}`} data-featured={featured || undefined}>
     <span className={styles.cover}>
       {cause.image ? <Image src={cause.image} alt="" fill sizes="156px" /> : <span className={styles.coverFallback} aria-hidden="true">♡</span>}
       <span className={styles.category}>{category}</span>

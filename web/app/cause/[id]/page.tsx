@@ -9,6 +9,7 @@ import { publicCauseV1PublishedDetail } from "@/lib/server/causeCampaignV1";
 import { publicCauseV2Detail, publicCauseV2Display } from "@/lib/server/causeCampaignV2";
 import { getMarketPrices } from "@/lib/server/marketPrices";
 import { publicCauseV2Activity } from "@/lib/server/causeV2Activity";
+import { CAUSE_V2_ACTIVITY_EMPTY } from "@/lib/cause-v2-activity";
 import { causeV2HarnessDetail } from "@/lib/server/e2eHarness";
 import CauseV1DetailScreen from "@/components/screens/CauseV1DetailScreen";
 import CauseV2DetailScreen from "@/components/screens/CauseV2DetailScreen";
@@ -43,8 +44,10 @@ export default async function CauseAliasPage({ params, searchParams }: { params:
     const result = await readCauseV2(id.slice(3));
     if (!result.ok) notFound();
     const harness = causeV2HarnessDetail(id.slice(3));
-    const [display, market, activity] = await Promise.all([harness ? harness.display : publicCauseV2Display(result.campaign, result.contractId), getMarketPrices(),
-      publicCauseV2Activity(result.contractId, result.campaign)]);
+    // Activity (donations and organizer updates) streams in after the page: its section shimmers meanwhile, and the
+    // cover, story and figures do not wait for it.
+    const activity = publicCauseV2Activity(result.contractId, result.campaign).catch(() => CAUSE_V2_ACTIVITY_EMPTY);
+    const [display, market] = await Promise.all([harness ? harness.display : publicCauseV2Display(result.campaign, result.contractId), getMarketPrices()]);
     const initialTab = tab === "proof" ? "Proof" : tab === "activity" ? "Activity" : tab === "reviews" ? "Reviews" : "Story";
     return <CauseV2DetailScreen display={display} key={`${id}:${tab ?? "story"}`} initialReport={report === "1"} contractId={result.contractId}
       campaign={result.campaign} now={nowSeconds()} market={market.status === "unavailable" ? null : market} activity={activity} initialTab={initialTab} />;

@@ -1,7 +1,7 @@
 "use client";
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import {
   RiAddLine,
   RiHandHeartFill,
@@ -16,7 +16,8 @@ import {
 import { TabBar, type Tab } from "@/components/ui/kit";
 import { useT } from "@/components/I18nProvider";
 import { homeCopy } from "@/lib/i18n/revamp-home";
-import { activeTab, tabBarHidden } from "@/lib/ui/app-tabs";
+import { activeTab, tabBarHidden, tabsToWarm, type ConnectionHint } from "@/lib/ui/app-tabs";
+import { connectionAllowsExtras, whenScreenSettled } from "@/lib/ui/screen-settled";
 
 type TabPrefetchKind = NonNullable<Parameters<ReturnType<typeof useRouter>["prefetch"]>[1]>["kind"];
 
@@ -36,10 +37,33 @@ export default function BottomNav() {
   const router = useRouter();
   const { t, locale } = useT();
   const prefetched = useRef(new Set<string>());
+  const warmed = useRef(new Set<string>());
+  const hidden = tabBarHidden(path, params);
+
+  // Once the screen's own data has settled, warm the other tab screens in full while the phone is idle (their server
+  // parts carry no data; each reads its own on the client), so a tap switches at once instead of waiting on a server
+  // round trip. Never while the screen is still loading, never on Data Saver or a 2G/3G-class connection: the warm-up
+  // downloads the other screens' scripts. Kept for Next's prefetch lifetime and warmed again if Next drops it.
+  useEffect(() => {
+    if (hidden) return;
+    const targets = tabsToWarm(path).filter(id => !warmed.current.has(id));
+    if (!targets.length || !connectionAllowsExtras(navigator as Navigator & { connection?: ConnectionHint })) return;
+    return whenScreenSettled(() => {
+      for (const id of targets) {
+        if (warmed.current.has(id)) continue;
+        warmed.current.add(id);
+        try {
+          router.prefetch(id, { kind: "full" as TabPrefetchKind, onInvalidate: () => { warmed.current.delete(id); } });
+        } catch {
+          warmed.current.delete(id);
+        }
+      }
+    }, { window, document, performance });
+  }, [hidden, path, router]);
 
   // A task flow, a cause page and a receipt pin their own bar where the tab bar sits, and pre-auth or standalone
   // screens have no app nav (source `App.tsx`, `inFlow`). The rules live in `lib/ui/app-tabs.ts`.
-  if (tabBarHidden(path, params)) return null;
+  if (hidden) return null;
 
   const items: Tab[] = [
     { id: "/app", label: t("nav.home"), icon: ({ size, active } = {}) => active ? <RiHome5Fill size={size} /> : <RiHome5Line size={size} /> },
@@ -56,7 +80,7 @@ export default function BottomNav() {
   function prefetch(id: string) {
     // Warm only a tab the user is about to open, not every tab on every mount.
     // Prefetch renders the route shell; its client data reads do not mount.
-    if (id === path || prefetched.current.has(id) || !items.some(item => item.id === id)) return;
+    if (id === path || prefetched.current.has(id) || warmed.current.has(id) || !items.some(item => item.id === id)) return;
     prefetched.current.add(id);
     try {
       router.prefetch(id, {

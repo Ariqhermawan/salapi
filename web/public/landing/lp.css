@@ -371,6 +371,12 @@ html[data-lp-leaving] .lp { opacity: 0; filter: blur(4px); }
 .lp-stats dt { font: 400 14px/20px var(--font-sans); letter-spacing: -0.006em; color: #d5e2ff; white-space: nowrap; }
 .lp-stats dl > div[hidden] { display: none; }
 .lp-stats[data-state='loading'] dl { visibility: hidden; }
+/* While the Testnet counts load, each figure's own place shimmers (its label waits with it); still under reduced motion. */
+.lp-stats[data-state='loading'] dd { visibility: visible; inline-size: 72px; block-size: 24px; margin-block: 4px; border-radius: 6px;
+  background: linear-gradient(90deg, rgb(213 226 255 / 14%) 0%, rgb(213 226 255 / 32%) 50%, rgb(213 226 255 / 14%) 100%); background-size: 200% 100%;
+  animation: lp-stat-shimmer 1.4s linear infinite; }
+@keyframes lp-stat-shimmer { 0% { background-position: -200% 0; } 100% { background-position: 200% 0; } }
+@media (prefers-reduced-motion: reduce) { .lp-stats[data-state='loading'] dd { animation: none; } }
 .lp-stats[data-state='off'] dl { display: none; }
 @media (min-width: 640px) {
   .lp-stats { position: relative; }

@@ -1,7 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, useTransition } from "react";
+import { useCallback, useEffect, useRef, useState, useTransition, type ReactNode } from "react";
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import { useRouter, useSearchParams } from "next/navigation";
 import { RiArrowRightSLine } from "@remixicon/react";
 import { useGoBack } from "@/lib/ui/useGoBack";
@@ -9,7 +10,8 @@ import { useExitFlow } from "@/lib/ui/useExitFlow";
 import { takeKept, useAddMoney } from "@/lib/ui/come-back";
 import { FLOW_EXITS } from "@/lib/flow-exit";
 import { vaultTabFromParams } from "@/lib/vault-flow";
-import { disasterV4State, disasterV4Contribute, disasterV4FeaturedResponse, disasterV4PartnerAssignment } from "@/app/disaster-v4-actions";
+import { disasterV4State, disasterV4Contribute, disasterV4PartnerAssignment } from "@/app/disaster-v4-actions";
+import { readFeaturedDisaster, FEATURED_DISASTER_UNAVAILABLE, type FeaturedDisasterResult } from "@/lib/featured-disaster";
 import { useT } from "@/components/I18nProvider";
 import { useMarketPrices } from "@/components/MarketPricesProvider";
 import { disasterVaultCopy } from "@/lib/i18n/disaster-vault";
@@ -19,7 +21,7 @@ import { vaultShareLabel } from "@/lib/vault-activity-amounts";
 import { formatMarketValue, validateMarketPrices } from "@/lib/market-prices";
 import { marketUsdToStroops } from "@/lib/money";
 import { causeProgressPercent } from "@/lib/cause-v2-disaster-feed";
-import { splitStroopsEqually } from "@/lib/disaster";
+import { splitStroopsEqually } from "@/lib/split-stroops";
 import { useSpendingBalance } from "@/lib/ui/useSpendingBalance";
 import type { AvailableBalance } from "@/lib/available-balance";
 import { isInsufficientBalance, NETWORK_FEE_ESTIMATE_STROOPS, spendLimit, spendShortfall } from "@/lib/spend-check";
@@ -28,12 +30,27 @@ import { shortfallLine as lineForShortfall, type ShortfallFigures } from "@/lib/
 import DisasterControls from "@/components/DisasterControls";
 import DisasterPartnersV4 from "@/components/DisasterPartnersV4";
 import DisasterNgoDirectory from "@/components/screens/DisasterNgoDirectory";
-import { CampaignEvidence } from "@/components/screens/CampaignScreen";
 import { FieldHint, ListRow, PinnedBar, Rows, ScreenHeaderBar, ShortDoodle, TwoLine, VaultContributionReceipt, vaultPartStyles as parts } from "@/components/VaultParts";
 import styles from "./VaultsRevamp.module.css";
 import vault from "./VaultScreen.module.css";
 import { useUnresolvedSubmission } from "@/lib/ui/useUnresolvedSubmission";
 import SubmissionStatusPanel from "@/components/ui/SubmissionStatusPanel";
+import { SkeletonLine } from "@/components/ui/LoadingSkeleton";
+
+// The D4 evidence appendix lives in the Cause archive screen, which carries the Stellar SDK and reads its own event
+// feed. It sits in a closed disclosure at the foot of the page, so it is fetched and read when that is opened, not with
+// the Vault's first screen.
+const CampaignEvidence = dynamic(() => import("@/components/screens/CampaignScreen").then(module => module.CampaignEvidence));
+
+/** A disclosure whose body mounts the first time it is opened (and stays mounted after). */
+function DeferredDetails({ className, summary, note, children }: { className: string; summary: string; note?: ReactNode; children: ReactNode }) {
+  const [opened, setOpened] = useState(false);
+  return <details className={className} onToggle={event => { if (event.currentTarget.open) setOpened(true); }}>
+    <summary>{summary}</summary>
+    {note}
+    {opened ? children : null}
+  </details>;
+}
 
 const EXPLORER = "https://stellar.expert/explorer/testnet";
 const LEGACY_DISASTER_CONTRACT =
@@ -60,7 +77,7 @@ const TRAIL = [
 /** Source presets: $2, $5, $10 and $20. The amount starts empty. */
 const PRESETS = ["2", "5", "10", "20"];
 type Pool = Awaited<ReturnType<typeof disasterV4State>>;
-type FeaturedResponse = Awaited<ReturnType<typeof disasterV4FeaturedResponse>>;
+type FeaturedResponse = FeaturedDisasterResult;
 type Done = { link: string; hash: string; amountStroops: string; amountUsd: string };
 /** The server's answer for one amount (it adds the network fee and rereads the wallet); a new amount clears it. */
 type ServerShortfall = ShortfallFigures & { amount: string };
@@ -145,15 +162,14 @@ export default function TransparencyScreen({ initialPhase = "view", from, harnes
   const guardian = isGuardian(pool);
   const partnerLink = searchParams.get("partner");
   const refresh = useCallback(async () => {
-    const [poolResult, responseResult] = await Promise.allSettled([disasterV4State(), disasterV4FeaturedResponse()]);
-    setPool(poolResult.status === "fulfilled" ? poolResult.value : {
+    // The pool (with the viewer's guardian role) is a Server Action; the running disaster is a public GET. Server
+    // Actions run one at a time, so the feed is not one of them: each section fills as soon as its own read finishes.
+    const feed = readFeaturedDisaster().then(setFeaturedResponse, () => setFeaturedResponse({ ok: false, error: FEATURED_DISASTER_UNAVAILABLE }));
+    const state = disasterV4State().then(setPool, () => setPool({
       ok: false,
       error: "The pool couldn't be loaded. Please try again.",
-    });
-    setFeaturedResponse(responseResult.status === "fulfilled" ? responseResult.value : {
-      ok: false,
-      error: "The verified disaster response feed is temporarily unavailable. Try again.",
-    });
+    }));
+    await Promise.allSettled([state, feed]);
   }, []);
   useEffect(() => {
     const initialLoad = setTimeout(() => void refresh(), 0);
@@ -355,11 +371,10 @@ export default function TransparencyScreen({ initialPhase = "view", from, harnes
           <Link className={styles.eventLink} href="/docs">{copy("Read the documentation")} ↗</Link>
         </section>
       </details>
-      <details className={styles.evidenceAppendix}>
-        <summary>{copy("Cause escrow evidence · D4")}</summary>
-        <p className={styles.amountNote}>{copy("Causes use their own escrow and proof approvals. They do not use the D3 pool rules for the 20-ledger wait or spending cap.")}</p>
+      <DeferredDetails className={styles.evidenceAppendix} summary={copy("Cause escrow evidence · D4")}
+        note={<p className={styles.amountNote}>{copy("Causes use their own escrow and proof approvals. They do not use the D3 pool rules for the 20-ledger wait or spending cap.")}</p>}>
         <CampaignEvidence />
-      </details>
+      </DeferredDetails>
       <details className={styles.evidenceAppendix}>
         <summary>{copy("Recurring cause rules · D5")}</summary>
         <p className={styles.amountNote}>{copy("Testnet XLM contributions fill scheduled stage targets in order. Each fully funded stage can be released after its due date when public proof has two approvals from its three configured reviewer wallets. After final review, donors can reclaim allocations to stages that have not released; released stages stay paid. The creator share is fixed at creation and is not a platform fee. Testnet receipts do not prove real-world delivery.")}</p>
@@ -377,7 +392,9 @@ export default function TransparencyScreen({ initialPhase = "view", from, harnes
   const marketPool = pool?.ok ? formatMarketValue(pool.status.balance, prices, currency) : null;
   const marketCap = pool?.ok ? formatMarketValue(pool.status.cap, prices, currency) : null;
   const marketShare = equalShares ? formatMarketValue(equalShares[0].toString(), prices, currency) : null;
-  const unavailableValue = pool ? copy("Unavailable") : <span role="status">{copy("Checking…")}</span>;
+  // Until the pool is read, each figure shimmers in its place (and says "Checking…"); a failed read says Unavailable.
+  const unavailableValue = pool ? copy("Unavailable") : <span role="status" aria-busy="true" className={vault.valueLoading}><span className="sr-only">{copy("Checking…")}</span>
+    <SkeletonLine width={96} height={16} /></span>;
   return (
     <div className={`${styles.screen} ${styles.disasterScreen} ${styles.prototypeVault}`}>
       <div className={styles.vaultPageHeader}>

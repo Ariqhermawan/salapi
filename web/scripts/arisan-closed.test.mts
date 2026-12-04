@@ -76,7 +76,7 @@ test("Home shows Arisan as a Coming soon tile in production, with the Social fee
   assert.match(home, /\{arisanClosed \? <button type="button" className=\{styles\.tile\} data-coming-soon data-testid="arisan-coming-soon" aria-disabled="true" onClick=\{showArisanComingSoon\}>/);
   assert.match(home, /const showArisanComingSoon = \(\) => showToast\(copy\("Arisan is coming soon"\)\);/);
   assert.match(home, /<strong>\{copy\("Arisan"\)\}<\/strong><span>\{copy\("Coming soon"\)\}<\/span>/);
-  assert.match(home, /: <Link href="\/vaults" className=\{styles\.tile\}>/, "local preview keeps the Arisan link");
+  assert.match(home, /: <Link prefetch=\{false\} href="\/vaults" className=\{styles\.tile\}>/, "local preview keeps the Arisan link");
   assert.match(copy, /"Arisan is coming soon": \["[^"]+", "[^"]+", "[^"]+"\]/);
 });
 

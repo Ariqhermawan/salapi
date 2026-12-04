@@ -8,6 +8,7 @@ import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSy
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { CategoryArt, CategoryPicker } from "@/components/HomeCausePicks";
 import { useT } from "@/components/I18nProvider";
+import { useConnectionAllowsExtras } from "@/lib/ui/useConnectionAllowsExtras";
 import AccountAvatar from "@/components/AccountAvatar";
 import OrganizerRating from "@/components/ui/OrganizerRating";
 import { ALL, browseCategories, browseCauseRows, browseStatuses, CAUSE_CATEGORIES, causeCategories, categoryPath, categorySlug, donatePicks, filterBrowseCauses } from "@/lib/donate-catalog";
@@ -131,10 +132,11 @@ export function FeaturedCard({ cause, saved, onSave, live, embedded = false, hre
   cause: PrototypeCause; saved: boolean; onSave?: () => void; live: boolean; embedded?: boolean; href?: string; busy?: boolean;
 }) {
   const { locale } = useT();
+  const prefetch = useConnectionAllowsExtras();
   const rating = ratingFor(cause, live);
   const target = goalDisplay(cause);
   return <article className={styles.featuredWrap} data-embedded={embedded || undefined}>
-    <Link className={styles.featured} href={href}>
+    <Link className={styles.featured} href={href} prefetch={prefetch ? undefined : false}>
       <span className={styles.featuredImage}><CausePhoto cause={cause} large live={live} /></span>
       <span className={styles.featuredBody}>
       <CardTags cause={cause} />
@@ -166,10 +168,13 @@ export function SmallCard({ cause, inRow = false, byline = true, live, list = fa
   cause: PrototypeCause; inRow?: boolean; byline?: boolean; live: boolean; list?: boolean; href?: string;
 }) {
   const { locale } = useT();
+  const prefetch = useConnectionAllowsExtras();
   const [category, ...more] = causeCategories(cause);
   const rating = ratingFor(cause, live);
   const target = goalDisplay(cause);
-  return <Link href={href} className={styles.smallCard} data-list={list || undefined}>
+  // A visible card prefetches its cause's loading frame (a tap then shows it at once), except with Data Saver or on a
+  // 2G/3G-class connection, where those optional bytes would compete with the catalog's photos.
+  return <Link href={href} className={styles.smallCard} data-list={list || undefined} prefetch={prefetch ? undefined : false}>
     <span className={styles.smallImage}>
       <CausePhoto cause={cause} live={live} />
       {!inRow && <span className={styles.smallTop}><CategoryPill name={category} />
@@ -341,6 +346,32 @@ function CategoryRow({ category, causes, live, restore, onSeeAll }: {
       {causes.map(cause => <li key={cause.id}><SmallCard cause={cause} inRow live={live} /></li>)}
     </ul>
   </section>;
+}
+
+/** While the Testnet catalog loads, its own card shapes shimmer where the cards will be (picks, category rows, or the
+ *  grid); the search bar and headings are already drawn. One "Loading Testnet causes…" for screen readers. */
+export function CatalogSkeleton({ part, label }: { part: "picks" | "rows" | "grid" | "saved" | "featured"; label?: string }) {
+  const line = (width: string) => <span className={`${styles.skeletonLine} sl-skel`} style={{ width }} />;
+  const small = (key: number) => <span key={key} className={`${styles.smallCard} ${styles.skeletonCard}`}>
+    <span className={`${styles.smallImage} sl-skel`} />
+    <span className={styles.smallBody}>{line("92%")}{line("64%")}<span className={`${styles.skeletonBar} sl-skel`} />{line("48%")}</span>
+  </span>;
+  const featured = (key: number, embedded = false) => <span key={key} className={`${styles.featuredWrap} ${styles.skeletonCard}`} data-embedded={embedded || undefined}>
+    <span className={`${styles.featuredImage} sl-skel`} />
+    <span className={styles.featuredBody}>{line("38%")}{line("86%")}{line("56%")}<span className={`${styles.skeletonBar} sl-skel`} />{line("70%")}</span>
+  </span>;
+  const body = part === "picks" ? <div className={styles.picks}>
+    <div className={styles.pickTabs}>{[0, 1, 2].map(key => <span key={key} className={`${styles.skeletonPill} sl-skel`} />)}</div>
+    {featured(0, true)}
+  </div> : part === "rows" ? <div className={styles.rows}>{[0, 1].map(row => <div key={row} className={styles.categoryRow}>
+    <div className={styles.rowHeading}><span className={`${styles.skeletonArt} sl-skel`} />{line("40%")}</div>
+    <div className={`${styles.strip} ${styles.skeletonStrip}`}>{[0, 1, 2].map(small)}</div>
+  </div>)}</div> : part === "grid" ? <div className={styles.grid}>{[0, 1, 2, 3].map(key => small(key))}</div>
+    : part === "featured" ? featured(0) : <div className={styles.savedList}>{[0, 1].map(key => featured(key))}</div>;
+  return label ? <div role="status" aria-busy="true" data-testid="causes-loading">
+    <span className="sr-only">{label}</span>
+    <div aria-hidden="true">{body}</div>
+  </div> : <div aria-hidden="true">{body}</div>;
 }
 
 type ScrollSpot = { top: number; strips: Map<string, number> };
@@ -524,20 +555,24 @@ export default function PrototypeCausesScreen({ initialSavedOnly = false, catego
       <h1 title={title}>{title}</h1>
     </header> : <h1 className="sr-only">{title}</h1>}
 
-    {loading && <div className={styles.notice} role="status"><p>{copy("Loading Testnet causes…")}</p></div>}
     {loadError && <div className={styles.notice} role="alert"><h2>{copy("Causes could not load")}</h2><p>{errorLine}</p>
       {onRetry && <button type="button" className={styles.secondaryButton} onClick={onRetry}>{copy("Try again")}</button>}</div>}
 
-    {ready && !savedOnly && catalog.length > 0 && (!categorySlugParam || pageCategory) && <DonateBar query={query} status={status} statuses={statuses}
+    {/* The search bar is drawn while the catalog loads (its Status menu waits for the statuses the catalog has). */}
+    {!savedOnly && (ready ? catalog.length > 0 : loading) && (!categorySlugParam || pageCategory || pendingCategory) && <DonateBar query={query} status={status} statuses={statuses}
       onQuery={next => updateParams({ q: next })} onStatus={next => updateParams({ s: next === ALL ? null : next })} />}
+    {loading && (savedOnly || showGrid || categorySlugParam
+      ? <CatalogSkeleton part={savedOnly ? "saved" : "grid"} label={copy("Loading Testnet causes…")} />
+      : <CatalogSkeleton part="picks" label={copy("Loading Testnet causes…")} />)}
     {picks.length > 0 && <DonatePicks picks={picks} kind={params.get("pick") ?? "trending"} live={live} saved={saved} pending={savedCauseList.pending}
       onKind={next => updateParams({ pick: next === "trending" ? null : next })} onSave={cause => void toggleSaved(cause.id)} />}
 
-    {ready && !savedOnly && !categorySlugParam && catalog.length > 0 && <header className={styles.collectionHead}>
+    {(ready ? catalog.length > 0 : loading && !showGrid) && !savedOnly && !categorySlugParam && <header className={styles.collectionHead}>
       <h2>{copy("All causes")}</h2>
-      {categories.length > 2 && <CategoryPicker categories={[ALL, ...categories]} value={category} copy={copy} look="chip"
+      {ready && categories.length > 2 && <CategoryPicker categories={[ALL, ...categories]} value={category} copy={copy} look="chip"
         onChange={next => updateParams({ c: next === ALL ? null : next })} />}
     </header>}
+    {loading && !savedOnly && !showGrid && !categorySlugParam && <CatalogSkeleton part="rows" />}
     {ready && !categorySlugParam && rows.length > 0 && <div className={styles.rows}>
       {rows.map(row => <CategoryRow key={row.category} {...row} live={live} onSeeAll={keepSpot} restore={spot?.strips.get(row.category)} />)}
     </div>}
@@ -570,7 +605,7 @@ export default function PrototypeCausesScreen({ initialSavedOnly = false, catego
 
     {/* Donors with Testnet XLM still in D4 escrow reach their earlier campaign (and its refund) from here.
         Shown whether the catalog loaded or failed, so a catalog outage never hides the archive. */}
-    {live && !savedOnly && !categorySlugParam && (ready || !!loadError) &&
+    {live && !savedOnly && !categorySlugParam &&
       <Link href="/campaigns?mode=testnet" className={styles.legacyBrowse} data-archive-link>{copy("View earlier Testnet campaigns")}</Link>}
     {live && savedOnly && ready && savedReady &&
       <Link href="/campaigns?mode=testnet&saved=1" className={styles.legacyBrowse}>{copy("View earlier saved Testnet causes")}</Link>}

@@ -60,6 +60,7 @@ export const ENTRY_COPY = {
   "Balance shown in {name}. Change": ["Ipinapakita ang balanse sa {name}. Palitan", "Saldo ditampilkan dalam {name}. Ganti", "Số dư hiển thị bằng {name}. Đổi"],
   "Your Testnet wallet": ["Ang Testnet wallet mo", "Wallet Testnet kamu", "Ví Testnet của bạn"],
   "Loading wallet balance": ["Kinukuha ang balanse ng wallet", "Memuat saldo wallet", "Đang tải số dư ví"],
+  "Loading vault balance": ["Kinukuha ang balanse ng vault", "Memuat saldo vault", "Đang tải số dư quỹ"],
   // The currency and Prices sheets (source `Home08.tsx`, `BottomSheet`)
   "Show balance in": ["Ipakita ang balance sa", "Tampilkan saldo dalam", "Hiển thị số dư bằng"],
   "Balance currency": ["Currency ng balance", "Mata uang saldo", "Đơn vị tiền của số dư"],

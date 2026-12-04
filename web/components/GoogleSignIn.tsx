@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useT } from "@/components/I18nProvider";
 import { entryCopy } from "@/lib/i18n/home-entry";
 import { markSignInPending } from "@/lib/entry-toast";
@@ -10,6 +10,7 @@ import { supabaseConfigured } from "@/lib/supabase/env";
 import { createSupabaseBrowser, type SupabaseBrowserConfig } from "@/lib/supabase/client";
 import { completeGoogleSignIn } from "@/app/google-signin-actions";
 import { GIS_SCRIPT_SRC, createGoogleButton, gisLocale, googleSignInPath, googleWebClientId, loadGoogleIdentity } from "@/lib/auth/google-identity";
+import { whenScreenSettled } from "@/lib/ui/screen-settled";
 import styles from "./GoogleSignIn.module.css";
 
 export type GoogleSignInConfig = { clientId: string; supabase?: SupabaseBrowserConfig };
@@ -54,6 +55,12 @@ export default function GoogleSignIn({ config, next, variant, fallback, onRedire
   const path = useSyncExternalStore(noSubscription, browserPath, serverPath);
   const [status, setStatus] = useState<"loading" | "ready" | "unavailable">("loading");
   const [busy, setBusy] = useState(false);
+  // Sign in loads Google's script (~100 KB) at once: it is the page's purpose. Anywhere else (Home's guest card) the
+  // script waits until the screen's own data has settled, or until the person reaches for the button, so it never
+  // competes with the screen's reads; until it has drawn its button, today's redirect link is the control.
+  const deferred = variant !== "signin";
+  const [armed, setArmed] = useState(!deferred);
+  const arm = useCallback(() => setArmed(true), []);
   const slot = useRef<HTMLDivElement>(null);
   // The latest props for a callback GIS holds across renders.
   const latest = useRef({ next, invitedBy, onError, onBusyChange, failed: t("signin.oauthError") });
@@ -61,8 +68,13 @@ export default function GoogleSignIn({ config, next, variant, fallback, onRedire
 
   const { clientId, supabase } = config;
   useEffect(() => {
+    if (!deferred || armed || path !== "identity") return;
+    return whenScreenSettled(arm);
+  }, [deferred, armed, path, arm]);
+
+  useEffect(() => {
     const container = slot.current;
-    if (path !== "identity" || !container) return;
+    if (path !== "identity" || !container || !armed) return;
     let alive = true;
     let button: ReturnType<typeof createGoogleButton> | null = null;
     // `hl` sets the language of Google's own sheet and popup; renderButton's locale sets the button's.
@@ -91,7 +103,7 @@ export default function GoogleSignIn({ config, next, variant, fallback, onRedire
       return button.render().then((drawn) => { if (alive && drawn) setStatus("ready"); });
     }).catch(() => { if (alive) setStatus("unavailable"); });
     return () => { alive = false; button?.dispose(); };
-  }, [path, clientId, supabase, locale, variant]);
+  }, [path, clientId, supabase, locale, variant, armed]);
 
   if (path === "admin" || path === "redirect" || status === "unavailable") return <>{fallback}</>;
   // Google refuses sign-in inside app browsers and WebViews. Sign in says so; Home's link leads there.
@@ -101,14 +113,24 @@ export default function GoogleSignIn({ config, next, variant, fallback, onRedire
   </> : <>{fallback}</>;
 
   const locked = busy || disabled;
-  return <div className={`${styles.root}${className ? ` ${className}` : ""}`} data-variant={variant} data-google-signin={busy ? "busy" : status}>
+  // Away from Sign in, the button is drawn off-stage until it is ready, in the element that then takes the link's place
+  // (so it is never redrawn), and today's redirect link stays the visible control meanwhile.
+  const offstage = deferred && status !== "ready";
+  const root = <div className={`${styles.root}${className ? ` ${className}` : ""}`} data-variant={variant} data-google-signin={busy ? "busy" : status}
+    data-offstage={offstage || undefined} aria-hidden={offstage || undefined}>
     <div className={styles.slot}>
       {/* GIS draws its button (an iframe, keyboard-focusable) in here; React never renders children into it. */}
       <div ref={slot} className={styles.button} inert={locked || status !== "ready" || undefined} aria-hidden={status !== "ready" || undefined} />
       {busy ? <span className={styles.cover} role="status" aria-live="polite"><span className={styles.spinner} aria-hidden="true" />{e("Signing you in…")}</span>
-        : status !== "ready" ? <span className={styles.cover} role="status" aria-label={e("Loading Google sign-in…")}><span className={styles.spinner} aria-hidden="true" />{t("signin.google")}</span>
+        : status !== "ready" && !deferred ? <span className={styles.cover} role="status" aria-label={e("Loading Google sign-in…")}><span className={styles.spinner} aria-hidden="true" />{t("signin.google")}</span>
           : null}
     </div>
     {onRedirect ? <button type="button" className={styles.other} onClick={onRedirect} disabled={locked}>{e("Other way to sign in with Google")}</button> : null}
   </div>;
+  if (!deferred) return root;
+  // Pointer or focus on the link starts the script at once (a tap still follows the link: the redirect flow).
+  return <span className={styles.gate} onPointerOver={arm} onPointerDown={arm} onFocus={arm}>
+    {offstage ? fallback : null}
+    {armed ? root : null}
+  </span>;
 }
