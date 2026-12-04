@@ -366,8 +366,12 @@ test("metadata coverage is exact only when all recorded amounts reconcile with c
 test("incomplete bounded scans and corrupt donor records never become an exact public count", async () => {
   const rows = Array.from({ length: 5000 }, (_, index) => ({ ...defaultRow(), id: 5000 - index, transaction_hash: (5000 - index).toString(16).padStart(64, "0") }));
   const result = await harness({ rows }).readCampaignDonorSummary("1", String(5000n * 10_000_001n)); assert.ok(!result.ok); assert.equal(result.code, "unavailable");
+  // The last case is one transaction recorded twice. Both rows come from one receipt: fixture() builds a fresh envelope
+  // (setTimeout(30)), so two calls that straddle a second boundary would give two different hashes, two valid rows and
+  // a flaky pass of the summary.
+  const twice = defaultRow();
   for (const rows of [[{ ...defaultRow(), campaign_id: "2" }], [{ ...defaultRow(), amount_stroops: "01" }],
-    [{ ...defaultRow(), id: 2 }, defaultRow()]]) {
+    [{ ...twice, id: 2 }, twice]]) {
     const result = await harness({ rows }).readCampaignDonorSummary("1", "20000002"); assert.ok(!result.ok); assert.equal(result.code, "unavailable");
   }
   const missing = await harness({ rowError: { code: "PGRST205" } }).readCampaignDonorSummary("1", "0"); assert.ok(!missing.ok); assert.equal(missing.code, "not_configured");
