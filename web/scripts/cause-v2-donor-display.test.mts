@@ -164,11 +164,18 @@ function review({ locale = "en" as Locale, handle = null as string | null | Prom
       if (name === "@/components/UsernameOnboarding") return { __esModule: true, default: stubs.UsernameOnboarding };
       if (name === "@/lib/money") return { marketUsdToStroops: () => 40_000_000n };
       if (name === "@/lib/format-stroops-display") return { formatXlmDisplay: (value: string) => String(value) };
-      if (name === "@/lib/ui/useSpendingBalance") return { useSpendingBalance: () => ({ status: "ready", value: { balance: { availableStroops: "100000000000" } }, refresh() {} }) };
+      if (name === "@/lib/ui/useSpendingBalance") return { useSpendingBalance: () => ({ status: "ready", value: { balance: { availableStroops: "100000000000" } }, refresh() {} }),
+        spendingUsdc: () => null };
       if (name === "@/lib/spend-check") return { isInsufficientBalance: (result: { code?: string }) => result?.code === "insufficient_balance",
-        limitAmount: () => "$250.00", NETWORK_FEE_ESTIMATE_STROOPS: 100_000n, spendLimit: () => 100_000_000_000n, spendShortfall: () => null, usdCentsFloor: () => 2_500_000n };
-      if (name === "@/lib/i18n/insufficient-balance") return { balanceMessage: (_locale: string, error: string) => error };
-      if (name === "@/lib/ui/shortfall-line") return { shortfallLine: () => "That is more than your Salapi balance." };
+        limitAmount: () => "$250.00", NETWORK_FEE_ESTIMATE_STROOPS: 100_000n, spendLimit: () => 100_000_000_000n, spendShortfall: () => null, usdCentsFloor: () => 2_500_000n,
+        xlmCeil2: () => "0.01" };
+      if (name === "@/lib/i18n/insufficient-balance") return { balanceMessage: (_locale: string, error: string) => error, balanceText: (_locale: string, key: string) => key };
+      if (name === "@/lib/ui/shortfall-line") return { shortfallLine: () => "That is more than your Salapi balance.", usdcShortfallLine: () => "USDC line" };
+      // The USDC donate path (PR-09) is not taken for this XLM cause; these only have to load.
+      if (name === "@/lib/usdc-spend-check") return { isUsdcShortfall: () => false, USDC_BALANCE_MESSAGES: {}, usdcSpendCheck: () => ({ ok: true }) };
+      if (name === "@/lib/usdc-money") return { formatUsdcAvailable: String, formatUsdcExact: String, usdCentsToUsdcUnits: (cents: bigint) => cents * 100_000n,
+        USDC_UNITS_PER_DOLLAR: 10_000_000n };
+      if (name === "@/lib/cause-usdc-lines") return { ENABLE_USDC_HREF: "/topup?method=usdc-faucet&cur=usdc" };
       if (name === "@/lib/ui/useGoBack") return { useGoBack: () => () => {} };
       if (name === "@/lib/ui/useExitFlow") return { useExitFlow: () => () => {} };
       if (name === "@/lib/ui/come-back") return { topUpHref: (path: string) => path, useAddMoney: () => () => {} };

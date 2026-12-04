@@ -12,15 +12,20 @@ import { createConfirmationIntent, consumeConfirmationIntent, getConfirmationWal
 import { getMarketPrices } from "@/lib/server/marketPrices";
 import { marketUsdToStroops } from "@/lib/money";
 import { causeV1DonationSplit } from "@/lib/cause-v1-money";
-import { readAccountSpending } from "@/lib/server/accountSpending";
-import { insufficientBalanceResult, spendShortfall, stellarBalanceFailure, stellarFailure, submitFailure, unknownFeeShortfall } from "@/lib/spend-check";
+import { readAccountBalances, readAccountSpending } from "@/lib/server/accountSpending";
+import { insufficientBalanceResult, NETWORK_FEE_ESTIMATE_STROOPS, spendShortfall, stellarBalanceFailure, stellarFailure, submitFailure,
+  unknownFeeShortfall } from "@/lib/spend-check";
+import { usdCentsToUsdcUnits } from "@/lib/usdc-money";
+import { usdcBalanceUnavailableResult, usdcContractSubmitFailure, usdcShortfallResult, usdcSpendCheck } from "@/lib/usdc-spend-check";
+import { causeRefundLineRefusal, causeReleaseLineRefusal } from "@/lib/server/causeUsdcLines";
 import { recordCauseV2DonorDisplay } from "@/lib/server/causeV2Activity";
 import { getAuthenticatedSigner } from "@/lib/server/userWallet";
 import { readApprovedSumsubPassForWallet } from "@/lib/server/sumsub";
 import { attestCauseV2KycPass, causeV2TestnetKycWaiverEnabled,
   readCauseV2Campaign, verifiedCauseDeployment } from "@/lib/server/causeCampaignV2";
-import { causeActionDeployment, causeDeploymentRole, causeV2DeploymentByContract, pinnedCauseV2ContractIds, requireCauseDeployment,
-  type CauseDeployment } from "@/lib/server/causeDeployments";
+import { causeActionDeployment, causeDeployment, causeDeploymentRole, causeV2DeploymentByContract, pinnedCauseV2ContractIds,
+  requireCauseDeployment, type CauseDeployment } from "@/lib/server/causeDeployments";
+import { usdcForUser } from "@/lib/server/usdcRollout";
 import { readContract, sc, prepareContractCallAs,
   preparedContractCallHashAs, submitPreparedContractCallAs, submittedTransactionStatus, txLink } from "@/lib/server/stellar";
 
@@ -43,14 +48,6 @@ function fail(error: unknown) {
  * "current". For one grace release a bare id still means Cause v2, as it did before (lib/cause-deployment.ts).
  */
 const routeCause = causeActionDeployment;
-
-/**
- * The USDC deployment takes no gift through these XLM-quoted steps: PR-09 adds exact USDC amounts and the trustline
- * checks. Until then nothing is prepared, so a USD figure can never be sent as USDC units at an XLM quote.
- */
-function refuseUnsupportedGift(deployment: CauseDeployment) {
-  if (deployment.asset !== "XLM") throw new Error("This cause does not take gifts yet. No donation was prepared.");
-}
 
 /**
  * [C1] Role rules, checked at prepare and again at confirm against the deployment the intent names: an archive
@@ -447,13 +444,39 @@ export async function causeV2ReadPayout(routeIdValue: unknown) {
   } catch (error) { return fail(error); }
 }
 
-/** Return only campaigns created by the signed-in wallet, with a chain cursor for older causes. */
-export async function causeV2ReadOwnedCauses(beforeValue: unknown = "0") {
+/**
+ * Whether the organizer's USDC causes are worth a chain read: this account creates in USDC, or it has published there.
+ * While the rollout is off no USDC cause exists outside the team's preview tests, so the owner list makes no extra
+ * Testnet read for anyone else; an unreadable answer counts as "not published", never as a failed list.
+ */
+async function ownerHasUsdcCauses(wallet: { ownerId: string; address: string }, contractId: string) {
+  if (usdcForUser(wallet.ownerId)) return true;
+  try {
+    const { data, error } = await createSupabaseAdmin().from("cause_campaign_v2_drafts").select("draft_id")
+      .eq("owner_id", wallet.ownerId).eq("creator_wallet", wallet.address).eq("contract_id", contractId)
+      .eq("status", "published").limit(1);
+    return !error && Array.isArray(data) && data.length > 0;
+  } catch { return false; }
+}
+
+/**
+ * Return only campaigns created by the signed-in wallet, with a chain cursor for older causes. `keyValue` names the
+ * deployment: `v2` (XLM, the default, as before) or `v3` (USDC, PR-08), so "Your causes" lists both [§1.3].
+ */
+export async function causeV2ReadOwnedCauses(beforeValue: unknown = "0", keyValue: unknown = "v2") {
   try {
     if (typeof beforeValue !== "string" || !/^(?:0|[1-9]\d{0,19})$/.test(beforeValue)
-      || BigInt(beforeValue) > MAX_U64) throw new Error("Cause history is unavailable.");
+      || BigInt(beforeValue) > MAX_U64 || (keyValue !== "v2" && keyValue !== "v3")) throw new Error("Cause history is unavailable.");
     const wallet = await getConfirmationWallet("Sign in to see your causes.");
-    // The organizer's Cause v2 (XLM) causes; the owner lists read v3 beside them once it can create causes (PR-08).
+    if (keyValue === "v3") {
+      const usdc = causeDeployment("v3");
+      if (!usdc?.contractId || !(await ownerHasUsdcCauses(wallet, usdc.contractId)))
+        return { ok: true as const, causes: [] as CauseV2Campaign[], nextBefore: null };
+      const usdcContract = await verifiedCauseDeployment(usdc);
+      const usdcPage = await readContract(usdcContract, "campaigns", [sc.u64(BigInt(beforeValue)), sc.u32(20)]);
+      return { ok: true as const, ...parseCauseV2OwnedCampaignPage(usdcPage, wallet.address, beforeValue) };
+    }
+    // The organizer's Cause v2 (XLM) causes.
     const contractId = await verifiedCauseDeployment(requireCauseDeployment("v2"));
     const rawValue = await readContract(contractId, "campaigns", [sc.u64(BigInt(beforeValue)), sc.u32(20)]);
     return { ok: true as const, ...parseCauseV2OwnedCampaignPage(rawValue, wallet.address, beforeValue) };
@@ -483,7 +506,8 @@ export async function causeV2PrepareDonation(routeIdValue: unknown, amountUsdVal
     const wallet = await getConfirmationWallet();
     const { deployment } = route;
     refuseArchivedGift(deployment, wallet.ownerId);
-    refuseUnsupportedGift(deployment);
+    // A USDC cause takes exact USDC: no quote, and the amount and the network fee are checked on their own assets.
+    if (deployment.asset === "USDC") return await prepareUsdcDonation(route, wallet, amountUsd, cents);
     const { contractId, campaign, now } = await readCauseV2Campaign(deployment, route.id);
     if (campaign.state !== "Funding" || campaign.paused || now >= BigInt(campaign.config.fundingDeadline))
       throw new Error("Cause funding is closed. Refresh before donating.");
@@ -533,6 +557,59 @@ export async function causeV2PrepareDonation(routeIdValue: unknown, amountUsdVal
 }
 
 /**
+ * Donate to a USDC cause (DESIGN.md PR-09): the typed dollars are the USDC amount, exactly (`cents × 100,000` units), with
+ * no market quote and no "stale quote" gate. The amount is checked against the USDC line and the network fee against XLM
+ * (`usdcSpendCheck`), first with the fee ceiling and then with the prepared transaction's own fee. The token is checked
+ * at prepare and again at confirm against the deployment's USDC SAC [C1]. The donation reaches the contract, so no
+ * recipient trustline is involved; a failed preparation is never read through SAC error codes (they collide with the
+ * cause contract's own), both balances are read again instead.
+ */
+async function prepareUsdcDonation(route: ReturnType<typeof routeCause>, wallet: { ownerId: string; address: string },
+  amountUsd: string, cents: bigint) {
+  const { deployment } = route;
+  const { contractId, campaign, now } = await readCauseV2Campaign(deployment, route.id);
+  if (campaign.config.token !== deployment.tokenSac) throw new Error("Cause v2 is unavailable.");
+  if (campaign.state !== "Funding" || campaign.paused || now >= BigInt(campaign.config.fundingDeadline))
+    throw new Error("Cause funding is closed. Refresh before donating.");
+  const { data: pending, error: pendingError } = await createSupabaseAdmin().from(OP_TABLE).select("transaction_hash")
+    .eq("owner_id", wallet.ownerId).eq("wallet_address", wallet.address).eq("contract_id", contractId)
+    .eq("campaign_id", campaign.id).eq("action", "donate").in("status", ["submitting", "pending"])
+    .order("created_at", { ascending: false }).limit(1);
+  if (pendingError || !Array.isArray(pending)) throw new Error("Pending donation status is unavailable.");
+  if (pending.length) throw new Error("A previous donation is still being confirmed. Check its status before donating again.");
+  const amount = usdCentsToUsdcUnits(cents);
+  const balances = await readAccountBalances(wallet.address);
+  if (!balances.ok || balances.ownerId !== wallet.ownerId || !balances.usdc) return usdcBalanceUnavailableResult();
+  const usdc = balances.usdc;
+  const beforeFee = usdcSpendCheck({ amountUnits: amount, usdc, xlm: balances.balance, feeStroops: NETWORK_FEE_ESTIMATE_STROOPS });
+  if (!beforeFee.ok) return usdcShortfallResult(beforeFee);
+  const split = causeV1DonationSplit(amount, campaign.config.organizerFeeBps);
+  const args = [sc.u64(BigInt(campaign.id)), sc.addr(wallet.address), sc.i128(amount)];
+  let prepared: Awaited<ReturnType<typeof prepareContractCallAs>>;
+  try { prepared = await prepareContractCallAs(wallet.address, contractId, "donate", args); }
+  catch (error) {
+    const fresh = await readAccountBalances(wallet.address).catch(() => null);
+    return usdcContractSubmitFailure(error instanceof Error ? error.message : "", { amountUnits: amount,
+      feeStroops: NETWORK_FEE_ESTIMATE_STROOPS, usdc: fresh?.ok ? fresh.usdc ?? null : null, xlm: fresh?.ok ? fresh.balance : null });
+  }
+  if (!/^[1-9]\d{0,15}$/.test(prepared.feeStroops)) throw new Error("The network fee could not be verified.");
+  const withFee = usdcSpendCheck({ amountUnits: amount, usdc, xlm: balances.balance, feeStroops: BigInt(prepared.feeStroops) });
+  if (!withFee.ok) return usdcShortfallResult(withFee);
+  // Amounts are the deployment's 7-decimal base units (USDC units here); `asset` says so, and no quote is kept.
+  const payload = { kind: "cause_v2_donate", contractId, campaignId: campaign.id, donor: wallet.address,
+    token: campaign.config.token, asset: "USDC" as const, amountUsd, amountStroops: amount.toString(),
+    organizerFeeBps: campaign.config.organizerFeeBps,
+    split: { gross: split.gross.toString(), vault: split.vault.toString(), salapi: split.salapi.toString(),
+      organizer: split.organizer.toString(), net: split.net.toString() } };
+  const intent = await createConfirmationIntent({ action: "cause_v2_donate", payload,
+    transactionXdr: prepared.transactionXdr, feeStroops: prepared.feeStroops, expectedWallet: wallet });
+  return { ok: true as const, intentId: intent.id, campaignId: campaign.id, routeId: route.routeId, contractId, title: campaign.title,
+    asset: "USDC" as const, amountUsd, amountStroops: split.gross.toString(), netStroops: split.net.toString(),
+    vaultFeeStroops: split.vault.toString(), salapiFeeStroops: split.salapi.toString(),
+    organizerFeeStroops: split.organizer.toString(), feeStroops: intent.feeStroops, expiresAt: intent.expiresAt };
+}
+
+/**
  * `showUsernameValue` is the Review checkbox "Show @name in this cause's activity". Since 4 Dec 2026 it starts on for a
  * donor with a @username and Review always sends the box's value. Only an explicit `true` shows the name: a missing or
  * any other value (an older client, a malformed call) stays Anonymous, so no request that asked for Anonymous is ever
@@ -548,6 +625,8 @@ export async function causeV2ConfirmDonation(intentId: string, showUsernameValue
     const deployment = causeV2DeploymentByContract(p?.contractId);
     if (signer.demo || signer.publicKey !== intent.walletAddress || !p || p.kind !== "cause_v2_donate"
       || !deployment || p.donor !== signer.publicKey || p.token !== deployment.tokenSac
+      // A USDC review says so; an XLM review (every review before USDC) carries no asset. A mismatch is never converted.
+      || (deployment.asset === "USDC" ? p.asset !== "USDC" : p.asset !== undefined)
       || typeof p.campaignId !== "string" || !/^[1-9]\d{0,19}$/.test(p.campaignId)
       || typeof p.amountStroops !== "string" || !/^[1-9]\d{0,18}$/.test(p.amountStroops)
       || !p.split || !record(p.split) || !Number.isInteger(p.organizerFeeBps))
@@ -576,6 +655,13 @@ export async function causeV2ConfirmDonation(intentId: string, showUsernameValue
     if (!result.ok) {
       await updateOperation(intent.ownerId, signer.publicKey, contractId, hash, result.pending ? "pending" : "failed");
       if (result.pending) return { ok: false as const, pending: true as const, hash, link: txLink(hash), error: result.error };
+      // USDC: both lines are read again (the amount is USDC, the fee XLM), and nested SAC codes are never decoded.
+      if (deployment.asset === "USDC") {
+        const balances = await readAccountBalances(signer.publicKey).catch(() => null);
+        return { ...usdcContractSubmitFailure(result.error, { amountUnits: amount, feeStroops: BigInt(intent.feeStroops),
+          usdc: balances?.ok ? balances.usdc ?? null : null, xlm: balances?.ok ? balances.balance : null }),
+        pending: false as const, hash, link: txLink(hash) };
+      }
       // A rejected or failed submission never shows network codes. The wallet is read again: a Soroban balance failure
       // arrives as a trapped call, so "the amount and fee no longer fit" is decided from what is spendable now.
       const fresh = await readAccountSpending(signer.publicKey).catch(() => null);
@@ -586,8 +672,9 @@ export async function causeV2ConfirmDonation(intentId: string, showUsernameValue
     if (!record(contribution) || contribution.refunded !== false || !Array.isArray(contribution.gross_stages)
       || !contribution.gross_stages.some(value => typeof value === "bigint" && value > 0n))
       throw new Error("Donation confirmed; its ledger allocation is still syncing.");
+    // A USDC receipt names its asset and keeps no quote (old rows keep `quoteUsdPerXlm`; readers accept both).
     const receipt = { campaignId: campaign.id, title: campaign.title, action: "donate",
-      amountUsd: p.amountUsd, quoteUsdPerXlm: p.quoteUsdPerXlm,
+      amountUsd: p.amountUsd, ...(deployment.asset === "USDC" ? { asset: "USDC" as const } : { quoteUsdPerXlm: p.quoteUsdPerXlm }),
       grossStroops: split.gross.toString(), vaultFeeStroops: split.vault.toString(),
       salapiFeeStroops: split.salapi.toString(), organizerFeeStroops: split.organizer.toString(),
       netStroops: split.net.toString(), transactionHash: result.hash, transactionLink: txLink(result.hash) };
@@ -607,6 +694,10 @@ export async function causeV2PrepareRelease(routeIdValue: unknown, waiverOptIn: 
     const { index, stage } = safeStage(campaign);
     if (!stage.approved || stage.ratingsCount < 3 || stage.released || BigInt(stage.grossFunded) <= 0n)
       throw new Error("This payout stage is not ready to claim.");
+    // USDC: every account the claim pays must hold an authorized USDC line, checked before any KYC record is written
+    // or anything is prepared, so the claim never traps on chain. Nothing to check for an XLM cause.
+    const lines = await causeReleaseLineRefusal(deployment, contractId, campaign, index);
+    if (lines) return lines;
     const kycMode = await payoutKycMode(campaign, index, waiverOptIn, deployment);
     const refreshed = await readCauseV2Campaign(deployment, campaign.id);
     const claimCampaign = refreshed.campaign;
@@ -663,6 +754,9 @@ export async function causeV2ConfirmRelease(intentId: string) {
     if ((campaign.state !== "Approved" && campaign.state !== "TestnetWaived") || !sameSnapshot(p.snapshot, campaign, stageIndex)
       || campaign.currentStage !== stageIndex || campaign.stages[stageIndex]?.grossFunded !== p.amountStroops)
       throw new Error("Payout stage changed. Refresh and review your claim again.");
+    // Read again at confirm: a line can be removed or frozen after Review. Nothing is signed when one is missing.
+    const lines = await causeReleaseLineRefusal(deployment, contractId, campaign, stageIndex);
+    if (lines) return lines;
     const expected = await (async () => {
       if (p.kycMode === "testnet_waiver") {
         if (!causeV2TestnetKycWaiverEnabled(deployment)) throw new Error("The Testnet-only KYC waiver is disabled.");
@@ -722,6 +816,9 @@ export async function causeV2PrepareRefund(routeIdValue: unknown) {
       throw new Error("This wallet has no refundable cause allocation.");
     const amount = contribution.gross_stages.slice(campaign.currentStage).reduce((sum, value) => sum + (value as bigint), 0n);
     if (amount <= 0n) throw new Error("There is no unreleased allocation to refund.");
+    // USDC: the refund pays this donor back, so their own USDC line must be authorized. Nothing to check for XLM.
+    const lines = await causeRefundLineRefusal(route.deployment, wallet.address);
+    if (lines) return lines;
     const args = [sc.u64(BigInt(campaign.id)), sc.addr(wallet.address)];
     const prepared = await prepareContractCallAs(wallet.address, contractId, "refund", args);
     const intent = await createConfirmationIntent({ action: "cause_v2_refund",
@@ -751,6 +848,8 @@ export async function causeV2ConfirmRefund(intentId: string) {
       || !contribution.gross_stages.every(value => typeof value === "bigint")) throw new Error("This wallet's refund is unavailable.");
     const amount = contribution.gross_stages.slice(stageIndex).reduce((sum, value) => sum + (value as bigint), 0n);
     if (amount.toString() !== p.amountStroops || amount <= 0n) throw new Error("Refund amount changed. Review again.");
+    const lines = await causeRefundLineRefusal(deployment, signer.publicKey);
+    if (lines) return lines;
     const args = [sc.u64(BigInt(campaign.id)), sc.addr(signer.publicKey)];
     const expected = { source: signer.publicKey, contractId, method: "refund", args, feeStroops: intent.feeStroops };
     const hash = preparedContractCallHashAs(signer.secret, intent.transactionXdr, expected);
@@ -807,7 +906,7 @@ export async function causeV2CheckOperation(transactionHashValue: unknown) {
         throw new Error("Donation transaction is still syncing.");
       const split = causeV1DonationSplit(amount, organizerFeeBps);
       receipt = { campaignId, title: campaign.title, action: "donate", amountUsd: payload.amountUsd,
-        quoteUsdPerXlm: payload.quoteUsdPerXlm, grossStroops: split.gross.toString(),
+        ...(payload.asset === "USDC" ? { asset: "USDC" as const } : { quoteUsdPerXlm: payload.quoteUsdPerXlm }), grossStroops: split.gross.toString(),
         vaultFeeStroops: split.vault.toString(), salapiFeeStroops: split.salapi.toString(),
         organizerFeeStroops: split.organizer.toString(), netStroops: split.net.toString(),
         transactionHash: status.hash, transactionLink: txLink(status.hash) };

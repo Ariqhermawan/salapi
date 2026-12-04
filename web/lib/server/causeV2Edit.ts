@@ -70,17 +70,26 @@ export function checkedCauseV2MetadataEdit(value: unknown, contractId: string, i
   return { ...p, newCover };
 }
 
-/** The saved `update_goal` review: the new net goal is the only stage, in the metadata and in the call. */
-export function checkedCauseV2GoalEdit(value: unknown, contractId: string, isAddress: (value: string) => boolean) {
+/**
+ * The saved `update_goal` review: the new net goal is the only stage, in the metadata and in the call. `asset` is the
+ * deployment's: an XLM goal publishes `netStroops` and `amountStroops`; a USDC goal publishes `{ asset: "USDC", units }`
+ * and `amountUnits`, with units exactly `goalUsdCents × 100,000` (PR-08). A review of the other asset is refused.
+ */
+export function checkedCauseV2GoalEdit(value: unknown, contractId: string, isAddress: (value: string) => boolean,
+  asset: "XLM" | "USDC" = "XLM") {
   const { p, metadata } = checkedCommon(value, "cause_v2_update_goal", isAddress);
   const goal = record(metadata.goal) ? metadata.goal : null;
   const stages = Array.isArray(metadata.stages) ? metadata.stages : [];
+  const usdc = asset === "USDC";
   if (typeof p.goalStroops !== "string" || !/^[1-9]\d{0,18}$/.test(p.goalStroops)
     || typeof p.goalUsdCents !== "number" || !Number.isSafeInteger(p.goalUsdCents) || p.goalUsdCents < 100
+    || (usdc ? p.asset !== "USDC" : p.asset !== undefined)
     || metadata.version !== 1 || metadata.contractId !== contractId || metadata.recurring !== false
     || metadata.title !== p.title || metadata.category !== p.category || metadata.summary !== p.summary
-    || metadata.metadataUri !== p.metadataUri || goal?.usdCents !== p.goalUsdCents || goal?.netStroops !== p.goalStroops
-    || stages.length !== 1 || !record(stages[0]) || stages[0].amountStroops !== p.goalStroops)
+    || metadata.metadataUri !== p.metadataUri || goal?.usdCents !== p.goalUsdCents
+    || (usdc ? goal?.asset !== "USDC" || goal.units !== p.goalStroops || BigInt(p.goalUsdCents) * 100_000n !== BigInt(p.goalStroops)
+      : goal?.netStroops !== p.goalStroops)
+    || stages.length !== 1 || !record(stages[0]) || stages[0][usdc ? "amountUnits" : "amountStroops"] !== p.goalStroops)
     throw new Error("The saved goal does not match its metadata.");
   return p as typeof p & { goalStroops: string; goalUsdCents: number };
 }

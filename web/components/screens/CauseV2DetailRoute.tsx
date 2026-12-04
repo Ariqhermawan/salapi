@@ -26,6 +26,9 @@ export default async function CauseV2DetailRoute({ routeId, initialTab = "Story"
   const activity = publicCauseV2Activity(result.contractId, result.campaign).catch(() => CAUSE_V2_ACTIVITY_EMPTY);
   const reviews = publicCauseV2Reviews(result.contractId, result.campaign).catch(() => CAUSE_V2_REVIEWS_UNAVAILABLE);
   const [display, market] = await Promise.all([publicCauseV2Display(result.campaign, result.contractId), getMarketPrices()]);
+  // The cause's asset is its deployment's: a USDC cause (v3) shows exact `$` on every sub-route (feedback, report), where
+  // donors rate stages, never an XLM estimate.
   return <CauseV2DetailScreen display={display} routeId={route.routeId} contractId={result.contractId} campaign={result.campaign} now={nowSeconds()}
-    market={market.status === "unavailable" ? null : market} activity={activity} reviews={reviews} initialTab={initialTab} initialReport={initialReport} feedbackEntry={feedbackEntry} />;
+    market={market.status === "unavailable" ? null : market} activity={activity} reviews={reviews} initialTab={initialTab} initialReport={initialReport} feedbackEntry={feedbackEntry}
+    {...(route.deployment.asset === "USDC" ? { asset: "USDC" as const } : {})} />;
 }
