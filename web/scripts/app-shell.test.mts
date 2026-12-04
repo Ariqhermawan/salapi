@@ -13,7 +13,7 @@ test("the tab bar leaves every task flow, cause page and receipt the source's `i
     "/send", "/send/success/abc", "/receive", "/topup", "/topup/qris/pay", "/topup/success/abc", "/withdraw", "/withdraw/success/abc",
     "/username", "/onboarding/username", "/you/verify", "/you/verify/preview/approved", "/you/kyc-tier", "/you/invite", "/signin",
     "/wallet-setup", "/wallet/setup", "/heard", "/you/heard", "/vault/contribute", "/vault/success/abc", "/vaults/room", "/vaults/join",
-    "/arisan/new", "/arisan/join", "/arisan/funding", "/manage/v2-4/edit", "/manage/v2-4/release", "/manage/v2-4/updates/new",
+    "/arisan/new", "/arisan/join", "/arisan/funding", "/manage/v2-4/edit", "/manage/v2-4/release", "/manage/v2-4/claim", "/manage/v2-4/updates/new",
     `/activity/${"a".repeat(64)}.25791987282128897.payment`, "/vaults/sample/activity/a1", "/onboarding", "/offline", "/docs", "/circles/mei",
   ];
   for (const path of hidden) assert.equal(tabBarHidden(path, null, false), true, path);
