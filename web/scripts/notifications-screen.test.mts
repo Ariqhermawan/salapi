@@ -9,6 +9,7 @@ import * as arisanGatherings from "../lib/arisan-gatherings.ts";
 import { activityCopy } from "../lib/i18n/wallet-activity.ts";
 import * as inbox from "../lib/inbox.ts";
 import * as inboxI18n from "../lib/i18n/inbox.ts";
+import * as activityReceipt from "../lib/activity-receipt.ts";
 
 type Node = { type: string; props: Record<string, unknown> };
 type CauseReportsRead = { ok: true; ownerId: string; reports: Array<Record<string, unknown>> };
@@ -72,6 +73,7 @@ function setup(options: { activityStatus?: string; reportStatus?: string; arisan
       if (name === "@/components/screens/AccountKit") return { ScreenHeader: ({ title, backLabel }: Record<string, unknown>) => jsx("header", { "data-top-bar": "", children: [jsx("button", { "aria-label": backLabel }), jsx("h1", { children: title })] }) };
       if (name === "@/lib/inbox") return inbox;
       if (name === "@/lib/i18n/inbox") return inboxI18n;
+      if (name === "@/lib/activity-receipt") return activityReceipt;
       if (name === "@/app/inbox-actions") return { readInboxCauseNotices: () => { throw Error("No server action in the isolated render"); } };
       if (name.endsWith(".module.css")) return { default: {} };
       if (name === "react/jsx-runtime") return { jsx, jsxs: jsx };
@@ -240,4 +242,30 @@ test("Cause v2 news reads as the source's lines and opens the proof or the cause
   assert.match(action, /"contribution", \[sc\.u64\(BigInt\(campaign\.id\)\), sc\.addr\(wallet\.address\)\]/, "a rating notice needs this wallet's gift to the stage");
   assert.match(action, /"rating", \[/, "and no rating from it yet");
   assert.match(action, /REVIEW_WINDOW_SECONDS = 7n \* 24n \* 60n \* 60n/, "the proof time is the contract's review deadline minus its 7-day window");
+});
+
+// Organizer tips: anonymity is decided per row. Alice's Anonymous tip never notifies the organizer as "@alice", even when
+// the page knows @alice from another row (her plain transfer), and even if the row still carried her wallet.
+test("an Anonymous tip notifies the organizer as Anonymous, while the same sender's plain transfer keeps her name", () => {
+  const alice = `G${"B".repeat(55)}`;
+  const organizer = `G${"C".repeat(55)}`;
+  const row = (id: string, overrides: Record<string, unknown>) => ({ id, hash: id.startsWith("1") ? "b".repeat(64) : id.startsWith("2") ? "c".repeat(64) : "d".repeat(64),
+    createdAt: latest, direction: "received", amountStroops: "50000000", counterparty: alice, kind: "soroban-transfer", asset: XLM_ACTIVITY_ASSET,
+    fee: { status: "unavailable" }, ...overrides });
+  const value = { ok: true, ownerId, address: organizer, nextCursor: null, identities: [{ address: alice, handle: "alice", photoUrl: null }],
+    items: [
+      row("10:sac-0", { counterparty: null, tip: { anonymous: true } }), // as the server sends it: no sender wallet
+      row("20:sac-0", { tip: { anonymous: true } }), // a row that still carried the wallet is not named either
+      row("30:sac-0", {}), // Alice's plain transfer: named
+    ] };
+  const rendered = text(setup({ activityValue: value, reportValue: { ...reports, reports: [] }, arisanValue: { ...arisanInbox, notifications: [], unreadCount: 0 } }));
+  assert.equal(rendered.split("Anonymous tipped you 5 XLM").length - 1, 2);
+  assert.equal(rendered.split("Tip · Anonymous").length - 1, 2);
+  assert.equal(rendered.split("@alice sent you 5 XLM").length - 1, 1, "only the plain transfer names her");
+  assert.doesNotMatch(rendered, /@alice tipped|Tip · @alice/);
+  // A named tip, and the tipper's own sent tip.
+  const named = text(setup({ activityValue: { ...value, items: [row("30:sac-0", { tip: { anonymous: false } }), row("40:sac-0", { direction: "sent", counterparty: alice, tip: { anonymous: false } })] },
+    reportValue: { ...reports, reports: [] }, arisanValue: { ...arisanInbox, notifications: [], unreadCount: 0 } }));
+  assert.match(named, /@alice tipped you 5 XLM/);
+  assert.match(named, /@alice received your 5 XLM tip/);
 });

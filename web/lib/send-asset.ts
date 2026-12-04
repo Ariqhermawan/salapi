@@ -73,3 +73,7 @@ export function isSendAssetChanged(value: unknown): value is SendAssetChangedRes
   return !!value && typeof value === "object" && (value as { code?: unknown }).code === SEND_ASSET_CHANGED
     && ((value as { asset?: unknown }).asset === "USDC" || (value as { asset?: unknown }).asset === "XLM");
 }
+
+// What a Send review is for besides the transfer (an organizer tip, lib/organizer-tip.ts). Read here, beside the
+// amount tag, because the Send server path binds it into the saved intent payload and checks it on Confirm.
+export { parseSendContext, sendContextMatches, type TipContext } from "./organizer-tip.ts";

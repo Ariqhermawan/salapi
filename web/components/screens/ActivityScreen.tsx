@@ -9,7 +9,7 @@ import { readWalletActivity } from "@/lib/ui/wallet-activity-read";
 import { watchWalletActivity } from "@/lib/ui/watchWalletActivity";
 import { activityAmountParts, activityUsdcEquivalent, filterWalletActivity, signedAmountFigure, spokenAmountFigure, walletActivityDetailHref, type WalletActivityFilter, type WalletActivityIdentity, type WalletActivityItem } from "@/lib/wallet-activity";
 import { newestNotice, noteInboxLatest } from "@/lib/inbox";
-import { cardKindLabel, cardSide, purposeName, receiptKind } from "@/lib/activity-receipt";
+import { anonymousTip, cardKindLabel, cardSide, purposeName, receiptKind } from "@/lib/activity-receipt";
 import { receiptCopy } from "@/lib/i18n/activity-receipts";
 import AccountAvatar from "@/components/AccountAvatar";
 import { useMarketPrices } from "@/components/MarketPricesProvider";
@@ -448,8 +448,10 @@ export default function ActivityScreen() {
                         const circleId = context && context.type !== "wallet-withdrawal" && context.type.startsWith("campaign-") ? context.circleId : undefined;
                         const campaignCover = context?.type === "campaign-donation" ? vaultCircleCover(circleId) : null;
                         const counterparty = shortCounterparty(receipt.counterparty);
-                        const counterpartIdentity = receipt.counterparty ? identitiesByAddress.get(receipt.counterparty) : undefined;
-                        const counterpartName = counterpartIdentity?.handle ? `@${counterpartIdentity.handle}` : receipt.counterparty === address
+                        // A tip from someone who chose Anonymous names and pictures nobody (organizer_tips).
+                        const hiddenTipper = anonymousTip(receipt);
+                        const counterpartIdentity = receipt.counterparty && !hiddenTipper ? identitiesByAddress.get(receipt.counterparty) : undefined;
+                        const counterpartName = hiddenTipper ? r("anonymousTipper") : counterpartIdentity?.handle ? `@${counterpartIdentity.handle}` : receipt.counterparty === address
                           ? h("you") : receipt.counterparty?.startsWith("C") ? h("contractWallet") : h("wallet");
                         const purpose = purposeName(receipt, locale);
                         const equivalent = activityUsdcEquivalent(receipt.amountStroops, receipt.asset, prices);
@@ -463,7 +465,7 @@ export default function ActivityScreen() {
                           const kindLabel = cardKindLabel(receipt, locale);
                           const side = cardSide(receipt);
                           const identitySide = side && (purpose || counterparty) ? r(side === "to" ? "sideTo" : "sideFrom") : null;
-                          const identityName = purpose ?? (counterparty ? counterpartName : m("On-chain wallet activity"));
+                          const identityName = purpose ?? (hiddenTipper ? counterpartName : counterparty ? counterpartName : m("On-chain wallet activity"));
                           // From the row's own asset: XLM keeps its exact figure and unit ("−10.5 XLM"), USDC is
                           // dollars to the cent ("+$100.00") with no unit after it and no market estimate.
                           // A sub-cent figure ("< $0.01") takes no sign, and is spoken as "less than $0.01".

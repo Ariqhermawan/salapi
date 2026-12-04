@@ -47,9 +47,14 @@ export function donatedCauseV2Ids(items: readonly Pick<WalletActivityItem, "dire
 /** The notice line a confirmed wallet movement writes (source `state/store.ts`, `record`): what happened, in the
  *  movement's own words. Only verified contract context changes the words; anything else is a plain send or
  *  receipt. `amount` is the exact on-chain amount, already formatted; `handle` is the other side's username. */
-export function walletNotice(item: Pick<WalletActivityItem, "direction" | "kind" | "context">, amount: string, locale: string, handle: string | null, room: string | null): { title: string; kind: InboxKind } {
+export function walletNotice(item: Pick<WalletActivityItem, "direction" | "kind" | "context" | "tip">, amount: string, locale: string, handle: string | null, room: string | null): { title: string; kind: InboxKind } {
   const line = (phrase: InboxPhrase, kind: InboxKind, vars: Record<string, string> = {}) => ({ title: inboxCopy(locale, phrase, { amount, ...vars }), kind });
   const type = item.context?.type;
+  // An organizer tip. An Anonymous tip received names nobody, whatever `handle` the caller found for its sender.
+  if (item.tip && !item.context) {
+    if (item.direction === "sent") return handle ? line("@{name} received your {amount} tip", "sent", { name: handle }) : line("You tipped {amount}", "sent");
+    return item.tip.anonymous || !handle ? line("Anonymous tipped you {amount}", "received") : line("@{name} tipped you {amount}", "received", { name: handle });
+  }
   if (item.direction === "sent") {
     if (type === "campaign-donation") return line("Your {amount} donation was confirmed", "donated");
     if (type === "disaster-contribution") return line("Your {amount} reached the Disaster Vault", "vault");

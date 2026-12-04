@@ -1,0 +1,22 @@
+/* The organizer profile's public tip history, in the Reviews section's card style (OrganizerProfileScreen.module.css). */
+.tips { display: grid; gap: 0; }
+.tips > h2 { margin: 4px 4px 8px; color: var(--sl-sub); font-size: 16px; font-weight: 500; line-height: 24px; letter-spacing: -.011em; }
+.card { display: grid; gap: 12px; min-width: 0; padding: 16px; border: 1px solid var(--sl-line); border-radius: 20px; background: var(--sl-surface); box-shadow: var(--sl-card-shadow); }
+.totals { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 4px 12px; padding-bottom: 12px; border-bottom: 1px solid var(--sl-line); }
+.totals dt { color: var(--sl-sub); font-size: 14px; line-height: 20px; }
+.totals dd { margin: 0; color: var(--sl-ink); font-size: 24px; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 32px; overflow-wrap: anywhere; }
+.totals > div:last-child { text-align: right; }
+.totals > div:last-child dd { font-size: 16px; line-height: 24px; }
+.note { margin: 0; color: var(--sl-sub); font-size: 13px; line-height: 18px; }
+.list { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
+.list li { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.list li + li { padding-top: 12px; border-top: 1px solid var(--sl-line); }
+.who { display: grid; flex: 1; min-width: 0; gap: 2px; }
+.who strong { overflow: hidden; color: var(--sl-ink); font-size: 16px; font-weight: 500; line-height: 24px; text-overflow: ellipsis; white-space: nowrap; }
+.who time { color: var(--sl-sub); font-size: 13px; line-height: 18px; }
+.amount { flex: none; color: var(--sl-ink); font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 24px; }
+.anonymous { display: grid; flex: none; width: 40px; height: 40px; place-items: center; border-radius: 50%; background: var(--sl-fill); color: var(--sl-sub); }
+.empty { display: grid; gap: 4px; padding: 8px 0; text-align: center; }
+.empty strong { color: var(--sl-ink); font-size: 16px; font-weight: 500; line-height: 24px; }
+.empty p { margin: 0; color: var(--sl-sub); font-size: 14px; line-height: 20px; }
+.more { justify-self: center; min-height: 40px; padding: 0 12px; color: var(--sl-primary); font-size: 14px; font-weight: 500; }

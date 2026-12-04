@@ -1,0 +1,39 @@
+/* Tip the organizer: Send's amount card and review sheet, in the wallet kit's tokens (WalletKit.module.css). */
+.screen { container-type: inline-size; }
+.content { display: flex; flex: 1; flex-direction: column; gap: 12px; }
+.recipient { display: flex; align-items: center; gap: 12px; padding: 14px 16px; border: 1px solid var(--sl-line); border-radius: 20px; background: var(--sl-surface); box-shadow: var(--sl-card-shadow); }
+.recipient > div { display: grid; min-width: 0; gap: 2px; }
+.recipient strong { color: var(--sl-ink); font-size: 16px; font-weight: 600; line-height: 24px; overflow-wrap: anywhere; }
+.recipient small { color: var(--sl-sub); font-size: 13px; line-height: 18px; }
+.formNote { margin: 0 4px; color: var(--sl-sub); font-size: 14px; line-height: 20px; text-align: center; }
+.quote { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+.error { margin: 0; padding: 12px 14px; border: 1px solid color-mix(in srgb, var(--sl-danger) 30%, transparent); border-radius: 13px; background: color-mix(in srgb, var(--sl-danger) 7%, var(--sl-surface)); color: var(--sl-danger); font-size: 13px; line-height: 1.55; }
+.note { margin: 0; color: var(--sl-ink); font-size: 14px; line-height: 20px; }
+.hash { margin: 10px 0 0; color: var(--sl-sub); font-family: var(--font-geist-mono), ui-monospace, monospace; font-size: 11px; line-height: 1.6; word-break: break-all; }
+.stack { display: grid; gap: 8px; margin-top: 14px; }
+.sendingTop { display: flex; justify-content: center; padding-top: 16px; }
+.sending { display: grid; flex: 1; place-content: center; justify-items: center; gap: 8px; padding: 24px; text-align: center; }
+.explorer { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 14px 0; color: var(--sl-primary, #335cff); font-size: 14px; font-weight: 500; text-decoration: none; }
+
+.review { display: grid; gap: 0; min-width: 0; }
+.reviewAmount { margin: 4px 0 8px; color: var(--sl-ink); font-size: clamp(32px, 10cqw, 44px); font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.15; letter-spacing: -.04em; text-align: center; overflow-wrap: anywhere; }
+.label { margin: 12px 0 6px; color: var(--sl-sub); font-size: 12px; font-weight: 600; line-height: 1.4; }
+.party { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 10px 12px; border: 1px solid var(--sl-line); border-radius: 15px; background: var(--sl-surface); }
+.party > div { min-width: 0; }
+.party strong { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; color: var(--sl-ink); font-size: 14px; font-weight: 600; line-height: 1.45; overflow-wrap: anywhere; }
+.you { padding: 1px 8px; border-radius: 999px; background: var(--sl-tint); color: var(--sl-primary-ink); font-size: 11px; font-weight: 600; line-height: 18px; }
+.rows { overflow: hidden; margin: 14px 0 0; border: 1px solid var(--sl-line); border-radius: 15px; }
+.rows > div { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 11px 12px; border-top: 1px solid var(--sl-line); }
+.rows > div:first-child { border-top: 0; }
+.rows dt { color: var(--sl-sub); font-size: 13px; line-height: 1.45; }
+.rows dd { margin: 0; color: var(--sl-ink); font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.45; text-align: right; overflow-wrap: anywhere; }
+.rows dd small { display: block; color: var(--sl-sub); font-size: 11px; font-weight: 500; }
+.showName { display: flex; align-items: flex-start; gap: 12px; margin-top: 12px; padding: 12px 14px; border: 1px solid var(--sl-line); border-radius: 15px; background: var(--sl-surface); }
+.showName input { flex: none; width: 20px; height: 20px; margin: 2px 0 0; accent-color: #335cff; cursor: pointer; }
+.showName input:disabled { opacity: .45; cursor: default; }
+.showName label { cursor: pointer; }
+.showName > span { display: grid; min-width: 0; gap: 2px; }
+.showName strong { color: var(--sl-ink); font-size: 14px; font-weight: 600; line-height: 20px; overflow-wrap: anywhere; }
+.showName small { color: var(--sl-sub); font-size: 13px; line-height: 18px; overflow-wrap: break-word; }
+.claim { color: var(--sl-primary, #335cff); font-weight: 500; text-decoration: underline; text-underline-offset: 2px; }
+.expiry { margin: 10px 0 12px; color: var(--sl-sub); font-size: 12px; line-height: 1.5; text-align: center; }

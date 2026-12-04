@@ -161,3 +161,39 @@ export async function cancelConfirmationIntent(
     .maybeSingle();
   return !error && typeof data?.id === "string";
 }
+
+/**
+ * A review this signed-in wallet already confirmed (consumed), read back unchanged: for the read-only reconcile of a
+ * pending hash (an organizer tip), never to submit anything. The digest is checked as on consume, so a row edited after
+ * it was saved is refused. Null when there is no such consumed review for this owner and wallet.
+ */
+export async function readConsumedConfirmationIntent(
+  id: unknown,
+  action: ConfirmationIntentAction,
+): Promise<StoredConfirmationIntent | null> {
+  if (!validConfirmationIntentId(id)) return null;
+  const wallet = await confirmationWallet();
+  const { data, error } = await createSupabaseAdmin().from("wallet_confirmation_intents")
+    .select("id, owner_id, wallet_address, action, payload, transaction_xdr, fee_stroops, intent_hash, expires_at")
+    .eq("id", id)
+    .eq("owner_id", wallet.ownerId)
+    .eq("wallet_address", wallet.address)
+    .eq("action", action)
+    .not("consumed_at", "is", null)
+    .maybeSingle();
+  if (error) throw new Error("The confirmation service is unavailable.");
+  if (!data) return null;
+  const intent = {
+    action: data.action as ConfirmationIntentAction,
+    ownerId: data.owner_id as string,
+    walletAddress: data.wallet_address as string,
+    payload: data.payload as unknown,
+    transactionXdr: data.transaction_xdr as string,
+    feeStroops: data.fee_stroops as string,
+    expiresAt: canonicalExpiry(data.expires_at),
+  };
+  if (intent.action !== action || typeof intent.transactionXdr !== "string"
+    || !/^[1-9]\d{0,15}$/.test(intent.feeStroops)
+    || confirmationIntentDigest(intent) !== data.intent_hash) return null;
+  return { id: data.id as string, ...intent };
+}
