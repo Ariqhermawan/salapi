@@ -21,7 +21,7 @@ runInNewContext(transpile("../lib/ui/cause-amounts.ts"), { exports: amounts,
   require: (name: string) => name === "@/lib/format-stroops-display" ? stroopsDisplay : name === "@/lib/market-prices" ? marketPrices : (() => { throw new Error(name); })() });
 const tickerCode = transpile("../components/HomeDonationTicker.tsx");
 const css = read("../components/HomeDonationTicker.module.css");
-const icon = (name: string) => () => React.createElement("svg", { "data-icon": name });
+const icon = (name: string) => function Icon() { return React.createElement("svg", { "data-icon": name }); };
 
 function render(causes: HomeCause[], donations: Map<string, HomePublicDonation[]> | null, { locale = "en", prices = null as MarketPriceResult | null } = {}) {
   const ticker = {} as { default: React.ComponentType<{ causes: HomeCause[]; donations?: Map<string, HomePublicDonation[]> | null }> };
@@ -61,7 +61,7 @@ function quote(): MarketPriceResult {
     xlm: { prices: { usd: 0.2, php: 11, idr: 3200, vnd: 5000 }, updatedAt: at },
     usdc: { prices: { usd: 1, php: 56, idr: 16000, vnd: 25000 }, updatedAt: at } } };
 }
-const items = (html: string) => html.match(/<a [^>]*>.*?<\/a>/g) ?? [];
+const items = (html: string): string[] => [...html.matchAll(/<a [^>]*>.*?<\/a>/g)].map(match => match[0]);
 
 test("with no donation to show, the strip is left out (prototype: nothing rendered, no sample rows)", () => {
   const causes = [cause("v2-29", "A water tank"), cause("v2-26", "Compost bins")];
