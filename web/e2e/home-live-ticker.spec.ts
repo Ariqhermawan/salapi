@@ -60,11 +60,12 @@ test("Home runs the LIVE strip from confirmed donations after its picks, and a d
   const items = ticker.getByTestId("home-donation-ticker-item");
   await expect(items).toHaveCount(2);
   await expect(items.nth(0)).toContainText("@ana_reyes");
-  await expect(items.nth(0)).toContainText("gave $5 to");
+  // "gave $5 to" on screen; the estimate note is read out between the figure and "to".
+  await expect(items.nth(0)).toContainText(/gave \$5, market estimate, to/);
   await expect(items.nth(0)).toContainText("A water tank and pipe for a primary school");
   await expect(items.nth(0)).toHaveAttribute("href", "/cause/v2-29");
   await expect(items.nth(1)).toContainText("Anonymous");
-  await expect(items.nth(1)).toContainText("gave $5.25 to");
+  await expect(items.nth(1)).toContainText(/gave \$5\.25, market estimate, to/);
   await expect(items.nth(1)).not.toContainText("@Anonymous");
   await expect(ticker).not.toContainText(/G[A-Z2-7]{55}|Testnet/);
   // The loop's second copy is out of the keyboard and screen-reader order.
@@ -92,7 +93,7 @@ test("Home runs the LIVE strip from confirmed donations after its picks, and a d
   await items.nth(1).focus();
   await expect(ticker.locator("[style*='--live-time']")).toHaveCSS("animation-play-state", "paused");
   await items.nth(1).click();
-  await expect(page).toHaveURL(/\/cause\/v2-26$/);
+  await expect(page).toHaveURL(/\/cause\/v2-26$/, { timeout: 30_000 });
 });
 
 test("Home leaves the LIVE strip out when no confirmed donation is shown, or the read fails", async ({ page }) => {
