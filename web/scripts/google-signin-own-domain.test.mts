@@ -812,7 +812,7 @@ test("Sign in's own button and 'Other way to sign in with Google' run Option B w
   assert.match(source, /className=\{styles\.own\} onClick=\{startOwn\}/);
   assert.match(source, /if \(button === "own"\) return ownRoot \?\? <>\{fallback\}<\/>;/);
   assert.match(source, /if \(status === "unavailable"\) return ownRoot \?\? <>\{fallback\}<\/>;/);
-  assert.match(source, /variant === "signin" && own !== "none"/, "Home's card leads to Sign in");
+  assert.match(source, /const ownMode = own !== "none" \? own : null;/, "Sign in only: Home's card is a link to Sign in");
   assert.match(source, /data\.session\.user\.is_anonymous !== true/);
   assert.match(source, /ownControl\.current = control;[\s\S]*control\.resume\(\);\s*void control\.prepare\(\)/, "a reloaded Sign in finishes from the popup's result");
   // The click handler starts Option B with no await before it.
