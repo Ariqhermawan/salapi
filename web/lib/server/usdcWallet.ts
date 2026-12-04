@@ -15,6 +15,7 @@ type HorizonBalance = {
   asset_code?: unknown;
   asset_issuer?: unknown;
   balance?: unknown;
+  limit?: unknown;
   selling_liabilities?: unknown;
   is_authorized?: unknown;
 };
@@ -98,11 +99,20 @@ export async function readTestnetFeeParameters(): Promise<TestnetFeeParameters> 
   }
 }
 
-export function testnetUsdcBalance(account: TestnetAccount): { trustline: boolean; authorized: boolean; balanceUnits: string } {
+export type TestnetUsdcBalance = {
+  trustline: boolean;
+  authorized: boolean;
+  /** Spendable: balance less selling liabilities, and 0 unless Circle has authorized the line. */
+  balanceUnits: string;
+  /** The trustline limit in units, or null when there is no line or Horizon reported no readable limit. */
+  limitUnits: string | null;
+};
+
+export function testnetUsdcBalance(account: TestnetAccount): TestnetUsdcBalance {
   const trustlines = account.balances.filter(balance => balance.asset_type === "credit_alphanum4"
     && balance.asset_code === STELLAR_TESTNET_USDC.code && balance.asset_issuer === STELLAR_TESTNET_USDC.issuer);
   if (trustlines.length > 1) throw new Error("Duplicate Circle USDC trustline");
-  if (!trustlines.length) return { trustline: false, authorized: false, balanceUnits: "0" };
+  if (!trustlines.length) return { trustline: false, authorized: false, balanceUnits: "0", limitUnits: null };
   const line = trustlines[0];
   if (typeof line.balance !== "string") throw new Error("Invalid Circle USDC balance");
   const balance = usdcToUnitsExact(line.balance);
@@ -112,7 +122,10 @@ export function testnetUsdcBalance(account: TestnetAccount): { trustline: boolea
     throw new Error("Invalid Circle USDC available balance");
   const authorized = line.is_authorized === true;
   const available = authorized ? balance - sellingLiabilities : 0n;
-  return { trustline: true, authorized, balanceUnits: available.toString() };
+  // The limit only informs headroom checks (the USDC grant); an unreadable one is reported as unknown, never as a
+  // failure of the balance read the wallet screens depend on.
+  const limit = typeof line.limit === "string" ? usdcToUnitsExact(line.limit) : null;
+  return { trustline: true, authorized, balanceUnits: available.toString(), limitUnits: limit === null ? null : limit.toString() };
 }
 
 /** Native balance, sponsored reserves, and operation fees are checked server-side only. */

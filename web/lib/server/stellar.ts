@@ -23,7 +23,7 @@ import {
 } from "@stellar/stellar-sdk";
 import { bufferedFundingResourceFee, FUNDING_FEE_LIMIT_ERROR, transactionFeeWithinCap, validTransactionFee } from "@/lib/arisan-funding-fees";
 import { pesosToStroopsExact } from "@/lib/money";
-import { STELLAR_TESTNET_USDC, usdcToUnitsExact, usdcUnitsToAmount } from "@/lib/usdc";
+import { STELLAR_TESTNET_USDC, USDC_TESTNET_SAC, usdcToUnitsExact, usdcUnitsToAmount } from "@/lib/usdc";
 import { disasterV4ContractId } from "@/lib/disaster-v4-contract";
 import { isLocalPreview } from "@/lib/local-preview";
 import { transactionResultCodes } from "@/lib/stellar-result-codes";
@@ -45,6 +45,8 @@ export const CONTRACTS = {
   scheduledArisan: "CC6FH4DNOCXAZM5Z6BTZ7G6IJKPLACXUZRW4I5QCZEHRNRYRNLYYEMAL",
   arisanRoomsPrototype: "CAMVA5XVOO4ZXYHI7JDOV3G6YEHBVWN4XJPQBQJDQE2PC4V3NQWNCSTM",
   tokenXlmSac: "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+  /** Circle Testnet USDC SAC (CBIELTK6…DAMA), the token of the USDC deployments. Re-exported, never a second literal. */
+  tokenUsdcSac: USDC_TESTNET_SAC,
 } as const;
 
 // Cosmetic peso framing, testnet XLM has no value (crypto invisible UX).

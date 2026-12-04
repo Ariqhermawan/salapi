@@ -1,0 +1,155 @@
+// Exact USDC money boundary: USD cents, Circle Testnet USDC units and the strings people read.
+//
+// "$" means one Circle Testnet USDC (owner rule: new rows show an exact "$"), so a dollar amount becomes USDC units
+// with no market quote: one cent is 100,000 units, because USDC has seven decimals like XLM stroops. Every figure here
+// is a bigint or a decimal string. No floating-point operation belongs in this module; scripts/check-money-path.mjs
+// scans it. PHP, IDR and VND are estimates through the CoinGecko USDC quote and are always marked "≈".
+//
+// Typed bigint inputs that break the contract (negative, past i128) throw a RangeError; text from people or the
+// network returns null instead, like lib/usdc.ts and lib/money.ts.
+
+import type { Locale } from "./i18n/config.ts";
+import { formatXlmDisplay } from "./format-stroops-display.ts";
+import { marketCurrency, validateMarketPrices, type MarketPriceResult } from "./market-prices.ts";
+
+/** Units in one USDC cent (USDC has seven decimals). */
+export const USDC_UNITS_PER_CENT = 100_000n;
+/** Units in one USDC, which is one dollar on every Salapi surface. */
+export const USDC_UNITS_PER_DOLLAR = 10_000_000n;
+/** The largest amount a Soroban i128 holds: contract goals, totals and escrows. */
+export const MAX_I128_UNITS = 170_141_183_460_469_231_731_687_303_715_884_105_727n;
+/** The largest amount a Stellar account balance or payment holds (i64). */
+export const MAX_I64_UNITS = 9_223_372_036_854_775_807n;
+/** The most cents that still fit in an i128 once converted to units. */
+export const MAX_USD_CENTS = MAX_I128_UNITS / USDC_UNITS_PER_CENT;
+
+export type CentsRounding = "half-up" | "floor";
+
+const DIGITS = /^(?:0|[1-9]\d{0,38})$/;
+
+/** A non-negative integer amount of seven-decimal units (USDC units or XLM stroops), as a bigint or digits. */
+function units(value: bigint | string, label = "USDC units"): bigint {
+  const amount = typeof value === "bigint" ? value : typeof value === "string" && DIGITS.test(value) ? BigInt(value) : null;
+  if (amount === null || amount < 0n || amount > MAX_I128_UNITS) throw new RangeError(`Invalid ${label}`);
+  return amount;
+}
+
+function roundHalfUp(numerator: bigint, denominator: bigint): bigint {
+  const quotient = numerator / denominator;
+  return quotient + ((numerator % denominator) * 2n >= denominator ? 1n : 0n);
+}
+
+const XLM_STROOPS_PER_HUNDREDTH = 100_000n;
+const grouped = (value: bigint) => value.toLocaleString("en-US");
+const dollars = (cents: bigint) => `$${grouped(cents / 100n)}.${(cents % 100n).toString().padStart(2, "0")}`;
+
+/** USD cents to USDC units, exactly: `cents * 100,000`. No quote is read; "$1.00" is 10,000,000 units. */
+export function usdCentsToUsdcUnits(cents: bigint): bigint {
+  if (typeof cents !== "bigint" || cents < 0n || cents > MAX_USD_CENTS) throw new RangeError("Invalid USD cents");
+  return cents * USDC_UNITS_PER_CENT;
+}
+
+/** USDC units to whole cents: half-up for amounts on lists, floored for what is available (never more than held). */
+export function usdcUnitsToCents(value: bigint | string, rounding: CentsRounding): bigint {
+  const amount = units(value);
+  if (rounding === "floor") return amount / USDC_UNITS_PER_CENT;
+  if (rounding === "half-up") return roundHalfUp(amount, USDC_UNITS_PER_CENT);
+  throw new RangeError("Invalid cents rounding");
+}
+
+/** USDC units to cents only when the amount is a whole number of cents; otherwise null. */
+export function usdcUnitsToCentsExact(value: bigint | string): bigint | null {
+  const amount = units(value);
+  return amount % USDC_UNITS_PER_CENT === 0n ? amount / USDC_UNITS_PER_CENT : null;
+}
+
+/**
+ * A typed dollar amount ("12", "12.5", "12.50") to cents, exactly. More than two decimals, signs, exponents, grouping
+ * and empty text are refused rather than rounded. Null also when the amount would not fit an i128 in units.
+ */
+export function usdTextToCents(input: unknown): bigint | null {
+  if (typeof input !== "string") return null;
+  const value = input.trim();
+  if (value.length > 48 || !/^\d+(?:\.\d{1,2})?$/.test(value)) return null;
+  const [whole, fraction = ""] = value.split(".");
+  const cents = BigInt(whole) * 100n + BigInt(fraction.padEnd(2, "0"));
+  return cents <= MAX_USD_CENTS ? cents : null;
+}
+
+/** A typed dollar amount straight to USDC units, exactly (see `usdTextToCents`). */
+export function usdTextToUsdcUnits(input: unknown): bigint | null {
+  const cents = usdTextToCents(input);
+  return cents === null ? null : usdCentsToUsdcUnits(cents);
+}
+
+/**
+ * The amount on a list (Activity rows, cards, the ticker, vault rows): "$12.50", rounded half-up to the cent. An amount
+ * above zero but below one cent reads "< $0.01", so a real movement never shows as "$0.00".
+ */
+export function formatUsdcList(value: bigint | string): string {
+  const amount = units(value);
+  if (amount > 0n && amount < USDC_UNITS_PER_CENT) return `< ${dollars(1n)}`;
+  return dollars(roundHalfUp(amount, USDC_UNITS_PER_CENT));
+}
+
+/** What is available, and limits: floored to the cent, so it never names an amount that would be refused. */
+export function formatUsdcAvailable(value: bigint | string): string {
+  return dollars(units(value) / USDC_UNITS_PER_CENT);
+}
+
+/** Receipts and details: every significant unit, at least two decimals and at most seven ("$0.003", "$12.50"). */
+export function formatUsdcExact(value: bigint | string): string {
+  const amount = units(value);
+  const fraction = (amount % USDC_UNITS_PER_DOLLAR).toString().padStart(7, "0").replace(/0+$/, "").padEnd(2, "0");
+  return `$${grouped(amount / USDC_UNITS_PER_DOLLAR)}.${fraction}`;
+}
+
+/** The secondary XLM line on a list: "12.35 XLM", half-up to two decimals, and "< 0.01 XLM" for a smaller movement. */
+export function formatXlmList(value: bigint | string): string {
+  const stroops = units(value, "XLM stroops");
+  if (stroops > 0n && stroops < XLM_STROOPS_PER_HUNDREDTH) return `< ${formatXlmDisplay(XLM_STROOPS_PER_HUNDREDTH, 2)} XLM`;
+  return `${formatXlmDisplay(stroops, 2)} XLM`;
+}
+
+type Ratio = { numerator: bigint; denominator: bigint };
+
+/** A quote from the price feed as an exact ratio of its shortest decimal spelling ("58.123", "1.2e-7"); null unless > 0. */
+function priceRatio(price: unknown): Ratio | null {
+  if (typeof price !== "number") return null;
+  const match = /^(\d+)(?:\.(\d+))?(?:e([+-]?\d+))?$/.exec(String(price));
+  if (!match) return null;
+  const [, whole, fraction = "", exponentText = "0"] = match;
+  const exponent = BigInt(exponentText);
+  const numerator = BigInt(`${whole}${fraction}`) * 10n ** (exponent > 0n ? exponent : 0n);
+  const denominator = 10n ** BigInt(fraction.length) * 10n ** (exponent < 0n ? -exponent : 0n);
+  return numerator > 0n ? { numerator, denominator } : null;
+}
+
+const LOCAL_DISPLAY: Record<Exclude<Locale, "en">, { intl: string; decimals: 0 | 2; scale: bigint }> = {
+  tl: { intl: "en-PH", decimals: 2, scale: 100n },
+  id: { intl: "id-ID", decimals: 0, scale: 1n },
+  vi: { intl: "vi-VN", decimals: 0, scale: 1n },
+};
+
+/**
+ * A USDC amount in the reader's local currency, "≈ ₱712.50": units × the CoinGecko USDC price in PHP, IDR or VND,
+ * rounded half-up to that currency's display decimals in bigint math. English reads "$", which is exact (one USDC), so
+ * there is no estimate to show and the result is null. Also null when the quote is unavailable or too old.
+ */
+export function formatUsdcLocal(value: bigint | string, prices: MarketPriceResult, locale: Locale, nowMs = Date.now()): string | null {
+  const amount = units(value);
+  if (locale === "en") return null;
+  const display = LOCAL_DISPLAY[locale];
+  const checked = validateMarketPrices(prices, nowMs);
+  if (!display || checked.status === "unavailable") return null;
+  const currency = marketCurrency(locale);
+  const price = priceRatio(checked.assets.usdc.prices[currency]);
+  if (!price) return null;
+  const minor = roundHalfUp(amount * price.numerator * display.scale, USDC_UNITS_PER_DOLLAR * price.denominator);
+  const text = display.decimals === 0 ? minor.toString()
+    : `${minor / display.scale}.${(minor % display.scale).toString().padStart(display.decimals, "0")}`;
+  // The exact decimal string goes to Intl as text, so grouping and the currency sign never pass through a float.
+  const formatted = new Intl.NumberFormat(display.intl, { style: "currency", currency: currency.toUpperCase(),
+    minimumFractionDigits: display.decimals, maximumFractionDigits: display.decimals }).format(text as `${number}`);
+  return `≈ ${formatted}`;
+}
