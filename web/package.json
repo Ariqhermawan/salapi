@@ -12,7 +12,7 @@
     "test:signout": "node --experimental-strip-types --test scripts/settings-signout.test.mts",
     "test:google-signin": "node --experimental-strip-types --test scripts/google-signin.test.mts",
     "test:profile": "node --experimental-strip-types --test scripts/settings-profile-loading.test.mts scripts/settings-handle.test.mts",
-    "test:photo": "node --experimental-strip-types --test scripts/account-photo.test.mts scripts/account-photo-ui.test.mts scripts/account-photo-csp.test.mts scripts/account-photo-read.test.mts scripts/public-account-photo.test.mts",
+    "test:photo": "node --experimental-strip-types --test scripts/account-photo.test.mts scripts/account-photo-ui.test.mts scripts/account-photo-csp.test.mts scripts/account-photo-read.test.mts scripts/public-account-photo.test.mts scripts/set-organizer-avatar.test.mts",
     "test:performance": "node --experimental-strip-types --test scripts/navigation-performance.test.mts scripts/read-transport.test.mts scripts/vault-read-performance.test.mts scripts/vault-campaign-history.test.mts scripts/public-campaign-read.test.mts scripts/circles-identity-read.test.mts scripts/section-loading.test.mts",
     "test:receive": "node --experimental-strip-types --test scripts/receive-sharing.test.mts scripts/receive-poster.test.mts scripts/wallet-parity.test.mts scripts/recent-send-recipients.test.mts",
     "test:account-details": "node --experimental-strip-types --test scripts/account-details.test.mts scripts/account-details-ui.test.mts",
