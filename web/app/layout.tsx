@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { connection } from "next/server";
+import { cookies, headers } from "next/headers";
 import "@fontsource-variable/outfit";
 import "./globals.css";
 import BottomNav from "@/components/BottomNav";
@@ -21,6 +22,8 @@ import { MarketPricesProvider } from "@/components/MarketPricesProvider";
 import EntryToast from "@/components/EntryToast";
 import PrototypeRoomFill from "@/components/PrototypeRoomFill";
 import ResponsiveFrameTheme from "@/components/ResponsiveFrameTheme";
+import ThemeController from "@/components/ThemeController";
+import { THEME_BOOT_SCRIPT, THEME_COLOR, THEME_KEY, serverTheme } from "@/lib/ui/theme";
 import { OfflineOverlay, TopFade, UpdateStrip } from "@/components/AppShell";
 import { appBuild, appVersion } from "@/lib/app-version";
 
@@ -45,20 +48,29 @@ export const metadata: Metadata = {
   },
 };
 
-export const viewport: Viewport = {
-  themeColor: "#f7f7f7",
-  colorScheme: "light",
-  width: "device-width",
-  initialScale: 1,
-  // viewport-fit=cover is required for env(safe-area-inset-bottom) to
-  // return non-zero on devices with system bars (iPhone home indicator,
-  // Android 3-button nav). Without it, the bottom nav labels get clipped
-  // by the system bar on Android.
-  viewportFit: "cover",
-  // Intentionally do NOT lock max-scale or user-scalable=false:
-  // both fail Lighthouse a11y because they disable pinch-zoom for low-vision
-  // users. The PWA shell still feels app-like without zoom locked.
-};
+// The look is the person's choice (You › Appearance, lib/ui/theme.ts), kept in a cookie so the first response already
+// carries it: the browser bar takes the page colour and form controls the colour scheme. Device lets the browser pick
+// by the phone's setting, so it gets both colours.
+export async function generateViewport(): Promise<Viewport> {
+  const { choice, theme } = serverTheme((await cookies()).get(THEME_KEY)?.value);
+  const device = choice === "device";
+  return {
+    themeColor: device
+      ? [{ media: "(prefers-color-scheme: light)", color: THEME_COLOR.light }, { media: "(prefers-color-scheme: dark)", color: THEME_COLOR.dark }]
+      : THEME_COLOR[theme],
+    colorScheme: device ? "light dark" : theme,
+    width: "device-width",
+    initialScale: 1,
+    // viewport-fit=cover is required for env(safe-area-inset-bottom) to
+    // return non-zero on devices with system bars (iPhone home indicator,
+    // Android 3-button nav). Without it, the bottom nav labels get clipped
+    // by the system bar on Android.
+    viewportFit: "cover",
+    // Intentionally do NOT lock max-scale or user-scalable=false:
+    // both fail Lighthouse a11y because they disable pinch-zoom for low-vision
+    // users. The PWA shell still feels app-like without zoom locked.
+  };
+}
 
 export default async function RootLayout({
   children,
@@ -68,6 +80,10 @@ export default async function RootLayout({
   // prerendered page would ship those scripts with no nonce, and the CSP would
   // block them (blank screen). See proxy.ts.
   await connection();
+  // The theme from the cookie, so the server's HTML is already in it; the boot script below settles Device (and a
+  // choice kept only in localStorage) before the first paint. It runs under the request's CSP nonce (proxy.ts).
+  const { theme } = serverTheme((await cookies()).get(THEME_KEY)?.value);
+  const nonce = (await headers()).get("x-nonce") ?? undefined;
   // Vercel serves these same-origin endpoints only after observability is
   // enabled for the project. Keep them explicitly opt-in so local builds and
   // deployments made before dashboard setup do not request a missing
@@ -78,12 +94,18 @@ export default async function RootLayout({
   return (
     <html
       lang="en"
-      data-theme="light"
+      data-theme={theme}
       data-local-preview={isLocalPreview ? "true" : undefined}
       className="h-full antialiased"
+      // The boot script may change data-theme before React hydrates (Device on a dark phone).
+      suppressHydrationWarning
     >
+      <head>
+        <script nonce={nonce} suppressHydrationWarning dangerouslySetInnerHTML={{ __html: THEME_BOOT_SCRIPT }} />
+      </head>
       <body className="min-h-dvh">
         <a className="sl-skip" href="#app-content">Skip to content</a>
+        <ThemeController />
         <PwaRegister />
         <InboxBell />
         <I18nProvider>
