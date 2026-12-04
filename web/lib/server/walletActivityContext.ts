@@ -1,6 +1,8 @@
 import "server-only";
 import { Account, Address, BASE_FEE, Contract, FeeBumpTransaction, nativeToScVal, Networks, rpc, scValToNative, StrKey, TransactionBuilder } from "@stellar/stellar-sdk";
-import { arisanRoomsId, causeCampaignV1Id, causeCampaignV2Id, CONTRACTS, disasterId, disasterV4Id, donationCampaignId, recurringCampaignId, paluwaganId, smartSavingsId, RPC_URL } from "./stellar";
+import { arisanRoomsId, CONTRACTS, disasterId, donationCampaignId, recurringCampaignId, paluwaganId, smartSavingsId, RPC_URL } from "./stellar";
+import { causeDeployment } from "./causeDeployments";
+import { vaultDeployment } from "./vaultDeployments";
 import { readCircleDiscoveryMappings } from "./circlesTestnet";
 import { validatedCircleTestnetCampaign } from "../circles/testnet";
 import { SEED_CIRCLES } from "../circles/seed";
@@ -8,7 +10,11 @@ import type { WalletActivityContext, WalletActivityItem } from "../wallet-activi
 
 type Deployments = { campaign: string | null; recurringCampaign: string | null; arisan: string | null; disaster: string | null; disasterV4: string | null; paluwagan: string | null; savings: string | null; causeV1?: string | null; causeV2?: string | null };
 type ContractActivityContextType = Exclude<WalletActivityContext["type"], "wallet-withdrawal">;
-const deployments = (): Deployments => ({ campaign: donationCampaignId(), recurringCampaign: recurringCampaignId(), arisan: arisanRoomsId(), disaster: disasterId(), disasterV4: disasterV4Id(), paluwagan: paluwaganId(), savings: smartSavingsId(), causeV1: causeCampaignV1Id(), causeV2: causeCampaignV2Id() });
+// The Vault v4 and cause ids come from the registries (lib/server/vaultDeployments.ts, causeDeployments.ts). The XLM
+// deployments only: PR-07 adds the USDC pair with its asset check.
+const deployments = (): Deployments => ({ campaign: donationCampaignId(), recurringCampaign: recurringCampaignId(), arisan: arisanRoomsId(), disaster: disasterId(),
+  disasterV4: vaultDeployment("legacy-v4")?.contractId ?? null, paluwagan: paluwaganId(), savings: smartSavingsId(),
+  causeV1: causeDeployment("v1")?.contractId ?? null, causeV2: causeDeployment("v2")?.contractId ?? null });
 const object = (value: unknown): value is Record<string, unknown> => !!value && typeof value === "object" && !Array.isArray(value);
 const title = (value: unknown): string | null => typeof value === "string" && value.trim().length > 0 && value.length <= 200 && !/[\u0000-\u001f\u007f]/.test(value) ? value.trim() : null;
 
@@ -23,22 +29,22 @@ export function activityContextFromRecord(item: WalletActivityItem, record: unkn
     if (joined.successful !== true || joined.hash !== item.hash || typeof joined.envelope_xdr !== "string" || joined.envelope_xdr.length > 200_000) return;
     const outer = TransactionBuilder.fromXDR(joined.envelope_xdr, Networks.TESTNET);
     const tx = outer instanceof FeeBumpTransaction ? outer.innerTransaction : outer;
-    if (outer.hash().toString("hex") !== item.hash && tx.hash().toString("hex") !== item.hash) return;
+    if (Buffer.from(outer.hash()).toString("hex") !== item.hash && Buffer.from(tx.hash()).toString("hex") !== item.hash) return;
     if (tx.operations.length !== 1) return;
     const operation = tx.operations[0];
-    if (operation.type !== "invokeHostFunction" || operation.func.switch().name !== "hostFunctionTypeInvokeContract") return;
-    const invocation = operation.func.invokeContract(), contractId = Address.fromScAddress(invocation.contractAddress()).toString();
+    if (operation.type !== "invokeHostFunction" || operation.func.type !== "hostFunctionTypeInvokeContract") return;
+    const invocation = operation.func.invokeContract, contractId = Address.fromScAddress(invocation.contractAddress).toString();
     if (item.counterparty !== contractId || !StrKey.isValidContract(contractId)) return;
-    const method = invocation.functionName().toString(), args = invocation.args();
+    const method = invocation.functionName.toString(), args = invocation.args;
     const source = operation.source ?? tx.source;
     if (record.source_account !== source) return;
-    const addr = (index: number) => args[index]?.switch().name === "scvAddress" ? Address.fromScVal(args[index]).toString() : null;
+    const addr = (index: number) => args[index]?.type === "scvAddress" ? Address.fromScVal(args[index]).toString() : null;
     const id = (index: number, kind: "scvU32" | "scvU64") => {
-      if (args[index]?.switch().name !== kind) return null;
+      if (args[index]?.type !== kind) return null;
       const value = String(scValToNative(args[index]));
       return /^[1-9]\d{0,19}$/.test(value) ? value : null;
     };
-    const amount = (index: number) => args[index]?.switch().name === "scvI128" && String(scValToNative(args[index])) === item.amountStroops;
+    const amount = (index: number) => args[index]?.type === "scvI128" && String(scValToNative(args[index])) === item.amountStroops;
     const sent = item.direction === "sent" && source === viewer;
     const received = item.direction === "received";
     const context = (type: ContractActivityContextType, referenceId: string | null = null, name: string | null = null): WalletActivityContext => ({ type, contractId, referenceId, title: name });
@@ -62,7 +68,7 @@ export function activityContextFromRecord(item: WalletActivityItem, record: unkn
       if (room && method === "deposit_room" && sent && args.length === 3 && addr(1) === viewer && amount(2)) return context("arisan-funding", room);
       if (room && method === "join_room" && sent && args.length === 3 && addr(2) === viewer) return context("arisan-funding", room);
       if (sent && method === "create_room" && addr(0) === viewer && args.length === 8
-        && args[2].switch().name === "scvString") return context("arisan-funding", null, title(scValToNative(args[2])));
+        && args[2].type === "scvString") return context("arisan-funding", null, title(scValToNative(args[2])));
       if (room && received && ["leave_room", "cancel_room", "emergency_dissolve"].includes(method) && args.length === 2 && addr(1) === source) return context("arisan-refund", room);
     }
     if (contractId === configured.disaster || contractId === configured.disasterV4) {

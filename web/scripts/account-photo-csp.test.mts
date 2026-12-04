@@ -12,15 +12,18 @@ const code = ts.transpileModule(readFileSync(new URL("../proxy.ts", import.meta.
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
 }).outputText;
 type Response = { headers: Headers; request: { headers: Headers } };
-function loadProxy(url: string, mode = "production", googleClientId = "") {
+function loadProxy(url: string, mode = "production", googleClientId = "", auth?: { refreshes: number }, env: Record<string, string> = {}) {
   const exported = {} as { proxy(request: unknown): Promise<Response> };
   runInNewContext(code, {
-    exports: exported, URL, Headers, Buffer, crypto: { randomUUID }, process: { env: { NODE_ENV: mode } },
+    exports: exported, URL, Headers, Buffer, crypto: { randomUUID }, process: { env: { NODE_ENV: mode, ...env } },
     require(name: string) {
-      if (name === "next/server") return { NextResponse: { next: (options: { request: { headers: Headers } }) => ({ headers: new Headers(), ...options }) } };
-      if (name === "@supabase/ssr") return { createServerClient: () => { throw new Error("Unexpected provider access"); } };
-      if (name === "@/lib/supabase/env") return { SUPABASE_URL: url, SUPABASE_ANON: "", supabaseConfigured: () => false };
-      if (name === "@/lib/local-preview") return { isLocalPreview: true };
+      if (name === "next/server") return { NextResponse: { next: (options?: { request: { headers: Headers } }) => ({ headers: new Headers(), ...options }) } };
+      if (name === "@supabase/ssr") return { createServerClient: () => {
+        if (!auth) throw new Error("Unexpected provider access");
+        return { auth: { getUser: async () => { auth.refreshes++; return { data: { user: null }, error: null }; } } };
+      } };
+      if (name === "@/lib/supabase/env") return { SUPABASE_URL: url, SUPABASE_ANON: "", supabaseConfigured: () => !!auth };
+      if (name === "@/lib/local-preview") return { isLocalPreview: !auth };
       if (name === "@/lib/admin-host") return adminHost;
       if (name === "@/lib/auth/google-identity") return { googleWebClientId: () => googleClientId };
       throw new Error("Unexpected proxy dependency: " + name);
@@ -28,7 +31,10 @@ function loadProxy(url: string, mode = "production", googleClientId = "") {
   });
   return exported.proxy;
 }
-const request = (path = "/settings", host?: string) => ({ nextUrl: { pathname: path }, headers: new Headers(host ? { host } : {}) });
+const request = (path = "/settings", host?: string, cookies: Record<string, string> = {}) => ({
+  nextUrl: { pathname: path }, headers: new Headers(host ? { host } : {}),
+  cookies: { get: (name: string) => name in cookies ? { name, value: cookies[name] } : undefined },
+});
 
 test("avatar CSP permits only Google image domains and the configured storage origin", async () => {
   const response = await loadProxy("https://project-id.supabase.co/storage/v1?ignored=yes")(request());
@@ -92,6 +98,20 @@ test("static landing, asset and API routes retain their prior CSP exclusions", a
   assert.ok((await proxy(request("/circles/tino-relief"))).headers.get("Content-Security-Policy"));
 });
 
+test("public account photos skip the session refresh and the CSP: no Auth round trip in front of an avatar", async () => {
+  const auth = { refreshes: 0 };
+  const proxy = loadProxy("https://project.supabase.co", "production", "", auth);
+  const wallet = `G${"A".repeat(55)}`;
+  for (const path of [`/api/public/account-photo/${wallet}`, "/api/public/account-photo/rina_p", "/api/public/account-photos"]) {
+    const response = await proxy(request(path));
+    assert.equal(response.headers.get("Content-Security-Policy"), null, path);
+  }
+  assert.equal(auth.refreshes, 0);
+  // Every other route still refreshes the session, including look-alike paths.
+  for (const path of ["/settings", "/api/public/account-photosx", "/api/public/campaigns"]) await proxy(request(path));
+  assert.equal(auth.refreshes, 3);
+});
+
 const GOOGLE_CLIENT = "123456789012-abcdefghijklmnopqrstuvwxyz012345.apps.googleusercontent.com";
 const directive = (csp: string, name: string) => csp.split("; ").find(source => source.startsWith(name + " "))!;
 
@@ -112,6 +132,12 @@ test("on-page Google sign-in adds exactly the GIS sources and popup-safe COOP to
     assert.doesNotMatch(csp, /unsafe-eval|accounts\.google\.com(?!\/gsi\/)/);
     assert.equal(response.headers.get("Cross-Origin-Opener-Policy"), "same-origin-allow-popups");
   }
+  // Salapi's own Google popup returns to /auth/google/callback, which holds the ID token for a moment: the same policy
+  // and the same COOP, so it never shares a browsing context group with whoever opened Google.
+  const callback = await proxy(request("/auth/google/callback"));
+  assert.equal(callback.headers.get("Content-Security-Policy"), callback.request.headers.get("Content-Security-Policy"));
+  assert.match(directive(callback.headers.get("Content-Security-Policy")!, "script-src"), /^script-src 'self' 'nonce-[^']+' 'strict-dynamic' https:\/\/accounts\.google\.com\/gsi\/client$/);
+  assert.equal(callback.headers.get("Cross-Origin-Opener-Policy"), "same-origin-allow-popups");
   // KYC keeps its Sumsub frame and adds Google's.
   assert.match((await proxy(request("/you/kyc-tier"))).headers.get("Content-Security-Policy")!, /frame-src https:\/\/api\.sumsub\.com https:\/\/accounts\.google\.com\/gsi\/;/);
   // Unset, no page gets any Google source or COOP.
@@ -126,6 +152,25 @@ test("on-page Google sign-in adds exactly the GIS sources and popup-safe COOP to
   const admin = await proxy(request("/signin", "admin.salapi.app"));
   assert.doesNotMatch(admin.headers.get("Content-Security-Policy")!, /accounts\.google\.com/);
   assert.equal(admin.headers.get("Cross-Origin-Opener-Policy"), null);
+});
+
+test("the Google sign-in E2E harness gets production's Google headers on dev and CI servers only", async () => {
+  const harness = { salapi_e2e_google: "1" };
+  for (const proxy of [loadProxy("https://project-id.supabase.co", "development"), loadProxy("https://project-id.supabase.co", "production", "", undefined, { SALAPI_E2E_HARNESS: "1" })]) {
+    for (const path of ["/signin", "/auth/google/callback", "/terms"]) {
+      const response = await proxy(request(path, undefined, harness));
+      assert.equal(response.headers.get("Cross-Origin-Opener-Policy"), "same-origin-allow-popups", path);
+      assert.match(directive(response.headers.get("Content-Security-Policy")!, "script-src"), / https:\/\/accounts\.google\.com\/gsi\/client(?: 'unsafe-eval')?$/, path);
+    }
+    // Without the cookie, or on the admin host, nothing changes.
+    assert.equal((await proxy(request("/signin"))).headers.get("Cross-Origin-Opener-Policy"), null);
+    assert.equal((await proxy(request("/signin", undefined, { salapi_e2e_google: "0" }))).headers.get("Cross-Origin-Opener-Policy"), null);
+    assert.equal((await proxy(request("/signin", "admin.salapi.app", harness))).headers.get("Cross-Origin-Opener-Policy"), null);
+  }
+  // Production: the cookie alone does nothing.
+  const production = await loadProxy("https://project-id.supabase.co", "production")(request("/signin", undefined, harness));
+  assert.equal(production.headers.get("Cross-Origin-Opener-Policy"), null);
+  assert.doesNotMatch(production.headers.get("Content-Security-Policy")!, /accounts\.google\.com/);
 });
 
 test("without a Google Web client id every page keeps today's policy and no COOP", async () => {

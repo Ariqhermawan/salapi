@@ -30,9 +30,9 @@ const transactions = await Promise.all(receipts.map(async ([campaignId, label, h
   const rawRpc = await response.json();
   assert.equal(rawRpc.result.status, "SUCCESS");
   const tx = TransactionBuilder.fromXDR(rawRpc.result.envelopeXdr, Networks.TESTNET);
-  assert.equal(tx.hash().toString("hex"), hash);
-  assert(tx.signatures.some(sig => Keypair.fromPublicKey(signer).verify(tx.hash(), sig.signature())));
-  assert.equal(xdr.TransactionResult.fromXDR(rawRpc.result.resultXdr, "base64").result().switch().name, "txSuccess");
+  assert.equal(Buffer.from(tx.hash()).toString("hex"), hash);
+  assert(tx.signatures.some(sig => Keypair.fromPublicKey(signer).verify(tx.hash(), sig.signature)));
+  assert.equal(xdr.TransactionResult.fromXdr(rawRpc.result.resultXdr, "base64").result.type, "txSuccess");
   return { campaignId, label, hash, signer, rawRpc };
 }));
 async function read(method: string, args: xdr.ScVal[]) {

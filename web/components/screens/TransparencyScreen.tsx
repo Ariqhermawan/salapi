@@ -11,6 +11,7 @@ import { takeKept, useAddMoney } from "@/lib/ui/come-back";
 import { FLOW_EXITS } from "@/lib/flow-exit";
 import { vaultTabFromParams } from "@/lib/vault-flow";
 import { disasterV4State, disasterV4Contribute, disasterV4PartnerAssignment } from "@/app/disaster-v4-actions";
+import type { VaultKey } from "@/lib/vault-key";
 import { readFeaturedDisaster, FEATURED_DISASTER_UNAVAILABLE, type FeaturedDisasterResult } from "@/lib/featured-disaster";
 import { useT } from "@/components/I18nProvider";
 import { useMarketPrices } from "@/components/MarketPricesProvider";
@@ -94,15 +95,15 @@ export function isGuardian(pool: Pool | null) {
 }
 
 /** Source DisasterPartners for the running disaster: the two assigned partner wallets side by side. */
-function FeaturedPartnerStatus({ reference }: { reference: string }) {
+function FeaturedPartnerStatus({ reference, vaultKey }: { reference: string; vaultKey: VaultKey }) {
   const { locale } = useT();
   const copy = disasterVaultCopy(locale);
   const [result, setResult] = useState<Awaited<ReturnType<typeof disasterV4PartnerAssignment>> | null>(null);
   useEffect(() => {
     let current = true;
-    void disasterV4PartnerAssignment(reference).then(value => { if (current) setResult(value); });
+    void disasterV4PartnerAssignment(reference, vaultKey).then(value => { if (current) setResult(value); });
     return () => { current = false; };
-  }, [reference]);
+  }, [reference, vaultKey]);
 
   const assignment = result?.ok ? result.assignment : null;
   return <section className={vault.partners} aria-label="Assigned disaster response partners">
@@ -125,7 +126,9 @@ function FeaturedPartnerStatus({ reference }: { reference: string }) {
   </section>;
 }
 
-export default function TransparencyScreen({ initialPhase = "view", from, harnessBalance = null }: {
+export default function TransparencyScreen({ vaultKey, initialPhase = "view", from, harnessBalance = null }: {
+  /** The vault this screen reads and acts on, chosen by the server route [C3]; never a contract id. */
+  vaultKey: VaultKey;
   initialPhase?: "view" | "amount"; from?: string;
   /** Dev/CI E2E harness only (the route passes null in production): a set spendable balance instead of the wallet read. */
   harnessBalance?: AvailableBalance | null;
@@ -165,12 +168,12 @@ export default function TransparencyScreen({ initialPhase = "view", from, harnes
     // The pool (with the viewer's guardian role) is a Server Action; the running disaster is a public GET. Server
     // Actions run one at a time, so the feed is not one of them: each section fills as soon as its own read finishes.
     const feed = readFeaturedDisaster().then(setFeaturedResponse, () => setFeaturedResponse({ ok: false, error: FEATURED_DISASTER_UNAVAILABLE }));
-    const state = disasterV4State().then(setPool, () => setPool({
+    const state = disasterV4State(vaultKey).then(setPool, () => setPool({
       ok: false,
       error: "The pool couldn't be loaded. Please try again.",
     }));
     await Promise.allSettled([state, feed]);
-  }, []);
+  }, [vaultKey]);
   useEffect(() => {
     const initialLoad = setTimeout(() => void refresh(), 0);
     return () => clearTimeout(initialLoad);
@@ -219,7 +222,7 @@ export default function TransparencyScreen({ initialPhase = "view", from, harnes
     start(async () => {
       setErr("");
       try {
-        const result = await submission.run(() => disasterV4Contribute({ amountUsd }));
+        const result = await submission.run(() => disasterV4Contribute({ amountUsd, vaultKey }));
         if (!result) { await refresh(); return; }
         if (result.ok && /^[a-f0-9]{64}$/i.test(result.hash)
           && result.link === `https://stellar.expert/explorer/testnet/tx/${result.hash}`
@@ -448,7 +451,7 @@ export default function TransparencyScreen({ initialPhase = "view", from, harnes
               </div>
               <p className={vault.raised}>{copy("{raised} raised of {goal}").replace("{raised}", `${formatXlmDisplay(featured.raised)} XLM`).replace("{goal}", `${formatXlmDisplay(featured.goal)} XLM`)}
                 {pool?.ok && pool.status.cap !== "0" ? ` · ${copy("{amount} of the vault goes to two partners working on it").replace("{amount}", `${formatXlmDisplay(pool.status.cap)} XLM`)}` : ""}</p>
-              <FeaturedPartnerStatus reference={featured.id} />
+              <FeaturedPartnerStatus reference={featured.id} vaultKey={vaultKey} />
               <Link className={`${parts.button} ${parts.secondary} ${vault.viewCause}`} href={`/cause/v2-${featured.id}`}>{copy("View cause")}</Link>
             </div>
           </section> : null}
@@ -467,17 +470,18 @@ export default function TransparencyScreen({ initialPhase = "view", from, harnes
           {pool && !pool.ok ? <p role="status" className={styles.amountNote}>{pool.error}</p> : null}
           <DisasterNgoDirectory />
           {pool?.ok && (guardian || partnerLink) ? <div className={vault.guardian}>
-            <DisasterPartnersV4 pool={pool} onRefresh={refresh} guardian={guardian}
+            <DisasterPartnersV4 pool={pool} vaultKey={vaultKey} onRefresh={refresh} guardian={guardian}
               initialReference={partnerLink ?? featured?.id ?? null} scrollToOnLoad={!!partnerLink} />
           </div> : null}
           {guardian ? <details className={`${styles.controlsDisclosure} ${vault.guardian}`} onToggle={(event) => setControlsOpen(event.currentTarget.open)}>
             <summary>{copy("On-chain approvals and guardian controls")}</summary>
-            {controlsOpen ? <DisasterControls pool={pool} onRefresh={refresh} publicProof={appendix} hideTabs tab="vault" /> : null}
+            {controlsOpen ? <DisasterControls pool={pool} vaultKey={vaultKey} onRefresh={refresh} publicProof={appendix} hideTabs tab="vault" /> : null}
           </details> : null}
         </div>
       ) : (
         <DisasterControls
           pool={pool}
+          vaultKey={vaultKey}
           onRefresh={refresh}
           publicProof={appendix}
           hideTabs

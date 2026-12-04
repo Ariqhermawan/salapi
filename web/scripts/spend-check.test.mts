@@ -70,13 +70,13 @@ test("limits are floored in dollars and XLM; fees are rounded up", () => {
 
 /** A real TransactionResult as the RPC returns it (decoded), not a string. */
 function txResult(result: xdr.TransactionResultResult) {
-  return new xdr.TransactionResult({ feeCharged: xdr.Int64.fromString("100"), result, ext: new xdr.TransactionResultExt(0) });
+  return new xdr.TransactionResult({ feeCharged: 100n, result, ext: xdr.TransactionResultExt.v0() });
 }
 const trapped = xdr.OperationResult.opInner(xdr.OperationResultTr.invokeHostFunction(xdr.InvokeHostFunctionResult.invokeHostFunctionTrapped()));
 const refundableFee = xdr.OperationResult.opInner(xdr.OperationResultTr.invokeHostFunction(xdr.InvokeHostFunctionResult.invokeHostFunctionInsufficientRefundableFee()));
 const underfunded = xdr.OperationResult.opInner(xdr.OperationResultTr.payment(xdr.PaymentResult.paymentUnderfunded()));
 const feeBumpInner = (inner: xdr.InnerTransactionResultResult) => xdr.TransactionResultResult.txFeeBumpInnerFailed(new xdr.InnerTransactionResultPair({
-  transactionHash: Buffer.alloc(32), result: new xdr.InnerTransactionResult({ feeCharged: xdr.Int64.fromString("100"), result: inner, ext: new xdr.InnerTransactionResultExt(0) }) }));
+  transactionHash: Buffer.alloc(32), result: new xdr.InnerTransactionResult({ feeCharged: 100n, result: inner, ext: xdr.InnerTransactionResultExt.v0() }) }));
 
 test("decoded Stellar results become result-code names, including fee-bump inner results and each operation's code", () => {
   assert.deepEqual(transactionResultCodes(txResult(xdr.TransactionResultResult.txInsufficientBalance())), ["txInsufficientBalance"]);
@@ -104,6 +104,30 @@ test("decoded balance, reserve and fee codes are recognised; other codes are not
   assert.equal(stellarBalanceFailure("HostError: Error(Contract, #10)"), null);
   assert.equal(stellarBalanceFailure(failed(xdr.TransactionResultResult.txFailed([trapped]))), null);
   assert.equal(stellarBalanceFailure(failed(xdr.TransactionResultResult.txBadSeq())), null);
+});
+
+test("a direct Stellar Asset Contract call (USDC Send) also names a missing trustline (#13) and a deauthorized balance (#11)", () => {
+  assert.equal(stellarBalanceFailure("HostError: Error(Contract, #13)", { sac: "direct" }), "trustline_missing");
+  assert.equal(stellarBalanceFailure("HostError: Error(Contract, #11)", { sac: "direct" }), "trustline_unauthorized");
+  assert.equal(stellarBalanceFailure("HostError: Error(Contract, #10)", { sac: "direct" }), "insufficient_balance");
+  // Other numbers, and look-alikes, are not SAC answers.
+  for (const text of ["HostError: Error(Contract, #130)", "HostError: Error(Contract, #1)", "HostError: Error(Contract, #3)"])
+    assert.equal(stellarBalanceFailure(text, { sac: "direct" }), null, text);
+  // Only for direct calls: through Cause v2 (#13 BelowThreshold, #10 NotDonor) or Vault v4 (guardian errors) they mean
+  // nothing, and the native-SAC flag keeps today's #10-only reading.
+  for (const options of [{}, { sac: false }, { sac: true }]) {
+    assert.equal(stellarBalanceFailure("HostError: Error(Contract, #13)", options), null, JSON.stringify(options));
+    assert.equal(stellarBalanceFailure("HostError: Error(Contract, #11)", options), null, JSON.stringify(options));
+  }
+  // Whose trustline it is cannot be read from the code, so the person-facing answer stays the generic one, exactly as
+  // for any other raw host error; USDC flows read both lines again to name it (lib/usdc-spend-check.ts).
+  for (const code of ["#11", "#13"]) {
+    const text = `HostError: Error(Contract, ${code})`;
+    assert.deepEqual(stellarFailure(text, { sac: "direct" }), { ok: false, error: BALANCE_MESSAGES.rejected });
+    assert.deepEqual(stellarFailure(text, { sac: true }), stellarFailure(text, { sac: "direct" }));
+    assert.deepEqual(submitFailure(text, { sac: "direct", amountStroops: XLM, feeStroops: FEE, balance }), { ok: false, error: BALANCE_MESSAGES.rejected });
+  }
+  assert.ok(isInsufficientBalance(stellarFailure("HostError: Error(Contract, #10)", { sac: "direct" })));
 });
 
 test("a failed submission rereads the wallet: a trapped Soroban call that no longer fits is a balance answer with today's limit", () => {

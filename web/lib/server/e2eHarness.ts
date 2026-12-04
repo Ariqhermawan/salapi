@@ -56,13 +56,20 @@ export async function harnessSpendingBalance(): Promise<AvailableBalance | null>
  * Sign in with Google on /signin against Playwright's mocked GIS script and mocked Auth origin (`e2e/google-signin`).
  * Opt-in per browser with the `salapi_e2e_google=1` cookie, on the development and CI E2E servers only. Constant
  * values, not secrets: a well-formed but unregistered client id and an Auth origin that only route mocks answer.
+ * With `salapi_e2e_google_own=1` too, this local server stands in for the canonical origin, so Salapi's own Google
+ * button and /auth/google/callback run against a mocked accounts.google.com (`e2e/google-signin-own-domain`).
  */
-export async function googleSignInHarness() {
+export async function googleSignInHarness(): Promise<{ clientId: string; supabase: { url: string; anonKey: string }; ownOrigin?: string } | null> {
   if (!causeV2HarnessEnabled()) return null;
-  const { cookies } = await import("next/headers");
-  if ((await cookies()).get("salapi_e2e_google")?.value !== "1") return null;
+  const { cookies, headers } = await import("next/headers");
+  const jar = await cookies();
+  if (jar.get("salapi_e2e_google")?.value !== "1") return null;
+  const host = (await headers()).get("host") ?? "";
+  // Only a loopback server, over plain HTTP as the dev and CI servers run.
+  const ownOrigin = jar.get("salapi_e2e_google_own")?.value === "1" && /^(?:localhost|127\.0\.0\.1|\[::1\])(?::\d{1,5})?$/.test(host) ? `http://${host}` : undefined;
   return {
     clientId: "000000000000-e2eharnessclient00000000000000000.apps.googleusercontent.com",
     supabase: { url: "https://e2e-harness.supabase.co", anonKey: "e2e-harness-publishable-key" },
+    ...(ownOrigin ? { ownOrigin } : {}),
   };
 }

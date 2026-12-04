@@ -2,15 +2,11 @@
 .option { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 10px 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; transition: opacity 150ms ease-out; }
 .option + .option { border-top: 1px solid var(--sl-line); }
 .option:active { opacity: .7; }
-.mark { display: grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: 999px; background: #476cff1a; color: var(--sl-primary); font-size: 15px; font-weight: 600; line-height: 1; }
+.mark { display: grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: 999px; background: var(--sl-primary-10); color: var(--sl-primary-ink); font-size: 15px; font-weight: 600; line-height: 1; }
 .copy { flex: 1; min-width: 0; }
 .title { display: block; font-size: 16px; font-weight: 500; line-height: 24px; letter-spacing: -.011em; }
 .sub { display: block; color: var(--sl-sub); font-size: 14px; line-height: 20px; letter-spacing: -.006em; }
 .check { flex: none; color: var(--sl-primary); }
 .note { margin: 12px 4px 0; color: var(--sl-sub); font-size: 14px; line-height: 20px; letter-spacing: -.006em; }
-.disabled { cursor: default; }
-.disabled .title { color: var(--sl-sub); }
-.disabled:active { opacity: 1; }
-.unavailable { flex: none; color: var(--sl-sub); font-size: 14px; line-height: 20px; letter-spacing: -.006em; }
-.option:focus-visible { outline: 2px solid var(--sl-primary); outline-offset: 3px; }
+.option:focus-visible { outline: 2px solid var(--sl-focus); outline-offset: 3px; }
 @media (prefers-reduced-motion: reduce) { .option { transition: none; } }

@@ -727,7 +727,7 @@ export default function CauseV1DetailScreen({ campaign, metadata: metadataValue,
         {viewer?.canRate && <button type="button" className={styles.rateButton} onClick={beginRating}><Star size={18} weight="fill" />Rate this payout</button>}
       </section>}
 
-      <p className={styles.powered}>Powered by <Image src="/stellar.png" width={63} height={18} alt="Stellar" /></p>
+      <p className={styles.powered}>Powered by <Image src="/stellar.png" width={63} height={18} alt="Stellar" unoptimized /></p>
     </div>
 
     {layer && createPortal(<div className={styles.actionBar} data-closed={!fundingPhase || undefined}>

@@ -123,6 +123,12 @@ test("Cause v2 stays pinned to its verified Testnet payout deployment", () => {
   assert.match(stellar, /const id = CONTRACTS\.causeCampaignV2/);
   assert.doesNotMatch(stellar, /CAUSE_CAMPAIGN_V2_CONTRACT_ID/);
   assert.match(stellar, /StrKey\.isValidContract\(id\) && id !== causeCampaignV1Id\(\)/);
+  // Every reader takes Cause v2 from the registry, which takes it from this pinned id. Still no environment id: the
+  // USDC rollout switch only selects among pinned ids (runtime checks in cause-deployments.test.mts).
+  const registry = source("../lib/server/causeDeployments.ts");
+  assert.match(registry, /key: "v2", contractId: causeCampaignV2Id\(\)/);
+  assert.match(registry, /key: "v3", contractId: null,/, "the USDC deployment stays unpinned until PR-06");
+  assert.doesNotMatch(registry, /process\.env/);
 });
 
 test("Cause v2 ratings encode the optional comment hash as Soroban None", () => {
@@ -195,7 +201,7 @@ test("claim and refund actions preserve donor approval, exact KYC cutoff, and ch
   assert.match(contract, /refundable = refundable[\s\S]*paid\.gross_stages/);
   assert.match(action, /contribution\.stages\[campaign\.currentStage\].*<= 0n/);
   assert.match(action, /rating !== null/);
-  assert.match(action, /payoutKycMode\(campaign, index, waiverOptIn\)/);
+  assert.match(action, /payoutKycMode\(campaign, index, waiverOptIn, deployment\)/);
   assert.match(action, /selectCauseV2PayoutKycMode\(/);
   assert.match(kycMode, /if \(input\.waiverOptIn === true\)/);
   assert.match(action, /method = "release_testnet"/);
@@ -205,8 +211,9 @@ test("claim and refund actions preserve donor approval, exact KYC cutoff, and ch
   assert.match(action, /p\.testnetWaiverOptIn !== \(p\.kycMode === "testnet_waiver"\)/);
   assert.match(action, /after\.campaign\.stages\[stageIndex\]\?\.released/);
   assert.match(action, /gross_stages\.slice\(campaign\.currentStage\)/);
-  assert.match(action, /attestCauseV2KycPass\(pass\)/);
-  assert.match(server, /setting === "1" \|\| \(setting === undefined && causeCampaignV2Id\(\) === CONTRACTS\.causeCampaignV2\)/);
+  assert.match(action, /attestCauseV2KycPass\(pass, deployment\)/);
+  // The waiver defaults on only for a pinned deployment whose registry entry says so (Cause v2 today).
+  assert.match(server, /setting === "1" \|\| \(setting === undefined && !!deployment\?\.contractId && deployment\.testnetKycWaiverDefault\)/);
   assert.match(server, /attest_testnet_kyc_waiver/);
   assert.match(manager, /Use Testnet-only KYC waiver for this claim/);
   assert.match(manager, /Confirming records the waiver on Testnet and sends this stage payout/);

@@ -75,22 +75,40 @@ export function CauseSheet({ open, onClose, title, bare = false, children, close
   const layer = usePhoneLayer();
   const sheet = useRef<HTMLDivElement>(null);
   const returnTo = useRef<HTMLElement | null>(null);
+  // The latest onClose, read when Escape is pressed. The open effect depends on `open` only: a caller's inline
+  // onClose is a new function on every render, and re-running the effect moved focus to the sheet on each one
+  // (a username being typed lost its field and the phone keyboard).
+  const close = useRef(onClose);
+  useEffect(() => { close.current = onClose; });
   useEffect(() => {
     if (!open) return;
     returnTo.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const frame = window.requestAnimationFrame(() => sheet.current?.focus({ preventScroll: true }));
     const onKey = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || event.defaultPrevented) return;
+      if (event.defaultPrevented || (event.key !== "Escape" && event.key !== "Tab")) return;
       const sheets = document.querySelectorAll("[data-cause-sheet]");
-      if (sheets[sheets.length - 1]?.contains(sheet.current)) onClose();
+      const box = sheet.current;
+      if (!box || !sheets[sheets.length - 1]?.contains(box)) return;
+      if (event.key === "Escape") { close.current(); return; }
+      // Tab stays inside the top sheet, so nothing behind it (such as Confirm donation) can be reached.
+      const items = [...box.querySelectorAll<HTMLElement>("a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex='-1'])")]
+        .filter(item => item.getClientRects().length > 0);
+      const active = document.activeElement;
+      if (!items.length) { event.preventDefault(); box.focus({ preventScroll: true }); return; }
+      const first = items[0], last = items[items.length - 1];
+      if (event.shiftKey ? active === first || active === box || !box.contains(active) : active === last || !box.contains(active)) {
+        event.preventDefault();
+        (event.shiftKey ? last : first).focus({ preventScroll: true });
+      }
     };
     window.addEventListener("keydown", onKey);
     return () => {
       window.cancelAnimationFrame(frame);
       window.removeEventListener("keydown", onKey);
-      returnTo.current?.focus({ preventScroll: true });
+      // Back to the control that opened the sheet while it is still on the page (a Claim link is gone after a claim).
+      if (returnTo.current?.isConnected) returnTo.current.focus({ preventScroll: true });
     };
-  }, [open, onClose]);
+  }, [open]);
   if (!open || !layer) return null;
   return createPortal(<div className={styles.sheetLayer} data-cause-sheet="">
     <button type="button" className={styles.sheetOverlay} aria-label={closeLabel} onClick={onClose} />

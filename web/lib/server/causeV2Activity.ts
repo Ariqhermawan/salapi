@@ -3,11 +3,12 @@ import "server-only";
 import type { CauseV2Campaign } from "@/lib/cause-campaign-v2";
 import {
   CAUSE_V2_ACTIVITY_DONATIONS, CAUSE_V2_ACTIVITY_EMPTY, CAUSE_V2_ACTIVITY_UPDATES, causeV2DonationRows, causeV2UpdateRows,
-  type CauseV2Activity,
+  type CauseV2Activity, type CauseV2ActivityDonation,
 } from "@/lib/cause-v2-activity";
 import { isLocalPreview } from "@/lib/local-preview";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
 import { SUPABASE_URL, supabaseAdminConfigured } from "@/lib/supabase/env";
+import { readPublicAccountPhotosByHandle } from "@/lib/server/publicAccountPhoto";
 
 /*
  * Cause v2 Activity, read and opt-in write (tables from 20261203110000_cause_v2_activity.sql).
@@ -57,8 +58,25 @@ export async function publicCauseV2Donations(contractId: string, campaignId: str
         wallets = !named.error && Array.isArray(named.data) ? named.data : [];
       }
     }
-    return { ok: true as const, donations: causeV2DonationRows(campaignId, operations.data, displays, wallets) };
+    const donations = causeV2DonationRows(campaignId, operations.data, displays, wallets);
+    return { ok: true as const, donations: await withDonorPhotos(donations, wallets) };
   } catch { return { ok: false as const, donations: [] }; }
+}
+
+/** A donor shown by @username gets their public profile photo; Anonymous rows are never looked up. Best effort. */
+async function withDonorPhotos(donations: CauseV2ActivityDonation[], wallets: unknown[]): Promise<CauseV2ActivityDonation[]> {
+  const shown = new Set(donations.flatMap(row => row.donor ? [row.donor.slice(1)] : []));
+  if (!shown.size) return donations;
+  const named = new Map<string, string>();
+  for (const row of wallets) {
+    const { username, public_key: wallet } = (row ?? {}) as { username?: unknown; public_key?: unknown };
+    if (typeof username === "string" && shown.has(username) && typeof wallet === "string") named.set(username, wallet);
+  }
+  const photos = await readPublicAccountPhotosByHandle(named);
+  return donations.map(row => {
+    const photo = row.donor ? photos.get(row.donor.slice(1)) : undefined;
+    return photo ? { ...row, donorPhotoUrl: photo } : row;
+  });
 }
 
 /** The organizer's published updates for one cause, newest first. */

@@ -43,6 +43,24 @@ export async function readUsernameStatus(expectedOwner: unknown): Promise<Userna
   }
 }
 
+/**
+ * True only when this owner provably has no username to show: the registry's NotFound for their wallet, or no wallet
+ * yet (a wallet made now cannot hold one). Read only, like readUsernameStatus. Any doubt (an outage, another account,
+ * no answer within `timeoutMs`) is false, so a sign-in is never held up or misrouted by this question.
+ */
+export async function ownerWithoutUsername(expectedOwner: unknown, timeoutMs = 3_000): Promise<boolean> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<false>(resolve => { timer = setTimeout(() => resolve(false), timeoutMs); });
+  try {
+    return await Promise.race([
+      readUsernameStatus(expectedOwner).then(value => value.status === "required" || value.status === "wallet_missing", () => false),
+      late,
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /** Explicit claim, bound to the reviewed Auth owner and their canonical wallet. */
 export async function saveOnboardingUsername(expectedOwner: unknown, input: unknown): Promise<UsernameSaveResult> {
   const name = normalizedUsername(input);

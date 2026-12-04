@@ -22,7 +22,7 @@ const otherId = "00000000-0000-4000-8000-000000000002";
 const address = "GCUBT6T7SMQKJE5L2TJLUQQPSBBU5GVHALGLWWECEJUIV2YFFCSXGHY7";
 const otherAddress = "GAVWJIZ45MHV2KWBHNBBB7YHU5CPTIDD3YONC4ZNP7IGE6Z3C777OV4H";
 const account = (handle: string | null = "fixture_user", id = ownerId, publicKey: string | null = address, identityUnavailable = false): AccountDetailsResult => ({ ok: true,
-  account: { ownerId: id, email: "private@example.invalid", address: publicKey, handle, receiptPhotoConsent: false, transferPreviewPhotoConsent: false, identityUnavailable } });
+  account: { ownerId: id, email: "private@example.invalid", address: publicKey, handle, identityUnavailable } });
 const usdcModule = {} as { STELLAR_TESTNET_USDC: { issuer: string }; usdcPaymentRequestUri(address: string): string };
 runInNewContext(ts.transpileModule(readFileSync(new URL("../lib/usdc.ts", import.meta.url), "utf8"), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },

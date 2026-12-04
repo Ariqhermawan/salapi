@@ -237,7 +237,7 @@ function stellarSetup(options: { status?: "SUCCESS" | "FAILED" | "NOT_FOUND"; se
     async sendTransaction() { calls.sends++; if (options.sendError) throw new Error("Isolated lost submission response"); return { hash, status: options.rejected ? "ERROR" : "PENDING", errorResult: "Isolated rejection" }; }
     async getTransaction() {
       calls.reads++; if (options.pollError) throw new Error("Isolated read failure");
-      return { status: options.status ?? "NOT_FOUND", resultXdr: { toXDR: () => "isolated-result" }, returnValue: 7 };
+      return { status: options.status ?? "NOT_FOUND", resultXdr: { toXdr: () => "isolated-result" }, returnValue: 7 };
     }
   }
   const signed = () => ({ fee: "100", sign: () => { calls.signs++; }, hash: () => Buffer.from(hash, "hex") });
@@ -246,9 +246,9 @@ function stellarSetup(options: { status?: "SUCCESS" | "FAILED" | "NOT_FOUND"; se
     fee = options.preparedFee ?? "100";
     timeBounds = { minTime: "0", maxTime: options.preparedMaxTime ?? "9999999999" };
     operations = [{ type: "invokeHostFunction", source: undefined, func: {
-      switch: () => ({ name: "hostFunctionTypeInvokeContract" }),
-      invokeContract: () => ({ contractAddress: () => "contract-address-xdr", functionName: () => ({ toString: () => "transfer" }),
-        args: () => [{ toXDR: () => "expected-arg" }] }),
+      type: "hostFunctionTypeInvokeContract",
+      invokeContract: { contractAddress: "contract-address-xdr", functionName: { toString: () => "transfer" },
+        args: [{ toXdr: () => "expected-arg" }] },
     } }];
     sign() { calls.signs++; }
     hash() { return Buffer.from(hash, "hex"); }
@@ -315,7 +315,7 @@ test("reconciliation rejects malformed hashes and cannot poll real RPC in local 
 
 test("prepared signing rechecks Testnet, exact call arguments, expiry and reviewed fee", async () => {
   const expected = { source: "isolated-public", contractId: "contract-address-xdr", method: "transfer",
-    args: [{ toXDR: () => "expected-arg" }], feeStroops: "100" };
+    args: [{ toXdr: () => "expected-arg" }], feeStroops: "100" };
   const valid = stellarSetup({ status: "SUCCESS" });
   const result = await valid.api.submitPreparedContractCallAs("isolated-secret", "prepared-xdr", expected);
   assert.equal(result.ok, true); assert.equal(valid.calls.parses, 1); assert.equal(valid.calls.signs, 1); assert.equal(valid.calls.sends, 1);
@@ -323,7 +323,7 @@ test("prepared signing rechecks Testnet, exact call arguments, expiry and review
 
   for (const [options, action] of [
     [{ preparedFee: "100" }, { ...expected, feeStroops: "101" }],
-    [{}, { ...expected, args: [{ toXDR: () => "altered-arg" }] }],
+    [{}, { ...expected, args: [{ toXdr: () => "altered-arg" }] }],
     [{ preparedMaxTime: "1" }, expected],
     [{ networkPassphrase: "isolated-mainnet" }, expected],
   ] as const) {
@@ -466,8 +466,8 @@ test("Send review refuses an amount over the spendable balance with a typed code
   assert.equal((await exact.api.prepareUsernameSend("jamamam", "950", recipient)).ok, true);
 });
 /** A decoded Stellar result, as lib/server/stellar.ts turns it into text: result-code names, never XDR. */
-function failedSubmission(result: InstanceType<typeof xdr.TransactionResultResult>, verb = "failed") {
-  const decoded = new xdr.TransactionResult({ feeCharged: xdr.Int64.fromString("100"), result, ext: new xdr.TransactionResultExt(0) });
+function failedSubmission(result: xdr.TransactionResultResult, verb = "failed") {
+  const decoded = new xdr.TransactionResult({ feeCharged: 100n, result, ext: xdr.TransactionResultExt.v0() });
   return `Transaction ${verb} on Testnet (${stellarResultCodes.transactionResultCodes(decoded).join(", ")}). hash=${hash}`;
 }
 test("a Send rejected for its balance at submit says so in words, from the decoded result or a fresh balance read", async () => {
@@ -475,7 +475,7 @@ test("a Send rejected for its balance at submit says so in words, from the decod
   const trapped = xdr.OperationResult.opInner(xdr.OperationResultTr.invokeHostFunction(xdr.InvokeHostFunctionResult.invokeHostFunctionTrapped()));
   // The network said so: txInsufficientBalance (also inside a fee bump).
   const innerShort = xdr.TransactionResultResult.txFeeBumpInnerFailed(new xdr.InnerTransactionResultPair({ transactionHash: Buffer.alloc(32),
-    result: new xdr.InnerTransactionResult({ feeCharged: xdr.Int64.fromString("100"), result: xdr.InnerTransactionResultResult.txInsufficientBalance(), ext: new xdr.InnerTransactionResultExt(0) }) }));
+    result: new xdr.InnerTransactionResult({ feeCharged: 100n, result: xdr.InnerTransactionResultResult.txInsufficientBalance(), ext: xdr.InnerTransactionResultExt.v0() }) }));
   for (const error of [failedSubmission(xdr.TransactionResultResult.txInsufficientBalance(), "rejected by"), failedSubmission(innerShort)]) {
     const { api } = actionsSetup({ recipient, result: { ok: false, error } });
     assert.equal((await api.prepareUsernameSend("jamamam", "100", recipient)).ok, true);

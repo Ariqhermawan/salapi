@@ -1,6 +1,8 @@
 import type { Locale } from "@/lib/i18n/config";
 import { balanceMessage, balanceText } from "@/lib/i18n/insufficient-balance";
 import { limitLabel, xlmCeil2, xlmFloor2, type ShortfallReason } from "@/lib/spend-check";
+import { formatUsdcAvailable } from "@/lib/usdc-money";
+import { usdcShortfallCopy, type UsdcShortfall } from "@/lib/usdc-spend-check";
 
 export type ShortfallFigures = { reason: ShortfallReason; spendableStroops: string | null; limitStroops: string | null;
   reserveStroops: string | null; feeStroops: string | null };
@@ -20,4 +22,19 @@ export function shortfallLine(locale: Locale | undefined, gap: ShortfallFigures,
   if (gap.reason === "reserve") return balanceText(locale, "Stellar keeps {reserve} XLM in your wallet as a minimum reserve, so you can use up to {limit}.",
     { reserve: xlmFloor2(BigInt(gap.reserveStroops ?? "0")), limit: limitLabel(limit, usdPerXlm) });
   return balanceLine(limitLabel(limit, usdPerXlm));
+}
+
+export type UsdcShortfallFigures = Pick<UsdcShortfall, "reason" | "availableUnits" | "xlmAvailableStroops" | "feeStroops">;
+
+/**
+ * The USDC variant: the limit is in exact dollars (floored, "$12.49"), with no "≈ XLM", and the fee is in XLM with its
+ * own line that says to add XLM, never "try a smaller amount" (a smaller USDC amount frees no XLM). `balanceLine` is
+ * the screen's own prototype wording for "more than your balance", given the floored dollar limit; without it the line
+ * is "That is more than your USDC balance of {balance}." `recipient` is the username a recipient reason names.
+ */
+export function usdcShortfallLine(locale: Locale | undefined, gap: UsdcShortfallFigures,
+  options: { recipient?: string; balanceLine?: (limit: string) => string } = {}): string {
+  if (gap.reason === "balance" && options.balanceLine) return options.balanceLine(formatUsdcAvailable(gap.availableUnits));
+  const { key, vars } = usdcShortfallCopy(gap, options.recipient);
+  return balanceText(locale, key, vars);
 }

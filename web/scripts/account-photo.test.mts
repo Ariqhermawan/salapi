@@ -7,6 +7,7 @@ import ts from "typescript";
 import sharp from "sharp";
 import { AuthSessionMissingError, isAuthSessionMissingError } from "@supabase/supabase-js";
 import * as photo from "../lib/account-photo.ts";
+import * as photoImage from "../lib/server/accountPhotoImage.ts";
 import { accountPhotoCopy } from "../lib/i18n/account-photo.ts";
 import { LOCALES } from "../lib/i18n/config.ts";
 
@@ -51,6 +52,7 @@ function harness(options: {
     readAccountPhoto: () => Promise<photo.AccountPhotoResult>;
     uploadAccountPhoto: (expected: string, input: FormData) => Promise<photo.AccountPhotoResult>;
     restoreGoogleAccountPhoto: (expected: string) => Promise<photo.AccountPhotoResult>;
+    removeAccountPhoto: (expected: string) => Promise<photo.AccountPhotoResult>;
   };
   runInNewContext(compiled, {
     exports, Buffer, File, FormData, URL,
@@ -60,6 +62,7 @@ function harness(options: {
       if (dependency === "sharp") return sharp;
       if (dependency === "@supabase/supabase-js") return { isAuthSessionMissingError };
       if (dependency === "@/lib/account-photo") return photo;
+      if (dependency === "@/lib/server/accountPhotoImage") return photoImage;
       if (dependency === "@/lib/local-preview") return { isLocalPreview: options.preview ?? false };
       if (dependency === "@/lib/supabase/env") return { supabaseConfigured: () => options.configured ?? true };
       if (dependency === "@/lib/supabase/server") return { createSupabaseServer: async () => { if (options.factoryThrows) throw new AuthSessionMissingError(); return supabase; } };
@@ -175,8 +178,52 @@ for (const options of [{ saveFails: true }, { saveThrows: true }, { savedOwner: 
 test("restore Google saves the preference first, removes only the owner's old photo, and survives cleanup failure", async () => {
   const current = user(); current.user_metadata[photo.ACCOUNT_AVATAR_METADATA_KEY] = oldPath;
   const h = harness({ currentUser: current, removeFails: true }); const result = await h.restoreGoogleAccountPhoto(ownerId);
-  assert.equal(result.ok && result.profile.source, "google"); assert.deepEqual(h.calls.save, [{ [photo.ACCOUNT_AVATAR_METADATA_KEY]: null }]);
+  assert.equal(result.ok && result.profile.source, "google");
+  assert.deepEqual(h.calls.save, [{ [photo.ACCOUNT_AVATAR_METADATA_KEY]: null }]);
   assert.deepEqual(h.calls.remove, [[oldPath]]); assert.equal((await h.readAccountPhoto()).ok, true);
+});
+
+test("Remove photo deletes only the custom upload: without a Google photo people see initials, as there is no other photo", async () => {
+  const current = user(); current.identities = []; current.user_metadata[photo.ACCOUNT_AVATAR_METADATA_KEY] = oldPath;
+  const h = harness({ currentUser: current, removeFails: true }); const result = await h.removeAccountPhoto(ownerId);
+  assert.equal(result.ok, true); if (!result.ok) return;
+  assert.equal(result.profile.source, "initials"); assert.equal(result.profile.photoUrl, null); assert.equal(result.profile.googlePhotoUrl, null);
+  assert.deepEqual(h.calls.save, [{ [photo.ACCOUNT_AVATAR_METADATA_KEY]: null }], "nothing but the custom photo path changes");
+  assert.deepEqual(h.calls.remove, [[oldPath]]);
+  const reread = await h.readAccountPhoto(); assert.equal(reread.ok && reread.profile.source, "initials");
+  assert.deepEqual(h.calls.sign, [], "a removed photo is never signed");
+  const uploaded = await h.uploadAccountPhoto(ownerId, await inputPhoto()); assert.equal(uploaded.ok && uploaded.profile.source, "custom");
+  const shown = await h.readAccountPhoto(); assert.equal(shown.ok && shown.profile.source, "custom");
+});
+
+test("Remove photo never hides a Google photo: the account goes back to it (there is no hide-my-photo state)", async () => {
+  const current = user(); current.user_metadata[photo.ACCOUNT_AVATAR_METADATA_KEY] = oldPath;
+  const h = harness({ currentUser: current }); const result = await h.removeAccountPhoto(ownerId);
+  assert.equal(result.ok && result.profile.source, "google"); assert.equal(result.ok && result.profile.photoUrl, googleUrl);
+  const again = await h.removeAccountPhoto(ownerId); assert.equal(again.ok && again.profile.source, "google");
+  assert.deepEqual(h.calls.save, [{ [photo.ACCOUNT_AVATAR_METADATA_KEY]: null }, { [photo.ACCOUNT_AVATAR_METADATA_KEY]: null }]);
+  assert.doesNotMatch(source, /salapi_avatar_hidden|HIDDEN/);
+});
+
+for (const options of [{ saveFails: true }, { saveThrows: true }, { savedOwner: otherId }, { configured: false }]) {
+  test(`Remove photo never reports success or deletes a file without a confirmed change ${JSON.stringify(options)}`, async () => {
+    const current = user(); current.user_metadata[photo.ACCOUNT_AVATAR_METADATA_KEY] = oldPath;
+    const h = harness({ ...options, currentUser: current });
+    assert.equal((await h.removeAccountPhoto(otherId)).ok, false, "a forged owner is refused");
+    const result = await h.removeAccountPhoto(ownerId);
+    assert.equal(result.ok, false); assert.deepEqual(h.calls.remove, []);
+  });
+}
+
+test("the photo other people see follows the same rule: custom, else Google, else initials, never hidden", () => {
+  const base = { id: ownerId, identities: [{ provider: "google", identity_data: { avatar_url: googleUrl } }] };
+  assert.deepEqual(photo.accountPhotoSource({ ...base, user_metadata: {} } as never), { kind: "google", url: googleUrl });
+  assert.deepEqual(photo.accountPhotoSource({ ...base, user_metadata: { [photo.ACCOUNT_AVATAR_METADATA_KEY]: oldPath } } as never), { kind: "custom", path: oldPath, google: googleUrl });
+  // A leftover "hidden" flag from an earlier build is ignored: a photo is always shown.
+  assert.deepEqual(photo.accountPhotoSource({ ...base, user_metadata: { [photo.ACCOUNT_AVATAR_METADATA_KEY]: oldPath, salapi_avatar_hidden: true } } as never), { kind: "custom", path: oldPath, google: googleUrl });
+  assert.deepEqual(photo.accountPhotoSource({ ...base, user_metadata: { salapi_avatar_hidden: true } } as never), { kind: "google", url: googleUrl });
+  assert.deepEqual(photo.accountPhotoSource({ ...base, user_metadata: { [photo.ACCOUNT_AVATAR_METADATA_KEY]: `${otherId}/00000000-0000-4000-8000-000000000010.jpg` } } as never), { kind: "google", url: googleUrl });
+  assert.deepEqual(photo.accountPhotoSource({ id: ownerId, identities: [], user_metadata: {} } as never), { kind: "initials" });
 });
 
 test("restore is not offered as a fake provider operation when Google photo is absent", async () => {

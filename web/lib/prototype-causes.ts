@@ -186,4 +186,8 @@ export const PROTOTYPE_CATEGORY_ASSETS: Record<string, string> = {
   "Care & meals": asset("cat-care-meals.png"),
   "Volunteer action": asset("cat-volunteer-action.png"),
   "Animal care": asset("cat-animal-care.png"),
+  // Drawn for the prototype on 3 Dec 2026 (`categoryArt.ts`), so every category has its drawing.
+  Housing: asset("cat-housing.png"),
+  Environment: asset("cat-environment.png"),
+  "Clean water": asset("cat-clean-water.png"),
 };

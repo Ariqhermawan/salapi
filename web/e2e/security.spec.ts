@@ -49,7 +49,8 @@ test("Sign in allows exactly the GIS origins when enabled and never sends COOP s
     expect(h["cross-origin-opener-policy"]).toBeUndefined();
   }
   // Next.js keeps the first document's CSP across page changes, so every app page carries the same Google sources.
-  for (const path of ["/learn", "/terms", "/you"]) {
+  // /auth/google/callback (Salapi's own Google button) holds the ID token for a moment: it keeps the COOP too.
+  for (const path of ["/learn", "/terms", "/you", "/auth/google/callback"]) {
     const other = await request.get(path);
     const otherCsp = other.headers()["content-security-policy"] ?? "";
     if (csp.includes("accounts.google.com")) {

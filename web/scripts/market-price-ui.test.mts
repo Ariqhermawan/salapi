@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import { parse, type Declaration, type Rule } from "postcss";
 import ts from "typescript";
-import { validateMarketPrices, formatMarketValue, marketCurrency, QUOTE_REFRESH_MS } from "../lib/market-prices.ts";
+import { validateMarketPrices, formatMarketValue, marketCurrency, isSupersededQuote, quoteRenewInMs, QUOTE_REFRESH_MS } from "../lib/market-prices.ts";
 import type { MarketPriceResult } from "../lib/market-prices.ts";
 
 type Element = { type: unknown; props: Record<string, unknown> };
@@ -43,7 +43,7 @@ function mountProvider(preview = false) {
     require(name: string) {
       if (name === "react/jsx-runtime") return { jsx, jsxs: jsx };
       if (name === "@/lib/local-preview") return { isLocalPreview: preview };
-      if (name === "@/lib/market-prices") return { validateMarketPrices, QUOTE_REFRESH_MS };
+      if (name === "@/lib/market-prices") return { validateMarketPrices, isSupersededQuote, quoteRenewInMs, QUOTE_REFRESH_MS };
       if (name === "react") return {
         createContext: () => "Context", useContext: () => null,
         useState(initial: unknown) { const i = cursor++; if (!(i in slots)) slots[i] = typeof initial === "function" ? initial() : initial; return [slots[i], (value: unknown) => { slots[i] = typeof value === "function" ? value(slots[i]) : value; }]; },
@@ -126,6 +126,88 @@ test("failed revalidation marks last known price stale and expiration removes it
   h.tick(QUOTE_REFRESH_MS); h.reject(1); await h.flush(); assert.equal(h.value().prices.status, "stale");
   h.advance(301_000); h.tick(1000); assert.equal(h.value().prices.status, "unavailable");
   h.unmount();
+});
+
+const xlmPrice = (prices: MarketPriceResult) => prices.status === "unavailable" ? null : prices.assets.xlm.prices.usd;
+
+test("a fresh quote is never downgraded by a later answer priced earlier (another instance or the edge)", async () => {
+  const h = mountProvider(); h.start(); h.resolve(0, quote(h.now(), .2)); await h.flush();
+  h.advance(30_000); h.tick(QUOTE_REFRESH_MS); assert.equal(h.requests.length, 2);
+  // An aged copy that the server labelled stale: older than the quote held here.
+  h.resolve(1, { ...quote(h.now() - 230_000, .1), status: "stale" }); await h.flush();
+  assert.equal(h.value().prices.status, "fresh"); assert.equal(xlmPrice(h.value().prices), .2);
+  h.advance(30_000); h.tick(QUOTE_REFRESH_MS);
+  // Older but still fresh: the newer held quote stays too.
+  h.resolve(2, quote(h.now() - 90_000, .15)); await h.flush();
+  assert.equal(h.value().prices.status, "fresh"); assert.equal(xlmPrice(h.value().prices), .2);
+  h.advance(10_000); void h.value().refresh();
+  // A newer answer replaces it, including one the server labels stale after its own refresh failed.
+  h.resolve(3, { ...quote(h.now(), .3), status: "stale" }); await h.flush();
+  assert.equal(h.value().prices.status, "stale"); assert.equal(xlmPrice(h.value().prices), .3);
+  h.unmount();
+});
+
+test("an older fresh quote may stand in for a newer one that is only labelled stale after a failed refresh", async () => {
+  const h = mountProvider(); h.start(); h.resolve(0, quote(h.now(), .2)); await h.flush();
+  h.tick(QUOTE_REFRESH_MS); h.reject(1); await h.flush(); assert.equal(h.value().prices.status, "stale");
+  void h.value().refresh(true); h.resolve(2, quote(h.now() - 30_000, .19)); await h.flush();
+  assert.equal(h.value().prices.status, "fresh"); assert.equal(xlmPrice(h.value().prices), .19);
+  h.unmount();
+});
+
+test("a manual refresh during an automatic request asks the server again unless that answer was fresh", async () => {
+  const h = mountProvider(); h.start();
+  const manual = h.value().refresh(true);
+  assert.equal(h.requests.length, 1, "The manual refresh waits for the automatic request first");
+  h.resolve(0, { ...quote(h.now() - 200_000), status: "stale" }); await h.flush();
+  assert.equal(h.requests.length, 2); assert.equal(h.requests[1].url, "/api/market-prices?refresh=1");
+  h.resolve(1, quote(h.now(), .25)); await manual; await h.flush();
+  assert.equal(h.value().prices.status, "fresh"); assert.equal(xlmPrice(h.value().prices), .25);
+
+  h.advance(60_000); h.tick(QUOTE_REFRESH_MS); assert.equal(h.requests.length, 3);
+  const second = h.value().refresh(true);
+  h.resolve(2, quote(h.now(), .26)); await second; await h.flush();
+  assert.equal(h.requests.length, 3, "A fresh automatic answer satisfies the manual refresh without another request");
+  assert.equal(xlmPrice(h.value().prices), .26);
+  h.unmount();
+});
+
+test("a quote is renewed shortly before it would be labelled stale, not a minute later", async () => {
+  const h = mountProvider(); h.start(); h.resolve(0, quote(h.now() - 85_000)); await h.flush();
+  h.advance(14_000); h.tick(1000); assert.equal(h.requests.length, 1, "Not yet due: 21 s from the stale label");
+  h.advance(1_000); h.tick(1000); assert.equal(h.requests.length, 2, "Due 20 s before the stale label");
+  assert.equal(h.requests[1].url, "/api/market-prices", "Automatic renewal never spends the manual uncached read");
+  h.resolve(1, quote(h.now() - 100_000)); await h.flush(); // the same aging copy came back
+  h.advance(9_000); h.tick(1000); assert.equal(h.requests.length, 2, "At most one renewal request per 10 s");
+  h.advance(1_000); h.tick(1000); assert.equal(h.requests.length, 3);
+  h.resolve(2, quote(h.now())); await h.flush(); assert.equal(h.value().prices.status, "fresh");
+  h.advance(1_000); h.tick(1000); assert.equal(h.requests.length, 3, "A renewed quote is not due again for a while");
+  h.visibility(true); h.advance(100_000); h.tick(1000); assert.equal(h.value().prices.status, "fresh");
+  assert.equal(h.requests.length, 3, "Hidden tabs do not renew, even when the fresh quote is due");
+  h.unmount();
+
+  // An already stale quote keeps being asked for (the server bounds what that costs upstream), not left for the poll.
+  const stale = mountProvider(); stale.start(); stale.resolve(0, quote(stale.now() - 130_000)); await stale.flush();
+  assert.equal(stale.value().prices.status, "stale");
+  stale.advance(9_000); stale.tick(1000); assert.equal(stale.requests.length, 1, "At most one request per 10 s while stale");
+  stale.advance(1_000); stale.tick(1000); assert.equal(stale.requests.length, 2, "A stale quote is renewed within 10 s");
+  assert.equal(stale.requests[1].url, "/api/market-prices", "Automatic renewal never spends the manual uncached read");
+  stale.resolve(1, quote(stale.now() - 20_000)); await stale.flush(); assert.equal(stale.value().prices.status, "fresh");
+  stale.unmount();
+
+  // The same after a failed request, but never from a hidden tab and never once the quote has expired.
+  const failed = mountProvider(); failed.start(); failed.resolve(0, quote(failed.now())); await failed.flush();
+  failed.tick(QUOTE_REFRESH_MS); failed.reject(1); await failed.flush(); assert.equal(failed.value().prices.status, "stale");
+  failed.advance(10_000); failed.tick(1000); assert.equal(failed.requests.length, 3, "A failed refresh is retried within 10 s");
+  failed.reject(2); await failed.flush(); assert.equal(failed.value().prices.status, "stale");
+  failed.visibility(true); failed.advance(10_000); failed.tick(1000);
+  assert.equal(failed.requests.length, 3, "Hidden tabs do not renew a stale quote");
+  failed.advance(300_000); failed.tick(1000); assert.equal(failed.value().prices.status, "unavailable");
+  failed.visibility(false); assert.equal(failed.requests.length, 4, "Showing the tab asks once, as before");
+  failed.resolve(3, unavailable); await failed.flush(); assert.equal(failed.value().prices.status, "unavailable");
+  failed.advance(10_000); failed.tick(1000);
+  assert.equal(failed.requests.length, 4, "An unavailable quote waits for the minute's poll or a manual refresh");
+  failed.unmount();
 });
 
 test("unavailable provider never produces a fake zero and aborted unmount discards late response", async () => {

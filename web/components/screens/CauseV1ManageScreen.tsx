@@ -585,7 +585,7 @@ export default function CauseV1ManageScreen({ mode = "list", id = "", section = 
       <label htmlFor="update-story">Your update</label><textarea id="update-story" maxLength={500} disabled />
       <div className={styles.uploadLabel}>Photos and videos · 0 of 5</div>
       <p className={styles.formHint}>Organizer updates and media publishing are not connected to Cause v1.</p>
-      <div className={styles.updateFormActions}><Btn disabled>Post update</Btn></div>
+      <div className={styles.updateFormActions} data-dock><Btn disabled>Post update</Btn></div>
     </section> : null}
     {section === "donations" ? <>
       <div className={styles.donationStats}><article><span>Raised</span><strong>{xlm(campaign.netTotal)} XLM</strong></article><article><span>In escrow</span><strong>{xlm(campaign.escrow)} XLM</strong></article></div>

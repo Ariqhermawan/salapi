@@ -74,3 +74,17 @@ export function causeCardAmounts(cause: CauseAmounts, prices: MarketPriceResult 
     raisedEstimate: inUsdc && !raisedNothing,
   };
 }
+
+/**
+ * A donation's figure on Home's LIVE strip. The prototype writes it `usdShort`: "$5" for whole dollars, "$5.25"
+ * otherwise. A live gift is XLM, so the dollars are the USDC market estimate, by the cards' rule above: shown only
+ * while the shared quote is usable, never as "≈", and stated to assistive technology (`estimate`). Without a quote
+ * the strip says what was given on-chain ("12.50 XLM"). Display only: the stroops are untouched.
+ */
+export function causeTickerAmount(stroops: string, prices: MarketPriceResult | null): { text: string; estimate: boolean } {
+  const estimate = prices ? estimateUsdc(stroops, prices) : null;
+  const cents = estimate !== null && Number.isFinite(estimate * 100) ? Math.round(estimate * 100) : 0;
+  if (cents > 0) return { estimate: true, text: cents % 100 === 0
+    ? `$${(cents / 100).toLocaleString("en-US")}` : formatUsdCents(cents) };
+  return { estimate: false, text: `${formatXlmDisplay(stroops)} XLM` };
+}

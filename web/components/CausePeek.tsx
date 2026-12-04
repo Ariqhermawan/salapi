@@ -10,6 +10,10 @@ import { formatXlmDisplay } from "@/lib/format-stroops-display";
 import { homeCopy, homeCount } from "@/lib/i18n/revamp-home";
 import { entryCopy } from "@/lib/i18n/home-entry";
 import { PROTOTYPE_CATEGORY_ASSETS } from "@/lib/prototype-causes";
+import { usePublicAccountPhotos } from "@/lib/ui/usePublicAccountPhotos";
+import { usePublicOrganizerRatings } from "@/lib/ui/usePublicOrganizerRatings";
+import type { PublicCauseOrganizer } from "@/lib/cause-organizer";
+import { OrganizerRowView } from "@/components/ui/CauseOrganizerRow";
 import styles from "./CausePeek.module.css";
 
 export const PICK_LABEL: Record<HomePickKind, string> = { trending: "Trending", new: "New", almost: "Almost there" };
@@ -71,6 +75,11 @@ function Sheet({ kind, causes, start, now, visible, onClose, onMove, returnFocus
   const dragFrom = useRef<number | null>(null);
   const count = causes.length;
   const cause = causes[Math.min(at, count - 1)];
+  // The organizers' profile photos, read when the peek opens (never on Home's first load).
+  const photos = usePublicAccountPhotos(causes.map(item => item.organizer?.wallet));
+  // Their ratings as their profile computes them (finished causes included), read when the peek opens, the cause in
+  // view first [C1].
+  const ratings = usePublicOrganizerRatings(causes.map(item => item.organizer?.wallet), cause?.organizer?.wallet);
   const focusBack = useRef(returnFocus);
   useEffect(() => { focusBack.current = returnFocus; }, [returnFocus]);
 
@@ -143,7 +152,8 @@ function Sheet({ kind, causes, start, now, visible, onClose, onMove, returnFocus
       </div>}
       <div ref={track} className={styles.track} role="group" aria-roledescription="carousel" aria-label={label} onScroll={onScroll}>
         {causes.map((item, i) => <section key={item.id} className={styles.page} role="group" aria-roledescription="slide" aria-label={item.title} inert={i !== at}>
-          <PeekCause cause={item} now={now} />
+          <PeekCause cause={item} now={now} photoUrl={item.organizer ? photos.get(item.organizer.wallet) ?? null : null}
+            rating={item.organizer ? ratings.get(item.organizer.wallet) ?? null : null} />
         </section>)}
       </div>
       {/* Donate for the cause in view, where the cause page keeps it: the pinned glass bar. */}
@@ -158,9 +168,12 @@ function Sheet({ kind, causes, start, now, visible, onClose, onMove, returnFocus
   </div>;
 }
 
-/** One cause from the verified catalog: the cover with its category, the title, and what it has raised toward its
- *  goal, as the cause page shows them. The story, Activity and Proof are on the cause's full page. */
-function PeekCause({ cause, now }: { cause: HomeCause; now: string }) {
+/** One cause from the verified catalog: the cover with its category, the title, the organizer (prototype
+ *  `CauseOrganizer`) and what it has raised toward its goal, as the cause page shows them. The story, Activity and
+ *  Proof are on the cause's full page. */
+function PeekCause({ cause, now, photoUrl, rating }: {
+  cause: HomeCause; now: string; photoUrl: string | null; rating: PublicCauseOrganizer["rating"];
+}) {
   const { locale } = useT();
   const progress = homeCauseProgress(cause);
   const percent = new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 2 }).format(progress / 100);
@@ -178,6 +191,10 @@ function PeekCause({ cause, now }: { cause: HomeCause; now: string }) {
       <span className={styles.chip}>{homeCopy(locale, cause.category)}</span>
     </div>
     <h3 className={styles.causeTitle}>{cause.title}</h3>
+    {cause.organizer && <div className={styles.organizer} data-testid="cause-peek-organizer">
+      <OrganizerRowView wallet={cause.organizer.wallet} handle={cause.organizer.handle} place={cause.organizer.place} photoUrl={photoUrl}
+        rating={rating} />
+    </div>}
     <div className={styles.funding}>
       <p className={styles.raised}>{entryCopy(locale, "{amount} XLM raised", { amount: formatXlmDisplay(cause.netTotal, 2) })}</p>
       <p className={styles.goal}>{entryCopy(locale, "Goal {amount} XLM", { amount: formatXlmDisplay(cause.goal, 2) })}</p>

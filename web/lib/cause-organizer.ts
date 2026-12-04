@@ -15,5 +15,9 @@ export type OrganizerReview = CauseV1RatingReview & { causeId: string };
 export type PublicCauseOrganizer = {
   handle: string | null;
   rating: { figure: string | null; count: number } | null;
-  profile?: { partial: boolean; now: string; causes: OrganizerCause[]; reviews: OrganizerReview[] | null } | null;
+  /** `reviews`: Cause v1 written reviews. `v2Reviews`: one row per app-confirmed Cause v2 rating, with its optional
+   *  comment (lib/cause-v2-reviews.ts); null when they could not be read, absent from an older server. */
+  profile?: { partial: boolean; now: string; causes: OrganizerCause[]; reviews: OrganizerReview[] | null; v2Reviews?: OrganizerReview[] | null } | null;
+  /** The organizer's public profile photo (`/api/public/account-photo/<wallet>?v=…`), or null for initials. */
+  photoUrl?: string | null;
 };

@@ -58,12 +58,12 @@ async function precedingCloseTime(ledger: number) {
 
 function validatedDonation(event: rpc.Api.EventResponse, contractId: string, closedAt: number): DonationEvent {
   const [kind, id, from] = event.topic;
-  const parts = event.value.switch().name === "scvVec" ? event.value.vec() : null;
+  const parts = event.value.type === "scvVec" ? event.value.vec : null;
   if (event.type !== "contract" || event.contractId?.contractId() !== contractId || !HASH.test(event.txHash)
-    || event.topic.length !== 3 || kind.toXDR("base64") !== DONATED || id.switch().name !== "scvU64"
-    || from.switch().name !== "scvAddress" || !parts || parts.length !== 5
-    || parts.some(part => part.switch().name !== "scvI128")) throw new Error("Invalid Cause donation event.");
-  const campaignId = id.u64().toString();
+    || event.topic.length !== 3 || kind.toXdr("base64") !== DONATED || id.type !== "scvU64"
+    || from.type !== "scvAddress" || !parts || parts.length !== 5
+    || parts.some(part => part.type !== "scvI128")) throw new Error("Invalid Cause donation event.");
+  const campaignId = id.u64.toString();
   const donor = Address.fromScVal(from).toString();
   const [gross, net, vault, salapi, organizer] = parts.map(part => scValToNative(part) as bigint);
   if (campaignId === "0" || donor === contractId || (!StrKey.isValidEd25519PublicKey(donor) && !StrKey.isValidContract(donor))
@@ -76,26 +76,26 @@ function verifyReceipt(receipt: rpc.Api.GetTransactionResponse, hash: string, ro
   if (receipt.status !== "SUCCESS" || receipt.txHash !== hash
     || rows.some(row => row.ledger !== receipt.ledger || row.closedAt !== epochSeconds(receipt.createdAt)))
     throw new Error("Cause donation receipt is unconfirmed.");
-  const envelope = TransactionBuilder.fromXDR(receipt.envelopeXdr.toXDR("base64"), Networks.TESTNET);
-  const result = receipt.resultXdr.result();
-  if (envelope.hash().toString("hex") !== hash || receipt.feeBump !== (envelope instanceof FeeBumpTransaction))
+  const envelope = TransactionBuilder.fromXDR(receipt.envelopeXdr.toXdr("base64"), Networks.TESTNET);
+  const result = receipt.resultXdr.result;
+  if (Buffer.from(envelope.hash()).toString("hex") !== hash || receipt.feeBump !== (envelope instanceof FeeBumpTransaction))
     throw new Error("Cause donation receipt envelope changed.");
   if (envelope instanceof FeeBumpTransaction) {
-    if (result.switch().name !== "txFeeBumpInnerSuccess"
-      || result.innerResultPair().result().result().switch().name !== "txSuccess"
-      || !Buffer.from(result.innerResultPair().transactionHash()).equals(envelope.innerTransaction.hash()))
+    if (result.type !== "txFeeBumpInnerSuccess"
+      || result.innerResultPair.result.result.type !== "txSuccess"
+      || !Buffer.from(result.innerResultPair.transactionHash.toBytes()).equals(Buffer.from(envelope.innerTransaction.hash())))
       throw new Error("Cause donation inner transaction failed.");
-  } else if (result.switch().name !== "txSuccess") throw new Error("Cause donation transaction failed.");
+  } else if (result.type !== "txSuccess") throw new Error("Cause donation transaction failed.");
 
   const meta = receipt.resultMetaXdr;
-  const events = meta.switch() === 4 ? meta.v4().operations().flatMap(operation => operation.events())
-    : meta.switch() === 3 ? meta.v3().sorobanMeta()?.events() ?? [] : [];
+  const events = meta.type === "v4" ? meta.v4.operations.flatMap(operation => operation.events)
+    : meta.type === "v3" ? meta.v3.sorobanMeta?.events ?? [] : [];
   const committed = new Set(events.flatMap(event => {
-    const bytes = event.contractId();
-    if (event.type().name !== "contract" || !bytes || event.body().switch() !== 0
-      || StrKey.encodeContract(Buffer.from(bytes as unknown as Uint8Array)) !== contractId) return [];
-    const body = event.body().v0();
-    return [fingerprint(body.topics(), body.data())];
+    const bytes = event.contractId;
+    if (event.type.name !== "contract" || !bytes || event.body.type !== "v0"
+      || StrKey.encodeContract(bytes.toBytes()) !== contractId) return [];
+    const body = event.body.v0;
+    return [fingerprint(body.topics, body.data)];
   }));
   if (rows.some(row => !committed.has(row.fingerprint))) throw new Error("Cause event is absent from the committed receipt.");
 }

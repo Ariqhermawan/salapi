@@ -21,10 +21,12 @@ import { createSupabaseAdmin } from "@/lib/supabase/admin";
 import { consumeConfirmationIntent, createConfirmationIntent, getConfirmationWallet } from "@/lib/server/confirmationIntent";
 import { getMarketPrices } from "@/lib/server/marketPrices";
 import { getAuthenticatedSigner } from "@/lib/server/userWallet";
-import { readCauseV2Campaign, verifiedCauseV2Deployment } from "@/lib/server/causeCampaignV2";
+import { readCauseV2Campaign, verifiedCauseDeployment } from "@/lib/server/causeCampaignV2";
+import { causeDeploymentRole, causeV2DeploymentByContract, pinnedCauseV2ContractIds, requireCauseDeployment,
+  type CauseDeployment } from "@/lib/server/causeDeployments";
 import { createCauseV1CoverEditTicket, discardCauseV1CoverEditAsset, finalizeCauseV1CoverEdit,
   readOwnedPublishedCauseV1Metadata, saveEditedPublishedCauseV1Metadata } from "@/lib/server/causeV1Drafts";
-import { causeCampaignV2Id, prepareContractCallAs, prepareContractCallsAs, preparedContractCallHashAs,
+import { prepareContractCallAs, prepareContractCallsAs, preparedContractCallHashAs,
   preparedContractCallsHashAs, sc, submitPreparedContractCallAs, submitPreparedContractCallsAs,
   submittedTransactionStatus, txLink } from "@/lib/server/stellar";
 
@@ -49,6 +51,20 @@ function canonicalJson(value: unknown): string {
 }
 
 const isAccount = (value: string) => StrKey.isValidEd25519PublicKey(value);
+
+/**
+ * [C2] The deployment a bare campaign id names: Cause v2 (XLM), its meaning today; never "current". PR-05 moves these
+ * actions to the full route id.
+ */
+function routeDeployment() {
+  return requireCauseDeployment("v2");
+}
+
+/** [C1] Role rules, at prepare and again at confirm: an archive deployment's goal and details no longer change. */
+function refuseArchivedEdit(deployment: CauseDeployment, ownerId: string) {
+  if (causeDeploymentRole(deployment, ownerId) === "archive")
+    throw new Error("This cause is archived (Testnet XLM). Its details and goal can no longer change.");
+}
 
 async function pendingEdit(wallet: { ownerId: string; address: string }, contractId: string, campaignId: string) {
   const { data, error } = await createSupabaseAdmin().from(OP_TABLE).select("campaign_id,action,status,transaction_hash")
@@ -115,7 +131,9 @@ function goalCalls(p: Parameters<typeof metadataArgs>[0] & { goalStroops: string
 export async function causeV2CreateCoverEditTicket(campaignIdValue: unknown, fileType: unknown, fileSize: unknown) {
   try {
     const wallet = await getConfirmationWallet();
-    const { contractId, campaign, now } = await readCauseV2Campaign(campaignIdValue);
+    const deployment = routeDeployment();
+    refuseArchivedEdit(deployment, wallet.ownerId);
+    const { contractId, campaign, now } = await readCauseV2Campaign(deployment, campaignIdValue);
     checkCauseV2EditAllowed(campaign, wallet.address, now, "edit_metadata");
     return await createCauseV1CoverEditTicket(wallet.ownerId, campaign.id, fileType, fileSize, contractId);
   } catch (error) { return fail(error); }
@@ -125,7 +143,7 @@ export async function causeV2CreateCoverEditTicket(campaignIdValue: unknown, fil
 export async function causeV2DiscardCoverEditAsset(campaignIdValue: unknown, path: unknown) {
   try {
     const wallet = await getConfirmationWallet();
-    const contractId = await verifiedCauseV2Deployment();
+    const contractId = await verifiedCauseDeployment(routeDeployment());
     return await discardCauseV1CoverEditAsset(wallet.ownerId, campaignIdValue, path, contractId);
   } catch (error) { return fail(error); }
 }
@@ -138,7 +156,9 @@ export async function causeV2PrepareMetadataEdit(campaignIdValue: unknown, chang
     const wallet = await getConfirmationWallet();
     const changes = record(changesValue) ? changesValue : {};
     if (Object.keys(changes).some(key => key !== "title" && key !== "story")) throw new Error("Cause edit details are invalid.");
-    const { contractId, campaign, now } = await readCauseV2Campaign(campaignIdValue);
+    const deployment = routeDeployment();
+    refuseArchivedEdit(deployment, wallet.ownerId);
+    const { contractId, campaign, now } = await readCauseV2Campaign(deployment, campaignIdValue);
     cleanup = { ownerId: wallet.ownerId, contractId };
     checkCauseV2EditAllowed(campaign, wallet.address, now, "edit_metadata");
     if (await pendingEdit(wallet, contractId, campaign.id)) throw new Error(EDIT_PENDING);
@@ -185,9 +205,10 @@ export async function causeV2PrepareMetadataEdit(campaignIdValue: unknown, chang
   }
 }
 
-async function persistConfirmedMetadataEdit(ownerId: string, contractId: string, operationHash: string, payloadValue: unknown, confirmedHash: string) {
+async function persistConfirmedMetadataEdit(ownerId: string, deployment: CauseDeployment, contractId: string, operationHash: string,
+  payloadValue: unknown, confirmedHash: string) {
   const payload = checkedCauseV2MetadataEdit(payloadValue, contractId, isAccount);
-  const { campaign } = await readCauseV2Campaign(payload.campaignId);
+  const { campaign } = await readCauseV2Campaign(deployment, payload.campaignId);
   if (campaign.config.creator !== payload.creator || campaign.metadataHash !== payload.metadataHash
     || campaign.title !== payload.title || campaign.summary !== payload.summary)
     throw new Error("The cause edit is confirmed on Stellar; its public details are still syncing.");
@@ -208,13 +229,15 @@ export async function causeV2ConfirmMetadataEdit(intentId: string) {
     const signer = await getAuthenticatedSigner(intent.ownerId);
     if (signer.demo || signer.publicKey !== intent.walletAddress)
       throw new Error("Your signed-in wallet changed. Review the cause edit again.");
-    const contractId = await verifiedCauseV2Deployment();
-    if (contractId !== causeCampaignV2Id() || !record(intent.payload) || intent.payload.contractId !== contractId)
-      throw new Error("The saved cause edit could not be verified.");
+    // [C1] The contract the edit was prepared on, never "current"; its role is checked again here.
+    const deployment = record(intent.payload) ? causeV2DeploymentByContract(intent.payload.contractId) : null;
+    if (!deployment || !record(intent.payload)) throw new Error("The saved cause edit could not be verified.");
+    refuseArchivedEdit(deployment, intent.ownerId);
+    const contractId = await verifiedCauseDeployment(deployment);
     const payload = checkedCauseV2MetadataEdit(intent.payload, contractId, isAccount);
     if (payload.newCover) cover = { ownerId: intent.ownerId, campaignId: payload.campaignId, path: String(payload.newCover.path), contractId };
     if (payload.creator !== signer.publicKey) throw new Error("The saved cause edit could not be verified.");
-    const { campaign, now } = await readCauseV2Campaign(payload.campaignId);
+    const { campaign, now } = await readCauseV2Campaign(deployment, payload.campaignId);
     checkCauseV2EditAllowed(campaign, signer.publicKey, now, "edit_metadata");
     if (campaign.metadataHash !== payload.oldHash || canonicalJson(causeV2EditSnapshot(campaign)) !== canonicalJson(payload.snapshot))
       throw new Error("Cause details changed. Refresh and review the edit again.");
@@ -235,7 +258,7 @@ export async function causeV2ConfirmMetadataEdit(intentId: string) {
       if (cover) { await discardCauseV1CoverEditAsset(cover.ownerId, cover.campaignId, cover.path, cover.contractId); cover = null; }
       return { ok: false as const, error: submitted.error, hash, link: txLink(hash) };
     }
-    const receipt = await persistConfirmedMetadataEdit(intent.ownerId, contractId, hash, payload, submitted.hash);
+    const receipt = await persistConfirmedMetadataEdit(intent.ownerId, deployment, contractId, hash, payload, submitted.hash);
     cover = null;
     return { ok: true as const, ...receipt, hash: submitted.hash, link: txLink(submitted.hash) };
   } catch (error) {
@@ -253,8 +276,10 @@ export async function causeV2PrepareGoalEdit(campaignIdValue: unknown, goalValue
   try {
     const wallet = await getConfirmationWallet();
     const cents = causeV2GoalCents(goalValue);
+    const deployment = routeDeployment();
+    refuseArchivedEdit(deployment, wallet.ownerId);
     const [{ contractId, campaign, now }, quote] = await Promise.all([
-      readCauseV2Campaign(campaignIdValue), getMarketPrices({ forceRefresh: true }),
+      readCauseV2Campaign(deployment, campaignIdValue), getMarketPrices({ forceRefresh: true }),
     ]);
     checkCauseV2EditAllowed(campaign, wallet.address, now, "update_goal");
     if (quote.status !== "fresh") throw new Error("A current XLM/USD quote is unavailable. Try again.");
@@ -290,9 +315,10 @@ export async function causeV2PrepareGoalEdit(campaignIdValue: unknown, goalValue
   } catch (error) { return fail(error); }
 }
 
-async function persistConfirmedGoalEdit(ownerId: string, contractId: string, operationHash: string, payloadValue: unknown, confirmedHash: string) {
+async function persistConfirmedGoalEdit(ownerId: string, deployment: CauseDeployment, contractId: string, operationHash: string,
+  payloadValue: unknown, confirmedHash: string) {
   const payload = checkedCauseV2GoalEdit(payloadValue, contractId, isAccount);
-  const { campaign } = await readCauseV2Campaign(payload.campaignId);
+  const { campaign } = await readCauseV2Campaign(deployment, payload.campaignId);
   if (campaign.config.creator !== payload.creator || campaign.metadataHash !== payload.metadataHash
     || campaign.goal !== payload.goalStroops || campaign.stages[0]?.amount !== payload.goalStroops)
     throw new Error("The goal edit is confirmed on Stellar; its public details are still syncing.");
@@ -312,12 +338,14 @@ export async function causeV2ConfirmGoalEdit(intentId: string) {
     const signer = await getAuthenticatedSigner(intent.ownerId);
     if (signer.demo || signer.publicKey !== intent.walletAddress)
       throw new Error("Your signed-in wallet changed. Review the goal edit again.");
-    const contractId = await verifiedCauseV2Deployment();
-    if (contractId !== causeCampaignV2Id() || !record(intent.payload) || intent.payload.contractId !== contractId)
-      throw new Error("The saved goal edit could not be verified.");
+    // [C1] The contract the goal edit was prepared on, never "current"; its role is checked again here.
+    const deployment = record(intent.payload) ? causeV2DeploymentByContract(intent.payload.contractId) : null;
+    if (!deployment || !record(intent.payload)) throw new Error("The saved goal edit could not be verified.");
+    refuseArchivedEdit(deployment, intent.ownerId);
+    const contractId = await verifiedCauseDeployment(deployment);
     const payload = checkedCauseV2GoalEdit(intent.payload, contractId, isAccount);
     if (payload.creator !== signer.publicKey) throw new Error("The saved goal edit could not be verified.");
-    const { campaign, now } = await readCauseV2Campaign(payload.campaignId);
+    const { campaign, now } = await readCauseV2Campaign(deployment, payload.campaignId);
     checkCauseV2EditAllowed(campaign, signer.publicKey, now, "update_goal");
     if (campaign.metadataHash !== payload.oldHash || canonicalJson(causeV2EditSnapshot(campaign)) !== canonicalJson(payload.snapshot))
       throw new Error("Cause details changed. Refresh and review the goal edit again.");
@@ -337,7 +365,7 @@ export async function causeV2ConfirmGoalEdit(intentId: string) {
       await setEditOperation(intent.ownerId, signer.publicKey, contractId, hash, "failed", { error: submitted.error.slice(0, 500) });
       return { ok: false as const, error: submitted.error, hash, link: txLink(hash) };
     }
-    const receipt = await persistConfirmedGoalEdit(intent.ownerId, contractId, hash, payload, submitted.hash);
+    const receipt = await persistConfirmedGoalEdit(intent.ownerId, deployment, contractId, hash, payload, submitted.hash);
     return { ok: true as const, ...receipt, hash: submitted.hash, link: txLink(submitted.hash) };
   } catch (error) {
     if (saved) {
@@ -353,7 +381,7 @@ export async function causeV2ConfirmGoalEdit(intentId: string) {
 export async function causeV2PendingEdit(campaignIdValue: unknown) {
   try {
     const wallet = await getConfirmationWallet();
-    const { contractId, campaign } = await readCauseV2Campaign(campaignIdValue);
+    const { contractId, campaign } = await readCauseV2Campaign(routeDeployment(), campaignIdValue);
     if (campaign.config.creator !== wallet.address) throw new Error("This account cannot manage this cause.");
     const pending = await pendingEdit(wallet, contractId, campaign.id);
     return { ok: true as const, pending: pending && { ...pending, link: txLink(pending.transactionHash) } };
@@ -365,12 +393,17 @@ export async function causeV2CheckEdit(transactionHashValue: unknown) {
   try {
     const wallet = await getConfirmationWallet();
     if (typeof transactionHashValue !== "string" || !TX_HASH.test(transactionHashValue)) throw new Error("Invalid cause transaction hash.");
-    const contractId = await verifiedCauseV2Deployment();
+    // [C1] The row is found by this account's saved hash on any pinned Cause v2-WASM contract; its own contract is used.
+    const contractIds = pinnedCauseV2ContractIds();
+    if (!contractIds.length) throw new Error("Cause v2 is not configured.");
     const { data, error } = await createSupabaseAdmin().from(OP_TABLE)
-      .select("campaign_id,action,status,transaction_hash,payload,receipt")
-      .eq("owner_id", wallet.ownerId).eq("wallet_address", wallet.address).eq("contract_id", contractId)
+      .select("contract_id,campaign_id,action,status,transaction_hash,payload,receipt")
+      .eq("owner_id", wallet.ownerId).eq("wallet_address", wallet.address).in("contract_id", contractIds)
       .eq("transaction_hash", transactionHashValue).maybeSingle();
     if (error || !record(data)) throw new Error("Cause transaction could not be found for this account.");
+    const deployment = causeV2DeploymentByContract(data.contract_id);
+    const contractId = await verifiedCauseDeployment(deployment);
+    if (!deployment) throw new Error("Cause transaction could not be found for this account.");
     const stored = String(data.transaction_hash);
     const action = CAUSE_V2_EDIT_METHODS.find(method => method === data.action);
     if (!action) throw new Error("This transaction is not a cause edit.");
@@ -390,8 +423,8 @@ export async function causeV2CheckEdit(transactionHashValue: unknown) {
       return { ok: false as const, failed: true as const, hash: stored, error: status.error };
     }
     const receipt = action === "edit_metadata"
-      ? await persistConfirmedMetadataEdit(wallet.ownerId, contractId, stored, payload, status.hash)
-      : await persistConfirmedGoalEdit(wallet.ownerId, contractId, stored, payload, status.hash);
+      ? await persistConfirmedMetadataEdit(wallet.ownerId, deployment, contractId, stored, payload, status.hash)
+      : await persistConfirmedGoalEdit(wallet.ownerId, deployment, contractId, stored, payload, status.hash);
     return { ok: true as const, action, receipt, hash: status.hash, link: txLink(status.hash) };
   } catch (error) { return fail(error); }
 }

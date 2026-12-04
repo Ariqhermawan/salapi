@@ -6,6 +6,7 @@ import { useT } from "@/components/I18nProvider";
 import { moneyCopy, moneyMessage } from "@/lib/i18n/revamp-money";
 import { T, Ico, Btn } from "@/components/ui/kit";
 import AccountAvatar from "@/components/AccountAvatar";
+import { usePublicAccountPhotos } from "@/lib/ui/usePublicAccountPhotos";
 import { recipientUsername, RECIPIENT_USERNAME_PATTERN } from "@/lib/recipient-review";
 import { useGoBack } from "@/lib/ui/useGoBack";
 import { CURRENCY, formatLocalAmount, pesoFromLocal } from "@/lib/ui/currency";
@@ -32,6 +33,7 @@ import { takeKept, useAddMoney } from "@/lib/ui/come-back";
 import AmountCard, { Equivalent } from "@/components/wallet/AmountCard";
 import { SendingDots, SendingMark, sendingStyles } from "@/components/wallet/SendingMark";
 import WalletReceipt, { ReceiptRoute } from "@/components/wallet/WalletReceipt";
+import TransferShareSheet from "@/components/wallet/TransferShareSheet";
 import { Card, CopyRow, CtaBar, EmptyState, FieldHint, ListRow, PoweredBy, WalletButton, WalletHeader, initials, shortAddress as walletShortAddress, walletStyles as kit } from "@/components/wallet/WalletKit";
 
 const QUICK: Record<Locale, string[]> = { en: ["2", "5", "10", "20"], tl: ["100", "500", "1000", "2000"], id: ["20000", "50000", "100000", "200000"], vi: ["50000", "100000", "200000", "500000"] };
@@ -111,9 +113,10 @@ export default function SendScreen({ initialTo, harnessBalance = null }: {
   const [pending, start] = useTransition();
   const [transferPhase, setTransferPhase] = useState<"send" | "check" | null>(null);
   const submitting = useRef(false);
-  const [done, setDone] = useState<{ link?: string; address?: string; hash?: string; feeStroops?: string | null; confirmedAt?: number; statusOnly?: boolean; localReceiptSaved?: boolean; localReceiptId?: string; displayAmount?: string; amount?: ReviewedAmount } | null>(null);
+  const [done, setDone] = useState<{ link?: string; address?: string; hash?: string; feeStroops?: string | null; confirmedAt?: number; statusOnly?: boolean; localReceiptSaved?: boolean; localReceiptId?: string; displayAmount?: string; posterAmount?: string; amount?: ReviewedAmount } | null>(null);
   const [err, setErr] = useState("");
   const [shareStatus, setShareStatus] = useState("");
+  const [sharing, setSharing] = useState(false);
   const addMoney = useAddMoney(() => ({ to, amount }));
   const [unresolved, setUnresolved] = useState<UnresolvedSend | null>(null);
   const unresolvedRef = useRef<UnresolvedSend | null>(null);
@@ -148,6 +151,8 @@ export default function SendScreen({ initialTo, harnessBalance = null }: {
   // The verified prefix suggestions are the people list; Review still exact-resolves the registry.
   const suggested = !isLocalPreview && currentSuggestionState?.status === "ready"
     ? currentSuggestionState.items.filter(item => item.username !== mine) : null;
+  // Each suggested person's profile photo (lib/public-account-photo.ts), filled in after the list draws.
+  const suggestionPhotos = usePublicAccountPhotos(suggested?.map(item => item.wallet) ?? []);
   const exactMatch = suggested?.find(item => item.username === clean) ?? null;
   const noOneMatches = w("No one matches “{text}”.", { text: to.trim() });
   const toError = !clean || isLocalPreview ? null
@@ -412,7 +417,7 @@ export default function SendScreen({ initialTo, harnessBalance = null }: {
           if (mine) setRecentRecipients(current => [recipient.username, ...current.filter(handle => handle !== recipient.username)].slice(0, 5));
           setDone({ link: r.link, address: r.to, hash: r.hash,
             feeStroops: recipient.feeStroops, confirmedAt: Date.now(),
-            displayAmount: headingAmount(recipient.input),
+            displayAmount: headingAmount(recipient.input), posterAmount: reviewAmount(recipient.input),
             amount: { amountStroops: r.amountStroops, usdEstimate: recipient.usdEstimate } });
         } else if ("pending" in r && r.pending) {
           // If updating storage fails, the existing 'unknown' marker remains.
@@ -449,9 +454,11 @@ export default function SendScreen({ initialTo, harnessBalance = null }: {
     });
   }
 
-  // The receipt shares as one line of text, as the source's ReceiptView does: the share sheet on a touch
+  // A confirmed transfer shares its poster (TransferShareSheet). A status-only check knows neither the amount nor
+  // the recipient, so it still shares one line of text, as the source's ReceiptView does: the share sheet on a touch
   // device, the clipboard elsewhere (src/lib/share.ts shareText and shareMessage).
   async function shareReceipt(heading: string) {
+    if (done && !done.statusOnly && done.posterAmount && done.confirmedAt) { setSharing(true); return; }
     const text = `${heading} · Salapi`;
     const touch = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
     if (touch && typeof navigator.share === "function") {
@@ -468,7 +475,7 @@ export default function SendScreen({ initialTo, harnessBalance = null }: {
     return () => clearTimeout(timer);
   }, [shareStatus]);
 
-  // A recent recipient shows their photo when they allow it (Send46.tsx row), asked once per person.
+  // A recent recipient shows their profile photo (Send46.tsx row), asked once per person.
   const requestedPhotos = useRef(new Set<string>());
   useEffect(() => {
     if (isLocalPreview) return;
@@ -542,7 +549,7 @@ export default function SendScreen({ initialTo, harnessBalance = null }: {
           {done.localReceiptId ? <Btn kind="ghost" size="md" onClick={() => router.push(`/send/success/${encodeURIComponent(done.localReceiptId!)}`)}>{m("View local receipt")}</Btn> : null}
           {done.localReceiptSaved ? <Btn kind="ghost" size="md" onClick={() => router.push("/activity")}>{m("View local Activity")}</Btn> : null}
         </div>
-      </div> : done ? <WalletReceipt heading={receiptHeading} rowsLabel={m("Transfer receipt details")} shareLabel={w("Share")} doneLabel={w("Done")}
+      </div> : done ? <><WalletReceipt heading={receiptHeading} rowsLabel={m("Transfer receipt details")} shareLabel={w("Share")} doneLabel={w("Done")}
         onShare={() => void shareReceipt(receiptHeading)} onDone={goBack} status={shareStatus || undefined}>
         {done.statusOnly ? <>
           <ListRow label={m("Network")} value="Stellar Testnet" />
@@ -566,7 +573,10 @@ export default function SendScreen({ initialTo, harnessBalance = null }: {
           </details> : null}
         </>}
         {done.link ? <a className={styles.explorerRow} href={done.link} target="_blank" rel="noopener noreferrer">{w("View on Stellar")}<RiExternalLinkLine size={18} aria-hidden /></a> : null}
-      </WalletReceipt> : <div className={styles.content}>
+      </WalletReceipt>
+      {!done.statusOnly && done.posterAmount && done.confirmedAt ? <TransferShareSheet open={sharing} onClose={() => setSharing(false)} direction="sent"
+        amount={done.posterAmount} name={`@${recipientHandle}`} photoUrl={shownIdentity?.photoUrl ?? null} at={done.confirmedAt} /> : null}
+      </> : <div className={styles.content}>
         {unresolved ? <>
           <article className={styles.ticket} aria-label={m("Unresolved Testnet submission")}>
             <p role="status">{unresolved.hash ? m("This signed transaction may already have been accepted. Check only this hash; do not send it again.") : m("This browser did not receive a transaction hash. Do not send again until the original attempt has been verified in your wallet history.")}</p>
@@ -626,7 +636,7 @@ export default function SendScreen({ initialTo, harnessBalance = null }: {
                   {recentRecipients.map(username => personRow(username, recentWallets[username] ?? null, photos[username] ?? null))}
                 </div> : <p className={`${kit.paraSm} ${kit.sub}`}>{m("No one yet. People you send to show up here.")}</p>}
               </div> : suggested && suggested.length > 0 ? <div className={`${styles.matches} ${styles.suggestions}`} role="group" aria-label="Username suggestions">
-                {suggested.map(item => personRow(item.username, item.wallet, null))}
+                {suggested.map(item => personRow(item.username, item.wallet, suggestionPhotos.get(item.wallet) ?? null))}
               </div> : null}
               {canSuggest && !toError && currentSuggestionState?.status === "loading" ? <p className={styles.suggestionStatus} aria-live="polite">{m("Loading username suggestions…")}</p> : null}
               {canSuggest && currentSuggestionState?.status === "unavailable" ? <p className={styles.suggestionStatus} aria-live="polite">{m("Suggestions are unavailable. Exact username entry still works at review.")}</p> : null}
@@ -716,7 +726,7 @@ export default function SendScreen({ initialTo, harnessBalance = null }: {
               </dl>
               <p>{isLocalPreview ? m("This recipient is an example. Confirming shows a local receipt only.") : m("A registered username could still be the wrong person. Match this username and wallet with your recipient before confirming.")}</p>
               {!isLocalPreview ? <small>{m("This review expires in 2 minutes. If it expires, review the transfer again.")}</small> : null}
-              {!isLocalPreview ? <details className={styles.photoNote}><summary>{m("About profile photos")}</summary><p>{photoLoading ? m("Loading the permitted account photo…") : m("Photos appear only when available and permitted by their owner. Otherwise, initials are shown. A photo is not proof of identity.")}</p></details> : null}
+              {!isLocalPreview ? <details className={styles.photoNote}><summary>{m("About profile photos")}</summary><p>{photoLoading ? m("Loading their profile photo…") : m("A Salapi account shows its profile photo; without one, initials are shown. A photo is not proof of identity.")}</p></details> : null}
               </div>
             </details>
             </article>

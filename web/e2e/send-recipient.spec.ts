@@ -372,7 +372,7 @@ for (const [width, height] of [[320, 568], [390, 844], [511, 1000]] as const) {
   });
 }
 
-for (const width of [390, 1280]) test(`review shows a permitted account photo and exact destination at ${width}px without waiting for photos`, async ({ page }, testInfo) => {
+for (const width of [390, 1280]) test(`review shows the recipient's profile photo and exact destination at ${width}px without waiting for photos`, async ({ page }, testInfo) => {
   await page.setViewportSize({ width, height: 844 });
   const errors: string[] = []; page.on("pageerror", error => errors.push(error.message));
   const f = await fixture(page, { photo, slowPhoto: true });

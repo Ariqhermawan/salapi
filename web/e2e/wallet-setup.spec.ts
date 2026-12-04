@@ -78,25 +78,58 @@ async function openSetup(page: Page, next = "/send", locale: Locale = "en") {
 async function requireNonPreview(page: Page) {
   test.skip(await page.locator(".sl-preview-banner").count() > 0, "Retry/success fixture flow requires local preview disabled; preview deny is tested separately");
 }
+/** The screen first checks once by itself behind a calm "Preparing your Testnet wallet" (no warning, no buttons).
+ *  Fails that check (the `expected`-th setup request) so Retry and "Sign in again" appear. Local preview has none. */
+async function failFirstCheck(page: Page, main: Locator, stub: Stub, expected = 1, locale: Locale = "en") {
+  if (await page.locator(".sl-preview-banner").count()) return;
+  await expect(main.getByTestId("wallet-setup-checking")).toContainText(copy("waiting", locale));
+  await expect(main.getByRole("button", { name: copy("retry", locale), exact: true })).toHaveCount(0);
+  await expect(main.getByRole("link", { name: copy("signin", locale), exact: true })).toHaveCount(0);
+  await expect(banner(main)).toHaveCount(0);
+  await expect.poll(() => stub.calls.setup).toBe(expected);
+  stub.respond({ ok: false });
+  await expect(banner(main)).toHaveAttribute("role", "alert");
+}
 
 test.describe("wallet setup recovery, isolated localhost UI", () => {
   test.beforeEach(({ baseURL }) => test.skip(!["localhost", "127.0.0.1", "[::1]"].includes(new URL(baseURL!).hostname), "Wallet setup fixtures must never target live deployments"));
 
-  test("GET renders a meaningful setup screen without provisioning or funding", async ({ page }) => {
+  test("GET renders a calm check, asks for the wallet once by itself, and shows the warning only if that fails", async ({ page }) => {
     const stub = await setupFixture(page), main = await openSetup(page, "/campaigns?create=1");
-    await expect(main.getByRole("link", { name: copy("signin"), exact: true })).toHaveAttribute("href", "/signin?next=%2Fcampaigns%3Fcreate%3D1");
     await expect(main.getByRole("button", { name: copy("continue"), exact: true })).toHaveCount(0);
-    expect(stub.calls.setup).toBe(0); expect(stub.calls.forbidden).toEqual([]); expect(stub.appErrors).toEqual([]);
     if (await page.locator(".sl-preview-banner").count()) {
       await expect(main.getByRole("button", { name: copy("retry"), exact: true })).toBeDisabled();
       await expect(main).toContainText(copy("preview"));
-    } else await expect(main.getByRole("button", { name: copy("retry"), exact: true })).toBeEnabled();
+      expect(stub.calls.setup).toBe(0);
+    } else {
+      await failFirstCheck(page, main, stub);
+      await expectFailed(page, main);
+      await expect(main.getByRole("button", { name: copy("retry"), exact: true })).toBeEnabled();
+      // One silent check only: the next one waits for the person.
+      await page.waitForTimeout(500); expect(stub.calls.setup).toBe(1);
+    }
+    await expect(main.getByRole("link", { name: copy("signin"), exact: true })).toHaveAttribute("href", "/signin?next=%2Fcampaigns%3Fcreate%3D1");
+    expect(stub.calls.forbidden).toEqual([]); expect(stub.appErrors).toEqual([]);
+  });
+
+  test("funded late: the screen's own check confirms the wallet and goes on, with no warning ever shown", async ({ page }) => {
+    const stub = await setupFixture(page), main = await openSetup(page, "/send"); await requireNonPreview(page);
+    await expect(main.getByTestId("wallet-setup-checking")).toContainText(copy("waiting"));
+    await expect(main.locator('section[aria-busy="true"]')).toBeVisible();
+    await expect(liveStatus(main)).toHaveText(entry("Checking your wallet…"));
+    await expect.poll(() => stub.calls.setup).toBe(1);
+    await expect(banner(main)).toHaveCount(0); await expect(main.getByRole("button", { name: copy("retry"), exact: true })).toHaveCount(0);
+    stub.allowContinuationReads(); stub.respond({ ok: true, address });
+    await expect(page.getByTestId("phone-toast")).toHaveText(entry("Wallet ready"));
+    await expect.poll(() => here(page)).toBe("/send");
+    expect(stub.calls.setup).toBe(1); expect(stub.calls.forbidden).toEqual([]); expect(stub.appErrors).toEqual([]);
   });
 
   for (const next of ["/send", "/campaigns?create=1"]) test(`one explicit retry waits for confirmation, then goes straight on to ${next}`, async ({ page }, testInfo) => {
     const stub = await setupFixture(page), main = await openSetup(page, next); await requireNonPreview(page);
+    await failFirstCheck(page, main, stub);
     const retry = main.getByRole("button", { name: copy("retry"), exact: true });
-    await startRetry(retry, stub, 1, 2);
+    await startRetry(retry, stub, 2, 2);
     await expect(retry).toBeDisabled(); await expect(main.locator('section[aria-busy="true"]')).toBeVisible();
     await expect(liveStatus(main)).toHaveText(entry("Checking your wallet…"));
     await expect(main.getByRole("link", { name: copy("signin"), exact: true })).toHaveAttribute("aria-disabled", "true");
@@ -108,17 +141,18 @@ test.describe("wallet setup recovery, isolated localhost UI", () => {
     stub.allowContinuationReads(); stub.respond({ ok: true, address });
     await expect(page.getByTestId("phone-toast")).toHaveText(entry("Wallet ready"));
     await expect.poll(() => here(page)).toBe(next);
-    expect(stub.calls.setup).toBe(1); expect(stub.calls.forbidden).toEqual([]); expect(stub.appErrors).toEqual([]);
+    expect(stub.calls.setup).toBe(2); expect(stub.calls.forbidden).toEqual([]); expect(stub.appErrors).toEqual([]);
   });
 
   test("failed setup keeps retry/sign-in, never claims ready, and a second confirmed retry recovers", async ({ page }) => {
     const stub = await setupFixture(page), main = await openSetup(page); await requireNonPreview(page);
+    await failFirstCheck(page, main, stub);
     const retry = main.getByRole("button", { name: copy("retry"), exact: true });
-    await startRetry(retry, stub, 1); stub.respond({ ok: false });
+    await startRetry(retry, stub, 2); stub.respond({ ok: false });
     await expectFailed(page, main); await expect(retry).toBeEnabled();
     await expect(main.getByRole("button", { name: copy("continue"), exact: true })).toHaveCount(0);
     await expect(main.getByRole("link", { name: copy("signin"), exact: true })).toHaveAttribute("href", "/signin?next=%2Fsend");
-    await retry.click(); await expect.poll(() => stub.calls.setup).toBe(2);
+    await retry.click(); await expect.poll(() => stub.calls.setup).toBe(3);
     stub.allowContinuationReads(); stub.respond({ ok: true, address });
     await expect(page.getByTestId("phone-toast")).toHaveText(entry("Wallet ready"));
     await expect.poll(() => here(page)).toBe("/send");
@@ -128,8 +162,13 @@ test.describe("wallet setup recovery, isolated localhost UI", () => {
   test("reduced motion keeps the waiting state without animated geometry", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     const stub = await setupFixture(page), main = await openSetup(page); await requireNonPreview(page);
+    // The calm check's spinner is still too.
+    const spinner = main.getByTestId("wallet-setup-checking").locator("span").first();
+    await expect(spinner).toBeVisible();
+    expect(await spinner.evaluate(element => getComputedStyle(element).animationName)).toBe("none");
+    await failFirstCheck(page, main, stub);
     const retry = main.getByRole("button", { name: copy("retry"), exact: true });
-    await startRetry(retry, stub, 1);
+    await startRetry(retry, stub, 2);
     await expect(liveStatus(main)).toHaveText(entry("Checking your wallet…"));
     expect(await retry.evaluate(element => [element, ...element.querySelectorAll("span,svg,circle,path,i")].every(node => getComputedStyle(node).animationName === "none"))).toBe(true);
     stub.allowContinuationReads(); stub.respond({ ok: true, address });
@@ -141,13 +180,17 @@ test.describe("wallet setup recovery, isolated localhost UI", () => {
   for (const locale of LOCALES) test(`${locale}: retry failure/success remains localized and mobile-safe`, async ({ page }, testInfo) => {
     await page.setViewportSize({ width: 320, height: 740 });
     const stub = await setupFixture(page, locale), main = await openSetup(page, "/campaigns?create=1", locale); await requireNonPreview(page);
+    await expect(liveStatus(main)).toHaveText(entry("Checking your wallet…", locale));
+    expect(await main.evaluate(element => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
+    if (locale === "id") await page.screenshot({ path: testInfo.outputPath("wallet-setup-checking-id-320.png"), fullPage: false });
+    await failFirstCheck(page, main, stub, 1, locale);
     const retry = main.getByRole("button", { name: copy("retry", locale), exact: true });
-    await startRetry(retry, stub, 1); await expect(liveStatus(main)).toHaveText(entry("Checking your wallet…", locale));
+    await startRetry(retry, stub, 2); await expect(liveStatus(main)).toHaveText(entry("Checking your wallet…", locale));
     stub.respond({ ok: false }); await expectFailed(page, main, locale);
     await expect(main.getByRole("link", { name: copy("signin", locale), exact: true })).toBeVisible();
     expect(await main.evaluate(element => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
     if (locale === "id") await page.screenshot({ path: testInfo.outputPath("wallet-setup-failed-id-320.png"), fullPage: false });
-    await retry.click(); await expect.poll(() => stub.calls.setup).toBe(2);
+    await retry.click(); await expect.poll(() => stub.calls.setup).toBe(3);
     stub.allowContinuationReads(); stub.respond({ ok: true, address });
     await expect(page.getByTestId("phone-toast")).toHaveText(entry("Wallet ready", locale));
     await expect.poll(() => here(page)).toBe("/campaigns?create=1");
@@ -158,8 +201,9 @@ test.describe("wallet setup recovery, isolated localhost UI", () => {
     test.use({ viewport: { width: 1280, height: 800 }, isMobile: false, hasTouch: false });
     test("1280×800 explicit retry confirms the fixture wallet before going on", async ({ page }, testInfo) => {
       const stub = await setupFixture(page), main = await openSetup(page, "/campaigns?create=1"); await requireNonPreview(page);
+      await failFirstCheck(page, main, stub);
       const retry = main.getByRole("button", { name: copy("retry"), exact: true });
-      await startRetry(retry, stub, 1);
+      await startRetry(retry, stub, 2);
       await expect(retry).toBeDisabled(); await expect(liveStatus(main)).toHaveText(entry("Checking your wallet…"));
       await expect(page.getByTestId("phone-toast")).toHaveCount(0);
       expect(await main.evaluate(element => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
@@ -167,7 +211,7 @@ test.describe("wallet setup recovery, isolated localhost UI", () => {
       stub.allowContinuationReads(); stub.respond({ ok: true, address });
       await expect(page.getByTestId("phone-toast")).toHaveText(entry("Wallet ready"));
       await expect.poll(() => here(page)).toBe("/campaigns?create=1");
-      expect(stub.calls.setup).toBe(1); expect(stub.calls.forbidden).toEqual([]); expect(stub.appErrors).toEqual([]);
+      expect(stub.calls.setup).toBe(2); expect(stub.calls.forbidden).toEqual([]); expect(stub.appErrors).toEqual([]);
     });
   });
 
@@ -184,10 +228,15 @@ test.describe("wallet setup recovery, isolated localhost UI", () => {
 
   test("unsafe/self-target next paths sanitize sign-in destination without side-effecting GET", async ({ page }) => {
     const stub = await setupFixture(page);
+    const preview = async () => await page.locator(".sl-preview-banner").count() > 0;
+    let checks = 0;
     for (const next of ["https://evil.invalid", "//evil.invalid", "/%5Cevil.invalid", "/wallet/setup#again", "/wallet/setup/", "/x/../wallet/setup?next=/send", "/%77allet/setup"]) {
       const main = await openSetup(page, next);
+      // Each opening checks the wallet once by itself (never in local preview); the GET does no setup of its own.
+      if (!await preview()) checks++;
+      await failFirstCheck(page, main, stub, checks);
       await expect(main.getByRole("link", { name: copy("signin"), exact: true })).toHaveAttribute("href", "/signin?next=%2Fapp");
-      expect(stub.calls.setup).toBe(0); expect(stub.calls.forbidden).toEqual([]);
+      expect(stub.calls.setup).toBe(checks); expect(stub.calls.forbidden).toEqual([]);
     }
     expect(stub.appErrors).toEqual([]);
   });

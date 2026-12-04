@@ -21,6 +21,8 @@ export function useOnline(): boolean {
 }
 
 const OFFLINE_ART = "/illustrations/empty-offline.png";
+/** The Dark file of the same drawing (source `EMPTY_ART.offline.dark`); globals.css swaps it in under Dark. */
+const OFFLINE_ART_DARK = "/illustrations/empty-offline-dark.png";
 
 /** Figma 17 (source `Offline17`): the doodle, "You're offline", one line and "Try again". "Try again" checks the
  *  connection and answers on the screen, since the screen covers every toast. */
@@ -61,7 +63,8 @@ export function OfflineOverlay() {
   // Warm the drawing while there is a connection, so it is in the page's image cache when the connection goes (the
   // service worker also keeps it). Idle, once per page load.
   useEffect(() => {
-    const warm = () => { const art = new Image(); art.src = OFFLINE_ART; };
+    // Both files: the look can change while offline.
+    const warm = () => { for (const src of [OFFLINE_ART, OFFLINE_ART_DARK]) { const art = new Image(); art.src = src; } };
     if (typeof window.requestIdleCallback === "function") { const id = window.requestIdleCallback(warm, { timeout: 5000 }); return () => window.cancelIdleCallback(id); }
     const timer = setTimeout(warm, 3000);
     return () => clearTimeout(timer);

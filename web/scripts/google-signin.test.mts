@@ -10,7 +10,8 @@ import {
 } from "../lib/auth/google-identity.ts";
 import { authRedirectPath } from "../lib/authRedirect.ts";
 import { safeAppFallback } from "../lib/ui/app-navigation.ts";
-import { signupReturnPath } from "../lib/referral.ts";
+import { referralSignupEligible, signupReturnPath } from "../lib/referral.ts";
+import { signInClaimPath } from "../lib/username-onboarding.ts";
 import * as adminHost from "../lib/admin-host.ts";
 
 // On-page Google sign-in (owner guide, Option A) and the post-login steps it shares with /auth/callback. No Google,
@@ -61,8 +62,13 @@ test("iOS/WebKit uses the redirect, in-app browsers get the open-in-browser hint
     ["Mozilla/5.0 (X11; Linux x86_64; rv:133.0) Gecko/20100101 Firefox/133.0", 0, "identity"],
     ["Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1", 5, "redirect"],
     ["Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/131.0 Mobile/15E148 Safari/604.1", 5, "redirect"],
+    ["Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) FxiOS/133.0 Mobile/15E148 Safari/605.1.15", 5, "redirect"],
+    ["Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 EdgiOS/131.0.2903.68 Mobile/15E148 Safari/605.1.15", 5, "redirect"],
     // iPadOS asks for the desktop site: a Mac with touch.
     ["Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Safari/605.1.15", 5, "redirect"],
+    // Chrome and Firefox for iPad asking for the desktop site still name themselves.
+    ["Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/131.0 Safari/604.1", 0, "redirect"],
+    ["Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) FxiOS/133.0 Safari/605.1.15", 0, "redirect"],
     ["Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Instagram 350.0.0", 5, "in-app"],
     ["Mozilla/5.0 (Linux; Android 14; SM-S918B Build/UP1A; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/131.0 Mobile Safari/537.36 [FB_IAB/FB4A;FBAV/490.0;]", 5, "in-app"],
     ["Mozilla/5.0 (Linux; Android 13; K; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/131.0 Mobile Safari/537.36", 5, "in-app"],
@@ -253,19 +259,31 @@ test("the GIS script loads once from Google's exact URL, and a block or timeout 
 
 // ── Post-login steps shared by /auth/callback and completeGoogleSignIn ─────────────────────────────────────────
 type Target = { next: string; landingRoot: boolean; adminHost: boolean };
-type PostLogin = { postLoginTarget(requested: string | null, adminHost: boolean): Target; finishSignIn(target: Target): Promise<string>; storedAuthNext(cookie: string | null): string | null };
-function postLogin(options: { heard?: string | null; signupThrows?: boolean; walletFails?: boolean } = {}) {
+type Account = { id?: string; created_at?: string; last_sign_in_at?: string } | null;
+type PostLogin = { postLoginTarget(requested: string | null, adminHost: boolean): Target; finishSignIn(target: Target, account?: Account): Promise<string>;
+  storedAuthNext(cookie: string | null): string | null; isNewAccount(account: Account, now?: number): boolean };
+const OWNER = "00000000-0000-4000-8000-000000000001";
+/** An account Auth created moments ago (its first sign-in), and one that signed up long before. */
+const justCreated = (): Account => ({ id: OWNER, created_at: new Date(Date.now() - 20_000).toISOString(), last_sign_in_at: new Date(Date.now() - 15_000).toISOString() });
+const returning = (): Account => ({ id: OWNER, created_at: "2026-11-01T00:00:00.000Z", last_sign_in_at: new Date(Date.now() - 1_000).toISOString() });
+function postLogin(options: { heard?: string | null; signupThrows?: boolean; walletFails?: boolean; unnamed?: boolean | "throws" } = {}) {
   const calls: string[] = [];
   const exports = {} as PostLogin;
   runInNewContext(compile("../lib/server/post-login.ts"), { exports, URL, require(name: string) {
     if (name === "server-only") return {};
     if (name === "@/lib/authRedirect") return { authRedirectPath };
     if (name === "@/lib/ui/app-navigation") return { safeAppFallback };
-    if (name === "@/lib/referral") return { signupReturnPath };
+    if (name === "@/lib/referral") return { referralSignupEligible, signupReturnPath };
+    if (name === "@/lib/username-onboarding") return { signInClaimPath };
     if (name === "@/lib/server/referrals") return { async prepareSignupSource(next: string) {
       calls.push(`signup:${next}`);
       if (options.signupThrows) throw new Error("Fixture attribution outage");
       return options.heard ?? null;
+    } };
+    if (name === "@/lib/server/usernameOnboarding") return { async ownerWithoutUsername(owner: string) {
+      calls.push(`username:${owner}`);
+      if (options.unnamed === "throws") throw new Error("Fixture registry outage");
+      return options.unnamed ?? false;
     } };
     if (name === "@/lib/server/userWallet") return { async prepareAuthenticatedWallet() {
       calls.push("wallet");
@@ -325,9 +343,66 @@ test("finishing sign-in attributes the signup, then prepares the wallet, and lan
   assert.deepEqual(admin.calls, [], "the admin host needs only the session");
 });
 
+// ── Claim username at the end of sign-in (2026-12-04: people who skipped it donated as "Anonymous") ───────────
+test("an account without a username is offered Claim username, then goes on to where the sign-in was going", async () => {
+  // A new account (its first sign-in, moments after Auth made it) has no name yet: no registry read is needed.
+  const fresh = postLogin();
+  assert.equal(await fresh.finishSignIn(fresh.postLoginTarget("/donate/v2-5", false), justCreated()), "/username?next=%2Fdonate%2Fv2-5&signin=1");
+  assert.deepEqual(fresh.calls, ["signup:/donate/v2-5", "wallet"]);
+
+  // An older account is offered it only when the registry proves it has no name.
+  const unnamed = postLogin({ unnamed: true });
+  assert.equal(await unnamed.finishSignIn(unnamed.postLoginTarget("/app", false), returning()), "/username?next=%2Fapp&signin=1");
+  assert.deepEqual(unnamed.calls, ["signup:/app", `username:${OWNER}`, "wallet"], "the registry read runs alongside the wallet step");
+  for (const answer of [false, "throws"] as const) {
+    const named = postLogin({ unnamed: answer });
+    assert.equal(await named.finishSignIn(named.postLoginTarget("/app", false), returning()), "/app", String(answer));
+  }
+  // No Auth record (or no id) proves nothing: the sign-in goes straight on.
+  for (const account of [undefined, null, { created_at: "2026-11-01T00:00:00.000Z" }] as const) {
+    const unknown = postLogin({ unnamed: true });
+    assert.equal(await unknown.finishSignIn(unknown.postLoginTarget("/app", false), account), "/app");
+    assert.ok(!unknown.calls.some(call => call.startsWith("username:")));
+  }
+});
+
+test("the claim follows How did you hear, survives wallet recovery, and never takes over the landing, a query or admin", async () => {
+  const heard = postLogin({ heard: "/you/heard?next=%2Fsend" });
+  assert.equal(await heard.finishSignIn(heard.postLoginTarget("/send", false), justCreated()), "/you/heard?next=%2Fsend&claim=1");
+
+  // Wallet setup could not be confirmed: /wallet/setup keeps the claim in `next`, two addresses deep at most.
+  const recovery = postLogin({ walletFails: true });
+  assert.equal(await recovery.finishSignIn(recovery.postLoginTarget("/donate/v2-5", false), justCreated()),
+    `/wallet/setup?next=${encodeURIComponent("/username?next=%2Fdonate%2Fv2-5&signin=1")}`);
+  const both = postLogin({ walletFails: true, heard: "/you/heard?next=%2Fsend" });
+  assert.equal(await both.finishSignIn(both.postLoginTarget("/send", false), justCreated()),
+    `/wallet/setup?next=${encodeURIComponent("/you/heard?next=%2Fsend&claim=1")}`);
+
+  // The public landing's phone frame returns to "/" as before; a destination with a query cannot follow a claim.
+  const landing = postLogin({ unnamed: true });
+  assert.equal(await landing.finishSignIn(landing.postLoginTarget("/", false), justCreated()), "/");
+  assert.ok(!landing.calls.some(call => call.startsWith("username:")));
+  const query = postLogin({ unnamed: true });
+  assert.equal(await query.finishSignIn(query.postLoginTarget("/campaigns?create=1", false), returning()), "/campaigns?create=1");
+  const admin = postLogin({ unnamed: true });
+  assert.equal(await admin.finishSignIn(admin.postLoginTarget("/", true), justCreated()), "/");
+  assert.deepEqual(admin.calls, []);
+});
+
+test("a new account is one Auth made moments ago, on its first sign-in", () => {
+  const { isNewAccount } = postLogin();
+  const now = Date.parse("2026-12-04T07:18:50.000Z");
+  // The owner's report: created 07:18:37, signed in at once.
+  assert.equal(isNewAccount({ created_at: "2026-12-04T07:18:37.000Z", last_sign_in_at: "2026-12-04T07:18:38.000Z" }, now), true);
+  assert.equal(isNewAccount({ created_at: "2026-11-01T00:00:00.000Z", last_sign_in_at: "2026-12-04T07:18:38.000Z" }, now), false);
+  assert.equal(isNewAccount({ created_at: "2026-12-04T07:10:00.000Z", last_sign_in_at: "2026-12-04T07:10:01.000Z" }, now), false, "past the sign-up window");
+  for (const account of [null, undefined, {}, { created_at: 42 }, { created_at: "2026-12-04T07:18:37.000Z" }] as Account[])
+    assert.equal(isNewAccount(account, now), false, JSON.stringify(account));
+});
+
 // ── completeGoogleSignIn: the server action the ID-token path calls once the session is in cookies ─────────────
 function action(options: { preview?: boolean; configured?: boolean; user?: boolean; userError?: boolean; getUserThrows?: boolean; host?: string; walletFails?: boolean } = {}) {
-  const calls = { getUser: 0, finish: [] as Target[] };
+  const calls = { getUser: 0, finish: [] as Target[], accounts: [] as (Account | undefined)[] };
   const real = postLogin({ walletFails: options.walletFails });
   const exports = {} as { completeGoogleSignIn(next: unknown): Promise<{ ok: boolean; destination?: string }> };
   runInNewContext(compile("../app/google-signin-actions.ts"), { exports, URL, require(name: string) {
@@ -343,7 +418,7 @@ function action(options: { preview?: boolean; configured?: boolean; user?: boole
     } } }; } };
     if (name === "@/lib/server/post-login") return {
       postLoginTarget: real.postLoginTarget,
-      async finishSignIn(target: Target) { calls.finish.push({ ...target }); return real.finishSignIn(target); },
+      async finishSignIn(target: Target, account?: Account) { calls.finish.push({ ...target }); calls.accounts.push(account); return real.finishSignIn(target, account); },
     };
     throw new Error(`Unexpected action dependency ${name}`);
   } });
@@ -353,7 +428,11 @@ function action(options: { preview?: boolean; configured?: boolean; user?: boole
 test("completeGoogleSignIn runs the callback's steps for the cookied session and returns a guarded destination", async () => {
   const signedIn = action({ host: "salapi.app" });
   assert.deepEqual({ ...await signedIn.completeGoogleSignIn("/send?to=ariq") }, { ok: true, destination: "/send?to=ariq" });
-  assert.deepEqual(signedIn.steps, ["signup:/send?to=ariq", "wallet"]);
+  assert.deepEqual(signedIn.steps, ["signup:/send?to=ariq", "wallet"], "a destination with a query is not offered a claim, so nothing is read");
+  assert.equal(signedIn.calls.accounts[0]?.id, OWNER, "the verified Auth user decides whether Claim username is offered");
+  const plainPath = action();
+  assert.deepEqual({ ...await plainPath.completeGoogleSignIn("/send") }, { ok: true, destination: "/send" });
+  assert.deepEqual(plainPath.steps, ["signup:/send", `username:${OWNER}`, "wallet"]);
 
   for (const unsafe of ["//evil.invalid", "https://evil.invalid", 42, null, { next: "/send" }, `/${"a".repeat(3000)}`]) {
     const h = action();
@@ -385,7 +464,9 @@ test("the component hands the token only to signInWithIdToken and leaves Sign in
   const source = readFileSync(new URL("../components/GoogleSignIn.tsx", import.meta.url), "utf8");
   assert.match(source, /auth\.signInWithIdToken\(\{ provider: "google", token, nonce: rawNonce \}\)/);
   assert.match(source, /createSupabaseBrowser\(supabase\)/, "the cookie client from @supabase/ssr, so the server reads the session");
-  assert.match(source, /await completeGoogleSignIn\(latest\.current\.next\)/);
+  // GIS and Salapi's own button (Option B) end alike: the post-login action, then the destination replaces Sign in.
+  assert.match(source, /await leave\(latest\.current\.next, latest\.current\.invitedBy\)/);
+  assert.match(source, /const leave = useCallback\(async \(next: string, by: string \| null\) => \{\s*const result = await completeGoogleSignIn\(next\);/);
   assert.match(source, /top\.location\.replace\(result\.destination\)/);
   assert.doesNotMatch(source, /location\.assign|router\.push|localStorage|sessionStorage|console\.|id_token|credential=/);
   const code = source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");

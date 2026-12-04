@@ -1,4 +1,5 @@
 import TransparencyScreen from "@/components/screens/TransparencyScreen";
+import { LEGACY_VAULT_KEY } from "@/lib/vault-key";
 
 export const metadata = {
   title: "Disaster Vault · Salapi",
@@ -6,5 +7,6 @@ export const metadata = {
 };
 
 export default function DisasterVaultPage() {
-  return <TransparencyScreen />;
+  // The XLM vault; PR-10 passes the viewer's current vault key.
+  return <TransparencyScreen vaultKey={LEGACY_VAULT_KEY} />;
 }

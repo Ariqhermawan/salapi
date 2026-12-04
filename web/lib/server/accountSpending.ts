@@ -1,8 +1,26 @@
 import "server-only";
 import { availableBalanceFromHorizon } from "@/lib/available-balance";
+import type { UsdcSpendingBalance } from "@/lib/usdc-spend-check";
 import { readAccountWallet } from "./accountWallet";
+import { testnetUsdcBalance, type TestnetAccount } from "./usdcWallet";
 
-export async function readAccountSpending(expectedAddress?: string) {
+/** The Circle USDC line from the same Horizon account JSON, or null when it cannot be read (it never fails the XLM read). */
+function usdcFromAccount(account: unknown): UsdcSpendingBalance | null {
+  try {
+    const balances = account && typeof account === "object" ? (account as { balances?: unknown }).balances : null;
+    if (!Array.isArray(balances) || balances.length > 1_000
+      || !balances.every(balance => !!balance && typeof balance === "object" && !Array.isArray(balance))) return null;
+    const usdc = testnetUsdcBalance({ balances } as TestnetAccount);
+    return { trustline: usdc.trustline, authorized: usdc.authorized, availableUnits: usdc.balanceUnits };
+  } catch { return null; }
+}
+
+/**
+ * The signed-in owner's balances from one Horizon account read: `balance` is spendable XLM (native less the reserve and
+ * liabilities), which the legacy XLM flows spend and every flow pays its network fee from; `usdc` is the Circle USDC
+ * line (`null` when it could not be read). The XLM part and its failures are exactly what `readAccountSpending` gave.
+ */
+export async function readAccountBalances(expectedAddress?: string) {
   const owner = await readAccountWallet();
   if (!owner.ok) return owner;
   if (expectedAddress && owner.address !== expectedAddress)
@@ -18,6 +36,9 @@ export async function readAccountSpending(expectedAddress?: string) {
     const [account, ledgers] = await Promise.all([read(`accounts/${owner.address}`), read("ledgers?order=desc&limit=1")]);
     const balance = availableBalanceFromHorizon(account, ledgers?._embedded?.records?.[0], owner.address);
     if (!balance) throw Error("Invalid balance");
-    return { ok: true as const, ownerId: owner.ownerId, balance };
+    return { ok: true as const, ownerId: owner.ownerId, balance, usdc: usdcFromAccount(account) };
   } catch { return { ok: false as const, ownerId: owner.ownerId, code: "unavailable" }; }
 }
+
+/** The legacy name: the XLM flows (Send, donate, contribute, Arisan) read `balance` and ignore `usdc`. */
+export const readAccountSpending = readAccountBalances;

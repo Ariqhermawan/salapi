@@ -1,9 +1,9 @@
 import "server-only";
 import { Account, Address, BASE_FEE, Contract, nativeToScVal, Networks, rpc, scValToNative, StrKey, TransactionBuilder, xdr } from "@stellar/stellar-sdk";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
-import { SUPABASE_URL } from "@/lib/supabase/env";
-import { ACCOUNT_AVATAR_BUCKET, ACCOUNT_AVATAR_METADATA_KEY, googleAccountPhoto, ownedAccountPhotoPath } from "@/lib/account-photo";
-import { accountPhotoSharingEnabled, RECEIPT_PHOTO_CONSENT, TRANSFER_PREVIEW_PHOTO_CONSENT } from "@/lib/account-details";
+import { accountPhotoSource } from "@/lib/account-photo";
+import { publicAccountPhotoPath } from "@/lib/public-account-photo";
+import { accountPhotoVersion } from "@/lib/server/accountPhotoVersion";
 import { CONTRACTS, RPC_URL } from "./stellar";
 import type { WalletActivityIdentity, WalletActivityItem } from "../wallet-activity";
 
@@ -45,7 +45,7 @@ function usernameLedgerKey(variant: "Owner" | "Name", value: xdr.ScVal): xdr.Led
   return xdr.LedgerKey.contractData(new xdr.LedgerKeyContractData({
     contract: new Address(CONTRACTS.usernameRegistry).toScAddress(),
     key: xdr.ScVal.scvVec([xdr.ScVal.scvSymbol(variant), value]),
-    durability: xdr.ContractDataDurability.persistent(),
+    durability: xdr.ContractDataDurability.persistent,
   }));
 }
 
@@ -54,60 +54,67 @@ function usernameLedgerKey(variant: "Owner" | "Name", value: xdr.ScVal): xdr.Led
  * two-way verification could finish. These are read-only canonical registry
  * entries, never account metadata, signing, submission or restoration.
  */
-async function publicDonationHandles(addresses: string[], deadline: number): Promise<Map<string, string>> {
+async function registryHandles(addresses: string[], deadline: number, strict: boolean): Promise<Map<string, string>> {
   try {
     const server = new rpc.Server(RPC_URL, { timeout: Math.max(1, deadline - Date.now()) });
     const read = async (keys: xdr.LedgerKey[], valueType: "scvString" | "scvAddress") => {
       const response = await beforeDeadline(server.getLedgerEntries(...keys), deadline);
       if (!Number.isSafeInteger(response.latestLedger) || response.latestLedger <= 0
         || !Array.isArray(response.entries) || response.entries.length > keys.length) throw Error("Invalid registry batch");
-      const requested = new Set(keys.map(key => key.toXDR("base64")));
+      const requested = new Set(keys.map(key => key.toXdr("base64")));
       const values = new Map<string, unknown>();
       for (const entry of response.entries) {
-        const encoded = entry.key.toXDR("base64");
+        const encoded = entry.key.toXdr("base64");
         if (!requested.has(encoded) || values.has(encoded)) throw Error("Unexpected registry key");
-        const data = entry.val.contractData(), key = entry.key.contractData();
-        if (!data.contract().toXDR().equals(key.contract().toXDR())
-          || !data.key().toXDR().equals(key.key().toXDR())
-          || data.durability().value !== key.durability().value
-          || data.val().switch().name !== valueType) throw Error("Mismatched registry value");
+        if (entry.val.type !== "contractData" || entry.key.type !== "contractData") throw Error("Mismatched registry value");
+        const data = entry.val.contractData, key = entry.key.contractData;
+        if (!data.contract.equals(key.contract)
+          || !data.key.equals(key.key)
+          || data.durability.value !== key.durability.value
+          || data.val.type !== valueType) throw Error("Mismatched registry value");
         // RPC also returns archived persistent entries (liveUntilLedgerSeq=0).
         // They remain canonical stored mappings and simulations can auto-restore
         // them. Displaying the verified mapping here does not restore any state.
-        values.set(encoded, scValToNative(data.val()));
+        values.set(encoded, scValToNative(data.val));
       }
       return values;
     };
     const reverseKeys = addresses.map(address => usernameLedgerKey("Owner", new Address(address).toScVal()));
     const reverse = await read(reverseKeys, "scvString");
     const candidates = addresses.flatMap((address, index) => {
-      const handle = reverse.get(reverseKeys[index].toXDR("base64"));
+      const handle = reverse.get(reverseKeys[index].toXdr("base64"));
       return typeof handle === "string" && /^[a-z0-9_]{3,32}$/.test(handle) ? [{ address, handle }] : [];
     });
     if (!candidates.length) return new Map();
     const names = [...new Set(candidates.map(candidate => candidate.handle))];
     const forwardKeys = names.map(handle => usernameLedgerKey("Name", nativeToScVal(handle, { type: "string" })));
     const forward = await read(forwardKeys, "scvAddress");
-    const verified = new Map(names.map((handle, index) => [handle, forward.get(forwardKeys[index].toXDR("base64"))]));
+    const verified = new Map(names.map((handle, index) => [handle, forward.get(forwardKeys[index].toXdr("base64"))]));
     return new Map(candidates.filter(candidate => verified.get(candidate.handle) === candidate.address)
       .map(candidate => [candidate.address, candidate.handle]));
-  } catch { return new Map(); }
+  } catch (error) {
+    if (strict) throw error;
+    return new Map();
+  }
 }
 
-function safeSignedPhoto(value: unknown, path: string): string | null {
-  if (typeof value !== "string" || value.length > 4096) return null;
-  try {
-    const url = new URL(value), configured = new URL(SUPABASE_URL);
-    return url.protocol === "https:" && !url.username && !url.password && url.origin === configured.origin
-      && url.pathname === `/storage/v1/object/sign/${ACCOUNT_AVATAR_BUCKET}/${path}` ? url.href : null;
-  } catch { return null; }
+function publicDonationHandles(addresses: string[], deadline: number): Promise<Map<string, string>> {
+  return registryHandles(addresses, deadline, false);
 }
 
-/** Called only for confirmed receipt participants. Donation photo grants must
- * come from validated, persisted nonanonymous public-profile opt-ins, never
- * request input. Each grant binds the wallet to its consenting account owner.
- * Without donation grants, the private receipt photo preference still applies.
- * Optional identity failure cannot hide a confirmed financial movement.
+/** The same two-way registry batch, but a registry that cannot be read throws (the public photo lookup's gate). */
+export function readRegistryHandles(addresses: string[], deadline: number): Promise<Map<string, string>> {
+  return registryHandles(addresses, deadline, true);
+}
+
+/** Called only for confirmed receipt participants. An account's photo is shown
+ * wherever that person appears to others (owner decision, 4 Dec 2026), except a
+ * donor list: there a photo needs a validated, persisted nonanonymous display
+ * row (never request input), each binding the wallet to its account owner, so
+ * an Anonymous donor never gets a face. Optional identity failure cannot hide a
+ * confirmed financial movement. A photo is always the same-origin public photo
+ * URL (lib/public-account-photo.ts): other people never get a storage path, a
+ * signed Storage URL, a user id or the raw Google URL.
  */
 export async function readActivityIdentities(viewer: string, items: WalletActivityItem[], donationPhotoOwners?: ReadonlyMap<string, string>): Promise<WalletActivityIdentity[]> {
   if (!validAddress(viewer)) return [];
@@ -116,8 +123,7 @@ export async function readActivityIdentities(viewer: string, items: WalletActivi
 }
 
 /** Addresses must be derived from a validated contract membership read, never
- * caller input. Private receipt photos are available only to a verified member
- * of that room, and each photo still requires its owner's existing consent.
+ * caller input. Member photos are read only for a verified member of that room.
  */
 export async function readArisanWalletIdentities(addresses: readonly string[], allowPhotos: boolean): Promise<WalletActivityIdentity[]> {
   if (addresses.length > 20 || addresses.some(address => !validAddress(address)) || new Set(addresses).size !== addresses.length) return [];
@@ -125,15 +131,15 @@ export async function readArisanWalletIdentities(addresses: readonly string[], a
 }
 
 /** Called after a signed-in request resolves the exact reviewed username to
- * this address. Public handle verification and permitted photos run in parallel.
+ * this address. Public handle verification and the photo run in parallel.
  * Never use arbitrary request addresses without that registry binding.
  */
 export async function readTransferWalletIdentity(address: string): Promise<WalletActivityIdentity | null> {
   if (!validAddress(address)) return null;
-  return (await readVerifiedIdentities([address], 1, true, undefined, true, true, true))[0] ?? null;
+  return (await readVerifiedIdentities([address], 1, true, undefined, true, true))[0] ?? null;
 }
 
-async function readVerifiedIdentities(addresses: string[], limit: number, allowPhotos: boolean, donationPhotoOwners?: ReadonlyMap<string, string>, nonanonymousOwners = false, publicFallbackOnPhotoFailure = false, previewPhotos = false): Promise<WalletActivityIdentity[]> {
+async function readVerifiedIdentities(addresses: string[], limit: number, allowPhotos: boolean, donationPhotoOwners?: ReadonlyMap<string, string>, nonanonymousOwners = false, publicFallbackOnPhotoFailure = false): Promise<WalletActivityIdentity[]> {
   const result = addresses.map(address => ({ address, handle: null, photoUrl: null } as WalletActivityIdentity));
   const deadline = Date.now() + (donationPhotoOwners !== undefined ? DONATION_IDENTITY_DEADLINE_MS : DEADLINE_MS);
   const owners = new Map<string, string>();
@@ -184,17 +190,14 @@ async function readVerifiedIdentities(addresses: string[], limit: number, allowP
           const user = data.user;
           if (error || !user || user.id !== ownerId || Date.now() >= deadline) return;
           if (nonanonymousOwners && user.is_anonymous !== false) return;
-          const photoAllowed = donationPhotoOwners !== undefined
-            ? donationPhotoOwners.get(identity.address) === ownerId
-            : accountPhotoSharingEnabled(user.user_metadata, previewPhotos ? TRANSFER_PREVIEW_PHOTO_CONSENT : RECEIPT_PHOTO_CONSENT);
-          if (!photoAllowed) return;
-          const path = ownedAccountPhotoPath(user.user_metadata?.[ACCOUNT_AVATAR_METADATA_KEY], ownerId);
-          if (path) {
-            const signed = await beforeDeadline(admin.storage.from(ACCOUNT_AVATAR_BUCKET).createSignedUrl(path, 300), deadline);
-            if (!signed.error) identity.photoUrl = safeSignedPhoto(signed.data?.signedUrl, path);
-          }
-          identity.photoUrl ??= googleAccountPhoto(user);
-        } catch { /* No consent/readable photo means initials, never a fake face. */ }
+          // A donor list shows a face only for a donation shown by @username; an Anonymous donor never gets one.
+          if (donationPhotoOwners !== undefined && donationPhotoOwners.get(identity.address) !== ownerId) return;
+          // The custom photo, else the Google photo (lib/account-photo.ts), served by Salapi's own public photo route
+          // as a re-encoded copy. That route serves only signed-up (nonanonymous) accounts, so no other photo is named.
+          const source = accountPhotoSource(user);
+          if (source.kind === "initials" || user.is_anonymous !== false) return;
+          identity.photoUrl = publicAccountPhotoPath(identity.address, accountPhotoVersion(source));
+        } catch { /* No readable photo means initials, never a fake face. */ }
     });
   })();
   // Separate bounded queues: a slow photo service cannot hold up registry

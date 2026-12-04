@@ -12,6 +12,7 @@ import AccountAvatar from "@/components/AccountAvatar";
 import { useT } from "@/components/I18nProvider";
 import { useMarketPrices } from "@/components/MarketPricesProvider";
 import { VaultGiftShareSheet } from "@/components/ui/VaultGift";
+import TransferShareSheet from "@/components/wallet/TransferShareSheet";
 import { useGoBack } from "@/lib/ui/useGoBack";
 import { activityCopy, activityDayLabel } from "@/lib/i18n/wallet-activity";
 import { receiptCopy } from "@/lib/i18n/activity-receipts";
@@ -85,7 +86,7 @@ export default function TransferActivityDetail({ receipt, address, identities, u
   const goBack = useGoBack("/activity");
   const [layer, setLayer] = useState<HTMLElement | null>(null);
   const [scrolled, setScrolled] = useState(false);
-  const [sharing, setSharing] = useState<"poster" | "vault" | null>(null);
+  const [sharing, setSharing] = useState<"poster" | "vault" | "transfer" | null>(null);
   const [toast, showToast] = useToast();
   useEffect(() => {
     const scroller = document.getElementById("app-content");
@@ -153,8 +154,12 @@ export default function TransferActivityDetail({ receipt, address, identities, u
     </div>;
   }
 
+  // A plain transfer, sent or received, shares its own poster with the sender's invite link: never this receipt's
+  // address, hash or a public receipt page (TransferShareSheet).
+  const plainTransfer = kind === "transfer" && !context;
   async function share() {
     if (gift && context) { setSharing("poster"); return; }
+    if (plainTransfer) { setSharing("transfer"); return; }
     if (kind === "vault" && receipt?.asset.code === "XLM") { setSharing("vault"); return; }
     try {
       if (navigator.share) await navigator.share({ text: `${receiptTitle(receipt!, locale)} · ${sign}${native} · Salapi`, url: stellar });
@@ -212,9 +217,8 @@ export default function TransferActivityDetail({ receipt, address, identities, u
       </> : null}
       {!context && receipt.counterparty ? <CopyRow label={t(incoming ? "senderWallet" : "recipientWallet")} value={receipt.counterparty}
         copyLabel={t("copy", { what: t(incoming ? "senderWallet" : "recipientWallet").toLowerCase() })} copiedLabel={t("copied")} failedLabel={t("copyFailed")} /> : null}
-      {/* A Protocol 30 muxed-contract movement keeps its routing ID beside the base address, when present. */}
-      {typeof (receipt as { counterpartyMuxedId?: unknown }).counterpartyMuxedId === "string" ? <CopyRow label={t("contractRoutingId")}
-        value={(receipt as { counterpartyMuxedId?: string }).counterpartyMuxedId!} copyLabel={t("copy", { what: t("contractRoutingId") })} copiedLabel={t("copied")} failedLabel={t("copyFailed")} /> : null}
+      {receipt.counterpartyMuxedId !== undefined ? <CopyRow label={t("contractRoutingId")}
+        value={receipt.counterpartyMuxedId} copyLabel={t("copy", { what: t("contractRoutingId") })} copiedLabel={t("copied")} failedLabel={t("copyFailed")} /> : null}
       <CopyRow label={t("receiptId")} value={receipt.hash} copyLabel={t("copy", { what: t("receiptId") })} copiedLabel={t("copied")} failedLabel={t("copyFailed")} />
     </section>
     {split ? <p className={styles.note}>{t("feeHeld")}</p> : null}
@@ -231,6 +235,9 @@ export default function TransferActivityDetail({ receipt, address, identities, u
         destination: t("giftTo", { title: peer }),
         details: split ? [t("giftVault", { amount: xlm(split.vault) })] : [],
       }, "story")} /> : null}
+    {plainTransfer ? <TransferShareSheet open={sharing === "transfer"} onClose={() => setSharing(null)} direction={incoming ? "received" : "sent"}
+      amount={marketAmount ? `≈ ${marketAmount}` : native} name={other?.handle ? `@${other.handle}` : null} photoUrl={other?.photoUrl ?? null}
+      at={receipt.createdAt} /> : null}
     {sharing === "vault" ? <VaultGiftShareSheet amount={native} url={stellar} onClose={() => setSharing(null)} /> : null}
     {toast}
     {layer && createPortal(<div className={styles.dock}>

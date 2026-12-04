@@ -1,6 +1,15 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
-import { homeCauseHref, homeCausePicks, homeCauseProgress, homePickCategories, openHomeCauses, readHomeCausePages, readHomeListedCauses, readPublicHomeCauses, type HomeCause } from "../lib/home-campaigns.ts";
+import {
+  HOME_TICKER_CAUSES, homeCauseHref, homeCausePicks, homeCauseProgress, homePickCategories, homeTickerCauses, openHomeCauses,
+  parseHomeRecentDonations, readHomeCausePages, readHomeListedCauses, readHomeRecentDonations, readPublicHomeCauses, type HomeCause,
+} from "../lib/home-campaigns.ts";
+import { nextOrganizer, organizerSummaryRating } from "../lib/ui/usePublicOrganizerRatings.ts";
+import { CAUSE_CATEGORIES, causePickerCategories } from "../lib/cause-categories.ts";
+
+const ALL_CATEGORIES = ["All", "Community", "Medical", "Disaster relief", "Education", "Family", "Care & meals",
+  "Animal care", "Volunteer action", "Creator support", "Housing", "Environment", "Clean water"];
 
 const now = 2_000_000;
 const contractId = "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABSC4";
@@ -38,7 +47,7 @@ test("Home ranks recent verified donors, new causes, then closest net goal witho
   const almost = cause("2", { recentDonorCount: null, netTotal: "88123456", createdAt: "1" });
   const older = cause("1", { netTotal: "50000000", createdAt: "1" });
   const list = [trending, recent, almost, older];
-  assert.deepEqual(homePickCategories(list), ["All", "Medical", "Education"]);
+  assert.deepEqual(homePickCategories(list), ALL_CATEGORIES);
   assert.deepEqual(homeCausePicks(list, "All", String(now)).map(({ kind, cause }) => [kind, cause.id]), [
     ["trending", "4"], ["new", "3"], ["almost", "2"],
   ]);
@@ -56,7 +65,24 @@ test("Home removes expired, fully funded and future rows before offering categor
   ];
   const active = openHomeCauses({ causes, now: String(now) });
   assert.deepEqual(active.map(row => row.id), ["4"]);
-  assert.deepEqual(homePickCategories(active), ["All", "Medical"]);
+  assert.deepEqual(homePickCategories(active), ALL_CATEGORIES);
+});
+
+// Owner, 4 Dec 2026: Home's Category picker showed seven tiles (All and the six categories an open cause sat in); the
+// prototype's shows every category. Each is offered in the create wizard's order, with a cause or not; a cause filed
+// under a name the list lacks keeps its category, after the list. A category with no pick shows the empty state.
+test("Home's Category picker offers every category in the prototype's order, with causes in them or not", () => {
+  assert.deepEqual(ALL_CATEGORIES, ["All", "Community", "Medical", "Disaster relief", "Education", "Family", "Care & meals",
+    "Animal care", "Volunteer action", "Creator support", "Housing", "Environment", "Clean water"]);
+  assert.deepEqual(CAUSE_CATEGORIES, ALL_CATEGORIES.slice(1));
+  assert.deepEqual(homePickCategories([]), ALL_CATEGORIES);
+  const live = ["Medical", "Family", "Education", "Disaster relief", "Community", "Care & meals"].map((category, index) =>
+    cause(String(index + 1), { category, recentDonorCount: 1 }));
+  assert.deepEqual(homePickCategories(live), ALL_CATEGORIES, "the six live categories do not narrow or reorder the list");
+  assert.deepEqual(homePickCategories([...live, cause("9", { category: "Retired category" }), cause("10", { category: "Retired category" })]),
+    [...ALL_CATEGORIES, "Retired category"]);
+  assert.deepEqual(homeCausePicks(live, "Housing", String(now)), [], "an empty category has no pick (Home shows its empty state)");
+  assert.deepEqual(causePickerCategories(["Education", "Medical"]), CAUSE_CATEGORIES);
 });
 
 test("Home routes v2 causes to their versioned detail page and keeps v1 links stable", () => {
@@ -121,4 +147,119 @@ test("Home tells none-open from none-listed through the catalogs' browse scope",
   } finally {
     globalThis.fetch = originalFetch;
   }
+});
+
+const donation = (id: string, createdAt: number, display: unknown = { kind: "anonymous" }, extra: Record<string, unknown> = {}) =>
+  ({ id, amountStroops: "50000000", createdAt: String(createdAt), display, ...extra });
+
+test("the LIVE strip's page is read strictly: only causes Home asked for, only valid donations, two each", () => {
+  const result = { ok: true, page: { now: String(now), causes: [
+    { id: "29", recentDonors: [
+      donation("1", now - 60, { kind: "public_handle", handle: "jamamam" }, { wallet: "GABC", ownerId: "x", transactionHash: "f".repeat(64) }),
+      donation("2", now - 120),
+      donation("3", now - 30),
+    ] },
+    // Not asked for: dropped.
+    { id: "5", recentDonors: [donation("1", now - 10)] },
+    { id: "26", recentDonors: [
+      donation("1", now + 10),
+      donation("2", now - 10, { kind: "public_handle", handle: "Not Valid" }),
+      donation("3", now - 10, { kind: "wallet", address: "GABC" }),
+      donation("4", now - 10, { kind: "anonymous" }, { amountStroops: "0" }),
+      donation("5", now - 10, { kind: "anonymous" }, { amountStroops: "12.5" }),
+      donation("6", now - 20),
+      donation("6", now - 25),
+    ] },
+    // A repeated cause keeps its first entry.
+    { id: "29", recentDonors: [donation("9", now - 1)] },
+    { id: "v2-28", recentDonors: [donation("1", now - 1)] },
+  ] } };
+  const donations = parseHomeRecentDonations(result, ["v2-29", "v2-26", "v2-28"]);
+  assert.deepEqual([...donations.keys()], ["v2-29", "v2-26"]);
+  assert.deepEqual(donations.get("v2-29"), [
+    { id: "3", amountStroops: "50000000", createdAt: String(now - 30), display: { kind: "anonymous" } },
+    { id: "1", amountStroops: "50000000", createdAt: String(now - 60), display: { kind: "public_handle", handle: "jamamam" } },
+  ], "newest first, two at most, and nothing but the printed fields survives");
+  assert.deepEqual(donations.get("v2-26"), [donation("6", now - 20)], "future, invalid handle, unknown display, zero or fractional amounts and repeats are dropped");
+  for (const broken of [null, { ok: false }, { ok: true }, { ok: true, page: { now: "x", causes: [] } }, { ok: true, page: { now: String(now), causes: {} } }])
+    assert.throws(() => parseHomeRecentDonations(broken, ["v2-29"]), /Recent donations unavailable/);
+});
+
+test("the LIVE strip asks only for the Cause v2 causes among Home's first eight open ones, in Home's order", async () => {
+  const originalFetch = globalThis.fetch;
+  const seen: string[] = [];
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    seen.push(String(input));
+    return Response.json({ ok: true, page: { now: String(now), causes: [{ id: "29", recentDonors: [donation("1", now - 5)] }] } });
+  }) as typeof fetch;
+  try {
+    assert.equal(HOME_TICKER_CAUSES, 8);
+    const open = [cause("v2-29"), cause("7"), cause("v2-26"), cause("v2-25"), cause("v2-24"), cause("v2-23"), cause("v2-22"), cause("v2-21"),
+      cause("v2-20")];
+    assert.deepEqual(homeTickerCauses(open).map(row => row.id), open.slice(0, 8).map(row => row.id));
+    const donations = await readHomeRecentDonations(open, new AbortController().signal);
+    assert.deepEqual(seen, ["/api/public/cause-campaign-v2/recent-donations?ids=29,26,25,24,23,22,21"]);
+    assert.deepEqual([...donations.keys()], ["v2-29"]);
+
+    seen.length = 0;
+    assert.equal((await readHomeRecentDonations([cause("7"), cause("8")], new AbortController().signal)).size, 0);
+    assert.equal((await readHomeRecentDonations([], new AbortController().signal)).size, 0);
+    assert.deepEqual(seen, [], "no Cause v2 cause, no request");
+
+    globalThis.fetch = (async () => new Response("{}", { status: 503 })) as typeof fetch;
+    await assert.rejects(readHomeRecentDonations([cause("v2-29")], new AbortController().signal), /Recent donations unavailable/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("a Cause v2 catalog row's donations, if ever sent, pass the same check as Cause v1's", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = (async (input: RequestInfo | URL) => String(input).startsWith("/api/public/cause-campaign-v1/catalog")
+    ? Response.json({ ok: true, page: { contractId, now: String(now), nextBefore: null, causes: [] } })
+    : Response.json({ ok: true, page: { contractId, now: String(now), nextOffset: null, causes: [
+      { ...cause("2"), recentDonors: [donation("1", now - 5, { kind: "wallet", address: "GABC" }), donation("2", now - 6, { kind: "anonymous" }, { wallet: "GABC" })] },
+      { ...cause("3"), recentDonors: "not a list" },
+    ] } })) as typeof fetch;
+  try {
+    const catalog = await readPublicHomeCauses(new AbortController().signal);
+    const byId = new Map(catalog.causes.map(row => [row.id, row]));
+    assert.deepEqual(byId.get("v2-2")?.recentDonors, [donation("2", now - 6)]);
+    assert.equal("recentDonors" in (byId.get("v2-3") ?? {}), false);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("the peek's organizer row takes the organizer, never a rating summed over Home's open-only catalog [C1]", async () => {
+  // Home lists only open causes, and an open (Funding) cause never carries ratings, so a rating summed from these
+  // rows stayed empty for organizers whose rated causes are finished. The peek now reads each organizer's profile
+  // aggregate when it opens (lib/ui/usePublicOrganizerRatings.ts), the figure the profile and the cause page show.
+  const organizer = `G${"B".repeat(55)}`;
+  const row = (id: string, ratings: unknown) => ({ ...cause(id), creatorWallet: organizer, creatorUsername: "readers_club",
+    location: "Jakarta, ID", ratings });
+  const catalog = await readHomeCausePages(async () => page([row("3", { count: 3, sum: 12 }), row("2", { count: 0, sum: 0 })] as HomeCause[], null));
+  assert.deepEqual(catalog.causes.map(item => item.organizer), [
+    { wallet: organizer, handle: "readers_club", place: "Jakarta, ID" },
+    { wallet: organizer, handle: "readers_club", place: "Jakarta, ID" },
+  ]);
+  const peek = readFileSync(new URL("../components/CausePeek.tsx", import.meta.url), "utf8");
+  assert.match(peek, /usePublicOrganizerRatings\(causes\.map\(item => item\.organizer\?\.wallet\), cause\?\.organizer\?\.wallet\)/,
+    "the organizer of the cause in view is read first");
+  assert.match(peek, /rating=\{item\.organizer \? ratings\.get\(item\.organizer\.wallet\) \?\? null : null\}/);
+  const hook = readFileSync(new URL("../lib/ui/usePublicOrganizerRatings.ts", import.meta.url), "utf8");
+  assert.match(hook, /fetch\(`\/api\/public\/cause-organizers\/\$\{wallet\}\?scope=peek`/, "the summary, from the peek's share of the bounded reads");
+  assert.match(hook, /while \(waiting\.length && !controller\.signal\.aborted\) \{/, "one organizer at a time");
+  assert.equal(nextOrganizer(["a", "b", "c"], "c"), "c");
+  assert.equal(nextOrganizer(["a", "b"], "z"), "a");
+  assert.equal(nextOrganizer(["a", "b"], null), "a");
+  assert.equal(nextOrganizer([], "a"), undefined);
+  // The route keeps refused, failed or timed-out answers out of the edge cache.
+  const route = readFileSync(new URL("../app/api/public/cause-organizers/[wallet]/route.ts", import.meta.url), "utf8");
+  assert.match(route, /\{ headers: profile \? edge : headers \}/);
+  assert.match(route, /scope !== "profile" && scope !== "peek"/);
+  assert.equal(organizerSummaryRating({ handle: "x", rating: { figure: "4.7", count: 6 } })?.figure, "4.7");
+  assert.equal(organizerSummaryRating({ rating: { figure: null, count: 0 } })?.count, 0);
+  for (const bad of [null, { rating: null }, { rating: { figure: "9.9", count: 1 } }, { rating: { figure: "4.0", count: -1 } }, { rating: "4.0" }])
+    assert.equal(organizerSummaryRating(bad), null);
 });

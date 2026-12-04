@@ -27,7 +27,7 @@ const source = ts.transpileModule(readFileSync(new URL("../components/UsernameOn
 
 // Actual component handlers and effects run with isolated Auth/read/write
 // boundaries. This is test-double evidence, not a new Gmail E2E registration.
-function setup(locale: Locale = "en", preview = false, configured = true) {
+function setup(locale: Locale = "en", preview = false, configured = true, props?: Record<string, unknown>) {
   let query = "";
   let cursor = 0; const cells: unknown[] = []; const setters: ((x: unknown) => void)[] = []; const effects = new Map<number, Effect>(); const scheduled = new Map<number, Effect>();
   let authCallback: (event: string, session: unknown) => void = () => {};
@@ -35,7 +35,7 @@ function setup(locale: Locale = "en", preview = false, configured = true) {
   const writes: { owner: string; name: string; result: ReturnType<typeof deferred<UsernameSaveResult>> }[] = [];
   const lookups: { name: string; result: ReturnType<typeof deferred<Availability>> }[] = [];
   const timers: (() => void)[] = [];
-  const calls = { replacements: [] as string[], backs: 0, toasts: [] as string[], subscriptions: 0, unsubscriptions: 0, statusChecks: [] as string[] };
+  const calls = { replacements: [] as string[], backs: 0, toasts: [] as string[], subscriptions: 0, unsubscriptions: 0, statusChecks: [] as string[], backFallbacks: [] as string[] };
   const localStorage = new Map<string, string>();
   let transactionResult: unknown = { ok: false, pending: true, hash: "a".repeat(64), error: "Still pending" };
   const hooks = {
@@ -52,7 +52,7 @@ function setup(locale: Locale = "en", preview = false, configured = true) {
       if (!prev || deps.length !== prev.deps.length || deps.some((x, i) => !Object.is(x, prev.deps[i]))) scheduled.set(n, { callback, deps });
     },
   };
-  const component = {} as { default: () => React.ReactElement | null };
+  const component = {} as { default: (props?: Record<string, unknown>) => React.ReactElement | null };
   runInNewContext(source, { exports: component, queueMicrotask,
     document: { getElementById(id: string) { assert.equal(id, "phone-layer"); return { id }; } },
     window: {
@@ -78,13 +78,13 @@ function setup(locale: Locale = "en", preview = false, configured = true) {
       if (name === "@/lib/i18n/username-onboarding") return { usernameOnboardingCopy };
       if (name === "@/lib/i18n/home-entry") return { entryCopy };
       if (name === "@/lib/entry-toast") return { showToast: (text: string) => calls.toasts.push(text) };
-      if (name === "@/lib/ui/useGoBack") return { useGoBack: () => () => { calls.backs++; } };
+      if (name === "@/lib/ui/useGoBack") return { useGoBack: (fallback: string) => { calls.backFallbacks.push(fallback); return () => { calls.backs++; }; } };
       if (name === "@/components/I18nProvider") return { useT: () => ({ locale }) };
       if (name.endsWith(".module.css")) return { __esModule: true, default: new Proxy({}, { get: (_, key) => key }) };
       throw Error(`Unexpected dependency ${name}`);
     },
   });
-  function render() { cursor = 0; const tree = component.default(); const pending = [...scheduled.entries()]; scheduled.clear();
+  function render() { cursor = 0; const tree = props ? component.default(props) : component.default(); const pending = [...scheduled.entries()]; scheduled.clear();
     for (const [n, effect] of pending) { effects.get(n)?.cleanup?.(); effects.set(n, { ...effect, cleanup: effect.callback() || undefined }); } return tree;
   }
   function settle() { render(); return render(); }
@@ -99,7 +99,7 @@ function setup(locale: Locale = "en", preview = false, configured = true) {
   const claim = () => { assert.equal(claimButton().props.disabled, false, "Claim must be enabled"); return submit(); };
   const submit = () => { const form = all().find(x => x.type === "form"); assert.ok(form); return (form.props.onSubmit as (e: unknown) => Promise<void>)({ preventDefault() {} }); };
   const retry = () => { const found = all().find(x => x.type === "button" && x.props.children === usernameOnboardingCopy(locale).retry); assert.ok(found); (found.props.onClick as () => void)(); };
-  return { render: settle, html, input, claimButton, type, runTimers, claim, submit, retry, reads, writes, lookups, calls, localStorage,
+  return { render: settle, html, input, claimButton, type, runTimers, claim, submit, retry, reads, writes, lookups, calls, localStorage, all,
     auth(id: string | null, event = "INITIAL_SESSION", anonymous = false) { authCallback(event, id ? { user: { id, is_anonymous: anonymous } } : null); },
     query(next: string) { query = next; }, txResult(next: unknown) { transactionResult = next; }, cleanup() { for (const effect of effects.values()) effect.cleanup?.(); },
   };
@@ -116,6 +116,17 @@ test("guest and anonymous visitors are sent to Sign in and never claim or read a
   assert.deepEqual(h.calls.replacements, ["/signin?next=%2Fusername"]); assert.equal(h.html(), "");
   const anonymous = setup(); anonymous.render(); anonymous.auth(ownerId, "INITIAL_SESSION", true); await flush(); anonymous.render();
   assert.deepEqual(anonymous.calls.replacements, ["/signin?next=%2Fusername"]); assert.equal(anonymous.reads.length, 0); assert.equal(anonymous.writes.length, 0);
+});
+test("the claim offered at sign-in lets Back skip on to where the sign-in was going; elsewhere Back keeps Home", async () => {
+  for (const [query, fallback] of [["next=%2Fdonate%2Fv2-5&signin=1", "/donate/v2-5"], ["next=%2Fapp&signin=1", "/app"],
+    ["next=/receive", "/app"], ["", "/app"], ["signin=1", "/app"], ["next=%2Fsend%3Fto%3Dx&signin=1", "/app"]] as const) {
+    const h = setup(); h.query(query); h.render();
+    assert.equal(h.calls.backFallbacks.at(-1), fallback, query);
+  }
+  // Claiming there still goes on to `next`, with the usual toast.
+  const h = setup(); h.query("next=%2Fdonate%2Fv2-5&signin=1"); await load(h); await available(h);
+  const claimed = h.claim(); h.writes[0].result.resolve({ ok: true, ownerId, handle: "fixture_user" }); await claimed; await flush();
+  assert.deepEqual(h.calls.replacements, ["/donate/v2-5"]); assert.equal(h.calls.backs, 0);
 });
 test("a guest keeps a safe next through Sign in, and an unsafe next is dropped", async () => {
   const h = setup(); h.query("next=/receive"); h.render(); h.auth(null); await flush(); h.render();
@@ -238,4 +249,58 @@ test("local demonstration cannot hit Auth or registry mutations", async () => {
   const h = setup("en", true); h.render(); h.type("local_name"); await h.runTimers(); await h.claim();
   assert.equal(h.localStorage.get("preview-username"), "local_name"); assert.equal(h.calls.backs, 1);
   assert.equal(h.calls.subscriptions, 0); assert.equal(h.reads.length, 0); assert.equal(h.writes.length, 0); assert.equal(h.lookups.length, 0);
+});
+
+// Claim in place (Cause donate Review, owner request 4 Dec 2026): the same form in a sheet hands the name back.
+function sheetSetup() {
+  const handed: Array<[string, boolean]> = []; const cancels: boolean[] = []; const busy: boolean[] = [];
+  const h = setup("en", false, true, { sheet: { onClaimed: (name: string, submitted: boolean) => handed.push([name, submitted]),
+    onCancel: (submitted: boolean) => cancels.push(submitted), onBusy: (value: boolean) => busy.push(value) } });
+  return { h, handed, cancels, busy };
+}
+const sheetSubmit = (h: ReturnType<typeof setup>) => { const found = h.all().find(x => x.type === "button" && x.props.type === "submit"); assert.ok(found); return found; };
+const sheetCancel = (h: ReturnType<typeof setup>) => { const found = h.all().find(x => x.type === "button" && x.props.children === entryCopy("en", "Cancel")); assert.ok(found); return found; };
+
+test("in a sheet, a claim hands the registry's name back as sent from the account, and never navigates", async () => {
+  const { h, handed, busy } = sheetSetup(); await load(h); await available(h);
+  const html = h.html();
+  assert.match(html, /data-testid="username-sheet"/); assert.doesNotMatch(html, /data-testid="username-screen"/);
+  assert.doesNotMatch(html, new RegExp(`aria-label="${entryCopy("en", "Back")}"`), "the sheet has no screen header");
+  assert.equal(sheetSubmit(h).props.disabled, false);
+  const promise = h.submit();
+  assert.equal(busy.at(-1), true, "the flow underneath knows a claim is being written");
+  h.writes[0].result.resolve({ ok: true, ownerId, handle: "fixture_user" }); await promise; h.render();
+  assert.deepEqual(handed, [["fixture_user", true]], "a registration was sent from the account");
+  assert.equal(busy.at(-1), false);
+  assert.deepEqual(h.calls.toasts, [entryCopy("en", "@{name} is yours", { name: "fixture_user" })]);
+  assert.deepEqual(h.calls.replacements, []); assert.equal(h.calls.backs, 0);
+  h.render(); assert.equal(handed.length, 1, "handed back once");
+});
+test("in a sheet, an account that already has a username hands it back as not sent, without a write or a toast", async () => {
+  const { h, handed } = sheetSetup(); await load(h, ready()); h.render();
+  assert.deepEqual(handed, [["fixture_user", false]]); assert.equal(h.writes.length, 0); assert.deepEqual(h.calls.toasts, []);
+  assert.deepEqual(h.calls.replacements, []); assert.equal(h.calls.backs, 0);
+});
+test("in a sheet, Cancel closes with nothing claimed, and says whether a claim was already sent", async () => {
+  const { h, handed, cancels } = sheetSetup(); await load(h);
+  (sheetCancel(h).props.onClick as () => void)();
+  assert.deepEqual(cancels, [false]); assert.deepEqual(handed, []); assert.equal(h.writes.length, 0); assert.deepEqual(h.calls.replacements, []);
+  // A claim left pending was sent from the account: Cancel says so, so the flow can prepare its own transaction again.
+  const pending = sheetSetup(); await load(pending.h); await available(pending.h);
+  const promise = pending.h.submit(); pending.h.writes[0].result.resolve({ ok: false, code: "pending", hash: "a".repeat(64) }); await promise;
+  assert.equal(sheetCancel(pending.h).props.disabled, false);
+  (sheetCancel(pending.h).props.onClick as () => void)();
+  assert.deepEqual(pending.cancels, [true]); assert.deepEqual(pending.handed, []);
+});
+test("in a sheet, Cancel is disabled while a claim is being written", async () => {
+  const { h } = sheetSetup(); await load(h); await available(h);
+  const promise = h.submit();
+  assert.equal(sheetCancel(h).props.disabled, true);
+  h.writes[0].result.resolve({ ok: false, code: "taken" }); await promise;
+  assert.equal(sheetCancel(h).props.disabled, false);
+});
+test("in a sheet, a guest is not sent to Sign in: the flow underneath stays", async () => {
+  const { h, handed } = sheetSetup(); h.render(); h.auth(null); await flush(); h.render();
+  assert.deepEqual(h.calls.replacements, []); assert.deepEqual(handed, []);
+  assert.ok(h.html().includes(usernameOnboardingCopy("en").unavailable));
 });

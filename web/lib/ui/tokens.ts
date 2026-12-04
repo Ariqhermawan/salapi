@@ -31,6 +31,8 @@ export const S = {
   touch: 44,
 } as const;
 
+// Colours are the --sl-* tokens of app/globals.css, which carry the v4.2 source's Light and Dark values and follow
+// html[data-theme] (lib/ui/theme.ts). A colour typed here would hold in one theme only.
 export const T = {
   ink: "var(--sl-ink)",
   ink80: "color-mix(in srgb, var(--sl-ink) 80%, transparent)",
@@ -43,6 +45,7 @@ export const T = {
   action: "var(--sl-primary)",
   actionPress: "var(--sl-primary-pressed)",
   actionTint: "var(--sl-tint)",
+  actionInk: "var(--sl-primary-ink)", // blue text on actionTint (4.5:1 in Dark too)
   moneyIn: "var(--sl-success)",
   moneyInTint: "var(--sl-success-tint)",
   // warn was #B45309 — 4.48:1 on warnTint, below the 4.5 a11y bar for
@@ -50,11 +53,6 @@ export const T = {
   warn: "var(--sl-warning)",
   warnTint: "var(--sl-warning-tint)",
   danger: "var(--sl-danger)",
-  d_ink: "#F4F6FB",
-  d_slate: "#9AA3B2",
-  d_canvas: "#0A0F1A",
-  d_surface: "#121826",
-  d_hairline: "#1E2433",
   fontSans:
     "var(--font-geist-sans), system-ui, -apple-system, sans-serif",
   fontMono: "var(--font-geist-mono), ui-monospace, Menlo, monospace",

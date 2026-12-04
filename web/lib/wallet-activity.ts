@@ -74,6 +74,8 @@ export type WalletActivityItem = {
   asset: WalletActivityAsset;
   fee: WalletActivityFee;
   counterparty: string | null;
+  /** Protocol 30 contract routing ID; the base C address stays in counterparty. */
+  counterpartyMuxedId?: string;
   kind: "payment" | "soroban-transfer" | "account-created" | "path-payment";
   context?: WalletActivityContext;
 };
@@ -94,7 +96,7 @@ export function filterWalletActivity(items: WalletActivityItem[], filter: Wallet
 }
 
 export type WalletActivityErrorCode = "unauthenticated" | "unavailable" | "invalid-cursor" | "invalid-wallet" | "local-preview";
-/** Only verified public handles and explicitly consented receipt photos. */
+/** Only verified public handles and the participants' profile photos (custom, else Google), as same-origin public photo URLs. */
 export type WalletActivityIdentity = { address: string; handle: string | null; photoUrl: string | null };
 /** Public provider output cannot establish a Supabase session identity. */
 export type WalletActivityPageResult =
@@ -184,6 +186,15 @@ type RecordValue = Record<string, unknown>;
 const object = (value: unknown): value is RecordValue => !!value && typeof value === "object" && !Array.isArray(value);
 const publicAddress = (value: unknown): value is string => typeof value === "string" && /^[GC][A-Z2-7]{55}$/.test(value);
 const transactionHash = (value: unknown): value is string => typeof value === "string" && /^[a-f0-9]{64}$/i.test(value);
+const MAX_MUXED_ID = 18_446_744_073_709_551_615n;
+
+function muxedId(value: unknown): string | undefined {
+  if (value === undefined || value === null) return undefined;
+  if (typeof value !== "string" || !/^(?:0|[1-9]\d{0,19})$/.test(value) || BigInt(value) > MAX_MUXED_ID) {
+    throw new Error("Invalid muxed contract ID");
+  }
+  return value;
+}
 
 function assetOf(raw: RecordValue, prefix = ""): WalletActivityAsset | null {
   if (raw[`${prefix}asset_type`] === "native") return XLM_ACTIVITY_ASSET;
@@ -240,7 +251,7 @@ export function normalizeWalletActivity(records: unknown, address: string): Wall
       throw new Error("Invalid wallet activity receipt");
     }
     const fee = normalizeWalletActivityFee(raw.transaction, hash as string, address);
-    function add(from: unknown, to: unknown, amount: unknown, kind: WalletActivityItem["kind"], suffix: string, asset: WalletActivityAsset, selfSwap = false) {
+    function add(from: unknown, to: unknown, amount: unknown, kind: WalletActivityItem["kind"], suffix: string, asset: WalletActivityAsset, selfSwap = false, fromMuxedId?: unknown, toMuxedId?: unknown) {
       if (from !== address && to !== address) return;
       if (from === to && !selfSwap) return;
       const amountStroops = activityXlmToStroops(amount);
@@ -249,8 +260,10 @@ export function normalizeWalletActivity(records: unknown, address: string): Wall
       if (seen.has(itemId)) return;
       seen.add(itemId);
       const direction = selfSwap && suffix === "destination" ? "received" : from === address ? "sent" : "received";
+      const counterparty = direction === "sent" ? to : from;
+      const counterpartyMuxedId = counterparty.startsWith("C") ? muxedId(direction === "sent" ? toMuxedId : fromMuxedId) : undefined;
       items.push({ id: itemId, hash: (hash as string).toLowerCase(), createdAt: createdAt as string, direction, amountStroops,
-        counterparty: direction === "sent" ? to : from, kind, asset, fee });
+        counterparty, ...(counterpartyMuxedId === undefined ? {} : { counterpartyMuxedId }), kind, asset, fee });
     }
     if (raw.type === "payment") {
       const asset = assetOf(raw);
@@ -264,7 +277,8 @@ export function normalizeWalletActivity(records: unknown, address: string): Wall
         if (!object(change)) throw new Error("Invalid Stellar Asset Contract event");
         const asset = assetOf(change);
         if (asset && change.type === "transfer") {
-          add(change.from, change.to, change.amount, "soroban-transfer", `sac-${index}`, asset);
+          add(change.from, change.to, change.amount, "soroban-transfer", `sac-${index}`, asset, false,
+            change.from_muxed_id, change.to_muxed_id);
         }
       });
     } else if (raw.type === "path_payment_strict_receive" || raw.type === "path_payment_strict_send") {

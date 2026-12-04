@@ -10,6 +10,8 @@
 
 export type CauseV2ActivityDonation = {
   id: string; donor: string | null; grossStroops: string; amountUsd: string | null; confirmedAt: string; transactionHash: string;
+  /** The public profile photo of a donor shown by @username (lib/public-account-photo.ts); never for Anonymous. */
+  donorPhotoUrl?: string;
 };
 export type CauseV2ActivityMedia = { url: string; type: "image" | "video" };
 export type CauseV2ActivityUpdate = { id: string; title: string; body: string; media: CauseV2ActivityMedia[]; createdAt: string };
@@ -32,8 +34,14 @@ const USD = /^\d{1,9}(?:\.\d{1,2})?$/;
 const record = (value: unknown): value is Record<string, unknown> => !!value && typeof value === "object" && !Array.isArray(value);
 const isoTime = (value: unknown) => typeof value === "string" && Number.isFinite(Date.parse(value)) ? new Date(value).toISOString() : null;
 
-/** Donations newest first, each named only when its donor opted in. Rows that do not check out are dropped. */
-export function causeV2DonationRows(campaignId: string, operations: unknown, displays: unknown, wallets: unknown): CauseV2ActivityDonation[] {
+/**
+ * Donations newest first, each named only when its donor opted in. Rows that do not check out are dropped.
+ * `registeredUsername`, when given, is the username registry's current answer for a wallet: a name is then shown only
+ * when the registry still gives that wallet the same @username (Home's LIVE strip passes it; a missing answer reads
+ * Anonymous).
+ */
+export function causeV2DonationRows(campaignId: string, operations: unknown, displays: unknown, wallets: unknown,
+  registeredUsername?: (wallet: string) => string | null | undefined): CauseV2ActivityDonation[] {
   if (!Array.isArray(operations)) return [];
   const optedIn = new Map<string, string>();
   for (const row of Array.isArray(displays) ? displays : []) {
@@ -62,7 +70,8 @@ export function causeV2DonationRows(campaignId: string, operations: unknown, dis
     rows.push({
       id: hash, transactionHash: hash, grossStroops: receipt.grossStroops, confirmedAt,
       amountUsd: typeof receipt.amountUsd === "string" && USD.test(receipt.amountUsd) ? receipt.amountUsd : null,
-      donor: name && name.wallet === row.wallet_address ? `@${name.username}` : null,
+      donor: name && name.wallet === row.wallet_address
+        && (!registeredUsername || registeredUsername(name.wallet) === name.username) ? `@${name.username}` : null,
     });
   }
   return rows.sort((a, b) => b.confirmedAt.localeCompare(a.confirmedAt));

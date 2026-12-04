@@ -1,10 +1,15 @@
 "use client";
 
 import { RiArrowRightSLine, RiCheckboxCircleFill, RiMegaphoneLine, RiRefreshLine, RiUser3Line } from "@remixicon/react";
-import { useState } from "react";
+import { startTransition, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import AccountAvatar from "@/components/AccountAvatar";
+import { publicAccountPhotoUrl } from "@/lib/public-account-photo";
 import { formatXlmDisplay } from "@/lib/format-stroops-display";
 import { formatCauseDate } from "@/lib/cause-date";
 import { causeV2ActivityDays, type CauseV2Activity, type CauseV2ActivityDonation } from "@/lib/cause-v2-activity";
+import { takeCauseV2Donation, withJustDonated } from "@/lib/cause-v2-just-donated";
+import { sessionOwnerId } from "@/lib/ui/session-owner";
 import { CauseSheet, useClientReady } from "./CauseParts";
 import { useCauseCopy, useCauseLocale } from "./useCauseCopy";
 import styles from "./CauseSource.module.css";
@@ -14,10 +19,13 @@ const usd = (amount: string) => `$${Number(amount).toLocaleString("en-US", { min
 
 /**
  * The Activity tab of a cause (prototype `ActivityTimeline`): a switch of User and Organizer, then the confirmed
- * donations grouped by day or the organizer's updates, in one card. Donors read "Anonymous" unless they opted in on
- * Review (owner decision, 2 Dec 2026). Days and times are written in the viewer's own zone once the page hydrates.
+ * donations grouped by day or the organizer's updates, in one card. Donors read "Anonymous" unless that donation showed
+ * their @username (Review's toggle, on by default for a donor with one since 4 Dec 2026). Days and times are written in
+ * the viewer's own zone once the page hydrates.
  */
-export default function CauseActivityFeed({ donorCount, activity, organizer, onRefresh, refreshing = false }: {
+export default function CauseActivityFeed({ causeId, donorCount, activity, organizer, onRefresh, refreshing = false }: {
+  /** The Cause v2 id: a donation this tab just confirmed to it is listed even when the page is a copy from before it. */
+  causeId?: string;
   /** The confirmed on-chain donor count, so an empty list never reads as "nobody gave". */
   donorCount: number;
   activity: CauseV2Activity;
@@ -30,7 +38,28 @@ export default function CauseActivityFeed({ donorCount, activity, organizer, onR
   const ready = useClientReady();
   const [source, setSource] = useState<"User" | "Organizer">("User");
   const [detail, setDetail] = useState<CauseV2ActivityDonation | null>(null);
-  const { donations, updates } = activity;
+  const [justDonated, setJustDonated] = useState<CauseV2ActivityDonation | null>(null);
+  const router = useRouter();
+  // After Done or Back from a donation, this page can be the router's copy from before it ("No donations yet"). The
+  // donation this tab just confirmed (lib/cause-v2-just-donated) is listed at once, as the donor chose to appear, and
+  // the page is read again from the server, whose rows then replace it. Taken once; a frame later, so a remount in
+  // development (Strict Mode) does not lose it.
+  useEffect(() => {
+    if (!causeId) return;
+    let active = true;
+    const frame = window.requestAnimationFrame(() => {
+      void sessionOwnerId().then(ownerId => {
+        if (!active) return;
+        let row: CauseV2ActivityDonation | null = null;
+        try { row = takeCauseV2Donation(window.sessionStorage, causeId, ownerId, Date.now()); } catch { /* Storage blocked: the server read decides. */ }
+        if (!row) return;
+        setJustDonated(row);
+        startTransition(() => router.refresh());
+      });
+    });
+    return () => { active = false; window.cancelAnimationFrame(frame); };
+  }, [causeId, router]);
+  const { donations, updates } = withJustDonated(activity, justDonated);
   const time = (iso: string) => new Date(iso).toLocaleTimeString(locale === "en" ? "en-GB" : locale === "tl" ? "fil-PH" : locale === "id" ? "id-ID" : "vi-VN",
     { hour: "2-digit", minute: "2-digit" });
   const days = ready ? causeV2ActivityDays(donations, iso => formatCauseDate(seconds(iso), locale).toLocaleUpperCase()) : [];
@@ -66,7 +95,9 @@ export default function CauseActivityFeed({ donorCount, activity, organizer, onR
         <h4 className={styles.caDay}>{day}</h4>
         <div className={styles.caRail}>
           {rows.map(row => <article key={row.id} className={styles.caItem} data-testid="cause-activity-donation">
-            <span className={styles.caFace} aria-hidden="true">{row.donor ? row.donor.slice(1, 3).toUpperCase() : <RiUser3Line size={18} />}</span>
+            <span className={styles.caFace} aria-hidden="true">{row.donor && publicAccountPhotoUrl(row.donorPhotoUrl, row.donor.slice(1))
+              ? <AccountAvatar name={row.donor.slice(1)} photoUrl={row.donorPhotoUrl!} size={40} alt="" />
+              : row.donor ? row.donor.slice(1, 3).toUpperCase() : <RiUser3Line size={18} />}</span>
             <div className={styles.caMain}>
               <p className={styles.labelSm}>{row.donor ?? t("Anonymous")}<span className={`${styles.paraXs} ${styles.sub}`}>{" · "}{time(row.confirmedAt)}</span></p>
               <p className={`${styles.paraSm} ${styles.tabular}`}>{t("Donated")} <b className={styles.caAmount}>{formatXlmDisplay(row.grossStroops)} XLM</b>
@@ -111,8 +142,9 @@ export default function CauseActivityFeed({ donorCount, activity, organizer, onR
         <div><dt>{t("When")}</dt><dd>{formatCauseDate(seconds(detail.confirmedAt), locale)}, {time(detail.confirmedAt)}</dd></div>
         <div><dt>{t("Status")}</dt><dd>{t("Confirmed")}</dd></div>
         <div><dt>{t("Network")}</dt><dd>Stellar Testnet</dd></div>
-        <div><dt>{t("Transaction")}</dt><dd><a href={`https://stellar.expert/explorer/testnet/tx/${detail.transactionHash}`} target="_blank" rel="noreferrer">
-          {`${detail.transactionHash.slice(0, 6)}…${detail.transactionHash.slice(-4)}`}</a></dd></div>
+        {/* An Anonymous donation has no receipt link here (Privacy): only a donor shown by @username links to Stellar. */}
+        {detail.donor && <div><dt>{t("Transaction")}</dt><dd><a href={`https://stellar.expert/explorer/testnet/tx/${detail.transactionHash}`} target="_blank" rel="noreferrer">
+          {`${detail.transactionHash.slice(0, 6)}…${detail.transactionHash.slice(-4)}`}</a></dd></div>}
       </dl>}
     </CauseSheet>
   </>;

@@ -65,7 +65,7 @@ function harness(options: Options = {}) {
   });
   return { ...exports, calls };
 }
-const pendingJob = (tx = envelope(), min = seconds - 5, max = seconds + 60) => ({ contract_id: contract, room_id: 9, pending_hash: tx.hash().toString("hex"), pending_envelope: tx.toXDR(), pending_min_time: min, pending_max_time: max });
+const pendingJob = (tx = envelope(), min = seconds - 5, max = seconds + 60) => ({ contract_id: contract, room_id: 9, pending_hash: Buffer.from(tx.hash()).toString("hex"), pending_envelope: tx.toXDR(), pending_min_time: min, pending_max_time: max });
 
 test("rent maintenance is disabled in preview/unconfigured deployment and never borrows a member wallet", async () => {
   for (const options of [{ preview: true }, { contract: false }, { configured: false }, { secret: false }, { publicMismatch: true }]) {
@@ -77,7 +77,7 @@ test("only claimed active scheduled room gets one exact permissionless operation
   const h = harness(); const result = await h.dispatchArisanScheduledKeepalive(); assert.equal(result.confirmed, 1);
   assert.deepEqual(h.calls.accounts, [signer.publicKey()]); assert.equal(h.calls.sends.length, 1);
   const stored = h.calls.rpcs.find(c => c.name.endsWith("_prepare"))!;
-  assert.equal(stored.args.p_hash, h.calls.sends[0].hash().toString("hex")); assert.equal(stored.args.p_envelope, h.calls.sends[0].toXDR());
+  assert.equal(stored.args.p_hash, Buffer.from(h.calls.sends[0].hash()).toString("hex")); assert.equal(stored.args.p_envelope, h.calls.sends[0].toXDR());
   assert.equal(stored.args.p_contract, contract); assert.equal(stored.args.p_room, 9);
   assert.equal(h.validArisanKeepaliveEnvelope(h.calls.sends[0], contract, 9, signer, seconds - 5, seconds + 60), true);
   assert.ok(BigInt(h.calls.sends[0].fee) <= BigInt(h.ARISAN_KEEPALIVE_MAX_FEE));
@@ -93,7 +93,9 @@ test("v4.2 upfront rooms use their own allowlisted keeper claim and fresh upfron
   assert.equal(h.calls.reads, 1);
   assert.equal(h.calls.sends.length, 1);
   assert.equal(h.calls.simulated[0]?.operations[0].type, "invokeHostFunction");
-  assert.equal(sdk.Address.fromScAddress(h.calls.simulated[0]!.operations[0].func.invokeContract().contractAddress()).toString(), v42Contract);
+  const operation = h.calls.simulated[0]!.operations[0];
+  assert(operation.type === "invokeHostFunction" && operation.func.type === "hostFunctionTypeInvokeContract");
+  assert.equal(sdk.Address.fromScAddress(operation.func.invokeContract.contractAddress).toString(), v42Contract);
 });
 test("v4.2 keeper is disabled without its distinct configured contract", async () => {
   const h = harness({ v42Contract: false, expectedKind: "upfront" });

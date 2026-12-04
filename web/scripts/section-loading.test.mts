@@ -61,13 +61,13 @@ test("a deployment check is shared while in flight, kept for its lifetime, and a
 });
 
 test("only immutable deployment facts are memoized, not balances, totals or campaigns", () => {
-  for (const path of ["../lib/server/causeCampaignV1.ts", "../lib/server/causeCampaignV2.ts"]) {
-    const code = source(path);
-    const memoized = [...code.matchAll(/memoizeSuccess\((\w+)/g)].map(match => match[1]);
-    assert.ok(memoized.length === 1, `${path}: one memoized read`);
-    assert.match(memoized[0], /^readVerifiedCauseV[12]Deployment$/, path);
-  }
+  const v1Memoized = [...source("../lib/server/causeCampaignV1.ts").matchAll(/memoizeSuccess\((\w+)/g)].map(match => match[1]);
+  assert.deepEqual(v1Memoized, ["readVerifiedCauseV1Deployment"], "Cause v1: one memoized read");
   const v2 = source("../lib/server/causeCampaignV2.ts");
+  // [C20] Every Cause v2-WASM deployment (v2, and v3 once pinned) shares ONE keyed memoized reader, keyed by contract id.
+  assert.deepEqual([...v2.matchAll(/memoizeSuccess\((\w+)/g)].map(match => match[1]), [], "Cause v2: no unkeyed memoized read");
+  assert.deepEqual([...v2.matchAll(/memoizeSuccessByKey\((\w+)/g)].map(match => match[1]), ["readVerifiedCauseDeployment"],
+    "Cause v2: one keyed memoized deployment reader");
   // The catalog page's independent reads overlap.
   assert.match(v2, /const \[now, catalog\] = await Promise\.all\(\[readContract\(contractId, "clock"\),\s*readPublishedCauseV2CatalogMetadata/);
   assert.match(v2, /const trendingRead = catalog\.rows\.length \? readCauseV1Trending\(contractId\)\.catch\(\(\) => null\)/);
@@ -104,7 +104,7 @@ test("a market quote is kept at the edge only when fresh and never for a manual 
   const get = route("../app/api/market-prices/route.ts", { "@/lib/server/marketPrices": { getMarketPrices: async () => quote } });
   const kept = await get(new Request("https://salapi.app/api/market-prices"));
   assert.equal(kept.headers.get("Cache-Control"), "no-store");
-  assert.equal(kept.headers.get("Vercel-CDN-Cache-Control"), "max-age=15, stale-while-revalidate=45");
+  assert.equal(kept.headers.get("Vercel-CDN-Cache-Control"), "max-age=5, stale-while-revalidate=5");
   const manual = await get(new Request("https://salapi.app/api/market-prices?refresh=1"));
   assert.equal(manual.headers.get("Vercel-CDN-Cache-Control"), null);
   for (const status of ["stale", "unavailable"]) {
@@ -287,7 +287,7 @@ test("Google's script loads at once only on Sign in; elsewhere after settle or o
   assert.match(code, /const deferred = variant !== "signin";/);
   assert.match(code, /const \[armed, setArmed\] = useState\(!deferred\);/);
   assert.match(code, /return whenScreenSettled\(arm\);/);
-  assert.match(code, /if \(path !== "identity" \|\| !container \|\| !armed\) return;/, "no script before it is armed");
+  assert.match(code, /if \(button !== "identity" \|\| !container \|\| !armed\) return;/, "no script before it is armed");
   assert.match(code, /onPointerOver=\{arm\} onPointerDown=\{arm\} onFocus=\{arm\}/);
   assert.match(code, /\{offstage \? fallback : null\}/, "the redirect link is the control until Google's button is drawn");
   assert.match(code, /if \(!deferred\) return root;/, "Sign in renders exactly as before");

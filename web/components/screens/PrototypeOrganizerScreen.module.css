@@ -11,7 +11,7 @@
 .actions button,.donate { min-height:42px; border-radius:99px; font-size:12px; text-decoration:none; }
 .actions button:first-child { width:100%; }
 .donate { display:grid; place-items:center; border:1px solid #e5e7eb; background:var(--sl-surface); color:var(--sl-ink); font-weight:600; }
-.actions > button:last-child { display:grid; place-items:center; border:1px solid #e5e7eb; background:var(--sl-surface); color:#5c5c5c; }
+.actions > button:last-child { display:grid; place-items:center; border:1px solid var(--sl-line); background:var(--sl-surface); color:var(--sl-sub); }
 .figuresA { grid-column:1 / -1; display:grid; grid-template-columns:1fr 1fr; gap:0; margin:14px -16px -16px; overflow:hidden; border-top:1px solid #eceef2; border-radius:0 0 20px 20px; }
 .figuresA > div { display:grid; align-content:start; gap:4px; min-height:92px; padding:12px 14px; border-right:1px solid #eceef2; border-bottom:1px solid #eceef2; }
 .figuresA > div:nth-child(2n) { border-right:0; }

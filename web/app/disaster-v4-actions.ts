@@ -1,7 +1,7 @@
 "use server";
 
 import { Address, FeeBumpTransaction, Networks, StrKey, Transaction, TransactionBuilder, nativeToScVal, rpc, scValToNative, xdr } from "@stellar/stellar-sdk";
-import { causeCampaignV2Id, disasterId, readContract, invokeAs, prepareContractCallAs, submitPreparedContractCallAs, sc, txLink, stroopsToPesos, fmtPeso, RPC_URL, CONTRACTS } from "@/lib/server/stellar";
+import { disasterId, readContract, invokeAs, prepareContractCallAs, submitPreparedContractCallAs, sc, txLink, stroopsToPesos, fmtPeso, RPC_URL } from "@/lib/server/stellar";
 import { currentWalletPublicKey, getAuthenticatedSigner } from "@/lib/server/userWallet";
 import { disasterError, disasterProposalId, requireDisasterMembership } from "@/lib/disaster";
 import { readDisasterV4Activity } from "@/lib/server/disasterV4Activity";
@@ -12,6 +12,8 @@ import { insufficientBalanceResult, spendShortfall, stellarBalanceFailure, stell
 import { isLocalPreview } from "@/lib/local-preview";
 import { publicCauseV2FeaturedDisaster } from "@/lib/server/causeCampaignV2";
 import { disasterV4Deployment, validDisasterV4Status } from "@/lib/server/disasterV4Pool";
+import { causeDeployment } from "@/lib/server/causeDeployments";
+import { vaultDeploymentForAction } from "@/lib/server/vaultDeployments";
 
 type Assignment = { first: string; second: string; first_accepted: boolean; second_accepted: boolean };
 type Proposal = { id: bigint; proposer: string; action: unknown; approvals: string[]; ready_ledger: number | null; executed: boolean; epoch: bigint };
@@ -23,21 +25,27 @@ function validReleaseId(value: unknown): value is string {
 function address(value: unknown): value is string {
   return typeof value === "string" && StrKey.isValidEd25519PublicKey(value);
 }
-// The deployment check and status validator are shared with the public pool read (lib/server/disasterV4Pool.ts).
-const deployment = disasterV4Deployment;
+/**
+ * [C3] Every vault action names its vault by key (`legacy-v4` | `usdc-v4`, lib/vault-key.ts). The key is resolved by
+ * lib/server/vaultDeployments.ts, a missing or unknown key is refused, and the contract is checked against that vault's
+ * Testnet controls (shared with the public pool read, lib/server/disasterV4Pool.ts). A client never sends a contract id.
+ */
+async function deployment(vaultKey: unknown) {
+  return disasterV4Deployment(vaultDeploymentForAction(vaultKey));
+}
 const validStatus = validDisasterV4Status;
 
-export async function disasterV4State() {
+export async function disasterV4State(vaultKey: unknown) {
   if (isLocalPreview) return { ok: false as const, error: "Local preview does not read the live disaster pool." };
   try {
-    const { id, cfg } = await deployment();
+    const { id, cfg, vault } = await deployment(vaultKey);
     // The viewer is a read-only lookup: it never provisions a wallet. The UI
     // uses it only to decide whether guardian controls are shown; every
     // guardian write re-checks membership on the server.
     const [raw, viewer] = await Promise.all([readContract(id, "status"), currentWalletPublicKey().catch(() => null)]);
     if (!validStatus(raw)) throw new Error("Disaster Vault state is unavailable");
     const pesos = stroopsToPesos(raw.balance);
-    return { ok: true as const, contractId: id, legacyContractId: disasterId(), config: cfg, viewer, pesos, pesoLabel: fmtPeso(pesos), active: !raw.paused,
+    return { ok: true as const, vaultKey: vault.key, contractId: id, legacyContractId: disasterId(), config: cfg, viewer, pesos, pesoLabel: fmtPeso(pesos), active: !raw.paused,
       status: { ...raw, balance: raw.balance.toString(), spent_24h: raw.spent_24h.toString(), cap: raw.cap.toString(),
         allowance: raw.allowance.toString(), epoch: raw.epoch.toString(), next_id: raw.next_id.toString() } };
   } catch (error) { return { ok: false as const, error: error instanceof Error ? error.message : "Disaster Vault v4 is unavailable" }; }
@@ -82,22 +90,22 @@ function projectProposal(input: unknown, signers: string[]) {
   throw new Error("Disaster Vault proposal data is unavailable");
 }
 
-export async function disasterV4Proposals(before = "0") {
+export async function disasterV4Proposals(before: string, vaultKey: unknown) {
   if (isLocalPreview) return { ok: false as const, error: "Local preview does not read live disaster proposals." };
   try {
     const cursor = disasterProposalId(before, true);
-    const { id, cfg } = await deployment();
+    const { id, cfg } = await deployment(vaultKey);
     const [raw, viewer] = await Promise.all([readContract(id, "proposals", [sc.u64(cursor), sc.u32(20)]), currentWalletPublicKey()]);
     if (!Array.isArray(raw) || raw.length > 20) throw new Error("Disaster Vault proposal data is unavailable");
     return { ok: true as const, proposals: raw.map((p) => projectProposal(p, cfg.signers)), viewer };
   } catch (error) { return { ok: false as const, error: error instanceof Error ? error.message : "Proposals unavailable" }; }
 }
 
-export async function disasterV4PartnerAssignment(releaseId: string) {
+export async function disasterV4PartnerAssignment(releaseId: string, vaultKey: unknown) {
   if (!validReleaseId(releaseId)) return { ok: false as const, error: "Enter a valid disaster reference." };
   if (isLocalPreview) return { ok: false as const, error: "Local preview does not read live partner assignments." };
   try {
-    const { id } = await deployment();
+    const { id } = await deployment(vaultKey);
     const [raw, viewer, released] = await Promise.all([readContract(id, "partner_assignment", [sc.str(releaseId)]),
       currentWalletPublicKey(), readContract(id, "was_released", [sc.str(releaseId)])]);
     if (typeof released !== "boolean") throw new Error("Disaster Vault assignment is unavailable");
@@ -115,15 +123,16 @@ export async function disasterV4PartnerAssignment(releaseId: string) {
   }
 }
 
-export async function disasterV4Events() {
+export async function disasterV4Events(vaultKey: unknown) {
   if (isLocalPreview) return { ok: false as const, error: "Local preview does not read live disaster events." };
   try {
-    const { id } = await deployment();
-    const causeV2 = causeCampaignV2Id();
+    const { id, vault } = await deployment(vaultKey);
+    // One scan per (vault, cause, SAC) triple from the registries: the cause whose fees fund this vault, in its token.
+    const causeV2 = causeDeployment(vault.causeKey)?.contractId;
     if (!causeV2) throw new Error("Cause v2 is unavailable");
     // The whole RPC retention window (seven days on Testnet), not the last hour.
     const activity = await readDisasterV4Activity(new rpc.Server(RPC_URL, { timeout: 15000 }),
-      { vaultId: id, causeV2Id: causeV2, sacId: CONTRACTS.tokenXlmSac });
+      { vaultId: id, causeV2Id: causeV2, sacId: vault.tokenSac });
     return { ok: true as const, ...activity };
   } catch { return { ok: false as const, error: "Recent event feed is unavailable. Contract/proposal state remains authoritative." }; }
 }
@@ -145,7 +154,7 @@ function contributionCents(value: unknown): bigint | null {
  * typed is converted with a fresh market quote on the server, and the result
  * is checked against their available balance before anything is signed.
  */
-export async function disasterV4Contribute(input: { amountUsd: string }) {
+export async function disasterV4Contribute(input: { amountUsd: string; vaultKey: unknown }) {
   if (isLocalPreview) return { ok: false as const, error: "Local preview cannot submit contributions." };
   try {
     const amountUsd = typeof input?.amountUsd === "string" ? input.amountUsd.trim() : "";
@@ -154,7 +163,9 @@ export async function disasterV4Contribute(input: { amountUsd: string }) {
       return { ok: false as const, error: "Enter $1 or more." };
     // Authenticated only: a missing session is refused, never signed as a guest.
     const signer = await getAuthenticatedSigner();
-    const { id } = await deployment();
+    const { id, vault } = await deployment(input?.vaultKey);
+    // The amount below is converted to XLM stroops; the USDC vault takes contributions once PR-10 adds exact USDC.
+    if (vault.asset !== "XLM") return { ok: false as const, error: "This vault does not take contributions yet. No contribution was submitted." };
     const quote = await getMarketPrices({ forceRefresh: true });
     if (quote.status !== "fresh")
       return { ok: false as const, error: "A current XLM/USD quote is unavailable. No contribution was submitted." };
@@ -197,26 +208,26 @@ export async function disasterV4Contribute(input: { amountUsd: string }) {
  * original envelope and returns it only when the signed-in owner's wallet is
  * the contributor, so a receipt link never shows someone else's gift as theirs.
  */
-export async function disasterV4ContributionReceipt(hash: string) {
+export async function disasterV4ContributionReceipt(hash: string, vaultKey: unknown) {
   if (isLocalPreview || typeof hash !== "string" || !/^[a-f0-9]{64}$/.test(hash))
     return { ok: false as const, code: "not-found" as const };
   const viewer = await currentWalletPublicKey().catch(() => null);
   if (!viewer) return { ok: false as const, code: "unauthenticated" as const };
   try {
-    const { id } = await deployment();
+    const { id } = await deployment(vaultKey);
     const response = await new rpc.Server(RPC_URL, { timeout: 15000 }).getTransaction(hash);
     if (response.status !== "SUCCESS" || response.txHash !== hash) return { ok: false as const, code: "not-found" as const };
-    const outer = TransactionBuilder.fromXDR(response.envelopeXdr.toXDR("base64"), Networks.TESTNET);
-    if (outer.hash().toString("hex") !== hash) return { ok: false as const, code: "not-found" as const };
+    const outer = TransactionBuilder.fromXDR(response.envelopeXdr.toXdr("base64"), Networks.TESTNET);
+    if (Buffer.from(outer.hash()).toString("hex") !== hash) return { ok: false as const, code: "not-found" as const };
     const tx = outer instanceof FeeBumpTransaction ? outer.innerTransaction : outer;
     if (!(tx instanceof Transaction) || tx.operations.length !== 1) return { ok: false as const, code: "not-found" as const };
     const operation = tx.operations[0];
-    if (operation.type !== "invokeHostFunction" || operation.func.switch().name !== "hostFunctionTypeInvokeContract")
+    if (operation.type !== "invokeHostFunction" || operation.func.type !== "hostFunctionTypeInvokeContract")
       return { ok: false as const, code: "not-found" as const };
-    const invocation = operation.func.invokeContract();
-    const args = invocation.args();
-    if (Address.fromScAddress(invocation.contractAddress()).toString() !== id
-      || invocation.functionName().toString() !== "contribute" || args.length !== 2)
+    const invocation = operation.func.invokeContract;
+    const args = invocation.args;
+    if (Address.fromScAddress(invocation.contractAddress).toString() !== id
+      || invocation.functionName.toString() !== "contribute" || args.length !== 2)
       return { ok: false as const, code: "not-found" as const };
     const from = scValToNative(args[0]);
     const amount = scValToNative(args[1]);
@@ -229,11 +240,12 @@ export async function disasterV4ContributionReceipt(hash: string) {
   } catch { return { ok: false as const, code: "unavailable" as const }; }
 }
 
-async function guardianAction(method: "propose" | "propose_release" | "approve" | "execute", args: xdr.ScVal[]) {
+async function guardianAction(method: "propose" | "propose_release" | "approve" | "execute", args: xdr.ScVal[], vaultKey: unknown) {
   if (isLocalPreview) return { ok: false as const, error: "Local preview cannot submit signer actions." };
   try {
     const signer = await getAuthenticatedSigner();
-    const { id, cfg } = await deployment();
+    // Membership is checked against the named vault's own signers.
+    const { id, cfg } = await deployment(vaultKey);
     requireDisasterMembership(signer.publicKey, cfg.signers, signer.demo);
     const result = await invokeAs(signer.secret, id, method, [sc.addr(signer.publicKey), ...args]);
     return result.ok ? { ok: true as const, hash: result.hash, link: txLink(result.hash) }
@@ -242,34 +254,34 @@ async function guardianAction(method: "propose" | "propose_release" | "approve" 
   } catch (error) { return { ok: false as const, error: error instanceof Error ? error.message : "Signer action failed" }; }
 }
 
-export async function disasterV4ProposeAssignment(releaseId: string, first: string, second: string) {
+export async function disasterV4ProposeAssignment(releaseId: string, first: string, second: string, vaultKey: unknown) {
   if (!validReleaseId(releaseId) || !address(first) || !address(second) || first === second)
     return { ok: false as const, error: "Enter a disaster reference and two distinct Stellar wallets." };
   const action = xdr.ScVal.scvVec([sc.sym("AssignPartners"), sc.str(releaseId), sc.addr(first), sc.addr(second)]);
-  return guardianAction("propose", [action]);
+  return guardianAction("propose", [action], vaultKey);
 }
-export async function disasterV4ProposeRelease(releaseId: string) {
+export async function disasterV4ProposeRelease(releaseId: string, vaultKey: unknown) {
   if (!validReleaseId(releaseId)) return { ok: false as const, error: "Enter a valid disaster reference." };
-  return guardianAction("propose_release", [sc.str(releaseId)]);
+  return guardianAction("propose_release", [sc.str(releaseId)], vaultKey);
 }
-export async function disasterV4Control(action: "Pause" | "Unpause") {
+export async function disasterV4Control(action: "Pause" | "Unpause", vaultKey: unknown) {
   if (action !== "Pause" && action !== "Unpause") return { ok: false as const, error: "Invalid vault control action" };
-  return guardianAction("propose", [xdr.ScVal.scvVec([nativeToScVal(action, { type: "symbol" })])]);
+  return guardianAction("propose", [xdr.ScVal.scvVec([nativeToScVal(action, { type: "symbol" })])], vaultKey);
 }
-export async function disasterV4Approve(id: string) {
-  try { return await guardianAction("approve", [sc.u64(disasterProposalId(id))]); }
+export async function disasterV4Approve(id: string, vaultKey: unknown) {
+  try { return await guardianAction("approve", [sc.u64(disasterProposalId(id))], vaultKey); }
   catch { return { ok: false as const, error: "Invalid proposal ID" }; }
 }
-export async function disasterV4Execute(id: string) {
-  try { return await guardianAction("execute", [sc.u64(disasterProposalId(id))]); }
+export async function disasterV4Execute(id: string, vaultKey: unknown) {
+  try { return await guardianAction("execute", [sc.u64(disasterProposalId(id))], vaultKey); }
   catch { return { ok: false as const, error: "Invalid proposal ID" }; }
 }
-export async function disasterV4AcceptPartner(releaseId: string) {
+export async function disasterV4AcceptPartner(releaseId: string, vaultKey: unknown) {
   if (!validReleaseId(releaseId)) return { ok: false as const, error: "Enter a valid disaster reference." };
   if (isLocalPreview) return { ok: false as const, error: "Local preview cannot submit partner acceptance." };
   try {
     const signer = await getAuthenticatedSigner();
-    const { id } = await deployment();
+    const { id } = await deployment(vaultKey);
     const result = await invokeAs(signer.secret, id, "accept_partner", [sc.addr(signer.publicKey), sc.str(releaseId)]);
     return result.ok ? { ok: true as const, hash: result.hash, link: txLink(result.hash) }
       : result.pending ? { ok: false as const, pending: true as const, hash: result.hash, link: txLink(result.hash), error: result.error }

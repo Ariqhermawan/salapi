@@ -250,7 +250,9 @@ test("guest account details does not fabricate an identity or expose an upload",
   await expect(page.getByRole("link", { name: "Sign in", exact: true })).toHaveAttribute("href", "/signin");
   await expect(page.locator('input[type="file"]')).toHaveCount(0);
   await expect(page.locator('input[type="checkbox"]')).toHaveCount(0);
-  await expect(page.getByText("Separate demo flow. This does not verify your account or enable real-money payments.", { exact: true })).toBeVisible();
+  // Account details is the prototype's four rows only: no Identity verification card and no photo controls.
+  await expect(page.getByRole("heading", { name: "Identity verification", exact: true })).toHaveCount(0);
+  await expect(page.getByText("Separate demo flow. This does not verify your account or enable real-money payments.", { exact: true })).toHaveCount(0);
 });
 
 test("native QA donation with missing setup neither offers payment nor the old manual-email waitlist", async ({ page }) => {
