@@ -9,6 +9,7 @@ import { useGoBack } from "@/lib/ui/useGoBack";
 import { disasterEvents } from "@/app/disaster-actions";
 import { disasterV4Events } from "@/app/disaster-v4-actions";
 import { ngoVaultPayouts } from "@/app/ngo-actions";
+import type { VaultKey } from "@/lib/vault-key";
 import { organizerProfileCopy } from "@/lib/i18n/organizer-profile";
 import { CauseScreenHeader } from "./CauseOrganizerParts";
 import { RiFlagLine, RiTimeLine } from "@remixicon/react";
@@ -26,7 +27,9 @@ type Payout = { id: string; amount: string; link: string; time: string | null; r
 type Feed = { ok: true; payouts: Payout[]; complete: boolean } | { ok: false; error: string };
 const EXPLORER = "https://stellar.expert/explorer/testnet";
 
-export default function DisasterRecipientScreen({ address, slug }: { address?: string; slug?: string }) {
+export default function DisasterRecipientScreen({ address, slug, vaultKey }: { address?: string; slug?: string;
+  /** The v4 vault whose event feed adds links and dates to the payouts [C3]. */
+  vaultKey: VaultKey }) {
   // Source Ngo: Back with no history returns to the vault's Activity, where the NGO payouts are listed.
   const back = useGoBack("/vault?tab=activity");
   const router = useRouter();
@@ -41,7 +44,7 @@ export default function DisasterRecipientScreen({ address, slug }: { address?: s
     let active = true;
     // The vault's own proposal storage lists every v4 pair payout for good; the event feed adds the transaction
     // link and the date for the ones still inside the RPC window. The original D3 contract paid one recipient.
-    void Promise.allSettled([ngoVaultPayouts(address), disasterV4Events(), disasterEvents()]).then(([stored, v4, d3]) => {
+    void Promise.allSettled([ngoVaultPayouts(address), disasterV4Events(vaultKey), disasterEvents()]).then(([stored, v4, d3]) => {
       if (!active) return;
       const rows: Payout[] = [];
       type PairEvent = { id: string; link: string; time: string | null; recipients: { wallet: string; amount: string }[] };
@@ -76,7 +79,7 @@ export default function DisasterRecipientScreen({ address, slug }: { address?: s
       setFeed(failed && rows.length === 0 ? { ok: false, error: "Recent activity could not be loaded." } : { ok: true, payouts: rows, complete });
     });
     return () => { active = false; };
-  }, [address]);
+  }, [address, vaultKey]);
 
   const payouts = feed?.ok ? feed.payouts : [];
 

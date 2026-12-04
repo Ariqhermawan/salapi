@@ -56,6 +56,9 @@ function harness(options: { fail?: boolean; wrongId?: boolean; gate?: Promise<vo
       recurringCampaignId: () => configured.recurringCampaign, arisanRoomsId: () => configured.arisan,
       disasterId: () => configured.disaster, disasterV4Id: () => configured.disasterV4, paluwaganId: () => configured.paluwagan, smartSavingsId: () => configured.savings,
       causeCampaignV1Id: () => causeV1, causeCampaignV2Id: () => causeV2 };
+    // The Vault v4 and cause ids come from the registries (lib/server/vaultDeployments.ts, causeDeployments.ts).
+    if (name === "./causeDeployments") return { causeDeployment: (key: string) => key === "v1" ? { key, contractId: causeV1 } : key === "v2" ? { key, contractId: causeV2 } : null };
+    if (name === "./vaultDeployments") return { vaultDeployment: (key: string) => key === "legacy-v4" ? { key, contractId: configured.disasterV4 } : null };
     throw Error(`Unexpected context dependency: ${name}`);
   } });
   return { ...exports, calls, get maxActive() { return maxActive; } };

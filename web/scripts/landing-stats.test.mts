@@ -52,7 +52,7 @@ test("the landing reads its figures from the public route and never ships sample
   assert.match(route, /s-maxage=300/);
   // Both catalogs, as "See all" lists them (browse scope); the catalogs themselves leave unlisted causes out.
   assert.match(server, /publicCauseV1Catalog\(before, true\)/);
-  assert.match(server, /publicCauseV2Catalog\(offset, true\)/);
+  assert.match(server, /publicCauseV2Catalog\(offset, true, deployment\)/);
   assert.match(server, /\.eq\("action", "donate"\)\.eq\("status", "confirmed"\)/);
   assert.match(server, /if \(isLocalPreview\) return null;/);
 });

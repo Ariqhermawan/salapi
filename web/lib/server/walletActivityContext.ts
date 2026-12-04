@@ -1,6 +1,8 @@
 import "server-only";
 import { Account, Address, BASE_FEE, Contract, FeeBumpTransaction, nativeToScVal, Networks, rpc, scValToNative, StrKey, TransactionBuilder } from "@stellar/stellar-sdk";
-import { arisanRoomsId, causeCampaignV1Id, causeCampaignV2Id, CONTRACTS, disasterId, disasterV4Id, donationCampaignId, recurringCampaignId, paluwaganId, smartSavingsId, RPC_URL } from "./stellar";
+import { arisanRoomsId, CONTRACTS, disasterId, donationCampaignId, recurringCampaignId, paluwaganId, smartSavingsId, RPC_URL } from "./stellar";
+import { causeDeployment } from "./causeDeployments";
+import { vaultDeployment } from "./vaultDeployments";
 import { readCircleDiscoveryMappings } from "./circlesTestnet";
 import { validatedCircleTestnetCampaign } from "../circles/testnet";
 import { SEED_CIRCLES } from "../circles/seed";
@@ -8,7 +10,11 @@ import type { WalletActivityContext, WalletActivityItem } from "../wallet-activi
 
 type Deployments = { campaign: string | null; recurringCampaign: string | null; arisan: string | null; disaster: string | null; disasterV4: string | null; paluwagan: string | null; savings: string | null; causeV1?: string | null; causeV2?: string | null };
 type ContractActivityContextType = Exclude<WalletActivityContext["type"], "wallet-withdrawal">;
-const deployments = (): Deployments => ({ campaign: donationCampaignId(), recurringCampaign: recurringCampaignId(), arisan: arisanRoomsId(), disaster: disasterId(), disasterV4: disasterV4Id(), paluwagan: paluwaganId(), savings: smartSavingsId(), causeV1: causeCampaignV1Id(), causeV2: causeCampaignV2Id() });
+// The Vault v4 and cause ids come from the registries (lib/server/vaultDeployments.ts, causeDeployments.ts). The XLM
+// deployments only: PR-07 adds the USDC pair with its asset check.
+const deployments = (): Deployments => ({ campaign: donationCampaignId(), recurringCampaign: recurringCampaignId(), arisan: arisanRoomsId(), disaster: disasterId(),
+  disasterV4: vaultDeployment("legacy-v4")?.contractId ?? null, paluwagan: paluwaganId(), savings: smartSavingsId(),
+  causeV1: causeDeployment("v1")?.contractId ?? null, causeV2: causeDeployment("v2")?.contractId ?? null });
 const object = (value: unknown): value is Record<string, unknown> => !!value && typeof value === "object" && !Array.isArray(value);
 const title = (value: unknown): string | null => typeof value === "string" && value.trim().length > 0 && value.length <= 200 && !/[\u0000-\u001f\u007f]/.test(value) ? value.trim() : null;
 

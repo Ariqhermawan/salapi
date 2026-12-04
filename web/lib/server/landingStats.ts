@@ -4,6 +4,7 @@ import { isLocalPreview } from "@/lib/local-preview";
 import { countLandingDonors, summarizeLandingCauses, type LandingDonation, type LandingStats, type LandingStatsCause } from "@/lib/landing-stats";
 import { publicCauseV1Catalog } from "@/lib/server/causeCampaignV1";
 import { publicCauseV2Catalog } from "@/lib/server/causeCampaignV2";
+import { causeDeploymentListed, pinnedCauseDeployments } from "@/lib/server/causeDeployments";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
 import { supabaseAdminConfigured } from "@/lib/supabase/env";
 
@@ -16,8 +17,17 @@ const NONE: LandingStats = { organizers: null, causes: null, raisedStroops: null
 
 let cached: { expires: number; value: Promise<LandingStats> } | null = null;
 
-/** Every public cause in both catalogs, as "See all" lists them (browse scope; unlisted causes are left out by the
- *  catalogs). Throws when either catalog cannot be read in full, so a partial read never becomes a figure. */
+/** The Cause v2-WASM catalogs the landing counts: pinned and publicly listed (phase only, [C8]), in XLM. A USDC
+ *  catalog joins with `raisedByAsset` (PR-07), so its units are never added to an XLM figure. */
+function landingCauseV2Deployments() {
+  const deployments = pinnedCauseDeployments().filter(deployment => deployment.wasm === 2 && deployment.asset === "XLM"
+    && causeDeploymentListed(deployment));
+  if (!deployments.length) throw new Error("Cause v2 catalog unavailable.");
+  return deployments;
+}
+
+/** Every public cause in the listed catalogs, as "See all" lists them (browse scope; unlisted causes are left out by
+ *  the catalogs). Throws when any catalog cannot be read in full, so a partial read never becomes a figure. */
 async function readPublicCauses(): Promise<LandingStatsCause[]> {
   const causes: LandingStatsCause[] = [];
   let before = "0";
@@ -30,17 +40,19 @@ async function readPublicCauses(): Promise<LandingStatsCause[]> {
     if (result.page.nextBefore === null) break;
     before = result.page.nextBefore;
   }
-  let offset = 0;
-  for (let page = 0; ; page += 1) {
-    if (page >= MAX_PAGES) throw new Error("Cause v2 catalog is too long to count.");
-    const result = await publicCauseV2Catalog(offset, true);
-    if (!result.ok) throw new Error("Cause v2 catalog unavailable.");
-    for (const cause of result.page.causes) causes.push({ contractId: result.page.contractId, id: cause.id,
-      creatorWallet: cause.creatorWallet, total: cause.total, donorCount: cause.donorCount });
-    if (result.page.nextOffset === null) break;
-    const next = Number(result.page.nextOffset);
-    if (!Number.isSafeInteger(next) || next <= offset) throw new Error("Cause v2 catalog cursor did not advance.");
-    offset = next;
+  for (const deployment of landingCauseV2Deployments()) {
+    let offset = 0;
+    for (let page = 0; ; page += 1) {
+      if (page >= MAX_PAGES) throw new Error("Cause v2 catalog is too long to count.");
+      const result = await publicCauseV2Catalog(offset, true, deployment);
+      if (!result.ok) throw new Error("Cause v2 catalog unavailable.");
+      for (const cause of result.page.causes) causes.push({ contractId: result.page.contractId, id: cause.id,
+        creatorWallet: cause.creatorWallet, total: cause.total, donorCount: cause.donorCount });
+      if (result.page.nextOffset === null) break;
+      const next = Number(result.page.nextOffset);
+      if (!Number.isSafeInteger(next) || next <= offset) throw new Error("Cause v2 catalog cursor did not advance.");
+      offset = next;
+    }
   }
   return causes;
 }
