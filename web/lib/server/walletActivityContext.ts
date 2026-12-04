@@ -8,12 +8,15 @@ import { validatedCircleTestnetCampaign } from "../circles/testnet";
 import { SEED_CIRCLES } from "../circles/seed";
 import type { WalletActivityContext, WalletActivityItem } from "../wallet-activity";
 
-type Deployments = { campaign: string | null; recurringCampaign: string | null; arisan: string | null; disaster: string | null; disasterV4: string | null; paluwagan: string | null; savings: string | null; causeV1?: string | null; causeV2?: string | null };
+type Deployments = { campaign: string | null; recurringCampaign: string | null; arisan: string | null; disaster: string | null; disasterV4: string | null; paluwagan: string | null; savings: string | null; causeV1?: string | null; causeV2?: string | null;
+  /** The USDC Disaster Vault (`usdc-v4`): the one contract here whose movements are Circle USDC, not XLM. */
+  disasterV4Usdc?: string | null };
 type ContractActivityContextType = Exclude<WalletActivityContext["type"], "wallet-withdrawal">;
-// The Vault v4 and cause ids come from the registries (lib/server/vaultDeployments.ts, causeDeployments.ts). The XLM
-// deployments only: PR-07 adds the USDC pair with its asset check.
+// The Vault v4 and cause ids come from the registries (lib/server/vaultDeployments.ts, causeDeployments.ts). PR-10 adds
+// the USDC vault (`usdc-v4`) with its asset check: a USDC movement is read only against it, and an XLM one never is.
 const deployments = (): Deployments => ({ campaign: donationCampaignId(), recurringCampaign: recurringCampaignId(), arisan: arisanRoomsId(), disaster: disasterId(),
-  disasterV4: vaultDeployment("legacy-v4")?.contractId ?? null, paluwagan: paluwaganId(), savings: smartSavingsId(),
+  disasterV4: vaultDeployment("legacy-v4")?.contractId ?? null, disasterV4Usdc: vaultDeployment("usdc-v4")?.contractId ?? null,
+  paluwagan: paluwaganId(), savings: smartSavingsId(),
   causeV1: causeDeployment("v1")?.contractId ?? null, causeV2: causeDeployment("v2")?.contractId ?? null });
 const object = (value: unknown): value is Record<string, unknown> => !!value && typeof value === "object" && !Array.isArray(value);
 const title = (value: unknown): string | null => typeof value === "string" && value.trim().length > 0 && value.length <= 200 && !/[\u0000-\u001f\u007f]/.test(value) ? value.trim() : null;
@@ -23,7 +26,7 @@ const title = (value: unknown): string | null => typeof value === "string" && va
  * missing/mismatched envelope leaves the original confirmed movement intact. */
 export function activityContextFromRecord(item: WalletActivityItem, record: unknown, viewer: string, configured: Deployments = deployments()): WalletActivityContext | undefined {
   try {
-    if (item.kind !== "soroban-transfer" || item.asset.code !== "XLM" || !object(record) || record.transaction_successful !== true
+    if (item.kind !== "soroban-transfer" || (item.asset.code !== "XLM" && item.asset.code !== "USDC") || !object(record) || record.transaction_successful !== true
       || record.transaction_hash !== item.hash || !object(record.transaction)) return;
     const joined = record.transaction;
     if (joined.successful !== true || joined.hash !== item.hash || typeof joined.envelope_xdr !== "string" || joined.envelope_xdr.length > 200_000) return;
@@ -35,6 +38,9 @@ export function activityContextFromRecord(item: WalletActivityItem, record: unkn
     if (operation.type !== "invokeHostFunction" || operation.func.type !== "hostFunctionTypeInvokeContract") return;
     const invocation = operation.func.invokeContract, contractId = Address.fromScAddress(invocation.contractAddress).toString();
     if (item.counterparty !== contractId || !StrKey.isValidContract(contractId)) return;
+    // The asset each contract moves: USDC only for the USDC vault, XLM for every other deployment here.
+    const usdcVault = !!configured.disasterV4Usdc && contractId === configured.disasterV4Usdc;
+    if ((item.asset.code === "USDC") !== usdcVault) return;
     const method = invocation.functionName.toString(), args = invocation.args;
     const source = operation.source ?? tx.source;
     if (record.source_account !== source) return;
@@ -71,7 +77,7 @@ export function activityContextFromRecord(item: WalletActivityItem, record: unkn
         && args[2].type === "scvString") return context("arisan-funding", null, title(scValToNative(args[2])));
       if (room && received && ["leave_room", "cancel_room", "emergency_dissolve"].includes(method) && args.length === 2 && addr(1) === source) return context("arisan-refund", room);
     }
-    if (contractId === configured.disaster || contractId === configured.disasterV4) {
+    if (contractId === configured.disaster || contractId === configured.disasterV4 || usdcVault) {
       if (method === "contribute" && sent && args.length === 2 && addr(0) === viewer && amount(1)) return context("disaster-contribution");
       if (method === "execute" && received && args.length === 2 && addr(0) === source && id(1, "scvU64")) return context("disaster-payout", id(1, "scvU64"));
     }

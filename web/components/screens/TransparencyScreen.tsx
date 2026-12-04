@@ -132,7 +132,7 @@ function FeaturedPartnerStatus({ reference, vaultKey }: { reference: string; vau
 }
 
 export default function TransparencyScreen({ vaultKey, initialPhase = "view", from, harnessBalance = null, archive = false,
-  contribute: contributeOffered = true, plainCauseLabel = false }: {
+  contribute: contributeOffered = true, rollout = false }: {
   /** The vault this screen reads and acts on, chosen by the server route [C3]; never a contract id. */
   vaultKey: VaultKey;
   initialPhase?: "view" | "amount"; from?: string;
@@ -142,14 +142,17 @@ export default function TransparencyScreen({ vaultKey, initialPhase = "view", fr
   archive?: boolean;
   /** Whether this is the viewer's current vault, the only one Contribute goes to [C9]. */
   contribute?: boolean;
-  /** Under the USDC rollout a cause fee row reads "Cause #N"; while it is off, "Cause v2 #N" as before. */
-  plainCauseLabel?: boolean;
+  /** Whether the USDC rollout is on for this request (`preview` or `default`). While it is off, CB76 reads exactly as
+   *  before: "Cause v2 #N" fee rows and `/vault?partner=` acceptance links. */
+  rollout?: boolean;
 }) {
   const submission = useUnresolvedSubmission("disaster:v4");
   // What this vault is in, and whose causes fund it (lib/vault-key.ts; the server registry agrees, a test checks it).
   const { asset, causeKey } = VAULT_FACTS[vaultKey];
   const usdc = asset === "USDC";
   const basePath = archive ? "/vault/legacy-v4" : "/vault";
+  // #209 → PR-10: "Cause #N" under the rollout, and always on the USDC vault (users never see "v3").
+  const plainCauseLabel = rollout || usdc;
   const { currency, locale } = useT();
   const copy = disasterVaultCopy(locale);
   const { prices } = useMarketPrices();
@@ -322,7 +325,9 @@ export default function TransparencyScreen({ vaultKey, initialPhase = "view", fr
     params.delete("filter");
     params.delete("cat");
     params.delete("ngo");
-    params.delete("partner");
+    // An explicit vault (`?vault=usdc-v4`) is served to a partner only with its reference, so the two stay together;
+    // without one, a tab switch drops the partner link as before.
+    if (!params.has("vault")) params.delete("partner");
     params.set("tab", tab);
     const query = params.toString();
     router.replace(`${basePath}${query ? `?${query}` : ""}`, { scroll: false });
@@ -419,8 +424,10 @@ export default function TransparencyScreen({ vaultKey, initialPhase = "view", fr
 
   const appendix = (
     <>
-      {/* [C3] The XLM vault (CB76) stays reachable from the USDC one: its pool, proposals, partner payouts and history. */}
-      {vaultKey === "usdc-v4" ? <section className={styles.payoutDisclosure} aria-labelledby="legacy-v4-title" style={{ padding: "14px 16px", marginTop: 8 }}>
+      {/* [C3] The XLM vault (CB76) stays reachable from the USDC one: its pool, proposals, partner payouts and history.
+          Only where the USDC vault is the viewer's current vault: a guardian or partner who opened it by its key still
+          has CB76 as their current vault, so it is not "earlier" for them. */}
+      {vaultKey === "usdc-v4" && contributeOffered ? <section className={styles.payoutDisclosure} aria-labelledby="legacy-v4-title" style={{ padding: "14px 16px", marginTop: 8 }}>
         <h2 id="legacy-v4-title" style={{ fontSize: 14 }}>{copy("Earlier Disaster Vault · Testnet XLM")}</h2>
         <p>{copy("Its pool, proposals, partner payouts and history stay on the Testnet XLM contract. Nothing moves to the USDC vault.")}</p>
         <Link className={styles.receiptLink} href="/vault/legacy-v4">
@@ -564,7 +571,7 @@ export default function TransparencyScreen({ vaultKey, initialPhase = "view", fr
           <DisasterNgoDirectory />
           {pool?.ok && (guardian || partnerLink) ? <div className={vault.guardian}>
             <DisasterPartnersV4 pool={pool} vaultKey={vaultKey} onRefresh={refresh} guardian={guardian}
-              initialReference={partnerLink ?? featured?.id ?? null} scrollToOnLoad={!!partnerLink} partnerPath={vaultPartnerPath(vaultKey, archive)} />
+              initialReference={partnerLink ?? featured?.id ?? null} scrollToOnLoad={!!partnerLink} partnerPath={vaultPartnerPath(vaultKey, rollout)} />
           </div> : null}
           {guardian ? <details className={`${styles.controlsDisclosure} ${vault.guardian}`} onToggle={(event) => setControlsOpen(event.currentTarget.open)}>
             <summary>{copy("On-chain approvals and guardian controls")}</summary>

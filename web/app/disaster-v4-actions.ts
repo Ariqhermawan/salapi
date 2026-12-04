@@ -18,7 +18,7 @@ import { viewerVaultKey } from "@/lib/server/vaultViewer";
 import { usdcLineState, vaultOwnLineRefusal, vaultPartnerLineRefusal } from "@/lib/server/vaultUsdcLines";
 import { ANY_PINNED_VAULT } from "@/lib/vault-key";
 import { MAX_CONTRIBUTION_CENTS, MAX_USDC_CONTRIBUTION_UNITS, MIN_CONTRIBUTION_CENTS, VAULT_CHANGED, vaultUsdcFailure, vaultUsdcLineRefusal,
-  type VaultUsdcLineRefusal } from "@/lib/vault-usdc";
+  vaultUsdcPayoutFailure, type VaultUsdcLineRefusal } from "@/lib/vault-usdc";
 import { usdCentsToUsdcUnits } from "@/lib/usdc-money";
 import { usdcBalanceUnavailableResult, usdcShortfallResult, usdcSpendCheck } from "@/lib/usdc-spend-check";
 
@@ -293,9 +293,11 @@ export async function disasterV4ContributionReceipt(hash: string, vaultKey: unkn
 }
 
 type PartnerPrecheck = (id: string, vault: VaultDeployment) => Promise<VaultUsdcLineRefusal | null>;
+/** A USDC vault action's own answer for a failed submission, instead of the vault copy (null: the vault copy applies). */
+type UsdcFailure = (error: string, vault: VaultDeployment) => Promise<{ ok: false; error: string } | VaultUsdcLineRefusal | null>;
 
 async function guardianAction(method: "propose" | "propose_release" | "approve" | "execute", args: xdr.ScVal[], vaultKey: unknown,
-  precheck?: PartnerPrecheck) {
+  precheck?: PartnerPrecheck, usdcFailure?: UsdcFailure) {
   if (isLocalPreview) return { ok: false as const, error: "Local preview cannot submit signer actions." };
   try {
     const signer = await getAuthenticatedSigner();
@@ -309,9 +311,11 @@ async function guardianAction(method: "propose" | "propose_release" | "approve" 
       if (refused) return refused;
     }
     const result = await invokeAs(signer.secret, id, method, [sc.addr(signer.publicKey), ...args]);
-    return result.ok ? { ok: true as const, hash: result.hash, link: txLink(result.hash) }
-      : result.pending ? { ok: false as const, pending: true as const, hash: result.hash, link: txLink(result.hash), error: result.error }
-      : { ok: false as const, error: disasterError(result.error) };
+    if (result.ok) return { ok: true as const, hash: result.hash, link: txLink(result.hash) };
+    if (result.pending) return { ok: false as const, pending: true as const, hash: result.hash, link: txLink(result.hash), error: result.error };
+    // [R5] A USDC payout's nested SAC errors share the vault's numbers: its own answer, never the vault copy.
+    const own = usdcFailure && vault.asset === "USDC" ? await usdcFailure(result.error, vault) : null;
+    return own ?? { ok: false as const, error: disasterError(result.error) };
   } catch (error) { return { ok: false as const, error: error instanceof Error ? error.message : "Signer action failed" }; }
 }
 
@@ -344,22 +348,35 @@ export async function disasterV4Approve(id: string, vaultKey: unknown) {
   try { return await guardianAction("approve", [sc.u64(disasterProposalId(id))], vaultKey); }
   catch { return { ok: false as const, error: "Invalid proposal ID" }; }
 }
-/** [C19] A pair payout on the USDC vault pays both partners: each must hold an authorized USDC line when it executes. */
-const releasePartnerPrecheck = (proposalId: bigint): PartnerPrecheck => async (contractId, vault) => {
-  let raw: unknown;
-  try { raw = await readContract(contractId, "proposal", [sc.u64(proposalId)]); }
-  catch { return vaultUsdcLineRefusal("partner", "unavailable", null); }
-  const action = (raw as Partial<Proposal> | null)?.action;
-  if (!Array.isArray(action)) return vaultUsdcLineRefusal("partner", "unavailable", null);
-  if (action[0] !== "Release") return null;
-  if (action.length !== 6 || !address(action[2]) || !address(action[4])) return vaultUsdcLineRefusal("partner", "unavailable", null);
-  return vaultPartnerLineRefusal(vault, [action[2], action[4]]);
-};
+/**
+ * [C19] A pair payout on the USDC vault pays both partners: each must hold an authorized USDC line with room for its
+ * share when it executes. [R5] If Stellar still refuses it, both lines are read again and the answer is typed (frozen,
+ * no trustline, limit full) or the generic payout line, never the vault copy that the nested SAC numbers collide with.
+ * A control proposal (Pause/Unpause) moves no token, so its vault errors keep their vault copy.
+ */
 export async function disasterV4Execute(id: string, vaultKey: unknown) {
   let proposalId: bigint;
   try { proposalId = disasterProposalId(id); }
   catch { return { ok: false as const, error: "Invalid proposal ID" }; }
-  try { return await guardianAction("execute", [sc.u64(proposalId)], vaultKey, releasePartnerPrecheck(proposalId)); }
+  let release: { wallets: [string, string]; amounts: [bigint, bigint] } | null = null;
+  const precheck: PartnerPrecheck = async (contractId, vault) => {
+    let raw: unknown;
+    try { raw = await readContract(contractId, "proposal", [sc.u64(proposalId)]); }
+    catch { return vaultUsdcLineRefusal("partner", "unavailable", null); }
+    const action = (raw as Partial<Proposal> | null)?.action;
+    if (!Array.isArray(action)) return vaultUsdcLineRefusal("partner", "unavailable", null);
+    if (action[0] !== "Release") return null;
+    if (action.length !== 6 || !address(action[2]) || !address(action[4]) || typeof action[3] !== "bigint" || typeof action[5] !== "bigint")
+      return vaultUsdcLineRefusal("partner", "unavailable", null);
+    release = { wallets: [action[2], action[4]], amounts: [action[3], action[5]] };
+    return vaultPartnerLineRefusal(vault, release.wallets, release.amounts);
+  };
+  const usdcFailure: UsdcFailure = async (error, vault) => {
+    const paid = release as { wallets: [string, string]; amounts: [bigint, bigint] } | null;
+    if (!paid) return null;
+    return await vaultPartnerLineRefusal(vault, paid.wallets, paid.amounts) ?? vaultUsdcPayoutFailure(error, disasterError);
+  };
+  try { return await guardianAction("execute", [sc.u64(proposalId)], vaultKey, precheck, usdcFailure); }
   catch { return { ok: false as const, error: "Invalid proposal ID" }; }
 }
 export async function disasterV4AcceptPartner(releaseId: string, vaultKey: unknown) {

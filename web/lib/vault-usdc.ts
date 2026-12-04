@@ -23,6 +23,7 @@ export const VAULT_CHANGED = "The Disaster Vault changed. Review again.";
 export const VAULT_USDC_LINE_MESSAGES = {
   partner: "This partner wallet can't receive USDC yet: {wallet}.",
   partnerUnauthorized: "Circle has not authorized this partner wallet's USDC: {wallet}.",
+  partnerFull: "This partner wallet's USDC trustline limit has no room for its share: {wallet}.",
   partnerUnavailable: "The partner wallets' USDC could not be checked. Nothing was submitted.",
   self: "This wallet can't receive USDC yet. Enable USDC before you accept, so the payout can reach it.",
   selfUnauthorized: "Circle has not authorized this wallet's USDC, so the payout could not reach it.",
@@ -32,7 +33,7 @@ export type VaultUsdcLineMessage = (typeof VAULT_USDC_LINE_MESSAGES)[keyof typeo
 export const VAULT_USDC_LINE = "usdc_partner_line" as const;
 /** Why a USDC vault action was refused before anything was signed: whose line (`partner` or this wallet) and why. */
 export type VaultUsdcLineRefusal = { ok: false; code: typeof VAULT_USDC_LINE; who: "partner" | "self";
-  reason: "no_trustline" | "unauthorized" | "unavailable"; wallet: string | null; error: string };
+  reason: "no_trustline" | "unauthorized" | "line_full" | "unavailable"; wallet: string | null; error: string };
 
 const shortWallet = (wallet: string) => `${wallet.slice(0, 6)}…${wallet.slice(-4)}`;
 
@@ -44,7 +45,26 @@ export function vaultUsdcLineRefusal(who: "partner" | "self", reason: VaultUsdcL
 export function vaultUsdcLineKey({ who, reason }: Pick<VaultUsdcLineRefusal, "who" | "reason">): VaultUsdcLineMessage {
   if (who === "self") return reason === "unauthorized" ? VAULT_USDC_LINE_MESSAGES.selfUnauthorized : VAULT_USDC_LINE_MESSAGES.self;
   return reason === "unavailable" ? VAULT_USDC_LINE_MESSAGES.partnerUnavailable
-    : reason === "unauthorized" ? VAULT_USDC_LINE_MESSAGES.partnerUnauthorized : VAULT_USDC_LINE_MESSAGES.partner;
+    : reason === "unauthorized" ? VAULT_USDC_LINE_MESSAGES.partnerUnauthorized
+      : reason === "line_full" ? VAULT_USDC_LINE_MESSAGES.partnerFull : VAULT_USDC_LINE_MESSAGES.partner;
+}
+
+/**
+ * A USDC pair payout that Stellar refused after the partner lines were checked again and still read fine. Its SAC
+ * errors (#10 balance, #11 frozen, #13 no trustline) arrive nested in the vault's own numbers (#10 "two approvals", #11
+ * "20-ledger wait", #13 "24-hour cap"), so they are never read as vault copy [R5].
+ */
+export const VAULT_USDC_PAYOUT_FAILED = "The USDC payout could not be completed. Nothing was paid; check both partner wallets, then try again.";
+
+/**
+ * The answer for a failed USDC payout execute when the partner lines read fine again: a vault error number that no
+ * Stellar Asset Contract error shares (14 and above: insufficient funds, a stale proposal, …) keeps its vault copy
+ * (`vaultCopy`, lib/disaster.ts disasterError); every number a SAC error could be (1–13), and anything unreadable, is
+ * the generic payout answer, never the vault text.
+ */
+export function vaultUsdcPayoutFailure(text: unknown, vaultCopy: (message: string) => string): { ok: false; error: string } {
+  const code = Number(/Error\(Contract,\s*#(\d+)\)/.exec(String(text))?.[1] ?? NaN);
+  return { ok: false, error: Number.isInteger(code) && code >= 14 ? vaultCopy(String(text)) : VAULT_USDC_PAYOUT_FAILED };
 }
 
 export function isVaultUsdcLineRefusal(value: unknown): value is VaultUsdcLineRefusal {

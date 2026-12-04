@@ -37,11 +37,12 @@ export const VAULT_FACTS: Readonly<Record<VaultKey, Readonly<{ asset: "XLM" | "U
 };
 
 /**
- * Where a partner opens their acceptance for a reference on this vault. The XLM vault keeps `/vault?partner=` while it
- * is the viewer's current vault (exactly as before), and `/vault/legacy-v4?partner=` once it is an archive (that page
- * sends a viewer for whom it is still current back to `/vault`). The USDC vault names itself ([C30]), because a
- * partner is rarely a preview owner.
+ * Where a partner opens their acceptance for a reference on this vault. While the rollout is off the XLM vault keeps
+ * `/vault?partner=`, exactly as before. Once it is on (`preview` or `default`) CB76's links name its archive route
+ * `/vault/legacy-v4?partner=`, so a partner whose current vault is the USDC one (a preview owner) still reaches CB76's
+ * assignment; that page sends anyone for whom CB76 is still current back to `/vault` with the same query. The USDC
+ * vault's links name it ([C30]); `/vault` opens it only for a signed-in partner that vault assigned.
  */
-export function vaultPartnerPath(vaultKey: VaultKey, archive: boolean): string {
-  return vaultKey === "usdc-v4" ? "/vault?vault=usdc-v4&partner=" : archive ? "/vault/legacy-v4?partner=" : "/vault?partner=";
+export function vaultPartnerPath(vaultKey: VaultKey, rollout: boolean): string {
+  return vaultKey === "usdc-v4" ? "/vault?vault=usdc-v4&partner=" : rollout ? "/vault/legacy-v4?partner=" : "/vault?partner=";
 }

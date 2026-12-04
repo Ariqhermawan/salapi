@@ -43,7 +43,7 @@ function harness(options: { fail?: boolean; wrongId?: boolean; gate?: Promise<vo
     }
   }
   const exports = {} as {
-    activityContextFromRecord(item: WalletActivityItem, record: unknown, viewer: string, deployments?: typeof configured): WalletActivityContext | undefined;
+    activityContextFromRecord(item: WalletActivityItem, record: unknown, viewer: string, deployments?: typeof configured & { disasterV4Usdc?: string }): WalletActivityContext | undefined;
     attachActivityContexts(items: WalletActivityItem[], records: unknown[], viewer: string): WalletActivityItem[];
     readActivityContextTitles(items: WalletActivityItem[], viewer: string): Promise<WalletActivityItem[]>;
   };
@@ -134,6 +134,38 @@ test("v4 pair-pool contributions and two-recipient payout receipts keep the Disa
   const context = h.activityContextFromRecord(payout.item, payout.record, wallet);
   assert.equal(context?.type, "disaster-payout"); assert.equal(context?.referenceId, "4");
   assert.equal(activityContextHref(context), "/vault");
+});
+
+test("the USDC Disaster Vault's contributions and payouts read as Disaster Vault rows, matched on their asset (PR-10)", () => {
+  const h = harness();
+  const usdcVault = contract(18);
+  const deployments = { ...configured, disasterV4Usdc: usdcVault };
+  // The same receipt as a USDC SAC movement (Circle Testnet USDC), as Horizon reports a contract-mediated USDC transfer.
+  const usdcReceipt = (target: string, method: string, args: sdk.xdr.ScVal[], direction: "sent" | "received" = "sent", source = wallet) => {
+    const { record } = receipt(target, method, args, direction, source);
+    const usdc = { ...record, asset_balance_changes: [{ asset_type: "credit_alphanum4", asset_code: "USDC",
+      asset_issuer: "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5", type: "transfer",
+      from: direction === "sent" ? wallet : target, to: direction === "sent" ? target : wallet, amount: "10.0000000" }] };
+    return { record: usdc, item: normalizeWalletActivity([usdc], wallet)[0] };
+  };
+  const contribution = usdcReceipt(usdcVault, "contribute", [addr(), sc(100000000n, "i128")]);
+  assert.equal(contribution.item.asset.code, "USDC");
+  const contributed = h.activityContextFromRecord(contribution.item, contribution.record, wallet, deployments);
+  assert.equal(contributed?.type, "disaster-contribution");
+  assert.equal(activityContextHref(contributed), "/vault");
+  assert.equal(filterWalletActivity([{ ...contribution.item, context: contributed }], "donated").length, 1);
+  const payout = usdcReceipt(usdcVault, "execute", [addr(other), sc(4n, "u64")], "received", other);
+  const paid = h.activityContextFromRecord(payout.item, payout.record, wallet, deployments);
+  assert.deepEqual([paid?.type, paid?.referenceId], ["disaster-payout", "4"]);
+  // Each contract moves one asset: USDC never reads as a CB76 (or any XLM) purpose, and XLM never as the USDC vault's.
+  const usdcOnLegacy = usdcReceipt(configured.disasterV4, "contribute", [addr(), sc(100000000n, "i128")]);
+  assert.equal(h.activityContextFromRecord(usdcOnLegacy.item, usdcOnLegacy.record, wallet, deployments), undefined);
+  const xlmOnUsdc = receipt(usdcVault, "contribute", [addr(), sc(100000000n, "i128")]);
+  assert.equal(h.activityContextFromRecord(xlmOnUsdc.item, xlmOnUsdc.record, wallet, deployments), undefined);
+  // Without the USDC vault pinned, a USDC movement has no purpose, and CB76's XLM rows are exactly as before.
+  assert.equal(h.activityContextFromRecord(contribution.item, contribution.record, wallet), undefined);
+  const legacy = receipt(configured.disasterV4, "contribute", [addr(), sc(100000000n, "i128")]);
+  assert.equal(h.activityContextFromRecord(legacy.item, legacy.record, wallet, deployments)?.type, "disaster-contribution");
 });
 
 test("unknown contracts, calls, wrong asset, amount, source, participant, failed receipt and hash mismatch never invent a purpose", () => {

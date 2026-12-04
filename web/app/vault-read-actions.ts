@@ -4,7 +4,7 @@ import { arisanList, paluwaganState } from "./actions";
 import { disasterV4State } from "./disaster-v4-actions";
 import { readVaultCampaignHistory, type VaultCampaignHistory } from "@/lib/server/vaultCampaignHistory";
 import { isLocalPreview } from "@/lib/local-preview";
-import { LEGACY_VAULT_KEY } from "@/lib/vault-key";
+import { viewerVaultKey } from "@/lib/server/vaultViewer";
 
 type VaultOverview = {
   rooms: Awaited<ReturnType<typeof arisanList>>;
@@ -29,7 +29,8 @@ export async function vaultOverview(): Promise<VaultOverview> {
   const [rooms, campaigns, pool, legacyCircle] = await Promise.allSettled([
     arisanList(),
     readVaultCampaignHistory(),
-    disasterV4State(LEGACY_VAULT_KEY),
+    // The viewer's current vault, as /vault shows it (CB76 for everyone while the USDC rollout is off).
+    viewerVaultKey().then(disasterV4State),
     paluwaganState(),
   ]);
   const unavailable = unavailableVaults();

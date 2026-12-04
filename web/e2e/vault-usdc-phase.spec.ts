@@ -93,10 +93,31 @@ test("rollout off: the archive route and the explicit USDC key leave a guest on 
   await expect.poll(() => keysOf(legacy.calls, "disasterV4State").length).toBeGreaterThan(0);
   expect(new Set(keysOf(legacy.calls, "disasterV4State"))).toEqual(new Set(["legacy-v4"]));
   await page.unrouteAll({ behavior: "ignoreErrors" });
-  // [C30] `?vault=usdc-v4` opens the USDC vault only to its guardians (or with a partner link); a guest keeps CB76.
+  // [C30] `?vault=usdc-v4` opens the USDC vault only to its guardians and its assigned partners (signed in); the CI
+  // server has no sign-in, so a guest keeps CB76 (where sign-in exists a guest is sent to it first).
   const explicit = await fixture(page, "/vault?vault=usdc-v4&tab=activity");
   await expect(page.getByRole("tabpanel").getByRole("region", { name: "Shared pool balance" })).toContainText("≈ 8.03 XLM");
   expect(new Set(keysOf(explicit.calls, "disasterV4State"))).toEqual(new Set(["legacy-v4"]));
+});
+
+test("rollout off: a guest with `?vault=usdc-v4&partner=x` never sees the USDC vault; a tab switch keeps the key with its reference", async ({ page }) => {
+  const { calls, feeds } = await fixture(page, "/vault?vault=usdc-v4&partner=x");
+  // The partner reference's format alone opens nothing: CB76, in XLM, current (no "archived" panel), no partner panel.
+  await expect(page.getByRole("heading", { name: "Disaster Vault", exact: true })).toBeVisible();
+  await expect(page.getByRole("tab", { name: "Vault", exact: true })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("heading", { name: "How the vault pays out", exact: true })).toBeVisible();
+  await expect.poll(() => keysOf(calls, "disasterV4State").length).toBeGreaterThan(0);
+  expect(new Set(keysOf(calls, "disasterV4State"))).toEqual(new Set(["legacy-v4"]));
+  expect(calls.filter(call => call.args.includes("usdc-v4"))).toEqual([]);
+  expect(feeds.every(feed => feed === "cause-campaign-v2")).toBe(true);
+  await expect(page.getByTestId("vault-archive-note")).toHaveCount(0);
+  await page.getByRole("tab", { name: "Activity", exact: true }).click();
+  await expect(page).toHaveURL(/\/vault\?vault=usdc-v4&partner=x&tab=activity$/);
+  const panel = page.getByRole("tabpanel").filter({ has: page.getByRole("heading", { name: "Activity", exact: true }) });
+  await expect(panel.getByRole("region", { name: "Shared pool balance" })).toContainText("≈ 8.03 XLM");
+  await page.getByText("On-chain records and technical documentation", { exact: true }).click();
+  await expect(page.getByRole("link", { name: /Review the earlier XLM vault/ })).toHaveCount(0);
+  expect(calls.filter(call => call.args.includes("usdc-v4"))).toEqual([]);
 });
 
 test("rollout off: contribute is the XLM amount step, unchanged (quote notice, signed in first)", async ({ page }) => {

@@ -8,6 +8,9 @@ import * as spendCheck from "../lib/spend-check.ts";
 import * as usdcMoney from "../lib/usdc-money.ts";
 import * as usdcSpend from "../lib/usdc-spend-check.ts";
 import * as vaultUsdc from "../lib/vault-usdc.ts";
+import * as moneyModule from "../lib/money.ts";
+import * as walletActivity from "../lib/wallet-activity.ts";
+import ts from "typescript";
 import { DISASTER_VAULT_COPY, disasterVaultCopy } from "../lib/i18n/disaster-vault.ts";
 import { pinnedRegistry, pinnedUsdcIds, IDS, source, strict, transpiled, type Registry } from "./usdc-registry-fixture.mts";
 
@@ -24,6 +27,7 @@ const usdcIds = pinnedUsdcIds();
 const OWNERS = { SALAPI_USDC_ROLLOUT: "preview", SALAPI_USDC_ROLLOUT_OWNERS: ownerId };
 
 type Line = { trustline: boolean; authorized: boolean; availableUnits: string };
+type AccountState = "ok" | "none" | "frozen" | "full" | null | "throw";
 type Options = {
   env?: Record<string, string | undefined>;
   userId?: string | null;
@@ -35,8 +39,15 @@ type Options = {
   feeStroops?: string;
   prepareError?: string;
   submitError?: string;
-  /** Horizon accounts by wallet: a state, `null` (404) or "throw". */
-  accounts?: Record<string, "ok" | "none" | "frozen" | null | "throw">;
+  /** Horizon accounts by wallet: a state, `null` (404) or "throw". "full": an authorized line with no room left. */
+  accounts?: Record<string, AccountState>;
+  /** The accounts once a transaction has been invoked (a line removed between the pre-check and a failed execute). */
+  accountsAfter?: Record<string, AccountState>;
+  /** The wallet the session resolves to (default: the signer); null for a guest or a user without a wallet. */
+  wallet?: string | null;
+  /** Whether sign-in exists (NEXT_PUBLIC_SUPABASE_*); default true. */
+  supabase?: boolean;
+  invokeError?: string;
   proposal?: unknown;
   assignment?: unknown;
   assignmentError?: string;
@@ -58,10 +69,10 @@ function run(path: string, modules: Record<string, unknown>, env: Record<string,
   return exports;
 }
 
-function horizonAccount(wallet: string, state: "ok" | "none" | "frozen") {
+function horizonAccount(wallet: string, state: "ok" | "none" | "frozen" | "full") {
   const balances: Record<string, unknown>[] = [{ asset_type: "native", balance: "100.0000000" }];
   if (state !== "none") balances.push({ asset_type: "credit_alphanum4", asset_code: "USDC", asset_issuer: "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
-    balance: "1.0000000", limit: "922337203685.4775807", is_authorized: state === "ok" });
+    balance: "1.0000000", limit: state === "full" ? "1.0000000" : "922337203685.4775807", is_authorized: state !== "frozen" });
   return { account_id: wallet, sequence: "1", subentry_count: 1, num_sponsoring: 0, num_sponsored: 0, balances };
 }
 
@@ -90,7 +101,10 @@ function harness(options: Options = {}) {
       if (method === "proposal") { if (options.proposal instanceof Error) throw options.proposal; return options.proposal; }
       throw new Error(`Unexpected read ${method}`);
     },
-    async invokeAs(_secret: string, contractId: string, method: string) { calls.invokes.push([contractId, method]); return { ok: true, hash: "b".repeat(64) }; },
+    async invokeAs(_secret: string, contractId: string, method: string) {
+      calls.invokes.push([contractId, method]);
+      return options.invokeError ? { ok: false, error: options.invokeError } : { ok: true, hash: "b".repeat(64) };
+    },
     async prepareContractCallAs(_source: string, contractId: string, method: string, args: sdk.xdr.ScVal[]) {
       calls.prepares.push([contractId, method, sdk.scValToNative(args[1]) as bigint]);
       if (options.prepareError) throw new Error(options.prepareError);
@@ -111,26 +125,26 @@ function harness(options: Options = {}) {
   accountSpending.readAccountSpending = accountSpending.readAccountBalances;
   const userWallet = {
     async currentUserId() { calls.sessions += 1; return options.userId === undefined ? ownerId : options.userId; },
-    async currentWalletPublicKey() { return signer; },
+    async currentWalletPublicKey() { return options.wallet === undefined ? signer : options.wallet; },
     async getAuthenticatedSigner() { return { demo: false, publicKey: signer, secret: "fixture" }; },
   };
   const shared = { "@/lib/server/stellar": stellar, "@/lib/local-preview": { isLocalPreview: false },
     "@/lib/vault-key": registry.vaultKey, "@/lib/server/vaultDeployments": registry.vaults, "@/lib/server/usdcRollout": registry.rollout };
   const pool = run("../lib/server/disasterV4Pool.ts", shared, registry.env);
   const viewer = run("../lib/server/vaultViewer.ts", { ...shared, "@/lib/server/disasterV4Pool": pool, "@/lib/server/userWallet": userWallet,
-    "@/lib/server/e2eHarness": { harnessRolloutPhase: async () => options.harnessPhase ?? null } }, registry.env);
+    "@/lib/server/e2eHarness": { harnessRolloutPhase: async () => options.harnessPhase ?? null },
+    "@/lib/supabase/env": { supabaseConfigured: () => options.supabase ?? true } }, registry.env);
+  // The real USDC line reader (lib/server/usdcWallet.ts testnetUsdcBalance / usdcLineHeadroomUnits) over fixture accounts.
+  const usdcModule = run("../lib/usdc.ts", { "./wallet-activity": walletActivity }, registry.env);
+  const usdcWallet = run("../lib/server/usdcWallet.ts", { "@/lib/money": moneyModule, "@/lib/usdc": usdcModule }, registry.env);
   const lines = run("../lib/server/vaultUsdcLines.ts", { "@/lib/vault-usdc": vaultUsdc, "@/lib/server/vaultDeployments": registry.vaults,
-    "@/lib/server/usdcWallet": {
+    "@/lib/server/usdcWallet": { ...usdcWallet,
       async readTestnetAccount(wallet: string) {
         calls.horizon.push(wallet);
-        const state = options.accounts?.[wallet];
+        const state = (calls.invokes.length && options.accountsAfter ? options.accountsAfter : options.accounts)?.[wallet];
         if (state === "throw") throw new Error("Stellar Testnet account lookup failed");
         if (state === null) return null;
         return horizonAccount(wallet, state ?? "ok");
-      },
-      testnetUsdcBalance(account: { balances: Array<Record<string, unknown>> }) {
-        const line = account.balances.find(entry => entry.asset_code === "USDC");
-        return line ? { trustline: true, authorized: line.is_authorized === true } : { trustline: false, authorized: false };
       },
     } }, registry.env);
   const patchedSdk = { ...sdk, rpc: { ...sdk.rpc, Server: class { async getTransaction(hash: string) { return options.receipts?.get(hash) ?? { status: "NOT_FOUND" }; } } } };
@@ -173,9 +187,11 @@ test("registry: the current vault is CB76 for everyone while off, the USDC vault
     assert.deepEqual(plain(pinnedRegistry().vaultKey.VAULT_FACTS[entry.key]), { asset: entry.asset, causeKey: entry.causeKey }, entry.key);
   }
   const { vaultPartnerPath } = pinnedRegistry().vaultKey;
-  assert.equal(vaultPartnerPath("legacy-v4", false), "/vault?partner=", "CB76 keeps today's acceptance link while it is current");
+  assert.equal(vaultPartnerPath("legacy-v4", false), "/vault?partner=", "while the rollout is off CB76 keeps today's acceptance link");
+  // Under the rollout CB76's links name its archive route, so a preview-owner partner still reaches CB76's assignment.
   assert.equal(vaultPartnerPath("legacy-v4", true), "/vault/legacy-v4?partner=");
   assert.equal(vaultPartnerPath("usdc-v4", false), "/vault?vault=usdc-v4&partner=");
+  assert.equal(vaultPartnerPath("usdc-v4", true), "/vault?vault=usdc-v4&partner=");
 });
 
 test("the viewer's vault reads the session only in preview; [C30] the explicit key opens a vault only to its guardians", async () => {
@@ -354,6 +370,41 @@ test("[C19] guardian proposals and execute pre-check both partner lines on the U
     "only an assigned partner's own line is read");
 });
 
+test("[C19][R5] a USDC payout execute checks each line's limit, and a refused execute is answered typed, never with vault copy", async () => {
+  const releaseAction = ["Release", "storm-2026", partnerOk, 5_000_000n, partnerOk2, 5_000_001n];
+  // A line with no room for its share is refused before anything is signed.
+  const full = harness({ accounts: { [partnerOk2]: "full" }, proposal: { action: releaseAction } });
+  const refused = await full.api.disasterV4Execute("3", "usdc-v4");
+  assert.deepEqual([refused.reason, refused.wallet], ["line_full", partnerOk2]);
+  assert.deepEqual(full.calls.invokes, []);
+  const guardianCopy = new Set(Object.values(disaster.DISASTER_ERRORS));
+  // Stellar refuses after the pre-check passed: both lines are read again.
+  for (const [after, reason] of [[{ [partnerOk]: "none" }, "no_trustline"], [{ [partnerOk]: "frozen" }, "unauthorized"], [{ [partnerOk2]: "full" }, "line_full"]] as const) {
+    const h = harness({ proposal: { action: releaseAction }, invokeError: "HostError: Error(Contract, #13)", accountsAfter: after });
+    const result = await h.api.disasterV4Execute("3", "usdc-v4");
+    assert.deepEqual([result.code, result.reason], ["usdc_partner_line", reason]);
+    assert.equal(guardianCopy.has(String(result.error)), false);
+  }
+  // The lines still read fine: every number a SAC error could be (1–13) is the generic payout line.
+  for (const code of ["#10", "#11", "#12", "#13", "#4"]) {
+    const h = harness({ proposal: { action: releaseAction }, invokeError: `HostError: Error(Contract, ${code})` });
+    assert.equal((await h.api.disasterV4Execute("3", "usdc-v4")).error, vaultUsdc.VAULT_USDC_PAYOUT_FAILED, code);
+  }
+  assert.equal((await harness({ proposal: { action: releaseAction }, invokeError: "tx_bad_seq" }).api.disasterV4Execute("3", "usdc-v4")).error,
+    vaultUsdc.VAULT_USDC_PAYOUT_FAILED);
+  // A vault-only number (14 and above) keeps its vault copy.
+  const stale = harness({ proposal: { action: releaseAction }, invokeError: "Error(Contract, #14)" });
+  assert.equal((await stale.api.disasterV4Execute("3", "usdc-v4")).error, disaster.DISASTER_ERRORS["14"]);
+  // A control proposal moves no token: its vault errors keep their vault copy, and CB76's execute is unchanged.
+  const control = harness({ proposal: { action: ["Unpause"] }, invokeError: "Error(Contract, #10)" });
+  assert.equal((await control.api.disasterV4Execute("1", "usdc-v4")).error, disaster.DISASTER_ERRORS["10"]);
+  const legacy = harness({ proposal: { action: releaseAction }, invokeError: "Error(Contract, #13)" });
+  assert.equal((await legacy.api.disasterV4Execute("3", "legacy-v4")).error, disaster.DISASTER_ERRORS["13"]);
+  assert.deepEqual(legacy.calls.horizon, []);
+  // The screen reads the generic payout line in the viewer's language.
+  assert.match(source("../components/DisasterControls.tsx"), /result\.error === VAULT_USDC_PAYOUT_FAILED \? copy\(VAULT_USDC_PAYOUT_FAILED\)/);
+});
+
 test("[C3] CB76's guardians still approve and execute while the USDC vault is current, with no USDC line check", async () => {
   const flipped = { SALAPI_USDC_ROLLOUT: "default" };
   const approve = harness({ env: flipped });
@@ -390,40 +441,63 @@ test("[C3] an XLM receipt link still resolves after the flip, and a USDC receipt
 });
 function vaultUsdcAny() { return pinnedRegistry().vaultKey.ANY_PINNED_VAULT; }
 
-test("[C3] NGO payouts are read from both vaults and tagged with their asset; one vault's failure hides no payout", async () => {
+test("[C3] NGO payouts: CB76 always; the USDC vault only where it is visible, each read on its own and tagged with its asset", async () => {
   const wallet = partnerOk;
   const release = (id: string, first: string, second: string) => ({ id, kind: "Release", executed: true, releaseId: `ref-${id}`, first, second,
     firstAmount: "10000000", secondAmount: "10000001" });
-  const load = (byVault: Record<string, unknown>, accounts: Record<string, "ok" | "none"> = {}) => {
+  type View = { phase: "off" | "preview" | "default"; current?: "legacy-v4" | "usdc-v4"; viewer?: string | null; guardian?: boolean };
+  const load = (byVault: Record<string, unknown>, view: View, accounts: Record<string, "ok" | "none"> = {}) => {
     const registry = pinnedRegistry();
     const horizon: string[] = [];
+    const read: string[] = [];
     const api = run("../app/ngo-actions.ts", {
-      "@/app/disaster-v4-actions": { async disasterV4Proposals(_before: string, vaultKey: string) { return byVault[vaultKey]; } },
+      "@/app/disaster-v4-actions": { async disasterV4Proposals(_before: string, vaultKey: string) {
+        read.push(vaultKey);
+        if (!(vaultKey in byVault)) throw new Error(`${vaultKey} must not be read`);
+        return byVault[vaultKey];
+      } },
       "@/lib/server/vaultDeployments": registry.vaults,
-      "@/lib/server/userWallet": { async currentWalletPublicKey() { return wallet; } },
+      "@/lib/server/userWallet": { async currentWalletPublicKey() { return view.viewer === undefined ? wallet : view.viewer; } },
+      "@/lib/server/vaultViewer": { async viewerRolloutPhase() { return view.phase; }, async viewerVaultKey() { return view.current ?? "legacy-v4"; },
+        async viewerGuardsVault() { return view.guardian === true; } },
       "@/lib/server/vaultUsdcLines": { async usdcLineState(address: string) { horizon.push(address); return accounts[address] === "none" ? "no_trustline" : "ok"; } },
     }, registry.env);
-    return { api, horizon };
+    return { api, horizon, read };
   };
-  const both = load({
-    "legacy-v4": { ok: true, proposals: [release("2", wallet, partnerOk2)] },
-    "usdc-v4": { ok: true, proposals: [release("1", partnerOk2, wallet), { id: "0", kind: "AssignPartners", executed: true, first: partnerOk2, second: wallet }] },
-  }, { [wallet]: "none" });
-  const result = await both.api.ngoVaultPayouts(wallet);
-  assert.equal(result.ok, true);
-  assert.deepEqual(plain((result.payouts as Array<Record<string, string>>).map(payout => [payout.vaultKey, payout.asset, payout.amount])),
-    [["legacy-v4", "XLM", "10000000"], ["usdc-v4", "USDC", "10000001"]]);
-  assert.equal(result.usdcLine, "no_trustline", "a USDC partner without a line is told to enable USDC");
-  assert.equal(result.viewerIsWallet, true);
-  const xlmOnly = load({ "legacy-v4": { ok: true, proposals: [release("2", wallet, partnerOk2)] }, "usdc-v4": { ok: true, proposals: [] } });
-  const today = await xlmOnly.api.ngoVaultPayouts(wallet);
-  assert.equal(today.usdcLine, null);
-  assert.deepEqual(xlmOnly.horizon, [], "no USDC assignment, no Horizon read");
-  const usdcDown = load({ "legacy-v4": { ok: true, proposals: [release("2", wallet, partnerOk2)] }, "usdc-v4": { ok: false, error: "Proposals unavailable" } });
+  const legacy = { "legacy-v4": { ok: true, proposals: [release("2", wallet, partnerOk2)] } };
+  const usdc = { ok: true, proposals: [release("1", partnerOk2, wallet), { id: "0", kind: "AssignPartners", executed: true, first: partnerOk2, second: wallet }] };
+  // Rollout off: the USDC vault is never read (nor Horizon), whoever looks, so CB76's page is exactly as before.
+  for (const viewer of [wallet, partnerOk2, null]) {
+    const off = load(legacy, { phase: "off", viewer });
+    const result = await off.api.ngoVaultPayouts(wallet);
+    assert.deepEqual([result.ok, result.complete, off.read, off.horizon, result.usdcLine], [true, true, ["legacy-v4"], [], null]);
+    assert.deepEqual(plain(result.vaults), [{ vaultKey: "legacy-v4", asset: "XLM", ok: true, complete: true }]);
+  }
+  // Under the rollout the USDC vault is read for a viewer who sees it: their current vault, the wallet itself, a guardian.
+  for (const view of [{ phase: "default", current: "usdc-v4", viewer: partnerOk2 }, { phase: "preview", current: "usdc-v4", viewer: partnerOk2 },
+    { phase: "preview", viewer: wallet }, { phase: "preview", viewer: guardians[0], guardian: true }] as View[]) {
+    const both = load({ ...legacy, "usdc-v4": usdc }, view, { [wallet]: "none" });
+    const result = await both.api.ngoVaultPayouts(wallet);
+    assert.deepEqual(plain((result.payouts as Array<Record<string, string>>).map(payout => [payout.vaultKey, payout.asset, payout.amount])),
+      [["legacy-v4", "XLM", "10000000"], ["usdc-v4", "USDC", "10000001"]], JSON.stringify(view));
+    assert.equal(result.usdcLine, "no_trustline", "a USDC partner without a line is told to enable USDC");
+    assert.equal(result.viewerIsWallet, view.viewer === wallet);
+  }
+  // A preview visitor who sees CB76 only reads CB76.
+  const other = load(legacy, { phase: "preview", viewer: partnerOk2 });
+  assert.deepEqual([(await other.api.ngoVaultPayouts(wallet)).ok, other.read], [true, ["legacy-v4"]]);
+  // The USDC vault's failure hides none of CB76's payouts and leaves CB76's read marked complete.
+  const usdcDown = load({ ...legacy, "usdc-v4": { ok: false, error: "Proposals unavailable" } }, { phase: "default", current: "usdc-v4" });
   const partial = await usdcDown.api.ngoVaultPayouts(wallet);
   assert.equal(partial.ok, false);
   assert.equal((partial.payouts as unknown[]).length, 1, "CB76's payouts stay listed");
-  assert.equal((await load({}).api.ngoVaultPayouts("nope")).error, "Invalid wallet.");
+  assert.deepEqual(plain(partial.vaults), [{ vaultKey: "legacy-v4", asset: "XLM", ok: true, complete: true }, { vaultKey: "usdc-v4", asset: "USDC", ok: false, complete: false }]);
+  assert.equal((await load({}, { phase: "off" }).api.ngoVaultPayouts("nope")).error, "Invalid wallet.");
+  // The NGO screen reads the event feed of every vault the server read, whether or not its proposals answered.
+  const screen = source("../components/screens/DisasterRecipientScreen.tsx");
+  assert.match(screen, /const visible = stored\.status === "fulfilled" \? stored\.value\.vaults\.map\(read => read\.vaultKey\) : \[\];/);
+  assert.match(screen, /for \(const key of new Set\(\[\.\.\.visible, \.\.\.storedPayouts\.map\(payout => payout\.vaultKey\)\]\)\)/);
+  assert.doesNotMatch(screen, /earlier XLM vault/, "CB76 is never called earlier on the NGO page");
 });
 
 test("[C8] Home's Disaster Vault tile reads the vault by phase only, with its asset", async () => {
@@ -442,29 +516,89 @@ test("[C8] Home's Disaster Vault tile reads the vault by phase only, with its as
   assert.doesNotMatch(pool, /vaultViewer|currentVaultKey/);
 });
 
-test("the vault pages: the viewer's vault, the guardian/partner key [C30], the archive, any-vault receipts and the deferred label", () => {
-  const vault = source("../app/vault/page.tsx");
-  assert.match(vault, /export const dynamic = "force-dynamic";/);
-  assert.match(vault, /const current = await viewerVaultKey\(phase\);/);
-  assert.match(vault, /query\.vault === "usdc-v4" && current !== "usdc-v4" && \(partner \|\| await viewerGuardsVault\("usdc-v4"\)\) \? "usdc-v4" : current/);
-  assert.match(vault, /contribute=\{vaultKey === current\} plainCauseLabel=\{phase !== "off" \|\| vaultKey === "usdc-v4"\}/);
+test("[C30] /vault opens the USDC vault only to its guardians, its assigned partners or viewers for whom it is current", async () => {
+  const assigned = { first: partnerOk, second: partnerOk2, first_accepted: false, second_accepted: false };
+  const choose = async (query: Record<string, string>, options: Options) => {
+    const h = harness(options);
+    return { choice: plain(await h.viewer.vaultPageChoice(query)), calls: h.calls };
+  };
+  const request = { vault: "usdc-v4", partner: "storm-2026" };
+  // Rollout off (Production today): a guest is sent to sign in first; the reference's format alone opens nothing.
+  assert.deepEqual((await choose(request, { userId: null, wallet: null })).choice, { kind: "sign-in" });
+  assert.deepEqual((await choose({ vault: "usdc-v4", partner: "x" }, { userId: null, wallet: null })).choice, { kind: "sign-in" });
+  // Where sign-in does not exist (the CI E2E server) the guest simply keeps CB76.
+  assert.deepEqual((await choose(request, { userId: null, wallet: null, supabase: false })).choice,
+    { kind: "show", vaultKey: "legacy-v4", current: "legacy-v4", phase: "off" });
+  // A signed-in wallet that is neither a guardian nor assigned to that reference keeps CB76.
+  const stranger = await choose(request, { signer: partnerFrozen, assignment: assigned });
+  assert.deepEqual(stranger.choice, { kind: "show", vaultKey: "legacy-v4", current: "legacy-v4", phase: "off" });
+  assert.deepEqual(stranger.calls.reads.filter(([, method]) => method === "partner_assignment"), [[usdcIds.usdcVault, "partner_assignment"]],
+    "one assignment read, on the USDC vault");
+  assert.equal((await choose({ vault: "usdc-v4" }, { signer: partnerOk, assignment: assigned })).choice.vaultKey, "legacy-v4", "no reference, no partner access");
+  assert.equal((await choose(request, { signer: partnerOk, assignmentError: "Error(Contract, #19)" })).choice.vaultKey, "legacy-v4");
+  // The assigned partner of that reference on the USDC vault, and the USDC vault's own guardians, open it.
+  assert.deepEqual((await choose(request, { signer: partnerOk2, assignment: assigned })).choice,
+    { kind: "show", vaultKey: "usdc-v4", current: "legacy-v4", phase: "off" });
+  assert.deepEqual((await choose({ vault: "usdc-v4" }, { signer: guardians[2] })).choice, { kind: "show", vaultKey: "usdc-v4", current: "legacy-v4", phase: "off" });
+  // Without the key, or for a viewer whose current vault it already is, no one is asked to sign in.
+  assert.deepEqual((await choose({ partner: "storm-2026" }, { userId: null, wallet: null })).choice, { kind: "show", vaultKey: "legacy-v4", current: "legacy-v4", phase: "off" });
+  assert.deepEqual((await choose(request, { env: OWNERS, userId: ownerId })).choice, { kind: "show", vaultKey: "usdc-v4", current: "usdc-v4", phase: "preview" });
+  assert.deepEqual((await choose({}, { env: { SALAPI_USDC_ROLLOUT: "default" }, userId: null, wallet: null })).choice,
+    { kind: "show", vaultKey: "usdc-v4", current: "usdc-v4", phase: "default" });
+  assert.equal((await choose({ vault: "legacy-v4" }, { env: OWNERS, userId: ownerId })).choice.vaultKey, "usdc-v4", "only the USDC key is honoured");
+});
+
+test("/vault renders the chosen vault, sends a guest to sign in with the same link, and passes `rollout`", async () => {
+  const code = ts.transpileModule(source("../app/vault/page.tsx"), { fileName: "page.tsx",
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX } }).outputText;
+  const render = async (choice: unknown, query: Record<string, string>) => {
+    const exports = {} as { default(input: { searchParams: Promise<Record<string, string>> }): Promise<{ props: Record<string, unknown> }> };
+    let redirected: string | null = null;
+    runInNewContext(code, { exports, URLSearchParams, Object, require(name: string) {
+      if (name === "next/navigation") return { redirect(url: string) { redirected = url; throw new Error("NEXT_REDIRECT"); } };
+      if (name === "react/jsx-runtime") return { jsx: (type: unknown, props: Record<string, unknown>) => ({ type, props }) };
+      if (name === "@/components/screens/TransparencyScreen") return { default: "TransparencyScreen" };
+      if (name === "@/lib/server/vaultViewer") return { vaultPageChoice: async () => choice };
+      throw new Error(`Unexpected page import ${name}`);
+    } });
+    try { return { element: await exports.default({ searchParams: Promise.resolve(query) }), redirected }; }
+    catch (error) { if ((error as Error).message !== "NEXT_REDIRECT") throw error; return { element: null, redirected }; }
+  };
+  const guest = await render({ kind: "sign-in" }, { vault: "usdc-v4", partner: "storm-2026" });
+  assert.equal(guest.redirected, `/signin?${new URLSearchParams({ next: "/vault?vault=usdc-v4&partner=storm-2026" })}`);
+  const off = await render({ kind: "show", vaultKey: "legacy-v4", current: "legacy-v4", phase: "off" }, {});
+  assert.deepEqual(plain(off.element!.props), { vaultKey: "legacy-v4", contribute: true, rollout: false }, "CB76 while off, exactly as before");
+  const guardian = await render({ kind: "show", vaultKey: "usdc-v4", current: "legacy-v4", phase: "off" }, { vault: "usdc-v4" });
+  assert.deepEqual(plain(guardian.element!.props), { vaultKey: "usdc-v4", contribute: false, rollout: false }, "no Contribute on a vault that is not current");
+  const owner = await render({ kind: "show", vaultKey: "usdc-v4", current: "usdc-v4", phase: "preview" }, {});
+  assert.deepEqual(plain(owner.element!.props), { vaultKey: "usdc-v4", contribute: true, rollout: true });
+});
+
+test("the vault pages and screens: the archive, any-vault receipts, the deferred label, tab links and partner links", () => {
   assert.match(source("../app/vault/contribute/page.tsx"), /const vaultKey = await viewerVaultKey\(\);\n[\s\S]*<TransparencyScreen vaultKey=\{vaultKey\} initialPhase="amount"/);
   const legacy = source("../app/vault/legacy-v4/page.tsx");
   assert.match(legacy, /if \(await viewerVaultKey\(phase\) === "legacy-v4"\) \{[\s\S]*redirect\(`\/vault/);
-  assert.match(legacy, /<TransparencyScreen vaultKey="legacy-v4" archive contribute=\{false\}/);
+  assert.match(legacy, /<TransparencyScreen vaultKey="legacy-v4" archive contribute=\{false\} rollout=\{phase !== "off"\} \/>/);
   assert.match(source("../app/vault/success/[id]/page.tsx"), /disasterV4ContributionReceipt\(id, ANY_PINNED_VAULT\)/);
-  // #209 → PR-10: "Cause #N" only under the rollout; "Cause v2 #N" stays the off-path literal.
+  // #209 → PR-10: "Cause #N" only under the rollout (or on the USDC vault); "Cause v2 #N" stays the off-path literal.
   const controls = source("../components/DisasterControls.tsx");
   assert.match(controls, /causeFee \? \(plainCauseLabel \? t\("Cause #\{id\}", \{ id: event\.causeId as string \}\) : `Cause v2 #\$\{event\.causeId\}`\)/);
-  assert.match(controls, /plainCauseLabel = false,/);
   assert.match(controls, /const causeLink = causeFee \? `\/cause\/\$\{causeKey\}-\$\{event\.causeId\}` : null;/);
   const screen = source("../components/screens/TransparencyScreen.tsx");
-  assert.match(screen, /contribute: contributeOffered = true, plainCauseLabel = false/);
+  assert.match(screen, /contribute: contributeOffered = true, rollout = false/);
+  assert.match(screen, /const plainCauseLabel = rollout \|\| usdc;/);
+  // CB76's acceptance links follow the rollout; the "earlier vault" panel shows only where the USDC vault is current.
+  assert.match(screen, /partnerPath=\{vaultPartnerPath\(vaultKey, rollout\)\}/);
+  assert.match(screen, /\{vaultKey === "usdc-v4" && contributeOffered \? <section/);
+  // A tab switch keeps an explicit vault and its partner reference together (the server serves one only with the other).
+  assert.match(screen, /if \(!params\.has\("vault"\)\) params\.delete\("partner"\);/);
   // The USDC contribute has no quote gate, no XLM estimate, and its fee line is XLM.
   assert.match(screen, /\{!usdc && !short && quote\.status === "unavailable" \?/);
   assert.match(screen, /\{!usdc && amountStroops !== null \?/);
   assert.match(screen, /try \{ return usdcSpendCheck\(\{ amountUnits, usdc: usdcLine, xlm: spendable, feeStroops: usdcFee \}\); \} catch \{ return null; \}/);
   assert.match(source("../lib/featured-disaster.ts"), /fetch\(`\/api\/public\/cause-campaign-\$\{causeKey\}\/featured-disaster`/);
+  // The /vaults hub reads the same vault as /vault.
+  assert.match(source("../app/vault-read-actions.ts"), /viewerVaultKey\(\)\.then\(disasterV4State\)/);
 });
 
 test("every new Disaster Vault line ships in tl, id and vi", () => {
@@ -478,7 +612,7 @@ test("every new Disaster Vault line ships in tl, id and vi", () => {
     "Cause donations include a 1% Vault fee in the entered total; it stays refundable in Cause escrow until an approved stage is released.",
     "Amounts are Testnet USDC, shown in dollars (1 USDC = $1). Testnet USDC has no cash value.",
     "Latest pool estimate at ledger {ledger}: total {total} (20%). The contract fixes the final amount when you submit the proposal.",
-    "Any odd unit (0.0000001 USDC) goes to the second wallet.", "Also {amount} from the earlier XLM vault",
+    "Any odd unit (0.0000001 USDC) goes to the second wallet.", "Also {amount} in Testnet XLM", vaultUsdc.VAULT_USDC_PAYOUT_FAILED,
     "Enable USDC for this wallet so Disaster Vault payouts can reach it.", "This partner wallet can't receive USDC payouts from the Disaster Vault yet."];
   for (const phrase of keys) {
     const row = (DISASTER_VAULT_COPY as Record<string, readonly string[]>)[phrase];

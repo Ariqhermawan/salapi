@@ -29,7 +29,7 @@ import { useUnresolvedSubmission } from "@/lib/ui/useUnresolvedSubmission";
 import SubmissionStatusPanel from "@/components/ui/SubmissionStatusPanel";
 import { VAULT_FACTS, type VaultKey } from "@/lib/vault-key";
 import { formatUsdcExact, formatUsdcList } from "@/lib/usdc-money";
-import { isVaultUsdcLineRefusal, vaultUsdcLineText } from "@/lib/vault-usdc";
+import { isVaultUsdcLineRefusal, VAULT_USDC_PAYOUT_FAILED, vaultUsdcLineText } from "@/lib/vault-usdc";
 import { SkeletonRows } from "@/components/ui/LoadingSkeleton";
 
 type Pool = Awaited<ReturnType<typeof disasterV4State>>;
@@ -160,7 +160,8 @@ export default function DisasterControls({
       if (!result) { setReview(null); return; }
       if (!result.ok) {
         // [C19] A USDC partner line refusal is typed, so it reads in the viewer's language.
-        setError(isVaultUsdcLineRefusal(result) ? vaultUsdcLineText(copy, result) : result.error);
+        setError(isVaultUsdcLineRefusal(result) ? vaultUsdcLineText(copy, result)
+          : result.error === VAULT_USDC_PAYOUT_FAILED ? copy(VAULT_USDC_PAYOUT_FAILED) : result.error);
         if ("pending" in result && result.pending) setReview(null);
       }
       else {

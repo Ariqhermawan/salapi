@@ -47,15 +47,17 @@ export default function DisasterRecipientScreen({ address, slug, vaultKey }: { a
   useEffect(() => {
     if (!address) return;
     let active = true;
-    // Each vault's own proposal storage lists every v4 pair payout for good ([C3]: CB76 in XLM and the USDC vault, each
-    // payout tagged with its asset); its event feed adds the transaction link and the date for the ones still inside
-    // the RPC window. The viewer's vault feed is read beside the proposals, as before; another vault's feed only when
-    // its stored payouts show it paid this wallet. The original D3 contract paid one recipient.
+    // Each vault's own proposal storage lists every v4 pair payout for good ([C3]: CB76 in XLM, and the USDC vault where
+    // the server says it is visible to this viewer, each payout tagged with its asset); its event feed adds the
+    // transaction link and the date for the ones still inside the RPC window. The page's vault feed is read beside the
+    // proposals, as before; every other vault the server read gets its own feed, whether or not its proposal read
+    // answered, so one vault's failure never hides the other's payouts. The original D3 contract paid one recipient.
     const feeds = new Map<VaultKey, ReturnType<typeof disasterV4Events>>([[vaultKey, disasterV4Events(vaultKey)]]);
     void Promise.allSettled([ngoVaultPayouts(address), feeds.get(vaultKey)!, disasterEvents()]).then(async ([stored, , d3]) => {
       if (!active) return;
       const storedPayouts = stored.status === "fulfilled" ? stored.value.payouts : [];
-      for (const key of new Set(storedPayouts.map(payout => payout.vaultKey)))
+      const visible = stored.status === "fulfilled" ? stored.value.vaults.map(read => read.vaultKey) : [];
+      for (const key of new Set([...visible, ...storedPayouts.map(payout => payout.vaultKey)]))
         if (!feeds.has(key)) feeds.set(key, disasterV4Events(key));
       const v4 = new Map<VaultKey, Awaited<ReturnType<typeof disasterV4Events>> | null>();
       for (const [key, read] of feeds) v4.set(key, await read.catch(() => null));
@@ -169,7 +171,7 @@ export default function DisasterRecipientScreen({ address, slug, vaultKey }: { a
       <div className={styles.ogFigs}>
         {hasUsdc
           ? <div className={styles.ogFigWide}><span>{copy("From the vault")}</span><strong>{formatUsdcList(receivedUsdc)}</strong>
-            {received > 0n ? <small>{copy("Also {amount} from the earlier XLM vault").replace("{amount}", `${formatXlmDisplay(received.toString())} XLM`)}</small> : null}</div>
+            {received > 0n ? <small>{copy("Also {amount} in Testnet XLM").replace("{amount}", `${formatXlmDisplay(received.toString())} XLM`)}</small> : null}</div>
           : <div className={styles.ogFigWide}><span>{copy("From the vault")}</span><strong>{feed === null ? "…" : receivedEstimate ? `≈ ${receivedEstimate}` : `${formatXlmDisplay(received.toString())} XLM`}</strong>{receivedEstimate ? <small>{formatStroops(received.toString())} XLM</small> : null}</div>}
         <div><span>{copy("Payouts")}</span><strong>{feed === null ? "…" : payouts.length}</strong></div>
         <div><span>{copy("People reached")}</span><strong className={styles.ogNotTracked}>{copy("Not tracked")}</strong></div>

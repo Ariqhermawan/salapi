@@ -51,7 +51,8 @@ function actionSetup(read: (source: Source) => Promise<unknown>, preview = false
     "./disaster-v4-actions": { disasterV4State: reader("pool") },
     "@/lib/server/vaultCampaignHistory": { readVaultCampaignHistory: reader("campaigns") },
     "@/lib/local-preview": { isLocalPreview: preview },
-    "@/lib/vault-key": { LEGACY_VAULT_KEY: "legacy-v4" },
+    // The viewer's current vault (PR-10); the pool read names it.
+    "@/lib/server/vaultViewer": { viewerVaultKey: async () => "legacy-v4" },
   });
   return { api, started };
 }
@@ -62,7 +63,9 @@ test("one Vaults Server Action starts all four read sources before any source re
   const { api, started } = actionSetup(source => gates[source].promise);
   let finished = false;
   const pending = api.vaultOverview().then(value => { finished = true; return value; });
-  assert.deepEqual(started, [...sources]);
+  // The pool read starts once the viewer's vault key is known (one microtask, PR-10); no source has resolved yet.
+  await Promise.resolve(); await Promise.resolve();
+  assert.deepEqual([...started].sort(), [...sources].sort());
   const values = Object.fromEntries(sources.map(source => [source, { source, fixture: "preserved" }])) as Overview;
   for (const source of ["legacyCircle", "pool", "campaigns"] as const) gates[source].resolve(values[source]);
   await Promise.resolve(); await Promise.resolve();
@@ -110,6 +113,7 @@ test("simultaneous Vaults requests keep per-request reader results and never reu
   const pending = Object.fromEntries(sources.map(source => [source, [deferred<unknown>(), deferred<unknown>()]])) as Record<Source, ReturnType<typeof deferred<unknown>>[]>;
   const { api } = actionSetup(source => pending[source][counts[source]++].promise);
   const first = api.vaultOverview(), second = api.vaultOverview();
+  await Promise.resolve(); await Promise.resolve();
   for (const source of sources) {
     assert.equal(counts[source], 2);
     pending[source][1].resolve({ source, viewer: "isolated-user-two" });

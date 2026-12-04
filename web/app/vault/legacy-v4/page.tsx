@@ -22,5 +22,5 @@ export default async function LegacyV4DisasterVaultPage({ searchParams }: { sear
     for (const [key, value] of Object.entries(query)) if (typeof value === "string") params.set(key, value);
     redirect(`/vault${params.size ? `?${params}` : ""}`);
   }
-  return <TransparencyScreen vaultKey="legacy-v4" archive contribute={false} plainCauseLabel={phase !== "off"} />;
+  return <TransparencyScreen vaultKey="legacy-v4" archive contribute={false} rollout={phase !== "off"} />;
 }

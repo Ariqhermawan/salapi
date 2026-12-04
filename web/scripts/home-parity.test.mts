@@ -80,8 +80,8 @@ test("Home actions and cause tiles retain the prototype's mobile layout", () => 
   assert.ok(home.includes('href="/vaults"'));
   assert.ok(home.includes('href="/vault"'));
   // The viewer's current vault (CB76 while the USDC rollout is off, PR-10).
-  assert.match(vaultRoute, /const current = await viewerVaultKey\(phase\);/);
-  assert.match(vaultRoute, /return <TransparencyScreen vaultKey=\{vaultKey\} contribute=\{vaultKey === current\}/);
+  assert.match(vaultRoute, /const choice = await vaultPageChoice\(query\);/);
+  assert.match(vaultRoute, /return <TransparencyScreen vaultKey=\{vaultKey\} contribute=\{vaultKey === current\} rollout=\{phase !== "off"\} \/>/);
   // The Home tile's bare /vault opens Activity (prototype, 2 Dec); the tabs write ?tab= into the address.
   assert.match(vaultScreen, /const activityView = vaultTabFromParams\(searchParams\) === "activity";/);
   assert.match(vaultScreen, /aria-selected=\{activityView === \(tab === "activity"\)\}/);

@@ -190,7 +190,7 @@ test("partner acceptance links restore the disaster reference and retain wallet 
   // The acceptance link names the vault's own partner path; the XLM vault keeps `/vault?partner=` while it is current.
   assert.match(partners, /\$\{partnerPath\}\$\{encodeURIComponent\(releaseId\)\}/);
   assert.match(partners, /partnerPath = "\/vault\?partner="/);
-  assert.match(screen, /partnerPath=\{vaultPartnerPath\(vaultKey, archive\)\}/);
+  assert.match(screen, /partnerPath=\{vaultPartnerPath\(vaultKey, rollout\)\}/);
   assert.match(partners, /Sign in with one of the assigned partner wallets to accept/);
   assert.match(partners, /ledger records wallet addresses; this view does not identify an organization from its wallet/);
 });
