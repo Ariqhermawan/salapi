@@ -36,12 +36,14 @@ export function transferShareInitials(name: string): string {
 /**
  * The amount a transfer poster and its message show, from the movement's own asset ([C16]):
  * - USDC is dollars to the cent, toward zero ("$10.00", formatUsdcList): never "10 USDC", never an estimate, never more than moved;
- * - XLM is unchanged: the receipt's current market estimate ("≈ $10.00") when it has one, else the exact XLM.
- * `marketAmount` is the XLM receipt's formatted USD estimate ("$10.00") or null; a USDC movement never reads it.
+ * - XLM: the receipt's dollar figure ("≈ $10.00") when it has one, else the exact XLM. Until the USDC flip that figure is
+ *   the current estimate; once the rollout phase is `default` it is only the value at the transaction time (PR-13), so a
+ *   historic poster never shows today's price. A figure below a cent ("< $0.01") takes no "≈".
+ * `marketAmount` is the XLM receipt's formatted dollar figure ("$10.00") or null; a USDC movement never reads it.
  */
 export function transferShareAmount(item: { amountStroops: string; asset: Pick<WalletActivityAsset, "code"> }, marketAmount: string | null): string {
   if (item.asset.code === "USDC") return activityAmountText(item, "list");
-  return marketAmount ? `≈ ${marketAmount}` : activityAmountText(item, "exact");
+  return marketAmount ? marketAmount.startsWith("<") ? marketAmount : `≈ ${marketAmount}` : activityAmountText(item, "exact");
 }
 
 export type TransferShareInput = {

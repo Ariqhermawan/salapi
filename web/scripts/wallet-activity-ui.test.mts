@@ -6,7 +6,7 @@ import ts from "typescript";
 import * as copy from "../lib/i18n/revamp-money.ts";
 import { activityCopy, activityDayLabel, activityEstimateLabel } from "../lib/i18n/wallet-activity.ts";
 import * as contentCopy from "../lib/i18n/circles-content.ts";
-import { XLM_ACTIVITY_ASSET, USDC_ACTIVITY_ASSET, activityAmountParts, activityAmountText, activityContextHref, activityStroopsToXlm, activityUsdcEquivalent, filterWalletActivity, signedAmountFigure, spokenAmountFigure, walletActivityDetailHref } from "../lib/wallet-activity.ts";
+import { XLM_ACTIVITY_ASSET, USDC_ACTIVITY_ASSET, activityAmountParts, activityAmountText, activityContextHref, activityStroopsToXlm, activityUsdcEquivalent, activityValueAtTime, approximateSignedFigure, filterWalletActivity, signedAmountFigure, spokenAmountFigure, walletActivityDetailHref } from "../lib/wallet-activity.ts";
 import type { MarketPriceResult } from "../lib/market-prices.ts";
 import { PREVIEW_WALLET } from "../lib/local-preview.ts";
 import { formatLocal } from "../lib/ui/currency.ts";
@@ -138,7 +138,7 @@ function mount(options: { preview?: boolean; configured?: boolean; locale?: "en"
       if (dependency === "@/components/I18nProvider") return { useT: () => ({ currency: "en", locale: options.locale ?? "en" }) };
       if (dependency === "@/components/AccountAvatar") return { default: "AccountAvatar" };
       if (dependency === "@/components/MarketPricesProvider") return { useMarketPrices: () => ({ prices: options.prices ?? { status: "unavailable", source: "CoinGecko", reason: "provider-unavailable" } }) };
-      if (dependency === "@/lib/wallet-activity") return { activityAmountParts, activityAmountText, activityContextHref, activityStroopsToXlm, activityUsdcEquivalent, filterWalletActivity, signedAmountFigure, spokenAmountFigure, walletActivityDetailHref, XLM_ACTIVITY_ASSET };
+      if (dependency === "@/lib/wallet-activity") return { activityAmountParts, activityAmountText, activityContextHref, activityStroopsToXlm, activityUsdcEquivalent, activityValueAtTime, approximateSignedFigure, filterWalletActivity, signedAmountFigure, spokenAmountFigure, walletActivityDetailHref, XLM_ACTIVITY_ASSET };
       if (dependency === "@/lib/i18n/revamp-money") return copy;
       if (dependency === "@/lib/i18n/wallet-activity") return { activityCopy, activityDayLabel, activityEstimateLabel };
       if (dependency === "@/lib/vault-campaign-cover") return { vaultCircleCover: () => null };
@@ -809,4 +809,63 @@ test("a confirmed Cause v2 donation reads Donated, matches its filter and opens 
   h.click("Donated");
   assert.deepEqual(nodes(h.tree).map(node => node.props["data-activity-receipt-trigger"]).filter(Boolean), [donation.id]);
   h.unmount();
+});
+
+// PR-13 (DESIGN.md §1.4, [C16]). The server attaches `usdAtTime` to XLM rows only in the `default` rollout phase; every
+// test above has none and reads exactly as before. With it, a row never reads today's quote, even a fresh one.
+const valuedAt = (usdUnits: string | null, overrides: Partial<WalletActivityItem> = {}): WalletActivityItem => ({ ...item(), ...overrides,
+  usdAtTime: usdUnits === null ? null : { usdUnits, source: "market", pricedAt: "2026-10-06T13:00:00.000Z" } });
+
+test("value at the time: an XLM row shows its dollars then over two-decimal XLM, and today's fresh quote is not read", async () => {
+  const h = mount({ prices: marketQuote() }); h.emitAuth("owner-a"); await h.flush();
+  // 446.1538462 XLM; today's quote would read ≈ $89.23, the hour of the transfer said $0.25 (≈ $111.53).
+  h.historyRequests[0].deferred.resolve(pageResult([valuedAt("1115384616"), valuedAt("1", { id: "102:sac-0", direction: "sent", amountStroops: "1" })])); await h.flush();
+  const values = nodes(h.tree).filter(node => node.props["data-activity-equivalent"] === "at-time");
+  assert.deepEqual(values.map(text), ["≈ +$111.53", "< $0.01"]);
+  assert.equal(nodes(h.tree).filter(node => node.props["data-activity-equivalent"] === "fresh").length, 0);
+  assert.deepEqual(nodes(h.tree).filter(node => "data-activity-native-amount" in node.props).map(text), ["+446.15 XLM", "< 0.01 XLM"]);
+  assert.doesNotMatch(text(h.tree), /89\.23|446\.1538462/);
+  const card = nodes(h.tree).find(node => node.props["data-activity-receipt-trigger"] === "101:sac-0")!;
+  assert.match(String(card.props["aria-label"]), /≈ \+\$111\.53, \+446\.15 XLM\./);
+  assert.match(String(nodes(h.tree).find(node => node.props["data-activity-receipt-trigger"] === "102:sac-0")!.props["aria-label"]), /less than \$0\.01, less than 0\.01 XLM/);
+  // The note under the list says what the dollars are, and still credits the source.
+  const notes = nodes(h.tree).find(node => node.type === "details" && node.props.className === "historyNotes")!;
+  assert.ok(text(notes).includes(activityCopy("en")("valueAtTimeScope")));
+  assert.doesNotMatch(text(notes), /not a historical receipt value/);
+  assert.ok(nodes(notes).some(node => node.props.href === "https://www.coingecko.com"));
+  // Its receipt sheet: the dollars and their day, with no market estimate or quote time.
+  openReceipt(h.tree, "101:sac-0"); h.render();
+  const sheet = text(nodes(h.tree).find(node => node.props.id === "activity-receipt-101:sac-0"));
+  assert.match(sheet, /\+446\.1538462 XLM≈ \$111\.53 · Value on Oct 6, 2026 · CoinGecko/);
+  assert.doesNotMatch(sheet, /Market estimate|Price updated|USDC equivalent unavailable|89\.23/);
+  h.unmount();
+});
+
+test("value at the time: with no price from that time the row and its sheet show XLM only, never today's quote", async () => {
+  const h = mount({ prices: marketQuote() }); h.emitAuth("owner-a"); await h.flush();
+  h.historyRequests[0].deferred.resolve(pageResult([valuedAt(null)])); await h.flush();
+  assert.equal(nodes(h.tree).filter(node => node.props["data-activity-equivalent"]).length, 0);
+  assert.deepEqual(nodes(h.tree).filter(node => "data-activity-native-amount" in node.props).map(text), ["+446.15 XLM"]);
+  const card = nodes(h.tree).find(node => node.props["data-activity-receipt-trigger"] === "101:sac-0")!;
+  assert.doesNotMatch(text(card) + String(card.props["aria-label"]), /\$|≈/);
+  openReceipt(h.tree, "101:sac-0"); h.render();
+  const sheet = nodes(h.tree).find(node => node.props.id === "activity-receipt-101:sac-0");
+  assert.doesNotMatch(text(sheet), /\$|≈|Market estimate|USDC equivalent unavailable/);
+  assert.equal(nodes(sheet).filter(node => node.props["data-activity-receipt-estimate"]).length, 0);
+  h.unmount();
+});
+
+test("value at the time: its words ship in en/tl/id/vi, and the row figure is the same in every language", async () => {
+  const english = { scope: activityCopy("en")("valueAtTimeScope"), line: receiptCopyModule.receiptCopy("en")("valueOnDate", { date: "x" }) };
+  for (const locale of ["en", "tl", "id", "vi"] as const) {
+    const scope = activityCopy(locale)("valueAtTimeScope"), line = receiptCopyModule.receiptCopy(locale)("valueOnDate", { date: "x" });
+    assert.ok(scope.length > 40 && line.includes("x") && line.includes("CoinGecko"), locale);
+    if (locale !== "en") { assert.notEqual(scope, english.scope, locale); assert.notEqual(line, english.line, locale); }
+    assert.ok(receiptCopyModule.valueDate("2026-12-03T05:20:00Z", locale).includes("2026"), locale);
+    const h = mount({ locale, prices: marketQuote() }); h.emitAuth("owner-a"); await h.flush();
+    h.historyRequests[0].deferred.resolve(pageResult([valuedAt("1115384616")])); await h.flush();
+    assert.deepEqual(nodes(h.tree).filter(node => node.props["data-activity-equivalent"] === "at-time").map(text), ["≈ +$111.53"]);
+    assert.ok(text(h.tree).includes(scope));
+    h.unmount();
+  }
 });

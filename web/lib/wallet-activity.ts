@@ -1,6 +1,6 @@
 import type { MarketPriceResult } from "./market-prices";
 import { isLocalPreview } from "./local-preview.ts";
-import { formatUsdcExact, formatUsdcList } from "./usdc-money.ts";
+import { formatUsdcExact, formatUsdcList, formatXlmList } from "./usdc-money.ts";
 
 /** Network-specific identities, verified against Circle's issuer documentation.
  * The SAC is Asset("USDC", issuer).contractId(Networks.TESTNET), not a code-only
@@ -82,6 +82,21 @@ export type WalletActivityItem = {
   /** A confirmed organizer tip (organizer_tips, matched to both ends of this movement). `anonymous`: the tipper chose
    *  not to be named, so the organizer's view names and pictures nobody. */
   tip?: { anonymous: boolean };
+  /** An XLM movement's dollars at its transaction time (PR-13, DESIGN.md §1.4), set by the server only while the USDC
+   *  rollout phase is `default`: the value, or null when no price from that time is known (the row shows XLM only).
+   *  Absent in `off` and `preview`, where the row reads exactly as before. Never today's quote ([C16]). */
+  usdAtTime?: WalletActivityUsdAtTime | null;
+};
+
+/** The dollars of an XLM movement at its transaction time, from the server (lib/server/marketPriceHistory.ts). */
+export type WalletActivityUsdAtTime = {
+  /** Dollars in seven-decimal units ("$" is one USDC, so the USDC formatters apply): this movement's stroops × the
+   *  XLM/USD price at the time, half-up in bigint math, or a Cause donation's own receipt amount. */
+  usdUnits: string;
+  /** "receipt": Salapi's own receipt for this transaction; "market": the CoinGecko price of the UTC hour it is in. */
+  source: "receipt" | "market";
+  /** The time the price is for: the transaction's own time for a receipt, the start of its UTC hour for a market price. */
+  pricedAt: string;
 };
 
 export type WalletActivityFilter = "all" | "donated" | "sent" | "received" | "topup" | "withdraw";
@@ -207,6 +222,33 @@ export function activityAmountText(item: { amountStroops: string; asset: Pick<Wa
   mode: "list" | "exact" = "list"): string {
   const { figure, unit } = activityAmountParts(item, mode);
   return unit ? `${figure} ${unit}` : figure;
+}
+
+/**
+ * How an XLM row reads once the server values it at its transaction time (PR-13; `usdAtTime` is present only in the
+ * `default` rollout phase). Undefined otherwise (USDC rows, and every row in `off` and `preview`), and the caller keeps
+ * today's display. When defined, the caller never reads the current market quote for this row ([C16]):
+ * - `usd`: the list figure of the dollars at the time ("$1.23", toward zero; "< $0.01" below a cent), or null when no
+ *   price from that time is known, so the row shows XLM only and no "$";
+ * - `xlm`: the XLM list figure, two decimals ("12.35" + "XLM", "< 0.01" + "XLM"; every amount on a list has two).
+ */
+export function activityValueAtTime(item: { amountStroops: string; asset: Pick<WalletActivityAsset, "code">; usdAtTime?: WalletActivityUsdAtTime | null }):
+  { usd: string | null; xlm: ActivityAmountParts } | undefined {
+  if (item.asset.code !== "XLM" || item.usdAtTime === undefined) return undefined;
+  let xlm: ActivityAmountParts = { figure: "0.00", unit: "XLM" };
+  try { xlm = { figure: formatXlmList(item.amountStroops).replace(/ XLM$/, ""), unit: "XLM" }; } catch { /* an unreadable amount reads as nothing moved */ }
+  const value = item.usdAtTime;
+  const units = value && typeof value === "object" && typeof value.usdUnits === "string" && /^(?:0|[1-9]\d{0,38})$/.test(value.usdUnits)
+    ? BigInt(value.usdUnits) : null;
+  let usd: string | null = null;
+  // A real movement worth less than half a unit rounds to 0 units; it still reads "< $0.01", never "$0.00".
+  try { usd = units === null ? null : formatUsdcList(units === 0n ? 1n : units); } catch { usd = null; }
+  return { usd, xlm };
+}
+
+/** "≈ +$1.23" for a dollar figure at the time; a sub-cent figure ("< $0.01") takes neither "≈" nor a sign. */
+export function approximateSignedFigure(sign: "+" | "−", figure: string): string {
+  return figure.startsWith("<") ? figure : `≈ ${sign}${figure}`;
 }
 
 /** Display-only current XLM/USDC equivalent. Never used to send/convert tokens.

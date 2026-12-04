@@ -1,0 +1,45 @@
+name: Market price history
+
+# Hourly XLM/USD prices for historic Activity rows (USDC migration PR-13). The route reads public CoinGecko prices and
+# writes only market_price_history. Without the GitHub cron secret the run is skipped with a notice (forks, a repo not
+# set up yet). When the server answers `not-configured` (no CRON_SECRET, CoinGecko key or Supabase service role there)
+# the run fails, so an empty table cannot go unnoticed. Each run prints its `backlog`; `backlog: 0` with `ok: true` is
+# the check before addendum PR-19 removes CoinGecko. The secret is never printed.
+on:
+  schedule:
+    - cron: '40 17 * * *' # 00:40 WIB each day
+  workflow_dispatch:
+
+permissions: {}
+concurrency:
+  group: market-price-history
+  cancel-in-progress: false
+
+jobs:
+  fill:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Fill hourly XLM/USD prices
+        env:
+          CRON_SECRET: ${{ secrets.ARISAN_CRON_SECRET }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          CRON_SECRET=$(printf '%s' "${CRON_SECRET:-}" | tr -d '\r\n')
+          if [ "${#CRON_SECRET}" -lt 32 ]; then
+            echo "::notice::The cron secret is not configured; skipping the market price history fill."
+            exit 0
+          fi
+          body=$(mktemp)
+          status=$(curl --silent --show-error --max-time 75 --output "$body" --write-out '%{http_code}' \
+            -H "Authorization: Bearer ${CRON_SECRET}" \
+            https://salapi.app/api/cron/market-price-history)
+          cat "$body"; echo
+          if [ "$status" = "503" ] && jq -e '.reason == "not-configured"' "$body" >/dev/null 2>&1; then
+            echo "::error::The server is not configured to fill market price history (CRON_SECRET, COINGECKO_DEMO_API_KEY or the Supabase service role is missing); no hours were stored."
+            exit 1
+          fi
+          test "$status" = "200"
+          jq -e '.ok == true' "$body" >/dev/null
+          echo "::notice::Market price history: $(jq -r '"\(.points) hourly points read, backlog \(.backlog) older window(s) not yet stored"' "$body")"

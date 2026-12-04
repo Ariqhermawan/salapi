@@ -16,14 +16,15 @@ import TransferShareSheet from "@/components/wallet/TransferShareSheet";
 import { useGoBack } from "@/lib/ui/useGoBack";
 import { useReceiptPhotos } from "@/lib/ui/useOwnAccountPhoto";
 import { activityCopy, activityDayLabel } from "@/lib/i18n/wallet-activity";
-import { receiptCopy } from "@/lib/i18n/activity-receipts";
+import { receiptCopy, valueDate } from "@/lib/i18n/activity-receipts";
 import { moneyCopy } from "@/lib/i18n/revamp-money";
 import { anonymousTip, cardKindLabel, purposeName, receiptKind, receiptTitle } from "@/lib/activity-receipt";
 import { drawDonationGiftPoster } from "@/lib/donation-gift-poster";
 import { transferShareAmount } from "@/lib/transfer-share";
 import { vaultCircleCover } from "@/lib/vault-campaign-cover";
 import {
-  activityAmountText, activityContextHref, activityUsdcEquivalent, causeDonationSplit, signedAmountFigure,
+  activityAmountText, activityContextHref, activityUsdcEquivalent, activityValueAtTime, approximateSignedFigure, causeDonationSplit,
+  signedAmountFigure,
   type WalletActivityIdentity, type WalletActivityItem,
 } from "@/lib/wallet-activity";
 import ReceiptMissing from "./ReceiptMissing";
@@ -125,10 +126,15 @@ export default function TransferActivityDetail({ receipt, address, identities, u
   // to the cent (toward zero, never more than moved) on the card and the posters, never an estimate and never an XLM
   // figure. A sub-cent card figure ("< $0.01") takes no sign.
   const native = activityAmountText(receipt, "exact");
-  const listed = activityAmountText(receipt, "list");
-  const equivalent = activityUsdcEquivalent(receipt.amountStroops, receipt.asset, prices);
-  const marketAmount = equivalent?.status === "fresh" ? new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(equivalent.amount) : null;
-  const signedAmount = marketAmount ? `≈ ${sign}${marketAmount}` : `${sign}${native}`;
+  // PR-13 ([C16]): in the `default` rollout phase the server values an XLM movement at its transaction time. The receipt,
+  // its card and the transfer poster then show those dollars ("≈ −$1.23", "Value on Dec 3, 2026 · CoinGecko") or the
+  // XLM alone, and never read today's quote. Until then (no `usdAtTime`) everything reads exactly as before.
+  const atTime = activityValueAtTime(receipt);
+  const listed = atTime ? `${atTime.xlm.figure} ${atTime.xlm.unit}` : activityAmountText(receipt, "list");
+  const equivalent = atTime ? null : activityUsdcEquivalent(receipt.amountStroops, receipt.asset, prices);
+  const marketAmount = atTime ? atTime.usd
+    : equivalent?.status === "fresh" ? new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(equivalent.amount) : null;
+  const signedAmount = marketAmount ? approximateSignedFigure(sign, marketAmount) : `${sign}${native}`;
   const cardAmount = marketAmount ? signedAmount : signedAmountFigure(sign, listed);
   const time = new Intl.DateTimeFormat(locale, { hour: "numeric", minute: "2-digit", hourCycle: "h23" }).format(new Date(receipt.createdAt));
   const date = `${activityDayLabel(receipt.createdAt, locale)}, ${time}`;
@@ -201,6 +207,7 @@ export default function TransferActivityDetail({ receipt, address, identities, u
       </div>
       <p className={styles.amount} title={`${native} · Stellar`}>{signedAmount}</p>
       {marketAmount ? <p className={styles.native} data-receipt-native-amount>{sign}{native}</p> : null}
+      {atTime?.usd ? <p className={styles.native} data-receipt-value-at-time>{t("valueOnDate", { date: valueDate(receipt.createdAt, locale) })}</p> : null}
       <p className={styles.heroLine}>{peer}</p>
       <span className={styles.confirmed}>{t("confirmed")}</span>
     </section>
