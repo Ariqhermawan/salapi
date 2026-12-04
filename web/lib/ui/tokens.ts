@@ -45,6 +45,7 @@ export const T = {
   action: "var(--sl-primary)",
   actionPress: "var(--sl-primary-pressed)",
   actionTint: "var(--sl-tint)",
+  actionInk: "var(--sl-primary-ink)", // blue text on actionTint (4.5:1 in Dark too)
   moneyIn: "var(--sl-success)",
   moneyInTint: "var(--sl-success-tint)",
   // warn was #B45309 — 4.48:1 on warnTint, below the 4.5 a11y bar for

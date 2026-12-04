@@ -285,7 +285,7 @@ export default function PrototypeCauseDetailScreen({ id, initialTab = "Story", i
         {canRate && <button className={styles.rateButton} type="button" onClick={() => setRatingOpen(true)}><Star size={18} weight="fill" />Rate this cause</button>}
       </section>}
 
-      <p className={styles.powered}>Powered by <Image src="/stellar.png" width={63} height={18} alt="Stellar" /></p>
+      <p className={styles.powered}>Powered by <Image src="/stellar.png" width={63} height={18} alt="Stellar" unoptimized /></p>
     </div>
 
     {layer ? createPortal(<div className={styles.actionBar}>

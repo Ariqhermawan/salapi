@@ -83,7 +83,7 @@ export function Btn({ children, type = "button", kind = "primary", size = "lg", 
     ghost: { background: "transparent", color: T.ink },
     success: { background: T.moneyIn, color: "#fff" },
     danger: { background: T.danger, color: "var(--sl-on-danger)" },
-    quiet: { background: T.actionTint, color: T.action },
+    quiet: { background: T.actionTint, color: T.actionInk },
   };
   return (
     <button type={type} className={["sl-btn", className].filter(Boolean).join(" ")} aria-busy={loading || undefined} onClick={onClick} disabled={disabled || loading} style={{ minHeight: h, padding: "10px 18px", borderRadius: T.rCtrl, border: "none", fontFamily: T.fontSans, fontWeight: 650, fontSize: fs, letterSpacing: "-0.005em", display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 8, width: full ? "100%" : "auto", cursor: disabled || loading ? "not-allowed" : "pointer", transition: "scale 150ms ease-out, background .18s, box-shadow .18s", opacity: disabled ? 0.45 : 1, ...kinds[kind], ...style }}>
@@ -214,7 +214,7 @@ export function Chip({ children, kind = "neutral", size = "md", leading }: { chi
   const map: Record<ChipKind, { bg: string; fg: string }> = {
     neutral: { bg: "var(--sl-fill)", fg: T.ink },
     success: { bg: T.moneyInTint, fg: T.moneyIn },
-    action: { bg: T.actionTint, fg: T.action },
+    action: { bg: T.actionTint, fg: T.actionInk },
     warn: { bg: T.warnTint, fg: T.warn },
   };
   return (

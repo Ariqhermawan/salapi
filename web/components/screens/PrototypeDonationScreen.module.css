@@ -82,7 +82,7 @@
 .empty { display: grid; justify-items: center; gap: 0; padding: 20px; border: 1px solid var(--sl-line); border-radius: 20px; background: var(--sl-surface); box-shadow: var(--sl-card-shadow); text-align: center; }
 .empty > img { width: 128px; height: 128px; margin-bottom: 12px; object-fit: contain; opacity: .45; }
 .exampleOnly { margin-top:24px; padding:28px 22px; }
-.exampleBadge { padding:5px 9px; border-radius:999px; background:var(--sl-tint); color:var(--sl-primary); font-size:10px; font-weight:700; letter-spacing:.04em; }
+.exampleBadge { padding:5px 9px; border-radius:999px; background:var(--sl-tint); color:var(--sl-primary-ink); font-size:10px; font-weight:700; letter-spacing:.04em; }
 .empty h2 { margin: 0; font-size: 18px; font-weight: 500; line-height: 24px; letter-spacing: -0.015em; }
 .empty p { margin: 4px 0 0; color: var(--sl-sub); font-size: 16px; line-height: 24px; }
 .empty a, .missing a { color: var(--sl-primary); font-size: 12px; font-weight: 600; }
