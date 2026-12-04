@@ -137,7 +137,7 @@ export function renderShell(viewer: AdminViewer, base: "" | "/", main: SafeHtml)
   return html`<div class="shell">
   <aside class="side">
     <a class="brand" href="${base}#overview"><img src="/icon.svg" alt="" width="30" height="30"><span>Salapi <b>Admin</b></span><em>Testnet</em></a>
-    <nav aria-label="Menu admin"><p class="group">Pantau</p><a href="${base}#overview">Ringkasan</a><a href="${base}#users">Pengguna</a><a href="/?section=cause-reports">Cause reports</a></nav>
+    <nav aria-label="Menu admin"><p class="group">Pantau</p><a href="${base}#overview">Ringkasan</a><a href="${base}#users">Pengguna</a><a href="/?section=cause-reports">Cause reports</a><a href="/?section=cause-reviews">Cause reviews</a></nav>
     <div class="side-foot"><span>Admin</span><strong class="viewer">${viewer.viewerEmail ?? "Tanpa email"}</strong><code title="${viewer.viewerId}">${viewer.viewerId.slice(0, 8)}</code><a href="${viewer.appUrl}" target="_blank" rel="noopener noreferrer">Buka Salapi ↗</a></div>
   </aside>
   <main>${main}</main>

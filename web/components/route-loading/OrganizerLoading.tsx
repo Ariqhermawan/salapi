@@ -29,6 +29,7 @@ export default function OrganizerLoading() {
           <div className={styles.lines} aria-hidden="true"><SkeletonLine width="40%" /></div>
         </div>
       </div>
+      <p className={organizer.followers} aria-hidden="true"><SkeletonLine width={96} height={20} /></p>
       <div className={styles.lines} aria-hidden="true"><SkeletonLine height={40} /></div>
     </section>
     <CatalogSkeleton part="featured" />

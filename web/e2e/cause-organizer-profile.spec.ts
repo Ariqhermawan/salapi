@@ -119,7 +119,7 @@ test("Organizer shows verified public history in the prototype layout", async ({
   await expect(panels.getByText("Rated 4.6 · 5 donor ratings")).toBeVisible();
   const reviews = page.getByRole("region", { name: "Reviews" });
   await expect(reviews.getByText("Clear receipts")).toBeVisible();
-  await expect(reviews.getByRole("link", { name: "School books delivered" })).toHaveAttribute("href", "/cause/v2-8?tab=proof");
+  await expect(reviews.getByRole("link", { name: "School books delivered" })).toHaveAttribute("href", "/cause/v2-8?tab=reviews");
 });
 
 test("Cause v2 keeps the full story and prototype share, save, and report actions", async ({ page }) => {

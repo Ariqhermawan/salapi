@@ -4,6 +4,8 @@ import { causeV2Route } from "@/lib/server/causeDeployments";
 import { getMarketPrices } from "@/lib/server/marketPrices";
 import { publicCauseV2Activity } from "@/lib/server/causeV2Activity";
 import { CAUSE_V2_ACTIVITY_EMPTY } from "@/lib/cause-v2-activity";
+import { publicCauseV2Reviews } from "@/lib/server/causeV2Reviews";
+import { CAUSE_V2_REVIEWS_UNAVAILABLE } from "@/lib/cause-v2-reviews";
 import CauseV2DetailScreen from "./CauseV2DetailScreen";
 
 function nowSeconds() {
@@ -22,7 +24,8 @@ export default async function CauseV2DetailRoute({ routeId, initialTab = "Story"
   if (!result.ok) notFound();
   // Activity streams in after the page (its section shimmers meanwhile); the rest does not wait for it.
   const activity = publicCauseV2Activity(result.contractId, result.campaign).catch(() => CAUSE_V2_ACTIVITY_EMPTY);
+  const reviews = publicCauseV2Reviews(result.contractId, result.campaign).catch(() => CAUSE_V2_REVIEWS_UNAVAILABLE);
   const [display, market] = await Promise.all([publicCauseV2Display(result.campaign, result.contractId), getMarketPrices()]);
   return <CauseV2DetailScreen display={display} routeId={route.routeId} contractId={result.contractId} campaign={result.campaign} now={nowSeconds()}
-    market={market.status === "unavailable" ? null : market} activity={activity} initialTab={initialTab} initialReport={initialReport} feedbackEntry={feedbackEntry} />;
+    market={market.status === "unavailable" ? null : market} activity={activity} reviews={reviews} initialTab={initialTab} initialReport={initialReport} feedbackEntry={feedbackEntry} />;
 }

@@ -230,6 +230,7 @@ function causePage(registry: Registry, env: Record<string, string | undefined> =
     },
     "@/lib/server/marketPrices": { async getMarketPrices() { return { status: "unavailable" }; } },
     "@/lib/server/causeV2Activity": { publicCauseV2Activity: async () => ({}) }, "@/lib/cause-v2-activity": { CAUSE_V2_ACTIVITY_EMPTY: {} },
+    "@/lib/server/causeV2Reviews": { publicCauseV2Reviews: async () => ({}) }, "@/lib/cause-v2-reviews": { CAUSE_V2_REVIEWS_UNAVAILABLE: {} },
     "@/lib/server/e2eHarness": harness(env, phase), "@/lib/server/causeDeployments": registry.causes,
     "@/components/screens/CauseV1DetailScreen": { default: () => null }, "@/components/screens/PrototypeCauseDetailScreen": { default: () => null },
     "@/components/screens/CauseV2DetailScreen": { default: Detail },
