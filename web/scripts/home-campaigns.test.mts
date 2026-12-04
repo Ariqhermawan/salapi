@@ -5,6 +5,10 @@ import {
   parseHomeRecentDonations, readHomeCausePages, readHomeListedCauses, readHomeRecentDonations, readPublicHomeCauses, type HomeCause,
   withOrganizerRatings,
 } from "../lib/home-campaigns.ts";
+import { CAUSE_CATEGORIES, causePickerCategories } from "../lib/cause-categories.ts";
+
+const ALL_CATEGORIES = ["All", "Community", "Medical", "Disaster relief", "Education", "Family", "Care & meals",
+  "Animal care", "Volunteer action", "Creator support", "Housing", "Environment", "Clean water"];
 
 const now = 2_000_000;
 const contractId = "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABSC4";
@@ -42,7 +46,7 @@ test("Home ranks recent verified donors, new causes, then closest net goal witho
   const almost = cause("2", { recentDonorCount: null, netTotal: "88123456", createdAt: "1" });
   const older = cause("1", { netTotal: "50000000", createdAt: "1" });
   const list = [trending, recent, almost, older];
-  assert.deepEqual(homePickCategories(list), ["All", "Medical", "Education"]);
+  assert.deepEqual(homePickCategories(list), ALL_CATEGORIES);
   assert.deepEqual(homeCausePicks(list, "All", String(now)).map(({ kind, cause }) => [kind, cause.id]), [
     ["trending", "4"], ["new", "3"], ["almost", "2"],
   ]);
@@ -60,7 +64,24 @@ test("Home removes expired, fully funded and future rows before offering categor
   ];
   const active = openHomeCauses({ causes, now: String(now) });
   assert.deepEqual(active.map(row => row.id), ["4"]);
-  assert.deepEqual(homePickCategories(active), ["All", "Medical"]);
+  assert.deepEqual(homePickCategories(active), ALL_CATEGORIES);
+});
+
+// Owner, 4 Dec 2026: Home's Category picker showed seven tiles (All and the six categories an open cause sat in); the
+// prototype's shows every category. Each is offered in the create wizard's order, with a cause or not; a cause filed
+// under a name the list lacks keeps its category, after the list. A category with no pick shows the empty state.
+test("Home's Category picker offers every category in the prototype's order, with causes in them or not", () => {
+  assert.deepEqual(ALL_CATEGORIES, ["All", "Community", "Medical", "Disaster relief", "Education", "Family", "Care & meals",
+    "Animal care", "Volunteer action", "Creator support", "Housing", "Environment", "Clean water"]);
+  assert.deepEqual(CAUSE_CATEGORIES, ALL_CATEGORIES.slice(1));
+  assert.deepEqual(homePickCategories([]), ALL_CATEGORIES);
+  const live = ["Medical", "Family", "Education", "Disaster relief", "Community", "Care & meals"].map((category, index) =>
+    cause(String(index + 1), { category, recentDonorCount: 1 }));
+  assert.deepEqual(homePickCategories(live), ALL_CATEGORIES, "the six live categories do not narrow or reorder the list");
+  assert.deepEqual(homePickCategories([...live, cause("9", { category: "Retired category" }), cause("10", { category: "Retired category" })]),
+    [...ALL_CATEGORIES, "Retired category"]);
+  assert.deepEqual(homeCausePicks(live, "Housing", String(now)), [], "an empty category has no pick (Home shows its empty state)");
+  assert.deepEqual(causePickerCategories(["Education", "Medical"]), CAUSE_CATEGORIES);
 });
 
 test("Home routes v2 causes to their versioned detail page and keeps v1 links stable", () => {

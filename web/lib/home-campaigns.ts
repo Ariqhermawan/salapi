@@ -1,5 +1,6 @@
 import { publicAccountPhotoUrl } from "./public-account-photo.ts";
 import { organizerRating, type RatingTotals } from "./organizer-rating.ts";
+import { causePickerCategories } from "./cause-categories.ts";
 
 /** The projection used by Home from the verified Cause catalogs. */
 export type HomePublicDonation = {
@@ -318,8 +319,10 @@ export function openHomeCauses({ causes, now }: HomeCauseCatalog): HomeCause[] {
     && BigInt(cause.netTotal) < BigInt(cause.goal));
 }
 
+/** The Category picker beside "Causes": All, then every cause category (`causePickerCategories`), not only those an
+ *  open cause sits in. A category with no pick shows "No picks in this category." */
 export function homePickCategories(causes: HomeCause[]): string[] {
-  return [...new Set(["All", ...causes.map(cause => cause.category)])];
+  return ["All", ...causePickerCategories(causes.map(cause => cause.category))];
 }
 
 function descending(a: bigint, b: bigint): number {

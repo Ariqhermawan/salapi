@@ -11,7 +11,7 @@ import { useT } from "@/components/I18nProvider";
 import { useConnectionAllowsExtras } from "@/lib/ui/useConnectionAllowsExtras";
 import AccountAvatar from "@/components/AccountAvatar";
 import OrganizerRating from "@/components/ui/OrganizerRating";
-import { ALL, browseCategories, browseCauseRows, browseStatuses, CAUSE_CATEGORIES, causeCategories, categoryPath, categorySlug, donatePicks, filterBrowseCauses } from "@/lib/donate-catalog";
+import { ALL, browseCategories, browseCauseRows, browseStatuses, CAUSE_CATEGORIES, causeCategories, causePickerCategories, categoryPath, categorySlug, donatePicks, filterBrowseCauses } from "@/lib/donate-catalog";
 import { homeCount } from "@/lib/i18n/revamp-home";
 import { causesCopy } from "@/lib/i18n/causes-catalog";
 import { causeV1DetailPath } from "@/lib/cause-v1-route";
@@ -478,12 +478,15 @@ export default function PrototypeCausesScreen({ initialSavedOnly = false, catego
   const saved = savedCauseList.ids;
   const catalog = causes ?? PROTOTYPE_CAUSES;
   const categories = browseCategories(catalog);
+  // The Category picker offers every category, as Home's does (owner, 4 Dec 2026); an empty one shows "No … causes".
+  // The rows below stay one per category that holds a cause, in the catalog's order.
+  const pickerCategories = causePickerCategories(categories);
   // Prototype Category10n: a category page exists only for a category some listed cause has. An empty
   // category, or a slug that names none, opens the Donate page (owner decision, 3 Dec 2026: as the prototype).
   const pageCategory = categorySlugParam ? categories.find(name => categorySlug(name) === categorySlugParam) : undefined;
 
   const requestedCategory = params.get("c") ?? ALL;
-  const category = pageCategory || categories.find(name => name === requestedCategory || categorySlug(name) === requestedCategory) || ALL;
+  const category = pageCategory || pickerCategories.find(name => name === requestedCategory || categorySlug(name) === requestedCategory) || ALL;
   const query = params.get("q") ?? "";
   const requestedStatus = params.get("s") ?? ALL;
   const statuses = browseStatuses(pageCategory ? filterBrowseCauses(catalog, pageCategory, ALL) : catalog);
@@ -569,7 +572,7 @@ export default function PrototypeCausesScreen({ initialSavedOnly = false, catego
 
     {(ready ? catalog.length > 0 : loading && !showGrid) && !savedOnly && !categorySlugParam && <header className={styles.collectionHead}>
       <h2>{copy("All causes")}</h2>
-      {ready && categories.length > 2 && <CategoryPicker categories={[ALL, ...categories]} value={category} copy={copy} look="chip"
+      {ready && <CategoryPicker categories={[ALL, ...pickerCategories]} value={category} copy={copy} look="chip"
         onChange={next => updateParams({ c: next === ALL ? null : next })} />}
     </header>}
     {loading && !savedOnly && !showGrid && !categorySlugParam && <CatalogSkeleton part="rows" />}

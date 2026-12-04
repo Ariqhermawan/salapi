@@ -3,13 +3,14 @@
 import Link from "next/link";
 import { RiImageLine, RiUser3Line } from "@remixicon/react";
 import type { CSSProperties } from "react";
-import { useMemo, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useT } from "@/components/I18nProvider";
 import { useMarketPrices } from "@/components/MarketPricesProvider";
 import { homeCopy } from "@/lib/i18n/revamp-home";
 import { homeCauseHref, homeTickerCauses, type HomeCause, type HomeRecentDonations } from "@/lib/home-campaigns";
 import { validateMarketPrices } from "@/lib/market-prices";
 import { causeTickerAmount } from "@/lib/ui/cause-amounts";
+import { watchLiveTicker } from "@/lib/ui/live-ticker";
 import styles from "./HomeDonationTicker.module.css";
 
 /** Prototype `initials`: the first letters of a handle's words, at most two ("@jamal_r" → "JR"). */
@@ -37,6 +38,8 @@ function TickerFace({ handle, photoUrl }: { handle: string | null; photoUrl: str
  * with none the strip is left out. A donor reads "Anonymous" with the person mark unless they opted in to show their
  * @username (then their profile photo, or their initials on the grey circle). The list is drawn
  * twice and slides by half its width, so the loop has no seam; the copy is hidden from screen readers and the keyboard.
+ * It slides at one reading speed (lib/ui/live-ticker.ts): the loop's time is that half width, measured, at 32 px a
+ * second, and measured again when the donations, their language or the strip's type size change.
  */
 export default function HomeDonationTicker({ causes, donations }: {
   causes: readonly HomeCause[];
@@ -54,16 +57,26 @@ export default function HomeDonationTicker({ causes, donations }: {
     .map(donation => ({ cause, donation, handle: donation.display.kind === "public_handle" ? donation.display.handle : null,
       photoUrl: donation.display.kind === "public_handle" ? donation.display.photoUrl ?? null : null,
       amount: causeTickerAmount(donation.amountStroops, prices) })));
+  const track = useRef<HTMLDivElement>(null);
+  const [seconds, setSeconds] = useState<number | null>(null);
+  // Before the first paint, and again for other donations or another language; the observer catches the rest.
+  const shown = items.map(({ cause, donation, amount }) => `${cause.id}:${donation.id}:${amount.text}`).join(",");
+  useLayoutEffect(() => {
+    const element = track.current;
+    if (!element) return;
+    return watchLiveTicker(element, setSeconds);
+  }, [shown, locale]);
   if (!items.length) return null;
 
-  const style = { "--live-time": `${Math.max(12, items.length * 4)}s` } as CSSProperties;
+  // Until it is measured the stylesheet's own time stands; the strip is drawn on the client, so that is never seen.
+  const style = seconds === null ? undefined : { "--live-time": `${seconds}s` } as CSSProperties;
   return <div className={styles.row} role="group" aria-label={copy("Live donations")} data-live-ticker="" data-testid="home-donation-ticker">
     <span className={styles.tag} aria-hidden="true">
       <span className={styles.dot} />
       <span className={styles.word}>{copy("Live")}</span>
     </span>
     <div className={styles.window}>
-      <div className={styles.track} style={style}>
+      <div ref={track} className={styles.track} style={style} data-live-track="">
         {[...items, ...items].map(({ cause, donation, handle, photoUrl, amount }, index) => {
           const repeat = index >= items.length;
           return <Link prefetch={false} key={`${cause.id}:${donation.id}:${index}`} className={styles.item} href={homeCauseHref(cause.id)}
