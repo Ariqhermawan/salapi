@@ -5,7 +5,9 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import Image from "next/image";
 import Link from "next/link";
 import { CheckCircle, FileText, Flag, GridFour, ImageSquare, Info, ListBullets, Star } from "@phosphor-icons/react";
+import { RiGroupLine } from "@remixicon/react";
 import { causeV1SignedInState } from "@/app/cause-v1-actions";
+import { readOrganizerFollow, setOrganizerFollowing } from "@/app/organizer-follow-actions";
 import AccountAvatar from "@/components/AccountAvatar";
 import OrganizerRating from "@/components/ui/OrganizerRating";
 import { Btn, PoweredByStellar } from "@/components/ui/kit";
@@ -20,7 +22,9 @@ import { usePublicCauseOrganizer } from "@/lib/ui/usePublicCauseOrganizer";
 import { readPublicCampaigns } from "@/lib/ui/public-read";
 import { useGoBack } from "@/lib/ui/useGoBack";
 import { causeV1DetailPath, causeV1DonationPath } from "@/lib/cause-v1-route";
-import type { OrganizerCause } from "@/lib/cause-organizer";
+import type { OrganizerCause, OrganizerReview } from "@/lib/cause-organizer";
+import { clearLegacyOrganizerFollow, legacyFollowOffer, readLegacyOrganizerFollow, type OrganizerFollowCode,
+  type OrganizerFollowRead } from "@/lib/organizer-follows";
 import type { Campaign } from "@/lib/campaign";
 import { d4CampaignStatus } from "@/lib/campaign-discovery";
 import { causeBrowseStatus } from "@/lib/donate-catalog";
@@ -48,6 +52,11 @@ const tabs = [{ key: "", label: "Running" }, { key: "completed", label: "Complet
 // The D4 archive is read a page of 10 at a time; this organizer's legacy causes are gathered from up to 10 pages
 // in the background, so there is no "Load older causes" control (the source has none).
 const LEGACY_PAGES = 10;
+const FOLLOW_TOAST: Partial<Record<OrganizerFollowCode, OrganizerProfilePhrase>> = {
+  rate_limited: "Too many follow changes. Try again in a few minutes.", limit: "You can follow up to 500 organizers.",
+};
+/** Browser storage, or null where the browser blocks it (the old per-device follow flag lives there). */
+const localStore = () => { try { return window.localStorage; } catch { return null; } };
 const SAVE_TOAST: Partial<Record<SavedCauseToggle, OrganizerProfilePhrase>> = {
   saved: "Saved. It is in You, Saved causes", removed: "Removed from saved",
   error: "Saved causes could not be updated. Try again.", unverified: "Verify your account email to save causes.",
@@ -193,7 +202,12 @@ export default function OrganizerProfileScreen({ handle, address, preview = fals
   const [legacyLoading, setLegacyLoading] = useState(false);
   const [legacyError, setLegacyError] = useState(false);
   const [shown, setShown] = useState(0);
-  const [following, setFollowing] = useState(false);
+  // Follows belong to the signed-in account (organizer_follows); the profile shows only the count. The preview has
+  // no account behind it, so its Follow changes the button and nothing else.
+  const [followRead, setFollowRead] = useState<{ wallet: string; state: OrganizerFollowRead } | null>(null);
+  const [previewFollowing, setPreviewFollowing] = useState(false);
+  const [followBusy, setFollowBusy] = useState(false);
+  const [legacyOffer, setLegacyOffer] = useState(false);
   const [report, setReport] = useState<{ layer: HTMLElement; causeId: string } | null>(null);
   const [reportChecking, setReportChecking] = useState(false);
   const [reportError, setReportError] = useState("");
@@ -204,7 +218,6 @@ export default function OrganizerProfileScreen({ handle, address, preview = fals
   const list = params.get("view") === "list";
   const returnToReport = params.get("report") === "1";
   const totalOpen = params.get("total") === "open";
-  const followKey = `salapi.organizer.follow.${handle}`;
 
   const loadLegacy = useCallback(async (signal?: AbortSignal) => {
     if (!address || preview) return;
@@ -239,16 +252,27 @@ export default function OrganizerProfileScreen({ handle, address, preview = fals
     return () => { window.clearTimeout(timer); controller.abort(); };
   }, [loadLegacy]);
 
+  // The follower count and the viewer's own follow. A follow saved only on this device by the old toggle is offered
+  // once to a signed-in visitor who does not follow yet, never turned into a follow by itself; either answer clears
+  // it, and a guest keeps it until they sign in.
   useEffect(() => {
-    const timer = window.setTimeout(() => {
-      try {
-        setFollowing(localStorage.getItem(followKey) === "1");
-      } catch { /* Following is available until the page closes. */ }
-    }, 0);
-    return () => window.clearTimeout(timer);
-  }, [followKey]);
+    if (!address || preview) return;
+    let cancelled = false;
+    void readOrganizerFollow(address).catch((): OrganizerFollowRead => ({ ok: false, code: "unavailable", error: "" })).then(state => {
+      if (cancelled) return;
+      setFollowRead({ wallet: address, state });
+      const step = legacyFollowOffer(state, readLegacyOrganizerFollow(localStore(), handle));
+      if (step === "offer") setLegacyOffer(true);
+      else if (step === "clear") clearLegacyOrganizerFollow(localStore(), handle);
+    });
+    return () => { cancelled = true; };
+  }, [address, preview, handle]);
 
   const rating = preview ? sampleOrganizerRating(`@${handle}`) : organizer?.rating;
+  const follow = followRead && followRead.wallet === address ? followRead.state : null;
+  const followers = follow?.ok ? follow.followers : null;
+  const following = preview ? previewFollowing : follow?.ok === true && follow.following;
+  const ownProfile = follow?.ok === true && follow.viewer === "self";
   const profile = organizer?.profile;
   const quote = validateMarketPrices(prices);
   const quoted = quote.status === "unavailable" ? null : quote;
@@ -266,8 +290,17 @@ export default function OrganizerProfileScreen({ handle, address, preview = fals
     const figure = preview ? previewAmount(stroops) : amount(stroops, quoted);
     return <>{figure.text}{figure.estimate && <span className="sr-only">, {c("market estimate")}</span>}</>;
   };
-  const ratedCauses = profile?.causes.filter(cause => cause.version === "v2" && cause.ratings.count > 0) ?? [];
-  const reviewCount = (profile?.reviews?.length ?? 0) + ratedCauses.length;
+  // Cause v2: one row per app-confirmed rating, with its comment (lib/cause-v2-reviews.ts). A rated cause with no
+  // such row, or every rated cause when the rows cannot be read, keeps its on-chain summary line.
+  const v2Reviews: OrganizerReview[] | null = profile && Array.isArray(profile.v2Reviews) ? profile.v2Reviews : null;
+  const ratedCauses = profile?.causes.filter(cause => cause.version === "v2" && cause.ratings.count > 0
+    && !v2Reviews?.some(review => review.causeId === cause.id)) ?? [];
+  const writtenReviews = [...(profile?.reviews ?? []).map(review => ({ review, version: "v1" as const })),
+    ...(v2Reviews ?? []).map(review => ({ review, version: "v2" as const }))]
+    .sort((a, b) => b.review.createdAt.localeCompare(a.review.createdAt));
+  const reviewCount = writtenReviews.length + ratedCauses.length;
+  const reviewTitle = ({ review, version }: { review: OrganizerReview; version: "v1" | "v2" }) =>
+    profile?.causes.find(cause => cause.version === version && cause.id === review.causeId)?.title;
   const hasData = preview || Boolean(profile) || legacy.length > 0;
   const loading = Boolean(address) && organizer === null;
   const tally = { "": running.length, completed: completed.length, trust: 0 };
@@ -318,14 +351,37 @@ export default function OrganizerProfileScreen({ handle, address, preview = fals
     setOption("tab", next);
   }
 
-  function follow() {
-    const next = !following;
-    setFollowing(next);
-    toast(next ? c("Following @{handle} on this device", { handle }) : c("Unfollowed"));
+  function goSignIn() {
+    router.push(`/signin?next=${encodeURIComponent(`${pathname}${window.location.search}`)}`);
+  }
+
+  function answerLegacyOffer() {
+    setLegacyOffer(false);
+    clearLegacyOrganizerFollow(localStore(), handle);
+  }
+
+  /** Follow or unfollow as the signed-in account; a guest goes to sign-in and comes back to this profile. */
+  async function toggleFollow(next = !following) {
+    if (preview) {
+      setPreviewFollowing(next);
+      toast(next ? c("Following @{handle}", { handle }) : c("Unfollowed"));
+      return;
+    }
+    if (!address || followBusy) return;
+    if (follow?.ok && follow.viewer === "guest") return goSignIn();
+    setFollowBusy(true);
     try {
-      if (next) localStorage.setItem(followKey, "1");
-      else localStorage.removeItem(followKey);
-    } catch { /* Following still applies for this visit. */ }
+      const result = await setOrganizerFollowing(address, next);
+      if (result.ok) {
+        setFollowRead({ wallet: address, state: { ok: true, followers: result.followers, viewer: "account", following: result.following } });
+        answerLegacyOffer();
+        toast(result.following ? c("Following @{handle}", { handle }) : c("Unfollowed"));
+      } else if (result.code === "guest") goSignIn();
+      else if (result.code === "self" && follow?.ok) setFollowRead({ wallet: address, state: { ...follow, viewer: "self", following: false } });
+      else toast(c(FOLLOW_TOAST[result.code] ?? "Following could not be updated. Try again."));
+    } catch {
+      toast(c("Following could not be updated. Try again."));
+    } finally { setFollowBusy(false); }
   }
 
   /** Bookmarks belong to the signed-in account (useSavedCauses); a guest's tap goes to sign-in and comes back. */
@@ -377,12 +433,24 @@ export default function OrganizerProfileScreen({ handle, address, preview = fals
           {address && <a className={styles.walletLink} href={`https://stellar.expert/explorer/testnet/account/${address}`} target="_blank" rel="noreferrer">{c("View organizer wallet")}</a>}
         </div>
       </div>
+      {!preview && address && (followers !== null
+        ? <p className={styles.followers} data-testid="organizer-followers"><RiGroupLine size={16} aria-hidden="true" />
+          {c(followers === 1 ? "1 follower" : "{count} followers", { count: followers.toLocaleString("en-US") })}</p>
+        : follow === null ? <p className={styles.followers}><SkeletonLine width={96} height={20} /></p> : null)}
       <div className={styles.actions}>
-        <button type="button" className={styles.follow} aria-pressed={following} onClick={follow}>{following ? c("Following") : c("Follow")}</button>
+        {!ownProfile && <button type="button" className={styles.follow} aria-pressed={following} aria-busy={followBusy || undefined}
+          disabled={followBusy} onClick={() => void toggleFollow()}>{following ? c("Following") : c("Follow")}</button>}
         {current?.donate && <Link className={styles.donate} href={current.donate}>{c("Donate")}</Link>}
         {reportId && address && <button type="button" className={styles.flag} aria-label={c("Report this organizer")} aria-haspopup="dialog"
           aria-busy={reportChecking} disabled={reportChecking} onClick={() => void openReport(reportId)}><Flag size={18} aria-hidden="true" /></button>}
       </div>
+      {legacyOffer && !following && <div className={styles.followOffer} role="status">
+        <p>{c("You followed @{handle} on this device before. Follow with your Salapi account?", { handle })}</p>
+        <div>
+          <button type="button" disabled={followBusy} onClick={() => void toggleFollow(true)}>{c("Follow")}</button>
+          <button type="button" disabled={followBusy} onClick={answerLegacyOffer}>{c("No thanks")}</button>
+        </div>
+      </div>}
       {reportError && <p role="alert" className={styles.notice}>{reportError}</p>}
       <dl className={styles.figures}>
         <div className={styles.leadFigure}>
@@ -465,10 +533,10 @@ export default function OrganizerProfileScreen({ handle, address, preview = fals
       <section className={styles.reviews} aria-label={c("Reviews")}>
         <h2>{reviewCount ? c("Reviews · {count}", { count: reviewCount }) : c("Reviews")}</h2>
         <div className={styles.reviewCard}>
-          {profile?.reviews?.map(review => <article key={review.id}>
-            <header><strong>{review.by}</strong><OrganizerRating figure={String(review.stars)} /></header>
-            {review.text && <p>{review.text}</p>}
-            <Link href={causeV1DetailPath(review.causeId, { tab: "reviews" })}>{profile.causes.find(cause => cause.version === "v1" && cause.id === review.causeId)?.title}</Link>
+          {writtenReviews.map(item => <article key={`${item.version}-${item.review.id}`}>
+            <header><strong>{item.review.by === "Anonymous" ? c("Anonymous") : item.review.by}</strong><OrganizerRating figure={String(item.review.stars)} /></header>
+            {item.review.text && <p>{item.review.text}</p>}
+            <Link href={item.version === "v1" ? causeV1DetailPath(item.review.causeId, { tab: "reviews" }) : `/cause/v2-${item.review.causeId}?tab=reviews`}>{reviewTitle(item)}</Link>
           </article>)}
           {profile?.reviews === null && <p>{c("Written reviews are temporarily unavailable.")}</p>}
           {ratedCauses.map(cause => <article key={cause.id}>

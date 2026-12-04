@@ -11,6 +11,8 @@ import { hostHeaderName, isAdminHost } from "@/lib/admin-host";
 import { ADMIN_PAGE_SIZE, filterUsers, markTeam, parseAdminIds, parseAdminQuery } from "@/lib/admin-users";
 import { renderAdminDocument, renderAdminGate, renderAdminPanel } from "@/lib/admin-view";
 import { renderCauseReportsInbox, type AdminCauseReport } from "@/lib/admin-cause-reports-view";
+import { renderCauseReviewsQueue } from "@/lib/admin-cause-reviews-view";
+import { listCauseV2ReviewsForModerators, setCauseV2ReviewHidden } from "@/lib/server/causeV2Reviews";
 import { isCauseReportStatus, isReportUuid } from "@/lib/cause-reports";
 import { getCauseReportForModerators, listCauseReportsForModerators, signedCauseReportEvidence, transitionCauseReport } from "@/lib/server/causeReports";
 import { readRequestBodyUpTo } from "@/lib/server/readRequestBodyUpTo";
@@ -37,6 +39,15 @@ export async function GET(request: Request): Promise<Response> {
   const params = new URL(request.url).searchParams;
   const query = parseAdminQuery(params);
   try {
+    if (params.get("section") === "cause-reviews") {
+      // Written Cause v2 reviews: hide (or show again) one at a time. Hiding only sets a flag the app never renders.
+      const viewer = { viewerId: access.userId, viewerEmail: access.email, appUrl: APP_URL };
+      const notice = params.get("notice");
+      const result = await listCauseV2ReviewsForModerators(50);
+      return new Response(renderAdminDocument("Cause reviews · Salapi Admin", renderCauseReviewsQueue(viewer, {
+        reviews: result.ok ? result.reviews : [], error: !result.ok, notice: notice === "updated" || notice === "unavailable" ? notice : undefined,
+      })), { status: result.ok ? 200 : 503, headers: HEADERS });
+    }
     if (params.get("section") === "cause-reports") {
       const viewer = { viewerId: access.userId, viewerEmail: access.email, appUrl: APP_URL };
       const rawStatus = params.get("status");
@@ -139,7 +150,8 @@ export async function POST(request: Request): Promise<Response> {
   const origin = request.headers.get("origin");
   const contentType = request.headers.get("content-type")?.split(";")[0].trim().toLowerCase();
   const length = Number(request.headers.get("content-length") ?? 0);
-  if (origin !== requestUrl.origin || requestUrl.searchParams.get("section") !== "cause-reports"
+  const section = requestUrl.searchParams.get("section");
+  if (origin !== requestUrl.origin || (section !== "cause-reports" && section !== "cause-reviews")
     || contentType !== "application/x-www-form-urlencoded" || !Number.isSafeInteger(length) || length > 4096)
     return new Response("Bad Request", { status: 400, headers: HEADERS });
 
@@ -149,6 +161,20 @@ export async function POST(request: Request): Promise<Response> {
     if (!body) return new Response("Bad Request", { status: 400, headers: HEADERS });
     fields = new URLSearchParams(new TextDecoder("utf-8", { fatal: true }).decode(body));
   } catch { return new Response("Bad Request", { status: 400, headers: HEADERS }); }
+  if (section === "cause-reviews") {
+    const back = (notice: "updated" | "unavailable") => {
+      const target = new URL("/", requestUrl);
+      target.searchParams.set("section", "cause-reviews");
+      target.searchParams.set("notice", notice);
+      return new Response(null, { status: 303, headers: { ...HEADERS, Location: target.href } });
+    };
+    const reviewIds = fields.getAll("reviewId"), hidden = fields.getAll("hidden");
+    if ([...fields.keys()].some(key => key !== "reviewId" && key !== "hidden") || reviewIds.length !== 1 || hidden.length !== 1
+      || !isReportUuid(reviewIds[0]) || (hidden[0] !== "1" && hidden[0] !== "0")) return back("unavailable");
+    const result = await setCauseV2ReviewHidden({ reviewId: reviewIds[0], hidden: hidden[0] === "1", actorId: access.userId });
+    return back(result.ok ? "updated" : "unavailable");
+  }
+
   const reportIds = fields.getAll("reportId"), expectedStatuses = fields.getAll("expectedStatus"), statuses = fields.getAll("status");
   if ([...fields.keys()].some(key => !["reportId", "expectedStatus", "status"].includes(key))
     || reportIds.length !== 1 || expectedStatuses.length !== 1 || statuses.length !== 1

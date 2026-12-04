@@ -203,6 +203,11 @@ a.organizer:active { scale: 0.98; }
 .rtStars > button[data-on="true"] { color: #f5a524; }
 .rtStars > button:active:not(:disabled) { scale: 0.96; }
 .rtWord { margin: 8px 0 12px; font: 500 16px/24px var(--font-sans); text-align: center; }
+/* Prototype .textarea.rt-text: the optional comment under the stars, 88px tall, 16/24. */
+.rtText { box-sizing: border-box; display: block; width: 100%; height: 88px; padding: 10px 12px; border: 1px solid var(--sl-line); border-radius: 10px; background: var(--sl-surface); color: var(--sl-ink); font: 400 16px/24px var(--font-sans); letter-spacing: -0.011em; resize: none; }
+.rtText::placeholder { color: var(--sl-sub); }
+.rtText:disabled { opacity: 0.6; }
+.rtHint { margin: 6px 0 0; color: var(--sl-sub); font: 400 12px/16px var(--font-sans); }
 .error { margin: 8px 0 0; color: var(--sl-warning-base); font: 400 14px/20px var(--font-sans); text-align: center; }
 
 /* ---- Photo gallery (prototype Gallery) ---- */

@@ -10,6 +10,7 @@ import { projectCauseV2CatalogCause, verifiedCauseDeployment } from "@/lib/serve
 import { pinnedCauseDeployments, type CauseDeployment } from "@/lib/server/causeDeployments";
 import { readPublishedOrganizerCauses } from "@/lib/server/causeV1Drafts";
 import { readOrganizerV1Reviews } from "@/lib/server/causeV1RatingReviews";
+import { readOrganizerV2Reviews } from "@/lib/server/causeV2Reviews";
 import { readPublicAccountPhotos } from "@/lib/server/publicAccountPhoto";
 import { CONTRACTS, readContract, sc } from "@/lib/server/stellar";
 
@@ -95,8 +96,14 @@ async function readProfile(wallet: string) {
   const causes = verified.flatMap(result => result.causes)
     .sort((a, b) => BigInt(a.createdAt) > BigInt(b.createdAt) ? -1 : BigInt(a.createdAt) < BigInt(b.createdAt) ? 1 : 0);
   const now = verified.reduce((latest, result) => result.now > latest ? result.now : latest, 0n);
-  const reviews = await readOrganizerV1Reviews(causes.filter(cause => cause.version === "v1" && cause.ratings.count).map(cause => cause.id));
-  return { causes, now: now.toString(), reviews, partial };
+  const rated = (version: OrganizerCause["version"]) => causes.filter(cause => cause.version === version && cause.ratings.count).map(cause => cause.id);
+  // v2 rows read the deployment the "v2" causes were verified on; a failed read is null (the profile keeps the totals).
+  const v2ContractId = deployments.find(deployment => deployment.key === "v2")?.contractId ?? null;
+  const [reviews, v2Reviews] = await Promise.all([
+    readOrganizerV1Reviews(rated("v1")),
+    readOrganizerV2Reviews(v2ContractId, rated("v2")).catch(() => null),
+  ]);
+  return { causes, now: now.toString(), reviews, v2Reviews, partial };
 }
 
 async function readOrganizer(wallet: string): Promise<PublicCauseOrganizer> {

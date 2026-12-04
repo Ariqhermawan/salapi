@@ -14,7 +14,7 @@ function harness(rowCount = 1, failFirstRead = false, handle: unknown = "registe
   options: { failVerify?: "v1" | "v2" | "both"; pinned?: { v1?: string | null; v2?: string | null } } = {}) {
   let release: () => void;
   const gate = new Promise<void>(resolve => { release = resolve; });
-  const count = { username: 0, campaign: 0, publications: 0, verify: 0 };
+  const count = { username: 0, campaign: 0, publications: 0, verify: 0, v2Reviews: [] as [string | null, string[]][] };
   const projectCatalog = (value: { id: string; metadataHash: string; stages: { ratingsCount: number; ratingsSum: number }[] },
     row: { metadataHash: string }) => value.metadataHash === row.metadataHash
     ? { id: value.id, createdAt: "1800000000", ratings: value.stages.reduce((totals, stage) => ({
@@ -39,6 +39,11 @@ function harness(rowCount = 1, failFirstRead = false, handle: unknown = "registe
     // Every pinned deployment is read; an unpinned one is skipped (lib/server/causeDeployments.ts).
     "@/lib/server/causeDeployments": causeDeploymentsStub({ v1: "v1", v2: "v2", tokenXlmSac: "token", ...options.pinned }),
     "@/lib/server/causeV1RatingReviews": { readOrganizerV1Reviews: async () => [] },
+    // Cause v2 review rows read the deployment the v2 causes were verified on, only for rated causes.
+    "@/lib/server/causeV2Reviews": { readOrganizerV2Reviews: async (contractId: string | null, causeIds: string[]) => {
+      count.v2Reviews.push([contractId, [...causeIds]]);
+      return causeIds.map(causeId => ({ id: "f".repeat(64), causeId, by: "Anonymous", stars: 4, text: "", stage: 1, createdAt: "2026-12-04T00:00:00.000Z" }));
+    } },
     "@/lib/server/publicAccountPhoto": { readPublicAccountPhotos: async (wallets: string[]) => ({ complete: true,
       photos: new Map(wallets.filter(wallet => wallet === "wallet-0").map(wallet => [wallet, `/api/public/account-photo/${wallet}?v=fixture`])) }) },
     "@/lib/server/causeV1Drafts": {
@@ -90,6 +95,12 @@ test("organizer ratings coalesce and cache lookups with a bounded distinct-walle
   assert.equal(result.profile?.causes.length, 2);
   assert.equal(result.profile?.now, "1800000000");
   assert.equal(count.publications, 8);
+  // Cause v2 review rows come from the v2 deployment, for the rated v2 causes only, beside the v1 written reviews.
+  assert.deepEqual(count.v2Reviews.find(([, ids]) => ids.length), ["v2", ["1"]]);
+  assert.deepEqual(JSON.parse(JSON.stringify(result.profile?.v2Reviews)), [
+    { id: "f".repeat(64), causeId: "1", by: "Anonymous", stars: 4, text: "", stage: 1, createdAt: "2026-12-04T00:00:00.000Z" },
+  ]);
+  assert.deepEqual(JSON.parse(JSON.stringify(result.profile?.reviews)), []);
 });
 
 test("history above the combined cap stays usable but withholds the overall rating", async () => {
