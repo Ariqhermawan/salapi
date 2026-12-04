@@ -102,8 +102,24 @@ is a new deployment and a new code change through this same process (design R18)
 | State at deploy | `paused: true`, balance 0, `next_id` 1; unpaused later by two guardians (runbook §3.5, after PR-10) | `NextId` 1 (no cause yet) |
 
 The constructor arguments above were also read back from both deploy transactions on Horizon (the cause's `vault`,
-`token` and `salapi` decode to the values shown). The WASM code entries live until ledgers 6,540,682 (vault) and
-6,532,958 (cause), about 31 Dec 2026; extend them before then if another instance is ever needed.
+`token` and `salapi` decode to the values shown).
+
+**Storage lifetimes (TTL).** At deploy the two instances were live only until ledgers 6,190,801 (vault) and 6,190,811
+(cause), about 11 Dec 2026, and the WASM code entries until 6,540,682 and 6,532,958. On 4 Dec 2026 the lead extended
+all four with `stellar contract extend --ledgers-to-extend 500000` (source `salapi-usdc-deployer-20261204`; it pays the
+fee only and gets no privilege):
+
+| Entry | Live until ledger | Extend transaction |
+|---|---|---|
+| Disaster Vault v4 · USDC instance `CCYTNW…LIU75` | 6575455 | `0093a27bfc1f3e97a3b8e1e8387485a6ed20b85aceb023ab420ea8c174c5c7f0` |
+| Cause v2 · USDC instance `CAJB74…TLBH` | 6575456 | `97cf84754e1cc0282f4caf67a7e7ce5c069b662022855f350bf33ae3dd08da29` |
+| Vault v4 WASM `001feb5e…8f74` | 6575457 | `90d86577c13391678ac7b3ee5ede0cdbada700d747d5080f006f6007197f70c4` |
+| Cause v2 WASM `5ac646be…d851` | 6575458 | `eb52e008ff7331c1f6d445a214d87aacf0ecf9d9c28ca373211ecc44606e0127` |
+
+A read-only read-back at ledger 6075491 (2026-12-04T16:18:22Z) shows exactly these four values (27 PASS · 0 FAIL).
+That is about 500,000 ledgers, roughly 28–34 days depending on ledger close time, so early January 2027. **The lead
+extends them again before then.** An archived instance would stop every read and write of the USDC cause and vault
+until it is restored.
 
 Read-back for PR-06, before pinning (read-only: simulation, `getLedgerEntries` and Horizon GETs; nothing signed):
 

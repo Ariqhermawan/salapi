@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { StrKey } from "@stellar/stellar-sdk";
+import { Asset, Networks, StrKey } from "@stellar/stellar-sdk";
+import { USDC_TESTNET_ISSUER, USDC_TESTNET_SAC } from "../lib/wallet-activity.ts";
 import { CAUSE_V2_WASM_HASH, USDC_SAC, VAULT_V4_WASM_HASH } from "./usdc-deploy-args.mts";
 import { IDS, loadRegistry, pinnedRegistry, pinnedUsdcIds, source } from "./usdc-registry-fixture.mts";
 
@@ -73,6 +74,14 @@ test("registry pairing: v3's 1% fee funds usdc-v4, both on the USDC SAC; v2 stay
   assert.equal(registry.causes.causeV2DeploymentByContract(CAUSE)?.key, "v3", "confirm and reconcile resolve a v3 intent [C1]");
   assert.deepEqual(Array.from(registry.causes.pinnedCauseV2ContractIds()), [IDS.v2, CAUSE]);
   assert.equal(registry.vaults.vaultDeploymentByContract(VAULT)?.key, "usdc-v4");
+  // The app's own USDC SAC (the literal CONTRACTS.tokenUsdcSac re-exports), not the fixture compared with itself:
+  // Circle's Testnet USDC, recomputed from its issuer, and the token both USDC entries above were read with.
+  const derived = new Asset("USDC", USDC_TESTNET_ISSUER).contractId(Networks.TESTNET);
+  assert.equal(USDC_TESTNET_ISSUER, "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5");
+  assert.equal(USDC_TESTNET_SAC, "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA");
+  assert.equal(derived, USDC_TESTNET_SAC);
+  assert.equal(v3.tokenSac, USDC_TESTNET_SAC);
+  assert.equal(usdcVault?.tokenSac, USDC_TESTNET_SAC);
   assert.equal(registry.vaults.vaultDeploymentForAction("usdc-v4").contractId, VAULT, "guardians can name it explicitly (runbook §3.5)");
 });
 
@@ -117,4 +126,11 @@ test("docs/operations/deployments.md records the deploy evidence for both pins",
   assert.match(section, /Summary: 27 PASS · 0 FAIL · 0 WARN · 5 INFO/);
   assert.doesNotMatch(section, /FAIL {2}/, "no failed check");
   assert.doesNotMatch(section, /\(fill in\)|template, not deployed/);
+  // Storage lifetimes: the extension the lead made on 4 Dec 2026, and the note to extend again before they run out.
+  for (const [ledger, tx] of [["6575455", "0093a27bfc1f3e97a3b8e1e8387485a6ed20b85aceb023ab420ea8c174c5c7f0"],
+    ["6575456", "97cf84754e1cc0282f4caf67a7e7ce5c069b662022855f350bf33ae3dd08da29"],
+    ["6575457", "90d86577c13391678ac7b3ee5ede0cdbada700d747d5080f006f6007197f70c4"],
+    ["6575458", "eb52e008ff7331c1f6d445a214d87aacf0ecf9d9c28ca373211ecc44606e0127"]])
+    assert.match(section, new RegExp(`\\| ${ledger} \\| \`${tx}\` \\|`), ledger);
+  assert.match(section, /The lead\s+extends them again before then\./);
 });

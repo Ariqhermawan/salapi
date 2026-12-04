@@ -465,3 +465,48 @@ test("no write path selects the USDC deployment while SALAPI_USDC_ROLLOUT is uns
   // Create and publish stay bound to the Cause v2 id until PR-08 (DEFERRED_TO_PR08 above).
   assert.match(source("../app/cause-v1-actions.ts"), /return causeV1ConfirmPublish\(intentId, causeCampaignV2Id\(\)\);/);
 });
+
+test("DESIGN §1.3: a new draft write is accepted only for the deployment this account creates on (never a client-named USDC id)", async () => {
+  const ownerIdOther = "22222222-2222-4222-8222-222222222222";
+  const run = (registry: Registry) => {
+    const writes: Array<[string, unknown]> = [];
+    const drafts = new Proxy({
+      saveCauseV1Draft: async (_owner: unknown, _draft: unknown, _form: unknown, contractId: unknown) => { writes.push(["save", contractId]); return { ok: true }; },
+      createCauseV1UploadTickets: async (...args: unknown[]) => { writes.push(["tickets", args[5]]); return { ok: true }; },
+    } as Record<string, unknown>, { get: (target, key) => typeof key === "string" && key in target ? target[key] : () => { throw new Error(`Unexpected drafts.${String(key)}`); } });
+    const exports = {} as Record<string, (...args: unknown[]) => Promise<Record<string, unknown>>>;
+    runInNewContext(transpiled("../app/cause-v1-actions.ts"), { exports, Buffer, URL, Error,
+      process: { env: { ...registry.env, NEXT_PUBLIC_SITE_URL: "https://salapi.app" } },
+      require(name: string) {
+        if (name === "node:crypto") return crypto;
+        if (name === "@stellar/stellar-sdk") return sdk;
+        if (name === "@/lib/server/causeDeployments") return registry.causes;
+        if (name === "@/lib/server/causeV1Drafts") return drafts;
+        return strict(name, {});
+      } });
+    return { api: exports, writes };
+  };
+  const pinned = () => loadRegistry({ pin: { v3: IDS.v3, usdcVault: IDS.usdcVault } });
+  // Rollout off: Cause v2 only. The USDC contract, Cause v1 (also the default), an unknown id: refused, nothing written.
+  for (const contractId of [IDS.v3, IDS.v1, undefined, sdk.StrKey.encodeContract(Buffer.alloc(32, 77)), ""]) {
+    const off = run(pinned());
+    const saved = await off.api.causeV1SaveDraft(ownerId, null, {}, contractId);
+    const tickets = await off.api.causeV1CreateUploadTickets(ownerId, "d", [], [], true, contractId);
+    for (const result of [saved, tickets]) assert.match(String(result.error), /Cause deployment is not configured\./, String(contractId));
+    assert.deepEqual(off.writes, [], String(contractId));
+  }
+  const today = run(pinned());
+  await today.api.causeV1SaveDraft(ownerId, null, {}, IDS.v2);
+  await today.api.causeV1CreateUploadTickets(ownerId, "d", [], [], true, IDS.v2);
+  assert.deepEqual(today.writes, [["save", IDS.v2], ["tickets", IDS.v2]], "a Cause v2 draft is written as before");
+  // A preview owner creates on v3, so v2 is refused for them while everyone else keeps v2.
+  const preview = () => loadRegistry({ pin: { v3: IDS.v3, usdcVault: IDS.usdcVault }, env: { SALAPI_USDC_ROLLOUT: "preview", SALAPI_USDC_ROLLOUT_OWNERS: ownerId } });
+  const owner = run(preview());
+  assert.match(String((await owner.api.causeV1SaveDraft(ownerId, null, {}, IDS.v2)).error), /Cause deployment is not configured\./);
+  await owner.api.causeV1SaveDraft(ownerId, null, {}, IDS.v3);
+  assert.deepEqual(owner.writes, [["save", IDS.v3]]);
+  const other = run(preview());
+  assert.match(String((await other.api.causeV1SaveDraft(ownerIdOther, null, {}, IDS.v3)).error), /Cause deployment is not configured\./);
+  await other.api.causeV1SaveDraft(ownerIdOther, null, {}, IDS.v2);
+  assert.deepEqual(other.writes, [["save", IDS.v2]]);
+});

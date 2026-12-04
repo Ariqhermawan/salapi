@@ -397,6 +397,7 @@ test("Create reads the signed-in wallet's registered username and refuses a diff
       formData: { payout: "meis_family", fundingDeadline: new Date((now + 2 * 86_400) * 1_000).toISOString() } }) },
     "@/lib/server/causeV1Operations": {},
     "@/lib/server/causeCampaignV1": { publicCauseV1PublishedDetail: async () => null },
+    "@/lib/server/causeDeployments": { currentCauseDeployment: () => ({ key: "v2", contractId: "CD6BAEMDNX7DMIGPSVMQTRXB6UHP45JG7BIICBK73P75QESBW6D5TPIA" }) },
   });
   const session = await api.causeV1Session();
   assert.ok(session.ok); assert.equal(session.username, "real_owner");
