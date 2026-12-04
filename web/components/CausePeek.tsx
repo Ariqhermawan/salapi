@@ -77,8 +77,9 @@ function Sheet({ kind, causes, start, now, visible, onClose, onMove, returnFocus
   const cause = causes[Math.min(at, count - 1)];
   // The organizers' profile photos, read when the peek opens (never on Home's first load).
   const photos = usePublicAccountPhotos(causes.map(item => item.organizer?.wallet));
-  // Their ratings as their profile computes them (finished causes included), read when the peek opens [C1].
-  const ratings = usePublicOrganizerRatings(causes.map(item => item.organizer?.wallet));
+  // Their ratings as their profile computes them (finished causes included), read when the peek opens, the cause in
+  // view first [C1].
+  const ratings = usePublicOrganizerRatings(causes.map(item => item.organizer?.wallet), cause?.organizer?.wallet);
   const focusBack = useRef(returnFocus);
   useEffect(() => { focusBack.current = returnFocus; }, [returnFocus]);
 

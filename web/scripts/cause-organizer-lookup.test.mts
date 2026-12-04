@@ -42,7 +42,7 @@ function harness(rowCount = 1, failFirstRead = false, handle: unknown = "registe
     // Cause v2 review rows read the deployment the v2 causes were verified on, only for rated causes.
     "@/lib/server/causeV2Reviews": { readOrganizerV2Reviews: async (contractId: string | null, causeIds: string[]) => {
       count.v2Reviews.push([contractId, [...causeIds]]);
-      return causeIds.map(causeId => ({ id: "f".repeat(64), causeId, by: "Anonymous", stars: 4, text: "", stage: 1, createdAt: "2026-12-04T00:00:00.000Z" }));
+      return causeIds.map(causeId => ({ id: "00000000-0000-4000-9000-000000000001", causeId, by: "Anonymous", stars: 4, text: "Clear", stage: 1, createdAt: "2026-12-04T00:00:00.000Z" }));
     } },
     "@/lib/server/publicAccountPhoto": { readPublicAccountPhotos: async (wallets: string[]) => ({ complete: true,
       photos: new Map(wallets.filter(wallet => wallet === "wallet-0").map(wallet => [wallet, `/api/public/account-photo/${wallet}?v=fixture`])) }) },
@@ -95,12 +95,39 @@ test("organizer ratings coalesce and cache lookups with a bounded distinct-walle
   assert.equal(result.profile?.causes.length, 2);
   assert.equal(result.profile?.now, "1800000000");
   assert.equal(count.publications, 8);
-  // Cause v2 review rows come from the v2 deployment, for the rated v2 causes only, beside the v1 written reviews.
-  assert.deepEqual(count.v2Reviews.find(([, ids]) => ids.length), ["v2", ["1"]]);
-  assert.deepEqual(JSON.parse(JSON.stringify(result.profile?.v2Reviews)), [
-    { id: "f".repeat(64), causeId: "1", by: "Anonymous", stars: 4, text: "", stage: 1, createdAt: "2026-12-04T00:00:00.000Z" },
+  // The summary (a cause page's organizer row, Home's peek) never reads written reviews.
+  assert.deepEqual(count.v2Reviews, []);
+  assert.equal(result.profile?.v2Reviews, undefined);
+});
+
+test("only the profile scope reads written reviews: Cause v2 rows from the v2 deployment, for rated causes only", async () => {
+  const { api, count, release } = harness();
+  release();
+  const summary = await api.publicCauseOrganizer("wallet-0");
+  assert.deepEqual(count.v2Reviews, [], "summary: no review query");
+  const profile = await api.publicCauseOrganizer("wallet-0", "profile");
+  assert.deepEqual(count.v2Reviews, [["v2", ["1"]]]);
+  assert.deepEqual(JSON.parse(JSON.stringify(profile.profile?.v2Reviews)), [
+    { id: "00000000-0000-4000-9000-000000000001", causeId: "1", by: "Anonymous", stars: 4, text: "Clear", stage: 1, createdAt: "2026-12-04T00:00:00.000Z" },
   ]);
-  assert.deepEqual(JSON.parse(JSON.stringify(result.profile?.reviews)), []);
+  assert.deepEqual(JSON.parse(JSON.stringify(profile.profile?.reviews)), []);
+  assert.equal(profile.handle, summary.handle);
+  await api.publicCauseOrganizer("wallet-0", "profile");
+  assert.equal(count.v2Reviews.length, 1, "the profile's reviews are shared for 30 s");
+});
+
+test("Home peek reads may hold at most two of the four slots, so a cause page or profile read is never starved", async () => {
+  const { api, count, release } = harness();
+  const peeks = ["wallet-1", "wallet-2"].map(wallet => api.publicCauseOrganizer(wallet, "peek"));
+  assert.equal((await api.publicCauseOrganizer("wallet-3", "peek")).profile, null, "a third peek read is refused at once");
+  const page = api.publicCauseOrganizer("wallet-4");
+  const profile = api.publicCauseOrganizer("wallet-5", "profile");
+  assert.equal(count.username, 4, "the cause page and the profile still got slots");
+  assert.equal((await api.publicCauseOrganizer("wallet-6")).profile, null, "all four slots in use");
+  assert.equal(api.publicCauseOrganizer("wallet-1", "peek"), peeks[0], "a peek of an organizer already being read shares that read");
+  release();
+  await Promise.all([...peeks, page, profile]);
+  assert.notEqual((await api.publicCauseOrganizer("wallet-3", "peek")).profile, null, "slots free again");
 });
 
 test("history above the combined cap stays usable but withholds the overall rating", async () => {

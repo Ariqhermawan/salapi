@@ -4,7 +4,7 @@ import { parseCauseV1Campaign } from "@/lib/cause-campaign-v1";
 import { parseCauseV2Campaign } from "@/lib/cause-campaign-v2";
 import { parseCauseV1Id } from "@/lib/cause-v1-route";
 import { organizerRating } from "@/lib/organizer-rating";
-import type { OrganizerCause, PublicCauseOrganizer } from "@/lib/cause-organizer";
+import type { OrganizerCause, OrganizerReview, PublicCauseOrganizer } from "@/lib/cause-organizer";
 import { projectCauseV1CatalogCause, verifiedCauseV1Deployment } from "@/lib/server/causeCampaignV1";
 import { projectCauseV2CatalogCause, verifiedCauseDeployment } from "@/lib/server/causeCampaignV2";
 import { pinnedCauseDeployments, type CauseDeployment } from "@/lib/server/causeDeployments";
@@ -16,6 +16,9 @@ import { CONTRACTS, readContract, sc } from "@/lib/server/stellar";
 
 const MAX_CAUSES = 32;
 const MAX_PENDING = 4;
+/** Home peek reads (`scope=peek`) may hold at most two of the four slots, so a cause page's organizer row or a
+ *  profile always has a slot even while a peek is filling in ratings. */
+const MAX_PEEK_PENDING = 2;
 const MAX_CACHED = 128;
 const CACHE_MS = 30_000;
 type Publication = Awaited<ReturnType<typeof readPublishedOrganizerCauses>>["rows"][number];
@@ -23,7 +26,10 @@ type OrganizerDeployment = CauseDeployment & { key: OrganizerCause["version"] };
 type VerifiedCauses = { now: bigint; causes: OrganizerCause[] };
 const unavailable: PublicCauseOrganizer = { handle: null, rating: null, profile: null, photoUrl: null };
 const cache = new Map<string, { expiresAt: number; result: Promise<PublicCauseOrganizer> }>();
+type ProfileReviews = { reviews: OrganizerReview[] | null; v2Reviews: OrganizerReview[] | null };
+const reviewCache = new Map<string, { key: string; expiresAt: number; result: Promise<ProfileReviews> }>();
 let pending = 0;
+let pendingPeek = 0;
 
 /**
  * Every pinned deployment whose causes this profile can link to. v3 joins (after PR-05 gives it routes) only together
@@ -96,14 +102,40 @@ async function readProfile(wallet: string) {
   const causes = verified.flatMap(result => result.causes)
     .sort((a, b) => BigInt(a.createdAt) > BigInt(b.createdAt) ? -1 : BigInt(a.createdAt) < BigInt(b.createdAt) ? 1 : 0);
   const now = verified.reduce((latest, result) => result.now > latest ? result.now : latest, 0n);
+  // Written reviews are read only for the profile scope (profileReviews), never for the summary a cause page's
+  // organizer row or the Home peek asks for.
+  return { causes, now: now.toString(), reviews: [] as OrganizerReview[], partial };
+}
+
+/** The profile's written reviews: Cause v1 rows and Cause v2 comments, for rated causes only. A failed read is null
+ *  (the profile then keeps the on-chain totals). */
+async function readProfileReviews(causes: OrganizerCause[]): Promise<ProfileReviews> {
   const rated = (version: OrganizerCause["version"]) => causes.filter(cause => cause.version === version && cause.ratings.count).map(cause => cause.id);
-  // v2 rows read the deployment the "v2" causes were verified on; a failed read is null (the profile keeps the totals).
-  const v2ContractId = deployments.find(deployment => deployment.key === "v2")?.contractId ?? null;
+  // v2 rows read the deployment the "v2" causes were verified on.
+  const v2ContractId = organizerDeployments().find(deployment => deployment.key === "v2")?.contractId ?? null;
   const [reviews, v2Reviews] = await Promise.all([
-    readOrganizerV1Reviews(rated("v1")),
+    readOrganizerV1Reviews(rated("v1")).catch(() => null),
     readOrganizerV2Reviews(v2ContractId, rated("v2")).catch(() => null),
   ]);
-  return { causes, now: now.toString(), reviews, v2Reviews, partial };
+  return { reviews, v2Reviews };
+}
+
+/** Shared for 30 s per organizer and set of rated causes; a failed read is not kept. */
+function profileReviews(wallet: string, causes: OrganizerCause[]): Promise<ProfileReviews> {
+  const key = causes.filter(cause => cause.ratings.count).map(cause => `${cause.version}-${cause.id}:${cause.ratings.count}`).join(",");
+  const cached = reviewCache.get(wallet);
+  if (cached && cached.key === key && cached.expiresAt > Date.now()) return cached.result;
+  if (reviewCache.size >= MAX_CACHED) {
+    const oldest = reviewCache.keys().next().value;
+    if (oldest !== undefined) reviewCache.delete(oldest);
+  }
+  const entry = { key, expiresAt: Infinity, result: readProfileReviews(causes).then(result => {
+    if (result.reviews && result.v2Reviews) entry.expiresAt = Date.now() + CACHE_MS;
+    else if (reviewCache.get(wallet) === entry) reviewCache.delete(wallet);
+    return result;
+  }) };
+  reviewCache.set(wallet, entry);
+  return entry.result;
 }
 
 async function readOrganizer(wallet: string): Promise<PublicCauseOrganizer> {
@@ -123,25 +155,40 @@ async function readOrganizer(wallet: string): Promise<PublicCauseOrganizer> {
     photoUrl: shown && photo.status === "fulfilled" ? photo.value.photos.get(wallet) ?? null : null };
 }
 
+/**
+ * The public organizer aggregate. `summary` (a cause page's organizer row) and `peek` (Home's peek) share one bounded,
+ * cached read per wallet; `profile` adds the written reviews. A peek read may start only while fewer than two peek
+ * reads are in flight, so it never takes the last slots a cause page or profile needs.
+ */
+export function publicCauseOrganizer(wallet: string, scope: "summary" | "peek" | "profile" = "summary"): Promise<PublicCauseOrganizer> {
+  const base = baseOrganizer(wallet, scope === "peek");
+  if (scope !== "profile") return base;
+  return base.then(async result => {
+    if (!result.profile) return result;
+    return { ...result, profile: { ...result.profile, ...await profileReviews(wallet, result.profile.causes) } };
+  });
+}
+
 /** Bound the public aggregate and share the same read across concurrent visits to an organizer. */
-export function publicCauseOrganizer(wallet: string): Promise<PublicCauseOrganizer> {
+function baseOrganizer(wallet: string, peek: boolean): Promise<PublicCauseOrganizer> {
   const now = Date.now();
   const cached = cache.get(wallet);
   if (cached && cached.expiresAt > now) return cached.result;
-  if (pending >= MAX_PENDING) return Promise.resolve(unavailable);
+  if (pending >= MAX_PENDING || (peek && pendingPeek >= MAX_PEEK_PENDING)) return Promise.resolve(unavailable);
   cache.delete(wallet);
   if (cache.size >= MAX_CACHED) {
     const oldest = [...cache].find(([, entry]) => entry.expiresAt !== Infinity)?.[0];
     if (oldest) cache.delete(oldest);
   }
   pending++;
+  if (peek) pendingPeek++;
   const entry = {
     expiresAt: Infinity,
     result: readOrganizer(wallet).catch(() => unavailable).then(result => {
       if (result.profile) entry.expiresAt = Date.now() + CACHE_MS;
       else cache.delete(wallet);
       return result;
-    }).finally(() => { pending--; }),
+    }).finally(() => { pending--; if (peek) pendingPeek--; }),
   };
   cache.set(wallet, entry);
   return entry.result;

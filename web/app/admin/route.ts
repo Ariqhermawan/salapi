@@ -11,8 +11,8 @@ import { hostHeaderName, isAdminHost } from "@/lib/admin-host";
 import { ADMIN_PAGE_SIZE, filterUsers, markTeam, parseAdminIds, parseAdminQuery } from "@/lib/admin-users";
 import { renderAdminDocument, renderAdminGate, renderAdminPanel } from "@/lib/admin-view";
 import { renderCauseReportsInbox, type AdminCauseReport } from "@/lib/admin-cause-reports-view";
-import { renderCauseReviewsQueue } from "@/lib/admin-cause-reviews-view";
-import { listCauseV2ReviewsForModerators, setCauseV2ReviewHidden } from "@/lib/server/causeV2Reviews";
+import { adminCauseReviewsUrl, renderCauseReviewsQueue, type AdminCauseReviewFilter } from "@/lib/admin-cause-reviews-view";
+import { adminReviewCause, listCauseV2ReviewsForModerators, setCauseV2ReviewHidden } from "@/lib/server/causeV2Reviews";
 import { isCauseReportStatus, isReportUuid } from "@/lib/cause-reports";
 import { getCauseReportForModerators, listCauseReportsForModerators, signedCauseReportEvidence, transitionCauseReport } from "@/lib/server/causeReports";
 import { readRequestBodyUpTo } from "@/lib/server/readRequestBodyUpTo";
@@ -43,9 +43,15 @@ export async function GET(request: Request): Promise<Response> {
       // Written Cause v2 reviews: hide (or show again) one at a time. Hiding only sets a flag the app never renders.
       const viewer = { viewerId: access.userId, viewerEmail: access.email, appUrl: APP_URL };
       const notice = params.get("notice");
-      const result = await listCauseV2ReviewsForModerators(50);
+      const filter = reviewFilter(params);
+      const cause = filter.cause ? adminReviewCause(filter.cause) : null;
+      const invalidCause = Boolean(filter.cause) && !cause;
+      const result = invalidCause ? { ok: true as const, reviews: [], more: false }
+        : await listCauseV2ReviewsForModerators({ offset: filter.offset, cause, state: filter.state });
       return new Response(renderAdminDocument("Cause reviews · Salapi Admin", renderCauseReviewsQueue(viewer, {
-        reviews: result.ok ? result.reviews : [], error: !result.ok, notice: notice === "updated" || notice === "unavailable" ? notice : undefined,
+        reviews: result.ok ? result.reviews : [], more: result.ok && result.more, error: !result.ok, invalidCause,
+        filter: cause ? { ...filter, cause: cause.routeId } : filter,
+        notice: notice === "updated" || notice === "unavailable" ? notice : undefined,
       })), { status: result.ok ? 200 : 503, headers: HEADERS });
     }
     if (params.get("section") === "cause-reports") {
@@ -162,12 +168,9 @@ export async function POST(request: Request): Promise<Response> {
     fields = new URLSearchParams(new TextDecoder("utf-8", { fatal: true }).decode(body));
   } catch { return new Response("Bad Request", { status: 400, headers: HEADERS }); }
   if (section === "cause-reviews") {
-    const back = (notice: "updated" | "unavailable") => {
-      const target = new URL("/", requestUrl);
-      target.searchParams.set("section", "cause-reviews");
-      target.searchParams.set("notice", notice);
-      return new Response(null, { status: 303, headers: { ...HEADERS, Location: target.href } });
-    };
+    // Back to the same filter and page the moderator was on.
+    const back = (notice: "updated" | "unavailable") => new Response(null, { status: 303, headers: { ...HEADERS,
+      Location: new URL(adminCauseReviewsUrl(reviewFilter(requestUrl.searchParams), notice), requestUrl).href } });
     const reviewIds = fields.getAll("reviewId"), hidden = fields.getAll("hidden");
     if ([...fields.keys()].some(key => key !== "reviewId" && key !== "hidden") || reviewIds.length !== 1 || hidden.length !== 1
       || !isReportUuid(reviewIds[0]) || (hidden[0] !== "1" && hidden[0] !== "0")) return back("unavailable");
@@ -185,4 +188,18 @@ export async function POST(request: Request): Promise<Response> {
     reportId: reportIds[0], expectedStatus: expectedStatuses[0], status: statuses[0], actorId: access.userId,
   });
   return redirect(result.ok ? "updated" : result.code === "conflict" ? "conflict" : "unavailable", reportIds[0]);
+}
+
+/** The Cause reviews queue's filter from its query: a cause id (checked against the deployments when read), a state
+ *  and a page offset. A malformed state or offset is dropped. */
+function reviewFilter(params: URLSearchParams): AdminCauseReviewFilter {
+  const cause = params.get("cause")?.trim().toLowerCase() ?? "";
+  const state = params.get("state");
+  const offset = params.get("offset") ?? "";
+  return {
+    // Kept as typed (up to 24 characters) so an unknown id can be said back; only adminReviewCause() turns it into a read.
+    ...(cause ? { cause: cause.slice(0, 24) } : {}),
+    ...(state === "shown" || state === "hidden" ? { state } : {}),
+    ...(/^\d{1,5}$/.test(offset) && Number(offset) <= 10_000 ? { offset: Number(offset) } : {}),
+  };
 }

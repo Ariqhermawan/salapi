@@ -196,3 +196,73 @@ test("each migration carries its rollback (down) notes as comments, never as SQL
     assert.doesNotMatch(statementsOf(sql).join("\n"), /\bdrop (table|function)\b/, `${name}: the rollback never runs`);
   }
 });
+
+/**
+ * set_organizer_follow, replayed: no Postgres runs in these tests, so the function's decisions are replayed by a small
+ * model whose comparisons and limits are read out of the SQL itself (the window test, the rate-limit test, the counter
+ * cap and the follow cap). Flip a comparison or change a number in the migration and a scenario below fails.
+ */
+function followModel() {
+  const body = statementsOf(read(FOLLOWS)).find(statement => kindOf(statement) === "setFollow")!;
+  const window = [...body.matchAll(/public\.organizer_follow_rate_limits\.window_started_at (<=|<|>=|>) v_now - interval '(\d+) minutes' then/g)];
+  assert.equal(window.length, 2, "both CASE arms test the same window");
+  assert.deepEqual(window[0].slice(1), window[1].slice(1));
+  const limit = body.match(/if v_count (<=|<|>=|>) (\d+) then return jsonb_build_object\('ok', false, 'code', 'rate_limited'\)/);
+  const cap = body.match(/where follower_id = p_follower\) (<=|<|>=|>) (\d+) then return jsonb_build_object\('ok', false, 'code', 'limit'\)/);
+  const least = body.match(/least\(public\.organizer_follow_rate_limits\.change_count \+ 1, (\d+)\)/);
+  assert.ok(limit && cap && least, "the function keeps its rate limit, follow cap and counter cap");
+  // Order matters: refuse self, then skip a no-op, then count the change, then check the cap, then write.
+  const order = ["code', 'self'", "if p_follow = exists (", "insert into public.organizer_follow_rate_limits", "'rate_limited'", "'limit'",
+    "insert into public.organizer_follows", "delete from public.organizer_follows"].map(text => body.indexOf(text));
+  assert.ok(order.every((at, index) => at > 0 && (index === 0 || at > order[index - 1])), `statement order ${order}`);
+  const compare = (op: string, a: number, b: number) => op === "<=" ? a <= b : op === "<" ? a < b : op === ">=" ? a >= b : a > b;
+  const minutes = Number(window[0][2]) * 60_000;
+  const follows = new Set<string>();
+  const limits = new Map<string, { start: number; count: number }>();
+  const wallets = new Map<string, string>();
+  function call(follower: string, organizer: string, follow: boolean, now: number) {
+    if (wallets.get(follower) === organizer) return { ok: false, code: "self" };
+    const key = `${follower}|${organizer}`;
+    const count = () => [...follows].filter(item => item.endsWith(`|${organizer}`)).length;
+    if (follows.has(key) === follow) return { ok: true, following: follow, followers: count() };
+    const row = limits.get(follower);
+    const next = !row ? { start: now, count: 1 } : compare(window[0][1], row.start, now - minutes) ? { start: now, count: 1 }
+      : { start: row.start, count: Math.min(row.count + 1, Number(least![1])) };
+    limits.set(follower, next);
+    if (compare(limit![1], next.count, Number(limit![2]))) return { ok: false, code: "rate_limited" };
+    if (follow) {
+      if (compare(cap![1], [...follows].filter(item => item.startsWith(`${follower}|`)).length, Number(cap![2]))) return { ok: false, code: "limit" };
+      follows.add(key);
+    } else follows.delete(key);
+    return { ok: true, following: follow, followers: count() };
+  }
+  return { call, follows, wallets, limits };
+}
+
+test("set_organizer_follow, replayed from its own SQL: self refused, no-op skipped, 30 changes per 10 minutes, 500 follows", () => {
+  const org = (n: number) => `G${String(n).padStart(55, "A")}`;
+  const t0 = Date.parse("2026-12-04T00:00:00Z");
+
+  const self = followModel();
+  self.wallets.set("me", org(1));
+  assert.deepEqual(self.call("me", org(1), true, t0), { ok: false, code: "self" });
+  assert.equal(self.limits.size, 0, "a refused self-follow is not counted");
+
+  // 30 changes in the window pass, the 31st is refused; a no-op never counts.
+  const rate = followModel();
+  for (let n = 0; n < 30; n += 1) assert.equal(rate.call("me", org(2), n % 2 === 0, t0 + n).ok, true, `change ${n + 1}`);
+  assert.deepEqual(rate.call("me", org(2), false, t0 + 31), { ok: true, following: false, followers: 0 }, "already unfollowed: a no-op");
+  assert.deepEqual(rate.call("me", org(2), true, t0 + 32), { ok: false, code: "rate_limited" });
+  assert.deepEqual(rate.call("me", org(2), true, t0 + 10 * 60_000 - 1), { ok: false, code: "rate_limited" }, "still inside the window");
+  assert.equal(rate.call("me", org(2), true, t0 + 10 * 60_000).ok, true, "exactly 10 minutes later the window starts again");
+  assert.equal(rate.limits.get("me")?.count, 1);
+
+  // 500 followed organizers at most (the window is reset between batches so the rate limit stays out of the way).
+  const cap = followModel();
+  for (let n = 0; n < 499; n += 1) assert.equal(cap.call("me", org(1000 + n), true, t0 + Math.floor(n / 30) * 10 * 60_000).ok, true, `follow ${n + 1}`);
+  const later = t0 + 100 * 10 * 60_000;
+  assert.equal(cap.call("me", org(5000), true, later).ok, true, "the 500th follow is allowed");
+  assert.deepEqual(cap.call("me", org(5001), true, later + 1), { ok: false, code: "limit" }, "the 501st is refused");
+  assert.equal(cap.call("me", org(5000), false, later + 2).ok, true, "unfollowing is never capped");
+  assert.equal(cap.call("other", org(5000), true, later + 3).ok, true, "the cap is per follower");
+});

@@ -290,11 +290,14 @@ export default function OrganizerProfileScreen({ handle, address, preview = fals
     const figure = preview ? previewAmount(stroops) : amount(stroops, quoted);
     return <>{figure.text}{figure.estimate && <span className="sr-only">, {c("market estimate")}</span>}</>;
   };
-  // Cause v2: one row per app-confirmed rating, with its comment (lib/cause-v2-reviews.ts). A rated cause with no
-  // such row, or every rated cause when the rows cannot be read, keeps its on-chain summary line.
+  // Cause v2: one row per written comment (lib/cause-v2-reviews.ts). The ratings of a cause that have no shown comment
+  // (star-only, made outside the app, or hidden by moderation) keep the on-chain summary line, as the cause page's
+  // "N more donor ratings": the whole count when the cause has no comment row (or rows cannot be read), else the rest.
   const v2Reviews: OrganizerReview[] | null = profile && Array.isArray(profile.v2Reviews) ? profile.v2Reviews : null;
-  const ratedCauses = profile?.causes.filter(cause => cause.version === "v2" && cause.ratings.count > 0
-    && !v2Reviews?.some(review => review.causeId === cause.id)) ?? [];
+  const v2Rows = new Map<string, number>();
+  for (const review of v2Reviews ?? []) v2Rows.set(review.causeId, (v2Rows.get(review.causeId) ?? 0) + 1);
+  const ratedCauses = (profile?.causes.filter(cause => cause.version === "v2" && cause.ratings.count > (v2Rows.get(cause.id) ?? 0)) ?? [])
+    .map(cause => ({ cause, rest: cause.ratings.count - (v2Rows.get(cause.id) ?? 0), written: (v2Rows.get(cause.id) ?? 0) > 0 }));
   const writtenReviews = [...(profile?.reviews ?? []).map(review => ({ review, version: "v1" as const })),
     ...(v2Reviews ?? []).map(review => ({ review, version: "v2" as const }))]
     .sort((a, b) => b.review.createdAt.localeCompare(a.review.createdAt));
@@ -539,10 +542,11 @@ export default function OrganizerProfileScreen({ handle, address, preview = fals
             <Link href={item.version === "v1" ? causeV1DetailPath(item.review.causeId, { tab: "reviews" }) : `/cause/v2-${item.review.causeId}?tab=reviews`}>{reviewTitle(item)}</Link>
           </article>)}
           {profile?.reviews === null && <p>{c("Written reviews are temporarily unavailable.")}</p>}
-          {ratedCauses.map(cause => <article key={cause.id}>
-            <header><strong>{c(cause.ratings.count === 1 ? "{count} confirmed donor rating" : "{count} confirmed donor ratings", { count: cause.ratings.count })}</strong>
-              <OrganizerRating figure={(cause.ratings.sum / cause.ratings.count).toFixed(1)} count={cause.ratings.count} /></header>
-            <Link href={`/cause/v2-${cause.id}?tab=proof`}>{cause.title}</Link>
+          {ratedCauses.map(({ cause, rest, written }) => <article key={cause.id}>
+            {written ? <header><strong>{c(rest === 1 ? "{count} more confirmed donor rating" : "{count} more confirmed donor ratings", { count: rest })}</strong></header>
+              : <header><strong>{c(cause.ratings.count === 1 ? "{count} confirmed donor rating" : "{count} confirmed donor ratings", { count: cause.ratings.count })}</strong>
+                <OrganizerRating figure={(cause.ratings.sum / cause.ratings.count).toFixed(1)} count={cause.ratings.count} /></header>}
+            <Link href={`/cause/v2-${cause.id}?tab=reviews`}>{cause.title}</Link>
           </article>)}
           {!reviewCount && profile?.reviews !== null && (loading ? <SkeletonRows label={c("Loading reviews…")} rows={1} />
             : <div className={styles.reviewEmpty}><strong>{c("No reviews yet")}</strong><p>{c("Donors can rate a cause once it is finished.")}</p></div>)}

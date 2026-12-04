@@ -75,6 +75,9 @@ export const ORGANIZER_PROFILE_COPY = {
   "Anonymous": ["Anonimo", "Anonim", "Ẩn danh"],
   "{count} confirmed donor rating": ["{count} kumpirmadong rating ng donor", "{count} penilaian donatur terkonfirmasi", "{count} đánh giá đã xác nhận của nhà hảo tâm"],
   "{count} confirmed donor ratings": ["{count} kumpirmadong rating ng mga donor", "{count} penilaian donatur terkonfirmasi", "{count} đánh giá đã xác nhận của nhà hảo tâm"],
+  // A cause's ratings beyond its written comments (star-only, or hidden by moderation).
+  "{count} more confirmed donor rating": ["{count} pang kumpirmadong rating ng donor", "{count} penilaian donatur terkonfirmasi lainnya", "Thêm {count} đánh giá đã xác nhận của nhà hảo tâm"],
+  "{count} more confirmed donor ratings": ["{count} pang kumpirmadong rating ng mga donor", "{count} penilaian donatur terkonfirmasi lainnya", "Thêm {count} đánh giá đã xác nhận của nhà hảo tâm"],
   "No reviews yet": ["Wala pang review", "Belum ada ulasan", "Chưa có đánh giá"],
   "Donors can rate a cause once it is finished.": ["Puwedeng i-rate ng mga donor ang fundraiser kapag tapos na ito.", "Donatur bisa menilai galang dana setelah selesai.", "Nhà hảo tâm có thể đánh giá mục đích sau khi hoàn thành."],
   "Loading reviews…": ["Nilo-load ang mga review…", "Memuat ulasan…", "Đang tải đánh giá…"],

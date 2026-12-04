@@ -5,7 +5,7 @@ import {
   HOME_TICKER_CAUSES, homeCauseHref, homeCausePicks, homeCauseProgress, homePickCategories, homeTickerCauses, openHomeCauses,
   parseHomeRecentDonations, readHomeCausePages, readHomeListedCauses, readHomeRecentDonations, readPublicHomeCauses, type HomeCause,
 } from "../lib/home-campaigns.ts";
-import { organizerSummaryRating } from "../lib/ui/usePublicOrganizerRatings.ts";
+import { nextOrganizer, organizerSummaryRating } from "../lib/ui/usePublicOrganizerRatings.ts";
 
 const now = 2_000_000;
 const contractId = "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABSC4";
@@ -223,11 +223,20 @@ test("the peek's organizer row takes the organizer, never a rating summed over H
     { wallet: organizer, handle: "readers_club", place: "Jakarta, ID" },
   ]);
   const peek = readFileSync(new URL("../components/CausePeek.tsx", import.meta.url), "utf8");
-  assert.match(peek, /usePublicOrganizerRatings\(causes\.map\(item => item\.organizer\?\.wallet\)\)/);
+  assert.match(peek, /usePublicOrganizerRatings\(causes\.map\(item => item\.organizer\?\.wallet\), cause\?\.organizer\?\.wallet\)/,
+    "the organizer of the cause in view is read first");
   assert.match(peek, /rating=\{item\.organizer \? ratings\.get\(item\.organizer\.wallet\) \?\? null : null\}/);
   const hook = readFileSync(new URL("../lib/ui/usePublicOrganizerRatings.ts", import.meta.url), "utf8");
-  assert.match(hook, /fetch\(`\/api\/public\/cause-organizers\/\$\{wallet\}`/, "the summary scope the cause page's organizer row reads");
-  assert.match(hook, /const PARALLEL = 2;/);
+  assert.match(hook, /fetch\(`\/api\/public\/cause-organizers\/\$\{wallet\}\?scope=peek`/, "the summary, from the peek's share of the bounded reads");
+  assert.match(hook, /while \(waiting\.length && !controller\.signal\.aborted\) \{/, "one organizer at a time");
+  assert.equal(nextOrganizer(["a", "b", "c"], "c"), "c");
+  assert.equal(nextOrganizer(["a", "b"], "z"), "a");
+  assert.equal(nextOrganizer(["a", "b"], null), "a");
+  assert.equal(nextOrganizer([], "a"), undefined);
+  // The route keeps refused, failed or timed-out answers out of the edge cache.
+  const route = readFileSync(new URL("../app/api/public/cause-organizers/[wallet]/route.ts", import.meta.url), "utf8");
+  assert.match(route, /\{ headers: profile \? edge : headers \}/);
+  assert.match(route, /scope !== "profile" && scope !== "peek"/);
   assert.equal(organizerSummaryRating({ handle: "x", rating: { figure: "4.7", count: 6 } })?.figure, "4.7");
   assert.equal(organizerSummaryRating({ rating: { figure: null, count: 0 } })?.count, 0);
   for (const bad of [null, { rating: null }, { rating: { figure: "9.9", count: 1 } }, { rating: { figure: "4.0", count: -1 } }, { rating: "4.0" }])
