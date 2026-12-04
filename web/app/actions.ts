@@ -41,8 +41,9 @@ import { currentWalletActivity } from "@/lib/server/walletActivity";
 import { readAccountBalances, readAccountSpending } from "@/lib/server/accountSpending";
 import { balanceUnavailableResult, insufficientBalanceResult, spendShortfall, stellarBalanceFailure, stellarFailure, submitFailure, unknownFeeShortfall, type SacCall } from "@/lib/spend-check";
 import { usdcBalanceUnavailableResult, usdcShortfallResult, usdcSpendCheck, usdcSubmitFailure } from "@/lib/usdc-spend-check";
-import { parseSendAmountInput, sendAssetChangedResult, usdcSendUnits, USDC_SEND_MAX_UNITS, USDC_SEND_MIN_UNITS, type SendAsset } from "@/lib/send-asset";
+import { parseSendAmountInput, parseSendContext, sendAssetChangedResult, sendContextMatches, usdcSendUnits, USDC_SEND_MAX_UNITS, USDC_SEND_MIN_UNITS, type SendAsset, type TipContext } from "@/lib/send-asset";
 import { readUsdcRecipientLine, sendAssetForUser } from "@/lib/server/usdcSend";
+import { recordOrganizerTip } from "@/lib/server/organizerTips";
 import type { WalletActivityResult } from "@/lib/wallet-activity";
 import {
   cancelConfirmationIntent,
@@ -258,6 +259,8 @@ type UsernameSendIntentPayload = {
   sender: string;
   recipient: string;
   amountStroops: string;
+  /** An organizer tip (lib/organizer-tip.ts). In the payload, so the intent digest binds it; absent for a plain Send. */
+  context?: TipContext;
 };
 
 /** A USDC Send's saved review. `asset` and `amountUnits` are in the payload, so the intent digest binds both. */
@@ -268,6 +271,7 @@ type UsernameSendUsdcIntentPayload = {
   recipient: string;
   asset: "USDC";
   amountUnits: string;
+  context?: TipContext;
 };
 
 function parseUsernameSendIntent(value: unknown): UsernameSendIntentPayload | null {
@@ -316,14 +320,20 @@ function sendAssetSac(asset: SendAsset): string {
  * Review stage. Stores a prepared, unsigned Testnet transaction for Confirm. `amount` is tagged ([C9]):
  * `{ asset: "USDC", usd }` is typed dollars, converted here to exact USDC units; `{ asset: "XLM", stroops }`, or a bare
  * digit string (the XLM screen's form), is the exact XLM amount. A tag other than the user's current Send asset is
- * refused before anything is read or prepared.
+ * refused before anything is read or prepared. `context` is what the transfer is for besides itself (an organizer tip,
+ * app/organizer-tip-actions.ts): saved in the payload, so the digest binds it, and checked again on Confirm.
  */
-export async function prepareUsernameSend(name: string, amount: unknown, expectedAddress: string) {
+export async function prepareUsernameSend(name: string, amount: unknown, expectedAddress: string, context?: unknown) {
   if (isLocalPreview) return { ok: false as const, error: "Local preview cannot prepare transfers." };
   const username = recipientUsername(name);
   if (!RECIPIENT_USERNAME_PATTERN.test(username)) return { ok: false as const, error: "Enter a valid username." };
+  // A tip names the organizer's wallet, which must be the reviewed recipient; anything else is refused unread.
+  const sendContext = parseSendContext(context);
+  if (sendContext === null || (sendContext && sendContext.organizerWallet !== expectedAddress))
+    return { ok: false as const, error: "Review the recipient again before sending." };
+  const contextField = sendContext ? { context: sendContext } : {};
   const input = parseSendAmountInput(amount);
-  if (input?.asset === "USDC") return prepareUsdcUsernameSend(username, input.usd, expectedAddress);
+  if (input?.asset === "USDC") return prepareUsdcUsernameSend(username, input.usd, expectedAddress, contextField);
   const stroops = input?.stroops;
   if (typeof stroops !== "string" || !/^[1-9]\d{0,15}$/.test(stroops)
     || BigInt(stroops) > MAX_AMOUNT_STROOPS)
@@ -351,7 +361,7 @@ export async function prepareUsernameSend(name: string, amount: unknown, expecte
     if (beforeFee) return insufficientBalanceResult(beforeFee);
 
     const payload: UsernameSendIntentPayload = {
-      network: "Testnet", username, sender: wallet.address, recipient: resolved, amountStroops: stroops,
+      network: "Testnet", username, sender: wallet.address, recipient: resolved, amountStroops: stroops, ...contextField,
     };
     const expectedArgs = [sc.addr(wallet.address), sc.addr(resolved), sc.i128(BigInt(stroops))];
     let prepared: Awaited<ReturnType<typeof prepareContractCallAs>>;
@@ -381,7 +391,7 @@ export async function prepareUsernameSend(name: string, amount: unknown, expecte
  * amount, XLM for the network fee) and the recipient's USDC trustline are read from Horizon first, so nothing is
  * simulated, saved or signed for a recipient who cannot receive USDC ([C26]: an account that never existed counts).
  */
-async function prepareUsdcUsernameSend(username: string, usd: string, expectedAddress: string) {
+async function prepareUsdcUsernameSend(username: string, usd: string, expectedAddress: string, contextField: { context?: TipContext }) {
   const amountUnits = usdcSendUnits(usd);
   if (amountUnits === null) return { ok: false as const, error: "Enter a valid amount." };
   if (!StrKey.isValidEd25519PublicKey(expectedAddress))
@@ -417,6 +427,7 @@ async function prepareUsdcUsernameSend(username: string, usd: string, expectedAd
 
     const payload: UsernameSendUsdcIntentPayload = {
       network: "Testnet", username, sender: wallet.address, recipient: resolved, asset: "USDC", amountUnits: amountUnits.toString(),
+      ...contextField,
     };
     const expectedArgs = [sc.addr(wallet.address), sc.addr(resolved), sc.i128(amountUnits)];
     const prepared = await prepareContractCallAs(wallet.address, sendAssetSac("USDC"), "transfer", expectedArgs);
@@ -437,8 +448,8 @@ async function prepareUsdcUsernameSend(username: string, usd: string, expectedAd
 
 /** What Confirm answers. Written out, so the screen can tell each case apart (a pending hash, a USDC receipt). */
 type UsernameSendConfirmResult =
-  | { ok: true; to: string; hash: string; link: string; amountStroops: string }
-  | { ok: true; asset: "USDC"; to: string; hash: string; link: string; amountUnits: string }
+  | { ok: true; to: string; hash: string; link: string; amountStroops: string; tipId?: string | null }
+  | { ok: true; asset: "USDC"; to: string; hash: string; link: string; amountUnits: string; tipId?: string | null }
   | { ok: false; pending: true; hash: string; link: string; error: string }
   | ReturnType<typeof submitFailure> | ReturnType<typeof usdcSubmitFailure> | ReturnType<typeof sendAssetChangedResult>
   | { ok: false; error: string };
@@ -447,8 +458,10 @@ type UsernameSendConfirmResult =
  * Confirm stage. Only accepts the single-use ID created for the reviewed send. `reviewedAsset` is the asset the screen
  * reviewed (left out by the XLM screen, as before USDC Send). The saved payload decides what moves ([C9]): a screen
  * that reviewed another asset is refused, never converted, and a pending XLM review still confirms as XLM after the flip.
+ * `reviewedContext` is the tip the screen reviewed (left out by Send): a plain Send confirms only a plain Send review, and
+ * a tip only the same tip to the same organizer, so a tip can never be replayed as something else.
  */
-export async function confirmUsernameSend(intentId: string, reviewedAsset?: unknown): Promise<UsernameSendConfirmResult> {
+export async function confirmUsernameSend(intentId: string, reviewedAsset?: unknown, reviewedContext?: unknown): Promise<UsernameSendConfirmResult> {
   if (isLocalPreview) return { ok: false as const, error: "Local preview cannot submit transfers." };
   const reviewed: SendAsset | null = reviewedAsset === undefined || reviewedAsset === "XLM" ? "XLM" : reviewedAsset === "USDC" ? "USDC" : null;
   if (reviewed === null) return { ok: false as const, error: "The saved transfer details are invalid. Review the transaction again." };
@@ -461,6 +474,8 @@ export async function confirmUsernameSend(intentId: string, reviewedAsset?: unkn
     if (saved.asset !== reviewed) return sendAssetChangedResult(sendAssetForUser(intent.ownerId));
     if (saved.asset === "USDC") sac = "direct";
     const payload = saved.payload;
+    if (!sendContextMatches(payload.context, reviewedContext, payload.recipient))
+      return { ok: false as const, error: "The saved transfer details are invalid. Review the transaction again." };
 
     const resolved = await readContract(CONTRACTS.usernameRegistry, "resolve", [sc.str(payload.username)]);
     const reviewError = typeof resolved === "string" ? recipientReviewError(resolved, payload.recipient) : "The username could not be verified.";
@@ -474,9 +489,17 @@ export async function confirmUsernameSend(intentId: string, reviewedAsset?: unkn
       source: payload.sender, contractId: sendAssetSac(saved.asset), method: "transfer", args: expectedArgs,
       feeStroops: intent.feeStroops,
     });
-    if (result.ok) return saved.asset === "USDC"
-      ? { ok: true as const, asset: "USDC" as const, to: payload.recipient, hash: result.hash, link: txLink(result.hash), amountUnits: saved.payload.amountUnits }
-      : { ok: true as const, to: payload.recipient, hash: result.hash, link: txLink(result.hash), amountStroops: saved.payload.amountStroops };
+    if (result.ok) {
+      // A confirmed tip is recorded here, on the server, inside Confirm: once per hash, under the reviewed intent's id.
+      // Its saved review keeps the display choice whether or not this write lands (lib/server/organizerTips.ts).
+      const tip = payload.context ? await recordOrganizerTip({ intentId: intent.id, ownerId: intent.ownerId, tipperWallet: payload.sender,
+        organizerWallet: payload.context.organizerWallet, asset: saved.asset, amountUnits: saved.amount.toString(),
+        showUsername: payload.context.showUsername, transactionHash: result.hash }).catch(() => null) : undefined;
+      const tipField = payload.context ? { tipId: tip?.id ?? null } : {};
+      return saved.asset === "USDC"
+        ? { ok: true as const, asset: "USDC" as const, to: payload.recipient, hash: result.hash, link: txLink(result.hash), amountUnits: saved.payload.amountUnits, ...tipField }
+        : { ok: true as const, to: payload.recipient, hash: result.hash, link: txLink(result.hash), amountStroops: saved.payload.amountStroops, ...tipField };
+    }
     if (result.pending) return { ok: false as const, pending: true as const, hash: result.hash,
       link: txLink(result.hash), error: result.error };
     if (saved.asset === "USDC") {

@@ -503,7 +503,7 @@ function walletStateFixture(options: { wallet?: ReturnType<typeof walletFixture>
     "@/lib/spend-check": spendCheck,
     "@/lib/server/accountSpending": { readAccountSpending: async () => { throw new Error("Unexpected spending read in wallet readiness action"); } },
     // USDC Send (app/actions.ts, PR-11) loads these; nothing here sends.
-    "@/lib/usdc-spend-check": {}, "@/lib/send-asset": {}, "@/lib/server/usdcSend": {},
+    "@/lib/usdc-spend-check": {}, "@/lib/send-asset": {}, "@/lib/server/usdcSend": {}, "@/lib/server/organizerTips": {},
     "@/lib/server/walletUsernameCache": { cacheVerifiedWalletUsername: async () => {} },
     "@stellar/stellar-sdk": { StrKey }, "@/lib/server/arisanAuthorization": { authenticatedArisanWallet: prohibited },
   });

@@ -8,6 +8,7 @@ import { createSupabaseAdmin } from "@/lib/supabase/admin";
 import { readActivityIdentities } from "./walletActivityIdentity";
 import { attachActivityContexts, readActivityContextTitles } from "./walletActivityContext";
 import { attachConfirmedWalletWithdrawals } from "./walletActivityWithdrawal";
+import { attachOrganizerTips } from "./organizerTips";
 import { normalizeMuxedContractActivity } from "./walletActivityMuxed";
 import { isWalletActivityCursor, normalizeWalletActivity, normalizeWalletActivityFee, parseWalletActivityDetailId, WALLET_ACTIVITY_PAGE_SIZE, type WalletActivityItem, type WalletActivityPageResult, type WalletActivityResult } from "../wallet-activity";
 
@@ -140,11 +141,15 @@ export async function currentWalletActivity(cursor: unknown = null, detail?: Non
     if (typeof data?.public_key !== "string" || !StrKey.isValidEd25519PublicKey(data.public_key)) return { ok: false, ownerId: userId, address: null, code: "invalid-wallet", error: "Your saved wallet address is invalid." };
     const page = detail ? await readWalletActivityDetail(data.public_key, detail) : await readWalletActivityPage(data.public_key, cursor as string | null ?? null);
     if (!page.ok) return { ...page, ownerId: userId };
-    const annotated = await attachConfirmedWalletWithdrawals(userId, page.address, page.items);
+    const withdrawals = await attachConfirmedWalletWithdrawals(userId, page.address, page.items);
+    // Organizer tips: "Tip to @organizer" / "Tip from @x". A received Anonymous tip comes back with no sender wallet, so
+    // no surface can name it; when tips cannot be told apart, incoming senders' names and photos are withheld.
+    const { items: annotated, withheld } = await attachOrganizerTips(page.address, withdrawals, userId)
+      .catch(() => ({ items: withdrawals, withheld: new Set(withdrawals.filter(item => item.direction === "received" && !item.context && item.counterparty).map(item => item.counterparty as string)) }));
     const [identities, items] = await Promise.all([
       readActivityIdentities(page.address, annotated).catch(() => []),
       readActivityContextTitles(annotated, page.address).catch(() => annotated),
     ]);
-    return { ...page, items, ownerId: userId, identities };
+    return { ...page, items, ownerId: userId, identities: identities.filter(identity => !withheld.has(identity.address)) };
   } catch { return sessionUnavailable(userId); }
 }

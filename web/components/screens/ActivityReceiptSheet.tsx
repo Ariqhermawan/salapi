@@ -79,7 +79,9 @@ export default function ActivityReceiptSheet({ receipt, address, identities, loc
     year: "numeric", month: "short", day: "numeric",
     hour: "numeric", minute: "2-digit", timeZoneName: "short",
   });
-  const stellarHref = explorerUrl(receipt.hash);
+  // An Anonymous tip received: no transaction to look the tipper up by (the server already removed their wallet).
+  const hiddenTipper = received && receipt.tip?.anonymous === true;
+  const stellarHref = hiddenTipper ? null : explorerUrl(receipt.hash);
   const feeHref = fee.status === "available" && fee.transactionHash !== receipt.hash ? explorerUrl(fee.transactionHash) : null;
   const purposeHref = activityContextHref(context);
   const isVaultGift = !received && context?.type === "disaster-contribution" && asset.code === "XLM";
@@ -180,7 +182,7 @@ export default function ActivityReceiptSheet({ receipt, address, identities, loc
           {feeAmount ? <strong className={styles.feeAmount}><bdi>{feeAmount.figure}{` ${feeAmount.unit}`}</bdi></strong> : null}
         </div>
 
-        <div className={styles.hash}>
+        {!hiddenTipper ? <div className={styles.hash}>
           <div>
             <span>{m("Transaction hash")}</span>
             <code data-activity-receipt-hash><bdi>{receipt.hash.slice(0, 8)}…{receipt.hash.slice(-8)}</bdi></code>
@@ -191,7 +193,7 @@ export default function ActivityReceiptSheet({ receipt, address, identities, loc
           <span className={styles.copyStatus} role="status">
             {copyStatus ? h(copyStatus === "copied" ? "hashCopied" : "hashCopyFailed") : null}
           </span>
-        </div>
+        </div> : null}
 
         <details className={styles.advanced} data-activity-on-chain-details>
           <summary>
@@ -203,7 +205,7 @@ export default function ActivityReceiptSheet({ receipt, address, identities, loc
             {sender ? <><dt>{h("sender")}</dt><dd><bdi>{sender}</bdi></dd></> : null}
             {recipient ? <><dt>{h("recipient")}</dt><dd><bdi>{recipient}</bdi></dd></> : null}
             {receipt.counterpartyMuxedId !== undefined ? <><dt>{h("contractRoutingId")}</dt><dd><bdi>{receipt.counterpartyMuxedId}</bdi></dd></> : null}
-            <dt>{m("Transaction hash")}</dt><dd><bdi>{receipt.hash}</bdi></dd>
+            {!hiddenTipper ? <><dt>{m("Transaction hash")}</dt><dd><bdi>{receipt.hash}</bdi></dd></> : null}
             {asset.issuer ? <><dt>{h("issuer")}</dt><dd><bdi>{asset.issuer}</bdi></dd></> : null}
             {asset.contractId ? <><dt>{h("contract")}</dt><dd><bdi>{asset.contractId}</bdi></dd></> : null}
             {fee.status === "available" ? <><dt>{h("feePayer")}</dt><dd><bdi>{fee.payer}</bdi></dd></> : null}

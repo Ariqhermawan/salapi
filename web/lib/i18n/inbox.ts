@@ -18,6 +18,13 @@ export const INBOX_COPY = {
   "You sent {amount}": ["Nagpadala ka ng {amount}", "Kamu mengirim {amount}", "Bạn đã gửi {amount}"],
   "@{name} sent you {amount}": ["Pinadalhan ka ni @{name} ng {amount}", "@{name} mengirimimu {amount}", "@{name} đã gửi bạn {amount}"],
   "You received {amount}": ["Nakatanggap ka ng {amount}", "Kamu menerima {amount}", "Bạn đã nhận {amount}"],
+  // Organizer tips (organizer_tips): an Anonymous tip names nobody, whatever else the page knows about its sender.
+  "@{name} received your {amount} tip": ["Natanggap ni @{name} ang tip mong {amount}", "@{name} menerima tip {amount}-mu", "@{name} đã nhận {amount} tiền tip của bạn"],
+  "You tipped {amount}": ["Nag-tip ka ng {amount}", "Kamu memberi tip {amount}", "Bạn đã tặng {amount} tiền tip"],
+  "@{name} tipped you {amount}": ["Nag-tip sa iyo si @{name} ng {amount}", "@{name} memberimu tip {amount}", "@{name} đã tặng bạn {amount} tiền tip"],
+  "Anonymous tipped you {amount}": ["Nag-tip sa iyo si Anonimo ng {amount}", "Anonim memberimu tip {amount}", "Ẩn danh đã tặng bạn {amount} tiền tip"],
+  "Tip · Anonymous": ["Tip · Anonimo", "Tip · Anonim", "Tiền tip · Ẩn danh"],
+  "Tip · @{name}": ["Tip · @{name}", "Tip · @{name}", "Tiền tip · @{name}"],
   "Sent · @{name}": ["Ipinadala · @{name}", "Dikirim · @{name}", "Đã gửi · @{name}"],
   "Received · @{name}": ["Natanggap · @{name}", "Diterima · @{name}", "Đã nhận · @{name}"],
   "{title} posted proof. Rate it": ["Nag-post ng patunay ang {title}. I-rate ito", "{title} sudah mengunggah bukti. Beri nilai", "{title} đã đăng bằng chứng. Hãy đánh giá"],
