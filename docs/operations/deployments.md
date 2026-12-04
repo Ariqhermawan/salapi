@@ -98,39 +98,54 @@ Deploy only with the authority Ariq names (`CLAUDE.md` §0).
 | Other constructor arguments | `signers` = three guardian `G…` (owner Q1), `cap_bps` = 2000, `timelock_ledgers` = 20 | `vault` = the USDC vault above (never `CB76…`), `salapi` = `G…` with an authorized USDC trustline (owner Q2), `attestor` = 64-hex public key (owner Q3) |
 | Read-back (`verify-usdc-deployments.mts`) | (paste the PASS/FAIL lines) | (paste the PASS/FAIL lines) |
 
-Procedure (runbook §3.1–3.4 of the USDC migration design). Every step before
-`--execute` is read-only.
+Procedure (runbook §3.1–3.4 of the USDC migration design). Run it from the
+repository root in one shell. Every step before `--execute` is read-only.
+Unlike the runbook's sketch, both scripts are dry runs unless `--execute` is
+given, and they deploy with explicit `--rpc-url`/`--network-passphrase`
+(Testnet) instead of `--network testnet`, so a shell `STELLAR_NETWORK` cannot
+redirect them.
 
 ```bash
+# 3.0 Names only: STELLAR_SOURCE is a Stellar CLI identity alias, never a secret key.
+export STELLAR_SOURCE=<cli-alias>
+export USDC_VAULT_SIGNERS='["G…","G…","G…"]'   # owner Q1
+export USDC_CAUSE_SALAPI_FEE_RECEIVER=G…        # owner Q2
+export USDC_CAUSE_ATTESTOR_HEX=<64 hex>         # owner Q3
+
 # 3.1 Preflight: Testnet passphrase, derived USDC SAC, issuer flags, WASM code TTLs,
-#     fee receiver trustline, attestor account funded.
-cd web && node --experimental-strip-types scripts/verify-usdc-deployments.mts --preflight \
-  --fee-receiver "$USDC_CAUSE_SALAPI_FEE_RECEIVER" --attestor "$USDC_CAUSE_ATTESTOR_HEX"
+#     fee receiver trustline and its headroom, attestor spendable XLM.
+(cd web && node --experimental-strip-types scripts/verify-usdc-deployments.mts --preflight \
+  --fee-receiver "$USDC_CAUSE_SALAPI_FEE_RECEIVER" --attestor "$USDC_CAUSE_ATTESTOR_HEX")
 
-# 3.2 Vault first. Without --execute the script validates, checks Testnet and prints the command.
-STELLAR_SOURCE=<cli-alias> USDC_VAULT_SIGNERS='["G…","G…","G…"]' ./scripts/deploy-disaster-v4-usdc-testnet.sh
-STELLAR_SOURCE=<cli-alias> USDC_VAULT_SIGNERS='["G…","G…","G…"]' ./scripts/deploy-disaster-v4-usdc-testnet.sh --execute
-# → USDC_VAULT_ID=C…
+# 3.2 Vault first. The first run validates, checks Testnet and prints the command; the second deploys it.
+./scripts/deploy-disaster-v4-usdc-testnet.sh
+./scripts/deploy-disaster-v4-usdc-testnet.sh --execute
+export USDC_VAULT_ID=C…   # printed as USDC_VAULT_ID=… after a passing read-back
 
-# 3.3 Cause second. The script simulates the vault's config() and refuses unless token == USDC SAC.
-STELLAR_SOURCE=<cli-alias> USDC_VAULT_ID=C… USDC_CAUSE_SALAPI_FEE_RECEIVER=G… USDC_CAUSE_ATTESTOR_HEX=<hex> \
-  ./scripts/deploy-cause-campaign-v2-usdc-testnet.sh            # dry run, then again with --execute
-# → USDC_CAUSE_ID=C…
+# 3.3 Cause second. The script simulates the vault's config() and refuses unless token == USDC SAC
+#     and signers == USDC_VAULT_SIGNERS.
+./scripts/deploy-cause-campaign-v2-usdc-testnet.sh
+./scripts/deploy-cause-campaign-v2-usdc-testnet.sh --execute
+export USDC_CAUSE_ID=C…   # printed as USDC_CAUSE_ID=…
 
-# 3.4 Read-back (simulation and getLedgerEntries only): version, token, config, status,
+# 3.4 Read-back (simulation and getLedgerEntries only): version, token, config, guardians, status,
 #     instance storage Vault / Salapi / Attestor / NextId == 1, vault pairing, code TTLs.
-cd web && node --experimental-strip-types scripts/verify-usdc-deployments.mts \
+(cd web && node --experimental-strip-types scripts/verify-usdc-deployments.mts \
   --vault "$USDC_VAULT_ID" --cause "$USDC_CAUSE_ID" --signers "$USDC_VAULT_SIGNERS" \
-  --fee-receiver "$USDC_CAUSE_SALAPI_FEE_RECEIVER" --attestor "$USDC_CAUSE_ATTESTOR_HEX"
+  --fee-receiver "$USDC_CAUSE_SALAPI_FEE_RECEIVER" --attestor "$USDC_CAUSE_ATTESTOR_HEX")
 ```
 
 The vault starts paused. Contributions and Cause fee transfers work while it
 is paused; releases need two guardians to propose, approve and execute
-`Unpause` first. Re-run the read-back later with `--skip-fresh-state`, which
-reports paused, balance and `NextId` as information instead of expecting a
+`Unpause` first. Because anyone can contribute to the paused vault, the cause
+script's own read-back passes `--vault-state-info`: the vault's paused, balance
+and `next_id` are reported as information while the cause's `NextId == 1`
+stays strict. Add the same flag to step 3.4 if the vault already holds a
+contribution. Re-run the read-back later with `--skip-fresh-state`, which
+reports the state of both contracts as information instead of expecting a
 fresh deployment. Every transfer to a `G…` account needs an authorized Circle
-USDC trustline, or the whole invocation reverts with SAC `Error(Contract, #13)`
-(missing) or `#11` (deauthorized).
+USDC trustline with enough limit headroom, or the whole invocation reverts with
+SAC `Error(Contract, #13)` (missing) or `#11` (deauthorized).
 
 ## Prototype-compatible full-deposit Arisan — Testnet deployment on 2026-11-29
 

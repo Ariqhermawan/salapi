@@ -26,8 +26,14 @@ export const USDC_DECIMALS = 7;
 export const MIN_CODE_TTL_LEDGERS = 17_280;
 /** About seven days: still deployable, but the operator is told to extend the code entry. */
 export const WARN_CODE_TTL_LEDGERS = 120_960;
-/** The attestor key is also the source of attest_* transactions, so it needs XLM for fees. */
+/** The attestor key is also the source of attest_* transactions, so it needs spendable XLM (above its reserve) for fees. */
 export const MIN_ATTESTOR_XLM_STROOPS = 10_000_000n;
+/** Network base reserve, 0.5 XLM. An account's minimum balance is (2 + subentries + sponsoring − sponsored) of them. */
+export const BASE_RESERVE_STROOPS = 5_000_000n;
+/** Fee receiver trustline headroom (limit − balance − buying liabilities), in 7-decimal USDC units. Below the floor
+ * the 1% fee transfer of a release soon reverts, and with it every release_testnet/payout of the cause. */
+export const MIN_TRUSTLINE_HEADROOM_UNITS = 1_000n * 10_000_000n;
+export const WARN_TRUSTLINE_HEADROOM_UNITS = 1_000_000n * 10_000_000n;
 
 export type CheckStatus = "PASS" | "FAIL" | "WARN" | "INFO";
 export type Check = { status: CheckStatus; label: string; detail: string };
@@ -73,7 +79,8 @@ export function derivedUsdcSac(): string {
 export function sourceAliasError(value: string | undefined): string | null {
   const alias = value ?? "";
   if (!alias.trim()) return "STELLAR_SOURCE must name a funded Testnet Stellar CLI identity alias.";
-  if (/^S[A-Z2-7]{55}$/.test(alias.trim()) || StrKey.isValidEd25519SecretSeed(alias.trim()))
+  // An S-key in any case or with stray characters around it, or a raw 32-byte hex seed, still gives the secret away.
+  if (/S[A-Z2-7]{55}/i.test(alias) || /^\s*(?:0x)?[0-9a-f]{64}\s*$/i.test(alias) || StrKey.isValidEd25519SecretSeed(alias.trim()))
     return "STELLAR_SOURCE looks like a secret key. Add it with `stellar keys add` and pass the alias instead; the deploy command is printed.";
   if (/\s/.test(alias.trim())) return "STELLAR_SOURCE looks like a seed phrase. Pass a Stellar CLI identity alias instead; the deploy command is printed.";
   if (StrKey.isValidEd25519PublicKey(alias) || StrKey.isValidContract(alias))
@@ -160,6 +167,8 @@ export type VerifyArgs = {
   signers?: string[];
   /** Expect the state of a deployment nobody has used yet: paused, empty, NextId 1. */
   fresh: boolean;
+  /** Report the vault's state as INFO while the cause's NextId stays strict (the cause script's read-back). */
+  vaultStateInfo: boolean;
   help: boolean;
 };
 
@@ -168,16 +177,19 @@ Nothing is signed or submitted. Run from web/ with node --experimental-strip-typ
 
   scripts/verify-usdc-deployments.mts --preflight --fee-receiver G… --attestor <64 hex>
   scripts/verify-usdc-deployments.mts --vault C… [--signers '["G…","G…","G…"]'] \\
-      [--cause C… --fee-receiver G… --attestor <64 hex>] [--skip-fresh-state]
+      [--cause C… --fee-receiver G… --attestor <64 hex>] [--vault-state-info | --skip-fresh-state]
   scripts/verify-usdc-deployments.mts --predeploy vault --signers '[…]'          (deploy scripts)
-  scripts/verify-usdc-deployments.mts --predeploy cause --vault C… --fee-receiver G… --attestor <hex>
+  scripts/verify-usdc-deployments.mts --predeploy cause --vault C… --signers '[…]' \\
+      --fee-receiver G… --attestor <hex>
 
 --skip-fresh-state reports paused/balance/NextId as INFO instead of expecting a
-fresh deployment (use it after the vault is unpaused or a cause exists).
+fresh deployment (use it after the vault is unpaused or a cause has payouts).
+--vault-state-info reports only the vault's paused/balance/next_id as INFO and
+keeps the cause's NextId == 1 strict: anyone can contribute to a paused vault.
 Exit status: 0 when every check passes, 1 when any check fails, 2 on bad arguments.`;
 
 const VALUE_FLAGS = new Set(["--predeploy", "--vault", "--cause", "--fee-receiver", "--attestor", "--signers"]);
-const BOOLEAN_FLAGS = new Set(["--preflight", "--skip-fresh-state", "--help", "-h"]);
+const BOOLEAN_FLAGS = new Set(["--preflight", "--skip-fresh-state", "--vault-state-info", "--help", "-h"]);
 
 export function parseVerifyArgs(argv: string[]): Validation<VerifyArgs> {
   const values = new Map<string, string>();
@@ -197,7 +209,7 @@ export function parseVerifyArgs(argv: string[]): Validation<VerifyArgs> {
     } else errors.push(`Unknown argument: ${arg}`);
   }
   if (flags.has("--help") || flags.has("-h"))
-    return errors.length ? { ok: false, errors } : { ok: true, value: { mode: "verify", fresh: true, help: true } };
+    return errors.length ? { ok: false, errors } : { ok: true, value: { mode: "verify", fresh: true, vaultStateInfo: false, help: true } };
   const predeploy = values.get("--predeploy");
   if (predeploy !== undefined && predeploy !== "vault" && predeploy !== "cause")
     errors.push("--predeploy must be vault or cause.");
@@ -207,21 +219,23 @@ export function parseVerifyArgs(argv: string[]): Validation<VerifyArgs> {
   const allowed: Record<VerifyMode, string[]> = {
     preflight: ["--fee-receiver", "--attestor"],
     "predeploy-vault": ["--predeploy", "--signers"],
-    "predeploy-cause": ["--predeploy", "--vault", "--fee-receiver", "--attestor"],
+    "predeploy-cause": ["--predeploy", "--vault", "--signers", "--fee-receiver", "--attestor"],
     verify: ["--vault", "--cause", "--fee-receiver", "--attestor", "--signers"],
   };
+  // The cause's `vault` is permanent and decides who governs every vault fee, so its guardians are always checked.
   const required: Record<VerifyMode, string[]> = {
     preflight: ["--fee-receiver", "--attestor"],
     "predeploy-vault": ["--signers"],
-    "predeploy-cause": ["--vault", "--fee-receiver", "--attestor"],
+    "predeploy-cause": ["--vault", "--signers", "--fee-receiver", "--attestor"],
     verify: values.has("--cause") ? ["--vault", "--fee-receiver", "--attestor"] : ["--vault"],
   };
   for (const flag of values.keys()) if (!allowed[mode].includes(flag)) errors.push(`${flag} is not used with ${modeName(mode)}.`);
-  if (flags.has("--skip-fresh-state") && mode !== "verify") errors.push(`--skip-fresh-state is not used with ${modeName(mode)}.`);
+  for (const flag of ["--skip-fresh-state", "--vault-state-info"])
+    if (flags.has(flag) && mode !== "verify") errors.push(`${flag} is not used with ${modeName(mode)}.`);
   for (const flag of required[mode]) if (!values.has(flag)) errors.push(`${modeName(mode)} needs ${flag}.`);
   if (!values.has("--cause") && mode === "verify" && (values.has("--fee-receiver") || values.has("--attestor")))
     errors.push("--fee-receiver and --attestor are verified against a cause; pass --cause too.");
-  const out: VerifyArgs = { mode, fresh: !flags.has("--skip-fresh-state"), help: false };
+  const out: VerifyArgs = { mode, fresh: !flags.has("--skip-fresh-state"), vaultStateInfo: flags.has("--vault-state-info"), help: false };
   const vault = values.get("--vault");
   const cause = values.get("--cause");
   const feeReceiver = values.get("--fee-receiver");
@@ -251,6 +265,22 @@ export function parseVerifyArgs(argv: string[]): Validation<VerifyArgs> {
 
 function modeName(mode: VerifyMode) {
   return mode === "preflight" ? "--preflight" : mode === "verify" ? "verification" : `--predeploy ${mode.slice("predeploy-".length)}`;
+}
+
+export type VaultExpectation = { signers?: string[]; fresh: boolean };
+export type CauseExpectation = { vault: string; feeReceiver: string; attestor: string; fresh: boolean };
+
+/**
+ * What the verifier expects of each contract it reads. Before the cause deploy the vault may already be unpaused or
+ * hold contributions, so its state is INFO and its structure (including the confirmed guardians) decides. In the
+ * read-back, --skip-fresh-state relaxes both contracts and --vault-state-info only the vault.
+ */
+export function verifyExpectations(args: VerifyArgs): { vault: VaultExpectation | null; cause: CauseExpectation | null } {
+  const vault = args.vault && (args.mode === "verify" || args.mode === "predeploy-cause")
+    ? { signers: args.signers, fresh: args.mode === "verify" && args.fresh && !args.vaultStateInfo } : null;
+  const cause = args.mode === "verify" && args.cause && args.vault && args.feeReceiver && args.attestor
+    ? { vault: args.vault, feeReceiver: args.feeReceiver, attestor: args.attestor, fresh: args.fresh } : null;
+  return { vault, cause };
 }
 
 // ---- Evaluation of decoded reads (pure; the CLI performs the reads) ----
@@ -289,7 +319,10 @@ export function issuerFlagChecks(read: Read<unknown>): Check[] {
   ];
 }
 
-export type HorizonBalance = { asset_type?: unknown; asset_code?: unknown; asset_issuer?: unknown; balance?: unknown; limit?: unknown; is_authorized?: unknown };
+export type HorizonBalance = {
+  asset_type?: unknown; asset_code?: unknown; asset_issuer?: unknown; balance?: unknown; limit?: unknown; is_authorized?: unknown;
+  buying_liabilities?: unknown; selling_liabilities?: unknown;
+};
 
 function balances(account: unknown): HorizonBalance[] {
   return record(account) && Array.isArray(account.balances) ? account.balances.filter(record) as HorizonBalance[] : [];
@@ -302,25 +335,63 @@ export function trustlineCheck(label: string, address: string, read: Read<unknow
   const line = balances(read.value).find(item => item.asset_type === "credit_alphanum4" && item.asset_code === "USDC" && item.asset_issuer === USDC_ISSUER);
   if (!line) return check("FAIL", label, `${address} has no USDC trustline: every transfer to it would revert with SAC Error(Contract, #13)`);
   if (line.is_authorized !== true) return check("FAIL", label, `${address} has a USDC trustline that is not authorized: transfers revert with SAC Error(Contract, #11)`);
-  return check("PASS", label, `${address} · authorized · limit ${show(line.limit)}`);
+  const limit = horizonAmountToUnits(line.limit);
+  const balance = horizonAmountToUnits(line.balance);
+  const buying = horizonAmountToUnits(line.buying_liabilities ?? "0");
+  if (limit === null || balance === null || buying === null)
+    return check("FAIL", label, `${address} · authorized, but its USDC limit, balance or buying liabilities are unreadable`);
+  const headroom = limit - balance - buying;
+  const detail = `${address} · authorized · headroom ${formatUnits(headroom)} USDC (limit ${formatUnits(limit)}, balance ${formatUnits(balance)}, buying liabilities ${formatUnits(buying)})`;
+  if (headroom < MIN_TRUSTLINE_HEADROOM_UNITS)
+    return check("FAIL", label, `${detail}: the 1% fee transfer of a release would soon revert, and the whole payout with it. Raise the trustline limit first`);
+  if (headroom < WARN_TRUSTLINE_HEADROOM_UNITS) return check("WARN", label, `${detail}: raise the trustline limit before payouts grow`);
+  return check("PASS", label, detail);
 }
 
-/** Exact decimal XLM string (Horizon) to stroops. Never a float. */
-export function xlmToStroops(value: unknown): bigint | null {
+/** Exact 7-decimal Horizon amount string (XLM or USDC) to integer units. Never a float. */
+export function horizonAmountToUnits(value: unknown): bigint | null {
   if (typeof value !== "string") return null;
   const match = /^(\d+)(?:\.(\d{1,7}))?$/.exec(value);
   if (!match) return null;
   return BigInt(match[1]) * 10_000_000n + BigInt((match[2] ?? "").padEnd(7, "0"));
 }
 
-export function fundedAccountCheck(label: string, address: string, read: Read<unknown | null>, minStroops: bigint): Check {
+/** Exact decimal XLM string (Horizon) to stroops. Never a float. */
+export const xlmToStroops = horizonAmountToUnits;
+
+/** Integer 7-decimal units back to an exact decimal string. */
+export function formatUnits(units: bigint): string {
+  const sign = units < 0n ? "-" : "";
+  const value = units < 0n ? -units : units;
+  return `${sign}${value / 10_000_000n}.${(value % 10_000_000n).toString().padStart(7, "0")}`;
+}
+
+function count(value: unknown): bigint | null {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? BigInt(value) : null;
+}
+
+/** XLM an account can actually spend: balance − minimum balance (base reserves) − selling liabilities. */
+export function spendableStroops(account: unknown): { spendable: bigint; balance: bigint; reserve: bigint; liabilities: bigint } | null {
+  if (!record(account)) return null;
+  const native = balances(account).find(item => item.asset_type === "native");
+  const balance = horizonAmountToUnits(native?.balance);
+  const liabilities = horizonAmountToUnits(native?.selling_liabilities ?? "0");
+  const subentries = count(account.subentry_count);
+  const sponsoring = account.num_sponsoring === undefined ? 0n : count(account.num_sponsoring);
+  const sponsored = account.num_sponsored === undefined ? 0n : count(account.num_sponsored);
+  if (balance === null || liabilities === null || subentries === null || sponsoring === null || sponsored === null) return null;
+  const reserve = (2n + subentries + sponsoring - sponsored) * BASE_RESERVE_STROOPS;
+  return { spendable: balance - reserve - liabilities, balance, reserve, liabilities };
+}
+
+export function fundedAccountCheck(label: string, address: string, read: Read<unknown | null>, minSpendableStroops: bigint): Check {
   if (!read.ok) return readFailure(label, read);
   if (read.value === null) return check("FAIL", label, `${address} does not exist on Testnet`);
-  const native = balances(read.value).find(item => item.asset_type === "native");
-  const stroops = xlmToStroops(native?.balance);
-  if (stroops === null) return check("FAIL", label, `${address} has no readable XLM balance`);
-  return stroops >= minStroops ? check("PASS", label, `${address} · ${show(native?.balance)} XLM`)
-    : check("FAIL", label, `${address} holds ${show(native?.balance)} XLM; it needs XLM to pay network fees`);
+  const xlm = spendableStroops(read.value);
+  if (!xlm) return check("FAIL", label, `${address} has no readable XLM balance, subentry count or liabilities`);
+  const detail = `${address} · ${formatUnits(xlm.spendable)} XLM spendable (balance ${formatUnits(xlm.balance)}, reserve ${formatUnits(xlm.reserve)}, selling liabilities ${formatUnits(xlm.liabilities)})`;
+  return xlm.spendable >= minSpendableStroops ? check("PASS", label, detail)
+    : check("FAIL", label, `${detail}; it needs at least ${formatUnits(minSpendableStroops)} spendable XLM to pay network fees`);
 }
 
 export function accountExistsCheck(label: string, address: string, read: Read<unknown | null>): Check {
@@ -354,7 +425,7 @@ function instanceChecks(kind: string, expectedHash: string, read: Read<InstanceR
 export type VaultReads = { instance: Read<InstanceRead | null>; version: Read<unknown>; config: Read<unknown>; status: Read<unknown> };
 export type VaultConfig = { signers: unknown; token: unknown; cap_bps: unknown; timelock_ledgers: unknown };
 
-export function vaultChecks(reads: VaultReads, expected: { signers?: string[]; fresh: boolean }): { checks: Check[]; token: string | null } {
+export function vaultChecks(reads: VaultReads, expected: VaultExpectation): { checks: Check[]; token: string | null } {
   const { checks } = instanceChecks("Vault", VAULT_V4_WASM_HASH, reads.instance);
   checks.push(readCheck("Vault version() == 4", reads.version, value => equalCheck("Vault version() == 4", value, VAULT_VERSION)));
   let token: string | null = null;
@@ -395,7 +466,7 @@ export function vaultChecks(reads: VaultReads, expected: { signers?: string[]; f
 export type CauseReads = { instance: Read<InstanceRead | null>; version: Read<unknown>; token: Read<unknown>; attestorKey: Read<unknown> };
 
 /** Cause v2 has no vault() or salapi() getter, so those are read from instance storage. */
-export function causeChecks(reads: CauseReads, expected: { vault: string; feeReceiver: string; attestor: string; fresh: boolean }): { checks: Check[]; token: string | null; salapi: string | null } {
+export function causeChecks(reads: CauseReads, expected: CauseExpectation): { checks: Check[]; token: string | null; salapi: string | null } {
   const { checks, instance } = instanceChecks("Cause", CAUSE_V2_WASM_HASH, reads.instance);
   checks.push(readCheck("Cause version() == 2", reads.version, value => equalCheck("Cause version() == 2", value, CAUSE_VERSION)));
   checks.push(readCheck("Cause token() == USDC SAC", reads.token, value => equalCheck("Cause token() == USDC SAC", value, USDC_SAC)));

@@ -96,4 +96,5 @@ if ! node --experimental-strip-types scripts/verify-usdc-deployments.mts --vault
 fi
 echo "Next: record the id, deploy transaction and read-back in docs/operations/deployments.md, then run"
 echo "  USDC_VAULT_ID=$vault_id ./scripts/deploy-cause-campaign-v2-usdc-testnet.sh"
+echo "with STELLAR_SOURCE, USDC_VAULT_SIGNERS, USDC_CAUSE_SALAPI_FEE_RECEIVER and USDC_CAUSE_ATTESTOR_HEX exported."
 echo "The vault starts paused; two guardians unpause it later (runbook §3.5)."

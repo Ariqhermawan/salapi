@@ -14,7 +14,7 @@ import {
   USDC_DECIMALS, USDC_ISSUER, USDC_SAC, VAULT_V4_WASM_HASH, VERIFY_USAGE,
   accountExistsCheck, attestorAccount, causeChecks, codeTtlCheck, derivedUsdcSac, equalCheck, formatCheck,
   fundedAccountCheck, issuerFlagChecks, pairingCheck, parseVerifyArgs, readCheck, sourceAliasError, summarize,
-  trustlineCheck, vaultChecks,
+  trustlineCheck, vaultChecks, verifyExpectations,
   type Check, type InstanceRead, type Read,
 } from "./usdc-deploy-args.mts";
 
@@ -113,6 +113,7 @@ function codeLiveUntil(hash: string): Promise<Read<number | null>> {
   });
 }
 
+const expected = verifyExpectations(args);
 const checks: Check[] = [];
 const add = (...items: Check[]) => {
   for (const item of items) { checks.push(item); console.log(formatCheck(item)); }
@@ -168,25 +169,22 @@ if (args.attestor) {
   add(fundedAccountCheck("Attestor account is funded", attestor, await account(attestor), MIN_ATTESTOR_XLM_STROOPS));
 }
 
-// The vault: before the cause deploy, its token decides where every vault fee goes.
+// The vault: before the cause deploy, its token and guardians decide where every vault fee goes and who governs it.
 let vaultToken: string | null = null;
-if (args.vault) {
+if (args.vault && expected.vault) {
   const [vaultInstance, version, config, status] = await Promise.all([
     instance(args.vault), simulate(args.vault, "version"), simulate(args.vault, "config"), simulate(args.vault, "status"),
   ]);
-  // Before the cause deploy the vault may already be unpaused: its state is INFO, its structure decides.
-  const result = vaultChecks({ instance: vaultInstance, version, config, status },
-    { signers: args.signers, fresh: args.mode === "verify" ? args.fresh : false });
+  const result = vaultChecks({ instance: vaultInstance, version, config, status }, expected.vault);
   add(...result.checks);
   vaultToken = result.token;
 }
 
-if (args.cause && args.vault && args.feeReceiver && args.attestor) {
+if (args.cause && expected.cause) {
   const [causeInstance, version, token, attestorKey] = await Promise.all([
     instance(args.cause), simulate(args.cause, "version"), simulate(args.cause, "token"), simulate(args.cause, "payout_attestation_key"),
   ]);
-  const result = causeChecks({ instance: causeInstance, version, token, attestorKey },
-    { vault: args.vault, feeReceiver: args.feeReceiver, attestor: args.attestor, fresh: args.fresh });
+  const result = causeChecks({ instance: causeInstance, version, token, attestorKey }, expected.cause);
   add(...result.checks);
   if (result.salapi && result.salapi !== args.feeReceiver)
     add(trustlineCheck("Stored Salapi receiver holds an authorized USDC trustline", result.salapi, await account(result.salapi)));
