@@ -11,14 +11,17 @@ are invented; places are real. Nothing is appended to the stories (owner decisio
 | `art.ts`, `covers.ts` | SVG primitives and one three-frame scene per cause (cover, what the money buys, result) |
 | `render-covers.mts` | Renders the scenes to `covers/<slug>-{1,2,3}.webp` (1500 x 1000) with sharp; `--check` detects drift; `--contact-sheet <png>` |
 | `app-modules.ts` | Loads `app/` and `lib/` modules into Node with only named modules replaced |
-| `identity.ts` | The replaced request identity: organizer from the registry and custodial wallet row, in-process single-use intents |
+| `identity.ts` | The replaced request identity, in-process single-use intents: one fixed organizer (`createSeedIdentity`), or a switchable actor (`createSwitchableSeedIdentity` + `withActor`) so one loader acts as any resolved account |
 | `memory-supabase.ts` | In-memory Supabase used by the dry run and tests |
 | `photos/` | Gemini concept photos (final exports, retouches included) for the 12 causes that have them |
 | `plan.ts` | Pure rules: organizer assignment, the seed log (schema 2, run ids), skip sets, the unlist plan |
-| `../seed-cause-v2.mts` | The runner |
+| `../seed-cause-v2.mts` | The pack runner |
+| `history-plan.json`, `history.ts`, `read-only-supabase.ts`, `history-photos/` | The organizer-history plan, its pure rules (guards, schedule, closer math, image and lock rules), the dry run's read-only Supabase view, and the history images |
+| `../seed-cause-history.mts` | The organizer-history runner (see "Organizer history" below) |
 
 Tests: `npm run test:cause-seed` (pack rules, images, the dry-run argument builder, catalog acceptance, idempotency,
-organizer assignment, log migration, unlist planning).
+organizer assignment, log migration, unlist planning, and the organizer-history plan, guards, schedule, money, images,
+lock, switchable identity and the app actions it drives).
 
 ## Commands (run from `web/`)
 
@@ -124,3 +127,96 @@ objects in `cause-campaign-v1-media` (`drafts/...` staging, then `public/<draftI
 - No rate limit or per-owner draft limit applies to this path (no DB trigger; HTTP proxy limits are not involved).
 - An interrupted run leaves an unfinished draft, which `/create` offers to resume for that organizer.
   Rerun the script rather than finishing it by hand.
+
+## Organizer history (`seed-cause-history.mts`, 2026-12-05)
+
+Gives each of the six seed organizers (synthetic simulation accounts: @intanlestari, @rizkymaulana, @ekofirmanto,
+@francissantiago, @angelamercado, @mikaelareyes) one finished one-time cause, made only through the app's own actions
+and signed by the synthetic account that acts. Owner decision of 4 Dec 2026: 6 causes, 1 per organizer; the 12 live
+causes v2-42..v2-53 are never touched.
+
+| Cause (pack slug) | Organizer | Wave | Donations | Raters (stars) |
+|---|---|---|---:|---|
+| surabaya-river-cleanup | @ekofirmanto | canary | 8 | 5, 5, 5 |
+| bandung-home-compost | @intanlestari | A | 10 | 5, 5, 4 |
+| gianyar-dog-sterilisation | @rizkymaulana | A | 13 | 5, 4, 4 |
+| mandaue-rescued-cats | @francissantiago | A | 10 | 5, 4, 5 |
+| gialam-ceramics-studio | @angelamercado | A | 17 | 4, 5, 3 |
+| bentre-rainwater-jars | @mikaelareyes | A | 18 | 5, 4, 5 |
+
+What a cause goes through, each step an app action as the account named:
+
+1. **create** (organizer): the `/create` pipeline of the pack runner (`prepareCause` → `causeV2ConfirmPublish`), with the
+   narrator edits of `history-plan.json` applied to the pack story (gianyar, gialam, bentre) and the three photos from
+   `history-photos/`.
+2. **donate** (other synthetic accounts): `causeV2PrepareDonation(id, usd)` → `causeV2ConfirmDonation(intent, show)`.
+   The three raters give first; the others only once all three raters' contributions are on chain; the closer last.
+   The closer's USD is computed right before signing from the chain's remaining net and a fresh quote (whole dollars
+   plus a 1% margin, at least $1); a closer whose prepared net falls short is cancelled (`causeV2CancelDonation`) and
+   prepared again. When the closer would pass its cap, it gives what the cap allows and a fallback closer (region list,
+   those who have not given to the cause first) finishes the close.
+3. **proof** (organizer): `causeV2PrepareProof(id, note + label, File)` → `causeV2ConfirmProof`. The label
+   " Photo: AI concept image (Testnet example)." is appended. A retry after an abandoned prepare uses a re-encoding of
+   the same image whose sha256 no earlier proof row of the stage used (the row is unique on its metadata hash).
+4. **rate + comment** (the three raters): `causeV2PrepareRating(id, stars)` → `causeV2ConfirmRating`, then the written
+   comment through `causeV2SaveReview(hash, text)` in the same session (the app accepts it for 24 h). A confirmed rating
+   without its comment gets a `comment` step (`causeV2ReadReviewOpening` → save).
+5. **release** (organizer): `causeV2PrepareRelease(id, true)` → `causeV2ConfirmRelease` (`release_testnet`; refused if the
+   prepare did not pick the Testnet waiver).
+6. **follow** (synthetic accounts): `setOrganizerFollowing(organizerWallet, true)` (PR #208's action; rate-limited in the
+   database). Raters follow after the approval, other donors after the close, the rest after the release.
+
+### Commands (run from `web/`)
+
+```bash
+# offline: plan checks and the projected schedule, no network at all
+node --experimental-strip-types scripts/seed-cause-history.mts --offline [--start 2026-12-08T09:00:00+07:00]
+# read-only Testnet dry run: every account resolved (registry, one wallet row, non-anonymous, app_metadata.synthetic,
+# custody key opens), balances, the Production quote, the live causes' state, images, the app's draft validator,
+# comment and follow actions in memory, and a captured donate prepare on v2-31 (nothing signed or sent)
+NEXT_PUBLIC_SITE_URL=https://salapi.app node --env-file=<path> --experimental-strip-types scripts/seed-cause-history.mts [--start <ISO>]
+# execute what is due now, one step at a time, then stop; --watch keeps running and sleeps until the next step
+NEXT_PUBLIC_SITE_URL=https://salapi.app node --env-file=<path> --experimental-strip-types scripts/seed-cause-history.mts --execute --network testnet [--watch] [--wave canary] [--limit N]
+```
+
+Other flags: `--phase create,fund,proof,rate,release,follow`, `--only <slug,…>`, `--skip <slug:donate:user,…>` (a
+non-rater donation the operator gives up on), `--delay-ms` (≥ 10 s), `--max-hours` (with `--watch`), `--json` (dry run),
+`--compressed` (dry-run projection only; refused with `--execute`), `--clear-stale-lock`.
+
+### Schedule (chain-anchored, CRITIQUE C5)
+
+Every time is computed from a chain time, so a crash, a reboot or a later session keeps the calendar. Times outside
+07:00-22:00 Asia/Jakarta move to the next morning.
+
+- **D0** canary create; rater gifts at created_at + 20/45/75 min; the others spread over + 110-420 min; the closer at
+  about + 450 min.
+- **D1** canary proof at close + 16-18 h. Wave A starts a day after the canary began and only once the canary's proof is
+  on chain (≥ 20 min after it), 35 min apart; its gifts follow the same offsets.
+- **D2** canary ratings at proof + 24 h, + 25.5 h and + 27 h (each with its comment), release at approval + 75-130 min;
+  wave A proofs.
+- **D3** wave A ratings and releases. Follows trail into D4.
+
+Every step stays far inside the contract windows (proof ≤ 7 days after the close, ratings ≤ 7 days after the proof,
+payout ≤ 30 days after approval); the runner prints a warning for any open step with less than 48 h left.
+
+### Guards and resume
+
+- **Live causes:** every action on v2-42..v2-53 is refused, prepare-only captures included (pure function, unit-tested;
+  a history cause that somehow resolved to one of those ids is blocked at every step). Proof, rate, comment and release
+  run only on campaigns this history created (the organizer's own publication row for the cause's title).
+- **Images:** a cause starts only when its three photos and its proof image are in `history-photos/` as 1500x1000 JPEGs
+  of at most 400 KB (`<slug>-{1,2,3}.jpg`, `<slug>-proof.jpg`). There is no fallback to drawn covers. Alt text for the
+  photos is in `history-plan.json`; check it against the final image.
+- **Accounts:** execute resolves every account first (registry, one wallet row, non-anonymous user with
+  `app_metadata.synthetic === true`, custodial key opens to the wallet) and refuses if any fails. It also refuses while
+  `SALAPI_USDC_ROLLOUT` is not off or the Testnet KYC waiver is disabled.
+- **Money:** no account gives more than 45% of the balance it started the history with (organizers 25%) or keeps less
+  than 500 XLM; the check runs before every gift, with the real prepared amount and fee.
+- **Resume from the chain:** done means `contribution(id, donor).amount > 0` (a gift), `funding_closed_at` (the close),
+  the stage proof hash (proof), `rating(id, 0, donor)` (a rating), a `cause_v2_reviews` row (a comment), `released`
+  (release) and an `organizer_follows` row (a follow). Before an account's next step its submitting/pending operations on
+  history causes are reconciled with `causeV2CheckOperation` (never resubmitted).
+- **One runner at a time:** `history-run.lock` (exclusive create). A lock left by a dead runner is removed only with
+  `--clear-stale-lock`. No unattended scheduler.
+- **Log:** `history-log.json` (audit trail, written atomically; resume never depends on it). The lock and the log are
+  git-ignored, like `seed-log.json`.

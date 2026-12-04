@@ -4,7 +4,7 @@
 import { randomUUID } from "node:crypto";
 
 type Row = Record<string, unknown>;
-type Filter = { kind: "eq" | "in"; key: string; value: unknown };
+type Filter = { kind: "eq" | "in" | "gte" | "is"; key: string; value: unknown };
 type Result = { data: unknown; error: { message: string } | null };
 
 const TABLE_DEFAULTS: Record<string, () => Row> = {
@@ -28,6 +28,8 @@ export function createMemorySupabase() {
     let operation: "select" | "insert" | "update" = "select";
     let payload: Row = {};
     let columns: string | null = null;
+    let head = false;
+    let counted = false;
     const filters: Filter[] = [];
     let order: { key: string; ascending: boolean } | null = null;
     let limit: number | null = null;
@@ -35,6 +37,8 @@ export function createMemorySupabase() {
     const project = (row: Row) => !columns || columns === "*" ? { ...row }
       : Object.fromEntries(columns.split(",").map(column => column.trim()).map(column => [column, row[column] ?? null]));
     const matches = (row: Row) => filters.every(filter => filter.kind === "eq" ? row[filter.key] === filter.value
+      : filter.kind === "is" ? (row[filter.key] ?? null) === filter.value
+      : filter.kind === "gte" ? String(row[filter.key] ?? "") >= String(filter.value)
       : Array.isArray(filter.value) && filter.value.includes(row[filter.key]));
     function run(): Row[] {
       const rows = table(name);
@@ -57,25 +61,30 @@ export function createMemorySupabase() {
       if (limit !== null) selected = selected.slice(0, limit);
       return selected;
     }
-    const finish = (rows: Row[], mode: "many" | "single" | "maybe"): Result => {
+    const finish = (rows: Row[], mode: "many" | "single" | "maybe"): Result & { count?: number } => {
       const data = rows.map(project);
-      if (mode === "many") return { data: operation === "select" || columns ? data : null, error: null };
+      if (mode === "many" && head) return { data: null, error: null, count: rows.length };
+      if (mode === "many") return { data: operation === "select" || columns ? data : null, error: null, ...(counted ? { count: rows.length } : {}) };
       if (data.length > 1 || mode === "single" && data.length !== 1) return { data: null, error: { message: "Expected one row" } };
       return { data: data[0] ?? null, error: null };
     };
     const builder = {
-      select(value = "*") { columns = value; return builder; },
+      select(value = "*", options?: { count?: string; head?: boolean }) {
+        columns = value; head = options?.head === true; counted = typeof options?.count === "string"; return builder;
+      },
       insert(value: Row) { operation = "insert"; payload = value; return builder; },
       update(value: Row) { operation = "update"; payload = value; return builder; },
       eq(key: string, value: unknown) { filters.push({ kind: "eq", key, value }); return builder; },
       in(key: string, value: unknown[]) { filters.push({ kind: "in", key, value }); return builder; },
+      gte(key: string, value: unknown) { filters.push({ kind: "gte", key, value }); return builder; },
+      is(key: string, value: unknown) { filters.push({ kind: "is", key, value }); return builder; },
       order(key: string, options?: { ascending?: boolean }) { order ??= { key, ascending: options?.ascending !== false }; return builder; },
       limit(value: number) { limit = value; return builder; },
       range(from: number, to: number) { range = [from, to]; return builder; },
       abortSignal() { return builder; },
       async single() { return finish(run(), "single"); },
       async maybeSingle() { return finish(run(), "maybe"); },
-      then<T>(resolve: (value: Result) => T, reject?: (reason: unknown) => T) {
+      then<T>(resolve: (value: Result & { count?: number }) => T, reject?: (reason: unknown) => T) {
         try { return Promise.resolve(resolve(finish(run(), "many"))); } catch (error) { return reject ? Promise.resolve(reject(error)) : Promise.reject(error); }
       },
     };
@@ -116,14 +125,30 @@ export function createMemorySupabase() {
     };
   }
 
+  const calls: Array<{ name: string; args: Record<string, unknown> }> = [];
+  /** Database functions: each call is recorded and answered by the handler a test or dry run registered for it. */
+  const handlers = new Map<string, (args: Record<string, unknown>) => unknown>();
+  function rpc(name: string, args: Record<string, unknown> = {}) {
+    calls.push({ name, args: structuredClone(args) });
+    writes.push(`rpc ${name}`);
+    const handler = handlers.get(name);
+    const result: Result = handler ? { data: handler(args), error: null } : { data: null, error: { message: `No in-memory function ${name}` } };
+    const pending = { abortSignal() { return pending; },
+      then<T>(resolve: (value: Result) => T, reject?: (reason: unknown) => T) { return Promise.resolve(result).then(resolve, reject); } };
+    return pending;
+  }
+
   return {
     from: query,
+    rpc,
     storage: { from: bucket },
     /** Test and dry-run helpers. Never part of the real client. */
     memory: {
       rows: (name: string) => table(name),
       object: (bucketName: string, path: string) => objects.get(`${bucketName}/${path}`) ?? null,
       writes: () => [...writes],
+      rpcCalls: () => calls.map(call => ({ ...call })),
+      onRpc: (name: string, handler: (args: Record<string, unknown>) => unknown) => { handlers.set(name, handler); },
     },
   };
 }

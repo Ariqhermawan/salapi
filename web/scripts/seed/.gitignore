@@ -1,0 +1,5 @@
+# Run state of the seed runners: never committed (they hold run records; the ledger is the source of truth).
+seed-log.json
+history-log.json
+history-log.json.tmp
+history-run.lock

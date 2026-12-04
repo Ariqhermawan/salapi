@@ -1,0 +1,1134 @@
+{
+  "schemaVersion": 1,
+  "network": "testnet",
+  "note": "Organizer history (owner decision 2026-12-04): exactly 1 finished one-time cause per seed organizer, taken from create to Released only through the app's own actions, each signed by the synthetic account that acts. Donations in USD as the app takes them; the closer's amount is computed from the chain right before signing. Stars and comments are scripted choices signed by real synthetic accounts. Never acts on v2-42..v2-53.",
+  "proofLabel": " Photo: AI concept image (Testnet example).",
+  "caps": {
+    "maxShareOfBalance": 0.45,
+    "organizerMaxShare": 0.25,
+    "minKeepXlm": 500,
+    "minCloserShare": 0.12
+  },
+  "fallbackClosers": {
+    "ID": [
+      "adityapratama",
+      "putriamelia",
+      "melatianindya",
+      "sintamaharani",
+      "galihramadhan",
+      "bagassetiawan"
+    ],
+    "PH": [
+      "adrianlim",
+      "danicavillanueva",
+      "biancacruz",
+      "ninacabrera",
+      "enzocastillo"
+    ]
+  },
+  "waves": [
+    {
+      "id": "canary",
+      "causes": [
+        "surabaya-river-cleanup"
+      ]
+    },
+    {
+      "id": "A",
+      "causes": [
+        "bandung-home-compost",
+        "gianyar-dog-sterilisation",
+        "mandaue-rescued-cats",
+        "gialam-ceramics-studio",
+        "bentre-rainwater-jars"
+      ],
+      "gate": {
+        "wave": "canary",
+        "step": "proof"
+      },
+      "createAfterGateCreateMinutes": 1440,
+      "createSpacingMinutes": 35
+    }
+  ],
+  "schedule": {
+    "timeZone": "Asia/Jakarta",
+    "activeHours": {
+      "from": 7,
+      "to": 22
+    },
+    "raterDonationMinutes": [
+      20,
+      45,
+      75
+    ],
+    "otherDonationMinutes": {
+      "from": 110,
+      "to": 420
+    },
+    "closerMinutes": 450,
+    "proofAfterCloseMinutes": {
+      "from": 960,
+      "to": 1080
+    },
+    "ratingAfterProofMinutes": [
+      1440,
+      1530,
+      1620
+    ],
+    "releaseAfterApprovalMinutes": {
+      "from": 75,
+      "to": 130
+    },
+    "follow": {
+      "rater": {
+        "from": 10,
+        "to": 75
+      },
+      "donor": {
+        "from": 90,
+        "to": 600
+      },
+      "fan": {
+        "from": 120,
+        "to": 900
+      }
+    }
+  },
+  "causes": [
+    {
+      "slug": "surabaya-river-cleanup",
+      "organizer": "ekofirmanto",
+      "wave": "canary",
+      "photos": [
+        {
+          "file": "history-photos/surabaya-river-cleanup-1.jpg",
+          "alt": "On a canal bank in a dense Surabaya neighbourhood, a young organiser in an orange vest hands new rubber gloves, long-handled nets and sacks to student volunteers on a Saturday morning. AI concept scene."
+        },
+        {
+          "file": "history-photos/surabaya-river-cleanup-2.jpg",
+          "alt": "Two volunteers in orange life jackets scoop floating plastic from a small white boat in the middle of a Surabaya canal while others on the bank fill sacks with gloved hands. AI concept scene."
+        },
+        {
+          "file": "history-photos/surabaya-river-cleanup-3.jpg",
+          "alt": "After the clean-up, volunteers in rubber gloves and their organiser in an orange vest stand smiling beside a row of full sacks on the Surabaya canal bank, the boat moored nearby. AI concept scene."
+        }
+      ],
+      "proof": {
+        "image": "history-photos/surabaya-river-cleanup-proof.jpg",
+        "note": "Gloves, nets, sacks and two life jackets bought, and the boat is booked for the next eight Saturdays."
+      },
+      "donors": [
+        {
+          "username": "rezafirmansyah",
+          "usd": "50",
+          "show": true
+        },
+        {
+          "username": "dimasprakoso",
+          "usd": "40",
+          "show": true
+        },
+        {
+          "username": "rafiwicaksono",
+          "usd": "30",
+          "show": true
+        },
+        {
+          "username": "intanlestari",
+          "usd": "25",
+          "show": true
+        },
+        {
+          "username": "citrahandayani",
+          "usd": "20",
+          "show": false
+        },
+        {
+          "username": "nikensafitri",
+          "usd": "15",
+          "show": true
+        },
+        {
+          "username": "trishasalazar",
+          "usd": "5",
+          "show": true
+        }
+      ],
+      "closer": {
+        "username": "vinaaprilia",
+        "show": true
+      },
+      "raters": [
+        {
+          "username": "dimasprakoso",
+          "stars": 5,
+          "comment": "Gloves, nets, sacks and both life jackets bought within a day, and the boat is booked. Small cause, done properly."
+        },
+        {
+          "username": "rafiwicaksono",
+          "stars": 5,
+          "comment": "I join the Saturday clean-ups sometimes. Finally we can reach the plastic in the middle of the canal. Mantap!"
+        },
+        {
+          "username": "nikensafitri",
+          "stars": 5,
+          "comment": "Clear photo, clear note, and the money went exactly where the list said. See you on the canal bank."
+        }
+      ]
+    },
+    {
+      "slug": "bandung-home-compost",
+      "organizer": "intanlestari",
+      "wave": "A",
+      "photos": [
+        {
+          "file": "history-photos/bandung-home-compost-1.jpg",
+          "alt": "In a community meeting space in Bandung, a women's group leader in a green hijab hands sealed compost buckets to neighbours while a trainer shows how to layer kitchen scraps and sawdust. AI concept scene."
+        },
+        {
+          "file": "history-photos/bandung-home-compost-2.jpg",
+          "alt": "In a small backyard in Bandung, a mother and her daughter add scraps and sawdust to a compost bucket and draw liquid fertiliser from its tap as the women's group leader looks on. AI concept scene."
+        },
+        {
+          "file": "history-photos/bandung-home-compost-3.jpg",
+          "alt": "A shared vegetable garden in a Bandung neighbourhood, with leafy greens, chillies and tomatoes, neighbours watering, and the women's group leader holding a basket of vegetables beside a row of compost buckets. AI concept scene."
+        }
+      ],
+      "proof": {
+        "image": "history-photos/bandung-home-compost-proof.jpg",
+        "note": "50 compost buckets, starter culture and sawdust bought and stored at the RW hall; workshop dates set with the trainer."
+      },
+      "donors": [
+        {
+          "username": "putriamelia",
+          "usd": "150",
+          "show": true
+        },
+        {
+          "username": "sintamaharani",
+          "usd": "120",
+          "show": false
+        },
+        {
+          "username": "galihramadhan",
+          "usd": "100",
+          "show": true
+        },
+        {
+          "username": "nadiapermata",
+          "usd": "75",
+          "show": true
+        },
+        {
+          "username": "laraspuspita",
+          "usd": "60",
+          "show": true
+        },
+        {
+          "username": "rizkymaulana",
+          "usd": "50",
+          "show": true
+        },
+        {
+          "username": "citrahandayani",
+          "usd": "40",
+          "show": true
+        },
+        {
+          "username": "ayuanggraini",
+          "usd": "25",
+          "show": true
+        },
+        {
+          "username": "dewikurnia",
+          "usd": "10",
+          "show": true
+        }
+      ],
+      "closer": {
+        "username": "bimasantoso",
+        "show": true
+      },
+      "raters": [
+        {
+          "username": "putriamelia",
+          "stars": 5,
+          "comment": "Saw the buckets and sacks of sawdust at the RW hall the day after funding closed. Clear about what is bought and what waits for the workshop. Happy to back the women's group again."
+        },
+        {
+          "username": "laraspuspita",
+          "stars": 5,
+          "comment": "Proof matches the plan: buckets, starter culture and sawdust are in, and the workshop dates are set. Terima kasih, Bu!"
+        },
+        {
+          "username": "dewikurnia",
+          "stars": 4,
+          "comment": "Good start. I'd like to see the attendance list and a photo from the first workshop when it happens, but the purchase looks right."
+        }
+      ]
+    },
+    {
+      "slug": "gianyar-dog-sterilisation",
+      "organizer": "rizkymaulana",
+      "wave": "A",
+      "edits": {
+        "story": [
+          {
+            "find": "I am a vet nurse, and together with the youth group of our banjar, the neighbourhood council, I want to run one sterilisation and vaccination day.",
+            "replace": "I lead the youth group of our banjar, the neighbourhood council, and together with the vet nurse who lives in our village I want to run one sterilisation and vaccination day."
+          }
+        ],
+        "about": "I lead our banjar's youth group. With the vet nurse who lives in our village we have already counted and photographed the dogs."
+      },
+      "photos": [
+        {
+          "file": "history-photos/gianyar-dog-sterilisation-1.jpg",
+          "alt": "In an open-sided community hall in Gianyar with a carved temple gate behind, a vet nurse in navy scrubs calms a brown village dog while young volunteers in white headcloths bring more dogs on leashes. AI concept scene."
+        },
+        {
+          "file": "history-photos/gianyar-dog-sterilisation-2.jpg",
+          "alt": "In the Gianyar community hall, a Balinese vet listens to a calm village dog with a stethoscope while the vet nurse in navy scrubs and a volunteer in a white headcloth hold and comfort it. AI concept scene."
+        },
+        {
+          "file": "history-photos/gianyar-dog-sterilisation-3.jpg",
+          "alt": "On a quiet village street in Gianyar, relaxed dogs rest in the shade, one in a soft recovery cone, as the vet nurse and two youth group volunteers in white headcloths set down food and water. AI concept scene."
+        }
+      ],
+      "proof": {
+        "image": "history-photos/gianyar-dog-sterilisation-proof.jpg",
+        "note": "Medicines, recovery cones and dog food bought and kennels rented at the banjar hall; the vet has set the sterilisation day."
+      },
+      "donors": [
+        {
+          "username": "bagassetiawan",
+          "usd": "200",
+          "show": true
+        },
+        {
+          "username": "melatianindya",
+          "usd": "200",
+          "show": false
+        },
+        {
+          "username": "donisaputra",
+          "usd": "150",
+          "show": false
+        },
+        {
+          "username": "fajarnugraha",
+          "usd": "150",
+          "show": true
+        },
+        {
+          "username": "yogapratama",
+          "usd": "120",
+          "show": true
+        },
+        {
+          "username": "adityapratama",
+          "usd": "100",
+          "show": false
+        },
+        {
+          "username": "intanlestari",
+          "usd": "50",
+          "show": true
+        },
+        {
+          "username": "dimasprakoso",
+          "usd": "50",
+          "show": true
+        },
+        {
+          "username": "taniaoktavia",
+          "usd": "35",
+          "show": true
+        },
+        {
+          "username": "ekofirmanto",
+          "usd": "30",
+          "show": true
+        },
+        {
+          "username": "rafaelbautista",
+          "usd": "25",
+          "show": true
+        },
+        {
+          "username": "nikensafitri",
+          "usd": "20",
+          "show": true
+        }
+      ],
+      "closer": {
+        "username": "armanhidayat",
+        "show": true
+      },
+      "raters": [
+        {
+          "username": "yogapratama",
+          "stars": 5,
+          "comment": "Medicines, cones and dog food are already at the banjar hall and the vet has a date. Exactly what the story promised for this stage."
+        },
+        {
+          "username": "melatianindya",
+          "stars": 4,
+          "comment": "Supplies look in order. Four stars until we see the vet's list of all 40 dogs with their ear-notch numbers."
+        },
+        {
+          "username": "taniaoktavia",
+          "stars": 4,
+          "comment": "Nice to see the youth group so organised. Please share the vaccine batch receipt from the vet after sterilisation day."
+        }
+      ]
+    },
+    {
+      "slug": "mandaue-rescued-cats",
+      "organizer": "francissantiago",
+      "wave": "A",
+      "photos": [
+        {
+          "file": "history-photos/mandaue-rescued-cats-1.jpg",
+          "alt": "On a modest porch in Mandaue City, a retired woman with short grey hair feeds rescued cats of different colours while a young man in a grey hoodie pours dry food into bowls. AI concept scene."
+        },
+        {
+          "file": "history-photos/mandaue-rescued-cats-2.jpg",
+          "alt": "At a small vet clinic in Mandaue City, a vet checks a tabby cat's fur while the retired cat carer strokes its head and a young man in a grey hoodie holds an open carrier. AI concept scene."
+        },
+        {
+          "file": "history-photos/mandaue-rescued-cats-3.jpg",
+          "alt": "Healthy cats with glossy fur lounge and eat from clean bowls on the Mandaue porch as the retired carer laughs at a kitten climbing onto her lap. AI concept scene."
+        }
+      ],
+      "proof": {
+        "image": "history-photos/mandaue-rescued-cats-proof.jpg",
+        "note": "Cat food, litter, cleaning supplies and a carrier bought; the first of two vet visits for all 18 cats is booked."
+      },
+      "donors": [
+        {
+          "username": "danicavillanueva",
+          "usd": "80",
+          "show": true
+        },
+        {
+          "username": "beatrizocampo",
+          "usd": "60",
+          "show": true
+        },
+        {
+          "username": "joaquinrivera",
+          "usd": "50",
+          "show": true
+        },
+        {
+          "username": "gabrielflores",
+          "usd": "35",
+          "show": true
+        },
+        {
+          "username": "isabelmendoza",
+          "usd": "30",
+          "show": false
+        },
+        {
+          "username": "angelamercado",
+          "usd": "25",
+          "show": true
+        },
+        {
+          "username": "mikaelareyes",
+          "usd": "25",
+          "show": true
+        },
+        {
+          "username": "sofiaramos",
+          "usd": "10",
+          "show": true
+        },
+        {
+          "username": "camillenavarro",
+          "usd": "5",
+          "show": true
+        }
+      ],
+      "closer": {
+        "username": "patriciaaquino",
+        "show": true
+      },
+      "raters": [
+        {
+          "username": "beatrizocampo",
+          "stars": 5,
+          "comment": "Food, litter and the carrier are all there, and the first vet visit is booked. Ate Joy deserves this. Salamat!"
+        },
+        {
+          "username": "joaquinrivera",
+          "stars": 4,
+          "comment": "Good update. Would love a short note after the first vet visit on how the skin infection is going."
+        },
+        {
+          "username": "camillenavarro",
+          "stars": 5,
+          "comment": "Small amount from me but happy to see it used right away. The carrier will make the vet trips so much easier."
+        }
+      ]
+    },
+    {
+      "slug": "gialam-ceramics-studio",
+      "organizer": "angelamercado",
+      "wave": "A",
+      "edits": {
+        "story": [
+          {
+            "find": "I share the workshop with her and help with packing and shipping.",
+            "replace": "I am a potter from Pampanga who has shared this workshop with her for three years, and I do the packing and shipping for both of us."
+          }
+        ],
+        "about": "Lan and I have shared this workshop since I moved to Hà Nội three years ago. I handle the packing and shipping for both of us."
+      },
+      "photos": [
+        {
+          "file": "history-photos/gialam-ceramics-studio-1.jpg",
+          "alt": "In a small rented ceramics workshop in Gia Lâm, a Vietnamese ceramic artist holds up a cracked kiln shelf to show her workshop partner, a Filipina potter in an olive apron, with racks of unglazed bowls behind them. AI concept scene."
+        },
+        {
+          "file": "history-photos/gialam-ceramics-studio-2.jpg",
+          "alt": "In the Gia Lâm workshop, the ceramic artist dips a bowl into a bucket of ash glaze while her partner in an olive apron stacks new grey kiln shelves and posts inside the open kiln. AI concept scene."
+        },
+        {
+          "file": "history-photos/gialam-ceramics-studio-3.jpg",
+          "alt": "The ceramic artist lifts a glossy ash-glazed bowl from a fully loaded kiln while her partner in an olive apron packs finished cups into plain boxes with bubble wrap. AI concept scene."
+        }
+      ],
+      "proof": {
+        "image": "history-photos/gialam-ceramics-studio-proof.jpg",
+        "note": "Kiln shelves and posts ordered and on the way; clay, glazes and the new thermocouple bought and the controller repaired."
+      },
+      "donors": [
+        {
+          "username": "biancacruz",
+          "usd": "250",
+          "show": true
+        },
+        {
+          "username": "adrianlim",
+          "usd": "200",
+          "show": true
+        },
+        {
+          "username": "nathanielgarcia",
+          "usd": "150",
+          "show": true
+        },
+        {
+          "username": "carlovaldez",
+          "usd": "120",
+          "show": true
+        },
+        {
+          "username": "maureenfernandez",
+          "usd": "120",
+          "show": true
+        },
+        {
+          "username": "danicavillanueva",
+          "usd": "100",
+          "show": false
+        },
+        {
+          "username": "sintamaharani",
+          "usd": "100",
+          "show": true
+        },
+        {
+          "username": "paologutierrez",
+          "usd": "60",
+          "show": true
+        },
+        {
+          "username": "mikaelareyes",
+          "usd": "60",
+          "show": true
+        },
+        {
+          "username": "lorenzosantos",
+          "usd": "50",
+          "show": true
+        },
+        {
+          "username": "galihramadhan",
+          "usd": "50",
+          "show": true
+        },
+        {
+          "username": "francissantiago",
+          "usd": "40",
+          "show": true
+        },
+        {
+          "username": "joaquinrivera",
+          "usd": "40",
+          "show": false
+        },
+        {
+          "username": "isabelmendoza",
+          "usd": "25",
+          "show": true
+        },
+        {
+          "username": "clarissetorres",
+          "usd": "20",
+          "show": true
+        },
+        {
+          "username": "migueldominguez",
+          "usd": "10",
+          "show": true
+        }
+      ],
+      "closer": {
+        "username": "ninacabrera",
+        "show": true
+      },
+      "raters": [
+        {
+          "username": "carlovaldez",
+          "stars": 4,
+          "comment": "Clay, glazes and the thermocouple are bought and the controller is fixed. The shelves are still on the way, so I'm keeping one star for the first full firing."
+        },
+        {
+          "username": "lorenzosantos",
+          "stars": 5,
+          "comment": "Honest note about what has arrived and what hasn't. That's what I want from proof. Good luck with the backlog!"
+        },
+        {
+          "username": "clarissetorres",
+          "stars": 3,
+          "comment": "Partly there. The kiln shelves were the biggest item and they haven't arrived yet. Happy to say more once the first full load is out."
+        }
+      ]
+    },
+    {
+      "slug": "bentre-rainwater-jars",
+      "organizer": "mikaelareyes",
+      "wave": "A",
+      "edits": {
+        "story": [
+          {
+            "find": "I work at the commune's farmers' association and I know each of these 24 families.",
+            "replace": "I volunteered in Ba Tri for a year before moving to Huế, and I still work with the commune's farmers' association, so I know each of these 24 families."
+          }
+        ],
+        "about": "I volunteered with the commune farmers' association before moving to Huế and still visit these households. The hamlet head helped choose the 24 families with no water storage."
+      },
+      "photos": [
+        {
+          "file": "history-photos/bentre-rainwater-jars-1.jpg",
+          "alt": "At a canal bank among coconut palms in Ba Tri, Bến Tre, a Filipina volunteer in a light-blue blouse and conical hat helps a farming family unload a large brown water jar from a small wooden boat. AI concept scene."
+        },
+        {
+          "file": "history-photos/bentre-rainwater-jars-2.jpg",
+          "alt": "Beside a farmhouse in Bến Tre, a farmer fits a metal gutter and downpipe from the tin roof to a large lidded water jar while the volunteer in a light-blue blouse holds the pipe. AI concept scene."
+        },
+        {
+          "file": "history-photos/bentre-rainwater-jars-3.jpg",
+          "alt": "In the dry season in Bến Tre, a grandmother fills a cooking pot from the tap of a large brown water jar beside her house as a child holds a cup and the volunteer chats with the family. AI concept scene."
+        }
+      ],
+      "proof": {
+        "image": "history-photos/bentre-rainwater-jars-proof.jpg",
+        "note": "24 jars ordered from the provincial workshop; the first boatload reached the hamlet and the gutters are bought."
+      },
+      "donors": [
+        {
+          "username": "adrianlim",
+          "usd": "150",
+          "show": true
+        },
+        {
+          "username": "adityapratama",
+          "usd": "120",
+          "show": false
+        },
+        {
+          "username": "angelamercado",
+          "usd": "100",
+          "show": true
+        },
+        {
+          "username": "putriamelia",
+          "usd": "100",
+          "show": false
+        },
+        {
+          "username": "beatrizocampo",
+          "usd": "100",
+          "show": true
+        },
+        {
+          "username": "rezafirmansyah",
+          "usd": "100",
+          "show": true
+        },
+        {
+          "username": "maureenfernandez",
+          "usd": "80",
+          "show": true
+        },
+        {
+          "username": "carlovaldez",
+          "usd": "80",
+          "show": true
+        },
+        {
+          "username": "danicavillanueva",
+          "usd": "80",
+          "show": true
+        },
+        {
+          "username": "nathanielgarcia",
+          "usd": "80",
+          "show": true
+        },
+        {
+          "username": "donisaputra",
+          "usd": "80",
+          "show": false
+        },
+        {
+          "username": "paologutierrez",
+          "usd": "50",
+          "show": true
+        },
+        {
+          "username": "rafaelbautista",
+          "usd": "40",
+          "show": false
+        },
+        {
+          "username": "marcodelacruz",
+          "usd": "40",
+          "show": true
+        },
+        {
+          "username": "lorenzosantos",
+          "usd": "25",
+          "show": true
+        },
+        {
+          "username": "francissantiago",
+          "usd": "25",
+          "show": true
+        },
+        {
+          "username": "isabelmendoza",
+          "usd": "25",
+          "show": true
+        }
+      ],
+      "closer": {
+        "username": "enzocastillo",
+        "show": true
+      },
+      "raters": [
+        {
+          "username": "adrianlim",
+          "stars": 5,
+          "comment": "The first boatload of jars is already in the hamlet and the gutters are bought, well before the dry season. Great work."
+        },
+        {
+          "username": "maureenfernandez",
+          "stars": 4,
+          "comment": "Good progress. Hoping to see photos of the jars installed with each family's house number, as the story promised."
+        },
+        {
+          "username": "rafaelbautista",
+          "stars": 5,
+          "comment": "Jars ordered from the provincial workshop and already arriving by boat. Clear and quick."
+        }
+      ]
+    }
+  ],
+  "follows": [
+    {
+      "organizer": "intanlestari",
+      "follower": "putriamelia",
+      "kind": "rater"
+    },
+    {
+      "organizer": "intanlestari",
+      "follower": "laraspuspita",
+      "kind": "rater"
+    },
+    {
+      "organizer": "intanlestari",
+      "follower": "dewikurnia",
+      "kind": "rater"
+    },
+    {
+      "organizer": "intanlestari",
+      "follower": "galihramadhan",
+      "kind": "donor"
+    },
+    {
+      "organizer": "intanlestari",
+      "follower": "nadiapermata",
+      "kind": "donor"
+    },
+    {
+      "organizer": "intanlestari",
+      "follower": "rizkymaulana",
+      "kind": "donor"
+    },
+    {
+      "organizer": "intanlestari",
+      "follower": "citrahandayani",
+      "kind": "donor"
+    },
+    {
+      "organizer": "intanlestari",
+      "follower": "bimasantoso",
+      "kind": "donor"
+    },
+    {
+      "organizer": "intanlestari",
+      "follower": "rezafirmansyah",
+      "kind": "fan"
+    },
+    {
+      "organizer": "intanlestari",
+      "follower": "vinaaprilia",
+      "kind": "fan"
+    },
+    {
+      "organizer": "intanlestari",
+      "follower": "taniaoktavia",
+      "kind": "fan"
+    },
+    {
+      "organizer": "intanlestari",
+      "follower": "melatianindya",
+      "kind": "fan"
+    },
+    {
+      "organizer": "intanlestari",
+      "follower": "ekofirmanto",
+      "kind": "fan"
+    },
+    {
+      "organizer": "intanlestari",
+      "follower": "nathanielgarcia",
+      "kind": "fan"
+    },
+    {
+      "organizer": "intanlestari",
+      "follower": "maureenfernandez",
+      "kind": "fan"
+    },
+    {
+      "organizer": "rizkymaulana",
+      "follower": "yogapratama",
+      "kind": "rater"
+    },
+    {
+      "organizer": "rizkymaulana",
+      "follower": "melatianindya",
+      "kind": "rater"
+    },
+    {
+      "organizer": "rizkymaulana",
+      "follower": "taniaoktavia",
+      "kind": "rater"
+    },
+    {
+      "organizer": "rizkymaulana",
+      "follower": "bagassetiawan",
+      "kind": "donor"
+    },
+    {
+      "organizer": "rizkymaulana",
+      "follower": "fajarnugraha",
+      "kind": "donor"
+    },
+    {
+      "organizer": "rizkymaulana",
+      "follower": "intanlestari",
+      "kind": "donor"
+    },
+    {
+      "organizer": "rizkymaulana",
+      "follower": "dimasprakoso",
+      "kind": "donor"
+    },
+    {
+      "organizer": "rizkymaulana",
+      "follower": "rafaelbautista",
+      "kind": "donor"
+    },
+    {
+      "organizer": "rizkymaulana",
+      "follower": "armanhidayat",
+      "kind": "donor"
+    },
+    {
+      "organizer": "rizkymaulana",
+      "follower": "ekofirmanto",
+      "kind": "donor"
+    },
+    {
+      "organizer": "rizkymaulana",
+      "follower": "putriamelia",
+      "kind": "fan"
+    },
+    {
+      "organizer": "rizkymaulana",
+      "follower": "laraspuspita",
+      "kind": "fan"
+    },
+    {
+      "organizer": "rizkymaulana",
+      "follower": "galihramadhan",
+      "kind": "fan"
+    },
+    {
+      "organizer": "ekofirmanto",
+      "follower": "dimasprakoso",
+      "kind": "rater"
+    },
+    {
+      "organizer": "ekofirmanto",
+      "follower": "rafiwicaksono",
+      "kind": "rater"
+    },
+    {
+      "organizer": "ekofirmanto",
+      "follower": "nikensafitri",
+      "kind": "rater"
+    },
+    {
+      "organizer": "ekofirmanto",
+      "follower": "rezafirmansyah",
+      "kind": "donor"
+    },
+    {
+      "organizer": "ekofirmanto",
+      "follower": "intanlestari",
+      "kind": "donor"
+    },
+    {
+      "organizer": "ekofirmanto",
+      "follower": "trishasalazar",
+      "kind": "donor"
+    },
+    {
+      "organizer": "ekofirmanto",
+      "follower": "vinaaprilia",
+      "kind": "donor"
+    },
+    {
+      "organizer": "ekofirmanto",
+      "follower": "yogapratama",
+      "kind": "fan"
+    },
+    {
+      "organizer": "ekofirmanto",
+      "follower": "donisaputra",
+      "kind": "fan"
+    },
+    {
+      "organizer": "ekofirmanto",
+      "follower": "rizkymaulana",
+      "kind": "fan"
+    },
+    {
+      "organizer": "francissantiago",
+      "follower": "beatrizocampo",
+      "kind": "rater"
+    },
+    {
+      "organizer": "francissantiago",
+      "follower": "joaquinrivera",
+      "kind": "rater"
+    },
+    {
+      "organizer": "francissantiago",
+      "follower": "camillenavarro",
+      "kind": "rater"
+    },
+    {
+      "organizer": "francissantiago",
+      "follower": "danicavillanueva",
+      "kind": "donor"
+    },
+    {
+      "organizer": "francissantiago",
+      "follower": "gabrielflores",
+      "kind": "donor"
+    },
+    {
+      "organizer": "francissantiago",
+      "follower": "angelamercado",
+      "kind": "donor"
+    },
+    {
+      "organizer": "francissantiago",
+      "follower": "mikaelareyes",
+      "kind": "donor"
+    },
+    {
+      "organizer": "francissantiago",
+      "follower": "sofiaramos",
+      "kind": "donor"
+    },
+    {
+      "organizer": "francissantiago",
+      "follower": "patriciaaquino",
+      "kind": "donor"
+    },
+    {
+      "organizer": "francissantiago",
+      "follower": "marcodelacruz",
+      "kind": "fan"
+    },
+    {
+      "organizer": "francissantiago",
+      "follower": "lorenzosantos",
+      "kind": "fan"
+    },
+    {
+      "organizer": "francissantiago",
+      "follower": "ninacabrera",
+      "kind": "fan"
+    },
+    {
+      "organizer": "francissantiago",
+      "follower": "intanlestari",
+      "kind": "fan"
+    },
+    {
+      "organizer": "francissantiago",
+      "follower": "enzocastillo",
+      "kind": "fan"
+    },
+    {
+      "organizer": "angelamercado",
+      "follower": "carlovaldez",
+      "kind": "rater"
+    },
+    {
+      "organizer": "angelamercado",
+      "follower": "lorenzosantos",
+      "kind": "rater"
+    },
+    {
+      "organizer": "angelamercado",
+      "follower": "clarissetorres",
+      "kind": "rater"
+    },
+    {
+      "organizer": "angelamercado",
+      "follower": "biancacruz",
+      "kind": "donor"
+    },
+    {
+      "organizer": "angelamercado",
+      "follower": "nathanielgarcia",
+      "kind": "donor"
+    },
+    {
+      "organizer": "angelamercado",
+      "follower": "maureenfernandez",
+      "kind": "donor"
+    },
+    {
+      "organizer": "angelamercado",
+      "follower": "mikaelareyes",
+      "kind": "donor"
+    },
+    {
+      "organizer": "angelamercado",
+      "follower": "francissantiago",
+      "kind": "donor"
+    },
+    {
+      "organizer": "angelamercado",
+      "follower": "isabelmendoza",
+      "kind": "donor"
+    },
+    {
+      "organizer": "angelamercado",
+      "follower": "ninacabrera",
+      "kind": "donor"
+    },
+    {
+      "organizer": "angelamercado",
+      "follower": "camillenavarro",
+      "kind": "fan"
+    },
+    {
+      "organizer": "angelamercado",
+      "follower": "beatrizocampo",
+      "kind": "fan"
+    },
+    {
+      "organizer": "mikaelareyes",
+      "follower": "adrianlim",
+      "kind": "rater"
+    },
+    {
+      "organizer": "mikaelareyes",
+      "follower": "maureenfernandez",
+      "kind": "rater"
+    },
+    {
+      "organizer": "mikaelareyes",
+      "follower": "rafaelbautista",
+      "kind": "rater"
+    },
+    {
+      "organizer": "mikaelareyes",
+      "follower": "angelamercado",
+      "kind": "donor"
+    },
+    {
+      "organizer": "mikaelareyes",
+      "follower": "carlovaldez",
+      "kind": "donor"
+    },
+    {
+      "organizer": "mikaelareyes",
+      "follower": "paologutierrez",
+      "kind": "donor"
+    },
+    {
+      "organizer": "mikaelareyes",
+      "follower": "francissantiago",
+      "kind": "donor"
+    },
+    {
+      "organizer": "mikaelareyes",
+      "follower": "danicavillanueva",
+      "kind": "donor"
+    },
+    {
+      "organizer": "mikaelareyes",
+      "follower": "enzocastillo",
+      "kind": "donor"
+    },
+    {
+      "organizer": "mikaelareyes",
+      "follower": "ninacabrera",
+      "kind": "fan"
+    },
+    {
+      "organizer": "mikaelareyes",
+      "follower": "clarissetorres",
+      "kind": "fan"
+    }
+  ],
+  "dryRunCapture": {
+    "campaignId": "31",
+    "donor": "joaquinrivera",
+    "usd": "1.00"
+  }
+}

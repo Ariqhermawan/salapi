@@ -23,9 +23,12 @@ import type * as CauseV2Module from "../lib/server/causeCampaignV2.ts";
 import type * as DraftsModule from "../lib/server/causeV1Drafts.ts";
 import type * as StellarModule from "../lib/server/stellar.ts";
 import type * as CauseV2ParseModule from "../lib/cause-campaign-v2.ts";
+import type * as DeploymentsModule from "../lib/server/causeDeployments.ts";
+import type * as FollowModule from "../app/organizer-follow-actions.ts";
+import type * as ReviewModule from "../app/cause-v2-review-actions.ts";
 import { createAppModuleLoader } from "./seed/app-modules.ts";
 import { SEED_PHOTO_MAX_BYTES, causeDraftForm, causeImageFiles, causeSummaryText, usd, validateCausePack, type CausePack, type SeedCause } from "./seed/cause-pack.ts";
-import { createSeedIdentity, type SeedOrganizer, type SeedSigner } from "./seed/identity.ts";
+import { createSeedIdentity, type SeedIdentity, type SeedOrganizer, type SeedSigner } from "./seed/identity.ts";
 import { createMemorySupabase, type MemorySupabase } from "./seed/memory-supabase.ts";
 import { FIRST_RUN_ID, RUN_ID_PATTERN, assertLoggedRun, assertLogWallets, assignOrganizers, emptyLog, ensureRun, finishedInRun, freshRunId, migrateLog,
   planUnlist, repeatedCategories, runDraftIds, upsertEntry, upsertUnlist, type Assignment, type ChainState, type SeedLog } from "./seed/plan.ts";
@@ -39,13 +42,13 @@ export const DRAFTS_TABLE = "cause_campaign_v2_drafts";
 export const DEFAULT_SITE_URL = "https://salapi.app";
 export const DRY_RUN_QUOTE_USD_PER_XLM = 0.25;
 export const DEFAULT_DELAY_MS = 15_000;
-const MIN_DELAY_MS = 10_000; // the market quote refreshes at most every 10 s (lib/server/marketPrices.ts)
+export const MIN_DELAY_MS = 10_000; // the market quote refreshes at most every 10 s (lib/server/marketPrices.ts)
 const FALLBACK_CREATE_FEE_STROOPS = 10_000_000n; // 1 XLM, used when no recent create is visible to RPC
 const ACCOUNT_RESERVE_STROOPS = 20_000_000n; // base reserve and a margin for subentries
-const EXECUTE_ENV = ["NEXT_PUBLIC_SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY", "WALLET_ENC_KEY"] as const;
-const OPTIONAL_ENV = ["NEXT_PUBLIC_SITE_URL", "STELLAR_RPC_URL", "COINGECKO_DEMO_API_KEY"] as const;
+export const EXECUTE_ENV = ["NEXT_PUBLIC_SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY", "WALLET_ENC_KEY"] as const;
+export const OPTIONAL_ENV = ["NEXT_PUBLIC_SITE_URL", "STELLAR_RPC_URL", "COINGECKO_DEMO_API_KEY"] as const;
 /** A quote is usable for a create only while it is this fresh (the app itself refuses anything but "fresh"). */
-const MAX_QUOTE_AGE_SECONDS = 300;
+export const MAX_QUOTE_AGE_SECONDS = 300;
 const IMAGE_TYPES: Record<string, string> = { webp: "image/webp", png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg" };
 
 type Actions = typeof ActionsModule;
@@ -54,6 +57,9 @@ type CauseV2 = typeof CauseV2Module;
 type Drafts = typeof DraftsModule;
 type Stellar = typeof StellarModule;
 type CauseV2Parse = typeof CauseV2ParseModule;
+type Deployments = typeof DeploymentsModule;
+type Follow = typeof FollowModule;
+type Review = typeof ReviewModule;
 
 export type SeedOptions = {
   mode: "dry-run" | "execute";
@@ -192,7 +198,7 @@ export function siteOrigin(value = process.env.NEXT_PUBLIC_SITE_URL): string {
   return url.origin;
 }
 
-function readImages(cause: SeedCause) {
+export function readImages(cause: SeedCause) {
   return causeImageFiles(cause).map(image => {
     const bytes = readFileSync(resolve(dirname(PACK_PATH), image));
     const type = IMAGE_TYPES[image.split(".").pop()!.toLowerCase()];
@@ -210,20 +216,28 @@ const fail = (step: string, result: { ok: boolean; error?: string }): never => {
 export type SeedRuntime = {
   mode: "dry-run" | "execute";
   actions: Actions; causeV2: CauseV2; drafts: Drafts; stellar: Stellar; parse: CauseV2Parse;
-  /** app/cause-v2-actions (the Settings manage path), loaded on first use. */ manage: () => Manage;
+  /** The pinned deployment registry (lib/server/causeDeployments). Cause v2 (XLM) is `deployments.requireCauseDeployment("v2")`. */
+  deployments: Deployments;
+  /** app/cause-v2-actions (the Settings manage path, donate, proof, rate, release), loaded on first use. */ manage: () => Manage;
+  /** app/organizer-follow-actions, loaded on first use. */ follow: () => Follow;
+  /** app/cause-v2-review-actions, loaded on first use. */ review: () => Review;
   admin: { storage: { from(bucket: string): { uploadToSignedUrl(path: string, token: string, body: Buffer, options: { contentType: string; upsert: boolean }): Promise<{ error: unknown }> } } };
   memory: MemorySupabase | null;
   prepared: Array<{ source: string; contractId: string; method: string; args: xdr.ScVal[] }>;
 };
 
 export function createSeedRuntime(input: {
-  mode: "dry-run" | "execute"; organizer: SeedOrganizer; signer: () => Promise<SeedSigner>;
-  /** Dry run only: answer chain reads without the network. */ offlineChain?: (contractId: string, method: string) => unknown;
+  mode: "dry-run" | "execute";
+  /** One fixed account (the pack runner's organizer)… */ organizer?: SeedOrganizer; signer?: () => Promise<SeedSigner>;
+  /** …or an identity built by the caller (e.g. createSwitchableSeedIdentity, which acts as any resolved account). */
+  identity?: SeedIdentity;
+  /** Dry run only: answer chain reads without the network. */ offlineChain?: (contractId: string, method: string, args: xdr.ScVal[]) => unknown;
   quoteUsdPerXlm?: number; supabaseUrl?: string; admin?: unknown;
   /** Execute only: where the XLM/USD quote comes from when the CoinGecko key is not in this env. */
   marketPrices?: (options?: { forceRefresh?: boolean }) => Promise<unknown>;
 }): SeedRuntime {
-  const identity = createSeedIdentity(input.organizer, input.signer);
+  if (!input.identity && (!input.organizer || !input.signer)) throw new Error("A seed runtime needs an organizer and signer, or an identity.");
+  const identity = input.identity ?? createSeedIdentity(input.organizer!, input.signer!);
   const prepared: SeedRuntime["prepared"] = [];
   const overrides: Record<string, unknown> = { ...identity.overrides };
   let memory: MemorySupabase | null = null;
@@ -240,7 +254,7 @@ export function createSeedRuntime(input: {
     const realStellar = createAppModuleLoader(WEB_ROOT, {}).load<Stellar>("lib/server/stellar");
     const refuse = (name: string) => () => { throw new Error(`Dry run never calls ${name}`); };
     overrides["lib/server/stellar"] = { ...realStellar,
-      readContract: input.offlineChain ? async (contractId: string, method: string) => input.offlineChain!(contractId, method) : realStellar.readContract,
+      readContract: input.offlineChain ? async (contractId: string, method: string, args: xdr.ScVal[] = []) => input.offlineChain!(contractId, method, args) : realStellar.readContract,
       async prepareContractCallAs(source: string, contractId: string, method: string, args: xdr.ScVal[] = []) {
         prepared.push({ source, contractId, method, args });
         return { transactionXdr: `dry-run:${method}`, feeStroops: "100", maxTime: String(Math.floor(Date.now() / 1000) + 120) };
@@ -255,7 +269,19 @@ export function createSeedRuntime(input: {
   const admin = (memory ?? input.admin ?? loader.load<{ createSupabaseAdmin(): unknown }>("lib/supabase/admin").createSupabaseAdmin()) as SeedRuntime["admin"];
   return { mode: input.mode, actions, causeV2: loader.load<CauseV2>("lib/server/causeCampaignV2"), drafts: loader.load<Drafts>("lib/server/causeV1Drafts"),
     stellar: loader.load<Stellar>("lib/server/stellar"), parse: loader.load<CauseV2Parse>("lib/cause-campaign-v2"),
-    manage: () => loader.load<Manage>("app/cause-v2-actions"), admin, memory, prepared };
+    deployments: loader.load<Deployments>("lib/server/causeDeployments"),
+    manage: () => loader.load<Manage>("app/cause-v2-actions"), follow: () => loader.load<Follow>("app/organizer-follow-actions"),
+    review: () => loader.load<Review>("app/cause-v2-review-actions"), admin, memory, prepared };
+}
+
+/** The pinned Cause v2 (XLM) contract id, verified on chain (version, token and attestor key). */
+export async function verifiedCauseV2ContractId(runtime: Pick<SeedRuntime, "causeV2" | "deployments">) {
+  return runtime.causeV2.verifiedCauseDeployment(runtime.deployments.requireCauseDeployment("v2"));
+}
+
+/** campaign(id) on the pinned Cause v2 (XLM) deployment, parsed the way the app parses it. */
+export async function readCauseV2(runtime: Pick<SeedRuntime, "causeV2" | "deployments">, campaignId: string) {
+  return runtime.causeV2.readCauseV2Campaign(runtime.deployments.requireCauseDeployment("v2"), campaignId);
 }
 
 /** Steps 1-4 of /create for one cause: draft, signed uploads, media finalize, launch prepare. */
@@ -382,8 +408,7 @@ export async function accountBalance(wallet: string): Promise<bigint | null> {
 }
 
 /** Fees actually charged for recent Cause v2 creates, read from RPC events and transactions. Best effort: an empty
- *  list means "use the fallback estimate". getHealth gives the retention window (SDK 15 cannot parse the current
- *  Testnet ledger header that getLatestLedger returns). */
+ *  list means "use the fallback estimate". getHealth gives the retention window. */
 export async function recentCreateFees(stellar: Stellar, contractId: string): Promise<bigint[]> {
   try {
     const server = new rpc.Server(stellar.RPC_URL);
@@ -394,13 +419,13 @@ export async function recentCreateFees(stellar: Stellar, contractId: string): Pr
     const fees: bigint[] = [];
     for (const hash of [...new Set(response.events.map(event => event.txHash))].slice(-5)) {
       const transaction = await server.getTransaction(hash);
-      if (transaction.status === "SUCCESS") fees.push(BigInt(transaction.resultXdr.feeCharged().toString()));
+      if (transaction.status === "SUCCESS") fees.push(BigInt(transaction.resultXdr.feeCharged)); // SDK 17: a bigint field
     }
     return fees;
   } catch { return []; }
 }
 
-type ChainCampaign = { id: string; title: string; creator: string; metadataUri: string };
+export type ChainCampaign = { id: string; title: string; creator: string; metadataUri: string };
 export async function scanCampaigns(stellar: Stellar, contractId: string): Promise<ChainCampaign[]> {
   const found: ChainCampaign[] = [];
   let before = 0n;
@@ -417,7 +442,7 @@ export async function scanCampaigns(stellar: Stellar, contractId: string): Promi
   throw new Error("Cause v2 has more than 2,000 campaigns; the duplicate scan stopped.");
 }
 
-function metadataOrigins(campaigns: ChainCampaign[]) {
+export function metadataOrigins(campaigns: ChainCampaign[]) {
   return [...new Set(campaigns.flatMap(campaign => {
     try { const url = new URL(campaign.metadataUri); return url.pathname.startsWith("/api/public/cause-campaign-v2/metadata/") ? [url.origin] : []; }
     catch { return []; }
@@ -432,7 +457,7 @@ export function balanceCheck(balance: bigint | null, creates: number, fees: bigi
     plannedCreates: creates, requiredStroops: required.toString(), enough: balance !== null && balance >= required };
 }
 
-const xlm = (stroops: string | bigint | null) => stroops === null ? "n/a" : `${(Number(BigInt(stroops)) / 1e7).toLocaleString("en-US", { maximumFractionDigits: 7 })} XLM`;
+export const xlm = (stroops: string | bigint | null) => stroops === null ? "n/a" : `${(Number(BigInt(stroops)) / 1e7).toLocaleString("en-US", { maximumFractionDigits: 7 })} XLM`;
 
 // ── Seed log ───────────────────────────────────────────────────────────────────────────────────────────
 export type { SeedLog, SeedLogEntry } from "./seed/plan.ts";
@@ -440,7 +465,7 @@ export type { SeedLog, SeedLogEntry } from "./seed/plan.ts";
 function readLog(path: string, contractId: string, origin: string): SeedLog {
   return existsSync(path) ? migrateLog(JSON.parse(readFileSync(path, "utf8")), contractId) : emptyLog(contractId, origin);
 }
-function writeLog(path: string, log: SeedLog) {
+export function writeLog(path: string, log: unknown) {
   writeFileSync(`${path}.tmp`, `${JSON.stringify(log, null, 2)}\n`, { mode: 0o644 });
   renameSync(`${path}.tmp`, path);
 }
@@ -471,30 +496,35 @@ export function classifyExisting(cause: Pick<SeedCause, "title">, rows: Array<Re
 // ── Organizers ─────────────────────────────────────────────────────────────────────────────────────────
 // The service-role client the app itself uses (lib/supabase/admin.ts); typed loosely because it is loaded at run time.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-type ServiceClient = { from(table: string): any; auth: { admin: { getUserById(id: string): Promise<{ data: { user: { is_anonymous?: boolean } | null }; error: unknown }> } } };
-type Custody = { admin: ServiceClient; decryptSecret(blob: string): string };
-export type ResolvedOrganizer = SeedOrganizer & { custody: "verified" | "not checked"; signer: (() => Promise<SeedSigner>) | null };
+export type ServiceClient = { from(table: string): any; auth: { admin: { getUserById(id: string): Promise<{ data: { user: { is_anonymous?: boolean; app_metadata?: Record<string, unknown> } | null }; error: unknown }> } } };
+export type Custody = { admin: ServiceClient; decryptSecret(blob: string): string };
+export type ResolvedOrganizer = SeedOrganizer & { custody: "verified" | "not checked"; signer: (() => Promise<SeedSigner>) | null;
+  /** app_metadata.synthetic of the auth user; null when custody was not checked. */ synthetic: boolean | null };
 
 const DRY_OWNER_ID = "00000000-0000-4000-8000-00000000d1a7";
 const placeholderWallet = (name: string) => Keypair.fromRawEd25519Seed(createHash("sha256").update(`salapi-cause-seed-dry-run:${name}`).digest()).publicKey();
 const message = (error: unknown) => error instanceof Error ? error.message : String(error);
 
-function loadCustody(loader: ReturnType<typeof createAppModuleLoader>): Custody {
-  const admin = loader.load<{ createSupabaseAdmin(): ServiceClient }>("lib/supabase/admin").createSupabaseAdmin();
+export function loadCustody(loader: ReturnType<typeof createAppModuleLoader>, wrap: (client: ServiceClient) => ServiceClient = client => client): Custody {
+  const admin = wrap(loader.load<{ createSupabaseAdmin(): ServiceClient }>("lib/supabase/admin").createSupabaseAdmin());
   const walletCrypto = loader.load<{ decryptSecret(blob: string): string }>("lib/server/walletCrypto");
   return { admin, decryptSecret: blob => walletCrypto.decryptSecret(blob) };
 }
 
-/** Username registry → wallet; with custody: exactly one `public.wallets` row → non-anonymous auth user → the
- *  custodial key decrypts to that wallet. Reads only. The secret never leaves the signer closure. */
-export async function resolveOrganizer(stellar: Stellar, name: string, custody: Custody | null): Promise<ResolvedOrganizer> {
+/** Username registry → wallet; with custody: exactly one `public.wallets` row → non-anonymous auth user (with
+ *  `requireSynthetic`, one whose app_metadata.synthetic is true: a simulation account) → the custodial key decrypts to
+ *  that wallet. Reads only. The secret never leaves the signer closure. */
+export async function resolveAccount(stellar: Stellar, name: string, custody: Custody | null,
+  options: { requireSynthetic?: boolean } = {}): Promise<ResolvedOrganizer> {
   const wallet = await resolveRegisteredWallet(stellar, name);
-  if (!custody) return { ownerId: DRY_OWNER_ID, address: wallet, username: name, custody: "not checked", signer: null };
+  if (!custody) return { ownerId: DRY_OWNER_ID, address: wallet, username: name, custody: "not checked", signer: null, synthetic: null };
   const owners = await custody.admin.from("wallets").select("user_id,public_key").eq("public_key", wallet).limit(2);
   if (owners.error || !Array.isArray(owners.data) || owners.data.length !== 1) throw new Error(`No single custodial wallet row holds @${name}'s registered wallet ${wallet}.`);
   const ownerId = String(owners.data[0].user_id);
   const user = await custody.admin.auth.admin.getUserById(ownerId);
   if (user.error || !user.data.user || user.data.user.is_anonymous !== false) throw new Error(`@${name}'s wallet owner is not a signed-up (non-anonymous) Salapi account.`);
+  const synthetic = user.data.user.app_metadata?.synthetic === true;
+  if (options.requireSynthetic && !synthetic) throw new Error(`@${name} is not a synthetic simulation account (app_metadata.synthetic is not true); refusing to act as it.`);
   const signer = async (): Promise<SeedSigner> => {
     const row = await custody.admin.from("wallets").select("public_key,secret_cipher").eq("user_id", ownerId).maybeSingle();
     if (row.error || row.data?.public_key !== wallet || typeof row.data?.secret_cipher !== "string") throw new Error(`@${name}'s custodial wallet row is unavailable.`);
@@ -504,7 +534,30 @@ export async function resolveOrganizer(stellar: Stellar, name: string, custody: 
     return { publicKey: wallet, secret, demo: false };
   };
   await signer(); // fail before any write if the custody key cannot be opened; the secret is never logged
-  return { ownerId, address: wallet, username: name, custody: "verified", signer };
+  return { ownerId, address: wallet, username: name, custody: "verified", signer, synthetic };
+}
+
+/** The pack runner's organizer check (no synthetic requirement: @imam and the seed organizers are real accounts). */
+export async function resolveOrganizer(stellar: Stellar, name: string, custody: Custody | null): Promise<ResolvedOrganizer> {
+  return resolveAccount(stellar, name, custody);
+}
+
+/**
+ * Without a local CoinGecko key, read the very quote Production serves (its /api/market-prices returns the app's own
+ * getMarketPrices() result) and accept it only while it is fresh. Amounts then convert exactly as the app would now.
+ */
+export function productionMarketPrices(siteUrl: string, maxAgeSeconds = MAX_QUOTE_AGE_SECONDS) {
+  return async (options: { forceRefresh?: boolean } = {}) => {
+    const url = new URL("/api/market-prices", siteUrl);
+    if (options.forceRefresh) url.searchParams.set("refresh", "1");
+    const response = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(10_000) });
+    const body = await response.json() as { status?: unknown; assets?: { xlm?: { prices?: { usd?: unknown }; updatedAt?: unknown } } };
+    const usd = body?.assets?.xlm?.prices?.usd, updatedAt = body?.assets?.xlm?.updatedAt;
+    const age = typeof updatedAt === "number" ? Date.now() / 1000 - updatedAt : Infinity;
+    if (!response.ok || body?.status !== "fresh" || typeof usd !== "number" || !(usd > 0) || age > maxAgeSeconds)
+      return { status: "unavailable", source: "CoinGecko", reason: "seed: no fresh Production quote" };
+    return body;
+  };
 }
 
 /** Testnet Friendbot. Only used by execute with --friendbot-if-needed, after the RPC proved it is Testnet. */
@@ -674,23 +727,13 @@ async function execute(options: SeedOptions, pack: CausePack) {
   if (failures.length) throw new Error(`Organizer checks failed; nothing was written:\n  ${failures.join("\n  ")}`);
   // Without a local CoinGecko key, read the very quote Production serves (its /api/market-prices returns the app's own
   // getMarketPrices() result) and accept it only while it is fresh. Goals then convert exactly as a /create would now.
-  const marketPrices = process.env.COINGECKO_DEMO_API_KEY?.trim() ? undefined : async (options: { forceRefresh?: boolean } = {}) => {
-    const url = new URL("/api/market-prices", process.env.NEXT_PUBLIC_SITE_URL);
-    if (options.forceRefresh) url.searchParams.set("refresh", "1");
-    const response = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(10_000) });
-    const body = await response.json() as { status?: unknown; assets?: { xlm?: { prices?: { usd?: unknown }; updatedAt?: unknown } } };
-    const usd = body?.assets?.xlm?.prices?.usd, updatedAt = body?.assets?.xlm?.updatedAt;
-    const age = typeof updatedAt === "number" ? Date.now() / 1000 - updatedAt : Infinity;
-    if (!response.ok || body?.status !== "fresh" || typeof usd !== "number" || !(usd > 0) || age > MAX_QUOTE_AGE_SECONDS)
-      return { status: "unavailable", source: "CoinGecko", reason: "seed: no fresh Production quote" };
-    return body;
-  };
+  const marketPrices = process.env.COINGECKO_DEMO_API_KEY?.trim() ? undefined : productionMarketPrices(process.env.NEXT_PUBLIC_SITE_URL!);
   if (marketPrices) console.log(`Quote: ${new URL("/api/market-prices", process.env.NEXT_PUBLIC_SITE_URL)} (fresh only, ≤ ${MAX_QUOTE_AGE_SECONDS}s old)`);
   const runtimes = new Map(organizers.map(name => {
     const organizer = resolved.get(name)!;
     return [name, createSeedRuntime({ mode: "execute", organizer, signer: organizer.signer!, admin: custody.admin, marketPrices })] as const;
   }));
-  const contractId = await runtimes.get(organizers[0])!.causeV2.verifiedCauseV2Deployment();
+  const contractId = await verifiedCauseV2ContractId(runtimes.get(organizers[0])!);
   const campaigns = await scanCampaigns(stellar, contractId);
   const origins = metadataOrigins(campaigns);
   if (origins.length && !origins.includes(process.env.NEXT_PUBLIC_SITE_URL!))
@@ -766,7 +809,7 @@ async function execute(options: SeedOptions, pack: CausePack) {
         result = await runtime.actions.causeV2ReconcilePublish(organizer.ownerId, draftId);
       }
       if (!result.ok || !result.campaignId) throw new Error(result.error ?? "The launch did not confirm.");
-      const { campaign } = await runtime.causeV2.readCauseV2Campaign(result.campaignId);
+      const { campaign } = await readCauseV2(runtime, result.campaignId);
       const display = await runtime.causeV2.publicCauseV2Display(campaign, contractId);
       if (!display) throw new Error(`Campaign ${result.campaignId} is on chain but did not verify as a catalog publication.`);
       upsertEntry(log, { ...who, status: "published", draftId, campaignId: result.campaignId,
@@ -804,14 +847,14 @@ async function unlistOld(options: SeedOptions) {
     ? createSeedRuntime({ mode: "execute", organizer, signer: organizer.signer!, admin: custody!.admin })
     : createSeedRuntime({ mode: "dry-run", organizer, signer: async () => { throw new Error("A dry run never signs."); },
       supabaseUrl: process.env.NEXT_PUBLIC_SUPABASE_URL || undefined });
-  const contractId = await runtime.causeV2.verifiedCauseV2Deployment();
+  const contractId = await verifiedCauseV2ContractId(runtime);
   const log = readLog(LOG_PATH, contractId, process.env.NEXT_PUBLIC_SITE_URL!);
   assertLoggedRun(log, fromRunId);
   assertLogWallets(log, new Map([[name, organizer.address]]));
   const ids = [...new Set(log.entries.filter(entry => entry.runId === fromRunId && entry.organizer === name && entry.campaignId).map(entry => entry.campaignId!))];
   const chain = new Map<string, ChainState | null>();
   for (const id of ids) {
-    try { const { campaign } = await runtime.causeV2.readCauseV2Campaign(id); chain.set(id, { creator: campaign.config.creator, unlisted: campaign.unlisted, state: campaign.state }); }
+    try { const { campaign } = await readCauseV2(runtime, id); chain.set(id, { creator: campaign.config.creator, unlisted: campaign.unlisted, state: campaign.state }); }
     catch { chain.set(id, null); }
   }
   const plan = planUnlist(log, name, organizer.address, chain, fromRunId);
