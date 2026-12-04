@@ -19,7 +19,7 @@ export function listRecentSendRecipients(owner: string | null | undefined): stri
   } catch { return []; }
 }
 
-/** The public wallet each recent recipient resolved to when last sent to, so its permitted photo can be asked for. */
+/** The public wallet each recent recipient resolved to when last sent to, so its profile photo can be asked for. */
 export function listRecentSendRecipientWallets(owner: string | null | undefined): Record<string, string> {
   const key = keyFor(owner, WALLETS);
   if (!key || typeof window === "undefined") return {};

@@ -1,5 +1,6 @@
-// One balance rule for every money flow (Send, Disaster Vault contribute, Cause v2 donate), used by the screens before
+// One balance rule for every XLM money flow (Send, Disaster Vault contribute, Cause v2 donate), used by the screens before
 // Review and by the server actions before anything is signed. Amounts are integer stroops; nothing here is a float.
+// A USDC amount draws on another asset than its XLM network fee, so USDC flows use lib/usdc-spend-check.ts instead.
 import type { AvailableBalance } from "./available-balance";
 
 export const INSUFFICIENT_BALANCE = "insufficient_balance" as const;
@@ -92,14 +93,20 @@ export function balanceUnavailableResult(): BalanceUnavailableResult {
   return { ok: false, code: BALANCE_UNAVAILABLE, error: BALANCE_MESSAGES.unavailable };
 }
 
-export type StellarBalanceFailure = "insufficient_balance" | "low_reserve" | "insufficient_fee";
+export type StellarBalanceFailure = "insufficient_balance" | "low_reserve" | "insufficient_fee" | "trustline_missing" | "trustline_unauthorized";
+/** `true`: a call made on the native XLM Stellar Asset Contract itself. `"direct"`: a call made on any Stellar Asset
+ *  Contract itself (the USDC SAC in Send), whose #11 and #13 also mean something. */
+export type SacCall = boolean | "direct";
 
 /**
  * Reads a Stellar failure (result-code names from a decoded TransactionResult, Horizon codes, Soroban simulation text)
- * for the balance cases the person can act on. `sac` marks a call made on the native Stellar Asset Contract itself,
- * whose error #10 is its balance error; other contracts number their errors differently, so #10 means nothing for them.
+ * for the balance cases the person can act on. `sac` marks a call made on a Stellar Asset Contract itself, whose error
+ * #10 is its balance error. With `"direct"`, #13 is a missing trustline (sender or recipient) and #11 a deauthorized
+ * balance. Other contracts number their errors differently (Cause v2 #10 NotDonor and #13 BelowThreshold, Vault v4
+ * guardian errors), so for a donate or a contribute, which reach the SAC through that contract, these numbers mean
+ * nothing and those flows check the trustline through Horizon instead.
  */
-export function stellarBalanceFailure(text: unknown, options: { sac?: boolean } = {}): StellarBalanceFailure | null {
+export function stellarBalanceFailure(text: unknown, options: { sac?: SacCall } = {}): StellarBalanceFailure | null {
   if (typeof text !== "string" || !text) return null;
   // Horizon spells operation codes op_underfunded / op_low_reserve; a decoded result names them per operation
   // (paymentUnderfunded, createAccountLowReserve…), which is what lib/stellar-result-codes returns.
@@ -107,6 +114,8 @@ export function stellarBalanceFailure(text: unknown, options: { sac?: boolean } 
   if (/\b(?:tx_insufficient_balance|txInsufficientBalance|op_underfunded|[a-z]+Underfunded)\b/.test(text)
     || /resulting balance is not within the allowed range|balance is not sufficient/i.test(text)) return "insufficient_balance";
   if (options.sac && /Error\(Contract, #10\)/.test(text)) return "insufficient_balance";
+  if (options.sac === "direct" && /Error\(Contract, #13\)/.test(text)) return "trustline_missing";
+  if (options.sac === "direct" && /Error\(Contract, #11\)/.test(text)) return "trustline_unauthorized";
   if (/\b(?:tx_insufficient_fee|txInsufficientFee|invokeHostFunctionInsufficientRefundableFee)\b/.test(text)) return "insufficient_fee";
   return null;
 }
@@ -120,11 +129,13 @@ export function rawStellarText(text: unknown): boolean {
  * The failure a person sees for a prepared or simulated transaction: a typed shortfall for balance cases, the English
  * fallback for any other raw network text, or the message as written when it is already a sentence for people.
  */
-export function stellarFailure(text: unknown, options: { sac?: boolean } = {}): InsufficientBalanceResult | { ok: false; error: string } {
+export function stellarFailure(text: unknown, options: { sac?: SacCall } = {}): InsufficientBalanceResult | { ok: false; error: string } {
   const failure = stellarBalanceFailure(text, options);
   if (failure === "insufficient_balance" || failure === "low_reserve")
     return insufficientBalanceResult(null, failure === "low_reserve" ? "reserve" : "balance", BALANCE_MESSAGES.submitted);
   if (failure === "insufficient_fee") return { ok: false, error: BALANCE_MESSAGES.feeTooLow };
+  // The code does not say whose trustline it is. USDC flows read both lines again (lib/usdc-spend-check.ts) to name it.
+  if (failure === "trustline_missing" || failure === "trustline_unauthorized") return { ok: false, error: BALANCE_MESSAGES.rejected };
   if (typeof text !== "string" || !text || rawStellarText(text)) return { ok: false, error: BALANCE_MESSAGES.rejected };
   return { ok: false, error: text };
 }
@@ -134,7 +145,7 @@ export function stellarFailure(text: unknown, options: { sac?: boolean } = {}): 
  * function, not a balance code, so the wallet is read again: if the reviewed amount and fee no longer fit what is
  * spendable now, that is the answer, with today's limit. Otherwise the result codes decide, and raw text never passes.
  */
-export function submitFailure(text: unknown, options: { sac?: boolean; amountStroops: bigint; feeStroops: bigint; balance: BalanceRead | null }):
+export function submitFailure(text: unknown, options: { sac?: SacCall; amountStroops: bigint; feeStroops: bigint; balance: BalanceRead | null }):
   InsufficientBalanceResult | { ok: false; error: string } {
   const fresh = options.balance && valid(options.balance.availableStroops) ? options.balance : null;
   const now = fresh ? spendShortfall(options.amountStroops, fresh, options.feeStroops) : null;

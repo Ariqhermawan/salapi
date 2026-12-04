@@ -1,9 +1,12 @@
 "use client";
 
 import type { AvailableBalance } from "@/lib/available-balance";
+import { usdcSpendingFromResponse, type UsdcSpendingBalance } from "@/lib/usdc-spend-check";
 import { useOwnedAccountRead } from "./useOwnedAccountRead";
 
-export type SpendingResponse = { ok: true; ownerId: string; balance: AvailableBalance };
+/** `usdc` is optional and unchecked here: read it through `spendingUsdc`, so a missing or malformed USDC line never
+ *  fails the XLM read the legacy flows depend on. */
+export type SpendingResponse = { ok: true; ownerId: string; balance: AvailableBalance; usdc?: unknown };
 
 export function validSpendingResponse(value: unknown): value is SpendingResponse {
   if (!value || typeof value !== "object") return false;
@@ -13,9 +16,15 @@ export function validSpendingResponse(value: unknown): value is SpendingResponse
       .every(amount => typeof amount === "string" && /^\d{1,20}$/.test(amount));
 }
 
+/** The Circle USDC line of a spending read (trustline, authorization, available units), or null when there is none. */
+export function spendingUsdc(response: SpendingResponse | null | undefined): UsdcSpendingBalance | null {
+  return usdcSpendingFromResponse(response);
+}
+
 /**
  * The signed-in owner's spendable Testnet XLM (`/api/account/spending`): the native balance less Stellar's minimum
  * reserve and selling liabilities. Every money flow reads it through here, so they all compare against the same figure.
+ * The same read carries the USDC line (`spendingUsdc`); XLM stays the network-fee balance of every flow.
  * `harness` is the dev/CI E2E balance (lib/server/e2eHarness `harnessSpendingBalance`); routes pass null in production.
  */
 export function useSpendingBalance(path: string | null = "/api/account/spending", harness: AvailableBalance | null = null) {

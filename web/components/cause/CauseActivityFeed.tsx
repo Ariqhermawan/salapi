@@ -2,6 +2,8 @@
 
 import { RiArrowRightSLine, RiCheckboxCircleFill, RiMegaphoneLine, RiRefreshLine, RiUser3Line } from "@remixicon/react";
 import { useState } from "react";
+import AccountAvatar from "@/components/AccountAvatar";
+import { publicAccountPhotoUrl } from "@/lib/public-account-photo";
 import { formatXlmDisplay } from "@/lib/format-stroops-display";
 import { formatCauseDate } from "@/lib/cause-date";
 import { causeV2ActivityDays, type CauseV2Activity, type CauseV2ActivityDonation } from "@/lib/cause-v2-activity";
@@ -66,7 +68,9 @@ export default function CauseActivityFeed({ donorCount, activity, organizer, onR
         <h4 className={styles.caDay}>{day}</h4>
         <div className={styles.caRail}>
           {rows.map(row => <article key={row.id} className={styles.caItem} data-testid="cause-activity-donation">
-            <span className={styles.caFace} aria-hidden="true">{row.donor ? row.donor.slice(1, 3).toUpperCase() : <RiUser3Line size={18} />}</span>
+            <span className={styles.caFace} aria-hidden="true">{row.donor && publicAccountPhotoUrl(row.donorPhotoUrl, row.donor.slice(1))
+              ? <AccountAvatar name={row.donor.slice(1)} photoUrl={row.donorPhotoUrl!} size={40} alt="" />
+              : row.donor ? row.donor.slice(1, 3).toUpperCase() : <RiUser3Line size={18} />}</span>
             <div className={styles.caMain}>
               <p className={styles.labelSm}>{row.donor ?? t("Anonymous")}<span className={`${styles.paraXs} ${styles.sub}`}>{" · "}{time(row.confirmedAt)}</span></p>
               <p className={`${styles.paraSm} ${styles.tabular}`}>{t("Donated")} <b className={styles.caAmount}>{formatXlmDisplay(row.grossStroops)} XLM</b>

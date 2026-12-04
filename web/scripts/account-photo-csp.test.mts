@@ -12,15 +12,18 @@ const code = ts.transpileModule(readFileSync(new URL("../proxy.ts", import.meta.
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
 }).outputText;
 type Response = { headers: Headers; request: { headers: Headers } };
-function loadProxy(url: string, mode = "production", googleClientId = "") {
+function loadProxy(url: string, mode = "production", googleClientId = "", auth?: { refreshes: number }) {
   const exported = {} as { proxy(request: unknown): Promise<Response> };
   runInNewContext(code, {
     exports: exported, URL, Headers, Buffer, crypto: { randomUUID }, process: { env: { NODE_ENV: mode } },
     require(name: string) {
-      if (name === "next/server") return { NextResponse: { next: (options: { request: { headers: Headers } }) => ({ headers: new Headers(), ...options }) } };
-      if (name === "@supabase/ssr") return { createServerClient: () => { throw new Error("Unexpected provider access"); } };
-      if (name === "@/lib/supabase/env") return { SUPABASE_URL: url, SUPABASE_ANON: "", supabaseConfigured: () => false };
-      if (name === "@/lib/local-preview") return { isLocalPreview: true };
+      if (name === "next/server") return { NextResponse: { next: (options?: { request: { headers: Headers } }) => ({ headers: new Headers(), ...options }) } };
+      if (name === "@supabase/ssr") return { createServerClient: () => {
+        if (!auth) throw new Error("Unexpected provider access");
+        return { auth: { getUser: async () => { auth.refreshes++; return { data: { user: null }, error: null }; } } };
+      } };
+      if (name === "@/lib/supabase/env") return { SUPABASE_URL: url, SUPABASE_ANON: "", supabaseConfigured: () => !!auth };
+      if (name === "@/lib/local-preview") return { isLocalPreview: !auth };
       if (name === "@/lib/admin-host") return adminHost;
       if (name === "@/lib/auth/google-identity") return { googleWebClientId: () => googleClientId };
       throw new Error("Unexpected proxy dependency: " + name);
@@ -90,6 +93,20 @@ test("static landing, asset and API routes retain their prior CSP exclusions", a
     assert.equal((await proxy(request(path))).headers.get("Content-Security-Policy"), null);
   }
   assert.ok((await proxy(request("/circles/tino-relief"))).headers.get("Content-Security-Policy"));
+});
+
+test("public account photos skip the session refresh and the CSP: no Auth round trip in front of an avatar", async () => {
+  const auth = { refreshes: 0 };
+  const proxy = loadProxy("https://project.supabase.co", "production", "", auth);
+  const wallet = `G${"A".repeat(55)}`;
+  for (const path of [`/api/public/account-photo/${wallet}`, "/api/public/account-photo/rina_p", "/api/public/account-photos"]) {
+    const response = await proxy(request(path));
+    assert.equal(response.headers.get("Content-Security-Policy"), null, path);
+  }
+  assert.equal(auth.refreshes, 0);
+  // Every other route still refreshes the session, including look-alike paths.
+  for (const path of ["/settings", "/api/public/account-photosx", "/api/public/campaigns"]) await proxy(request(path));
+  assert.equal(auth.refreshes, 3);
 });
 
 const GOOGLE_CLIENT = "123456789012-abcdefghijklmnopqrstuvwxyz012345.apps.googleusercontent.com";

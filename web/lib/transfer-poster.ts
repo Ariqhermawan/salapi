@@ -6,8 +6,8 @@
  *
  * The words come from `transferShareWords` (./transfer-share.ts): an amount, an @username and the date, never a
  * wallet address or a transaction hash. A photo is drawn only when the receipt itself already shows it (the
- * owner's photo consent); one that cannot be read across origins falls back to the initials, so the canvas is
- * never tainted.
+ * person's profile photo, served same-origin by Salapi); one that cannot be read falls back to the initials, so the
+ * canvas is never tainted.
  */
 import {
   POSTER_FONT as FONT, POSTER_HEIGHT as H, POSTER_MARK, POSTER_PATTERN, POSTER_WIDTH as W,
@@ -25,7 +25,7 @@ export type TransferPosterInput = {
   network: string;
   /** Two letters for the avatar circle; empty draws no avatar. */
   initials: string;
-  /** Only a photo the receipt already shows with the owner's consent. */
+  /** Only the profile photo the receipt already shows. */
   photoUrl?: string | null;
   layout: "story" | "compact";
 };

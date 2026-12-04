@@ -55,6 +55,7 @@
 .hero > img.art { width: auto; margin-left: auto; padding: 16px; box-sizing: border-box; object-fit: contain; }
 .chip { position: absolute; bottom: 12px; left: 16px; max-width: calc(100% - 32px); overflow: hidden; padding: 2px 10px; border-radius: 999px; background: #f87525; color: #fff; font: 500 12px/18px var(--font); text-overflow: ellipsis; white-space: nowrap; }
 .causeTitle { margin: 16px 0; padding: 0 4px; font: 500 24px/32px var(--font); text-wrap: wrap; }
+.organizer { margin-bottom: 12px; }
 .funding { padding: 16px; border: 1px solid var(--stroke-soft-200); border-radius: 20px; background: var(--sl-surface); box-shadow: var(--card-shadow); }
 .funding p { margin: 0; }
 .raised { font: 500 20px/28px var(--font); letter-spacing: -0.015em; font-variant-numeric: tabular-nums; }

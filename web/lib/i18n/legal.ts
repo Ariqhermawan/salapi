@@ -142,8 +142,8 @@ const PRIVACY: Record<Locale, LegalPage> = {
       ] },
       { heading: "What becomes public", paragraphs: [
         "Stellar transactions, wallet addresses, registered usernames and cause terms can be seen by anyone. Proof links and document hashes submitted to a cause are public. Do not put private, financial or sensitive personal information in a public proof document.",
-        "Your account photo is shown to the other person on a confirmed transfer receipt and to signed-in people checking your exact username before they send. You can turn each of these off in Account details. Custom photos are kept in private storage and shared through short-lived links; turning sharing off stops new sharing but cannot recall images already loaded.",
-        "A donation that is not anonymous shows your username and permitted photo in the cause's donor feed. You can choose anonymous display for a donation; it hides your name, photo, wallet and receipt link in the app, but the Stellar transaction itself stays public.",
+        "Your profile photo (one you choose, otherwise your Google photo) is visible to other people wherever you appear in Salapi: transfer receipts, Send, Arisan rooms, the causes you organize and your organizer profile, which anyone can open. To change it, tap your photo on You: choose another photo, or go back to your Google photo (without a Google photo, removing yours shows your initials). Custom photos are stored privately and Salapi serves a resized copy; copies people already loaded or saved cannot be recalled.",
+        "Donations are anonymous unless you choose to show your @username on that donation. A donation shown with your @username also shows your profile photo in the cause's donor feed and on Home's live strip. An anonymous donation hides your name, photo, wallet and receipt link in the app, but the Stellar transaction itself stays public.",
         "Deleting your account does not remove records already published on the network.",
       ] },
       { heading: "Service providers", paragraphs: [
@@ -165,8 +165,8 @@ const PRIVACY: Record<Locale, LegalPage> = {
       ] },
       { heading: "Ano ang nagiging pampubliko", paragraphs: [
         "Nakikita ng sinuman ang mga transaksyon sa Stellar, wallet address, rehistradong username at tuntunin ng cause. Pampubliko ang mga proof link at document hash na isinumite sa isang cause. Huwag maglagay ng pribado, pinansyal o sensitibong personal na impormasyon sa pampublikong proof.",
-        "Ipinapakita ang photo ng account mo sa kabilang panig ng kumpirmadong transfer receipt at sa mga naka-sign-in na tumitingin sa eksaktong username mo bago magpadala. Puwede mong i-off ang bawat isa sa Detalye ng account. Nasa pribadong storage ang custom photo at ibinabahagi sa pamamagitan ng panandaliang link; pinipigilan ng pag-off ang bagong pagbabahagi pero hindi nito mababawi ang larawang na-load na.",
-        "Ipinapakita ng donasyong hindi anonymous ang username mo at pinahintulutang photo sa donor feed ng cause. Puwede kang pumili ng anonymous na display para sa isang donasyon; itinatago nito ang pangalan, photo, wallet at link ng resibo mo sa app, pero nananatiling pampubliko ang mismong transaksyon sa Stellar.",
+        "Nakikita ng ibang tao ang larawan ng profile mo (ang pinili mo, kung wala ay ang larawan mo sa Google) saanman ka lumabas sa Salapi: mga resibo ng transfer, Send, mga Arisan room, mga cause na inoorganisa mo at ang organizer profile mo, na mabubuksan ng sinuman. Para palitan ito, i-tap ang larawan mo sa Ikaw: pumili ng ibang larawan, o bumalik sa larawan mo sa Google (kung wala kang larawan sa Google, initials mo ang makikita kapag inalis mo ang sa iyo). Nasa pribadong storage ang custom photo at binabagong-laki na kopya ang ipinapakita ng Salapi; hindi na mababawi ang mga kopyang na-load o na-save na ng iba.",
+        "Anonymous ang mga donasyon maliban kung pipiliin mong ipakita ang @username mo sa donasyong iyon. Kapag ipinakita ang @username mo, makikita rin ang larawan ng profile mo sa donor feed ng cause at sa live strip ng Home. Itinatago ng anonymous na donasyon ang pangalan, larawan, wallet at link ng resibo mo sa app, pero nananatiling pampubliko ang mismong transaksyon sa Stellar.",
         "Hindi natatanggal ang mga record na nailathala na sa network kapag binura mo ang account mo.",
       ] },
       { heading: "Mga service provider", paragraphs: [
@@ -188,8 +188,8 @@ const PRIVACY: Record<Locale, LegalPage> = {
       ] },
       { heading: "Apa yang menjadi publik", paragraphs: [
         "Transaksi Stellar, alamat wallet, username terdaftar, dan ketentuan galang dana dapat dilihat siapa saja. Tautan bukti dan hash dokumen yang dikirim ke galang dana bersifat publik. Jangan memasukkan informasi pribadi, keuangan, atau sensitif ke dokumen bukti publik.",
-        "Foto akunmu ditampilkan kepada pihak lain pada bukti transfer yang terkonfirmasi dan kepada pengguna yang sudah masuk saat memeriksa username-mu sebelum mengirim. Kamu dapat mematikan masing-masing di Detail akun. Foto kustom disimpan di penyimpanan privat dan dibagikan lewat tautan sementara; mematikan berbagi menghentikan pembagian berikutnya tetapi tidak dapat menarik gambar yang sudah dimuat.",
-        "Donasi yang tidak anonim menampilkan username dan foto yang diizinkan di feed donatur galang dana. Kamu bisa memilih tampilan anonim untuk sebuah donasi; ini menyembunyikan nama, foto, wallet, dan tautan bukti di aplikasi, tetapi transaksi Stellar-nya tetap publik.",
+        "Foto profilmu (foto yang kamu pilih, atau foto Google-mu jika belum memilih) terlihat oleh orang lain di mana pun kamu muncul di Salapi: bukti transfer, Kirim, ruang Arisan, galang dana yang kamu selenggarakan, dan profil penyelenggaramu yang dapat dibuka siapa saja. Untuk menggantinya, ketuk fotomu di Akun: pilih foto lain, atau kembali ke foto Google (jika tidak punya foto Google, menghapus fotomu akan menampilkan inisialmu). Foto kustom disimpan secara privat dan Salapi menampilkan salinan yang sudah diperkecil; salinan yang sudah dimuat atau disimpan orang lain tidak dapat ditarik.",
+        "Donasi bersifat anonim kecuali kamu memilih menampilkan @username pada donasi itu. Donasi yang menampilkan @username juga menampilkan foto profilmu di feed donatur galang dana dan di strip live Beranda. Donasi anonim menyembunyikan nama, foto, wallet, dan tautan bukti di aplikasi, tetapi transaksi Stellar-nya tetap publik.",
         "Menghapus akun tidak menghapus catatan yang sudah dipublikasikan di jaringan.",
       ] },
       { heading: "Penyedia layanan", paragraphs: [
@@ -211,8 +211,8 @@ const PRIVACY: Record<Locale, LegalPage> = {
       ] },
       { heading: "Những gì trở thành công khai", paragraphs: [
         "Giao dịch Stellar, địa chỉ ví, tên người dùng đã đăng ký và điều khoản của mục đích gây quỹ có thể được bất kỳ ai xem. Liên kết bằng chứng và mã băm tài liệu gửi cho mục đích gây quỹ là công khai. Đừng đưa thông tin riêng tư, tài chính hoặc nhạy cảm vào tài liệu bằng chứng công khai.",
-        "Ảnh tài khoản của bạn hiển thị cho bên kia trên biên lai chuyển tiền đã xác nhận và cho người đã đăng nhập khi kiểm tra đúng tên người dùng của bạn trước khi gửi. Bạn có thể tắt từng mục trong Thông tin tài khoản. Ảnh tùy chỉnh được lưu riêng tư và chia sẻ qua liên kết tạm thời; tắt chia sẻ sẽ dừng chia sẻ mới nhưng không thu hồi được ảnh đã tải.",
-        "Khoản quyên góp không ẩn danh hiển thị tên người dùng và ảnh được phép của bạn trong danh sách nhà tài trợ. Bạn có thể chọn hiển thị ẩn danh cho một khoản quyên góp; tên, ảnh, ví và liên kết biên lai sẽ bị ẩn trong ứng dụng, nhưng giao dịch Stellar vẫn công khai.",
+        "Ảnh hồ sơ của bạn (ảnh bạn chọn, nếu chưa có thì là ảnh Google) hiển thị cho người khác ở mọi nơi bạn xuất hiện trên Salapi: biên lai chuyển tiền, Gửi, phòng Arisan, các mục gây quỹ bạn tổ chức và hồ sơ người tổ chức của bạn mà ai cũng mở được. Để đổi ảnh, chạm vào ảnh của bạn ở mục Bạn: chọn ảnh khác, hoặc quay lại ảnh Google (nếu không có ảnh Google, xóa ảnh của bạn sẽ hiện chữ viết tắt tên bạn). Ảnh tùy chỉnh được lưu riêng tư và Salapi hiển thị một bản thu nhỏ; không thể thu hồi các bản người khác đã tải hoặc đã lưu.",
+        "Các khoản quyên góp đều ẩn danh trừ khi bạn chọn hiện @username cho khoản đó. Khoản quyên góp hiện @username cũng hiện ảnh hồ sơ của bạn trong danh sách nhà tài trợ và trên dải trực tiếp ở Trang chủ. Khoản quyên góp ẩn danh sẽ ẩn tên, ảnh, ví và liên kết biên lai trong ứng dụng, nhưng giao dịch Stellar vẫn công khai.",
         "Xóa tài khoản không xóa các hồ sơ đã công bố trên mạng.",
       ] },
       { heading: "Nhà cung cấp dịch vụ", paragraphs: [

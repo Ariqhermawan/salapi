@@ -1,4 +1,5 @@
 import { causeV2DonationRows } from "./cause-v2-activity.ts";
+import { publicAccountPhotoPath } from "./public-account-photo.ts";
 
 /**
  * Home's LIVE strip (prototype `LiveTicker`): the most recent confirmed Salapi donations to the open Cause v2 causes
@@ -9,7 +10,9 @@ import { causeV2DonationRows } from "./cause-v2-activity.ts";
  *   the username registry still gives the donating wallet that @username (owner decision, 2 Dec 2026);
  * - no wallet address, owner id or transaction hash leaves the server: a donation's `id` is its place in its cause's
  *   list ("1", "2"), and its time is the confirmed time in Unix seconds, never later than the ledger clock;
- * - at most two donations per cause, at most eight causes, in the order the caller gave (Home's order).
+ * - at most two donations per cause, at most eight causes, in the order the caller gave (Home's order);
+ * - a donor shown by @username also carries their public profile photo, addressed by @username (never by wallet);
+ *   an Anonymous donor never gets a photo (lib/public-account-photo.ts).
  * Network free: the reads are passed in, so the rules are tested on their own (scripts/cause-v2-recent-donations.test.mts).
  */
 
@@ -18,7 +21,7 @@ export const HOME_TICKER_PER_CAUSE = 2;
 /** Rows read per cause: a few more than are shown, so a row that does not check out does not empty a cause. */
 export const HOME_TICKER_ROWS_READ = 6;
 
-export type CauseV2TickerDisplay = { kind: "anonymous" } | { kind: "public_handle"; handle: string };
+export type CauseV2TickerDisplay = { kind: "anonymous" } | { kind: "public_handle"; handle: string; photoUrl?: string };
 export type CauseV2TickerDonation = { id: string; amountStroops: string; createdAt: string; display: CauseV2TickerDisplay };
 export type CauseV2TickerCause = { id: string; recentDonors: CauseV2TickerDonation[] };
 export type CauseV2TickerPage = { now: string; causes: CauseV2TickerCause[] };
@@ -41,6 +44,9 @@ export type CauseV2TickerReads = {
   wallets(ownerIds: string[]): Promise<unknown[]>;
   /** The username registry's current username for a wallet. */
   usernameOf(wallet: string): Promise<unknown>;
+  /** The `v` of each wallet's public profile photo (wallet → v), for the wallets that have one. Asked only about the
+   *  wallets of donors who opted in, beside the registry reads; a `v` is used only for a donor the registry names. */
+  photos?(wallets: readonly string[]): Promise<ReadonlyMap<string, string>>;
 };
 
 const CAMPAIGN_ID = /^[1-9]\d{0,19}$/;
@@ -126,16 +132,33 @@ export async function readCauseV2TickerPage(ids: readonly string[], reads: Cause
   let displays: unknown[] = [];
   let wallets: unknown[] = [];
   const registered = new Map<string, string | null>();
+  let versions: Promise<ReadonlyMap<string, string>> = Promise.resolve(new Map());
   if (hashes.length) {
     displays = await reads.displays(hashes).then(value => Array.isArray(value) ? value : [], () => []);
     const owners = [...new Set(displays.flatMap(row => record(row) && row.show_username === true && typeof row.owner_id === "string"
       ? [row.owner_id] : []))];
     if (owners.length) wallets = await reads.wallets(owners).then(value => Array.isArray(value) ? value : [], () => []);
+    const candidates = namedCandidates(rows, displays, wallets);
+    // The photo lookup needs only these wallets, so it runs beside the registry reads instead of after them.
+    if (candidates.length && reads.photos) versions = reads.photos(candidates).catch(() => new Map<string, string>());
     // The registry is asked only about wallets whose donor opted in, one read per wallet.
-    await Promise.all(namedCandidates(rows, displays, wallets).map(async wallet => {
+    await Promise.all(candidates.map(async wallet => {
       const username = await reads.usernameOf(wallet).catch(() => null);
       registered.set(wallet, typeof username === "string" && USERNAME.test(username) ? username : null);
     }));
   }
-  return { now: now.toString(), causes: causeV2TickerCauses(open, operations, displays, wallets, registered, now) };
+  const causes = causeV2TickerCauses(open, operations, displays, wallets, registered, now);
+  // Photos only for donors shown by @username: each handle maps back to the wallet the registry verified above, and the
+  // URL names the @username, never the wallet.
+  const photos = await versions;
+  const walletOf = new Map([...registered].flatMap(([wallet, handle]) => handle ? [[handle, wallet] as const] : []));
+  for (const cause of causes) for (const donation of cause.recentDonors) {
+    if (donation.display.kind !== "public_handle") continue;
+    const wallet = walletOf.get(donation.display.handle);
+    const version = wallet ? photos.get(wallet) : undefined;
+    if (!version) continue;
+    try { donation.display = { ...donation.display, photoUrl: publicAccountPhotoPath(donation.display.handle, version) }; }
+    catch { /* Initials. */ }
+  }
+  return { now: now.toString(), causes };
 }
