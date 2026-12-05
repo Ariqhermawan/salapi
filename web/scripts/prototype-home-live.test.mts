@@ -620,6 +620,20 @@ test("a USDC wallet warns below 1 XLM for network fees, says when that figure is
   assert.equal(nodeText(findNode(lowPhp, node => node.props["data-home-fee-line"] !== undefined)), "Low: 0.42 XLM for network fees");
   const exactlyOne = renderInteractive(usdcWallet("1000000000", "10000000")).render();
   assert.equal(findNode(exactlyOne, node => node.props["data-home-fee-line"] !== undefined)?.props["data-fee-low"], undefined);
+  // What is available is rounded down, never up: just under 1 XLM is a warning that says 0.99, never "Low: 1.00".
+  for (const stroops of ["9999999", "9950000", "9900000"]) {
+    const under = renderInteractive(usdcWallet("1000000000", stroops)).render();
+    const line = findNode(under, node => node.props["data-home-fee-line"] !== undefined);
+    assert.equal(nodeText(line), "Low: 0.99 XLM for network fees", stroops); assert.equal(line?.props["data-fee-low"], true);
+  }
+  // 9,998.505 XLM is 9,998.50 on the card and in the sheet, not 9,998.51.
+  const h = renderInteractive(usdcWallet("1000000000", "99985050000"));
+  let floored = h.render();
+  const feeLine = findNode(floored, node => node.props["data-home-fee-line"] !== undefined);
+  assert.equal(nodeText(feeLine), "9,998.50 XLM for network fees");
+  (feeLine!.props.onClick as () => void)();
+  floored = h.render();
+  assert.match(nodeText(findNode(floored, node => node.props.title === "Prices")), /Network fee balance9,998\.50 XLM/);
   const unread = renderInteractive(usdcWallet("1000000000", null)).render();
   assert.equal(nodeText(findNode(unread, node => node.props["data-home-fee-line"] !== undefined)), "Network fee balance unavailable");
   // 0 USDC (before the grant lands): the empty caption, and Send and Withdraw are off, as for an empty XLM wallet.
@@ -643,7 +657,7 @@ test("[C25] a guest never sees a USDC figure; while USDC rolls out the pill offe
     const off = render(guest, code, { locale });
     assert.match(off, new RegExp(`<a href="/signin\\?next=%2Fapp">${homeCopy(locale, "Sign in with Google")}</a>`));
     const rolling = render({ ...guest, usdcSignInGrant: true }, code, { locale });
-    const pill = `<a href="/signin?next=%2Fapp" data-usdc-grant="true">${entryCopy(locale, "Sign in to get 100 Testnet USDC")}</a>`;
+    const pill = `<a href="/signin?next=%2Fapp" data-usdc-grant="true"><span>${entryCopy(locale, "Sign in to get 100 Testnet USDC")}</span></a>`;
     assert.ok(rolling.includes(pill), `${locale}: ${rolling.match(/<a href="\/signin\?next=%2Fapp"[^]*?<\/a>/)?.[0]}`);
     for (const html of [off, rolling]) {
       assert.match(html, new RegExp(`<strong>${homeCopy(locale, "Guest account")}</strong>`));
@@ -651,6 +665,9 @@ test("[C25] a guest never sees a USDC figure; while USDC rolls out the pill offe
     }
     if (locale !== "en") assert.notEqual(entryCopy(locale, "Sign in to get 100 Testnet USDC"), "Sign in to get 100 Testnet USDC");
   }
+  // The pill is one line in its fixed 36 px height on a 320 or 360 px phone (review of #222): short words in every locale.
+  assert.deepEqual((["en", "tl", "id", "vi"] as const).map(locale => entryCopy(locale, "Sign in to get 100 Testnet USDC")),
+    ["Sign in to get 100 Testnet USDC", "Mag-sign in: 100 Testnet USDC", "Masuk untuk 100 USDC Testnet", "Đăng nhập: 100 USDC Testnet"]);
   // A signed-in Home never shows the guest offer, flag or not.
   assert.doesNotMatch(render({ ...liveData(), usdcSignInGrant: true }), /Sign in to get 100 Testnet USDC|data-usdc-grant/);
 });

@@ -114,6 +114,16 @@ export function formatXlmList(value: bigint | string): string {
   return `${formatXlmDisplay(stroops, 2)} XLM`;
 }
 
+/**
+ * XLM available (a USDC wallet's network-fee balance) with two decimals, rounded toward zero like `formatUsdcAvailable`,
+ * so it never names more than is there: 0.9999999 XLM reads "0.99" (still under the 1 XLM warning), never "1.00".
+ * The figure only, no unit ("9,998.50"): the sentence around it names XLM.
+ */
+export function formatXlmAvailableAmount(value: bigint | string): string {
+  const stroops = units(value, "XLM stroops");
+  return formatXlmDisplay(stroops - stroops % XLM_STROOPS_PER_HUNDREDTH, 2);
+}
+
 type Ratio = { numerator: bigint; denominator: bigint };
 
 /** A quote from the price feed as an exact ratio of its shortest decimal spelling ("58.123", "1.2e-7"); null unless > 0. */

@@ -79,7 +79,8 @@ export const ENTRY_COPY = {
   "Loading vault balance": ["Kinukuha ang balanse ng vault", "Memuat saldo vault", "Đang tải số dư quỹ"],
   // USDC on Home (USDC migration PR-12): the guest's pill while USDC rolls out [C25], a USDC wallet's network-fee line,
   // and the USDC an XLM wallet also holds [C10]. `{amount}` is the figure as Home prints it ("12.50", "0.42").
-  "Sign in to get 100 Testnet USDC": ["Mag-sign in para sa 100 Testnet USDC", "Masuk untuk dapat 100 USDC Testnet", "Đăng nhập để nhận 100 USDC Testnet"],
+  // Short enough for one line in the guest pill at 320 and 360 px, a system fallback font included (review of #222).
+  "Sign in to get 100 Testnet USDC": ["Mag-sign in: 100 Testnet USDC", "Masuk untuk 100 USDC Testnet", "Đăng nhập: 100 USDC Testnet"],
   "{amount} XLM for network fees": ["{amount} XLM para sa network fee", "{amount} XLM untuk biaya jaringan", "{amount} XLM cho phí mạng"],
   "Low: {amount} XLM for network fees": ["Mababa: {amount} XLM para sa network fee", "Rendah: {amount} XLM untuk biaya jaringan", "Sắp hết: {amount} XLM cho phí mạng"],
   "Network fee balance unavailable": ["Hindi makuha ang pambayad sa network fee", "Saldo biaya jaringan tidak tersedia", "Chưa đọc được số dư phí mạng"],

@@ -33,7 +33,7 @@ import HomeDonationTicker from "@/components/HomeDonationTicker";
 import HomeCausePicks from "@/components/HomeCausePicks";
 import { openHomeCauses, type HomeCauseCatalog, type HomeListedCauses, type HomeRecentDonations } from "@/lib/home-campaigns";
 import { estimateUsdc, formatMarketValue, validateMarketPrices, type MarketPriceResult } from "@/lib/market-prices";
-import { formatUsdcList, formatUsdcLocal, usdcUnitsToXlmStroopsEstimate } from "@/lib/usdc-money";
+import { formatUsdcList, formatUsdcLocal, formatXlmAvailableAmount, usdcUnitsToXlmStroopsEstimate } from "@/lib/usdc-money";
 import type { Locale } from "@/lib/i18n/config";
 import styles from "./PrototypeHomeScreen.module.css";
 
@@ -303,7 +303,7 @@ export default function PrototypeHomeScreen({ liveData }: { liveData?: Prototype
   // While USDC is rolling out (the phase is not `off`), the same pill says what signing in brings: 100 Testnet USDC from
   // Salapi's grant. The card keeps its height; the demo signer's own wallet is never shown ([C25]).
   const guestSignIn = <Link prefetch={false} href={`/signin?next=${encodeURIComponent("/app")}`} data-usdc-grant={liveData?.usdcSignInGrant ? "true" : undefined}>
-    <RiGoogleFill size={16} aria-hidden="true" />{liveData?.usdcSignInGrant ? entry("Sign in to get 100 Testnet USDC") : copy("Sign in with Google")}
+    <RiGoogleFill size={16} aria-hidden="true" />{liveData?.usdcSignInGrant ? <span>{entry("Sign in to get 100 Testnet USDC")}</span> : copy("Sign in with Google")}
   </Link>;
 
   return <div ref={homeRef} className={`${styles.home}${liveData ? ` ${styles.liveHome}` : ""}`} data-fit="full" data-testid={liveData ? "home-dashboard" : "prototype-home"}>
@@ -468,7 +468,7 @@ export default function PrototypeHomeScreen({ liveData }: { liveData?: Prototype
           <div><dt><Image src="/home-money/xlm.svg" alt="" width={20} height={20} className={styles.moneyIcon} />XLM</dt><dd>{checkedPrices.status === "unavailable" ? entry("Unavailable") : formatUsdQuote(checkedPrices.assets.xlm.prices.usd)}</dd></div>
           <div><dt><Image src="/home-money/usdc.svg" alt="" width={20} height={20} className={styles.moneyIcon} />USDC</dt><dd>{checkedPrices.status === "unavailable" ? entry("Unavailable") : formatUsdQuote(checkedPrices.assets.usdc.prices.usd)}</dd></div>
           <div><dt>{entry("Updated")}</dt><dd>{quoteTimeText ?? entry("Unavailable")}</dd></div>
-          {usdcFirst ? <div data-home-fee-balance><dt>{entry("Network fee balance")}</dt><dd>{xlmAvailable === null ? entry("Unavailable") : `${formatXlmDisplay(xlmAvailable, 2)} XLM`}</dd></div> : null}
+          {usdcFirst ? <div data-home-fee-balance><dt>{entry("Network fee balance")}</dt><dd>{xlmAvailable === null ? entry("Unavailable") : `${formatXlmAvailableAmount(xlmAvailable)} XLM`}</dd></div> : null}
         </dl>
         <p className={styles.priceSource}>{entry("Prices by")} <a href="https://www.coingecko.com" target="_blank" rel="noopener noreferrer">
           <span className={styles.coingeckoLockup} role="img" aria-label="CoinGecko">
@@ -511,7 +511,8 @@ function UsdcFirstBalance({ units, xlmAvailable, feeLow, currency, prices, price
   const { locale } = useT();
   const entry = (phrase: Parameters<typeof entryCopy>[1], vars?: Record<string, string>) => entryCopy(locale, phrase, vars);
   const display = usdcDisplay(units, currency, prices);
-  const xlm = xlmAvailable === null ? null : formatXlmDisplay(xlmAvailable, 2);
+  // Rounded down: what is available is never shown as more than it is (0.9999999 XLM reads "Low: 0.99").
+  const xlm = xlmAvailable === null ? null : formatXlmAvailableAmount(xlmAvailable);
   const line = feeLow && xlm !== null ? entry("Low: {amount} XLM for network fees", { amount: xlm })
     : currency !== "USDC" ? `${formatUsdcChipFigure(units)} USDC`
       : xlm === null ? entry("Network fee balance unavailable") : entry("{amount} XLM for network fees", { amount: xlm });

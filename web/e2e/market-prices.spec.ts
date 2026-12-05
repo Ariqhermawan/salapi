@@ -251,19 +251,37 @@ test.describe("USDC on Home (PR-12), isolated browser QA", () => {
 test.describe("Guest wallet card under the USDC rollout ([C25]), isolated browser QA", () => {
   test.beforeEach(({ baseURL }) => localOnly(baseURL));
 
-  /** Home as a guest, once its one wallet action (homeWalletOverview) has answered: the pill can change only then. */
+  // The dev/CI harness stands in for the two server settings: the rollout phase and, for what the guest card says only,
+  // the grant mode (lib/server/e2eHarness.ts). Neither cookie starts or builds a grant.
+  const PHASE = { name: "salapi_e2e_phase", value: "default" };
+  const GRANT = { name: "salapi_e2e_grant", value: "signup" };
+  const OFFER: Record<string, string> = { en: "Sign in to get 100 Testnet USDC", tl: "Mag-sign in: 100 Testnet USDC", vi: "Đăng nhập: 100 USDC Testnet" };
+
+  /** Home as a guest. The root layout decides the pill's words on the server, so they are already right here. */
   async function guestCard(page: Page) {
     await mockHomeCauses(page, []);
-    const answered = page.waitForResponse(response => response.request().method() === "POST"
-      && Boolean(response.request().headers()["next-action"]) && new URL(response.url()).pathname === "/", { timeout: 45_000 });
     await page.goto("/", { waitUntil: "domcontentloaded" });
-    await answered;
     const wallet = page.getByRole("region", { name: "Your Testnet wallet", exact: true });
     await expect(wallet).toBeVisible();
     // A guest card, or a signed-in card (a figure, its loading state or an unavailable state): a guest card only here.
     await expect(wallet.getByText("Guest account", { exact: true }).or(wallet.locator("[data-home-balance], [role='status']")).first()).toBeVisible();
     if (await wallet.getByText("Guest account", { exact: true }).count() === 0) test.skip(true, "A signed-in browser has no guest card.");
     return wallet;
+  }
+
+  /** The pill's words sit on one line inside it, and the pill inside the card: no wrap, no clipping, no spill. */
+  async function expectOneLinePill(pill: Locator) {
+    const fit = await pill.evaluate(element => {
+      const label = element.querySelector("span") ?? element;
+      const range = document.createRange();
+      range.selectNodeContents(label);
+      const lines = new Set([...range.getClientRects()].filter(rect => rect.width > 0).map(rect => Math.round(rect.top))).size;
+      const card = element.closest("section")!.getBoundingClientRect(), box = element.getBoundingClientRect();
+      return { lines, labelClipped: label.scrollWidth > label.clientWidth + 1, pillClipped: element.scrollWidth > element.clientWidth + 1,
+        height: box.height, inside: box.left >= card.left - 1 && box.right <= card.right + 1 && box.bottom <= card.bottom + 1 };
+    });
+    expect(fit).toEqual({ lines: 1, labelClipped: false, pillClipped: false, height: fit.height, inside: true });
+    expect(fit.height).toBeLessThanOrEqual(36.5);
   }
 
   test("off: the guest card offers Sign in with Google and shows no USDC figure", async ({ page }) => {
@@ -274,21 +292,52 @@ test.describe("Guest wallet card under the USDC rollout ([C25]), isolated browse
     await expect(wallet.locator("[data-home-balance], [data-usdc-units], [data-home-usdc], [data-home-fee-line], [data-usdc-grant]")).toHaveCount(0);
   });
 
-  test("while USDC rolls out, the same pill offers 100 Testnet USDC, and the card keeps its height", async ({ page, context, baseURL }) => {
-    for (const viewport of [{ width: 393, height: 852 }, { width: 320, height: 568 }]) {
+  test("preview with grants off promises nothing: the plain Sign in with Google", async ({ page, context, baseURL }) => {
+    await page.setViewportSize({ width: 393, height: 852 });
+    await context.addCookies([{ ...PHASE, url: baseURL! }]);
+    const wallet = await guestCard(page);
+    await expect(wallet.getByRole("link", { name: "Sign in with Google", exact: true })).toBeVisible();
+    await expect(wallet).not.toContainText("100 Testnet USDC");
+    await expect(wallet.locator("[data-usdc-grant]")).toHaveCount(0);
+  });
+
+  test("while USDC rolls out with grants on, the same pill offers 100 Testnet USDC from its first paint, one line, same card height", async ({ page, context, baseURL }) => {
+    for (const viewport of [{ width: 393, height: 852 }, { width: 360, height: 640 }, { width: 320, height: 568 }]) {
       await page.setViewportSize(viewport);
-      await context.clearCookies({ name: "salapi_e2e_phase" });
+      await context.clearCookies({ name: PHASE.name });
+      await context.clearCookies({ name: GRANT.name });
       const off = await guestCard(page);
       await expect(off.getByRole("link", { name: "Sign in with Google", exact: true })).toBeVisible();
       const offHeight = await expectCardFits(page, off);
-      await context.addCookies([{ name: "salapi_e2e_phase", value: "default", url: baseURL! }]);
+      await context.addCookies([{ ...PHASE, url: baseURL! }, { ...GRANT, url: baseURL! }]);
+      // The server's first HTML already carries the offer: nothing on the page swaps the words later.
+      const html = await (await page.request.get("/")).text();
+      expect(html).toContain(">Sign in to get 100 Testnet USDC</span>");
       const rolling = await guestCard(page);
-      const pill = rolling.getByRole("link", { name: "Sign in to get 100 Testnet USDC", exact: true });
+      const pill = rolling.getByRole("link", { name: OFFER.en, exact: true });
       await expect(pill).toHaveAttribute("href", "/signin?next=%2Fapp");
       await expect(pill).toHaveAttribute("data-usdc-grant", "true");
       await expect(rolling.getByText("Guest account", { exact: true })).toBeVisible();
       await expect(rolling.locator("[data-home-balance], [data-usdc-units], [data-home-usdc], [data-home-fee-line]")).toHaveCount(0);
+      await expectOneLinePill(pill);
       expect(await expectCardFits(page, rolling)).toBeCloseTo(offHeight, 0);
     }
   });
+
+  for (const locale of ["tl", "vi"] as const) for (const viewport of [{ width: 360, height: 640 }, { width: 320, height: 568 }]) {
+    test(`the ${locale} offer stays one line inside its pill at ${viewport.width}x${viewport.height}`, async ({ page, context, baseURL }) => {
+      await page.setViewportSize(viewport);
+      await context.addCookies([{ ...PHASE, url: baseURL! }, { ...GRANT, url: baseURL! }, { name: "salapi_locale", value: locale, url: baseURL! }]);
+      await mockHomeCauses(page, []);
+      await page.goto("/", { waitUntil: "domcontentloaded" });
+      // The wallet card in this locale's words; a guest's card is the one with Salapi's own sign-in pill.
+      const card = page.getByTestId("home-dashboard").locator("section").first();
+      await expect(card.locator("a[href='/signin?next=%2Fapp']").or(card.locator("[data-home-balance], [role='status']")).first()).toBeVisible();
+      if (await card.locator("a[href='/signin?next=%2Fapp']").count() === 0) test.skip(true, "A signed-in browser has no guest card.");
+      const pill = card.locator("[data-usdc-grant]");
+      await expect(pill).toHaveText(OFFER[locale]);
+      await expectOneLinePill(pill);
+      await expectCardFits(page, card);
+    });
+  }
 });

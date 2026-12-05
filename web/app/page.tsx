@@ -12,6 +12,7 @@ import {
 import { isLocalPreview } from "@/lib/local-preview";
 import { whenScreenSettled } from "@/lib/ui/screen-settled";
 import { useAccountPhoto } from "@/components/useAccountPhoto";
+import { useUsdcSignInOffer } from "@/components/UsdcSignInOffer";
 import { supabaseConfigured } from "@/lib/supabase/env";
 import PrototypeHomeScreen, { type PrototypeHomeLiveData } from "@/components/screens/PrototypeHomeScreen";
 
@@ -25,7 +26,8 @@ function LiveHome() {
   const guest = photo.code === "unauthenticated" || (!supabaseConfigured() && photo.status === "ready" && !photo.profile);
   const [wallet, setWallet] = useState<PrototypeHomeLiveData["wallet"]>(null);
   const [handle, setHandle] = useState<string | null>(null);
-  const [usdcSignInGrant, setUsdcSignInGrant] = useState(false);
+  // [C25] Decided on the server by the root layout, so the guest pill's first render is already right.
+  const usdcSignInGrant = useUsdcSignInOffer();
   const [walletError, setWalletError] = useState("");
   const [vaultFigure, setVaultFigure] = useState<HomeVaultFigure | null>(null);
   const [vaultLoading, setVaultLoading] = useState(true);
@@ -44,10 +46,9 @@ function LiveHome() {
     const request = ++walletRequest.current;
     setWalletError("");
     try {
-      const { wallet: state, handle: name, usdcSignInGrant: grant } = await homeWalletOverview();
+      const { wallet: state, handle: name } = await homeWalletOverview();
       if (request !== walletRequest.current) return;
       setHandle(name);
-      setUsdcSignInGrant(grant === true);
       try { setWallet(requireWalletState(state)); }
       catch { setWalletError("Your wallet balance is unavailable."); }
     } catch {

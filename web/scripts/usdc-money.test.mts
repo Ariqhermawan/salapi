@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
   MAX_I128_UNITS, MAX_I64_UNITS, MAX_USD_CENTS, USDC_UNITS_PER_CENT, USDC_UNITS_PER_DOLLAR,
-  formatUsdcAvailable, formatUsdcExact, formatUsdcList, formatUsdcLocal, formatXlmList,
+  formatUsdcAvailable, formatUsdcExact, formatUsdcList, formatUsdcLocal, formatXlmAvailableAmount, formatXlmList,
   usdCentsToUsdcUnits, usdTextToCents, usdTextToUsdcUnits, usdcUnitsToCents, usdcUnitsToCentsExact, usdcUnitsToXlmStroopsEstimate,
 } from "../lib/usdc-money.ts";
 import type { MarketPriceResult } from "../lib/market-prices.ts";
@@ -265,4 +265,15 @@ test("a USDC amount in XLM (Home's XLM choice for a USDC wallet) is units × USD
   assert.equal(usdcUnitsToXlmStroopsEstimate(125_000_000n, quote({}, "fresh", 301), nowMs), null);
   assert.equal(usdcUnitsToXlmStroopsEstimate(125_000_000n, quote({ usd: 0 }), nowMs), null);
   assert.throws(() => usdcUnitsToXlmStroopsEstimate(-1n, quote({}), nowMs), RangeError);
+});
+
+test("XLM available (a USDC wallet's network-fee balance) is rounded toward zero to the hundredth, never up", () => {
+  assert.equal(formatXlmAvailableAmount(0n), "0.00");
+  assert.equal(formatXlmAvailableAmount(99_999n), "0.00");
+  assert.equal(formatXlmAvailableAmount(9_950_000n), "0.99", "0.995 XLM");
+  assert.equal(formatXlmAvailableAmount(9_999_999n), "0.99", "0.9999999 XLM stays under the 1 XLM line");
+  assert.equal(formatXlmAvailableAmount(10_000_000n), "1.00");
+  assert.equal(formatXlmAvailableAmount("99985050000"), "9,998.50", "9,998.505 XLM");
+  assert.equal(formatXlmAvailableAmount(99_985_099_999n), "9,998.50");
+  assert.throws(() => formatXlmAvailableAmount(-1n), RangeError);
 });

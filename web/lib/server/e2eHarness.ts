@@ -40,6 +40,17 @@ export async function harnessRolloutPhase(): Promise<UsdcRolloutPhase | null> {
 }
 
 /**
+ * The 100 USDC grant mode a harness spec asks for with the `salapi_e2e_grant=signup` cookie, for what Home's guest card
+ * says only (lib/server/homeUsdcBalance.ts guestUsdcGrantOffer). It never starts, builds or reconciles a grant: those
+ * read usdcGrantMode() alone. Null in production, and whenever the cookie is absent.
+ */
+export async function harnessUsdcGrantMode(): Promise<"signup" | null> {
+  if (!causeV2HarnessEnabled()) return null;
+  const { cookies } = await import("next/headers");
+  return (await cookies()).get("salapi_e2e_grant")?.value === "signup" ? "signup" : null;
+}
+
+/**
  * The harness cause for a full route id (`v2-90001`, or the USDC twin `v3-90001`), or null. [C21] Routes check it before
  * the registry pin check, so the v3 twin works whether or not the USDC deployment is pinned.
  */
