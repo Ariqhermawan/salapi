@@ -305,11 +305,12 @@ export default function TipScreen({ handle, address, sendAsset = "XLM", harnessB
 
   if (done) {
     const shown = done.asset === "USDC" ? formatUsdcList(done.units) : done.input ? usd(done.input) : null;
-    const heading = shown ? c("You tipped @{handle} {amount}", { handle, amount: shown }) : c("Check submitted tip");
+    // A tip confirmed by "Check submitted tip" has no reviewed amount in this tab: the heading still says it went through.
+    const heading = shown ? c("You tipped @{handle} {amount}", { handle, amount: shown }) : c("You tipped @{handle}", { handle });
     return <div className={`${kit.screen} ${styles.screen}`} data-tip-screen="done">
       <WalletReceipt heading={heading} sub={done.tipId ? c("Thank you. It is on @{handle}’s profile now.", { handle })
         : c("Thank you. It moved on Stellar; the profile list could not be updated yet.")}
-        rowsLabel={c("Tip receipt details")} shareLabel={c("Share")} doneLabel={c("Back to @{handle}", { handle })}
+        rowsLabel={c("Tip receipt details")} shareLabel={c("Share")} doneLabel={c("Done")}
         onShare={() => setSharing(true)} onDone={() => router.replace(profile)}>
         <ReceiptRoute from={{ side: c("From"), name: mine ? `@${mine}` : c("Your wallet"), photoUrl: myPhoto, you: c("You") }}
           to={{ side: c("To"), name: `@${handle}`, photoUrl: organizerPhoto }} />
@@ -326,7 +327,7 @@ export default function TipScreen({ handle, address, sendAsset = "XLM", harnessB
   }
 
   return <div className={`${kit.screen} ${styles.screen}`} data-tip-screen="form">
-    <WalletHeader title={phase === "check" ? c("Checking the original transaction…") : c("Tip @{handle}", { handle })} backLabel={c("Back")}
+    <WalletHeader title={phase === "check" ? c("Checking the original transaction…") : c("Tip")} backLabel={c("Back")}
       onBack={phase ? undefined : goBack} />
     <div className={styles.content}>
       <section className={styles.recipient} aria-label={c("To")}>

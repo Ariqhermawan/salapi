@@ -41,17 +41,33 @@ test("the organizer profile's button is Tip, opens the tip flow (not a cause), a
   const screen = read("../components/screens/OrganizerProfileScreen.tsx");
   assert.match(screen, /\{tipHref && <Link className=\{styles\.donate\} href=\{tipHref\} data-testid="organizer-tip">\{c\("Tip"\)\}<\/Link>\}/);
   assert.match(screen, /const tipHref = preview \|\| !address \|\| ownProfile \|\| !tipsReady \? null/);
-  // A guest goes to sign-in and comes back to this profile; everyone else opens /organizer/<handle>/tip.
-  assert.match(screen, /follow\.viewer === "guest" \? `\/signin\?\$\{new URLSearchParams\(\{ next: `\/organizer\/\$\{handle\}` \}\)\}` : `\/organizer\/\$\{handle\}\/tip`/);
+  // A guest goes to sign-in and comes back to the tip page; everyone else opens /organizer/<handle>/tip.
+  assert.match(screen, /follow\.viewer === "guest" \? `\/signin\?\$\{new URLSearchParams\(\{ next: `\/organizer\/\$\{handle\}\/tip` \}\)\}` : `\/organizer\/\$\{handle\}\/tip`/);
   assert.doesNotMatch(screen, /c\("Donate"\)|causeV2DonatePath|causeV1DonationPath|current\?\.donate/);
   // The order in the action row stays Follow, Tip, report flag.
   assert.ok(screen.indexOf("className={styles.follow}") < screen.indexOf('data-testid="organizer-tip"'));
   assert.ok(screen.indexOf('data-testid="organizer-tip"') < screen.indexOf("className={styles.flag}"));
-  // The tip page signs a guest in with next back to the profile, and reads the Send asset on the server.
+  // The tip page signs a guest in with next back to the tip page itself (a direct link too), and reads the Send asset on
+  // the server.
   const page = read("../app/organizer/[username]/tip/page.tsx");
-  assert.match(page, /await requireWalletSession\(`\/organizer\/\$\{handle\}`\);/);
+  assert.match(page, /await requireWalletSession\(`\/organizer\/\$\{handle\}\/tip`\);/);
   assert.match(page, /if \(await viewerSendAsset\(\) === "USDC"\)/);
   assert.match(page, /readContract\(CONTRACTS\.usernameRegistry, "resolve", \[sc\.str\(handle\)\]\)/);
+  // The E2E harness organizer (e2e/organizer-tip.spec.ts) exists on the development and CI E2E servers only.
+  assert.match(page, /const harnessWallet = harnessTipOrganizer\(handle\);/);
+  assert.match(page, /if \(!harnessWallet && !await organizerTipsReady\(\)\) return/);
+  assert.match(read("../lib/server/e2eHarness.ts"), /return causeV2HarnessEnabled\(\) && handle === HARNESS_TIP_HANDLE \? HARNESS_TIP_WALLET : null;/);
+});
+
+test("the tip screen fits a phone: a header and a Done that name no one, and a checked tip still says it went through", () => {
+  // Owner check, 5 Dec 2026 (iPhone 15, 393 px): "Beri tip ke @…" clipped the header and "Back to @…" overflowed its half
+  // of the receipt bar. e2e/organizer-tip.spec.ts measures both in every language.
+  const screen = read("../components/screens/TipScreen.tsx");
+  assert.match(screen, /: c\("Tip"\)\} backLabel=\{c\("Back"\)\}/);
+  assert.match(screen, /doneLabel=\{c\("Done"\)\}/);
+  assert.doesNotMatch(screen, /c\("Tip @\{handle\}"|c\("Back to @\{handle\}"/);
+  assert.deepEqual(ORGANIZER_TIP_COPY.Tip, ORGANIZER_PROFILE_COPY.Tip);
+  assert.match(screen, /: c\("You tipped @\{handle\}", \{ handle \}\);/);
 });
 
 test("Tip reads as the owner asked in every language", () => {
@@ -297,7 +313,7 @@ test("tips are offered only while both the tips table and the saved reviews can 
   assert.deepEqual(plain(await tipServer({ intentsError: true }).api.readOrganizerTipsPage(organizer)), { ok: false, code: "unavailable" });
   const profile = read("../components/screens/OrganizerProfileScreen.tsx");
   assert.match(profile, /const tipHref = preview \|\| !address \|\| ownProfile \|\| !tipsReady \? null/);
-  assert.match(read("../app/organizer/[username]/tip/page.tsx"), /if \(!await organizerTipsReady\(\)\) return <TipScreen handle=\{handle\} address=\{resolved\} unavailable \/>;/);
+  assert.match(read("../app/organizer/[username]/tip/page.tsx"), /if \(!harnessWallet && !await organizerTipsReady\(\)\) return <TipScreen handle=\{handle\} address=\{resolved\} unavailable \/>;/);
 });
 
 const storedRows: Row[] = [

@@ -114,6 +114,19 @@ export async function harnessSpendingBalance(): Promise<AvailableBalance | null>
     availableStroops: (native > reserve ? native - reserve : 0n).toString(), checkedAt: "2026-12-03T00:00:00.000Z" };
 }
 
+/** The harness organizer of the tip flow (`/organizer/e2e_tip_organizer/tip`) and the fixture wallet it resolves to. */
+export const HARNESS_TIP_HANDLE = "e2e_tip_organizer";
+const HARNESS_TIP_WALLET = "GAOSAZ6EU2JPRNIEU4J24J4EDYVJ5RCS4QRQVE4TEUW4AUEUFMQW45AX";
+
+/**
+ * The tip flow's organizer on the development and CI E2E servers only: `/organizer/e2e_tip_organizer/tip` resolves to a
+ * fixture wallet without the Testnet registry, and is offered as if the tips table were readable, so specs can drive the
+ * amount, review, receipt and back steps with every Server Action mocked. Null in production and for any other handle.
+ */
+export function harnessTipOrganizer(handle: string): string | null {
+  return causeV2HarnessEnabled() && handle === HARNESS_TIP_HANDLE ? HARNESS_TIP_WALLET : null;
+}
+
 /**
  * The Circle USDC line a harness test sets with the `salapi_e2e_usdc` cookie, as the spending read's `usdc` field
  * returns it: "<available units>" for an authorized line, "none" for no trustline, "unauthorized" for a line Circle has

@@ -15,6 +15,9 @@ const TASK_FLOW = new RegExp([
   String.raw`^\/(?:cause|create|donate|send|receive|topup|withdraw|username|you\/verify|you\/invite|you\/referrals|signin|wallet-setup|heard)(?:\/|$)`,
   String.raw`^\/vault\/(?:contribute|success)(?:\/|$)`,
   String.raw`^\/vaults\/(?:room|join)(?:\/|$)`,
+  // Tipping an organizer is Send's amount, review and receipt under the organizer's path, with its own pinned bar
+  // (owner report, 5 Dec 2026: the tab bar showed around "Review tip"). The profile itself keeps the bar.
+  String.raw`^\/organizer\/[^/]+\/tip(?:\/|$)`,
   // Organizer editors and composers leave the bar too (`claim` is the same Claim screen as `release`, with its own pinned
   // Claim button); the manage hub and its lists keep it.
   String.raw`^\/manage\/[^/]+\/(?:edit|goal|settings|release|claim|proof|updates\/[^/]+)(?:\/|$)`,
