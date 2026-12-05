@@ -12,6 +12,7 @@ import {
 import { isLocalPreview } from "@/lib/local-preview";
 import { whenScreenSettled } from "@/lib/ui/screen-settled";
 import { useAccountPhoto } from "@/components/useAccountPhoto";
+import { useUsdcSignInOffer } from "@/components/UsdcSignInOffer";
 import { supabaseConfigured } from "@/lib/supabase/env";
 import PrototypeHomeScreen, { type PrototypeHomeLiveData } from "@/components/screens/PrototypeHomeScreen";
 
@@ -25,6 +26,8 @@ function LiveHome() {
   const guest = photo.code === "unauthenticated" || (!supabaseConfigured() && photo.status === "ready" && !photo.profile);
   const [wallet, setWallet] = useState<PrototypeHomeLiveData["wallet"]>(null);
   const [handle, setHandle] = useState<string | null>(null);
+  // [C25] Decided on the server by the root layout, so the guest pill's first render is already right.
+  const usdcSignInGrant = useUsdcSignInOffer();
   const [walletError, setWalletError] = useState("");
   const [vaultFigure, setVaultFigure] = useState<HomeVaultFigure | null>(null);
   const [vaultLoading, setVaultLoading] = useState(true);
@@ -125,6 +128,7 @@ function LiveHome() {
     vaultLoading,
     catalog,
     recentDonations: recent?.catalog === catalog ? recent.donations : null,
+    usdcSignInGrant,
     onRetryWallet: () => { void loadWallet(); },
     onRetryCatalog: () => { void loadCatalog(); },
   }} />;

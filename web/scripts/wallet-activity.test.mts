@@ -297,7 +297,7 @@ test("exported Server Action accepts only the cursor and delegates to the curren
     "@/lib/spend-check": spendCheck,
     "@/lib/server/accountSpending": { readAccountSpending: async () => { throw Error("Unexpected spending read in wallet history action"); } },
     // USDC Send (app/actions.ts, PR-11) loads these; nothing here sends.
-    "@/lib/usdc-spend-check": {}, "@/lib/send-asset": {}, "@/lib/server/usdcSend": {}, "@/lib/server/organizerTips": {},
+    "@/lib/usdc-spend-check": {}, "@/lib/send-asset": {}, "@/lib/server/usdcSend": {}, "@/lib/server/organizerTips": {}, "@/lib/server/homeUsdcBalance": {},
     "@stellar/stellar-sdk": { StrKey }, "@/lib/server/arisanAuthorization": forbidden,
   });
   assert.equal(await api.walletActivity(undefined, other), result); assert.equal(await api.walletActivity("99", other), result);
@@ -318,7 +318,7 @@ test("direct unauthenticated exported Server Action reaches actual authorization
       "@/lib/spend-check": spendCheck,
       "@/lib/server/accountSpending": { readAccountSpending: async () => { throw Error("Unexpected spending read in wallet history action"); } },
       // USDC Send (app/actions.ts, PR-11) loads these; nothing here sends.
-      "@/lib/usdc-spend-check": {}, "@/lib/send-asset": {}, "@/lib/server/usdcSend": {}, "@/lib/server/organizerTips": {},
+      "@/lib/usdc-spend-check": {}, "@/lib/send-asset": {}, "@/lib/server/usdcSend": {}, "@/lib/server/organizerTips": {}, "@/lib/server/homeUsdcBalance": {},
       "@stellar/stellar-sdk": { StrKey }, "@/lib/server/arisanAuthorization": forbidden,
     });
     const result = await api.walletActivity("99"); assert.equal(result.ok, false);
@@ -340,7 +340,7 @@ test("cookie-switch race binds returned history to server-verified owner B, neve
     "@/lib/spend-check": spendCheck,
     "@/lib/server/accountSpending": { readAccountSpending: async () => { throw Error("Unexpected spending read in wallet history action"); } },
     // USDC Send (app/actions.ts, PR-11) loads these; nothing here sends.
-    "@/lib/usdc-spend-check": {}, "@/lib/send-asset": {}, "@/lib/server/usdcSend": {}, "@/lib/server/organizerTips": {},
+    "@/lib/usdc-spend-check": {}, "@/lib/send-asset": {}, "@/lib/server/usdcSend": {}, "@/lib/server/organizerTips": {}, "@/lib/server/homeUsdcBalance": {},
     "@stellar/stellar-sdk": { StrKey }, "@/lib/server/arisanAuthorization": forbidden,
   });
   const result = await api.walletActivity(null, "authenticated-a");

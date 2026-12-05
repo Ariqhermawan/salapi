@@ -66,6 +66,8 @@ function render(locale: Locale, liveData?: LiveData) {
         estimateUsdc: () => null,
         validateMarketPrices: () => ({ status: "unavailable", source: "CoinGecko", reason: "provider-unavailable" }),
       };
+      // USDC on Home (PR-12): only a USDC wallet's figures use it; these wallets hold none.
+      if (name === "@/lib/usdc-money") return { formatUsdcList: () => { throw new Error("Unexpected USDC figure"); }, formatUsdcLocal: () => null, usdcUnitsToXlmStroopsEstimate: () => null };
       if (name === "@/components/HomeDonationTicker") return { default: () => React.createElement("div") };
       if (name === "@/components/HomeCausePicks") return { default: () => React.createElement("div") };
       if (name === "@/components/GoogleSignIn") return { default: () => null, googleSignInConfig: () => null };

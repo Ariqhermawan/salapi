@@ -89,6 +89,8 @@ function actionSetup(options: { count?: number; memberIds?: number[]; failId?: n
     "@/lib/server/accountSpending": { readAccountSpending: async () => { throw new Error("Unexpected spending read in room discovery"); } },
     // USDC Send (app/actions.ts, PR-11) loads these; nothing here sends.
     "@/lib/usdc-spend-check": {}, "@/lib/send-asset": {}, "@/lib/server/usdcSend": {}, "@/lib/server/organizerTips": {},
+    // Home's USDC fields (walletState, PR-12); nothing here reads a wallet.
+    "@/lib/server/homeUsdcBalance": {},
     "@/lib/server/walletUsernameCache": { cacheVerifiedWalletUsername: async () => {} },
     "@stellar/stellar-sdk": new Proxy({}, { get() { throw Error("Discovery must not validate signing input"); } }),
     "@/lib/server/arisanAuthorization": { authenticatedArisanWallet: async () => options.authenticated === false
