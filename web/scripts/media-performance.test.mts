@@ -119,3 +119,11 @@ test("the shell's pattern is a lossless WebP, pixel for pixel the PNG, and no st
     assert.match(text, /home-card-pattern\.webp/, css);
   }
 });
+
+test("a first visit installs the service worker only after the screen settles; a controlled page registers at once", () => {
+  const pwa = source("../components/PwaRegister.tsx");
+  assert.match(pwa, /if \(navigator\.serviceWorker\.controller\) \{ register\(\); return; \}/);
+  assert.match(pwa, /const cancel = whenScreenSettled\(register\);/);
+  assert.match(pwa, /window\.setTimeout\(register, 30_000\)/, "never later than 30 s");
+  assert.match(pwa, /if \(done\) return;/, "registers once");
+});

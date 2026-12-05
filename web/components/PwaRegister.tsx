@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { whenScreenSettled } from "@/lib/ui/screen-settled";
 
 export default function PwaRegister() {
   useEffect(() => {
@@ -24,9 +25,21 @@ export default function PwaRegister() {
       return;
     }
 
-    navigator.serviceWorker.register("/sw.js").catch(() => {
-      /* non-fatal: app still works without the SW */
-    });
+    let done = false;
+    const register = () => {
+      if (done) return;
+      done = true;
+      navigator.serviceWorker.register("/sw.js").catch(() => {
+        /* non-fatal: app still works without the SW */
+      });
+    };
+    // A page the worker already controls registers at once (the update check, as before). On a first visit the
+    // install downloads the offline drawings (~180 KB): it waits until the screen's own reads and photos are in
+    // (lib/ui/screen-settled.ts), and at most 30 s, so it never competes with the first screen.
+    if (navigator.serviceWorker.controller) { register(); return; }
+    const cancel = whenScreenSettled(register);
+    const latest = window.setTimeout(register, 30_000);
+    return () => { cancel(); window.clearTimeout(latest); };
   }, []);
   return null;
 }
