@@ -18,6 +18,8 @@ import { LOCALES, type Locale } from "../lib/i18n/config.ts";
 import type { Circle, CircleCategory } from "../lib/circles/types.ts";
 import { campaignDonorBadge } from "../lib/ui/testnet-donor.ts";
 import * as contentCopy from "../lib/i18n/circles-content.ts";
+import * as legacyXlmCopy from "../lib/i18n/legacy-xlm-donations.ts";
+import { legacyXlmModule } from "./legacy-xlm-fixture.mts";
 
 type Element = { type: unknown; props: Record<string, unknown>; key?: string };
 function nodes(value: unknown): Element[] {
@@ -160,6 +162,10 @@ test("actual server page dispatches without action calls and preserves direct D4
       if (name === "@/components/CampaignDiscoveryNav") return { default: "CampaignDiscoveryNav" };
       if (name === "@/lib/campaign-discovery") return { campaignDiscoveryView, CAUSES_CATALOG_PATH: "/causes" };
       if (name === "@/lib/local-preview") return previewModule(preview);
+      // The rollout switch is unset (`off`), as in CI; scripts/legacy-xlm-donations.test.mts drives `default` [C17].
+      if (name === "@/lib/server/e2eHarness") return { harnessRolloutPhase: async () => null };
+      if (name === "@/lib/server/usdcRollout") return { usdcRolloutPhase: () => "off" };
+      if (name === "@/lib/server/legacyXlmDonations") return legacyXlmModule();
       throw Error(`Forbidden server page dependency: ${name}`);
     } });
     for (const params of [{}, { mode: "examples" }, { mode: "testnet" }, { mode: "unknown" }, { mode: "recurring" },
@@ -180,6 +186,7 @@ test("actual server page dispatches without action calls and preserves direct D4
         const screen = nodes(tree).find(node => node.type === "RecurringCampaignScreen")!;
         assert.ok(screen);
         assert.equal(screen.props.id, params.id ?? "");
+        assert.equal(screen.props.donationsClosed, false);
         assert.equal(nodes(tree).some(node => node.type === "CampaignScreen"), false);
         continue;
       }
@@ -193,6 +200,7 @@ test("actual server page dispatches without action calls and preserves direct D4
         const screen = nodes(tree).find(node => node.type === "CampaignScreen")!; assert.ok(screen);
         const id = "id" in params ? params.id : "", create = "create" in params && params.create === "1";
         assert.equal(screen.props.id, id); assert.equal(screen.props.initialCreate, create);
+        assert.equal(screen.props.donationsClosed, false);
         assert.equal(screen.key, `${id}:${create ? "create" : "view"}:${params.report === "1" ? "report" : "normal"}`);
         assert.equal(nodes(tree).some(node => node.type === "CirclesDiscoverScreen"), false);
       } else assert.ok(nodes(tree).some(node => node.type === "CampaignCausesScreen"));
@@ -355,7 +363,8 @@ function campaignCard(campaign: Campaign, preview: boolean, locale: Locale = "en
       if (name === "@/components/I18nProvider") return { useT: () => ({ locale }) };
       if (name === "@/components/ui/kit") return { Ico: new Proxy({}, { get: () => () => null }), T: {}, Btn: "Btn", Card: "Card", PoweredByStellar: "PoweredByStellar" };
       if (name === "@/lib/campaign-money") return money;
-      if (name === "@/lib/campaign-discovery") return { d4CampaignStatusPresentation };
+      if (name === "@/lib/campaign-discovery") return { d4CampaignStatusPresentation, CAUSES_CATALOG_PATH: "/causes" };
+      if (name === "@/lib/i18n/legacy-xlm-donations") return legacyXlmCopy;
       if (name === "@/lib/money") return { formatIllustrativeUsd };
       if (name === "@/lib/format-stroops") return { formatStroops };
       if (name === "@/lib/campaign") return { publicProofUrl };

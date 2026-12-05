@@ -69,9 +69,9 @@ function Cover({ category, mediaSrc }: { category: string; mediaSrc?: string }) 
   return <span className={styles.coverEmpty} data-category={category || "general"} aria-hidden="true"><ImageSquare size={28} /></span>;
 }
 
-function CampaignStatusSummary({ campaign, now }: { campaign: CampaignRow; now: bigint }) {
+function CampaignStatusSummary({ campaign, now, donationsClosed }: { campaign: CampaignRow; now: bigint; donationsClosed: boolean }) {
   const { locale } = useT();
-  const lifecycle = d4CampaignStatusPresentation(campaign, now, locale);
+  const lifecycle = d4CampaignStatusPresentation(campaign, now, locale, { donationsClosed });
   return <span className={styles.lifecycleStatus} data-tone={lifecycle.tone} data-testid="campaign-lifecycle-status" aria-label={lifecycle.accessibleLabel}>
     <strong>{lifecycle.label}</strong>
     {lifecycle.detail && <small>{lifecycle.detail}</small>}
@@ -82,9 +82,9 @@ function CategoryChip({ label, category }: { label: string; category: string }) 
   return <span className={styles.categoryChip} data-category={category}>{label}</span>;
 }
 
-function CauseCard({ campaign, circleId, now, category, featured, saved, onSave, localPreview, saveDisabled = false }: {
+function CauseCard({ campaign, circleId, now, category, featured, saved, onSave, localPreview, saveDisabled = false, donationsClosed }: {
   campaign: CampaignRow; circleId?: string; now: bigint; category: string; featured?: boolean; saved: boolean;
-  onSave: () => void; localPreview: boolean; saveDisabled?: boolean;
+  onSave: () => void; localPreview: boolean; saveDisabled?: boolean; donationsClosed: boolean;
 }) {
   const { locale } = useT();
   // A verified catalog link shows the cause's own title, photo and page, not the
@@ -116,7 +116,7 @@ function CauseCard({ campaign, circleId, now, category, featured, saved, onSave,
           <span className={styles.causeTitleSmall}>{title}</span>
           <span className={styles.causeSub}>{category || "Stellar Testnet cause"}</span>
         </>}
-        <CampaignStatusSummary campaign={campaign} now={now} />
+        <CampaignStatusSummary campaign={campaign} now={now} donationsClosed={donationsClosed} />
         <span className={styles.amountRow}>
           <span><strong>{raised}</strong><small> raised · {amount} XLM total</small></span>
           {!featured && <span className={styles.openIcon} aria-hidden="true">↗</span>}
@@ -131,12 +131,17 @@ function CauseCard({ campaign, circleId, now, category, featured, saved, onSave,
   </span>;
 }
 
-export default function CampaignCausesScreen({ initialSavedOnly = false }: { initialSavedOnly?: boolean }) {
+/**
+ * `donationsClosed` [C17]: the server page sets it once USDC is the default (lib/server/legacyXlmDonations.ts), so a D4
+ * cause still in funding reads "Closed to new donations" and none is featured as open. False while the rollout is off
+ * or in preview.
+ */
+export default function CampaignCausesScreen({ initialSavedOnly = false, donationsClosed = false }: { initialSavedOnly?: boolean; donationsClosed?: boolean }) {
   if (isLocalPreview) return <PrototypeCausesScreen initialSavedOnly={initialSavedOnly} />;
-  return <LiveCampaignCausesScreen initialSavedOnly={initialSavedOnly} />;
+  return <LiveCampaignCausesScreen initialSavedOnly={initialSavedOnly} donationsClosed={donationsClosed} />;
 }
 
-function LiveCampaignCausesScreen({ initialSavedOnly = false }: { initialSavedOnly?: boolean }) {
+function LiveCampaignCausesScreen({ initialSavedOnly = false, donationsClosed }: { initialSavedOnly?: boolean; donationsClosed: boolean }) {
   const { locale } = useT();
   const copy = campaignDiscoveryCopy(locale);
   const params = useSearchParams();
@@ -296,7 +301,8 @@ function LiveCampaignCausesScreen({ initialSavedOnly = false }: { initialSavedOn
     .filter(campaign => validCategory === ALL || categoryFor(campaign, circleLinks) === validCategory);
   const campaignPagesResolved = loadedCampaignPageCount >= restoreCampaignPageCount || olderError
     || state?.ok === false || !loading && nextCursor === "0";
-  const featuredCampaign = campaigns.find(campaign => campaign.state === "Funding" && now < BigInt(campaign.config.funding_deadline));
+  const featuredCampaign = donationsClosed ? undefined
+    : campaigns.find(campaign => campaign.state === "Funding" && now < BigInt(campaign.config.funding_deadline));
   const featured = !savedOnly && featuredCampaign && visible.some(campaign => campaign.id === featuredCampaign.id) ? featuredCampaign : undefined;
   const rest = visible.filter(campaign => campaign.id !== featured?.id);
 
@@ -329,8 +335,8 @@ function LiveCampaignCausesScreen({ initialSavedOnly = false }: { initialSavedOn
   }
 
   const statusOptions = [...new Set([ALL, ...availableStatuses, ...(selectedStatus !== ALL ? [selectedStatus] : []), ...(state?.ok && state.viewer ? ["My campaigns"] : [])])];
-  const statusLabel = (status: string) => status === ALL ? copy("Status") : d4CampaignStatusFilterLabel(status, locale);
-  const statusOptionLabel = (status: string) => status === ALL ? copy("All") : d4CampaignStatusFilterLabel(status, locale);
+  const statusLabel = (status: string) => status === ALL ? copy("Status") : d4CampaignStatusFilterLabel(status, locale, { donationsClosed });
+  const statusOptionLabel = (status: string) => status === ALL ? copy("All") : d4CampaignStatusFilterLabel(status, locale, { donationsClosed });
   useEffect(() => {
     if (!statusMenuOpen) return;
     const closeOnOutsidePointer = (event: PointerEvent) => {
@@ -373,7 +379,7 @@ function LiveCampaignCausesScreen({ initialSavedOnly = false }: { initialSavedOn
   const cardCampaign = (campaign: Campaign) => <CauseCard key={campaign.id} campaign={campaign} circleId={circleLinks?.[campaign.id]}
     now={now} category={categoryFor(campaign, circleLinks) ? circlesCategory(locale, categoryFor(campaign, circleLinks) as CircleCategory) : ""}
     featured={campaign.id === featured?.id} saved={saved.includes(campaign.id)} onSave={() => toggleSaved(campaign.id)} localPreview={isLocalPreview}
-    saveDisabled={identity.status === "loading" || identity.status === "unavailable" || savedStatus === "loading" || savedMutation === campaign.id} />;
+    donationsClosed={donationsClosed} saveDisabled={identity.status === "loading" || identity.status === "unavailable" || savedStatus === "loading" || savedMutation === campaign.id} />;
 
   return <div className={styles.screen}
     data-testnet-campaign-list-ready={!loading && campaignPagesResolved ? "true" : "false"}>

@@ -72,6 +72,14 @@
 .detailFundingStatus strong { font-size:11px; font-weight:750; line-height:1.4; }
 .detailFundingStatus small { color:#526581; font-size:10px; line-height:1.4; }
 .detailFundingNote { color:#687991; font-size:9px; line-height:1.4; }
+/* [C17] An earlier XLM cause once USDC is the default: where it stands under its figures (the v4.2 `.cause-standing`),
+   a status chip, one sentence, then where to give now. It replaces Donate; the action bar keeps Save and Share. */
+.legacyClosed { display:grid; justify-items:start; gap:6px; padding-top:10px; border-top:1px solid #e8edf4; }
+.legacyClosed>span { display:inline-flex; min-height:24px; align-items:center; padding:2px 10px; border-radius:999px; background:#f1f4f8; color:#3d4b63; font-size:12px; font-weight:600; line-height:18px; }
+.legacyClosed p { margin:0; color:#526581; font-size:12px; line-height:1.45; }
+/* A 44 px tap target, as the action bar's buttons are. */
+.legacyClosed a { display:inline-flex; align-items:center; min-height:44px; color:#3155dc; font-size:13px; font-weight:650; line-height:1.4; text-decoration:none; }
+.legacyClosed[data-standalone] { padding-top:0; border-top:0; }
 .detailEscrow { padding:12px; border:1px solid #e0e7f1; border-radius:14px; background:#fff; }
 .detailEscrow strong { font-size:16px; }
 .anchor { display:block; scroll-margin-top:70px; }

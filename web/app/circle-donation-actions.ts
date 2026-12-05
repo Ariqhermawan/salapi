@@ -8,10 +8,13 @@ import { invokeAs, sc, txLink } from "@/lib/server/stellar";
 import { campaignError } from "@/lib/campaign";
 import { isLocalPreview } from "@/lib/local-preview";
 import { circleDonationAmount, circleDonationTerms, parseCircleDonation, type CircleDonationResult } from "@/lib/circles/donation";
+import { LEGACY_XLM_DONATIONS_CLOSED, legacyXlmDonationsOpen } from "@/lib/server/legacyXlmDonations";
 
 /** One QA donation, with reviewed terms and a verified saved-wallet owner. */
 export async function donateCircleTestnet(input: unknown): Promise<CircleDonationResult> {
   if (isLocalPreview) return { ok: false, error: "Local preview cannot submit a Testnet donation." };
+  // [C17] Closed once USDC is the default, before any identity, mapping or wallet read (lib/server/legacyXlmDonations.ts).
+  if (!legacyXlmDonationsOpen()) return { ok: false, error: LEGACY_XLM_DONATIONS_CLOSED };
   const v = parseCircleDonation(input);
   if (!v) return { ok: false, error: "Review a valid native XLM amount and cause first." };
   let submissionStarted = false;

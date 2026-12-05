@@ -9,6 +9,7 @@ import { creatorCutBps } from "../lib/campaign-money.ts";
 import { parseRecurringCampaign, parseRecurringCreateInput, parseXlmStroops, recurringCampaignId,
   recurringConfigArgs, recurringProofFileHash, recurringStageArgs, recurringStageRefundable } from "../lib/recurring-campaign.ts";
 import { formatStroops } from "../lib/format-stroops.ts";
+import { legacyXlmModule } from "./legacy-xlm-fixture.mts";
 
 const contractId = "CC6D7P35SVCNZLOKTHKDNH4S2ZELYHBP5UO3IWADFORKEF7BCSBY37FU";
 const tokenId = "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC";
@@ -117,6 +118,7 @@ function actionHarness() {
       },
       cancelConfirmationIntent: async () => true,
     },
+    "@/lib/server/legacyXlmDonations": legacyXlmModule(),
   };
   const source = readFileSync(new URL("../app/recurring-campaign-actions.ts", import.meta.url), "utf8");
   const code = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
