@@ -27,6 +27,8 @@ import { THEME_BOOT_SCRIPT, THEME_COLOR, THEME_KEY, serverTheme } from "@/lib/ui
 import { OfflineOverlay, TopFade, UpdateStrip } from "@/components/AppShell";
 import { appBuild, appVersion } from "@/lib/app-version";
 import { GOOGLE_RETURN_BOOT_SCRIPT } from "@/lib/auth/google-own-domain";
+import { UsdcSignInOfferProvider } from "@/components/UsdcSignInOffer";
+import { guestUsdcGrantOffer } from "@/lib/server/homeUsdcBalance";
 
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? "https://salapi.app"),
@@ -85,6 +87,9 @@ export default async function RootLayout({
   // choice kept only in localStorage) before the first paint. It runs under the request's CSP nonce (proxy.ts).
   const { choice: themeChoice, theme } = serverTheme((await cookies()).get(THEME_KEY)?.value);
   const nonce = (await headers()).get("x-nonce") ?? undefined;
+  // [C25] Home's guest card offers the 100 Testnet USDC only while USDC rolls out and the grant is on. Settings and the
+  // dev/CI harness cookies only, no request; decided here so the first render already has it (USDC migration PR-12).
+  const usdcSignInOffer = await guestUsdcGrantOffer();
   // Vercel serves these same-origin endpoints only after observability is
   // enabled for the project. Keep them explicitly opt-in so local builds and
   // deployments made before dashboard setup do not request a missing
@@ -113,6 +118,7 @@ export default async function RootLayout({
         <PwaRegister />
         <InboxBell />
         <I18nProvider>
+          <UsdcSignInOfferProvider offer={usdcSignInOffer}>
           <MarketPricesProvider>
           <Suspense fallback={null}><EntryToast /></Suspense>
           <Suspense fallback={null}><AppScrollReset /></Suspense>
@@ -146,6 +152,7 @@ export default async function RootLayout({
             {isLocalPreview ? <PrototypePreviewAside /> : <MarketingAside />}
           </div>
           </MarketPricesProvider>
+          </UsdcSignInOfferProvider>
         </I18nProvider>
         </ThemeController>
         {/* Vercel Web Analytics (traffic) + Speed Insights (Core Web Vitals).

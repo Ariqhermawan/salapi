@@ -43,6 +43,7 @@ import { balanceUnavailableResult, insufficientBalanceResult, spendShortfall, st
 import { usdcBalanceUnavailableResult, usdcShortfallResult, usdcSpendCheck, usdcSubmitFailure } from "@/lib/usdc-spend-check";
 import { parseSendAmountInput, parseSendContext, sendAssetChangedResult, sendContextMatches, usdcSendUnits, USDC_SEND_MAX_UNITS, USDC_SEND_MIN_UNITS, type SendAsset, type TipContext } from "@/lib/send-asset";
 import { readUsdcRecipientLine, sendAssetForUser } from "@/lib/server/usdcSend";
+import { homeUsdcFields, networkBaseReserve, viewerUsdcPhase } from "@/lib/server/homeUsdcBalance";
 import { recordOrganizerTip } from "@/lib/server/organizerTips";
 import type { WalletActivityResult } from "@/lib/wallet-activity";
 import {
@@ -78,12 +79,23 @@ function failedTransaction(result: Extract<TxResult, { ok: false }>) {
     : { ok: false as const, error: result.error };
 }
 
-export async function walletState() {
+/**
+ * The signed-in wallet's balance (Settings reads only its address). Home passes `{ networkFee: true }` through
+ * homeWalletOverview: only then does a USDC user's state carry the XLM available for network fees, whose base reserve
+ * (a cached ledger read) starts alongside the wallet read. Never in `off`, never for Settings.
+ */
+export async function walletState(options?: { networkFee?: boolean }) {
   if (isLocalPreview) return PREVIEW_WALLET;
   try {
-    const { publicKey: address, nativeBalance: bal } = await walletBalanceSnapshot();
+    const phase = await viewerUsdcPhase();
+    const baseReserve = options?.networkFee === true && phase !== "off" ? networkBaseReserve() : null;
+    const snapshot = await walletBalanceSnapshot();
+    const { publicKey: address, nativeBalance: bal } = snapshot;
     const pesos = stroopsToPesos(bal);
-    return { address, pesos, pesoLabel: fmtPeso(pesos), nativeStroops: bal.toString() };
+    // Home's USDC (PR-12), from the same Horizon read: nothing for a guest [C25]; for a USDC user, USDC first; for
+    // anyone else, the USDC line only while the wallet holds some [C10]. A wallet without USDC gets no new field.
+    const usdc = await homeUsdcFields(snapshot, phase, baseReserve);
+    return { address, pesos, pesoLabel: fmtPeso(pesos), nativeStroops: bal.toString(), ...usdc };
   } catch {
     // Readiness/provider failures are expected retry states, not server HTTP500
     // or fabricated zero balances. Never return custody/provider diagnostics.

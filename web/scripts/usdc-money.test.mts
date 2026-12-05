@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
   MAX_I128_UNITS, MAX_I64_UNITS, MAX_USD_CENTS, USDC_UNITS_PER_CENT, USDC_UNITS_PER_DOLLAR,
-  formatUsdcAvailable, formatUsdcExact, formatUsdcList, formatUsdcLocal, formatXlmList,
-  usdCentsToUsdcUnits, usdTextToCents, usdTextToUsdcUnits, usdcUnitsToCents, usdcUnitsToCentsExact,
+  formatUsdcAvailable, formatUsdcExact, formatUsdcList, formatUsdcLocal, formatXlmAvailableAmount, formatXlmList,
+  usdCentsToUsdcUnits, usdTextToCents, usdTextToUsdcUnits, usdcUnitsToCents, usdcUnitsToCentsExact, usdcUnitsToXlmStroopsEstimate,
 } from "../lib/usdc-money.ts";
 import type { MarketPriceResult } from "../lib/market-prices.ts";
 
@@ -245,4 +245,35 @@ test("the USDC money module runs on a bare checkout: its only runtime imports ar
 test("the USDC money modules are inventoried by the money-path guard", () => {
   const guard = readFileSync(new URL("./check-money-path.mjs", import.meta.url), "utf8");
   for (const path of ["lib/usdc-money.ts", "lib/usdc-spend-check.ts", "lib/usdc.ts"]) assert.ok(guard.includes(`"${path}"`), path);
+});
+
+test("a USDC amount in XLM (Home's XLM choice for a USDC wallet) is units × USDC/USD ÷ XLM/USD, half-up, in bigint math", () => {
+  // $12.50 at $1.00 per USDC and $0.25 per XLM = 50 XLM; units and stroops share seven decimals.
+  assert.equal(usdcUnitsToXlmStroopsEstimate(125_000_000n, quote({}), nowMs), 500_000_000n);
+  // 100 USDC × 0.9998 ÷ 0.2 = 499.9 XLM.
+  const home = quote({ usd: 0.9998 });
+  if (home.status !== "unavailable") home.assets.xlm.prices.usd = 0.2;
+  assert.equal(usdcUnitsToXlmStroopsEstimate("1000000000", home, nowMs), 4_999_000_000n);
+  // 1 unit × 1 ÷ 0.3 = 3.33… stroops → 3; 2 units → 6.67 → 7 (half-up on the stroop).
+  const third = quote({});
+  if (third.status !== "unavailable") third.assets.xlm.prices.usd = 0.3;
+  assert.equal(usdcUnitsToXlmStroopsEstimate(1n, third, nowMs), 3n);
+  assert.equal(usdcUnitsToXlmStroopsEstimate(2n, third, nowMs), 7n);
+  assert.equal(usdcUnitsToXlmStroopsEstimate(0n, quote({}), nowMs), 0n);
+  // No estimate without both quotes, or from an old one; bad input throws like every typed bigint here.
+  assert.equal(usdcUnitsToXlmStroopsEstimate(125_000_000n, { status: "unavailable", source: "CoinGecko", reason: "preview" }, nowMs), null);
+  assert.equal(usdcUnitsToXlmStroopsEstimate(125_000_000n, quote({}, "fresh", 301), nowMs), null);
+  assert.equal(usdcUnitsToXlmStroopsEstimate(125_000_000n, quote({ usd: 0 }), nowMs), null);
+  assert.throws(() => usdcUnitsToXlmStroopsEstimate(-1n, quote({}), nowMs), RangeError);
+});
+
+test("XLM available (a USDC wallet's network-fee balance) is rounded toward zero to the hundredth, never up", () => {
+  assert.equal(formatXlmAvailableAmount(0n), "0.00");
+  assert.equal(formatXlmAvailableAmount(99_999n), "0.00");
+  assert.equal(formatXlmAvailableAmount(9_950_000n), "0.99", "0.995 XLM");
+  assert.equal(formatXlmAvailableAmount(9_999_999n), "0.99", "0.9999999 XLM stays under the 1 XLM line");
+  assert.equal(formatXlmAvailableAmount(10_000_000n), "1.00");
+  assert.equal(formatXlmAvailableAmount("99985050000"), "9,998.50", "9,998.505 XLM");
+  assert.equal(formatXlmAvailableAmount(99_985_099_999n), "9,998.50");
+  assert.throws(() => formatXlmAvailableAmount(-1n), RangeError);
 });

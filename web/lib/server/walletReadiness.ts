@@ -29,8 +29,16 @@ function validAddress(address: string) {
     throw new Error("Your saved wallet address is invalid. No transaction was submitted.");
 }
 
+/**
+ * One Horizon account read: the native balance it was validated for, and the account JSON it came in. Horizon returns
+ * every balance in that one answer, so a caller that also needs the Circle USDC line or the reserve inputs (Home,
+ * PR-12) reads them from `account` instead of asking Horizon again. Only `nativeStroops` is validated here; anything
+ * else read from `account` is the caller's to validate.
+ */
+export type TestnetAccountRead = { nativeStroops: bigint; account: Readonly<Record<string, unknown>> };
+
 /** One fixed-host request, including its body, has a finite deadline. */
-async function accountBalance(address: string, timeoutMs = REQUEST_TIMEOUT_MS): Promise<bigint | null> {
+async function accountRead(address: string, timeoutMs = REQUEST_TIMEOUT_MS): Promise<TestnetAccountRead | null> {
   validAddress(address);
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -50,12 +58,17 @@ async function accountBalance(address: string, timeoutMs = REQUEST_TIMEOUT_MS): 
       !/^(?:0|[1-9]\d{0,12})(?:\.\d{1,7})?$/.test(native[0].balance)) throw new Error("Invalid native balance");
     const amount = nativeBalanceToStroops(native[0].balance);
     if (amount === null || amount > 9_223_372_036_854_775_807n) throw new Error("Invalid native amount");
-    return amount;
+    return { nativeStroops: amount, account: raw as Record<string, unknown> };
   } catch {
     throw new Error("Your Testnet wallet balance is unavailable. Retry when Horizon is reachable.");
   } finally {
     clearTimeout(timer);
   }
+}
+
+async function accountBalance(address: string, timeoutMs = REQUEST_TIMEOUT_MS): Promise<bigint | null> {
+  const read = await accountRead(address, timeoutMs);
+  return read === null ? null : read.nativeStroops;
 }
 
 /** Actual native balance only. Missing and unavailable are never fabricated 0. */
@@ -104,7 +117,12 @@ const pause = (ms: number) => new Promise<void>(resolve => { setTimeout(resolve,
  * Idempotent: a retry reads the same address and never mints, replaces or double-funds a wallet.
  */
 export async function ensureTestnetAccount(address: string): Promise<bigint> {
-  const current = await accountBalance(address);
+  return (await ensureTestnetAccountRead(address)).nativeStroops;
+}
+
+/** `ensureTestnetAccount` with the account JSON of the read that confirmed it (same requests, same rules). */
+export async function ensureTestnetAccountRead(address: string): Promise<TestnetAccountRead> {
+  const current = await accountRead(address);
   if (current !== null) return current;
 
   const deadline = Date.now() + FUNDING_CONFIRMATION_MS;
@@ -124,7 +142,7 @@ export async function ensureTestnetAccount(address: string): Promise<bigint> {
       if (now >= stopAt) break;
       await pause(Math.min(CONFIRMATION_BACKOFF_MS[Math.min(attempt, CONFIRMATION_BACKOFF_MS.length - 1)], stopAt - now));
       try {
-        const confirmed = await accountBalance(address, Math.min(REQUEST_TIMEOUT_MS, Math.max(LAST_READ_MS, deadline - Date.now())));
+        const confirmed = await accountRead(address, Math.min(REQUEST_TIMEOUT_MS, Math.max(LAST_READ_MS, deadline - Date.now())));
         if (confirmed !== null) return confirmed;
         lastRead = "missing";
       } catch {

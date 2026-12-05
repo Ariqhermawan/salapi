@@ -114,6 +114,16 @@ export function formatXlmList(value: bigint | string): string {
   return `${formatXlmDisplay(stroops, 2)} XLM`;
 }
 
+/**
+ * XLM available (a USDC wallet's network-fee balance) with two decimals, rounded toward zero like `formatUsdcAvailable`,
+ * so it never names more than is there: 0.9999999 XLM reads "0.99" (still under the 1 XLM warning), never "1.00".
+ * The figure only, no unit ("9,998.50"): the sentence around it names XLM.
+ */
+export function formatXlmAvailableAmount(value: bigint | string): string {
+  const stroops = units(value, "XLM stroops");
+  return formatXlmDisplay(stroops - stroops % XLM_STROOPS_PER_HUNDREDTH, 2);
+}
+
 type Ratio = { numerator: bigint; denominator: bigint };
 
 /** A quote from the price feed as an exact ratio of its shortest decimal spelling ("58.123", "1.2e-7"); null unless > 0. */
@@ -155,4 +165,19 @@ export function formatUsdcLocal(value: bigint | string, prices: MarketPriceResul
   const formatted = new Intl.NumberFormat(display.intl, { style: "currency", currency: currency.toUpperCase(),
     minimumFractionDigits: display.decimals, maximumFractionDigits: display.decimals }).format(text as `${number}`);
   return `≈ ${formatted}`;
+}
+
+/**
+ * A USDC amount as an estimate in Testnet XLM, in stroops: units × (USDC/USD ÷ XLM/USD) at the CoinGecko quotes,
+ * rounded half-up in bigint math (units and stroops both have seven decimals). Display only: Home's XLM choice for a
+ * wallet whose money is USDC, always marked "≈". Null when either quote is unavailable or too old.
+ */
+export function usdcUnitsToXlmStroopsEstimate(value: bigint | string, prices: MarketPriceResult, nowMs = Date.now()): bigint | null {
+  const amount = units(value);
+  const checked = validateMarketPrices(prices, nowMs);
+  if (checked.status === "unavailable") return null;
+  const usdc = priceRatio(checked.assets.usdc.prices.usd);
+  const xlm = priceRatio(checked.assets.xlm.prices.usd);
+  if (!usdc || !xlm) return null;
+  return roundHalfUp(amount * usdc.numerator * xlm.denominator, usdc.denominator * xlm.numerator);
 }

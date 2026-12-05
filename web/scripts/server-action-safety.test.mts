@@ -464,6 +464,8 @@ function actionsSetup(options: { result?: Result; preview?: boolean; reveal?: bo
       },
     }),
     "@/lib/spend-check": spendCheck,
+    // Home's USDC fields (walletState, PR-12); no action here reads Home's balance.
+    "@/lib/server/homeUsdcBalance": { homeUsdcFields: async () => { throw Error("Unexpected Home balance read"); }, viewerUsdcPhase: async () => { throw Error("Unexpected Home phase read"); } },
     "@/lib/server/organizerTips": { async recordOrganizerTip(input: unknown) { calls.tipRecords.push(input); if (options.tipRecordFails) throw Error("relation \"organizer_tips\" does not exist"); return { id: confirmationId }; } },
     "@/lib/server/arisanGatherings": { saveArisanGathering: async () => ({ ok: true }), notifyArisanScheduleUpdate: async () => ({ ok: true, notifiedMembers: 2 }) },
     "@/lib/money": money, "@/lib/arisan-gatherings": { validArisanMapsUrl: () => true }, "./disaster-actions": {}, "@/lib/supabase/env": { supabaseConfigured: () => options.supabase ?? true }, "@/lib/supabase/admin": {},
