@@ -226,8 +226,7 @@ test("a recipient whose limit filled up is named from the reread, never \"your U
     assert.deepEqual(usdcSubmitFailure(limitText, input({ recipient })),
       { ok: false, code: USDC_BALANCE_REFUSED, asset: "USDC", reason: "balance", error: BALANCE_MESSAGES.usdcBalance });
   // Without the username a recipient answer names, the result codes answer typed (as for a missing line).
-  assert.equal(usdcSubmitFailure(limitText, input({ recipient: { trustline: true, authorized: true, headroomUnits: "0" }, recipientName: undefined })).code,
-    USDC_BALANCE_REFUSED);
+  assert.ok(isUsdcBalanceRefused(usdcSubmitFailure(limitText, input({ recipient: { trustline: true, authorized: true, headroomUnits: "0" }, recipientName: undefined }))));
 });
 
 test("when the lines cannot be read again, a direct SAC #13 or #11 is still typed, never the generic rejection", () => {
