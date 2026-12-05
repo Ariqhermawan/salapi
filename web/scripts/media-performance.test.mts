@@ -1,0 +1,129 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync, statSync } from "node:fs";
+import { MEDIA_WIDTHS, isOptimizableMedia, mediaSources, optimizedMediaUrl, publicMediaOrigin } from "../lib/ui/optimized-media.ts";
+
+// Performance pass 2 (5 Dec 2026): cause photos were drawn from their ~1500 px, 180–350 KB uploads on a 393 px phone
+// (Home's picks and the LIVE strip's 46 px thumbnails alone pulled ~3 MB). These tests pin the resize path, its
+// limits (only the configured public bucket, only widths Next serves) and its fallback, and keep Home's small assets
+// small.
+
+const source = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
+const ORIGIN = "https://project-ref.supabase.co";
+const COVER = `${ORIGIN}/storage/v1/object/public/cause-campaign-v1-media/public/a/b.jpg`;
+
+test("only https photos in the configured project's public Storage are optimized", () => {
+  assert.equal(publicMediaOrigin(ORIGIN), ORIGIN);
+  assert.equal(publicMediaOrigin(""), null);
+  assert.equal(publicMediaOrigin(undefined), null);
+  assert.equal(publicMediaOrigin("http://project-ref.supabase.co"), null);
+  assert.equal(publicMediaOrigin("https://user:pw@project-ref.supabase.co"), null);
+  assert.equal(publicMediaOrigin("not a url"), null);
+
+  assert.equal(isOptimizableMedia(COVER, ORIGIN), true);
+  for (const other of [
+    "/prototype-causes/cause.jpg",                                         // same-origin file: already served by us
+    "https://other.supabase.co/storage/v1/object/public/x/y.jpg",          // another project
+    `${ORIGIN}/storage/v1/object/sign/x/y.jpg?token=abc`,                  // a signed (private) object
+    `${ORIGIN}/rest/v1/whatever`,                                          // not Storage
+    "blob:https://salapi.app/123", "data:image/png;base64,AAAA", "", null, undefined,
+  ]) assert.equal(isOptimizableMedia(other, ORIGIN), false, String(other));
+  assert.equal(isOptimizableMedia(COVER, null), false, "no configured origin, nothing is rewritten");
+});
+
+test("an optimized cover offers only widths Next's optimizer serves, at its one allowed quality", () => {
+  // Next 16 defaults: deviceSizes + imageSizes, qualities [75]. Any other width or quality is a 400 from /_next/image.
+  const allowed = new Set([640, 750, 828, 1080, 1200, 1920, 2048, 3840, 32, 48, 64, 96, 128, 256, 384]);
+  for (const width of MEDIA_WIDTHS) assert.ok(allowed.has(width), `width ${width}`);
+  assert.equal(optimizedMediaUrl(COVER, 640), `/_next/image?url=${encodeURIComponent(COVER)}&w=640&q=75`);
+
+  const full = mediaSources(COVER, "100vw", { min: 384 }, ORIGIN);
+  assert.equal(full.sizes, "100vw");
+  assert.equal(full.src, optimizedMediaUrl(COVER, 1080));
+  assert.deepEqual(full.srcSet?.split(", ").map(entry => entry.split(" ")[1]), ["384w", "640w", "828w", "1080w"]);
+
+  const thumb = mediaSources(COVER, "46px", { max: 256 }, ORIGIN);
+  assert.deepEqual(thumb.srcSet?.split(", ").map(entry => entry.split(" ")[1]), ["128w", "256w"]);
+
+  // Anything else is returned exactly as given, with no srcset.
+  assert.deepEqual(mediaSources("/prototype-causes/cause.jpg", "100vw", {}, ORIGIN), { src: "/prototype-causes/cause.jpg" });
+  assert.deepEqual(mediaSources(COVER, "100vw", {}, null), { src: COVER });
+});
+
+test("next.config allows exactly the public Storage path of the configured project", () => {
+  const config = source("../next.config.ts");
+  assert.match(config, /images:\s*\{\s*remotePatterns:\s*publicMediaPattern\(\)\s*\}/);
+  assert.match(config, /pathname: "\/storage\/v1\/object\/public\/\*\*"/);
+  assert.match(config, /process\.env\.NEXT_PUBLIC_SUPABASE_URL/);
+  assert.match(config, /url\.protocol !== "https:"/);
+});
+
+test("cause photos on Home, the peek, the LIVE strip and the cause page are drawn resized, with a fallback", () => {
+  const media = source("../components/ui/MediaImg.tsx");
+  assert.match(media, /setFailed\(src\)/, "a failed optimized load falls back to the original file");
+  assert.match(media, /sizes=\{sources\.sizes\} srcSet=\{sources\.srcSet\} src=\{sources\.src\}/, "srcset before src");
+  for (const [file, pattern] of [
+    ["../components/HomeCausePicks.tsx", /<MediaImg className=\{styles\.cover\} src=\{cause\.coverSrc\}/],
+    ["../components/CausePeek.tsx", /<MediaImg src=\{cause\.coverSrc\}/],
+    ["../components/HomeDonationTicker.tsx", /<MediaImg src=\{cause\.coverSrc\}[^>]*sizes="46px" maxWidth=\{256\}/],
+    ["../components/screens/CauseV2DetailScreen.tsx", /<MediaImg className=\{styles\.heroImage\} src=\{media\.cover\}/],
+  ] as const) {
+    const text = source(file);
+    assert.match(text, pattern, file);
+    assert.doesNotMatch(text, /<img[^>]*src=\{(?:cause\.coverSrc|media\.cover)\}/, `${file} draws the original upload`);
+  }
+  const cards = source("../components/screens/PrototypeCausesScreen.tsx");
+  assert.match(cards, /const optimize = !live \|\| \(isOptimizableMedia\(cause\.image\) && failed !== cause\.image\)/);
+  assert.match(cards, /unoptimized=\{!optimize\}/);
+});
+
+test("Home's Disaster Vault tile draws a small copy of the vault art, not the 1080 px poster", () => {
+  const home = source("../components/screens/PrototypeHomeScreen.tsx");
+  assert.match(home, /src="\/prototype-ui\/disaster-vault-funded-288\.webp"/);
+  assert.ok(statSync(new URL("../public/prototype-ui/disaster-vault-funded-288.webp", import.meta.url)).size < 40_000);
+});
+
+test("the cause page reads the market quote beside the cause record, not after it", () => {
+  const page = source("../app/cause/[id]/page.tsx");
+  const quote = page.indexOf("const marketRead = getMarketPrices();");
+  const cause = page.indexOf("const result = await readCauseV2(route.routeId);");
+  assert.ok(quote > 0 && cause > quote, "the quote starts before the cause read is awaited");
+  assert.match(page, /publicCauseV2Display\(result\.campaign, result\.contractId\), marketRead\]\)/);
+  const v2 = page.slice(page.indexOf("if (route) {"), page.indexOf('if (id.startsWith("v1-"))'));
+  assert.equal((v2.match(/= getMarketPrices\(\)/g) ?? []).length, 1, "one quote read per Cause v2 page");
+});
+
+test("category drawings drawn at 32 px or less use their 96 px copies; the photo-less pick keeps the full drawing", async () => {
+  const picks = source("../components/HomeCausePicks.tsx");
+  assert.match(picks, /const thumb = !full && size <= 32;/);
+  assert.match(picks, /srcSet=\{thumb \? `\$\{src\.replace\(\/\\\.png\$\/, "-96\.png"\)\} 96w, \$\{src\} 192w` : undefined\}/);
+  assert.match(picks, /<CategoryArt name=\{cause\.category\} full \/>/, "drawn 40–88 px by its CSS");
+  const { PROTOTYPE_CATEGORY_ASSETS } = await import("../lib/prototype-causes.ts");
+  for (const [name, path] of Object.entries(PROTOTYPE_CATEGORY_ASSETS)) {
+    const small = statSync(new URL(`../public${path.replace(/\.png$/, "-96.png")}`, import.meta.url)).size;
+    assert.ok(small < 12_000, `${name}: ${small} bytes`);
+  }
+});
+
+test("the shell's pattern is a lossless WebP, pixel for pixel the PNG, and no stylesheet still asks for the PNG", async () => {
+  const { default: sharp } = await import("sharp");
+  const png = await sharp(new URL("../public/illustrations/home-card-pattern.png", import.meta.url).pathname).ensureAlpha().raw().toBuffer();
+  const webp = await sharp(new URL("../public/illustrations/home-card-pattern.webp", import.meta.url).pathname).ensureAlpha().raw().toBuffer();
+  assert.ok(png.equals(webp), "identical pixels");
+  for (const css of ["../app/globals.css", "../app/home.module.css", "../components/screens/PrototypeHomeScreen.module.css",
+    "../components/screens/SignInPreview.module.css", "../components/screens/KycTierRevamp.module.css",
+    "../components/screens/PrototypeArisanListScreen.module.css", "../components/screens/PrototypeArisanRoomScreen.module.css",
+    "../components/screens/TransferActivityDetail.module.css"]) {
+    const text = source(css);
+    assert.doesNotMatch(text, /home-card-pattern\.png/, css);
+    assert.match(text, /home-card-pattern\.webp/, css);
+  }
+});
+
+test("a first visit installs the service worker only after the screen settles; a controlled page registers at once", () => {
+  const pwa = source("../components/PwaRegister.tsx");
+  assert.match(pwa, /if \(navigator\.serviceWorker\.controller\) \{ register\(\); return; \}/);
+  assert.match(pwa, /const cancel = whenScreenSettled\(register\);/);
+  assert.match(pwa, /window\.setTimeout\(register, 30_000\)/, "never later than 30 s");
+  assert.match(pwa, /if \(done\) return;/, "registers once");
+});

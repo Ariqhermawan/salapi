@@ -418,9 +418,9 @@ html[data-local-preview="true"] .sl-appbar-trailing{margin-left:auto}
 .sl-app-frame:has(> .sl-preview-banner)::before {
   content:""; position:absolute; z-index:0; inset:0 0 auto; height:320px; pointer-events:none;
   background:var(--sl-pattern);
-  -webkit-mask:url('/illustrations/home-card-pattern.png') center / 100% 100% no-repeat,linear-gradient(180deg,#000 20%,transparent);
+  -webkit-mask:url('/illustrations/home-card-pattern.webp') center / 100% 100% no-repeat,linear-gradient(180deg,#000 20%,transparent);
   -webkit-mask-composite:source-in;
-  mask:url('/illustrations/home-card-pattern.png') center / 100% 100% no-repeat,linear-gradient(180deg,#000 20%,transparent);
+  mask:url('/illustrations/home-card-pattern.webp') center / 100% 100% no-repeat,linear-gradient(180deg,#000 20%,transparent);
   mask-composite:intersect;
 }
 .sl-app-frame:has(> .sl-preview-banner) > .sl-main { background:transparent; }
@@ -457,8 +457,8 @@ html[data-landing-embed="framed"] .sl-preview-home-indicator { position:absolute
 html[data-landing-embed="framed"] .sl-app-frame-preview .sl-tabbar { bottom:22px; }
 .sl-app-frame-preview::before {
   content:""; position:absolute; z-index:0; inset:0 0 auto; height:320px; pointer-events:none; background:var(--sl-pattern);
-  -webkit-mask:url('/illustrations/home-card-pattern.png') center / 100% 100% no-repeat,linear-gradient(180deg,#000 20%,transparent);
-  -webkit-mask-composite:source-in; mask:url('/illustrations/home-card-pattern.png') center / 100% 100% no-repeat,linear-gradient(180deg,#000 20%,transparent); mask-composite:intersect;
+  -webkit-mask:url('/illustrations/home-card-pattern.webp') center / 100% 100% no-repeat,linear-gradient(180deg,#000 20%,transparent);
+  -webkit-mask-composite:source-in; mask:url('/illustrations/home-card-pattern.webp') center / 100% 100% no-repeat,linear-gradient(180deg,#000 20%,transparent); mask-composite:intersect;
 }
 .sl-app-frame-preview:has([data-testid="prototype-home"],[data-testid="home-dashboard"])::before { content:none; }
 .sl-app-frame-preview > .sl-main { background:transparent; }

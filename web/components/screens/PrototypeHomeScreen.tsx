@@ -436,7 +436,7 @@ export default function PrototypeHomeScreen({ liveData }: { liveData?: Prototype
         <strong>{copy("Arisan")}</strong>
       </Link>}
       <Link prefetch={false} href="/vault" className={styles.tile}>
-        <span className={styles.vaultPig} aria-hidden="true"><img src="/prototype-ui/disaster-vault-funded.webp" alt="" /></span>
+        <span className={styles.vaultPig} aria-hidden="true"><img src="/prototype-ui/disaster-vault-funded-288.webp" alt="" /></span>
         <strong>{copy("Disaster Vault")}</strong><span>{liveData ? <HomeVaultValue balance={liveData.vaultBalanceStroops} exact={liveData.vaultExactLabel ?? null} loading={liveData.vaultLoading} fallback={copy("View vault")} /> : "$1,284.20"}</span>
       </Link>
       <button type="button" className={styles.tile} data-coming-soon data-testid={liveData ? "social-feed-coming-soon" : undefined} aria-disabled="true" onClick={showComingSoon}>

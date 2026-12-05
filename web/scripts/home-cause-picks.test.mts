@@ -41,6 +41,12 @@ function render(causes: HomeCause[], { locale = "en", search = "" } = {}) {
       if (name === "@radix-ui/react-popover") return popover;
       if (name === "@remixicon/react") return icons;
       if (name === "next/navigation") return { usePathname: () => "/app", useRouter: () => ({ push() {} }), useSearchParams: () => new URLSearchParams(search) };
+      // The resized-photo <img> (scripts/media-performance.test.mts covers it); with no public bucket configured here it
+      // draws the file as given, as the plain <img> did.
+      if (name === "@/components/ui/MediaImg") return { default: ({ src, alt, ...rest }: Record<string, unknown>) => {
+        for (const prop of ["sizes", "minWidth", "maxWidth"]) delete rest[prop];
+        return React.createElement("img", { src, alt, ...rest });
+      } };
       if (name === "@/components/I18nProvider") return { useT: () => ({ locale }) };
       if (name === "@/lib/home-campaigns") return homeCampaigns;
       if (name === "@/components/CausePeek") return { default: () => null };

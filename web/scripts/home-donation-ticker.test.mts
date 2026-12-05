@@ -35,6 +35,12 @@ function render(causes: HomeCause[], donations: Map<string, HomePublicDonation[]
       if (name === "next/link") return { default: ({ href, children, prefetch, ...props }: Record<string, unknown>) =>
         React.createElement("a", { href, "data-prefetch": String(prefetch), ...props }, children as React.ReactNode) };
       if (name === "@remixicon/react") return { RiImageLine: icon("image"), RiUser3Line: icon("person") };
+      // The resized-photo <img> (scripts/media-performance.test.mts covers it); with no public bucket configured here it
+      // draws the file as given, as the plain <img> did.
+      if (name === "@/components/ui/MediaImg") return { default: ({ src, alt, ...rest }: Record<string, unknown>) => {
+        for (const prop of ["sizes", "minWidth", "maxWidth"]) delete rest[prop];
+        return React.createElement("img", { src, alt, ...rest });
+      } };
       if (name === "@/components/I18nProvider") return { useT: () => ({ locale }) };
       if (name === "@/components/MarketPricesProvider") return { useMarketPrices: () => ({ prices: prices ?? { status: "unavailable" } }) };
       if (name === "@/lib/i18n/revamp-home") return { homeCopy };
