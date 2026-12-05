@@ -28,7 +28,7 @@ import type { OrganizerCause, OrganizerReview } from "@/lib/cause-organizer";
 import { clearLegacyOrganizerFollow, legacyFollowOffer, readLegacyOrganizerFollow, type OrganizerFollowCode,
   type OrganizerFollowRead } from "@/lib/organizer-follows";
 import type { Campaign } from "@/lib/campaign";
-import { d4CampaignStatus } from "@/lib/campaign-discovery";
+import { d4CardStatus } from "@/lib/campaign-discovery";
 import { causeBrowseStatus } from "@/lib/donate-catalog";
 import { PROTOTYPE_CAUSES, sampleOrganizerRating, type PrototypeCause } from "@/lib/prototype-causes";
 import { useT } from "@/components/I18nProvider";
@@ -96,9 +96,9 @@ function publicCard(cause: OrganizerCause, handle: string, now: string, prices: 
 }
 
 function legacyCard(cause: LegacyCampaign, handle: string, now: string, prices: MarketPriceResult | null,
-  rating?: { figure: string | null; count: number } | null, avatar?: string | null): ProfileCause {
-  const text = d4CampaignStatus(cause, BigInt(now));
-  const status = (text === "Ended" || text === "Ready to close" ? "Closed" : text) as PrototypeCause["status"];
+  rating?: { figure: string | null; count: number } | null, avatar?: string | null, donationsClosed = false): ProfileCause {
+  // [C17] Once USDC is the default a D4 cause still in funding reads Closed: it takes no new donation.
+  const status = d4CardStatus(cause, BigInt(now), { donationsClosed }) as PrototypeCause["status"];
   const href = `/campaigns?id=${encodeURIComponent(cause.id)}`;
   const raised = BigInt(cause.total);
   const amounts = causeCardAmounts({ netTotal: cause.total, goal: "0", goalUsdCents: null }, prices);
@@ -178,8 +178,9 @@ function TotalRaisedSheet({ causes, total, format, onClose, c }: {
   </dialog>;
 }
 
-export default function OrganizerProfileScreen({ handle, address, preview = false, unavailable = false }: {
-  handle: string; address: string | null; preview?: boolean; unavailable?: boolean;
+/** `donationsClosed` [C17]: set by the server page once USDC is the default; D4 cards then read Closed while funding. */
+export default function OrganizerProfileScreen({ handle, address, preview = false, unavailable = false, donationsClosed = false }: {
+  handle: string; address: string | null; preview?: boolean; unavailable?: boolean; donationsClosed?: boolean;
 }) {
   const back = useGoBack("/causes");
   const { locale } = useT();
@@ -282,7 +283,7 @@ export default function OrganizerProfileScreen({ handle, address, preview = fals
   const quoted = quote.status === "unavailable" ? null : quote;
   const causes = preview ? previewCards(handle) : [
     ...(profile?.causes.map(cause => publicCard(cause, handle, profile.now, quoted, rating, organizer?.photoUrl)) ?? []),
-    ...legacy.map(cause => legacyCard(cause, handle, legacyClock, quoted, rating, organizer?.photoUrl)),
+    ...legacy.map(cause => legacyCard(cause, handle, legacyClock, quoted, rating, organizer?.photoUrl, donationsClosed)),
   ];
   const running = causes.filter(cause => !cause.finished);
   const completed = causes.filter(cause => cause.finished);

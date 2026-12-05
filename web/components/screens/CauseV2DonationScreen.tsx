@@ -160,10 +160,11 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId
   // never flips from "Anonymous" to "On" by itself.
   const [handleChecked, setHandleChecked] = useState(false);
   const [thanks, setThanks] = useState<string | null>(null);
-  // Owner decision (4 Dec 2026, reversing 2 Dec): a donor with a Salapi @username is shown by it (and their profile
-  // photo) in the cause's Activity unless they turn this off. Without a username the donor is Anonymous. The server
-  // stores a name only for an explicit `true` (cause-v2-actions), so an explicit off stays Anonymous.
-  const [showName, setShowName] = useState(true);
+  // Owner decision (5 Dec 2026, reversing 4 Dec): a donor is Anonymous in the cause's Activity unless they turn this on;
+  // then their Salapi @username (and profile photo) show. Without a username the donor is Anonymous. The server stores a
+  // name only for an explicit `true` (cause-v2-actions). Claiming a username from Review ("Claim a username to show it")
+  // turns it on, since that is the donor asking to be shown.
+  const [showName, setShowName] = useState(false);
   // "Claim a username" opens the claim form in a sheet over Review, so the reviewed amount is kept.
   const [claiming, setClaiming] = useState(false);
   // A registration sent from the sheet moves the account's Stellar sequence, so the reviewed transaction is prepared

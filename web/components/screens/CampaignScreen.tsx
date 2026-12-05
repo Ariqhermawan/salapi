@@ -32,7 +32,8 @@ import { useT } from "@/components/I18nProvider";
 import type { Locale } from "@/lib/i18n/config";
 import { vaultCampaignMedia } from "@/lib/vault-campaign-media";
 import { campaignDiscoveryCopy } from "@/lib/i18n/revamp-campaign-discovery";
-import { d4CampaignStatusPresentation } from "@/lib/campaign-discovery";
+import { CAUSES_CATALOG_PATH, d4CampaignStatusPresentation } from "@/lib/campaign-discovery";
+import { legacyXlmClosedCopy } from "@/lib/i18n/legacy-xlm-donations";
 import { accountCopy } from "@/lib/i18n/revamp-account";
 import { useGoBack } from "@/lib/ui/useGoBack";
 import { campaignDonorBadge } from "@/lib/ui/testnet-donor";
@@ -201,7 +202,7 @@ function CreateCampaign({ run, busy, onPreviewCreate, initialCreate = false, sta
   </details>;
 }
 
-function CampaignCard({ c, circleId, viewer, now, run, busy, detail, onPreviewUpdate, onOpenDonation, saved, saveBusy, saveMessage, onSave }: { c: Campaign; circleId?: string; viewer: string | null; now: bigint; run: Run; busy: boolean; detail: boolean; onPreviewUpdate: (campaign: Campaign) => boolean; onOpenDonation: (campaign: Campaign, amount: string) => void; saved: boolean; saveBusy: boolean; saveMessage: string; onSave: () => void }) {
+function CampaignCard({ c, circleId, viewer, now, run, busy, detail, onPreviewUpdate, onOpenDonation, saved, saveBusy, saveMessage, onSave, donationsClosed = false }: { c: Campaign; circleId?: string; viewer: string | null; now: bigint; run: Run; busy: boolean; detail: boolean; onPreviewUpdate: (campaign: Campaign) => boolean; onOpenDonation: (campaign: Campaign, amount: string) => void; saved: boolean; saveBusy: boolean; saveMessage: string; onSave: () => void; donationsClosed?: boolean }) {
   const { locale } = useT();
   const displayTitle = campaignDisplayTitle(c, circleId, locale);
   const donorCopy = circlesCopy(locale);
@@ -217,13 +218,22 @@ function CampaignCard({ c, circleId, viewer, now, run, busy, detail, onPreviewUp
   const detailTabRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const active = c.state === "Funding" || c.state === "PendingProof" || c.state === "Refundable";
   const fundingOpen = c.state === "Funding" && now < BigInt(c.config.funding_deadline);
+  // [C17] Once USDC is the default this earlier XLM cause takes no new donation (the server refuses too): no Donate or
+  // amount form, a closed state instead. Proof, approval, release, refund and history are unchanged.
+  const donationOpen = fundingOpen && !donationsClosed;
+  const closedCopy = fundingOpen && donationsClosed ? legacyXlmClosedCopy(locale) : null;
   const reviewOpen = now >= BigInt(c.config.funding_deadline) && now < BigInt(c.config.review_deadline);
   const quorum = c.approvals.length >= 2;
   const refundOpen = active && now >= BigInt(c.config.review_deadline) && !quorum;
   const split = campaignSplit(BigInt(c.total), BigInt(c.config.creator_cut_bps));
   let donationStroops: bigint | null = null;
   try { if (amount.trim()) donationStroops = campaignAmount({ amount, currency: "en" }); } catch { /* The review button reports invalid input. */ }
-  const lifecycle = d4CampaignStatusPresentation(c, now, locale);
+  const lifecycle = d4CampaignStatusPresentation(c, now, locale, { donationsClosed });
+  // The Cause v1 legacy block: chip and sentence under the figures; on the detail, "Browse current Causes" is the primary
+  // button of the action bar where Donate was, and a list card (no action bar) keeps it as a link.
+  const closedNotice = closedCopy && <div className={styles.legacyClosed} role="status" data-testid="legacy-xlm-closed">
+    <span>{closedCopy.chip}</span><p>{closedCopy.notice}</p>{!detail && <Link href={CAUSES_CATALOG_PATH}>{closedCopy.browse}</Link>}
+  </div>;
   const terminal = c.state === "Released" || c.state === "Closed";
   const detailTabs: CauseDetailTab[] = terminal ? ["Story", "Activity", "Proof", "Reviews"] : ["Story", "Activity", "Proof"];
   const category = circleId ? SEED_CIRCLES.find(circle => circle.id === circleId)?.category : undefined;
@@ -299,6 +309,7 @@ function CampaignCard({ c, circleId, viewer, now, run, busy, detail, onPreviewUp
         {lifecycle.detail && <small>{lifecycle.detail}</small>}
       </div>
       <small className={styles.detailFundingNote}>{isLocalPreview ? "Example amounts only · no transaction was sent." : "Amounts come from the D4 Testnet contract; USD figures are estimates only."}</small>
+      {closedNotice}
     </div> : <>
       <div className={styles.lifecycleStatus} data-tone={lifecycle.tone} data-testid="campaign-lifecycle-status" aria-label={lifecycle.accessibleLabel}>
         <strong>{lifecycle.label}</strong>
@@ -308,15 +319,17 @@ function CampaignCard({ c, circleId, viewer, now, run, busy, detail, onPreviewUp
         <div><small>Total donated · USD estimate</small><strong>≈ {formatIllustrativeUsd(c.total)} <span>{formatStroops(c.total)} Testnet XLM</span></strong></div>
         <div><small>Remaining escrow · USD estimate</small><strong>≈ {formatIllustrativeUsd(c.escrow)} <span>{formatStroops(c.escrow)} Testnet XLM</span></strong></div>
       </div>
+      {closedNotice}
     </>}
-    {detail && <div className={styles.detailActions} data-closed={!fundingOpen ? true : undefined} role="group" aria-label="Cause actions">
+    {detail && <div className={styles.detailActions} data-closed={!donationOpen && !closedCopy ? true : undefined} role="group" aria-label="Cause actions">
       <button className={styles.detailSave} type="button" aria-label={saved ? "Remove from saved causes" : "Save this cause"} aria-pressed={saved} disabled={saveBusy} onClick={onSave}>
         <BookmarkSimple size={20} weight={saved ? "fill" : "regular"} aria-hidden="true" />
       </button>
       <button className={styles.detailShare} type="button" onClick={() => void shareCause()}><ShareNetwork size={17} aria-hidden="true" /><span>Share</span></button>
-      {fundingOpen && (!viewer
+      {donationOpen && (!viewer
         ? <Link className={styles.detailDonate} href={`/signin?next=${encodeURIComponent(`/campaigns?id=${c.id}`)}`}><span>Sign in to donate</span>{Ico.chev({ size: 16 })}</Link>
         : <button id={`campaign-donate-${c.id}`} className={styles.detailDonate} type="button" disabled={busy} onClick={() => onOpenDonation(c, amount)}><span>Donate</span>{Ico.chev({ size: 16 })}</button>)}
+      {closedCopy && <Link className={styles.detailDonate} href={CAUSES_CATALOG_PATH} data-testid="legacy-xlm-browse"><span>{closedCopy.browse}</span>{Ico.chev({ size: 16 })}</Link>}
     </div>}
     {detail && <>
       {(shareNotice || saveMessage) && <p className={styles.detailActionNotice} role="status">{shareNotice || saveMessage}</p>}
@@ -330,7 +343,7 @@ function CampaignCard({ c, circleId, viewer, now, run, busy, detail, onPreviewUp
           <small>The D4 contract records contributions, escrow, fixed terms and proof. It does not store a cause story.</small></article>
       </section>
     </>}
-    {viewer && fundingOpen && !detail && <div className={styles.donationForm} id={`campaign-donate-${c.id}`}>
+    {viewer && donationOpen && !detail && <div className={styles.donationForm} id={`campaign-donate-${c.id}`}>
       {detail && <AvailableWalletBalance />}
       <div className={styles.formGrid}><Field label="Donation amount (USD)"><input id={`campaign-donation-amount-${c.id}`} className={`${styles.input} ${styles.amountInput}`} placeholder="0.00" inputMode="decimal" maxLength={64} value={amount} onChange={e => setAmount(e.target.value)} disabled={busy} /></Field></div>
       <div className={styles.presets}>{["2", "5", "10", "20"].map(value => <button key={value} type="button" disabled={busy} aria-pressed={amount === value} onClick={() => setAmount(value)}>${value}</button>)}</div>
@@ -414,7 +427,7 @@ function CampaignCard({ c, circleId, viewer, now, run, busy, detail, onPreviewUp
     {viewer && refundOpen && c.total === "0" && <Btn kind="secondary" disabled={busy} onClick={() => run(`Close empty cause #${c.id}.`,
       { kind: "close_empty", campaignId: c.id }, intentId => campaignCloseEmpty(intentId), false,
       () => onPreviewUpdate({ ...c, state: "Closed" }))}>Close empty cause</Btn>}
-    {error && !(viewer && fundingOpen) && <p className={styles.error} role="alert">{error}</p>}
+    {error && !(viewer && donationOpen) && <p className={styles.error} role="alert">{error}</p>}
     {detail && <nav className={styles.campaignFeedbackLinks} aria-label="Cause feedback">
       <Link href={`/cause/${c.id}/feedback`}>Send feedback</Link><Link href={`/cause/${c.id}/report`}>Report this cause</Link>
     </nav>}
@@ -503,7 +516,11 @@ export function CampaignEvidence() {
   </Card></section>;
 }
 
-export default function CampaignScreen({ id, initialCreate = false, initialReport = false, standaloneCreate = false }: { id: string; initialCreate?: boolean; initialReport?: boolean; standaloneCreate?: boolean }) {
+/**
+ * `donationsClosed` [C17]: the server page sets it once USDC is the default (lib/server/legacyXlmDonations.ts), so a D4
+ * cause still in funding shows a closed state in place of Donate. False while the rollout is off or in preview.
+ */
+export default function CampaignScreen({ id, initialCreate = false, initialReport = false, standaloneCreate = false, donationsClosed = false }: { id: string; initialCreate?: boolean; initialReport?: boolean; standaloneCreate?: boolean; donationsClosed?: boolean }) {
   const goBack = useGoBack(standaloneCreate ? "/" : id || initialCreate ? "/campaigns?mode=testnet" : "/vaults");
   const { locale } = useT();
   const copy = previewCopy[locale] ?? previewCopy.en;
@@ -800,6 +817,14 @@ export default function CampaignScreen({ id, initialCreate = false, initialRepor
     ? campaignSplit(BigInt(donationReview.amountStroops), BigInt(donationReview.creatorCutBps)) : null;
   const beneficiaryShareBps = donationReview ? 10_000 - donationReview.creatorCutBps : 0;
   const showDonationStage = (!!donationAmountCampaign && !donationReview && !done?.donation) || !!donationReview || !!done?.donation;
+  // [C17] Once USDC is the default the earlier D4 create form makes no new cause (one could never receive a donation;
+  // the server refuses too): the current Create flow is offered in its place, for a guest as for a signed-in wallet.
+  const createClosedCopy = donationsClosed ? legacyXlmClosedCopy(locale) : null;
+  const createClosedNotice = createClosedCopy && <section className={styles.card} aria-label={createClosedCopy.createChip}>
+    <div className={styles.legacyClosed} role="status" data-testid="legacy-xlm-create-closed" data-standalone="">
+      <span>{createClosedCopy.createChip}</span><p>{createClosedCopy.createNotice}</p><Link href="/create">{createClosedCopy.createLink}</Link>
+    </div>
+  </section>;
   return <div className={styles.screen} style={{ fontFamily: T.fontSans }}>
     <div className={showDonationStage ? styles.donationBackgroundHidden : undefined} aria-hidden={showDonationStage || undefined}>
     <SubmissionStatusPanel guard={submission} onRefresh={refresh} />
@@ -812,7 +837,8 @@ export default function CampaignScreen({ id, initialCreate = false, initialRepor
       {!state && <div aria-label="Loading causes" className={styles.skeleton} />}
       {state && !state.ok && <div className={styles.error} role="alert"><strong>Causes could not load.</strong><p>{state.error}</p><button className={styles.textButton} onClick={() => void refresh()}>Try again</button></div>}
       {state?.ok && <>
-        {standaloneCreate
+        {createClosedNotice && (standaloneCreate || !id || initialCreate) ? createClosedNotice
+          : standaloneCreate
           ? state.viewer
             ? <CreateCampaign run={run} busy={busy || !!confirm} initialCreate standalone onPreviewCreate={campaign => savePreview([campaign,...previewCampaigns])} />
             : <div className={styles.notice}><p>Sign in to create a cause with fixed Testnet terms and three independent reviewers.</p><Link className={styles.textButton} href={`/signin?next=${encodeURIComponent("/create")}`}>Sign in →</Link></div>
@@ -820,7 +846,8 @@ export default function CampaignScreen({ id, initialCreate = false, initialRepor
           : id ? null : <div className={styles.notice}><p>Explore cause terms and proof publicly. Sign in to donate or manage a cause.</p><Link className={styles.textButton} href={`/signin?next=${encodeURIComponent(initialCreate ? "/create" : "/campaigns?mode=testnet")}`}>Sign in →</Link></div>}
         {!standaloneCreate && !id && <nav aria-label="Filter causes" className={styles.filters}>{["All", "Funding", "In review", "My causes", "Completed"].map(label => <button key={label} aria-pressed={filter === label} className={`${styles.filter} ${filter === label ? styles.filterActive : ""}`} onClick={() => setFilter(label)}>{label}</button>)}</nav>}
         {!standaloneCreate && visibleCampaigns.length === 0 && <div className={styles.empty}><h2>{id ? "Cause not found" : "No causes in this view"}</h2><p className={styles.muted}>{id ? "Return to all causes to choose another cause." : "Choose another filter, or start a cause with clear terms."}</p></div>}
-        {!standaloneCreate && visibleCampaigns.map(c => <CampaignCard key={c.id} c={c} circleId={"circleLinks" in state ? state.circleLinks?.[c.id] : undefined} now={BigInt(state.now)} viewer={state.viewer} busy={busy || !!confirm} run={run} detail={!!id} onPreviewUpdate={updatePreview} saved={savedCampaignIds.includes(c.id)} saveBusy={!savedReady || identity.status === "loading" || identity.status === "unavailable" || savedMutation === c.id} saveMessage={saveMessage} onSave={() => toggleSavedCause(c.id)} onOpenDonation={(campaign, initialAmount) => {
+        {!standaloneCreate && visibleCampaigns.map(c => <CampaignCard key={c.id} c={c} circleId={"circleLinks" in state ? state.circleLinks?.[c.id] : undefined} now={BigInt(state.now)} viewer={state.viewer} busy={busy || !!confirm} run={run} detail={!!id} onPreviewUpdate={updatePreview} saved={savedCampaignIds.includes(c.id)} saveBusy={!savedReady || identity.status === "loading" || identity.status === "unavailable" || savedMutation === c.id} saveMessage={saveMessage} onSave={() => toggleSavedCause(c.id)} donationsClosed={donationsClosed} onOpenDonation={(campaign, initialAmount) => {
+          if (donationsClosed) return;
           setDonationAmountCampaignId(campaign.id); setDonationAmount(initialAmount); setShowDonorProfile(false); setError("");
         }} />)}
         {!standaloneCreate && !id && <div style={{ display: "flex", gap: 12 }}>{before !== "0" && <button onClick={() => setBefore("0")}>Newest causes</button>}

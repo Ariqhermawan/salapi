@@ -1,6 +1,7 @@
 import type { Campaign } from "./campaign.ts";
 import type { Locale } from "./i18n/config.ts";
 import { campaignDiscoveryCopy } from "./i18n/revamp-campaign-discovery.ts";
+import { legacyXlmClosedCopy } from "./i18n/legacy-xlm-donations.ts";
 
 export type CampaignDiscoveryView = "examples" | "testnet";
 export type D4CampaignLayout = "grid" | "list";
@@ -25,6 +26,15 @@ export function d4CampaignStatus(campaign: Omit<Campaign, "contribution">, now: 
   return campaign.state;
 }
 
+/**
+ * A D4 cause's status on a shared cause card (the organizer profile). `donationsClosed` [C17]: once USDC is the default
+ * a cause still in funding reads Closed, as Cause v1 causes do on the catalog (CauseV1CausesScreen).
+ */
+export function d4CardStatus(campaign: Omit<Campaign, "contribution">, now: bigint, options: { donationsClosed?: boolean } = {}): string {
+  const text = d4CampaignStatus(campaign, now);
+  return text === "Ended" || text === "Ready to close" || (text === "Funding" && options.donationsClosed) ? "Closed" : text;
+}
+
 function deadlineText(seconds: string, locale: Locale): string | undefined {
   const date = new Date(Number(seconds) * 1000);
   if (!Number.isFinite(date.getTime())) return undefined;
@@ -34,11 +44,20 @@ function deadlineText(seconds: string, locale: Locale): string | undefined {
   } catch { return undefined; }
 }
 
+/**
+ * `donationsClosed` [C17]: once USDC is the default an earlier XLM cause takes no new donation (DESIGN.md PR-17b), so a
+ * cause whose contract still reads Funding says it is closed to new donations instead of open. Every other status is
+ * the contract's own.
+ */
 export function d4CampaignStatusPresentation(
-  campaign: Omit<Campaign, "contribution">, now: bigint, locale: Locale,
+  campaign: Omit<Campaign, "contribution">, now: bigint, locale: Locale, options: { donationsClosed?: boolean } = {},
 ): D4CampaignStatusPresentation {
   const status = d4CampaignStatus(campaign, now);
   const copy = campaignDiscoveryCopy(locale);
+  if (status === "Funding" && options.donationsClosed) {
+    const label = legacyXlmClosedCopy(locale).status;
+    return { tone: "closed", label, accessibleLabel: label };
+  }
   if (status === "Funding") {
     const date = deadlineText(campaign.config.funding_deadline, locale);
     const label = copy("Open for contributions");
@@ -68,12 +87,13 @@ export function d4CampaignStatusPresentation(
   return { tone: "closed", label, accessibleLabel: label };
 }
 
-export function d4CampaignStatusFilterLabel(status: string, locale: Locale): string {
+/** The status filter's label: the same words the cards use, so `donationsClosed` [C17] relabels Funding as they do. */
+export function d4CampaignStatusFilterLabel(status: string, locale: Locale, options: { donationsClosed?: boolean } = {}): string {
   const copy = campaignDiscoveryCopy(locale);
   switch (status) {
     case "All": return copy("All");
     case "My campaigns": return copy("My causes");
-    case "Funding": return copy("Open for contributions");
+    case "Funding": return options.donationsClosed ? legacyXlmClosedCopy(locale).status : copy("Open for contributions");
     case "Awaiting proof": return copy("Closed to contributions · awaiting proof");
     case "In review": return copy("Closed to contributions · proof in review");
     case "Proof approved": return copy("Closed to contributions · proof approved, release pending");

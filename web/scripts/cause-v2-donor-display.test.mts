@@ -18,9 +18,9 @@ import * as justDonated from "../lib/cause-v2-just-donated.ts";
 import type { Locale } from "../lib/i18n/config.ts";
 
 /*
- * How a donor appears on a Cause v2 donation (owner decision, 4 Dec 2026, reversing 2 Dec): Review's "Show @name in
- * this cause's activity" starts ON for a donor with a Salapi @username and is OFF (and disabled, with "Claim a
- * username") for a donor without one. An explicit OFF is stored as Anonymous, and every donation already stored as
+ * How a donor appears on a Cause v2 donation (owner decision, 5 Dec 2026, reversing 4 Dec): Review's "Show @name in
+ * this cause's activity" starts OFF (Anonymous) for a donor with a Salapi @username, who may turn it on (claiming a
+ * username from Review turns it on), and is OFF (and disabled, with "Claim a username") for a donor without one. An explicit OFF is stored as Anonymous, and every donation already stored as
  * Anonymous stays Anonymous: no name, no photo, and no photo or username lookup for its wallet.
  *
  * The real Review component, Activity reader, LIVE strip reader and Activity feed run here with their network, Auth
@@ -244,17 +244,25 @@ function review({ locale = "en" as Locale, handle = null as string | null | Prom
   return { settle, toggle, row, claimLink, confirmButton, claimSheet, claimForm, openClaim, confirm, calls, account, t, stubs, organizerLookups };
 }
 
-test("Review starts ON for a donor with a @username, and Confirm asks for the name", async () => {
+test("Review starts OFF (Anonymous) for a donor with a @username; left off, Confirm asks for Anonymous; turned on, for the name", async () => {
   const ui = review({ handle: "rina_p" });
-  const all = await ui.settle();
+  let all = await ui.settle();
   assert.equal(ui.calls.handleLookups, 1);
   const box = ui.toggle(all);
-  assert.equal(box.props.checked, true, "the donor's @username shows by default");
-  assert.equal(box.props.disabled, false, "the donor can turn it off");
+  assert.equal(box.props.checked, false, "the donor is Anonymous by default");
+  assert.equal(box.props.disabled, false, "the donor can turn it on");
   assert.match(text(ui.row(all)), /Show @rina_p in this cause's activity/);
-  assert.match(text(ui.row(all)), /On: your @username and profile photo show with this donation\./);
+  assert.match(text(ui.row(all)), /Off: you appear as Anonymous\./);
   assert.equal(ui.claimLink(all), undefined, "a donor with a username is not asked to claim one");
-  assert.deepEqual(plain(await ui.confirm()), [INTENT, true]);
+  assert.deepEqual(plain(await ui.confirm()), [INTENT, false]);
+  const on = review({ handle: "rina_p" });
+  all = await on.settle();
+  (on.toggle(all).props.onChange as (event: { target: { checked: boolean } }) => void)({ target: { checked: true } });
+  all = await on.settle();
+  assert.equal(on.toggle(all).props.checked, true);
+  assert.match(text(on.row(all)), /On: your @username and profile photo show with this donation\./);
+  assert.deepEqual(plain(await on.confirm()), [INTENT, true]);
+  assert.deepEqual(on.calls.routes, ["/donate/v2-4/success"]);
   assert.deepEqual(ui.calls.routes, ["/donate/v2-4/success"]);
 });
 
@@ -270,8 +278,9 @@ test("while the username lookup answers, Review says it is checking: no Claim li
   assert.equal(ui.confirmButton(all)?.props.disabled, true, "Confirm waits for the answer");
   lookup.resolve("rina_p");
   all = await ui.settle();
-  assert.equal(ui.toggle(all).props.checked, true);
-  assert.match(text(ui.row(all)), /On: your @username/);
+  assert.equal(ui.toggle(all).props.checked, false);
+  assert.equal(ui.toggle(all).props.disabled, false);
+  assert.match(text(ui.row(all)), /Off: you appear as Anonymous/);
   assert.equal(ui.confirmButton(all)?.props.disabled, false);
   // Without a username the answer brings the Claim link, still without any flip of the toggle.
   const none = deferred<string | null>();
@@ -406,6 +415,8 @@ test("Indonesian and Tagalog Review: the toggle's states and Claim read in the a
     const without = review({ locale, handle: null });
     assert.equal(text(without.claimLink(await without.settle())), claim);
     const named = review({ locale, handle: "rina_p" });
+    const all = await named.settle();
+    (named.toggle(all).props.onChange as (event: unknown) => void)({ target: { checked: true } });
     assert.ok(text(named.row(await named.settle())).includes(on), locale);
   }
 });
@@ -659,8 +670,9 @@ test("the cause Activity feed renders an Anonymous donation as Anonymous with no
 async function donate(session: ReturnType<typeof sessionStore>, { handle, show }: { handle: string | null; show: boolean }) {
   const ui = review({ handle, session });
   let all = await ui.settle();
-  if (!show && handle) {
-    (ui.toggle(all).props.onChange as (event: unknown) => void)({ target: { checked: false } });
+  // Review starts Anonymous (owner decision, 5 Dec 2026): a donor who wants to be shown turns the toggle on.
+  if (show && handle) {
+    (ui.toggle(all).props.onChange as (event: unknown) => void)({ target: { checked: true } });
     all = await ui.settle();
   }
   assert.deepEqual(plain(await ui.confirm()), [INTENT, show && !!handle]);

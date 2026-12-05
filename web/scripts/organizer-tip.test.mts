@@ -79,11 +79,11 @@ test("Tip reads as the owner asked in every language", () => {
     }
 });
 
-test("the tip screen uses Send's amount card and presets, binds the display choice into the review, and defaults it on", () => {
+test("the tip screen uses Send's amount card and presets, binds the display choice into the review, and defaults it off (Anonymous)", () => {
   const screen = read("../components/screens/TipScreen.tsx");
   assert.match(screen, /const PRESETS = \["2", "5", "10", "20"\];/);
   assert.match(screen, /<AmountCard id="tip-amount"/);
-  assert.match(screen, /const \[showName, setShowName\] = useState\(true\);/);
+  assert.match(screen, /const \[showName, setShowName\] = useState\(false\);/);
   assert.match(screen, /const named = showName && !!mine;/);
   // From you with your photo, To @organizer with theirs, the amount, the network fee, the free Salapi fee.
   for (const phrase of ['c("From")', 'c("To")', 'c("You send")', 'c("Network fee")', 'c("Salapi fee")', 'c("Free")', "photoUrl={myPhoto}", "photoUrl={organizerPhoto}"])
