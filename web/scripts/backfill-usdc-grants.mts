@@ -15,13 +15,17 @@
 //       --apply --owner-go <today, UTC> --treasury-production-only --limit 5
 //
 // --apply is refused unless --owner-go is today's UTC date, --project is the env file's Supabase project,
-// --treasury-production-only is passed, USDC_GRANT_MODE is `signup`, the local clock is within 5 s of Horizon's ledger
-// close time, and the treasury and the daily cap cover the planned grants. It stops at the first grant whose outcome is
-// unknown or failed, at the treasury floor or the daily cap, at a busy treasury lease and at any RPC, Horizon or
-// database error, and prints the cursor to resume from. Secret keys are never printed; wallet addresses are masked.
+// --treasury-production-only is passed, USDC_GRANT_MODE is `signup`, every grant variable comes from the env file (none
+// from the shell), USDC_GRANT_EPOCH is the epoch of Production's newest sign-up grant, the local clock is within 5 s of
+// Horizon's ledger close time, and the treasury and the daily cap cover the planned grants. It stops at the first grant
+// whose outcome is unknown or failed, at the treasury floor or the daily cap, at a busy treasury lease, at a grant this
+// network still has from another epoch and at any RPC, Horizon or database error, and prints the cursor to resume from.
+// Secret keys are never printed; wallet addresses are masked.
 import { createHash } from "node:crypto";
-import { dirname, resolve } from "node:path";
+import { readFileSync } from "node:fs";
+import { basename, dirname, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { parseEnv } from "node:util";
 import { createAppModuleLoader } from "./seed/app-modules.ts";
 import type * as Grants from "../lib/server/usdcGrants.ts";
 import type * as Treasury from "../lib/server/usdcTreasury.ts";
@@ -55,6 +59,8 @@ export type BackfillOptions = {
   batchSize: number;
   after: string | null;
   user: string | null;
+  /** A file of user ids (one per line, `#` comments) that are never sent to the grant path: the owner's exclusions. */
+  excludeFile: string | null;
   help: boolean;
 };
 
@@ -72,11 +78,12 @@ Dry run by default: reads only (no Friendbot, no submission, no database write).
   --batch-size N                Wallets per batch (1-${MAX_BATCH_SIZE}; default ${DEFAULT_BATCH_SIZE}). Treasury headroom is read again before each.
   --after <user_id>             Resume after this wallet (the cursor a previous run printed).
   --user <user_id>              Only this wallet.
+  --exclude-file <path>         User ids never to grant, one per line (# comments allowed): the owner's exclusions.
   --help                        This text.
 
 The env file must hold Production's values, with USDC_GRANT_MODE=signup. See docs/operations/usdc-backfill.md.`;
 
-const VALUE_FLAGS = new Set(["--owner-go", "--project", "--limit", "--batch-size", "--after", "--user"]);
+const VALUE_FLAGS = new Set(["--owner-go", "--project", "--limit", "--batch-size", "--after", "--user", "--exclude-file"]);
 const BOOLEAN_FLAGS = new Set(["--apply", "--treasury-production-only", "--help", "-h"]);
 
 function wholeNumber(flag: string, raw: string, max: number): number {
@@ -127,8 +134,57 @@ export function parseBackfillArgs(argv: readonly string[]): BackfillOptions {
     batchSize: batchRaw === undefined ? DEFAULT_BATCH_SIZE : wholeNumber("--batch-size", batchRaw, MAX_BATCH_SIZE),
     after,
     user,
+    excludeFile: values.get("--exclude-file") ?? null,
     help: flags.has("--help"),
   };
+}
+
+/** The exclusion list: one user id per line; blank lines and `#` comments are ignored. Throws on anything else. */
+export function parseExcludeList(text: string): Set<string> {
+  const ids = new Set<string>();
+  text.split(/\r?\n/).forEach((raw, index) => {
+    const line = raw.replace(/#.*$/, "").trim().toLowerCase();
+    if (!line) return;
+    if (!UUID.test(line)) throw new Error(`line ${index + 1} of the exclude file is not a user id`);
+    ids.add(line);
+  });
+  return ids;
+}
+
+/** Variables that decide where and what the backfill grants. They must come from the env file, never the shell. */
+const WATCHED_ENV = /^(?:USDC_GRANT_|REFERRAL_REWARD_|SUPABASE_|NEXT_PUBLIC_SUPABASE_|VERCEL_|WALLET_ENC_KEY$|STELLAR_RPC_URL$)/;
+
+/**
+ * `node --env-file` never replaces a variable that is already set in the shell, so a stray `export USDC_GRANT_EPOCH=2`
+ * would silently win over the env file. This reads the env file(s) named in Node's own arguments with Node's own parser
+ * and reports every watched variable whose value did not come from them: set in the shell and missing from the file, or
+ * set in both with another value. Only names are reported, never values.
+ */
+export function envFileProblems(execArgv: readonly string[], env: Record<string, string | undefined>,
+  readFile: (path: string) => string): string[] {
+  const files: { path: string; optional: boolean }[] = [];
+  for (let index = 0; index < execArgv.length; index++) {
+    const match = execArgv[index].match(/^--env-file(-if-exists)?(?:=(.*))?$/);
+    if (!match) continue;
+    const path = match[2] ?? execArgv[++index];
+    if (path) files.push({ path, optional: match[1] !== undefined });
+  }
+  if (!files.length) return ["The script was not started with --env-file, so every value comes from the shell (runbook §2)."];
+  const fromFiles: Record<string, string> = {};
+  for (const file of files) {
+    let text: string;
+    try { text = readFile(file.path); } catch {
+      if (file.optional) continue;
+      return [`The env file ${basename(file.path)} could not be read.`];
+    }
+    Object.assign(fromFiles, parseEnv(text));
+  }
+  const problems: string[] = [];
+  for (const key of Object.keys(env).filter(name => WATCHED_ENV.test(name) && env[name] !== undefined).sort()) {
+    if (!Object.hasOwn(fromFiles, key)) problems.push(`${key} is set in the shell, not in the env file.`);
+    else if (fromFiles[key] !== env[key]) problems.push(`${key} in the shell overrides the env file (node --env-file never replaces a variable already set).`);
+  }
+  return problems;
 }
 
 // ── Output: masking and redaction ────────────────────────────────────────────────────────────────────────────────
@@ -190,7 +246,8 @@ export type BackfillApp = {
   env: Record<string, string | undefined>;
   /** The service-role client (lib/supabase/admin.ts). Created only once the environment checks pass. */
   admin(): TreasuryAdmin;
-  grants: Pick<GrantsModule, "USDC_GRANT_UNITS" | "provisionUsdcGrant" | "usdcGrantMode" | "grantSettings" | "usdcGrantTreasuryHeadroom" | "authEligibility">;
+  grants: Pick<GrantsModule, "USDC_GRANT_UNITS" | "provisionUsdcGrant" | "usdcGrantMode" | "grantSettings" | "usdcGrantTreasuryHeadroom"
+    | "authEligibility" | "grantPaidInAnotherEpoch">;
   treasury: Pick<typeof Treasury, "treasuryConfig" | "verifyTestnet" | "latestLedgerRecord" | "rpcTransactionStatus">;
   wallet: Pick<typeof UsdcWallet, "readTestnetAccount" | "testnetUsdcBalance" | "usdcLineHeadroomUnits">;
 };
@@ -216,6 +273,10 @@ export type BackfillDeps = {
   now(): number;
   sleep(ms: number): Promise<void>;
   log(line: string): void;
+  /** envFileProblems() for this process: a watched variable that did not come from the env file. */
+  envProblems?: readonly string[];
+  /** Reads the --exclude-file (fs by default). */
+  readFile?(path: string): string;
 };
 
 // ── The run ──────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -262,6 +323,8 @@ const STOP_REASONS: Record<string, string> = {
   unavailable: "an RPC, Horizon or database error",
   treasury_unconfigured: "the treasury is not configured",
   off: "USDC_GRANT_MODE is not signup: the grant path builds nothing",
+  paid_earlier_epoch: "this user was paid in another network epoch and this Testnet still has that transaction: USDC_GRANT_EPOCH was"
+    + " bumped without a Testnet reset. Check the epoch with the owner before going on",
   owner_go_expired: "the UTC date changed: the owner's go was for an earlier day",
 };
 
@@ -272,20 +335,31 @@ function ledgerPoint(record: Record<string, unknown> | null): { sequence: number
   return Number.isFinite(closedMs) ? { sequence: record.sequence, closedMs } : null;
 }
 
+export type ClockBounds = { lowMs: number; highMs: number };
+
 /**
- * [C6] The local clock against Horizon's ledger close time. The latest ledger can be several seconds old when it is
- * read, so the clock is compared with a ledger seen just after it closed: Horizon is polled once a second until a new
- * ledger appears (at most 15 s). Null when Horizon cannot be read or does not advance.
+ * [C6] Bounds on the local clock's offset from Horizon's ledger close time (review round 1 of #221). Horizon is polled
+ * once a second until a new ledger appears (at most 15 s). That ledger closed before the poll that shows it returned,
+ * and was not yet visible when the poll before it was sent; its `closed_at` is whole seconds, so the true close is
+ * within the second after it. So:
+ *   high = (local time the new poll returned) − closed_at        ≥ offset (+ Horizon's ingest delay)
+ *   low  = (local time the last old poll was sent) − (closed_at + 1 s)
+ * Both must be within ±5 s. The polling gap and the rounding no longer move the window; only Horizon's ingest delay
+ * (well under a second when healthy) still shifts it, toward refusing a fast clock sooner. Null when Horizon cannot be
+ * read or does not advance.
  */
-async function measureClockSkew(deps: BackfillDeps): Promise<number | null> {
+async function measureClockBounds(deps: BackfillDeps): Promise<ClockBounds | null> {
+  let oldSent = deps.now();
   const first = ledgerPoint(await deps.app.treasury.latestLedgerRecord());
   if (!first) return null;
   for (let attempt = 0; attempt < LEDGER_POLL_LIMIT; attempt++) {
     await deps.sleep(LEDGER_POLL_MS);
+    const sent = deps.now();
     const point = ledgerPoint(await deps.app.treasury.latestLedgerRecord());
-    const local = deps.now();
+    const returned = deps.now();
     if (!point) return null;
-    if (point.sequence > first.sequence) return local - point.closedMs;
+    if (point.sequence > first.sequence) return { lowMs: oldSent - (point.closedMs + 1_000), highMs: returned - point.closedMs };
+    oldSent = sent;
   }
   return null;
 }
@@ -336,6 +410,32 @@ async function scanWallets(admin: TreasuryAdmin, sinceIso: string, after: Wallet
   }
 }
 
+/**
+ * [C7] Every grant row's epoch and status, counted per epoch, and the epoch of the newest row the app itself made (a
+ * sign-up or the sweep): Production's USDC_GRANT_EPOCH, which the env file must match (review round 1 of #221).
+ */
+async function readEpochs(admin: TreasuryAdmin): Promise<{ counts: Map<number, Record<string, number>>; newestAppEpoch: number | null }> {
+  const counts = new Map<number, Record<string, number>>();
+  for (let page = 0; ; page++) {
+    if (page >= SCAN_MAX_PAGES) throw new Error("Too many grant rows to scan.");
+    const { data, error } = await admin.from("usdc_grants").select("user_id,network_epoch,status").order("user_id")
+      .range(page * 1000, page * 1000 + 999);
+    if (error || !Array.isArray(data)) throw new Error("The usdc_grants table could not be read.");
+    for (const value of data as { network_epoch?: unknown; status?: unknown }[]) {
+      if (typeof value.network_epoch !== "number" || typeof value.status !== "string") continue;
+      const record = counts.get(value.network_epoch) ?? {};
+      count(record, value.status);
+      counts.set(value.network_epoch, record);
+    }
+    if (data.length < 1000) break;
+  }
+  const { data, error } = await admin.from("usdc_grants").select("network_epoch,created_at").in("origin", ["signup", "sweep"])
+    .order("created_at", { ascending: false }).limit(1);
+  if (error || !Array.isArray(data)) throw new Error("The usdc_grants table could not be read.");
+  const newest = (data as { network_epoch?: unknown }[])[0]?.network_epoch;
+  return { counts, newestAppEpoch: typeof newest === "number" ? newest : null };
+}
+
 /** This epoch's grant rows, and the users with a row still submitted in another epoch [C7]. */
 async function readGrantRows(admin: TreasuryAdmin, epoch: number): Promise<{ rows: Map<string, GrantRowLite>; otherEpoch: Set<string> }> {
   const rows = new Map<string, GrantRowLite>();
@@ -356,11 +456,13 @@ async function readGrantRows(admin: TreasuryAdmin, epoch: number): Promise<{ row
 }
 
 /** Where a wallet stands before anything is sent. Only `candidate` wallets ever reach provisionUsdcGrant. */
-function classify(wallet: Wallet, row: GrantRowLite | undefined, otherEpoch: Set<string>, sinceMs: number): Item {
+function classify(wallet: Wallet, row: GrantRowLite | undefined, otherEpoch: Set<string>, sinceMs: number, excluded: Set<string>): Item {
   const item = (kind: Item["kind"], reason: string): Item => ({ wallet, kind, reason });
   if (row?.status === "paid") return item("settled", "already_paid");
   if (row?.status === "skipped") return item("settled", `already_skipped:${row.skipReason ?? "unknown"}`);
   if (row?.status === "failed") return item("settled", "failed_needs_review");
+  // The owner's exclusions (DESIGN Q5) are never sent to the grant path, not even to reconcile (the cron does that).
+  if (excluded.has(wallet.userId)) return item("blocked", "excluded");
   if (row?.status === "submitted") return item("candidate", "reconcile");
   if (!(Date.parse(wallet.createdAt) < sinceMs)) return item("blocked", "created_since");
   if (otherEpoch.has(wallet.userId)) return item("blocked", "other_epoch_in_flight");
@@ -373,11 +475,14 @@ function classify(wallet: Wallet, row: GrantRowLite | undefined, otherEpoch: Set
  * makes (Auth, then the wallet's Horizon account and USDC line) and nothing else. Apply never relies on this: there the
  * grant path itself decides.
  */
-async function predict(app: BackfillApp, admin: TreasuryAdmin, item: Item): Promise<Item["prediction"]> {
+async function predict(app: BackfillApp, admin: TreasuryAdmin, item: Item, epoch: number): Promise<Item["prediction"]> {
   if (item.reason === "reconcile") return { grant: true, detail: "reconcile" };
   const eligibility = await app.grants.authEligibility(admin, item.wallet.userId);
   if (eligibility === "missing") return { grant: false, detail: "no_auth_user" };
   if (eligibility === "ineligible") return { grant: false, detail: "ineligible_user" };
+  const earlier = await app.grants.grantPaidInAnotherEpoch(admin, item.wallet.userId, epoch);
+  if (earlier.state === "on_network") return { grant: false, detail: `paid_in_epoch_${earlier.epoch}_apply_stops` };
+  if (earlier.state === "unknown") throw new Error("Horizon could not say whether an earlier epoch's grant is still on the network.");
   const account = await app.wallet.readTestnetAccount(item.wallet.publicKey);
   const shape = item.reason === "resume" ? "resume" : "new";
   if (!account) return { grant: true, detail: `${shape}:needs_friendbot` };
@@ -425,6 +530,12 @@ export async function runBackfill(options: BackfillOptions, deps: BackfillDeps):
   else if (!settings.sinceIso || settings.sinceMs === null) problems.push("USDC_GRANT_SINCE is not set: the backfill grants the wallets created before it.");
   const treasury = app.treasury.treasuryConfig();
   if (!treasury) problems.push("REFERRAL_REWARD_TREASURY_SECRET / _PUBLIC are missing, or the secret does not derive the public key.");
+  let excluded = new Set<string>();
+  if (options.excludeFile) {
+    try { excluded = parseExcludeList((deps.readFile ?? (path => readFileSync(path, "utf8")))(options.excludeFile)); } catch (error) {
+      problems.push(`--exclude-file ${basename(options.excludeFile)}: ${error instanceof Error && error.message.startsWith("line ") ? error.message : "could not be read"}.`);
+    }
+  }
   if (problems.length || !settings || !settings.sinceIso || settings.sinceMs === null || !treasury || !ref) return abort(problems);
   const sinceIso = settings.sinceIso;
   const sinceMs = settings.sinceMs;
@@ -437,24 +548,41 @@ export async function runBackfill(options: BackfillOptions, deps: BackfillDeps):
     summary.refusals.push("--treasury-production-only is missing: check in Vercel that the treasury and USDC_GRANT_* variables are set for Production only [C6].");
   if (app.grants.usdcGrantMode() !== "signup")
     summary.refusals.push("USDC_GRANT_MODE is not signup (or VERCEL_ENV is not production): the grant path builds nothing. Use Production's values.");
+  for (const problem of deps.envProblems ?? []) {
+    summary.refusals.push(`${problem} Unset it in the shell, or run under env -i (runbook §2).`);
+    if (!options.apply) log(`WARNING       ${problem}`);
+  }
   if (options.apply && summary.refusals.length) return refuse();
 
   log(`Project       ${projectHash(ref)} · treasury ${maskAddress(treasury.publicKey)} · epoch ${settings.epoch} · wallets created before ${sinceIso}`);
+  if (excluded.size) log(`Excluded      ${excluded.size} user id(s) from ${basename(options.excludeFile ?? "")}: never sent to the grant path`);
   if (sinceMs > deps.now()) log("WARNING       USDC_GRANT_SINCE is in the future: wallets created until then are left to neither path yet.");
 
   // 3. Network and database, read-only.
   if (!(await app.treasury.verifyTestnet())) return abort(["Horizon is unreachable or is not Stellar Testnet."]);
   if (!(await app.treasury.rpcTransactionStatus(PROBE_HASH))) return abort(["Stellar RPC is unreachable or is not Testnet (it is the second witness before any envelope is replaced, [C5])."]);
-  const skew = await measureClockSkew(deps);
-  if (skew === null) return abort(["Horizon's latest ledger could not be read, or it did not advance in 15 s."]);
-  log(`Network       Horizon Testnet ✓ · RPC Testnet ✓ · clock ${seconds(skew)} from Horizon's ledger close (limit 5 s)`);
-  if (Math.abs(skew) > MAX_CLOCK_SKEW_MS)
-    summary.refusals.push(`The local clock is ${seconds(skew)} from Horizon's ledger close time, more than 5 s [C6]. Sync the clock (NTP) and run again.`);
+  const clock = await measureClockBounds(deps);
+  if (clock === null) return abort(["Horizon's latest ledger could not be read, or it did not advance in 15 s."]);
+  const offset = `between ${seconds(clock.lowMs)} and ${seconds(clock.highMs)}`;
+  log(`Network       Horizon Testnet ✓ · RPC Testnet ✓ · clock ${offset} from Horizon's ledger close (both within 5 s required)`);
+  if (clock.lowMs < -MAX_CLOCK_SKEW_MS || clock.highMs > MAX_CLOCK_SKEW_MS)
+    summary.refusals.push(`The local clock is ${offset} from Horizon's ledger close time: both must be within 5 s [C6]. Sync the clock (NTP) and run again.`);
   if (options.apply && summary.refusals.length) return refuse();
 
   const admin = app.admin();
   const lock = await admin.from("referral_reward_treasury_lock").select("lock_id").eq("lock_id", 1).maybeSingle();
   if (lock.error || !lock.data) return abort(["The treasury lock row (referral_reward_treasury_lock, lock_id = 1) is missing or unreadable."]);
+  let epochs: Awaited<ReturnType<typeof readEpochs>>;
+  try { epochs = await readEpochs(admin); } catch { return abort(["The usdc_grants table could not be read."]); }
+  for (const [epoch, statuses] of [...epochs.counts].sort(([a], [b]) => a - b))
+    log(`Rows          epoch ${epoch}${epoch === settings.epoch ? " (this run)" : ""}: ${formatCounts(statuses)}`);
+  if (!epochs.counts.size) log("Rows          none yet");
+  // [C7] A wrong epoch in the env file would make every wallet look ungranted (review round 1 of #221).
+  if (epochs.newestAppEpoch === null)
+    summary.refusals.push("No sign-up grant row exists yet, so USDC_GRANT_EPOCH cannot be checked: grant one fresh test sign-up first (runbook §1).");
+  else if (epochs.newestAppEpoch !== settings.epoch)
+    summary.refusals.push(`USDC_GRANT_EPOCH ${settings.epoch} is not the epoch of Production's newest sign-up grant (${epochs.newestAppEpoch}) [C7].`);
+  if (options.apply && summary.refusals.length) return refuse();
   const headroom = await app.grants.usdcGrantTreasuryHeadroom(admin);
   if (!headroom.ok && headroom.status !== "treasury_unfunded")
     return abort([`Treasury headroom could not be read (${headroom.status}): an RPC, Horizon or database error.`]);
@@ -478,8 +606,8 @@ export async function runBackfill(options: BackfillOptions, deps: BackfillDeps):
       wallets = await scanWallets(admin, sinceIso, after);
     }
     const { rows, otherEpoch } = await readGrantRows(admin, settings.epoch);
-    scan = wallets.map(wallet => classify(wallet, rows.get(wallet.userId), otherEpoch, sinceMs));
-    if (!options.apply) for (const item of scan) if (item.kind === "candidate") item.prediction = await predict(app, admin, item);
+    scan = wallets.map(wallet => classify(wallet, rows.get(wallet.userId), otherEpoch, sinceMs, excluded));
+    if (!options.apply) for (const item of scan) if (item.kind === "candidate") item.prediction = await predict(app, admin, item, settings.epoch);
   } catch (error) {
     return abort([`A read failed: ${error instanceof Error ? error.message : "unknown error"} (RPC, Horizon or database).`]);
   }
@@ -527,9 +655,10 @@ export async function runBackfill(options: BackfillOptions, deps: BackfillDeps):
     summary.stop = { userId: item?.wallet.userId ?? null, status, reason };
     log(`STOP  ${item ? `${maskAddress(item.wallet.publicKey)}  user ${item.wallet.userId}: ` : ""}${status}: ${reason}. Nothing more was sent.`);
   };
+  // A wallet still waiting on another epoch's envelope [C7] is open too: the cursor never passes it (review round 1).
   const cursorNow = () => {
     if (options.user) return null;
-    const open = scan.findIndex(item => item.kind === "candidate" && !completed.has(item));
+    const open = scan.findIndex(item => (item.kind === "candidate" && !completed.has(item)) || item.reason === "other_epoch_in_flight");
     const index = open === -1 ? scan.length : open;
     return index > 0 ? scan[index - 1].wallet.userId : options.after;
   };
@@ -564,6 +693,8 @@ export async function runBackfill(options: BackfillOptions, deps: BackfillDeps):
 
   summary.cursor = cursorNow();
   const remaining = candidates.filter(item => !completed.has(item)).length;
+  const waiting = scan.filter(item => item.reason === "other_epoch_in_flight").length;
+  if (waiting) log(`Waiting       ${waiting} wallet(s) with another epoch's envelope in flight: the cursor stays before them`);
   log(`Result        paid ${paid.paid ?? 0} · skipped ${formatCounts(summary.skipped)} · not yet processed ${remaining}`);
   if (summary.cursor) log(`Cursor        --after ${summary.cursor}${summary.stop ? " (the stopped wallet is retried first)" : ""}`);
   else log(`Cursor        ${options.user ? "n/a (--user)" : "none: start from the beginning"}`);
@@ -587,6 +718,7 @@ export async function main(argv: readonly string[], io: { log(line: string): voi
     now: () => Date.now(),
     sleep: ms => new Promise(done => setTimeout(done, ms)),
     log: line => io.log(line),
+    envProblems: envFileProblems(process.execArgv, process.env, path => readFileSync(path, "utf8")),
   });
   return summary.exitCode;
 }

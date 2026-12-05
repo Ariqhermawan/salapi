@@ -61,7 +61,7 @@ export type UsdcGrantOrigin = "signup" | "sweep" | "backfill" | "manual";
 type GrantRowStatus = "pending" | "preparing" | "submitted" | "paid" | "failed" | "skipped";
 export type UsdcGrantSkipReason = "trustline_unauthorized" | "line_full" | "ineligible_user" | "wallet_invalid";
 export type UsdcGrantStatus = "off" | "not_eligible" | "no_wallet" | "skipped" | "pending" | "paid" | "failed" | "busy"
-  | "treasury_unconfigured" | "treasury_unfunded" | "daily_cap" | "unavailable";
+  | "treasury_unconfigured" | "treasury_unfunded" | "daily_cap" | "unavailable" | "paid_earlier_epoch";
 export type UsdcGrantResult = { status: UsdcGrantStatus; hash?: string | null; skipReason?: UsdcGrantSkipReason };
 /** What a wallet screen may show: never a hash, an envelope or a treasury detail. */
 export type UsdcGrantPublicStatus = "none" | "pending" | "paid" | "failed" | "skipped";
@@ -513,6 +513,30 @@ export async function authEligibility(admin: TreasuryAdmin, userId: string): Pro
 /** The app's own origins. A backfill or manual row is driven only by the script that carries the owner's go. */
 const appOrigin = (origin: UsdcGrantOrigin) => origin === "signup" || origin === "sweep";
 
+export type EarlierEpochGrant = { state: "none" } | { state: "on_network" | "unknown"; epoch: number; hash: string | null };
+
+/**
+ * [C7] A grant this user was paid in another network epoch, and whether this Testnet still has its transaction. After
+ * a genuine Testnet reset Horizon no longer knows the hash (404), and a grant in the new epoch is right. While Horizon
+ * still finds it, the network was not reset: an epoch bumped by mistake, or a wrong USDC_GRANT_EPOCH in the backfill's
+ * env file, must not pay the wallet a second 100 USDC. `unknown` when Horizon cannot answer or a hash is unreadable;
+ * `none` when there is no such row, or every one of them is gone from the network.
+ */
+export async function grantPaidInAnotherEpoch(admin: TreasuryAdmin, userId: string, epoch: number): Promise<EarlierEpochGrant> {
+  const { data, error } = await admin.from(TABLE).select("network_epoch,transaction_hash").eq("user_id", userId).eq("status", "paid")
+    .neq("network_epoch", epoch).abortSignal(AbortSignal.timeout(4000));
+  if (error || !Array.isArray(data)) throw new Error("Grant rows unavailable");
+  let unknown: EarlierEpochGrant | null = null;
+  for (const value of data as { network_epoch?: unknown; transaction_hash?: unknown }[]) {
+    const rowEpoch = typeof value.network_epoch === "number" ? value.network_epoch : 0;
+    const hash = typeof value.transaction_hash === "string" && /^[a-f0-9]{64}$/.test(value.transaction_hash) ? value.transaction_hash : null;
+    const status = hash ? await transactionStatus(hash) : "unknown";
+    if (status === "success" || status === "failed") return { state: "on_network", epoch: rowEpoch, hash };
+    if (status === "unknown") unknown ??= { state: "unknown", epoch: rowEpoch, hash };
+  }
+  return unknown ?? { state: "none" };
+}
+
 /** The stored wallet's public key and creation time, without its secret: enough to record a row before decrypting. */
 async function walletRecord(admin: TreasuryAdmin, userId: string): Promise<{ publicKey: unknown; createdAt: unknown } | null> {
   const { data, error } = await admin.from("wallets").select("public_key,created_at").eq("user_id", userId)
@@ -571,6 +595,13 @@ async function provision(userId: string, origin: UsdcGrantOrigin): Promise<UsdcG
   const leaseUntil = row ? validTime(row.lease_until) : null;
   if (row?.status === "preparing" && leaseUntil !== null && leaseUntil > Date.now()) return { status: "pending" };
   if (otherEpochInFlight) return { status: "pending" };
+  // [C7] A backfill or manual grant never pays a user whose grant from another epoch this network still has (review
+  // round 1 of #221). The app's own grants keep PR-14's epoch rule: a new epoch is a new grant.
+  if (!appOrigin(origin)) {
+    const earlier = await grantPaidInAnotherEpoch(admin, userId, settings.epoch);
+    if (earlier.state === "on_network") return { status: "paid_earlier_epoch", hash: earlier.hash };
+    if (earlier.state === "unknown") return { status: "unavailable" };
+  }
 
   // 3. Eligibility, then the row (recorded before any key is decrypted, so a wallet that cannot be read still has a
   //    row the sweep can rotate past). A condition that will not change ends the row as skipped.
@@ -766,14 +797,14 @@ export async function sweepUsdcGrants(): Promise<UsdcGrantSweep | null> {
   const settings = grantSettings();
   if (!settings) throw new Error("USDC grant settings are invalid.");
   const admin = createSupabaseAdmin();
-  const queue: { userId: string; origin: UsdcGrantOrigin; epoch: number }[] = [];
+  const queue: { userId: string; epoch: number }[] = [];
   const take = (rows: unknown) => {
     if (!Array.isArray(rows)) throw new Error("Grant rows unavailable");
     for (const item of rows) {
-      const value = item as { user_id?: unknown; origin?: unknown; network_epoch?: unknown };
-      if (typeof value.user_id === "string" && typeof value.origin === "string" && typeof value.network_epoch === "number"
+      const value = item as { user_id?: unknown; network_epoch?: unknown };
+      if (typeof value.user_id === "string" && typeof value.network_epoch === "number"
         && queue.length < SWEEP_LIMIT && !queue.some(entry => entry.userId === value.user_id))
-        queue.push({ userId: value.user_id, origin: value.origin as UsdcGrantOrigin, epoch: value.network_epoch });
+        queue.push({ userId: value.user_id, epoch: value.network_epoch });
     }
   };
   const submitted = await admin.from(TABLE).select("user_id,origin,network_epoch").eq("status", "submitted")
@@ -787,7 +818,7 @@ export async function sweepUsdcGrants(): Promise<UsdcGrantSweep | null> {
     if (open.error) throw new Error("Grant rows unavailable");
     take(open.data);
     for (const userId of await walletsWithoutGrant(admin, settings, SWEEP_LIMIT - queue.length))
-      take([{ user_id: userId, origin: "sweep", network_epoch: settings.epoch }]);
+      take([{ user_id: userId, network_epoch: settings.epoch }]);
   }
   if (!queue.length) return null;
   const started = Date.now();
@@ -795,7 +826,9 @@ export async function sweepUsdcGrants(): Promise<UsdcGrantSweep | null> {
   let processed = 0;
   for (const item of queue) {
     if (Date.now() - started > SWEEP_BUDGET_MS) break;
-    const result = await provisionUsdcGrant(item.userId, item.origin);
+    // Always as the sweep, whatever the row's own origin (review round 1 of #221): for a backfill or manual row the sweep
+    // only reconciles its submitted envelope, and never builds a new one, which needs the script and the owner's go.
+    const result = await provisionUsdcGrant(item.userId, "sweep");
     processed++;
     results[result.status] = (results[result.status] ?? 0) + 1;
     // To the back of the queue if still open. Only updated_at changes: no compare-and-set reads it.

@@ -8,10 +8,10 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { Account, Asset, Keypair, Networks, Operation, TransactionBuilder, type Transaction } from "@stellar/stellar-sdk";
 import * as money from "../lib/money.ts";
-import { createMemorySupabase, createTestnet, FRIENDBOT, loadModule, UNITS, USDC_ISSUER, USDC_SAC } from "./usdc-treasury-fixture.mts";
+import { createMemorySupabase, createTestnet, FRIENDBOT, loadModule, plain, UNITS, USDC_ISSUER, USDC_SAC } from "./usdc-treasury-fixture.mts";
 import {
-  DEFAULT_BATCH_SIZE, MAX_CLOCK_SKEW_MS, USAGE, UsageError, loadBackfillApp, main, maskAddress, parseBackfillArgs, projectHash,
-  redactLine, runBackfill, supabaseProjectRef, type BackfillApp, type BackfillSummary,
+  DEFAULT_BATCH_SIZE, MAX_CLOCK_SKEW_MS, USAGE, UsageError, envFileProblems, loadBackfillApp, main, maskAddress, parseBackfillArgs,
+  parseExcludeList, projectHash, redactLine, runBackfill, supabaseProjectRef, type BackfillApp, type BackfillSummary,
 } from "./backfill-usdc-grants.mts";
 
 const USDC = new Asset("USDC", USDC_ISSUER);
@@ -25,7 +25,17 @@ const APPLY = () => ["--project", REF, "--apply", "--owner-go", today(), "--trea
 
 type UserAccount = "native" | "trustline" | "unauthorized" | "full" | "missing";
 
-function harness(options: { env?: Record<string, string | undefined>; treasuryUsdc?: bigint; treasuryXlm?: bigint; skewMs?: number } = {}) {
+type HarnessOptions = {
+  env?: Record<string, string | undefined>; treasuryUsdc?: bigint; treasuryXlm?: bigint; skewMs?: number;
+  /** Seconds Horizon's reported close time trails the moment a poll first sees the ledger (ingest delay). */
+  closeLagSeconds?: number;
+  /** The fresh test sign-up the runbook requires before the backfill (§1): its epoch is Production's. null: none. */
+  signupEpoch?: number | null;
+  /** A frozen local clock, 500 ms into a whole second (plus skewMs), and ledgers that close on that second: exact bounds. */
+  frozenClock?: boolean;
+};
+
+function harness(options: HarnessOptions = {}) {
   const net = createTestnet();
   const db = createMemorySupabase();
   const treasury = Keypair.random();
@@ -84,19 +94,34 @@ function harness(options: { env?: Record<string, string | undefined>; treasuryUs
     });
     return { id, keypair };
   }
-  const grantRow = (id: string) => db.memory.rows("usdc_grants").find(row => row.user_id === id) as Record<string, unknown> | undefined;
+  const grantRow = (id: string, epoch = Number(env.USDC_GRANT_EPOCH ?? "1")) =>
+    db.memory.rows("usdc_grants").find(row => row.user_id === id && row.network_epoch === epoch) as Record<string, unknown> | undefined;
+  // The fresh test sign-up of runbook §1, granted by the app a day ago (outside the daily cap's window).
+  const signupEpoch = options.signupEpoch === undefined ? Number(env.USDC_GRANT_EPOCH ?? "1") : options.signupEpoch;
+  if (signupEpoch !== null) {
+    const day = new Date(Date.now() - 25 * 3_600_000).toISOString();
+    db.memory.rows("usdc_grants").push({ user_id: randomUUID(), network_epoch: signupEpoch, wallet_public_key: Keypair.random().publicKey(),
+      network: "testnet", asset_issuer: USDC_ISSUER, amount_units: "1000000000", origin: "signup", status: "paid", skip_reason: null,
+      with_trustline: true, attempt: 0, treasury_public_key: treasury.publicKey(), transaction_hash: randomBytes(32).toString("hex"),
+      transaction_xdr: "AAAA", previous_hashes: [], lease_token: null, lease_until: null, submitted_at: day, created_at: day, updated_at: day });
+  }
   const lock = () => db.memory.rows("referral_reward_treasury_lock")[0] as Record<string, unknown>;
   const usdcOf = (keypair: Keypair) => net.accounts.get(keypair.publicKey())?.usdc?.balance ?? null;
   const lines: string[] = [];
   const skewMs = { value: options.skewMs ?? 0 };
-  async function run(args: string[]): Promise<{ summary: BackfillSummary; output: string }> {
+  const closeLag = options.closeLagSeconds ?? 0;
+  const frozenSecond = Math.floor(Date.now() / 1000);
+  async function run(args: string[], extra: { envProblems?: string[]; files?: Record<string, string> } = {}): Promise<{ summary: BackfillSummary; output: string }> {
     lines.length = 0;
     const summary = await runBackfill(parseBackfillArgs(args), {
       app,
-      now: () => Date.now() + skewMs.value,
-      // A poll interval passes: the fake Testnet closes a new ledger now (real time), so the clock check sees it.
-      sleep: async () => { net.state.ledger += 1; net.state.closeTime = nowSeconds(); },
+      now: () => (options.frozenClock ? frozenSecond * 1000 + 500 : Date.now()) + skewMs.value,
+      // A poll interval passes: the fake Testnet closes a new ledger now (real time, less the ingest lag), so the clock
+      // check sees it.
+      sleep: async () => { net.state.ledger += 1; net.state.closeTime = (options.frozenClock ? frozenSecond : nowSeconds()) - closeLag; },
       log: line => lines.push(line),
+      envProblems: extra.envProblems,
+      readFile: path => { if (!extra.files || !(path in extra.files)) throw new Error("ENOENT"); return extra.files[path]; },
     });
     return { summary, output: lines.join("\n") };
   }
@@ -142,11 +167,11 @@ function assertUntouched(h: Harness, label: string) {
 
 test("arguments: dry run by default, strict flags, and the value checks", () => {
   assert.deepEqual(parseBackfillArgs(["--project", REF]), { apply: false, ownerGo: null, project: REF, treasuryProductionOnly: false,
-    limit: null, batchSize: DEFAULT_BATCH_SIZE, after: null, user: null, help: false });
+    limit: null, batchSize: DEFAULT_BATCH_SIZE, after: null, user: null, excludeFile: null, help: false });
   const id = randomUUID();
   assert.deepEqual(parseBackfillArgs(["--apply", `--project=${REF}`, "--owner-go", "2026-12-05", "--treasury-production-only", "--limit", "5",
     "--batch-size=20", "--after", id.toUpperCase()]), { apply: true, ownerGo: "2026-12-05", project: REF, treasuryProductionOnly: true,
-    limit: 5, batchSize: 20, after: id, user: null, help: false });
+    limit: 5, batchSize: 20, after: id, user: null, excludeFile: null, help: false });
   for (const args of [["--bogus"], ["stray"], ["--project"], ["--project", "--apply"], ["--apply", "--apply"], ["--project", REF, "--project", REF],
     ["--owner-go", "2026-13-01"], ["--owner-go", "05-12-2026"], ["--owner-go", "2026-02-30"], ["--project", "https://x.supabase.co"],
     ["--limit", "0"], ["--limit", "1.5"], ["--limit", "10001"], ["--batch-size", "21"], ["--after", "nope"], ["--user", "1"],
@@ -277,29 +302,30 @@ test("[C6] --apply is refused without --treasury-production-only, before any rea
   assert.deepEqual(h.net.calls, []);
 });
 
-test("[C6] --apply is refused when the local clock is more than 5 s from Horizon's ledger close time, either way", async () => {
+test("[C6] --apply is refused unless the clock's offset from Horizon's ledger close is bounded within 5 s, either way", async () => {
   for (const skew of [MAX_CLOCK_SKEW_MS + 1_000, -(MAX_CLOCK_SKEW_MS + 1_000)]) {
     const h = harness({ skewMs: skew });
     h.user();
     const { summary, output } = await h.run([...APPLY()]);
     assert.equal(summary.exitCode, 1, String(skew));
-    assert.match(summary.refusals.join(" "), /more than 5 s \[C6\]/, String(skew));
+    assert.match(summary.refusals.join(" "), /both must be within 5 s \[C6\]/, String(skew));
     assert.match(output, /--apply refused/);
     assertUntouched(h, `skew ${skew}`);
     assert.equal(h.db.memory.queried().length, 0, "refused before the database is read");
     // A dry run with the same clock reads, reports and refuses nothing (it sends nothing either way).
     const dry = await h.run(APPLY().filter(arg => arg !== "--apply"));
     assert.equal(dry.summary.exitCode, 0);
-    assert.match(dry.output, /--apply would be refused: The local clock/);
+    assert.match(dry.output, /--apply would be refused: The local clock is between/);
     assertUntouched(h, "dry run");
   }
-  // Within 5 s, either way, passes; the measure is taken against a ledger seen just after it closed.
-  for (const skew of [4_000, -4_000, 0]) {
+  // Within the bounds, either way, passes.
+  for (const skew of [3_000, -3_000, 0]) {
     const h = harness({ skewMs: skew });
     h.user();
     const { summary, output } = await h.run([...APPLY()]);
     assert.equal(summary.exitCode, 0, `${skew}: ${output}`);
     assert.deepEqual(summary.results.map(result => result.status), ["paid"]);
+    assert.match(output, /clock between [+-]\d+\.\d s and [+-]\d+\.\d s from Horizon's ledger close/);
   }
   // Horizon that does not advance is an error, not a pass.
   const stuck = harness();
@@ -307,6 +333,31 @@ test("[C6] --apply is refused when the local clock is more than 5 s from Horizon
   const parked = await runBackfill(parseBackfillArgs([...APPLY()]), { app: stuck.app, now: () => Date.now(), sleep: async () => {}, log: () => {} });
   assert.match(parked.aborted.join(" "), /did not advance in 15 s/);
   assertUntouched(stuck, "stuck ledger");
+});
+
+test("[C6] review round 1: the clock bounds count the whole-second close time and the poll gap, and a lagging close time never hides a fast clock", async () => {
+  // Frozen clocks, 500 ms into the second a ledger closes on: low = skew − 0.5 s, high = skew + 0.5 s (+ the lag).
+  // A clock 5.3 s slow: one reading taken as the new ledger appears says −4.8 s and would pass; the lower bound (the last
+  // old poll against the close's last possible moment) says −5.8 s and refuses.
+  const slow = harness({ skewMs: -5_300, frozenClock: true });
+  slow.user();
+  const refused = await slow.run([...APPLY()]);
+  assert.equal(refused.summary.exitCode, 1);
+  assert.match(refused.summary.refusals.join(" "), /The local clock is between -5\.8 s and -4\.8 s from Horizon's ledger close time: both must be within 5 s/);
+  assertUntouched(slow, "slow clock");
+  // Horizon reporting the close 3 s late (ingest lag): a correct clock still passes ...
+  const lagging = harness({ closeLagSeconds: 3, frozenClock: true });
+  lagging.user();
+  const passed = await lagging.run([...APPLY()]);
+  assert.equal(passed.summary.exitCode, 0, passed.output);
+  assert.match(passed.output, /clock between \+2\.5 s and \+3\.5 s/);
+  // ... but the lag adds to a fast clock's offset instead of hiding it: 2 s fast with 3 s of lag is refused.
+  const fast = harness({ closeLagSeconds: 3, skewMs: 2_000, frozenClock: true });
+  fast.user();
+  const fastRun = await fast.run([...APPLY()]);
+  assert.equal(fastRun.summary.exitCode, 1);
+  assert.match(fastRun.summary.refusals.join(" "), /between \+4\.5 s and \+5\.5 s .*both must be within 5 s/);
+  assertUntouched(fast, "fast clock with lag");
 });
 
 test("--apply is refused unless the grant path is on (USDC_GRANT_MODE=signup, not a Preview VERCEL_ENV); the script never turns it on", async () => {
@@ -407,7 +458,7 @@ test("the dry run writes nothing, and prints eligible and skipped counts with re
   assert.equal(summary.mode, "dry-run");
   assertUntouched(h, "dry run");
   assert.deepEqual(h.lock(), lockBefore);
-  assert.equal(h.db.memory.rows("usdc_grants").length, 5, "no row added");
+  assert.equal(h.db.memory.rows("usdc_grants").length, 6, "no row added (5 here and the fresh test sign-up)");
   assert.deepEqual(fresh.map(u => h.usdcOf(u.keypair)), balancesBefore);
   assert.ok(!h.net.calls.some(call => call.startsWith("friendbot")), "a missing account is predicted, never funded");
   assert.equal(h.calls.signers, 0, "no custodial key is decrypted in a dry run");
@@ -426,6 +477,7 @@ test("the dry run writes nothing, and prints eligible and skipped counts with re
   assert.match(output, /Skipped       8: already_paid 1 · already_skipped:line_full 1 · failed_needs_review 1 · ineligible_user 1 · line_full 1 · no_auth_user 1 · trustline_unauthorized 1 · wallet_malformed 1/);
   assert.match(output, /Headroom      158 grants: USDC 158 · XLM \d+ · daily cap 198 \(2 of 200 used in 24 h\)/);
   assert.match(output, /Plan          10 wallet\(s\) to the grant path in 4 batch\(es\) of up to 3/);
+  assert.match(output, /Rows          epoch 1 \(this run\): failed 1 · paid 2 · pending 1 · skipped 1 · submitted 1/);
   assert.match(output, /Apply gate    --apply would be refused: --owner-go is missing/);
   assert.match(output, new RegExp(`skip  ${maskAddress(paid.keypair.publicKey())}  user ${paid.id}  already_paid`));
   assert.match(output, /skip  \[address\]  user [0-9a-f-]+  wallet_malformed/);
@@ -727,11 +779,170 @@ test("the headroom read uses the grant path's own floors: exactly that many gran
   assert.deepEqual(xlmResults, ["paid", "paid", "treasury_unfunded"]);
 });
 
+// ── Review round 1 ───────────────────────────────────────────────────────────────────────────────────────────────
+
+test("[C7] review round 1 (major): a wrong USDC_GRANT_EPOCH in the env file never pays a second 100 USDC", async () => {
+  const h = harness();
+  const u = h.user();
+  const first = await h.run([...APPLY()]);
+  assert.deepEqual(first.summary.results.map(result => result.status), ["paid"]);
+  const paidHash = h.grantRow(u.id, 1)!.transaction_hash as string;
+  assert.equal(h.usdcOf(u.keypair), 100n * UNITS);
+
+  // A stray epoch 2 (an exported shell variable, or a typo in the file): Production's newest sign-up grant is in
+  // epoch 1, so --apply is refused before any wallet is read.
+  h.env.USDC_GRANT_EPOCH = "2";
+  const second = await h.run([...APPLY()]);
+  assert.equal(second.summary.exitCode, 1);
+  assert.match(second.summary.refusals.join(" "), /USDC_GRANT_EPOCH 2 is not the epoch of Production's newest sign-up grant \(1\) \[C7\]/);
+  assert.equal(h.net.submissions.length, 1);
+  assert.equal(h.grantRow(u.id, 2), undefined);
+  assert.equal(h.calls.provisions, 1, "the grant path was not called again");
+  // The dry run shows the rows per epoch and the refusal.
+  const dry = await h.run(APPLY().filter(arg => arg !== "--apply"));
+  assert.match(dry.output, /Rows          epoch 1: paid 2/);
+  assert.match(dry.output, /--apply would be refused: USDC_GRANT_EPOCH 2 is not the epoch/);
+
+  // Even with Production's epoch bumped as well (a sign-up grant in epoch 2) but no Testnet reset, the grant path itself
+  // refuses: this network still has the epoch-1 grant. Nothing is written in epoch 2 and the run stops.
+  h.db.memory.rows("usdc_grants").push({ user_id: randomUUID(), network_epoch: 2, wallet_public_key: Keypair.random().publicKey(),
+    network: "testnet", asset_issuer: USDC_ISSUER, amount_units: "1000000000", origin: "signup", status: "pending", skip_reason: null,
+    with_trustline: null, attempt: 0, treasury_public_key: null, transaction_hash: null, transaction_xdr: null, previous_hashes: [],
+    lease_token: null, lease_until: null, submitted_at: null, created_at: new Date().toISOString(), updated_at: new Date().toISOString() });
+  const predicted = await h.run(APPLY().filter(arg => arg !== "--apply"));
+  assert.match(predicted.output, new RegExp(`skip  ${maskAddress(u.keypair.publicKey())}  user ${u.id}  paid_in_epoch_1_apply_stops \\(predicted\\)`));
+  const third = await h.run([...APPLY()]);
+  assert.equal(third.summary.exitCode, 1);
+  assert.deepEqual(third.summary.stop && [third.summary.stop.userId, third.summary.stop.status], [u.id, "paid_earlier_epoch"]);
+  assert.match(third.output, /paid_earlier_epoch: this user was paid in another network epoch and this Testnet still has that transaction/);
+  assert.equal(h.net.submissions.length, 1);
+  assert.equal(h.grantRow(u.id, 2), undefined);
+  assert.equal(h.usdcOf(u.keypair), 100n * UNITS);
+
+  // After a genuine Testnet reset Horizon no longer knows the epoch-1 hash, and the new epoch's grant goes ahead [C7].
+  h.net.transactions.delete(paidHash);
+  const fourth = await h.run([...APPLY()]);
+  assert.equal(fourth.summary.exitCode, 0, fourth.output);
+  assert.equal(h.grantRow(u.id, 2)!.status, "paid");
+  assert.equal(h.grantRow(u.id, 1)!.status, "paid", "the earlier epoch's row stays as the audit trail");
+});
+
+test("[C7] review round 1: --apply is refused while no sign-up grant row exists to confirm the epoch", async () => {
+  const h = harness({ signupEpoch: null });
+  h.user();
+  const { summary } = await h.run([...APPLY()]);
+  assert.equal(summary.exitCode, 1);
+  assert.match(summary.refusals.join(" "), /No sign-up grant row exists yet/);
+  assertUntouched(h, "no sign-up row");
+});
+
+test("review round 1: the cursor never passes a wallet whose other-epoch envelope is still in flight (A/B/C, --limit 1)", async () => {
+  const h = harness({ env: { USDC_GRANT_EPOCH: "2" } });
+  const [a, b, c] = [h.user(), h.user(), h.user()];
+  // A's epoch-1 envelope is still submitted: A waits, but it comes first in the scan.
+  submitted(h, a.id, a.keypair, craft(h, a.keypair), { network_epoch: 1, origin: "backfill" });
+  const first = await h.run([...APPLY(), "--limit", "1"]);
+  assert.equal(first.summary.exitCode, 0, first.output);
+  assert.deepEqual(first.summary.results.map(result => result.userId), [b.id]);
+  assert.equal(first.summary.skipped.other_epoch_in_flight, 1);
+  assert.equal(first.summary.cursor, null, "the cursor stays before A, so a resume reads A again");
+  assert.match(first.output, /Waiting       1 wallet\(s\) with another epoch's envelope in flight/);
+  assert.match(first.output, /Cursor        none: start from the beginning/);
+  const second = await h.run([...APPLY(), "--limit", "1"]);
+  assert.deepEqual(second.summary.results.map(result => result.userId), [c.id]);
+  assert.equal(second.summary.cursor, null);
+  assert.equal(h.grantRow(a.id, 2), undefined, "A is never sent while its other envelope is in flight");
+  assert.equal(h.net.submissions.length, 2);
+});
+
+test("review round 1: the cron sweep only reconciles a backfill row; it never builds a new envelope without the owner's go", async () => {
+  const h = harness();
+  const sweep = (h.app.grants as unknown as { sweepUsdcGrants(): Promise<{ results: Record<string, number> } | null> }).sweepUsdcGrants;
+  // A backfill envelope that failed on chain (its sequence was used): the sweep retires it and stops there.
+  const u = h.user();
+  const failed = craft(h, u.keypair, { sequenceOffset: 5n });
+  submitted(h, u.id, u.keypair, failed, { origin: "backfill" });
+  h.net.land(failed.tx);
+  const run = await sweep();
+  assert.deepEqual(plain(run?.results), { pending: 1 });
+  assert.deepEqual({ status: h.grantRow(u.id)!.status, attempt: h.grantRow(u.id)!.attempt, previous: h.grantRow(u.id)!.previous_hashes },
+    { status: "pending", attempt: 1, previous: [failed.hash] });
+  assert.equal(h.net.submissions.length, 0, "no new envelope from the cron");
+  assert.equal(await sweep(), null, "a pending backfill row is the script's, not the sweep's");
+  // A backfill envelope that landed is still settled by the sweep.
+  const v = h.user();
+  const landed = craft(h, v.keypair);
+  submitted(h, v.id, v.keypair, landed, { origin: "backfill" });
+  h.net.land(landed.tx);
+  assert.deepEqual(plain((await sweep())?.results), { paid: 1 });
+  assert.equal(h.grantRow(v.id)!.status, "paid");
+  // The script, with the owner's go, then builds the retired row's next envelope.
+  const resumed = await h.run([...APPLY()]);
+  assert.deepEqual(resumed.summary.results.map(result => [result.userId, result.status]), [[u.id, "paid"]]);
+  assert.equal(h.grantRow(u.id)!.attempt, 1);
+});
+
+test("review round 1: a grant variable set in the shell, not taken from the env file, refuses --apply (names only, never values)", async () => {
+  const files: Record<string, string> = {
+    ".env.backfill": "USDC_GRANT_MODE=signup\nUSDC_GRANT_EPOCH=1\nSUPABASE_SERVICE_ROLE_KEY=role-from-file\n",
+    ".env.second": "USDC_GRANT_EPOCH=2\n",
+  };
+  const read = (path: string) => { if (!(path in files)) throw new Error("ENOENT"); return files[path]; };
+  const env = { PATH: "/bin", HOME: "/home/x", USDC_GRANT_MODE: "signup", USDC_GRANT_EPOCH: "1", SUPABASE_SERVICE_ROLE_KEY: "role-from-file" };
+  assert.deepEqual(envFileProblems(["--env-file=.env.backfill"], env, read), []);
+  const shellEpoch = envFileProblems(["--env-file", ".env.backfill"], { ...env, USDC_GRANT_EPOCH: "2" }, read);
+  assert.deepEqual(shellEpoch, ["USDC_GRANT_EPOCH in the shell overrides the env file (node --env-file never replaces a variable already set)."]);
+  assert.deepEqual(envFileProblems(["--env-file=.env.backfill"], { ...env, VERCEL_ENV: "preview" }, read), ["VERCEL_ENV is set in the shell, not in the env file."]);
+  assert.deepEqual(envFileProblems(["--env-file=.env.backfill", "--env-file=.env.second"], { ...env, USDC_GRANT_EPOCH: "2" }, read), [], "a later file wins, as in Node");
+  assert.match(envFileProblems([], env, read)[0], /not started with --env-file/);
+  assert.match(envFileProblems(["--env-file=.env.missing"], env, read)[0], /could not be read/);
+  assert.deepEqual(envFileProblems(["--env-file=.env.backfill", "--env-file-if-exists=.env.missing"], env, read), []);
+  for (const line of shellEpoch) assert.doesNotMatch(line, /role-from-file|=2|=1/);
+
+  const h = harness();
+  h.user();
+  const refused = await h.run([...APPLY()], { envProblems: shellEpoch });
+  assert.equal(refused.summary.exitCode, 1);
+  assert.match(refused.summary.refusals.join(" "), /USDC_GRANT_EPOCH in the shell overrides the env file.*env -i/);
+  assertUntouched(h, "shell override");
+  assert.deepEqual(h.net.calls, [], "refused before any read");
+  const dry = await h.run(["--project", REF], { envProblems: shellEpoch });
+  assert.match(dry.output, /WARNING       USDC_GRANT_EPOCH in the shell overrides the env file/);
+});
+
+test("Q5: --exclude-file keeps the owner's excluded user ids away from the grant path", async () => {
+  assert.deepEqual([...parseExcludeList("# QA\n\nAAAAAAAA-0000-4000-8000-000000000000  # one\n")], ["aaaaaaaa-0000-4000-8000-000000000000"]);
+  assert.throws(() => parseExcludeList("aaaaaaaa-0000-4000-8000-000000000000\nqa_user\n"), /line 2 of the exclude file is not a user id/);
+  const h = harness();
+  const [a, b, c] = [h.user(), h.user(), h.user()];
+  const files = { "/ops/exclude.txt": `# QA, e2e and simulation accounts (owner, Q5)\n${b.id.toUpperCase()}\n\n${randomUUID()}  # not a wallet here\n` };
+  const dry = await h.run(["--project", REF, "--exclude-file", "/ops/exclude.txt"], { files });
+  assert.match(dry.output, /Excluded      2 user id\(s\) from exclude\.txt: never sent to the grant path/);
+  assert.equal(dry.summary.skipped.excluded, 1);
+  assert.match(dry.output, new RegExp(`skip  ${maskAddress(b.keypair.publicKey())}  user ${b.id}  excluded`));
+  const applied = await h.run([...APPLY(), "--exclude-file", "/ops/exclude.txt"], { files });
+  assert.equal(applied.summary.exitCode, 0, applied.output);
+  assert.deepEqual(applied.summary.results.map(result => result.userId), [a.id, c.id]);
+  assert.equal(h.grantRow(b.id), undefined);
+  assert.equal(h.usdcOf(b.keypair), null);
+  for (const [label, args, extra, pattern] of [
+    ["malformed", ["--exclude-file", "/ops/bad.txt"], { files: { "/ops/bad.txt": "qa_user\n" } }, /line 1 of the exclude file is not a user id/],
+    ["missing", ["--exclude-file", "/ops/none.txt"], {}, /exclude-file none\.txt: could not be read/],
+  ] as const) {
+    const fresh = harness();
+    fresh.user();
+    const { summary } = await fresh.run([...APPLY(), ...args], extra);
+    assert.equal(summary.exitCode, 1, label);
+    assert.match(summary.aborted.join(" "), pattern, label);
+    assertUntouched(fresh, label);
+  }
+});
+
 // ── Wiring ───────────────────────────────────────────────────────────────────────────────────────────────────────
 
 test("the command line loads the app's own grant modules (not copies) without any network or database access", () => {
   const app = loadBackfillApp({});
-  for (const name of ["provisionUsdcGrant", "usdcGrantMode", "grantSettings", "usdcGrantTreasuryHeadroom", "authEligibility"] as const)
+  for (const name of ["provisionUsdcGrant", "usdcGrantMode", "grantSettings", "usdcGrantTreasuryHeadroom", "authEligibility", "grantPaidInAnotherEpoch"] as const)
     assert.equal(typeof app.grants[name], "function", name);
   assert.equal(app.grants.USDC_GRANT_UNITS, 1_000_000_000n);
   for (const name of ["treasuryConfig", "verifyTestnet", "latestLedgerRecord", "rpcTransactionStatus"] as const)
@@ -747,6 +958,7 @@ test("CI runs this suite, and the runbook carries the dry run first, the apply f
   assert.match(pkg.scripts["test:usdc"], /scripts\/usdc-backfill\.test\.mts/);
   const runbook = readFileSync(new URL("../../docs/operations/usdc-backfill.md", import.meta.url), "utf8");
   for (const pattern of [/scripts\/backfill-usdc-grants\.mts --project/, /--apply --owner-go/, /--treasury-production-only/, /--after/,
-    /USDC_GRANT_MODE=signup/, /## .*[Ss]top/, /## .*[Rr]esume/, /## .*[Aa]fter/])
+    /USDC_GRANT_MODE=signup/, /## .*[Ss]top/, /## .*[Rr]esume/, /## .*[Aa]fter/, /--exclude-file/, /env -i PATH="\$PATH" HOME="\$HOME"/,
+    /join wallets/, /wait 3 minutes/i])
     assert.match(runbook, pattern, String(pattern));
 });

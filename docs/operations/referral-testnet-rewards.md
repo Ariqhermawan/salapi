@@ -80,7 +80,7 @@ A wallet whose line is authorized and has 100 USDC of room gets the payment alon
 - Top up · USDC's "Check again" (`claimUsdcGrant`);
 - the cron sweep, `/api/cron/usdc-grants`, every 10 minutes (`.github/workflows/usdc-grants.yml`). It handles at most 5 wallets a run: submitted rows first, then open app rows, then wallets created since `USDC_GRANT_SINCE` that have no row.
 
-Rows created by the backfill script (`origin = backfill`) are left to that script, which carries the owner's go. Its runbook is `docs/operations/usdc-backfill.md`.
+Rows created by the backfill script (`origin = backfill`) are left to that script, which carries the owner's go: the sweep only reconciles one that is `submitted`, and never builds a new envelope for it. A backfill grant is also refused while Testnet still has a grant paid to that user in another epoch [C7]. Its runbook is `docs/operations/usdc-backfill.md`.
 
 **Dark by default.** While `USDC_GRANT_MODE` is not `signup`, nothing new is built or submitted. Nothing is scheduled at sign-in, Top up shows no grant line, and the cron answers 204 whenever no row is `submitted`. A row that is already `submitted` is still reconciled, and only its saved envelope is ever resent, so turning grants off never strands a grant in flight [C5].
 
