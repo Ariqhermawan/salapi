@@ -74,6 +74,8 @@ function setup(replies: Reply[]) {
     "@/lib/server/accountSpending": { readAccountSpending: async () => ({ ok: false, balance: { availableStroops: "0" } }) },
     // USDC Send (app/actions.ts, PR-11) loads these; nothing here sends.
     "@/lib/usdc-spend-check": {}, "@/lib/send-asset": {}, "@/lib/server/usdcSend": {}, "@/lib/server/organizerTips": {},
+    // Home's USDC fields (walletState, PR-12); nothing here reads a wallet.
+    "@/lib/server/homeUsdcBalance": {},
     "@/lib/server/walletActivity": {}, "@/lib/server/arisanCommitment": {}, "@/lib/server/confirmationIntent": {},
   });
   return { calls, wallet, actions };

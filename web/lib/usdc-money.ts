@@ -156,3 +156,18 @@ export function formatUsdcLocal(value: bigint | string, prices: MarketPriceResul
     minimumFractionDigits: display.decimals, maximumFractionDigits: display.decimals }).format(text as `${number}`);
   return `≈ ${formatted}`;
 }
+
+/**
+ * A USDC amount as an estimate in Testnet XLM, in stroops: units × (USDC/USD ÷ XLM/USD) at the CoinGecko quotes,
+ * rounded half-up in bigint math (units and stroops both have seven decimals). Display only: Home's XLM choice for a
+ * wallet whose money is USDC, always marked "≈". Null when either quote is unavailable or too old.
+ */
+export function usdcUnitsToXlmStroopsEstimate(value: bigint | string, prices: MarketPriceResult, nowMs = Date.now()): bigint | null {
+  const amount = units(value);
+  const checked = validateMarketPrices(prices, nowMs);
+  if (checked.status === "unavailable") return null;
+  const usdc = priceRatio(checked.assets.usdc.prices.usd);
+  const xlm = priceRatio(checked.assets.xlm.prices.usd);
+  if (!usdc || !xlm) return null;
+  return roundHalfUp(amount * usdc.numerator * xlm.denominator, usdc.denominator * xlm.numerator);
+}

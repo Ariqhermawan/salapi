@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import React from "react";
 import * as jsxRuntime from "react/jsx-runtime";
@@ -14,18 +14,20 @@ const homeToasts: string[] = [];
 import { PROTOTYPE_CAUSES } from "../lib/prototype-causes.ts";
 import { openHomeCauses, type HomeCauseCatalog } from "../lib/home-campaigns.ts";
 import { estimateUsdc, formatMarketValue, validateMarketPrices, type MarketPriceResult } from "../lib/market-prices.ts";
+import * as usdcMoney from "../lib/usdc-money.ts";
 import { arisanAvailability } from "../lib/arisan-availability.ts";
 
 type HomeLiveData = {
   guest: boolean;
   handle: string | null;
-  wallet: { address: string; pesos: number; nativeStroops?: string } | null;
+  wallet: { address: string; pesos: number; nativeStroops?: string; asset?: "USDC"; usdcUnits?: string; xlmAvailableStroops?: string } | null;
   walletLoading: boolean;
   walletError: string;
   vaultBalanceStroops: string | null;
   vaultLoading: boolean;
   catalog: HomeCauseCatalog & { status: "loading" | "ready" | "unavailable" };
   recentDonations?: Map<string, unknown[]> | null;
+  usdcSignInGrant?: boolean;
   onRetryWallet: () => void;
   onRetryCatalog: () => void;
 };
@@ -39,15 +41,16 @@ const googleSignInModule = {
     React.createElement("div", { "data-google-signin": "gis", "data-next": props.next }, props.fallback),
   googleSignInConfig: () => googleConfig,
 };
-const code = ts.transpileModule(source, {
+const compileHome = (text: string) => ts.transpileModule(text, {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX },
 }).outputText;
+const code = compileHome(source);
 const icon = () => null;
 const icons = new Proxy({}, { get: () => icon });
 
-function render(liveData?: HomeLiveData) {
+function render(liveData?: HomeLiveData, homeCode = code, ssr: { prices?: MarketPriceResult; locale?: "en" | "tl" | "id" | "vi" } = {}) {
   const screen = {} as { default: React.ComponentType<{ liveData?: HomeLiveData }> };
-  runInNewContext(code, {
+  runInNewContext(homeCode, {
     exports: screen,
     require(name: string) {
       if (name === "react") return React;
@@ -63,15 +66,16 @@ function render(liveData?: HomeLiveData) {
       if (name === "@remixicon/react") return icons;
       if (name === "@/lib/prototype-causes") return { PROTOTYPE_CAUSES };
       if (name === "@/lib/local-preview") return { previewReferralNoticeIsNew: () => false, previewUsdcBalanceCents: () => 241_226 };
-      if (name === "@/components/I18nProvider") return { useT: () => ({ locale: "en" }) };
+      if (name === "@/components/I18nProvider") return { useT: () => ({ locale: ssr.locale ?? "en" }) };
       if (name === "@/lib/i18n/revamp-home") return { homeCopy };
       if (name === "@/lib/i18n/home-entry") return { entryCopy };
       if (name === "@/lib/entry-toast") return { showToast: (text: string) => homeToasts.push(text) };
       if (name === "@/lib/format-stroops-display") return { formatXlmDisplay };
       if (name === "@/lib/home-fit") return { homeFit: () => ({ tier: "full", zoom: 1 }), homeGreetingWraps: () => false };
       if (name === "@/lib/home-campaigns") return { openHomeCauses };
-      if (name === "@/components/MarketPricesProvider") return { useMarketPrices: () => ({ prices: { status: "unavailable" } }) };
+      if (name === "@/components/MarketPricesProvider") return { useMarketPrices: () => ({ prices: ssr.prices ?? { status: "unavailable" } }) };
       if (name === "@/lib/market-prices") return { estimateUsdc, formatMarketValue, validateMarketPrices };
+      if (name === "@/lib/usdc-money") return usdcMoney;
       if (name === "@/components/HomeDonationTicker") return { default: (props: Record<string, unknown>) => {
         const causes = props.causes as { id: string; recentDonors?: unknown[] }[];
         const donations = props.donations as Map<string, unknown[]> | null | undefined;
@@ -94,7 +98,7 @@ function render(liveData?: HomeLiveData) {
 }
 
 type ElementNode = { type: unknown; props: Record<string, unknown> };
-type LiveHomeOptions = { prices?: MarketPriceResult; loading?: boolean; hidden?: boolean; storage?: Map<string, string> };
+type LiveHomeOptions = { prices?: MarketPriceResult; loading?: boolean; hidden?: boolean; storage?: Map<string, string>; locale?: "en" | "tl" | "id" | "vi" };
 
 function quote(now = Date.now(), xlmUsd = 0.2, usdcUsd = 0.9998): MarketPriceResult {
   const updatedAt = Math.floor(now / 1000);
@@ -112,7 +116,7 @@ function liveData(stroops: string | null = "15000000"): HomeLiveData {
   };
 }
 
-function renderInteractive(data: HomeLiveData, options: LiveHomeOptions = {}) {
+function renderInteractive(data: HomeLiveData, options: LiveHomeOptions = {}, homeCode = code) {
   const screen = {} as { default(props: { liveData?: HomeLiveData }): unknown };
   const hooks: unknown[] = [];
   const effectIndexes = new Set<number>();
@@ -141,7 +145,7 @@ function renderInteractive(data: HomeLiveData, options: LiveHomeOptions = {}) {
   const jsx = (type: unknown, props: Record<string, unknown>, key?: string) => ({ type, props, key });
   let refreshCount = 0;
   const storage = options.storage ?? new Map<string, string>();
-  runInNewContext(code, {
+  runInNewContext(homeCode, {
     exports: screen,
     require(name: string) {
       if (name === "react") return react;
@@ -153,7 +157,7 @@ function renderInteractive(data: HomeLiveData, options: LiveHomeOptions = {}) {
       if (name === "@remixicon/react") return icons;
       if (name === "@/lib/prototype-causes") return { PROTOTYPE_CAUSES };
       if (name === "@/lib/local-preview") return { previewReferralNoticeIsNew: () => false, previewUsdcBalanceCents: () => 241_226 };
-      if (name === "@/components/I18nProvider") return { useT: () => ({ locale: "en" }) };
+      if (name === "@/components/I18nProvider") return { useT: () => ({ locale: options.locale ?? "en" }) };
       if (name === "@/lib/i18n/revamp-home") return { homeCopy };
       if (name === "@/lib/i18n/home-entry") return { entryCopy };
       if (name === "@/lib/entry-toast") return { showToast: (text: string) => homeToasts.push(text) };
@@ -166,6 +170,7 @@ function renderInteractive(data: HomeLiveData, options: LiveHomeOptions = {}) {
         refresh: (force: boolean) => { refreshCount++; refreshedWith.push(force); return Promise.resolve(); },
       }) };
       if (name === "@/lib/market-prices") return { estimateUsdc, formatMarketValue, validateMarketPrices };
+      if (name === "@/lib/usdc-money") return usdcMoney;
       if (name === "@/components/HomeDonationTicker" || name === "@/components/HomeCausePicks") return { default: () => null };
       if (name === "@/components/GoogleSignIn") return googleSignInModule;
       if (name === "./PrototypeHomeScreen.module.css") return { default: new Proxy({}, { get: (_target, key) => String(key) }) };
@@ -197,11 +202,16 @@ function renderInteractive(data: HomeLiveData, options: LiveHomeOptions = {}) {
   return { render: renderAgain, get root() { return root; }, refreshCount: () => refreshCount, refreshedWith: () => refreshedWith };
 }
 
+/** Child components the interactive renderer draws in place, because the card's own figures live in them (PR-12). */
+const DRAWN_IN_PLACE = new Set(["UsdcFirstBalance"]);
+
 function nodes(root: unknown): ElementNode[] {
   if (!root || typeof root !== "object") return [];
   if (Array.isArray(root)) return root.flatMap(nodes);
   const node = root as Partial<ElementNode>;
   if (!node.props || typeof node.props !== "object") return [];
+  if (typeof node.type === "function" && DRAWN_IN_PLACE.has(node.type.name))
+    return [node as ElementNode, ...nodes((node.type as (props: Record<string, unknown>) => unknown)(node.props))];
   return [node as ElementNode, ...nodes(node.props.children)];
 }
 
@@ -209,7 +219,8 @@ function nodeText(root: unknown): string {
   if (typeof root === "string" || typeof root === "number") return String(root);
   if (Array.isArray(root)) return root.map(nodeText).join("");
   if (!root || typeof root !== "object") return "";
-  const props = (root as { props?: Record<string, unknown> }).props;
+  const { type, props } = root as { type?: unknown; props?: Record<string, unknown> };
+  if (props && typeof type === "function" && DRAWN_IN_PLACE.has(type.name)) return nodeText((type as (value: Record<string, unknown>) => unknown)(props));
   return props ? nodeText(props.children) : "";
 }
 
@@ -444,4 +455,202 @@ test("Home balance currency persists across remounts independently of locale", (
   const balance = findNode(remounted, node => node.props["data-home-balance"] !== undefined);
   assert.equal(balance?.props["data-balance-currency"], "IDR");
   assert.match(nodeText(balance), /^≈ /);
+});
+
+// ── USDC on Home (USDC migration PR-12) ────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Every Home a wallet without USDC can see, as its markup: the server sends such a wallet exactly the fields it sent
+ * before PR-12 (scripts/wallet-readiness.test.mts), and the guest card has no grant flag while the phase is `off`.
+ */
+/** The wallet card and its action row in rendered Home markup. */
+function cardMarkup(html: string): string {
+  const start = html.indexOf('<section class="balance"');
+  const end = html.indexOf("</nav>", start);
+  assert.ok(start >= 0 && end > start, "the wallet card and its action row");
+  return html.slice(start, end + 6);
+}
+
+function offHomeCases(homeCode: string): Record<string, string> {
+  const at = (value: string) => value.replace(/[A-Z][a-z]{2} \d{1,2}, \d{4}, \d{1,2}:\d{2}:\d{2}\s?[AP]M/g, "<quote time>");
+  const tree = (root: unknown): unknown => {
+    if (root === null || root === undefined || root === false || root === true) return undefined;
+    if (typeof root !== "object") return root;
+    if (Array.isArray(root)) return root.map(tree).filter(value => value !== undefined);
+    const { type, props } = root as { type: unknown; props: Record<string, unknown> };
+    const shown: Record<string, unknown> = {};
+    for (const key of Object.keys(props).sort()) {
+      const value = props[key];
+      if (key === "children" || value === undefined) continue;
+      shown[key] = typeof value === "function" ? "[function]" : value;
+    }
+    const children = tree(props.children);
+    return { type: typeof type === "function" ? `<${type.name}>` : type, props: shown,
+      ...(children === undefined || (Array.isArray(children) && !children.length) ? {} : { children }) };
+  };
+  // The wallet card, the action row and the two sheets: the parts PR-12 touches, so unrelated Home work never moves this.
+  const card = (html: string) => at(cardMarkup(html));
+  const interactive = (data: HomeLiveData, options: LiveHomeOptions = {}, act?: (root: unknown) => void) => {
+    const h = renderInteractive(data, options, homeCode);
+    let root = h.render();
+    if (act) { act(root); root = h.render(); }
+    const parts = nodes(root).filter(node => node.props.className === "balance" || node.props.className === "actions"
+      || (typeof node.type === "function" && node.type.name === "BottomSheet"));
+    assert.ok(parts.length >= 2, "the wallet card and its action row");
+    return at(JSON.stringify(parts.map(tree)));
+  };
+  const openPrices = (root: unknown) => {
+    const details = nodes(root).find(node => node.type === "button" && node.props["aria-label"] === "Price details");
+    (details!.props.onClick as () => void)();
+  };
+  const withCurrency = (currency: string) => new Map([["salapi_home_balance_currency.v1", currency]]);
+  const guest = { ...liveData(null), guest: true, handle: null };
+  const cases: Record<string, string> = {
+    "ssr signed-in, prices unavailable": card(render(liveData(), homeCode)),
+    "ssr signed-in, fresh prices": card(render(liveData(), homeCode, { prices: quote() })),
+    "ssr signed-in, fresh prices, Tagalog": card(render(liveData(), homeCode, { prices: quote(), locale: "tl" })),
+    "ssr zero balance": card(render(liveData("0"), homeCode, { prices: quote() })),
+    "ssr wallet error": card(render({ ...liveData(null), walletError: "Your wallet balance is unavailable." }, homeCode)),
+    "ssr wallet loading": card(render({ ...liveData(null), walletLoading: true }, homeCode)),
+    "ssr wallet unread": card(render(liveData(null), homeCode)),
+    "ssr guest": card(render(guest, homeCode)),
+    "ssr guest, grant flag off": card(render({ ...guest, usdcSignInGrant: false }, homeCode)),
+    "tree signed-in, fresh prices": interactive(liveData(), { prices: quote() }),
+    "tree price sheet": interactive(liveData(), { prices: quote() }, openPrices),
+    "tree price sheet, stale": interactive(liveData(), { prices: { ...quote(), status: "stale" } as MarketPriceResult }, openPrices),
+    "tree prices loading": interactive(liveData(), { loading: true }),
+    "tree hidden": interactive(liveData(), { prices: quote(), hidden: true }),
+    "tree zero": interactive(liveData("0"), { prices: quote() }),
+  };
+  for (const currency of ["XLM", "PHP", "IDR", "VND"]) cases[`tree currency ${currency}`] = interactive(liveData(), { prices: quote(), storage: withCurrency(currency) });
+  return cases;
+}
+
+const OFF_GOLDEN = new URL("./prototype-home-off.golden.json", import.meta.url);
+
+test("[off] a wallet without USDC sees Home exactly as before PR-12 (every state, against origin/main's markup)", () => {
+  // Regenerate only from the pre-PR-12 component: HOME_OFF_GOLDEN_FROM=<that PrototypeHomeScreen.tsx> node --test this file.
+  const from = process.env.HOME_OFF_GOLDEN_FROM;
+  if (from) writeFileSync(OFF_GOLDEN, `${JSON.stringify(offHomeCases(compileHome(readFileSync(from, "utf8"))), null, 2)}\n`);
+  const golden = JSON.parse(readFileSync(OFF_GOLDEN, "utf8")) as Record<string, string>;
+  const current = offHomeCases(code);
+  assert.deepEqual(Object.keys(current), Object.keys(golden));
+  for (const [name, markup] of Object.entries(golden)) assert.equal(current[name], markup, name);
+  // A stray "0" from the server changes nothing either: the held-USDC line is for a balance above zero only.
+  const zeroUsdc = { ...liveData(), wallet: { address: "GTEST", pesos: 0, nativeStroops: "15000000", usdcUnits: "0" } };
+  assert.equal(cardMarkup(render(zeroUsdc, code, { prices: quote() })), golden["ssr signed-in, fresh prices"]);
+});
+
+/** A USDC-first wallet as walletState sends it; null leaves that field out (the server could not read it). */
+function usdcWallet(usdcUnits: string | null = "1000000000", xlmAvailableStroops: string | null = "99985000000"): HomeLiveData {
+  return { ...liveData("100000000000"), wallet: { address: "GTEST", pesos: 0, nativeStroops: "100000000000", asset: "USDC",
+    ...(usdcUnits === null ? {} : { usdcUnits }), ...(xlmAvailableStroops === null ? {} : { xlmAvailableStroops }) } };
+}
+
+test("[C10] an XLM-first wallet that holds USDC shows it exactly on the card's second line, in every phase", () => {
+  const data = { ...liveData(), wallet: { address: "GTEST", pesos: 0, nativeStroops: "15000000", usdcUnits: "1000000000" } };
+  const h = renderInteractive(data, { prices: quote() });
+  let root = h.render();
+  // The figure is the XLM wallet's, as before; nothing here makes the card USDC-first.
+  const balance = findNode(root, node => node.props["data-home-balance"] !== undefined);
+  assert.equal(nodeText(balance), "≈ 0.30"); assert.equal(balance?.props["data-balance-asset"], undefined);
+  assert.ok(findNode(root, node => node.props["data-native-stroops"] === "15000000"));
+  const line = findNode(root, node => node.props["data-home-usdc"] !== undefined);
+  assert.equal(line?.props["data-home-usdc"], "1000000000");
+  assert.equal(nodeText(line), "Also 100.00 USDC");
+  assert.equal(line?.props["aria-label"], undefined, "its own words name it for a screen reader");
+  assert.equal(findNode(root, node => node.props["aria-label"] === "Price details"), undefined);
+  (line!.props.onClick as () => void)();
+  root = h.render();
+  const sheet = findNode(root, node => node.props.title === "Prices");
+  assert.match(nodeText(sheet), /The USDC this wallet holds is shown exactly/);
+  assert.doesNotMatch(nodeText(sheet), /This wallet holds Testnet XLM, not USDC|Network fee balance/);
+  // Any amount above zero is shown, a sub-cent one too; the card keeps Send and Withdraw for an XLM wallet with XLM.
+  const dust = renderInteractive({ ...data, wallet: { ...data.wallet, usdcUnits: "1" } }, { prices: quote() }).render();
+  assert.equal(nodeText(findNode(dust, node => node.props["data-home-usdc"] !== undefined)), "Also < 0.01 USDC");
+  const html = render(data, code, { prices: quote() });
+  assert.match(html, /<a href="\/send" class="action"/); assert.match(html, /<a href="\/withdraw" class="action"/);
+  for (const locale of ["tl", "id", "vi"] as const) assert.notEqual(entryCopy(locale, "Also {amount} USDC"), "Also {amount} USDC", locale);
+});
+
+test("a USDC wallet shows exact USDC first, the network-fee XLM under it, and the same two rows as the XLM card", () => {
+  const h = renderInteractive(usdcWallet(), { prices: quote() });
+  let root = h.render();
+  const balance = findNode(root, node => node.props["data-home-balance"] !== undefined);
+  assert.equal(nodeText(balance), "100.00", "exact: no \"≈\" and no \"$\" beside the USDC chip");
+  assert.equal(balance?.props["data-balance-asset"], "USDC"); assert.equal(balance?.props["data-balance-currency"], "USDC");
+  assert.ok(findNode(root, node => node.props["data-usdc-units"] === "1000000000"));
+  assert.equal(findNode(root, node => node.props["data-native-stroops"] !== undefined), undefined);
+  const fee = findNode(root, node => node.props["data-home-fee-line"] !== undefined);
+  assert.equal(fee?.props["data-home-fee-line"], "99985000000");
+  assert.equal(nodeText(fee), "9,998.50 XLM for network fees");
+  assert.equal(fee?.props["data-fee-low"], undefined);
+  (fee!.props.onClick as () => void)();
+  root = h.render();
+  const sheet = findNode(root, node => node.props.title === "Prices");
+  assert.match(nodeText(sheet), /Network fee balance9,998\.50 XLM/);
+  assert.match(nodeText(sheet), /Your balance is Circle-issued Testnet USDC, shown exactly/);
+  assert.doesNotMatch(nodeText(sheet), /This wallet holds Testnet XLM, not USDC/);
+});
+
+test("a USDC wallet's figure in PHP, IDR and VND is the USDC quote's estimate, and XLM is an estimate at both quotes", () => {
+  const prices = quote();
+  for (const [currency, locale] of [["PHP", "tl"], ["IDR", "id"], ["VND", "vi"]] as const) {
+    const root = renderInteractive(usdcWallet(), { prices, storage: new Map([["salapi_home_balance_currency.v1", currency]]) }).render();
+    assert.equal(nodeText(findNode(root, node => node.props["data-home-balance"] !== undefined)), usdcMoney.formatUsdcLocal(1_000_000_000n, prices, locale));
+    // Out of USDC, the second line is the exact USDC.
+    assert.equal(nodeText(findNode(root, node => node.props["data-home-fee-line"] !== undefined)), "100.00 USDC");
+  }
+  assert.equal(usdcMoney.formatUsdcLocal(1_000_000_000n, prices, "tl"), "≈ ₱5,598.88");
+  const xlm = renderInteractive(usdcWallet(), { prices, storage: new Map([["salapi_home_balance_currency.v1", "XLM"]]) }).render();
+  // 100 USDC × $0.9998 ÷ $0.20 per XLM = 499.90 XLM.
+  assert.equal(nodeText(findNode(xlm, node => node.props["data-home-balance"] !== undefined)), "≈ 499.90");
+  // No quote: the estimate says so; the exact USDC never waits for a quote.
+  const noQuote = renderInteractive(usdcWallet(), { storage: new Map([["salapi_home_balance_currency.v1", "PHP"]]) }).render();
+  assert.equal(nodeText(findNode(noQuote, node => node.props["data-home-balance"] !== undefined)), "Market price unavailable");
+  assert.equal(nodeText(findNode(renderInteractive(usdcWallet()).render(), node => node.props["data-home-balance"] !== undefined)), "100.00");
+});
+
+test("a USDC wallet warns below 1 XLM for network fees, says when that figure is unread, and is empty at 0 USDC", () => {
+  const low = renderInteractive(usdcWallet("1000000000", "4200000"), { prices: quote() }).render();
+  const lowLine = findNode(low, node => node.props["data-home-fee-line"] !== undefined);
+  assert.equal(nodeText(lowLine), "Low: 0.42 XLM for network fees"); assert.equal(lowLine?.props["data-fee-low"], true);
+  // The warning wins over the exact USDC in another currency: it is the one thing to act on.
+  const lowPhp = renderInteractive(usdcWallet("1000000000", "4200000"), { prices: quote(), storage: new Map([["salapi_home_balance_currency.v1", "PHP"]]) }).render();
+  assert.equal(nodeText(findNode(lowPhp, node => node.props["data-home-fee-line"] !== undefined)), "Low: 0.42 XLM for network fees");
+  const exactlyOne = renderInteractive(usdcWallet("1000000000", "10000000")).render();
+  assert.equal(findNode(exactlyOne, node => node.props["data-home-fee-line"] !== undefined)?.props["data-fee-low"], undefined);
+  const unread = renderInteractive(usdcWallet("1000000000", null)).render();
+  assert.equal(nodeText(findNode(unread, node => node.props["data-home-fee-line"] !== undefined)), "Network fee balance unavailable");
+  // 0 USDC (before the grant lands): the empty caption, and Send and Withdraw are off, as for an empty XLM wallet.
+  const empty = render(usdcWallet("0"), code, { prices: quote() });
+  assert.match(empty, /Add money to send or withdraw\./);
+  assert.match(empty, /<button type="button" class="action" aria-label="Withdraw" disabled="">/);
+  assert.match(empty, /<button type="button" class="action" aria-label="Send" disabled="">/);
+  assert.match(empty, /data-balance-asset="USDC"[^>]*>0\.00</);
+  // A USDC line the server could not read is unavailable, never a made-up zero or the XLM figure.
+  const missing = render(usdcWallet(null), code, { prices: quote() });
+  assert.match(missing, /Your wallet balance is unavailable\./);
+  assert.doesNotMatch(missing, /data-home-balance/);
+  for (const locale of ["tl", "id", "vi"] as const) for (const phrase of ["{amount} XLM for network fees", "Low: {amount} XLM for network fees",
+    "Network fee balance unavailable", "Network fee balance"] as const) assert.notEqual(entryCopy(locale, phrase), phrase, `${locale}: ${phrase}`);
+});
+
+test("[C25] a guest never sees a USDC figure; while USDC rolls out the pill offers 100 Testnet USDC for signing in", () => {
+  // Even a guest DTO carrying USDC fields (it never does: the server leaves them out for the demo signer) draws none.
+  const guest = { ...usdcWallet(), guest: true, handle: null };
+  for (const locale of ["en", "tl", "id", "vi"] as const) {
+    const off = render(guest, code, { locale });
+    assert.match(off, new RegExp(`<a href="/signin\\?next=%2Fapp">${homeCopy(locale, "Sign in with Google")}</a>`));
+    const rolling = render({ ...guest, usdcSignInGrant: true }, code, { locale });
+    const pill = `<a href="/signin?next=%2Fapp" data-usdc-grant="true">${entryCopy(locale, "Sign in to get 100 Testnet USDC")}</a>`;
+    assert.ok(rolling.includes(pill), `${locale}: ${rolling.match(/<a href="\/signin\?next=%2Fapp"[^]*?<\/a>/)?.[0]}`);
+    for (const html of [off, rolling]) {
+      assert.match(html, new RegExp(`<strong>${homeCopy(locale, "Guest account")}</strong>`));
+      assert.doesNotMatch(html, /data-home-balance|data-usdc-units|data-home-fee-line|data-home-usdc|100\.00|9,998\.50/);
+    }
+    if (locale !== "en") assert.notEqual(entryCopy(locale, "Sign in to get 100 Testnet USDC"), "Sign in to get 100 Testnet USDC");
+  }
+  // A signed-in Home never shows the guest offer, flag or not.
+  assert.doesNotMatch(render({ ...liveData(), usdcSignInGrant: true }), /Sign in to get 100 Testnet USDC|data-usdc-grant/);
 });

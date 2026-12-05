@@ -25,6 +25,7 @@ function LiveHome() {
   const guest = photo.code === "unauthenticated" || (!supabaseConfigured() && photo.status === "ready" && !photo.profile);
   const [wallet, setWallet] = useState<PrototypeHomeLiveData["wallet"]>(null);
   const [handle, setHandle] = useState<string | null>(null);
+  const [usdcSignInGrant, setUsdcSignInGrant] = useState(false);
   const [walletError, setWalletError] = useState("");
   const [vaultFigure, setVaultFigure] = useState<HomeVaultFigure | null>(null);
   const [vaultLoading, setVaultLoading] = useState(true);
@@ -43,9 +44,10 @@ function LiveHome() {
     const request = ++walletRequest.current;
     setWalletError("");
     try {
-      const { wallet: state, handle: name } = await homeWalletOverview();
+      const { wallet: state, handle: name, usdcSignInGrant: grant } = await homeWalletOverview();
       if (request !== walletRequest.current) return;
       setHandle(name);
+      setUsdcSignInGrant(grant === true);
       try { setWallet(requireWalletState(state)); }
       catch { setWalletError("Your wallet balance is unavailable."); }
     } catch {
@@ -125,6 +127,7 @@ function LiveHome() {
     vaultLoading,
     catalog,
     recentDonations: recent?.catalog === catalog ? recent.donations : null,
+    usdcSignInGrant,
     onRetryWallet: () => { void loadWallet(); },
     onRetryCatalog: () => { void loadCatalog(); },
   }} />;

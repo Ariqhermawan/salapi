@@ -1,5 +1,5 @@
-import { readFileSync } from "node:fs";
-import { test, expect, type Page } from "@playwright/test";
+import { existsSync, readFileSync } from "node:fs";
+import { test, expect, type Locator, type Page } from "@playwright/test";
 import { mockHomeCauses } from "./helpers/home-campaigns";
 
 const fixtureWallet = {
@@ -8,6 +8,10 @@ const fixtureWallet = {
   pesoLabel: "Isolated legacy nominal",
   nativeStroops: "100000000000",
 };
+// USDC on Home (PR-12): a USDC user's wallet state (preview owner, or anyone in `default`), and an XLM-first wallet
+// that also holds USDC ([C10]), exactly as walletState sends them.
+const usdcWallet = { ...fixtureWallet, asset: "USDC", usdcUnits: "1000000000", xlmAvailableStroops: "99985000000" };
+const heldUsdcWallet = { ...fixtureWallet, usdcUnits: "1000000000" };
 
 function quote(now: number, price = 0.25, status: "fresh" | "stale" = "fresh", ageMs = 0) {
   const updatedAt = Math.floor((now - ageMs) / 1000);
@@ -22,10 +26,11 @@ function quote(now: number, price = 0.25, status: "fresh" | "stale" = "fresh", a
   };
 }
 
-async function setup(page: Page, priceBody: () => object) {
-  const manifest = JSON.parse(readFileSync(".next/server/server-reference-manifest.json", "utf8"));
+async function setup(page: Page, priceBody: () => object, wallet: object = fixtureWallet) {
+  const manifestPath = [".next/server/server-reference-manifest.json", ".next/dev/server/server-reference-manifest.json"].find(file => existsSync(file))!;
+  const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
   const names = new Map(Object.entries(manifest.node as Record<string, { exportedName: string }>).map(([id, value]) => [id, value.exportedName]));
-  expect([...names.values()]).toContain("walletState");
+  expect([...names.values()]).toContain("homeWalletOverview");
   const calls = { quotes: 0, walletFailuresVerified: 0, forbidden: [] as string[] };
   const errors: string[] = [];
   page.on("pageerror", error => errors.push(error.message));
@@ -40,14 +45,16 @@ async function setup(page: Page, priceBody: () => object) {
     }
     if (!new Set(["POST", "PUT", "PATCH", "DELETE"]).has(request.method())) return route.continue();
     const name = names.get(request.headers()["next-action"]);
-    if (name === "walletState") {
+    // Home reads its wallet through homeWalletOverview (walletState and @username in one action); either way only the
+    // isolated server's honest failure is replaced, so no real wallet is ever read or shown.
+    if (name === "walletState" || name === "homeWalletOverview") {
       const response = await route.fetch();
       expect(response.ok()).toBe(true);
       const body = await response.text();
       const failure = '{"ok":false,"error":"Your wallet balance is unavailable."}';
       expect(body).toContain(failure);
       calls.walletFailuresVerified++;
-      return route.fulfill({ response, body: body.replace(failure, JSON.stringify({ ...fixtureWallet, nativeStroops: fixtureWallet.nativeStroops })) });
+      return route.fulfill({ response, body: body.replace(failure, JSON.stringify(wallet)) });
     }
     if (name === "myHandle" || name === "disasterV4State") return route.continue();
     calls.forbidden.push(name ?? `${request.method()} ${url.pathname}`);
@@ -56,7 +63,7 @@ async function setup(page: Page, priceBody: () => object) {
   return { calls, errors };
 }
 
-async function openHome(page: Page) {
+async function openHome(page: Page, { estimateLine = true }: { estimateLine?: boolean } = {}) {
   await page.goto("/", { waitUntil: "domcontentloaded" });
   await expect(page).toHaveURL(/\/$/);
   await expect(page.locator('[data-testid="home-dashboard"]')).toBeVisible();
@@ -71,8 +78,23 @@ async function openHome(page: Page) {
   await expect(estimate).toHaveCount(1);
   await expect(estimate).toHaveAttribute("aria-live", "polite");
   const priceDetails = wallet.locator('button[aria-label="Price details"]');
-  await expect(priceDetails).toHaveCount(1);
+  await expect(priceDetails).toHaveCount(estimateLine ? 1 : 0);
   return { wallet, estimate, priceDetails };
+}
+
+/** The four rows of the card stay inside it, and nothing scrolls sideways (PR-12's lines are one line each). */
+async function expectCardFits(page: Page, wallet: Locator) {
+  const box = await wallet.boundingBox();
+  expect(box).not.toBeNull();
+  for (const line of await wallet.locator("strong, a, button, p").all()) {
+    const inner = await line.boundingBox();
+    if (!inner) continue;
+    expect(inner.x).toBeGreaterThanOrEqual(box!.x - 1);
+    expect(inner.x + inner.width).toBeLessThanOrEqual(box!.x + box!.width + 1);
+    expect(inner.y + inner.height).toBeLessThanOrEqual(box!.y + box!.height + 1);
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+  return box!.height;
 }
 
 function localOnly(baseURL: string | undefined) {
@@ -89,7 +111,7 @@ test.describe("CoinGecko wallet estimates, isolated browser QA", () => {
     const { estimate, priceDetails } = await openHome(page);
     await expect(priceDetails).toHaveAttribute("data-price-status", "fresh");
     await expect(estimate).toHaveText("≈ 2,500.50");
-    await expect(priceDetails).toContainText("10000 XLM");
+    await expect(priceDetails).toContainText("10,000.00 XLM");
     await priceDetails.click();
     const prices = page.getByRole("dialog", { name: "Prices", exact: true });
     await expect(prices).toBeVisible();
@@ -142,7 +164,7 @@ test.describe("CoinGecko wallet estimates, isolated browser QA", () => {
     await expect(priceDetails).toHaveAttribute("data-price-status", "unavailable");
     await expect(estimate).toHaveText("Market price unavailable");
     await expect(estimate).not.toContainText("$0");
-    await expect(priceDetails).toContainText("10000 XLM");
+    await expect(priceDetails).toContainText("10,000.00 XLM");
     expect(fixture.calls.forbidden).toEqual([]);
     expect(fixture.errors).toEqual([]);
   });
@@ -183,4 +205,90 @@ test.describe("CoinGecko wallet estimates, isolated browser QA", () => {
       await expect(wallet.locator("[data-native-stroops]")).toBeVisible();
     });
   }
+});
+
+test.describe("USDC on Home (PR-12), isolated browser QA", () => {
+  test.beforeEach(({ baseURL }) => localOnly(baseURL));
+
+  test("a USDC wallet shows exact USDC first, the network-fee XLM under it, and estimates only in other currencies", async ({ page }) => {
+    await page.setViewportSize({ width: 393, height: 852 });
+    const fixture = await setup(page, () => quote(Date.now()), usdcWallet);
+    const { wallet, estimate } = await openHome(page, { estimateLine: false });
+    await expect(estimate).toHaveText("100.00");
+    await expect(estimate).toHaveAttribute("data-balance-asset", "USDC");
+    const fee = wallet.locator("[data-home-fee-line]");
+    await expect(fee).toHaveText("9,998.50 XLM for network fees");
+    await fee.click();
+    const prices = page.getByRole("dialog", { name: "Prices", exact: true });
+    await expect(prices).toContainText("Network fee balance");
+    await expect(prices).toContainText("9,998.50 XLM");
+    await expect(prices).toContainText("Your balance is Circle-issued Testnet USDC, shown exactly.");
+    await page.keyboard.press("Escape");
+    await wallet.getByRole("button", { name: "Balance shown in USDC. Change", exact: true }).click();
+    await page.getByRole("radio", { name: /PHP · Philippine Peso/ }).click();
+    // 100 USDC × ₱55.9888 per USDC: an estimate, so marked ≈; the exact USDC moves to the second line.
+    await expect(estimate).toHaveText("≈ ₱5,598.88");
+    await expect(fee).toHaveText("100.00 USDC");
+    await expectCardFits(page, wallet);
+    expect(fixture.calls.walletFailuresVerified).toBe(1);
+    expect(fixture.calls.forbidden).toEqual([]);
+    expect(fixture.errors).toEqual([]);
+  });
+
+  test("[C10] an XLM wallet that also holds USDC keeps its XLM figure and shows the USDC exactly under it", async ({ page }) => {
+    await page.setViewportSize({ width: 393, height: 852 });
+    const fixture = await setup(page, () => quote(Date.now()), heldUsdcWallet);
+    const { wallet, estimate } = await openHome(page, { estimateLine: false });
+    await expect(estimate).toHaveText("≈ 2,500.50");
+    await expect(wallet.locator("[data-native-stroops]")).toBeVisible();
+    await expect(wallet.locator("[data-home-usdc]")).toHaveText("Also 100.00 USDC");
+    await expectCardFits(page, wallet);
+    expect(fixture.calls.forbidden).toEqual([]);
+    expect(fixture.errors).toEqual([]);
+  });
+});
+
+test.describe("Guest wallet card under the USDC rollout ([C25]), isolated browser QA", () => {
+  test.beforeEach(({ baseURL }) => localOnly(baseURL));
+
+  /** Home as a guest, once its one wallet action (homeWalletOverview) has answered: the pill can change only then. */
+  async function guestCard(page: Page) {
+    await mockHomeCauses(page, []);
+    const answered = page.waitForResponse(response => response.request().method() === "POST"
+      && Boolean(response.request().headers()["next-action"]) && new URL(response.url()).pathname === "/", { timeout: 45_000 });
+    await page.goto("/", { waitUntil: "domcontentloaded" });
+    await answered;
+    const wallet = page.getByRole("region", { name: "Your Testnet wallet", exact: true });
+    await expect(wallet).toBeVisible();
+    // A guest card, or a signed-in card (a figure, its loading state or an unavailable state): a guest card only here.
+    await expect(wallet.getByText("Guest account", { exact: true }).or(wallet.locator("[data-home-balance], [role='status']")).first()).toBeVisible();
+    if (await wallet.getByText("Guest account", { exact: true }).count() === 0) test.skip(true, "A signed-in browser has no guest card.");
+    return wallet;
+  }
+
+  test("off: the guest card offers Sign in with Google and shows no USDC figure", async ({ page }) => {
+    await page.setViewportSize({ width: 393, height: 852 });
+    const wallet = await guestCard(page);
+    await expect(wallet.getByRole("link", { name: "Sign in with Google", exact: true })).toHaveAttribute("href", "/signin?next=%2Fapp");
+    await expect(wallet).not.toContainText("100 Testnet USDC");
+    await expect(wallet.locator("[data-home-balance], [data-usdc-units], [data-home-usdc], [data-home-fee-line], [data-usdc-grant]")).toHaveCount(0);
+  });
+
+  test("while USDC rolls out, the same pill offers 100 Testnet USDC, and the card keeps its height", async ({ page, context, baseURL }) => {
+    for (const viewport of [{ width: 393, height: 852 }, { width: 320, height: 568 }]) {
+      await page.setViewportSize(viewport);
+      await context.clearCookies({ name: "salapi_e2e_phase" });
+      const off = await guestCard(page);
+      await expect(off.getByRole("link", { name: "Sign in with Google", exact: true })).toBeVisible();
+      const offHeight = await expectCardFits(page, off);
+      await context.addCookies([{ name: "salapi_e2e_phase", value: "default", url: baseURL! }]);
+      const rolling = await guestCard(page);
+      const pill = rolling.getByRole("link", { name: "Sign in to get 100 Testnet USDC", exact: true });
+      await expect(pill).toHaveAttribute("href", "/signin?next=%2Fapp");
+      await expect(pill).toHaveAttribute("data-usdc-grant", "true");
+      await expect(rolling.getByText("Guest account", { exact: true })).toBeVisible();
+      await expect(rolling.locator("[data-home-balance], [data-usdc-units], [data-home-usdc], [data-home-fee-line]")).toHaveCount(0);
+      expect(await expectCardFits(page, rolling)).toBeCloseTo(offHeight, 0);
+    }
+  });
 });

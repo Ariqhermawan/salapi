@@ -17,9 +17,11 @@ const generated = Keypair.fromRawEd25519Seed(Buffer.alloc(32, 2));
 const winner = Keypair.fromRawEd25519Seed(Buffer.alloc(32, 3));
 type Signer = { publicKey: string; secret: string; demo: boolean };
 type Row = { public_key: string; secret_cipher: string };
+type Snapshot = { publicKey: string; nativeBalance: bigint; ownerId: string | null; account: Record<string, unknown> | null };
 type WalletApi = { getSigner(): Promise<Signer>; prepareAuthenticatedWallet(): Promise<Signer>; getAuthenticatedSigner(): Promise<Signer>;
-  walletBalanceSnapshot(): Promise<{ publicKey: string; nativeBalance: bigint }> };
-type ReadinessApi = { ensureTestnetAccount(address: string): Promise<bigint>; getTestnetNativeBalance(address: string): Promise<bigint> };
+  walletBalanceSnapshot(): Promise<Snapshot> };
+type ReadinessApi = { ensureTestnetAccount(address: string): Promise<bigint>; getTestnetNativeBalance(address: string): Promise<bigint>;
+  ensureTestnetAccountRead(address: string): Promise<{ nativeStroops: bigint; account: Record<string, unknown> }> };
 type FixtureResponse = Response | Error | "hang";
 
 function compile(path: string) {
@@ -40,6 +42,18 @@ function load<T>(path: string, dependencies: Record<string, unknown>, globals: R
 }
 function account(address = saved.publicKey(), balance = "100.0000000") {
   return new Response(JSON.stringify({ account_id: address, balances: [{ asset_type: "native", balance }] }), { status: 200 });
+}
+const USDC_ISSUER = "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5";
+/** The account JSON Horizon returns with a Circle USDC trustline (`usdc` null: no line), as one read answers it. */
+function accountJson(address = saved.publicKey(), usdc: Record<string, unknown> | null = { balance: "0.0000000" }, native = "100.0000000") {
+  return { account_id: address, subentry_count: usdc ? 1 : 0, num_sponsoring: 0, num_sponsored: 0, balances: [
+    ...(usdc ? [{ asset_type: "credit_alphanum4", asset_code: "USDC", asset_issuer: USDC_ISSUER, limit: "922337203685.4775807",
+      buying_liabilities: "0.0000000", selling_liabilities: "0.0000000", is_authorized: true, ...usdc }] : []),
+    { asset_type: "native", balance: native, buying_liabilities: "0.0000000", selling_liabilities: "0.0000000" },
+  ] };
+}
+function trustlined(address = saved.publicKey(), usdc: Record<string, unknown> | null = { balance: "0.0000000" }, native = "100.0000000") {
+  return new Response(JSON.stringify(accountJson(address, usdc, native)), { status: 200 });
 }
 function http(status: number) { return new Response("{}", { status }); }
 
@@ -120,6 +134,20 @@ test("existing Testnet accounts, including actual zero/low balance, never call F
     assert.equal(await fixture.readiness.ensureTestnetAccount(saved.publicKey()), money.nativeBalanceToStroops(balance));
     assert.equal(fixture.calls.length, 1); assert.equal(fixture.clears, 1); assert.deepEqual(fixture.deadlines, [4000]);
   }
+});
+
+test("has-trustline readiness: an account with a Circle USDC line is ready on one read, its native balance unchanged", async () => {
+  for (const usdc of [{ balance: "0.0000000" }, { balance: "100.0000000" }, { balance: "5.0000000", is_authorized: false }]) {
+    const fixture = network([trustlined(saved.publicKey(), usdc, "9999.5000000")]);
+    assert.equal(await fixture.readiness.ensureTestnetAccount(saved.publicKey()), 99_995_000_000n);
+    assert.equal(fixture.calls.length, 1); assert.equal(fixture.faucetCalls().length, 0);
+  }
+  // The read variant hands back that same answer's account JSON, so Home's USDC line needs no second read (PR-12).
+  const fixture = network([trustlined(saved.publicKey(), { balance: "12.5000000" })]);
+  const read = await fixture.readiness.ensureTestnetAccountRead(saved.publicKey());
+  assert.equal(read.nativeStroops, 1_000_000_000n);
+  assert.deepEqual(JSON.parse(JSON.stringify(read.account)), accountJson(saved.publicKey(), { balance: "12.5000000" }));
+  assert.equal(fixture.calls.length, 1); assert.equal(fixture.faucetCalls().length, 0);
 });
 
 test("only explicit Horizon404 permits funding, then readiness is confirmed on the same address", async () => {
@@ -408,7 +436,11 @@ test("wallet balance snapshot reuses canonical readiness with exactly one Horizo
   const fixture = walletFixture({ responses: [account(saved.publicKey(), "123.4567890")] });
   const result = await fixture.api.walletBalanceSnapshot();
   assert.equal(result.publicKey, saved.publicKey()); assert.equal(result.nativeBalance, 1_234_567_890n);
-  assert.deepEqual(Object.keys(result).sort(), ["nativeBalance", "publicKey"]);
+  // The owner and the public account JSON of that same read (PR-12), never a secret or a cipher.
+  assert.deepEqual(Object.keys(result).sort(), ["account", "nativeBalance", "ownerId", "publicKey"]);
+  assert.equal(result.ownerId, "verified-owner");
+  assert.deepEqual(JSON.parse(JSON.stringify(result.account)), { account_id: saved.publicKey(), balances: [{ asset_type: "native", balance: "123.4567890" }] });
+  assert.doesNotMatch(JSON.stringify(result.account), /secret|cipher|S[A-Z2-7]{55}/);
   assert.equal(fixture.net.calls.length, 1); assert.equal(fixture.net.remaining, 0);
   assert.equal(fixture.calls.mints, 0); assert.equal(fixture.calls.upserts, 0); assert.equal(fixture.calls.demos, 0);
 });
@@ -417,6 +449,8 @@ test("confirmed guest balance uses one Horizon read without provisioning a walle
   const fixture = walletFixture({ user: null, demoPublicKey: saved.publicKey(), responses: [account(saved.publicKey(), "0.0000001")] });
   const result = await fixture.api.walletBalanceSnapshot();
   assert.equal(result.publicKey, saved.publicKey()); assert.equal(result.nativeBalance, 1n);
+  // [C25] The demo signer is nobody's wallet: no owner and no account JSON, so no USDC figure can come from it.
+  assert.equal(result.ownerId, null); assert.equal(result.account, null);
   assert.equal(fixture.net.calls.length, 1); assert.equal(fixture.calls.demos, 1);
   assert.equal(fixture.calls.reads, 0); assert.equal(fixture.calls.mints, 0); assert.equal(fixture.calls.upserts, 0);
 });
@@ -461,11 +495,35 @@ test("custody read/save/key mismatches stop before network readiness", async () 
   }
 });
 
-type WalletState = { address: string; pesos: number; pesoLabel: string; nativeStroops?: string } | { ok: false; error: string };
+type WalletState = { address: string; pesos: number; pesoLabel: string; nativeStroops?: string;
+  asset?: "USDC"; usdcUnits?: string; xlmAvailableStroops?: string } | { ok: false; error: string };
+
+/**
+ * Home's USDC fields (lib/server/homeUsdcBalance.ts), the real module over the real rollout switch and the real Circle
+ * USDC line parser. Only the latest-ledger read (base reserve) is a counted stand-in; it may only run for a USDC user.
+ */
+function homeUsdcModule(options: { env?: Record<string, string>; harnessPhase?: "default" | null; fees?: "fail" }, calls: { fees: number; harness: number }) {
+  const rollout = load("../lib/server/usdcRollout.ts", { "server-only": {} }, { process: { env: options.env ?? {} } });
+  const usdcWallet = load<Record<string, unknown>>("../lib/server/usdcWallet.ts", {
+    "server-only": {}, "@stellar/stellar-sdk": stellarSdk, "@/lib/money": money,
+    "@/lib/usdc": load("../lib/usdc.ts", { "./wallet-activity": { USDC_TESTNET_ISSUER: USDC_ISSUER, USDC_TESTNET_SAC: "isolated-sac" } }),
+  });
+  return load("../lib/server/homeUsdcBalance.ts", {
+    "server-only": {}, "@/lib/available-balance": load("../lib/available-balance.ts", { "./money": money }),
+    "@/lib/server/e2eHarness": { harnessRolloutPhase: async () => { calls.harness++; return options.harnessPhase ?? null; } },
+    "@/lib/server/usdcRollout": rollout,
+    "@/lib/server/usdcWallet": { ...usdcWallet, readTestnetFeeParameters: async () => {
+      calls.fees++; if (options.fees === "fail") throw new Error("Isolated ledger outage");
+      return { baseReserveStroops: 5_000_000n, baseFeeStroops: 100n };
+    } },
+  });
+}
+
 function walletStateFixture(options: { wallet?: ReturnType<typeof walletFixture>; preview?: boolean;
-  signerError?: Error; balanceError?: Error; formatError?: Error; balance?: bigint } = {}) {
+  signerError?: Error; balanceError?: Error; formatError?: Error; balance?: bigint;
+  env?: Record<string, string>; harnessPhase?: "default" | null; fees?: "fail" } = {}) {
   const previewWallet = { address: "isolated-preview", pesos: 500, pesoLabel: "₱500", handle: "preview" };
-  const calls = { signers: 0, balances: 0, submissions: 0, db: 0 };
+  const calls = { signers: 0, balances: 0, submissions: 0, db: 0, fees: 0, harness: 0 };
   function prohibited() { calls.submissions++; throw new Error("No unrelated action, signer transaction or DB write is authorized"); }
   const api = load<{ walletState(): Promise<WalletState>;
     topUpSandbox(): Promise<{ nativeStroops: string }>;
@@ -504,6 +562,7 @@ function walletStateFixture(options: { wallet?: ReturnType<typeof walletFixture>
     "@/lib/server/accountSpending": { readAccountSpending: async () => { throw new Error("Unexpected spending read in wallet readiness action"); } },
     // USDC Send (app/actions.ts, PR-11) loads these; nothing here sends.
     "@/lib/usdc-spend-check": {}, "@/lib/send-asset": {}, "@/lib/server/usdcSend": {}, "@/lib/server/organizerTips": {},
+    "@/lib/server/homeUsdcBalance": homeUsdcModule(options, calls),
     "@/lib/server/walletUsernameCache": { cacheVerifiedWalletUsername: async () => {} },
     "@stellar/stellar-sdk": { StrKey }, "@/lib/server/arisanAuthorization": { authenticatedArisanWallet: prohibited },
   });
@@ -513,7 +572,7 @@ function walletStateFixture(options: { wallet?: ReturnType<typeof walletFixture>
 test("actual walletState action keeps preview shape and performs no signer, balance or submission work", async () => {
   const fixture = walletStateFixture({ preview: true });
   assert.equal(await fixture.api.walletState(), fixture.previewWallet);
-  assert.deepEqual(fixture.calls, { signers: 0, balances: 0, submissions: 0, db: 0 });
+  assert.deepEqual(fixture.calls, { signers: 0, balances: 0, submissions: 0, db: 0, fees: 0, harness: 0 });
 });
 
 test("actual walletState action preserves canonical successful zero balance and exposes exact raw stroops", async () => {
@@ -560,4 +619,86 @@ test("actual walletState readiness failure is a structured retry state, never a 
     assert.equal(fixture.calls.balances, 0); assert.equal(fixture.calls.submissions, 0);
     assert.equal(wallet.calls.mints, 0); assert.equal(wallet.calls.upserts, 0);
   }
+});
+
+// ── Home's USDC (USDC migration PR-12) ────────────────────────────────────────────────────────────────────────────
+const PREVIEW_OWNER = { SALAPI_USDC_ROLLOUT: "preview", SALAPI_USDC_ROLLOUT_OWNERS: "verified-owner" };
+const json = (value: unknown) => JSON.parse(JSON.stringify(value));
+
+test("off: a wallet with no USDC (no line, or a line at zero) gets the exact DTO as before, from one Horizon read", async () => {
+  for (const usdc of [null, { balance: "0.0000000" }]) for (const env of [{}, { SALAPI_USDC_ROLLOUT: "off" }, { SALAPI_USDC_ROLLOUT: "nonsense" }] as Record<string, string>[]) {
+    const wallet = walletFixture({ responses: [trustlined(saved.publicKey(), usdc, "10000.0000000")] });
+    const fixture = walletStateFixture({ wallet, env });
+    assert.deepEqual(json(await fixture.api.walletState()),
+      { address: saved.publicKey(), pesos: 65000, pesoLabel: "₱65000", nativeStroops: "100000000000" });
+    assert.equal(wallet.net.calls.length, 1, "no request beyond the readiness read");
+    assert.equal(fixture.calls.fees, 0, "no ledger read on the off path");
+  }
+});
+
+test("[C10] off: a wallet that holds USDC gets usdcUnits from the same Horizon read, and nothing that makes it USDC-first", async () => {
+  for (const env of [{}, { SALAPI_USDC_ROLLOUT: "preview", SALAPI_USDC_ROLLOUT_OWNERS: "someone-else" }] as Record<string, string>[]) {
+    const wallet = walletFixture({ responses: [trustlined(saved.publicKey(), { balance: "100.0000000" })] });
+    const fixture = walletStateFixture({ wallet, env });
+    const result = json(await fixture.api.walletState());
+    assert.equal(result.usdcUnits, "1000000000"); assert.equal(result.nativeStroops, "1000000000");
+    assert.equal("asset" in result, false); assert.equal("xlmAvailableStroops" in result, false);
+    assert.equal(wallet.net.calls.length, 1); assert.equal(fixture.calls.fees, 0);
+  }
+  // A sub-cent holding still counts as held; a line Circle has not authorized has nothing spendable to show.
+  const dust = walletFixture({ responses: [trustlined(saved.publicKey(), { balance: "0.0000001" })] });
+  assert.equal(json(await walletStateFixture({ wallet: dust }).api.walletState()).usdcUnits, "1");
+  const frozen = walletFixture({ responses: [trustlined(saved.publicKey(), { balance: "5.0000000", is_authorized: false })] });
+  assert.equal("usdcUnits" in json(await walletStateFixture({ wallet: frozen }).api.walletState()), false);
+});
+
+test("a USDC user (preview owner, or anyone in default) gets USDC first and the XLM available for network fees", async () => {
+  for (const options of [{ env: PREVIEW_OWNER }, { env: { SALAPI_USDC_ROLLOUT: "default" } }, { harnessPhase: "default" as const }]) {
+    const wallet = walletFixture({ responses: [trustlined(saved.publicKey(), { balance: "100.0000000" }, "10000.0000000")] });
+    const fixture = walletStateFixture({ wallet, ...options });
+    const result = json(await fixture.api.walletState());
+    assert.equal(result.asset, "USDC"); assert.equal(result.usdcUnits, "1000000000");
+    // 10,000 XLM less the reserve: (2 + 1 trustline subentry) × 0.5 XLM.
+    assert.equal(result.xlmAvailableStroops, "99985000000");
+    assert.equal(result.nativeStroops, "100000000000");
+    assert.equal(wallet.net.calls.length, 1); assert.equal(fixture.calls.fees, 1, "one ledger read, only for a USDC user");
+  }
+  // No line yet (before the grant): USDC first at zero. An unreadable ledger leaves the XLM figure out, never a guess.
+  const fresh = walletFixture({ responses: [trustlined(saved.publicKey(), null)] });
+  const result = json(await walletStateFixture({ wallet: fresh, env: PREVIEW_OWNER, fees: "fail" }).api.walletState());
+  assert.equal(result.asset, "USDC"); assert.equal(result.usdcUnits, "0"); assert.equal("xlmAvailableStroops" in result, false);
+  // A USDC line Horizon reports malformed is left out (Home shows the balance as unavailable), not read as zero.
+  const broken = walletFixture({ responses: [trustlined(saved.publicKey(), { balance: "not-a-number" })] });
+  const unreadable = json(await walletStateFixture({ wallet: broken, env: PREVIEW_OWNER }).api.walletState());
+  assert.equal(unreadable.asset, "USDC"); assert.equal("usdcUnits" in unreadable, false);
+  const offBroken = walletFixture({ responses: [trustlined(saved.publicKey(), { balance: "not-a-number" })] });
+  assert.deepEqual(Object.keys(json(await walletStateFixture({ wallet: offBroken }).api.walletState())).sort(), ["address", "nativeStroops", "pesoLabel", "pesos"]);
+});
+
+test("[C25] a guest on the demo signer never gets a USDC field, in any phase, whatever the demo account holds", async () => {
+  for (const options of [{}, { env: { SALAPI_USDC_ROLLOUT: "default" } }, { env: PREVIEW_OWNER }, { harnessPhase: "default" as const }]) {
+    const wallet = walletFixture({ user: null, demoPublicKey: saved.publicKey(), responses: [trustlined(saved.publicKey(), { balance: "250.0000000" })] });
+    const fixture = walletStateFixture({ wallet, ...options });
+    const result = json(await fixture.api.walletState());
+    assert.deepEqual(Object.keys(result).sort(), ["address", "nativeStroops", "pesoLabel", "pesos"]);
+    assert.equal(fixture.calls.fees, 0); assert.equal(wallet.calls.mints, 0); assert.equal(wallet.calls.upserts, 0);
+  }
+});
+
+test("[C25] Home's one wallet action flags the 100 Testnet USDC sign-in offer only while the phase is not off", async () => {
+  const run = async (phase: "off" | "preview" | "default" | Error) => {
+    const calls = { wallet: 0, handle: 0, phase: 0 };
+    const api = load<{ homeWalletOverview(): Promise<Record<string, unknown>> }>("../app/home-read-actions.ts", {
+      "./actions": { walletState: async () => { calls.wallet++; return { ok: false, error: "Your wallet balance is unavailable." }; },
+        myHandle: async () => { calls.handle++; return null; } },
+      "@/lib/server/homeUsdcBalance": { viewerUsdcPhase: async () => { calls.phase++; if (phase instanceof Error) throw phase; return phase; } },
+    });
+    return { result: json(await api.homeWalletOverview()), calls };
+  };
+  const off = await run("off");
+  // Off: the exact answer Home had before PR-12, from the same two reads.
+  assert.deepEqual(off.result, { wallet: { ok: false, error: "Your wallet balance is unavailable." }, handle: null });
+  assert.deepEqual(off.calls, { wallet: 1, handle: 1, phase: 1 });
+  for (const phase of ["preview", "default"] as const) assert.equal((await run(phase)).result.usdcSignInGrant, true);
+  assert.equal("usdcSignInGrant" in (await run(new Error("Isolated cookie failure"))).result, false);
 });

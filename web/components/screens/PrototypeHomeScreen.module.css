@@ -41,6 +41,11 @@
 .action, .round, .tile, .currency { transition:scale 150ms ease-out; }
 .action:active:not(:disabled), .round:active, .tile:active, .currency:active { scale:.96; }
 .priceLine:active { opacity:.7; }
+/* PR-12: the USDC card's network-fee line and an XLM card's held-USDC line ([C10]) stay on one line in every locale. */
+.priceLine[data-home-fee-line], .priceLine[data-home-usdc] { max-width:100%; }
+.priceLine[data-home-fee-line] > span, .priceLine[data-home-usdc] > span { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.priceLine[data-home-fee-line] > svg, .priceLine[data-home-usdc] > svg { flex:none; }
+.liveBalance [data-fee-low] { color:#ffe1ad; }
 .actions[data-locale]:not([data-locale="en"]) .action { font-size:12px; line-height:16px; }
 .action + .action::before { position:absolute; top:8px; bottom:8px; left:0; width:1px; background:var(--sl-line); content:""; }
 .action > span { display:grid; width:48px; height:48px; place-items:center; border-radius:50%; background:var(--sl-surface-alt); color:var(--sl-primary); }

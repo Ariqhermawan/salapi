@@ -8,7 +8,7 @@ import { Keypair, StrKey } from "@stellar/stellar-sdk";
 import { isAuthSessionMissingError } from "@supabase/supabase-js";
 import { isLocalPreview } from "@/lib/local-preview";
 import { demoPublic } from "@/lib/server/stellar";
-import { ensureTestnetAccount, getTestnetNativeBalance } from "@/lib/server/walletReadiness";
+import { ensureTestnetAccount, ensureTestnetAccountRead, getTestnetNativeBalance } from "@/lib/server/walletReadiness";
 import {
   supabaseConfigured,
   supabaseAdminConfigured,
@@ -72,9 +72,25 @@ async function walletOwner(authenticatedOnly: boolean, privileged = false): Prom
   return user.id;
 }
 
-async function resolveReadySigner(authenticatedOnly: boolean): Promise<{ signer: Signer; nativeBalance: bigint | null }> {
+type ReadySigner = {
+  signer: Signer;
+  nativeBalance: bigint | null;
+  /** The signed-in owner, or null for the shared demo signer. */
+  ownerId: string | null;
+  /** The account JSON of the readiness read, only when the caller asked for it (`withAccount`); never for the demo. */
+  account: Readonly<Record<string, unknown>> | null;
+};
+
+/** Readiness of the user's own wallet: one Horizon read, keeping its account JSON when `withAccount` asks for it. */
+async function readyBalance(publicKey: string, withAccount: boolean) {
+  if (!withAccount) return { nativeBalance: await ensureTestnetAccount(publicKey), account: null };
+  const read = await ensureTestnetAccountRead(publicKey);
+  return { nativeBalance: read.nativeStroops, account: read.account };
+}
+
+async function resolveReadySigner(authenticatedOnly: boolean, withAccount = false): Promise<ReadySigner> {
   const userId = await walletOwner(authenticatedOnly);
-  if (!userId) return { signer: demoSigner(), nativeBalance: null };
+  if (!userId) return { signer: demoSigner(), nativeBalance: null, ownerId: null, account: null };
   if (!supabaseAdminConfigured())
     throw new Error("Wallet service is unavailable. No transaction was submitted.");
 
@@ -93,8 +109,7 @@ async function resolveReadySigner(authenticatedOnly: boolean): Promise<{ signer:
   if (error) throw new Error("Your saved wallet could not be loaded. No transaction was submitted.");
   if (data != null) {
     const signer = savedSigner(data);
-    const nativeBalance = await ensureTestnetAccount(signer.publicKey);
-    return { signer, nativeBalance };
+    return { signer, ownerId: userId, ...await readyBalance(signer.publicKey, withAccount) };
   }
 
   // First sign-in for this user → mint + fund + persist an encrypted wallet.
@@ -124,8 +139,7 @@ async function resolveReadySigner(authenticatedOnly: boolean): Promise<{ signer:
   const signer = savedSigner(row);
   // Verify/fund only the persisted winner. A retry after failed funding reuses
   // this same canonical row, never a replacement keypair or encryption blob.
-  const nativeBalance = await ensureTestnetAccount(signer.publicKey);
-  return { signer, nativeBalance };
+  return { signer, ownerId: userId, ...await readyBalance(signer.publicKey, withAccount) };
 }
 
 /** Existing guest demo behavior is retained; real users must be Testnet-ready. */
@@ -134,16 +148,28 @@ export async function getSigner(): Promise<Signer> { return (await resolveReadyS
 /** OAuth/setup/D4 may provision the signed-in owner's canonical wallet only. */
 export async function prepareAuthenticatedWallet(): Promise<Signer> { return (await resolveReadySigner(true)).signer; }
 
+export type WalletBalanceSnapshot = {
+  publicKey: string;
+  nativeBalance: bigint;
+  /** The signed-in owner; null for a guest on the shared demo signer, whose wallet is never shown as theirs. */
+  ownerId: string | null;
+  /** The signed-in owner's account JSON from the same readiness read (all balances, reserve counts); null for a guest. */
+  account: Readonly<Record<string, unknown>> | null;
+};
+
 /**
  * The legacy wallet action retains its canonical setup/readiness semantics,
  * but uses the balance already confirmed by readiness instead of repeating
  * that same Horizon read. This helper is not a read-only GET entry point.
- * Only public display fields leave this server helper, never custody keys.
+ * Only public display fields leave this server helper, never custody keys:
+ * `account` is the public Horizon account JSON the readiness read already
+ * fetched, kept so Home's USDC line needs no second read (PR-12, [C10]).
  */
-export async function walletBalanceSnapshot(): Promise<{ publicKey: string; nativeBalance: bigint }> {
-  const ready = await resolveReadySigner(false);
+export async function walletBalanceSnapshot(): Promise<WalletBalanceSnapshot> {
+  const ready = await resolveReadySigner(false, true);
   const publicKey = ready.signer.publicKey;
-  return { publicKey, nativeBalance: ready.nativeBalance ?? await getTestnetNativeBalance(publicKey) };
+  return { publicKey, nativeBalance: ready.nativeBalance ?? await getTestnetNativeBalance(publicKey),
+    ownerId: ready.signer.demo ? null : ready.ownerId, account: ready.signer.demo ? null : ready.account };
 }
 
 export type CustodialSignerResult =
