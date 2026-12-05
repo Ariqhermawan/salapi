@@ -115,7 +115,9 @@ test("a tip runs amount, review, receipt and back to the profile with no tab bar
   await expect(review).toContainText(`@${handle}`);
   await expect(review.locator(`img[src*="/api/public/account-photo/${organizer}"]`)).toHaveCount(1);
   await expect(review).toContainText("20.0000000 XLM");
-  expect(calls.prepare).toEqual([[handle, "200000000", organizer, true]]);
+  // Anonymous by default (PR #225).
+  expect(calls.prepare).toEqual([[handle, "200000000", organizer, false]]);
+  await expect(review.getByRole("checkbox")).not.toBeChecked();
   await page.screenshot({ path: testInfo.outputPath("tip-review-393.png") });
   // Back out of the review (Escape, as the sheet's backdrop): the saved review is cancelled and the amount kept.
   await page.keyboard.press("Escape");
@@ -124,6 +126,10 @@ test("a tip runs amount, review, receipt and back to the profile with no tab bar
   await expect(field).toHaveValue("5");
 
   await page.getByRole("button", { name: "Review tip", exact: true }).click();
+  // Turning "Show @reader" on prepares the tip again with the name.
+  await review.getByRole("checkbox").click(); // controlled by the new review, so not .check()
+  await expect.poll(() => calls.prepare.at(-1)).toEqual([handle, "200000000", organizer, true]);
+  await expect(review.getByRole("checkbox")).toBeChecked();
   await review.getByRole("button", { name: "Confirm tip", exact: true }).click();
   const receipt = main.getByRole("article", { name: "Tip receipt details" });
   await expect(main.getByRole("status").first()).toContainText(`You tipped @${handle} $5`);
