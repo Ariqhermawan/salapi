@@ -73,7 +73,7 @@ type GrantRow = {
   previous_hashes: string[]; lease_token: string | null; lease_until: string | null; submitted_at: string | null; created_at: string;
 };
 
-type GrantSettings = {
+export type GrantSettings = {
   mode: UsdcGrantMode;
   /** USDC_GRANT_SINCE as a time; null grants no wallet from the app (fail closed). */
   sinceMs: number | null;
@@ -109,8 +109,11 @@ function validTime(value: unknown): number | null {
   return parsed > 0 ? parsed : null;
 }
 
-/** Server-only settings, or null when one that is set is malformed (nothing is built or reconciled on a guess). */
-function grantSettings(): GrantSettings | null {
+/**
+ * Server-only settings, or null when one that is set is malformed (nothing is built or reconciled on a guess). Exported
+ * for the backfill script (scripts/backfill-usdc-grants.mts), which reads the same epoch, floors and cap.
+ */
+export function grantSettings(): GrantSettings | null {
   const env = process.env;
   const epochRaw = env.USDC_GRANT_EPOCH?.trim() || "1";
   if (!/^(?:[1-9]\d?|100)$/.test(epochRaw)) return null;
@@ -421,12 +424,68 @@ async function treasuryReady(admin: TreasuryAdmin, treasury: string, withTrustli
   if (!xlm || typeof ledger.base_reserve_in_stroops !== "number") return { ok: false, status: "unavailable" };
   const sponsoredReserve = withTrustline ? BigInt(ledger.base_reserve_in_stroops) : 0n;
   if (BigInt(xlm.availableStroops) < settings.minXlmStroops + sponsoredReserve + fee) return { ok: false, status: "treasury_unfunded" };
+  const counted = await grantsInCapWindow(admin);
+  if (counted === null) return { ok: false, status: "unavailable" };
+  if (counted >= settings.dailyCap) return { ok: false, status: "daily_cap" };
+  return { ok: true, sequence: account.sequence };
+}
+
+/** What the daily cap counts [C5]: grants submitted or paid in the last 24 h, by submitted_at. Null when unreadable. */
+async function grantsInCapWindow(admin: TreasuryAdmin): Promise<bigint | null> {
   const since = new Date(Date.now() - DAY_MS).toISOString();
   const counted = await admin.from(TABLE).select("user_id", { count: "exact", head: true })
     .in("status", ["submitted", "paid"]).gte("submitted_at", since).abortSignal(AbortSignal.timeout(4000));
-  if (counted.error || typeof counted.count !== "number") return { ok: false, status: "unavailable" };
-  if (BigInt(counted.count) >= settings.dailyCap) return { ok: false, status: "daily_cap" };
-  return { ok: true, sequence: account.sequence };
+  return counted.error || typeof counted.count !== "number" ? null : BigInt(counted.count);
+}
+
+export type UsdcGrantHeadroom =
+  | { ok: false; status: "treasury_unconfigured" | "treasury_unfunded" | "unavailable" }
+  | {
+    ok: true; treasuryPublicKey: string; usdcAuthorized: boolean; usdcAvailableUnits: bigint; xlmAvailableStroops: bigint;
+    numSponsoring: number; baseReserveStroops: bigint; feePerOperation: bigint; grantedInCapWindow: bigint; dailyCap: bigint;
+    /** How many more grants each treasury check of treasuryReady would pass, one after another; `grants` is the least. */
+    byUsdc: bigint; byXlm: bigint; byCap: bigint; grants: bigint;
+  };
+
+/**
+ * Read-only, for the backfill script's preflight and its check before each batch: how many more grants the treasury
+ * checks of treasuryReady (the same floors, reserve, fee and daily-cap count) would pass one after another, if each
+ * needed a sponsored trustline (the worst case: a new 0.5 XLM reserve and four operations' fee). Every grant still
+ * runs those checks itself, under the lease; this only lets a batch stop before it starts. It takes no lease and
+ * writes nothing.
+ */
+export async function usdcGrantTreasuryHeadroom(admin: TreasuryAdmin = createSupabaseAdmin()): Promise<UsdcGrantHeadroom> {
+  const settings = grantSettings();
+  if (!settings) return { ok: false, status: "unavailable" };
+  const treasury = treasuryConfig();
+  if (!treasury) return { ok: false, status: "treasury_unconfigured" };
+  const [account, ledger, fee] = await Promise.all([
+    readTestnetAccount(treasury.publicKey).catch(() => undefined), latestLedgerRecord(), grantFeePerOperation(),
+  ]);
+  if (account === undefined || !ledger || fee === null) return { ok: false, status: "unavailable" };
+  if (!account) return { ok: false, status: "treasury_unfunded" };
+  let usdc: ReturnType<typeof testnetUsdcBalance>;
+  try { usdc = testnetUsdcBalance(account); } catch { return { ok: false, status: "unavailable" }; }
+  const xlm = availableBalanceFromHorizon(account, ledger, treasury.publicKey);
+  if (!xlm || typeof ledger.base_reserve_in_stroops !== "number") return { ok: false, status: "unavailable" };
+  const counted = await grantsInCapWindow(admin).catch(() => null);
+  if (counted === null) return { ok: false, status: "unavailable" };
+  const usdcAvailable = usdc.trustline && usdc.authorized ? BigInt(usdc.balanceUnits) : 0n;
+  const baseReserve = BigInt(ledger.base_reserve_in_stroops);
+  const xlmAvailable = BigInt(xlm.availableStroops);
+  // Grant k (from 0) passes the USDC check while available − 100·k ≥ 100 + reserve, and the XLM check while
+  // available − k·(reserve + 4·fee) ≥ floor + reserve + 4·fee: so these many pass in a row.
+  const spareUsdc = usdcAvailable - settings.referralReserveUnits;
+  const byUsdc = spareUsdc > 0n ? spareUsdc / USDC_GRANT_UNITS : 0n;
+  const spareXlm = xlmAvailable - settings.minXlmStroops;
+  const byXlm = spareXlm > 0n ? spareXlm / (baseReserve + fee * 4n) : 0n;
+  const byCap = settings.dailyCap > counted ? settings.dailyCap - counted : 0n;
+  const least = [byUsdc, byXlm, byCap].reduce((low, value) => value < low ? value : low);
+  return {
+    ok: true, treasuryPublicKey: treasury.publicKey, usdcAuthorized: usdc.authorized, usdcAvailableUnits: usdcAvailable,
+    xlmAvailableStroops: xlmAvailable, numSponsoring: account.num_sponsoring, baseReserveStroops: baseReserve,
+    feePerOperation: fee, grantedInCapWindow: counted, dailyCap: settings.dailyCap, byUsdc, byXlm, byCap, grants: least,
+  };
 }
 
 // ── The state machine ────────────────────────────────────────────────────────────────────────────────────────────
@@ -437,8 +496,9 @@ async function skip(admin: TreasuryAdmin, row: GrantRow, reason: UsdcGrantSkipRe
   return updated ? { status: "skipped", skipReason: reason } : { status: "busy" };
 }
 
-/** Auth's record: the user exists, is not anonymous (the accountWallet rule) and is not banned now. */
-async function authEligibility(admin: TreasuryAdmin, userId: string): Promise<"eligible" | "ineligible" | "missing"> {
+/** Auth's record: the user exists, is not anonymous (the accountWallet rule) and is not banned now. The backfill's dry
+ *  run reads it too, to predict what a grant would do without writing anything. */
+export async function authEligibility(admin: TreasuryAdmin, userId: string): Promise<"eligible" | "ineligible" | "missing"> {
   const { data, error } = await admin.auth.admin.getUserById(userId);
   const user = data?.user;
   if (error || !user) {
