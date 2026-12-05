@@ -103,11 +103,12 @@ html[data-site='lp'] { --lp-bar: 48px; }
   [data-lp='app'] .stage { padding-top: var(--lp-bar); }
   [data-lp='app'] .phone { height: calc(100dvh - var(--lp-bar)); }
 }
-/* From 900 px wide the phone page's phone starts 16 px under the bar (88 down, 32 under the pill) and ends 24 over the
+/* The phone's scale is worked out from --vw-n / --vh-n (landing.css :root); 72 is --lp-bar from 640 wide, as a number.
+   From 900 px wide the phone page's phone starts 16 px under the bar (88 down, 32 under the pill) and ends 24 over the
    window's foot (it had 24 and 24 before the tabs). Narrower it starts 80 down (below), 24 under the pill. index.html's
    veil draws its phone in the same place. */
 @media (min-width: 900px) {
-  [data-lp='app'] .stage { padding-top: calc(var(--lp-bar) + 16px); padding-bottom: 24px; --device-s: min(1, tan(atan2(100dvh - var(--lp-bar) - 40px, 868px))); }
+  [data-lp='app'] .stage { padding-top: calc(var(--lp-bar) + 16px); padding-bottom: 24px; --device-s: min(1, (var(--vh-n) - 72 - 40) / 868); }
 }
 
 /* The phone page's way back to the hero: the Salapi mark at the top left, beside the phone, not over it, in the tabs'
@@ -124,7 +125,7 @@ html[data-site='lp'] { --lp-bar: 48px; }
   @media (hover: hover) { .lp-back:hover { background: var(--card); } }
   /* A narrow window: the phone is drawn smaller, so it starts under the mark's row and never meets it. */
   @media (max-width: 899px) {
-    [data-lp='app'] .stage { --device-s: min(1, tan(atan2(100dvh - 160px, 868px))); }
+    [data-lp='app'] .stage { --device-s: min(1, (var(--vh-n) - 160) / 868); }
   }
 }
 
@@ -284,7 +285,7 @@ html[data-lp-leaving] .lp { opacity: 0; filter: blur(4px); }
 @media (min-width: 640px) {
   [data-lp='hero'] .stage-lp {
     align-items: center; gap: 24px; padding: 0 0 96px;
-    --device-s: min(1, tan(atan2(100dvh - 48px, 868px)), tan(atan2(100vw - 48px, 700px)));
+    --device-s: min(1, (var(--vh-n) - 48) / 868, (var(--vw-n) - 48) / 700);
   }
   [data-lp='hero'] .stage-lp .device-slot { margin-left: calc(54px * var(--device-s)); }
   .lp { width: 100%; max-width: 880px; padding: calc(var(--lp-bar) + 16px) 40px 24px; }
@@ -310,7 +311,7 @@ html[data-lp-leaving] .lp { opacity: 0; filter: blur(4px); }
        its slot pushes it down to the bar's foot (below): the coordinator's fix, 2026-12-02 (with the switch at the
        bar's right end, a phone centred in the window's height with 32 px over it sat under EN | ID | PH; Imam saw the
        switch drawn on the phone). */
-    --device-s: min(0.88, tan(atan2(100dvh - var(--lp-bar) - 32px, 868px)), tan(atan2(100vw - 620px, 700px)));
+    --device-s: min(0.88, (var(--vh-n) - 72 - 32) / 868, (var(--vw-n) - 620) / 700);
   }
   [data-lp='hero'] .stage-lp .lp { flex: 0 1 880px; max-width: none; min-height: min(100dvh, 960px); padding: calc(var(--lp-bar) + 16px) 40px 48px 72px; }
   /* The hand's reach, plus air, on each side of the phone. The phone starts under the bar: where centring it in the

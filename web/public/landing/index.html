@@ -13,6 +13,14 @@
   <script>
     (() => {
       const root = document.documentElement;
+      // The window's size as plain numbers for the phone's scale (landing.css :root, --vw-n / --vh-n).
+      const size = () => {
+        root.style.setProperty("--vw-n", String(root.clientWidth || innerWidth));
+        root.style.setProperty("--vh-n", String(root.clientHeight || innerHeight));
+      };
+      size();
+      addEventListener("resize", size);
+      addEventListener("orientationchange", size);
       root.dataset.lp = new URLSearchParams(location.search).get("view") === "app" ? "app" : "hero";
       let language;
       try { language = localStorage.getItem("salapi-lp-language"); } catch {}

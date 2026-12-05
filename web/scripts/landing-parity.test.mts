@@ -35,9 +35,18 @@ test("the bar is 72 tall from 640 wide and the phone and the veil follow it", ()
   assert.match(css, /@media \(min-width: 640px\) \{\s*html\[data-site='lp'\] \{ --lp-bar: 72px; \}\s*\.lp-bar \.lp-tabs \{ align-self: center; height: 48px; \}/);
   assert.match(css, /html\[data-site='lp'\] \{ --lp-bar: 48px; \}/);
   assert.match(css, /\[data-lp='app'\] \.stage \{ padding-top: calc\(var\(--lp-bar\) \+ 16px\)/);
-  assert.match(css, /--device-s: min\(0\.88, tan\(atan2\(100dvh - var\(--lp-bar\) - 32px, 868px\)\)/);
+  assert.match(css, /--device-s: min\(0\.88, \(var\(--vh-n\) - 72 - 32\) \/ 868, \(var\(--vw-n\) - 620\) \/ 700\)/);
   assert.match(css, /margin-top: max\(0px, calc\(2 \* var\(--lp-bar\) - \(100dvh - 868px \* var\(--device-s\)\)\)\)/);
-  assert.match(css, /#lp-veil \{ --s: min\(1, tan\(atan2\(100dvh - 112px, 868px\)\)\); padding-top: 64px; \}/);
+  assert.match(css, /#lp-veil \{ --s: min\(1, \(var\(--vh-n\) - 112\) \/ 868\); padding-top: 64px; \}/);
+});
+
+// iPad Safari (owner, 2026-12-06) read tan(atan2(<length>, <length>))'s angle in degrees as radians: the phone came out
+// tiny and upside down. The scale is plain arithmetic on the window's size as numbers, written by index.html's head.
+test("the phone's scale never uses the tan(atan2()) length-to-number trick", () => {
+  const appCss = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
+  assert.doesNotMatch((css + appCss).replace(/\/\*[\s\S]*?\*\//g, ""), /atan2\(/);
+  assert.match(landing, /<head>[\s\S]*setProperty\("--vw-n"[\s\S]*setProperty\("--vh-n"[\s\S]*<\/head>/);
+  assert.match(landing, /addEventListener\("resize", size\)/);
 });
 
 // From 1280 px wide the hero's switch leaves the bar and stands beside the hand, and the gaps between the figures open

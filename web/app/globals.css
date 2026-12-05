@@ -556,7 +556,7 @@ input:disabled,button:disabled { cursor:not-allowed; }
 }
 @media(max-width:1023px) { .sl-app-frame { box-shadow:none; } }
 @media(min-width:640px) {
-  .sl-shell-preview { --device-s:min(1,tan(atan2(100dvh - 48px,868px))); flex-direction:row!important; align-items:center!important; justify-content:center!important; gap:56px!important; padding:24px!important; }
+  .sl-shell-preview { --device-s:min(1,(var(--vh-n,900) - 48) / 868); flex-direction:row!important; align-items:center!important; justify-content:center!important; gap:56px!important; padding:24px!important; }
   .sl-preview-device-slot { flex:none; width:calc(414px * var(--device-s)); height:calc(868px * var(--device-s)); }
   .sl-preview-device { position:relative; width:414px; height:868px; padding:12px; border-radius:56px; background:#060606; transform:scale(var(--device-s)); transform-origin:0 0; box-shadow:inset 0 0 0 2px #4a4a4e,inset 0 0 0 3.5px #0a0a0a,0 0 0 1px #1c1c1e,0 24px 80px #0004; }
   .sl-app-frame-preview { position:absolute; top:12px; left:12px; width:390px; height:844px; max-width:none; max-height:none; flex:none; border-radius:44px; box-shadow:none; clip-path:inset(0 round 44px); }
