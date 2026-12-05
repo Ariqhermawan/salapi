@@ -83,6 +83,7 @@ function usdcSend(env: Record<string, string>, options: { harnessPhase?: "defaul
     "@/lib/server/usdcWallet": {
       readTestnetAccount: async () => { reads.accounts++; if (options.account instanceof Error) throw options.account; return options.account === undefined ? { balances: [] } : options.account; },
       testnetUsdcBalance: (account: { line?: object }) => ({ trustline: false, authorized: false, balanceUnits: "0", ...account.line }),
+      usdcLineHeadroomUnits: (line: { headroomUnits?: bigint }) => line.headroomUnits ?? null,
     },
   });
   return { module: loaded, reads };
@@ -121,9 +122,45 @@ test("preview: only an allowlisted owner gets USDC Send; default: everyone; the 
 test("[C26] the recipient's USDC line: a 404 account is null (\"can't receive USDC yet\"), an outage throws, never a made-up line", async () => {
   assert.equal(await usdcSend({}, { account: null }).module.readUsdcRecipientLine("G"), null);
   assert.deepEqual(plain(await usdcSend({}, { account: { line: { trustline: true, authorized: true } } }).module.readUsdcRecipientLine("G")),
-    { trustline: true, authorized: true });
-  assert.deepEqual(plain(await usdcSend({}, { account: { balances: [] } }).module.readUsdcRecipientLine("G")), { trustline: false, authorized: false });
+    { trustline: true, authorized: true, headroomUnits: null });
+  assert.deepEqual(plain(await usdcSend({}, { account: { balances: [] } }).module.readUsdcRecipientLine("G")),
+    { trustline: false, authorized: false, headroomUnits: null });
   await assert.rejects(usdcSend({}, { account: new Error("Stellar Testnet account lookup failed") }).module.readUsdcRecipientLine("G"));
+});
+
+test("the recipient's USDC line carries the room left under its limit, read with the real Horizon line parser", async () => {
+  // lib/usdc.ts and lib/money.ts, and the real lib/server/usdcWallet.ts testnetUsdcBalance / usdcLineHeadroomUnits.
+  const run = <T,>(path: string, dependencies: Record<string, unknown>): T => {
+    const exports = {} as T;
+    runInNewContext(compile(path), { exports, URLSearchParams, require(name: string) {
+      assert.ok(name in dependencies, `Unexpected ${name}`);
+      return dependencies[name];
+    } });
+    return exports;
+  };
+  const usdc = run<object>("../lib/usdc.ts", { "./wallet-activity": { USDC_TESTNET_ISSUER: "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5" } });
+  const wallet = run<{ testnetUsdcBalance: unknown; usdcLineHeadroomUnits: unknown }>("../lib/server/usdcWallet.ts", {
+    "server-only": {}, "@stellar/stellar-sdk": { Networks: {}, StrKey: {} }, "@/lib/money": run<object>("../lib/money.ts", {}), "@/lib/usdc": usdc });
+  const recipientLine = async (fields: Record<string, unknown> | null) => {
+    const rollout = load<object>("../lib/server/usdcRollout.ts", { "server-only": {} });
+    const send = load<UsdcSendModule>("../lib/server/usdcSend.ts", {
+      "server-only": {}, "@/lib/server/usdcRollout": rollout,
+      "@/lib/server/e2eHarness": { harnessRolloutPhase: async () => null },
+      "@/lib/server/accountWallet": { readAccountWallet: async () => { throw Error("not read"); } },
+      "@/lib/server/usdcWallet": { readTestnetAccount: async () => ({ balances: fields ? [{ asset_type: "credit_alphanum4", asset_code: "USDC",
+        asset_issuer: "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5", is_authorized: true, ...fields }] : [] }),
+        testnetUsdcBalance: wallet.testnetUsdcBalance, usdcLineHeadroomUnits: wallet.usdcLineHeadroomUnits },
+    });
+    return plain(await send.readUsdcRecipientLine("G"));
+  };
+  // 200 limit, 150 held and 20 promised in by an offer: 30 USDC of room, whatever is spendable.
+  assert.deepEqual(await recipientLine({ balance: "150", buying_liabilities: "20", limit: "200" }),
+    { trustline: true, authorized: true, headroomUnits: "300000000" });
+  // A full line has no room at all.
+  assert.deepEqual(await recipientLine({ balance: "200", limit: "200" }), { trustline: true, authorized: true, headroomUnits: "0" });
+  // No limit reported: unknown, never a guess. No line: nothing to measure.
+  assert.deepEqual(await recipientLine({ balance: "1" }), { trustline: true, authorized: true, headroomUnits: null });
+  assert.deepEqual(await recipientLine(null), { trustline: false, authorized: false, headroomUnits: null });
 });
 
 test("the /send page passes the asset only for USDC, so the XLM screen renders with exactly its old props", () => {

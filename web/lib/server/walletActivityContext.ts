@@ -7,6 +7,7 @@ import { readCircleDiscoveryMappings } from "./circlesTestnet";
 import { validatedCircleTestnetCampaign } from "../circles/testnet";
 import { SEED_CIRCLES } from "../circles/seed";
 import type { WalletActivityContext, WalletActivityItem } from "../wallet-activity";
+import type { VaultKey } from "../vault-key";
 
 type Deployments = { campaign: string | null; recurringCampaign: string | null; arisan: string | null; disaster: string | null; disasterV4: string | null; paluwagan: string | null; savings: string | null; causeV1?: string | null; causeV2?: string | null;
   /** The USDC Disaster Vault (`usdc-v4`): the one contract here whose movements are Circle USDC, not XLM. */
@@ -101,6 +102,19 @@ export function activityContextFromRecord(item: WalletActivityItem, record: unkn
       if ((method === "release" || method === "release_testnet") && received) return cause("campaign-payout");
     }
   } catch { /* Purpose is optional; never hide a verified asset movement. */ }
+}
+
+/**
+ * DESIGN.md PR-10 follow-up: once this viewer's current vault is the USDC one, `/vault` shows it, so CB76's (XLM)
+ * contribution and payout rows are marked `archivedVault` and open CB76's archive (`/vault/legacy-v4`, see
+ * activityContextHref). While CB76 is still current (the rollout off, or a viewer the switch has not picked) the items
+ * come back untouched. The USDC vault's rows, and the older single-admin vault's, are never marked.
+ */
+export function markArchivedVaultRows(items: WalletActivityItem[], currentVault: VaultKey, configured: Deployments = deployments()): WalletActivityItem[] {
+  const legacy = configured.disasterV4;
+  if (currentVault !== "usdc-v4" || !legacy) return items;
+  return items.map(item => item.context && item.context.type !== "wallet-withdrawal" && item.context.type.startsWith("disaster-")
+    && item.context.contractId === legacy ? { ...item, context: { ...item.context, archivedVault: "legacy-v4" as const } } : item);
 }
 
 export function attachActivityContexts(items: WalletActivityItem[], records: unknown[], viewer: string): WalletActivityItem[] {

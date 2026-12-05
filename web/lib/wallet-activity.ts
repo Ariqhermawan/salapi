@@ -30,6 +30,9 @@ export type WalletActivityContext = {
   organizerFeeBps?: number;
   /** The campaign's on-chain category, for its mark on the card. */
   category?: string;
+  /** Set by the server on a CB76 (XLM) Disaster Vault row only once this viewer's current vault is the USDC one, so the
+   *  row opens CB76's archive instead of `/vault`. Absent while the rollout is off (every row exactly as before). */
+  archivedVault?: "legacy-v4";
 } | {
   /** Set from a reviewed Testnet submission hash; the activity feed still requires Horizon confirmation. */
   type: "wallet-withdrawal";
@@ -40,12 +43,15 @@ export type WalletActivityContext = {
   causeVersion?: undefined;
   organizerFeeBps?: undefined;
   category?: undefined;
+  archivedVault?: undefined;
 };
 
 /** Internal routes are constructed from typed purposes, never provider URLs.
  * D4/D5 campaigns open their archive page (`/campaigns?id=N`), where a donor can still claim a refund.
  * The Circles examples are closed outside local preview, so a mapped Circles slug only names the
- * title and cover there; local preview still opens the example screen. */
+ * title and cover there; local preview still opens the example screen.
+ * Disaster Vault rows open `/vault`; a CB76 row the server marked `archivedVault` (the viewer's `/vault` is the USDC
+ * vault now) opens CB76's archive, `/vault/legacy-v4`. */
 export function activityContextHref(context: WalletActivityContext | undefined, preview: boolean = isLocalPreview): string | null {
   if (!context) return null;
   if (context.type === "wallet-withdrawal") return null;
@@ -59,7 +65,7 @@ export function activityContextHref(context: WalletActivityContext | undefined, 
   }
   // Arisan is closed to new rooms in production: a room id still opens its room; the bare fallback is Activity.
   if (context.type.startsWith("arisan-")) return id ? `/arisan/${id}` : preview ? "/arisan" : "/activity";
-  if (context.type.startsWith("disaster-")) return "/vault";
+  if (context.type.startsWith("disaster-")) return context.archivedVault === "legacy-v4" ? "/vault/legacy-v4" : "/vault";
   if (context.type.startsWith("paluwagan-")) return preview ? "/paluwagan" : "/activity";
   if (context.type.startsWith("savings-")) return "/savings";
   return null;

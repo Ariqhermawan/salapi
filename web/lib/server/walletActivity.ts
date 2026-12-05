@@ -6,11 +6,13 @@ import { supabaseConfigured, supabaseAdminConfigured } from "@/lib/supabase/env"
 import { createSupabaseServer } from "@/lib/supabase/server";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
 import { readActivityIdentities } from "./walletActivityIdentity";
-import { attachActivityContexts, readActivityContextTitles } from "./walletActivityContext";
+import { attachActivityContexts, markArchivedVaultRows, readActivityContextTitles } from "./walletActivityContext";
 import { attachConfirmedWalletWithdrawals } from "./walletActivityWithdrawal";
 import { attachOrganizerTips } from "./organizerTips";
 import { activityValuesAtTime, withValuesAtTime } from "./marketPriceHistory";
 import { usdcRolloutPhase } from "./usdcRollout";
+import { currentVaultKey } from "./vaultDeployments";
+import { viewerRolloutPhase } from "./vaultViewer";
 import { normalizeMuxedContractActivity } from "./walletActivityMuxed";
 import { isWalletActivityCursor, normalizeWalletActivity, normalizeWalletActivityFee, parseWalletActivityDetailId, WALLET_ACTIVITY_PAGE_SIZE, type WalletActivityItem, type WalletActivityPageResult, type WalletActivityResult } from "../wallet-activity";
 
@@ -151,11 +153,16 @@ export async function currentWalletActivity(cursor: unknown = null, detail?: Non
     // PR-13: XLM rows valued at their transaction time, read beside the names (no added wait). Only in the `default`
     // rollout phase; otherwise nothing is read and the rows are returned as they are. A failure here never fails the
     // page: the XLM rows then show XLM only.
-    const [identities, items, values] = await Promise.all([
+    const [identities, titled, values, vault] = await Promise.all([
       readActivityIdentities(page.address, annotated).catch(() => []),
       readActivityContextTitles(annotated, page.address).catch(() => annotated),
       activityValuesAtTime(userId, page.address, annotated, usdcRolloutPhase()).catch(() => null),
+      // The vault this viewer's `/vault` shows, decided as that page decides it (lib/server/vaultViewer.ts) for the
+      // verified user: CB76 for everyone while the rollout is off, so no row changes. Once it is the USDC vault, CB76's
+      // rows open its archive. An unreadable phase keeps today's links.
+      viewerRolloutPhase().then(phase => currentVaultKey(userId, phase), () => "legacy-v4" as const),
     ]);
+    const items = markArchivedVaultRows(titled, vault);
     return { ...page, items: withValuesAtTime(items, values), ownerId: userId, identities: identities.filter(identity => !withheld.has(identity.address)) };
   } catch { return sessionUnavailable(userId); }
 }
