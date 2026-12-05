@@ -11,6 +11,7 @@ import * as money from "../lib/money.ts";
 import type { WalletActivityItem, WalletActivityPageResult, WalletActivityResult } from "../lib/wallet-activity.ts";
 import * as spendCheck from "../lib/spend-check.ts";
 import * as priceHistory from "../lib/market-price-history.ts";
+import { pinnedRegistry } from "./usdc-registry-fixture.mts";
 
 const address = StrKey.encodeEd25519PublicKey(Buffer.alloc(32, 7));
 const other = StrKey.encodeEd25519PublicKey(Buffer.alloc(32, 8));
@@ -117,7 +118,10 @@ test("malformed provider receipts are errors, not an apparently empty wallet", (
 
 type Options = { preview?: boolean; configured?: boolean; adminConfigured?: boolean; authResult?: unknown; authThrow?: unknown;
   clientThrow?: unknown; dbResult?: unknown; dbThrow?: unknown; fetchThrow?: unknown; response?: Response; records?: unknown[]; feeReceipts?: Record<string, unknown>;
-  phase?: "off" | "preview" | "default"; valuationThrow?: unknown };
+  phase?: "off" | "preview" | "default"; valuationThrow?: unknown;
+  /** SALAPI_USDC_ROLLOUT_OWNERS for `phase` (the vault this viewer's `/vault` shows), the dev/CI harness phase cookie, or a
+   *  phase read that fails. */
+  owners?: string; harnessPhase?: "default" | null; phaseThrow?: unknown };
 const serverCode = code("../lib/server/walletActivity.ts");
 /** The real PR-13 valuation module, with its own Supabase admin unconfigured (no price or receipt read is reachable
  *  here; lib/server/marketPriceHistory.ts has its own suite in market-price-history.test.mts). */
@@ -137,7 +141,11 @@ function valuationModule(calls: { valuations: unknown[] }, options: Options) {
 }
 function setup(options: Options = {}) {
   const verifiedOwner = (options.authResult as { data?: { user?: { id?: string } } } | undefined)?.data?.user?.id ?? "authenticated-a";
-  const calls = { auth: 0, admin: 0, tables: [] as string[], columns: [] as string[], filters: [] as unknown[], network: [] as { url: URL; init: RequestInit }[], forbidden: [] as string[], valuations: [] as unknown[] };
+  const calls = { auth: 0, admin: 0, tables: [] as string[], columns: [] as string[], filters: [] as unknown[], network: [] as { url: URL; init: RequestInit }[], forbidden: [] as string[], valuations: [] as unknown[],
+    vaults: [] as unknown[] };
+  // The real vault registry and rollout switch (lib/server/vaultDeployments.ts currentVaultKey) for the same phase; the
+  // phase is read as lib/server/vaultViewer.ts viewerRolloutPhase reads it (the harness cookie, else the switch).
+  const registry = pinnedRegistry({ env: { SALAPI_USDC_ROLLOUT: options.phase ?? "off", SALAPI_USDC_ROLLOUT_OWNERS: options.owners ?? "" } });
   const forbid = (name: string): never => { calls.forbidden.push(name); throw Error(`Forbidden ${name}`); };
   const guard = <T extends object>(value: T, label: string): T => new Proxy(value, { get(target, property, receiver) {
     return Reflect.has(target, property) ? Reflect.get(target, property, receiver) : forbid(`${label}.${String(property)}`);
@@ -147,7 +155,14 @@ function setup(options: Options = {}) {
   const api = isolated<{ currentWalletActivity(cursor?: unknown): Promise<WalletActivityResult>; readWalletActivityPage(address: string, cursor?: string | null): Promise<WalletActivityPageResult> }>(serverCode, {
     "server-only": {}, "@stellar/stellar-sdk": { StrKey }, "@supabase/supabase-js": { isAuthSessionMissingError }, "../wallet-activity": activity,
     "./walletActivityIdentity": { readActivityIdentities: async () => [] },
-    "./walletActivityContext": { attachActivityContexts: (items: unknown) => items, readActivityContextTitles: async (items: unknown) => items },
+    "./walletActivityContext": { attachActivityContexts: (items: unknown) => items, readActivityContextTitles: async (items: unknown) => items,
+      // The real marking has its own suite (wallet-activity-context.test.mts); here only which vault it is given, and
+      // that the page returns what it returns.
+      markArchivedVaultRows: (items: WalletActivityItem[], vault: unknown) => { calls.vaults.push(vault);
+        return vault === "usdc-v4" ? items.map(item => ({ ...item, marked: vault })) : items; } },
+    "./vaultDeployments": { currentVaultKey: registry.vaults.currentVaultKey },
+    "./vaultViewer": { async viewerRolloutPhase() { if ("phaseThrow" in options) throw options.phaseThrow;
+      return options.harnessPhase ?? registry.rollout.usdcRolloutPhase(); } },
     "./walletActivityMuxed": muxedActivity,
     "./walletActivityWithdrawal": { attachConfirmedWalletWithdrawals: async (_owner: string, _wallet: string, items: unknown) => items },
     "./organizerTips": { attachOrganizerTips: async (_wallet: string, items: unknown) => ({ items, withheld: new Set<string>() }) },
@@ -206,6 +221,31 @@ test("PR-13 stays dark: off and preview attach nothing and read no price; defaul
   assert.equal(fallback.ok, true); if (fallback.ok) assert.deepEqual(fallback.items.map(item => item.usdAtTime), [null]);
   // The page's own reads are unchanged: wallets only, by the verified owner.
   for (const screen of [valued, failing]) assert.ok(screen.calls.tables.every(table => table === "wallets"));
+});
+
+test("CB76 vault rows are marked for the archive link only for a viewer whose /vault is the USDC vault; off returns the rows untouched", async () => {
+  const owner = "authenticated-a";
+  // Off (and an unknown or production-empty preview, which resolve to off), or a preview viewer not on the owners list:
+  // CB76 is still this viewer's vault, so the rows come back exactly as read.
+  for (const options of [{}, { phase: "off" as const, owners: owner }, { phase: "preview" as const, owners: "someone-else" }]) {
+    const screen = setup({ ...options, records: [sacRecord()] }); const result = await screen.invoke();
+    assert.equal(result.ok, true); if (!result.ok) continue;
+    assert.deepEqual(screen.calls.vaults, ["legacy-v4"], JSON.stringify(options));
+    assert.ok(result.items.every(item => !("marked" in item)), JSON.stringify(options));
+    // The decision reads no extra session: the verified user from this request's one getUser call.
+    assert.equal(screen.calls.auth, 1);
+  }
+  // A preview owner, everyone in `default`, and the dev/CI harness phase: the USDC vault is current, so CB76's rows are marked.
+  for (const options of [{ phase: "preview" as const, owners: `someone-else,${owner}` }, { phase: "default" as const }, { harnessPhase: "default" as const }]) {
+    const screen = setup({ ...options, records: [sacRecord()] }); const result = await screen.invoke();
+    assert.equal(result.ok, true); if (!result.ok) continue;
+    assert.deepEqual(screen.calls.vaults, ["usdc-v4"], JSON.stringify(options));
+    assert.ok(result.items.length === 1 && result.items.every(item => (item as { marked?: unknown }).marked === "usdc-v4"), JSON.stringify(options));
+    assert.equal(screen.calls.auth, 1);
+  }
+  // A phase that cannot be read keeps today's links, and never fails the page.
+  const unreadable = setup({ phase: "default", phaseThrow: Error("cookies unavailable") }); const kept = await unreadable.invoke();
+  assert.equal(kept.ok, true); assert.deepEqual(unreadable.calls.vaults, ["legacy-v4"]);
 });
 
 test("guest and confirmed missing auth sessions never query custody, demo accounts or Horizon", async () => {

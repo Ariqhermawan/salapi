@@ -11,8 +11,9 @@ import type { Locale } from "../lib/i18n/config.ts";
 
 const { BALANCE_MESSAGES, BALANCE_UNAVAILABLE, NETWORK_FEE_ESTIMATE_STROOPS, USDC_BALANCE_REFUSED, USDC_TRUSTLINE_REFUSED, isBalanceUnavailable,
   isInsufficientBalance, isUsdcBalanceRefused, isUsdcTrustlineRefused } = spendCheck;
-const { USDC_BALANCE_MESSAGES, USDC_BALANCE_UNAVAILABLE, USDC_SHORTFALL, isUsdcBalanceUnavailable, isUsdcShortfall, usdcBalanceUnavailableResult,
-  usdcShortfallCopy, usdcShortfallResult, usdcSpendCheck, usdcSpendingFromResponse, usdcSubmitFailure, validUsdcSpending } = usdcSpend;
+const { USDC_BALANCE_MESSAGES, USDC_BALANCE_UNAVAILABLE, USDC_SHORTFALL, isUsdcBalanceUnavailable, isUsdcRecipientReason, isUsdcShortfall,
+  usdcBalanceUnavailableResult, usdcShortfallCopy, usdcShortfallResult, usdcSpendCheck, usdcSpendingFromResponse, usdcSubmitFailure,
+  validUsdcSpending } = usdcSpend;
 const { INSUFFICIENT_BALANCE_COPY, balanceText } = balanceCopy;
 type Input = usdcSpend.UsdcSpendCheckInput;
 
@@ -80,6 +81,31 @@ test("a recipient must hold an authorized line; an account that never existed co
   assert.deepEqual(check({ recipient: undefined }), { ok: true });
 });
 
+test("a recipient whose trustline limit has no room for the amount is its own reason; an unknown limit is never refused on a guess", () => {
+  const room = (headroomUnits: string | null | undefined) => ({ trustline: true, authorized: true, ...(headroomUnits === undefined ? {} : { headroomUnits }) });
+  // $10 to a line with $9.9999999 of room: Stellar would refuse to credit it.
+  assert.equal(reason({ recipient: room((10n * USDC - 1n).toString()) }), "recipient_line_full");
+  assert.equal(reason({ recipient: room("0") }), "recipient_line_full");
+  // Exactly enough room fits, to the unit; more room fits.
+  assert.deepEqual(check({ recipient: room((10n * USDC).toString()) }), { ok: true });
+  assert.deepEqual(check({ recipient: room("9223372036854775807") }), { ok: true });
+  // A limit Horizon did not report (null) or a line read before headroom was known (left out) is not refused.
+  assert.deepEqual(check({ recipient: room(null) }), { ok: true });
+  assert.deepEqual(check({ recipient: room(undefined) }), { ok: true });
+  // A missing or frozen line is named first; a full line comes before this wallet's own USDC amount.
+  assert.equal(reason({ recipient: { trustline: false, authorized: false, headroomUnits: "0" } }), "recipient_trustline");
+  assert.equal(reason({ recipient: { trustline: true, authorized: false, headroomUnits: "0" } }), "recipient_unauthorized");
+  assert.equal(reason({ amountUnits: 100n * USDC, recipient: room("0") }), "recipient_line_full");
+  assert.equal(reason({ usdc: { trustline: false, authorized: false, availableUnits: "0" }, recipient: room("0") }), "no_trustline");
+  // A malformed headroom fails closed instead of passing the check.
+  for (const headroomUnits of ["-1", "01", "1.5", "1e3", "9223372036854775808", 5 as never])
+    assert.throws(() => check({ recipient: room(headroomUnits) }), /Invalid recipient line/, String(headroomUnits));
+  assert.equal(isUsdcRecipientReason("recipient_line_full"), true);
+  assert.equal(isUsdcRecipientReason("recipient_trustline"), true);
+  assert.equal(isUsdcRecipientReason("recipient_unauthorized"), true);
+  for (const other of ["balance", "fee", "no_trustline", "unauthorized", undefined]) assert.equal(isUsdcRecipientReason(other), false);
+});
+
 test("malformed amounts, fees and balances are refused instead of becoming usable money", () => {
   for (const amountUnits of [0n, -1n, usdcMoney.MAX_I128_UNITS + 1n, 1 as never, "1" as never]) assert.throws(() => check({ amountUnits }), RangeError);
   for (const feeStroops of [-1n, usdcMoney.MAX_I64_UNITS + 1n, 1 as never]) assert.throws(() => check({ feeStroops }), RangeError);
@@ -118,6 +144,8 @@ test("each reason has its own English line with exact figures: USDC floored in $
   assert.equal(line("recipient_unauthorized", "@maria"), "@maria can't receive USDC yet.");
   assert.throws(() => line("recipient_trustline"), /recipient username/);
   assert.throws(() => line("recipient_trustline", " @ "), /recipient username/);
+  assert.equal(line("recipient_line_full", "@maria"), "@maria can't receive that much USDC right now. Their USDC limit is full.");
+  assert.throws(() => line("recipient_line_full"), /recipient username/);
   // A fee of 120,000 stroops reads 0.02 (rounded up); XLM available reads floored.
   assert.equal(usdcShortfallCopy({ reason: "fee", availableUnits: "0", xlmAvailableStroops: "119999", feeStroops: "120000" }).vars.fee, "0.02");
   assert.equal(usdcShortfallCopy({ reason: "fee", availableUnits: "0", xlmAvailableStroops: "119999", feeStroops: "120000" }).vars.xlm, "0.01");
@@ -180,6 +208,25 @@ test("a failed direct USDC transfer rereads both lines and names whose trustline
   // The XLM for the fee spent meanwhile: "add XLM", whatever the USDC amount.
   const fee = failure("txFailed", { xlm: { availableStroops: (FEE - 1n).toString() } });
   assert.ok(isUsdcShortfall(fee)); assert.equal(fee.reason, "fee");
+});
+
+test("a recipient whose limit filled up is named from the reread, never \"your USDC balance was too low\"", () => {
+  // A full recipient line trips the SAC's balance error (#10): by its code alone it reads as this wallet's USDC.
+  const limitText = "HostError: Error(Contract, #10) resulting balance is not within the allowed range";
+  const input = (overrides: Partial<usdcSpend.UsdcSubmitFailureInput> = {}): usdcSpend.UsdcSubmitFailureInput =>
+    ({ amountUnits: 10n * USDC, feeStroops: FEE, usdc, xlm, recipientName: "maria", ...overrides });
+  for (const headroomUnits of ["0", (10n * USDC - 1n).toString()]) {
+    const full = usdcSubmitFailure(limitText, input({ recipient: { trustline: true, authorized: true, headroomUnits } }));
+    assert.ok(isUsdcShortfall(full), headroomUnits); assert.equal(full.reason, "recipient_line_full");
+    assert.equal(full.error, "@maria can't receive that much USDC right now. Their USDC limit is full.");
+    assert.notEqual(full.code, USDC_BALANCE_REFUSED);
+  }
+  // Room enough on the reread (a race), or a limit that is not known: the result codes decide, as before.
+  for (const recipient of [{ trustline: true, authorized: true, headroomUnits: (10n * USDC).toString() }, { trustline: true, authorized: true, headroomUnits: null }])
+    assert.deepEqual(usdcSubmitFailure(limitText, input({ recipient })),
+      { ok: false, code: USDC_BALANCE_REFUSED, asset: "USDC", reason: "balance", error: BALANCE_MESSAGES.usdcBalance });
+  // Without the username a recipient answer names, the result codes answer typed (as for a missing line).
+  assert.ok(isUsdcBalanceRefused(usdcSubmitFailure(limitText, input({ recipient: { trustline: true, authorized: true, headroomUnits: "0" }, recipientName: undefined }))));
 });
 
 test("when the lines cannot be read again, a direct SAC #13 or #11 is still typed, never the generic rejection", () => {
@@ -253,23 +300,24 @@ const shortfall = (() => {
 
 test("the USDC shortfall line: limit in exact dollars with no ≈ XLM, the fee in XLM with its own line, in each language", () => {
   const gap = (reason: usdcSpend.UsdcShortfallReason) => ({ reason, availableUnits: "124999999", xlmAvailableStroops: "500001", feeStroops: "1000000" });
-  const expected: Record<Locale, Record<"balance" | "fee" | "no_trustline" | "unauthorized" | "recipient", string>> = {
+  const expected: Record<Locale, Record<"balance" | "fee" | "no_trustline" | "unauthorized" | "recipient" | "recipientFull", string>> = {
     en: { balance: "That is more than your USDC balance of $12.49.",
       fee: "You need up to 0.10 XLM for the Stellar network fee, and your wallet has 0.05 XLM available. Add XLM to continue.",
       no_trustline: "Enable USDC for this wallet first.", unauthorized: "Circle has not authorized this wallet's USDC.",
-      recipient: "@maria can't receive USDC yet." },
+      recipient: "@maria can't receive USDC yet.", recipientFull: "@maria can't receive that much USDC right now. Their USDC limit is full." },
     tl: { balance: "Higit ito sa USDC balance mo na $12.49.",
       fee: "Kailangan mo ng hanggang 0.10 XLM para sa Stellar network fee, at 0.05 XLM ang available sa wallet mo. Magdagdag ng XLM para magpatuloy.",
       no_trustline: "I-enable muna ang USDC para sa wallet na ito.", unauthorized: "Hindi pa inaawtorisa ng Circle ang USDC ng wallet na ito.",
-      recipient: "Hindi pa makakatanggap ng USDC si @maria." },
+      recipient: "Hindi pa makakatanggap ng USDC si @maria.",
+      recipientFull: "Hindi makakatanggap si @maria ng ganoon kalaking USDC ngayon. Puno na ang USDC limit niya." },
     id: { balance: "Nominal ini melebihi saldo USDC kamu sebesar $12.49.",
       fee: "Kamu butuh hingga 0.10 XLM untuk biaya jaringan Stellar, dan wallet kamu punya 0.05 XLM yang tersedia. Tambahkan XLM untuk melanjutkan.",
       no_trustline: "Aktifkan USDC untuk wallet ini terlebih dahulu.", unauthorized: "Circle belum mengotorisasi USDC di wallet ini.",
-      recipient: "@maria belum bisa menerima USDC." },
+      recipient: "@maria belum bisa menerima USDC.", recipientFull: "@maria tidak bisa menerima USDC sebanyak itu saat ini. Batas USDC-nya sudah penuh." },
     vi: { balance: "Số tiền này vượt quá số dư USDC của bạn là $12.49.",
       fee: "Bạn cần tối đa 0.10 XLM cho phí mạng Stellar, và ví của bạn có 0.05 XLM khả dụng. Hãy thêm XLM để tiếp tục.",
       no_trustline: "Hãy bật USDC cho ví này trước.", unauthorized: "Circle chưa cấp quyền USDC cho ví này.",
-      recipient: "@maria chưa thể nhận USDC." },
+      recipient: "@maria chưa thể nhận USDC.", recipientFull: "@maria hiện không thể nhận số USDC lớn như vậy. Hạn mức USDC của họ đã đầy." },
   };
   for (const [locale, lines] of Object.entries(expected) as [Locale, (typeof expected)["en"]][]) {
     assert.equal(shortfall.usdcShortfallLine(locale, gap("balance")), lines.balance, locale);
@@ -278,6 +326,7 @@ test("the USDC shortfall line: limit in exact dollars with no ≈ XLM, the fee i
     assert.equal(shortfall.usdcShortfallLine(locale, gap("unauthorized")), lines.unauthorized, locale);
     assert.equal(shortfall.usdcShortfallLine(locale, gap("recipient_trustline"), { recipient: "maria" }), lines.recipient, locale);
     assert.equal(shortfall.usdcShortfallLine(locale, gap("recipient_unauthorized"), { recipient: "@maria" }), lines.recipient, locale);
+    assert.equal(shortfall.usdcShortfallLine(locale, gap("recipient_line_full"), { recipient: "maria" }), lines.recipientFull, locale);
     for (const line of Object.values(lines)) assert.doesNotMatch(line, /≈/);
   }
   // A screen's own prototype line for "more than your balance" gets the floored dollar limit.

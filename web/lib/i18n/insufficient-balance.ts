@@ -97,6 +97,11 @@ export const INSUFFICIENT_BALANCE_COPY = {
     "@{user} belum bisa menerima USDC.",
     "@{user} chưa thể nhận USDC.",
   ],
+  "@{user} can't receive that much USDC right now. Their USDC limit is full.": [
+    "Hindi makakatanggap si @{user} ng ganoon kalaking USDC ngayon. Puno na ang USDC limit niya.",
+    "@{user} tidak bisa menerima USDC sebanyak itu saat ini. Batas USDC-nya sudah penuh.",
+    "@{user} hiện không thể nhận số USDC lớn như vậy. Hạn mức USDC của họ đã đầy.",
+  ],
   "Your USDC balance could not be confirmed. Nothing was prepared.": [
     "Hindi makumpirma ang USDC balance mo. Walang inihanda.",
     "Saldo USDC kamu tidak dapat dikonfirmasi. Tidak ada yang disiapkan.",
