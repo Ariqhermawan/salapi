@@ -814,6 +814,14 @@ export default function CampaignScreen({ id, initialCreate = false, initialRepor
     ? campaignSplit(BigInt(donationReview.amountStroops), BigInt(donationReview.creatorCutBps)) : null;
   const beneficiaryShareBps = donationReview ? 10_000 - donationReview.creatorCutBps : 0;
   const showDonationStage = (!!donationAmountCampaign && !donationReview && !done?.donation) || !!donationReview || !!done?.donation;
+  // [C17] Once USDC is the default the earlier D4 create form makes no new cause (one could never receive a donation;
+  // the server refuses too): the current Create flow is offered in its place, for a guest as for a signed-in wallet.
+  const createClosedCopy = donationsClosed ? legacyXlmClosedCopy(locale) : null;
+  const createClosedNotice = createClosedCopy && <section className={styles.card} aria-label={createClosedCopy.createChip}>
+    <div className={styles.legacyClosed} role="status" data-testid="legacy-xlm-create-closed" data-standalone="">
+      <span>{createClosedCopy.createChip}</span><p>{createClosedCopy.createNotice}</p><Link href="/create">{createClosedCopy.createLink}</Link>
+    </div>
+  </section>;
   return <div className={styles.screen} style={{ fontFamily: T.fontSans }}>
     <div className={showDonationStage ? styles.donationBackgroundHidden : undefined} aria-hidden={showDonationStage || undefined}>
     <SubmissionStatusPanel guard={submission} onRefresh={refresh} />
@@ -826,7 +834,8 @@ export default function CampaignScreen({ id, initialCreate = false, initialRepor
       {!state && <div aria-label="Loading causes" className={styles.skeleton} />}
       {state && !state.ok && <div className={styles.error} role="alert"><strong>Causes could not load.</strong><p>{state.error}</p><button className={styles.textButton} onClick={() => void refresh()}>Try again</button></div>}
       {state?.ok && <>
-        {standaloneCreate
+        {createClosedNotice && (standaloneCreate || !id || initialCreate) ? createClosedNotice
+          : standaloneCreate
           ? state.viewer
             ? <CreateCampaign run={run} busy={busy || !!confirm} initialCreate standalone onPreviewCreate={campaign => savePreview([campaign,...previewCampaigns])} />
             : <div className={styles.notice}><p>Sign in to create a cause with fixed Testnet terms and three independent reviewers.</p><Link className={styles.textButton} href={`/signin?next=${encodeURIComponent("/create")}`}>Sign in →</Link></div>

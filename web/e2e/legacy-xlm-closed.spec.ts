@@ -1,4 +1,5 @@
 import { existsSync, readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 
 // [C17] DESIGN.md PR-17b (owner Q10 "close"): once USDC is the default, the earlier Testnet XLM causes (D4, D5) take no
@@ -108,4 +109,51 @@ test("default: a D5 cause in funding shows the closed state instead of the contr
   await expect(page.getByRole("button", { name: "Review contribution" })).toHaveCount(0);
   await expect(page.getByLabel("Contribution (Testnet XLM)")).toHaveCount(0);
   await page.screenshot({ path: testInfo.outputPath("d5-closed-390.png") });
+});
+
+test("default: /campaigns?create=1 offers the current Create flow instead of the earlier D4 form", async ({ page, baseURL }) => {
+  await setPhase(page, baseURL);
+  const calls = await mockActions(page, d4Answers("1000"));
+  await page.goto("/campaigns?create=1");
+  const closed = page.getByTestId("legacy-xlm-create-closed");
+  await expect(closed).toBeVisible();
+  await expect(closed).toContainText("Closed to new causes");
+  await expect(closed).toContainText("New causes are created on Salapi Causes.");
+  await expect(closed.getByRole("link", { name: "Create a cause" })).toHaveAttribute("href", "/create");
+  await expect(page.locator("#campaign-create-step-title")).toHaveCount(0);
+  await expect(page.getByText("These Testnet contract terms become fixed after creation.")).toHaveCount(0);
+  expect(calls).not.toContain("prepareCampaignConfirmation");
+});
+
+async function quietReads(page: Page) {
+  await page.route("**/api/market-prices", route => route.fulfill({ json: { status: "unavailable", source: "CoinGecko", reason: "provider-unavailable" } }));
+  await page.route("https://salapi.invalid/**", route => route.fulfill({
+    path: resolve("public/prototype-causes/cause-bohol-library.jpg"), contentType: "image/jpeg",
+  }));
+}
+
+test("rollout off: the XLM Cause v2 page keeps Donate", async ({ page }) => {
+  await quietReads(page);
+  await page.goto("/cause/v2-90001");
+  await expect(page.getByTestId("cause-v2-donate")).toHaveAttribute("href", "/donate/v2-90001");
+  await expect(page.getByTestId("legacy-xlm-closed")).toHaveCount(0);
+});
+
+test("default: the XLM Cause v2 page shows the closed state instead of Donate; a v3 cause keeps Donate", async ({ page, baseURL }, testInfo) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await setPhase(page, baseURL);
+  await quietReads(page);
+  await page.goto("/cause/v2-90001");
+  const closed = page.getByTestId("legacy-xlm-closed");
+  await expect(closed).toBeVisible();
+  await expect(closed).toContainText("Earlier cause");
+  await expect(closed).toContainText("This earlier cause ran on Testnet XLM and takes no new donations.");
+  await expect(closed.getByRole("link", { name: "Browse current causes" })).toHaveAttribute("href", "/causes");
+  await expect(page.getByTestId("cause-v2-donate")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Donate" })).toHaveCount(0);
+  await closed.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: testInfo.outputPath("cause-v2-closed-390.png") });
+  await page.goto("/cause/v3-90001");
+  await expect(page.getByTestId("cause-v2-donate")).toHaveAttribute("href", "/donate/v3-90001");
+  await expect(page.getByTestId("legacy-xlm-closed")).toHaveCount(0);
 });

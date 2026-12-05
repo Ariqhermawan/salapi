@@ -16,7 +16,7 @@ import {
 } from "@/lib/server/confirmationIntent";
 import type { ConfirmationIntentAction } from "@/lib/confirmation-intent";
 import { formatStroops } from "@/lib/format-stroops";
-import { refuseLegacyXlmDonation } from "@/lib/server/legacyXlmDonations";
+import { refuseLegacyXlmCreate, refuseLegacyXlmDonation } from "@/lib/server/legacyXlmDonations";
 
 type RawCampaign = Omit<Campaign, "id" | "config" | "total" | "escrow" | "state" | "proofHash" | "proofUrl" | "contribution"> & {
   id: bigint; config: Omit<Campaign["config"], "funding_deadline" | "review_deadline"> & { funding_deadline: bigint; review_deadline: bigint };
@@ -274,8 +274,10 @@ export async function prepareCampaignConfirmation(input: unknown) {
       || value.kind === "approve" || value.kind === "release" || value.kind === "refund" || value.kind === "close_empty"))
       throw new Error("Invalid cause action.");
     const request = value as CampaignConfirmationRequest;
-    // [C17] New D4 donations close once USDC is the default (lib/server/legacyXlmDonations.ts); every other action stays.
+    // [C17] New D4 donations and new D4 causes close once USDC is the default (lib/server/legacyXlmDonations.ts); every
+    // other action stays.
     if (request.kind === "donate") refuseLegacyXlmDonation();
+    if (request.kind === "create") refuseLegacyXlmCreate();
     const wallet = await getConfirmationWallet();
     const contractId = await deployment();
     const operation = await prepareCampaignOperation(request, wallet.address, contractId);
@@ -386,8 +388,9 @@ async function submitCampaignIntent(intentId: string, expectedAction: Confirmati
   if (isLocalPreview) return { ok: false as const, error: "Local preview cannot submit cause transactions." };
   try {
     const intent = await consumeConfirmationIntent(intentId, expectedAction);
-    // [C17] A donation reviewed before the flip is used up here and never signed.
+    // [C17] A donation or a new cause reviewed before the flip is used up here and never signed.
     if (expectedAction === "campaign_donate") refuseLegacyXlmDonation();
+    if (expectedAction === "campaign_create") refuseLegacyXlmCreate();
     const wallet = await getAuthenticatedSigner(intent.ownerId);
     if (wallet.demo || wallet.publicKey !== intent.walletAddress)
       throw new Error("Your signed-in wallet changed. Review the cause action again.");

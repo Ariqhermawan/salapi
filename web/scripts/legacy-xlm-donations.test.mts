@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import ts from "typescript";
 import { Address, Keypair, nativeToScVal, rpc, scValToNative, StrKey, xdr } from "@stellar/stellar-sdk";
-import { campaignError, campaignId, campaignStruct, proofHash, publicProofUrl, type Campaign } from "../lib/campaign.ts";
+import { campaignError, campaignId, campaignStruct, parseCampaignConfig, proofHash, publicProofUrl, type Campaign } from "../lib/campaign.ts";
 import * as money from "../lib/campaign-money.ts";
 import { formatStroops } from "../lib/format-stroops.ts";
 import { formatIllustrativeUsd } from "../lib/money.ts";
@@ -26,7 +26,8 @@ import { legacyXlmModule, usdcRolloutModule } from "./legacy-xlm-fixture.mts";
 // [C17] DESIGN.md PR-17b (owner Q10 "close"): the earlier Testnet XLM donation flows close to new gifts at the flip, the
 // Cause v1 way. Each flow runs its real action module over the real gate and rollout switch; Stellar, Supabase and the
 // confirmation store are stubbed, so nothing is signed or sent. Only `default` closes them; `off` and `preview` are
-// unchanged, and refund, release and close-empty stay open in every phase.
+// unchanged, and refund, release and close-empty stay open in every phase. Creating a new D4 or D5 cause closes with the
+// donations: such a cause could never receive one.
 
 const OWNER = "11111111-1111-4111-8111-111111111111";
 const PHASES = {
@@ -36,6 +37,7 @@ const PHASES = {
 } as const satisfies Record<string, Record<string, string>>;
 type Phase = keyof typeof PHASES;
 const CLOSED = legacyXlmModule().LEGACY_XLM_DONATIONS_CLOSED;
+const CREATE_CLOSED = legacyXlmModule().LEGACY_XLM_CREATE_CLOSED;
 const INTENT = "22222222-2222-4222-8222-222222222222";
 const D4_CONTRACT = "CC6D7P35SVCNZLOKTHKDNH4S2ZELYHBP5UO3IWADFORKEF7BCSBY37FU";
 const D5_CONTRACT = "CDI6V4XTDDDAVW5GLJE6JOZ4AZO3TWCUJ54ZWYOTQFUNX4HXIJVPKK24";
@@ -108,7 +110,9 @@ test("[C17] the gate closes only in `default`: off, unknown values and preview k
     const gate = legacyXlmModule(settings);
     assert.equal(gate.legacyXlmDonationsOpen(), false);
     assert.throws(() => gate.refuseLegacyXlmDonation(), { message: CLOSED });
+    assert.throws(() => gate.refuseLegacyXlmCreate(), { message: CREATE_CLOSED });
   }
+  assert.doesNotThrow(() => legacyXlmModule(PHASES.preview).refuseLegacyXlmCreate());
   // An explicit phase wins over the switch (the page passes the harness phase, [C21]).
   assert.equal(legacyXlmModule(PHASES.default).legacyXlmDonationsOpen("off"), true);
   assert.equal(legacyXlmModule().legacyXlmDonationsOpen("default"), false);
@@ -130,7 +134,9 @@ function d4Actions(settings: Record<string, string>, campaign = d4Campaign(), cl
       : method === "campaign" ? campaign : method === "contribution" ? { amount: 30_000_000n, refunded: false } : null),
     "@/lib/server/userWallet": signer(calls),
     "@/lib/campaign-money": money,
-    "@/lib/campaign": { campaignId, campaignError, campaignStruct, proofHash, publicProofUrl },
+    // The action builds its struct in its own realm; it is copied into this realm's Object, as the SDK expects.
+    "@/lib/campaign": { campaignId, campaignError, campaignStruct: (fields: Parameters<typeof campaignStruct>[0]) => campaignStruct({ ...fields }),
+      parseCampaignConfig, proofHash, publicProofUrl },
     "@/lib/local-preview": { isLocalPreview: false },
     "@/lib/server/circlesTestnet": { readCircleDiscoveryMappings: async () => [], circleDiscoveryLinks: () => ({}) },
     "@/lib/server/confirmationIntent": confirmations(donor, calls.consumed),
@@ -168,6 +174,37 @@ test("[C17] D4: in `default` a new donation is refused before any read, and one 
   const late = await flipped.api.campaignDonate(INTENT);
   assert.deepEqual({ ok: late.ok, error: late.error }, { ok: false, error: CLOSED });
   assert.deepEqual(flipped.calls.consumed, ["campaign_donate"]);
+  assert.equal(flipped.calls.signers, 0);
+  assert.deepEqual(flipped.calls.submitted, []);
+});
+
+const d4Create = { kind: "create", input: { title: "New clinic", beneficiary, creatorCut: "5", fundingDeadline: "2000", reviewDeadline: "3000",
+  approvers: reviewers } };
+
+test("[C17] D4 create: a new cause is prepared and signed as before in `off` and `preview`", async () => {
+  for (const phase of ["off", "preview"] as const) {
+    const { api, calls } = d4Actions(env(phase));
+    const prepared = await api.prepareCampaignConfirmation(d4Create);
+    assert.equal(prepared.ok, true, `${phase}: ${String(prepared.error)}`);
+    assert.equal(prepared.action, "campaign_create");
+    assert.equal((await api.campaignCreate(INTENT)).ok, true, phase);
+    assert.deepEqual(calls.submitted, ["create"], phase);
+  }
+});
+
+test("[C17] D4 create: in `default` a new cause is refused before any read, and one reviewed before the flip is used up unsigned", async () => {
+  const closed = d4Actions(env("default"));
+  const refused = await closed.api.prepareCampaignConfirmation(d4Create);
+  assert.deepEqual({ ok: refused.ok, error: refused.error }, { ok: false, error: CREATE_CLOSED });
+  assert.deepEqual(closed.calls, newCalls());
+
+  const settings = env("off");
+  const flipped = d4Actions(settings);
+  assert.equal((await flipped.api.prepareCampaignConfirmation(d4Create)).ok, true);
+  settings.SALAPI_USDC_ROLLOUT = "default";
+  const late = await flipped.api.campaignCreate(INTENT);
+  assert.deepEqual({ ok: late.ok, error: late.error }, { ok: false, error: CREATE_CLOSED });
+  assert.deepEqual(flipped.calls.consumed, ["campaign_create"]);
   assert.equal(flipped.calls.signers, 0);
   assert.deepEqual(flipped.calls.submitted, []);
 });
@@ -246,6 +283,31 @@ test("[C17] D5: in `default` a new contribution is refused before any read, and 
   const late = await flipped.api.recurringCampaignDonate(INTENT);
   assert.deepEqual({ ok: late.ok, error: late.error }, { ok: false, error: CLOSED });
   assert.deepEqual(flipped.calls.consumed, ["recurring_campaign_donate"]);
+  assert.equal(flipped.calls.signers, 0);
+  assert.deepEqual(flipped.calls.submitted, []);
+});
+
+const d5Create = { kind: "create", input: { title: "Relief by stages", beneficiary, creatorCut: "5", fundingDeadline: "2000",
+  reviewDeadline: "5000", approvers: reviewers, stages: [{ amountStroops: "10000000", dueDate: "2000" }, { amountStroops: "20000000", dueDate: "3000" }] } };
+
+test("[C17] D5 create: allowed in `off` and `preview`, refused in `default` (also for a review saved before the flip)", async () => {
+  for (const phase of ["off", "preview"] as const) {
+    const { api, calls } = d5Actions(env(phase));
+    const prepared = await api.prepareRecurringCampaignConfirmation(d5Create);
+    assert.equal(prepared.ok, true, `${phase}: ${String(prepared.error)}`);
+    assert.equal((await api.recurringCampaignCreate(INTENT)).ok, true, phase);
+    assert.deepEqual(calls.submitted, ["create"], phase);
+  }
+  const closed = d5Actions(env("default"));
+  const refused = await closed.api.prepareRecurringCampaignConfirmation(d5Create);
+  assert.deepEqual({ ok: refused.ok, error: refused.error }, { ok: false, error: CREATE_CLOSED });
+  assert.deepEqual(closed.calls, newCalls());
+  const settings = env("off");
+  const flipped = d5Actions(settings);
+  assert.equal((await flipped.api.prepareRecurringCampaignConfirmation(d5Create)).ok, true);
+  settings.SALAPI_USDC_ROLLOUT = "default";
+  const late = await flipped.api.recurringCampaignCreate(INTENT);
+  assert.deepEqual({ ok: late.ok, error: late.error }, { ok: false, error: CREATE_CLOSED });
   assert.equal(flipped.calls.signers, 0);
   assert.deepEqual(flipped.calls.submitted, []);
 });
@@ -348,14 +410,10 @@ function d4View(overrides: Partial<Campaign> = {}): Campaign {
     total: "30000000", escrow: "30000000", proofHash: null, proofUrl: "", approvals: [], contribution: { amount: "30000000", refunded: false }, ...overrides };
 }
 
-/** The real D4 CampaignCard (components/screens/CampaignScreen.tsx), with every action, network and storage edge forbidden. */
-function d4Card(campaign: Campaign, options: { donationsClosed: boolean; detail?: boolean; viewer?: string | null; now?: bigint; locale?: Locale }) {
-  const state = hooks();
-  const exports = {} as { cardForTest(props: unknown): Element };
-  runInNewContext(`${transpile("../components/screens/CampaignScreen.tsx", true)}\nexports.cardForTest = CampaignCard;`, {
-    exports, fetch: forbidden("network"), sessionStorage: { getItem: forbidden("storage"), setItem: forbidden("storage") },
-    require(name: string) {
-      if (name === "react/jsx-runtime") return { jsx, jsxs: jsx, Fragment: "Fragment" };
+/** CampaignScreen.tsx's imports, with every action, network and storage edge forbidden. `render` is the JSX factory. */
+function campaignScreenRequire(state: ReturnType<typeof hooks>, locale: Locale, render: typeof jsx) {
+  return (name: string): unknown => {
+      if (name === "react/jsx-runtime") return { jsx: render, jsxs: render, Fragment: "Fragment" };
       if (name === "react") return state.react;
       if (name === "next/link") return { default: "Link" };
       if (name === "next/image") return { default: "Image" };
@@ -364,7 +422,7 @@ function d4Card(campaign: Campaign, options: { donationsClosed: boolean; detail?
         "@/components/CampaignOrganizerUpdates", "@/components/screens/CampaignReviews", "@/components/screens/CampaignReportSheet",
         "@/components/ui/SubmissionStatusPanel", "@/components/ui/SuccessMotion"].includes(name)) return { default: name.split("/").at(-1) };
       if (["@/components/AvailableWalletBalance", "@/components/CampaignDonationBadge"].includes(name)) return { __esModule: true, default: () => null };
-      if (name === "@/components/I18nProvider") return { useT: () => ({ locale: options.locale ?? "en" }) };
+      if (name === "@/components/I18nProvider") return { useT: () => ({ locale }) };
       if (name === "@/components/ui/kit") return { Ico: new Proxy({}, { get: () => () => null }), T: {}, Btn: "Btn", Card: "Card", PoweredByStellar: "PoweredByStellar" };
       if (name === "@/lib/campaign-money") return money;
       if (name === "@/lib/campaign-discovery") return { d4CampaignStatusPresentation, CAUSES_CATALOG_PATH: "/causes" };
@@ -385,14 +443,23 @@ function d4Card(campaign: Campaign, options: { donationsClosed: boolean; detail?
       if (name === "@/lib/ui/useCirclesSignupIdentity") return { useCirclesSignupIdentity: () => ({ identity: { status: "guest" }, refresh() {},
         captureOwnerRevision: () => 0, isCurrentOwner: () => true }) };
       if (name === "@/lib/ui/useGoBack") return { useGoBack: () => forbidden("navigation") };
-      if (name === "@/lib/ui/useUnresolvedSubmission") return { useUnresolvedSubmission: forbidden("submission") };
+      if (name === "@/lib/ui/useUnresolvedSubmission") return { useUnresolvedSubmission: () => ({ locked: false, run: forbidden("submission") }) };
       if (name === "@/lib/campaign-preview-storage") return { saveCampaignPreview: forbidden("storage") };
       if (name === "@/app/campaign-actions") return new Proxy({}, { get: () => forbidden("action") });
       if (name === "@/app/campaign-donor-actions") return { campaignDonorRecord: forbidden("action") };
       if (name === "@/app/campaign-saved-actions") return { readAccountSavedCampaigns: forbidden("action"), setAccountSavedCampaign: forbidden("action") };
       if (name.endsWith(".module.css")) return { default: {} };
       throw new Error(`Unexpected CampaignScreen dependency ${name}`);
-    },
+  };
+}
+
+/** The real D4 CampaignCard (components/screens/CampaignScreen.tsx). */
+function d4Card(campaign: Campaign, options: { donationsClosed: boolean; detail?: boolean; viewer?: string | null; now?: bigint; locale?: Locale }) {
+  const state = hooks();
+  const exports = {} as { cardForTest(props: unknown): Element };
+  runInNewContext(`${transpile("../components/screens/CampaignScreen.tsx", true)}\nexports.cardForTest = CampaignCard;`, {
+    exports, fetch: forbidden("network"), sessionStorage: { getItem: forbidden("storage"), setItem: forbidden("storage") },
+    require: campaignScreenRequire(state, options.locale ?? "en", jsx),
   });
   const opens: string[] = [];
   state.reset();
@@ -454,6 +521,50 @@ test("[C17] the closed state reads in all four locales", () => {
     for (const field of ["chip", "notice", "browse"] as const) assert.ok(text(notice).includes(copy[field]), `${locale}.${field}`);
     assert.equal(text(nodes(tree).find(node => node.props["data-testid"] === "campaign-lifecycle-status")), copy.status);
   }
+});
+
+/** The real CampaignScreen at `/campaigns?create=1` with a loaded Testnet state (its first state); components stay unexpanded. */
+function d4CreatePage(options: { donationsClosed: boolean; viewer?: string | null; id?: string; initialCreate?: boolean; locale?: Locale }) {
+  const state = hooks();
+  state.states[0] = { ok: true, contractId: D4_CONTRACT, viewer: options.viewer === undefined ? donor : options.viewer, now: "1000", campaigns: [] };
+  const exports = {} as { default(props: unknown): Element };
+  const plain = (type: unknown, props: Record<string, unknown>, key?: string): Element => ({ type, props, key });
+  runInNewContext(transpile("../components/screens/CampaignScreen.tsx", true), {
+    exports, fetch: forbidden("network"), sessionStorage: { getItem: forbidden("storage"), setItem: forbidden("storage") },
+    require: campaignScreenRequire(state, options.locale ?? "en", plain),
+  });
+  state.reset();
+  return exports.default({ id: options.id ?? "", initialCreate: options.initialCreate ?? true, donationsClosed: options.donationsClosed });
+}
+const createForm = (tree: unknown) => nodes(tree).filter(node => typeof node.type === "function" && node.type.name === "CreateCampaign");
+const createClosed = (tree: unknown) => nodes(tree).find(node => node.props["data-testid"] === "legacy-xlm-create-closed");
+
+test("[C17] D4 create: `default` offers the current Create flow in place of the earlier form; off is unchanged", () => {
+  const open = d4CreatePage({ donationsClosed: false });
+  assert.equal(createForm(open).length, 1, "the D4 create form while the rollout is off");
+  assert.equal(createClosed(open), undefined);
+  const guestOpen = d4CreatePage({ donationsClosed: false, viewer: null });
+  assert.ok(nodes(guestOpen).some(node => node.type === "Link" && node.props.href === `/signin?next=${encodeURIComponent("/create")}`));
+
+  for (const viewer of [donor, null]) {
+    const closed = d4CreatePage({ donationsClosed: true, viewer });
+    assert.deepEqual(createForm(closed), [], "no earlier create form, so no dead Review cause terms button");
+    const notice = createClosed(closed);
+    assert.ok(notice);
+    assert.equal(notice.props.role, "status");
+    assert.match(text(notice), /Closed to new causes/);
+    assert.match(text(notice), /New causes are created on Salapi Causes\./);
+    assert.ok(nodes(notice).some(node => node.type === "Link" && node.props.href === "/create" && text(node) === "Create a cause"));
+  }
+  for (const locale of LOCALES) {
+    const copy = legacyXlmCopy.LEGACY_XLM_CLOSED_COPY[locale];
+    const notice = createClosed(d4CreatePage({ donationsClosed: true, locale }));
+    for (const field of ["createChip", "createNotice", "createLink"] as const) assert.ok(text(notice).includes(copy[field]), `${locale}.${field}`);
+    if (locale !== "en") for (const field of ["createChip", "createNotice", "createLink"] as const)
+      assert.notEqual(copy[field], legacyXlmCopy.LEGACY_XLM_CLOSED_COPY.en[field], `${locale}.${field} is translated`);
+  }
+  // A cause's own page (`?id=N`) shows no create block either way.
+  assert.equal(createClosed(d4CreatePage({ donationsClosed: true, id: "1", initialCreate: false })), undefined);
 });
 
 test("[C17] D4 status labels: Funding reads closed in `default`; every other status is the contract's own", () => {

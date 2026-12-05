@@ -78,6 +78,7 @@
 .legacyClosed>span { display:inline-flex; min-height:24px; align-items:center; padding:2px 10px; border-radius:999px; background:#f1f4f8; color:#3d4b63; font-size:12px; font-weight:600; line-height:18px; }
 .legacyClosed p { margin:0; color:#526581; font-size:12px; line-height:1.45; }
 .legacyClosed a { color:#3155dc; font-size:12px; font-weight:650; line-height:1.4; text-decoration:none; }
+.legacyClosed[data-standalone] { padding-top:0; border-top:0; }
 .detailEscrow { padding:12px; border:1px solid #e0e7f1; border-radius:14px; background:#fff; }
 .detailEscrow strong { font-size:16px; }
 .anchor { display:block; scroll-margin-top:70px; }
