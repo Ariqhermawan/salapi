@@ -86,7 +86,8 @@ export default function TipScreen({ handle, address, sendAsset = "XLM", harnessB
   const [mine, setMine] = useState<string | null>(null);
   const [mineChecked, setMineChecked] = useState(false);
   const [myPhoto, setMyPhoto] = useState<string | null>(null);
-  const [showName, setShowName] = useState(true);
+  // Owner decision (5 Dec 2026): Anonymous unless the tipper turns on showing their @username, as on a Cause donation.
+  const [showName, setShowName] = useState(false);
   const [review, setReview] = useState<Review | null>(null);
   const [done, setDone] = useState<Done | null>(null);
   const [unresolved, setUnresolved] = useState<Unresolved | null>(null);
