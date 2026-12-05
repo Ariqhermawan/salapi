@@ -8,6 +8,7 @@ import { Keypair, StrKey } from "@stellar/stellar-sdk";
 import * as campaign from "../lib/campaign.ts";
 import type * as Actions from "../app/campaign-actions.ts";
 import type { StoredCircleTestnetMapping } from "../lib/circles/testnet.ts";
+import { legacyXlmModule } from "./legacy-xlm-fixture.mts";
 
 const contract = "CC6D7P35SVCNZLOKTHKDNH4S2ZELYHBP5UO3IWADFORKEF7BCSBY37FU";
 const token = "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC";
@@ -63,6 +64,7 @@ function harness(options: { preview?: boolean; contractId?: string | null; versi
     if (name === "@/lib/format-stroops") return { formatStroops: forbidden("financial") };
     if (name === "@/lib/campaign") return campaign;
     if (name === "@/lib/local-preview") return { isLocalPreview: options.preview ?? false };
+    if (name === "@/lib/server/legacyXlmDonations") return legacyXlmModule();
     throw Error(`Unexpected public discovery dependency ${name}`);
   } });
   return { ...exports, calls };

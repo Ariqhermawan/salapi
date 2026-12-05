@@ -9,6 +9,8 @@ import { useUnresolvedSubmission } from "@/lib/ui/useUnresolvedSubmission";
 import { useGoBack } from "@/lib/ui/useGoBack";
 import { isLocalPreview } from "@/lib/local-preview";
 import { RECURRING_CAMPAIGN_TEXT } from "@/lib/i18n/recurring-campaign";
+import { legacyXlmClosedCopy } from "@/lib/i18n/legacy-xlm-donations";
+import { CAUSES_CATALOG_PATH } from "@/lib/campaign-discovery";
 import { RECURRING_CAMPAIGN_PREVIEW_NOW, recurringCampaignFixture, recurringCampaignFixtureName, type RecurringCampaignFixture } from "@/lib/recurring-campaign-preview";
 import { formatStroops } from "@/lib/format-stroops";
 import { parseXlmStroops, recurringProofFileHash, recurringStageRefundable, type RecurringCampaign } from "@/lib/recurring-campaign";
@@ -66,7 +68,12 @@ function timestamp(value: string, locale: string) {
   return new Date(Number(value) * 1000).toLocaleString(locale, { timeZone: "UTC", dateStyle: "medium", timeStyle: "short" }) + " UTC";
 }
 
-export default function RecurringCampaignScreen({ id = "", fixture, standaloneCreate = false }: { id?: string; fixture?: string; standaloneCreate?: boolean }) {
+/**
+ * `donationsClosed` [C17]: the server page sets it once USDC is the default (lib/server/legacyXlmDonations.ts), so a D5
+ * cause still in funding shows a closed state in place of the contribution form. False while the rollout is off or in
+ * preview.
+ */
+export default function RecurringCampaignScreen({ id = "", fixture, standaloneCreate = false, donationsClosed = false }: { id?: string; fixture?: string; standaloneCreate?: boolean; donationsClosed?: boolean }) {
   const { locale } = useT();
   const copy = WORDS[locale] ?? WORDS.en;
   const text = RECURRING_CAMPAIGN_TEXT[locale] ?? RECURRING_CAMPAIGN_TEXT.en;
@@ -189,6 +196,11 @@ export default function RecurringCampaignScreen({ id = "", fixture, standaloneCr
   const activeStage = campaign?.stages[campaign.current_stage];
   const refundable = campaign?.contribution ? recurringStageRefundable(campaign.contribution, campaign.current_stage) : 0n;
   const fundingOpen = !!campaign && campaign.state === "Funding" && now < BigInt(campaign.config.funding_deadline);
+  // [C17] Once USDC is the default this earlier XLM cause takes no new contribution (the server refuses too): a closed
+  // state replaces the form. Proof, approval, release, refund and close-empty are unchanged.
+  const contributionOpen = fundingOpen && !donationsClosed;
+  const closed = donationsClosed ? legacyXlmClosedCopy(locale) : null;
+  const fundingLabel = closed ? closed.status : copy.funding;
   const creatorCanProve = !!campaign && viewer === campaign.config.creator && campaign.state === "Scheduled" && !!activeStage
     && now >= BigInt(activeStage.due_date) && BigInt(activeStage.funded) === BigInt(activeStage.amount) && !campaign.proofHash;
   const canApprove = !!campaign && !!viewer && campaign.config.approvers.includes(viewer) && campaign.state === "PendingProof"
@@ -196,7 +208,7 @@ export default function RecurringCampaignScreen({ id = "", fixture, standaloneCr
   const canRelease = !!campaign && campaign.state === "PendingProof" && !!campaign.proofHash && campaign.approvals.length >= 2;
   const canRefund = !!campaign && campaign.state === "Refundable" && refundable > 0n && !campaign.contribution?.refunded;
   const canCloseEmpty = !!campaign && campaign.state === "Refundable" && campaign.total === "0";
-  const stateLabel = campaign ? campaign.state === "Funding" ? copy.funding : campaign.state === "Scheduled" ? copy.scheduled
+  const stateLabel = campaign ? campaign.state === "Funding" ? fundingLabel : campaign.state === "Scheduled" ? copy.scheduled
     : campaign.state === "PendingProof" ? copy.proofReview : campaign.state === "Refundable" ? copy.refundable
       : campaign.state === "Released" ? copy.complete : copy.closed : "";
 
@@ -257,7 +269,7 @@ export default function RecurringCampaignScreen({ id = "", fixture, standaloneCr
     {!standaloneCreate && view?.ok && !id && campaigns.length === 0 && <Card style={panel}><p style={{ margin: 0 }}>{copy.noCampaigns}</p>{viewer ? <Link href="/create?kind=recurring" style={{ color: T.action }}>{copy.create}</Link>
       : !isLocalPreview && <Link href={`/signin?next=${encodeURIComponent("/create?kind=recurring")}`} style={{ color: T.action }}>{text.signInToCreate}</Link>}</Card>}
     {!standaloneCreate && view?.ok && !id && campaigns.map(item => {
-      const status = item.state === "Funding" ? copy.funding : item.state === "Scheduled" ? copy.scheduled
+      const status = item.state === "Funding" ? fundingLabel : item.state === "Scheduled" ? copy.scheduled
         : item.state === "PendingProof" ? copy.proofReview : item.state === "Refundable" ? copy.refundable
           : item.state === "Released" ? copy.complete : copy.closed;
       return <Link key={item.id} href={`/campaigns?id=r${item.id}${isLocalPreview ? `&fixture=${previewFixture}` : ""}`} style={{ ...panel, marginTop: 12, color: T.ink, textDecoration: "none" }}>
@@ -290,8 +302,13 @@ export default function RecurringCampaignScreen({ id = "", fixture, standaloneCr
       <p style={{ ...small, margin: 0 }}>{copy.reviewersList}: {campaign.config.approvers.join(" · ")}</p>
       {campaign.proofHash && <div style={panel}><strong>{copy.proof} · {copy.stage} {campaign.current_stage + 1}</strong><code style={{ overflowWrap: "anywhere" }}>{campaign.proofHash}</code><a href={campaign.proofUrl} target="_blank" rel="noreferrer">{campaign.proofUrl}</a><p style={{ ...small, margin: 0 }}>{copy.approvals}: {campaign.approvals.length} / 2</p></div>}
 
+      {fundingOpen && closed && <div role="status" data-testid="legacy-xlm-closed" style={{ ...panel, gap: 8, background: "#fafafa" }}>
+        <span style={{ justifySelf: "start", borderRadius: 999, padding: "2px 10px", background: "#eef1f5", color: T.ink, fontSize: 12, fontWeight: 600 }}>{closed.chip}</span>
+        <p style={{ ...small, margin: 0 }}>{closed.notice}</p>
+        <Link href={CAUSES_CATALOG_PATH} style={{ color: T.action, fontWeight: 600 }}>{closed.browse}</Link>
+      </div>}
       {viewer && <div style={{ display: "grid", gap: 12 }}>
-        {fundingOpen && <div style={panel}><label style={field}>{copy.amount}<input style={input} inputMode="decimal" placeholder="1.0000000" value={contribution} onChange={e => setContribution(e.target.value)} disabled={locked} /></label>
+        {contributionOpen && <div style={panel}><label style={field}>{copy.amount}<input style={input} inputMode="decimal" placeholder="1.0000000" value={contribution} onChange={e => setContribution(e.target.value)} disabled={locked} /></label>
           <p style={{ ...small, margin: 0 }}>{text.donationAllocation}</p>
           {isLocalPreview ? <p style={small}>{copy.local}</p> : <Btn disabled={locked || !contribution.trim()} onClick={() => {
             try { const amountStroops = parseXlmStroops(contribution).toString(); void prepare({ kind: "donate", campaignId: `r${campaign.id}`, amountStroops }, recurringCampaignDonate); }

@@ -5,6 +5,7 @@ import { runInNewContext } from "node:vm";
 import ts from "typescript";
 import * as money from "../lib/money.ts";
 import * as accountCopy from "../lib/i18n/revamp-account.ts";
+import { legacyXlmModule } from "./legacy-xlm-fixture.mts";
 
 type Result = { ok: boolean; pending?: boolean; hash?: string; link?: string; error?: string };
 type Actions = Record<string, (...args: unknown[]) => Promise<Result>>;
@@ -58,6 +59,7 @@ function setup(feature: keyof typeof codes, options: { preview?: boolean; result
       cancelConfirmationIntent: async () => true,
     },
     "@/lib/format-stroops": { formatStroops: (value: string | bigint) => String(value) },
+    "@/lib/server/legacyXlmDonations": legacyXlmModule(),
   };
   runInNewContext(codes[feature], { module: sandboxModule, exports: sandboxModule.exports, Buffer, require: (name: string) => { assert.ok(name in dependencies, `Unexpected ${name}`); return dependencies[name as keyof typeof dependencies]; }, fetch: () => { throw new Error("No network request authorized"); } });
   return { api: sandboxModule.exports, calls };

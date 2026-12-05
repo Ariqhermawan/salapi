@@ -5,6 +5,7 @@ import { runInNewContext } from "node:vm";
 import ts from "typescript";
 import { circleDonationAmount, circleDonationTerms, circleUsdDonationAmount, parseCircleDonation } from "../lib/circles/donation.ts";
 import type { CircleTestnetCampaignResult } from "../lib/circles/testnet.ts";
+import { legacyXlmModule } from "./legacy-xlm-fixture.mts";
 
 const ownerId = "11111111-1111-4111-8111-111111111111";
 const hash = "a".repeat(64);
@@ -43,6 +44,7 @@ function setup(options: Options = {}) {
   const db = { select() { return db; }, eq(_column: string, value: string) { assert.equal(value, ownerId); return db; }, async maybeSingle() { calls.wallet++; return { error: options.walletError ? {} : null, data: options.wallet === null ? null : { public_key: options.wallet ?? "saved-wallet" } }; } };
   runInNewContext(compile, { exports, require(name: string) {
     if (name === "@/lib/local-preview") return { isLocalPreview: options.preview ?? false };
+    if (name === "@/lib/server/legacyXlmDonations") return legacyXlmModule();
     if (name === "@/lib/circles/donation") return { circleDonationAmount, circleDonationTerms, parseCircleDonation };
     if (name === "@/lib/campaign") return { campaignError: () => "Definitive Testnet failure" };
     if (name === "@/lib/server/circlesSignup") return { resolveCirclesSignupIdentity: async () => {
