@@ -14,6 +14,7 @@ import { usePublicAccountPhotos } from "@/lib/ui/usePublicAccountPhotos";
 import { usePublicOrganizerRatings } from "@/lib/ui/usePublicOrganizerRatings";
 import type { PublicCauseOrganizer } from "@/lib/cause-organizer";
 import { OrganizerRowView } from "@/components/ui/CauseOrganizerRow";
+import MediaImg from "@/components/ui/MediaImg";
 import styles from "./CausePeek.module.css";
 
 export const PICK_LABEL: Record<HomePickKind, string> = { trending: "Trending", new: "New", almost: "Almost there" };
@@ -187,7 +188,7 @@ function PeekCause({ cause, now, photoUrl, rating }: {
     <div className={styles.hero} data-photo={cause.coverSrc ? undefined : "none"}>
       {/* Catalog covers are validated public media on the configured origin. */}
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      {cause.coverSrc ? <img src={cause.coverSrc} alt="" /> : art ? <img className={styles.art} src={art} alt="" /> : null}
+      {cause.coverSrc ? <MediaImg src={cause.coverSrc} alt="" sizes="(max-width: 440px) 100vw, 390px" minWidth={384} /> : art ? <img className={styles.art} src={art} alt="" /> : null}
       <span className={styles.chip}>{homeCopy(locale, cause.category)}</span>
     </div>
     <h3 className={styles.causeTitle}>{cause.title}</h3>

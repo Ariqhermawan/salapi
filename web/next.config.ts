@@ -50,7 +50,18 @@ const securityHeaders = [
   { key: "Strict-Transport-Security", value: "max-age=31536000; includeSubDomains" },
 ];
 
+// Cause photos in the configured Supabase project's public Storage go through Next's image optimizer (resized WebP
+// instead of the ~1500 px upload). Only that origin and path; lib/ui/optimized-media.ts decides the same way.
+function publicMediaPattern(): NonNullable<NonNullable<NextConfig["images"]>["remotePatterns"]> {
+  try {
+    const url = new URL(process.env.NEXT_PUBLIC_SUPABASE_URL ?? "");
+    if (url.protocol !== "https:" || url.username || url.password) return [];
+    return [{ protocol: "https", hostname: url.hostname, port: url.port, pathname: "/storage/v1/object/public/**", search: "" }];
+  } catch { return []; }
+}
+
 const nextConfig: NextConfig = {
+  images: { remotePatterns: publicMediaPattern() },
   experimental: {
     // Restored Turbopack build artifacts shipped stale CSS in production.
     turbopackFileSystemCacheForBuild: false,

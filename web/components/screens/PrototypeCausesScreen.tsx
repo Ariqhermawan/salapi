@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import { isOptimizableMedia } from "@/lib/ui/optimized-media";
 import Link from "next/link";
 import * as Popover from "@radix-ui/react-popover";
 import { RiArrowDownSLine, RiArrowLeftSLine, RiBookmarkFill, RiBookmarkLine, RiCheckLine, RiCloseCircleFill, RiSearchLine } from "@remixicon/react";
@@ -71,8 +72,13 @@ function Raised({ cause }: { cause: PrototypeCause }) {
 }
 
 function CausePhoto({ cause, large = false, live }: { cause: PrototypeCause; large?: boolean; live: boolean }) {
+  // A live cause's photo is resized only when it is in the public media bucket (lib/ui/optimized-media.ts); if the
+  // resized file fails, the original is drawn.
+  const [failed, setFailed] = useState<string | null>(null);
+  const optimize = !live || (isOptimizableMedia(cause.image) && failed !== cause.image);
   return <span className={styles.photo}>
-    {cause.image ? <Image src={cause.image} fill sizes={large ? "(max-width: 500px) 100vw, 480px" : "180px"} alt="" unoptimized={live} />
+    {cause.image ? <Image src={cause.image} fill sizes={large ? "(max-width: 500px) 100vw, 480px" : "180px"} alt="" unoptimized={!optimize}
+      onError={live && optimize ? () => setFailed(cause.image ?? null) : undefined} />
       : <span className={styles.photoEmpty} aria-hidden="true" />}
   </span>;
 }

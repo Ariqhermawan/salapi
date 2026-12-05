@@ -41,6 +41,7 @@ import { useCauseCopy, useCauseLocale } from "@/components/cause/useCauseCopy";
 import { useSavedCauses } from "@/lib/ui/useSavedCauses";
 import { legacyXlmClosedCopy } from "@/lib/i18n/legacy-xlm-donations";
 import { CauseV1ReportSheet, submitCauseV1Report } from "./CauseV1DetailScreen";
+import MediaImg from "@/components/ui/MediaImg";
 import styles from "@/components/cause/CauseSource.module.css";
 
 const RATING_WORDS = ["", "Poor", "Below what was promised", "Fine", "Good", "Delivered as promised"] as const;
@@ -413,8 +414,8 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
 
       <div className={styles.hero}>
         {media.cover ? <>
-          {/* eslint-disable-next-line @next/next/no-img-element -- verified public cover from the published manifest */}
-          <img className={styles.heroImage} src={media.cover} alt="" fetchPriority="high" />
+          {/* Verified public cover from the published manifest, resized for the screen (lib/ui/optimized-media.ts). */}
+          <MediaImg className={styles.heroImage} src={media.cover} alt="" fetchPriority="high" sizes="(max-width: 440px) 100vw, 390px" minWidth={384} />
           <button type="button" className={styles.heroOpen} aria-label={t("Open photos, {n} in total", { n: media.photos.length })} onClick={() => setPhoto(0)} />
         </> : <div className={styles.coverEmpty} />}
         <div className={styles.heroBadges}>
@@ -425,8 +426,8 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
       {thumbs.length > 0 && <div className={styles.thumbs}>
         {thumbs.map((src, index) => <button key={`${src}-${index}`} type="button"
           aria-label={t("Open photo {n} of {total}", { n: index + first + 1, total: media.photos.length })} onClick={() => setPhoto(index + first)}>
-          {/* eslint-disable-next-line @next/next/no-img-element -- verified public thumbnail */}
-          <img src={src} alt="" loading="lazy" />
+          {/* Verified public thumbnail, resized (lib/ui/optimized-media.ts). */}
+          <MediaImg src={src} alt="" loading="lazy" sizes="72px" maxWidth={256} />
         </button>)}
       </div>}
 

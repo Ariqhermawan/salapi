@@ -10,9 +10,9 @@
    top, as the source's sign-in does (`.sl-app-frame-preview::before`). */
 .screen::before {
   content: ""; position: absolute; z-index: -1; inset: 0 0 auto; height: 320px; pointer-events: none; background: var(--sl-pattern);
-  -webkit-mask: url("/illustrations/home-card-pattern.png") center / 100% 100% no-repeat, linear-gradient(180deg, #000 20%, transparent);
+  -webkit-mask: url("/illustrations/home-card-pattern.webp") center / 100% 100% no-repeat, linear-gradient(180deg, #000 20%, transparent);
   -webkit-mask-composite: source-in;
-  mask: url("/illustrations/home-card-pattern.png") center / 100% 100% no-repeat, linear-gradient(180deg, #000 20%, transparent);
+  mask: url("/illustrations/home-card-pattern.webp") center / 100% 100% no-repeat, linear-gradient(180deg, #000 20%, transparent);
   mask-composite: intersect;
 }
 :global(.sl-main):has(> :global(.sl-state-enter) > .screen) { display: flex; flex-direction: column; }

@@ -57,6 +57,10 @@ export default async function CauseAliasPage({ params, searchParams }: { params:
   if (route) {
     // Donate is its own route (Amount → Review → Success); the old deep link keeps working for Home and profiles.
     if (donate === "1") redirect(`/donate/${id}`);
+    // The market quote does not depend on the cause: it is read beside the cause's Stellar record, not after it. It is
+    // the same getMarketPrices() read (its own freshness rules), only started sooner; a not-found page just drops it.
+    const marketRead = getMarketPrices();
+    marketRead.catch(() => {});
     const result = await readCauseV2(route.routeId);
     if (!result.ok) notFound();
     const harness = causeV2HarnessDetail(route.routeId);
@@ -65,7 +69,7 @@ export default async function CauseAliasPage({ params, searchParams }: { params:
     const activity = publicCauseV2Activity(result.contractId, result.campaign).catch(() => CAUSE_V2_ACTIVITY_EMPTY);
     // Donor reviews stream the same way (read only for a cause with on-chain ratings).
     const reviews = publicCauseV2Reviews(result.contractId, result.campaign).catch(() => CAUSE_V2_REVIEWS_UNAVAILABLE);
-    const [display, market] = await Promise.all([harness ? harness.display : publicCauseV2Display(result.campaign, result.contractId), getMarketPrices()]);
+    const [display, market] = await Promise.all([harness ? harness.display : publicCauseV2Display(result.campaign, result.contractId), marketRead]);
     const initialTab = tab === "proof" ? "Proof" : tab === "activity" ? "Activity" : tab === "reviews" ? "Reviews" : "Story";
     // The cause's asset is its deployment's (`v3-` is USDC, also for the dev/CI harness twin): exact figures, no estimate.
     const usdcCause = route.key === "v3";

@@ -29,6 +29,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useT } from "@/components/I18nProvider";
 import { homeCauseHref, homeCausePickList, homeCausePicks, homeCauseProgress, homePickCategories, type HomeCause, type HomeListedCauses, type HomePickKind } from "@/lib/home-campaigns";
 import CausePeek from "@/components/CausePeek";
+import MediaImg from "@/components/ui/MediaImg";
 import { homeCopy } from "@/lib/i18n/revamp-home";
 import { PROTOTYPE_CATEGORY_ASSETS } from "@/lib/prototype-causes";
 import styles from "./HomeCausePicks.module.css";
@@ -126,10 +127,11 @@ export default function HomeCausePicks({ causes, listed = null, now, loading, un
           {cause.coverSrc ? <>
             {/* Catalog covers are validated public media on the configured origin. */}
             {/* The first (largest) tile is usually Home's largest paint: fetch its cover first. */}
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img className={styles.cover} src={cause.coverSrc} alt="" fetchPriority={index === 0 ? "high" : undefined} />
+            {/* The first tile spans the row, the others half of it (the frame is at most 390 px wide). */}
+            <MediaImg className={styles.cover} src={cause.coverSrc} alt="" fetchPriority={index === 0 ? "high" : undefined}
+              sizes={index === 0 ? "(max-width: 440px) 100vw, 390px" : "(max-width: 440px) 50vw, 195px"} minWidth={256} />
             <span className={styles.shade} aria-hidden="true" />
-          </> : <span className={`${styles.cover} ${styles.noPhoto}`} aria-hidden="true"><CategoryArt name={cause.category} /></span>}
+          </> : <span className={`${styles.cover} ${styles.noPhoto}`} aria-hidden="true"><CategoryArt name={cause.category} full /></span>}
           <span className={styles.tag}><Icon size={14} aria-hidden="true" />{copy(label)}</span>
           <span className={styles.body}>
             {/* The title takes the room left between the tag and the bar, in whole lines (CSS); the bar and its figure
@@ -175,15 +177,21 @@ const CATEGORY_ICONS = {
   "Clean water": RiDropLine,
 };
 
-export function CategoryArt({ name, size = 32 }: { name: string; size?: number }) {
+export function CategoryArt({ name, size = 32, full = false }: { name: string; size?: number;
+  /** Drawn larger than `size` by its CSS (a photo-less pick's corner art, 40–88 px): keep the full drawing. */
+  full?: boolean }) {
   if (name === "All") return <RiApps2Line size={size} aria-hidden="true" />;
   const src = Object.hasOwn(PROTOTYPE_CATEGORY_ASSETS, name) ? PROTOTYPE_CATEGORY_ASSETS[name] : undefined;
   if (!src) {
     const Icon = CATEGORY_ICONS[name as keyof typeof CATEGORY_ICONS];
     return Icon ? <Icon size={Math.min(size, 24)} aria-hidden="true" /> : null;
   }
+  // The drawings are 192 px; drawn at 32 px or less, a phone needs at most 96 (3×): it takes the 96 px copy
+  // (public/prototype-causes/cat-*-96.png, 6 KB instead of 35–42 KB each; Causes draws a dozen of them).
+  const thumb = !full && size <= 32;
   // eslint-disable-next-line @next/next/no-img-element
-  return <img src={src} alt="" width={size} height={size} />;
+  return <img src={src} srcSet={thumb ? `${src.replace(/\.png$/, "-96.png")} 96w, ${src} 192w` : undefined}
+    sizes={thumb ? `${size}px` : undefined} alt="" width={size} height={size} />;
 }
 
 export function CategoryPicker({ categories, value, onChange, copy, look = "pill" }: {

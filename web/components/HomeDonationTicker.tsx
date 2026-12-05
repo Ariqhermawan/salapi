@@ -5,6 +5,7 @@ import { RiImageLine, RiUser3Line } from "@remixicon/react";
 import type { CSSProperties } from "react";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useT } from "@/components/I18nProvider";
+import MediaImg from "@/components/ui/MediaImg";
 import { useMarketPrices } from "@/components/MarketPricesProvider";
 import { homeCopy } from "@/lib/i18n/revamp-home";
 import { homeCauseHref, homeTickerCauses, type HomeCause, type HomeRecentDonations } from "@/lib/home-campaigns";
@@ -85,8 +86,7 @@ export default function HomeDonationTicker({ causes, donations }: {
             <b>{handle ? `@${handle}` : copy("Anonymous")}</b>
             <span>{copy("gave")} {amount.text}{amount.estimate && <span className="sr-only">, {copy("market estimate")},</span>} {copy("to")}</span>
             {cause.coverSrc
-              // eslint-disable-next-line @next/next/no-img-element
-              ? <img src={cause.coverSrc} alt="" className={styles.thumb} width={46} height={32} decoding="async" />
+              ? <MediaImg src={cause.coverSrc} alt="" className={styles.thumb} width={46} height={32} decoding="async" sizes="46px" maxWidth={256} />
               : <span className={`${styles.thumb} ${styles.thumbEmpty}`}><RiImageLine size={12} aria-hidden="true" /></span>}
             <span>{cause.title}</span>
           </Link>;

@@ -1,5 +1,5 @@
 .screen { position:relative; isolation:isolate; display:grid; align-content:start; gap:8px; min-width:0; min-height:100%; padding:14px 16px 112px; color:#171717; }
-.screen::before { position:absolute; z-index:-1; top:0; left:0; right:0; height:300px; background:url('/illustrations/home-card-pattern.png') center top / 100% 100% no-repeat; opacity:.15; pointer-events:none; content:""; }
+.screen::before { position:absolute; z-index:-1; top:0; left:0; right:0; height:300px; background:url('/illustrations/home-card-pattern.webp') center top / 100% 100% no-repeat; opacity:.15; pointer-events:none; content:""; }
 .header { position:sticky; top:-1px; z-index:5; display:flex; align-items:center; gap:12px; min-height:48px; margin:-6px -16px 8px; padding:0 16px 0 20px; background:#f7f8fae8; backdrop-filter:blur(16px); }
 .header > a { display:grid; flex:none; width:40px; height:40px; place-items:center; border:1px solid #e6e7eb; border-radius:50%; background:#ffffffb8; color:#626975; transition:transform 150ms ease-out; }
 .header > a:active { transform:scale(0.96); }

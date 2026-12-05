@@ -1,5 +1,5 @@
 .page { position:relative; isolation:isolate; display:flex; min-height:calc(100svh - 30px); flex-direction:column; padding:55px 12px 110px; color:#171717; }
-.page::before { position:absolute; z-index:-1; top:0; left:0; right:0; height:320px; background:#335cff; -webkit-mask:url('/illustrations/home-card-pattern.png') center / 100% 100% no-repeat,linear-gradient(180deg,#000 20%,transparent); -webkit-mask-composite:source-in; mask:url('/illustrations/home-card-pattern.png') center / 100% 100% no-repeat,linear-gradient(180deg,#000 20%,transparent); mask-composite:intersect; pointer-events:none; content:""; }
+.page::before { position:absolute; z-index:-1; top:0; left:0; right:0; height:320px; background:#335cff; -webkit-mask:url('/illustrations/home-card-pattern.webp') center / 100% 100% no-repeat,linear-gradient(180deg,#000 20%,transparent); -webkit-mask-composite:source-in; mask:url('/illustrations/home-card-pattern.webp') center / 100% 100% no-repeat,linear-gradient(180deg,#000 20%,transparent); mask-composite:intersect; pointer-events:none; content:""; }
 .heading { flex:none; padding:0 8px; }
 .heading h1 { margin:0; font-size:24px; font-weight:550; line-height:32px; letter-spacing:-.02em; }
 .srOnly { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0; }
