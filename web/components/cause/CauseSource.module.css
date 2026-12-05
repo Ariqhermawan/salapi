@@ -82,8 +82,6 @@ a.organizer:active { scale: 0.98; }
 .lastDayHand { transform-origin: 8px 8px; animation: last-day-tick 60s steps(60) infinite; }
 @keyframes last-day-tick { to { transform: rotate(360deg); } }
 .standing { display: grid; justify-items: start; gap: 6px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--sl-line); }
-/* [C17] Where to give now, under an archived XLM cause's closed state (it replaces Donate). */
-.standingLink { color: var(--sl-primary); font: 500 14px/20px var(--font-sans); letter-spacing: -0.006em; text-decoration: none; }
 
 /* ---- Story ---- */
 .story { margin-top: 12px; }

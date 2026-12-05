@@ -305,7 +305,7 @@ export default function RecurringCampaignScreen({ id = "", fixture, standaloneCr
       {fundingOpen && closed && <div role="status" data-testid="legacy-xlm-closed" style={{ ...panel, gap: 8, background: "#fafafa" }}>
         <span style={{ justifySelf: "start", borderRadius: 999, padding: "2px 10px", background: "#eef1f5", color: T.ink, fontSize: 12, fontWeight: 600 }}>{closed.chip}</span>
         <p style={{ ...small, margin: 0 }}>{closed.notice}</p>
-        <Link href={CAUSES_CATALOG_PATH} style={{ color: T.action, fontWeight: 600 }}>{closed.browse}</Link>
+        <Link href={CAUSES_CATALOG_PATH} style={{ display: "inline-flex", alignItems: "center", minHeight: 44, justifySelf: "start", color: T.action, fontWeight: 600 }}>{closed.browse}</Link>
       </div>}
       {viewer && <div style={{ display: "grid", gap: 12 }}>
         {contributionOpen && <div style={panel}><label style={field}>{copy.amount}<input style={input} inputMode="decimal" placeholder="1.0000000" value={contribution} onChange={e => setContribution(e.target.value)} disabled={locked} /></label>
@@ -330,7 +330,7 @@ export default function RecurringCampaignScreen({ id = "", fixture, standaloneCr
           {!isLocalPreview && <Btn disabled={locked} onClick={() => void prepare({ kind: "refund", campaignId: `r${campaign.id}` }, recurringCampaignRefund)}>{copy.refund}</Btn>}</div>}
         {canCloseEmpty && !isLocalPreview && <Btn kind="secondary" disabled={locked} onClick={() => void prepare({ kind: "close_empty", campaignId: `r${campaign.id}` }, recurringCampaignCloseEmpty)}>{copy.close}</Btn>}
       </div>}
-      {!viewer && !isLocalPreview && <p style={small}>{copy.guest} <Link href={`/signin?next=${encodeURIComponent(`/campaigns?id=r${campaign.id}`)}`} style={{ color: T.action }}>{text.signIn}</Link></p>}
+      {!viewer && !isLocalPreview && <p style={small}>{closed ? closed.recurringGuest : copy.guest} <Link href={`/signin?next=${encodeURIComponent(`/campaigns?id=r${campaign.id}`)}`} style={{ color: T.action }}>{text.signIn}</Link></p>}
       {error && <p role="alert" style={{ color: "#b42318", margin: 0 }}>{error}</p>}
     </Card>}
 

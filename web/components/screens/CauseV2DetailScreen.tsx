@@ -467,7 +467,6 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
         {closedCopy && <div className={styles.standing} role="status" data-testid="legacy-xlm-closed">
           <span className={`${styles.badge} ${styles.chip}`} data-tone="faded">{closedCopy.chip}</span>
           <p className={`${styles.paraXs} ${styles.sub}`}>{closedCopy.notice}</p>
-          <Link href="/causes" className={styles.standingLink}>{closedCopy.browse}</Link>
         </div>}
       </section>
 
@@ -587,7 +586,7 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
         <img src="/stellar.png" width={70} height={18} alt="Stellar" style={{ objectFit: "contain" }} /></p>
     </main>
 
-    {frame && createPortal(<div className={styles.ctaBar} data-cause="" data-closed={!donationOpen || undefined}>
+    {frame && createPortal(<div className={styles.ctaBar} data-cause="" data-closed={(!donationOpen && !closedCopy) || undefined}>
       <button type="button" className={`${styles.btn} ${styles.btnSecondary} ${styles.btnSave}`}
         aria-label={saved ? t("Remove from saved causes") : t("Save this cause")} aria-pressed={saved} aria-busy={savedCauses.pending === savedId || undefined} onClick={() => void toggleSaved()}>
         {saved ? <RiBookmarkFill size={20} aria-hidden="true" /> : <RiBookmarkLine size={20} aria-hidden="true" />}</button>
@@ -596,6 +595,8 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
         ? <button type="button" className={`${styles.btn} ${styles.btnPrimary}`} disabled>{t("Donate")}<RiArrowRightSLine size={20} aria-hidden="true" /></button>
         : <Link className={`${styles.btn} ${styles.btnPrimary}`} href={`/donate/${savedId}`} data-testid="cause-v2-donate">
           {t("Donate")}<RiArrowRightSLine size={20} aria-hidden="true" /></Link>)}
+      {closedCopy && <Link className={`${styles.btn} ${styles.btnPrimary}`} href="/causes" data-testid="legacy-xlm-browse">
+        {closedCopy.browse}<RiArrowRightSLine size={20} aria-hidden="true" /></Link>}
       {paused && <p>{t("Donations are paused.")}</p>}
     </div>, frame)}
 

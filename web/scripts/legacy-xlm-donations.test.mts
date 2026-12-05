@@ -8,7 +8,7 @@ import { campaignError, campaignId, campaignStruct, parseCampaignConfig, proofHa
 import * as money from "../lib/campaign-money.ts";
 import { formatStroops } from "../lib/format-stroops.ts";
 import { formatIllustrativeUsd } from "../lib/money.ts";
-import { campaignDiscoveryView, d4CampaignStatusFilterLabel, d4CampaignStatusPresentation } from "../lib/campaign-discovery.ts";
+import { campaignDiscoveryView, d4CampaignStatus, d4CardStatus, d4CampaignStatusFilterLabel, d4CampaignStatusPresentation } from "../lib/campaign-discovery.ts";
 import { parseRecurringCampaign, parseRecurringCreateInput, parseXlmStroops, recurringCampaignId, recurringConfigArgs,
   recurringProofFileHash, recurringStageArgs, recurringStageRefundable, type RecurringCampaign } from "../lib/recurring-campaign.ts";
 import { circleDonationAmount, circleDonationTerms, parseCircleDonation } from "../lib/circles/donation.ts";
@@ -64,16 +64,16 @@ function transpile(path: string, jsx = false) {
 }
 
 /** A confirmation store holding one saved review; consuming it uses it up, as the real store does. */
-function confirmations(wallet: string, consumed: string[]) {
+function confirmations(wallet: string, calls: Calls) {
   let saved: Record<string, unknown> | null = null;
   return {
-    getConfirmationWallet: async () => ({ ownerId: OWNER, address: wallet }),
+    getConfirmationWallet: async () => { calls.wallets++; return { ownerId: OWNER, address: wallet }; },
     createConfirmationIntent: async (input: Record<string, unknown>) => {
       saved = { ...input, id: INTENT, ownerId: OWNER, walletAddress: wallet, expiresAt: "2099-01-01T00:00:00.000Z" };
       return saved;
     },
     consumeConfirmationIntent: async (id: string, action: string) => {
-      consumed.push(action);
+      calls.consumed.push(action);
       if (id !== INTENT || !saved || saved.action !== action) throw new Error("Confirmation expired or action changed");
       const intent = saved; saved = null; return intent;
     },
@@ -81,8 +81,9 @@ function confirmations(wallet: string, consumed: string[]) {
   };
 }
 
-type Calls = { reads: string[]; prepared: string[]; consumed: string[]; signers: number; submitted: string[] };
-const newCalls = (): Calls => ({ reads: [], prepared: [], consumed: [], signers: 0, submitted: [] });
+/** `wallets` counts getConfirmationWallet: a refused prepare never reads the signed-in wallet. */
+type Calls = { reads: string[]; prepared: string[]; consumed: string[]; signers: number; submitted: string[]; wallets: number };
+const newCalls = (): Calls => ({ reads: [], prepared: [], consumed: [], signers: 0, submitted: [], wallets: 0 });
 function stellar(calls: Calls, read: (method: string) => unknown) {
   return {
     CONTRACTS: { tokenXlmSac: XLM_SAC }, RPC_URL: "https://isolated.invalid", donationCampaignId: () => D4_CONTRACT, sc,
@@ -139,7 +140,7 @@ function d4Actions(settings: Record<string, string>, campaign = d4Campaign(), cl
       parseCampaignConfig, proofHash, publicProofUrl },
     "@/lib/local-preview": { isLocalPreview: false },
     "@/lib/server/circlesTestnet": { readCircleDiscoveryMappings: async () => [], circleDiscoveryLinks: () => ({}) },
-    "@/lib/server/confirmationIntent": confirmations(donor, calls.consumed),
+    "@/lib/server/confirmationIntent": confirmations(donor, calls),
     "@/lib/format-stroops": { formatStroops },
     "@/lib/server/legacyXlmDonations": legacyXlmModule(settings),
   };
@@ -209,16 +210,22 @@ test("[C17] D4 create: in `default` a new cause is refused before any read, and 
   assert.deepEqual(flipped.calls.submitted, []);
 });
 
-test("[C17] D4: refund, release and close-empty stay open in `default`", async () => {
+test("[C17] D4: proof, approval, refund, release and close-empty stay open in `default`", async () => {
+  const proof = { hash: "ab".repeat(32), url: "https://example.org/proof.pdf" };
   const cases = [
+    // The signed-in wallet is the creator (proof) or one of the three reviewers (approval).
+    { kind: "submit_proof", method: "campaignSubmitProof", clock: 2500n, request: proof,
+      campaign: d4Campaign({ config: { ...d4Campaign().config, creator: donor } }) },
+    { kind: "approve", method: "campaignApprove", clock: 2500n, campaign: d4Campaign({ state: ["PendingProof"], proof_hash: Buffer.alloc(32, 7),
+      proof_url: "https://example.org/proof.pdf", config: { ...d4Campaign().config, approvers: [donor, reviewers[1], reviewers[2]] } }) },
     { kind: "refund", method: "campaignRefund", campaign: d4Campaign(), clock: 3500n },
     { kind: "release", method: "campaignRelease", clock: 2500n, campaign: d4Campaign({ state: ["PendingProof"], proof_hash: Buffer.alloc(32, 7),
       proof_url: "https://example.org/proof.pdf", approvals: reviewers.slice(0, 2) }) },
     { kind: "close_empty", method: "campaignCloseEmpty", campaign: d4Campaign({ total: 0n, escrow: 0n }), clock: 3500n },
   ];
-  for (const item of cases) {
+  for (const item of cases as Array<(typeof cases)[number] & { request?: Record<string, string> }>) {
     const { api, calls } = d4Actions(env("default"), item.campaign, item.clock);
-    const prepared = await api.prepareCampaignConfirmation({ kind: item.kind, campaignId: "1" });
+    const prepared = await api.prepareCampaignConfirmation({ kind: item.kind, campaignId: "1", ...item.request });
     assert.equal(prepared.ok, true, `${item.kind}: ${String(prepared.error)}`);
     assert.equal((await api[item.method](INTENT)).ok, true, item.kind);
     assert.deepEqual(calls.submitted, [item.kind]);
@@ -245,12 +252,12 @@ function d5Actions(settings: Record<string, string>, campaign = d5Campaign(), cl
     "@/lib/campaign-money": money,
     "@/lib/format-stroops": { formatStroops },
     "@/lib/local-preview": { isLocalPreview: false },
-    "@/lib/campaign": { campaignError, campaignStruct },
+    "@/lib/campaign": { campaignError, campaignStruct: (fields: Parameters<typeof campaignStruct>[0]) => campaignStruct({ ...fields }) },
     "@/lib/recurring-campaign": { parseRecurringCampaign, parseRecurringCreateInput, parseRecurringContribution: (value: unknown) => value,
       recurringCampaignId, recurringCampaignNumericId: (input: string) => BigInt(input), recurringConfigArgs, recurringStageArgs,
       recurringStageRefundable: (value: { stages: bigint[] }, stage: number) => value.stages.slice(stage).reduce((total, item) => total + BigInt(item), 0n),
       proofHash, publicProofUrl },
-    "@/lib/server/confirmationIntent": confirmations(donor, calls.consumed),
+    "@/lib/server/confirmationIntent": confirmations(donor, calls),
     "@/lib/server/legacyXlmDonations": legacyXlmModule(settings),
   };
   const exports = {} as Actions;
@@ -310,6 +317,26 @@ test("[C17] D5 create: allowed in `off` and `preview`, refused in `default` (als
   assert.deepEqual({ ok: late.ok, error: late.error }, { ok: false, error: CREATE_CLOSED });
   assert.equal(flipped.calls.signers, 0);
   assert.deepEqual(flipped.calls.submitted, []);
+});
+
+test("[C17] D5: proof, approval and close-empty stay open in `default`", async () => {
+  const funded = { amount: 10_000_000n, due_date: 2000n, funded: 10_000_000n, released: false };
+  const later = { amount: 20_000_000n, due_date: 3000n, funded: 0n, released: false };
+  const cases = [
+    { kind: "submit_proof", method: "recurringCampaignSubmitProof", clock: 2500n, request: { hash: "cd".repeat(32), url: "https://example.org/stage-1.pdf" },
+      campaign: { ...d5Campaign("Scheduled"), config: { ...d5Campaign().config, creator: donor }, total: 10_000_000n, escrow: 10_000_000n, stages: [funded, later] } },
+    { kind: "approve", method: "recurringCampaignApprove", clock: 2500n, request: {},
+      campaign: { ...d5Campaign("PendingProof"), config: { ...d5Campaign().config, approvers: [donor, reviewers[1], reviewers[2]] }, total: 10_000_000n,
+        escrow: 10_000_000n, proof_hash: Buffer.alloc(32, 9), proof_url: "https://example.org/stage-1.pdf", stages: [funded, later] } },
+    { kind: "close_empty", method: "recurringCampaignCloseEmpty", clock: 6000n, request: {}, campaign: d5Campaign("Refundable") },
+  ];
+  for (const item of cases) {
+    const { api, calls } = d5Actions(env("default"), item.campaign, item.clock);
+    const prepared = await api.prepareRecurringCampaignConfirmation({ kind: item.kind, campaignId: "r1", ...item.request });
+    assert.equal(prepared.ok, true, `${item.kind}: ${String(prepared.error)}`);
+    assert.equal((await api[item.method](INTENT)).ok, true, item.kind);
+    assert.deepEqual(calls.submitted, [item.kind]);
+  }
 });
 
 test("[C17] D5: an unspent-stage refund and a stage release stay open in `default`", async () => {
@@ -481,14 +508,19 @@ test("[C17] D4 detail: `default` shows a closed state in place of Donate; with t
 
     const closed = d4Card(d4View(), { donationsClosed: true, viewer }).tree;
     assert.deepEqual(donateControl(closed), [], "no Donate, Sign in to donate or amount form: no dead button");
-    assert.equal(nodes(closed).find(node => node.props["aria-label"] === "Cause actions")?.props["data-closed"], true,
-      "the action bar keeps only Save and Share, as a closed cause does");
+    // The Cause v1 legacy block: Save, Share and a primary "Browse current Causes" where Donate was.
+    const actions = nodes(closed).find(node => node.props["aria-label"] === "Cause actions");
+    assert.equal(actions?.props["data-closed"], undefined);
+    const browse = nodes(actions).filter(node => node.type === "Link" && node.props.href === "/causes");
+    assert.equal(browse.length, 1);
+    assert.equal(browse[0].props["data-testid"], "legacy-xlm-browse");
+    assert.equal(text(browse[0]), "Browse current Causes");
     const notice = closedNotice(closed);
     assert.ok(notice, "the closed state replaces Donate");
     assert.equal(notice.props.role, "status");
-    assert.match(text(notice), /Earlier cause/);
+    assert.match(text(notice), /Legacy cause/);
     assert.match(text(notice), /takes no new donations\. Refunds, payouts, proof and history stay available\./);
-    assert.ok(nodes(notice).some(node => node.type === "Link" && node.props.href === "/causes" && text(node) === "Browse current causes"));
+    assert.equal(nodes(notice).some(node => node.type === "Link"), false, "on the detail the button is in the action bar");
     assert.equal(text(nodes(closed).find(node => node.props["data-testid"] === "campaign-lifecycle-status")), "Closed to new donations");
   }
 });
@@ -518,7 +550,8 @@ test("[C17] the closed state reads in all four locales", () => {
     const tree = d4Card(d4View(), { donationsClosed: true, locale }).tree;
     const notice = closedNotice(tree);
     assert.ok(notice);
-    for (const field of ["chip", "notice", "browse"] as const) assert.ok(text(notice).includes(copy[field]), `${locale}.${field}`);
+    for (const field of ["chip", "notice"] as const) assert.ok(text(notice).includes(copy[field]), `${locale}.${field}`);
+    assert.equal(text(nodes(tree).find(node => node.props["data-testid"] === "legacy-xlm-browse")), copy.browse, `${locale}.browse`);
     assert.equal(text(nodes(tree).find(node => node.props["data-testid"] === "campaign-lifecycle-status")), copy.status);
   }
 });
@@ -632,12 +665,21 @@ test("[C17] D5 detail: `default` shows a closed state in place of the contributi
     const notice = closedNotice(closed);
     assert.ok(notice);
     assert.match(text(notice), /takes no new donations/);
-    assert.ok(nodes(notice).some(node => node.type === "Link" && node.props.href === "/causes"));
+    assert.ok(nodes(notice).some(node => node.type === "Link" && node.props.href === "/causes" && (node.props.style as { minHeight?: number } | undefined)?.minHeight === 44),
+      "a 44 px tap target");
     assert.equal(d5State(closed), "Closed to new donations");
+    if (!viewer) {
+      assert.ok(text(closed).includes(legacyXlmCopy.LEGACY_XLM_CLOSED_COPY.en.recurringGuest), "guests are asked to sign in to manage or claim");
+      assert.doesNotMatch(text(closed), /contribute to/);
+    }
   }
+  assert.match(text(d5Screen(d5View(), { donationsClosed: false, viewer: null })), /contribute to/, "the guest line while open is unchanged");
   for (const locale of LOCALES) {
     const closed = d5Screen(d5View(), { donationsClosed: true, locale });
     assert.ok(text(closedNotice(closed)).includes(legacyXlmCopy.LEGACY_XLM_CLOSED_COPY[locale].notice), locale);
+    const copy = legacyXlmCopy.LEGACY_XLM_CLOSED_COPY[locale];
+    assert.ok(text(d5Screen(d5View(), { donationsClosed: true, viewer: null, locale })).includes(copy.recurringGuest), `${locale}.recurringGuest`);
+    if (locale !== "en") assert.notEqual(copy.recurringGuest, legacyXlmCopy.LEGACY_XLM_CLOSED_COPY.en.recurringGuest, `${locale}.recurringGuest is translated`);
   }
 });
 
@@ -683,4 +725,39 @@ test("[C17] /campaigns closes D4 and D5 donate entry points in `default` only (t
       assert.equal(screen.props.donationsClosed, closed, `${JSON.stringify(settings)} harness=${harness}`);
     }
   }
+});
+
+test("[C17] organizer profile: a D4 card still in funding reads Closed in `default` only", async () => {
+  const funding = d4View();
+  assert.equal(d4CardStatus(funding, 1000n), "Funding");
+  assert.equal(d4CardStatus(funding, 1000n, { donationsClosed: true }), "Closed");
+  for (const [campaign, now] of [[funding, 2500n], [funding, 3500n], [d4View({ total: "0", escrow: "0" }), 3500n],
+    [d4View({ state: "Released", escrow: "0" }), 3500n], [d4View({ state: "Closed", escrow: "0" }), 3500n]] as const) {
+    assert.equal(d4CardStatus(campaign, now, { donationsClosed: true }), d4CardStatus(campaign, now), `${campaign.state}@${now}`);
+    const text = d4CampaignStatus(campaign, now);
+    assert.equal(d4CardStatus(campaign, now), text === "Ended" || text === "Ready to close" ? "Closed" : text, "the card mapping it replaces");
+  }
+  const page = async (settings: Record<string, string>, harness: "default" | null = null) => {
+    const exports = {} as { default(props: unknown): Promise<Element> };
+    runInNewContext(transpile("../app/organizer/[username]/page.tsx", true), { exports, Error, require(name: string) {
+      if (name === "react/jsx-runtime") return { jsx, jsxs: jsx, Fragment: "Fragment" };
+      if (name === "next/navigation") return { notFound: forbidden("notFound") };
+      if (name === "@stellar/stellar-sdk") return { StrKey };
+      if (name === "@/lib/local-preview") return { isLocalPreview: false };
+      if (name === "@/lib/prototype-causes") return { PROTOTYPE_CAUSES: [] };
+      if (name === "@/components/screens/OrganizerProfileScreen") return { default: "OrganizerProfileScreen" };
+      if (name === "@/lib/server/stellar") return { CONTRACTS: { usernameRegistry: "registry" }, sc: { str: (value: string) => value },
+        readContract: async () => creator };
+      if (name === "@/lib/server/e2eHarness") return { harnessRolloutPhase: async () => harness };
+      if (name === "@/lib/server/usdcRollout") return usdcRolloutModule(settings);
+      if (name === "@/lib/server/legacyXlmDonations") return legacyXlmModule(settings);
+      throw new Error(`Unexpected organizer page dependency ${name}`);
+    } });
+    const tree = await exports.default({ params: Promise.resolve({ username: "readers_club" }) });
+    return nodes(tree).find(node => node.type === "OrganizerProfileScreen")?.props.donationsClosed;
+  };
+  assert.equal(await page(env("off")), false);
+  assert.equal(await page(env("preview")), false);
+  assert.equal(await page(env("default")), true);
+  assert.equal(await page(env("off"), "default"), true, "the dev/CI harness cookie [C21]");
 });

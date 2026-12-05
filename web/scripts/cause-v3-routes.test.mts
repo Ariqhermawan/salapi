@@ -296,10 +296,35 @@ test("[C17] the Cause v2 page closes Donate for the XLM deployment in `default` 
   assert.equal(rule.causeV2DonationsClosed(causes.causeDeployment("v1"), "off"), false, "only `default` closes, whatever the role");
   assert.equal(rule.causeV2DonationsClosed(null, "default"), false);
   for (const phase of ["off", "preview"] as const) assert.equal(rule.causeV2DonationsClosed(causes.causeDeployment("v2"), phase), false, phase);
-  // The page and its feedback and report sub-routes pass it to the screen.
-  for (const path of ["../app/cause/[id]/page.tsx", "../components/screens/CauseV2DetailRoute.tsx"])
-    assert.match(source(path), /donationsClosed=\{donationsClosed\}/, path);
+  // The feedback and report sub-routes (CauseV2DetailRoute) answer the same, through the same registry.
+  for (const [label, registry, env, phase, closed] of cases) {
+    const route = detailRoute(registry, env, phase);
+    assert.equal((await route.open("v2-5")).props.donationsClosed, closed, `${label}: v2 sub-route`);
+    assert.equal((await route.open("v3-5")).props.donationsClosed, false, `${label}: v3 sub-route`);
+  }
 });
+
+/** components/screens/CauseV2DetailRoute.tsx (the feedback and report sub-routes) over the registry, as causePage. */
+function detailRoute(registry: Registry, env: Record<string, string | undefined> = {}, phase?: string) {
+  const Detail = () => null;
+  const route = load<typeof import("../components/screens/CauseV2DetailRoute.tsx")>("../components/screens/CauseV2DetailRoute.tsx", {
+    "next/navigation": { notFound(): never { throw new Error("not found"); } },
+    "@/lib/server/causeCampaignV2": {
+      async publicCauseV2Detail(id: string, options: { deployment: { contractId: string; tokenSac: string } }) {
+        return { ok: true, contractId: options.deployment.contractId, campaign: { id, title: `Cause ${id}`, config: { token: options.deployment.tokenSac } } };
+      },
+      async publicCauseV2Display() { return undefined; },
+    },
+    "@/lib/server/causeDeployments": registry.causes, "@/lib/server/usdcRollout": registry.rollout,
+    "@/lib/server/legacyCauseV2": load("../lib/server/legacyCauseV2.ts", { "@/lib/server/causeDeployments": registry.causes }),
+    "@/lib/server/e2eHarness": harness(env, phase),
+    "@/lib/server/marketPrices": { async getMarketPrices() { return { status: "unavailable" }; } },
+    "@/lib/server/causeV2Activity": { publicCauseV2Activity: async () => ({}) }, "@/lib/cause-v2-activity": { CAUSE_V2_ACTIVITY_EMPTY: {} },
+    "@/lib/server/causeV2Reviews": { publicCauseV2Reviews: async () => ({}) }, "@/lib/cause-v2-reviews": { CAUSE_V2_REVIEWS_UNAVAILABLE: {} },
+    "./CauseV2DetailScreen": { default: Detail },
+  }, env);
+  return { open: (routeId: string) => route.default({ routeId }) as Promise<{ type: unknown; props: Record<string, unknown> }> };
+}
 
 const now = 2_000_000;
 const contractId = "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABSC4";

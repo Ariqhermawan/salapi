@@ -229,8 +229,10 @@ function CampaignCard({ c, circleId, viewer, now, run, busy, detail, onPreviewUp
   let donationStroops: bigint | null = null;
   try { if (amount.trim()) donationStroops = campaignAmount({ amount, currency: "en" }); } catch { /* The review button reports invalid input. */ }
   const lifecycle = d4CampaignStatusPresentation(c, now, locale, { donationsClosed });
+  // The Cause v1 legacy block: chip and sentence under the figures; on the detail, "Browse current Causes" is the primary
+  // button of the action bar where Donate was, and a list card (no action bar) keeps it as a link.
   const closedNotice = closedCopy && <div className={styles.legacyClosed} role="status" data-testid="legacy-xlm-closed">
-    <span>{closedCopy.chip}</span><p>{closedCopy.notice}</p><Link href={CAUSES_CATALOG_PATH}>{closedCopy.browse}</Link>
+    <span>{closedCopy.chip}</span><p>{closedCopy.notice}</p>{!detail && <Link href={CAUSES_CATALOG_PATH}>{closedCopy.browse}</Link>}
   </div>;
   const terminal = c.state === "Released" || c.state === "Closed";
   const detailTabs: CauseDetailTab[] = terminal ? ["Story", "Activity", "Proof", "Reviews"] : ["Story", "Activity", "Proof"];
@@ -319,7 +321,7 @@ function CampaignCard({ c, circleId, viewer, now, run, busy, detail, onPreviewUp
       </div>
       {closedNotice}
     </>}
-    {detail && <div className={styles.detailActions} data-closed={!donationOpen ? true : undefined} role="group" aria-label="Cause actions">
+    {detail && <div className={styles.detailActions} data-closed={!donationOpen && !closedCopy ? true : undefined} role="group" aria-label="Cause actions">
       <button className={styles.detailSave} type="button" aria-label={saved ? "Remove from saved causes" : "Save this cause"} aria-pressed={saved} disabled={saveBusy} onClick={onSave}>
         <BookmarkSimple size={20} weight={saved ? "fill" : "regular"} aria-hidden="true" />
       </button>
@@ -327,6 +329,7 @@ function CampaignCard({ c, circleId, viewer, now, run, busy, detail, onPreviewUp
       {donationOpen && (!viewer
         ? <Link className={styles.detailDonate} href={`/signin?next=${encodeURIComponent(`/campaigns?id=${c.id}`)}`}><span>Sign in to donate</span>{Ico.chev({ size: 16 })}</Link>
         : <button id={`campaign-donate-${c.id}`} className={styles.detailDonate} type="button" disabled={busy} onClick={() => onOpenDonation(c, amount)}><span>Donate</span>{Ico.chev({ size: 16 })}</button>)}
+      {closedCopy && <Link className={styles.detailDonate} href={CAUSES_CATALOG_PATH} data-testid="legacy-xlm-browse"><span>{closedCopy.browse}</span>{Ico.chev({ size: 16 })}</Link>}
     </div>}
     {detail && <>
       {(shareNotice || saveMessage) && <p className={styles.detailActionNotice} role="status">{shareNotice || saveMessage}</p>}

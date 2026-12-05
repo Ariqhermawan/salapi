@@ -26,6 +26,15 @@ export function d4CampaignStatus(campaign: Omit<Campaign, "contribution">, now: 
   return campaign.state;
 }
 
+/**
+ * A D4 cause's status on a shared cause card (the organizer profile). `donationsClosed` [C17]: once USDC is the default
+ * a cause still in funding reads Closed, as Cause v1 causes do on the catalog (CauseV1CausesScreen).
+ */
+export function d4CardStatus(campaign: Omit<Campaign, "contribution">, now: bigint, options: { donationsClosed?: boolean } = {}): string {
+  const text = d4CampaignStatus(campaign, now);
+  return text === "Ended" || text === "Ready to close" || (text === "Funding" && options.donationsClosed) ? "Closed" : text;
+}
+
 function deadlineText(seconds: string, locale: Locale): string | undefined {
   const date = new Date(Number(seconds) * 1000);
   if (!Number.isFinite(date.getTime())) return undefined;
