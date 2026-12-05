@@ -8,6 +8,7 @@ import { appUpdate, useAppUpdate, type BuildStamp } from "@/lib/app-update";
 import { showToast } from "@/lib/entry-toast";
 import { shellCopy } from "@/lib/i18n/app-shell";
 import { isLocalPreview } from "@/lib/local-preview";
+import { reloadAfterRouteChange, watchAutoUpdate } from "@/lib/ui/auto-update";
 import styles from "./AppShell.module.css";
 
 /** Whether the browser has a connection (source `useOnline`). Server render and hydration read online. */
@@ -93,7 +94,17 @@ export function UpdateStrip({ stamp }: { stamp: BuildStamp }) {
   const online = useOnline();
   const state = useAppUpdate();
   const [previewDone, setPreviewDone] = useState(false);
+  const lastPath = useRef(pathname);
   appUpdate.init(stamp);
+  // A newer build is also applied by itself at a safe moment (`lib/ui/auto-update.ts`): a link becomes a full page
+  // load, and coming back after a long while reloads outside a task flow.
+  useEffect(() => watchAutoUpdate(), []);
+  // A move the link handler did not see (the router from a button, Back) loads the new screen again on the newer build.
+  useEffect(() => {
+    const from = lastPath.current;
+    lastPath.current = pathname;
+    if (!isLocalPreview && from !== pathname) reloadAfterRouteChange(from, pathname);
+  }, [pathname]);
   useEffect(() => {
     appUpdate.watch();
     const version = appUpdate.justUpdated();

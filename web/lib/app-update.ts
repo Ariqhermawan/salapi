@@ -9,6 +9,9 @@ export type CheckResult = "ready" | "none" | "offline";
 
 const EVERY_MS = 15 * 60_000;
 const UPDATED_KEY = "salapi.updated.v1";
+/** The build an automatic update last went for in this tab. If the page still runs another build after that load
+ *  (a stale cache, a deployment mismatch), the app stops applying that build by itself; the strip still offers it. */
+const AUTO_KEY = "salapi.auto-update.v1";
 
 let running: BuildStamp | null = null;
 let latest: BuildStamp | null = null;
@@ -29,7 +32,15 @@ export function compareStamp(current: BuildStamp, served: unknown): CheckResult 
   return s.build === current.build ? "none" : "ready";
 }
 
-async function check(): Promise<CheckResult> {
+let inFlight: Promise<CheckResult> | null = null;
+
+/** One request at a time: the foreground check and the watcher's own check share it. */
+function check(): Promise<CheckResult> {
+  if (!inFlight) inFlight = ask().finally(() => { inFlight = null; });
+  return inFlight;
+}
+
+async function ask(): Promise<CheckResult> {
   if (!running || typeof window === "undefined") return "offline";
   let served: unknown;
   try {
@@ -63,6 +74,21 @@ export const appUpdate = {
   apply() {
     try { window.sessionStorage.setItem(UPDATED_KEY, appUpdate.next()); } catch { /* The reload still happens. */ }
     window.location.reload();
+  },
+  /** Whether the app may load the newer build by itself, at a safe moment (`lib/ui/auto-update.ts`): a newer build is
+   *  out and this tab has not already gone for it once without landing on it. */
+  autoReady(): boolean {
+    if (!latest || typeof window === "undefined") return false;
+    try { return window.sessionStorage.getItem(AUTO_KEY) !== latest.build; } catch { return false; }
+  },
+  /** Loads the newer build by itself: a full page load of `href` (the destination of a route change), or of this page
+   *  when `href` is left out. Remembers the build it went for, so it never tries the same one twice. */
+  autoApply(href?: string) {
+    try {
+      if (latest) window.sessionStorage.setItem(AUTO_KEY, latest.build);
+      window.sessionStorage.setItem(UPDATED_KEY, appUpdate.next());
+    } catch { /* The load still happens. */ }
+    if (href) window.location.assign(href); else window.location.reload();
   },
   /** Read once after a start: the version an update just brought, or null. */
   justUpdated(): string | null {
