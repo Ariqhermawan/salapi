@@ -16,6 +16,7 @@ import {
 import { cancelConfirmationIntent, consumeConfirmationIntent, createConfirmationIntent,
   getConfirmationWallet } from "@/lib/server/confirmationIntent";
 import type { ConfirmationIntentAction } from "@/lib/confirmation-intent";
+import { refuseLegacyXlmCreate, refuseLegacyXlmDonation } from "@/lib/server/legacyXlmDonations";
 
 const ACTIONS: Record<RecurringRequest["kind"], ConfirmationIntentAction> = {
   create: "recurring_campaign_create", donate: "recurring_campaign_donate",
@@ -218,6 +219,10 @@ export async function prepareRecurringCampaignConfirmation(input: unknown) {
       || value.kind === "approve" || value.kind === "release" || value.kind === "refund" || value.kind === "close_empty"))
       throw new Error("Invalid recurring cause action");
     const request = value as RecurringRequest;
+    // [C17] New D5 contributions and new D5 causes close once USDC is the default (lib/server/legacyXlmDonations.ts);
+    // every other action stays.
+    if (request.kind === "donate") refuseLegacyXlmDonation();
+    if (request.kind === "create") refuseLegacyXlmCreate();
     const wallet = await getConfirmationWallet();
     const contractId = await deployment();
     const operation = await prepareOperation(request, wallet.address, contractId);
@@ -339,6 +344,9 @@ async function submit(intentId: string, action: ConfirmationIntentAction) {
   if (isLocalPreview) return { ok: false as const, error: "Local preview cannot submit Testnet recurring transactions." };
   try {
     const intent = await consumeConfirmationIntent(intentId, action);
+    // [C17] A contribution or a new cause reviewed before the flip is used up here and never signed.
+    if (action === ACTIONS.donate) refuseLegacyXlmDonation();
+    if (action === ACTIONS.create) refuseLegacyXlmCreate();
     const wallet = await getAuthenticatedSigner(intent.ownerId);
     if (wallet.demo || wallet.publicKey !== intent.walletAddress) throw new Error("Your signed-in wallet changed. Review the action again.");
     const contractId = await deployment();

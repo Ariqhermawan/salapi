@@ -12,8 +12,10 @@ import { publicCauseV2Activity } from "@/lib/server/causeV2Activity";
 import { CAUSE_V2_ACTIVITY_EMPTY } from "@/lib/cause-v2-activity";
 import { publicCauseV2Reviews } from "@/lib/server/causeV2Reviews";
 import { CAUSE_V2_REVIEWS_UNAVAILABLE } from "@/lib/cause-v2-reviews";
-import { causeV2HarnessDetail } from "@/lib/server/e2eHarness";
-import { causeV2Route } from "@/lib/server/causeDeployments";
+import { causeV2HarnessDetail, harnessRolloutPhase } from "@/lib/server/e2eHarness";
+import { causeDeployment, causeV2Route } from "@/lib/server/causeDeployments";
+import { causeV2DonationsClosed } from "@/lib/server/legacyCauseV2";
+import { usdcRolloutPhase } from "@/lib/server/usdcRollout";
 import { causeV2RouteId } from "@/lib/cause-deployment";
 import CauseV1DetailScreen from "@/components/screens/CauseV1DetailScreen";
 import CauseV2DetailScreen from "@/components/screens/CauseV2DetailScreen";
@@ -67,9 +69,13 @@ export default async function CauseAliasPage({ params, searchParams }: { params:
     const initialTab = tab === "proof" ? "Proof" : tab === "activity" ? "Activity" : tab === "reviews" ? "Reviews" : "Story";
     // The cause's asset is its deployment's (`v3-` is USDC, also for the dev/CI harness twin): exact figures, no estimate.
     const usdcCause = route.key === "v3";
+    // [C17] Once USDC is the default an XLM Cause v2 cause shows the closed state in place of Donate, by the donate
+    // route's own archive rule (lib/server/legacyCauseV2.ts); the harness cookie drives it in E2E [C21].
+    const donationsClosed = causeV2DonationsClosed(causeV2Route(route.routeId)?.deployment ?? causeDeployment(route.key),
+      (await harnessRolloutPhase()) ?? usdcRolloutPhase());
     return <CauseV2DetailScreen display={display} key={`${id}:${tab ?? "story"}`} initialReport={report === "1"} routeId={route.routeId} contractId={result.contractId}
       campaign={result.campaign} now={nowSeconds()} market={market.status === "unavailable" ? null : market} activity={activity} reviews={reviews} initialTab={initialTab}
-      {...(usdcCause ? { asset: "USDC" as const } : {})} />;
+      donationsClosed={donationsClosed} {...(usdcCause ? { asset: "USDC" as const } : {})} />;
   }
   if (id.startsWith("v1-")) {
     const result = await publicCauseV1PublishedDetail(id.slice(3));

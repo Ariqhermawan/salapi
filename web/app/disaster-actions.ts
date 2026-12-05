@@ -6,6 +6,7 @@ import { currentWalletPublicKey, getAuthenticatedSigner, getSigner } from "@/lib
 import { describeDisasterEvent, disasterError, disasterProposalId, parseDisasterAction, requireDisasterMembership } from "@/lib/disaster";
 import { moneyInputToStroops, pesosToStroopsExact, type MoneyInput } from "@/lib/money";
 import { isLocalPreview } from "@/lib/local-preview";
+import { refuseLegacyXlmVaultContribution } from "@/lib/server/legacyXlmDonations";
 
 type Config = { signers: string[]; token: string; cap_bps: number; timelock_ledgers: number };
 type Proposal = { id: bigint; proposer: string; action: ["Disburse", string, bigint] | ["Pause"] | ["Unpause"];
@@ -119,6 +120,8 @@ export async function disasterLegacyArchive() {
 export async function disasterContribute(input: MoneyInput) {
   if (isLocalPreview) return { ok: false as const, error: "Local preview cannot submit contributions." };
   try {
+    // [C17] Closed once USDC is the default, before any read or signer (lib/server/legacyXlmDonations.ts).
+    refuseLegacyXlmVaultContribution();
     const amount = moneyInputToStroops(input);
     if (amount == null || amount <= 0n || amount > pesosToStroopsExact("1000000000")!)
       return { ok: false as const, error: "Enter a valid positive amount" };

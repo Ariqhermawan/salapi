@@ -39,6 +39,7 @@ import CausePosterSheet from "@/components/cause/CausePosterSheet";
 import { CauseGallery, CauseSheet, CauseToast, LastDayClock, LocalDate, useAppFrame, useCauseToast } from "@/components/cause/CauseParts";
 import { useCauseCopy, useCauseLocale } from "@/components/cause/useCauseCopy";
 import { useSavedCauses } from "@/lib/ui/useSavedCauses";
+import { legacyXlmClosedCopy } from "@/lib/i18n/legacy-xlm-donations";
 import { CauseV1ReportSheet, submitCauseV1Report } from "./CauseV1DetailScreen";
 import styles from "@/components/cause/CauseSource.module.css";
 
@@ -70,7 +71,7 @@ export type CauseV2Display = {
  * cause in full (`v2-5`, `v3-5`): every action, link, saved id and storage key carries it, never the bare number [C2].
  */
 export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, campaign, display, now, market = null, initialTab = "Activity",
-  initialReport = false, feedbackEntry = false, activity = CAUSE_V2_ACTIVITY_EMPTY, reviews = CAUSE_V2_REVIEWS_UNAVAILABLE, asset = "XLM" }: {
+  initialReport = false, feedbackEntry = false, activity = CAUSE_V2_ACTIVITY_EMPTY, reviews = CAUSE_V2_REVIEWS_UNAVAILABLE, asset = "XLM", donationsClosed = false }: {
   routeId: string; contractId: string; campaign: CauseV2Campaign; display?: CauseV2Display; now: string; market?: MarketPriceResult | null;
   initialTab?: Tab | "Story"; initialReport?: boolean; feedbackEntry?: boolean;
   /** Confirmed donations (Anonymous unless opted in) and organizer updates, read on the server beside the campaign. A
@@ -81,6 +82,9 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
   reviews?: CauseV2ReviewsRead | PromiseLike<CauseV2ReviewsRead>;
   /** The cause's asset, from its deployment. A USDC cause's figures are exact (toward zero), never an XLM estimate. */
   asset?: "XLM" | "USDC";
+  /** [C17] Set by the server once USDC is the default, for an XLM Cause v2 cause only (lib/server/legacyCauseV2.ts): a
+   *  closed state replaces Donate. False while the rollout is off or in preview, and always for a v3 cause. */
+  donationsClosed?: boolean;
 }) {
   const router = useRouter();
   const [refreshing, startRefresh] = useTransition();
@@ -102,6 +106,10 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
   // organizer profile (`?tab=reviews`) lands where the review is shown.
   const reviewsTab = finished || campaign.stages.some(stage => stage.ratingsCount > 0);
   const fundingOpen = causeV2FundingOpen(campaign, now);
+  // [C17] An archived XLM cause still in funding takes no new gift: the standing block below replaces Donate (the donate
+  // route and the server refuse too). Refunds, proof, ratings and payouts are unchanged.
+  const donationOpen = fundingOpen && !donationsClosed;
+  const closedCopy = fundingOpen && donationsClosed ? legacyXlmClosedCopy(locale) : null;
   const asked = initialTab === "Story" ? null : initialTab;
   const openReviews = feedbackEntry && reviewsTab;
   const [tab, setTab] = useState<Tab>(openReviews ? "Reviews" : asked === "Reviews" && !reviewsTab ? "Activity" : asked ?? "Activity");
@@ -174,7 +182,7 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
   const released = causeV2ReleasedStroops(campaign);
   const standing = causeV2StatusLine(campaign, now, { escrow: amountWords(campaign.escrow), released: amountWords(released) });
   const categories = [campaign.category];
-  const paused = fundingOpen && campaign.paused;
+  const paused = donationOpen && campaign.paused;
   const organizerFee = campaign.stages.reduce((sum, stage) => sum + BigInt(stage.organizerFee), 0n).toString();
   const stagesWithProof = useMemo(() => campaign.stages.flatMap((stage, index) => stage.proofHash ? [index] : []), [campaign.stages]);
   const ratingTotals = campaign.stages.reduce((sum, stage) => ({ count: sum.count + stage.ratingsCount, total: sum.total + stage.ratingsSum }), { count: 0, total: 0 });
@@ -456,6 +464,10 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
           <span className={`${styles.badge} ${styles.chip}`} data-tone={CAUSE_STATUS_TONE[status]}>{t(status)}</span>
           <p className={`${styles.paraXs} ${styles.sub} ${styles.tabular}`}><StandingLine line={standing} /></p>
         </div>}
+        {closedCopy && <div className={styles.standing} role="status" data-testid="legacy-xlm-closed">
+          <span className={`${styles.badge} ${styles.chip}`} data-tone="faded">{closedCopy.chip}</span>
+          <p className={`${styles.paraXs} ${styles.sub}`}>{closedCopy.notice}</p>
+        </div>}
       </section>
 
       <section className={`${styles.card} ${styles.story}`}>
@@ -574,15 +586,17 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
         <img src="/stellar.png" width={70} height={18} alt="Stellar" style={{ objectFit: "contain" }} /></p>
     </main>
 
-    {frame && createPortal(<div className={styles.ctaBar} data-cause="" data-closed={!fundingOpen || undefined}>
+    {frame && createPortal(<div className={styles.ctaBar} data-cause="" data-closed={(!donationOpen && !closedCopy) || undefined}>
       <button type="button" className={`${styles.btn} ${styles.btnSecondary} ${styles.btnSave}`}
         aria-label={saved ? t("Remove from saved causes") : t("Save this cause")} aria-pressed={saved} aria-busy={savedCauses.pending === savedId || undefined} onClick={() => void toggleSaved()}>
         {saved ? <RiBookmarkFill size={20} aria-hidden="true" /> : <RiBookmarkLine size={20} aria-hidden="true" />}</button>
       <button type="button" className={`${styles.btn} ${styles.btnSecondary}`} onClick={() => setSharing(true)}>{t("Share")}</button>
-      {fundingOpen && (paused
+      {donationOpen && (paused
         ? <button type="button" className={`${styles.btn} ${styles.btnPrimary}`} disabled>{t("Donate")}<RiArrowRightSLine size={20} aria-hidden="true" /></button>
         : <Link className={`${styles.btn} ${styles.btnPrimary}`} href={`/donate/${savedId}`} data-testid="cause-v2-donate">
           {t("Donate")}<RiArrowRightSLine size={20} aria-hidden="true" /></Link>)}
+      {closedCopy && <Link className={`${styles.btn} ${styles.btnPrimary}`} href="/causes" data-testid="legacy-xlm-browse">
+        {closedCopy.browse}<RiArrowRightSLine size={20} aria-hidden="true" /></Link>}
       {paused && <p>{t("Donations are paused.")}</p>}
     </div>, frame)}
 

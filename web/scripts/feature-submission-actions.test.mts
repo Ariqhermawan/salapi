@@ -5,6 +5,7 @@ import { runInNewContext } from "node:vm";
 import ts from "typescript";
 import * as money from "../lib/money.ts";
 import * as accountCopy from "../lib/i18n/revamp-account.ts";
+import { legacyXlmModule } from "./legacy-xlm-fixture.mts";
 
 type Result = { ok: boolean; pending?: boolean; hash?: string; link?: string; error?: string };
 type Actions = Record<string, (...args: unknown[]) => Promise<Result>>;
@@ -14,7 +15,7 @@ const codes = { disaster: compile("../app/disaster-actions.ts"), campaign: compi
 
 // SDK, auth and RPC are isolated. The campaign path confirms one stored intent;
 // no live transaction is submitted.
-function setup(feature: keyof typeof codes, options: { preview?: boolean; result?: Result; authFail?: boolean; eventFeed?: boolean } = {}) {
+function setup(feature: keyof typeof codes, options: { preview?: boolean; result?: Result; authFail?: boolean; eventFeed?: boolean; rollout?: Record<string, string> } = {}) {
   const calls = { auth: 0, reads: 0, invokes: 0, rpc: 0, consumes: 0, preparedSubmissions: 0 };
   const sandboxModule = { exports: {} as Actions };
   const sc = new Proxy({}, { get: () => (value: unknown) => value });
@@ -58,8 +59,10 @@ function setup(feature: keyof typeof codes, options: { preview?: boolean; result
       cancelConfirmationIntent: async () => true,
     },
     "@/lib/format-stroops": { formatStroops: (value: string | bigint) => String(value) },
+    "@/lib/server/legacyXlmDonations": legacyXlmModule(options.rollout ?? {}),
   };
-  runInNewContext(codes[feature], { module: sandboxModule, exports: sandboxModule.exports, Buffer, require: (name: string) => { assert.ok(name in dependencies, `Unexpected ${name}`); return dependencies[name as keyof typeof dependencies]; }, fetch: () => { throw new Error("No network request authorized"); } });
+  // This realm's Error, so the gate's message (thrown by the real lib/server/legacyXlmDonations.ts) survives `instanceof`.
+  runInNewContext(codes[feature], { module: sandboxModule, exports: sandboxModule.exports, Buffer, Error, require: (name: string) => { assert.ok(name in dependencies, `Unexpected ${name}`); return dependencies[name as keyof typeof dependencies]; }, fetch: () => { throw new Error("No network request authorized"); } });
   return { api: sandboxModule.exports, calls };
 }
 const mutations = {
@@ -80,6 +83,18 @@ for (const feature of ["disaster", "campaign"] as const) {
     for (const [method, ...args] of methods) {
       const env = setup(feature); const result = await env.api[method](...args);
       assert.equal(result.ok, false, method); assert.equal(result.pending, true, method); assert.equal(result.hash, hash, method); assert.equal(result.error, "Submitted status is unknown"); assert.ok(result.link?.endsWith(hash)); assert.equal(feature === "campaign" ? env.calls.preparedSubmissions : env.calls.invokes, 1, method);
+    }
+  });
+  if (feature === "disaster") test("[C17] disaster: the original D3 vault takes no contribution in `default`; off and preview sign as before", async () => {
+    const closed = setup(feature, { rollout: { SALAPI_USDC_ROLLOUT: "default" } });
+    const refused = await closed.api.disasterContribute({ amount: "5", currency: "tl" });
+    assert.equal(refused.ok, false);
+    assert.equal(refused.error, legacyXlmModule().LEGACY_XLM_VAULT_CLOSED);
+    assert.deepEqual(closed.calls, { auth: 0, reads: 0, invokes: 0, rpc: 0, consumes: 0, preparedSubmissions: 0 }, "refused before any read or signer");
+    for (const rollout of [{}, { SALAPI_USDC_ROLLOUT: "preview", SALAPI_USDC_ROLLOUT_OWNERS: "11111111-1111-4111-8111-111111111111" }] as Record<string, string>[]) {
+      const open = setup(feature, { rollout, result: { ok: true, hash } });
+      assert.equal((await open.api.disasterContribute({ amount: "5", currency: "tl" })).ok, true, JSON.stringify(rollout));
+      assert.equal(open.calls.invokes, 1);
     }
   });
   test(`${feature}: action mismatch, definitive failures and signer failures cannot submit`, async () => {

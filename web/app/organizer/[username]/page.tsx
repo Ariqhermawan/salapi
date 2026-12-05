@@ -4,6 +4,9 @@ import { isLocalPreview } from "@/lib/local-preview";
 import { PROTOTYPE_CAUSES } from "@/lib/prototype-causes";
 import OrganizerProfileScreen from "@/components/screens/OrganizerProfileScreen";
 import { CONTRACTS, readContract, sc } from "@/lib/server/stellar";
+import { harnessRolloutPhase } from "@/lib/server/e2eHarness";
+import { legacyXlmDonationsOpen } from "@/lib/server/legacyXlmDonations";
+import { usdcRolloutPhase } from "@/lib/server/usdcRollout";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Organizer profile · Salapi" };
@@ -29,5 +32,7 @@ export default async function OrganizerProfilePage({ params }: { params: Promise
   }
   if (unavailable) return <OrganizerProfileScreen key={handle} handle={handle} address={null} unavailable />;
   if (typeof resolved !== "string" || !StrKey.isValidEd25519PublicKey(resolved)) notFound();
-  return <OrganizerProfileScreen key={handle} handle={handle} address={resolved} />;
+  // [C17] Once USDC is the default the organizer's earlier D4 causes read Closed while funding (phase only).
+  const donationsClosed = !legacyXlmDonationsOpen((await harnessRolloutPhase()) ?? usdcRolloutPhase());
+  return <OrganizerProfileScreen key={handle} handle={handle} address={resolved} donationsClosed={donationsClosed} />;
 }

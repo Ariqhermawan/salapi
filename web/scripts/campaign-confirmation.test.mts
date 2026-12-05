@@ -7,6 +7,7 @@ import { Address, Keypair, nativeToScVal, rpc, scValToNative, StrKey, xdr } from
 import { campaignError, campaignId, campaignStruct, proofHash, publicProofUrl } from "../lib/campaign.ts";
 import { campaignSplit } from "../lib/campaign-money.ts";
 import { formatStroops } from "../lib/format-stroops.ts";
+import { legacyXlmModule } from "./legacy-xlm-fixture.mts";
 
 const sender = Keypair.fromRawEd25519Seed(Buffer.alloc(32, 41)).publicKey();
 const beneficiary = Keypair.fromRawEd25519Seed(Buffer.alloc(32, 42)).publicKey();
@@ -88,6 +89,7 @@ function setup(options: { signer?: string; result?: { ok: boolean; pending?: boo
       cancelConfirmationIntent: async () => true,
     },
     "@/lib/format-stroops": { formatStroops },
+    "@/lib/server/legacyXlmDonations": legacyXlmModule(),
   };
   runInNewContext(code, { module: target, exports: target.exports, Buffer, TextEncoder, URL, Date,
     require(name: string) {
