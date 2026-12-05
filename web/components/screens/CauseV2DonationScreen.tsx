@@ -162,8 +162,8 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId
   const [thanks, setThanks] = useState<string | null>(null);
   // Owner decision (5 Dec 2026, reversing 4 Dec): a donor is Anonymous in the cause's Activity unless they turn this on;
   // then their Salapi @username (and profile photo) show. Without a username the donor is Anonymous. The server stores a
-  // name only for an explicit `true` (cause-v2-actions). Claiming a username from Review ("Claim a username to show it")
-  // turns it on, since that is the donor asking to be shown.
+  // name only for an explicit `true` (cause-v2-actions). Claiming a username from Review leaves it off too (owner, 5 Dec
+  // 2026: always unchecked by default); the donor ticks it to be shown.
   const [showName, setShowName] = useState(false);
   // "Claim a username" opens the claim form in a sheet over Review, so the reviewed amount is kept.
   const [claiming, setClaiming] = useState(false);
@@ -443,10 +443,10 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId
   };
 
   const openClaim = () => { claimSubmitted.current = false; claimBusy.current = false; setClaiming(true); };
-  /** The claim sheet closes: with the registry's name (toggle on), or with nothing (still Anonymous). */
+  /** The claim sheet closes: with the registry's name (toggle offered, still off), or with nothing (still Anonymous). */
   const endClaim = (name: string | null, submitted: boolean) => {
     setClaiming(false);
-    if (name) { setHandle(name); setShowName(true); setHandleChecked(true); }
+    if (name) { setHandle(name); setHandleChecked(true); }
     // Focus goes back to a control still on Review: the Claim link is gone once there is a name.
     if (name) window.requestAnimationFrame(() => document.getElementById("cause-v2-show-username")?.focus({ preventScroll: true }));
     if ((submitted || claimSubmitted.current) && preview) void reprepare(preview);

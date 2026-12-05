@@ -333,7 +333,7 @@ test("Claim a username opens the claim sheet over Review; Cancel with nothing se
   assert.deepEqual(ui.calls.routes, ["/donate/v2-4/success"]);
 });
 
-test("a username registered in the sheet: Review is prepared again, shows @name ON, and Confirm goes through", async () => {
+test("a username registered in the sheet: Review is prepared again, offers @name still OFF, and Confirm goes through Anonymous unless ticked", async () => {
   const ui = review({ handle: null });
   let all = await ui.openClaim();
   const sheet = ui.claimForm(all);
@@ -347,11 +347,11 @@ test("a username registered in the sheet: Review is prepared again, shows @name 
   assert.deepEqual(ui.account.state.cancelled, [INTENT], "the intent built before the claim is given up");
   assert.deepEqual(ui.calls.prepares, ["10.00"], "the same amount is prepared again");
   assert.deepEqual(ui.calls.toasts, [ui.t("Review updated after your username claim.")]);
-  assert.equal(ui.toggle(all).props.checked, true);
+  assert.equal(ui.toggle(all).props.checked, false, "claiming a username never ticks the toggle (owner, 5 Dec 2026)");
   assert.match(text(ui.row(all)), /Show @new_name in this cause's activity/);
   assert.equal(ui.claimLink(all), undefined);
   assert.ok(ui.calls.focused.includes("cause-v2-show-username"), "focus returns to the toggle, not the Claim link that is gone");
-  assert.deepEqual(plain(await ui.confirm()), ["intent-2", true]);
+  assert.deepEqual(plain(await ui.confirm()), ["intent-2", false]);
   assert.deepEqual(ui.calls.routes, ["/donate/v2-4/success"], "accepted on Stellar: Success, not 'did not accept this transaction'");
 });
 
@@ -362,7 +362,8 @@ test("an account that already had its username: nothing was sent, so the reviewe
   all = await ui.settle();
   assert.deepEqual(ui.calls.prepares, []);
   assert.match(text(ui.row(all)), /Show @had_name/);
-  assert.deepEqual(plain(await ui.confirm()), [INTENT, true]);
+  assert.equal(ui.toggle(all).props.checked, false);
+  assert.deepEqual(plain(await ui.confirm()), [INTENT, false]);
   assert.deepEqual(ui.calls.routes, ["/donate/v2-4/success"]);
 });
 
