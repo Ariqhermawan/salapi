@@ -3,7 +3,8 @@ import type { Locale } from "./config";
 // Copy for the Tip flow (owner request, 5 Dec 2026: "Tip" on an organizer profile sends straight to the organizer's own
 // wallet). English is the key; each row is [Tagalog, Indonesian, Vietnamese].
 export const ORGANIZER_TIP_COPY = {
-  "Tip @{handle}": ["I-tip si @{handle}", "Beri tip ke @{handle}", "Tặng tip cho @{handle}"],
+  // The header names no one: a long @username clipped it at 393 px (id, vi). The card under it names the organizer.
+  "Tip": ["Tip", "Beri tip", "Tặng tip"],
   "Back": ["Bumalik", "Kembali", "Quay lại"],
   "Amount · USD": ["Halaga · USD", "Jumlah · USD", "Số tiền · USD"],
   "Amount": ["Halaga", "Jumlah", "Số tiền"],
@@ -44,6 +45,7 @@ export const ORGANIZER_TIP_COPY = {
   "This review expires in 2 minutes. If it expires, review the tip again.": ["Mag-e-expire ang review na ito sa loob ng 2 minuto. Kung mag-expire, suriin muli ang tip.", "Tinjauan ini berakhir dalam 2 menit. Jika berakhir, tinjau tip lagi.", "Bản xem lại này hết hạn sau 2 phút. Nếu hết hạn, hãy xem lại tiền tip."],
   "Sending {amount} to @{handle}": ["Ipinapadala ang {amount} kay @{handle}", "Mengirim {amount} ke @{handle}", "Đang gửi {amount} cho @{handle}"],
   "Keep this page open.": ["Huwag isara ang page na ito.", "Biarkan halaman ini tetap terbuka.", "Giữ trang này mở."],
+  "You tipped @{handle}": ["Nag-tip ka kay @{handle}", "Kamu memberi tip ke @{handle}", "Bạn đã tặng tip cho @{handle}"],
   "You tipped @{handle} {amount}": ["Nag-tip ka kay @{handle} ng {amount}", "Kamu memberi tip {amount} ke @{handle}", "Bạn đã tặng @{handle} {amount} tiền tip"],
   "Thank you. It is on @{handle}’s profile now.": ["Salamat. Nasa profile na ito ni @{handle}.", "Terima kasih. Tip ini sudah tampil di profil @{handle}.", "Cảm ơn bạn. Lượt tip đã hiện trên hồ sơ của @{handle}."],
   "Thank you. It moved on Stellar; the profile list could not be updated yet.": ["Salamat. Naipadala ito sa Stellar; hindi pa ma-update ang listahan sa profile.", "Terima kasih. Tip sudah terkirim di Stellar; daftar di profil belum dapat diperbarui.", "Cảm ơn bạn. Tiền đã chuyển trên Stellar; danh sách trên hồ sơ chưa cập nhật được."],
@@ -54,7 +56,8 @@ export const ORGANIZER_TIP_COPY = {
   "Receipt ID": ["Receipt ID", "ID bukti", "Mã biên lai"],
   "View on Stellar": ["Tingnan sa Stellar", "Lihat di Stellar", "Xem trên Stellar"],
   "Share": ["Ibahagi", "Bagikan", "Chia sẻ"],
-  "Back to @{handle}": ["Bumalik kay @{handle}", "Kembali ke @{handle}", "Quay lại @{handle}"],
+  // Send's label: one naming the @username overflowed its half of the receipt bar.
+  "Done": ["Tapos na", "Selesai", "Xong"],
   "This tip may already have been accepted. Check only this hash; do not tip again.": ["Maaaring natanggap na ang tip na ito. Suriin lang ang hash na ito; huwag mag-tip ulit.", "Tip ini mungkin sudah diterima. Periksa hash ini saja; jangan memberi tip lagi.", "Lượt tip này có thể đã được chấp nhận. Chỉ kiểm tra mã này; đừng tặng tip lại."],
   "Check submitted tip": ["Suriin ang naisumiteng tip", "Periksa tip terkirim", "Kiểm tra lượt tip đã gửi"],
   "Checking the original transaction…": ["Sinusuri ang orihinal na transaksyon…", "Memeriksa transaksi asli…", "Đang kiểm tra giao dịch gốc…"],

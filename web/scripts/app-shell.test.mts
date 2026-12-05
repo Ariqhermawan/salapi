@@ -15,11 +15,13 @@ test("the tab bar leaves every task flow, cause page and receipt the source's `i
     "/wallet-setup", "/wallet/setup", "/heard", "/you/heard", "/vault/contribute", "/vault/success/abc", "/vaults/room", "/vaults/join",
     "/arisan/new", "/arisan/join", "/arisan/funding", "/manage/v2-4/edit", "/manage/v2-4/release", "/manage/v2-4/claim", "/manage/v2-4/updates/new",
     `/activity/${"a".repeat(64)}.25791987282128897.payment`, "/vaults/sample/activity/a1", "/onboarding", "/offline", "/docs", "/circles/mei",
+    // Owner report (5 Dec 2026): the tab bar showed behind the tip review's pinned "Review tip".
+    "/organizer/jamamam/tip", "/organizer/jamamam/tip/",
   ];
   for (const path of hidden) assert.equal(tabBarHidden(path, null, false), true, path);
   const shown = ["/", "/app", "/causes", "/causes/medical", "/activity", "/notifications", "/learn", "/learn/fund", "/you", "/you/feedback",
     "/settings/language", "/terms", "/privacy", "/manage", "/manage/v2-4", "/manage/v2-4/payout", "/vault", "/vaults", "/vaults/rooms/3",
-    "/arisan", "/arisan/7", "/organizer/jamamam", `/tx/${"a".repeat(64)}`, "/campaigns", "/saved"];
+    "/arisan", "/arisan/7", "/organizer/jamamam", "/organizer/jamamam/", "/organizer/tipper", `/tx/${"a".repeat(64)}`, "/campaigns", "/saved"];
   for (const path of shown) assert.equal(tabBarHidden(path, null, false), false, path);
   assert.equal(tabBarHidden("/campaigns", new URLSearchParams("id=4"), false), true);
   assert.equal(tabBarHidden("/vaults/rooms/3", null, true), true, "the preview's sample room pins its own bar");

@@ -104,9 +104,9 @@ test("Organizer shows verified public history in the prototype layout", async ({
   await expect(panels.getByText(/^0\.75 USDC/).first()).toBeVisible();
   await expect(panels.getByText(/raised of 25\.00/).first()).toBeVisible();
   await expect(identity.getByText("Rated 4.6 by 5 donors", { exact: true })).toBeVisible();
-  // Tip (owner request, 5 Dec 2026) sends to the organizer's own wallet: the tip flow, or sign-in first for a guest,
+  // Tip (owner request, 5 Dec 2026) sends to the organizer's own wallet: the tip flow, or sign-in first for a guest (back to the tip page),
   // never a cause's donate screen, whichever cause is in view.
-  const tipLink = /^\/organizer\/readers_club\/tip$|^\/signin\?next=%2Forganizer%2Freaders_club$/;
+  const tipLink = /^\/organizer\/readers_club\/tip$|^\/signin\?next=%2Forganizer%2Freaders_club%2Ftip$/;
   await expect(identity.getByRole("link", { name: "Tip", exact: true })).toHaveAttribute("href", tipLink);
   await expect(identity.getByRole("link", { name: "Donate" })).toHaveCount(0);
   await expect(panels.getByRole("link", { name: /A library for new readers/ })).toHaveAttribute("href", "/cause/v2-9");

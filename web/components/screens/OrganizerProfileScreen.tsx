@@ -274,9 +274,9 @@ export default function OrganizerProfileScreen({ handle, address, preview = fals
   const tipsReady = !!address && tipsWallet === address;
   const onTipsAvailability = useCallback((ready: boolean) => setTipsWallet(ready ? address : null), [address]);
   // Tip (owner request, 5 Dec 2026): straight to the organizer's own wallet, never a cause. Hidden on your own profile
-  // and for an organizer without a wallet; a guest signs in first and comes back to this profile.
+  // and for an organizer without a wallet; a guest signs in first and comes back to the tip page.
   const tipHref = preview || !address || ownProfile || !tipsReady ? null
-    : follow?.ok === true && follow.viewer === "guest" ? `/signin?${new URLSearchParams({ next: `/organizer/${handle}` })}` : `/organizer/${handle}/tip`;
+    : follow?.ok === true && follow.viewer === "guest" ? `/signin?${new URLSearchParams({ next: `/organizer/${handle}/tip` })}` : `/organizer/${handle}/tip`;
   const profile = organizer?.profile;
   const quote = validateMarketPrices(prices);
   const quoted = quote.status === "unavailable" ? null : quote;
