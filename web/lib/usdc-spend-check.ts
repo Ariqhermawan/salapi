@@ -10,18 +10,29 @@ import { formatUsdcAvailable, MAX_I128_UNITS, MAX_I64_UNITS } from "./usdc-money
 
 /** The signed-in wallet's USDC line: `availableUnits` is balance less selling liabilities, and 0 unless authorized. */
 export type UsdcSpendingBalance = { trustline: boolean; authorized: boolean; availableUnits: string };
-/** A recipient's USDC line. `null` means Horizon answered 404: the account never existed on chain. */
-export type UsdcRecipientLine = { trustline: boolean; authorized: boolean } | null;
+/**
+ * A recipient's USDC line. `null` means Horizon answered 404: the account never existed on chain. `headroomUnits` is how
+ * much more the line can receive (limit − balance − buying liabilities, lib/server/usdcWallet.ts usdcLineHeadroomUnits):
+ * null or left out when it is not known, and an unknown limit is never refused on a guess.
+ */
+export type UsdcRecipientLine = { trustline: boolean; authorized: boolean; headroomUnits?: string | null } | null;
 
 /**
  * Why a USDC amount cannot be spent, in the order they are checked:
  * - "no_trustline" / "unauthorized": this wallet has no USDC line, or Circle has not authorized (or has frozen) it;
  * - "recipient_trustline" / "recipient_unauthorized": the recipient cannot receive USDC (a missing account counts as
  *   no trustline);
+ * - "recipient_line_full": the recipient's trustline limit has no room for the amount (Stellar would refuse to credit it);
  * - "balance": the amount is more than the USDC available;
  * - "fee": the network fee is more than the XLM available, whatever the amount.
  */
-export type UsdcShortfallReason = "no_trustline" | "unauthorized" | "recipient_trustline" | "recipient_unauthorized" | "balance" | "fee";
+export type UsdcShortfallReason = "no_trustline" | "unauthorized" | "recipient_trustline" | "recipient_unauthorized" | "recipient_line_full"
+  | "balance" | "fee";
+
+/** The reasons that are about the recipient's line: they name the recipient's username, and Send shows them under it. */
+export function isUsdcRecipientReason(reason: unknown): reason is "recipient_trustline" | "recipient_unauthorized" | "recipient_line_full" {
+  return reason === "recipient_trustline" || reason === "recipient_unauthorized" || reason === "recipient_line_full";
+}
 
 export type UsdcSpendCheckInput = {
   /** Above zero: a USDC SAC transfer of 0 succeeds on chain and moves nothing, so it is refused, never "fits". */
@@ -60,6 +71,11 @@ export function usdcSpendCheck(input: UsdcSpendCheckInput): { ok: true } | UsdcS
   if (recipient !== undefined) {
     if (recipient === null || recipient.trustline !== true) return shortfall("recipient_trustline");
     if (recipient.authorized !== true) return shortfall("recipient_unauthorized");
+    const room = recipient.headroomUnits;
+    if (room !== undefined && room !== null) {
+      if (!amountString(room, MAX_I64_UNITS)) throw new Error("Invalid recipient line");
+      if (BigInt(room) < amountUnits) return shortfall("recipient_line_full");
+    }
   }
   if (amountUnits > available) return shortfall("balance");
   if (feeStroops > xlmAvailable) return shortfall("fee");
@@ -92,6 +108,7 @@ export const USDC_BALANCE_MESSAGES = {
   noTrustline: "Enable USDC for this wallet first.",
   unauthorized: "Circle has not authorized this wallet's USDC.",
   recipient: "@{user} can't receive USDC yet.",
+  recipientFull: "@{user} can't receive that much USDC right now. Their USDC limit is full.",
   unavailable: "Your USDC balance could not be confirmed. Nothing was prepared.",
 } as const;
 export type UsdcBalanceMessage = (typeof USDC_BALANCE_MESSAGES)[keyof typeof USDC_BALANCE_MESSAGES];
@@ -106,10 +123,11 @@ export function usdcShortfallCopy(shortfall: Pick<UsdcShortfall, "reason" | "ava
     case "no_trustline": return { key: USDC_BALANCE_MESSAGES.noTrustline, vars: {} };
     case "unauthorized": return { key: USDC_BALANCE_MESSAGES.unauthorized, vars: {} };
     case "recipient_trustline":
-    case "recipient_unauthorized": {
+    case "recipient_unauthorized":
+    case "recipient_line_full": {
       const user = typeof recipient === "string" ? recipient.trim().replace(/^@/, "") : "";
       if (!user) throw new Error("A recipient username is required for this line");
-      return { key: USDC_BALANCE_MESSAGES.recipient, vars: { user } };
+      return { key: shortfall.reason === "recipient_line_full" ? USDC_BALANCE_MESSAGES.recipientFull : USDC_BALANCE_MESSAGES.recipient, vars: { user } };
     }
     case "balance": return { key: USDC_BALANCE_MESSAGES.balance, vars: { balance: formatUsdcAvailable(shortfall.availableUnits) } };
     case "fee": return { key: USDC_BALANCE_MESSAGES.fee,
@@ -164,6 +182,8 @@ export type UsdcSubmitFailureInput = {
  * trustline, the USDC limit, or "add XLM"). Otherwise the result codes decide (lib/spend-check.ts `directSacFailure`):
  * a balance code is `usdc_balance_refused` naming the USDC amount or the XLM fee, never the XLM `insufficient_balance`
  * answer; SAC #13 and #11 are `usdc_trustline_refused`, never the generic "did not accept" line; raw text never passes.
+ * A recipient whose trustline limit is full trips the SAC's balance error (#10, "resulting balance is not within the
+ * allowed range"), which the codes alone read as this wallet's USDC; the reread recipient headroom names it instead.
  */
 export function usdcSubmitFailure(text: unknown, input: UsdcSubmitFailureInput):
   UsdcShortfallResult | UsdcBalanceRefusedResult | UsdcTrustlineRefusedResult | { ok: false; error: string } {
@@ -174,7 +194,7 @@ export function usdcSubmitFailure(text: unknown, input: UsdcSubmitFailureInput):
     try { now = usdcSpendCheck({ amountUnits, usdc, xlm, feeStroops, ...(recipient !== undefined ? { recipient } : {}) }); }
     catch { now = null; }
     // A recipient answer needs the username it names; without one, the result codes below still answer typed.
-    if (now && !now.ok && (named || (now.reason !== "recipient_trustline" && now.reason !== "recipient_unauthorized")))
+    if (now && !now.ok && (named || !isUsdcRecipientReason(now.reason)))
       return usdcShortfallResult(now, recipientName);
   }
   return directSacFailure(text);

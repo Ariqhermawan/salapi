@@ -340,7 +340,7 @@ test("prepared signing rechecks Testnet, exact call arguments, expiry and review
 });
 
 type UsdcLine = { trustline: boolean; authorized: boolean; availableUnits: string };
-type RecipientLine = { trustline: boolean; authorized: boolean } | null | "unavailable";
+type RecipientLine = { trustline: boolean; authorized: boolean; headroomUnits?: string } | null | "unavailable";
 function actionsSetup(options: { result?: Result; preview?: boolean; reveal?: boolean; viewer?: string | null; viewerResolver?: () => Promise<string | null>; members?: string[]; roomByCode?: number; recipient?: string; signerPublicKey?: string; availableStroops?: string; nativeStroops?: string; spendingSequence?: string[]; spendingUnavailable?: boolean; prototypeToken?: string; v42Contract?: string | null; demoSigner?: boolean; supabase?: boolean;
   /** The USDC rollout switch's environment, read live by the real lib/server/usdcRollout.ts (mutate it to flip). */
   rollout?: Record<string, string>;
@@ -459,6 +459,8 @@ function actionsSetup(options: { result?: Result; preview?: boolean; reveal?: bo
           return line === null ? null : { line };
         },
         testnetUsdcBalance: (account: { line: { trustline: boolean; authorized: boolean } }) => ({ ...account.line, balanceUnits: "0" }),
+        // The room left under the recipient's limit (lib/server/usdcWallet.ts has its own suite); unknown unless given.
+        usdcLineHeadroomUnits: (line: { headroomUnits?: string }) => line.headroomUnits === undefined ? null : BigInt(line.headroomUnits),
       },
     }),
     "@/lib/spend-check": spendCheck,
@@ -683,6 +685,24 @@ test("[C26] a recipient who cannot receive USDC is answered before anything is s
   assert.equal(outage.calls.prepared, 0); assert.equal(outage.calls.intentCreates, 0);
 });
 
+test("a recipient whose USDC limit has no room for the amount gets typed copy before anything is simulated, saved or signed", async () => {
+  for (const headroomUnits of ["0", "49999999"]) {
+    const { api, calls } = actionsSetup({ recipient: sendRecipient, rollout: usdcPreview(),
+      recipientSequence: [{ trustline: true, authorized: true, headroomUnits }] });
+    const result = await api.prepareUsernameSend("jamamam", { asset: "USDC", usd: "5" }, sendRecipient);
+    assert.equal(result.code, "usdc_shortfall", headroomUnits); assert.equal(result.reason, "recipient_line_full");
+    assert.equal(result.error, "@jamamam can't receive that much USDC right now. Their USDC limit is full.");
+    assert.equal(calls.recipientReads, 1);
+    assert.equal(calls.prepared, 0); assert.equal(calls.intentCreates, 0); assert.equal(calls.signers, 0); assert.equal(calls.preparedSubmissions, 0);
+  }
+  // Exactly enough room is reviewable, and a limit Horizon did not report is never refused on a guess.
+  for (const line of [{ trustline: true, authorized: true, headroomUnits: "50000000" }, { trustline: true, authorized: true }]) {
+    const { api, calls } = actionsSetup({ recipient: sendRecipient, rollout: usdcPreview(), recipientSequence: [line] });
+    assert.equal((await api.prepareUsernameSend("jamamam", { asset: "USDC", usd: "5" }, sendRecipient)).ok, true, JSON.stringify(line));
+    assert.equal(calls.prepared, 1);
+  }
+});
+
 test("USDC Send checks the USDC amount against USDC available and the network fee against XLM, each on its own", async () => {
   const cases: [Parameters<typeof actionsSetup>[0], string, string, number][] = [
     [{ usdcSequence: [{ trustline: false, authorized: false, availableUnits: "0" }] }, "no_trustline", "Enable USDC for this wallet first.", 0],
@@ -778,6 +798,12 @@ test("a USDC Send rejected at submit is answered through usdcSubmitFailure: whos
   const gone = await submit({ result: failed, recipientSequence: [{ trustline: true, authorized: true }, { trustline: false, authorized: false }] });
   assert.equal(gone.result.code, "usdc_shortfall"); assert.equal(gone.result.reason, "recipient_trustline");
   assert.equal(gone.result.error, "@jamamam can't receive USDC yet."); assert.equal(gone.calls.recipientReads, 2);
+  // The recipient's limit filled up after Review: the SAC's balance error (#10) would read as this wallet's USDC, but the
+  // reread names the recipient's full limit instead.
+  const full = await submit({ result: { ok: false, error: "HostError: Error(Contract, #10) resulting balance is not within the allowed range" },
+    recipientSequence: [{ trustline: true, authorized: true, headroomUnits: "1000000000" }, { trustline: true, authorized: true, headroomUnits: "10000000" }] });
+  assert.equal(full.result.code, "usdc_shortfall"); assert.equal(full.result.reason, "recipient_line_full");
+  assert.equal(full.result.error, "@jamamam can't receive that much USDC right now. Their USDC limit is full."); assert.equal(full.calls.recipientReads, 2);
   // This wallet's USDC dropped below the amount: the USDC limit, floored to the cent.
   const spent = await submit({ result: failed, usdcSequence: [{ trustline: true, authorized: true, availableUnits: "50000000" },
     { trustline: true, authorized: true, availableUnits: "12345678" }] });
@@ -788,7 +814,7 @@ test("a USDC Send rejected at submit is answered through usdcSubmitFailure: whos
   // Fee side: the transaction could not pay its XLM fee.
   const feeShort = await submit({ result: { ok: false, error: failedSubmission(xdr.TransactionResultResult.txInsufficientBalance(), "rejected by") } });
   assert.equal(feeShort.result.code, "usdc_balance_refused"); assert.equal(feeShort.result.reason, "fee");
-  for (const answer of [gone.result, spent.result, sacBalance.result, feeShort.result]) {
+  for (const answer of [gone.result, full.result, spent.result, sacBalance.result, feeShort.result]) {
     assert.notEqual(answer.code, "insufficient_balance");
     assert.doesNotMatch(JSON.stringify(answer), /resultXdr|tx[A-Z]|op_|invokeHostFunction|Error\(Contract/);
   }

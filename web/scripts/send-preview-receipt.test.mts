@@ -492,3 +492,24 @@ test("a USDC Send refused at submit goes back to the form with the reason: the U
   await gone.click("Send");
   assert.ok(nodes(gone.tree).some(node => node.type === "FieldHint" && text(node) === "@jamamam can't receive USDC yet."));
 });
+
+test("a recipient whose USDC limit is full is named under the username, at Review and after a refused Send, never as a generic failure", async () => {
+  const fullLine = "@jamamam can't receive that much USDC right now. Their USDC limit is full.";
+  const full = { ok: false, code: "usdc_shortfall", asset: "USDC", reason: "recipient_line_full", availableUnits: "250000000",
+    xlmAvailableStroops: "100000000", feeStroops: "100", error: fullLine };
+  const atReview = usdcScreen({}, { prepare: () => full });
+  atReview.amount("5");
+  await atReview.click("Review transfer");
+  assert.ok(nodes(atReview.tree).some(node => node.type === "FieldHint" && text(node) === fullLine));
+  assert.equal(nodes(atReview.tree).some(node => node.props["aria-label"] === "Transfer review details"), false);
+  assert.equal(atReview.log.confirms.length, 0);
+  // Not an amount answer: nothing under the amount, and a smaller amount can be reviewed again.
+  assert.equal(allNodes(atReview.tree).some(node => node.props["data-shortfall"] !== undefined), false);
+
+  const afterSend = usdcScreen({}, { prepare: usdcPrepared, confirm: () => full });
+  afterSend.amount("5");
+  await afterSend.click("Review transfer");
+  await afterSend.click("Send");
+  assert.ok(nodes(afterSend.tree).some(node => node.type === "FieldHint" && text(node) === fullLine));
+  assert.equal(nodes(afterSend.tree).some(node => node.props.role === "alert" && /did not accept|could not/i.test(text(node))), false);
+});

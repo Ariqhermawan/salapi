@@ -5,7 +5,7 @@ import type { UsdcRecipientLine } from "@/lib/usdc-spend-check";
 import { readAccountWallet } from "@/lib/server/accountWallet";
 import { harnessRolloutPhase } from "@/lib/server/e2eHarness";
 import { usdcForUser, usdcRolloutPhase, type UsdcRolloutPhase } from "@/lib/server/usdcRollout";
-import { readTestnetAccount, testnetUsdcBalance } from "@/lib/server/usdcWallet";
+import { readTestnetAccount, testnetUsdcBalance, usdcLineHeadroomUnits } from "@/lib/server/usdcWallet";
 
 /*
  * Username Send under the USDC rollout (DESIGN.md §1.2, §2 PR-11). The rollout switch decides the asset per signed-in
@@ -32,13 +32,16 @@ export async function viewerSendAsset(): Promise<SendAsset> {
 }
 
 /**
- * The recipient's Circle USDC line from Horizon, read before a USDC transfer is simulated: `{ trustline, authorized }`,
- * or null when Horizon answers 404 because the account never existed on chain ([C26]: "can't receive USDC yet").
+ * The recipient's Circle USDC line from Horizon, read before a USDC transfer is simulated and again after one fails:
+ * `{ trustline, authorized, headroomUnits }`, or null when Horizon answers 404 because the account never existed on chain
+ * ([C26]: "can't receive USDC yet"). `headroomUnits` is the room left under the line's limit (usdcLineHeadroomUnits), so
+ * a full line is answered "their USDC limit is full"; null when there is no line or the limit is not reported.
  * Throws when the account cannot be read, so an outage is never mistaken for "no trustline".
  */
 export async function readUsdcRecipientLine(address: string): Promise<UsdcRecipientLine> {
   const account = await readTestnetAccount(address);
   if (account === null) return null;
   const line = testnetUsdcBalance(account);
-  return { trustline: line.trustline, authorized: line.authorized };
+  const headroom = line.trustline ? usdcLineHeadroomUnits(line) : null;
+  return { trustline: line.trustline, authorized: line.authorized, headroomUnits: headroom === null ? null : headroom.toString() };
 }

@@ -15,7 +15,7 @@ import { isBalanceUnavailable, isInsufficientBalance, limitAmount, NETWORK_FEE_E
 import { balanceMessage } from "@/lib/i18n/insufficient-balance";
 import { shortfallLine as lineForShortfall, usdcShortfallLine, type ShortfallFigures, type UsdcShortfallFigures } from "@/lib/ui/shortfall-line";
 import { formatUsdcAvailable, formatUsdcExact, formatUsdcList } from "@/lib/usdc-money";
-import { isUsdcBalanceUnavailable, isUsdcShortfall, usdcSpendCheck, type UsdcShortfallResult, type UsdcSpendingBalance } from "@/lib/usdc-spend-check";
+import { isUsdcBalanceUnavailable, isUsdcRecipientReason, isUsdcShortfall, usdcSpendCheck, type UsdcShortfallResult, type UsdcSpendingBalance } from "@/lib/usdc-spend-check";
 import { isSendAssetChanged, usdcSendDraft, USDC_SEND_MAX_UNITS, USDC_SEND_MIN_UNITS, type SendAsset } from "@/lib/send-asset";
 import { localToStroops, marketUsdToStroops, pesosToStroopsExact, STROOPS_PER_XLM, type MoneyInput } from "@/lib/money";
 import { useMarketPrices } from "@/components/MarketPricesProvider";
@@ -229,9 +229,10 @@ export default function SendScreen({ initialTo, harnessBalance = null, sendAsset
       reserveStroops: result.reserveStroops, feeStroops: result.feeStroops });
     if (result.feeStroops) setKnownFee(BigInt(result.feeStroops));
   };
-  // A USDC answer: a recipient who cannot receive USDC is named under the username; the rest belong under the amount.
+  // A USDC answer: a recipient who cannot receive USDC (or not this much: their limit is full) is named under the
+  // username; the rest belong under the amount.
   const keepUsdcShortfall = (result: UsdcShortfallResult, forAmount: string, username: string) => {
-    if (result.reason === "recipient_trustline" || result.reason === "recipient_unauthorized") {
+    if (isUsdcRecipientReason(result.reason)) {
       setLookupError(usdcShortfallLine(locale, result, { recipient: username }));
       return;
     }

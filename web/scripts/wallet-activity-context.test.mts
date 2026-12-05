@@ -46,6 +46,7 @@ function harness(options: { fail?: boolean; wrongId?: boolean; gate?: Promise<vo
     activityContextFromRecord(item: WalletActivityItem, record: unknown, viewer: string, deployments?: typeof configured & { disasterV4Usdc?: string }): WalletActivityContext | undefined;
     attachActivityContexts(items: WalletActivityItem[], records: unknown[], viewer: string): WalletActivityItem[];
     readActivityContextTitles(items: WalletActivityItem[], viewer: string): Promise<WalletActivityItem[]>;
+    markArchivedVaultRows(items: WalletActivityItem[], currentVault: "legacy-v4" | "usdc-v4", deployments?: typeof configured & { disasterV4Usdc?: string }): WalletActivityItem[];
   };
   runInNewContext(compiled, { exports, Buffer, setTimeout, clearTimeout, require(name: string) {
     if (name === "server-only") return {};
@@ -166,6 +167,46 @@ test("the USDC Disaster Vault's contributions and payouts read as Disaster Vault
   assert.equal(h.activityContextFromRecord(contribution.item, contribution.record, wallet), undefined);
   const legacy = receipt(configured.disasterV4, "contribute", [addr(), sc(100000000n, "i128")]);
   assert.equal(h.activityContextFromRecord(legacy.item, legacy.record, wallet, deployments)?.type, "disaster-contribution");
+});
+
+test("once the USDC vault is the viewer's current vault, CB76 rows open /vault/legacy-v4; USDC rows keep /vault; off is untouched", () => {
+  const h = harness();
+  const usdcVault = contract(18);
+  const deployments = { ...configured, disasterV4Usdc: usdcVault };
+  const withContext = (target: string, method: string, args: sdk.xdr.ScVal[], direction: "sent" | "received" = "sent", source = wallet, usdc = false) => {
+    const { record } = receipt(target, method, args, direction, source);
+    const moved = usdc ? { ...record, asset_balance_changes: [{ asset_type: "credit_alphanum4", asset_code: "USDC",
+      asset_issuer: "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5", type: "transfer",
+      from: direction === "sent" ? wallet : target, to: direction === "sent" ? target : wallet, amount: "10.0000000" }] } : record;
+    const item = normalizeWalletActivity([moved], wallet)[0];
+    const context = h.activityContextFromRecord(item, moved, wallet, deployments);
+    assert.ok(context, `${target} ${method}`);
+    return { ...item, context };
+  };
+  const legacyContribution = withContext(configured.disasterV4, "contribute", [addr(), sc(100000000n, "i128")]);
+  const legacyPayout = withContext(configured.disasterV4, "execute", [addr(other), sc(4n, "u64")], "received", other);
+  const usdcContribution = withContext(usdcVault, "contribute", [addr(), sc(100000000n, "i128")], "sent", wallet, true);
+  const usdcPayout = withContext(usdcVault, "execute", [addr(other), sc(4n, "u64")], "received", other, true);
+  const singleAdmin = withContext(configured.disaster, "contribute", [addr(), sc(100000000n, "i128")]);
+  const donation = withContext(configured.campaign, "donate", [sc(7n, "u64"), addr(), sc(100000000n, "i128")]);
+  const items = [legacyContribution, legacyPayout, usdcContribution, usdcPayout, singleAdmin, donation];
+  const hrefs = (rows: WalletActivityItem[]) => rows.map(row => activityContextHref(row.context));
+  // Off, or a viewer the switch has not picked: CB76 is current, so the very same rows come back and every link is as today.
+  const off = h.markArchivedVaultRows(items, "legacy-v4", deployments);
+  assert.equal(off, items);
+  assert.ok(off.every(row => row.context && !("archivedVault" in row.context)));
+  assert.deepEqual(hrefs(off), ["/vault", "/vault", "/vault", "/vault", "/vault", "/campaigns?id=7"]);
+  // The USDC vault is current: CB76's contribution and payout open its archive; the USDC vault's rows open /vault.
+  const flipped = h.markArchivedVaultRows(items, "usdc-v4", deployments);
+  assert.deepEqual(hrefs(flipped), ["/vault/legacy-v4", "/vault/legacy-v4", "/vault", "/vault", "/vault", "/campaigns?id=7"]);
+  assert.deepEqual(flipped.map(row => row.context?.archivedVault), ["legacy-v4", "legacy-v4", undefined, undefined, undefined, undefined]);
+  // Only the context gains the mark: the movement itself (asset, amount, purpose) is untouched, and so are the inputs.
+  assert.deepEqual({ ...flipped[0], context: { ...flipped[0].context, archivedVault: undefined } }, { ...legacyContribution, context: { ...legacyContribution.context, archivedVault: undefined } });
+  assert.deepEqual(hrefs(items), ["/vault", "/vault", "/vault", "/vault", "/vault", "/campaigns?id=7"]);
+  // A row without a purpose, or with CB76 not pinned (CI disables it), is never marked.
+  const plainRow = normalizeWalletActivity([receipt(configured.disasterV4, "contribute", [addr(), sc(100000000n, "i128")]).record], wallet)[0];
+  assert.deepEqual(h.markArchivedVaultRows([plainRow], "usdc-v4", deployments), [plainRow]);
+  assert.equal(h.markArchivedVaultRows(items, "usdc-v4", { ...deployments, disasterV4: null as never }).some(row => row.context?.archivedVault), false);
 });
 
 test("unknown contracts, calls, wrong asset, amount, source, participant, failed receipt and hash mismatch never invent a purpose", () => {
