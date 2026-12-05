@@ -18,6 +18,7 @@ import { useT } from "@/components/I18nProvider";
 import { homeCopy } from "@/lib/i18n/revamp-home";
 import { activeTab, tabBarHidden, tabsToWarm, type ConnectionHint } from "@/lib/ui/app-tabs";
 import { connectionAllowsExtras, whenScreenSettled } from "@/lib/ui/screen-settled";
+import { navigateFreshIfReady } from "@/lib/ui/auto-update";
 
 type TabPrefetchKind = NonNullable<Parameters<ReturnType<typeof useRouter>["prefetch"]>[1]>["kind"];
 
@@ -103,7 +104,11 @@ export default function BottomNav() {
         // A tab's base URL must still clear query/hash state on its section.
         // Read browser location only in the click handler, not during SSR.
         const currentTabPath = path === "/" ? "/app" : path;
-        if (id !== currentTabPath || window.location.search || window.location.hash) router.push(id);
+        if (id !== currentTabPath || window.location.search || window.location.hash) {
+          // With a newer build out, the tab opens as a full page load on it (lib/ui/auto-update.ts).
+          if (navigateFreshIfReady(id)) return;
+          router.push(id);
+        }
       }}
     />
   );

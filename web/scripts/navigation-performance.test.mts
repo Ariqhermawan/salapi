@@ -123,6 +123,8 @@ function mountNavigation(initialHref = "/", pageState: Partial<PageState> = {}) 
       if (name === "@/lib/i18n/revamp-home") return { homeCopy: (_locale: string, key: string) => key };
       if (name === "@/lib/ui/app-tabs") return appTabs;
       if (name === "@/lib/ui/screen-settled") return screenSettled;
+      // No newer build is known here, so every tab tap stays a client move (lib/ui/auto-update.ts).
+      if (name === "@/lib/ui/auto-update") return { navigateFreshIfReady: () => false };
       throw Error(`Unexpected navigation dependency: ${name}`);
     },
   });
