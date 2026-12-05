@@ -24,6 +24,7 @@ import PrototypeRoomFill from "@/components/PrototypeRoomFill";
 import ResponsiveFrameTheme from "@/components/ResponsiveFrameTheme";
 import ThemeController from "@/components/ThemeController";
 import { THEME_BOOT_SCRIPT, THEME_COLOR, THEME_KEY, serverTheme } from "@/lib/ui/theme";
+import { VIEWPORT_BOOT_SCRIPT } from "@/lib/ui/viewport-size";
 import { OfflineOverlay, TopFade, UpdateStrip } from "@/components/AppShell";
 import { appBuild, appVersion } from "@/lib/app-version";
 import { GOOGLE_RETURN_BOOT_SCRIPT } from "@/lib/auth/google-own-domain";
@@ -108,6 +109,8 @@ export default async function RootLayout({
     >
       <head>
         <script nonce={nonce} suppressHydrationWarning dangerouslySetInnerHTML={{ __html: THEME_BOOT_SCRIPT }} />
+        {/* The window's size as numbers for the phone frame's scale from 640 px wide (lib/ui/viewport-size). */}
+        <script nonce={nonce} suppressHydrationWarning dangerouslySetInnerHTML={{ __html: VIEWPORT_BOOT_SCRIPT }} />
         {/* On /auth/google/callback only: the ID token leaves the address bar and history before the router,
             analytics or any app code can read the URL (lib/auth/google-own-domain). Elsewhere it does nothing. */}
         <script nonce={nonce} suppressHydrationWarning dangerouslySetInnerHTML={{ __html: GOOGLE_RETURN_BOOT_SCRIPT }} />

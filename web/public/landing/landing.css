@@ -7,6 +7,12 @@
 }
 
 :root {
+  /* The window's width and height as plain numbers (CSS px), written by the inline script in index.html's head and
+     kept current on resize. The phone's scale is worked out from them, not with tan(atan2(<length>, <length>)): iPad
+     Safari (seen 2026-12-06, iPadOS, 820 x 1090 window) read that angle in degrees as radians, so tan() came out
+     negative and small, and the phone was drawn tiny and upside down. These defaults keep a full-size phone if the
+     script never runs. */
+  --vw-n: 1440; --vh-n: 900;
   --font-sans: "Outfit Variable", ui-sans-serif, system-ui, sans-serif;
   --stage: #e8e8e8;
   --page: #f7f7f7;
@@ -60,7 +66,7 @@ button { font: inherit; color: inherit; }
 }
 
 @media (min-width: 640px) {
-  .stage { align-items: center; gap: 56px; padding: 24px; --device-s: min(1, tan(atan2(100dvh - 48px, 868px))); }
+  .stage { align-items: center; gap: 56px; padding: 24px; --device-s: min(1, (var(--vh-n) - 48) / 868); }
   .device-slot { width: calc(414px * var(--device-s)); height: calc(868px * var(--device-s)); }
   .device {
     width: 414px; height: 868px; padding: 12px;
@@ -95,14 +101,14 @@ button { font: inherit; color: inherit; }
     #0a1540;
   opacity: 0; visibility: hidden; pointer-events: none;
   transition: opacity 300ms cubic-bezier(0.32, 0.72, 0, 1), visibility 0s linear 300ms;
-  --s: min(0.6, tan(atan2(100dvh - 248px, 868px)), tan(atan2(100vw - 96px, 414px)));
-  --grow: max(tan(atan2(100vw, 414px * var(--s))), tan(atan2(100dvh - 48px, 868px * var(--s))));
+  --s: min(0.6, (var(--vh-n) - 248) / 868, (var(--vw-n) - 96) / 414);
+  --grow: max(var(--vw-n) / (414 * var(--s)), (var(--vh-n) - 48) / (868 * var(--s)));
   padding-top: 48px;
   --t: 0ms; --floor: 1300ms;
 }
-@media (min-width: 640px) { #lp-veil { --s: min(1, tan(atan2(100dvh - 160px, 868px))); padding-top: 0; } }
+@media (min-width: 640px) { #lp-veil { --s: min(1, (var(--vh-n) - 160) / 868); padding-top: 0; } }
 /* The bar is 72 from 640 wide (2026-12-02): the phone page's phone sits 88 down, 24 over its foot. */
-@media (min-width: 900px) { #lp-veil { --s: min(1, tan(atan2(100dvh - 112px, 868px))); padding-top: 64px; } }
+@media (min-width: 900px) { #lp-veil { --s: min(1, (var(--vh-n) - 112) / 868); padding-top: 64px; } }
 #lp-veil[data-state="on"] {
   opacity: 1; visibility: visible; pointer-events: auto;
   transition: opacity 200ms cubic-bezier(0.32, 0.72, 0, 1), visibility 0s;
