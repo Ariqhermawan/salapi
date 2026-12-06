@@ -124,6 +124,24 @@ That is about 500,000 ledgers, roughly 28–34 days depending on ledger close ti
 extends them again before then.** An archived instance would stop every read and write of the USDC cause and vault
 until it is restored.
 
+**Extended again on 7 Dec 2026.** One `ExtendFootprintTTL` transaction with `extendTo` 2,000,000 covered all four
+entries above, paid by a fresh Friendbot-funded account with no privilege
+(`GAPLVI6CI4BVPLXL7TUPNB55CLYTILMXWXZQNWUOKH3ECPQMNMBXS3NR`; fee 194.1978677 Testnet XLM):
+[`1cedf71b…88ffc`](https://stellar.expert/explorer/testnet/tx/1cedf71b61040d7995aff205d201da42fcf890972fbb2affba614d2036688ffc),
+ledger 6111371. Read back after it: all four entries live until ledger **8111371**, roughly mid-April 2027. Nothing
+about either contract changed.
+
+**Archive deployments extended on 7 Dec 2026** (same method, fresh Friendbot fee payers, `extendTo` 2,000,000; no
+contract state or authority changed). The read-only archives must stay live for refunds, releases and history:
+
+| Entries | Transaction | Live until (read-back) |
+|---|---|---|
+| Cause v2 XLM `CABBME…RD6Z`, Vault v4 XLM `CB76…C4VK`, D4 `CC6D7P…37FU` (instances and WASMs) | [`ac1500db…96536`](https://stellar.expert/explorer/testnet/tx/ac1500db58abe1be914f26b789374686f4eda77ace1aeb11f07de5f6d1596536) | ledger 8111415 |
+| Cause v1 `CBXKHS…C2WD` (instance and WASM) | [`39eae880…ee3ca`](https://stellar.expert/explorer/testnet/tx/39eae880797dbe6e49fb44ace39412c719126cdb0353fafb9be390207eeee3ca) | RPC reports `liveUntilLedgerSeq` 0 for this contract before and after; a `version` simulation succeeds without a restore preamble |
+
+Only instance and code entries were extended. Per-campaign persistent entries (escrow and donor records) keep their own
+TTLs; an archived one is restorable with `RestoreFootprint` by anyone.
+
 Read-back for PR-06, before pinning (read-only: simulation, `getLedgerEntries` and Horizon GETs; nothing signed):
 
 ```bash
