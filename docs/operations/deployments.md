@@ -124,6 +124,13 @@ That is about 500,000 ledgers, roughly 28–34 days depending on ledger close ti
 extends them again before then.** An archived instance would stop every read and write of the USDC cause and vault
 until it is restored.
 
+**Extended again on 7 Dec 2026.** One `ExtendFootprintTTL` transaction with `extendTo` 2,000,000 covered all four
+entries above, paid by a fresh Friendbot-funded account with no privilege
+(`GAPLVI6CI4BVPLXL7TUPNB55CLYTILMXWXZQNWUOKH3ECPQMNMBXS3NR`; fee 194.1978677 Testnet XLM):
+[`1cedf71b…88ffc`](https://stellar.expert/explorer/testnet/tx/1cedf71b61040d7995aff205d201da42fcf890972fbb2affba614d2036688ffc),
+ledger 6111371. Read back after it: all four entries live until ledger **8111371**, roughly mid-April 2027. Nothing
+about either contract changed.
+
 Read-back for PR-06, before pinning (read-only: simulation, `getLedgerEntries` and Horizon GETs; nothing signed):
 
 ```bash
