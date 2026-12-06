@@ -2046,6 +2046,8 @@ a.vaultActivityRow, .receiptLink { transition: opacity 150ms ease-out; }
 a.vaultActivityRow:active, .receiptLink:active { opacity: 0.7; }
 .prototypeVault .vaultMarketValue { font-size: 24px; line-height: 32px; }
 .vaultActivityRow > span { display: block; flex: 1; min-width: 0; }
+.vaultContributorFace { display: grid; width: 40px; height: 40px; flex: none; place-items: center; overflow: hidden; border-radius: 999px; background: var(--sl-fill, #f2f3f5); color: var(--sl-sub, #737985); font-style: normal; }
+.vaultContributions .vaultActivityRow { gap: 12px; }
 .vaultActivityRow strong { display: block; overflow: hidden; color: var(--sl-ink, #171717); font-size: 16px; font-weight: 500; letter-spacing: -.011em; line-height: 24px; text-overflow: ellipsis; white-space: nowrap; }
 .vaultActivityRow small { display: block; overflow: hidden; color: var(--sl-sub, #737985); font-size: 14px; font-weight: 400; letter-spacing: -.006em; line-height: 20px; text-overflow: ellipsis; white-space: nowrap; }
 .vaultActivityRow > b { flex: none; text-align: right; color: var(--sl-ink, #171717); font-size: 16px; font-weight: 500; letter-spacing: -.011em; line-height: 24px; font-variant-numeric: tabular-nums; }
