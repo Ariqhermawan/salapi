@@ -5,6 +5,7 @@ import { disasterId, readContract, invokeAs, prepareContractCallAs, submitPrepar
 import { currentWalletPublicKey, getAuthenticatedSigner, type Signer } from "@/lib/server/userWallet";
 import { disasterError, disasterProposalId, requireDisasterMembership } from "@/lib/disaster";
 import { readDisasterV4Activity } from "@/lib/server/disasterV4Activity";
+import { withVaultContributorIdentities } from "@/lib/server/vaultContributors";
 import { marketUsdToStroops, pesosToStroopsExact } from "@/lib/money";
 import { getMarketPrices } from "@/lib/server/marketPrices";
 import { readAccountBalances, readAccountSpending } from "@/lib/server/accountSpending";
@@ -145,7 +146,9 @@ export async function disasterV4Events(vaultKey: unknown) {
     // The whole RPC retention window (seven days on Testnet), not the last hour.
     const activity = await readDisasterV4Activity(new rpc.Server(RPC_URL, { timeout: 15000 }),
       { vaultId: id, causeV2Id: causeV2, sacId: vault.tokenSac });
-    return { ok: true as const, ...activity, asset: vault.asset, causeKey: vault.causeKey };
+    // Direct contributors by @username and photo, as the source names them; best effort, never holds the feed.
+    const events = await withVaultContributorIdentities(activity.events);
+    return { ok: true as const, ...activity, events, asset: vault.asset, causeKey: vault.causeKey };
   } catch { return { ok: false as const, error: "Recent event feed is unavailable. Contract/proposal state remains authoritative." }; }
 }
 

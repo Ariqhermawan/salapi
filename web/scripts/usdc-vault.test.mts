@@ -150,6 +150,7 @@ function harness(options: Options = {}) {
   const patchedSdk = { ...sdk, rpc: { ...sdk.rpc, Server: class { async getTransaction(hash: string) { return options.receipts?.get(hash) ?? { status: "NOT_FOUND" }; } } } };
   const api = run("../app/disaster-v4-actions.ts", { ...shared, "@/lib/server/disasterV4Pool": pool, "@/lib/server/userWallet": userWallet,
     "@/lib/disaster": disaster, "@/lib/money": money, "@/lib/server/disasterV4Activity": strict("activity", {}),
+    "@/lib/server/vaultContributors": strict("vaultContributors", {}),
     "@/lib/server/marketPrices": { async getMarketPrices(input: { forceRefresh?: boolean }) {
       calls.prices += 1;
       assert.equal(input?.forceRefresh, true, "the XLM vault reads a fresh quote");

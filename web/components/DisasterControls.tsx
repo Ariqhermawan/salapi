@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import Link from "next/link";
-import { RiArrowRightSLine, RiBankLine, RiInformationFill } from "@remixicon/react";
+import { RiArrowRightSLine, RiBankLine, RiHandHeartLine, RiInformationFill, RiUser3Line } from "@remixicon/react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   disasterV4Approve,
@@ -31,6 +31,7 @@ import { VAULT_FACTS, type VaultKey } from "@/lib/vault-key";
 import { formatUsdcExact, formatUsdcList } from "@/lib/usdc-money";
 import { isVaultUsdcLineRefusal, VAULT_USDC_PAYOUT_FAILED, vaultUsdcLineText } from "@/lib/vault-usdc";
 import { SkeletonRows } from "@/components/ui/LoadingSkeleton";
+import AccountAvatar from "@/components/AccountAvatar";
 
 type Pool = Awaited<ReturnType<typeof disasterV4State>>;
 type Proposals = Awaited<ReturnType<typeof disasterV4Proposals>>;
@@ -591,15 +592,20 @@ export default function DisasterControls({
                     {contributionEvents.length === 0 ? <p className={styles.activityEmpty}>{feed.complete ? copy("No contributions yet") : t("No contributions in the last {days} days", { days: feed.windowDays })}</p> : contributionEvents.map(event => {
                       const causeFee = "causeId" in event && typeof event.causeId === "string";
                       // #209 → PR-10: "Cause #N" under the USDC rollout (users never see "v3"); "Cause v2 #N" while it is off.
+                      // A direct contributor the username registry names shows as @username with their photo (lib/vault-contributors.ts).
+                      const contributor = !causeFee && "contributor" in event ? event.contributor : undefined;
                       const donor = causeFee ? (plainCauseLabel ? t("Cause #{id}", { id: event.causeId as string }) : `Cause v2 #${event.causeId}`)
-                        : shortAddress(event.counterparty) ?? t("Ledger {n}", { n: event.ledger });
+                        : contributor ? `@${contributor.handle}` : shortAddress(event.counterparty) ?? t("Ledger {n}", { n: event.ledger });
                       const detail = causeFee
                         ? t("1% fee · Stage {n} released to the Vault", { n: (event.stageIndex ?? 0) + 1 })
                         : copy("Direct contribution to the Disaster Vault");
                       const amount = vaultRowAmount(event.amount, "in", asset) ?? `${event.hash.slice(0, 9)}…`;
                       // A USDC row is already exact dollars: no market estimate under it.
                       const estimate = event.amount && !usdc ? formatMarketValue(event.amount, prices, currency) : null;
-                      const content = <><span><strong>{donor}</strong><small>{detail}</small></span><b title={vaultExactAmount(event.amount, asset) ?? undefined}>{amount}{estimate ? <small className={vault.rowEstimate}>≈ {estimate}</small> : null}</b></>;
+                      const face = <i className={styles.vaultContributorFace} aria-hidden="true">{contributor
+                        ? <AccountAvatar name={contributor.handle} photoUrl={contributor.photoUrl} size={40} alt="" />
+                        : causeFee ? <RiHandHeartLine size={18} /> : <RiUser3Line size={18} />}</i>;
+                      const content = <>{face}<span><strong>{donor}</strong><small>{detail}</small></span><b title={vaultExactAmount(event.amount, asset) ?? undefined}>{amount}{estimate ? <small className={vault.rowEstimate}>≈ {estimate}</small> : null}</b></>;
                       const causeLink = causeFee ? `/cause/${causeKey}-${event.causeId}` : null;
                       return causeLink
                         ? <Link key={event.id} className={styles.vaultActivityRow} href={causeLink} aria-label={`${donor}. ${detail}. ${amount}.`}>{content}</Link>
