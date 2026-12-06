@@ -1,0 +1,697 @@
+{
+  "schemaVersion": 1,
+  "network": "testnet",
+  "note": "Fictional example causes for the Cause v2 Testnet catalog. People and organizations are invented; places are real. Seeded only by scripts/seed-cause-v2.mts.",
+  "causes": [
+    {
+      "slug": "lombok-solar-lamps",
+      "country": "ID",
+      "title": "Solar lamps for a dark village lane in Central Lombok",
+      "category": "Community",
+      "summary": "Twelve solar lamps will light the 800-metre lane that 46 families walk every night to reach the main road.",
+      "story": "Twelve solar lamps will light the 800-metre lane that 46 families walk every night to reach the main road. I coordinate the youth group in our hamlet in Central Lombok, and since the old wooden poles fell in the last rainy season the lane has been completely dark. Mothers come back from the market after sunset with phone torches, children walk to their evening study group in pairs, and two neighbours fell into the drainage ditch in October.\n\nThe money buys exactly this: 12 all-in-one solar street lamps at $85 each ($1,020), 12 galvanised poles at $25 each ($300), and cement, sand and bolts for the footings ($130). Total $1,450. Our youth group digs and pours the footings ourselves over two weekends, so there is no labour cost.\n\nTimeline: the lamps are ordered from a supplier in Mataram the week funding closes, arrive in about ten days, and go up over the following two weekends.\n\nProof: I will upload the supplier's invoice, a photo of each pole with its number painted on, and a night photo of the lit lane. The funds stay in escrow until donors rate that proof.",
+      "beneficiary": {
+        "kind": "Community",
+        "name": "Families along the hamlet lane",
+        "about": "I grew up on this lane and now coordinate the hamlet youth group. The 46 households agreed on the lamp positions at a residents' meeting in November."
+      },
+      "location": "Central Lombok, West Nusa Tenggara, Indonesia",
+      "links": "",
+      "goalCents": 145000,
+      "budget": [
+        { "item": "12 solar street lamps", "cents": 102000 },
+        { "item": "12 galvanised poles", "cents": 30000 },
+        { "item": "Cement, sand and bolts", "cents": 13000 }
+      ],
+      "fundingDays": 30,
+      "organizerFeeBps": 0,
+      "recurring": false,
+      "images": ["covers/lombok-solar-lamps-1.webp", "covers/lombok-solar-lamps-2.webp", "covers/lombok-solar-lamps-3.webp"],
+      "photos": [
+        { "file": "photos/lombok-solar-lamps-1.jpg", "alt": "A young man in an olive t-shirt and black cap unloads solar street lamps and metal poles from a small truck on a village lane between rice fields in Central Lombok, as a woman with a woven basket looks on. AI concept scene." },
+        { "file": "photos/lombok-solar-lamps-2.jpg", "alt": "Four young volunteers set a metal lamp pole into fresh concrete at the edge of a village lane in Central Lombok, with a wheelbarrow of sand and shovels beside them. AI concept scene." },
+        { "file": "photos/lombok-solar-lamps-3.jpg", "alt": "At dusk, new solar street lamps light a village lane in Central Lombok as a woman carries her basket home and a young man in a black cap smiles beside a lamp post. AI concept scene." }
+      ]
+    },
+    {
+      "slug": "iloilo-waiting-shed",
+      "country": "PH",
+      "title": "A covered waiting shed for our barangay jeepney stop",
+      "category": "Community",
+      "summary": "Our jeepney stop on the national road has no roof, so students and vendors wait in the sun and get soaked when the afternoon rain comes.",
+      "story": "Our jeepney stop on the national road has no roof, so students and vendors wait in the sun and get soaked when the afternoon rain comes. I am a purok leader in Jaro, Iloilo City, and about 300 people use this stop every morning, including kids from the elementary school down the street and nanays carrying produce to the market.\n\nThe spot is barangay land and the council has approved a simple 3 x 6 metre shed with a bench. The costs from our local hardware quote: steel posts and roof frame $980, long-span roofing sheets $640, concrete footings and floor $520, a wooden bench and paint $260, and welding labour for four days $200. Total $2,600.\n\nTimeline: the welder starts within a week of payout and the work takes about two weeks. Purok volunteers handle the concrete.\n\nProof: I will share the hardware receipts, the welder's signed acknowledgment, and before-and-after photos taken from the same spot. Donors rate that proof before any money is released.",
+      "beneficiary": {
+        "kind": "Community",
+        "name": "Commuters of Purok 4",
+        "about": "I have been purok leader for three years and take this jeepney every morning myself. The barangay council approved the shed in its October session."
+      },
+      "location": "Jaro, Iloilo City, Philippines",
+      "links": "",
+      "goalCents": 260000,
+      "budget": [
+        { "item": "Steel posts and roof frame", "cents": 98000 },
+        { "item": "Long-span roofing sheets", "cents": 64000 },
+        { "item": "Concrete footings and floor", "cents": 52000 },
+        { "item": "Wooden bench and paint", "cents": 26000 },
+        { "item": "Welding labour, four days", "cents": 20000 }
+      ],
+      "fundingDays": 35,
+      "organizerFeeBps": 250,
+      "recurring": false,
+      "images": ["covers/iloilo-waiting-shed-1.webp", "covers/iloilo-waiting-shed-2.webp", "covers/iloilo-waiting-shed-3.webp"],
+      "photos": [
+        { "file": "photos/iloilo-waiting-shed-1.jpg", "alt": "A neighbourhood leader in a light blue polo talks through a rolled plan with a welder and neighbours beside a pile of steel posts at an unroofed jeepney stop in Jaro, Iloilo, while students and a vegetable vendor wait under umbrellas. AI concept scene." },
+        { "file": "photos/iloilo-waiting-shed-2.jpg", "alt": "A welder joins a steel post for a new waiting shed while a neighbourhood leader steadies it and two volunteers smooth the fresh concrete floor at a roadside jeepney stop in Iloilo. AI concept scene." },
+        { "file": "photos/iloilo-waiting-shed-3.jpg", "alt": "Students, a grandmother and a vendor sit dry on the bench of a new steel waiting shed at a jeepney stop in Iloilo after an afternoon shower, while the neighbourhood leader chats beside them. AI concept scene." }
+      ]
+    },
+    {
+      "slug": "tegal-cataract-surgery",
+      "country": "ID",
+      "title": "Help Bu Ratna get cataract surgery and sew again",
+      "category": "Medical",
+      "summary": "Bu Ratna is a widow raising three kids in Tegal by taking in sewing, and a cataract has made it impossible for her to thread a needle since August.",
+      "story": "Bu Ratna is a widow raising three kids in Tegal by taking in sewing, and a cataract has made it impossible for her to thread a needle since August. I live two houses away and have known her family for twelve years.\n\nHer national health card covers the operation itself at the eye clinic in Semarang, but not the trips, the better lens the doctor recommended, or the weeks she cannot work. This cause covers exactly: the foldable lens upgrade $150, three return bus trips to Semarang for her and her eldest son $60, two nights of lodging near the clinic $40, eye drops and the follow-up check $50, and two weeks of groceries for the kids while she rests $80. Total $380.\n\nTimeline: the surgery is booked for the second week after funding closes, and the follow-up check is one month later.\n\nProof: I will post the clinic's receipt for the lens, the bus tickets, and a photo of Bu Ratna back at her sewing machine, with her permission. The money stays in escrow until donors rate those receipts.",
+      "beneficiary": {
+        "kind": "Person",
+        "name": "Bu Ratna",
+        "about": "Bu Ratna is my neighbour. I help her with paperwork and I will go with her to the clinic in Semarang."
+      },
+      "location": "Tegal, Central Java, Indonesia",
+      "links": "",
+      "goalCents": 38000,
+      "budget": [
+        { "item": "Foldable lens upgrade", "cents": 15000 },
+        { "item": "Three return bus trips", "cents": 6000 },
+        { "item": "Two nights of lodging", "cents": 4000 },
+        { "item": "Eye drops and follow-up check", "cents": 5000 },
+        { "item": "Two weeks of groceries", "cents": 8000 }
+      ],
+      "fundingDays": 21,
+      "organizerFeeBps": 0,
+      "recurring": false,
+      "images": ["covers/tegal-cataract-surgery-1.webp", "covers/tegal-cataract-surgery-2.webp", "covers/tegal-cataract-surgery-3.webp"],
+      "photos": [
+        { "file": "photos/tegal-cataract-surgery-1.jpg", "alt": "A seamstress in a dusty-rose hijab sits by her old sewing machine in Tegal as a neighbour holds her hand and her teenage son rests a hand on her shoulder. AI concept scene." },
+        { "file": "photos/tegal-cataract-surgery-2.jpg", "alt": "A doctor in a white coat checks the eyes of a woman in a dusty-rose hijab with a small handheld light while her teenage son smiles beside her in a clinic in Semarang. AI concept scene." },
+        { "file": "photos/tegal-cataract-surgery-3.jpg", "alt": "Weeks later, the seamstress in the dusty-rose hijab sews bright fabric at her machine while her two younger children do homework at a table nearby. AI concept scene." }
+      ]
+    },
+    {
+      "slug": "hue-physiotherapy",
+      "country": "VN",
+      "title": "Physiotherapy for Minh to walk again after a road accident",
+      "category": "Medical",
+      "summary": "Minh is a 34-year-old delivery rider in Huế who broke his left leg and hip when a truck clipped his motorbike in September.",
+      "story": "Minh is a 34-year-old delivery rider in Huế who broke his left leg and hip when a truck clipped his motorbike in September. The surgery is done and paid for, but the doctors say he needs three months of physiotherapy, three sessions a week, to walk without crutches and go back to work. I teach English at a language centre in Huế and Minh has been my neighbour for three years, so his family asked me to run this and keep every receipt.\n\nIn total: 36 sessions at the hospital's rehabilitation ward at $22 each ($792), taxi rides there and back at about $60 a month ($180), and a knee brace with resistance bands for home exercises in the first month ($108). That is $1,080.\n\nThis is a recurring cause with three stages, so donors can see each month's proof before the next payout. Stage 1 pays for the first month plus the brace, stages 2 and 3 for the next two months.\n\nProof for every stage: the ward's monthly invoice, the taxi receipts, and a short note from his physiotherapist about his progress. Each month's money stays in escrow until donors rate that month's proof.",
+      "beneficiary": {
+        "kind": "Person",
+        "name": "Anh Minh",
+        "about": "Minh is my neighbour. He lives with his wife and daughter in Huế, and I take him to most of his appointments."
+      },
+      "location": "Huế, Vietnam",
+      "links": "",
+      "goalCents": 108000,
+      "budget": [
+        { "item": "36 physiotherapy sessions", "cents": 79200 },
+        { "item": "Taxi rides, three months", "cents": 18000 },
+        { "item": "Knee brace and resistance bands", "cents": 10800 }
+      ],
+      "fundingDays": 21,
+      "organizerFeeBps": 0,
+      "recurring": true,
+      "stages": [
+        { "title": "Month 1 sessions and brace", "amountCents": 43200, "dueDays": 30 },
+        { "title": "Month 2 sessions", "amountCents": 32400, "dueDays": 60 },
+        { "title": "Month 3 sessions", "amountCents": 32400, "dueDays": 90 }
+      ],
+      "images": ["covers/hue-physiotherapy-1.webp", "covers/hue-physiotherapy-2.webp", "covers/hue-physiotherapy-3.webp"],
+      "photos": [
+        { "file": "photos/hue-physiotherapy-1.jpg", "alt": "A man in a grey t-shirt walks between parallel bars in a rehabilitation room in Huế, supported at the elbow by a physiotherapist while his neighbour encourages him. AI concept scene." },
+        { "file": "photos/hue-physiotherapy-2.jpg", "alt": "At home in Huế, the man in the grey t-shirt does resistance-band exercises on a mat in a knee brace while his neighbour counts the repetitions. AI concept scene." },
+        { "file": "photos/hue-physiotherapy-3.jpg", "alt": "Three months on, the man in the grey t-shirt walks without crutches along the Perfume River in Huế beside his neighbour, who carries a motorbike helmet. AI concept scene." }
+      ]
+    },
+    {
+      "slug": "garut-flood-cleanup",
+      "country": "ID",
+      "title": "Mud clean-up kits for 40 homes after a flash flood in Garut",
+      "category": "Disaster relief",
+      "summary": "The river behind our neighbourhood in Garut rose in a single night and left ankle-deep mud inside 40 houses.",
+      "story": "The river behind our neighbourhood in Garut rose in a single night and left ankle-deep mud inside 40 houses. Nobody was hurt, but floors, wells and kitchen gear are covered in silt, and families are sleeping at relatives' homes until they can clean. I am the secretary of our RW, the neighbourhood association, and I am organising the clean-up with the youth group.\n\nEach household gets one clean-up kit: a shovel, a squeegee, a bucket, rubber boots, gloves, disinfectant and five sacks, bought in bulk at $25 per kit ($1,000). We also need to rent two water pumps for a week to flush wells and drains ($210), and buy drinking water and snacks for about 60 volunteers over three weekends ($140). Total $1,350.\n\nTimeline: the kits are bought at the wholesale market in Garut town the day funding closes and handed out within two days.\n\nProof: the wholesaler's receipt, the pump rental note, and a list of the 40 households signed by the RT heads, with house numbers instead of names. The funds stay in escrow until donors rate this proof.",
+      "beneficiary": {
+        "kind": "Community",
+        "name": "40 flooded households in our RW",
+        "about": "I have been the RW secretary for five years and keep the household list. The RT heads in each block are helping me check who received a kit."
+      },
+      "location": "Garut, West Java, Indonesia",
+      "links": "",
+      "goalCents": 135000,
+      "budget": [
+        { "item": "40 clean-up kits", "cents": 100000 },
+        { "item": "Two water pumps for a week", "cents": 21000 },
+        { "item": "Water and snacks for volunteers", "cents": 14000 }
+      ],
+      "fundingDays": 14,
+      "organizerFeeBps": 0,
+      "recurring": false,
+      "images": ["covers/garut-flood-cleanup-1.webp", "covers/garut-flood-cleanup-2.webp", "covers/garut-flood-cleanup-3.webp"],
+      "photos": [
+        { "file": "photos/garut-flood-cleanup-1.jpg", "alt": "In a muddy lane in Garut after a flash flood, the neighbourhood secretary in a batik shirt hands a bucket and shovel to a woman and an elderly neighbour while young volunteers sort more clean-up kits from a pickup. AI concept scene." },
+        { "file": "photos/garut-flood-cleanup-2.jpg", "alt": "Young volunteers in gloves and boots shovel and squeegee mud out of a tiled living room in Garut while the neighbourhood secretary hoses down the yard beside a small water pump. AI concept scene." },
+        { "file": "photos/garut-flood-cleanup-3.jpg", "alt": "In the washed-clean lane in Garut, the neighbourhood secretary hands water and fried snacks on banana leaves to smiling volunteers on a low wall while a family carries a table back inside. AI concept scene." }
+      ]
+    },
+    {
+      "slug": "guiuan-storm-relief",
+      "country": "PH",
+      "title": "Tarps, rice and water for 60 storm-hit families in Guiuan",
+      "category": "Disaster relief",
+      "summary": "A storm tore the roofs off dozens of houses in our coastal barangay near Guiuan, and families are sheltering in the chapel and the school.",
+      "story": "A storm tore the roofs off dozens of houses in our coastal barangay near Guiuan, and families are sheltering in the chapel and the school. The fishermen cannot go out until their boats are repaired. I teach at the elementary school here and our parents' association is running the relief list.\n\nFor each of 60 families, a pack has a 4 x 6 metre tarpaulin ($9), 10 kilos of rice ($8), and a 20-litre water container with refills for a week ($5). That is $22 per family, or $1,320 for 60 families. Moving everything by truck and pump boat from Guiuan town costs $180. Total $1,500.\n\nTimeline: we buy from two stores in Guiuan town and distribute within three days of funding closing, starting with families who have elderly members or babies.\n\nProof: the store receipts, the truck and boat receipts, and photos of the distribution at the school with the barangay captain present. Children's faces will be blurred. The money is held in escrow until donors rate the proof.",
+      "beneficiary": {
+        "kind": "Community",
+        "name": "60 families in our coastal barangay",
+        "about": "I teach grade four at the barangay elementary school. Our parents' association made the family list together with the barangay health workers."
+      },
+      "location": "Guiuan, Eastern Samar, Philippines",
+      "links": "",
+      "goalCents": 150000,
+      "budget": [
+        { "item": "60 family packs", "cents": 132000 },
+        { "item": "Truck and pump boat", "cents": 18000 }
+      ],
+      "fundingDays": 14,
+      "organizerFeeBps": 0,
+      "recurring": false,
+      "images": ["covers/guiuan-storm-relief-1.webp", "covers/guiuan-storm-relief-2.webp", "covers/guiuan-storm-relief-3.webp"],
+      "photos": [
+        { "file": "photos/guiuan-storm-relief-1.jpg", "alt": "At a school courtyard near Guiuan after a storm, a teacher in a teal top hands a fisherman a folded blue tarpaulin, a sack of rice and a water container while parent volunteers pack more relief bundles. AI concept scene." },
+        { "file": "photos/guiuan-storm-relief-2.jpg", "alt": "Near Guiuan, fishermen stretch and tie a blue tarpaulin over a storm-damaged wooden house while the teacher in a teal blouse steadies a bamboo ladder. AI concept scene." },
+        { "file": "photos/guiuan-storm-relief-3.jpg", "alt": "Days after the storm near Guiuan, houses carry tied-down blue tarpaulin roofs, a family cooks rice over a fire, water containers line a doorway and the teacher in a teal top chats with a mother. AI concept scene." }
+      ]
+    },
+    {
+      "slug": "kupang-school-kits",
+      "country": "ID",
+      "title": "School kits for 25 fishing-village kids in Kupang",
+      "category": "Education",
+      "summary": "Twenty-five children from fishing families in our part of Kupang go to school in torn shoes and share one set of textbooks between three.",
+      "story": "Twenty-five children from fishing families in our part of Kupang go to school in torn shoes and share one set of textbooks between three. I run a small after-school reading group on my front porch, and most of these kids come every afternoon. This year the fishing season was poor and parents had to choose between food and school supplies.\n\nEach child gets a kit every term: school shoes ($9), a backpack ($6), six exercise books and pens ($3), and a set of used textbooks for their grade ($6). That is $24 per child, or $600 per term for 25 children, and $1,200 for both terms of the school year.\n\nThis is a recurring cause with two stages: stage 1 buys the kits for the coming term, and stage 2 buys the second-term kits about five months later, when the kids have outgrown their shoes.\n\nProof for each stage: shop receipts, a photo of the kits laid out with each child's first-name card, and a sign-off sheet from the parents. Each stage's money stays in escrow until donors rate its proof.",
+      "beneficiary": {
+        "kind": "Community",
+        "name": "25 children of our fishing neighbourhood",
+        "about": "I am a retired teacher and have run the porch reading group for two years. I know every family and their children by name."
+      },
+      "location": "Kupang, East Nusa Tenggara, Indonesia",
+      "links": "",
+      "goalCents": 120000,
+      "budget": [
+        { "item": "Term 1 school kits", "cents": 60000 },
+        { "item": "Term 2 school kits", "cents": 60000 }
+      ],
+      "fundingDays": 30,
+      "organizerFeeBps": 100,
+      "recurring": true,
+      "stages": [
+        { "title": "Term 1 school kits", "amountCents": 60000, "dueDays": 35 },
+        { "title": "Term 2 school kits", "amountCents": 60000, "dueDays": 185 }
+      ],
+      "images": ["covers/kupang-school-kits-1.webp", "covers/kupang-school-kits-2.webp", "covers/kupang-school-kits-3.webp"],
+      "photos": [
+        { "file": "photos/kupang-school-kits-1.jpg", "alt": "On a porch by the beach in Kupang, a woman in an ikat-patterned blouse hands new school shoes, books and a backpack to children sitting on a woven mat, with fishing boats on the sand behind. AI concept scene." },
+        { "file": "photos/kupang-school-kits-2.jpg", "alt": "Children read new textbooks together on a woven mat at an after-school reading group in Kupang while a girl tries on new school shoes and new backpacks lean against the wall. AI concept scene." },
+        { "file": "photos/kupang-school-kits-3.jpg", "alt": "Children in red-and-white uniforms with new plain backpacks walk hand in hand down a dirt road toward the sea in Kupang as a woman waves from her porch. AI concept scene." }
+      ]
+    },
+    {
+      "slug": "benguet-reading-corner",
+      "country": "PH",
+      "title": "Storybooks and a reading corner for a day-care in Benguet",
+      "category": "Education",
+      "summary": "Our barangay day-care center in La Trinidad has 38 children aged three to five and exactly eleven picture books, most of them missing pages.",
+      "story": "Our barangay day-care center in La Trinidad has 38 children aged three to five and exactly eleven picture books, most of them missing pages. I volunteer there two mornings a week, and Teacher Joy, who runs the center, asked me to help set up a proper reading corner before the next school year.\n\nThe plan and the costs: 150 picture books in English, Filipino and Ilocano from a bookshop in Baguio at about $2.40 each ($360), two low wooden shelves made by a local carpenter ($140), floor mats and cushions ($90), and a laminator with pouches to protect the most-used books ($50). Total $640.\n\nTimeline: I buy the books in Baguio within a week of funding closing, and the carpenter needs ten days for the shelves. The corner opens before the end of that month.\n\nProof: the bookshop receipt with the list of titles, the carpenter's receipt, and photos of the finished corner with the children's faces turned away. The funds are held in escrow until donors rate those receipts.",
+      "beneficiary": {
+        "kind": "Organization",
+        "name": "Our barangay day-care center",
+        "about": "I have volunteered at the center for a year, reading to the children on Tuesday and Thursday mornings. Teacher Joy will sign for the books."
+      },
+      "location": "La Trinidad, Benguet, Philippines",
+      "links": "",
+      "goalCents": 64000,
+      "budget": [
+        { "item": "150 picture books", "cents": 36000 },
+        { "item": "Two wooden shelves", "cents": 14000 },
+        { "item": "Floor mats and cushions", "cents": 9000 },
+        { "item": "Laminator and pouches", "cents": 5000 }
+      ],
+      "fundingDays": 28,
+      "organizerFeeBps": 200,
+      "recurring": false,
+      "images": ["covers/benguet-reading-corner-1.webp", "covers/benguet-reading-corner-2.webp", "covers/benguet-reading-corner-3.webp"],
+      "photos": [
+        { "file": "photos/benguet-reading-corner-1.jpg", "alt": "In a day-care classroom in La Trinidad with pine trees outside, a teacher in a lavender cardigan and a young volunteer unpack boxes of colourful picture books while preschoolers watch from the floor. AI concept scene." },
+        { "file": "photos/benguet-reading-corner-2.jpg", "alt": "A carpenter fits a low wooden bookshelf, a volunteer in a denim jacket lays out colourful floor mats and the teacher in a lavender cardigan shelves plain-covered picture books in a Benguet day-care. AI concept scene." },
+        { "file": "photos/benguet-reading-corner-3.jpg", "alt": "In the finished reading corner of a Benguet day-care, the teacher in a lavender cardigan reads a picture book aloud to preschoolers sitting on patchwork cushions, with full low shelves beside them. AI concept scene." }
+      ]
+    },
+    {
+      "slug": "medan-twins-support",
+      "country": "ID",
+      "title": "Formula, diapers and rent for Pak Udin's newborn twins",
+      "category": "Family",
+      "summary": "Pak Udin drives a motorbike taxi in Medan, and his wife gave birth to twins six weeks early in October.",
+      "story": "Pak Udin drives a motorbike taxi in Medan, and his wife gave birth to twins six weeks early in October. The babies are healthy now, but his wife cannot breastfeed enough for two, and the weeks of hospital visits used up his savings and his rent money. I am his neighbour and my wife helps with the babies in the mornings.\n\nEach month for the next three months, this cause pays for infant formula for two, about 14 tins at $6 ($84), diapers and wipes ($36), and part of the rent for their room ($30). That is $150 a month and $450 in total.\n\nIt is a recurring cause with three monthly stages, so the support arrives month by month and you can see where each month went before the next one is paid.\n\nProof for each stage: receipts from the minimarket for formula and diapers, the landlord's rent receipt, and a photo of the supplies, never of the babies' faces. Each month's money stays in escrow until donors rate its proof.",
+      "beneficiary": {
+        "kind": "Person",
+        "name": "Pak Udin and family",
+        "about": "Pak Udin's family rents the room next to ours. I have known him since he moved to our street four years ago."
+      },
+      "location": "Medan, North Sumatra, Indonesia",
+      "links": "",
+      "goalCents": 45000,
+      "budget": [
+        { "item": "Formula, diapers and rent, three months", "cents": 45000 }
+      ],
+      "fundingDays": 20,
+      "organizerFeeBps": 0,
+      "recurring": true,
+      "stages": [
+        { "title": "Month 1 formula and rent", "amountCents": 15000, "dueDays": 25 },
+        { "title": "Month 2 formula and rent", "amountCents": 15000, "dueDays": 55 },
+        { "title": "Month 3 formula and rent", "amountCents": 15000, "dueDays": 85 }
+      ],
+      "images": ["covers/medan-twins-support-1.webp", "covers/medan-twins-support-2.webp", "covers/medan-twins-support-3.webp"],
+      "photos": [
+        { "file": "photos/medan-twins-support-1.jpg", "alt": "In a tidy rented room in Medan, a father and a mother in a green hijab each cradle a newborn twin against their chest as a neighbour sets down a bag of groceries and diapers. AI concept scene." },
+        { "file": "photos/medan-twins-support-2.jpg", "alt": "In a small rented room in Medan, the father in a checked shirt stacks plain formula tins and diapers on a shelf while a neighbour in a beige hijab folds tiny baby clothes. AI concept scene." },
+        { "file": "photos/medan-twins-support-3.jpg", "alt": "A month on, the parents sit smiling on a woven mat in their tidy room in Medan, folding baby clothes beside a wooden cradle draped with muslin, a shelf of cloth nappies behind them. AI concept scene." }
+      ]
+    },
+    {
+      "slug": "quezon-sari-sari-restock",
+      "country": "PH",
+      "title": "Help Nanay Lorna restock her sari-sari store after surgery",
+      "category": "Family",
+      "summary": "Nanay Lorna has run a small sari-sari store from the front of her house in Quezon City for 19 years, and it pays for her grandchildren's schooling.",
+      "story": "Nanay Lorna has run a small sari-sari store from the front of her house in Quezon City for 19 years, and it pays for her grandchildren's schooling. In September she had gallbladder surgery and the store stayed closed for two months. To pay the hospital she sold most of the stock, and her old chest freezer stopped working while it sat unused. I am her niece and I help with the store's books.\n\nTo reopen properly she needs a starting stock of rice, canned goods, noodles, soap and drinks from a wholesale store ($240), a secondhand chest freezer for ice and cold drinks ($150), and a new padlock and wire mesh for the store window ($30). Total $420.\n\nTimeline: we buy the stock and the freezer the weekend after funding closes, and she reopens the same week.\n\nProof: the wholesale receipt, the freezer seller's receipt, and a photo of the restocked store. The money stays in escrow until donors rate the proof.",
+      "beneficiary": {
+        "kind": "Person",
+        "name": "Nanay Lorna",
+        "about": "Nanay Lorna is my aunt. I keep her store records in a notebook and will buy the stock with her."
+      },
+      "location": "Quezon City, Metro Manila, Philippines",
+      "links": "",
+      "goalCents": 42000,
+      "budget": [
+        { "item": "Starting stock", "cents": 24000 },
+        { "item": "Secondhand chest freezer", "cents": 15000 },
+        { "item": "Padlock and wire mesh", "cents": 3000 }
+      ],
+      "fundingDays": 21,
+      "organizerFeeBps": 0,
+      "recurring": false,
+      "images": ["covers/quezon-sari-sari-restock-1.webp", "covers/quezon-sari-sari-restock-2.webp", "covers/quezon-sari-sari-restock-3.webp"],
+      "photos": [
+        { "file": "photos/quezon-sari-sari-restock-1.jpg", "alt": "Outside her small store in Quezon City, a grandmother in a floral house dress smiles as her niece in a yellow t-shirt carries in a box of new stock past the nearly empty shelves. AI concept scene." },
+        { "file": "photos/quezon-sari-sari-restock-2.jpg", "alt": "Inside the small store in Quezon City, the grandmother in a floral dress fills a secondhand chest freezer with bottled drinks while her niece brings a bag of ice, rice sacks and cans stacked nearby. AI concept scene." },
+        { "file": "photos/quezon-sari-sari-restock-3.jpg", "alt": "Her store restocked with tins, jars of rice and sweets, and paper packets, the grandmother in Quezon City hands a cold bottle of water through the wire-mesh window to a smiling neighbour while her niece looks on. AI concept scene." }
+      ]
+    },
+    {
+      "slug": "penjaringan-elderly-meals",
+      "country": "ID",
+      "title": "Twice-weekly meals for 30 elderly neighbours in Penjaringan",
+      "category": "Care & meals",
+      "summary": "Thirty elderly people in our neighbourhood in Penjaringan live alone or with grandchildren, and many of them eat one proper meal a day.",
+      "story": "Thirty elderly people in our neighbourhood in Penjaringan live alone or with grandchildren, and many of them eat one proper meal a day. Since July, a few of us mothers have been cooking lunch on Tuesdays and Fridays in my kitchen and delivering it door to door on foot. We have been paying from our own pockets, and we cannot keep it up much longer.\n\nEach meal is rice, a vegetable dish, tempeh or tofu, an egg or fish, and fruit, and it costs us $1.90 to make. Thirty people, eight meals a month: $456 a month for food, plus $24 for cooking gas and food containers. That is $480 a month, or $1,440 for three months.\n\nIt is a recurring cause with three monthly stages, and stage 1 starts the first week after funding closes.\n\nProof for each stage: our market receipts, the delivery list with initials and house numbers only, and photos of the cooking day. Each month's money stays in escrow until donors rate its proof.",
+      "beneficiary": {
+        "kind": "Community",
+        "name": "30 elderly neighbours in our RW",
+        "about": "I am a housewife and the head of our neighbourhood women's group. The list of elderly residents comes from our RT heads and the local health post."
+      },
+      "location": "Penjaringan, North Jakarta, Indonesia",
+      "links": "",
+      "goalCents": 144000,
+      "budget": [
+        { "item": "Meals and delivery, three months", "cents": 144000 }
+      ],
+      "fundingDays": 25,
+      "organizerFeeBps": 0,
+      "recurring": true,
+      "stages": [
+        { "title": "Month 1 meals", "amountCents": 48000, "dueDays": 30 },
+        { "title": "Month 2 meals", "amountCents": 48000, "dueDays": 60 },
+        { "title": "Month 3 meals", "amountCents": 48000, "dueDays": 90 }
+      ],
+      "images": ["covers/penjaringan-elderly-meals-1.webp", "covers/penjaringan-elderly-meals-2.webp", "covers/penjaringan-elderly-meals-3.webp"],
+      "photos": [
+        { "file": "photos/penjaringan-elderly-meals-1.jpg", "alt": "In a narrow alley in Penjaringan, a volunteer in a maroon hijab and apron hands a stacked lunch carrier to a smiling grandmother on a stool while another volunteer carries a basket of more meals. AI concept scene." },
+        { "file": "photos/penjaringan-elderly-meals-2.jpg", "alt": "Three volunteer mothers fry tempeh and tofu, stir a pot of vegetable soup and pack rows of lunch boxes with rice, egg and fruit in a small home kitchen in Penjaringan. AI concept scene." },
+        { "file": "photos/penjaringan-elderly-meals-3.jpg", "alt": "On a shared porch in Penjaringan, two elderly women and a grandfather in a black cap eat home-cooked lunches and chat while the volunteer in a maroon hijab pours them water. AI concept scene." }
+      ]
+    },
+    {
+      "slug": "cianjur-toddler-breakfast",
+      "country": "ID",
+      "title": "Morning porridge and eggs for 45 toddlers in Cianjur",
+      "category": "Care & meals",
+      "summary": "At our village health post in Cianjur, 45 toddlers are weighed every month, and the midwife has flagged 12 of them as underweight.",
+      "story": "At our village health post in Cianjur, 45 toddlers are weighed every month, and the midwife has flagged 12 of them as underweight. I am one of the volunteers who runs the weighing day, and most of the families we see are farm workers who are paid by the day.\n\nFor the next eight weeks we want to serve breakfast three mornings a week at the health post: green bean porridge with coconut milk, a boiled egg and a banana for each child. It costs $0.55 per child per morning, for 45 children over 24 mornings ($594). We also need two large pots and a gas stove ($46) and a digital baby scale to track progress ($20). Total $660.\n\nTimeline: breakfasts start the Monday after funding closes and run for eight weeks. We weigh the children at the start, halfway and at the end.\n\nProof: market receipts, the attendance sheet, and the anonymised weight chart signed by the village midwife. The funds stay in escrow until donors rate the proof.",
+      "beneficiary": {
+        "kind": "Community",
+        "name": "Toddlers at our village health post",
+        "about": "I have volunteered at the health post for six years. The village midwife checks the weight records with us every month."
+      },
+      "location": "Cianjur, West Java, Indonesia",
+      "links": "",
+      "goalCents": 66000,
+      "budget": [
+        { "item": "Breakfasts, 45 children x 24 mornings", "cents": 59400 },
+        { "item": "Two pots and a gas stove", "cents": 4600 },
+        { "item": "Digital baby scale", "cents": 2000 }
+      ],
+      "fundingDays": 21,
+      "organizerFeeBps": 0,
+      "recurring": false,
+      "images": ["covers/cianjur-toddler-breakfast-1.webp", "covers/cianjur-toddler-breakfast-2.webp", "covers/cianjur-toddler-breakfast-3.webp"],
+      "photos": [
+        { "file": "photos/cianjur-toddler-breakfast-1.jpg", "alt": "On the veranda of a village health post in Cianjur with rice fields behind, a volunteer in a light blue hijab ladles green bean porridge into bowls while mothers wait with toddlers on their laps beside trays of eggs and bananas. AI concept scene." },
+        { "file": "photos/cianjur-toddler-breakfast-2.jpg", "alt": "At the village health post in Cianjur, a midwife in white weighs a laughing toddler on a baby scale while his mother steadies him and a volunteer in a light blue hijab stirs porridge pots behind them. AI concept scene." },
+        { "file": "photos/cianjur-toddler-breakfast-3.jpg", "alt": "Weeks later at the Cianjur health post, toddlers sit with their mothers eating porridge and bananas, one boy holding a peeled egg, as the volunteer in a light blue hijab ladles out more. AI concept scene." }
+      ]
+    },
+    {
+      "slug": "gianyar-dog-sterilisation",
+      "country": "ID",
+      "title": "Sterilise and vaccinate 40 village dogs in Gianyar",
+      "category": "Animal care",
+      "summary": "Our village in Gianyar has around 40 free-roaming dogs that belong to everyone and no one.",
+      "story": "Our village in Gianyar has around 40 free-roaming dogs that belong to everyone and no one. Every few months there is a new litter, puppies get hit on the main road, and parents worry about rabies. I am a vet nurse, and together with the youth group of our banjar, the neighbourhood council, I want to run one sterilisation and vaccination day.\n\nA vet from Gianyar town has agreed to operate at the community hall at a reduced rate: surgery including anaesthesia at $24 per dog ($960), rabies vaccine and deworming at $4 per dog ($160), and antibiotics, painkillers and recovery cones ($130). Dog food and kennel rental for the two recovery days cost $100. Total $1,350.\n\nTimeline: the date is set with the vet within two weeks of funding closing. Youth group volunteers will catch, transport and care for the dogs.\n\nProof: the vet's invoice listing each dog with a photo and its ear-notch number, and the vaccine batch receipts. The money stays in escrow until donors rate the proof.",
+      "beneficiary": {
+        "kind": "Community",
+        "name": "The village dogs of our banjar",
+        "about": "I work as a vet nurse in Gianyar town and live in this village. The banjar youth group has already counted and photographed the dogs."
+      },
+      "location": "Gianyar, Bali, Indonesia",
+      "links": "",
+      "goalCents": 135000,
+      "budget": [
+        { "item": "Surgery for 40 dogs", "cents": 96000 },
+        { "item": "Rabies vaccine and deworming", "cents": 16000 },
+        { "item": "Medicines and recovery cones", "cents": 13000 },
+        { "item": "Food and kennel rental", "cents": 10000 }
+      ],
+      "fundingDays": 30,
+      "organizerFeeBps": 200,
+      "recurring": false,
+      "images": ["covers/gianyar-dog-sterilisation-1.webp", "covers/gianyar-dog-sterilisation-2.webp", "covers/gianyar-dog-sterilisation-3.webp"]
+    },
+    {
+      "slug": "mandaue-rescued-cats",
+      "country": "PH",
+      "title": "Food and vet care for 18 rescued cats at Ate Joy's home",
+      "category": "Animal care",
+      "summary": "Ate Joy is a retired school clerk in Mandaue who has taken in 18 abandoned cats over the past two years, most of them found at the market or along the highway.",
+      "story": "Ate Joy is a retired school clerk in Mandaue who has taken in 18 abandoned cats over the past two years, most of them found at the market or along the highway. She feeds them from her pension, and this year two of them caught a skin infection that is spreading. I help her with the litter and the vet trips on weekends.\n\nWhat we need for the next three months: dry and wet cat food ($210), treatment of the skin infection for all 18 cats ($120), vaccinations for four kittens that have not had them ($60), litter and cleaning supplies ($50), and a sturdy carrier for vet trips ($40). Total $480.\n\nTimeline: food and supplies are bought the week funding closes, and the vet sees all the cats in two visits over the following two weeks.\n\nProof: the pet shop and vet receipts, and photos of the cats before and after treatment. The funds are held in escrow until donors rate that proof.",
+      "beneficiary": {
+        "kind": "Person",
+        "name": "Ate Joy",
+        "about": "Ate Joy lives on my street. I have helped her look after the cats every weekend since my own cat came from her."
+      },
+      "location": "Mandaue City, Cebu, Philippines",
+      "links": "",
+      "goalCents": 48000,
+      "budget": [
+        { "item": "Dry and wet cat food", "cents": 21000 },
+        { "item": "Skin infection treatment", "cents": 12000 },
+        { "item": "Kitten vaccinations", "cents": 6000 },
+        { "item": "Litter and cleaning supplies", "cents": 5000 },
+        { "item": "Cat carrier", "cents": 4000 }
+      ],
+      "fundingDays": 28,
+      "organizerFeeBps": 0,
+      "recurring": false,
+      "images": ["covers/mandaue-rescued-cats-1.webp", "covers/mandaue-rescued-cats-2.webp", "covers/mandaue-rescued-cats-3.webp"]
+    },
+    {
+      "slug": "surabaya-river-cleanup",
+      "country": "ID",
+      "title": "Gloves, nets and a boat for our Saturday river clean-up",
+      "category": "Volunteer action",
+      "summary": "Every Saturday morning about 25 of us pull plastic out of the canal that runs past our kampung in Surabaya.",
+      "story": "Every Saturday morning about 25 of us pull plastic out of the canal that runs past our kampung in Surabaya. Most of us are students and motorbike taxi drivers. We have done 14 clean-ups since August with borrowed rakes and our bare hands and collected over 900 kilos of waste, but the worst of it floats in the middle of the canal where we cannot reach.\n\nThis cause equips us properly: 30 pairs of thick rubber gloves ($60), 10 long-handled nets and rakes ($75), 40 heavy-duty sacks ($25), life jackets for the two volunteers on the water ($60), and the rental of a small fibreglass boat for eight Saturdays ($90). Total $310.\n\nTimeline: the equipment is bought before the first Saturday after funding closes, and the boat is booked for eight weeks in a row.\n\nProof: shop receipts, the boat rental note, and a photo log of each Saturday with the weight of the sacks we hand over to the waste bank. The money is held in escrow until donors rate the proof.",
+      "beneficiary": {
+        "kind": "Community",
+        "name": "Our Saturday canal volunteers",
+        "about": "I started the Saturday clean-ups with three friends from my campus. We keep a notebook of every clean-up and the weight we collect."
+      },
+      "location": "Surabaya, East Java, Indonesia",
+      "links": "",
+      "goalCents": 31000,
+      "budget": [
+        { "item": "30 pairs of rubber gloves", "cents": 6000 },
+        { "item": "10 nets and rakes", "cents": 7500 },
+        { "item": "40 heavy-duty sacks", "cents": 2500 },
+        { "item": "Two life jackets", "cents": 6000 },
+        { "item": "Boat rental, eight Saturdays", "cents": 9000 }
+      ],
+      "fundingDays": 21,
+      "organizerFeeBps": 0,
+      "recurring": false,
+      "images": ["covers/surabaya-river-cleanup-1.webp", "covers/surabaya-river-cleanup-2.webp", "covers/surabaya-river-cleanup-3.webp"]
+    },
+    {
+      "slug": "davao-first-aid-volunteers",
+      "country": "PH",
+      "title": "First-aid training and kits for 20 barangay volunteers",
+      "category": "Volunteer action",
+      "summary": "Our barangay in Davao City has 20 volunteer responders who help during floods, fires and road accidents, but only three of us have proper first-aid training.",
+      "story": "Our barangay in Davao City has 20 volunteer responders who help during floods, fires and road accidents, but only three of us have proper first-aid training. Last month a jeepney crash happened right outside the barangay hall and we did not even have enough bandages. I am the volunteer team leader and a registered nurse.\n\nThe plan: a two-day basic first-aid and CPR course for all 20 volunteers by a certified trainer ($400, including certificates), a CPR practice manikin we can keep for refresher sessions ($180), and ten stocked first-aid kits with splints, bandages, gloves and a blood-pressure monitor ($370). Total $950.\n\nTimeline: the training is scheduled for the second weekend after funding closes, and the kits are handed out at the end of the course.\n\nProof: the trainer's receipt and attendance sheet, the supplier's receipt for the kits and manikin, and photos from the training day. The funds stay in escrow until donors rate this proof.",
+      "beneficiary": {
+        "kind": "Community",
+        "name": "Our barangay volunteer responders",
+        "about": "I lead the volunteer team and work as a nurse at a city health center. The barangay captain has endorsed the training."
+      },
+      "location": "Davao City, Philippines",
+      "links": "",
+      "goalCents": 95000,
+      "budget": [
+        { "item": "Two-day first-aid and CPR course", "cents": 40000 },
+        { "item": "CPR practice manikin", "cents": 18000 },
+        { "item": "Ten first-aid kits", "cents": 37000 }
+      ],
+      "fundingDays": 30,
+      "organizerFeeBps": 0,
+      "recurring": false,
+      "images": ["covers/davao-first-aid-volunteers-1.webp", "covers/davao-first-aid-volunteers-2.webp", "covers/davao-first-aid-volunteers-3.webp"]
+    },
+    {
+      "slug": "yogyakarta-wayang-comic",
+      "country": "ID",
+      "title": "Help Dimas print the first run of his wayang-inspired comic",
+      "category": "Creator support",
+      "summary": "Dimas is a 23-year-old illustrator from Yogyakarta who spent a year drawing a 48-page comic that retells a wayang story in today's kampung.",
+      "story": "Dimas is a 23-year-old illustrator from Yogyakarta who spent a year drawing a 48-page comic that retells a wayang story in today's kampung. The hero is a delivery rider. He has shared the first chapters online, and readers keep asking for a printed copy. I was his drawing teacher at the community art studio and I am helping him with the money side.\n\nThis cause pays for the first print run of 300 copies from a local printer at $1.90 each ($570), proof copies and colour checks before the full run ($30), and a stall at the next comic fair in Yogyakarta ($150). Total $750.\n\nTimeline: the files are ready. Printing takes three weeks after funding closes, and the launch is at the comic fair the month after.\n\nProof: the printer's invoice, photos of the boxed copies, and the fair booking receipt. The money stays in escrow until donors rate the proof.",
+      "beneficiary": {
+        "kind": "Person",
+        "name": "Dimas",
+        "about": "I taught Dimas at our community art studio for four years. He asked me to handle the printer and the fair booking while he finishes the cover."
+      },
+      "location": "Yogyakarta, Indonesia",
+      "links": "",
+      "goalCents": 75000,
+      "budget": [
+        { "item": "300 printed copies", "cents": 57000 },
+        { "item": "Proof copies and colour checks", "cents": 3000 },
+        { "item": "Comic fair stall", "cents": 15000 }
+      ],
+      "fundingDays": 35,
+      "organizerFeeBps": 500,
+      "recurring": false,
+      "images": ["covers/yogyakarta-wayang-comic-1.webp", "covers/yogyakarta-wayang-comic-2.webp", "covers/yogyakarta-wayang-comic-3.webp"]
+    },
+    {
+      "slug": "gialam-ceramics-studio",
+      "country": "VN",
+      "title": "New kiln shelves and glazes for Lan's small ceramics studio",
+      "category": "Creator support",
+      "summary": "Lan is a ceramic artist who makes bowls and cups with traditional ash glazes in a rented workshop in Gia Lâm, near Hà Nội.",
+      "story": "Lan is a ceramic artist who makes bowls and cups with traditional ash glazes in a rented workshop in Gia Lâm, near Hà Nội. In October her kiln shelves cracked during a firing and ruined a full load of orders, and without new shelves she can only fire half a kiln at a time. I share the workshop with her and help with packing and shipping.\n\nThe money covers a set of silicon carbide kiln shelves and posts ($820), two months of glaze materials and clay ($380), a new thermocouple and a controller repair for the kiln ($240), and bubble wrap and boxes for shipping the backlog of orders ($160). Total $1,600.\n\nTimeline: the shelves are ordered the day funding closes and arrive in about two weeks. The first full firing is planned for the week after.\n\nProof: the supplier invoices, the repair receipt, and photos of the first full kiln load coming out. The funds are held in escrow until donors rate the proof.",
+      "beneficiary": {
+        "kind": "Person",
+        "name": "Chị Lan",
+        "about": "Lan and I have shared this workshop for three years. I do the packing and shipping for both of us."
+      },
+      "location": "Gia Lâm, Hà Nội, Vietnam",
+      "links": "",
+      "goalCents": 160000,
+      "budget": [
+        { "item": "Kiln shelves and posts", "cents": 82000 },
+        { "item": "Glaze materials and clay", "cents": 38000 },
+        { "item": "Thermocouple and controller repair", "cents": 24000 },
+        { "item": "Shipping materials", "cents": 16000 }
+      ],
+      "fundingDays": 30,
+      "organizerFeeBps": 300,
+      "recurring": false,
+      "images": ["covers/gialam-ceramics-studio-1.webp", "covers/gialam-ceramics-studio-2.webp", "covers/gialam-ceramics-studio-3.webp"]
+    },
+    {
+      "slug": "pekalongan-raised-floor",
+      "country": "ID",
+      "title": "Raise Bu Narti's floor above the tidal flood in Pekalongan",
+      "category": "Housing",
+      "summary": "Bu Narti, a batik worker and grandmother of four, lives near the coast in Pekalongan, where high tide now pushes seawater into her house.",
+      "story": "Bu Narti, a batik worker and grandmother of four, lives near the coast in Pekalongan, where high tide now pushes seawater into her house. For several days each month the water stands 20 centimetres deep on her floor, the walls are rotting at the bottom, and her grandchildren sleep on a platform made of crates. I am the head of her RT, the smallest neighbourhood unit, and our residents asked me to start this cause.\n\nA local builder quoted the work to raise the floor by 50 centimetres: sand and soil fill ($620), cement, iron rods and ceramic tiles for the new floor ($980), raising the front door frame and replacing two rotten wall sections ($360), and wages for the builder and a helper for twelve days ($440). Total $2,400.\n\nTimeline: work starts in the week after payout and takes about two and a half weeks. Bu Narti will stay with her daughter during the work.\n\nProof: the building-supply receipts, the builder's signed wage receipt, and before-and-after photos of the floor with a measuring stick. The money is held in escrow until donors rate the proof.",
+      "beneficiary": {
+        "kind": "Person",
+        "name": "Bu Narti",
+        "about": "Bu Narti lives in my RT. Her house is one of three on our street that floods every month, and hers is the lowest."
+      },
+      "location": "Pekalongan, Central Java, Indonesia",
+      "links": "",
+      "goalCents": 240000,
+      "budget": [
+        { "item": "Sand and soil fill", "cents": 62000 },
+        { "item": "Cement, iron rods and tiles", "cents": 98000 },
+        { "item": "Door frame and wall repairs", "cents": 36000 },
+        { "item": "Builder and helper wages", "cents": 44000 }
+      ],
+      "fundingDays": 40,
+      "organizerFeeBps": 0,
+      "recurring": false,
+      "images": ["covers/pekalongan-raised-floor-1.webp", "covers/pekalongan-raised-floor-2.webp", "covers/pekalongan-raised-floor-3.webp"]
+    },
+    {
+      "slug": "gunungkidul-new-roof",
+      "country": "ID",
+      "title": "A new roof for Pak Darto's house before the rainy season",
+      "category": "Housing",
+      "summary": "Pak Darto is a 67-year-old cassava farmer in Gunungkidul whose roof beams are eaten by termites, and part of his kitchen roof has already fallen in.",
+      "story": "Pak Darto is a 67-year-old cassava farmer in Gunungkidul whose roof beams are eaten by termites, and part of his kitchen roof has already fallen in. He lives with his wife in the house his father built, two rafters have cracked, and the rains are coming. I teach at the village school and his grandson was my student.\n\nA village carpenter has priced a full replacement of the roof frame with treated timber ($780), 1,200 new clay roof tiles ($420), nails, brackets and wire ($90), and wages for a carpenter and two helpers for nine days ($560). Total $1,850. Neighbours will help carry materials and clear the old tiles.\n\nTimeline: the timber is ordered the day funding closes. Work starts as soon as it is delivered and takes about nine days, before the heavy rains of the following month.\n\nProof: the timber and tile receipts, the carpenter's wage receipt, and photos of the old beams and the finished roof. The money stays in escrow until donors rate this proof.",
+      "beneficiary": {
+        "kind": "Person",
+        "name": "Pak Darto",
+        "about": "I have taught in this village for nine years and visit Pak Darto's family often. The village head knows about this cause."
+      },
+      "location": "Gunungkidul, Yogyakarta, Indonesia",
+      "links": "",
+      "goalCents": 185000,
+      "budget": [
+        { "item": "Treated timber roof frame", "cents": 78000 },
+        { "item": "1,200 clay roof tiles", "cents": 42000 },
+        { "item": "Nails, brackets and wire", "cents": 9000 },
+        { "item": "Carpenter and helper wages", "cents": 56000 }
+      ],
+      "fundingDays": 30,
+      "organizerFeeBps": 0,
+      "recurring": false,
+      "images": ["covers/gunungkidul-new-roof-1.webp", "covers/gunungkidul-new-roof-2.webp", "covers/gunungkidul-new-roof-3.webp"]
+    },
+    {
+      "slug": "bandung-home-compost",
+      "country": "ID",
+      "title": "Compost bins and training for 50 homes in a Bandung kampung",
+      "category": "Environment",
+      "summary": "Fifty households in our neighbourhood in Bandung throw out about a tonne of kitchen waste every month, and rubbish piles up at the end of our street for days.",
+      "story": "Fifty households in our neighbourhood in Bandung throw out about a tonne of kitchen waste every month, and rubbish piles up at the end of our street for days. I run the women's group in our RW, and we want every home to compost its kitchen waste and use it in the small vegetable gardens many of us already keep.\n\nThe costs: 50 sealed compost buckets with taps for liquid fertiliser at $11 each ($550), starter culture and sawdust for each home for three months ($150), two hands-on composting workshops led by a local urban-farming trainer ($120), and seedlings for a shared demo garden ($80). Total $900.\n\nTimeline: the first workshop is held two weeks after funding closes, the buckets are handed out at that workshop, and the second workshop is a month later to check how everyone is doing.\n\nProof: the supplier receipts, the workshop attendance lists, and photos of the buckets in use and the demo garden. The funds stay in escrow until donors rate this proof.",
+      "beneficiary": {
+        "kind": "Community",
+        "name": "50 households in our RW",
+        "about": "I have led our RW women's group for four years. Fifty households have already signed up for a bucket at our monthly meeting."
+      },
+      "location": "Bandung, West Java, Indonesia",
+      "links": "",
+      "goalCents": 90000,
+      "budget": [
+        { "item": "50 compost buckets", "cents": 55000 },
+        { "item": "Starter culture and sawdust", "cents": 15000 },
+        { "item": "Two composting workshops", "cents": 12000 },
+        { "item": "Demo garden seedlings", "cents": 8000 }
+      ],
+      "fundingDays": 30,
+      "organizerFeeBps": 150,
+      "recurring": false,
+      "images": ["covers/bandung-home-compost-1.webp", "covers/bandung-home-compost-2.webp", "covers/bandung-home-compost-3.webp"]
+    },
+    {
+      "slug": "camau-mangrove-planting",
+      "country": "VN",
+      "title": "Plant 6,000 mangrove seedlings on the Cà Mau coastline",
+      "category": "Environment",
+      "summary": "The mud bank in front of our hamlet in Cà Mau loses a few metres to the sea every year, and with it the shrimp ponds our families live on.",
+      "story": "The mud bank in front of our hamlet in Cà Mau loses a few metres to the sea every year, and with it the shrimp ponds our families live on. Mangroves are the only thing that holds the shore, so our hamlet's youth group wants to replant the bare stretch in two rounds, in the months when the tides are right. I am a shrimp farmer and I lead the group.\n\nEach round plants 3,000 seedlings: seedlings from a nursery in the district at $0.15 each ($450), bamboo stakes and ties to protect them from the waves ($180), and boat fuel and lunch for 20 planters over three days ($120). That is $750 per round and $1,500 for both rounds.\n\nThis is a recurring cause with two stages, one per planting round, about three months apart, so donors can see how many seedlings survived the first round before the second is paid.\n\nProof for each stage: the nursery receipt, a GPS-tagged photo log of the planted rows, and a survival count one month later. Each stage's money stays in escrow until donors rate its proof.",
+      "beneficiary": {
+        "kind": "Community",
+        "name": "Shrimp-farming families of our hamlet",
+        "about": "I farm shrimp on this stretch of coast like my father did. Our youth group has planted mangroves twice before with borrowed money."
+      },
+      "location": "Ngọc Hiển, Cà Mau, Vietnam",
+      "links": "",
+      "goalCents": 150000,
+      "budget": [
+        { "item": "Round 1 planting", "cents": 75000 },
+        { "item": "Round 2 planting", "cents": 75000 }
+      ],
+      "fundingDays": 30,
+      "organizerFeeBps": 0,
+      "recurring": true,
+      "stages": [
+        { "title": "Round 1: 3,000 seedlings", "amountCents": 75000, "dueDays": 35 },
+        { "title": "Round 2: 3,000 seedlings", "amountCents": 75000, "dueDays": 125 }
+      ],
+      "images": ["covers/camau-mangrove-planting-1.webp", "covers/camau-mangrove-planting-2.webp", "covers/camau-mangrove-planting-3.webp"]
+    },
+    {
+      "slug": "bentre-rainwater-jars",
+      "country": "VN",
+      "title": "Rainwater jars for 24 Bến Tre families in the salty season",
+      "category": "Clean water",
+      "summary": "Every dry season, seawater pushes far up the rivers in Bến Tre, and the canal water our hamlet uses for cooking turns salty from January to May.",
+      "story": "Every dry season, seawater pushes far up the rivers in Bến Tre, and the canal water our hamlet uses for cooking turns salty from January to May. Families end up buying drinking water by the can, which costs a farming household more than a week's food each month. I work at the commune's farmers' association and I know each of these 24 families.\n\nA 2,000-litre water jar with a lid and a tap, filled from the roof in the rainy season, gives a family clean water for drinking and cooking through most of the dry months. Each jar costs $48, delivery by boat is $7 per jar, and a gutter and downpipe to fill it from the roof is $10. That is $65 per family and $1,560 for all 24.\n\nTimeline: the jars are ordered from a workshop in the province the week funding closes and installed before the last rains of the season.\n\nProof: the workshop receipt, the boat delivery note, and a photo of each installed jar with the family's house number. The funds stay in escrow until donors rate the proof.",
+      "beneficiary": {
+        "kind": "Community",
+        "name": "24 families of our hamlet",
+        "about": "I work with the commune farmers' association and visit these households every month. The hamlet head helped choose the 24 families with no water storage."
+      },
+      "location": "Ba Tri, Bến Tre, Vietnam",
+      "links": "",
+      "goalCents": 156000,
+      "budget": [
+        { "item": "Jars, delivery and gutters for 24 families", "cents": 156000 }
+      ],
+      "fundingDays": 30,
+      "organizerFeeBps": 0,
+      "recurring": false,
+      "images": ["covers/bentre-rainwater-jars-1.webp", "covers/bentre-rainwater-jars-2.webp", "covers/bentre-rainwater-jars-3.webp"]
+    },
+    {
+      "slug": "sumba-school-water",
+      "country": "ID",
+      "title": "A water tank and pipe for a primary school in West Sumba",
+      "category": "Clean water",
+      "summary": "The primary school in our village in West Sumba has 160 pupils and no running water.",
+      "story": "The primary school in our village in West Sumba has 160 pupils and no running water. Every morning the older children carry jerrycans up from a spring 400 metres below the school, and on days when nobody carries water, the toilets stay locked. I teach grade five there, and the school committee asked me to raise the money for a proper water supply.\n\nThe plan, worked out with a plumber from the next village: a 5,200-litre water tank on a concrete stand ($1,450), 450 metres of pipe and fittings ($1,180), a small solar pump and panel to lift water from the spring ($1,520), two handwashing stations with six taps ($380), and wages for the plumber and four helpers for ten days ($220). Total $4,750.\n\nTimeline: the materials are bought in Waikabubak after funding closes and trucked to the village, and installation takes about two weeks. Parents will dig the pipe trench.\n\nProof: receipts for the tank, pipe and pump, the plumber's wage receipt, and photos of the taps running at the school. The money is held in escrow until donors rate the proof.",
+      "beneficiary": {
+        "kind": "Organization",
+        "name": "Our village primary school",
+        "about": "I have taught at this school for seven years. The school committee and the parents agreed on the plan at the November meeting."
+      },
+      "location": "West Sumba, East Nusa Tenggara, Indonesia",
+      "links": "",
+      "goalCents": 475000,
+      "budget": [
+        { "item": "Water tank and concrete stand", "cents": 145000 },
+        { "item": "450 metres of pipe and fittings", "cents": 118000 },
+        { "item": "Solar pump and panel", "cents": 152000 },
+        { "item": "Two handwashing stations", "cents": 38000 },
+        { "item": "Plumber and helper wages", "cents": 22000 }
+      ],
+      "fundingDays": 45,
+      "organizerFeeBps": 0,
+      "recurring": false,
+      "images": ["covers/sumba-school-water-1.webp", "covers/sumba-school-water-2.webp", "covers/sumba-school-water-3.webp"]
+    }
+  ]
+}
