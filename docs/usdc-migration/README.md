@@ -7,6 +7,7 @@ plan is not lost with a local folder or an agent session.
 - [`DESIGN.md`](DESIGN.md): target architecture, ordered PRs, deploy runbook (§3),
   rollout gates G0–G5 (§4), risks (§5) and owner questions (§6). Its opening
   "Status: design only" line describes the day it was written; current status is below.
+- [`CONTEXT.md`](CONTEXT.md): handoff for whoever picks this up next (start here).
 - [`CRITIQUE.md`](CRITIQUE.md): the review whose fixes are tagged `[C1]`–`[C31]` in DESIGN.md.
 
 Operator runbooks that live elsewhere: [`../operations/usdc-backfill.md`](../operations/usdc-backfill.md)
