@@ -1,0 +1,5 @@
+# Run state of the seed runner: never committed (it holds run records; the ledger is the source of truth).
+seed-log.json
+seed-log-usdc.json
+xlm-copies-log.json
+*.json.tmp
