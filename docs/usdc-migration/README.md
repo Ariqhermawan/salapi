@@ -21,7 +21,7 @@ Operator runbooks that live elsewhere: [`../operations/usdc-backfill.md`](../ope
 | G1 deploy | Done; read-back on 6 Dec: 27 PASS, 0 FAIL |
 | G2 wired, dark | PR-01 to PR-15 and PR-17b merged with `SALAPI_USDC_ROLLOUT` off |
 | G3 preview acceptance | Not started: USDC vault still paused, no v3 cause yet |
-| G4 seed | PR-16 not merged |
+| G4 seed | PR-16 tool in review (#232); 12 causes on v3, organizers and unlist list per CONTEXT.md |
 | G4.5 grants and backfill | Not started; needs the owner's backfill go (Q5) |
 | G5 flip | Not started; then PR-18, and PR-19 after 72 h stable |
 

@@ -1,7 +1,7 @@
 # USDC migration: handoff context
 
 Read this first if you are picking up the USDC migration (a person or a new Claude session).
-Last updated 7 Dec 2026, 01:15 WIB. Update the "Where it stands" and "Next" sections as gates pass.
+Last updated 7 Dec 2026, evening WIB. Update the "Where it stands" and "Next" sections as gates pass.
 
 ## Where things are
 
@@ -39,26 +39,31 @@ account. DESIGN.md carries its content.
 - USDC vault is **paused**, balance 0. Cause v3 `NextId` 1 (no USDC cause yet). Preview has never run in Production.
 - TTLs extended on 7 Dec to ledger ~8.11M (about mid-April 2027) for both USDC deployments and the four XLM archives.
   Evidence in `deployments.md`. Extend again before then; a fresh Friendbot account can pay, no privilege needed.
-- PR-16 (seed 12 causes on v3) is not merged. Source is the unmerged branch `feat/cause-seed-pack`.
-  - Owner decision (Farrel, 7 Dec): the 12 example stories get no "example" label.
-  - `seed-cause-history.mts` on that branch (6 "finished" causes with arranged donations, ratings and AI proof images
-    without an AI label) is **out of scope**: it generates history and ratings, which DESIGN R20 rules out.
-- Branch `docs/usdc-migration-design` holds these docs and the TTL records. It was committed on Farrel's machine and
-  still needs `git push` from there (the agent shell has no GitHub credentials).
+- PR-16 tool is in review: [#232](https://github.com/Ariqhermawan/salapi/pull/232) (`feat/seed-usdc`,
+  `web/scripts/seed-cause-v2.mts --deployment v3`). Nothing seeded yet; v3 still has 0 causes.
+  - Owner decisions (Farrel, 7 Dec), superseding DESIGN PR-16's lists:
+    - 12 v3 causes, one per photo cause, with no "example" label.
+    - Each cause's organizer is the simulation account of its v2-55..66 XLM copy (`USDC_ORGANIZERS` in `web/scripts/seed/plan.ts`).
+    - After flip + 72 h, `--unlist-xlm-copies` hides **v2-42..66** (25, including history cause v2-54). v2-6..41 were already unlisted on 4 Dec.
+  - None of the 12 organizers has a USDC trustline yet: this blocks only a later release, not create or donate.
+  - `seed-cause-history.mts` and the donation boost are left out of PR-16 (DESIGN R20).
+    - Note: local logs on Farrel's machine show both already ran on Cause v2 XLM (history cause v2-54; boosted donations
+      on v2-42..53).
+- Docs PR: [#231](https://github.com/Ariqhermawan/salapi/pull/231) (`docs/usdc-migration-design`).
 
 ## Next, in order (DESIGN §4)
 
 | Step | Who | How |
 |---|---|---|
-| Push `docs/usdc-migration-design`, open its PR | Farrel | `git push -u origin docs/usdc-migration-design` in `~/Documents/Job/salapi` |
+| Merge docs PR #231 and PR-16 tool #232 | Farrel or Ariq | CI green, then merge |
 | Preview env | Farrel or Ariq (Vercel access) | `SALAPI_USDC_ROLLOUT=preview`, `SALAPI_USDC_ROLLOUT_OWNERS=<ids>`, `USDC_GRANT_MODE=off`, Production only, redeploy. Ids: `select string_agg(user_id::text, ',' order by username) from public.wallets where username in (...)` in the Supabase SQL editor |
 | Fund treasury (16,000 USDC for at most 6,900 XLM) | Holder of the treasury key (ask Ariq) | DESIGN §3.6 |
 | Unpause the USDC vault | Two of the three guardian account owners | `/vault?vault=usdc-v4` → Propose Unpause → Approve → Execute (DESIGN §3.5) |
 | G3 preview acceptance | Team on Testnet; an agent can verify on chain and in the app | DESIGN §4 G3 list |
-| PR-16 seed tool, then G4 seed run | Agent builds the tool; Farrel runs it with the 5 organizers in preview | DESIGN PR-16 |
+| G4 seed run | Farrel (needs `SUPABASE_SERVICE_ROLE_KEY` and `WALLET_ENC_KEY`) | Dry run, then `--deployment v3 --execute --network testnet` (PR #232 "Production steps") |
 | G4.5 grants, then backfill | Operator with Ariq's dated go (Q5) | `usdc-backfill.md`; never from an agent session |
 | G5 flip, PR-18 docs | Farrel or Ariq flips; agent verifies and writes PR-18 | DESIGN §3.7 and §4 |
-| After 72 h stable: unlist the 12 XLM copies, PR-19 remove CoinGecko | Agent + Farrel | DESIGN PR-16 `--unlist-xlm-copies`, Addendum |
+| After 72 h stable: unlist the XLM copies v2-42..66, PR-19 remove CoinGecko | Farrel runs, agent verifies | `--unlist-xlm-copies --execute --network testnet --flipped-at <ISO>`; DESIGN Addendum |
 
 ## Rules that do not bend
 
