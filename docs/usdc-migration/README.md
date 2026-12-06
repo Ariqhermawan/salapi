@@ -1,0 +1,27 @@
+# USDC migration: design record
+
+These are the design documents behind the `feat(usdc)` PRs (PR-01 to PR-19), copied
+unchanged from the working folder where they were written on 4–5 December 2026 so the
+plan is not lost with a local folder or an agent session.
+
+- [`DESIGN.md`](DESIGN.md): target architecture, ordered PRs, deploy runbook (§3),
+  rollout gates G0–G5 (§4), risks (§5) and owner questions (§6). Its opening
+  "Status: design only" line describes the day it was written; current status is below.
+- [`CRITIQUE.md`](CRITIQUE.md): the review whose fixes are tagged `[C1]`–`[C31]` in DESIGN.md.
+
+Operator runbooks that live elsewhere: [`../operations/usdc-backfill.md`](../operations/usdc-backfill.md)
+(G4.5) and the USDC deployment record in [`../operations/deployments.md`](../operations/deployments.md).
+
+## Status on 7 December 2026
+
+| Gate | State |
+|---|---|
+| G0 owner answers Q1–Q4 | Done (used in the 4 Dec deployments) |
+| G1 deploy | Done; read-back on 6 Dec: 27 PASS, 0 FAIL |
+| G2 wired, dark | PR-01 to PR-15 and PR-17b merged with `SALAPI_USDC_ROLLOUT` off |
+| G3 preview acceptance | Not started: USDC vault still paused, no v3 cause yet |
+| G4 seed | PR-16 not merged |
+| G4.5 grants and backfill | Not started; needs the owner's backfill go (Q5) |
+| G5 flip | Not started; then PR-18, and PR-19 after 72 h stable |
+
+Update this table, not DESIGN.md, as gates pass.
