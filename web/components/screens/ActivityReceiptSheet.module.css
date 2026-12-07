@@ -89,8 +89,7 @@
   padding: 0 20px 7px;
   overflow-y: auto;
   overscroll-behavior: contain;
-  scrollbar-color: #ccd7e8 transparent;
-  scrollbar-width: thin;
+  scrollbar-width: none;
 }
 
 .hero {

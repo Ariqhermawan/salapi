@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { HOME_MIN_ZOOM, homeFit, homeGreetingWraps } from "../lib/home-fit.ts";
 
 test("Home fits compact and primary phone frames", () => {
@@ -44,4 +44,45 @@ test("the Causes title is t-h5 24/32 on a tall phone and 20/24 at the short fit"
   assert.match(picks, /^\.heading h2 \{[^}]*font-size: 24px; font-weight: 500; line-height: 32px; letter-spacing: normal;/m);
   assert.match(picks, /\[data-fit="short"\]\) \.heading h2 \{ font-size:20px; line-height:24px; \}/);
   assert.doesNotMatch(picks, /@container \(max-width: 330px\)/);
+});
+
+// Owner, 7 Dec 2026: in the landing's "Try the App" handset Home scrolled by 1 px and a bar ran down the right edge.
+// Home fills #app-content's room exactly (never 100cqh plus anything), and no scroller in the app draws a bar.
+test("Home fills the handset without scrolling and no scroller draws a bar", () => {
+  const globals = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
+  const home = readFileSync(new URL("../components/screens/PrototypeHomeScreen.module.css", import.meta.url), "utf8");
+
+  assert.match(globals, /\n\.sl-main \{[^}]*scrollbar-width: none;/);
+  assert.match(globals, /\n\.sl-app-frame, \.sl-app-frame \* \{ scrollbar-width: none; \}/);
+  assert.match(globals, /\n\.sl-app-frame::-webkit-scrollbar, \.sl-app-frame ::-webkit-scrollbar \{ display: none; \}/);
+  const visibleBars: string[] = [];
+  const walk = (dir: URL) => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const url = new URL(entry.name + (entry.isDirectory() ? "/" : ""), dir);
+      if (entry.isDirectory()) walk(url);
+      else if (entry.name.endsWith(".css") && /scrollbar-width:\s*(thin|auto)|scrollbar-color/.test(readFileSync(url, "utf8"))) visibleBars.push(url.pathname);
+    }
+  };
+  walk(new URL("../app/", import.meta.url));
+  walk(new URL("../components/", import.meta.url));
+  assert.deepEqual(visibleBars, []);
+
+  // The full fit is exactly the scroller's room, and the shell keeps 90 px of it for the tab bar.
+  assert.match(home, /^\.liveHome\[data-fit="full"\] \{ height:100cqh; \}$/m);
+  assert.doesNotMatch(home, /100cqh \+/);
+  assert.match(globals, /\.sl-main:has\(\[data-testid="home-dashboard"\]\) \{ container:prototype-home-viewport \/ size; padding-bottom:calc\(env\(safe-area-inset-bottom,0px\) \+ 90px\); \}/);
+  // 390 x 844 handset, on desktop (status bar 54, Home padding 2/12) and in the landing's iframe (status bar 56, padding
+  // 0/12): the header starts at 56 and the tiles end at 742, 16 px over the tab bar at 758, as the source measures it.
+  const desktopBar = Number(/@media\(min-width:640px\) \{[\s\S]*?\.sl-preview-status-spacer \{ height:(\d+)px; \}/.exec(globals)?.[1]);
+  const framedBar = Number(/html\[data-landing-embed="framed"\] \.sl-preview-status-spacer \{ flex:none; height:(\d+)px; \}/.exec(globals)?.[1]);
+  const desktopEnd = Number(/@media \(min-width:640px\) \{\s*\.liveHome \{ padding-bottom:(\d+)px; \}/.exec(home)?.[1]);
+  const framed = /:global\(html\[data-landing-embed="framed"\]\) \.liveHome \{ padding-top:(\d+); padding-bottom:(\d+)px; \}/.exec(home);
+  assert.ok(framed, "missing the landing handset's Home padding");
+  const basePaddingTop = Number(/^\.home \{[^}]*padding:(\d+)px 16px \d+px;/m.exec(home)?.[1]);
+  const room = (bar: number) => 844 - bar - 90;
+  assert.equal(desktopBar + basePaddingTop, 56);
+  assert.equal(framedBar + Number(framed[1]), 56);
+  assert.equal(desktopBar + room(desktopBar) - desktopEnd, 742);
+  assert.equal(framedBar + room(framedBar) - Number(framed[2]), 742);
+  assert.equal(844 - 22 - 64 - 742, 16);
 });
