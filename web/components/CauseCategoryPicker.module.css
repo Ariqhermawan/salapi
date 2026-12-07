@@ -9,7 +9,7 @@
 .label{position:relative;max-width:100%;font-size:12px;font-weight:700;line-height:1.3;letter-spacing:-.015em;text-wrap:balance;overflow-wrap:anywhere}
 .count{position:relative;color:#586985;font-size:10px;font-weight:500;line-height:1.3;font-variant-numeric:tabular-nums}
 .tile[data-category=all] .label{font-size:14px}
-.selectedMark{position:absolute;right:9px;top:9px;display:grid;place-items:center;width:19px;height:19px;border-radius:50%;background:#fff;color:#2563eb}
+.selectedMark{position:absolute;right:9px;top:9px;display:grid;place-items:center;width:19px;height:19px;border-radius:50%;background:var(--sl-surface);color:#2563eb}
 .tile[aria-pressed=true]{background:#2563eb;border-color:#2563eb;color:#fff;box-shadow:0 5px 13px -9px #174ebd80}
 .tile[aria-pressed=true] .count{color:#fff}
 .tile[aria-pressed=true] .art{color:#fff;opacity:.25}
@@ -18,3 +18,12 @@
 @media(hover:hover){.tile:hover{border-color:#86aceb;box-shadow:0 5px 13px -10px #173b6640}.tile:hover .art{transform:translate(-2px,-2px) rotate(-3deg);opacity:.36}}
 @container(max-width:350px){.picker{gap:7px}.tile{padding:13px 9px 10px;min-height:93px;border-radius:14px}.label{font-size:11px}.art{right:-21px;width:106px}.tile[data-category=all]{min-height:62px}}
 @media(prefers-reduced-motion:reduce){.tile,.art{transition:none}.tile:active,.tile:hover .art{transform:none}}
+
+/* Dark: the Light-only colours above, redrawn with the theme's tokens (Light is unchanged). */
+:global([data-theme="dark"]) .tile { border-color: var(--sl-line); background-color: var(--sl-tint); color: var(--sl-ink); }
+:global([data-theme="dark"]) .tile[data-category=all] { background-color: var(--sl-tint); }
+:global([data-theme="dark"]) .tile[data-category=animals], :global([data-theme="dark"]) .tile[data-category=education], :global([data-theme="dark"]) .tile[data-category=care] { background-color: var(--sl-surface-alt); border-color: var(--sl-line); }
+:global([data-theme="dark"]) .tile[data-category=volunteer], :global([data-theme="dark"]) .tile[data-category=community] { background-color: var(--sl-surface-alt); border-color: var(--sl-line); }
+:global([data-theme="dark"]) .art { color: var(--sl-sub); }
+:global([data-theme="dark"]) .count { color: var(--sl-sub); }
+:global([data-theme="dark"]) .selectedMark { color: var(--sl-primary-ink); }

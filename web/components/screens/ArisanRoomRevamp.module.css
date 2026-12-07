@@ -36,7 +36,7 @@
 .inviteText strong { display: block; font-size: 17px; line-height: 1.3; letter-spacing: .06em; font-family: var(--font-geist-mono),monospace; }
 .inviteText p { margin: 3px 0 0; font-size: 10px; color: #61708a; line-height: 1.4; }
 .invitation > button { flex-shrink: 0; padding: 8px 12px !important; font-size: 11px !important; min-height: 44px !important; border-left: 1px dashed #ded7c7; }
-.members { background: #fff; border: 1px solid #e0e7f1; border-radius: 19px; padding: 12px; }
+.members { background: var(--sl-surface); border: 1px solid #e0e7f1; border-radius: 19px; padding: 12px; }
 .sectionHeader { display: flex; gap: 8px; align-items: center; justify-content: space-between; margin-bottom: 6px; }
 .sectionHeader h2 { font-size: 14px; font-weight: 700; letter-spacing: -.025em; margin: 0; line-height: 1.5; white-space: nowrap; }
 .sectionHeader h2 span { font-weight: 550; }
@@ -64,7 +64,7 @@
 .stage h2 { margin: 4px 0 0; color: var(--sl-ink); font: 500 18px/24px var(--font-geist-sans),system-ui,sans-serif; letter-spacing: -.015em; }
 .stageFoot { margin: 8px 0 0; color: var(--sl-sub); font: 400 14px/20px var(--font-geist-sans),system-ui,sans-serif; letter-spacing: -.006em; }
 .signs { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
-.sign { display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 10px; border: 1px dashed var(--sl-line); border-radius: 999px; color: #a3a3a3; font: 500 13px/18px var(--font-geist-sans),system-ui,sans-serif; }
+.sign { display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 10px; border: 1px dashed var(--sl-line); border-radius: 999px; color: var(--sl-soft); font: 500 13px/18px var(--font-geist-sans),system-ui,sans-serif; }
 .sign[data-on] { border: 1px solid transparent; color: var(--sl-primary); background: #476cff1a; }
 .away { margin: 10px 0 0; padding: 10px 12px; border-radius: 12px; color: var(--sl-sub); background: var(--sl-surface-alt); font: 400 14px/20px var(--font-geist-sans),system-ui,sans-serif; letter-spacing: -.006em; }
 .winner { display: flex; align-items: center; gap: 12px; min-width: 0; margin-top: 10px; }
@@ -84,11 +84,11 @@
 .v42Actions > button { min-height: 52px !important; border-radius: 26px !important; padding: 0 14px !important; font-size: 16px !important; }
 :global([data-theme="dark"]) .sign { color: #7b7b7b; }
 .clock { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 7px; }
-.clock > span { display: grid; justify-items: center; gap: 3px; padding: 9px 4px; border-radius: 11px; background: #fff; }
+.clock > span { display: grid; justify-items: center; gap: 3px; padding: 9px 4px; border-radius: 11px; background: var(--sl-surface); }
 .clock b { color: #18324f; font-size: clamp(18px,5vw,24px); line-height: 1.1; font-variant-numeric: tabular-nums; }
 .clock i { color: #71809a; font-size: 9px; font-style: normal; }
 .entryProgress { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 2px; }
-.entryProgress i { width: 11px; height: 11px; border: 1px solid #adc0dc; border-radius: 50%; background: #fff; }
+.entryProgress i { width: 11px; height: 11px; border: 1px solid #adc0dc; border-radius: 50%; background: var(--sl-surface); }
 .entryProgress i[data-complete="true"] { border-color: #2563eb; background: #2563eb; box-shadow: inset 0 0 0 2px #fff; }
 .waitingSeat { display: grid; flex: none; width: 30px; height: 30px; place-items: center; border: 1px dashed #bfccdc; border-radius: 50%; color: #738198; background: #f5f7fa; font-size: 10px; font-weight: 650; }
 .waitingSeatLabels > strong,.waitingSeatLabels > small { display: block; }
@@ -99,8 +99,8 @@
 .yourDeposit > strong { color: #18324f; font-size: 14px; font-variant-numeric: tabular-nums; }
 .roomTabs { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border-radius: 13px; background: #edf2f9; }
 .roomTabs button { min-height: 40px; border: 0; border-radius: 10px; color: #61708a; background: transparent; font: 650 11px var(--font-geist-sans),system-ui,sans-serif; cursor: pointer; }
-.roomTabs button[aria-selected="true"] { color: #18324f; background: #fff; box-shadow: 0 1px 3px #10244816; }
-.roomRows { display: grid; gap: 0; margin: 0; padding: 4px 13px; border: 1px solid #e0e7f1; border-radius: 16px; background: #fff; }
+.roomTabs button[aria-selected="true"] { color: #18324f; background: var(--sl-surface); box-shadow: 0 1px 3px #10244816; }
+.roomRows { display: grid; gap: 0; margin: 0; padding: 4px 13px; border: 1px solid #e0e7f1; border-radius: 16px; background: var(--sl-surface); }
 .roomRows > div { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid #e8edf5; font-size: 11px; line-height: 1.5; }
 .roomRows > div:last-child { border-bottom: 0; }
 .roomRows dt { color: #61708a; }
@@ -108,11 +108,11 @@
 .scheduleTabAction { justify-content: center !important; }
 .scheduleTabAction button { width: 100%; min-height: 42px; border: 1px solid #c9d8ef; border-radius: 11px; color: #164cbc; background: #f8faff; font: 650 11px var(--font-geist-sans),system-ui,sans-serif; cursor: pointer; }
 .scheduleTabAction > span { color: #61708a; }
-.emptyHistory { margin: 0; padding: 18px 13px; border: 1px solid #e0e7f1; border-radius: 16px; color: #61708a; background: #fff; font-size: 11px; line-height: 1.5; }
+.emptyHistory { margin: 0; padding: 18px 13px; border: 1px solid #e0e7f1; border-radius: 16px; color: #61708a; background: var(--sl-surface); font-size: 11px; line-height: 1.5; }
 .drawStageEyebrow { color: #385a89; font-size: 10px; line-height: 1.4; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
 .schedule { display: grid; gap: 4px; margin: 4px 0; }
 .schedule > div { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1.3fr); gap: 12px; padding: 5px 8px; border-radius: 8px; font-size: 11px; line-height: 1.45; }
-.schedule > div[data-current=true] { color: #164cbc; background: #fff; font-weight: 650; }
+.schedule > div[data-current=true] { color: #164cbc; background: var(--sl-surface); font-weight: 650; }
 .schedule dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .fallbackWarning { padding: 14px; border: 1px solid #e5c585; border-radius: 16px; color: #79500f; background: #fff5df; font-size: 12px; line-height: 1.6; }
 .fallbackWarning strong { font-size: 13px; }
@@ -120,7 +120,7 @@
 .fallbackWarning label { display: flex; align-items: center; gap: 10px; min-height: 44px; cursor: pointer; }
 .fallbackWarning input { width: 20px; height: 20px; flex-shrink: 0; accent-color: #2563eb; }
 .completedActions { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; margin-top: 8px; }
-.completedActions :is(a,button) { display: flex; align-items: center; justify-content: center; min-height: 44px; padding: 8px; border-radius: 10px; color: #164cbc; background: #fff; border: 1px solid #c7d9ed; text-align: center; font-size: 12px; line-height: 1.4; font-weight: 650; }
+.completedActions :is(a,button) { display: flex; align-items: center; justify-content: center; min-height: 44px; padding: 8px; border-radius: 10px; color: #164cbc; background: var(--sl-surface); border: 1px solid #c7d9ed; text-align: center; font-size: 12px; line-height: 1.4; font-weight: 650; }
 .history { padding: 13px; background: #eaf2ff; border: 1px solid #dce6f5; border-radius: 17px; }
 .history summary { display: flex; justify-content: space-between; align-items: center; gap: 10px; list-style: none; cursor: pointer; }
 .history summary::-webkit-details-marker { display: none; }
@@ -141,20 +141,20 @@
 .tools summary > span,.rules summary > span { color: #2563eb; font-size: 9px; font-weight: 650; }
 .tools[open] summary,.rules[open] summary { padding-bottom: 10px; border-bottom: 1px solid #dae3ef; }
 .tools p,.rules p { color: #60708a; font-size: 11px; line-height: 1.6; margin: 10px 0 0; }
-.scheduleEditButton { display:flex; align-items:center; justify-content:center; width:100%; min-height:44px; margin-top:11px; padding:9px 12px; border:1px solid #c9d8ef; border-radius:12px; background:#fff; color:#164cbc; font:650 12px var(--font-geist-sans),system-ui,sans-serif; cursor:pointer; }
+.scheduleEditButton { display:flex; align-items:center; justify-content:center; width:100%; min-height:44px; margin-top:11px; padding:9px 12px; border:1px solid #c9d8ef; border-radius:12px; background:var(--sl-surface); color:#164cbc; font:650 12px var(--font-geist-sans),system-ui,sans-serif; cursor:pointer; }
 .scheduleDialog { position:fixed; inset:auto 0 0; width:min(100%,500px); max-width:none; max-height:88dvh; margin:0 auto; padding:0; border:0; overflow:visible; background:transparent; color:#14243b; }
 .scheduleDialog::backdrop { background:#0009; }
-.scheduleSheet { display:grid; gap:12px; max-height:88dvh; box-sizing:border-box; overflow-y:auto; padding:10px 18px calc(20px + env(safe-area-inset-bottom)); border-radius:26px 26px 0 0; background:#fff; box-shadow:0 -12px 32px #0003; }
+.scheduleSheet { display:grid; gap:12px; max-height:88dvh; box-sizing:border-box; overflow-y:auto; padding:10px 18px calc(20px + env(safe-area-inset-bottom)); border-radius:26px 26px 0 0; background:var(--sl-surface); box-shadow:0 -12px 32px #0003; }
 .scheduleHandle { width:36px; height:4px; margin:0 auto 3px; border-radius:4px; background:#cbd5e1; }
 .scheduleSheet > header { display:flex; align-items:center; justify-content:space-between; gap:12px; }
 .scheduleSheet h2 { margin:0; color:#14243b; font-size:18px; font-weight:700; }
 .scheduleSheet > header button { width:40px; height:40px; border:0; border-radius:50%; background:#edf2f9; color:#455d7c; font-size:24px; line-height:1; cursor:pointer; }
 .scheduleDateGrid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
 .scheduleDateGrid label,.scheduleZone { display:grid; gap:6px; min-width:0; color:#455d7c; font-size:11px; font-weight:650; }
-.scheduleDateGrid input,.scheduleZone select { width:100%; min-width:0; min-height:44px; box-sizing:border-box; padding:8px 10px; border:1px solid #d8e1ec; border-radius:11px; background:#fff; color:#14243b; font:500 12px var(--font-geist-sans),system-ui,sans-serif; }
+.scheduleDateGrid input,.scheduleZone select { width:100%; min-width:0; min-height:44px; box-sizing:border-box; padding:8px 10px; border:1px solid #d8e1ec; border-radius:11px; background:var(--sl-surface); color:#14243b; font:500 12px var(--font-geist-sans),system-ui,sans-serif; }
 .scheduleCadences { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:7px; margin:0; padding:0; border:0; }
 .scheduleCadences legend { margin-bottom:7px; color:#455d7c; font-size:11px; font-weight:650; }
-.scheduleCadences button { min-height:42px; padding:7px 4px; border:1px solid #d8e1ec; border-radius:11px; background:#fff; color:#455d7c; font:600 11px var(--font-geist-sans),system-ui,sans-serif; cursor:pointer; }
+.scheduleCadences button { min-height:42px; padding:7px 4px; border:1px solid #d8e1ec; border-radius:11px; background:var(--sl-surface); color:#455d7c; font:600 11px var(--font-geist-sans),system-ui,sans-serif; cursor:pointer; }
 .scheduleCadences button[aria-pressed="true"] { border-color:#2563eb; background:#eef4ff; color:#164cbc; }
 .scheduleEditHint,.scheduleError { margin:0; font-size:11px; line-height:1.5; }
 .scheduleEditHint { color:#61708a; }
@@ -191,3 +191,86 @@
 @media (prefers-reduced-motion: reduce) { .tableSeat { transition: none; } }
 .inviteActions { display: grid; flex: none; gap: 4px; justify-items: end; }
 .memberRole { display: block; color: var(--sl-sub, #5c5c5c); font-size: 12px; line-height: 16px; }
+
+/* Dark: the Light-only colours above, redrawn with the theme's tokens (Light is unchanged). */
+:global([data-theme="dark"]) .screen { color: var(--sl-ink); }
+:global([data-theme="dark"]) .previewNotice { border-color: var(--sl-line); background-color: var(--sl-tint); color: var(--sl-sub); }
+:global([data-theme="dark"]) .summary { background-color: var(--sl-surface-alt); }
+:global([data-theme="dark"]) .role { color: var(--sl-sub); }
+:global([data-theme="dark"]) .hero p { color: var(--sl-sub); }
+:global([data-theme="dark"]) .moreAvatars { background-color: var(--sl-tint); color: var(--sl-sub); }
+:global([data-theme="dark"]) .memberStrip span { color: var(--sl-sub); }
+:global([data-theme="dark"]) .phaseRail span { color: var(--sl-sub); }
+:global([data-theme="dark"]) .primaryAction > button:disabled { color: var(--sl-sub); background-color: var(--sl-tint); }
+:global([data-theme="dark"]) .invitation { border-color: var(--sl-line); background-color: var(--sl-surface-alt); }
+:global([data-theme="dark"]) .inviteText > span { color: var(--sl-sub); }
+:global([data-theme="dark"]) .inviteText p { color: var(--sl-sub); }
+:global([data-theme="dark"]) .invitation > button { border-left-color: var(--sl-line); }
+:global([data-theme="dark"]) .members { border-color: var(--sl-line); }
+:global([data-theme="dark"]) .sectionHeader > span { color: var(--sl-sub); }
+:global([data-theme="dark"]) .memberRow + .memberRow { border-top-color: var(--sl-line); }
+:global([data-theme="dark"]) .memberDeposit > span { color: var(--sl-sub); }
+:global([data-theme="dark"]) .memberDeposit > strong { color: var(--sl-ink); }
+:global([data-theme="dark"]) .memberDeposit > small { color: var(--sl-sub); }
+:global([data-theme="dark"]) .depositNote { color: var(--sl-sub); border-top-color: var(--sl-line); }
+:global([data-theme="dark"]) .nextStep { background-color: var(--sl-tint); border-color: var(--sl-line); }
+:global([data-theme="dark"]) .nextStep > span { color: var(--sl-sub); }
+:global([data-theme="dark"]) .nextStep p { color: var(--sl-sub); }
+:global([data-theme="dark"]) .nextStep > small { color: var(--sl-sub); }
+:global([data-theme="dark"]) .clockStage { border-color: var(--sl-line); background-color: var(--sl-tint); }
+:global([data-theme="dark"]) .stageEyebrow { color: var(--sl-sub); }
+:global([data-theme="dark"]) .clockStage h2 { color: var(--sl-ink); }
+:global([data-theme="dark"]) .clockStage > p:last-child { color: var(--sl-sub); }
+:global([data-theme="dark"]) .clock b { color: var(--sl-ink); }
+:global([data-theme="dark"]) .clock i { color: var(--sl-sub); }
+:global([data-theme="dark"]) .waitingSeat { color: var(--sl-sub); background-color: var(--sl-surface-alt); }
+:global([data-theme="dark"]) .waitingSeatLabels > strong { color: var(--sl-sub); }
+:global([data-theme="dark"]) .waitingSeatLabels > small { color: var(--sl-sub); }
+:global([data-theme="dark"]) .yourDeposit { border-color: var(--sl-line); background-color: var(--sl-tint); }
+:global([data-theme="dark"]) .yourDeposit > span, :global([data-theme="dark"]) .yourDeposit > small { color: var(--sl-sub); }
+:global([data-theme="dark"]) .yourDeposit > strong { color: var(--sl-ink); }
+:global([data-theme="dark"]) .roomTabs { background-color: var(--sl-surface-alt); }
+:global([data-theme="dark"]) .roomTabs button { color: var(--sl-sub); }
+:global([data-theme="dark"]) .roomTabs button[aria-selected="true"] { color: var(--sl-ink); }
+:global([data-theme="dark"]) .roomRows { border-color: var(--sl-line); }
+:global([data-theme="dark"]) .roomRows > div { border-bottom-color: var(--sl-line); }
+:global([data-theme="dark"]) .roomRows dt { color: var(--sl-sub); }
+:global([data-theme="dark"]) .roomRows dd { color: var(--sl-ink); }
+:global([data-theme="dark"]) .scheduleTabAction button { border-color: var(--sl-line); color: var(--sl-primary-ink); background-color: var(--sl-surface); }
+:global([data-theme="dark"]) .scheduleTabAction > span { color: var(--sl-sub); }
+:global([data-theme="dark"]) .emptyHistory { border-color: var(--sl-line); color: var(--sl-sub); }
+:global([data-theme="dark"]) .drawStageEyebrow { color: var(--sl-sub); }
+:global([data-theme="dark"]) .schedule > div[data-current=true] { color: var(--sl-primary-ink); }
+:global([data-theme="dark"]) .fallbackWarning { background-color: var(--sl-away-tint); }
+:global([data-theme="dark"]) .completedActions :is(a, :global([data-theme="dark"]) button) { color: var(--sl-primary-ink); border-color: var(--sl-line); }
+:global([data-theme="dark"]) .history { background-color: var(--sl-tint); border-color: var(--sl-line); }
+:global([data-theme="dark"]) .history summary span { color: var(--sl-sub); }
+:global([data-theme="dark"]) .history ol { border-top-color: var(--sl-line); }
+:global([data-theme="dark"]) .history li { color: var(--sl-sub); }
+:global([data-theme="dark"]) .history li + li { border-top-color: var(--sl-line); }
+:global([data-theme="dark"]) .history li > div { color: var(--sl-ink); }
+:global([data-theme="dark"]) .roundNumber { color: var(--sl-primary-ink); }
+:global([data-theme="dark"]) .secondaryExit { border-color: var(--sl-line); }
+:global([data-theme="dark"]) .tools, :global([data-theme="dark"]) .rules { background-color: var(--sl-surface-alt); }
+:global([data-theme="dark"]) .tools summary, :global([data-theme="dark"]) .rules summary { color: var(--sl-sub); }
+:global([data-theme="dark"]) .tools summary > span, :global([data-theme="dark"]) .rules summary > span { color: var(--sl-primary-ink); }
+:global([data-theme="dark"]) .tools[open] summary, :global([data-theme="dark"]) .rules[open] summary { border-bottom-color: var(--sl-line); }
+:global([data-theme="dark"]) .tools p, :global([data-theme="dark"]) .rules p { color: var(--sl-sub); }
+:global([data-theme="dark"]) .scheduleEditButton { border-color: var(--sl-line); color: var(--sl-primary-ink); }
+:global([data-theme="dark"]) .scheduleDialog { color: var(--sl-ink); }
+:global([data-theme="dark"]) .scheduleHandle { background-color: var(--sl-surface-alt); }
+:global([data-theme="dark"]) .scheduleSheet h2 { color: var(--sl-ink); }
+:global([data-theme="dark"]) .scheduleSheet > header button { background-color: var(--sl-surface-alt); color: var(--sl-sub); }
+:global([data-theme="dark"]) .scheduleDateGrid label, :global([data-theme="dark"]) .scheduleZone { color: var(--sl-sub); }
+:global([data-theme="dark"]) .scheduleDateGrid input, :global([data-theme="dark"]) .scheduleZone select { border-color: var(--sl-line); color: var(--sl-ink); }
+:global([data-theme="dark"]) .scheduleCadences legend { color: var(--sl-sub); }
+:global([data-theme="dark"]) .scheduleCadences button { border-color: var(--sl-line); color: var(--sl-sub); }
+:global([data-theme="dark"]) .scheduleCadences button[aria-pressed="true"] { background-color: var(--sl-tint); color: var(--sl-primary-ink); }
+:global([data-theme="dark"]) .scheduleEditHint { color: var(--sl-sub); }
+:global([data-theme="dark"]) .scheduleError { color: var(--sl-sub); }
+:global([data-theme="dark"]) .error, :global([data-theme="dark"]) .closed { color: var(--sl-sub); background-color: var(--sl-warning-tint); }
+:global([data-theme="dark"]) .success, :global([data-theme="dark"]) .complete { color: var(--sl-sub); background-color: var(--sl-surface-alt); }
+:global([data-theme="dark"]) .footer > span { color: var(--sl-sub); }
+:global([data-theme="dark"]) .skeleton { background-color: var(--sl-tint); }
+:global([data-theme="dark"]) .errorState { color: var(--sl-sub); }
+:global([data-theme="dark"]) .errorState h1 { color: var(--sl-ink); }

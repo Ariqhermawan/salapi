@@ -4,3 +4,7 @@
 .name > span { padding: 2px 5px; border-radius: 4px; background: #eaf0ff; color: #3768ec; font-size: 9px; font-weight: 600; }
 .address { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 3px; color: #70809a; font-family: var(--font-geist-mono), monospace; font-size: 10px; line-height: 1.5; }
 .avatar { display: block; flex-shrink: 0; object-fit: cover; border-radius: 50%; }
+
+/* Dark: the Light-only colours above, redrawn with the theme's tokens (Light is unchanged). */
+:global([data-theme="dark"]) .name > span { background-color: var(--sl-tint); color: var(--sl-primary-ink); }
+:global([data-theme="dark"]) .address { color: var(--sl-sub); }

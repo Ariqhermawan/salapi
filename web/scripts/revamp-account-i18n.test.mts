@@ -174,15 +174,11 @@ for (const locale of LOCALES) {
     const appearance = render("AppearancePickerScreen", locale);
     // renderToStaticMarkup escapes the apostrophes these sentences contain.
     for (const key of ["appearance", "themeDevice", "themeDeviceSub", "themeLight", "themeDark"] as const) assert.ok(appearance.includes(c[key].replaceAll("'", "&#x27;")), key);
-    assert.equal([...appearance.matchAll(/<button[^>]*role="radio"/g)].length, 3, "Device, Light and Dark stay listed in the source's order");
-    // Light only (CLAUDE.md §2): Device and Dark are disabled and marked not available; Light is the one pick.
-    assert.match(appearance, /data-theme-option="device" disabled="" aria-disabled="true"/);
-    assert.match(appearance, /data-theme-option="dark" disabled="" aria-disabled="true"/);
-    assert.doesNotMatch(appearance, /data-theme-option="light" disabled/);
+    assert.equal([...appearance.matchAll(/<button[^>]*role="radio"/g)].length, 3, "Device, Light and Dark can all be picked");
     // Server render and hydration show the default, Light, as chosen; the kept choice follows after hydration.
     assert.match(appearance, /role="radio" aria-checked="true"[^>]*data-theme-option="light"/);
     assert.equal([...appearance.matchAll(/aria-checked="true"/g)].length, 1);
-    assert.equal(appearance.split(c.notAvailable).length - 1, 2, "Device and Dark are marked not available");
+    assert.ok(!appearance.includes(c.notAvailable), "no look is marked not available");
     const languages = render("LanguagePickerScreen", locale);
     for (const language of LOCALES) assert.ok(languages.includes(accountLanguageName(locale, language)));
     const currencies = render("CurrencyPickerScreen", locale);

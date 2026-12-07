@@ -218,7 +218,7 @@
   margin-top: 16px;
 }
 .personalVault {
-  background: white;
+  background: var(--sl-surface);
   border-radius: 19px;
   padding: 17px 16px;
   box-shadow: 0 3px 10px #18376a05;
@@ -399,7 +399,7 @@
   margin-top: 4px;
 }
 .fullExplore .exploreLink {
-  background: #fff;
+  background: var(--sl-surface);
   border: 0;
   border-radius: 17px;
   padding: 15px 10px;
@@ -504,7 +504,7 @@
   background: #2563eb;
 }
 .secondaryLink {
-  background: white;
+  background: var(--sl-surface);
   color: #2563eb;
 }
 .inlineNotice {
@@ -689,7 +689,7 @@
 }
 .tab[aria-selected="true"] {
   color: #2563eb;
-  background: white;
+  background: var(--sl-surface);
   box-shadow: 0 2px 5px #20427b0b;
 }
 .panel {
@@ -749,7 +749,7 @@
   margin-top: 6px;
 }
 .detailCard {
-  background: white;
+  background: var(--sl-surface);
   border-radius: 18px;
   padding: 17px;
   border: 1px solid #e9eef5;
@@ -932,7 +932,7 @@
 }
 .activityFilters .tab[aria-pressed="true"] {
   color: #2563eb;
-  background: white;
+  background: var(--sl-surface);
   box-shadow: 0 2px 5px #20427b0b;
 }
 .eventCopy {
@@ -2099,3 +2099,113 @@ a.vaultActivityRow:active, .receiptLink:active { opacity: 0.7; }
 @media (max-width: 350px) { .vaultNgoDirectory { margin-inline: 10px; padding-inline: 10px; } .vaultNgoCategories { gap: 4px; } .vaultNgoCategories button { padding-inline: 8px; font-size: 11px; } }
 /* Source .vault-ngos sits at the card width inside the Vault tab. */
 .prototypeVault .vaultNgoDirectory { margin-inline: 0; }
+
+/* Dark: the Light-only colours above, redrawn with the theme's tokens (Light is unchanged). */
+:global([data-theme="dark"]) .screen { color: var(--sl-ink); }
+:global([data-theme="dark"]) .disasterProgress { background-color: var(--sl-surface-alt); }
+:global([data-theme="dark"]) .disasterCauseLink { background-color: var(--sl-tint); }
+:global([data-theme="dark"]) .vaultHeader p { color: var(--sl-sub); }
+:global([data-theme="dark"]) .eyebrow { color: var(--sl-primary-ink); }
+:global([data-theme="dark"]) .testnetNote > span:not(.statusDot) { color: var(--sl-sub); }
+:global([data-theme="dark"]) .testnetNote strong { color: var(--sl-sub); }
+:global([data-theme="dark"]) .warmSection { background-color: var(--sl-surface-alt); }
+:global([data-theme="dark"]) .sectionCopy { color: var(--sl-sub); }
+:global([data-theme="dark"]) .textButton { color: var(--sl-primary-ink); }
+:global([data-theme="dark"]) .softLabel { background-color: var(--sl-tint); color: var(--sl-primary-ink); }
+:global([data-theme="dark"]) .roleLabel { color: var(--sl-sub); }
+:global([data-theme="dark"]) .vaultTitleRow p { color: var(--sl-sub); }
+:global([data-theme="dark"]) .vaultStats { border-top-color: var(--sl-line); border-bottom-color: var(--sl-line); }
+:global([data-theme="dark"]) .vaultStats dt { color: var(--sl-sub); }
+:global([data-theme="dark"]) .vaultStats small { color: var(--sl-sub); }
+:global([data-theme="dark"]) .cardAction { color: var(--sl-primary-ink); }
+:global([data-theme="dark"]) .campaignSummary { color: var(--sl-sub); }
+:global([data-theme="dark"]) .fundNote { color: var(--sl-sub); }
+:global([data-theme="dark"]) .communitySection { background-color: var(--sl-tint); }
+:global([data-theme="dark"]) .communitySection p { color: var(--sl-sub); }
+:global([data-theme="dark"]) .communitySection a { color: var(--sl-primary-ink); }
+:global([data-theme="dark"]) .communityStatus { color: var(--sl-sub); }
+:global([data-theme="dark"]) .smallMuted { color: var(--sl-sub); }
+:global([data-theme="dark"]) .exploreLink { border-bottom-color: var(--sl-line); color: var(--sl-ink); }
+:global([data-theme="dark"]) .exploreLink p { color: var(--sl-sub); }
+:global([data-theme="dark"]) .comingSoon { background-color: var(--sl-surface-alt); }
+@media (hover: hover) and (pointer: fine) { :global([data-theme="dark"]) .comingSoonLink:hover { background-color: var(--sl-surface-alt); } }
+:global([data-theme="dark"]) .comingSoon strong { color: var(--sl-sub); }
+:global([data-theme="dark"]) .comingSoon > .softLabel { background-color: var(--sl-surface-alt); color: var(--sl-sub); }
+:global([data-theme="dark"]) .emptyState p { color: var(--sl-sub); }
+:global([data-theme="dark"]) .secondaryLink { color: var(--sl-primary-ink); }
+:global([data-theme="dark"]) .inlineNotice { background-color: var(--sl-away-tint); }
+:global([data-theme="dark"]) .inlineNotice button { color: var(--sl-primary-ink); }
+:global([data-theme="dark"]) .publicHeader p { color: var(--sl-sub); }
+:global([data-theme="dark"]) .backLink { color: var(--sl-sub); }
+:global([data-theme="dark"]) .publicBadge { color: var(--sl-sub); }
+:global([data-theme="dark"]) .poolCard { background-color: var(--sl-tint); }
+:global([data-theme="dark"]) .poolCard .eyebrow { color: var(--sl-sub); }
+:global([data-theme="dark"]) .poolAmount small { color: var(--sl-sub); }
+:global([data-theme="dark"]) .poolMeta { border-top-color: var(--sl-line); color: var(--sl-sub); }
+:global([data-theme="dark"]) .amountNote { color: var(--sl-sub); }
+:global([data-theme="dark"]) .tabs { background-color: var(--sl-surface-alt); }
+:global([data-theme="dark"]) .tab { color: var(--sl-sub); }
+:global([data-theme="dark"]) .tab[aria-selected="true"] { color: var(--sl-primary-ink); }
+:global([data-theme="dark"]) .rulesSection { background-color: var(--sl-surface-alt); }
+:global([data-theme="dark"]) .rulesSection p { color: var(--sl-sub); }
+:global([data-theme="dark"]) .ruleTile strong { color: var(--sl-ink); }
+:global([data-theme="dark"]) .ruleTile span { color: var(--sl-sub); }
+:global([data-theme="dark"]) .readOnlyNotice { color: var(--sl-sub); background-color: var(--sl-tint); }
+:global([data-theme="dark"]) .readOnlyNotice a { color: var(--sl-primary-ink); }
+:global([data-theme="dark"]) .detailCard { border-color: var(--sl-line); }
+:global([data-theme="dark"]) .detailCard p { color: var(--sl-sub); }
+:global([data-theme="dark"]) .statList dt { color: var(--sl-sub); }
+:global([data-theme="dark"]) .statList dd { color: var(--sl-ink); }
+:global([data-theme="dark"]) .contributionDestination { border-top-color: var(--sl-line); }
+:global([data-theme="dark"]) .contributionDestination > span { color: var(--sl-sub); }
+:global([data-theme="dark"]) .contributionDestination strong { color: var(--sl-ink); }
+:global([data-theme="dark"]) .technicalDetails summary { color: var(--sl-sub); }
+:global([data-theme="dark"]) .technicalDetails ul, :global([data-theme="dark"]) .technicalDetails ol { color: var(--sl-sub); }
+:global([data-theme="dark"]) .technicalDetails a { color: var(--sl-primary-ink); }
+:global([data-theme="dark"]) .inputLabel { color: var(--sl-sub); }
+:global([data-theme="dark"]) .input { background-color: var(--sl-surface); border-color: var(--sl-line); color: var(--sl-ink); }
+:global([data-theme="dark"]) .proposal { background-color: var(--sl-surface); border-color: var(--sl-line); }
+:global([data-theme="dark"]) .proposalStatus { color: var(--sl-sub); background-color: var(--sl-tint); }
+:global([data-theme="dark"]) .approvalChip { background-color: var(--sl-surface-alt); color: var(--sl-sub); }
+:global([data-theme="dark"]) .approvalChip[data-approved="true"] { background-color: var(--sl-surface-alt); }
+:global([data-theme="dark"]) .receiptLink { border-color: var(--sl-line); color: var(--sl-ink); }
+:global([data-theme="dark"]) .receiptLink span { color: var(--sl-sub); }
+:global([data-theme="dark"]) .receiptHash { color: var(--sl-sub); }
+:global([data-theme="dark"]) .eventLink { border-top-color: var(--sl-line); color: var(--sl-primary-ink); }
+:global([data-theme="dark"]) .activityFilters .tab[aria-pressed="true"] { color: var(--sl-primary-ink); }
+:global([data-theme="dark"]) .eventCopy > span { color: var(--sl-sub); }
+:global([data-theme="dark"]) .errorText { background-color: var(--sl-warning-tint); }
+:global([data-theme="dark"]) .reviewCard { border-color: var(--sl-line); background-color: var(--sl-tint); }
+:global([data-theme="dark"]) .reviewCard p { color: var(--sl-sub); }
+:global([data-theme="dark"]) .previewNotice { background-color: var(--sl-warning-tint); }
+:global([data-theme="dark"]) .evidenceAppendix > summary { color: var(--sl-sub); }
+@media (hover: hover) and (pointer: fine) { :global([data-theme="dark"]) .screen a:hover { color: var(--sl-primary-ink); } }
+:global([data-theme="dark"]) .vaultsScreen .warmSection { background-color: var(--sl-surface-alt); }
+:global([data-theme="dark"]) .vaultsScreen .personalVault { border-color: var(--sl-line); }
+:global([data-theme="dark"]) .vaultsScreen .arisanVault { background-color: var(--sl-away-tint); }
+:global([data-theme="dark"]) .vaultsScreen .campaignVault { background-color: var(--sl-away-tint); border-color: var(--sl-line); }
+:global([data-theme="dark"]) .campaignOrganizer { border-bottom-color: var(--sl-line); color: var(--sl-ink); }
+:global([data-theme="dark"]) .campaignAvatar, :global([data-theme="dark"]) .campaignAvatarFallback { background-color: var(--sl-tint); border-color: var(--sl-line); }
+:global([data-theme="dark"]) .campaignOrganizer small { color: var(--sl-sub); }
+:global([data-theme="dark"]) .vaultStamp { background-color: var(--sl-tint); }
+:global([data-theme="dark"]) .campaignVault .vaultStamp { background-color: var(--sl-tint); }
+:global([data-theme="dark"]) .vaultsScreen .softLabel { background-color: var(--sl-tint); }
+:global([data-theme="dark"]) .vaultsScreen .vaultStats { border-top-color: var(--sl-line); }
+:global([data-theme="dark"]) .vaultsScreen .vaultStats > div + div { border-left-color: var(--sl-line); }
+:global([data-theme="dark"]) .vaultsScreen .campaignSummary strong { color: var(--sl-ink); }
+:global([data-theme="dark"]) .vaultsScreen .campaignSummary .softLabel { color: var(--sl-sub); background-color: var(--sl-tint); }
+:global([data-theme="dark"]) .proofNote { color: var(--sl-sub); }
+:global([data-theme="dark"]) .vaultsScreen .exploreLink + .exploreLink { border-left-color: var(--sl-line); }
+:global([data-theme="dark"]) .vaultsScreen .comingSoon { background-color: var(--sl-surface-alt); }
+:global([data-theme="dark"]) .vaultsScreen .comingSoon > .softLabel { color: var(--sl-sub); }
+:global([data-theme="dark"]) .vaultsScreen .footer { border-top-color: var(--sl-line); }
+:global([data-theme="dark"]) .vaultTabs { border-color: var(--sl-line); background-color: var(--sl-tint); }
+:global([data-theme="dark"]) .vaultTabs button { color: var(--sl-sub); }
+:global([data-theme="dark"]) .resourceLink { border-top-color: var(--sl-line); color: var(--sl-ink); }
+:global([data-theme="dark"]) .resourceLink p { color: var(--sl-sub); }
+:global([data-theme="dark"]) .vaultsScreen .vaultDiscovery .exploreLink { border-color: var(--sl-line); }
+:global([data-theme="dark"]) .disasterHero p { color: var(--sl-sub); }
+:global([data-theme="dark"]) .vaultSteps li::before { border-color: var(--sl-line); background-color: var(--sl-away-tint); color: var(--sl-sub); }
+:global([data-theme="dark"]) .disasterScreen .vaultSteps p { color: var(--sl-sub); }
+:global([data-theme="dark"]) .disasterScreen .pauseNote { border-top-color: var(--sl-line); color: var(--sl-sub); }
+:global([data-theme="dark"]) .disasterScreen .footer { border-top-color: var(--sl-line); }
