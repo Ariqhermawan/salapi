@@ -80,6 +80,7 @@ function setup(locale: Locale = "en", preview = false, configured = true, props?
       if (name === "@/lib/i18n/home-entry") return { entryCopy };
       if (name === "@/lib/entry-toast") return { showToast: (text: string) => calls.toasts.push(text) };
       if (name === "@/lib/ui/useGoBack") return { useGoBack: (fallback: string) => { calls.backFallbacks.push(fallback); return () => { calls.backs++; }; } };
+      if (name === "@/lib/analytics") return { track() {}, trackOnce() {}, trackExpected() {}, expectConversion() {}, donationParams: () => ({}) };
       if (name === "@/components/I18nProvider") return { useT: () => ({ locale }) };
       if (name.endsWith(".module.css")) return { __esModule: true, default: new Proxy({}, { get: (_, key) => key }) };
       if (instantTapStub(name)) return instantTapStub(name);

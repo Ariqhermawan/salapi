@@ -80,7 +80,7 @@ test("Organizer shows verified public history in the prototype layout", async ({
       { id: "001", causeId: "5", by: "Anonymous", stars: 5, text: "Clear receipts", stage: 1, createdAt: "2026-11-28T00:00:00Z" },
     ] },
   } }));
-  await page.route("**/api/public/campaigns?before=0", route => route.fulfill({ json: { ok: true, now,
+  await page.route(/\/api\/public\/campaigns\?creator=G[A-Z2-7]{55}$/, route => route.fulfill({ json: { ok: true, now,
     campaigns: [{ id: "12", title: "Older Testnet cause", state: "Closed", total: "20000000", approvals: [], proofHash: null,
       config: { creator, funding_deadline: "0", review_deadline: "0" } }],
   } }));
@@ -184,7 +184,7 @@ test("a V2-only organizer profile keeps its report action", async ({ page }) => 
     handle: "readers_club", rating: null,
     profile: { partial: false, now, causes: [{ ...base, id: "9", version: "v2", title: "A library for new readers" }], reviews: [] },
   } }));
-  await page.route("**/api/public/campaigns?before=0", route => route.fulfill({ json: { ok: true, now, campaigns: [] } }));
+  await page.route(/\/api\/public\/campaigns\?creator=G[A-Z2-7]{55}$/, route => route.fulfill({ json: { ok: true, now, campaigns: [] } }));
   await harness(page, "?surface=organizer");
   const identity = page.getByRole("region", { name: "Organizer profile" });
   await expect(identity.getByRole("button", { name: "Report this organizer" })).toBeVisible();

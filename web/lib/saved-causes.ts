@@ -36,3 +36,47 @@ export function readLegacySavedCauses(storage: ReadStorage | null): string[] {
     return raw ? savedCauseIds(JSON.parse(raw), MAX_SAVED_CAUSE_IMPORT) : [];
   } catch { return []; }
 }
+
+/** At most this many earlier causes of one deployment are read by id for Saved (one batched read each). */
+export const MAX_EARLIER_SAVED_PER_DEPLOYMENT = 20;
+export type EarlierSavedCauseIds = { v1: string[]; v2: string[] };
+
+/**
+ * The saved causes that are earlier causes (owner request, 7 Dec 2026): Cause v1 (a bare id) and Cause v2 (`v2-N`), by
+ * campaign id, newest saved first, at most 20 of each. Once the USDC catalog is the main list, Saved reads just these by
+ * id instead of the whole Cause v1 and v2 catalogs, so a saved earlier cause keeps its full card and its page (history,
+ * refunds and receipts stay reachable). A USDC (`v3-N`) id and anything malformed are not earlier causes.
+ */
+export function earlierSavedCauseIds(value: unknown): EarlierSavedCauseIds {
+  const ids: EarlierSavedCauseIds = { v1: [], v2: [] };
+  for (const id of savedCauseIds(value)) {
+    const parsed = parseCauseRouteId(id);
+    const list = !parsed ? null : "bare" in parsed ? ids.v1 : parsed.key === "v2" ? ids.v2 : null;
+    const campaignId = parsed && ("bare" in parsed ? parsed.bare : parsed.id).toString();
+    if (list && campaignId && campaignId !== "0" && !list.includes(campaignId) && list.length < MAX_EARLIER_SAVED_PER_DEPLOYMENT)
+      list.push(campaignId);
+  }
+  return ids;
+}
+
+/** The `ids` query of `/api/public/earlier-causes`: `12,v2-5` (a bare id is Cause v1, as Saved stores it). */
+export function earlierCauseIdsQuery({ v1, v2 }: EarlierSavedCauseIds): string {
+  return [...v1, ...v2.map(id => `v2-${id}`)].join(",");
+}
+
+/** Parse that query strictly: only Cause v1 and v2 ids, no repeats, 1 to 20 of each; anything else is null. */
+export function parseEarlierCauseIdsQuery(value: unknown): EarlierSavedCauseIds | null {
+  if (typeof value !== "string" || !value || value.length > 1_000) return null;
+  const parts = value.split(",");
+  const ids: EarlierSavedCauseIds = { v1: [], v2: [] };
+  for (const part of parts) {
+    const parsed = parseCauseRouteId(part);
+    if (!parsed || "bare" in parsed && part !== parsed.bare.toString() || !("bare" in parsed) && (parsed.key !== "v2" || part !== `v2-${parsed.id}`))
+      return null;
+    const list = "bare" in parsed ? ids.v1 : ids.v2;
+    const campaignId = ("bare" in parsed ? parsed.bare : parsed.id).toString();
+    if (campaignId === "0" || list.includes(campaignId) || list.length >= MAX_EARLIER_SAVED_PER_DEPLOYMENT) return null;
+    list.push(campaignId);
+  }
+  return ids;
+}

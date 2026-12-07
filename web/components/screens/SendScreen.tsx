@@ -33,6 +33,7 @@ import { RiCheckLine, RiExternalLinkLine } from "@remixicon/react";
 import { walletCopy } from "@/lib/i18n/wallet-parity";
 import { useOwnAccountPhoto } from "@/lib/ui/useOwnAccountPhoto";
 import { formatXlmDisplay } from "@/lib/format-stroops-display";
+import { track } from "@/lib/analytics";
 import { takeKept, useAddMoney } from "@/lib/ui/come-back";
 import AmountCard, { Equivalent } from "@/components/wallet/AmountCard";
 import { SendingDots, SendingMark, sendingStyles } from "@/components/wallet/SendingMark";
@@ -488,6 +489,8 @@ export default function SendScreen({ initialTo, harnessBalance = null, sendAsset
         // The XLM screen confirms as before; a USDC review names its asset, and the server refuses any other ([C9]).
         const r = recipient.asset === "USDC" ? await confirmUsernameSend(recipient.intentId, "USDC").finally(invalidateMoneyReads) : await confirmUsernameSend(recipient.intentId).finally(invalidateMoneyReads);
         if (r.ok) {
+          // Confirmed on Stellar. No amount, asset or recipient is sent (lib/analytics).
+          track("send");
           clearUnresolved();
           rememberRecentSendRecipient(mine, recipient.username, recipient.address);
           if (mine) setRecentRecipients(current => [recipient.username, ...current.filter(handle => handle !== recipient.username)].slice(0, 5));
