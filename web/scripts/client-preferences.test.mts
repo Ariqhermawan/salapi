@@ -9,6 +9,7 @@ import ts from "typescript";
 import { CURRENCY, localAmount, formatUsdc } from "../lib/ui/currency.ts";
 import { requireWalletState } from "../lib/wallet-state.ts";
 import { arisanAvailability } from "../lib/arisan-availability.ts";
+import { instantTapStub } from "./instant-taps-stubs.mts";
 
 type Element = { type: unknown; props: Record<string, unknown> };
 type Fn = (...args: unknown[]) => unknown;
@@ -175,6 +176,7 @@ function setup(module: keyof typeof files, options: Options = {}) {
         topUpSandbox() { calls.topUp++; return options.topUp?.() ?? Promise.resolve({ note: "Isolated sandbox result" }); },
       };
       if (name === "@/lib/arisan-availability") return arisanAvailability(!(options.preview ?? false));
+      if (instantTapStub(name)) return instantTapStub(name);
       throw new Error(`Unexpected dependency: ${name}`);
     },
   };

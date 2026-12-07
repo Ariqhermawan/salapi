@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState, useTransition, type ReactNode
 import Link from "next/link";
 import { RiArrowLeftSLine, RiArrowRightSLine, RiAtLine, RiShieldCheckLine, RiUserAddLine, RiWallet3Line } from "@remixicon/react";
 import { accountDetails } from "@/app/account-details-actions";
-import type { AccountDetails } from "@/lib/account-details";
+import type { AccountDetails, AccountDetailsResult } from "@/lib/account-details";
 import { accountDetailsCopy } from "@/lib/i18n/account-details";
 import { accountParityCopy } from "@/lib/i18n/account-parity";
 import { signupSourceCopy } from "@/lib/i18n/signup-source";
@@ -23,7 +23,11 @@ function DetailRow({ icon, title, value, href }: { icon: ReactNode; title: strin
   return href ? <Link href={href} className={styles.navRow}>{body}</Link> : <div className={styles.navRow}>{body}</div>;
 }
 
-export default function AccountDetailsScreen({ signup }: { signup?: AccountSignup } = {}) {
+export default function AccountDetailsScreen({ signup, initialDetails }: {
+  signup?: AccountSignup;
+  /** The page's own server read of the same details, started while it rendered; used once, for the owner it names. */
+  initialDetails?: Promise<AccountDetailsResult | null>;
+} = {}) {
   const { locale } = useT();
   const c = accountDetailsCopy(locale);
   const p = accountParityCopy(locale);
@@ -34,13 +38,18 @@ export default function AccountDetailsScreen({ signup }: { signup?: AccountSignu
   const version = useRef(0);
   const [, start] = useTransition();
   const [state, setState] = useState<{ account: AccountDetails | null; error: boolean }>({ account: null, error: false });
+  const initial = useRef(initialDetails ?? null);
   const load = useCallback(async () => {
     const expectedOwner = owner.current;
     const request = ++version.current;
     setState({ account: null, error: false });
     if (!expectedOwner) return;
     try {
-      const result = await accountDetails(expectedOwner);
+      // The server's answer is taken only when it is for this owner and succeeded; otherwise the Server Action reads.
+      const early = initial.current; initial.current = null;
+      // A promise a Server Component passes as a prop arrives as React's own thenable, whose then() returns nothing: Promise.resolve adopts it into a real Promise before it is chained.
+      const ready = early ? await Promise.resolve(early).catch(() => null) : null;
+      const result = ready?.ok && ready.account.ownerId === expectedOwner ? ready : await accountDetails(expectedOwner);
       if (version.current !== request || owner.current !== expectedOwner) return;
       setState(result.ok && result.account.ownerId === expectedOwner
         ? { account: result.account, error: false } : { account: null, error: true });

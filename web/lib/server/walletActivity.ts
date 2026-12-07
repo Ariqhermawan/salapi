@@ -15,6 +15,7 @@ import { usdcForUser } from "./usdcRollout";
 import { currentVaultKey } from "./vaultDeployments";
 import { viewerRolloutPhase } from "./vaultViewer";
 import { normalizeMuxedContractActivity } from "./walletActivityMuxed";
+import { cachedRead, READ_TTL } from "./shortReadCache";
 import { isWalletActivityCursor, normalizeWalletActivity, normalizeWalletActivityFee, parseWalletActivityDetailId, WALLET_ACTIVITY_PAGE_SIZE, type WalletActivityItem, type WalletActivityPageResult, type WalletActivityResult } from "../wallet-activity";
 
 const HORIZON_ACTIVITY = "https://horizon-testnet.stellar.org";
@@ -146,7 +147,8 @@ async function readWalletActivityDetail(address: string, detail: NonNullable<Ret
  * do not reuse currentWalletPublicKey's error-to-null behavior: an auth/DB outage
  * must not masquerade as a successfully loaded empty transaction list.
  */
-export async function currentWalletActivity(cursor: unknown = null, detail?: NonNullable<ReturnType<typeof parseWalletActivityDetailId>>): Promise<WalletActivityResult> {
+export async function currentWalletActivity(cursor: unknown = null, detail?: NonNullable<ReturnType<typeof parseWalletActivityDetailId>>,
+  display?: { fresh: boolean }): Promise<WalletActivityResult> {
   if (isLocalPreview) return { ok: false, ownerId: null, address: null, code: "local-preview", error: "Local preview cannot load actual wallet history." };
   if (cursor !== null && cursor !== undefined && !isWalletActivityCursor(cursor)) return { ok: false, ownerId: null, address: null, code: "invalid-cursor", error: "Invalid history page. Refresh your activity." };
   if (!supabaseConfigured()) return unauthenticated();
@@ -164,6 +166,27 @@ export async function currentWalletActivity(cursor: unknown = null, detail?: Non
     userId = user.id;
   } catch (error) { return isAuthSessionMissingError(error) ? unauthenticated() : sessionUnavailable(); }
   if (!supabaseAdminConfigured()) return sessionUnavailable(userId);
+  // `display` is the private Activity GET's only (app/api/account/activity): a loaded page for this verified account is
+  // kept a few seconds (lib/server/shortReadCache.ts), so Activity and Notifications opened one after the other share
+  // one read; `fresh` (sent once after the user's own write) reads again. A failure is never kept.
+  if (display && !detail) {
+    const verifiedOwner = userId;
+    return cachedRead(`activity:${verifiedOwner}:${typeof cursor === "string" ? cursor : ""}`, READ_TTL.activity, async () => {
+      const result = await ownedActivity(verifiedOwner, cursor, detail);
+      if (!result.ok) throw new KeptFailure(result);
+      return result;
+    }, { fresh: display.fresh }).catch((error: unknown) => error instanceof KeptFailure ? error.result : sessionUnavailable(verifiedOwner));
+  }
+  return ownedActivity(userId, cursor, detail);
+}
+
+/** A failed read's answer, carried past the short cache so it is returned but never kept. */
+class KeptFailure extends Error {
+  constructor(readonly result: WalletActivityResult) { super("Activity unavailable"); }
+}
+
+/** The verified account's saved wallet and its history page, with every label the rows need. */
+async function ownedActivity(userId: string, cursor: unknown, detail?: NonNullable<ReturnType<typeof parseWalletActivityDetailId>>): Promise<WalletActivityResult> {
   try {
     const { data, error } = await createSupabaseAdmin().from("wallets").select("public_key").eq("user_id", userId).maybeSingle();
     if (error) return sessionUnavailable(userId);

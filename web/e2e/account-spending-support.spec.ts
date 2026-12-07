@@ -24,6 +24,8 @@ const sources = {
   "@/lib/market-prices": compile("lib/market-prices.ts"),
   "@/lib/campaign-support": compile("lib/campaign-support.ts"),
   "@/lib/ui/useOwnedAccountRead": compile("lib/ui/useOwnedAccountRead.ts"),
+  // The real stale-while-revalidate cache: an account swap and a sign-out must clear it (asserted below).
+  "@/lib/ui/private-cache": compile("lib/ui/private-cache.ts"),
   // AvailableWalletBalance's USDC mode (USDC Send) formats exact dollars and parses the USDC line; the XLM render here
   // never calls them, but the component imports them. Their own runtime imports use relative paths.
   "@/lib/usdc-money": compile("lib/usdc-money.ts"),
@@ -117,6 +119,23 @@ test("account swap and logout discard both private balance and donation badges, 
   await expect(page.getByTestId("campaign-donated-badge")).toHaveCount(0);
   await expect(page.getByTestId("available-wallet-balance")).toHaveCount(0);
   await expect(page.getByTestId("support-state")).toHaveText("guest");
+  // The first owner signs in again: nothing kept from before the sign-out is drawn (lib/ui/private-cache.ts was
+  // cleared), so both reads wait for their own fresh answers.
+  await page.evaluate(id => (window as unknown as { fixture: { auth(id: string | null): void } }).fixture.auth(id), owner);
+  await expect.poll(() => page.evaluate(() => (window as unknown as { fixture: { reads: unknown[] } }).fixture.reads.length)).toBe(6);
+  await expect(page.getByTestId("support-state")).toHaveText("loading");
+  await expect(page.getByTestId("campaign-donated-badge")).toHaveCount(0);
+  await expect(page.getByTestId("available-wallet-balance")).not.toContainText("99.1234567");
+});
+
+test("a return visit for the same owner shows the kept balance and badge at once, then reads them again", async ({ page }) => {
+  await mount(page); await answerInitial(page);
+  await expect(page.getByTestId("campaign-donated-badge")).toBeVisible();
+  // Unmount and mount again for the same owner (an in-app tap back): the kept answers draw before any response.
+  await page.evaluate(() => { const f = (window as unknown as { fixture: { path: string | null; render(): void } }).fixture; const path = f.path; f.path = null; f.render(); f.path = path; f.render(); });
+  await expect.poll(() => page.evaluate(() => (window as unknown as { fixture: { reads: unknown[] } }).fixture.reads.length)).toBeGreaterThanOrEqual(3);
+  await expect(page.getByTestId("support-state")).toHaveText("ready");
+  await expect(page.getByTestId("campaign-donated-badge")).toHaveCount(1);
 });
 
 test("cookie owner mismatch and a changed catalog query cannot carry a previous user's donation mark", async ({ page }) => {

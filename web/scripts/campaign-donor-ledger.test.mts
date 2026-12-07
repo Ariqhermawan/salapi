@@ -36,7 +36,8 @@ function fixture(options: FixtureOptions = {}) {
     args, source: options.operationSource });
   const builder = new sdk.TransactionBuilder(new sdk.Account(options.source ?? wallet, "1"), { fee: "100", networkPassphrase: options.sourceNetwork ?? sdk.Networks.TESTNET }).addOperation(operation);
   if (options.extraOperation) builder.addOperation(new sdk.Contract(c).call("clock"));
-  const inner = builder.setTimeout(30).build(); inner.sign(pair);
+  // A fixed bound (not setTimeout), so every fixture() call for the same options gives the same hash whatever the clock says.
+  const inner = builder.setTimeout(sdk.TimeoutInfinite).build(); inner.sign(pair);
   const outer = options.feeBump ? sdk.TransactionBuilder.buildFeeBumpTransaction(otherPair, "200", inner, sdk.Networks.TESTNET) : inner;
   if (options.feeBump) outer.sign(otherPair);
   const event = new sdk.xdr.ContractEvent({ ext: sdk.xdr.ExtensionPoint.v0(), contractId: sdk.xdr.ContractId.fromXdrObject(sdk.StrKey.decodeContract(options.eventContract ?? c)),
@@ -366,9 +367,7 @@ test("metadata coverage is exact only when all recorded amounts reconcile with c
 test("incomplete bounded scans and corrupt donor records never become an exact public count", async () => {
   const rows = Array.from({ length: 5000 }, (_, index) => ({ ...defaultRow(), id: 5000 - index, transaction_hash: (5000 - index).toString(16).padStart(64, "0") }));
   const result = await harness({ rows }).readCampaignDonorSummary("1", String(5000n * 10_000_001n)); assert.ok(!result.ok); assert.equal(result.code, "unavailable");
-  // The last case is one transaction recorded twice. Both rows come from one receipt: fixture() builds a fresh envelope
-  // (setTimeout(30)), so two calls that straddle a second boundary would give two different hashes, two valid rows and
-  // a flaky pass of the summary.
+  // The last case is one transaction recorded twice: both rows are the same receipt.
   const twice = defaultRow();
   for (const rows of [[{ ...defaultRow(), campaign_id: "2" }], [{ ...defaultRow(), amount_stroops: "01" }],
     [{ ...twice, id: 2 }, twice]]) {

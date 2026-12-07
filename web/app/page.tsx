@@ -11,6 +11,8 @@ import {
 } from "@/lib/home-campaigns";
 import { isLocalPreview } from "@/lib/local-preview";
 import { whenScreenSettled } from "@/lib/ui/screen-settled";
+import { knownOwner, PRIVATE_KEYS, readCached, revalidateCached } from "@/lib/ui/private-cache";
+import { privateCacheOwner, warmPrivateReads } from "@/lib/ui/private-read";
 import { useAccountPhoto } from "@/components/useAccountPhoto";
 import { useUsdcSignInOffer } from "@/components/UsdcSignInOffer";
 import { supabaseConfigured } from "@/lib/supabase/env";
@@ -21,38 +23,59 @@ export default function Home() {
   return <LiveHome />;
 }
 
+type HomeWalletOverview = Awaited<ReturnType<typeof homeWalletOverview>>;
+type HomeCatalogState = HomeCauseCatalog & { status: "loading" | "ready" | "unavailable"; listed?: HomeListedCauses };
+/** Home's public sections as last drawn in this tab (the same for every visitor): a return to Home shows them at once
+ *  and reads them again behind. Kept in memory only, never storage. */
+const lastPublic: { catalog: HomeCatalogState | null; recent: { catalog: HomeCauseCatalog; donations: HomeRecentDonations } | null;
+  vault: HomeVaultFigure | null } = { catalog: null, recent: null, vault: null };
+/** The wallet card's last verified answer for this tab's account (lib/ui/private-cache.ts), or null. */
+function keptWallet(owner: string | null) {
+  const kept = readCached<HomeWalletOverview>(owner, PRIVATE_KEYS.homeWallet)?.value;
+  if (!kept || kept.ownerId !== owner) return null;
+  try { return { wallet: requireWalletState(kept.wallet), handle: kept.handle }; } catch { return null; }
+}
+
 function LiveHome() {
   const photo = useAccountPhoto();
   const guest = photo.code === "unauthenticated" || (!supabaseConfigured() && photo.status === "ready" && !photo.profile);
-  const [wallet, setWallet] = useState<PrototypeHomeLiveData["wallet"]>(null);
-  const [handle, setHandle] = useState<string | null>(null);
+  const [initialWallet] = useState(() => keptWallet(knownOwner()));
+  const [wallet, setWallet] = useState<PrototypeHomeLiveData["wallet"]>(initialWallet?.wallet ?? null);
+  const [handle, setHandle] = useState<string | null>(initialWallet?.handle ?? null);
   // [C25] Decided on the server by the root layout, so the guest pill's first render is already right.
   const usdcSignInGrant = useUsdcSignInOffer();
   const [walletError, setWalletError] = useState("");
-  const [vaultFigure, setVaultFigure] = useState<HomeVaultFigure | null>(null);
-  const [vaultLoading, setVaultLoading] = useState(true);
-  const [catalog, setCatalog] = useState<HomeCauseCatalog & { status: "loading" | "ready" | "unavailable"; listed?: HomeListedCauses }>({
-    status: "loading", causes: [], now: "0",
-  });
+  const [vaultFigure, setVaultFigure] = useState<HomeVaultFigure | null>(lastPublic.vault);
+  const [vaultLoading, setVaultLoading] = useState(!lastPublic.vault);
+  const [catalog, setCatalog] = useState<HomeCatalogState>(lastPublic.catalog ?? { status: "loading", causes: [], now: "0" });
   // The LIVE strip's donations, kept with the catalog they were read for, so a reloaded catalog never shows old ones.
-  const [recent, setRecent] = useState<{ catalog: HomeCauseCatalog; donations: HomeRecentDonations } | null>(null);
+  const [recent, setRecent] = useState<{ catalog: HomeCauseCatalog; donations: HomeRecentDonations } | null>(lastPublic.recent);
   const walletRequest = useRef(0);
   const vaultRequest = useRef<AbortController | null>(null);
   const catalogRequest = useRef<AbortController | null>(null);
 
   // Each section reads on its own and fills when its read finishes: the wallet card (one Server Action for balance and
   // @username), the cause picks and the Vault tile (public GETs). None waits for another.
+  // Stale-while-revalidate: the card this tab last read for this account shows at once (never after a money write,
+  // which drops it), and the read always runs behind it and replaces it.
   const loadWallet = useCallback(async () => {
     const request = ++walletRequest.current;
     setWalletError("");
+    const owner = await privateCacheOwner().catch(() => null);
+    if (request !== walletRequest.current) return;
+    const kept = keptWallet(owner);
+    if (kept) { setHandle(kept.handle); setWallet(kept.wallet); }
     try {
-      const { wallet: state, handle: name } = await homeWalletOverview();
+      const { wallet: state, handle: name } = owner
+        ? await revalidateCached(owner, PRIVATE_KEYS.homeWallet, fresh => homeWalletOverview(fresh),
+          value => value.ownerId === owner && !("ok" in value.wallet && value.wallet.ok === false))
+        : await homeWalletOverview();
       if (request !== walletRequest.current) return;
       setHandle(name);
       try { setWallet(requireWalletState(state)); }
-      catch { setWalletError("Your wallet balance is unavailable."); }
+      catch { if (!kept) setWalletError("Your wallet balance is unavailable."); }
     } catch {
-      if (request !== walletRequest.current) return;
+      if (request !== walletRequest.current || kept) return;
       setHandle(null);
       setWalletError("Your wallet balance is unavailable.");
     }
@@ -62,16 +85,24 @@ function LiveHome() {
     catalogRequest.current?.abort();
     const request = new AbortController();
     catalogRequest.current = request;
-    setCatalog({ status: "loading", causes: [], now: "0" });
+    // A catalog already drawn in this tab stays while it is read again.
+    setCatalog(current => current.status === "ready" ? current : { status: "loading", causes: [], now: "0" });
     try {
       const result = await readPublicHomeCauses(request.signal);
       // No cause is open for donations: ask the Causes catalog whether any cause is listed at all, so Home says
       // "none open right now" rather than "no causes yet" while causes wait for proof or payout.
       const listed: HomeListedCauses = result.causes.length > 0 || openHomeCauses(result).length > 0 ? true
         : await readHomeListedCauses(request.signal).catch(() => null);
-      if (!request.signal.aborted) setCatalog({ status: "ready", ...result, listed });
+      if (!request.signal.aborted) {
+        const next = { status: "ready" as const, ...result, listed };
+        // The same answer keeps the drawn catalog (and the strip read for it); a changed one replaces both.
+        const drawn = lastPublic.catalog;
+        const same = drawn?.status === "ready" && JSON.stringify(drawn) === JSON.stringify(next);
+        if (!same) lastPublic.catalog = next;
+        setCatalog(current => same && current === drawn ? current : next);
+      }
     } catch {
-      if (!request.signal.aborted) setCatalog({ status: "unavailable", causes: [], now: "0" });
+      if (!request.signal.aborted) setCatalog(current => current.status === "ready" ? current : { status: "unavailable", causes: [], now: "0" });
     }
   }, []);
 
@@ -79,12 +110,12 @@ function LiveHome() {
     vaultRequest.current?.abort();
     const request = new AbortController();
     vaultRequest.current = request;
-    setVaultLoading(true);
+    if (!lastPublic.vault) setVaultLoading(true);
     try {
       const figure = await readHomeVaultBalance(request.signal);
-      if (!request.signal.aborted) setVaultFigure(figure);
+      if (!request.signal.aborted) { lastPublic.vault = figure; setVaultFigure(figure); }
     } catch {
-      if (!request.signal.aborted) setVaultFigure(null);
+      if (!request.signal.aborted && !lastPublic.vault) setVaultFigure(null);
     } finally {
       if (!request.signal.aborted) setVaultLoading(false);
     }
@@ -100,21 +131,29 @@ function LiveHome() {
     };
   }, [loadWallet, loadCatalog, loadVault]);
 
-  // The LIVE strip is optional and reads last: only once the picks are drawn and the screen has settled (no section
-  // loading, no response for a second, the browser idle), so it never delays Home's own data. A failed read leaves
-  // the strip out, as the prototype does with no donations.
+  // The LIVE strip reads as soon as the picks are known: a public GET, so it runs beside the wallet card's Server Action
+  // instead of after it. A failed read leaves the strip out, as the prototype does with no donations.
   useEffect(() => {
     if (catalog.status !== "ready") return;
     const open = openHomeCauses(catalog);
     if (!open.length) return;
     const request = new AbortController();
-    const cancel = whenScreenSettled(() => {
-      readHomeRecentDonations(open, request.signal)
-        .then(donations => { if (!request.signal.aborted) setRecent({ catalog, donations }); })
-        .catch(() => { /* No strip. */ });
-    });
-    return () => { cancel(); request.abort(); };
+    readHomeRecentDonations(open, request.signal)
+      .then(donations => {
+        if (request.signal.aborted) return;
+        lastPublic.recent = { catalog, donations };
+        setRecent({ catalog, donations });
+      })
+      .catch(() => { /* No strip. */ });
+    return () => { request.abort(); };
   }, [catalog]);
+
+  // Once Home has settled, the first tap on Activity, Send or Receive is warmed: their private reads run now, in the
+  // background, as plain GETs (never the Server Action queue). A guest reads nothing.
+  useEffect(() => {
+    if (guest || photo.status !== "ready" || !photo.profile) return;
+    return whenScreenSettled(() => { void warmPrivateReads().catch(() => {}); });
+  }, [guest, photo.status, photo.profile]);
 
   return <PrototypeHomeScreen liveData={{
     guest,

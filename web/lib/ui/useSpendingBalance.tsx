@@ -30,8 +30,9 @@ export function spendingUsdc(response: SpendingResponse | null | undefined): Usd
  * The same read carries the USDC line (`spendingUsdc`); XLM stays the network-fee balance of every flow.
  * `harness` is the dev/CI E2E balance (lib/server/e2eHarness `harnessSpendingBalance`); routes pass null in production.
  */
-export function useSpendingBalance(path: string | null = "/api/account/spending", harness: AvailableBalance | null = null) {
-  const live = useOwnedAccountRead(harness ? null : path, validSpendingResponse);
+export function useSpendingBalance(path: string | null = "/api/account/spending", harness: AvailableBalance | null = null,
+  initial: Promise<unknown> | null = null) {
+  const live = useOwnedAccountRead(harness ? null : path, validSpendingResponse, initial);
   if (harness && path) return { status: "ready" as const, value: { ok: true as const, ownerId: "e2e-harness", balance: harness }, refresh: live.refresh };
   return live;
 }

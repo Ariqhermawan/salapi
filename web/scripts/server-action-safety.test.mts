@@ -19,6 +19,7 @@ import * as stellarResultCodes from "../lib/stellar-result-codes.ts";
 import * as usdcSpend from "../lib/usdc-spend-check.ts";
 import * as sendAsset from "../lib/send-asset.ts";
 import { confirmationIntentDigest } from "../lib/confirmation-intent.ts";
+import { instantTapStub } from "./instant-taps-stubs.mts";
 
 type Result = { ok: boolean; error?: string; hash?: string; pending?: boolean; value?: unknown; amountStroops?: string; recipient?: string; feeStroops?: string; link?: string; notificationSaved?: boolean; code?: string; reason?: string; spendableStroops?: string | null; reserveStroops?: string | null; limitStroops?: string | null; asset?: string; amountUnits?: string; availableUnits?: string; intentId?: string; tipId?: string | null };
 type Signer = { publicKey: string; secret: string; demo: boolean };
@@ -43,7 +44,7 @@ function moduleFrom<T>(code: string, dependencies: Record<string, unknown>, glob
     fetch: () => { throw new Error("No external request is authorized"); },
     require: (name: string) => {
       if (name === "@/components/AvailableWalletBalance") return { default: () => null };
-      if (!(name in dependencies)) throw new Error(`Unstubbed dependency: ${name}`);
+      if (instantTapStub(name, key => dependencies[key])) return instantTapStub(name, key => dependencies[key]); if (!(name in dependencies)) throw new Error(`Unstubbed dependency: ${name}`);
       return dependencies[name];
     }, ...globals });
   return sandboxModule.exports;

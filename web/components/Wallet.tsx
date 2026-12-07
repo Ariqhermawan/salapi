@@ -10,6 +10,7 @@ import { CURRENCY, localAmount, formatUsdc } from "@/lib/ui/currency";
 import { isLocalPreview } from "@/lib/local-preview";
 import MarketValue from "@/components/MarketValue";
 import { arisanHref } from "@/lib/arisan-availability";
+import { invalidateMoneyReads } from "@/lib/ui/private-cache";
 
 export default function Wallet() {
   const { t, currency } = useT();
@@ -67,7 +68,7 @@ export default function Wallet() {
           onClick={() =>
             start(async () => {
               try {
-                const r = await topUpSandbox();
+                const r = await topUpSandbox().finally(invalidateMoneyReads);
                 setNote(r.note);
                 await refresh();
               } catch {

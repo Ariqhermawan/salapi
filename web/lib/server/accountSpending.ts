@@ -3,6 +3,7 @@ import { availableBalanceFromHorizon } from "@/lib/available-balance";
 import type { UsdcSpendingBalance } from "@/lib/usdc-spend-check";
 import { readAccountWallet } from "./accountWallet";
 import { testnetUsdcBalance, type TestnetAccount } from "./usdcWallet";
+import { cachedRead, READ_TTL } from "./shortReadCache";
 
 /** The Circle USDC line from the same Horizon account JSON, or null when it cannot be read (it never fails the XLM read). */
 function usdcFromAccount(account: unknown): UsdcSpendingBalance | null {
@@ -23,7 +24,10 @@ function usdcFromAccount(account: unknown): UsdcSpendingBalance | null {
  * "could not be confirmed" (usdcBalanceUnavailableResult). The XLM part and its failures are exactly what
  * `readAccountSpending` gave.
  */
-export async function readAccountBalances(expectedAddress?: string) {
+/** `display` is the private spending GET's only (app/api/account/spending): it reads the account and the latest ledger
+ *  through the server's few-second copy (lib/server/shortReadCache.ts), the account never when `fresh`. Every money
+ *  flow calls this without it and reads Horizon directly, as before. */
+export async function readAccountBalances(expectedAddress?: string, display?: { fresh: boolean }) {
   const owner = await readAccountWallet();
   if (!owner.ok) return owner;
   if (expectedAddress && owner.address !== expectedAddress)
@@ -36,7 +40,10 @@ export async function readAccountBalances(expectedAddress?: string) {
       if (!response.ok) throw Error("Balance unavailable");
       return response.json();
     };
-    const [account, ledgers] = await Promise.all([read(`accounts/${owner.address}`), read("ledgers?order=desc&limit=1")]);
+    const [account, ledgers] = await Promise.all(display ? [
+      cachedRead(`horizon-account:${owner.address}`, READ_TTL.account, () => read(`accounts/${owner.address}`), { fresh: display.fresh }),
+      cachedRead("horizon-ledger:latest", READ_TTL.ledger, () => read("ledgers?order=desc&limit=1")),
+    ] : [read(`accounts/${owner.address}`), read("ledgers?order=desc&limit=1")]);
     const balance = availableBalanceFromHorizon(account, ledgers?._embedded?.records?.[0], owner.address);
     if (!balance) throw Error("Invalid balance");
     const usdc = usdcFromAccount(account);

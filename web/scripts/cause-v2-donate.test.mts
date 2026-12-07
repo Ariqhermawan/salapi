@@ -161,7 +161,8 @@ test("Donate checks the spendable balance (amount, then amount plus network fee)
 
 test("the Donate amount step names the limit or the reserve, and a balance rejection at Review is not shown as a receipt", () => {
   const screen = source("../components/screens/CauseV2DonationScreen.tsx");
-  assert.match(screen, /useSpendingBalance\(step === "success" \? null : "\/api\/account\/spending", harnessBalance\)/);
+  // The route's server-started read stands in for the first fetch only (perf round 4).
+  assert.match(screen, /useSpendingBalance\(step === "success" \? null : "\/api\/account\/spending", harnessBalance, initialReads\?\.spending \?\? null\)/);
   assert.match(screen, /spendShortfall\(estimatedStroops, spendable, feeAllowance\)/);
   assert.match(screen, /lineForShortfall\(locale, gap, price, limit => t\("That is more than your Salapi balance of \{balance\}\.", \{ balance: limit \}\)\)/);
   assert.match(screen, /> usableStroops;/);

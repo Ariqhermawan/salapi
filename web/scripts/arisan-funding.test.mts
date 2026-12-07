@@ -7,6 +7,7 @@ import { Keypair, StrKey } from "@stellar/stellar-sdk";
 import * as domain from "../lib/arisan-funding.ts";
 import * as feePolicy from "../lib/arisan-funding-fees.ts";
 import { arisanRoomPage } from "../lib/arisan-list.ts";
+import { instantTapStub } from "./instant-taps-stubs.mts";
 
 const contract = StrKey.encodeContract(Buffer.alloc(32, 51));
 const legacy = StrKey.encodeContract(Buffer.alloc(32, 52));
@@ -104,6 +105,7 @@ function setup(options: Options = {}) {
         if (method === "commit_count") return options.commitCount ?? 0;
         if (method === "reveal_count") return 0;
         if (method === "winner_of") return caller;
+        if (instantTapStub(method)) return instantTapStub(method);
         throw new Error(`Unexpected readonly method ${method}`);
       },
       invokeAs: async (_secret: string, id: string, method: string, args: unknown[], policy: unknown) => {
@@ -495,7 +497,7 @@ test("confirmed create with unreadable room remains retry-locked even after RPC 
     }).outputText;
     const sandboxModule = { exports: {} as T };
     runInNewContext(compiled, { ...globals, module: sandboxModule, exports: sandboxModule.exports,
-      require(name: string) { assert.ok(name in dependencies, `Unexpected dependency ${name}`); return dependencies[name]; } });
+      require(name: string) { if (instantTapStub(name)) return instantTapStub(name); assert.ok(name in dependencies, `Unexpected dependency ${name}`); return dependencies[name]; } });
     return sandboxModule.exports;
   }
   const preview = { isLocalPreview: false, arisanNewRoomsOpen: true };

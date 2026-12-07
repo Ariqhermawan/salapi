@@ -14,13 +14,13 @@ import {
   RiParentLine, RiRestaurantLine, RiSearchLine,
 } from "@remixicon/react";
 import { createSupabaseBrowser } from "@/lib/supabase/client";
+import { causeCreateOpen } from "@/app/cause-create-open-actions";
 import { causeV1DetailPath, causeV1DraftPath } from "@/lib/cause-v1-route";
 import { causeV1CancelPublish, causeV1ConfirmPublish, causeV1CreateUploadTickets, causeV1FinalizeMedia,
-  causeV1ReadLatestDraft,
-  causeV1PreparePublish, causeV1ReadDraft, causeV1ReconcilePublish, causeV1SaveDraft, causeV1Session,
+  causeV1PreparePublish, causeV1ReconcilePublish, causeV1SaveDraft,
   causeV2CancelPublish, causeV2ConfirmPublish, causeV2CreateUploadTickets, causeV2FinalizeMedia,
-  causeV2PreparePublish, causeV2ReadDraft, causeV2ReadLatestDraft, causeV2ReconcilePublish,
-  causeV2SaveDraft, causeV2Session } from "@/app/cause-v1-actions";
+  causeV2PreparePublish, causeV2ReconcilePublish, causeV2SaveDraft } from "@/app/cause-v1-actions";
+import type { causeV1ReadDraft } from "@/app/cause-v1-actions";
 import { CalendarBlank } from "@phosphor-icons/react/dist/csr/CalendarBlank";
 import { CaretLeft } from "@phosphor-icons/react/dist/csr/CaretLeft";
 import { CaretRight } from "@phosphor-icons/react/dist/csr/CaretRight";
@@ -305,10 +305,6 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
   // saved review and draft row [C1], so they take no contract.
   const v2Contract = contractId ?? undefined;
   const createActions = useMemo(() => ({
-    session: version === 2 ? causeV2Session : causeV1Session,
-    readDraft: version === 2 ? (ownerId: unknown, draftId: unknown) => causeV2ReadDraft(ownerId, draftId, v2Contract)
-      : (ownerId: unknown, draftId: unknown) => causeV1ReadDraft(ownerId, draftId, contractId),
-    readLatestDraft: version === 2 ? (ownerId: unknown) => causeV2ReadLatestDraft(ownerId, v2Contract) : (ownerId: unknown) => causeV1ReadLatestDraft(ownerId, contractId),
     saveDraft: version === 2 ? (ownerId: unknown, draftId: unknown, form: unknown) => causeV2SaveDraft(ownerId, draftId, form, v2Contract)
       : (ownerId: unknown, draftId: unknown, form: unknown) => causeV1SaveDraft(ownerId, draftId, form, contractId),
     createUploadTickets: version === 2 ? (ownerId: unknown, draftId: unknown, publicFiles: unknown, proofFiles: unknown, acknowledged: unknown) =>
@@ -408,7 +404,9 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
         setSessionReady(true);
         return;
       }
-      const session = await createActions.session();
+      // One Server Action for the session, the draft and a first empty draft: three calls ran one after another.
+      const opened = await causeCreateOpen(version, contractId, requestedDraftId, initialRecurring);
+      const session = opened.session;
       if (!active) return;
       if (!session.ok) {
         setLiveError(session.error);
@@ -418,18 +416,16 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
       setOwnerId(session.ownerId);
       setPayout(session.username ?? "");
       let savedDraft: Extract<Awaited<ReturnType<typeof causeV1ReadDraft>>, { ok: true }> | null = null;
-      if (requestedDraftId) {
-        const saved = await createActions.readDraft(session.ownerId, requestedDraftId);
-        if (!active) return;
+      if ("requested" in opened) {
+        const saved = opened.requested;
         if (!saved.ok) {
           setLiveError(saved.error);
           setSessionReady(true);
           return;
         }
         savedDraft = saved;
-      } else {
-        const latest = await createActions.readLatestDraft(session.ownerId);
-        if (!active) return;
+      } else if ("latest" in opened) {
+        const latest = opened.latest;
         if (!latest.ok) {
           setLiveError(latest.error);
           setSessionReady(true);
@@ -499,12 +495,9 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
           if (typeof saved.transactionHash === "string")
             setTransactionLink(`https://stellar.expert/explorer/testnet/tx/${saved.transactionHash}`);
         }
-      } else {
-        const emptyForm = { title: "", story: "", category: "", beneficiaryKind: "", beneficiaryName: "",
-          location: "", about: "", links: "", payout: session.username ?? "", goalCents: 0, fundingDeadline: "",
-          organizerFeeBps: 0, recurring: initialRecurring, stages: [] };
-        const created = await createActions.saveDraft(session.ownerId, null, emptyForm);
-        if (!active) return;
+      } else if ("created" in opened && opened.created) {
+        // The account had no draft, so the open saved its first empty one (the same empty form as before).
+        const created = opened.created;
         if (!created.ok) setLiveError(created.error);
         else setDraftId(created.draftId);
       }
@@ -521,13 +514,20 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
   }, [live, sessionReady, ownerId, liveError, router, searchParams]);
 
   // The identity check is read from the server-verified Sumsub status route, never from client state.
+  // The read starts as the page opens, beside the session read, and is shown once that session names the account.
+  const kycRead = useRef<ReturnType<typeof readCauseKyc> | null>(null);
+  useEffect(() => {
+    if (live && !kycRead.current) kycRead.current = readCauseKyc(fetch);
+  }, [live]);
   useEffect(() => {
     if (!live || !ownerId) return;
-    const controller = new AbortController();
-    void readCauseKyc(fetch, controller.signal).then(result => {
-      if (!controller.signal.aborted) setKyc(result === "guest" ? "unavailable" : result);
+    let active = true;
+    const read = kycRead.current ?? readCauseKyc(fetch);
+    kycRead.current = null;
+    void read.then(result => {
+      if (active) setKyc(result === "guest" ? "unavailable" : result);
     });
-    return () => controller.abort();
+    return () => { active = false; };
   }, [live, ownerId]);
 
   useEffect(() => {
@@ -538,7 +538,9 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
     params.set("draft", draftId);
     params.set("step", String(step));
     const next = params.toString();
-    if (next !== current) router.replace(`/create?${next}`, { scroll: false });
+    // The address only records the draft and step for a reload or a return link; the page's server part reads neither,
+    // so the browser history is updated in place (Next keeps useSearchParams in step) without a server round trip.
+    if (next !== current) window.history.replaceState(window.history.state, "", `/create?${next}`);
   }, [live, sessionReady, draftId, step, router, searchParams]);
 
   useEffect(() => {

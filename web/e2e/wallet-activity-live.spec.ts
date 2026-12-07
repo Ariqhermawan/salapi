@@ -26,6 +26,8 @@ const sources = {
   "./format-stroops-display.ts": compile("lib/format-stroops-display.ts"),
   "./market-prices.ts": compile("lib/market-prices.ts"),
   "@/lib/ui/wallet-activity-read": compile("lib/ui/wallet-activity-read.ts"),
+  // The real stale-while-revalidate cache Activity keeps its first page in (lib/ui/private-cache.ts).
+  "@/lib/ui/private-cache": compile("lib/ui/private-cache.ts"),
   "@/lib/ui/watchWalletActivity": compile("lib/ui/watchWalletActivity.ts"),
   "@/lib/i18n/revamp-money": compile("lib/i18n/revamp-money.ts"),
   "@/lib/i18n/wallet-activity": compile("lib/i18n/wallet-activity.ts"),

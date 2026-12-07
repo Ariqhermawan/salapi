@@ -5,7 +5,7 @@ import { createSupabaseServer } from "@/lib/supabase/server";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
 import { supabaseConfigured, supabaseAdminConfigured } from "@/lib/supabase/env";
 import { isLocalPreview } from "@/lib/local-preview";
-import { CONTRACTS, readContract, sc } from "@/lib/server/stellar";
+import { walletUsernameOf } from "@/lib/server/walletUsername";
 import type { AccountDetailsResult } from "@/lib/account-details";
 
 type Owner = { ok: true; user: User } | { ok: false; code: "unavailable" | "unauthenticated" | "account_changed" | "invalid_input" };
@@ -42,7 +42,7 @@ export async function readAccountDetails(expectedOwner: unknown): Promise<Accoun
     if (typeof data?.public_key !== "string" || !StrKey.isValidEd25519PublicKey(data.public_key)) throw new Error("Invalid wallet identity");
     account.address = data.public_key;
     try {
-      const handle = await readContract(CONTRACTS.usernameRegistry, "username_of", [sc.addr(data.public_key)]);
+      const handle = await walletUsernameOf(data.public_key);
       if (typeof handle === "string" && /^[a-z0-9_]{3,32}$/.test(handle)) account.handle = handle;
       else account.identityUnavailable = true;
     } catch (error) {
@@ -50,4 +50,17 @@ export async function readAccountDetails(expectedOwner: unknown): Promise<Accoun
     }
     return { ok: true, account };
   } catch { return { ok: true, account: { ...account, identityUnavailable: true } }; }
+}
+
+/**
+ * The same guarded read for whoever this request is signed in as, for a page to start on the server while it renders
+ * (perf round 4: Account details waited for the photo read, then a Server Action, one after the other). Null for a
+ * guest or an unreadable session; the screen then reads through its Server Action as before.
+ */
+export async function readCurrentAccountDetails(): Promise<AccountDetailsResult | null> {
+  if (isLocalPreview || !supabaseConfigured()) return null;
+  try {
+    const { data } = await (await createSupabaseServer()).auth.getUser();
+    return data.user?.id ? await readAccountDetails(data.user.id) : null;
+  } catch { return null; }
 }

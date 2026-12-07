@@ -196,8 +196,11 @@ test("create and donation screens restore from server hashes and check unknown t
   const donation = source("../components/screens/CauseV1DonationScreen.tsx");
   const actions = source("../app/cause-v1-actions.ts");
   const kyc = source("../components/screens/KycTierScreen.tsx");
-  assert.match(create, /causeV2ReadLatestDraft/);
-  assert.match(create, /createActions\.readLatestDraft\(session\.ownerId\)/);
+  // Create opens with one Server Action (perf round 4) that resumes the latest draft of the verified session's account.
+  const open = source("../app/cause-create-open-actions.ts");
+  assert.match(create, /await causeCreateOpen\(version, contractId, requestedDraftId, initialRecurring\)/);
+  assert.match(open, /causeV2ReadLatestDraft\(ownerId, contractId\)/);
+  assert.match(open, /sameOwner \? await early as LatestDraft : await readLatest\(session\.ownerId\)/);
   assert.match(create, /version === 1 \? `\$\{path\}&version=v1` : path/);
   assert.match(create, /params\.set\("draft", draftId\)/);
   assert.match(create, /await saveProgress\(\)[\s\S]*draftPath\(draftId, step\)/);

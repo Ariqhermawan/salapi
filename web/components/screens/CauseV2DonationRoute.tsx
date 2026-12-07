@@ -5,9 +5,12 @@ import { causeV2HarnessDetail, harnessRolloutPhase, harnessSpendingBalance, harn
 import { getMarketPrices } from "@/lib/server/marketPrices";
 import { readAccountWallet } from "@/lib/server/accountWallet";
 import { usdcRolloutPhase } from "@/lib/server/usdcRollout";
-import { causeV2RouteId } from "@/lib/cause-deployment";
+import { causeV2LinkId, causeV2RouteId } from "@/lib/cause-deployment";
 import { causeV2DonateGatePath, type CauseV2DonateStep } from "@/lib/cause-v2-route";
-import CauseV2DonationScreen from "./CauseV2DonationScreen";
+import { readAccountBalances } from "@/lib/server/accountSpending";
+import { causeV1SignedInState } from "@/app/cause-v1-actions";
+import { causeV2ReadPendingOperation } from "@/app/cause-v2-actions";
+import CauseV2DonationScreen, { type CauseV2DonateInitialReads } from "./CauseV2DonationScreen";
 
 function nowSeconds() {
   return String(Math.floor(Date.now() / 1000));
@@ -31,6 +34,14 @@ export default async function CauseV2DonationRoute({ routeId, step, amount, tran
   // everything else reads its own pinned deployment on Stellar.
   const harness = causeV2HarnessDetail(parsed.routeId);
   const route = harness ? null : causeV2Route(parsed.routeId);
+  // Perf round 4: the screen's first reads (spendable balance, sign-in state, a donation still confirming) start here,
+  // beside the cause read, instead of after hydration one after another. The same functions and guards run; each
+  // answer streams to the screen, which uses it once in place of its first call. Never in the E2E harness.
+  const initialReads: CauseV2DonateInitialReads | null = harness || !route || step === "success" ? null : {
+    spending: readAccountBalances().catch(() => null),
+    signedIn: causeV1SignedInState().catch(() => null),
+    pending: account.ok ? causeV2ReadPendingOperation(causeV2LinkId(parsed.routeId), "donate").catch(() => null) : null,
+  };
   const result = harness ?? (route ? await publicCauseV2Detail(route.id, { allowUnlisted: true, deployment: route.deployment }) : null);
   if (!result?.ok) notFound();
   // [C1] An archive deployment takes no new gift for this viewer: the page says so instead of offering a form. Only a
@@ -43,12 +54,12 @@ export default async function CauseV2DonationRoute({ routeId, step, amount, tran
   if (harness ? harness.key === "v3" : deployment?.asset === "USDC") {
     const display = harness ? harness.display : await publicCauseV2Display(result.campaign, result.contractId);
     return <CauseV2DonationScreen routeId={parsed.routeId} contractId={result.contractId} campaign={result.campaign} display={display} step={step}
-      initialAmount={amount} transactionHash={transactionHash} now={nowSeconds()} archived={archived} asset="USDC"
+      initialAmount={amount} transactionHash={transactionHash} now={nowSeconds()} archived={archived} asset="USDC" initialReads={initialReads}
       xlmPriceUsd={null} quoteFresh={false} harnessBalance={await harnessSpendingBalance()} harnessUsdc={await harnessUsdcSpending()} />;
   }
   const [display, market] = await Promise.all([harness ? harness.display : publicCauseV2Display(result.campaign, result.contractId), getMarketPrices()]);
   return <CauseV2DonationScreen routeId={parsed.routeId} contractId={result.contractId} campaign={result.campaign} display={display} step={step}
-    initialAmount={amount} transactionHash={transactionHash} now={nowSeconds()} archived={archived}
+    initialAmount={amount} transactionHash={transactionHash} now={nowSeconds()} archived={archived} initialReads={initialReads}
     xlmPriceUsd={market.status === "unavailable" ? null : market.assets.xlm.prices.usd} quoteFresh={market.status !== "unavailable"}
     harnessBalance={await harnessSpendingBalance()} />;
 }

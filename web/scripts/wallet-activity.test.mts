@@ -12,6 +12,7 @@ import type { WalletActivityItem, WalletActivityPageResult, WalletActivityResult
 import * as spendCheck from "../lib/spend-check.ts";
 import * as priceHistory from "../lib/market-price-history.ts";
 import { pinnedRegistry } from "./usdc-registry-fixture.mts";
+import { instantTapStub } from "./instant-taps-stubs.mts";
 
 const address = StrKey.encodeEd25519PublicKey(Buffer.alloc(32, 7));
 const other = StrKey.encodeEd25519PublicKey(Buffer.alloc(32, 8));
@@ -26,7 +27,7 @@ const code = (path: string) => ts.transpileModule(readFileSync(new URL(path, imp
 function isolated<T>(source: string, dependencies: Record<string, unknown>, globals: Record<string, unknown> = {}): T {
   const exports = {};
   runInNewContext(source, { exports, Error, URL, AbortSignal, TextDecoder, ...globals,
-    require(name: string) { if (!(name in dependencies)) throw Error(`Forbidden activity dependency: ${name}`); return dependencies[name]; } });
+    require(name: string) { if (instantTapStub(name, key => dependencies[key])) return instantTapStub(name, key => dependencies[key]); if (!(name in dependencies)) throw Error(`Forbidden activity dependency: ${name}`); return dependencies[name]; } });
   return exports as T;
 }
 
