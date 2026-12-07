@@ -230,21 +230,60 @@ export const XLM_COPIES: ReadonlyArray<{ campaignId: string; organizer: string }
   ["62", "migueldominguez"], ["63", "biancacruz"], ["64", "joaquinrivera"], ["65", "sofiaramos"], ["66", "patriciaaquino"],
 ].map(([campaignId, organizer]) => Object.freeze({ campaignId, organizer })));
 
-/** The v3 assignment over the selected causes: only causes with photos, each to its fixed organizer, in pack order. */
+/**
+ * Stories listed only on Cause v2 that the fresh start (owner, 2026-12-07) puts on v3 with their drawn covers, the
+ * same images their XLM copy uploaded. Each runs only when `--only` names it, so the 12-cause run (`usdc-9ab022f2`)
+ * keeps its selection and run id. surabaya-river-cleanup: the organizer of its XLM copy v2-54 (OWNER TO CONFIRM).
+ */
+export const USDC_COVER_ORGANIZERS: Readonly<Record<string, string>> = Object.freeze({
+  "surabaya-river-cleanup": "ekofirmanto",
+});
+
+/**
+ * The v3 assignment over the selected causes, each to its fixed organizer, in pack order: the causes with photos, and
+ * a cause without photos only when it is in `covers` (the caller passes only the ones `--only` names).
+ */
 export function assignUsdcOrganizers(causes: ReadonlyArray<AssignableCause & { photos?: unknown[] }>,
-  organizers: Readonly<Record<string, string>> = USDC_ORGANIZERS): Assignment[] {
+  organizers: Readonly<Record<string, string>> = USDC_ORGANIZERS, covers: Readonly<Record<string, string>> = {}): Assignment[] {
   return causes.flatMap((cause, packIndex) => {
-    if (!cause.photos?.length) return [];
+    if (!cause.photos?.length) {
+      const organizer = covers[cause.slug];
+      return organizer ? [{ slug: cause.slug, title: cause.title, category: cause.category, organizer, packIndex }] : [];
+    }
     const organizer = organizers[cause.slug];
     if (!organizer) throw new Error(`${cause.slug} has photos but no USDC organizer`);
     return [{ slug: cause.slug, title: cause.title, category: cause.category, organizer, packIndex }];
   });
 }
 
-/** The v3 run id: `usdc-` and a hash of the cause → organizer list, so the same selection always resumes one run. */
-export function usdcRunId(assignments: readonly Pick<Assignment, "slug" | "organizer">[]) {
+/**
+ * The v3 run id: `usdc-` and a hash of the cause → organizer list, so the same selection always resumes one run.
+ * A --fresh run (new copies of causes already published on v3) is `usdc-fresh-<same hash>`, or `explicit` (--run-id).
+ */
+export function usdcRunId(assignments: readonly Pick<Assignment, "slug" | "organizer">[], fresh = false, explicit: string | null = null) {
   if (!assignments.length) throw new Error("No cause is selected for the USDC run");
-  return `usdc-${createHash("sha256").update(assignments.map(item => `${item.slug}:${item.organizer}`).join(",")).digest("hex").slice(0, 8)}`;
+  if (explicit !== null) {
+    if (!fresh) throw new Error("--run-id needs --fresh");
+    return freshRunId([], explicit);
+  }
+  const hash = createHash("sha256").update(assignments.map(item => `${item.slug}:${item.organizer}`).join(",")).digest("hex").slice(0, 8);
+  return fresh ? `usdc-fresh-${hash}` : `usdc-${hash}`;
+}
+
+/**
+ * `--unlist-v3 <ids>` / `--relist-v3 <ids>`: each v3 campaign id with the organizer the USDC seed log recorded for it.
+ * Only campaigns a seed run published can be changed; an id the log does not hold (a real user's cause) is refused.
+ */
+export function v3CopiesFromLog(log: Pick<SeedLog, "entries">, ids: readonly string[]): Array<{ campaignId: string; organizer: string }> {
+  const unknown: string[] = [];
+  const copies = ids.map(campaignId => {
+    const organizers = new Set(log.entries.filter(entry => entry.campaignId === campaignId
+      && (entry.status === "published" || entry.status === "skipped")).map(entry => entry.organizer));
+    if (organizers.size !== 1) { unknown.push(`v3-${campaignId}`); return null; }
+    return { campaignId, organizer: [...organizers][0] };
+  });
+  if (unknown.length) throw new Error(`Not a campaign the USDC seed log published (or recorded for two organizers): ${unknown.join(", ")}. Nothing was done.`);
+  return copies as Array<{ campaignId: string; organizer: string }>;
 }
 
 /** A USD goal in cents as USDC base units (7 decimals): $1,450.00 → 14,500,000,000. Exact, no quote. */
@@ -277,11 +316,11 @@ export function planXlmCopies(copies: ReadonlyArray<{ campaignId: string; organi
 
 /** `--unlist-xlm-copies --execute` needs the flip time; it runs only once the flip has been stable for 72 h ([C10]). */
 export const XLM_COPIES_STABLE_MS = 72 * 60 * 60 * 1000;
-export function assertStableSinceFlip(flippedAt: string | null, now = new Date()) {
+export function assertStableSinceFlip(flippedAt: string | null, now = new Date(), stableMs = XLM_COPIES_STABLE_MS) {
   const at = flippedAt === null ? NaN : Date.parse(flippedAt);
   if (!flippedAt || !/^\d{4}-\d{2}-\d{2}T/.test(flippedAt) || !Number.isFinite(at))
     throw new Error("--unlist-xlm-copies --execute needs --flipped-at <ISO time of the switch to default>");
   if (at > now.getTime()) throw new Error("--flipped-at is in the future");
-  if (now.getTime() - at < XLM_COPIES_STABLE_MS)
-    throw new Error(`The flip at ${new Date(at).toISOString()} has not been stable for 72 h yet (until ${new Date(at + XLM_COPIES_STABLE_MS).toISOString()}). Nothing was done.`);
+  if (now.getTime() - at < stableMs)
+    throw new Error(`The flip at ${new Date(at).toISOString()} has not been stable for 72 h yet (until ${new Date(at + stableMs).toISOString()}). Nothing was done.`);
 }

@@ -7,6 +7,7 @@ import { publicCauseV2Catalog, publicCauseV2Detail, publicCauseV2FeaturedDisaste
 import { causeDeployment, causeDeploymentListed, causeDeploymentListingRole } from "@/lib/server/causeDeployments";
 import { causeV2HarnessCatalogPage, harnessRolloutPhase } from "@/lib/server/e2eHarness";
 import { publicCauseV2TickerPage } from "@/lib/server/causeV2Ticker";
+import { CATALOG_EDGE_CACHE, publicCatalogSnapshot } from "@/lib/server/publicCatalogSnapshot";
 import { usdcRolloutPhase } from "@/lib/server/usdcRollout";
 
 /*
@@ -25,6 +26,9 @@ const noSniff = { ...noStore, "X-Content-Type-Options": "nosniff" };
 // Browsers always ask again (no-store); Vercel's edge may answer from a copy up to 10 s old (30 s while it refreshes),
 // so a burst of visitors does not each wait on the same Testnet reads. Only verified (ok) answers are kept.
 const edge = (headers: Record<string, string>) => ({ ...headers, "Vercel-CDN-Cache-Control": "max-age=10, stale-while-revalidate=20" });
+// Catalog pages stay warm much longer (lib/server/publicCatalogSnapshot.ts): 60 s fresh, then the stale copy answers at
+// once for up to a day while the edge refreshes it. They hold guest data only, like every answer here [C8].
+const catalogEdge = (headers: Record<string, string>) => ({ ...headers, "Vercel-CDN-Cache-Control": CATALOG_EDGE_CACHE });
 const unpinned = (headers: Record<string, string>) =>
   Response.json({ ok: false, error: "This cause namespace is not available." }, { status: 404, headers });
 
@@ -35,6 +39,31 @@ const unpinned = (headers: Record<string, string>) =>
 async function requestPhase() {
   const harness = await harnessRolloutPhase();
   return { harness, phase: harness ?? usdcRolloutPhase() };
+}
+
+/** One snapshot per namespace, contract, offset and scope; only verified (ok) pages are kept. */
+const catalogSnapshots = new Map<string, (offset: number, browse: boolean) => Promise<Awaited<ReturnType<typeof publicCauseV2Catalog>>>>();
+function catalogSnapshot(deployment: NonNullable<ReturnType<typeof causeDeployment>>) {
+  const name = `${deployment.key}:${deployment.contractId}`;
+  let read = catalogSnapshots.get(name);
+  if (!read) {
+    read = publicCatalogSnapshot(["cause-catalog", deployment.key, String(deployment.contractId)],
+      (offset: number, browse: boolean) => publicCauseV2Catalog(offset, browse, deployment));
+    catalogSnapshots.set(name, read);
+  }
+  return read;
+}
+
+const featuredSnapshots = new Map<string, () => ReturnType<typeof publicCauseV2FeaturedDisaster>>();
+function featuredSnapshot(deployment: NonNullable<ReturnType<typeof causeDeployment>>) {
+  const name = `${deployment.key}:${deployment.contractId}`;
+  let read = featuredSnapshots.get(name);
+  if (!read) {
+    read = publicCatalogSnapshot(["featured-disaster", deployment.key, String(deployment.contractId)],
+      () => publicCauseV2FeaturedDisaster(deployment));
+    featuredSnapshots.set(name, read);
+  }
+  return read;
 }
 
 /** `?offset=N[&scope=browse]`: one catalog page of the namespace, with its `role` and `listed` from the phase [C8]. */
@@ -59,8 +88,8 @@ export async function causeCatalogGET(request: Request, key: CauseV2RouteKey) {
   // An unlisted namespace reads nothing on Stellar: its page is empty, the same for every visitor.
   if (!listing.listed) return Response.json({ ok: true, page: { contractId: deployment!.contractId, now: "0", nextOffset: null, causes: [] },
     ...listing }, { status: 200, headers: edge(noStore) });
-  const result = await publicCauseV2Catalog(offset, scope === "browse", deployment);
-  return result.ok ? Response.json({ ...result, ...listing }, { status: 200, headers: edge(noStore) })
+  const result = await catalogSnapshot(deployment!)(offset, scope === "browse");
+  return result.ok ? Response.json({ ...result, ...listing }, { status: 200, headers: catalogEdge(noStore) })
     : Response.json(result, { status: 503, headers: noStore });
 }
 
@@ -119,8 +148,9 @@ export async function causeFeaturedDisasterGET(request: Request, key: CauseV2Rou
   const { harness, phase } = await requestPhase();
   if (!causeDeploymentListed(deployment, phase))
     return Response.json({ ok: true, featured: null }, { status: 200, headers: harness ? noSniff : edge(noSniff) });
-  const result = await publicCauseV2FeaturedDisaster(deployment);
-  return Response.json(result, { status: result.ok ? 200 : 503, headers: result.ok ? edge(noSniff) : noSniff });
+  // The same warm layers as the catalog: a shared snapshot of the verified feed and the edge's long stale window.
+  const result = harness ? await publicCauseV2FeaturedDisaster(deployment) : await featuredSnapshot(deployment)();
+  return Response.json(result, { status: result.ok ? 200 : 503, headers: result.ok ? catalogEdge(noSniff) : noSniff });
 }
 
 /** Home's LIVE strip: `?ids=29,26` (one to eight open causes of this namespace, in Home's order). */

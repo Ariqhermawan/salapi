@@ -314,7 +314,7 @@ test("the batch route answers 1–24 named wallets with public URLs only, edge-c
   });
   const ok = await GET(new Request(`https://salapi.test/api/public/account-photos?wallets=${walletN(1)},${walletN(2)}`));
   assert.equal(ok.status, 200); assert.deepEqual(await ok.json(), { ok: true, photos: { [walletN(1)]: url } });
-  assert.equal(ok.headers.get("Cache-Control"), "no-store"); assert.equal(ok.headers.get("Vercel-CDN-Cache-Control"), "max-age=10, stale-while-revalidate=20");
+  assert.equal(ok.headers.get("Cache-Control"), "no-store"); assert.equal(ok.headers.get("Vercel-CDN-Cache-Control"), "max-age=10, stale-while-revalidate=300");
   for (const query of ["", "?wallets=", `?wallets=${walletN(1)}&x=1`, "?wallets=rina_p", `?wallets=${walletN(1)}&wallets=${walletN(2)}`])
     assert.equal((await GET(new Request(`https://salapi.test/api/public/account-photos${query}`))).status, 400, query);
   complete = false;

@@ -10,8 +10,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { QRCodeCanvas, QRCodeSVG } from "qrcode.react";
 import { RiCheckLine, RiDownloadLine, RiFileCopyLine, RiInformationLine, RiShareLine } from "@remixicon/react";
-import { accountDetails } from "@/app/account-details-actions";
-import { enableWalletUsdc, walletUsdcState } from "@/app/usdc-wallet-actions";
+import { enableWalletUsdc, receiveWalletState, walletUsdcState } from "@/app/usdc-wallet-actions";
 import { createSupabaseBrowser } from "@/lib/supabase/client";
 import { supabaseConfigured } from "@/lib/supabase/env";
 import { receiveDestination, type ReceiveDestination } from "@/lib/receive";
@@ -95,14 +94,15 @@ export default function ReceiveScreen({ previewUsername }: { previewUsername?: s
       queueMicrotask(async () => {
         if (!alive || !active.current || revision.current !== request) return;
         try {
-          const result = await accountDetails(nextOwner);
+          // One request reads the account and its USDC state side by side (app/usdc-wallet-actions.ts).
+          const { details: result, usdc: usdcState } = await receiveWalletState(nextOwner);
           if (!alive || !active.current || request !== revision.current || owner.current !== nextOwner) return;
           if (!result.ok || result.account.ownerId !== nextOwner) { unavailable(); return; }
           const { address, handle: username, identityUnavailable } = result.account;
           if (address && !receiveDestination(address, username, SITE) || !address && identityUnavailable) { unavailable(); return; }
           if (!address) { setIdentity({ address: null, username }); setStatus("ready"); return; }
-          const usdc = await walletUsdcState();
-          if (!alive || !active.current || request !== revision.current || owner.current !== nextOwner) return;
+          if (!usdcState) { unavailable(); return; }
+          const usdc = usdcState;
           // A saved wallet Horizon does not know yet still shows its own verified address, with the way to activate it
           // (Receive49.tsx "Before you send": activate the account first). The address is the account's, not the read's.
           if (!usdc.ok && usdc.code === "wallet-not-ready") {
