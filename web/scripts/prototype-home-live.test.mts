@@ -573,7 +573,7 @@ test("[C10] an XLM-first wallet that holds USDC shows it exactly on the card's s
   for (const locale of ["tl", "id", "vi"] as const) assert.notEqual(entryCopy(locale, "Also {amount} USDC"), "Also {amount} USDC", locale);
 });
 
-test("a USDC wallet shows exact USDC first, the network-fee XLM under it, and the same two rows as the XLM card", () => {
+test("a USDC wallet shows exact USDC first, no XLM anywhere, and the same two rows as the XLM card", () => {
   const h = renderInteractive(usdcWallet(), { prices: quote() });
   let root = h.render();
   const balance = findNode(root, node => node.props["data-home-balance"] !== undefined);
@@ -583,17 +583,20 @@ test("a USDC wallet shows exact USDC first, the network-fee XLM under it, and th
   assert.equal(findNode(root, node => node.props["data-native-stroops"] !== undefined), undefined);
   const fee = findNode(root, node => node.props["data-home-fee-line"] !== undefined);
   assert.equal(fee?.props["data-home-fee-line"], "99985000000");
-  assert.equal(nodeText(fee), "9,998.50 XLM for network fees");
+  // Owner decision (7 Dec 2026): a USDC user sees no XLM, so the second line names the asset, not a fee balance.
+  assert.equal(nodeText(fee), "Testnet USDC · no real value");
   assert.equal(fee?.props["data-fee-low"], undefined);
   (fee!.props.onClick as () => void)();
   root = h.render();
   const sheet = findNode(root, node => node.props.title === "Prices");
-  assert.match(nodeText(sheet), /Network fee balance9,998\.50 XLM/);
+  assert.doesNotMatch(nodeText(sheet), /Network fee balance/);
+  assert.equal(findNode(sheet, node => node.props["data-home-fee-balance"] !== undefined), undefined);
   assert.match(nodeText(sheet), /Your balance is Circle-issued Testnet USDC, shown exactly/);
   assert.doesNotMatch(nodeText(sheet), /This wallet holds Testnet XLM, not USDC/);
-  // Owner decision (7 Dec 2026): no XLM price row for a USDC wallet; XLM is left only as the network fee.
+  // Owner decision (7 Dec 2026): no XLM price row, no network-fee balance and no XLM in the note for a USDC wallet.
   assert.equal(findNode(sheet, node => node.props.src === "/home-money/xlm.svg"), undefined);
-  assert.doesNotMatch(nodeText(sheet).replace(/Network fee balance[\d,.]+ XLM/, "").replace("Stellar network fees are paid in XLM", ""), /XLM/);
+  assert.doesNotMatch(nodeText(sheet), /XLM/);
+  assert.doesNotMatch(nodeText(root), /XLM/);
 });
 
 test("a USDC wallet's figure in PHP, IDR and VND is the USDC quote's estimate, and it is never shown in XLM", () => {
@@ -622,31 +625,27 @@ test("a USDC wallet's figure in PHP, IDR and VND is the USDC quote's estimate, a
   assert.equal(nodeText(findNode(renderInteractive(usdcWallet()).render(), node => node.props["data-home-balance"] !== undefined)), "100.00");
 });
 
-test("a USDC wallet warns below 1 XLM for network fees, says when that figure is unread, and is empty at 0 USDC", () => {
+test("a USDC wallet warns below 1 XLM for network fees with no XLM figure, and is empty at 0 USDC", () => {
   const low = renderInteractive(usdcWallet("1000000000", "4200000"), { prices: quote() }).render();
   const lowLine = findNode(low, node => node.props["data-home-fee-line"] !== undefined);
-  assert.equal(nodeText(lowLine), "Low: 0.42 XLM for network fees"); assert.equal(lowLine?.props["data-fee-low"], true);
+  // Owner decision (7 Dec 2026): the warning names no XLM and never asks for XLM; it sends the user to support.
+  assert.equal(nodeText(lowLine), "Network fees are running low. Contact Salapi support."); assert.equal(lowLine?.props["data-fee-low"], true);
+  assert.doesNotMatch(nodeText(low), /XLM/);
   // The warning wins over the exact USDC in another currency: it is the one thing to act on.
   const lowPhp = renderInteractive(usdcWallet("1000000000", "4200000"), { prices: quote(), storage: new Map([["salapi_home_balance_currency.v1", "PHP"]]) }).render();
-  assert.equal(nodeText(findNode(lowPhp, node => node.props["data-home-fee-line"] !== undefined)), "Low: 0.42 XLM for network fees");
+  assert.equal(nodeText(findNode(lowPhp, node => node.props["data-home-fee-line"] !== undefined)), "Network fees are running low. Contact Salapi support.");
   const exactlyOne = renderInteractive(usdcWallet("1000000000", "10000000")).render();
   assert.equal(findNode(exactlyOne, node => node.props["data-home-fee-line"] !== undefined)?.props["data-fee-low"], undefined);
-  // What is available is rounded down, never up: just under 1 XLM is a warning that says 0.99, never "Low: 1.00".
+  // Just under 1 XLM is still a warning.
   for (const stroops of ["9999999", "9950000", "9900000"]) {
     const under = renderInteractive(usdcWallet("1000000000", stroops)).render();
     const line = findNode(under, node => node.props["data-home-fee-line"] !== undefined);
-    assert.equal(nodeText(line), "Low: 0.99 XLM for network fees", stroops); assert.equal(line?.props["data-fee-low"], true);
+    assert.equal(nodeText(line), "Network fees are running low. Contact Salapi support.", stroops); assert.equal(line?.props["data-fee-low"], true);
   }
-  // 9,998.505 XLM is 9,998.50 on the card and in the sheet, not 9,998.51.
-  const h = renderInteractive(usdcWallet("1000000000", "99985050000"));
-  let floored = h.render();
-  const feeLine = findNode(floored, node => node.props["data-home-fee-line"] !== undefined);
-  assert.equal(nodeText(feeLine), "9,998.50 XLM for network fees");
-  (feeLine!.props.onClick as () => void)();
-  floored = h.render();
-  assert.match(nodeText(findNode(floored, node => node.props.title === "Prices")), /Network fee balance9,998\.50 XLM/);
+  // An unread fee figure is no warning and names no XLM: the line is the asset, as for a wallet with enough.
   const unread = renderInteractive(usdcWallet("1000000000", null)).render();
-  assert.equal(nodeText(findNode(unread, node => node.props["data-home-fee-line"] !== undefined)), "Network fee balance unavailable");
+  const unreadLine = findNode(unread, node => node.props["data-home-fee-line"] !== undefined);
+  assert.equal(nodeText(unreadLine), "Testnet USDC · no real value"); assert.equal(unreadLine?.props["data-fee-low"], undefined);
   // 0 USDC (before the grant lands): the empty caption, and Send and Withdraw are off, as for an empty XLM wallet.
   const empty = render(usdcWallet("0"), code, { prices: quote() });
   assert.match(empty, /Add money to send or withdraw\./);
@@ -657,8 +656,10 @@ test("a USDC wallet warns below 1 XLM for network fees, says when that figure is
   const missing = render(usdcWallet(null), code, { prices: quote() });
   assert.match(missing, /Your wallet balance is unavailable\./);
   assert.doesNotMatch(missing, /data-home-balance/);
-  for (const locale of ["tl", "id", "vi"] as const) for (const phrase of ["{amount} XLM for network fees", "Low: {amount} XLM for network fees",
-    "Network fee balance unavailable", "Network fee balance"] as const) assert.notEqual(entryCopy(locale, phrase), phrase, `${locale}: ${phrase}`);
+  for (const locale of ["tl", "id", "vi"] as const) for (const phrase of ["Testnet USDC · no real value",
+    "Network fees are running low. Contact Salapi support."] as const) {
+    assert.notEqual(entryCopy(locale, phrase), phrase, `${locale}: ${phrase}`); assert.doesNotMatch(entryCopy(locale, phrase), /XLM/, `${locale}: ${phrase}`);
+  }
 });
 
 test("[C25] a guest never sees a USDC figure; while USDC rolls out the pill offers 100 Testnet USDC for signing in", () => {

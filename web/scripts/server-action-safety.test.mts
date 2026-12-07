@@ -711,8 +711,8 @@ test("USDC Send checks the USDC amount against USDC available and the network fe
     [{ usdcSequence: [{ trustline: true, authorized: false, availableUnits: "0" }] }, "unauthorized", "Circle has not authorized this wallet's USDC.", 0],
     // $4.00 available: $5.00 is more, and the limit is never "minus the fee".
     [{ usdcSequence: [{ trustline: true, authorized: true, availableUnits: "40000000" }] }, "balance", "That is more than your USDC balance of $4.00.", 0],
-    // 50 stroops of XLM against the prepared 100-stroop fee: "add XLM", whatever the USDC amount; the review is not saved.
-    [{ availableStroops: "50" }, "fee", "You need up to 0.01 XLM for the Stellar network fee, and your wallet has 0.00 XLM available. Add XLM to continue.", 1],
+    // 50 stroops of XLM against the prepared 100-stroop fee: the fee line (contact support), whatever the USDC amount; the review is not saved.
+    [{ availableStroops: "50" }, "fee", "Network fees are running low. Contact Salapi support.", 1],
   ];
   for (const [setup, reason, error, prepared] of cases) {
     const { api, calls } = actionsSetup({ recipient: sendRecipient, rollout: usdcPreview(), ...setup });

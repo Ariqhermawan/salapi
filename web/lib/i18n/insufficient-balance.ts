@@ -62,10 +62,11 @@ export const INSUFFICIENT_BALANCE_COPY = {
     "Saldo USDC kamu tidak cukup saat ini dikirim. Tidak ada yang berpindah.",
     "Số dư USDC của bạn không đủ khi gửi giao dịch này. Chưa có gì được chuyển.",
   ],
-  "Your XLM did not cover the Stellar network fee when this was submitted. Nothing was moved. Add XLM to continue.": [
-    "Hindi sapat ang XLM mo para sa Stellar network fee nang ipadala ito. Walang nailipat. Magdagdag ng XLM para magpatuloy.",
-    "XLM kamu tidak cukup untuk biaya jaringan Stellar saat ini dikirim. Tidak ada yang berpindah. Tambahkan XLM untuk melanjutkan.",
-    "XLM của bạn không đủ trả phí mạng Stellar khi gửi giao dịch này. Chưa có gì được chuyển. Hãy thêm XLM để tiếp tục.",
+  // A USDC user sees no XLM (owner decision, 7 Dec 2026): a fee shortfall sends them to support, never to get XLM.
+  "Network fees were running low when this was submitted. Nothing was moved. Contact Salapi support.": [
+    "Paubos na ang pambayad sa network fee nang ipadala ito. Walang nailipat. Kontakin ang Salapi support.",
+    "Biaya jaringan hampir habis saat ini dikirim. Tidak ada yang berpindah. Hubungi dukungan Salapi.",
+    "Phí mạng sắp hết khi gửi giao dịch này. Chưa có gì được chuyển. Hãy liên hệ hỗ trợ Salapi.",
   ],
   "A USDC trustline this transfer needs is missing or not authorized. Nothing was moved.": [
     "Wala o hindi awtorisado ang USDC trustline na kailangan ng transfer na ito. Walang nailipat.",
@@ -77,10 +78,10 @@ export const INSUFFICIENT_BALANCE_COPY = {
     "Nominal ini melebihi saldo USDC kamu sebesar {balance}.",
     "Số tiền này vượt quá số dư USDC của bạn là {balance}.",
   ],
-  "You need up to {fee} XLM for the Stellar network fee, and your wallet has {xlm} XLM available. Add XLM to continue.": [
-    "Kailangan mo ng hanggang {fee} XLM para sa Stellar network fee, at {xlm} XLM ang available sa wallet mo. Magdagdag ng XLM para magpatuloy.",
-    "Kamu butuh hingga {fee} XLM untuk biaya jaringan Stellar, dan wallet kamu punya {xlm} XLM yang tersedia. Tambahkan XLM untuk melanjutkan.",
-    "Bạn cần tối đa {fee} XLM cho phí mạng Stellar, và ví của bạn có {xlm} XLM khả dụng. Hãy thêm XLM để tiếp tục.",
+  "Network fees are running low. Contact Salapi support.": [
+    "Paubos na ang pambayad sa network fee. Kontakin ang Salapi support.",
+    "Biaya jaringan hampir habis. Hubungi dukungan Salapi.",
+    "Phí mạng sắp hết. Hãy liên hệ hỗ trợ Salapi.",
   ],
   "Enable USDC for this wallet first.": [
     "I-enable muna ang USDC para sa wallet na ito.",

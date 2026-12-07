@@ -220,7 +220,7 @@ export default function SendScreen({ initialTo, harnessBalance = null, sendAsset
   const captureAvailableBalance = useCallback((balance: AvailableBalance | null) => setLiveBalance(balance), []);
   const captureUsdc = useCallback((usdc: UsdcSpendingBalance | null) => setLiveUsdc(usdc), []);
   // "More than your balance of $X (≈ Y XLM).", or the reserve or the fee when that is what keeps it out of reach.
-  // USDC: "More than your balance of $X." in exact dollars, or the trustline, or "add XLM" for the fee.
+  // USDC: "More than your balance of $X." in exact dollars, or the trustline, or "contact Salapi support" for the fee.
   const shortfallLine = usdcMode
     ? usdcGap ? usdcShortfallLine(locale, usdcGap, { recipient: clean, balanceLine: limit => w("More than your balance of {amount}.", { amount: limit }) }) : null
     : shortfall ? lineForShortfall(locale, shortfall, usdPerXlm, limit => w("More than your balance of {amount}.", { amount: limit })) : null;
@@ -656,7 +656,8 @@ export default function SendScreen({ initialTo, harnessBalance = null, sendAsset
                 : <div><dt>{m("Amount")}</dt><dd>{exactXlm(done.amount.amountStroops)} Testnet XLM</dd></div> : null}
               {done.amount?.usdEstimate ? <div><dt>{m("USD estimate at review")}</dt><dd>{done.amount.usdEstimate} · CoinGecko</dd></div> : null}
               <div><dt>{m("Network")}</dt><dd>Stellar Testnet</dd></div>
-              {done.feeStroops ? <div><dt>{m("Maximum network fee")}</dt><dd>{exactXlm(done.feeStroops)} XLM</dd></div> : null}
+              {/* A USDC receipt names no XLM (owner decision, 7 Dec 2026), so it has no network-fee row. */}
+              {done.feeStroops && done.amount?.asset !== "USDC" ? <div><dt>{m("Maximum network fee")}</dt><dd>{exactXlm(done.feeStroops)} XLM</dd></div> : null}
             </dl>
           </details> : null}
         </>}
@@ -763,7 +764,7 @@ export default function SendScreen({ initialTo, harnessBalance = null, sendAsset
                 {insufficient ? <span className={`${kit.block} ${styles.addMoney}`}><button type="button" className={kit.link} onClick={addMoney}>{m("Add money")}</button></span> : null}
                 {!withinAmountLimit ? <span className={`${kit.hintError} ${kit.block}`} role="alert">{m("The amount exceeds the supported safety limit.")}</span> : null}
               </>} />}
-            <p className={styles.formNote}>{usdcMode ? m("Send Testnet USDC with no real value. The Stellar network fee is paid in XLM. Review the amount and username before confirming.")
+            <p className={styles.formNote}>{usdcMode ? m("Send Testnet USDC with no real value. Review the amount and username before confirming.")
               : m("Send valueless Testnet XLM. Review the amount and username before confirming.")}</p>
           </section>}
           {showingForm ? <CtaBar>
@@ -809,7 +810,7 @@ export default function SendScreen({ initialTo, harnessBalance = null, sendAsset
                 <small>{walletShortAddress(recipient.address)}</small>
               </div>
             </div>
-            {/* Salapi charges nothing; the Stellar network fee the wallet pays is shown under Transfer details. */}
+            {/* Salapi charges nothing; an XLM Send shows its Stellar network fee under Transfer details (a USDC Send names no XLM). */}
             <dl className={styles.reviewEvidenceList}>
               <div className={styles.reviewFee}><dt>{w("Salapi fee")}</dt><dd><span>{m("Free")}</span></dd></div>
             </dl>
@@ -820,7 +821,7 @@ export default function SendScreen({ initialTo, harnessBalance = null, sendAsset
               <dl>
                 {recipient.asset === "USDC" ? <div className={styles.reviewDetailRow}><dt>{m("Amount")}</dt><dd>{formatUsdcExact(recipient.amountUnits)} (USDC)</dd></div>
                   : <div className={styles.reviewDetailRow}><dt>{m("Amount")}</dt><dd>{exactXlm(recipient.amountStroops)} Testnet XLM</dd></div>}
-                {recipient.feeStroops ? <div className={styles.reviewDetailRow}><dt>{m("Maximum network fee")}</dt><dd>{exactXlm(recipient.feeStroops)} XLM</dd></div> : null}
+                {recipient.feeStroops && recipient.asset !== "USDC" ? <div className={styles.reviewDetailRow}><dt>{m("Maximum network fee")}</dt><dd>{exactXlm(recipient.feeStroops)} XLM</dd></div> : null}
                 <div className={styles.reviewNetwork}><dt>{m("Network")}</dt><dd><span aria-hidden="true" />Stellar Testnet</dd></div>
                 <div className={styles.reviewWallet}><dt>{m("Recipient wallet")}</dt><dd><details><summary>{m("Show full wallet address")}</summary><span>{recipient.address}</span></details></dd></div>
               </dl>

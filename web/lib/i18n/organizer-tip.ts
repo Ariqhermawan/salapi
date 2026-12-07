@@ -11,7 +11,7 @@ export const ORGANIZER_TIP_COPY = {
   "Quick amounts": ["Mabilis na halaga", "Jumlah cepat", "Số tiền nhanh"],
   "Goes straight to @{handle}’s own wallet. It is a thank-you to the organizer, not a donation to a cause.": ["Diretso ito sa sariling wallet ni @{handle}. Pasasalamat ito sa organizer, hindi donasyon sa isang fundraiser.", "Langsung masuk ke dompet pribadi @{handle}. Ini ucapan terima kasih untuk penggalang, bukan donasi ke galang dana.", "Đi thẳng vào ví riêng của @{handle}. Đây là lời cảm ơn người tổ chức, không phải quyên góp cho mục đích."],
   "Testnet XLM has no real value. The amount is sent at today’s CoinGecko quote.": ["Walang tunay na halaga ang Testnet XLM. Ipapadala ang halaga sa presyo ngayon ng CoinGecko.", "Testnet XLM tidak bernilai nyata. Jumlahnya dikirim dengan kurs CoinGecko hari ini.", "Testnet XLM không có giá trị thực. Số tiền được gửi theo tỷ giá CoinGecko hôm nay."],
-  "Testnet USDC has no real value. The Stellar network fee is paid in XLM.": ["Walang tunay na halaga ang Testnet USDC. Binabayaran sa XLM ang network fee ng Stellar.", "Testnet USDC tidak bernilai nyata. Biaya jaringan Stellar dibayar dengan XLM.", "Testnet USDC không có giá trị thực. Phí mạng Stellar được trả bằng XLM."],
+  "Testnet USDC has no real value.": ["Walang tunay na halaga ang Testnet USDC.", "Testnet USDC tidak bernilai nyata.", "Testnet USDC không có giá trị thực."],
   "Available {amount}": ["Available {amount}", "Tersedia {amount}", "Khả dụng {amount}"],
   "Enter $1 or more.": ["Maglagay ng $1 o higit pa.", "Masukkan $1 atau lebih.", "Nhập từ $1 trở lên."],
   "More than your balance of {amount}.": ["Higit sa balanse mong {amount}.", "Melebihi saldomu sebesar {amount}.", "Vượt quá số dư {amount} của bạn."],

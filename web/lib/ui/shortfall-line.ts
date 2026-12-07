@@ -27,8 +27,8 @@ export function shortfallLine(locale: Locale | undefined, gap: ShortfallFigures,
 export type UsdcShortfallFigures = Pick<UsdcShortfall, "reason" | "availableUnits" | "xlmAvailableStroops" | "feeStroops">;
 
 /**
- * The USDC variant: the limit is in exact dollars (floored, "$12.49"), with no "≈ XLM", and the fee is in XLM with its
- * own line that says to add XLM, never "try a smaller amount" (a smaller USDC amount frees no XLM). `balanceLine` is
+ * The USDC variant: the limit is in exact dollars (floored, "$12.49"), with no "≈ XLM", and the fee has its own line that
+ * sends the user to Salapi support with no XLM figure, never "try a smaller amount" (a smaller USDC amount frees no XLM). `balanceLine` is
  * the screen's own prototype wording for "more than your balance", given the floored dollar limit; without it the line
  * is "That is more than your USDC balance of {balance}." `recipient` is the username a recipient reason names.
  */

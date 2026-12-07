@@ -58,7 +58,7 @@ test("'Send now uses …' is a typed answer whose lines ship in EN/TL/ID/VI", ()
   for (const key of [...Object.values(sendAsset.SEND_ASSET_CHANGED_MESSAGES),
     "The recipient's USDC trustline could not be checked. Nothing was prepared.",
     "The prepared transfer does not match your review. Nothing was sent. Review it again.",
-    "Send Testnet USDC with no real value. The Stellar network fee is paid in XLM. Review the amount and username before confirming."]) {
+    "Send Testnet USDC with no real value. Review the amount and username before confirming."]) {
     assert.ok(Object.prototype.hasOwnProperty.call(REVAMP_MONEY_COPY, key), key);
     for (const locale of ["tl", "id", "vi"] as const) assert.notEqual(moneyMessage(locale, key), key, `${locale}: ${key}`);
   }

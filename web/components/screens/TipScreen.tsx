@@ -362,7 +362,7 @@ export default function TipScreen({ handle, address, sendAsset = "XLM", harnessB
               {belowMinimum ? <span className={`${kit.hintError} ${kit.block}`} role="status">{c("Enter $1 or more.")}</span> : null}
               {gapLine ? <span className={`${kit.hintError} ${kit.block}`} role="status" data-shortfall="">{gapLine}</span> : null}
             </>} />}
-        <p className={styles.formNote}>{usdcMode ? c("Testnet USDC has no real value. The Stellar network fee is paid in XLM.")
+        <p className={styles.formNote}>{usdcMode ? c("Testnet USDC has no real value.")
           : c("Testnet XLM has no real value. The amount is sent at today’s CoinGecko quote.")}</p>
       </>}
       {error ? <p role="alert" className={styles.error}>{error}</p> : null}
@@ -387,7 +387,8 @@ export default function TipScreen({ handle, address, sendAsset = "XLM", harnessB
         <dl className={styles.rows}>
           <div><dt>{c("You send")}</dt><dd>{review.asset === "USDC" ? `${formatUsdcExact(review.units)} (USDC)` : `${exactXlm(review.units)} XLM`}
             {review.quote ? <small>{formatMarketValue(review.units, review.quote, "en")}</small> : null}</dd></div>
-          <div><dt>{c("Network fee")}</dt><dd>{c("Up to {fee} XLM", { fee: exactXlm(review.feeStroops) })}</dd></div>
+          {/* A USDC tip names no XLM (owner decision, 7 Dec 2026), so it has no network-fee row. */}
+          {review.asset !== "USDC" ? <div><dt>{c("Network fee")}</dt><dd>{c("Up to {fee} XLM", { fee: exactXlm(review.feeStroops) })}</dd></div> : null}
           <div><dt>{c("Salapi fee")}</dt><dd>{c("Free")}</dd></div>
         </dl>
         {/* Donor display rule (owner, 4 Dec 2026): on by default; off, or without a username, the tip is Anonymous.

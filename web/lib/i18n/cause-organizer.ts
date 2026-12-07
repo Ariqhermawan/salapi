@@ -573,10 +573,10 @@ export const CAUSE_ORGANIZER_COPY = {
   "Browse causes": ["Mag-browse ng mga fundraiser", "Jelajahi galang dana", "Khám phá các mục đích"],
 
   // USDC causes (DESIGN.md PR-08): exact goals in USD, paid in Circle Testnet USDC, with no market quote.
-  "Launch “{title}” for @{payout}. Goal: {goal} net to the cause, in USDC. Organizer fee: {fee}. Network fee: up to {networkFee} XLM.": [
-    "Ilunsad ang “{title}” para kay @{payout}. Layunin: {goal} na net sa fundraiser, sa USDC. Organizer fee: {fee}. Network fee: hanggang {networkFee} XLM.",
-    "Luncurkan “{title}” untuk @{payout}. Target: {goal} bersih untuk galang dana, dalam USDC. Biaya penyelenggara: {fee}. Biaya jaringan: hingga {networkFee} XLM.",
-    "Ra mắt “{title}” cho @{payout}. Mục tiêu: {goal} thực nhận cho mục đích, bằng USDC. Phí người tổ chức: {fee}. Phí mạng: tối đa {networkFee} XLM.",
+  "Launch “{title}” for @{payout}. Goal: {goal} net to the cause, in USDC. Organizer fee: {fee}.": [
+    "Ilunsad ang “{title}” para kay @{payout}. Layunin: {goal} na net sa fundraiser, sa USDC. Organizer fee: {fee}.",
+    "Luncurkan “{title}” untuk @{payout}. Target: {goal} bersih untuk galang dana, dalam USDC. Biaya penyelenggara: {fee}.",
+    "Ra mắt “{title}” cho @{payout}. Mục tiêu: {goal} thực nhận cho mục đích, bằng USDC. Phí người tổ chức: {fee}.",
   ],
   "Causes on Testnet XLM are archived. New causes are created in USDC.": [
     "Naka-archive na ang mga fundraiser sa Testnet XLM. Sa USDC na ginagawa ang mga bagong fundraiser.",
