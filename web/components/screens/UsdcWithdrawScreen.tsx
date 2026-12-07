@@ -4,7 +4,7 @@
 // src/screens/Withdraw52.tsx and the success mode of src/components/ReceiptView.tsx. Bank payouts are not
 // connected, so IDR and PHP show the bank method greyed and collect no bank details. USDC leaves to a Stellar
 // wallet as a real Testnet payment, reviewed through Prepare → Confirm → Reconcile on the server.
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { RiBankLine, RiWalletLine } from "@remixicon/react";
@@ -37,7 +37,11 @@ function dollars(units: bigint | string): string {
   return `$${whole.replace(/\B(?=(\d{3})+(?!\d))/g, ",")}.${fraction.padEnd(2, "0")}`;
 }
 
-export default function UsdcWithdrawScreen({ initialCurrency }: { initialCurrency?: Currency } = {}) {
+export default function UsdcWithdrawScreen({ initialCurrency, initialWallet }: {
+  initialCurrency?: Currency;
+  /** The page's own server read of `walletUsdcState`, started while it rendered; it stands in for the first read. */
+  initialWallet?: Promise<WalletState | null>;
+} = {}) {
   const router = useRouter();
   const goBack = useGoBack("/");
   const addMoney = useAddMoney();
@@ -62,9 +66,14 @@ export default function UsdcWithdrawScreen({ initialCurrency }: { initialCurrenc
   const [error, setError] = useState("");
   const [shareStatus, setShareStatus] = useState("");
 
+  const initialRead = useRef(initialWallet ?? null);
   const refresh = useCallback(async () => {
     setLoading(true);
-    const result = await walletUsdcState().catch(() => ({ ok: false as const, code: "unavailable" as const, error: "The Testnet USDC balance is unavailable." }));
+    // The first read is the one the server started with the page (no Server Action round trip after hydration); a
+    // missing answer, and every later refresh, reads through the Server Action as before.
+    const early = initialRead.current; initialRead.current = null;
+    const result = (early ? await early.catch(() => null) : null)
+      ?? await walletUsdcState().catch(() => ({ ok: false as const, code: "unavailable" as const, error: "The Testnet USDC balance is unavailable." }));
     setWallet(result);
     setLoading(false);
   }, []);

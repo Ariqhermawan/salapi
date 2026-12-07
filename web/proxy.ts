@@ -117,6 +117,15 @@ export async function proxy(request: NextRequest) {
   // Public account photos (the image and the batch lookup) read no cookie and render no HTML: no session refresh (an
   // Auth round trip in front of every avatar, even one the edge has cached) and no CSP.
   if (/^\/api\/public\/account-photo(?:s$|\/)/.test(request.nextUrl.pathname)) return NextResponse.next();
+  // The old /profiles directory alias goes straight on from here, before the session refresh and without rendering
+  // the app shell (perf round 4). Same targets as app/profiles/page.tsx, which stays as the fallback; temporary (307).
+  if (request.nextUrl.pathname === "/profiles" && adminRoute !== "admin") {
+    const target = request.nextUrl.clone();
+    const ngo = request.nextUrl.searchParams.get("type") === "ngo";
+    target.pathname = ngo ? "/vault" : "/causes";
+    target.search = ngo ? "?cat=all" : "";
+    return NextResponse.redirect(target, 307);
+  }
 
   const wantsCsp = shouldSetCsp(request.nextUrl.pathname);
   const googleSignIn = wantsCsp && googleSignInPage(request.nextUrl.pathname, isAdminHost(hostHeaderName(request.headers.get("host"))),

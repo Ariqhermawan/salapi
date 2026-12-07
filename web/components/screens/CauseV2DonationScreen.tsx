@@ -52,6 +52,12 @@ type DonationReceipt = { campaignId: string; amountUsd: string; grossStroops: st
   salapiFeeStroops: string; organizerFeeStroops: string; netStroops: string; transactionHash: string };
 type ReceiptState = "checking" | "pending" | "confirmed" | "failed" | "unavailable";
 type Auth = "checking" | "signedIn" | "signedOut" | "unavailable";
+/** Reads a donate route starts on the server; each resolves to null when it could not be read there. */
+export type CauseV2DonateInitialReads = {
+  spending: Promise<unknown> | null;
+  signedIn: Promise<Awaited<ReturnType<typeof causeV1SignedInState>> | null> | null;
+  pending: Promise<Awaited<ReturnType<typeof causeV2ReadPendingOperation>> | null> | null;
+};
 type StoryKey = "organizer" | "platform" | "cause";
 /** The server's balance answer for one amount (it adds the network fee and rereads the wallet). */
 type ServerShortfall = ShortfallFigures & { amount: string };
@@ -107,7 +113,7 @@ function donorStory(t: ReturnType<typeof useCauseCopy>, inStages: boolean): FeeS
  * `archived`: this viewer's gifts go to current causes now, so the page says so instead of offering a form [C1].
  */
 export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId, campaign: recordCampaign, display: recordDisplay, step, initialAmount, transactionHash, xlmPriceUsd, quoteFresh, now,
-  archived = false, harnessBalance = null, asset = "XLM", harnessUsdc = null }: {
+  archived = false, harnessBalance = null, asset = "XLM", harnessUsdc = null, initialReads = null }: {
   routeId: string; contractId: string; campaign: CauseV2Campaign; display?: CauseV2Display; step: CauseV2DonateStep; initialAmount?: string; transactionHash?: string;
   xlmPriceUsd: number | null; quoteFresh: boolean; now: string; archived?: boolean;
   /** Dev/CI E2E harness only (routes pass null in production): a set spendable balance instead of the wallet read. */
@@ -119,6 +125,12 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId
   asset?: "XLM" | "USDC";
   /** Dev/CI E2E harness only: a set USDC line (`salapi_e2e_usdc`) beside `harnessBalance`, the XLM fee balance. */
   harnessUsdc?: UsdcSpendingBalance | null;
+  /**
+   * The same first reads, started by the route on the server while it rendered (perf round 4): the spendable balance
+   * (`/api/account/spending`), the sign-in state and the pending-donation check. Each stands in for its first client
+   * call only; a missing answer reads as before.
+   */
+  initialReads?: CauseV2DonateInitialReads | null;
 }) {
   const router = useRouter();
   const t = useCauseCopy();
@@ -134,7 +146,8 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId
   // returns to wherever Donate was opened from, never to Amount, Review or Success (prototype `comeBack`).
   const exitFlow = useExitFlow();
   const toCause = () => exitFlow(FLOW_EXITS.donate(routeId), { refresh: true });
-  const spending = useSpendingBalance(step === "success" ? null : "/api/account/spending", harnessBalance);
+  const spending = useSpendingBalance(step === "success" ? null : "/api/account/spending", harnessBalance, initialReads?.spending ?? null);
+  const firstReads = useRef(initialReads);
   // Paths and actions name the cause by its route id; storage keys by causeStorageId (Cause v2 keeps its bare keys).
   const id = routeId;
   const storageId = causeStorageId(routeId);
@@ -237,7 +250,9 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId
 
   useEffect(() => {
     let active = true;
-    void causeV1SignedInState().then(result => {
+    const started = firstReads.current?.signedIn;
+    if (firstReads.current) firstReads.current = { ...firstReads.current, signedIn: null };
+    void (started ? started.then(result => result ?? causeV1SignedInState()) : causeV1SignedInState()).then(result => {
       if (active) setAuth(result.ok && result.available ? result.signedIn ? "signedIn" : "signedOut" : "unavailable");
     }).catch(() => { if (active) setAuth("unavailable"); });
     return () => { active = false; };
@@ -294,7 +309,9 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId
       return () => window.cancelAnimationFrame(frameId);
     }
     let active = true;
-    void causeV2ReadPendingOperation(id, "donate").then(result => {
+    const started = firstReads.current?.pending;
+    if (firstReads.current) firstReads.current = { ...firstReads.current, pending: null };
+    void (started ? started.then(result => result ?? causeV2ReadPendingOperation(id, "donate")) : causeV2ReadPendingOperation(id, "donate")).then(result => {
       if (!active) return;
       if (!result.ok) { setRecovery("blocked"); setRecoveryError(result.error); }
       else if (result.pending) router.replace(causeV2DonatePath(id, "success", { tx: result.pending.transactionHash }));
