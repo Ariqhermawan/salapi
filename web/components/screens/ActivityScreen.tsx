@@ -13,6 +13,7 @@ import { anonymousTip, cardKindLabel, cardSide, purposeName, receiptKind } from 
 import { receiptCopy } from "@/lib/i18n/activity-receipts";
 import AccountAvatar from "@/components/AccountAvatar";
 import { useMarketPrices } from "@/components/MarketPricesProvider";
+import { useXlmDollarsOnly } from "@/components/XlmDisplayProvider";
 import { createSupabaseBrowser } from "@/lib/supabase/client";
 import { supabaseConfigured } from "@/lib/supabase/env";
 import { Ico, T } from "@/components/ui/kit";
@@ -134,6 +135,8 @@ export default function ActivityScreen() {
   const h = activityCopy(locale);
   const r = receiptCopy(locale);
   const { prices } = useMarketPrices();
+  // A viewer whose money is USDC sees no XLM (owner decision, 7 Dec 2026): the notes under the list name none.
+  const usdcViewer = useXlmDollarsOnly();
   const router = useRouter();
   const searchParams = useSearchParams();
   const tab: Tab = searchParams.get("tab") === "proof" ? "proof" : "personal";
@@ -405,7 +408,7 @@ export default function ActivityScreen() {
                   {personal.items.length ? (
                     <details className={styles.historyNotes}>
                       <summary>{h("historyDetails")}</summary>
-                      <p>{h("confirmed")}</p>
+                      <p>{h(usdcViewer ? "confirmedUsdc" : "confirmed")}</p>
                       <p>{h("identityScope")}</p>
                       {personal.items.some(item => item.asset.code === "XLM") ? <p>
                         {/* PR-13: once the server values XLM rows at their transaction time (a viewer whose money is
@@ -429,7 +432,7 @@ export default function ActivityScreen() {
                   ) : personal.status === "ready" && !personal.items.length ? (
                     <div className={styles.emptyState}>
                       <Image className={styles.emptyArt} src="/illustrations/empty-activity.png" alt="" width={240} height={240} />
-                      <h2>{personal.nextCursor ? h("emptyPage") : h("empty")}</h2>
+                      <h2>{personal.nextCursor ? h(usdcViewer ? "emptyPageUsdc" : "emptyPage") : h("empty")}</h2>
                       <p>{personal.nextCursor ? m("Other on-chain activity was found. Load earlier transfers to check older records.") : h("moneyAppears")}</p>
                       {!personal.nextCursor && <Link href="/topup" className={styles.sendButton}>{h("addMoney")}</Link>}
                     </div>
