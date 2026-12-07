@@ -234,7 +234,9 @@ export async function myHandle(): Promise<string | null> {
       sc.addr(publicKey),
     ]);
     if (typeof u === "string" && u.length > 0) {
-      await cacheVerifiedWalletUsername(publicKey, u);
+      // A best-effort repair of the directory's copy (it never throws, and register/rename write it themselves): not
+      // awaited, so Home and Send do not wait for a second Auth check and a database write before showing the @username.
+      void cacheVerifiedWalletUsername(publicKey, u);
       return u;
     }
     return null;

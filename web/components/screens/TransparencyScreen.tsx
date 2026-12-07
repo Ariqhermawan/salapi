@@ -10,7 +10,7 @@ import { useExitFlow } from "@/lib/ui/useExitFlow";
 import { takeKept, useAddMoney } from "@/lib/ui/come-back";
 import { FLOW_EXITS } from "@/lib/flow-exit";
 import { vaultTabFromParams } from "@/lib/vault-flow";
-import { disasterV4State, disasterV4Contribute, disasterV4PartnerAssignment } from "@/app/disaster-v4-actions";
+import { disasterV4State, disasterV4Contribute, type disasterV4PartnerAssignment } from "@/app/disaster-v4-actions";
 import { VAULT_FACTS, vaultPartnerPath, type VaultKey } from "@/lib/vault-key";
 import { readFeaturedDisaster, FEATURED_DISASTER_UNAVAILABLE, type FeaturedDisasterResult } from "@/lib/featured-disaster";
 import { useT } from "@/components/I18nProvider";
@@ -101,15 +101,31 @@ export function isGuardian(pool: Pool | null) {
   return !!pool?.ok && typeof pool.viewer === "string" && pool.config.signers.includes(pool.viewer);
 }
 
+type PartnerAssignmentResult = Awaited<ReturnType<typeof disasterV4PartnerAssignment>>;
+const PARTNERS_UNAVAILABLE: PartnerAssignmentResult = { ok: false, error: "Partner assignments unavailable" };
+
+/** The running response's partner assignment (app/api/vault/partner-assignment): the Server Action's own answer. */
+async function readPartnerAssignment(reference: string, vaultKey: VaultKey, signal: AbortSignal): Promise<PartnerAssignmentResult> {
+  try {
+    const response = await fetch(`/api/vault/partner-assignment?${new URLSearchParams({ vault: vaultKey, ref: reference })}`, {
+      credentials: "same-origin", cache: "no-store", redirect: "error", signal: AbortSignal.any([signal, AbortSignal.timeout(15_000)]),
+    });
+    const value: unknown = await response.json();
+    return value && typeof value === "object" && typeof (value as { ok?: unknown }).ok === "boolean"
+      ? value as PartnerAssignmentResult : PARTNERS_UNAVAILABLE;
+  } catch { return PARTNERS_UNAVAILABLE; }
+}
+
 /** Source DisasterPartners for the running disaster: the two assigned partner wallets side by side. */
 function FeaturedPartnerStatus({ reference, vaultKey }: { reference: string; vaultKey: VaultKey }) {
   const { locale } = useT();
   const copy = disasterVaultCopy(locale);
-  const [result, setResult] = useState<Awaited<ReturnType<typeof disasterV4PartnerAssignment>> | null>(null);
+  const [result, setResult] = useState<PartnerAssignmentResult | null>(null);
   useEffect(() => {
-    let current = true;
-    void disasterV4PartnerAssignment(reference, vaultKey).then(value => { if (current) setResult(value); });
-    return () => { current = false; };
+    // A GET, not the Server Action: Server Actions run one at a time, so this read waited for the pool's to finish.
+    const request = new AbortController();
+    void readPartnerAssignment(reference, vaultKey, request.signal).then(value => { if (!request.signal.aborted) setResult(value); });
+    return () => request.abort();
   }, [reference, vaultKey]);
 
   const assignment = result?.ok ? result.assignment : null;

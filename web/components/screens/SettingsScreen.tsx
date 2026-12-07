@@ -14,10 +14,7 @@ import {
 import { CopySimple } from "@phosphor-icons/react/dist/csr/CopySimple";
 import type { ReactNode } from "react";
 import { isAuthSessionMissingError } from "@supabase/supabase-js";
-import {
-  walletState,
-} from "@/app/actions";
-import { settingsHandle } from "@/app/account-actions";
+import { youOverview, type YouCounts } from "@/app/you-read-actions";
 import { createSupabaseBrowser } from "@/lib/supabase/client";
 import { supabaseConfigured } from "@/lib/supabase/env";
 import { useT } from "@/components/I18nProvider";
@@ -114,14 +111,20 @@ export default function SettingsScreen({ version }: { version?: string } = {}) {
   const [photoOpen, setPhotoOpen] = useState(false);
   const signOutInFlight = useRef(false);
   const photo = useAccountPhoto(() => signOutInFlight.current);
-  const counts = useAccountCounts(photo.profile?.ownerId ?? null);
+  // From You's one read (youOverview), shown only for the account the photo read verified too.
+  const [ownedCounts, setOwnedCounts] = useState<YouCounts | null>(null);
+  const counts = useAccountCounts(photo.profile?.ownerId ?? null, ownedCounts);
   const [toast, showToast] = useToast();
   const theme = useThemeChoice();
 
   useEffect(() => {
     let active = true;
     if (!isLocalPreview) {
-      settingsHandle().then((result) => {
+      // One Server Action for the @username, the wallet and the counts: separate ones ran one after another. Each part
+      // arrives on its own, so the @username does not wait for the wallet or the counts.
+      const overview = youOverview();
+      overview.then(read => read.counts).then(value => { if (active && !signOutInFlight.current) setOwnedCounts(value); }).catch(() => {});
+      overview.then(read => read.handle).then((result) => {
         if (!active || signOutInFlight.current) return;
         if (!result.ok) {
           setNameStatus("error");
@@ -135,7 +138,7 @@ export default function SettingsScreen({ version }: { version?: string } = {}) {
         setNameStatus("error");
         setLoadError("usernameLoad");
       });
-      walletState().then(requireWalletState).then((w) => { if (active && !signOutInFlight.current) setAddr(w.address); }).catch(() => { if (active && !signOutInFlight.current) setLoadError("settingsWalletLoad"); });
+      overview.then(read => read.wallet).then(requireWalletState).then((w) => { if (active && !signOutInFlight.current) setAddr(w.address); }).catch(() => { if (active && !signOutInFlight.current) setLoadError("settingsWalletLoad"); });
     }
     if (configured) {
       // Only use the Auth server's getUser response, not a cached session or

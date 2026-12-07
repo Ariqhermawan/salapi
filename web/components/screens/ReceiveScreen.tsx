@@ -78,6 +78,10 @@ export default function ReceiveScreen({ previewUsername }: { previewUsername?: s
     }
     function applyOwner(nextOwner: string | null) {
       if (!alive || !active.current) return;
+      // The SDK reports one page load's session more than once (SIGNED_IN, INITIAL_SESSION, and getUser below). The same
+      // owner keeps the read already running: a second one queued behind it (Server Actions run one at a time) and the
+      // page waited for both.
+      if (owner.current === nextOwner) return;
       owner.current = nextOwner;
       const request = ++revision.current;
       setIdentity({ address: null, username: null });
@@ -146,6 +150,7 @@ export default function ReceiveScreen({ previewUsername }: { previewUsername?: s
     return () => {
       alive = false;
       active.current = false;
+      owner.current = undefined;
       ++sequence.current;
       unsubscribe();
       if (timer.current !== null) clearTimeout(timer.current);

@@ -31,14 +31,16 @@ export default function MarketingAside() {
         <div className="sl-marketing-art"><Image src="/illustrations/giving.png" width="170" height="170" alt="Two people sharing a blue heart" /></div>
         <p>Give with proof, save together, and send by name.</p>
       </div>
+      {/* No prefetch: these desktop-only links sit in view on every page, and prefetching their routes on load sent
+          requests (each through the session check) that competed with the screen's own reads. Arisan is closed. */}
       <div className="sl-marketing-links">
-        <Link href="/causes">Give with clarity <span>↗</span></Link>
+        <Link href="/causes" prefetch={false}>Give with clarity <span>↗</span></Link>
         {arisanClosed ? null : <Link href="/arisan">Save together <span>↗</span></Link>}
-        <Link href="/send">Send by @ <span>↗</span></Link>
+        <Link href="/send" prefetch={false}>Send by @ <span>↗</span></Link>
       </div>
       <footer className="sl-marketing-footer">
         <div className="sl-marketing-powered"><PoweredByStellar c="var(--sl-ink)" /></div>
-        <Link href="/docs">Public documentation <span aria-hidden="true">↗</span></Link>
+        <Link href="/docs" prefetch={false}>Public documentation <span aria-hidden="true">↗</span></Link>
         <small>Testnet only. No real-money donations or cash-out.</small>
       </footer>
     </aside>
