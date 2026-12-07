@@ -9,6 +9,7 @@ import { AppBar, Btn, Ico, IconButton } from "@/components/ui/kit";
 import { claimReferralRewardAction, setupReferralTrustlineAction } from "@/app/referral-actions";
 import { earnPreviewReferralReward, isLocalPreview, previewReferralRewardEarned } from "@/lib/local-preview";
 import { useGoBack } from "@/lib/ui/useGoBack";
+import { useXlmDollarsOnly } from "@/components/XlmDisplayProvider";
 import type { readOwnReferral } from "@/lib/server/referrals";
 import styles from "./PrototypeReferralsScreen.module.css";
 
@@ -53,6 +54,8 @@ export default function PrototypeReferralsScreen({ referral }: { referral: Refer
   const [origin, setOrigin] = useState("");
   const [copied, setCopied] = useState<"link" | "code" | null>(null);
   const [actionPending, startTransition] = useTransition();
+  // A viewer whose money is USDC sees no XLM (owner decision, 7 Dec 2026): the trustline reserve is named without it.
+  const usdcViewer = useXlmDollarsOnly();
   useEffect(() => {
     const timer = window.setTimeout(() => {
       if (isLocalPreview && earnedRoute) earnPreviewReferralReward();
@@ -115,7 +118,8 @@ export default function PrototypeReferralsScreen({ referral }: { referral: Refer
       const notes: Record<string, string> = {
         trustline_ready: "USDC is ready in your Testnet wallet. You can claim the reward now.",
         trustline_pending: "Your USDC trustline is being confirmed on Stellar Testnet. Check again shortly.",
-        trustline_required: "Set up a USDC trustline before claiming. This uses additional Testnet XLM reserve, not a fee.",
+        trustline_required: usdcViewer ? "Set up a USDC trustline before claiming. This uses a small Stellar account reserve, not a fee."
+          : "Set up a USDC trustline before claiming. This uses additional Testnet XLM reserve, not a fee.",
         wallet_not_ready: "Set up your Testnet wallet before receiving the reward.",
         treasury_unconfigured: "Referral payout is not configured yet. No transfer was sent.",
         treasury_unfunded: "The Testnet reward wallet does not have enough USDC yet. No transfer was sent.",
@@ -157,7 +161,8 @@ export default function PrototypeReferralsScreen({ referral }: { referral: Refer
                         ? <Btn kind="primary" disabled={actionPending} onClick={() => runRewardAction("claim")}>{actionPending ? "Checking…" : referral.rewardStatus === "submitted" ? "Check payout" : "Claim $20 USDC"}</Btn>
                         : null}
               {actionNote && <p className={styles.backendNote} role="status">{actionNote}</p>}
-              {!isLocalPreview && rewardProgressReady && realCount >= 10 && referral.usdcTrustline === false && <p className={styles.backendNote}>Setting up USDC adds a Testnet trustline and uses some Testnet XLM as account reserve. The reserve is not a transaction fee.</p>}
+              {!isLocalPreview && rewardProgressReady && realCount >= 10 && referral.usdcTrustline === false && <p className={styles.backendNote}>{usdcViewer ? "Setting up USDC adds a Testnet trustline and a small Stellar account reserve. The reserve is not a transaction fee."
+                : "Setting up USDC adds a Testnet trustline and uses some Testnet XLM as account reserve. The reserve is not a transaction fee."}</p>}
               {!isLocalPreview && rewardProgressReady && realCount >= 10 && referral.rewardStatus === "failed" && referral.rewardHash && <a className={styles.rewardExplorer} href={`https://stellar.expert/explorer/testnet/tx/${referral.rewardHash}`} target="_blank" rel="noreferrer">View failed Testnet transaction</a>}
               {!isLocalPreview && referral.rewardStatus === "submitted" && referral.rewardHash && <a className={styles.rewardExplorer} href={`https://stellar.expert/explorer/testnet/tx/${referral.rewardHash}`} target="_blank" rel="noreferrer">View Testnet transaction</a>}
             </section>

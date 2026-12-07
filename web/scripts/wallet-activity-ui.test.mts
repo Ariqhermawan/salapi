@@ -53,7 +53,7 @@ const pageResult = (items: WalletActivityItem[] = [], nextCursor: string | null 
 
 // These tests execute the actual component, effect/refresh handlers, and JSX.
 // Auth and actions are isolated fixtures, never live authenticated E2E proof.
-function mount(options: { preview?: boolean; configured?: boolean; locale?: "en" | "id" | "tl" | "vi"; prices?: MarketPriceResult; search?: string } = {}) {
+function mount(options: { preview?: boolean; configured?: boolean; locale?: "en" | "id" | "tl" | "vi"; prices?: MarketPriceResult; search?: string; usdcViewer?: boolean } = {}) {
   const preview = options.preview ?? false;
   let currentSearch = options.search ?? "";
   const slots: unknown[] = [];
@@ -137,6 +137,7 @@ function mount(options: { preview?: boolean; configured?: boolean; locale?: "en"
       if (dependency === "@/lib/inbox") return { newestNotice: () => null, noteInboxLatest() {} };
       if (dependency === "@/components/I18nProvider") return { useT: () => ({ currency: "en", locale: options.locale ?? "en" }) };
       if (dependency === "@/components/AccountAvatar") return { default: "AccountAvatar" };
+      if (dependency === "@/components/XlmDisplayProvider") return { useXlmDollarsOnly: () => options.usdcViewer ?? false };
       if (dependency === "@/components/MarketPricesProvider") return { useMarketPrices: () => ({ prices: options.prices ?? { status: "unavailable", source: "CoinGecko", reason: "provider-unavailable" } }) };
       if (dependency === "@/lib/wallet-activity") return { activityAmountParts, activityAmountText, activityContextHref, activityStroopsToXlm, activityUsdcEquivalent, activityValueAtTime, approximateSignedFigure, filterWalletActivity, signedAmountFigure, spokenAmountFigure, walletActivityDetailHref, XLM_ACTIVITY_ASSET };
       if (dependency === "@/lib/i18n/revamp-money") return copy;
@@ -505,6 +506,28 @@ test("network fee is separately stated in XLM with its actual payer, not deducte
   assert.ok(nodes(h.tree).some(node => node.props.href === `https://stellar.expert/explorer/testnet/tx/${"b".repeat(64)}` && text(node) === "View network fee receipt"));
   assert.doesNotMatch(text(h.tree), /Paid by your wallet/);
   h.unmount();
+});
+
+test("a USDC viewer's receipt has no network-fee line, payer or fee receipt: the fee is XLM (owner decision, 7 Dec 2026)", async () => {
+  const fee = { status: "available" as const, amountStroops: "321", payer: counterparty, paidByWallet: false, transactionHash: "b".repeat(64), feeBump: true };
+  for (const locale of ["en", "tl", "id", "vi"] as const) {
+    const h = mount({ locale, usdcViewer: true }); h.emitAuth("owner-a"); await h.flush();
+    const usdc = { ...item("99:payment", "sent", "500000000"), asset: USDC_ACTIVITY_ASSET, fee };
+    const earlier = { ...valuedAt("1115384616", { id: "98:payment" }), fee };
+    h.historyRequests[0].deferred.resolve(pageResult([usdc, earlier])); await h.flush();
+    for (const id of ["99:payment", "98:payment"]) {
+      openReceipt(h.tree, id); h.render();
+      const sheet = nodes(h.tree).find(node => node.props.id === `activity-receipt-${id}`)!;
+      const words = activityCopy(locale);
+      assert.doesNotMatch(text(sheet), /XLM|0\.0000321/, `${locale} ${id}`);
+      for (const key of ["fee", "paidByOther", "feePayer", "feeScope", "feeBump", "feeReceipt"] as const) assert.ok(!text(sheet).includes(words(key)), `${locale} ${id} ${key}`);
+      assert.ok(!nodes(sheet).some(node => node.props.href === `https://stellar.expert/explorer/testnet/tx/${"b".repeat(64)}`));
+      // The movement itself is still named, with its hash.
+      assert.ok(text(sheet).includes(words(id === "99:payment" ? "filterSent" : "filterReceived")) || text(sheet).includes(words("sent", { asset: "USDC" })), `${locale} ${id}`);
+      h.render();
+    }
+    h.unmount();
+  }
 });
 
 test("unknown fees are never displayed as zero or incorrectly assigned to an incoming receiver", async () => {
@@ -894,6 +917,29 @@ test("the sign-up grant reads Welcome USDC from Salapi; a USDC viewer's page has
 
   // The grant's words ship in en/tl/id/vi.
   assert.equal(new Set((["en", "tl", "id", "vi"] as const).map(locale => receiptCopyModule.receiptCopy(locale)("kindGrant"))).size, 3);
+});
+
+test("a USDC viewer's notes under the list and its empty page name no XLM; a viewer on XLM reads as before", async () => {
+  for (const locale of ["en", "tl", "id", "vi"] as const) {
+    const words = activityCopy(locale);
+    for (const key of ["confirmedUsdc", "emptyPageUsdc", "valueAtTimeScope"] as const) assert.doesNotMatch(words(key), /XLM/, `${locale} ${key}`);
+    if (locale !== "en") assert.notEqual(words("confirmedUsdc"), activityCopy("en")("confirmedUsdc"));
+    const h = mount({ locale, usdcViewer: true, prices: marketQuote() }); h.emitAuth("owner-a"); await h.flush();
+    h.historyRequests[0].deferred.resolve(pageResult([valuedAt("1115384616")])); await h.flush();
+    const notes = nodes(h.tree).find(node => node.type === "details" && node.props.className === "historyNotes")!;
+    assert.ok(text(notes).includes(words("confirmedUsdc")), locale);
+    assert.ok(text(notes).includes(words("valueAtTimeScope")), locale);
+    assert.doesNotMatch(text(notes), /XLM/, locale);
+    h.unmount();
+    const empty = mount({ locale, usdcViewer: true }); empty.emitAuth("owner-a"); await empty.flush();
+    empty.historyRequests[0].deferred.resolve(pageResult([], "123")); await empty.flush();
+    assert.ok(text(empty.tree).includes(words("emptyPageUsdc")), locale); assert.doesNotMatch(text(empty.tree), /XLM/, locale);
+    empty.unmount();
+  }
+  const before = mount(); before.emitAuth("owner-a"); await before.flush();
+  before.historyRequests[0].deferred.resolve(pageResult([item()])); await before.flush();
+  assert.ok(text(nodes(before.tree).find(node => node.type === "details" && node.props.className === "historyNotes")).includes(activityCopy("en")("confirmed")));
+  before.unmount();
 });
 
 test("value at the time: its words ship in en/tl/id/vi, and the row figure is the same in every language", async () => {
