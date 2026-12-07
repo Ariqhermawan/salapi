@@ -1,19 +1,17 @@
 # Cause v2 seed pack (Stellar Testnet)
 
-24 fictional example causes (2 per create-wizard category) for the Cause v2 catalog, with code-drawn
-covers and a runner that creates them through the app's own `/create` pipeline. People and organizations
+24 fictional example causes (2 per create-wizard category) for the Cause v2 catalog, each with three
+realistic Gemini concept photos, and a runner that creates them through the app's own `/create` pipeline. People and organizations
 are invented; places are real. Nothing is appended to the stories (owner decision, 2026-12-03).
 
 | File | What it is |
 |---|---|
-| `causes.json` | The pack: title, category, one-line summary, story, beneficiary, location, USD goal and budget, funding days, organizer fee, recurring stages, images |
+| `causes.json` | The pack: title, category, one-line summary, story, beneficiary, location, USD goal and budget, funding days, organizer fee, recurring stages, photos with alt text |
 | `cause-pack.ts` | Pack rules (wizard, draft validator and contract limits) and the exact `/create` draft form for a cause |
-| `art.ts`, `covers.ts` | SVG primitives and one three-frame scene per cause (cover, what the money buys, result) |
-| `render-covers.mts` | Renders the scenes to `covers/<slug>-{1,2,3}.webp` (1500 x 1000) with sharp; `--check` detects drift; `--contact-sheet <png>` |
 | `app-modules.ts` | Loads `app/` and `lib/` modules into Node with only named modules replaced |
 | `identity.ts` | The replaced request identity: organizer from the registry and custodial wallet row, in-process single-use intents |
 | `memory-supabase.ts` | In-memory Supabase used by the dry run and tests |
-| `photos/` | Gemini concept photos (final exports, retouches included) for the 12 causes that have them |
+| `photos/` | Gemini concept photos, three per cause (final exports, retouches included). The code-drawn covers were removed on 2026-12-07: a cause cover is never a cartoon (owner) |
 | `plan.ts` | Pure rules: organizer assignment, the seed log (schema 2, run ids), skip sets, the unlist plan |
 | `../seed-cause-v2.mts` | The runner |
 
@@ -23,7 +21,6 @@ organizer assignment, log migration, unlist planning, and the USDC run in `cause
 ## Commands (run from `web/`)
 
 ```bash
-node --experimental-strip-types scripts/seed/render-covers.mts --contact-sheet <dir>/contact-sheet.png
 node --experimental-strip-types scripts/seed-cause-v2.mts --offline                 # no network at all
 node --experimental-strip-types scripts/seed-cause-v2.mts --organizer imam          # read-only Testnet checks
 node --env-file=<path> --experimental-strip-types scripts/seed-cause-v2.mts --execute --organizer imam --network testnet --limit 1
@@ -59,10 +56,12 @@ NEXT_PUBLIC_SITE_URL=https://salapi.app node --env-file=<path> --experimental-st
   larger shares first (24 → 5,5,5,5,4; 12 → 3,3,2,2,2). A share left with both causes of a category is fixed by a swap
   when one exists. `--limit` never moves a cause to another organizer; changing `--only` changes the assignment and,
   with `--fresh`, the derived run id.
-- **Photos**: a cause with `photos` (Gemini concept photos in `photos/<slug>-{1,2,3}.jpg`, 1500x1000 JPEG ≤ 400 KB,
-  each with alt text ending "AI concept scene.") uploads those instead of its drawn covers; the first is the cover.
-  The dry run runs the app's own upload tickets (type and size limits) and media finalize (signature check, sharp
-  re-encode). Cause metadata has no alt field, so alt text stays in the pack. 12 causes have photos (2026-12-04).
+- **Photos**: every cause uploads its `photos` (Gemini concept photos in `photos/<slug>-{1,2,3}.jpg`, 1500x1000 JPEG
+  ≤ 400 KB, each with alt text ending "AI concept scene."); the first is the cover. The pack refuses a cause without
+  them. The dry run runs the app's own upload tickets (type and size limits) and media finalize (signature check, sharp
+  re-encode). Cause metadata has no alt field, so alt text stays in the pack. 12 causes had photos on 2026-12-04; the
+  other 12 got them on 2026-12-07: six from the organizer-history Gemini set (`feat/cause-seed-pack`) and six re-encoded
+  (1500x1000 JPEG) from the generated scenes in `public/circles/generated/`.
 - **Organizers** are each resolved exactly as before (registry `resolve`/`username_of` → one `public.wallets` row →
   non-anonymous auth user → custodial key opens to that wallet), all of them before any write; the payout username
   of each cause is its organizer. Execute refuses if any organizer is short of XLM, unless `--friendbot-if-needed`
@@ -98,7 +97,7 @@ NEXT_PUBLIC_SITE_URL=https://salapi.app node --env-file=<path> --experimental-st
   --unlist-xlm-copies [--execute --network testnet --flipped-at <ISO time of the switch to default>]
 ```
 
-- **Causes and organizers** (owner, 2026-12-07): only the 12 causes with photos, each created once by the simulation
+- **Causes and organizers** (owner, 2026-12-07): only the 12 causes of `USDC_ORGANIZERS`, each created once by the simulation
   account that organizes its v2-55..66 XLM copy (`USDC_ORGANIZERS` in `plan.ts`). No `--organizers`, `--fresh` or
   `--run-id`: the run id is `usdc-<hash of the cause → organizer list>`, so rerunning the same command resumes it.
 - **The app picks v3.** The runner sets `SALAPI_USDC_ROLLOUT=preview` and adds the organizers' user ids to
@@ -109,8 +108,8 @@ NEXT_PUBLIC_SITE_URL=https://salapi.app node --env-file=<path> --experimental-st
 - **Preflight** prints each organizer's photo state (custom photo, Google photo or initials, from the app's own
   `accountPhotoSource`; never a generated image) and USDC trustline. A missing trustline blocks only a later release.
   Creates still cost Testnet XLM fees; the estimate uses Cause v2's recent creates while v3 has none.
-- **Stories only on Cause v2** (fresh start, owner, 2026-12-07): `USDC_COVER_ORGANIZERS` in `plan.ts` lists the causes
-  without photos that get a v3 copy with their drawn covers (`surabaya-river-cleanup`, the story of v2-54). Each runs
+- **Stories only on Cause v2** (fresh start, owner, 2026-12-07): `USDC_EXTRA_ORGANIZERS` in `plan.ts` lists the
+  other causes that get a v3 copy, with their photos (`surabaya-river-cleanup`, the story of v2-54). Each runs
   only when `--only` names it (`--deployment v3 --only surabaya-river-cleanup`), as its own `usdc-<hash>` run, so the
   12-cause run `usdc-9ab022f2` keeps its selection and still reads as done.
 - **Fresh copies at 0** (owner, 2026-12-07): `--deployment v3 --only <slug,slug> --fresh` creates those causes again on
