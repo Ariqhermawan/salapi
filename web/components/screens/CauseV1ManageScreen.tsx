@@ -30,9 +30,9 @@ import {
   causeV1CheckMetadataEdit, causeV1ConfirmMetadataEdit, causeV1PrepareMetadataEdit,
   causeV1CheckGoalEdit, causeV1ConfirmGoalEdit, causeV1PrepareGoalEdit,
   causeV1CreateCoverEditTicket, causeV1DiscardCoverEditAsset,
-  causeV1PrepareManageAction, causeV1ReadOwnedCause, causeV1ReadOwnedCauses,
+  causeV1PrepareManageAction, causeV1ReadOwnedCause,
 } from "@/app/cause-v1-actions";
-import { causeV2ReadOwnedCauses } from "@/app/cause-v2-actions";
+import { readOwnedCausePages } from "@/app/owned-causes-actions";
 import styles from "./PrototypeManageScreen.module.css";
 
 type Mode = "list" | "hub" | "section";
@@ -200,8 +200,10 @@ export default function CauseV1ManageScreen({ mode = "list", id = "", section = 
   useEffect(() => {
     if (!listMode) return;
     let active = true;
-    void Promise.all([causeV1ReadOwnedCauses("0"), causeV2ReadOwnedCauses("0"), causeV2ReadOwnedCauses("0", "v3")]).then(([result, v2Result, v3Result]) => {
+    // One Server Action for the three histories: separate calls ran one after another on the client.
+    void readOwnedCausePages("0", "0", "0").then(({ v1: result, v2: v2Result, v3: v3Result }) => {
       if (!active) return;
+      if (!result || !v2Result || !v3Result) throw new Error("Cause history is unavailable.");
       setList(result.ok ? { causes: result.causes, nextBefore: result.nextBefore } : null);
       setV2List(v2Result.ok ? { causes: v2Result.causes, nextBefore: v2Result.nextBefore } : null);
       setV3List(v3Result.ok ? { causes: v3Result.causes, nextBefore: v3Result.nextBefore } : null);
@@ -223,11 +225,7 @@ export default function CauseV1ManageScreen({ mode = "list", id = "", section = 
     const v3Cursor = v3List?.nextBefore;
     if (!v1Cursor && !v2Cursor && !v3Cursor) return;
     setOlderLoading(true);
-    const [result, v2Result, v3Result] = await Promise.all([
-      v1Cursor ? causeV1ReadOwnedCauses(v1Cursor) : Promise.resolve(null),
-      v2Cursor ? causeV2ReadOwnedCauses(v2Cursor) : Promise.resolve(null),
-      v3Cursor ? causeV2ReadOwnedCauses(v3Cursor, "v3") : Promise.resolve(null),
-    ]);
+    const { v1: result, v2: v2Result, v3: v3Result } = await readOwnedCausePages(v1Cursor || null, v2Cursor || null, v3Cursor || null);
     const errors: string[] = [];
     if (result) {
       if (!result.ok) errors.push(result.error);

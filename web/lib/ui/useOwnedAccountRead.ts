@@ -7,12 +7,16 @@ import { isLocalPreview } from "@/lib/local-preview";
 type Result<T> = { path: string | null; status: "loading" | "ready" | "guest" | "unavailable"; value: T | null };
 /** No private cache or Server Action queue. Auth changes immediately discard
  * old-owner results; cookie responses must match the browser's current owner. */
-export function useOwnedAccountRead<T extends { ok: true; ownerId: string }>(path: string | null, validate: (value: unknown) => value is T) {
+/** `initial`: the same read the page's server part started while it rendered (perf round 4). It stands in for the first
+ *  fetch only, and only when it validates for the owner the browser session names; otherwise that fetch runs as before. */
+export function useOwnedAccountRead<T extends { ok: true; ownerId: string }>(path: string | null, validate: (value: unknown) => value is T,
+  initial: Promise<unknown> | null = null) {
   const enabled = !isLocalPreview && supabaseConfigured();
   const [result, setResult] = useState<Result<T>>({ path, status: enabled && path ? "loading" : "guest", value: null });
   const [revision, setRevision] = useState(0);
   const refresh = useCallback(() => setRevision(value => value + 1), []);
   const owner = useRef<string | null>(null);
+  const early = useRef(initial);
   useEffect(() => {
     if (!enabled || !path) return;
     let active = true, version = 0;
@@ -23,11 +27,17 @@ export function useOwnedAccountRead<T extends { ok: true; ownerId: string }>(pat
       owner.current = expectedOwner;
       setResult({ path, status: expectedOwner ? "loading" : "guest", value: null });
       if (!expectedOwner) return;
-      controller = new AbortController();
-      void fetch(path, { credentials: "same-origin", cache: "no-store", redirect: "error",
-        signal: AbortSignal.any([controller.signal, AbortSignal.timeout(12_000)]) }).then(async response => {
+      const signal = (controller = new AbortController()).signal;
+      const viaFetch = () => fetch(path, { credentials: "same-origin", cache: "no-store", redirect: "error",
+        signal: AbortSignal.any([signal, AbortSignal.timeout(12_000)]) }).then(async response => {
         if (!response.ok) throw Error("Unavailable");
-        const value: unknown = await response.json();
+        return await response.json() as unknown;
+      });
+      const started = early.current; early.current = null;
+      const answer = started
+        ? started.then(value => validate(value) && value.ownerId === expectedOwner ? value : viaFetch(), viaFetch)
+        : viaFetch();
+      void answer.then(value => {
         if (!active || request !== version || owner.current !== expectedOwner) return;
         setResult(validate(value) && value.ownerId === expectedOwner
           ? { path, status: "ready", value } : { path, status: "unavailable", value: null });
