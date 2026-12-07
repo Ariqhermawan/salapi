@@ -28,11 +28,11 @@ const copy = {
   tl: {
     title: "Arisan room fixtures", intro: "Read-only Local Preview para sa QA. Fixed na sample data ang bawat card at hiwalay sa mga wallet, browser storage, backend action at Testnet.", back: "Bumalik sa Arisan", modes: "Mga uri ng room", joins: "Join review", starts: "Start gate", readOnly: "READ ONLY",
     mode: { upfront: "Upfront · legacy", installments: "Installment", scheduled: "Scheduled" },
-    description: { upfront: "Sa pagsali, inililipat sa escrow ang buong obligasyon ng cycle. Hiwalay pa rin ang dating upfront rooms.", installments: "Walang contribution sa pagsali. Kinukumpirma ng miyembro ang mga bahagyang hulog hanggang mabuo ang buong cycle.", scheduled: "Walang contribution sa pagsali. Kinukumpirma ng miyembro ang mga hulog ayon sa napagkasunduang petsa ng bunutan." },
-    labels: { share: "Ambag bawat round", obligation: "Obligasyon sa buong cycle", joining: "Ambag sa pagsali", roster: "Roster", funded: "Fully funded", code: "Invite code", deadline: "Funding deadline", firstDraw: "Unang bunutan", interval: "Pagitan ng bunutan" },
+    description: { upfront: "Pagsali mo, mapupunta agad sa escrow ang buong bayarin sa cycle. Hiwalay pa rin ang dating upfront rooms.", installments: "Walang contribution sa pagsali. Ang member ang magko-confirm ng paunti-unting hulog hanggang mabuo ang buong cycle.", scheduled: "Walang contribution sa pagsali. Ang member ang magko-confirm ng mga hulog ayon sa napagkasunduang petsa ng bunutan." },
+    labels: { share: "Ambag kada round", obligation: "Kabuuang bayarin sa cycle", joining: "Ambag sa pagsali", roster: "Roster", funded: "Fully funded", code: "Invite code", deadline: "Funding deadline", firstDraw: "Unang bunutan", interval: "Pagitan ng bunutan" },
     reviewOnly: "Sample terms lang. Walang Join control at walang gagawing room.",
-    eligible: "Pasok sa Start ang fixture na ito", blocked: "Naka-lock ang Start sa fixture na ito", noStart: "Eligibility lang ang ipinapakita. Hindi kailanman isinusumite ang Start.",
-    reason: { roster: "Naghihintay mapuno ang lahat ng seat.", funding: "Puno na ang mga seat; may isang miyembrong kailangang magbayad ng buong cycle.", ready: "Kumpleto ang roster at pondo; puwedeng mag-Start ang host." },
+    eligible: "Pasok sa Start ang fixture na ito", blocked: "Naka-lock ang Start sa fixture na ito", noStart: "Eligibility lang ang ipinapakita. Hindi kailanman ipapasa ang Start.",
+    reason: { roster: "Hinihintay pang mapuno ang lahat ng seat.", funding: "Puno na ang mga seat; may isang member pang kailangang magbayad ng buong cycle.", ready: "Kumpleto ang roster at pondo; puwedeng mag-Start ang host." },
   },
   vi: {
     title: "Fixture phòng Arisan", intro: "Local Preview chỉ đọc dành cho QA. Mọi thẻ dùng dữ liệu mẫu cố định, tách biệt khỏi ví, bộ nhớ trình duyệt, backend và Testnet.", back: "Quay lại Arisan", modes: "Loại phòng", joins: "Xem lại lời mời", starts: "Điều kiện Start", readOnly: "CHỈ ĐỌC",

@@ -8,12 +8,12 @@ type Copy = typeof en;
 const copies: Record<Locale, Copy> = {
   en,
   id: {
-    title: "Detail akun", back: "Kembali", loading: "Memuat akun Anda…", retry: "Coba lagi",
-    guest: "Login untuk melihat dan mengubah akun Anda.", signIn: "Login", unavailable: "Detail akun gagal dimuat. Coba lagi.", username: "Username",
+    title: "Detail akun", back: "Kembali", loading: "Memuat akunmu…", retry: "Coba lagi",
+    guest: "Masuk dulu untuk lihat dan ubah akunmu.", signIn: "Masuk", unavailable: "Detail akun gagal dimuat. Coba lagi.", username: "Username",
   },
   tl: {
-    title: "Detalye ng account", back: "Bumalik", loading: "Nilo-load ang account…", retry: "Subukan muli",
-    guest: "Mag-sign in upang makita at baguhin ang account.", signIn: "Mag-sign in", unavailable: "Hindi ma-load ang detalye ng account. Subukan muli.", username: "Username",
+    title: "Account details", back: "Bumalik", loading: "Nilo-load ang account mo…", retry: "Subukan ulit",
+    guest: "Mag-sign in para makita at ma-edit ang account mo.", signIn: "Mag-sign in", unavailable: "Hindi ma-load ang account details mo. Subukan ulit.", username: "Username",
   },
   vi: {
     title: "Chi tiết tài khoản", back: "Quay lại", loading: "Đang tải tài khoản…", retry: "Thử lại",
