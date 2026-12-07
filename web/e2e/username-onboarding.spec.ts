@@ -33,7 +33,7 @@ async function mount(page: Page, width = 390) {
   await page.setViewportSize({ width, height: 844 });
   await page.setContent(`<style>${styles}</style><main><h1>Salapi account</h1><p>Home and Vaults remain visible while verifying.</p></main><div id="fixture-root"></div><div id="phone-layer"></div>`);
   await page.addScriptTag({ content: `
-    const fixture = window.fixture = { path: '/username', owner: '${owner}', reads: [], flashes: 0, mounts: 0, replacements: [], toasts: [], backs: 0 };
+    const fixture = window.fixture = { path: '/username', owner: '${owner}', reads: [], flashes: 0, mounts: 0, replacements: [], toasts: [], backs: 0, tracked: [] };
     let auth;
     const cache = {};
     const modules = {${Object.entries(sources).map(([name, code]) => `${JSON.stringify(name)}: (module, exports, require) => { ${code}\n }`).join(",")}};
@@ -47,6 +47,7 @@ async function mount(page: Page, width = 390) {
       '@/lib/local-preview': { isLocalPreview: false, PREVIEW_USERNAME_KEY: 'fixture-preview-username' },
       '@/lib/entry-toast': { showToast(text) { fixture.toasts.push(text); } },
       '@/lib/ui/useGoBack': { useGoBack: () => () => { fixture.backs++; } },
+      '@/lib/analytics': { track(event) { fixture.tracked.push(event); } },
       '@/components/I18nProvider': { useT: () => ({ locale: 'en' }) },
       './screens/EntryFlow.module.css': { __esModule: true, default: new Proxy({}, {get: (_, key) => key}) },
       '@/lib/supabase/client': { createSupabaseBrowser: () => ({auth: { onAuthStateChange(cb) {
@@ -110,6 +111,8 @@ test("slow verification and remounts never flash the claim field for an existing
     const f = (window as unknown as { fixture: { reads: unknown[]; flashes: number; toasts: string[]; replacements: string[] } }).fixture;
     return { reads: f.reads.length, flashes: f.flashes, toasts: f.toasts, replacements: f.replacements };
   })).toEqual({ reads: 1, flashes: 0, toasts: [], replacements: [] });
+  // An existing username is not a new sign-up: no conversion is sent.
+  expect(await page.evaluate(() => (window as unknown as { fixture: { tracked: string[] } }).fixture.tracked)).toEqual([]);
   expect(errors).toEqual([]);
 });
 
