@@ -1,7 +1,7 @@
 # USDC migration: handoff context
 
 Read this first if you are picking up the USDC migration (a person or a new Claude session).
-Last updated 7 Dec 2026, night WIB. Update the "Where it stands" and "Next" sections as gates pass.
+Last updated 7 Dec 2026, afternoon WIB (after PR #237). Update the "Where it stands" and "Next" sections as gates pass.
 
 ## Where things are
 
@@ -34,8 +34,19 @@ account. DESIGN.md carries its content.
 
 ## Where it stands (7 Dec 2026)
 
-- `origin/main` = `5e41b3a`. Merged: PR-01 to PR-17b, the seed tool [#232](https://github.com/Ariqhermawan/salapi/pull/232)
-  and the unpause tool [#234](https://github.com/Ariqhermawan/salapi/pull/234).
+- `origin/main` = `fac98fd`. Merged: PR-01 to PR-17b, the seed tool [#232](https://github.com/Ariqhermawan/salapi/pull/232),
+  the unpause tool [#234](https://github.com/Ariqhermawan/salapi/pull/234), the G3 step tool
+  [#236](https://github.com/Ariqhermawan/salapi/pull/236) (`web/scripts/usdc-g3-steps.mts`: `enable-usdc`, `vault-payout`)
+  and [#237](https://github.com/Ariqhermawan/salapi/pull/237): a USDC viewer sees earlier XLM movements in dollars at the
+  time only, and a v3 gift reads "Donated · <cause>". Checked on salapi.app as @jamamam and as a guest.
+- **Owner decisions (Farrel, 7 Dec; Ariq agreed to all, as relayed by Farrel):**
+  - No XLM amount or price on any screen; XLM appears only as the network fee. PR #237 did this for USDC viewers; a
+    follow-up PR covers what still shows XLM after the flip (old vault Activity tab, legacy cause pages, catalog cards,
+    Home Prices row).
+  - No per-user owner list beyond G3: everyone moves to USDC with the flip (`default`). A database-backed owner list was
+    considered and dropped (it would make `usdcForUser` async across ~15 money-path call sites for a short phase).
+  - Ariq gave the go for G4.5 (grants, then the backfill) and G5. Env changes and the backfill are still done by Ariq or
+    an operator he names, never by an agent.
 - **Production is in `preview`** since 7 Dec (~03:40 UTC): `SALAPI_USDC_ROLLOUT=preview`, owners @ariqhermawan and
   @jamamam, `USDC_GRANT_MODE=off`. Checked: @jamamam sees the USDC vault; a guest still sees the XLM vault and the XLM catalog.
 - Read-only verify (`web/scripts/verify-usdc-deployments.mts`) on 7 Dec: 30 PASS, 0 FAIL.
@@ -75,9 +86,21 @@ account. DESIGN.md carries its content.
     vault 2.0000000 USDC, fee in XLM;
   - donate $2 to v3-1: [c43b79f7…](https://stellar.expert/explorer/testnet/tx/c43b79f787c7bd3245ca251c39ccc0705fc72ef8430471b539fd48773cd4e02c),
     split 1.96 / 0.02 vault / 0.02 platform, fees held per stage until release.
-  - **Still open:** a successful Send (needs a second trustlined owner), 3 donor ratings and `release_testnet`, refund
-    after deadline, vault propose/execute to two trustlined partners, the negative release, and the sign-up grant
-    (`USDC_GRANT_MODE=signup`, Ariq).
+  - Send $1 to @adityapratama (trustlined): [8dde3b89…](https://stellar.expert/explorer/testnet/tx/8dde3b89ba433de0a7f9e201e98a5b168b52558898aae1f0fc3e0892add5bae6).
+  - `usdc-g3-steps.mts enable-usdc` (agent, Farrel's OK) for @ekofirmanto, @intanlestari and @adityapratama, through the
+    app's `enableWalletUsdc`.
+  - Vault payout `relief-2026-12-07` to @ekofirmanto and @intanlestari (`usdc-g3-steps.mts vault-payout`, agent,
+    Farrel's OK): assign [2a1d4325…](https://stellar.expert/explorer/testnet/tx/2a1d4325ec0924f6a60bb9ff6108c9bdbf90d8506fbdc2441c286d94190fad2f),
+    executed [c23f59c7…](https://stellar.expert/explorer/testnet/tx/c23f59c719e958a7c634ca89b8bc70c83ef28f78387ad8cb5f5ca1bc050d5ac5),
+    both partners accepted, release proposed, approved ×2, executed after the 20-ledger timelock
+    [ebe67c1f…](https://stellar.expert/explorer/testnet/tx/ebe67c1ffbedcfc1763f53a2e9eaf7b464b3199f1e078bd253373fd815402a43):
+    0.2 USDC each, vault 2.0 → 1.6 USDC.
+  - **Still open:** 3 donor ratings and `release_testnet` (donor owners so far: @jamamam; @juniarorafi
+    `e7b83d64-8b6b-45bb-8d97-0649cce1c644` is Farrel's second account and is not yet in the owners list), refund after
+    deadline, the negative release, and the sign-up grant. If the flip goes first, these are recorded as not verified,
+    and the ratings and release can be done on v3 by any donor after the flip.
+  - Known label gap: the Circle faucet top-up reads "Received from Stellar wallet". The sender `GAYF33NN…CMHKU` also
+    forwards USDC elsewhere, so it is not safe to map it as a top-up.
 - Supabase org (Free plan) is over quota: cached egress 14.46 / 5 GB, another metric 1.45 / 1 GB. Supabase restricts
   the project from 3 Jan 2027 unless usage drops or the plan is upgraded. Billing is Ariq's call.
 
