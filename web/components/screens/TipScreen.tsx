@@ -1,8 +1,8 @@
 "use client";
 
 // Tip the organizer (owner request, 5 Dec 2026). The amount card of Send (AmountCard, $2/$5/$10/$20), then a review
-// sheet (From you with your photo, To @organizer with theirs, amount, network fee, Salapi fee free, and "Show @username
-// on this tip", on by default per the donor display rule of 4 Dec), then Confirm and the receipt. The money moves through
+// sheet (From you with your photo, To @organizer with theirs, amount, network fee, Salapi fee free, and "Tip anonymously",
+// unticked by default per the donor display rule of 7 Dec 2026), then Confirm and the receipt. The money moves through
 // the username Send server path (app/organizer-tip-actions.ts): Testnet XLM at today's CoinGecko quote while the USDC
 // rollout is off, exact USDC for a preview owner. The tip context is bound into the saved review on the server.
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
@@ -86,8 +86,9 @@ export default function TipScreen({ handle, address, sendAsset = "XLM", harnessB
   const [mine, setMine] = useState<string | null>(null);
   const [mineChecked, setMineChecked] = useState(false);
   const [myPhoto, setMyPhoto] = useState<string | null>(null);
-  // Owner decision (5 Dec 2026): Anonymous unless the tipper turns on showing their @username, as on a Cause donation.
-  const [showName, setShowName] = useState(false);
+  // Owner decision (7 Dec 2026, replacing 5 Dec): "Tip anonymously" starts unticked, so a tipper with a @username is
+  // shown by it; ticking it makes the tip Anonymous, as on a Cause donation.
+  const [anonymous, setAnonymous] = useState(false);
   const [review, setReview] = useState<Review | null>(null);
   const [done, setDone] = useState<Done | null>(null);
   const [unresolved, setUnresolved] = useState<Unresolved | null>(null);
@@ -153,7 +154,7 @@ export default function TipScreen({ handle, address, sendAsset = "XLM", harnessB
     : xlmGap ? shortfallLine(locale, xlmGap, usdPerXlm, limit => c("More than your balance of {amount}.", { amount: limit })) : null;
   const valid = units !== null && units > 0n && !belowMinimum && !tooLarge && !gapLine && !walletEmpty && (usdcMode || freshQuote !== null);
   const self = mine === handle;
-  const named = showName && !!mine;
+  const named = !anonymous && !!mine;
 
   const captureBalance = useCallback((value: AvailableBalance | null) => setLiveBalance(value), []);
   const captureUsdc = useCallback((value: UsdcSpendingBalance | null) => setLiveUsdc(value), []);
@@ -391,14 +392,15 @@ export default function TipScreen({ handle, address, sendAsset = "XLM", harnessB
           {review.asset !== "USDC" ? <div><dt>{c("Network fee")}</dt><dd>{c("Up to {fee} XLM", { fee: exactXlm(review.feeStroops) })}</dd></div> : null}
           <div><dt>{c("Salapi fee")}</dt><dd>{c("Free")}</dd></div>
         </dl>
-        {/* Donor display rule (owner, 4 Dec 2026): on by default; off, or without a username, the tip is Anonymous.
-            The choice is part of the saved review, so changing it prepares the tip again. */}
+        {/* Donor display rule (owner, 7 Dec 2026): "Tip anonymously" unticked by default shows @username; ticked, or
+            without a username, the tip is Anonymous. The choice is part of the saved review, so changing it prepares the
+            tip again. */}
         <div className={styles.showName} data-testid="tip-show-username">
-          <input id="tip-show-username" type="checkbox" checked={review.showUsername} disabled={!mine || pending}
-            aria-describedby="tip-show-username-state" onChange={event => { setShowName(event.target.checked); reviewTip(event.target.checked, review); }} />
-          <span><label htmlFor="tip-show-username"><strong>{mine ? c("Show @{name} on this tip", { name: mine }) : c("Show my @username on this tip")}</strong></label>
-            <small id="tip-show-username-state" role="status">{mine ? review.showUsername ? c("On: your @username and profile photo show in @{handle}’s public tips.", { handle })
-              : c("Shown as Anonymous in Salapi. Stellar transactions are public.") : <>{c("Shown as Anonymous in Salapi. Stellar transactions are public.")}{" "}
+          <input id="tip-show-username" type="checkbox" checked={mine ? !review.showUsername : anonymous} disabled={!mine || pending}
+            aria-describedby="tip-show-username-state" onChange={event => { setAnonymous(event.target.checked); reviewTip(!event.target.checked, review); }} />
+          <span><label htmlFor="tip-show-username"><strong>{c("Tip anonymously")}</strong></label>
+            <small id="tip-show-username-state" role="status">{mine ? review.showUsername ? c("@{name} and your profile photo show in @{handle}’s public tips.", { name: mine, handle })
+              : c("Your @username is hidden in @{handle}’s public tips. Stellar transactions are public.", { handle }) : <>{c("Shown as Anonymous in Salapi. Stellar transactions are public.")}{" "}
               <Link className={styles.claim} href={`/username?${new URLSearchParams({ next: `${profile}/tip` })}`}>{c("Claim a username to show it.")}</Link></>}</small></span>
         </div>
         <p className={styles.expiry}>{c("This review expires in 2 minutes. If it expires, review the tip again.")}</p>
