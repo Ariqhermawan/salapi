@@ -32,6 +32,7 @@ import { causeV2DonatePath, type CauseV2DonateStep } from "@/lib/cause-v2-route"
 import { causeStorageId, causeV2LinkId } from "@/lib/cause-deployment";
 import { causeV2ReviewKey, readCauseV2Review } from "@/lib/cause-v2-donation-review";
 import { drawGiftPoster } from "@/lib/cause-gift-poster";
+import { localizeSeedCampaign } from "@/lib/i18n/cause-seed-content";
 import { confirmCauseV2Donation, rememberCauseV2Donation } from "@/lib/cause-v2-just-donated";
 import { sessionOwnerId } from "@/lib/ui/session-owner";
 import CausePosterSheet from "@/components/cause/CausePosterSheet";
@@ -105,7 +106,7 @@ function donorStory(t: ReturnType<typeof useCauseCopy>, inStages: boolean): FeeS
  * `routeId` (`v2-5`, `v3-5`) and `contractId` name the cause in full for every action, link and stored Review [C2].
  * `archived`: this viewer's gifts go to current causes now, so the page says so instead of offering a form [C1].
  */
-export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId, campaign, display, step, initialAmount, transactionHash, xlmPriceUsd, quoteFresh, now,
+export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId, campaign: recordCampaign, display: recordDisplay, step, initialAmount, transactionHash, xlmPriceUsd, quoteFresh, now,
   archived = false, harnessBalance = null, asset = "XLM", harnessUsdc = null }: {
   routeId: string; contractId: string; campaign: CauseV2Campaign; display?: CauseV2Display; step: CauseV2DonateStep; initialAmount?: string; transactionHash?: string;
   xlmPriceUsd: number | null; quoteFresh: boolean; now: string; archived?: boolean;
@@ -126,6 +127,9 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId
   const routeId = causeV2LinkId(routeIdProp);
   const backToCause = useGoBack(`/cause/${routeId}`);
   const locale = useCauseLocale();
+  // A seeded example cause reads in the viewer's language on every step, the share card and its caption included.
+  const { campaign, display } = useMemo(() => localizeSeedCampaign(routeId, recordCampaign, recordDisplay, locale),
+    [routeId, recordCampaign, recordDisplay, locale]);
   // Finishing (Done) or leaving a closed cause collapses every donate step into the cause, so Back from the cause
   // returns to wherever Donate was opened from, never to Amount, Review or Success (prototype `comeBack`).
   const exitFlow = useExitFlow();

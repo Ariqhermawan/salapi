@@ -20,6 +20,7 @@ import {
 } from "@remixicon/react";
 import { usePathname, useSearchParams } from "next/navigation";
 import { PROTOTYPE_CAUSES, type PrototypeCause } from "@/lib/prototype-causes";
+import { seedCauseText } from "@/lib/i18n/cause-seed-content";
 import { previewReferralNoticeIsNew, previewUsdcBalanceCents } from "@/lib/local-preview";
 import { useT } from "@/components/I18nProvider";
 import { homeCopy } from "@/lib/i18n/revamp-home";
@@ -31,7 +32,7 @@ import { homeFit, homeGreetingWraps } from "@/lib/home-fit";
 import { useMarketPrices } from "@/components/MarketPricesProvider";
 import HomeDonationTicker from "@/components/HomeDonationTicker";
 import HomeCausePicks from "@/components/HomeCausePicks";
-import { openHomeCauses, type HomeCauseCatalog, type HomeListedCauses, type HomeRecentDonations } from "@/lib/home-campaigns";
+import { openHomeCauses, type HomeCause, type HomeCauseCatalog, type HomeListedCauses, type HomeRecentDonations } from "@/lib/home-campaigns";
 import { estimateUsdc, formatMarketValue, validateMarketPrices, type MarketPriceResult } from "@/lib/market-prices";
 import { formatUsdcList, formatUsdcLocal } from "@/lib/usdc-money";
 import type { Locale } from "@/lib/i18n/config";
@@ -199,7 +200,9 @@ export default function PrototypeHomeScreen({ liveData }: { liveData?: Prototype
     .map(id => PROTOTYPE_CAUSES.find(cause => cause.id === id))
     .filter((cause): cause is PrototypeCause => cause !== undefined), []);
   const catalog = liveData?.catalog;
-  const openCauses = catalog?.status === "ready" ? openHomeCauses(catalog) : [];
+  // Every Home cause surface (picks, peek, LIVE ticker) reads these rows: a seeded example cause in the viewer's language.
+  const openCauses = useMemo(() => catalog?.status === "ready" ? openHomeCauses(catalog).map(cause => localizeHomeCause(cause, locale)) : [],
+    [catalog, locale]);
   const causesLayout = search.get("causes") === "b" || search.get("causes") === "c" ? search.get("causes") : "a";
   const greeting = liveData && !liveData.guest && liveData.handle
     ? copy("Welcome, {username}").replace("{username}", `@${liveData.handle}`)
@@ -589,4 +592,11 @@ function BottomSheet({ title, onClose, children }: { title: string; onClose: () 
     </section>
   </div>;
   return host ? createPortal(sheet, host) : null;
+}
+
+/** A Home cause row with a seeded example cause's title and place in `locale`; any other row as read. */
+function localizeHomeCause(cause: HomeCause, locale: string): HomeCause {
+  const text = seedCauseText({ routeId: cause.id }, cause.title, locale);
+  if (!text) return cause;
+  return { ...cause, title: text.title, ...(cause.organizer ? { organizer: { ...cause.organizer, place: text.location } } : {}) };
 }

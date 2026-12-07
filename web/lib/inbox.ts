@@ -1,5 +1,6 @@
 import { inboxCopy, type InboxPhrase } from "./i18n/inbox.ts";
 import { causeRouteId, type CauseV2RouteKey } from "./cause-deployment.ts";
+import { seedCauseTitle } from "./i18n/cause-seed-content.ts";
 import type { WalletActivityItem } from "./wallet-activity.ts";
 
 /** One round icon per kind of notice (source `FeedIcon`). */
@@ -14,13 +15,14 @@ export type CauseNotice =
  *  the cause (source `<title> is live` → `/cause/<id>`). */
 export function causeNoticeRow(notice: CauseNotice, locale: string): { title: string; subtitle: string; href: string; kind: InboxKind } {
   const routeId = causeRouteId(notice.deployment, notice.campaignId);
+  const title = seedCauseTitle({ routeId }, notice.title, locale);
   if (notice.kind === "rate") return {
-    title: inboxCopy(locale, "{title} posted proof. Rate it", { title: notice.title }),
+    title: inboxCopy(locale, "{title} posted proof. Rate it", { title }),
     subtitle: notice.stages > 1 ? inboxCopy(locale, "Stage {stage} of {stages} · You gave to this stage", { stage: String(notice.stage), stages: String(notice.stages) })
       : inboxCopy(locale, "You gave to this cause"),
     href: `/cause/${routeId}/feedback`, kind: "rate",
   };
-  return { title: inboxCopy(locale, "{title} is live", { title: notice.title }), subtitle: inboxCopy(locale, "Your cause is open for donations"),
+  return { title: inboxCopy(locale, "{title} is live", { title }), subtitle: inboxCopy(locale, "Your cause is open for donations"),
     href: `/cause/${routeId}`, kind: "live" };
 }
 

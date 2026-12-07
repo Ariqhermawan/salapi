@@ -36,6 +36,7 @@ import { SkeletonRows } from "@/components/ui/LoadingSkeleton";
 import { CAUSE_V2_ACTIVITY_EMPTY, type CauseV2Activity } from "@/lib/cause-v2-activity";
 import { causeApiNamespace, causeStorageId, causeV2LinkId } from "@/lib/cause-deployment";
 import CausePosterSheet from "@/components/cause/CausePosterSheet";
+import { localizeSeedCampaign } from "@/lib/i18n/cause-seed-content";
 import { CauseGallery, CauseSheet, CauseToast, LastDayClock, LocalDate, useAppFrame, useCauseToast } from "@/components/cause/CauseParts";
 import { useCauseCopy, useCauseLocale } from "@/components/cause/useCauseCopy";
 import { useSavedCauses } from "@/lib/ui/useSavedCauses";
@@ -71,7 +72,7 @@ export type CauseV2Display = {
  * finished). Donate opens the separate Amount → Review → Success routes under `/donate/<routeId>`. `routeId` names the
  * cause in full (`v2-5`, `v3-5`): every action, link, saved id and storage key carries it, never the bare number [C2].
  */
-export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, campaign, display, now, market = null, initialTab = "Activity",
+export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, campaign: recordCampaign, display: recordDisplay, now, market = null, initialTab = "Activity",
   initialReport = false, feedbackEntry = false, activity = CAUSE_V2_ACTIVITY_EMPTY, reviews = CAUSE_V2_REVIEWS_UNAVAILABLE, asset = "XLM", donationsClosed = false,
   dollarsOnly = false }: {
   routeId: string; contractId: string; campaign: CauseV2Campaign; display?: CauseV2Display; now: string; market?: MarketPriceResult | null;
@@ -96,6 +97,9 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
   const [refreshing, startRefresh] = useTransition();
   const t = useCauseCopy();
   const locale = useCauseLocale();
+  // A seeded example cause reads in the viewer's language (title, story, place, stages); any other cause as written.
+  const { campaign, display } = useMemo(() => localizeSeedCampaign(causeV2LinkId(routeIdProp), recordCampaign, recordDisplay, locale),
+    [routeIdProp, recordCampaign, recordDisplay, locale]);
   const back = useGoBack("/causes");
   const frame = useAppFrame();
   const toast = useCauseToast();
