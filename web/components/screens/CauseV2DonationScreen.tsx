@@ -516,7 +516,7 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId
     {header(t("Donate"))}
     <section className={source.middle} style={{ padding: "40px 4px" }}>
       <h2>{t("This cause is archived")}</h2>
-      <p>{t("It ran on Testnet XLM. New gifts go to current causes.")}</p>
+      <p>{t("It ran on an earlier Testnet contract. New gifts go to current causes.")}</p>
       <div className={source.middleAction}><button type="button" onClick={toCause} className={`${source.btn} ${source.btnPrimary}`}>{t("View cause")}</button></div>
     </section>
   </div>;

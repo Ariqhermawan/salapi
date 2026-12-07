@@ -429,6 +429,10 @@ function hooks() {
     useRef: () => ({ current: null }), useEffect() {}, useCallback: (fn: unknown) => fn,
   } };
 }
+/** lib/ui/useLegacyXlmDollars for these screens: `dollarsOnlyView` is the viewer's money being USDC (owner decision,
+ *  7 Dec 2026). Its estimate is marked so a test can see which stroops each figure came from. */
+let dollarsOnlyView = false;
+const legacyXlmDollars = { useLegacyXlmDollars: () => ({ dollarsOnly: dollarsOnlyView, now: (stroops: string | bigint) => `≈ $NOW(${stroops})` }) };
 const closedNotice = (tree: unknown) => nodes(tree).find(node => node.props["data-testid"] === "legacy-xlm-closed");
 
 function d4View(overrides: Partial<Campaign> = {}): Campaign {
@@ -467,6 +471,7 @@ function campaignScreenRequire(state: ReturnType<typeof hooks>, locale: Locale, 
       if (name === "@/lib/i18n/circles-content") return contentCopy;
       if (name === "@/lib/circles/seed") return { SEED_CIRCLES: [] };
       if (name === "@/lib/ui/testnet-donor") return { campaignDonorBadge };
+      if (name === "@/lib/ui/useLegacyXlmDollars") return legacyXlmDollars;
       if (name === "@/lib/ui/useCirclesSignupIdentity") return { useCirclesSignupIdentity: () => ({ identity: { status: "guest" }, refresh() {},
         captureOwnerRevision: () => 0, isCurrentOwner: () => true }) };
       if (name === "@/lib/ui/useGoBack") return { useGoBack: () => forbidden("navigation") };
@@ -642,6 +647,7 @@ function d5Screen(campaign: RecurringCampaign, options: { donationsClosed: boole
     if (name === "@/lib/recurring-campaign-preview") return { RECURRING_CAMPAIGN_PREVIEW_NOW: 1_800_000_000n,
       recurringCampaignFixture: forbidden("fixture"), recurringCampaignFixtureName: () => "funding" };
     if (name === "@/lib/format-stroops") return { formatStroops };
+    if (name === "@/lib/ui/useLegacyXlmDollars") return legacyXlmDollars;
     if (name === "@/lib/recurring-campaign") return { parseXlmStroops, recurringProofFileHash, recurringStageRefundable };
     if (name === "@/app/recurring-campaign-actions") return new Proxy({}, { get: () => forbidden("action") });
     throw new Error(`Unexpected RecurringCampaignScreen dependency ${name}`);
@@ -692,6 +698,52 @@ test("[C17] D5: the unspent-stage refund is offered in `default` exactly as befo
     assert.ok(nodes(tree).some(node => node.type === "Btn" && text(node) === "Review unspent-stage refund"), String(donationsClosed));
     assert.equal(closedNotice(tree), undefined);
   }
+});
+
+/** Run `body` as a viewer whose money is USDC (`dollars`) or on XLM, restoring the default after. */
+function asViewer<T>(dollars: boolean, body: () => T): T {
+  dollarsOnlyView = dollars;
+  try { return body(); } finally { dollarsOnlyView = false; }
+}
+
+test("no XLM after the flip: a USDC viewer reads a D4 cause's figures as estimates; a viewer on XLM is unchanged", () => {
+  for (const detail of [true, false]) {
+    const xlm = asViewer(false, () => text(d4Card(d4View(), { donationsClosed: true, detail }).tree));
+    assert.match(xlm, /3 Testnet XLM/, "off and a non-owner in preview keep the exact XLM");
+    assert.match(xlm, /≈ \$0\.34/, "and the fixed illustrative estimate");
+    const dollars = asViewer(true, () => text(d4Card(d4View(), { donationsClosed: true, detail }).tree));
+    assert.doesNotMatch(dollars, /XLM/, `detail=${detail}`);
+    assert.match(dollars, /≈ \$NOW\(30000000\)/, "total, escrow and the donor's held contribution");
+    assert.doesNotMatch(dollars, /\$0\.34/, "no fixed illustrative rate");
+    assert.match(dollars, /On release: ≈ \$NOW\(28500000\) to beneficiary, ≈ \$NOW\(1500000\) to creator \(5%\)\./);
+  }
+  // A refunded contribution is a past movement: it says Refunded, never a figure at today's quote.
+  const refunded = asViewer(true, () => text(d4Card(d4View({ contribution: { amount: "30000000", refunded: true } }), { donationsClosed: true }).tree));
+  assert.match(refunded, /recorded contribution: Refunded/);
+  assert.doesNotMatch(refunded, /XLM/);
+  // The cause page's own disclosure line names no XLM for that viewer.
+  const page = (dollars: boolean) => asViewer(dollars, () => text(d4CreatePage({ donationsClosed: true, id: "1", initialCreate: false })));
+  assert.match(page(false), /Stellar Testnet · valueless XLM, no fiat payment/);
+  assert.match(page(true), /Stellar Testnet · no fiat payment/);
+  assert.doesNotMatch(page(true), /XLM/);
+});
+
+test("no XLM after the flip: a USDC viewer reads a D5 cause's stages, totals and refund as estimates", () => {
+  const refundable = d5View("Refundable", { current_stage: 1, total: "15000000", escrow: "5000000",
+    stages: [{ amount: "10000000", due_date: "2000", funded: "10000000", released: true }, { amount: "20000000", due_date: "3000", funded: "5000000", released: false }],
+    contribution: { amount: "5000000", stages: ["0", "5000000"], refunded: false } });
+  for (const campaign of [d5View(), refundable]) {
+    const now = campaign.state === "Refundable" ? "6000" : "1000";
+    const xlm = asViewer(false, () => text(d5Screen(campaign, { donationsClosed: true, now })));
+    assert.match(xlm, /Testnet XLM/);
+    const dollars = asViewer(true, () => text(d5Screen(campaign, { donationsClosed: true, now })));
+    assert.doesNotMatch(dollars, /XLM/);
+    assert.match(dollars, /Funded: ≈ \$NOW\(\d+\) \/ ≈ \$NOW\(\d+\)/);
+    assert.match(dollars, /Stellar Testnet/);
+  }
+  assert.match(asViewer(true, () => text(d5Screen(refundable, { donationsClosed: true, now: "6000" }))), /Unspent refundable allocation: ≈ \$NOW\(5000000\)/);
+  for (const locale of LOCALES)
+    assert.doesNotMatch(asViewer(true, () => text(d5Screen(d5View(), { donationsClosed: true, locale }))), /XLM/, locale);
 });
 
 /** app/campaigns/page.tsx with the real gate and switch reading `settings`; `harness` is the dev/CI phase cookie [C21]. */

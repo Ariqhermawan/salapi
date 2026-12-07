@@ -13,6 +13,9 @@ import type { disasterV4State } from "@/app/disaster-v4-actions";
 import { VAULT_FACTS, type VaultKey } from "@/lib/vault-key";
 import { formatUsdcExact } from "@/lib/usdc-money";
 import { isVaultUsdcLineRefusal, vaultUsdcLineText } from "@/lib/vault-usdc";
+import { useXlmDollarsOnly } from "@/components/XlmDisplayProvider";
+import { useMarketPrices } from "@/components/MarketPricesProvider";
+import { xlmNowFigure } from "@/lib/xlm-dollars";
 import styles from "./DisasterPartnersV4.module.css";
 
 type Pool = Awaited<ReturnType<typeof disasterV4State>>;
@@ -39,7 +42,11 @@ export default function DisasterPartnersV4({ pool, vaultKey, onRefresh, initialR
   partnerPath?: string;
 }) {
   const usdc = VAULT_FACTS[vaultKey].asset === "USDC";
-  const { locale } = useT();
+  const { locale, currency } = useT();
+  // Owner decision (7 Dec 2026): a viewer whose money is USDC reviews the XLM vault's release as what the contract fixes
+  // it to (20% of the pool, half to each wallet) with today's "≈" estimate, never an XLM amount.
+  const dollarsOnly = useXlmDollarsOnly() && !usdc;
+  const { prices } = useMarketPrices();
   const guard = useUnresolvedSubmission("disaster:v4");
   const [releaseId, setReleaseId] = useState(initialReference ?? "");
   const [first, setFirst] = useState("");
@@ -236,6 +243,11 @@ export default function DisasterPartnersV4({ pool, vaultKey, onRefresh, initialR
         <p>{t("Latest pool estimate at ledger {ledger}: total {total} (20%). The contract fixes the final amount when you submit the proposal.", { ledger: review.ledger, total: formatUsdcExact(review.total) })}</p>
         <p>{copy("First wallet")}: <a href={`https://stellar.expert/explorer/testnet/account/${review.first}`} target="_blank" rel="noopener noreferrer">{review.first}</a> · {formatUsdcExact(review.firstAmount)}<br />
           {copy("Second wallet")}: <a href={`https://stellar.expert/explorer/testnet/account/${review.second}`} target="_blank" rel="noopener noreferrer">{review.second}</a> · {formatUsdcExact(review.secondAmount)}. {copy("Any odd unit (0.0000001 USDC) goes to the second wallet.")}</p>
+        <p>{copy("Review the on-chain proposal before either guardian approval.")}</p>
+      </> : review.kind === "release" && dollarsOnly ? <>
+        <p>{t("Latest pool estimate at ledger {ledger}: 20% of the pool, {total} today. The contract fixes the final amount when you submit the proposal.", { ledger: review.ledger, total: xlmNowFigure(review.total, prices, currency) ?? copy("Value unavailable") })}</p>
+        <p>{copy("First wallet")}: <a href={`https://stellar.expert/explorer/testnet/account/${review.first}`} target="_blank" rel="noopener noreferrer">{review.first}</a> · {copy("Half")}<br />
+          {copy("Second wallet")}: <a href={`https://stellar.expert/explorer/testnet/account/${review.second}`} target="_blank" rel="noopener noreferrer">{review.second}</a> · {copy("Half")}.</p>
         <p>{copy("Review the on-chain proposal before either guardian approval.")}</p>
       </> : review.kind === "release" ? <>
         <p>{t("Latest pool estimate at ledger {ledger}: total {total} XLM (20%). The contract fixes the final amount when you submit the proposal.", { ledger: review.ledger, total: formatStroops(review.total) })}</p>

@@ -159,7 +159,7 @@ function priceServer(options: { key?: string | null; adminConfigured?: boolean; 
 
 /** The real Send receipt link screen (WalletSuccessScreen) through React SSR, with a fresh live quote of $0.50 per XLM
  *  at hand; the receipt frame, the kit rows and the poster sheet are stand-ins that show what they are handed. */
-function renderWalletSuccess(receipt: WalletActivityItem, locale: "en" | "id" = "en") {
+function renderWalletSuccess(receipt: WalletActivityItem, locale: "en" | "id" = "en", dollarsOnly = false) {
   const updatedAt = Math.floor(Date.now() / 1000);
   const prices = { status: "fresh", source: "CoinGecko", fetchedAt: updatedAt, assets: {
     xlm: { updatedAt, prices: { usd: 0.5, php: 28, idr: 8000, vnd: 13000 } }, usdc: { updatedAt, prices: { usd: 1, php: 58, idr: 16000, vnd: 26000 } } } };
@@ -173,6 +173,7 @@ function renderWalletSuccess(receipt: WalletActivityItem, locale: "en" | "id" = 
     if (name === "@remixicon/react") return new Proxy({}, { get: () => () => null });
     if (name === "@/components/I18nProvider") return { useT: () => ({ locale }) };
     if (name === "@/components/MarketPricesProvider") return { useMarketPrices: () => ({ prices }) };
+    if (name === "@/components/XlmDisplayProvider") return { useXlmDollarsOnly: () => dollarsOnly };
     if (name === "@/lib/i18n/wallet-parity") return walletParity;
     if (name === "@/lib/ui/useGoBack") return { useGoBack: () => () => {} };
     if (name === "@/lib/ui/useOwnAccountPhoto") return { useReceiptPhotos: () => ({ self: null, other: null }) };
@@ -432,6 +433,11 @@ test("never today's price: the Send receipt link shows the value at the time, or
   const unpriced = renderWalletSuccess({ ...transfer, usdAtTime: null });
   assert.match(unpriced.html, /You sent Value unavailable to @imam/); assert.doesNotMatch(unpriced.html, /\$|≈|Value on|XLM|12\.34/);
   assert.equal(unpriced.poster, "Value unavailable");
+  // The screen's own guard: a USDC viewer (the layout's flag) whose receipt came without a value still never sees the XLM
+  // or today's quote.
+  const unvalued = renderWalletSuccess(transfer, "en", true);
+  assert.match(unvalued.html, /You sent Value unavailable to @imam/); assert.doesNotMatch(unvalued.html, /\$|≈|XLM|12\.34|6\.17/);
+  assert.equal(unvalued.poster, "Value unavailable");
   // The line follows the language.
   assert.match(renderWalletSuccess({ ...transfer, usdAtTime: { usdUnits: "30864197", source: "market", pricedAt: "x" } }, "id").html,
     /Kamu mengirim ≈ \$3\.08 ke @imam[\s\S]*Nilai pada 28 Nov 2026 · CoinGecko/);

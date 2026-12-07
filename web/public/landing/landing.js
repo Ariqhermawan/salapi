@@ -196,13 +196,26 @@
     const point = format.formatToParts(1.5).find((part) => part.type === "decimal")?.value ?? ".";
     return `${format.format(whole)}${point}${String(hundredths).padStart(2, "0")} XLM`;
   }
+  // Once USDC is the default the route sends the raised figure in USDC units instead (owner decision, 2026-12-07: no
+  // XLM figure after the flip): exact dollars, "$1,234" from a thousand, "$12.50" below it.
+  function usdFigure(units) {
+    const value = BigInt(units);
+    const whole = value / 10000000n;
+    const hundredths = (value % 10000000n) / 100000n;
+    const format = new Intl.NumberFormat(numberLocale());
+    if (whole >= 1000n || hundredths === 0n) return `$${format.format(whole)}`;
+    const point = format.formatToParts(1.5).find((part) => part.type === "decimal")?.value ?? ".";
+    return `$${format.format(whole)}${point}${String(hundredths).padStart(2, "0")}`;
+  }
+  const UNITS = /^(?:0|[1-9]\d{0,38})$/;
   function renderStats() {
     if (!statsRow || !stats) return;
     const format = new Intl.NumberFormat(numberLocale());
     const figures = {
       organizers: Number.isSafeInteger(stats.organizers) ? format.format(stats.organizers) : null,
       causes: Number.isSafeInteger(stats.causes) ? format.format(stats.causes) : null,
-      raised: typeof stats.raisedStroops === "string" && /^(?:0|[1-9]\d{0,38})$/.test(stats.raisedStroops) ? xlmFigure(stats.raisedStroops) : null,
+      raised: typeof stats.raisedUsdcUnits === "string" && UNITS.test(stats.raisedUsdcUnits) ? usdFigure(stats.raisedUsdcUnits)
+        : typeof stats.raisedStroops === "string" && /^(?:0|[1-9]\d{0,38})$/.test(stats.raisedStroops) ? xlmFigure(stats.raisedStroops) : null,
       donors: Number.isSafeInteger(stats.donors) ? format.format(stats.donors) : null,
     };
     let shown = 0;

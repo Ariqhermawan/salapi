@@ -11,6 +11,9 @@ import { formatXlmDisplay } from "@/lib/format-stroops-display";
 import { disasterVaultCopy } from "@/lib/i18n/disaster-vault";
 import { formatUsdcExact, formatUsdcList } from "@/lib/usdc-money";
 import { VaultGiftCard, VaultGiftShareSheet } from "@/components/ui/VaultGift";
+import { useXlmDollarsOnly } from "@/components/XlmDisplayProvider";
+import { useXlmValuesAtTime } from "@/lib/ui/useXlmValuesAtTime";
+import { dollarsOrUnavailable, xlmNowFigure } from "@/lib/xlm-dollars";
 import styles from "./VaultParts.module.css";
 
 export { styles as vaultPartStyles };
@@ -140,25 +143,33 @@ export function usdLabel(amountUsd: string) {
  * card, the receipt rows, then Share beside Done on the pinned bar. Shown only
  * for a confirmed Testnet transaction: the caller passes its verified hash.
  * `asset` is the vault's token: the USDC vault's receipt is dollars, exactly (every unit, no "≈", no XLM line, no
- * quote); the XLM vault's is unchanged.
+ * quote); the XLM vault's is unchanged, except for a viewer whose money is USDC (owner decision, 7 Dec 2026): an XLM
+ * receipt then reads its dollars at the time (`time`, the ledger close in seconds) or "Value unavailable", and the vault
+ * today as the "≈" estimate, never an XLM amount.
  */
-export function VaultContributionReceipt({ hash, link, amountStroops, amountUsd, vaultBalanceStroops, onDone, asset = "XLM" }: {
+export function VaultContributionReceipt({ hash, link, amountStroops, amountUsd, vaultBalanceStroops, onDone, asset = "XLM", time = null }: {
   hash: string; link: string; amountStroops: string; amountUsd?: string | null; vaultBalanceStroops: string | null; onDone: () => void;
-  asset?: "XLM" | "USDC";
+  asset?: "XLM" | "USDC"; time?: number | null;
 }) {
   const { locale, currency } = useT();
   const copy = disasterVaultCopy(locale);
   const { prices } = useMarketPrices();
   const [shareUrl, setShareUrl] = useState<string | null>(null);
+  const dollarsOnly = useXlmDollarsOnly() && asset !== "USDC";
+  const atTime = useXlmValuesAtTime(dollarsOnly && !amountUsd
+    ? [{ key: hash, stroops: amountStroops, at: typeof time === "number" && Number.isFinite(time) ? time * 1000 : null }] : [], dollarsOnly && !amountUsd);
   if (asset === "USDC") return <UsdcContributionReceipt hash={hash} link={link} amountUnits={amountStroops} amountUsd={amountUsd}
     vaultBalanceUnits={vaultBalanceStroops} onDone={onDone} shareUrl={shareUrl} setShareUrl={setShareUrl} copy={copy} />;
   const exactXlm = `${formatStroops(amountStroops)} XLM`;
   const roundedXlm = `${formatXlmDisplay(amountStroops)} XLM`;
-  const amountLabel = amountUsd ? usdShortLabel(amountUsd) : roundedXlm;
+  // A dollars-only viewer's XLM gift: the dollars chosen, else its dollars at its time, never its XLM.
+  const giftDollars = dollarsOnly && !amountUsd ? dollarsOrUnavailable(atTime.figure(hash), locale) : null;
+  const amountLabel = amountUsd ? usdShortLabel(amountUsd) : giftDollars ?? roundedXlm;
   const usdEstimate = formatMarketValue(amountStroops, prices, "en");
   const vaultEstimate = vaultBalanceStroops ? formatMarketValue(vaultBalanceStroops, prices, currency) : null;
   const vaultLine = vaultBalanceStroops === null ? null
-    : copy("The vault now holds {amount}").replace("{amount}", vaultEstimate ? `≈ ${vaultEstimate}` : `${formatXlmDisplay(vaultBalanceStroops)} XLM`);
+    : copy("The vault now holds {amount}").replace("{amount}", vaultEstimate ? `≈ ${vaultEstimate}`
+      : dollarsOnly ? xlmNowFigure(vaultBalanceStroops, prices, currency) ?? copy("Value unavailable") : `${formatXlmDisplay(vaultBalanceStroops)} XLM`);
   return <div className={styles.success}>
     <div className={styles.successHead}>
       <span className={styles.successMark} aria-hidden="true"><RiCheckLine size={28} /></span>
@@ -168,7 +179,8 @@ export function VaultContributionReceipt({ hash, link, amountStroops, amountUsd,
     <div className={styles.gift}><VaultGiftCard amount={amountLabel} /></div>
     <Rows>
       <ListRow label={copy("To")} value={copy("Disaster Vault")} />
-      <ListRow label={copy("Amount")} value={<TwoLine main={amountUsd ? usdLabel(amountUsd) : exactXlm} sub={amountUsd ? exactXlm : usdEstimate ? `≈ ${usdEstimate}` : undefined} />} />
+      <ListRow label={copy("Amount")} value={dollarsOnly ? <TwoLine main={amountUsd ? usdLabel(amountUsd) : giftDollars ?? ""} />
+        : <TwoLine main={amountUsd ? usdLabel(amountUsd) : exactXlm} sub={amountUsd ? exactXlm : usdEstimate ? `≈ ${usdEstimate}` : undefined} />} />
       <ListRow label={copy("Network")} value="Stellar Testnet" />
       <ListRow label={copy("Status")} value={copy("Confirmed")} />
       <CopyRow label={copy("Receipt ID")} shown={`${hash.slice(0, 8)}…${hash.slice(-4)}`} text={hash} copyLabel={copy("Copy receipt ID")} copiedLabel={copy("Copied")} />

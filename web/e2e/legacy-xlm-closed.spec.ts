@@ -76,7 +76,7 @@ test("default: a D4 cause in funding shows the closed state instead of Donate", 
   const closed = page.getByTestId("legacy-xlm-closed");
   await expect(closed).toBeVisible();
   await expect(closed).toContainText("Legacy cause");
-  await expect(closed).toContainText("This earlier cause ran on Testnet XLM and takes no new donations.");
+  await expect(closed).toContainText("This earlier Testnet cause takes no new donations.");
   await expect(page.getByTestId("campaign-lifecycle-status")).toHaveText("Closed to new donations");
   // The Cause v1 legacy block: "Browse current Causes" is the primary button of the action bar, where Donate was.
   const actions = page.getByRole("group", { name: "Cause actions" });
@@ -151,7 +151,7 @@ test("default: the XLM Cause v2 page shows the closed state instead of Donate; a
   const closed = page.getByTestId("legacy-xlm-closed");
   await expect(closed).toBeVisible();
   await expect(closed).toContainText("Legacy cause");
-  await expect(closed).toContainText("This earlier cause ran on Testnet XLM and takes no new donations.");
+  await expect(closed).toContainText("This earlier Testnet cause takes no new donations.");
   await expect(page.getByTestId("legacy-xlm-browse")).toHaveAttribute("href", "/causes");
   await expect(page.getByTestId("legacy-xlm-browse")).toHaveText(/Browse current Causes/);
   await expect(page.getByTestId("cause-v2-donate")).toHaveCount(0);

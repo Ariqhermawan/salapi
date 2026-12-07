@@ -6,13 +6,18 @@ export type LandingStats = {
   organizers: number | null;
   /** Public causes: what the Causes catalog lists (Cause v1 and Cause v2; unlisted causes are left out). */
   causes: number | null;
-  /** Testnet XLM donated to those causes, in stroops (an integer string). */
+  /** Testnet XLM donated to those causes, in stroops (an integer string). Null once the phase is `default`. */
   raisedStroops: string | null;
+  /** Once the phase is `default` (owner decision, 7 Dec 2026: no XLM figure after the flip), the landing's raised figure
+   *  is the Testnet USDC donated to the listed USDC causes, in seven-decimal units, exact dollars. Absent before. */
+  raisedUsdcUnits?: string | null;
   /** Distinct donor wallets: confirmed Salapi donations to those causes, never fewer than one cause's own count. */
   donors: number | null;
 };
 
-export type LandingStatsCause = { contractId: string; id: string; creatorWallet: string; total: string; donorCount: number };
+export type LandingStatsCause = { contractId: string; id: string; creatorWallet: string; total: string; donorCount: number;
+  /** The cause's token; absent is XLM (every cause before USDC). A USDC total is never added to an XLM one. */
+  asset?: "XLM" | "USDC" };
 export type LandingDonation = { contractId: string; campaignId: string; wallet: string };
 
 const STROOPS = /^(?:0|[1-9]\d{0,38})$/;
@@ -23,6 +28,7 @@ export function summarizeLandingCauses(causes: LandingStatsCause[]): Omit<Landin
   const keys = new Set<string>();
   const organizers = new Set<string>();
   let raised = 0n;
+  let usdc = 0n;
   let floor = 0;
   for (const cause of causes) {
     if (!WALLET.test(cause.creatorWallet) || !STROOPS.test(cause.total)
@@ -31,10 +37,13 @@ export function summarizeLandingCauses(causes: LandingStatsCause[]): Omit<Landin
     if (keys.has(key)) continue;
     keys.add(key);
     organizers.add(cause.creatorWallet);
-    raised += BigInt(cause.total);
+    if (cause.asset === "USDC") usdc += BigInt(cause.total);
+    else raised += BigInt(cause.total);
     floor = Math.max(floor, cause.donorCount);
   }
-  return { organizers: organizers.size, causes: keys.size, raisedStroops: raised.toString(), causeDonorFloor: floor };
+  // Only a count that holds a USDC cause carries a USDC figure, so a count of XLM causes reads exactly as before.
+  return { organizers: organizers.size, causes: keys.size, raisedStroops: raised.toString(),
+    ...(causes.some(cause => cause.asset === "USDC") ? { raisedUsdcUnits: usdc.toString() } : {}), causeDonorFloor: floor };
 }
 
 /** Distinct donor wallets among confirmed donations to the public causes. A wallet counts once, whatever it gave to. */

@@ -6,7 +6,11 @@ import { createPortal } from "react-dom";
 import { RiCloseLine, RiFireFill, RiFlag2Fill, RiSparkling2Fill } from "@remixicon/react";
 import { useT } from "@/components/I18nProvider";
 import { homeCauseHref, homeCauseProgress, type HomeCause, type HomePickKind } from "@/lib/home-campaigns";
-import { formatXlmDisplay } from "@/lib/format-stroops-display";
+import { useMarketPrices } from "@/components/MarketPricesProvider";
+import { useCatalogDollarsOnly } from "@/components/XlmDisplayProvider";
+import { validateMarketPrices } from "@/lib/market-prices";
+import { causePeekAmounts } from "@/lib/ui/cause-amounts";
+import { VALUE_UNAVAILABLE } from "@/lib/xlm-dollars";
 import { homeCopy, homeCount } from "@/lib/i18n/revamp-home";
 import { entryCopy } from "@/lib/i18n/home-entry";
 import { PROTOTYPE_CATEGORY_ASSETS } from "@/lib/prototype-causes";
@@ -176,6 +180,10 @@ function PeekCause({ cause, now, photoUrl, rating }: {
   cause: HomeCause; now: string; photoUrl: string | null; rating: PublicCauseOrganizer["rating"];
 }) {
   const { locale } = useT();
+  const { prices: marketPrices } = useMarketPrices();
+  const checked = validateMarketPrices(marketPrices);
+  // A v3 cause is USDC; an earlier XLM cause reads in dollars once the phase is `default` ([C8]; owner decision 7 Dec 2026).
+  const amounts = causePeekAmounts(cause, checked.status === "unavailable" ? null : checked, useCatalogDollarsOnly());
   const progress = homeCauseProgress(cause);
   const percent = new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 2 }).format(progress / 100);
   const secondsLeft = BigInt(cause.fundingDeadline) - BigInt(now);
@@ -197,8 +205,13 @@ function PeekCause({ cause, now, photoUrl, rating }: {
         rating={rating} />
     </div>}
     <div className={styles.funding}>
-      <p className={styles.raised}>{entryCopy(locale, "{amount} XLM raised", { amount: formatXlmDisplay(cause.netTotal, 2) })}</p>
-      <p className={styles.goal}>{entryCopy(locale, "Goal {amount} XLM", { amount: formatXlmDisplay(cause.goal, 2) })}</p>
+      {amounts.unit === "XLM" ? <>
+        <p className={styles.raised}>{entryCopy(locale, "{amount} XLM raised", { amount: amounts.raised })}</p>
+        <p className={styles.goal}>{entryCopy(locale, "Goal {amount} XLM", { amount: amounts.goal })}</p>
+      </> : <>
+        <p className={styles.raised}>{amounts.raised === null ? VALUE_UNAVAILABLE[locale] : entryCopy(locale, "{amount} raised", { amount: amounts.raised })}</p>
+        {amounts.goal !== null && <p className={styles.goal}>{entryCopy(locale, "Goal {amount}", { amount: amounts.goal })}</p>}
+      </>}
       <span className={styles.progress} role="img" aria-label={homeCopy(locale, "{percent} of goal").replace("{percent}", percent)}>
         <span style={{ width: `${Math.min(100, progress)}%` }} />
       </span>

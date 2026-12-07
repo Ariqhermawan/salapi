@@ -259,5 +259,6 @@ test("the organizer page tips the organizer (not a cause) and keeps the Total ra
   // usd(raised): "$3,872.53", no "≈" and no "USDC"; the estimate is said to assistive technology.
   assert.match(screen, /text: formatUsdCents\(Math\.round\(estimate \* 100\)\), estimate: stroops > 0n/);
   assert.doesNotMatch(screen, /`≈ \$\{formatUsdCents/);
-  assert.match(screen, /causeCardAmounts\(cause, prices\)/);
+  // A viewer whose money is USDC reads an XLM card in dollars (owner decision, 7 Dec 2026); off keeps the card as before.
+  assert.match(screen, /causeCardAmounts\(cause, prices, dollarsOnly\)/);
 });

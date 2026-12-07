@@ -366,7 +366,8 @@ test("published route renders the actual detail screen with the selected proof t
   const fixture = publication("6");
   const app = routes(catalogHarness([fixture]));
   const page = await app.canonical(pageProps("v1-6", { tab: "proof" }));
-  const detail = load<typeof import("../components/screens/CauseV1DetailScreen.tsx")>("../components/screens/CauseV1DetailScreen.tsx", {
+  const detailFor = (dollarsOnly: boolean) => load<typeof import("../components/screens/CauseV1DetailScreen.tsx")>("../components/screens/CauseV1DetailScreen.tsx", {
+    "@/components/XlmDisplayProvider": { useXlmDollarsOnly: () => dollarsOnly },
     "next/image": { default: ({ src }: { src: string }) => React.createElement("span", { "data-image": src }) },
     "react": React, "react-dom": ReactDOM,
     "next/navigation": { useRouter: () => ({}) },
@@ -380,12 +381,26 @@ test("published route renders the actual detail screen with the selected proof t
     "./CauseV1DetailSource.module.css": { default: {} },
     "./PrototypeCauseDetailScreen.module.css": { default: {} },
   });
+  const detail = detailFor(false);
   const markup = renderToStaticMarkup(React.createElement(detail.default, page.props));
   assert.match(markup, /<h1[^>]*>Cause 6<\/h1>/);
   assert.ok(markup.includes(fixture.row.public_media[1].url));
   assert.match(markup, /aria-selected="true">Proof<\/button>/);
   assert.match(markup, /Where the funds stand/);
   assert.doesNotMatch(markup, /Donor reviews/);
+  // A viewer on XLM (off, a non-owner in preview) keeps the XLM figures exactly as before.
+  assert.match(markup, / XLM/);
+
+  // Owner decision (7 Dec 2026): a viewer whose money is USDC sees no XLM amount; without a quote each figure says so.
+  const dollars = renderToStaticMarkup(React.createElement(detailFor(true).default, { ...page.props, xlmPriceUsd: null }));
+  assert.doesNotMatch(dollars, /XLM/);
+  assert.match(dollars, /Value unavailable/);
+  assert.match(dollars, /Where the funds stand/);
+  const quoted = renderToStaticMarkup(React.createElement(detailFor(true).default, { ...page.props, xlmPriceUsd: 0.25 }));
+  assert.doesNotMatch(quoted, /XLM/);
+  assert.match(quoted, /≈\$[\d,]+\.\d{2}/);
+  // The same cause for a viewer on XLM with that quote keeps its XLM line under the estimate.
+  assert.match(renderToStaticMarkup(React.createElement(detail.default, { ...page.props, xlmPriceUsd: 0.25 })), / XLM/);
 });
 
 test("Create reads the signed-in wallet's registered username and refuses a different payout wallet", async () => {

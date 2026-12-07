@@ -100,6 +100,9 @@ function setup(screen: typeof screens[number], options: { roomId?: number; mode?
       if (name === "@/app/actions") return new Proxy({}, { get: (_, method) => method === "arisanRoomState" && !preview ? async () => serverRoom : preview ? forbidden("action") : async () => { calls.action++; calls.operations.push(String(method)); return { ok: false, error: "Isolated fixture response. No transaction submitted." }; } });
       if (name.endsWith(".module.css")) return { default: {} };
       if (name === "@/lib/arisan-availability") return arisanAvailability(!preview);
+      if (name === "@/components/XlmDisplayProvider") return { useXlmDollarsOnly: () => false };
+      if (name === "@/components/MarketPricesProvider") return { useMarketPrices: () => ({ prices: { status: "unavailable", source: "CoinGecko", reason: "preview" } }) };
+      if (name === "@/lib/xlm-dollars") return { VALUE_UNAVAILABLE: { en: "Value unavailable" }, xlmNowFigure: () => null };
       throw new Error(`Unexpected dependency ${name}`);
     },
   });

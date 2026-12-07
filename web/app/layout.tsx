@@ -30,6 +30,8 @@ import { appBuild, appVersion } from "@/lib/app-version";
 import { GOOGLE_RETURN_BOOT_SCRIPT } from "@/lib/auth/google-own-domain";
 import { UsdcSignInOfferProvider } from "@/components/UsdcSignInOffer";
 import { guestUsdcGrantOffer } from "@/lib/server/homeUsdcBalance";
+import { XlmDisplayProvider } from "@/components/XlmDisplayProvider";
+import { xlmDisplayFlags } from "@/lib/server/xlmDisplay";
 
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? "https://salapi.app"),
@@ -91,6 +93,9 @@ export default async function RootLayout({
   // [C25] Home's guest card offers the 100 Testnet USDC only while USDC rolls out and the grant is on. Settings and the
   // dev/CI harness cookies only, no request; decided here so the first render already has it (USDC migration PR-12).
   const usdcSignInOffer = await guestUsdcGrantOffer();
+  // Owner decision (7 Dec 2026): once a viewer's money is USDC, no screen shows an XLM amount except the network fee.
+  // Phase only in `off` and `default`; the session is read only in `preview` (lib/server/xlmDisplay.ts).
+  const xlmDisplay = await xlmDisplayFlags();
   // Vercel serves these same-origin endpoints only after observability is
   // enabled for the project. Keep them explicitly opt-in so local builds and
   // deployments made before dashboard setup do not request a missing
@@ -122,6 +127,7 @@ export default async function RootLayout({
         <InboxBell />
         <I18nProvider>
           <UsdcSignInOfferProvider offer={usdcSignInOffer}>
+          <XlmDisplayProvider viewer={xlmDisplay.viewer} catalog={xlmDisplay.catalog}>
           <MarketPricesProvider>
           <Suspense fallback={null}><EntryToast /></Suspense>
           <Suspense fallback={null}><AppScrollReset /></Suspense>
@@ -155,6 +161,7 @@ export default async function RootLayout({
             {isLocalPreview ? <PrototypePreviewAside /> : <MarketingAside />}
           </div>
           </MarketPricesProvider>
+          </XlmDisplayProvider>
           </UsdcSignInOfferProvider>
         </I18nProvider>
         </ThemeController>

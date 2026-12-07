@@ -19,7 +19,7 @@ import * as usdcMoney from "../lib/usdc-money.ts";
 import * as usdcSpend from "../lib/usdc-spend-check.ts";
 
 /** AvailableWalletBalance's USDC mode (USDC Send) reads the same response's Circle USDC line and prints exact dollars. */
-const usdcBalanceModules = { "@/lib/usdc-money": usdcMoney, "@/lib/usdc-spend-check": usdcSpend };
+const usdcBalanceModules = { "@/lib/usdc-money": usdcMoney, "@/lib/usdc-spend-check": usdcSpend, "@/components/XlmDisplayProvider": { useXlmDollarsOnly: () => false } };
 
 const ownerId = "00000000-0000-4000-8000-000000000001";
 const address = StrKey.encodeEd25519PublicKey(Buffer.alloc(32, 7));
@@ -137,7 +137,7 @@ test("actual balance component shows exact XLM, reserve and over-limit warning, 
   assert.match(html, /Saldo tersedia/); assert.match(html, /99.1234567/); assert.match(html, /Cadangan jaringan/); assert.match(html, /melebihi XLM/); assert.doesNotMatch(html, /USD|\$/);
 });
 
-function balanceUi(options: { locale?: Locale; status?: "ready" | "loading" | "unavailable" | "guest"; balance?: AvailableBalance | null; marketPrices?: MarketPriceResult; showUsdEstimate?: boolean; sendForm?: boolean } = {}) {
+function balanceUi(options: { locale?: Locale; status?: "ready" | "loading" | "unavailable" | "guest"; balance?: AvailableBalance | null; marketPrices?: MarketPriceResult; showUsdEstimate?: boolean; sendForm?: boolean; dollarsOnly?: boolean } = {}) {
   const status = options.status ?? "ready", balance = options.balance === undefined
     ? balanceModule.availableBalanceFromHorizon(account(), ledger, address)! : options.balance;
   let refreshes = 0;
@@ -145,6 +145,7 @@ function balanceUi(options: { locale?: Locale; status?: "ready" | "loading" | "u
     "react/jsx-runtime": jsx, "@/components/I18nProvider": { useT: () => ({ locale: options.locale ?? "en" }) },
     "@/lib/ui/useOwnedAccountRead": { useOwnedAccountRead: () => ({ status, value: balance ? { ok: true, ownerId, balance } : null, refresh: () => { refreshes++; } }) },
     "@/lib/format-stroops": { formatStroops }, "@/lib/format-stroops-display": { formatXlmDisplay }, react: React, "@/lib/market-prices": { formatMarketValue, validateMarketPrices }, "@/lib/local-preview": { isLocalPreview: false }, "./AvailableWalletBalance.module.css": { default: {} }, ...usdcBalanceModules,
+    "@/components/XlmDisplayProvider": { useXlmDollarsOnly: () => options.dollarsOnly === true },
   }).default;
   return { component, refreshes: () => refreshes, html: (compact = false, amountStroops: bigint | null = null, detailsOpen = false) => renderToStaticMarkup(React.createElement(component, { compact, amountStroops, detailsOpen, marketPrices: options.marketPrices, showUsdEstimate: options.showUsdEstimate, sendForm: options.sendForm })) };
 }
@@ -162,6 +163,17 @@ test("Send balance follows the USD prototype only while the validated XLM quote 
 test("Send's estimate of the amount in XLM is a browse figure with two decimals, never seven", () => {
   const html = balanceUi({ marketPrices: marketQuote(.2), showUsdEstimate: true, sendForm: true }).html(false, 76_923_077n);
   assert.match(html, /≈ 7\.69 XLM/); assert.doesNotMatch(html, /≈ 7\.6923077/);
+});
+
+test("a viewer whose money is USDC sees the plain XLM balance only as the network fee balance (owner decision, 7 Dec 2026)", () => {
+  const html = balanceUi({ dollarsOnly: true, marketPrices: marketQuote(.2), showUsdEstimate: true }).html(false, null, true);
+  assert.match(html, /Network fee balance/); assert.match(html, /99\.1234567/); assert.match(html, /Stellar network fees are paid from this XLM\./);
+  assert.doesNotMatch(html, /Available balance|Network reserve|liabilities|\$/);
+  for (const [locale, title] of [["id", "Saldo biaya jaringan"], ["tl", "Pambayad sa network fee"], ["vi", "Số dư phí mạng"]] as const)
+    assert.match(balanceUi({ dollarsOnly: true, locale }).html(), new RegExp(title));
+  // A form that checks an XLM amount against the balance keeps its exact figures, and a viewer on XLM reads as before.
+  assert.match(balanceUi({ dollarsOnly: true }).html(false, 1_000_000_000n), /Available balance[\s\S]*exceeds your available XLM/);
+  assert.match(balanceUi().html(), /Available balance/); assert.doesNotMatch(balanceUi().html(), /Network fee balance/);
 });
 
 test("expanded wallet balance keeps the real network reserve visible for payment review", () => {

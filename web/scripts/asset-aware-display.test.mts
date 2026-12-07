@@ -218,5 +218,59 @@ test("Activity, its receipts and the Inbox write amounts from the row's asset, w
   }
   // The transfer poster callers use the one asset-aware amount ([C16]).
   for (const path of ["../components/screens/TransferActivityDetail.tsx", "../components/screens/WalletSuccessScreen.tsx"])
-    assert.match(read(path), /amount=\{transferShareAmount\(receipt, marketAmount, noValue\)\}/, path);
+    assert.match(read(path), /amount=\{transferShareAmount\((?:receipt|valued), marketAmount, noValue\)\}/, path);
+});
+
+test("once the phase is `default`, an earlier XLM cause's card and Home peek show no XLM; `off` reads exactly as before", () => {
+  const causes = [
+    { netTotal: "500000000", goal: "1000000000", goalUsdCents: 2_200_000 },
+    { netTotal: "500000000", goal: "1234567890000", goalUsdCents: null },
+    { netTotal: "431035000000", goal: "1000000000", goalUsdCents: 154_000 },
+    { netTotal: "0", goal: "1000000000", goalUsdCents: 90_000 },
+    { netTotal: "500000000", goal: "0", goalUsdCents: null },
+  ];
+  for (const cause of causes) for (const prices of [fresh, stale, null] as const) {
+    // `off` and a preview: the flag is false, so the card is the same object as before.
+    assert.deepEqual(plain(amounts.causeCardAmounts(cause, prices as never, false)), plain(amounts.causeCardAmounts(cause, prices as never)));
+    const card = plain(amounts.causeCardAmounts(cause, prices as never, true));
+    for (const figure of [card.raisedDisplay, card.targetDisplay]) assert.doesNotMatch(String(figure ?? ""), /XLM/, JSON.stringify(cause));
+  }
+  // With a quote: the USDC estimate (raised), the recorded USD goal or the goal's estimate.
+  assert.deepEqual(plain(amounts.causeCardAmounts(causes[2], fresh as never, true)),
+    { raisedCents: 862_070, targetCents: 154_000, raisedDisplay: "8,620.70 USDC", targetDisplay: "1,540.00", raisedEstimate: true, raisedUnavailable: false });
+  assert.equal(amounts.causeCardAmounts(causes[1], fresh as never, true).targetDisplay, "24,691.36");
+  // Without one: the raised figure is unknown ("Value unavailable" on the card), the recorded USD goal stays.
+  assert.deepEqual(plain(amounts.causeCardAmounts(causes[0], null, true)),
+    { raisedCents: 0, targetCents: 2_200_000, raisedDisplay: "", targetDisplay: "22,000.00", raisedEstimate: false, raisedUnavailable: true });
+  assert.equal(amounts.causeCardAmounts(causes[1], null, true).targetDisplay, undefined);
+  assert.equal(amounts.causeCardAmounts(causes[3], null, true).raisedDisplay, "0 USDC", "nothing raised is still known");
+  // A USDC cause is unchanged by the flag.
+  const usdc = { netTotal: "8620700000", goal: "15400000000", goalUsdCents: 154_000, asset: "USDC" as const };
+  assert.deepEqual(plain(amounts.causeCardAmounts(usdc, null, true)), plain(amounts.causeCardAmounts(usdc, null)));
+
+  // The Home peek: v3 is exact dollars in every phase; XLM as before in `off`, dollars (or null) in `default`.
+  assert.deepEqual(plain(amounts.causePeekAmounts({ id: "v3-4", netTotal: "20000000", goal: "1000000000" }, null)),
+    { unit: "USD", raised: "$2.00", goal: "$100.00" });
+  assert.deepEqual(plain(amounts.causePeekAmounts({ id: "v2-29", netTotal: "500000000", goal: "1000000000" }, fresh as never)),
+    { unit: "XLM", raised: "50.00", goal: "100.00" });
+  assert.deepEqual(plain(amounts.causePeekAmounts({ id: "v2-29", netTotal: "500000000", goal: "1000000000" }, fresh as never, true)),
+    { unit: "USD", raised: "≈ $10.00", goal: "≈ $20.00" });
+  assert.deepEqual(plain(amounts.causePeekAmounts({ id: "v2-29", netTotal: "0", goal: "1000000000" }, null, true)),
+    { unit: "USD", raised: "$0.00", goal: null });
+});
+
+test("[C8] public lists take the dollars-only choice from the phase alone, and a v3 card or gift is USDC", () => {
+  const catalog = read("../components/screens/CauseV1CausesScreen.tsx");
+  assert.match(catalog, /const dollarsOnly = useCatalogDollarsOnly\(\);/);
+  assert.match(catalog, /causeCardAmounts\(source === "v3" \? \{ \.\.\.cause, asset: "USDC" \} : cause, prices, dollarsOnly\)/);
+  const cards = read("../components/screens/PrototypeCausesScreen.tsx");
+  assert.match(cards, /if \(cause\.raisedUnavailable\) return <>\{VALUE_UNAVAILABLE\[locale\]\}<\/>;/);
+  assert.match(cards, /if \(cause\.raisedUnavailable\) return target \? causesCopy\(locale, "Goal \{goal\}"\)/);
+  const peek = read("../components/CausePeek.tsx");
+  assert.match(peek, /causePeekAmounts\(cause, checked\.status === "unavailable" \? null : checked, useCatalogDollarsOnly\(\)\)/);
+  const ticker = read("../components/HomeDonationTicker.tsx");
+  assert.match(ticker, /filter\(cause => !dollarsOnly \|\| cause\.id\.startsWith\("v3-"\)\)/);
+  for (const path of ["../components/screens/CauseV1CausesScreen.tsx", "../components/screens/PrototypeCausesScreen.tsx", "../components/CausePeek.tsx",
+    "../components/HomeDonationTicker.tsx", "../components/CampaignDiscoveryNav.tsx"])
+    assert.doesNotMatch(read(path), /useXlmDollarsOnly|usdcForUser/, `${path} never depends on the viewer`);
 });

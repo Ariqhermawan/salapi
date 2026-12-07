@@ -119,6 +119,9 @@ export const ENTRY_COPY = {
   "{n} of {count}": ["{n} sa {count}", "{n} dari {count}", "{n} trên {count}"],
   "{amount} XLM raised": ["{amount} XLM ang nalikom", "{amount} XLM terkumpul", "Đã quyên góp {amount} XLM"],
   "Goal {amount} XLM": ["Target {amount} XLM", "Target {amount} XLM", "Mục tiêu {amount} XLM"],
+  // A USDC cause, or an earlier XLM cause once public lists read in dollars: "$12.50 raised", "Goal $100.00".
+  "{amount} raised": ["{amount} ang nalikom", "{amount} terkumpul", "Đã quyên góp {amount}"],
+  "Goal {amount}": ["Target {amount}", "Target {amount}", "Mục tiêu {amount}"],
   "{count} donors this week": ["{count} donor ngayong linggo", "{count} donatur minggu ini", "{count} người ủng hộ tuần này"],
   "1 donor this week": ["1 donor ngayong linggo", "1 donatur minggu ini", "1 người ủng hộ tuần này"],
   "Ends today": ["Magtatapos ngayong araw", "Berakhir hari ini", "Kết thúc hôm nay"],
