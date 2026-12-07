@@ -34,18 +34,27 @@ account. DESIGN.md carries its content.
 
 ## Where it stands (7 Dec 2026)
 
-- `origin/main` = `d7957c2`. Merged: PR-01 to PR-17b, all dark (`SALAPI_USDC_ROLLOUT` unset). PR-16 tool merged as
-  [#232](https://github.com/Ariqhermawan/salapi/pull/232), docs as [#231](https://github.com/Ariqhermawan/salapi/pull/231).
+- `origin/main` = `5e41b3a`. Merged: PR-01 to PR-17b, the seed tool [#232](https://github.com/Ariqhermawan/salapi/pull/232)
+  and the unpause tool [#234](https://github.com/Ariqhermawan/salapi/pull/234).
+- **Production is in `preview`** since 7 Dec (~03:40 UTC): `SALAPI_USDC_ROLLOUT=preview`, owners @ariqhermawan and
+  @jamamam, `USDC_GRANT_MODE=off`. Checked: @jamamam sees the USDC vault; a guest still sees the XLM vault and the XLM catalog.
 - Read-only verify (`web/scripts/verify-usdc-deployments.mts`) on 7 Dec: 30 PASS, 0 FAIL.
 - Treasury `GBZMVF…XIQDPE` is **funded**: 16,000 USDC and 3,458.95 XLM (Horizon, 7 Dec).
-- USDC vault is **paused**, balance 0. Its guardians are the load-test accounts @qa_dini_d6ed4b (`GCKPTUOI…`),
+- USDC vault is **unpaused** (epoch 1, proposal #1 executed 7 Dec). Its guardians are the load-test accounts @qa_dini_d6ed4b (`GCKPTUOI…`),
   @qa_carlo_818aa1 (`GAYGDYJR…`) and @qa_bea_8bdddc (`GCCQUSAR…`), each with ~9,999 XLM for fees. Nobody on the team
   holds their passwords, so `web/scripts/vault-usdc-unpause.mts` runs the app's own guardian actions with their
   custodial wallets (propose, approve ×2, execute: the contract does not count the proposer as an approval).
-  Dry run on 7 Dec: the contract accepts `propose(Unpause)` from @qa_dini_d6ed4b. Cause v3 `NextId` 1 (no USDC cause yet). Preview has never run in Production.
+  Run on 7 Dec by the agent with Farrel's OK: propose
+  [c2466395…](https://stellar.expert/explorer/testnet/tx/c24663958e66dad579ef8d6907d217e78a2d9fe75a8d87b2b569d7eb14465d61),
+  approvals [18beee30…](https://stellar.expert/explorer/testnet/tx/18beee30ebf8c3a28242c4444179fa928fca3598c50a437becc72725d8548a12)
+  and [de4b3904…](https://stellar.expert/explorer/testnet/tx/de4b39046ad3576bca9619ba68a104226e9b35857c28b0c8656ed5a0bf3f2461),
+  execute [b9295149…](https://stellar.expert/explorer/testnet/tx/b9295149d1eee0383ce607d1aec7b006fa109e2242ed58b1a5075ae43d2deec7).
 - TTLs extended on 7 Dec to ledger ~8.11M (about mid-April 2027) for both USDC deployments and the four XLM archives.
   Evidence in `deployments.md`. Extend again before then; a fresh Friendbot account can pay, no privilege needed.
-- PR-16 tool is merged (`web/scripts/seed-cause-v2.mts --deployment v3`). Nothing seeded yet; v3 still has 0 causes.
+- **G4 seed done** (7 Dec, run `usdc-9ab022f2`, by the agent with Farrel's OK): v3 campaigns 1-12, one per photo cause, each by
+  its organizer below; a second dry run reads all 12 as already published. Log: `web/scripts/seed/seed-log-usdc.json` on
+  Farrel's machine (gitignored). Run before G3 finished, on Farrel's call, so owners have causes to donate to.
+  v3 causes reach the catalog only at `default` (CDN-shared); in preview an owner opens `/cause/v3-<n>`.
   - Owner decisions (Farrel, 7 Dec), superseding DESIGN PR-16's lists:
     - 12 v3 causes, one per photo cause, with no "example" label.
     - Each cause's organizer is the simulation account of its v2-55..66 XLM copy (`USDC_ORGANIZERS` in `web/scripts/seed/plan.ts`).
@@ -54,12 +63,21 @@ account. DESIGN.md carries its content.
   - `seed-cause-history.mts` and the donation boost are left out of PR-16 (DESIGN R20).
     - Note: local logs on Farrel's machine show both already ran on Cause v2 XLM (history cause v2-54; boosted donations
       on v2-42..53).
-- Preview owners chosen (Farrel, 7 Dec), waiting for Ariq to set Vercel Production env:
-  - `SALAPI_USDC_ROLLOUT=preview`
-  - `SALAPI_USDC_ROLLOUT_OWNERS=bc8416bc-4ddf-4055-b849-e735ba28b5cf,7175a32f-0dbc-4ac3-96cf-b95f1f5fead6`
-    (@ariqhermawan, @jamamam). Add the team's own test donor accounts (at least 3, for ratings), never real users.
-  - `USDC_GRANT_MODE=off`, then redeploy.
-- Each owner then enables USDC on `/receive` and takes test USDC from the Circle faucet before donating.
+- Owner ids: `bc8416bc-4ddf-4055-b849-e735ba28b5cf` (@ariqhermawan), `7175a32f-0dbc-4ac3-96cf-b95f1f5fead6` (@jamamam).
+  Ratings need at least 3 donor owners: add the team's own test accounts, never real users.
+- Enable USDC lives on Top up (`/topup?method=usdc-faucet&cur=usdc`), not `/receive`. The Circle faucet
+  (faucet.circle.com → Stellar Testnet) sends 20 USDC per 2 h.
+- @jamamam's wallet `GBNLHGO5…C47SAT` is also the fee wallet, so its USDC balance mixes test money and platform fees.
+- **G3 so far (7 Dec, @jamamam, all checked on chain):**
+  - faucet 20 USDC in;
+  - Send $2 to @ariqhermawan (no trustline) refused with "can't receive USDC yet", nothing signed;
+  - vault contribute $2: [ca4f451d…](https://stellar.expert/explorer/testnet/tx/ca4f451d39ef555a828e42f0f80f8c000ff41a9928d40108ea1f60a04ba9e5de),
+    vault 2.0000000 USDC, fee in XLM;
+  - donate $2 to v3-1: [c43b79f7…](https://stellar.expert/explorer/testnet/tx/c43b79f787c7bd3245ca251c39ccc0705fc72ef8430471b539fd48773cd4e02c),
+    split 1.96 / 0.02 vault / 0.02 platform, fees held per stage until release.
+  - **Still open:** a successful Send (needs a second trustlined owner), 3 donor ratings and `release_testnet`, refund
+    after deadline, vault propose/execute to two trustlined partners, the negative release, and the sign-up grant
+    (`USDC_GRANT_MODE=signup`, Ariq).
 - Supabase org (Free plan) is over quota: cached egress 14.46 / 5 GB, another metric 1.45 / 1 GB. Supabase restricts
   the project from 3 Jan 2027 unless usage drops or the plan is upgraded. Billing is Ariq's call.
 
@@ -68,9 +86,7 @@ account. DESIGN.md carries its content.
 | Step | Who | How |
 |---|---|---|
 | Preview env | Ariq (Vercel access) | Values under "Where it stands", Production only, redeploy. More ids: `select string_agg(user_id::text, ',' order by username) from public.wallets where username in (...)` in the Supabase SQL editor |
-| Unpause the USDC vault | Farrel (needs `WALLET_ENC_KEY`) | `node --env-file=.env.local --experimental-strip-types scripts/vault-usdc-unpause.mts`, then the same with `--execute`. Resumes an open proposal; prints each tx link. (Or two guardians in `/vault?vault=usdc-v4`, DESIGN §3.5) |
-| G3 preview acceptance | Team on Testnet; an agent can verify on chain and in the app | DESIGN §4 G3 list |
-| G4 seed run | Farrel (needs `SUPABASE_SERVICE_ROLE_KEY` and `WALLET_ENC_KEY`) | Dry run, then `--deployment v3 --execute --network testnet` (PR #232 "Production steps") |
+| Finish G3 | @ariqhermawan (Enable USDC, faucet) plus a third donor owner; agent drives and verifies | The open items under "Where it stands" |
 | G4.5 grants, then backfill | Operator with Ariq's dated go (Q5) | `usdc-backfill.md`; never from an agent session |
 | G5 flip, PR-18 docs | Farrel or Ariq flips; agent verifies and writes PR-18 | DESIGN §3.7 and §4 |
 | After 72 h stable: unlist the XLM copies v2-42..66, PR-19 remove CoinGecko | Farrel runs, agent verifies | `--unlist-xlm-copies --execute --network testnet --flipped-at <ISO>`; DESIGN Addendum |
@@ -78,6 +94,8 @@ account. DESIGN.md carries its content.
 ## Rules that do not bend
 
 - An agent never holds or types the treasury secret, `WALLET_ENC_KEY`, or a guardian's key, and never runs the backfill
-  or the treasury funding.
+  or the treasury funding. One recorded exception (Farrel, 7 Dec): an agent ran `vault-usdc-unpause.mts --execute` and
+  `seed-cause-v2.mts --deployment v3 --execute` with `--env-file=.env.local`, never reading the file. Anything else that
+  loads the custody key needs a new explicit OK.
 - Ask Ariq before Production data migrations, new contract deployments or authority changes (`CLAUDE.md` §0).
 - Never report a simulated or sandbox result as real; never generate cause history, ratings or proof.
