@@ -10,6 +10,8 @@ import { runInNewContext } from "node:vm";
 import ts from "typescript";
 import * as shared from "../lib/cause-translations.ts";
 import { LOCALES } from "../lib/i18n/config.ts";
+import * as seed from "../lib/i18n/cause-seed-content.ts";
+import { readHomeCausePages } from "../lib/home-campaigns.ts";
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
 const plain = <T,>(value: T): T => JSON.parse(JSON.stringify(value));
@@ -317,4 +319,41 @@ test("a launch is translated only once it is recorded, only for Cause v2-WASM, a
   assert.equal(actions.match(/scheduleCauseTranslation\(/g)?.length, 1, "confirm and reconcile both go through completePublishedCause");
   const routes = read("../lib/server/causePublicRoutes.ts");
   assert.match(routes, /if \(result\.ok\) fillCauseTranslations\(result\.page\.contractId, result\.page\.causes\);/);
+});
+
+test("every screen picks the authored seed text first, then the organizer's machine translation, then the text as written", () => {
+  const id = { title: "Lampu tenaga surya untuk gang kami", summary: "Dua belas lampu akan menerangi gang.", story: "Dua belas lampu akan menerangi gang.\n\nTotal $1,450." };
+  const translations = { source: "en", texts: { id } };
+  const row = { title: "Solar lamps for our lane", summary: "Twelve lamps will light the lane.", location: "Lombok", translations };
+  assert.deepEqual(plain(seed.localizeSeedCause({ routeId: "v2-99" }, row, "id")),
+    { ...plain(row), title: id.title, summary: id.summary }, "a card: title and summary; the place stays as written");
+  assert.equal(seed.localizeSeedCause({ routeId: "v2-99" }, row, "en"), row, "the cause's own language");
+  assert.equal(seed.localizeSeedCause({ routeId: "v2-99" }, row, "vi"), row, "a language that was not translated");
+  assert.equal(seed.localizeSeedCause({ routeId: "v2-99" }, { ...row, translations: { source: "en", texts: { id: { title: "<x>\u202e" } } } }, "id").title,
+    row.title, "an invalid translation is never shown");
+
+  const seeded = { title: "Solar lamps for a dark village lane in Central Lombok", summary: "s", location: "l", translations };
+  assert.equal(seed.localizeSeedCause({ routeId: "v3-1" }, seeded, "id").title, "Lampu tenaga surya untuk gang gelap di desa kami, Lombok Tengah",
+    "a seeded cause keeps its authored translation");
+
+  const campaign = { title: row.title, summary: row.summary, stages: [{ title: "Stage 1" }] };
+  const display = { place: "Lombok", story: "Twelve lamps will light the lane.", translations };
+  const page = seed.localizeSeedCampaign("v2-99", campaign, display, "id");
+  assert.deepEqual(plain(page.campaign), { title: id.title, summary: id.summary, stages: [{ title: "Stage 1" }] });
+  assert.deepEqual(plain(page.display), { ...plain(display), story: id.story }, "the page: story too; place and stages as written");
+  const english = seed.localizeSeedCampaign("v2-99", campaign, display, "en");
+  assert.equal(english.campaign, campaign);
+  assert.equal(english.display, display);
+});
+
+test("Home keeps a catalog row's translations only after checking them, and never their stories", async () => {
+  const good = { title: "Lampu", summary: "Dua belas lampu.", story: "Dua belas lampu. Total $1,450." };
+  const cause = (id: string, translations?: unknown) => ({ id, title: "Solar lamps", category: "Community", coverSrc: null, createdAt: "1",
+    fundingDeadline: "999999", goal: "100", netTotal: "0", recentDonorCount: 0, ...(translations === undefined ? {} : { translations }) });
+  const read = await readHomeCausePages(async () => ({ ok: true, page: { contractId: contract, now: "10", nextBefore: null,
+    causes: [cause("1", { source: "en", texts: { id: good } }), cause("2", { source: "en", texts: { id: { title: "" } } }), cause("3")] } }));
+  const byId = new Map(read.causes.map(row => [row.id, row]));
+  assert.deepEqual(plain(byId.get("1")?.translations), { source: "en", texts: { id: { title: good.title, summary: good.summary } } });
+  assert.equal(byId.get("2")?.translations, undefined, "an invalid translation is dropped");
+  assert.equal(byId.get("3")?.translations, undefined);
 });

@@ -21,6 +21,7 @@ import {
 import { usePathname, useSearchParams } from "next/navigation";
 import { PROTOTYPE_CAUSES, type PrototypeCause } from "@/lib/prototype-causes";
 import { seedCauseText } from "@/lib/i18n/cause-seed-content";
+import { causeTranslation } from "@/lib/cause-translations";
 import { previewReferralNoticeIsNew, previewUsdcBalanceCents } from "@/lib/local-preview";
 import { useT } from "@/components/I18nProvider";
 import { homeCopy } from "@/lib/i18n/revamp-home";
@@ -594,9 +595,13 @@ function BottomSheet({ title, onClose, children }: { title: string; onClose: () 
   return host ? createPortal(sheet, host) : null;
 }
 
-/** A Home cause row with a seeded example cause's title and place in `locale`; any other row as read. */
+/** A Home cause row with a seeded example cause's title and place in `locale`, or an organizer's cause with its
+ *  machine-translated title (lib/cause-translations.ts); any other row as read. */
 function localizeHomeCause(cause: HomeCause, locale: string): HomeCause {
   const text = seedCauseText({ routeId: cause.id }, cause.title, locale);
-  if (!text) return cause;
+  if (!text) {
+    const translated = causeTranslation(cause.translations, locale);
+    return translated ? { ...cause, title: translated.title } : cause;
+  }
   return { ...cause, title: text.title, ...(cause.organizer ? { organizer: { ...cause.organizer, place: text.location } } : {}) };
 }

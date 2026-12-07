@@ -20,7 +20,6 @@ export const CAUSE_TRANSLATION_LIMITS = { title: 200, story: 4_000, summaryBytes
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 // Control characters other than a line break, and the invisible bidi overrides that can disguise text.
-// eslint-disable-next-line no-control-regex
 const HIDDEN = /[\u0000-\u0009\u000b-\u001f\u007f-\u009f‪-‮⁦-⁩]/;
 
 /**
