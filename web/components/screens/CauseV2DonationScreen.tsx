@@ -254,7 +254,8 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId
     let active = true;
     const started = firstReads.current?.signedIn;
     if (firstReads.current) firstReads.current = { ...firstReads.current, signedIn: null };
-    void (started ? started.then(result => result ?? causeV1SignedInState()) : causeV1SignedInState()).then(result => {
+    // A promise a Server Component passes as a prop arrives as React's own thenable, whose then() returns nothing: Promise.resolve adopts it into a real Promise before it is chained.
+    void (started ? Promise.resolve(started).then(result => result ?? causeV1SignedInState()) : causeV1SignedInState()).then(result => {
       if (active) setAuth(result.ok && result.available ? result.signedIn ? "signedIn" : "signedOut" : "unavailable");
     }).catch(() => { if (active) setAuth("unavailable"); });
     return () => { active = false; };
@@ -313,7 +314,7 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId
     let active = true;
     const started = firstReads.current?.pending;
     if (firstReads.current) firstReads.current = { ...firstReads.current, pending: null };
-    void (started ? started.then(result => result ?? causeV2ReadPendingOperation(id, "donate")) : causeV2ReadPendingOperation(id, "donate")).then(result => {
+    void (started ? Promise.resolve(started).then(result => result ?? causeV2ReadPendingOperation(id, "donate")) : causeV2ReadPendingOperation(id, "donate")).then(result => {
       if (!active) return;
       if (!result.ok) { setRecovery("blocked"); setRecoveryError(result.error); }
       else if (result.pending) router.replace(causeV2DonatePath(id, "success", { tx: result.pending.transactionHash }));

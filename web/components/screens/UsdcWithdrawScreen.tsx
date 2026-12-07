@@ -73,7 +73,8 @@ export default function UsdcWithdrawScreen({ initialCurrency, initialWallet }: {
     // The first read is the one the server started with the page (no Server Action round trip after hydration); a
     // missing answer, and every later refresh, reads through the Server Action as before.
     const early = initialRead.current; initialRead.current = null;
-    const result = (early ? await early.catch(() => null) : null)
+    // A promise a Server Component passes as a prop arrives as React's own thenable, whose then() returns nothing: Promise.resolve adopts it into a real Promise before it is chained.
+    const result = (early ? await Promise.resolve(early).catch(() => null) : null)
       ?? await walletUsdcState().catch(() => ({ ok: false as const, code: "unavailable" as const, error: "The Testnet USDC balance is unavailable." }));
     setWallet(result);
     setLoading(false);
