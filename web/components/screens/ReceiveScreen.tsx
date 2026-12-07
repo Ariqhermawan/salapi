@@ -20,6 +20,7 @@ import { receiveCopy } from "@/lib/i18n/receive";
 import { usdcDepositCopy } from "@/lib/i18n/usdc-deposit";
 import { walletCopy, walletMessage } from "@/lib/i18n/wallet-parity";
 import { useT } from "@/components/I18nProvider";
+import { useXlmDollarsOnly } from "@/components/XlmDisplayProvider";
 import { moneyCopy, moneyMessage } from "@/lib/i18n/revamp-money";
 import { useGoBack } from "@/lib/ui/useGoBack";
 import { isLocalPreview, localPreviewUsername, PREVIEW_WALLET } from "@/lib/local-preview";
@@ -32,9 +33,12 @@ type UsdcWalletState = Awaited<ReturnType<typeof walletUsdcState>>;
 export default function ReceiveScreen({ previewUsername }: { previewUsername?: string } = {}) {
   const { t, locale } = useT();
   const m = moneyCopy(locale);
-  const c = receiveCopy(locale);
   const w = walletCopy(locale);
-  const deposit = usdcDepositCopy(locale);
+  // A viewer whose money is USDC sees no XLM (owner decision, 7 Dec 2026): Receive, its guidance and the poster name
+  // only USDC. A viewer on XLM reads exactly as before.
+  const usdcViewer = useXlmDollarsOnly();
+  const c = receiveCopy(locale, usdcViewer);
+  const deposit = usdcDepositCopy(locale, usdcViewer);
   const goBack = useGoBack("/");
   const router = useRouter();
   const [identity, setIdentity] = useState<{ address: string | null; username: string | null; identityUnavailable?: boolean }>(isLocalPreview
@@ -168,6 +172,9 @@ export default function ReceiveScreen({ previewUsername }: { previewUsername?: s
   const usdcReady = isLocalPreview || (walletState?.ok === true && walletState.trustlineEnabled);
   const usdcBlocked = !isLocalPreview && walletState?.ok === true && walletState.trustlineAuthorizationBlocked;
   const note = inactive ? w("This wallet is not active on Stellar Testnet yet. Finish wallet setup before sharing this address.")
+    : usdcViewer ? usdcReady ? w("Send only USDC on Stellar Testnet to this address.")
+      : usdcBlocked ? w("This wallet cannot receive USDC. Do not send funds to this address.")
+        : w("Enable USDC below, then send only USDC on Stellar Testnet to this address.")
     : usdcReady ? w("Send only XLM or USDC on Stellar Testnet to this address.")
     : usdcBlocked ? w("Send only XLM on Stellar Testnet to this address.")
       : w("Send only XLM on Stellar Testnet to this address. Enable USDC below to receive USDC.");

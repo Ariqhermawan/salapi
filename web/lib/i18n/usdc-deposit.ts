@@ -11,7 +11,9 @@ const en = {
   loadError: "Could not load your wallet. Retry before sending anything.", loading: "Loading your wallet...", retry: "Refresh wallet", signin: "Sign in", history: "View transaction history", explorer: "Check on Stellar Explorer",
   network: "Network", asset: "Asset", codeTitle: "What the code holds", addressTab: "Address", memo: "Memo", memoNotRequired: "Not required", memoValue: "No memo · your address identifies your wallet", memoHint: "This address belongs to your account alone, so no memo is needed to match your transfer.",
   stepsTitle: "Before you send", step1: "Choose Stellar Testnet in the sending wallet. Only XLM and USDC on Stellar Testnet arrive here.", step2: "Copy the full address or scan the QR. Compare the address before confirming.", step3: "After the transaction is confirmed on-chain, check Activity. Opening this page does not credit your balance.",
-  inactive: "USDC arrives only after you enable it for this wallet. Enabling it makes no transfer. XLM needs no setup.", authorizationBlocked: "Circle has not authorized this wallet’s USDC trustline. This wallet cannot send or receive Circle USDC on Testnet. Use another wallet or contact support.", gotIt: "Got it", enable: "Enable USDC", enabling: "Enabling USDC…", enabled: "USDC is enabled for this wallet.",
+  inactive: "USDC arrives only after you enable it for this wallet. Enabling it makes no transfer. XLM needs no setup.",
+  // A USDC viewer sees no XLM (owner decision, 7 Dec 2026).
+  step1Usdc: "Choose Stellar Testnet in the sending wallet and send only USDC.", inactiveUsdc: "USDC arrives only after you enable it for this wallet. Enabling it makes no transfer.", authorizationBlocked: "Circle has not authorized this wallet’s USDC trustline. This wallet cannot send or receive Circle USDC on Testnet. Use another wallet or contact support.", gotIt: "Got it", enable: "Enable USDC", enabling: "Enabling USDC…", enabled: "USDC is enabled for this wallet.",
 };
 
 type DepositCopy = typeof en;
@@ -28,7 +30,8 @@ export const USDC_DEPOSIT_COPY: Record<Locale, DepositCopy> = {
     loadError: "Wallet gagal dimuat. Coba lagi sebelum kirim apa pun.", loading: "Memuat wallet...", retry: "Muat ulang wallet", signin: "Masuk", history: "Lihat riwayat transaksi", explorer: "Cek di Stellar Explorer",
     network: "Jaringan", asset: "Aset", codeTitle: "Isi kode QR", addressTab: "Alamat", memo: "Memo", memoNotRequired: "Tidak wajib", memoValue: "Tanpa memo · alamat ini sudah menandai wallet kamu", memoHint: "Alamat ini khusus untuk akun kamu, jadi transfer kamu tetap cocok tanpa memo.",
     stepsTitle: "Sebelum kirim", step1: "Pilih Stellar Testnet di wallet pengirim. Yang bisa masuk ke sini cuma XLM dan USDC di Stellar Testnet.", step2: "Salin alamat lengkap atau scan QR. Cocokkan alamatnya sebelum konfirmasi.", step3: "Setelah transaksi terkonfirmasi on-chain, cek Aktivitas. Membuka halaman ini tidak menambah saldo kamu.",
-    inactive: "USDC baru bisa masuk setelah kamu mengaktifkannya untuk wallet ini. Mengaktifkan tidak mengirim dana apa pun. XLM tidak perlu diatur.", authorizationBlocked: "Circle belum mengizinkan trustline USDC di wallet ini. Wallet ini tidak bisa kirim atau terima USDC Circle di Testnet. Pakai wallet lain atau hubungi tim support.", gotIt: "Oke, paham", enable: "Aktifkan USDC", enabling: "Mengaktifkan USDC…", enabled: "USDC sudah aktif di wallet ini.",
+    inactive: "USDC baru bisa masuk setelah kamu mengaktifkannya untuk wallet ini. Mengaktifkan tidak mengirim dana apa pun. XLM tidak perlu diatur.",
+    step1Usdc: "Pilih Stellar Testnet di wallet pengirim, lalu kirim USDC aja.", inactiveUsdc: "USDC baru bisa masuk setelah kamu mengaktifkannya untuk wallet ini. Mengaktifkan tidak mengirim dana apa pun.", authorizationBlocked: "Circle belum mengizinkan trustline USDC di wallet ini. Wallet ini tidak bisa kirim atau terima USDC Circle di Testnet. Pakai wallet lain atau hubungi tim support.", gotIt: "Oke, paham", enable: "Aktifkan USDC", enabling: "Mengaktifkan USDC…", enabled: "USDC sudah aktif di wallet ini.",
   },
   tl: {
     methods: "Paano ka magta-top up?", provider: "Payment provider", faucet: "USDC Testnet faucet", deposit: "Mag-receive ng USDC", paymentMethods: "Mga paraan ng pagbabayad",
@@ -41,7 +44,8 @@ export const USDC_DEPOSIT_COPY: Record<Locale, DepositCopy> = {
     loadError: "Hindi ma-load ang wallet mo. Subukan ulit bago mag-send ng kahit ano.", loading: "Nilo-load ang wallet mo...", retry: "I-refresh ang wallet", signin: "Mag-sign in", history: "Tingnan ang transaction history", explorer: "I-check sa Stellar Explorer",
     network: "Network", asset: "Asset", codeTitle: "Ano ang laman ng code", addressTab: "Address", memo: "Memo", memoNotRequired: "Hindi kailangan", memoValue: "Walang memo · address mo na ang tumutukoy sa wallet mo", memoHint: "Sa account mo lang ang address na ito, kaya hindi kailangan ng memo para ma-match ang transfer mo.",
     stepsTitle: "Bago ka mag-send", step1: "Piliin ang Stellar Testnet sa wallet na magse-send. XLM at USDC sa Stellar Testnet lang ang papasok dito.", step2: "I-copy ang buong address o i-scan ang QR. I-compare ang address bago mag-confirm.", step3: "Kapag confirmed na on-chain, i-check ang Activity. Hindi nadadagdagan ang balance mo dahil lang binuksan mo ang page na ito.",
-    inactive: "Papasok lang ang USDC kapag na-enable mo ito sa wallet na ito. Walang ililipat na pera kapag in-enable. Walang kailangang i-setup sa XLM.", authorizationBlocked: "Hindi pa ina-authorize ng Circle ang USDC trustline ng wallet na ito. Hindi ito makakapag-send o maka-receive ng Circle USDC sa Testnet. Gumamit ng ibang wallet o i-contact ang support.", gotIt: "Sige, gets ko", enable: "I-enable ang USDC", enabling: "Ini-enable ang USDC…", enabled: "Enabled na ang USDC para sa wallet na ito.",
+    inactive: "Papasok lang ang USDC kapag na-enable mo ito sa wallet na ito. Walang ililipat na pera kapag in-enable. Walang kailangang i-setup sa XLM.",
+    step1Usdc: "Piliin ang Stellar Testnet sa wallet na magse-send, at USDC lang ang i-send.", inactiveUsdc: "Papasok lang ang USDC kapag na-enable mo ito sa wallet na ito. Walang ililipat na pera kapag in-enable.", authorizationBlocked: "Hindi pa ina-authorize ng Circle ang USDC trustline ng wallet na ito. Hindi ito makakapag-send o maka-receive ng Circle USDC sa Testnet. Gumamit ng ibang wallet o i-contact ang support.", gotIt: "Sige, gets ko", enable: "I-enable ang USDC", enabling: "Ini-enable ang USDC…", enabled: "Enabled na ang USDC para sa wallet na ito.",
   },
   vi: {
     methods: "Chọn cách nạp tiền", provider: "Nhà cung cấp thanh toán", faucet: "Faucet USDC Testnet", deposit: "Nhận USDC", paymentMethods: "Phương thức thanh toán",
@@ -54,8 +58,14 @@ export const USDC_DEPOSIT_COPY: Record<Locale, DepositCopy> = {
     loadError: "Chưa tải được ví. Vui lòng thử lại trước khi gửi.", loading: "Đang tải ví...", retry: "Làm mới ví", signin: "Đăng nhập", history: "Xem lịch sử giao dịch", explorer: "Kiểm tra trên Stellar Explorer",
     network: "Mạng", asset: "Tài sản", codeTitle: "Mã QR chứa gì", addressTab: "Địa chỉ", memo: "Memo", memoNotRequired: "Không bắt buộc", memoValue: "Không có memo · địa chỉ xác định ví của bạn", memoHint: "Địa chỉ này chỉ thuộc về tài khoản của bạn, nên không cần memo để đối chiếu giao dịch.",
     stepsTitle: "Trước khi gửi", step1: "Chọn mạng Stellar Testnet trong ví gửi. Chỉ XLM và USDC trên Stellar Testnet mới về được đây.", step2: "Sao chép toàn bộ địa chỉ hoặc quét mã QR. Đối chiếu địa chỉ trước khi xác nhận.", step3: "Sau khi giao dịch được xác nhận on-chain, hãy kiểm tra Hoạt động. Mở trang này không cộng tiền vào số dư.",
-    inactive: "Bạn cần bật USDC cho ví này thì mới nhận được USDC. Thao tác bật không chuyển tiền. XLM không cần thiết lập.", authorizationBlocked: "Circle chưa cấp quyền trustline USDC cho ví này. Ví này không thể gửi hoặc nhận USDC của Circle trên Testnet. Hãy dùng ví khác hoặc liên hệ hỗ trợ.", gotIt: "Đã hiểu", enable: "Bật USDC", enabling: "Đang bật USDC…", enabled: "USDC đã được bật cho ví này.",
+    inactive: "Bạn cần bật USDC cho ví này thì mới nhận được USDC. Thao tác bật không chuyển tiền. XLM không cần thiết lập.",
+    step1Usdc: "Chọn mạng Stellar Testnet trong ví gửi và chỉ gửi USDC.", inactiveUsdc: "Bạn cần bật USDC cho ví này thì mới nhận được USDC. Thao tác bật không chuyển tiền.", authorizationBlocked: "Circle chưa cấp quyền trustline USDC cho ví này. Ví này không thể gửi hoặc nhận USDC của Circle trên Testnet. Hãy dùng ví khác hoặc liên hệ hỗ trợ.", gotIt: "Đã hiểu", enable: "Bật USDC", enabling: "Đang bật USDC…", enabled: "USDC đã được bật cho ví này.",
   },
 };
 
-export function usdcDepositCopy(locale: Locale): DepositCopy { return USDC_DEPOSIT_COPY[locale] ?? en; }
+// A viewer whose money is USDC (useXlmDollarsOnly): the same copy, with the lines that name XLM in their USDC words.
+const USDC_VIEWER_COPY = Object.fromEntries(Object.entries(USDC_DEPOSIT_COPY).map(([locale, copy]) =>
+  [locale, { ...copy, step1: copy.step1Usdc, inactive: copy.inactiveUsdc }])) as Record<Locale, DepositCopy>;
+export function usdcDepositCopy(locale: Locale, usdcViewer = false): DepositCopy {
+  return (usdcViewer ? USDC_VIEWER_COPY : USDC_DEPOSIT_COPY)[locale] ?? (usdcViewer ? USDC_VIEWER_COPY.en : en);
+}

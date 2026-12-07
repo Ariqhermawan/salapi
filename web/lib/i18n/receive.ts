@@ -12,6 +12,8 @@ const en = {
   posterEyebrow: "Send me money on Salapi",
   addressPosterTitle: "My Stellar Testnet address",
   posterNetworkNote: "Send only XLM or USDC on Stellar Testnet.",
+  // A USDC viewer sees no XLM (owner decision, 7 Dec 2026).
+  posterNetworkNoteUsdc: "Send only USDC on Stellar Testnet.",
   memoPosterNote: "No memo is required for this personal wallet address.",
   previewPosterWarning: "Example only. Do not send assets to this preview address.",
   poweredBy: "Powered by Stellar",
@@ -26,6 +28,7 @@ const en = {
   copyFailed: "Could not copy",
   close: "Close",
   guest: "Sign in to receive XLM or USDC on Stellar Testnet in your personal wallet.",
+  guestUsdc: "Sign in to receive USDC on Stellar Testnet in your personal wallet.",
   signIn: "Sign in",
   noWallet: "No saved wallet yet. Open Send to prepare your personal Testnet wallet.",
 };
@@ -44,6 +47,7 @@ const copies: Record<Locale, Copy> = {
     posterEyebrow: "Kirim uang ke aku lewat Salapi",
     addressPosterTitle: "Alamat Stellar Testnet aku",
     posterNetworkNote: "Kirim XLM atau USDC di Stellar Testnet aja.",
+    posterNetworkNoteUsdc: "Kirim USDC di Stellar Testnet aja.",
     memoPosterNote: "Alamat wallet pribadi ini nggak perlu memo.",
     previewPosterWarning: "Cuma contoh. Jangan kirim aset ke alamat preview ini.",
     poweredBy: "Didukung oleh Stellar",
@@ -58,6 +62,7 @@ const copies: Record<Locale, Copy> = {
     copyFailed: "Gagal menyalin",
     close: "Tutup",
     guest: "Masuk untuk terima XLM atau USDC di Stellar Testnet ke wallet pribadi kamu.",
+    guestUsdc: "Masuk untuk terima USDC di Stellar Testnet ke wallet pribadi kamu.",
     signIn: "Masuk",
     noWallet: "Belum ada wallet tersimpan. Buka Kirim untuk menyiapkan wallet Testnet pribadi kamu.",
   },
@@ -73,6 +78,7 @@ const copies: Record<Locale, Copy> = {
     posterEyebrow: "Padalhan mo ako sa Salapi",
     addressPosterTitle: "Stellar Testnet address ko",
     posterNetworkNote: "XLM o USDC sa Stellar Testnet lang ang i-send.",
+    posterNetworkNoteUsdc: "USDC sa Stellar Testnet lang ang i-send.",
     memoPosterNote: "Hindi kailangan ng memo sa personal wallet address na ito.",
     previewPosterWarning: "Halimbawa lang ito. Huwag mag-send ng asset sa preview address na ito.",
     poweredBy: "Powered by Stellar",
@@ -87,6 +93,7 @@ const copies: Record<Locale, Copy> = {
     copyFailed: "Hindi ma-copy",
     close: "Isara",
     guest: "Mag-sign in para maka-receive ng XLM o USDC sa Stellar Testnet sa personal wallet mo.",
+    guestUsdc: "Mag-sign in para maka-receive ng USDC sa Stellar Testnet sa personal wallet mo.",
     signIn: "Mag-sign in",
     noWallet: "Wala ka pang naka-save na wallet. Buksan ang Send para i-set up ang personal Testnet wallet mo.",
   },
@@ -102,6 +109,7 @@ const copies: Record<Locale, Copy> = {
     posterEyebrow: "Chuyển tiền cho mình qua Salapi",
     addressPosterTitle: "Địa chỉ Stellar Testnet của mình",
     posterNetworkNote: "Chỉ gửi XLM hoặc USDC trên Stellar Testnet.",
+    posterNetworkNoteUsdc: "Chỉ gửi USDC trên Stellar Testnet.",
     memoPosterNote: "Không cần memo cho địa chỉ ví cá nhân này.",
     previewPosterWarning: "Đây chỉ là ví dụ. Đừng gửi tài sản đến địa chỉ xem trước này.",
     poweredBy: "Vận hành trên Stellar",
@@ -116,8 +124,12 @@ const copies: Record<Locale, Copy> = {
     copyFailed: "Chưa sao chép được",
     close: "Đóng",
     guest: "Đăng nhập để nhận XLM hoặc USDC trên Stellar Testnet trong ví cá nhân.",
+    guestUsdc: "Đăng nhập để nhận USDC trên Stellar Testnet trong ví cá nhân.",
     signIn: "Đăng nhập",
     noWallet: "Bạn chưa có ví. Mở Gửi để thiết lập ví Testnet cá nhân.",
   },
 };
-export function receiveCopy(locale: Locale): Copy { return copies[locale] ?? en; }
+// A viewer whose money is USDC (useXlmDollarsOnly): the same copy, with the lines that name XLM in their USDC words.
+const usdcCopies = Object.fromEntries(Object.entries(copies).map(([locale, copy]) =>
+  [locale, { ...copy, posterNetworkNote: copy.posterNetworkNoteUsdc, guest: copy.guestUsdc }])) as Record<Locale, Copy>;
+export function receiveCopy(locale: Locale, usdcViewer = false): Copy { return (usdcViewer ? usdcCopies : copies)[locale] ?? (usdcViewer ? usdcCopies.en : en); }
