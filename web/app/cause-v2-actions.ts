@@ -581,7 +581,9 @@ async function prepareUsdcDonation(route: ReturnType<typeof routeCause>, wallet:
   const balances = await readAccountBalances(wallet.address);
   if (!balances.ok || balances.ownerId !== wallet.ownerId || !balances.usdc) return usdcBalanceUnavailableResult();
   const usdc = balances.usdc;
-  const beforeFee = usdcSpendCheck({ amountUnits: amount, usdc, xlm: balances.balance, feeStroops: NETWORK_FEE_ESTIMATE_STROOPS });
+  // While Salapi pays network fees (FEE-SPONSORSHIP.md) the donor's XLM pays none, so only the USDC amount is checked.
+  const donorFee = (fee: bigint) => balances.networkFeeSponsored ? 0n : fee;
+  const beforeFee = usdcSpendCheck({ amountUnits: amount, usdc, xlm: balances.balance, feeStroops: donorFee(NETWORK_FEE_ESTIMATE_STROOPS) });
   if (!beforeFee.ok) return usdcShortfallResult(beforeFee);
   const split = causeV1DonationSplit(amount, campaign.config.organizerFeeBps);
   const args = [sc.u64(BigInt(campaign.id)), sc.addr(wallet.address), sc.i128(amount)];
@@ -590,10 +592,10 @@ async function prepareUsdcDonation(route: ReturnType<typeof routeCause>, wallet:
   catch (error) {
     const fresh = await readAccountBalances(wallet.address).catch(() => null);
     return usdcContractSubmitFailure(error instanceof Error ? error.message : "", { amountUnits: amount,
-      feeStroops: NETWORK_FEE_ESTIMATE_STROOPS, usdc: fresh?.ok ? fresh.usdc ?? null : null, xlm: fresh?.ok ? fresh.balance : null });
+      feeStroops: donorFee(NETWORK_FEE_ESTIMATE_STROOPS), usdc: fresh?.ok ? fresh.usdc ?? null : null, xlm: fresh?.ok ? fresh.balance : null });
   }
   if (!/^[1-9]\d{0,15}$/.test(prepared.feeStroops)) throw new Error("The network fee could not be verified.");
-  const withFee = usdcSpendCheck({ amountUnits: amount, usdc, xlm: balances.balance, feeStroops: BigInt(prepared.feeStroops) });
+  const withFee = usdcSpendCheck({ amountUnits: amount, usdc, xlm: balances.balance, feeStroops: donorFee(BigInt(prepared.feeStroops)) });
   if (!withFee.ok) return usdcShortfallResult(withFee);
   // Amounts are the deployment's 7-decimal base units (USDC units here); `asset` says so, and no quote is kept.
   const payload = { kind: "cause_v2_donate", contractId, campaignId: campaign.id, donor: wallet.address,
@@ -658,7 +660,8 @@ export async function causeV2ConfirmDonation(intentId: string, showUsernameValue
       // USDC: both lines are read again (the amount is USDC, the fee XLM), and nested SAC codes are never decoded.
       if (deployment.asset === "USDC") {
         const balances = await readAccountBalances(signer.publicKey).catch(() => null);
-        return { ...usdcContractSubmitFailure(result.error, { amountUnits: amount, feeStroops: BigInt(intent.feeStroops),
+        return { ...usdcContractSubmitFailure(result.error, { amountUnits: amount,
+          feeStroops: balances?.ok && balances.networkFeeSponsored ? 0n : BigInt(intent.feeStroops),
           usdc: balances?.ok ? balances.usdc ?? null : null, xlm: balances?.ok ? balances.balance : null }),
         pending: false as const, hash, link: txLink(hash) };
       }

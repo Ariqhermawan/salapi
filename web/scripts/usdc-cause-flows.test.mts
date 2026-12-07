@@ -829,7 +829,9 @@ test("PR-08/PR-09: the screens take the asset from the server and keep XLM cause
   assert.doesNotMatch(usdcBranch, /getMarketPrices/);
   assert.match(usdcBranch, /asset="USDC"/);
   const screen = source("../components/screens/CauseV2DonationScreen.tsx");
-  assert.match(screen, /usdcSpendCheck\(\{ amountUnits: usdcAmount, usdc: usdcLine, xlm: spendable, feeStroops: feeAllowance \}\)/);
+  // The fee is the donor's only while Salapi does not pay it (NETWORK_FEE_SPONSOR_MODE, FEE-SPONSORSHIP.md).
+  assert.match(screen, /usdcSpendCheck\(\{ amountUnits: usdcAmount, usdc: usdcLine, xlm: spendable, feeStroops: feeSponsored \? 0n : feeAllowance \}\)/);
+  assert.match(screen, /const feeSponsored = usdcCause && spending\.value\?\.networkFeeSponsored === true;/);
   assert.match(screen, /t\("You send \{usdc\} USDC on Stellar Testnet\. Network fee up to \{fee\} XLM\."/);
   // The XLM review line is still the XLM one.
   assert.match(screen, /t\("You send \{xlm\} XLM on Stellar Testnet\. Network fee up to \{fee\} XLM\.", \{\n\s+xlm: formatXlmDisplay\(preview\.amountStroops, 7\)/);

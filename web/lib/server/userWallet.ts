@@ -7,7 +7,7 @@
 import { Keypair, StrKey } from "@stellar/stellar-sdk";
 import { isAuthSessionMissingError } from "@supabase/supabase-js";
 import { isLocalPreview } from "@/lib/local-preview";
-import { demoPublic } from "@/lib/server/stellar";
+import { createSponsoredAccountAs, demoPublic, networkFeeSponsor } from "@/lib/server/stellar";
 import { ensureTestnetAccount, ensureTestnetAccountRead, getTestnetNativeBalance } from "@/lib/server/walletReadiness";
 import {
   supabaseConfigured,
@@ -81,10 +81,16 @@ type ReadySigner = {
   account: Readonly<Record<string, unknown>> | null;
 };
 
-/** Readiness of the user's own wallet: one Horizon read, keeping its account JSON when `withAccount` asks for it. */
-async function readyBalance(publicKey: string, withAccount: boolean) {
-  if (!withAccount) return { nativeBalance: await ensureTestnetAccount(publicKey), account: null };
-  const read = await ensureTestnetAccountRead(publicKey);
+/** Readiness of the user's own wallet: one Horizon read, keeping its account JSON when `withAccount` asks for it. A
+ *  missing account is created by Friendbot, or, with NETWORK_FEE_SPONSOR_MODE=on, by the fee sponsor with sponsored
+ *  reserves (no XLM in the wallet, as on Mainnet). An unusable sponsor refuses; it never falls back to the faucet. */
+async function readyBalance(signer: Signer, withAccount: boolean) {
+  // The variable unset is `off` without asking stellar.ts; set, networkFeeSponsor() alone decides what it means.
+  const sponsor = process.env.NETWORK_FEE_SPONSOR_MODE ? networkFeeSponsor().state : "off";
+  if (sponsor === "unavailable") throw new Error("Wallet setup is unavailable right now. No transaction was submitted. Retry wallet setup.");
+  const create = sponsor === "on" ? () => createSponsoredAccountAs(signer.secret) : undefined;
+  if (!withAccount) return { nativeBalance: await ensureTestnetAccount(signer.publicKey, create), account: null };
+  const read = await ensureTestnetAccountRead(signer.publicKey, create);
   return { nativeBalance: read.nativeStroops, account: read.account };
 }
 
@@ -109,7 +115,7 @@ async function resolveReadySigner(authenticatedOnly: boolean, withAccount = fals
   if (error) throw new Error("Your saved wallet could not be loaded. No transaction was submitted.");
   if (data != null) {
     const signer = savedSigner(data);
-    return { signer, ownerId: userId, ...await readyBalance(signer.publicKey, withAccount) };
+    return { signer, ownerId: userId, ...await readyBalance(signer, withAccount) };
   }
 
   // First sign-in for this user → mint + fund + persist an encrypted wallet.
@@ -139,7 +145,7 @@ async function resolveReadySigner(authenticatedOnly: boolean, withAccount = fals
   const signer = savedSigner(row);
   // Verify/fund only the persisted winner. A retry after failed funding reuses
   // this same canonical row, never a replacement keypair or encryption blob.
-  return { signer, ownerId: userId, ...await readyBalance(signer.publicKey, withAccount) };
+  return { signer, ownerId: userId, ...await readyBalance(signer, withAccount) };
 }
 
 /** Existing guest demo behavior is retained; real users must be Testnet-ready. */

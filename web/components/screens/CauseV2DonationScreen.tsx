@@ -198,9 +198,11 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId
   const usdcReady = !!usdcLine && usdcLine.trustline && usdcLine.authorized;
   const usdcAvailable = usdcLine ? BigInt(usdcLine.availableUnits) : null;
   const usdcAmount = usdcCause && cents !== null && cents > 0 ? usdCentsToUsdcUnits(BigInt(cents)) : null;
+  // Salapi pays the network fee (FEE-SPONSORSHIP.md): the donor's XLM is not checked for it, and the fee row says so.
+  const feeSponsored = usdcCause && spending.value?.networkFeeSponsored === true;
   const usdcGap: UsdcShortfallFigures | null = (() => {
     if (!usdcCause || !usdcLine || !spendable || usdcAmount === null) return null;
-    try { const check = usdcSpendCheck({ amountUnits: usdcAmount, usdc: usdcLine, xlm: spendable, feeStroops: feeAllowance }); return check.ok ? null : check; }
+    try { const check = usdcSpendCheck({ amountUnits: usdcAmount, usdc: usdcLine, xlm: spendable, feeStroops: feeSponsored ? 0n : feeAllowance }); return check.ok ? null : check; }
     catch { return null; }
   })() ?? (serverUsdcShortfall?.amount === amount ? serverUsdcShortfall : null);
   const usdcLineFor = (gap: UsdcShortfallFigures) => usdcShortfallLine(locale, gap,
@@ -576,8 +578,8 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId
             : balanceCents !== null ? t("Salapi balance · {balance}", { balance: usd(balanceCents) })
               : availableStroops !== null ? t("Salapi balance · {balance}", { balance: `${formatXlmDisplay(availableStroops)} XLM` }) : t("Salapi balance")}</strong></section>
         {/* USDC pays the gift; the Stellar network fee is paid apart, in XLM (DESIGN §1.5). */}
-        {usdcCause && <p className={styles.escrowNote} data-testid="cause-v2-usdc-fee-hint">{t("Network fee up to {fee} XLM, paid from your XLM balance.",
-          { fee: xlmCeil2(NETWORK_FEE_ESTIMATE_STROOPS) })}</p>}
+        {usdcCause && <p className={styles.escrowNote} data-testid="cause-v2-usdc-fee-hint">{feeSponsored ? t("Network fee · Paid by Salapi")
+          : t("Network fee up to {fee} XLM, paid from your XLM balance.", { fee: xlmCeil2(NETWORK_FEE_ESTIMATE_STROOPS) })}</p>}
         {spending.status === "unavailable" && auth === "signedIn" && <p className={styles.error} role="alert">
           {t("Your balance could not be verified.")} <button type="button" className={styles.v1Link} onClick={spending.refresh}>{t("Try again")}</button></p>}
         {recoveryError && <p className={styles.error} role="alert">{recoveryError}</p>}
@@ -636,7 +638,9 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId
                 <button type="button" id="cause-v2-claim-username" className={styles.claimLink} data-testid="cause-v2-claim-username" aria-haspopup="dialog"
                   disabled={busy} onClick={openClaim}>{t("Claim a username to show it.")}</button></>}</small></span>
           </div>
-          <p className={styles.escrowNote}>{usdcCause ? t("You send {usdc} USDC on Stellar Testnet. Network fee up to {fee} XLM.", {
+          <p className={styles.escrowNote}>{usdcCause && feeSponsored ? t("You send {usdc} USDC on Stellar Testnet. Network fee · Paid by Salapi.", {
+            usdc: formatUsdcExact(preview.amountStroops).slice(1) })
+            : usdcCause ? t("You send {usdc} USDC on Stellar Testnet. Network fee up to {fee} XLM.", {
             usdc: formatUsdcExact(preview.amountStroops).slice(1), fee: formatXlmDisplay(preview.feeStroops, 7) })
             : t("You send {xlm} XLM on Stellar Testnet. Network fee up to {fee} XLM.", {
             xlm: formatXlmDisplay(preview.amountStroops, 7), fee: formatXlmDisplay(preview.feeStroops, 7) })}</p>

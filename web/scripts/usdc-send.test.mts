@@ -165,7 +165,7 @@ test("the recipient's USDC line carries the room left under its limit, read with
 
 test("the /send page passes the asset only for USDC, so the XLM screen renders with exactly its old props", () => {
   const page = source("../app/send/page.tsx");
-  assert.match(page, /if \(await viewerSendAsset\(\) === "USDC"\)\n\s+return <SendScreen initialTo=\{recipient\} harnessBalance=\{harnessBalance\} sendAsset="USDC" harnessUsdc=\{await harnessUsdcSpending\(\)\} \/>;/);
+  assert.match(page, /if \(await viewerSendAsset\(\) === "USDC"\)\n\s+return <SendScreen initialTo=\{recipient\} harnessBalance=\{harnessBalance\} sendAsset="USDC" harnessUsdc=\{await harnessUsdcSpending\(\)\}\n\s+networkFeeSponsored=\{networkFeeSponsored\(\)\} \/>;/);
   assert.match(page, /\n\s+return <SendScreen initialTo=\{recipient\} harnessBalance=\{harnessBalance\} \/>;\n\}/);
   // The screen never reads the switch: no environment, no rollout module, no NEXT_PUBLIC flag.
   const screen = source("../components/screens/SendScreen.tsx");

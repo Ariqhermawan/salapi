@@ -421,7 +421,7 @@ export async function attestCauseV2KycPass(input: { walletAddress: unknown; veri
     };
     const attestation = causeV2Struct(fields);
     const signature = signer.sign(attestation.toXDR());
-    const result = await invokeAs(secret, contractId, "attest_kyc_pass", [attestation, sc.bytes(signature)]);
+    const result = await invokeAs(secret, contractId, "attest_kyc_pass", [attestation, sc.bytes(signature)], undefined, { sourcePays: true });
     if (!result.ok) throw new Error(result.pending ? "KYC pass is still being recorded on Stellar." : result.error);
     const confirmed = await readContract(contractId, "kyc_passed", [sc.addr(walletAddress)]);
     if (typeof confirmed !== "bigint" || confirmed > verifiedAt)
@@ -485,7 +485,7 @@ export async function attestCauseV2TestnetKycWaiver(input: {
     };
     const attestation = causeV2Struct(fields);
     const signature = signer.sign(attestation.toXDR());
-    const result = await invokeAs(secret, contractId, "attest_testnet_kyc_waiver", [attestation, sc.bytes(signature)]);
+    const result = await invokeAs(secret, contractId, "attest_testnet_kyc_waiver", [attestation, sc.bytes(signature)], undefined, { sourcePays: true });
     if (!result.ok) throw new Error(result.pending ? "Testnet waiver is still being recorded on Stellar." : result.error);
     const confirmed = await readContract(contractId, "testnet_kyc_waived", [
       sc.u64(BigInt(campaignId)), sc.u32(stageIndex), sc.addr(walletAddress),

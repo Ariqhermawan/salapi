@@ -16,6 +16,9 @@ export const REVAMP_MONEY_COPY = {
   "A Salapi account shows its profile photo; without one, initials are shown. A photo is not proof of identity.": ["Ipinapakita ng Salapi account ang larawan ng profile nito; kung wala, inisyal ang makikita. Hindi patunay ng pagkakakilanlan ang larawan.", "Akun Salapi menampilkan foto profilnya; jika tidak ada, yang tampil adalah inisial. Foto bukan bukti identitas.", "Tài khoản Salapi hiển thị ảnh hồ sơ; nếu không có, dùng chữ cái đầu. Ảnh không phải bằng chứng danh tính."],
   "Testnet forms use fixed demo conversion, not the CoinGecko market estimate. Review the exact XLM before confirming.": ["Gumagamit ang Testnet forms ng nakapirming demo conversion, hindi ng CoinGecko estimate. Suriin ang eksaktong XLM bago kumpirmahin.", "Form Testnet memakai konversi demo tetap, bukan estimasi pasar CoinGecko. Periksa jumlah XLM persis sebelum konfirmasi.", "Biểu mẫu Testnet dùng tỷ lệ demo cố định, không phải giá CoinGecko. Kiểm tra số XLM chính xác trước khi xác nhận."],
   "Maximum network fee": ["Pinakamataas na network fee", "Maksimal biaya jaringan", "Phí mạng tối đa"],
+  // NETWORK_FEE_SPONSOR_MODE=on (docs/usdc-migration/FEE-SPONSORSHIP.md): Salapi pays the Stellar network fee.
+  "Network fee": ["Network fee", "Biaya jaringan", "Phí mạng"],
+  "Paid by Salapi": ["Babayaran ng Salapi", "Dibayar Salapi", "Salapi trả"],
   "Fee": ["Bayad", "Biaya", "Phí"],
   "Free": ["Libre", "Gratis", "Miễn phí"],
   "Salapi balance": ["Balance sa Salapi", "Saldo Salapi", "Số dư Salapi"],

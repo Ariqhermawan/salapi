@@ -244,7 +244,9 @@ export default function TransparencyScreen({ vaultKey, initialPhase = "view", fr
   const usdcLine = usdc && spending.status === "ready" && spending.value ? spendingUsdc(spending.value) : null;
   const usdcAvailable = usdcLine ? BigInt(usdcLine.availableUnits) : null;
   const amountUnits = usdc && cents !== null && cents > 0 ? usdCentsToUsdcUnits(BigInt(cents)) : null;
-  const usdcFee = serverUsdcShortfall?.feeStroops ? BigInt(serverUsdcShortfall.feeStroops) : NETWORK_FEE_ESTIMATE_STROOPS;
+  // Salapi pays the network fee (FEE-SPONSORSHIP.md): the contributor's XLM is not checked for it, and the fee row says so.
+  const feeSponsored = usdc && spending.status === "ready" && spending.value?.networkFeeSponsored === true;
+  const usdcFee = feeSponsored ? 0n : serverUsdcShortfall?.feeStroops ? BigInt(serverUsdcShortfall.feeStroops) : NETWORK_FEE_ESTIMATE_STROOPS;
   const usdcCheck = (() => {
     if (amountUnits === null || !usdcLine || !spendable) return null;
     // A figure the rule cannot read (past i64) is no answer here; the server checks again before anything is signed.
@@ -385,7 +387,8 @@ export default function TransparencyScreen({ vaultKey, initialPhase = "view", fr
             </AmountTapArea>
             <span className={parts.amountSub}>
               {!usdc && amountStroops !== null ? <>≈ {formatXlmDisplay(amountStroops.toString(), 2)} XLM</> : null}
-              {usdc && !shownError ? <span data-testid="vault-usdc-fee-hint">{copy("Network fee up to {fee} XLM, paid from your XLM balance.").replace("{fee}", xlmCeil2(NETWORK_FEE_ESTIMATE_STROOPS))}</span> : null}
+              {usdc && !shownError ? <span data-testid="vault-usdc-fee-hint">{feeSponsored ? copy("Network fee · Paid by Salapi")
+                : copy("Network fee up to {fee} XLM, paid from your XLM balance.").replace("{fee}", xlmCeil2(NETWORK_FEE_ESTIMATE_STROOPS))}</span> : null}
               {shownError ? <span className={parts.amountError} role="status" data-shortfall={shownReason}>{shownError === "insufficient"
                 ? shownLine : copy("Enter $1 or more.")}</span> : null}
               {offerAddMoney ? <span style={{ display: "block", marginTop: 4 }}><button type="button" className={parts.link} onClick={addMoney}>{copy("Add money")}</button></span> : null}

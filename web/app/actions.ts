@@ -428,8 +428,9 @@ async function prepareUsdcUsernameSend(username: string, usd: string, expectedAd
     if (!balances.ok || !usdc) return usdcBalanceUnavailableResult();
     // An unreadable recipient is never taken for "no trustline": nothing is prepared, and Review can be tried again.
     if (!recipientRead.ok) return { ok: false as const, error: "The recipient's USDC trustline could not be checked. Nothing was prepared." };
+    // While Salapi pays network fees (FEE-SPONSORSHIP.md) the sender's XLM pays none: the fee is not checked against it.
     const spend = (feeStroops: bigint) => {
-      try { return usdcSpendCheck({ amountUnits, usdc, xlm: balances.balance, feeStroops, recipient: recipientRead.line }); }
+      try { return usdcSpendCheck({ amountUnits, usdc, xlm: balances.balance, feeStroops: balances.networkFeeSponsored ? 0n : feeStroops, recipient: recipientRead.line }); }
       catch { return null; }
     };
     // The trustlines and the USDC amount before the network is asked to simulate; the XLM fee once it is known.
@@ -519,7 +520,7 @@ export async function confirmUsernameSend(intentId: string, reviewedAsset?: unkn
       // whose trustline it is, in words; when they cannot be read, the result codes still answer typed.
       const [fresh, recipient] = await Promise.all([readAccountBalances(payload.sender).catch(() => null),
         readUsdcRecipientLine(payload.recipient).catch(() => undefined)]);
-      return usdcSubmitFailure(result.error, { amountUnits: saved.amount, feeStroops: BigInt(intent.feeStroops),
+      return usdcSubmitFailure(result.error, { amountUnits: saved.amount, feeStroops: fresh?.ok && fresh.networkFeeSponsored ? 0n : BigInt(intent.feeStroops),
         usdc: fresh?.ok && fresh.usdc ? fresh.usdc : null, xlm: fresh?.ok ? fresh.balance : null,
         ...(recipient !== undefined ? { recipient } : {}), recipientName: payload.username });
     }

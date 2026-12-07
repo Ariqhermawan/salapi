@@ -180,6 +180,9 @@ export const CAUSE_V42_COPY = {
   // A USDC cause (DESIGN.md PR-09): the gift is exact Testnet USDC; the Stellar network fee is paid apart, in XLM.
   "You send {usdc} USDC on Stellar Testnet. Network fee up to {fee} XLM.": ["Magpapadala ka ng {usdc} USDC sa Stellar Testnet. Network fee hanggang {fee} XLM.", "Kamu mengirim {usdc} USDC di Stellar Testnet. Biaya jaringan hingga {fee} XLM.", "Bạn gửi {usdc} USDC trên Stellar Testnet. Phí mạng tối đa {fee} XLM."],
   "Network fee up to {fee} XLM, paid from your XLM balance.": ["Network fee hanggang {fee} XLM, babayaran mula sa XLM balance mo.", "Biaya jaringan hingga {fee} XLM, dibayar dari saldo XLM kamu.", "Phí mạng tối đa {fee} XLM, trả từ số dư XLM của bạn."],
+  // NETWORK_FEE_SPONSOR_MODE=on (FEE-SPONSORSHIP.md): Salapi pays the Stellar network fee, so the donor's wallet pays none.
+  "Network fee · Paid by Salapi": ["Network fee · Babayaran ng Salapi", "Biaya jaringan · Dibayar Salapi", "Phí mạng · Salapi trả"],
+  "You send {usdc} USDC on Stellar Testnet. Network fee · Paid by Salapi.": ["Magpapadala ka ng {usdc} USDC sa Stellar Testnet. Network fee · Babayaran ng Salapi.", "Kamu mengirim {usdc} USDC di Stellar Testnet. Biaya jaringan · Dibayar Salapi.", "Bạn gửi {usdc} USDC trên Stellar Testnet. Phí mạng · Salapi trả."],
   "Enable USDC to give to this cause": ["I-enable ang USDC para makapag-donate sa fundraiser na ito", "Aktifkan USDC untuk berdonasi ke galang dana ini", "Bật USDC để quyên góp cho mục đích này"],
   "This cause takes Testnet USDC. Enable USDC for your wallet, then come back to donate.": ["Testnet USDC ang tinatanggap ng fundraiser na ito. I-enable ang USDC sa wallet mo, saka bumalik para mag-donate.", "Galang dana ini menerima Testnet USDC. Aktifkan USDC di wallet kamu, lalu kembali untuk berdonasi.", "Mục đích này nhận Testnet USDC. Hãy bật USDC cho ví của bạn rồi quay lại để quyên góp."],
   "Enable USDC": ["I-enable ang USDC", "Aktifkan USDC", "Bật USDC"],
