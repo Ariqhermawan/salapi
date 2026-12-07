@@ -172,6 +172,9 @@ jobs:
       - name: PWA public-only cache freshness and offline guards
         run: node --experimental-strip-types --test scripts/pwa-service-worker.test.mts
 
+      - name: GA4 and Meta Pixel helper, privacy and CSP
+        run: npm run test:analytics
+
   web-e2e-local:
     name: web E2E (local)
     runs-on: ubuntu-24.04
