@@ -8,6 +8,7 @@ import { causeDeployment, causeDeploymentListed, causeDeploymentListingRole } fr
 import { causeV2HarnessCatalogPage, harnessRolloutPhase } from "@/lib/server/e2eHarness";
 import { publicCauseV2TickerPage } from "@/lib/server/causeV2Ticker";
 import { CATALOG_EDGE_CACHE, publicCatalogSnapshot } from "@/lib/server/publicCatalogSnapshot";
+import { fillCauseTranslations } from "@/lib/server/causeTranslations";
 import { usdcRolloutPhase } from "@/lib/server/usdcRollout";
 
 /*
@@ -89,6 +90,8 @@ export async function causeCatalogGET(request: Request, key: CauseV2RouteKey) {
   if (!listing.listed) return Response.json({ ok: true, page: { contractId: deployment!.contractId, now: "0", nextOffset: null, causes: [] },
     ...listing }, { status: 200, headers: edge(noStore) });
   const result = await catalogSnapshot(deployment!)(offset, scope === "browse");
+  // Causes on this page without a translation yet are translated after the answer is sent (two at most, off by default).
+  if (result.ok) fillCauseTranslations(result.page.contractId, result.page.causes);
   return result.ok ? Response.json({ ...result, ...listing }, { status: 200, headers: catalogEdge(noStore) })
     : Response.json(result, { status: 503, headers: noStore });
 }

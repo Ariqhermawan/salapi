@@ -13,6 +13,7 @@ import { CAUSE_V2_CATALOG_PAGE_SIZE, type CauseV2CatalogCause, type CauseV2Catal
 import { readPublishedCatalogCause, readPublishedCauseV1Metadata, readPublishedCauseV2CatalogMetadata } from "@/lib/server/causeV1Drafts";
 import { readCauseV1Trending } from "@/lib/server/causeV1Trending";
 import { causeTrendStats } from "@/lib/cause-trending";
+import { readCauseTranslations } from "@/lib/server/causeTranslations";
 import { causeDeployment, causeDeploymentByContract, type CauseDeployment } from "@/lib/server/causeDeployments";
 import { memoizeSuccessByKey } from "@/lib/server/memoize-success";
 import { causeCampaignV1Id, CONTRACTS, invokeAs, readContract, sc, txLink } from "@/lib/server/stellar";
@@ -188,8 +189,11 @@ export async function publicCauseV2Display(campaign: CauseV2Campaign, contractId
   // The organizer's registered @username, read the way the catalog reads it (beside the publication check, not after
   // it); the wallet stays the identity on failure.
   const usernameRead = readContract(CONTRACTS.usernameRegistry, "username_of", [sc.addr(campaign.config.creator)]).catch(() => null);
+  // Its translations into the app's languages, made from this exact published text (lib/server/causeTranslations.ts).
+  const translationsRead = readCauseTranslations(contractId, [{ id: campaign.id, metadataHash: campaign.metadataHash }], { withStory: true });
   const publication = await verifiedCauseV2Publication(campaign, contractId);
   if (!publication) return undefined;
+  const translations = (await translationsRead).get(campaign.id);
   let organizerUsername: string | null = null;
   const username = await usernameRead;
   if (typeof username === "string" && /^[a-z0-9_]{3,32}$/.test(username)) organizerUsername = username;
@@ -197,7 +201,7 @@ export async function publicCauseV2Display(campaign: CauseV2Campaign, contractId
     story: typeof publication.metadata.story === "string" ? publication.metadata.story : campaign.summary,
     // The verified public media manifest (cover first) and the published USD goal, as the catalog card reads them.
     media: publication.projected.media.map(({ url, type, cover }) => ({ url, type, cover })),
-    goalUsdCents: publication.projected.goalUsdCents, organizerUsername };
+    goalUsdCents: publication.projected.goalUsdCents, organizerUsername, ...(translations ? { translations } : {}) };
 }
 
 /** A report can target only a verified published v2 cause and its on-chain organizer/beneficiary. */
@@ -225,6 +229,8 @@ export async function publicCauseV2Catalog(offsetValue: unknown = 0, browse = fa
     if (typeof now !== "bigint" || now <= 0n) throw new Error("Cause v2 clock is unavailable.");
     // Trending is read beside the campaigns (it keeps its own short cache) and used only when a cause is funding.
     const trendingRead = catalog.rows.length ? readCauseV1Trending(contractId).catch(() => null) : Promise.resolve(null);
+    // The page's translations in one read beside them; a card gets one only when its row matched the chain below.
+    const translationsRead = readCauseTranslations(contractId, catalog.rows.map(row => ({ id: row.campaignId, metadataHash: row.metadataHash })));
     // One registry read per organizer on the page, however many of their causes it lists.
     const usernames = new Map<string, Promise<unknown>>();
     const usernameOf = (creator: string) => {
@@ -251,6 +257,11 @@ export async function publicCauseV2Catalog(offsetValue: unknown = 0, browse = fa
       } catch { return null; }
     }));
     const causes = causeRows.filter((cause): cause is CauseV2CatalogCause => cause !== null);
+    const translations = await translationsRead;
+    for (const cause of causes) {
+      const translated = translations.get(cause.id);
+      if (translated) cause.translations = translated;
+    }
     const trending = causes.some(cause => cause.state === "Funding" && !cause.paused) ? await trendingRead : null;
     if (trending) for (const cause of causes) {
       // Trending figures leave out the creator's own gifts and weigh recent donors (lib/cause-trending.ts).

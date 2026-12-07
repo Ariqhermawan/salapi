@@ -1,8 +1,11 @@
 import type { CauseV1CatalogCause } from "./cause-v1-catalog";
+import type { CauseTranslations } from "./cause-translations";
 
 export const CAUSE_V2_CATALOG_PAGE_SIZE = 20;
 
-export type CauseV2CatalogCause = Omit<CauseV1CatalogCause, "goalUsdCents"> & { goalUsdCents: number | null };
+export type CauseV2CatalogCause = Omit<CauseV1CatalogCause, "goalUsdCents"> & { goalUsdCents: number | null;
+  /** The organizer's title and summary in the app's other languages, for its current text only (lib/cause-translations.ts). */
+  translations?: CauseTranslations };
 
 export type CauseV2CatalogResult = {
   ok: true;

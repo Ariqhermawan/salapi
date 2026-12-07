@@ -37,6 +37,7 @@ import { CAUSE_V2_ACTIVITY_EMPTY, type CauseV2Activity } from "@/lib/cause-v2-ac
 import { causeApiNamespace, causeStorageId, causeV2LinkId } from "@/lib/cause-deployment";
 import CausePosterSheet from "@/components/cause/CausePosterSheet";
 import { localizeSeedCampaign } from "@/lib/i18n/cause-seed-content";
+import type { CauseTranslations } from "@/lib/cause-translations";
 import { CauseGallery, CauseSheet, CauseToast, LastDayClock, LocalDate, useAppFrame, useCauseToast } from "@/components/cause/CauseParts";
 import { useCauseCopy, useCauseLocale } from "@/components/cause/useCauseCopy";
 import { useSavedCauses } from "@/lib/ui/useSavedCauses";
@@ -64,6 +65,8 @@ export type CauseV2Display = {
   place: string; coverSrc: string; story?: string;
   media?: Array<{ url: string; type: string; cover: boolean }>;
   goalUsdCents?: number | null; organizerUsername?: string | null;
+  /** The organizer's title and story in the app's other languages, for this exact published text (lib/cause-translations.ts). */
+  translations?: CauseTranslations;
 };
 
 /**
