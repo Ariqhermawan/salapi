@@ -21,9 +21,9 @@ import styles from "./NotificationsScreen.module.css";
 
 const labels = {
   en: { title: "Notifications", back: "Back", guestTitle: "Sign in to see notifications", help: "Payments and cause news show up here.", signIn: "Sign in", emptyTitle: "No notifications yet", emptyHelp: "Payments and cause news show up here.", today: "Today", earlier: "Earlier", loading: "Checking your notifications…", unavailable: "Some notifications could not be verified.", retry: "Try again", open: "Open", report: { received: "Your report was received", under_review: "Your report is under review", resolved: "Your report was resolved", no_action: "No action was taken on your report" }, cause: "Cause #{id}", recorded: "Recorded on Stellar" },
-  id: { title: "Notifikasi", back: "Kembali", guestTitle: "Masuk untuk melihat notifikasi", help: "Pembayaran dan kabar galang dana muncul di sini.", signIn: "Masuk", emptyTitle: "Belum ada notifikasi", emptyHelp: "Pembayaran dan kabar galang dana muncul di sini.", today: "Hari ini", earlier: "Sebelumnya", loading: "Memeriksa notifikasimu…", unavailable: "Sebagian notifikasi belum bisa diverifikasi.", retry: "Coba lagi", open: "Buka", report: { received: "Laporanmu telah diterima", under_review: "Laporanmu sedang ditinjau", resolved: "Laporanmu telah diselesaikan", no_action: "Tidak ada tindakan atas laporanmu" }, cause: "Galang dana #{id}", recorded: "Tercatat di Stellar" },
-  tl: { title: "Mga notification", back: "Bumalik", guestTitle: "Mag-sign in para makita ang notifications", help: "Dito lalabas ang mga bayad at balita ng fundraiser.", signIn: "Mag-sign in", emptyTitle: "Wala pang notification", emptyHelp: "Dito lalabas ang mga bayad at balita ng fundraiser.", today: "Ngayon", earlier: "Mas maaga", loading: "Sinusuri ang notifications…", unavailable: "Hindi ma-verify ang ilang notification.", retry: "Subukan ulit", open: "Buksan", report: { received: "Natanggap ang ulat mo", under_review: "Sinusuri ang ulat mo", resolved: "Nalutas ang ulat mo", no_action: "Walang aksyong ginawa sa ulat mo" }, cause: "Fundraiser #{id}", recorded: "Naitala sa Stellar" },
-  vi: { title: "Thông báo", back: "Quay lại", guestTitle: "Đăng nhập để xem thông báo", help: "Thanh toán và tin tức gây quỹ sẽ xuất hiện tại đây.", signIn: "Đăng nhập", emptyTitle: "Chưa có thông báo", emptyHelp: "Thanh toán và tin tức gây quỹ sẽ xuất hiện tại đây.", today: "Hôm nay", earlier: "Trước đó", loading: "Đang kiểm tra thông báo…", unavailable: "Không thể xác minh một số thông báo.", retry: "Thử lại", open: "Mở", report: { received: "Báo cáo của bạn đã được nhận", under_review: "Báo cáo của bạn đang được xem xét", resolved: "Báo cáo của bạn đã được xử lý", no_action: "Không có hành động nào được thực hiện" }, cause: "Mục đích gây quỹ #{id}", recorded: "Đã ghi trên Stellar" },
+  id: { title: "Notifikasi", back: "Kembali", guestTitle: "Masuk untuk melihat notifikasi", help: "Pembayaran dan kabar galang dana muncul di sini.", signIn: "Masuk", emptyTitle: "Belum ada notifikasi", emptyHelp: "Pembayaran dan kabar galang dana muncul di sini.", today: "Hari ini", earlier: "Sebelumnya", loading: "Lagi cek notifikasimu…", unavailable: "Sebagian notifikasi belum bisa diverifikasi.", retry: "Coba lagi", open: "Buka", report: { received: "Laporanmu sudah diterima", under_review: "Laporanmu sedang ditinjau", resolved: "Laporanmu sudah selesai ditangani", no_action: "Laporanmu ditutup tanpa tindakan" }, cause: "Galang dana #{id}", recorded: "Tercatat di Stellar" },
+  tl: { title: "Mga notification", back: "Bumalik", guestTitle: "Mag-sign in para makita ang notifications", help: "Dito lalabas ang mga payment at update ng fundraiser.", signIn: "Mag-sign in", emptyTitle: "Wala pang notification", emptyHelp: "Dito lalabas ang mga payment at update ng fundraiser.", today: "Ngayon", earlier: "Mas maaga", loading: "Chine-check ang notifications…", unavailable: "Hindi ma-verify ang ilang notification.", retry: "Subukan ulit", open: "Buksan", report: { received: "Natanggap na ang report mo", under_review: "Nire-review ang report mo", resolved: "Na-resolve na ang report mo", no_action: "Walang action na ginawa sa report mo" }, cause: "Fundraiser #{id}", recorded: "Naka-record sa Stellar" },
+  vi: { title: "Thông báo", back: "Quay lại", guestTitle: "Đăng nhập để xem thông báo", help: "Thông báo thanh toán và tin gây quỹ sẽ hiện ở đây.", signIn: "Đăng nhập", emptyTitle: "Chưa có thông báo", emptyHelp: "Thông báo thanh toán và tin gây quỹ sẽ hiện ở đây.", today: "Hôm nay", earlier: "Trước đó", loading: "Đang kiểm tra thông báo…", unavailable: "Chưa xác minh được một số thông báo.", retry: "Thử lại", open: "Mở", report: { received: "Báo cáo của bạn đã được nhận", under_review: "Báo cáo của bạn đang được xem xét", resolved: "Báo cáo của bạn đã được xử lý", no_action: "Không có hành động nào được thực hiện" }, cause: "Mục đích gây quỹ #{id}", recorded: "Đã ghi trên Stellar" },
 } as const;
 
 type Locale = keyof typeof labels;
@@ -258,11 +258,15 @@ export default function NotificationsScreen() {
   const refreshArisan = arisanInbox.refresh;
   const handledArisanOwner = useRef<string | null>(null);
   const guest = walletActivity.status === "guest" && causeReports.status === "guest" && arisanStatus === "guest";
-  const loading = walletActivity.status === "loading" || causeReports.status === "loading" || arisanStatus === "loading";
+  const statuses = [walletActivity.status, causeReports.status, arisanStatus];
+  // Each section shows as soon as its own read arrives: the page waits on nothing but the first answer, and the
+  // loading line stays under the rows until the last one is in.
+  const loading = statuses.every(status => status === "loading");
+  const pending = statuses.some(status => status === "loading");
   const owners = [walletActivity.value?.ownerId, causeReports.value?.ownerId, arisanValue?.ownerId, causeNotices?.ownerId].filter((value): value is string => Boolean(value));
   const ownerMismatch = new Set(owners).size > 1;
-  const statuses = [walletActivity.status, causeReports.status, arisanStatus];
-  const authMismatch = statuses.some(status => status === "guest") && !statuses.every(status => status === "guest");
+  const settled = statuses.filter(status => status !== "loading");
+  const authMismatch = settled.some(status => status === "guest") && !settled.every(status => status === "guest");
   const unavailable = statuses.includes("unavailable") || ownerMismatch || authMismatch;
   useEffect(() => {
     const inbox = arisanValue;
@@ -294,10 +298,11 @@ export default function NotificationsScreen() {
   const groups = notificationGroups(entries, locale as Locale, copy.today, copy.earlier);
   // A notice since the last visit carries a dot; opening the inbox is the visit (source Notifications12, `unseen`).
   // The baseline is read once per account, before this visit marks everything seen.
+  // The baseline is taken from the first section that arrives; the visit is marked only once every section is in.
   const owner = !guest && !loading && !unavailable && owners.length ? owners[0] : null;
   const seenAt = useMemo(() => owner ? readInboxMark(owner).seenAt : null, [owner]);
   const newest = newestNotice(entries.map(entry => entry.createdAt));
-  useEffect(() => { if (owner) markInboxSeen(owner, newest); }, [owner, newest]);
+  useEffect(() => { if (owner && !pending) markInboxSeen(owner, newest); }, [owner, pending, newest]);
   const refresh = () => { walletActivity.refresh(); causeReports.refresh(); refreshArisan(); };
 
   return <div className={styles.screen}>
@@ -312,7 +317,7 @@ export default function NotificationsScreen() {
         {unavailable ? <p className={styles.error} role="alert">
           {copy.unavailable} <button type="button" onClick={refresh}>{copy.retry}</button>
         </p> : null}
-        {!groups.length && !unavailable ? <section className={styles.empty}>
+        {!groups.length && !unavailable && !pending ? <section className={styles.empty}>
           <Image className={styles.emptyArt} src="/illustrations/empty-bell.png" alt="" width={240} height={240} />
           <h2>{copy.emptyTitle}</h2>
           <p>{copy.emptyHelp}</p>
@@ -334,6 +339,7 @@ export default function NotificationsScreen() {
             </li>;
           })}</ul>
         </section>)}
+        {pending && !unavailable ? <p className={styles.loading} role="status">{copy.loading}</p> : null}
       </>}
     </div>
   </div>;

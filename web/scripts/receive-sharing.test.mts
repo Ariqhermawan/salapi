@@ -95,14 +95,26 @@ function setup(options: { locale?: Locale; configured?: boolean; localPreview?: 
         QRCodeSVG: (props: { value: string }) => React.createElement("svg", { "data-qr-value": props.value }),
         QRCodeCanvas: (props: { value: string }) => React.createElement("canvas", { "data-qr-canvas": props.value }),
       };
-      if (name === "@/app/account-details-actions") return { accountDetails(owner: string) { const result = deferred<AccountDetailsResult>(); reads.push({ owner, result }); void result.promise.then(value => { if (value.ok && value.account.address) activeAddress = value.account.address; }); return result.promise; } };
-      if (name === "@/app/usdc-wallet-actions") return {
-        async walletUsdcState() {
+      if (name === "@/app/usdc-wallet-actions") {
+        const walletUsdcState = async () => {
           calls.usdcReads++;
           if (options.usdcState) return options.usdcState;
           return { ok: true as const, address: activeAddress, trustlineEnabled, trustlineAuthorizationBlocked: options.trustlineAuthorizationBlocked ?? false, balance: "12.5", balanceUnits: "125000000", networkFeeReady: true, trustlineSetupReady: options.trustlineSetupReady ?? true, withdrawalAvailable: true, withdrawalUnavailable: "", withdrawalFeeUnits: "2500000" };
-        }, enableWalletUsdc: async () => { trustlineEnabled = true; return { ok: true as const, alreadyEnabled: false as const }; },
-      };
+        };
+        return {
+          walletUsdcState,
+          // The server action reads both side by side; here the account read is the test's deferred, and the USDC state
+          // is answered once the account names a wallet, as the action returns it.
+          async receiveWalletState(owner: string) {
+            const result = deferred<AccountDetailsResult>(); reads.push({ owner, result });
+            const details = await result.promise;
+            if (!details.ok || !details.account.address) return { details, usdc: null };
+            activeAddress = details.account.address;
+            return { details, usdc: await walletUsdcState() };
+          },
+          enableWalletUsdc: async () => { trustlineEnabled = true; return { ok: true as const, alreadyEnabled: false as const }; },
+        };
+      }
       if (name === "@/lib/supabase/env") return { supabaseConfigured: () => options.configured ?? true };
       if (name === "@/lib/supabase/client") return { createSupabaseBrowser() { calls.auth++; return { auth: {
         getUser: () => user.promise,

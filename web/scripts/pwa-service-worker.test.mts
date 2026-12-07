@@ -187,48 +187,18 @@ test("foreign or query-bearing manifest URLs cannot enter the public manifest ca
   assert.deepEqual(sw.writes, []);
 });
 
-// The offline page follows the look chosen in You › Appearance (lib/ui/theme.ts): its one inline script reads the
-// choice as THEME_BOOT_SCRIPT does and turns the page, the browser bar and the drawing Dark before the first paint.
+// The offline page is Light only, as the app is (CLAUDE.md §2): no theme script and no Dark rules, so neither a Dark
+// choice kept by an earlier build nor a dark phone turns it Dark.
 async function offlinePage() {
   const response = await setup({ offline: true }).fetchEvent("/", { mode: "navigate" });
   assert.ok(response);
   return response.text();
 }
-function runOfflineScript(body: string, env: { stored?: string | null; cookie?: string; deviceDark?: boolean }) {
-  const script = body.match(/<script>([\s\S]*?)<\/script>/)?.[1];
-  assert.ok(script, "one inline script");
-  const attrs: Record<string, string> = {};
-  const meta = { content: "#f7f7f7", setAttribute(_name: string, value: string) { meta.content = value; } };
-  const matchMedia = (query: string) => ({ matches: query === "(prefers-color-scheme: dark)" && !!env.deviceDark });
-  runInNewContext(script, {
-    self: { matchMedia }, matchMedia,
-    localStorage: { getItem: (key: string) => (key === "salapi-theme" ? env.stored ?? null : null) },
-    document: {
-      cookie: env.cookie ?? "",
-      documentElement: { setAttribute(name: string, value: string) { attrs[name] = value; } },
-      querySelector: (selector: string) => (selector === "meta[name=theme-color]" ? meta : null),
-    },
-  });
-  return { theme: attrs["data-theme"] ?? "light", bar: meta.content };
-}
 
-test("the offline page carries Dark colours and the Dark drawing, keyed on data-theme", async () => {
+test("the offline page is Light only: no theme script, no Dark colours", async () => {
   const body = await offlinePage();
-  assert.match(body, /<meta name=theme-color content='#f7f7f7'>/, "Light is the page's own default");
-  assert.match(body, /html\[data-theme=dark\] body\{background:#171717;color:#fff\}/);
-  assert.match(body, /html\[data-theme=dark\] p\{color:#a3a3a3\}/);
-  assert.match(body, /html\[data-theme=dark\] img\{content:url\('\/illustrations\/empty-offline-dark\.png'\)\}/);
-  assert.ok(body.indexOf("<script>") < body.indexOf("<style>") && body.indexOf("<script>") < body.indexOf("<main>"), "the theme is set before anything paints");
-  assert.doesNotMatch(body, /<script[^>]*\bsrc=/, "no network");
-});
-
-test("the offline page turns Dark for Dark, and for Device on a dark phone, and stays Light otherwise", async () => {
-  const body = await offlinePage();
-  assert.deepEqual(runOfflineScript(body, { stored: "dark" }), { theme: "dark", bar: "#171717" });
-  assert.deepEqual(runOfflineScript(body, { cookie: "a=1; salapi-theme=dark" }), { theme: "dark", bar: "#171717" }, "the cookie when storage is empty");
-  assert.deepEqual(runOfflineScript(body, { stored: "device", deviceDark: true }), { theme: "dark", bar: "#171717" });
-  assert.deepEqual(runOfflineScript(body, { stored: "device", deviceDark: false }), { theme: "light", bar: "#f7f7f7" });
-  assert.deepEqual(runOfflineScript(body, { stored: "light", cookie: "salapi-theme=dark", deviceDark: true }), { theme: "light", bar: "#f7f7f7" }, "the stored choice wins");
-  assert.deepEqual(runOfflineScript(body, { deviceDark: true }), { theme: "light", bar: "#f7f7f7" }, "someone who never chose keeps Light");
-  assert.deepEqual(runOfflineScript(body, { stored: "purple" }), { theme: "light", bar: "#f7f7f7" });
+  assert.match(body, /<meta name=theme-color content='#f7f7f7'>/);
+  assert.match(body, /html\{color-scheme:light\}/);
+  assert.doesNotMatch(body, /<script/, "no script at all");
+  assert.doesNotMatch(body, /data-theme|background:#171717|empty-offline-dark|prefers-color-scheme/);
 });

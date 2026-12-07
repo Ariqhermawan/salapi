@@ -324,7 +324,7 @@ test("all referenced campaign images and organizer portraits or logos exist with
 
 test("new photo and profile labels render in four locales without changing names or financial values", () => {
   const labels: Record<Locale, string> = {
-    en: "Fictional organizer example", tl: "Halimbawang kathang-isip na organizer", id: "Contoh penyelenggara fiktif", vi: "Nhà tổ chức hư cấu mẫu",
+    en: "Fictional organizer example", tl: "Sample na fictional organizer", id: "Contoh penggalang dana fiktif", vi: "Người tổ chức mẫu (hư cấu)",
   };
   for (const locale of ["en", "tl", "id", "vi"] as const) {
     const ui = screen({ locale });

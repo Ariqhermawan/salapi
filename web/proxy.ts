@@ -96,6 +96,12 @@ function shouldSetCsp(pathname: string): boolean {
   return true;
 }
 
+/** Paths that read no Supabase session: the public guest APIs and static files (a file extension outside /api). */
+function skipsSessionRefresh(pathname: string): boolean {
+  if (pathname.startsWith("/api/public/")) return true;
+  return !pathname.startsWith("/api/") && /\.[^/]+$/.test(pathname);
+}
+
 export async function proxy(request: NextRequest) {
   // Admin panel: only on the admin.* host ("/" there), never on the app host.
   const adminRoute = adminHostRoute(hostHeaderName(request.headers.get("host")), request.nextUrl.pathname);
@@ -190,8 +196,11 @@ export async function proxy(request: NextRequest) {
 
   // The callback exchanges the OAuth code itself. Avoid an extra session
   // lookup before that exchange, which can race the redirect or mask a
-  // transient Supabase network failure.
-  if (!request.nextUrl.pathname.startsWith("/auth/")) {
+  // transient Supabase network failure. Public APIs (/api/public/*: guest
+  // data only, no session read, some cached at the edge) and static files from
+  // public/ need no session either, so they skip the Auth round trip too. Their
+  // CSP handling above is unchanged.
+  if (!request.nextUrl.pathname.startsWith("/auth/") && !skipsSessionRefresh(request.nextUrl.pathname)) {
     await supabase.auth.getUser();
   }
   return response;

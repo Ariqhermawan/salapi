@@ -166,9 +166,10 @@ test("tipping yourself is refused with clear copy and nothing is prepared", asyn
 });
 
 for (const locale of ["en", "tl", "id", "vi"] as const) {
-  test(`the tip fits an iPhone 15 in ${locale}, dark, from amount to receipt`, async ({ page }, testInfo) => {
+  test(`the tip fits an iPhone 15 in ${locale}, with a kept Dark look (Light), from amount to receipt`, async ({ page }, testInfo) => {
     const { main, c } = await openTip(page, { locale, theme: "dark" });
-    await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+    // Light only (CLAUDE.md §2): a kept Dark look still renders Light.
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
     await main.locator("#tip-amount").fill("5");
     expect(await clipped(page)).toEqual([]);
     expect(await extraScroll(page)).toBe(0);

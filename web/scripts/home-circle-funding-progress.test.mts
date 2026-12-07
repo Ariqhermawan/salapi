@@ -65,9 +65,9 @@ function fixture(options: { preview?: boolean; locale?: Locale; result?: CircleT
 
 const localizedFunding = {
   en: { collected: "Total collected · USD estimate", example: "Illustrative amount", exampleContributors: "example contributors", contributors: "contributors", wallets: "contributor wallets", unknownContributors: "Contributors unavailable", marketUnavailable: "USD estimate unavailable", stale: "Last known price", goal: "Example goal", nativeUsd: "3.09", exampleUsd: "127.59", goalUsd: "172.41", percentage: "1.79" },
-  id: { collected: "Total terkumpul · estimasi USD", example: "Nominal ilustrasi", exampleContributors: "kontributor contoh", contributors: "kontributor", wallets: "dompet kontributor", unknownContributors: "Kontributor belum tersedia", marketUnavailable: "Estimasi USD belum tersedia", stale: "Harga terakhir diketahui", goal: "Target contoh", nativeUsd: "3,09", exampleUsd: "127,59", goalUsd: "172,41", percentage: "1,79" },
-  tl: { collected: "Kabuuang nakolekta · USD estimate", example: "Halimbawang halaga", exampleContributors: "halimbawang contributors", contributors: "contributors", wallets: "contributor wallets", unknownContributors: "Hindi available ang contributors", marketUnavailable: "Hindi available ang USD estimate", stale: "Huling alam na presyo", goal: "Halimbawang goal", nativeUsd: "3.09", exampleUsd: "127.59", goalUsd: "172.41", percentage: "1.79" },
-  vi: { collected: "Tổng đóng góp · ước tính USD", example: "Số tiền minh họa", exampleContributors: "người đóng góp minh họa", contributors: "người đóng góp", wallets: "ví đóng góp", unknownContributors: "Chưa có số người đóng góp", marketUnavailable: "Chưa có ước tính USD", stale: "Giá gần nhất đã biết", goal: "Mục tiêu minh họa", nativeUsd: "3,09", exampleUsd: "127,59", goalUsd: "172,41", percentage: "1,79" },
+  id: { collected: "Total terkumpul · estimasi USD", example: "Nominal ilustrasi", exampleContributors: "kontributor contoh", contributors: "kontributor", wallets: "wallet kontributor", unknownContributors: "Kontributor belum tersedia", marketUnavailable: "Estimasi USD belum tersedia", stale: "Harga terakhir yang tercatat", goal: "Target contoh", nativeUsd: "3,09", exampleUsd: "127,59", goalUsd: "172,41", percentage: "1,79" },
+  tl: { collected: "Total na nalikom · USD estimate", example: "Sample na amount", exampleContributors: "sample na contributors", contributors: "contributors", wallets: "contributor wallets", unknownContributors: "Hindi available ang contributors", marketUnavailable: "Hindi available ang USD estimate", stale: "Huling alam na presyo", goal: "Sample na goal", nativeUsd: "3.09", exampleUsd: "127.59", goalUsd: "172.41", percentage: "1.79" },
+  vi: { collected: "Tổng đóng góp · ước tính USD", example: "Số tiền minh họa", exampleContributors: "người đóng góp minh họa", contributors: "người đóng góp", wallets: "ví đóng góp", unknownContributors: "Chưa có số người đóng góp", marketUnavailable: "Chưa có ước tính USD", stale: "Giá cập nhật gần nhất", goal: "Mục tiêu minh họa", nativeUsd: "3,09", exampleUsd: "127,59", goalUsd: "172,41", percentage: "1,79" },
 } satisfies Record<Locale, Record<string, string>>;
 
 function expectDirectFundingLabel(html: string, label: string, context: string, stale?: string) {
@@ -199,7 +199,7 @@ test("four locales retain exact XLM and localized QA goal/market estimates", () 
   for (const locale of ["en", "id", "tl", "vi"] as const) {
     const html = fixture({ locale, result: ready("123456789") }).render();
     assert.match(html, /12\.3456789 XLM/); assert.match(html, /USD/);
-    assert.match(html, new RegExp({ en: "Example goal", id: "Target contoh", tl: "Halimbawang goal", vi: "Mục tiêu minh họa" }[locale]));
+    assert.match(html, new RegExp({ en: "Example goal", id: "Target contoh", tl: "Sample na goal", vi: "Mục tiêu minh họa" }[locale]));
     assert.doesNotMatch(html, /74%|Example progress/);
   }
 });
