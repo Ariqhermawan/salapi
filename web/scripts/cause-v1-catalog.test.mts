@@ -42,6 +42,7 @@ function load<T>(path: string, imports: Record<string, unknown>): T {
     if (name === "@/lib/cause-v1-detail") return causeDetail;
     if (name === "@/lib/server/memoize-success") return memoize;
     if (Object.hasOwn(imports, name)) return imports[name];
+    if (name === "@/lib/server/causeTranslations") return { readCauseTranslations: async () => new Map(), fillCauseTranslations: () => 0, scheduleCauseTranslation: () => false };
     throw new Error(`Unexpected import ${name}`);
   } });
   return exports as T;

@@ -23,6 +23,7 @@ function load<T>(path: string, imports: Record<string, unknown>, context: Record
       if (name === "server-only") return {};
       if (name === "node:crypto") return { createHash, randomUUID };
       if (Object.hasOwn(imports, name)) return imports[name];
+      if (name === "@/lib/server/causeTranslations") return { readCauseTranslations: async () => new Map(), fillCauseTranslations: () => 0, scheduleCauseTranslation: () => false };
       throw new Error(`Unexpected import ${name}`);
     },
   });

@@ -309,3 +309,12 @@ test("the table keeps clients out and the backfill route is guarded by the cron 
   assert.match(route, /process\.env\.CRON_SECRET/);
   assert.match(route, /timingSafeEqual/);
 });
+
+test("a launch is translated only once it is recorded, only for Cause v2-WASM, and the catalog route only fills after a verified page", () => {
+  const actions = read("../app/cause-v1-actions.ts");
+  const complete = actions.slice(actions.indexOf("async function completePublishedCause"), actions.indexOf("function causeSnapshot"));
+  assert.match(complete, /const published = await markCauseV1Published\([^)]*\);\n[\s\S]*if \(published\.ok && deployment\) scheduleCauseTranslation\(contractId, campaignId\);\n\s*return published;/);
+  assert.equal(actions.match(/scheduleCauseTranslation\(/g)?.length, 1, "confirm and reconcile both go through completePublishedCause");
+  const routes = read("../lib/server/causePublicRoutes.ts");
+  assert.match(routes, /if \(result\.ok\) fillCauseTranslations\(result\.page\.contractId, result\.page\.causes\);/);
+});

@@ -263,7 +263,7 @@ function causeV2Module(registry: Registry, chain: { token?: string; version?: nu
     }),
   };
   runInNewContext(transpiled("../lib/server/causeCampaignV2.ts"), { exports, Buffer, URL, Uint8Array, process: { env: registry.env },
-    require: (name: string) => { if (!(name in modules)) throw new Error(`Unexpected import ${name}`); return modules[name]; } });
+    require: (name: string) => { if (name === "@/lib/server/causeTranslations") return { readCauseTranslations: async () => new Map(), fillCauseTranslations: () => 0, scheduleCauseTranslation: () => false }; if (!(name in modules)) throw new Error(`Unexpected import ${name}`); return modules[name]; } });
   return { api: exports, rpc };
 }
 

@@ -40,6 +40,7 @@ function load(path: string, modules: Record<string, unknown>, env: Record<string
     require(name: string) {
       if (name === "server-only") return {};
       if (name === "node:crypto") return crypto;
+      if (name === "@/lib/server/causeTranslations") return { readCauseTranslations: async () => new Map(), fillCauseTranslations: () => 0, scheduleCauseTranslation: () => false };
       if (!(name in modules)) throw new Error(`Unexpected import ${name}`);
       return modules[name];
     } });
