@@ -6,7 +6,7 @@
 .hero p,.card p { font-size:13px; line-height:1.65; color:#61708a; }
 .steps { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:6px; margin-top:18px; }
 .steps span { padding:10px 2px; border-top:3px solid #a8c3fb; font-size:11px; text-align:center; font-weight:700; color:#365a9e; }
-.card { background:#fff; padding:21px; border:1px solid #e1e7f0; border-radius:23px; display:grid; gap:14px; min-width:0; }
+.card { background:var(--sl-surface); padding:21px; border:1px solid #e1e7f0; border-radius:23px; display:grid; gap:14px; min-width:0; }
 .roomTypes { gap:10px; }
 .roomTypes h2 { font-size:16px; }
 .roomTypes nav { display:flex; flex-wrap:wrap; gap:8px; }
@@ -59,3 +59,33 @@
 .countdown strong { font-size:27px; font-weight:750; font-variant-numeric:tabular-nums; }
 @media(max-width:430px) { .schedule .grid { grid-template-columns:1fr; } }
 @media(max-width:380px) { .body { padding-inline:14px; } .hero,.card { padding:18px; } .grid { grid-template-columns:1fr; } .hero h1 { font-size:28px; } }
+
+/* Dark: the Light-only colours above, redrawn with the theme's tokens (Light is unchanged). */
+:global([data-theme="dark"]) .screen { color: var(--sl-ink); }
+:global([data-theme="dark"]) .hero { background-color: var(--sl-surface-alt); }
+:global([data-theme="dark"]) .eyebrow { color: var(--sl-primary-ink); }
+:global([data-theme="dark"]) .hero p, :global([data-theme="dark"]) .card p { color: var(--sl-sub); }
+:global([data-theme="dark"]) .steps span { color: var(--sl-sub); }
+:global([data-theme="dark"]) .card { border-color: var(--sl-line); }
+:global([data-theme="dark"]) .roomTypeLink { border-color: var(--sl-line); color: var(--sl-primary-ink); }
+:global([data-theme="dark"]) .field { color: var(--sl-sub); }
+:global([data-theme="dark"]) .field input, :global([data-theme="dark"]) .field select { border-color: var(--sl-line); background-color: var(--sl-surface); color: var(--sl-ink); }
+:global([data-theme="dark"]) .metric { background-color: var(--sl-tint); }
+:global([data-theme="dark"]) .metric small { color: var(--sl-sub); }
+:global([data-theme="dark"]) .disclosure { color: var(--sl-sub); }
+:global([data-theme="dark"]) .error { background-color: var(--sl-warning-tint); }
+:global([data-theme="dark"]) .success { background-color: var(--sl-surface-alt); }
+:global([data-theme="dark"]) .refresh { color: var(--sl-primary-ink); }
+:global([data-theme="dark"]) .demo { background-color: var(--sl-away-tint); border-color: var(--sl-line); }
+:global([data-theme="dark"]) .review { background-color: var(--sl-surface-alt); }
+:global([data-theme="dark"]) .review dt, :global([data-theme="dark"]) .amounts dt { color: var(--sl-sub); }
+:global([data-theme="dark"]) .badge { background-color: var(--sl-tint); color: var(--sl-primary-ink); }
+:global([data-theme="dark"]) .presets button { border-color: var(--sl-line); background-color: var(--sl-tint); color: var(--sl-primary-ink); }
+:global([data-theme="dark"]) .member { border-top-color: var(--sl-line); }
+:global([data-theme="dark"]) .member small { color: var(--sl-sub); }
+:global([data-theme="dark"]) .address { color: var(--sl-sub); }
+:global([data-theme="dark"]) .paid { background-color: var(--sl-surface-alt); }
+:global([data-theme="dark"]) .unpaid { background-color: var(--sl-away-tint); }
+:global([data-theme="dark"]) .roomLink { border-top-color: var(--sl-line); color: var(--sl-ink); }
+:global([data-theme="dark"]) .roomLink span { color: var(--sl-sub); }
+:global([data-theme="dark"]) .schedule { border-color: var(--sl-line); background-color: var(--sl-surface); }

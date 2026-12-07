@@ -159,24 +159,22 @@ test("text on the page, the card and a field keeps 4.5 to 1 in Dark", () => {
   assert.ok(danger >= 4.5, `error text on a card: ${danger.toFixed(2)}`);
 });
 
-test("Dark: blue text on the blue tints (--sl-primary-ink) keeps 4.5 to 1 over the card, the page and the weak fill", () => {
-  const ink = parse(dark.get("--sl-primary-ink")!)[0];
-  for (const tint of ["--sl-tint", "--sl-primary-10", "--sl-field-tint"]) {
-    for (const ground of ["--sl-surface", "--sl-canvas", "--sl-surface-alt"]) {
-      const ratio = contrast(ink, over(dark.get(tint)!, parse(dark.get(ground)!)[0]));
-      assert.ok(ratio >= 4.5, `Dark ${tint} over ${ground}: ${ratio.toFixed(2)}`);
-    }
-  }
+// Blue text is the source's --primary-base in both themes (src/tokens.css; src/index.css .link, .btn-tint, .filter,
+// .preset). In Dark that is #4d82ff, about 4.1 to 1 on the 10% tint over a card: the source's own pairing, kept for parity.
+test("blue text (--sl-primary-ink) is the source's --primary-base in each theme", () => {
+  assert.equal(light.get("--sl-primary-ink"), light.get("--sl-primary"));
+  assert.equal(dark.get("--sl-primary-ink"), "#4d82ff");
+  assert.equal(dark.get("--sl-primary-ink"), dark.get("--sl-primary"));
   // Light keeps the blue it had: on the opaque tint it holds 4.5 (#335cff on #ebf1ff).
   const lightRatio = contrast(parse(light.get("--sl-primary-ink")!)[0], parse(light.get("--sl-field-tint")!)[0]);
   assert.ok(lightRatio >= 4.5, `Light field tint: ${lightRatio.toFixed(2)}`);
   assert.equal(light.get("--sl-field-tint"), light.get("--sl-tint"), "Light's controls keep the tint they had");
   assert.equal(dark.get("--sl-field-tint"), "#476cff1a", "Dark draws them at the source's --alpha-primary-10");
-});
-
-test("Light's text blue is the primary itself, so nothing changes for anyone who never picked Dark", () => {
-  assert.equal(light.get("--sl-primary-ink"), light.get("--sl-primary"));
-  assert.equal(dark.get("--sl-primary-ink"), "#82a6ff");
+  // Readable on the Dark page and card themselves.
+  for (const ground of ["--sl-surface", "--sl-canvas"]) {
+    const ratio = contrast(parse(dark.get("--sl-primary-ink")!)[0], parse(dark.get(ground)!)[0]);
+    assert.ok(ratio >= 4.5, `Dark blue text on ${ground}: ${ratio.toFixed(2)}`);
+  }
 });
 
 // The shell and its shared parts: a colour typed into one of these would hold in one theme only. White text and

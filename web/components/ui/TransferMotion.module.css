@@ -6,7 +6,7 @@
 .orbitOuter{inset:2px;opacity:.65}
 .satellite{position:absolute;inset:17px;animation:orbit 2.4s linear infinite}
 .satellite::before{content:"";position:absolute;top:-4px;left:calc(50% - 4px);width:9px;height:9px;background:#2463f5;box-shadow:0 0 0 5px #dceaff;border-radius:50%}
-.plane{display:grid;place-items:center;width:74px;height:74px;border:1px solid #c9daf9;border-radius:25px;background:#fff;box-shadow:0 12px 26px #2463f51a;animation:float 2s ease-in-out infinite}
+.plane{display:grid;place-items:center;width:74px;height:74px;border:1px solid #c9daf9;border-radius:25px;background:var(--sl-surface);box-shadow:0 12px 26px #2463f51a;animation:float 2s ease-in-out infinite}
 .plane svg{width:42px;height:42px;stroke:#2463f5;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round}
 .spark{position:absolute;left:6px;bottom:26px;width:7px;height:7px;border-radius:50%;background:#09a580;animation:pulse 1.6s ease-in-out infinite}
 .dots{display:flex;gap:5px;margin-top:17px}
@@ -16,3 +16,10 @@
 @keyframes float{50%{transform:translateY(-5px)}}
 @keyframes pulse{50%{opacity:.3}}
 @media(prefers-reduced-motion:reduce){.satellite,.plane,.spark,.dots i{animation:none}}
+
+/* Dark: the Light-only colours above, redrawn with the theme's tokens (Light is unchanged). */
+:global([data-theme="dark"]) .wait { border-color: var(--sl-line); color: var(--sl-ink); }
+:global([data-theme="dark"]) .wait p { color: var(--sl-sub); }
+:global([data-theme="dark"]) .orbit, :global([data-theme="dark"]) .orbitOuter { border-color: var(--sl-line); }
+:global([data-theme="dark"]) .plane { border-color: var(--sl-line); }
+:global([data-theme="dark"]) .plane svg { stroke: var(--sl-primary-ink); }

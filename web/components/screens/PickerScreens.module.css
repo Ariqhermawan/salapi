@@ -10,6 +10,3 @@
 .note { margin: 12px 4px 0; color: var(--sl-sub); font-size: 14px; line-height: 20px; letter-spacing: -.006em; }
 .option:focus-visible { outline: 2px solid var(--sl-focus); outline-offset: 3px; }
 @media (prefers-reduced-motion: reduce) { .option { transition: none; } }
-/* A look the app does not offer (Appearance: Device and Dark; CLAUDE.md §2, Light only) stays listed, dimmed. */
-.option:disabled { cursor: not-allowed; opacity: .5; }
-.option:disabled:active { opacity: .5; }

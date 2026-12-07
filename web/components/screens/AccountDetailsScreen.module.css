@@ -14,7 +14,7 @@ a.navRow:active { opacity: .7; }
 .rowTitle { flex: 1; min-width: 0; font-size: 16px; font-weight: 500; line-height: 24px; letter-spacing: -.011em; }
 .quiet { flex: none; max-width: 50%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--sl-sub); font-size: 14px; line-height: 20px; }
 .action { flex: none; color: var(--sl-primary); font-size: 16px; font-weight: 500; line-height: 24px; }
-.rowChev { flex: none; color: #a3a3a3; }
+.rowChev { flex: none; color: var(--sl-soft); }
 .card { background: var(--sl-surface); border: 1px solid var(--sl-line); border-radius: 20px; box-shadow: var(--sl-card-shadow); padding: 20px; margin: 14px 0; }
 .card h2 { margin: 0 0 12px; font-size: 17px; letter-spacing: -.02em; }
 .card a, .card button { display: inline-flex; align-items: center; min-height: 44px; color: #2563eb; font-size: 13px; font-weight: 650; text-decoration: none; }
@@ -32,3 +32,9 @@ a.navRow:active { opacity: .7; }
 .screen :focus-visible { outline: 3px solid #93b6ff; outline-offset: 3px; }
 @media (max-width: 360px) { .screen { padding-inline: 12px; } .card { padding: 15px; } .rows { padding-inline: 12px; } }
 @media (prefers-reduced-motion: reduce) { .header button, .navRow { transition: none; } }
+
+/* Dark: the Light-only colours above, redrawn with the theme's tokens (Light is unchanged). */
+:global([data-theme="dark"]) .card a, :global([data-theme="dark"]) .card button { color: var(--sl-primary-ink); }
+:global([data-theme="dark"]) .card button { border-color: var(--sl-line); background-color: var(--sl-tint); }
+:global([data-theme="dark"]) .details > div { border-bottom-color: var(--sl-line); }
+:global([data-theme="dark"]) .details dt { color: var(--sl-sub); }

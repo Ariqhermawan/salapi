@@ -19,9 +19,9 @@
 .detailHero .eyebrow { font-size:9px; margin-bottom:4px; }
 .previewNote { margin:0; font-size:10px; line-height:1.5; color:#607394; text-align:center; }
 .toolbar { display:flex; justify-content:space-between; gap:6px; }
-.toolbar a,.toolbar button { min-height:44px; display:flex; justify-content:center; align-items:center; gap:5px; background:white; border:1px solid #dce5f2; border-radius:12px; padding:7px 10px; color:#2563eb; font-size:11px; font-weight:650; flex:1; }
+.toolbar a,.toolbar button { min-height:44px; display:flex; justify-content:center; align-items:center; gap:5px; background:var(--sl-surface); border:1px solid #dce5f2; border-radius:12px; padding:7px 10px; color:#2563eb; font-size:11px; font-weight:650; flex:1; }
 .toolbar button:disabled { opacity:.45; }
-.card { background:#fff; padding:18px; border:1px solid #e0e7f1; border-radius:22px; box-shadow:0 6px 18px -16px #254778; }
+.card { background:var(--sl-surface); padding:18px; border:1px solid #e0e7f1; border-radius:22px; box-shadow:0 6px 18px -16px #254778; }
 .detailCampaignCard { padding:0; overflow:visible; border-radius:20px; }
 .detailCampaignBody { gap:12px; padding:14px 18px 16px; }
 .card h2 { font-size:24px; font-weight:750; letter-spacing:-.04em; line-height:1.16; margin:8px 0; }
@@ -47,9 +47,9 @@
 .campaignFeedbackLinks a:hover { color:#2563eb; text-decoration:underline; }
 .campaignTabs { position:sticky; top:56px; z-index:8; display:grid; grid-template-columns:repeat(auto-fit,minmax(56px,1fr)); gap:4px; padding:4px; border:1px solid #e2e8f2; border-radius:13px; background:#f0f2f5ed; backdrop-filter:blur(12px); }
 .campaignTabs button { display:grid; place-items:center; min-width:0; min-height:40px; padding:4px; border:0; border-radius:9px; background:transparent; color:#607394; font:600 11px/1.3 var(--font-geist-sans),system-ui,sans-serif; cursor:pointer; }
-.campaignTabs button[aria-selected="true"] { background:#fff; color:#2451d4; box-shadow:0 1px 4px #19345a18; }
-.campaignTabs button:hover,.campaignTabs button:focus-visible { background:#fff; color:#2563eb; }
-.detailOrganizer { display:flex; align-items:center; gap:10px; min-width:0; padding:12px; border:1px solid #e5eaf2; border-radius:15px; background:#fff; color:#334155; }
+.campaignTabs button[aria-selected="true"] { background:var(--sl-surface); color:#2451d4; box-shadow:0 1px 4px #19345a18; }
+.campaignTabs button:hover,.campaignTabs button:focus-visible { background:var(--sl-surface); color:#2563eb; }
+.detailOrganizer { display:flex; align-items:center; gap:10px; min-width:0; padding:12px; border:1px solid #e5eaf2; border-radius:15px; background:var(--sl-surface); color:#334155; }
 .detailOrganizer>svg { flex:0 0 auto; color:#71819a; }
 .detailOrganizer>span { display:grid; gap:3px; min-width:0; }
 .detailOrganizer small { color:#64748b; font-size:10px; }
@@ -58,7 +58,7 @@
 .detailHeading { display:grid; gap:5px; }
 .detailHeading h1 { margin:2px 0 4px; color:#14213a; font-size:clamp(23px,6vw,28px); font-weight:750; letter-spacing:-.045em; line-height:1.16; overflow-wrap:anywhere; }
 .detailCategory { justify-self:start; padding:6px 10px; border-radius:999px; background:#eaf1ff; color:#3155b7; font-size:10px; font-weight:700; }
-.detailFundingSummary { display:grid; gap:10px; padding:13px; border:1px solid #dfe6ef; border-radius:17px; background:#fff; box-shadow:0 5px 16px -16px #254778; }
+.detailFundingSummary { display:grid; gap:10px; padding:13px; border:1px solid #dfe6ef; border-radius:17px; background:var(--sl-surface); box-shadow:0 5px 16px -16px #254778; }
 .detailFundingAmounts { display:grid; grid-template-columns:minmax(0,1.25fr) minmax(82px,.75fr); align-items:start; gap:10px; }
 .detailFundingAmounts>div { min-width:0; }
 .detailFundingAmounts small,.detailEscrow small { display:block; color:#607394; font-size:10px; line-height:1.4; }
@@ -80,13 +80,13 @@
 /* A 44 px tap target, as the action bar's buttons are. */
 .legacyClosed a { display:inline-flex; align-items:center; min-height:44px; color:#3155dc; font-size:13px; font-weight:650; line-height:1.4; text-decoration:none; }
 .legacyClosed[data-standalone] { padding-top:0; border-top:0; }
-.detailEscrow { padding:12px; border:1px solid #e0e7f1; border-radius:14px; background:#fff; }
+.detailEscrow { padding:12px; border:1px solid #e0e7f1; border-radius:14px; background:var(--sl-surface); }
 .detailEscrow strong { font-size:16px; }
 .anchor { display:block; scroll-margin-top:70px; }
 .campaignActivity { display:grid; gap:12px; scroll-margin-top:70px; }
 .detailTabPanel { display:grid; gap:12px; min-width:0; padding-bottom:10px; }
 .detailTabPanel[hidden] { display:none; }
-.storyCard { padding:16px; border:1px solid #e0e7f1; border-radius:17px; background:#fff; }
+.storyCard { padding:16px; border:1px solid #e0e7f1; border-radius:17px; background:var(--sl-surface); }
 .storyCard h2,.proofHeading { margin:0 0 8px; color:#17263e; font-size:16px; font-weight:700; line-height:1.3; }
 .storyCard p { margin:0; color:#243650; font-size:13px; line-height:1.55; }
 .storyCard small { display:block; margin-top:10px; color:#667890; font-size:10px; line-height:1.5; }
@@ -109,7 +109,7 @@
 .donationForm[id] { scroll-margin-top:64px; }
 .detailActions { position:fixed; left:50%; bottom:calc(12px + env(safe-area-inset-bottom,0px)); z-index:20; display:grid; grid-template-columns:52px minmax(0,1fr) 2fr; gap:6px; width:min(calc(100vw - 32px),528px); height:64px; box-sizing:border-box; margin:0; padding:5px; border:1px solid #dce5f0; border-radius:32px; background:#f7f7f7ed; box-shadow:inset 0 1px 0 #fff9,inset 0 -2px 6px #0e121b17,0 6px 22px #14213a20; backdrop-filter:blur(20px) saturate(1.4); transform:translateX(-50%); }
 .detailActions[data-closed="true"] { grid-template-columns:52px minmax(0,1fr); }
-.detailSave,.detailShare { display:flex; min-width:0; min-height:52px; align-items:center; justify-content:center; gap:7px; padding:0 12px; border:1px solid #dfe6f0; border-radius:999px; background:#fff; color:#36527e; font:650 12px/1.2 var(--font-geist-sans),system-ui,sans-serif; cursor:pointer; }
+.detailSave,.detailShare { display:flex; min-width:0; min-height:52px; align-items:center; justify-content:center; gap:7px; padding:0 12px; border:1px solid #dfe6f0; border-radius:999px; background:var(--sl-surface); color:#36527e; font:650 12px/1.2 var(--font-geist-sans),system-ui,sans-serif; cursor:pointer; }
 .detailSave { width:52px; padding:0; border-radius:50%; }
 .detailSave[aria-pressed="true"] { border-color:#c2d1fb; background:#edf3ff; color:#3155b7; }
 .detailSave:disabled { opacity:.5; cursor:not-allowed; }
@@ -159,7 +159,7 @@
 .donationStageHeader h1 { margin:2px 0 0; font-size:20px; font-weight:700; line-height:1.2; letter-spacing:-.03em; }
 .donationStep { white-space:nowrap; padding:6px 9px; border-radius:999px; background:#eaf0ff; color:#3155dc; font-size:11px; font-weight:650; }
 .donationBoundary { margin:0; padding:10px 12px; border-radius:12px; background:#edf5ff; color:#36527e; font-size:11px; line-height:1.5; }
-.donationReviewCard { min-width:0; padding:16px; border:1px solid #e0e7f1; border-radius:20px; background:#fff; box-shadow:0 6px 18px -16px #254778; }
+.donationReviewCard { min-width:0; padding:16px; border:1px solid #e0e7f1; border-radius:20px; background:var(--sl-surface); box-shadow:0 6px 18px -16px #254778; }
 .donationReviewCard h2 { margin:0 0 10px; color:#101d35; font-size:16px; font-weight:700; line-height:1.35; }
 .donationCauseCard { display:grid; grid-template-columns:74px minmax(0,1fr); align-items:center; gap:12px; }
 .donationCauseImage { position:relative; display:grid; place-items:center; width:74px; height:74px; overflow:hidden; border-radius:15px; background:#f1f4fb; }
@@ -180,12 +180,12 @@
 .donationPayFrom>div p { margin:4px 0 0; }
 .donationPayFrom>aside { grid-column:1; margin-top:0; }
 .donationAmountLabel { display:block; margin-bottom:9px; color:#607394; font-size:12px; font-weight:650; }
-.donationAmountInput { display:flex; align-items:center; gap:6px; min-height:56px; padding:0 13px; border:1px solid #dce5f2; border-radius:14px; background:#fff; color:#101d35; }
+.donationAmountInput { display:flex; align-items:center; gap:6px; min-height:56px; padding:0 13px; border:1px solid #dce5f2; border-radius:14px; background:var(--sl-surface); color:#101d35; }
 .donationAmountInput>span { color:#607394; font-size:24px; font-weight:650; }
 .donationAmountInput input { width:100%; min-width:0; border:0; outline:0; background:transparent; color:#101d35; font:700 30px/1.2 var(--font-geist-sans),system-ui,sans-serif; font-variant-numeric:tabular-nums; }
 .donationAmountInput input:focus-visible { outline:2px solid #3155dc; outline-offset:3px; border-radius:4px; }
 .donationPresets { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px; margin-top:12px; }
-.donationPresets button { min-height:42px; border:1px solid #dce5f2; border-radius:999px; background:#fff; color:#3155dc; font:650 13px/1 var(--font-geist-sans),system-ui,sans-serif; }
+.donationPresets button { min-height:42px; border:1px solid #dce5f2; border-radius:999px; background:var(--sl-surface); color:#3155dc; font:650 13px/1 var(--font-geist-sans),system-ui,sans-serif; }
 .donationPresets button[aria-pressed="true"] { border-color:#3155dc; background:#3155dc; color:#fff; }
 .donationPresets button:disabled { opacity:.6; }
 .donationEyebrow { display:block; color:#607394; font-size:11px; font-weight:650; }
@@ -201,13 +201,13 @@
 .donationConsent { display:flex; align-items:flex-start; gap:10px; color:#101d35; font-size:12px; font-weight:600; line-height:1.5; }
 .donationConsent input { width:20px; height:20px; flex:0 0 20px; margin:0; accent-color:#3155dc; }
 .donationFee { margin:0; color:#526581; font-size:12px; line-height:1.55; text-wrap:pretty; }
-.donationReviewActions,.donationReceiptActions { position:sticky; bottom:calc(80px + env(safe-area-inset-bottom,0px)); z-index:19; display:grid; gap:8px; margin:0 -16px; padding:13px 16px 8px; border-top:1px solid #e4e9f1; background:#f7f7f7; box-shadow:0 -8px 20px #101d350d; }
+.donationReviewActions,.donationReceiptActions { position:sticky; bottom:calc(80px + env(safe-area-inset-bottom,0px)); z-index:19; display:grid; gap:8px; margin:0 -16px; padding:13px 16px 8px; border-top:1px solid #e4e9f1; background:var(--sl-surface-alt); box-shadow:0 -8px 20px #101d350d; }
 .donationReviewActions>button,.donationReceiptActions>a,.donationReceiptActions>button { display:flex; width:100%; min-height:52px; align-items:center; justify-content:center; box-sizing:border-box; border-radius:999px; }
 .donationSaved { margin:0; padding:11px 12px; border-radius:12px; background:#e9f7ef; color:#216448; font-size:12px; font-weight:650; line-height:1.5; }
 .donationRecordActions { display:grid; gap:8px; margin-top:10px; }
-.donationRecordActions button { min-height:44px; border:1px solid #dce5f2; border-radius:12px; background:#fff; color:#3155dc; font:inherit; font-size:12px; font-weight:650; }
+.donationRecordActions button { min-height:44px; border:1px solid #dce5f2; border-radius:12px; background:var(--sl-surface); color:#3155dc; font:inherit; font-size:12px; font-weight:650; }
 .donationReceiptLink { display:flex; min-height:48px; align-items:center; justify-content:center; padding:10px 12px; border:1px solid #dce5f2; border-radius:14px; background:#f3f7fd; color:#2563eb; font-size:12px; font-weight:700; text-decoration:none; overflow-wrap:anywhere; }
-.donationDetails { padding:0 14px; border:1px solid #e0e7f1; border-radius:16px; background:#fff; }
+.donationDetails { padding:0 14px; border:1px solid #e0e7f1; border-radius:16px; background:var(--sl-surface); }
 .donationDetails summary { min-height:48px; display:flex; align-items:center; cursor:pointer; color:#36527e; font-size:13px; font-weight:650; }
 .donationDetails dl { display:grid; gap:9px; margin:0; padding:0 0 12px; }
 .donationDetails dl>div { display:grid; grid-template-columns:minmax(82px,auto) minmax(0,1fr); gap:8px; font-size:11px; line-height:1.5; }
@@ -220,7 +220,7 @@
 .donationReceiptActions { grid-template-columns:repeat(2,minmax(0,1fr)); }
 .donationReceiptActions>a { padding:8px 10px; font-size:12px; text-align:center; text-decoration:none; }
 .donationReceiptActions>a:first-of-type { background:#4260de; color:#fff; }
-.donationReceiptActions>a:last-of-type,.donationReceiptActions>button { border:1px solid #dce5f2; background:#fff; color:#36527e; }
+.donationReceiptActions>a:last-of-type,.donationReceiptActions>button { border:1px solid #dce5f2; background:var(--sl-surface); color:#36527e; }
 .donationReceiptActions>button { padding:8px 10px; font:650 12px/1.2 var(--font-geist-sans),system-ui,sans-serif; cursor:pointer; }
 @media(max-width:380px) { .donationStage { padding-inline:14px; } .donationStageHeader { grid-template-columns:40px minmax(0,1fr) auto; gap:7px; } .donationStageHeader>button { width:40px; height:40px; } .donationStageHeader h1 { font-size:18px; } .donationStep { padding-inline:7px; font-size:10px; } .donationReviewCard { padding:14px; } .donationCauseCard { grid-template-columns:64px minmax(0,1fr); gap:10px; } .donationCauseImage { width:64px; height:64px; } .donationAmountCard .donationAmountInput input { font-size:44px; } .donationReviewActions,.donationReceiptActions { margin-inline:-14px; } .donationTotal { font-size:36px; } .donationShares { gap:6px; } .donationShares>div { padding:9px; } .donationShares strong { font-size:15px; } }
 
@@ -272,3 +272,130 @@
   .donationReviewSummary { gap:10px; padding:14px; }
   .donationReviewSummary h1 { font-size:22px; }
 }
+
+/* Dark: the Light-only colours above, redrawn with the theme's tokens (Light is unchanged). */
+:global([data-theme="dark"]) .screen { color: var(--sl-ink); }
+:global([data-theme="dark"]) .appBar>button { background-color: var(--sl-tint); }
+:global([data-theme="dark"]) .appBar>span { background-color: var(--sl-warning-tint); }
+:global([data-theme="dark"]) .detailDisclosure { color: var(--sl-sub); }
+:global([data-theme="dark"]) .hero { background-color: var(--sl-surface-alt); border-color: var(--sl-line); }
+:global([data-theme="dark"]) .hero p { color: var(--sl-sub); }
+:global([data-theme="dark"]) .previewNote { color: var(--sl-sub); }
+:global([data-theme="dark"]) .toolbar a, :global([data-theme="dark"]) .toolbar button { border-color: var(--sl-line); color: var(--sl-primary-ink); }
+:global([data-theme="dark"]) .card { border-color: var(--sl-line); }
+:global([data-theme="dark"]) .lifecycleStatus { border-color: var(--sl-line); background-color: var(--sl-surface); color: var(--sl-ink); }
+:global([data-theme="dark"]) .lifecycleStatus small { color: var(--sl-sub); }
+:global([data-theme="dark"]) .lifecycleStatus[data-tone="open"] { border-color: var(--sl-line); background-color: var(--sl-tint); color: var(--sl-ink); }
+:global([data-theme="dark"]) .lifecycleStatus[data-tone="refund"], :global([data-theme="dark"]) .lifecycleStatus[data-tone="ready"] { background-color: var(--sl-away-tint); color: var(--sl-ink); }
+:global([data-theme="dark"]) .lifecycleStatus[data-tone="released"], :global([data-theme="dark"]) .lifecycleStatus[data-tone="approved"] { border-color: var(--sl-line); background-color: var(--sl-surface-alt); }
+:global([data-theme="dark"]) .lifecycleStatus[data-tone="review"], :global([data-theme="dark"]) .lifecycleStatus[data-tone="closed"] { border-color: var(--sl-line); background-color: var(--sl-surface-alt); color: var(--sl-ink); }
+:global([data-theme="dark"]) .campaignFeedbackLinks a { color: var(--sl-sub); }
+:global([data-theme="dark"]) .campaignFeedbackLinks a:hover { color: var(--sl-primary-ink); }
+:global([data-theme="dark"]) .campaignTabs { border-color: var(--sl-line); }
+:global([data-theme="dark"]) .campaignTabs button { color: var(--sl-sub); }
+:global([data-theme="dark"]) .campaignTabs button[aria-selected="true"] { color: var(--sl-primary-ink); }
+:global([data-theme="dark"]) .campaignTabs button:hover, :global([data-theme="dark"]) .campaignTabs button:focus-visible { color: var(--sl-primary-ink); }
+:global([data-theme="dark"]) .detailOrganizer { border-color: var(--sl-line); color: var(--sl-sub); }
+:global([data-theme="dark"]) .detailOrganizer>svg { color: var(--sl-sub); }
+:global([data-theme="dark"]) .detailOrganizer small { color: var(--sl-sub); }
+:global([data-theme="dark"]) .detailOrganizer strong { color: var(--sl-ink); }
+:global([data-theme="dark"]) .detailOrganizer a { color: var(--sl-primary-ink); }
+:global([data-theme="dark"]) .detailHeading h1 { color: var(--sl-ink); }
+:global([data-theme="dark"]) .detailCategory { background-color: var(--sl-tint); color: var(--sl-primary-ink); }
+:global([data-theme="dark"]) .detailFundingSummary { border-color: var(--sl-line); }
+:global([data-theme="dark"]) .detailFundingAmounts small, :global([data-theme="dark"]) .detailEscrow small { color: var(--sl-sub); }
+:global([data-theme="dark"]) .detailFundingAmounts strong, :global([data-theme="dark"]) .detailEscrow strong { color: var(--sl-ink); }
+:global([data-theme="dark"]) .detailFundingAmounts strong span, :global([data-theme="dark"]) .detailEscrow strong span { color: var(--sl-sub); }
+:global([data-theme="dark"]) .detailFundingStatus { border-top-color: var(--sl-line); color: var(--sl-ink); }
+:global([data-theme="dark"]) .detailFundingStatus[data-tone="open"] { color: var(--sl-ink); }
+:global([data-theme="dark"]) .detailFundingStatus small { color: var(--sl-sub); }
+:global([data-theme="dark"]) .detailFundingNote { color: var(--sl-sub); }
+:global([data-theme="dark"]) .legacyClosed { border-top-color: var(--sl-line); }
+:global([data-theme="dark"]) .legacyClosed>span { background-color: var(--sl-surface-alt); color: var(--sl-sub); }
+:global([data-theme="dark"]) .legacyClosed p { color: var(--sl-sub); }
+:global([data-theme="dark"]) .legacyClosed a { color: var(--sl-primary-ink); }
+:global([data-theme="dark"]) .detailEscrow { border-color: var(--sl-line); }
+:global([data-theme="dark"]) .storyCard { border-color: var(--sl-line); }
+:global([data-theme="dark"]) .storyCard h2, :global([data-theme="dark"]) .proofHeading { color: var(--sl-ink); }
+:global([data-theme="dark"]) .storyCard p { color: var(--sl-ink); }
+:global([data-theme="dark"]) .storyCard small { color: var(--sl-sub); }
+:global([data-theme="dark"]) .proofIntro { color: var(--sl-sub); }
+:global([data-theme="dark"]) .organizerProfile { border-bottom-color: var(--sl-line); color: var(--sl-ink); }
+:global([data-theme="dark"]) .organizerProfile img { border-color: var(--sl-line); }
+:global([data-theme="dark"]) .organizerProfile small { color: var(--sl-sub); }
+:global([data-theme="dark"]) .organizerProfile:hover strong { color: var(--sl-primary-ink); }
+:global([data-theme="dark"]) .metrics { background-color: var(--sl-tint); }
+:global([data-theme="dark"]) .metrics>div+div { border-left-color: var(--sl-line); }
+:global([data-theme="dark"]) .metrics small { color: var(--sl-sub); }
+:global([data-theme="dark"]) .metrics strong span { color: var(--sl-sub); }
+:global([data-theme="dark"]) .donationForm { border-top-color: var(--sl-line); }
+:global([data-theme="dark"]) .detailActions { border-color: var(--sl-line); }
+:global([data-theme="dark"]) .detailSave, :global([data-theme="dark"]) .detailShare { border-color: var(--sl-line); color: var(--sl-sub); }
+:global([data-theme="dark"]) .detailSave[aria-pressed="true"] { border-color: var(--sl-line); background-color: var(--sl-tint); color: var(--sl-primary-ink); }
+:global([data-theme="dark"]) .detailDonate:disabled { border-color: var(--sl-line); background-color: var(--sl-surface-alt); color: var(--sl-sub); }
+:global([data-theme="dark"]) .detailActionNotice { background-color: var(--sl-tint); color: var(--sl-sub); }
+:global([data-theme="dark"]) .donationForm small { color: var(--sl-sub); }
+:global([data-theme="dark"]) .field { color: var(--sl-sub); }
+:global([data-theme="dark"]) .input { border-color: var(--sl-line); color: var(--sl-ink); background-color: var(--sl-surface); }
+:global([data-theme="dark"]) .presets button { border-color: var(--sl-line); background-color: var(--sl-tint); color: var(--sl-primary-ink); }
+:global([data-theme="dark"]) .presets button[aria-pressed=true] { background-color: var(--sl-tint); border-color: var(--sl-line); }
+:global([data-theme="dark"]) .terms { border-top-color: var(--sl-line); }
+:global([data-theme="dark"]) .terms summary { color: var(--sl-sub); }
+:global([data-theme="dark"]) .creation { background-color: var(--sl-surface-alt); border-color: var(--sl-line); }
+:global([data-theme="dark"]) .createSummary span { color: var(--sl-sub); }
+:global([data-theme="dark"]) .startLink { color: var(--sl-primary-ink); background-color: var(--sl-tint); }
+:global([data-theme="dark"]) .footer { border-top-color: var(--sl-line); }
+:global([data-theme="dark"]) .footer small { color: var(--sl-sub); }
+:global([data-theme="dark"]) .donorRecord { background-color: var(--sl-tint); }
+:global([data-theme="dark"]) .donorRecord small { color: var(--sl-sub); }
+:global([data-theme="dark"]) .testnetDonor { background-color: var(--sl-surface-alt); color: var(--sl-sub); }
+:global([data-theme="dark"]) .exampleDonor { background-color: var(--sl-surface-alt); color: var(--sl-sub); }
+:global([data-theme="dark"]) .donationStage { color: var(--sl-ink); }
+:global([data-theme="dark"]) .donationStageHeader>button { background-color: var(--sl-surface-alt); color: var(--sl-ink); }
+:global([data-theme="dark"]) .donationStageHeader>div>span { color: var(--sl-sub); }
+:global([data-theme="dark"]) .donationStep { background-color: var(--sl-tint); color: var(--sl-primary-ink); }
+:global([data-theme="dark"]) .donationBoundary { background-color: var(--sl-tint); color: var(--sl-sub); }
+:global([data-theme="dark"]) .donationReviewCard { border-color: var(--sl-line); }
+:global([data-theme="dark"]) .donationReviewCard h2 { color: var(--sl-ink); }
+:global([data-theme="dark"]) .donationCauseImage { background-color: var(--sl-tint); }
+:global([data-theme="dark"]) .donationCauseImage>span { color: var(--sl-sub); }
+:global([data-theme="dark"]) .donationCauseIdentity>h2 { color: var(--sl-ink); }
+:global([data-theme="dark"]) .donationRecipient { border-top-color: var(--sl-line); }
+:global([data-theme="dark"]) .donationRecipient>span { color: var(--sl-sub); }
+:global([data-theme="dark"]) .donationRecipient code { color: var(--sl-sub); }
+:global([data-theme="dark"]) .donationAmountCard .donationAmountInput { background-color: var(--sl-surface); }
+:global([data-theme="dark"]) .donationAmountCard .donationAmountInput>span { color: var(--sl-sub); }
+:global([data-theme="dark"]) .donationAmountLabel { color: var(--sl-sub); }
+:global([data-theme="dark"]) .donationAmountInput { border-color: var(--sl-line); color: var(--sl-ink); }
+:global([data-theme="dark"]) .donationAmountInput>span { color: var(--sl-sub); }
+:global([data-theme="dark"]) .donationAmountInput input { color: var(--sl-ink); }
+:global([data-theme="dark"]) .donationPresets button { border-color: var(--sl-line); color: var(--sl-primary-ink); }
+:global([data-theme="dark"]) .donationEyebrow { color: var(--sl-sub); }
+:global([data-theme="dark"]) .donationTotal { color: var(--sl-ink); }
+:global([data-theme="dark"]) .donationSubTotal { color: var(--sl-sub); }
+:global([data-theme="dark"]) .donationShares>div { background-color: var(--sl-tint); }
+:global([data-theme="dark"]) .donationShares span { color: var(--sl-sub); }
+:global([data-theme="dark"]) .donationShares strong { color: var(--sl-ink); }
+:global([data-theme="dark"]) .donationShares small { color: var(--sl-sub); }
+:global([data-theme="dark"]) .donationHint { color: var(--sl-sub); }
+:global([data-theme="dark"]) .donationConsent { color: var(--sl-ink); }
+:global([data-theme="dark"]) .donationFee { color: var(--sl-sub); }
+:global([data-theme="dark"]) .donationReviewActions, :global([data-theme="dark"]) .donationReceiptActions { border-top-color: var(--sl-line); }
+:global([data-theme="dark"]) .donationSaved { background-color: var(--sl-surface-alt); }
+:global([data-theme="dark"]) .donationRecordActions button { border-color: var(--sl-line); color: var(--sl-primary-ink); }
+:global([data-theme="dark"]) .donationReceiptLink { border-color: var(--sl-line); background-color: var(--sl-tint); color: var(--sl-primary-ink); }
+:global([data-theme="dark"]) .donationDetails { border-color: var(--sl-line); }
+:global([data-theme="dark"]) .donationDetails summary { color: var(--sl-sub); }
+:global([data-theme="dark"]) .donationDetails dt { color: var(--sl-sub); }
+:global([data-theme="dark"]) .donationDetails dd { color: var(--sl-ink); }
+:global([data-theme="dark"]) .receiptHash { border-top-color: var(--sl-line); }
+:global([data-theme="dark"]) .receiptHash span { color: var(--sl-sub); }
+:global([data-theme="dark"]) .receiptHash code { color: var(--sl-sub); }
+:global([data-theme="dark"]) .donationReceiptActions>a:last-of-type, :global([data-theme="dark"]) .donationReceiptActions>button { border-color: var(--sl-line); color: var(--sl-sub); }
+:global([data-theme="dark"]) .donationReviewHeader button { color: var(--sl-primary-ink); }
+:global([data-theme="dark"]) .donationReviewHeader span { background-color: var(--sl-tint); color: var(--sl-primary-ink); }
+:global([data-theme="dark"]) .donationReviewTitle { color: var(--sl-sub); }
+:global([data-theme="dark"]) .donationReviewAmount>span { color: var(--sl-primary-ink); }
+:global([data-theme="dark"]) .donationReviewSummary .donationShares { background-color: var(--sl-surface-alt); }
+:global([data-theme="dark"]) .donationReviewPrivacySummary h2 { color: var(--sl-sub); }
+:global([data-theme="dark"]) .donationReviewStage .donationReviewActions { background-color: var(--sl-tint); }
