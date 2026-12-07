@@ -10,7 +10,8 @@ import { T, Ico, AppBar, IconButton, PoweredByStellar } from "@/components/ui/ki
 import { SalapiMascot, type MascotPose } from "@/components/ui/mascot";
 import { spot, HeroCircle, HeroGrow, DooStars } from "@/components/ui/doodles";
 import { useT } from "@/components/I18nProvider";
-import { LEARN, LEARN_X, type LearnTopicId } from "@/lib/learn-content";
+import { useXlmDollarsOnly } from "@/components/XlmDisplayProvider";
+import { LEARN, LEARN_USDC, LEARN_X, LEARN_X_USDC, type LearnTopicId } from "@/lib/learn-content";
 import { useGoBack } from "@/lib/ui/useGoBack";
 import { accountCopy } from "@/lib/i18n/revamp-account";
 import { closedArisanRoute } from "@/lib/arisan-availability";
@@ -239,8 +240,11 @@ export default function LearnArticleScreen({ topic }: { topic: LearnTopicId }) {
   const goBack = useGoBack("/learn");
   const router = useRouter();
   const { locale } = useT();
-  const L = LEARN[locale] ?? LEARN.en;
-  const X = LEARN_X[locale] ?? LEARN_X.en;
+  // A viewer whose money is USDC reads the donations guide in USDC, with no XLM (owner decision, 7 Dec 2026).
+  const usdcViewer = useXlmDollarsOnly();
+  const learn = usdcViewer ? LEARN_USDC : LEARN, learnX = usdcViewer ? LEARN_X_USDC : LEARN_X;
+  const L = learn[locale] ?? learn.en;
+  const X = learnX[locale] ?? learnX.en;
   const fontStack = locale === "vi" ? T.fontUni : T.fontSans;
   const head = topic === "fund" ? L.fund : topic === "circle" ? L.circle : L.grow;
   const xtopic = X[topic];
