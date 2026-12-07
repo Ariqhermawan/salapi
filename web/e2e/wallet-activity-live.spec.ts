@@ -72,6 +72,7 @@ async function mount(page: Page, width = 390, stream = true, withQuote = false) 
       '@/components/ui/VaultGift':{VaultGiftShareSheet:()=>null},
       '@/components/AccountAvatar':{__esModule:true,default:p=>React().createElement('span',{'aria-label':p.alt},p.name.slice(0,1))},
       '@/components/MarketPricesProvider':{useMarketPrices:()=>({prices:priceSnapshot})},
+      '@/components/XlmDisplayProvider':{useXlmDollarsOnly:()=>false},
       '@/components/I18nProvider':{useT:()=>({currency:'en',locale:'en'})},
       '@/lib/ui/useGoBack':{useGoBack:()=>()=>{}},
       '@/lib/ui/currency':{formatLocal:String},
