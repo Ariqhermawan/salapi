@@ -222,7 +222,7 @@ export default function UsdcWithdrawScreen({ initialCurrency }: { initialCurrenc
           <h2 className={kit.labelMd}>{w("Enable USDC for this wallet")}</h2><p>{w("This adds Circle-issued USDC support to your wallet. It does not move funds.")}</p>
           <WalletButton kind="secondary" busy={loadingTrustline} onClick={enableUsdc}>{w("Enable USDC")}</WalletButton>
         </Card> : null}
-        {usdcReady && !wallet.networkFeeReady ? <FieldHint tone="error">{w("Your wallet needs enough Testnet balance to cover Stellar’s minimum reserve and the two-payment network fee.")}</FieldHint> : null}
+        {usdcReady && !wallet.networkFeeReady ? <FieldHint tone="error">{w("Network fees are running low. Contact Salapi support.")}</FieldHint> : null}
         {usdcReady && wallet.networkFeeReady && !wallet.withdrawalAvailable ? <FieldHint tone="error">{walletMessage(locale, wallet.withdrawalUnavailable)}</FieldHint> : null}
         <Card className={styles.fields}>
           <label htmlFor="usdc-withdraw-address" className={kit.fieldLabel}>{w("Wallet address")}</label>

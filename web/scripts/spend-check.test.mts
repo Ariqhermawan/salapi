@@ -158,7 +158,7 @@ test("a direct SAC call never gets the XLM insufficient_balance answer: USDC nam
       assert.equal(result.reason, "fee", text);
       assert.equal(result.error, BALANCE_MESSAGES.usdcFee, text);
       assert.notEqual(result.error, BALANCE_MESSAGES.submitted);
-      assert.match(result.error, /XLM.*network fee.*Add XLM/);
+      assert.match(result.error, /Network fees.*Contact Salapi support/); assert.doesNotMatch(result.error, /XLM/);
     }
   }
   // The XLM flows are unchanged: the same texts on the native SAC or a contract are the XLM answers.

@@ -200,7 +200,7 @@ export async function prepareWalletUsdcWithdrawal(input: {
     if (!senderUsdc.authorized) return { ok: false as const, error: "Circle has not authorized your USDC trustline. Use another wallet or contact support." };
     const feeParameters = await readTestnetFeeParameters();
     if (!hasNetworkFeeBalance(senderAccount, feeParameters, 2))
-      return { ok: false as const, error: "The wallet needs more Testnet balance to cover its Stellar reserve and the two-payment network fee." };
+      return { ok: false as const, error: "Network fees are running low. Contact Salapi support." };
     if (amountUnits > BigInt(senderUsdc.balanceUnits)) return { ok: false as const, error: "The amount exceeds your available USDC balance." };
     if (amountUnits < MIN_WITHDRAWAL_UNITS) return { ok: false as const, error: "Withdraw at least 1 USDC." };
     const recipientUsdc = testnetUsdcBalance(recipientAccount);

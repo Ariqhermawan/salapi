@@ -281,7 +281,7 @@ test("the USDC contribution applies the two-balance rule: the line and the amoun
   }
   const fee = await contribute({ usdc: line(), xlmAvailable: "100000", feeStroops: "120000" });
   assert.equal(fee.result.reason, "fee", "the prepared fee is more than the XLM available");
-  assert.match(String(fee.result.error), /Add XLM to continue\./);
+  assert.equal(String(fee.result.error), "Network fees are running low. Contact Salapi support.");
   assert.equal(fee.calls.submits, 0, "nothing is signed");
   const unreadable = await contribute({ usdc: null });
   assert.equal(unreadable.result.code, "usdc_balance_unavailable");
@@ -604,7 +604,7 @@ test("the vault pages and screens: the archive, any-vault receipts, the deferred
 
 test("every new Disaster Vault line ships in tl, id and vi", () => {
   const keys = [vaultUsdc.VAULT_CHANGED, ...Object.values(vaultUsdc.VAULT_USDC_LINE_MESSAGES),
-    "Network fee up to {fee} XLM, paid from your XLM balance.", "Enable USDC", "Earlier Disaster Vault", "Earlier Disaster Vault · Testnet",
+    "Enable USDC", "Earlier Disaster Vault", "Earlier Disaster Vault · Testnet",
     "Its pool, proposals, partner payouts and history stay on its earlier Testnet contract. Nothing moves to the USDC vault.",
     "Review the earlier vault, its proposals and guardian controls", "Separate pool · Testnet · archived",
     "This vault ran on an earlier Testnet contract. New contributions go to the current Disaster Vault; its guardians can still settle proposals and pay partners here.",

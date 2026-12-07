@@ -360,9 +360,9 @@ test("PR-09: every recipient line has typed copy in EN/TL/ID/VI; other messages 
   assert.equal(usdcLines.causeUsdcLineText("id", "Three donor ratings are required before claim."), "Three donor ratings are required before claim.");
   // Create's lines and the donate screen's lines live in their screens' dictionaries, in 4 locales.
   for (const key of [usdcLines.CAUSE_USDC_NOTES.archivedCreate, "Donors already gave more than this goal. Set a higher goal.",
-    "Launch “{title}” for @{payout}. Goal: {goal} net to the cause, in USDC. Organizer fee: {fee}. Network fee: up to {networkFee} XLM."])
+    "Launch “{title}” for @{payout}. Goal: {goal} net to the cause, in USDC. Organizer fee: {fee}."])
     assert.equal((CAUSE_ORGANIZER_COPY as Record<string, readonly string[]>)[key]?.length, 3, key);
-  for (const key of ["You send {usdc} USDC on Stellar Testnet. Network fee up to {fee} XLM.", "Network fee up to {fee} XLM, paid from your XLM balance.",
+  for (const key of ["You send {usdc} USDC on Stellar Testnet.",
     "Enable USDC to give to this cause", "This cause takes Testnet USDC. Enable USDC for your wallet, then come back to donate.", "Enable USDC"])
     assert.equal((CAUSE_V42_COPY as Record<string, readonly string[]>)[key]?.length, 3, key);
 });
@@ -830,7 +830,9 @@ test("PR-08/PR-09: the screens take the asset from the server and keep XLM cause
   assert.match(usdcBranch, /asset="USDC"/);
   const screen = source("../components/screens/CauseV2DonationScreen.tsx");
   assert.match(screen, /usdcSpendCheck\(\{ amountUnits: usdcAmount, usdc: usdcLine, xlm: spendable, feeStroops: feeAllowance \}\)/);
-  assert.match(screen, /t\("You send \{usdc\} USDC on Stellar Testnet\. Network fee up to \{fee\} XLM\."/);
+  // Owner decision (7 Dec 2026): a USDC donor sees no XLM, so the USDC review line names no fee and there is no fee hint.
+  assert.match(screen, /t\("You send \{usdc\} USDC on Stellar Testnet\.", \{/);
+  assert.doesNotMatch(screen, /paid from your XLM balance|cause-v2-usdc-fee-hint/);
   // The XLM review line is still the XLM one.
   assert.match(screen, /t\("You send \{xlm\} XLM on Stellar Testnet\. Network fee up to \{fee\} XLM\.", \{\n\s+xlm: formatXlmDisplay\(preview\.amountStroops, 7\)/);
   // Every place that renders the cause detail passes the cause's asset, including the feedback and report sub-routes

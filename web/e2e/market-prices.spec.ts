@@ -210,18 +210,20 @@ test.describe("CoinGecko wallet estimates, isolated browser QA", () => {
 test.describe("USDC on Home (PR-12), isolated browser QA", () => {
   test.beforeEach(({ baseURL }) => localOnly(baseURL));
 
-  test("a USDC wallet shows exact USDC first, the network-fee XLM under it, and estimates only in other currencies", async ({ page }) => {
+  test("a USDC wallet shows exact USDC first, no XLM anywhere, and estimates only in other currencies", async ({ page }) => {
     await page.setViewportSize({ width: 393, height: 852 });
     const fixture = await setup(page, () => quote(Date.now()), usdcWallet);
     const { wallet, estimate } = await openHome(page, { estimateLine: false });
     await expect(estimate).toHaveText("100.00");
     await expect(estimate).toHaveAttribute("data-balance-asset", "USDC");
     const fee = wallet.locator("[data-home-fee-line]");
-    await expect(fee).toHaveText("9,998.50 XLM for network fees");
+    // Owner decision (7 Dec 2026): a USDC user sees no XLM, so the second line names the asset, not a fee balance.
+    await expect(fee).toHaveText("Testnet USDC · no real value");
+    await expect(wallet).not.toContainText("XLM");
     await fee.click();
     const prices = page.getByRole("dialog", { name: "Prices", exact: true });
-    await expect(prices).toContainText("Network fee balance");
-    await expect(prices).toContainText("9,998.50 XLM");
+    await expect(prices).not.toContainText("Network fee balance");
+    await expect(prices).not.toContainText("XLM");
     await expect(prices).toContainText("Your balance is Circle-issued Testnet USDC, shown exactly.");
     await page.keyboard.press("Escape");
     await wallet.getByRole("button", { name: "Balance shown in USDC. Change", exact: true }).click();

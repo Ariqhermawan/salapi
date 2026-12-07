@@ -29,7 +29,6 @@ import { Btn, Ico, IconButton, PoweredByStellar } from "@/components/ui/kit";
 import { useT } from "@/components/I18nProvider";
 import { causeCategoryLabel, causeOrganizerCopy, causeOrganizerText, type CauseOrganizerCopy } from "@/lib/i18n/cause-organizer";
 import { causeUsdcLineText } from "@/lib/cause-usdc-lines";
-import { formatXlmDisplay } from "@/lib/format-stroops-display";
 import { CAUSE_KYC_ACTION, CAUSE_KYC_LABEL, CAUSE_KYC_NOTE, CAUSE_KYC_TONE, readCauseKyc, type CauseKycView } from "@/lib/cause-v2-manage";
 import { PROTOTYPE_CATEGORY_ASSETS } from "@/lib/prototype-causes";
 import { saveLocalPreviewCause } from "@/lib/local-preview";
@@ -691,11 +690,11 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
     if (!prepared.ok) { setLiveError(prepared.error); setSaving(false); return; }
     setIntentId(prepared.intentId);
     if ("launch" in prepared && prepared.launch?.asset === "USDC") {
-      // A USDC launch is exact: its goal is the typed USD, in USDC, with no quote. Worded in the reader's language.
+      // A USDC launch is exact: its goal is the typed USD, in USDC, with no quote. Worded in the reader's language, with
+      // no XLM network fee (owner decision, 7 Dec 2026: a USDC organizer sees no XLM).
       const { launch } = prepared;
-      setLaunchSummary(c("Launch “{title}” for @{payout}. Goal: {goal} net to the cause, in USDC. Organizer fee: {fee}. Network fee: up to {networkFee} XLM.", {
-        title: launch.title, payout: launch.payout, goal: money(launch.goalCents), fee: `${launch.organizerFeeBps / 100}%`,
-        networkFee: formatXlmDisplay(launch.networkFeeStroops, 7) }));
+      setLaunchSummary(c("Launch “{title}” for @{payout}. Goal: {goal} net to the cause, in USDC. Organizer fee: {fee}.", {
+        title: launch.title, payout: launch.payout, goal: money(launch.goalCents), fee: `${launch.organizerFeeBps / 100}%` }));
       setLaunchNote(launch.payoutNote ? causeUsdcLineText(locale, launch.payoutNote) : "");
     } else {
       setLaunchSummary(prepared.summary);

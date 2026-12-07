@@ -124,12 +124,13 @@ test("rollout off: without a fresh CoinGecko quote the XLM screen still waits fo
   expect(f.preparations).toEqual([]);
 });
 
-test("phase `default` (harness cookie): USDC Send needs no quote, sends a tagged USDC amount, and shows $ with the fee in XLM", async ({ page, baseURL }) => {
+test("phase `default` (harness cookie): USDC Send needs no quote, sends a tagged USDC amount, and shows $ with no XLM", async ({ page, baseURL }) => {
   const f = await fixture(page, baseURL, { phase: "default", usdc: "250000000", xlm: XLM_FOR_FEES, quote: "unavailable",
     confirm: args => args.length === 2 && args[0] === intentId && args[1] === "USDC"
       ? { ok: true, asset: "USDC", to: address, hash, link, amountUnits: "125000000" }
       : { ok: false, error: "Unexpected confirmation" } });
-  await expect(f.main).toContainText("Send Testnet USDC with no real value. The Stellar network fee is paid in XLM.");
+  await expect(f.main).toContainText("Send Testnet USDC with no real value. Review the amount and username before confirming.");
+  await expect(f.main).not.toContainText("XLM");
   // USDC available is exact dollars, with no CoinGecko state and no XLM equivalent, although the quote is unavailable.
   await expect(f.main.getByText("Available $25.00", { exact: true })).toBeVisible();
   await f.to.fill("imam");
@@ -144,9 +145,9 @@ test("phase `default` (harness cookie): USDC Send needs no quote, sends a tagged
   await expect(review).toContainText("$25.00 available");
   await review.getByText("Transfer details", { exact: true }).click();
   await expect(review).toContainText("$12.50 (USDC)");
-  await expect(review).toContainText("Maximum network fee");
-  await expect(review).toContainText(/0\.0000100\s*XLM/);
-  await expect(review).not.toContainText("Testnet XLM");
+  // Owner decision (7 Dec 2026): a USDC user sees no XLM, so the review has no network-fee row.
+  await expect(review).not.toContainText("Maximum network fee");
+  await expect(review).not.toContainText("XLM");
   // [C9] The server converts the canonical dollars itself; the screen sends no quoted figure.
   expect(f.preparations).toEqual([["imam", { asset: "USDC", usd: "12.50" }, address]]);
 
@@ -156,9 +157,9 @@ test("phase `default` (harness cookie): USDC Send needs no quote, sends a tagged
   const receipt = f.main.getByRole("article", { name: "Transfer receipt details" });
   await receipt.getByText("Transfer details", { exact: true }).click();
   await expect(receipt).toContainText("$12.50 (USDC)");
-  await expect(receipt).toContainText(/0\.0000100\s*XLM/);
   await expect(receipt).not.toContainText("USD estimate at review");
-  await expect(receipt).not.toContainText("Testnet XLM");
+  await expect(receipt).not.toContainText("Maximum network fee");
+  await expect(receipt).not.toContainText("XLM");
   await expect(f.main.locator(`a[href="${link}"]`)).toBeVisible();
   expect(f.unexpected).toEqual([]);
 });
@@ -190,14 +191,13 @@ test("phase `default`: a wallet without a USDC trustline is told to enable USDC;
   expect(f.preparations).toEqual([]);
 });
 
-test("phase `default`: too little XLM for the network fee says to add XLM, whatever the USDC amount", async ({ page, baseURL }) => {
+test("phase `default`: too little XLM for the network fee says to contact support, with no XLM, whatever the USDC amount", async ({ page, baseURL }) => {
   // 0.05 XLM spendable against the 0.1 XLM fee ceiling, with $25.00 of USDC.
   const f = await fixture(page, baseURL, { phase: "default", usdc: "250000000", xlm: "10500000:10000000" });
   await f.to.fill("imam");
   await f.amount.fill("2");
   await expect(f.main.locator("[data-shortfall]")).toHaveAttribute("data-shortfall", "fee");
-  await expect(f.main.locator("[data-shortfall]")).toHaveText(
-    "You need up to 0.10 XLM for the Stellar network fee, and your wallet has 0.05 XLM available. Add XLM to continue.");
+  await expect(f.main.locator("[data-shortfall]")).toHaveText("Network fees are running low. Contact Salapi support.");
   await expect(f.review).toBeDisabled();
   expect(f.preparations).toEqual([]);
 });

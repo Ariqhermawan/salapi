@@ -189,11 +189,13 @@ test("phase `default`: /vault/legacy-v4 is CB76's archive in dollars only, takes
   expect(calls.filter(call => call.name === "disasterV4Control").map(call => call.args)).toEqual([["Unpause", "legacy-v4"]]);
 });
 
-test("phase `default`: contribute is the USDC amount step: exact dollars, no quote notice, no XLM estimate, a separate XLM fee line", async ({ page, baseURL }) => {
+test("phase `default`: contribute is the USDC amount step: exact dollars, no quote notice, no XLM estimate, no XLM fee line", async ({ page, baseURL }) => {
   const { calls } = await fixture(page, "/vault/contribute", { phase: "default", baseURL });
   await expect(page.getByRole("heading", { name: "Contribute", exact: true })).toBeVisible();
   await page.getByLabel("Amount · USD").fill("5");
-  await expect(page.getByTestId("vault-usdc-fee-hint")).toHaveText("Network fee up to 0.10 XLM, paid from your XLM balance.");
+  // Owner decision (7 Dec 2026): a USDC contributor sees no XLM, so there is no network-fee hint.
+  await expect(page.getByTestId("vault-usdc-fee-hint")).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Contribution amount" })).not.toContainText("XLM");
   await expect(page.getByText("A current XLM/USD quote is unavailable. Try again shortly.", { exact: true })).toHaveCount(0);
   await expect(page.getByRole("region", { name: "Contribution amount" })).not.toContainText("≈");
   await expect.poll(() => keysOf(calls, "disasterV4State").length).toBeGreaterThan(0);
