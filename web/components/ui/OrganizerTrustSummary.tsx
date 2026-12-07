@@ -9,7 +9,7 @@ import styles from "./OrganizerTrustSummary.module.css";
 
 const trustCopy: Record<Locale, { noReviews: string; kycUnverified: string }> = {
   en: { noReviews: "No reviews yet", kycUnverified: "KYC not verified" },
-  tl: { noReviews: "Wala pang review", kycUnverified: "Hindi pa beripikado ang KYC" },
+  tl: { noReviews: "Wala pang review", kycUnverified: "Hindi pa verified ang KYC" },
   id: { noReviews: "Belum ada ulasan", kycUnverified: "KYC belum terverifikasi" },
   vi: { noReviews: "Chưa có nhận xét", kycUnverified: "KYC chưa được xác minh" },
 };

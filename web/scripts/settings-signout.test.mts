@@ -188,8 +188,8 @@ test("busy and retry copy are present and distinct in all four supported languag
       assert.doesNotMatch(value, /\{\w+\}|—/);
     }
   }
-  assert.match(accountCopy("id").signOutError, /Silakan coba lagi/);
+  assert.match(accountCopy("id").signOutError, /Coba lagi/);
   assert.match(accountCopy("en").signOutError, /try again/);
-  assert.match(accountCopy("tl").signOutError, /Subukan muli/);
+  assert.match(accountCopy("tl").signOutError, /Subukan ulit/);
   assert.match(accountCopy("vi").signOutError, /thử lại/);
 });

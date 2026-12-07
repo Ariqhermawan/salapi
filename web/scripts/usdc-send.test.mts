@@ -64,7 +64,7 @@ test("'Send now uses …' is a typed answer whose lines ship in EN/TL/ID/VI", ()
   }
   // The existing XLM line is unchanged.
   assert.equal(moneyMessage("id", "Send valueless Testnet XLM. Review the amount and username before confirming."),
-    "Kirim Testnet XLM tanpa nilai uang. Tinjau nominal dan username sebelum konfirmasi.");
+    "Kirim XLM Testnet yang bukan uang sungguhan. Cek nominal dan username sebelum konfirmasi.");
 });
 
 type UsdcSendModule = {

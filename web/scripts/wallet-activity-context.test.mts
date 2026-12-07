@@ -46,6 +46,7 @@ function harness(options: { fail?: boolean; wrongId?: boolean; gate?: Promise<vo
     activityContextFromRecord(item: WalletActivityItem, record: unknown, viewer: string, deployments?: typeof configured & { disasterV4Usdc?: string }): WalletActivityContext | undefined;
     attachActivityContexts(items: WalletActivityItem[], records: unknown[], viewer: string): WalletActivityItem[];
     readActivityContextTitles(items: WalletActivityItem[], viewer: string): Promise<WalletActivityItem[]>;
+    resolveActivityContextTitles(items: WalletActivityItem[], viewer: string): Promise<(rows: WalletActivityItem[]) => WalletActivityItem[]>;
     markArchivedVaultRows(items: WalletActivityItem[], currentVault: "legacy-v4" | "usdc-v4", deployments?: typeof configured & { disasterV4Usdc?: string }): WalletActivityItem[];
   };
   runInNewContext(compiled, { exports, Buffer, setTimeout, clearTimeout, require(name: string) {
@@ -340,4 +341,32 @@ test("a mismatched Cause campaign read keeps the honest numbered title and no fe
   const donation = receipt(causeV2, "donate", [sc(4n, "u64"), addr(), sc(100000000n, "i128")]);
   const [titled] = await h.readActivityContextTitles(h.attachActivityContexts([donation.item], [donation.record], wallet), wallet);
   assert.equal(titled.context?.title, null); assert.equal(titled.context?.organizerFeeBps, undefined); assert.equal(causeDonationSplit(titled), null);
+});
+
+test("campaign and room records are kept per instance: a repeat read asks the chain nothing, and a failed read is asked again", async () => {
+  const options: { fail?: boolean } = { fail: true };
+  const h = harness(options);
+  const fixture = receipt(configured.campaign, "donate", [sc(7n, "u64"), addr(), sc(100000000n, "i128")]);
+  const room = receipt(configured.arisan, "finalize_draw", [sc(9, "u32"), addr()], "received");
+  const items = [...h.attachActivityContexts([fixture.item], [fixture.record], wallet), ...h.attachActivityContexts([room.item], [room.record], wallet)];
+  const failed = await h.readActivityContextTitles(items, wallet);
+  assert.equal(h.calls.length, 2); assert.ok(failed.every(item => item.context?.title === null));
+  options.fail = false;
+  const first = await h.readActivityContextTitles(items, wallet);
+  assert.equal(h.calls.length, 4, "A failed read is never kept");
+  const again = await h.readActivityContextTitles(items, wallet);
+  assert.equal(h.calls.length, 4, "A kept record is not read again");
+  assert.deepEqual(again.map(item => item.context?.title), first.map(item => item.context?.title));
+  assert.deepEqual(again.map(item => item.context?.title), ["Dialysis - 12 sessions", "ARIQ IMAM NONI"]);
+});
+
+test("titles resolved from the page apply to its later labelled rows, leaving rows without a campaign or room as they are", async () => {
+  const h = harness();
+  const fixture = receipt(configured.campaign, "donate", [sc(7n, "u64"), addr(), sc(100000000n, "i128")]);
+  const [donation] = h.attachActivityContexts([fixture.item], [fixture.record], wallet);
+  const apply = await h.resolveActivityContextTitles([donation], wallet);
+  const withdrawal: WalletActivityItem = { ...donation, id: "2:payment", context: { type: "wallet-withdrawal", referenceId: null, title: null } };
+  const [titled, labelled] = apply([donation, withdrawal]);
+  assert.equal(titled.context?.title, "Dialysis - 12 sessions");
+  assert.deepEqual(labelled.context, withdrawal.context);
 });

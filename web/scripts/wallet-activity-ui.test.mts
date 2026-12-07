@@ -536,8 +536,8 @@ test("unknown fees are never displayed as zero or incorrectly assigned to an inc
   assert.doesNotMatch(text(h.tree), /Biaya jaringan belum tersedia/);
   openReceipt(h.tree, "101:sac-0"); h.render();
   assert.match(text(h.tree), /Biaya jaringan belum tersedia/);
-  assert.match(text(h.tree), /Tidak diasumsikan biaya nol atau siapa pembayarnya/);
-  assert.doesNotMatch(text(h.tree), /Biaya jaringan: 0 XLM|Dibayar wallet kamu/);
+  assert.match(text(h.tree), /Kami tidak menganggap biayanya nol atau menebak siapa yang membayar/);
+  assert.doesNotMatch(text(h.tree), /Biaya jaringan: 0 XLM|Dibayar dari wallet kamu/);
   h.unmount();
 });
 
