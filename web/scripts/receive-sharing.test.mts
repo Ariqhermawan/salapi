@@ -44,7 +44,7 @@ type Share = (data: ShareData) => Promise<void>;
 
 // Execute the actual screen handlers/effects and render returned JSX through
 // React. Auth, server reads and browser APIs alone are isolated fixtures.
-function setup(options: { locale?: Locale; configured?: boolean; localPreview?: boolean; share?: Share; copy?: (value: string) => Promise<void>; trustlineEnabled?: boolean; trustlineAuthorizationBlocked?: boolean; trustlineSetupReady?: boolean; usdcState?: Record<string, unknown> } = {}) {
+function setup(options: { locale?: Locale; configured?: boolean; localPreview?: boolean; share?: Share; copy?: (value: string) => Promise<void>; trustlineEnabled?: boolean; trustlineAuthorizationBlocked?: boolean; trustlineSetupReady?: boolean; usdcState?: Record<string, unknown>; usdcViewer?: boolean } = {}) {
   const locale = options.locale ?? "en";
   const cells: unknown[] = [];
   const effects = new Map<number, Effect>();
@@ -95,14 +95,26 @@ function setup(options: { locale?: Locale; configured?: boolean; localPreview?: 
         QRCodeSVG: (props: { value: string }) => React.createElement("svg", { "data-qr-value": props.value }),
         QRCodeCanvas: (props: { value: string }) => React.createElement("canvas", { "data-qr-canvas": props.value }),
       };
-      if (name === "@/app/account-details-actions") return { accountDetails(owner: string) { const result = deferred<AccountDetailsResult>(); reads.push({ owner, result }); void result.promise.then(value => { if (value.ok && value.account.address) activeAddress = value.account.address; }); return result.promise; } };
-      if (name === "@/app/usdc-wallet-actions") return {
-        async walletUsdcState() {
+      if (name === "@/app/usdc-wallet-actions") {
+        const walletUsdcState = async () => {
           calls.usdcReads++;
           if (options.usdcState) return options.usdcState;
           return { ok: true as const, address: activeAddress, trustlineEnabled, trustlineAuthorizationBlocked: options.trustlineAuthorizationBlocked ?? false, balance: "12.5", balanceUnits: "125000000", networkFeeReady: true, trustlineSetupReady: options.trustlineSetupReady ?? true, withdrawalAvailable: true, withdrawalUnavailable: "", withdrawalFeeUnits: "2500000" };
-        }, enableWalletUsdc: async () => { trustlineEnabled = true; return { ok: true as const, alreadyEnabled: false as const }; },
-      };
+        };
+        return {
+          walletUsdcState,
+          // The server action reads both side by side; here the account read is the test's deferred, and the USDC state
+          // is answered once the account names a wallet, as the action returns it.
+          async receiveWalletState(owner: string) {
+            const result = deferred<AccountDetailsResult>(); reads.push({ owner, result });
+            const details = await result.promise;
+            if (!details.ok || !details.account.address) return { details, usdc: null };
+            activeAddress = details.account.address;
+            return { details, usdc: await walletUsdcState() };
+          },
+          enableWalletUsdc: async () => { trustlineEnabled = true; return { ok: true as const, alreadyEnabled: false as const }; },
+        };
+      }
       if (name === "@/lib/supabase/env") return { supabaseConfigured: () => options.configured ?? true };
       if (name === "@/lib/supabase/client") return { createSupabaseBrowser() { calls.auth++; return { auth: {
         getUser: () => user.promise,
@@ -110,6 +122,7 @@ function setup(options: { locale?: Locale; configured?: boolean; localPreview?: 
       } }; } };
       if (name === "@/lib/receive") return { receiveDestination, receiveShareData };
       if (name === "@/lib/receive-poster") return { drawReceivePoster: async () => null };
+      if (name === "@/components/XlmDisplayProvider") return { useXlmDollarsOnly: () => options.usdcViewer ?? false };
       if (name === "@/lib/i18n/receive") return { receiveCopy };
       if (name === "@/lib/i18n/usdc-deposit") return { usdcDepositCopy };
       if (name === "@/lib/usdc") return { STELLAR_TESTNET_USDC, usdcPaymentRequestUri };
@@ -182,7 +195,7 @@ function setup(options: { locale?: Locale; configured?: boolean; localPreview?: 
     assert.ok(tab);
     (tab.props.onKeyDown as (event: { key: string; preventDefault(): void }) => void)({ key, preventDefault() {} });
   }
-  return { render, reads, user, calls, html: () => renderToStaticMarkup(render()), shareButton, button,
+  return { render, reads, user, calls, html: () => renderToStaticMarkup(render()), shareButton, button, nodes,
     openGuidance,
     copyMainAddress,
     selectMemo,
@@ -422,4 +435,54 @@ test("wallet server messages shown on Receive, Withdraw and the faucet are trans
     "USDC setup could not be confirmed. Refresh the wallet state before trying again.", "Your signed-in wallet changed. Reload this page before sharing a receive link.",
     "Sign in to use your personal Testnet wallet."])
     for (const locale of ["tl", "id", "vi"] as const) assert.notEqual(walletMessage(locale, message), message, `${locale}: ${message}`);
+});
+
+// Owner decision (7 Dec 2026): a viewer whose money is USDC sees no XLM. Receive, its guidance and the poster name only
+// USDC, in every language; a viewer on XLM reads exactly as before (the tests above).
+for (const locale of LOCALES) {
+  test(`${locale}: a USDC viewer's Receive, safety sheet and poster name only USDC`, async () => {
+    const h = setup({ locale, usdcViewer: true, share: async () => {} }); await ready(h);
+    let html = h.html();
+    assert.ok(html.includes(walletCopy(locale)("Send only USDC on Stellar Testnet to this address.")));
+    assert.doesNotMatch(html, /XLM/);
+    await h.openGuidance(); html = h.html();
+    const copy = usdcDepositCopy(locale, true);
+    for (const line of [copy.step1, copy.inactive]) assert.ok(html.includes(line), line);
+    assert.equal(copy.step1, usdcDepositCopy(locale).step1Usdc);
+    assert.doesNotMatch(html, /XLM/);
+    await h.share();
+    // The poster sheet draws with the copy it is given (lib/receive-poster.ts prints posterNetworkNote).
+    const poster = h.nodes(h.render()).find(node => node.props.copy && typeof node.props.address === "string");
+    assert.ok(poster, "the poster sheet opens");
+    assert.equal((poster.props.copy as { posterNetworkNote: string }).posterNetworkNote, receiveCopy(locale).posterNetworkNoteUsdc);
+    assert.doesNotMatch(receiveCopy(locale).posterNetworkNoteUsdc, /XLM/);
+    h.cleanup();
+  });
+}
+test("a USDC viewer's Receive before USDC is enabled, when it is blocked, and signed out names no XLM", async () => {
+  const off = setup({ usdcViewer: true, trustlineEnabled: false }); await ready(off);
+  let html = off.html();
+  assert.ok(html.includes(walletCopy("en")("Enable USDC below, then send only USDC on Stellar Testnet to this address.")));
+  assert.ok(html.includes(usdcDepositCopy("en").inactiveUsdc)); assert.doesNotMatch(html, /XLM/); off.cleanup();
+  const blocked = setup({ usdcViewer: true, trustlineEnabled: false, trustlineAuthorizationBlocked: true }); await ready(blocked);
+  html = blocked.html();
+  assert.ok(html.includes(walletCopy("en")("This wallet cannot receive USDC. Do not send funds to this address.")));
+  assert.doesNotMatch(html, /XLM/); blocked.cleanup();
+  const guest = setup({ usdcViewer: true }); guest.render(); guest.user.resolve({ data: { user: null }, error: null }); await flush();
+  html = guest.html(); assert.ok(html.includes(receiveCopy("en").guestUsdc)); assert.doesNotMatch(html, /XLM/); guest.cleanup();
+});
+test("the USDC viewer's Receive lines ship in en/tl/id/vi with no XLM", () => {
+  for (const locale of LOCALES) {
+    const receive = receiveCopy(locale, true), deposit = usdcDepositCopy(locale, true);
+    for (const line of [receive.posterNetworkNote, receive.guest, deposit.step1, deposit.inactive,
+      walletCopy(locale)("Send only USDC on Stellar Testnet to this address."),
+      walletCopy(locale)("This wallet cannot receive USDC. Do not send funds to this address."),
+      walletCopy(locale)("Enable USDC below, then send only USDC on Stellar Testnet to this address.")]) {
+      assert.doesNotMatch(line, /XLM/, `${locale}: ${line}`); assert.match(line, /USDC/, `${locale}: ${line}`);
+    }
+    if (locale !== "en") assert.notEqual(walletCopy(locale)("Send only USDC on Stellar Testnet to this address."), "Send only USDC on Stellar Testnet to this address.");
+    // A viewer on XLM keeps every earlier line.
+    assert.equal(receiveCopy(locale).posterNetworkNote, receiveCopy(locale, false).posterNetworkNote);
+    assert.match(usdcDepositCopy(locale).step1, /XLM/);
+  }
 });

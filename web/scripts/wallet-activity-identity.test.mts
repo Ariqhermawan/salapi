@@ -148,7 +148,8 @@ test("receipt identity is reverse+forward registry verified, never inferred from
   assert.equal(result.find(identity => identity.address === other)?.handle, "verified_handle");
   assert.equal(result.find(identity => identity.address === other)?.photoUrl, googlePhoto(other));
   assert.doesNotMatch(JSON.stringify(result), /nonimaharani|email|user_metadata|identities|user_id|googleusercontent/);
-  assert.deepEqual(h.calls.registry.filter(call => call.argument === "verified_handle"), [{ method: "resolve", argument: "verified_handle" }]);
+  // One reverse and one forward registry batch (never per-wallet simulations) verify the receipt participants.
+  assert.equal(h.calls.batches.length, 2); assert.deepEqual(h.calls.registry, []);
   assert.deepEqual(h.calls.sign, []);
 });
 
@@ -193,11 +194,11 @@ test("the photo lookup starts without waiting for the optional two-step registry
   let release!: () => void;
   const gate = new Promise<void>(resolve => { release = resolve; });
   const path = `${uid(1)}/${uid(10)}.jpg`;
-  const h = harness({ users: { [uid(1)]: user(uid(1), true, { salapi_avatar_path: path }) }, registryGate: gate });
+  const h = harness({ users: { [uid(1)]: user(uid(1), true, { salapi_avatar_path: path }) }, ledgerGate: gate });
   const pending = h.readActivityIdentities(address, [item()]);
   for (let index = 0; index < 18; index++) await Promise.resolve();
   assert.deepEqual(h.calls.auth, [uid(1)]);
-  assert.equal(h.calls.registry.some(call => call.method === "resolve"), false, "Registry work is still pending");
+  assert.equal(h.calls.batches.length, 1, "Registry work is still pending (the forward batch waits on the reverse one)");
   release(); const identities = await pending;
   assert.equal(identities[1].handle, "verified_handle");
   assert.equal(identities[1].photoUrl, customPhoto(other, path));
@@ -394,7 +395,7 @@ test("a slow photo DB cannot serialize the remaining receipt username verificati
   const h = harness({ dbGate: gate, handles });
   const pending = h.readActivityIdentities(address, addresses.map(address => item(address)));
   for (let index = 0; index < 45; index++) await Promise.resolve();
-  assert.equal(h.calls.registry.filter(call => call.method === "resolve").length, 5);
+  assert.equal(h.calls.batches.length, 2, "Both registry batches finish while the photo DB is still pending");
   assert.ok(h.calls.maxActive <= 3); assert.deepEqual(h.calls.auth, []);
   release(); const result = await pending; assert.equal(result.filter(identity => identity.handle).length, 5);
 });

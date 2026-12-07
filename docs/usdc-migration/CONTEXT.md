@@ -60,6 +60,18 @@ account. DESIGN.md carries its content.
     wallet · Value unavailable". Needs a follow-up fix.
   - E2E on salapi.app (workflow_dispatch, head `2ec9b57`):
     [run 47779240700](https://github.com/Ariqhermawan/salapi/actions/runs/47779240700) passed.
+- **Treasury refilled, 7 Dec** (Farrel's ask): +10,000 USDC, now 15,200 USDC and 9,329 XLM (about 150 grants). No treasury
+  key was used: a throwaway Testnet account (Friendbot) bought USDC through the Testnet XLM/USDC pool with
+  `pathPaymentStrictReceive` (10 × 1,000 USDC, 0.413 XLM per USDC), paid the treasury
+  [cbed2dc7…](https://stellar.expert/explorer/testnet/tx/cbed2dc71b2518f65203eb993566f8d4572267db5bc2e4e1764ee147cd6caeca),
+  then removed its trustline and merged into the treasury
+  [8d9d4b53…](https://stellar.expert/explorer/testnet/tx/8d9d4b53154946c879e1c562eb1637e05b96711d00186a5f3a7f48e796b3a961).
+  Refill the same way next time.
+- **After the flip, 7 Dec:** [#243](https://github.com/Ariqhermawan/salapi/pull/243) labels the grant "Welcome USDC · from
+  Salapi" and hides the Friendbot XLM row for USDC viewers; [#244](https://github.com/Ariqhermawan/salapi/pull/244) removes
+  the XLM network-fee text for USDC viewers (low fee balance now says "Network fees are running low. Contact Salapi
+  support."). Checked on salapi.app as @salapiapp2 (build `3ba84ab`, deployed E2E green). Still mentioning XLM: the notes
+  under the Activity list, Learn articles, and the admin activity view.
 - **Backfill done (G4.5 step 2), 7 Dec:** `backfill-usdc-grants.mts --apply` in batches of 20 paid 108 existing wallets
   100 USDC each; each tx was checked on Horizon (one payment of exactly 100 USDC, successful), 0 bad. Four batches
   stopped on a transient "unavailable" (RPC/Horizon/database); each time the row was still `pending`, attempt 0, no tx and
@@ -137,7 +149,6 @@ account. DESIGN.md carries its content.
 | Step | Who | How |
 |---|---|---|
 | Preview env | Ariq (Vercel access) | Values under "Where it stands", Production only, redeploy. More ids: `select string_agg(user_id::text, ',' order by username) from public.wallets where username in (...)` in the Supabase SQL editor |
-| Fix Activity labels for the grant and the Friendbot XLM | Agent, PR | See the gap under the flip |
 | Finish G3 | @ariqhermawan (Enable USDC, faucet) plus a third donor owner; agent drives and verifies | The open items under "Where it stands" |
 | After 72 h stable: unlist the XLM copies v2-42..66, PR-19 remove CoinGecko | Farrel runs, agent verifies | `--unlist-xlm-copies --execute --network testnet --flipped-at <ISO>`; DESIGN Addendum |
 

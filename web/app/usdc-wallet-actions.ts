@@ -4,6 +4,7 @@ import { StrKey } from "@stellar/stellar-sdk";
 import { isLocalPreview } from "@/lib/local-preview";
 import { STELLAR_TESTNET_USDC, USDC_WITHDRAWAL_FEE_WALLET, usdcToUnitsExact, usdcUnitsToAmount } from "@/lib/usdc";
 import { readAccountWallet } from "@/lib/server/accountWallet";
+import { readAccountDetails } from "@/lib/server/accountDetails";
 import { assertStellarTestnet, hasNetworkFeeBalance, readTestnetAccount, readTestnetFeeParameters, testnetUsdcBalance } from "@/lib/server/usdcWallet";
 import { getAuthenticatedSigner } from "@/lib/server/userWallet";
 import { claimUsdcGrantFor, usdcGrantStatusFor, type UsdcGrantPublicStatus } from "@/lib/server/usdcGrants";
@@ -71,17 +72,25 @@ export async function walletUsdcState() {
   }
   // The 100 Testnet USDC grant's status, read alongside the balance. "none" while USDC_GRANT_MODE is off (no read).
   const grantStatus = usdcGrantStatusFor(wallet.ownerId).catch((): UsdcGrantPublicStatus => "none");
+  // The four public Horizon reads (network, this account, fee parameters, the fee wallet) do not depend on each other,
+  // so they start together; each answer is still checked in the original order below. Every promise has a handler
+  // attached at once, so a read that is not needed (or fails after an earlier one) is never an unhandled rejection.
+  const feeWallet = withdrawalFeeWallet();
+  const network = assertStellarTestnet();
+  const accountRead = readTestnetAccount(wallet.address);
+  const feeParametersRead = readTestnetFeeParameters();
+  const feeAccountRead = feeWallet && feeWallet !== wallet.address ? readTestnetAccount(feeWallet).catch(() => null) : Promise.resolve(null);
+  for (const read of [network, accountRead, feeParametersRead]) read.catch(() => {});
   try {
-    await assertStellarTestnet();
-    const account = await readTestnetAccount(wallet.address);
+    await network;
+    const account = await accountRead;
     if (!account) return { ok: false as const, code: "wallet-not-ready" as const, error: "Your Testnet wallet is not active yet." };
     const usdc = testnetUsdcBalance(account);
-    const feeParameters = await readTestnetFeeParameters();
+    const feeParameters = await feeParametersRead;
     let withdrawalAvailable = false;
     let withdrawalUnavailable = "USDC withdrawals are waiting for the fee wallet configuration.";
-    const feeWallet = withdrawalFeeWallet();
     if (usdc.trustline && usdc.authorized && feeWallet && feeWallet !== wallet.address) {
-      const feeAccount = await readTestnetAccount(feeWallet).catch(() => null);
+      const feeAccount = await feeAccountRead;
       const feeUsdc = feeAccount ? testnetUsdcBalance(feeAccount) : null;
       withdrawalAvailable = !!feeUsdc?.trustline && feeUsdc.authorized;
       withdrawalUnavailable = withdrawalAvailable ? "" : "The USDC withdrawal fee wallet is not ready to receive USDC.";
@@ -105,6 +114,20 @@ export async function walletUsdcState() {
   } catch {
     return { ok: false as const, code: "unavailable" as const, error: "The Testnet USDC balance is unavailable. Retry before sending or withdrawing." };
   }
+}
+
+/**
+ * Receive's two reads in one request: the signed-in account's details (its saved wallet and @username, the same guarded
+ * read as `accountDetails`) and that wallet's USDC state (`walletUsdcState`), read side by side on the server. Next.js
+ * runs a page's server actions one after another, so two separate calls cost two full round trips. The USDC state is
+ * returned only when the details name a wallet; the screen still checks that both name the same one.
+ */
+export async function receiveWalletState(ownerId: string) {
+  const usdcRead = walletUsdcState();
+  usdcRead.catch(() => {});
+  const details = await readAccountDetails(ownerId);
+  if (!details.ok || !details.account.address) return { details, usdc: null };
+  return { details, usdc: await usdcRead };
 }
 
 /**

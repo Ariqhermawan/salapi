@@ -18,6 +18,28 @@ const source = (path: string) => readFileSync(new URL(path, import.meta.url), "u
 const compile = (path: string) => ts.transpileModule(source(path), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX },
 }).outputText;
+/**
+ * The real shared-snapshot module over a stand-in `unstable_cache` (Next's data cache is not available outside a server):
+ * by default a pass-through, so each call reaches the reader; `keep` remembers what the wrapped read returned.
+ */
+function snapshotModule(keep?: Map<string, unknown>) {
+  const exports = {} as typeof import("../lib/server/publicCatalogSnapshot.ts");
+  const unstable_cache = (read: (...args: unknown[]) => Promise<unknown>, keyParts: string[]) => async (...args: unknown[]) => {
+    const key = JSON.stringify([keyParts, args]);
+    if (keep?.has(key)) return keep.get(key);
+    const value = await read(...args);
+    keep?.set(key, value);
+    return value;
+  };
+  runInNewContext(compile("../lib/server/publicCatalogSnapshot.ts"), { exports, Error,
+    require(name: string) {
+      if (name === "server-only") return {};
+      if (name === "next/cache") return { unstable_cache };
+      throw new Error(`Unexpected dependency ${name}`);
+    },
+  });
+  return exports;
+}
 function route(path: string, dependencies: Record<string, unknown>) {
   const exports = {} as { GET(request: Request): Promise<Response> };
   runInNewContext(compile(path), { exports, URL, Response,
@@ -39,6 +61,7 @@ function causeRoute(path: string, reader: string, read: () => Promise<unknown>) 
       causeDeploymentListed: (deployment: { key: string }) => deployment.key !== "v3", causeDeploymentListingRole: () => "current" },
     "@/lib/server/e2eHarness": { harnessRolloutPhase: async () => null, causeV2HarnessCatalogPage: () => null },
     "@/lib/server/causeV2Ticker": { publicCauseV2TickerPage: read }, "@/lib/server/usdcRollout": { usdcRolloutPhase: () => "off" },
+    "@/lib/server/publicCatalogSnapshot": snapshotModule(),
   };
   runInNewContext(compile("../lib/server/causePublicRoutes.ts"), { exports: handlers, URL, Response, Buffer,
     require(name: string) { if (!(name in dependencies)) throw new Error(`Unexpected dependency ${name}`); return dependencies[name]; },
@@ -105,11 +128,12 @@ test("public reads let Vercel's edge keep only verified answers, and browsers al
     const get = module === "@/lib/server/causeCampaignV2" ? causeRoute(path, name, async () => result)
       : route(path, { [module]: { [name]: async () => result }, "@/lib/server/causeDeployments": { causeDeploymentListed: () => true,
         causeDeploymentListingRole: () => "current" }, "@/lib/server/e2eHarness": { harnessRolloutPhase: async () => null },
-      "@/lib/server/usdcRollout": { usdcRolloutPhase: () => "off" } });
+      "@/lib/server/usdcRollout": { usdcRolloutPhase: () => "off" }, "@/lib/server/publicCatalogSnapshot": snapshotModule() });
     const good = await get(new Request("https://fixture.invalid/api/catalog"));
     assert.equal(good.status, 200);
     assert.equal(good.headers.get("Cache-Control"), "no-store");
-    assert.equal(good.headers.get("Vercel-CDN-Cache-Control"), "max-age=10, stale-while-revalidate=20");
+    // Catalog pages stay warm: 60 s fresh, then the stale copy answers at once while the edge refreshes it.
+    assert.equal(good.headers.get("Vercel-CDN-Cache-Control"), "max-age=60, stale-while-revalidate=86400");
     result = failed;
     const bad = await get(new Request("https://fixture.invalid/api/catalog"));
     assert.equal(bad.status, 503);
@@ -119,6 +143,29 @@ test("public reads let Vercel's edge keep only verified answers, and browsers al
     assert.equal(invalid.status, 400);
     assert.equal(invalid.headers.get("Vercel-CDN-Cache-Control"), null);
   }
+});
+
+test("a public catalog snapshot keeps only verified answers, per key and arguments, and answers a failure as before", async () => {
+  const kept = new Map<string, unknown>();
+  const { publicCatalogSnapshot, CATALOG_EDGE_CACHE, CATALOG_SNAPSHOT_SECONDS } = snapshotModule(kept);
+  assert.equal(CATALOG_EDGE_CACHE, "max-age=60, stale-while-revalidate=86400");
+  assert.equal(CATALOG_SNAPSHOT_SECONDS, 60);
+  let answer: { ok: boolean; error?: string } = { ok: false, error: "down" };
+  let reads = 0;
+  const read = publicCatalogSnapshot(["cause-catalog", "v3"], async (offset: number, browse: boolean) => {
+    reads++;
+    return { ...answer, page: offset + (browse ? 1 : 0) };
+  });
+  assert.deepEqual(await read(0, true), { ok: false, error: "down", page: 1 });
+  assert.equal(kept.size, 0, "a failure is never kept");
+  answer = { ok: true };
+  assert.deepEqual(await read(0, true), { ok: true, page: 1 });
+  answer = { ok: false, error: "down" };
+  assert.deepEqual(await read(0, true), { ok: true, page: 1 }, "the kept page answers while the reads fail");
+  assert.deepEqual(await read(20, true), { ok: false, error: "down", page: 21 }, "each offset is its own snapshot");
+  assert.equal(reads, 3);
+  // The module reads no request input: no cookie, header or session can shape a kept page.
+  assert.doesNotMatch(source("../lib/server/publicCatalogSnapshot.ts"), /cookies\(|headers\(|getUser|createClient/);
 });
 
 test("a market quote is kept at the edge only when fresh and never for a manual refresh", async () => {
@@ -141,7 +188,7 @@ test("the Vault's running disaster and Home's pool balance are public GETs, kept
   let featured: unknown = { ok: true, featured: null };
   const feed = causeRoute("../app/api/public/cause-campaign-v2/featured-disaster/route.ts", "publicCauseV2FeaturedDisaster", async () => featured);
   const good = await feed(new Request("https://fixture.invalid/api/public/cause-campaign-v2/featured-disaster"));
-  assert.equal(good.status, 200); assert.equal(good.headers.get("Vercel-CDN-Cache-Control"), "max-age=10, stale-while-revalidate=20");
+  assert.equal(good.status, 200); assert.equal(good.headers.get("Vercel-CDN-Cache-Control"), "max-age=60, stale-while-revalidate=86400");
   featured = { ok: false, error: FEATURED_DISASTER_UNAVAILABLE };
   const bad = await feed(new Request("https://fixture.invalid/api/public/cause-campaign-v2/featured-disaster"));
   assert.equal(bad.status, 503); assert.equal(bad.headers.get("Vercel-CDN-Cache-Control"), null);

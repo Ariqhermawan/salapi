@@ -10,8 +10,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { QRCodeCanvas, QRCodeSVG } from "qrcode.react";
 import { RiCheckLine, RiDownloadLine, RiFileCopyLine, RiInformationLine, RiShareLine } from "@remixicon/react";
-import { accountDetails } from "@/app/account-details-actions";
-import { enableWalletUsdc, walletUsdcState } from "@/app/usdc-wallet-actions";
+import { enableWalletUsdc, receiveWalletState, walletUsdcState } from "@/app/usdc-wallet-actions";
 import { createSupabaseBrowser } from "@/lib/supabase/client";
 import { supabaseConfigured } from "@/lib/supabase/env";
 import { receiveDestination, type ReceiveDestination } from "@/lib/receive";
@@ -20,6 +19,7 @@ import { receiveCopy } from "@/lib/i18n/receive";
 import { usdcDepositCopy } from "@/lib/i18n/usdc-deposit";
 import { walletCopy, walletMessage } from "@/lib/i18n/wallet-parity";
 import { useT } from "@/components/I18nProvider";
+import { useXlmDollarsOnly } from "@/components/XlmDisplayProvider";
 import { moneyCopy, moneyMessage } from "@/lib/i18n/revamp-money";
 import { useGoBack } from "@/lib/ui/useGoBack";
 import { isLocalPreview, localPreviewUsername, PREVIEW_WALLET } from "@/lib/local-preview";
@@ -32,9 +32,12 @@ type UsdcWalletState = Awaited<ReturnType<typeof walletUsdcState>>;
 export default function ReceiveScreen({ previewUsername }: { previewUsername?: string } = {}) {
   const { t, locale } = useT();
   const m = moneyCopy(locale);
-  const c = receiveCopy(locale);
   const w = walletCopy(locale);
-  const deposit = usdcDepositCopy(locale);
+  // A viewer whose money is USDC sees no XLM (owner decision, 7 Dec 2026): Receive, its guidance and the poster name
+  // only USDC. A viewer on XLM reads exactly as before.
+  const usdcViewer = useXlmDollarsOnly();
+  const c = receiveCopy(locale, usdcViewer);
+  const deposit = usdcDepositCopy(locale, usdcViewer);
   const goBack = useGoBack("/");
   const router = useRouter();
   const [identity, setIdentity] = useState<{ address: string | null; username: string | null; identityUnavailable?: boolean }>(isLocalPreview
@@ -91,14 +94,15 @@ export default function ReceiveScreen({ previewUsername }: { previewUsername?: s
       queueMicrotask(async () => {
         if (!alive || !active.current || revision.current !== request) return;
         try {
-          const result = await accountDetails(nextOwner);
+          // One request reads the account and its USDC state side by side (app/usdc-wallet-actions.ts).
+          const { details: result, usdc: usdcState } = await receiveWalletState(nextOwner);
           if (!alive || !active.current || request !== revision.current || owner.current !== nextOwner) return;
           if (!result.ok || result.account.ownerId !== nextOwner) { unavailable(); return; }
           const { address, handle: username, identityUnavailable } = result.account;
           if (address && !receiveDestination(address, username, SITE) || !address && identityUnavailable) { unavailable(); return; }
           if (!address) { setIdentity({ address: null, username }); setStatus("ready"); return; }
-          const usdc = await walletUsdcState();
-          if (!alive || !active.current || request !== revision.current || owner.current !== nextOwner) return;
+          if (!usdcState) { unavailable(); return; }
+          const usdc = usdcState;
           // A saved wallet Horizon does not know yet still shows its own verified address, with the way to activate it
           // (Receive49.tsx "Before you send": activate the account first). The address is the account's, not the read's.
           if (!usdc.ok && usdc.code === "wallet-not-ready") {
@@ -168,6 +172,9 @@ export default function ReceiveScreen({ previewUsername }: { previewUsername?: s
   const usdcReady = isLocalPreview || (walletState?.ok === true && walletState.trustlineEnabled);
   const usdcBlocked = !isLocalPreview && walletState?.ok === true && walletState.trustlineAuthorizationBlocked;
   const note = inactive ? w("This wallet is not active on Stellar Testnet yet. Finish wallet setup before sharing this address.")
+    : usdcViewer ? usdcReady ? w("Send only USDC on Stellar Testnet to this address.")
+      : usdcBlocked ? w("This wallet cannot receive USDC. Do not send funds to this address.")
+        : w("Enable USDC below, then send only USDC on Stellar Testnet to this address.")
     : usdcReady ? w("Send only XLM or USDC on Stellar Testnet to this address.")
     : usdcBlocked ? w("Send only XLM on Stellar Testnet to this address.")
       : w("Send only XLM on Stellar Testnet to this address. Enable USDC below to receive USDC.");

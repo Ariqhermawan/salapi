@@ -289,10 +289,22 @@ export async function publicCauseV2FeaturedDisaster(deployment: CauseDeployment 
   try {
     const contractId = await verifiedCauseDeployment(deployment);
     const namespace = deployment!.apiNamespace;
+    // The clock and the first page do not depend on each other: one round trip, not two.
+    const firstPage = readPublishedCauseV2CatalogMetadata(contractId, 0, 40);
+    firstPage.catch(() => undefined);
     const now = await readContract(contractId, "clock");
     if (typeof now !== "bigint" || now <= 0n) throw new Error("The Cause v2 clock is unavailable.");
     for (let pageNumber = 0; pageNumber < 20; pageNumber += 1) {
-      const catalog = await readPublishedCauseV2CatalogMetadata(contractId, pageNumber * 40, 40);
+      const catalog = pageNumber === 0 ? await firstPage : await readPublishedCauseV2CatalogMetadata(contractId, pageNumber * 40, 40);
+      // Every disaster cause on the page is read from Stellar at once, not one after another; the loop below still
+      // checks them in the page's order, so the cause featured (or the error answered) is the same as a serial read.
+      const details = new Map(catalog.rows.flatMap(record => {
+        try {
+          if ((JSON.parse(record.metadataJson) as Record<string, unknown>).category !== "Disaster relief") return [];
+        } catch { return []; }
+        return [[record.draftId, publicCauseV2Detail(record.campaignId, { allowUnlisted: true, deployment })
+          .catch(() => ({ ok: false as const }))] as const];
+      }));
       for (const record of catalog.rows) {
         let metadata: Record<string, unknown>;
         try { metadata = JSON.parse(record.metadataJson) as Record<string, unknown>; }
@@ -302,7 +314,7 @@ export async function publicCauseV2FeaturedDisaster(deployment: CauseDeployment 
           || typeof metadata.title !== "string" || typeof metadata.summary !== "string")
           throw new Error("Published disaster cause metadata is invalid.");
 
-        const detail = await publicCauseV2Detail(record.campaignId, { allowUnlisted: true, deployment });
+        const detail = await (details.get(record.draftId) ?? publicCauseV2Detail(record.campaignId, { allowUnlisted: true, deployment }));
         if (!detail.ok || detail.contractId !== contractId) throw new Error("A published disaster cause could not be read from Stellar.");
         const campaign = detail.campaign;
         if (!isActiveDisasterCause(campaign, now)) continue;

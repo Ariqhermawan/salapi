@@ -14,7 +14,9 @@ export type LearnLang = {
 type Step = { icon: string; t: string; s: string };
 type XTopic = { steps: Step[]; cta: { label: string; sub: string; icon: string } };
 export type LearnXLang = { howHeading: string; fund: XTopic; circle: XTopic; grow: XTopic };
-type Copy = { intro: [string,string,string,string]; titles: [string,string,string]; fund: [string,string,string,string,string]; circle: [string,string,string,string,string]; grow: [string,string,string,string,string]; soon: string; how: string; actions: [string,string,string] };
+type Copy = { intro: [string,string,string,string]; titles: [string,string,string]; fund: [string,string,string,string,string]; circle: [string,string,string,string,string]; grow: [string,string,string,string,string]; soon: string; how: string; actions: [string,string,string];
+  /** fund[1]'s asset sentence as written, and its words for a viewer whose money is USDC (no XLM, owner decision 7 Dec 2026). */
+  usdcAsset: [string, string] };
 const COPY: Record<Locale, Copy> = {
   en: {
     intro: ["Learn","Clear rules. Confident steps.","Three short guides to the current Testnet experience."," min read"],
@@ -35,6 +37,7 @@ const COPY: Record<Locale, Copy> = {
       "Yield, USDC conversion, bank withdrawals and independent audit are not integrated. Launch details and availability must be confirmed before using real funds.",
       "The redesigned app offers experimental Smart Savings to signed-in Testnet wallet owners. Read the public documentation for contract details and current limits."],
     soon: "Experimental Testnet", how: "Current rules", actions: ["View public transparency","Explore Arisan Rooms","See Smart Savings"],
+    usdcAsset: ["The current network uses valueless Stellar Testnet XLM.", "The current network uses valueless Circle-issued Testnet USDC on Stellar."],
   },
   id: {
     intro: ["Pelajari","Aturan jelas. Langkah lebih yakin.","Tiga panduan singkat untuk Testnet saat ini."," menit baca"],
@@ -55,6 +58,7 @@ const COPY: Record<Locale, Copy> = {
       "Yield, konversi USDC, penarikan bank dan audit independen belum terintegrasi. Pastikan detail peluncuran dan ketersediaan sebelum memakai dana nyata.",
       "Aplikasi Salapi menyediakan Smart Savings eksperimental untuk pemilik wallet Testnet yang sudah masuk. Baca dokumentasi publik untuk detail kontrak dan batasannya."],
     soon: "Testnet eksperimental", how: "Aturan saat ini", actions: ["Lihat transparansi publik","Jelajahi Arisan Rooms","Lihat Smart Savings"],
+    usdcAsset: ["Jaringan saat ini memakai XLM Stellar Testnet tanpa nilai uang.", "Jaringan saat ini memakai USDC Testnet dari Circle di Stellar, tanpa nilai uang."],
   },
   tl: {
     intro: ["Alamin","Malinaw na patakaran. Tiyak na hakbang.","Tatlong gabay sa kasalukuyang Testnet."," min basa"],
@@ -75,6 +79,7 @@ const COPY: Record<Locale, Copy> = {
       "Wala pang yield, USDC conversion, bank withdrawal o independent audit. Kumpirmahin ang availability bago gumamit ng tunay na pondo.",
       "May experimental Smart Savings ang Salapi para sa naka-sign-in na may-ari ng Testnet wallet. Basahin ang public documentation para sa detalye at limitasyon."],
     soon: "Experimental Testnet", how: "Kasalukuyang patakaran", actions: ["Tingnan ang transparency","Tingnan ang Arisan Rooms","Tingnan ang Smart Savings"],
+    usdcAsset: ["Walang tunay na halaga ang Testnet XLM.", "Walang tunay na halaga ang Circle-issued na Testnet USDC sa Stellar."],
   },
   vi: {
     intro: ["Tìm hiểu","Quy tắc rõ ràng. Bước đi tự tin.","Ba hướng dẫn về Testnet hiện tại."," phút đọc"],
@@ -95,6 +100,7 @@ const COPY: Record<Locale, Copy> = {
       "Yield, USDC conversion, rút ngân hàng và kiểm toán độc lập chưa tích hợp. Xác nhận availability trước khi dùng tiền thật.",
       "Salapi cung cấp Smart Savings thử nghiệm cho chủ ví Testnet đã đăng nhập. Xem tài liệu công khai để biết chi tiết và giới hạn."],
     soon: "Testnet thử nghiệm", how: "Quy tắc hiện tại", actions: ["Xem minh bạch","Khám phá Arisan Rooms","Xem Smart Savings"],
+    usdcAsset: ["XLM Testnet không có giá trị tiền thật.", "USDC Testnet do Circle phát hành trên Stellar không có giá trị tiền thật."],
   },
 };
 function base(title: string, eyebrow: string, p: string[]): BaseTopic { return { title, eyebrow, lede: p[0], p1: p[1], p2: p[2], p3: p[3], promise: p[4] }; }
@@ -112,3 +118,11 @@ function extra(c: Copy): LearnXLang {
 }
 export const LEARN: Record<Locale,LearnLang> = { en:build(COPY.en),tl:build(COPY.tl),id:build(COPY.id),vi:build(COPY.vi) };
 export const LEARN_X: Record<Locale,LearnXLang> = { en:extra(COPY.en),tl:extra(COPY.tl),id:extra(COPY.id),vi:extra(COPY.vi) };
+// A viewer whose money is USDC (useXlmDollarsOnly) reads the donations guide with USDC as the asset; the Arisan and
+// Smart Savings guides stay XLM, because those contracts really hold XLM. Nothing else changes.
+function forUsdc(c: Copy): Copy {
+  const [xlm, usdc] = c.usdcAsset;
+  return { ...c, fund: [c.fund[0], c.fund[1].replace(xlm, usdc), c.fund[2], c.fund[3], c.fund[4]] };
+}
+export const LEARN_USDC: Record<Locale,LearnLang> = { en:build(forUsdc(COPY.en)),tl:build(forUsdc(COPY.tl)),id:build(forUsdc(COPY.id)),vi:build(forUsdc(COPY.vi)) };
+export const LEARN_X_USDC: Record<Locale,LearnXLang> = { en:extra(forUsdc(COPY.en)),tl:extra(forUsdc(COPY.tl)),id:extra(forUsdc(COPY.id)),vi:extra(forUsdc(COPY.vi)) };
