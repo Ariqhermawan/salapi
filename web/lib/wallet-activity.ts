@@ -1,6 +1,6 @@
 import type { MarketPriceResult } from "./market-prices";
 import { isLocalPreview } from "./local-preview.ts";
-import { formatUsdcExact, formatUsdcList, formatXlmList } from "./usdc-money.ts";
+import { formatUsdcExact, formatUsdcList } from "./usdc-money.ts";
 
 /** Network-specific identities, verified against Circle's issuer documentation.
  * The SAC is Asset("USDC", issuer).contractId(Networks.TESTNET), not a code-only
@@ -99,11 +99,6 @@ export type WalletActivityItem = {
    *  transaction is this owner's `paid` row in `usdc_grants` for this wallet, sent by that row's treasury. Every surface
    *  then names it "Welcome USDC" from Salapi, never a generic Stellar wallet. */
   grant?: true;
-  /** An XLM account-creation row (Friendbot's 10,000 Testnet XLM), set by the server instead of `usdAtTime` for a viewer
-   *  whose money is USDC. Owner decision (7 Dec 2026): that viewer sees XLM only as the network fee, so the row reads as
-   *  the network-fee balance it funded ("Network fees", "+10,000.00 XLM"), as Home does, with no dollars and no
-   *  "Value unavailable". Absent for a viewer still on XLM, whose row reads exactly as before. */
-  networkFee?: true;
 };
 
 /** The dollars of an XLM movement at its transaction time, from the server (lib/server/marketPriceHistory.ts). */
@@ -258,13 +253,6 @@ export function activityValueAtTime(item: { amountStroops: string; asset: Pick<W
   // A real movement worth less than half a unit rounds to 0 units; it still reads "< $0.01", never "$0.00".
   try { usd = units === null ? null : formatUsdcList(units === 0n ? 1n : units); } catch { usd = null; }
   return { usd };
-}
-
-/** A network-fee funding row's XLM (`networkFee`: a USDC viewer's account creation) as Home writes network-fee XLM:
- *  "10,000.00 XLM", to two decimals. Null for every other row, whose amount reads as before. Display only. */
-export function activityNetworkFeeFigure(item: { amountStroops: string; asset: Pick<WalletActivityAsset, "code">; networkFee?: true }): string | null {
-  if (item.networkFee !== true || item.asset.code !== "XLM" || !/^\d{1,40}$/.test(item.amountStroops)) return null;
-  try { return formatXlmList(item.amountStroops); } catch { return null; }
 }
 
 /** The dollars at the time of a valued XLM movement, in seven-decimal units; null when none is known, or for any other

@@ -23,7 +23,7 @@ import { drawDonationGiftPoster } from "@/lib/donation-gift-poster";
 import { transferShareAmount } from "@/lib/transfer-share";
 import { vaultCircleCover } from "@/lib/vault-campaign-cover";
 import {
-  activityAmountText, activityContextHref, activityDollarShare, activityNetworkFeeFigure, activityUsdcEquivalent, activityValueAtTime, approximateFigure, approximateSignedFigure, causeDonationSplit,
+  activityAmountText, activityContextHref, activityDollarShare, activityUsdcEquivalent, activityValueAtTime, approximateFigure, approximateSignedFigure, causeDonationSplit,
   signedAmountFigure,
   type WalletActivityIdentity, type WalletActivityItem,
 } from "@/lib/wallet-activity";
@@ -125,9 +125,6 @@ export default function TransferActivityDetail({ receipt, address, identities, u
   // USD estimate above it when the quote is fresh. USDC is dollars, exactly ("$" is one USDC): every unit on the receipt,
   // to the cent (toward zero, never more than moved) on the card and the posters, never an estimate and never an XLM
   // figure. A sub-cent card figure ("< $0.01") takes no sign.
-  // A USDC viewer's Friendbot XLM is the network-fee balance: its exact XLM and "For Stellar network fees", never
-  // dollars, a market estimate or "Value unavailable".
-  const networkFee = activityNetworkFeeFigure(receipt);
   const native = activityAmountText(receipt, "exact");
   // PR-13 ([C16]): for a viewer whose money is USDC the server values an XLM movement at its transaction time. The
   // receipt, its card, the split and the posters then show those dollars ("≈ −$1.23", "Value on Dec 3, 2026 ·
@@ -136,8 +133,8 @@ export default function TransferActivityDetail({ receipt, address, identities, u
   // exactly as before.
   const atTime = activityValueAtTime(receipt);
   const noValue = t("valueUnavailable");
-  const listed = networkFee ?? activityAmountText(receipt, "list");
-  const equivalent = atTime || networkFee ? null : activityUsdcEquivalent(receipt.amountStroops, receipt.asset, prices);
+  const listed = activityAmountText(receipt, "list");
+  const equivalent = atTime ? null : activityUsdcEquivalent(receipt.amountStroops, receipt.asset, prices);
   const marketAmount = atTime ? atTime.usd
     : equivalent?.status === "fresh" ? new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(equivalent.amount) : null;
   const signedAmount = marketAmount ? approximateSignedFigure(sign, marketAmount) : atTime ? noValue : `${sign}${native}`;
@@ -216,9 +213,7 @@ export default function TransferActivityDetail({ receipt, address, identities, u
       </div>
       <p className={styles.amount} title={atTime ? undefined : `${native} · Stellar`}>{signedAmount}</p>
       {marketAmount && !atTime ? <p className={styles.native} data-receipt-native-amount>{sign}{native}</p> : null}
-      {atTime?.usd ? <p className={styles.native} data-receipt-value-at-time>{t("valueOnDate", { date: valueDate(receipt.createdAt, locale) })}</p> : null}
-      {networkFee ? <p className={styles.native} data-receipt-network-fee>{t("networkFeeNote")}</p> : null}
-      <p className={styles.heroLine}>{peer}</p>
+      {atTime?.usd ? <p className={styles.native} data-receipt-value-at-time>{t("valueOnDate", { date: valueDate(receipt.createdAt, locale) })}</p> : null}      <p className={styles.heroLine}>{peer}</p>
       <span className={styles.confirmed}>{t("confirmed")}</span>
     </section>
     {gift ? <div className={styles.gift}>

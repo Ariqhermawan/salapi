@@ -85,8 +85,7 @@ function providerKey(): string | null {
 export async function activityValuesAtTime(ownerId: string, address: string, items: readonly WalletActivityItem[],
   usdcViewer: boolean, nowMs = Date.now()): Promise<ActivityValues | undefined> {
   if (usdcViewer !== true) return undefined;
-  // An account creation (Friendbot's XLM) is never valued: for this viewer it is the network-fee balance
-  // (withValuesAtTime marks it `networkFee`), not money.
+  // An account creation (Friendbot's XLM) is never valued: this viewer never sees it (withValuesAtTime drops it).
   const xlm = items.filter(item => item.asset.code === "XLM" && item.kind !== "account-created");
   const values: ActivityValues = new Map(xlm.map(item => [item.id, null]));
   if (!xlm.length || isLocalPreview || !supabaseAdminConfigured()) return values;
@@ -149,14 +148,14 @@ export async function xlmValuesAtTime(items: readonly { stroops: string; at: str
 }
 
 /** The page's rows with their dollars at the time. Unchanged when `values` is undefined (a viewer on XLM); every XLM row
- *  null ("Value unavailable") when the valuation failed as a whole. An XLM account creation is marked `networkFee`
- *  instead, with no dollars (owner decision, 7 Dec 2026: XLM appears only as the network fee). USDC rows are never
- *  touched. */
+ *  null ("Value unavailable") when the valuation failed as a whole. USDC rows are never touched.
+ *  For this USDC viewer an XLM account creation (Friendbot's 10,000 Testnet XLM) is dropped, so the Activity list, its
+ *  Top up filter, the receipt sheet and page, and Notifications never show it. Owner decision (7 Dec 2026): a USDC user
+ *  sees no XLM at all; Salapi pays network fees, and no one should think they need to top up XLM. */
 export function withValuesAtTime<T extends WalletActivityItem>(items: T[], values: ActivityValues | null | undefined): T[] {
   if (values === undefined) return items;
-  return items.map(item => item.asset.code !== "XLM" ? item
-    : item.kind === "account-created" ? { ...item, networkFee: true as const }
-      : { ...item, usdAtTime: values?.get(item.id) ?? null });
+  return items.filter(item => !(item.asset.code === "XLM" && item.kind === "account-created"))
+    .map(item => item.asset.code === "XLM" ? { ...item, usdAtTime: values?.get(item.id) ?? null } : item);
 }
 
 async function readReceiptQuotes(admin: Admin, ownerId: string, address: string, hashes: string[], signal: AbortSignal) {

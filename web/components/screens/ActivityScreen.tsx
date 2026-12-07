@@ -7,7 +7,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { RiArrowDownLine, RiArrowLeftDownLine, RiArrowUpLine, RiDoorLockBoxLine, RiGift2Line, RiGroupLine, RiHandHeartLine, RiSafe2Line, RiSendPlaneLine, RiWalletLine } from "@remixicon/react";
 import { readWalletActivity } from "@/lib/ui/wallet-activity-read";
 import { watchWalletActivity } from "@/lib/ui/watchWalletActivity";
-import { activityAmountParts, activityNetworkFeeFigure, activityUsdcEquivalent, activityValueAtTime, approximateSignedFigure, filterWalletActivity, signedAmountFigure, spokenAmountFigure, walletActivityDetailHref, type WalletActivityFilter, type WalletActivityIdentity, type WalletActivityItem } from "@/lib/wallet-activity";
+import { activityAmountParts, activityUsdcEquivalent, activityValueAtTime, approximateSignedFigure, filterWalletActivity, signedAmountFigure, spokenAmountFigure, walletActivityDetailHref, type WalletActivityFilter, type WalletActivityIdentity, type WalletActivityItem } from "@/lib/wallet-activity";
 import { newestNotice, noteInboxLatest } from "@/lib/inbox";
 import { anonymousTip, cardKindLabel, cardSide, purposeName, receiptKind } from "@/lib/activity-receipt";
 import { receiptCopy } from "@/lib/i18n/activity-receipts";
@@ -410,7 +410,7 @@ export default function ActivityScreen() {
                       {personal.items.some(item => item.asset.code === "XLM") ? <p>
                         {/* PR-13: once the server values XLM rows at their transaction time (a viewer whose money is
                             USDC), the note says so; for a viewer on XLM it reads exactly as before. */}
-                        {h(personal.items.some(item => activityValueAtTime(item) !== undefined || item.networkFee) ? "valueAtTimeScope" : "equivalentScope")} {h("attribution")} <a href="https://www.coingecko.com" target="_blank" rel="noopener noreferrer">CoinGecko</a>.
+                        {h(personal.items.some(item => activityValueAtTime(item) !== undefined) ? "valueAtTimeScope" : "equivalentScope")} {h("attribution")} <a href="https://www.coingecko.com" target="_blank" rel="noopener noreferrer">CoinGecko</a>.
                       </p> : null}
                     </details>
                   ) : null}
@@ -461,10 +461,7 @@ export default function ActivityScreen() {
                         // shows those dollars alone ("≈ −$1.23") or "Value unavailable", never its XLM. For a viewer on
                         // XLM (no `usdAtTime`), the row reads exactly as before.
                         const atTime = activityValueAtTime(receipt);
-                        // A USDC viewer's Friendbot XLM is the network-fee balance ("Network fees", "+10,000.00 XLM",
-                        // as Home writes it): no dollars, no market estimate, no "Value unavailable".
-                        const networkFee = activityNetworkFeeFigure(receipt);
-                        const equivalent = atTime || networkFee ? null : activityUsdcEquivalent(receipt.amountStroops, receipt.asset, prices);
+                        const equivalent = atTime ? null : activityUsdcEquivalent(receipt.amountStroops, receipt.asset, prices);
                         const freshUsd = equivalent?.status === "fresh" ? new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(equivalent.amount) : null;
                         const amountSign = received ? "+" : "−";
                         const usdLine = atTime ? atTime.usd ? approximateSignedFigure(amountSign, atTime.usd) : null
@@ -481,7 +478,7 @@ export default function ActivityScreen() {
                           // From the row's own asset: XLM keeps its exact figure and unit ("−10.5 XLM"), USDC is
                           // dollars to the cent ("+$100.00") with no unit after it and no market estimate.
                           // A sub-cent figure ("< $0.01") takes no sign, and is spoken as "less than $0.01".
-                          const amountParts = networkFee ? { figure: networkFee, unit: null } : activityAmountParts(receipt, "list");
+                          const amountParts = activityAmountParts(receipt, "list");
                           const native = signedAmountFigure(amountSign, amountParts.figure);
                           const spoken = spokenAmountFigure(native, amount => h("lessThan", { amount }));
                           const spokenUsd = usdLine ? spokenAmountFigure(usdLine, amount => h("lessThan", { amount })) : null;

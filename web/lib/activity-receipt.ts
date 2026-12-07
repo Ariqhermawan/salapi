@@ -41,7 +41,6 @@ export function cardKindLabel(receipt: WalletActivityItem, locale: Locale): stri
   const kind = receiptKind(receipt);
   const t = receiptCopy(locale);
   if (kind === "transfer" && receipt.grant) return t("kindGrant");
-  if (kind === "topup" && receipt.networkFee) return t("kindNetworkFee");
   if (kind === "transfer" && receipt.tip) return t("kindTip");
   if (kind === "transfer") return t(receipt.direction === "received" ? "kindReceived" : "kindSent");
   return t(CARD_KIND[kind]);
@@ -51,7 +50,6 @@ export function cardKindLabel(receipt: WalletActivityItem, locale: Locale): stri
 export function receiptTitle(receipt: WalletActivityItem, locale: Locale): string {
   const kind = receiptKind(receipt);
   if (kind === "transfer" && receipt.grant) return receiptCopy(locale)("kindGrant");
-  if (kind === "topup" && receipt.networkFee) return receiptCopy(locale)("kindNetworkFee");
   return receiptCopy(locale)(kind === "transfer" && receipt.tip ? "titleTip" : TITLE[kind]);
 }
 

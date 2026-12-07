@@ -159,7 +159,7 @@ function setup(options: Options = {}) {
   } });
   const query = guard({ select(columns: string) { calls.columns.push(columns); return query; }, eq(column: string, value: unknown) { calls.filters.push({ column, value }); return query; },
     async maybeSingle() { if ("dbThrow" in options) throw options.dbThrow; return "dbResult" in options ? options.dbResult : { data: { public_key: address }, error: null }; } }, "query");
-  const api = isolated<{ currentWalletActivity(cursor?: unknown): Promise<WalletActivityResult>; readWalletActivityPage(address: string, cursor?: string | null): Promise<WalletActivityPageResult> }>(serverCode, {
+  const api = isolated<{ currentWalletActivity(cursor?: unknown, detail?: { hash: string; operationId: string; itemId: string }): Promise<WalletActivityResult>; readWalletActivityPage(address: string, cursor?: string | null): Promise<WalletActivityPageResult> }>(serverCode, {
     "server-only": {}, "@stellar/stellar-sdk": { StrKey }, "@supabase/supabase-js": { isAuthSessionMissingError }, "../wallet-activity": activity,
     "./walletActivityIdentity": { readActivityIdentities: async () => [] },
     "./walletActivityContext": { attachActivityContexts: (items: unknown) => items, readActivityContextTitles: async (items: unknown) => items,
@@ -241,7 +241,7 @@ test("PR-13 values XLM rows only for a USDC viewer (a preview owner, everyone in
   assert.ok(failing.calls.tables.every(table => table === "wallets"));
 });
 
-test("the sign-up grant is named by this owner's usdc_grants hash and treasury; a USDC viewer's Friendbot XLM is network-fee funding", async () => {
+test("the sign-up grant is named by this owner's usdc_grants hash and treasury; a USDC viewer never sees Friendbot's XLM row", async () => {
   const treasury = StrKey.encodeEd25519PublicKey(Buffer.alloc(32, 10));
   const grantHash = "b".repeat(64), laterHash = "c".repeat(64);
   const usdc = { asset_type: "credit_alphanum4", asset_code: "USDC", asset_issuer: activity.USDC_TESTNET_ISSUER };
@@ -254,24 +254,36 @@ test("the sign-up grant is named by this owner's usdc_grants hash and treasury; 
   ];
   const grants = new Map([[grantHash, treasury]]);
   const shape = (items: WalletActivityItem[]) => items.map(item => ({ kind: item.kind, asset: item.asset.code, grant: item.grant,
-    networkFee: item.networkFee, valued: "usdAtTime" in item }));
+    valued: "usdAtTime" in item }));
 
-  // A USDC viewer: the grant (its own hash, its own treasury) is marked; the later payment from that treasury is not; the
-  // Friendbot XLM is network-fee funding, never valued in dollars ("Value unavailable" is gone).
-  const usdcViewer = setup({ phase: "default", records, grants }); const result = await usdcViewer.invoke();
-  assert.equal(result.ok, true); if (!result.ok) return;
-  assert.deepEqual(shape(result.items), [
-    { kind: "payment", asset: "USDC", grant: undefined, networkFee: undefined, valued: false },
-    { kind: "payment", asset: "USDC", grant: true, networkFee: undefined, valued: false },
-    { kind: "account-created", asset: "XLM", grant: undefined, networkFee: true, valued: false },
-  ]);
-  assert.deepEqual(usdcViewer.calls.grantReads, [["authenticated-a", address]]);
+  // A USDC viewer (a preview owner, everyone in default): the grant (its own hash, its own treasury) is marked; the later
+  // payment from that treasury is not; Friendbot's XLM row is gone (owner decision, 7 Dec 2026: no XLM at all).
+  for (const options of [{ phase: "default" as const }, { phase: "preview" as const, owners: "authenticated-a" }]) {
+    const usdcViewer = setup({ ...options, records, grants }); const result = await usdcViewer.invoke();
+    assert.equal(result.ok, true); if (!result.ok) return;
+    assert.deepEqual(shape(result.items), [
+      { kind: "payment", asset: "USDC", grant: undefined, valued: false },
+      { kind: "payment", asset: "USDC", grant: true, valued: false },
+    ], JSON.stringify(options));
+    assert.deepEqual(usdcViewer.calls.grantReads, [["authenticated-a", address]]);
+  }
+  // Its receipt page (/activity/<id>) reads the same way: the Friendbot row's own receipt is not there for this viewer.
+  const detail = { hash: "a".repeat(64), operationId: "101", itemId: "101:creation" };
+  const receiptPage = (phase: "off" | "default") => setup({ phase, grants, response: new Response(JSON.stringify(records[2]), { status: 200 }) })
+    .api.currentWalletActivity(null, detail);
+  const hidden = await receiptPage("default");
+  assert.equal(hidden.ok, true); if (hidden.ok) assert.deepEqual(hidden.items, []);
+  const shown = await receiptPage("off");
+  assert.equal(shown.ok, true); if (shown.ok) assert.deepEqual(shown.items.map(item => item.kind), ["account-created"]);
 
-  // A viewer still on XLM: the Friendbot row reads exactly as before (no flag, no dollars); the grant keeps its name.
-  const xlmViewer = setup({ phase: "off", records, grants }); const before = await xlmViewer.invoke();
-  assert.equal(before.ok, true); if (!before.ok) return;
-  assert.deepEqual(shape(before.items).map(row => [row.grant, row.networkFee, row.valued]), [[undefined, undefined, false], [true, undefined, false], [undefined, undefined, false]]);
-  assert.ok(before.items.every(item => !("networkFee" in item) && !("usdAtTime" in item)));
+  // A viewer still on XLM (off, or preview but not an owner): the Friendbot row reads exactly as before (no dollars);
+  // the grant keeps its name.
+  for (const options of [{ phase: "off" as const }, { phase: "preview" as const, owners: "someone-else" }]) {
+    const xlmViewer = setup({ ...options, records, grants }); const before = await xlmViewer.invoke();
+    assert.equal(before.ok, true); if (!before.ok) return;
+    assert.deepEqual(shape(before.items).map(row => [row.kind, row.grant, row.valued]),
+      [["payment", undefined, false], ["payment", true, false], ["account-created", undefined, false]], JSON.stringify(options));
+  }
 
   // A grant hash sent by another wallet is not the grant; an unreadable grants table never fails the page.
   for (const options of [{ grants: new Map([[grantHash, other]]) }, { grantsThrow: Error("usdc_grants offline") }]) {

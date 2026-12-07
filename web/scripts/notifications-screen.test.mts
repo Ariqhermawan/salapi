@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import test from "node:test";
 import ts from "typescript";
-import { activityAmountText, activityNetworkFeeFigure, activityStroopsToXlm, activityValueAtTime, approximateFigure, walletActivityDetailHref, USDC_ACTIVITY_ASSET, XLM_ACTIVITY_ASSET, type WalletActivityResult } from "../lib/wallet-activity.ts";
+import { activityAmountText, activityStroopsToXlm, activityValueAtTime, approximateFigure, walletActivityDetailHref, USDC_ACTIVITY_ASSET, XLM_ACTIVITY_ASSET, type WalletActivityResult } from "../lib/wallet-activity.ts";
 import { inboxTime, receiptCopy } from "../lib/i18n/activity-receipts.ts";
 import * as arisanGatherings from "../lib/arisan-gatherings.ts";
 import { activityCopy } from "../lib/i18n/wallet-activity.ts";
@@ -68,7 +68,7 @@ function setup(options: { activityStatus?: string; reportStatus?: string; arisan
       } };
       if (name === "@remixicon/react") return new Proxy({}, { get: (_, icon) => () => jsx("svg", { "data-icon": String(icon) }) });
       if (name === "@/lib/i18n/activity-receipts") return { inboxTime, receiptCopy };
-      if (name === "@/lib/wallet-activity") return { activityAmountText, activityNetworkFeeFigure, activityValueAtTime, approximateFigure, walletActivityDetailHref, isWalletActivityCursor: (value: unknown) => typeof value === "string" && /^\d+$/.test(value), USDC_TESTNET_ISSUER: "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5", USDC_TESTNET_SAC: "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA" };
+      if (name === "@/lib/wallet-activity") return { activityAmountText, activityValueAtTime, approximateFigure, walletActivityDetailHref, isWalletActivityCursor: (value: unknown) => typeof value === "string" && /^\d+$/.test(value), USDC_TESTNET_ISSUER: "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5", USDC_TESTNET_SAC: "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA" };
       if (name === "@/lib/ui/useGoBack") return { useGoBack: () => () => {} };
       if (name === "@/components/screens/AccountKit") return { ScreenHeader: ({ title, backLabel }: Record<string, unknown>) => jsx("header", { "data-top-bar": "", children: [jsx("button", { "aria-label": backLabel }), jsx("h1", { children: title })] }) };
       if (name === "@/lib/inbox") return inbox;
@@ -200,27 +200,25 @@ test("for a USDC viewer an XLM notice reads its dollars at the time, or Value un
   assert.doesNotMatch(rendered, /XLM|12\.34/);
 });
 
-test("the sign-up grant's notice names Salapi, and a USDC viewer's Friendbot XLM is network-fee funding with no dollars", () => {
+test("the sign-up grant's notice names Salapi, never a wallet", () => {
   const at = (n: number) => new Date(Date.now() - n * 60_000).toISOString();
   const item = (id: number, extra: Record<string, unknown> = {}) => ({
     ...activity.items[0], id: `${25791987282128897 + id}:payment`, createdAt: at(id), direction: "received", ...extra,
   });
+  // A USDC viewer's page never carries Friendbot's account creation: the server drops it (marketPriceHistory.ts
+  // withValuesAtTime), so only the grant reaches the inbox.
   const value = { ...activity, items: [
     item(1, { asset: USDC_ACTIVITY_ASSET, amountStroops: "1000000000", counterparty: `G${"T".repeat(55)}`, grant: true }),
-    item(2, { kind: "account-created", amountStroops: "100000000000", networkFee: true }),
   ] };
   const empty = { reportValue: { ...reports, reports: [] }, arisanValue: { ...arisanInbox, notifications: [], unreadCount: 0 } };
   const rendered = text(setup({ activityValue: value, ...empty }));
   assert.ok(rendered.includes("Salapi added $100.00 to your wallet"), rendered);
   assert.ok(rendered.includes("Welcome USDC"), rendered);
-  assert.ok(rendered.includes("10,000.00 XLM added for network fees"), rendered);
-  assert.ok(rendered.includes("Network fees"), rendered);
-  assert.doesNotMatch(rendered, /You received \$100|Top up of|Value unavailable|≈/);
+  assert.doesNotMatch(rendered, /You received \$100|XLM|≈/);
   // A flag that is not exactly `true` is not trusted: the response is refused as a whole.
   assert.doesNotMatch(text(setup({ activityValue: { ...value, items: [item(1, { grant: "yes" })] }, ...empty })), /Salapi added/);
   const indonesian = text(setup({ locale: "id", activityValue: value, ...empty }));
   assert.ok(indonesian.includes("Salapi menambahkan $100.00 ke wallet kamu"), indonesian);
-  assert.ok(indonesian.includes("10,000.00 XLM untuk biaya jaringan sudah masuk"), indonesian);
 });
 
 test("inbox read state: a notice since the last visit is new, and the bell keeps its dot until the inbox is opened", () => {

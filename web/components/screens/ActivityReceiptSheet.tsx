@@ -15,7 +15,6 @@ import {
   activityAmountParts,
   activityAmountText,
   activityContextHref,
-  activityNetworkFeeFigure,
   activityValueAtTime,
   approximateFigure,
   approximateSignedFigure,
@@ -92,10 +91,8 @@ export default function ActivityReceiptSheet({ receipt, address, identities, loc
   const purposeHref = activityContextHref(context);
   const isVaultGift = !received && context?.type === "disaster-contribution" && asset.code === "XLM";
   const isCampaign = context?.type.startsWith("campaign-");
-  // Salapi's USDC sign-up grant and a USDC viewer's Friendbot XLM (the network-fee balance) name themselves.
-  const networkFee = activityNetworkFeeFigure(receipt);
-  const title = context ? h(context.type) : receipt.grant ? receiptCopy(locale)("kindGrant")
-    : networkFee ? receiptCopy(locale)("kindNetworkFee") : h(received ? "received" : "sent", { asset: asset.code });
+  // Salapi's USDC sign-up grant names itself.
+  const title = context ? h(context.type) : receipt.grant ? receiptCopy(locale)("kindGrant") : h(received ? "received" : "sent", { asset: asset.code });
   // The receipt keeps every unit, in the movement's own asset: "12.5 XLM", or "$12.50" for USDC (no unit, no estimate).
   const amount = activityAmountParts(receipt, "exact");
   // PR-13 ([C16]): an XLM movement the server valued at its transaction time (`default` rollout phase) shows those dollars
@@ -178,8 +175,7 @@ export default function ActivityReceiptSheet({ receipt, address, identities, loc
             <p className={styles.quoteTime}>
               {h(equivalent.status === "stale" ? "quoteStale" : "quoteFresh", { time: dateFormat.format(equivalent.updatedAt * 1000) })}
             </p>
-          </> : networkFee ? <p className={styles.quoteTime} data-activity-receipt-network-fee="">{receiptCopy(locale)("networkFeeNote")}</p>
-            : asset.code === "XLM" ? <p className={styles.quoteTime} data-activity-receipt-estimate="unavailable">{h("quoteUnavailable")}</p> : null}
+          </> : asset.code === "XLM" ? <p className={styles.quoteTime} data-activity-receipt-estimate="unavailable">{h("quoteUnavailable")}</p> : null}
         </section>
 
         <p className={styles.recorded}>
