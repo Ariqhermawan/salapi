@@ -82,7 +82,7 @@ test("rollout off: /vault is CB76 in Testnet XLM exactly as before; every action
   expect(new Set(keysOf(calls, "disasterV4Events"))).toEqual(new Set(["legacy-v4"]));
   expect(feeds.every(feed => feed === "cause-campaign-v2")).toBe(true);
   await page.getByText("On-chain records and technical documentation", { exact: true }).click();
-  await expect(page.getByRole("link", { name: /Review the earlier XLM vault/ })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: /Review the earlier vault/ })).toHaveCount(0);
 });
 
 test("rollout off: the archive route and the explicit USDC key leave a guest on CB76", async ({ page }) => {
@@ -116,7 +116,7 @@ test("rollout off: a guest with `?vault=usdc-v4&partner=x` never sees the USDC v
   const panel = page.getByRole("tabpanel").filter({ has: page.getByRole("heading", { name: "Activity", exact: true }) });
   await expect(panel.getByRole("region", { name: "Shared pool balance" })).toContainText("≈ 8.03 XLM");
   await page.getByText("On-chain records and technical documentation", { exact: true }).click();
-  await expect(page.getByRole("link", { name: /Review the earlier XLM vault/ })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: /Review the earlier vault/ })).toHaveCount(0);
   expect(calls.filter(call => call.args.includes("usdc-v4"))).toEqual([]);
 });
 
@@ -147,7 +147,7 @@ test("phase `default` (harness cookie): /vault is the USDC vault in exact dollar
   await expect.poll(() => feeds.length).toBeGreaterThan(0);
   expect(feeds.every(feed => feed === "cause-campaign-v3")).toBe(true);
   await page.getByText("On-chain records and technical documentation", { exact: true }).click();
-  await expect(page.getByRole("link", { name: /Review the earlier XLM vault, its proposals and guardian controls/ })).toHaveAttribute("href", "/vault/legacy-v4");
+  await expect(page.getByRole("link", { name: /Review the earlier vault, its proposals and guardian controls/ })).toHaveAttribute("href", "/vault/legacy-v4");
 });
 
 test("phase `default`: a guardian's control on /vault names usdc-v4", async ({ page, baseURL }) => {
@@ -161,14 +161,21 @@ test("phase `default`: a guardian's control on /vault names usdc-v4", async ({ p
   expect(calls.filter(call => call.name === "disasterV4Control").map(call => call.args)).toEqual([["Unpause", "usdc-v4"]]);
 });
 
-test("phase `default`: /vault/legacy-v4 is CB76's archive in XLM, takes no contribution, and its guardians still act on it", async ({ page, baseURL }) => {
+test("phase `default`: /vault/legacy-v4 is CB76's archive in dollars only, takes no contribution, and its guardians still act on it", async ({ page, baseURL }) => {
   const { calls, feeds } = await fixture(page, "/vault/legacy-v4?tab=activity", { phase: "default", viewer: signers[0], baseURL });
   await expect(page.getByRole("heading", { name: "Earlier Disaster Vault", exact: true })).toBeVisible();
   await expect(page.getByTestId("vault-archive-note")).toBeVisible();
   const panel = page.getByRole("tabpanel").filter({ has: page.getByRole("heading", { name: "Activity", exact: true }) });
-  await expect(panel.getByRole("region", { name: "Shared pool balance" })).toContainText("8.03 XLM");
+  // Owner decision (7 Dec 2026): once USDC is the default no XLM amount shows here. With no quote the pool says so, and
+  // a row with no price from its time reads "Value unavailable" (this server has no price history).
+  const pool = panel.getByRole("region", { name: "Shared pool balance" });
+  await expect(pool).toContainText("Market estimate unavailable");
+  await expect(pool).not.toContainText("XLM");
   // Under the rollout the archive's cause fee row reads "Cause #N" and still opens the Cause v2 (XLM) cause.
-  await expect(panel.getByRole("link", { name: /Cause #42/ })).toHaveAttribute("href", "/cause/v2-42");
+  const row = panel.getByRole("link", { name: /Cause #42/ });
+  await expect(row).toHaveAttribute("href", "/cause/v2-42");
+  await expect(row).toContainText("Value unavailable");
+  await expect(panel).not.toContainText("XLM");
   await expect(panel.getByRole("button", { name: "Contribute", exact: true })).toBeDisabled();
   expect(new Set(keysOf(calls, "disasterV4State"))).toEqual(new Set(["legacy-v4"]));
   expect(feeds.every(feed => feed === "cause-campaign-v2")).toBe(true);

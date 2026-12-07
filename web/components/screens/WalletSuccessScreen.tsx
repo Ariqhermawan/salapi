@@ -8,6 +8,7 @@ import { useRouter } from "next/navigation";
 import { RiWalletLine } from "@remixicon/react";
 import { useT } from "@/components/I18nProvider";
 import { useMarketPrices } from "@/components/MarketPricesProvider";
+import { useXlmDollarsOnly } from "@/components/XlmDisplayProvider";
 import { walletCopy } from "@/lib/i18n/wallet-parity";
 import { useGoBack } from "@/lib/ui/useGoBack";
 import { useReceiptPhotos } from "@/lib/ui/useOwnAccountPhoto";
@@ -31,6 +32,7 @@ export default function WalletSuccessScreen(props: Props) {
   const { locale } = useT();
   const w = walletCopy(locale);
   const { prices } = useMarketPrices();
+  const dollarsOnly = useXlmDollarsOnly();
   const [status, setStatus] = useState("");
   const [sharing, setSharing] = useState(false);
   const ok = props.status === "ok";
@@ -55,7 +57,10 @@ export default function WalletSuccessScreen(props: Props) {
   // PR-13 ([C16]): for a viewer whose money is USDC an XLM receipt shows its dollars at the transaction time, never
   // today's quote, and never its XLM (owner decision, 7 Dec 2026): "Value unavailable" when no price from that time is
   // known. For a viewer on XLM (no `usdAtTime`) it reads exactly as before.
-  const atTime = activityValueAtTime(receipt);
+  // The screen's own guard: a viewer whose money is USDC never sees an XLM receipt in XLM or at today's quote, even if
+  // the read left its value out; it reads "Value unavailable" then. For a viewer on XLM `valued` is the receipt itself.
+  const valued = dollarsOnly && receipt.asset.code === "XLM" && receipt.usdAtTime === undefined ? { ...receipt, usdAtTime: null } : receipt;
+  const atTime = activityValueAtTime(valued);
   const noValue = receiptCopy(locale)("valueUnavailable");
   const estimate = receipt.asset.code === "XLM" && !atTime ? activityUsdcEquivalent(receipt.amountStroops, receipt.asset, prices) : null;
   const marketAmount = atTime ? atTime.usd
@@ -101,7 +106,7 @@ export default function WalletSuccessScreen(props: Props) {
         copyLabel={w("Copy receipt ID")} copiedLabel={w("Copied")} failedLabel={w("Couldn’t copy")} />
       <a className={kit.row} href={stellar} target="_blank" rel="noreferrer" style={{ color: "#335cff", textDecoration: "none" }}><span className={kit.labelSm}>{w("View on Stellar")}</span></a>
     </WalletReceipt>
-    {kind === "send" ? <TransferShareSheet open={sharing} onClose={() => setSharing(false)} direction="sent" amount={transferShareAmount(receipt, marketAmount, noValue)}
+    {kind === "send" ? <TransferShareSheet open={sharing} onClose={() => setSharing(false)} direction="sent" amount={transferShareAmount(valued, marketAmount, noValue)}
       name={other?.handle ? `@${other.handle}` : null} photoUrl={pictures.other} at={receipt.createdAt} /> : null}
   </div>;
 }

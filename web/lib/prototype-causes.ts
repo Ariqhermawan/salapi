@@ -25,6 +25,8 @@ export type PrototypeCause = {
   raisedDisplay?: string;
   /** The raised figure is an XLM→USDC market estimate; cards say so to assistive technology. */
   raisedEstimate?: boolean;
+  /** An earlier XLM cause in a dollars-only list with no usable quote: its raised figure reads "Value unavailable". */
+  raisedUnavailable?: boolean;
   targetDisplay?: string;
   progressPercentOverride?: number;
   donors: number;

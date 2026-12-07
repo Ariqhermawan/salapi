@@ -56,3 +56,31 @@ test("the landing reads its figures from the public route and never ships sample
   assert.match(server, /\.eq\("action", "donate"\)\.eq\("status", "confirmed"\)/);
   assert.match(server, /if \(isLocalPreview\) return null;/);
 });
+
+test("a USDC cause's units are counted apart and never added to the XLM figure; XLM-only counts read as before", () => {
+  const V3 = "CAJB74NEZWTK5HIDNXIY3R5CCSZQ74IPWRCESQMK2BZCC7JUOV35TLBH";
+  const xlmOnly = summarizeLandingCauses([cause(V1, "3", "A", "1000000000", 2), cause(V2, "3", "B", "25000000", 1)]);
+  assert.deepEqual(Object.keys(xlmOnly).sort(), ["causeDonorFloor", "causes", "organizers", "raisedStroops"]);
+  const mixed = summarizeLandingCauses([cause(V2, "3", "A", "25000000", 1), { ...cause(V3, "3", "C", "20000000", 1), asset: "USDC" }]);
+  assert.equal(mixed.raisedStroops, "25000000");
+  assert.equal(mixed.raisedUsdcUnits, "20000000");
+  assert.equal(mixed.causes, 2);
+  assert.equal(mixed.organizers, 2);
+});
+
+test("once the phase is `default` the landing's raised figure is USDC, never XLM; phase only [C8]", () => {
+  const server = readFileSync(new URL("../lib/server/landingStats.ts", import.meta.url), "utf8");
+  const js = readFileSync(new URL("../public/landing/landing.js", import.meta.url), "utf8");
+  assert.match(server, /if \(usdcListedPublicly\(\)\)\n\s+return \{ organizers: summary\.organizers, causes: summary\.causes, raisedStroops: null, raisedUsdcUnits: summary\.raisedUsdcUnits \?\? "0", donors \};/);
+  assert.doesNotMatch(server, /usdcForUser/);
+  // The USDC catalog joins only when listed (phase), so `off` and `preview` count exactly what they did.
+  assert.match(server, /filter\(deployment => deployment\.wasm === 2 && causeDeploymentListed\(deployment\)\)/);
+  assert.match(server, /\.\.\.\(deployment\.asset === "USDC" \? \{ asset: "USDC" as const \} : \{\}\)/);
+  // The landing prefers the USDC figure and writes it as dollars; the XLM figure remains for `off`.
+  const usdFigure = new Function(`const root = { lang: "en" }; ${js.match(/function numberLocale\(\) \{[^\n]+\}/)![0]}
+    ${js.match(/function usdFigure\(units\) \{[^]*?\n {2}\}/)![0]} return usdFigure;`)() as (units: string) => string;
+  assert.equal(usdFigure("20000000"), "$2");
+  assert.equal(usdFigure("125000000"), "$12.50");
+  assert.equal(usdFigure("12345670000000"), "$1,234,567");
+  assert.match(js, /raised: typeof stats\.raisedUsdcUnits === "string" && UNITS\.test\(stats\.raisedUsdcUnits\) \? usdFigure\(stats\.raisedUsdcUnits\)\n\s+: typeof stats\.raisedStroops === "string"/);
+});

@@ -7,6 +7,7 @@ import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useT } from "@/components/I18nProvider";
 import MediaImg from "@/components/ui/MediaImg";
 import { useMarketPrices } from "@/components/MarketPricesProvider";
+import { useCatalogDollarsOnly } from "@/components/XlmDisplayProvider";
 import { homeCopy } from "@/lib/i18n/revamp-home";
 import { homeCauseHref, homeTickerCauses, type HomeCause, type HomeRecentDonations } from "@/lib/home-campaigns";
 import { validateMarketPrices } from "@/lib/market-prices";
@@ -54,10 +55,15 @@ export default function HomeDonationTicker({ causes, donations }: {
     return checked.status === "unavailable" ? null : checked;
   }, [marketPrices]);
   const copy = (phrase: string) => homeCopy(locale, phrase);
-  const items = homeTickerCauses(causes).flatMap(cause => (donations?.get(cause.id) ?? cause.recentDonors ?? []).slice(0, 2)
+  // Once the phase is `default` the strip reads in dollars only ([C8], phase only; owner decision 7 Dec 2026). A v3 gift
+  // is USDC, exactly; an earlier XLM gift has no dollars from its own time on this public strip, so it is left out
+  // (Home lists only the v3 causes then, so none is expected).
+  const dollarsOnly = useCatalogDollarsOnly();
+  const items = homeTickerCauses(causes).filter(cause => !dollarsOnly || cause.id.startsWith("v3-"))
+    .flatMap(cause => (donations?.get(cause.id) ?? cause.recentDonors ?? []).slice(0, 2)
     .map(donation => ({ cause, donation, handle: donation.display.kind === "public_handle" ? donation.display.handle : null,
       photoUrl: donation.display.kind === "public_handle" ? donation.display.photoUrl ?? null : null,
-      amount: causeTickerAmount(donation.amountStroops, prices) })));
+      amount: cause.id.startsWith("v3-") ? causeTickerAmount(donation.amountStroops, prices, "USDC") : causeTickerAmount(donation.amountStroops, prices) })));
   const track = useRef<HTMLDivElement>(null);
   const [seconds, setSeconds] = useState<number | null>(null);
   // Before the first paint, and again for other donations or another language; the observer catches the rest.

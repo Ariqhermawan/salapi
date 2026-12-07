@@ -591,6 +591,9 @@ test("a USDC wallet shows exact USDC first, the network-fee XLM under it, and th
   assert.match(nodeText(sheet), /Network fee balance9,998\.50 XLM/);
   assert.match(nodeText(sheet), /Your balance is Circle-issued Testnet USDC, shown exactly/);
   assert.doesNotMatch(nodeText(sheet), /This wallet holds Testnet XLM, not USDC/);
+  // Owner decision (7 Dec 2026): no XLM price row for a USDC wallet; XLM is left only as the network fee.
+  assert.equal(findNode(sheet, node => node.props.src === "/home-money/xlm.svg"), undefined);
+  assert.doesNotMatch(nodeText(sheet).replace(/Network fee balance[\d,.]+ XLM/, "").replace("Stellar network fees are paid in XLM", ""), /XLM/);
 });
 
 test("a USDC wallet's figure in PHP, IDR and VND is the USDC quote's estimate, and it is never shown in XLM", () => {

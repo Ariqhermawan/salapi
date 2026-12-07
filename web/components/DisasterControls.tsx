@@ -14,7 +14,7 @@ import {
 } from "@/app/disaster-v4-actions";
 import { formatStroops } from "@/lib/format-stroops";
 import { formatXlmDisplay } from "@/lib/format-stroops-display";
-import { sumStroops, vaultExactAmount, vaultRowAmount } from "@/lib/vault-activity-amounts";
+import { sumStroops, vaultDollarRow, vaultExactAmount, vaultRowAmount } from "@/lib/vault-activity-amounts";
 import { useT } from "@/components/I18nProvider";
 import { useMarketPrices } from "@/components/MarketPricesProvider";
 import { formatMarketValue } from "@/lib/market-prices";
@@ -32,6 +32,9 @@ import { formatUsdcExact, formatUsdcList } from "@/lib/usdc-money";
 import { isVaultUsdcLineRefusal, VAULT_USDC_PAYOUT_FAILED, vaultUsdcLineText } from "@/lib/vault-usdc";
 import { SkeletonRows } from "@/components/ui/LoadingSkeleton";
 import AccountAvatar from "@/components/AccountAvatar";
+import { useXlmDollarsOnly } from "@/components/XlmDisplayProvider";
+import { useXlmValuesAtTime, type XlmMovement } from "@/lib/ui/useXlmValuesAtTime";
+import { dollarsOrUnavailable, xlmNowFigure } from "@/lib/xlm-dollars";
 
 type Pool = Awaited<ReturnType<typeof disasterV4State>>;
 type Proposals = Awaited<ReturnType<typeof disasterV4Proposals>>;
@@ -75,13 +78,20 @@ export default function DisasterControls({
   // The vault's token and the cause deployment whose fees fund it: every figure and cause link below follows them.
   const { asset, causeKey } = VAULT_FACTS[vaultKey];
   const usdc = asset === "USDC";
-  /** Exact figures (guardian controls, proposals): "8.0307692 XLM", or "$8.0307692" on the USDC vault. */
-  const exact = (units: string) => usdc ? formatUsdcExact(units) : `${formatStroops(units)} XLM`;
+  // Owner decision (7 Dec 2026): a viewer whose money is USDC sees the XLM vault (CB76) in dollars only, never an XLM
+  // amount. Its current figures are the "≈" market estimate and its past rows their dollars at their own time ([C16]);
+  // "Value unavailable" without a price. A release proposal reads as what the contract fixes it to: 20% of the pool when
+  // it was proposed. False for a viewer on XLM, whose vault reads exactly as before.
+  const dollarsOnly = useXlmDollarsOnly() && !usdc;
   const { currency, locale } = useT();
   const copy = disasterVaultCopy(locale);
   const t = (phrase: string, vars: Record<string, string | number> = {}) =>
     Object.entries(vars).reduce((text, [key, value]) => text.replaceAll(`{${key}}`, String(value)), copy(phrase));
   const { prices } = useMarketPrices();
+  /** A current XLM figure for that viewer: "≈ $8.03", or "Value unavailable" without a quote. */
+  const now = (units: string | bigint) => xlmNowFigure(units, prices, currency) ?? copy("Value unavailable");
+  /** Exact figures (guardian controls, proposals): "8.0307692 XLM", or "$8.0307692" on the USDC vault. */
+  const exact = (units: string) => usdc ? formatUsdcExact(units) : dollarsOnly ? now(units) : `${formatStroops(units)} XLM`;
   const pathname = usePathname();
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -99,6 +109,12 @@ export default function DisasterControls({
   const [submittingBusy, setBusy] = useState(false);
   const [infoOpen, setInfoOpen] = useState(false);
   const busy = submittingBusy || submission.locked;
+  // Each earlier XLM row's dollars at its time, read only for a dollars-only viewer (nothing is read otherwise).
+  const valued = useXlmValuesAtTime(dollarsOnly && feed?.ok ? feed.events.flatMap((event): XlmMovement[] => {
+    const recipients = "recipients" in event && Array.isArray(event.recipients) ? event.recipients as { wallet: string; amount: string }[] : [];
+    return [...(event.amount ? [{ key: event.id, stroops: event.amount, at: event.time }] : []),
+      ...recipients.map((partner, index) => ({ key: `${event.id}:${index}`, stroops: partner.amount, at: event.time }))];
+  }) : [], dollarsOnly);
   const [error, setError] = useState("");
   const [receipt, setReceipt] = useState<string | null>(null);
   const contractId = pool?.ok ? pool.contractId : null;
@@ -187,7 +203,7 @@ export default function DisasterControls({
   </>;
   const payoutsHeader = (total?: string) => <header>
     <span className={styles.vaultPayoutsMark} aria-hidden="true"><RiBankLine size={18} /></span>
-    <span className={styles.vaultPayoutsTitle}><strong>{copy("Partner payouts")}</strong><small>{usdc ? copy("Testnet USDC sent to the assigned partner wallets") : copy("Testnet XLM sent to the assigned partner wallets")}</small></span>
+    <span className={styles.vaultPayoutsTitle}><strong>{copy("Partner payouts")}</strong><small>{usdc ? copy("Testnet USDC sent to the assigned partner wallets") : dollarsOnly ? copy("Sent to the assigned partner wallets") : copy("Testnet XLM sent to the assigned partner wallets")}</small></span>
     {total ? <b>{total}</b> : null}
   </header>;
   const contributionsHeader = <div className={styles.vaultContributionHeading}><h3>{copy("Contributions")}</h3><span>{usdc ? copy("Direct deposits and cause fees") : copy("Direct deposits and Cause v2 fees")}</span></div>;
@@ -268,7 +284,10 @@ export default function DisasterControls({
   const releaseEstimate = usdc ? null : formatMarketValue(state.cap, prices, currency);
   const shareEstimate = usdc ? null : formatMarketValue(shares[0].toString(), prices, currency);
   const even = shares[0] === shares[1];
-  const today = state.cap === "0" ? "" : usdc ? (even
+  const today = state.cap === "0" ? "" : dollarsOnly
+    // The halves differ by a stroop at most, so one "≈" figure each.
+    ? ` ${t("Today that is {total}, or {each} for each partner.", { total: now(state.cap), each: now(shares[0]) })}`
+    : usdc ? (even
     ? ` ${t("Today that is {total}, or {each} for each partner.", { total: formatUsdcList(state.cap), each: formatUsdcList(shares[0]) })}`
     : ` ${t("Today that is {total}: {first} for one partner and {second} for the other.", { total: formatUsdcList(state.cap), first: formatUsdcList(shares[0]), second: formatUsdcList(shares[1]) })}`)
     : even
@@ -435,7 +454,9 @@ export default function DisasterControls({
                           : proposal.kind === "Release" && BigInt(proposal.amount!) > BigInt(state.allowance)
                             ? copy("Blocked: exceeds allowance")
                             : copy("Ready to execute");
-                const summary = proposal.kind === "Release" && usdc
+                const summary = proposal.kind === "Release" && dollarsOnly
+                  ? t("Proposal #{id}: release 20% of the pool as it stood when proposed ({amount}) for {reference} to {first} and {second}.", { id: proposal.id, amount: now(proposal.amount!), reference: proposal.releaseId ?? "", first: proposal.first ?? "", second: proposal.second ?? "" })
+                  : proposal.kind === "Release" && usdc
                   ? t("Proposal #{id}: release {amount} for {reference} to {first} and {second}.", { id: proposal.id, amount: formatUsdcExact(proposal.amount!), reference: proposal.releaseId ?? "", first: proposal.first ?? "", second: proposal.second ?? "" })
                   : proposal.kind === "Release"
                   ? t("Proposal #{id}: release {amount} Testnet XLM for {reference} to {first} and {second}.", { id: proposal.id, amount: formatStroops(proposal.amount!), reference: proposal.releaseId ?? "", first: proposal.first ?? "", second: proposal.second ?? "" })
@@ -449,7 +470,13 @@ export default function DisasterControls({
                       <span className={styles.proposalStatus}>{status}</span>
                     </div>
                     {proposal.kind === "Release" && proposal.first && proposal.second && proposal.firstAmount && proposal.secondAmount && (
-                      <div>
+                      dollarsOnly ? <div>
+                        {/* The contract fixed it at 20% of the pool when proposed, split equally; today's estimate while it is
+                            still to pay. An executed one is in Activity with its dollars at its time. */}
+                        <p>{copy("20% of the pool when proposed")}{proposal.executed ? "" : ` · ${now(proposal.amount!)}`} · {proposal.releaseId}</p>
+                        <p>{proposal.executed ? copy("Half") : now(proposal.firstAmount)} → <Link href={`/ngo/${proposal.first}`} style={{ color: T.action, overflowWrap: "anywhere" }}>{shortAddress(proposal.first)}</Link></p>
+                        <p>{proposal.executed ? copy("Half") : now(proposal.secondAmount)} → <Link href={`/ngo/${proposal.second}`} style={{ color: T.action, overflowWrap: "anywhere" }}>{shortAddress(proposal.second)}</Link></p>
+                      </div> : <div>
                         <p>{usdc ? `${formatUsdcExact(proposal.amount!)} · ${proposal.releaseId}` : <>{formatStroops(proposal.amount!)} Testnet XLM · {proposal.releaseId}</>}</p>
                         <p>{exact(proposal.firstAmount)} → <Link href={`/ngo/${proposal.first}`} style={{ color: T.action, overflowWrap: "anywhere" }}>{shortAddress(proposal.first)}</Link></p>
                         <p>{exact(proposal.secondAmount)} → <Link href={`/ngo/${proposal.second}`} style={{ color: T.action, overflowWrap: "anywhere" }}>{shortAddress(proposal.second)}</Link></p>
@@ -534,6 +561,7 @@ export default function DisasterControls({
               {/* Pool summary, so the source's rounded XLM applies. The guardian
                   controls, proposals and activity rows below stay exact. The USDC pool is exact dollars above. */}
               {usdc ? <p className={styles.vaultNativeValue}>{copy("Testnet USDC")}</p>
+                : dollarsOnly ? <p className={styles.vaultNativeValue}>{copy("Earlier Testnet vault")}</p>
                 : <p className={styles.vaultNativeValue}>{funded ? "≈ " : ""}{formatXlmDisplay(state.balance)} XLM</p>}
               <p className={styles.activityContributionMeta}>
                 {!feed ? copy("Checking contributions…")
@@ -562,23 +590,24 @@ export default function DisasterControls({
             <>
               {(activityFilter === "all" || activityFilter === "out") && (
                 <section className={styles.vaultPayouts} aria-label={copy("Partner payouts")}>
-                  {payoutsHeader(payoutEvents.length ? (usdc ? formatUsdcList(sumStroops(payoutEvents.map(event => event.amount)))
+                  {payoutsHeader(payoutEvents.length && !dollarsOnly ? (usdc ? formatUsdcList(sumStroops(payoutEvents.map(event => event.amount)))
                     : `${formatXlmDisplay(sumStroops(payoutEvents.map(event => event.amount)))} XLM`) : undefined)}
                   {payoutEvents.length === 0 ? <p className={styles.activityEmpty}>{feed.complete ? copy("No payouts yet") : t("No payouts in the last {days} days", { days: feed.windowDays })}</p> : payoutEvents.map(event => {
                     const recipients = "recipients" in event && event.recipients?.length ? event.recipients
                       : event.counterparty ? [{ wallet: event.counterparty, amount: event.amount ?? "0" }] : [];
                     // A list row reads like money (two decimals); the exact amount is on Stellar Expert.
-                    const amount = vaultRowAmount(event.amount, "out", asset) ?? `${event.hash.slice(0, 9)}…`;
+                    const amount = (dollarsOnly && event.amount ? vaultDollarRow(valued.figure(event.id), "out", copy("Value unavailable"))
+                      : vaultRowAmount(event.amount, "out", asset)) ?? `${event.hash.slice(0, 9)}…`;
                     // Source .vault-payout: the label and its line on the left, the amount over its date on the right.
                     return <div key={event.id} className={vault.payoutRow} aria-label={t("Payout. Two assigned partner wallets. {amount}.", { amount })}>
                       <div className={vault.payoutHead}>
                         <span><strong>{copy("Pair payout")}</strong><small>{copy("Two assigned partner wallets")}</small></span>
-                        <span className={vault.payoutAmount}><b title={vaultExactAmount(event.amount, asset) ?? undefined}>{amount}</b><small>{dayOf(event)}</small></span>
+                        <span className={vault.payoutAmount}><b title={dollarsOnly ? undefined : vaultExactAmount(event.amount, asset) ?? undefined}>{amount}</b><small>{dayOf(event)}</small></span>
                       </div>
                       {recipients.map((partner, index) => <Link key={partner.wallet} className={vault.payoutPartner} href={`/ngo/${partner.wallet}`}
-                        aria-label={usdc ? t("Partner {n} · {wallet} · {amount}", { n: index + 1, wallet: shortAddress(partner.wallet) ?? "", amount: formatUsdcList(partner.amount) })
+                        aria-label={usdc || dollarsOnly ? t("Partner {n} · {wallet} · {amount}", { n: index + 1, wallet: shortAddress(partner.wallet) ?? "", amount: dollarsOnly ? dollarsOrUnavailable(valued.figure(`${event.id}:${index}`), locale) : formatUsdcList(partner.amount) })
                           : t("Partner {n} · {wallet} · {amount} XLM", { n: index + 1, wallet: shortAddress(partner.wallet) ?? "", amount: formatXlmDisplay(partner.amount) })}>
-                        <em>{copy("Partner")}</em><span>{t("To {wallet}", { wallet: shortAddress(partner.wallet) ?? "" })} · {usdc ? formatUsdcList(partner.amount) : `${formatXlmDisplay(partner.amount)} XLM`}</span>
+                        <em>{copy("Partner")}</em><span>{t("To {wallet}", { wallet: shortAddress(partner.wallet) ?? "" })} · {usdc ? formatUsdcList(partner.amount) : dollarsOnly ? dollarsOrUnavailable(valued.figure(`${event.id}:${index}`), locale) : `${formatXlmDisplay(partner.amount)} XLM`}</span>
                         <RiArrowRightSLine size={16} className={vault.chev} aria-hidden="true" />
                       </Link>)}
                     </div>;
@@ -599,13 +628,15 @@ export default function DisasterControls({
                       const detail = causeFee
                         ? t("1% fee · Stage {n} released to the Vault", { n: (event.stageIndex ?? 0) + 1 })
                         : copy("Direct contribution to the Disaster Vault");
-                      const amount = vaultRowAmount(event.amount, "in", asset) ?? `${event.hash.slice(0, 9)}…`;
-                      // A USDC row is already exact dollars: no market estimate under it.
-                      const estimate = event.amount && !usdc ? formatMarketValue(event.amount, prices, currency) : null;
+                      const amount = (dollarsOnly && event.amount ? vaultDollarRow(valued.figure(event.id), "in", copy("Value unavailable"))
+                        : vaultRowAmount(event.amount, "in", asset)) ?? `${event.hash.slice(0, 9)}…`;
+                      // A USDC row is already exact dollars: no market estimate under it. A dollars-only row is its value at
+                      // its time, never today's estimate.
+                      const estimate = event.amount && !usdc && !dollarsOnly ? formatMarketValue(event.amount, prices, currency) : null;
                       const face = <i className={styles.vaultContributorFace} aria-hidden="true">{contributor
                         ? <AccountAvatar name={contributor.handle} photoUrl={contributor.photoUrl} size={40} alt="" />
                         : causeFee ? <RiHandHeartLine size={18} /> : <RiUser3Line size={18} />}</i>;
-                      const content = <>{face}<span><strong>{donor}</strong><small>{detail}</small></span><b title={vaultExactAmount(event.amount, asset) ?? undefined}>{amount}{estimate ? <small className={vault.rowEstimate}>≈ {estimate}</small> : null}</b></>;
+                      const content = <>{face}<span><strong>{donor}</strong><small>{detail}</small></span><b title={dollarsOnly ? undefined : vaultExactAmount(event.amount, asset) ?? undefined}>{amount}{estimate ? <small className={vault.rowEstimate}>≈ {estimate}</small> : null}</b></>;
                       const causeLink = causeFee ? `/cause/${causeKey}-${event.causeId}` : null;
                       return causeLink
                         ? <Link key={event.id} className={styles.vaultActivityRow} href={causeLink} aria-label={`${donor}. ${detail}. ${amount}.`}>{content}</Link>
@@ -652,7 +683,9 @@ export default function DisasterControls({
             <p className={parts.sheetText}>{copy("Once two assigned partner wallets accept, a guardian can create a release proposal. The contract snapshots 20% of the current pool balance, splits it equally between those wallets, and locks the destinations and amounts into one proposal. Two of the three configured guardians approve; execution waits 20 Stellar ledgers.")}</p>
             <p className={parts.sheetText}>{state.paused ? copy("Payouts are paused.") : copy("Payouts are active.")} {t("Two of three configured guardians approve. Payouts wait {ledgers} ledgers and stay within a {cap}% rolling 24-hour cap.", { ledgers: pool.config.timelock_ledgers, cap: pool.config.cap_bps / 100 })} {usdc
               ? <>{copy("Cause donations include a 1% Vault fee in the entered total; it stays refundable in Cause escrow until an approved stage is released.")} {copy("Amounts are Testnet USDC, shown in dollars (1 USDC = $1). Testnet USDC has no cash value.")}</>
-              : <>{copy("Cause v2 donations include a 1% Vault fee in the entered total; it stays refundable in Cause escrow until an approved stage is released.")} {copy("Any displayed fiat value is a market estimate; Testnet XLM has no cash value.")}</>}</p>
+              : <>{copy("Cause v2 donations include a 1% Vault fee in the entered total; it stays refundable in Cause escrow until an approved stage is released.")} {dollarsOnly
+                ? copy("Amounts are dollar estimates: the pool at today's price, each past movement at its own time. Testnet tokens have no cash value.")
+                : copy("Any displayed fiat value is a market estimate; Testnet XLM has no cash value.")}</>}</p>
             <div className={parts.sheetActions}><button type="button" className={`${parts.button} ${parts.primary}`} onClick={() => setInfoOpen(false)}>{copy("Got it")}</button></div>
           </VaultSheet>
         </div>

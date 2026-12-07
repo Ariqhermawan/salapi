@@ -12,6 +12,8 @@ import { PREVIEW_WALLET } from "../lib/local-preview.ts";
 import * as arisanSchedule from "../lib/arisan-schedule.ts";
 import * as memberIdentity from "../lib/arisan-member-identity.ts";
 import { arisanAvailability } from "../lib/arisan-availability.ts";
+import * as xlmDollars from "../lib/xlm-dollars.ts";
+import type { MarketPriceResult } from "../lib/market-prices.ts";
 
 const now = 1_800_000_000;
 const room = (overrides: Record<string, unknown> = {}) => ({ ready: true, id: 1, viewer: PREVIEW_WALLET.address, viewerIdentity: "personal", name: "QA room", host: PREVIEW_WALLET.address, hostLabel: "You", cadence: "Weekly", cadenceSecs: 60, memberTarget: 3, memberCount: 3, sharePesos: 100, shareStroops: "10000000", depositStroops: "30000000", potPesos: 300, status: "Active", round: 1, drawPhase: "Reveal", firstKocok: now - 60, joinDeadline: now - 90, commitAt: now - 30, revealAt: now + 10, nextActionAt: now + 10, commitCount: 3, revealCount: 0, eligibleCount: 3, seats: [{ addr: PREVIEW_WALLET.address, label: "You", isYou: true, won: false, committed: true, revealed: false }], winners: [], isHost: true, isMember: true, canUseDemoFriends: false, canCommit: false, canReveal: true, canFinalize: false, ...overrides });
@@ -31,7 +33,7 @@ const source = ts.transpileModule(readFileSync(new URL("../components/screens/Ar
 
 // Actual component lifecycle and handlers with deferred read/action boundaries.
 // These tests cannot sign, reach RPC, or submit Testnet transactions.
-function setup() {
+function setup(display: { dollarsOnly?: boolean; prices?: MarketPriceResult } = {}) {
   const cells: unknown[] = [];
   const effects = new Map<number, Effect>();
   const scheduled = new Map<number, Effect>();
@@ -93,6 +95,9 @@ function setup() {
       } });
       if (name.endsWith(".module.css")) return { __esModule: true, default: {} };
       if (name === "@/lib/arisan-availability") return arisanAvailability(true);
+      if (name === "@/components/XlmDisplayProvider") return { useXlmDollarsOnly: () => display.dollarsOnly === true };
+      if (name === "@/components/MarketPricesProvider") return { useMarketPrices: () => ({ prices: display.prices ?? { status: "unavailable", source: "CoinGecko", reason: "provider-unavailable" } }) };
+      if (name === "@/lib/xlm-dollars") return xlmDollars;
       throw Error(`Unexpected room dependency ${name}`);
     },
   });
@@ -122,7 +127,13 @@ function setup() {
     acknowledge(value: boolean) { const checkbox = nodes(render()).find(node => node.type === "input" && node.props.type === "checkbox"); assert.ok(checkbox); (checkbox.props.onChange as (event: unknown) => void)({ target: { checked: value } }); },
   };
 }
-async function loaded(value = room()) { const ui = setup(); ui.reads[0].resolve(value); await flush(); ui.html(); return ui; }
+async function loaded(value = room(), display: Parameters<typeof setup>[0] = {}) { const ui = setup(display); ui.reads[0].resolve(value); await flush(); ui.html(); return ui; }
+/** A fresh CoinGecko quote of $0.50 per XLM (and per local currency unit), for the dollars-only room. */
+function quote(): MarketPriceResult {
+  const at = Math.floor(Date.now() / 1000);
+  const prices = { usd: 0.5, php: 0.5, idr: 0.5, vnd: 0.5 };
+  return { status: "fresh", source: "CoinGecko", fetchedAt: at, assets: { xlm: { prices, updatedAt: at }, usdc: { prices: { usd: 1, php: 1, idr: 1, vnd: 1 }, updatedAt: at } } } as unknown as MarketPriceResult;
+}
 
 test("late reveal error refreshes the authoritative phase, shows payout guidance, and never resubmits", async () => {
   const ui = await loaded(); ui.click(arisanRoomCopy("en").completeEntry);
@@ -242,4 +253,28 @@ test("Create room follows the source: translated, Every 2 weeks, one maps hint, 
   assert.doesNotMatch(raw, /PoweredByStellar/);
   assert.match(css, /\.header \{\s*\/\*|\.header \{\s*position: sticky;/);
   assert.match(css, /\.intro h2 \{[^}]*font-size: 24px/);
+});
+
+test("a viewer whose money is USDC sees the room's deposits in dollars, never XLM (owner decision, 7 Dec 2026)", async () => {
+  const seats = [{ ...room().seats[0], fundedStroops: "30000000" }];
+  const ui = await loaded(room({ status: "Dissolved", drawPhase: null, canReveal: false, seats }), { dollarsOnly: true, prices: quote() });
+  const html = ui.html();
+  assert.doesNotMatch(html, /XLM/);
+  // 3 XLM held at $0.50 is the "≈" market estimate of a current deposit; the share and deposit terms read the same way.
+  assert.match(html, /≈ \$1\.50/);
+  assert.match(html, /3 × ≈ \$0\.50 = ≈ \$1\.50 per member/);
+  assert.match(html, /Testnet tokens have no real monetary value/);
+  // Without a quote the figure says so, and still never falls back to XLM.
+  const noQuote = await loaded(room({ status: "Dissolved", drawPhase: null, canReveal: false, seats }), { dollarsOnly: true });
+  assert.doesNotMatch(noQuote.html(), /XLM/);
+  assert.match(noQuote.html(), /Value unavailable/);
+});
+
+test("a viewer still on XLM keeps the room's exact XLM figures", async () => {
+  const seats = [{ ...room().seats[0], fundedStroops: "30000000" }];
+  const html = (await loaded(room({ status: "Dissolved", drawPhase: null, canReveal: false, seats }), { prices: quote() })).html();
+  assert.match(html, /3\.0000000 XLM/);
+  assert.match(html, /3 × 1\.0000000 Testnet XLM = 3\.0000000 Testnet XLM per member/);
+  assert.match(html, /Testnet XLM has no real monetary value/);
+  assert.doesNotMatch(html, /≈|Value unavailable/);
 });

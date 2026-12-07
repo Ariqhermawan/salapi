@@ -14,6 +14,9 @@ import { tipRelativeDate } from "@/lib/i18n/organizer-tip";
 import { parseOrganizerTipsPage, takeOrganizerTip, tipAmountText, tipTotalText, withJustTipped, type OrganizerTipRow, type OrganizerTipsPage } from "@/lib/organizer-tip";
 import { usePublicAccountPhotos } from "@/lib/ui/usePublicAccountPhotos";
 import { sessionOwnerId } from "@/lib/ui/session-owner";
+import { useLegacyXlmDollars } from "@/lib/ui/useLegacyXlmDollars";
+import { useXlmValuesAtTime } from "@/lib/ui/useXlmValuesAtTime";
+import { dollarsOrUnavailable } from "@/lib/xlm-dollars";
 import styles from "./OrganizerTipsSection.module.css";
 
 type Loaded = Extract<OrganizerTipsPage, { ok: true }>;
@@ -35,6 +38,13 @@ export default function OrganizerTipsSection({ wallet, handle, onAvailability }:
   const [loadingMore, setLoadingMore] = useState(false);
   const [moreError, setMoreError] = useState(false);
   const photos = usePublicAccountPhotos(page && page !== "hidden" ? page.tips.map(tip => tip.tipper?.wallet ?? null) : []);
+  // A viewer whose money is USDC (owner decision, 7 Dec 2026): an earlier XLM tip reads its dollars at its own time
+  // ([C16]) or "Value unavailable", and the XLM part of the total today's "≈" estimate; never XLM. USDC tips are exact.
+  const xlm = useLegacyXlmDollars();
+  const atTime = useXlmValuesAtTime(xlm.dollarsOnly && page && page !== "hidden" ? page.tips.filter(tip => tip.asset === "XLM")
+    .map(tip => ({ key: tip.id, stroops: tip.amountUnits, at: tip.confirmedAt })) : [], xlm.dollarsOnly);
+  const totalText = (totals: Loaded["totals"]) => !xlm.dollarsOnly || totals.xlmStroops === "0" ? tipTotalText(totals)
+    : [totals.usdcUnits !== "0" ? tipTotalText({ ...totals, xlmStroops: "0" }) : null, xlm.now(totals.xlmStroops)].filter(Boolean).join(" + ");
 
   useEffect(() => {
     let active = true;
@@ -70,7 +80,7 @@ export default function OrganizerTipsSection({ wallet, handle, onAvailability }:
     <div className={styles.card}>
       {page === null ? <SkeletonRows label={c("Loading tips…")} rows={2} /> : <>
         <dl className={styles.totals}>
-          <div><dt>{c("Total tips")}</dt><dd data-testid="organizer-tips-total">{tipTotalText(page.totals)}</dd></div>
+          <div><dt>{c("Total tips")}</dt><dd data-testid="organizer-tips-total">{totalText(page.totals)}</dd></div>
           <div><dt>{c("Tips received")}</dt><dd data-testid="organizer-tips-count">{c(count === 1 ? "1 tip" : "{count} tips", { count: count.toLocaleString("en-US") })}</dd></div>
         </dl>
         <p className={styles.note}>{c("Tips go straight to @{handle}’s own wallet, not to a cause. Every tip is on Stellar Testnet.", { handle })}</p>
@@ -83,7 +93,7 @@ export default function OrganizerTipsSection({ wallet, handle, onAvailability }:
               <strong>{tip.tipper ? `@${tip.tipper.username}` : c("Anonymous")}</strong>
               <time dateTime={tip.confirmedAt}>{tipRelativeDate(tip.confirmedAt, locale)}</time>
             </span>
-            <span className={styles.amount}>{tipAmountText(tip)}</span>
+            <span className={styles.amount}>{xlm.dollarsOnly && tip.asset === "XLM" ? dollarsOrUnavailable(atTime.figure(tip.id), locale) : tipAmountText(tip)}</span>
           </li>)}
         </ol> : <div className={styles.empty}><strong>{c("No tips yet")}</strong><p>{c("Be the first to thank @{handle} with a tip.", { handle })}</p></div>}
         {page.nextCursor ? <button type="button" className={styles.more} disabled={loadingMore} aria-busy={loadingMore || undefined}

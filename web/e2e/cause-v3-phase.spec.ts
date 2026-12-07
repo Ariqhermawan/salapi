@@ -83,7 +83,7 @@ test("phase `default` (harness cookie): a Cause v2 gift is refused with the arch
   await page.goto("/donate/v2-90001");
   await expect(page.getByTestId("cause-v2-donate-archived")).toBeVisible();
   await expect(page.getByRole("heading", { name: "This cause is archived" })).toBeVisible();
-  await expect(page.getByText("It ran on Testnet XLM. New gifts go to current causes.")).toBeVisible();
+  await expect(page.getByText("It ran on an earlier Testnet contract. New gifts go to current causes.")).toBeVisible();
   await expect(page.getByTestId("cause-v2-donation-amount")).toHaveCount(0);
   await page.goto("/donate/v3-90001");
   await expect(page.getByTestId("cause-v2-donate-archived")).toHaveCount(0);

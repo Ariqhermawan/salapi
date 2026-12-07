@@ -14,6 +14,9 @@ import { useMarketPrices } from "@/components/MarketPricesProvider";
 import { activityStroopsToXlm } from "@/lib/wallet-activity";
 import { estimateUsdc, validateMarketPrices } from "@/lib/market-prices";
 import { formatIllustrativeUsd } from "@/lib/money";
+import { useXlmDollarsOnly } from "@/components/XlmDisplayProvider";
+import { useXlmValuesAtTime } from "@/lib/ui/useXlmValuesAtTime";
+import { dollarsOrUnavailable } from "@/lib/xlm-dollars";
 import type { CampaignDonorCode, CampaignDonorEntry, CampaignDonorFeedResult } from "@/lib/campaign-donor";
 import styles from "./CampaignDonorActivity.module.css";
 
@@ -36,6 +39,13 @@ const TIMELINE_COPY = {
   tl: { title: "Aktibidad ng donor", about: "Kumpirmadong donasyon sa app · Testnet", donated: "Nag-donate", details: "Mga detalye", hidden: "Nakatago ang pagkakakilanlan", note: "Testnet XLM · Mga pagtataya lang ang halaga ng pera." },
   vi: { title: "Hoạt động nhà tài trợ", about: "Quyên góp trong ứng dụng đã xác nhận · Testnet", donated: "Đã quyên góp", details: "Chi tiết", hidden: "Danh tính được ẩn", note: "Testnet XLM · Giá trị tiền tệ chỉ là ước tính." },
 } as const;
+/** A viewer whose money is USDC (owner decision, 7 Dec 2026): each gift reads its dollars at its own time, never XLM. */
+const DOLLARS_NOTE = {
+  en: "Testnet · Each donation shows its dollar value at the time it was made.",
+  id: "Testnet · Setiap donasi menampilkan nilai dolarnya pada saat donasi dibuat.",
+  tl: "Testnet · Ipinapakita ng bawat donasyon ang halaga nito sa dolyar noong ginawa ito.",
+  vi: "Testnet · Mỗi khoản quyên góp hiển thị giá trị bằng đô la tại thời điểm thực hiện.",
+} as const;
 type FeedState = { scope: string; entries: CampaignDonorEntry[]; cursor: string | null; error: CampaignDonorCode | null; loaded: boolean; loadingMore: boolean };
 
 function DonorPhoto({ src, initial }: { src: string | null; initial: string }) {
@@ -53,6 +63,10 @@ export default function CampaignDonorActivity({ campaignId, refreshKey = "" }: {
   const current = state?.scope === scope ? state : null;
   const activeScope = useRef<string | null>(null), moreLock = useRef(false);
   const loading = current === null;
+  // A viewer whose money is USDC sees each gift in its dollars at its own time ([C16]) or "Value unavailable"; never its
+  // XLM, and never today's quote for a past gift. A viewer on XLM reads exactly as before, and nothing is valued.
+  const dollarsOnly = useXlmDollarsOnly();
+  const atTime = useXlmValuesAtTime((current?.entries ?? []).map(item => ({ key: item.id, stroops: item.amountStroops, at: item.createdAt })), dollarsOnly);
 
   useEffect(() => {
     let alive = true;
@@ -114,13 +128,14 @@ export default function CampaignDonorActivity({ campaignId, refreshKey = "" }: {
           : <DonorPhoto key={`${item.id}:${item.donor?.photoUrl ?? "initial"}`} src={item.donor?.photoUrl ?? null} initial={name.replace(/^@/, "")[0].toUpperCase()} />}
         <div className={styles.body}><div className={styles.identity}><strong>{name}</strong><span className={styles.timeSeparator} aria-hidden="true">·</span>
           <time dateTime={item.createdAt} title={dateFormatter.format(new Date(item.createdAt))}>{timeFormatter.format(new Date(item.createdAt))}</time></div>
-          <p className={styles.donation}>{timelineCopy.donated} <span className={styles.amount}>{activityStroopsToXlm(item.amountStroops)} XLM</span> <span className={styles.estimate}>≈ {formatIllustrativeUsd(item.amountStroops)}</span></p>
+          {dollarsOnly ? <p className={styles.donation}>{timelineCopy.donated} <span className={styles.amount}>{dollarsOrUnavailable(atTime.figure(item.id), locale)}</span></p>
+            : <p className={styles.donation}>{timelineCopy.donated} <span className={styles.amount}>{activityStroopsToXlm(item.amountStroops)} XLM</span> <span className={styles.estimate}>≈ {formatIllustrativeUsd(item.amountStroops)}</span></p>}
           {item.comment ? <p className={styles.comment}>{item.comment}</p> : null}
           {item.anonymous ? <div className={styles.anonymousFooter}><span className={styles.confirmation}><CheckCircle size={17} weight="fill" aria-hidden="true" />{copy.badge}</span><span className={styles.identityHidden}>{timelineCopy.hidden}</span></div>
             : <details className={styles.details}>
               <summary aria-label={timelineCopy.details}><span className={styles.confirmation}><CheckCircle size={17} weight="fill" aria-hidden="true" />{copy.badge}</span><span className={styles.detailsAction}>{timelineCopy.details}<CaretRight size={16} weight="bold" aria-hidden="true" /></span></summary>
               <div className={styles.detailsContent}>
-                <p className={styles.marketReference}>{usdcText !== undefined ? <>{marketCopy.reference}: ≈ {usdcText} USDC</> : marketCopy.unavailable}{quote.status === "stale" ? <span className={styles.stale}> · {marketCopy.stale}</span> : null}</p>
+                {dollarsOnly ? null : <p className={styles.marketReference}>{usdcText !== undefined ? <>{marketCopy.reference}: ≈ {usdcText} USDC</> : marketCopy.unavailable}{quote.status === "stale" ? <span className={styles.stale}> · {marketCopy.stale}</span> : null}</p>}
                 {item.donor ? <details className={styles.address}>
                   <summary aria-label={`${marketCopy.fullWallet}: ${item.donor.address.slice(0, 6)}…${item.donor.address.slice(-6)}`}><span>{copy.wallet}</span> <code>{item.donor.address.slice(0, 6)}…{item.donor.address.slice(-6)}</code></summary>
                   <code className={styles.fullAddress}>{item.donor.address}</code>
@@ -136,7 +151,7 @@ export default function CampaignDonorActivity({ campaignId, refreshKey = "" }: {
       <button type="button" onClick={() => current.entries.length && current.cursor ? void older() : setRefresh(value => value + 1)}>{copy.retry}</button></div> : null}
     {current?.cursor && current.entries.length < MAX_VISIBLE && !current.error ? <button type="button" className={styles.more} disabled={current.loadingMore} onClick={() => void older()}>{current.loadingMore ? copy.loading : copy.more}</button> : null}
     {current && current.entries.length >= MAX_VISIBLE ? <p className={styles.status}>{copy.limit}</p> : null}
-    {current?.entries.length ? <p className={styles.marketNote}>{timelineCopy.note}</p> : null}
-    <details className={styles.privacy}><summary>{copy.privacy}</summary><p>{copy.privacyNote}</p><p>{copy.about}</p><p>{marketCopy.note}</p></details>
+    {current?.entries.length ? <p className={styles.marketNote}>{dollarsOnly ? DOLLARS_NOTE[locale] : timelineCopy.note}</p> : null}
+    <details className={styles.privacy}><summary>{copy.privacy}</summary><p>{copy.privacyNote}</p><p>{copy.about}</p>{dollarsOnly ? null : <p>{marketCopy.note}</p>}</details>
   </section>;
 }

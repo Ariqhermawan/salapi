@@ -25,6 +25,9 @@ import {
   arisanCloseStalledV42,
 } from "@/app/actions";
 import { useT } from "@/components/I18nProvider";
+import { useXlmDollarsOnly } from "@/components/XlmDisplayProvider";
+import { useMarketPrices } from "@/components/MarketPricesProvider";
+import { VALUE_UNAVAILABLE, xlmNowFigure } from "@/lib/xlm-dollars";
 import {
   T,
   Ico,
@@ -330,6 +333,11 @@ function DrawTableV42({
 export default function ArisanRoomScreen({ roomId, contractId, previewScenario, locationSetupPending = false }: { roomId: number; contractId?: string; previewScenario?: PreviewScenario; locationSetupPending?: boolean }) {
   const submission = useUnresolvedSubmission("arisan:rooms");
   const { t, currency, locale } = useT();
+  // Owner decision (7 Dec 2026): a viewer whose money is USDC sees no XLM amount here. A deposit the room holds reads as
+  // its "≈" market estimate, or "Value unavailable"; for a viewer on XLM every figure reads exactly as before.
+  const dollarsOnly = useXlmDollarsOnly();
+  const { prices } = useMarketPrices();
+  const held = (stroops: string) => xlmNowFigure(stroops, prices, currency) ?? VALUE_UNAVAILABLE[locale];
   const roomCopy = arisanRoomCopy(locale);
   const copy = arisanCopy(locale);
   const [confirmCancel, setConfirmCancel] = useState(false);
@@ -758,7 +766,7 @@ export default function ArisanRoomScreen({ roomId, contractId, previewScenario, 
           <p className={styles.stageEyebrow}>Round {v42.heldRound} of {st.memberTarget}</p>
           <div className={styles.winner}>
             <ArisanMemberAvatar address={v42.heldWinner!} identity={identities.get(v42.heldWinner!)} size={44} />
-            <span><strong>{v42.heldWinner === st.viewer ? "You won this round" : `${memberName(v42.heldWinner!, "Winner")} won this round`}</strong><small>{formatLocal(st.potPesos, currency)} · Testnet XLM</small></span>
+            <span><strong>{v42.heldWinner === st.viewer ? "You won this round" : `${memberName(v42.heldWinner!, "Winner")} won this round`}</strong><small>{formatLocal(st.potPesos, currency)}{dollarsOnly ? " · Testnet" : " · Testnet XLM"}</small></span>
             <Chip kind="neutral">Held</Chip>
           </div>
           {v42.canRelease ? <div className={styles.v42Actions}><Btn kind="primary" onClick={() => run(() => arisanReleaseFundV42(st.id, st.contractId), "Fund release confirmed.")} disabled={pending} loading={pending}>Release fund</Btn></div> : null}
@@ -769,7 +777,7 @@ export default function ArisanRoomScreen({ roomId, contractId, previewScenario, 
           <p className={styles.stageEyebrow}>Round {v42.heldRound} of {st.memberTarget}</p>
           <div className={styles.winner}>
             <ArisanMemberAvatar address={v42.heldWinner!} identity={identities.get(v42.heldWinner!)} size={44} />
-            <span><strong>{v42.heldWinner === st.viewer ? "You won this round" : `${memberName(v42.heldWinner!, "Winner")} won this round`}</strong><small>{formatLocal(st.potPesos, currency)} · Testnet XLM</small></span>
+            <span><strong>{v42.heldWinner === st.viewer ? "You won this round" : `${memberName(v42.heldWinner!, "Winner")} won this round`}</strong><small>{formatLocal(st.potPesos, currency)}{dollarsOnly ? " · Testnet" : " · Testnet XLM"}</small></span>
             <Chip kind="success">Released</Chip>
           </div>
           <p className={styles.stageFoot}>Next draw: {dateTime(v42.drawAt)}.</p>
@@ -826,7 +834,7 @@ export default function ArisanRoomScreen({ roomId, contractId, previewScenario, 
       <section className={styles.members} aria-label="All room members">
         <header className={styles.sectionHeader}><h2>Members <span>({st.memberCount}/{st.memberTarget})</span></h2><span>{memberSummary}</span></header>
         <div>{st.seats.map(seat => <div className={styles.memberRow} data-testid="arisan-member-row" key={seat.addr}><div className={styles.memberPerson}><ArisanMemberAvatar address={seat.addr} identity={identities.get(seat.addr)} previewLabel={isLocalPreview ? seat.label : undefined} size={30} /><ArisanMemberIdentity address={seat.addr} identity={identities.get(seat.addr)} previewLabel={isLocalPreview ? seat.label : undefined}>{seat.isYou ? <span>{isLocalPreview ? roomCopy.localYou : viewerIdentity === "demo" ? roomCopy.demoYou : t("arisan.you")}</span> : null}{seat.addr === st.host || v42?.signers.includes(seat.addr) ? <small className={styles.memberRole}>{[seat.addr === st.host ? (v42?.masterAway ? copy("Room Master · away") : copy("Room Master")) : "", v42?.signers.includes(seat.addr) && drawDay ? copy("Signed the draw") : ""].filter(Boolean).join(" · ")}</small> : null}</ArisanMemberIdentity></div>
-          <div className={styles.memberDeposit} data-testid="arisan-member-deposit" data-stroops={seat.fundedStroops ?? undefined}><span>{st.status === "Dissolved" ? roomCopy.depositAfterRefund : roomCopy.deposited}</span>{seat.fundedStroops !== null && seat.fundedStroops !== undefined ? <><strong>{formatLocal(Number(seat.fundedStroops) / Number(st.shareStroops) * st.sharePesos,currency)}</strong><small>{formatXlm(seat.fundedStroops)} XLM</small></> : <strong>{roomCopy.depositUnavailable}</strong>}</div>
+          <div className={styles.memberDeposit} data-testid="arisan-member-deposit" data-stroops={seat.fundedStroops ?? undefined}><span>{st.status === "Dissolved" ? roomCopy.depositAfterRefund : roomCopy.deposited}</span>{seat.fundedStroops !== null && seat.fundedStroops !== undefined ? <><strong>{formatLocal(Number(seat.fundedStroops) / Number(st.shareStroops) * st.sharePesos,currency)}</strong>{dollarsOnly ? <small>{held(seat.fundedStroops)}</small> : <small>{formatXlm(seat.fundedStroops)} XLM</small>}</> : <strong>{roomCopy.depositUnavailable}</strong>}</div>
           {seat.won ? <Chip kind="success" size="sm" leading={Ico.check({ size:11,c:T.moneyIn })}>{roomCopy.paidStatus}</Chip>
             : seat.revealed ? <Chip kind="success" size="sm" leading={Ico.check({ size:11,c:T.moneyIn })}>{roomCopy.readyStatus}</Chip>
             : seat.committed ? <Chip kind="action" size="sm">{roomCopy.enteredStatus}</Chip>
@@ -835,7 +843,7 @@ export default function ArisanRoomScreen({ roomId, contractId, previewScenario, 
         <p className={styles.depositNote}>{st.status === "Dissolved" ? roomCopy.refundedDepositNote : roomCopy.depositHistory}</p>
       </section>
 
-      {viewerSeat ? <section className={styles.yourDeposit} aria-label="Your deposit"><span>{copy("Your deposit")}</span><strong>{formatLocal(st.sharePesos * st.memberTarget,currency)}</strong><small>{formatXlm(st.depositStroops)} Testnet XLM</small></section> : null}
+      {viewerSeat ? <section className={styles.yourDeposit} aria-label="Your deposit"><span>{copy("Your deposit")}</span><strong>{formatLocal(st.sharePesos * st.memberTarget,currency)}</strong>{dollarsOnly ? <small>{held(st.depositStroops)}</small> : <small>{formatXlm(st.depositStroops)} Testnet XLM</small>}</section> : null}
 
       <div className={styles.roomTabs} role="tablist" aria-label="Room details">
         <button type="button" role="tab" aria-selected={roomTab === "schedule"} onClick={() => setRoomTab("schedule")}>Schedule</button>
@@ -864,7 +872,8 @@ export default function ArisanRoomScreen({ roomId, contractId, previewScenario, 
       <details className={styles.rules}>
         <summary>How this room works<span>Read terms</span></summary>
         <div>
-          <p><strong>Upfront funding:</strong> {st.memberTarget} × {formatXlm(st.shareStroops)} Testnet XLM = {formatXlm(st.depositStroops)} Testnet XLM per member before the first draw. Share per round and upfront deposit are different amounts.</p>
+          {dollarsOnly ? <p><strong>Upfront funding:</strong> {`${st.memberTarget} × ${held(st.shareStroops)} = ${held(st.depositStroops)}`} per member before the first draw. Share per round and upfront deposit are different amounts.</p>
+            : <p><strong>Upfront funding:</strong> {st.memberTarget} × {formatXlm(st.shareStroops)} Testnet XLM = {formatXlm(st.depositStroops)} Testnet XLM per member before the first draw. Share per round and upfront deposit are different amounts.</p>}
           <p>Illustrative display only: share {formatLocal(st.sharePesos,currency)}; upfront deposit {formatLocal(st.sharePesos*st.memberTarget,currency)}.</p>
           <p><strong>First draw:</strong> {st.timeZone ? formatArisanScheduleTime(st.firstKocok, st.timeZone, timeLocale) : dateTime(st.firstKocok)}. <strong>Join deadline:</strong> {st.timeZone ? formatArisanScheduleTime(st.joinDeadline, st.timeZone, timeLocale) : dateTime(st.joinDeadline)}.</p>
           <p><strong>Later rounds:</strong> {scheduleLabel}. {st.timeZone ? `Timezone: ${st.timeZone}.` : isLocalPreview ? "Local example timing." : "This older room uses its original Testnet cadence."}</p>
@@ -875,7 +884,7 @@ export default function ArisanRoomScreen({ roomId, contractId, previewScenario, 
             : <p>The room opener can change the schedule until the room starts.</p>
             : null}
           <p>Payout order comes from the commit and reveal process after the host starts the room. Only members who have not received a payout are eligible for a later draw.</p>
-          <p>{isLocalPreview ? roomCopy.localRandomNote : roomCopy.protocolNote} Testnet XLM has no real monetary value.</p>
+          <p>{isLocalPreview ? roomCopy.localRandomNote : roomCopy.protocolNote}{dollarsOnly ? " Testnet tokens have no real monetary value." : " Testnet XLM has no real monetary value."}</p>
         </div>
       </details>
       {!isLocalPreview && st.contractId && /^C[A-Z2-7]{55}$/.test(st.contractId) ? <div id="arisan-gathering"><ArisanGatheringPanel key={`upfront:${st.contractId}:${st.id}`} kind="upfront" contractId={st.contractId} roomId={st.id} watchVersion={`${st.status}:${st.round}:${st.drawPhase}:${st.memberCount}:${st.commitCount}:${st.revealCount}`} /></div> : null}
@@ -883,7 +892,7 @@ export default function ArisanRoomScreen({ roomId, contractId, previewScenario, 
     </div>
     {/* Source confirmation (Vaults35): cancelling closes the room and returns every deposit. */}
     <VaultSheet open={confirmCancel} onClose={() => { if (!pending) setConfirmCancel(false); }} title={copy("Cancel this room?")}>
-      <p className={parity.sheetText}>{copy("{name} closes and its code stops working. Your {deposit} deposit goes back to your Salapi balance.").replace("{name}", st.name).replace("{deposit}", `${formatXlm(st.depositStroops)} Testnet XLM`)}</p>
+      <p className={parity.sheetText}>{copy("{name} closes and its code stops working. Your {deposit} deposit goes back to your Salapi balance.").replace("{name}", st.name).replace("{deposit}", dollarsOnly ? held(st.depositStroops) : `${formatXlm(st.depositStroops)} Testnet XLM`)}</p>
       <div className={parity.sheetActions}>
         <button type="button" className={parity.dangerButton} disabled={pending} aria-busy={pending || undefined} onClick={() => { setConfirmCancel(false); run(() => arisanCancel(st.id, st.contractId), t("arisan.room.cancelledOk"), "cancel"); }}>{pending ? copy("Cancelling…") : copy("Cancel room")}</button>
         <Btn kind="secondary" disabled={pending} onClick={() => setConfirmCancel(false)}>{copy("Keep room")}</Btn>
@@ -891,7 +900,7 @@ export default function ArisanRoomScreen({ roomId, contractId, previewScenario, 
     </VaultSheet>
     {/* Leaving is a Testnet transaction too: confirm it the same way, before anything is sent. */}
     <VaultSheet open={confirmLeave} onClose={() => { if (!pending) setConfirmLeave(false); }} title={copy("Leave this room?")}>
-      <p className={parity.sheetText}>{copy("You leave {name}, and your {deposit} deposit goes back to your Salapi balance. You can join again with the code while the room is open.").replace("{name}", st.name).replace("{deposit}", `${formatXlm(st.depositStroops)} Testnet XLM`)}</p>
+      <p className={parity.sheetText}>{copy("You leave {name}, and your {deposit} deposit goes back to your Salapi balance. You can join again with the code while the room is open.").replace("{name}", st.name).replace("{deposit}", dollarsOnly ? held(st.depositStroops) : `${formatXlm(st.depositStroops)} Testnet XLM`)}</p>
       <div className={parity.sheetActions}>
         <button type="button" className={parity.dangerButton} disabled={pending} aria-busy={pending || undefined} onClick={() => { setConfirmLeave(false); run(() => arisanLeave(st.id, st.contractId), t("arisan.room.leftOk"), "leave"); }}>{pending ? copy("Leaving…") : copy("Leave room")}</button>
         <Btn kind="secondary" disabled={pending} onClick={() => setConfirmLeave(false)}>{copy("Stay in room")}</Btn>

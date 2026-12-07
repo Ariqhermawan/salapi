@@ -11,6 +11,8 @@ import { useExitFlow } from "@/lib/ui/useExitFlow";
 import { FLOW_EXITS } from "@/lib/flow-exit";
 import { useT } from "@/components/I18nProvider";
 import { useMarketPrices } from "@/components/MarketPricesProvider";
+import { useXlmDollarsOnly } from "@/components/XlmDisplayProvider";
+import { VALUE_UNAVAILABLE } from "@/lib/xlm-dollars";
 import { estimateUsdc } from "@/lib/market-prices";
 import { formatStroops } from "@/lib/format-stroops";
 import { formatUsdCents } from "@/lib/ui/cause-amounts";
@@ -91,16 +93,22 @@ function labelFor(campaign: CauseV1Campaign | CauseV2Campaign) {
   return campaign.unlisted ? "Hidden from search" as const : "Live" as const;
 }
 
-/** A stroop amount USD first (market estimate), with the exact XLM under it. */
-function usdFirst(stroops: string, prices: Parameters<typeof estimateUsdc>[1]) {
+/** A stroop amount USD first (market estimate), with the exact XLM under it. `unavailable` (the "Value unavailable" copy)
+ *  is passed for a viewer whose money is USDC (owner decision, 7 Dec 2026): the estimate alone, or that copy without a
+ *  quote, never the XLM. */
+function usdFirst(stroops: string, prices: Parameters<typeof estimateUsdc>[1], unavailable: string | null = null) {
   const usd = estimateUsdc(stroops, prices);
+  if (unavailable !== null) return usd === null ? { primary: unavailable, secondary: null, known: false }
+    : { primary: `≈ ${formatUsdCents(Math.round(usd * 100))}`, secondary: null, known: true };
   const exact = `${formatStroops(stroops)} XLM`;
-  return usd === null ? { primary: exact, secondary: null } : { primary: `≈ ${formatUsdCents(Math.round(usd * 100))}`, secondary: exact };
+  return usd === null ? { primary: exact, secondary: null, known: true } : { primary: `≈ ${formatUsdCents(Math.round(usd * 100))}`, secondary: exact, known: true };
 }
 
 function ManageCard({ campaign, onShare, onBack, c, goalCents }: { campaign: CauseV1Campaign; onShare: () => void; onBack: () => void; c: CauseOrganizerCopy; goalCents: number | null }) {
   const router = useRouter();
   const { prices } = useMarketPrices();
+  const { locale } = useT();
+  const unavailable = useXlmDollarsOnly() ? VALUE_UNAVAILABLE[locale] : null;
   const [now, setNow] = useState(() => Date.now());
   const editLeft = campaign.state === "Funding" ? Math.max(0, Number(BigInt(campaign.createdAt) * 1000n + BigInt(EDIT_WINDOW_MS)) - now) : 0;
   const editing = editLeft > 0;
@@ -114,7 +122,7 @@ function ManageCard({ campaign, onShare, onBack, c, goalCents }: { campaign: Cau
     : c("Closed 15 minutes after launch");
   const alias = `v1-${campaign.id}`;
   const percent = causeV1ProgressPercent(campaign.netTotal, campaign.goal);
-  const raised = usdFirst(campaign.netTotal, prices);
+  const raised = usdFirst(campaign.netTotal, prices, unavailable);
   const rows = [
     { title: c("Edit cause"), sub: campaign.config.recurring
       ? c("You can edit the title, story and photos for 15 minutes after you launch your cause.")
@@ -130,10 +138,10 @@ function ManageCard({ campaign, onShare, onBack, c, goalCents }: { campaign: Cau
     <section className={hub.card}>
       <h2 className={`${hub.hubTitle} sl-cause-title`}>{campaign.title}</h2>
       <p className={hub.standing}>{c(labelFor(campaign))}</p>
-      <div className={hub.goalLine}><span>{c("Goal")}</span><span>{goalCents !== null ? `${formatUsdCents(goalCents).slice(1)} USDC` : `${formatStroops(campaign.goal)} XLM`}</span></div>
+      <div className={hub.goalLine}><span>{c("Goal")}</span><span>{goalCents !== null ? `${formatUsdCents(goalCents).slice(1)} USDC` : unavailable !== null ? usdFirst(campaign.goal, prices, unavailable).primary : `${formatStroops(campaign.goal)} XLM`}</span></div>
       <div className={hub.progress} role="img" aria-label={c("{percent} of goal", { percent: `${percent.toFixed(2)}%` })}><span style={{ width: `${percent}%` }} /></div>
       <p className={hub.progressLabel}>{BigInt(campaign.netTotal) === 0n ? c("0 USDC raised · No donors yet")
-        : c("{percent} of goal · {raised} raised", { percent: `${percent.toFixed(2)}%`, raised: raised.primary })}</p>
+        : raised.known ? c("{percent} of goal · {raised} raised", { percent: `${percent.toFixed(2)}%`, raised: raised.primary }) : raised.primary}</p>
       {BigInt(campaign.netTotal) > 0n && raised.secondary && <p className={hub.exactLine}>{c("{amount} raised", { amount: raised.secondary })}</p>}
     </section>
     <div className={hub.shareSlot}><button type="button" className={hub.primaryButton} onClick={onShare}>{c("Share")}</button></div>
@@ -154,6 +162,10 @@ export default function CauseV1ManageScreen({ mode = "list", id = "", section = 
   const c = useMemo(() => causeOrganizerCopy(locale), [locale]);
   const known = (text: string) => causeOrganizerText(locale, text);
   const { prices } = useMarketPrices();
+  // A viewer whose money is USDC sees an XLM cause's figures as the "≈" estimate or "Value unavailable", never XLM.
+  const dollarsOnly = useXlmDollarsOnly();
+  const unavailable = dollarsOnly ? VALUE_UNAVAILABLE[locale] : null;
+  const xlmFigure = (stroops: string) => usdFirst(stroops, prices, unavailable).primary;
   const [toastNode, toast] = useCauseToast();
   const listMode = mode === "list";
   const back = useGoBack(listMode ? "/you" : mode === "hub" ? "/manage"
@@ -444,12 +456,12 @@ export default function CauseV1ManageScreen({ mode = "list", id = "", section = 
         <section className={hub.navRows} aria-label={c("Your causes")}>
           {ownedRows.map(({ source, campaign }) => {
             // A USDC cause's total is exact dollars, never an XLM estimate.
-            const raised = source === "v3" ? { primary: `${formatUsdcList(campaign.netTotal).replace("$", "")} USDC`, secondary: null } : usdFirst(campaign.netTotal, prices);
+            const raised = source === "v3" ? { primary: `${formatUsdcList(campaign.netTotal).replace("$", "")} USDC`, secondary: null, known: true } : usdFirst(campaign.netTotal, prices, unavailable);
             return <button key={`${source}-${campaign.id}`} type="button" className={hub.navRow}
               onClick={() => router.push(`/manage/${source}-${campaign.id}`)}>
               <span className={hub.methodBadge} aria-hidden="true"><RiHandHeartLine size={20} /></span>
               <span className={hub.navCopy}><strong className="sl-cause-title">{campaign.title}</strong>
-                <small>{BigInt(campaign.netTotal) === 0n ? c("0 USDC raised") : c("{amount} raised", { amount: raised.secondary ? `${raised.primary} USDC` : raised.primary })}</small>
+                <small>{BigInt(campaign.netTotal) === 0n ? c("0 USDC raised") : !raised.known ? raised.primary : c("{amount} raised", { amount: raised.secondary ? `${raised.primary} USDC` : raised.primary })}</small>
                 {BigInt(campaign.netTotal) > 0n && raised.secondary && <small className={styles.exactSmall}>{raised.secondary}</small>}</span>
               <span className={styles.listStatus}>{c(labelFor(campaign))}</span>
               <RiArrowRightSLine size={20} aria-hidden="true" />
@@ -543,7 +555,7 @@ export default function CauseV1ManageScreen({ mode = "list", id = "", section = 
         {pendingHash && <p className={styles.reason} role="status">{pendingError ? known(pendingError) : c("Cause edit is being confirmed.")} {c("Do not submit again.")} {pendingLink && <a href={pendingLink} target="_blank" rel="noreferrer">{c("Check transaction")}</a>}</p>}
       </section>
       <section className={styles.card}><h2>{c("Terms")}</h2><div className={styles.endedRows}>
-        {campaign.config.recurring && <ReadonlyRow label={c("Target")} value={`${xlm(campaign.goal)} XLM`} />}
+        {campaign.config.recurring && <ReadonlyRow label={c("Target")} value={dollarsOnly ? xlmFigure(campaign.goal) : `${xlm(campaign.goal)} XLM`} />}
         {campaign.config.recurring && <ReadonlyRow label={c("Payout")} value={c("{count} stages", { count: campaign.stages.length })} />}
         <ReadonlyRow label={c("Receives")} value={metadataText(cause.metadata && typeof cause.metadata === "object"
           ? (cause.metadata as Record<string, unknown>).beneficiary : null, "name", campaign.config.beneficiary)} />
@@ -582,7 +594,7 @@ export default function CauseV1ManageScreen({ mode = "list", id = "", section = 
       {confirmEnd && <div className={styles.proofBackdrop} role="presentation" onClick={event => { if (event.target === event.currentTarget) setConfirmEnd(false); }}>
         <section className={styles.proofSheet} role="dialog" aria-modal="true" aria-labelledby="end-cause-title">
           <header><h2 id="end-cause-title">{c("End this cause?")}</h2></header>
-          <p>{c("Donors can no longer give, and the cause can't be reopened. The page and its receipts stay public.")}{BigInt(campaign.escrow) > 0n ? ` ${c("{amount} in escrow still follows the payout steps.", { amount: `${xlm(campaign.escrow)} XLM` })}` : ""}</p>
+          <p>{c("Donors can no longer give, and the cause can't be reopened. The page and its receipts stay public.")}{BigInt(campaign.escrow) > 0n ? ` ${c("{amount} in escrow still follows the payout steps.", { amount: dollarsOnly ? xlmFigure(campaign.escrow) : `${xlm(campaign.escrow)} XLM` })}` : ""}</p>
           <button className={styles.proofClose} type="button" disabled={!!busyAction} onClick={() => void perform("end", null)}>{c("End cause")}</button>
           <button className={styles.secondaryAction} type="button" onClick={() => setConfirmEnd(false)}>{c("Keep it live")}</button>
         </section>
@@ -600,13 +612,14 @@ export default function CauseV1ManageScreen({ mode = "list", id = "", section = 
       <div className={styles.updateFormActions} data-dock><Btn disabled>Post update</Btn></div>
     </section> : null}
     {section === "donations" ? <>
-      <div className={styles.donationStats}><article><span>Raised</span><strong>{xlm(campaign.netTotal)} XLM</strong></article><article><span>In escrow</span><strong>{xlm(campaign.escrow)} XLM</strong></article></div>
+      {dollarsOnly ? <div className={styles.donationStats}><article><span>Raised</span><strong>{xlmFigure(campaign.netTotal)}</strong></article><article><span>In escrow</span><strong>{xlmFigure(campaign.escrow)}</strong></article></div>
+        : <div className={styles.donationStats}><article><span>Raised</span><strong>{xlm(campaign.netTotal)} XLM</strong></article><article><span>In escrow</span><strong>{xlm(campaign.escrow)} XLM</strong></article></div>}
       <section className={styles.card}><h2>Donation activity</h2><p>Individual donor receipts are not available in the Cause v1 organizer view yet.</p></section>
     </> : null}
     {section === "payout" ? <>
-      <section className={styles.card}><h2 className="sl-cause-title">{campaign.title}</h2><p>Raised {xlm(campaign.netTotal)} XLM · {xlm(campaign.escrow)} XLM in escrow</p>
+      <section className={styles.card}><h2 className="sl-cause-title">{campaign.title}</h2>{dollarsOnly ? <p>Raised {xlmFigure(campaign.netTotal)} · {xlmFigure(campaign.escrow)} in escrow</p> : <p>Raised {xlm(campaign.netTotal)} XLM · {xlm(campaign.escrow)} XLM in escrow</p>}
         <ol className={styles.steps}>{campaign.stages.map((stage, index) => <li key={index}>
-          <span className={styles.stepNumber}>{index + 1}</span><span className={styles.stepInfo}><strong>{stage.title}</strong><small>{xlm(stage.funded)} XLM funded · {stage.ratingsCount} donor ratings</small></span>
+          <span className={styles.stepNumber}>{index + 1}</span><span className={styles.stepInfo}><strong>{stage.title}</strong>{dollarsOnly ? <small>{xlmFigure(stage.funded)} funded · {stage.ratingsCount} donor ratings</small> : <small>{xlm(stage.funded)} XLM funded · {stage.ratingsCount} donor ratings</small>}</span>
           <em>{stage.released ? "Done" : stage.proofHash ? stage.approved ? "Approved" : "In review" : "Waiting"}</em>
         </li>)}</ol>
         <p className={styles.reason}>Cause v1 proof upload and benefit claim controls are not connected in the organizer view.</p>

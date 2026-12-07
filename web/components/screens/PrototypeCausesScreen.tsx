@@ -15,6 +15,7 @@ import OrganizerRating from "@/components/ui/OrganizerRating";
 import { ALL, browseCategories, browseCauseRows, browseStatuses, CAUSE_CATEGORIES, causeCategories, causePickerCategories, categoryPath, categorySlug, donatePicks, filterBrowseCauses } from "@/lib/donate-catalog";
 import { homeCount } from "@/lib/i18n/revamp-home";
 import { causesCopy } from "@/lib/i18n/causes-catalog";
+import { VALUE_UNAVAILABLE } from "@/lib/xlm-dollars";
 import { causeV1DetailPath } from "@/lib/cause-v1-route";
 import { causeApiNamespace, causeV2RouteId } from "@/lib/cause-deployment";
 import { showToast } from "@/lib/entry-toast";
@@ -64,9 +65,18 @@ function OrganizerPic({ cause }: { cause: PrototypeCause }) {
     : <span className={styles.initials} aria-hidden="true">{initials(cause.organizer)}</span>;
 }
 
+/** The words after the raised figure: "raised of 1,540.00", "raised", or, when the raised figure is unavailable, "Goal
+ *  1,540.00" (or nothing), so a card never reads "Value unavailable raised". */
+function raisedLine(locale: Parameters<typeof causesCopy>[0], cause: PrototypeCause, target: string | null) {
+  if (cause.raisedUnavailable) return target ? causesCopy(locale, "Goal {goal}").replace("{goal}", target) : null;
+  return target ? causesCopy(locale, "raised of {goal}").replace("{goal}", target) : causesCopy(locale, "raised");
+}
+
 /** The raised figure, as the prototype prints it, plus the estimate note for assistive technology. */
 function Raised({ cause }: { cause: PrototypeCause }) {
   const { locale } = useT();
+  // An earlier XLM cause once lists read in dollars, with no quote: its raised figure is unknown, never its XLM.
+  if (cause.raisedUnavailable) return <>{VALUE_UNAVAILABLE[locale]}</>;
   return <>{cause.raisedDisplay ?? (cause.raised === 0 ? "0 USDC" : `${money(cause.raised)} USDC`)}
     {cause.raisedEstimate && <span className="sr-only">, {causesCopy(locale, "market estimate")}</span>}</>;
 }
@@ -159,7 +169,7 @@ export function FeaturedCard({ cause, saved, onSave, live, embedded = false, hre
       <Progress cause={cause} />
       <span className={styles.featureAmount}>
         <span><b><Raised cause={cause} /></b>{" "}
-          {target ? causesCopy(locale, "raised of {goal}").replace("{goal}", target) : causesCopy(locale, "raised")}</span>
+          {raisedLine(locale, cause, target)}</span>
         {target && <strong>{percent(cause)}%</strong>}
       </span>
       {embedded && reachLine(locale, cause) && <span className={styles.reach}>{reachLine(locale, cause)}</span>}
@@ -200,7 +210,7 @@ export function SmallCard({ cause, inRow = false, byline = true, live, list = fa
       <Progress cause={cause} />
       <b className={styles.smallRaised}><Raised cause={cause} /></b>
       <span className={styles.smallSub}>
-        {target ? causesCopy(locale, "raised of {goal}").replace("{goal}", target) : causesCopy(locale, "raised")}</span>
+        {raisedLine(locale, cause, target)}</span>
     </span>
   </Link>;
 }

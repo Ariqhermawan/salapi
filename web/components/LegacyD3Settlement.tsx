@@ -8,6 +8,8 @@ import { moneyInputToStroops } from "@/lib/money";
 import { formatStroops } from "@/lib/format-stroops";
 import { useUnresolvedSubmission } from "@/lib/ui/useUnresolvedSubmission";
 import SubmissionStatusPanel from "@/components/ui/SubmissionStatusPanel";
+import { useMarketPrices } from "@/components/MarketPricesProvider";
+import { VALUE_UNAVAILABLE, xlmNowFigure } from "@/lib/xlm-dollars";
 
 type Pool = Awaited<ReturnType<typeof disasterState>>;
 type ProposalRead = Awaited<ReturnType<typeof disasterLegacyProposals>>;
@@ -15,7 +17,10 @@ type Proposal = ProposalRead["proposals"][number];
 type Review = { method: "propose"; input: unknown; summary: string }
   | { method: "approve" | "execute"; id: string; summary: string };
 
-export default function LegacyD3Settlement({ pool, proposals, viewer }: { pool: Pool; proposals: Proposal[]; viewer: string | null }) {
+export default function LegacyD3Settlement({ pool, proposals, viewer, dollarsOnly = false }: { pool: Pool; proposals: Proposal[]; viewer: string | null;
+  /** A viewer whose money is USDC (owner decision, 7 Dec 2026): a D3 payout reads today's "≈" estimate, except for the
+   *  configured D3 signers, who approve and execute a fixed amount a person chose for one wallet and keep its exact XLM. */
+  dollarsOnly?: boolean }) {
   const submission = useUnresolvedSubmission("disaster:d3");
   const [items, setItems] = useState(proposals);
   const [currentPool, setCurrentPool] = useState(pool);
@@ -26,6 +31,7 @@ export default function LegacyD3Settlement({ pool, proposals, viewer }: { pool: 
   const [recipient, setRecipient] = useState("");
   const [amount, setAmount] = useState("");
   const { currency } = useT();
+  const { prices } = useMarketPrices();
   const member = currentPool.ok && viewer !== null && currentPool.config.signers.includes(viewer);
   const saving = busy || submission.locked;
 
@@ -103,7 +109,8 @@ export default function LegacyD3Settlement({ pool, proposals, viewer }: { pool: 
                     : "Ready to execute";
           return <article key={proposal.id} style={{ borderTop: "1px solid #e6eaf0", paddingTop: 12 }}>
             <strong>#{proposal.id} · {proposal.kind === "Disburse" ? "D3 payout" : proposal.kind}</strong>
-            {proposal.kind === "Disburse" && <p style={{ color: "#596579", fontSize: 13 }}>{proposal.amount ? `${formatStroops(proposal.amount)} XLM` : "Amount unavailable"} to {proposal.recipient ?? "recipient unavailable"}</p>}
+            {proposal.kind === "Disburse" && <p style={{ color: "#596579", fontSize: 13 }}>{proposal.amount
+              ? dollarsOnly && !member ? xlmNowFigure(proposal.amount, prices, "en") ?? VALUE_UNAVAILABLE.en : `${formatStroops(proposal.amount)} XLM` : "Amount unavailable"} to {proposal.recipient ?? "recipient unavailable"}</p>}
             <p style={{ color: "#596579", fontSize: 13 }}>{proposal.approvals.length}/3 approvals · {status}</p>
             {member && !proposal.executed && !stale && <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
               <button type="button" disabled={saving || proposal.approvals.includes(viewer!)} onClick={() => setReview({ method: "approve", id: proposal.id, summary: `Approve D3 proposal #${proposal.id}.` })}>Approve #{proposal.id}</button>

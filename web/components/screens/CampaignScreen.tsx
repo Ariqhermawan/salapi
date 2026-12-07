@@ -43,6 +43,7 @@ import { SEED_CIRCLES } from "@/lib/circles/seed";
 import AvailableWalletBalance from "@/components/AvailableWalletBalance";
 import CampaignDonationBadge from "@/components/CampaignDonationBadge";
 import { useCirclesSignupIdentity } from "@/lib/ui/useCirclesSignupIdentity";
+import { useLegacyXlmDollars } from "@/lib/ui/useLegacyXlmDollars";
 const styles = { ...baseStyles, ...detailStyles };
 const PREVIEW_WALLET = PREVIEW_ACCOUNT.address;
 const previewCopy: Record<Locale, { failed: string; unavailable: string; saved: string; title: string }> = {
@@ -222,6 +223,9 @@ function CampaignCard({ c, circleId, viewer, now, run, busy, detail, onPreviewUp
   // amount form, a closed state instead. Proof, approval, release, refund and history are unchanged.
   const donationOpen = fundingOpen && !donationsClosed;
   const closedCopy = fundingOpen && donationsClosed ? legacyXlmClosedCopy(locale) : null;
+  // A viewer whose money is USDC (owner decision, 7 Dec 2026) sees this XLM cause's current figures as the "≈" market
+  // estimate in their currency, or "Value unavailable": no XLM amount and no fixed illustrative rate. Off: unchanged.
+  const xlm = useLegacyXlmDollars();
   const reviewOpen = now >= BigInt(c.config.funding_deadline) && now < BigInt(c.config.review_deadline);
   const quorum = c.approvals.length >= 2;
   const refundOpen = active && now >= BigInt(c.config.review_deadline) && !quorum;
@@ -301,7 +305,7 @@ function CampaignCard({ c, circleId, viewer, now, run, busy, detail, onPreviewUp
     </div> : null}
     {detail ? <div className={styles.detailFundingSummary} data-testid="campaign-detail-funding-summary" role="group" aria-label="Cause funding summary">
       <div className={styles.detailFundingAmounts}>
-        <div><small>Total donated · USD estimate</small><strong>≈ {formatIllustrativeUsd(c.total)} <span>{formatStroops(c.total)} Testnet XLM</span></strong></div>
+        <div><small>Total donated · USD estimate</small><strong>{xlm.dollarsOnly ? xlm.now(c.total) : <>≈ {formatIllustrativeUsd(c.total)} <span>{formatStroops(c.total)} Testnet XLM</span></>}</strong></div>
         <div><small>Funding goal</small><strong>Not recorded</strong></div>
       </div>
       <div className={styles.detailFundingStatus} data-tone={lifecycle.tone} data-testid="campaign-lifecycle-status" aria-label={lifecycle.accessibleLabel}>
@@ -316,8 +320,8 @@ function CampaignCard({ c, circleId, viewer, now, run, busy, detail, onPreviewUp
         {lifecycle.detail && <small>{lifecycle.detail}</small>}
       </div>
       <div className={styles.metrics}>
-        <div><small>Total donated · USD estimate</small><strong>≈ {formatIllustrativeUsd(c.total)} <span>{formatStroops(c.total)} Testnet XLM</span></strong></div>
-        <div><small>Remaining escrow · USD estimate</small><strong>≈ {formatIllustrativeUsd(c.escrow)} <span>{formatStroops(c.escrow)} Testnet XLM</span></strong></div>
+        <div><small>Total donated · USD estimate</small><strong>{xlm.dollarsOnly ? xlm.now(c.total) : <>≈ {formatIllustrativeUsd(c.total)} <span>{formatStroops(c.total)} Testnet XLM</span></>}</strong></div>
+        <div><small>Remaining escrow · USD estimate</small><strong>{xlm.dollarsOnly ? xlm.now(c.escrow) : <>≈ {formatIllustrativeUsd(c.escrow)} <span>{formatStroops(c.escrow)} Testnet XLM</span></>}</strong></div>
       </div>
       {closedNotice}
     </>}
@@ -377,12 +381,13 @@ function CampaignCard({ c, circleId, viewer, now, run, busy, detail, onPreviewUp
       <p className={styles.proofIntro}>If two configured wallets do not approve the same proof before review closes, each donor may claim a refund under the contract rules.</p>
       <div className={styles.detailEscrow} data-testid="campaign-detail-escrow">
         <small>Remaining escrow · USD estimate</small>
-        <strong>≈ {formatIllustrativeUsd(c.escrow)} <span>{formatStroops(c.escrow)} Testnet XLM</span></strong>
+        <strong>{xlm.dollarsOnly ? xlm.now(c.escrow) : <>≈ {formatIllustrativeUsd(c.escrow)} <span>{formatStroops(c.escrow)} Testnet XLM</span></>}</strong>
       </div>
     </>}
     <div className={styles.steps}>{["Fund", "Submit proof", "2 approvals", "Release"].map((label, i) => <div key={label} className={`${styles.step} ${i <= currentStep ? styles.stepCurrent : ""}`}>{i + 1}. {label}</div>)}</div>
     {!detail && <Link href={`/campaigns?id=${c.id}`} className={styles.textButton}>View cause and terms →</Link>}
-    <p className={styles.muted}>On release: ≈ {formatIllustrativeUsd(split.beneficiary)} to beneficiary ({formatStroops(split.beneficiary)} XLM), ≈ {formatIllustrativeUsd(split.creator)} to creator ({formatStroops(split.creator)} XLM, {c.config.creator_cut_bps / 100}%).</p>
+    {xlm.dollarsOnly ? <p className={styles.muted}>On release: {xlm.now(split.beneficiary)} to beneficiary, {xlm.now(split.creator)} to creator ({c.config.creator_cut_bps / 100}%).</p>
+      : <p className={styles.muted}>On release: ≈ {formatIllustrativeUsd(split.beneficiary)} to beneficiary ({formatStroops(split.beneficiary)} XLM), ≈ {formatIllustrativeUsd(split.creator)} to creator ({formatStroops(split.creator)} XLM, {c.config.creator_cut_bps / 100}%).</p>}
     <details className={styles.terms}><summary>Locked terms and recipients</summary><div style={{ ...group, marginTop: 8 }}>
       <div>Creator<br /><AddressLink address={c.config.creator} /></div>
       <div>Beneficiary<br /><AddressLink address={c.config.beneficiary} /></div>
@@ -395,7 +400,11 @@ function CampaignCard({ c, circleId, viewer, now, run, busy, detail, onPreviewUp
       <p style={wordBreak}>SHA-256: {c.proofHash}</p><small>A hash identifies the document; it does not verify that its claims are true.</small></div>}
     {viewer && <div className={styles.donorRecord}>
       {donorBadge && <span className={donorBadge === "testnet" ? styles.testnetDonor : styles.exampleDonor} data-testid="campaign-donor-badge" data-evidence={donorBadge}>{donorCopy(donorBadge === "testnet" ? "Testnet donor" : "Example donor")}</span>}
-      <p>{isLocalPreview ? donorCopy("Your example contribution") : donorCopy("Your wallet's recorded contribution")}: ≈ {formatIllustrativeUsd(c.contribution.amount)} · {formatStroops(c.contribution.amount)} XLM{c.contribution.refunded ? " · Refunded" : ""}</p>
+      {xlm.dollarsOnly
+        // Held in escrow it reads at today's estimate; once refunded it is a past movement with no price here, so the
+        // record says Refunded alone.
+        ? <p>{isLocalPreview ? donorCopy("Your example contribution") : donorCopy("Your wallet's recorded contribution")}: {c.contribution.refunded ? "Refunded" : xlm.now(c.contribution.amount)}</p>
+        : <p>{isLocalPreview ? donorCopy("Your example contribution") : donorCopy("Your wallet's recorded contribution")}: ≈ {formatIllustrativeUsd(c.contribution.amount)} · {formatStroops(c.contribution.amount)} XLM{c.contribution.refunded ? " · Refunded" : ""}</p>}
       {donorBadge === "testnet" && <small>{donorCopy("Confirmed by this wallet's D4 contract record. Not a fiat donation, KYC check or proof of delivery.")}</small>}
       {donorBadge === "example" && <small>{donorCopy("Browser-only example. No confirmed Testnet donation or donor badge.")}</small>}
     </div>}
@@ -524,6 +533,7 @@ export default function CampaignScreen({ id, initialCreate = false, initialRepor
   const goBack = useGoBack(standaloneCreate ? "/" : id || initialCreate ? "/campaigns?mode=testnet" : "/vaults");
   const { locale } = useT();
   const copy = previewCopy[locale] ?? previewCopy.en;
+  const { dollarsOnly } = useLegacyXlmDollars();
   const submission = useUnresolvedSubmission("campaign:d4");
   const [loadedState, setState] = useState<State | null>(null);
   const [before, setBefore] = useState("0");
@@ -831,8 +841,8 @@ export default function CampaignScreen({ id, initialCreate = false, initialRepor
     <header className={`${styles.appBar} ${id ? styles.detailAppBar : ""}`}><button type="button" onClick={goBack} aria-label={accountCopy(locale).back}>{Ico.back({ size: 20 })}</button><strong>{standaloneCreate ? "Create cause" : id ? "Cause details" : "Causes"}</strong><span>{isLocalPreview ? "Local preview" : "Testnet"}</span></header>
     <div className={`${styles.body} ${id ? styles.detailPageBody : ""}`}>
       {!standaloneCreate && !id && <header className={styles.hero}><div><span className={styles.eyebrow}>Crowdfunding · Testnet</span><h1>Give with clarity.</h1><p>Choose a cause. See the terms before you give. Funds stay in escrow until proof receives two wallet approvals.</p></div><Image className={styles.doodle} width={112} height={112} src="/illustrations/giving.png" alt="Two people sharing a heart" /></header>}
-      {id ? <p className={styles.detailDisclosure}>{isLocalPreview ? "Example data · Local preview · No real donations" : "Stellar Testnet · valueless XLM, no fiat payment"}</p>
-        : <p className={styles.previewNote}>{isLocalPreview ? "Example data · Local preview · No real donations" : "Valueless Testnet XLM · Managed Salapi wallets"}</p>}
+      {id ? <p className={styles.detailDisclosure}>{isLocalPreview ? "Example data · Local preview · No real donations" : dollarsOnly ? "Stellar Testnet · no fiat payment" : "Stellar Testnet · valueless XLM, no fiat payment"}</p>
+        : <p className={styles.previewNote}>{isLocalPreview ? "Example data · Local preview · No real donations" : dollarsOnly ? "Testnet · Managed Salapi wallets" : "Valueless Testnet XLM · Managed Salapi wallets"}</p>}
       {!standaloneCreate && !id && <div className={styles.toolbar}><Link href="/transparency">{Ico.link({ size: 15 })} Public proof</Link><button className={styles.textButton} onClick={() => void refresh()} disabled={busy}>{Ico.refresh({ size: 15 })} Refresh</button></div>}
       {!state && <div aria-label="Loading causes" className={styles.skeleton} />}
       {state && !state.ok && <div className={styles.error} role="alert"><strong>Causes could not load.</strong><p>{state.error}</p><button className={styles.textButton} onClick={() => void refresh()}>Try again</button></div>}

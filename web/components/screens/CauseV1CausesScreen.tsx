@@ -14,6 +14,7 @@ import { causeUnitsPercent } from "@/lib/cause-trending";
 import { organizerRating, type RatingTotals } from "@/lib/organizer-rating";
 import type { PrototypeCause } from "@/lib/prototype-causes";
 import { usePublicAccountPhotos } from "@/lib/ui/usePublicAccountPhotos";
+import { useCatalogDollarsOnly } from "@/components/XlmDisplayProvider";
 
 const MAX_CATALOG_PAGES = 20;
 const MAX_CAUSES = MAX_CATALOG_PAGES * 20 * 2;
@@ -168,8 +169,9 @@ async function readCatalog(signal: AbortSignal) {
 function shortWallet(wallet: string) { return `${wallet.slice(0, 6)}…${wallet.slice(-4)}`; }
 
 function toCauseView(cause: CauseV2CatalogCause, now: string, prices: MarketPriceResult | null,
-  source: CatalogRow["source"], rating: { figure: string | null; count: number } | null, avatar?: string): PrototypeCause {
-  const amounts = causeCardAmounts(cause, prices);
+  source: CatalogRow["source"], rating: { figure: string | null; count: number } | null, avatar?: string, dollarsOnly = false): PrototypeCause {
+  // A v3 cause is USDC on its own row; an earlier XLM cause reads in dollars once the phase is `default` ([C8], phase only).
+  const amounts = causeCardAmounts(source === "v3" ? { ...cause, asset: "USDC" } : cause, prices, dollarsOnly);
   // The bar and % come from on-chain units (net raised ÷ goal), capped at 100; the USDC figures stay estimates.
   const progress = causeUnitsPercent(cause.netTotal, cause.goal);
   const remainingSeconds = BigInt(cause.fundingDeadline) - BigInt(now);
@@ -196,6 +198,7 @@ function toCauseView(cause: CauseV2CatalogCause, now: string, prices: MarketPric
     raisedDisplay: amounts.raisedDisplay,
     targetDisplay: amounts.targetDisplay,
     raisedEstimate: amounts.raisedEstimate,
+    ...("raisedUnavailable" in amounts && amounts.raisedUnavailable ? { raisedUnavailable: true } : {}),
     progressPercentOverride: progress,
     donors: cause.donorCount,
     daysLeft,
@@ -210,7 +213,7 @@ function toCauseView(cause: CauseV2CatalogCause, now: string, prices: MarketPric
 /** Card views from the verified catalog rows at the current quote; the organizer rating sums all of an organizer's causes,
  *  and `photos` (wallet → public photo URL) puts each organizer's profile photo on their cards. */
 export function catalogCauseViews(catalog: { causes: CatalogRow[]; now: string }, prices: MarketPriceResult | null,
-  photos: ReadonlyMap<string, string> = new Map()): PrototypeCause[] {
+  photos: ReadonlyMap<string, string> = new Map(), dollarsOnly = false): PrototypeCause[] {
   const ratings = new Map<string, RatingTotals[]>();
   for (const { cause } of catalog.causes) {
     if (!cause.ratings) continue;
@@ -220,7 +223,7 @@ export function catalogCauseViews(catalog: { causes: CatalogRow[]; now: string }
   }
   const figures = new Map(Array.from(ratings, ([wallet, totals]) => [wallet, organizerRating(totals)]));
   return catalog.causes.map(({ cause, source }) => toCauseView(cause, catalog.now, prices, source, figures.get(cause.creatorWallet) ?? null,
-    photos.get(cause.creatorWallet)));
+    photos.get(cause.creatorWallet), dollarsOnly));
 }
 
 export default function CauseV1CausesScreen({ initialSavedOnly = false, categorySlugParam }: { initialSavedOnly?: boolean; categorySlugParam?: string }) {
@@ -238,7 +241,9 @@ export default function CauseV1CausesScreen({ initialSavedOnly = false, category
   // Organizer photos are read after the catalog has drawn (cards show initials first), so they never delay it.
   const organizerWallets = useMemo(() => catalog?.causes.map(row => row.cause.creatorWallet) ?? [], [catalog]);
   const photos = usePublicAccountPhotos(organizerWallets, catalog !== null);
-  const causes = useMemo(() => catalog ? catalogCauseViews(catalog, prices, photos) : [], [catalog, prices, photos]);
+  // Once the phase is `default` the earlier XLM causes read in dollars (owner decision, 7 Dec 2026). Phase only [C8].
+  const dollarsOnly = useCatalogDollarsOnly();
+  const causes = useMemo(() => catalog ? catalogCauseViews(catalog, prices, photos, dollarsOnly) : [], [catalog, prices, photos, dollarsOnly]);
   const loading = !error && (catalog === null || !quoteSettled);
 
   const refresh = useCallback(async (signal: AbortSignal) => {

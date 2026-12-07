@@ -16,6 +16,8 @@ import { CatalogSkeleton, FeaturedCard, SmallCard } from "./PrototypeCausesScree
 import { SkeletonLine, SkeletonRows } from "@/components/ui/LoadingSkeleton";
 import { CauseV1ReportSheet, submitCauseV1Report } from "./CauseV1DetailScreen";
 import { useMarketPrices } from "@/components/MarketPricesProvider";
+import { useXlmDollarsOnly } from "@/components/XlmDisplayProvider";
+import { VALUE_UNAVAILABLE } from "@/lib/xlm-dollars";
 import { causeCardAmounts, formatUsdCents } from "@/lib/ui/cause-amounts";
 import { causeUnitsPercent } from "@/lib/cause-trending";
 import { formatXlmDisplay } from "@/lib/format-stroops-display";
@@ -64,22 +66,25 @@ const SAVE_TOAST: Partial<Record<SavedCauseToggle, OrganizerProfilePhrase>> = {
 // Total raised as the prototype writes it (`usd(raised)`: "$3,872.53"), converted once from the summed stroops at
 // the current quote. The live figure is a market estimate, said to assistive technology (owner decision, 3 Dec
 // 2026: the prototype's look). Without a quote the on-chain XLM is shown, as on the cards, never a dropped figure.
-const amount = (stroops: bigint, prices: MarketPriceResult | null) => {
+// `unavailable`: a viewer whose money is USDC (owner decision, 7 Dec 2026) reads "Value unavailable" without a quote,
+// never the XLM.
+const amount = (stroops: bigint, prices: MarketPriceResult | null, unavailable: string | null = null) => {
   const estimate = prices ? estimateUsdc(stroops.toString(), prices) : null;
   return estimate === null || !Number.isFinite(estimate * 100)
-    ? { text: `${formatXlmDisplay(stroops)} XLM`, estimate: false }
+    ? { text: unavailable ?? `${formatXlmDisplay(stroops)} XLM`, estimate: false }
     : { text: formatUsdCents(Math.round(estimate * 100)), estimate: stroops > 0n };
 };
 const previewAmount = (cents: bigint) => ({ text: formatUsdCents(Number(cents)), estimate: false });
 
 function publicCard(cause: OrganizerCause, handle: string, now: string, prices: MarketPriceResult | null,
-  rating?: { figure: string | null; count: number } | null, avatar?: string | null): ProfileCause {
+  rating?: { figure: string | null; count: number } | null, avatar?: string | null, dollarsOnly = false): ProfileCause {
   const status = causeBrowseStatus(cause, now);
   const id = cause.version === "v1" ? cause.id : `v2-${cause.id}`;
   const href = cause.version === "v1" ? causeV1DetailPath(id) : `/cause/${id}`;
   const goal = BigInt(cause.goal);
   const raised = BigInt(cause.netTotal);
-  const amounts = causeCardAmounts(cause, prices);
+  // A viewer whose money is USDC reads an XLM cause's card in dollars, never XLM (cause-amounts.ts causeCardDollars).
+  const amounts = causeCardAmounts(cause, prices, dollarsOnly);
   const finished = status === "Released" || status === "Closed";
   return {
     version: cause.version, href, raised, finished, proofDocumented: cause.proofDocumented,
@@ -89,6 +94,7 @@ function publicCard(cause: OrganizerCause, handle: string, now: string, prices: 
       organizerRating: rating?.figure, organizerRatingCount: rating?.count,
       image: cause.coverSrc, status, raised: amounts.raisedCents, target: amounts.targetCents,
       raisedDisplay: amounts.raisedDisplay, targetDisplay: amounts.targetDisplay, raisedEstimate: amounts.raisedEstimate,
+      ...("raisedUnavailable" in amounts && amounts.raisedUnavailable ? { raisedUnavailable: true } : {}),
       progressPercentOverride: goal > 0n ? causeUnitsPercent(cause.netTotal, cause.goal) : undefined,
       donors: cause.donorCount, organizerFeeBps: 0,
     },
@@ -96,19 +102,20 @@ function publicCard(cause: OrganizerCause, handle: string, now: string, prices: 
 }
 
 function legacyCard(cause: LegacyCampaign, handle: string, now: string, prices: MarketPriceResult | null,
-  rating?: { figure: string | null; count: number } | null, avatar?: string | null, donationsClosed = false): ProfileCause {
+  rating?: { figure: string | null; count: number } | null, avatar?: string | null, donationsClosed = false, dollarsOnly = false): ProfileCause {
   // [C17] Once USDC is the default a D4 cause still in funding reads Closed: it takes no new donation.
   const status = d4CardStatus(cause, BigInt(now), { donationsClosed }) as PrototypeCause["status"];
   const href = `/campaigns?id=${encodeURIComponent(cause.id)}`;
   const raised = BigInt(cause.total);
-  const amounts = causeCardAmounts({ netTotal: cause.total, goal: "0", goalUsdCents: null }, prices);
+  const amounts = causeCardAmounts({ netTotal: cause.total, goal: "0", goalUsdCents: null }, prices, dollarsOnly);
   const finished = cause.state === "Closed" || cause.state === "Released";
   return {
     version: "legacy", href, raised, finished,
     proofDocumented: !!cause.proofHash && (cause.approvals.length >= 2 || cause.state === "Released"),
     card: { id: `legacy-${cause.id}`, title: cause.title, category: "Testnet cause", organizer: `@${handle}`, place: "", avatar: avatar ?? undefined,
       organizerRating: rating?.figure, organizerRatingCount: rating?.count, status,
-      raised: amounts.raisedCents, target: 0, raisedDisplay: amounts.raisedDisplay, donors: 0, organizerFeeBps: 0 },
+      raised: amounts.raisedCents, target: 0, raisedDisplay: amounts.raisedDisplay, donors: 0, organizerFeeBps: 0,
+      ...("raisedUnavailable" in amounts && amounts.raisedUnavailable ? { raisedUnavailable: true } : {}) },
   };
 }
 
@@ -191,6 +198,7 @@ export default function OrganizerProfileScreen({ handle, address, preview = fals
   const pathname = usePathname();
   const params = useSearchParams();
   const { prices } = useMarketPrices();
+  const dollarsOnly = useXlmDollarsOnly();
   const [attempt, setAttempt] = useState(0);
   const organizer = usePublicCauseOrganizer(address, "profile", attempt);
   const [legacy, setLegacy] = useState<LegacyCampaign[]>([]);
@@ -282,8 +290,8 @@ export default function OrganizerProfileScreen({ handle, address, preview = fals
   const quote = validateMarketPrices(prices);
   const quoted = quote.status === "unavailable" ? null : quote;
   const causes = preview ? previewCards(handle) : [
-    ...(profile?.causes.map(cause => publicCard(cause, handle, profile.now, quoted, rating, organizer?.photoUrl)) ?? []),
-    ...legacy.map(cause => legacyCard(cause, handle, legacyClock, quoted, rating, organizer?.photoUrl, donationsClosed)),
+    ...(profile?.causes.map(cause => publicCard(cause, handle, profile.now, quoted, rating, organizer?.photoUrl, dollarsOnly)) ?? []),
+    ...legacy.map(cause => legacyCard(cause, handle, legacyClock, quoted, rating, organizer?.photoUrl, donationsClosed, dollarsOnly)),
   ];
   const running = causes.filter(cause => !cause.finished);
   const completed = causes.filter(cause => cause.finished);
@@ -292,7 +300,7 @@ export default function OrganizerProfileScreen({ handle, address, preview = fals
   const total = causes.reduce((sum, cause) => sum + cause.raised, 0n);
   const proofs = causes.filter(cause => cause.proofDocumented).length;
   const format = (stroops: bigint): ReactNode => {
-    const figure = preview ? previewAmount(stroops) : amount(stroops, quoted);
+    const figure = preview ? previewAmount(stroops) : amount(stroops, quoted, dollarsOnly ? VALUE_UNAVAILABLE[locale] : null);
     return <>{figure.text}{figure.estimate && <span className="sr-only">, {c("market estimate")}</span>}</>;
   };
   // Cause v2: one row per written comment (lib/cause-v2-reviews.ts). The ratings of a cause that have no shown comment
