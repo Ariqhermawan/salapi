@@ -56,6 +56,9 @@ async function fixture(page: Page, options: { viewer?: string; unavailable?: boo
     // The running disaster is a public GET (beside the pool's Server Action), not an action.
     if (new URL(request.url()).pathname === "/api/public/cause-campaign-v2/featured-disaster")
       return route.fulfill({ json: options.featured ?? { ok: true, featured: null } });
+    // The running response's partners are a GET too, read beside the pool (DisasterPartnersV4 keeps the Server Action).
+    if (new URL(request.url()).pathname === "/api/vault/partner-assignment")
+      return route.fulfill({ json: { ok: true, assignment: options.assignment ?? null, viewer: options.viewer ?? null, released: false } });
     const name = names.get(request.headers()["next-action"]);
     if (!name?.startsWith("disaster")) return route.continue();
     let value: unknown;

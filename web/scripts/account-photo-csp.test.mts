@@ -20,7 +20,8 @@ function loadProxy(url: string, mode = "production", googleClientId = "", auth?:
       if (name === "next/server") return { NextResponse: { next: (options?: { request: { headers: Headers } }) => ({ headers: new Headers(), ...options }) } };
       if (name === "@supabase/ssr") return { createServerClient: () => {
         if (!auth) throw new Error("Unexpected provider access");
-        return { auth: { getUser: async () => { auth.refreshes++; return { data: { user: null }, error: null }; } } };
+        // The proxy refreshes the session with getClaims (local JWT check with the cached signing keys); never getUser.
+        return { auth: { getClaims: async () => { auth.refreshes++; return { data: null, error: null }; }, getUser: () => { throw new Error("The proxy must not call getUser"); } } };
       } };
       if (name === "@/lib/supabase/env") return { SUPABASE_URL: url, SUPABASE_ANON: "", supabaseConfigured: () => !!auth };
       if (name === "@/lib/local-preview") return { isLocalPreview: !auth };

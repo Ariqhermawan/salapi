@@ -102,6 +102,17 @@ test("hook starts neutral, reads the verified owner, and uploads once even with 
   h.cleanup?.();
 });
 
+test("one page load reads the photo once: the same owner's SIGNED_IN/TOKEN_REFRESHED never start a second read", async () => {
+  // supabase-js reports a restored session as SIGNED_IN beside INITIAL_SESSION. Each used to start a read that
+  // superseded the last one, so Home and You fetched /api/account/photo twice and showed the slower answer.
+  const h = hookHarness(); h.auth("SIGNED_IN"); await flush(); h.auth("TOKEN_REFRESHED"); await flush();
+  assert.equal(h.reads.length, 1);
+  h.reads[0].resolve({ ok: true, profile: profile() }); await flush();
+  assert.equal(h.render().profile?.ownerId, ownerId, "the first read is the one shown, never discarded");
+  // A changed user (a new photo or email) still reads again.
+  h.auth("USER_UPDATED"); await flush(); assert.equal(h.reads.length, 2); h.cleanup?.();
+});
+
 test("Storage error keeps the previous verified photo and presents no success message", async () => {
   const h = hookHarness(); await flush(); h.reads[0].resolve({ ok: true, profile: profile() }); await flush();
   const save = h.render().upload(new File(["fixture"], "fixture.png", { type: "image/png" }));

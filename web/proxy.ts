@@ -200,8 +200,12 @@ export async function proxy(request: NextRequest) {
   // data only, no session read, some cached at the edge) and static files from
   // public/ need no session either, so they skip the Auth round trip too. Their
   // CSP handling above is unchanged.
+  // getClaims, not getUser: it refreshes an expired session exactly as getUser did (through the cookie session), but
+  // verifies a current access token against the project's cached signing keys instead of an Auth server round trip in
+  // front of every page, prefetch and Server Action. With a symmetric (HS256) key it falls back to getUser itself.
+  // Nothing here authorizes: every server read and write still checks its own owner with getUser.
   if (!request.nextUrl.pathname.startsWith("/auth/") && !skipsSessionRefresh(request.nextUrl.pathname)) {
-    await supabase.auth.getUser();
+    await supabase.auth.getClaims();
   }
   return response;
 }
