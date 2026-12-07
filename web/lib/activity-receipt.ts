@@ -40,6 +40,8 @@ const TITLE: Record<ReceiptKind, ActivityReceiptKey> = {
 export function cardKindLabel(receipt: WalletActivityItem, locale: Locale): string {
   const kind = receiptKind(receipt);
   const t = receiptCopy(locale);
+  if (kind === "transfer" && receipt.grant) return t("kindGrant");
+  if (kind === "topup" && receipt.networkFee) return t("kindNetworkFee");
   if (kind === "transfer" && receipt.tip) return t("kindTip");
   if (kind === "transfer") return t(receipt.direction === "received" ? "kindReceived" : "kindSent");
   return t(CARD_KIND[kind]);
@@ -48,8 +50,13 @@ export function cardKindLabel(receipt: WalletActivityItem, locale: Locale): stri
 /** The receipt's top bar: "Donation", "Transfer", "Vault contribution", "Room deposit", … */
 export function receiptTitle(receipt: WalletActivityItem, locale: Locale): string {
   const kind = receiptKind(receipt);
+  if (kind === "transfer" && receipt.grant) return receiptCopy(locale)("kindGrant");
+  if (kind === "topup" && receipt.networkFee) return receiptCopy(locale)("kindNetworkFee");
   return receiptCopy(locale)(kind === "transfer" && receipt.tip ? "titleTip" : TITLE[kind]);
 }
+
+/** The sender every surface names for Salapi's USDC sign-up grant (`grant`). A name, not translated. */
+export const SALAPI_GRANT_SENDER = "Salapi";
 
 /** A tip received from someone who chose Anonymous: the organizer's view names and pictures nobody. */
 export function anonymousTip(receipt: Pick<WalletActivityItem, "direction" | "tip">): boolean {
@@ -57,8 +64,10 @@ export function anonymousTip(receipt: Pick<WalletActivityItem, "direction" | "ti
 }
 
 /** The cause, vault, room or pool a movement is about, or null for a plain transfer, top up or
- *  withdrawal, whose other side is a wallet. A verified Circles link uses its translated title. */
+ *  withdrawal, whose other side is a wallet. A verified Circles link uses its translated title.
+ *  Salapi's USDC sign-up grant is about Salapi, never the treasury's wallet. */
 export function purposeName(receipt: WalletActivityItem, locale: Locale): string | null {
+  if (receipt.grant && !receipt.context) return SALAPI_GRANT_SENDER;
   const context = receipt.context;
   if (!context || context.type === "wallet-withdrawal") return null;
   const h = activityCopy(locale);

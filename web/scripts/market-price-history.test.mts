@@ -599,10 +599,25 @@ test("dark for a viewer on XLM: nothing is read, filled or attached, and the row
   // never reads the switch itself.
   const activity = read("../lib/server/walletActivity.ts");
   assert.match(activity, /activityValuesAtTime\(userId, page\.address, annotated, usdcForUser\(userId, phase\)\)\.catch\(\(\) => null\)/);
-  assert.match(activity, /items: withValuesAtTime\(items, values\)/);
+  assert.match(activity, /items: markSalapiGrants\(withValuesAtTime\(items, values\), grants\)/);
   for (const path of ["../components/screens/ActivityScreen.tsx", "../components/screens/TransferActivityDetail.tsx",
     "../components/screens/ActivityReceiptSheet.tsx", "../components/screens/WalletSuccessScreen.tsx"])
     assert.doesNotMatch(read(path), /usdcRollout|SALAPI_USDC_ROLLOUT|NEXT_PUBLIC_/, path);
+});
+
+test("a USDC viewer's Friendbot XLM (account creation) is never valued: it is marked network-fee funding instead", async () => {
+  const server = priceServer({ seed: { market_price_history: [storedHour("2026-12-03T05:00:00Z", "0.3")] } });
+  const funding = item({ id: "3:creation", kind: "account-created", direction: "received", amountStroops: "100000000000" });
+  const rows = [item(), funding, item({ id: "2:sac-0", asset: USDC_ACTIVITY_ASSET })];
+  const values = await server.api.activityValuesAtTime(OWNER, ADDRESS, rows, true, NOW);
+  assert.deepEqual([...values!.keys()], ["1:sac-0"], "only the transfer is priced");
+  for (const verdict of [values, null]) {
+    const marked = server.api.withValuesAtTime(rows, verdict);
+    assert.equal(marked[1].networkFee, true); assert.ok(!("usdAtTime" in marked[1]));
+    assert.ok("usdAtTime" in marked[0]); assert.ok(!("networkFee" in marked[0]) && !("networkFee" in marked[2]));
+  }
+  // A viewer on XLM: untouched, the Top up it always was.
+  assert.equal(server.api.withValuesAtTime(rows, undefined), rows);
 });
 
 // ---------------------------------------------------------------------------------------------------------------

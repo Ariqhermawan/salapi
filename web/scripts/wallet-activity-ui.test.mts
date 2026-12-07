@@ -6,7 +6,7 @@ import ts from "typescript";
 import * as copy from "../lib/i18n/revamp-money.ts";
 import { activityCopy, activityDayLabel, activityEstimateLabel } from "../lib/i18n/wallet-activity.ts";
 import * as contentCopy from "../lib/i18n/circles-content.ts";
-import { XLM_ACTIVITY_ASSET, USDC_ACTIVITY_ASSET, activityAmountParts, activityAmountText, activityContextHref, activityStroopsToXlm, activityUsdcEquivalent, activityValueAtTime, approximateSignedFigure, filterWalletActivity, signedAmountFigure, spokenAmountFigure, walletActivityDetailHref } from "../lib/wallet-activity.ts";
+import { XLM_ACTIVITY_ASSET, USDC_ACTIVITY_ASSET, activityAmountParts, activityAmountText, activityContextHref, activityNetworkFeeFigure, activityStroopsToXlm, activityUsdcEquivalent, activityValueAtTime, approximateSignedFigure, filterWalletActivity, signedAmountFigure, spokenAmountFigure, walletActivityDetailHref } from "../lib/wallet-activity.ts";
 import type { MarketPriceResult } from "../lib/market-prices.ts";
 import { PREVIEW_WALLET } from "../lib/local-preview.ts";
 import { formatLocal } from "../lib/ui/currency.ts";
@@ -138,7 +138,7 @@ function mount(options: { preview?: boolean; configured?: boolean; locale?: "en"
       if (dependency === "@/components/I18nProvider") return { useT: () => ({ currency: "en", locale: options.locale ?? "en" }) };
       if (dependency === "@/components/AccountAvatar") return { default: "AccountAvatar" };
       if (dependency === "@/components/MarketPricesProvider") return { useMarketPrices: () => ({ prices: options.prices ?? { status: "unavailable", source: "CoinGecko", reason: "provider-unavailable" } }) };
-      if (dependency === "@/lib/wallet-activity") return { activityAmountParts, activityAmountText, activityContextHref, activityStroopsToXlm, activityUsdcEquivalent, activityValueAtTime, approximateSignedFigure, filterWalletActivity, signedAmountFigure, spokenAmountFigure, walletActivityDetailHref, XLM_ACTIVITY_ASSET };
+      if (dependency === "@/lib/wallet-activity") return { activityAmountParts, activityAmountText, activityContextHref, activityNetworkFeeFigure, activityStroopsToXlm, activityUsdcEquivalent, activityValueAtTime, approximateSignedFigure, filterWalletActivity, signedAmountFigure, spokenAmountFigure, walletActivityDetailHref, XLM_ACTIVITY_ASSET };
       if (dependency === "@/lib/i18n/revamp-money") return copy;
       if (dependency === "@/lib/i18n/wallet-activity") return { activityCopy, activityDayLabel, activityEstimateLabel };
       if (dependency === "@/lib/vault-campaign-cover") return { vaultCircleCover: () => null };
@@ -859,6 +859,51 @@ test("value at the time: with no price from that time a USDC viewer's row and sh
   assert.doesNotMatch(text(sheet), /\$|≈|Market estimate|USDC equivalent unavailable|446\.15/);
   assert.equal(nodes(sheet).filter(node => node.props["data-activity-receipt-estimate"]).length, 0);
   h.unmount();
+});
+
+test("the sign-up grant reads Welcome USDC from Salapi; a USDC viewer's Friendbot XLM reads as network fees, with no dollars", async () => {
+  const h = mount({ prices: marketQuote() }); h.emitAuth("owner-a"); await h.flush();
+  // The server marks both (lib/server/walletActivityGrant.ts, marketPriceHistory.ts withValuesAtTime).
+  const grant: WalletActivityItem = { ...item("101:payment"), kind: "payment", asset: USDC_ACTIVITY_ASSET, amountStroops: "1000000000", grant: true };
+  const funding: WalletActivityItem = { ...item("100:creation"), kind: "account-created", amountStroops: "100000000000", networkFee: true };
+  h.historyRequests[0].deferred.resolve(pageResult([grant, funding])); await h.flush();
+  const card = (id: string) => nodes(h.tree).find(node => node.props["data-activity-receipt-trigger"] === id)!;
+  assert.match(text(card(grant.id)), /^Welcome USDCfromSalapi\+\$100\.00/);
+  assert.doesNotMatch(text(card(grant.id)), /Received|Stellar wallet/);
+  assert.match(String(card(grant.id).props["aria-label"]), /^Welcome USDC\. from Salapi\. \+\$100\.00\. Transaction details$/);
+  // Network fees, its XLM as Home writes it, and no dollars, market estimate or "Value unavailable".
+  assert.match(text(card(funding.id)), /^Network feesfromStellar wallet\+10,000\.00 XLM/);
+  assert.doesNotMatch(text(card(funding.id)) + String(card(funding.id).props["aria-label"]), /\$|≈|Value unavailable|Top up/);
+  assert.equal(nodes(card(funding.id)).filter(node => node.props["data-activity-equivalent"]).length, 0);
+  assert.match(String(card(funding.id).props["aria-label"]), /\+10,000\.00 XLM\. Transaction details$/);
+  // The note under the list is the USDC viewer's, not the current-estimate one.
+  const notes = nodes(h.tree).find(node => node.type === "details" && node.props.className === "historyNotes")!;
+  assert.ok(text(notes).includes(activityCopy("en")("valueAtTimeScope")));
+  // Filters keep them where they were: the grant under Received, the funding under Top up.
+  const ids = () => nodes(h.tree).map(node => node.props["data-activity-receipt-trigger"]).filter((id): id is string => typeof id === "string");
+  h.click("Received"); assert.deepEqual(ids(), [grant.id]);
+  h.click("Top up"); assert.deepEqual(ids(), [funding.id]);
+  h.click("All");
+  // Their receipt sheets name them the same way.
+  openReceipt(h.tree, funding.id); h.render();
+  const feeSheet = text(nodes(h.tree).find(node => node.props.id === `activity-receipt-${funding.id}`));
+  assert.match(feeSheet, /Network fees.*\+10000 XLMFor Stellar network fees/);
+  assert.doesNotMatch(feeSheet, /\$|Value unavailable|USDC equivalent unavailable|Market estimate/);
+  openReceipt(h.tree, grant.id); h.render();
+  const grantSheet = text(nodes(h.tree).find(node => node.props.id === `activity-receipt-${grant.id}`));
+  assert.match(grantSheet, /Welcome USDC/); assert.match(grantSheet, /FromSalapi/);
+  assert.doesNotMatch(grantSheet, /Received USDC/);
+  h.unmount();
+
+  // A viewer still on XLM (no flag): the Friendbot row is the Top up it always was.
+  const before = mount(); before.emitAuth("owner-a"); await before.flush();
+  before.historyRequests[0].deferred.resolve(pageResult([{ ...funding, networkFee: undefined }])); await before.flush();
+  assert.match(text(nodes(before.tree).find(node => node.props["data-activity-receipt-trigger"] === funding.id)), /^Top upfromStellar wallet\+10000 XLM/);
+  before.unmount();
+
+  // Their words ship in en/tl/id/vi.
+  for (const key of ["kindGrant", "kindNetworkFee", "networkFeeNote"] as const)
+    assert.equal(new Set((["en", "tl", "id", "vi"] as const).map(locale => receiptCopyModule.receiptCopy(locale)(key))).size >= 3, true, key);
 });
 
 test("value at the time: its words ship in en/tl/id/vi, and the row figure is the same in every language", async () => {

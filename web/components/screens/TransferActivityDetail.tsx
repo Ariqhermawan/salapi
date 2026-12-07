@@ -2,7 +2,7 @@
 
 import {
   RiArrowDownLine, RiArrowLeftSLine, RiArrowRightSLine, RiBearSmileLine, RiBrushLine, RiCheckLine, RiDropLine,
-  RiExternalLinkLine, RiFileCopyLine, RiFloodLine, RiGraduationCapLine, RiGroupLine, RiHandHeartLine, RiHeartPulseLine,
+  RiExternalLinkLine, RiFileCopyLine, RiFloodLine, RiGift2Line, RiGraduationCapLine, RiGroupLine, RiHandHeartLine, RiHeartPulseLine,
   RiHome4Line, RiLeafLine, RiParentLine, RiRestaurantLine, RiSafe2Line, RiShareLine, RiUser3Line, RiWalletLine,
 } from "@remixicon/react";
 import { useEffect, useState, type ReactNode } from "react";
@@ -23,7 +23,7 @@ import { drawDonationGiftPoster } from "@/lib/donation-gift-poster";
 import { transferShareAmount } from "@/lib/transfer-share";
 import { vaultCircleCover } from "@/lib/vault-campaign-cover";
 import {
-  activityAmountText, activityContextHref, activityDollarShare, activityUsdcEquivalent, activityValueAtTime, approximateFigure, approximateSignedFigure, causeDonationSplit,
+  activityAmountText, activityContextHref, activityDollarShare, activityNetworkFeeFigure, activityUsdcEquivalent, activityValueAtTime, approximateFigure, approximateSignedFigure, causeDonationSplit,
   signedAmountFigure,
   type WalletActivityIdentity, type WalletActivityItem,
 } from "@/lib/wallet-activity";
@@ -125,6 +125,9 @@ export default function TransferActivityDetail({ receipt, address, identities, u
   // USD estimate above it when the quote is fresh. USDC is dollars, exactly ("$" is one USDC): every unit on the receipt,
   // to the cent (toward zero, never more than moved) on the card and the posters, never an estimate and never an XLM
   // figure. A sub-cent card figure ("< $0.01") takes no sign.
+  // A USDC viewer's Friendbot XLM is the network-fee balance: its exact XLM and "For Stellar network fees", never
+  // dollars, a market estimate or "Value unavailable".
+  const networkFee = activityNetworkFeeFigure(receipt);
   const native = activityAmountText(receipt, "exact");
   // PR-13 ([C16]): for a viewer whose money is USDC the server values an XLM movement at its transaction time. The
   // receipt, its card, the split and the posters then show those dollars ("≈ −$1.23", "Value on Dec 3, 2026 ·
@@ -133,8 +136,8 @@ export default function TransferActivityDetail({ receipt, address, identities, u
   // exactly as before.
   const atTime = activityValueAtTime(receipt);
   const noValue = t("valueUnavailable");
-  const listed = activityAmountText(receipt, "list");
-  const equivalent = atTime ? null : activityUsdcEquivalent(receipt.amountStroops, receipt.asset, prices);
+  const listed = networkFee ?? activityAmountText(receipt, "list");
+  const equivalent = atTime || networkFee ? null : activityUsdcEquivalent(receipt.amountStroops, receipt.asset, prices);
   const marketAmount = atTime ? atTime.usd
     : equivalent?.status === "fresh" ? new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(equivalent.amount) : null;
   const signedAmount = marketAmount ? approximateSignedFigure(sign, marketAmount) : atTime ? noValue : `${sign}${native}`;
@@ -147,7 +150,7 @@ export default function TransferActivityDetail({ receipt, address, identities, u
   const split = atTime && !atTime.usd ? null : causeDonationSplit(receipt);
   const cover = gift && context?.type === "campaign-donation" ? vaultCircleCover(context.circleId) : null;
   const purposeHref = activityContextHref(context);
-  const sendAgain = !context && other?.handle ? `/send?${new URLSearchParams({ to: other.handle })}` : null;
+  const sendAgain = !context && !receipt.grant && other?.handle ? `/send?${new URLSearchParams({ to: other.handle })}` : null;
   const about = purposeHref
     ? { href: purposeHref, label: t(kind === "vault" || context?.type === "disaster-payout" ? "viewVault" : context?.type.startsWith("campaign-") ? "viewCause"
       : context?.type.startsWith("savings-") ? "viewSavings" : "viewRoom") }
@@ -161,7 +164,7 @@ export default function TransferActivityDetail({ receipt, address, identities, u
   const posterAmount = (units: bigint | string) => atTime ? dollarPart(BigInt(units)) : activityAmountText({ amountStroops: units.toString(), asset: receipt.asset },
     receipt.asset.code === "USDC" ? "list" : "exact");
 
-  const otherPic: ReactNode = gift ? <span className={`${styles.endMark} ${styles.causeMark}`} aria-hidden><CategoryMark category={context?.category} /></span>
+  const otherPic: ReactNode = receipt.grant && !context ? <span className={styles.endMark} aria-hidden><RiGift2Line size={16} /></span> : gift ? <span className={`${styles.endMark} ${styles.causeMark}`} aria-hidden><CategoryMark category={context?.category} /></span>
     : kind === "vault" || context?.type === "disaster-payout" ? <span className={styles.endMark} aria-hidden><RiSafe2Line size={16} /></span>
       : context && context.type !== "wallet-withdrawal" ? <span className={styles.endMark} aria-hidden><RiGroupLine size={16} /></span>
         : pictures.other ? <AccountAvatar name={other?.handle ?? peer} photoUrl={pictures.other} size={32} alt="" />
@@ -185,7 +188,7 @@ export default function TransferActivityDetail({ receipt, address, identities, u
 
   // A plain transfer, sent or received, shares its own poster with the sender's invite link: never this receipt's
   // address, hash or a public receipt page (TransferShareSheet).
-  const plainTransfer = kind === "transfer" && !context;
+  const plainTransfer = kind === "transfer" && !context && !receipt.grant;
   async function share() {
     if (gift && context) { setSharing("poster"); return; }
     if (plainTransfer) { setSharing("transfer"); return; }
@@ -214,6 +217,7 @@ export default function TransferActivityDetail({ receipt, address, identities, u
       <p className={styles.amount} title={atTime ? undefined : `${native} · Stellar`}>{signedAmount}</p>
       {marketAmount && !atTime ? <p className={styles.native} data-receipt-native-amount>{sign}{native}</p> : null}
       {atTime?.usd ? <p className={styles.native} data-receipt-value-at-time>{t("valueOnDate", { date: valueDate(receipt.createdAt, locale) })}</p> : null}
+      {networkFee ? <p className={styles.native} data-receipt-network-fee>{t("networkFeeNote")}</p> : null}
       <p className={styles.heroLine}>{peer}</p>
       <span className={styles.confirmed}>{t("confirmed")}</span>
     </section>

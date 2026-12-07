@@ -16,6 +16,13 @@ const copy = {
   // An organizer tip (organizer_tips): "Tip · to @organizer" for the tipper, "Tip · from @x" (or Anonymous) for the organizer.
   kindTip: ["Tip", "Tip", "Tip", "Tiền tip"],
   anonymousTipper: ["Anonymous", "Anonimo", "Anonim", "Ẩn danh"],
+  // Salapi's 100 USDC sign-up grant (usdc_grants): "Welcome USDC · from Salapi", on the card and as the receipt's title.
+  // No v4.2 source label exists; the wording follows Top up's "100 Testnet USDC from Salapi".
+  kindGrant: ["Welcome USDC", "Welcome USDC", "USDC sambutan", "USDC chào mừng"],
+  // A USDC viewer's Friendbot XLM (account creation): the network-fee balance it funded, as Home's
+  // "{amount} XLM for network fees" says (owner decision, 7 Dec 2026: XLM appears only as the network fee).
+  kindNetworkFee: ["Network fees", "Network fee", "Biaya jaringan", "Phí mạng"],
+  networkFeeNote: ["For Stellar network fees", "Para sa Stellar network fee", "Untuk biaya jaringan Stellar", "Dùng cho phí mạng Stellar"],
   anonymousTipNote: ["Shown as Anonymous in Salapi. Stellar transactions are public.", "Ipinapakita bilang Anonimo sa Salapi. Pampubliko ang mga transaksyon sa Stellar.", "Ditampilkan sebagai Anonim di Salapi. Transaksi Stellar bersifat publik.", "Hiển thị là Ẩn danh trong Salapi. Giao dịch trên Stellar là công khai."],
   sideTo: ["to", "para sa", "ke", "đến"],
   sideFrom: ["from", "mula sa", "dari", "từ"],

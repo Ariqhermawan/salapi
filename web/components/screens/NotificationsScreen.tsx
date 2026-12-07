@@ -9,7 +9,7 @@ import { activityCopy, activityDayLabel } from "@/lib/i18n/wallet-activity";
 import { inboxTime, receiptCopy } from "@/lib/i18n/activity-receipts";
 import { isCauseReportId, isCauseReportStatus, isReportEntityType, isReportUuid, type CauseReportStatus } from "@/lib/cause-reports";
 import { useOwnedAccountRead } from "@/lib/ui/useOwnedAccountRead";
-import { activityAmountText, activityValueAtTime, approximateFigure, isWalletActivityCursor, USDC_TESTNET_ISSUER, USDC_TESTNET_SAC, walletActivityDetailHref, type WalletActivityContext, type WalletActivityIdentity, type WalletActivityItem, type WalletActivityResult } from "@/lib/wallet-activity";
+import { activityAmountText, activityNetworkFeeFigure, activityValueAtTime, approximateFigure, isWalletActivityCursor, USDC_TESTNET_ISSUER, USDC_TESTNET_SAC, walletActivityDetailHref, type WalletActivityContext, type WalletActivityIdentity, type WalletActivityItem, type WalletActivityResult } from "@/lib/wallet-activity";
 import { ARISAN_GATHERING_UUID, arisanGatheringScope, arisanRoomHref, type ArisanGatheringInboxResult, type ArisanGatheringNotification } from "@/lib/arisan-gatherings";
 import { useGoBack } from "@/lib/ui/useGoBack";
 import { ScreenHeader } from "@/components/screens/AccountKit";
@@ -99,7 +99,8 @@ function validActivityItem(value: unknown): value is WalletActivityItem {
     && typeof value.amountStroops === "string" && /^\d{1,40}$/.test(value.amountStroops)
     && knownAsset && ["payment", "soroban-transfer", "account-created", "path-payment"].includes(String(value.kind))
     && (context === undefined || validActivityContext(context))
-    && (value.tip === undefined || isRecord(value.tip) && typeof value.tip.anonymous === "boolean");
+    && (value.tip === undefined || isRecord(value.tip) && typeof value.tip.anonymous === "boolean")
+    && (value.grant === undefined || value.grant === true) && (value.networkFee === undefined || value.networkFee === true);
 }
 
 function validWalletActivity(value: unknown): value is WalletActivityRead {
@@ -151,6 +152,8 @@ function roomName(item: WalletActivityItem, copy: ReturnType<typeof activityCopy
 
 function activitySubtitle(item: WalletActivityItem, copy: ReturnType<typeof activityCopy>, labelsForLocale: (typeof labels)[Locale], locale: Locale, handle: string | null) {
   const context = item.context;
+  if (item.grant && !context) return receiptCopy(locale)("kindGrant");
+  if (item.networkFee && !context) return receiptCopy(locale)("kindNetworkFee");
   if (item.tip && !context) return handle ? inboxCopy(locale, "Tip · @{name}", { name: handle }) : inboxCopy(locale, "Tip · Anonymous");
   // The line under the title names the transaction (source Notifications12: "Sent · @jamamam").
   if (!context) return handle ? inboxCopy(locale, item.direction === "sent" ? "Sent · @{name}" : "Received · @{name}", { name: handle }) : labelsForLocale.recorded;
@@ -194,8 +197,9 @@ function inboxEntries(activity: WalletActivityRead | null, reports: CauseReports
     // From the movement's own asset, as its Activity row reads: XLM unchanged ("10.5 XLM"), USDC in dollars ("$100.00").
     // For a viewer whose money is USDC an XLM movement reads its dollars at the time ("≈ $2.36"), never XLM (owner
     // decision, 7 Dec 2026), or "Value unavailable".
+    // A USDC viewer's Friendbot XLM is the network-fee balance: its XLM, as Home writes it, never dollars.
     const atTime = activityValueAtTime(item);
-    const amount = atTime ? atTime.usd ? approximateFigure(atTime.usd) : receiptCopy(locale)("valueUnavailable") : activityAmountText(item, "list");
+    const amount = activityNetworkFeeFigure(item) ?? (atTime ? atTime.usd ? approximateFigure(atTime.usd) : receiptCopy(locale)("valueUnavailable") : activityAmountText(item, "list"));
     // Decided per row: an Anonymous tip received never takes a name, even one this page knows from another row.
     const handle = item.counterparty && !item.context && !anonymousTip(item) ? handles.get(item.counterparty) ?? null : null;
     const notice = walletNotice(item, amount, locale, handle, roomName(item, copy));
