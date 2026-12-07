@@ -3,8 +3,8 @@ import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import test from "node:test";
 import ts from "typescript";
-import { activityAmountText, activityStroopsToXlm, walletActivityDetailHref, USDC_ACTIVITY_ASSET, XLM_ACTIVITY_ASSET, type WalletActivityResult } from "../lib/wallet-activity.ts";
-import { inboxTime } from "../lib/i18n/activity-receipts.ts";
+import { activityAmountText, activityStroopsToXlm, activityValueAtTime, approximateFigure, walletActivityDetailHref, USDC_ACTIVITY_ASSET, XLM_ACTIVITY_ASSET, type WalletActivityResult } from "../lib/wallet-activity.ts";
+import { inboxTime, receiptCopy } from "../lib/i18n/activity-receipts.ts";
 import * as arisanGatherings from "../lib/arisan-gatherings.ts";
 import { activityCopy } from "../lib/i18n/wallet-activity.ts";
 import * as inbox from "../lib/inbox.ts";
@@ -67,8 +67,8 @@ function setup(options: { activityStatus?: string; reportStatus?: string; arisan
         return { status: status === "ready" && !validate(value) ? "unavailable" : status, value: status === "ready" && validate(value) ? value : null, refresh() {} };
       } };
       if (name === "@remixicon/react") return new Proxy({}, { get: (_, icon) => () => jsx("svg", { "data-icon": String(icon) }) });
-      if (name === "@/lib/i18n/activity-receipts") return { inboxTime };
-      if (name === "@/lib/wallet-activity") return { activityAmountText, walletActivityDetailHref, isWalletActivityCursor: (value: unknown) => typeof value === "string" && /^\d+$/.test(value), USDC_TESTNET_ISSUER: "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5", USDC_TESTNET_SAC: "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA" };
+      if (name === "@/lib/i18n/activity-receipts") return { inboxTime, receiptCopy };
+      if (name === "@/lib/wallet-activity") return { activityAmountText, activityValueAtTime, approximateFigure, walletActivityDetailHref, isWalletActivityCursor: (value: unknown) => typeof value === "string" && /^\d+$/.test(value), USDC_TESTNET_ISSUER: "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5", USDC_TESTNET_SAC: "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA" };
       if (name === "@/lib/ui/useGoBack") return { useGoBack: () => () => {} };
       if (name === "@/components/screens/AccountKit") return { ScreenHeader: ({ title, backLabel }: Record<string, unknown>) => jsx("header", { "data-top-bar": "", children: [jsx("button", { "aria-label": backLabel }), jsx("h1", { children: title })] }) };
       if (name === "@/lib/inbox") return inbox;
@@ -182,6 +182,24 @@ test("a USDC movement's notice is exact dollars, as its Activity row ([C30]); XL
   assert.ok(rendered.includes("Your withdrawal of 12.3456789 XLM was confirmed"), rendered);
 });
 
+test("for a USDC viewer an XLM notice reads its dollars at the time, or Value unavailable, never XLM (owner decision, 7 Dec 2026)", () => {
+  const at = (n: number) => new Date(Date.now() - n * 60_000).toISOString();
+  const item = (id: number, extra: Record<string, unknown> = {}) => ({
+    ...activity.items[0], id: `${25791987282128897 + id}:payment`, createdAt: at(id), direction: "sent", amountStroops: "123456789",
+    context: { type: "wallet-withdrawal", referenceId: null, title: null }, ...extra,
+  });
+  const value = { ...activity, items: [
+    item(1, { usdAtTime: { usdUnits: "30864197", source: "market", pricedAt: "2026-11-28T09:00:00.000Z" } }),
+    item(2, { usdAtTime: null }),
+    item(3, { asset: USDC_ACTIVITY_ASSET, amountStroops: "20000000" }),
+  ] };
+  const rendered = text(setup({ activityValue: value, reportValue: { ...reports, reports: [] }, arisanValue: { ...arisanInbox, notifications: [], unreadCount: 0 } }));
+  assert.ok(rendered.includes("Your withdrawal of ≈ $3.08 was confirmed"), rendered);
+  assert.ok(rendered.includes("Your withdrawal of Value unavailable was confirmed"), rendered);
+  assert.ok(rendered.includes("Your withdrawal of $2.00 was confirmed"), rendered);
+  assert.doesNotMatch(rendered, /XLM|12\.34/);
+});
+
 test("inbox read state: a notice since the last visit is new, and the bell keeps its dot until the inbox is opened", () => {
   const store = new Map<string, string>();
   const storage = { getItem: (key: string) => store.get(key) ?? null, setItem: (key: string, value: string) => { store.set(key, value); } };
@@ -228,9 +246,9 @@ test("Cause v2 news reads as the source's lines and opens the proof or the cause
   assert.equal(inbox.causeNoticeEntryId({ ...usdc, deployment: "v2" }), "cause:rate:5:1", "a Cause v2 notice keeps the row id it had");
   assert.equal(inbox.causeNoticeEntryId(usdc), "cause:rate:v3-5:1");
   const contract = `C${"B".repeat(55)}`;
-  const donation = (referenceId: string, causeVersion?: 1 | 2) => ({ direction: "sent" as const, context: { type: "campaign-donation" as const, contractId: contract, referenceId, title: null, ...(causeVersion ? { causeVersion } : {}) } });
-  assert.deepEqual(inbox.donatedCauseV2Ids([donation("5", 2), donation("5", 2), donation("4", 1), donation("7"), donation("9", 2)]), ["v2-5", "v2-9"],
-    "only Cause v2 gifts, once each, as full route ids");
+  const donation = (referenceId: string, causeVersion?: 1 | 2 | 3) => ({ direction: "sent" as const, context: { type: "campaign-donation" as const, contractId: contract, referenceId, title: null, ...(causeVersion ? { causeVersion } : {}) } });
+  assert.deepEqual(inbox.donatedCauseV2Ids([donation("5", 2), donation("5", 2), donation("4", 1), donation("7"), donation("1", 3), donation("9", 2), donation("1", 3)]), ["v2-5", "v3-1", "v2-9"],
+    "only Cause v2-WASM gifts (XLM v2 and USDC v3), once each, as full route ids");
   const action = readFileSync(new URL("../app/inbox-actions.ts", import.meta.url), "utf8");
   // Each donated id resolves to its own deployment (a bare id from an older page means Cause v2 for one release);
   // "live" notices come from the deployment this account creates on, never from a fixed id.

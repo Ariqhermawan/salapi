@@ -10,15 +10,18 @@ import type { WalletActivityContext, WalletActivityItem } from "../wallet-activi
 import type { VaultKey } from "../vault-key";
 
 type Deployments = { campaign: string | null; recurringCampaign: string | null; arisan: string | null; disaster: string | null; disasterV4: string | null; paluwagan: string | null; savings: string | null; causeV1?: string | null; causeV2?: string | null;
-  /** The USDC Disaster Vault (`usdc-v4`): the one contract here whose movements are Circle USDC, not XLM. */
-  disasterV4Usdc?: string | null };
+  /** The USDC deployments, the contracts here whose movements are Circle USDC, not XLM: the Disaster Vault `usdc-v4`
+   *  and the USDC Cause deployment (route prefix `v3`). */
+  disasterV4Usdc?: string | null; causeV3?: string | null };
 type ContractActivityContextType = Exclude<WalletActivityContext["type"], "wallet-withdrawal">;
 // The Vault v4 and cause ids come from the registries (lib/server/vaultDeployments.ts, causeDeployments.ts). PR-10 adds
-// the USDC vault (`usdc-v4`) with its asset check: a USDC movement is read only against it, and an XLM one never is.
+// the USDC vault (`usdc-v4`) with its asset check: a USDC movement is read only against a USDC deployment (that vault and
+// the `v3` cause deployment), and an XLM one never is.
 const deployments = (): Deployments => ({ campaign: donationCampaignId(), recurringCampaign: recurringCampaignId(), arisan: arisanRoomsId(), disaster: disasterId(),
   disasterV4: vaultDeployment("legacy-v4")?.contractId ?? null, disasterV4Usdc: vaultDeployment("usdc-v4")?.contractId ?? null,
   paluwagan: paluwaganId(), savings: smartSavingsId(),
-  causeV1: causeDeployment("v1")?.contractId ?? null, causeV2: causeDeployment("v2")?.contractId ?? null });
+  causeV1: causeDeployment("v1")?.contractId ?? null, causeV2: causeDeployment("v2")?.contractId ?? null,
+  causeV3: causeDeployment("v3")?.contractId ?? null });
 const object = (value: unknown): value is Record<string, unknown> => !!value && typeof value === "object" && !Array.isArray(value);
 const title = (value: unknown): string | null => typeof value === "string" && value.trim().length > 0 && value.length <= 200 && !/[\u0000-\u001f\u007f]/.test(value) ? value.trim() : null;
 
@@ -39,9 +42,10 @@ export function activityContextFromRecord(item: WalletActivityItem, record: unkn
     if (operation.type !== "invokeHostFunction" || operation.func.type !== "hostFunctionTypeInvokeContract") return;
     const invocation = operation.func.invokeContract, contractId = Address.fromScAddress(invocation.contractAddress).toString();
     if (item.counterparty !== contractId || !StrKey.isValidContract(contractId)) return;
-    // The asset each contract moves: USDC only for the USDC vault, XLM for every other deployment here.
+    // The asset each contract moves: USDC only for the USDC vault and the USDC cause deployment, XLM for every other here.
     const usdcVault = !!configured.disasterV4Usdc && contractId === configured.disasterV4Usdc;
-    if ((item.asset.code === "USDC") !== usdcVault) return;
+    const usdcCause = !!configured.causeV3 && contractId === configured.causeV3;
+    if ((item.asset.code === "USDC") !== (usdcVault || usdcCause)) return;
     const method = invocation.functionName.toString(), args = invocation.args;
     const source = operation.source ?? tx.source;
     if (record.source_account !== source) return;
@@ -90,9 +94,10 @@ export function activityContextFromRecord(item: WalletActivityItem, record: unkn
       if (method === "deposit" && sent && args.length === 2 && addr(0) === viewer && amount(1)) return context("savings-deposit");
       if (method === "withdraw" && received && args.length === 1 && addr(0) === viewer) return context("savings-withdrawal");
     }
-    // Cause v1 and v2 share D4's donate/refund call shape but are separate immutable deployments
-    // with their own routes. Without this a v2 donation reads as "Sent" to a contract wallet.
-    const causeVersion = configured.causeV2 && contractId === configured.causeV2 ? 2 : configured.causeV1 && contractId === configured.causeV1 ? 1 : null;
+    // Cause v1, v2 and the USDC v3 deployment share D4's donate/refund call shape but are separate immutable deployments
+    // with their own routes. Without this a donation reads as "Sent" to a contract wallet (a USDC v3 gift did until 7 Dec).
+    const causeVersion = usdcCause ? 3 : configured.causeV2 && contractId === configured.causeV2 ? 2
+      : configured.causeV1 && contractId === configured.causeV1 ? 1 : null;
     if (causeVersion) {
       const campaign = id(0, "scvU64");
       if (!campaign) return;
@@ -151,7 +156,7 @@ export async function readActivityContextTitles(items: WalletActivityItem[], vie
         const campaignId = recurring
           ? context.referenceId!.match(/^r([1-9]\d{0,19})$/)?.[1] ?? null
           : context.referenceId;
-        if (campaign && (!campaignId || ![configured.campaign, configured.recurringCampaign, configured.causeV1, configured.causeV2].includes(context.contractId))) continue;
+        if (campaign && (!campaignId || ![configured.campaign, configured.recurringCampaign, configured.causeV1, configured.causeV2, configured.causeV3].includes(context.contractId))) continue;
         const argument = campaign ? nativeToScVal(BigInt(campaignId!), { type: "u64" })
           : nativeToScVal(Number(context.referenceId), { type: "u32" });
         const transaction = new TransactionBuilder(new Account(viewer, "0"), { fee: BASE_FEE, networkPassphrase: Networks.TESTNET })

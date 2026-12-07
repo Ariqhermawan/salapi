@@ -52,14 +52,17 @@ export default function WalletSuccessScreen(props: Props) {
   const exact = activityStroopsToXlm(receipt.amountStroops);
   // A dollar wallet shows dollars: USDC is its own figure, exact ("$12.50", every unit kept); XLM shows its current USD
   // estimate, or the exact XLM. The transfer poster uses the list figure for USDC ("$12.50", transferShareAmount).
-  // PR-13 ([C16]): in the `default` rollout phase an XLM receipt shows its dollars at the transaction time, or the XLM
-  // alone, and never today's quote; until then (no `usdAtTime`) it reads exactly as before.
+  // PR-13 ([C16]): for a viewer whose money is USDC an XLM receipt shows its dollars at the transaction time, never
+  // today's quote, and never its XLM (owner decision, 7 Dec 2026): "Value unavailable" when no price from that time is
+  // known. For a viewer on XLM (no `usdAtTime`) it reads exactly as before.
   const atTime = activityValueAtTime(receipt);
+  const noValue = receiptCopy(locale)("valueUnavailable");
   const estimate = receipt.asset.code === "XLM" && !atTime ? activityUsdcEquivalent(receipt.amountStroops, receipt.asset, prices) : null;
   const marketAmount = atTime ? atTime.usd
     : estimate?.status === "fresh" ? new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(estimate.amount) : null;
   const amount = receipt.asset.code === "USDC" ? activityAmountText(receipt, "exact")
-    : marketAmount ? marketAmount.startsWith("<") ? marketAmount : `≈ ${marketAmount}` : `${exact} XLM`;
+    : marketAmount ? marketAmount.startsWith("<") ? marketAmount : `≈ ${marketAmount}`
+      : atTime ? noValue : `${exact} XLM`;
   const valueLine = atTime?.usd ? receiptCopy(locale)("valueOnDate", { date: valueDate(receipt.createdAt, locale) }) : undefined;
   const me: ReceiptEnd = { side: kind === "topup" ? w("To") : w("From"), name: self?.handle ? `@${self.handle}` : w("Your wallet"),
     photoUrl: pictures.self, you: self?.handle ? w("You") : undefined, mark: self?.handle ? undefined : <RiWalletLine size={16} /> };
@@ -98,7 +101,7 @@ export default function WalletSuccessScreen(props: Props) {
         copyLabel={w("Copy receipt ID")} copiedLabel={w("Copied")} failedLabel={w("Couldn’t copy")} />
       <a className={kit.row} href={stellar} target="_blank" rel="noreferrer" style={{ color: "#335cff", textDecoration: "none" }}><span className={kit.labelSm}>{w("View on Stellar")}</span></a>
     </WalletReceipt>
-    {kind === "send" ? <TransferShareSheet open={sharing} onClose={() => setSharing(false)} direction="sent" amount={transferShareAmount(receipt, marketAmount)}
+    {kind === "send" ? <TransferShareSheet open={sharing} onClose={() => setSharing(false)} direction="sent" amount={transferShareAmount(receipt, marketAmount, noValue)}
       name={other?.handle ? `@${other.handle}` : null} photoUrl={pictures.other} at={receipt.createdAt} /> : null}
   </div>;
 }

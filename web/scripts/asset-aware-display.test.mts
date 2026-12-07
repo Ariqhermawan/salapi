@@ -218,5 +218,5 @@ test("Activity, its receipts and the Inbox write amounts from the row's asset, w
   }
   // The transfer poster callers use the one asset-aware amount ([C16]).
   for (const path of ["../components/screens/TransferActivityDetail.tsx", "../components/screens/WalletSuccessScreen.tsx"])
-    assert.match(read(path), /amount=\{transferShareAmount\(receipt, marketAmount\)\}/, path);
+    assert.match(read(path), /amount=\{transferShareAmount\(receipt, marketAmount, noValue\)\}/, path);
 });

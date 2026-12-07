@@ -30,15 +30,15 @@ export function causeNoticeEntryId(notice: CauseNotice): string {
   return `cause:${notice.kind}:${cause}:${notice.kind === "rate" ? notice.stage : 0}`;
 }
 
-/** The Cause v2 route ids (`v2-5`) this account gave to, from its confirmed donations, newest first. Activity names a
- *  Cause v2 gift by `causeVersion` 2; the USDC deployment's gifts join when Activity classifies them (PR-07). */
+/** The Cause v2-WASM route ids (`v2-5`, `v3-7`) this account gave to, from its confirmed donations, newest first.
+ *  Activity names a Cause v2 gift by `causeVersion` 2 and a gift to the USDC deployment by `causeVersion` 3. */
 export function donatedCauseV2Ids(items: readonly Pick<WalletActivityItem, "direction" | "context">[]): string[] {
   const ids: string[] = [];
   for (const item of items) {
     const context = item.context;
-    if (item.direction !== "sent" || context?.type !== "campaign-donation" || context.causeVersion !== 2
+    if (item.direction !== "sent" || context?.type !== "campaign-donation" || (context.causeVersion !== 2 && context.causeVersion !== 3)
       || !context.referenceId || !/^[1-9]\d{0,19}$/.test(context.referenceId)) continue;
-    const routeId = causeRouteId("v2", context.referenceId);
+    const routeId = causeRouteId(context.causeVersion === 3 ? "v3" : "v2", context.referenceId);
     if (!ids.includes(routeId)) ids.push(routeId);
   }
   return ids;

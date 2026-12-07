@@ -9,7 +9,7 @@ import { activityContextHref, causeDonationSplit, filterWalletActivity, normaliz
 const wallet = sdk.StrKey.encodeEd25519PublicKey(Buffer.alloc(32, 7));
 const other = sdk.StrKey.encodeEd25519PublicKey(Buffer.alloc(32, 8));
 const contract = (n: number) => sdk.StrKey.encodeContract(Buffer.alloc(32, n));
-const causeV1 = contract(23), causeV2 = contract(24);
+const causeV1 = contract(23), causeV2 = contract(24), causeV3 = contract(25);
 const configured = { campaign: contract(9), recurringCampaign: contract(16), arisan: contract(10), disaster: contract(11), disasterV4: contract(17), paluwagan: contract(12), savings: contract(13) };
 const seed = [{ id: "ate-mei-dialysis", title: "Ate Mei needs dialysis - 12 sessions to stabilize" }];
 const mapping = { circleId: seed[0].id, campaignId: "7", campaignTitle: `QA Circles: ${seed[0].id}`, creatorWallet: wallet, beneficiaryWallet: other,
@@ -59,7 +59,7 @@ function harness(options: { fail?: boolean; wrongId?: boolean; gate?: Promise<vo
       disasterId: () => configured.disaster, disasterV4Id: () => configured.disasterV4, paluwaganId: () => configured.paluwagan, smartSavingsId: () => configured.savings,
       causeCampaignV1Id: () => causeV1, causeCampaignV2Id: () => causeV2 };
     // The Vault v4 and cause ids come from the registries (lib/server/vaultDeployments.ts, causeDeployments.ts).
-    if (name === "./causeDeployments") return { causeDeployment: (key: string) => key === "v1" ? { key, contractId: causeV1 } : key === "v2" ? { key, contractId: causeV2 } : null };
+    if (name === "./causeDeployments") return { causeDeployment: (key: string) => key === "v1" ? { key, contractId: causeV1 } : key === "v2" ? { key, contractId: causeV2 } : key === "v3" ? { key, contractId: causeV3 } : null };
     if (name === "./vaultDeployments") return { vaultDeployment: (key: string) => key === "legacy-v4" ? { key, contractId: configured.disasterV4 } : null };
     throw Error(`Unexpected context dependency: ${name}`);
   } });
@@ -301,6 +301,38 @@ test("Cause v1 and v2 donations are Donated, keep their own route and read the l
     const release = receipt(deployment, version === 2 ? "release_testnet" : "release", [sc(4n, "u64")], "received", other);
     assert.equal(h.activityContextFromRecord(release.item, release.record, wallet)?.type, "campaign-payout");
   }
+});
+
+test("a USDC gift to the v3 Cause deployment is Donated with its cause title and route, never Sent to a Stellar contract", async () => {
+  // As Horizon reports a contract-mediated Circle USDC transfer (the 7 Dec 2026 $2 gift to /cause/v3-1 read "Sent").
+  const usdcReceipt = (target: string, method: string, args: sdk.xdr.ScVal[], direction: "sent" | "received" = "sent", source = wallet) => {
+    const { record } = receipt(target, method, args, direction, source);
+    const usdc = { ...record, asset_balance_changes: [{ asset_type: "credit_alphanum4", asset_code: "USDC",
+      asset_issuer: "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5", type: "transfer",
+      from: direction === "sent" ? wallet : target, to: direction === "sent" ? target : wallet, amount: "2.0000000" }] };
+    return { record: usdc, item: normalizeWalletActivity([usdc], wallet)[0] };
+  };
+  const h = harness({ cause: true });
+  const donation = usdcReceipt(causeV3, "donate", [sc(1n, "u64"), addr(), sc(20000000n, "i128")]);
+  assert.equal(donation.item.asset.code, "USDC");
+  const [donated] = h.attachActivityContexts([donation.item], [donation.record], wallet);
+  assert.equal(donated.context?.type, "campaign-donation"); assert.equal(donated.context?.causeVersion, 3);
+  assert.equal(activityContextHref(donated.context), "/cause/v3-1");
+  assert.equal(filterWalletActivity([donated], "donated").length, 1); assert.equal(filterWalletActivity([donated], "sent").length, 0);
+  const [titled] = await h.readActivityContextTitles([donated], wallet);
+  assert.equal(titled.context?.title, "Clean water for Barangay 7");
+  // $2 at a 2.5% organizer fee, in USDC units: $0.02 Vault, $0.02 Salapi, $0.05 organizer and $1.91 for the cause.
+  assert.deepEqual(causeDonationSplit(titled), { gross: 20000000n, cause: 19100000n, organizer: 500000n, vault: 200000n, platform: 200000n, organizerFeeBps: 250 });
+  assert.deepEqual(h.calls, [{ method: "campaign", id: 1n }]);
+  const refund = usdcReceipt(causeV3, "refund", [sc(1n, "u64"), addr()], "received");
+  assert.equal(h.attachActivityContexts([refund.item], [refund.record], wallet)[0].context?.type, "campaign-refund");
+  const release = usdcReceipt(causeV3, "release_testnet", [sc(1n, "u64")], "received", other);
+  assert.equal(h.attachActivityContexts([release.item], [release.record], wallet)[0].context?.type, "campaign-payout");
+  // Each deployment moves one asset: XLM never reads as a v3 gift, and USDC never as a Cause v2 (XLM) gift.
+  const xlmOnV3 = receipt(causeV3, "donate", [sc(1n, "u64"), addr(), sc(100000000n, "i128")]);
+  assert.equal(h.attachActivityContexts([xlmOnV3.item], [xlmOnV3.record], wallet)[0].context, undefined);
+  const usdcOnV2 = usdcReceipt(causeV2, "donate", [sc(1n, "u64"), addr(), sc(20000000n, "i128")]);
+  assert.equal(h.attachActivityContexts([usdcOnV2.item], [usdcOnV2.record], wallet)[0].context, undefined);
 });
 
 test("a mismatched Cause campaign read keeps the honest numbered title and no fee split", async () => {

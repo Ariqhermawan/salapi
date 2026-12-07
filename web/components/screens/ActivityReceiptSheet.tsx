@@ -15,6 +15,8 @@ import {
   activityAmountText,
   activityContextHref,
   activityValueAtTime,
+  approximateFigure,
+  approximateSignedFigure,
   type activityUsdcEquivalent,
   type WalletActivityIdentity,
   type WalletActivityItem,
@@ -159,9 +161,11 @@ export default function ActivityReceiptSheet({ receipt, address, identities, loc
             <span className={styles.network}>Stellar Testnet</span>
           </div>
           <p className={purposeName ? styles.purpose : styles.amountLabel}>{purposeName ?? h(received ? "amountReceived" : "amountSent")}</p>
-          <p className={styles.amount} data-activity-receipt-amount><bdi>{received ? "+" : "−"}{amount.figure}{amount.unit ? " " : null}{amount.unit}</bdi></p>
+          {/* A USDC viewer's XLM movement: its dollars at the time alone, or "Value unavailable"; never its XLM. */}
+          <p className={styles.amount} data-activity-receipt-amount><bdi>{atTime ? atTime.usd ? approximateSignedFigure(received ? "+" : "−", atTime.usd) : receiptCopy(locale)("valueUnavailable")
+            : <>{received ? "+" : "−"}{amount.figure}{amount.unit ? " " : null}{amount.unit}</>}</bdi></p>
           {atTime ? atTime.usd ? <p className={styles.estimate} data-activity-receipt-estimate="at-time">
-            <bdi>{atTime.usd.startsWith("<") ? atTime.usd : `≈ ${atTime.usd}`}</bdi> · {receiptCopy(locale)("valueOnDate", { date: valueDate(receipt.createdAt, locale) })}
+            {receiptCopy(locale)("valueOnDate", { date: valueDate(receipt.createdAt, locale) })}
           </p> : null : equivalent ? <>
             <p className={styles.estimate} data-activity-receipt-estimate={equivalent.status}>
               <bdi>≈ {activityEstimateLabel(equivalent.amount, locale)} USDC</bdi> · {h("marketEstimate")}
@@ -208,7 +212,7 @@ export default function ActivityReceiptSheet({ receipt, address, identities, loc
             <span className={styles.chevron} aria-hidden="true">{Ico.chev()}</span>
           </summary>
           <dl className={styles.technical}>
-            <dt>{h("units")}</dt><dd><bdi>{receipt.amountStroops}</bdi></dd>
+            {!atTime ? <><dt>{h("units")}</dt><dd><bdi>{receipt.amountStroops}</bdi></dd></> : null}
             {sender ? <><dt>{h("sender")}</dt><dd><bdi>{sender}</bdi></dd></> : null}
             {recipient ? <><dt>{h("recipient")}</dt><dd><bdi>{recipient}</bdi></dd></> : null}
             {receipt.counterpartyMuxedId !== undefined ? <><dt>{h("contractRoutingId")}</dt><dd><bdi>{receipt.counterpartyMuxedId}</bdi></dd></> : null}
@@ -234,7 +238,8 @@ export default function ActivityReceiptSheet({ receipt, address, identities, loc
       </footer>
     </div>
   </dialog>
-  {giftShareOpen && stellarHref && <VaultGiftShareSheet amount={activityAmountText(receipt, "exact")} url={stellarHref}
+  {giftShareOpen && stellarHref && <VaultGiftShareSheet amount={atTime ? atTime.usd ? approximateFigure(atTime.usd) : receiptCopy(locale)("valueUnavailable")
+    : activityAmountText(receipt, "exact")} url={stellarHref}
     onClose={() => setGiftShareOpen(false)} />}
   </>;
 }

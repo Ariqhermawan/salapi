@@ -23,7 +23,7 @@ import {
   DAY_MS, HOUR_MS, MAX_FILL_WINDOW_MS, PROVIDER_HISTORY_MS, bucketProviderPrices, fillWindows, historyWindows, hourBucketIso,
   hourBucketMs, marketUsdAtTime, parseUsdPerXlm, priceDecimal, receiptUsdAtTime, stroopsToUsdUnits, windowHours,
 } from "../lib/market-price-history.ts";
-import { XLM_ACTIVITY_ASSET, USDC_ACTIVITY_ASSET, activityValueAtTime, approximateSignedFigure, type WalletActivityItem } from "../lib/wallet-activity.ts";
+import { XLM_ACTIVITY_ASSET, USDC_ACTIVITY_ASSET, activityDollarShare, activityValueAtTime, approximateFigure, approximateSignedFigure, type WalletActivityItem } from "../lib/wallet-activity.ts";
 import { transferShareAmount } from "../lib/transfer-share.ts";
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
@@ -108,7 +108,7 @@ function memoryDb(seed: Record<string, Row[]> = {}, failing: string[] = []) {
 }
 
 type ServerApi = {
-  activityValuesAtTime(owner: string, address: string, items: WalletActivityItem[], phase: string, nowMs?: number): Promise<Map<string, unknown> | undefined>;
+  activityValuesAtTime(owner: string, address: string, items: WalletActivityItem[], usdcViewer: boolean, nowMs?: number): Promise<Map<string, unknown> | undefined>;
   withValuesAtTime(items: WalletActivityItem[], values: unknown): WalletActivityItem[];
   scheduleMarketPriceFill(buckets: number[], nowMs?: number): boolean;
   fillMarketPriceWindows(windows: { fromMs: number; toMs: number }[], key?: string | null): Promise<{ requested: number; points: number; failed: number }>;
@@ -269,15 +269,23 @@ test("bigint math: stroops × the price at the time, half-up, exact beyond Numbe
   assert.match(read("./check-money-path.mjs"), /"lib\/market-price-history\.ts"/);
 });
 
-test("bigint math: the row shows the list figure (toward zero) and the XLM with two decimals; a dust value is < $0.01", () => {
+test("bigint math: the row shows the list figure (toward zero) and never its XLM; a dust value is < $0.01", () => {
   const value = (usdUnits: string | null, amountStroops = "123456789") => activityValueAtTime({ amountStroops, asset: XLM_ACTIVITY_ASSET,
     usdAtTime: usdUnits === null ? null : { usdUnits, source: "market", pricedAt: "2026-12-03T05:00:00.000Z" } });
-  assert.deepEqual(value("12345678"), { usd: "$1.23", xlm: { figure: "12.35", unit: "XLM" } });
-  assert.deepEqual(value("12399999"), { usd: "$1.23", xlm: { figure: "12.35", unit: "XLM" } }, "a list never shows more than the value");
-  assert.deepEqual(value("0", "1"), { usd: "< $0.01", xlm: { figure: "< 0.01", unit: "XLM" } }, "a real movement never reads $0.00");
-  assert.deepEqual(value(null), { usd: null, xlm: { figure: "12.35", unit: "XLM" } }, "no price at the time: XLM only");
+  // Owner decision (7 Dec 2026): a USDC viewer's XLM row is dollars only; the verdict carries no XLM figure at all.
+  assert.deepEqual(value("12345678"), { usd: "$1.23" });
+  assert.deepEqual(value("12399999"), { usd: "$1.23" }, "a list never shows more than the value");
+  assert.deepEqual(value("0", "1"), { usd: "< $0.01" }, "a real movement never reads $0.00");
+  assert.deepEqual(value(null), { usd: null }, "no price at the time: the caller says Value unavailable");
   assert.deepEqual(activityValueAtTime({ amountStroops: "1", asset: XLM_ACTIVITY_ASSET, usdAtTime: { usdUnits: "1.5" } as never })?.usd, null);
-  // No verdict (off, preview) and USDC rows: undefined, so the caller keeps today's display.
+  // A part of the movement (a gift's split) is its share of the dollars at the time, toward zero.
+  const valued = { amountStroops: "100000000", asset: XLM_ACTIVITY_ASSET, usdAtTime: { usdUnits: "25000000", source: "receipt" as const, pricedAt: "x" } };
+  assert.equal(activityDollarShare(valued, 93_000_000n), "$2.32"); assert.equal(activityDollarShare(valued, 100_000_000n), "$2.50");
+  assert.equal(activityDollarShare(valued, 100_000_001n), null, "never more than the movement");
+  assert.equal(activityDollarShare({ ...valued, usdAtTime: null }, 1n), null);
+  assert.equal(activityDollarShare({ ...valued, asset: USDC_ACTIVITY_ASSET }, 1n), null);
+  assert.equal(approximateFigure("$1.23"), "≈ $1.23"); assert.equal(approximateFigure("< $0.01"), "< $0.01");
+  // No verdict (a viewer on XLM) and USDC rows: undefined, so the caller keeps today's display.
   assert.equal(activityValueAtTime({ amountStroops: "1", asset: XLM_ACTIVITY_ASSET }), undefined);
   assert.equal(activityValueAtTime({ amountStroops: "1", asset: USDC_ACTIVITY_ASSET, usdAtTime: null }), undefined);
   assert.equal(approximateSignedFigure("−", "$1.23"), "≈ −$1.23");
@@ -299,7 +307,7 @@ test("receipt quote first: a donation reads its own receipt dollars, even when t
     item({ id: "2:sac-0", hash: hash("b"), amountStroops: "500000000" }), // v1 receipt, other gross: 50 XLM × its quote $0.20
     item({ id: "3:sac-0", hash: hash("c"), direction: "received", amountStroops: "100000000" }), // no receipt: the hour, 10 XLM × $0.30
   ];
-  const values = await server.api.activityValuesAtTime(OWNER, ADDRESS, items, "default", NOW);
+  const values = await server.api.activityValuesAtTime(OWNER, ADDRESS, items, true, NOW);
   assert.deepEqual(Object.fromEntries(values!), {
     "1:sac-0": { usdUnits: "100000000", source: "receipt", pricedAt: "2026-12-03T05:20:00Z" },
     "2:sac-0": { usdUnits: "100000000", source: "receipt", pricedAt: "2026-12-03T05:20:00Z" },
@@ -330,7 +338,7 @@ test("receipt quote first: another owner's, unconfirmed, USDC or refund rows nev
   const items = ["a", "b", "c", "d"].map((digit, index) => item({ id: `${index + 1}:sac-0`, hash: hash(digit) }));
   // A refund received back is its own transaction: a donation's receipt never prices it, even with the same hash.
   items.push(item({ id: "5:sac-0", direction: "received", hash: hash("a") }));
-  const values = await server.api.activityValuesAtTime(OWNER, ADDRESS, items, "default", NOW);
+  const values = await server.api.activityValuesAtTime(OWNER, ADDRESS, items, true, NOW);
   assert.ok([...values!.values()].every(value => value === null), "no stored hour either: XLM only");
   const v2 = server.db.log.find(entry => entry.table === "cause_campaign_v2_operations")!;
   assert.deepEqual(plain(v2.filters.at(-1)), ["in", "transaction_hash", [hash("a"), hash("b"), hash("c"), hash("d")]]);
@@ -340,7 +348,7 @@ test("receipt quote first: when the receipts cannot be read, a sent row shows XL
   const server = priceServer({ failing: ["cause_campaign_v1_operations"],
     seed: { cause_campaign_v2_operations: [donationReceipt()], market_price_history: [storedHour("2026-12-03T05:00:00Z", "0.3")] } });
   const values = await server.api.activityValuesAtTime(OWNER, ADDRESS,
-    [item(), item({ id: "2:sac-0", direction: "received", hash: hash("c"), amountStroops: "100000000" })], "default", NOW);
+    [item(), item({ id: "2:sac-0", direction: "received", hash: hash("c"), amountStroops: "100000000" })], true, NOW);
   assert.equal(values!.get("1:sac-0"), null);
   assert.deepEqual(values!.get("2:sac-0"), { usdUnits: "30000000", source: "market", pricedAt: "2026-12-03T05:00:00.000Z" });
   // The pure rule, on its own: the exact receipt dollars only for the receipt's own gross; else its quote; else nothing.
@@ -360,7 +368,7 @@ test("never today's price: a row with no stored hour is XLM only, and an answer 
   const today = at("2026-12-05T12:00:00Z");
   const server = priceServer({ provider: () => Response.json({ prices: [[today + 60_000, 0.9], [today + 6 * 60_000, 0.91]] }),
     seed: { market_price_history: [storedHour("2026-12-05T11:00:00Z", "0.9"), storedHour("2026-12-05T12:00:00Z", "0.9")] } });
-  assert.equal((await server.api.activityValuesAtTime(OWNER, ADDRESS, [old], "default", NOW))!.get("1:sac-0"), null);
+  assert.equal((await server.api.activityValuesAtTime(OWNER, ADDRESS, [old], true, NOW))!.get("1:sac-0"), null);
   // The miss is filled after the response, for that hour's window only (an hour before, two after).
   assert.equal(server.requests.length, 0); assert.equal(server.scheduled.length, 1);
   await server.runAfter();
@@ -371,15 +379,15 @@ test("never today's price: a row with no stored hour is XLM only, and an answer 
   // The provider answered with today's price only: it lands nowhere near 4 Dec, and the row stays XLM only.
   assert.equal(server.db.rows("market_price_history").filter(row => String(row.bucket_start).startsWith("2026-12-04")).length, 0);
   for (const later of [NOW + 11 * 60_000, NOW + 3 * HOUR_MS])
-    assert.equal((await server.api.activityValuesAtTime(OWNER, ADDRESS, [old], "default", later))!.get("1:sac-0"), null);
+    assert.equal((await server.api.activityValuesAtTime(OWNER, ADDRESS, [old], true, later))!.get("1:sac-0"), null);
   assert.equal(server.requests.length, 1, "that answer was final: the hour is not asked for again");
   // Once the provider has a point inside that hour (another instance), that point is the value.
   const fresh = priceServer({ provider: hourlyProvider(ms => ms < today - 2 * HOUR_MS ? 0.21 : 0.9),
     seed: { market_price_history: server.db.rows("market_price_history") } });
-  await fresh.api.activityValuesAtTime(OWNER, ADDRESS, [old], "default", NOW + 11 * 60_000);
+  await fresh.api.activityValuesAtTime(OWNER, ADDRESS, [old], true, NOW + 11 * 60_000);
   await fresh.runAfter();
   const filled = priceServer({ seed: { market_price_history: fresh.db.rows("market_price_history") } });
-  assert.deepEqual((await filled.api.activityValuesAtTime(OWNER, ADDRESS, [old], "default", NOW + 20 * 60_000))!.get("1:sac-0"),
+  assert.deepEqual((await filled.api.activityValuesAtTime(OWNER, ADDRESS, [old], true, NOW + 20 * 60_000))!.get("1:sac-0"),
     { usdUnits: "21000000", source: "market", pricedAt: "2026-12-04T08:00:00.000Z" });
 });
 
@@ -389,7 +397,7 @@ test("never today's price: across a page, its lazy fill and a cron run, the only
   const server = priceServer({ seed: { market_price_history: [] } });
   const rows = [item({ direction: "received", hash: hash("f"), createdAt: "2026-12-05T08:15:00Z" }),
     item({ id: "2:sac-0", direction: "received", hash: hash("f"), createdAt: "2026-11-20T08:15:00Z" })];
-  const values = await server.api.activityValuesAtTime(OWNER, ADDRESS, rows, "default", NOW);
+  const values = await server.api.activityValuesAtTime(OWNER, ADDRESS, rows, true, NOW);
   assert.deepEqual([...values!.values()], [null, null], "nothing stored yet: XLM only, never a current figure");
   await server.runAfter();
   await server.api.runMarketPriceHistoryCron(NOW);
@@ -400,27 +408,30 @@ test("never today's price: across a page, its lazy fill and a cron run, the only
     assert.equal(url.origin + url.pathname, "https://api.coingecko.com/api/v3/coins/stellar/market_chart/range");
     assert.ok((Number(url.searchParams.get("to")) - Number(url.searchParams.get("from"))) * 1000 <= MAX_FILL_WINDOW_MS);
   }
-  // The historic poster: the value at the time, else the exact XLM; never "≈" without a figure from that time.
+  // The historic poster: the value at the time, else the exact XLM for a viewer on XLM; a USDC viewer (`usdAtTime` present)
+  // never gets XLM, only the "Value unavailable" words. Never "≈" without a figure from that time.
   const xlm = { amountStroops: "123456789", asset: XLM_ACTIVITY_ASSET };
   assert.equal(transferShareAmount(xlm, "$1.23"), "≈ $1.23");
   assert.equal(transferShareAmount(xlm, "< $0.01"), "< $0.01");
   assert.equal(transferShareAmount(xlm, null), "12.3456789 XLM");
+  assert.equal(transferShareAmount({ ...xlm, usdAtTime: null }, null, "Value unavailable"), "Value unavailable");
+  assert.equal(transferShareAmount({ ...xlm, usdAtTime: null }, "$1.23", "Value unavailable"), "≈ $1.23");
 });
 
-test("never today's price: the Send receipt link shows the value at the time, or XLM only, with a fresh quote at hand", () => {
+test("never today's price: the Send receipt link shows the value at the time, or Value unavailable and never XLM, with a fresh quote at hand", () => {
   const transfer = item({ id: "25791987282128897:payment", kind: "payment", createdAt: "2026-11-28T09:41:00Z", amountStroops: "123456789" });
-  // Before the flip (no `usdAtTime`): exactly as today, the current estimate (12.3456789 XLM × $0.50 = $6.17).
+  // A viewer on XLM (no `usdAtTime`): exactly as today, the current estimate (12.3456789 XLM × $0.50 = $6.17).
   const today = renderWalletSuccess(transfer);
   assert.match(today.html, /You sent ≈ \$6\.17 to @imam/); assert.equal(today.poster, "≈ $6.17"); assert.doesNotMatch(today.html, /Value on/);
-  // After it, with a price at the time ($0.25 that hour): "≈ $3.08", the day it is for, and the same figure on the poster.
+  // A USDC viewer, with a price at the time ($0.25 that hour): "≈ $3.08", the day it is for, and the same figure on the poster.
   const valued = renderWalletSuccess({ ...transfer, usdAtTime: { usdUnits: "30864197", source: "market", pricedAt: "2026-11-28T09:00:00.000Z" } });
   assert.match(valued.html, /You sent ≈ \$3\.08 to @imam/);
   assert.match(valued.html, /data-sub="">Value on Nov 28, 2026 · CoinGecko</);
   assert.equal(valued.poster, "≈ $3.08"); assert.doesNotMatch(valued.html, /6\.17/);
-  // With no price from that time: the exact XLM alone, no line, no "$".
+  // With no price from that time: "Value unavailable", never the XLM (owner decision, 7 Dec 2026), no line, no "$".
   const unpriced = renderWalletSuccess({ ...transfer, usdAtTime: null });
-  assert.match(unpriced.html, /You sent 12\.3456789 XLM to @imam/); assert.doesNotMatch(unpriced.html, /\$|≈|Value on/);
-  assert.equal(unpriced.poster, "12.3456789 XLM");
+  assert.match(unpriced.html, /You sent Value unavailable to @imam/); assert.doesNotMatch(unpriced.html, /\$|≈|Value on|XLM|12\.34/);
+  assert.equal(unpriced.poster, "Value unavailable");
   // The line follows the language.
   assert.match(renderWalletSuccess({ ...transfer, usdAtTime: { usdUnits: "30864197", source: "market", pricedAt: "x" } }, "id").html,
     /Kamu mengirim ≈ \$3\.08 ke @imam[\s\S]*Nilai pada 28 Nov 2026 · CoinGecko/);
@@ -463,7 +474,7 @@ test("lazy fill: an hour CoinGecko skipped is asked for once and never again, an
   const skipped = at("2026-12-05T08:00:00Z");
   const server = priceServer({ provider: providerSkipping(skipped) });
   const gap = item({ direction: "received", hash: hash("f"), createdAt: "2026-12-05T08:15:00Z" });
-  assert.equal((await server.api.activityValuesAtTime(OWNER, ADDRESS, [gap], "default", NOW))!.get("1:sac-0"), null);
+  assert.equal((await server.api.activityValuesAtTime(OWNER, ADDRESS, [gap], true, NOW))!.get("1:sac-0"), null);
   assert.equal(server.scheduled.length, 1); await server.runAfter();
   assert.equal(server.requests.length, 1);
   const stored = server.db.rows("market_price_history").map(row => hourBucketMs(row.bucket_start));
@@ -471,20 +482,20 @@ test("lazy fill: an hour CoinGecko skipped is asked for once and never again, an
   // Activity reads again every 15 s while it is open: past the throttle and the ten-minute retry, for two days, nothing
   // is asked again. The answer was final for every hour it covered.
   for (const later of [NOW + 61_000, NOW + 11 * 60_000, NOW + 3 * HOUR_MS, NOW + 20 * HOUR_MS, NOW + 40 * HOUR_MS, NOW + 49 * HOUR_MS]) {
-    assert.equal((await server.api.activityValuesAtTime(OWNER, ADDRESS, [gap], "default", later))!.get("1:sac-0"), null);
+    assert.equal((await server.api.activityValuesAtTime(OWNER, ADDRESS, [gap], true, later))!.get("1:sac-0"), null);
     assert.equal(server.scheduled.length, 0, `nothing scheduled at +${(later - NOW) / 60_000} min`);
   }
   assert.equal(server.requests.length, 1);
   // A cold start (a new instance with the same table) may ask once more, and then never again.
   const cold = priceServer({ provider: providerSkipping(skipped), seed: { market_price_history: server.db.rows("market_price_history") } });
   for (const later of [NOW + HOUR_MS, NOW + 2 * HOUR_MS, NOW + 30 * HOUR_MS]) {
-    await cold.api.activityValuesAtTime(OWNER, ADDRESS, [gap], "default", later); await cold.runAfter();
+    await cold.api.activityValuesAtTime(OWNER, ADDRESS, [gap], true, later); await cold.runAfter();
   }
   assert.equal(cold.requests.length, 1);
   // Older than 48 hours: no lazy request at all; the daily cron reads those hours and tolerates CoinGecko's gaps.
   const older = priceServer();
   const old = item({ direction: "received", hash: hash("f"), createdAt: "2026-12-02T10:15:00Z" });
-  assert.equal((await older.api.activityValuesAtTime(OWNER, ADDRESS, [old], "default", NOW))!.get("1:sac-0"), null);
+  assert.equal((await older.api.activityValuesAtTime(OWNER, ADDRESS, [old], true, NOW))!.get("1:sac-0"), null);
   assert.equal(older.scheduled.length, 0); assert.equal(older.requests.length, 0);
 });
 
@@ -494,7 +505,7 @@ test("lazy fill: only a failed request, or an hour still running when asked, is 
   // 30 rows over the last 40 hours, the newest in the running hour.
   const rows = Array.from({ length: 30 }, (_, index) => item({ id: `${index + 1}:sac-0`, direction: "received", hash: hash("f"),
     createdAt: new Date(NOW - 10 * 60_000 - index * 80 * 60_000).toISOString() }));
-  const values = await server.api.activityValuesAtTime(OWNER, ADDRESS, rows, "default", NOW);
+  const values = await server.api.activityValuesAtTime(OWNER, ADDRESS, rows, true, NOW);
   assert.equal(values!.size, 30); assert.ok([...values!.values()].every(value => value === null));
   // The page answered before any provider call; one fill was scheduled for the 30 rows' hours, as one window.
   assert.equal(server.requests.length, 0); assert.equal(server.scheduled.length, 1);
@@ -508,12 +519,12 @@ test("lazy fill: only a failed request, or an hour still running when asked, is 
   assert.equal(request.init.cache, "no-store"); assert.equal(request.init.redirect, "error"); assert.ok(request.init.signal);
   assert.equal(server.db.rows("market_price_history").length, 0, "a 429 stores nothing and throws nothing");
   // No answer came back, so these hours may be asked again, but not inside the minute, and not before ten minutes.
-  await server.api.activityValuesAtTime(OWNER, ADDRESS, rows, "default", NOW + 30_000);
+  await server.api.activityValuesAtTime(OWNER, ADDRESS, rows, true, NOW + 30_000);
   assert.equal(server.scheduled.length, 0, "one fill a minute per instance");
-  await server.api.activityValuesAtTime(OWNER, ADDRESS, rows, "default", NOW + 5 * 60_000);
+  await server.api.activityValuesAtTime(OWNER, ADDRESS, rows, true, NOW + 5 * 60_000);
   assert.equal(server.scheduled.length, 0, "a failed request waits ten minutes");
   fail = false;
-  await server.api.activityValuesAtTime(OWNER, ADDRESS, rows, "default", NOW + 11 * 60_000);
+  await server.api.activityValuesAtTime(OWNER, ADDRESS, rows, true, NOW + 11 * 60_000);
   assert.equal(server.scheduled.length, 1); await server.runAfter();
   const stored = server.db.rows("market_price_history");
   assert.ok(stored.length >= 30);
@@ -525,35 +536,35 @@ test("lazy fill: only a failed request, or an hour still running when asked, is 
   }
   const upsert = server.db.log.find(entry => entry.op === "upsert")!;
   assert.deepEqual(plain(upsert.options), { onConflict: "asset,bucket_start", ignoreDuplicates: true });
-  const after = await priceServer({ seed: { market_price_history: stored } }).api.activityValuesAtTime(OWNER, ADDRESS, rows, "default", NOW + 12 * 60_000);
+  const after = await priceServer({ seed: { market_price_history: stored } }).api.activityValuesAtTime(OWNER, ADDRESS, rows, true, NOW + 12 * 60_000);
   assert.ok([...after!.values()].every(value => (value as { source?: string })?.source === "market"));
   // An hour still running when it was asked has no point yet (here the provider's point sits at half past): the answer
   // is not final for it, so it is asked again ten minutes later and then stored.
   const running = priceServer({ provider: hourlyProvider(() => 0.3, 30 * 60_000) });
   const recent = item({ direction: "received", hash: hash("f"), createdAt: "2026-12-05T12:18:00Z", amountStroops: "100000000" });
-  await running.api.activityValuesAtTime(OWNER, ADDRESS, [recent], "default", NOW); await running.runAfter();
-  assert.equal((await running.api.activityValuesAtTime(OWNER, ADDRESS, [recent], "default", NOW + 5 * 60_000))!.get("1:sac-0"), null);
+  await running.api.activityValuesAtTime(OWNER, ADDRESS, [recent], true, NOW); await running.runAfter();
+  assert.equal((await running.api.activityValuesAtTime(OWNER, ADDRESS, [recent], true, NOW + 5 * 60_000))!.get("1:sac-0"), null);
   assert.equal(running.scheduled.length, 0);
-  await running.api.activityValuesAtTime(OWNER, ADDRESS, [recent], "default", NOW + 11 * 60_000); await running.runAfter();
+  await running.api.activityValuesAtTime(OWNER, ADDRESS, [recent], true, NOW + 11 * 60_000); await running.runAfter();
   assert.equal(running.requests.length, 2);
-  assert.deepEqual((await running.api.activityValuesAtTime(OWNER, ADDRESS, [recent], "default", NOW + 12 * 60_000))!.get("1:sac-0"),
+  assert.deepEqual((await running.api.activityValuesAtTime(OWNER, ADDRESS, [recent], true, NOW + 12 * 60_000))!.get("1:sac-0"),
     { usdUnits: "30000000", source: "market", pricedAt: "2026-12-05T12:00:00.000Z" });
 });
 
 test("[C29] without a CoinGecko key, outside a request, or with Supabase down, nothing is filled and the page still renders", async () => {
   const miss = [item({ direction: "received", hash: hash("f"), createdAt: "2026-12-05T08:15:00Z" })];
   const keyless = priceServer({ key: null });
-  assert.deepEqual([...(await keyless.api.activityValuesAtTime(OWNER, ADDRESS, miss, "default", NOW))!.values()], [null]);
+  assert.deepEqual([...(await keyless.api.activityValuesAtTime(OWNER, ADDRESS, miss, true, NOW))!.values()], [null]);
   assert.equal(keyless.scheduled.length, 0, "after PR-19 removes CoinGecko the stored hours are still read, and nothing is fetched");
   assert.equal(keyless.db.log.filter(entry => entry.table === "market_price_history").length, 1);
   const outside = priceServer({ afterThrows: true });
-  assert.deepEqual([...(await outside.api.activityValuesAtTime(OWNER, ADDRESS, miss, "default", NOW))!.values()], [null]);
+  assert.deepEqual([...(await outside.api.activityValuesAtTime(OWNER, ADDRESS, miss, true, NOW))!.values()], [null]);
   assert.equal(outside.api.scheduleMarketPriceFill([hourBucketMs(NOW)!], NOW + 120_000), false);
   const down = priceServer({ failing: ["market_price_history", "cause_campaign_v1_operations", "cause_campaign_v2_operations"] });
-  assert.deepEqual([...(await down.api.activityValuesAtTime(OWNER, ADDRESS, miss, "default", NOW))!.values()], [null]);
+  assert.deepEqual([...(await down.api.activityValuesAtTime(OWNER, ADDRESS, miss, true, NOW))!.values()], [null]);
   assert.equal(down.scheduled.length, 0, "a failed read schedules no provider call");
   const unconfigured = priceServer({ adminConfigured: false });
-  assert.deepEqual([...(await unconfigured.api.activityValuesAtTime(OWNER, ADDRESS, miss, "default", NOW))!.values()], [null]);
+  assert.deepEqual([...(await unconfigured.api.activityValuesAtTime(OWNER, ADDRESS, miss, true, NOW))!.values()], [null]);
   assert.equal(unconfigured.db.clients, 0);
   // A window over 90 days is refused before any request.
   const wide = priceServer();
@@ -564,11 +575,11 @@ test("[C29] without a CoinGecko key, outside a request, or with Supabase down, n
 // ---------------------------------------------------------------------------------------------------------------
 // Dark by default
 
-test("dark: in off and preview nothing is read, filled or attached, and the rows are returned untouched", async () => {
-  for (const phase of ["off", "preview"]) {
+test("dark for a viewer on XLM: nothing is read, filled or attached, and the rows are returned untouched", async () => {
+  for (const usdcViewer of [false, "true" as never, 1 as never]) {
     const server = priceServer({ seed: { market_price_history: [storedHour("2026-12-03T05:00:00Z", "0.3")] } });
     const rows = [item(), item({ id: "2:sac-0", asset: USDC_ACTIVITY_ASSET })];
-    const values = await server.api.activityValuesAtTime(OWNER, ADDRESS, rows, phase, NOW);
+    const values = await server.api.activityValuesAtTime(OWNER, ADDRESS, rows, usdcViewer, NOW);
     assert.equal(values, undefined);
     assert.equal(server.db.clients, 0); assert.equal(server.scheduled.length, 0); assert.equal(server.requests.length, 0);
     assert.equal(server.api.withValuesAtTime(rows, values), rows, "the same array: Activity reads exactly as before");
@@ -577,10 +588,11 @@ test("dark: in off and preview nothing is read, filled or attached, and the rows
   const rows = [item(), item({ id: "2:sac-0", asset: USDC_ACTIVITY_ASSET })];
   const valued = server.api.withValuesAtTime(rows, new Map([["1:sac-0", { usdUnits: "1", source: "market", pricedAt: "x" }]]));
   assert.deepEqual(plain(valued.map(row => row.usdAtTime ?? "absent")), [{ usdUnits: "1", source: "market", pricedAt: "x" }, "absent"]);
-  assert.deepEqual(plain(server.api.withValuesAtTime(rows, null).map(row => row.usdAtTime === undefined ? "absent" : row.usdAtTime)), [null, "absent"], "a failed valuation is XLM only");
-  // The page wires it beside the identity reads and passes the phase; the UI never reads the flag itself.
+  assert.deepEqual(plain(server.api.withValuesAtTime(rows, null).map(row => row.usdAtTime === undefined ? "absent" : row.usdAtTime)), [null, "absent"], "a failed valuation is Value unavailable");
+  // The page wires it beside the identity reads and passes this viewer's verdict (usdcForUser for the request's phase); the UI
+  // never reads the switch itself.
   const activity = read("../lib/server/walletActivity.ts");
-  assert.match(activity, /activityValuesAtTime\(userId, page\.address, annotated, usdcRolloutPhase\(\)\)\.catch\(\(\) => null\)/);
+  assert.match(activity, /activityValuesAtTime\(userId, page\.address, annotated, usdcForUser\(userId, phase\)\)\.catch\(\(\) => null\)/);
   assert.match(activity, /items: withValuesAtTime\(items, values\)/);
   for (const path of ["../components/screens/ActivityScreen.tsx", "../components/screens/TransferActivityDetail.tsx",
     "../components/screens/ActivityReceiptSheet.tsx", "../components/screens/WalletSuccessScreen.tsx"])

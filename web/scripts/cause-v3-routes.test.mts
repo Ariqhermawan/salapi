@@ -212,7 +212,7 @@ test("[C21] the phase cookie lists the harness causes from the server's own rule
   assert.equal((await quiet.api.causeCatalogGET(get("/x"), "v3")).status, 404);
 });
 
-function causePage(registry: Registry, env: Record<string, string | undefined> = {}, phase?: string) {
+function causePage(registry: Registry, env: Record<string, string | undefined> = {}, phase?: string, viewer: string | null = null) {
   const reads: Array<{ key: string; id: string }> = [];
   const navigation = { redirect(path: string): never { throw new Error(`redirect ${path}`); }, notFound(): never { throw new Error("not found"); } };
   const Detail = () => null;
@@ -232,7 +232,7 @@ function causePage(registry: Registry, env: Record<string, string | undefined> =
     "@/lib/server/causeV2Activity": { publicCauseV2Activity: async () => ({}) }, "@/lib/cause-v2-activity": { CAUSE_V2_ACTIVITY_EMPTY: {} },
     "@/lib/server/causeV2Reviews": { publicCauseV2Reviews: async () => ({}) }, "@/lib/cause-v2-reviews": { CAUSE_V2_REVIEWS_UNAVAILABLE: {} },
     "@/lib/server/e2eHarness": harness(env, phase), "@/lib/server/causeDeployments": registry.causes,
-    "@/lib/server/usdcRollout": registry.rollout,
+    "@/lib/server/usdcRollout": registry.rollout, "@/lib/server/userWallet": { currentUserId: async () => viewer },
     "@/lib/server/legacyCauseV2": load("../lib/server/legacyCauseV2.ts", { "@/lib/server/causeDeployments": registry.causes }),
     "@/components/screens/CauseV1DetailScreen": { default: () => null }, "@/components/screens/PrototypeCauseDetailScreen": { default: () => null },
     "@/components/screens/CauseV2DetailScreen": { default: Detail },
@@ -304,8 +304,30 @@ test("[C17] the Cause v2 page closes Donate for the XLM deployment in `default` 
   }
 });
 
+test("a viewer on USDC sees an XLM cause in dollars only; an XLM viewer and every v3 cause keep their display", async () => {
+  // Owner decision (7 Dec 2026): `dollarsOnly` follows usdcForUser for the viewer, never for an XLM viewer or a USDC cause.
+  const owner = "11111111-1111-4111-8111-111111111111";
+  const preview = () => pinnedRegistry({ env: { SALAPI_USDC_ROLLOUT: "preview", SALAPI_USDC_ROLLOUT_OWNERS: owner } });
+  const cases: Array<[string, Registry, Record<string, string>, string | undefined, string | null, boolean]> = [
+    ["off", pinnedRegistry(), {}, undefined, owner, false],
+    ["preview owner", preview(), {}, undefined, owner, true],
+    ["preview, not an owner", preview(), {}, undefined, "22222222-2222-4222-8222-222222222222", false],
+    ["preview guest", preview(), {}, undefined, null, false],
+    ["default guest", pinnedRegistry({ env: { SALAPI_USDC_ROLLOUT: "default" } }), {}, undefined, null, true],
+    ["harness cookie", pinnedRegistry(), { SALAPI_E2E_HARNESS: "1" }, "default", null, true],
+  ];
+  for (const [label, registry, env, phase, viewer, dollars] of cases) {
+    const app = causePage(registry, env, phase, viewer);
+    assert.equal((await app.open("v2-5")).props.dollarsOnly, dollars, `${label}: v2 page`);
+    assert.equal((await app.open("v3-5")).props.dollarsOnly, false, `${label}: v3 page is exact USDC`);
+    const route = detailRoute(registry, env, phase, viewer);
+    assert.equal((await route.open("v2-5")).props.dollarsOnly, dollars, `${label}: v2 sub-route`);
+    assert.equal((await route.open("v3-5")).props.dollarsOnly, false, `${label}: v3 sub-route`);
+  }
+});
+
 /** components/screens/CauseV2DetailRoute.tsx (the feedback and report sub-routes) over the registry, as causePage. */
-function detailRoute(registry: Registry, env: Record<string, string | undefined> = {}, phase?: string) {
+function detailRoute(registry: Registry, env: Record<string, string | undefined> = {}, phase?: string, viewer: string | null = null) {
   const Detail = () => null;
   const route = load<typeof import("../components/screens/CauseV2DetailRoute.tsx")>("../components/screens/CauseV2DetailRoute.tsx", {
     "next/navigation": { notFound(): never { throw new Error("not found"); } },
@@ -316,6 +338,7 @@ function detailRoute(registry: Registry, env: Record<string, string | undefined>
       async publicCauseV2Display() { return undefined; },
     },
     "@/lib/server/causeDeployments": registry.causes, "@/lib/server/usdcRollout": registry.rollout,
+    "@/lib/server/userWallet": { currentUserId: async () => viewer },
     "@/lib/server/legacyCauseV2": load("../lib/server/legacyCauseV2.ts", { "@/lib/server/causeDeployments": registry.causes }),
     "@/lib/server/e2eHarness": harness(env, phase),
     "@/lib/server/marketPrices": { async getMarketPrices() { return { status: "unavailable" }; } },

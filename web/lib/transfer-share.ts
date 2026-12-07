@@ -7,7 +7,7 @@
 import type { Locale } from "./i18n/config";
 import { receiptCopy } from "./i18n/activity-receipts.ts";
 import { referralCode } from "./referral.ts";
-import { activityAmountText, type WalletActivityAsset } from "./wallet-activity.ts";
+import { activityAmountText, type WalletActivityAsset, type WalletActivityUsdAtTime } from "./wallet-activity.ts";
 
 export const SHARE_SITE = "https://salapi.app";
 /** The small network line under the date. A proper name, the same in every language. */
@@ -40,10 +40,14 @@ export function transferShareInitials(name: string): string {
  *   the current estimate; once the rollout phase is `default` it is only the value at the transaction time (PR-13), so a
  *   historic poster never shows today's price. A figure below a cent ("< $0.01") takes no "≈".
  * `marketAmount` is the XLM receipt's formatted dollar figure ("$10.00") or null; a USDC movement never reads it.
+ * For a viewer whose money is USDC (the server valued the row, `usdAtTime` present) an XLM poster never shows XLM (owner
+ * decision, 7 Dec 2026): with no dollars from its time it reads `unavailable` ("Value unavailable") instead.
  */
-export function transferShareAmount(item: { amountStroops: string; asset: Pick<WalletActivityAsset, "code"> }, marketAmount: string | null): string {
+export function transferShareAmount(item: { amountStroops: string; asset: Pick<WalletActivityAsset, "code">; usdAtTime?: WalletActivityUsdAtTime | null },
+  marketAmount: string | null, unavailable = "—"): string {
   if (item.asset.code === "USDC") return activityAmountText(item, "list");
-  return marketAmount ? marketAmount.startsWith("<") ? marketAmount : `≈ ${marketAmount}` : activityAmountText(item, "exact");
+  if (marketAmount) return marketAmount.startsWith("<") ? marketAmount : `≈ ${marketAmount}`;
+  return item.usdAtTime !== undefined ? unavailable : activityAmountText(item, "exact");
 }
 
 export type TransferShareInput = {

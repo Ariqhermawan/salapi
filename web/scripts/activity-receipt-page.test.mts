@@ -197,39 +197,46 @@ test("a transfer receipt shows the person's own photo on their end, even when th
   }
 });
 
-// PR-13 [C16]: in the `default` rollout phase the server attaches `usdAtTime`, and the receipt, its card and the historic
-// transfer poster use only that, or the XLM alone; today's fresh quote is never read. Without it, unchanged.
+// PR-13 [C16]: for a viewer whose money is USDC the server attaches `usdAtTime`, and the receipt, its card and the
+// historic transfer poster use only that; today's fresh quote is never read. Owner decision (7 Dec 2026): that viewer
+// never sees the movement's XLM, only its dollars or "Value unavailable". Without `usdAtTime` (a viewer on XLM), unchanged.
 const freshQuote = (): Prices => {
   const updatedAt = Math.floor(Date.now() / 1000);
   return { status: "fresh", source: "CoinGecko", fetchedAt: updatedAt, assets: {
     xlm: { updatedAt, prices: { usd: 0.5, php: 28, idr: 8000, vnd: 13000 } }, usdc: { updatedAt, prices: { usd: 1, php: 58, idr: 16000, vnd: 26000 } } } };
 };
 
-test("[C16] a historic XLM transfer: the receipt and poster show its value at the time, or XLM only, never today's quote", () => {
+test("[C16] a historic XLM transfer for a USDC viewer: the receipt and poster show its value at the time, never XLM or today's quote", () => {
   const identities = [{ address: counterparty, handle: "imam", photoUrl: null }];
   const transfer = base({ counterparty, kind: "payment", amountStroops: "123456789" });
-  // Before the flip (no `usdAtTime`): exactly as today, the current estimate (12.3456789 XLM × $0.50).
+  // A viewer on XLM (no `usdAtTime`): exactly as today, the current estimate (12.3456789 XLM × $0.50) over the exact XLM.
   const shared: Record<string, unknown>[] = [];
   const today = text(render(transfer, { identities, prices: freshQuote(), share: props => shared.push(props) }));
-  assert.match(today, /≈ −\$6\.17/); assert.equal(shared[0].amount, "≈ $6.17"); assert.doesNotMatch(today, /Value on/);
-  // After it, with a price at the time ($0.25 that hour): "≈ −$3.08", the exact XLM, and the day it is for.
+  assert.match(today, /≈ −\$6\.17 −12\.3456789 XLM/); assert.equal(shared[0].amount, "≈ $6.17"); assert.doesNotMatch(today, /Value on/);
+  // A USDC viewer, with a price at the time ($0.25 that hour): "≈ −$3.08" and the day it is for, and no XLM at all.
   const valued = { ...transfer, usdAtTime: { usdUnits: "30864197", source: "market" as const, pricedAt: "2026-11-28T09:00:00.000Z" } };
   const atTime = text(render(valued, { identities, prices: freshQuote(), share: props => shared.push(props) }));
-  assert.match(atTime, /≈ −\$3\.08 −12\.3456789 XLM Value on Nov 28, 2026 · CoinGecko/);
-  assert.doesNotMatch(atTime, /6\.17/);
+  assert.match(atTime, /≈ −\$3\.08 Value on Nov 28, 2026 · CoinGecko/);
+  assert.doesNotMatch(atTime, /6\.17|XLM/);
   assert.equal(shared[1].amount, "≈ $3.08");
-  // With no price from that time: the exact XLM alone, even with a fresh quote at hand.
+  // With no price from that time: "Value unavailable", never the XLM, even with a fresh quote at hand.
   const unpriced = text(render({ ...transfer, usdAtTime: null }, { identities, prices: freshQuote(), share: props => shared.push(props) }));
-  assert.match(unpriced, /−12\.3456789 XLM/); assert.doesNotMatch(unpriced, /\$|≈|Value on/);
-  assert.equal(shared[2].amount, "12.3456789 XLM");
+  assert.match(unpriced, /Value unavailable/); assert.doesNotMatch(unpriced, /\$|≈|Value on|XLM|12\.34/);
+  assert.equal(shared[2].amount, "Value unavailable");
 });
 
-test("[C16] a historic XLM gift card reads its value at the time over its own card figure; Indonesian words follow", () => {
+test("[C16] a historic XLM gift for a USDC viewer reads its value at the time, its split in those dollars; Indonesian words follow", () => {
   const gift = base({ usdAtTime: { usdUnits: "25000000", source: "receipt", pricedAt: "2026-11-28T09:41:00Z" },
     context: { type: "campaign-donation", contractId: contract, referenceId: "4", title: "Clean water", causeVersion: 2, organizerFeeBps: 500 } });
   const html = text(render(gift, { prices: freshQuote() }));
   assert.match(html, /≈ −\$2\.50/); assert.doesNotMatch(html, /≈ −\$5\.00/, "today's $0.50 quote is not read");
-  assert.match(html, /Cause receives 9\.3 XLM.*Total 10 XLM/, "the split stays exact XLM");
-  assert.match(text(render({ ...gift, usdAtTime: null }, { prices: freshQuote() })), /−10\.00 XLM/, "the card is a list figure: two decimals");
+  // 10 XLM worth $2.50 then: the cause's 9.3 XLM is $2.325, toward zero $2.32; 0.5 XLM is $0.125, so $0.12.
+  assert.match(html, /Cause receives ≈ \$2\.32 Organizer fee · 5% ≈ \$0\.12 Disaster Vault · 1% ≈ \$0\.02 Platform fee · 1% ≈ \$0\.02 Total ≈ \$2\.50/,
+    "the split is its share of the dollars at the time");
+  assert.doesNotMatch(html, /XLM/, "a USDC viewer sees no XLM amount on a gift receipt");
+  // No price from that time: "Value unavailable" on the receipt and its card, no split, and still no XLM.
+  const unpriced = text(render({ ...gift, usdAtTime: null }, { prices: freshQuote() }));
+  assert.match(unpriced, /Value unavailable/); assert.doesNotMatch(unpriced, /XLM|\$|Cause receives/);
   assert.match(text(render(gift, { locale: "id" })), /Nilai pada 28 Nov 2026 · CoinGecko/);
+  assert.match(text(render({ ...gift, usdAtTime: null }, { locale: "id" })), /Nilai tidak tersedia/);
 });

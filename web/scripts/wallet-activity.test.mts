@@ -166,7 +166,7 @@ function setup(options: Options = {}) {
     "./walletActivityMuxed": muxedActivity,
     "./walletActivityWithdrawal": { attachConfirmedWalletWithdrawals: async (_owner: string, _wallet: string, items: unknown) => items },
     "./organizerTips": { attachOrganizerTips: async (_wallet: string, items: unknown) => ({ items, withheld: new Set<string>() }) },
-    "./marketPriceHistory": valuationModule(calls, options), "./usdcRollout": { usdcRolloutPhase: () => options.phase ?? "off" },
+    "./marketPriceHistory": valuationModule(calls, options), "./usdcRollout": { usdcForUser: registry.rollout.usdcForUser },
     "@/lib/local-preview": { isLocalPreview: options.preview ?? false },
     "@/lib/supabase/env": { supabaseConfigured: () => options.configured ?? true, supabaseAdminConfigured: () => options.adminConfigured ?? true },
     "@/lib/supabase/server": { async createSupabaseServer() { if ("clientThrow" in options) throw options.clientThrow;
@@ -200,27 +200,36 @@ test("actual current-wallet function authorizes verified getUser identity and se
   assert.deepEqual({ ...init.headers }, { Accept: "application/json" });
 });
 
-test("PR-13 stays dark: off and preview attach nothing and read no price; default values XLM rows, and a failure is XLM only", async () => {
+test("PR-13 values XLM rows only for a USDC viewer (a preview owner, everyone in default); an XLM viewer's rows are untouched", async () => {
+  const owner = "authenticated-a";
   const usdcRecord = sacRecord([{ asset_type: "credit_alphanum4", asset_code: "USDC", asset_issuer: activity.USDC_TESTNET_ISSUER, type: "transfer", from: address, to: other, amount: "5.0000000" }], { id: "101", paging_token: "99" });
-  for (const phase of ["off", "preview"] as const) {
-    const screen = setup({ phase, records: [sacRecord(), usdcRecord] }); const result = await screen.invoke();
+  // A viewer still on XLM (off, even when listed; preview but not an owner; a phase that cannot be read): the rows are
+  // exactly as before, with no `usdAtTime` key at all, so every screen keeps today's display.
+  for (const options of [{ phase: "off" as const, owners: owner }, { phase: "preview" as const, owners: "someone-else" },
+    { phase: "default" as const, phaseThrow: Error("cookies unavailable") }]) {
+    const screen = setup({ ...options, records: [sacRecord(), usdcRecord] }); const result = await screen.invoke();
     assert.equal(result.ok, true); if (!result.ok) continue;
-    // The rows are exactly as before: no `usdAtTime` key at all, so every screen keeps today's display.
-    assert.ok(result.items.length === 2 && result.items.every(item => !("usdAtTime" in item)));
-    assert.deepEqual(screen.calls.valuations, [phase]);
+    assert.ok(result.items.length === 2 && result.items.every(item => !("usdAtTime" in item)), JSON.stringify(options));
+    assert.deepEqual(screen.calls.valuations, [false], JSON.stringify(options));
   }
-  // `default`: every XLM row gets a verdict (here null: no price is readable, so XLM only); a USDC row never does.
-  const valued = setup({ phase: "default", records: [sacRecord(), usdcRecord] }); const result = await valued.invoke();
-  assert.equal(result.ok, true);
-  if (result.ok) {
-    assert.deepEqual(result.items.map(item => [item.asset.code, item.usdAtTime]), [["XLM", null], ["USDC", undefined]]);
-    assert.ok(!("usdAtTime" in result.items[1]));
+  // A USDC viewer (owner decision, 7 Dec 2026: dollars only, never the rows' XLM): a preview owner, everyone in `default`,
+  // and the dev/CI harness phase. Every XLM row gets a verdict (here null: no price is readable, so "Value unavailable");
+  // a USDC row never does.
+  for (const options of [{ phase: "preview" as const, owners: `someone-else,${owner}` }, { phase: "default" as const }, { harnessPhase: "default" as const }]) {
+    const valued = setup({ ...options, records: [sacRecord(), usdcRecord] }); const result = await valued.invoke();
+    assert.equal(result.ok, true);
+    assert.deepEqual(valued.calls.valuations, [true], JSON.stringify(options));
+    if (result.ok) {
+      assert.deepEqual(result.items.map(item => [item.asset.code, item.usdAtTime]), [["XLM", null], ["USDC", undefined]]);
+      assert.ok(!("usdAtTime" in result.items[1]));
+    }
+    // The page's own reads are unchanged: wallets only, by the verified owner, from the one getUser call.
+    assert.ok(valued.calls.tables.every(table => table === "wallets")); assert.equal(valued.calls.auth, 1);
   }
-  // A valuation that throws never fails the page or hides a movement: its XLM rows read XLM only.
+  // A valuation that throws never fails the page or hides a movement: its XLM rows read "Value unavailable".
   const failing = setup({ phase: "default", valuationThrow: Error("price history offline") }); const fallback = await failing.invoke();
   assert.equal(fallback.ok, true); if (fallback.ok) assert.deepEqual(fallback.items.map(item => item.usdAtTime), [null]);
-  // The page's own reads are unchanged: wallets only, by the verified owner.
-  for (const screen of [valued, failing]) assert.ok(screen.calls.tables.every(table => table === "wallets"));
+  assert.ok(failing.calls.tables.every(table => table === "wallets"));
 });
 
 test("CB76 vault rows are marked for the archive link only for a viewer whose /vault is the USDC vault; off returns the rows untouched", async () => {

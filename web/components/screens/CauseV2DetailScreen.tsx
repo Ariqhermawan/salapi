@@ -72,7 +72,8 @@ export type CauseV2Display = {
  * cause in full (`v2-5`, `v3-5`): every action, link, saved id and storage key carries it, never the bare number [C2].
  */
 export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, campaign, display, now, market = null, initialTab = "Activity",
-  initialReport = false, feedbackEntry = false, activity = CAUSE_V2_ACTIVITY_EMPTY, reviews = CAUSE_V2_REVIEWS_UNAVAILABLE, asset = "XLM", donationsClosed = false }: {
+  initialReport = false, feedbackEntry = false, activity = CAUSE_V2_ACTIVITY_EMPTY, reviews = CAUSE_V2_REVIEWS_UNAVAILABLE, asset = "XLM", donationsClosed = false,
+  dollarsOnly = false }: {
   routeId: string; contractId: string; campaign: CauseV2Campaign; display?: CauseV2Display; now: string; market?: MarketPriceResult | null;
   initialTab?: Tab | "Story"; initialReport?: boolean; feedbackEntry?: boolean;
   /** Confirmed donations (Anonymous unless opted in) and organizer updates, read on the server beside the campaign. A
@@ -86,6 +87,10 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
   /** [C17] Set by the server once USDC is the default, for an XLM Cause v2 cause only (lib/server/legacyCauseV2.ts): a
    *  closed state replaces Donate. False while the rollout is off or in preview, and always for a v3 cause. */
   donationsClosed?: boolean;
+  /** Set by the server for an XLM cause whose viewer's money is USDC (usdcForUser: a preview owner, everyone in
+   *  `default`). Owner decision (7 Dec 2026): that viewer sees XLM only as the network fee, so every figure here is the
+   *  "≈ $" market estimate, or "Value unavailable" without a quote, never the XLM. False keeps today's display. */
+  dollarsOnly?: boolean;
 }) {
   const router = useRouter();
   const [refreshing, startRefresh] = useTransition();
@@ -169,14 +174,21 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
   const usdc = useCallback((stroops: string) => {
     // USDC units are dollars exactly: the list figure ("10.00", "< 0.01"), with no quote.
     if (usdcCause) return formatUsdcList(stroops).replace("$", "");
+    // Nothing is $0.00 at any price, so a USDC viewer reads "0.00" even without a quote.
+    if (dollarsOnly && /^0+$/.test(stroops)) return "0.00";
     const estimate = market ? estimateUsdc(stroops, market) : null;
     return estimate === null ? null : estimate.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  }, [market, usdcCause]);
+  }, [market, usdcCause, dollarsOnly]);
+  // An XLM cause for a USDC viewer never falls back to its XLM: "Value unavailable" while no quote is at hand.
+  const xlmHidden = dollarsOnly && !usdcCause;
+  const noValue = t("Value unavailable");
   const amountWords = useCallback((stroops: string) => {
     const value = usdc(stroops);
-    return value === null ? `${formatXlmDisplay(stroops)} XLM` : `${value} USDC`;
-  }, [usdc]);
+    return value === null ? xlmHidden ? noValue : `${formatXlmDisplay(stroops)} XLM` : `${xlmHidden ? "≈ " : ""}${value} USDC`;
+  }, [usdc, xlmHidden, noValue]);
   const raisedFigure = usdc(campaign.netTotal);
+  // A USDC viewer's goal for an XLM cause with no USD goal of its own: the same market estimate as its raised figure.
+  const goalFigure = xlmHidden && amounts.targetCents === 0 && BigInt(campaign.goal) > 0n ? amountWords(campaign.goal) : null;
   const progress = causeV2ProgressPercent(campaign);
   const reach = causeV2Reach(campaign, now);
   const status = causeV2StatusWord(campaign, now);
@@ -383,10 +395,10 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
     eyebrow: t("Organized by {name}", { name: organizerName }), cover: media.cover, title: campaign.title,
     lines: [story.slice(0, 160)].filter(Boolean),
     progress: BigInt(campaign.goal) > 0n ? { part: progress / 100,
-      text: t("{raised} raised of {goal}", { raised: raisedFigure ? `$${raisedFigure}` : amountWords(campaign.netTotal), goal: amounts.targetDisplay ?? "" }),
+      text: t("{raised} raised of {goal}", { raised: raisedFigure ? `$${raisedFigure}` : amountWords(campaign.netTotal), goal: goalFigure ?? amounts.targetDisplay ?? "" }),
       note: reachNote } : undefined,
     footer: t("Give on Salapi · Powered by Stellar"),
-  }), [t, organizerName, media.cover, campaign.title, campaign.goal, campaign.netTotal, story, progress, raisedFigure, amountWords, amounts.targetDisplay, reachNote]);
+  }), [t, organizerName, media.cover, campaign.title, campaign.goal, campaign.netTotal, story, progress, raisedFigure, amountWords, goalFigure, amounts.targetDisplay, reachNote]);
 
   const steps = causeV2PayoutSteps(campaign, now);
   const stageViews = causeV2StageViews(campaign);
@@ -446,9 +458,9 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
 
       <section className={`${styles.card} ${styles.funding}`} aria-label={t("Cause funding")}>
         <div className={styles.fundingAmounts}>
-          <p className={styles.raised}>{raisedFigure ? `${usdcCause ? "" : "≈ "}${raisedFigure} USDC` : `${formatXlmDisplay(campaign.netTotal)} XLM`} <span>{t("raised")}</span></p>
-          {amounts.targetDisplay && <p className={styles.goal}>{t("of {goal}", { goal: amounts.targetCents > 0
-            ? `${(amounts.targetCents / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USDC` : amounts.targetDisplay })}</p>}
+          <p className={styles.raised}>{raisedFigure ? `${usdcCause ? "" : "≈ "}${raisedFigure} USDC` : xlmHidden ? noValue : `${formatXlmDisplay(campaign.netTotal)} XLM`} <span>{t("raised")}</span></p>
+          {amounts.targetDisplay && goalFigure !== noValue && <p className={styles.goal}>{t("of {goal}", { goal: amounts.targetCents > 0
+            ? `${(amounts.targetCents / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USDC` : goalFigure ?? amounts.targetDisplay })}</p>}
         </div>
         {BigInt(campaign.goal) > 0n && <div className={styles.progress} role="img" aria-label={t("{n}% of goal", { n: progress })}>
           <span style={{ width: `${progress}%` }} /></div>}
@@ -483,7 +495,7 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
       </div>
 
       {tab === "Activity" && <ActivitySection donorCount={campaign.donorCount} activity={activity} causeId={causeStorageId(routeId)} organizer={organizerName}
-        refreshing={refreshing} onRefresh={refreshActivity} loadingLabel={t("Loading activity…")} />}
+        refreshing={refreshing} onRefresh={refreshActivity} loadingLabel={t("Loading activity…")} asset={asset} dollarsOnly={xlmHidden} />}
 
       {tab === "Proof" && <section className={styles.card}>
         <div className={styles.proofStats}>
@@ -492,11 +504,12 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
               <button type="button" className={styles.info} aria-haspopup="dialog"
                 aria-label={kind === "escrow" ? t("What is escrow?") : t("What is a confirmed contribution?")} onClick={() => setInfo(kind)}>
                 <RiInformationFill size={16} aria-hidden="true" /></button></p>
-            <p className={styles.statTotal}>{usdc(stroops) ?? formatXlmDisplay(stroops)} <small>{usdc(stroops) ? "USDC" : "XLM"}</small></p>
-            {!usdcCause && <p className={styles.statLine}>{formatXlmDisplay(stroops)} XLM</p>}
+            {xlmHidden && !usdc(stroops) ? <p className={styles.statTotal}>{noValue}</p>
+              : <p className={styles.statTotal}>{usdc(stroops) ?? formatXlmDisplay(stroops)} <small>{usdc(stroops) ? "USDC" : "XLM"}</small></p>}
+            {!usdcCause && !xlmHidden && <p className={styles.statLine}>{formatXlmDisplay(stroops)} XLM</p>}
             {kind === "confirmed" && BigInt(campaign.netTotal) > 0n && <p className={styles.statNote}>
               {t("Organizer fee ({percent}) · {amount}", { percent: `${campaign.config.organizerFeeBps / 100}%`,
-                amount: usdc(organizerFee) ? `$${usdc(organizerFee)}` : `${formatXlmDisplay(organizerFee)} XLM` })}</p>}
+                amount: usdc(organizerFee) ? `${xlmHidden ? "≈ " : ""}$${usdc(organizerFee)}` : xlmHidden ? noValue : `${formatXlmDisplay(organizerFee)} XLM` })}</p>}
             {kind === "escrow" && BigInt(campaign.total) > 0n && <p className={styles.statNote}>{t("{n}% of what was raised", { n: escrowPart })}</p>}
           </div>)}
         </div>
